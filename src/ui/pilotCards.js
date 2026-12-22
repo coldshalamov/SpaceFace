@@ -35,6 +35,8 @@ import { cue, stack, row, grid } from './kit/index.js';
 import { onUiFrame } from './uiFrameClock.js';
 import { pilotCardArtSvg } from './pilotCardArt.js';
 import { PILOT_CARDS_CSS, PILOT_CARDS_STYLE_ID } from './pilotCardsCss.js';
+import { injectPilotCardsHang, sendHandAway } from './pilotCardsHang.js';
+import { pilotCardInk, pilotCardPosterUrl } from './pilotCardPosters.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { POWER_STRIP, powerKeyLabel } from './powerRail.js';
 import { getPromptDevice, getGamepadGlyphSet, getGamepadPromptRevision } from './bindings.js';
@@ -530,6 +532,19 @@ export function injectPilotCardsCss(doc) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
   try { injectOrrery(doc); } catch (_) { /* shim documents stay safe */ }
   ensureStyle(doc, PILOT_CARDS_STYLE_ID, PILOT_CARDS_CSS);
+  injectPilotCardsHang(doc);
+}
+
+/** The card's printed poster. The measured diagram stands in for a print that will not load. */
+function hangPoster(doc, art, face) {
+  const src = pilotCardPosterUrl(face);
+  if (!src) { art.innerHTML = pilotCardArtSvg(face); return; }
+  const print = make(doc, 'img', 'pc__poster');
+  print.alt = '';
+  print.draggable = false;
+  print.addEventListener('error', () => { art.innerHTML = pilotCardArtSvg(face); }, { once: true });
+  print.src = src;
+  art.appendChild(print);
 }
 
 function make(doc, tag, className, text) {
@@ -651,6 +666,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     card.dataset.branch = face.kind === 'evolution' ? 'evolution' : face.branches[0].id;
     card.style.setProperty('--pc', face.color);
     if (face.color2) card.style.setProperty('--pc2', face.color2);
+    const ink = pilotCardInk(face);
+    if (ink) card.style.setProperty('--pc-flood', ink);
     const keys = cardKeys[index] = { take: make(doc, 'span', 'pc__key') };
 
     const top = make(doc, 'span', 'pc__top');
@@ -699,7 +716,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
 
     const art = make(doc, 'span', 'pc__art');
     art.setAttribute('aria-hidden', 'true');
-    art.innerHTML = pilotCardArtSvg(face);
+    hangPoster(doc, art, face);
 
     const body = make(doc, 'span', 'pc__body');
     const name = make(doc, 'strong', 'pc__name', face.name);
@@ -825,7 +842,10 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         : host?.dataset?.screen !== PILOT_CARDS_SCREEN_ID;
       const pick = pending?.index ?? Math.max(0, column);
       generation += 1;
+      const leaving = pending ? cards : [];
+      const seats = leaving.map((card) => card.getBoundingClientRect?.());
       hand.replaceChildren();
+      sendHandAway(root, leaving, seats, doc);
       cardTakes = [];
       cardKeys.length = 0;
       nextPips = [];

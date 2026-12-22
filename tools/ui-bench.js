@@ -52,6 +52,7 @@ import { loadCssSidecar } from '../src/ui/orrery/cssSidecar.js';
 import { applyTextScaleFromSettings } from '../src/ui/accessibility.js';
 import { startBrowserFrameHost } from '../src/ui/uiFrameClock.js';
 import { installUiFeel, markArrival } from '../src/ui/uiFeel.js';
+import { hangRoom } from '../src/ui/screenRooms.js';
 
 // Exercise the same shell clock as cold boot without loading the game graph.
 startBrowserFrameHost(window);
@@ -1804,6 +1805,7 @@ async function goto(rawId) {
         state.player.credits = 200;
       }
       screen.mount(root, ctx);
+      hangRoom(root.dataset.screen, root)?.enter();
       screen.onShow?.(ctx);
       if (id === 'manifest' && Number.isFinite(shot.manifestStake)) {
         const opponent = state.ui.manifestOpponent;

@@ -16,7 +16,7 @@ import { itemThumbElement } from '../icons/itemThumbnails.js';
 import { BUILD_SIGILS, STAKE_MARKS, sigilSvg } from './buildSigils.js';
 import { createHullRing } from './hullRing.js';
 import { rollTo } from './text.js';
-import { createSpring } from './motion.js';
+import { createSpring, reducedMotion } from './motion.js';
 import { createSlotJig } from './slotJig.js';
 import { openSwarmRig } from '../screens/rig.js';
 import { createYardCarousel } from './yardCarousel.js';
@@ -24,6 +24,8 @@ import { injectOrreryTurntableStyles } from './stopDial.js';
 import { ensureShipSheetStyles, shipSheetHtml } from '../ship/shipSheet.js';
 import { injectCruciblePreparation } from './cruciblePreparationLayouts.js';
 import { requestUiFrame } from '../uiFrameClock.js';
+import { mountPlace } from '../placeBackdrop.js';
+import { injectPitDoorLayouts } from './pitDoorLayouts.js';
 
 const defs = new Map([...WEAPONS, ...MODULES].map(d => [d.id, d]));
 const modeName = rules => ({ swarm: 'Swarm', scored: 'Gauntlet', block: 'Foundry Block' })[rules] || 'Swarm';
@@ -669,7 +671,12 @@ export function createSwarmPlayFront({
   const playKey = make('span', 'sf-play__key', 'Enter');
   go.append(make('span', 'sf-play__go-word', 'Launch round 1'), playKey);
   go.setAttribute('aria-label', 'Launch round 1');
-  go.addEventListener('click', () => onPlay());
+  go.addEventListener('click', () => {
+    front.classList.add('is-launching');
+    // A refused launch leaves the door standing; the run's own loading curtain covers a real one.
+    setTimeout(() => front.classList.remove('is-launching'), 900);
+    onPlay();
+  });
   const alt = make('div', 'sf-play__alt');
   const more = make('button', 'sf-play__quiet sf-play__more');
   more.append(make('span', 'sf-play__quiet-word', 'More'), make('span', 'sf-play__quiet-sub', 'Daily, seeds, records'));
@@ -766,6 +773,11 @@ export function createSwarmPlayFront({
   seatPowers();
   compact?.addEventListener?.('change', seatPowers);
   root.appendChild(front);
+  // The desktop door stands in the launch bay (pitDoorLayouts.js). A phone keeps its picture band and column.
+  injectPitDoorLayouts(doc);
+  front.dataset.stage = 'bay';
+  const place = mountPlace(front, 'pit-bay');
+  let leaving = 0;
 
   // Up/Down walk the front's stops: the chosen ship, each pick's chosen option, PLAY, then the
   // quiet keys.
@@ -888,11 +900,19 @@ export function createSwarmPlayFront({
     },
     get rigOpen() { return !!rig; },
     closeRig,
-    setActive(value) { if (!value) closeRig(false); shipStage?.setActive?.(value); },
+    setActive(value) {
+      // A closed door holds no picture: the bay goes once the door has faded, and is hung again on return.
+      clearTimeout(leaving);
+      if (value) place?.set('pit-bay', { arrive: true });
+      else { closeRig(false); if (reducedMotion()) place?.set(null); else leaving = setTimeout(() => place?.set(null), 320); }
+      shipStage?.setActive?.(value);
+    },
     dispose() {
       closeRig(false);
       offControls();
       compact?.removeEventListener?.('change', seatPowers);
+      clearTimeout(leaving);
+      place?.dispose();
       shipStage?.dispose?.();
       shipStage = null;
       front.remove();

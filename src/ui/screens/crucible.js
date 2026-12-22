@@ -94,6 +94,8 @@ import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { injectCrucibleDoorLayouts } from '../orrery/crucible-doorLayouts.js';
 import { createDeathDial, initials as deathDialInitials } from '../orrery/deathDial.js';
 import { injectCrucibleResultsLayouts, injectRunOverLayouts, RUN_OVER_LIFT_SRC } from '../orrery/crucibleResultsLayouts.js';
+import { injectRunOverSheetLayouts } from '../orrery/runOverSheetLayouts.js';
+import { mountPlace } from '../placeBackdrop.js';
 import { PILOT_BRANCHES, PILOT_EVOLUTIONS } from '../../data/pilotTree.js';
 import {
   buildCodeFor,
@@ -4851,6 +4853,9 @@ export const crucibleResultsScreen = {
     this._runOverKind = kind;
     rootEl.classList.add('sf-runover');
     rootEl.dataset.plate = kind;
+    injectRunOverSheetLayouts(rootEl.ownerDocument);
+    this._lift?.dispose();
+    this._lift = mountPlace(rootEl, 'service-lift', { drift: false });
     // The frame wears the hall's light: furnace warmth over its warm shadow, set once
     // at mount from the same FOUNDRY_LIGHT row that lights the deck.
     if (rootEl.style && typeof rootEl.style.setProperty === 'function') {
@@ -4866,6 +4871,8 @@ export const crucibleResultsScreen = {
     const headCopy = el('div', 'sf-runover__head-copy');
     const title = keepInk(el('h1', 'sf-runover__title', RUN_OVER_TITLES[kind] || RUN_OVER_TITLES.defeat));
     title.id = 'sf-crucible-results-title';
+    // How wide the verdict reads, in stencil ems: "Cashed out" steps down to stay whole where "Run over" stands tall.
+    title.style.setProperty?.('--ro-em', (title.textContent.replace(/\s/g, '').length * 0.83 + 0.32).toFixed(2));
     headCopy.appendChild(title);
     // First, Kiln's verdict in eight words or fewer (barks.js runOverLine). The receipt
     // rows below name the killer, the best moment and the build, in that order
@@ -5024,6 +5031,9 @@ export const crucibleResultsScreen = {
       }
       figs.appendChild(fig);
     }
+    // How wide the three figures read, in stencil ems: a big run's numbers step down to stay on one line.
+    const figureInk = runOverFigures(result).map(([, value]) => String(value)).join('');
+    figs.style.setProperty?.('--ro-em', (figureInk.replace(/\D/g, '').length * 0.69 + figureInk.replace(/\d/g, '').length * 0.3).toFixed(2));
     plate.appendChild(figs);
     // One new thing waiting in the next run, shown as an object.
     const newThingLine = runOverNewThingLine(result);
@@ -5265,6 +5275,8 @@ export const crucibleResultsScreen = {
     this._dialSeat = null;
     if (this._dial) this._dial.dispose();
     this._dial = null;
+    this._lift?.dispose();
+    this._lift = null;
     // PQ-146 Phase 3: the run is told — the trick callout layer goes with the plate. A retry
     // re-ensures it from the door or from the next results mount.
     try { releaseStuntCallout(); } catch { /* release is best-effort */ }

@@ -38,6 +38,8 @@ import { selectLatestOccupiedSlot } from '../../save/saveSlotIdentity.js';
 import { labelCaseChain } from '../labelCase.js';
 import { rangeRungIndex } from './range.js';
 import { killcamStageRequestFor } from '../../sim/killcamTape.js';
+import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
+import { isPhone, mountPlace } from '../placeBackdrop.js';
 import { isPlayerWanted, heatLevelFor, heatClearSecondsForLevel, wantedTierInfo } from '../../systems/heat.js';
 import { wantedReasonText } from '../wantedReason.js';
 import { DEFEAT_HUNT_COPY, lawDeskLine } from '../../data/lawDeskCopy.js';
@@ -416,6 +418,8 @@ export const gameOverScreen = {
     injectSaveLayouts();
     injectGameOverLayouts();
     injectEndCardLayouts();
+    injectFrontDoorLayouts();
+    if (this._place) this._place.dispose();
     rootEl.innerHTML = '';
     rootEl.classList.remove('panel', 'sf-menu', 'sf-gameover');
     // k-screen--cold: the one screen that deepens the menu scrim to the wanted blue (Task B §1.5).
@@ -423,6 +427,8 @@ export const gameOverScreen = {
     rootEl.setAttribute('role', 'dialog');
     rootEl.setAttribute('aria-modal', 'true');
     rootEl.setAttribute('aria-labelledby', 'sf-gameover-title');
+    // the hull on the recovery cradle; a recorded death playing behind the report takes its place
+    this._place = isPhone() ? null : mountPlace(rootEl, 'wreck-dock');
     // Light rays cooled to red, behind the report (ORRERY §4 #16): one slow compositor turn, still
     // under reduced motion.
     const rays = el('div', 'orr-go-rays');

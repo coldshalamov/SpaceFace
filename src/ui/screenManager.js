@@ -49,6 +49,20 @@ export function createScreenManager(ctx) {
 
   // id -> { def, el, mounted, exitTimer }
   const registry = new Map();
+  // The painted rooms load right behind the title, never in front of it: the title's own closure has a
+  // module budget (boot-chunk-split.test.mjs). A screen built before they arrive gets its room on arrival.
+  let hangRoom = null, roomsComing = null;
+  function fetchRooms() {
+    roomsComing ||= import('./screenRooms.js').then((rooms) => {
+      hangRoom = rooms.hangRoom;
+      for (const [id, rec] of registry) seatRoom(id, rec);
+    }).catch((err) => console.warn('[screenManager] the painted rooms did not load:', err));
+  }
+  function seatRoom(id, rec) {
+    if (!hangRoom || !rec.mounted || rec.room) return;
+    rec.room = hangRoom(id, rec.el);
+    if (rec.shown) rec.room?.enter();
+  }
   // ensure the stack lives on ui state (transient; reset on load)
   if (!Array.isArray(state.ui.screenStack)) state.ui.screenStack = [];
   const stack = state.ui.screenStack;
@@ -273,12 +287,14 @@ export function createScreenManager(ctx) {
     if (!rec || !rec.def || rec.shown || rec._hiding) return;
     rec.shown = true;
     rec.hiddenNotified = false;
+    rec.room?.enter();
     if (rec.def.onShow) { try { rec.def.onShow(ctx); } catch (e) { console.error(e); } }
   }
   function notifyHide(rec) {
     if (!rec || !rec.def || rec.hiddenNotified) return;
     rec.hiddenNotified = true;
     rec.shown = false;
+    rec.room?.leave();
     if (rec.def.onHide) {
       // shown=false around the hook also describes a covered top, so hiding is tracked
       // separately: a hook re-pushing its own still-top screen must read as "going away"
@@ -340,6 +356,9 @@ export function createScreenManager(ctx) {
         return rec;
       }
       rec.mounted = true;
+      if (hangRoom) seatRoom(id, rec);
+      else if (id === 'mainMenu' && typeof requestIdleCallback === 'function') requestIdleCallback(fetchRooms, { timeout: 1500 });
+      else fetchRooms();
       // Some screens stamp aria-modal='true' as static markup in mount(); the manager owns that
       // attribute (syncVisibility) — a warmed mount that is not stack top must not keep it.
       if (stack[stack.length - 1] !== id) {
@@ -927,6 +946,8 @@ export function createScreenManager(ctx) {
     }
     if (rec.mounted) {
       notifyHide(rec);
+      rec.room?.dispose();
+      rec.room = null;
       if (rec.def.dispose) { try { rec.def.dispose(); } catch (e) { console.error(e); } }
       rec.mounted = false;
       if (rec.el && rec.el.parentNode) rec.el.parentNode.removeChild(rec.el);

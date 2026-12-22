@@ -988,6 +988,8 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
   function keepInView(id) {
     const s = geo && geo.stars[id];
     if (!s) return;
+    // the dial at rest was laid out with every star in the frame: only a panned or zoomed view can lose one
+    if (view.z === 1 && !view.x && !view.y) return;
     // the star's body and its name, 12 px clear of the frame's fades (40 px at the sides and foot, 56 under the heading)
     const br = Math.max(12, Math.min(18, geo.R / 26)) + 12;
     let x0 = s.x - br;
