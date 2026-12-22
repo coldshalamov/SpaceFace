@@ -36,7 +36,7 @@ import { isMobileRenderContext } from '../../render/renderCapabilityProfile.js';
 import { dpMark, injectDeckplate } from '../deckplate/index.js';
 import { requestUiFrame } from '../uiFrameClock.js';
 import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
-import { mountPlace } from '../placeBackdrop.js';
+import { seatPlace } from '../placeBackdrop.js';
 import STORAGE_KEYS from '../../save/storageKeys.json' with { type: 'json' };
 import { readPageProfileItem, writePageProfileItem } from '../../save/store/saveFileStore.js';
 
@@ -331,7 +331,7 @@ export const newGameScreen = {
     const phone = phonePage();
     rootEl.classList.toggle(NEW_GAME_PHONE_CLASS, phone);
     // the desk stage stands in the release yard, gates open
-    if (!phone) this._place = mountPlace(rootEl, 'release-yard');
+    if (!phone) this._place = seatPlace(rootEl, 'release-yard');
 
     // Title. `.sf-ng-header` is an inert hook the layout probe measures.
     const title = el('header', 'k-title sf-ng-header');
@@ -1114,7 +1114,7 @@ export const newGameScreen = {
   onShow(ctx) {
     if (!refs) return;
     this._embarkSpecActive = true;
-    if (this._place) this._place.strike();
+    if (this._place) this._place.show();
     cue('open');
     this._emitEmbarkSpec();
     refs.setLaunching(false);
@@ -1170,6 +1170,7 @@ export const newGameScreen = {
     this._embarkSpecQueued = null;
     this._nameFocus = null;
     cue('close');
+    if (this._place) this._place.hide();
     if (this._starterDial) this._starterDial.setActive(false);
     if (this.hull) this.hull.deactivate();
   },

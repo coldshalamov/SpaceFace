@@ -95,7 +95,7 @@ import { injectCrucibleDoorLayouts } from '../orrery/crucible-doorLayouts.js';
 import { createDeathDial, initials as deathDialInitials } from '../orrery/deathDial.js';
 import { injectCrucibleResultsLayouts, injectRunOverLayouts, RUN_OVER_LIFT_SRC } from '../orrery/crucibleResultsLayouts.js';
 import { injectRunOverSheetLayouts } from '../orrery/runOverSheetLayouts.js';
-import { isPhone, mountPlace } from '../placeBackdrop.js';
+import { isPhone, mountPlace, seatPlace } from '../placeBackdrop.js';
 import { PILOT_BRANCHES, PILOT_EVOLUTIONS } from '../../data/pilotTree.js';
 import {
   buildCodeFor,
@@ -2741,7 +2741,8 @@ export const crucibleScreen = {
           door._doorView = view;
           rootEl.dataset.doorView = view;
           rootEl.setAttribute('aria-labelledby', view === 'play' ? 'sf-play-title' : 'sf-crucible-title');
-          this._front?.setActive?.(view === 'play');
+          // The game builds this door ahead of time: nothing is hung or turned until it is on the glass.
+          this._front?.setActive?.(this._embarkSpecActive && view === 'play');
           // More stands at the same wall: the bay hangs behind the setup pages while they are open.
           if (view === 'more' && !this._wall) this._wall = isPhone() ? null : mountPlace(rootEl, 'pit-bay', { drift: false });
           else if (view !== 'more') { this._wall?.dispose(); this._wall = null; }
@@ -4862,7 +4863,8 @@ export const crucibleResultsScreen = {
     rootEl.dataset.plate = kind;
     injectRunOverSheetLayouts(rootEl.ownerDocument);
     this._lift?.dispose();
-    this._lift = mountPlace(rootEl, 'service-lift', { drift: false });
+    this._lift = seatPlace(rootEl, 'service-lift', { drift: false });
+    this._lift?.show();
     // The frame wears the hall's light: furnace warmth over its warm shadow, set once
     // at mount from the same FOUNDRY_LIGHT row that lights the deck.
     if (rootEl.style && typeof rootEl.style.setProperty === 'function') {
@@ -5193,6 +5195,7 @@ export const crucibleResultsScreen = {
 
   onShow() {
     this._plateOpen = true;
+    this._lift?.show();
     // A plate closed by Again stays hidden through the load. The next time this screen is
     // actually shown, it is a new visit and may rebuild.
     if (this._runOverDismissed) {
@@ -5231,6 +5234,7 @@ export const crucibleResultsScreen = {
 
   onHide() {
     this._plateOpen = false;
+    this._lift?.hide();
     removeRunOverKeys(this, this._root?.ownerDocument || (typeof document !== 'undefined' ? document : null));
     if (canAnimate()) cue('close');
   },

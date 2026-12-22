@@ -24,7 +24,7 @@ import { injectOrreryTurntableStyles } from './stopDial.js';
 import { ensureShipSheetStyles, shipSheetHtml } from '../ship/shipSheet.js';
 import { injectCruciblePreparation } from './cruciblePreparationLayouts.js';
 import { requestUiFrame } from '../uiFrameClock.js';
-import { mountPlace } from '../placeBackdrop.js';
+import { isPhone, seatPlace } from '../placeBackdrop.js';
 import { injectPitDoorLayouts } from './pitDoorLayouts.js';
 
 const defs = new Map([...WEAPONS, ...MODULES].map(d => [d.id, d]));
@@ -776,8 +776,7 @@ export function createSwarmPlayFront({
   // The desktop door stands in the launch bay (pitDoorLayouts.js). A phone keeps its picture band and column.
   injectPitDoorLayouts(doc);
   front.dataset.stage = 'bay';
-  const place = mountPlace(front, 'pit-bay');
-  let leaving = 0;
+  const place = isPhone() ? null : seatPlace(front, 'pit-bay');
 
   // Up/Down walk the front's stops: the chosen ship, each pick's chosen option, PLAY, then the
   // quiet keys.
@@ -902,16 +901,13 @@ export function createSwarmPlayFront({
     closeRig,
     setActive(value) {
       // A closed door holds no picture: the bay goes once the door has faded, and is hung again on return.
-      clearTimeout(leaving);
-      if (value) place?.set('pit-bay', { arrive: true });
-      else { closeRig(false); if (reducedMotion()) place?.set(null); else leaving = setTimeout(() => place?.set(null), 320); }
+      if (value) place?.show(); else { closeRig(false); place?.hide(); }
       shipStage?.setActive?.(value);
     },
     dispose() {
       closeRig(false);
       offControls();
       compact?.removeEventListener?.('change', seatPowers);
-      clearTimeout(leaving);
       place?.dispose();
       shipStage?.dispose?.();
       shipStage = null;

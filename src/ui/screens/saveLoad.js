@@ -40,7 +40,7 @@ import { injectSaveLoadLayouts } from '../orrery/save-loadLayouts.js';
 import { createSaveFilmstrip } from '../orrery/saveFilmstrip.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
-import { isPhone, mountPlace } from '../placeBackdrop.js';
+import { isPhone, seatPlace } from '../placeBackdrop.js';
 import { rollTo, decrypt } from '../orrery/text.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import {
@@ -1007,7 +1007,7 @@ export const saveLoadScreen = {
     if (orr) {
       injectSaveLayouts(); injectSaveLoadLayouts(); injectFrontDoorLayouts();
       rootEl.classList.add('orr-saveload');
-      if (!isPhone()) this._place = mountPlace(rootEl, 'save-hall');
+      if (!isPhone()) this._place = seatPlace(rootEl, 'save-hall');
     }
     else { injectSaveLoadLayouts(); installShell(rootEl); }
 
@@ -2078,6 +2078,7 @@ export const saveLoadScreen = {
 
   onShow(ctx) {
     if (!refs) return;
+    this._place?.show();
     // Screen instances outlive runs. Only the save authority's current receipt
     // can describe this run's recovery; discard cached receipts before hydration.
     for (const [slot, note] of Object.entries(this._notices || {})) {
@@ -2123,6 +2124,7 @@ export const saveLoadScreen = {
   onHide() {
     refs?.releaseDeleteKey?.();
     cue('close');
+    this._place?.hide();
     if (refs) { refs.shown = false; refs.read = null; refs.preview = null; }
     if (_slotDataFillTimer != null) { clearTimeout(_slotDataFillTimer); _slotDataFillTimer = null; }
     if (this.hull) this.hull.deactivate();

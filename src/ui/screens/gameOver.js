@@ -39,7 +39,7 @@ import { labelCaseChain } from '../labelCase.js';
 import { rangeRungIndex } from './range.js';
 import { killcamStageRequestFor } from '../../sim/killcamTape.js';
 import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
-import { isPhone, mountPlace } from '../placeBackdrop.js';
+import { isPhone, seatPlace } from '../placeBackdrop.js';
 import { isPlayerWanted, heatLevelFor, heatClearSecondsForLevel, wantedTierInfo } from '../../systems/heat.js';
 import { wantedReasonText } from '../wantedReason.js';
 import { DEFEAT_HUNT_COPY, lawDeskLine } from '../../data/lawDeskCopy.js';
@@ -428,7 +428,7 @@ export const gameOverScreen = {
     rootEl.setAttribute('aria-modal', 'true');
     rootEl.setAttribute('aria-labelledby', 'sf-gameover-title');
     // the hull on the recovery cradle; a recorded death playing behind the report takes its place
-    this._place = isPhone() ? null : mountPlace(rootEl, 'wreck-dock');
+    this._place = isPhone() ? null : seatPlace(rootEl, 'wreck-dock');
     // Light rays cooled to red, behind the report (ORRERY §4 #16): one slow compositor turn, still
     // under reduced motion.
     const rays = el('div', 'orr-go-rays');
@@ -641,6 +641,7 @@ export const gameOverScreen = {
   },
 
   onShow(ctx) {
+    this._place?.show();
     this._refreshSummary(ctx);
     const refresh = () => this._refreshSaveHint(ctx);
     this._saveListeners = ['save:completed', 'save:deleted'].map(event => ctx.bus.on(event, refresh));
@@ -661,6 +662,7 @@ export const gameOverScreen = {
   },
 
   onHide() {
+    this._place?.hide();
     this._saveRead = null;
     for (const off of this._saveListeners || []) off?.();
     this._saveListeners = null;

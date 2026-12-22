@@ -402,3 +402,28 @@ export function mountPlace(host, id = null, { drift = true } = {}) {
     },
   };
 }
+
+// Longer than the 200 ms a closing screen takes to fade out.
+const LEAVE_MS = 320;
+
+/**
+ * A place that stands only while its screen does. The game builds screens ahead of time and keeps them:
+ * a closed one holds no picture. `show()` hangs the painting and strikes the lamps; `hide()` takes it
+ * down once the screen has faded, or at once under reduced motion.
+ */
+export function seatPlace(host, id, options) {
+  const place = mountPlace(host, null, options);
+  if (!place) return null;
+  warmPlace(id, host.ownerDocument);
+  let going = 0;
+  return {
+    el: place.el,
+    show() { clearTimeout(going); place.set(id, { arrive: true }); },
+    hide() {
+      clearTimeout(going);
+      if (!place.id) return;
+      if (reducedMotion()) place.set(null); else going = setTimeout(() => place.set(null), LEAVE_MS);
+    },
+    dispose() { clearTimeout(going); place.dispose(); },
+  };
+}

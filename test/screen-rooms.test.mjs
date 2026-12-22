@@ -7,7 +7,7 @@ import { installDom } from './helpers/mini-dom.mjs';
 import { createScreenManager } from '../src/ui/screenManager.js';
 import { createGameState } from '../src/core/gameState.js';
 import { SCREEN_ROOMS, hangRoom } from '../src/ui/screenRooms.js';
-import { PLACES } from '../src/ui/placeBackdrop.js';
+import { PLACES, seatPlace } from '../src/ui/placeBackdrop.js';
 
 const ROOT = new URL('../', import.meta.url);
 const picture = (id) => PLACES[id].src || `assets/ui/generated/places/${id}.webp`;
@@ -60,6 +60,21 @@ test('with reduced motion there is no fade to wait for: the room goes at once', 
   assert.equal(rooms(), 1);
   room.leave();
   assert.equal(rooms(), 0, 'a closed screen holds no picture');
+});
+
+test('a screen built ahead of time holds no picture until it is shown, and none once it is closed', () => {
+  const { el } = openWindow({ wide: true, still: true });
+  const pictures = () => el.querySelectorAll('.sf-place__img').length;
+  const place = seatPlace(el, 'save-hall');
+  assert.equal(pictures(), 0, 'building a screen hangs nothing');
+  for (let visit = 0; visit < 2; visit += 1) {
+    place.show();
+    place.show();
+    assert.equal(pictures(), 1, 'the shown screen stands in one painting');
+    place.hide();
+    assert.equal(pictures(), 0, 'the closed screen lets it go');
+  }
+  place.dispose();
 });
 
 test('a phone or a short window loads no painting, and a screen without a room is left alone', () => {
