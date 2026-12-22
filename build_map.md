@@ -20,8 +20,8 @@ That is the pitch. Put a wrench in a nice orderly machine and let the player dis
 |---|---|---|
 | 1 to 9 | **The first swing.** Close camera, a pack that comes to the picture, the haul, ships you can tell apart, a launch that works, a package that can be handed over | the owner plays rounds 1 to 3 for ten minutes and wants another go |
 | 10 to 19 | **Five strangers.** The first run, rounds 1 to 5, reasons to let go, the Iron Maw | three of five start a second run without being asked |
-| 20 to 39 | **The free ten rounds.** The sentence in years, the clip, the house ball, the freight's talk, the gallery and the band, the store page | the store page is up (March 2027) and the free edition is ready to submit (10 May) |
-| 40 to 59 | **Swarm on sale.** 40 to 49 is the box: rooms two and three, thirty rounds, five bosses. 50 to 59 is the first free update, about two months later; its headline is Cellmates, two ships on one ball | September 2027, then November |
+| 20 to 39 | **The free ten rounds.** The sentence in years, the clip, the house ball, the freight's talk, the gallery and the band, the store page | the store page is up (15 March 2027), clips go out every week, and the free edition is public (15 May) |
+| 40 to 59 | **Swarm on sale.** 40 to 49 is the box: rooms two and three, thirty rounds, five bosses. 50 to 59 is the first free update, about two months later; its headline is Cellmates, two ships on one ball | three people start it again on a second evening unasked; September 2027 if 2,000 have asked to be told by 7 June, else November; the update two months later |
 | 60 to 89 | **Adventure's first shift.** One good evening, paid for by the haul. Then the way down, then the yard | a new pilot comes back the next day |
 | 90 and up | Tidying that no player meets | never urgent |
 

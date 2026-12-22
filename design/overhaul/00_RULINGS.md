@@ -504,7 +504,7 @@ These are judgment calls inside the owner's vision, made so work can proceed. Ea
    motion). The alternative is Crimsonland's instant pause at every level.
 2. **Line Class stays as a separate ladder** from the Pilot Tree, because tonnes moved is the most
    SpaceFace-specific progression there is. The alternative is folding it into the Rigging branch.
-3. **The Swarm run's money starts at zero** and is earned on the floor; difficulty changes pressure only.
+3. **The Swarm run's money starts at zero** and is earned on the floor. Difficulty changes how many come and what a knock costs your haul; the easiest one also hits softer.
    Today's 2,400 / 750 / 250 / 0 starting purses go.
 
 ## Owner ruling 12-07: F is the Rope, right mouse is telekinesis, Tab selects (amends R17)
@@ -795,6 +795,21 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
     the store's own play-together streaming. It is the headline of the free update, two months after Swarm goes on sale, and
     nobody starts it before then. After one evening with two people the question is "did you two laugh?"; a no deletes it.
 19. **The store page goes up in March 2027 at the latest,** before the free edition, because a page collects people while it waits.
+20. **Short clips go out every week from the first week the haul looks right.** The owner posts them, or says no. Nothing in the
+    game waits for it, but it is the only way anybody hears of the game before June.
+21. **The free edition is public a month before the June festival,** not saved for it. On 7 June the sale is confirmed for September
+    if 2,000 people have asked to be told and no crash is open; if not it moves to November.
+22. **A harder setting costs you more of your haul.** Today it sends more ships, which is more ammunition. A knock now takes one
+    ship on Matinee, three on House Rules, four on Late Show and five on No Refunds. Matinee also hits softer.
+23. **In Lagrange the core slings a haul you let go near it.** A law of the room for everybody, not a card. It is the one place
+    where anything is added to the haul's own speed, and it never aims.
+24. **Kiln's bet takes an ante.** A fifth of your Scrap, back if you win. Before, a lost bet cost nothing.
+25. **A streamer's chat can be the pilots.** Type a channel once and the names of people talking there are on the ships. Off until
+    somebody types one, and it reads names only.
+26. **Simplified Chinese on the first day of sale,** ahead of the other three languages, if a reader who grew up with it has checked
+    it by 15 August. This narrows call 11.
+27. **Before Swarm is sold, somebody flies all of it,** and three people take it home for two evenings. If two of them do not start
+    it again by themselves, the sale moves a month.
 
 ### One decision that is the owner's
 

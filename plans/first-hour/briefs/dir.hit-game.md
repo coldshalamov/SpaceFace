@@ -33,8 +33,8 @@ A milestone ends when a person answers its question, never when its rows are don
 |---|---|---|---|---|
 | 1 | **The first swing** | 1 to 9 | the owner plays rounds 1 to 3 of a packaged build for ten minutes and is asked one thing: did you want another go? | Change once: a hit breaks at 30 WU/s instead of 45, and loose wrecks within 60 WU climb on. Play again. If it is still no by 15 January, Telekinesis becomes the pitch and the haul stays as a perk of the Rope |
 | 2 | **Five strangers** | 10 to 19 | five people who have never seen it play the packaged build unhelped, one of them on a pad, and three start a second run without being asked | Two stopping at the same place outranks every row on the board |
-| 3 | **The free ten rounds** | 20 to 39 | the store page is up (March 2027) and the free edition is ready to submit (10 May) | Move the festival, not the bar |
-| 4 | **Swarm on sale** | 40 to 59 | three rooms, thirty rounds, five bosses | |
+| 3 | **The free ten rounds** | 20 to 39 | the store page is up (15 March 2027) and the free edition is public (15 May) | Move the festival, not the bar |
+| 4 | **Swarm on sale** | 40 to 59 | three people take the finished box home for two evenings, and two of them start a run on the second evening without being asked | The two rounds where most of them stopped are recast and the sale moves a month. No new content |
 | 5 | **Adventure's first shift** | 60 to 89 | a new pilot plays one evening in the world and comes back the next day | |
 
 **Milestone 4 has two halves. 40 to 49 is in the box on the day it goes on sale. 50 to 59 is the first free update, about
@@ -47,7 +47,7 @@ first half is late, nothing in the second half may be started.
 
 90 and above: tidying that no player meets. Do it when a builder has nothing else that is free.
 
-**The cap.** About thirty open rows sit at 1 to 9 and about thirty-five at 10 to 19. The test for a row there is one
+**The cap.** About forty open rows sit at 1 to 9 and under fifty at 10 to 19. The test for a row there is one
 question: would the owner, or a stranger in their first ten minutes, meet it? If not, it is 20 or later. A new row enters
 when one lands or leaves. A builder whose board has nothing free there takes the next lowest number. Nobody waits, and
 nobody skips ahead.
@@ -82,8 +82,8 @@ words core, member or combo.
 | Its own pilot | takes no damage from it, on the Rope or for 90 ticks after. The bump stays |
 | Picking up | a haul and a loose wreck that may stick to it never damage each other, and neither do two bodies of one haul. A stuck wreck cannot be damaged by anything until the burst. After it, it is an ordinary fragile wreck again |
 | Cover | shots stop on it. In milestone 1 nothing can shoot a piece off |
-| Knocks | on the Rope, meeting a wall, a machine, a boss or a ship too heavy for it at 90 WU/s or more shakes off the three outermost wrecks, at most once every 30 ticks |
-| Letting go | F, always, at once. The haul leaves with the speed it has and takes its full true weight. The pilot gets the same small, capped launch as always, haul or no haul. Nothing is added to the haul's own speed |
+| Knocks | on the Rope, meeting a wall, a machine, a boss or a ship too heavy for it at 90 WU/s or more shakes off the three outermost wrecks (one on Matinee, four on Late Show, five on No Refunds, from SIM-STAKES-KNOW-THE-HAUL), at most once every 30 ticks |
+| Letting go | F, always, at once. The haul leaves with the speed it has and takes its full true weight. The pilot gets the same small, capped launch as always, haul or no haul. Nothing is added to the haul's own speed, with one exception that is a law of one room: in Lagrange, let go while it goes round the core and the core slings it, along the way it was already moving |
 | In flight | it breaks what its full strength allows and flies on |
 | **The burst** | at the first of: a wall, a machine, a boss or a ship too heavy for it; **300 WU from the pilot to the side, or 190 above or below**, so it crosses the glass and still ends on it; 150 ticks. Test the pair with `Math.hypot(dx / 300, dz / 190) >= 1`. Every wreck leaves along its seat direction at the haul's speed plus 90 WU/s. On a hard contact use the speed from before the contact, so the pile carries on into what it hit |
 | Between rounds | the haul stays on the Rope through the breath. You open the next round by throwing it. The Rope is cut at a round's start only when it is tied to the room or to something heavier than four pilots, because that held the ship still |
@@ -101,7 +101,7 @@ Live Swarm masses, read from the entity and never from `enemies.js`: Wasp 16, Da
 | heavier ships | each one aboard counts for its own weight, so a stuck Reaver is worth nearly four Wasps | |
 
 **Swing length.** The Rope still reaches 390. In Swarm, a caught body of two pilot masses or less winds itself in to 90
-WU at the winch's own 69 WU/s, unless the pilot touches reel in or out. It never lengthens a shorter line.
+WU at the winch's own 69 WU/s, unless the pilot touches reel in or out. It never lengthens a shorter line. The one ship with a different length is the Ranger, at 112.
 
 **The other tools.** A held haul cannot be boxed, pulled, shoved, pinned or scooped by its own pilot, one exception: a
 telekinesis box that touches it lets the Rope go and throws the whole lump as one body. A haul in flight is an ordinary
@@ -116,7 +116,7 @@ grows, and the burst stamps the biggest word it earned, once. Each word is what 
 
 Swarm only. In Adventure those are real offences, so the haul there says nothing.
 
-**After the owner says yes**, in this order: letting go pays 3 × count × count Scrap (nothing under three, half when
+**After the owner says yes**, in this order: letting go pays 3 × count × count Scrap, and ten times that in score (nothing under three, half when
 the pilot did not choose it); on a boss a let-go haul piles in, one wreck after another; the cap grows; the enemy
 starts to answer it (a lit Dart shakes three off from round 3, a Lancer shoots one off from round 7).
 
@@ -324,20 +324,31 @@ Never: chrome-and-purple cyberpunk, rain-and-katakana wallpaper, cowboy hats, ca
   "They complain the whole way."
 - The first picture on the store and the first three seconds of the trailer are a haul bursting. Real footage only.
 - **Swarm is sold first, alone.** The director's advice is $9.99. The page says nothing about Adventure until Adventure
-  is worth an evening. The combined game later is where the owner's $40 bar belongs.
-- **The store page goes up first, in March 2027 at the latest,** as soon as five strangers have said yes and its pictures are
-  real. It waits for no other edition. Every week it is up, people can ask to be told when the game is out.
-- Dates: register for the June 2027 festival (14 to 21 June) by 25 April; the free edition in by 10 May; go or no-go on
-  7 June; Swarm on sale in September. The free edition is never called a demo in player-facing words.
-- The store account has waiting periods nothing can shorten. It is the owner's to open.
+  is worth an evening. Advice, for the owner to decide when it is: Adventure is sold as a paid addition to the same game,
+  about $29.99 on top of $9.99, which together is their $40. One page, one set of reviews, and the saves carry over. Swarm's
+  own price is not raised to get there, and nobody buys it twice.
+- **People see it before there is anything to buy.** From the week the haul looks right, three short clips a week go out
+  (DIRECT-CLIP-A-WEEK). The owner posts them. A small game that nobody has heard of by June is not heard of in June.
+- **The store page goes up first, public by 15 March 2027 at the latest,** as soon as five strangers have said yes and its pictures
+  are real, and on 1 February without them if the owner has said yes. Every week it is up, people can ask to be told when the game
+  is out.
+- **Valve's own queue is the slowest thing in the plan.** A page or a build waits up to twelve working days, a refused one waits
+  again, and a new account waits longer. So: account and fee in January; the page to Valve by 15 February; the first build of the
+  free edition to Valve by 15 April; the June 2027 festival (14 to 21 June) registered by 25 April; the free edition public by
+  15 May, a month before the festival and not saved for it.
+- **Go or no-go on 7 June:** 2,000 people have asked to be told, and no crash is open. Then Swarm goes on sale in September. If
+  not, the October festival and a sale in November. The 2,000 is a judgement, not a law.
+- The free edition is never called a demo in player-facing words.
+- The store account is the owner's to open, after a ten-minute look at whether the name is free.
 - **The link.** The game already runs in a browser, and no plan used that. A small free edition anyone can play from a link,
   Foundry only, is the cheapest way for a stranger to try the haul. Every charge sheet can be sent as a link: "Beat my
   sentence." It opens on the same room and the same run. It points at the store page and is never better than the game you
   buy. It is built at 31 to 36, after five strangers have said yes. The owner picks the host and says when it goes public.
 
 **Owner's to decide, and nothing waits on them:** the store account; whether the smiley is redrawn, since it is close to
-a famous band's; Swarm alone and at what price; where the browser edition is hosted and when it goes public; a bundle of
-recorded sounds; one short real record; an actor for Kiln.
+a famous band's (an answer by 1 February saves drawing the store pictures twice); Swarm alone and at what price; where the browser
+edition is hosted and when it goes public; whether and where clips are posted; a bundle of recorded sounds; one short real record;
+an actor for Kiln; a Chinese typeface and a reader who grew up with the language.
 
 ## 12. What waits
 
