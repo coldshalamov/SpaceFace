@@ -63,6 +63,11 @@ double for a clean row. You can take it. You can leave a gap unfilled and be pai
 liner falls whichever way you pull it: fill the gaps, start on each side of them, pulling away, and everything goes down
 but theirs. That's two pulls, so it pays less than one.
 
+## From above, and behind your ship
+
+- **From above:** The order. You see the whole row, the gaps and the long shadows, so you plan it here, and the shadows go first when it falls.
+- **Behind your ship:** Going down the row beside it. It falls at the speed you fly, so each nose leans over just as you draw level, and the thump comes up through your ship a moment later. Weaving in and out between the noses while they're still standing is worth doing for nothing.
+
 ## After F
 
 It stands up. Anything you let go of over the shelf sinks into the fog, lands on its end and stays there, and then it's
@@ -74,6 +79,10 @@ up at your level.
 White fog, early sun, shadows a thousand long lying across the top of it. From above the noses are small and the shadows
 are the picture, and when the row goes, the shadows go first. Metal groaning, then a thump you feel, then another, evenly,
 getting further away. Nobody's shooting, so you can watch.
+
+## What happened here
+
+These carried people out here when that took a lifetime. When there was nowhere left to go they were stood on end to save space, and then to be cut up. Look close at the noses and there are rows of little windows, and heights marked beside a door where somebody measured their children.
 
 ## Who's there
 
@@ -116,3 +125,5 @@ Six grey slabs, one gap, one loose slab. **The question:** do you look at the ro
 ## Whose idea
 
 **Proposed.** The yard and the fence were there. The row, the pull and the choice are new.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

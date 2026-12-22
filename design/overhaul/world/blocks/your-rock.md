@@ -57,6 +57,11 @@ sideways into the one who's diving on the smelter.
 **It asks little of you.** The rock pays while you're away. You visit because the last ships are only built here. The quiet
 digging game inside the rock is built, and this page leaves it be.
 
+## From above, and behind your ship
+
+- **From above:** All of it. It's a board you set out: walls, machines, what you'll swing off, and where they come from.
+- **Behind your ship:** Coming home. The lights are ahead of you, and you fly in past your own gantry and everything you've ever towed here. Nothing you do at the rock needs this view.
+
 ## After F
 
 Let go inside 400 of the rock with the thing doing less than 40, and it stays there. A machine let go within 140 of the
@@ -69,6 +74,10 @@ Rope a thing again and it comes loose.
 - **Light and sight:** amber lamps, a furnace that breathes, sparks from the gantry. From the harbour it's a cluster of
   lights, with a few more every time you look.
 - **Sound:** the drill's knock, the hook's ratchet. When they stop, somebody's there.
+
+## What happened here
+
+Nothing did. It's the only place in the game with no past, and by the end it's got more of one than anywhere, because you towed all of it in.
 
 ## Who's there
 
@@ -144,3 +153,5 @@ question:** when the raid's over, do you move a wall? If you do, people will bui
 **The owner's:** an asteroid of your own that turns into a kind of strategy puzzle, with drones, guards and money coming
 in. **From the plans:** the hook, the slag, the gantry, the raid. **Proposed around it:** letting go is how you
 build, one spot well away from the harbour, trophies nobody can take, bombers.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

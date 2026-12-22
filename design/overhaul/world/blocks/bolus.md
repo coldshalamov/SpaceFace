@@ -46,6 +46,11 @@ or swing from peg to peg and get there fast. Then you see the muscle shut in fro
 know which peg is a lie. You go into the trench on purpose for the stones, with your engine off, because the hunters only
 hear engines.
 
+## From above, and behind your ship
+
+- **From above:** It was built for this view: the pegs, the beat of the muscle and the lane along the wall.
+- **Behind your ship:** Nobody has looked. It may be wonderful, flying at a wall of muscle while it opens, and it's drawn as a flat place, so it may look empty. Somebody should wheel in and see before anything here is changed.
+
 ## After F
 
 Nothing special today. What you let go of drifts and stops, and the game remembers where the hauler's rib and five of the
@@ -61,6 +66,10 @@ through here.
 - **The sight:** the muscle opening, with light coming through from the other side.
 - **Sound:** a breath each time it opens. It's the clock, so you can go by ear.
 - Stay in too long and a film builds up on your screen. It wears off in clean space.
+
+## What happened here
+
+It was here first. It swallows what comes near, and one of the things it swallowed was a hauler with a crew who lived. The lanterns along the wall are theirs. They'd worked out the beat, and the pegs are where they cut themselves a way to the door.
 
 ## Who's there
 
@@ -95,7 +104,7 @@ let the wall carry loads and ask again.
 
 ## Still open
 
-- Nobody has checked it from behind the ship. It's drawn as a flat place, and it might look wonderful or it might look empty.
+- Nobody has checked it from behind the ship.
 - A ship carrying a lump of eight wrecks should fit the 280 wide lane, but not at speed past the pegs. That hasn't been tried.
 - When wrecks start sticking in Adventure, the Rope changes a little here too. Somebody should fly it again after that.
 - Thin: a reason to come here besides seeing it.
@@ -104,3 +113,5 @@ let the wall carry loads and ask again.
 
 It was in the game before any of these pages. **The owner** hasn't said anything about it in these talks that I know of.
 **Proposed here:** only that the wall carries loads.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

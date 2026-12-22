@@ -11,7 +11,7 @@ neighbours: helios, tethys, pallas, hyperion
 
 # The mountain (Ceres Belt)
 
-You throw something heavy through a thin wall, and from then on there's a door there.
+Drop down a shaft into the dark with your headlights sliding along the inside of the cave, and smash your own way through the walls.
 
 ![Map of the mountain](../maps/ceres.svg)
 
@@ -76,9 +76,6 @@ hole beside them, and you come out behind. A big lump makes the best door, and t
 think about it. The sill in the deep passage stands 100 high, and a lump is too heavy to lift over. You Rope it and
 swing it over.
 
-**Behind your ship** it's better in here than from above. The tunnel comes at you and your lights are all there is. From
-above is better for a fight, because you can see both tunnels at once.
-
 **The jobs.** One big lump out whole. One with the deep roof coming down behind you, a rock every two seconds. Break
 through to the far side.
 
@@ -87,6 +84,11 @@ the moon round, because no other gap is wide enough. You put the moon down at th
 through the chamber and out of the window. That's about 1,700 units, fifteen seconds flat out if the walls are already
 open, and you come up 350 behind them. If you never dug, you'll be digging that night while the moon rolls back the way
 it came. Or you keep throwing the moon down the pass at them, which takes about three good throws.
+
+## From above, and behind your ship
+
+- **From above:** Your own tunnel with its roof open, and the cracked places in its walls, so this is where you decide which bit of rock to put a hole through. The one next door you only hear. It's the better view for a fight in here.
+- **Behind your ship:** Being in a cave. The tunnel comes at you and your headlights are all there is. They slide along the inside of the rock, every ledge throws a shadow that swings past you, and round a bend the light runs out before the wall does. In the chamber it doesn't reach the far side. Turn it off and the paintings glow in the shape of where your beam went. Most people's first cave should be flown like this.
 
 ## After F
 
@@ -103,6 +105,10 @@ When it slows down, it drops to the cave floor and stays there. Up on top nothin
 - **In a fight** the paintings don't show. Plain dark walls, hot red edges on whoever's after you.
 - **Sound:** knocking. Steady is miners. Quick and stopping is a crew, and you can tell which side it's on.
 - **Your pointer** burns brighter in the dark and lights up what you point at.
+
+## What happened here
+
+Somebody lived in here before there were miners, and painted what they saw: animals, ships, and the same round shape over and over, bigger on each wall as you go down. The miners found it, stopped digging that way, and never told the company. Now there's one new painting for every time you come back.
 
 ## Who's there
 
@@ -133,7 +139,7 @@ When it slows down, it drops to the cave floor and stays there. Up on top nothin
 ## First version
 
 One cave: the front mouth, the old gallery as far as the first wall, a chamber half this size with two pillars, and the
-crew tunnel beside it with one thin place. Your lights. Three ships that follow you in. **The question:** you go back
+crew tunnel beside it with one thin place. Your headlights on the rock, which are half the test. Three ships that follow you in. **The question:** you go back
 the next day, and the hole's still there. Did you go through it without thinking? And did you ever make a hole to get
 behind somebody?
 
@@ -173,7 +179,7 @@ behind somebody?
 | CONTENT-STRANGER-LAST-SHIFT | drop | Roadside stranger |
 | CONTENT-STRANGER-FLARE-OUT | drop | Roadside stranger |
 | CONTENT-CERES-FIRST-CAVE | new | The mouth, the gallery, the chamber, and walls that stay broken |
-| FX-CERES-HEADLIGHTS | new | Your lights, and the roof that fades above you |
+| FX-CERES-HEADLIGHTS | new | Your lights sliding along the inside of the cave with moving shadows, and the roof that fades above you |
 | SIM-CERES-FOLLOW-DOWN | new | Enemies who take the shaft after you, and wait at the top if it's smarter |
 
 ## Still open
@@ -193,3 +199,5 @@ behind somebody?
 around it:** the holes that stay, the paintings, the drill, the crews in the next tunnel. **Worked out here:** the line
 of peaks and the pass, which is what gives the tunnels a reason on the last night, and the ore sitting on the refinery's
 side.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

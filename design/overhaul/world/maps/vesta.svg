@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1560" font-family="system-ui, sans-serif">
-<rect width="900" height="1560" fill="#f6f7f9"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1586" font-family="system-ui, sans-serif">
+<rect width="900" height="1586" fill="#f6f7f9"/>
 <rect width="900" height="900" fill="#e9edf2"/>
 <circle cx="657.4" cy="786.0" r="45.3" fill="#9b6bd3" fill-opacity=".16" stroke="#9b6bd3" stroke-dasharray="6 5" stroke-width="2"/>
 <polyline points="556.3,327.9 718.0,554.3 669.5,829.1" fill="none" stroke="#9b6bd3" stroke-opacity=".45" stroke-width="19.4" stroke-linejoin="round" stroke-linecap="round"/>
@@ -8,7 +8,9 @@
 <rect x="481.9" y="74.1" width="80.8" height="29.1" rx="2" fill="#111827" fill-opacity=".45" stroke="#fff" stroke-width="1"/>
 <circle cx="514.3" cy="327.9" r="35.6" fill="#8a7a5c" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
 <polyline points="556.3,327.9 718.0,554.3 669.5,829.1" fill="none" stroke="#5b6472" stroke-opacity=".45" stroke-width="45.3" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="556.3,327.9 718.0,554.3 669.5,829.1" fill="none" stroke="#b8bec8" stroke-opacity=".45" stroke-width="45.3" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="171.5" cy="525.2" r="16.2" fill="#8a7a5c" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<polyline points="682.3,756.4 674.7,800.0" fill="none" stroke="#5b6472" stroke-opacity=".45" stroke-width="22.6" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="673.5" cy="805.9" r="9.7" fill="#111827" fill-opacity=".45" stroke="#fff" stroke-width="1"/>
 <circle cx="625.5" cy="780.3" r="9.7" fill="#111827" fill-opacity=".45" stroke="#fff" stroke-width="1"/>
 <circle cx="430.2" cy="318.2" r="9.7" fill="#8a7a5c" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
@@ -34,29 +36,33 @@
 <circle cx="677.6" cy="469.9" r="3.0" fill="#2f7fd6" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
 <circle cx="525.3" cy="316.9" r="10" fill="#fff" stroke="#8a7a5c" stroke-width="2"/><text x="525.3" y="320.9" font-size="12" text-anchor="middle" fill="#111">1</text>
 <circle cx="729.0" cy="564.3" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="729.0" y="568.3" font-size="12" text-anchor="middle" fill="#111">2</text>
-<circle cx="729.0" cy="543.3" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="729.0" y="547.3" font-size="12" text-anchor="middle" fill="#111">3</text>
-<circle cx="593.2" cy="314.3" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="593.2" y="318.3" font-size="12" text-anchor="middle" fill="#111">4</text>
-<circle cx="748.4" cy="601.4" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="748.4" y="605.4" font-size="12" text-anchor="middle" fill="#111">5</text>
-<circle cx="609.5" cy="397.1" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="609.5" y="401.1" font-size="12" text-anchor="middle" fill="#111">6</text>
-<circle cx="722.5" cy="601.0" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="722.5" y="605.0" font-size="12" text-anchor="middle" fill="#111">7</text>
-<circle cx="588.0" cy="373.7" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="588.0" y="377.7" font-size="12" text-anchor="middle" fill="#111">8</text>
-<circle cx="741.1" cy="631.3" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="741.1" y="635.3" font-size="12" text-anchor="middle" fill="#111">9</text>
-<circle cx="699.4" cy="617.0" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="699.4" y="621.0" font-size="12" text-anchor="middle" fill="#111">10</text>
-<circle cx="594.6" cy="348.3" r="10" fill="#fff" stroke="#2f7fd6" stroke-width="2"/><text x="594.6" y="352.3" font-size="12" text-anchor="middle" fill="#111">11</text>
-<circle cx="684.5" cy="815.9" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="684.5" y="819.9" font-size="12" text-anchor="middle" fill="#111">12</text>
-<circle cx="655.4" cy="830.3" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="655.4" y="834.3" font-size="12" text-anchor="middle" fill="#111">13</text>
-<circle cx="680.5" cy="839.1" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="680.5" y="843.1" font-size="12" text-anchor="middle" fill="#111">14</text>
-<circle cx="668.4" cy="775.0" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="668.4" y="779.0" font-size="12" text-anchor="middle" fill="#111">15</text>
-<circle cx="636.5" cy="769.3" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="636.5" y="773.3" font-size="12" text-anchor="middle" fill="#111">16</text>
-<circle cx="528.5" cy="139.1" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="528.5" y="143.1" font-size="12" text-anchor="middle" fill="#111">17</text>
-<circle cx="533.4" cy="77.6" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="533.4" y="81.6" font-size="12" text-anchor="middle" fill="#111">18</text>
-<circle cx="182.5" cy="514.2" r="10" fill="#fff" stroke="#8a7a5c" stroke-width="2"/><text x="182.5" y="518.2" font-size="12" text-anchor="middle" fill="#111">19</text>
-<circle cx="441.2" cy="307.2" r="10" fill="#fff" stroke="#8a7a5c" stroke-width="2"/><text x="441.2" y="311.2" font-size="12" text-anchor="middle" fill="#111">20</text>
+<circle cx="729.0" cy="585.3" r="10" fill="#fff" stroke="#b8bec8" stroke-width="2"/><text x="729.0" y="589.3" font-size="12" text-anchor="middle" fill="#111">3</text>
+<circle cx="693.3" cy="745.4" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="693.3" y="749.4" font-size="12" text-anchor="middle" fill="#111">4</text>
+<circle cx="729.0" cy="543.3" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="729.0" y="547.3" font-size="12" text-anchor="middle" fill="#111">5</text>
+<circle cx="593.2" cy="314.3" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="593.2" y="318.3" font-size="12" text-anchor="middle" fill="#111">6</text>
+<circle cx="748.4" cy="622.4" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="748.4" y="626.4" font-size="12" text-anchor="middle" fill="#111">7</text>
+<circle cx="609.5" cy="397.1" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="609.5" y="401.1" font-size="12" text-anchor="middle" fill="#111">8</text>
+<circle cx="722.5" cy="622.0" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="722.5" y="626.0" font-size="12" text-anchor="middle" fill="#111">9</text>
+<circle cx="588.0" cy="373.7" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="588.0" y="377.7" font-size="12" text-anchor="middle" fill="#111">10</text>
+<circle cx="741.1" cy="652.3" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="741.1" y="656.3" font-size="12" text-anchor="middle" fill="#111">11</text>
+<circle cx="699.4" cy="617.0" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="699.4" y="621.0" font-size="12" text-anchor="middle" fill="#111">12</text>
+<circle cx="594.6" cy="348.3" r="10" fill="#fff" stroke="#2f7fd6" stroke-width="2"/><text x="594.6" y="352.3" font-size="12" text-anchor="middle" fill="#111">13</text>
+<circle cx="684.5" cy="815.9" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="684.5" y="819.9" font-size="12" text-anchor="middle" fill="#111">14</text>
+<circle cx="655.4" cy="830.3" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="655.4" y="834.3" font-size="12" text-anchor="middle" fill="#111">15</text>
+<circle cx="680.5" cy="839.1" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="680.5" y="843.1" font-size="12" text-anchor="middle" fill="#111">16</text>
+<circle cx="668.4" cy="775.0" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="668.4" y="779.0" font-size="12" text-anchor="middle" fill="#111">17</text>
+<circle cx="636.5" cy="769.3" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="636.5" y="773.3" font-size="12" text-anchor="middle" fill="#111">18</text>
+<circle cx="528.5" cy="139.1" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="528.5" y="143.1" font-size="12" text-anchor="middle" fill="#111">19</text>
+<circle cx="533.4" cy="77.6" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="533.4" y="81.6" font-size="12" text-anchor="middle" fill="#111">20</text>
+<circle cx="182.5" cy="514.2" r="10" fill="#fff" stroke="#8a7a5c" stroke-width="2"/><text x="182.5" y="518.2" font-size="12" text-anchor="middle" fill="#111">21</text>
+<circle cx="441.2" cy="307.2" r="10" fill="#fff" stroke="#8a7a5c" stroke-width="2"/><text x="441.2" y="311.2" font-size="12" text-anchor="middle" fill="#111">22</text>
 <line x1="24" y1="876" x2="104.8" y2="876" stroke="#111" stroke-width="3"/><text x="24" y="868" font-size="14" fill="#111">500 units · starter ship is 28</text>
 <rect y="900" width="900" height="340" fill="#dde3ea"/><text x="24" y="924" font-size="14" fill="#111">From the side. The line is the level you arrive on.</text><line x1="0" x2="900" y1="989.0" y2="989.0" stroke="#111" stroke-width="2" stroke-dasharray="8 6"/>
 <rect x="523.9" y="1011.5" width="109.5" height="202.5" fill="#9b6bd3" fill-opacity=".22" stroke="#9b6bd3"/>
 <rect x="460.5" y="989.0" width="45.0" height="90.0" fill="#111827" fill-opacity=".22" stroke="#111827"/>
 <rect x="319.5" y="974.0" width="381.0" height="45.0" fill="#5b6472" fill-opacity=".85" stroke="#5b6472"/>
+<rect x="319.5" y="974.0" width="381.0" height="45.0" fill="#b8bec8" fill-opacity=".22" stroke="#b8bec8"/>
+<rect x="594.0" y="974.0" width="23.6" height="45.0" fill="#5b6472" fill-opacity=".85" stroke="#5b6472"/>
 <rect x="359.3" y="944.0" width="22.5" height="45.0" fill="#111827" fill-opacity=".85" stroke="#111827"/>
 <rect x="468.2" y="944.0" width="22.5" height="45.0" fill="#111827" fill-opacity=".85" stroke="#111827"/>
 <rect x="577.1" y="944.0" width="22.5" height="45.0" fill="#111827" fill-opacity=".85" stroke="#111827"/>
@@ -68,34 +74,38 @@
 <rect x="571.9" y="1019.0" width="45.0" height="5.0" fill="#111827" fill-opacity=".85" stroke="#111827"/>
 <rect x="566.3" y="1079.0" width="37.5" height="5.0" fill="#111827" fill-opacity=".85" stroke="#111827"/>
 <rect x="451.9" y="1079.0" width="210.0" height="5.0" fill="#9b6bd3" fill-opacity=".22" stroke="#9b6bd3"/>
-<circle cx="578.6" cy="1112.8" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="578.6" y="1116.8" font-size="12" text-anchor="middle" fill="#111">13</text>
-<circle cx="483.0" cy="1034.0" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="483.0" y="1038.0" font-size="12" text-anchor="middle" fill="#111">16</text>
+<circle cx="578.6" cy="1112.8" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="578.6" y="1116.8" font-size="12" text-anchor="middle" fill="#111">15</text>
+<circle cx="483.0" cy="1034.0" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="483.0" y="1038.0" font-size="12" text-anchor="middle" fill="#111">18</text>
 <circle cx="510.0" cy="996.5" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="510.0" y="1000.5" font-size="12" text-anchor="middle" fill="#111">2</text>
-<circle cx="370.5" cy="966.5" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="370.5" y="970.5" font-size="12" text-anchor="middle" fill="#111">8</text>
-<circle cx="725.6" cy="966.5" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="725.6" y="970.5" font-size="12" text-anchor="middle" fill="#111">9</text>
-<circle cx="243.8" cy="1009.3" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="243.8" y="1013.3" font-size="12" text-anchor="middle" fill="#111">18</text>
-<circle cx="534.0" cy="1011.5" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="534.0" y="1015.5" font-size="12" text-anchor="middle" fill="#111">3</text>
-<circle cx="594.4" cy="1019.0" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="594.4" y="1023.0" font-size="12" text-anchor="middle" fill="#111">12</text>
-<circle cx="585.0" cy="1079.0" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="585.0" y="1083.0" font-size="12" text-anchor="middle" fill="#111">14</text>
-<circle cx="556.9" cy="1079.0" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="556.9" y="1083.0" font-size="12" text-anchor="middle" fill="#111">15</text>
+<circle cx="534.0" cy="996.5" r="10" fill="#fff" stroke="#b8bec8" stroke-width="2"/><text x="534.0" y="1000.5" font-size="12" text-anchor="middle" fill="#111">3</text>
+<circle cx="605.8" cy="996.5" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="605.8" y="1000.5" font-size="12" text-anchor="middle" fill="#111">4</text>
+<circle cx="370.5" cy="966.5" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="370.5" y="970.5" font-size="12" text-anchor="middle" fill="#111">10</text>
+<circle cx="725.6" cy="966.5" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="725.6" y="970.5" font-size="12" text-anchor="middle" fill="#111">11</text>
+<circle cx="243.8" cy="1009.3" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="243.8" y="1013.3" font-size="12" text-anchor="middle" fill="#111">20</text>
+<circle cx="558.0" cy="1011.5" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="558.0" y="1015.5" font-size="12" text-anchor="middle" fill="#111">5</text>
+<circle cx="594.4" cy="1019.0" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="594.4" y="1023.0" font-size="12" text-anchor="middle" fill="#111">14</text>
+<circle cx="585.0" cy="1079.0" r="10" fill="#fff" stroke="#111827" stroke-width="2"/><text x="585.0" y="1083.0" font-size="12" text-anchor="middle" fill="#111">16</text>
+<circle cx="556.9" cy="1079.0" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="556.9" y="1083.0" font-size="12" text-anchor="middle" fill="#111">17</text>
 <circle cx="28" cy="1272" r="8" fill="#8a7a5c"/><text x="28" y="1276" font-size="10" text-anchor="middle" fill="#fff">1</text><text x="44" y="1277" font-size="14" fill="#111">Furnace ring</text>
 <circle cx="468" cy="1272" r="8" fill="#5b6472"/><text x="468" y="1276" font-size="10" text-anchor="middle" fill="#fff">2</text><text x="484" y="1277" font-size="14" fill="#111">The trench (-80 to 40)</text>
-<circle cx="28" cy="1298" r="8" fill="#9b6bd3"/><text x="28" y="1302" font-size="10" text-anchor="middle" fill="#fff">3</text><text x="44" y="1303" font-size="14" fill="#111">The river (-60)</text>
-<circle cx="468" cy="1298" r="8" fill="#111827"/><text x="468" y="1302" font-size="10" text-anchor="middle" fill="#fff">4</text><text x="484" y="1303" font-size="14" fill="#111">The way in</text>
-<circle cx="28" cy="1324" r="8" fill="#111827"/><text x="28" y="1328" font-size="10" text-anchor="middle" fill="#fff">5</text><text x="44" y="1329" font-size="14" fill="#111">Side cut</text>
-<circle cx="468" cy="1324" r="8" fill="#5b6472"/><text x="468" y="1328" font-size="10" text-anchor="middle" fill="#fff">6</text><text x="484" y="1329" font-size="14" fill="#111">Top gates</text>
-<circle cx="28" cy="1350" r="8" fill="#5b6472"/><text x="28" y="1354" font-size="10" text-anchor="middle" fill="#fff">7</text><text x="44" y="1355" font-size="14" fill="#111">Bottom gates</text>
-<circle cx="468" cy="1350" r="8" fill="#111827"/><text x="468" y="1354" font-size="10" text-anchor="middle" fill="#fff">8</text><text x="484" y="1355" font-size="14" fill="#111">Top vents (0 to 120)</text>
-<circle cx="28" cy="1376" r="8" fill="#111827"/><text x="28" y="1380" font-size="10" text-anchor="middle" fill="#fff">9</text><text x="44" y="1381" font-size="14" fill="#111">Bottom vents (0 to 120)</text>
-<circle cx="468" cy="1376" r="8" fill="#5b6472"/><text x="468" y="1380" font-size="10" text-anchor="middle" fill="#fff">10</text><text x="484" y="1381" font-size="14" fill="#111">Crane posts</text>
-<circle cx="28" cy="1402" r="8" fill="#2f7fd6"/><text x="28" y="1406" font-size="10" text-anchor="middle" fill="#fff">11</text><text x="44" y="1407" font-size="14" fill="#111">Slag blocks</text>
-<circle cx="468" cy="1402" r="8" fill="#111827"/><text x="468" y="1406" font-size="10" text-anchor="middle" fill="#fff">12</text><text x="484" y="1407" font-size="14" fill="#111">The grating (-80)</text>
-<circle cx="28" cy="1428" r="8" fill="#9b6bd3"/><text x="28" y="1432" font-size="10" text-anchor="middle" fill="#fff">13</text><text x="44" y="1433" font-size="14" fill="#111">The falls (-600 to -60)</text>
-<circle cx="468" cy="1428" r="8" fill="#111827"/><text x="468" y="1432" font-size="10" text-anchor="middle" fill="#fff">14</text><text x="484" y="1433" font-size="14" fill="#111">Mouth of the cave (-240)</text>
-<circle cx="28" cy="1454" r="8" fill="#9b6bd3"/><text x="28" y="1458" font-size="10" text-anchor="middle" fill="#fff">15</text><text x="44" y="1459" font-size="14" fill="#111">Black glass floor (-240)</text>
-<circle cx="468" cy="1454" r="8" fill="#111827"/><text x="468" y="1458" font-size="10" text-anchor="middle" fill="#fff">16</text><text x="484" y="1459" font-size="14" fill="#111">The flue (-240 to 0)</text>
-<circle cx="28" cy="1480" r="8" fill="#5b6472"/><text x="28" y="1484" font-size="10" text-anchor="middle" fill="#fff">17</text><text x="44" y="1485" font-size="14" fill="#111">The Morrowglass</text>
-<circle cx="468" cy="1480" r="8" fill="#111827"/><text x="468" y="1484" font-size="10" text-anchor="middle" fill="#fff">18</text><text x="484" y="1485" font-size="14" fill="#111">Its lower deck (-88 to -20)</text>
-<circle cx="28" cy="1506" r="8" fill="#8a7a5c"/><text x="28" y="1510" font-size="10" text-anchor="middle" fill="#fff">19</text><text x="44" y="1511" font-size="14" fill="#111">Forge</text>
-<circle cx="468" cy="1506" r="8" fill="#8a7a5c"/><text x="468" y="1510" font-size="10" text-anchor="middle" fill="#fff">20</text><text x="484" y="1511" font-size="14" fill="#111">Depot</text>
+<circle cx="28" cy="1298" r="8" fill="#b8bec8"/><text x="28" y="1302" font-size="10" text-anchor="middle" fill="#fff">3</text><text x="44" y="1303" font-size="14" fill="#111">Pipes, ledges and vents down both walls (-80 to 40)</text>
+<circle cx="468" cy="1298" r="8" fill="#5b6472"/><text x="468" y="1302" font-size="10" text-anchor="middle" fill="#fff">4</text><text x="484" y="1303" font-size="14" fill="#111">The squeeze (-80 to 40)</text>
+<circle cx="28" cy="1324" r="8" fill="#9b6bd3"/><text x="28" y="1328" font-size="10" text-anchor="middle" fill="#fff">5</text><text x="44" y="1329" font-size="14" fill="#111">The river (-60)</text>
+<circle cx="468" cy="1324" r="8" fill="#111827"/><text x="468" y="1328" font-size="10" text-anchor="middle" fill="#fff">6</text><text x="484" y="1329" font-size="14" fill="#111">The way in</text>
+<circle cx="28" cy="1350" r="8" fill="#111827"/><text x="28" y="1354" font-size="10" text-anchor="middle" fill="#fff">7</text><text x="44" y="1355" font-size="14" fill="#111">Side cut</text>
+<circle cx="468" cy="1350" r="8" fill="#5b6472"/><text x="468" y="1354" font-size="10" text-anchor="middle" fill="#fff">8</text><text x="484" y="1355" font-size="14" fill="#111">Top gates</text>
+<circle cx="28" cy="1376" r="8" fill="#5b6472"/><text x="28" y="1380" font-size="10" text-anchor="middle" fill="#fff">9</text><text x="44" y="1381" font-size="14" fill="#111">Bottom gates</text>
+<circle cx="468" cy="1376" r="8" fill="#111827"/><text x="468" y="1380" font-size="10" text-anchor="middle" fill="#fff">10</text><text x="484" y="1381" font-size="14" fill="#111">Top vents (0 to 120)</text>
+<circle cx="28" cy="1402" r="8" fill="#111827"/><text x="28" y="1406" font-size="10" text-anchor="middle" fill="#fff">11</text><text x="44" y="1407" font-size="14" fill="#111">Bottom vents (0 to 120)</text>
+<circle cx="468" cy="1402" r="8" fill="#5b6472"/><text x="468" y="1406" font-size="10" text-anchor="middle" fill="#fff">12</text><text x="484" y="1407" font-size="14" fill="#111">Crane posts</text>
+<circle cx="28" cy="1428" r="8" fill="#2f7fd6"/><text x="28" y="1432" font-size="10" text-anchor="middle" fill="#fff">13</text><text x="44" y="1433" font-size="14" fill="#111">Slag blocks</text>
+<circle cx="468" cy="1428" r="8" fill="#111827"/><text x="468" y="1432" font-size="10" text-anchor="middle" fill="#fff">14</text><text x="484" y="1433" font-size="14" fill="#111">The grating (-80)</text>
+<circle cx="28" cy="1454" r="8" fill="#9b6bd3"/><text x="28" y="1458" font-size="10" text-anchor="middle" fill="#fff">15</text><text x="44" y="1459" font-size="14" fill="#111">The falls (-600 to -60)</text>
+<circle cx="468" cy="1454" r="8" fill="#111827"/><text x="468" y="1458" font-size="10" text-anchor="middle" fill="#fff">16</text><text x="484" y="1459" font-size="14" fill="#111">Mouth of the cave (-240)</text>
+<circle cx="28" cy="1480" r="8" fill="#9b6bd3"/><text x="28" y="1484" font-size="10" text-anchor="middle" fill="#fff">17</text><text x="44" y="1485" font-size="14" fill="#111">Black glass floor (-240)</text>
+<circle cx="468" cy="1480" r="8" fill="#111827"/><text x="468" y="1484" font-size="10" text-anchor="middle" fill="#fff">18</text><text x="484" y="1485" font-size="14" fill="#111">The flue (-240 to 0)</text>
+<circle cx="28" cy="1506" r="8" fill="#5b6472"/><text x="28" y="1510" font-size="10" text-anchor="middle" fill="#fff">19</text><text x="44" y="1511" font-size="14" fill="#111">The Morrowglass</text>
+<circle cx="468" cy="1506" r="8" fill="#111827"/><text x="468" y="1510" font-size="10" text-anchor="middle" fill="#fff">20</text><text x="484" y="1511" font-size="14" fill="#111">Its lower deck (-88 to -20)</text>
+<circle cx="28" cy="1532" r="8" fill="#8a7a5c"/><text x="28" y="1536" font-size="10" text-anchor="middle" fill="#fff">21</text><text x="44" y="1537" font-size="14" fill="#111">Forge</text>
+<circle cx="468" cy="1532" r="8" fill="#8a7a5c"/><text x="468" y="1536" font-size="10" text-anchor="middle" fill="#fff">22</text><text x="484" y="1537" font-size="14" fill="#111">Depot</text>
 </svg>

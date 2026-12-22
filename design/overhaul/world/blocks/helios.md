@@ -29,6 +29,7 @@ freight lifts are the way down that nobody's watching.
 | Piece | Where | Up or down | Size | Kind | What it's for |
 |---|---|---|---|---|---|
 | Helios Station (built) | 1280, -420 | 0 | r 90 | building | The harbour. Shop, shipyard, bar. You start 160 from it |
+| Its docking bay | 1280, -375 | 0 | 130 x 120 | way through | A lit hall inside the station, its mouth 110 wide on the side facing the city. You fly in. You start round the back, so a line of lamps leads you round to it. The shops are along its walls and a crane takes what's on your Rope |
 | Coalition HQ (built) | -920, 1080 | 0 | r 70 | building | The police, looking straight down the wide road |
 | The dead hull | 2250, -250 | 0 | 220 x 70 | breaks | 900 from where you start, split open down one side. The coil is inside |
 | Loose rocks | line 1450, -390 to 2050, -280, 6 of them | 0 | r 12 | throw it | From the harbour to the hull |
@@ -73,18 +74,22 @@ way, so you fly along above it and watch it get to a stall and get a price. Afte
 **You can't lose that job.** The stall sells the crate back for a tenth of what you're being paid, or the dock hands you
 another. If you hang on to it all the way, the trick waits for the next thing you let go of.
 
+**The docking bay.** You fly into it. The mouth's lit, lamps run in along both walls, and it goes from hard daylight to dim
+and echoing as you cross the lip. From above, the station's roof is cut away as you come in. Two clamps take the hull in the last
+ship's length, and until then you're flying. Come in hot with the police behind you and the shutter drops at your tail. The harbour
+quarter's loading bay, down below, is the same thing with worse people in it. Every big station has one, and each is its own
+kind of hole: that's in [the shared rules](ground.md).
+
 **The first lift.** You sit on the plate and the daylight goes up past you. At the bottom it's wet and yellow, and through
 the corner of the bay you see your crate, with a Mule on a hook over it.
 
-**The other way** from the dock is a line of rocks with a dead ship at the end and yellow specks on it. In there you Rope a
-humming coil, pull it out of its housing, and it creeps across to your ship.
+**The other way** from the dock is a line of rocks with a dead ship at the end and yellow specks on it. In there something blue is
+going round inside a humming coil. You Rope it, pull it out, and an alien runs up your line and into your ship. From then on
+your cursor's alive. [The pointer](pointer.md) has the whole scene, and it matters more than anything else here.
 
 **An hour later** you use the drop. You let a wreck go over the road and it lands on the scrappers underneath, then you
 sink in after it. You chase them into the dead end, come back up, and drop something through the cloth. With the police
 behind you, you let a lift go: its cable takes one good hit and the plate falls on whoever was coming up.
-
-**Behind your ship** the wide road is a canyon 560 across and 3,000 long, and you can climb and dive in it freely. Over
-the roofs you stay level.
 
 **On the last night** the moon hangs far above the camera, and you see its shadow over the roofs. Everything on a hook
 swings toward it. You sink to the bottom. The moon has taken nearly all the weight out of the thing
@@ -95,6 +100,11 @@ meet it.
 **Then you tow it out down the wide road.** The moon is 400 across. The road is 560, so there's 80 to spare on each
 side, and 60 between it and the street underneath. They come at you off the roofs from both sides, and you go west. The
 moon is too big for the gate at the end, so it goes past beside it.
+
+## From above, and behind your ship
+
+- **From above:** Drops. You see the road, the awnings, the stalls and who's under them, all at once, so you can pick what to let go of and over whom. The low streets play from here too, with the roofs cut away.
+- **Behind your ship:** Going in. You fly into the harbour's docking bay through its mouth, with lights running along the walls beside you. The wide road is a canyon 560 across and 3,000 long, and you dive off the roofs into it, under the cloth, past lit windows, and climb out again. On the last night the moon fills the end of it. Over the roofs you stay level.
 
 ## After F
 
@@ -114,6 +124,10 @@ floats.
 - **When you're below,** everything above your level is cut away to a dark outline. Ships overhead go by as shadows.
 - **Sound:** traffic on the roofs. Water and generators below. On a lift you hear one turn into the other.
 - **Some roofs** have one round patch kept bare.
+
+## What happened here
+
+The port has been taking heavy old things off people for longer than anyone working there can remember. Nobody knows what for, so nobody asks. The people who live on the roofs keep one round patch bare, the way their grandparents did, and hang washing round it. What the port took is at the bottom, in a heap, behind a door.
 
 ## Who's there
 
@@ -153,7 +167,7 @@ dropped something on people because you wanted to? If not, the road needs more u
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-RELIC-SPINE | sooner, about 41 | The coil is step one of the story. The hull moves to 2250, -250, where you can see it from the start |
+| CONTENT-RELIC-SPINE | sooner, about 41 | The coil is where the alien is, and step one of the story. The hull moves to 2250, -250, where you can see it from the start |
 | CONTENT-STORY-PAYS | sooner, about 40 | The coil job waits on it |
 | FX-LIVE-WIRE | sooner, about 42 | What the coil gives you has to look like something |
 | CONTENT-HELIOS-WANTS | sooner, about 43 | Bring back three on one Rope. The three are scrappers at the hull, so it comes after the hull has them. It waits on PLAY-DROPPED-POD only for the opening's order, so take that wait out |
@@ -183,6 +197,8 @@ dropped something on people because you wanted to? If not, the road needs more u
 | CONTENT-STRANGER-SECOND-RINSE | drop | Roadside stranger |
 | CONTENT-STRANGER-QUIET-HYMN | drop | Roadside stranger |
 | CONTENT-LOOP-TUG | hold | Goes with the old endings |
+| CONTENT-POINTER-BOND | new | The scene in the hull, where your cursor comes alive |
+| FX-DOCK-APPROACH | change | Keep the clamps, the lamps and the station screens coming up out of the bay. You fly in yourself. So it stops being only drawing: the station needs a real opening, and you're docked when the clamps close, not before |
 | CONTENT-HELIOS-DEAD-HULL-CROWD | new | Eight scrappers who strip a hull whether you're there or not |
 | CONTENT-HELIOS-FIRST-LIFT | new | The crate, the awning, the tug and the price board, one lift, and the harbour quarter |
 | FX-HELIOS-ROOFS | new | The slab of roofs, the shadow of your ship on it, and the cutaway when you're below |
@@ -199,3 +215,5 @@ dropped something on people because you wanted to? If not, the road needs more u
 **The owner's:** places built to be flown down into, with docking bays and trenches among them, things too heavy to
 budge to swing off, and small ones to throw. **Proposed around it:** the city, its roofs and low streets, the lift, the
 dead hull, the door, the last night. **Worked out here:** the wide road, which is there so the moon fits.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

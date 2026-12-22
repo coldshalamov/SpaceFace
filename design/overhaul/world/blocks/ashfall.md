@@ -69,7 +69,10 @@ again and your ring flies off in all directions. The shell splits behind you and
 **A good player** gives the ring up on purpose. One Shove sends all eight outward at once, which clears both ends of the
 tunnel and leaves them bare for the next ten seconds.
 
-**Behind your ship** you can fly freely from 60 above the shell to its floor.
+## From above, and behind your ship
+
+- **From above:** The ring round you, as a weapon. You see how close each piece is to the walls and who's about to be hit.
+- **Behind your ship:** The drop and the way out. You fall past five wheels turning aside one under another. In the tunnel the pieces swing round between you and the glass, near enough to duck. On the way out the hole is a small round of grey light a long way up with the walls coming apart round it. You can fly freely from 60 above the shell to its floor.
 
 ## After F
 
@@ -93,6 +96,10 @@ A load you tow in just hangs on the Rope as usual. It doesn't join the ring.
 - **The sight:** straight down the hole from above: five wheels, and a square of blue light a long way under them.
 - **Sound:** nothing outside. Inside, your own engine getting lower and rougher as you get heavier.
 - **When it leaves:** ash runs into the hole like water, then cracks of blue light cross the ground.
+
+## What happened here
+
+Somebody bolted a shell round a moon, put wheels in it, and flew it away. You can see where they lived: a stair cut for something with a longer stride than yours, and a wall worn smooth at the wrong height for a hand. They parked it here and turned off the lights. There's no sign of a fight.
 
 ## Who's there
 
@@ -154,3 +161,5 @@ bump into it, the parts are circling too close or too slowly.
 **The owner's:** things to swing and throw that you know at a glance, and going down into places. **Proposed around it:**
 the moon, the wheels, the ring round you, the shell that cracks off. Worked out here: the shell and core as two separate
 balls, the tunnel, and the four struts, so that you are the one who lets it go.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

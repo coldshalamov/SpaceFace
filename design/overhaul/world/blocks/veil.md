@@ -59,6 +59,11 @@ falls in the rough is out till the next wave. Put them off three times and they 
 **The old piece** is behind the shut gate's clamp, and it only wakes once you've been to [Ashfall](ashfall.md). Two bombs
 will open it. So will one heavy rock let go on the crest at the right moment.
 
+## From above, and behind your ship
+
+- **From above:** The whole wave: where the front is, where the calm starts, and which gap in the rim it'll carry you to.
+- **Behind your ship:** Riding it. The front curls up on both sides, there's nothing ahead of you at all, and you sit on the edge by feel. The fight with the pilot on the front belongs here.
+
 ## After F
 
 Let go on the front edge and it goes ahead of you, at the wave's speed and your throw added together. It keeps that all
@@ -73,6 +78,10 @@ A paid load rides like anything else and ends up in the nearest gap in the rim, 
 - **The sight:** from above, a ring of light opening until it's bigger than the screen. Behind your ship, the front
   curling up on both sides and nothing in front of you at all.
 - **Sound:** a hiss that climbs as the wave comes and cuts out when you're on the edge.
+
+## What happened here
+
+The star is new. It's younger than the station that studies it, and the ring of dark stones is what's left of whatever was here when it lit. They built a gate to sell trips out to see it, and after the first forty seconds they put a clamp on it.
 
 ## Who's there
 
@@ -120,3 +129,5 @@ and go back in for another one without being asked?
 
 **Proposed.** The nebula, the station and the shut gate were there. The pulse, the ride and the pilot on the front are
 new.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

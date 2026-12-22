@@ -61,6 +61,11 @@ the turning post on a short Rope, and go down the second without touching anythi
 **With a load,** put it down behind you and it comes along on the drift. Or hang on to it, throw it backwards for the last
 stretch, and wait for it at the dock.
 
+## From above, and behind your ship
+
+- **From above:** The next two posts. You read the canyon by its striped shadows, so this is the view for a good time.
+- **Behind your ship:** Your own speed. The turning post comes up with nothing you can do about it, and you can't see the one after. It's harder from here and more frightening, and going backwards past your own thrown drum is a thing to see once.
+
 ## After F
 
 It pushes you, by weight. After that it coasts, because nothing in here slows anything down, and bounces off slate at half
@@ -74,6 +79,10 @@ A paid load does the same. If the net gets it, it's on the bazaar's counter for 
   striped shadows and the gaps in them.
 - **The sight:** behind your ship, the turning post coming up with nothing you can do about your speed.
 - **Sound:** the Rope, and the net when it's close. At the end your engine coughs twice and starts.
+
+## What happened here
+
+The market at the far end used to be a busy one, and the way in was a canyon full of traffic. One day every engine in it stopped at once, and none has run in there since. The people who drifted out the far end built the net from what was left, so that nobody else would hang in there. It's still doing its job, a bit too well.
 
 ## Who's there
 
@@ -124,3 +133,5 @@ do you let go at a different moment on purpose? If people swing and hope, the po
 **The owner's:** things that don't budge to swing off, and places that are different to be in. **Proposed around it:** the
 dead engine, the course, the net and the ship at the end. The plans had a market that had rolled over here, with one big
 hook.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

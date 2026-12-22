@@ -20,7 +20,7 @@ const VERBS = ['use', 'change', 'sooner', 'later', 'hold', 'drop', 'replace', 'n
 const AGAINST = [['sooner', 'later'], ...['drop', 'replace', 'hold'].flatMap(gone => ['use', 'change', 'sooner', 'later'].map(kept => [kept, gone])), ['drop', 'replace'], ['drop', 'hold'], ['replace', 'hold']];
 const PARTS = {
   common: ["What it's made of", 'After F', 'What you see and hear', 'What stays changed', 'What it joins', 'First version', 'Plan jobs', 'Still open', 'Whose idea'],
-  place: ['What you do', "Who's there"],
+  place: ['What you do', 'From above, and behind your ship', "Who's there"],
 };
 const STATES = ['proposed', 'agreed', 'building', 'in the game'];
 const broken = [], notes = [], waits = [];

@@ -29,6 +29,7 @@ the weight and the tell stay the same, because the tell is what you read at spee
 | Lift | anywhere | -240 to 0 | 160 x 120 | carries you | Takes a ship and its load down a level in about four seconds |
 | Hole | anywhere | -240 to 0 | r 90 | way through | Wide enough for a ship and then a full lump, one after the other |
 | Dock | anywhere | 0 | 120 x 80 | building | Where the game saves and where you wake up |
+| Docking bay | anywhere, in every big station | 0 | 130 x 120, mouth 110 or wider | way through | A dock you fly into. Lit mouth, a wall each side, a roof that's cut away from above. Room for a full lump |
 | Your wreck | anywhere | 0 | r 14 to 30 | throw it | Lies where you died, with one lamp on, until you fetch it |
 
 **Nothing sits between 500 and rooted.** Today some rocks are too heavy to shift and look exactly like ones you can throw.
@@ -56,6 +57,33 @@ catching on the lip. Under an open hole you can climb back the same way in about
 seconds. A lift is quicker, and anything of 150 or more needs one, or a column of hot air. Enemies use the same holes and lifts,
 one at a time.
 
+**What each view is for.** You can wheel between them whenever you like, and the world is laid out for both. A place that's only good
+from one is allowed, and its page says so.
+
+| From above | Behind your ship |
+|---|---|
+| Crowds, throwing, what lands on whom | Going into things: caves, bays, shafts, trenches |
+| Reading a place: lines, gaps, timetables | Going fast, and chasing one ship |
+| Laying things out | How big something is |
+| Mostly what you do with your Rope | [Soaring](open-space.md) |
+
+So each place, road and room has a part called *From above, and behind your ship*. If a place is only a nicer picture from behind, give it
+something to fly **into**, or say plainly that it's an overhead place.
+
+### How much of space has an up and a down
+
+**Open, and the owner's to answer.** "There's full 3d flight that's now part of the game … Which opens up parts of the
+game." These pages are written for the first row.
+
+| Answer | What it's like | What it changes |
+|---|---|---|
+| **Only where there's a way in** (what's written now) | You fly above. You drop into a place through a hole, a bay or a lift. Roads are flat | Nothing. Seven places with floors. [Soaring](open-space.md) has to bring the sights up to your level. Fights on roads stay flat |
+| **Almost anywhere, behind your ship** | On any road you can climb over the shower, dive to the ring and come up under somebody. Wheel out and you keep your height until you press to level off | [Dogfights](dogfights.md) turn into the full thing. You can dive to the planet's ring anywhere along it, and not only where it comes up to you. The jobs that make guns, blasts and the Rope work in depth are needed on every road and not only in seven places. Enemies must climb and dive. Something has to be up there to find |
+| **Everywhere, Swarm too** | The same, in the rooms | Crowds stop reading as one thing, and what you throw misses over their heads. We'd say no |
+
+Our lean is the second, with [crowds](crowds.md), Swarm and the city roofs kept on one level. It's where soaring and dogfighting get most
+of their feeling. It also costs the most, so fly one road that way before deciding.
+
 **The five settings.** Each is built once, as something a place can put on a body. A new place is mostly a choice of these.
 
 | Setting | What a builder sets | Who uses it |
@@ -81,36 +109,19 @@ what the ship costs new. If you died somewhere you can't go back to, it goes str
 a dark edge. Every enemy has the same hot red edges, whoever they work for, except in the dust. Amber cracks and white
 running lights belong to the looks above and to nothing else.
 
-### Rules for a fight
+### When the game takes something off you
 
-Nobody has tested these on SpaceFace. The papers behind them are in [SOURCES.md](../SOURCES.md).
+**It takes the hard part and leaves you the fun choice.** That's why nobody has to time the [launch totem](totem.md): "now you're spinning so
+fast you shouldn't be asked to time it". The player still has to feel in control. So: **you started it, you aim it, and F ends it.** If one of
+those isn't true, it's a cutscene.
 
-- Count the different answers, not the ships: the crowd and two more at most. *The crowd is the owner's. Two is our guess.*
-- Movement, size, tilt and colour speak first, and each means one thing everywhere. *Very sure.*
-- Nobody sees a wonder while they're fighting to live. *Fairly sure.*
-- People keep the best moment and the ending, so every run and place needs both. *Sure in general, untested on a game like
-  this.*
-- Keep it in doubt, with more than one good way to win. *Fairly sure.*
-- Answer fast, and only as loudly as it deserves. *Fairly sure.*
-- One new thing at a time, on top of things you know. *The pattern, yes. The dose, nobody knows.*
+The totem is the first of these, and there are two more ideas on [its page](totem.md). They're quick, a few seconds each, and your
+[pointer](pointer.md) changes shape for every one.
 
-**Timings to start from,** all of them bets. A warning lasts at least 0.6 seconds, and a full second if the thing can kill
-you. A second passes between two new demands. A fight gets a new problem every 20 to 30 seconds. A Swarm room shows its
-first wow inside ten seconds, and takes about eight to break with nobody shooting. A place shows its first wonder within
-two minutes.
+### Room to invent
 
-**Eight questions for any new idea.**
-
-1. Can you say in one sentence what you do here that you can't do anywhere else?
-2. Freeze it at its busiest. Does it want three different answers from you, or fewer?
-3. Squint. Can you still tell what hurts, what you can throw and what won't move?
-4. What's the one new thing, and is everything else familiar?
-5. What's the best moment, and is anyone free to look at it?
-6. How does it end when you win, and when you lose?
-7. Could it go either way until the last few seconds, and is there a second good way?
-8. Does it surprise you, even though you know the plan?
-
-An idea can miss one on purpose. Missing the first or the last sends it back.
+What makes a fight readable, the timings to start from and the eight questions for a new idea are in [the framework](../FRAMEWORK.md).
+There's a list of loose ideas to pick from in [LOOSE_IDEAS.md](../LOOSE_IDEAS.md).
 
 ## After F
 
@@ -127,7 +138,10 @@ back: at Sker, or in the market at Helios or Kepler if that's where you lost it.
 
 **From above** you see a disc round your ship and one floor. **Behind your ship** you see well past 1,000 ahead, almost
 nothing to the sides, and every floor at once. In marked places you also fly up and down freely back there. Wheel out and
-you settle on the nearest floor within a second. The game never changes view for you.
+you keep your height, and one key takes you to the nearest floor. The game never changes view for you, and changing it never moves your ship.
+
+**Nobody talks at you.** No radio chatter, no pilots with names, no jokes from the loudspeaker. A ship gets its character from how it
+moves, what it wants and how it goes down. The owner: "Nobody really cares about these squawk things or pilot names".
 
 Swinging off something rooted hums. Something light whirrs. Everything still reads with the sound off.
 
@@ -191,4 +205,6 @@ right thing on the second?
 **The owner's:** "there will have to be immediately identifiable objects that are so heavy they don't budge (pegs to swing
 off of) or most small objects that you can throw etc". F always letting go, weight deciding who moves, every tool from the
 start, built places having gravity, and the smooth change of view are rulings of theirs. **Proposed around it:** the exact
-tells, the gap above 500, the five settings, the floors, and how dying works. The seven rules came out of the research.
+tells, the gap above 500, the five settings, the floors, and how dying works. Also theirs: "the environment was set up for Birds Eye
+and third person view for different things", "maybe the idea is you drop a little lower, so you're normally flying above or something", and
+the docking bay. The two views table, saying it as the hard part and the fun choice, and the three answers about height are ours.

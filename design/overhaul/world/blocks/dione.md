@@ -43,6 +43,11 @@ since you came near. You sink a little way, touch it, and it's yours.
 scoop. Press F. The barge slams down behind you and you leave at twice the speed you can fly. Or put a rock in the scoop,
 or wait until whoever's chasing you is in it.
 
+## From above, and behind your ship
+
+- **From above:** The whole seesaw at once: barge, deck, beam, scoop. That's how you know what to do without being told.
+- **Behind your ship:** Being the thing on the other end. You leave the scoop at twice the speed you can fly, and from here you feel it.
+
 ## After F
 
 What you let go of floats, as on any road. On the deck it stops and gets weighed. Under 280, the beam twitches. Over that,

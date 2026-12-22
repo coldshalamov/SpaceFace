@@ -48,7 +48,8 @@ other.
 | Loose ice (built) | -640, 360 | 0 | r 11, seven of them, and eight more in two heaps | throw it | The first things you swing |
 | A hole | anywhere | -24 | r 70 from a lump of three, r 120 from eight | way through | Open until the next freeze |
 | A block of ice | anywhere | 0 | r 22, ten at most | throw it | Somebody who went under |
-| Launch totems, round 7 on | line -280, 640 to 280, 640, 2 of them | 0 | r 14 | won't move | On iron posts that go right down, 560 apart |
+| Swing posts by the totems, round 7 on | line -110, 940 to 110, 940, 2 of them | 0 | r 14 | won't move | Old masts, 233 from each totem, on the side you'd come from. They go down to the bottom, so they stand when the ice goes |
+| Launch totems, round 7 on | line -280, 1100 to 280, 1100, 2 of them | 0 | r 14 | won't move | On iron posts that go right down, 560 apart |
 | Shops (built) | 0, 80 | 0 | r 30, the others within 760 | building | On posts too, so they're still there when the ice isn't |
 | Nine plates, rounds 11 to 15: two north | line -850, -750 to 850, -750, 2 of them | -24 | 900 x 500 | won't move | One each side of the long wreck |
 | Nine plates: five across the middle | line -1400, -50 to 1400, -50, 5 of them | -24 | 600 x 700 | won't move | Water lanes 100 wide between all nine |
@@ -71,7 +72,7 @@ the far end of it, and wait for them to come through.
 | What | Start with |
 |---|---|
 | What breaks it | A lump of two or more, where it bursts: r 40, plus 10 for each ship aboard, and never wider than r 120. A bomb, r 60. A block of ice, r 90. A boss coming down hard, r 140. A launch totem's shot, a slot 60 wide. Guns, crashes and single things don't |
-| The warning | The squares about to go show amber cracks for half a second |
+| The warning | The squares about to go show amber cracks for 0.6 of a second |
 | Who goes under | Anybody of 60 or less who's been knocked, thrown, stunned or frozen in the last second and a half and is over water. Ships flying themselves steer round a hole, and cross a lane |
 | Who gets stuck | From 60 to 150, they hang half in for three seconds. Easy to hit, too heavy to drop |
 | Bosses | A boss knocked into the water loses a fifth, and hauls itself out on the nearest whole ice |
@@ -115,6 +116,11 @@ goes at once. The deck is steel, so nothing breaks it, and the boss's own chimne
 **Cards touch the ice.** Once in every ten, one of the three is about it: a small lump that opens a full-size hole, or
 blocks that come up in twos. The promoter's bet here is that you leave the floor whole until round ten.
 
+## From above, and behind your ship
+
+- **From above:** Holes, bands and necks of ice, and the running lights a long way under them. All the play is here.
+- **Behind your ship:** Honestly, nothing. It's a flat sheet, and the lights underneath are the best thing in the room and only show from above.
+
 ## After F
 
 It slides, at the speed you gave it, until it hits something. One thing by itself crosses the whole room. A lump still
@@ -127,7 +133,7 @@ isn't wasted: it opened water. A launch totem does it to you, and you're past be
 - **The sight:** running lights under the ice, once you've noticed.
 - **What the camera sees:** about 330 across in a fight and 500 for a boss. Holes are flat black with a pale broken lip,
   and white ice against grey reads with the colour off. The biggest hole you can make is 240 across, so one always fits.
-  In the freeze and in round 30 the view goes out to 1,100. Behind your ship it's a flat place.
+  In the freeze and in round 30 the view goes out to 1,100.
 - **Sound:** almost nothing between hits. A long crack that runs away from you when a lump goes. When the fight stops, a
   low engine note from underneath.
 

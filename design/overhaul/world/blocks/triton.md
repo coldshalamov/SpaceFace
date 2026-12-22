@@ -41,6 +41,11 @@ round it.
 
 It works on anyone. Get jumped here and it's a chase at 250, and the first one to miss the bend is out of it.
 
+## From above, and behind your ship
+
+- **From above:** The combing, which shows you the fast way before you're in it.
+- **Behind your ship:** The road itself. The banks rise on both sides, fine lines run away to a point ahead, you're doing double, and the ice teeth come up out of the bend. Of all the roads this is the one to fly from behind, and a chase at 250 wants nothing else.
+
 ## After F
 
 It slides. In the groove, what you let go of doesn't slow down. It follows the lines round the bend and stops in the loose

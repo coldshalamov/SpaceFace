@@ -69,6 +69,11 @@ last seen, looking for the dent that's you.
 **The trap.** This is the good pilot who runs. The line in front of you is easy to follow and goes between the last two
 masts of the long row, and there's a cable there. After the first time, you look at which way the line bends.
 
+## From above, and behind your ship
+
+- **From above:** Everybody's lines. You read who went where, who stopped, and where a line bends round something buried.
+- **Behind your ship:** The fight. A white wall starts up out of black and comes straight at you, and you've got three seconds. The convoy is for this view too: two hundred walls of dust going by on both sides with nothing making them.
+
 ## After F
 
 It flies flat with its own white line behind it. Below 45 the dust starts to take it, and two seconds later there's
@@ -91,6 +96,10 @@ You don't get buried when you stop. You're only dark, and still solid, so somebo
 up a few hundred away. Then another beside it, and then too many to count, going by for a whole minute with no lamps. No
 ships are drawn, because there aren't any. It's about two hundred trails on one long sheet, laid to pass 400 from wherever
 you've stopped. Fly in and the lines bend round you and close up behind.
+
+## What happened here
+
+Ships came through here with their lamps on and were robbed, so the people who live here put theirs out. That was so long ago that they like it now. The masts are the ships that didn't learn. And something goes by in long lines, some nights, with no ships in it, on the same road every time.
 
 ## Who's there
 
@@ -145,3 +154,5 @@ about where it stops, eight seconds of trail is too long.
 **The owner's:** worlds that differ to look at and physically. **Proposed around it:** the
 dust, trails, hidden loads, the dark houses and the convoy. The plans had a violet curtain here where instruments go
 quiet, and the quiet is the part that was kept.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

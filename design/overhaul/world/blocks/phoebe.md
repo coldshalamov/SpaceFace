@@ -41,6 +41,11 @@ chord. Boost through and they go up in a run, a note about every quarter of a se
 
 **Later** you try going backwards, or weaving, or leaving out one side. That's all it is.
 
+## From above, and behind your ship
+
+- **From above:** The lit stretch following you down the road.
+- **Behind your ship:** Flying down the avenue. Tall crystals go by close on both sides and each one lights as you pass it. This is the better way to play it.
+
 ## After F
 
 Like open space, and it plays the road as it goes. Something light thrown slowly rings each crystal it passes. Something

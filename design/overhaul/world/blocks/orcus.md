@@ -45,6 +45,11 @@ piles up against you. That's what the old piece here does, and you've just had i
 But all it counts is places. Put anything at all in that spot, a wreck or a rock or a yellow one, and it stops, looks,
 and goes back to its round. The piece is yours.
 
+## From above, and behind your ship
+
+- **From above:** The joke. Four stripes that are too straight only look like stripes from up here.
+- **Behind your ship:** The machine leaning over you while it pulls. Nothing else needs it.
+
 ## After F
 
 Like open space: it stays where you leave it. The machine only wants its own pieces, and it

@@ -1,6 +1,6 @@
 # Where the seven rules come from
 
-The research behind the [rules for a fight](blocks/ground.md), one row for each. That page says how sure we are of them.
+The research behind *What people can take in* in [the framework](FRAMEWORK.md), one row for each. That page says how sure we are of them.
 
 | Rule | Where it comes from |
 |---|---|

@@ -57,7 +57,10 @@ inner face of every stone. Start at the empty spot and fly one lap just inside t
 a minute. Each grain you pass jumps into your wake. Back at the empty spot they all go in and shut into one small lump, and
 it creeps to your ship.
 
-**Behind your ship** the stones come past you like a slow train.
+## From above, and behind your ship
+
+- **From above:** The lines. You see where a stone's home is and who's standing between, and where two lines will cross.
+- **Behind your ship:** The lap. Fly just inside the ring the way it turns and the stones slide back past you one at a time, twice as wide as you are, with the low sun going dark and light between them. Go the other way and they come at you one after another, and it's a slalom. The lap for the eighth piece is best from here. A crowd isn't.
 
 ## After F
 
@@ -76,6 +79,10 @@ Your own load isn't a stone and doesn't go home. It stays where you let go, like
 - **The sight:** from above, the wheel turning. Wheeled right out it fills the glass.
 - **Sound:** wind, very low, and a knock like a heavy door each time a stone lands in its place.
 - **The pointer** leans hard at the small empty spot, with nothing in it.
+
+## What happened here
+
+There was a moon in the middle and the stones went round it. It was taken in one night. The stones never stopped, and if you move one it goes back, because as far as they know it's coming home. Somebody has stayed all this time to keep them straight.
 
 ## Who's there
 
@@ -132,3 +139,5 @@ turning the home speed up is the first thing to try.
 **The owner's:** immediately recognisable heavy things to swing off and small things to throw; the world should be diverse
 to look at and physically. **Proposed around it:** the ring, the homing rule, the moved centre, the scrappers' line. The
 homing stones were already in the plans.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

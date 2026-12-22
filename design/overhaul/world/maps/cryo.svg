@@ -25,8 +25,10 @@
 <rect x="478.8" y="383.3" width="48.5" height="12.1" rx="2" fill="#d9822b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
 <polyline points="503.1,210.4 728.2,280.6 821.5,450.0 728.2,619.4 503.1,689.6 277.9,619.4 184.7,450.0 277.9,280.6 503.1,210.4" fill="none" stroke="#5b6472" stroke-opacity=".45" stroke-width="13.6" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="503.1" cy="462.1" r="4.5" fill="#8a7a5c" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
-<circle cx="460.6" cy="547.0" r="3.0" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
-<circle cx="545.5" cy="547.0" r="3.0" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="486.4" cy="592.5" r="3.0" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="519.7" cy="592.5" r="3.0" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="460.6" cy="616.8" r="3.0" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="545.5" cy="616.8" r="3.0" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
 <circle cx="406.0" cy="504.6" r="3.0" fill="#2f7fd6" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
 <circle cx="301.8" cy="439.0" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="301.8" y="443.0" font-size="12" text-anchor="middle" fill="#111">1</text>
 <circle cx="620.2" cy="439.0" r="10" fill="#fff" stroke="#d9822b" stroke-width="2"/><text x="620.2" y="443.0" font-size="12" text-anchor="middle" fill="#111">2</text>
@@ -37,14 +39,15 @@
 <circle cx="644.5" cy="517.8" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="644.5" y="521.8" font-size="12" text-anchor="middle" fill="#111">7</text>
 <circle cx="514.1" cy="678.6" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="514.1" y="682.6" font-size="12" text-anchor="middle" fill="#111">8</text>
 <circle cx="417.0" cy="493.6" r="10" fill="#fff" stroke="#2f7fd6" stroke-width="2"/><text x="417.0" y="497.6" font-size="12" text-anchor="middle" fill="#111">9</text>
-<circle cx="471.6" cy="578.0" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="471.6" y="582.0" font-size="12" text-anchor="middle" fill="#111">12</text>
-<circle cx="514.1" cy="451.1" r="10" fill="#fff" stroke="#8a7a5c" stroke-width="2"/><text x="514.1" y="455.1" font-size="12" text-anchor="middle" fill="#111">13</text>
-<circle cx="385.2" cy="325.3" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="385.2" y="329.3" font-size="12" text-anchor="middle" fill="#111">14</text>
-<circle cx="301.8" cy="473.4" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="301.8" y="477.4" font-size="12" text-anchor="middle" fill="#111">15</text>
-<circle cx="453.4" cy="552.7" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="453.4" y="556.7" font-size="12" text-anchor="middle" fill="#111">16</text>
-<circle cx="514.1" cy="378.4" r="10" fill="#fff" stroke="#d9822b" stroke-width="2"/><text x="514.1" y="382.4" font-size="12" text-anchor="middle" fill="#111">17</text>
-<circle cx="665.7" cy="317.7" r="10" fill="#fff" stroke="#2f7fd6" stroke-width="2"/><text x="665.7" y="321.7" font-size="12" text-anchor="middle" fill="#111">18</text>
-<circle cx="514.1" cy="484.5" r="10" fill="#fff" stroke="#b8bec8" stroke-width="2"/><text x="514.1" y="488.5" font-size="12" text-anchor="middle" fill="#111">19</text>
+<circle cx="497.4" cy="581.5" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="497.4" y="585.5" font-size="12" text-anchor="middle" fill="#111">12</text>
+<circle cx="471.6" cy="605.8" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="471.6" y="609.8" font-size="12" text-anchor="middle" fill="#111">13</text>
+<circle cx="514.1" cy="451.1" r="10" fill="#fff" stroke="#8a7a5c" stroke-width="2"/><text x="514.1" y="455.1" font-size="12" text-anchor="middle" fill="#111">14</text>
+<circle cx="385.2" cy="325.3" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="385.2" y="329.3" font-size="12" text-anchor="middle" fill="#111">15</text>
+<circle cx="301.8" cy="473.4" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="301.8" y="477.4" font-size="12" text-anchor="middle" fill="#111">16</text>
+<circle cx="453.4" cy="552.7" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="453.4" y="556.7" font-size="12" text-anchor="middle" fill="#111">17</text>
+<circle cx="514.1" cy="378.4" r="10" fill="#fff" stroke="#d9822b" stroke-width="2"/><text x="514.1" y="382.4" font-size="12" text-anchor="middle" fill="#111">18</text>
+<circle cx="665.7" cy="317.7" r="10" fill="#fff" stroke="#2f7fd6" stroke-width="2"/><text x="665.7" y="321.7" font-size="12" text-anchor="middle" fill="#111">19</text>
+<circle cx="514.1" cy="484.5" r="10" fill="#fff" stroke="#b8bec8" stroke-width="2"/><text x="514.1" y="488.5" font-size="12" text-anchor="middle" fill="#111">20</text>
 <line x1="24" y1="876" x2="99.8" y2="876" stroke="#111" stroke-width="3"/><text x="24" y="868" font-size="14" fill="#111">500 units · starter ship is 28</text>
 <rect y="900" width="900" height="340" fill="#dde3ea"/><text x="24" y="924" font-size="14" fill="#111">From the side. The line is the level you arrive on.</text><line x1="0" x2="900" y1="955.7" y2="955.7" stroke="#111" stroke-width="2" stroke-dasharray="8 6"/>
 <rect x="303.6" y="960.4" width="292.9" height="112.5" fill="#b8bec8" fill-opacity=".22" stroke="#b8bec8"/>
@@ -61,13 +64,13 @@
 <rect x="450.0" y="960.4" width="117.1" height="5.0" fill="#5b6472" fill-opacity=".85" stroke="#5b6472"/>
 <rect x="598.4" y="960.4" width="93.7" height="5.0" fill="#2f7fd6" fill-opacity=".85" stroke="#2f7fd6"/>
 <rect x="598.4" y="960.4" width="93.7" height="5.0" fill="#2f7fd6" fill-opacity=".85" stroke="#2f7fd6"/>
-<circle cx="450.0" cy="1016.6" r="10" fill="#fff" stroke="#b8bec8" stroke-width="2"/><text x="450.0" y="1020.6" font-size="12" text-anchor="middle" fill="#111">19</text>
+<circle cx="450.0" cy="1016.6" r="10" fill="#fff" stroke="#b8bec8" stroke-width="2"/><text x="450.0" y="1020.6" font-size="12" text-anchor="middle" fill="#111">20</text>
 <circle cx="176.7" cy="960.4" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="176.7" y="964.4" font-size="12" text-anchor="middle" fill="#111">1</text>
 <circle cx="586.7" cy="960.4" r="10" fill="#fff" stroke="#d9822b" stroke-width="2"/><text x="586.7" y="964.4" font-size="12" text-anchor="middle" fill="#111">2</text>
-<circle cx="284.0" cy="960.4" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="284.0" y="964.4" font-size="12" text-anchor="middle" fill="#111">14</text>
-<circle cx="200.7" cy="960.4" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="200.7" y="964.4" font-size="12" text-anchor="middle" fill="#111">15</text>
-<circle cx="371.9" cy="960.4" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="371.9" y="964.4" font-size="12" text-anchor="middle" fill="#111">16</text>
-<circle cx="645.2" cy="960.4" r="10" fill="#fff" stroke="#2f7fd6" stroke-width="2"/><text x="645.2" y="964.4" font-size="12" text-anchor="middle" fill="#111">18</text>
+<circle cx="284.0" cy="960.4" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="284.0" y="964.4" font-size="12" text-anchor="middle" fill="#111">15</text>
+<circle cx="200.7" cy="960.4" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="200.7" y="964.4" font-size="12" text-anchor="middle" fill="#111">16</text>
+<circle cx="371.9" cy="960.4" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="371.9" y="964.4" font-size="12" text-anchor="middle" fill="#111">17</text>
+<circle cx="645.2" cy="960.4" r="10" fill="#fff" stroke="#2f7fd6" stroke-width="2"/><text x="645.2" y="964.4" font-size="12" text-anchor="middle" fill="#111">19</text>
 <circle cx="28" cy="1272" r="8" fill="#5b6472"/><text x="28" y="1276" font-size="10" text-anchor="middle" fill="#fff">1</text><text x="44" y="1277" font-size="14" fill="#111">Thick ice, first five rounds (-24)</text>
 <circle cx="468" cy="1272" r="8" fill="#d9822b"/><text x="468" y="1276" font-size="10" text-anchor="middle" fill="#fff">2</text><text x="484" y="1277" font-size="14" fill="#111">Thin ice, first five rounds (-24)</text>
 <circle cx="28" cy="1298" r="8" fill="#9b6bd3"/><text x="28" y="1302" font-size="10" text-anchor="middle" fill="#fff">3</text><text x="44" y="1303" font-size="14" fill="#111">Cold lanes</text>
@@ -77,12 +80,13 @@
 <circle cx="28" cy="1350" r="8" fill="#9b6bd3"/><text x="28" y="1354" font-size="10" text-anchor="middle" fill="#fff">7</text><text x="44" y="1355" font-size="14" fill="#111">The hot jet</text>
 <circle cx="468" cy="1350" r="8" fill="#5b6472"/><text x="468" y="1354" font-size="10" text-anchor="middle" fill="#fff">8</text><text x="484" y="1355" font-size="14" fill="#111">The edge</text>
 <circle cx="28" cy="1376" r="8" fill="#2f7fd6"/><text x="28" y="1380" font-size="10" text-anchor="middle" fill="#fff">9</text><text x="44" y="1381" font-size="14" fill="#111">Loose ice</text>
-<circle cx="468" cy="1376" r="8" fill="#5b6472"/><text x="468" y="1380" font-size="10" text-anchor="middle" fill="#fff">12</text><text x="484" y="1381" font-size="14" fill="#111">Launch totems, round 7 on</text>
-<circle cx="28" cy="1402" r="8" fill="#8a7a5c"/><text x="28" y="1406" font-size="10" text-anchor="middle" fill="#fff">13</text><text x="44" y="1407" font-size="14" fill="#111">Shops</text>
-<circle cx="468" cy="1402" r="8" fill="#5b6472"/><text x="468" y="1406" font-size="10" text-anchor="middle" fill="#fff">14</text><text x="484" y="1407" font-size="14" fill="#111">Nine plates, rounds 11 to 15: two north (-24)</text>
-<circle cx="28" cy="1428" r="8" fill="#5b6472"/><text x="28" y="1432" font-size="10" text-anchor="middle" fill="#fff">15</text><text x="44" y="1433" font-size="14" fill="#111">Nine plates: five across the middle (-24)</text>
-<circle cx="468" cy="1428" r="8" fill="#5b6472"/><text x="468" y="1432" font-size="10" text-anchor="middle" fill="#fff">16</text><text x="484" y="1433" font-size="14" fill="#111">Nine plates: two south (-24)</text>
-<circle cx="28" cy="1454" r="8" fill="#d9822b"/><text x="28" y="1458" font-size="10" text-anchor="middle" fill="#fff">17</text><text x="44" y="1459" font-size="14" fill="#111">The crane, round 20</text>
-<circle cx="468" cy="1454" r="8" fill="#2f7fd6"/><text x="468" y="1458" font-size="10" text-anchor="middle" fill="#fff">18</text><text x="484" y="1459" font-size="14" fill="#111">Loose plates, rounds 21 to 25 (-24)</text>
-<circle cx="28" cy="1480" r="8" fill="#b8bec8"/><text x="28" y="1484" font-size="10" text-anchor="middle" fill="#fff">19</text><text x="44" y="1485" font-size="14" fill="#111">The ship underneath (-600 to -24)</text>
+<circle cx="468" cy="1376" r="8" fill="#5b6472"/><text x="468" y="1380" font-size="10" text-anchor="middle" fill="#fff">12</text><text x="484" y="1381" font-size="14" fill="#111">Swing posts by the totems, round 7 on</text>
+<circle cx="28" cy="1402" r="8" fill="#5b6472"/><text x="28" y="1406" font-size="10" text-anchor="middle" fill="#fff">13</text><text x="44" y="1407" font-size="14" fill="#111">Launch totems, round 7 on</text>
+<circle cx="468" cy="1402" r="8" fill="#8a7a5c"/><text x="468" y="1406" font-size="10" text-anchor="middle" fill="#fff">14</text><text x="484" y="1407" font-size="14" fill="#111">Shops</text>
+<circle cx="28" cy="1428" r="8" fill="#5b6472"/><text x="28" y="1432" font-size="10" text-anchor="middle" fill="#fff">15</text><text x="44" y="1433" font-size="14" fill="#111">Nine plates, rounds 11 to 15: two north (-24)</text>
+<circle cx="468" cy="1428" r="8" fill="#5b6472"/><text x="468" y="1432" font-size="10" text-anchor="middle" fill="#fff">16</text><text x="484" y="1433" font-size="14" fill="#111">Nine plates: five across the middle (-24)</text>
+<circle cx="28" cy="1454" r="8" fill="#5b6472"/><text x="28" y="1458" font-size="10" text-anchor="middle" fill="#fff">17</text><text x="44" y="1459" font-size="14" fill="#111">Nine plates: two south (-24)</text>
+<circle cx="468" cy="1454" r="8" fill="#d9822b"/><text x="468" y="1458" font-size="10" text-anchor="middle" fill="#fff">18</text><text x="484" y="1459" font-size="14" fill="#111">The crane, round 20</text>
+<circle cx="28" cy="1480" r="8" fill="#2f7fd6"/><text x="28" y="1484" font-size="10" text-anchor="middle" fill="#fff">19</text><text x="44" y="1485" font-size="14" fill="#111">Loose plates, rounds 21 to 25 (-24)</text>
+<circle cx="468" cy="1480" r="8" fill="#b8bec8"/><text x="468" y="1484" font-size="10" text-anchor="middle" fill="#fff">20</text><text x="484" y="1485" font-size="14" fill="#111">The ship underneath (-600 to -24)</text>
 </svg>

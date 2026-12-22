@@ -84,6 +84,11 @@ to break the clamp. They can see the shadow.
 **Getting out.** Ride the cage: 16 seconds to the top, and a few more for stops. Behind your ship you can climb it
 yourself in about 30. The cage is never locked, and all you lose is your stake.
 
+## From above, and behind your ship
+
+- **From above:** The crowd and the shadows. Nine ships hang between you and the camera, so they aren't drawn, and their shadows on the floor tell you what's over whom.
+- **Behind your ship:** The height. You sink past the hanging ships one at a time, close enough to read the damage, or look up from the floor and there they all are. You can climb the whole 960 yourself in about thirty seconds. This is the tall place, and flying up through it on your own is a good reason to come.
+
 ## After F
 
 It falls to the fight floor. It flies flat first, like everywhere, so thrown across the pit it hits what's on your level.
@@ -111,6 +116,10 @@ Your paid load falls too, and lands with some of its value gone. It doesn't brea
 - **Colour:** pink for prices and odds. Acid green, still wet in places, over whatever was painted there before.
 - **Sound:** one blown speaker, too loud, and under that, chains. When a clamp goes the music doesn't stop. The crowd
   behind the glass does.
+
+## What happened here
+
+It was a dry dock, for mending ships. The first one hung here was waiting for its owner to come back and pay. Then there was another. The fights started under them because it was the only lit floor for a long way, and the betting started because of the shadows.
 
 ## Who's there
 
@@ -179,3 +188,5 @@ Next, the pit: one floor above the ring with three ships in it, the lip clamp an
 and heavy things that plainly won't budge to swing off. **Proposed around it:** the pit, the falling ships, the shadow,
 the ring, and your own losses hanging with a price on. The plans already had a wall of dead pilots' plates here, and this
 grew out of it.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

@@ -18,6 +18,9 @@ Fly a trench flat out with the gates dropping behind you, and shove whoever's ch
 
 ## What it's made of
 
+The owner's picture is a run "through a trench like the Death Star": walls close on both sides, machinery whipping past, no way to turn round. It has to
+feel like that from behind the ship before it's anything else.
+
 The ring of furnaces is built and you can see it from the gate. White-hot metal comes out of its east side into a
 trench cut in black slag. The trench is 280 wide and 3,450 long, with one bend in it, so you can never see the end
 from the start. At the end the ground stops, and the river goes off the edge.
@@ -34,6 +37,8 @@ with a load. That's the race.
 |---|---|---|---|---|---|
 | Furnace ring (built) | 1640, -500 | 0 | r 220 | building | Where the metal comes from. Seen from the gate |
 | The trench | path 1900, -500 > 2900, 900 > 2600, 2600 | -80 to 40 | 280 x 280 | won't move | Walls each side, too high to fly over from inside |
+| Pipes, ledges and vents down both walls | path 1900, -500 > 2900, 900 > 2600, 2600 | -80 to 40 | 280 x 280 | scenery | Sticking out by 10 to 25 at every height, one going past about four times a second. Most of the speed you feel is these |
+| The squeeze | path 2679, 2150 > 2632, 2420 | -80 to 40 | 140 x 140 | won't move | The last stretch before the edge. The banks stop and the walls come in to 140, metal from side to side. Two seconds, five ships wide |
 | The river | path 1900, -500 > 2900, 900 > 2600, 2600 | -60 | 120 x 120 | takes it | Moves at 90. Fine to fly over, bad to stop over |
 | The way in | 2060, -516 | 0 | r 45 | way through | A gap in the wall at the top, on the Tethys side |
 | Side cut | 3020, 870 | 0 | r 45 | way through | A gap on the outside of the bend. Half the crowd comes in here |
@@ -77,8 +82,10 @@ the floor is black glass with other people's losses in it. Yours is on top.
 **An hour later** you wait for the bell on purpose. You hold twelve of them on one bank with a Pull, put a lump
 through the middle, and use a gate as the back wall.
 
-**From above** you see the banks and the metal, which is what a shove needs. **Behind your ship** you see the whole
-leg, which is what the race needs.
+## From above, and behind your ship
+
+- **From above:** The banks and the metal, side by side, which is what a shove needs.
+- **Behind your ship:** The race. The whole leg is in front of you, pipes and ledges whipping past both wings, with the next slab already coming down in it, white metal pouring along underneath, and the last slab's noise behind. Then the ground stops and you're out over the edge, with the falls to turn round and look at. Finding the way in behind them is a thing you do from here.
 
 ## After F
 
@@ -101,6 +108,10 @@ it drops.
 - **The sight:** the falls from outside, white and dead straight.
 - **On the glass:** cool and dim, with the falls shining in from one side.
 - **Sound:** a roar you feel more than hear. The bell. Slabs. Behind the falls, the roar goes to a hiss.
+
+## What happened here
+
+The furnace was lit to pour hulls for the war at Io and nobody has given the order to stop. It rings, pours, and the metal runs off the edge into nothing. The welders who mend the gates are paid by the gate, so they mend the gates. Everything it ever carried away is lying on the glass at the bottom, still in one piece.
 
 ## Who's there
 
@@ -164,6 +175,7 @@ Then the edge, the glass and the flue, and one more question: when you drop your
   That's a number to find by flying.
 - A crowd that only comes from behind may play the same every time. The side cut is there to break that up.
 - Ice thrown in the river could skin it over for ten seconds. It's a good trick, and it's a second rule, so it waits.
+- The walls stand only 40 above you, so that the view from above can see in. From behind they may need to look three times that, with the near one cut away from above.
 - Thin: the rim. You get up there on a vent and there's a view, some huts, and not much to do.
 
 ## Whose idea
@@ -171,3 +183,5 @@ Then the edge, the glass and the flue, and one more question: when you drop your
 **The owner's:** flying through a trench, a crowd that's one thing, and places that differ physically.
 **Proposed around it:** the race with the gates, dropping your load on purpose, and the floor behind the falls. The
 furnace ring is built. The river off the edge and the frozen floor were already in the plans as three separate places.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

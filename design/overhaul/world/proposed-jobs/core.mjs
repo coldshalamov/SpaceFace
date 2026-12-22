@@ -14,7 +14,7 @@ export const rows = [
       `1. Read ${page('helios')}, the pieces table and "Who's there". ${plant}`,
       '2. The hull stands at 2250, -250, 220 x 70, open down its south side. CONTENT-RELIC-SPINE owns the coil inside it. This job owns the scrappers and the pieces that come off.',
       '3. Eight scrappers in light hulls. Each goes to the hull, pulls a piece of mass 30 loose, tows it 400 away and comes back. They do this whether or not the pilot is there. SIM-CROWD-ONE-SHAPE moves them as a group. Write the towing so another place can use it: the thieves at Pallas do the same thing.',
-      '4. They turn on the pilot when hit, or when the pilot takes a piece one of them is towing. Then they go for whatever is on the pilot\'s Rope first. More than 500 from the hull they give up and go back to work.',
+      '4. They turn on the pilot when hit, when the pilot takes a piece one of them is towing, or when the coil comes out of the hull. Then they go for whatever is on the pilot\'s Rope first. More than 500 from the hull they give up and go back to work.',
       '5. When fewer than three are left, the rest leave. A new eight arrive the next game day. The hull loses one visible part each time it is cleared, saved, down to bare ribs.',
       '6. Nothing hostile spawns inside 1,400 of the middle of the sector today. The hull is 2,264 out, so change nothing there.',
     ],
@@ -86,7 +86,7 @@ export const rows = [
     player: 'Inside the mountain you see what your lights point at. From above, the roof over your tunnel opens so you can see the ship. Turn the lights off in the chamber and old paintings glow where your beam has been.',
     design: [
       `1. Read ${page('ceres')}, "What you see and hear".`,
-      '2. Below -100 inside the mountain the sun is off. The ship carries one cone of light 250 long and a small pool round it. Three moving lights at most on screen: yours and the two nearest ships\'.',
+      '2. Below -100 inside the mountain the sun is off. The ship carries one cone of light 250 long and a small pool round it. It should slide along the walls as the ship turns, with every ledge throwing a shadow that moves. Three moving lights at most on screen: yours and the two nearest ships\'.',
       '3. cutAbove.js, for any place with floors: everything over the pilot\'s level is cut away. The city, the hanging ships, the ice town and the moon all use this one. Here it cuts 200 round the tunnel the pilot is in. Unbroken rock beside it stays dark, so a tunnel on the other side of a wall is heard and not seen.',
       '4. The paintings are one glow layer on the chamber walls. The beam charges it, it fades over 60 seconds, and it shows only while the headlights are off. No paintings while anybody nearby is hostile.',
       '5. Cracked walls blink amber, the same as anything that breaks. It has to read without the headlights on it.',

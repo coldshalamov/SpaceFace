@@ -17,8 +17,10 @@ Then one sentence: what you do here that you can't do anywhere else. Then these 
 |---|---|
 | `## What it's made of` | How the place is laid out, in a paragraph or two, then the **pieces table** |
 | `## What you do` | The first minute, then what a good player is doing there an hour later |
+| `## From above, and behind your ship` | Two lines: what you do or see from above that you can't from behind, and the other way round. If the honest answer is nothing, say nothing |
 | `## After F` | What happens to the thing you let go of. One rule, with the number to start from |
 | `## What you see and hear` | Light, colour, the one big sight, the sound |
+| `## What happened here` | Places only. A few plain sentences of its past, and things you could fly past that show it. Nobody tells you any of it |
 | `## Who's there` | Who lives here, who fights you, how many, how they fight |
 | `## What stays changed` | What your save remembers about this place |
 | `## What it joins` | Its neighbours on the chart, what gets towed in and out, which story step happens here |
@@ -27,7 +29,7 @@ Then one sentence: what you do here that you can't do anywhere else. Then these 
 | `## Still open` | What isn't worked out, plainly. `Thin:` in front of anything that needs another pass |
 | `## Whose idea` | What the owner said, apart from what was proposed around it |
 
-A `through` block uses the same headings where they fit, and may swap `## What you do` for `## How it works` and
+A `through` block uses the same headings where they fit, can open with `## What it is` when the idea has to come before the parts, and may swap `## What you do` for `## How it works` and
 `## Who's there` for `## Place by place`.
 
 ### The pieces table
@@ -98,6 +100,14 @@ It never changes the job list. What it says comes in three kinds:
 
 **When a job lands or changes in `fh2-jobs.json`:** run the check. If the built thing differs from the page, the page is
 wrong. Change the page to match what was built and mark the piece `(built)`.
+
+**When the owner says something new,** do it the same day:
+
+1. Put it in the **body** of the page, at the top if it's the heart of the thing, in their picture and close to their words. A quote in *Whose idea* is only the
+   credit. That's how the alien got lost once: it was in the credits, and the page above it described something tamer.
+2. Add a row to [OWNER_IDEAS.md](OWNER_IDEAS.md) with the exact words, the page, and whether it's kept, changed or open. If you changed or left out
+   part of it, say so there.
+3. If it goes against a ruling, leave the ruling, write both down, and put it in the README under what needs the owner's yes.
 
 **When you have a better idea:** put it in the page and move the old one to *Still open* or delete it. Git keeps the old
 one. Don't start a second document.

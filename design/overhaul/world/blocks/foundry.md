@@ -40,7 +40,8 @@ all three halls laid on top of each other.
 | West furnaces (built), can break the floor | -750, -60 | 0 | 400 x 100 | won't move | Two smelters and the frame between them |
 | North presses (built), can break the floor | -750, -1560 | 0 | 420 x 280 | won't move | Four presses in a square |
 | South furnaces (built), can break the floor | 750, 1190 | 0 | 400 x 100 | won't move | Two more, across the freight line |
-| Launch totems, round 7 on | line -250, -400 to 300, -400, 2 of them | 0 | r 14 | won't move | 550 apart on the open floor north of the hearth. Two more in each hall below |
+| Swing post between the totems, round 7 on | 25, -285 | 0 | r 14 | won't move | 298 from each totem and off the line between them. You reach it first from the start |
+| Launch totems, round 7 on | line -250, -400 to 300, -400, 2 of them | 0 | r 14 | won't move | 550 apart on the open floor north of the hearth. Two more in each hall below, each with its own post, placed when that hall is drawn. The north channel runs along -400 there |
 | North channel, second hall | path -2600, -400 > 2600, -400 | -240 | 100 x 100 | takes it | White metal between two solid kerbs. Later, a train |
 | South channel, second hall | path -2600, 800 > 2600, 800 | -240 | 100 x 100 | takes it | The same, where the freight line was |
 | Side channels, second hall | line -1150, 200 to 1150, 200, 2 of them | -240 | 100 x 1100 | takes it | Where the inner walls stood |
@@ -118,6 +119,11 @@ trick. The last column uses the plans' own round names.
 wheel brings one of your machines between you and him, throw a lump of three or more into it. It goes over the lip, hits
 him, takes a plate and jams there. Each does that once. The other plates are whatever you can swing.
 
+## From above, and behind your ship
+
+- **From above:** The room was made for it, and so is every Swarm fight. You need all of the crowd at once.
+- **Behind your ship:** One thing: the fall. Four seconds of broken edge, beams, dust and dark going up past you, and then light from below. The view is yours to choose, so nothing makes you look. For the rest it's a flat room and there's nothing here you can only do from behind.
+
 ## After F
 
 It comes back. One loose thing keeps about eight tenths of its speed off a wall and can bank three times. A lump bursts
@@ -129,7 +135,7 @@ carried off and out through the wall. What stops on the wheel goes round. A laun
 - **Light:** dull red and soot. Orange pools over the machines, cold steel between. The only white is hot metal.
 - **The sight:** the hole, when nobody's shooting.
 - **What the camera sees:** about 330 across in a fight and 500 for a boss. For the break it goes out to 700, so the whole
-  hole fits with floor round it. Nothing stands taller than 64, so nothing covers the glass. Behind your ship it's flat.
+  hole fits with floor round it. Nothing solid stands taller than 64, so nothing covers the glass. Behind your ship it's flat.
 - **Sound:** one press stamping every two seconds, and a toothed wheel clacking every three. When the floor goes, they stop.
 
 ## Who's there
@@ -214,7 +220,7 @@ people drag the wing to a machine on purpose, or let the nearest one go? If they
 
 - Whether taking one hall out and putting another in fits in a second of dark on the laptop. If not, the fall is longer.
 - Dragging five aces nearly 2,000 to the north presses in twenty seconds is tight. It may need thirty.
-- The totem page puts two in each room. The first version needs one, at (-250, -400).
+- The totem page puts two in each room. The first version needs one, at (-250, -400), and its swing post at (25, -285).
 - Thin: rounds 21 to 29. The wheel carries everyone at the same speed, so it may feel like a still floor with a moving view.
 - Thin: what the crowd does in the strips you aren't in.
 

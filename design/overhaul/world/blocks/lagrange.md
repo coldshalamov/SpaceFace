@@ -111,6 +111,11 @@ the warship swing in and snap into eight. Eight seconds, nobody shooting. Then t
 **Cards touch it too.** Once in every ten, one of the three is about the room: a core that needs three fewer, or a shove
 that comes twice. The promoter's bet here is that you set it off with nobody hurt.
 
+## From above, and behind your ship
+
+- **From above:** How the lines bend, how much of the ring is lit, and the crowd going round. All the play is here.
+- **Behind your ship:** The shove, if you're brave. You ride out with it and everyone else is flying the same way beside you, with the rim coming. Otherwise nothing here needs it.
+
 ## After F
 
 It bends. The pull leans on it from the moment it leaves you. If it was already going round between 350 and 750 out, it

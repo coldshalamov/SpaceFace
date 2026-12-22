@@ -1,6 +1,9 @@
 # The world, block by block
 
-What SpaceFace is made of, as a full game: every place on the chart, every Swarm room, every road, and the things that run
+**"… a fun physics playground vibe with crimsonland/freelancer swarm/dogfight combat."** That's the owner's own line for it, and
+everything here hangs off it.
+
+This is what SpaceFace is made of, as a full game: every place on the chart, every Swarm room, every road, and the things that run
 through all of them. Each block says what is physically there, piece by piece, with a map, what you do with it, and which
 jobs in the plans build it.
 
@@ -10,7 +13,19 @@ been flown.
 
 ![The chart](maps/world.svg)
 
+**Where to go**
+
+- **Building something?** [Read this first](READ_FIRST.md). It's what makes the game fun, and what we got wrong.
+- **Inventing something?** [Room to invent in](FRAMEWORK.md), and [the loose ideas](LOOSE_IDEAS.md) to start from.
+- **Looking for something the owner said?** [Every idea and where it lives](OWNER_IDEAS.md).
+- **Changing a page?** [How a block is written](HOW_TO.md).
+
 ## The game in one minute
+
+**You and an alien.** You find a neon alien nanobot swarm in a dead ship. It bonds with your ship's computer, and it's your
+pointer: it targets for you, it turns into whatever you need, and the Rope is made of it. You fly the ship with one hand and it with the
+other, and the two of you twirl round each other as you go. The owner is considering making the pair of you the concept of the whole
+game.
 
 There are two ways in. **Swarm** is thirty rounds in one room. **Adventure** is the open world: 25 parts of a chart you fly
 between. They share the same ship, the same Rope and the same fight.
@@ -19,6 +34,10 @@ You shoot a hole in the crowd, Rope a wreck and swing it. Dead ships stick to wh
 of six. Your powers (Pull, Shove, Pin, Bomb, Plow) run out. You boost away dragging the lot, press F to let go, and it goes through the crowd and out the
 other side. Everything else sets that up, varies it, or gives you a rest from it.
 
+**The totem.** A glowing post you can't miss. Tether it and you spin faster and faster with lightning coming off you, and nobody can touch you. Your
+alien turns into an arrow. Point, let go, and you go through them like super sonic. The best way in is on the run: out of powers, everybody after you,
+boost, swing off something, throw yourself at the totem, and come back through the lot of them.
+
 **F always lets go. What happens to the thing after that depends on where you are.** What you throw flies flat and hits first.
 When it misses or slows down, the place takes it: it falls, it rises, it flies home, it takes root, a train carries it off, or
 every gun turns to look at it.
@@ -26,9 +45,14 @@ every gun turns to look at it.
 **Two kinds of fight.** A crowd, from above, which is one thing however many are in it. A dogfight, from behind your ship,
 against three to five ships or one very good one.
 
-**Your pointer is alive.** It's a cloud of small lights with an exact bright centre. The Rope is made of the same stuff.
+**Two views, laid out for both.** From above you read a place and throw things at it. Behind your ship you fly into it: down into
+caves with your headlights on the rock, into docking bays, along a trench with the walls whipping past, up a shaft a thousand deep.
 
-**The story is a tow.** Somebody took a moon and made it into a ship. Your pointer is a piece of it. You find it, wake it, and on
+**And room to soar.** Between places there's a planet turning under you, a ring of ice you skim at full speed, the sun coming up over the edge, and now and then a
+meteor shower with rocks big enough to Rope and ride.
+
+**The story is a tow.** Somebody took a moon and made it into a ship, and your alien is a piece of it. The stolen moon comes from the plans and the
+rest of that is ours, laid over the owner's idea. You find it, wake it, and on
 the last night you tow it home through the city you started in, with everybody after you.
 
 ## The blocks
@@ -38,7 +62,7 @@ the last night you tow it home through the city you started in, with everybody a
 ### Places, in the order you would reach them
 
 - **[The city](blocks/helios.md):** You fly over the roofs in daylight, and whatever you drop goes down to people who'll sell it back to you. *From about hour 0, 2 parts not worked out.*
-- **[The mountain](blocks/ceres.md):** You throw something heavy through a thin wall, and from then on there's a door there. *From about hour 1, 2 parts not worked out.*
+- **[The mountain](blocks/ceres.md):** Drop down a shaft into the dark with your headlights sliding along the inside of the cave, and smash your own way through the walls. *From about hour 1, 2 parts not worked out.*
 - **[The river of metal](blocks/vesta.md):** Fly a trench flat out with the gates dropping behind you, and shove whoever's chasing you into the metal. *From about hour 2, one part not worked out.*
 - **[The free-for-all](blocks/hyperion.md):** One rock, eight or more people trying to tow it, and nobody's allowed to shoot. *From about hour 3, 2 parts not worked out.*
 - **[The railway](blocks/tethys.md):** Rope a train, take its speed, and let go when it's pointing where you want to be. *From about hour 3, one part not worked out.*
@@ -73,14 +97,14 @@ the last night you tow it home through the city you started in, with everybody a
 ### What runs through all of them
 
 - **[Being jumped, and the good pilots](blocks/dogfights.md):** Somebody gets a Rope on your load, you let them have all that weight at once, and then you go after them. *One part not worked out.*
-- **[Between places](blocks/open-space.md):** Mostly nothing, on purpose, with something huge going by underneath you. *One part not worked out.*
+- **[Between places](blocks/open-space.md):** Wheel in behind your ship and soar, with a planet turning under you and, if you're lucky, a meteor shower pouring past on every side. *2 parts not worked out.*
 - **[Crowds](blocks/crowds.md):** A swarm is one thing: you wear a hole in it, split it, bunch it or punch through it, and never count it. *2 parts not worked out.*
 - **[Loads](blocks/loads.md):** What you carry is on your Rope where everyone can see it, and each kind flies differently. *One part not worked out.*
 - **[Ships, pieces and guns](blocks/ships.md):** Everything you get changes what you do with your hands, and nothing you get is only a bigger number. *One part not worked out.*
-- **[The launch totem](blocks/totem.md):** Rope it, spin until you're a blur nobody can touch, point, and get fired through the crowd like a cannonball. *One part not worked out.*
-- **[The living pointer](blocks/pointer.md):** Your cursor is alive: a cloud of tiny blue lights that turns into the mark, the hands, the Rope and the arrow. *One part not worked out.*
+- **[The launch totem](blocks/totem.md):** Rope it, spin until you're a blur nobody can touch, point, and get fired through the crowd like a cannonball. *2 parts not worked out.*
+- **[The living pointer](blocks/pointer.md):** Your cursor is a neon alien nanobot swarm that bonded with your ship's computer, and the two of you fly as a pair. *2 parts not worked out.*
 - **[The lump](blocks/haul.md):** Dead ships stick to whatever you're swinging, and you choose when to let the whole thing go. *One part not worked out.*
-- **[The moon's way home](blocks/story.md):** Find eight pieces of a stolen moon, let it loose, and tow it home on your Rope with everyone after it. *3 parts not worked out.*
+- **[The moon's way home](blocks/story.md):** You find an alien that bonds with your ship. It turns out to be a piece of a stolen moon, and you tow that moon home with everyone after you. *3 parts not worked out.*
 - **[The rules every place shares](blocks/ground.md):** Look at anything in the game for half a second and you know whether to swing off it, throw it, break it or ride it. *One part not worked out.*
 
 <!-- end blocks -->
@@ -117,7 +141,11 @@ and parts of this ask to change them. Until there's a yes, the old call stands.
   [the pointer](blocks/pointer.md).
 - **An Adventure fight is a handful of ships.** Still true on the road. In ten places you choose to go to, there's a
   [crowd](blocks/crowds.md) of eight to fifteen.
-- **Height only inside marked places.** Still true, with more of them and bigger ([the shared rules](blocks/ground.md)).
+- **How much of space has an up and a down?** Today it's only inside marked places, and these pages keep to that, with more of them and
+  bigger. The owner says full 3D flight "opens up parts of the game". Three answers and what each one changes are in
+  [the shared rules](blocks/ground.md).
+- **Whether you and the alien are the concept of the whole game.** The owner is considering it. [The pointer](blocks/pointer.md) says what a yes
+  would mean.
 - **The old story's second half and its five endings** are held until the owner says yes or no to [the moon](blocks/story.md).
 - **[The launch totem](blocks/totem.md)** first shows up in round 7. Its place in the queue is among the things a stranger meets in
   their first ten minutes, so the owner has to want it there.

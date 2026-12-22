@@ -24,6 +24,15 @@ export const rows = [
     brief: PAGE + 'open-space.md',
   }),
   row({
+    id: 'FX-SOARING-SKY', board: 'art', priority: 74, budgetMin: 150, dependsOn: ['FX-BELOW-THE-ROAD', 'PLAY-METEOR-RIDERS', 'CAM-WHEEL-TO-CHASE'],
+    files: ['src/render/spaceBackground.js', 'src/render/camera.js', '+src/data/belowTheRoad.js', '+test/soaring-sky.test.mjs'],
+    title: 'Behind your ship an empty road is a sky worth flying through',
+    player: 'You wheel in behind your ship on the way to Ceres. The planet fills half the sky, its ring stands up in an arch over you, and then you are skimming the ice. On another trip the sun comes up dead ahead.',
+    design: 'Page: design/overhaul/world/blocks/open-space.md, "Soaring". Pictures and camera only: no bodies, no write to the simulation, no change to how the ship flies. 1. Same planet and ring as FX-BELOW-THE-ROAD, placed a second time for this view: as the pilot wheels in, the planet rises to stand ahead and to one side and the ring tips up into an arch. They are only pictures. 2. On one stretch of the Helios to Ceres road the near edge of the ring comes up to 30 under the ship, 4,000 long. Chips tick past, and the ship leaves a white line on it. 3. Sunrise from this view: the light runs along the planet edge both ways, then the sun comes up ahead and lights the hull from the nose back. 4. Draw extra streaks above and to the sides in this view only, all from one point ahead. 5. After ten seconds with no enemy, no weapon and the throttle open, ease the view about eight degrees wider over three seconds and bring the engine down to a hum. Any shot, enemy or menu puts it back in half a second. The calm setting leaves the view alone. 6. At most six extra draw calls on top of FX-BELOW-THE-ROAD.',
+    check: 'Give somebody the road to Ceres and nothing to do. Do they wheel in and just fly? How long before they want something to happen?',
+    brief: PAGE + 'open-space.md',
+  }),
+  row({
     id: 'PLAY-METEOR-RIDERS', board: 'design', priority: 73, budgetMin: 120, dependsOn: ['FX-BELOW-THE-ROAD'],
     files: ['+src/systems/plants/meteorRiders.js', ...PLANT, '+test/meteor-riders.test.mjs'],
     title: 'Your first trip to Ceres has a meteor shower, with big ones you can Rope and ride',
@@ -81,5 +90,5 @@ export const rows = [
 
 export const groups = [
   { id: 'world-moon', direction: 'You wake a stolen moon and tow it home, and the tow is proved first with a grey ball.', parts: ['SIM-MOON-TOW', 'SIM-MOON-RING', 'CONTENT-MOON-TUNNEL'] },
-  { id: 'world-roads', direction: 'The space between places is empty on purpose, with something huge underneath and one thing worth stopping for.', parts: ['FX-BELOW-THE-ROAD', 'PLAY-METEOR-RIDERS', 'CONTENT-DARK-ROAD-LAMPS', 'CONTENT-LAST-BUOY', 'CONTENT-CHIME-ROAD'] },
+  { id: 'world-roads', direction: 'The space between places is empty on purpose, with something huge underneath and one thing worth stopping for.', parts: ['FX-BELOW-THE-ROAD', 'PLAY-METEOR-RIDERS', 'FX-SOARING-SKY', 'CONTENT-DARK-ROAD-LAMPS', 'CONTENT-LAST-BUOY', 'CONTENT-CHIME-ROAD'] },
 ];

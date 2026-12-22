@@ -60,8 +60,10 @@ week, with a line of burners trying to follow you.
 **The gardeners' work** is burying. Bring them raiders, drop one in each bed, and they pay for each. They're cheerful
 about it. They sell you pods, and a pod is a load and something to throw.
 
-**From above** the leaves part round your ship and your pointer. **Behind your ship** is good for following a line of
-posts, and in the wild wheel it's green fog with shapes in it.
+## From above, and behind your ship
+
+- **From above:** Where the beds are and where the next post ought to go. The leaves part round your ship and your pointer.
+- **Behind your ship:** The course you planted. You go from post to post just over the leaves with no engine, and each one comes up out of the green in time to catch it. In the wild wheel it's green fog with shapes in it, and the shapes are posts.
 
 ## After F
 
@@ -95,6 +97,10 @@ Beds only. Over the paths and outside the hedge, things lie where they stop.
 - **Sound:** creaking. A long rising creak is something taking root. When fire starts, everything creaks at once.
 - **Fire** is the only orange here. Smoke stands straight up over whichever wheel they're at, and you see it from the
   gate.
+
+## What happened here
+
+Three stations were supposed to feed everybody out here, and then nobody came to collect. The plants kept going. They went through the floors, round the hubs and out, and the crews who stayed to look after them are gardeners now. The burnt wheel is what happens when somebody remembers there's metal under it.
 
 ## Who's there
 
@@ -156,3 +162,5 @@ The plans have almost nothing at Charon but a refinery with odd things to scan r
 **The owner's:** heavy things to swing off, and places that differ physically. **Proposed around it:** the wheels, taking
 root, posts that are still there when you come back, the limits and the burying. The name for the place in the older
 notes, three gardens that grew over their own wreckage, is where it began.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

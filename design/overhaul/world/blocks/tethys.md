@@ -76,8 +76,10 @@ home up the chimney.
 **An hour later** you know the timetable. You swing off a car so you leave faster than it was going. You put a rock on
 the rails because you know who'll be on them in forty seconds.
 
-**Behind your ship** you see a train coming from a long way off. **From above** you read both tracks at once, for the
-hop and the crowd.
+## From above, and behind your ship
+
+- **From above:** Both tracks at once, for the hop, the crowd, and knowing what's on the rails in forty seconds.
+- **Behind your ship:** Size and speed. A train starts as a light in the haze and turns into a thousand units of metal going past your wing. Ride one and the cars ahead bend away round the curve. Hold on when the plum train tips and you go down its back into the cloud, with lightning showing you one car at a time, and out into the eye with trains running round the walls above you.
 
 ## After F
 
@@ -105,6 +107,10 @@ seconds, as it does today in the switchyard.
 - **The sight:** both trains passing, with you between them. And coming out of the cloud into the eye.
 - **Sound:** each family's horn is its own note, so you know which is coming before you see it. In the eye, wheels,
   far off.
+
+## What happened here
+
+The families were driving trains before there was anything out here to take them to. They won't live anywhere that stands still for long, so the houses in the eye are on wheels too. The numbers sprayed over numbers on the cars are who won which car off whom. Customs came later, and built its post where every train has to go past it.
 
 ## Who's there
 
@@ -188,3 +194,5 @@ After that: the other train and the hop, then the boarders, then the dive.
 **The owner's:** heavy things to swing off, launching when you let go, and that the world should differ physically
 from place to place. **Proposed around it:** the railway, the families, the eye, the scoop and the timetable. The
 switchyard, its crew and the Customs scale are built.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

@@ -69,9 +69,10 @@ thump you feel. Lamps come on. People come to their windows, which are the right
 off to the Lagrange gate. You can't shoot. You Rope the house and swing round an anchor post, and the tugs come round
 with it into the ice.
 
-**From above** all of it works. Houses near your ship fade to outlines, and you can tell which way up one is by what
-you see: rugs or a roof. **Behind your ship** is prettier. If flying up and down freely turns out not to be fun, take it
-away and nothing here is lost. You sink through a hole to one flat level and the bars still turn the houses.
+## From above, and behind your ship
+
+- **From above:** All of the work. Houses near your ship fade to outlines, and you can tell which way up one is by what you see: rugs or a roof.
+- **Behind your ship:** The town the way its people see it, almost. The street runs over your head, you fly along under a row of lit windows, and somebody's standing on the ceiling looking back at you. Nothing you have to do here needs it. If flying up and down freely turns out not to be fun, take it away and only this sight is lost.
 
 ## After F
 
@@ -91,6 +92,10 @@ where they stop.
   you.
 - **Sound:** on top, wind. Below, radios through walls, and your engine gone soft. A crack runs a long way.
 - **What's below:** green going to black.
+
+## What happened here
+
+They came down through the ice to get away from the war, for one winter, and hung their houses from the underside because that's what the water wanted. Their children think you're the ones who are upside down. The old street is under the thin side because the sun has moved round since they built it.
 
 ## Who's there
 
@@ -151,3 +156,5 @@ game: did anyone use free height when nothing made them? If not, this place lose
 **The owner's:** built places with weight in them, and a smooth change between the two views. **Proposed around it:**
 the town, everything rising, the houses, the turning bars and not being able to shoot. Ice that melts in the sun was
 already in the plans.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

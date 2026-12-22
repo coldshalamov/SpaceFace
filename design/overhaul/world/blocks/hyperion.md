@@ -61,7 +61,10 @@ turn quickly. You've half the bowl to cross with everybody after you, and then t
 **A good player** never Ropes it first. They let two haulers wear each other out and take it off the winner at a fin. Or
 they leave with four pieces.
 
-**Behind your ship** it's a race round a banked track.
+## From above, and behind your ship
+
+- **From above:** Who's on the rock, whose Rope is stretched, and which fin is coming. Stealing it is done from here.
+- **Behind your ship:** A race round a banked track, with a rock as wide as three ships rolling just ahead of you and somebody's shoulder in your side. You'll lose the rock more often from here, and it's the better ride.
 
 ## After F
 
@@ -75,6 +78,10 @@ If it reaches the plate with nobody on it, it drops through and nobody's paid.
 - **Light:** noon, the brightest place in the game. Green copper, striped cloth, no shadows to hide in.
 - **The sight:** eight ships going over a rim together after a rolling rock.
 - **Sound:** horns, a long scrape as it rolls, and a crowd that gets louder as it comes in.
+
+## What happened here
+
+Two haulers once wanted the same rock, and neither would let go. People stopped to watch and somebody sold drinks. The bowl was a dish for catching sunlight, and the green is a hundred years of nobody polishing it. The marks round the plate are the biggest rocks, with the ships that landed them scratched in beside.
 
 ## Who's there
 
@@ -123,3 +130,5 @@ No job in the plan list is about this place today.
 
 **The owner's:** things to throw, and a world that isn't the same everywhere. **Proposed around it:** the bowl, no
 shooting, the four who remember. **Worked out here:** how the rock is held, stolen and landed.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

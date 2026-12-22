@@ -36,16 +36,16 @@ export const rows = [
   row({
     id: 'FX-POINTER-CLOUD', board: 'art', priority: 9, budgetMin: 150, dependsOn: ['FX-50'],
     files: ['src/render/freePointer.js', 'src/render/selectionSigil.js', '+test/pointer-cloud.test.mjs'],
-    title: 'Your pointer is a cloud of living lights',
-    player: 'Your cursor is a cloud of small blue lights round one exact bright dot. Pick a target and most of them sweep over, close under it and go red. If a piece is stolen from you, they lean toward it from anywhere.',
+    title: 'Your pointer is a neon alien nanobot swarm',
+    player: 'Your cursor is alive: a small ball of neon nanobots round one exact bright dot, soft and drifting until it has work to do. Pick a target and most of them sweep over, snap into a toothed ring under it and go red. If a piece is stolen from you, they lean toward it from anywhere.',
     design: `Drawing only. Stands beside the first swing and never holds it up: no job numbered 1 to 8 waits on this, and while one of those has a file here open, this waits. The build the owner flies for DIRECT-OWNER-FLIES-THE-HAUL has the old pointer on, so the swing is judged by itself.
-Read ${page('pointer')}, "How it works".
+Read ${page('pointer')}, "What it is" first, then "How it works". It is a creature, and the test is whether it reads as one.
 1. The bright centre is drawn exactly where aim is, on the same frame, with no easing. FX-50 already keeps that true. Keep its test.
-2. One pool of 160 points, drawn in one instanced call, moved in the shader from the last few pointer samples. Still: slow toothed rings. Moving: smeared out behind the centre, twice as wide at most.
+2. One pool of 160 points, drawn in one instanced call, moved in the shader from the last few pointer samples. Still: turning slowly over on itself like something breathing, with teeth and ticks forming in it and melting away again. That is the 8 December ruling, that stopping lets it settle back into the mechanism, done as something alive. Moving: smeared out behind the centre, twice as wide at most. Two states anyone can tell apart: loose is soft and turns like a flock, working is specks hooked together into teeth and clean lines. The snap between them takes about 0.08 s. Give the ball depth: near specks bigger and brighter, far ones dimmer and behind the centre, and the far side of the mark hidden by the hull.
 3. A target picked: 90 points travel to it in about 0.1 s and become the mark at the size SIGIL_RADIUS_SCALE gives, red for a ship. 50 points and grey for a thing. The rest stay at the cursor.
 4. With 12 or more hostile ships within 260 of the pilot, the loose cloud pulls in to half its size and half its points dim.
 5. No text, no ring other than the mark, no DOM element, no change to what is picked or where shots go.
-6. Leaning: the loose points drift toward one place in the world while the bright centre stays put. The piece that was stolen from the pilot counts from anywhere. When it is in another sector, take the direction from src/data/sectorCoordinates.js. An old hidden thing counts within 900 and the pilot's own load within 600. With none of them there is no lean. The theft comes later with the story, so test this with a made-up piece in another sector.
+6. Leaning: the loose points drift toward one place in the world while the bright centre stays put. The piece that was stolen from the pilot counts from anywhere. When it is in another sector, take the direction from src/data/sectorCoordinates.js. An old hidden thing counts within 900 and the pilot's own load within 600. When SIM-LAUNCH-TOTEM says the pilot is in trouble, the loose points stream toward the nearest totem instead, much harder than a lean. With none of these there is no lean. The theft comes later with the story, so test this with a made-up piece in another sector.
 7. Leave the old pointer behind one setting for the test below, and delete it once the test is answered.`,
     check: 'Ten minutes in the Foundry with it, then one round with the old one. Question: do you miss it?',
     brief: page('pointer'),
@@ -78,19 +78,48 @@ Read ${page('pointer')}, "How it works".
     brief: page('pointer'),
   }),
   row({
+    id: 'FX-POINTER-PAIR', board: 'art', priority: 9, budgetMin: 150, dependsOn: ['FX-POINTER-GRIP'],
+    files: ['src/render/freePointer.js', 'src/render/vfx.js', '+test/pointer-pair.test.mjs'],
+    title: 'Your ship and your pointer twirl round each other as you fly',
+    player: 'Swing round a post and the Rope and your engine trail wind into one braid. Sweep the cursor over your ship and the swarm opens round the hull and closes on the other side. Stop for a moment and it comes in and circles you.',
+    design: `Drawing only. Waits for the first swing on the same terms as FX-POINTER-CLOUD, and is off with the old pointer. Read ${page('pointer')}, "How the two of you move". Its table is the list.
+1. The bright centre is never touched. Only loose points take part, a third of them at most, and they come back within 0.1 s of the hand moving.
+2. Slow loops, strung out, never a closed ring: rings are only for the mark, by ruling. Everything is worked out from the last real samples of the ship and the pointer. No played-back clip, so no two swings look the same.
+3. Build the braid in a swing, the pass round the hull and the slow loops first, and look at those three before the roll and the rest.
+4. It never stops. With 12 or more hostile ships within 260 it pulls in tight to the hull and the line. Nothing crosses an enemy's warning. The calm setting slows it down.`,
+    check: 'Show two minutes of it to somebody without saying what it is. Question: do they talk about one thing on the screen or two, and do they say anything about how the two get on?',
+    brief: page('pointer'),
+  }),
+  row({
+    id: 'CONTENT-POINTER-BOND', board: 'design', priority: 42, budgetMin: 120, dependsOn: ['CONTENT-RELIC-SPINE', 'FX-POINTER-PAIR'],
+    files: ['src/systems/alienEcology.js', 'src/render/freePointer.js', '+test/pointer-bond.test.mjs'],
+    title: 'You find the alien in a dead hull and it bonds with your ship',
+    player: 'You pull a humming coil out of a dead hull. It cracks, something blue runs up your line and into your ship, your lights dip, and then your plain old cursor comes alive in your hand.',
+    design: `Read ${page('pointer')}, "How you find it".
+1. A new Adventure save starts with one plain blue dot for a cursor and a thin blue Rope with no glow, which still goes red with stress. Both work in full. Nothing about aim, picking or the Rope waits on this scene.
+2. The coil is the one CONTENT-RELIC-SPINE builds, with that row changed as the pointer page asks: only a pull on the Rope frees it, it does not creep, and there is no discovery plate and no call. When it comes out of the hull the points run up the line, turning it neon as they pass, go into the hull, and for one second there is only the dot. Then the swarm unfolds from it.
+3. The first thing it does is sweep to the nearest hostile ship and mark it. Then the scrappers come.
+4. No text, no pause, no camera move. Control stays with the player throughout.
+5. The dock's second job goes to the hull, for a pilot who flew the other way first.
+6. A save that already has the first piece starts with it alive. So does Swarm, where each run opens with the swarm coming out of the hull in about a second.
+7. The other seven pieces add 30 points each.`,
+    check: 'Start a new game and say nothing to the tester. Question: afterwards, what do they say happened?',
+    brief: page('pointer'),
+  }),
+  row({
     id: 'SIM-LAUNCH-TOTEM', board: 'engine', priority: 10, budgetMin: 180, movesReplays: true, dependsOn: ['DIRECT-OWNER-FLIES-THE-HAUL'],
     files: ['+src/data/launchTotem.js', '+src/systems/launchTotem.js', 'src/sim/schedule.js', '+test/launch-totem.test.mjs'],
     title: 'Rope the launch totem, spin untouchable, point and fire yourself through the crowd',
-    player: 'When your powers are empty and the swarm is on you, a post lights up. Rope it and you spin so fast nobody can touch you. Point, press F, and you go through them like a cannonball.',
+    player: 'A glowing post stands in the room. Rope it and you spin so fast nobody can touch you. Point, press F, and you go through them like a cannonball.',
     design: `Read ${page('totem')}. Its table is the numbers. This is not one of the towed totems in src/data/hazardTotems.js, and shares nothing with them.
 1. One fixed body in the Foundry, round 7 and later, on the open floor the Foundry page names.
-2. It wakes when three of the five powers are recharging and eight hostile ships are within 260. It stays lit 600 ticks.
+2. It is always ready, except for the dark after a shot. Roping it always starts the spin: no condition on powers or on how many enemies there are. One plain rooted post r 14 stands at 25, -285, 298 from it, off the line: the thing the pilot swings off on the way in. Read "The run". When three of the five powers are recharging and eight hostile ships are after the pilot within 500, tell the renderer which totem is nearest, so the swarm can stream toward it. That signal changes nothing else.
 3. Rope it: the pilot is carried round it at 60, turning faster over 90 ticks to full charge. The path is set and not solved, so nothing can knock the pilot off. No damage taken. Any hostile ship inside 60 is thrown outward at 200. Powers do not recharge.
-4. F at any time lets go. Under 30 ticks it is the ordinary small launch. After that the pilot leaves from the post along the line to the pointer, 700 at full charge and less for less. It fires by itself at 240 ticks.
-5. In flight: ships of 100 or less break. A heavier one stops the pilot and staggers. A boss staggers and takes no damage. A wall bounces the pilot in the Foundry, three times. Slow over the last 100 of the run and hand the ship back.
+4. F at any time lets go. Under 30 ticks it is the ordinary small launch. After that the pilot leaves from the post along the line to the pointer, 700 at full charge and less for less. It never fires by itself. Held past 360 ticks the charge runs down over 180 more, and the protection goes with it.
+5. In flight: ships of 100 or less break. A heavier one is knocked aside and costs the pilot a third of the speed. A boss staggers, takes no damage and stops the pilot. A wall bounces the pilot in the Foundry, three times. Slow over the last 100 of the run and hand the ship back.
 6. Dark for 1,800 ticks afterwards.
-7. Practice gets a key that wakes it at will. Leave the chain of totems, the wrecks on the nose and the other rooms out.`,
-    check: 'Five goes in round 7 or in practice. Question: do you look for it when you are in trouble, and do you point it, or just wait for it to go off?',
+7. Leave the chain of totems, the wrecks on the nose and the other rooms out.`,
+    check: 'Five goes in round 7 or in practice. Run from the crowd, swing off the plain post, catch the totem and fire back through them. Question: were they strung out in a line for you? Do you look for it when you are in trouble, and do you point it, or just hang on?',
     brief: page('totem'),
   }),
   row({
@@ -99,10 +128,10 @@ Read ${page('pointer')}, "How it works".
     title: 'The launch totem lights up, your pointer becomes an arrow, and you leave a lane',
     player: 'A column of white light with a rainbow edge stands over the crowd. Lightning climbs your hull as you spin, and your pointer whirls into an arrow.',
     design: `Read ${page('totem')}, "What you see and hear".
-1. Awake: a white column 120 tall with the colours running round its edge. Asleep: a dark post with a worn band. No other thing on the floor uses that shape or that edge.
+1. Ready: a white column 120 tall with the colours running round its edge. It is always lit. Dark only for the 30 seconds after a shot. No other thing on the floor uses that shape or that edge.
 2. Charging: light climbs the hull and short arcs jump off it, under three flashes a second. Past two turns a second the ship is drawn as one smooth ring of light. The calm setting removes the arcs.
 3. The pointer's points whirl round the pilot, then make an arrow from half charge. A soft patch shows where the shot ends.
-4. The camera holds on the post at 300 and never turns with the ship.
+4. The camera holds on the post at 300 and never turns with the ship. Behind the ship it hangs still behind the post, looks along the arrow, and has to catch up after the shot.
 5. Firing: one streak, then nothing on screen for a moment.`,
     check: 'Watch somebody else use it. Question: from across the room, did you know which way they were about to go?',
     brief: page('totem'),
@@ -181,7 +210,7 @@ Read ${page('pointer')}, "How it works".
 
 export const groups = [
   { id: 'world-ground-rules', direction: 'You can read any thing in any place at a glance, and the place has its own say about what you let go of.', parts: ['FX-FOUR-LOOKS', 'SIM-PLACE-SETTINGS'] },
-  { id: 'world-living-pointer', direction: 'The cursor is alive, and it is the mark, the hands and the Rope.', parts: ['FX-POINTER-CLOUD', 'FX-POINTER-GRIP', 'FX-POINTER-CHASERS'] },
+  { id: 'world-living-pointer', direction: 'The cursor is an alien that bonded with your ship, and the two of you fly as a pair.', parts: ['FX-POINTER-CLOUD', 'FX-POINTER-GRIP', 'FX-POINTER-PAIR', 'FX-POINTER-CHASERS', 'CONTENT-POINTER-BOND'] },
   { id: 'world-launch-totem', direction: 'When you are out of everything, you are the thing that gets thrown.', parts: ['SIM-LAUNCH-TOTEM', 'FX-LAUNCH-TOTEM'] },
   { id: 'world-crowds-and-roads', direction: 'A crowd is one thing, a fight on the road is a tug over your load, and each load tows its own way.', parts: ['SIM-CROWD-ONE-SHAPE', 'CONTENT-JUMPED-ON-THE-ROAD', 'SIM-LOAD-BODIES'] },
   { id: 'world-ships-to-want', direction: 'There is always one ship you can nearly afford, and it changes what your hands do.', parts: ['CONTENT-SHIPS-SOONER', 'SIM-HAWSER-TWO-ROPES'] },

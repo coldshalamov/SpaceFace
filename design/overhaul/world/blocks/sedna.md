@@ -47,6 +47,11 @@ back to the start.
 **The whole run** is fourteen poles in under a minute, from either end. With nothing on your Rope it's about four seconds
 from one to the next. Light the fourteenth and they all stay on.
 
+## From above, and behind your ship
+
+- **From above:** The line growing, and at the end both halves lit with small ships on them.
+- **Behind your ship:** The race. One pole in your headlights, the next just past the end of them, and black between. You can't see how far it is, so you hurry.
+
 ## After F
 
 It stays where you leave it. A lamp let go within 60 of a bare pole floats up and sits on it.

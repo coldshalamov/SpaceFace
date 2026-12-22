@@ -14,7 +14,7 @@ export const rows = [
     player: 'At Vesta a bell rings and the gates in a long trench start dropping from the top. You can stay ahead of them if you fly flat out. Anything that slows down over the metal is gone.',
     design: [
       `1. Read ${page('vesta')}, the pieces table and "After F". ${plant} Grey shapes only.`,
-      '2. First version is the top leg: walls 280 apart from 1900, -500 to 2900, 900, a river 120 wide down the middle, and the three top gates from the table.',
+      '2. First version is the top leg: walls 280 apart from 1900, -500 to 2900, 900, a river 120 wide down the middle, and the three top gates from the table. Drawn pipes and ledges stick out of both walls by 10 to 25, about four a second at full speed, because the run has to feel fast from behind the ship.',
       '3. A gate is two posts and one slab. The slab is up, falling (1.5 seconds) or down. On the bell, gate n starts falling when a front moving at 110 a second from the top reaches it, with its lamps lit steady for a full second first. All gates lift together 20 seconds after the last one lands. A slab never closes on a ship: it waits until the gap is clear.',
       '4. The bell rings every 300 seconds of simulation time, and only while a pilot is in the sector.',
       '5. The river: a loose body under 45 inside the strip sinks over one second and then rides the river at 90. A ship is safe unless it has been tumbling for a full second. A hostile ship is then destroyed. The pilot loses a quarter of their hull and is put on the nearer bank.',

@@ -46,6 +46,11 @@ something Ropes you, turns you round to look at you, and lets go.
 
 **Afterwards** the ship is only there sometimes.
 
+## From above, and behind your ship
+
+- **From above:** One blink going away from you down a line.
+- **Behind your ship:** Going past the last buoy with your engine off and nothing ahead of you at all. It's the emptiest thing in the game, and it only works from here.
+
 ## After F
 
 Like open space, up to the last buoy. Past it nothing ever slows down, you included. That's why you can send the moon out

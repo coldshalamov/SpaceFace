@@ -12,15 +12,19 @@ search: relic, 47a, book, long tow, ending
 
 # The moon's way home
 
-Find eight pieces of a stolen moon, let it loose, and tow it home on your Rope with everyone after it.
+You find an alien that bonds with your ship. It turns out to be a piece of a stolen moon, and you tow that moon home with everyone after you.
 
 ## What it's made of
+
+**It starts with the owner's idea:** you find a nanotech alien, it bonds with your ship's computer, and it becomes your
+[pointer](pointer.md). That's the friend you do all of this with. The stolen moon is from the plans, and tying
+the two together is ours, to give you both somewhere to go. If the moon turns out dull, it goes, and the alien stays.
 
 There's hardly any talking. Every step is something you do to a thing you can Rope, break or fly into.
 
 | Piece | Where | Up or down | Size | Kind | What it's for |
 |---|---|---|---|---|---|
-| Eight old pieces | anywhere, one in each place listed below | 0 | r 6 | throw it | It creeps to your ship and stays. Each adds a move |
+| Eight old pieces | anywhere, one in each place listed below | 0 | r 6 | throw it | The first is the alien itself. The rest creep to your ship and join it. Each adds a move |
 | The authority's crates | anywhere, Helios to Tethys and Ceres | 0 | r 12 | throw it | Pull sparks off your pointer. You're helping them collect something |
 | The other pilot's ship | anywhere, on roads, at Eris, and on the tow | 0 | r 16 | people | Used to own your ship. Never dies |
 | The moon's core | anywhere, starts inside Ashfall | 0 | r 200 | throw it | What you chase and then tow |
@@ -33,7 +37,7 @@ Ashfall.
 
 | # | Where | How you get it out | Who's in the way |
 |---|---|---|---|
-| 1 | The dead hull off [Helios](helios.md) | Cut a coil out of it | Scrappers all over the hull |
+| 1 | The dead hull off [Helios](helios.md) | Pull a coil out of it. This one's the alien, and it bonds with your ship | Scrappers all over the hull |
 | 2 | A wreck north of [Vesta](vesta.md)'s river | Fly down inside it and tow out the big rotor it's behind | Nobody down there |
 | 3 | [The weighbridge](dione.md) | Tow something heavy onto the scale and it comes up on the other end of the chain | Nobody |
 | 4 | The old gate at [Tethys](tethys.md) | Pin something under a stamp that comes down | Customs |
@@ -46,7 +50,7 @@ Ashfall.
 
 | Step | Hour | What you do | What it needs there |
 |---|---|---|---|
-| 1. The dead hull | 0 | Cut out the coil. It creeps to your ship. Your pointer grows, and from then on it leans toward old things | A hull you can cut, one coil |
+| 1. The dead hull | 0 | You pull out the coil, it cracks, and the alien runs up your line into the ship's computer. Your plain cursor comes alive. The scene is in [the pointer](pointer.md). From then on it leans toward old things, which are more of itself | A hull you can cut, one coil |
 | 2. The crates | 0 to 3 | Tow crates for the port authority. The third one weighs more when your ship's beside it | The built 47-A jobs, a scale |
 | 3. The other pilot | 1 to 3 | Somebody Ropes you, turns you round, looks, lets go | One very good ship on the road |
 | 3b. The theft | 5, and back by 10 | On the first road after your third piece they pull that piece off you. It's on their parked ship at [Eris](eris.md), and your pointer leans that way from anywhere. Go and pull it back | The parked ship, a cradle |
@@ -89,12 +93,12 @@ hold on to it.
 
 ### Letting go
 
-- **The gap at Pallas.** Let go with the moon anywhere in it, going slower than 40, and it settles. The lights chase it, go once
-  round it, and stay. You've got one plain dot at your cursor. Your Rope and powers still work.
+- **The gap at Pallas.** Let go with the moon anywhere in it, going slower than 40, and it settles. The swarm chases it, goes once
+  round it, and stays. You've got the plain dot you started the game with. Your Rope and powers still work.
 - **Over Helios.** Go back down for the dead weight that was on the door, tow it up and let go of it against the moon. It's an
-  anchor. The moon goes up over the roofs and stays, and the lights stay with you.
+  anchor. The moon goes up over the roofs and stays, and the alien stays with you.
 - **Past the last buoy at Eris.** The other way out of Helios, through Vesta, Charon and Ashfall, more than twice as far.
-  Nobody follows you past Charon. It goes, and the lights stay with you.
+  Nobody follows you past Charon. It goes, and the alien stays with you.
 
 Anywhere else, it rolls back to Helios and waits in the yard. None of the three is final until you've flown 1,500 away, so you
 can always grab it again.
@@ -142,20 +146,20 @@ All game, F has meant letting go of a weight so it hits somebody. The last time,
 
 - Each piece is yours for good once you've got the stolen one back, and your pointer is bigger for it. So is the lump from
   Tethys, which weighs 400 and looks good at [your rock](your-rock.md).
-- **If you took it home:** a plain dot, the lights on the title screen, stones going round a moon.
+- **If you took it home:** a plain dot, your alien on the title screen, stones going round a moon.
 - **If you kept them:** a gap at Pallas that stays empty, and evening for good over Helios if that's where you left it.
 - Either way, people start painting something in the bare patches.
 
 ## What it joins
 
-Its places are in the tables above. The other pilot is in [dogfights](dogfights.md), and what the lights do is in
+Its places are in the tables above. The other pilot is in [dogfights](dogfights.md), and what the alien does is in
 [the pointer](pointer.md). What the pieces give you is in [ships](ships.md).
 
 **Against the plans' own story.** This is the same story with most of the paperwork taken out.
 
 | In the plans | Here |
 |---|---|
-| Old stuff that weighs more near its own kind, a stolen moon, your ship's Rope is a piece | Kept. It's what makes the whole thing work |
+| Old stuff that weighs more near its own kind, a stolen moon, your ship's Rope is a piece | Kept, but your Rope is ordinary until the first piece, the alien, gets into it. That changes the director's call 6 of 20 December. Kept. It's what makes the whole thing work |
 | Eight pieces, their places and what each one does | Kept. Hours 0 to 14 and not 0 to 40 |
 | The first four chapters of contract 47-A, which are built | Kept as they are. They're steps 1 to 3 |
 | Chapters 4 to 7: berth fees, a ship that weighs you, a payment you sign for | Held until you say yes or no to this. They're mostly about an office |
@@ -219,8 +223,8 @@ everything else on this page can wait until that's known.
 
 ## Whose idea
 
-**The owner's:** the pointer as maybe the heart of the game, an alien organism that bonded with your ship, the Rope larger than
-life, and a conspiracy round old alien technology that gives you powers.
-**The plans':** the stolen moon, the eight pieces, an ending you make by towing. **Proposed around them:** waking it, chasing
-its shadow, the moon as the thing you tow, giving the lights up. Worked out here: the tow's numbers, where the stolen piece
+**The owner's:** "you found a nanotech alien organism and it bonded with your ships computer". The pointer as a character, and maybe
+as the concept of the game. The Rope larger than life, and a conspiracy round old alien technology that gives you powers.
+**The plans':** the stolen moon, the eight pieces, an ending you make by towing. **Proposed around them:** that the alien is a piece of the moon, waking it, chasing
+its shadow, the moon as the thing you tow, giving the alien up. Worked out here: the tow's numbers, where the stolen piece
 goes, and what happens out of order.

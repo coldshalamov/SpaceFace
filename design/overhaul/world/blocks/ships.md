@@ -108,7 +108,7 @@ hard you hit, and that goes. Swarm keeps its own four, as planned.
 ### Learning
 
 One short line for each move, the first time it would help, and gone when you do it. In Adventure that means the Rope at
-the dead hull, sinking at the first hole, and F when somebody first pulls on your load. Every tool works from the first
+the loose rocks on the way to the dead hull, sinking at the first hole, and F when somebody first pulls on your load. Every tool works from the first
 second, whether you've been told or not.
 
 ## After F
@@ -122,7 +122,7 @@ always lets go of anything that's on you.
 Each ship shows its rule in one big shape you can read from above: the Mule's flat steel nose, the Hawser's two drums, the
 Hornet's yellow collar, the Atlas's crane, the Loom's two arms. Each has its own engine note, and it drops as you load up.
 
-An old piece looks like the stuff your pointer is made of, and the loose lights go mad when you're near one.
+An old piece is more of your [pointer](pointer.md), and looks it. The swarm goes mad when you're near one.
 
 ## Place by place
 
@@ -137,7 +137,7 @@ whatever happens to the ship. One gets taken off you, once, and you go and get i
 ## What it joins
 
 - **[Loads](loads.md)** and **[being jumped](dogfights.md)** are what you buy ships for.
-- **[The pointer](pointer.md)** grows with each piece. **[The story](story.md)** is what they're for.
+- **[The pointer](pointer.md)** is the first piece, and grows with each of the others. **[The story](story.md)** is what they're for.
 - **[Swarm](foundry.md)** uses the same ships by the same rules, and everybody starts a run equal.
 
 ## First version

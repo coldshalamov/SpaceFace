@@ -72,8 +72,10 @@ about it charge you less.
 **Once,** you Rope the dead flagship's nose. It turns and follows you, slow and huge, at about 25. You lead it across
 the middle to the inner ring, and it doesn't stop.
 
-**From above** you read the gaps. **Behind your ship** is for the hole, and for looking at the size of it. It's a flat
-place. Anything that tries to go over the top gets shot.
+## From above, and behind your ship
+
+- **From above:** The gaps: both rings, which way each is going, and the six seconds when two line up.
+- **Behind your ship:** The size of them. A wall of lit windows goes by one way with another going by the other way 150 off, and you're in between. The hole is made for this view: forty floors of rooms on both sides. It's a flat place, and anything that goes over the top gets shot.
 
 ## After F
 
@@ -93,6 +95,10 @@ Your load gets shot at as well. It loses some of its worth and never all of it. 
 - **Sound:** thuds through the hull. Long scrapes when two bows meet. In the middle, one dish ticking.
 - **In the hole:** forty floors of lit rooms go past on both sides. Somebody's hanging out washing.
 - **What blocks your view:** the ships do. That's the point of the lane.
+
+## What happened here
+
+Two fleets met in a narrow place and neither would give way. Everybody behind closed up to help. That was forty years ago. Children have been born on both walls, there's washing out, and the gunners shoot at anything quick because that's what the last gunner did. The dishes in the middle were put there to ask somebody for a decision. One of them's still listening.
 
 ## Who's there
 
@@ -154,3 +160,5 @@ straight at ships, the guns are too slow to turn. Try half a second.
 
 **The owner's:** small things to throw, heavy things to swing off, and physics as a playground. **Proposed around it:** the two
 rings, the guns that look, the gaps, and the flagship. The seven dishes and both stations are built.
+
+*What happened here* is ours, all of it, and it answers the owner's "lore that is diverse".

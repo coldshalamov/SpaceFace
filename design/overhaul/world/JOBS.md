@@ -83,6 +83,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | CONTENT-PALLAS-RESIDENTS | 92 | pallas: change |
 | CONTENT-PALLAS-STANDING-STONES | new, about 90 | pallas: new |
 | CONTENT-PALLAS-STONE-THIEVES | new, about 90 | pallas: new |
+| CONTENT-POINTER-BOND | new, about 42 | helios: new · pointer: new |
 | CONTENT-QUIET-MOON-NAME | 80 | eunomia: drop · nyx: drop |
 | CONTENT-R-REFVID-02-STARTER-GUNS | 28 | ships: use |
 | CONTENT-RELIC-BELOW | 78 | ships: change · story: change |
@@ -93,7 +94,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | CONTENT-RELIC-SITE-EYE | 92 | pallas: change · story: change |
 | CONTENT-RELIC-SITE-HANDSHAKE | 92 | story: change · veil: change |
 | CONTENT-RELIC-SITE-SEAL | 92 | story: change · tethys: sooner |
-| CONTENT-RELIC-SPINE | 66 | helios: sooner · ships: sooner · story: sooner |
+| CONTENT-RELIC-SPINE | 66 | helios: sooner · pointer: change · ships: sooner · story: sooner |
 | CONTENT-RIVAL-CAST | 70 | dogfights: change |
 | CONTENT-RIVAL-HULLS | 70 | dogfights: change |
 | CONTENT-RIVAL-KEEPSAKES | 91 | dogfights: hold |
@@ -182,6 +183,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | FX-DEEP-PLACE-AIR | 94 | ceres: later |
 | FX-DEEP-PLACE-SHELLS | 93 | ceres: sooner |
 | FX-DIRECTORATE-TOWER | 79 | helios: change |
+| FX-DOCK-APPROACH | 64 | helios: change |
 | FX-FOUNDRY-FLOOR-PAINT | 24 | foundry: use |
 | FX-FOUNDRY-PENDANTS | 25 | foundry: use |
 | FX-FOUNDRY-PRESS-SHOP-MOTION | 20 | foundry: use |
@@ -203,7 +205,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | FX-LAGRANGE-RING-OF-LIGHT | new, about 20 | lagrange: new |
 | FX-LAUNCH-TOTEM | new, about 10 | totem: new |
 | FX-LEDGER-CORE-LOOK | 93 | helios: replace |
-| FX-LIVE-WIRE | 67 | helios: sooner · pointer: use · story: sooner |
+| FX-LIVE-WIRE | 67 | helios: sooner · pointer: sooner · story: sooner |
 | FX-LOAD-SHOWS-HEAVY | 73 | loads: use |
 | FX-LOAD-SHOWS-PODS | 73 | loads: use |
 | FX-LONG-TOW-SOUND | 93 | story: change |
@@ -216,6 +218,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | FX-POINTER-CHASERS | new, about 9 | pointer: new |
 | FX-POINTER-CLOUD | new, about 9 | pointer: new |
 | FX-POINTER-GRIP | new, about 9 | pointer: new |
+| FX-POINTER-PAIR | new, about 9 | pointer: new |
 | FX-PRESS-RATCHET | 27 | foundry: use |
 | FX-PUNK-DECAL-KIT | 21 | foundry: use |
 | FX-PUNK-FOUNDRY-ANSWERS | 22 | foundry: use |
@@ -235,6 +238,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | FX-SHOP-ONE-POINTER | 27 | pointer: use |
 | FX-SKER-SHADOWS | new, about 91 | sker: new |
 | FX-SKER-TROPHY-WALL | 93 | sker: replace |
+| FX-SOARING-SKY | new, about 74 | open-space: new |
 | FX-SPEED-READ-LAUNCH | 45 | totem: use |
 | FX-STRANGER-PROP-BODIES | 91 | open-space: drop |
 | FX-THROW-READS-AIM | 8 | pointer: use |

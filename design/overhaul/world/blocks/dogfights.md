@@ -45,7 +45,9 @@ it's at [Sker](sker.md) with a price on it, about a third of what it was worth.
 **How it plays behind your ship.** The gunsight is fixed and your guns meet there. You aim with the ship, so it's about
 speed and getting on a tail. Space rolls you, a quarter of a second safe, and your Rope stays on. Powers go where the
 sight points. You see far ahead and almost nothing behind, so the edges of the screen tick when somebody's there. In
-marked places you can also climb and dive. On an ordinary road you can't, and the fight stays flat.
+marked places you can also climb and dive. On an ordinary road you can't, and the fight stays flat. That last part is the owner's
+to change: if you can climb and dive anywhere, this is what gains most, and the one underneath can turn up on any road. The three
+answers are in [the shared rules](ground.md).
 
 **From above** you can still win. You'll do it with rocks and the load and not on anybody's tail.
 
@@ -68,6 +70,9 @@ The train families don't fight. They stop slowing down for you. You can tell wha
 do. There's no meter.
 
 ### The good pilots
+
+No names, no faces, no radio, nothing about them on a screen. You know one by how it flies. If even that turns out to be more than anybody wants, they
+turn into four ways any ace might fly, and nothing else here changes.
 
 Four of them, one at a time. Each has one habit, breaks off when it's down to about a third, and comes back with the scar
 and an answer to what you did last time.
