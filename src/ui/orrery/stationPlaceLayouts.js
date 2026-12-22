@@ -171,6 +171,8 @@ ${WIDE} {
   /* a new pilot's first board is empty: its words hang on a plate, not across the notes on the wall */
   ${S} .sx-ct__dossier > .sf-state { ${PLATE} box-sizing:border-box !important; width:min(100%, 560px) !important; margin:clamp(60px, 15vh, 190px) auto 0 !important; padding:clamp(20px, 3vh, 34px) clamp(22px, 2.2vw, 40px) !important; border-top:4px solid #f7b83d !important; }
   ${S} .sx-ct__board:has(> .sf-state) { flex:0 0 auto !important; height:auto !important; min-height:0 !important; max-height:none !important; overflow:visible !important; }
+  ${S} .sx-ct__board > .sf-state { margin:0 !important; padding:4px 0 6px !important; }
+  ${S} .sx-ct__board > .sf-state .sf-state__head { margin:4px 0 6px !important; font-size:clamp(19px, 1.65vw, 30px) !important; line-height:1.12 !important; }
   /* both empty plates offer the Chart: the board's copy goes while the brief's is on the glass */
   ${S}:has(.sx-ct__dossier > .sf-state .sf-state__verb) .sx-ct__board > .sf-state .sf-state__verb { display:none !important; }
   ${S} .sx-dossier { ${PLATE} inset:auto !important; margin:0 !important; height:100% !important; box-sizing:border-box !important; padding:clamp(18px, 3vh, 34px) clamp(20px, 2.2vw, 40px) !important; column-gap:clamp(20px, 2.4vw, 44px) !important; }

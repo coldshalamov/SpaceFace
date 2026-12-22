@@ -111,10 +111,11 @@ ${WIDE} {
   ${EQP}.sf-crucible-armory .sf-cru-filters .k-word { padding-inline:2px !important; font-size:clamp(14px, .9vw, 18px) !important; }
   ${EQP} .orr-armory-section { font-size:clamp(17px, 1.2vw, 24px) !important; line-height:22px !important; color:#f6f1e4 !important; }
   ${EQP}.sf-crucible-armory .sf-cru-stage > .sf-cru-cards .sf-cru-name { font-size:clamp(17px, 1.15vw, 23px) !important; }
-  ${EQP}.sf-crucible-armory .sf-cru-filters > :is(input, .sf-cru-search, label:has(input)) { position:absolute !important; right:0 !important; top:-34px !important; width:min(340px, 48%) !important; height:34px !important; min-height:0 !important; margin:0 !important; outline-offset:-2px !important; font-size:15px !important; background:rgb(8 10 13 / .9) !important; }
+  ${EQP}.sf-crucible-armory .sf-cru-stage:not(:has(> :is(.sf-cru-circuit, .sf-cru-dealt):not([hidden]))) > .sf-cru-filters > .sf-cru-search { position:absolute !important; right:0 !important; top:-34px !important; width:min(340px, 48%) !important; height:34px !important; min-height:0 !important; margin:0 !important; outline-offset:-2px !important; font-size:15px !important; background:rgb(8 10 13 / .9) !important; }
   /* the shelf runs down to the bench, not to a share of the window. The screen trims it to whole rows, so the
      fade at its foot covers the padding and never the last row */
   ${EQP}.sf-crucible-armory .sf-cru-stage > .sf-cru-cards:not([hidden]) { flex:0 1 auto !important; height:auto !important; min-height:0 !important; padding-bottom:12px !important; -webkit-mask-image:linear-gradient(to bottom, #000 calc(100% - 12px), transparent) !important; mask-image:linear-gradient(to bottom, #000 calc(100% - 12px), transparent) !important; }
+  ${EQP}.sf-crucible-armory .sf-cru-stage:has(> .sf-cru-circuit:not([hidden])) > .sf-cru-cards:not([hidden]) { flex-shrink:0 !important; height:clamp(148px, 30vh, 420px) !important; }
   ${EQP}.sf-crucible-armory .sf-cru-stage > .sf-cru-cards.is-clipped { -webkit-mask-image:none !important; mask-image:none !important; }
   ${EQP} .sf-cru-card { border-radius:0 !important; border:0 !important; background:rgb(8 10 13 / .9) !important; box-shadow:0 18px 40px rgb(0 0 0 / .5) !important; }
   ${EQP} .sf-cru-card .sf-cru-name { ${STENCIL} line-height:1.02 !important; }
