@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -141,6 +142,9 @@ test('a receipt with no final Result line is replaced by the runner receipt', (t
 // no packet is generated for a landed or absorbed (terminal) row, while a claimed-not-landed
 // row still generates — and a deferred admission unlinks a packet it generated, so a relaunch
 // regenerates from the possibly amended row instead of reading a stale file as hand-written.
+// Round 3: a superseded row refuses generation on both routes, and the packet write is
+// exclusive ('wx') so a launch that loses the generation race never truncates or unlinks
+// a packet it did not create.
 // These run the real runner as a subprocess in a copied fixture repo, the actual dispatch
 // route. FLEET_MAX_ACTIVE=0 forces the admission deferral before any backend spawns, so the
 // "generated packet" stderr line is the generation witness and no worker ever launches.
@@ -158,7 +162,9 @@ const RUNNER_MODULES = [
 
 function runnerFixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'fleet-runner-gen-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // Retries: the runner exits the moment it closes its admission helper's stdin, and that
+  // PowerShell (cwd inside this folder) takes a moment longer to go, so Windows says EPERM.
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const write = (rel, text) => {
     const p = join(dir, rel);
     mkdirSync(dirname(p), { recursive: true });
@@ -172,6 +178,7 @@ function runnerFixture(t) {
   const jobs = [
     { id: 'struct-open', title: 'Open row', files: ['src/open.js'], check: 'node --test open', budgetMin: 30 },
     { id: 'struct-absorbed', absorbedInto: 'struct-open', title: 'Absorbed row', files: ['src/absorbed.js'], check: 'node --test absorbed', budgetMin: 30 },
+    { id: 'struct-superseded', supersededBy: 'struct-open', title: 'Superseded row', files: ['src/superseded.js'], check: 'node --test superseded', budgetMin: 30 },
     { id: 'struct-landed', title: 'Landed row', files: ['src/landed.js'], check: 'node --test landed', budgetMin: 30, deletes: ['src/gone.js'] },
     { id: 'struct-claimed', title: 'Claimed row', files: ['src/claimed.js'], check: 'node --test claimed', budgetMin: 30, deletes: ['src/still.js'] },
   ];
@@ -236,4 +243,158 @@ test('a deferred first launch unlinks the packet it generated', (t) => {
   assert.equal(r.status, 4, r.stderr);
   assert.match(r.stderr, /generated packet struct-open\.md from its job row/);
   assert.equal(existsSync(r.packet), false, 'deferred launch leaves no generated packet behind');
+});
+
+test('generation refuses a superseded row: exit 2 and no packet file', (t) => {
+  const { run } = runnerFixture(t);
+  const r = run('struct-superseded');
+  assert.equal(r.status, 2, r.stderr);
+  assert.equal(existsSync(r.packet), false);
+  assert.doesNotMatch(r.stderr, /generated packet/);
+});
+
+test('a deferred launch leaves a hand-written packet byte-identical', (t) => {
+  const { dir, run } = runnerFixture(t);
+  const text = '# struct-open · hand written\n\nBudget: 45 minutes\nChanges: src/open.js\nNumber: node --test open\n\nHand-written body.\n';
+  const packetPath = join(dir, 'design', 'program', 'fleet', 'packets', 'struct-open.md');
+  writeFileSync(packetPath, text);
+  const r = run('struct-open');
+  assert.equal(r.status, 4, r.stderr);
+  assert.doesNotMatch(r.stderr, /generated packet/);
+  assert.equal(readFileSync(packetPath, 'utf8'), text, 'hand-written packet is intact byte-identical after a deferred launch');
+});
+
+// STRUCT-7 round 4: the deferred unlink runs seconds after generation (admission waits
+// on a host mutex), so the generatedHere flag alone no longer proves ownership of the
+// packet bytes. A hand edit in that window owns the file, and a duplicate launch on
+// another backend that reserved successfully still needs its worker to read the packet.
+test('a deferred launch keeps its generated packet while a duplicate on another backend holds it live', (t) => {
+  const { dir, run } = runnerFixture(t);
+  const packetId = 'struct-open';
+  const activeDir = join(dir, '.devshots', 'fleet', 'active');
+  mkdirSync(activeDir, { recursive: true });
+  writeFileSync(join(activeDir, `${packetId}.ember11.json`), JSON.stringify({ pid: process.pid, at: Date.now(), startingAt: Date.now() }));
+  const r = run(packetId);
+  assert.equal(r.status, 4, r.stderr);
+  assert.match(r.stderr, /generated packet struct-open\.md from its job row/);
+  assert.equal(existsSync(r.packet), true, 'packet reserved by a live duplicate survives');
+  assert.equal(readFileSync(r.packet, 'utf8'), packetTextForJob({
+    id: 'struct-open', title: 'Open row', files: ['src/open.js'], check: 'node --test open', budgetMin: 30,
+  }, { packetId }), 'packet bytes are still the generated bytes');
+});
+
+test('a hand edit made after generation survives a deferred launch byte-identical', async (t) => {
+  const { dir } = runnerFixture(t);
+  const packetId = 'struct-open';
+  const packetPath = join(dir, 'design', 'program', 'fleet', 'packets', `${packetId}.md`);
+  const fleetDir = join(dir, '.devshots', 'fleet');
+  const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
+  const closeOf = (child) => new Promise((resolveClose) => child.once('close', (code) => resolveClose(code)));
+  const raceTimeout = (promise, ms) => {
+    let timer;
+    const timed = new Promise((resolveTimed) => { timer = setTimeout(() => resolveTimed('timeout'), ms); });
+    return Promise.race([promise, timed]).finally(() => clearTimeout(timer));
+  };
+  const killNow = (child) => { try { if (child && child.exitCode === null) child.kill(); } catch { /* already gone */ } };
+  const settle = async (child, done, ms) => {
+    if (!child || !done || child.exitCode !== null) return;
+    await raceTimeout(done, ms);
+    killNow(child);
+    await raceTimeout(done, 5000);
+  };
+  let holder = null;
+  let holderDone = null;
+  let runner = null;
+  let runnerDone = null;
+  let stderr = '';
+  try {
+    if (process.platform === 'win32') {
+      // Hold the admission mutex host-admission.mjs serialises on, so the runner blocks
+      // after generating its packet and before the deferred unlink: the production race
+      // window (admission is seconds-scale there), held open deterministically here.
+      const tag = createHash('sha256').update(fleetDir.toLowerCase()).digest('hex').slice(0, 24);
+      const holderCmd = [
+        "$ErrorActionPreference = 'Stop'",
+        '$mutex = [System.Threading.Mutex]::new($false, $env:SPACEFACE_FLEET_ADMISSION_MUTEX)',
+        '$held = $false',
+        'try {',
+        '  try { $held = $mutex.WaitOne(15000) } catch [System.Threading.AbandonedMutexException] { $held = $true }',
+        "  if (-not $held) { exit 4 }",
+        "  [Console]::WriteLine('HELD')",
+        '  [Console]::Out.Flush()',
+        '  [void][Console]::ReadLine()',
+        '} finally {',
+        '  if ($held) { $mutex.ReleaseMutex() }',
+        '  $mutex.Dispose()',
+        '}',
+      ].join('\n');
+      const powershell = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+      holder = spawn(powershell, ['-NoProfile', '-NonInteractive', '-Command', holderCmd], {
+        cwd: dir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+        env: { ...process.env, SPACEFACE_FLEET_ADMISSION_MUTEX: `Global\\SpaceFaceFleet-${tag}` },
+      });
+      holderDone = closeOf(holder);
+      holder.on('error', () => { /* surfaced by the HELD wait below */ });
+      holder.stdin.on('error', () => { /* released below */ });
+      let heldText = '';
+      holder.stdout.on('data', (chunk) => { heldText += String(chunk); });
+      const heldDeadline = Date.now() + 30000;
+      while (!heldText.includes('HELD')) {
+        if (holder.exitCode !== null) throw new Error(`mutex holder exited ${holder.exitCode} before holding admission`);
+        if (Date.now() > heldDeadline) throw new Error('mutex holder never reported HELD');
+        await sleep(10);
+      }
+    }
+    runner = spawn(process.execPath, [join(dir, 'scripts', 'fleet', 'run.mjs'), packetId, 'deepseek'], {
+      cwd: dir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, NODE_OPTIONS: '', SPACEFACE_NO_HOST_GUARD: '1', FLEET_MAX_ACTIVE: '0' },
+    });
+    runnerDone = closeOf(runner);
+    runner.on('error', () => { /* surfaced by the exit wait below */ });
+    runner.stderr.on('data', (chunk) => { stderr += String(chunk); });
+    runner.stdout.on('data', () => { /* the deferral writes only to stderr */ });
+    const deadline = Date.now() + 30000;
+    while (!existsSync(packetPath)) {
+      if (runner.exitCode !== null) throw new Error(`runner exited ${runner.exitCode} before generating a packet: ${stderr}`);
+      if (Date.now() > deadline) throw new Error(`generated packet never appeared: ${stderr}`);
+      await sleep(10);
+    }
+    const edited = readFileSync(packetPath, 'utf8') + '\nEdited by hand after generation.\n';
+    writeFileSync(packetPath, edited);
+    assert.equal(runner.exitCode, null, 'runner deferred before the hand edit landed');
+    if (holder) {
+      try { holder.stdin.end(); } catch { /* already gone */ }
+      await settle(holder, holderDone, 10000);
+    }
+    let code = await raceTimeout(runnerDone, 60000);
+    if (code === 'timeout') { killNow(runner); code = await runnerDone; }
+    assert.equal(code, 4, stderr);
+    assert.match(stderr, /generated packet struct-open\.md from its job row/);
+    assert.equal(existsSync(packetPath), true, 'hand-edited packet must survive the deferred launch');
+    assert.equal(readFileSync(packetPath, 'utf8'), edited, 'packet stays byte-identical to the hand edit');
+  } finally {
+    await settle(runner, runnerDone, 5000);
+    if (holder) {
+      try { holder.stdin.end(); } catch { /* already gone */ }
+      await settle(holder, holderDone, 5000);
+    }
+  }
+});
+
+test('fh2-status --packet refuses a superseded row: exit 1 and no packet file', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'fh2-packet-superseded-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const packetsDir = join(dir, 'packets');
+  const jobsPath = join(dir, 'fh2-jobs.json');
+  const jobs = [
+    { id: 'TEST-OPEN', title: 'successor row', design: 'Build the successor.', files: ['src/open.js'], check: 'node --test open', budgetMin: 30 },
+    { id: 'TEST-SUPER', supersededBy: 'TEST-OPEN', title: 'superseded row', design: 'Build the superseded.', files: ['src/super.js'], check: 'node --test super', budgetMin: 30 },
+  ];
+  writeFileSync(jobsPath, JSON.stringify({ assignments: [], briefs: jobs }, null, 2));
+  const script = join(ROOT, 'plans', 'first-hour', 'fh2-status.mjs');
+  const r = spawnSync(process.execPath,
+    [script, `--jobs=${jobsPath}`, `--packets-dir=${packetsDir}`, '--packet=TEST-SUPER'],
+    { cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 120000 });
+  assert.equal(r.status, 1, String(r.stdout || '') + String(r.stderr || ''));
+  assert.equal(existsSync(join(packetsDir, 'TEST-SUPER.md')), false);
 });
