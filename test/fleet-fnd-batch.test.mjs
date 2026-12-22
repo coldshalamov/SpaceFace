@@ -275,3 +275,12 @@ test('board selection shares locks, prerequisites and replay serialization acros
   assert.deepEqual(ids(planBatch({ jobs, board: 'ember', landed: new Set(['OWN']), width: 7 })), ['A','C','D']);
   assert.throws(() => planBatch({ jobs, board: 'typo' }), /Unknown board/);
 });
+
+test('a job asked for by name is dealt past prerequisites, unsaved edits and neighbours, with notes', () => {
+  const jobs = [job('BASE', ['src/base.js']), job('WANT', ['src/want.js'], { dependsOn: ['BASE'] })];
+  const out = planBatch({ jobs, only: ['WANT'], dirty: ['src/want.js'], claims: [{ id: 'OTHER', resources: ['src/want.js'] }] });
+  assert.deepEqual(ids(out), ['WANT']);
+  assert.deepEqual(out.picks[0].notes.map((n) => n.reason), ['needs', 'dirty', 'owned']);
+  assert.deepEqual(out.blocked, []);
+  assert.deepEqual(blockedRows(planBatch({ jobs, only: ['WANT'], running: ['WANT'] })), [['WANT', 'active']], 'two builders never take the same row');
+});

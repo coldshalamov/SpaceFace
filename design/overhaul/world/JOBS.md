@@ -219,7 +219,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | FX-POINTER-CLOUD | new, about 9 | pointer: new |
 | FX-POINTER-GRIP | new, about 9 | pointer: new |
 | FX-POINTER-PAIR | new, about 9 | pointer: new |
-| FX-PRESS-RATCHET | 27 | foundry: use |
+| FX-PRESS-RATCHET | landed | foundry: use |
 | FX-PUNK-DECAL-KIT | 21 | foundry: use |
 | FX-PUNK-FOUNDRY-ANSWERS | 22 | foundry: use |
 | FX-PUNK-ROOM-ANSWERS | 58 | cryo: use · lagrange: use |

@@ -123,10 +123,18 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
   for (const job of candidates) {
     const { id } = job;
     const reject = (reason, detail) => blocked.push({ id, reason, detail });
+    // A job asked for by name is always dealt. Unfinished prerequisites, unsaved edits and neighbours
+    // are things its builder should know, never a reason to stop (owner, 22 Dec).
+    const notes = [];
+    const hurdle = (reason, detail) => {
+      if (only.length) { notes.push({ reason, detail }); return false; }
+      reject(reason, detail);
+      return true;
+    };
     if (landed.has(id)) { reject('integrated'); continue; }
     if (active.includes(id)) { reject('active'); continue; }
     const missing = (job.dependsOn || []).filter(d => !landed.has(d));
-    if (missing.length) { reject('needs', missing); continue; }
+    if (missing.length && hurdle('needs', missing)) continue;
     if (job.verify?.ok === false) {
       decisions.push({ id, reason: job.verify.problems, fix: job.verify.fix });
       continue;
@@ -141,17 +149,17 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
     // A landing row (landsDirty) exists to commit work that already lies unfinished in the shared folder, so its
     // files being dirty is the point. Everything else still holds: running jobs, claims and replay turns.
     const conflict = job.landsDirty === true ? undefined : files.find(p => dirty.some(d => overlaps(p, d)));
-    if (conflict) { reject('dirty', conflict); continue; }
+    if (conflict && hurdle('dirty', conflict)) continue;
     const alone = job.parallelSafe === false;
-    if (exclusive || (alone && (active.length || picks.length))) { reject('solo'); continue; }
+    if ((exclusive || (alone && (active.length || picks.length))) && hurdle('solo')) continue;
     const keys = resources(job, files, turns);
     const clash = locked.find(l => keys.some(k => overlaps(k, l.path)));
-    if (clash) { reject('owned', clash); continue; }
-    if (active.length + picks.length >= width) { reject('capacity'); continue; }
+    if (clash && hurdle('owned', clash)) continue;
+    if (active.length + picks.length >= width && hurdle('capacity')) continue;
     const frontend = files.some(p => /^(?:src\/(?:ui|render|art|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl)$/i.test(p));
     const role = job.seat === 'deepseek' && !frontend ? 'deepseek' : 'codex';
     if (worker && role !== worker) { reject('owner', role); continue; }
-    picks.push({ id, files, resources: keys, exclusive: alone, role, board: lane, job });
+    picks.push({ id, files, resources: keys, exclusive: alone, role, board: lane, job, ...(notes.length ? { notes } : {}) });
     hold(id, keys, alone);
   }
   return { active, picks, blocked, decisions };
@@ -238,6 +246,7 @@ async function main(args) {
   for (const p of picks) {
     console.log(args.includes('--briefs') || claim ? formatBrief(p, result.head) :
       [p.id, val('--board') ? p.board : p.role, p.job.outcome || p.job.domain, p.job.title].join('\t'));
+    for (const n of p.notes || []) console.log(`note for ${p.id}: ${n.reason} ${n.detail ? JSON.stringify(n.detail) : ''}`.trimEnd());
   }
   if (decisions.length) console.log('Lead must correct the brief before assignment: ' + decisions.map(d => d.id).join(', '));
   if (args.includes('--explain') || val('--only') || !picks.length) {

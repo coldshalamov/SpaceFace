@@ -676,6 +676,17 @@ function seedCrucibleShot(screenId, shot) {
     seedPilotCardsShot(shot);
     return;
   }
+  // The Swarm door is simple for a pilot with no finished run, which every fresh bench profile is.
+  // These two shots are of the full door, so their pilot has one run behind it; swarm-play stays new.
+  if (shot.id === 'crucible-door' || shot.id === 'rig-swarm') {
+    try {
+      const meta = loadCrucibleMeta();
+      meta.records.lifetime.runs = 1;
+      meta.records.lifetime.deepestWave = 3;
+      saveCrucibleMeta(meta);
+    } catch { /* a bench host without storage shows the first door */ }
+    return;
+  }
   // The demo end card reads the same transient the undock trigger writes (state.ui.demoEnd) and
   // the per-save earnings counter; seed both so the shot is the card a player sees, not a stub.
   if (screenId === 'demoEnd') {
