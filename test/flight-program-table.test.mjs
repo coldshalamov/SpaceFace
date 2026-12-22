@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 // Source identities include the expanded Three shader chunks. Use the
 // player's build even when running this file directly with node --test.
 import '../scripts/test-kit/register.mjs';
@@ -402,7 +403,8 @@ test('the declared flight table issues once per context before decode and gates 
   assert.equal(recipes.length, expected.length);
   assert.ok(recipes.length && recipes.length <= FLIGHT_PROGRAM_BUDGET);
   assert.ok(recipes.every(p => p.vertexShader && p.fragmentShader));
-  assert.ok(recipes.some(p => p.surface === 'body' && p.batching));
+  // The only batched hulls are the crowd's, in their shared finish.
+  assert.ok(recipes.some(p => p.surface === 'body-instance' && p.batching));
   assert.ok(recipes.some(p => p.effect === 'radiance'));
   assert.equal(ready.size, recipes.length);
   assert.equal(calls.length, recipes.length + batches.length);
@@ -1137,15 +1139,15 @@ test('changed recipes and capability inputs invalidate the generation fingerprin
   assert.ok(collection.some(entry => entry.batching && entry.extensionMultiDraw === true), 'batched recipe preserves its extension key for capable devices');
 });
 
-function withCanvasDocument(run) {
-  const previous = globalThis.document;
-  if (!previous) globalThis.document = { createElement(tag) {
+function canvasDocument() {
+  return { createElement(tag) {
     if (tag !== 'canvas') return { style: {}, appendChild() {}, addEventListener() {} };
     const context = { canvas: { width: 256, height: 256 },
       fillRect() {}, strokeRect() {}, clearRect() {}, fillText() {}, strokeText() {},
       save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, setTransform() {},
       beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, rect() {},
       bezierCurveTo() {}, quadraticCurveTo() {}, fill() {}, stroke() {}, drawImage() {},
+      clip() {}, ellipse() {}, arcTo() {}, roundRect() {}, setLineDash() {}, transform() {},
       createLinearGradient() { return { addColorStop() {} }; },
       createRadialGradient() { return { addColorStop() {} }; },
       createImageData(width, height) { return { data: new Uint8ClampedArray(width * height * 4), width, height }; },
@@ -1154,6 +1156,11 @@ function withCanvasDocument(run) {
       fillStyle: '', strokeStyle: '', font: '', lineWidth: 1, globalAlpha: 1 };
     return { width: 256, height: 256, style: {}, addEventListener() {}, getContext: () => context };
   } };
+}
+
+function withCanvasDocument(run) {
+  const previous = globalThis.document;
+  if (!previous) globalThis.document = canvasDocument();
   try { return run(); } finally {
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
@@ -1392,7 +1399,7 @@ test('the environment owner\'s PMREM bakes link only declared programs', async (
   renderer.dispose();
 });
 
-test('batched recipes keep the multi-draw key a batching device compiles, and coloured batch shadows are declared', () => {
+test('batched recipes keep the multi-draw key a batching device compiles, and crowd batch shadows are declared', () => {
   for (const profile of ['desktop', 'phone']) {
     const batched = flightProgramFactory.declaredPrograms(profile).filter(p => p.batching);
     assert.ok(batched.length > 0, profile + ' declares batched programs');
@@ -1406,7 +1413,8 @@ test('batched recipes keep the multi-draw key a batching device compiles, and co
   assert.ok(declared.length > 0);
   assert.equal(declared.filter(p => p.batching).length, 0, 'a context without multi-draw never draws batches, so none are issued');
   const depth = flightProgramFactory.declaredPrograms('desktop').filter(p => p.shaderID === 'depth' && p.batching);
-  assert.ok(depth.some(p => p.batchingColor === true), 'vertex-coloured rigid batch shadow depth is declared');
+  // Only the bench-armed rigid batcher tints a batch; no room draws one, so no row is spent on it.
+  assert.ok(!depth.some(p => p.batchingColor === true), 'no coloured batch shadow is declared');
   assert.ok(depth.some(p => !p.batchingColor), 'uncoloured batch shadow depth is declared');
 });
 
@@ -1437,4 +1445,98 @@ test('the scene carrier lease hands one material to warm and live owners and nev
   lease.dispose();
   assert.equal(disposed, 1, 'flushing an idle replacement does not release the old material again');
   source.dispose();
+});
+
+test('a surface family with no layout row stops the bake and names itself', async () => {
+  const { surfaceLayouts } = await import('../scripts/engine/flight-programs.mjs');
+  assert.throws(() => surfaceLayouts('made-up-family'), /"made-up-family"/);
+  assert.deepEqual(surfaceLayouts('triplanar-instance'), ['instanced']);
+  assert.deepEqual(surfaceLayouts('triplanar-instance-env'), ['instanced']);
+});
+
+// A launch links a hull's or a rock's program from what it wears in the round. Compile the declared
+// table as the loading screen does, then the real carriers under the real hall's light: nothing may
+// be left to link when the first ship of its kind appears.
+test('every Swarm hull, starter and Foundry rock carrier is already in the declared table', async t => {
+  const { buildSwarmCast, createHeadlessContext, lightingScene } = await import('../scripts/engine/flight-programs.mjs');
+  const { createFoundrySet } = await import('../src/render/arenaSets/foundrySet.js');
+  const { FOUNDRY_BODY_LIGHT_PROGRAM } = await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
+  const { crowdProgramLayouts } = await import('../src/render/instanceLayer/bodyArchetypes.js');
+  const { bindEnvironmentToStandardMaterials } = await import('../src/render/residencyManager.js');
+  const { swarmRunEnemyIds } = await import('../src/render/contentManifest.js');
+  const { NEW_GAME_STARTERS } = await import('../src/data/newGameDefaults.js');
+  const previousDocument = globalThis.document;
+  const previousFetch = globalThis.fetch;
+  globalThis.document = canvasDocument();
+  globalThis.fetch = async path => /^\/assets\/background\/foundry-light-bake\.(bin|json)$/.test(path)
+    ? new Response(readFileSync(new URL('..' + path, import.meta.url))) : new Response('', { status: 404 });
+  t.after(() => {
+    globalThis.fetch = previousFetch;
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  });
+  const hall = createFoundrySet(new THREE.Scene(), {
+    renderer: { initTexture() {} }, loadPart: async () => null, loadDeckTexture: async () => new THREE.Texture(),
+  });
+  t.after(() => hall.dispose());
+  await hall.ready;
+  const cast = await buildSwarmCast();
+  t.after(() => cast.dispose());
+  assert.deepEqual(cast.ships.map(s => s.label).sort(),
+    [...swarmRunEnemyIds(), ...NEW_GAME_STARTERS.map(s => s.id)].sort(), 'every enemy and starter has a hull');
+
+  const profile = resolveFlightCapabilityProfile('desktop');
+  const { canvas, gl } = createHeadlessContext(profile);
+  const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  let unresolved = 0;
+  renderer.spacefaceProgramFactory = { ...flightProgramFactory, bind(p, existing, sourceKey) {
+    if (!existing) {
+      const hit = flightProgramLookup(p, sourceKey);
+      if (!hit || hit.missing) unresolved++;
+    }
+    const result = flightProgramFactory.bind(p, existing, sourceKey);
+    if (!existing && p.flightProgramMiss) unresolved++;
+    return result;
+  } };
+  renderer.compileFlightPrograms(flightProgramFactory.declaredPrograms(profile));
+  const { scene, camera } = lightingScene(THREE, profile);
+  renderer.setRenderTarget(new THREE.WebGLRenderTarget(4, 4));
+  const missing = [];
+  const cover = (label, draws) => {
+    for (const draw of draws) {
+      draw.frustumCulled = false;
+      scene.add(draw);
+      const linked = renderer.info.programs.length;
+      const before = unresolved;
+      renderer.compile(scene, camera);
+      if (renderer.info.programs.length !== linked || unresolved !== before) {
+        missing.push(label + (draw.isBatchedMesh ? ' batched ' : ' instanced ') + draw.material.name);
+      }
+      scene.remove(draw);
+    }
+  };
+  const tinted = draw => draw.material.customProgramCacheKey().includes(FOUNDRY_BODY_LIGHT_PROGRAM);
+  const sky = new THREE.Texture();
+  sky.mapping = THREE.CubeUVReflectionMapping;
+  sky.image = { height: 2048 };
+  // Before and after the renderer hangs the sky's reflection on the hull.
+  for (const reflective of [false, true]) {
+    for (const ship of cast.ships) {
+      if (reflective) bindEnvironmentToStandardMaterials(ship.root, sky);
+      const crowd = crowdProgramLayouts([ship.root], { foundry: hall });
+      assert.ok(crowd.draws.some(tinted), ship.label + ' has no carrier wearing the hall light');
+      cover(ship.label, crowd.draws);
+      crowd.dispose();
+    }
+  }
+  hall.tintBodies([], cast.rockPool);
+  const rocks = cast.rockDraws();
+  assert.ok(rocks.length >= 6 && rocks.every(tinted), 'the rock pool draws under the hall light');
+  cover('rock', rocks);
+  assert.equal(missing.length, 0, 'links left for mid-round: ' + missing.slice(0, 12).join('; '));
+  assert.ok(flightProgramFactory.declaredPrograms().length <= FLIGHT_PROGRAM_BUDGET);
 });
