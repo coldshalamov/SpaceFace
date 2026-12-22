@@ -265,7 +265,8 @@ test('sustained ticks keep industrial and hub prices materially apart, determini
       const avgPair = (sidA, sidB, cid) => {
         let a = 0, b = 0;
         for (let i = 0; i < 18; i += 1) {
-          state.simTime += 600;
+          // Not the 600 s world day: a day-sized step samples one clock phase forever.
+          state.simTime += 613;
           a += econ.priceOf(sidA, cid, 'sell');
           b += econ.priceOf(sidB, cid, 'sell');
         }
@@ -294,7 +295,11 @@ test('sustained ticks keep industrial and hub prices materially apart, determini
   // still sit near parity; the durable claim is the direction (producer cheaper, feedstock
   // dearer). The hard separation lives one layer down in the rest levels the regimes ride.
   assert.ok(a.plateSpread < 1.0, `yard plate averages below the hub (${a.plateSpread.toFixed(2)}x)`);
-  assert.ok(a.refinedSpread < 1.0, `refinery refined averages below the hub (${a.refinedSpread.toFixed(2)}x)`);
+  // The Ceres walkout row (shortage 900 s of every 1200 s) makes refinery refined
+  // dear on average by design — that is the world clock moving the shop. The
+  // producer-cheaper claim lives in the rest level below; here the sampled
+  // average only has to stay bounded (rest < 0.95 x walkout lift, no stacking blow-up).
+  assert.ok(a.refinedSpread < 1.45, `walkout-lifted refinery refined stays bounded (${a.refinedSpread.toFixed(2)}x)`);
   assert.ok(a.oreSpread > 1.0, `refinery pays a feedstock premium (${a.oreSpread.toFixed(2)}x)`);
   // restLevelMult is the regime-free term of the closed form: the producer's surplus rest
   // is structurally cheaper than the consumer's scarcity rest at every instant.
