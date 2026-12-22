@@ -197,9 +197,9 @@ const PROSPECTOR = branchNodes('prospector', [
 ]);
 
 const BUILDER = branchNodes('builder', [
-  [1, 'Foundations', 'Your claims can build the Gas Tap, the Auto-Bore Head and the Fabricator.'],
-  [1, 'Tight Packing', 'Your claims can build the Capacitor Bank, the Coolant Condenser and the Charge Press.', { needs: 'builder_foundations' }],
-  [1, 'Yard Hand', 'Your claims can build the Pillar Brace, the Mass Driver, the Lattice Synthesizer and the Vein Exciter.', { needs: 'builder_tight_packing' }],
+  [1, 'Foundations', 'Build the Gas Tap and Press in your yard. Your claims also unlock the Cargo Depot and Defense Battery.'],
+  [1, 'Tight Packing', 'Build a Sensor Post on a claim to pick up one free local rumor per sector-day.', { needs: 'builder_foundations' }],
+  [1, 'Yard Hand', 'Build the Mass Driver and Lattice Synth in your yard. Your claims also unlock the On-Site Refinery.', { needs: 'builder_tight_packing' }],
   [2, 'Flush Seams', 'Claim machines touching rock or ore veins gain a quarter extra adjacency output.', { id: 'builder_tight_seams' }],
   [2, 'Field Kit', 'Claiming a rock and building yard modules costs a fifth less.', { id: 'builder_field_kit' }],
   [3, 'Drone Wing', 'Each claimed rock supports an extra transport drone slot with a fifth less upkeep.'],

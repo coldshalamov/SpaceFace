@@ -67,9 +67,10 @@ function buildMiniCutawayElement(site, vm, sys, callbacks) {
   }
   const anomMap = new Map((Array.isArray(cut.anomalies) ? cut.anomalies : []).map((a) => [`${a.col},${a.row}`, a]));
 
-  const activeBp = ASTEROID_BLUEPRINT_BY_ID.get(vm?.blueprintId) || ASTEROID_BLUEPRINTS[0];
+  const activeBp = ASTEROID_BLUEPRINT_BY_ID.get(vm.blueprintId);
+  const lock = vm.blueprintLocks[vm.blueprintId];
   const rot = vm?.blueprintRotation || 0;
-  const rotatedCells = (activeBp?.cells || []).map((cell) => {
+  const rotatedCells = (lock ? [] : activeBp.cells).map((cell) => {
     const off = rotateCellOffset(cell.dc, cell.dr, rot);
     return { ...cell, dc: off.dc, dr: off.dr };
   });
@@ -81,7 +82,7 @@ function buildMiniCutawayElement(site, vm, sys, callbacks) {
   svg.setAttribute('class', 'fb-cutaway-svg');
   svg.setAttribute('aria-label', 'Interactive Asteroid Interior Subterranean Schematic');
 
-  const captionDefault = `${cut.emptyCells || 0} cells dug · ${cut.veinCells || 0} vein cells · click a cell to place the layout`;
+  const captionDefault = `${cut.emptyCells || 0} cells dug · ${cut.veinCells || 0} vein cells · ${lock || 'click a cell to place the layout'}`;
   const caption = el('div', 'fb-cutaway-caption', captionDefault);
   const rectByCoord = new Map();
 
@@ -123,10 +124,10 @@ function buildMiniCutawayElement(site, vm, sys, callbacks) {
             : (cellInfo?.ore ? commodityDisplayName(cellInfo.ore)
               : (cellInfo?.kind === 'gas' ? 'Gas pocket'
                 : (cellInfo?.kind === 'empty' ? 'Excavated' : 'Rock wall'))));
-        caption.textContent = `(${c},${r}) · ${subj} · Click to stamp ${activeBp?.name || 'blueprint'}`;
+        caption.textContent = `(${c},${r}) · ${subj} · ${lock || `Click to stamp ${activeBp.name}`}`;
       });
-      rect.addEventListener('click', () => {
-        if (!sys?.applySiteBlueprint || !activeBp) return;
+      if (!lock) rect.addEventListener('click', () => {
+        if (!sys?.applySiteBlueprint) return;
         callbacks.runSiteOp(
           sys.applySiteBlueprint(site.siteId, activeBp.id, c, r, rot),
           `${activeBp.name} stamped at (${c}, ${r}).`,
@@ -323,10 +324,13 @@ function renderSiteTab({ panel, vm, sys, callbacks }) {
   for (const bp of ASTEROID_BLUEPRINTS) {
     const opt = document.createElement('option');
     opt.value = bp.id;
-    opt.textContent = bp.name;
+    const lock = vm.blueprintLocks[bp.id];
+    opt.disabled = !!lock;
+    opt.textContent = lock ? `${bp.name} · ${lock}` : bp.name;
     bpSel.appendChild(opt);
   }
-  bpSel.value = vm.blueprintId || ASTEROID_BLUEPRINTS[0].id;
+  bpSel.value = vm.blueprintId;
+  const lock = vm.blueprintLocks[vm.blueprintId];
   bpSel.addEventListener('change', () => setBlueprint(bpSel.value));
 
   const rotBtn = el('button', 'fb-mini-btn', `Turn (R): ${(vm.blueprintRotation || 0) * 90}°`);
@@ -337,20 +341,23 @@ function renderSiteTab({ panel, vm, sys, callbacks }) {
   const bestSeat = (site.blueprintSuggestions || [])[0] || null;
   const bestBtn = el('button', 'fb-mini-btn', 'Best spot');
   bestBtn.type = 'button';
-  bestBtn.title = bestSeat
+  bestBtn.disabled = !!lock;
+  bestBtn.title = lock || (bestSeat
     ? `Stamp best fit (${bestSeat.col},${bestSeat.row} at ${(bestSeat.rotation || 0) * 90}°)`
-    : 'Auto-find highest synergy seat';
-  bestBtn.addEventListener('click', () => {
+    : 'Auto-find highest synergy seat');
+  if (!lock) bestBtn.addEventListener('click', () => {
     const col = bestSeat ? bestSeat.col : null;
     const row = bestSeat ? bestSeat.row : null;
     const rotUse = bestSeat ? bestSeat.rotation : (vm.blueprintRotation || 0);
-    runSiteOp(sys.applySiteBlueprint(site.siteId, bpSel.value, col, row, rotUse), 'Layout placed in its best spot.');
+    runSiteOp(sys.applySiteBlueprint(site.siteId, vm.blueprintId, col, row, rotUse), 'Layout placed in its best spot.');
   });
 
   const stampBtn = el('button', 'fb-mini-btn primary', 'Place');
   stampBtn.type = 'button';
-  stampBtn.addEventListener('click', () => {
-    runSiteOp(sys.applySiteBlueprint(site.siteId, bpSel.value, null, null, vm.blueprintRotation || 0), 'Layout placed.');
+  stampBtn.disabled = !!lock;
+  if (lock) stampBtn.title = lock;
+  else stampBtn.addEventListener('click', () => {
+    runSiteOp(sys.applySiteBlueprint(site.siteId, vm.blueprintId, null, null, vm.blueprintRotation || 0), 'Layout placed.');
   });
   bpRow.append(bpSel, rotBtn, bestBtn, stampBtn);
   intSec.appendChild(bpRow);

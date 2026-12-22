@@ -4,10 +4,33 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { pilotTreeIntro, readPilotTree, pilotNodeReading } from '../src/ui/screens/pilotTree.js';
+import { PALETTE_ITEMS } from '../src/ui/asteroid/buildPalette.js';
+import { SITE_MACHINES } from '../src/data/sites.js';
+import { BUILDER_MACHINE_SKILL } from '../src/data/pilotWork.js';
 
 const adventure = (nodes, banked, points) => ({
   run: { kind: 'adventure', phase: 'inactive' },
   player: { pilot: { schema: 1, xp: 900, level: 5, points, nodes, banked, respecs: 0 } },
+});
+
+test('Building offers only machines on the Build palette and Tight Packing opens the Sensor Post', () => {
+  const view = readPilotTree(adventure(['builder_foundations'], 1, { builder: 1 }));
+  const tight = pilotNodeReading(view, 'builder_tight_packing');
+  assert.ok(tight.action.enabled);
+  assert.match(tight.effect, /Sensor Post/);
+  const palette = new Set(PALETTE_ITEMS.filter(item => item.kind === 'machine').map(item => item.id));
+  for (const node of view.nodes.filter(n => n.branch === 'builder')) {
+    const text = pilotNodeReading(view, node.id).effect.toLowerCase();
+    for (const def of SITE_MACHINES) {
+      if (palette.has(def.id)) {
+        if (BUILDER_MACHINE_SKILL[def.id] === node.id) assert.ok(text.includes(def.name.toLowerCase()), def.name);
+        continue;
+      }
+      // The old offers shortened e.g. "Subterranean Capacitor Bank" to "Capacitor Bank".
+      const name = def.name.toLowerCase().split(/[\s-]+/).slice(-2).join(' ');
+      assert.ok(!text.replaceAll('-', ' ').includes(name), `${node.id} promises ${def.name}`);
+    }
+  }
 });
 
 test('Adventure: every branch with live skills, capstones at depth 3, evolutions bridged across two branches', () => {

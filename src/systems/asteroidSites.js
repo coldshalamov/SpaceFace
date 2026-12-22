@@ -2849,6 +2849,8 @@ export const asteroidSites = {
       if (cell.machineId === 'sm_massline_core' && queuedCore) continue;
       const def = SITE_MACHINE_BY_ID.get(cell.machineId);
       if (!def) continue;
+      const lock = builderMachineLock(state, def.id);
+      if (lock) return { ok: false, reason: 'skill-locked', skill: lock, missing: {}, profile: null };
       toInstall.push({
         defId: def.id,
         def,
