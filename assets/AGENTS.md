@@ -1,48 +1,23 @@
-# assets/ agent orientation
+# assets/
 
-Manifests, runtime maps, report commands and current player-route captures are the status
-authority, not copied inventories.
+What is live is decided by manifests and runtime maps, not by a file being on disk.
 
-**Style:** industrial punk machinery, never fantasy runes or steam pipes.
-
-## Start by asset type
-
-| Work | Read |
+| Asset | Read |
 |---|---|
-| Any player-facing visual asset | `docs/visual-assets/README.md` |
-| Ship, station, gate, place, Blender/export | `assets/ships/AGENTS.md` |
-| Craft / acceptance (G0–G7) | `docs/visual-assets/README.md` |
-| Any 3D form or surfacing | `.grok/skills/spaceface-blender-material-truth/SKILL.md` and `docs/visual-assets/VISUAL_ASSET_PRODUCTION_STANDARD.md`; a component-scoped pass never implies a whole-asset pass and a technical receipt cannot close G1/G2/G4 |
+| Ships, stations, props, places | `assets/ships/AGENTS.md`, then `tools/blender/forge/FORGE.md` |
+| Form and surfacing technique | `.grok/skills/spaceface-blender-material-truth/SKILL.md`, `docs/visual-assets/README.md` |
 | Station-bar portraits | `assets/portraits/AGENTS.md` |
-| Concept/reference art | `assets/concept/AGENTS.md` |
-| Runtime render integration | `src/render/AGENTS.md` |
-| Recurring load/fallback failure | `docs/COMMON_BUGS.md` asset sections |
+| How the renderer loads them | `src/render/AGENTS.md` |
 
-## Classes and truth
-
-- **Runtime:** referenced by live source and included by the bundle/release path.
-- **Authoring:** editable source used to produce runtime output.
-- **Reference:** mood/concept/donor; not wired unless promoted.
-- **Generated evidence:** captures and reports; not source or policy.
-- **Procedural/code-native:** a technique, not a substitute for missing authored hero assets.
-
-Bundle roots are defined by `scripts/build-bundle.mjs` and `package.json`; this page keeps no folder list.
-
-| Question | Authority |
+| Question | Where the answer is |
 |---|---|
-| Accepted or blocked? | Exact entry in `assets/ships/parts/parts_manifest.json` |
-| Promoted to release? | Generated release manifest and release build report |
-| Can runtime select it? | Exact maps in `src/render/partsLibrary.js` |
-| Load / bundle / look right? | `check:assets:live` (launches Chrome), `check:asset-status`, `check:asset-reachability`, current normal-route captures |
-| Third-party usable? | Provenance, license, hashes, adaptation notes |
+| Accepted? | The exact entry in `assets/ships/parts/parts_manifest.json` |
+| In the release? | The generated release manifest |
+| Can the game select it? | The maps in `src/render/partsLibrary.js` |
+| Reachable and bundled? | `check:asset-status`, `check:asset-reachability`; `check:assets:live` launches Chrome |
 
-Filename, family, age, size and triangle count are not validity evidence.
-
-## Promotion and coordination
-
-No global triangle/texture/technique quotas exist; mesh roles, batching, LOD, compression, culling and
-residency are the levers, not replacing authored quality with primitives. Generated release metadata is
-never hand-edited. A visible entity does not prove the authored asset loaded — inspect diagnostics.
-
-Flight HUD stays non-diegetic. Station bar/comms may use the portrait registry. Concept boards are
-not runtime textures.
+- A visible object doesn't prove the authored model loaded: a failed load falls back to simple geometry. Check the diagnostics.
+- Generated release metadata is rebuilt, never hand-edited.
+- There are no global triangle or texture quotas. Batching, LOD, compression and culling are the levers, not cruder models.
+- `assets/concept/` is mood and reference only. The game loads nothing from it, and a `src/` path into it fails the reachability check.
+- Outside assets need provenance and a licence.

@@ -243,7 +243,7 @@ export function renderCodeIndex() {
   sysLines.push('');
   sysLines.push('`render.prepareFrame` → `render.drawPreparedFrame` (or `render.renderFrame`) → `vfx.update` → `feel.frame` → `ui.frame`');
   sysLines.push('');
-  sysLines.push('See `src/runtime/presentationRegistry.js` `renderUpdate()` and root `AGENTS.md` §8 for rationale.');
+  sysLines.push('See `src/runtime/presentationRegistry.js` `renderUpdate()` for rationale.');
 
   return new Map([
     ['docs/EVENT_ROUTING.md', evLines.join('\n') + '\n'],

@@ -1,16 +1,10 @@
-# src/combat/ agent notes
+# src/combat/
 
-The registered `src/systems/combat.js` system delegates shared mechanics to this library. Weapons,
-attachments/tether, damage, targeting, cues, and physics contacts cross several update-order seams.
-See `docs/systems/combat.md`, `docs/systems/weapons.md`, and `docs/systems/massline.md` for how these
-systems work.
+The shared mechanics library behind the registered `src/systems/combat.js`: weapons, attachments, damage, targeting, cues and contacts. System
+pages: `docs/systems/combat.md`, `docs/systems/weapons.md`, `docs/systems/massline.md`.
 
-- Single-writer ownership holds: combat emits economy, cargo, reputation, and heat intents rather than
-  mutating their state directly.
-- Damage, attribution, death, loot, and cue emission stay deterministic and idempotent.
-- Tether/attachment changes coordinate with `src/systems/tetherGameplay.js`, weapons, physics,
-  camera/focus, and the focused tether checks.
-- Combat difficulty changes carry an explained reason: intended enemy doctrine, player feedback,
-  TTK/fairness, and first-session survivability are validated, not changed through unexplained global
-  constants.
-- Audio/visual cue events are preserved when refactoring; player feedback is part of the mechanic.
+- Combat emits economy, cargo, reputation and heat intents; it doesn't change that state itself.
+- Damage, attribution, death, loot and cues are deterministic and safe to receive twice.
+- Rope changes usually also touch `src/systems/tetherGameplay.js`, physics and camera focus.
+- Sound and visual cue events are part of the mechanic; keep them when refactoring.
+- `schemas/` holds the JSON shapes for combat documents. Widening a packet the kernel already hashes changes the replay hash.

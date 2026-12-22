@@ -258,4 +258,4 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 
 `render.prepareFrame` → `render.drawPreparedFrame` (or `render.renderFrame`) → `vfx.update` → `feel.frame` → `ui.frame`
 
-See `src/runtime/presentationRegistry.js` `renderUpdate()` and root `AGENTS.md` §8 for rationale.
+See `src/runtime/presentationRegistry.js` `renderUpdate()` for rationale.
