@@ -25,6 +25,7 @@ import { playerProfile } from '../save/store/playerProfile.js';
 import { hash32, wrapAngle } from '../core/rng.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { applyFirstHourDefaults, firstHourRowsFor } from '../data/firstHourProfileKeys.js';
+import { SWARM_TOOL_CARDS, SWARM_TOOL_ROUNDS, swarmToolShown } from '../data/pilotRecord.js';
 import { evaluateUnlocks } from './survivalUnlocks.js';
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
 import { CRUCIBLE_WEEKLY_ROTATION } from '../data/survivalMutators.js';
@@ -1124,6 +1125,10 @@ function migrateProfile(raw) {
   for (const row of firstHourRowsFor('crucible_meta')) {
     if (Object.hasOwn(src, row.key)) firstHourSaved[row.key] = cloneJson(src[row.key]);
   }
+  // A missing save starts empty; a pilot from before staged introductions keeps the full bar.
+  if (!Object.hasOwn(src, 'toolsSeen')) {
+    firstHourSaved.toolsSeen = { tk: 1, pull: 1, shove: 1, pin: 1, bomb: 1, plow: 1, letGo: 1 };
+  }
   const unlocks = asObject(src.unlocks) ? { ...src.unlocks } : {};
   const recordsIn = asObject(src.records) ? src.records : {};
   const lifetimeIn = asObject(recordsIn.lifetime) ? recordsIn.lifetime : {};
@@ -1388,10 +1393,46 @@ export function recordFirstHourVerb(verb) {
   return saveCrucibleMeta(profile);
 }
 
+/** Same receipts on both buses: the page reveals immediately, only the sim persists. */
+export function bindToolDiscoveries(bus, state, meet) {
+  const offs = [
+    bus.on('presentation:powerOutcome', p => {
+      if (p?.accepted !== true || p.ownerId !== state.playerId) return;
+      const tool = p.power === 'rig' ? 'plow' : p.power;
+      if (Object.hasOwn(SWARM_TOOL_ROUNDS, tool)) meet(tool);
+    }),
+    bus.on('telekinesis:enter', () => meet('tk')),
+    bus.on('run:pilotCardChosen', p => {
+      if (Object.hasOwn(SWARM_TOOL_CARDS, p?.nodeId)) meet(SWARM_TOOL_CARDS[p.nodeId]);
+    }),
+  ];
+  return () => { for (const off of offs) off(); };
+}
+
 /** Bind the successful use events at the simulation's combat owner. */
 export function bindFirstHourVerbs(bus, state) {
   const offs = [];
   const landed = new Set();
+  const recorded = new Set();
+  function recordToolSeen(tool) {
+    if (recorded.has(tool)) return;
+    const profile = loadCrucibleMeta();
+    if (!(profile.toolsSeen[tool] > 0)) {
+      profile.toolsSeen[tool] = 1;
+      if (!saveCrucibleMeta(profile)) return;
+    }
+    recorded.add(tool);
+  }
+  offs.push(bus.on('run:started', () => recorded.clear()));
+  offs.push(bindToolDiscoveries(bus, state, recordToolSeen));
+  offs.push(bus.on('run:waveStarted', p => {
+    for (const tool of Object.keys(SWARM_TOOL_ROUNDS)) {
+      if (swarmToolShown(p, tool)) recordToolSeen(tool);
+    }
+  }));
+  offs.push(bus.on('massline:throw', p => { if (p?.cut?.accepted !== false) recordToolSeen('letGo'); }));
+  offs.push(bus.on('haul:launched', () => recordToolSeen('letGo')));
+  offs.push(bus.on('haul:grew', () => recordToolSeen('haul')));
   offs.push(bus.on('game:started', () => landed.clear()));
   offs.push(bus.on('tether:latched', p => {
     if (p?.targetId != null && (p.sourceId == null || p.sourceId === state.playerId)) recordFirstHourVerb('rope');
@@ -1729,13 +1770,11 @@ export function mergeCrucibleProfiles(primary, secondary) {
   // First-hour additive counters are monotonic proof of use: preserve the higher side
   // instead of letting the empty-profile default reset a counter another shell advanced.
   out.runsStarted = mergeInt(a.runsStarted, b.runsStarted);
-  const verbsA = asObject(a.verbsDone) || {};
-  const verbsB = asObject(b.verbsDone) || {};
-  const verbsDone = {};
-  for (const key of new Set([...Object.keys(verbsA), ...Object.keys(verbsB)])) {
-    verbsDone[key] = mergeInt(verbsA[key], verbsB[key]);
+  for (const bag of ['verbsDone', 'toolsSeen']) {
+    for (const key of new Set([...Object.keys(a[bag]), ...Object.keys(b[bag])])) {
+      out[bag][key] = mergeInt(a[bag][key], b[bag][key]);
+    }
   }
-  out.verbsDone = verbsDone;
   // Unknown top-level keys (a newer schema riding inside the bag) pass through; the imported
   // copy wins a conflict, matching migrateProfile's own passthrough rule.
   for (const key of Object.keys(b)) {
