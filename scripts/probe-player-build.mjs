@@ -1256,8 +1256,32 @@ async function retireSwarm(fromConfirmation = false) {
   // Use the real focused hold. Release is part of the gesture: on a slow
   // frame the key-up edge can be the first chance to settle elapsed time.
   const retire = page.getByRole('button', { name: /\bRetire run$/ });
-  await retire.press('Space', { delay: DESTRUCTIVE_HOLD_MS + 240, timeout: T(15000) });
-  await retire.waitFor({ state: 'hidden', timeout: T(5000) });
+  await retire.waitFor({ timeout: T(15000) });
+  // A player reads the dialog before holding it. Wait for it to arrive and take focus.
+  await page.waitForFunction(() => Boolean(document.activeElement?.closest('.sf-confirm')), null,
+    { timeout: T(15000) }).then(consumePageConditionValue);
+  await settleScreen();
+  // What the page saw of the hold, so a miss names its cause (focus moved, keys elsewhere).
+  await page.evaluate(() => {
+    const log = window.__sfProbeHold = [];
+    const t0 = performance.now();
+    const name = (el) => (el && el !== document.body ? `${el.tagName} ${(el.textContent || '').trim().slice(0, 20)}` : 'body');
+    for (const type of ['focusin', 'focusout', 'keydown', 'keyup']) {
+      document.addEventListener(type, (event) => {
+        if (log.length < 60) log.push(`${Math.round(performance.now() - t0)} ${type} ${name(event.target)}`);
+      }, true);
+    }
+  });
+  const hold = () => retire.press('Space', { delay: DESTRUCTIVE_HOLD_MS + 240, timeout: T(15000) });
+  await hold();
+  try {
+    await retire.waitFor({ state: 'hidden', timeout: T(5000) });
+  } catch (_) {
+    const log = await page.evaluate(() => window.__sfProbeHold || []).catch(() => []);
+    record('SWARM_RETIRE_HOLD', false, `the first keyboard hold did not end the run: ${log.join(' | ')}`);
+    await hold();
+    await retire.waitFor({ state: 'hidden', timeout: T(5000) });
+  }
   await page.locator('button[data-action="again"]:visible').first().waitFor({ timeout: T(90000) });
 }
 
