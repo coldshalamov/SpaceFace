@@ -918,6 +918,9 @@ export function createScreenManager(ctx) {
         }
       }
     }
+    // A new game empties the stack itself (newGameBoot), so the screen it launched from is no longer
+    // on it and was never told: it closes here, or its ship ring and loops run on through the flight.
+    for (const rec of registry.values()) if (rec.shown && !stack.includes(rec.def.id)) notifyHide(rec);
     if (!stack.length) cancelPendingFocus();
     syncVisibility();
   }

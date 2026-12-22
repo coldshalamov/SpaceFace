@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { installDom } from './helpers/mini-dom.mjs';
 import { createScreenManager } from '../src/ui/screenManager.js';
 import { createGameState } from '../src/core/gameState.js';
+import { resetRunUiState } from '../src/core/newGameBoot.js';
 import { SCREEN_ROOMS, hangRoom } from '../src/ui/screenRooms.js';
 import { PLACES, seatPlace } from '../src/ui/placeBackdrop.js';
 
@@ -106,4 +107,27 @@ test('the screen manager hangs the room of a screen opened before the rooms modu
   assert.equal(rooms(), 0, 'a closed screen holds no picture');
   manager.pushScreen('settings');
   assert.equal(rooms(), 1, 'and it is hung again on the next visit');
+});
+
+test('launching a run closes the screen it was launched from, though the new game has already emptied the stack', () => {
+  openWindow({ wide: true, still: true });
+  const doc = globalThis.document;
+  const screens = doc.createElement('div');
+  screens.id = 'screens';
+  doc.body.appendChild(screens);
+  const bus = { on: () => () => {}, off() {}, once: () => () => {}, emit() {} };
+  const state = createGameState(42);
+  const manager = createScreenManager({ state, bus, registry: { get: () => null } });
+  const told = [];
+  for (const id of ['mainMenu', 'crucible']) manager.register({ id, mount(el) { el.appendChild(doc.createElement('button')); }, onShow: () => told.push(`${id} shown`), onHide: () => told.push(`${id} hidden`) });
+  manager.pushScreen('mainMenu');
+  manager.pushScreen('crucible');
+  resetRunUiState(state);
+  told.length = 0;
+  manager.closeAll();
+  assert.deepEqual(told, ['crucible hidden'], 'the door is told once; the title below it was told when it was covered');
+  manager.closeAll();
+  assert.equal(told.length, 1, 'and never twice');
+  manager.pushScreen('crucible');
+  assert.deepEqual(told, ['crucible hidden', 'crucible shown'], 'the next visit starts it again');
 });

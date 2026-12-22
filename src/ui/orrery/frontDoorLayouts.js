@@ -14,6 +14,8 @@ const Z = '.orr-pause.of-pause';
 
 const CSS = `
 @media not all and (min-width:1100px) and (min-height:640px) { :is(${N}, ${G}, ${L}) > .sf-place { display:none !important; } }
+/* what a screen hides stays hidden, whatever a layout rule below says about its display */
+@layer base { @layer shut { :is(${N}, ${G}, ${L}, ${Z}) [hidden] { display:none !important; } } }
 @layer base {
 ${WIDE} {
   :is(${N}, ${G}, ${L}, ${Z}) { --gut:clamp(32px, 4.4vw, 104px); }
