@@ -67,7 +67,8 @@ import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, que
 import { inheritFractureCredit, keepBreakupBody, pressWreck, reserveFracture } from './hullFracture.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { getCombatKernel } from '../combat/kernel.js';
-import { terrainCrumpleDamage, playerTerrainCrumpleDamage, playerTerrainBounceSpeed, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, TERRAIN_CRUMPLE_LAW, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
+import { resolveWallImpact, wallBankDeltaV, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
+import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { deliverContinuousImpulseInto } from '../combat/physicalEffects.js';
 import { CRYO_LOCK_DURATION_TICKS, CRYO_LOCK_STATUS_ID } from '../combat/cryoLock.js';
@@ -2491,7 +2492,7 @@ export const survivalArena = {
 
   /**
    * The crusher's bite. `crush` is stepCrusher's verdict: surge phase, inside the anvil's
-   * reach, closing at crumple speed. The damage is terrainCrumpleDamage — the SAME reading
+   * reach, closing at crumple speed. The damage is resolveWallImpact('hostile') — the SAME reading
    * the collision law gives a hull meeting terrain at that speed — routed through the combat
    * kernel with the last shover's impulse provenance as the attacker, so a hull the pilot
    * threw into the jaws is the pilot's kill, and one the room itself closed is nobody's
@@ -2522,7 +2523,8 @@ export const survivalArena = {
     const bodySpec = resolvePhysicsBodySpec(entity);
     const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass
       : (Number.isFinite(entity.mass) ? entity.mass : 1);
-    let damage = swallow ? 1 : terrainCrumpleDamage(crush.speed, mass);
+    const crumpleHit = swallow ? null : resolveWallImpact({ targetClass: 'hostile', speed: crush.speed, mass });
+    let damage = swallow ? 1 : crumpleHit.damage;
     if (!(damage > 0)) return;
     if (swallow && (entity.id === state.playerId || entity.data.boss != null)) return;
     // Kill credit follows the player's causal truth, not merely the body the jaws met: the victim
@@ -2542,8 +2544,7 @@ export const survivalArena = {
     // The machine takes him. The crumple law caps a mid hull's reading below its hull (a Reaver
     // is 120 hull against a 108 cap), so a body caught under a surging jaw would walk out. Any
     // non-heavy hostile (not the pilot, not a boss) the press stamps, or any jaw meets at full crumple speed, is killed outright.
-    const lawCap = TERRAIN_CRUMPLE_LAW.maxDamage
-      * Math.min(1, Math.max(TERRAIN_CRUMPLE_LAW.massFloor, TERRAIN_CRUMPLE_LAW.refMass / mass));
+    const lawCap = crumpleHit ? crumpleHit.cap : 0;
     if (entity.id !== state.playerId && entity.data.boss == null && (swallow
       || (mass < HEAVY_HULL_MASS && (toy?.ram === true || damage >= lawCap * 0.5)))) {
       const life = finiteOf(entity.hull, 0) + finiteOf(entity.armorHp, 0) + finiteOf(entity.shield, 0);
@@ -2926,39 +2927,57 @@ export const survivalArena = {
     const bodySpec = resolvePhysicsBodySpec(player);
     const mass = bodySpec && Number.isFinite(bodySpec.mass) ? bodySpec.mass
       : (Number.isFinite(player.mass) ? player.mass : 1);
-    // SWARM-SURVIVE-1 — the pilot's own wall law. Hostiles still take terrainCrumpleDamage;
-    // a pilot's wall hit starts above cruise, scales with impact speed and is capped at a
-    // share of the pilot's hull, so a boost slam stings and a glance is free.
+    // WALL-BANK — the pilot's own wall law, one reading by class. Hostiles take the
+    // 'hostile' class of the same function; the pilot's wall hit starts above cruise,
+    // scales with impact speed and is capped at a share of the pilot's hull, so a
+    // boost slam stings and a glance is free. The rebound is the Foundry's 'banks'
+    // law: 60% of the closing (normal) speed, capped at the pilot's governed combat
+    // speed in this hall.
     const hullCeiling = Number.isFinite(player.hullMax) && player.hullMax > 0
       ? player.hullMax : (Number.isFinite(player.hull) ? player.hull : 0);
     const stake = run && run.telemetry ? run.telemetry.swarmStake : null;
-    const damage = playerTerrainCrumpleDamage(closing, hullCeiling, stake);
-    const bounce = playerTerrainBounceSpeed(closing);
+    const combatSpeed = resolveGovernedCombatSpeed(player, state, 0)
+      || (Number.isFinite(player.maxSpeed) && player.maxSpeed > 0 ? player.maxSpeed : 0);
+    const hit = resolveWallImpact({
+      targetClass: 'pilot', speed: closing, hullMax: hullCeiling, stake, capSpeed: combatSpeed,
+    });
+    const damage = hit.damage;
+    const bounce = hit.bounceSpeed;
     if (!(damage > 0) && !(bounce > 0)) return;
     data.arenaSlamAt = tick;
-    // A readable rebound away from the surface. The native solver already resolves the
-    // contact; this is the pilot's own push-back so a head-on boost reads as a bounce,
-    // and the compatibility backend gets the same answer.
-    if (bounce > 0 && Number.isFinite(mass) && mass > 0) {
-      const surfaceId = toyId != null ? String(toyId) : 'solid';
+    // A readable rebound away from the surface. The native solver has already answered
+    // the contact, so the push only makes up what is still owed; the compatibility
+    // backend (no solve before this) gets the whole bank.
+    const surfaceId = toyId != null ? String(toyId) : 'solid';
+    const push = state.settings?.gameplay?.physicsBackend === 'rapier-dynamic'
+      ? wallBankDeltaV(bounce, player.vel, -approach.x, -approach.z) : bounce;
+    if (push > 0 && Number.isFinite(mass) && mass > 0) {
       queuePhysicsImpulse(player, {
-        x: -approach.x * mass * bounce, y: 0, z: -approach.z * mass * bounce,
-      }, { tick, kind: 'arena_slam_bounce', actorId: surfaceId });
+        x: -approach.x * mass * push, y: 0, z: -approach.z * mass * push,
+      }, { tick, kind: 'wall_bank', actorId: surfaceId });
     }
-    if (!(damage > 0)) return;
-    const kernel = this.ctx ? getCombatKernel(this.ctx) : null;
-    const routeDamage = kernel && typeof kernel.routeDamage === 'function' ? kernel.routeDamage
-      : (this.ctx && this.ctx.helpers && typeof this.ctx.helpers.routeCombatDamage === 'function'
-        ? this.ctx.helpers.routeCombatDamage : null);
-    if (!routeDamage) return;
     const provenance = readRecentImpulseProvenance(player, tick);
     const attackerId = provenance && provenance.actorId != null ? provenance.actorId : run.arenaId || 'survival_arena';
-    const surfaceId = toyId != null ? String(toyId) : 'solid';
-    const packet = scalarHitToDamagePacket({
-      damage, damageType: 'kinetic', pos, approach, source: { kind: 'arena_slam', hullId: surfaceId },
-    });
-    routeDamage({ attackerId, targetId: player.id, packet, origin: { kind: 'arena_slam', id: surfaceId } });
+    if (damage > 0) {
+      const kernel = this.ctx ? getCombatKernel(this.ctx) : null;
+      const routeDamage = kernel && typeof kernel.routeDamage === 'function' ? kernel.routeDamage
+        : (this.ctx && this.ctx.helpers && typeof this.ctx.helpers.routeCombatDamage === 'function'
+          ? this.ctx.helpers.routeCombatDamage : null);
+      if (!routeDamage) return;
+      const packet = scalarHitToDamagePacket({
+        damage, damageType: 'kinetic', pos, approach, source: { kind: 'arena_slam', hullId: surfaceId },
+      });
+      routeDamage({ attackerId, targetId: player.id, packet, origin: { kind: 'arena_slam', id: surfaceId } });
+    }
+    // Recipe 12: the crush receipt carries the contact point, the bearing out of the
+    // surface and the bank speed. No `lethal`, `deferred` or `machineId` for the pilot:
+    // those score a machine KILL (kill word, crusher tally), and this hull is the player's.
     this._emit('combat:crushed', { entityId: player.id, toyId: toyId ?? null,
+      pos: { x: finiteOf(pos && pos.x, 0), z: finiteOf(pos && pos.z, 0) },
+      // `normal` is the away-from-surface bearing (the bank direction), matching the
+      // Adventure pilot emit in collisionConsequences; `approach` points into the wall.
+      normal: { x: -finiteOf(approach && approach.x, 0), z: -finiteOf(approach && approach.z, 0) },
+      bounceSpeed: bounce,
       damage, speed: closing, attackerId, t: simTimeOf(state), tick });
   },
 

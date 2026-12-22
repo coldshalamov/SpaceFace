@@ -35,6 +35,9 @@ import {
   readRecentImpulseProvenanceHistory,
   recordImpulseProvenance,
   resolveCollisionConsequence,
+  resolveWallImpact,
+  wallBankDeltaV,
+  collisionSurface,
   signedHitSide,
   stampAssistChain,
 } from '../combat/impulseKernel.js';
@@ -103,6 +106,8 @@ const TOW_FLAIL_MASS_PER_POINT = 400;
 const TOW_FLAIL_MAX_MULT = 2.4;
 
 const DAMAGEABLE_MOTION = new Set(['ship', 'drone']);
+// The pilot's Adventure wall damage lands at most once per half second (the arena's pace).
+const WALL_STING_COOLDOWN_TICKS = 30;
 
 // fh2-u-station-parts: the anchored station fuel tank is a payload body, but it is a breakable
 // structure — rams and thrown bodies hurt it through the ordinary collision law (the wreck
@@ -204,6 +209,7 @@ export const collisionConsequences = {
     restoreCollisionTearOffs(this.state);
     this._pairTicks = new Map();
     this._pendingCraftContacts = new Map();
+    this._wallBanks = new WeakMap();
     this._unsubs = [];
     if (this.bus && typeof this.bus.on === 'function') {
       this._unsubs.push(this.bus.on('physics:impact', (payload) => this._onImpact(payload || {})));
@@ -610,7 +616,67 @@ export const collisionConsequences = {
       if (receipt && receipt.impactDamage > 0) this._routeImpactDamage(target, other, receipt);
       return;
     }
-    if (!DAMAGEABLE_MOTION.has(target.type) || target.id === state.playerId) return;
+    if (target.id === state.playerId) {
+      // WALL-BANK — outside Swarm the pilot takes the wall/rock law like any hull:
+      // bounce at 60% of the closing speed above 150 (capped at governed combat
+      // speed), and hull-share damage only above 240. In Swarm the Foundry room's own slam path
+      // (survivalArena._applyPlayerSlam) owns the pilot's wall law, so this branch
+      // stays out of its way. Walls/rocks only — a craft contact never hurts the
+      // pilot here, exactly as before.
+      if (!DAMAGEABLE_MOTION.has(target.type) || isSwarmRun(state)) return;
+      const surface = collisionSurface(other);
+      if (surface !== 'terrain' && surface !== 'structure') return;
+      const speed = finite(payload.preSolveClosingSpeed);
+      const hullMax = Number.isFinite(target.hullMax) && target.hullMax > 0
+        ? target.hullMax : Math.max(0, finite(target.hull));
+      const capSpeed = resolveGovernedCombatSpeed(target, state, 0)
+        || (Number.isFinite(target.maxSpeed) && target.maxSpeed > 0 ? target.maxSpeed : 0);
+      const hit = resolveWallImpact({ targetClass: 'pilot-adventure', speed, hullMax, capSpeed });
+      if (!(hit.damage > 0) && !(hit.bounceSpeed > 0)) return;
+      // Away from the surface: physics:impact normals run aId->bId, so the pilot's
+      // away bearing is +normal as body b and -normal as body a (the signed-throw
+      // read below uses the same sign). Positions are the honest fallback.
+      const sign = target.id === payload.bId ? 1 : target.id === payload.aId ? -1 : 0;
+      let awayX = finite(payload.normal && payload.normal.x) * sign;
+      let awayZ = finite(payload.normal && payload.normal.z) * sign;
+      if (!(awayX !== 0 || awayZ !== 0)) {
+        awayX = finite(target.pos && target.pos.x) - finite(other && other.pos && other.pos.x);
+        awayZ = finite(target.pos && target.pos.z) - finite(other && other.pos && other.pos.z);
+      }
+      const awayLen = Math.hypot(awayX, awayZ);
+      if (!(awayLen > 0) || !Number.isFinite(awayLen)) return;
+      awayX /= awayLen; awayZ /= awayLen;
+      const bank = this._bankOffWall(target, other, awayX, awayZ, hit.bounceSpeed, payload, tick);
+      // One wall hit stings once: a seam between two rocks reports two contacts.
+      if (!(hit.damage > 0) || tick - bank.stungAt < WALL_STING_COOLDOWN_TICKS) return;
+      bank.stungAt = tick;
+      const kernel = combatKernel(this);
+      if (!kernel || typeof kernel.routeDamage !== 'function') return;
+      const pos = { x: finite(payload.pos && payload.pos.x), z: finite(payload.pos && payload.pos.z) };
+      // The ordinary collision kinds, so the ram picks count it and the death screen
+      // says Collision instead of an internal name.
+      const packet = scalarHitToDamagePacket({
+        damage: hit.damage, damageType: 'kinetic', pos,
+        approach: { x: -awayX, z: -awayZ },
+        source: { kind: 'collision', hullId: String(other.id) },
+      });
+      kernel.routeDamage({
+        attackerId: null, targetId: target.id, packet,
+        origin: { kind: 'collision', id: surface },
+      });
+      // A free bank (150..240) is only a bounce: the solver's collision clang plays it.
+      // The crush receipt (steel sparks, struck-side light) is for a hit that bit.
+      if (this.bus && typeof this.bus.emit === 'function') {
+        this.bus.emit('combat:crushed', {
+          entityId: target.id, toyId: other.id,
+          pos, normal: { x: awayX, z: awayZ }, bounceSpeed: hit.bounceSpeed,
+          damage: hit.damage, speed, attackerId: null,
+          t: Number(state.simTime) || 0, tick,
+        });
+      }
+      return;
+    }
+    if (!DAMAGEABLE_MOTION.has(target.type)) return;
     const player = entityById(state, state.playerId);
     const targetHostile = isHostileForAI(state, target, player);
     const life = bodyLife(target, state);
@@ -711,6 +777,40 @@ export const collisionConsequences = {
     const signedThrow = throwSign !== 0 && (throwNormalX !== 0 || throwNormalZ !== 0)
       ? Object.freeze({ x: throwNormalX * throwSign, z: throwNormalZ * throwSign })
       : null;
+
+    // WALL-BANK — a thrown or knocked hostile banks off a wall/rock by the same rule
+    // as the pilot (above 150 closing, 60% of it, capped at governed combat speed), so
+    // a hard throw caroms instead of dying flat on the surface. Only bodies the pilot
+    // actually threw or set flying bank (throw window, live assist chain, or the
+    // energised mark a thrown body carries): a hostile merely struck by gunfire that
+    // drifts into scenery keeps the solver's answer.
+    // incomingRoot is deliberately not a gate here: it is the OTHER body's assist
+    // root, and a terrain/structure surface never carries one.
+    if (!receipt.uncaused && (receipt.surface === 'terrain' || receipt.surface === 'structure')
+      && (this._thrownByPlayer(target)
+        || readPlayerAssistChain(target, state, { observeOnly: true }) != null
+        || (target.data && target.data.energisedBy === state.playerId
+          && Number(target.data.energisedUntil) > (Number(state.simTime) || 0)))) {
+      const bankCap = resolveGovernedCombatSpeed(target, state, 0)
+        || (Number.isFinite(target.maxSpeed) && target.maxSpeed > 0 ? target.maxSpeed : 0);
+      const bankHit = resolveWallImpact({
+        targetClass: 'hostile', speed: payload.preSolveClosingSpeed,
+        mass: positiveMass(target), capSpeed: bankCap,
+      });
+      if (bankHit.bounceSpeed > 0) {
+        let bankX = signedThrow ? signedThrow.x : 0;
+        let bankZ = signedThrow ? signedThrow.z : 0;
+        if (!(bankX !== 0 || bankZ !== 0)) {
+          bankX = finite(target.pos && target.pos.x) - finite(other && other.pos && other.pos.x);
+          bankZ = finite(target.pos && target.pos.z) - finite(other && other.pos && other.pos.z);
+        }
+        const bankLen = Math.hypot(bankX, bankZ);
+        if (bankLen > 0 && Number.isFinite(bankLen)) {
+          this._bankOffWall(target, other, bankX / bankLen, bankZ / bankLen,
+            bankHit.bounceSpeed, payload, tick);
+        }
+      }
+    }
 
     // A large force in a packed manifold can coexist with a stationary hull. Only
     // an outward, solved launch can carry credit beyond this particular contact.
@@ -1086,6 +1186,29 @@ export const collisionConsequences = {
     }
   },
 
+  /**
+   * Push a body out of a wall so it ENDS at `bounceSpeed`. Native contacts arrive already
+   * answered, so only the shortfall is pushed. Two wall pieces can report one hit in the
+   * same tick; the second reads what the first already queued and adds nothing parallel.
+   */
+  _bankOffWall(body, surface, awayX, awayZ, bounceSpeed, payload, tick) {
+    const banks = this._wallBanks || (this._wallBanks = new WeakMap());
+    let bank = banks.get(body);
+    if (!bank) banks.set(body, bank = { tick: -1, x: 0, z: 0, stungAt: -Infinity });
+    if (bank.tick !== tick) { bank.tick = tick; bank.x = 0; bank.z = 0; }
+    const solved = payload.backend === 'rapier-dynamic' ? body.vel : null;
+    const push = wallBankDeltaV(bounceSpeed,
+      { x: finite(solved?.x) + bank.x, z: finite(solved?.z) + bank.z }, awayX, awayZ);
+    const mass = positiveMass(body);
+    if (push > 0 && mass > 0) {
+      bank.x += awayX * push;
+      bank.z += awayZ * push;
+      queuePhysicsImpulse(body, { x: awayX * mass * push, y: 0, z: awayZ * mass * push },
+        { tick, kind: 'wall_bank', actorId: String(surface.id) });
+    }
+    return bank;
+  },
+
   /** True while a body is inside the player's throw window (tetherGameplay stamps the release). */
   _thrownByPlayer(body) {
     const now = Number(this.state && this.state.simTime);
@@ -1371,6 +1494,7 @@ export const collisionConsequences = {
     this._lureEngagement = new Map();
     this._pairTicks = new Map();
     this._pendingCraftContacts = new Map();
+    this._wallBanks = new WeakMap();
   },
 
 };
