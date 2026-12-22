@@ -17,6 +17,9 @@ import { heldPower } from '../src/systems/powerVerbs.js';
 import { scenarioRuntime } from '../src/systems/scenarioRuntime.js';
 import { BINDINGS, setPromptDevice } from '../src/ui/bindings.js';
 import { createComms } from '../src/ui/comms.js';
+import { createDiscoveryPlate } from '../src/ui/discoveryPlate.js';
+import { STORY_BEATS } from '../src/data/missions.js';
+import { recordBeatStep } from '../src/story/campaign47a/index.js';
 import { resolveHudAttention, resolveVoiceSeat } from '../src/ui/hudAttention.js';
 import { createStage } from '../src/ui/stage.js';
 import { installDom } from './helpers/hud-fake-dom.mjs';
@@ -375,4 +378,118 @@ test('a new-game boundary empties the radio log history', (t) => {
   h.bus.emit('save:restoreCommitted');
   h.bus.emit('ui:toggleComms');
   assert.doesNotMatch(logText(), /Restored run marker\./);
+});
+
+test('finishing Book 0 puts the mining laser in the hold behind a discovery plate', (t) => {
+  const h = mount(t);
+  const plate = createDiscoveryPlate({ state: h.state, bus: h.bus });
+  t.after(() => plate.destroy());
+  const grants = [];
+  const partEvents = [];
+  h.bus.on('ships:grantModule', (p) => grants.push(p));
+  h.bus.on('story:partGranted', (p) => partEvents.push(p));
+  h.state.story = { beatIndex: 0, branch: null, flags: {}, chainProgress: 0 };
+  h.missionHost._advanceStory(STORY_BEATS[0]);
+  assert.deepEqual(grants.map((g) => g.defId), ['mod_mining_laser_s'], 'the named part goes through the ships grant seam');
+  assert.equal(partEvents.length, 1);
+  assert.equal(partEvents[0].giver, 'KESSLER');
+  assert.equal(h.state.story.flags.part_granted_mod_mining_laser_s, true);
+  // the live route can never refire: repeat advance and repeat grant both stay spent
+  h.missionHost._advanceStory(STORY_BEATS[0]);
+  h.state.story.beatIndex = 0;
+  assert.equal(h.missionHost._grantStoryPart('mod_mining_laser_s', 'KESSLER', 'again', 'test'), false);
+  assert.equal(grants.length, 1);
+  const plateEl = h.doc.querySelector('.sf-discovery-plate');
+  assert.ok(plateEl, 'the discovery plate is up');
+  assert.match(plateEl.textContent, /Mining Laser S/, 'the plate names the part');
+  assert.match(plateEl.textContent, /Cutting gear's yours now/, "the plate carries Kessler's line");
+});
+
+test("Scale 4 puts Kessler's six frag charges in the hold before the furnace job", (t) => {
+  const h = mount(t);
+  const popups = [];
+  const stockEvents = [];
+  h.bus.on('comms:popup', (p) => popups.push(p));
+  h.bus.on('bombs:stockChanged', (p) => stockEvents.push(p));
+  h.state.story = { beatIndex: 1, branch: null, flags: {}, chainProgress: 0 };
+  h.state.bombs = { stock: { bomb_frag: 2 } };
+  // the sealed alloy leg landed first — the real step recorder owns the log
+  const seeded = recordBeatStep(h.state, 'mission:completed',
+    { missionId: 'alloy-1', storyTag: 'campaign47a:b1:alloy_run' }, h.state.simTime || 0);
+  assert.equal(seeded.ok, true, 'alloy step recorded');
+  assert.equal(h.missionHost._recordCampaignBookSignal('kesslerPod:weighed',
+    { variance: true, plateRead: 11.5, trueRead: 12.4 }), true);
+  assert.equal(h.state.bombs.stock.bomb_frag, 8, 'six frag charges handed over with the job');
+  assert.deepEqual(stockEvents, [{ payloadId: 'bomb_frag', stock: 8, delta: 6 }]);
+  assert.ok(popups.some((p) => p.id === 'b1_frag_charges' && p.sender === 'KESSLER'
+    && /Six frag charges in your hold/.test(p.text)), 'Kessler says the charges are in the hold');
+  h.missionHost._recordCampaignBookSignal('kesslerPod:weighed',
+    { variance: true, plateRead: 11.5, trueRead: 12.4 });
+  assert.equal(h.state.bombs.stock.bomb_frag, 8, 'never handed over twice');
+});
+
+test("the cinder board hands over Rook's pulse laser at the step, once", (t) => {
+  const h = mount(t);
+  const grants = [];
+  const partEvents = [];
+  h.bus.on('ships:grantModule', (p) => grants.push(p));
+  h.bus.on('story:partGranted', (p) => partEvents.push(p));
+  h.state.story = { beatIndex: 2, branch: null, flags: {}, chainProgress: 0 };
+  const board = {
+    id: 'cinder-1', title: 'Hunt the lane — cinder marks', type: 'patrol_clear', status: 'completed',
+    storyTag: 'campaign47a:b2:cinder',
+    params: { bookScene: 'cinder_board', physicalVerb: 'hunt', completionMethods: ['clear_and_tow', 'tow_under_fire'] },
+  };
+  assert.equal(h.missionHost._advanceEmbodiedStoryMission(board), true);
+  assert.deepEqual(grants.map((g) => g.defId), ['wpn_pulse_laser_s'], 'the pulse laser lands at cinder_board');
+  assert.equal(partEvents[0].giver, 'ROOK');
+  // the book's end must not hand it over a second time
+  h.missionHost._advanceStory(STORY_BEATS[2]);
+  assert.equal(grants.length, 1);
+});
+
+test('a part handed over at the dock waits for the undock before it shows', (t) => {
+  const h = mount(t);
+  const plate = createDiscoveryPlate({ state: h.state, bus: h.bus });
+  t.after(() => plate.destroy());
+  const shown = () => h.doc.querySelector('.sf-discovery-plate__title')?.textContent || '';
+  h.state.story = { beatIndex: 0, branch: null, flags: {}, chainProgress: 0 };
+  // Book 0 ends at the Helios berth, where the station screen covers the banner.
+  h.state.ui.docked = true;
+  h.missionHost._advanceStory(STORY_BEATS[0]);
+  plate.tick();
+  assert.equal(shown(), '', 'nothing is spent under the station screen');
+  h.state.ui.docked = false;
+  plate.tick();
+  assert.match(shown(), /Mining Laser S/, 'the reveal shows once the pilot is flying');
+  // Covered again before its time is up, it comes back rather than running out unseen.
+  h.state.ui.docked = true;
+  plate.tick();
+  assert.equal(shown(), '');
+  h.state.ui.docked = false;
+  plate.tick();
+  assert.match(shown(), /Mining Laser S/);
+  // A new run drops a reveal still waiting from the last one.
+  h.state.ui.docked = true;
+  plate.tick();
+  h.bus.emit('game:newGame', {});
+  h.state.ui.docked = false;
+  plate.tick();
+  assert.equal(shown(), '');
+});
+
+test('a save that had already weighed the crate gets the six charges with the furnace job', (t) => {
+  const h = mount(t);
+  h.state.story = { beatIndex: 1, branch: null, flags: {}, chainProgress: 0 };
+  h.state.bombs = { stock: { bomb_frag: 2 } };
+  // Both earlier steps are in the save; the charges were never handed over.
+  recordBeatStep(h.state, 'mission:completed', { missionId: 'alloy-1', storyTag: 'campaign47a:b1:alloy_run' }, 0);
+  recordBeatStep(h.state, 'kesslerPod:weighed', { variance: true, plateRead: 11.5, trueRead: 12.4 }, 0);
+  const offer = h.missionHost.ensureBoard('station_tethys').slots
+    .find((row) => row.storyTag === 'campaign47a:b1:infested');
+  assert.ok(offer, 'the furnace job is on the Tethys board');
+  assert.equal(h.missionHost.acceptMission(offer.id), true);
+  assert.equal(h.state.bombs.stock.bomb_frag, 8, 'the brief says six charges ride in the hold');
+  h.missionHost._onBookContractAccepted({ id: 'again', storyTag: offer.storyTag, params: offer.params });
+  assert.equal(h.state.bombs.stock.bomb_frag, 8, 'never handed over twice');
 });

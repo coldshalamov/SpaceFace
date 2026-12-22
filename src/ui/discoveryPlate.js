@@ -7,6 +7,8 @@
 // It writes no gameplay state; Codex records are durable before the event fires.
 import { cachedHudRect, cachedHudViewport, seatBelowColumn, visibleRects } from './hudAvoidRects.js';
 import { uniqueWreckById } from '../data/uniqueWrecks.js';
+import { MODULES } from '../data/modules.js';
+import { WEAPONS } from '../data/weapons.js';
 import { presentReceipt } from '../core/receiptPresenter.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { requestUiFrame } from './uiFrameClock.js';
@@ -16,6 +18,8 @@ const RECEIPT_SPACING_MS = 3500;
 const QUIET_SPEED = 30;
 const MOMENT_TTL_S = 4;
 const MOMENT_EXIT_MS = 500;
+
+const PART_NAME_BY_ID = new Map([...MODULES, ...WEAPONS].map((def) => [def.id, def.name]));
 
 function humanizeId(value) {
   const s = String(value || '').replace(/[_:.-]+/g, ' ').trim();
@@ -41,8 +45,29 @@ export function createDiscoveryPlate(ctx) {
   let momentHandle = null;
   let momentOutAt = 0;
   let momentRemoveAt = 0;
+  // Parts handed over while the banner is covered. Book 0 pays at a berth, and an open screen
+  // hides the banner slot, so the reveal waits for the flight view instead of running out unseen.
+  const waitingParts = [];
+  let shownPart = null;
+
+  function bannerClear() {
+    const state = getState();
+    if (!state || state.mode !== 'flight' || state.ui?.docked || state.ui?.screenStack?.length) return false;
+    return !(typeof document !== 'undefined' && document.body?.classList?.contains('ui-modal-open'));
+  }
+
+  function showWaitingPart() {
+    if (momentEl || !waitingParts.length || !bannerClear() || !show(waitingParts[0])) return;
+    shownPart = waitingParts.shift();
+  }
+
+  function dropWaitingParts() {
+    waitingParts.length = 0;
+    if (shownPart) removeMoment();
+  }
 
   function removeMoment() {
+    shownPart = null;
     if (momentHandle) { momentHandle.clear(); momentHandle = null; }
     if (momentEl && momentEl.parentNode) momentEl.parentNode.removeChild(momentEl);
     momentEl = null;
@@ -215,7 +240,20 @@ export function createDiscoveryPlate(ctx) {
     show({ key: `setpiece:${p.id}`, title: String(p.title), lines: sector && sector.name ? [String(sector.name)] : [], ttlS: 4 });
   }
 
+  // FND-CONTENT-STORY-PAYS: a story beat hands over a named part — plate it on the moment
+  // surface (not the quiet Codex queue) with the giver's one line beneath, as soon as it can be seen.
+  function onStoryPartGranted(p) {
+    if (!p || !p.defId) return;
+    const name = PART_NAME_BY_ID.get(p.defId) || humanizeId(p.defId);
+    const lines = p.line ? [String(p.line)] : [];
+    waitingParts.push({ key: `part:${p.defId}`, title: name, lines, ttlS: 6 });
+    showWaitingPart();
+  }
+
   const unsubs = [
+    bus.on('story:partGranted', onStoryPartGranted),
+    bus.on('game:newGame', dropWaitingParts),
+    bus.on('save:loaded', dropWaitingParts),
     bus.on('setPiece:staged', onSetPieceStaged),
     bus.on('discovery:plateUnlocked', onPlateUnlocked),
     bus.on('uniqueWreck:bearingFixed', onWreckFixed),
@@ -238,6 +276,8 @@ export function createDiscoveryPlate(ctx) {
           momentOutAt = Infinity;
         }
       }
+      if (shownPart && !bannerClear()) { waitingParts.unshift(shownPart); removeMoment(); }
+      showWaitingPart();
       // Swarm glass (design/program/finish/swarm S2): no codex/discovery plates during a round.
       if (destroyed || !queue.length || isSwarmGlass(getState()) || !quietForDiscovery(getState())) return;
       if (now < nextReceiptAt) return;
@@ -252,6 +292,7 @@ export function createDiscoveryPlate(ctx) {
       destroyed = true;
       for (const off of unsubs) if (typeof off === 'function') off();
       queue.length = 0;
+      waitingParts.length = 0;
       removeMoment();
     },
   };

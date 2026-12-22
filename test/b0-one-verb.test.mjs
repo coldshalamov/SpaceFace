@@ -21,6 +21,10 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { STORY_BEATS } from '../src/data/missions.js';
+import { MODULES } from '../src/data/modules.js';
+import { WEAPONS } from '../src/data/weapons.js';
+import { CAMPAIGN_BEATS } from '../src/story/campaign47a/campaignData.js';
+import { EMBODIED_MISSIONS } from '../src/story/campaign47a/embodiedMissions.js';
 import { BEAT_CONTENT, COLD_START } from '../src/data/narrative.js';
 import { BINDINGS } from '../src/ui/bindings.js';
 import { CONTROL_PROMPTS, controlPrompt } from '../src/ui/controlPrompts.js';
@@ -383,6 +387,32 @@ check('story objective longform is distinct from the B0 flight verb', () => {
     'story objective must not be a second copy of the B0 verb line',
   );
   assert.ok(storyObj.trim(), 'story context remains authored');
+});
+
+// FND-CONTENT-STORY-PAYS: the named parts actually arrive, and there is one reward table.
+
+check('story part unlocks name real parts with a giver line', () => {
+  const defs = new Map([...MODULES, ...WEAPONS].map((d) => [d.id, d]));
+  for (const [beatIdx, defId] of [[0, 'mod_mining_laser_s'], [2, 'wpn_pulse_laser_s']]) {
+    const reward = STORY_BEATS[beatIdx].reward;
+    assert.equal(reward.unlock, defId, `beat ${beatIdx} unlock names its part`);
+    assert.ok(defs.has(defId), `${defId} is a real module/weapon def`);
+    assert.ok(reward.giver && reward.line, `beat ${beatIdx} names its giver`);
+    assert.ok(reward.line.split(/\s+/).length <= 12, 'giver line is one short line');
+  }
+});
+
+check('CAMPAIGN_BEATS carries no reward figures (STORY_BEATS is the one table)', () => {
+  for (const beat of CAMPAIGN_BEATS) {
+    assert.equal(beat.rewardDoc, undefined, `beat ${beat.beat} rewardDoc deleted`);
+  }
+});
+
+check('the furnace brief names the frag charges already in the hold', () => {
+  const infested = EMBODIED_MISSIONS[1].bookContracts.find((c) => c.stepId === 'infested');
+  assert.ok(infested, 'infested book contract exists');
+  assert.match(infested.brief, /Six frag charges ride in your hold/);
+  assert.doesNotMatch(infested.brief, /Buy frag/);
 });
 
 // ── Report ────────────────────────────────────────────────────────────────────

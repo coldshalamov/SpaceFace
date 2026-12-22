@@ -1915,6 +1915,13 @@ export const missionStoryOps = {
         text: handoff.text,
       });
     }
+    // FND-CONTENT-STORY-PAYS: the cinder board's named reward is Rook's pulse laser —
+    // it lands at the cinder_board step, not at the book's end (the beat-advance grant
+    // in _advanceStory stays flag-guarded so Elroy never hands it over twice).
+    if (beat.beat === 2 && observed.stepId === 'cinder_board') {
+      const b2 = STORY_BEATS[2].reward;
+      this._grantStoryPart(b2.unlock, b2.giver, b2.line, 'story:first_blood:cinder_board');
+    }
     // §34.7 B1: the sealed manifest re-categorizes silent — the HUD does not notify, but
     // LOG notes it anyway, flatly. The recode is the visible lie the Scale 4 weigh answers.
     if (m.params && m.params.silentRecat === true) {
@@ -2036,6 +2043,9 @@ export const missionStoryOps = {
           id: handoff.id, sender: handoff.sender, category: 'story', ttl: 10, persist: true,
           text: slip + handoff.text,
         });
+        // FND-CONTENT-STORY-PAYS: Kessler hands six frag charges with the furnace job
+        // this weigh posts next — the charges are in the hold before the brief asks.
+        this._grantStoryFragCharges(6);
       } else if (beat.beat === 2 && res.stepId === 'compost') {
         this.bus.emit('comms:popup', {
           id: 'b2_compost_nest_handoff', sender: 'ROOK', category: 'story', ttl: 10, persist: true,
@@ -2657,6 +2667,61 @@ export const missionStoryOps = {
     // the discrete asset_deployed trigger. The precredits is only a soft hint (handled at advance).
   },
 
+  /**
+   * Story-beat part grant (FND-CONTENT-STORY-PAYS): a beat unlock that names a real
+   * module/weapon defId puts that part in the player's hold through the ships grant
+   * seam — the same registry pattern grantAlienUnique uses — once per save, then
+   * tells the discovery plate to name the part with one line from the giver.
+   */
+  _grantStoryPart(defId, giver, line, reason) {
+    const story = this.state && this.state.story;
+    if (!story || !defId) return false;
+    story.flags = story.flags || {};
+    const grantFlag = `part_granted_${defId}`;
+    if (story.flags[grantFlag]) return false;
+    let granted = false;
+    const ships = this.registry && typeof this.registry.get === 'function'
+      ? this.registry.get('ships') : null;
+    if (ships && typeof ships.grantModule === 'function') {
+      granted = !!ships.grantModule({ defId, reason });
+    } else if (this.bus && typeof this.bus.emit === 'function') {
+      this.bus.emit('ships:grantModule', { defId, reason });
+      granted = true;
+    }
+    if (!granted) return false;
+    story.flags[grantFlag] = true;
+    story.flags[`unlock_${defId}`] = true;
+    if (this.bus && typeof this.bus.emit === 'function') {
+      this.bus.emit('story:partGranted', { defId, giver: giver || null, line: line || null, reason });
+    }
+    return true;
+  },
+
+  /** Kessler's six frag charges with the Book 1 furnace detail (FND-CONTENT-STORY-PAYS):
+   *  hangar stock on the bomb rack's own bag, once per save. */
+  _grantStoryFragCharges(qty = 6) {
+    const story = this.state && this.state.story;
+    if (!story) return false;
+    story.flags = story.flags || {};
+    if (story.flags.frag_charges_book1) return false;
+    const n = Math.max(0, Math.floor(Number(qty)) || 0);
+    if (!n) return false;
+    const bombsState = (this.state.bombs ||= {});
+    if (!bombsState.stock || typeof bombsState.stock !== 'object' || Array.isArray(bombsState.stock)) {
+      bombsState.stock = {};
+    }
+    bombsState.stock.bomb_frag = (Math.floor(Number(bombsState.stock.bomb_frag)) || 0) + n;
+    story.flags.frag_charges_book1 = true;
+    if (this.bus && typeof this.bus.emit === 'function') {
+      this.bus.emit('bombs:stockChanged', { payloadId: 'bomb_frag', stock: bombsState.stock.bomb_frag, delta: n });
+      this.bus.emit('comms:popup', {
+        id: 'b1_frag_charges', sender: 'KESSLER', category: 'story', ttl: 9, persist: true,
+        text: 'Six frag charges in your hold. Load them in Shipworks.',
+      });
+    }
+    return true;
+  },
+
   _advanceStory(beat, options = {}) {
     const story = this.state.story;
     if (story.beatIndex !== beat.beat) return; // already advanced
@@ -2704,8 +2769,9 @@ export const missionStoryOps = {
       }
       if (beat.reward.unlock && beat.reward.unlock !== 'module_unlock' && beat.reward.unlock !== 'trade_tutorial'
           && beat.reward.unlock !== 'passive_income' && beat.reward.unlock !== 'newgame_plus') {
-        // Mark an unlock flag the player record / ships can read; story:beatAdvanced also signals it.
-        story.flags[`unlock_${beat.reward.unlock}`] = true;
+        // A named part lands in the hold through the ships seam (once per save); the
+        // generic unlock words above carry no defId and stay flags only.
+        this._grantStoryPart(beat.reward.unlock, beat.reward.giver, beat.reward.line, `story:${beat.id}`);
       }
     }
     story.flags[`beat_${beat.beat}_done`] = true;
@@ -3099,6 +3165,9 @@ export const missionStoryOps = {
   /** Accept-time flavor for the Books 3–4 board rows — Slate's handover, the maw's
    *  appetite, the Foreman's claim, the doubled tag's plain type. */
   _onBookContractAccepted(inst) {
+    // The furnace brief says the charges are in the hold. A save that weighed the crate before
+    // they were handed over gets them here; the once-per-save flag stops a second lot.
+    if (inst?.storyTag === 'campaign47a:b1:infested') this._grantStoryFragCharges(6);
     const scene = inst && inst.params && inst.params.bookScene;
     if (!scene) return false;
     const popup = (sender, text, ttl = 7) => this.bus.emit('comms:popup', {
