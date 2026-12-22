@@ -11,10 +11,13 @@ import { stuntRelay, createStuntDetector } from '../src/combat/stuntRecognition.
 import {
   EVIDENCE_REVISION, bindStuntEvidence, unbindStuntEvidence, observeConstraint,
   observeRelease, observeAppliedImpulse, observeContact, closeFieldIntervals,
-  evidenceForConsequenceLive, bodyLife,
+  evidenceForConsequenceLive, bodyLife, serializeStuntEvidence, restoreStuntEvidence,
 } from '../src/combat/stuntEvidence.js';
+import { remapStuntReferences } from '../src/combat/stuntSaveReferences.js';
+import { createBus } from '../src/core/eventBus.js';
+import { IRON_MAW } from '../src/data/encounters/capital-boss/iron-maw.js';
 import {
-  resolveKillCauseLabel, formatKillFeedEntry, createKillFeed,
+  resolveKillCauseLabel, formatKillFeedEntry, createKillFeed, killFeedSentence,
 } from '../src/ui/killFeed.js';
 import {
   bindCalloutVoice, unbindCalloutVoice, resetCalloutVoice, claimCalloutVoice,
@@ -97,9 +100,9 @@ test('relay composes Roped. Released. Crushed. from the recorded chain, repeats 
   assert.equal(relay.line, 'Roped. Released. Crushed.');
 });
 
-test('relay verbs use the Pull tool name for a well exit, never the old Line word', () => {
+test('relay verbs use the Pull tool name for the pilot\'s own well exit, never the old Line word', () => {
   const chain = [
-    { kind: 'field_exit', entityId: 5, tick: 110, fieldOwnerId: PLAYER },
+    { kind: 'field_exit', entityId: 5, tick: 110, fieldOwnerId: PLAYER, fieldKind: 'well' },
     { kind: 'contact', sourceId: 5, targetId: 6, tick: 150 },
     { kind: 'contact', sourceId: 6, targetId: 7, tick: 180 },
   ];
@@ -108,17 +111,40 @@ test('relay verbs use the Pull tool name for a well exit, never the old Line wor
   assert.ok(!/\bLine\b/.test(relay.line) && !relay.line.includes('Slung'));
 });
 
-test('relay never claims the pilot pulled a body through someone else\'s field', () => {
+test('relay names the pilot\'s own repulsor exit "Shoved", never "Pulled"', () => {
+  const chain = [
+    { kind: 'field_exit', entityId: 5, tick: 110, fieldOwnerId: PLAYER, fieldKind: 'repulsor' },
+    { kind: 'contact', sourceId: 5, targetId: 6, tick: 150 },
+    { kind: 'contact', sourceId: 6, targetId: 7, tick: 180 },
+  ];
+  const relay = stuntRelay(trickWithChain(chain));
+  assert.equal(relay.line, 'Shoved. Crushed.');
+});
+
+test('relay never claims the pilot pulled or shoved a body through someone else\'s field', () => {
   // The field's energy is never player impulse: only the pilot's OWN well earns
-  // "Pulled". Any other owner (or none recorded) keeps the neutral "Slung".
+  // "Pulled" and only their OWN repulsor earns "Shoved". Any other owner, no owner,
+  // or an exit whose verified kind was never recorded keeps the neutral "Slung" —
+  // an owned exit of unknown kind must not borrow the Pull verb.
   for (const fieldOwnerId of [99, null, undefined]) {
+    for (const fieldKind of ['well', 'repulsor']) {
+      const chain = [
+        { kind: 'field_exit', entityId: 5, tick: 110, fieldOwnerId, fieldKind },
+        { kind: 'contact', sourceId: 5, targetId: 6, tick: 150 },
+        { kind: 'contact', sourceId: 6, targetId: 7, tick: 180 },
+      ];
+      const relay = stuntRelay(trickWithChain(chain));
+      assert.equal(relay.line, 'Slung. Crushed.', `owner ${fieldOwnerId} ${fieldKind} stays neutral`);
+    }
+  }
+  for (const fieldKind of [null, undefined, 'cone']) {
     const chain = [
-      { kind: 'field_exit', entityId: 5, tick: 110, fieldOwnerId },
+      { kind: 'field_exit', entityId: 5, tick: 110, fieldOwnerId: PLAYER, fieldKind },
       { kind: 'contact', sourceId: 5, targetId: 6, tick: 150 },
       { kind: 'contact', sourceId: 6, targetId: 7, tick: 180 },
     ];
     const relay = stuntRelay(trickWithChain(chain));
-    assert.equal(relay.line, 'Slung. Crushed.', `owner ${fieldOwnerId} stays neutral`);
+    assert.equal(relay.line, 'Slung. Crushed.', `owned exit of kind ${fieldKind} stays neutral`);
   }
 });
 
@@ -178,7 +204,7 @@ test('the detector path still emits a relay-ready trick (live producer)', () => 
 // Live producer chain (sfq-b030 scene shape): rope -> release -> field impulse ->
 // closeFieldIntervals -> concussion impulse -> contact -> evidence -> detector.
 // The field owner is set on the real field provenance the journal records from.
-function detectRelayWithFieldOwner(fieldOwnerId) {
+function detectRelayWithFieldOwner(fieldOwnerId, fieldKind = 'well') {
   const ship = (id, name, team, pos) => ({
     id, name, type: 'ship', team, alive: true, pos: { ...pos }, vel: { x: 0, z: 100 },
     mass: 16, radius: 6, hull: 100, hullMax: 100,
@@ -205,9 +231,11 @@ function detectRelayWithFieldOwner(fieldOwnerId) {
     observeRelease('tether:recap-field', 20, 'tether_cut', state);
     state.tick = 25;
     hostile.pos = { x: 80, z: 50 };
-    const wellField = { id: 'field:well:recap', ownerId: fieldOwnerId, x: 100, z: 50, radius: 40 };
+    // Producer-shaped provenance: the field row carries its verified kind and the
+    // `field_<kind>` tag both production sites stamp.
+    const wellField = { id: `field:${fieldKind}:recap`, ownerId: fieldOwnerId, kind: fieldKind, x: 100, z: 50, radius: 40 };
     observeAppliedImpulse(hostile, { x: 0, z: 100 }, { x: 70, z: 70 },
-      { actorId: fieldOwnerId, field: wellField }, 25, 'field', state);
+      { actorId: fieldOwnerId, tag: `field_${fieldKind}`, field: wellField }, 25, 'field', state);
     state.tick = 30;
     closeFieldIntervals(state, 30);
     state.tick = 45;
@@ -245,20 +273,135 @@ test('live detector: the pilot\'s own well earns "Pulled" through the real produ
   const exit = trick.causeChain.find((n) => n.kind === 'field_exit');
   assert.ok(exit, 'the journal recorded the field exit');
   assert.equal(exit.fieldOwnerId, PLAYER, 'the producer recorded the field owner');
+  assert.equal(exit.fieldKind, 'well', 'the producer recorded the verified field kind');
   const relay = stuntRelay(trick);
   assert.ok(relay, 'the detector-emitted chain verifies a relay');
   assert.match(relay.line, /Pulled\./);
 });
 
-test('live detector: a foreign field stays neutral — "Slung", never "Pulled"', () => {
-  const trick = detectRelayWithFieldOwner(99);
+test('live detector: the pilot\'s own repulsor earns "Shoved" through the real producer chain, never "Pulled"', () => {
+  const trick = detectRelayWithFieldOwner(PLAYER, 'repulsor');
   const exit = trick.causeChain.find((n) => n.kind === 'field_exit');
   assert.ok(exit, 'the journal recorded the field exit');
-  assert.equal(exit.fieldOwnerId, 99, 'the producer recorded the foreign owner');
+  assert.equal(exit.fieldOwnerId, PLAYER, 'the producer recorded the field owner');
+  assert.equal(exit.fieldKind, 'repulsor', 'the producer recorded the verified repulsor kind');
   const relay = stuntRelay(trick);
   assert.ok(relay, 'the detector-emitted chain verifies a relay');
-  assert.match(relay.line, /Slung\./);
+  assert.match(relay.line, /Shoved\./);
   assert.doesNotMatch(relay.line, /Pulled/);
+});
+
+test('live detector: a foreign field stays neutral — "Slung", never "Pulled"', () => {
+  for (const fieldKind of ['well', 'repulsor']) {
+    const trick = detectRelayWithFieldOwner(99, fieldKind);
+    const exit = trick.causeChain.find((n) => n.kind === 'field_exit');
+    assert.ok(exit, 'the journal recorded the field exit');
+    assert.equal(exit.fieldOwnerId, 99, 'the producer recorded the foreign owner');
+    assert.equal(exit.fieldKind, fieldKind, 'the producer recorded the verified field kind');
+    const relay = stuntRelay(trick);
+    assert.ok(relay, 'the detector-emitted chain verifies a relay');
+    assert.match(relay.line, /Slung\./);
+    assert.doesNotMatch(relay.line, /Pulled|Shoved/);
+  }
+});
+
+test('Continue mid-chain: pilot and body ids both reassigned on restore still earn "Pulled"', () => {
+  const ship = (id, name, team, pos) => ({
+    id, name, type: 'ship', team, alive: true, pos: { ...pos }, vel: { x: 0, z: 100 },
+    mass: 16, radius: 6, hull: 100, hullMax: 100,
+    data: { defId: 'ship_kestrel', ai: { huntPlayer: true } },
+  });
+  // Session A: rope -> release -> the pilot's own well impulse. The field interval is
+  // still ACTIVE (not yet closed) when the save is taken — exactly the Continue seam.
+  const stateA = { playerId: PLAYER, tick: 0, simTime: 0, entities: new Map(), meta: { seed: 4242 } };
+  const playerA = { ...ship(PLAYER, 'Player', 0, { x: 0, z: 0 }), vel: { x: 0, z: 0 }, mass: 18 };
+  const hostileA = ship(5, 'Pirate Alpha', 1, { x: 20, z: 0 });
+  const targetA = ship(7, 'Pirate Beta', 1, { x: 105, z: 105 });
+  targetA.vel = { x: 0, z: 0 };
+  stateA.entities.set(PLAYER, playerA).set(5, hostileA).set(7, targetA);
+  bindStuntEvidence(stateA);
+  const raw = (() => {
+    const attachment = {
+      id: 'tether:continue-field', ownerId: PLAYER, defId: 'tether_standard',
+      owner: { entity: playerA }, target: { entity: hostileA }, springState: { lastTension: 60 },
+    };
+    for (let t = 1; t <= 20; t++) {
+      stateA.tick = t; stateA.simTime = t / 60;
+      const angle = (t / 20) * (Math.PI / 2);
+      hostileA.pos = { x: 20 * Math.cos(angle), z: 20 * Math.sin(angle) };
+      observeConstraint(attachment, { x: 0, z: 100 }, { x: 10, z: 100 }, t, stateA);
+    }
+    observeRelease('tether:continue-field', 20, 'tether_cut', stateA);
+    stateA.tick = 25;
+    hostileA.pos = { x: 80, z: 50 };
+    const wellField = { id: 'field:well:continue', ownerId: PLAYER, kind: 'well', x: 100, z: 50, radius: 40 };
+    observeAppliedImpulse(hostileA, { x: 0, z: 100 }, { x: 70, z: 70 },
+      { actorId: PLAYER, tag: 'field_well', field: wellField }, 25, 'field', stateA);
+    return serializeStuntEvidence(stateA);
+  })();
+  unbindStuntEvidence(stateA);
+  const savedRoot = raw.roots.find(([, r]) => r.fieldActive)?.[1];
+  assert.ok(savedRoot?.fieldActive, 'the save carries the still-active field interval');
+  assert.equal(savedRoot.fieldActive.entityId, 5);
+  assert.equal(savedRoot.fieldActive.fieldOwnerId, PLAYER);
+
+  // Session B (Continue): BOTH the pilot id and the thrown body's id were reassigned;
+  // positions and velocities are the saved ones, so the saved lives rebind.
+  const stateB = { playerId: 101, tick: 25, simTime: 25 / 60, entities: new Map(), meta: { seed: 4242 } };
+  const playerB = { ...ship(101, 'Player', 0, { x: 0, z: 0 }), vel: { x: 0, z: 0 }, mass: 18 };
+  const hostileB = ship(505, 'Pirate Alpha', 1, { x: 80, z: 50 });
+  const targetB = ship(707, 'Pirate Beta', 1, { x: 105, z: 105 });
+  targetB.vel = { x: 0, z: 0 };
+  stateB.entities.set(101, playerB).set(505, hostileB).set(707, targetB);
+  bindStuntEvidence(stateB);
+  try {
+    const remap = new Map([['1', 101], ['5', 505], ['7', 707]]);
+    restoreStuntEvidence(stateB, raw, remap);
+    // The deferred/live-record remap lane carries fieldOwnerId too (kind stays a word).
+    const refs = { fieldOwnerId: 1, fieldKind: 'well', nested: { fieldOwnerId: 5 } };
+    remapStuntReferences(refs, remap);
+    assert.equal(refs.fieldOwnerId, 101, 'live-record remap rewrites the field owner');
+    assert.equal(refs.nested.fieldOwnerId, 505);
+    assert.equal(refs.fieldKind, 'well', 'the verified kind is a word, never remapped');
+
+    stateB.tick = 30;
+    closeFieldIntervals(stateB, 30);
+    stateB.tick = 45;
+    hostileB.pos = { x: 50, z: 80 };
+    observeAppliedImpulse(hostileB, { x: 70, z: 70 }, { x: 150, z: -40 },
+      { actorId: 101, weaponId: 'wpn_concussion_cannon_m' }, 45, 'impulse', stateB);
+    stateB.tick = 55;
+    hostileB.pos = { x: 195, z: -40 };
+    targetB.pos = { x: 200, z: -40 };
+    observeContact(hostileB, targetB, {
+      beforeA: { x: 150, z: -40 }, beforeB: { x: 0, z: 0 }, normal: { x: 1, z: 0 },
+      preSolveClosingSpeed: 150, positionA: { ...hostileB.pos }, positionB: { ...targetB.pos },
+    }, stateB);
+    const evidence = evidenceForConsequenceLive(
+      { tick: 55, targetId: targetB.id, otherId: hostileB.id, surface: 'craft' }, stateB);
+    assert.ok(evidence, 'evidence must be found for the lethal contact after Continue');
+    const receipt = {
+      tick: 55, targetId: targetB.id, targetName: targetB.name, targetHostile: true,
+      damageApplied: true, targetKilled: true, hullDamage: 100, targetHullMax: 100,
+      helmLossSeconds: 0, surface: 'craft', otherMass: 16,
+      victimLife: { lifeId: bodyLife(targetB, stateB).id, threatClass: 'fodder', dead: true },
+      stuntEvidence: evidence,
+    };
+    const [trick] = createStuntDetector({ playerId: 101 })
+      .processEvent('combat:collisionConsequence', receipt);
+    assert.ok(trick, 'the detector recognised the kill after Continue');
+    assert.equal(trick.actorId, 101, 'the restored root speaks for the reassigned pilot');
+    const exit = trick.causeChain.find((n) => n.kind === 'field_exit');
+    assert.ok(exit, 'the journal recorded the field exit under the new ids');
+    assert.equal(exit.fieldOwnerId, 101, 'the active interval published the remapped owner');
+    assert.equal(exit.entityId, 505, 'the active interval published the remapped body');
+    assert.equal(exit.fieldKind, 'well');
+    const relay = stuntRelay(trick);
+    assert.ok(relay, 'the restored chain verifies a relay');
+    assert.match(relay.line, /Pulled\./, 'Pull survives Continue with both ids changed');
+  } finally {
+    unbindStuntEvidence(stateB);
+  }
 });
 
 // Minimal DOM stub — enough for the presenter without a browser (wsa harness shape).
@@ -358,6 +501,139 @@ test('one voice: a relay trick claims the centre; a higher live voice refuses it
     assert.match(calloutTextFor(callout.root), /Bolas/);
     assert.match(calloutTextFor(callout.root), /Roped\. Released\. Crushed\./);
     assert.equal(claimCalloutVoice('sj:chatter', 1, 1000), false, 'kill-feed grade chatter waits');
+  } finally {
+    callout.destroy();
+    unbindCalloutVoice(); resetCalloutVoice();
+  }
+});
+
+// Kill-first ordering (batch-4): the lethal damage routes entity:killed BEFORE the
+// collision consequence that lets the detector claim the hero beat. In the live game
+// the kill feed rides the bus presentation tier, so its presentation runs on the next
+// frame drain — after the same batch's stunt claim — and yields to it. These mounts
+// use the real bus with the drain claimed, exactly as the presentation runner wires it.
+function killFirstMount(sink) {
+  const bus = createBus();
+  const doc = stubDocument();
+  const state = {
+    playerId: PLAYER, mode: 'flight', simTime: 10,
+    entities: new Map([
+      [PLAYER, { id: PLAYER, type: 'ship', pos: { x: 0, z: 0 }, data: {} }],
+      [7, { id: 7, type: 'ship', pos: { x: 100, z: 0 }, data: { name: 'Redhand Voss' } }],
+    ]),
+  };
+  const callout = createStuntCallout({ state, bus, doc });
+  bindCalloutVoice({ bus, state });
+  resetCalloutVoice();
+  bus.claimPresentationDrain();
+  const feed = createKillFeed({ bus, state, root: doc.body, ...(sink ? { sink } : {}) });
+  const relayTrick = (episodeId) => trickWithChain([
+    { kind: 'constraint', entityId: 5, tick: 110 },
+    { kind: 'release', entityId: 5, reason: 'tether_cut', tick: 120 },
+    { kind: 'contact', sourceId: 5, targetId: 7, tick: 180 },
+  ], { episodeId });
+  return { bus, doc, state, callout, feed, relayTrick };
+}
+
+test('kill-first ordering: a kill arriving before its hero claim shows only the hero line (Adventure rows)', () => {
+  const { bus, state, callout, feed, relayTrick } = killFirstMount(null);
+  try {
+    const kill = { id: 7, killerId: PLAYER, cause: 'kinetic' };
+    bus.emit('entity:killed', kill);
+    assert.equal(feed.el.children.length, 0, 'kill presentation waits for the batch to settle');
+    bus.emit('stunt:trickDetected', relayTrick('ep:kill-first'));
+    assert.match(calloutTextFor(callout.root), /Bolas/, 'the hero line claimed the centre');
+    bus.drainPresentationTail(8);
+    assert.equal(feed.el.children.length, 0, 'the row yields to the hero beat, never layers under it');
+    // Breath after the beat expires: the same kill earns its row again.
+    state.simTime = 1000;
+    bus.emit('entity:killed', kill);
+    bus.drainPresentationTail(8);
+    assert.equal(feed.el.children.length, 1, 'a non-hero kill still earns its row');
+    feed.destroy();
+  } finally {
+    callout.destroy();
+    unbindCalloutVoice(); resetCalloutVoice();
+  }
+});
+
+test('kill-first ordering: the Swarm sink lane yields to the hero beat, then speaks unchanged', () => {
+  const lines = [];
+  const { bus, state, callout, feed, relayTrick } = killFirstMount((entry) => {
+    lines.push(killFeedSentence(entry));
+    return true;
+  });
+  try {
+    bus.emit('entity:killed', { id: 7, killerId: PLAYER, cause: 'kinetic' });
+    bus.emit('stunt:trickDetected', relayTrick('ep:kill-first-swarm'));
+    assert.match(calloutTextFor(callout.root), /Bolas/, 'the hero line claimed the centre');
+    bus.drainPresentationTail(8);
+    assert.deepEqual(lines, [], 'the sink lane is silenced by the hero beat, not just DOM rows');
+    const entry = formatKillFeedEntry({ id: 7, killerId: PLAYER, cause: 'kinetic' }, state);
+    assert.ok(entry, 'the kill itself earns an entry');
+    assert.equal(feed.push(entry), null, 'a direct push during the hero beat never reaches the sink');
+    assert.deepEqual(lines, []);
+    state.simTime = 1000;
+    assert.equal(feed.push(entry), null, 'the sink took the line');
+    assert.deepEqual(lines, ['You shot down the Redhand Voss'], 'non-hero kills reach the sink lane unchanged');
+    bus.emit('entity:killed', { id: 7, killerId: PLAYER, cause: 'kinetic' });
+    bus.drainPresentationTail(8);
+    assert.equal(lines.length, 2, 'a bus-routed non-hero kill still reaches the sink');
+    feed.destroy();
+  } finally {
+    callout.destroy();
+    unbindCalloutVoice(); resetCalloutVoice();
+  }
+});
+
+// Snapshot-at-emit (D1): the lifetime sweep deletes the corpse from state.entities in
+// the same sim step the kill emits, before the claimed presentation drain runs on the
+// frame tail. The deferred row must still name the victim it actually killed.
+function feedRowText(feed) {
+  assert.equal(feed.el.children.length, 1, 'exactly one row reached the glass');
+  return feed.el.children[0].children.map((c) => c.textContent).join(' ');
+}
+
+test('snapshot-at-emit: a victim deleted before the drain still names the ace it killed', () => {
+  const { bus, state, callout, feed } = killFirstMount(null);
+  try {
+    bus.emit('entity:killed', { id: 7, killerId: PLAYER, cause: 'kinetic' });
+    assert.equal(feed.el.children.length, 0, 'presentation still waits for the drain');
+    state.entities.delete(7);
+    bus.drainPresentationTail(8);
+    assert.equal(feedRowText(feed), 'You shot down the Redhand Voss');
+    feed.destroy();
+  } finally {
+    callout.destroy();
+    unbindCalloutVoice(); resetCalloutVoice();
+  }
+});
+
+test('snapshot-at-emit: an id recycled before the drain never lends the row the new occupant', () => {
+  const { bus, state, callout, feed } = killFirstMount(null);
+  try {
+    bus.emit('entity:killed', { id: 7, killerId: PLAYER, cause: 'kinetic' });
+    state.entities.set(7, { id: 7, type: 'ship', pos: { x: 40, z: 0 }, data: { name: 'Wrong Occupant' } });
+    bus.drainPresentationTail(8);
+    const text = feedRowText(feed);
+    assert.equal(text, 'You shot down the Redhand Voss');
+    assert.doesNotMatch(text, /Wrong Occupant/);
+    feed.destroy();
+  } finally {
+    callout.destroy();
+    unbindCalloutVoice(); resetCalloutVoice();
+  }
+});
+
+test('snapshot-at-emit: the Iron Maw line survives its hull being deleted before the drain', () => {
+  const { bus, state, callout, feed } = killFirstMount(null);
+  try {
+    state.entities.get(7).data = { name: 'Iron Maw', lootTableId: 'dreadnought_boss' };
+    bus.emit('entity:killed', { id: 7, killerId: PLAYER, cause: 'kinetic' });
+    state.entities.delete(7);
+    bus.drainPresentationTail(8);
+    assert.equal(feedRowText(feed), IRON_MAW.swarmMouth.death.killFeedLine);
+    feed.destroy();
   } finally {
     callout.destroy();
     unbindCalloutVoice(); resetCalloutVoice();

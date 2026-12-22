@@ -345,18 +345,22 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
 
   function push(entry) {
     if (!entry || !entry.victim) return null;
+    // STRUCT-ONE-VOICE (FX-R-RECAP-VERBS): while the centre HERO beat holds the voice
+    // (live priority >= BASE+3 — a first-beat word or a verified relay), this quiet
+    // chatter is replaced, not layered under it — in EITHER lane. The check sits BEFORE
+    // the sink so a hero beat already up also silences a Swarm toast, never just the
+    // DOM rows. A pri-1 physics-narrator line never suppresses these rows: its 2.6 s
+    // refreshed claim would starve Adventure kills for as long as physics keeps
+    // chattering. The entity:killed subscription below additionally rides the bus
+    // presentation tier, so in the live game this push runs on a later frame drain —
+    // after the same batch's stunt claim has taken the centre — which is what stops a
+    // kill that ARRIVES first from printing beside its own hero line.
+    if (heroCalloutVoiceLive()) return null;
     if (typeof sink === 'function') {
       try {
         if (sink(entry) === true) return null;
       } catch (_) { /* a host lane that throws must not lose the kill */ }
     }
-    // STRUCT-ONE-VOICE (FX-R-RECAP-VERBS): while the centre HERO beat holds the voice
-    // (live priority >= BASE+3 — a first-beat word or a verified relay), this quiet
-    // chatter is replaced, not layered under it. A pri-1 physics-narrator line never
-    // suppresses these rows: its 2.6 s refreshed claim would starve Adventure kills
-    // for as long as physics keeps chattering. The sink lane above keeps its own
-    // arbitration; only the DOM rows yield here, and only at hero grade.
-    if (heroCalloutVoiceLive()) return null;
     ensureHost();
     watchFeedSeat();
     const still = getMotionReduced();
@@ -405,14 +409,40 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
     for (let i = rows.length - 1; i >= 0; i--) removeRow(rows[i]);
   }
 
+  // Snapshot-at-emit, defer only the presentation (D1): formatting reads the victim's
+  // personal name/callsign and the Iron Maw line from the LIVE entity, but the lifetime
+  // sweep deletes the corpse from state.entities in the same sim step the kill emits —
+  // before a claimed presentation drain runs on the frame tail. Formatting at drain
+  // time therefore degraded named aces to their class word, lost the Iron Maw line, and
+  // could read a recycled id's new occupant. So the entry is formatted at emit time —
+  // via the bus's payload-snapshot contract, which freezes the queued presentation
+  // payload while the hull still exists — and only the push is deferred: hero
+  // arbitration still happens in push() at drain time, after the same batch's stunt
+  // claim has settled. The snapshot entry rides as a non-enumerable field, so sibling
+  // presentation listeners see an ordinary payload copy. Without a claimed drain the
+  // bus dispatches inline with the original payload and the handler formats live, as
+  // before; a bus with no snapshot contract (headless fakes) does the same.
+  if (bus && typeof bus.setPayloadSnapshot === 'function') {
+    bus.setPayloadSnapshot('entity:killed', (payload) => {
+      if (!payload || typeof payload !== 'object') return payload;
+      const entry = formatKillFeedEntry(payload, state);
+      if (!entry) return payload;
+      const frozen = { ...payload };
+      Object.defineProperty(frozen, 'killFeedEntry', { value: entry, enumerable: false });
+      return frozen;
+    });
+  }
   const unsubscribe = bus && typeof bus.on === 'function'
     ? bus.on('entity:killed', (payload) => {
-        const entry = formatKillFeedEntry(payload, state);
+        const entry = (payload && payload.killFeedEntry) || formatKillFeedEntry(payload, state);
         if (entry) push(entry);
-      })
+      }, { presentation: true })
     : null;
 
   function destroy() {
+    if (bus && typeof bus.setPayloadSnapshot === 'function') {
+      try { bus.setPayloadSnapshot('entity:killed', null); } catch (_) { /* bus teardown is best effort */ }
+    }
     if (typeof unsubscribe === 'function') { try { unsubscribe(); } catch (_) { /* bus teardown is best effort */ } }
     clear();
     if (el && el.parentNode) el.parentNode.removeChild(el);

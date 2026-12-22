@@ -137,10 +137,12 @@ export function stuntCargoOf(root) {
 // A root can hit several victims. Walk backwards from this particular kill so a
 // glancing blow on a different branch never lengthens the winning relay. Verbs name
 // the tools the pilot's hands used — Rope (constraint), Pull (exit from the pilot's
-// OWN well field), Shove — never the legacy "Line" word, and only nodes the evidence
-// journal recorded on this kill's own path contribute: unknown links are omitted,
-// never inferred. A field exit through someone else's field is only 'Slung': its
-// energy was never the pilot's impulse, so the relay must not claim they pulled it.
+// OWN well), Shove (exit from the pilot's OWN repulsor) — never the legacy "Line"
+// word, and only nodes the evidence journal recorded on this kill's own path
+// contribute: unknown links are omitted, never inferred. A field exit through
+// someone else's field, or one whose verified kind was never recorded, is only
+// 'Slung': its energy was never the pilot's impulse, so the relay must not claim
+// they pulled or shoved it.
 export function stuntRelay(trick) {
   if (trick?.consequence?.killed !== true || !Array.isArray(trick.causeChain)) return null;
   const sourceId = trick.secondaryIds?.[0];
@@ -161,7 +163,8 @@ export function stuntRelay(trick) {
       else if (n.kind === 'projectile_redirect') verb = 'Deflected';
       else if (n.kind === 'release' && n.reason !== 'break') verb = 'Released';
       else if (n.kind === 'reflection' && n.unreflectedMiss) verb = 'Banked';
-      else if (n.kind === 'field_exit') verb = n.fieldOwnerId != null && n.fieldOwnerId === trick.actorId ? 'Pulled' : 'Slung';
+      else if (n.kind === 'field_exit') verb = n.fieldOwnerId != null && n.fieldOwnerId === trick.actorId && n.fieldKind === 'well' ? 'Pulled'
+        : n.fieldOwnerId != null && n.fieldOwnerId === trick.actorId && n.fieldKind === 'repulsor' ? 'Shoved' : 'Slung';
       else if (n.kind === 'line_intercept') verb = 'Tripped';
       else if (n.kind === 'shove') verb = 'Shoved';
       else continue;

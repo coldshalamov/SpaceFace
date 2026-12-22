@@ -121,9 +121,13 @@ export function observeAppliedImpulse(entity, before, after, provenance, tick, k
       const rx=origin.pos.x-f.x,rz=origin.pos.z-f.z,v=origin.before,s=v.x*v.x+v.z*v.z;
       const t=s>0?Math.max(0,Math.min(3,-(rx*v.x+rz*v.z)/s)):0;
       const miss=Math.hypot(rx+v.x*t,rz+v.z*t)-(f.radius+life.radius);
-      span=root.fieldActive={fieldId:f.id,fieldOwnerId:f.ownerId??null,entityId:entity.id,lifeId:life.id,entryTick:tick,lastTick:tick,before:point(before),after:point(after),dv:{x:0,z:0},
+      // The verified kind rides the producer row (f.kind); rows minted before that carriage
+      // still name it in the provenance tag (`field_well` / `field_repulsor`). Unknown stays
+      // null — recognition reads unknown as neutral, never as the pilot's Pull or Shove.
+      const tagKind=typeof provenance?.tag==='string'&&provenance.tag.startsWith('field_')?provenance.tag.slice(6):null;
+      span=root.fieldActive={fieldId:f.id,fieldOwnerId:f.ownerId??null,fieldKind:typeof f.kind==='string'&&f.kind?f.kind:tagKind,entityId:entity.id,lifeId:life.id,entryTick:tick,lastTick:tick,before:point(before),after:point(after),dv:{x:0,z:0},
         entryCausal:miss>=0.25*(f.radius+life.radius)};
-    }
+    } else if(span.fieldKind==null&&typeof f.kind==='string'&&f.kind)span.fieldKind=f.kind;
     span.dv.x+=dv.x;span.dv.z+=dv.z;span.after.x=after.x;span.after.z=after.z;span.lastTick=tick;
     existing.lastTick=tick;
     return delivered(root);
@@ -445,7 +449,7 @@ export function closeFieldIntervals(state,tick) {
     const f=r.fieldActive;if(!f||f.lastTick>=tick-1)continue;
     const influence=j.bodies.get(f.lifeId);
     if(f.entryCausal&&influence&&influence.edges<4) {
-      node(j,r,{kind:'field_exit',fieldId:f.fieldId,fieldOwnerId:f.fieldOwnerId??null,entityId:f.entityId,lifeId:f.lifeId,entryTick:f.entryTick,tick:f.lastTick,
+      node(j,r,{kind:'field_exit',fieldId:f.fieldId,fieldOwnerId:f.fieldOwnerId??null,fieldKind:f.fieldKind??null,entityId:f.entityId,lifeId:f.lifeId,entryTick:f.entryTick,tick:f.lastTick,
         entryCausal:true,bend:angleBetween(f.before,f.after),deltaV:Math.hypot(f.dv.x,f.dv.z),before:f.before,after:f.after});
       influence.edges++;
       // The proved field is a transfer, not a new player root. Retain only the old useful
@@ -468,7 +472,7 @@ export function fieldEvidenceInput(entity,fields,state,profile=null) {
     if(match)return {kind:'field',tick:state.tick,provenance:null};
     match=f;
   }
-  return match?{kind:'field',tick:state.tick,provenance:{actorId:match.ownerId,field:{id:match.id,ownerId:match.ownerId,x:match.center.x,z:match.center.z,radius:match.radius}}}:null;
+  return match?{kind:'field',tick:state.tick,provenance:{actorId:match.ownerId,tag:`field_${match.kind}`,field:{id:match.id,ownerId:match.ownerId,kind:match.kind,x:match.center.x,z:match.center.z,radius:match.radius}}}:null;
 }
 
 /** Save only roots whose physical bodies will be restored, and compact facts without live pointers. */
@@ -488,7 +492,7 @@ export function restoreStuntEvidence(state,raw,remap=null,{append=false}={}) {
   raw=structuredClone(raw);
   const mapped=id=>remap?.get(String(id))??id;
   const remapNode=n=>{for(const key of ['entityId','actorId','sourceId','targetId','projectileOwnerId','fieldOwnerId'])if(n[key]!=null)n[key]=mapped(n[key]);};
-  for(const [,r] of raw.roots??[]){remapNode(r);for(const n of r.nodes??[])remapNode(n);if(r.constraint)remapNode(r.constraint);}
+  for(const [,r] of raw.roots??[]){remapNode(r);for(const n of r.nodes??[])remapNode(n);if(r.constraint)remapNode(r.constraint);if(r.fieldActive)remapNode(r.fieldActive);}
   for(const [,c] of raw.constraints??[])remapNode(c);
   j.sequence=append?Math.max(j.sequence,raw.sequence):raw.sequence;
   for(const [key,saved] of (raw.lives??[])) {
