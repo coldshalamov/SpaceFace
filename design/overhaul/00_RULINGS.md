@@ -766,7 +766,8 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
    keeps opening and its saves keep loading. This moves calls 3, 5 and 6 above later; it cancels none of them.
 4. **R7 stands: every tool works from the first second.** On a new profile a tool's slot is absent from the glass until a
    round teaches it or the pilot presses its key. Hidden, never locked.
-5. **The fight is seen from closer:** 160 at rest, 200 for a pack, 240 on the Rope, 300 for a let-go haul or a boss.
+5. **The fight is seen from closer:** 160 at rest, 200 for a pack, 240 on the Rope, 275 with a ball of three or more on it, 300 for a
+   let-go haul or a boss.
 6. **The score is a prison sentence,** shown in years, on a charge sheet. The stored score does not change.
 7. **Walking out.** After rounds 10 and 20 the pilot may leave with the deposit so far. It counts as a win and opens more than
    dying does. The deposit is three thirds, one for each ten rounds.
@@ -814,7 +815,7 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
     letters on bare steel, and every card is a printed gig poster. The older plan to draw card pictures as line diagrams and
     legendary emblems is dropped. All of these pictures are made by a painting tool and the store page says so.
 29. **The picture a player saves is a gig poster of their crimes:** the sentence in huge letters, their real ship in four inks. It
-    has no figures table and no card list. It is made to be sent.
+    has no figures table and no card list. It is made to be sent. (See 40: it shows the ball too.)
 30. **Nothing celebrates a miss.** A haul let go that hits nothing gets no word, no big sound and no slow beat. A gun kill is
     quieter than a haul kill.
 31. **One line of bail explains why anybody is in the Pit:** Kiln holds your bail money, and thirty rounds gets it back. "Deposit"
@@ -825,6 +826,22 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
     about a dare before every launch: dares are taken from More.
 35. **Two build names change:** a Rope build is a Tow Truck and a hull build is a Battering Ram, because in this game everybody has
     a wrecking ball.
+36. **The first four rounds are a ramp, one size of ship at a time.** A Corsair ends round 2 and a Reaver ends round 3, each alone and by
+    name. The Reaver bounces off a small haul that is held and breaks when it is let go. Before this, nothing in the ten minutes the
+    owner is asked to judge needed a let-go at all.
+37. **Greed costs something.** From round 3 a ship knocked off your haul is gone. Before, you could pick it up again two seconds later.
+38. **Staying is worth more than leaving.** What a run opens is one, two, four or seven things by how much of the deposit you kept
+    (it was one to four). From the fourth run on a death before three rounds are cleared opens nothing.
+39. **The whole ball stays in the picture** all the way round, below you too, so the view opens a little more (275) once three ships are
+    aboard.
+40. **The picture a player sends shows their own ball of wrecks,** made of the ships that were in it, and the store picture is the same
+    scene. Both are drawn by a script from the game's own ships. Nothing in either is generated.
+41. **Whose hands made it is asked once.** The owner is asked by 1 February whether a human print artist makes the dealt card posters and
+    two rooms, and whether a band plays the Foundry's four layers. If the answer is no, what exists stays and the store page says how
+    the pictures were made.
+42. **Past round thirty the bosses nobody has met come first.** Before, the first new one came at round 60.
+43. **Call-ins, bomb magazines and the ordnance top-up stay for sale** after rounds 10 and 20, as one row on the Bench, when the
+    separate armory screen goes.
 
 ### One decision that is the owner's
 

@@ -9,8 +9,10 @@ halftone, one huge subject, no words in the picture. Rooms are painted, dark on 
 | To paint it | `python tools/art/imagegen_variants.py run --out <temp folder> --name cards-13 --prompt-file p.txt --variants 3 --model gpt-6.3-astra --ref tools/art/house-prints/refs/ships.png tools/art/house-prints/refs/stencils.png`, then `contact`, and open every variant. |
 | To cut it | `python tools/art/house-prints/slice_sheet.py <sheet.png> id1 id2 id3 id4 id5 id6`. A cell that belongs to another branch is printed in that branch's ink: `--flood gunner … juggernaut_bow_load=juggernaut`. |
 | To hang it | Add the id to `PRINTS` in `src/ui/pilotCardPosters.js` (and to `INK` when the ink is not its branch's). |
-| A room | `places.json`, `back-rooms.json`, `save-hall.json`. The references are two rooms that already hang: `assets/ui/generated/places/pit-bay.webp` and `wreck-dock.webp`. 1920 wide, WebP quality 84. |
-| A real ship as a print | `python tools/art/house-prints/gig_poster.py <cutout.png> <out.png> --ink "#FFB000"`. `refs/charge-sheet-poster.webp` is the finished look at half size. |
+| A room | `places.json`, `back-rooms.json`, `side-rooms.json`, `save-hall.json`. The references are two rooms that already hang: `assets/ui/generated/places/pit-bay.webp` and `wreck-dock.webp`. 1920 wide, WebP quality 84. |
+| A real ship as a print | `python tools/art/house-prints/gig_poster.py <cutout.png> <out.png> --ink "#FFB000"`. |
+| A ship dragging its ball of wrecks | `python tools/art/house-prints/gig_poster.py --haul ship_wasp*8,ship_drifter,ship_bastion --ship ship_kestrel <out.png>`. It is the picture of the game: the saved charge sheet (`refs/charge-sheet-poster.webp`, a big haul; `refs/charge-sheet-poster-three.webp`, three aboard) and the store use it. |
+| The store pictures | `python tools/art/house-prints/gig_poster.py --store <folder>` prints all seven sizes in half a minute (`refs/store.webp`). Run it again when a ship's picture changes. |
 
 Inks: gunner amber, bruiser coral red, rigger cyan, conjurer violet, juggernaut acid green, ghost steel blue, legendary
 tangerine. As words for the painter: "warm amber #F2B030", "hot coral red #FF6240", "electric cyan #3FCDE6", "violet

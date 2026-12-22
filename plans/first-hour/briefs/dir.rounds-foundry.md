@@ -1,6 +1,6 @@
 # Round sheets · the Foundry
 
-> **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. Round 2 is all fodder, Lancers debut in round 7, and the heaviest ship of a round arrives last, when ten are left.
+> **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. Round 2 is fodder and then one Corsair, round 3 ends with one Reaver, Lancers debut in round 7, and the heaviest ship of a round arrives last, when ten are left.
 
 **What the player gets.** Every Foundry round is a situation you could name to a friend: a setup you read in two
 seconds, one twist, and one clever way through. The game stamps the clever way in the breath, Kiln has three lines per
