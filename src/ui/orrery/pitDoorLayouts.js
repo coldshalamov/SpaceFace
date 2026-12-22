@@ -47,11 +47,11 @@ ${WIDE} {
   ${F} .sf-play-pick__step:hover { background:#f7b83d !important; border-color:#f7b83d !important; color:#110f0a !important; }
 
   /* the one thing to press */
-  ${F} .sf-play__go { height:clamp(66px, 9cqh, 96px) !important; margin:clamp(16px, 2.8cqh, 32px) 0 0 !important; justify-content:flex-start !important; gap:16px !important; padding:0 20px 0 40px !important;
+  ${F} .sf-play__go { height:clamp(72px, 9cqh, 96px) !important; margin:clamp(16px, 2.8cqh, 32px) 0 0 !important; justify-content:flex-start !important; gap:16px !important; padding:0 20px 0 40px !important;
     border-radius:0 !important; clip-path:polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px)) !important; }
   ${F} .sf-play__go-word { flex:1 1 auto !important; text-align:left !important; font:400 clamp(22px, 2.02cqw, 42px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; white-space:nowrap !important; }
   ${F} .sf-play__go .sf-play__key { flex:none !important; height:30px !important; font-size:clamp(14px, 0.92cqw, 19px) !important; }
-  ${F} .sf-play__go:focus-visible { outline:3px solid #f3ead6 !important; outline-offset:-7px !important; }
+  ${F} .sf-play__go:focus-visible { outline:3px solid #110f0a !important; outline-offset:-7px !important; }
   ${F} .sf-door-goal { margin:12px 0 0 !important; }
   ${F} .sf-door-goal__line { font-size:clamp(15px, 0.98cqw, 20px) !important; color:rgb(236 230 216 / .78) !important; }
   ${F} .sf-play__alt { margin-top:clamp(10px, 1.8cqh, 20px) !important; gap:26px !important; }
@@ -86,7 +86,7 @@ ${WIDE} {
 
   /* ── the deck: six gauges and the keys, on the dark plate along the bottom ── */
   ${F} .sf-play-ship__sheet { position:static !important; padding:0 !important; background:none !important; border:0 !important; box-shadow:none !important; pointer-events:none !important; }
-  ${F} .sf-play-ship__sheet-body { position:absolute !important; left:calc(var(--bay-gutter) + var(--bay-col) + 4.6cqw) !important; right:clamp(24px, 3cqw, 64px) !important; bottom:calc(var(--bay-foot) + 50px) !important; }
+  ${F} .sf-play-ship__sheet-body { position:absolute !important; left:calc(var(--bay-gutter) + var(--bay-col) + 4.6cqw) !important; right:clamp(24px, 3cqw, 64px) !important; bottom:var(--bay-foot) !important; }
   ${F} .sf-play-ship__sheet-body > :is(.sf-play-ship__hull, .sf-play-ship__role, .sf-play-ship__blurb) { display:none !important; }
   ${F} .sf-play-ship__sheet .sfs { margin:0 !important; padding:0 !important; }
   ${F} .sf-play-ship__sheet .sfs > :not(.sfs__stats) { display:none !important; }
@@ -97,22 +97,12 @@ ${WIDE} {
   ${F} .sf-play-ship__sheet .sfs__pip { height:8px !important; }
   ${F} .sf-play-ship__exotic { display:none !important; }
 
-  ${F} > .sf-play__powers { left:calc(var(--bay-gutter) + var(--bay-col) + 4.6cqw) !important; right:clamp(24px, 3cqw, 64px) !important; bottom:var(--bay-foot) !important; top:auto !important; max-height:none !important; overflow:visible !important;
-    padding:0 !important; background:none !important; border:0 !important; box-shadow:none !important; z-index:5 !important; }
-  ${F} .sf-play__powers-title { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; }
-  ${F} .sf-play__powers-list { display:flex !important; flex-wrap:nowrap !important; justify-content:space-between !important; gap:clamp(8px, 1.1cqw, 22px) !important; }
-  ${F} .sf-play__power { display:flex !important; align-items:center !important; gap:8px !important; }
-  ${F} .sf-play__power-line { display:none !important; }
-  ${F} .sf-play__power-key { min-width:30px !important; height:30px !important; padding:0 7px !important; font-size:clamp(14px, 0.92cqw, 19px) !important; background:rgb(8 10 13 / .8) !important; border:2px solid rgb(236 230 216 / .34) !important; border-radius:0 !important; box-shadow:none !important; }
-  ${F} .sf-play__power-name { font:700 clamp(15px, 0.98cqw, 20px)/1 var(--dp-face-read, "Instrument Sans"), sans-serif !important; color:#f3ead6 !important; white-space:nowrap !important; }
-  ${F} .sf-play__explain { position:relative !important; display:flex !important; align-items:center !important; gap:8px !important; margin:0 !important; padding:0 !important; background:none !important; border:0 !important; box-shadow:none !important; }
-  /* telekinesis explains itself on a plate above its key: on hover, on focus and when pressed */
-  ${F} .sf-play__explain > :is(.sf-play__grab, .sf-play__release, .sf-play__details) { position:absolute !important; left:0 !important; width:290px !important; box-sizing:border-box !important; padding:0 16px !important; background:#0b0e12 !important; color:#f3ead6 !important;
-    font:500 clamp(15px, 0.98cqw, 20px)/1.4 var(--dp-face-read, "Instrument Sans"), sans-serif !important; text-align:left !important; white-space:normal !important; opacity:0 !important; visibility:hidden !important; translate:0 6px !important; transition:opacity 140ms ease-out, translate 180ms ease-out !important; pointer-events:none !important; }
-  ${F} .sf-play__explain > .sf-play__grab { bottom:64px !important; padding-top:12px !important; border-top:4px solid #f7b83d !important; }
-  ${F} .sf-play__explain > .sf-play__release { bottom:42px !important; height:23px !important; padding-bottom:12px !important; }
-  ${F} .sf-play__explain:is(:hover, :focus-visible, [aria-expanded="true"]) > :is(.sf-play__grab, .sf-play__release) { opacity:1 !important; visibility:visible !important; translate:0 0 !important; }
-  ${F} .sf-play__explain[aria-expanded="true"] > .sf-play__details { opacity:1 !important; visibility:visible !important; translate:0 0 !important; bottom:102px !important; padding-top:12px !important; }
+  /* a pick with nothing to choose between is not drawn */
+  ${F} .sf-play-pick[hidden] { display:none !important; }
+  /* A first visit (no finished run): the ship stands on its cradle as part of the picture. No ship
+     names, no gauges, no picks and no More; the title, the line and Launch keep their place on the wall. */
+  ${F}[data-first="true"] :is(.sf-play__picks, .sf-play__more, .sf-play-ship__sheet-body),
+  ${F}[data-first="true"] .sf-play-ship .orr-turntable__row { display:none !important; }
 
   /* the Arena row already names the room, and a painting needs no ruler along its top edge */
   ${F} > .sf-play__room { display:none !important; }
@@ -138,7 +128,7 @@ ${WIDE} {
   /* Launch: the clamps let go, the ship goes down the rails and the wall slides away. The run is already
      loading behind it; nothing waits for this. */
   html:not(.sf-reduce-motion) ${F}.is-launching .sf-play-ship .orr-yard { animation:sf-bay-launch 620ms cubic-bezier(.6, 0, .9, .5) forwards; transform-origin:var(--bay-x) calc(var(--py) + .6 * var(--ph)); }
-  html:not(.sf-reduce-motion) ${F}.is-launching > :is(.sf-play__panel, .sf-play__powers, .sf-play__room) { animation:sf-bay-away 260ms ease-in forwards; }
+  html:not(.sf-reduce-motion) ${F}.is-launching > :is(.sf-play__panel, .sf-play__room) { animation:sf-bay-away 260ms ease-in forwards; }
   html:not(.sf-reduce-motion) ${F}.is-launching .sf-play-ship :is(.orr-turntable__row, .sf-play-ship__sheet-body) { opacity:0; }
 }
 @keyframes sf-bay-hover { 0%, 100% { translate:0 0; } 50% { translate:0 -7px; } }

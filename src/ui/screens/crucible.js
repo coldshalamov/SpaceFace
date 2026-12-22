@@ -36,6 +36,7 @@ import {
   lastSwarmDoorPick,
   rememberSwarmDoorPick,
   swarmDoorGunFor,
+  swarmDoorIsFirst,
   swarmOpeningGuns,
   swarmPlaySetup,
   swarmResumeSetup,
@@ -80,7 +81,6 @@ import { techDisplayName } from '../../data/tech.js';
 import { SURVIVAL_UNLOCK_CATALOG, SURVIVAL_FIRST_EIGHT_UNLOCKS } from '../../data/survivalUnlocks.js';
 import { createStationRow } from '../orrery/stopDial.js';
 import { createCruciblePreparation, createSwarmPlayFront } from '../orrery/cruciblePreparation.js';
-import { powerStripEntries } from '../powerRail.js';
 import { heldRankEntries } from '../pilotCards.js';
 import { pickBuildName, SWARM_BUILD_NAMES } from '../../data/swarmRanks.js';
 import { encodeSwarmCourse, decodeSwarmCourse } from '../../data/swarmQuickStart.js';
@@ -2661,7 +2661,9 @@ export const crucibleScreen = {
       const front = createSwarmPlayFront({
         root: rootEl,
         pitch: SWARM_FRONT_PITCH,
-        powers: () => powerStripEntries(ctx.state),
+        // A pilot with no finished run meets a picture, one line and Launch. Read on every paint,
+        // from the profile the door reloads on each visit, so the choices arrive after the first run.
+        first: () => swarmDoorIsFirst(doorProfile) && !askedForChoices.has(ctx.bus),
         art: () => swarmArenaArtUrl(arenaId) || kitUrl(MODE_TILE.swarm.replace(/\.png$/, '@2x.png')),
         roomName: () => (arenaDescriptions[arenaId] || [])[0] || '',
         // TRAITS-UI-1: the ship choice is the New Game yard ring and the six-bar sheet, offering
@@ -2727,7 +2729,8 @@ export const crucibleScreen = {
         const doorGoal = el('div', 'sf-door-goal');
         const paintDoorGoal = () => {
           try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
-          const lines = doorGoalLines(doorProfile, doorProfile && doorProfile.ladder);
+          // Nothing to chase is named until a run is in the book.
+          const lines = swarmDoorIsFirst(doorProfile) ? [] : doorGoalLines(doorProfile, doorProfile && doorProfile.ladder);
           doorGoal.textContent = '';
           doorGoal.hidden = !lines.length;
           for (const line of lines) doorGoal.appendChild(el('p', 'sf-door-goal__line', line));
@@ -4172,7 +4175,12 @@ export function buildShareBand(result, runRecord = null, { onRematch } = {}) {
   return band;
 }
 
+// A pilot who pressed a way back to the door from a results plate asked for its choices. A retired
+// first run files no record, so without this "Change ship" would open a door with no ship to change.
+const askedForChoices = new WeakSet();
+
 function leaveCrucibleResults(ctx, openHangar = false) {
+  if (openHangar) askedForChoices.add(ctx.bus);
   ctx.bus.emit('game:over:dismissed', {});
   ctx.bus.emit('game:exitToMenu', { source: 'crucible_results' });
   ctx.bus.emit('ui:closeAll', {});

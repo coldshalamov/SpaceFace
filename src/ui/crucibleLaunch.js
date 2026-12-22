@@ -385,6 +385,17 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   return true;
 }
 
+/**
+ * Whether the Swarm door is meeting this pilot for the first time: no run has been finished. It
+ * counts finished runs, never launches (`runsStarted` is not read), so a pilot whose first launch
+ * crashed still gets the simple door.
+ */
+export function swarmDoorIsFirst(profile) {
+  const lifetime = profile?.records?.lifetime;
+  const history = profile?.history;
+  return !lifetime?.runs && !lifetime?.deepestWave && !(Array.isArray(history) && history.length);
+}
+
 /** Runs this profile has launched (`crucible_meta.runsStarted`; 0 = a truly fresh pilot). */
 export function swarmRunsStarted(profile = null) {
   let meta = profile;

@@ -434,7 +434,7 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
   const section = make('section', `sf-play-ship${inline ? ' is-inline' : ''}`);
   section.setAttribute('aria-label', 'Choose your ship');
   const head = make('div', 'sf-play-ship__head');
-  head.append(make('p', 'sf-play-ship__kicker', 'Your ship'), make('p', 'sf-play-ship__hint', 'Spin the ring or pick a name.'));
+  head.append(make('p', 'sf-play-ship__kicker', 'Your ship'));
   const yard = make('div', 'sf-play-ship__yard');
   const anchor = make('div', 'sf-play-ship__stage');
   const hero = make('div', 'sf-play-ship__hero');
@@ -564,10 +564,13 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
  * step it for a mouse or a thumb, and only the chosen option is drawn. Up/Down walk between the
  * ship, the picks and PLAY. Enter is PLAY anywhere on the front (the screen's onKey owns it); Esc
  * leaves. The screen owns every value and the launch: this module draws and reports.
+ *
+ * `first()` true (no finished run yet) leaves a picture, the pitch, PLAY and Back: the choices are
+ * not drawn and take no focus, and PLAY flies the values the screen already holds.
  */
 export function createSwarmPlayFront({
   root, picks = [], pitch = '', onPlay = () => {}, onMore = () => {}, onBack = () => {},
-  resume = null, art = () => null, roomName = () => '', ship = null, powers = () => [],
+  resume = null, art = () => null, roomName = () => '', ship = null, first = () => false,
 } = {}) {
   const doc = root?.ownerDocument;
   if (!doc?.createElementNS || !root.querySelector) return null;
@@ -608,7 +611,9 @@ export function createSwarmPlayFront({
     rig = null;
     for (const child of front.children) child.inert = false;
     shipStage?.setActive?.(restore);
-    if (restore) trigger?.focus?.({ preventScroll: true });
+    // The gun may have changed while the Rig was open, so the button that opened it can be gone:
+    // hand focus to the row's chosen option as it stands now.
+    if (restore) trigger?.buttons.find(b => !b.hidden)?.focus?.({ preventScroll: true });
     trigger = null;
   }
   function showRig(row) {
@@ -623,7 +628,7 @@ export function createSwarmPlayFront({
     if (!rig) return;
     for (const child of children) child.inert = true;
     shipStage?.setActive?.(false);
-    trigger = row.buttons.find(b => !b.hidden);
+    trigger = row;
   }
 
   const rows = [];
@@ -706,72 +711,16 @@ export function createSwarmPlayFront({
   }
   paintResume(resume);
   panel.append(go, alt);
-  // Only the caps and copy change when the player switches devices. Keep the
-  // button (and its focus) in place while the pilot reads the longer version.
-  const powersPlate = make('aside', 'sf-play__powers');
-  powersPlate.setAttribute('aria-label', 'Your powers');
-  powersPlate.append(make('h2', 'sf-play__powers-title', 'Your powers'));
-  const powersList = make('ul', 'sf-play__powers-list');
-  powersPlate.appendChild(powersList);
-  const caps = new Map();
-  let explain = null, grab, release, details;
-  const entries = typeof powers === 'function' ? powers() : powers;
-  for (const entry of Array.isArray(entries) ? entries : []) {
-    const lead = entry.id === 'telekinesis';
-    const li = make('li', 'sf-play__power' + (lead ? ' sf-play__power--lead' : ''));
-    li.dataset.power = entry.id;
-    const key = make('kbd', 'sf-play__power-key', entry.key);
-    caps.set(entry.id, key);
-    if (lead) {
-      explain = make('button', 'sf-play__explain');
-      explain.setAttribute('aria-expanded', 'false');
-      grab = make('span', 'sf-play__grab');
-      release = make('span', 'sf-play__release');
-      details = make('span', 'sf-play__details');
-      details.hidden = true;
-      explain.append(key, make('strong', 'sf-play__power-name', entry.name), grab, release, details);
-      explain.addEventListener('click', () => {
-        details.hidden = !details.hidden;
-        explain.setAttribute('aria-expanded', String(!details.hidden));
-      });
-      li.appendChild(explain);
-    } else {
-      li.append(key, make('strong', 'sf-play__power-name', entry.name), make('span', 'sf-play__power-line', entry.line));
-    }
-    powersList.appendChild(li);
-  }
-  powersPlate.hidden = !caps.size;
+  // Only the key caps change when the player switches devices.
   function refreshControls() {
     const device = getPromptDevice(), pad = device === 'gamepad', touch = device === 'touch';
     playKey.textContent = pad ? gamepadGlyphForAction('accept') : touch ? 'Tap' : 'Enter';
     backKey.textContent = pad ? gamepadGlyphForAction('cancel') : touch ? '' : 'Esc';
     backKey.hidden = touch;
-    for (const entry of typeof powers === 'function' ? powers() : entries || []) {
-      const cap = caps.get(entry.id);
-      if (!cap) continue;
-      const lead = entry.id === 'telekinesis';
-      const action = entry.id === 'line' ? 'tether' : entry.id === 'plow' ? 'rig' : entry.id;
-      cap.textContent = pad ? gamepadGlyphForAction(action) || '—' : touch ? (lead ? '2 fingers' : 'Tap') : entry.key;
-      if (!lead) continue;
-      grab.textContent = pad ? 'Grab at the reticle.' : touch ? 'Drag a box on the gun side.' : 'Drag a box around targets.';
-      release.textContent = pad ? 'Aim and release ' + gamepadGlyphForAction('fire') + ' to throw.'
-        : touch ? 'Drag Fire and lift to throw.' : 'Left-drag and release to throw.';
-      details.textContent = touch || pad
-        ? 'Time slows while you aim. Boxed kill plates orbit as shields until you throw. Use Telekinesis again to cancel.'
-        : entry.line;
-    }
   }
   refreshControls();
   const offControls = onPromptControlsChanged(refreshControls);
-  front.append(artBox, shade, room, powersPlate, panel);
-  // The narrow and short layouts scroll the picks. Keep the throw with them.
-  const compact = doc.defaultView?.matchMedia?.('(max-width:640px), (orientation:landscape) and (max-height:600px)');
-  const seatPowers = () => {
-    if (compact?.matches) panel.insertBefore(powersPlate, go);
-    else if (powersPlate.parentNode !== front) front.insertBefore(powersPlate, panel);
-  };
-  seatPowers();
-  compact?.addEventListener?.('change', seatPowers);
+  front.append(artBox, shade, room, panel);
   root.appendChild(front);
   // The desktop door stands in the launch bay (pitDoorLayouts.js). A phone keeps its picture band and column.
   injectPitDoorLayouts(doc);
@@ -779,10 +728,12 @@ export function createSwarmPlayFront({
   const place = isPhone() ? null : seatPlace(front, 'pit-bay');
 
   // Up/Down walk the front's stops: the chosen ship, each pick's chosen option, PLAY, then the
-  // quiet keys.
-  const stops = () => [...(shipStage ? [shipStage.chosenButton()].filter(Boolean) : []),
-    ...rows.map((r) => r.buttons.find((b) => b.getAttribute('aria-checked') === 'true')), go,
-    ...alt.querySelectorAll('button'), explain].filter(Boolean);
+  // quiet keys. Only what is drawn is a stop.
+  let firstDoor = false;
+  const stops = () => [...(shipStage && !firstDoor ? [shipStage.chosenButton()] : []),
+    ...(firstDoor ? [] : rows.filter((r) => !r.group.hidden)
+      .map((r) => r.buttons.find((b) => b.getAttribute('aria-checked') === 'true'))), go,
+    ...[...alt.querySelectorAll('button')].filter((b) => !b.hidden)].filter(Boolean);
   front.addEventListener('keydown', (event) => {
     // Let each native button own its action. In particular Enter on a selector must
     // change that selection, not launch an unreviewed run.
@@ -848,13 +799,22 @@ export function createSwarmPlayFront({
       const chosen = options.find((o) => o.value === value) || options[0] || null;
       row.line.textContent = chosen?.line || '';
       if (chosen?.art) { row.thumb.src = chosen.art; row.thumb.hidden = false; } else { row.thumb.hidden = true; row.thumb.removeAttribute('src'); }
-      const single = options.length < 2;
-      row.prev.hidden = single; row.next.hidden = single;
-      row.group.classList.toggle('is-single', single);
+      // A pick with nothing to choose between is not drawn.
+      row.group.hidden = options.length < 2;
     }
     if (shipStage) shipStage.update();
     room.textContent = roomName();
     paintArt();
+    paintFirst();
+  }
+
+  /** A first door draws no choices. The ship ring stays on its cradle as scenery and takes no input. */
+  function paintFirst() {
+    firstDoor = !!first();
+    front.dataset.first = String(firstDoor);
+    for (const node of [list, room, more]) { node.hidden = firstDoor; node.inert = firstDoor; }
+    // The open Rig holds everything behind it inert; a repaint under it must not let the ring go.
+    if (shipStage) shipStage.el.inert = firstDoor || !!rig;
   }
 
   if (ship) {
@@ -893,8 +853,8 @@ export function createSwarmPlayFront({
     // Launch takes focus on arrival and when More returns, so the first Enter launches round 1;
     // Up reaches the ship and the picks, and each selector keeps its native Enter.
     focus(pick) {
-      const target = pick === 'ship' ? shipStage?.chosenButton()
-        : pick && rows.find(r => r.spec.id === pick)?.buttons.find(b => !b.hidden);
+      const target = firstDoor ? null : pick === 'ship' ? shipStage?.chosenButton()
+        : pick && rows.find(r => r.spec.id === pick && !r.group.hidden)?.buttons.find(b => !b.hidden);
       (target || go).focus?.({ preventScroll: !target });
     },
     get rigOpen() { return !!rig; },
@@ -907,7 +867,6 @@ export function createSwarmPlayFront({
     dispose() {
       closeRig(false);
       offControls();
-      compact?.removeEventListener?.('change', seatPowers);
       place?.dispose();
       shipStage?.dispose?.();
       shipStage = null;

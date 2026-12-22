@@ -103,32 +103,6 @@ ${PF} .sf-play__room { pointer-events:none; position:absolute; right:32px; botto
   color:rgb(255 255 255 / .84); background:var(--dp-fin-sheen), rgb(12 12 13 / .92); border:1px solid rgb(255 255 255 / .1);
   padding:8px 12px; border-radius:2px;
   box-shadow:var(--dp-fin-bevel), 0 6px 16px rgb(0 0 0 / .35); }
-/* THE POWER STRIP: an opaque plate on the floor of the key art, under the ship ring and clear of the
-   ship's sheet on the right and the room tag. Two columns; Telekinesis leads. */
-${PF} .sf-play__powers { position:absolute; left:calc(var(--sf-play-panel-width) + 32px); bottom:28px; right:max(380px, 22vw); box-sizing:border-box;
-  margin:0; padding:14px 16px 12px; border-radius:2px; max-height:40%; overflow:auto;
-  background:var(--dp-fin-sheen), rgb(12 12 13 / .94); border:1px solid rgb(255 255 255 / .1);
-  box-shadow:var(--dp-fin-bevel), 0 6px 16px rgb(0 0 0 / .35); }
-${PF} .sf-play__powers[hidden] { display:none !important; }
-${PF} .sf-play__powers-title { margin:0 0 8px; font:600 14px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none; color:var(--dp-lamp, #f2b950); }
-${PF} .sf-play__powers-list { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px 22px; }
-${PF} .sf-play__power { display:grid; grid-template-columns:52px minmax(0, 1fr); grid-template-areas:"key name" "key line"; column-gap:10px; row-gap:1px; align-items:center; }
-${PF} .sf-play__power-key { grid-area:key; justify-self:start; min-width:44px; height:28px; padding:0 8px; box-sizing:border-box; display:grid; place-items:center;
-  font:600 12px/1 var(--dp-face-code, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace); letter-spacing:0; color:#f4f5f7; white-space:nowrap;
-  background:var(--dp-fin-key-face), #1c1c1f; border:1px solid rgb(255 255 255 / .2); border-radius:2px; box-shadow:var(--dp-fin-key); }
-${PF} .sf-play__power-name { grid-area:name; font:700 14px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); color:#ffffff; }
-${PF} .sf-play__power-line { grid-area:line; font:400 12.5px/1.35 var(--dp-face-read, "Instrument Sans", sans-serif); color:#a3a6ad; }
-/* narrower or shorter windows: the plate keeps every key and name, and the sentence stays for Telekinesis only */
-@media (max-width:1560px), (max-height:760px) {
-  ${PF} .sf-play__powers { max-height:none; padding:10px 14px 8px; }
-  ${PF} .sf-play__powers-list { gap:6px 14px; }
-  ${PF} .sf-play__power { grid-template-columns:48px minmax(0, 1fr); grid-template-areas:"key name"; }
-  ${PF} .sf-play__power-line { display:none; }
-  ${PF} .sf-play__power--lead { grid-column:1 / -1; grid-template-areas:"key name" "key line"; }
-  ${PF} .sf-play__power--lead .sf-play__power-line { display:block; }
-}
-${PF} .sf-play__power--lead .sf-play__power-key { border-color:var(--dp-lamp, #f2b950); color:var(--dp-lamp-hot, #ffd98c); }
-${PF} .sf-play__power--lead .sf-play__power-name { color:var(--dp-lamp-hot, #ffd98c); }
 ${PF} .sf-play__kicker { margin:0 0 8px; font:600 14px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; text-transform:none; color:var(--dp-lamp, #f2b950); }
 ${PF} .sf-play__title { margin:0; font:800 56px/1 var(--dp-face-display, "Archivo", sans-serif); letter-spacing:-.02em;
@@ -146,6 +120,8 @@ ${PF} .sf-play-pick { display:grid; grid-template-columns:104px minmax(0, 1fr) 3
 ${PF} .sf-play-pick:hover { border-color:rgb(255 255 255 / .18); }
 ${PF} .sf-play-pick:focus-within { border-color:var(--dp-lamp, #f2b950);
   box-shadow:0 0 0 1px var(--dp-lamp, #f2b950), inset 0 1px 0 var(--dp-fin-hair-hi), 0 6px 18px rgb(0 0 0 / .38); }
+/* a pick with nothing to choose between is not drawn */
+${PF} .sf-play-pick[hidden] { display:none !important; }
 ${PF} .sf-play-pick__label { grid-area:label; font:500 13px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; text-transform:none; color:#9a9da4; }
 /* the steppers are keys a player can see they can press */
@@ -156,7 +132,6 @@ ${PF} .sf-play-pick__step:first-of-type { grid-area:prev; }
 ${PF} .sf-play-pick__step:last-of-type { grid-area:next; }
 ${PF} .sf-play-pick__step:hover { color:#ffffff; background:var(--dp-fin-key-face), #28282c; border-color:rgb(255 255 255 / .3); transform:translateY(-1px); }
 ${PF} .sf-play-pick__step:active { transform:translateY(1px); background:#303035; box-shadow:var(--dp-fin-key-down); }
-${PF} .sf-play-pick__step[hidden] { display:grid !important; visibility:hidden; }
 ${PF} .sf-play-pick__step svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.75;
   stroke-linecap:round; stroke-linejoin:round; }
 ${PF} .sf-play-pick__face { grid-area:face; display:flex; align-items:center; gap:8px; min-width:0; }
@@ -222,8 +197,6 @@ ${PF} .sf-play-ship { position:absolute; left:calc(var(--sf-play-panel-width) + 
 ${PF} .sf-play-ship__head { grid-area:head; display:flex; align-items:baseline; gap:14px; padding:0 2px; z-index:140; }
 ${PF} .sf-play-ship__kicker { margin:0; font:600 12px/1.3 var(--dp-face-label, "Archivo", sans-serif);
   letter-spacing:.18em; text-transform:uppercase; color:rgb(255 255 255 / .7); }
-${PF} .sf-play-ship__hint { margin:0; font:400 12px/1.35 var(--dp-face-read, "Instrument Sans", sans-serif);
-  letter-spacing:0; text-transform:none; color:#9a9da4; }
 ${PF} .sf-play-ship__yard { grid-area:yard; position:relative; align-self:stretch; min-height:0; height:100%; }
 /* Frame the turntable against the open air above the machinery on wide screens. */
 ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__yard { top:-22vh; }
@@ -315,12 +288,16 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} .sf-play-pick--sub { padding:6px 8px 6px 16px; }
   ${PF} .sf-play__go { margin-top:16px; height:48px; }
 }
+/* Launch is the one thing to press: 72px high wherever the window is wider than a phone's. The
+   landscape phone rules below keep their shorter key. */
+@media (min-width:641px) {
+  ${PF} .sf-play__go { flex:none; height:72px; }
+}
 /* phones: the art is a band across the top, the panel fills the rest and scrolls */
 @media (max-width:640px) {
   ${PF} .sf-play__art { bottom:auto; height:34%; }
   ${PF} .sf-play__img { object-position:50% 50%; }
   ${PF} .sf-play__room { display:none; }
-  ${PF} .sf-play__powers { display:none; }
   ${PF} .sf-play__panel { left:0; right:0; width:auto; top:auto; bottom:0; transform:none; padding:20px 16px 16px;
     max-height:calc(100% - 34%); border-right:0; border-top:1px solid rgb(255 255 255 / .1); }
   ${PF} .sf-play__title { font-size:44px; }
@@ -330,6 +307,8 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} .sf-play-pick__line { padding:0 4px 2px; }
   ${PF} .sf-play__back { margin-left:auto; }
   ${PF} :is(.sf-play__quiet-sub, .sf-play__key) { display:none; }
+  /* a first door's sheet is short: the picture runs down behind it */
+  ${PF}[data-first="true"] .sf-play__art { bottom:0; height:auto; }
 }
 /* Keep the original short-window desktop footer; touch follows the inline ship at any height. */
 @media (orientation:landscape) and (max-height:500px) {
@@ -341,13 +320,13 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
 }
 /* a short landscape window (an 844px-wide desktop window at 390px tall): the non-inline ship stage used to
    squeeze its yard and its 260px sheet side by side into the ~390px left beside the panel — names printed on
-   top of each other, the sheet's words cut at the screen edge, the powers plate shrunk to a sliver whose
-   title was severed by its own panel, and the room tag tangled with the exotic block. Short landscape stacks
-   the stage instead: head, a compact yard with its names, then the sheet full-width with two-column stats.
-   The powers plate and room tag stand down here (the portrait phone already hides both); the sheet keeps
-   hull, role and stats, and the exotic keeps its name — its one-line goal is the row that was clipped. */
+   top of each other, the sheet's words cut at the screen edge, and the room tag tangled with the exotic
+   block. Short landscape stacks the stage instead: head, a compact yard with its names, then the sheet
+   full-width with two-column stats. The room tag stands down here (the portrait phone already hides it);
+   the sheet keeps hull, role and stats, and the exotic keeps its name — its one-line goal is the row that
+   was clipped. */
 @media (orientation:landscape) and (max-height:600px) {
-  ${PF} .sf-play__powers, ${PF} .sf-play__room { display:none; }
+  ${PF} .sf-play__room { display:none; }
   ${PF} .sf-play-ship:not(.is-inline) { top:12px; bottom:12px; left:calc(var(--sf-play-panel-width) + 16px); right:16px;
     grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr) auto;
     grid-template-areas:"head" "yard" "sheet"; gap:6px 0; }
@@ -381,7 +360,6 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} .sf-play__panel .sf-play-pick { padding:4px 6px; column-gap:4px; }
   ${PF} .sf-play__panel .sf-play-pick__line { line-height:1.2; }
   ${PF} .sf-play__go { flex:none; height:44px; margin-top:8px; }
-  ${PF} .sf-play__panel .sf-play__powers { order:1; }
   ${PF} .sf-play__alt { margin-top:8px; order:2; }
 }
 /* the picks at a narrow panel: the 104px label column left the chosen face too narrow for long room and
@@ -394,20 +372,14 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} .sf-play-pick__opt { font-size:15px; }
 }
 
-${PF} .sf-play__power--lead { display:block; grid-column:1 / -1; }
-${PF} .sf-play__explain { width:100%; min-height:44px; display:grid; grid-template-columns:max-content minmax(0,1fr);
-  grid-template-areas:"key name" "key grab" "key release" "details details"; align-items:center; gap:1px 10px;
-  text-align:left; padding:2px 0; background:none; border:0; cursor:pointer; text-transform:none; letter-spacing:normal;
-  font:500 13px/1.25 var(--dp-face-read, "Instrument Sans", sans-serif); color:#e0e4eb; }
-${PF} .sf-play__explain:focus-visible { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:3px; }
-${PF} .sf-play__explain .sf-play__power-name::after { content:"  +"; }
-${PF} .sf-play__explain[aria-expanded="true"] .sf-play__power-name::after { content:"  −"; }
-${PF} .sf-play__grab { grid-area:grab; }
-${PF} .sf-play__release { grid-area:release; }
-${PF} .sf-play__details { grid-area:details; margin-top:6px; color:#bdc4d1; }
-${PF} .sf-play__panel .sf-play__powers:not([hidden]) { display:block; position:static; max-height:none; flex:none;
-  margin:6px 0 0; padding:6px 8px; }
-${PF} .sf-play__panel .sf-play__powers-title, ${PF} .sf-play__panel .sf-play__power:not(.sf-play__power--lead) { display:none; }
+/* A first visit (no finished run): the picture, the title, one line, Launch and Back. */
+${PF}[data-first="true"] :is(.sf-play__picks, .sf-play__room, .sf-play__more, .sf-play-ship) { display:none !important; }
+/* With the picks gone the words need only a corner: beside the picture the plate drops to the foot, and
+   the space the picks took is picture. */
+@media (min-width:641px) {
+  ${PF}[data-first="true"] .sf-play__panel { top:auto; border-top:1px solid rgb(255 255 255 / .1); }
+  ${PF}[data-first="true"] .sf-play__back { margin-left:0; }
+}
 
   html.sf-reduce-motion ${PF} .sf-play__img.is-on { animation:none; }
   html.sf-reduce-motion ${PF} :is(.sf-play__img, .sf-play-pick, .sf-play-pick__step, .sf-play-pick__opt, .sf-play__go, .sf-play__quiet) { transition:none; }
