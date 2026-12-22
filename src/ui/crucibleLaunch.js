@@ -21,7 +21,7 @@ import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { decodeSwarmCourse } from '../data/swarmQuickStart.js';
-import { loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine } from '../systems/survivalRecords.js';
+import { loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine, roundProgress } from '../systems/survivalRecords.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import { swarmArcadeSeedFor, swarmRoomFor } from '../data/swarmLadder.js';
@@ -398,6 +398,23 @@ export function swarmRunsStarted(profile = null) {
     ? meta.records.lifetime.runs : 0;
   const played = Array.isArray(meta.history) && meta.history.length ? 1 : 0;
   return Math.max(started, settled, played);
+}
+
+/**
+ * Which of a pilot's first three real runs the next Swarm launch is (1, 2 or 3), or 0 once they are
+ * spent. A real run is a settled one that reached round 2 outside practice, so a crash, a quit in
+ * round 1 or a restart does not use one up. Launches are not counted (swarmRunsStarted does that).
+ */
+export function newPilotRunNumber(profile) {
+  const history = Array.isArray(profile?.history) ? profile.history : [];
+  const real = history.filter((row) => row?.recordRules?.mode !== 'practice'
+    && roundProgress(row ?? {}).highestRoundEntered >= 2).length;
+  if (!real) {
+    // An old pilot whose history no longer shows it is not new: the lifetime records still do.
+    const lifetime = profile?.records?.lifetime;
+    if (lifetime?.deepestWave >= 2 || (lifetime?.runs > 0 && !history.length)) return 0;
+  }
+  return real < 3 ? real + 1 : 0;
 }
 
 /** One launched run, counted once, on the launch itself. Best-effort: a full disk never blocks a run. */

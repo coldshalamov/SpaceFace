@@ -497,7 +497,10 @@ export const runSession = {
       // Profile service marks stay in the ledger. Only hulls and the bank travel with a run.
       next.telemetry.hangar = { ...migrateHangar(profile?.hangar), ranks: {} };
       if (isSwarmRuleset(ruleset)) {
-        if (request?.newPilot === true) next.telemetry.newPilot = true;
+        // Which of a new pilot's first three runs this is, as the launch decided it (true is the
+        // first). Never worked out here: a begin request without it plays at full strength.
+        const newPilot = request?.newPilot === true ? 1 : request?.newPilot;
+        if (newPilot === 1 || newPilot === 2 || newPilot === 3) next.telemetry.newPilot = newPilot;
         if (zeroScrapOpening) next.telemetry.zeroScrapOpening = true;
         next.telemetry.swarmBankOrdinal = nextSwarmBankOrdinal(next.telemetry.hangar);
         const threats = normalizeThreatIds(request && request.threats)

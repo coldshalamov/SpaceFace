@@ -18,8 +18,15 @@ export const SWARM_FEEL_STAMP = 'swarmFeel';
 export const SWARM_FEEL_PROFILE = Object.freeze({
   version: SWARM_FEEL_VERSION,
 
+  // A pilot's first three real runs hit softer, a little less each time. One damage table per run:
+  // each entry is the share of damage taken in rounds 1 to 5; round 5 and after are full. The
+  // earlier shield recovery is the first run's alone.
   newPilot: Object.freeze({
-    damageTaken: Object.freeze([0.35, 0.55, 0.75, 0.9, 1]),
+    damageTaken: Object.freeze([
+      Object.freeze([0.35, 0.55, 0.75, 0.9, 1]),
+      Object.freeze([0.5, 0.65, 0.8, 0.95, 1]),
+      Object.freeze([0.7, 0.8, 0.9, 1, 1]),
+    ]),
     shieldRegenDelay: Object.freeze([0.7, 0.7, 0.85, 0.95, 1]),
   }),
 
@@ -232,12 +239,21 @@ export function swarmFeel(state) {
   return SWARM_FEEL_PROFILE;
 }
 
-/** Run-local, settled-profile ramp; missing stamps keep the existing combat law. */
+/**
+ * Run-local ramp for a pilot's first three real runs; missing stamps keep the existing combat law.
+ * run.telemetry.newPilot says which run this is: 1, 2 or 3. `true` is the first run, as older
+ * checkpoints and codes wrote it.
+ */
 export function newPilotSwarmScale(state, key) {
   const profile = swarmFeel(state);
   const run = state && state.run;
-  if (!profile || run.telemetry?.newPilot !== true) return 1;
-  const values = profile.newPilot[key];
+  if (!profile) return 1;
+  const stamp = run.telemetry?.newPilot;
+  const number = stamp === true ? 1 : stamp;
+  if (number !== 1 && number !== 2 && number !== 3) return 1;
+  let values = null;
+  if (key === 'damageTaken') values = profile.newPilot.damageTaken[number - 1];
+  else if (key === 'shieldRegenDelay' && number === 1) values = profile.newPilot.shieldRegenDelay;
   if (!values) return 1;
   const wave = Number.isInteger(run.wave) ? run.wave : 1;
   return values[Math.max(0, Math.min(values.length - 1, wave - 1))];
