@@ -253,6 +253,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'rig-swarm', screen: 'swarmPlay', rig: 'swarm', backdrop: 'world' },
   { id: 'crucible-draft', screen: 'crucibleDraft', backdrop: 'world' },
   { id: 'crucibleDraft', screen: 'crucibleDraft', backdrop: 'world' },
+  // the armory Review equipment opens before round 1: one free gun, nothing in the purse
+  { id: 'crucible-draft-opening', screen: 'crucibleDraft', backdrop: 'world', opening: true },
   { id: 'crucible-rearm', screen: 'crucibleDraft', backdrop: 'world', ruleset: 'scored' },
   { id: 'crucible-draft-kiln', screen: 'crucibleDraft', backdrop: 'world', kiln: true },
   // OVH-01b: the Pilot Tree cards over the between-round draft (a seeded hand; `pilot` picks which).

@@ -462,14 +462,15 @@ function benchOwnerBus(gameState) {
  * win both live); crucible-refit-swarm is the Swarm refit after round 10 (Extract live).
  * `?ruleset=` on the page URL still overrides the shot's ruleset.
  */
-function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fittings = null, spares = [] }) {
+function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fittings = null, spares = [], telemetry = null, bareHull = null }) {
   const starter = COMBAT_LAB_STARTER_PACKAGES.find((entry) => entry.id === 'ricochet_runner');
   const fitted = [];
   for (const slot of starter.loadout) fitted[slot.slotIndex] = slot.defId;
   for (const [slotIndex, defId] of Object.entries(fittings || {})) fitted[Number(slotIndex)] = defId;
   for (let i = 0; i < fitted.length; i++) if (!fitted[i]) fitted[i] = null;
-  gameState.player.ownedShips = [{ defId: starter.hullId, fittings: fitted }];
+  gameState.player.ownedShips = [bareHull ? { defId: bareHull, fittings: [] } : { defId: starter.hullId, fittings: fitted }];
   gameState.player.activeShipIndex = 0;
+  if (bareHull) gameState.player.combatProfile = 'crucible'; // what the free opening gun is offered to
   // Crucible launch grants the ephemeral run its arsenal before the armory opens.
   gameState.player.researchedNodes = TECH_NODES.map(node => node.id);
   gameState.player.moduleInventory = spares.map((defId, index) => ({ instanceId: 9100 + index, defId }));
@@ -481,6 +482,7 @@ function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fitt
   runOwner.begin({ kind: 'survival', ruleset, seed: 4242, arenaId: 'helios_core' });
   const run = gameState.run;
   Object.assign(run, { arenaId: 'helios_core', phase, wave, credits, score, xp: wave * 110 });
+  if (telemetry) run.telemetry = { ...(run.telemetry || {}), ...telemetry };
   gameState.run = run;
   const ownerBus = benchOwnerBus(gameState);
   const shipsOwner = Object.create(shipsSystem);
@@ -759,7 +761,9 @@ function seedCrucibleShot(screenId, shot) {
   }
   const ruleset = params.get('ruleset') || shot.ruleset || null;
   if (screenId === 'crucibleDraft') {
-    seedCrucibleRun(state, ruleset === 'scored'
+    seedCrucibleRun(state, shot.opening
+      ? { ruleset: 'swarm', phase: 'draft', wave: 0, credits: 0, score: 0, telemetry: { zeroScrapOpening: true }, bareHull: 'ship_kestrel' }
+      : ruleset === 'scored'
       ? { ruleset: 'scored', phase: 'draft', wave: 3, credits: 64, score: 1180 }
       : { ruleset: 'swarm', phase: 'draft', wave: 10, credits: 64, score: 1180 });
     // FX-R-GAP-BETWEEN-ROUND-PLATE: the armory carries Kiln's standing bet for the next round.
