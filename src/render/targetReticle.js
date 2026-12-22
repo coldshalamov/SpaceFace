@@ -32,7 +32,10 @@ import { presentedXZ } from './frameView.js';
 import { createFreePointer, FREE_POINTER, POINTER_INK } from './freePointer.js';
 import { createSightMarks } from './verbMarks.js';
 import { createMarksFade } from './frameMarks.js';
-import { PALETTE, SelectionSigil, SIGIL_CLASS, resolveSelectionSigil, sigilRadius } from './selectionSigil.js';
+import {
+  PALETTE, SelectionSigil, SIGIL_CLASS, SIGIL_OBJECT_SCALE, SIGIL_RADIUS_SCALE, resolveSelectionSigil,
+  sigilRadius,
+} from './selectionSigil.js';
 
 // The leash numbers live in one table beside the spring that uses them (src/ui/pointerLeash.js). The
 // input layer writes `state.render.pointerLeash = { x, y, max }` each frame: the offset of the pointer
@@ -472,7 +475,7 @@ export function createTargetReticle({
       const lp = render && render.pointerLeash;
       let lx = 0; let lz = 0;
       if (lp && Number.isFinite(lp.x) && Number.isFinite(lp.y)) { lx = lp.x * wpp; lz = lp.y * wpp; }
-      const cap = sigilRadius(lockRadius, lockKlass === SIGIL_CLASS.CARGO ? 2.4 : 3) * POINTER_LEASH.leanMaxRadii;
+      const cap = sigilRadius(lockRadius, lockKlass === SIGIL_CLASS.CARGO ? SIGIL_RADIUS_SCALE * SIGIL_OBJECT_SCALE : SIGIL_RADIUS_SCALE) * POINTER_LEASH.leanMaxRadii;
       const m = Math.hypot(lx, lz);
       if (m > cap && m > 1e-6) { lx *= cap / m; lz *= cap / m; }
       const f = reduced ? 1 : 1 - Math.exp(-step / POINTER_LEASH.followTauS);
@@ -482,7 +485,7 @@ export function createTargetReticle({
         // The stroke lands on the rim nearest to where it came from, on the body as drawn now.
         const dx = startX - sub.x; const dz = startZ - sub.z;
         const dist = Math.hypot(dx, dz);
-        const rim = Math.min(1, sigilRadius(lockRadius, lockKlass === SIGIL_CLASS.CARGO ? 2.4 : 3) * 0.93 / Math.max(dist, 1e-6));
+        const rim = Math.min(1, sigilRadius(lockRadius, lockKlass === SIGIL_CLASS.CARGO ? SIGIL_RADIUS_SCALE * SIGIL_OBJECT_SCALE : SIGIL_RADIUS_SCALE) * 0.93 / Math.max(dist, 1e-6));
         stroke.x = sub.x + dx * rim; stroke.z = sub.z + dz * rim;
         const e = easeOut(sweepT);
         cx = startX + (stroke.x - startX) * e;
