@@ -1,5 +1,9 @@
 {
   "assignments": [
+    {"id":"hit2-cellmates-core","scope":"foundation","direction":"Two people at one screen fly two ships chained to one iron ball through a Swarm run, joined with one held button at the door.","parts":["SIM-CELLMATES-PAD","SIM-CELLMATES-SHIP","SIM-CELLMATES-GUN","SIM-CELLMATES-ROPE","SIM-CELLMATES-BALL","FX-CELLMATES-IRON","PLAY-CELLMATES-IN-FRAME","SIM-CELLMATES-FIGHT","PLAY-CELLMATES-DOOR","FX-CELLMATES-TRIM"]},
+    {"id":"hit2-cellmates-night","scope":"foundation","direction":"Two real people play it for fifteen minutes and say whether they laughed; the answer keeps the mode or deletes it.","parts":["DIRECT-CELLMATES-NIGHT"]},
+    {"id":"hit2-cellmates-after","scope":"foundation","direction":"The shared run becomes a whole mode: picks in turn, a sheet that starts an argument, and Kiln speaking to you two.","parts":["PLAY-CELLMATES-PICKS","PLAY-CELLMATES-SHEET","CONTENT-CELLMATES-KILN"]},
+    {"id":"hit3-the-free-ten-as-one","scope":"foundation","direction":"The free ten rounds are played as one evening by a person who may change numbers, and then by five who owe us nothing.","parts":["DIRECT-THREE-RUNS-ONE-EVENING","DIRECT-FIVE-MORE-STRANGERS"]},
     {"id":"hit3-worth-saying-no","scope":"foundation","direction":"Between rounds you decide something that can cost you, and the bet is not the one you had last time.","parts":["CONTENT-KILN-BETS-STAKE"]},
     {"id":"hit3-worth-sending","scope":"foundation","direction":"What you save after a run shows the best thing you did, in the room you did it in, under the game's own face, and is one press away from a friend.","parts":["FX-REPLAY-SHOWS-THE-BURST","PLAY-SHEET-TO-CLIPBOARD","FX-OWN-FACE-IN"]},
     {"id":"hit3-somebody-hears","scope":"foundation","direction":"People who have never heard of the game see a haul go through a crowd, in their own language, months before it is on sale.","parts":["DIRECT-CLIP-A-WEEK","DIRECT-SWARM-CHINESE"]},
@@ -93058,6 +93062,784 @@
       ],
       "outcome": "Freight Drop, Static, Slipstream, Mutiny and Deposit show a painted emblem on their card like the others.",
       "brief": "plans/first-hour/briefs/dir.card-set.md"
+    },
+    {
+      "id": "DIRECT-THREE-RUNS-ONE-EVENING",
+      "board": "director",
+      "title": "The director plays the free ten rounds three times in one evening",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 38,
+      "seat": "director",
+      "budgetMin": 100,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "CONTENT-EVO-EARLY",
+        "CONTENT-HAUL-BRANCH-CARDS",
+        "CONTENT-KILN-BETS-STAKE",
+        "SIM-RUN-LUCK",
+        "PLAY-CHARGE-SHEET",
+        "PLAY-WALK-OR-STAY",
+        "SIM-HOUSE-BALL",
+        "FX-HAUL-BUILDS-THE-BAND"
+      ],
+      "files": [
+        "src/data/swarmCourseCast.js",
+        "src/data/pilotTree.js",
+        "src/data/swarmDrops.js",
+        "plans/first-hour/briefs/dir.hit-game.md"
+      ],
+      "tests": [
+        "test/night-x58.test.mjs",
+        "test/swarm-xp-ramp.test.mjs",
+        "test/deal-pivot.test.mjs",
+        "test/deal-reply.test.mjs"
+      ],
+      "player": "The second run feels like a different run, not the same one again.",
+      "design": "About eighty jobs go into these ten rounds one at a time, and until this one nobody has played them as one thing. The packaged build, sound on, House Rules, three runs back to back, one of them on a pad.\n1. After each run write six short lines: the build in three words; the biggest haul; the best ten seconds; the minute you were bored, if there was one; the sentence and what it was for; and whether you wanted another go.\n2. Then three questions, answered in one sentence each. Was run two different from run one because of something you chose? Did any two things on the glass talk over each other (a word, a freight line, a Kiln line, a card, a bet)? Did rounds six to nine feel like four rounds or one?\n3. One pass, one commit, numbers only: how often a card is dealt (src/data/pilotTree.js), what drops (src/data/swarmDrops.js), casts and budgets of rounds 6 to 9 (src/data/swarmCourseCast.js). No new card, enemy or rule. If two things talk over each other, the quieter one goes: say which, and write one short job for it.\n4. If the answer to \"wanted another go\" is no three times, tell the owner before anything is sent to the store.",
+      "check": "Eighteen lines and three answers in the receipt, two lines at the end of section 1 of the sheet, one commit of numbers: node scripts/test-kit/own-tree.mjs --own=src/data/swarmCourseCast.js,src/data/pilotTree.js,src/data/swarmDrops.js -- node --test test/swarm-course-cast.test.mjs test/swarm-ranked-cards.test.mjs, then npm run -s check:sim:quick through the same own-tree; name any replay that moves.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-THREE-RUNS-ONE-EVENING"
+      ],
+      "leadNotes": [
+        "Turnaround director, 21 December 2026: somebody plays the free ten rounds as a whole before the public does."
+      ],
+      "outcome": "The second run feels like a different run, not the same one again.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "DIRECT-FIVE-MORE-STRANGERS",
+      "board": "director",
+      "title": "Five new people get the free edition by link or zip, and nobody watches",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 39,
+      "seat": "director",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DIRECT-THREE-RUNS-ONE-EVENING",
+        "GATE-DEMO-BUILD",
+        "DIRECT-FIRST-STRANGERS"
+      ],
+      "files": [
+        "plans/first-hour/briefs/dir.hit-game.md"
+      ],
+      "tests": [],
+      "player": "What the public gets was already played by five people who owed us nothing.",
+      "design": "DIRECT-FIRST-STRANGERS asked whether the first ten minutes work. This asks whether anybody comes back, and whether anybody sends it to somebody.\n1. The owner sends the free edition to five people who have not seen the game, with one line: \"Play it as much or as little as you like. I will ask you three things on <the day after tomorrow>.\" Nobody watches and nobody reminds them.\n2. Two days later, the three things: How many times did you start it, and on how many days? What is the best thing that happened? Did you show it to anyone, or send anyone anything from it?\n3. The director writes five lines at the end of section 1 of the sheet. No name and nothing that identifies them.\n4. Two of five on a second day, without being asked, is a pass. Fewer: the place where most of them stopped goes to priority 1. If nobody showed it to anyone, read their answers to the second question and say which of them the game failed to save as a clip or a sheet; that is one job.\n5. No builder waits for this, and the first build can already be with Valve. It decides what is in the next one.\nNever invent an answer. The row stays open until five people have answered.",
+      "check": "Five lines with three answers each stand in section 1 of the sheet. No name, address or picture of a tester is in the repo.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-FIVE-MORE-STRANGERS"
+      ],
+      "leadNotes": [
+        "Turnaround director, 21 December 2026: somebody plays the free ten rounds as a whole before the public does."
+      ],
+      "outcome": "What the public gets was already played by five people who owed us nothing.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "SIM-CELLMATES-PAD",
+      "board": "engine",
+      "title": "A second pad is heard as a second pilot",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 50,
+      "seat": "astra-high",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DIRECT-FIRST-STRANGERS",
+        "DIRECT-THE-WHOLE-THIRTY",
+        "SIM-HAUL-STICK"
+      ],
+      "files": [
+        "src/data/cellmates.js",
+        "src/combat/cellmateState.js",
+        "src/systems/cellmateSeat.js",
+        "src/systems/cellmate.js",
+        "src/ui/crucibleLaunch.js",
+        "src/ui/sandbox/sandboxSetup.js",
+        "src/main.js",
+        "src/systems/runSession.js",
+        "src/systems/gamepad.js",
+        "src/systems/input.js",
+        "src/ui/input.js",
+        "src/sim/schedule.js",
+        "src/runtime/nodeSystemFactoryTable.js",
+        "src/runtime/workerSystemFactoryTable.js",
+        "test/helpers/cellmatesRuntime.mjs",
+        "test/cellmates-pad.test.mjs",
+        "test/schedule-order-parity.test.mjs",
+        "test/swarm-recovery.test.mjs"
+      ],
+      "tests": [
+        "test/schedule-order-parity.test.mjs",
+        "test/swarm-recovery.test.mjs",
+        "test/gamepad-single-poll.test.mjs",
+        "test/gamepad-lane-discrete-transitions.test.mjs",
+        "test/r2-d214-gamepad-lane.test.mjs",
+        "test/keyboard-keeps-helm-vs-pad.test.mjs",
+        "test/inf-098-gamepad-reconnect.test.mjs",
+        "test/nxi-004-pad-generation-bindings.test.mjs",
+        "test/run-session-fork.test.mjs",
+        "test/swarm-door-launch.test.mjs"
+      ],
+      "player": "Nothing to see yet: the game can tell the second pad on the sofa from the first, and stops if it goes flat.",
+      "design": "Two people, two pads (or one pad and a keyboard), two ships in one Swarm run. This job carries the choice from the launch into the run, keeps the second pad away from pilot one and turns it into flying orders. The ship comes in SIM-CELLMATES-SHIP, the door last, in PLAY-CELLMATES-DOOR.\nThe rule of the whole mode: a run is a Cellmates run when state.run.telemetry.cellmate exists, and only then. In any other run nothing here runs, nothing is written, no event is sent and no number changes. In a file that the mode shares with the rest of the game, write only a call to a function from a cellmate file; the thinking lives in the cellmate files, so one job can take the mode out again.\nstate.playerId is pilot one everywhere, for ever. The cellmate is a second ship, never a second player: do not add a player record, a second state.input or a second state.player.\n1. New src/data/cellmates.js, no imports, the home of the mode's numbers and words: export const CELLMATES = Object.freeze({ name: \"Cellmates\", line: \"Two ships. One sentence.\", holdS: 0.5 }). Later jobs add to it.\n2. New src/combat/cellmateState.js, reads only. cellmateMark(state): state.run.telemetry.cellmate when state.run.kind is \"survival\", its ruleset is \"swarm\" and its phase is not \"inactive\"; otherwise null. So the mark outlives the end of a run: the results still read it and \"Keep Going\" still has two ships. It goes with the next run, a new game or the title. isCellmate(entity): entity?.data?.cellmate === true. cellmateShip(state): null without a mark; otherwise the living entity state.cellmate.shipId names; on the page, which has no state.cellmate, the one living ship in entityIndexLane(state, \"shipLike\") || state.entityList (src/core/entityIndexRead.js) that isCellmate, looked up once a tick and kept in a WeakMap keyed by state.\n3. The mark is { hullId, padIndex, padId }, plain values. It travels as swarmThreats does, field for field. src/ui/crucibleLaunch.js: requestCrucibleRun takes setup.cellmate off launchSetup before the closed-schema check, keeps a copy on lastSetup (so Again and Retry start a shared run) and passes it in the extras; crucibleLaunchConfig hands it on. src/ui/sandbox/sandboxSetup.js: buildSandboxLaunchConfig copies it when it is an object with a string hullId, gameNewOptionsForSandboxConfig lists it by name in crucibleSetup, applySandboxSetup puts it on the run:beginRequested of a Swarm run. src/main.js, which starts a run again after its worker crashed: both answers of workerRecoveryCheckpoint carry it (startingSwarm.cellmate, run.telemetry?.cellmate) and requestSwarmWorkerRestart passes it on. It never goes into a share code.\n4. src/systems/runSession.js, begin, in the Swarm block that sets swarmStake and threats: when the request has a cellmate whose hullId is in SHIPS, and the run is no practice, daily, weekly or ghost race (request.practice, dailyDateKey, weeklyMutatorId, ghostHash), write next.telemetry.cellmate. Otherwise do not write the key at all, not even null. A resumed run brings its telemetry back whole. No saved shape changes: no migration.\n5. New src/systems/cellmateSeat.js: createCellmateSeat() returns { pad: null, index: -1, id: \"\", offer: null, take(gp, pads, state), takeEdge(button), takeLost() }. It imports only src/combat/cellmateState.js, because gamepad.js imports it. take decides who owns which pad. With no mark and no offer it returns the very array it was given and does nothing. Otherwise it finds the cellmate's pad: the connected pad at padIndex with the id padId; else a connected pad with that id that is not gp._active?.index; else any connected pad that is not. If gp holds that pad, gp lets go without the lost-pad path: gp._active = null, gp.connected = false, gp._resetState(). It returns one reused array, the same pads with that entry null, and keeps the raw pad in seat.pad. It notes every button that went down (pressed, or a value above 0.5) until takeEdge(button) asks. takeLost() answers true once when the pad was there and is gone, or when a marked run had no second pad at its first sample; it waits until asked, because the page draws less often than pads are sampled.\n6. src/systems/gamepad.js: export STD, the button numbers by name. createGamepad makes one seat, gp.mateSeat. In _tickSample padList becomes this.mateSeat.take(this, enabled ? snapshot.pads : [], live). Nothing else in that file: _tickSample runs for every queued sample, so a tap between two ticks is seen, and page and worker each have a reducer.\n7. readCellmatePad(state, ship, seat, host), in src/systems/cellmate.js: the second pad's orders, made as the two twin-stick blocks in update of src/systems/input.js make pilot one's (padScheme === \"twinstick\" for the left stick, \"Twin-stick steering\" for the right). Export what is private there: stickWorldDirection, HELM_DEADBAND, HELM_SOFT_ANGLE, BRAKE_SOFT_SPEED. Always twin-stick, with pilot one's pad settings (state.settings.controls.gamepad: deadzone, deadzoneRight, invertY, curve, sensitivityFly, sensitivityAim) through applyRadialDeadzone and shapePadVector. The left stick gives moveZ, moveX and breakStickX; the right one aimAngle, turnIntent and turnIntentFromAim; at rest aimAngle keeps its last value (at first the ship's rot), turnIntent is 0 and turnIntentFromAim false. The buttons are the ones resolveGamepadBindings gives for fire, massline, boost, brake and shove, looked up in STD; a chord such as \"l1+x\" is skipped. As shipped: RT, LT, RB, left stick in, B. fire, boost and brake are held; ropeTap and shoveTap are takeEdge. A held brake pushes against the ship's own velocity as that block does. No ship: a neutral order.\n8. New src/systems/cellmate.js, the only writer of state.cellmate, defined non-enumerable like state.haul so it is never saved, hashed or sent: { shipId: null, shipGen: null, intent }. Its update returns at once when cellmateMark(state) is null, after clearing state.cellmate if there is one. Otherwise intent comes from readCellmatePad(state, cellmateShip(state), this.ctx.gamepad.mateSeat, this). While pilot one may not fly (shouldNeutralizeFlightInput, src/data/inputCapturePredicates.js, asked as input.js asks it), when he is dead, or without a pad, the order is neutral.\n9. src/sim/schedule.js: straight after heroManeuvers add system(2985, \"cellmate\", table(SWARM), { events: SWARM, cap: RUN }) (the nearest free number below it if 2985 is taken), and to ORDER_CONSTRAINT [\"input\", \"cellmate\", \"second pad\"] and [\"cellmate\", \"flightSlot\", \"second helm\"]. Run node scripts/generate-system-bindings.mjs and keep the files it changes. Put the new Swarm hash in test/schedule-order-parity.test.mjs; its flight hash must not move.\n10. src/ui/input.js, tick, straight after the padLost block: if (gp.mateSeat.takeLost() && pauseForLostGamepad()) return. Under it, in a shared run, the same with gp.mateSeat.takeEdge(STD.menu): his Start pauses. The pause screen is pilot one's to work.\nMust not change: how one pad is chosen today, and the lost-pad pause for pilot one.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/cellmates.js,src/combat/cellmateState.js,src/systems/cellmateSeat.js,src/systems/cellmate.js,src/ui/crucibleLaunch.js,src/ui/sandbox/sandboxSetup.js,src/main.js,src/systems/runSession.js,src/systems/gamepad.js,src/systems/input.js,src/ui/input.js,src/sim/schedule.js,src/runtime/nodeSystemFactoryTable.js,src/runtime/workerSystemFactoryTable.js,test/helpers/cellmatesRuntime.mjs,test/cellmates-pad.test.mjs,test/schedule-order-parity.test.mjs,test/swarm-recovery.test.mjs -- node --test test/cellmates-pad.test.mjs test/schedule-order-parity.test.mjs test/swarm-recovery.test.mjs test/gamepad-single-poll.test.mjs test/gamepad-lane-discrete-transitions.test.mjs test/r2-d214-gamepad-lane.test.mjs test/keyboard-keeps-helm-vs-pad.test.mjs test/inf-098-gamepad-reconnect.test.mjs test/nxi-004-pad-generation-bindings.test.mjs test/run-session-fork.test.mjs test/swarm-door-launch.test.mjs\ntest/helpers/cellmatesRuntime.mjs exports bootCellmates({ seed, hullId, startWave, fittings, mateHullId = \"ship_kestrel\" }), the boot every later Cellmates test uses. It copies bootFoundrySwarm (test/helpers/foundryHallRuntime.mjs), which itself does not change, and returns what that returns, with three differences: run:beginRequested carries cellmate { hullId: mateHullId, padIndex: 1, padId: \"Pad B\" }; the input system stays live; pilot one's fittings can be given. It also returns padFrame({ one, two }), each { axes: [lx, ly, rx, ry], buttons: [the pressed button numbers] } or null for no pad. padFrame builds two pads as snapshotGamepads (src/core/gamepadFrame.js) does, with ids \"Pad A\" and \"Pad B\", and calls the input system's ingestLaneDomEvent({ type: \"gamepadFrame\", frame: { pads }, promptDevice, edge: true }): that is what the page's command becomes in the worker.\ntest/cellmates-pad.test.mjs, always through padFrame and never by setting the order by hand: with two pads the left stick of pad 1 moves state.cellmate.intent and leaves state.input.moveX and moveZ at 0, and pad 0 the other way round; a Rope trigger that goes down and up between two ticks is still one ropeTap; B is one shoveTap and X is none; with Shove bound to X it is the other way round; pilot one on the keyboard with one pad: the pad never becomes pilot one's; the pad goes: takeLost answers once, the order is neutral, and pilot one keeps his own; a request without the field leaves no key \"cellmate\" in telemetry and no state.cellmate; a practice, a daily, a weekly and a ghost race drop it; requestCrucibleRun with the field and then buildSwarmAgainRequest carries it again; telemetry given back by a resume still has it; after run:ended the mark is still there, and after a new single run it is not. In the page reducer the same two pads: the second never moves the first's helmGestureEdge. test/swarm-recovery.test.mjs, one new case: a shared run whose worker crashed asks for a shared run, both while it was starting and in flight.\nThis job must not move any replay: in a run with no second pad the game is exactly what it was. npm run -s check:sim:quick, then node scripts/test-kit/own-tree.mjs --own=src/data/cellmates.js,src/combat/cellmateState.js,src/systems/cellmateSeat.js,src/systems/cellmate.js,src/ui/crucibleLaunch.js,src/ui/sandbox/sandboxSetup.js,src/main.js,src/systems/runSession.js,src/systems/gamepad.js,src/systems/input.js,src/ui/input.js,src/sim/schedule.js,src/runtime/nodeSystemFactoryTable.js,src/runtime/workerSystemFactoryTable.js,test/helpers/cellmatesRuntime.mjs,test/cellmates-pad.test.mjs,test/schedule-order-parity.test.mjs,test/swarm-recovery.test.mjs -- node scripts/engine/behaviour-lock.mjs check. If a replay moves that did not move before your files, it is a bug in this job: write down its name and stop. Never record.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-CELLMATES-PAD"
+      ],
+      "leadNotes": [],
+      "outcome": "Nothing to see yet: the game can tell the second pad on the sofa from the first, and stops if it goes flat.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "SIM-CELLMATES-SHIP",
+      "board": "engine",
+      "title": "The cellmate flies a second ship, and there is one hull between you",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 50,
+      "seat": "astra-high",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "SIM-CELLMATES-PAD",
+        "SIM-HAUL-HITS",
+        "SIM-HAUL-KNOCKS"
+      ],
+      "files": [
+        "src/data/cellmates.js",
+        "src/combat/cellmateState.js",
+        "src/systems/cellmate.js",
+        "src/combat/cellmateHull.js",
+        "src/combat/damage.js",
+        "src/systems/collisionConsequences.js",
+        "src/systems/survivalArena.js",
+        "src/core/physics.js",
+        "src/systems/flightV3.js",
+        "test/cellmates-ship.test.mjs"
+      ],
+      "tests": [
+        "test/flight-governed-reverse.test.mjs",
+        "test/flight-dormant-skip.test.mjs",
+        "test/swing-01-held-vs-thrown.test.mjs",
+        "test/throw-01-held-body-is-the-hammer.test.mjs",
+        "test/foundry-press-trap.test.mjs"
+      ],
+      "player": "A second ship flies beside yours from the second pad, as sharp as your own. It can never be destroyed; every hit on it comes off your hull at a little over half size.",
+      "design": "The rule of the whole mode: a run is a Cellmates run when state.run.telemetry.cellmate exists, and only then. In any other run nothing here runs, nothing is written, no event is sent and no number changes. In a file that the mode shares with the rest of the game, write only a call to a function from a cellmate file; the thinking lives in the cellmate files, so one job can take the mode out again.\nstate.playerId is pilot one everywhere, for ever. The cellmate is a second ship, never a second player: do not add a player record, a second state.input or a second state.player.\n1. src/data/cellmates.js, add: beside: 120, hullShare: 0.6, blastTicks: 10, jumpWU: 200.\n2. The ship. src/systems/cellmate.js, _ensureShip(state): in a marked run, in flight, with pilot one alive and no living cellmate ship, build makeShipEntitySpec(mark.hullId, { team: player.team, factionId: player.factionId, fittings: [], ai: null, rot: player.rot, pos: 120 WU from pilot one along world -x, which is the right of the screen }) (src/systems/ships.js), set data.cellmate = true, data.intent to the order in state.cellmate, bounty 0 and an empty loot, call resolveClearSpawnPos(state, spec) (src/systems/spawnClearance.js, as src/systems/wingmen.js does), spawn it with helpers.spawnEntity and keep its id and occupantGeneration. No isWingman, no runCohort, no ai: the round never counts it and no AI roster takes it. It runs every tick, so a ship lost for any reason is back on the next one. Each tick data.intent is the current order.\n3. Moves with the run. When pilot one's position changes by more than jumpWU in one tick (a room opening seats him elsewhere) move the cellmate by the same amount, the way relocateSwarmStraggler in src/systems/survivalWave.js moves a ship (pos, prevPos, velocity 0, flags.noInterp; it is private there, copy its writes). When the mark goes, remove the ship with helpers.removeEntity and clear state.cellmate. The end of a run is not that moment: he stays, with a neutral order.\n4. src/systems/flightV3.js, so it flies like pilot one's ship and not like an AI. npcFlightHelmOwner: its first line returns \"intent\" for a cellmate, before the fighter-cast row, which would answer \"none\" for a roped ship: pilot one may rope him, and he keeps his helm. In _stepCraft: const handFlown = isPlayer || isCellmate(entity). handFlown takes the place of isPlayer in exactly these: applyFeelEnvelope, the three uses in normalizeCraftInput (the turn made from aimAngle, the NPC input slew, aimSteered: give that function the flag as a last argument), manualReverse, and the break roll (stepBreakRoll with its own order's breakStickX, then the same queuePhysicsImpulse and breakHomingLocks). velocityVectoring and unvectoredCruiseSteering are set for him as the isPlayer block sets them, where \"a line is up\" is !!state.cellmate?.rope. His boost is a held burn as an NPC's is: no meter and no dash, because those live in fields of pilot one's own (_stepPlayerBoost, _triggerDash). Everything that reads state.player, the autopilot, the race grid, the saucer or the orbit help stays isPlayer only.\n5. One hull. New src/combat/cellmateHull.js, interceptCellmateDamage(state, input): returns the input untouched when there is no mark. For a hit on the cellmate's ship it first gives any impulse in the packet to his own body with deliverPhysicalImpulseDetailed (src/combat/physicalEffects.js), then returns null when the attacker is on team 0 or when the same blast has already been counted; otherwise the same input aimed at state.playerId, every damage channel times 0.6, no impulse and no status effects. Shield and hull are pilot one's, so his shield takes it first as always. The same blast: a hit is a blast when packet.flags.splash is true, packet.source.kind is \"weapon_splash\" or origin.kind is \"bomb\". In a marked run this function also looks at the blasts that hit pilot one. A blast is dropped (null) when, within the last 10 ticks, the OTHER ship took one from the same attackerId with the same origin kind and id; that earlier hit is then used up and can swallow no second one. Everything that is not a blast (bullets, beams, a vent) always counts, on both ships. The last hits are kept in a small list in a WeakMap keyed by state. When a hit is passed on emit cellmate:hit { tick, attackerId } with state.tick, just before returning.\n6. src/combat/damage.js, routeDamage, straight after input = interceptTowjawDamage(state, input) and before the block that stamps the generation of a target that changed (that block stamps pilot one's for you): const kept = interceptCellmateDamage(state, input); if it is null return rejected(\"cellmate\", input, normalizeDamagePacket(input.packet, catalog.damageModel.channelOrder)); else input = kept. The cellmate's own hull and shield are never reduced by anything.\n7. Knocks cost nothing. src/systems/collisionConsequences.js, _resolveTarget: if (isCellmate(target)) return, as its first line, for walls, ships, rocks and above all for the haul: two ships on one ball will be hit by it all the time. src/systems/survivalArena.js, _crushBody: the same after its first line. By decision the press shoves him and does not hurt him; left alone it would also announce a crushed enemy every time. The knock itself comes from the solver and stays: it is the fun.\n8. Shots pass between friends. src/core/physics.js, _bestProjectileTarget: skip a candidate for which isCellmate is true when the shot is on his team (proj.data?.attackSource?.team ?? proj.team). Pilot one's shots and his own fly through both ships.\nWhat stays pilot one's: chips and Scrap fly to pilot one only, and enemies still aim at pilot one until SIM-CELLMATES-FIGHT.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/cellmates.js,src/combat/cellmateState.js,src/systems/cellmate.js,src/combat/cellmateHull.js,src/combat/damage.js,src/systems/collisionConsequences.js,src/systems/survivalArena.js,src/core/physics.js,src/systems/flightV3.js,test/cellmates-ship.test.mjs -- node --test test/cellmates-ship.test.mjs test/flight-governed-reverse.test.mjs test/flight-dormant-skip.test.mjs test/swing-01-held-vs-thrown.test.mjs test/throw-01-held-body-is-the-hammer.test.mjs test/foundry-press-trap.test.mjs\ntest/cellmates-ship.test.mjs, on bootCellmates with real pad frames: the ship stands 120 WU to the right of pilot one, clear of every solid, and is not in the round's count; both in the same hull with no fittings, the same stick held for one second without boost gives the same speed and the same turn, within 3 percent; a double flick rolls it once; an enemy shot into it takes 0.6 of what the same shot takes from pilot one, off his shield while that is up and off his hull when it is down, and its own hull has not moved; one bomb that reaches both ships is one hit, two bombs 11 ticks apart are two; two bullets of one gun 3 ticks apart, one on each ship, are two; a beam held on pilot one for a second does what it does in a run on his own; a 40-mass body driven into it at 120 WU/s costs nothing and does push it; the start press closing on it moves it, costs nothing and sends no combat:crushed; its hull set to 1 and a hit of 500 leave it flying; pilot one's shot goes through it into a Wasp behind; pilot one ropes it and it still answers its stick; pilot one moved 2,000 WU in one tick has it beside him on the next; pilot one's death ends the run as ever; after run:ended it is still there and does not answer its stick, and the next single run has no second ship.\nThis job must not move any replay: in a run with no second pad the game is exactly what it was. npm run -s check:sim:quick, then node scripts/test-kit/own-tree.mjs --own=src/data/cellmates.js,src/combat/cellmateState.js,src/systems/cellmate.js,src/combat/cellmateHull.js,src/combat/damage.js,src/systems/collisionConsequences.js,src/systems/survivalArena.js,src/core/physics.js,src/systems/flightV3.js,test/cellmates-ship.test.mjs -- node scripts/engine/behaviour-lock.mjs check. If a replay moves that did not move before your files, it is a bug in this job: write down its name and stop. Never record.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-CELLMATES-SHIP"
+      ],
+      "leadNotes": [],
+      "outcome": "A second ship flies beside yours from the second pad, as sharp as your own. It can never be destroyed; every hit on it comes off your hull at a little over half size.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "SIM-CELLMATES-GUN",
+      "board": "engine",
+      "title": "The cellmate shoots the same gun and has one Shove",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 50,
+      "seat": "astra-high",
+      "budgetMin": 100,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "SIM-CELLMATES-SHIP"
+      ],
+      "files": [
+        "src/systems/cellmateGun.js",
+        "src/data/cellmates.js",
+        "src/systems/cellmate.js",
+        "src/systems/weapons.js",
+        "src/systems/fields.js",
+        "src/render/shipMicroMotion.js",
+        "src/systems/gamepad.js",
+        "test/cellmates-gun.test.mjs"
+      ],
+      "tests": [
+        "test/starter-weapon-runtime.test.mjs",
+        "test/sf10-physics-weapons.test.mjs",
+        "test/fields-idle-quiet-latch.test.mjs",
+        "test/pq147-01-fields-for-everyone.test.mjs",
+        "test/sim-worker-weapon-vfx.test.mjs"
+      ],
+      "player": "The second ship fires the gun you picked, with every card you have, and B on its pad pushes everything away from it. That includes you.",
+      "design": "The rule of the whole mode: a run is a Cellmates run when state.run.telemetry.cellmate exists, and only then. In any other run nothing here runs, nothing is written, no event is sent and no number changes. In a file that the mode shares with the rest of the game, write only a call to a function from a cellmate file; the thinking lives in the cellmate files, so one job can take the mode out again.\nstate.playerId is pilot one everywhere, for ever. The cellmate is a second ship, never a second player: do not add a player record, a second state.input or a second state.player.\n1. The gun. About every card and every credit in src/systems/weapons.js asks whether the shooter's id is state.playerId. So the cellmate's gun is fired as pilot one's, from another place. New src/systems/cellmateGun.js, cellmateBattery(state, player, mate): one reused view object, never put into state.entities, with pilot one's id, occupantGeneration, team, factionId, flags, cap and derived numbers, and the cellmate's pos, vel, rot, radius, type and alive; view.hullBody is the cellmate's real entity. view.data is an object whose prototype is pilot one's data, with its own weapons list: a shallow copy of each of pilot one's mounts with its own _cooldown 0 and no lock. Make the list again whenever pilot one's data.weapons is another array or a defId or slot in it has changed.\n2. src/systems/weapons.js. New method _serviceCellmate(dt, state), called right after pilot one's own _serviceShip in update, and at the end of the player block in _runWeaponsNpcQuietIdle, outside the test there that asks whether pilot one is firing or has a target. It returns at once without a cellmate ship. It runs advancePlayerCooldown for each mount of the view, then _serviceShip(view, order.fire, true, dt, state, order.aimAngle, null, null). The loop over the other ships in update, and the one in _tickWeapons, skip a ship for which isCellmate is true.\n3. Four places in weapons.js read something that belongs to pilot one's own hands. (a) freeAimPoint(state.input), in the projectile service and in the beam service: not for the view, which aims along its own stick. (b) The recoil deliverPhysicalImpulseDetailed(state, e, ...), both places: the body is e.hullBody || e. (c) The beam key made of the owner id and slotIndex: add 100 to the slot of the view's mounts, in the key and in hardpointIdx, so two beams do not share one. (d) state.player.gunTargetId, _tetherFireSolution and the auto-aim stay pilot one's.\n4. The shot says who really fired it, but only when it was the cellmate: combat:fire gets firedById, the id of his ship, when the shooter has a hullBody. The payload objects come from a pool (acquireFireGunEmitPayload, acquireFireBeamEmitPayload), so delete the key straight after the emit, or pilot one's next shot carries it. Pilot one's shots never have the key. src/render/shipMicroMotion.js onFire: the hull that kicks is payload.firedById ?? payload.ownerId. src/systems/gamepad.js weaponFireHaptic: a shot with firedById does not shake pilot one's pad. The muzzle flash and the sound already use the origin in the event.\n5. Shove. src/systems/fields.js: _deployRadial already takes a centre and a free cast. New method cellmateShove(mate), beside deployOneOffShove: calls _deployRadial(state, rt, \"repulsor\", { center: { x, z of the cellmate }, free: true, excludeId: mate.id }) and returns { fieldId, radius } of the field it made, or null. In _deployRadial opts.excludeId, when given, takes the place of pilot one's id in the field's exclude filter, and is part of the field's id so two casts in one tick do not share one. The owner stays pilot one: his cards make it bigger and its kills are his. So the cellmate's Shove throws pilot one about, and pilot one's throws the cellmate about. Leave that in. The fields:deployed event of such a cast gets one more key, byId: mate.id; no other cast has the key.\n6. src/systems/cellmate.js: on shoveTap, when its own clock (state.cellmate.shoveReadyAt) has passed, call registry.get(\"fields\").cellmateShove(ship) and set the clock to the cooldown pilot one's Shove has at that moment. Take that number (deployCooldownS) out of _deployRadial as one small function, shoveCooldownS(state), and use it in both places. Too early: nothing happens and nothing is said. A cast emits cellmate:shove { by: \"mate\", hitOther } where hitOther is true when pilot one is within that radius of the cellmate.\nNot his, by decision: telekinesis, Pull, Pin, Bomb, Plow, aim help. The gun view has no missile lock of its own, so a gun that needs a lock follows pilot one's lock.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/cellmateGun.js,src/data/cellmates.js,src/systems/cellmate.js,src/systems/weapons.js,src/systems/fields.js,src/render/shipMicroMotion.js,src/systems/gamepad.js,test/cellmates-gun.test.mjs -- node --test test/cellmates-gun.test.mjs test/starter-weapon-runtime.test.mjs test/sf10-physics-weapons.test.mjs test/fields-idle-quiet-latch.test.mjs test/pq147-01-fields-for-everyone.test.mjs test/sim-worker-weapon-vfx.test.mjs\ntest/cellmates-gun.test.mjs, on bootCellmates, with the trigger of pad 1: shots leave the cellmate's ship along his stick at pilot one's rate, while pilot one with his trigger up and nothing locked fires nothing; both held fire twice as many as one; with the card gunner_plus_shot taken by the live run:pilotCardRequested both ships fire the extra shot; a Wasp he kills pays pilot one and counts as his kill; recoil moves his ship and not pilot one's; the gun changed at the armory is the gun he fires on the next tick; with both triggers held for two seconds every combat:fire of his has firedById and none of pilot one's has the key; two beams run at once and each stops on its own. B on pad 1 pushes a Wasp and pilot one away from his ship and leaves his ship where it was; pressed again at once it does nothing; pilot one's own Shove is still ready.\nThis job must not move any replay: in a run with no second pad the game is exactly what it was. npm run -s check:sim:quick, then node scripts/test-kit/own-tree.mjs --own=src/systems/cellmateGun.js,src/data/cellmates.js,src/systems/cellmate.js,src/systems/weapons.js,src/systems/fields.js,src/render/shipMicroMotion.js,src/systems/gamepad.js,test/cellmates-gun.test.mjs -- node scripts/engine/behaviour-lock.mjs check. If a replay moves that did not move before your files, it is a bug in this job: write down its name and stop. Never record.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-CELLMATES-GUN"
+      ],
+      "leadNotes": [],
+      "outcome": "The second ship fires the gun you picked, with every card you have, and B on its pad pushes everything away from it. That includes you.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "SIM-CELLMATES-ROPE",
+      "board": "engine",
+      "title": "Two Ropes on one haul: one lets go and it whips round the other",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 50,
+      "seat": "astra-high",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "SIM-CELLMATES-SHIP",
+        "SIM-HAUL-TOOLS",
+        "SIM-HAUL-LET-GO",
+        "SIM-HAUL-CARRIES-OVER",
+        "PLAY-ROPE-SWING-LENGTH"
+      ],
+      "files": [
+        "src/systems/cellmateRope.js",
+        "src/data/cellmates.js",
+        "src/combat/cellmateState.js",
+        "src/systems/cellmate.js",
+        "src/combat/attachments.js",
+        "src/combat/heldBodyGrip.js",
+        "src/combat/haulState.js",
+        "src/systems/haul.js",
+        "src/systems/tetherGameplay.js",
+        "test/cellmates-rope.test.mjs"
+      ],
+      "tests": [
+        "test/massline-break-recovery.test.mjs",
+        "test/rope-let-go-no-throw.test.mjs",
+        "test/inf-thrown-rock-carries.test.mjs",
+        "test/swing-01-held-vs-thrown.test.mjs",
+        "test/tether-reel-rate-cap.test.mjs"
+      ],
+      "player": "The cellmate taps the left trigger and his Rope is on what you are swinging. One of you lets go and the whole lump swings round the one who did not.",
+      "design": "The rule of the whole mode: a run is a Cellmates run when state.run.telemetry.cellmate exists, and only then. In any other run nothing here runs, nothing is written, no event is sent and no number changes. In a file that the mode shares with the rest of the game, write only a call to a function from a cellmate file; the thinking lives in the cellmate files, so one job can take the mode out again.\nstate.playerId is pilot one everywhere, for ever. The cellmate is a second ship, never a second player: do not add a player record, a second state.input or a second state.player.\nThe move this mode exists for: both hold the haul, one lets go, and it goes round the other with everything still aboard. It must work on the first try, so letting go while the other still holds is never a throw and never a drop.\n1. New src/systems/cellmateRope.js, called from src/systems/cellmate.js, owner of state.cellmate.rope: null or { attachmentId }. What the line holds is always read from the attachment itself, because the wreck of a roped ship takes the line over (carryBreakSockets already does that for every line on the ship, whoever owns it).\n2. The trigger is a tap (state.cellmate.intent.ropeTap). With a line: let go. Without: take the first of these that is within reach and that the Rope may take. (a) The body on pilot one's Rope. (b) The core of state.haul or state.haulFlying, or the iron ball (data.propRole \"iron_ball\"). (c) The nearest body within 45 degrees of where his ship points: queryPhysicalBodies (src/combat/physicalEffects.js) within the reach, isAttachable(entity, mate.id, state) (src/systems/tetherGameplay.js), not himself. Pilot one's ship is allowed but comes last, when nothing else is there. Nothing to take: nothing happens, no message. Reach is effectiveTetherMaxLength for pilot one, measured with withinLatchReach (both in src/combat/attachments.js).\n3. The line: getCombatKernel(ctx).attachments.create({ defId: \"tether_standard\", ownerId: mate.id, targetId, ...contextualAttachmentWorlds(mate, target, null) }) (src/systems/attachmentWorlds.js). It is as strong, as long and as fast to reel as pilot one's with all his cards: in src/combat/attachments.js, create and policyForAttachment, the ship that effectiveTetherPolicy is asked about goes through ropeRatedAs(state, owner), new in cellmateState.js, which answers pilot one for the cellmate and the same owner for everyone else. If another line fills the body's last socket the create fails and nothing happens.\n4. Winding in: while the line is longer than 90 (HAUL.swingLength), the body is dynamic and it weighs at most twice pilot one's ship or is the iron ball, reel it in with attachments.reel at the policy's reel rate times swarmReelRateScale(state). It stops at 90 and never pays out. The cellmate has no reel control.\n5. One question, one answer. src/combat/cellmateState.js: mateHolds(state, body) is true when the cellmate's own line is on it; ropeHolds(state, body) is \"both\", \"one\" (pilot one), \"mate\" or null, from state.player.tether and mateHolds. Outside a shared run it only ever looks at state.player.tether. Use ropeHolds wherever the haul asks whether a body is on the Rope: haulState.js readHaul, rememberHaulVelocity, haulHolds and haulKeepIds, and heldBodyGrip.js isHeldBody. heldBodyGripFactor there reads state.player.tether.latchedTick: for a body only the cellmate holds it reads the createdTick of his attachment.\n6. src/combat/haulState.js, ropedCore(state), new: the body the haul is built on. The core of state.haul while any line holds it; else the body on pilot one's Rope; else the one on the cellmate's. src/systems/haul.js uses it where it now reads the body on pilot one's Rope: which ship a break sticks to, whether the core changed, whether the Rope caught a flying core or took up a parked one (state.haulParked). So there is one haul. A second body on the other Rope still breaks ships at its own weight, but nothing sticks to it.\n7. src/systems/haul.js, letting go. One function, _lineLeft(body, deliberate), for both pilots. It is told by tether:releaseRated and the other ends of pilot one's Rope as today, and by cellmate:released for the second line, and it is judged in update, never in the handler: tether:releaseRated is sent while state.player.tether still names the body, so in the handler he still seems to hold it. If ropeHolds(state, body) says someone holds it, forget the release: no haul:launched, no haul:dropped, no weight change. Only the last line to leave decides, by the rule that is there now: let go on purpose throws the whole haul, anything else puts everyone down. A throw by the cellmate is stamped as pilot one's (stampPlayerThrow), so it pays and scores.\n8. Letting go of the second line: attachments.cut(id, mate.id, \"tether_cut\"), then state.cellmate.rope = null, and only then one event of our own, cellmate:released { targetId, targetGeneration, deliberate, stillHeld }, where stillHeld says whether pilot one has it. When his line ends some other way (tether:broken for that attachment) the same, with deliberate false. Taking hold sends cellmate:latched { targetId, targetGeneration, onOther } where onOther is true when it took pilot one's ship. Never send tether:latched, tether:cut, tether:released or tether:releaseRated for the cellmate: the page, the pad and the tutor read those as pilot one's hands. The cellmate gets no launch kick of his own from letting go.\n9. src/systems/tetherGameplay.js, letGo(state), which pilot one's own tools call to take the haul off the Rope (SIM-HAUL-TOOLS): it now also cuts the cellmate's line when that holds the same body, through releaseCellmateRope(ctx, state) from cellmateRope.js, and it returns true when only the cellmate held it. So pilot one's telekinesis can take a haul his cellmate is swinging. Between rounds: _onSwarmRoundBoundary judges only pilot one's line, and only when he has one. Take its question (not dynamic, too heavy, another room) out as roundCutsLine(state, body, roomChanged); cellmateRope.js listens to run:wavePlanned itself, keeps its own last arenaId, and asks it of the body on his own line.\nMust not change: the strength, the seats, the words, the knocks, the burst, and pilot one's F in a run on his own.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/cellmateRope.js,src/data/cellmates.js,src/combat/cellmateState.js,src/systems/cellmate.js,src/combat/attachments.js,src/combat/heldBodyGrip.js,src/combat/haulState.js,src/systems/haul.js,src/systems/tetherGameplay.js,test/cellmates-rope.test.mjs -- node --test test/cellmates-rope.test.mjs test/massline-break-recovery.test.mjs test/rope-let-go-no-throw.test.mjs test/inf-thrown-rock-carries.test.mjs test/swing-01-held-vs-thrown.test.mjs test/tether-reel-rate-cap.test.mjs test/haul.test.mjs test/haul-carries-over.test.mjs test/rope-swing-length.test.mjs\ntest/cellmates-rope.test.mjs, on bootCellmates, with a real F and real triggers and never by setting a line by hand. Pilot one ropes a crate, swings it through three Wasps, the cellmate taps: his line is on the same crate and is 90 long within 2 seconds. Pilot one lets go: three ships still aboard, no haul:launched and no haul:dropped, the core's speed one tick later is within 5 percent, and half a second later it has turned round the cellmate's ship. Then the cellmate lets go: one haul:launched with count 3, and it bursts. The same the other way round. The cellmate alone holds a crate, pilot one never having roped anything: a Wasp breaks on it and sticks, and pays pilot one. One line broken by the service's breakAttachment while the other holds: nothing drops. Each holds his own crate: ships stick to one of them only. Pilot one's telekinesis takes a haul only the cellmate holds. A tap with a rock 30 degrees off his nose takes it, with one 60 degrees off takes nothing; with only pilot one in front of him it takes pilot one. Reach with the Long Reel card is pilot one's reach. A round ends and the next begins: both lines are the same two lines, and so is his when he alone holds one; a line of his on a fixed rock is cut. A roped Wasp shot dead: his line is on its wreck. A hostile shot stops on a haul that only the cellmate holds, as SIM-HAUL-KNOCKS makes it stop on any haul with ships aboard.\nThis job must not move any replay: in a run with no second pad the game is exactly what it was. npm run -s check:sim:quick, then node scripts/test-kit/own-tree.mjs --own=src/systems/cellmateRope.js,src/data/cellmates.js,src/combat/cellmateState.js,src/systems/cellmate.js,src/combat/attachments.js,src/combat/heldBodyGrip.js,src/combat/haulState.js,src/systems/haul.js,src/systems/tetherGameplay.js,test/cellmates-rope.test.mjs -- node scripts/engine/behaviour-lock.mjs check. If a replay moves that did not move before your files, it is a bug in this job: write down its name and stop. Never record.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-CELLMATES-ROPE"
+      ],
+      "leadNotes": [],
+      "outcome": "The cellmate taps the left trigger and his Rope is on what you are swinging. One of you lets go and the whole lump swings round the one who did not.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "SIM-CELLMATES-BALL",
+      "board": "engine",
+      "title": "The run opens with an iron ball between you and both Ropes on it",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 50,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "SIM-CELLMATES-ROPE",
+        "SIM-SPILL-CRATE"
+      ],
+      "files": [
+        "src/systems/cellmateBall.js",
+        "src/data/cellmates.js",
+        "src/systems/cellmate.js",
+        "src/systems/cellmateRope.js",
+        "src/systems/tetherGameplay.js",
+        "src/data/foundryArenaPlan.js",
+        "src/systems/survivalArena.js",
+        "test/cellmates-ball.test.mjs"
+      ],
+      "tests": [
+        "test/foundry-spill-crate-look.test.mjs",
+        "test/foundry-works.test.mjs",
+        "test/swarm-opening-first-three.test.mjs",
+        "test/crucible-swarm-arena.test.mjs",
+        "test/massline-break-recovery.test.mjs"
+      ],
+      "player": "You start chained to the same iron ball. Pull together and it swings; pull apart and it does not go anywhere, and neither do you.",
+      "design": "The rule of the whole mode: a run is a Cellmates run when state.run.telemetry.cellmate exists, and only then. In any other run nothing here runs, nothing is written, no event is sent and no number changes. In a file that the mode shares with the rest of the game, write only a call to a function from a cellmate file; the thinking lives in the cellmate files, so one job can take the mode out again.\nstate.playerId is pilot one everywhere, for ever. The cellmate is a second ship, never a second player: do not add a player record, a second state.input or a second state.player.\nThere are two balls in the game and they are different things. The house ball that hangs in the Foundry (SIM-HOUSE-BALL) is eight dead ships and must be broken loose. This one is a prisoner's ball: one iron body with the weight of a big ship's wreck. It uses the haul's own rules and adds none.\n1. src/data/cellmates.js, add ball: Object.freeze({ mass: 40, radius: 16, hull: 100000, propRole: \"iron_ball\" }).\n2. New src/systems/cellmateBall.js, called from src/systems/cellmate.js, owner of state.cellmate.ballId. The body is an ordinary spawned entity: type \"prop\", radius 16, mass 40, hull and hullMax 100000, collides true, collisionMask the one _spawnRoomSolid in src/systems/survivalArena.js gives the round-one crate, physicsBody { schemaVersion: 1, radius: 16, mass: 40, inertiaY: 4096, dynamic: true, ccd: true, material: \"station\", revision: 0 }, data { propRole: \"iron_ball\", surfaceMaterial: \"station\", masslineTetherable: true, majorDebris: true, combatProfileId: \"combat_profile_tether_anchor\", dockable: false }. No roomOwner, so no room ever takes it away, and type prop, so the sweep between rounds passes over it. Its hull is set back to full every tick: it never breaks.\n3. openWithBall(ctx, state): put the cellmate 120 WU to the right of pilot one (world -x) and the ball half way between them, all three at rest, each place made clear with resolveClearSpawnPos; then tie both Ropes to it. It is due after a run:wavePlanned whose run.arenaId is not the room it last ran for: once at the start, once in each new room, and once when a saved run is taken up again. It runs on the first update after that in which neither ship has a line: a new room cuts the old lines, and pilot one's goes one tick later. If the ball is missing in between for any reason, spawn it beside pilot one, 60 WU away, with no Rope on it. The ball goes when the mark goes, as the ship does.\n4. Pilot one's end. src/systems/tetherGameplay.js, new method tieTo(state, target): refuses when there is a line already; otherwise the last part of _updateTetherGameplay's latch, from contextualAttachmentWorlds to the tether:latched event, lifted into one function _bindLine(player, target, targetWorld, fields) that both use, with selectionReceiptId null and context \"nearby\". The cellmate's end is the create in cellmateRope.js. Both start at about 60 and stay there: a winch never pays out.\n5. The ball is heavier than twice a small ship, so the wind-in would leave it at full length when it is roped again from far away: _autoWind in tetherGameplay.js winds in a body whose data.propRole is \"iron_ball\" whatever it weighs (cellmateRope.js does already). roundCutsLine never cuts a line on it because of its weight; a new room still cuts, and step 3 ties it again there.\n6. The round-one crate stays away. src/data/foundryArenaPlan.js, planFoundryToys takes ironBall = false; the crate is pushed when wave === 1 && !ironBall. src/systems/survivalArena.js passes ironBall: !!cellmateMark(state) in its one call.\n7. It never leaves the room. In the Foundry the walls hold it. In Lagrange the rim does, and its open gates are held by _containLagrangeGates (src/systems/survivalArena.js): its test of types lets a body with data.propRole \"iron_ball\" through as well. In any other open room (activeSwarmSpaceLevel, src/systems/swarmSpaceLevelRuntime.js) cellmateBall.js does it, while nobody holds the ball: past halfX or halfZ from level.at, one inward impulse a tick of its mass times min(260, 90 + the distance over) times dt.\n8. The haul on it is an ordinary haul: a core of 40 has strength 40 with nothing aboard, so it breaks a Corsair (36) from the first second. When the haul bursts the ball stays, bare, where it is.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/cellmateBall.js,src/data/cellmates.js,src/systems/cellmate.js,src/systems/cellmateRope.js,src/systems/tetherGameplay.js,src/data/foundryArenaPlan.js,src/systems/survivalArena.js,test/cellmates-ball.test.mjs -- node --test test/cellmates-ball.test.mjs test/foundry-spill-crate-look.test.mjs test/foundry-works.test.mjs test/swarm-opening-first-three.test.mjs test/crucible-swarm-arena.test.mjs test/massline-break-recovery.test.mjs test/haul-carries-over.test.mjs test/rope-swing-length.test.mjs\ntest/cellmates-ball.test.mjs, on bootCellmates: on the first tick of flight in round 1 there is one iron ball, half way between two ships 120 WU apart, clear of every solid, with two living lines on it, and no spill crate; bootFoundrySwarm has the crate and no ball. Swung through a Wasp it breaks it, the Wasp sticks, and the pay is pilot one's. Both let go and it flies, bursts on the wall and is alive with a full hull. The start press closes on it and it is alive. Rounds 1 to 3 played through: the same ball, the same entity id. A light hull (mass under 10) with three ships aboard keeps its line over the round change. Roped from 250 WU it winds in to 90. A new room entered with both lines up: a ball there with both lines on it, 60 WU from each ship. A resumed run in round 4 the same. In an open room, and in Lagrange through a gate, thrown at the edge at 200 WU/s it is back inside within 6 seconds. The next single run has no ball.\nThis job must not move any replay: in a run with no second pad the game is exactly what it was. npm run -s check:sim:quick, then node scripts/test-kit/own-tree.mjs --own=src/systems/cellmateBall.js,src/data/cellmates.js,src/systems/cellmate.js,src/systems/cellmateRope.js,src/systems/tetherGameplay.js,src/data/foundryArenaPlan.js,src/systems/survivalArena.js,test/cellmates-ball.test.mjs -- node scripts/engine/behaviour-lock.mjs check. If a replay moves that did not move before your files, it is a bug in this job: write down its name and stop. Never record.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-CELLMATES-BALL"
+      ],
+      "leadNotes": [],
+      "outcome": "You start chained to the same iron ball. Pull together and it swings; pull apart and it does not go anywhere, and neither do you.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "FX-CELLMATES-IRON",
+      "board": "art",
+      "title": "A black iron ball with a sprayed grin, and a second thin blue Rope",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 50,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "SIM-CELLMATES-BALL",
+        "FX-HAUL-LOOK"
+      ],
+      "files": [
+        "src/render/cellmateIron.js",
+        "src/render/combat/cellmateRopeFx.js",
+        "src/render/visualFactory.js",
+        "src/render/vfx.js",
+        "src/audio/audioSystem.js",
+        "scripts/engine/world-stills.mjs",
+        "scripts/engine/world-stills/stages.mjs",
+        "test/cellmates-iron-look.test.mjs"
+      ],
+      "tests": [
+        "test/foundry-spill-crate-look.test.mjs",
+        "test/visual-factory-shared-roles.test.mjs",
+        "test/ruud.test.mjs",
+        "test/ruckus.test.mjs"
+      ],
+      "player": "You can see at a glance what you are chained to: dull black iron, a grin sprayed on top, and one thin blue line to each ship.",
+      "design": "The rule of the whole mode: a run is a Cellmates run when state.run.telemetry.cellmate exists, and only then. In any other run nothing here runs, nothing is written, no event is sent and no number changes. In a file that the mode shares with the rest of the game, write only a call to a function from a cellmate file; the thinking lives in the cellmate files, so one job can take the mode out again.\n1. New src/render/cellmateIron.js, buildCellmatesIron(e), a THREE.Group drawn like buildFoundrySpillCrate in src/render/visualFactory.js (its getGeometry, getMaterial and getTexture caches are passed in as arguments). R = Math.max(6, Number(e.radius) || 16). (a) The ball: an IcosahedronGeometry of radius 1 and detail 4, flattened a little on top (every vertex above y 0.86 is set to y 0.86), scaled to R; MeshStandardMaterial colour 0x17181b, metalness 0.55, roughness 0.78, stamped SHARED_MATERIAL_ROLE.STATION, castShadow and receiveShadow true. (b) One riveted band round its middle: a TorusGeometry(1.0, 0.07, 6, 40) lying flat, and twelve rivets, spheres of radius 0.075, evenly round it at 1.04, merged into one geometry; colour 0x2a2c31, metalness 0.7, roughness 0.5. (c) Two shackles where the chains would go: tori of radius 0.2 and tube 0.055 standing at (1.08, 0, 0) and (-1.08, 0, 0), merged into the band's geometry. (d) The grin: a plane 1.25 R wide lying at y 0.875 R, facing up, textured by one 256 px canvas made with drawSmileyCell(ctx, 128, 128, 220, 0xd22f78) (src/render/smileyMark.js), alphaTest 0.4, roughness 0.9, no glow. While the picture is not loaded the plane is hidden: use whenSmileyAtlasReady. userData.kind \"prop\", userData.roomToy \"iron_ball\".\n2. src/render/visualFactory.js, case \"prop\", before the roomOwner test (the ball belongs to no room): if (e.data?.propRole === \"iron_ball\") return stampBuiltVisual(buildCellmatesIron(...)).\n3. It does not roll. The grin faces the camera always and turns flat, with the body's own rotation.\n4. The second line. New src/render/combat/cellmateRopeFx.js, class CellmateRopeFx { constructor(scene, toLocalXZ), update(state, dt), dispose() }. Pilot one's cable in vfx.js is a single object driven by state.player.tether and cannot draw a second one, so this is its own small ribbon, made of the same parts: createMasslineCenterline, writeMasslineCenterline, createMasslineRibbonSurface, writeMasslineRibbonSurface and disposeMasslineSurface (src/render/masslineCableSurface.js), createMasslineRibbonMaterial and updateEnergyMaterial (src/render/energy/energyMaterials.js), and resolveMasslineCableProfile, MASSLINE_CABLE_BLUE and MASSLINE_CABLE_RED (src/render/masslinePresentation.js). Which line: the active record in state.combat.attachments.byId whose ownerId is cellmateShip(state).id. Ends: the two bodies, seated on their hulls as TetherWebFx (src/render/combat/tetherWebFx.js) does it. Colour: blue to red by resolveMasslineCableRedMix(record, record, null), pilot one's own rule, which reads the record's loadRatio; the width from resolveMasslineCableProfile. No glow, no beads, no new colour. Slack hangs in the same bow.\n5. src/render/vfx.js: update it beside this._tetherWebFx?.update(this.state), dispose it in the same place, and add its mesh to the walk that visits this._tetherWebFx?.mesh when the graphics device is lost. Make it on the first update of a shared run, not at boot. Its material takes the options of the cable's own \"sf-tether-core\" under another name, so it runs on shaders that are already compiled.\n6. src/audio/audioSystem.js: tether:attached already plays the latch for every line. Beside the tether:cut listener add cellmate:released with deliberate true: the same twang recipe (combatVerbRecipe(\"tether:cut\")) at the cellmate's ship, rate 1.12, so your ears know which of you let go.\n7. A still to look at. scripts/engine/world-stills/stages.mjs, a stage \"cellmates-iron\" beside wreckPileup: spawn a prop with data.propRole \"iron_ball\", radius 16, 60 WU to the right of the pilot, and a Kestrel 120 WU to the right with data.cellmate true; no events, holdFrames 30, focus on the ball. scripts/engine/world-stills.mjs, beside wreck-pileup-foundry: { id: \"cellmates-iron-foundry\", replay: \"swarm-r12-tape\", tick: 700, stage: \"cellmates-iron\", covers: \"The iron ball between two ships\" }.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/cellmateIron.js,src/render/combat/cellmateRopeFx.js,src/render/visualFactory.js,src/render/vfx.js,src/audio/audioSystem.js,scripts/engine/world-stills.mjs,scripts/engine/world-stills/stages.mjs,test/cellmates-iron-look.test.mjs -- node --test test/cellmates-iron-look.test.mjs test/foundry-spill-crate-look.test.mjs test/visual-factory-shared-roles.test.mjs\ntest/cellmates-iron-look.test.mjs, with the canvas stub of test/foundry-spill-crate-look.test.mjs: the ball entity spawned by the live bootCellmates run, handed to the visual factory, gives the iron ball and not the fallback; two balls share every geometry and material; the group is within 1.2 R sideways. CellmateRopeFx on the state of that run draws one line from the cellmate to the ball and none when he lets go, none in bootFoundrySwarm, and its colour is MASSLINE_CABLE_BLUE at rest and MASSLINE_CABLE_RED at loadRatio 1. dispose leaves nothing in the scene.\nLook: node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show cellmates-iron-foundry, and open the picture. It must read as heavy iron and not as a hole in the floor: the band and the flat top catch the Foundry's lamps. The grin can be read at that size. It cannot be mistaken for a crate, a rock or the house ball.\nNo simulation file is touched, so no replay can move.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-CELLMATES-IRON"
+      ],
+      "leadNotes": [],
+      "outcome": "You can see at a glance what you are chained to: dull black iron, a grin sprayed on top, and one thin blue line to each ship.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "PLAY-CELLMATES-IN-FRAME",
+      "board": "engine",
+      "title": "Both ships are always in one picture",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 50,
+      "seat": "astra-high",
+      "budgetMin": 110,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "SIM-CELLMATES-ROPE",
+        "PLAY-SWARM-CLOSE-CAMERA",
+        "PLAY-HAUL-THROW-FRAME"
+      ],
+      "files": [
+        "src/systems/cellmateLeash.js",
+        "src/data/cellmates.js",
+        "src/combat/cellmateState.js",
+        "src/systems/cellmate.js",
+        "src/systems/haul.js",
+        "src/render/tabletopPolicy.js",
+        "src/render/camera.js",
+        "docs/systems/camera.md",
+        "test/cellmates-frame.test.mjs"
+      ],
+      "tests": [
+        "test/one-chase-zoom.test.mjs",
+        "test/cx-019-camera-framing.test.mjs",
+        "test/camera-focus-separation.test.mjs",
+        "test/foundry-opening-camera.test.mjs"
+      ],
+      "player": "The picture sits between the two of you and opens a little when you part. Fly too far from each other and something soft pulls you back.",
+      "design": "The rule of the whole mode: a run is a Cellmates run when state.run.telemetry.cellmate exists, and only then. In any other run nothing here runs, nothing is written, no event is sent and no number changes. In a file that the mode shares with the rest of the game, write only a call to a function from a cellmate file; the thinking lives in the cellmate files, so one job can take the mode out again.\nstate.playerId is pilot one everywhere, for ever. The cellmate is a second ship, never a second player: do not add a player record, a second state.input or a second state.player.\nOne screen, one camera, no split. The glass is wider than it is tall, so every distance is a pair, side and up or down, tested together as Math.hypot(dx / side, dz / vert).\n1. src/data/cellmates.js, add leash: Object.freeze({ side: 240, vert: 130, overWU: 60, thrust: 1.2 }). The camera's numbers live in SWARM_ZOOM (step 4) and nowhere else.\n2. src/combat/cellmateState.js, pure: cellmateReach(state) = Math.hypot(dx / 240, dz / 130) between the two ships, 0 without a cellmate. cellmateMiddle(state, out): the point half way between them; pilot one's own position without a cellmate.\n3. The soft pull. New src/systems/cellmateLeash.js, called from src/systems/cellmate.js each tick before flight. Below 1 it does nothing. Above 1: over = the distance between the ships in WU minus the distance at which the same direction would give exactly 1; k = Math.min(1, over / 60). Each ship gets one queuePhysicsImpulse toward the other of mass x 1.2 x k x its own forward acceleration x dt, { kind: \"cellmate_leash\" }. Mass is resolvePhysicsBodySpec(entity).mass. Forward acceleration is mainAccel of the profile it really flies: applyFeelEnvelope(resolvePropulsionProfile(entity, state), hullIdFromEntity(entity), entity.flightClass) as src/systems/flightV3.js builds it. At 60 WU over the line full throttle away from the other no longer wins. No wall, no message, no change of heading, and speed along the line of the leash is left alone.\n4. The simulation's own idea of the picture. src/render/tabletopPolicy.js: SWARM_ZOOM gains cellmates: 220. New cellmateZoom(state): 0 without a cellmate; otherwise SWARM_ZOOM.cellmates + (SWARM_ZOOM.open - SWARM_ZOOM.cellmates) x Math.min(1, cellmateReach(state)) squared, so 220 together and 300 at the leash. tableChaseFraming, where it works the picture out for itself (no displayed one has arrived yet): in a shared run the focus is cellmateMiddle(state), set after its own clamps round pilot one, and both its floor and its cap are at least cellmateZoom(state).\n5. The picture. src/render/camera.js, follow, in a shared run. (a) The point the camera follows is the middle of the two drawn ships. follow keeps pilot one's drawn place in _playerLocalScratch, and everything after the framing measures from it: the safe rect, the central clamp, the Swarm cap of 0.20 of the glass and the HUD lead. Give the middle to stepCameraFraming alone and those pull the picture back to pilot one. So after the block that accepts the anchor and may snap, and before the base FOV is read, find the cellmate's place with resolvePlayerAnchorLocal(mate, playerPoseAlpha, frameOrigin, readDrawnLocal(state, mate, frameOrigin), _mateLocalScratch), keep pilot one's in _pilotLocalScratch, and write the point half way between into _playerLocalScratch. readDrawnLocal answers in one shared object: never call it for the cellmate before pilot one's place is resolved. (b) The spring carry in that block (_framing.playerSpring plus pilot one's travel) becomes the travel of the middle since the last frame, or the picture leads toward pilot one. (c) nearZoomFloor is at least cellmateZoom(state), also when the wheel is turned: both ships stay in the picture whatever he does. (d) groupFitZoomCap and ropeZoomCap are SWARM_ZOOM.open. Zoom moves through the easing that is there, so a flick of a stick does not pump it.\n6. The last word, same function: after the HUD lead block and before cameraDirector.syncFollow, put c.focus twice through clampFocusToCentralView at _dynamicZoom, first round the cellmate's drawn place, then round pilot one's (_pilotLocalScratch), whoever owns the focus. At 300 the central part of the glass is about 318 WU wide and 210 high, so both ends fit even 60 WU past the leash. This also covers a line that pulls the focus and the long look after a throw (PLAY-HAUL-THROW-FRAME): the picture leans toward the flying haul and loses neither ship. src/render/cameraFraming.js is not touched.\n7. src/systems/haul.js: a flying haul bursts when it leaves the glass (haulOffGlass), measured from pilot one. Measure from cellmateMiddle(state) instead, the same numbers 300 and 190. Without a cellmate that is pilot one's position, as now.\n8. docs/systems/camera.md: one sentence under the table of Swarm distances: \"Cellmates: the picture looks at the point half way between the two ships, 220 at rest, 300 when they are as far apart as they can get.\"\nMust not change: the camera and the haul of a run with one pilot. Nothing new crosses from the simulation to the page: the page finds the cellmate's ship by its mark.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/cellmateLeash.js,src/data/cellmates.js,src/combat/cellmateState.js,src/systems/cellmate.js,src/systems/haul.js,src/render/tabletopPolicy.js,src/render/camera.js,docs/systems/camera.md,test/cellmates-frame.test.mjs -- node --test test/cellmates-frame.test.mjs test/one-chase-zoom.test.mjs test/cx-019-camera-framing.test.mjs test/camera-focus-separation.test.mjs test/foundry-opening-camera.test.mjs test/haul.test.mjs\ntest/cellmates-frame.test.mjs. The leash, on bootCellmates with real pad frames: both ships at full stick apart, sideways and then up and down, for six seconds: they are never more than 60 WU plus one tick's travel past the line where reach is 1, and with the sticks let go they drift back inside; at reach 0.9 there is no impulse of kind cellmate_leash at all; with both Ropes off it is the same. The camera, through cam.follow as test/cx-019-camera-framing.test.mjs drives it, and read off c.focus and the projection after follow has returned, never off stepCameraFraming: ships 100 WU apart give a focus half way between and a zoom of 220 to 240, and the same with pilot one flying at 150 WU/s and the cellmate at rest, within 10 WU; at 240 to the side both are on the glass and the zoom is 300 at most; at 130 up and down the same; in every frame of a ten-second flight with both ships crossing each other, once with no line and once with pilot one's Rope on a crate 90 WU away, both are on a 1280 x 720 glass; a wheel turned to 100 leaves both on it. A haul let go toward the cellmate's side bursts 300 WU from the middle. Without a cellmate the same flights give the numbers they gave before.\nThis job must not move any replay: in a run with no second pad the game is exactly what it was. npm run -s check:sim:quick, then node scripts/test-kit/own-tree.mjs --own=src/systems/cellmateLeash.js,src/data/cellmates.js,src/combat/cellmateState.js,src/systems/cellmate.js,src/systems/haul.js,src/render/tabletopPolicy.js,src/render/camera.js,docs/systems/camera.md,test/cellmates-frame.test.mjs -- node scripts/engine/behaviour-lock.mjs check. If a replay moves that did not move before your files, it is a bug in this job: write down its name and stop. Never record.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-CELLMATES-IN-FRAME"
+      ],
+      "leadNotes": [],
+      "outcome": "The picture sits between the two of you and opens a little when you part. Fly too far from each other and something soft pulls you back.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "PLAY-CELLMATES-DOOR",
+      "board": "ui",
+      "title": "Hold Start on a second pad to share the sentence",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 50,
+      "seat": "astra-high",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "SIM-CELLMATES-GUN",
+        "SIM-CELLMATES-BALL",
+        "FX-CELLMATES-IRON",
+        "PLAY-CELLMATES-IN-FRAME",
+        "SIM-CELLMATES-FIGHT",
+        "PLAY-DOOR-HULLS",
+        "PLAY-FIRST-DOOR"
+      ],
+      "files": [
+        "src/ui/orrery/cellmateDoor.js",
+        "src/data/cellmates.js",
+        "src/systems/cellmateSeat.js",
+        "src/ui/orrery/cruciblePreparation.js",
+        "src/ui/screens/crucible.js",
+        "src/ui/input.js",
+        "tools/ui-bench.js",
+        "scripts/lib/uiBenchCatalog.mjs",
+        "test/cellmates-door.test.mjs"
+      ],
+      "tests": [
+        "test/swarm-door-launch.test.mjs",
+        "test/swarm-door-refresh.test.mjs",
+        "test/swarm-play-door.test.mjs",
+        "test/swarm-play-again-fresh.test.mjs",
+        "test/traits-ui-swarm-door.test.mjs",
+        "test/swarm-front-launch-focus.test.mjs",
+        "test/title-pad-poller.test.mjs",
+        "test/gap-pad-menu-navigation.test.mjs"
+      ],
+      "player": "Plug in a second pad and the Swarm door says: \"Second pad: hold Start to share the sentence.\" Hold it, a second ship is stamped onto the ring, and you both go in.",
+      "design": "The rule of the whole mode: a run is a Cellmates run when state.run.telemetry.cellmate exists, and only then. In any other run nothing here runs, nothing is written, no event is sent and no number changes. In a file that the mode shares with the rest of the game, write only a call to a function from a cellmate file; the thinking lives in the cellmate files, so one job can take the mode out again.\nThis is the only way into Cellmates, and it is the job that switches the mode on: everything it needs has landed. No new screen, no menu entry, no setting.\n1. src/data/cellmates.js, add the words, exactly: joinLine \"Second pad: hold Start to share the sentence.\", hullHint \"Left and right: your ship. B: leave.\", stamp \"CELLMATES\". name and line are there already: \"Cellmates\" and \"Two ships. One sentence.\"\n2. Who has the spare pad. src/systems/cellmateSeat.js, new pure sparePad(gp, pads, promptDevice): when pilot one's device (getPromptDevice() in src/ui/bindings.js) is \"gamepad\", the connected pad with the lowest index that is not gp._active.index; when it is \"kbm\" or \"touch\", the connected pad with the highest index. None: null. While the door is up and nobody has joined, seat.offer = { index, id } of the spare pad with claimed false: the seat then keeps back that pad's Start button only, so the hold cannot take the helm, open a menu or change the prompts; any other button or stick on it still makes it pilot one's pad as today, and then it is no longer the spare one. Once joined, claimed is true and the whole pad is kept back. An offer nobody took ends when the door goes. A claimed one ends when he leaves with B, when pilot one goes back from the door, or when the run's own mark is there and takes over; so through the whole loading screen that pad cannot take pilot one's helm.\n3. New src/ui/orrery/cellmateDoor.js, createCellmateDoor({ doc, seat, spare, hulls, art, onChange }) returning { el, chosen, tick(dt), setActive, dispose }. It owns everything drawn here and reads the pad through seat.pad, seat.offer and the page's own snapshot; it never polls the browser itself. The ticking is one requestAnimationFrame loop that runs only while the door is shown and stops in setActive(false) and dispose.\n4. The line. A p.sf-cellmate__line straight under the ship ring (after ul.sf-play-ship__names in createSwarmShipStage, src/ui/orrery/cruciblePreparation.js): joinLine, 16 px, 600, colour #C9C4B6, no box, no icon. It is there only while there is a spare pad. While Start is held, the line fills from the left: a clip of the same words in #ff2e9a over them, 0 to 100 percent in 0.5 s (CELLMATES.holdS); let go early and it empties in 0.12 s. The first-ever visit hides the ring (PLAY-FIRST-DOOR), so the line is not there either: that is right, the first run is alone.\n5. Joined. The words CELLMATES are stamped once over the ring, var(--dp-face-stencil), 44 px, #ff2e9a, turned -6 degrees, from scale 1.25 to 1.0 in 90 ms, and stay at the ring's upper left at 22 px; the pick cue sounds once (the cue(\"confirm\") the door already uses). The second ship stands on the ring beside the first: the same poster art as pilot one's (hullPosterUrl(shipId, \"hero\")), at 70 percent of the size, to the right and a little behind, with a 3 px #ff2e9a line under it. The line under the ring now reads \"Two ships. One sentence.\" and below it, 14 px #8A8F98, hullHint. With reduced motion nothing moves or scales: it is simply there.\n6. The cellmate's hands: D-pad or left stick left and right walk through the hulls pilot one has opened (the same list the ring is built from, swarmDoorStarterCards(hullIds) after PLAY-DOOR-HULLS), 0.18 s a step, round the end to the start. He starts on the first hull that is not pilot one's. B leaves: the ship, the stamp and the words go and the join line comes back. Start and A do nothing more. He cannot press Play, open More or go back: those stay pilot one's, and pilot one cannot move the cellmate's ship. Keyboard, mouse and touch users have no second person by decision; the line says \"pad\" and is absent for them when there is none.\n7. Play. src/ui/screens/crucible.js, playSwarm: when someone has joined, the setup gets cellmate: { hullId, padIndex, padId }; nothing else about the launch changes, and swarmPlaySetup keeps its room, gun and stake. Only this front door key passes it. The key is unchanged and still says what it says. A shared run is never the Nightly, a dare or a circuit.\n8. Coming back. Again on Run Over starts another shared run by itself, because the last setup carries the mark. Back at the door the pad is still joined while it is connected (kept in module memory, not saved); if it went away the join line is back when it returns.\n9. The pad goes at the door: the second ship leaves as if B was pressed. No message.\n10. src/ui/input.js: nothing a kept-back pad does may reach the menus, the pause action or the menu's own Start. The seat has taken it out of the list, so this should already be true; the test proves it.\n11. Stills. scripts/lib/uiBenchCatalog.mjs: swarm-play-second-pad and swarm-play-cellmates, both screen \"swarmPlay\", backdrop \"world\", with cellmate: \"offer\" and cellmate: \"joined\". tools/ui-bench.js gives the page a second pad for them (one entry in ctx.gamepadCapture.current's pad list), and for \"joined\" holds Start for 0.6 s of ticks: through the real door, not by setting its state.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/orrery/cellmateDoor.js,src/data/cellmates.js,src/systems/cellmateSeat.js,src/ui/orrery/cruciblePreparation.js,src/ui/screens/crucible.js,src/ui/input.js,tools/ui-bench.js,scripts/lib/uiBenchCatalog.mjs,test/cellmates-door.test.mjs -- node --test test/cellmates-door.test.mjs test/cellmates-pad.test.mjs test/swarm-door-launch.test.mjs test/swarm-door-refresh.test.mjs test/swarm-play-door.test.mjs test/swarm-play-again-fresh.test.mjs test/traits-ui-swarm-door.test.mjs test/swarm-front-launch-focus.test.mjs test/title-pad-poller.test.mjs test/gap-pad-menu-navigation.test.mjs\ntest/cellmates-door.test.mjs mounts the real door with a pad list it can change. Keyboard and no pad: no line, and the door's markup is the same as before this job. Keyboard and one pad: the line; Start held 0.4 s does nothing, 0.5 s joins once. Pilot one on pad 0 and pad 1 connected: the same, and pad 0's Start does nothing. A held on the spare pad makes it pilot one's and the line goes. Joined: right steps his hull through the opened hulls only, pilot one's choice does not move, B leaves. Play: the live run:beginRequested carries cellmate with that hull and that pad, and the run that begins has two ships and one ball (boot it with bootCellmates' runtime). Not joined: the request has no such key. Again carries it. The first-ever visit has no line. A pad pulled out at the door takes the ship away.\nLook: node scripts/ui-bench.mjs --shot=swarm-play,swarm-play-second-pad,swarm-play-cellmates --viewports=1280x720,960x540 --walk, and open all of them. swarm-play is the picture it was. The line is quiet and can be read. In the joined one you can tell at once that there are two ships and which is new, and Play is still the first thing you see.\nThis job must not move any replay: in a run with no second pad the game is exactly what it was. npm run -s check:sim:quick, then node scripts/test-kit/own-tree.mjs --own=src/ui/orrery/cellmateDoor.js,src/data/cellmates.js,src/systems/cellmateSeat.js,src/ui/orrery/cruciblePreparation.js,src/ui/screens/crucible.js,src/ui/input.js,tools/ui-bench.js,scripts/lib/uiBenchCatalog.mjs,test/cellmates-door.test.mjs -- node scripts/engine/behaviour-lock.mjs check. If a replay moves that did not move before your files, it is a bug in this job: write down its name and stop. Never record.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-CELLMATES-DOOR"
+      ],
+      "leadNotes": [],
+      "outcome": "Plug in a second pad and the Swarm door says: \"Second pad: hold Start to share the sentence.\" Hold it, a second ship is stamped onto the ring, and you both go in.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "DIRECT-CELLMATES-NIGHT",
+      "board": "director",
+      "title": "The owner and one other person play it on the sofa, and did they laugh?",
+      "domain": "DIRECT",
+      "lane": "direct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 51,
+      "seat": "director",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "SIM-CELLMATES-PAD",
+        "SIM-CELLMATES-SHIP",
+        "SIM-CELLMATES-GUN",
+        "SIM-CELLMATES-ROPE",
+        "SIM-CELLMATES-BALL",
+        "FX-CELLMATES-IRON",
+        "PLAY-CELLMATES-IN-FRAME",
+        "SIM-CELLMATES-FIGHT",
+        "PLAY-CELLMATES-DOOR",
+        "FX-CELLMATES-TRIM",
+        "GATE-FRIEND-ZIP"
+      ],
+      "files": [
+        "plans/first-hour/briefs/dir.hit-game.md"
+      ],
+      "tests": [],
+      "player": "Two-player goes on only if two real people laughed at it.",
+      "design": "This is the director's own job, not a builder's. Three more jobs wait for its answer, and one answer deletes the mode.\n1. Make a packaged build of the current tree with the folder tool of GATE-FRIEND-ZIP. Play it yourself first, five minutes, one hand on each pad: the line at the door comes up, both ships fly, both Ropes are on the ball, one lets go and the haul swings round the other, the two ships cannot be mistaken for each other, and the Wasps go for whoever is nearer. A build that fails one of those is not shown; fix it first.\n2. The owner and one other person, at one screen, for fifteen minutes. One pad and the keyboard, or two pads. Tell them one thing only: \"Second pad: hold Start.\" Do not explain the ball. Do not play with them. The picks in turn, the shared sheet and Kiln's lines for two are not there yet; say so only if they ask.\n3. Then one question: \"Did you two laugh?\" Nothing else.\n4. Write it down in plans/first-hour/briefs/dir.hit-game.md, under the milestone table in section 1, in one short dated paragraph: the answer in their words, the build, how long they really played, and whether they started another run without being asked. No name of the other person.\n5. Yes: PLAY-CELLMATES-PICKS, PLAY-CELLMATES-SHEET, CONTENT-CELLMATES-KILN are free. The store page (DIRECT-STORE-PAGE) gains the tags for local co-op, shared-screen co-op and play-together streaming, and one sentence: \"Two pads, one screen: two ships chained to one iron ball, and one sentence to share.\" Putting it up is the owner's to say.\n6. No: there is no second try and no tuning. Retire PLAY-CELLMATES-PICKS, PLAY-CELLMATES-SHEET, CONTENT-CELLMATES-KILN. Then add one job, board engine, priority 51, 90 minutes, that takes the whole mode out: delete src/data/cellmates.js, src/combat/cellmateState.js, src/combat/cellmateHull.js, src/systems/cellmate.js, src/systems/cellmateSeat.js, src/systems/cellmateGun.js, src/systems/cellmateRope.js, src/systems/cellmateBall.js, src/systems/cellmateLeash.js, src/ai/core/cellmatePrey.js, src/render/cellmateIron.js, src/render/combat/cellmateRopeFx.js, src/ui/orrery/cellmateDoor.js, test/helpers/cellmatesRuntime.mjs and every test/cellmates-*.test.mjs; then git grep -ilE \"cellmate|firedById|handFlown|mateSeat|mateLocalScratch|ironBall|iron_ball|_bindLine|tieTo|mateHolds|ropeHolds|ropedCore|ropeRatedAs|roundCutsLine|excludeId: mate|byId: mate|preyFor|targetsUs|scaleBossForTwo|friendTrim|_mateEngineHex\" -- src test scripts tools docs and take out each call that is left (ropeHolds and ropedCore go back to pilot one's Rope; _bindLine and roundCutsLine may stay), the line in src/sim/schedule.js with its two order entries (and run node scripts/generate-system-bindings.mjs), the two stills of the door, the still of the ball and the sentence in docs/systems/camera.md. No replay may move. The same grep then finds nothing of the mode.\n7. On the day of the answer the paragraph \"Cellmates is the headline of the free update\" in section 12 of dir.hit-game.md gets one dated sentence at its end: \"Two people laughed.\" or \"Tried and taken out.\"",
+      "check": "The paragraph exists and holds their own words. On a no: the three rows are retired and the job that deletes the mode is in the list. Never invent an answer: the row stays open until two real people have played.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DIRECT-CELLMATES-NIGHT"
+      ],
+      "leadNotes": [],
+      "outcome": "Two-player goes on only if two real people laughed at it.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "SIM-CELLMATES-FIGHT",
+      "board": "engine",
+      "title": "The pack goes for whichever of you is nearer, and there is more of it",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 50,
+      "seat": "astra-high",
+      "budgetMin": 110,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "SIM-CELLMATES-BALL",
+        "SIM-SWARM-FIGHTS-ON-THE-GLASS"
+      ],
+      "files": [
+        "src/data/cellmates.js",
+        "src/combat/cellmateState.js",
+        "src/ai/core/cellmatePrey.js",
+        "src/ai/core/brain.js",
+        "src/systems/scannerReadModel.js",
+        "src/runtime/survivalRoundPlan.js",
+        "src/systems/survivalWavePlanner.js",
+        "src/systems/waveMaterialization.js",
+        "test/cellmates-fight.test.mjs"
+      ],
+      "tests": [
+        "test/crucible-wave-planner.test.mjs",
+        "test/survival-wave-planner-seed.test.mjs",
+        "test/survival-wave-planner-overbudget.test.mjs",
+        "test/crucible-wave-materialization.test.mjs",
+        "test/ai-core-pace.test.mjs",
+        "test/ai-core-nineteen-rows.test.mjs",
+        "test/ai-core-save-v2.test.mjs"
+      ],
+      "player": "A Wasp dives at the ship that is closest, so one of you can draw them off while the other swings. From round two there are about a third more of them, and a boss takes a third longer.",
+      "design": "The rule of the whole mode: a run is a Cellmates run when state.run.telemetry.cellmate exists, and only then. In any other run nothing here runs, nothing is written, no event is sent and no number changes. In a file that the mode shares with the rest of the game, write only a call to a function from a cellmate file; the thinking lives in the cellmate files, so one job can take the mode out again.\nstate.playerId is pilot one everywhere, for ever. The cellmate is a second ship, never a second player: do not add a player record, a second state.input or a second state.player.\n1. src/data/cellmates.js, add budgetMult: 1.35, bossMult: 1.35, preySwitch: 0.8.\n2. Who a fighter goes for. New src/ai/core/cellmatePrey.js, preyFor(state, rec, player): pilot one when there is no cellmate ship. Otherwise the nearer of the two ships, by plain distance, kept in a WeakMap in this file, keyed by the fighter's record, so nothing is written on the record itself; it changes its mind only when the other ship is nearer than 0.8 times the distance to the present one, and never while rec.phase is a wind-up or a strike (PACK_PHASE), so nobody turns in the middle of a dive. It is not saved: after a load it is chosen again.\n3. src/ai/core/brain.js. planFighters and submitControls hand _think one player, px, pz, pvx and pvz for every fighter. Take them per fighter from preyFor(state, rec, player). planFighters also uses px and pz to decide how often a fighter thinks: that too from its own prey. _think and everything it calls (the ring, the comb, the dive, the leash, the fire pair, _authorized, the lead of the gun, combat.targetId) already work from what they are given, so the fixed fight distances are measured from the nearer ship with no other change. The screen of three (_deployScreen) stands before the prey of the fighter that calls it.\n4. A fighter that has the cellmate as its target is still an enemy of pilot one. src/systems/scannerReadModel.js, isHostileToPlayer: the test targetsPlayer asks whether the id is state.playerId; ask targetsUs(state, id) from cellmateState.js, which is also true for the cellmate's ship and otherwise the same test. Without this the camera, the haul and the aim marks take such a Wasp for a stranger.\n5. Not changed: bosses, the named champions and every ship flown by an order (the doctrine rows) go for pilot one. Their orders name him, and there is one hull between the two, so it costs the same.\n6. A bigger round. src/runtime/survivalRoundPlan.js, planSurvivalRound: beside swarmThreats, and only when the mark is there, add cellmates: true to what it gives the planner. src/systems/survivalWavePlanner.js: planWave hands it on, and planSwarmWave multiplies pressure by 1.35 on the line that makes it from the stake and the threats, from round 2 on. That one number already scales the opening packages, how many live at once and how many must be broken; SWARM_SPAWN_CAP stays the ceiling. Round 1 is a fixed cast of ten and stays as it is, its pace too: they are learning. Do not write the field into the plan that comes out.\n7. A tougher boss. src/systems/waveMaterialization.js, materializeWaveBatch: in the block for a champion, a capital boss or a boss's dressing, just before helpers.spawnEntity, scaleBossForTwo(state, spec) from cellmateState.js multiplies hull, hullMax, shield, shieldMax, armorHp and armorMax (those that are there) by 1.35, rounded. Escorts keep their own.\nMust not change: speeds, damage, tells, pay per ship.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/cellmates.js,src/combat/cellmateState.js,src/ai/core/cellmatePrey.js,src/ai/core/brain.js,src/systems/scannerReadModel.js,src/runtime/survivalRoundPlan.js,src/systems/survivalWavePlanner.js,src/systems/waveMaterialization.js,test/cellmates-fight.test.mjs -- node --test test/cellmates-fight.test.mjs test/crucible-wave-planner.test.mjs test/survival-wave-planner-seed.test.mjs test/survival-wave-planner-overbudget.test.mjs test/crucible-wave-materialization.test.mjs test/ai-core-pace.test.mjs test/ai-core-nineteen-rows.test.mjs test/ai-core-save-v2.test.mjs test/swarm-fights-on-the-glass.test.mjs\ntest/cellmates-fight.test.mjs, on bootCellmates: with the cellmate 100 WU nearer to the door than pilot one, most Wasps of round 2 dive at the cellmate and every shot of a Wasp starts within the fire pair of the ship it goes for; they change over when he flies behind pilot one, but none in the middle of a dive; two ships side by side do not make them flicker (no fighter changes its mind twice in a second); every Wasp that aims at the cellmate is hostile to pilot one and breaks on the haul. planSurvivalRound for rounds 2 to 30 of one seed: with the mark the number of ships is 1.25 to 1.45 times the number without, round 1 is the same ten, and without it the plan is deep-equal to what it was. The round-5 boss of a shared run spawns with 1.35 times the hull of an ordinary one.\nThis job must not move any replay: in a run with no second pad the game is exactly what it was. npm run -s check:sim:quick, then node scripts/test-kit/own-tree.mjs --own=src/data/cellmates.js,src/combat/cellmateState.js,src/ai/core/cellmatePrey.js,src/ai/core/brain.js,src/systems/scannerReadModel.js,src/runtime/survivalRoundPlan.js,src/systems/survivalWavePlanner.js,src/systems/waveMaterialization.js,test/cellmates-fight.test.mjs -- node scripts/engine/behaviour-lock.mjs check. If a replay moves that did not move before your files, it is a bug in this job: write down its name and stop. Never record.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-CELLMATES-FIGHT"
+      ],
+      "leadNotes": [],
+      "outcome": "A Wasp dives at the ship that is closest, so one of you can draw them off while the other swings. From round two there are about a third more of them, and a boss takes a third longer.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "FX-CELLMATES-TRIM",
+      "board": "art",
+      "title": "The cellmate's ship wears hot magenta",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 50,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "PLAY-CELLMATES-DOOR",
+        "FX-CELLMATES-IRON"
+      ],
+      "files": [
+        "src/data/cellmates.js",
+        "src/render/partsLibrary.js",
+        "src/render/vfx.js",
+        "src/ui/orrery/cellmateDoor.js",
+        "scripts/engine/world-stills/stages.mjs",
+        "test/cellmates-trim.test.mjs"
+      ],
+      "tests": [
+        "test/visual-factory-shared-roles.test.mjs",
+        "test/lamp-bus.test.mjs",
+        "test/night-l06.test.mjs",
+        "test/action-vfx.test.mjs"
+      ],
+      "player": "Yours is the pale, cool ship. The other one is the same pale hull with magenta edges and a magenta drive, and you never have to ask which is which.",
+      "design": "The rule of the whole mode: a run is a Cellmates run when state.run.telemetry.cellmate exists, and only then. In any other run nothing here runs, nothing is written, no event is sent and no number changes. In a file that the mode shares with the rest of the game, write only a call to a function from a cellmate file; the thinking lives in the cellmate files, so one job can take the mode out again.\nThe two ships are told apart by their paint and their fire, never by a label, a ring, an arrow or a number over a ship.\n1. src/data/cellmates.js, add trimHex: 0xff2e9a and trimCss: \"#ff2e9a\". PLAY-CELLMATES-DOOR wrote that colour as a plain value in src/ui/orrery/cellmateDoor.js: read it from here.\n2. src/render/partsLibrary.js, paletteFor(entity): when isCellmate(entity) the hull colour is what pilot one's ship has, accent and thruster are \"#ff2e9a\", trimEmissive is 0xff2e9a and friendTrim is true. Set them after the team-1 block and again last, over a sheet hue. hostileWarmTrim lights the trim from trimEmissive and does for this one too, at half the material's own emissiveIntensity and without the spacefaceHostileTrim mark. installHullFinish marks every palette with a trimEmissive as sfHostile: not when friendTrim is true. The shared-material key (warmTrimShareToken) starts with \"mate:\" when friendTrim is true, in all three of its answers, so no enemy ever borrows this material and no cellmate borrows an enemy's. It is trim, not a neon sign.\n3. The drive. src/render/vfx.js: one helper, _mateEngineHex(e), the string trimCss for a cellmate and null for everyone else, asked first in _engineColor(e) and before _factionEngineColor(e) in _factionThrusterRgbInto(e, out), where out.warmth stays 0: only a hostile drive burns warm. src/render/vfx/presentedSockets.js takes its colour from _engineColor, so the plume, the glow and the wake all follow.\n4. Pilot one's ship does not change at all. If both picked the same hull they still differ in edge, drive and wake.\n5. Colour-blind players: the two also differ in how bright the edges are (his are lit, yours are not) and in the drive, magenta against pale blue, which stay apart in all three colour settings of src/ui/accessibility.js. Say in your report what the still looks like with each.\n6. His shots are the same gun and the same colour as pilot one's: both are friendly fire to the eye, and two colours of bullets would read as an enemy's.\n7. The hull must be ready before the round. Its materials go through the prepare path every spawned ship goes through; prove that a shared run builds no program after loading with the counter test/visual-factory-shared-roles.test.mjs uses for shared materials.\n8. scripts/engine/world-stills/stages.mjs, the stage \"cellmates-iron\": pilot one and the cellmate both in a Kestrel, both with their drives lit, a Wasp and a Corsair 150 WU away so that the reds can be compared.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/cellmates.js,src/render/partsLibrary.js,src/render/vfx.js,src/ui/orrery/cellmateDoor.js,scripts/engine/world-stills/stages.mjs,test/cellmates-trim.test.mjs -- node --test test/cellmates-trim.test.mjs test/visual-factory-shared-roles.test.mjs\ntest/cellmates-trim.test.mjs: the ship spawned by the live bootCellmates run, given to paletteFor, has accent and thruster \"#ff2e9a\", friendTrim, and the hull of pilot one's palette; its material is not flagged sfHostile and is not the material object of any enemy; _engineColor gives magenta for it and an unchanged answer for pilot one, a Wasp, a Choir ship and a wingman.\nLook: node scripts/fleet/game-lock.mjs run -- node scripts/engine/world-stills.mjs show cellmates-iron-foundry, and open it. Cover the left half with your hand: can you say which ship that was? Magenta must not be mistaken for the red of a Corsair at that size. If it can be, take the trim down, not up.\nNo simulation file is touched, so no replay can move.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-CELLMATES-TRIM"
+      ],
+      "leadNotes": [],
+      "outcome": "Yours is the pale, cool ship. The other one is the same pale hull with magenta edges and a magenta drive, and you never have to ask which is which.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "PLAY-CELLMATES-PICKS",
+      "board": "ui",
+      "title": "You pick a card, then the cellmate does, and nobody may touch the other's",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 52,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DIRECT-CELLMATES-NIGHT",
+        "FX-CELLMATES-TRIM"
+      ],
+      "files": [
+        "src/data/cellmates.js",
+        "src/combat/cellmateState.js",
+        "src/systems/cellmateSeat.js",
+        "src/ui/pilotCards.js",
+        "src/ui/pilotCardsCss.js",
+        "src/ui/input.js",
+        "tools/ui-bench.js",
+        "scripts/lib/uiBenchCatalog.mjs",
+        "test/cellmates-picks.test.mjs"
+      ],
+      "tests": [
+        "test/pilot-cards-pips.test.mjs",
+        "test/swarm-pilot-picker.test.mjs",
+        "test/run-session-fork.test.mjs",
+        "test/gap-pad-menu-navigation.test.mjs"
+      ],
+      "player": "The first card is the cellmate's, the next is yours, and so on. The row says whose pick it is, and only that person's hands move it. The cards work for both ships.",
+      "design": "The rule of the whole mode: a run is a Cellmates run when state.run.telemetry.cellmate exists, and only then. In any other run nothing here runs, nothing is written, no event is sent and no number changes. In a file that the mode shares with the rest of the game, write only a call to a function from a cellmate file; the thinking lives in the cellmate files, so one job can take the mode out again.\nstate.playerId is pilot one everywhere, for ever. The cellmate is a second ship, never a second player: do not add a player record, a second state.input or a second state.player.\nOne set of cards for two ships: whoever picks, both get it. So every pick is a small argument. The pilot record stays pilot one's and runSession stays its only writer; nothing in the simulation changes.\n1. src/data/cellmates.js, add yourPick \"YOUR PICK\", matePick \"CELLMATE'S PICK\".\n2. Whose turn. src/combat/cellmateState.js, pickIsMates(state, level): true in a shared run when the level of the hand is even. The level is the one readPilotHand(state) (src/ui/pilotCards.js) already gives and the head already prints (\"Level 2\"). A run starts at level 1, so the first hand, level 2, is the cellmate's: he has waited long enough. Levels are dealt lowest first, so two hands in one break are one each.\n3. The words. In createPilotCardsView the head gets one more element after the kicker, span.pc__turn, only in a shared run: a 12 px square and the words. Pilot one: square #cfe6ff, \"YOUR PICK\". The cellmate: square #ff2e9a, \"CELLMATE'S PICK\". 18 px, 700, capitals, in the head's own face; the square is a square and not a ring. When the turn passes between two hands of one break it is cut in with the deal, no slide. src/ui/pilotCardsCss.js.\n4. Only his hands. On the cellmate's turn, while pilotCards is the screen on top, the seat changes over: src/systems/cellmateSeat.js, seat.lend = true makes take() return only the cellmate's pad and hold everyone else's back, so everything the pad does in menus (move, accept, reroll) works as it is. When lend starts it keeps pilot one's gp._active and sets gp._active straight to the cellmate's pad (index, id, generation), so he needs no first gesture and no pad counts as lost; when lend ends it puts the old one back the same way. src/ui/input.js does the same for the prompts: it keeps getPromptDevice() when the turn starts and gives it to setPromptDevice (both in src/ui/bindings.js) when it ends. At both changes every button that is down counts as already down, so an A held by one of them never picks for the other. src/ui/input.js sets lend each frame from pickIsMates and the top screen, and nothing else sets it. On that turn the view refuses the keyboard and the mouse: key(ev) and a click with ev.isTrusted true do nothing but show the turn words once at scale 1.08 for 120 ms (not with reduced motion). On pilot one's turn the cellmate's pad is held back as always.\n5. Later and reroll belong to whose turn it is. The Kiln bet strip, the held ranks and the Scrap stay as they are; the bet is taken by whose turn it is.\n6. If the cellmate's pad is gone, pilot one may pick for him: lend is false while the seat has no pad, and the view takes the keyboard again. Nobody is ever stuck in front of a hand that no one can answer.\n7. A still: pilot-cards-cellmate in scripts/lib/uiBenchCatalog.mjs (screen \"pilotCards\", backdrop \"world\", pilot: \"full\", cellmate: true); in tools/ui-bench.js seedPilotCardsShot gives the run the mark, a second pad and level so that the hand is even.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/cellmates.js,src/combat/cellmateState.js,src/systems/cellmateSeat.js,src/ui/pilotCards.js,src/ui/pilotCardsCss.js,src/ui/input.js,tools/ui-bench.js,scripts/lib/uiBenchCatalog.mjs,test/cellmates-picks.test.mjs -- node --test test/cellmates-picks.test.mjs test/cellmates-pad.test.mjs test/pilot-cards-pips.test.mjs test/swarm-pilot-picker.test.mjs test/run-session-fork.test.mjs test/gap-pad-menu-navigation.test.mjs\ntest/cellmates-picks.test.mjs, with the real runSession, the real view and real pad frames: two levels in one break give a hand at level 2 that says CELLMATE'S PICK and one at level 3 that says YOUR PICK. On the first, 1, a real click, and A on pad 0 take nothing; right and A on pad 1 take the second card, and it is in state.run.pilot for both ships. On the second it is the other way round. A held on pad 1 through the change of turn takes nothing. The pad pulled out in his turn: pilot one's 1 takes a card. In a run with one pilot there is no turn element and every way to pick works as before.\nLook: node scripts/ui-bench.mjs --shot=pilot-cards-cellmate,pilot-cards-deal --walk and open both: you see whose pick it is before you read a card, and the ordinary one is the picture it was.\nThis job must not move any replay: in a run with no second pad the game is exactly what it was. npm run -s check:sim:quick, then node scripts/test-kit/own-tree.mjs --own=src/data/cellmates.js,src/combat/cellmateState.js,src/systems/cellmateSeat.js,src/ui/pilotCards.js,src/ui/pilotCardsCss.js,src/ui/input.js,tools/ui-bench.js,scripts/lib/uiBenchCatalog.mjs,test/cellmates-picks.test.mjs -- node scripts/engine/behaviour-lock.mjs check. If a replay moves that did not move before your files, it is a bug in this job: write down its name and stop. Never record.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-CELLMATES-PICKS"
+      ],
+      "leadNotes": [],
+      "outcome": "The first card is the cellmate's, the next is yours, and so on. The row says whose pick it is, and only that person's hands move it. The cards work for both ships.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "PLAY-CELLMATES-SHEET",
+      "board": "ui",
+      "title": "The sentence is split, and the sheet says whose fault it was",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 52,
+      "seat": "astra-high",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DIRECT-CELLMATES-NIGHT",
+        "PLAY-CHARGE-SHEET",
+        "PLAY-SCORE-IN-YEARS",
+        "PLAY-SHEET-PICTURE",
+        "PLAY-SAVE-CLIP",
+        "PLAY-BEAT-MY-SENTENCE"
+      ],
+      "files": [
+        "src/data/cellmates.js",
+        "src/data/cellmateBlame.js",
+        "src/systems/cellmateFacts.js",
+        "src/systems/cellmate.js",
+        "src/systems/survivalResults.js",
+        "src/systems/survivalRecords.js",
+        "src/systems/swarmJuice.js",
+        "src/ui/screens/crucible.js",
+        "src/ui/runClip.js",
+        "src/ui/orrery/crucibleResultsLayouts.js",
+        "tools/ui-bench.js",
+        "scripts/lib/uiBenchCatalog.mjs",
+        "test/cellmates-sheet.test.mjs"
+      ],
+      "tests": [
+        "test/crucible-results.test.mjs",
+        "test/crucible-record-band.test.mjs",
+        "test/w-471-records-wall.test.mjs",
+        "test/pq146-records.test.mjs",
+        "test/inf-035-results-feat.test.mjs",
+        "test/fb-results-sheet-rows.test.mjs"
+      ],
+      "player": "Run Over reads \"412 years. 206 each.\" and under it three true lines such as \"CELLMATE TOOK 71% OF THE HITS.\" Then you argue.",
+      "design": "The rule of the whole mode: a run is a Cellmates run when state.run.telemetry.cellmate exists, and only then. In any other run nothing here runs, nothing is written, no event is sent and no number changes. In a file that the mode shares with the rest of the game, write only a call to a function from a cellmate file; the thinking lives in the cellmate files, so one job can take the mode out again.\nstate.playerId is pilot one everywhere, for ever. The cellmate is a second ship, never a second player: do not add a player record, a second state.input or a second state.player.\n1. Counting. New src/systems/cellmateFacts.js, called from src/systems/cellmate.js, owner of state.cellmate.facts: { you: {...}, mate: {...} }, each { hits, alone, letGo, rough, idle }, whole numbers from 0, and it only listens.\n   hits: cellmate:hit is one for mate; a combat:damage on pilot one that took anything off shield or hull is one for you, unless it is the blow cellmate:hit has just reported: remember the last cellmate:hit with its state.tick and attackerId, and let the first combat:damage on pilot one in the same state.tick from the same attacker use it up (the event's own tick is often null, so do not read it).\n   alone: an entity:killed whose victim has a note in readHaulHit(state, id, its occupantGeneration) (src/combat/haulState.js) while ropeHolds(state, the note's core) is \"one\" counts for you, \"mate\" for mate, \"both\" for nobody.\n   letGo: a release on purpose of the haul's core while the other still held it. For you: tether:releaseRated with deliberate true and no roundCut, while mateHolds(state, core); do not ask ropeHolds there, it still says \"both\", because the event is sent before pilot one's record is cleared. For mate: cellmate:released with deliberate and stillHeld.\n   rough: a Shove that reaches the other ship, or a Rope put on it. For mate: cellmate:shove with hitOther, and cellmate:latched with onOther. For you: a fields:deployed of kind \"repulsor\" with sourceId pilot one and no byId, with the cellmate's ship within its radius of its center, and tether:latched with targetId the cellmate's ship.\n   idle: the longest time in whole seconds with empty hands, counted only in the phase \"active\". Mate: his order has no move, turn, fire, boost, brake or tap. You: the same read off state.input, and no action pressed.\n2. src/systems/survivalResults.js, _publish: in a shared run result.cellmate = { hullId, facts } (a copy), beside kilnWager. In any other run the key is not there.\n3. The words. New src/data/cellmateBlame.js, pure. splitYears(years): 0 gives \"A CAUTION. SHARE IT.\"; 1 gives \"1 YEAR. HALF EACH.\"; an even number \"412 YEARS. 206 EACH.\"; an odd one \"413 YEARS. 206 AND A HALF EACH.\"; thousands with a comma. times(n): \"ONCE\", \"TWICE\", \"7 TIMES\".\n4. Five lines, in this order, {n} from the bigger of the two counts and the name from whoever has it. YOU is pilot one, as in \"YOUR PICK\"; the other is CELLMATE.\n   hits, from 10 hits together and 55 percent: \"CELLMATE TOOK 71% OF THE HITS.\" / \"YOU TOOK 71% OF THE HITS.\" The percent is Math.round.\n   alone, from 3: \"CELLMATE BROKE 14 SHIPS SINGLE-HANDED.\" / \"YOU BROKE 14 SHIPS SINGLE-HANDED.\"\n   letGo, from 3: \"CELLMATE LET GO 9 TIMES.\" / \"YOU LET GO 9 TIMES.\"\n   rough, from 1: \"CELLMATE ROUGHED YOU UP TWICE.\" / \"YOU ROUGHED UP YOUR CELLMATE TWICE.\"\n   idle, from 8: \"CELLMATE DID NOTHING FOR 23 SECONDS.\" / \"YOU DID NOTHING FOR 23 SECONDS.\"\n5. pickBlame(facts), at most three. A line needs its smallest number and a bigger side; a tie has no line. How one-sided it is = bigger / (bigger + smaller). Sort by that, the most one-sided first, ties in the order above, and take three. If all three name the same person and there is a line that names the other, the third gives way to the most one-sided of those: it takes two to argue. If fewer than three pass, fill up with lines that miss their smallest number but have at least 1 (hits: at least one hit together), in the same order. Still fewer: print what there is. The same facts always give the same lines.\n6. The sheet. src/ui/screens/crucible.js, _mountRunOver. In .sf-runover__sentence \"SENTENCE: 412 YEARS.\" becomes splitYears(yearsFromScore(result.score)) when result.cellmate is there; SERVED stays at its right. Under it ul.sf-runover__blame, one li a line. src/ui/orrery/crucibleResultsLayouts.js: 20 px, 700, capitals, #FFFFFF, 6 px apart, a 10 px square before each in #cfe6ff for YOU and #ff2e9a for CELLMATE. To make room a shared run shows at most three charges, and \"Known associates\" gives way. On the short layout 15 px, and the sentence 22 px so that it stays on one line. They arrive with the charges, 90 ms apart, before the sentence stamps. \"Your longest yet.\" does not look at records.lifetime here: take the rows of records.byKey whose bestResult.recordRules.mode is \"swarm_cellmates\"; it shows when they have two attempts or more between them and none has a bestScore above result.score.\n7. Records. src/systems/survivalRecords.js. (a) recordRulesFor: after the practice and circuit branches, one more: when result.cellmate or run.telemetry.cellmate is there, or the rules it was given already say so, rules.mode = \"swarm_cellmates\", over whatever mode was stamped before. (b) settleCrucibleRun: const isShared = compact.recordRules.mode === \"swarm_cellmates\". A shared run is skipped where isCircuit is skipped at upsertGhost and at applySwarmLadderResult: isSwarmLadderRun looks at the ruleset first and would let it through, so the guard belongs here. Leave the unlocks, the crossover, the champions, the challenges, the discoveries and the bank as they are: opened hulls, the deposit and the Hangar are pilot one's, as in any run. (c) applyLifetime counts the run and its play time, but bestScore, bestBuild, deepestWave, bestCombo and bestKills stay as they are. (d) src/systems/swarmJuice.js, _callChainStar: return when cellmateMark(this.state) is there, so no star is called that is not paid. (e) src/ui/screens/crucible.js: the record list leaves out \"swarm_cellmates\" where it leaves out \"swarm_circuit\"; the run log keeps it, with \"Cellmates\" in place of the seed.\n8. No migration: the mode is a word inside a record that is there already, and an old profile loads as it is.\n9. What leaves the sheet. src/data/cellmateBlame.js also exports sharedSentence(result): splitYears(yearsFromScore(result.score)) when result.cellmate is there, else null. runOverSheetModel (src/ui/screens/crucible.js) and the clip's end card (src/ui/runClip.js) print sharedSentence(result) where they print yearsText now, when it is not null. The key \"Send my sentence\" (crucible.js) is not there in a shared run: a friend cannot beat it alone.\n10. A still: run-over-cellmates in scripts/lib/uiBenchCatalog.mjs, screen \"crucibleResults\", ruleset \"swarm\", with result.cellmate { hullId: \"ship_kestrel\", facts: you { hits 11, alone 14, letGo 2, rough 1, idle 3 }, mate { hits 27, alone 5, letGo 9, rough 6, idle 23 } } in tools/ui-bench.js.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/cellmates.js,src/data/cellmateBlame.js,src/systems/cellmateFacts.js,src/systems/cellmate.js,src/systems/survivalResults.js,src/systems/survivalRecords.js,src/systems/swarmJuice.js,src/ui/screens/crucible.js,src/ui/runClip.js,src/ui/orrery/crucibleResultsLayouts.js,tools/ui-bench.js,scripts/lib/uiBenchCatalog.mjs,test/cellmates-sheet.test.mjs -- node --test test/cellmates-sheet.test.mjs test/crucible-results.test.mjs test/crucible-record-band.test.mjs test/w-471-records-wall.test.mjs test/pq146-records.test.mjs test/inf-035-results-feat.test.mjs test/fb-results-sheet-rows.test.mjs test/run-over-charge-sheet.test.mjs test/swarm-sentence.test.mjs\ntest/cellmates-sheet.test.mjs. The counting on bootCellmates with real shots, triggers and Ropes, never by writing facts: three hits on him and one on pilot one give 3 and 1; a Wasp broken while only he holds is his; he lets go while pilot one holds: his; a real F while he holds: yours; either lets go last: nobody's; B beside pilot one is rough for him, pilot one's Shove beside him is rough for you, an enemy's field is nobody's; ten seconds with his pad untouched is idle 10. After run:ended the facts are on the result, and after \"Keep Going\" they go on counting. The words: 412, 413, 1, 0 and 1,320 years; the facts of step 10 give exactly \"CELLMATE DID NOTHING FOR 23 SECONDS.\", \"CELLMATE ROUGHED YOU UP 6 TIMES.\" and \"YOU BROKE 14 SHIPS SINGLE-HANDED.\"; the same twice gives the same; empty facts give no line and no empty list. The records, through the real settleCrucibleRun: a shared run with ten times the best score leaves bestScore, the ladder, the ghost, the daily board and the cabinet as they were, adds one run and its own best line, and opens what an ordinary run opens; the first shared run does not say \"Your longest yet.\", a second and longer one does, and a single run after it is judged by single runs only. A profile saved before this job loads. A single run's sheet is node for node what it was.\nLook: node scripts/ui-bench.mjs --shot=run-over,run-over-cellmates --viewports=1280x720,960x540 --walk, and open them. The eye goes to the sentence and then to the blame; nothing is cut off or scrolls; run-over is the picture it was.\nThis job must not move any replay: in a run with no second pad the game is exactly what it was. npm run -s check:sim:quick, then node scripts/test-kit/own-tree.mjs --own=src/data/cellmates.js,src/data/cellmateBlame.js,src/systems/cellmateFacts.js,src/systems/cellmate.js,src/systems/survivalResults.js,src/systems/survivalRecords.js,src/systems/swarmJuice.js,src/ui/screens/crucible.js,src/ui/runClip.js,src/ui/orrery/crucibleResultsLayouts.js,tools/ui-bench.js,scripts/lib/uiBenchCatalog.mjs,test/cellmates-sheet.test.mjs -- node scripts/engine/behaviour-lock.mjs check. If a replay moves that did not move before your files, it is a bug in this job: write down its name and stop. Never record.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-CELLMATES-SHEET"
+      ],
+      "leadNotes": [],
+      "outcome": "Run Over reads \"412 years. 206 each.\" and under it three true lines such as \"CELLMATE TOOK 71% OF THE HITS.\" Then you argue.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "CONTENT-CELLMATES-KILN",
+      "board": "design",
+      "title": "Kiln talks to the two of you",
+      "domain": "CONTENT",
+      "lane": "content",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 52,
+      "seat": "astra-high",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "DIRECT-CELLMATES-NIGHT",
+        "PLAY-CELLMATES-SHEET",
+        "CONTENT-KILN-LINE-BANK"
+      ],
+      "files": [
+        "src/data/kilnLines.js",
+        "src/systems/cellmateDeeds.js",
+        "src/systems/cellmate.js",
+        "test/cellmates-kiln.test.mjs",
+        "test/kiln-lines.test.mjs"
+      ],
+      "tests": [
+        "test/kiln-lines.test.mjs",
+        "test/crucible-announce.test.mjs"
+      ],
+      "player": "Shove your cellmate, let go at the wrong moment or stand about, and Kiln has one dry line about it, said to \"you two\".",
+      "design": "The rule of the whole mode: a run is a Cellmates run when state.run.telemetry.cellmate exists, and only then. In any other run nothing here runs, nothing is written, no event is sent and no number changes. In a file that the mode shares with the rest of the game, write only a call to a function from a cellmate file; the thinking lives in the cellmate files, so one job can take the mode out again.\nKiln says one thing about one deed in a round (CONTENT-KILN-LINE-BANK), and that does not change: in a shared run ten more deeds can be that one. No second voice, no line of her own channel, nothing in the middle of a big haul.\n1. src/data/kilnLines.js: ten rows in the shape the table has after CONTENT-KILN-LINE-BANK, each with perRun 1, when null, foundryOnly false and one line. The first one, written out: \"mates:whip\": Object.freeze({ on: \"cellmate:deedWhip\", when: null, perRun: 1, foundryOnly: false, afterS: 0, lines: Object.freeze([\"You two have done time together.\"]) }). src/systems/survivalAnnounce.js subscribes to every event in the table by itself, so it is not touched. The ten, as key, on, afterS, line, with the plain apostrophes the file uses:\n   mates:whip, cellmate:deedWhip, 0: \"You two have done time together.\"\n   mates:together, cellmate:deedTogether, 0: \"Look at you two. Sharing.\"\n   mates:assault, cellmate:deedAssault, 0: \"That's assault. Carry on, you two.\"\n   mates:roped, cellmate:deedRoped, 0: \"Wrong cargo, you two.\"\n   mates:both, cellmate:deedBothLetGo, 0: \"You two rehearsed that. Badly.\"\n   mates:unasked, cellmate:deedUnasked, 0: \"Did you two take a vote?\"\n   mates:idle, cellmate:deedIdle, 0: \"One of you two is asleep.\"\n   mates:low, cellmate:deedLowHull, 45: \"One hull, you two. Do the sums.\"\n   mates:solo, cellmate:deedSolo, 45: \"One of you two is working.\"\n   mates:apart, cellmate:deedApart, 45: \"Missing each other already, you two?\"\n2. New src/systems/cellmateDeeds.js, called from src/systems/cellmate.js. It listens to what the mode already sends and emits those ten events, each with { tick } only. They have no other reader. Once a run and once a round is the table's and the speaker's business, not this file's. But the speaker refuses a line while a ship is aboard the haul, and in this mode that is nearly always, so mind when each is sent. deedWhip, deedTogether and deedSolo happen while the haul is held: remember that they happened, and send them once, one tick after the next haul:launched, haul:dropped or haul:burst. deedBothLetGo and deedUnasked are letting go: send them one tick after it. deedIdle, deedLowHull and deedApart last: send them once a second for as long as they are true. deedAssault and deedRoped are sent as they happen, and are lost when a haul is aboard.\n   deedWhip: one let go of the haul on purpose while the other held it (the same test as letGo in cellmateFacts.js), and within 90 ticks it broke a ship. deedTogether: a ship breaks on the haul while both hold it, the third one within 5 seconds. deedAssault: a Shove of either one reaches the other ship. deedRoped: either puts a Rope on the other ship. deedBothLetGo: both let go of the haul on purpose within 12 ticks. deedUnasked: the cellmate lets go last with five or more aboard while pilot one's own Rope was off it for less than 3 seconds. deedIdle: one of them has touched nothing for 20 seconds in the phase \"active\". deedLowHull: pilot one's hull is below a quarter. deedSolo: ten ships in one round broken by the same one of them alone. deedApart: the leash (cellmateReach above 1) has pulled for 3 seconds without a break.\n3. test/kiln-lines.test.mjs: the count of rows goes from 17 to 27 (or by ten from what it is then), and the ten new rows have one line each.\n4. All the rest is as it was: rounds open with their own line, she is silent through the first 20 s of round 1, with a ship aboard the haul and at the end of a boss, and she is silent when a pilot has silenced her (kilnSilentFor).\nEight words or fewer, British, dry, no names, no advice, no cheering. Do not write an eleventh.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/kilnLines.js,src/systems/cellmateDeeds.js,src/systems/cellmate.js,test/cellmates-kiln.test.mjs,test/kiln-lines.test.mjs -- node --test test/cellmates-kiln.test.mjs test/kiln-lines.test.mjs test/crucible-announce.test.mjs test/kiln-speaks.test.mjs\ntest/cellmates-kiln.test.mjs, on bootCellmates with the real announcer: B beside pilot one in round 2 gives one voice:say with \"That's assault. Carry on, you two.\" and a second Shove none; in the same round roping him says nothing more; in round 3 it does. The whip: both on the ball, one lets go, a Wasp breaks and sticks: nothing yet; the other lets go: \"You two have done time together.\" one tick later. Twenty seconds with one pad still: \"One of you two is asleep.\" Every one of the ten has eight words or fewer and says \"you two\" or speaks of the two of them, and none is a line of another row. A whole run says none of them twice. In bootFoundrySwarm none of the ten events is ever sent.\nThen npm run -s check:player-facing-labels.\nThis job must not move any replay: in a run with no second pad the game is exactly what it was. npm run -s check:sim:quick, then node scripts/test-kit/own-tree.mjs --own=src/data/kilnLines.js,src/systems/cellmateDeeds.js,src/systems/cellmate.js,test/cellmates-kiln.test.mjs,test/kiln-lines.test.mjs -- node scripts/engine/behaviour-lock.mjs check. If a replay moves that did not move before your files, it is a bug in this job: write down its name and stop. Never record.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:CONTENT-CELLMATES-KILN"
+      ],
+      "leadNotes": [],
+      "outcome": "Shove your cellmate, let go at the wrong moment or stand about, and Kiln has one dry line about it, said to \"you two\".",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md"
     }
   ]
 }
