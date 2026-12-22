@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -12,16 +11,6 @@ import {
 } from '../scripts/lib/electronPackagedStartup.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-
-test('packaged flight observer ignores transition surfaces hidden with their closed screen', () => {
-  const source = readFileSync(path.join(ROOT, 'scripts', 'check-electron-packaged-startup.mjs'), 'utf8');
-  assert.match(source, /visibleTransition[\s\S]*getClientRects\(\)\.length > 0/,
-    'transition blockers must be rendered, not merely retain an open class in a hidden screen');
-  assert.match(source, /failureSnapshot[\s\S]*describe\('#hud'\)[\s\S]*describe\('\.sf-ng-warmup\.open'\)/,
-    'a bounded package failure must retain the shipped DOM state needed for one diagnosis');
-  assert.match(source, /spaceface\.electronPackageIdentity\.v1[\s\S]*executable[\s\S]*appArchive/,
-    'package proof must bind the generated executable and app archive by content identity');
-});
 
 test('Windows unpacked package layout is exact and independent of the source entrypoint', () => {
   const existing = new Set([

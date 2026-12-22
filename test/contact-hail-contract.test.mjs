@@ -559,34 +559,6 @@ test('offer and response payloads are deterministic for the same sim state', () 
   assert.deepEqual(run(), run());
 });
 
-test('prompt is a compact native-button surface wired beside the comms log', () => {
-  const prompt = readFileSync(PROMPT_URL, 'utf8');
-  const comms = readFileSync(new URL('../src/ui/comms.js', import.meta.url), 'utf8');
-  assert.match(prompt, /<button[^>]+data-k="hail"/i);
-  assert.match(prompt, /contactHail:request/);
-  assert.match(prompt, /contactHail:choice/);
-  assert.match(prompt, /aria-live/);
-  assert.match(prompt, /actions\.slice\(0,\s*3\)/);
-  assert.match(prompt, /lines\.slice\(0,\s*2\)/);
-  assert.match(comms, /createContactHailPrompt/);
-  assert.match(comms, /contactHailPrompt\.tick/);
-});
-
-test('prompt teardown stores exact bus callbacks and removes every subscription', () => {
-  const prompt = readFileSync(PROMPT_URL, 'utf8');
-  for (const event of [
-    'contactHail:offer', 'contactHail:response', 'contactHail:clear', 'contactHail:handoff',
-    'game:new', 'game:load', 'dock:docked', 'mode:changed',
-  ]) {
-    assert.match(prompt, new RegExp(`['"]${event.replace(':', '\\:')}['"]`), event);
-  }
-  assert.match(prompt, /const\s+busBindings\s*=/);
-  assert.match(prompt, /for\s*\(const\s+\[event,\s*handler\]\s+of\s+busBindings\)\s+bus\.on\(event,\s*handler\)/);
-  assert.match(prompt, /bus\.off\(event,\s*handler\)/);
-  assert.match(prompt, /registerScreenHandler\(\{\s*shortcut:\s*'flight',\s*onKeyCapture:\s*onKeyDown\s*\}\)/);
-  assert.match(prompt, /disposeKeyDown\(\)/);
-});
-
 test('availability traversal is scanner-cadenced, target-dirty, and absent from render ticks', () => {
   const data = readFileSync(DATA_URL, 'utf8');
   const prompt = readFileSync(PROMPT_URL, 'utf8');

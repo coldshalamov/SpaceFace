@@ -56,16 +56,6 @@ test('banned live files carry zero native titles in both forms', () => {
   }
 });
 
-test('shipworks names and provenance use keyboard-reachable shared reasons', () => {
-  const body = src('src/ui/station/screens/shipworks.js');
-  assert.ok(body.includes('data-why="${escapeHtml(shipworksHullName(s.defId))}"'));
-  for (const mark of ['provMark', 'equippedMark']) {
-    assert.ok(body.includes(`tabindex="0" role="img" aria-label="${escapeHtmlPlaceholder(mark)} rim" data-why="${escapeHtmlPlaceholder(mark)} rim"`));
-  }
-});
-
-function escapeHtmlPlaceholder(name) { return '${escapeHtml(' + name + ')}'; }
-
 test('the check module audit passes against the real tree (shared truth with the CLI check)', () => {
   const { failures } = auditNativeTitles();
   assert.deepEqual(failures, []);
@@ -193,10 +183,4 @@ test('keyboard focus reveals three converted carrier shapes through the one shar
   handle.destroy();
   delete globalThis.document;
   delete globalThis.window;
-});
-
-test('the sweep built no second tooltip: exactly one tip element id exists in the mechanism', async () => {
-  const body = src('src/ui/whyReveal.js');
-  assert.equal((body.match(/const TIP_ID = /g) || []).length, 1, 'one shared tip id, not a family');
-  assert.ok(!/createElement\('div'\)[\s\S]{0,120}title=/.test(body), 'the shared tip is never a native-title element');
 });

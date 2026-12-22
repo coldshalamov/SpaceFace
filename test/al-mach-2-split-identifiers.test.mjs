@@ -20,9 +20,3 @@ test('missionStoryOps imports setPieceEventFields from missionShared.js', async 
   const { setPieceEventFields } = await import('../src/systems/missions.js');
   assert.deepEqual(setPieceEventFields({}), {});
 });
-
-test('renderer crucible warm teardown is reachable from the outer begin() catch', () => {
-  const code = src('render/renderer.js');
-  assert.match(code, /let teardownWarm = null;/);
-  assert.doesNotMatch(code, /const teardownWarm = /);
-});

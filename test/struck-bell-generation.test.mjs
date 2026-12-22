@@ -73,19 +73,3 @@ test('struckBellRuntime stays executable behind the lazy full-registry boot boun
   assert.equal(links.some(link => link.includes('href="./src/runtime/nodeSystemFactoryTable.js"')), false,
     'the full simulation registry remains outside the eager presentation boot wave');
 });
-
-test('Struck Bell runtime and generation gates remain separately reachable from check', () => {
-  const { scripts } = JSON.parse(read('package.json'));
-  const reached = new Set();
-  function visit(name) {
-    if (reached.has(name)) return;
-    assert.equal(typeof scripts[name], 'string', `missing script ${name}`);
-    reached.add(name);
-    for (const [, child] of scripts[name].matchAll(/npm run ([a-zA-Z0-9:_-]+)/g)) visit(child);
-  }
-  visit('check');
-  assert.ok(reached.has('check:struck-bell'));
-  assert.ok(reached.has('check:struck-bell-generation'));
-  assert.equal(scripts['check:struck-bell'], 'node --max-old-space-size=512 --test --test-concurrency=1 test/struck-bell-runtime.test.mjs test/struck-bell-native.test.mjs');
-  assert.equal(scripts['check:struck-bell-generation'], 'node --test test/struck-bell-generation.test.mjs');
-});

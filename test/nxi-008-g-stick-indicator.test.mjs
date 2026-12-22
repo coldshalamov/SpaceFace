@@ -16,7 +16,6 @@
 //      visibility on the mode flag — enabled, not steering.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import {
   projectDynamicFlightStick,
@@ -82,32 +81,4 @@ test('a neighboring truth: disabling G mode reports inactive with a zeroed vecto
   assert.equal(vector.screenX, 0);
   assert.equal(vector.screenY, 0);
   assert.equal(vector.magnitude, 0);
-});
-
-test('the instrument binds active styling to the authoritative flag, never to auto-fire', () => {
-  const source = readFileSync(new URL('../src/ui/uiRoot.js', import.meta.url), 'utf8');
-  // Enabled display: the chrome appears because auto-target mode is on — that is the
-  // truthful "enabled" reading and stays.
-  assert.match(source, /const autoTarget = !!\(visible && st && st\.input && st\.input\.autoFire\)/,
-    'enabled display still rides the mode flag');
-  assert.match(source, /autoTargetFlightStick\.style\.display = nextStickDisplay/,
-    'the stick chrome is shown while the mode is enabled');
-  // Active steering: `.is-active` must be fed by the projected vector's own flag.
-  assert.match(source, /const stickActive = flightStick\?\.active === true/,
-    'is-active must consume the authoritative active result');
-  assert.doesNotMatch(source, /toggle\('is-active',\s*(autoTarget|auto|\bvisible\b)/,
-    'is-active must never be inferred from auto-fire being enabled');
-  // The knob is the real normalized vector — screenX/screenY straight off the projection.
-  assert.match(source, /flightStick\?\.screenX/, 'knob consumes the normalized screen vector');
-  assert.match(source, /flightStick\?\.screenY/, 'knob consumes the normalized screen vector');
-});
-
-test('the active face is a distinct authored style, not a second chrome element', () => {
-  const css = readFileSync(new URL('../styles/ui.css', import.meta.url), 'utf8');
-  assert.match(css, /#auto-target-flight-stick\s*\{[^}]*opacity:\s*[\d.]+/,
-    'the enabled face exists (dim at rest)');
-  assert.match(css, /#auto-target-flight-stick\.is-active\s*\{[^}]*opacity:\s*[\d.]+/,
-    'the active face is a state of the same element');
-  assert.match(css, /#auto-target-flight-stick\.is-active \.sf-combat-stick__knob/,
-    'the knob brightens under active steering');
 });

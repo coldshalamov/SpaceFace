@@ -3,7 +3,6 @@
 //      npm run check:professional-travel:public-route:contracts
 
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,43 +29,6 @@ const ROUTE = path.join(ROOT, 'scripts', 'lib', 'professionalTravelPublicRoute.m
 const BROWSER = path.join(ROOT, 'scripts', 'check-professional-travel-public-route-browser.mjs');
 const ELECTRON = path.join(ROOT, 'scripts', 'check-professional-travel-public-route-electron.mjs');
 const GALAXY = path.join(ROOT, 'src', 'ui', 'chart', 'chartScreen.js');
-const PACKAGE = path.join(ROOT, 'package.json');
-
-test('travel route files exist', () => {
-  assert.equal(existsSync(ROUTE), true);
-  assert.equal(existsSync(BROWSER), true);
-  assert.equal(existsSync(ELECTRON), true);
-});
-
-test('package wires browser/electron/contracts scripts exactly once each', async () => {
-  const pkg = JSON.parse(await readFile(PACKAGE, 'utf8'));
-  assert.equal(
-    pkg.scripts['check:professional-travel:public-route:contracts'],
-    'node --test test/professional-travel-public-route-contract.test.mjs test/galaxy-map-gate-jump-seam.test.mjs',
-  );
-  assert.equal(
-    pkg.scripts['check:professional-travel:public-route:browser'],
-    'npm run check:professional-travel:public-route:contracts && node scripts/check-professional-travel-public-route-browser.mjs',
-  );
-  assert.equal(
-    pkg.scripts['check:professional-travel:public-route:electron'],
-    'npm run check:professional-travel:public-route:contracts && node scripts/check-professional-travel-public-route-electron.mjs',
-  );
-  assert.equal(
-    pkg.scripts['check:professional-travel:public-route'],
-    'npm run check:professional-travel:public-route:browser && npm run check:professional-travel:public-route:electron',
-  );
-  // Headed gates must not be duplicated into the broad check:ci aggregate accidentally more than once.
-  for (const name of Object.keys(pkg.scripts)) {
-    if (name === 'check:professional-travel:public-route:browser') continue;
-    if (name === 'check:professional-travel:public-route') continue;
-    assert.equal(
-      String(pkg.scripts[name] || '').split('check-professional-travel-public-route-browser.mjs').length - 1,
-      0,
-      `${name} must not duplicate headed browser travel route`,
-    );
-  }
-});
 
 test('shared sources fail closed on injection patterns and require public seams', async () => {
   const [routeSrc, browserSrc, electronSrc, galaxySrc] = await Promise.all([

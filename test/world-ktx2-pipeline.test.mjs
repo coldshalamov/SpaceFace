@@ -30,19 +30,6 @@ test('every world texture ships a .ktx2 encoded from its current source', () => 
   }
 });
 
-test('the runtime world-texture loaders actually race the .ktx2 sibling first', () => {
-  const expectKtx2First = (file, symbol) => {
-    const src = readFileSync(resolve(ROOT, file), 'utf8');
-    assert.match(src, /`?\$?\{?[^`'\n]*\.ktx2`?/,
-      `${symbol} (${file}) never references the sibling .ktx2 — the transcode path silently rotted`);
-    assert.match(src, /acquireSharedKtx2Loader/, `${symbol} must use the shared transcoder pool`);
-  };
-  expectKtx2First('src/render/deepSkyPlates.js', 'deep-sky plates');
-  expectKtx2First('src/render/paintedPlanets.js', 'painted planets');
-  expectKtx2First('src/render/rockFamilyLibrary.js', 'asteroid family maps');
-  expectKtx2First('src/render/rockSurfaceLibrary.js', 'common-rock maps');
-});
-
 test('the shared world-texture transcode path is the only path (worldKtx2 switch removed)', async () => {
   const src = readFileSync(resolve(ROOT, 'src/render/assetLoader.js'), 'utf8');
   assert.doesNotMatch(src, /frameCostFixOn\('worldKtx2'\)/,

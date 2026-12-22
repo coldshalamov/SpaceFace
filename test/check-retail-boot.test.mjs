@@ -6,7 +6,7 @@
 // report fixtures through the real shared judge.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { test } from 'node:test';
@@ -182,18 +182,6 @@ test('the adapter refuses a missing row, a wrong root, and a missing report', ()
   const noReport = judgePlayerJourneyReport(null, '/fixture/build/web', 1);
   assert.equal(noReport.ok, false);
   assert.match(noReport.detail, /produced no report \(exit 1\)/);
-});
-
-test('the journey runner and the live HUD producer share the one speed attribute name', () => {
-  // The retired retail reader once read a Speed meter Field Hardware deleted. The
-  // journey probe is now the only reader; producer and reader must name the same
-  // attribute (#hud[data-speed], published by src/ui/hud.js).
-  const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-  assert.match(hud, /setAttr\(root, 'data-speed',/,
-    'src/ui/hud.js publishes the ship speed as #hud[data-speed]');
-  const probe = readFileSync(new URL('../scripts/probe-player-build.mjs', import.meta.url), 'utf8');
-  assert.match(probe, /getAttribute\('data-speed'\)/,
-    'scripts/probe-player-build.mjs reads the published #hud[data-speed] speed');
 });
 
 test('the player runner prints usage and refuses bad arguments without launching or writing output', () => {

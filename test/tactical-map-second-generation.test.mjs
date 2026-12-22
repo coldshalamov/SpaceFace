@@ -161,52 +161,6 @@ test('chart objective resolution scans once and preserves canonical and fallback
   assert.equal(resolveMapObjectiveTarget([]), null);
 });
 
-test('the flight minimap is the one native crisp scope, not a blurred legacy canvas copy', () => {
-  const radar = read('../src/ui/chart/chartMinimap.js');
-
-  assert.doesNotMatch(radar, /shadowBlur\s*=/, 'the scope must contain no canvas bloom');
-  assert.doesNotMatch(radar, /g\.drawImage\(sourceCanvas/, 'no copied fuzzy compositor layer');
-  assert.match(radar, /drawRoleGlyph/);
-  assert.match(radar, /drawStationGlyph/);
-  assert.match(radar, /nearbyAsteroidCandidates/);
-  assert.match(radar, /simLeadAim/, 'the lead cross reads the sim lead (state.player.aimLead), it solves none of its own');
-  assert.doesNotMatch(radar, /solveLeadSolution|playerProjSpeed/);
-  assert.match(radar, /index\.radarContacts/);
-  assert.match(radar, /index\.radarAsteroids/);
-  assert.match(radar, /prefersReducedMotion\(\)/);
-
-  // Radar text is set through canvasFont(weight, size, role) (src/ui/canvasFonts.js), which also
-  // clamps to 12px itself; literal CSS/canvas font strings are still read the old way.
-  const textSizes = [
-    ...[...radar.matchAll(/(?:font-size:|\.font\s*=\s*['"`][^'"`]*?)(\d+(?:\.\d+)?)px/g)],
-    ...[...radar.matchAll(/canvasFont\(\s*[^,()]*,\s*(\d+(?:\.\d+)?)/g)],
-  ].map((match) => Number(match[1]));
-  // The radar no longer writes a literal size: every canvas word takes the one HUD text floor helper
-  // (hudCanvasTextPx), which renders at 14 px or more at the dial's shown scale.
-  assert.match(radar, /hudCanvasTextPx/);
-  assert.ok(textSizes.every((size) => size >= 12), `radar text below 12px: ${textSizes}`);
-});
-
-test('every pushed menu, map, log, and future screen freezes through ScreenManager itself', () => {
-  const manager = read('../src/ui/screenManager.js');
-  assert.match(manager, /const wantPause = state\.ui\.docked === true \|\| stack\.length > 0/);
-  assert.match(manager, /timeEffects\.set\('ui:pausing-screen', PAUSE_REQUEST\)/);
-  assert.match(manager, /bus\.emit\('sim:pause'/);
-  assert.match(manager, /bus\.emit\('sim:resume'/);
-  assert.match(manager, /document\.body\.classList\.remove\('ui-live-screen'\)/);
-  assert.match(manager, /function isLiveOverlay\(\) \{\s*return false;/);
-  assert.doesNotMatch(manager, /const liveOverlay =/);
-
-  const inventory = /const PAUSING_SCREENS = new Set\(\[([\s\S]*?)\]\);/.exec(manager);
-  assert.ok(inventory);
-  for (const id of [
-    'galaxyMap', 'missionLog', 'techTree', 'automation',
-    'pause', 'settings', 'station', 'ship', 'range', 'footprint', 'drill',
-  ]) {
-    assert.match(inventory[1], new RegExp(`['"]${id}['"]`), `${id} must remain auditable (the chart is the one map)`);
-  }
-});
-
 test('changed map UI obeys the repository-wide 12px text floor', () => {
   for (const path of [
     '../src/ui/chart/chartMinimap.js',

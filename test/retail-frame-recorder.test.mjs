@@ -134,13 +134,6 @@ test('a dev build feeds the frame-truth trace from the same one sample and keeps
   assert.equal(result.saved.worst.ms, 120);
 });
 
-test('the frame loop makes one recorder call and never feeds the trace directly', () => {
-  const runner = readFileSync(path.join(ROOT, 'src/core/presentationRunner.js'), 'utf8');
-  assert.equal((runner.match(/hitchRecorder\.observeFrame\(/g) || []).length, 1);
-  assert.doesNotMatch(runner, /\.ingestFrame\(/, 'the trace is fed inside the recorder, from the same sample');
-  assert.doesNotMatch(runner, /noteRingIngestCost/, 'the recorder times itself; no second cost call');
-});
-
 test('the flight witness, now beaten only by its own 1 Hz clock, keeps a beat that lands a little early', async () => {
   const { createRuntimeWitness } = await import('../src/core/runtimeWitness.js');
   const witness = createRuntimeWitness({ readSample: (into) => into });

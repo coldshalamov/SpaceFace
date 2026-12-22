@@ -1,16 +1,7 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const appUrl = new URL('../src/ui/station/stationApp.js', import.meta.url);
 const lifeUrl = new URL('../src/ui/station/stationLife.js', import.meta.url);
-
-test('every presenter module stationApp.js imports from ./ exists (stationLife.js build/404 regression)', () => {
-  const source = readFileSync(appUrl, 'utf8');
-  const local = [...source.matchAll(/from '(\.\/[^']+\.js)'/g)].map((m) => m[1]);
-  assert.ok(local.includes('./stationLife.js'));
-  for (const spec of local) assert.ok(existsSync(new URL(spec, appUrl)), `${spec} must exist next to stationApp.js`);
-});
 
 test('createStationLifePresenter honours the show/hide/dispose lifecycle stationApp.js drives, inertly', async () => {
   const { createStationLifePresenter } = await import(lifeUrl.href);

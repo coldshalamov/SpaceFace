@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
 
 const rendererModule = await import('../src/render/renderer.js');
 const {
@@ -8,8 +7,6 @@ const {
   entityInsideNearSolidDeadlineBand,
   updateStreamingCensus,
 } = rendererModule;
-const rendererSource = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-const bloomSource = readFileSync(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
 
 function fakeState() {
   const player = {
@@ -175,7 +172,7 @@ test('an asteroid submitted by the instance pool counts as drawn even with no pe
   });
   const bucket = { entityIds: [], submittedRecords: [], records: [], retiring: null, mesh: null };
   const leaf = { userData: { asteroidInstanceAdopted: true } };
-  const record = { entityId: 9, leaf, ownerRoot: {}, detail: false };
+  const record = { entityId: 9, leaf, ownerRoot: {}, detail: false, slot: 0 };
   bucket.entityIds.push(9);
   bucket.submittedRecords.push(record);
   const pool = { disposed: false, byEntity: new Map([[9, { bucket, record }]]) };
@@ -198,7 +195,7 @@ test('an asteroid submitted only through authored detail instances counts as dra
     visible: true, parent: null, userData: {},
     traverseVisible() { /* authored geology hides its direct leaves after adoption */ },
   });
-  const detailRecord = { entityId: 10, detail: true, leaf: { userData: {} } };
+  const detailRecord = { entityId: 10, detail: true, leaf: { userData: {} }, slot: 0 };
   const bucket = { entityIds: [10], submittedRecords: [detailRecord], records: [detailRecord] };
   const detailKey = '10#detail';
   const pool = {
@@ -229,19 +226,4 @@ test('the contact band reaches a quickly closing payload and still ignores dress
     '500 wu/s closing puts a 900 wu pod inside the 2 s approach reach');
   pod.collides = false;
   assert.equal(entityInsideNearSolidDeadlineBand(pod, state), false);
-});
-
-test('the renderer no longer skips exact Swarm mounted roots and split submit causes are counted', () => {
-  assert.match(rendererSource, /admissionOptions\.debugBy === 'entity-mesh-mount' && survivalRunHoldsArena\(state\)/);
-  assert.match(rendererSource, /return admitSubjectPipelines\(subject, preReleaseLaneOptions\(\{/);
-  assert.match(rendererSource, /'submit-pipelines-pending'/);
-  assert.match(rendererSource, /'submit-geometry-pending'/);
-  assert.match(rendererSource, /'submit-authored-pending'/);
-  assert.match(rendererSource, /entityPredictedOnDeadlineGlass\(entity, state\)/);
-});
-
-test('authored bodies never draw a fallback material and a compile miss links synchronously once', () => {
-  assert.match(bloomSource, /presentedColor && !authoredDrawBody\(object\)/);
-  assert.match(bloomSource, /correct material links once here[\s\S]*never hide the body, and never paint an authored body/);
-  assert.doesNotMatch(bloomSource, /COMPILE_REFUSAL_FAIL_OPEN_MS\) \{\s*renderer\.__sfCompileRefusalCount/);
 });

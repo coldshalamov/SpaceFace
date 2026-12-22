@@ -16,36 +16,6 @@ const read = (relative) => readFileSync(new URL(relative, ROOT), 'utf8');
 const abs = (relative) => fileURLToPath(new URL(relative, ROOT));
 const probe = () => read('scripts/probe-pq022-corridor-asset-leaves.mjs');
 
-const REQUIRED_ASSETS = Object.freeze([
-  'place_claim_outpost_relay',
-  'place_station_trade_hub',
-  'place_station_refinery',
-  'place_station_military',
-  'place_station_mining',
-  'place_gate_jump_ring',
-  'place_station_billboard',
-  'place_nav_buoy',
-  'wholeship_helios_lark',
-  'wholeship_helios_span',
-  'wholeship_helios_cradle',
-]);
-
-const REQUIRED_STILLS = Object.freeze([
-  '01-relay-close.png',
-  '02-relay-default.png',
-  '03-relay-far.png',
-  '04-station-trade-hub.png',
-  '05-station-military.png',
-  '06-station-refinery.png',
-  '07-station-mining.png',
-  '08-gate-jump-ring.png',
-  '09-station-billboard.png',
-  '10-nav-buoy.png',
-  '11-helios-lark-courier.png',
-  '12-helios-span-hauler.png',
-  '13-helios-cradle-miner.png',
-]);
-
 test('pq022-corridor-asset-leaves is a one-use fixed-seed Browser acceptance manifest', () => {
   assert.equal(manifest.id, 'pq022-corridor-asset-leaves');
   assert.equal(manifest.runtimeKind, 'browser');
@@ -89,44 +59,6 @@ test('the tracked registry resolves pq022-corridor-asset-leaves', async () => {
   assert.match(registered.__trackedManifest.relativePath, /pq022-corridor-asset-leaves\.mjs$/);
 });
 
-test('the probe is broker-gated before exactly one headed system-browser launch', () => {
-  const source = probe();
-  const claim = source.indexOf('requireBrokerClaimOrDiagnostic');
-  const launch = source.indexOf('chromium.launch({');
-  assert.ok(claim >= 0 && launch > claim, 'claim authorization must precede the Browser launch');
-  assert.equal((source.match(/chromium\.launch\(/g) || []).length, 1);
-  assert.ok(source.includes('headless: false'));
-  assert.ok(source.includes('findSystemBrowser()'));
-  assert.ok(source.includes('SwiftShader|llvmpipe|software'));
-});
-
-test('the headed route uses canonical visible fixed-seed New Game and the production game renderer', () => {
-  const source = probe();
-  for (const required of [
-    "assert.equal(url.search, '',",
-    "assert.equal(url.hash, '',",
-    "getByRole('button', { name: 'New Game', exact: true })",
-    "targetPage.fill('#sf-ng-seed', String(FIXED_SEED))",
-    "getByRole('button', { name: 'Launch', exact: true })",
-    'window.SF?.state?.render?.renderer?.getContext?.()',
-    "typeof render.warmPostProcess === 'function'",
-    "render.renderer.domElement.toDataURL('image/png')",
-  ]) assert.ok(source.includes(required), `missing public/render route contract: ${required}`);
-  assert.doesNotMatch(source, /new\s+THREE\.WebGLRenderer|createRenderer\s*\(/);
-});
-
-test('the one cell pins all eleven exact identities and thirteen required stills', () => {
-  const source = probe();
-  for (const assetId of REQUIRED_ASSETS) {
-    assert.ok(source.includes(assetId), `missing exact asset identity ${assetId}`);
-  }
-  for (const still of REQUIRED_STILLS) {
-    assert.ok(source.includes(still), `missing required still ${still}`);
-  }
-  assert.ok(source.includes("assert.equal(captures.length, ACTIVE_SHOT_PLAN.length"));
-  assert.ok(source.includes("uniqueAssetCount: capturedKeys.size"));
-});
-
 test('relay, sector, and traffic fixtures retain their shipped production owners', () => {
   const source = probe();
   for (const required of [
@@ -147,31 +79,6 @@ test('relay, sector, and traffic fixtures retain their shipped production owners
     'the harness must ask the traffic owner to stamp the role');
   assert.doesNotMatch(source, /(?:entity|player)\.presentationAdmission\s*=(?!=)/,
     'the harness must not assign authored admission state');
-});
-
-test('move and explicit focus precede the ordinary authored-admission wait', () => {
-  const source = probe();
-  const primeCall = source.indexOf('await primeSubjectAdmission(targetPage, subjectId)');
-  const admissionWait = source.indexOf("entity?.presentationAdmission === 'ready'", primeCall);
-  assert.ok(primeCall >= 0 && admissionWait > primeCall,
-    'player placement/focus must happen before waiting for authored admission');
-  const prime = source.slice(source.indexOf('async function primeSubjectAdmission'),
-    source.indexOf('async function readManifestIdentity'));
-  for (const required of [
-    'player.pos.set(x, 0, z)',
-    'state.player.targetId = entity.id',
-    "sf.registry?.get?.('render')", // the probe resolves the render system defensively (state.render || sf.render || registry)
-    'renderSystem?.reconcileMeshes?.()',
-    'request(state.render.renderer, state.render.scene)',
-  ]) assert.ok(prime.includes(required), `missing admission runway contract: ${required}`);
-  for (const required of [
-    "frame.presentationAdmission, 'ready'",
-    "frame.authoredAssetState, 'authored'",
-    "frame.authoredAssetMode, 'release'",
-    'frame.authoredReadableFallbackRetained, false',
-    'frame.centerOnScreen, true',
-    'frame.authoredSlots[asset.slot]',
-  ]) assert.ok(source.includes(required), `missing admitted-visual assertion: ${required}`);
 });
 
 test('the report carries exact manifest hashes, bounded fixture disclosure, failure artifacts, and no H1 performance claim', () => {

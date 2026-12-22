@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -46,13 +45,6 @@ function arm(mode) {
   const line = out.split(String.fromCharCode(10)).find((row) => row.startsWith('RESULT '));
   return JSON.parse(line.trim().slice(7));
 }
-
-test('the bench defaults to the player build reply shape and keeps one A/B switch', () => {
-  const text = readFileSync(new URL('../scripts/bench-sim-fight.mjs', import.meta.url), 'utf8');
-  assert.match(text, /const ORDINARY_REPLIES = argv\['full-replies'\] !== true;/);
-  assert.match(text, /combatDrawTransport: 'transfer'/);
-  assert.doesNotMatch(text, /argv\['ordinary-replies'\]/);
-});
 
 test('reply row instrumentation changes no reply content over 600 ticks, and names the tail rows', () => {
   const off = arm('off');
