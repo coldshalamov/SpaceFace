@@ -1096,6 +1096,12 @@ export const save = {
     const stuntBodies = pendingStuntBodyIds(state);
     const ceresHostileOwners = ceresWorkfleetHostileAttachmentOwners(state);
     for(const id of pendingProjectileBodyIds(state))stuntBodies.add(id);
+    // A rock part-pinched by the Mill carries its consecutive pinch seconds on
+    // data.millPinchS; keep the body (like a stunt body) or Continue restarts
+    // the grind from zero and the ore is never paid.
+    for(const e of state.entityList) {
+      if (e && e.alive !== false && e.type === 'asteroid' && e.data && Number(e.data.millPinchS) > 0) stuntBodies.add(e.id);
+    }
     const keepHeight = state.depthBoxes?.length > 0;
     for (const live of state.entityList) {
       const e = links?.carriers.get(live.id) || live;

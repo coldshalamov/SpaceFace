@@ -2869,6 +2869,14 @@ export const environmentalMachinery = {
     }
     this._millHalves.clear();
     if (this._millPinch) this._millPinch.clear();
+    // Pinch progress retires with the ring: clear the saved mirror too, so a
+    // rock carried out of Ceres does not resume half-ground on return.
+    const list = this.state && this.state.entityList;
+    if (Array.isArray(list)) {
+      for (const e of list) {
+        if (e && e.data && e.data.millPinchS != null) delete e.data.millPinchS;
+      }
+    }
   },
 
   _ensureMillHalves(state) {
@@ -2920,6 +2928,10 @@ export const environmentalMachinery = {
           dynamic: true,
           ccd: false,
           material: 'asteroid',
+          // The ring math assumes an exact halfRadius ball (6 wu seams, 68.5 wu
+          // vault gap). The measured common-rock skin resolves ~99 wu outer and
+          // would narrow the entrance to ~53 wu, so the skin stays off.
+          useMeasuredSkin: false,
           revision: 0,
         },
         data: {
@@ -2970,6 +2982,7 @@ export const environmentalMachinery = {
       // Distance is tested here: off the step query, `nearby` is every entity.
       if (Math.hypot(b.pos.x - THE_MILL_GLOBAL_POS.x, b.pos.z - THE_MILL_GLOBAL_POS.z) > ringR + THE_MILL.halfRadius + 40) {
         this._millPinch.delete(b.id);
+        if (b.data) delete b.data.millPinchS;
         continue;
       }
       // Pinched = within reach of BOTH halves of an adjacent pair. Pairs run
@@ -2985,9 +2998,17 @@ export const environmentalMachinery = {
       }
       if (!pinched) {
         this._millPinch.delete(b.id);
+        if (b.data) delete b.data.millPinchS;
         continue;
       }
-      this._millPinch.set(b.id, (this._millPinch.get(b.id) || 0) + dt);
+      // Seed from the rock's saved pinch seconds (the map dies on Continue; the
+      // field rides the saved entity row, and old saves have none → 0), then
+      // mirror the running total back onto the rock so a save keeps it.
+      const savedPinchS = b.data ? Number(b.data.millPinchS) : 0;
+      const priorS = this._millPinch.get(b.id) ?? (Number.isFinite(savedPinchS) && savedPinchS > 0 ? savedPinchS : 0);
+      const pinchS = priorS + dt;
+      this._millPinch.set(b.id, pinchS);
+      if (b.type === 'asteroid' && b.data) b.data.millPinchS = pinchS;
       if (b.id === state.playerId) pinchedPlayer = b;
       else if (b.type === 'asteroid' && !(b.data && b.data.killMachineAnvilId) && !(b.data && b.data.terrainAnchor)) pinchedRocks.push(b);
     }
