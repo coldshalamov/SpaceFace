@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"director-1221-followups","scope":"foundation","direction":"What the night landings left outside their own files: sound levels and sight under the presses.","parts":["FX-SYNTH-GAIN-ONCE","FX-SPOKEN-AND-HULL-LEVELS","FX-PRESS-SHOP-SIGHT"]},
     {"id":"hit4-bench-sells","scope":"foundation","direction":"One stop after round ten, and it has everything the old shop had.","parts":["PLAY-BENCH-SELLS-SHIPS"]},
     {"id":"hit4-second-try","scope":"foundation","direction":"A new pilot who gets stuck is told one thing, once.","parts":["PLAY-ROPE-SECOND-TRY"]},
     {"id":"hit4-human-hands","scope":"foundation","direction":"What people see and hear first has a name behind it, if the owner wants that.","parts":["DIRECT-HUMAN-HANDS"]},
@@ -94457,6 +94458,123 @@
       "leadNotes": [],
       "outcome": "If your swing hits nothing you are told to turn hard. If you lose your first haul you are told to rope a wreck. If it bounces off something big you are told to let go at it. If none of that happens to you, you never see them.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "FX-SYNTH-GAIN-ONCE",
+      "board": "sound",
+      "title": "A layered sound is as loud as its recipe says, once",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 14,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/audio/synth.js",
+        "src/audio/audioSystem.js",
+        "src/data/audioRecipes.js"
+      ],
+      "tests": [
+        "test/audio-mix-direction.test.mjs",
+        "test/audio-rank-cues.test.mjs",
+        "test/inf-pocket-beat.test.mjs",
+        "test/bellhop.test.mjs"
+      ],
+      "player": "Big explosions hit hard and clean at every slider setting, the first one and the hundredth one the same.",
+      "design": "synth.js multiplies a layered voice by its gain more than once, and again for the sub-bass and click lines (about lines 283-365), while sfx_player_death stacks gainMult 3.0 x 2.2 x 3.0 in audioRecipes. The mix lift made this overload and FX-MIX-LEVELS held only the death blast to a ceiling with a special case. Apply each gain once, at one place; then re-level the recipes that relied on the stacking so the fight keeps its balance; then delete the death-blast special case if the ceiling is no longer needed.",
+      "check": "A named case feeds every recipe through the live synth and fails when a voice peak exceeds the ceiling; node scripts/check-sg08-mix-profile.mjs passes; a large explosion is the same level before and after its sample has loaded.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-SYNTH-GAIN-ONCE"
+      ],
+      "leadNotes": [
+        "Director 21 Dec, from the landing reports of FX-MIX-LEVELS and STRUCT-LAND-FOUNDRY."
+      ],
+      "outcome": "Big explosions hit hard and clean at every slider setting, the first one and the hundredth one the same."
+    },
+    {
+      "id": "FX-SPOKEN-AND-HULL-LEVELS",
+      "board": "sound",
+      "title": "Spoken lines and the hull-breach rumble keep up with the louder mix",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 14,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/calloutVoice.js",
+        "src/audio/engineBedUpdates.js",
+        "src/audio/audioSystem.js"
+      ],
+      "tests": [
+        "test/audio-mix-direction.test.mjs",
+        "test/one-voice.test.mjs",
+        "test/recap-verbs.test.mjs",
+        "test/bellhop.test.mjs"
+      ],
+      "player": "You hear mission voices over the fight, and a breached hull growls at a level that follows your sliders.",
+      "design": "FX-MIX-LEVELS lifted everything about 29 dB except two paths outside its files: spoken lines in calloutVoice.js (about :115) still use the old volume math, and the hull-breach rumble in engineBedUpdates.js ignores the sliders. Put both on the same bus and slider path as the rest, ducking the music under speech.",
+      "check": "A named case drives both through the live settings path: each follows its slider to zero and sits above the combat bed at the default.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-SPOKEN-AND-HULL-LEVELS"
+      ],
+      "leadNotes": [
+        "Director 21 Dec, from the landing reports of FX-MIX-LEVELS and STRUCT-LAND-FOUNDRY."
+      ],
+      "outcome": "You hear mission voices over the fight, and a breached hull growls at a level that follows your sliders."
+    },
+    {
+      "id": "FX-PRESS-SHOP-SIGHT",
+      "board": "art",
+      "title": "You can see the fight under the shop presses, and they stand in their own firelight",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 24,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/arenaSets/foundrySet.js",
+        "src/render/arenaSets/foundryStartPressMotion.js",
+        "src/render/arenaSets/foundryLightBake.js"
+      ],
+      "tests": [
+        "test/foundry-press-neighbours.test.mjs",
+        "test/crowd-draw.test.mjs",
+        "test/hall-shafts.test.mjs",
+        "test/picture-turn.test.mjs"
+      ],
+      "player": "A press over your head never hides the ship about to hit you, and each shop glows like the start press does.",
+      "design": "Each of the twenty shop rams is an opaque slab 92 by 38 WU about 30 WU above a throat that ships fly through, so enemies and wrecks under it are likely hidden. Give the shop presses the open frame the start press uses (seatRam). foundryLightBake.js names only the start and crusher presses (about :58 and :63), so the shop presses get no baked fire pool or feet: add them.",
+      "check": "Shoot a press-shop still with a ship under the ram (scripts/engine/world-stills.mjs), open it and see the ship; the Foundry triangle budget test still passes.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-PRESS-SHOP-SIGHT"
+      ],
+      "leadNotes": [
+        "Director 21 Dec, from the landing reports of FX-MIX-LEVELS and STRUCT-LAND-FOUNDRY."
+      ],
+      "outcome": "A press over your head never hides the ship about to hit you, and each shop glows like the start press does."
     }
   ]
 }
