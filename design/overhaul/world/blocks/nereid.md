@@ -16,6 +16,8 @@ Take a house off the ceiling, turn it the right way up, and let it float into it
 
 ![Map of the town under the ice](../maps/nereid.svg)
 
+[Nereid Shoal · route, concept art and play question](../atlas/crossings.md#nereid-shoal)
+
 ## What it's made of
 
 A sheet of clear ice 3,400 across and 40 thick, with green water under it. You arrive on top. The waystation stands on

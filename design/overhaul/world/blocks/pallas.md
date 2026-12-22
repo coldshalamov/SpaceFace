@@ -15,6 +15,8 @@ Rope a stone out of the pattern, let go, and it flies home through whatever is i
 
 ![Map of the stones](../maps/pallas.svg)
 
+[Pallas Drift · route, concept art and play question](../atlas/crossings.md#pallas-drift)
+
 ## What it's made of
 
 Come through the gate from Ceres and there's nothing much for a while: lilac dusk, a market on your right, and far off to

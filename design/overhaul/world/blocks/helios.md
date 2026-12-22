@@ -15,6 +15,8 @@ You fly over the roofs in daylight, and whatever you drop goes down to people wh
 
 ![Map of the city](../maps/helios.svg)
 
+[Helios Prime · route, concept art and play question](../atlas/home.md#helios-prime)
+
 ## What it's made of
 
 You wake up beside the harbour with the city in front of you: a grey slab of roofs about 3,200 long and 2,500 deep,

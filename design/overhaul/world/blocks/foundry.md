@@ -16,6 +16,8 @@ You choose which machine kills the boss, the floor breaks under it, and you foll
 
 ![Map of the Foundry](../maps/foundry.svg)
 
+[Rhea Cinder · route, concept art and play question](../atlas/swarm.md#rhea-cinder-and-the-foundry)
+
 ## What it's made of
 
 Three halls, one under another. The top one is in the game now: 5,200 by 4,000, two long inner walls, a crowd of

@@ -16,6 +16,8 @@ Break a chain and a whole ship comes down on whoever didn't look at the floor.
 
 ![Map of the hanging ships](../maps/sker.svg)
 
+[Sker Haven · route, concept art and play question](../atlas/crossings.md#sker-haven)
+
 ## What it's made of
 
 The black market stands where it stands today. Just south of it the ground stops, and there's a round pit 1,200 across

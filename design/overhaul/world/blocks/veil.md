@@ -15,6 +15,8 @@ A star goes off every forty seconds, and you ride the front of the wave from the
 
 ![Map of the surf](../maps/veil.svg)
 
+[Veil Nebula · route, concept art and play question](../atlas/roads.md#veil-nebula)
+
 ## What it's made of
 
 One small young star in the middle, 7,400 across of thin rose gas round it, and a broken ring of dark stones at the rim.

@@ -16,6 +16,8 @@ Follow a line of blinking buoys to where the chart stops, cut your engine, and d
 
 ![Map of the last buoy](../maps/eris.svg)
 
+[Eris Margin · route, concept art and play question](../atlas/roads.md#eris-margin)
+
 ## What it's made of
 
 South of a small station an old beacon sweeps a hot beam round once every eight seconds. Both are built. From the beacon a
@@ -29,8 +31,8 @@ parked.
 |---|---|---|---|---|---|
 | Margin Fence (built) | -820, 360 | 0 | r 70 | building | Shop and dock |
 | The beacon (built) | -60, 1700 | 0 | r 40 | won't move | Its beam reaches 560 and burns. Cross just behind it |
-| The buoys | line -647, 2001 to -2400, 2900, 6 of them | 0 | r 14 | won't move | About 390 apart. The sixth is the last buoy |
-| The parked ship | -3400, 3700 | 0 | r 16 | building | The other pilot's. Nobody's aboard |
+| The buoys | line -505, 1928 to -1840, 2612, 6 of them | 0 | r 14 | won't move | About 300 apart. The sixth is the last buoy |
+| The parked ship | -2997, 3205 | 0 | r 16 | building | The other pilot's. Nobody's aboard |
 | Where the moon can go | -2900, 3300 | 0 | r 500 | takes it | Let go of the moon here and it doesn't stop |
 | Gate to the moon's old place (built) | 3015, -3015 | 0 | r 60 | way through | The other two gates go to Cryo and to the chimes |
 
@@ -44,7 +46,7 @@ or Rope the parked ship and swing.
 yours, because that ship was built to carry it. You Rope it and pull it out. The lamp goes off. On your way back up the line
 something Ropes you, turns you round to look at you, and lets go.
 
-**Afterwards** the ship is only there sometimes.
+**Afterwards** the ship is only there sometimes. It leaves the release area clear when you tow the moon.
 
 ## From above, and behind your ship
 
@@ -90,8 +92,8 @@ take their hand off and glide?
 
 ## Still open
 
-- The ship sits at 5,025 from the middle and the sector ends at 5,200. If something turns you back sooner, the line
-  has to come in.
+- The first buoy is now 500 from the beacon, inside its sweep. The parked ship is about 4,388 from the middle.
+  Fly past it at boost and make sure the remaining 812 is enough to turn without hitting the edge.
 - Thin: whether meeting the other pilot here steals from the end of the tow, where they turn up again.
 
 ## Whose idea

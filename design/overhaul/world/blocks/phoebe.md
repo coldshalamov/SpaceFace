@@ -16,6 +16,8 @@ Fly between two rows of crystals and they ring as you go by, so how you fly is w
 
 ![Map of the chimes](../maps/phoebe.svg)
 
+[Phoebe Echo · route, concept art and play question](../atlas/roads.md#phoebe-echo)
+
 ## What it's made of
 
 The road from Cryo to the last buoy is short, about 2,900 units, and most of it is an avenue. Eighteen tall crystals stand

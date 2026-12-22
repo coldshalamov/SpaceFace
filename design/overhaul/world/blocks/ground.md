@@ -49,13 +49,14 @@ liner that topples, a ship on a chain, the moon at the end. Each of those has it
 
 If you've got it wrong, the Rope tells you. [The pointer](pointer.md) has how.
 
-**Levels.** Built places come in floors, about 240 apart. From above you play one floor at a time. Your guns, Rope and
-pointer reach 60 up or down and no further, except at [Nereid](nereid.md), where it's 120 because the houses hang over
-you. Lower floors are in full view through the holes and count as scenery until you're on them. Over a hole, hold the sink
-key. You drop in about three seconds, with the Rope drawn in to 60 so what you're towing follows you through instead of
-catching on the lip. Under an open hole you can climb back the same way in about eight
-seconds. A lift is quicker, and anything of 150 or more needs one, or a column of hot air. Enemies use the same holes and lifts,
-one at a time.
+**Levels.** Built places come in floors about 240 apart. From above you play the current layer. For overhead picking try
+a local band of 60 above and below, or 120 for the hanging houses at [Nereid](nereid.md). Keep the next floor visible
+through a hole. A sightline, shot, blast or Rope still has to clear the same lip and roof in either view.
+
+Where an older page says “hold sink”, change to chase and deliberately dive. A 240 drop at 32 per second takes at
+least 7.5 seconds under thrust. A four-second lift is worth catching. Give heavy freight a lift or an updraft.
+Let the pilot shorten the line before entering. Test the whole load against the mouth and leave room to back out.
+No change of view winds in a Rope, spends a power or grants clearance. Enemies use the same holes and lifts.
 
 **What each view is for.** You can wheel between them whenever you like, and the world is laid out for both. A place that's only good
 from one is allowed, and its page says so.
@@ -72,12 +73,12 @@ something to fly **into**, or say plainly that it's an overhead place.
 
 ### How much of space has an up and a down
 
-**Open, and the owner's to answer.** "There's full 3d flight that's now part of the game … Which opens up parts of the
-game." These pages are written for the first row.
+**Target for the [flight atlas](../atlas/flight.md).** Start with a bounded dive under Morrowglass. The second row is the
+Adventure design to work toward. Keep scored crowds on their plane and give open roads a climb worth making.
 
 | Answer | What it's like | What it changes |
 |---|---|---|
-| **Only where there's a way in** (what's written now) | You fly above. You drop into a place through a hole, a bay or a lift. Roads are flat | Nothing. Seven places with floors. [Soaring](open-space.md) has to bring the sights up to your level. Fights on roads stay flat |
+| **Only where there's a way in** (first build) | You fly at cruise height. Enter a marked volume through a hole, a bay or a lift. | Seven places have planned floors. [Soaring](open-space.md) has to bring the sights up to your level. Fights on roads stay flat. |
 | **Almost anywhere, behind your ship** | On any road you can climb over the shower, dive to the ring and come up under somebody. Wheel out and you keep your height until you press to level off | [Dogfights](dogfights.md) turn into the full thing. You can dive to the planet's ring anywhere along it, and not only where it comes up to you. The jobs that make guns, blasts and the Rope work in depth are needed on every road and not only in seven places. Enemies must climb and dive. Something has to be up there to find |
 | **Everywhere, Swarm too** | The same, in the rooms | Crowds stop reading as one thing, and what you throw misses over their heads. We'd say no |
 
@@ -125,7 +126,8 @@ There's a list of loose ideas to pick from in [LOOSE_IDEAS.md](../LOOSE_IDEAS.md
 
 ## After F
 
-F always lets go. What you threw flies flat and hits first. The place gets it when it hits something, drops below 45, or
+F always lets go. A planar throw flies flat. A climbing or diving load keeps its actual vertical speed on release.
+The place gets it when it hits something, drops below 45, or
 has flown for two and a half seconds, which is when a [lump](haul.md) bursts anyway. So a thrown thing crosses a hole
 before it falls down one.
 
@@ -136,9 +138,9 @@ back: at Sker, or in the market at Helios or Kepler if that's where you lost it.
 
 ## What you see and hear
 
-**From above** you see a disc round your ship and one floor. **Behind your ship** you see well past 1,000 ahead, almost
-nothing to the sides, and every floor at once. In marked places you also fly up and down freely back there. Wheel out and
-you keep your height, and one key takes you to the nearest floor. The game never changes view for you, and changing it never moves your ship.
+**From above** you see a disc round your ship and one floor. **Behind your ship** you can see well past 1,000 on open
+approaches and very little round the bend of a shaft. Wheel out and you keep your current layer. A level action may
+guide you toward a visible floor by a clear path. The game never changes view for you. Changing view never moves your ship.
 
 **Nobody talks at you.** No radio chatter, no pilots with names, no jokes from the loudspeaker. A ship gets its character from how it
 moves, what it wants and how it goes down. The owner: "Nobody really cares about these squawk things or pilot names".

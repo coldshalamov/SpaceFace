@@ -16,6 +16,8 @@ Throw something into the crew behind you, and two fleets open fire on it.
 
 ![Map of the warships](../maps/io.svg)
 
+[Io Reach · route, concept art and play question](../atlas/crossings.md#io-reach)
+
 ## What it's made of
 
 Two fleets have been grinding past each other for so long that both have closed up into rings. The bone-coloured one

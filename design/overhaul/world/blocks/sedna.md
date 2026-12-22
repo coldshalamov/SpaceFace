@@ -16,6 +16,8 @@ Race from one dead lamp to the next before the last one goes out, and if you rea
 
 ![Map of the dark road](../maps/sedna.svg)
 
+[Sedna Dark · route, concept art and play question](../atlas/roads.md#sedna-dark)
+
 ## What it's made of
 
 One road runs from the breakers' yard to the moon, seven thousand units with a bend in the middle. Fourteen lamp

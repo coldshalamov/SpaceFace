@@ -16,6 +16,8 @@ Your engine stops, and you get to the far end on the speed you came in with, wha
 
 ![Map of the dead canyon](../maps/kepler.svg)
 
+[Kepler Scar · route, concept art and play question](../atlas/crossings.md#kepler-scar)
+
 ## What it's made of
 
 Two straights and a bend, 3,000 long and 320 wide, between slate towers standing so close that nothing fits between them.

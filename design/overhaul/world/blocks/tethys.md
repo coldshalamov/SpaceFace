@@ -16,6 +16,8 @@ Rope a train, take its speed, and let go when it's pointing where you want to be
 
 ![Map of the railway](../maps/tethys.svg)
 
+[Tethys Junction · route, concept art and play question](../atlas/home.md#tethys-junction)
+
 ## What it's made of
 
 Two rings of track, one inside the other, a hundred and eighty apart. A long train runs each way round, so along the

@@ -12,6 +12,8 @@ neighbours: pointer, haul, crowds, foundry, lagrange, cryo
 
 Rope it, spin until you're a blur nobody can touch, point, and get fired through the crowd like a cannonball.
 
+[Launch mechanism, exit and early release](../atlas/tools.md#the-launch-post) · [Concept sheet](../atlas/art/implements.webp)
+
 ## What it is
 
 It's rooted to the spot, glowing, and you can't miss it. Tether it and you charge up with light and start to spin, faster and faster, with
@@ -74,16 +76,16 @@ the hop across is shorter there.
 | Moment | What happens | Start with |
 |---|---|---|
 | Roping it | You're pulled in to 60 and swung round it. You can't fall off or hit anything | A quarter of a second |
-| Charging | Light climbs your hull, lightning jumps off you, and you go round faster and faster | Full in 1.5 seconds |
+| Charging | The post retracts flush and a lit shoe reels you to the centre as you spin faster. The sweep still covers 60. | Full in 1.5 seconds |
 | Untouchable | From the first turn. Shots do nothing. Anyone inside 60 is knocked away hard | Thrown out at 200 |
-| The arrow | Your pointer whirls round you, then becomes an arrow. It points where your mouse or your right stick does | From half charge |
-| Letting go | F, whenever you like. You leave from the post, straight along the arrow | 700 a second at full charge |
+| The arrow | The outer grains trace an arrow from the actual launch point. Keep the aim pin exact. | A short arrow on catch, full shape by half charge |
+| Letting go | F, whenever you like. Launch from your current position along the arrow. | 700 a second at full charge |
 | If you hang on | It holds you at full spin, and then it starts to run down, and the light and the untouchable go with it. It never fires you by itself | Runs down after 6 seconds, over 3 more |
 | Landing | You slow over the last 100 and you're an ordinary ship again | 600 away at full charge, 250 at the least |
 | Afterwards | It goes dark | 30 seconds |
 
-**Nobody asks you to time anything.** Going round and leaving are kept apart. Wherever you are in the turn, you leave
-along the arrow. That's why you're fired from the post and not from the rim.
+**Nobody asks you to time anything.** At full charge the ship is over the axle, spinning on the spot. Your aim alone
+sets the exit. An early F leaves immediately from the moving shoe. The axle stays down until you clear it.
 
 **What you go through.** Nearly everything. Anything up to 100 in weight breaks, which is everything up to a Warden. Heavier ships get knocked
 aside, and each one costs you a third of your speed. A boss staggers, and stops you. So does a wall, unhurt, except where the room says otherwise. What you
@@ -93,7 +95,7 @@ break sticks to your nose and bursts off ahead of you when you stop.
 you grabbed it, because nothing recharges while you spin.
 
 **Behind your ship** the view stops following your turns. It hangs still behind the post and looks along the arrow, so you see
-them come. When you fire it's left behind for a moment and has to catch you up.
+them come. When you fire keep the ship and first stop visible. Hold the horizon steady through the release.
 
 **Letting go of a lump first.** You've got one Rope. Throw the lump, then grab the totem. That's the best four seconds in
 the game if it works: everything you've gathered goes one way and then you go the other.
@@ -171,7 +173,7 @@ do you laugh when it fires? If you hang on until it runs down, the arrow isn't d
 
 ## Still open
 
-- Whether 700 a second is stopped properly by a wall. It covers twelve units a tick, which should be safe.
+- At 700 a second, sweep the ship through the whole step against moving bodies and the thinnest wall. Does the first stop match the arrow?
 - Whether heavy ships should slow you at all.
 - Whether a totem that's always ready makes hard rounds easy. How long it stays dark is the dial. Making you earn it isn't, because the owner wants to
   tether it and go.

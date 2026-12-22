@@ -15,6 +15,8 @@ Drop something heavy on one end of an old scale, and whatever's on the other end
 
 ![Map of the weighbridge](../maps/dione.svg)
 
+[Dione Lane · route, concept art and play question](../atlas/roads.md#dione-lane)
+
 ## What it's made of
 
 It's a freight road with one gate, from Tethys. Just short of the end lies a dead scale, and it's a seesaw. One end is a

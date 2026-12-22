@@ -16,6 +16,8 @@ Feed the core until it's full, and it throws everybody in the room against the w
 
 ![Map of Lagrange](../maps/lagrange.svg)
 
+[Proteus Well · route, concept art and play question](../atlas/swarm.md#proteus-well-and-lagrange)
+
 ## What it's made of
 
 Open space, 4,400 by 3,200, with a hard edge of broken plate all round. The core hangs well over to the west, not in the

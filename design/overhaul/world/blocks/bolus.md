@@ -15,6 +15,8 @@ Fly down the throat of something alive, with its muscles pushing you along and a
 
 ![Map of the Bolus](../maps/bolus.svg)
 
+[The Bolus · route, concept art and play question](../atlas/crossings.md#the-bolus)
+
 ## What it's made of
 
 This one is built, so this page says what's there. It's the inside of an animal big enough to swallow ships, and the wrecked

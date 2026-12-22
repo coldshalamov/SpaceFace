@@ -11,6 +11,20 @@ jobs in the plans build it.
 2026. The owner's own ideas are marked in every block under *Whose idea*. Apart from pieces marked `(built)`, nothing here has
 been flown.
 
+## Fly the routes
+
+Open the [flight atlas](atlas/README.md) for **all 25 Adventure sectors, the first claim and three Swarm rooms**.
+Pick a sector to see the people who work there, where to throw something, what is under the floor and what changes on the way back.
+The original block maps give coordinates. Use the atlas for the later route proposals, including where they change a clearance,
+a control or a boss order. None of the concept paintings are screenshots.
+
+![The open pass and galleries of Ceres above, the gate run at Vesta below, seen from overhead and chase](atlas/art/ceres-vesta.webp)
+
+- [Two hands, two views](atlas/flight.md) covers the alien sight, glass Rope and flying back to overhead under a bridge.
+- [How much fits](atlas/research.md) gives local density ranges, worked layouts and a play study. [The Plow, bank and launch post](atlas/tools.md) are the first setups.
+- [All 30 rounds in each room](atlas/swarm.md#round-by-round) sit beside [the model list](atlas/models.md) and [17 concept sheets](atlas/art/README.md).
+- [Build order](../../../build_map.md#world-design-after-the-first-swing) keeps the existing milestones. The earlier queue changes below remain proposals.
+
 ![The chart](maps/world.svg)
 
 **Where to go**
@@ -111,6 +125,8 @@ the last night you tow it home through the city you started in, with everybody a
 
 ## What to build and play first
 
+The original ordering below proposed moving some work earlier. Follow the [build map](../../../build_map.md#world-design-after-the-first-swing) for scheduling. The first bounded depth job is Morrowglass, then the Ceres cave.
+
 Each of these is worth playing by itself, in plain grey shapes. If one isn't fun like that, don't build the rest of it.
 
 1. **The first Swarm room, with wrecks sticking to what you swing.** Already first in the plans. Leave it there. Everything
@@ -137,13 +153,12 @@ and parts of this ask to change them. Until there's a yes, the old call stands.
 - **Pilots stuck to your lump complain on the radio** (rule 9 of the 21 December list). On 22 December the owner said nobody
   cares about squawk lines or pilot names, so the [lump](blocks/haul.md) leaves them out. It also leaves the store line "They
   complain the whole way" with nothing behind it.
-- **On a controller the right stick turns the ship** (11 December). On 22 December the owner described it as controlling
-  [the pointer](blocks/pointer.md).
+- **The older controller preset turns the ship with the right stick.** The [new design](atlas/flight.md) follows the owner's
+  22 December brief for independent right-stick aim in both views. Preserve existing players' bindings.
 - **An Adventure fight is a handful of ships.** Still true on the road. In ten places you choose to go to, there's a
   [crowd](blocks/crowds.md) of eight to fifteen.
-- **How much of space has an up and a down?** Today it's only inside marked places, and these pages keep to that, with more of them and
-  bigger. The owner says full 3D flight "opens up parts of the game". Three answers and what each one changes are in
-  [the shared rules](blocks/ground.md).
+- **Where to enable open flight.** [The shared rules](blocks/ground.md) compare the options. The atlas aims for free
+  climbing and diving in Adventure chase flight. Prove one bounded underdeck and one open approach before extending it to every road.
 - **Whether you and the alien are the concept of the whole game.** The owner is considering it. [The pointer](blocks/pointer.md) says what a yes
   would mean.
 - **The old story's second half and its five endings** are held until the owner says yes or no to [the moon](blocks/story.md).

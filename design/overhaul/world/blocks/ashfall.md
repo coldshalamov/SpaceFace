@@ -17,6 +17,8 @@ while it leaves.
 
 ![Map of the moon](../maps/ashfall.svg)
 
+[Ashfall Reach · route, concept art and play question](../atlas/crossings.md#ashfall-reach)
+
 ## What it's made of
 
 The chart shows one supply post here and nothing else. The moon is four thousand units past it, out toward the edge, lying

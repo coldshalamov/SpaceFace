@@ -16,6 +16,8 @@ Where you let go of something is where it stands, so the place you defend is the
 
 ![Map of your rock](../maps/your-rock.svg)
 
+[Your rock · route, concept art and play question](../atlas/home.md#your-rock)
+
 ## What it's made of
 
 A bare rock 220 across, a quarter of a minute north of the harbour, that the dock sells you for 600. It never moves. At

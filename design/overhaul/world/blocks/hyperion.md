@@ -15,6 +15,8 @@ One rock, eight or more people trying to tow it, and nobody's allowed to shoot.
 
 ![Map of the free-for-all](../maps/hyperion.svg)
 
+[Hyperion Cut · route, concept art and play question](../atlas/home.md#hyperion-cut)
+
 ## What it's made of
 
 A green copper bowl 1,800 across, open to the noon sun. You play on one level, just above it: the rim comes up close

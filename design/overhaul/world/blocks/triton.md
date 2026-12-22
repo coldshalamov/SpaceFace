@@ -15,6 +15,8 @@ A groove in the ice as wide as a moon, and everything in it goes twice as fast.
 
 ![Map of the wake](../maps/triton.svg)
 
+[Triton Wake · route, concept art and play question](../atlas/roads.md#triton-wake)
+
 ## What it's made of
 
 A plain of ice with one long shallow groove combed into it, 920 across and about 7,800 long. The ice in it lies in

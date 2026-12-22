@@ -16,6 +16,8 @@ Take a piece of scrap out of its row, and the machine that keeps it comes and pu
 
 ![Map of the flock](../maps/orcus.svg)
 
+[Orcus Shadow · route, concept art and play question](../atlas/roads.md#orcus-shadow)
+
 ## What it's made of
 
 Twenty-four pieces of scrap in four rows of one colour each: rust, white, black and yellow. They're 120 apart, in open

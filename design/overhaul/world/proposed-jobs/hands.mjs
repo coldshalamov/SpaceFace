@@ -41,12 +41,12 @@ export const rows = [
     design: `Drawing only. Stands beside the first swing and never holds it up: no job numbered 1 to 8 waits on this, and while one of those has a file here open, this waits. The build the owner flies for DIRECT-OWNER-FLIES-THE-HAUL has the old pointer on, so the swing is judged by itself.
 Read ${page('pointer')}, "What it is" first, then "How it works". It is a creature, and the test is whether it reads as one.
 1. The bright centre is drawn exactly where aim is, on the same frame, with no easing. FX-50 already keeps that true. Keep its test.
-2. One pool of 160 points, drawn in one instanced call, moved in the shader from the last few pointer samples. Still: turning slowly over on itself like something breathing, with teeth and ticks forming in it and melting away again. That is the 8 December ruling, that stopping lets it settle back into the mechanism, done as something alive. Moving: smeared out behind the centre, twice as wide at most. Two states anyone can tell apart: loose is soft and turns like a flock, working is specks hooked together into teeth and clean lines. The snap between them takes about 0.08 s. Give the ball depth: near specks bigger and brighter, far ones dimmer and behind the centre, and the far side of the mark hidden by the hull.
+2. One pool of 160 points, drawn in one instanced call, moved in the shader from the last few pointer samples. Still: turning slowly over on itself like something breathing, with teeth and ticks forming in it and melting away again. That is the 8 December ruling, that stopping lets it settle back into the mechanism, done as something alive. Moving: cap the wake at half the sight radius and about 60 ms. Remove it under reduced motion. Two states anyone can tell apart: loose is soft and turns like a flock, working is specks hooked together into teeth and clean lines. The snap between them takes about 0.08 s. Give the ball depth: near specks bigger and brighter, far ones dimmer and behind the centre, and the far side of the mark hidden by the hull.
 3. A target picked: 90 points travel to it in about 0.1 s and become the mark at the size SIGIL_RADIUS_SCALE gives, red for a ship. 50 points and grey for a thing. The rest stay at the cursor.
 4. With 12 or more hostile ships within 260 of the pilot, the loose cloud pulls in to half its size and half its points dim.
 5. No text, no ring other than the mark, no DOM element, no change to what is picked or where shots go.
 6. Leaning: the loose points drift toward one place in the world while the bright centre stays put. The piece that was stolen from the pilot counts from anywhere. When it is in another sector, take the direction from src/data/sectorCoordinates.js. An old hidden thing counts within 900 and the pilot's own load within 600. When SIM-LAUNCH-TOTEM says the pilot is in trouble, the loose points stream toward the nearest totem instead, much harder than a lean. With none of these there is no lean. The theft comes later with the story, so test this with a made-up piece in another sector.
-7. Leave the old pointer behind one setting for the test below, and delete it once the test is answered.`,
+7. Compare against a previous build. Ship the new treatment on, with the same exact pin in reduced motion.`,
     check: 'Ten minutes in the Foundry with it, then one round with the old one. Question: do you miss it?',
     brief: page('pointer'),
   }),
@@ -56,7 +56,7 @@ Read ${page('pointer')}, "What it is" first, then "How it works". It is a creatu
     title: 'The lights grab what you Rope, and the Rope is made of them',
     player: 'Rope something and the lights wrap round it. A small bright bunch stays with you so you can still aim. The heavier the catch, the smaller the bunch.',
     design: `Drawing only. Stands beside the first swing on the same terms as FX-POINTER-CLOUD: it waits for those jobs and never holds them up, and it's off with the old pointer. Read the table of forms in ${page('pointer')}.
-1. In _updateTetherCable (src/render/vfx.js) keep the width, the blue and the red under stress exactly as FX-ROPE-THIN-AGAIN set them. Strands are drawn inside that width: one for a light catch, a few twisted tight for a heavy one, dead straight on something fixed with light running along it.
+1. In _updateTetherCable (src/render/vfx.js) keep the width, the blue and the red under stress exactly as FX-ROPE-THIN-AGAIN set them. Give the line a glass edge and keep all strands inside that width, one for a light catch, a few twisted tight for a heavy one, dead straight on something fixed with light running along it.
 2. The point pool splits. Light catch: 50 out, 110 stay. Heavy: 90 out, 70 stay. Fixed: 100 out, 60 stay.
 3. On a lump, read the ships aboard and open one finger of 10 points round each. Swarm first.
 4. Telekinesis: 24 points as four corner marks round each caught body, four bodies at most. Corners and not circles, by the owner's ruling.
@@ -80,13 +80,12 @@ Read ${page('pointer')}, "What it is" first, then "How it works". It is a creatu
   row({
     id: 'FX-POINTER-PAIR', board: 'art', priority: 9, budgetMin: 150, dependsOn: ['FX-POINTER-GRIP'],
     files: ['src/render/freePointer.js', 'src/render/vfx.js', '+test/pointer-pair.test.mjs'],
-    title: 'Your ship and your pointer twirl round each other as you fly',
-    player: 'Swing round a post and the Rope and your engine trail wind into one braid. Sweep the cursor over your ship and the swarm opens round the hull and closes on the other side. Stop for a moment and it comes in and circles you.',
-    design: `Drawing only. Waits for the first swing on the same terms as FX-POINTER-CLOUD, and is off with the old pointer. Read ${page('pointer')}, "How the two of you move". Its table is the list.
-1. The bright centre is never touched. Only loose points take part, a third of them at most, and they come back within 0.1 s of the hand moving.
-2. Slow loops, strung out, never a closed ring: rings are only for the mark, by ruling. Everything is worked out from the last real samples of the ship and the pointer. No played-back clip, so no two swings look the same.
-3. Build the braid in a swing, the pass round the hull and the slow loops first, and look at those three before the roll and the rest.
-4. It never stops. With 12 or more hostile ships within 260 it pulls in tight to the hull and the line. Nothing crosses an enemy's warning. The calm setting slows it down.`,
+    title: 'Two hands visible in the way the alien and the ship move',
+    player: 'Sweep the sight across your ship and a few outer specks part around the hull. The twist in the glass line runs out to your catch when you let go.',
+    design: `Drawing only. Read design/overhaul/world/atlas/flight.md and the pointer block.
+1. Keep the centre on the exact sample even as the hull crosses it. Only the outer specks part for a moment. No orbit, lag or change to hit testing.
+2. Use the actual endpoints, tension and release event to animate a twist inside the current strand. Preserve the visible slack.
+3. Stop the wake in a crowd or in reduced motion. Never cover a warning, a mount limit or the selected contact. Cancel a stale effect on a second grab.`,
     check: 'Show two minutes of it to somebody without saying what it is. Question: do they talk about one thing on the screen or two, and do they say anything about how the two get on?',
     brief: page('pointer'),
   }),
@@ -98,7 +97,7 @@ Read ${page('pointer')}, "What it is" first, then "How it works". It is a creatu
     design: `Read ${page('pointer')}, "How you find it".
 1. A new Adventure save starts with one plain blue dot for a cursor and a thin blue Rope with no glow, which still goes red with stress. Both work in full. Nothing about aim, picking or the Rope waits on this scene.
 2. The coil is the one CONTENT-RELIC-SPINE builds, with that row changed as the pointer page asks: only a pull on the Rope frees it, it does not creep, and there is no discovery plate and no call. When it comes out of the hull the points run up the line, turning it neon as they pass, go into the hull, and for one second there is only the dot. Then the swarm unfolds from it.
-3. The first thing it does is sweep to the nearest hostile ship and mark it. Then the scrappers come.
+3. Let a few grains preview a visible scrapper with an incomplete arc. No change of target, aim or hostility. Only the player closes the mark.
 4. No text, no pause, no camera move. Control stays with the player throughout.
 5. The dock's second job goes to the hull, for a pilot who flew the other way first.
 6. A save that already has the first piece starts with it alive. So does Swarm, where each run opens with the swarm coming out of the hull in about a second.
@@ -114,9 +113,9 @@ Read ${page('pointer')}, "What it is" first, then "How it works". It is a creatu
     design: `Read ${page('totem')}. Its table is the numbers. This is not one of the towed totems in src/data/hazardTotems.js, and shares nothing with them.
 1. One fixed body in the Foundry, round 7 and later, on the open floor the Foundry page names.
 2. It is always ready, except for the dark after a shot. Roping it always starts the spin: no condition on powers or on how many enemies there are. One plain rooted post r 14 stands at 25, -285, 298 from it, off the line: the thing the pilot swings off on the way in. Read "The run". When three of the five powers are recharging and eight hostile ships are after the pilot within 500, tell the renderer which totem is nearest, so the swarm can stream toward it. That signal changes nothing else.
-3. Rope it: the pilot is carried round it at 60, turning faster over 90 ticks to full charge. The path is set and not solved, so nothing can knock the pilot off. No damage taken. Any hostile ship inside 60 is thrown outward at 200. Powers do not recharge.
-4. F at any time lets go. Under 30 ticks it is the ordinary small launch. After that the pilot leaves from the post along the line to the pointer, 700 at full charge and less for less. It never fires by itself. Held past 360 ticks the charge runs down over 180 more, and the protection goes with it.
-5. In flight: ships of 100 or less break. A heavier one is knocked aside and costs the pilot a third of the speed. A boss staggers, takes no damage and stops the pilot. A wall bounces the pilot in the Foundry, three times. Slow over the last 100 of the run and hand the ship back.
+3. Rope it: retract the axle flush. The spinning shoe reels the pilot inward from radius 60 to the centre over 90 ticks. Sweep the path and keep a 60 guard until the charge decays. No damage taken. Any hostile ship inside 60 is thrown outward at 200. Powers do not recharge.
+4. F at any time lets go. Release from the actual position along the shown vector. Use a small launch under 30 ticks, scaling up to 700 at full charge. Keep the axle down until clear. It never fires by itself. Held past 360 ticks the charge runs down over 180 more, and the protection goes with it.
+5. In flight: ships of 100 or less break. A heavier one is knocked aside and costs the pilot a third of the speed. A boss staggers, takes no damage and stops the pilot. Sweep every step and stop at a wall in this first hall. Reserve the three bounces for the later Foundry wheel. Slow over the last 100 of the run and hand the ship back.
 6. Dark for 1,800 ticks afterwards.
 7. Leave the chain of totems, the wrecks on the nose and the other rooms out.`,
     check: 'Five goes in round 7 or in practice. Run from the crowd, swing off the plain post, catch the totem and fire back through them. Question: were they strung out in a line for you? Do you look for it when you are in trouble, and do you point it, or just hang on?',
@@ -130,9 +129,9 @@ Read ${page('pointer')}, "What it is" first, then "How it works". It is a creatu
     design: `Read ${page('totem')}, "What you see and hear".
 1. Ready: a white column 120 tall with the colours running round its edge. It is always lit. Dark only for the 30 seconds after a shot. No other thing on the floor uses that shape or that edge.
 2. Charging: light climbs the hull and short arcs jump off it, under three flashes a second. Past two turns a second the ship is drawn as one smooth ring of light. The calm setting removes the arcs.
-3. The pointer's points whirl round the pilot, then make an arrow from half charge. A soft patch shows where the shot ends.
-4. The camera holds on the post at 300 and never turns with the ship. Behind the ship it hangs still behind the post, looks along the arrow, and has to catch up after the shot.
-5. Firing: one streak, then nothing on screen for a moment.`,
+3. Keep the sight exact. Show a short arrow on catch, full size by half charge. Project the earliest hard stop from the actual hull position, including an early release.
+4. The camera holds on the post at 300 and never turns with the ship. In chase hold the horizon along the arrow. Keep the ship and first stop in view as it fires.
+5. Firing leaves a streak and a clear lane. Keep aim, ship and threats visible.`,
     check: 'Watch somebody else use it. Question: from across the room, did you know which way they were about to go?',
     brief: page('totem'),
   }),

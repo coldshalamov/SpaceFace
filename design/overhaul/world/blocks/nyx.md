@@ -16,6 +16,8 @@ Move and you draw a white line anyone can follow. Stop and you're gone, and so i
 
 ![Map of the dust](../maps/nyx.svg)
 
+[Nyx March · route, concept art and play question](../atlas/crossings.md#nyx-march)
+
 ## What it's made of
 
 A flat black sea of fine dust, 6,400 across. It lies still, just under your ship, and it's the darkest ground in the game.

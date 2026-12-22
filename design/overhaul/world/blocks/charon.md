@@ -15,6 +15,8 @@ Let something go over a bed, and in ten seconds it's a post you can swing off.
 
 ![Map of the gardens](../maps/charon.svg)
 
+[Charon Expanse · route, concept art and play question](../atlas/crossings.md#charon-expanse)
+
 ## What it's made of
 
 Three old stations lie flat in the dark like dropped wheels, and all three have gone green. Each is 1,200 across. You

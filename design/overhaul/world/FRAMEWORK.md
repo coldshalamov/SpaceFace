@@ -9,6 +9,7 @@ in one hand and a ship in the other. A crowd that's one thing. What haven't we t
 
 - Nothing to start from? Take a line from [the loose ideas](LOOSE_IDEAS.md) and put it somewhere it doesn't belong.
 - Got a place already? Change what happens after F, then see what else has to change.
+- Need spacing or a cast? Pick a [local window](atlas/research.md#starting-ranges) and [give a power an everyday job](atlas/tools.md).
 - Got something good? Give it a home in a [block](HOW_TO.md), or add it to the list.
 
 ## The edges

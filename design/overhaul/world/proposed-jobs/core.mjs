@@ -69,8 +69,8 @@ export const rows = [
     design: [
       `1. Read ${page('ceres')}, the pieces table and "First version". ${plant} Grey boxes only.`,
       '2. Build at -240: the front mouth at 1000, -700 with its lift, the old gallery to the wall at 380, -260 and on to 115, -80, the crew tunnel beside it, and the chamber at -150, 100 at half size, r 160, with two pillars. Stretch the gallery\'s last leg to reach the smaller chamber.',
-      '3. Its floors, walls and roofs are a row in src/data/deepPlaces.js, the table CONTENT-DEEP-PLACES-OWNER makes. Never a second kind of floor. This cave is its first row. ceresMountain.js holds only what changes: the lift, the thin walls, the loose things and the saved holes. Main tunnel 160 wide, crew tunnel 90.',
-      '4. A thin wall goes when a bomb reaches it, or when something of 36 or more hits it at 45 or faster. What hit it keeps half its speed. The hole is 120 wide and centred on the hit, kept clear of the corners. Guns do nothing.',
+      '3. Its floors, walls and roofs are a row in src/data/deepPlaces.js, the table CONTENT-DEEP-PLACES-OWNER makes. Never a second kind of floor. Use the same table as the Morrowglass underdeck. ceresMountain.js holds only what changes: the lift, the thin walls, the loose things and the saved holes. Main tunnel 160 wide, crew tunnel 90.',
+      '4. A thin wall goes when a bomb reaches it, or when something of 36 or more hits it at 45 or faster. What hit it keeps half its speed. Open 128 clear through an ore wall, centred on the hit and kept clear of the corners. The crew tunnel stays 90 wide. Guns do nothing.',
       '5. Save each hole as one flag plus where along the wall it is. On the way back in, build the wall already open.',
       '6. Loose things that slow down drop to the floor and lie there. One big lump, r 52, weight 500, lies in the chamber.',
     ],

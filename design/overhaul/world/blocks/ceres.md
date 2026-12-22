@@ -15,6 +15,8 @@ Drop down a shaft into the dark with your headlights sliding along the inside of
 
 ![Map of the mountain](../maps/ceres.svg)
 
+[Ceres Belt · route, concept art and play question](../atlas/home.md#ceres-belt)
+
 ## What it's made of
 
 Fly in from Helios and a line of pale peaks runs across the whole sector, with gaps you could just about get a ship and
@@ -59,8 +61,9 @@ the far tunnel, the only way to get a lump out is up the front lift and back thr
 crew waiting for you in it. Out the back mouth it's 550 to the refinery, and nobody sees you. The Pallas gate is on that
 side as well.
 
-**The numbers it rests on.** A big lump is 104 across. Main tunnels are 160 and a hole you make is 120, so it fits. The
-gaps between the peaks are 92 to 100, so it doesn't. A lump of eight wrecks is 60 to 80, so it goes nearly everywhere.
+**The numbers it rests on.** A big lump is 104 across. Main tunnels are 160. Leave 128 clear at ore-rated breaks and drill cuts,
+so the ore has 12 per side. Give it the full 160 again before turning. Gaps between peaks are 92 to 100, too tight
+for the ore on a flat tow. A skilled pilot may climb over a peak once clear of the mountain. A lump of eight wrecks is 60 to 80, so it goes nearly everywhere.
 
 ## What you do
 
@@ -93,7 +96,7 @@ it came. Or you keep throwing the moon down the pass at them, which takes about 
 ## After F
 
 It flies flat and hits first. If what it hits is a thin wall, and it weighs at least 36 and is doing 45 or more, it goes
-through at half the speed and leaves a hole 120 wide that never closes. If it's a lump, the wrecks stay on your side.
+through at half speed. An ore wall leaves 128 clear. A crew breach opens only onto the 90-wide tunnel. Both stay open. If it's a lump, the wrecks stay on your side.
 Bombs open walls too. Guns don't.
 
 When it slows down, it drops to the cave floor and stays there. Up on top nothing falls.

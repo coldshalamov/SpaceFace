@@ -12,6 +12,8 @@ neighbours: ground, haul, totem, story, ships
 
 Your cursor is a neon alien nanobot swarm that bonded with your ship's computer, and the two of you fly as a pair.
 
+[See the bond, the two-handed controls and the rules for a grab during a camera change.](../atlas/flight.md)
+
 ## What it is
 
 **It's an alien, and it's your friend.** A swarm of machines too small to see singly, each one a point of neon light, moving
@@ -74,8 +76,8 @@ It stays the same size on screen as you wheel in and out. The sizes below are wh
    there's nothing, and the plain dot still works.
 4. **It comes up out of the dot.** The swarm unfolds round your cursor, loose and curious. It goes where your hand goes, because it is
    where your hand goes.
-5. **The first thing it does is help.** It sweeps to the nearest scrapper, closes under it and goes red. Then they come at you,
-   and it's the two of you.
+5. **The first thing it does is help.** A few specks trace a broken red arc under a scrapper. It closes only when you
+   select the ship. That first glance never switches targets, starts a fight or changes your aim.
 
 Nobody explains it, no text comes up and the game never takes your hands off the controls. If you fly the other way first, the dock's second job sends you there, so nobody goes long
 without it.
@@ -85,11 +87,10 @@ you're already flying.
 
 ### How the two of you move
 
-You see it best in a swing. The Rope runs from you to it, so as you go round, your trail and its trail wind into one braid, tighter the faster you
-go, and when you let go the braid unwinds ahead of you. The rest of the time it's the same dance, looser. Sweep it across your ship and it parts round
-the hull and closes behind you. Roll, and it rolls against you, so the two trails make a double twist. Fly one way while it works the other, and it
-strings out between you, finer the further apart you get. On a long empty road it crosses over and back in front of you. Go quiet, and it comes in and
-wanders round your ship in slow loops until your hand moves. In a crowd it pulls in tight against you. It never stops.
+You see it best in a swing. Highlights twist inside the glass line as it tightens. When you let go, the twist runs out
+toward the catch. Sweep the broken bullseye across your ship and a few outer specks part at the hull. The sight stays
+on top. At rest, two teeth breathe in place. No orbit around the ship and no loose cloud following the hand. In a crowd,
+take the wake away first.
 
 The closest you ever get is the [launch totem](totem.md). You whirl round each other so fast that you're one blur, and then it's an arrow and you're
 gone.
@@ -106,8 +107,8 @@ doing another.
 **From the start:**
 
 - **It targets.** It sweeps on to whoever you pick, closes round them and tells your guns.
-- **It grabs.** Press F and the swarm jumps on to the thing. In the same instant your ship shoots a line out to it, made of the same neon stuff: loose,
-  ropey and alive until it bites, and then it pulls tight. It changes with what it's got hold of.
+- **It grabs.** F sends the working grains to the nearest legal surface under the sight. The ship shoots a glassy
+  strand to that exact contact. The highlights harden under strain. A second F lets go at once.
 - **It lifts,** a few small things at a time, and throws them.
 - **It points the way:** an arrow on a totem, a lean toward something buried, a stream toward the nearest totem when you're in trouble.
 - **It lights the dark.**
@@ -126,7 +127,7 @@ the first swing is right, and the door is the simplest.
 
 | Form | How much of it, of the first 160 points | What it does in each state |
 |---|---|---|
-| Loose | All 160 | **Still:** breathing, with teeth forming and melting. **Moving:** smears out behind the centre, up to twice as wide. **Turning fast:** what teeth there are spin up |
+| Loose | All 160 | **Still:** teeth forming and melting. **Moving:** outer specks trail up to half the radius for about 60 ms. **Turning fast:** the centre stays hard. |
 | Mark | 90 under the enemy, 70 left with you | **Picking:** sweeps across the screen in a tenth of a second. **On:** red, ticking round. **You're about to hit it:** closes tighter. **On a thing and not a ship:** smaller, grey, 50 lights |
 | Hands | 24 for each thing lifted, four at most | **Boxing:** the corners race out to each thing. **Holding:** steady. **Thrown:** they snap forward and come back |
 | Rope, reaching | 20 | A loose thread that wavers, so you can see you haven't caught yet |
@@ -156,8 +157,8 @@ dim, so it never covers the fight.
 
 **When you lose,** it leaves the cursor, gathers on your wreck and goes down with it.
 
-**Lines to hold.** Aim is instant and exact. It never does anything without you, apart from marking that
-first scrapper when it wakes. It never talks, and no text says how it
+**Lines to hold.** Aim is instant and exact. Only the player selects, grabs and lets go.
+It never talks, and no text says how it
 feels. You know it by how it moves. It never steers the ship. Picking a target still works as it does now: Tab for enemies, Shift and Tab for things.
 
 ### On a controller
@@ -167,14 +168,12 @@ is controlled with your right joystick".
 
 - **Left stick** flies. Push it where you want to go. The ship turns that way at its own turn rate, and how far you push
   is how hard it goes.
-- **Right stick** is the pointer. The direction and the tilt put it anywhere up to 260 from your ship. Let go and it
-  settles ahead of your nose. Guns fire at it. It never turns the ship.
-- **Behind your ship** the pointer sits at the gunsight, the left stick turns you, and the right stick looks up and down.
+- **Right stick** is the pointer. Try direction and tilt out to 260 from your ship in overhead. Release holds the last
+  bearing. Show the gun's stop if the mount cannot turn that far. The sight never turns the ship.
+- **Behind your ship** keep the same division between flying and aiming. Bind rise and dive separately.
 
-**This differs from the December 11 list in the [rulings](../../00_RULINGS.md),** which says the right stick brings the
-ship's nose round. The owner's own words that day were "I've never asked for the pointer to be a flight direction
-mechanism", and this agrees with them. The line about the stick was written underneath. It stands until the owner gives
-a clear yes to changing it.
+Keep the older linked steering from the [December 11 list](../../00_RULINGS.md) as a preset. Preserve saved bindings.
+The [atlas](../atlas/flight.md#what-the-player-controls) uses the December 22 two-character design.
 
 On touch, a thumb on the right half drags the pointer, offset above the thumb so you can see it.
 
@@ -191,7 +190,7 @@ hull and gathers again when you stop.
 - **Colour:** blue when it's yours, red under an enemy, grey under a thing. The hue shimmers and never sits still. No
   place uses that blue on the ground.
 - **Neon,** always: a hard bright core to each speck and a soft glow round it.
-- **With your ship:** the braid, the twist and the slow rings, in *How the two of you move*.
+- **With your ship:** the twist in the line and the few specks that part at the hull.
 - **Sound:** close to nothing. A tick as the mark closes and a soft rush as it comes home. All of it can be seen too.
 
 ## Place by place
@@ -231,7 +230,7 @@ good-looking cursor and not yet a character, and how the two of you move is the 
 |---|---|---|
 | FX-POINTER-CLOUD | new | The nanobot swarm itself: loose and working, with depth, the mark made of it, the stream toward a totem, and the lean, which finds your stolen piece from anywhere |
 | FX-POINTER-GRIP | new | The grip, the split, the fingers and the strands |
-| FX-POINTER-PAIR | new | How the two of you move: the braid, the pass round the hull, the twist, the slow rings |
+| FX-POINTER-PAIR | new | A twist in the strand and a few outer specks parting at the hull, always below the aiming mark |
 | CONTENT-POINTER-BOND | new | You find it in the dead hull and it bonds with your ship |
 | CONTENT-RELIC-SPINE | change | About 41, with these changes. Only pulling it out on your Rope frees the coil: no rock, no creeping, no discovery plate, no call. The alien runs up the line. In Swarm the card is only the stun, since the alien's already there |
 | FX-POINTER-CHASERS | new | Five lights that follow what you let go of |
@@ -246,7 +245,7 @@ good-looking cursor and not yet a character, and how the two of you move is the 
 
 - **Whether the pair of you is the concept of the whole game.** The owner said "considering". Nothing here waits on it.
 - Whether starting without it is right. It makes finding it mean something, and it means a dull cursor for the first few minutes.
-- The right stick, which needs a clear yes.
+- Test independent stick aim on a reversing ship and a moving target during zoom. Keep both actions usable without a grip change.
 - Up to 370 lights and a crowd on the laptop. Nobody has timed it. It drops to 160 before anything else in the fight does.
 - Thin: sending it to do something. Which button, how long it's gone, and what you miss while it is. This is where it becomes a friend or doesn't.
 - Thin: what the pointer does with no ship on screen, on the chart and in shops.

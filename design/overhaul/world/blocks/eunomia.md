@@ -16,6 +16,8 @@ Dead liners stand on end in a row like dominoes, and you're paid for how many go
 
 ![Map of the breakers' yard](../maps/eunomia.svg)
 
+[Eunomia Gulf · route, concept art and play question](../atlas/crossings.md#eunomia-gulf)
+
 ## What it's made of
 
 A long flat shelf, 300 down, under white fog that comes up nearly to your level. Twelve old liners stand on it on their

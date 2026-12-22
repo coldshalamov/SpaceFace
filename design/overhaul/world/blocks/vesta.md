@@ -16,6 +16,8 @@ Fly a trench flat out with the gates dropping behind you, and shove whoever's ch
 
 ![Map of the river of metal](../maps/vesta.svg)
 
+[Vesta Forge · route, concept art and play question](../atlas/home.md#vesta-forge)
+
 ## What it's made of
 
 The owner's picture is a run "through a trench like the Death Star": walls close on both sides, machinery whipping past, no way to turn round. It has to

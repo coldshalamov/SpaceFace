@@ -16,6 +16,8 @@ Break the floor under them, and throw what comes back up.
 
 ![Map of Cryo](../maps/cryo.svg)
 
+[Haumea Rift · route, concept art and play question](../atlas/swarm.md#haumea-rift-and-cryo)
+
 ## What it's made of
 
 A sheet of grey ice, 4,200 by 3,200, over black water. Three dead ships are frozen into it, still warm, one in each third
