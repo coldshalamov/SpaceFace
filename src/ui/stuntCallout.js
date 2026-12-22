@@ -524,7 +524,13 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     if (!name) return;
     const now = wallNow();
     const key = `ep:${trick.episodeId ?? trick.trickId}`;
-    const mom = stuntRelay(trick)?.line || trickMomentumText(trick);
+    const relay = stuntRelay(trick);
+    // FX-R-RECAP-VERBS / STRUCT-ONE-VOICE: a verified relay line is the hero beat — it
+    // claims the centre voice (pri 3, like a first beat) so lower-priority chatter such
+    // as the kill feed is replaced while it speaks; a plain named trick claims pri 1.
+    // Refused means a higher voice already holds the centre: one voice at a time.
+    if (!claimCalloutVoice(`stunt:${key}`, relay ? 3 : 1, CALLOUT_TTL_MS)) return;
+    const mom = relay?.line || trickMomentumText(trick);
     addLine(key, name, mom, now, CALLOUT_TTL_MS, false, trick.rarity);
     spoken = trickSpokenText(trick);
     if (mom) spoken = `${spoken}, ${mom}`;

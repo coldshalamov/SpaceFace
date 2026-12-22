@@ -186,6 +186,7 @@ test('a direct Ram-Plate kill propagates exact physical causality into outcomes 
       cause: 'ship_collision',
       playerCaused: true,
       surface: 'craft',
+      throwKind: null,
     }, 'durable combat truth retains semantics but not render telemetry');
     for (const transient of ['position', 'direction', 'normal', 'targetVelocity', 'impact']) {
       assert.equal(Object.hasOwn(outcome.destruction, transient), false,

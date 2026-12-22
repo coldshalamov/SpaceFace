@@ -112,12 +112,14 @@ test('SEED-HF-11 seed 4242 your thrown-mass crash says so, and an NPC crash does
     cause: 'terrain_collision',
     playerCaused: true,
     surface: 'terrain',
+    throwKind: 'rope',
   });
   assert.deepEqual(collision.destruction, {
     version: 1,
     cause: 'ship_collision',
     playerCaused: true,
     surface: 'craft',
+    throwKind: null,
   });
   assert.equal(npc.destruction.playerCaused, false);
   assert.equal(npc.destruction.cause, 'ship_collision');

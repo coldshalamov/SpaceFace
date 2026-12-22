@@ -81,6 +81,15 @@ export function calloutVoiceLive() {
   return !!boundState && nowMs() < liveUntilMs;
 }
 
+/** Hero grade: a first-beat / verified-relay claim (call priority 3+) — the centre beats that
+ * quiet chatter steps aside for entirely, as opposed to a pri-1 narrator line. */
+export const HERO_CENTRE_PRIORITY = CENTRE_PRIORITY_BASE + 3;
+
+/** True while a hero-grade centre beat holds the voice (live priority >= BASE+3). */
+export function heroCalloutVoiceLive() {
+  return !!boundState && nowMs() < liveUntilMs && livePri >= HERO_CENTRE_PRIORITY;
+}
+
 /** Play a line when its strip takes the seat. The card also works with sound off. */
 export function playCommsLine({ bus, state, registry }, line, replaying) {
   if (line.stinger && !replaying) {

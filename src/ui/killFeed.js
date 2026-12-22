@@ -9,7 +9,8 @@ import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { isIronMawEntity } from '../data/ironMawIdentity.js';
-import { playerThrowKind } from '../combat/killCausality.js';
+import { compactKillCausality } from '../combat/killCausality.js';
+import { heroCalloutVoiceLive } from './calloutVoice.js';
 import { getMotionReduced } from './accessibility.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { isSwarmHudActive } from './swarmGlass.js';
@@ -128,10 +129,12 @@ function weaponAuthored(payload) {
  *
  * With `playerId`, a kill the pilot made with the Rope or telekinesis says so ('Rope',
  * 'Telekinesis') ahead of the surface it ended on: the rock they swung is not a wall crash.
+ * The throw verdict is read from the compact causality record — the one reader of the
+ * verified chain facts — never re-derived here from cause strings (FX-R-RECAP-VERBS).
  */
 export function resolveKillCauseLabel(payload, playerId = null) {
   if (!payload || typeof payload !== 'object') return UNKNOWN_CAUSE;
-  const thrown = playerThrowKind(payload, playerId);
+  const thrown = compactKillCausality(payload, playerId).throwKind;
   if (thrown === 'rope') return 'Rope';
   if (thrown === 'telekinesis') return 'Telekinesis';
   const presentation = payload.presentation || null;
@@ -153,7 +156,8 @@ function playerCausedKill(payload, state) {
   if (state.playerId == null) return false;
   if (payload.killerId != null) return payload.killerId === state.playerId;
   // The lethal contact can retain the player's throw even without a nominal killer ID.
-  return isSwarmHudActive(state) && playerThrowKind(payload, state.playerId) !== null;
+  // The verdict comes from the compact record's verified chain facts, not a local re-read.
+  return isSwarmHudActive(state) && compactKillCausality(payload, state.playerId).throwKind !== null;
 }
 
 function isOrdinaryWallCrash(payload, state) {
@@ -346,6 +350,13 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
         if (sink(entry) === true) return null;
       } catch (_) { /* a host lane that throws must not lose the kill */ }
     }
+    // STRUCT-ONE-VOICE (FX-R-RECAP-VERBS): while the centre HERO beat holds the voice
+    // (live priority >= BASE+3 — a first-beat word or a verified relay), this quiet
+    // chatter is replaced, not layered under it. A pri-1 physics-narrator line never
+    // suppresses these rows: its 2.6 s refreshed claim would starve Adventure kills
+    // for as long as physics keeps chattering. The sink lane above keeps its own
+    // arbitration; only the DOM rows yield here, and only at hero grade.
+    if (heroCalloutVoiceLive()) return null;
     ensureHost();
     watchFeedSeat();
     const still = getMotionReduced();

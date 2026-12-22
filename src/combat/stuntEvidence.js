@@ -121,7 +121,7 @@ export function observeAppliedImpulse(entity, before, after, provenance, tick, k
       const rx=origin.pos.x-f.x,rz=origin.pos.z-f.z,v=origin.before,s=v.x*v.x+v.z*v.z;
       const t=s>0?Math.max(0,Math.min(3,-(rx*v.x+rz*v.z)/s)):0;
       const miss=Math.hypot(rx+v.x*t,rz+v.z*t)-(f.radius+life.radius);
-      span=root.fieldActive={fieldId:f.id,entityId:entity.id,lifeId:life.id,entryTick:tick,lastTick:tick,before:point(before),after:point(after),dv:{x:0,z:0},
+      span=root.fieldActive={fieldId:f.id,fieldOwnerId:f.ownerId??null,entityId:entity.id,lifeId:life.id,entryTick:tick,lastTick:tick,before:point(before),after:point(after),dv:{x:0,z:0},
         entryCausal:miss>=0.25*(f.radius+life.radius)};
     }
     span.dv.x+=dv.x;span.dv.z+=dv.z;span.after.x=after.x;span.after.z=after.z;span.lastTick=tick;
@@ -445,7 +445,7 @@ export function closeFieldIntervals(state,tick) {
     const f=r.fieldActive;if(!f||f.lastTick>=tick-1)continue;
     const influence=j.bodies.get(f.lifeId);
     if(f.entryCausal&&influence&&influence.edges<4) {
-      node(j,r,{kind:'field_exit',fieldId:f.fieldId,entityId:f.entityId,lifeId:f.lifeId,entryTick:f.entryTick,tick:f.lastTick,
+      node(j,r,{kind:'field_exit',fieldId:f.fieldId,fieldOwnerId:f.fieldOwnerId??null,entityId:f.entityId,lifeId:f.lifeId,entryTick:f.entryTick,tick:f.lastTick,
         entryCausal:true,bend:angleBetween(f.before,f.after),deltaV:Math.hypot(f.dv.x,f.dv.z),before:f.before,after:f.after});
       influence.edges++;
       // The proved field is a transfer, not a new player root. Retain only the old useful
@@ -487,7 +487,7 @@ export function restoreStuntEvidence(state,raw,remap=null,{append=false}={}) {
   if(raw?.revision!==2 || !Number.isSafeInteger(raw.sequence))return j;
   raw=structuredClone(raw);
   const mapped=id=>remap?.get(String(id))??id;
-  const remapNode=n=>{for(const key of ['entityId','actorId','sourceId','targetId','projectileOwnerId'])if(n[key]!=null)n[key]=mapped(n[key]);};
+  const remapNode=n=>{for(const key of ['entityId','actorId','sourceId','targetId','projectileOwnerId','fieldOwnerId'])if(n[key]!=null)n[key]=mapped(n[key]);};
   for(const [,r] of raw.roots??[]){remapNode(r);for(const n of r.nodes??[])remapNode(n);if(r.constraint)remapNode(r.constraint);}
   for(const [,c] of raw.constraints??[])remapNode(c);
   j.sequence=append?Math.max(j.sequence,raw.sequence):raw.sequence;
