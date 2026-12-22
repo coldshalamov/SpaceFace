@@ -794,7 +794,15 @@ export const asteroidSiteReadMethods = {
       const cap = def ? machineCapability(def, rt.geo[m.id], m.mode) : null;
       // A raid-switched-off machine is served nothing even on a live network:
       // its row and the export rate summed from rows below read 0 (strict >).
-      const raided = Number(m.raidDownUntil) > (this.state?.simTime || 0);
+      const raidSeconds = Number(m.raidDownUntil) - (this.state?.simTime || 0);
+      const raided = raidSeconds > 0;
+      // The last production tick can predate either edge of the shutdown.
+      let status = rt.status[m.id];
+      if (raided) {
+        status = { state: 'raided', limit: 'raid', ratePerMin: {}, powerRatio: 0, raidSeconds };
+      } else if (!status || status.state === 'raided') {
+        status = { state: 'idle', limit: null, ratePerMin: {} };
+      }
       return {
         id: m.id,
         defId: m.defId,
@@ -806,7 +814,7 @@ export const asteroidSiteReadMethods = {
         capability: cap,
         powerRatio: raided ? 0 : (powerComp ? powerComp.ratio : (def && def.power > 0 ? 1 : 0)),
         laneKey: laneKey ?? null,
-        status: rt.status[m.id] || { state: 'idle', limit: null, ratePerMin: {} },
+        status,
       };
     });
 

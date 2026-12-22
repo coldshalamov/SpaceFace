@@ -21,6 +21,8 @@ import { solveRadiatorThermal } from '../src/systems/siteRadiatorReadModel.js';
 import { hash32 } from '../src/core/rng.js';
 import { SITE_BALANCE } from '../src/data/sites.js';
 import { storeTotal } from '../src/systems/siteLogistics.js';
+import { machineLensModel } from '../src/ui/asteroid/inspector.js';
+import { miningNextStep } from '../src/ui/asteroid/progressionGuide.js';
 
 const REFINED = 'cmdty_refined_metals';
 const LOSS_LINE = 'Jumpers took 38 Refined Metals. Smelter is off for now.';
@@ -502,6 +504,29 @@ test('projection rows serve a raided machine nothing, so its export rate reads z
 
   state.simTime = until; // exactly expiry: equality is back on
   assert.equal(smelterRow().powerRatio, 1, 'the Smelter row is served again at expiry');
+});
+
+test('a raid suspends power advice for the Drill until the exact restart time, even between ticks', (t) => {
+  const h = yardLoss({ withSmelter: false });
+  t.after(() => h.sim.dispose());
+  const { site, sites, state } = h;
+  const advice = projection => miningNextStep({ drill: {}, site, projection }).id;
+  const before = advice(sites.projection(site.id));
+  assert.equal(before, 'power', 'the disconnected Drill normally needs a cable');
+
+  h.sim.bus.emit('yard:raidLost', { siteId: site.id, roundId: 'yard_knock_knock' });
+  const down = sites.projection(site.id);
+  const drill = down.machines.find(m => m.id === 'drill');
+  assert.equal(drill.status.state, 'raided');
+  assert.equal(drill.status.limit, 'raid');
+  assert.equal(machineLensModel(drill).body, 'Raided — restarts in 600s');
+  assert.ok(!['power', 'power-capacity'].includes(advice(down)));
+
+  sites._tickSite(site, 1, state);
+  state.simTime = h.machine('sm_extractor').raidDownUntil;
+  const restored = sites.projection(site.id);
+  assert.notEqual(restored.machines.find(m => m.id === 'drill').status.state, 'raided');
+  assert.equal(advice(restored), before, 'the cached raid status no longer masks a real fault');
 });
 
 test('a raided Gas Tap contributes no export rate in the projection', (t) => {

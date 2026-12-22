@@ -215,6 +215,7 @@ const STATUS_ROW = {
   'no-network': { tone: 'coral', body: 'No lane — paint a lane' },
   'no-geology': { tone: 'coral', body: 'No contacts — keep a face' },
   overheat: { tone: 'coral', body: 'Overheated — output cut' },
+  raided: { tone: 'coral', body: 'Switched off by raiders' },
   staged: { tone: 'mint', body: 'Cargo staged' },
   idle: { tone: 'idle', body: 'Idle' },
 };
@@ -222,6 +223,9 @@ const STATUS_ROW = {
 export function machineStatusRow(status) {
   const state = (status && status.state) || 'idle';
   const row = STATUS_ROW[state] || STATUS_ROW.idle;
+  if (state === 'raided' && status.raidSeconds > 0) {
+    return { tone: row.tone, body: `Raided — restarts in ${Math.ceil(status.raidSeconds)}s` };
+  }
   if (state === 'starved' && status && typeof status.limit === 'string' && status.limit.startsWith('input:')) {
     return { tone: row.tone, body: sentenceCase(`Starved — no ${commodityName(status.limit.slice(6))}`) };
   }

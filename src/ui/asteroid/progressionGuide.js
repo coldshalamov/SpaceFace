@@ -106,7 +106,7 @@ export function miningNextStep({ drill, site, projection, cargo = {}, build = fa
   }
   if (hasFault('no-geology')) return step('geology', 'Keep a working face',
     'This machine lost its deposit. Dismantle and move it beside intact rock; mining the face removes its supply.', 'build', 'Dismantle', 'remove');
-  const dark = producers.find(m => m.capability?.powerDraw > 0 && m.powerRatio === 0);
+  const dark = producers.find(m => m.capability?.powerDraw > 0 && m.powerRatio === 0 && m.status?.state !== 'raided');
   if (dark) {
     const sources = (projection?.power || []).filter(net => net.gen > net.draw).map(net => net.key);
     if (sources.length) return route('power', `Power the ${name(dark).toLowerCase()}`,
