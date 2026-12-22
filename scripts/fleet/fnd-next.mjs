@@ -21,9 +21,11 @@ export function writePaths(job, packet = []) {
     return glob < 0 ? p : p.slice(0, p.lastIndexOf('/', glob) + 1).replace(/\/$/, '');
   }));
 }
-function resources(job, files) {
-  // Replay-moving jobs are built side by side; only their LANDING takes turns (replay-turn.mjs).
-  return list([...files, ...(job.serialOn || []).filter(name => name !== 'replays')]);
+// A replay-moving job holds "replays" from claim to release. One claimed with --turns does not: it is built
+// beside the others and takes replay-turn.mjs to land, which waits for any job still holding the old way.
+function resources(job, files, turns = false) {
+  const serial = [...(job.serialOn || []), ...(job.movesReplays ? ['replays'] : [])];
+  return list([...files, ...(turns ? serial.filter(name => name !== 'replays') : serial)]);
 }
 function overlaps(a, b) {
   return pathsOverlap(a.toLowerCase(), b.toLowerCase());
@@ -90,7 +92,7 @@ export function deliveryBoard(job, files) {
 }
 
 export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], queued = [],
-  claims = [], width = 3, only = [], worker, board, packet = () => [] }) {
+  claims = [], width = 3, only = [], worker, board, packet = () => [], turns = false }) {
   if (!Number.isSafeInteger(width) || width < 1) throw Error('Width must be a positive integer');
   if (worker && !['codex', 'deepseek'].includes(worker)) throw Error('Use --worker=codex or --worker=deepseek');
   if (board && !boards.includes(board)) throw Error("Unknown board " + board);
@@ -104,9 +106,10 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
     for (const path of paths) locked.push({ id, path });
     if (alone) exclusive = true;
   }
+  const turned = new Set(claims.filter(c => c.turns).map(c => c.id));
   for (const id of active) {
     const j = byId.get(id);
-    if (j) hold(id, resources(j, writePaths(j, packet(j))), j.parallelSafe === false);
+    if (j) hold(id, resources(j, writePaths(j, packet(j)), turned.has(id)), j.parallelSafe === false);
   }
   for (const c of claims) hold(c.id, c.resources, c.exclusive);
   const picks = [], blocked = [], decisions = [];
@@ -141,7 +144,7 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
     if (conflict) { reject('dirty', conflict); continue; }
     const alone = job.parallelSafe === false;
     if (exclusive || (alone && (active.length || picks.length))) { reject('solo'); continue; }
-    const keys = resources(job, files);
+    const keys = resources(job, files, turns);
     const clash = locked.find(l => keys.some(k => overlaps(k, l.path)));
     if (clash) { reject('owned', clash); continue; }
     if (active.length + picks.length >= width) { reject('capacity'); continue; }
@@ -184,7 +187,7 @@ export function changeClaims(path, update) {
   }
 }
 
-export function pickLive({ width, only = [], claim = false, worker, board }) {
+export function pickLive({ width, only = [], claim = false, worker, board, turns = false }) {
   const head = gitHead();
   const jobs = readFoundationJobs().filter(j => !j.packetId && !j.absorbedInto && !j.supersededBy);
   const checker = landingChecker(jobs);
@@ -193,7 +196,7 @@ export function pickLive({ width, only = [], claim = false, worker, board }) {
     // A landed job holds no file and no replay turn, even when its run folder was never closed.
     const { running, queued } = activeWork(jobs.filter(j => !landed.has(j.id)));
     const result = planBatch({ jobs, landed, dirty: dirtyFiles(), running, queued, claims,
-      width, only, worker, board, packet: packetChangesPaths });
+      width, only, worker, board, turns, packet: packetChangesPaths });
     if (gitHead() !== head) throw Error('HEAD changed during selection. Run the picker again.');
     return { head, integrated: landed.size, open: jobs.length - landed.size, ...result };
   };
@@ -205,7 +208,7 @@ export function pickLive({ width, only = [], claim = false, worker, board }) {
     if (only.length && result.picks.length !== only.length) {
       throw Error('Requested group cannot start together. ' + JSON.stringify([...result.blocked, ...result.decisions]));
     }
-    return [...current, ...result.picks.map(({ id, resources, exclusive }) => ({ id, resources, exclusive, head }))];
+    return [...current, ...result.picks.map(({ id, resources, exclusive }) => ({ id, resources, exclusive, head, ...(turns ? { turns } : {}) }))];
   });
   return result;
 }
@@ -222,13 +225,13 @@ async function main(args) {
     console.log('Released ' + release.join(', '));
     return;
   }
-  if (args.some(a => !/^(?:\d+|--(?:claim|briefs|json|explain)|--only=[\w,-]+|--board=[a-z]+|--worker=(?:codex|deepseek))$/.test(a))) {
-    throw Error('Usage: fnd-next.mjs [width] [--only=id,id] [--board=ember|engine|art|ui|design|sound|director] [--worker=codex|deepseek] [--claim] [--briefs|--json] [--explain]');
+  if (args.some(a => !/^(?:\d+|--(?:claim|briefs|json|explain|turns)|--only=[\w,-]+|--board=[a-z]+|--worker=(?:codex|deepseek))$/.test(a))) {
+    throw Error('Usage: fnd-next.mjs [width] [--only=id,id] [--board=ember|engine|art|ui|design|sound|director] [--worker=codex|deepseek] [--claim] [--turns] [--briefs|--json] [--explain]');
   }
   const width = Number(args.find(a => /^\d+$/.test(a)) || 3);
   const claim = args.includes('--claim');
   const { formatBrief } = await import('./fnd-packet.mjs');
-  const result = pickLive({ width, only: val('--only')?.split(','), claim, board: val('--board'), worker: val('--worker') });
+  const result = pickLive({ width, only: val('--only')?.split(','), claim, board: val('--board'), worker: val('--worker'), turns: args.includes('--turns') });
   if (args.includes('--json')) { console.log(JSON.stringify({ ...result, claimed: claim })); return; }
   const { active, picks, blocked, decisions } = result;
   console.log(result.open + ' open · active ' + (active.join(', ') || 'none') + ' · ' + (claim ? 'assigned' : 'preview'));

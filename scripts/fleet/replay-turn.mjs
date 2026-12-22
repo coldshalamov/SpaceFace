@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // One replay-moving change lands at a time, so a moved replay can be named and re-recorded.
-// Building is parallel: take the turn just before committing and release it right after.
+// A job claimed with `fnd-next.mjs --claim --turns` is built beside the others. To land it: take the turn,
+// re-run its replay checks on the current HEAD plus its own files, commit, release.
 //
 //   node scripts/fleet/replay-turn.mjs take <row> [--wait-min=9]
 //   node scripts/fleet/replay-turn.mjs release <row>
@@ -12,14 +13,22 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const TURN_FILE = join(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'), '.devshots', 'fleet', 'replay-turn.json');
-/** A turn is for one commit. One held this long was left behind by a job that died. */
+export const CLAIMS_FILE = join(dirname(TURN_FILE), 'fnd-assigned.json');
+/** A job claimed the old way holds "replays" from start to finish: nobody lands past it. */
+function claimedReplays(claimsFile, row) {
+  try { return JSON.parse(readFileSync(claimsFile, 'utf8')).find((c) => c.id !== row && c.resources?.includes('replays'))?.id ?? null; }
+  catch { return null; }
+}
+/** A turn is for one landing. One held this long was left behind by a job that died. */
 export const STALE_MS = 45 * 60_000;
 
 export function holderOf(file = TURN_FILE) {
   try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
 }
 
-export function takeTurn(row, { file = TURN_FILE, now = Date.now() } = {}) {
+export function takeTurn(row, { file = TURN_FILE, claimsFile = CLAIMS_FILE, now = Date.now() } = {}) {
+  const old = claimedReplays(claimsFile, row);
+  if (old) return { ok: false, holder: old };
   mkdirSync(dirname(file), { recursive: true });
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
