@@ -363,6 +363,49 @@ export function migrateSwarmLadder(raw) {
 }
 
 /**
+ * The union of two ladder slices (PLAY-IMPORT-KEEPS-STARS): an imported or concurrently
+ * saved ladder can only ever add stars, chains, waves, checkpoints and room stamps —
+ * never lower one. Both sides migrate first, so a legacy slice (no ladder at all) merges
+ * into the current shape without disturbing the other side. Merging a slice with itself
+ * returns the same slice.
+ */
+export function mergeSwarmLadder(a, b) {
+  const la = migrateSwarmLadder(a);
+  const lb = migrateSwarmLadder(b);
+  const out = emptySwarmLadder();
+  for (const arenaId of new Set([...Object.keys(la.arenas), ...Object.keys(lb.arenas)])) {
+    const ra = la.arenas[arenaId];
+    const rb = lb.arenas[arenaId];
+    const zones = {};
+    const zoneKeys = new Set([
+      ...Object.keys(ra ? ra.zones : {}),
+      ...Object.keys(rb ? rb.zones : {}),
+    ]);
+    for (const key of zoneKeys) {
+      const za = ra && ra.zones[key] ? ra.zones[key] : { stars: 0, bestChain: 0 };
+      const zb = rb && rb.zones[key] ? rb.zones[key] : { stars: 0, bestChain: 0 };
+      zones[key] = {
+        stars: Math.max(za.stars, zb.stars),
+        bestChain: Math.max(za.bestChain, zb.bestChain),
+      };
+    }
+    out.arenas[arenaId] = {
+      zones,
+      bestWave: Math.max(ra ? ra.bestWave : 0, rb ? rb.bestWave : 0),
+      checkpoint: Math.max(ra ? ra.checkpoint : 0, rb ? rb.checkpoint : 0),
+    };
+  }
+  const rooms = {};
+  for (const arenaId of SWARM_LADDER_ARENA_ORDER) {
+    if ((la.rooms && la.rooms[arenaId] === true) || (lb.rooms && lb.rooms[arenaId] === true)) {
+      rooms[arenaId] = true;
+    }
+  }
+  if (Object.keys(rooms).length) out.rooms = rooms;
+  return out;
+}
+
+/**
  * Stamp the rooms a run earned by fact, not by cleared span (FND-PLAY-BETWEEN-RUNS):
  * the Iron Maw killed mid-round with the round left uncleared, and round 15 cleared
  * by a run that then retired (retirement files no ladder rows at all). The caller —

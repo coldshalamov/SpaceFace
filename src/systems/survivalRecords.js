@@ -37,6 +37,7 @@ import {
   emptySwarmLadder,
   isRetiredSwarmRoom,
   isSwarmLadderRun,
+  mergeSwarmLadder,
   migrateSwarmLadder,
   swarmLadderStarTotal,
   swarmRoomFor,
@@ -1640,12 +1641,50 @@ function mergeHistoryRows(aRows, bRows) {
   return out.slice(-CRUCIBLE_HISTORY_LIMIT);
 }
 
+// PLAY-IMPORT-KEEPS-STARS: the slices below used to fall through the merge and reset to the
+// empty profile's defaults on every import or concurrent save. Broken champions union by id
+// (the fresher stamp wins a shared id); the single-note slot (the last Adventure death)
+// keeps whichever side carries one, and when both do, the fresher stamp wins with the
+// imported copy breaking a tie — so a merge can never clear earned proof. The interrupted-
+// run resume is deliberately not merged here: it stays null so a merge never resurrects a
+// cleared run.
+function mergeChampionsBroken(a, b) {
+  const out = {};
+  const bagA = asObject(a) || {};
+  const bagB = asObject(b) || {};
+  for (const championId of new Set([...Object.keys(bagB), ...Object.keys(bagA)])) {
+    const ra = asObject(bagA[championId]);
+    const rb = asObject(bagB[championId]);
+    if (!ra || !rb) {
+      const row = ra || rb;
+      if (row) out[championId] = { ...row };
+      continue;
+    }
+    const at = typeof ra.at === 'string' ? ra.at : '';
+    const bt = typeof rb.at === 'string' ? rb.at : '';
+    out[championId] = { ...(at >= bt ? ra : rb) };
+  }
+  return out;
+}
+
+function mergeStampedSlot(a, b, stampKey) {
+  const ra = asObject(a);
+  const rb = asObject(b);
+  if (!ra) return rb ? cloneJson(rb) : null;
+  if (!rb) return cloneJson(ra);
+  const at = typeof ra[stampKey] === 'string' ? ra[stampKey] : '';
+  const bt = typeof rb[stampKey] === 'string' ? rb[stampKey] : '';
+  return cloneJson(at >= bt ? ra : rb);
+}
+
 /**
  * Additive union of two crucible profiles (FB-104). `primary` is the imported bag, `secondary`
  * the stored one. Merge law mirrors mergeAchievementBags: collections union (imported row wins a
  * true same-key conflict), every counter and every best takes the max, and the comparable
- * bestResult keeps the stronger run — an import can never lower a record. Unknown future-schema
- * keys pass through, primary winning. Re-running the merge on its own output is a no-op.
+ * bestResult keeps the stronger run — an import can never lower a record. Every key
+ * emptyCrucibleProfile() returns is written below: a slice the merge forgets would silently
+ * reset to its empty default on import. Unknown future-schema keys pass through, primary
+ * winning. Re-running the merge on its own output is a no-op.
  */
 export function mergeCrucibleProfiles(primary, secondary) {
   const a = migrateProfile(primary);
@@ -1767,6 +1806,13 @@ export function mergeCrucibleProfiles(primary, secondary) {
     daily: { ...chB.daily, ...chA.daily },
     weekly: { ...chB.weekly, ...chA.weekly },
   };
+  // PLAY-IMPORT-KEEPS-STARS: the ladder merges upward in its own module, and the remaining
+  // earned-proof slices — broken champions and the last Adventure death — union or keep
+  // the fresher stamp. None of them may reset to the empty default. Resume stays null on
+  // purpose (like schemaVersion): a merge must never resurrect a cleared run.
+  out.ladder = mergeSwarmLadder(a.ladder, b.ladder);
+  out.championsBroken = mergeChampionsBroken(a.championsBroken, b.championsBroken);
+  out.lastAdventureDeath = mergeStampedSlot(a.lastAdventureDeath, b.lastAdventureDeath, 'recordedAt');
   // First-hour additive counters are monotonic proof of use: preserve the higher side
   // instead of letting the empty-profile default reset a counter another shell advanced.
   out.runsStarted = mergeInt(a.runsStarted, b.runsStarted);
