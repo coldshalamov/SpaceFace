@@ -144,11 +144,9 @@ const SCRUB_LEDGER_CAP = 12;
 //  - Inside a rock field, unseen by any lawful hull for HIDDEN_ROCK_S continuous seconds, the
 //    search timer starts even inside the search circle: the rocks break the line of sight the
 //    zone's outside-clock otherwise requires.
-//  - When the search then expires (heat decays to clean) with the pilot still unseen, the
-//    escape is announced once — 'Lost them.' over the existing wanted-clear sting, which the
-//    audio owner already plays off the heat:changed clean edge — and the fence's NEXT job
-//    pays HEAT_ESCAPE_FENCE_PAY_MULT (a tenth more), consumed by economyContracts when that
-//    offer boards. The pending mark lives on state.player like every other heat ledger here.
+//  - When the search expires (heat decays to clean) with the pilot still unseen,
+//    Maren calls over a falling bell. The fence's NEXT job pays HEAT_ESCAPE_FENCE_PAY_MULT
+//    (a tenth more), consumed by economyContracts when that offer boards.
 export const HIDDEN_ROCK_S = 8;
 export const HEAT_ESCAPE_FENCE_PAY_MULT = 1.1;
 // A witnessed assault prices ONE offence per episode: hits inside this gap of the last applied
@@ -729,6 +727,7 @@ export const heat = {
   },
 
   _resetTransientTiming() {
+    this._escapeFollowAt = null;
     this._lastHitT = -1e9;
     this._lastEmit = -1e9;
     this._burstAccrued = 0;
@@ -835,6 +834,13 @@ export const heat = {
   update(dt, state) {
     const player = state.player;
     if (!player) return;
+    if (this._escapeFollowAt != null && (Number(state.simTime) || 0) >= this._escapeFollowAt) {
+      this._escapeFollowAt = null;
+      this.bus.emit('comms:popup', {
+        id: 'heat:escaped:home', sender: 'Maren Vell', text: 'Come home the long way.',
+        category: 'personal', ttl: 5,
+      });
+    }
     // The explanation expires on the sim clock even while heat itself is held, docked, or
     // outside flight. This does not raise or clear heat, and it does not touch reputation.
     if (expireActionableEvidence(player, state && state.simTime)) {
@@ -898,21 +904,21 @@ export const heat = {
     zone.outsideS += Math.max(0, dt || 0);
     while (zone.active && zone.outsideS >= zone.clearAfterS && heatLevelFor(player.heat) > 0) {
       zone.outsideS -= zone.clearAfterS;
-      this._dropOneLevel();
+      this._dropOneLevel(heatLevelFor(player.heat) <= 1 && !near.lawfulNear ? 'lost them' : undefined);
     }
-    // OUTLAW-HOUR escape event: the search expired to clean with the pilot unseen. The
-    // wanted-clear sting rides the heat:changed clean edge _dropOneLevel just emitted; here
-    // the voice line speaks and the fence's next job earns its tenth. Seen escapes (a lawful
-    // hull still in witness range at the clean edge) keep today's silent cool.
+    // The clean heat:changed packet owns the sting. Only an unseen escape earns the call and bonus.
     if (levelBeforeDecay > 0 && heatLevelFor(player.heat) <= 0 && !near.lawfulNear
       && this.bus && typeof this.bus.emit === 'function') {
       player.heatEscapeBonus = { at: Number.isFinite(state.simTime) ? state.simTime : 0 };
       this.bus.emit('heat:escaped', {
         heatLevel: levelBeforeDecay, unseen: true, fencePayMult: HEAT_ESCAPE_FENCE_PAY_MULT,
       });
-      this.bus.emit('voice:say', {
-        channel: 'alert', id: 'heat:escaped', text: 'Lost them.', ttl: 4,
+      // The 'lost them' reason picks the bell, so the radio's lost-search line is told here.
+      this.bus.emit('band:lostWantedSearch', { unseen: true });
+      this.bus.emit('comms:popup', {
+        id: 'heat:escaped', sender: 'Maren Vell', text: 'Lost them.', category: 'personal', ttl: 4,
       });
+      this._escapeFollowAt = (Number(state.simTime) || 0) + 2.5;
     }
   },
 

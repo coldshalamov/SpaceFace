@@ -3,9 +3,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { audio } from '../src/audio/audioSystem.js';
 import { physics } from '../src/core/physics.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { reserveArrivalPoint } from '../src/law/authorityResponse.js';
+import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { bountyHunt } from '../src/systems/bountyHunt.js';
 import { flightV3 } from '../src/systems/flightV3.js';
@@ -66,14 +68,30 @@ function boot(seed, systems = [heat, lawSecurity, bountyHunt, spawnBudget]) {
   bus.on('law:dispatchStarted', (p) => dispatches.push(p));
   const escapes = [];
   bus.on('heat:escaped', (p) => escapes.push(p));
-  const voices = [];
-  bus.on('voice:say', (p) => voices.push(p));
+  const radio = [];
+  bus.on('comms:popup', (p) => radio.push(p));
+  // What the Static is told when the search ends: only the clearing packet, or the radio's own event.
+  const cleanKeys = [];
+  bus.on('heat:changed', (p) => {
+    if (p.wantedCrossed && !p.wanted) cleanKeys.push(...deriveBandEventKeys('heat:changed', p, state));
+  });
+  bus.on('band:lostWantedSearch', (p) => cleanKeys.push(...deriveBandEventKeys('band:lostWantedSearch', p, state)));
   return {
-    sim, state, bus, player, changes, warrants, fines, dispatches, escapes, voices,
+    sim, state, bus, player, changes, warrants, fines, dispatches, escapes, radio, cleanKeys,
     heat: sim.registry.get('heat'),
     law: sim.registry.get('lawSecurity'),
     hunt: sim.registry.get('bountyHunt'),
   };
+}
+
+function clearStings(changes) {
+  const stings = [];
+  const host = Object.create(audio);
+  host.play = (recipeId) => stings.push(recipeId);
+  for (const packet of changes) {
+    if (packet.wantedCrossed && !packet.wanted) host._onHeatChanged(packet);
+  }
+  return stings;
 }
 
 function withLawfulEye(sim, state, emit) {
@@ -172,7 +190,7 @@ test('OUTLAW-HOUR ladder policy: hail+fine, one patrol, then full — only at se
 });
 
 test(`seed ${SEED_SCAN}: scan-tier escape is leave the search zone so heat drops`, () => {
-  const { sim, state, player, changes, fines, escapes, voices } = boot(SEED_SCAN);
+  const { sim, state, player, changes, fines, escapes, radio, cleanKeys } = boot(SEED_SCAN);
   killCivilian(sim, state);
 
   assert.ok(state.player.heat >= THRESHOLD, `civilian kill heat ${state.player.heat} must cross WANTED`);
@@ -211,13 +229,31 @@ test(`seed ${SEED_SCAN}: scan-tier escape is leave the search zone so heat drops
   assert.equal(state.player.wantedTier, WANTED_TIER.NONE);
   assert.equal(state.player.heatZone.active, false);
 
-  // OUTLAW-HOUR escape event: the search expired unseen (the only eye is dead), so the game
-  // says so — one 'Lost them.' voice line and the fence's-next-job bonus mark.
+  // The only eye is dead. The fixer calls and the bell replaces the ordinary clear sting.
   assert.equal(escapes.length, 1, 'getting away is announced once');
   assert.equal(escapes[0].unseen, true);
-  assert.ok(voices.some((v) => v.text === 'Lost them.'), 'the escape voice line reads Lost them.');
+  assert.ok(radio.some((p) => p.sender === 'Maren Vell' && p.text === 'Lost them.'), 'the fixer says Lost them. on the radio');
+  assert.deepEqual(clearStings(changes), ['sfx_escape_bell']);
+  assert.deepEqual(cleanKeys, ['player.lost_wanted_search'], 'the Static still hears the search was lost');
   assert.ok(state.player.heatEscapeBonus, 'the next fence job earns its tenth');
   sim.dispose();
+});
+
+test('a patrol still in sight leaves the ordinary clear sting and no fixer call', () => {
+  const { sim, state, player, changes, escapes, radio } = boot(SEED_SCAN);
+  try {
+    killCivilian(sim, state);
+    const zone = state.player.heatZone;
+    player.pos.x = zone.center.x + zone.radius + 80;
+    withLawfulEye(sim, state, () => sim.runTicks(Math.ceil((zone.clearAfterS + 3) / SIM_DT)));
+    assert.equal(state.player.heat, 0);
+    assert.deepEqual(clearStings(changes), ['sfx_wanted_clear']);
+    assert.equal(escapes.length, 0);
+    assert.equal(radio.some((p) => p.sender === 'Maren Vell'), false);
+    assert.ok(!state.player.heatEscapeBonus);
+  } finally {
+    sim.dispose();
+  }
 });
 
 test('OUTLAW-HOUR: eight unseen seconds inside a rock field starts the search timer', () => {

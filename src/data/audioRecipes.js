@@ -1219,6 +1219,14 @@ export const RECIPES = [
     gainMult: 0.6,
   },
 
+  // Maren's unseen escape call, G5 falling to D5.
+  { id: 'sfx_escape_bell', category: 'ui', type: 'layered', gainMult: 0.8,
+    layers: ['sfx_escape_bell_hi', 'sfx_escape_bell_lo'] },
+  { id: 'sfx_escape_bell_hi', category: 'ui', type: 'oscillator', wave: 'sine',
+    baseFreq: 784, delayS: 0, gainEnvelope: { attack: 0.003, sustain: 0.02, release: 0.9 } },
+  { id: 'sfx_escape_bell_lo', category: 'ui', type: 'oscillator', wave: 'sine',
+    baseFreq: 587, delayS: 0.32, gainEnvelope: { attack: 0.003, sustain: 0.02, release: 0.9 } },
+
   // First-hour curtain-raiser — the splash is no longer 2.5 s of silent black. One low pressure
   // swell that rises a fourth and breathes out under the mood line, then hands the ear to the
   // instructor. Owns its shape: never reused for UI or combat.

@@ -684,7 +684,10 @@ export function onHeatChanged(host, p) {
     if (p.wantedCrossed && !p.wanted) {
       // importance 0.8 = critical voice: the relief sting survives a combat squelch window,
       // mirroring the escalation alarm's immunity.
-      host._onCue({ id: 'wanted_clear', gain: 0.7, importance: 0.8, captionOwned: !!cap });
+      host._onCue({
+        id: p.reason === 'lost them' ? 'escape_bell' : 'wanted_clear',
+        gain: 0.7, importance: 0.8, captionOwned: !!cap,
+      });
       if (cap) host._emitNamedCaption(cap.text, { assertive: cap.assertive });
       return;
     }
