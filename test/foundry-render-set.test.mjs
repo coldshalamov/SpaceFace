@@ -17,6 +17,7 @@ import { planFoundryVisualReserve } from './helpers/foundryStockForecast.mjs';
 import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
+import { FOUNDRY_SHOP_PRESS_IDS } from '../src/data/foundryArenaPlan.js';
 import { foundryPlateShape } from '../src/data/foundryPlate.js';
 import { bakeFoundryLight } from '../src/render/arenaSets/foundryLightBake.js';
 import { FOUNDRY_LIGHT_RAMP, FOUNDRY_WORN_STEEL_TEXTURE, makeFoundryBodyLightMaterial } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
@@ -226,6 +227,24 @@ test('the Foundry admits stored room light without additive pools or practical-l
   assert.ok(rackY.getY(4) > ramTop && rackY.getY(4) < ramTop + 0.12, 'the crusher rack sits on the ram top, under its stencils');
   assert.ok(Math.abs(Math.abs(rackY.getZ(6) - rackY.getZ(4)) - crusherRam.elements[10]) < 1e-6, 'the rack spans the crusher ram');
   assert.ok(rackY.getY(0) < FOUNDRY_DECK_Y - 100, 'the open start press frame carries no rack');
+  const lamps = set.root.getObjectByName('Foundry press lamps');
+  const lampColor = new THREE.Color();
+  for (const [i, id] of FOUNDRY_SHOP_PRESS_IDS.entries()) {
+    const slot = i + 2; // start and crusher stay in front
+    const { local } = FOUNDRY_LEVEL_PLAN.presses.find(press => press.id === id);
+    rams.getMatrixAt(slot, pose);
+    assert.deepEqual(pose.elements.slice(12, 15), [local.x, FOUNDRY_DECK_Y + 33, local.z], `${id} rests raised over its bed`);
+    assert.ok(Math.abs(rackY.getY(slot * 4) - ramTop) < 0.12 && rackY.getY(slot * 4) > ramTop, `${id} has teeth`);
+    const columns = FOUNDRY_LEVEL_PLAN.solids.filter(s => s.pressId === id);
+    for (const side of [0, 1]) {
+      const column = columns[side];
+      const index = slot * 2 + side;
+      lamps.getMatrixAt(index, pose);
+      assert.deepEqual(pose.elements.slice(12, 15), [column.local.x, column.top + 1, column.local.z], `${id} column lamp`);
+      lamps.getColorAt(index, lampColor);
+      assert.equal(lampColor.getHex(), 0, `${id} has no warning without an installed ram`);
+    }
+  }
 
   const sharedBodyMaterial = new THREE.MeshStandardMaterial();
   sharedBodyMaterial.userData.spacefaceSharedAsset = true;

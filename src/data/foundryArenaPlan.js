@@ -1,8 +1,8 @@
 import { mulberry32 } from '../core/rng.js';
 import { CRUSHER_CYCLE } from './arenaModuleLibrary.js';
 import { foundryPlateShape } from './foundryPlate.js';
-import { FOUNDRY_CRUSHER_PRESS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_START,
-  FOUNDRY_OBSTACLE_KINDS, FOUNDRY_START_PRESS_ID } from './foundryHall.js';
+import { FOUNDRY_BAYS, FOUNDRY_CRUSHER_PRESS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_START,
+  FOUNDRY_OBSTACLE_KINDS, FOUNDRY_START_PRESS_ID, foundryHallDefinition } from './foundryHall.js';
 import { gateBearing } from './swarmArenaLayout.js';
 import { FOUNDRY_PRESS_TIMING, FOUNDRY_PRESS_TRAP } from './foundryMachineCycle.js';
 import { CINDER_SLUICE_CYCLES, CINDER_SLUICE_FIELD, FOUNDRY_ESCAPEMENT } from './environmentalMachinery.js';
@@ -182,6 +182,28 @@ const START_PRESS_CYCLE = Object.freeze({ warningS: pressTell, surgeS: pressActi
 const ROUND_FOUR_PRESS_WARMUP_S = 9.5;
 // The level-one Wasp survives 44 WU/s; 45 is the first whole speed that kills it in one stamp.
 const START_PRESS_RAM_SPEED_WU_S = 45;
+
+export const FOUNDRY_SHOP_PRESS_BEAT_S = 2;
+
+// Clockwise from screen bottom-right (-x, -z). A missing corner leaves its beat silent.
+export function foundryShopPresses(def = foundryHallDefinition()) {
+  const bays = FOUNDRY_BAYS.filter(bay => bay.stamp === 'P');
+  const out = [];
+  for (const press of def.presses) {
+    const column = def.solids.find(solid => solid.pressId === press.id);
+    if (column?.bay !== 'P') continue;
+    const { x, z } = press.local;
+    let bay = bays[0];
+    for (const b of bays) {
+      if ((b.x - x) ** 2 + (b.z - z) ** 2 < (bay.x - x) ** 2 + (bay.z - z) ** 2) bay = b;
+    }
+    const corner = z < bay.z ? (x < bay.x ? 0 : 1) : (x > bay.x ? 2 : 3);
+    out.push(Object.freeze({ id: press.id, offsetS: corner * FOUNDRY_SHOP_PRESS_BEAT_S }));
+  }
+  return Object.freeze(out.sort((a, b) => a.id < b.id ? -1 : 1));
+}
+
+export const FOUNDRY_SHOP_PRESS_IDS = Object.freeze(foundryShopPresses().map(press => press.id));
 
 /** True when hall-local (x, z) is on the gatehouse or in its door's apron (plate radius padded). */
 function onGatehouseApron(x, z) {

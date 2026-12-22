@@ -9,10 +9,14 @@ import {
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_BAYS, FOUNDRY_CRUSHER_PRESS, FOUNDRY_START_PRESS_ID, FOUNDRY_GATEHOUSE,
   FOUNDRY_HALL_START, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y,
 } from '../../data/foundryHall.js';
-import { FOUNDRY_CRUSHER_ANVIL_WU } from '../../data/foundryArenaPlan.js';
+import { FOUNDRY_CRUSHER_ANVIL_WU, FOUNDRY_SHOP_PRESS_IDS } from '../../data/foundryArenaPlan.js';
 import { hash32 } from '../../core/rng.js';
 import { FOUNDRY_BAY_EXTENTS, LEVEL_COLORS } from './foundryLevelArchitecture.js';
 import { SMILEY_CELL } from '../smileyMark.js';
+
+export const FOUNDRY_LIVE_PRESS_IDS = Object.freeze(new Set([
+  FOUNDRY_START_PRESS_ID, FOUNDRY_CRUSHER_PRESS.id, ...FOUNDRY_SHOP_PRESS_IDS,
+]));
 
 export const FOUNDRY_STENCIL_TEXTURE_PATH = 'assets/background/foundry-stencils-v1.png';
 /** Atlas cells, row-major from the top-left of a 4 x 4 sheet. Digits are cells 0-9. */
@@ -71,14 +75,14 @@ const CHEVRON_ARM = 9;
 /**
  * Every machine that can take a body, at the footprint the hall plan authors for it (the same numbers the
  * simulation's kill zones read), hall-local: { id, kind, x, z, halfX, halfZ, open }, where `open` lists the unit
- * normals of the sides a body can enter from. The two live presses (the start press and the crusher) are open at
+ * normals of the sides a body can enter from. Live presses are open at
  * the throat ends only; the hearth is open all round; a smelter is open on its mouth side only, past the floor
  * grate.
  */
 export function machineFootprints(plan) {
   const out = [];
   for (const press of plan.presses) {
-    if (press.id !== FOUNDRY_START_PRESS_ID && press.id !== FOUNDRY_CRUSHER_PRESS.id) continue;
+    if (!FOUNDRY_LIVE_PRESS_IDS.has(press.id)) continue;
     out.push({
       id: press.id, kind: 'press', x: press.local.x, z: press.local.z, halfX: press.halfX, halfZ: press.halfZ,
       open: press.yaw % 2 === 0 ? [[0, 1], [0, -1]] : [[1, 0], [-1, 0]],
@@ -97,7 +101,7 @@ export function machineFootprints(plan) {
 /**
  * The danger paint at each machine: a black band cut with yellow chevrons that point at the machine, one band on
  * every open side, a little worn (alpha and dirt from a hash of the row), and a KEEP CLEAR stencil beyond the
- * first open side. A band that would run into a wall piece is left off whole, never half painted.
+ * first clear side. A band that would run into a wall piece is left off whole, never half painted.
  * Returns { strips, keepClear, boxes }: flat strip rows, KEEP CLEAR rows to place, and the boxes the bands cover.
  */
 function hazardRows(plan, blockers) {
@@ -110,7 +114,8 @@ function hazardRows(plan, blockers) {
     const backing = fp.kind === 'hearth' ? LEVEL_COLORS.wornSteel : HAZARD_BLACK;
     const chevron = fp.kind === 'hearth' ? LEVEL_COLORS.wornOchre : HAZARD_YELLOW;
     const lettering = fp.kind === 'hearth' ? LEVEL_COLORS.wornOchre : YELLOW;
-    let first = null;
+    const shop = FOUNDRY_SHOP_PRESS_IDS.includes(fp.id);
+    const labels = [];
     fp.open.forEach(([nx, nz], side) => {
       const ex = -nz;
       const ez = nx; // along the band
@@ -142,12 +147,15 @@ function hazardRows(plan, blockers) {
         }
       });
       boxes.push([mx, mz, nx !== 0 ? HAZARD_BAND * 0.5 : half, nx !== 0 ? half : HAZARD_BAND * 0.5]);
-      if (!first) first = { nx, nz, ox, oz };
+      // Paired shop presses have room for both bands in the aisle but not the lettering.
+      // Try the outer end as well, keeping the words upright on either side.
+      if (!labels.length || shop) {
+        const dist = HAZARD_BAND + 48;
+        const [ux, uz] = fp.open[shop ? 0 : side];
+        labels.push([STENCIL_CELL.keepClear, ox + nx * dist, oz + nz * dist, 64, ux, uz, lettering]);
+      }
     });
-    if (first) {
-      const dist = HAZARD_BAND + 48;
-      keepClear.push([STENCIL_CELL.keepClear, first.ox + first.nx * dist, first.oz + first.nz * dist, 64, first.nx, first.nz, lettering]);
-    }
+    if (labels.length) keepClear.push(labels);
   }
   return { strips, keepClear, boxes };
 }
@@ -184,7 +192,7 @@ function pressFaceStencilRows(plan) {
   const W = PRESS_FACE_STRIPE_WU;
   const inset = PRESS_FACE_INSET_WU;
   for (const press of plan.presses) {
-    if (press.id !== FOUNDRY_START_PRESS_ID && press.id !== FOUNDRY_CRUSHER_PRESS.id) continue;
+    if (!FOUNDRY_LIVE_PRESS_IDS.has(press.id)) continue;
     const alongZ = press.yaw % 2 === 0; // corridor through the throat runs along z; throat width across x
     const throatHalf = alongZ ? press.halfX : press.halfZ;
     const corridorHalf = alongZ ? press.halfZ : press.halfX;
@@ -237,7 +245,7 @@ function pressFaceStencilRows(plan) {
   return rows;
 }
 
-// Keep both rams on the deck's one atlas draw. Each strip and hook occupy consecutive
+// Keep all rams on the deck's one atlas draw. Each strip and hook occupy consecutive
 // quads. Only a changed pose uploads those few vertices.
 export function bindFoundryRamPaint(geometry, rows, id, topY) {
   const first = rows.findIndex(row => row.pressId === id && row.role === 'proofLoad');
@@ -302,12 +310,14 @@ export function foundryStencilRows(plan) {
     return true;
   };
   const add = (cell, x, z, size, ux, uz, hex) => {
-    if (!clear(x, z, size * 0.5)) return rows;
+    if (!clear(x, z, size * 0.5)) return false;
     rows.push({ cell, x, z, size, ux, uz, hex });
     solids.push([x, z, size * 0.3, size * 0.3]);
-    return rows;
+    return true;
   };
-  for (const args of hazards.keepClear) add(...args);
+  for (const labels of hazards.keepClear) {
+    for (const args of labels) if (add(...args)) break;
+  }
   const rot = (yaw) => [Math.sin(yaw), Math.cos(yaw)]; // yaw 0 = top of the decal points +z (screen-up in the gameplay camera)
 
   // Door mouths: a lane arrow pointing in, KEEP CLEAR further out on every other door, and a
