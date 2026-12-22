@@ -14,6 +14,8 @@
 //      zero node creation on idle frames, ledger bounded.
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { renderRecipePcmOffline } from './helpers/audioOffline.mjs';
 
 // ---------------------------------------------------------------------------
 // Mock Web Audio (same shape as test/asteroid-sound-routing.test.mjs)
@@ -89,9 +91,11 @@ const {
   COMMS_DUCK,
   AUDIO_RECIPE_BY_ID,
   audioRecipeBasePeak,
-  synthPeakFit,
+  getBusForRecipe,
 } = await import('../src/audio/audioSystem.js');
 const { MIX_BUS_LEVELS, VOICE_CEILING } = await import('../src/audio/outputMix.js');
+const { playRecipe } = await import('../src/audio/synth.js');
+const { resolveLadderBinding } = await import('../src/audio/sampleLibrary.js');
 const { defaultSettings } = await import('../src/core/defaultSettings.js');
 const { createBus } = await import('../src/core/eventBus.js');
 const { tetherGameplay } = await import('../src/systems/tetherGameplay.js');
@@ -512,32 +516,125 @@ function voicePeakAtBus(voice) {
   return Math.max(0, ...voice.nodes.filter((node) => node.gain && node !== voice.gain).map(level));
 }
 
-test('the death blast asks no more of the limiter than the voice ceiling, on every death', () => {
+// The level each gain path of a voice reaches, in build order.
+function pathLevels(voice) {
+  const level = (node) => (node === voice.gain ? 1
+    : Math.max(0, ...node.gain.timeline.map((event) => event.val)) * level(node._out[0]));
+  return voice.nodes.filter((node) => node !== voice.gain && node.gain && node._out[0]?.gain).map(level);
+}
+const atLimiter = (voice, busName) => voicePeakAtBus(voice) * MIX_BUS_LEVELS[busName] * MIX_BUS_LEVELS.master;
+const synthVoice = (h, recipe, peakGain, caches = {}) => playRecipe(h.ctx, recipe, h.ctx.createGain(), { peakGain }, caches);
+
+test('no recipe asks more of the limiter than the voice ceiling, through the live synth at full call gain', () => {
+  const h = boot();
+  const over = [];
+  for (const [id, recipe] of Object.entries(AUDIO_RECIPE_BY_ID)) {
+    const voice = synthVoice(h, recipe, 1);
+    assert.ok(voicePeakAtBus(voice) > 0, `${id} builds no audible voice`);
+    const peak = atLimiter(voice, getBusForRecipe(recipe, id));
+    if (peak > VOICE_CEILING + 1e-6) over.push(`${id} ${peak.toFixed(2)}`);
+  }
+  assert.deepEqual(over, []);
+});
+
+test('each gain applies once, and a voice keeps its shape at any level, so a baked replay is the live voice', () => {
+  const h = boot();
+  const recipeById = {
+    root: { id: 'root', type: 'layered', layers: ['mid'], gainMult: 2 },
+    mid: { id: 'mid', type: 'layered', layers: ['leaf'], gainMult: 3 },
+    leaf: { id: 'leaf', type: 'noise_burst', gainMult: 0.5, subBass: { gain: 0.8 }, transientClick: { gain: 0.25 } },
+  };
+  // body = call 0.5 x 2 x 3 x 0.5; sub-bass and click sit that far under it.
+  assert.deepEqual(pathLevels(synthVoice(h, recipeById.root, 0.5, { recipeById })).map((v) => +v.toFixed(6)),
+    [1.5, 1.2, 0.375]);
+  // A bake is the unit render scaled by one gain, so every path must be linear in the call's peak.
+  for (const id of ['sfx_explosion_large', 'sfx_player_death', 'sfx_wpn_railgun', 'sfx.tetherLatch', 'sfx_power_bomb_signature']) {
+    const unit = pathLevels(synthVoice(h, AUDIO_RECIPE_BY_ID[id], 1));
+    const quiet = pathLevels(synthVoice(h, AUDIO_RECIPE_BY_ID[id], 0.3));
+    assert.equal(quiet.length, unit.length, id);
+    quiet.forEach((level, i) => assert.ok(Math.abs(level - 0.3 * unit[i]) < 1e-6, `${id} path ${i}`));
+  }
+});
+
+// Loudest 400 ms, K-weighted (BS.1770: a 4 dB shelf over 1.5 kHz, then a 38 Hz high-pass).
+function loudestDb(pcm, rate) {
+  const run = (x, b0, b1, b2, a0, a1, a2) => {
+    const y = new Float32Array(x.length);
+    for (let i = 0; i < x.length; i++) {
+      y[i] = (b0 * x[i] + b1 * (x[i - 1] || 0) + b2 * (x[i - 2] || 0) - a1 * (y[i - 1] || 0) - a2 * (y[i - 2] || 0)) / a0;
+    }
+    return y;
+  };
+  const A = 10 ** (4 / 40);
+  const ws = 2 * Math.PI * 1500 / rate, cs = Math.cos(ws), k = Math.sqrt(2 * A) * Math.sin(ws);
+  const shelved = run(pcm,
+    A * ((A + 1) + (A - 1) * cs + k), -2 * A * ((A - 1) + (A + 1) * cs), A * ((A + 1) + (A - 1) * cs - k),
+    (A + 1) - (A - 1) * cs + k, 2 * ((A - 1) - (A + 1) * cs), (A + 1) - (A - 1) * cs - k);
+  const wh = 2 * Math.PI * 38 / rate, ch = Math.cos(wh), al = Math.sin(wh);
+  const weighted = run(shelved, (1 + ch) / 2, -(1 + ch), (1 + ch) / 2, 1 + al, -2 * ch, 1 - al);
+  const window = Math.round(rate * 0.4);
+  let sum = 0, best = 0;
+  for (let i = 0; i < weighted.length; i++) {
+    sum += weighted[i] ** 2 - (i >= window ? weighted[i - window] ** 2 : 0);
+    best = Math.max(best, sum / window);
+  }
+  return 10 * Math.log10(best);
+}
+
+test('a large explosion is as loud before its sample has loaded as after', () => {
+  const h = boot();
+  frame(h, 6);
+  const recipe = AUDIO_RECIPE_BY_ID.sfx_explosion_large;
+  const wav = readFileSync(new URL('../assets/audio/explosion/exp_large.wav', import.meta.url));
+  const rate = wav.readUInt32LE(24);
+  const sample = Float32Array.from({ length: (wav.length - 44) / 2 }, (_, i) => wav.readInt16LE(44 + i * 2) / 32768);
+  const store = { acquire: () => ({ duration: sample.length / rate }), setContext() {}, prefetchTier() {}, dispose() {} };
+  // synth.js plays white noise whatever colour a recipe names, so the render does too.
+  const white = Object.fromEntries(Object.entries(AUDIO_RECIPE_BY_ID).map(([id, r]) => [id, { ...r, noiseColor: 'white' }]));
+  // The live play() picks the synth peak and the sample gain; render what it picked.
+  const heard = (samples) => {
+    frame(h, 240);
+    h.rt._samples = samples;
+    const voice = audio.play('sfx_explosion_large');
+    assert.ok(voice, 'the live path admits the blast');
+    const pcm = renderRecipePcmOffline(white.sfx_explosion_large, white,
+      { sampleRate: rate, peakGain: voice.callGain / recipe.gainMult }).pcm;
+    const gain = voice.subVoices.find((sub) => sub.sampleLayer)?.gain.gain.value || 0;
+    assert.equal(gain > 0, !!samples, 'the sample layer rides only a loaded sample');
+    for (let i = 0; i < sample.length && i < pcm.length; i++) pcm[i] += sample[i] * gain;
+    return loudestDb(pcm, rate);
+  };
+  const before = heard(null);
+  const loaded = heard(store);
+  // A ram swaps in a material sample: that one keeps its own level.
+  frame(h, 240);
+  const ram = audio.play('sfx_explosion_large', { ladderId: 'ladder_station_heavy' });
+  const binding = resolveLadderBinding('ladder_station_heavy');
+  const call = ram.callGain / recipe.gainMult / (1 - binding.share);
+  const clang = ram.subVoices.find((sub) => sub.sampleLayer).gain.gain.value;
+  assert.ok(Math.abs(clang - call * binding.share * binding.gain) < 1e-6, `the clang asks ${clang.toFixed(3)}`);
+  assert.ok(Math.abs(loaded - before) <= 1.5, `before ${before.toFixed(1)} dB, after ${loaded.toFixed(1)} dB`);
+});
+
+test('the death blast stays the biggest voice there is, under the ceiling on every death', () => {
   const h = boot();
   frame(h, 6);
   const die = () => {
     h.bus.emit('player:death', {});
     return h.rt.voices.filter((voice) => voice.recipeId === 'sfx_player_death').at(-1);
   };
-  const atLimiter = (voice) => voicePeakAtBus(voice) * MIX_BUS_LEVELS.combat * MIX_BUS_LEVELS.master;
-
   const first = die();
   assert.ok(first, 'the live death event plays the blast');
-  assert.ok(atLimiter(first) <= VOICE_CEILING + 1e-6, `first death asks ${atLimiter(first).toFixed(2)}`);
-  assert.ok(atLimiter(first) > 0.9 * VOICE_CEILING, `and stays the biggest sound there is, ${atLimiter(first).toFixed(2)}`);
-
-  // Later deaths must not replay a baked buffer, which carries the untrimmed accent.
-  const baked = () => ({ status: 'ready', buffer: { duration: 1, length: 44100 }, bytes: 0, lastUse: 0 });
+  assert.ok(atLimiter(first, 'combat') <= VOICE_CEILING + 1e-6, `first death asks ${atLimiter(first, 'combat').toFixed(2)}`);
+  const large = synthVoice(h, AUDIO_RECIPE_BY_ID.sfx_explosion_large, audioRecipeBasePeak(AUDIO_RECIPE_BY_ID.sfx_explosion_large));
+  assert.ok(atLimiter(first, 'combat') > atLimiter(large, 'combat'), 'bigger than a large explosion');
+  // A later death may replay its bake: one gain over the unit render, so it lands where the live one did.
   h.rt._bakeDisabled = false;
-  h.rt._bakeCache = new Map([['sfx_player_death', baked()], ['sfx_explosion_large', baked()]]);
+  h.rt._bakeCache = new Map([['sfx_player_death', { status: 'ready', buffer: { duration: 2, length: 88200 }, bytes: 0, lastUse: 0 }]]);
   const second = die();
-  assert.ok(!second._bakedShell, 'the second death is built live too');
-  assert.ok(atLimiter(second) <= VOICE_CEILING + 1e-6, `second death asks ${atLimiter(second).toFixed(2)}`);
-
-  // Everything else is left as authored: a sampled large explosion still replays its bake.
-  assert.ok(synthPeakFit(AUDIO_RECIPE_BY_ID.sfx_explosion_large, 'combat') >= 0.4);
-  assert.ok(synthPeakFit(AUDIO_RECIPE_BY_ID.sfx_wpn_pulse_laser, 'combat') >= 1);
-  assert.ok(synthPeakFit(AUDIO_RECIPE_BY_ID['sfx.killCapital'], 'combat') >= 1);
+  assert.ok(second._bakedShell, 'the second death replays its bake');
+  assert.ok(Math.abs(second.subVoices[0].gain.gain.value - first.callGain / AUDIO_RECIPE_BY_ID.sfx_player_death.gainMult) < 1e-6,
+    'at the live peak');
 });
 
 test('low-shield and low-hull warnings ride the Effects slider and sit over the fight', () => {

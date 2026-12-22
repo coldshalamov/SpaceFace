@@ -108,7 +108,7 @@ export const RECIPES = [
     category: 'engine',
     type: 'layered',
     layers: ['sfx_engine_thrust'],
-    gainMult: 1.8, filterFreqMult: 1.6,
+    gainMult: 3.24, filterFreqMult: 1.6,
     gainEnvelope: { attack: 0.05, sustain: 1.0, release: 0.4 },
   },
 
@@ -612,7 +612,10 @@ export const RECIPES = [
     category: 'explosion',
     type: 'layered',
     layers: ['sfx_explosion_small'],
-    gainMult: 2.2, filterFreqMult: 0.7,
+    // The synth layer, then the designed sample, level with it: as loud before the sample loads as after.
+    gainMult: 4.84,
+    sampleMult: 4.84,
+    filterFreqMult: 0.7,
     gainEnvelope: { attack: 0.001, decay: 0.15, sustain: 0.0, release: 1.4 },
     distortionAmount: 0.65, distortionCurve: 'tanh',
     subBass: { startFreq: 170, endFreq: 22, dur: 1.2, gain: 1.0 },
@@ -671,7 +674,7 @@ export const RECIPES = [
   {
     id: 'sfx_mining_scan_pulse',
     category: 'mining', type: 'layered',
-    layers: ['sfx_mining_scan_root', 'sfx_mining_scan_air'], gainMult: 0.68,
+    layers: ['sfx_mining_scan_root', 'sfx_mining_scan_air'], gainMult: 0.46,
   },
   {
     id: 'sfx_mining_scan_return',
@@ -725,7 +728,7 @@ export const RECIPES = [
   {
     id: 'sfx_mining_seam_reward',
     category: 'mining', type: 'layered',
-    layers: ['sfx_mining_impact', 'sfx_core_bell'], gainMult: 0.64,
+    layers: ['sfx_mining_impact', 'sfx_core_bell'], gainMult: 0.41,
   },
   {
     id: 'sfx_mining_fracture_warning',
@@ -750,7 +753,7 @@ export const RECIPES = [
   {
     id: 'sfx_mining_fracture_break',
     category: 'mining', type: 'layered',
-    layers: ['sfx_mining_fracture_sub', 'sfx_mining_fracture_noise'], gainMult: 0.82,
+    layers: ['sfx_mining_fracture_sub', 'sfx_mining_fracture_noise'], gainMult: 0.67,
   },
   // Ore-body depletion: the crisp resonant POP of the last seam giving way — a hard crack up
   // front, a low rock ring underneath, and a softened remnant of the boom for body. Reads as
@@ -758,7 +761,7 @@ export const RECIPES = [
   {
     id: 'sfx_asteroid_depleted',
     category: 'explosion', type: 'layered',
-    layers: ['sfx_mining_fracture_break', 'sfx_explosion_small'], gainMult: 0.9,
+    layers: ['sfx_mining_fracture_break', 'sfx_explosion_small'], gainMult: 0.81,
   },
   {
     id: 'sfx_mining_core_exposed',
@@ -779,7 +782,7 @@ export const RECIPES = [
   {
     id: 'sfx_cargo_seat',
     category: 'mining', type: 'layered',
-    layers: ['sfx_cargo_seat_thunk', 'sfx_cargo_seat_whir'], gainMult: 0.9,
+    layers: ['sfx_cargo_seat_thunk', 'sfx_cargo_seat_whir'], gainMult: 0.81,
   },
   {
     id: 'sfx_cargo_seat_thunk',
@@ -826,7 +829,7 @@ export const RECIPES = [
   {
     id: 'sfx_mining_core_reward',
     category: 'mining', type: 'layered',
-    layers: ['sfx_mining_core_exposed', 'sfx_mining_yield'], gainMult: 0.78,
+    layers: ['sfx_mining_core_exposed', 'sfx_mining_yield'], gainMult: 0.61,
   },
   {
     id: 'sfx_mining_mass_required',
@@ -1027,7 +1030,7 @@ export const RECIPES = [
     wave: 'triangle',
     baseFreq: 392, freqSweep: [392, 587], sweepTimeS: 0.22,
     gainEnvelope: { attack: 0.02, sustain: 0.04, release: 0.35 },
-    subBass: { startFreq: 196, endFreq: 294, dur: 0.34, gain: 0.42 },
+    subBass: { startFreq: 196, endFreq: 294, dur: 0.34, gain: 0.27 },
     repeatCount: 2, repeatIntervalS: 0.18,
     gainMult: 0.65,
   },
@@ -1106,20 +1109,20 @@ export const RECIPES = [
 
   // --- Swarm moments (swarmJuice cue table) -------------------------------------------------
   // The hand climbs in three stops. A foil in the fan adds one bell over a low fifth.
-  { id: 'sfx_hand_deal', category: 'ui', type: 'layered', gainMult: 0.7,
+  { id: 'sfx_hand_deal', category: 'ui', type: 'layered', gainMult: 0.49,
     layers: ['sfx_deal_a', 'sfx_deal_b', 'sfx_deal_c'] },
   ...[330, 440, 660].map((baseFreq, i) => ({
     id: ['sfx_deal_a', 'sfx_deal_b', 'sfx_deal_c'][i], category: 'ui',
     type: 'oscillator', wave: 'triangle', baseFreq, delayS: i * 0.10,
     gainEnvelope: { attack: 0.004, sustain: 0.015, release: 0.13 },
   })),
-  { id: 'sfx_rare_card', category: 'ui', type: 'layered', gainMult: 0.75,
+  { id: 'sfx_rare_card', category: 'ui', type: 'layered', gainMult: 0.56,
     layers: ['sfx_deal_a', 'sfx_deal_b', 'sfx_deal_c', 'sfx_rare_card_bell', 'sfx_rare_card_sub'] },
   { id: 'sfx_rare_card_bell', category: 'ui', type: 'oscillator', wave: 'sine',
     baseFreq: 1320, delayS: 0.21, gainEnvelope: { attack: 0.004, sustain: 0.01, release: 0.37 } },
   { id: 'sfx_rare_card_sub', category: 'ui', type: 'oscillator', wave: 'sine',
     baseFreq: 82.5, delayS: 0.2, gainEnvelope: { attack: 0.008, sustain: 0.08, release: 0.23 } },
-  { id: 'sfx_card_retire', category: 'ui', type: 'layered', gainMult: 0.32,
+  { id: 'sfx_card_retire', category: 'ui', type: 'layered', gainMult: 0.1,
     layers: ['sfx_retire_click', 'sfx_retire_overtone'] },
   ...[595, 1190].map((baseFreq, i) => ({
     id: i ? 'sfx_retire_overtone' : 'sfx_retire_click', category: 'ui', type: 'oscillator',
@@ -1220,7 +1223,7 @@ export const RECIPES = [
   },
 
   // Maren's unseen escape call, G5 falling to D5.
-  { id: 'sfx_escape_bell', category: 'ui', type: 'layered', gainMult: 0.8,
+  { id: 'sfx_escape_bell', category: 'ui', type: 'layered', gainMult: 0.64,
     layers: ['sfx_escape_bell_hi', 'sfx_escape_bell_lo'] },
   { id: 'sfx_escape_bell_hi', category: 'ui', type: 'oscillator', wave: 'sine',
     baseFreq: 784, delayS: 0, gainEnvelope: { attack: 0.003, sustain: 0.02, release: 0.9 } },
@@ -1358,8 +1361,8 @@ export const RECIPES = [
     noiseColor: 'white',
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.07 },
     filterType: 'bandpass', filterFreq: 1400, filterQ: 1.2,
-    subBass: { startFreq: 220, endFreq: 110, dur: 0.08, gain: 0.5 },
-    transientClick: { gain: 0.5 },
+    subBass: { startFreq: 220, endFreq: 110, dur: 0.08, gain: 0.28 },
+    transientClick: { gain: 0.28 },
     gainMult: 0.55,
   },
   // --- Loot collected: a bright ascending pickup chime (positive reward feedback). ---
@@ -1465,7 +1468,10 @@ export const RECIPES = [
     category: 'explosion',
     type: 'layered',
     layers: ['sfx_explosion_large'],
-    gainMult: 3.0, filterFreqMult: 0.4,
+    // With the large blast inside it, 5.57: just under the voice ceiling on the combat bus.
+    gainMult: 1.15,
+    sampleMult: 2.6,
+    filterFreqMult: 0.4,
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 2.0 },
     reverbMix: 0.8, reverbDecay: 4.0,
   },
@@ -1530,7 +1536,7 @@ export const RECIPES = [
     category: 'engine',
     type: 'layered',
     layers: ['sfx_phase_rift_body', 'sfx_phase_rift_blip', 'sfx_phase_rift_air'],
-    gainMult: 1.05,
+    gainMult: 1.1,
     gainEnvelope: { attack: 0.004, sustain: 0.0, release: 0.38 },
   },
 
@@ -1625,7 +1631,7 @@ export const RECIPES = [
     category: 'explosion',
     type: 'layered',
     layers: ['sfx_shield_blowout_discharge', 'sfx_shield_break_crack'],
-    gainMult: 1.25,
+    gainMult: 1.56,
   },
   {
     id: 'sfx_shield_blowout_discharge',
@@ -1958,7 +1964,7 @@ export const RECIPES = [
     category: 'explosion',
     type: 'layered',
     layers: ['sfx_kill_sine', 'sfx_kill_crackle'],
-    gainMult: 0.92,
+    gainMult: 0.85,
   },
   {
     id: 'sfx.killMedium',
@@ -1972,7 +1978,7 @@ export const RECIPES = [
     category: 'explosion',
     type: 'layered',
     layers: ['sfx_kill_noise', 'sfx_kill_crackle'],
-    gainMult: 1.18,
+    gainMult: 1.39,
   },
   {
     id: 'sfx.killSmall',
@@ -1999,14 +2005,14 @@ export const RECIPES = [
     category: 'explosion',
     type: 'layered',
     layers: ['sfx_kill_sine', 'sfx_kill_crackle', 'sfx_kill_confirm'],
-    gainMult: 0.92,
+    gainMult: 0.85,
   },
   {
     id: 'sfx.killHeavyConfirmed',
     category: 'explosion',
     type: 'layered',
     layers: ['sfx_kill_noise', 'sfx_kill_crackle', 'sfx_kill_confirm'],
-    gainMult: 1.18,
+    gainMult: 1.39,
   },
   {
     id: 'sfx.killConfirmed',
@@ -2036,7 +2042,7 @@ export const RECIPES = [
     category: 'explosion',
     type: 'layered',
     layers: ['sfx_kill_capital_sub', 'sfx_kill_capital_noise', 'sfx_kill_crackle'],
-    gainMult: 1.6,
+    gainMult: 2.56,
   },
   // Reactor-overload tell (feature 13): a rising whine under a stressed shudder, ~0.4 s, that
   // resolves into the delayed boom. Same window the audio kill path already holds for capitals.
@@ -2069,7 +2075,7 @@ export const RECIPES = [
     category: 'explosion',
     type: 'layered',
     layers: ['sfx_reactor_overload_whine', 'sfx_reactor_overload_shudder'],
-    gainMult: 0.8,
+    gainMult: 0.64,
   },
   // Docking cradle capture (feature 14): the magnetic guide takes hold — a short servo seat under
   // a soft confirm blip. Quieter than the final dock clunk; this is the approach, not the latch.
@@ -2078,7 +2084,7 @@ export const RECIPES = [
     category: 'ui',
     type: 'layered',
     layers: ['sfx_cargo_seat_whir', 'sfx_dock_capture_blip'],
-    gainMult: 0.55,
+    gainMult: 0.3,
   },
   {
     id: 'sfx_dock_capture_blip',
@@ -2129,7 +2135,7 @@ export const RECIPES = [
     category: 'ambient',
     type: 'layered',
     layers: ['sfx_hauler_horn_fund', 'sfx_hauler_horn_fifth', 'sfx_hauler_horn_breath'],
-    gainMult: 0.9,
+    gainMult: 0.81,
   },
   // Market ka-ching (feature 16): the vintage register — drawer clunk, bell strike, then the
   // spring ring-out. Plays on the settled sale, never the intent click.
@@ -2140,7 +2146,7 @@ export const RECIPES = [
     noiseColor: 'pink',
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.09 },
     filterType: 'lowpass', filterFreq: 900, filterQ: 1.2,
-    transientClick: { gain: 0.5 },
+    transientClick: { gain: 0.32 },
   },
   {
     id: 'sfx_cash_register_bell',
@@ -2159,7 +2165,7 @@ export const RECIPES = [
     category: 'ui',
     type: 'layered',
     layers: ['sfx_cash_register_clunk', 'sfx_cash_register_bell'],
-    gainMult: 0.8,
+    gainMult: 0.64,
   },
   {
     id: 'sfx.playerDamage',
@@ -2279,7 +2285,7 @@ export const RECIPES = [
     category: 'weapon',
     type: 'layered',
     layers: ['sfx_tether_crack', 'sfx_tether_twang'],
-    gainMult: 1.2,
+    gainMult: 1.44,
   },
   {
     id: 'sfx.chargeDetonate',
@@ -2322,7 +2328,7 @@ export const RECIPES = [
     category: 'engine',
     type: 'layered',
     layers: ['sfx_massline_apex_air', 'sfx_massline_apex_tone'],
-    gainMult: 1.1,
+    gainMult: 1.21,
   },
   {
     id: 'sfx_dash_whoosh',
@@ -2345,7 +2351,7 @@ export const RECIPES = [
     category: 'engine',
     type: 'layered',
     layers: ['sfx_dash_whoosh', 'sfx_dash_thump'],
-    gainMult: 1.2,
+    gainMult: 1.44,
   },
 
   // Combat action lifecycle (authored cue IDs from combatDefs). Only the scored lock /
@@ -2356,7 +2362,7 @@ export const RECIPES = [
     category: 'engine',
     type: 'layered',
     layers: ['sfx_dash_whoosh', 'sfx_dash_thump'],
-    gainMult: 1.05,
+    gainMult: 1.1,
   },
   {
     id: 'combat.action.attach.lock',
@@ -2378,14 +2384,14 @@ export const RECIPES = [
     category: 'weapon',
     type: 'layered',
     layers: ['sfx_tether_crack', 'sfx_tether_twang'],
-    gainMult: 1.15,
+    gainMult: 1.32,
   },
   {
     id: 'combat.action.burst.fire',
     category: 'weapon',
     type: 'layered',
     layers: ['sfx_wpn_pulse_laser'],
-    gainMult: 1.05,
+    gainMult: 1.1,
   },
   {
     id: 'combat.action.cancel',
@@ -2434,7 +2440,7 @@ export const RECIPES = [
     category: 'engine',
     type: 'layered',
     layers: ['sfx_cruise_charge_root', 'sfx_cruise_charge_fifth'],
-    gainMult: 0.62,
+    gainMult: 0.38,
   },
   {
     id: 'sfx.cruiseEngaged',
@@ -2545,7 +2551,7 @@ export const RECIPES = [
     category: 'ambient',
     type: 'layered',
     layers: ['sfx_eighth_bell_strike', 'sfx_eighth_bell_hum'],
-    gainMult: 1.1,
+    gainMult: 1.21,
   },
   {
     id: 'sfx_squelch_story',
@@ -2645,7 +2651,7 @@ export const RECIPES = [
     category: 'impact',
     type: 'layered',
     layers: ['sfx_impact_rock_body', 'sfx_impact_rock_crunch'],
-    gainMult: 0.95,
+    gainMult: 0.9,
   },
   {
     id: 'sfx_impact_ice_ping',
@@ -2672,7 +2678,7 @@ export const RECIPES = [
     category: 'impact',
     type: 'layered',
     layers: ['sfx_impact_ice_ping', 'sfx_impact_ice_shatter'],
-    gainMult: 0.92,
+    gainMult: 0.85,
   },
 
   // --- Field deploy voices (CV-EAR / CX-066) — every field power gets its own one-shot; no more
@@ -2695,7 +2701,7 @@ export const RECIPES = [
     id: 'sfx_field_deploy_well',
     category: 'weapon', type: 'layered',
     layers: ['sfx_power_pull_suck_tone', 'sfx_power_pull_suck_air'],
-    gainMult: 0.95,
+    gainMult: 0.9,
   },
   {
     // REPULSOR — Shove (CX-066): 3 chesty low pressure-front thumps (~75–110 Hz centroid).
@@ -2730,7 +2736,7 @@ export const RECIPES = [
     id: 'sfx_field_deploy_cone',
     category: 'weapon', type: 'layered',
     layers: ['sfx_power_plow_grind', 'sfx_power_plow_arc'],
-    gainMult: 0.95,
+    gainMult: 0.9,
   },
   {
     // SKIM — the scoop sheet: a high shimmer as the sheet opens.
@@ -2816,7 +2822,7 @@ export const RECIPES = [
     category: 'engine',
     type: 'layered',
     layers: ['sfx_dash_thump', 'sfx_boost_whoosh'],
-    gainMult: 0.55,
+    gainMult: 0.3,
     gainEnvelope: { attack: 0.008, sustain: 0.0, release: 0.18 },
   },
   // Kit "undock" (design/frontend/direction/DIRECTION_SHEET.md §8): the dock swell reversed,
@@ -3082,7 +3088,7 @@ export const RECIPES = [
     category: 'weapon',
     type: 'layered',
     layers: ['sfx_massline_threat_growl', 'sfx_massline_threat_rumble'],
-    gainMult: 0.85,
+    gainMult: 0.72,
   },
   {
     id: 'sfx_travel_commit_sub',
@@ -3106,7 +3112,7 @@ export const RECIPES = [
     category: 'engine',
     type: 'layered',
     layers: ['sfx_travel_commit_sub', 'sfx_travel_transit'],
-    gainMult: 0.9,
+    gainMult: 0.81,
   },
   {
     id: 'sfx_travel_arrival_tone',
@@ -3135,7 +3141,7 @@ export const RECIPES = [
     // The jump whoosh stays its own recipe. Nesting it here never attaches the
     // jump_arrive sample, so the decompression body was stranded inside the chord.
     layers: ['sfx_travel_arrival_tone', 'sfx_travel_bass_drop'],
-    gainMult: 0.75,
+    gainMult: 0.56,
   },
   {
     id: 'sfx_travel_sector_identity',
@@ -3374,7 +3380,7 @@ export const RECIPES = [
     category: 'engine',
     type: 'layered',
     layers: ['sfx_travel_fail_tone', 'sfx_travel_fail_noise'],
-    gainMult: 0.8,
+    gainMult: 0.64,
   },
   {
     id: 'sfx_travel_interdiction',
@@ -3482,7 +3488,7 @@ export const RECIPES = [
     baseFreq: 1650, freqSweep: [1665, 1610], sweepTimeS: 0.16,
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.17 },
     filterType: 'bandpass', filterFreq: 1800, filterQ: 2.2,
-    transientClick: { gain: 0.3 },
+    transientClick: { gain: 0.11 },
   },
   {
     id: 'sfx_ambient_wreck_tick_partial',
@@ -3498,7 +3504,7 @@ export const RECIPES = [
     category: 'ambient',
     type: 'layered',
     layers: ['sfx_ambient_wreck_tick_ring', 'sfx_ambient_wreck_tick_partial'],
-    gainMult: 0.6,
+    gainMult: 0.36,
   },
   {
     id: 'sfx_ambient_wreck_knock',
@@ -3508,7 +3514,7 @@ export const RECIPES = [
     baseFreq: 380, freqSweep: [430, 330], sweepTimeS: 0.07,
     gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.15 },
     filterType: 'lowpass', filterFreq: 950, filterQ: 1.4,
-    transientClick: { gain: 0.22 },
+    transientClick: { gain: 0.15 },
     gainMult: 0.7,
   },
   {
@@ -3555,7 +3561,7 @@ export const RECIPES = [
     category: 'weapon',
     type: 'layered',
     layers: ['sfx_massline_bridle_low', 'sfx_massline_bridle_high'],
-    gainMult: 0.95,
+    gainMult: 0.9,
   },
   {
     id: 'sfx_massline_bridle_low',
@@ -3635,7 +3641,7 @@ export const RECIPES = [
     category: 'weapon',
     type: 'layered',
     layers: ['sfx_power_pin_bolt', 'sfx_power_pin_clank'],
-    gainMult: 0.95,
+    gainMult: 0.9,
   },
   {
     // Seed locking rise: the first half of the lock figure, a tone climbing while the ring seats.
@@ -3674,7 +3680,7 @@ export const RECIPES = [
     category: 'weapon',
     type: 'layered',
     layers: ['sfx_massseed_chord_low', 'sfx_massseed_chord_high'],
-    gainMult: 0.95,
+    gainMult: 0.9,
   },
   // Pocket beat wake (WF-13): the staged world answers audibly. When a causal-chain beat starts
   // within earshot — the surveyor laying its line, the convoy forming at the pod — the pocket's
@@ -3787,7 +3793,7 @@ export const RECIPES = [
     category: 'weapon',
     type: 'layered',
     layers: ['sfx_gyre_snag_glass', 'sfx_gyre_snag_bite'],
-    gainMult: 0.9,
+    gainMult: 0.81,
     pitchRange: [0.97, 1.06],
   },
   {
@@ -3904,7 +3910,7 @@ export const RECIPES = [
     category: 'weapon',
     type: 'layered',
     layers: ['sfx_gyre_ball_death_clink', 'sfx_gyre_ball_death_dust'],
-    gainMult: 0.85,
+    gainMult: 0.72,
     pitchRange: [0.94, 1.05],
   },
   {
@@ -3933,7 +3939,7 @@ export const RECIPES = [
     category: 'weapon',
     type: 'layered',
     layers: ['sfx_gyre_ball_death_clink', 'sfx_gyre_tear_dust'],
-    gainMult: 0.9,
+    gainMult: 0.81,
     pitchRange: [0.9, 1.0],
   },
   {
@@ -4037,7 +4043,7 @@ export const RECIPES = [
     category: 'weapon',
     type: 'layered',
     layers: ['sfx_gyre_drop_glass', 'sfx_gyre_drop_tail'],
-    gainMult: 0.8,
+    gainMult: 0.64,
     pitchRange: [0.94, 1.07],
   },
   {
@@ -4057,7 +4063,7 @@ export const RECIPES = [
     baseFreq: 220, freqSweep: [220, 70], sweepTimeS: 0.16,
     gainEnvelope: { attack: 0.004, sustain: 0.0, release: 0.16 },
     filterType: 'lowpass', filterFreq: 800, filterQ: 0.7,
-    subBass: { startFreq: 90, endFreq: 40, dur: 0.14, gain: 0.45 },
+    subBass: { startFreq: 90, endFreq: 40, dur: 0.14, gain: 0.29 },
   },
   // Beam power-down: the quiet tail for releasing an empty beam (or losing the pilot) — a
   // single falling tone, no bite. Distinct id so the HUD can tell "nothing held" apart from
@@ -4277,7 +4283,7 @@ export const RECIPES = [
       'sfx_power_bomb_tick_4',
       'sfx_power_bomb_blast',
     ],
-    gainMult: 0.95,
+    gainMult: 0.9,
   },
   {
     id: 'sfx_bomb_concussion_shove',
@@ -4429,7 +4435,7 @@ export const RECIPES = [
     type: 'layered',
     layers: ['sfx_lane_horn_reed_low', 'sfx_lane_horn_reed_high'],
     gainEnvelope: { attack: 0.008, decay: 0.09, sustain: 0.75, release: 0.1 },
-    gainMult: 0.8,
+    gainMult: 0.64,
   },
   {
     id: 'sfx_lane_horn_double',
@@ -4438,7 +4444,7 @@ export const RECIPES = [
     layers: ['sfx_lane_horn_reed_low', 'sfx_lane_horn_reed_high'],
     gainEnvelope: { attack: 0.008, decay: 0.08, sustain: 0.75, release: 0.08 },
     repeatCount: 1, repeatIntervalS: 0.22,
-    gainMult: 0.85,
+    gainMult: 0.72,
   },
   {
     id: 'sfx_lane_horn_lean',
@@ -4447,7 +4453,7 @@ export const RECIPES = [
     layers: ['sfx_lane_horn_reed_low', 'sfx_lane_horn_reed_high'],
     // The decay ramp is the held lean: peak to 0.85 over a full second, then let go.
     gainEnvelope: { attack: 0.01, decay: 1.05, sustain: 0.85, release: 0.22 },
-    gainMult: 0.9,
+    gainMult: 0.81,
   },
   {
     id: 'sfx_hauler_blast_fund',
@@ -4478,7 +4484,7 @@ export const RECIPES = [
     type: 'layered',
     layers: ['sfx_hauler_blast_fund', 'sfx_hauler_blast_fifth', 'sfx_hauler_horn_breath'],
     gainEnvelope: { attack: 0.05, decay: 0.25, sustain: 0.7, release: 0.4 },
-    gainMult: 0.9,
+    gainMult: 0.81,
   },
   {
     id: 'sfx_hauler_blast_double',
@@ -4487,7 +4493,7 @@ export const RECIPES = [
     layers: ['sfx_hauler_blast_fund', 'sfx_hauler_blast_fifth', 'sfx_hauler_horn_breath'],
     gainEnvelope: { attack: 0.05, decay: 0.18, sustain: 0.7, release: 0.28 },
     repeatCount: 1, repeatIntervalS: 0.5,
-    gainMult: 0.9,
+    gainMult: 0.81,
   },
   {
     id: 'sfx_hauler_blast_lean',
@@ -4496,7 +4502,7 @@ export const RECIPES = [
     layers: ['sfx_hauler_blast_fund', 'sfx_hauler_blast_fifth', 'sfx_hauler_horn_breath'],
     // A loaded hull leaning on its horn: the blast holds near full for a second and a half.
     gainEnvelope: { attack: 0.05, decay: 1.5, sustain: 0.88, release: 0.6 },
-    gainMult: 0.95,
+    gainMult: 0.9,
   },
   // CX-181 §6 — the gatehouse door is heard before it is seen open. The warning lamps spin up
   // under a two-note klaxon (a minor third, the second note late by 0.18 s through delayS), the
@@ -4532,7 +4538,7 @@ export const RECIPES = [
     category: 'cue',
     type: 'layered',
     layers: ['sfx_foundry_gate_klaxon_low', 'sfx_foundry_gate_klaxon_high'],
-    gainMult: 0.85,
+    gainMult: 0.72,
   },
   {
     // The 0.9 s grind is the leaves' own timing: attack 0.05 + decay 0.50 + release 0.35.
@@ -4564,7 +4570,7 @@ export const RECIPES = [
     category: 'cue',
     type: 'layered',
     layers: ['sfx_foundry_gate_seat_weight', 'sfx_cargo_seat_thunk'],
-    gainMult: 0.95,
+    gainMult: 0.9,
   },
   // inf-gate-throat-voice (WF-13): a jump gate sounds like a gate, not a berth. The station bed
   // is a 60 Hz sine pedal under a 180 Hz lowpass; the gate throat is a ring that SINGS — a D2
@@ -4691,7 +4697,7 @@ export const RECIPES = [
     category: 'combat',
     type: 'layered',
     layers: ['sfx_champion_arrive_n1', 'sfx_champion_arrive_n2', 'sfx_champion_arrive_n3'],
-    gainMult: 0.9,
+    gainMult: 0.81,
   },
   {
     id: 'sfx_champion_arrive_n1',
@@ -4721,7 +4727,7 @@ export const RECIPES = [
     category: 'combat',
     type: 'layered',
     layers: ['sfx_hero_wallop', 'sfx_boss_down_n1', 'sfx_boss_down_n2', 'sfx_boss_down_n3', 'sfx_boss_down_n4'],
-    gainMult: 0.95,
+    gainMult: 0.9,
   },
   {
     id: 'sfx_boss_down_n1',
@@ -4758,7 +4764,7 @@ export const RECIPES = [
     category: 'combat',
     type: 'layered',
     layers: ['sfx_round_clear_c', 'sfx_round_clear_e', 'sfx_round_clear_g'],
-    gainMult: 0.85,
+    gainMult: 0.72,
   },
   {
     id: 'sfx_round_clear_c',
@@ -4857,7 +4863,7 @@ export const RECIPES = [
     category: 'ui',
     type: 'layered',
     layers: ['crane_siren_lo', 'crane_siren_hi'],
-    gainMult: 0.85,
+    gainMult: 0.72,
     repeatCount: 3, repeatIntervalS: 0.6,
   },
   {
@@ -4881,7 +4887,7 @@ export const RECIPES = [
     category: 'impact',
     type: 'layered',
     layers: ['crane_trolley_whistle', 'crane_trolley_rumble'],
-    gainMult: 0.8,
+    gainMult: 0.64,
   },
   {
     id: 'crane_trolley_whistle',

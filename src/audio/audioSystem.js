@@ -160,7 +160,7 @@ import { swarmRankTotal } from '../data/swarmRanks.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { stuntBankTier, stuntGridTime, stuntLinkRate, stuntScoreBpm } from './stuntScore.js';
 import { cachedBarkBuffer, requestBarkBufferWithin, barkPlaybackRate } from './barkPcmCache.js';
-import { MIX_BUS_LEVELS, VOICE_CEILING, applyOutputMix, fader, heatScoreLift, stationIdentNotes } from './outputMix.js';
+import { MIX_BUS_LEVELS, applyOutputMix, fader, heatScoreLift, stationIdentNotes } from './outputMix.js';
 import { defaultSettings } from '../core/defaultSettings.js';
 import { createThreatEar, lockingGunBearing, resolveLockingGunCue } from './threatEar.js';
 import { bindTrailerScore } from './trailerScore.js';
@@ -1755,39 +1755,6 @@ export function alertCueOwnsAudio(payload) {
   // Presentation emits both a semantic audio lane and a visual `alert` for these receipts. The
   // alert remains visible, but its generic beep must not double or blur the authored signature.
   return !(payload && FIRST_HOUR_SIGNATURE_BY_PRESENTATION_CUE_ID[payload.cueId]);
-}
-
-// The loudest a recipe's synth voice gets for a peak of 1, walked the way synth.js layers it: `body`
-// is the layered gain, `accent` the sub-bass or click, which synth.js scales by the peak twice.
-const UNIT_PEAKS = new WeakMap();
-function unitPeaks(recipe) {
-  let out = UNIT_PEAKS.get(recipe);
-  if (out) return out;
-  out = { body: 0, accent: 0 };
-  const walk = (node, gain) => {
-    if (node.type === 'layered') {
-      for (const id of node.layers || []) {
-        const next = AUDIO_RECIPE_BY_ID[id];
-        if (next) walk({ ...next, gainMult: (node.gainMult || 1) * (next.gainMult || 1) }, gain * (node.gainMult || 1));
-      }
-      return;
-    }
-    const peak = (recipe.gainMult || 1) * gain;
-    const sub = node.subBass ? node.subBass.gain || 0.85 : 0;
-    const click = node.transientClick ? node.transientClick.gain || 0.5 : 0;
-    out.body = Math.max(out.body, peak);
-    out.accent = Math.max(out.accent, peak * peak * Math.max(sub, click));
-  };
-  walk(recipe, 1);
-  UNIT_PEAKS.set(recipe, out);
-  return out;
-}
-
-// The largest synth peak that keeps a voice under VOICE_CEILING through its bus and the master.
-export function synthPeakFit(recipe, busName) {
-  const { body, accent } = unitPeaks(recipe);
-  const limit = VOICE_CEILING / ((MIX_BUS_LEVELS[busName] ?? 1) * MIX_BUS_LEVELS.master);
-  return Math.min(body > 0 ? limit / body : Infinity, accent > 0 ? Math.sqrt(limit / accent) : Infinity);
 }
 
 export function getBusForRecipe(recipe, recipeId) {
@@ -4432,11 +4399,7 @@ export const audio = {
       : null;
     const useSample = !!(sampleBinding && sampleBinding.share > 0);
     const sampleBuffer = opts.barkPcmBuffer || (useSample ? rt._samples.acquire(sampleBinding.sampleId) : null);
-    // A voice whose layered gains would overdrive the limiter (the death blast) is trimmed and built
-    // live: the trim keeps its noise body, which scaling a baked buffer down would lose.
-    const wantedPeak = sampleBuffer ? peak * (1 - sampleBinding.share) : peak;
-    const fitPeak = synthPeakFit(recipe, busName);
-    const synthPeak = Math.min(wantedPeak, fitPeak);
+    const synthPeak = sampleBuffer ? peak * (1 - sampleBinding.share) : peak;
     const sendLevel = (rt._environmentMix && Number.isFinite(recipe.reverbMix) && recipe.reverbMix > 0)
       ? Math.min(1, recipe.reverbMix) * 0.9 * this._roomSendScale(busName) : 0;
 
@@ -4453,7 +4416,7 @@ export const audio = {
     // re-minting its whole synth graph — the buffer was rendered by the same playRecipe
     // graph, so rate/detune/peak land identical by construction. synthPeak <= 0 means a
     // resident/designed sample carries 100% of the body; the silent synth layer is skipped.
-    const bakedBuffer = (synthPeak > 0 && wantedPeak <= fitPeak && !isLoopRecipe && !(opts.volleyLayers > 1))
+    const bakedBuffer = (synthPeak > 0 && !isLoopRecipe && !(opts.volleyLayers > 1))
       ? this._bakedBufferFor(recipeId, recipe) : null;
 
     let dest = targetBus;
@@ -4525,10 +4488,14 @@ export const audio = {
       } catch (_) {}
     }
     if (sampleBuffer) {
+      // `sampleMult` levels a blast's own designed body with the synth it replaces. A collision that
+      // swaps in a material sample keeps that sample's own level.
+      const bodyMult = recipe.sampleMult && sampleBinding.sampleId === resolveSampleBinding(recipeId)?.sampleId
+        ? recipe.sampleMult : 1;
       attachSampleLayer(ctx, sampleBuffer, sampleBinding, voice,
         opts.startTime !== undefined ? opts.startTime : ctx.currentTime, {
           rate, detune: voiceDetune,
-          peak: peak * sampleBinding.share,
+          peak: peak * sampleBinding.share * bodyMult,
           loop: voice.loop,
         });
     }

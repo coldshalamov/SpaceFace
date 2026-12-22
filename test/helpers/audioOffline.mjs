@@ -269,14 +269,15 @@ function renderLeafIntoBuffer(pcm, sampleRate, leaf, rate, basePeak, voiceSeed, 
     ? Math.max(0.06, sub.dur || (env.attack || 0.005) + (env.decay || 0.04) + (env.release || 0.3))
     : 0;
   const subWave = sub.wave || 'sine';
-  const subPeak = hasSub ? peak * (sub.gain || 0.85) : 0;
+  // Sub-bass and click sit inside the voice envelope, which already carries the peak.
+  const subPeak = hasSub ? sub.gain || 0.85 : 0;
   const subAttack = hasSub ? Math.min(0.02, subDur * 0.08) : 0.001;
   const subRatio = subEndF / subStartF;
 
   // Transient click setup (highpass noise burst at 1600 Hz)
   const hasClick = !!recipe.transientClick;
   const clickPeak = hasClick
-    ? peak * (typeof recipe.transientClick === 'object' ? recipe.transientClick.gain || 0.5 : 0.5)
+    ? (typeof recipe.transientClick === 'object' ? recipe.transientClick.gain || 0.5 : 0.5)
     : 0;
   const clickFilter = hasClick ? createBiquad('highpass', 1600, 1, sampleRate) : null;
   const nextClickNoise = hasClick ? createLcg((voiceSeed ^ 0x9e3779b9) >>> 0) : null;

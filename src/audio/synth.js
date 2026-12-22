@@ -8,7 +8,12 @@
 //     baseFreq, freqMod?, freqSweep?[from,to], sweepTimeS?, noiseColor?, wave?,
 //     gainEnvelope:{attack,sustain,release}, filterType?, filterFreq?, filterQ?,
 //     lfoRate?, lfoDepth?, pitchRange?[lo,hi], layers?[ids], gainMult?, filterFreqMult?,
-//     distortionAmount?, distortionCurve?:'softclip'|'tanh', dopplerEnabled? }
+//     distortionAmount?, distortionCurve?:'softclip'|'tanh', dopplerEnabled?,
+//     subBass?{startFreq,endFreq,dur,gain}, transientClick?{gain}, sampleMult? }
+//
+// Every gain applies once. A leaf's peak is the call's peak times the gainMult of each recipe
+// from the root down to it. Sub-bass and click gains are relative to that leaf's envelope, so a
+// voice keeps its shape at any level and a baked replay equals the live voice.
 
 import { RECIPES } from '../data/audioRecipes.js';
 
@@ -165,7 +170,8 @@ function mergeLayerRecipe(parent, layer) {
   return {
     ...layer,
     gainEnvelope: parent.gainEnvelope || layer.gainEnvelope,
-    gainMult: (parent.gainMult || 1) * (layer.gainMult || 1),
+    subBass: parent.subBass || layer.subBass,
+    transientClick: parent.transientClick || layer.transientClick,
     filterFreqMult: (parent.filterFreqMult || 1) * (layer.filterFreqMult || 1),
     filterType: parent.filterType || layer.filterType,
     filterFreq: parent.filterFreq != null ? parent.filterFreq : layer.filterFreq,
@@ -280,7 +286,7 @@ function buildRecipeVoice(ctx, recipe, dest, t0, rate, detune, peak, freqMult, c
     subOsc.frequency.setValueAtTime(Math.max(1, startF), t0);
     subOsc.frequency.exponentialRampToValueAtTime(Math.max(1, endF), t0 + dur);
 
-    const subPeak = peak * (sub.gain || 0.85);
+    const subPeak = sub.gain || 0.85; // into vGain, which already carries the peak
     subGain.gain.setValueAtTime(0.0001, t0);
     subGain.gain.linearRampToValueAtTime(subPeak, t0 + Math.min(0.02, dur * 0.08));
     subGain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
@@ -298,7 +304,7 @@ function buildRecipeVoice(ctx, recipe, dest, t0, rate, detune, peak, freqMult, c
     const clickFilter = ctx.createBiquadFilter();
     clickFilter.type = 'highpass';
     clickFilter.frequency.value = 1600;
-    const clickPeak = peak * (typeof recipe.transientClick === 'object' ? recipe.transientClick.gain || 0.5 : 0.5);
+    const clickPeak = typeof recipe.transientClick === 'object' ? recipe.transientClick.gain || 0.5 : 0.5;
     clickGain.gain.setValueAtTime(0.0001, t0);
     clickGain.gain.linearRampToValueAtTime(clickPeak, t0 + 0.002);
     clickGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.015);
@@ -355,6 +361,7 @@ export function playRecipe(ctx, recipe, dest, opts, caches) {
     nodes.push(...sub.nodes);
   }
 
+  // `gainMult` is the product of the layers below the root; the root's own is already in `peak`.
   function buildLayers(layerRecipe, gainMult, freqMult, startTime) {
     if (layerRecipe.type === 'layered') {
       for (const layerId of layerRecipe.layers || []) {
@@ -362,7 +369,7 @@ export function playRecipe(ctx, recipe, dest, opts, caches) {
         if (!next) continue;
         const merged = mergeLayerRecipe(layerRecipe, next);
         const layerDelay = Math.max(0, Number(next.delayS) || 0);
-        buildLayers(merged, gainMult * (layerRecipe.gainMult || 1), freqMult * (layerRecipe.filterFreqMult || 1), startTime + layerDelay);
+        buildLayers(merged, gainMult * (next.gainMult || 1), freqMult * (layerRecipe.filterFreqMult || 1), startTime + layerDelay);
       }
     } else {
       addSubVoice(layerRecipe, startTime, gainMult, freqMult);
