@@ -11,7 +11,7 @@
 //   - The table below is generated from the real import graph (scripts/gen-game-graph-waves.mjs,
 //     `--check` fails when it drifts), so it cannot rot when a module is added.
 //   - Scheduling belongs to the title dwell runner: ONE wave in flight, at least one presented
-//     frame between waves (a nominal 4 ms debit makes the runner skip a tick), and the runner's own
+//     frame between waves (the lane sits out one tick after a wave settles), and the runner's own
 //     33 ms cool-down pauses the stream the moment a frame runs long.
 //   - Fetching never waits on frames: fetchGameGraphAhead() hints every game module (or retail chunk) at low
 //     priority from the first interactive frame, so only evaluation is sliced.
@@ -80,13 +80,12 @@ export async function fetchGameGraphAhead({ document: doc, loadSourceModules, ba
   }
 }
 
-/** What one finished wave costs the runner: a nominal slice, so the next tick is a skipped frame. */
-export const WAVE_DEBIT_MS = 4;
 export const GAME_GRAPH_LANE_ID = 'game-graph-stream';
 
 export function createGameGraphWaves({ runner = null, waves = GAME_GRAPH_WAVES, now = () => Date.now(), onSettled = null } = {}) {
   let index = 0;          // next wave to start
   let inFlight = null;    // the one wave being imported by the lane
+  let resting = false;    // a wave just settled: the lane sits out one tick, so the next never lands in the frame behind it
   let failure = null;
   let bursting = false;
   let burst = null;
@@ -115,8 +114,8 @@ export function createGameGraphWaves({ runner = null, waves = GAME_GRAPH_WAVES, 
     stats.settled++;
     if (index >= waves.length) finish();
     try { onSettled?.({ index, total: waves.length }); } catch { /* decoration */ }
-    // The debit makes the next tick a skipped one, so a wave never lands in the frame that follows it.
-    if (runner) { runner.charge(WAVE_DEBIT_MS); runner.wake(); }
+    resting = true;
+    runner?.wake();
   }
 
   const lane = {
@@ -127,6 +126,7 @@ export function createGameGraphWaves({ runner = null, waves = GAME_GRAPH_WAVES, 
     hasWork: () => !finished && !failure && !bursting && !inFlight && index < waves.length,
     step(_budgetMs, out) {
       if (!this.hasWork()) { out.done = finished || !!failure; return; }
+      if (resting) { resting = false; return; }
       const wave = waves[index++];
       if (stats.startedAt < 0) stats.startedAt = now();
       stats.started++;

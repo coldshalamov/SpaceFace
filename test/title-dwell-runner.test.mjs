@@ -1,8 +1,8 @@
-// One title scheduler: 4 ms of MEASURED work per tick, carry, cool-down, priority by door,
+// One title scheduler: a budget of MEASURED work per tick (8 ms shared), carry, cool-down, priority by door,
 // abort-and-hand-over on Play, idle when nothing is queued.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTitleDwellRunner } from '../src/core/titleDwellRunner.js';
+import { createTitleDwellRunner, getTitleDwellRunner, resetTitleDwellRunnerForTests } from '../src/core/titleDwellRunner.js';
 import { createTaskIntakeLane } from '../src/render/titleDwellLanes.js';
 import {
   postTaskAtBackgroundPriority, postTaskAtBackgroundPriorityBounded, setBackgroundIntake,
@@ -245,6 +245,42 @@ test('charge(): measured work outside a step is debited and delays the next tick
   r.frame();
   assert.equal(a.log.length, 2);
   assert.ok(r.spent.includes(6));
+});
+
+test('charge(): work charged into a tick with room left is not debt', () => {
+  const r = rig({ budgetMs: 8 });
+  r.add(r.lane('a', [3], { persistent: true }));
+  r.frame();
+  r.runner.charge(5);
+  const b = r.lane('b', [2], { persistent: true });
+  r.add(b);
+  r.frame();
+  assert.deepEqual(b.log, [2], 'the next tick works');
+  assert.deepEqual(r.spent, [3, 2], 'the 5 ms ran inside its own frame and is not billed again');
+});
+
+test('charge(): only what the last tick had no room for is carried', () => {
+  const r = rig({ budgetMs: 8 });
+  r.add(r.lane('a', [3], { persistent: true }));
+  r.frame();
+  r.runner.charge(20);
+  const b = r.lane('b', [2], { persistent: true });
+  r.add(b);
+  r.frame();
+  assert.equal(b.log.length, 0, '15 ms of debt eats the next tick');
+  r.frame();
+  assert.deepEqual(b.log, [2]);
+});
+
+test('the shared title runner spends 8 ms a tick', () => {
+  resetTitleDwellRunnerForTests();
+  try {
+    const runner = getTitleDwellRunner({ requestFrame: () => {}, now: () => 0, isHidden: () => false });
+    assert.equal(runner.report().budgetMs, 8);
+    assert.match(runner.report().note, /^budget is 8 ms/);
+  } finally {
+    resetTitleDwellRunnerForTests();
+  }
 });
 
 test('frame-callback cost is reported as max and p95', () => {

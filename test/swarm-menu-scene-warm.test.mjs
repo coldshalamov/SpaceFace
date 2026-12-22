@@ -580,7 +580,7 @@ test('a door-staged warm tops up the player hull without a track of its own (rel
   shipGroup.userData.requestAuthoredUpgrade = () => { upgradeCalls += 1; return Promise.resolve({ status: 'ready' }); };
   const staged = {
     root: new THREE.Group(), playerSpecDefId: 'ship_kestrel', shipSpecs: [], boundaryKicks: [],
-    launchHullFiles: new Set(), building: true,
+    pendingAttachments: [], launchHullFiles: new Set(), building: true,
   };
   const owner = menuOwner({
     vf: { build: () => shipGroup },

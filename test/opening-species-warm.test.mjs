@@ -60,6 +60,8 @@ const { authoredPartCacheKey } = await import('../src/render/assetLoader.js');
 const { lookupAsset } = await import('../src/render/assetIndex.js');
 const { SURVIVAL_ARENAS } = await import('../src/data/survivalArenas.js');
 const { planArenaInstall, SURVIVAL_ARENA_PHASES } = await import('../src/systems/survivalArena.js');
+const { getTitleDwellRunner, resetTitleDwellRunnerForTests } = await import('../src/core/titleDwellRunner.js');
+const { createEarlyPressCapture, OPENING_SCREEN_ID } = await import('../src/ui/gameGraphWaves.js');
 
 const RENDERER_SOURCE = readFileSync(
   new URL('../src/render/renderer.js', import.meta.url), 'utf8',
@@ -1306,25 +1308,220 @@ function swarmTitleOwner(calls, overrides = {}) {
   }, overrides);
 }
 
-test('the Swarm title warm finishes its census and compiles the roster through the roster gate', async () => {
+test('the Swarm title warm finishes its census and compiles the roster through its own compile gate', async () => {
   const calls = [];
-  const owner = swarmTitleOwner(calls);
+  const owner = swarmTitleOwner(calls, {
+    _beginCrucibleBoundedRosterWarm() {
+      const root = new THREE.Group();
+      root.add(new THREE.Group(), new THREE.Group(), new THREE.Group());
+      return { root };
+    },
+  });
   const warm = owner._stageSwarmProgramCache(async () => {}, { menu: true });
   await warm.menuCensusPromise;
-  assert.deepEqual(calls, [{ gate: 'roster', debugBy: 'swarm-opening-menu-warm' }]);
+  assert.deepEqual(calls.map(({ gate, debugBy }) => ({ gate, debugBy })),
+    [{ gate: 'compile', debugBy: 'swarm-opening-menu-warm' }]);
   assert.equal(owner.state.render.titleSwarmWarm.outcome, 'compiled');
   assert.equal(owner.state.render.titleSwarmWarm.compiledUnits, 3);
   assert.equal(owner.state.render.titleSwarmWarm.programsAtStart, 2);
   assert.equal(typeof owner.state.render.titleSwarmWarm.finishedAt, 'number');
 });
 
-test('the Swarm title warm skips the compile when the pilot leaves the title', async () => {
-  const calls = [];
-  const owner = swarmTitleOwner(calls, { _finishCrucibleBoundedRosterWarm: async () => { owner.state.mode = 'loading'; return null; } });
+test('the Swarm title warm compiles nothing once the pilot has left the title', async () => {
+  resetTitleDwellRunnerForTests();
+  const compiled = [];
+  const owner = swarmTitleOwner([], {
+    cam: { obj: {} },
+    _beginCrucibleBoundedRosterWarm() {
+      const root = new THREE.Group();
+      root.add(new THREE.Group());
+      return { root };
+    },
+    _finishCrucibleBoundedRosterWarm: async () => { owner.state.mode = 'loading'; return null; },
+    _compileMenuOpeningWarm: renderSystem._compileMenuOpeningWarm,
+  });
+  owner.state.render.compileObjectPipelines = async (unit) => { compiled.push(unit); };
   const warm = owner._stageSwarmProgramCache(async () => {}, { menu: true });
   await warm.menuCensusPromise;
   assert.equal(owner.state.render.titleSwarmWarm.outcome, 'left-title');
-  assert.deepEqual(calls, []);
+  assert.equal(compiled.length, 0);
+});
+
+// Six units from the live exemplar build (the late-combat group, the site fixture, two spawnables,
+// two ships), one body per build slice, on the live title lanes and the live dwell runner. Only the packaged bodies, the
+// census and the driver link are stood in for.
+function liveSwarmTitle(t) {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('fixture does not decode GLBs'); });
+  // An earlier test mocks setTimeout under the paced queue; drop its lost wake so a yield resolves.
+  idlePacedFrames();
+  resetTitleDwellRunnerForTests();
+  t.after(resetTitleDwellRunnerForTests);
+  let clock = 0;
+  const frames = [];
+  const runner = getTitleDwellRunner({ requestFrame: (fn) => frames.push(fn), now: () => clock, isHidden: () => false });
+  const bodies = [];
+  const made = { spawnable: 0, ship: 0 };
+  const wanted = { spawnable: 2, ship: 2 };
+  const compiles = [];
+  const held = { at: 0, release: null };
+  const scene = new THREE.Scene();
+  const owner = Object.assign(Object.create(renderSystem), {
+    scene, cam: { obj: {} },
+    renderer: { extensions: { has: () => false }, info: { programs: [] } },
+    state: { mode: 'menu', menuContinueSavePresent: false, world: {}, render: {} },
+    _rosterPrewarmRoots: [], _rosterPrewarmPending: new Set(), _rosterPrewarmPendingLabels: new WeakMap(),
+    _earlyCrucibleWarm: null, _menuSwarmSpec: { sectorId: 'fixture', seed: 1 },
+    _programCensusNote() {}, _noteShadowMeshAdded() {},
+    _warmTitleSwarmRun() {}, _armMenuSwarmSceneWarm() {}, _beginMenuAdventureOpeningWarm() {},
+    _finishCrucibleBoundedRosterWarm: async () => null,
+    vf: {
+      build(spec) {
+        const kind = ['spawnable', 'ship'].find((name) => spec.id.startsWith(`crucible-warm:${name}:`));
+        if (!kind || made[kind] >= wanted[kind]) return null;
+        made[kind] += 1;
+        const until = performance.now() + 9; // longer than a title build slice
+        while (performance.now() < until) { /* one unit per slice */ }
+        const unit = new THREE.Group();
+        unit.name = spec.id;
+        if (kind === 'ship') {
+          let arrive;
+          const body = new Promise((resolve) => { arrive = () => resolve({ status: 'authored' }); });
+          unit.userData.requestAuthoredUpgrade = () => body;
+          bodies.push({ unit, arrive });
+        }
+        return unit;
+      },
+    },
+  });
+  owner.state.render.compileObjectPipelines = (unit) => {
+    compiles.push({ unit, unitsBuilt: owner._earlyCrucibleWarm.root.children.length });
+    if (compiles.length !== held.at) return Promise.resolve();
+    return new Promise((resolve) => { held.release = resolve; });
+  };
+  const pump = async (until) => {
+    for (let i = 0; i < 600; i++) {
+      if (until()) return;
+      clock += 16;
+      frames.shift()?.();
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.fail('the title warm never got there');
+  };
+  owner._offerTitleWarmLanes();
+  runner.start();
+  return { owner, runner, bodies, compiles, held, pump, warm: () => owner._earlyCrucibleWarm };
+}
+
+test('the title compiles each unit as it is built and waits for a ship\'s real body', async (t) => {
+  const title = liveSwarmTitle(t);
+  const { owner, bodies, compiles, pump, warm } = title;
+  await pump(() => compiles.length >= 1);
+  assert.ok(compiles[0].unitsBuilt < 6, 'the first compile is issued before the last unit is built');
+  await pump(() => bodies.length === 2);
+  const [first, second] = bodies;
+  second.arrive();
+  await pump(() => compiles.length >= 5);
+  let spare = 20;
+  await pump(() => spare-- <= 0);
+  assert.equal(compiles.length, 5, 'the ship with a stand-in body is left alone');
+  assert.ok(compiles.every(({ unit }) => unit !== first.unit), 'no stand-in is compiled');
+  assert.equal(owner.state.render.titleSwarmWarm.outcome, 'running');
+  first.arrive();
+  await pump(() => owner.state.render.titleSwarmWarm.outcome !== 'running');
+  await warm().menuCensusPromise;
+  assert.ok(compiles.length === 6 && compiles[5].unit === first.unit, 'the ship is compiled once its body is in');
+  assert.equal(new Set(compiles.map(({ unit }) => unit)).size, 6, 'no unit is compiled twice');
+  const record = owner.state.render.titleSwarmWarm;
+  assert.equal(record.outcome, 'compiled');
+  assert.equal(record.units, 6);
+  assert.equal(record.compiledUnits, 6);
+  assert.equal(typeof record.buildMs, 'number');
+  assert.equal(typeof record.compileMs, 'number');
+});
+
+for (const linkHeld of [false, true]) {
+  test(`a press at three units stops the reader and keeps the build going${linkHeld ? '; an issued link is waited for' : ''}`, async (t) => {
+    const title = liveSwarmTitle(t);
+    const { owner, runner, compiles, held, pump, warm } = title;
+    if (linkHeld) held.at = 3;
+    await pump(() => compiles.length >= 3);
+    const root = warm().root;
+    assert.ok(root.children.length < 6, 'the press comes before the build is done');
+    let unitsAtSettle = null;
+    const settled = warm().menuCensusPromise.then(() => { unitsAtSettle = root.children.length; });
+    // Play: the dwell hands over, then the game leaves the menu.
+    runner.abortAndHandOver();
+    owner.state.mode = 'loading';
+    await warm().buildsReady;
+    for (const { arrive } of title.bodies) arrive();
+    if (linkHeld) {
+      for (let i = 0; i < 4; i++) await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(unitsAtSettle, null, 'the issued link has not ended');
+      held.release();
+    }
+    await settled;
+    assert.equal(unitsAtSettle, 6, 'the census promise settles only with the sixth unit on the root');
+    assert.equal(compiles.length, 3, 'the reader issues no more after the press');
+    const record = owner.state.render.titleSwarmWarm;
+    assert.equal(record.outcome, 'partial');
+    assert.equal(record.units, 6);
+    assert.equal(record.compiledUnits, 3);
+  });
+}
+
+test('a door pressed before its screen has loaded stops the dwell lanes, not the reader', async (t) => {
+  const { owner, runner, bodies, compiles, held, warm, pump } = liveSwarmTitle(t);
+  const handlers = {};
+  createEarlyPressCapture({
+    bus: { on: (name, fn) => { handlers[name] = fn; return () => {}; } },
+    runner, waves: { drainNow: async () => {} },
+  });
+  await pump(() => compiles.length >= 1);
+  // The player is still on the title, waiting for the screen: the mode does not change.
+  handlers['game:loadingProgress']({ id: OPENING_SCREEN_ID });
+  assert.equal(runner.isAborted(), true);
+  held.at = compiles.length + 1;
+  await warm().buildsReady;
+  for (const { arrive } of bodies) arrive();
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
+  for (let i = 0; i < 50 && compiles.length < held.at; i++) await pause();
+  await pause();
+  assert.equal(compiles.length, held.at, 'with no dwell pacing it, one link is waited for before the next');
+  held.release();
+  await warm().menuCensusPromise;
+  assert.equal(owner.state.render.titleSwarmWarm.outcome, 'compiled');
+  assert.equal(owner.state.render.titleSwarmWarm.compiledUnits, 6);
+});
+
+test('coming back to the title does not strand the warm that was waiting on the old lanes', async (t) => {
+  const { owner, bodies, compiles, pump } = liveSwarmTitle(t);
+  await pump(() => compiles.length >= 2);
+  // ui:screenTop 'mainMenu' again, as after Settings.
+  owner._offerTitleWarmLanes();
+  await pump(() => bodies.length === 2);
+  for (const { arrive } of bodies) arrive();
+  await pump(() => owner.state.render.titleSwarmWarm.outcome !== 'running');
+  assert.equal(owner.state.render.titleSwarmWarm.outcome, 'compiled');
+  assert.equal(owner.state.render.titleSwarmWarm.compiledUnits, 6);
+});
+
+test('the Adventure title warm still compiles all of its own units', async () => {
+  resetTitleDwellRunnerForTests();
+  const compiled = [];
+  const root = new THREE.Group();
+  root.add(new THREE.Group(), new THREE.Group(), new THREE.Group(), new THREE.Group());
+  const owner = swarmTitleOwner([], {
+    cam: { obj: {} },
+    _menuAdventureOpeningWarm: null,
+    _beginCrucibleBoundedRosterWarm: () => ({ root }),
+    _compileMenuOpeningWarm: renderSystem._compileMenuOpeningWarm,
+  });
+  owner.state.render.compileObjectPipelines = async (unit, options) => { compiled.push([unit, options.debugBy]); };
+  owner._beginMenuAdventureOpeningWarm();
+  await owner._menuAdventureOpeningWarm.menuCensusPromise;
+  assert.equal(compiled.length, 4);
+  assert.equal(new Set(compiled.map(([unit]) => unit)).size, 4);
+  assert.ok(compiled.every(([, debugBy]) => debugBy === 'adventure-opening-menu-warm'));
 });
 
 test('a Launch stage starts no title census', () => {

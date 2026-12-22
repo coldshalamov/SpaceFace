@@ -7114,6 +7114,8 @@ const _depthStageEntriesScratch = [];
 // releases and a late-settling attach drops silently via
 // boundaryBelongsToScene — the documented trade, confined to the hang.
 const WARM_BUILDING_SETTLE_DEADLINE_MS = 30000;
+// How many title-warm units may be linking at once: the driver links them in parallel.
+const MENU_OPENING_WARM_IN_FLIGHT = 4;
 // Nearest ancestor that owns a shadow-caster policy record (same userData key as
 // shadowCasterPolicy.js), else the direct scene child — the granularity the arm's
 // per-root collect/restore machinery works at.
@@ -17431,23 +17433,37 @@ export const render = {
       this._earlyCrucibleWarm = warm;
       this._programCensusNote(menu ? 'title-cache-begin' : 'launch-cache-begin');
       if (menu === true && state?.render) {
-        const record ={ outcome: 'running', startedAt: Math.round(nowMs()), finishedAt: null, units: 0, compiledUnits: 0, programsAtStart: renderer?.info?.programs?.length ?? 0, programsAtEnd: null };
+        const startedAt = nowMs();
+        const record = { outcome: 'running', startedAt: Math.round(startedAt), finishedAt: null, units: 0, compiledUnits: 0, buildMs: null, compileMs: null, programsAtStart: renderer?.info?.programs?.length ?? 0, programsAtEnd: null };
         state.render.titleSwarmWarm = record;
+        // The build and the compile reader run side by side. This settles only when both are done:
+        // the launch cook waits on it and then collects what hangs on the root.
         warm.menuCensusPromise = (async () => {
-          try {
-            await this._finishCrucibleBoundedRosterWarm(warm, { yieldToMain, budgetRemainingMs: () => 60000 });
-            if (this.state === state && state.mode === 'menu' && warm.root.parent === scene) {
-              const compiled = await this._compileMenuOpeningWarm(warm, { gate: 'roster', debugBy: 'swarm-opening-menu-warm' });
-              record.units = compiled?.units ?? 0; record.compiledUnits = compiled?.compiledUnits ?? 0;
-              record.outcome = record.compiledUnits === record.units ? 'compiled' : 'left-title';
-            } else record.outcome = 'left-title';
-          } catch (error) {
-            record.outcome = 'failed';
-            stormWarn('menu-swarm-opening-census-failed', '[render] menu Swarm opening census failed', error);
-          } finally {
-            record.finishedAt = Math.round(nowMs());
-            record.programsAtEnd = renderer?.info?.programs?.length ?? null;
-          }
+          let built = false;
+          const build = (async () => {
+            try {
+              await this._finishCrucibleBoundedRosterWarm(warm, { yieldToMain, budgetRemainingMs: () => 60000 });
+              // The census stops waiting for the exemplar builds at 30 s; they may still be going.
+              await warm.buildsReady;
+            } finally {
+              built = true;
+              record.buildMs = Math.round(nowMs() - startedAt);
+            }
+          })();
+          const read = this._compileMenuOpeningWarm(warm, {
+            gate: 'compile', debugBy: 'swarm-opening-menu-warm', buildDone: () => built,
+          });
+          const [buildEnd, readEnd] = await Promise.allSettled([build, read]);
+          record.units = warm.root.children.length;
+          record.compiledUnits = readEnd.value?.compiledUnits ?? 0;
+          record.compileMs = readEnd.value?.compileMs ?? 0;
+          const failed = buildEnd.status === 'rejected' ? buildEnd : readEnd.status === 'rejected' ? readEnd : null;
+          if (failed) stormWarn('menu-swarm-opening-census-failed', '[render] menu Swarm opening census failed', failed.reason);
+          record.outcome = failed ? 'failed'
+            : record.compiledUnits === 0 ? 'left-title'
+              : record.compiledUnits < record.units ? 'partial' : 'compiled';
+          record.finishedAt = Math.round(nowMs());
+          record.programsAtEnd = renderer?.info?.programs?.length ?? null;
         })();
       }
       return warm;
@@ -17458,30 +17474,78 @@ export const render = {
     }
   },
 
-  async _compileMenuOpeningWarm(warm, { gate, debugBy }) {
+  // Reads the warm root as the build fills it and compiles each unit once: one new unit per runner
+  // tick, a few in flight (one when no dwell is pacing it). It returns when the build is done and
+  // every unit is, or, after the press, when the compiles already issued have ended. A unit built
+  // later is the launch cook's.
+  async _compileMenuOpeningWarm(warm, { gate, debugBy, buildDone = () => true }) {
     const { renderer, scene, state } = this;
     if (!warm || !warm.root || !renderer || !scene || !state || !this.cam?.obj) return null;
-    const active = () => this.state === state && state.mode === 'menu'
-      && warm.root.parent === scene && this._contextLost !== true;
-    const units = (warm.root.children || []).slice();
+    const root = warm.root;
+    // An issued compile may end after the press; a new unit is taken only on the title. The press is
+    // the mode leaving the menu, not the dwell stopping: a door pressed before its screen has loaded
+    // stops the dwell while the player is still on the title.
+    const owned = () => this.state === state && root.parent === scene && this._contextLost !== true;
+    const onTitle = () => owned() && state.mode === 'menu';
+    const taken = warm.compileTaken || (warm.compileTaken = new Set());
+    const inFlight = new Set();
+    const watched = new WeakSet();
+    const arrived = new WeakSet();
+    // A unit with a stand-in body waits until the promise that brings the real one has settled.
+    const hasBody = (unit) => {
+      const body = warm.unitReady?.get(unit);
+      if (!body) return true;
+      if (!watched.has(body)) {
+        watched.add(body);
+        const note = () => arrived.add(body);
+        body.then(note, note);
+      }
+      return arrived.has(body);
+    };
     let compiledUnits = 0;
-    // One compile per unit: every render target shares the scene target's program key.
-    for (const unit of units) {
-      if (!active()) break;
+    let firstIssueAt = null;
+    let lastEndAt = null;
+    for (;;) {
+      // Outside a running dwell (hidden page, starved title, early door press) wait a frame's time,
+      // never spin.
+      await (this._dwellYieldActive()
+        ? this._dwellYield(gate) : new Promise((resolve) => setTimeout(resolve, 16)));
+      if (!onTitle()) break;
+      const room = this._dwellYieldActive() ? MENU_OPENING_WARM_IN_FLIGHT : 1;
+      let unit = null;
+      let left = false;
+      for (const child of root.children) {
+        if (taken.has(child)) continue;
+        left = true;
+        if (inFlight.size >= room) break;
+        if (hasBody(child)) { unit = child; break; }
+      }
+      if (!left && buildDone()) break;
+      if (!unit) continue;
+      taken.add(unit);
+      if (firstIssueAt === null) firstIssueAt = nowMs();
+      let link = null;
       try {
-        await state.render.compileObjectPipelines(unit, {
+        // One compile per unit: every render target shares the scene target's program key.
+        link = state.render.compileObjectPipelines(unit, {
           explicit: true,
           joinOutstanding: true,
-          isActive: active,
+          isActive: owned,
           debugBy,
         });
       } catch (_) { /* program warm is best-effort */ }
-      if (!active()) break;
-      compiledUnits += 1;
-      // One holder per runner tick keeps the title interactive while the opening fleet links.
-      await (this._dwellYield ? this._dwellYield(gate) : yieldToBrowser());
+      const ended = Promise.resolve(link)
+        .catch(() => { /* program warm is best-effort */ })
+        .then(() => {
+          inFlight.delete(ended);
+          lastEndAt = nowMs();
+          if (owned()) compiledUnits += 1;
+        });
+      inFlight.add(ended);
     }
-    return { units: units.length, compiledUnits };
+    await Promise.all(inFlight);
+    const compileMs = firstIssueAt === null ? 0 : Math.round(lastEndAt - firstIssueAt);
+    return { units: root.children.length, compiledUnits, compileMs };
   },
 
   _discardMenuAdventureOpeningWarm() {
@@ -18000,6 +18064,7 @@ export const render = {
       releaseClaim(swarmWarmOutcomeClaims(settled) && warm.building === true);
     });
     if (Array.isArray(warm.pendingAttachments)) warm.pendingAttachments.push(reKickResult);
+    warm.unitReady?.set(boundary, reKickResult);
     return reKickResult;
   },
 
@@ -18224,7 +18289,9 @@ export const render = {
     let censusLastDebitAt = censusStartedAt;
     const paceCensusSlice = async () => {
       const censusTick = nowMs();
-      if (censusTick - censusSliceAt <= 4 && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) return;
+      // The title draws a still scene and can spare 8 ms; loading and flight keep 4.
+      const sliceMs = state?.mode === 'menu' ? 8 : 4;
+      if (censusTick - censusSliceAt <= sliceMs && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) return;
       notePacedFrameSpend(censusTick - censusLastDebitAt);
       if (yieldStep) await yieldStep();
       censusSliceAt = nowMs();
@@ -18460,8 +18527,13 @@ export const render = {
     const runner = getTitleDwellRunner();
     // One yield gate per family: every internal wait of a warm parks in its gate lane and is
     // resumed by the runner's tick, in door order, never on a timer or a bare presented frame.
+    // Coming back to the title offers again. Let go of what is parked in the last gates first: the
+    // runner drops those lanes, and a warm left there would never resume (nor would its launch).
+    for (const gate of Object.values(this._dwellGates || {})) gate.lane.abort();
     this._dwellGates = {
       adventure: createYieldGateLane({ id: 'title-yield-adventure', door: 'continue', priority: 2, runner, now: nowMs }),
+      // The Swarm compile reader waits on its own lane, so it never takes the build's tick.
+      compile: createYieldGateLane({ id: 'title-yield-compile', door: 'swarm', priority: 2.5, runner, now: nowMs }),
       roster: createYieldGateLane({ id: 'title-yield-roster', door: 'swarm', priority: 3, runner, now: nowMs }),
       scene: createYieldGateLane({ id: 'title-yield-scene', door: 'swarm', priority: 4, runner, now: nowMs }),
     };

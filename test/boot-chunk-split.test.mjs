@@ -10,7 +10,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { adoptTitleState } from '../src/core/gameState.js';
 import { createTitleDwellRunner } from '../src/core/titleDwellRunner.js';
 import {
-  createEarlyPressCapture, createGameGraphWaves, GAME_GRAPH_LANE_ID, GAME_GRAPH_WAVES, WAVE_DEBIT_MS,
+  createEarlyPressCapture, createGameGraphWaves, GAME_GRAPH_LANE_ID, GAME_GRAPH_WAVES,
 } from '../src/ui/gameGraphWaves.js';
 import {
   newCycleOrderHazards, parseTable, validateTable, WAVE_HARD_CEILING_BYTES,
@@ -110,8 +110,10 @@ function wavesRig({ count = 4, hidden = false } = {}) {
   let clock = 0;
   const frames = [];
   const state = { hidden, frameMs: 16 };
+  // The shared title runner's budget: the rest between waves must hold at the budget the game runs.
   const runner = createTitleDwellRunner({
     now: () => clock, requestFrame: (fn) => frames.push(fn), isHidden: () => state.hidden, ledger: { note() {} },
+    budgetMs: 8,
   });
   const loads = [];
   const gates = [];
@@ -134,8 +136,7 @@ test('one wave in flight, a presented frame between waves, and the lane rides th
   r.frame(); assert.deepEqual(r.loads, [0], 'the first wave starts on the first dwell tick');
   r.frame(); r.frame(); assert.deepEqual(r.loads, [0], 'a second wave never starts while one is in flight');
   await r.settleOne();
-  assert.ok(WAVE_DEBIT_MS > 0);
-  r.frame(); assert.deepEqual(r.loads, [0], 'the settle debit makes the next tick a skipped frame');
+  r.frame(); assert.deepEqual(r.loads, [0], 'a settled wave rests one tick: the next frame starts no wave');
   r.frame(); assert.deepEqual(r.loads, [0, 1], 'then the next wave starts');
   await r.settleOne(); r.frame(); r.frame(); await r.settleOne();
   assert.deepEqual(r.loads, [0, 1, 2]);
@@ -148,7 +149,7 @@ test('a frame that runs past 33 ms pauses the stream', async () => {
   r.runner.start();
   r.frame(); r.frame();
   await r.settleOne();
-  r.frame(); r.frame(); // debt frame, then eligible
+  r.frame(); r.frame(); // rest frame, then eligible
   assert.deepEqual(r.loads, [0, 1].slice(0, r.loads.length));
   const before = r.loads.length;
   await r.settleOne();
