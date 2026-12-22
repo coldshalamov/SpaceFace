@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"director-1222-speed-followups","scope":"foundation","direction":"What the first speed batch turned up and left.","parts":["LOAD-TITLE-WARMS-UNDER-A-MOVING-MOUSE","LOAD-EARLY-SETTINGS-KEEPS-SWARM-WARM","LOAD-ADVENTURE-COMPILE-WAITS-FOR-SWARM","FX-ROUND-CRUSHER-NO-EMPTY-SLAM","FX-HITCH-FLANGE-NOT-A-DISC"]},
     {"id":"director-1222-atlas-trial","scope":"foundation","direction":"What the full code read found in its first three portions.","parts":["FX-HAZARD-PILL-ONE-OWNER","FX-RAIDED-MACHINE-LAMP","STRUCT-HUD-DECISION-LINE","STRUCT-ONE-TELL-CLOCK","STRUCT-ACTION-VFX-DEAD-TELLS"]},
     {"id":"director-1222-real-start","scope":"foundation","direction":"What the first real start of both doors showed.","parts":["PLAY-RETIRE-HOLD-KEYBOARD","FX-STARTUP-FAIL-CARD-720"]},
     {"id":"director-1222-wall-wreck-practice","scope":"foundation","direction":"What the night's landings left visible: wall banks with no effects, wrecks that change colour, practice lost on resume.","parts":["FX-WALL-BANK-SEEN-AND-HEARD","FX-WRECK-KEEPS-ITS-LIVE-PAINT","PLAY-PRACTICE-STAYS-PRACTICE"]},
@@ -94999,6 +95000,192 @@
         "Director 22 Dec, from the full code read (trial portions), each checked against the code by the director."
       ],
       "outcome": "Nothing visible changes; wind-ups are already drawn by the newer effects."
+    },
+    {
+      "id": "LOAD-TITLE-WARMS-UNDER-A-MOVING-MOUSE",
+      "board": "engine",
+      "title": "The title keeps preparing the fight while the mouse moves",
+      "domain": "LOAD",
+      "lane": "load",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 15,
+      "seat": "astra-medium",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/core/bootScheduler.js",
+        "src/render/load/warmPaths.js",
+        "test/title-warm-moving-mouse.test.mjs"
+      ],
+      "tests": [
+        "test/title-dwell-runner.test.mjs",
+        "test/swarm-menu-scene-warm.test.mjs",
+        "test/night-l16.test.mjs",
+        "test/smooth-boot.test.mjs"
+      ],
+      "player": "Wave the mouse over the title for ten seconds, press Swarm, and the fight starts as quickly as if you had sat still.",
+      "design": "waitForBootInputIdle (bootScheduler.js) holds every warm unit until the pointer has rested 250 ms, up to 1.5 s, and warmPaths.js calls it before each unit of the title build. A player who moves the mouse gets only a few ships built in ten seconds, and the census stops admitting new ship bodies after 30 s, so later ships launch as stand-ins. A shipped game does not stop streaming because the cursor moves. Yield for real input and frame pressure instead: run each unit after a presented frame within a small time budget, step back only while isInputPending() or a press is being handled. Do not let the census close before the Swarm build it was counting has finished.",
+      "check": "A test drives the live title path with a pointer event every frame and shows the warm completing the same units within a bounded number of frames as with no input; a press is still answered at once. Both doors.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:LOAD-TITLE-WARMS-UNDER-A-MOVING-MOUSE"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the loose ends of the first speed batch, each checked against the code by the director."
+      ],
+      "outcome": "Wave the mouse over the title for ten seconds, press Swarm, and the fight starts as quickly as if you had sat still."
+    },
+    {
+      "id": "LOAD-EARLY-SETTINGS-KEEPS-SWARM-WARM",
+      "board": "engine",
+      "title": "Opening Settings early does not leave Swarm cold",
+      "domain": "LOAD",
+      "lane": "load",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 38,
+      "seat": "astra-medium",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/gameGraphWaves.js",
+        "src/main.js",
+        "test/title-warm-after-early-settings.test.mjs"
+      ],
+      "tests": [
+        "test/title-dwell-runner.test.mjs",
+        "test/player-build.test.mjs",
+        "test/boot-chunk-split.test.mjs",
+        "test/tab-lock.test.mjs"
+      ],
+      "player": "Open Settings the moment the title appears, go back, press Swarm: it starts as fast as usual.",
+      "design": "createEarlyPressCapture in gameGraphWaves.js calls runner.abortAndHandOver() on the first press, including the OPENING_SCREEN_ID case of a screen that was not registered yet, which covers Settings. main.js restarts the title dwell only on mode:changed, and Settings does not change mode, so nothing resumes. Reproduce it in a test first. Then only a press that leaves the title may abort; anything else pauses and resumes.",
+      "check": "A test presses Settings before registration, returns, and shows the dwell running again and finishing the Swarm units.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:LOAD-EARLY-SETTINGS-KEEPS-SWARM-WARM"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the loose ends of the first speed batch, each checked against the code by the director."
+      ],
+      "outcome": "Open Settings the moment the title appears, go back, press Swarm: it starts as fast as usual."
+    },
+    {
+      "id": "LOAD-ADVENTURE-COMPILE-WAITS-FOR-SWARM",
+      "board": "engine",
+      "title": "Adventure title work waits while Swarm is being prepared",
+      "domain": "LOAD",
+      "lane": "load",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 37,
+      "seat": "astra-medium",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/titlePipelineWarm.js",
+        "test/title-adventure-compile-waits.test.mjs"
+      ],
+      "tests": [
+        "test/title-dwell-runner.test.mjs",
+        "test/night-l03.test.mjs",
+        "test/title-adventure-opening-warm.test.mjs"
+      ],
+      "player": "Sit on the title and Swarm is ready sooner.",
+      "design": "In titlePipelineWarm.js the 'adventure-compile' lane (door adventure, priority 20) starts after the global shader set whenever no door is focused, whatever Swarm's warm is doing, so the two compile side by side on a two-core budget. Give it the same rule the Adventure ship loading already has: wait while Swarm's warm runs, start at once when the player points at Adventure.",
+      "check": "A test on the live lane list: no door focused, Swarm warm busy, the Adventure compile has not started; pointing at Adventure starts it.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:LOAD-ADVENTURE-COMPILE-WAITS-FOR-SWARM"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the loose ends of the first speed batch, each checked against the code by the director."
+      ],
+      "outcome": "Sit on the title and Swarm is ready sooner."
+    },
+    {
+      "id": "FX-ROUND-CRUSHER-NO-EMPTY-SLAM",
+      "board": "art",
+      "title": "A press never slams through you harmlessly",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 28,
+      "seat": "astra-medium",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/arenaSets/foundrySet.js",
+        "test/crusher-rests-while-room-holds.test.mjs"
+      ],
+      "tests": [
+        "test/crucible-swarm-arena.test.mjs",
+        "test/crowd-draw.test.mjs",
+        "test/hall-shafts.test.mjs"
+      ],
+      "player": "A red press that comes down always bites. While the room is still opening, it waits.",
+      "design": "The drawn round crusher runs from the moment it is installed (pressElapsed = simTime - pressInstalledAtSim in foundrySet.js), but survivalArena.js skips a non-start crusher while roomStill, at least six seconds into a later Swarm round. Its first red stroke therefore does nothing. Drive the drawn crusher from the same clock the simulation uses, or publish that clock to the renderer; do not change what the simulation does.",
+      "check": "A test on the live room shows the drawn press at rest for as long as the sim holds it and striking on the same tick afterwards; replays unchanged.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-ROUND-CRUSHER-NO-EMPTY-SLAM"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the loose ends of the first speed batch, each checked against the code by the director."
+      ],
+      "outcome": "A red press that comes down always bites. While the room is still opening, it waits."
+    },
+    {
+      "id": "FX-HITCH-FLANGE-NOT-A-DISC",
+      "board": "art",
+      "title": "The Hitch's Rope drum reads as a drum, not two white dots",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 45,
+      "seat": "astra-medium",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "FX-HITCH-DRUM"
+      ],
+      "files": [
+        "tools/blender/forge/ships/kestrel.py"
+      ],
+      "tests": [],
+      "player": "On the hull card and in flight the drum on your back looks like a wound drum with lit edges.",
+      "design": "The near flange reads as a flat white disc on the hero portrait and the whole drum reads as two cyan lamps at chase distance. assets/ships/fleet_remaster_v1/HITCH_QUALITY_FLOOR.md forbids glowing disks. Make the flange dark gunmetal with a thin lit rim and tooth notches, and put visible cable windings on the barrel. Republish with the forge kit and check the triangle ceilings.",
+      "check": "fleet-look stills at portrait and flight size opened and judged; triangle ceilings hold.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-HITCH-FLANGE-NOT-A-DISC"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the loose ends of the first speed batch, each checked against the code by the director."
+      ],
+      "outcome": "On the hull card and in flight the drum on your back looks like a wound drum with lit edges."
     }
   ]
 }
