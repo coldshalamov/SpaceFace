@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"director-1222-real-start","scope":"foundation","direction":"What the first real start of both doors showed.","parts":["PLAY-RETIRE-HOLD-KEYBOARD","FX-STARTUP-FAIL-CARD-720"]},
     {"id":"director-1222-wall-wreck-practice","scope":"foundation","direction":"What the night's landings left visible: wall banks with no effects, wrecks that change colour, practice lost on resume.","parts":["FX-WALL-BANK-SEEN-AND-HEARD","FX-WRECK-KEEPS-ITS-LIVE-PAINT","PLAY-PRACTICE-STAYS-PRACTICE"]},
     {"id":"launch-binding-turns","scope":"foundation","direction":"Launch spends its time making things ready, not queueing to.","parts":["LOAD-BINDINGS-BY-TIME"]},
     {"id":"director-1221-followups","scope":"foundation","direction":"What the night landings left outside their own files: sound levels and sight under the presses.","parts":["FX-SYNTH-GAIN-ONCE","FX-SPOKEN-AND-HULL-LEVELS","FX-PRESS-SHOP-SIGHT"]},
@@ -94735,6 +94736,80 @@
         "Director 22 Dec, from the landing reports of SIM-WALL-BANK, FX-WRECK-KEEPS-ITS-PAINT and PLAY-GRACE-THREE-RUNS."
       ],
       "outcome": "Leaving a practice run and coming back does not turn it into a scored one."
+    },
+    {
+      "id": "PLAY-RETIRE-HOLD-KEYBOARD",
+      "board": "ui",
+      "title": "Holding Retire run on the keyboard always ends the run",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 12,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/confirm.js",
+        "src/ui/screens/pause.js"
+      ],
+      "tests": [
+        "test/station-exit-confirmation.test.mjs",
+        "test/swarm-door-launch.test.mjs",
+        "test/law-sponsor-pay-card.test.mjs",
+        "test/m2-map-cutover.test.mjs"
+      ],
+      "player": "You hold the key on Retire run and the run ends, every time.",
+      "design": "Seen once in the real game on 22 Dec (second start of the packaged two-door check): holding Retire run by keyboard did not end the run and focus ended on Cancel. The same hold worked on the first start and on the same screens in the photo bench, so suspect a race: the dialog takes focus after the key is already down, or a focus move during the hold cancels it. In src/ui/confirm.js a hold must survive the dialog finishing its arrival, and must start from a key press on the confirm key only. The two-door check now records what the page saw if it happens again (scripts commit d82c309f98).",
+      "check": "A named test presses and holds the confirm key while the dialog is still arriving, and after it has arrived: the second ends the run, the first neither ends it early nor wedges the dialog. Walk the pause screen with the keyboard in the photo bench.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-RETIRE-HOLD-KEYBOARD"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the real-game start of both doors."
+      ],
+      "outcome": "You hold the key on Retire run and the run ends, every time."
+    },
+    {
+      "id": "FX-STARTUP-FAIL-CARD-720",
+      "board": "ui",
+      "title": "The start-failed screen shows its whole error sentence at 720p",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "astra-medium",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/bootStartupFailure.js"
+      ],
+      "tests": [
+        "test/startup-loading-presentation.test.mjs",
+        "test/night-t10.test.mjs",
+        "test/storage-health.test.mjs"
+      ],
+      "player": "If the game cannot start, you can read why.",
+      "design": "At 1280x720 the Flight Controls card covers part of the error sentence on the \"Startup could not finish\" screen. Give the sentence its own room: the card goes beside or below it and never over it.",
+      "check": "A photo of the failed-start screen at 1280x720 and 1920x1080 shows the whole sentence with nothing over it.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-STARTUP-FAIL-CARD-720"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the real-game start of both doors."
+      ],
+      "outcome": "If the game cannot start, you can read why."
     }
   ]
 }
