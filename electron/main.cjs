@@ -1581,6 +1581,7 @@ function startDesktopUpdates() {
   try {
     const update = configureAutoUpdate({
       appApi: app,
+      distribution: steamDistribution,
       receipt,
       dialogApi: dialog,
       browserWindowApi: BrowserWindow,

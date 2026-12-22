@@ -19,6 +19,7 @@ function reporter(receipt) {
 
 function configureAutoUpdate({
   appApi,
+  distribution,
   receipt,
   dialogApi,
   browserWindowApi,
@@ -33,6 +34,10 @@ function configureAutoUpdate({
   const packaged = !!(appApi && appApi.isPackaged === true);
   if (!packaged) {
     return Object.freeze({ enabled: false, reason: 'unpackaged' });
+  }
+  // A zip handed to somebody asks no feed for anything, and carries no updater module to ask with.
+  if (distribution === 'friend') {
+    return Object.freeze({ enabled: false, reason: 'friend-build' });
   }
 
   const loaded = updaterModule !== undefined ? updaterModule : loadUpdater();

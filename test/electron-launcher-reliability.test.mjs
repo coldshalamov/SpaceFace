@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { desktopEnvironment } from '../scripts/launch.mjs';
+import { HOST_FILES } from '../scripts/lib/desktopReleaseHost.mjs';
 import {
   inspectElectronRuntime,
   isNodeVersionAtLeast,
@@ -318,9 +319,16 @@ for (const requiredMainModule of [
   'src/save/store/saveFileStore.js',
   'src/save/store/sfsCodec.js',
   'scripts/lib/staticCachePolicy.cjs',
+  'src/core/wallNow.js',
 ]) {
   assert(packageJson.build.files.includes(requiredMainModule),
     `packaged Electron must include main-process module ${requiredMainModule}`);
+}
+// The release host's list is what the desktop shell runs from. server.js is the browser route and
+// never travels in the installer; everything else on it must, or the packaged game stops at start.
+for (const hostFile of HOST_FILES) {
+  if (hostFile === 'server.js') continue;
+  assert(packageJson.build.files.includes(hostFile), `npm run dist must pack the host file ${hostFile}`);
 }
 assert(packageJson.build.files.includes('electron/main.cjs'));
 assert(packageJson.build.files.includes('electron/preload.cjs'));
