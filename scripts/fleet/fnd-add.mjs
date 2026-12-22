@@ -110,10 +110,13 @@ async function main() {
   const file = 'plans/first-hour/fh2-jobs.json';
   const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 256 << 20 });
   const tracked = git('ls-files', 'src', 'scripts', 'test', 'docs', 'electron', 'design', 'plans', 'styles', 'assets', 'tools', 'index.html', 'package.json').split('\n').filter(Boolean);
-  const findTests = src => {
-    try { return git('grep', '-l', '-F', src.split('/').slice(-2).join('/'), '--', 'test').split('\n').filter(t => t.endsWith('.test.mjs')).sort((a, b) => a.length - b.length); }
-    catch { return []; }
-  };
+  // Every 'folder/file.js' the tests name, read in one search: a batch of ninety rows asks about hundreds of files.
+  const named = new Map();
+  for (const line of git('grep', '-o', '-E', '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+[.](js|mjs)', '--', 'test/*.test.mjs').split('\n')) {
+    const at = line.indexOf(':'); if (at < 0) continue;
+    const key = line.slice(at + 1); if (!named.has(key)) named.set(key, new Set()); named.get(key).add(line.slice(0, at));
+  }
+  const findTests = src => [...(named.get(src.split('/').slice(-2).join('/')) || [])].sort((a, b) => a.length - b.length);
   const rows = [], groups = []; let note = '';
   for (const s of specs) {
     const mod = await import(pathToFileURL(path.resolve(s)).href);
