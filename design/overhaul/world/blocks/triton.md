@@ -53,6 +53,9 @@ It works on anyone. Get jumped here and it's a chase at 250, and the first one t
 It slides. In the groove, what you let go of doesn't slow down. It follows the lines round the bend and stops in the loose
 ice by the Eunomia gate. So you can send your load on ahead and go and meet it, if nobody else does first.
 
+**It's the one road where letting go is the clever thing to do.** Tow, and you do the bend with a weight on. Let go and the load does it by itself, and you've both hands free for whoever's behind you. The good crews send four at once
+and race them. You'll be offered a bet on which.
+
 Outside the groove it stays where it lands.
 
 ## What you see and hear

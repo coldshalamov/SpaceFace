@@ -34,6 +34,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | CONTENT-COLD-FLOOR-SHELL | 94 | vesta: replace |
 | CONTENT-CORE-VIEW-PAIR | 77 | ceres: change · vesta: change |
 | CONTENT-DACE-HOLM-TOLL | 91 | helios: drop |
+| CONTENT-DARK-LINES | new, about 90 | haumea: new · ropes: new |
 | CONTENT-DARK-ROAD-LAMPS | new, about 96 | sedna: new |
 | CONTENT-DEEP-PLACES-OWNER | 92 | ceres: sooner · helios: change |
 | CONTENT-ESCORT-ANN | 79 | tethys: use |
@@ -46,6 +47,8 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | CONTENT-FIGHT-NOOSE | 74 | dogfights: change |
 | CONTENT-FIRST-CLAIM-HELIOS | 73 | your-rock: change |
 | CONTENT-FIXER-NAME-MAREN | 72 | helios: change |
+| CONTENT-HAUMEA-DOWN | new, about 92 | haumea: new |
+| CONTENT-HAUMEA-LONG-PULL | new, about 78 | haumea: new |
 | CONTENT-HELIOS-DEAD-HULL-CROWD | new, about 42 | helios: new |
 | CONTENT-HELIOS-FIRST-LIFT | new, about 72 | helios: new |
 | CONTENT-HELIOS-WANTS | 64 | helios: sooner |
@@ -84,6 +87,8 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | CONTENT-PALLAS-STANDING-STONES | new, about 90 | pallas: new |
 | CONTENT-PALLAS-STONE-THIEVES | new, about 90 | pallas: new |
 | CONTENT-POINTER-BOND | new, about 42 | helios: new · pointer: new |
+| CONTENT-PROTEUS-POST-OFFICE | new, about 74 | proteus: new |
+| CONTENT-PROTEUS-SKIMMERS | new, about 75 | proteus: new |
 | CONTENT-QUIET-MOON-NAME | 80 | eunomia: drop · nyx: drop |
 | CONTENT-R-REFVID-02-STARTER-GUNS | 28 | ships: use |
 | CONTENT-RELIC-BELOW | 78 | ships: change · story: change |
@@ -95,6 +100,8 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | CONTENT-RELIC-SITE-HANDSHAKE | 92 | story: change · veil: change |
 | CONTENT-RELIC-SITE-SEAL | 92 | story: change · tethys: sooner |
 | CONTENT-RELIC-SPINE | 66 | helios: sooner · pointer: change · ships: sooner · story: sooner |
+| CONTENT-RHEA-CATCHERS | new, about 72 | rhea: new |
+| CONTENT-RHEA-KNOCKERS | new, about 73 | rhea: new |
 | CONTENT-RIVAL-CAST | 70 | dogfights: change |
 | CONTENT-RIVAL-HULLS | 70 | dogfights: change |
 | CONTENT-RIVAL-KEEPSAKES | 91 | dogfights: hold |
@@ -116,6 +123,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | CONTENT-STATION-SALE-RECEIPT | 74 | ground: drop |
 | CONTENT-STORY-PAYS | 65 | helios: sooner · story: sooner |
 | CONTENT-STOWAGE-SHAFT | 93 | ashfall: change · helios: change · story: change |
+| CONTENT-STRANGE-IN-THE-CRATE | new, about 68 | strange: new |
 | CONTENT-STRANGER-BROCHURE | 93 | tethys: drop |
 | CONTENT-STRANGER-CHAIN-SLIP | 93 | vesta: drop |
 | CONTENT-STRANGER-CROOKED-SEAM | 92 | vesta: drop |
@@ -240,6 +248,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | FX-SKER-TROPHY-WALL | 93 | sker: replace |
 | FX-SOARING-SKY | new, about 74 | open-space: new |
 | FX-SPEED-READ-LAUNCH | 45 | totem: use |
+| FX-STRANGE-WANTS | new, about 66 | strange: new |
 | FX-STRANGER-PROP-BODIES | 91 | open-space: drop |
 | FX-THROW-READS-AIM | 8 | pointer: use |
 | FX-UPSIDE-MARKET-LOOK | 94 | kepler: replace · nereid: replace |
@@ -265,6 +274,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | PLAY-CHASE-SIGHT-AIM | 62 | ceres: sooner · dogfights: sooner · ground: sooner |
 | PLAY-CHASE-SIGHT-GLASS | 62 | ceres: sooner · dogfights: sooner · ground: sooner |
 | PLAY-CHASE-SIGHT-GRAB | 62 | ceres: sooner · dogfights: sooner · ground: sooner |
+| PLAY-CLIMB-WITH-THE-NOSE | new, about 77 | ground: new |
 | PLAY-CUSTOMS-COMB | 77 | helios: change · open-space: change |
 | PLAY-ENEMY-TELLS | 11 | crowds: use |
 | PLAY-FIXER-POINTS-AT-MILL | 74 | ceres: change |
@@ -305,10 +315,11 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | PLAY-ROUND-RETURN-TO-SENDER | 47 | foundry: use |
 | PLAY-SCRAP-BELL | 80 | open-space: change · vesta: later |
 | PLAY-SOLD-ONLY-HERE | 78 | kepler: use |
+| PLAY-SPIN-YOUR-LOAD | new, about 63 | open-space: new |
 | PLAY-SPINE-GRAB | 77 | helios: change · loads: change · open-space: change |
 | PLAY-THE-WAKE | 82 | io: change · open-space: change |
 | PLAY-WALK-OR-STAY | 28 | foundry: use |
-| PLAY-WANTED-PRICES | 75 | loads: use |
+| PLAY-WANTED-PRICES | 75 | boot: use · loads: use |
 | PLAY-WEIGH-CUTTER | 92 | story: hold |
 | PLAY-WORKS-SAIL-TURRET-LINE | 75 | your-rock: change |
 | PLAY-YARD-ALARM | 76 | your-rock: use |
@@ -322,17 +333,21 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | SIM-BOMB-BLAST-JUMP | 51 | totem: use |
 | SIM-CERES-FOLLOW-DOWN | new, about 30 | ceres: new |
 | SIM-CHARON-ROOTS | new, about 91 | charon: new |
+| SIM-CHIME-GIVES-IT-BACK | new, about 87 | phoebe: new |
 | SIM-CLAIM-GIFT-WINCH | 73 | your-rock: use |
 | SIM-CROWD-ONE-SHAPE | new, about 41 | crowds: new |
 | SIM-CRYO-ICE-HOLES | new, about 21 | cryo: new |
 | SIM-DEPTH-BANDS | 91 | ashfall: use · ceres: sooner · ground: sooner · sker: sooner |
 | SIM-DEPTH-PULL | 91 | ashfall: use · ceres: sooner · ground: sooner · nereid: sooner · sker: sooner · vesta: sooner |
 | SIM-DIONE-SEESAW | new, about 93 | dione: new |
+| SIM-DOCK-MOUTH-JAMS | new, about 69 | ropes: new |
+| SIM-ERIS-DRIFT | new, about 98 | eris: new |
 | SIM-EUNOMIA-LINERS | new, about 93 | eunomia: new |
 | SIM-FOUNDRY-FLOOR-BREAKS | new, about 29 | foundry: new |
 | SIM-FOUNDRY-PRESS-SHOPS | 27 | foundry: use |
 | SIM-FOUNDRY-ROUND-THREE-PLATE | new, about 20 | foundry: new |
 | SIM-GATE-THREE-GLOBAL-POST | 41 | tethys: use |
+| SIM-GATES-COME-CLOSER | new, about 60 | open-space: new |
 | SIM-GRIER-SHADOWS | 90 | dogfights: use |
 | SIM-HAUL-ADVENTURE | 60 | charon: sooner · haul: sooner · sker: sooner |
 | SIM-HAUL-BALE | 52 | haul: use |
@@ -349,18 +364,20 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | SIM-HEIGHT-COMBAT-SHOTS | 76 | ceres: sooner · ground: sooner |
 | SIM-HOUSE-BALL | 24 | foundry: use |
 | SIM-HYPERION-ROPE-TUG | new, about 92 | hyperion: new |
-| SIM-IMPOUND-HOOK | 76 | helios: change |
+| SIM-IMPOUND-HOOK | 76 | helios: change · ropes: use |
 | SIM-IO-FLEETS | new, about 92 | io: new |
 | SIM-IO-GUNS-LOOK | new, about 92 | io: new |
 | SIM-KEPLER-NO-ENGINE | new, about 93 | kepler: new |
 | SIM-LAGRANGE-FEED-THE-CORE | new, about 20 | lagrange: new |
 | SIM-LAUNCH-TOTEM | new, about 10 | totem: new |
+| SIM-LAW-BOOT | new, about 65 | boot: new |
 | SIM-LOAD-BODIES | new, about 61 | loads: new |
 | SIM-LOOM-STONES | 91 | pallas: sooner |
 | SIM-MOON-RING | new, about 94 | ashfall: new |
 | SIM-MOON-TOW | new, about 45 | story: new |
 | SIM-NEREID-RISE | new, about 92 | nereid: new |
 | SIM-NYX-DUST | new, about 92 | nyx: new |
+| SIM-ORCUS-FETCH | new, about 95 | orcus: new |
 | SIM-ORCUS-ROWS | new, about 94 | orcus: new |
 | SIM-PEK-DECOY-SEARCH | 90 | dogfights: drop |
 | SIM-PEK-SELLS-EXIT | 90 | dogfights: drop |
@@ -369,14 +386,19 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | SIM-REGENT-POUR | 43 | foundry: change |
 | SIM-RIVAL-DEBUT | 71 | dogfights: change |
 | SIM-ROPE-ONE-CATCH | 60 | dogfights: sooner · haul: sooner |
+| SIM-ROPES-FOR-EVERYONE | new, about 68 | ropes: new |
 | SIM-ROUND-LEDGER-ROOMS | 41 | cryo: change · lagrange: change |
 | SIM-SABLE-ROPES-BACK | 70 | dogfights: change |
 | SIM-SCAR-HOOK | 92 | kepler: replace |
+| SIM-SEDNA-CONVOYS | new, about 97 | sedna: new |
 | SIM-SHATTER-LEAVES-A-HULL | 44 | cryo: sooner · haul: sooner |
 | SIM-SHOAL-MELT | 91 | loads: use · nereid: use |
 | SIM-SKER-HANGING-SHIPS | new, about 91 | sker: new |
 | SIM-SKER-PILOT-PLATE | 93 | ground: replace · sker: replace |
 | SIM-STAKES-KNOW-THE-HAUL | 43 | ships: use |
+| SIM-STRANGE-FIRST-THREE | new, about 66 | strange: new |
+| SIM-STRANGE-LUMP | new, about 67 | strange: new |
+| SIM-STRANGE-SECOND-FOUR | new, about 94 | strange: new |
 | SIM-STRANGER-LANE | 41 | open-space: drop |
 | SIM-SWARM-FIGHTS-ON-THE-GLASS | 2 | crowds: use |
 | SIM-TETHYS-LONG-TRAINS | new, about 73 | tethys: new |

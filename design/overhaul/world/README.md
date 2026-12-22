@@ -66,7 +66,7 @@ boost, swing off something, throw yourself at the totem, and come back through t
 
 **F always lets go. What happens to the thing after that depends on where you are.** What you throw flies flat and hits first.
 When it misses or slows down, the place takes it: it falls, it rises, it flies home, it takes root, a train carries it off, or
-every gun turns to look at it.
+every gun turns to look at it. **Seven things don't forget.** They do their home's trick wherever you take them, and so does everything stuck to them.
 
 **Two kinds of fight.** A crowd, from above, which is one thing however many are in it. A dogfight, from behind your ship,
 against three to five ships or one very good one.
@@ -88,45 +88,51 @@ the last night you tow it home through the city you started in, with everybody a
 ### Places, in the order you would reach them
 
 - **[The city](blocks/helios.md):** You fly over the roofs in daylight, and whatever you drop goes down to people who'll sell it back to you. *From about hour 0, 2 parts not worked out.*
-- **[The mountain](blocks/ceres.md):** Drop down a shaft into the dark with your headlights sliding along the inside of the cave, and smash your own way through the walls. *From about hour 1, 2 parts not worked out.*
+- **[The mountain](blocks/ceres.md):** Drop down a shaft into the dark with your headlights sliding along the inside of the cave, and smash your own way through the walls. *From about hour 1, one part not worked out.*
 - **[The river of metal](blocks/vesta.md):** Fly a trench flat out with the gates dropping behind you, and shove whoever's chasing you into the metal. *From about hour 2, one part not worked out.*
-- **[The free-for-all](blocks/hyperion.md):** One rock, eight or more people trying to tow it, and nobody's allowed to shoot. *From about hour 3, 2 parts not worked out.*
+- **[The free-for-all](blocks/hyperion.md):** One rock, eight or more people trying to tow it, and nobody's allowed to shoot. *From about hour 3, one part not worked out.*
 - **[The railway](blocks/tethys.md):** Rope a train, take its speed, and let go when it's pointing where you want to be. *From about hour 3, one part not worked out.*
 - **[Your rock](blocks/your-rock.md):** Where you let go of something is where it stands, so the place you defend is the place you dropped it. *From about hour 3, one part not worked out.*
 - **[The stones](blocks/pallas.md):** Rope a stone out of the pattern, let go, and it flies home through whatever is in the way. *From about hour 4, one part not worked out.*
 - **[Between the warships](blocks/io.md):** Throw something into the crew behind you, and two fleets open fire on it. *From about hour 6, 2 parts not worked out.*
-- **[The breakers' yard](blocks/eunomia.md):** Dead liners stand on end in a row like dominoes, and you're paid for how many go over from one pull. *From about hour 6, one part not worked out.*
+- **[The breakers' yard](blocks/eunomia.md):** Dead liners stand on end in a row like dominoes, and you're paid for how many go over from one pull. *From about hour 6.*
 - **[The dust](blocks/nyx.md):** Move and you draw a white line anyone can follow. Stop and you're gone, and so is whatever you let go of. *From about hour 6, one part not worked out.*
-- **[The gardens](blocks/charon.md):** Let something go over a bed, and in ten seconds it's a post you can swing off. *From about hour 6, 2 parts not worked out.*
+- **[The gardens](blocks/charon.md):** Let something go over a bed, and in ten seconds it's a post you can swing off. *From about hour 6, one part not worked out.*
 - **[The hanging ships](blocks/sker.md):** Break a chain and a whole ship comes down on whoever didn't look at the floor. *From about hour 6, 2 parts not worked out.*
-- **[The town under the ice](blocks/nereid.md):** Take a house off the ceiling, turn it the right way up, and let it float into its new street. *From about hour 6, one part not worked out.*
+- **[The town under the ice](blocks/nereid.md):** Take a house off the ceiling, turn it the right way up, and let it float into its new street. *From about hour 6.*
+- **[The catchers](blocks/rhea.md):** Red-hot bales of dead ship come flying out of a chimney, and you catch them on your Rope and build a town out of them. *From about hour 7.*
+- **[The long pull](blocks/haumea.md):** There's a crack nobody's found the bottom of. You leave something down it on a line, and when you pull it up there's more tied on than you sent. *From about hour 7.*
+- **[The post office](blocks/proteus.md):** Throw a parcel at a hole in space, and it swings round and comes down in the right bell on the other side. *From about hour 7, one part not worked out.*
 - **[The moon](blocks/ashfall.md):** Go down inside a dead moon until everything you let go of swings round you, then break the last four struts and get out while it leaves. *From about hour 10, 2 parts not worked out.*
 - **[The Bolus](blocks/bolus.md):** Fly down the throat of something alive, with its muscles pushing you along and a gate of flesh that opens on a beat. *In the game, from about hour 11, one part not worked out.*
-- **[The dead canyon](blocks/kepler.md):** Your engine stops, and you get to the far end on the speed you came in with, what you swing off and what you throw. *From about hour 11, one part not worked out.*
+- **[The dead canyon](blocks/kepler.md):** Your engine stops, and you get to the far end on the speed you came in with, what you swing off and what you throw. *From about hour 11.*
 - **[The surf](blocks/veil.md):** A star goes off every forty seconds, and you ride the front of the wave from the middle to the edge. *From about hour 11, one part not worked out.*
 
 ### The three Swarm rooms
 
-- **[The Foundry](blocks/foundry.md):** You choose which machine kills the boss, the floor breaks under it, and you follow it down. *2 parts not worked out.*
+- **[The Foundry](blocks/foundry.md):** You choose which machine kills the boss, the floor breaks under it, and you follow it down. *One part not worked out.*
 - **[Lagrange](blocks/lagrange.md):** Feed the core until it's full, and it throws everybody in the room against the walls at once. You pick the moment.
 - **[Cryo](blocks/cryo.md):** Break the floor under them, and throw what comes back up. *One part not worked out.*
 
 ### Roads, each with one thing to see
 
-- **[The weighbridge](blocks/dione.md):** Drop something heavy on one end of an old scale, and whatever's on the other end goes flying, you included. *From about hour 3, one part not worked out.*
+- **[The weighbridge](blocks/dione.md):** Drop something heavy on one end of an old scale, and whatever's on the other end goes flying, you included. *From about hour 3.*
 - **[The wake](blocks/triton.md):** A groove in the ice as wide as a moon, and everything in it goes twice as fast. *From about hour 6, one part not worked out.*
-- **[The chimes](blocks/phoebe.md):** Fly between two rows of crystals and they ring as you go by, so how you fly is what you hear. *From about hour 8, one part not worked out.*
-- **[The dark road](blocks/sedna.md):** Race from one dead lamp to the next before the last one goes out, and if you reach the end the road stays lit. *From about hour 8, one part not worked out.*
-- **[The last buoy](blocks/eris.md):** Follow a line of blinking buoys to where the chart stops, cut your engine, and don't slow down. *From about hour 8, one part not worked out.*
-- **[The flock](blocks/orcus.md):** Take a piece of scrap out of its row, and the machine that keeps it comes and pulls you for it. *From about hour 11, one part not worked out.*
+- **[The chimes](blocks/phoebe.md):** Hit a crystal and it keeps the blow for four seconds, then gives it back just as hard. *From about hour 8.*
+- **[The dark road](blocks/sedna.md):** Everyone out here follows the lamps, and you can pick the lamps up. *From about hour 8.*
+- **[The last buoy](blocks/eris.md):** Past the last buoy nothing ever slows down, and all the cargo anyone's ever lost out there is still going by. *From about hour 8, one part not worked out.*
+- **[The flock](blocks/orcus.md):** An old machine will fetch anything you teach it is missing, from anywhere, straight through whoever's in the way. *From about hour 11.*
 
 ### What runs through all of them
 
 - **[Being jumped, and the good pilots](blocks/dogfights.md):** Somebody gets a Rope on your load, you let them have all that weight at once, and then you go after them. *One part not worked out.*
 - **[Between places](blocks/open-space.md):** Wheel in behind your ship and soar, with a planet turning under you and, if you're lucky, a meteor shower pouring past on every side. *2 parts not worked out.*
 - **[Crowds](blocks/crowds.md):** A swarm is one thing: you wear a hole in it, split it, bunch it or punch through it, and never count it. *2 parts not worked out.*
+- **[Everybody has a Rope](blocks/ropes.md):** Nobody else out here has a different set of rules, so what you do to them, sooner or later, somebody does to you.
 - **[Loads](blocks/loads.md):** What you carry is on your Rope where everyone can see it, and each kind flies differently. *One part not worked out.*
 - **[Ships, pieces and guns](blocks/ships.md):** Everything you get changes what you do with your hands, and nothing you get is only a bigger number. *One part not worked out.*
+- **[Strange cargo](blocks/strange.md):** A few things keep behaving the way home taught them, wherever you take them, so you leave each place with a new trick on the end of your Rope.
+- **[The boot](blocks/boot.md):** When the police catch you they don't take your money, they bolt a great lump of yellow iron to the back of your ship.
 - **[The launch totem](blocks/totem.md):** Rope it, spin until you're a blur nobody can touch, point, and get fired through the crowd like a cannonball. *2 parts not worked out.*
 - **[The living pointer](blocks/pointer.md):** Your cursor is a neon alien nanobot swarm that bonded with your ship's computer, and the two of you fly as a pair. *2 parts not worked out.*
 - **[The lump](blocks/haul.md):** Dead ships stick to whatever you're swinging, and you choose when to let the whole thing go. *One part not worked out.*
@@ -176,6 +182,9 @@ and parts of this ask to change them. Until there's a yes, the old call stands.
 - **Whether you and the alien are the concept of the whole game.** The owner is considering it. [The pointer](blocks/pointer.md) says what a yes
   would mean.
 - **The old story's second half and its five endings** are held until the owner says yes or no to [the moon](blocks/story.md).
+- **A lump with a [strange thing](blocks/strange.md) in the middle doesn't burst in empty air.** The hit sheet says every lump does, after two and a half seconds. This is the one exception we want.
+- **[The boot](blocks/boot.md)** is a punishment that's more fun than behaving. We think that's right for a game about somebody who went to prison for this.
+- **Moving the gates.** [It fills the chart](atlas/research.md#the-empty-road) and it also makes the world smaller. The six roads and the last tow stay long.
 - **[The launch totem](blocks/totem.md)** first shows up in round 7. Its place in the queue is among the things a stranger meets in
   their first ten minutes, so the owner has to want it there.
 
@@ -183,6 +192,10 @@ Version 1 stays what it is: Swarm, and Adventure's first few hours. Everything p
 
 ## What's weak
 
+- **Nobody has flown any of it.** What a throw does, how fast things fall and how empty the road is have been measured. Whether any of it is *fun* hasn't, and more paper won't tell you.
+- **Funny on a page isn't funny.** [Everybody's Ropes](blocks/ropes.md) and [the boot](blocks/boot.md) are the riskiest things here. One grey thief who won't let go would settle it in an afternoon.
+- **Strange cargo could be a gimmick.** If people use one once and leave the next, it is, and the whole second pass leans on it.
+- **Nobody in this world cares about you** except the pointer. There's no one you'd go out of your way for.
 - **The size of it.** Built to the full, this is years. Every block has a small first version for that reason.
 - **Hours 6 to 10** rest on ordinary fights and loads being good, and paper can't say whether they are.
 - **A moon over a city** will remind people of another game. What's different is that you tow it.

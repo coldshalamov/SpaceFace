@@ -44,7 +44,7 @@ The places below are the room's own, measured from its middle, not from the core
 | The warship's middle (built) | -320, 0 | 0 | 100 x 350 | won't move | The rim, east. A doorway 480 wide on either side of it |
 | The warship's two ends (built) | line -320, -840 to -320, 840, 2 of them | 0 | 100 x 350 | won't move | Shelter, until round 10 |
 | Outer edge (built) | path -1400, -1200 > -660, -1500 > 0, -1580 > 1240, -1290 > 2150, 0 > 1240, 1290 > 0, 1580 > -660, 1500 > -1400, 1200 | 0 | 90 x 90 | won't move | Closes the rest of the room, with gates in it |
-| The big one, from round 2 | -1050, -560 | 0 | r 26 | throw it | A container weighing 400. In any other room it's a post. Here it goes round like a pebble |
+| The big one, from round 2 | -640, -330 | 0 | r 26 | throw it | A container weighing 400. In any other room it's a post. Here it goes round like a pebble |
 | Rock coves (built) | line 140, -760 to 140, 760, 2 of them | 0 | r 160, six rocks in each | throw it | A third one, nearest you, at (100, 420). The first ring's worth of food |
 | The Forge (built) | -1720, 0 | 0 | r 55 | building | Past the core, against the west rim |
 | Shops on your side (built) | 80, 520 | 0 | r 30, the others within 550 of the start | building | Guns, the crate, taps, repairs |

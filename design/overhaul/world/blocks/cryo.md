@@ -48,7 +48,7 @@ other.
 | The hot jet (built) | path 860, 520 > 520, 240 | 0 | 150 x 150 | takes it | Burns what crosses it. Frozen things crack |
 | The edge (built) | path 0, -1580 > 1485, -1117 > 2100, 0 > 1485, 1117 > 0, 1580 > -1485, 1117 > -2100, 0 > -1485, -1117 > 0, -1580 | 0 | 90 x 90, four gates in it | won't move | What everything slides into in the end |
 | Loose ice (built) | -640, 360 | 0 | r 11, seven of them, and eight more in two heaps | throw it | The first things you swing |
-| The first hole | -300, 380 | -24 | r 90 | way through | Open when you arrive, right beside your start. Something keeps bobbing up in it |
+| The first hole | -610, 450 | -24 | r 60 | way through | Open when you arrive, just past the edge of the white, 220 from your start. Something keeps bobbing up in it |
 | A hole | anywhere | -24 | r 70 from a lump of three, r 120 from eight | way through | Open until the next freeze |
 | A block of ice | anywhere | 0 | r 22, ten at most | throw it | Somebody who went under |
 | Swing posts by the totems, round 7 on | line -110, 940 to 110, 940, 2 of them | 0 | r 14 | won't move | Old masts, 233 from each totem, on the side you'd come from. They go down to the bottom, so they stand when the ice goes |
@@ -63,7 +63,7 @@ other.
 
 ## What you do
 
-**The first ten seconds.** There's a black hole in the ice next to you, and while you look at it a block bobs up with a ship in it. The lamp's still on. You Rope that.
+**The first ten seconds.** There's a black hole in the ice just off to your right, and while you look at it a block bobs up with a ship in it. The lamp's still on. You Rope that.
 
 **The first minute.** You rope a lump of ice and swing it, and when you let go it doesn't stop. It slides off across the
 room until it finds somebody. Then your first proper lump bursts, the ice goes with it, and there's a black hole with

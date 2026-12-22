@@ -43,6 +43,16 @@ and delete it here. If you try one in grey and it's dull, delete it and say so i
 - **The closing gap.** Two things the size of cities, passing. You can go round, and it takes a minute. Or you can go now.
 - **The room that turns.** Hit a wall and that's the floor, for you and for everything loose in there. Hit the one behind them.
 
+## Best with somebody else's Rope
+
+From [everybody has a Rope](blocks/ropes.md). None of these needs a script, only somebody with a job and a line.
+
+- **Polite windows.** Rope a house and pull, gently. The curtains open. Somebody looks at you, looks at the Rope, and closes them.
+- **After you.** Two haulers have each other's loads. Both are pulling. Neither's going to be the one who lets go.
+- **The honest thief.** He Ropes your crate, feels how heavy it is, and puts it back.
+- **Long lead.** A miner's tied his dinner to his ship. You're quite a way off with it before the line goes tight.
+- **Tow truck.** Break down and somebody comes and tows you home. They're taking a very odd way home.
+
 ## Best with your alien
 
 - **It drives.** It climbs into a dead crane, and you fly the ship with one hand and swing the crane with the other.

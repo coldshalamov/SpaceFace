@@ -12,7 +12,7 @@ These are optional destinations and return trips interleaved with the [moon prop
 
 **Upper row.** The most expensive piece of scenery is missing. Leave a moon-sized hole inside 24 black stones. Ravel has been tending the orbit alone. The station shop sells polished chips with one curved face. That explains the increasing number of holes.
 
-From Ceres give the eye a long lilac approach. Ravel pulls one stone aside to pass a tug. It slides home after the tug and bangs into its socket. Eight cutters arrive in a file. Drag a stone across their line, let it slow and fly a different way. When the row folds, the impact should make the empty *destination* obvious. The keeper retrieves salvage instead of paying for repeat kills. Only buyers leaving with fresh stone start a new theft.
+From Ceres give the eye a long lilac approach. Ravel pulls one stone aside to pass a tug. It slides home after the tug and bangs into its socket. Eight cutters arrive in a file. The stones are far too heavy to swing with your first ship. Drag one across their line, let it slow and fly a different way: it does the hitting on its way home. When the row folds, the impact should make the empty *destination* obvious. The keeper retrieves salvage instead of paying for repeat kills. Only buyers leaving with fresh stone start a new theft.
 
 Above, read the crossing. Behind the ship, drop below a standing stone, rise into an empty place and fly one orbit for the last piece. Leave a route round the outside. After the final tow, if the moon stays away, Ravel gives your orbit to a tiny tug pulling a string of lanterns. Test whether someone deliberately misses on their second shot.
 
@@ -24,7 +24,7 @@ Above, read the crossing. Behind the ship, drop below a standing stone, rise int
 
 From above watch the gaps overlap for six seconds. In chase the two walls pass in opposite directions, with a chipped white laundry rail marking the safe opening to the dishes. A lift in the *service hull* gives a dive route to a maintenance bay. Flying high exposes you to actual elevated batteries with tracking cones. Neither faction shoots through its own hull. Ordinary through traffic can skirt both.
 
-Place eight dug-in gunboats at one gap. A worker kicks a spent drum across the lane. Watch six muzzles turn, light for one second and rake it. Throw a heavier decoy past the boats, cross behind the traversing barrels, or wait out the firing cycle and knock the jam loose. The flagship collision opens a broad recurring gap for a later tow. If players blame ambient damage, move the worker demonstration off the approach and keep the gun arcs illuminated to impact.
+Place eight dug-in gunboats at one gap. A worker kicks a spent drum across the lane. Watch six muzzles turn, light for one second and rake it. Throw a [flare drum](../blocks/strange.md) past the boats, cross behind the traversing barrels, or wait out the firing cycle and knock the jam loose. The flagship collision opens a broad recurring gap for a later tow. If players blame ambient damage, move the worker demonstration off the approach and keep the gun arcs illuminated to impact.
 
 ## Eunomia Gulf
 
@@ -68,7 +68,7 @@ Below the wild wheel the shelf fungus has grown round the missing service barge.
 
 From above use the shadows on the white pit floor. Hover a clamp and notch the matching shadow. An example winch drops an empty cage before admission. In chase descend along a numbered-by-shape chain past three tiers, shear the low shackle, then drive eight fighters underneath. The pilot who attacks from below forces you to choose between a clean drop and your own hull. You can fight, pay the broker or extract the stolen load through a side door. Keep the bazaar independent of the pit.
 
-Give each tier a projecting refuge and a counterweighted express cage. A 960 rise under ordinary thrust alone would take at least 30 seconds. A rescued hull disappears from auction immediately. If the player can't predict the landing, align beam and shadow first. Do not make the price label bigger.
+Give each tier a projecting refuge and a counterweighted express cage. Straight up from a hover the 960 takes 30 seconds. Nose up and spiralling at speed it's about ten, which is the one worth designing for. A rescued hull disappears from auction immediately. If the player can't predict the landing, align beam and shadow first. Do not make the price label bigger.
 
 ## Nereid Shoal
 

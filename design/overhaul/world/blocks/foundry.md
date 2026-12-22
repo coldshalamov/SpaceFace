@@ -24,7 +24,7 @@ Three halls, one under another. The top one is in the game now: 5,200 by 4,000, 
 machines. Under it is the pouring hall, cut into strips by channels of white metal. At the bottom is one huge wheel with a
 furnace at its hub.
 
-**Rounds 1 to 3 don't change.** Everything waits for the first swing, so this page adds nothing to them, except one floor
+**Rounds 1 to 3 don't change.** Everything waits for the first swing, so this page adds nothing to them, except a grating with a light under it, which is only a picture, and one floor
 plate in round 3. That plate isn't built until the owner has flown the swing and said yes.
 
 The places below are the room's own, measured from the middle of the hall. In play, `z` runs up the screen. The map shows
@@ -37,6 +37,7 @@ all three halls laid on top of each other.
 | Start and gatehouse (built) | -360, 260 | 0 | 160 x 180 | building | You start at 0, 260. Round 1 comes out of its door |
 | Freight line, first hall (built) | path -2600, 800 > 2600, 800 | 0 | 72 x 72 | carries you | Trains, wall to wall |
 | The ball of dead ships | 104, 188 | 0 | r 40 | won't move | Three good throws bring it down |
+| The first grating | -110, 390 | -24 | r 45 | scenery | Bolted shut. White light and somebody else's machinery under it. Another in each hall, looking down on the next |
 | The loose plate, round 3 | 310, 600 | -24 | r 90 | way through | Wheels turning far below. Nothing stands within 200, and the freight line runs 74 past its edge |
 | Crusher (built), can break the floor | 348, 0 | 0 | 76 x 124 | won't move | Its hole is 380 across, like the next three |
 | West furnaces (built), can break the floor | -750, -60 | 0 | 400 x 100 | won't move | Two smelters and the frame between them |
@@ -133,6 +134,8 @@ them hard. You only have to stop them flying for a second and a half. Then a sto
 - When he doubles the speed in round 30, the safe part shrinks to 430.
 
 **You see each floor before you get there.** From round 1 there's a grating in the first hall by the start, 90 across, bolted shut, with white light and somebody else's machinery under it. From round 11 there's another, and the light under that one goes round.
+
+![Thirty ships carried past a post that isn't moving](../atlas/art/foundry-wheel.webp)
 
 ## From above, and behind your ship
 

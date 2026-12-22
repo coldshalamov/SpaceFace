@@ -83,13 +83,16 @@ falls 720 and you've got a pile of scrap. Steal it, and every green ship in the 
 **Dropping one on somebody.** Somebody owes the yard money and parks on the floor, under the middle row. You're paid
 to break the clamp. They can see the shadow.
 
+**The weight is the pit's, not yours.** You couldn't swing one of these ships if you tried: a freighter would hardly move, and you'd go round it. All you do is break a chain at the right moment. So this is
+where a starter ship hits hardest, and it's why the bets are any good.
+
 **Getting out.** Ride the cage: 16 seconds to the top, and a few more for stops. Behind your ship you can climb it
-yourself in about 30. The cage is never locked, and all you lose is your stake.
+yourself, nose up and round the posts, in about 10. Straight up from a standstill it's 30. The cage is never locked, and all you lose is your stake.
 
 ## From above, and behind your ship
 
 - **From above:** The crowd and the shadows. Nine ships hang between you and the camera, so they aren't drawn, and their shadows on the floor tell you what's over whom.
-- **Behind your ship:** The height. You sink past the hanging ships one at a time, close enough to read the damage, or look up from the floor and there they all are. You can climb the whole 960 yourself in about thirty seconds. This is the tall place, and flying up through it on your own is a good reason to come.
+- **Behind your ship:** The height. You sink past the hanging ships one at a time, close enough to read the damage, or look up from the floor and there they all are. You can spiral up the whole 960 yourself in about ten seconds. This is the tall place, and flying up through it on your own is a good reason to come.
 
 ## After F
 

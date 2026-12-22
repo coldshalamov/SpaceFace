@@ -71,6 +71,9 @@ again and your ring flies off in all directions. The shell splits behind you and
 **A good player** gives the ring up on purpose. One Shove sends all eight outward at once, which clears both ends of the
 tunnel and leaves them bare for the next ten seconds.
 
+**And if you've been round the chart** you've something better than a turret to put in the ring. A [loud crystal](strange.md) going round you takes every knock the ring takes and gives them all back at once, outward. A
+[flare drum](strange.md) makes the crews shoot each other through you, so don't.
+
 ## From above, and behind your ship
 
 - **From above:** The ring round you, as a weapon. You see how close each piece is to the walls and who's about to be hit.

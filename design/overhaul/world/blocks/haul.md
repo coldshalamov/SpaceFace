@@ -5,7 +5,7 @@ kind: through
 size: all
 state: proposed
 hours: Swarm from the first minute, Adventure from about hour one
-neighbours: ground, crowds, pointer, totem, foundry, sker
+neighbours: ground, crowds, pointer, totem, foundry, sker, strange
 ---
 
 # The lump
@@ -51,6 +51,11 @@ fights of three to five ships, and it's why Adventure crowds need some weight in
 **It doesn't cross a gate.** The plan drops a lump when you change sector or dock, and the wrecks are left behind,
 loose. So lumps belong to a place and [loads](loads.md) belong to the road.
 
+**Start with something light.** The middle sets how fast the whole lump leaves. Worked out from measured swings: eight wrecks round a crate of 12 leave at about 196 and hit about fourteen times as hard as the crate alone. The same eight round something of 120 leave at 45 and hit less than half as hard as that.
+[The sums are here](../atlas/research.md#what-a-throw-really-does). Without the hit sheet's rule about how heavy a lump *feels*, the punch stops growing at about two wrecks and there's no reason to hold on for a third. **That rule is what makes greed work. Don't tidy it away.**
+
+**A [strange thing](strange.md) can be the middle,** and then the whole lump does what it wants. That's the only exception to anything on this page.
+
 **A paid load can be the middle of one.** Wrecks stick to it like anything else. When you let go, the wrecks fly and the
 load stays a load.
 
@@ -92,6 +97,11 @@ there, ready to be picked up. That one line is what stops a lump of eight from p
 | [Eunomia](eunomia.md) | A heavy one into a liner's nose starts the row. What's left sinks into the fog and stands on end |
 | [Veil](veil.md) | On the crest it gets to the far side before you |
 | [Kepler](kepler.md) | Letting it go shoves you the other way. The heavier it is, the further you go |
+| [The catchers](rhea.md) | A hot bale sticks like a wreck does, and doesn't let go of anybody |
+| [The post office](proteus.md) | It goes round the hole at the same speed as a parcel would. Weight doesn't count here |
+| [The long pull](haumea.md) | It goes over the edge, and something down there has eight ships it didn't have before |
+| [The chimes](phoebe.md) | Each crystal it hits keeps the blow and gives it back four seconds later |
+| [The flock](orcus.md) | They carry it off one ship at a time and put it in rows |
 | [The weighbridge](dione.md) | Needs 280 to tip. A lump counts as one thing, so five Reavers will do it |
 | [The moon at the end](story.md) | It isn't a lump. Nothing sticks to it, and it's never lost |
 

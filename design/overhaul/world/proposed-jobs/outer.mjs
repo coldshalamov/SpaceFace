@@ -152,10 +152,10 @@ export const rows = [
     player: 'Take a piece out of its row and the machine comes, gets hold of it and pulls. It is stronger than you. Let go while it leans and it goes over backwards.',
     design: [
       `Page: ${page('orcus')}.`,
-      '1. Replace the seven-rock flock with four rows of six at the table positions. Each piece has a colour and a home spot.',
+      '1. Replace the seven-rock flock with three rows of six and a yellow row of five at the table positions. The empty square at the end of the yellow row is SIM-ORCUS-FETCH. Each piece has a colour and a home spot.',
       '2. A piece more than 40 from home for 2 s is missing. The machine leaves its round, comes at 110, takes hold and pulls harder than any ship.',
       '3. If the player holds on for 4 s, put a pull on the player\'s ship that draws loose bodies from 300 (the same effect PLAY-RELIC-CROOK gives the player).',
-      '4. If the pilot lets go while the line is tight, the machine tumbles back for two seconds with the piece, then walks it home at 40. It never picks up anything but its own twenty-four and the piece from the odd spot.',
+      '4. If the pilot lets go while the line is tight, the machine tumbles back for two seconds with the piece, then walks it home at 40. It never picks up anything but its own twenty-three, the piece from the odd spot, and whatever is filed in the square.',
       '5. The odd spot at (-140, -40) is satisfied by any body at all resting within 20 of it.',
       '6. Take the radiation out of the middle of the sector row. Delete the spoken lines.',
     ],

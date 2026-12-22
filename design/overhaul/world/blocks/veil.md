@@ -59,7 +59,7 @@ into the wave go nowhere. So it's bumping, bouncing a rock off them, and cutting
 falls in the rough is out till the next wave. Put them off three times and they break away hurt.
 
 **The old piece** is behind the shut gate's clamp, and it only wakes once you've been to [Ashfall](ashfall.md). Two bombs
-will open it. So will one heavy rock let go on the crest at the right moment.
+will open it. So will one heavy rock let go on the crest at the right moment. Your ship could never throw that rock. The star can, and it doesn't care what it weighs.
 
 ## From above, and behind your ship
 

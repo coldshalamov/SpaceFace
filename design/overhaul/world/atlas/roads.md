@@ -34,7 +34,7 @@ The direct gate to Eunomia is a **proposed addition** at (−1944, 3887) with a 
 
 **Upper row.** Customs added a pristine white canopy over an older weighbridge. A yellow counterweight still punches through the replacement roof every time a barge lands. The surveyor has thoughtfully painted the shape of the hole around the next patch.
 
-One gate to Tethys. At the exchange a clerk's tug unloads ballast. From above read scoop, beam and deck together. Ease the 300-mass dead barge onto the annulus to pass the 280 threshold. Dive to the raised chain to lift the old piece from −50. Or hit at 45 or faster with yourself on the scoop and get thrown back toward the gate. Keep the launch corridor clear of queues and give the bystanders a side berth. A pilot who misses can pull the barge off and try again.
+One gate to Tethys. At the exchange a clerk's tug unloads ballast. From above read scoop, beam and deck together. **Bowl the 300-mass dead barge.** No starter ship can swing it. Get behind it, pull straight for four or five seconds and let go in time, and it coasts onto the annulus by itself and trips the 280 threshold. The marks down the road are how far other people let go from. Dive to the raised chain to lift the old piece from −50. Or hit at 45 or faster with yourself on the scoop and get thrown back toward the gate. Keep the launch corridor clear of queues and give the bystanders a side berth. A pilot who misses can pull the barge off and try again.
 
 Return with an oversize delivery. The toll desk pays by weight. A backhaul trader buys speed, so the best run weighs the outbound load and fires the inbound one in a single movement. Watch for someone loading the wrong end on purpose.
 

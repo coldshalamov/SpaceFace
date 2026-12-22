@@ -103,6 +103,9 @@ hold on to it.
 Anywhere else, it rolls back to Helios and waits in the yard. None of the three is final until you've flown 1,500 away, so you
 can always grab it again.
 
+**And every [heartstone](strange.md) goes home.** If you let the moon settle in the gap, every stone anybody ever sold comes loose at once: out of shop windows, off the bows of haulers, through walls, one off your own rock if you kept it. You fly
+back the way you came against a slow rain of black stones all going the other way. You put some of those there. Nobody says anything about it.
+
 ### When people do it in another order
 
 | What if | What happens |

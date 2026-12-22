@@ -99,6 +99,10 @@ gone.
 and your ship are really doing, so no two swings look the same. It never closes into a ring, because rings belong to the mark, and it never crosses in front of an
 enemy's warning.
 
+**What each hand is for,** place by place, is [written down](../atlas/research.md#two-hands). The short version: your ship makes the throw and the swarm makes the choice. Load with one, decide with the other. Some places should give one of them a rest.
+
+**On a quiet road it plays.** Stroke the thing you're towing with it and [the thing spins](open-space.md). It's the first trick you'll learn together that isn't any use, until it is.
+
 ### What it does for you
 
 Everything a cursor does, and then things a cursor can't. This is where *almost two minded* gets into your hands: your ship's doing one thing and it's

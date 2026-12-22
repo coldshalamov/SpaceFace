@@ -36,6 +36,8 @@ first.
   picture, build that picture. Don't tidy it into something safer.
 - **We put a lock on the totem.** The owner said tether it and go. We wrote that it only wakes when you're in enough trouble. It read like good
   balance, and it turned the best toy in the room into one that's usually switched off.
+- **We wrote throws nobody could throw.** Pages had you swinging boulders and barges. Then we weighed them: your first ship can't sling anything over about 100. [Look it up](atlas/research.md#what-a-throw-really-does) before you write "swing it".
+- **We built twenty-five separate rides.** Every place had its own trick and none of them ever met. [Now a few of them travel](blocks/strange.md).
 - **We forgot the view from behind the ship.** The world is laid out for both views, and each has things the other can't do.
 
 The first two are the same mistake: reaching for what's easy to write down over what's good to play.

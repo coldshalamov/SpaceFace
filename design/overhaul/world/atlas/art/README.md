@@ -14,7 +14,201 @@ To reproduce a board, join the specified common direction, optional flight note 
 
 > All vessels are unmistakably flying, winged or finned orbital spaceships with visible vectored jets in vacuum, NO wheels, cars, roads or watercraft. Frame the tug fairly small. Avoid generic glowing circles.
 
+## Moments of play, second pass
+
+The first sheets below show what each place looks like. These sixteen show **what a player is doing in it**, one scene to a picture, and where a page has one it goes first. Painted on 22 December with the Codex image tool from one reference picture of the tug. "Look at" is what to take from it. "Ignore" is where the painting is wrong and the page is right.
+
+**Every prompt starts with:**
+
+> Landscape 16:9 concept painting for an original physics space game, looks like a finished in-engine frame: solid scuffed hard-surface game models, clear silhouettes, restrained palette, one strong focal point, one single full-bleed scene. No panels, no text, no letters, no UI, no logos, no watermark. No fantasy, no steampunk. The player's ship is the small chipped orange work tug from the attached reference (same ship, one only). The Rope is ONE very thin glass-blue line from the tug's nose, turning red only where it strains. Enemy ships are small dark junk-built craft with thin hot red edges.
+
+**Then a camera.** From above:
+
+> Camera: high overhead game view looking almost straight down with a slight tilt; the tug is small in frame so the whole situation reads.
+
+Or from behind:
+
+> Camera: third-person, just behind and above the tug.
+
+### [Letting go](letgo.webp)
+
+**Look at:** The picture of the whole game. If a build ever looks like this, it is working. **Ignore:** The lump is painted a little bigger than eight aboard really is.
+
+<details>
+<summary>Prompt, camera from above</summary>
+
+> The core moment of the game. A crowd of about sixty small dark enemy ships with hot red edges fills the frame like one dense shoal. The orange tug at lower left has just let go of a lump: eight crumpled wrecks jammed together round a crate, as big as four tugs. The lump has torn one clean wide lane right through the shoal and is bursting out of the far side, ships tumbling away from the lane on both sides, parting like water, a few already broken. The Rope hangs slack and short from the tug. Dark riveted foundry floor lit by a few neon strips. Huge weight, huge release, easy to read at a glance.
+
+</details>
+
+### [Down through the roof at Helios](helios-dive.webp)
+
+**Look at:** What a dive has to feel like, and why climbing at 32 a second is not enough. **Ignore:** The hole is painted smaller than the 560-wide road.
+
+<details>
+<summary>Prompt, camera from behind</summary>
+
+> Nose down, almost vertical dive. The orange tug plunges through a square hole in a city roof with a refrigerator-sized crate on its Rope falling ahead of it. Below, through the hole, layer under layer: a warm yellow-lit market street far beneath with awnings, stalls, tiny people looking up, cables and laundry strung across, then another street below that. Edges of the hole rush past the wings close on both sides. Hard white daylight above, warm lamp light below. Vertigo, speed, delight, a dense lived-in place.
+
+</details>
+
+### [The boot](boot.webp)
+
+**Look at:** Comedy timing: the tug never meant to. **Ignore:** The iron is painted far too big. It is 28 across, a bit bigger than the tug.
+
+<details>
+<summary>Prompt, camera from behind</summary>
+
+> Comedy. The tug has a great ugly yellow iron police clamp the size of itself locked on its tail by a short thick steel chain, dragging. The tug is in the middle of a hard spin, and the yellow iron has swung round on its chain and is smashing straight through the side of a smart white-and-blue police cutter, whose panels burst off. Another police cutter backs away. Hard daylight above dense city roofs with laundry and billboards without lettering. Physical, slapstick, weighty.
+
+</details>
+
+### [The cork](cork.webp)
+
+**Look at:** Everybody waiting, and you. **Ignore:** People stand on the deck. In play they are lit windows and lamps.
+
+<details>
+<summary>Prompt, camera from behind</summary>
+
+> Comedy. At the lit mouth of a big station docking bay the small orange tug has gone in fine, but the enormous knot of ten crumpled wrecks it is dragging on its Rope is far too big and has jammed solid in the doorway like a cork in a bottle, plugging it completely. Seen from inside the bay looking out: the tug in front straining on a red-hot tight Rope, the wreck ball wedged in the bright doorway behind, slivers of light round it, and through the slivers a queue of waiting freighters with their lamps on. Dock workers in the bay stand with hands on hips. Warm sodium light.
+
+</details>
+
+### [The machine at Orcus going for its thing](orcus-fetch.webp)
+
+**Look at:** It is not angry. It goes in a straight line.
+
+<details>
+<summary>Prompt, camera from above</summary>
+
+> Flat grey empty space. At left, four dead straight rows of scrap, each row one colour: rust, white, black, yellow, with ONE empty lit slot where a piece is missing. A huge blunt old industrial herding machine, slab sided, tall as a building, with two padded arms, is ploughing in a straight line from the rows to the right, straight through a gang of eight small enemy ships that tumble aside like skittles, toward one crumpled wreck lying beyond them. The orange tug is off to the side with its Rope just released, having thrown that wreck there on purpose. A straight dust furrow shows the machine's path. Deadpan comedy, enormous patience against panic.
+
+</details>
+
+### [Moving the lamps at Sedna](sedna-lamps.webp)
+
+**Look at:** How little light the road needs.
+
+<details>
+<summary>Prompt, camera from above</summary>
+
+> Very wide. Almost total darkness. A long line of small orange lamp posts makes a glowing road across the black, and a convoy of five fat little freighters follows it nose to tail with weak headlights. Half way along, the line of lamps has been bent sharply off the true road, and the last lamp is being towed by the orange tug on its Rope into place, leading the convoy toward a cluster of jagged black rocks barely caught in the light. Behind, bare unlit poles show faintly where the real road used to go straight on. Quiet menace, beautiful, wicked.
+
+</details>
+
+### [The chimes giving it back](phoebe-chimes.webp)
+
+**Look at:** The order: fuller, fuller, gone. From above it is a fuse. **Ignore:** First try had shock rings and a camera nobody has. This is the second.
+
+<details>
+<summary>Prompt, camera from above</summary>
+
+> Black space. A straight avenue runs from lower left to upper right between two staggered rows of tall pale blue-white crystals, about ten each side. The orange tug has already flown the avenue and is leaving at upper right with its engines lit. Behind it the crystals are going off in sequence: the nearest ones to the tug still only glowing fuller and fuller, the middle ones bursting with a short flat fan of white light straight across the avenue into the crystal opposite, zigzagging down the road from side to side. Eight small red-edged pursuing ships in the avenue are being knocked sideways by these blasts into each other and into the crystals. No rings, no circles, no trails in front of the tug. Icy, musical, like a chain of dominoes made of light.
+
+</details>
+
+### [The drift past the last buoy](eris-drift.webp)
+
+**Look at:** Loneliness, and one thing too good to leave.
+
+<details>
+<summary>Prompt, camera from above</summary>
+
+> Thin grey fog on the left fading to total empty black on the right, divided by a last small white blinking buoy. In the black, a slow endless procession of lost cargo glides past in one direction, evenly lit by a far yellow lamp: a container, a piano-sized engine block, a whole bus-sized hab module, a cracked fuel ball. The orange tug has its Rope on the biggest one, a hab module ten times its size, and is being pulled along with it away from the buoy, engines burning uselessly the other way, line glowing red. Lonely, greedy, silent.
+
+</details>
+
+### [Catching at Rhea](rhea-catch.webp)
+
+**Look at:** One bright dot everybody wants, and a wall with washing on it. **Ignore:** The chimney is painted as a building. It is only a pipe mouth.
+
+<details>
+<summary>Prompt, camera from behind</summary>
+
+> A colossal slab-sided foundry with one square chimney spits a glowing orange-hot cube bale of crushed scrap in a high arc across black space. The orange tug races underneath the falling arc, Rope just catching the hot bale in mid air, the line whipping tight. Three other work tugs race for the same bale. In the distance a half built town wall made entirely of the same cooled dark cubes, neatly stacked, with lit windows and people's washing hung on it. Embers trail from the bale. Grimy industrial, sport and work at once.
+
+</details>
+
+### [The post office at Proteus](proteus-post.webp)
+
+**Look at:** Bells you could name, and a long slow curve. **Ignore:** Violet dust shows the path here. In play nothing draws it for you.
+
+<details>
+<summary>Prompt, camera from above</summary>
+
+> A large round gravity well: a dark lens in the middle that visibly bends starlight, dust circling it in thin curved streaks. Around it at a distance stand six big open brass-coloured bell mouths of riveted plate, like giant loudspeaker horns on girder legs, each with one lamp. A long heavy cargo container, far bigger than the orange tug, has just been let go by the tug and its path curves round the dark middle in one long elegant sweep, shown by a faint trail of dust, about to drop into the mouth of the bell on the far side. Two other parcels are already going round on their own curves. Violet and gold light. Precise, graceful, playful, like a trick shot.
+
+</details>
+
+### [The long pull at Haumea](haumea-pull.webp)
+
+**Look at:** Two crates, one bow. Funny, then not. **Ignore:** Second version. The first had the line going up into the sky.
+
+<details>
+<summary>Prompt, camera from behind</summary>
+
+> The tug sits on dirty grey-blue ice at the lip of a colossal black crack and hauls BACKWARD, nose toward the crack, engines burning. Its one Rope runs over the broken lip and slants DOWN into the dark. Just clearing the lip on the end of that Rope come TWO battered cargo crates lashed together by the same blue line in one neat bow: the upper one yellow and dry, the lower one older, frosted and dripping. Nothing comes from above, there is no line going up into the sky. A second length of the same blue line hangs from under the lower crate, taut, straight down into the black, as if something is still holding it. Far below, one large slow pale glow. On the left lip three little tin fishing huts on stilts with hand winches, two windows already dark, one warm yellow. Mood: funny for one second, then very wrong. No creature shown.
+
+</details>
+
+### [A stone going home](pallas-home.webp)
+
+**Look at:** The straight lane cut through a column.
+
+<details>
+<summary>Prompt, camera from above</summary>
+
+> Lilac dusk. One heavy black standing-stone shaped boulder, thin gold-lit edge, is flying home in a dead straight line through a column of ten small thin yellow-and-black scrapper ships with hot red edges, knocking them spinning left and right along the whole length of the column, wrecks and sparks marking the straight lane it cut. At the top far away is part of a huge slow ring of the same black stones with one empty gap waiting for it, exactly in line. At the bottom the small orange tug, Rope just released, has let go of the stone from behind them. Strong diagonal composition.
+
+</details>
+
+### [A gate coming down at Vesta](vesta-gate.webp)
+
+**Look at:** Black, one white line, no orange anywhere but the ship.
+
+<details>
+<summary>Prompt, camera from behind</summary>
+
+> Flying flat out down a dead straight trench cut in black slag, seen from low behind the tug. A narrow river of pure WHITE-hot metal runs down the middle of the trench floor, the only light in the picture, reflecting up on black walls crammed with pipes and ledges blurring past. Just ahead a colossal black steel slab gate is slamming down across the trench between two fat posts, already two thirds shut, a bright white gap under it, and the tug is aimed at the gap. A small red-edged ramming ship beside it has been shoved into the white metal and is going under with a spray of sparks. No orange lava, no red glow, no volcano: only black, white and the orange tug. Speed, claustrophobia, near miss.
+
+</details>
+
+### [A post growing on a train](seed-train.webp)
+
+**Look at:** What strange cargo is for: one place's trick in another place.
+
+<details>
+<summary>Prompt, camera from above</summary>
+
+> A long mustard-yellow freight train on a curved orbital rail above huge soft mustard cloud bands. On the roof of a middle wagon a thick bark-covered post, dark and gnarled with pale roots gripping the wagon's steel roof, has just grown. The orange tug is swinging round that post on its taut blue Rope in a wide fast arc, a crumpled wreck of a pirate already flying off ahead of the train, three small red-edged raiders scattering. People lean out of wagon windows. The strange object from one place used somewhere it does not belong. Low sun, long shadows, bright, exuberant.
+
+</details>
+
+### [The Foundry's wheel](foundry-wheel.webp)
+
+**Look at:** The floor moves. The posts do not. Everyone loose is on their way to one.
+
+<details>
+<summary>Prompt, camera from above</summary>
+
+> A colossal circular steel factory floor that is itself a slowly turning wheel, seen from above, with spokes and rivets, a white-hot furnace hub at one side of the frame. Fixed black posts hang down from the roof and stand perfectly still while the floor slides past beneath them, leaving bright scraped arcs in the steel. The orange tug holds on to one post by its taut blue Rope. A crowd of about thirty small red-edged ships is being carried past it by the moving floor in a curved stream, and those that have been knocked loose are smashing one after another into the next fixed post and into the outer wall. Dull red and soot, one white hub. Powerful sense of rotation.
+
+</details>
+
+### [The shove at Lagrange](lagrange-shove.webp)
+
+**Look at:** Everybody else is leaving and you are not. **Ignore:** The front is painted as a full circle because it really is one. Nothing else in the room should be.
+
+<details>
+<summary>Prompt, camera from above</summary>
+
+> The instant of the shove. At left a small brilliant violet-gold core inside a complete ring of twelve light segments. A visible pressure wave has just left it and about forty small red-edged enemy ships are all being thrown outward at once, in every direction, tumbling, the first ones already flattening against a surrounding wall of broken warship plate. The orange tug alone holds still, stretched straight out on its taut blue Rope hooked to a fixed steel post while everyone else flies past it. Violet light, gold edges, enormous radial composition.
+
+</details>
+
 ## Sheets
+
+Where one of these disagrees with a picture above, the one above is newer. The panels for Orcus, Phoebe, Eris, Sedna, Rhea, Proteus and Haumea show the earlier ideas for those places. Use them for material and light, not for what happens.
 
 ### [The alien, lock and line](bond.webp)
 

@@ -27,8 +27,10 @@ they don't talk about it much.
 |---|---|---|---|---|---|
 | The rift | path -1500, 900 > -600, 380 > 0, 180 > 900, 60 > 1600, -350 | -900 to 0 | 240 x 240 | takes it | Down. You can fly into it |
 | The ice | 0, 200 | -30 | r 2400 | scenery | Flat. Towing marks in it going away from the edge, all of them straight |
-| Stakes | path -1300, 640 > -520, 210 > 40, 10 > 880, -110 | 0 | r 12 | won't move | Seven along the north edge, each with a line down. Three are nobody's |
-| The rings | line -1240, 600 to 860, -100, 7 of them | 0 | r 8 | throw it | Rope the ring, not the line, and fly away from the edge |
+| Stakes, west end | line -1300, 620 to -560, 215, 4 of them | 0 | r 12 | won't move | Along the north edge, each with a line down. Two of these are nobody's |
+| Stakes, east end | line 40, 10 to 880, -110, 3 of them | 0 | r 12 | won't move | The same. One's nobody's |
+| The rings, west | line -1322, 580 to -582, 175, 4 of them | 0 | r 8 | throw it | One by each stake, back from the edge. Rope the ring, not the line, and fly away from the edge |
+| The rings, east | line 35, -35 to 875, -155, 3 of them | 0 | r 8 | throw it | The same |
 | Huts | line -700, 60 to 500, -330, 4 of them | 0 | 40 x 30 | building | A lamp in each. They're a warning |
 | The bait heap | 200, -260 | 0 | r 50 | building | Scrap, stones, old lamps. What you send down matters |
 | Rift Observatory (built) | 420, -780 | 0 | r 90 | building | The dock. Buys what you pull up. Asks no questions, writes everything down |
@@ -117,7 +119,7 @@ dark, with the sound on: do you fly down?
 |---|---|---|
 | CONTENT-HAUMEA-LONG-PULL | new | Lines that gather weight over time, and a load that keeps coming when it's up |
 | CONTENT-HAUMEA-DOWN | new | Flying into the rift, the lines, the knot. After PLAY-CLIMB-WITH-THE-NOSE |
-| CONTENT-DARK-LINES | use | The tap in the line is made there |
+| CONTENT-DARK-LINES | new | The tap in the line is made there |
 
 ## Still open
 

@@ -77,7 +77,7 @@ place both work. Everything here follows from the two rules meeting.
 | | A train at [Tethys](tethys.md) | The trench at [Vesta](vesta.md) | The lane at [Io](io.md) | [The free-for-all](hyperion.md) | [Your rock](your-rock.md) |
 |---|---|---|---|---|---|
 | **Heartstone** | Thrown on the roof, it drags the last car off at the points | Races the gates down for you, pulling | Goes through both fleets in a straight line, with their shells behind it | Roped to the ore rock, it's one more hauler, and it never lets go | A tame one on a post is a door that hits people |
-| **Post seed** | **Rooted on the roof, it's a post doing ninety.** Swing off that | A new turn in the longest straight | Grows on a warship. Now you go round with it | Wins you a fin where you want one | The wall you move every day |
+| **Post seed** | **Rooted on the roof, it's a post doing 85.** Swing off that | A new turn in the longest straight | Grows on a warship. Now you go round with it | Wins you a fin where you want one | The wall you move every day |
 | **Flare drum** | The guard cars shoot their own train | Nobody has guns. It's just pretty | Sixty guns. One drum. Stand well back | Stewards have guns, and they're very embarrassed | Raiders shoot the wrong thing for four seconds |
 | **Gulper** | Swallows the thief on the roof and posts them down the line | Spits whoever it's got under a gate | Brings somebody out through the hole you can't fit through | Eats the winner. They come out ahead of the rock | Gets fat on raiders |
 | **Dead shim** | Nothing. It runs on rails | Rammers lose their engines over the metal | The lane goes quiet, and everyone in it's still sliding | **Six Ropes, no engines.** Whoever had most speed wins | A gate that works by not working |

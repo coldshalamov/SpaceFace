@@ -84,6 +84,11 @@ the floor is black glass with other people's losses in it. Yours is on top.
 **An hour later** you wait for the bell on purpose. You hold twelve of them on one bank with a Pull, put a lump
 through the middle, and use a gate as the back wall.
 
+**Bring something.** A [post seed](strange.md) in the long straight gives you a turn where there wasn't one, so the pack goes past and *you're* behind *them*. A [dead shim](strange.md) held
+out over the metal puts twelve engines out at once. It puts yours out too. Be going fast enough first.
+
+![A slab coming down across a trench with one white line of metal in it](../atlas/art/vesta-gate.webp)
+
 ## From above, and behind your ship
 
 - **From above:** The banks and the metal, side by side, which is what a shove needs.

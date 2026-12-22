@@ -30,8 +30,12 @@ one side and it comes out on another. That's the whole service. It's run by the 
 | The sorting deck | -880, -1200 | 0 | 160 x 90 | building | Where you pick up. A lamp on it shows which bell |
 | Slow bells | line -1850, -940 to -1850, -1460, 2 of them | 0 | r 60 | takes it | Almost opposite the deck, one each way round. Let go gently and it's one of these |
 | Far bell | -1920, -1200 | 0 | r 60 | takes it | Straight across. Needs some speed |
-| Quick bells | path -1140, -750 > -1660, -750 > -1400, -1720 | 0 | r 60 | takes it | Three more, nearer round. These you have to throw at |
-| Legs of the bells | ring 610 round -1400, -1200, 6 of them | 0 | r 14 | won't move | One behind each bell. Swing off them |
+| Quick bells | line -1140, -750 to -1660, -750, 2 of them | 0 | r 60 | takes it | Nearer round. These you have to throw at |
+| Third quick bell | -1400, -1720 | 0 | r 60 | takes it | The same, on the other side |
+| Slow bells' legs | line -1932, -893 to -1932, -1507, 2 of them | 0 | r 14 | won't move | Behind each bell there's a leg. Swing off them |
+| Far bell's leg | -2015, -1200 | 0 | r 14 | won't move | Same |
+| Quick bells' legs | line -1093, -668 to -1707, -668, 2 of them | 0 | r 14 | won't move | Same |
+| The last leg | -1400, -1815 | 0 | r 14 | won't move | Same |
 | Lost mail | ring 330 round -1400, -1200, 14 of them | 0 | r 12 | throw it | Going round for years. Nobody's coming |
 | Skimmers | ring 700 round -1400, -1200, 4 of them | 0 | r 9 | people | Thieves who hang about outside and take things halfway |
 | Proteus Den (built) | -640, 520 | 0 | r 80 | building | The dock, and the front counter |

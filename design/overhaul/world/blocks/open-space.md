@@ -167,6 +167,8 @@ And one line on the end of it: leave somebody alone with a crate and four thousa
 
 | Job | What to do with it | Why |
 |---|---|---|
+| SIM-GATES-COME-CLOSER | new | The one fix for an empty chart that costs almost nothing. [The table](../atlas/research.md#the-empty-road) says where each goes |
+| PLAY-SPIN-YOUR-LOAD | new | Something for your hands, and it carries through F |
 | FX-BELOW-THE-ROAD | new | Planet, ring and sunrise under one road |
 | PLAY-METEOR-RIDERS | new | The shower, three big ones you can Rope, and the first trip that always has them |
 | FX-SOARING-SKY | new | The same sights from behind the ship: the arch, the sun ahead, the shower all round, and the view that opens as you go |

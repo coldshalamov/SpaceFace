@@ -78,6 +78,11 @@ home up the chimney.
 **An hour later** you know the timetable. You swing off a car so you leave faster than it was going. You put a rock on
 the rails because you know who'll be on them in forty seconds.
 
+**Much later** you turn up with a [post seed](strange.md) and leave it on a wagon roof. It roots. Now there's a post doing 85, it's yours for a minute, and you
+swing off it with the train's speed under you. That's the fastest you'll ever go up here, and nobody told you it was possible.
+
+![A post growing on the roof of a moving train, with a tug swinging off it](../atlas/art/seed-train.webp)
+
 ## From above, and behind your ship
 
 - **From above:** Both tracks at once, for the hop, the crowd, and knowing what's on the rails in forty seconds.
@@ -98,7 +103,7 @@ the storm. One rule is enough.
 
 **Knocking a car off.** A lump, a bomb or anything of 36 or more hitting at 60 pushes a car off sideways. Boarders and
 bullets don't. It carries on at the train's speed for about three seconds, through whoever's there, spills one
-container, and lies loose. It weighs 450, so you can throw it. The others keep to their own places, so the train goes
+container, and lies loose. It weighs 450, so you can't throw it. **You don't have to. It was already doing 85.** The railway throws the heavy things here and you pick the moment. The others keep to their own places, so the train goes
 on with a hole in it one car long, wide enough to fly through. The yard crew puts the car back after a hundred
 seconds, as it does today in the switchyard.
 

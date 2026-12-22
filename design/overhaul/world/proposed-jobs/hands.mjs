@@ -171,7 +171,7 @@ Read ${page('pointer')}, "What it is" first, then "How it works". It is a creatu
     player: 'Ore is dead weight, plate swings late and stops shots, and a string of food pods snakes about and bursts on people.',
     design: `Read ${page('loads')}. Three loads first: ore, plate, food pods. Ice comes with SIM-SHOAL-MELT, and hull sections and guns with their places.
 1. src/data/towedLoads.js: one row for each load with weight, size, shape, what it is made of in the shops, and its one weakness.
-2. Ore: r 18, 120. Plate: 96 x 64 and six thick, 60, a real flat box that shots stop on, with more drag side on. Pods: four of r 8 and 15 on one line, and one bursts when it hits anything at 45 or faster and slows a ship it hits for 240 ticks.
+2. Ore: r 16, 60. It was 120, and measured on a starter ship 120 leaves a swing at 45, which hurts nobody. Plate: 96 x 64 and six thick, 60, a real flat box that shots stop on, with more drag side on. Pods: four of r 8 and 15 on one line, and one bursts when it hits anything at 45 or faster and slows a ship it hits for 240 ticks.
 3. A paid load carries one white lamp. It loses value with damage and never goes under half. It is never planted, sent home or removed by a place.
 4. Let go of it slower than 40 over the right dock and the job pays and the game saves.
 5. Real bodies, moved only by physics. The hold and its grid of slots stay exactly as they are.`,

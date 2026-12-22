@@ -36,24 +36,40 @@ The second column names existing **data references** from the [sector cards](../
 | [Ashfall Reach](crossings.md#ashfall-reach) | `place_ash_pin`, Burn Lamp, Vault Maw | **New** cut shell, wheel sector with replaceable strut and a square keyed cradle. Reuse the lower half as the empty bowl. |
 | [Nyx March](crossings.md#nyx-march) | `place_worklight_tower`, `place_dead_hulk` | **Kit** six bolt-on stilt kitchens and unlit knife-wing. Dust trails need a true endpoint and fading height, including in chase. |
 | [Kepler Scar](crossings.md#kepler-scar) | `place_aftermath_wreck_liner_bow_authored_down`, Scar Bazaar | **Kit** slate ribs, worn drum, striped posts. **New** slack catch net that visibly takes load and draws it to the counter. |
-| [Orcus Shadow](roads.md#orcus-shadow) | `place_orcus_signal_plinth`, scrap families | **New** asymmetric shepherd with two folding arms, cable guide and a gauge shaped like the missing plate. Distinguish four rows by cut-outs too. |
-| [Rhea Cinder](swarm.md#rhea-cinder-and-the-foundry) | `place_rhea_slag_hauler`, `place_tally_post` | **Kit** hood from a wreck flange, pivoting brake shoe and a run of roof seams. Reuse the receiving press in the pit. |
-| [Haumea Rift](swarm.md#haumea-rift-and-cryo) | `place_haumea_fracture_mouth`, Rift Observatory | **Kit** antenna rib, orange probe collars, snagged and unreeled states. **New** underside of the fissure if the existing shell has no interior. |
-| [Eris Margin](roads.md#eris-margin) | `place_comms_array`, `place_nav_buoy` | **Kit** one plain buoy, unpowered sister hull and a second copy of the coil cradle with your ship's old paint beneath it. |
-| [Phoebe Echo](roads.md#phoebe-echo) | `place_phoebe_shard_sphere` | **Kit** three faceted strikes at different heights, repeated in staggered order with a luminous struck face. Keep the silent shard visibly chipped. |
+| [Orcus Shadow](roads.md#orcus-shadow) | `place_orcus_signal_plinth`, scrap families | **New** asymmetric shepherd with two folding arms, cable guide and a gauge shaped like the missing plate. It *carries* things now, so the arms need an open and a holding pose. Four row stands with cut-outs, and one empty stand that's plainly waiting. |
+| [Rhea Cinder](swarm.md#rhea-cinder-and-the-foundry) | `place_rhea_slag_hauler`, `place_tally_post` | **New** the flue: one black pipe mouth, 240 across, that coughs. **Kit** one bale, r 13, in three heat states (white, orange, grey) that stacks flat on itself, since the whole town wall is that one model instanced. Catchers are existing tugs with a scorched mitt on the winch. |
+| [Haumea Rift](swarm.md#haumea-rift-and-cryo) | `place_haumea_fracture_mouth`, Rift Observatory | **New** the lip: a run of ash cliff edge that reads as a drop from straight above, with rope grooves worn in it. **Kit** a stake with a winch drum and a bell, a hut with one window, a knot. The knot matters more than anything else here: tied by hand, not one of yours, and readable at 40 units. Never model what tied it. |
+| [Eris Margin](roads.md#eris-margin) | `place_comms_array`, `place_nav_buoy`, any cargo model that already exists | **Reuse** thirty drifting pieces of other people's cargo, dressed only by frost and a spin. **Kit** one plain buoy, unpowered sister hull and a second copy of the coil cradle with your ship's old paint beneath it. |
+| [Phoebe Echo](roads.md#phoebe-echo) | `place_phoebe_shard_sphere` | **Kit** three faceted strikes at different heights. Each needs a fill level you can read from above, since it's a four-second fuse: dim, half, brim, spent. The burst is a flat fan toward the crystal opposite, and never a ring. |
 | [Nereid Shoal](crossings.md#nereid-shoal) | Nereid Waystation, `place_dead_hulk` | **New** reversible house with roof and furnished underside. One working hinge and a corner with a missing tooth. **Kit** eight domestic tells and a street socket. |
-| [Proteus Well](swarm.md#proteus-well-and-lagrange) | `place_proteus_funnel`, `place_cold_locker` | **Kit** three-bar rescue pod, boom claw, peel-away flange and lower catch shelf. Reuse the yellow crane at Helios. |
+| [Proteus Well](swarm.md#proteus-well-and-lagrange) | `place_proteus_funnel`, `place_cold_locker` | **New** one brass bell mouth, r 60, on a gantry arm, with a clapper that moves when something goes in. Used six times, told apart by dents. **Kit** parcel nets and a skimmer: an existing thief hull with a long thin hook. |
 | [Triton Wake](roads.md#triton-wake) | `place_triton_aperture_monolith`, `place_sensor_mast` | **Kit** groove cross-section, two banks, tooth and recovery pocket. Telegraph actual fast ice by aligned gouges. |
 | [Eunomia Gulf](crossings.md#eunomia-gulf) | Gulf Hulk, `place_hush_gap`, liner kit | **New** hinged tail and detachable occupied compartment. **Kit** long hull sections, projected fall shadow, low red trade lamp. |
-| [Sedna Dark](roads.md#sedna-dark) | `place_sedna_ringworld_arc`, road keeper | **Kit** empty and full sockets, sling hook, lamp basket, folded return convoy. Distinct broken and unlit silhouettes. |
+| [Sedna Dark](roads.md#sedna-dark) | `place_sedna_ringworld_arc`, road keeper | **Kit** one lamp that's a load: post foot, cage, handle, lit and dead. It goes in a socket or hangs on a Rope with its light swinging. Its pool of light has to be real, because a convoy steers by it. |
 | [Dione Lane](roads.md#dione-lane) | `place_customs_pylon`, weigh deck and pit | **New** linked scoop, pivot and chain drive. **Kit** patched canopy and weight-striped barge. |
 | [The Bolus](crossings.md#the-bolus) | Swallowed Rib, Last Manifest, muscle, harvest pegs | **Keep** the existing pieces. Inspect from behind before authoring back surfaces. Add a contracting side fold only if the chase route needs it. |
+
+## Strange cargo, first
+
+Seven small models, and they're the best value on this page: each is used in every sector. All seven have to be told apart as a silhouette at 24 pixels, on the end of a moving line, with colour off.
+
+| Piece | Size | What it looks like | Moving parts it needs |
+|---|---|---|---|
+| [Heartstone](../blocks/strange.md) | r 9 | A black polished lozenge with one curved, socket-shaped face | None. It *leans*: the face always turns toward Pallas |
+| Post seed | r 7, grows to r 14 by 60 tall | A knuckle of bark on four stubby roots | Roots trail, tuck, grip. The post is a second model that grows out of it in about a second |
+| Flare drum | r 8 | A dented oil drum with a pull ring | Cap blows off. Light and sparks are effects |
+| Gulper | r 11, fat r 16 | A leather bag that's mostly mouth | Chew, snap, bulge, spit. The only one with a rig |
+| Loud crystal | r 9 | Three blue-white blades in a clamp | Four brightness steps |
+| Dead shim | r 7 | A flat black wedge with a notch, and nothing on it | None. Everybody *else's* lamps flicker |
+| Dust sack | r 10 | A tied cloth sack, leaking | Bursts into the dust effect Nyx already needs |
+
+**[The boot](../blocks/boot.md)** is an eighth: a yellow iron clamp with a tail light, r 12, that goes on any hull. Five damage steps, and at the fifth it's a loose lump of iron. **[Everybody's Ropes](../blocks/ropes.md)** need no models, only the thin plain line.
 
 ## The arena kit
 
 | Room | Reuse | Build for this room | Unit variants |
 |---|---|---|---|
-| Foundry | Present banks, furnaces, gates, loose freight, shop and press heads | Breakaway floor cassette, carrying lip, pour channel, revolving wheel spoke and matching socket on the lower floor | Charger noses show a bare back. Bombers carry a visible belly. Mark the Regent's five plates and two machine strike arcs. |
+| Foundry | Present banks, furnaces, gates, loose freight, shop and press heads. **Add early:** a bolted grating, 90 across, lit from below, and roof-hung stop posts for the wheel | Breakaway floor cassette, carrying lip, pour channel, revolving wheel spoke and matching socket on the lower floor | Charger noses show a bare back. Bombers carry a visible belly. Mark the Regent's five plates and two machine strike arcs. |
 | Lagrange | Existing ring, warship, jaw, Tidal Engine dressing | Twelve-segment inner lamp ring with growth collars, two actual holes in the wreck and a vane pair on a common axle | Give loose gun houses a traversing barrel. Keep an unmistakable silhouette on a braced ship. The returning Tide wears the player's debris. |
 | Cryo | Cold lanes, warm wrecks, Manifold Warden dressing | Reusable thin ice tile, bright safe edge, irregular black lip, trapped-hull block and rising deck | Ghosts write in frost. The Boiler's heat fins open on the warm pass. Ice uses a simplified copy of the trapped hull and never spawns a second paid enemy. |
 

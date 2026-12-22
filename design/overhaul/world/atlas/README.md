@@ -1,6 +1,6 @@
 # SpaceFace · flight atlas
 
-[World chart](../README.md) · [Two hands and two views](flight.md) · [How much fits](research.md) · [Powers and machines](tools.md) · [Model list](models.md) · [All 17 concept sheets](art/README.md) · [Build order](../../../../build_map.md#world-design-after-the-first-swing)
+[World chart](../README.md) · [Two hands and two views](flight.md) · [How much fits](research.md) · [Powers and machines](tools.md) · [Model list](models.md) · [All the concept art](art/README.md) · [Build order](../../../../build_map.md#world-design-after-the-first-swing)
 
 **You went to prison for moving things. Your first honest job is to move a crate. By the time you're done, you've stolen a moon.**
 
@@ -33,20 +33,23 @@ The first link opens a playable route, its concept sheet and a question to try i
 | [Kepler Scar](crossings.md#kepler-scar) | I crossed the canyon on thirteen posts with the engine out. | [Canyon](../blocks/kepler.md) |
 | [Veil Nebula](roads.md#veil-nebula) | I waited for the next wave just to ride it. | [Surf](../blocks/veil.md) |
 | [Triton Wake](roads.md#triton-wake) | My cargo beat me to the bend. | [Groove](../blocks/triton.md) |
-| [Dione Lane](roads.md#dione-lane) | I put myself in the scoop. | [Scale](../blocks/dione.md) |
-| [Orcus Shadow](roads.md#orcus-shadow) | A machine tried to put me back in the right row. | [Flock](../blocks/orcus.md) |
-| [Phoebe Echo](roads.md#phoebe-echo) | I played the road backwards. | [Chimes](../blocks/phoebe.md) |
-| [Eris Margin](roads.md#eris-margin) | I killed the engine. We were still moving. | [Buoys](../blocks/eris.md) |
-| [Sedna Dark](roads.md#sedna-dark) | On the way back, there was traffic. | [Lamp road](../blocks/sedna.md) |
-| [Rhea Cinder](swarm.md#rhea-cinder-and-the-foundry) | The losers built the roof over the winners. | [Foundry](../blocks/foundry.md) |
-| [Proteus Well](swarm.md#proteus-well-and-lagrange) | The rescue pod landed in the boom after I let go. | [Lagrange](../blocks/lagrange.md) |
-| [Haumea Rift](swarm.md#haumea-rift-and-cryo) | We fixed the listening line. Something underneath answered. | [Cryo](../blocks/cryo.md) |
+| [Dione Lane](roads.md#dione-lane) | I bowled a barge down the road and beat my own mark. | [Scale](../blocks/dione.md) |
+| [Orcus Shadow](roads.md#orcus-shadow) | I threw a pirate and a machine brought him back. | [Flock](../blocks/orcus.md) |
+| [Phoebe Echo](roads.md#phoebe-echo) | They shot the road at me. Four seconds later it shot back. | [Chimes](../blocks/phoebe.md) |
+| [Eris Margin](roads.md#eris-margin) | I threw away the best thing I ever found so I could get home. | [Buoys](../blocks/eris.md) |
+| [Sedna Dark](roads.md#sedna-dark) | I moved one lamp, and a whole convoy drove off the edge. | [Lamp road](../blocks/sedna.md) |
+| [Rhea Cinder](swarm.md#rhea-cinder-and-the-foundry) | I caught a red-hot bale with people cheering, and it's a wall now. | [Catchers](../blocks/rhea.md) · [Foundry](../blocks/foundry.md) |
+| [Proteus Well](swarm.md#proteus-well-and-lagrange) | I threw it the wrong way and it rang the right bell. | [Post office](../blocks/proteus.md) · [Lagrange](../blocks/lagrange.md) |
+| [Haumea Rift](swarm.md#haumea-rift-and-cryo) | I sent down one crate. Two came up, tied together. | [Long pull](../blocks/haumea.md) · [Cryo](../blocks/cryo.md) |
 
 **Swarm** has [a beat for each of 30 rounds in each of three rooms](swarm.md#round-by-round). The [open road](roads.md#between-gates) and [first claim](home.md#your-rock) are activities inside the chart. The three arena hosts are real Adventure sectors. Their entrances aren't extra interstellar gates.
 
 **Start a design review at [the field survey](research.md#field-survey).** In one generated Helios patch a turn took the Plow from zero local picks to eight. At Ceres it found three rocks beyond the reference frame and none inside. Both results change where a worker should demonstrate the tool.
 
 ## How one trip pays off another
+
+**The short answer is on your Rope.** [Seven strange things](../blocks/strange.md) do their home's trick wherever you take them, so hour nine is Tethys *with a post seed*. The rest is this:
+
 
 1. **Get attached.** Take 47-A work and find the coil in the dead hull. The first bond is playable even if you leave the story there. Use the Helios scale and Dione's discarded machinery to hint that mass changes around old pieces. Stay legal, fence a load or build a claim. Nobody needs a large ship to begin.
 2. **Learn the two views.** First overhead jobs, the Morrowglass rotor, then places with more than one solution. Compare the untouched Ceres pass with the shortcut you cut. A launcher, a gondola and a passing train teach three ways to borrow speed. A second run through the same gate should feel different when you know its timetable.
@@ -57,5 +60,5 @@ The first link opens a playable route, its concept sheet and a question to try i
 
 - **Owner direction.** Two characters in the hands, a literal pointer bonded to the ship, a glass-like Rope, deliberate smooth switching, and an Adventure world with meaningful vertical access. The aim point never trails. Particle movement is presentation.
 - **Design decisions for prototyping.** Independent right-stick aiming in both views. Free Adventure chase flight as the destination, a bounded underdeck first. Overhead holds the current layer. Keep scored crowds planar. The [flight page](flight.md) resolves the older marked-only, sink-from-above and chase-stick alternatives for these sketches. It leaves the old steering preset available.
-- **Production boundary.** The January swing decision, five uncoached strangers, the free ten and the paid rooms retain [their existing order](../../../../plans/first-hour/briefs/dir.hit-game.md). No bulk promotion of the 71 proposed jobs or change to the active queue. The old piece story, exact numbers, room order variants and later career remain proposals. The [build map](../../../../build_map.md#world-design-after-the-first-swing) says which small pieces to try first.
-- **Evidence.** The Plow samples used production logic on a synthetic seam and generated Helios and Ceres fields. Other dimensions are layout estimates. The paintings are art direction. These proposals have no live play, frame-time, comfort or balance verdict. For a new iteration change the route and its matching block together, record what the pilot tried, and keep or reject the specific change.
+- **Production boundary.** The January swing decision, five uncoached strangers, the free ten and the paid rooms retain [their existing order](../../../../plans/first-hour/briefs/dir.hit-game.md). No bulk promotion of the [proposed jobs](../JOBS.md) or change to the active queue. The old piece story, exact numbers, room order variants and later career remain proposals. The [build map](../../../../build_map.md#world-design-after-the-first-swing) says which small pieces to try first.
+- **Evidence.** A second pass on 22 December [measured throws, climbs, gravity wells and the empty stretches](research.md#what-a-throw-really-does) in the game's own code, and several ideas here changed because of it. The Plow samples used production logic on a synthetic seam and generated Helios and Ceres fields. Other dimensions are layout estimates. The paintings are art direction. These proposals have no live play, frame-time, comfort or balance verdict. For a new iteration change the route and its matching block together, record what the pilot tried, and keep or reject the specific change.

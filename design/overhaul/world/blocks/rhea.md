@@ -31,7 +31,7 @@ Everywhere else in this game you let go of things. **This is the place where you
 | A bale | line 1300, -950 to 100, -500, 5 of them | 0 | r 13 | throw it | Weighs 24. Leaves at 150. Orange for twelve seconds, then black |
 | Catching posts | line 900, -1150 to 300, -150, 3 of them | 0 | r 16 | won't move | Old chimneys. Swing the bale's speed off round one |
 | The town wall | path -300, -900 > -650, -500 > -600, -50 > -250, 250 | 0 | 40 x 40 | won't move | Everyone's bricks. Windows in it |
-| The gap in the wall | -640, -300 | 0 | 260 x 60 | takes it | Lit edges. This is what you're filling. When it's done they start another |
+| The gap in the wall | -625, -275 | 0 | 60 x 260 | takes it | Lit edges. This is what you're filling. When it's done they start another |
 | Cinder Claim (built) | -640, 520 | 0 | r 70 | building | The dock |
 | The dead hauler (built) | 1180, 640 | 0 | r 160 | building | Full of cold bales that nobody caught |
 | The miss yard | -1500, 100 | 0 | r 260 | building | Behind the town. Nets. Whatever you miss ends up here, and so do some of the catchers |
