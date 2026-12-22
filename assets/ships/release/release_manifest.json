@@ -5672,48 +5672,6 @@
       "contractNodeCount": 66
     },
     {
-      "id": "wholeship_kestrel",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/kestrel.glb",
-      "release": "assets/ships/release/parts/wholeships/kestrel.glb",
-      "sourceSha256": "e538f48b11bd5e7eeabb31e785f0d179112c102d478d7082aa3fb7c6085cded5",
-      "releaseSha256": "7f687fb1de2ee7cc190e1b600d4917eebcc905ba3f3f6bb4b93eb29930f84fbd",
-      "sourceBytes": 2388736,
-      "releaseBytes": 919420,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 149,
-      "contractNodeCount": 48
-    },
-    {
-      "id": "wholeship_kestrel_lod1",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/kestrel_lod1.glb",
-      "release": "assets/ships/release/parts/wholeships/kestrel_lod1.glb",
-      "sourceSha256": "b3c42a90d2bd49428ced3a077ce925c04c9bc7f62677b8389d5b5c5cfccd65d1",
-      "releaseSha256": "b291ce010982bdbffea39bdbe69c55959c3b713ea9a8d689258468c2d1c4368e",
-      "sourceBytes": 1049400,
-      "releaseBytes": 626468,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 147,
-      "contractNodeCount": 46
-    },
-    {
-      "id": "wholeship_kestrel_lod2",
-      "kind": "part:wholeships",
-      "source": "assets/ships/parts/wholeships/kestrel_lod2.glb",
-      "release": "assets/ships/release/parts/wholeships/kestrel_lod2.glb",
-      "sourceSha256": "954805a3941cd4d7aadfde76f3d0e52eb2b4a2824f401d3b92d546026f15a893",
-      "releaseSha256": "2c6cf2a55ff5a96d438a61ded00aa236a1256c81852f70c066456835ea7cf711",
-      "sourceBytes": 604092,
-      "releaseBytes": 483080,
-      "textures": 6,
-      "ktx2Textures": 6,
-      "meshoptBufferViews": 128,
-      "contractNodeCount": 42
-    },
-    {
       "id": "wholeship_kestrel_understory_growth",
       "kind": "part:wholeships",
       "source": "assets/ships/parts/wholeships/kestrel_understory_growth.glb",
@@ -7264,6 +7222,48 @@
         "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
         "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
       }
+    },
+    {
+      "id": "wholeship_kestrel",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/kestrel.glb",
+      "release": "assets/ships/release/parts/wholeships/kestrel.glb",
+      "sourceSha256": "5c046b50b92c4bde9c43820f640d411a893e2312aac3fa860eb99065ab5781da",
+      "releaseSha256": "f718d381acf1b859e54fd9cc965e370f1129e0456b9d25c3abedd4f6378a2495",
+      "sourceBytes": 2473132,
+      "releaseBytes": 940652,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 149,
+      "contractNodeCount": 48
+    },
+    {
+      "id": "wholeship_kestrel_lod1",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/kestrel_lod1.glb",
+      "release": "assets/ships/release/parts/wholeships/kestrel_lod1.glb",
+      "sourceSha256": "0e8fa1d18c25b4cea31ebf55ce3a9c20c5518e39e2bd87ef59f1cf513795c1e0",
+      "releaseSha256": "9f831c1a97558d883d3441f813d4b1978c48e4de1f62c238fe847fa99cfd1e70",
+      "sourceBytes": 1076664,
+      "releaseBytes": 607736,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 145,
+      "contractNodeCount": 46
+    },
+    {
+      "id": "wholeship_kestrel_lod2",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/kestrel_lod2.glb",
+      "release": "assets/ships/release/parts/wholeships/kestrel_lod2.glb",
+      "sourceSha256": "eb34e4c3c4cf0cd749225ea8b293b93f146216582f133ce9c4da1ee54feb9462",
+      "releaseSha256": "7acef34fc6a902f03c6df4251ff695c331e95046ed38c60c22929466b1f328f0",
+      "sourceBytes": 621580,
+      "releaseBytes": 476952,
+      "textures": 6,
+      "ktx2Textures": 6,
+      "meshoptBufferViews": 126,
+      "contractNodeCount": 42
     }
   ]
 }

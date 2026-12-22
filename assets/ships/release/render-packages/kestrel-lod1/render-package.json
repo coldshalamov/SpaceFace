@@ -427,7 +427,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "a646aaae86dc5054b4836d432fcc2b894adeb2d5bc141cf9eb1adb4ae34d0bb3",
+  "contentHash": "9d3b5f8f0a7432901a4d95d57f4efe8bb51d41018d3eac22acc4c597f90e681f",
   "dynamicGroups": [
     {
       "id": "sf.render.kestrel-lod1.mesh.lod1-hook-drive-core.dynamic",
@@ -489,18 +489,18 @@
     {
       "bounds": {
         "max": [
-          12.32911491394043,
-          3.465857485719722,
-          6.100272442826157
+          12.329137802124023,
+          3.4691885284724537,
+          6.100244817056498
         ],
         "min": [
           -12.99046802520752,
-          -2.8055050172291214,
-          -6.100139405259019
+          -2.8052705101313893,
+          -6.10017805985435
         ]
       },
       "drawMode": 4,
-      "geometryHash": "abad78acd58bc6055771a3c9d61739d426bd15a36b27ea9d75700207f4f6c9f5",
+      "geometryHash": "6ddf4ae55012d28095824eca5f3f76c3e58f1b9965bc465660d2c4a589b94750",
       "id": "sf.render.kestrel-lod1.mesh.collision-hull.primitive.0",
       "indexCount": 900,
       "indexed": true,
@@ -509,32 +509,32 @@
       "meshName": "COLLISION_HULL.001",
       "nodeId": "sf.render.kestrel-lod1.mesh.collision-hull",
       "primitiveIndex": 0,
-      "vertexCount": 797
+      "vertexCount": 805
     },
     {
       "bounds": {
         "max": [
           12.896065711975098,
-          2.7979611586465003,
+          3.0475874341185065,
           6.199083039768375
         ],
         "min": [
           -13.298446655273438,
-          -2.7979611586465003,
+          -2.797753135030982,
           -6.199082562931217
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5ecc8b4d1af61aea8ea7d79ad4ab2d4c16b35b941cd4ece6329035997ae52261",
+      "geometryHash": "def3f6e1fe6abf7a06f2c0c0dc4a45b8f97951c7eb79bc6044339b24474989d3",
       "id": "sf.render.kestrel-lod1.mesh.lod1-armor.primitive.0",
-      "indexCount": 11688,
+      "indexCount": 12294,
       "indexed": true,
       "materialHash": "c51ab11e1351fa4ea0ffe236f4657593e2edb45097ce4e5eb4fcedb153b18ae2",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.kestrel-lod1.mesh.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 3359
+      "vertexCount": 3594
     },
     {
       "bounds": {
@@ -575,16 +575,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c2778d3c7cd357437951d4ed014c6cace34f886279dfe8350c426f1a2c7d8bb2",
+      "geometryHash": "3904b47ad7833e3cc2479ef01075d8f13f9ba669e3e7af5b9059e34e4482f575",
       "id": "sf.render.kestrel-lod1.mesh.lod1-brushedmetal.primitive.0",
-      "indexCount": 426,
+      "indexCount": 420,
       "indexed": true,
       "materialHash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_BrushedMetal",
       "nodeId": "sf.render.kestrel-lod1.mesh.lod1-brushedmetal",
       "primitiveIndex": 0,
-      "vertexCount": 129
+      "vertexCount": 128
     },
     {
       "bounds": {
@@ -614,18 +614,18 @@
     {
       "bounds": {
         "max": [
-          -5.965126724050636,
+          -7.3650926007747755,
           3.4244356450299067,
           1.1349999904632568
         ],
         "min": [
-          -9.279873161508446,
+          -9.279907380151739,
           0.6940643492480472,
           -6.380000114440918
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a84c90d973a6a972cbbf6680ffed3f143075580616762a4a047de9f770db3b38",
+      "geometryHash": "f5924cd24402089f2350e2e776ac0b36961f67ca53d8fed1b627798418c57756",
       "id": "sf.render.kestrel-lod1.mesh.lod1-hook-nav-port.primitive.0",
       "indexCount": 72,
       "indexed": true,
@@ -750,41 +750,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "69a4535afec04a15cfc39ba568d35bcc814f330a7c333a25e223ff440f36e53f",
+      "geometryHash": "355586d0097bfe70df939a841d816fc4f53d94d388d308583a208f41f2f08357",
       "id": "sf.render.kestrel-lod1.mesh.lod1-hull.primitive.0",
-      "indexCount": 5151,
+      "indexCount": 5019,
       "indexed": true,
       "materialHash": "53a230f9028e56097e6132ac7d76bac0cedf528de2e54239febd57f892c45222",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.kestrel-lod1.mesh.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1249
+      "vertexCount": 1221
     },
     {
       "bounds": {
         "max": [
           4.800000190734863,
-          2.349913392282476,
-          0.09979552226122052
+          3.77033758239852,
+          1.1398663289284952
         ],
         "min": [
           -10.199999809265137,
-          2.207086767934809,
-          -0.09979552971180111
+          2.1296625129689115,
+          -1.1398663289284952
         ]
       },
       "drawMode": 4,
-      "geometryHash": "75f00106580ddc3dda19ea2b4c8d3db31a8eb316f847760e56a1b56e80ab88f6",
+      "geometryHash": "9e612da9b6ab12286896694f92f905f3c40f578d08b8496e64d4443f06f2ba02",
       "id": "sf.render.kestrel-lod1.mesh.lod1-lights-cyan.primitive.0",
-      "indexCount": 54,
+      "indexCount": 990,
       "indexed": true,
       "materialHash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Lights_Cyan",
       "nodeId": "sf.render.kestrel-lod1.mesh.lod1-lights-cyan",
       "primitiveIndex": 0,
-      "vertexCount": 32
+      "vertexCount": 364
     },
     {
       "bounds": {
@@ -825,41 +825,41 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0819a77934a3a61cfc859fd35e132995936beabb6449334cecdcc7884de6b2a3",
+      "geometryHash": "45a5e8fef6e7b370f2dde3495b68e496ec4840726d4c4b3753af4704b6d5f8fa",
       "id": "sf.render.kestrel-lod1.mesh.lod1-livery.primitive.0",
-      "indexCount": 2022,
+      "indexCount": 1944,
       "indexed": true,
       "materialHash": "fe57aee950af931b05c1aecba2b78cf8325b15fae3a33dd974fe64821f8fc908",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Livery",
       "nodeId": "sf.render.kestrel-lod1.mesh.lod1-livery",
       "primitiveIndex": 0,
-      "vertexCount": 518
+      "vertexCount": 505
     },
     {
       "bounds": {
         "max": [
-          13.300029754638672,
-          3.4004391653149857,
-          6.596335273290039
+          13.299626350402832,
+          3.549030023974961,
+          6.596238229499365
         ],
         "min": [
           -14.119999885559082,
-          -2.899130008897139,
-          -6.596107345128418
+          -2.897724348468369,
+          -6.596010301337744
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1a29efbff8b957b38d8adf80b93dd03da5b24f6fb49dc1704a91a72f279ad193",
+      "geometryHash": "b36bf3dd00d5fe9b5ca0fbf42986a2f9cbf21f8ed0476370b566946e1f259bdd",
       "id": "sf.render.kestrel-lod1.mesh.lod1-mechanical.primitive.0",
-      "indexCount": 11166,
+      "indexCount": 10866,
       "indexed": true,
       "materialHash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.kestrel-lod1.mesh.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 4064
+      "vertexCount": 3965
     },
     {
       "bounds": {
@@ -875,16 +875,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "042a8cbcf75c923673c8c5e87a5bbc80248074df07d2ca7af0635227a8cb0bae",
+      "geometryHash": "b9aecb783656282401cd56beec1be1a681fd6e6b622f70e650c6620596969516",
       "id": "sf.render.kestrel-lod1.mesh.lod1-mechanicaldark.primitive.0",
-      "indexCount": 5742,
+      "indexCount": 5694,
       "indexed": true,
       "materialHash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.kestrel-lod1.mesh.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 1971
+      "vertexCount": 1964
     },
     {
       "bounds": {
@@ -1758,21 +1758,21 @@
     {
       "id": "sf.render.kestrel-lod1.mesh.collision-hull",
       "localTransform": [
-        12.659791469573975,
+        12.659802913665771,
         0,
         0,
         0,
         0,
-        12.659791469573975,
+        12.659802913665771,
         0,
         0,
         0,
         0,
-        12.659791469573975,
+        12.659802913665771,
         0,
-        -0.3306765556335449,
-        0.3301762342453003,
-        0.00006651878356933594,
+        -0.33066511154174805,
+        0.3319590091705322,
+        0.00003337860107421875,
         1
       ],
       "materialPipelineKey": "non-render",
@@ -1786,21 +1786,21 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.kestrel-lod1.body",
       "worldTransform": [
-        12.659791469573975,
+        12.659802913665771,
         0,
         0,
         0,
         0,
-        12.659791469573975,
+        12.659802913665771,
         0,
         0,
         0,
         0,
-        12.659791469573975,
+        12.659802913665771,
         0,
-        -0.3306765556335449,
-        0.3301762342453003,
-        0.00006651878356933594,
+        -0.33066511154174805,
+        0.3319590091705322,
+        0.00003337860107421875,
         1
       ]
     },
@@ -1820,7 +1820,7 @@
         13.097256183624268,
         0,
         -0.20119047164916992,
-        0,
+        0.12491714954376221,
         2.384185791015625e-7,
         1
       ],
@@ -1848,7 +1848,7 @@
         13.097256183624268,
         0,
         -0.20119047164916992,
-        0,
+        0.12491714954376221,
         2.384185791015625e-7,
         1
       ]
@@ -2015,7 +2015,7 @@
         0,
         3.7575000524520874,
         0,
-        -7.622499942779541,
+        -8.322499990463257,
         2.059249997138977,
         -2.6225000619888306,
         1
@@ -2043,7 +2043,7 @@
         0,
         3.7575000524520874,
         0,
-        -7.622499942779541,
+        -8.322499990463257,
         2.059249997138977,
         -2.6225000619888306,
         1
@@ -2310,8 +2310,8 @@
         7.5,
         0,
         -2.6999998092651367,
-        2.2785000801086426,
-        -3.725290298461914e-9,
+        2.950000047683716,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -2338,8 +2338,8 @@
         7.5,
         0,
         -2.6999998092651367,
-        2.2785000801086426,
-        -3.725290298461914e-9,
+        2.950000047683716,
+        0,
         1
       ]
     },
@@ -2444,20 +2444,20 @@
     {
       "id": "sf.render.kestrel-lod1.mesh.lod1-mechanical",
       "localTransform": [
-        13.710014820098877,
+        13.709813117980957,
         0,
         0,
         0,
         0,
-        13.710014820098877,
+        13.709813117980957,
         0,
         0,
         0,
         0,
-        13.710014820098877,
+        13.709813117980957,
         0,
-        -0.4099850654602051,
-        0.25065457820892334,
+        -0.410186767578125,
+        0.3256528377532959,
         0.00011396408081054688,
         1
       ],
@@ -2472,20 +2472,20 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.kestrel-lod1.body",
       "worldTransform": [
-        13.710014820098877,
+        13.709813117980957,
         0,
         0,
         0,
         0,
-        13.710014820098877,
+        13.709813117980957,
         0,
         0,
         0,
         0,
-        13.710014820098877,
+        13.709813117980957,
         0,
-        -0.4099850654602051,
-        0.25065457820892334,
+        -0.410186767578125,
+        0.3256528377532959,
         0.00011396408081054688,
         1
       ]
@@ -4585,18 +4585,18 @@
       "sha256": "2c3090a824f2514def41e0baa5591010c92ea29feff1303cd593abe6c265fd18"
     },
     "sourceGlb": {
-      "bytes": 626468,
-      "sha256": "b291ce010982bdbffea39bdbe69c55959c3b713ea9a8d689258468c2d1c4368e",
+      "bytes": 607736,
+      "sha256": "9f831c1a97558d883d3441f813d4b1978c48e4de1f62c238fe847fa99cfd1e70",
       "uri": "kestrel_lod1.glb"
     },
     "sourceManifest": {
       "bytes": 35504,
-      "sha256": "d6837c1622900443605eccf8d49336f26783ea1086e4bc3e9aaa16c45d183dc5",
+      "sha256": "22863e796fbd8bab14395b4909c9fd7eb3a1b59ff619e2c4d5f64a154e6215a5",
       "uri": "assets/ships/render-packages/inputs/kestrel-lod1.json"
     }
   },
   "render": {
-    "bytes": 322648,
+    "bytes": 328300,
     "resources": [
       {
         "bytes": 5381,
@@ -4635,19 +4635,19 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "bf487b20ae86bc73463d482c702b81ec24f8230dc3d6cc26e84b346252ee7bd0",
+    "sha256": "7b275e3e868e19025358af8a5eaa3e7604075c76c8d8d2ddcd949c150b19bd14",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
         -0.3601498603820801,
-        0.3590722102699999,
+        0.36036695286421927,
         0
       ],
       "max": [
         13.399700164794922,
-        3.7677480972100814,
+        3.77033758239852,
         6.630276560183102
       ],
       "min": [
@@ -4657,7 +4657,7 @@
       ],
       "size": [
         27.519700050354004,
-        6.817351773880163,
+        6.819941259068601,
         13.260553120366204
       ]
     },
@@ -4719,7 +4719,7 @@
           0,
           3.7575000524520874,
           0,
-          -7.622499942779541,
+          -8.322499990463257,
           2.059249997138977,
           -2.6225000619888306,
           1
@@ -6905,7 +6905,7 @@
     "motionBank": {
       "bytes": 42134,
       "rigId": "kestrel_dish",
-      "sha256": "6172b3e52a0c340e2fbbc6c6ea116eaa55edefc31f0ddbfb41d02667d3c958a7",
+      "sha256": "92c763d70a63a24ca7a3219972ce889261996d27b2ef79a72669d9e5ed2bc167",
       "uri": "assets/ships/motions/kestrel.motion.json"
     },
     "nodeCount": 78,
@@ -6926,7 +6926,7 @@
           13.097256183624268,
           0,
           -0.20119047164916992,
-          0,
+          0.12491714954376221,
           2.384185791015625e-7,
           1
         ],
@@ -7052,7 +7052,7 @@
           0,
           3.7575000524520874,
           0,
-          -7.622499942779541,
+          -8.322499990463257,
           2.059249997138977,
           -2.6225000619888306,
           1
@@ -7220,8 +7220,8 @@
           7.5,
           0,
           -2.6999998092651367,
-          2.2785000801086426,
-          -3.725290298461914e-9,
+          2.950000047683716,
+          0,
           1
         ],
         "name": "LOD1_Lights_Cyan",
@@ -7288,20 +7288,20 @@
       {
         "canopy": false,
         "matrix": [
-          13.710014820098877,
+          13.709813117980957,
           0,
           0,
           0,
           0,
-          13.710014820098877,
+          13.709813117980957,
           0,
           0,
           0,
           0,
-          13.710014820098877,
+          13.709813117980957,
           0,
-          -0.4099850654602051,
-          0.25065457820892334,
+          -0.410186767578125,
+          0.3256528377532959,
           0.00011396408081054688,
           1
         ],
@@ -7961,17 +7961,685 @@
       }
     ],
     "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": false,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          13.399700164794922,
+          3.77033758239852,
+          6.630276560183102
+        ],
+        "min": [
+          -14.119999885559082,
+          -3.0496036766700816,
+          -6.630276560183102
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.kestrel-lod1.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0.3499999940395355,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0.3499999940395355,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kestrel-lod1.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.800000011920929,
+            -2.0999999046325684,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.800000011920929,
+            -2.0999999046325684,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kestrel-lod1.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.850000381469727,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -13.850000381469727,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kestrel-lod1.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            12.260000228881836,
+            -1.0800000429153442,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            12.260000228881836,
+            -1.0800000429153442,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kestrel-lod1.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.600000023841858,
+            0.44999998807907104,
+            -6.599999904632568,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.600000023841858,
+            0.44999998807907104,
+            -6.599999904632568,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kestrel-lod1.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.600000023841858,
+            0.44999998807907104,
+            6.599999904632568,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            1.600000023841858,
+            0.44999998807907104,
+            6.599999904632568,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kestrel-lod1.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -14.050000190734863,
+            0,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -14.050000190734863,
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kestrel-lod1.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1.4500000476837158,
+            1.9500000476837158,
+            -3.799999952316284,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -1.4500000476837158,
+            1.9500000476837158,
+            -3.799999952316284,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.kestrel-lod1.anchor.socket-weapon-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            12.619999885559082,
+            1.4299999475479126,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            12.619999885559082,
+            1.4299999475479126,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [],
+          "indexCount": 0,
+          "level": "lod0",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.kestrel-lod1.mesh.lod1-hook-drive-core",
+              "nodeName": "LOD1_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.kestrel-lod1.mesh.lod1-hook-nav-port",
+              "nodeName": "LOD1_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.kestrel-lod1.mesh.lod1-hook-nav-starboard",
+              "nodeName": "LOD1_HOOK_NAV_STARBOARD"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.kestrel-lod1.mesh.lod1-hook-secondary-pod-hull-green",
+              "nodeName": "LOD1_HOOK_SECONDARY_POD_Hull_green"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.kestrel-lod1.mesh.lod1-hook-secondary-pod-warning",
+              "nodeName": "LOD1_HOOK_SECONDARY_POD_Warning"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.kestrel-lod1.mesh.lod1-hook-sensor-dish-mechanical",
+              "nodeName": "LOD1_HOOK_SENSOR_DISH_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-armor-cap-hook-armor-port-armor",
+              "nodeName": "LOD1_MOTION_KESTREL_ARMOR_CAP_HOOK_ARMOR_PORT_Armor"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-dish-feed-hook-sensor-dish-lights-cyan",
+              "nodeName": "LOD1_MOTION_KESTREL_DISH_FEED_HOOK_SENSOR_DISH_Lights_Cyan"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-dish-stem-hook-sensor-dish-mechanical",
+              "nodeName": "LOD1_MOTION_KESTREL_DISH_STEM_HOOK_SENSOR_DISH_Mechanical"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-dish-stem-hook-sensor-dish-mechanicaldark",
+              "nodeName": "LOD1_MOTION_KESTREL_DISH_STEM_HOOK_SENSOR_DISH_MechanicalDark"
+            },
+            {
+              "kind": "dynamic-surface",
+              "nodeId": "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-pod-hatch-hook-secondary-pod-armor",
+              "nodeName": "LOD1_MOTION_KESTREL_POD_HATCH_HOOK_SECONDARY_POD_Armor"
+            }
+          ],
+          "indexCount": 44484,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "16564286e97aa95590d4d5ecfb274bd36657b089a6d1c4a84d934ae2ea6ff6d5",
+              "indexCount": 36,
+              "name": "Material_Emissive_Amber_beacon",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 570,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 190,
+              "vertexCount": 151
+            },
+            {
+              "hash": "35c00bfb4e1adf84176a4a79f152cfd9f3b3bbcfd7bf7cdcd53715b747fb9bae",
+              "indexCount": 396,
+              "name": "Material_Emissive_Amber",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 132,
+              "vertexCount": 138
+            },
+            {
+              "hash": "489af0f7b34a6c0de783470a6359c5a337473747d2a978ee0ea3146290e15fb0",
+              "indexCount": 324,
+              "name": "Material_Hull_green",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 108,
+              "vertexCount": 111
+            },
+            {
+              "hash": "53a230f9028e56097e6132ac7d76bac0cedf528de2e54239febd57f892c45222",
+              "indexCount": 5019,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 1673,
+              "vertexCount": 1221
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 72,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 24,
+              "vertexCount": 48
+            },
+            {
+              "hash": "7dbce0f058ce69aeee64664b13c1f6a7c44518a289954c95410062a18e415876",
+              "indexCount": 12318,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 5,
+              "triangleCount": 4106,
+              "vertexCount": 4444
+            },
+            {
+              "hash": "85add90c89b799ae69ad3e2f1d67cd8a9294fc71610c80e6f115a1ee61fd4888",
+              "indexCount": 1002,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 334,
+              "vertexCount": 372
+            },
+            {
+              "hash": "935effa788e2e47cba8a2bfc79a973d344da892c4694f492551cb156683b7c64",
+              "indexCount": 288,
+              "name": "Material_Emissive_Warm",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 96,
+              "vertexCount": 192
+            },
+            {
+              "hash": "be05a75f6364bf5672ea650343a77f801ba6d5341ae96a6a3777198c903e5642",
+              "indexCount": 8898,
+              "name": "Material_MechanicalDark",
+              "pipelineKey": "opaque",
+              "primitives": 13,
+              "triangleCount": 2966,
+              "vertexCount": 3051
+            },
+            {
+              "hash": "bfa183b9b652162d020ab3531b5c19f5c2ddf51261e2b6aec6452397e79d69f4",
+              "indexCount": 420,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 140,
+              "vertexCount": 128
+            },
+            {
+              "hash": "c51ab11e1351fa4ea0ffe236f4657593e2edb45097ce4e5eb4fcedb153b18ae2",
+              "indexCount": 12894,
+              "name": "Material_Armor",
+              "pipelineKey": "opaque",
+              "primitives": 3,
+              "triangleCount": 4298,
+              "vertexCount": 3798
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "e5bcf3a67891d52767ce8ee07808ca5b5e57ddba954468f2cca9460e363a802b",
+              "indexCount": 129,
+              "name": "Material_Warning",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 43,
+              "vertexCount": 54
+            },
+            {
+              "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+              "indexCount": 138,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 46,
+              "vertexCount": 48
+            },
+            {
+              "hash": "fe57aee950af931b05c1aecba2b78cf8325b15fae3a33dd974fe64821f8fc908",
+              "indexCount": 1944,
+              "name": "Material_Accent",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 648,
+              "vertexCount": 505
+            }
+          ],
+          "nodeIds": [
+            "sf.render.kestrel-lod1.mesh.lod1-armor",
+            "sf.render.kestrel-lod1.mesh.lod1-beacon-amber-beacon",
+            "sf.render.kestrel-lod1.mesh.lod1-brushedmetal",
+            "sf.render.kestrel-lod1.mesh.lod1-hook-drive-core",
+            "sf.render.kestrel-lod1.mesh.lod1-hook-nav-port",
+            "sf.render.kestrel-lod1.mesh.lod1-hook-nav-starboard",
+            "sf.render.kestrel-lod1.mesh.lod1-hook-secondary-pod-hull-green",
+            "sf.render.kestrel-lod1.mesh.lod1-hook-secondary-pod-warning",
+            "sf.render.kestrel-lod1.mesh.lod1-hook-sensor-dish-mechanical",
+            "sf.render.kestrel-lod1.mesh.lod1-hull",
+            "sf.render.kestrel-lod1.mesh.lod1-lights-cyan",
+            "sf.render.kestrel-lod1.mesh.lod1-lights-warm",
+            "sf.render.kestrel-lod1.mesh.lod1-livery",
+            "sf.render.kestrel-lod1.mesh.lod1-mechanical",
+            "sf.render.kestrel-lod1.mesh.lod1-mechanicaldark",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-armor-cap-hook-armor-port-armor",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-canopy-canopy",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-dish-feed-hook-sensor-dish-lights-cyan",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-dish-stem-hook-sensor-dish-mechanical",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-dish-stem-hook-sensor-dish-mechanicaldark",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-iris-0-mechanicaldark",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-iris-1-mechanicaldark",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-iris-2-mechanicaldark",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-iris-3-mechanicaldark",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-iris-4-mechanicaldark",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-iris-5-mechanicaldark",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-mining-beacon-amber",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-mining-mechanicaldark",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-pod-arm-elbow-beacon-amber",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-pod-arm-elbow-mechanical",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-pod-arm-elbow-mechanicaldark",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-pod-arm-shoulder-mechanical",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-pod-hatch-hook-secondary-pod-armor",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-strut-f-mechanicaldark",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-strut-p-mechanicaldark",
+            "sf.render.kestrel-lod1.mesh.lod1-motion-kestrel-strut-s-mechanicaldark",
+            "sf.render.kestrel-lod1.mesh.lod1-warning"
+          ],
+          "primitiveCount": 37,
+          "range": {
+            "max": [
+              13.399700164794922,
+              3.77033758239852,
+              6.630276560183102
+            ],
+            "min": [
+              -14.119999885559082,
+              -3.0496036766700816,
+              -6.630276560183102
+            ]
+          },
+          "triangleCount": 14828,
+          "vertexCount": 14309
+        },
+        "lod2": {
+          "drivenParts": [],
+          "indexCount": 0,
+          "level": "lod2",
+          "materials": [],
+          "nodeIds": [],
+          "primitiveCount": 0,
+          "range": null,
+          "triangleCount": 0,
+          "vertexCount": 0
+        }
+      }
+    },
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/kestrel_lod1.glb"
   },
-  "runtimeHash": "1d607ce353916cfc6b1fee0c0f6ac55aa33101c43a1360c9373d36ff4ee6d98e",
+  "runtimeHash": "da7381c38bcbb7867a13268b401a39829f1cecebc532d9383cba9f1f0b4c933a",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
           13.399700164794922,
-          3.7677480972100814,
+          3.77033758239852,
           6.630276560183102
         ],
         "min": [

@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/kestrel-lod2/render-package.json",
     "outputDir": "assets/ships/release/render-packages/kestrel-lod2",
     "releaseAssetId": "wholeship_kestrel_lod2",
-    "releaseBytes": 483080,
-    "releaseSha256": "2c6cf2a55ff5a96d438a61ded00aa236a1256c81852f70c066456835ea7cf711",
+    "releaseBytes": 476952,
+    "releaseSha256": "7acef34fc6a902f03c6df4251ff695c331e95046ed38c60c22929466b1f328f0",
     "rootNode": "KESTREL_V4_LOD2_ROOT",
     "runtimeAssetId": "SF_K0_KESTREL_BORROWED_TIME_V4",
     "sharedKtx2Hashes": [
@@ -59,13 +59,13 @@
     "id": "wholeship_kestrel_lod2",
     "kind": "part:wholeships",
     "ktx2Textures": 6,
-    "meshoptBufferViews": 128,
+    "meshoptBufferViews": 126,
     "release": "assets/ships/release/parts/wholeships/kestrel_lod2.glb",
-    "releaseBytes": 483080,
-    "releaseSha256": "2c6cf2a55ff5a96d438a61ded00aa236a1256c81852f70c066456835ea7cf711",
+    "releaseBytes": 476952,
+    "releaseSha256": "7acef34fc6a902f03c6df4251ff695c331e95046ed38c60c22929466b1f328f0",
     "source": "assets/ships/parts/wholeships/kestrel_lod2.glb",
-    "sourceBytes": 604092,
-    "sourceSha256": "954805a3941cd4d7aadfde76f3d0e52eb2b4a2824f401d3b92d546026f15a893",
+    "sourceBytes": 621580,
+    "sourceSha256": "eb34e4c3c4cf0cd749225ea8b293b93f146216582f133ce9c4da1ee54feb9462",
     "textures": 6
   },
   "runtime": {
@@ -73,7 +73,7 @@
     "motionBank": {
       "bytes": 42134,
       "rigId": "kestrel_dish",
-      "sha256": "6172b3e52a0c340e2fbbc6c6ea116eaa55edefc31f0ddbfb41d02667d3c958a7",
+      "sha256": "92c763d70a63a24ca7a3219972ce889261996d27b2ef79a72669d9e5ed2bc167",
       "uri": "assets/ships/motions/kestrel.motion.json"
     },
     "slot": "hull",
@@ -847,8 +847,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 483080,
-    "sha256": "2c6cf2a55ff5a96d438a61ded00aa236a1256c81852f70c066456835ea7cf711",
+    "bytes": 476952,
+    "sha256": "7acef34fc6a902f03c6df4251ff695c331e95046ed38c60c22929466b1f328f0",
     "uri": "assets/ships/release/parts/wholeships/kestrel_lod2.glb"
   }
 }

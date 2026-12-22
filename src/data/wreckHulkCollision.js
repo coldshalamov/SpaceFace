@@ -18,7 +18,7 @@ const QUALIFIED_RELEASES = Object.freeze({
   "ship_hawser": "7a727819779bdd66413a6279dec69b4479ea41061dbf4fbd326f2f5e6b441825",
   "ship_hornet": "f88d3a20b828425c8587ee74fe1a39afa1b888f97913b58fd470e3b29cf90c6e",
   "ship_ironback": "9b78d621ad0568d521c561be336a534238c69af89e6fc986d092d6bd57edc8a5",
-  "ship_kestrel": "7f687fb1de2ee7cc190e1b600d4917eebcc905ba3f3f6bb4b93eb29930f84fbd",
+  "ship_kestrel": "f718d381acf1b859e54fd9cc965e370f1129e0456b9d25c3abedd4f6378a2495",
   "ship_leviathan": "9d7434ade1160602dba168d1c29dd07a1bc27a39fd91346724d3d9391e3a4ff7",
   "ship_mule": "252961fde9a6485a44cdf1449112229edf4d2986bbb8b93b76c0eeba725981d0",
   "ship_pelican": "26fb42469fd1acd4a85342239384bc75e0e9ab0598391a416bd5ec5fcb434e84",

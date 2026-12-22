@@ -4662,8 +4662,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_kestrel",
       "sourceUrl": "assets/ships/release/parts/wholeships/kestrel.glb",
-      "releaseSha256": "7f687fb1de2ee7cc190e1b600d4917eebcc905ba3f3f6bb4b93eb29930f84fbd",
-      "releaseBytes": 919420,
+      "releaseSha256": "f718d381acf1b859e54fd9cc965e370f1129e0456b9d25c3abedd4f6378a2495",
+      "releaseBytes": 940652,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -4691,8 +4691,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_kestrel_lod1",
       "sourceUrl": "assets/ships/release/parts/wholeships/kestrel_lod1.glb",
-      "releaseSha256": "b291ce010982bdbffea39bdbe69c55959c3b713ea9a8d689258468c2d1c4368e",
-      "releaseBytes": 626468,
+      "releaseSha256": "9f831c1a97558d883d3441f813d4b1978c48e4de1f62c238fe847fa99cfd1e70",
+      "releaseBytes": 607736,
       "rootNode": "KESTREL_V4_LOD1_ROOT",
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
@@ -4720,8 +4720,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_kestrel_lod2",
       "sourceUrl": "assets/ships/release/parts/wholeships/kestrel_lod2.glb",
-      "releaseSha256": "2c6cf2a55ff5a96d438a61ded00aa236a1256c81852f70c066456835ea7cf711",
-      "releaseBytes": 483080,
+      "releaseSha256": "7acef34fc6a902f03c6df4251ff695c331e95046ed38c60c22929466b1f328f0",
+      "releaseBytes": 476952,
       "rootNode": "KESTREL_V4_LOD2_ROOT",
       "dynamicNameIncludes": [
         "HOOK_DRIVE",

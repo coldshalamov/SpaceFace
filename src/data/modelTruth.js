@@ -36,7 +36,7 @@ import {
 // The full census is a fetched JSON asset instead of a multi-megabyte bundled JS string.
 // Pin the LF bytes of modelTruthCensus.json in both page and worker builds.
 // Node consumers initialize from the canonical source JSON during import.
-const CENSUS_SHA256 = '9b9d200b5f25ce4909b7d58d7dd4d80d6fcd184bc06745ce113c3515a2e08c68';
+const CENSUS_SHA256 = 'c685c8629ad47e11d82c928f5c00dc89459aa8a0dc2c0713a2ab34dd86b08610';
 
 /** A plain object whose real contents are built synchronously on first property access. */
 function deferredObject(build) {

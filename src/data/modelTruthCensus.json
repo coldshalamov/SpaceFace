@@ -70278,12 +70278,12 @@
       "bounds": {
         "center": [
           -0.36,
-          0.358717,
+          0.359936,
           0
         ],
         "max": [
           13.4,
-          3.7679,
+          3.770338,
           6.630349
         ],
         "min": [
@@ -70293,11 +70293,11 @@
         ],
         "size": [
           27.52,
-          6.818366,
+          6.820804,
           13.260697
         ]
       },
-      "bytes": 919420,
+      "bytes": 940652,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -70517,17 +70517,17 @@
       ],
       "measuredProportions": {
         "halfWidth": 0.414397,
-        "height": 0.426148,
+        "height": 0.4263,
         "length": 1.72
       },
-      "meshHash": "e50b8824822346c6b27aaaf36343a7045c4cbd9993c6bfcf0cd3d4ecff30bd9d",
+      "meshHash": "a48ba93aaf64457f8ee3f62d3bb12ed91a8dd19120d33f7fcd891fb8fec1eac8",
       "meshes": 40,
       "nodes": 68,
       "note": null,
       "opening": null,
       "pivot": [
         -0.36,
-        0.358717,
+        0.359936,
         0
       ],
       "proposedSkin": {
@@ -70764,7 +70764,7 @@
       ],
       "shell": {
         "boundaryEdges": 2384,
-        "inwardFaceFraction": 0.17275,
+        "inwardFaceFraction": 0.16975,
         "silhouetteRadius": 12.517587,
         "sliceY": 0
       },
@@ -70846,14 +70846,14 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 39514,
+      "triangles": 40978,
       "unmeasuredHitVolumes": [
         "subsystem_tether_spool"
       ],
       "url": "assets/ships/release/parts/wholeships/kestrel.glb",
       "worldSize": [
         24.08,
-        5.96607,
+        5.968204,
         11.60311
       ]
     },

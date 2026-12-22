@@ -65,8 +65,12 @@ export function spreadNear(want, heights, top, bottom, gap) {
   return y;
 }
 
+// The Hitch's Rope runs on the drum across its spine at x -6.0 (RopeDrum in forge/ships/kestrel.py),
+// which is no socket: that far along the keel from Camera_Focus (x 0) towards Engine_Main (x -13.85).
+const HITCH_DRUM_AFT = 6 / 13.85;
+
 /** The ship parts a verb can drive, as [u, v] in the plan render (0..1 from its top-left). */
-export function rigParts(marks) {
+export function rigParts(marks, hullId = 'ship_kestrel') {
   const m = marks && typeof marks === 'object' ? marks : FALLBACK_MARKS;
   const get = (k) => (Array.isArray(m[k]) ? [Number(m[k][0]), Number(m[k][1])] : (FALLBACK_MARKS[k] || [0.5, 0.5]).slice());
   const rcsA = get('SOCKET_RCS_Port');
@@ -77,6 +81,7 @@ export function rigParts(marks) {
   const nose = Math.min(weapon[1], mining[1]);
   const drive = get('SOCKET_Engine_Main');
   const trail = get('SOCKET_Trail_Main');
+  const helm = get('SOCKET_Camera_Focus');
   return {
     bowL: [weapon[0] - 0.034, nose + 0.075],
     bowR: [weapon[0] + 0.034, nose + 0.075],
@@ -85,8 +90,9 @@ export function rigParts(marks) {
     mining: [mining[0], Math.max(mining[1], weapon[1] + 0.03)],
     flankL,
     flankR,
-    helm: get('SOCKET_Camera_Focus'),
-    winch: get('SOCKET_Utility_Dorsal'),
+    helm,
+    winch: hullId === 'ship_kestrel' ? [helm[0], helm[1] + (drive[1] - helm[1]) * HITCH_DRUM_AFT]
+      : get('SOCKET_Utility_Dorsal'),
     belly: get('SOCKET_Cargo_Ventral'),
     drive: [drive[0], drive[1] - 0.012],
     bloom: [trail[0], Math.max(trail[1], drive[1] + 0.004)],
@@ -544,7 +550,8 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
     const x0 = cx - S / 2;
     const y0 = cy - S / 2;
     geo = { W, H, S, cx, cy, Rb, Rout, Rin, bandW, x0, y0, small };
-    const P = rigParts(marks);
+    const hullId = hullPosterUrl(model.hullId, 'top') ? model.hullId : 'ship_kestrel';
+    const P = rigParts(marks, hullId);
     const at = (uv) => [x0 + uv[0] * S, y0 + uv[1] * S];
 
     // pool, floor, hull
@@ -552,7 +559,6 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
     Object.assign(pool.style, { left: `${f(cx - poolD / 2)}px`, top: `${f(cy - poolD / 2)}px`, width: `${f(poolD)}px`, height: `${f(poolD)}px` });
     const floorD = S * 0.9;
     Object.assign(floor.style, { left: `${f(cx - floorD / 2)}px`, top: `${f(cy - floorD / 2)}px`, width: `${f(floorD)}px`, height: `${f(floorD)}px` });
-    const hullId = hullPosterUrl(model.hullId, 'top') ? model.hullId : 'ship_kestrel';
     const url = hullPosterUrl(hullId, 'top');
     if (hull.getAttribute('src') !== url) hull.src = url;
     Object.assign(hull.style, { left: `${f(x0)}px`, top: `${f(y0)}px`, width: `${f(S)}px`, height: `${f(S)}px` });
