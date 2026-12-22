@@ -335,6 +335,7 @@ export const GAMEPAD_REBINDABLE = [
   'map', 'codex', 'pause', 'countermeasure', 'travelBurn', 'bomb', 'cycleBomb', 'tabPrev', 'tabNext',
   'scanPulse', 'cruise', 'cloak', 'siteBeam', 'pin', 'pull',
   'rig', 'deployBeacon', 'jettisonLot', 'gyreSnare', 'steeringView', 'deployShieldPylon', 'cargo', 'telekinesis', 'cycleObject',
+  'breakLeft', 'breakRight',
 ];
 export const GAMEPAD_REBIND_LABELS = {
   accept: 'Accept',
@@ -373,6 +374,8 @@ export const GAMEPAD_REBIND_LABELS = {
   jettisonLot: 'Cargo: jettison lot',
   gyreSnare: 'Gather: hold to gather, release to throw',
   deployShieldPylon: 'Shield pylons: place, link, or recall',
+  breakLeft: 'Break roll left (or flick the move stick left twice)',
+  breakRight: 'Break roll right (or flick the move stick right twice)',
 };
 
 function controlSchemeFor(settings) {

@@ -119,6 +119,11 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   scrape: 'sfx_hull_scrape',
   'ship:boostStart': 'sfx_engine_boost',
   'ship:boostStop': 'sfx_boost_whoosh',
+  // BREAK ROLL (FND-PLAY-BREAK-ROLL): the player's own roll whooshes (playAuthoredVerbCue
+  // gates it to the pilot's hull). A break refused on cooldown is only the RCS sputter drawn at
+  // the hull: no refusal tick, no "Action refused." caption each time a pilot double-taps strafe on cooldown.
+  'ship:breakRoll': 'sfx_tumble_whoosh',
+  'ship:breakDenied': SILENT('A refused break is the RCS sputter drawn at the hull; a pilot double-tapping strafe on cooldown hears and reads nothing.'),
   'ship:boostPreKick': SILENT('The pre-kick is the same boost voice winding up.'),
   boost: 'sfx_engine_boost',
 
@@ -661,6 +666,10 @@ export function playAuthoredVerbCue(host, id, payload) {
   if (!host || !row || row.recipe === 'SILENT' || !row.recipe) return null;
   // Cutting, breaking or resetting a snagged line also closes its snag latch.
   if (id === 'tether:snagCleared' && payload?.reason !== 'cleared') return null;
+  // The break roll's whoosh and refusal tick are the pilot's own helm feedback (the roll
+  // pose and RCS sputter carry NPC breaks visually); a distant rusher's roll must not whoosh.
+  if ((id === 'ship:breakRoll' || id === 'ship:breakDenied')
+    && (!payload || payload.shipId !== (host.state && host.state.playerId))) return null;
   if (id === 'run:primitiveRanked') {
     if (!Number.isInteger(payload?.total) || payload.total < 1) return null;
     return playRankPick(host, payload.total, true);
@@ -763,7 +772,9 @@ export function playAuthoredVerbCue(host, id, payload) {
   const played = host.play(recipe, {
     gain: row.shape === REFUSAL_SHAPE ? 0.62 : 0.55,
     refusalSource: row.shape === REFUSAL_SHAPE ? id : undefined,
-    captionOwned: row.shape === REFUSAL_SHAPE,
+    // The break roll borrows the tumble whoosh, whose stock caption speaks of a hull tumbling
+    // past. The pilot's own dodge is on screen, so it carries no caption.
+    captionOwned: row.shape === REFUSAL_SHAPE || id === 'ship:breakRoll',
     reason: payload && payload.reason,
     shape: row.shape || '',
     position: pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) ? pos : null,

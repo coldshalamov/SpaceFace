@@ -51,7 +51,11 @@ import {
   seekerTellLit,
   seekerTellPhase,
   seekerTellSizes,
+  seekerTellUrgency,
+  seekerTellClampJaws,
+  seekerTellDangerTone,
 } from './seekerTell.js';
+import { resolveSteeringView } from '../systems/racingSteer.js';
 import { createToolConduitGeometry, installToolConduitShader } from './toolConduit.js';
 import { FieldForcePresentation } from './forceLanguage/fieldForcePresentation.js';
 import { GyreSnarePresentation } from './forceLanguage/gyreSnarePresentation.js';
@@ -15966,10 +15970,54 @@ export const vfx = {
   },
 
   _clearSeekerTells() {
+    if (this._seekerJaws) {
+      this._retireSeekerTell(this._seekerJaws.left);
+      this._retireSeekerTell(this._seekerJaws.right);
+    }
     if (!this._seekerTellNext) return;
     this._seekerTellRetireEach ||= (entry) => this._retireSeekerTell(entry);
     this._seekerTellNext.forEach(this._seekerTellRetireEach);
     this._seekerTellNext.clear();
+  },
+
+  // Chase-view clamp jaws (FND-PLAY-BREAK-ROLL): a pair of flashes either side of the hull
+  // closing like a clamp as the most urgent pursuer nears — the break window is when the
+  // jaws meet. World-space sprites on the existing SPR_FLASH pool (same retire shape as a
+  // seeker entry), held steady while the window is open and retired when it closes.
+  _syncSeekerClampJaws(player, maxUrgency, reduced) {
+    const jaws = this._seekerJaws || (this._seekerJaws = {
+      left: { sprite: null, slot: -1, serial: -1 },
+      right: { sprite: null, slot: -1, serial: -1 },
+      rec: seekerTellClampJaws(0),
+    });
+    if (!(maxUrgency > 0) || !player || !player.pos) {
+      this._retireSeekerTell(jaws.left);
+      this._retireSeekerTell(jaws.right);
+      return;
+    }
+    seekerTellClampJaws(maxUrgency, jaws.rec);
+    const rot = Number.isFinite(player.rot) ? player.rot : 0;
+    const rx = -Math.sin(rot);
+    const rz = Math.cos(rot);
+    const pr = Number.isFinite(player.radius) && player.radius > 0 ? player.radius : 10;
+    const halfW = Math.max(16, pr * 2.4) * jaws.rec.offsetFrac;
+    const life = SEEKER_TELL_LIFE_S * (reduced ? SEEKER_TELL_REDUCED_PERIOD_MUL : 1);
+    for (const [rec, s] of [[jaws.left, -1], [jaws.right, 1]]) {
+      const wx = player.pos.x + rx * halfW * s;
+      const wz = player.pos.z + rz * halfW * s;
+      let sprite = rec.sprite;
+      if (!sprite || !sprite.alive || sprite.admissionSerial !== rec.serial) {
+        sprite = this._spawnSprite(SPR_FLASH, wx, 0.35, wz, life,
+          pr * 1.6, pr * 3.0, SEEKER_TELL_GAIN_YOU, 0, SEEKER_TELL_COLOR_YOU, 0, 0, 1, 0);
+        if (!sprite) continue;
+        rec.sprite = sprite;
+        rec.serial = sprite.admissionSerial;
+        rec.slot = this._activeSprites[this._liveSpriteCount - 1];
+      }
+      const local = this._toLocalXZ(wx, wz, this._spawnLocalXZ);
+      sprite.x = local.x; sprite.z = local.z;
+      sprite.age = 0; // held open while the break window is open; retired when it closes
+    }
   },
 
   _emitSeekerTells(dt) {
@@ -15993,7 +16041,7 @@ export const vfx = {
     const stamp = (this._seekerTellStamp = (this._seekerTellStamp + 1) >>> 0);
     const range2 = SEEKER_TELL_MAX_RANGE_WU * SEEKER_TELL_MAX_RANGE_WU;
     const sizes = this._seekerTellSizesScratch || (this._seekerTellSizesScratch = {});
-    let retained = 0, anyLit = false;
+    let retained = 0, anyLit = false, maxUrgency = 0;
     // The bolt walk grouped only guided rounds, in their displayed order.
     // Keep the pilot's pursuers first without visiting ordinary tracers.
     for (let i = 0; i < total && retained < SEEKER_TELL_MAX_ACTIVE; i++) {
@@ -16021,12 +16069,24 @@ export const vfx = {
         this._retireSeekerTell(entry);
         entry.huntsYou = huntsYou; entry.reduced = reduced; entry.flashReduced = flashReduced;
       }
-      if (!seekerTellLit(e.id, simTime, reduced, flashReduced, entry.phase)) {
+      // Break-roll timing: a round hunting the pilot inside 1.2 s of impact pulses faster
+      // and swells as the clamp closes (seekerTell.js owns the read; urgency 0 otherwise).
+      const urgency = huntsYou
+        ? seekerTellUrgency(ex, ez,
+          e.vel && Number.isFinite(e.vel.x) ? e.vel.x : 0,
+          e.vel && Number.isFinite(e.vel.z) ? e.vel.z : 0,
+          px, pz,
+          player.vel && Number.isFinite(player.vel.x) ? player.vel.x : 0,
+          player.vel && Number.isFinite(player.vel.z) ? player.vel.z : 0,
+          (Number.isFinite(e.radius) ? e.radius : 0) + (Number.isFinite(player.radius) ? player.radius : 0))
+        : 0;
+      if (urgency > maxUrgency) maxUrgency = urgency;
+      if (!seekerTellLit(e.id, simTime, reduced, flashReduced, entry.phase, urgency)) {
         this._retireSeekerTell(entry); continue;
       }
       let sprite = entry.sprite;
       if (!sprite || !sprite.alive || sprite.admissionSerial !== entry.serial) {
-        seekerTellSizes(e.radius, sizes);
+        seekerTellSizes(e.radius, sizes, urgency);
         sprite = this._spawnSprite(SPR_FLASH, ex, 0.35, ez,
           SEEKER_TELL_LIFE_S * (reduced ? SEEKER_TELL_REDUCED_PERIOD_MUL : 1),
           sizes.size0, sizes.size1, huntsYou ? SEEKER_TELL_GAIN_YOU : SEEKER_TELL_GAIN_OTHER, 0,
@@ -16046,6 +16106,23 @@ export const vfx = {
       if (entry.stamp !== this._seekerTellStamp) { this._retireSeekerTell(entry); this._seekerTellNext.delete(id); }
     };
     next.forEach(this._seekerTellCullEach);
+    // Break-roll timing cues from the most urgent pursuer: chase-view clamp jaws either
+    // side of the hull (racing steering view only) and the climbing danger tone on the
+    // audio:cue seam (same seam as the lock-transition cues above). seekerTell.js owns
+    // both reads; this adapter owns cadence and the sprite pool.
+    this._syncSeekerClampJaws(player, resolveSteeringView(state) === 'racing' ? maxUrgency : 0, reduced);
+    if (maxUrgency > 0 && this.bus) {
+      const tone = seekerTellDangerTone(maxUrgency);
+      this._seekerDangerAcc = (this._seekerDangerAcc || 0) + (Number.isFinite(dt) ? dt : 0);
+      if (tone.intervalS > 0 && this._seekerDangerAcc >= tone.intervalS) {
+        this._seekerDangerAcc = 0;
+        // captionOwned: the lock sound's stock caption reads "Lock acquired", which here would
+        // tell a pilot under fire that their own guns locked. The quickening lamp is the twin.
+        this.bus.emit('audio:cue', { id: 'sfx_lock_acquired', gain: tone.gain, rate: tone.rate, captionOwned: true });
+      }
+    } else {
+      this._seekerDangerAcc = 0;
+    }
     return anyLit;
   },
 

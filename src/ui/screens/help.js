@@ -165,6 +165,8 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
   ['Chase / overhead camera', 'steeringView', (g) => g],
   ['Telekinesis (opens one box; RT throws along your aim)', 'telekinesis', (g) => g],
   ['Target object (Shift-Tab)', 'cycleObject', (g) => g],
+  ['Break roll left (flick the move stick left twice, or tap twice on a strafe key)', 'breakLeft', (g) => g],
+  ['Break roll right (flick the move stick right twice, or tap twice on a strafe key)', 'breakRight', (g) => g],
 ]);
 
 // Rows with no pad action: the analogue sticks and the one verb a pad does not own. Keyed by
@@ -189,6 +191,8 @@ const GAMEPAD_ROW_ORDER = Object.freeze([
   'Shield pylons (place / link / recall)',
   'Chase / overhead camera',
   'Telekinesis (opens one box; RT throws along your aim)', 'Target object (Shift-Tab)',
+  'Break roll left (flick the move stick left twice, or tap twice on a strafe key)',
+  'Break roll right (flick the move stick right twice, or tap twice on a strafe key)',
 ]);
 
 // The static rows carry no action, so their text is authored here. Everything else is derived.

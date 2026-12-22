@@ -227,8 +227,9 @@ test('X5 #5: every context has a short Help card, and the card is derived from l
   for (const st of states) {
     const rows = contextHelpRows(st, (action) => resolveActionLabel(st, action, { sep: ' ' }));
     // G18-02 added the Wheel row to the flight/combat cards — one line teaches every slice.
-    // Swarm has one sheet including the camera controls and separate thrust, turn and brake rows.
-    const cap = inputContextFor(st) === 'swarm' ? 16 : 11;
+    // Swarm has one sheet including the camera controls and separate thrust, turn and brake rows,
+    // plus the break roll (the Space key will replace its double-tap row).
+    const cap = inputContextFor(st) === 'swarm' ? 17 : 11;
     assert.ok(rows.length > 0 && rows.length <= cap, `${inputContextFor(st)} rows ${rows.length} (cap ${cap})`);
     for (const row of rows) {
       assert.equal(row.length, 2);

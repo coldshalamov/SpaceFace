@@ -37,6 +37,60 @@ export const SEEKER_TELL_SIZE0_FRAC = 1.5;
 export const SEEKER_TELL_SIZE1_FRAC = 2.8;
 
 /**
+ * BREAK-ROLL timing read (FND-PLAY-BREAK-ROLL): inside this many seconds of impact the lamp
+ * pulses faster and the chase-view clamp jaws close, so the break window can be timed by eye
+ * (and by the climbing danger tone the audio layer derives from the same urgency). Urgency is
+ * 0 outside the window and 1 at impact; the pulse period divides by (1 + 3·urgency), so the
+ * lamp runs up to 4× its cruise rate as the round arrives.
+ */
+export const SEEKER_TELL_URGENT_S = 1.2;
+export const SEEKER_TELL_URGENT_FLOOR_DIV = 4;
+
+/** Seconds until the round reaches the ship's hull disc, or Infinity when not closing. */
+export function seekerTellTimeToImpact(px, pz, pvx, pvz, sx, sz, svx, svz, radiusSum) {
+  const rx = sx - px;
+  const rz = sz - pz;
+  const dist = Math.hypot(rx, rz);
+  if (!(dist > 0) || !Number.isFinite(dist)) return Infinity;
+  const closing = ((pvx - svx) * rx + (pvz - svz) * rz) / dist;
+  if (!(closing > 0)) return Infinity;
+  const gap = dist - (Number.isFinite(radiusSum) && radiusSum > 0 ? radiusSum : 0);
+  return gap <= 0 ? 0 : gap / closing;
+}
+
+/** 0..1 urgency for a round hunting the pilot: 1 inside SEEKER_TELL_URGENT_S of impact. */
+export function seekerTellUrgency(px, pz, pvx, pvz, sx, sz, svx, svz, radiusSum) {
+  const t = seekerTellTimeToImpact(px, pz, pvx, pvz, sx, sz, svx, svz, radiusSum);
+  if (!Number.isFinite(t) || t >= SEEKER_TELL_URGENT_S) return 0;
+  return Math.min(1, Math.max(0, 1 - t / SEEKER_TELL_URGENT_S));
+}
+
+/**
+ * When the clamp jaws meet: this many seconds BEFORE impact, not at it. A break only shakes the
+ * round if it starts while the round is still far enough out for the roll's middle window
+ * (0.10–0.35 s in) to drop the lock and the sideways travel to clear the hull: measured
+ * head-on, abeam and from behind, a break started ~0.15–0.45 s before impact misses in all
+ * three, and one started in the last ~0.15 s is always hit. Jaws that met at impact would
+ * teach the pilot to press too late, so they meet in the middle of the working window.
+ */
+export const SEEKER_TELL_JAWS_MEET_S = 0.35;
+const SEEKER_TELL_JAWS_MEET_URGENCY = 1 - SEEKER_TELL_JAWS_MEET_S / SEEKER_TELL_URGENT_S;
+
+/**
+ * Chase-view clamp jaws: a pair of tells either side of the ship on the horizon that close
+ * like a clamp as impact nears — the break window is when the jaws meet. `offsetFrac` is the
+ * jaw offset as a share of its rest half-width (1 = fully open, 0.15 = shut, reached
+ * SEEKER_TELL_JAWS_MEET_S before impact and held shut until the round lands or passes).
+ */
+export function seekerTellClampJaws(urgency, out = null) {
+  const rec = out || { offsetFrac: 1, urgency: 0 };
+  const u = Number.isFinite(urgency) ? Math.min(1, Math.max(0, urgency)) : 0;
+  rec.urgency = u;
+  rec.offsetFrac = 1 - Math.min(1, u / SEEKER_TELL_JAWS_MEET_URGENCY) * 0.85;
+  return rec;
+}
+
+/**
  * The read a round earns, or null: null means "not guided — stay cold".
  * `data` is the projectile's data bag (kind 'missile' is stamped iff tracking === 'homing',
  * turnRate > 0 means the round actually steers, targetId names the prey).
@@ -68,20 +122,56 @@ export function seekerTellPhase(id) {
  * of seekers does not blink in lockstep. Reduced motion stretches the period, never zeroes
  * the duty.
  */
-export function seekerTellLit(id, simTime, reduced = false, flashReduced = false, phase = null) {
+export function seekerTellLit(id, simTime, reduced = false, flashReduced = false, phase = null, urgency = 0) {
   // A reduced-flash warning is a steady, accessibility-filtered pursuit lamp, never silence.
   if (flashReduced) return true;
   const t = Number.isFinite(simTime) ? simTime : 0;
-  const period = SEEKER_TELL_PERIOD_S * (reduced ? SEEKER_TELL_REDUCED_PERIOD_MUL : 1);
-  const u01 = (((t / period + (phase == null ? seekerTellPhase(id) : phase)) % 1) + 1) % 1;
+  // Inside the break window the lamp runs faster (up to SEEKER_TELL_URGENT_FLOOR_DIV× cruise),
+  // so the timing reads as a rising pulse before it reads as a number. Reduced motion keeps
+  // its stretched base period and the same divisor — faster, never strobing duty changes.
+  // The phase must stay continuous as urgency rises: dividing the ABSOLUTE simTime by a
+  // shrinking period aliases once simTime is non-trivial (at t=60s the phase would jump by
+  // hundreds of cycles per second). Instead the urgency term is the integral of the extra
+  // rate under a linear urgency rise over the window — (DIV-1)·T/(2·base)·u² cycles — whose
+  // derivative is exactly the authored rate-up while u climbs: cruise at u=0, 4× at u=1,
+  // and a continuous phase everywhere between.
+  const u = Number.isFinite(urgency) ? Math.min(1, Math.max(0, urgency)) : 0;
+  const basePeriod = SEEKER_TELL_PERIOD_S * (reduced ? SEEKER_TELL_REDUCED_PERIOD_MUL : 1);
+  const urgentCycles = u > 0
+    ? ((SEEKER_TELL_URGENT_FLOOR_DIV - 1) * SEEKER_TELL_URGENT_S / (2 * basePeriod)) * u * u
+    : 0;
+  const u01 = (((t / basePeriod + urgentCycles + (phase == null ? seekerTellPhase(id) : phase)) % 1) + 1) % 1;
   return u01 < SEEKER_TELL_DUTY;
 }
 
-/** The blinker's world-space size for a round body of `radius` (NaN-safe). */
-export function seekerTellSizes(radius, out = null) {
+/**
+ * The climbing danger tone's cadence for a round hunting the pilot: {intervalS, rate, gain}
+ * at the given urgency (0 outside the break window — no tone). The interval shortens and
+ * the playback rate climbs with urgency, so the break window can be timed by ear exactly as
+ * the lamp's pulse climb times it by eye. Pure read; the caller (vfx) owns the beep cadence
+ * and emits each tick on the audio:cue seam.
+ */
+export function seekerTellDangerTone(urgency) {
+  const raw = Number.isFinite(urgency) ? Math.min(1, Math.max(0, urgency)) : 0;
+  if (!(raw > 0)) return { intervalS: 0, rate: 1, gain: 0, urgency: 0 };
+  // The tone tops out when the clamp jaws meet (SEEKER_TELL_JAWS_MEET_S before impact), not at
+  // impact, so a pilot timing the break by ear presses inside the working window too.
+  const u = Math.min(1, raw / SEEKER_TELL_JAWS_MEET_URGENCY);
+  return {
+    intervalS: SEEKER_TELL_PERIOD_S / (1 + u * (SEEKER_TELL_URGENT_FLOOR_DIV - 1)),
+    rate: 1 + u * 0.8,
+    gain: 0.28 + u * 0.3,
+    urgency: u,
+  };
+}
+
+/** The blinker's world-space size for a round body of `radius` (NaN-safe). As urgency rises
+ * the lamp swells toward the clamp reading — the jaws closing made visible on the round. */
+export function seekerTellSizes(radius, out = null, urgency = 0) {
   const rec = out || { size0: 0, size1: 0 };
   const r = Number.isFinite(radius) && radius > 0 ? radius : 2;
+  const u = Number.isFinite(urgency) ? Math.min(1, Math.max(0, urgency)) : 0;
   rec.size0 = r * SEEKER_TELL_SIZE0_FRAC;
-  rec.size1 = r * SEEKER_TELL_SIZE1_FRAC;
+  rec.size1 = r * SEEKER_TELL_SIZE1_FRAC * (1 + u * 0.8);
   return rec;
 }

@@ -63,6 +63,120 @@ export function lockLineageSuppressed(combat, targetId, simTime) {
     && (Number(simTime) || 0) < (Number(combat.lockSuppressUntil) || 0);
 }
 
+/**
+ * BREAK ROLL (FND-PLAY-BREAK-ROLL) — the roll shakes every lock on the hull at once.
+ * Flight owns the dodge; THIS owner decides lock loss, exactly as chaff decides it above: each
+ * shooter's combat lock is suppressed through suppressBrokenLock (+ perception), and each live
+ * round releases its target and flies on along its last heading. A released round may re-lock
+ * only after BREAK_RELOCK_S and only if the ship is back inside its seeker cone — the 100°
+ * half-cone weapons guidance enforces (MISSILE_SEEKER_CONE in weapons.js), NOT the 25° shooter
+ * lock cone — relockBrokenSeekers, ticked from update(), owns that check.
+ * Chaff keeps its one-lineage answer (breakOneLockLineage); the break is deliberately all-locks.
+ */
+export const BREAK_RELOCK_S = 0.6;
+export const BREAK_RELOCK_CONE_RAD = 100 * Math.PI / 180;
+
+function clearBreakHeld(d) {
+  delete d._breakHeldTargetId;
+  delete d._breakHeldGeneration;
+  delete d._breakRelockAt;
+}
+
+export function breakHomingLocks(state, ship, at = null) {
+  if (!state || !ship || ship.id == null) return 0;
+  const now = Number.isFinite(at) ? at : (Number(state.simTime) || 0);
+  const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList || [];
+  const heldGeneration = targetIdentityGeneration(ship);
+  const entities = state.entities;
+  const suppressedShooters = new Set();
+  let broken = 0;
+  for (const p of projectiles) {
+    if (!p || p.type !== 'projectile' || !p.alive) continue;
+    const d = p.data;
+    if (!d || d.kind !== 'missile' || d.diverted === true) continue;
+    if (d.targetId !== ship.id) continue;
+    if (d.targetGeneration != null && d.targetGeneration !== heldGeneration) continue;
+    const ownerId = d.ownerId != null ? d.ownerId : p.ownerId;
+    if (ownerId != null && entities && typeof entities.get === 'function'
+      && !suppressedShooters.has(ownerId)) {
+      suppressedShooters.add(ownerId);
+      const shooter = entities.get(ownerId);
+      const oc = shooter && shooter.data && shooter.data.combat;
+      if (shooter && shooter.alive !== false && oc && oc.lockTarget === ship.id
+        && (oc.lockProgress || 0) > 0) {
+        const lineage = {
+          shooterId: ownerId,
+          targetId: ship.id,
+          generation: oc.lockGeneration | 0,
+          targetGeneration: heldGeneration,
+        };
+        suppressBrokenLock(oc, ship.id, now);
+        oc.lockTargetGeneration = heldGeneration;
+        if (Array.isArray(shooter.data.perceptionContacts)) {
+          shooter.data.perceptionContacts = suppressDefeatedLock(
+            shooter.data.perceptionContacts, lineage);
+        }
+      }
+    }
+    d._breakHeldTargetId = ship.id;
+    d._breakHeldGeneration = d.targetGeneration != null ? d.targetGeneration : heldGeneration;
+    d._breakRelockAt = now + BREAK_RELOCK_S;
+    d.targetId = null;
+    d.guidanceBroken = true;
+    broken++;
+  }
+  if (broken > 0) {
+    // Wake the quiet latch: relockBrokenSeekers must tick even when no ship carries a
+    // countermeasure module (the break needs no fitting).
+    const rt = state.countermeasureRuntime || (state.countermeasureRuntime = {});
+    rt.breakWake = true;
+  }
+  return broken;
+}
+
+/** Re-locks held rounds whose hold has expired and whose ship is back in the seeker cone.
+ * Returns how many rounds are still held (the breakWake latch reads it). */
+export function relockBrokenSeekers(state, at = null) {
+  if (!state) return 0;
+  const now = Number.isFinite(at) ? at : (Number(state.simTime) || 0);
+  const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList || [];
+  const entities = state.entities;
+  let remaining = 0;
+  for (const p of projectiles) {
+    if (!p || p.type !== 'projectile') continue;
+    const d = p.data;
+    if (!d || d._breakHeldTargetId == null) continue;
+    if (!p.alive || d.diverted === true) { clearBreakHeld(d); continue; }
+    if (now < (Number(d._breakRelockAt) || 0)) { remaining++; continue; }
+    const ship = entities && typeof entities.get === 'function'
+      ? entities.get(d._breakHeldTargetId) : null;
+    if (!ship || ship.alive === false || !ship.pos || !p.pos
+      || (d._breakHeldGeneration != null
+        && d._breakHeldGeneration !== targetIdentityGeneration(ship))) {
+      clearBreakHeld(d);
+      continue;
+    }
+    const vx = p.vel && Number.isFinite(p.vel.x) ? p.vel.x : 0;
+    const vz = p.vel && Number.isFinite(p.vel.z) ? p.vel.z : 0;
+    if (Math.hypot(vx, vz) <= 1e-6) { remaining++; continue; }
+    const heading = Math.atan2(vz, vx);
+    const toShip = Math.atan2(ship.pos.z - p.pos.z, ship.pos.x - p.pos.x);
+    let off = toShip - heading;
+    while (off > Math.PI) off -= Math.PI * 2;
+    while (off < -Math.PI) off += Math.PI * 2;
+    if (Math.abs(off) <= BREAK_RELOCK_CONE_RAD) {
+      d.targetId = d._breakHeldTargetId;
+      d.targetGeneration = d._breakHeldGeneration != null
+        ? d._breakHeldGeneration : targetIdentityGeneration(ship);
+      d.guidanceBroken = false;
+      clearBreakHeld(d);
+    } else {
+      remaining++;
+    }
+  }
+  return remaining;
+}
+
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 
 // Find the equipped countermeasure module def + its config on a ship's fittings, or null.
@@ -247,11 +361,15 @@ export const countermeasures = {
     const laneVersion = entityIndexLaneVersion(state, COUNTERMEASURES_QUIET_LANES);
     const membership = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
     const tick = state.tick | 0;
+    // A break roll needs no fitting, so its relock watch wakes the latch the same way a
+    // deploy press does (breakHomingLocks sets the flag; relockBrokenSeekers clears it).
+    const breakWake = !!(state.countermeasureRuntime && state.countermeasureRuntime.breakWake);
     let quiet = this._cmQuiet;
     const sinceArm = tick - (quiet ? (quiet.armedTick | 0) : tick);
     if (quiet
       && membership != null
       && !deployEdge
+      && !breakWake
       && quiet.membership === membership
       && sinceArm >= 0 && sinceArm < CM_QUIET_RESCAN_TICKS) {
       state.countermeasureRuntime = state.countermeasureRuntime || {};
@@ -259,7 +377,7 @@ export const countermeasures = {
       state.countermeasureRuntime.quietLatched = true;
       return;
     }
-    if (!deployEdge && membership != null && !anyCountermeasureInterest(state)) {
+    if (!deployEdge && !breakWake && membership != null && !anyCountermeasureInterest(state)) {
       this._cmQuiet = { membership, armedTick: tick };
       state.countermeasureRuntime = state.countermeasureRuntime || {};
       state.countermeasureRuntime.diagnostics = this._diag;
@@ -297,6 +415,13 @@ export const countermeasures = {
           cm.effect = null;
         }
       }
+    }
+
+    // 1b. Break-roll relocks: rounds a roll shook loose may re-lock once their 0.6 s hold
+    //     expires and their ship is back in the seeker cone (the break's own owner decides).
+    if (breakWake || state.countermeasureRuntime?.breakWake) {
+      const stillHeld = relockBrokenSeekers(state, state.simTime);
+      if (state.countermeasureRuntime) state.countermeasureRuntime.breakWake = stillHeld > 0;
     }
 
     // 2. Player deploy: triggered by state.input (set by a keybind in input.js). We read a flag the

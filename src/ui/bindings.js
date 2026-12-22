@@ -62,6 +62,13 @@ export const BINDINGS = Object.freeze({
   focusFlightControls: { key: 'F10', code: 'F10', label: 'F10' },
   // Every letter already owns a flight verb; backslash is the camera-only shortcut.
   steeringView: { key: '\\', code: 'Backslash', label: '\\' },
+  // BREAK ROLL (FND-PLAY-BREAK-ROLL): double-tap the strafe key inside 0.25 s (or flick the
+  // move stick twice past 0.9 — the breakLeft/breakRight pad actions below, rebindable to a
+  // button). The gesture itself is the binding: it reads the pilot's own sideways device
+  // travel (strafe keys, move stick, touch thumb) input.js publishes as breakStickX, so it
+  // works on keyboard, pad and touch.
+  breakLeft: { key: '', code: '', label: 'Double-tap strafe left' },
+  breakRight: { key: '', code: '', label: 'Double-tap strafe right' },
   // Time trials own F8 only while their authored mission is active. In ordinary flight
   // the key continues to reach the travel-drive owner; missions still decides restart eligibility.
   raceRestart: { key: 'F8', code: 'F8', label: 'F8' },
@@ -70,6 +77,14 @@ export const BINDINGS = Object.freeze({
   // (VERB_BINDINGS moved the deploy row to digits precisely because P is the pause key).
   photo: { key: 'p', code: 'KeyP', label: 'P' },
 });
+
+/**
+ * The pad action names for the break roll, registered in GAMEPAD_DEFAULT_BINDINGS with no
+ * default button (the shipped default is the double-flick gesture past 0.9, either side).
+ * Both are rebindable in Settings → Controls → Gamepad; a button assigned there lands on the
+ * same stepBreakRoll trigger through input.breakLeft/breakRight.
+ */
+export const BREAK_PAD_ACTION_NAMES = Object.freeze(['breakLeft', 'breakRight']);
 
 /** The keyboard focus chord, without stealing an existing saved flight-action binding. */
 export function flightHudFocusShortcut(state) {
@@ -120,6 +135,8 @@ const PAD_ACTION_FOR = Object.freeze({
   starmap: 'map',
   codex: 'codex',
   steeringView: 'steeringView',
+  breakLeft: 'breakLeft',
+  breakRight: 'breakRight',
 });
 
 // The touch overlay's own button captions for the UI actions it covers.

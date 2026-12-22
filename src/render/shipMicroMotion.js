@@ -65,6 +65,9 @@
 //      through cherry to gunmetal over two seconds.
 //  30. Drift slipstream demand: cutting forward thrust while sliding or yawing publishes a
 //      cold-gas ribbon request the overhead presentation draws along the slide.
+//  31. Break Roll (FND-PLAY-BREAK-ROLL): ship:breakRoll turns the hull a full 360° about its
+//      long axis over the dodge window with a wingtip-vapour slipstream beat; a break refused
+//      on cooldown (ship:breakDenied) sputters the RCS instead of rolling.
 //  31. Sub-Tumble Weapon Reaction: a hit that does NOT earn a solver tumble still lands on a body.
 //      The struck hull rocks (roll/pitch), the nose swings and — for the concussive family — the
 //      helm visibly leaves the pilot's hands for a beat before the recovery pose claws it back.
@@ -219,6 +222,7 @@ function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
   if (rec.inHazard || rec.jumpCharging || rec.jumpKick) return false;
   if (rec.deathSlideT >= 0 || rec.dockClampAt > 0) return false;
   if (rec.swingDashT0 >= 0 || rec.rebootT0 >= 0) return false;
+  if (rec.breakRollT0 >= 0) return false;
   if (rec.materializeT0 >= 0 || rec.cloakWaveT0 >= 0 || rec.shieldBreathT0 >= 0) return false;
   if (rec.subTumbleT >= 0 || rec.strike.active) return false;
   if (rec.tumbleReadUntil > (rec.frameSim || 0) && rec.tumbleReadStart <= (rec.frameSim || 0)) return false;
@@ -341,6 +345,9 @@ const CLOAK_WAVE_AMP = 0.045;
 const SWING_DASH_S = 0.85;
 const SWING_BANK_MAX = 0.10;
 const SWING_STRETCH_MAX = 0.055;
+// Break roll: one full turn about the long axis across the sim's 0.45 s dodge window.
+const BREAK_ROLL_S = 0.45;
+const BREAK_ROLL_REDUCED_SCALE = 0.35;
 // Subsystem reboot self-test window.
 const REBOOT_S = 0.7;
 // Shield-state breath (collapse exhale / restore inhale).
@@ -1141,6 +1148,11 @@ export function createShipMicroMotionTracker() {
         // Timed one-shot windows (simTime stamps; -1 = idle)
         cloakWaveT0: -1,
         swingDashT0: -1,
+        breakRollT0: -1,
+        breakRollDir: 1,
+        breakDeniedT0: -1,
+        breakDeniedDir: 1,
+        breakPuffCd: 0,
         rebootT0: -1,
         shieldBreathT0: -1,
         shieldBreathDir: 0,   // +1 restore inhale, -1 collapse exhale
@@ -1538,6 +1550,8 @@ export function createShipMicroMotionTracker() {
     rec.subTumbleSpoolNow = rec.subTumbleRcsNow = 0;
     rec.accelSurge = rec.fwdAccel = 0;
     rec.turnBank = 0;
+    rec.breakRollT0 = -1;
+    rec.breakDeniedT0 = -1;
     rec.hitShare = 1;
     rec.prevRot = null;
     rec.prevVx = rec.prevVz = 0;
@@ -1616,6 +1630,28 @@ export function createShipMicroMotionTracker() {
     const shipId = payload && payload.shipId;
     if (shipId == null) return;
     getRecord(shipId).swingDashT0 = lastSimTime;
+  }
+
+  function onBreakRoll(payload) {
+    const shipId = payload && payload.shipId;
+    if (shipId == null) return;
+    const rec = getRecord(shipId);
+    rec.breakRollT0 = lastSimTime;
+    rec.breakRollDir = payload.dir < 0 ? -1 : 1;
+  }
+
+  // A break refused on cooldown does nothing but sputter: a shudder beat plus corner-jet
+  // puffs (emitted on the entity's next update, where the hull pose is known — the yaw tick
+  // the first cut wrote to impactVelYaw was zeroed every player frame before it could read,
+  // and the shudder offset is disabled under reduced motion, so the puffs carry the beat
+  // there). Never the roll itself.
+  function onBreakDenied(payload) {
+    const shipId = payload && payload.shipId;
+    if (shipId == null) return;
+    const rec = getRecord(shipId);
+    rec.recoilShudder = Math.max(rec.recoilShudder, 0.28);
+    rec.breakDeniedT0 = lastSimTime;
+    rec.breakDeniedDir = payload.dir < 0 ? -1 : 1;
   }
 
   function onSubsystemEnabled(payload) {
@@ -2101,6 +2137,8 @@ export function createShipMicroMotionTracker() {
     busSubscribers.push(bus.on('cloak:engaged', onCloakEngaged));
     busSubscribers.push(bus.on('cloak:dropped', onCloakDropped));
     busSubscribers.push(bus.on('ship:swingDash', onSwingDash));
+    busSubscribers.push(bus.on('ship:breakRoll', onBreakRoll));
+    busSubscribers.push(bus.on('ship:breakDenied', onBreakDenied));
     busSubscribers.push(bus.on('combat:subsystemEnabled', onSubsystemEnabled));
     busSubscribers.push(bus.on('charge:stuck', onChargeStuck));
     busSubscribers.push(bus.on('cargo:jettisoned', onJettison));
@@ -2509,6 +2547,70 @@ export function createShipMicroMotionTracker() {
       }
     }
 
+    // Break roll: the hull turns one full revolution about its long axis across the dodge
+    // window (drawn pose only — the sim impulse already moved the body sideways). The same
+    // retrograde guard as the swing envelope: a stale T0 from a dead sim epoch expires.
+    let breakRollAngle = 0;
+    let breakRollEnv = 0;
+    if (rec.breakRollT0 >= 0) {
+      const bk = (simTime - rec.breakRollT0) / BREAK_ROLL_S;
+      if (!Number.isFinite(bk) || bk < 0 || bk >= 1) {
+        rec.breakRollT0 = -1;
+      } else {
+        const scale = reducedMotion ? BREAK_ROLL_REDUCED_SCALE : 1;
+        // Full motion: one eased revolution (snaps in, settles out; 360 degrees lands on the
+        // rest pose). Reduced motion: a partial tilt that returns to level, never a snap back.
+        const eased = bk * bk * (3 - 2 * bk);
+        breakRollAngle = reducedMotion
+          ? rec.breakRollDir * Math.sin(bk * Math.PI) * Math.PI * scale
+          : rec.breakRollDir * eased * Math.PI * 2;
+        breakRollEnv = Math.sin(bk * Math.PI) * scale;
+      }
+    }
+
+    // Break-roll wingtip vapour + denied-break sputter, drawn through the same cold-gas
+    // pulse seam as ordinary RCS trim (ship:rcsPulse → VFX puffs): vapour streams from both
+    // wingtips while the hull comes around; a refused break sputters from the corner jet on
+    // the break side for a few beats. Puffs are particles, not hull motion, so they still
+    // read under reduced motion where the shudder offset is disabled.
+    rec.breakPuffCd = Math.max(0, (rec.breakPuffCd || 0) - dt);
+    if (busRef && entity.pos && rec.breakPuffCd <= 0) {
+      const cosR = Math.cos(entity.rot || 0);
+      const sinR = Math.sin(entity.rot || 0);
+      const rx = -sinR;
+      const rz = cosR;
+      const radius = rec.radius > 0 ? rec.radius : 12;
+      if (breakRollEnv > 0) {
+        const halfW = radius * 0.95;
+        const inten = (0.35 + 0.6 * breakRollEnv) * (reducedMotion ? 0.6 : 1);
+        for (const s of [-1, 1]) {
+          emitRcsPulse(entity, {
+            x: entity.pos.x + rx * halfW * s,
+            z: entity.pos.z + rz * halfW * s,
+            dirX: rx * s * 0.7 - cosR * 0.7,
+            dirZ: rz * s * 0.7 - sinR * 0.7,
+            intensity: inten,
+          }, false);
+        }
+        rec.breakPuffCd = 0.09;
+      } else if (rec.breakDeniedT0 >= 0) {
+        const age = simTime - rec.breakDeniedT0;
+        if (!Number.isFinite(age) || age < 0 || age > 0.3) {
+          rec.breakDeniedT0 = -1;
+        } else {
+          const s = rec.breakDeniedDir;
+          emitRcsPulse(entity, {
+            x: entity.pos.x + rx * radius * 0.8 * s + cosR * radius * 0.3,
+            z: entity.pos.z + rz * radius * 0.8 * s + sinR * radius * 0.3,
+            dirX: rx * s,
+            dirZ: rz * s,
+            intensity: reducedMotion ? 0.45 : 0.7,
+          }, false);
+          rec.breakPuffCd = 0.1;
+        }
+      }
+    }
+
     // Critical-hull list: a dying craft carries a fixed seeded list with periodic strain
     // coughs and a sputtering gimbal — it reads dying before the kill lands.
     let critList = 0;
@@ -2564,6 +2666,12 @@ export function createShipMicroMotionTracker() {
       lateralDemand: latN,
       yawDemand: yawN,
     }, rec.slipstream);
+    // Through the roll the slipstream hiss demand peaks mid-turn (audio only — the drawn
+    // vapour is the wingtip pulse stream above, emitted earlier in this update).
+    if (breakRollEnv > 0) {
+      rec.slipstream.active = true;
+      rec.slipstream.intensity = Math.max(rec.slipstream.intensity || 0, breakRollEnv);
+    }
     const gimbalScale = reducedMotion ? 0.5 : 1.0;
     const targetGimbalYaw = (yawN - latN) * GIMBAL_YAW_MAX * gimbalScale;
     const targetGimbalPitch = -mainN * GIMBAL_PITCH_MAX * gimbalScale;
@@ -2806,6 +2914,8 @@ export function createShipMicroMotionTracker() {
     }
     motion.rx += (rcsRoll + swingBank + rebootRock
       + rec.critLean + critCough + rec.haulPose.bank) * (reducedMotion ? 0.3 : 1.0);
+    // The break roll itself: a full turn about the long axis (already reduced-motion scaled).
+    motion.rx += breakRollAngle;
     motion.rz += (rec.accelSurge + rcsPitchKick) * (reducedMotion ? 0.3 : 1.0);
     motion.rx += hitRoll;
     motion.rz += hitPitch;
@@ -3262,6 +3372,8 @@ export function createShipMicroMotionTracker() {
     onCloakEngaged,
     onCloakDropped,
     onSwingDash,
+    onBreakRoll,
+    onBreakDenied,
     onSubsystemEnabled,
     onChargeStuck,
     onJettison,

@@ -49,6 +49,8 @@ import { raceGridHolding } from './racingSteer.js';
 import { consumePrecisionBoostIntent } from './racingPrecision.js';
 import { entityNeedsFlightStep } from '../world/activityRuntime.js';
 import { PLANET_SITE } from '../data/planets.js';
+import { breakHomingLocks } from './countermeasures.js';
+import { enemyTellJobFor } from '../data/enemyJobs.js';
 
 // Coordinated banking: roll follows the ACTUAL turn state (yaw rate × forward speed), not the
 // stick. A ship carving at speed rolls into the turn like an aircraft; the same ship pivoting
@@ -146,6 +148,179 @@ export const MASSLINE_FLIGHT_TUNING = Object.freeze({
   CLOAK_COAST_ASSIST_SCALE,
 });
 export const FLIGHT_V3_TRAVEL_TUNING = Object.freeze({ TRAVEL_BURN_DRAIN_MULT });
+
+// BREAK ROLL (FND-PLAY-BREAK-ROLL, ruling R7: flight's base evasive verb, from minute one).
+// Double-tap a strafe key inside 0.25 s — or, on a pad/touch, flick the move stick past 0.9
+// twice the same way — and the ship snaps a full roll one hull-width sideways: over 0.45 s a
+// lateral velocity profile carries it 1.2 hull widths (never less than 14, never more than 30
+// world units) at right angles to the heading, forward speed untouched. During the middle
+// 0.25 s every homing lock on the hull breaks through countermeasures.breakHomingLocks (that
+// owner decides lock loss; flight only asks). It is a dodge, not a shield: unguided shots
+// still hit. Cooldown 1.2 s, no gauge, no cost; a refused press sputters (ship:breakDenied).
+// A roped ship may break — the impulse never touches the Rope. The gesture reads only the
+// pilot's own device travel the input owner publishes (breakStickX: strafe keys, raw move-stick
+// sideways travel, touch thumb) — never the blended turnIntent that aim-steering, assists and
+// bots also write, and never hull-frame moveX, which shrinks a 45-degree flick below threshold.
+// Keyboard double-tap, pad double-flick and touch sideways swipe therefore arrive on one producer;
+// explicit breakLeft/breakRight held buttons (rebindable pad actions) trigger it directly too.
+export const BREAK_ROLL_TUNING = Object.freeze({
+  doubleTapWindowS: 0.25,
+  // A second press sooner than a finger can manage is key chatter or a bang-bang controller,
+  // never a deliberate double-tap: it restarts the tap instead of completing it.
+  minTapGapS: 0.07,
+  durationS: 0.45,
+  lockWindowStartS: 0.10,   // the middle 0.25 s of the 0.45 s roll: [0.10, 0.35]
+  lockWindowEndS: 0.35,
+  cooldownS: 1.2,
+  distanceHullWidths: 1.2,
+  distanceMinWu: 14,
+  distanceMaxWu: 30,
+  flickThreshold: 0.9,
+  rearmThreshold: 0.5,
+  velocityGain: 0.6,
+});
+// Runtime bag on the craft (like _pursuitSlot): derived gesture/roll state, never serialized.
+function ensureBreakRoll(entity) {
+  let bag = entity._breakRoll;
+  if (!bag) {
+    bag = {
+      active: false, t0: 0, dir: 0, distance: 0, cooldownUntil: -Infinity,
+      tapSign: 0, tapAt: -Infinity, armed: false,
+      prevBreakLeft: false, prevBreakRight: false, rushUsed: false,
+    };
+    entity._breakRoll = bag;
+  }
+  return bag;
+}
+
+export function breakRollDistance(entity) {
+  const width = finite(entity && entity.radius, 0) * 2;
+  const wanted = width > 0 ? width * BREAK_ROLL_TUNING.distanceHullWidths : BREAK_ROLL_TUNING.distanceMinWu;
+  return clamp(wanted, BREAK_ROLL_TUNING.distanceMinWu, BREAK_ROLL_TUNING.distanceMaxWu);
+}
+
+/**
+ * One tick of the break-roll verb for a craft. Returns {started, denied, active, dir,
+ * impulse (delta-V vector, world units/s — the caller scales by mass and queues it through
+ * physics authority), lockBreakDue}. opts: {bus, gesture (default true), triggerDir}.
+ */
+export function stepBreakRoll(entity, rawInput, dt, state, opts = {}) {
+  const out = { started: false, denied: false, active: false, dir: 0, impulse: null, lockBreakDue: false };
+  if (!entity || entity.alive === false) return out;
+  const bag = ensureBreakRoll(entity);
+  const now = finite(state && state.simTime, 0);
+  const bus = opts.bus && typeof opts.bus.emit === 'function' ? opts.bus : null;
+  let triggerDir = 0;
+  if (opts.triggerDir) {
+    triggerDir = Math.sign(finite(opts.triggerDir, 0));
+  } else if (rawInput && opts.gesture !== false) {
+    if (rawInput.breakLeft === true && bag.prevBreakLeft !== true) triggerDir = -1;
+    else if (rawInput.breakRight === true && bag.prevBreakRight !== true) triggerDir = 1;
+    bag.prevBreakLeft = rawInput.breakLeft === true;
+    bag.prevBreakRight = rawInput.breakRight === true;
+    // The pilot's own device only: breakStickX is the sideways travel input.js publishes for
+    // the helm's owning device (the strafe keys, the move stick's raw sideways travel, or the
+    // touch thumb), so a full sideways flick crosses 0.9 whatever the hull angle. Never the
+    // blended turnIntent: aim-steering, autopilots, assists and bots write that, and a
+    // controller flickering across the threshold would roll the ship by accident.
+    const side = clamp(finite(rawInput.breakStickX, 0), -1, 1);
+    if (Math.abs(side) < BREAK_ROLL_TUNING.rearmThreshold) bag.armed = false;
+    if (!bag.armed && Math.abs(side) >= BREAK_ROLL_TUNING.flickThreshold) {
+      bag.armed = true;
+      const sign = Math.sign(side);
+      const gap = now - bag.tapAt;
+      if (bag.tapSign === sign && gap >= BREAK_ROLL_TUNING.minTapGapS
+        && gap <= BREAK_ROLL_TUNING.doubleTapWindowS) {
+        triggerDir = sign;
+        bag.tapSign = 0;
+      } else {
+        bag.tapSign = sign;
+        bag.tapAt = now;
+      }
+    }
+  }
+  if (triggerDir !== 0) {
+    if (now < bag.cooldownUntil) {
+      out.denied = true;
+      if (bus) {
+        bus.emit('ship:breakDenied', {
+          shipId: entity.id, dir: triggerDir,
+          readyIn: Math.max(0, bag.cooldownUntil - now),
+          pos: { x: finite(entity.pos && entity.pos.x, 0), z: finite(entity.pos && entity.pos.z, 0) },
+        });
+      }
+    } else {
+      bag.active = true;
+      bag.t0 = now;
+      bag.dir = triggerDir;
+      bag.distance = breakRollDistance(entity);
+      bag.cooldownUntil = now + BREAK_ROLL_TUNING.cooldownS;
+      out.started = true;
+      if (bus) {
+        bus.emit('ship:breakRoll', {
+          shipId: entity.id, dir: triggerDir, at: now, distance: bag.distance,
+          pos: { x: finite(entity.pos && entity.pos.x, 0), z: finite(entity.pos && entity.pos.z, 0) },
+        });
+      }
+    }
+  }
+  if (bag.active) {
+    const u = (now - bag.t0) / BREAK_ROLL_TUNING.durationS;
+    if (u >= 1) {
+      bag.active = false;
+    } else {
+      out.active = true;
+      out.dir = bag.dir;
+      const rot = finite(entity.rot, 0);
+      // Starboard unit at right angles to the heading (local +Z): (-sin rot, cos rot).
+      const rx = -Math.sin(rot);
+      const rz = Math.cos(rot);
+      const latVel = finite(entity.vel && entity.vel.x, 0) * rx + finite(entity.vel && entity.vel.z, 0) * rz;
+      // Sine velocity profile: its integral over the roll is exactly the authored distance.
+      const vPeak = bag.distance * Math.PI / (2 * BREAK_ROLL_TUNING.durationS);
+      const vDesired = bag.dir * vPeak * Math.sin(Math.PI * Math.max(0, u));
+      const dv = (vDesired - latVel) * BREAK_ROLL_TUNING.velocityGain;
+      out.impulse = { x: rx * dv, z: rz * dv };
+      out.lockBreakDue = now >= bag.t0 + BREAK_ROLL_TUNING.lockWindowStartS
+        && now <= bag.t0 + BREAK_ROLL_TUNING.lockWindowEndS;
+    }
+  }
+  return out;
+}
+
+/**
+ * Rush-job fighters (wasp swarmers, choir zealots) break ONCE when one of the pilot's own
+ * missiles locks them — sideways away from the incoming round. Returns the break direction,
+ * or 0 when no break is owed. Marks the one use on return.
+ */
+export function tryRushBreakDir(state, entity, playerId) {
+  if (!state || !entity || entity.alive === false || playerId == null) return 0;
+  // Job first: most fighters are not Rushers and must not gain a break-roll bag (or a
+  // projectile scan) for the check.
+  if (enemyTellJobFor(entity.data) !== 'rush') return 0;
+  const bag = ensureBreakRoll(entity);
+  if (bag.rushUsed) return 0;
+  const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList || [];
+  let threat = null;
+  for (const p of projectiles) {
+    if (!p || p.type !== 'projectile' || !p.alive) continue;
+    const d = p.data;
+    if (!d || d.kind !== 'missile' || d.targetId !== entity.id) continue;
+    // A stale round still naming a dead occupant's id is not a lock on this hull.
+    if (d.targetGeneration != null && entity.occupantGeneration != null
+      && d.targetGeneration !== entity.occupantGeneration) continue;
+    const ownerId = d.ownerId != null ? d.ownerId : p.ownerId;
+    if (ownerId === playerId) { threat = p; break; }
+  }
+  if (!threat) return 0;
+  bag.rushUsed = true;
+  const rot = finite(entity.rot, 0);
+  const rx = -Math.sin(rot);
+  const rz = Math.cos(rot);
+  const latToMissile = (finite(threat.pos && threat.pos.x, 0) - finite(entity.pos && entity.pos.x, 0)) * rx
+    + (finite(threat.pos && threat.pos.z, 0) - finite(entity.pos && entity.pos.z, 0)) * rz;
+  return latToMissile >= 0 ? -1 : 1;
+}
 
 // Boost/dash tuning. The dash IS the press — the impulse fires on the keydown tick, and an
 // 80 ms pre-kick window (FOV / plume / audio) plus a 1.35x acceleration overshoot give the
@@ -634,6 +809,18 @@ export const flightV3 = {
         queuePhysicsImpulse(entity, pursuitSlot.impulse);
       }
     }
+    // BREAK ROLL (player): double-tap/flick gesture on the pilot's own breakStickX channel; the lateral
+    // profile rides the same physics-authority impulse queue as the dash/pursuit slot, and
+    // lock loss during the middle window belongs to countermeasures (one owner). A roped
+    // ship breaks too — nothing here touches the tether. Saucer/grid rows keep their own law.
+    if (isPlayer && !saucer && !gridHeld) {
+      const br = stepBreakRoll(entity, rawInput, dt, state, { bus: this.bus });
+      if (br.impulse) {
+        const m = positive(body && body.mass, positive(entity.mass, 1));
+        queuePhysicsImpulse(entity, { x: br.impulse.x * m, y: 0, z: br.impulse.z * m });
+      }
+      if (br.lockBreakDue) breakHomingLocks(state, entity, state.simTime);
+    }
     if (gridHeld) {
       input.throttle = input.strafe = input.turn = 0;
       input.boost = input.boostPressed = false;
@@ -733,6 +920,26 @@ export const flightV3 = {
       };
     }
     if (writeControl && helmCommand.impulse) queuePhysicsImpulse(entity, helmCommand.impulse);
+    // BREAK ROLL (NPC): a Rush-job fighter answers the pilot's own locking missile with one
+    // break (tryRushBreakDir marks the single use); an active NPC roll still ticks its
+    // profile + lock window here. This runs for maneuver-owned hulls too (pack/squad AI):
+    // the lateral impulse rides the additive impulse queue, which the maneuver port's later
+    // continuous-control write does not replace (writePhysicsControl swaps force/torque
+    // only), so the break never writes a competing helm control. Non-rushers with no roll
+    // in flight step nothing.
+    if (!isPlayer) {
+      const rushDir = tryRushBreakDir(state, entity, state.playerId);
+      if (rushDir !== 0 || (entity._breakRoll && entity._breakRoll.active)) {
+        const br = stepBreakRoll(entity, null, dt, state, {
+          bus: this.bus, gesture: false, triggerDir: rushDir,
+        });
+        if (br.impulse) {
+          const m = positive(body && body.mass, positive(entity.mass, 1));
+          queuePhysicsImpulse(entity, { x: br.impulse.x * m, y: 0, z: br.impulse.z * m });
+        }
+        if (br.lockBreakDue) breakHomingLocks(state, entity, state.simTime);
+      }
+    }
     runtime.previousBoost = !!input.boost;
     entity.flags = entity.flags || {};
     // Player: use the resource-gated boost flag. NPC: raw intent.boost (no resource model),
@@ -756,6 +963,17 @@ export const flightV3 = {
       // tests read this; nothing consumes it to steer). Mirrors the orbitAssist row above.
       frame.pursuitSlot = pursuitSlot
         ? { active: pursuitSlot.active, ...(pursuitSlot.telemetry || {}) }
+        : { active: false, reason: 'unavailable' };
+      // Break-roll telemetry (published state only): the roll the renderer is drawing and
+      // the cooldown the gesture read is gating on, for the instrument and tests.
+      const breakBag = entity._breakRoll;
+      frame.breakRoll = breakBag
+        ? {
+          active: !!breakBag.active, dir: breakBag.dir || 0,
+          progress: breakBag.active
+            ? clamp((finite(state.simTime, 0) - breakBag.t0) / BREAK_ROLL_TUNING.durationS, 0, 1) : 0,
+          cooldownReadyIn: Math.max(0, breakBag.cooldownUntil - finite(state.simTime, 0)),
+        }
         : { active: false, reason: 'unavailable' };
       // SF-012: untargeted swept-hull advisory for the hand-flown slide. Published state only —
       // the profile may carry boost shaping from earlier in this step, but nothing here writes

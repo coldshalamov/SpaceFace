@@ -59,6 +59,9 @@ export const MAP_CONTEXT_SCREEN_IDS = Object.freeze(['galaxyMap']);
 // here deliberately; a typo or a retired action simply resolves to no binding.
 export const FLIGHT_ACTIONS = Object.freeze([
   'forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'brake', 'boost',
+  // FND-PLAY-BREAK-ROLL: the break roll is a fight verb in both doors (Swarm admits it via
+  // SWARM_FLIGHT_ACTIONS in swarmControls.js).
+  'breakLeft', 'breakRight',
   'fire', 'autoFire', 'countermeasure', 'bomb', 'reelIn', 'reelOut',
   'siteBeam', 'tether', 'pull', 'shove', 'pin', 'rig', 'scanPulse', 'cruise',
   'deployShieldPylon', 'deployBeacon', 'telekinesis', 'cloak', 'gyreSnare',
@@ -96,6 +99,7 @@ export const CONTEXT_WHEEL_VERBS = Object.freeze({
 // except the low-hull flee below (X5 #10): a pilot about to die may always light the long burn.
 export const COMBAT_ACTIONS = Object.freeze([
   'forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'brake', 'boost',
+  'breakLeft', 'breakRight',
   // Auto-Aim is a fight verb: it is on the wheel in flight, and the guns' lock it produces is
   // exactly the combat context, so a fight that hides it is the one place the pilot cannot undo
   // it. Swarm keeps its own set (swarmControls.js) and never admits autoFire.
