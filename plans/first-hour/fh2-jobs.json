@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"director-1222-atlas-trial","scope":"foundation","direction":"What the full code read found in its first three portions.","parts":["FX-HAZARD-PILL-ONE-OWNER","FX-RAIDED-MACHINE-LAMP","STRUCT-HUD-DECISION-LINE","STRUCT-ONE-TELL-CLOCK","STRUCT-ACTION-VFX-DEAD-TELLS"]},
     {"id":"director-1222-real-start","scope":"foundation","direction":"What the first real start of both doors showed.","parts":["PLAY-RETIRE-HOLD-KEYBOARD","FX-STARTUP-FAIL-CARD-720"]},
     {"id":"director-1222-wall-wreck-practice","scope":"foundation","direction":"What the night's landings left visible: wall banks with no effects, wrecks that change colour, practice lost on resume.","parts":["FX-WALL-BANK-SEEN-AND-HEARD","FX-WRECK-KEEPS-ITS-LIVE-PAINT","PLAY-PRACTICE-STAYS-PRACTICE"]},
     {"id":"launch-binding-turns","scope":"foundation","direction":"Launch spends its time making things ready, not queueing to.","parts":["LOAD-BINDINGS-BY-TIME"]},
@@ -94810,6 +94811,194 @@
         "Director 22 Dec, from the real-game start of both doors."
       ],
       "outcome": "If the game cannot start, you can read why."
+    },
+    {
+      "id": "FX-HAZARD-PILL-ONE-OWNER",
+      "board": "ui",
+      "title": "The hazard warning stays lit for as long as you are inside the hazard",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "astra-medium",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/alerts.js",
+        "test/hazard-pill-one-owner.test.mjs"
+      ],
+      "tests": [
+        "test/stage.test.mjs",
+        "test/hud-g-lag.test.mjs"
+      ],
+      "player": "Leave one of two overlapping danger fields and the warning stays until you are out of both.",
+      "design": "alerts.js drives one pill, keyed hazard:<type>, from two places: the hazard:enter and hazard:exit listeners, and the hazard:changed listener through hazardAlertCommand (about lines 815-847 and 911-916). Either can clear the pill while the other still holds it. Keep one owner (the presence events that count overlapping zones) and delete the other path. First check which events the live producers send: world.js and environmentalMachinery.js.",
+      "check": "A test drives the live producers: two same-type zones, leave one, the pill stays; leave the last, it clears. Both doors.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-HAZARD-PILL-ONE-OWNER"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the full code read (trial portions), each checked against the code by the director."
+      ],
+      "outcome": "Leave one of two overlapping danger fields and the warning stays until you are out of both."
+    },
+    {
+      "id": "FX-RAIDED-MACHINE-LAMP",
+      "board": "ui",
+      "title": "A raided machine looks raided on the asteroid board",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 62,
+      "seat": "astra-medium",
+      "budgetMin": 30,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/asteroid/asteroidRenderer2d.js",
+        "src/ui/asteroid/asteroidRenderer3d.js"
+      ],
+      "tests": [
+        "test/u-site-heat-machines.test.mjs",
+        "test/rock-type-geology.test.mjs",
+        "test/one-tone-curve.test.mjs",
+        "test/works-contracts.test.mjs"
+      ],
+      "player": "You can see at a glance which machine is being raided.",
+      "design": "STATUS_COLORS in asteroidRenderer2d.js has no 'raided' entry, so a machine whose status is raided (asteroidSiteReadModel.js, asteroidSites.js) falls through to the idle blue lamp and reads as merely off. Give raided its own coral, the same family as the other faults, and a motion or shape so it is not colour alone.",
+      "check": "A test asserts a raided status maps to a fault lamp; one still of the board with a raid running.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-RAIDED-MACHINE-LAMP"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the full code read (trial portions), each checked against the code by the director."
+      ],
+      "outcome": "You can see at a glance which machine is being raided."
+    },
+    {
+      "id": "STRUCT-HUD-DECISION-LINE",
+      "board": "ui",
+      "title": "The flight HUD stops carrying a line that can never appear",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 92,
+      "seat": "astra-medium",
+      "budgetMin": 30,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/hud.js",
+        "src/ui/adventureDecisions.js",
+        "test/hud-no-dead-decision-line.test.mjs"
+      ],
+      "tests": [
+        "test/hud-g-lag.test.mjs",
+        "test/check-arch.test.mjs",
+        "test/identity-smuggler.test.mjs",
+        "test/adventure-decisions.test.mjs"
+      ],
+      "player": "Nothing visible changes; the game carries less dead code.",
+      "design": "updateAdventureDecisionLine in hud.js only writes text while state.ui.docked is true, but it runs from the context-row tick, which only paints while the flight HUD is visible, and uiRoot hides that HUD whenever docked. Delete the element, the painter and adventureDecisionHudLine if nothing else uses it, unless the docked screen should show that line, in which case put it there.",
+      "check": "The named function and element are gone or show on the docked screen; existing HUD tests pass.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-HUD-DECISION-LINE"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the full code read (trial portions), each checked against the code by the director."
+      ],
+      "outcome": "Nothing visible changes; the game carries less dead code."
+    },
+    {
+      "id": "STRUCT-ONE-TELL-CLOCK",
+      "board": "engine",
+      "title": "One enemy warning time, written once",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 93,
+      "seat": "astra-medium",
+      "budgetMin": 30,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ai/combatDoctrine.js"
+      ],
+      "tests": [
+        "test/cw-tells-readable-attacks.test.mjs",
+        "test/swarm-character.test.mjs",
+        "test/night-x04.test.mjs",
+        "test/scissorwake.test.mjs"
+      ],
+      "player": "Nothing visible changes; a number that looks tunable and is not goes away.",
+      "design": "SWARM_TELL_FLOOR_TICKS equals DOCTRINE_TELEGRAPH_TICKS (36), so doctrineTellTicks returns 36 on both branches and the swarmTellFloor flag changes nothing. Keep one constant, delete the floor, the flag plumbing and the two tests that pin the difference. Replays must not move.",
+      "check": "behaviour-lock unchanged; the named tests pass with the single constant.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-ONE-TELL-CLOCK"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the full code read (trial portions), each checked against the code by the director."
+      ],
+      "outcome": "Nothing visible changes; a number that looks tunable and is not goes away."
+    },
+    {
+      "id": "STRUCT-ACTION-VFX-DEAD-TELLS",
+      "board": "art",
+      "title": "The old enemy warning drawings that never run are removed",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 91,
+      "seat": "astra-medium",
+      "budgetMin": 45,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/actionVfx.js",
+        "src/render/vfx.js"
+      ],
+      "tests": [
+        "test/action-vfx.test.mjs",
+        "test/ai-committed-lane-vfx.test.mjs",
+        "test/inf-magnet-catch.test.mjs",
+        "test/vanquish-1.test.mjs"
+      ],
+      "player": "Nothing visible changes; wind-ups are already drawn by the newer effects.",
+      "design": "vfx.js skips 'ai:telegraph' when it subscribes ActionVfx (about line 3025) and sends it to the power effects instead, so ActionVfx's telegraph and committed-lane code is unreachable and its tests feed it by hand. Confirm no other caller emits into it, then delete that code and the tests that only exercise it.",
+      "check": "No caller reaches the removed code (git grep); the live wind-up tests still pass.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-ACTION-VFX-DEAD-TELLS"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the full code read (trial portions), each checked against the code by the director."
+      ],
+      "outcome": "Nothing visible changes; wind-ups are already drawn by the newer effects."
     }
   ]
 }
