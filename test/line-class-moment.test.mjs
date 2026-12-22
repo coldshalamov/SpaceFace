@@ -20,7 +20,7 @@ test('class III crossing puts exactly the three authored lines on the plate', ()
     f.bus.emit('line:classChanged', { classIndex: 3 });
     assert.equal(f.shown.length, 1);
     const rec = f.shown[0];
-    assert.equal(rec.title, 'LINE CLASS III — CABLE');
+    assert.equal(rec.title, 'ROPE CLASS III — CABLE');
     assert.deepEqual(rec.lines, [
       'You can now hold: loaded containers, Bruisers, a container string',
       'New move: Whip — snap the line to fling what is on it without a swing',
@@ -39,11 +39,11 @@ test('every class index has its authored name, hold and move', () => {
   }
 });
 
-test('class VIII plate is THE MASSLINE and the unlock cue sounds once', () => {
+test('class VIII plate is THE ROPE and the unlock cue sounds once', () => {
   const f = fixture();
   try {
     f.bus.emit('line:classChanged', { classIndex: 8 });
-    assert.equal(f.shown[0].title, 'LINE CLASS VIII — THE MASSLINE');
+    assert.equal(f.shown[0].title, 'ROPE CLASS VIII — THE ROPE');
     assert.deepEqual(f.cues.map((c) => c.id), ['sfx_achievement_fanfare']);
   } finally { f.moment.destroy(); }
 });
@@ -61,7 +61,7 @@ test('unknown class indexes stay quiet and destroy drops the listener', () => {
 
 test('lineClassMomentLines is pure: payload label never substitutes the authored name', () => {
   assert.deepEqual(lineClassMomentLines(1), [
-    'LINE CLASS I — THREAD',
+    'ROPE CLASS I — THREAD',
     'You can now hold: pods, crates, Wasps, small rocks',
     'New move: Swing — latch and arc',
   ]);

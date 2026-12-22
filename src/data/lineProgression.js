@@ -39,7 +39,7 @@ export const LINE_CLASS_NAMES = Object.freeze({
   5: Object.freeze({ name: 'Chain', hold: 'haulers, hot plates, heavies', move: 'Drag — tow at full boost' }),
   6: Object.freeze({ name: 'Girder', hold: 'hulls off hooks, station modules', move: 'Tear — pull parts off something bigger than you' }),
   7: Object.freeze({ name: 'Span', hold: 'sections of a capital wreck', move: 'Orbit — keep a body circling you as a shield, then send it' }),
-  8: Object.freeze({ name: 'the Line', hold: 'a moonlet', move: 'Sling a moonlet' }),
+  8: Object.freeze({ name: 'the Rope', hold: 'a moonlet', move: 'Sling a moonlet' }),
 });
 
 export const PROVENANCE_TIERS = Object.freeze({

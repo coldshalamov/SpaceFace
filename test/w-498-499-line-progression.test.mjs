@@ -61,7 +61,7 @@ test('w-498: releasing a held body logs its true mass and advances the class lad
   assert.equal(state.lineProgression.tonnageLoggedT, 2_130);
   assert.ok(state.lineProgression.classIndex >= 2, 'class II reached at 2 000 T');
   assert.ok(
-    state.lineProgression.recordStamps.some((s) => s.kind === 'class_up' && /LINE CLASS II/.test(s.text)),
+    state.lineProgression.recordStamps.some((s) => s.kind === 'class_up' && /ROPE CLASS II/.test(s.text)),
     'the class-up stamps CORRECT.',
   );
   sys.update(1 / 60, state);
