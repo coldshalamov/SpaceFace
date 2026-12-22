@@ -8,7 +8,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { audio } from '../src/audio/audioSystem.js';
 import { vfx } from '../src/render/vfx.js';
-import { masslineCableScreenWidthPx } from '../src/render/masslinePresentation.js';
+import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_RED, masslineCableScreenWidthPx } from '../src/render/masslinePresentation.js';
 import { readLineVisualProfile } from '../src/render/lineVisualProfile.js';
 import { DEFAULT_ZOOM } from '../src/render/tabletopPolicy.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
@@ -19,9 +19,11 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { actions } from '../src/systems/actions.js';
 import { combat } from '../src/systems/combat.js';
 import { flightV3 } from '../src/systems/flightV3.js';
+import { routeRecoilThroughWinchBrace, WINCH_BRACE } from '../src/combat/attachments.js';
 import { input } from '../src/systems/input.js';
 import { physics } from '../src/core/physics.js';
-import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
+import { worldSizeForPixels } from '../src/render/weapons/pixelFloor.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { masslineTelemetry } from '../src/systems/masslineTelemetry.js';
@@ -38,19 +40,21 @@ function tangentialSpeed(player, anchor) {
 }
 
 async function flightFixture(t, { anchorKind = 'heavy', speed = 100, radius = 120, tethered = false,
-  anchorSpeed = 0, extraSystems = [] } = {}) {
+  anchorSpeed = 0, extraSystems = [], heading = Math.PI / 2, mooring = false,
+  hull = 'ship_kestrel', fittings = [] } = {}) {
   const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay, ...extraSystems] });
   const { state, registry } = sim;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.settings.gameplay.controlScheme = 'helm-assist';
-  const player = sim.spawn(makeShipEntitySpec('ship_kestrel', {
-    team: 0, isPlayer: true, player: state.player, pos: { x: radius, z: 0 }, rot: Math.PI / 2,
+  const player = sim.spawn(makeShipEntitySpec(hull, {
+    team: 0, isPlayer: true, player: state.player, pos: { x: radius, z: 0 }, rot: heading, fittings,
   }));
   const anchor = anchorKind === 'wasp'
     ? sim.spawn(makeShipEntitySpec('ship_wasp', { team: 1, pos: { x: 0, z: 0 } }))
     : sim.spawn({
         type: 'payload', pos: { x: 0, z: 0 }, radius: 6, mass: anchorKind === 'crate' ? 0.5 : 5000, collides: true,
+        data: mooring ? { masslineAnchor: true } : {},
         physicsBody: { schemaVersion: 1, radius: 6, mass: anchorKind === 'crate' ? 0.5 : 5000,
           inertiaY: 40000, dynamic: true, ccd: false, material: 'payload', revision: 0 },
       });
@@ -107,7 +111,7 @@ function presentFlight(t, f) {
 }
 
 test('a real F catch sends one white pulse from hook to ship in 80 ms and loads the braid', async t => {
-  const f = await flightFixture(t, { speed: 76 });
+  const f = await flightFixture(t, { speed: 76, mooring: true });
   const { fx, cable, plays, lights, captions } = presentFlight(t, f);
   f.pressF();
   fx._updateTetherCable(0);
@@ -116,7 +120,7 @@ test('a real F catch sends one white pulse from hook to ship in 80 ms and loads 
   assert.ok(Math.abs(cable.pulse.position.x - cable.centerline.x[cable.centerline.segments]) < 0.001);
   const width = cable.profile.coreHalfWidth;
   const wpp = readLineVisualProfile(f.state).worldPerPixel;
-  assert.ok(Math.abs(masslineCableScreenWidthPx(width, wpp) - 7.5) < 0.01);
+  assert.ok(Math.abs(masslineCableScreenWidthPx(width, wpp) - 4) < 0.01, 'owner, 12-14: a thin line, not a thick beam');
   const initial = cable.mesh.material.uniforms.uIntensity.value;
   fx._updateTetherCable(0.04);
   const mid = cable.pulse.position.x;
@@ -124,12 +128,15 @@ test('a real F catch sends one white pulse from hook to ship in 80 ms and loads 
     && mid < Math.max(cable.curveFrame.ax, cable.endpointScratch.bx));
   fx._updateTetherCable(0.04);
   assert.ok(cable.pulse.visible && Math.abs(cable.pulse.position.x - cable.curveFrame.ax) < 0.001);
+  assert.ok(Math.abs(cable.pulse.position.y - cable.endpointScratch.ay) < 0.001, 'the latch pulse stays on the hull');
   f.key('KeyW', true);
   for (let n = 0; n < 80; n++) { f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT); }
   assert.equal(f.state.player.tether.phase, 'loaded');
   assert.ok(!cable.pulse.visible && cable.strands.every(s => s.mesh.visible && s.surface.vertexCount > 0));
   assert.ok(cable.profile.coreHalfWidth > width && cable.mesh.material.uniforms.uIntensity.value > initial);
-  assert.ok(cable.mesh.material.uniforms.uColor.value.r > 0.75, 'the working line has gone white');
+  const sheath = cable.glow.material.uniforms.uColor.value;
+  assert.equal(cable.redMix, 0);
+  assert.ok(sheath.b > sheath.r, 'the working line stays blue');
   assert.ok(lights.includes('rope-collar') && lights.includes('rope-hook'));
   f.sim.registry.get('input').ingestLaneDomEvent({ type: 'wheelVerb', action: 'reelIn', phase: 'toggle' });
   for (let n = 0; n < 4; n++) f.sim.step(SIM_DT);
@@ -139,6 +146,62 @@ test('a real F catch sends one white pulse from hook to ship in 80 ms and loads 
     assert.ok(voices.length && voices.every(p => p.opts.captionOwned), id);
     assert.equal(captions.filter(c => c === text).length, voices.length, text);
   }
+  // Take it to its limit the way the game does: fire through the taut, moored line.
+  const at = f.anchor.pos, me = f.player.pos, away = Math.hypot(at.x - me.x, at.z - me.z);
+  const kick = WINCH_BRACE.snapLoad * 1.05 / WINCH_BRACE.loadPerImpulse;
+  assert.ok(routeRecoilThroughWinchBrace(f.state, f.player.id,
+    { x: (at.x - me.x) / away * kick, z: (at.z - me.z) / away * kick }), 'the line is braced');
+  f.sim.step(SIM_DT);
+  fx._updateTetherCable(SIM_DT);
+  assert.ok(cable.redMix > 0.99, `at its limit (redMix ${cable.redMix})`);
+  assert.ok(sheath.r > sheath.b, 'the line has turned red');
+  const hex = (mesh) => mesh.material.uniforms.uColor.value.getHex();
+  for (const part of [cable.glow, cable.band, cable.strands[0].mesh]) assert.equal(hex(part), MASSLINE_CABLE_RED);
+  assert.notEqual(hex(cable.mesh), MASSLINE_CABLE_RED, 'only the core is paler');
+  const core = cable.mesh.material.uniforms.uColor.value;
+  assert.ok(core.r > core.g && core.r > core.b, 'the paled core is still red');
+  const px = masslineCableScreenWidthPx(cable.profile.coreHalfWidth, readLineVisualProfile(f.state).worldPerPixel);
+  assert.ok(px < 6, `owner, 12-14: at full load the core is still thin (${px.toFixed(2)} px)`);
+});
+
+test('the Rope leaves from under the keel, so a target behind the ship never draws over it', async t => {
+  const f = await flightFixture(t, { speed: 0, heading: 0, tethered: true });
+  const { fx, cable } = presentFlight(t, f);
+  f.sim.step(SIM_DT);
+  fx._updateTetherCable(SIM_DT);
+  assert.equal(f.state.player.tether.active, true);
+  assert.ok(f.anchor.pos.x < f.player.pos.x, 'the target is astern');
+  assert.ok(cable.mesh.visible);
+  assert.ok(cable.centerline.ay < -5 && cable.core.positions[1] < -5,
+    `the first point is below the keel (y ${cable.core.positions[1].toFixed(1)})`);
+  assert.equal(cable.mesh.material.uniforms.uColor.value.getHex(), MASSLINE_CABLE_BLUE, 'a slack line is plain blue');
+});
+
+test('a Twin Bridle rope, which has no pilot end, is as thin as the pilot\'s own and no thinner', async t => {
+  const hull = 'ship_drifter';
+  const f = await flightFixture(t, { anchorKind: 'wasp', speed: 0, hull,
+    fittings: fittingsFromDefaultModules(hull, ['mod_twin_bridle_m']) });
+  const other = f.sim.spawn(makeShipEntitySpec('ship_wasp', { team: 1, pos: { x: 0, z: 90 } }));
+  const { fx, cable } = presentFlight(t, f);
+  // Two F presses, each aimed the way the worker lane publishes the mouse.
+  const input = f.sim.registry.get('input');
+  for (const [i, end] of [f.anchor, other].entries()) {
+    const at = { x: end.pos.x, z: end.pos.z };
+    input.ingestLaneDomEvent({ type: 'mousemove', clientX: 400 + i * 80, clientY: 300, overFlightCanvas: true });
+    input.ingestLaneDomEvent({ type: 'cursorProjection', ...at, tetherPointer: { ...at, active: true } });
+    f.sim.step(SIM_DT);
+    f.pressF();
+  }
+  assert.equal(f.state.player.remoteMassline?.active, true, 'the two ships are bridled');
+  assert.equal(f.state.player.tether.active, false, 'and the pilot holds no line of their own');
+  fx._updateTetherCable(SIM_DT);
+  assert.ok(cable.mesh.visible);
+  const end = cable.centerline.segments, camera = f.state.render.camera;
+  const distance = Math.hypot(camera.position.x - (cable.centerline.x[0] + cable.centerline.x[end]) / 2,
+    camera.position.y - 1.5, camera.position.z - (cable.centerline.z[0] + cable.centerline.z[end]) / 2);
+  const px = masslineCableScreenWidthPx(cable.profile.coreHalfWidth,
+    worldSizeForPixels(distance, 1, camera.fov, f.state.render.viewport.height));
+  assert.ok(px > 3.9 && px < 6, `about 4 px, not a thread (${px.toFixed(2)} px)`);
 });
 
 test('a fast payload leaving a slack line is still a throw: no launch, no drop, the throw counts', async t => {

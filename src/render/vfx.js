@@ -981,6 +981,11 @@ const TETHER_SNAP_FADE_RATE = 2.6;      // /s — a break holds long enough to s
 const TETHER_SNAP_WHIP_S = 0.30;        // seconds of violent recoil after a break
 const TETHER_LOAD_SHIVER_WU = 0.52;     // peak lateral shiver at full presentation load (~10 px)
 const TETHER_LATCH_WAVE_S = 0.08;
+// The owner, 12-14: a thin blue line that turns red with stress, never a beam. `rest` multiplies
+// the profile's half-widths after the 2.5 px floor (a 4 px core), `load` adds a quarter at full pull.
+export const ROPE_GIRTH = Object.freeze({ rest: 1.6, load: 0.25 });
+// The ship's end of the line leaves from under the keel, so the hull covers whatever crosses it.
+const ROPE_KEEL_Y = -6;
 // Where the load ramp switches from "working" to "fighting". tether.load is a phase-floored
 // presentation signal (tetherGameplay LOAD_BASE_BY_PHASE): slack 0 / capture 0.35 / loaded 0.55 /
 // overload 0.9. Measured with scripts/probe-tether-visual-drive.mjs (640-mass rock, full main
@@ -7688,6 +7693,7 @@ export const vfx = {
     this._tetherColorCool = new THREE.Color(MASSLINE_CABLE_BLUE);
     this._tetherColorHot = new THREE.Color(MASSLINE_CABLE_RED);
     this._tetherColorWhite = new THREE.Color('#eaffff');
+    this._tetherColorCore = new THREE.Color();
   },
 
   // -------------------------------------------------------------------------
@@ -10197,11 +10203,19 @@ export const vfx = {
       * masslineA11y.motionAmplitudeScale;
 
     const l = Math.min(1, Math.max(cable.loadSmooth, cable.strainSmooth, cable.redMix));
-    // A working pull goes white. Only the actual break envelope can make it red.
-    const white = Math.min(1, l / 0.55);
-    this._ctmp.lerpColors(this._tetherColorCool, this._tetherColorWhite, white * white * white)
-      .lerp(this._tetherColorHot, cable.redMix);
+    // Blue, turning red on the rated load only. Nothing but the core ribbon is paled.
+    this._ctmp.lerpColors(this._tetherColorCool, this._tetherColorHot, cable.redMix);
+    this._tetherColorCore.copy(this._ctmp)
+      .lerp(this._tetherColorWhite, 0.35 * smoothstep01((l - 0.35) / 0.55));
     const lineVisual = readLineVisualProfile(this.state, this._lineVisualScratch ||= {});
+    // That pixel floor is measured from the pilot's own tether. A bridle or a snare has none, so
+    // measure it from the drawn ends, or the thin girth leaves a one-pixel thread.
+    const eyeAt = this.state.render?.camera?.position;
+    if (eyeAt && !(lineVisual.worldPerPixel > 0)) {
+      lineVisual.worldPerPixel = worldSizeForPixels(
+        Math.hypot(eyeAt.x - (ax + bx) / 2, eyeAt.y - 1.5, eyeAt.z - (az + bz) / 2), 1,
+        this.state.render.camera.fov || 50, this.state.render.viewport?.height || 1000);
+    }
     const reelTarget = tether && tether.reeling ? Math.max(0, Math.min(1, tether.reelStrength || 0)) : 0;
     cable.reelGlow += (reelTarget - cable.reelGlow) * (1 - Math.exp(-(reelTarget > cable.reelGlow ? 11 : 6) * Math.max(0, dt || 0)));
     // A throw on solution still brightens the line. Only the load can change its hue.
@@ -10252,7 +10266,7 @@ export const vfx = {
       intensity: cableRadiance.core * (0.38 + l * 0.46 + cable.windowGlow * 0.25) * radiance * masslineA11y.radianceScale,
       opacity: 0.9 * cable.fade * masslineA11y.opacityScale,
     };
-    updateEnergyMaterial(cable.mesh.material, ribbonFrame);
+    updateEnergyMaterial(cable.mesh.material, { ...ribbonFrame, color: this._tetherColorCore });
     updateEnergyMaterial(cable.glow.material, {
       ...ribbonFrame,
       intensity: cableRadiance.sheath * radiance * masslineA11y.radianceScale,
@@ -10299,7 +10313,7 @@ export const vfx = {
     // least eight stations per turn even on a perfectly straight cable.
     const fray = resolveMasslineFray(l, snapping, cable.fray);
     profile.segments = Math.max(profile.segments, fray.turns * 8);
-    const girth = 3 * (1 + 0.65 * l);
+    const girth = ROPE_GIRTH.rest * (1 + ROPE_GIRTH.load * l);
     profile.coreHalfWidth *= girth;
     profile.sheathHalfWidth *= girth;
     profile.collarCrownHalfWidth *= girth;
@@ -10307,7 +10321,8 @@ export const vfx = {
 
     const curve = cable.curveFrame;
     curve.ax = ax; curve.az = az;
-    curve.ay = endpoints.ay; curve.by = endpoints.by;
+    // Only the drawn line drops under the ship (pilot or remote); the lights and pulse stay on the hull.
+    curve.ay = Math.min(endpoints.ay, ROPE_KEEL_Y); curve.by = endpoints.by;
     curve.dx = dx; curve.dz = dz;
     curve.px = px; curve.pz = pz;
     curve.segments = profile.segments;
@@ -17610,13 +17625,14 @@ function presentationStyle(color0, color1, spriteKind, overrides = {}) {
 }
 
 function positionRopePulse(cable, along) {
-  const { centerline: line, pulse, profile } = cable;
-  // Arc length keeps the pulse on the bowed cable through the latch whip.
+  const { centerline: line, pulse, profile, endpointScratch: ends } = cable;
+  // Arc length keeps the pulse on the bowed cable through the latch whip. Its height follows the two
+  // fittings, not the line's drop under the keel, so the latch still reads on the hull.
   let i = 1;
   while (i < line.segments && line.along[i] < along) i++;
   const t = (along - line.along[i - 1]) / Math.max(1e-6, line.along[i] - line.along[i - 1]);
   const dx = line.x[i] - line.x[i - 1], dz = line.z[i] - line.z[i - 1];
-  pulse.position.set(line.x[i - 1] + t * dx, line.ay + along * line.dy, line.z[i - 1] + t * dz);
+  pulse.position.set(line.x[i - 1] + t * dx, ends.ay + along * (ends.by - ends.ay), line.z[i - 1] + t * dz);
   pulse.rotation.y = -Math.atan2(dz, dx);
   const width = profile.sheathHalfWidth * 4;
   pulse.scale.set(Math.max(width, line.length * 0.28), 1, width);
