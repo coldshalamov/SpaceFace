@@ -11,6 +11,11 @@ import { publishHitstunImpulse } from '../src/combat/impulseKernel.js';
 import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 import { createInfrastructureMotionTracker } from '../src/render/infrastructureMotion.js';
+import { render } from '../src/render/renderer.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
+import { createPresentationQueries } from '../src/render/presentationQueries.js';
+import { createDisplaySample } from '../src/render/snapshotFence.js';
+import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { createReadyPackagedBodyCache } from '../src/render/readyPackagedBodies.js';
 import { captureReadyWreck, createVisualFactory, deadenPackagedHulkSteps, hulkExemplarSpecsForShips,
   settleColdHulk, wreckPackagedFile } from '../src/render/visualFactory.js';
@@ -102,6 +107,40 @@ test('a spinning Wasp splits at the last presented angle, then coasts without re
   const restored = aftermathForSector(sim.state, sim.state.world.currentSectorId).find(m => m.fracturePiece);
   assert.equal(restored.fractureVisual.stripe, '#f18c32');
   assert.equal(restored.fractureVisual.pitchVel, visual.pitchVel);
+});
+
+test('Photo redraw reapplies the rolling fragment tilt after a fresh snapshot write', t => {
+  const { part, sim } = split(t);
+  const scene = new THREE.Scene(), root = new THREE.Group(), body = new THREE.Group();
+  scene.add(root);
+  root.add(body);
+  root.userData.hull = body;
+  root.userData.updateAuthoredMotion = () => {}; // animated hulls refresh even on a clean snapshot
+  const world = createPresentationWorld();
+  const handle = world.allocateEntity(part, 1);
+  world.bindMesh(handle, root, part, part.radius);
+  const fence = createDisplaySample();
+  sim.state.simTime += 0.2;
+  fence.publish(world, sim.state.simTime, 1);
+  const view = Object.assign(Object.create(render), {
+    scene, state: sim.state, _meshes: new Map([[part.id, root]]),
+    _frameMembrane: { origin: { x: 0, z: 0 }, toLocal: pose => pose },
+    _snapshotFence: fence, _presentationWorld: world, _presentationFrameDt: dt,
+    _presentationQueryOptions: {}, _presentationQueries: createPresentationQueries(world),
+    _entityViewCullBounds: () => ({ x: 0, z: 0, halfX: 130, halfZ: 90 }),
+    _entityFrame: createRenderEntityFrame(), _entityViewDiagnostics: {},
+    _hlodDiagnostics: {}, _syncShadowCasterPolicyChecked: () => null,
+  });
+  view.syncEntityViews(1);
+  const { x, z } = body.rotation;
+  assert.ok(Math.hypot(x, z) > 0.01, 'the revealed fragment is tilted');
+  root.rotation.y += 1;
+  view._presentationFrameDt = 0;
+  view.syncEntityViews(1);
+  assert.equal(root.userData.sfRowFaultedEpoch, undefined);
+  assert.ok(Math.abs(root.rotation.y + part.rot) < 1e-5, 'the snapshot actually rewrote the pose');
+  assert.equal(body.rotation.x, x);
+  assert.equal(body.rotation.z, z);
 });
 
 test('the resident torn rim keeps the parent paint after cooling without staining the reserve', async t => {

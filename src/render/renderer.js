@@ -28833,3 +28833,8 @@ function* disposeObjectSteps(root, measure = null, state = null) {
   }
   if (heldLight) noteShadowCensusLightMutation();
 }
+        } else if (presFrameDt === 0 && !farSpeck && typeName === 'wreck'
+            && entity?.data?.fracturePiece && entity.data.fractureVisual?.sourceId != null && !isOrchardFrame(entity)) {
+          // Photo can rewrite the hull from the snapshot. Restore its split pose
+          // at the held world time, including the kill hold, without advancing drift.
+          globalShipMicroMotion.updateDeathSpiral(entity, mesh, simNow, 0, _worldSiteA11y);
