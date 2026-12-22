@@ -344,7 +344,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
     const art = b.querySelector('.fh-tile-art');
     const markSvg = sigilSvg(STAKE_MARKS, b.dataset.stakeId, doc, 'orr-sigil orr-prep-stake-mark');
     if (art && markSvg) art.replaceChildren(markSvg);
-    const waveSize = stake.pressure < 1 ? 'Fewer ships each round' : stake.pressure > 1 ? 'More ships each round' : 'The house mix';
+    const waveSize = stake.pressure < 1 ? 'Fewer ships after round one' : stake.pressure > 1 ? 'More ships after round one' : 'The house mix';
     const number = make('span', 'orr-prep-stake-number');
     stakeNumbers.push({ node: number, credits: stake.purse });
     b.append(number,

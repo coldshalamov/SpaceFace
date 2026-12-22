@@ -381,7 +381,7 @@ test('Locked blueprints refuse the whole stamp just like a manual install, befor
   assert.ok(!h.bus.events.some(e => e.name === 'site:blueprintApplied'));
 });
 
-test('Field Build gates Gas power plant placement and cutaway stamping on Foundations', (t) => {
+for (const action of ['place', 'best']) test(`Field Build gates Gas power plant ${action} and cutaway stamping on Foundations`, (t) => {
   const h = makeHarness(112);
   addRock(h, 205);
   h.state.player.pilot = { nodes: [], points: { builder: 0 } };
@@ -426,7 +426,8 @@ test('Field Build gates Gas power plant placement and cutaway stamping on Founda
   assert.ok(!open.option.disabled && !open.place.disabled && !open.best.disabled);
   open.cell.listeners.mouseenter[0]();
   assert.match(open.caption.textContent, /Click to stamp Gas power plant/i);
-  open.place.click();
+  assert.doesNotMatch(open.best.title, /\d+,\d+/, 'Smelter coordinates do not describe the Gas power plant');
+  open[action].click();
   assert.ok(results[0]?.ok, results[0]?.reason);
 });
 

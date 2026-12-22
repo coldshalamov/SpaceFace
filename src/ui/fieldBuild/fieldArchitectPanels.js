@@ -338,18 +338,15 @@ function renderSiteTab({ panel, vm, sys, callbacks }) {
   rotBtn.title = 'Rotate blueprint 90 degrees';
   rotBtn.addEventListener('click', () => rotateBlueprint());
 
-  const bestSeat = (site.blueprintSuggestions || [])[0] || null;
+  const bestSeat = site.blueprintSuggestions?.find(seat => seat.blueprintId === vm.blueprintId);
   const bestBtn = el('button', 'fb-mini-btn', 'Best spot');
   bestBtn.type = 'button';
   bestBtn.disabled = !!lock;
   bestBtn.title = lock || (bestSeat
     ? `Stamp best fit (${bestSeat.col},${bestSeat.row} at ${(bestSeat.rotation || 0) * 90}°)`
-    : 'Auto-find highest synergy seat');
+    : 'Find the best spot for the selected blueprint');
   if (!lock) bestBtn.addEventListener('click', () => {
-    const col = bestSeat ? bestSeat.col : null;
-    const row = bestSeat ? bestSeat.row : null;
-    const rotUse = bestSeat ? bestSeat.rotation : (vm.blueprintRotation || 0);
-    runSiteOp(sys.applySiteBlueprint(site.siteId, vm.blueprintId, col, row, rotUse), 'Layout placed in its best spot.');
+    runSiteOp(sys.applySiteBlueprint(site.siteId, vm.blueprintId, null, null, vm.blueprintRotation || 0), 'Layout placed in its best spot.');
   });
 
   const stampBtn = el('button', 'fb-mini-btn primary', 'Place');
