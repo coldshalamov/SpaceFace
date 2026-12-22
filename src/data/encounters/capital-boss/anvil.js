@@ -25,6 +25,19 @@ export const ANVIL = freezeDeep({
     { id: 'anvil_face', label: 'anvil face', anchor: { x: 0.52, z: -0.1 }, radius: 11, mass: 190,
       holdTension: 0.88, covers: 'subsystem_weapon', shedOnAct: 1 },
   ],
+  // D1 death seams (dir.bosses.md C4): it splits at the waist into the face and horn and the
+  // base, and four chain lengths whip loose. Masses are the sheet's tonnes used as weights: the
+  // fracture rescale spreads the hull's mass over them. The anchors stand far enough apart on
+  // the 38 WU hull that on a clear floor every piece seats where it is authored; a body in the
+  // way moves it, as with any other break.
+  swarmDeath: { pieces: [
+    { id: 'face', label: 'face and horn', anchor: { x: 1, z: 0 }, mass: 900, radius: 30, kick: 5, spin: 0.1 },
+    { id: 'base', label: 'base', anchor: { x: -1, z: 0 }, mass: 1100, radius: 32, kick: 5, spin: -0.08 },
+    { id: 'chain_fore_port', label: 'chain', anchor: { x: 0.36, z: 1.3 }, mass: 30, radius: 7, kick: 40, spin: 1.4 },
+    { id: 'chain_fore_starboard', label: 'chain', anchor: { x: 0.36, z: -1.3 }, mass: 30, radius: 7, kick: 40, spin: -1.4 },
+    { id: 'chain_aft_port', label: 'chain', anchor: { x: -0.36, z: 1.3 }, mass: 30, radius: 7, kick: 40, spin: -1.4 },
+    { id: 'chain_aft_starboard', label: 'chain', anchor: { x: -0.36, z: -1.3 }, mass: 30, radius: 7, kick: 40, spin: 1.4 },
+  ] },
   score: score({
     name: 'THE ANVIL', missionDefinitionId: 'capital_boss', identity: 'commitment',
     rangeResponse: { minRange: 360, beatId: 'rivet_sweep' },

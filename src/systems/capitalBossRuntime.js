@@ -23,8 +23,10 @@ import {
   capitalBossInRange,
 } from './capitalBossEncounters.js';
 import { spawnCapitalBossWing } from '../missions/capitalBossSpawn.js';
-import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
-import { balanceFracture, inheritFractureCredit, reserveFracture } from './hullFracture.js';
+import { requireCapitalBossEncounter, capitalBossEncounter } from '../data/encounters/capital-boss.js';
+import { balanceFracture, inheritFractureCredit, livePiecesFit, reserveFracture } from './hullFracture.js';
+import { activeFoundryHall } from './foundryHallRuntime.js';
+import { foundryHallEnclosed } from '../data/foundryHall.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
 import { swarmLevel } from '../data/swarmMode.js';
@@ -151,6 +153,67 @@ function planSwarmBossChunks(state, record, boss, count) {
 }
 
 /**
+ * D1 death seams — a non-Maw capital whose encounter authors `swarmDeath.pieces` breaks into
+ * those named pieces instead of the radial scatter: one ordinary tetherable boss chunk per
+ * piece, at its anchor (fractions of the boss radius, +x toward the nose, turned by the boss's
+ * rot), kicked outward along the anchor bearing, spinning as authored. Masses are weights;
+ * fractureSwarmBoss rescales them onto the boss's mass exactly as it does chunks. At most eight.
+ */
+function swarmDeathPieces(record) {
+  if (!record || isSwarmIronMawFight(record)) return null;
+  const pieces = capitalBossEncounter(record.encounterId)?.swarmDeath?.pieces;
+  if (!Array.isArray(pieces) || !pieces.length) return null;
+  const valid = pieces.filter((p) => p && p.anchor
+    && Number.isFinite(p.anchor.x) && Number.isFinite(p.anchor.z)
+    && Number.isFinite(p.mass) && p.mass > 0
+    && Number.isFinite(p.radius) && p.radius > 0).slice(0, 8);
+  return valid.length ? valid : null;
+}
+
+function planSwarmBossSeams(record, boss, pieces) {
+  const bossName = (boss.data && ((boss.data.boss && boss.data.boss.name) || boss.data.scanLabel || boss.data.name)) || 'capital hulk';
+  const name = String(bossName).replace(/\s+/g, ' ').toUpperCase();
+  const rot = Number(boss.rot) || 0;
+  const cos = Math.cos(rot), sin = Math.sin(rot);
+  const vel = boss.vel && Number.isFinite(boss.vel.x) ? boss.vel : { x: 0, z: 0 };
+  const radius = Number(boss.radius) || 0;
+  return pieces.map((piece, i) => {
+    const ax = piece.anchor.x * radius, az = piece.anchor.z * radius;
+    const anchorLen = Math.hypot(piece.anchor.x, piece.anchor.z);
+    const dirX = anchorLen > 0 ? piece.anchor.x / anchorLen : 1;
+    const dirZ = anchorLen > 0 ? piece.anchor.z / anchorLen : 0;
+    const kick = Number.isFinite(piece.kick) ? piece.kick : 0;
+    const label = piece.label
+      ? `${name} ${String(piece.label).replace(/\s+/g, ' ').trim().toUpperCase()}`
+      : `${name} CHUNK`;
+    return {
+      type: 'wreck',
+      team: 2,
+      pos: { x: boss.pos.x + ax * cos - az * sin, z: boss.pos.z + ax * sin + az * cos },
+      vel: { x: vel.x + (dirX * cos - dirZ * sin) * kick, z: vel.z + (dirX * sin + dirZ * cos) * kick },
+      rot,
+      angVel: Number.isFinite(piece.spin) ? piece.spin : 0,
+      radius: piece.radius,
+      mass: piece.mass,
+      hull: SWARM_BOSS_CHUNKS.hull,
+      hullMax: SWARM_BOSS_CHUNKS.hull,
+      collides: true,
+      data: {
+        tetherable: true,
+        masslineTetherable: true,
+        physicalRole: 'throw_mass',
+        swarmBossChunk: true,
+        scanLabel: label,
+        ...(piece.id ? { swarmSeamPieceId: String(piece.id) } : {}),
+        capitalBossActorKey: `${record.fightId}/boss_chunk/${i}`,
+        capitalBossEncounterId: record.encounterId,
+      },
+      flags: { persistent: true },
+    };
+  });
+}
+
+/**
  * CX-113 — the Iron Maw's own death. The hull splits along the keel into two heavy halves that
  * are real terrain through round six; sixty scrap pieces fountain from the firebox and are
  * drawn in to the pilot. The aftermath owner (not a new system) places every body.
@@ -190,46 +253,95 @@ function planMawHalves(record, boss) {
   return halves;
 }
 
+// A hall wall or machine is a slab, not the circle round it. As a disc one wall panel
+// claimed 160 WU of floor, so a champion that died near where it came in left nothing at
+// all. Slabs are measured as their own box, the one steering already reads.
+function seatIsOffSlabs(hall, slabs, pos, radius, gap) {
+  if (!hall) return true;
+  if (!foundryHallEnclosed(hall, pos.x, pos.z, radius)) return false;
+  const reach = (radius + gap) ** 2;
+  return slabs.every((slab) => {
+    const box = slab.data.foundryHallBox;
+    const dx = Math.max(0, Math.abs(pos.x - slab.pos.x) - box.hx);
+    const dz = Math.max(0, Math.abs(pos.z - slab.pos.z) - box.hz);
+    return dx * dx + dz * dz >= reach;
+  });
+}
+
+// Flat against a wall no balanced break fits round the hull's own middle, so it is tried
+// again a hull's width out into the room, straight off the nearest slab.
+function roomwardOf(boss, slabs) {
+  let away = null, nearest = Infinity;
+  for (const slab of slabs) {
+    const box = slab.data.foundryHallBox;
+    const dx = boss.pos.x - Math.max(slab.pos.x - box.hx, Math.min(boss.pos.x, slab.pos.x + box.hx));
+    const dz = boss.pos.z - Math.max(slab.pos.z - box.hz, Math.min(boss.pos.z, slab.pos.z + box.hz));
+    const gap = Math.hypot(dx, dz);
+    if (gap > 0 && gap < nearest) { nearest = gap; away = { x: dx / gap, z: dz / gap }; }
+  }
+  if (!away) return null;
+  const out = boss.radius * 1.5;
+  return { x: boss.pos.x + away.x * out, z: boss.pos.z + away.z * out };
+}
+
 // Search in the completed group's frame. Spread the whole pattern outward
 // and rotate only the loose scatter, leaving the keel on its original axis.
 // Test after balancing so no later recoil or translation invalidates a seat.
 function seatSwarmBreak(state, boss, specs, keelCount) {
+  const hall = activeFoundryHall(state);
+  const slabs = [];
   const field = { entityList: queryPlacementObstacles(state, [], 'map',
-    () => state.entities.values()).filter(e => e !== boss) };
+    () => state.entities.values()).filter((e) => {
+    if (e === boss) return false;
+    const box = hall && e.data?.foundryHallBox;
+    // A breached or parted slab stays with the rest, where the placement test ignores it.
+    if (!(box && box.hx > 0 && box.hz > 0) || e.alive === false || e.collides === false) return true;
+    slabs.push(e);
+    return false;
+  }) };
   const initial = specs.map(p => ({
     x: p.pos.x - boss.pos.x, z: p.pos.z - boss.pos.z,
     vx: p.vel.x - (boss.vel?.x || 0), vz: p.vel.z - (boss.vel?.z || 0), spin: p.angVel,
   }));
   const seated = [];
-  for (let step = 0; step <= 12; step++) {
+  // Thirteen tries round the hull; in the hall, thirteen more a hull's width off the wall.
+  const room = hall && roomwardOf(boss, slabs);
+  const aside = room && { pos: room, vel: boss.vel, angVel: boss.angVel,
+    physicsBody: boss.physicsBody, radius: boss.radius };
+  for (let attempt = 0; attempt < (aside ? 26 : 13); attempt++) {
+    const source = attempt < 13 ? boss : aside;
+    const step = attempt % 13;
     const angle = step * 2.399963229728653;
     const scale = 1 + step / 4;
     seated.length = 0;
     for (let i = 0; i < specs.length; i++) {
       const p = specs[i], start = initial[i];
       const c = i < keelCount ? 1 : Math.cos(angle), s = i < keelCount ? 0 : Math.sin(angle);
-      p.pos.x = boss.pos.x + scale * (c * start.x - s * start.z);
-      p.pos.z = boss.pos.z + scale * (s * start.x + c * start.z);
+      p.pos.x = source.pos.x + scale * (c * start.x - s * start.z);
+      p.pos.z = source.pos.z + scale * (s * start.x + c * start.z);
       p.vel.x = (boss.vel?.x || 0) + c * start.vx - s * start.vz;
       p.vel.z = (boss.vel?.z || 0) + s * start.vx + c * start.vz;
       p.angVel = start.spin;
       const options = { velocity: p.vel, clearance: 12, reserved: seated };
       if (i < keelCount) {
-        if (!swarmPlacementIsClear(field, p.pos, p.radius, { ...options, clearance: 6 })) break;
+        if (!swarmPlacementIsClear(field, p.pos, p.radius, { ...options, clearance: 6 })
+          || !seatIsOffSlabs(hall, slabs, p.pos, p.radius, 6)) break;
       } else {
-        const seat = findSwarmLocalSeat(field, p.pos, p.radius, { ...options, reach: 90 });
+        const seat = findSwarmLocalSeat(field, p.pos, p.radius, { ...options, reach: 90,
+          inside: (pos) => seatIsOffSlabs(hall, slabs, pos, p.radius, options.clearance) });
         if (!seat) break;
         p.pos = seat;
       }
       seated.push(p);
     }
     if (seated.length !== specs.length) continue;
-    balanceFracture(boss, specs);
+    balanceFracture(source, specs);
     seated.length = 0;
     for (const p of specs) {
       if (Math.hypot(p.pos.x - boss.pos.x, p.pos.z - boss.pos.z) > SWARM_BOSS_CHUNKS.reach
           || !swarmPlacementIsClear(field, p.pos, p.radius,
-            { velocity: p.vel, clearance: 4, reserved: seated })) break;
+            { velocity: p.vel, clearance: 4, reserved: seated })
+          || !seatIsOffSlabs(hall, slabs, p.pos, p.radius, 4)) break;
       seated.push(p);
     }
     if (seated.length === specs.length) return true;
@@ -244,17 +356,29 @@ function fractureSwarmBoss(ctx, record, boss) {
   const empty = { halves: [], chunks: [] };
   if (!boss?.pos) return empty;
   const halves = isSwarmIronMawFight(record) ? planMawHalves(record, boss) : [];
+  let seams = halves.length ? null : swarmDeathPieces(record);
+  // A floor already crowded with wreckage drops the last pieces (the chains), not the break.
+  while (seams && seams.length > 2 && !livePiecesFit(ctx.state, seams.length)) seams = seams.slice(0, -1);
   const { min, max } = SWARM_BOSS_CHUNKS;
-  const count = min + Math.floor((ctx.state.rng?.() ?? 0.5) * (max - min + 1));
+  const count = seams ? seams.length
+    : min + Math.floor((ctx.state.rng?.() ?? 0.5) * (max - min + 1));
   const admission = reserveFracture(ctx.state, halves.length + count, { removals: 1 });
   if (!admission) return empty;
-  const chunks = planSwarmBossChunks(ctx.state, record, boss, count);
+  const chunks = seams ? planSwarmBossSeams(record, boss, seams)
+    : planSwarmBossChunks(ctx.state, record, boss, count);
   const specs = halves.concat(chunks);
   const mass = boss.physicsBody?.mass || boss.mass;
   const fixed = halves.length && mass > chunks[0].mass ? chunks[0] : null;
   const weight = specs.reduce((sum, p) => sum + (p === fixed ? 0 : p.mass), 0);
   const scale = (mass - (fixed?.mass || 0)) / weight;
   for (const p of specs) if (p !== fixed) p.mass *= scale;
+  // A seam left without a body takes its inertia from the wreck density during the seat
+  // search, and a slab would then turn like something nearly three times its weight.
+  if (seams) {
+    for (const p of chunks) {
+      p.physicsBody = { mass: p.mass, radius: p.radius, inertiaY: 0.5 * p.mass * p.radius ** 2, dynamic: true };
+    }
+  }
   if (!seatSwarmBreak(ctx.state, boss, specs, halves.length)) {
     admission.cancel();
     return empty;
@@ -264,7 +388,11 @@ function fractureSwarmBoss(ctx, record, boss) {
     if (halves.length) {
       ctx.registry?.get?.('tetherGameplay')?.carryBreakSockets(boss, face => group[face.z < 0 ? 0 : 1]);
     } else {
-      ctx.registry?.get?.('tetherGameplay')?.carryRadialSockets(boss, group);
+      // The pilot's Rope goes to a slab. A chain whips away and would leave the line's end
+      // hanging where the middle of the hull was.
+      const widest = Math.max(...group.map((p) => p.radius));
+      ctx.registry?.get?.('tetherGameplay')?.carryRadialSockets(boss,
+        seams ? group.filter((p) => p.radius >= widest / 2) : group);
     }
     boss.alive = false;
   });
