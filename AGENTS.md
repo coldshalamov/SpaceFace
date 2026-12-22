@@ -199,6 +199,8 @@ reviewers failed work for missing evidence, which bought more captures; finished
   the lead changes the approach, not the budget.
 - **Never two writers on one file.** Jobs with no shared files and met `dependsOn` run in parallel. Jobs that move
   simulation replays land one at a time so the lead can re-record; everything else is free to run beside them.
+  They are built side by side: take `node scripts/fleet/replay-turn.mjs take <row>` just before committing one and
+  `release <row>` right after.
 - **No new plan documents.** Findings go straight into build briefs, plan jobs or a lane order.
 
 ## Checking your work

@@ -22,7 +22,8 @@ export function writePaths(job, packet = []) {
   }));
 }
 function resources(job, files) {
-  return list([...files, ...(job.serialOn || []), ...(job.movesReplays ? ['replays'] : [])]);
+  // Replay-moving jobs are built side by side; only their LANDING takes turns (replay-turn.mjs).
+  return list([...files, ...(job.serialOn || []).filter(name => name !== 'replays')]);
 }
 function overlaps(a, b) {
   return pathsOverlap(a.toLowerCase(), b.toLowerCase());

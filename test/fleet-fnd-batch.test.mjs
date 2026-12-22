@@ -7,6 +7,7 @@ import { changeClaims, inheritedPriority, planBatch, validateGraph } from '../sc
 import { formatBrief } from '../scripts/fleet/fnd-packet.mjs';
 import { planEdit } from '../scripts/fleet/fnd-edit.mjs';
 import { assignmentsFor } from '../plans/first-hour/fh2-status.mjs';
+import { STALE_MS, releaseTurn, takeTurn } from '../scripts/fleet/replay-turn.mjs';
 
 const job = (id, files, extra = {}) => ({ id, title: id, design: `Build ${id}`, check: `Check ${id}`, files, ...extra });
 const ids = (result) => result.picks.map(({ id }) => id);
@@ -41,14 +42,26 @@ test('a landing row is dealt although its files are dirty, and still waits for w
   assert.deepEqual(blockedRows(held), [['LAND', 'owned'], ['NEXT', 'dirty']]);
 });
 
-test('two replay-moving jobs cannot share a batch', () => {
-  const out = planBatch({ jobs: [
-    job('REPLAY-A', ['scripts/a.mjs'], { movesReplays: true, priority: 1 }),
-    job('REPLAY-B', ['scripts/b.mjs'], { movesReplays: true, priority: 2 }),
+test('replay-moving jobs on separate files are built side by side', () => {
+  const out = planBatch({ width: 2, jobs: [
+    job('REPLAY-A', ['scripts/a.mjs'], { movesReplays: true, serialOn: ['replays'], priority: 1 }),
+    job('REPLAY-B', ['scripts/b.mjs'], { movesReplays: true, serialOn: ['replays'], priority: 2 }),
   ] });
-  assert.deepEqual(ids(out), ['REPLAY-A']);
-  assert.ok(out.picks[0].resources.includes('replays'));
-  assert.deepEqual(out.blocked, [{ id: 'REPLAY-B', reason: 'owned', detail: { id: 'REPLAY-A', path: 'replays' } }]);
+  assert.deepEqual(ids(out), ['REPLAY-A', 'REPLAY-B']);
+  assert.deepEqual(out.blocked, []);
+});
+
+test('replay-moving changes land one at a time', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'replay-turn-'));
+  try {
+    const file = join(dir, 'turn.json');
+    assert.deepEqual(takeTurn('REPLAY-A', { file, now: 0 }), { ok: true, row: 'REPLAY-A' });
+    assert.deepEqual(takeTurn('REPLAY-B', { file, now: 1 }), { ok: false, holder: 'REPLAY-A' });
+    assert.equal(releaseTurn('REPLAY-B', { file }), false, 'only the holder releases');
+    assert.equal(releaseTurn('REPLAY-A', { file }), true);
+    assert.equal(takeTurn('REPLAY-B', { file, now: 2 }).ok, true);
+    assert.equal(takeTurn('REPLAY-C', { file, now: 2 + STALE_MS }).ok, true, 'a turn left by a dead job is taken over');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('exclusive jobs run alone and exclude disjoint work; exclusive claims do too', () => {
@@ -232,7 +245,7 @@ test('the live foundation resolves every current gameplay group once and each de
   }
 });
 
-test('board selection shares locks, prerequisites and replay serialization across specialists', () => {
+test('board selection shares locks and prerequisites across specialists; replay jobs build together', () => {
   const jobs = [
     job('VIS', ['src/render/light.js'], { board: 'ember' }),
     job('GEN', ['src/sim.js']),
@@ -242,7 +255,7 @@ test('board selection shares locks, prerequisites and replay serialization acros
     job('C', ['src/c.js'], { board: 'ember', dependsOn: ['OWN'] }),
     job('D', ['src/d.js'], { board: 'ember', serialOn: ['world'] }),
   ];
-  assert.deepEqual(ids(planBatch({ jobs, board: 'ember', running: ['OWN'], width: 7 })), ['A']);
-  assert.deepEqual(ids(planBatch({ jobs, board: 'ember', landed: new Set(['OWN']), width: 7 })), ['A','C','D']);
+  assert.deepEqual(ids(planBatch({ jobs, board: 'ember', running: ['OWN'], width: 7 })), ['A','B']);
+  assert.deepEqual(ids(planBatch({ jobs, board: 'ember', landed: new Set(['OWN']), width: 7 })), ['A','B','C','D']);
   assert.throws(() => planBatch({ jobs, board: 'typo' }), /Unknown board/);
 });
