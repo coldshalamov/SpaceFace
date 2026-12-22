@@ -66,7 +66,7 @@ ${WIDE} {
     font:400 clamp(16px, 1.35vw, 23px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:rgb(243 234 214 / .8) !important; }
   ${S} .sx-tile__label { display:flex !important; align-items:center !important; gap:10px !important; font:inherit !important; text-transform:inherit !important; color:inherit !important; }
   ${S} .sx-tile__label svg { display:none !important; }
-  ${S} .sx-dock__back { padding-left:0 !important; }
+  ${S} .sx-dock__back { padding-left:0 !important; flex:none !important; }
   ${S} .sx-dock__back-label { font:inherit !important; color:inherit !important; }
   ${S} :is(.sx-tile__key, .sx-dock__back-key) { min-width:26px !important; height:26px !important; padding:0 6px !important; display:grid !important; place-items:center !important; font:700 14px/1 var(--dp-face-read, "Instrument Sans"), sans-serif !important; text-transform:none !important; color:rgb(243 234 214 / .86) !important; background:none !important; border:2px solid rgb(243 234 214 / .34) !important; border-radius:0 !important; box-shadow:none !important; opacity:1 !important; }
   /* the door you are standing in is painted; the others light along the sill as you reach for them */
@@ -168,6 +168,8 @@ ${WIDE} {
   ${S} .sx-job__title { font-size:16px !important; font-weight:700 !important; color:#f6f1e4 !important; }
   ${S} .sx-job__meta { font-size:14px !important; color:rgb(243 234 214 / .76) !important; }
   ${S} .sx-ct__dossier { background:none !important; padding:0 !important; border:0 !important; }
+  /* a new pilot's first board is empty: its words hang on a plate, not across the notes on the wall */
+  ${S} .sx-ct__dossier > .sf-state { ${PLATE} box-sizing:border-box !important; width:min(100%, 560px) !important; margin:clamp(60px, 15vh, 190px) auto 0 !important; padding:clamp(20px, 3vh, 34px) clamp(22px, 2.2vw, 40px) !important; border-top:4px solid #f7b83d !important; }
   ${S} .sx-dossier { ${PLATE} inset:auto !important; margin:0 !important; height:100% !important; box-sizing:border-box !important; padding:clamp(18px, 3vh, 34px) clamp(20px, 2.2vw, 40px) !important; column-gap:clamp(20px, 2.4vw, 44px) !important; }
   ${S} .sx-dossier > .k-caps { color:#f7b83d !important; }
   ${S} .sx-dossier__title { font:400 clamp(28px, 2.7vw, 48px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:#f6f1e4 !important; text-wrap:balance !important; }

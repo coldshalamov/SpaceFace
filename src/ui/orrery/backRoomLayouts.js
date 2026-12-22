@@ -85,6 +85,14 @@ ${WIDE} {
   ${REC} .orr-statistics__stage { grid-template-columns:minmax(0, 1fr) clamp(250px, 22vw, 430px) !important; column-gap:clamp(12px, 1.4vw, 28px) !important; }
   ${REC} .orr-statistics__marks { display:block !important; columns:3 !important; column-gap:clamp(12px, 1.4vw, 28px) !important; }
   ${REC} .orr-statistics__empty { display:none !important; }
+  /* a career with nothing marked yet: the same plates as the marks, two abreast */
+  ${REC} .orr-statistics__sheet { columns:2 !important; column-gap:clamp(12px, 1.4vw, 28px) !important; }
+  ${REC} .sf-statistics__group { ${PLATE} break-inside:avoid !important; box-sizing:border-box !important; margin:0 0 clamp(12px, 1.4vw, 28px) !important; padding:clamp(12px, 1.8vh, 24px) clamp(16px, 1.4vw, 28px) !important; border-top:5px solid #f7b83d !important; }
+  ${REC} .sf-statistics__group > .k-caps { ${STENCIL} margin:0 0 6px !important; padding:0 !important; border:0 !important; font-size:clamp(22px, 1.7vw, 34px) !important; line-height:1 !important; color:#f7b83d !important; }
+  ${REC} .sf-statistics__group > .k-caps::after { display:none !important; }
+  ${REC} .sf-statistics__group .k-row { padding:7px 0 !important; min-height:0 !important; }
+  ${REC} .sf-statistics__group .k-row__name { font-size:clamp(15px, 1.1vw, 19px) !important; color:#f3ead6 !important; }
+  ${REC} .sf-statistics__group .k-row__num { font:800 clamp(17px, 1.3vw, 24px)/1.2 var(--dp-face-display, "Archivo"), sans-serif !important; color:#f6f1e4 !important; }
   ${REC} .orr-statistics__mark-group { ${PLATE} break-inside:avoid !important; margin:0 0 clamp(12px, 1.4vw, 28px) !important; padding:clamp(14px, 2vh, 26px) clamp(16px, 1.4vw, 28px) !important; border-top:5px solid #f7b83d !important; }
   ${REC} .orr-statistics__mark-group > .k-caps { ${STENCIL} margin:0 0 8px !important; padding:0 !important; border:0 !important; font-size:clamp(24px, 1.9vw, 36px) !important; line-height:1 !important; color:#f7b83d !important; }
   ${REC} .orr-statistics__career { ${PLATE} border:0 !important; border-top:5px solid #f7b83d !important; }

@@ -232,8 +232,9 @@ export const PLACES = Object.freeze({
 const CSS = `
 /* screens hand their children positions and stacking; a room is never one of those children */
 @layer base { .sf-place { position:absolute !important; inset:0 !important; width:auto !important; height:auto !important; margin:0 !important; z-index:-1 !important; } }
-/* a recorded fight playing behind the screen is the better picture: the painting steps aside for it */
-[data-k-stage="live"] > .sf-place { opacity:0; visibility:hidden; }
+/* A recorded fight playing behind the end of a run is the better picture: the painting steps aside for it.
+   Only there: the docked station and the Swarm door also run a live scene, and their paintings stand in front. */
+:is([data-screen="gameOver"], [data-screen="crucibleResults"])[data-k-stage="live"] > .sf-place { opacity:0; visibility:hidden; }
 .sf-place { position:absolute; inset:0; z-index:-1; overflow:hidden; pointer-events:none; background:#07090c; contain:strict; container-type:size; }
 .sf-place__fit { position:absolute; width:max(100cqw, calc(100cqh * ${PLACE_RATIO})); height:max(100cqh, calc(100cqw / ${PLACE_RATIO}));
   left:calc((100cqw - max(100cqw, calc(100cqh * ${PLACE_RATIO}))) * var(--at-x)); top:calc((100cqh - max(100cqh, calc(100cqw / ${PLACE_RATIO}))) * var(--at-y));

@@ -163,6 +163,7 @@ ${HOUSE_WIDE} {
   ${M} > .sf-place { grid-area:auto !important; }
   ${M} > .sf-place .sf-place__shade { background:linear-gradient(90deg, rgb(6 8 11 / .9), rgb(6 8 11 / .84) 47%, rgb(6 8 11 / .3) 62%, rgb(6 8 11 / .34)), linear-gradient(0deg, rgb(6 8 11 / .9), transparent 24%) !important; }
   ${M} > :not(.sf-place) { z-index:1 !important; }
+  ${M} > .k-world--plate { display:none !important; } /* the screen manager's own backdrop, only there in the running game */
   ${M}::after { display:none !important; }
 
   ${M} > .k-title { display:flex !important; align-items:flex-end !important; gap:clamp(18px, 2vw, 40px) !important; padding:0 !important; border:0 !important; background:none !important; box-shadow:none !important; }
