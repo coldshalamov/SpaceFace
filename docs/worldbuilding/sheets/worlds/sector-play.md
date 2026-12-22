@@ -1,5 +1,7 @@
 # Sector play sheets · what a pilot does in eight sectors
 
+> **22 December 2026.** The [world pages](../../../../design/overhaul/world/README.md) win over this sheet: they say what is in each sector and what you do there. What stands here is the route, the rumours, what the law does and which Rope head is sold where. The Directorate Tower, the Hush, the Hook, the capsized bazaar and the Trophy Wall are replaced.
+
 **What the player gets.** In each of eight sectors the pilot sees one moving thing worth flying to from the arrival gate,
 touches it with a verb they already own, meets three people who each want something (started by flying near them), learns
 what the law does here and what kills you here, finds two jobs (one smarter from overhead, one smarter from behind the

@@ -1,5 +1,7 @@
 # The ten moments a player tells a friend about
 
+> **22 December 2026.** The [world pages](../../../design/overhaul/world/README.md) win over this sheet wherever they describe the same place. The Mill and the Cathedral stay. The hatch under Morrowglass is still the first way down, then [the cave at Ceres](../../../design/overhaul/world/blocks/ceres.md).
+
 > **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. The first haul let go, the Maw's last mouthful and the house ball coming down belong in the ten.
 
 **Player gets:** ten scenes, all inside the first two hours, each built so a new pilot reaches it on the ordinary route and it looks, sounds and reads like the best thing in the game.

@@ -26,12 +26,13 @@ are on [the performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md).
 | 2026-12-07 | F is the Rope, right mouse is telekinesis, Tab selects (amends R17); the selection circle | the circle by 12-08 (neon clockwork, the particle pointer) |
 | 2026-12-08 | Swarm power is earned in the run (amends R10 and R17); neon clockwork; the particle pointer | — |
 | 2026-12-10 | One continuous chart; lead calls under the owner's delegation | — |
+| 2026-12-22 | The world pages are the plan for places; nobody squawks (ends calls 9 and part of 25 of 12-21) | — |
 | 2026-12-13 | F attaches the Rope and F again lets it go, with a small launch; no throw on F (amends 12-07) | — |
 | 2026-12-11 | The mouse aims the guns and never steers the hull; A/D turn the ship, W/S thrust; the pad right stick brings the nose round (Pilot is the default) | — |
 
 Authority, highest first:
 
-1. The owner's own words, newest first (the newest recorded here is 2026-12-10).
+1. The owner's own words, newest first (the newest recorded here is 2026-12-22).
 2. `design/VISION.md` (Parts I and II).
 3. **This folder, `design/overhaul/`.**
 4. `design/game/09–20` and the rulings in `design/game/README.md`.
@@ -729,7 +730,7 @@ Each is easy to flip. They set the order of work. None removes anything from the
    candidate only when it beats the build on the button, and the owner moves it.
 3. **Vertical flight and the yard loop start once the fight holds its speed** in the Foundry and at Helios. The
    alternative is to start them now and accept more work on a game that is still slow.
-4. **Ranked last:** new story acts and endings, new places, phone polish and the reset-code tidy-up.
+4. **Ranked last:** (new places now start at 60, see 22 December) new story acts and endings, new places, phone polish and the reset-code tidy-up.
 5. **Version 1 is Swarm complete plus Adventure's first shift:** Helios and its two neighbours, Contract 47-A through
    Book 3, the first relic, the outlaw first hour, one claim and one deep place. Cut and deleted: the Circuits racing
    board, the kinetic league, the orbital gallery, the Swarm Hangar, Fortify and the older Boss Circuit. Everything
@@ -773,7 +774,7 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
    dying does. The deposit is three thirds, one for each ten rounds.
 8. **Space dodges.** This changes call 7 above from a double tap of a turn key. The roll is short and works in both views.
    Shift is speed only.
-9. **The freight talks.** Pilots stuck to a haul complain, in text with a radio squawk. Nobody dies in the Pit. No machine
+9. **The freight talks.** (Ended by the owner on 22 December, below.) Pilots stuck to a haul complain, in text with a radio squawk. Nobody dies in the Pit. No machine
    voice reads anything aloud.
 10. **Foundation-first (14 December) is replaced** as the order of work. About twenty-six engine and tidying jobs that no
     player meets wait at the back of the list.
@@ -843,6 +844,33 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
 42. **Past round thirty the bosses nobody has met come first.** Before, the first new one came at round 60.
 43. **Call-ins, bomb magazines and the ordnance top-up stay for sale** after rounds 10 and 20, as one row on the Bench, when the
     separate armory screen goes.
+
+## Owner direction 12-22: the places, and no squawk
+
+The owner asked for the repo's plans to match [the world pages](world/README.md). What follows:
+
+- **The world pages are the plan for places.** They say what is in each sector, each road and each Swarm room. Where an older sheet, brief or job
+  describes one differently, the world page wins. This page still wins over both. The job list was changed to match the same day.
+- **The order of work did not change.** Swarm first, then Adventure (call 3 of 21 December). Adventure's jobs start at 60.
+- **Nobody squawks.** The owner, 22 December: "Nobody really cares about these squawk things or pilot names." This ends call 9 of 21 December
+  and the talk in call 25: no strip of text beside the haul and no radio noise. Names from a streamer's chat still show on the ships and
+  on the charge sheet. Nobody dies in the Pit, and no machine reads anything aloud.
+- **Rooms two and three are flown once before their rounds are written.** Lagrange with the core you feed, and Cryo with holes in the ice.
+
+### Open questions from the world pages, 22 December
+
+The older call stands on each of these until the owner says otherwise.
+
+| The call today | What the pages would like |
+|---|---|
+| Height only inside marked places (call 8, 20 December) | Free climbing and diving in the chase view across Adventure, once one cave and one open climb are fun ([shared rules](world/blocks/ground.md)) |
+| An Adventure fight is a handful of ships | A crowd of eight to fifteen in ten places you choose to go to. Still a handful on the road ([crowds](world/blocks/crowds.md)) |
+| A haul bursts in empty air after two and a half seconds | A haul with a [strange thing](world/blocks/strange.md) in the middle does not |
+| On a pad the right stick brings the nose round | Aiming with the right stick on its own, with today's way kept as a choice ([flight](world/atlas/flight.md)) |
+| Contract 47-A keeps its second half and five endings | You tow [the moon](world/blocks/story.md) home. The old second half is held at 100 until there is an answer |
+| Being caught costs money | The police bolt [a lump of iron](world/blocks/boot.md) to your ship |
+| Gates stay where they are | They [move in](world/atlas/research.md#the-empty-road). The chart feels fuller and the world gets smaller |
+| The store's second line is "They complain the whole way." | A new one, since nobody complains now |
 
 ### One decision that is the owner's
 

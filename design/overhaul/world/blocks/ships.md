@@ -149,23 +149,23 @@ in, which one do you talk about? If you say how much it costs and not what it do
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-SHIPS-SOONER | new | Prices, and the Mule at Helios |
-| SIM-HAWSER-TWO-ROPES | new | The plan writes the Hawser's rule down as data, and no open job makes it do anything |
-| CONTENT-HULL-SIGNATURES | change | Write the rules as planned, and let other pilots use them |
+| CONTENT-SHIPS-SOONER | use | Prices, and the Mule at Helios |
+| SIM-HAWSER-TWO-ROPES | use | The plan writes the Hawser's rule down as data, and no open job makes it do anything |
+| CONTENT-HULL-SIGNATURES | use | Write the rules as planned, and let other pilots use them |
 | CONTENT-HULL-VERBS-REEL | use | The Hitch's rule, and the line of data the others hang off |
 | PLAY-HULL-BOWL | use | The Mule |
 | PLAY-HULL-FLING | use | The Hornet |
 | PLAY-HULL-HAUL | use | The Atlas, wanted at hour nine and not fifteen. Its place in the queue is early enough. CONTENT-SHIPS-SOONER moves the price |
-| CONTENT-LOOM-HULL | sooner, about 82 | The Loom, at about hour thirteen |
-| FX-LOOM-HULL | sooner, about 81 | What it looks like. The ship waits on it |
+| CONTENT-LOOM-HULL | use | The Loom, at about hour thirteen |
+| FX-LOOM-HULL | use | What it looks like. The ship waits on it |
 | PLAY-LOOM-TIES | use | Its ties |
-| SIM-YARD-GANTRY | sooner, about 80 | Where it's built |
+| SIM-YARD-GANTRY | use | Where it's built |
 | CONTENT-WORKS-FEED-SHIPS | use | A third off with your own metal |
 | CONTENT-MID-SHELF-GOAL | use | Mark one thing to save for |
-| CONTENT-RELIC-SPINE | sooner, about 41 | The first piece, in the dead hull |
-| CONTENT-RELIC-BELOW | change | Under Vesta. [The story](story.md) says what goes |
+| CONTENT-RELIC-SPINE | use | The first piece, in the dead hull |
+| CONTENT-RELIC-BELOW | use | Under Vesta. [The story](story.md) says what goes |
 | CONTENT-RELIC-BENDS | use | What the next ones do |
-| PLAY-RELIC-SEAL | sooner, about 66 | It belongs to hours 3 to 6. A Rope end is called Seal too, so one of them needs a new name |
+| PLAY-RELIC-SEAL | use | It belongs to hours 3 to 6. A Rope end is called Seal too, so one of them needs a new name |
 | PLAY-RELIC-CROOK | use | The flock's piece |
 | PLAY-RELIC-EYE | use | Pallas's piece |
 | CONTENT-R-REFVID-02-STARTER-GUNS | use | It settles the first guns' numbers, and it waits for the owner |

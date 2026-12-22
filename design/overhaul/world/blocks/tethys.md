@@ -166,17 +166,17 @@ After that: the other train and the hop, then the boarders, then the dive.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-TETHYS-LONG-TRAINS | new | The two rings, the timetable, the cars, the posts |
-| SIM-TETHYS-SCOOP | new | What the railway does with loose things |
-| CONTENT-TETHYS-BOARDERS | new | The crowd along the roofs |
+| SIM-TETHYS-LONG-TRAINS | use | The two rings, the timetable, the cars, the posts |
+| SIM-TETHYS-SCOOP | use | What the railway does with loose things |
+| CONTENT-TETHYS-BOARDERS | use | The crowd along the roofs |
 | CONTENT-SWITCHYARD-CANS | use | Loose cans onto moving cars, in the yard that's already built. It teaches timing gently |
 | CONTENT-TETHYS-VIEW-JOBS | use | Puts that job and the next on the board |
 | CONTENT-ESCORT-ANN | use | Cross the scale tucked in behind a hauler. Later, do it behind a train |
 | SIM-GATE-THREE-GLOBAL-POST | use | The scale stands in the wrong sector today |
-| FX-PUNK-TETHYS-YARD | change | Paint the long trains' roofs too. A heavier number sprayed over the first still means something's hidden inside. Drop the joke about file numbers |
-| CONTENT-RELIC-SITE-SEAL | sooner, about 66 | The stamp. Same place, same trick, at your own level, and sooner: the piece belongs to hours 3 to 6 |
-| PLAY-RELIC-SEAL | sooner, about 66 | Goes with it |
-| FX-RELIC-CLUES | change | The still teeth in the stamp stay. They shouldn't wait for the last piece at Pallas |
+| FX-PUNK-TETHYS-YARD | use | Paint the long trains' roofs too. A heavier number sprayed over the first still means something's hidden inside. Drop the joke about file numbers |
+| CONTENT-RELIC-SITE-SEAL | use | The stamp. Same place, same trick, at your own level, and sooner: the piece belongs to hours 3 to 6 |
+| PLAY-RELIC-SEAL | use | Goes with it |
+| FX-RELIC-CLUES | use | The still teeth in the stamp stay. They shouldn't wait for the last piece at Pallas |
 | CONTENT-B5-CALLUM-CHUTE | hold | Part of the old story's back half |
 | PLAY-CAST-WEIR-AND-FLOOR | hold | Two people at the scale remark on your week, by radio. It waits for a yes or no to the old story |
 | CONTENT-STRANGER-PUSH-START | drop | Roadside strangers go |

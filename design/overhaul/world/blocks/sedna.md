@@ -105,8 +105,8 @@ nobody wrecks one, make the boxes look richer.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-DARK-ROAD-LAMPS | new | Stretches the built row along the real road, with lamps that light each other and can stand anywhere |
-| SIM-SEDNA-CONVOYS | new | Ships that go from light to light, and the crews who move lamps |
+| CONTENT-DARK-ROAD-LAMPS | use | Stretches the built row along the real road, with lamps that light each other and can stand anywhere |
+| SIM-SEDNA-CONVOYS | use | Ships that go from light to light, and the crews who move lamps |
 
 ## Still open
 

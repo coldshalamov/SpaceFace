@@ -181,27 +181,27 @@ everything else on this page can wait until that's known.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-MOON-TOW | new | The grey ball. It comes right after the first piece, and before anything else in the story |
-| CONTENT-RELIC-SPINE | sooner, about 41 | Piece one, with the dead hull |
-| CONTENT-STORY-PAYS | sooner, about 40 | Story steps hand you what they promise |
-| FX-LIVE-WIRE | sooner, about 42 | What piece one looks like in use |
-| CONTENT-RELIC-BELOW | change | Piece two, under Vesta. Lose the stencilled crate and the line |
+| SIM-MOON-TOW | use | The grey ball. It comes right after the first piece, and before anything else in the story |
+| CONTENT-RELIC-SPINE | use | Piece one, with the dead hull |
+| CONTENT-STORY-PAYS | use | Story steps hand you what they promise |
+| FX-LIVE-WIRE | use | What piece one looks like in use |
+| CONTENT-RELIC-BELOW | use | Piece two, under Vesta. Lose the stencilled crate and the line |
 | CONTENT-RELIC-BENDS | use | What pieces do, whatever their order |
 | FX-RELIC-BENDS | use | The stamp and the strung Rope, seen |
-| CONTENT-RELIC-SITE-COUNTERWEIGHT | change | Piece three. Sooner than hour four to six, and the scale doesn't speak |
-| CONTENT-RELIC-SITE-SEAL | change | Piece four. Cut the lines |
-| CONTENT-RELIC-SITE-EQUATION | change | Piece five. The dish floats between two fleets now |
-| CONTENT-RELIC-SITE-HANDSHAKE | change | Piece six. Won't come loose until the moon has left Ashfall |
-| CONTENT-RELIC-SITE-CROOK | change | Piece seven, the same. A swap, and no cage |
-| CONTENT-RELIC-SITE-EYE | change | Piece eight, the same. Needs seven, and not six |
+| CONTENT-RELIC-SITE-COUNTERWEIGHT | use | Piece three. Sooner than hour four to six, and the scale doesn't speak |
+| CONTENT-RELIC-SITE-SEAL | use | Piece four. Cut the lines |
+| CONTENT-RELIC-SITE-EQUATION | use | Piece five. The dish floats between two fleets now |
+| CONTENT-RELIC-SITE-HANDSHAKE | use | Piece six. Won't come loose until the moon has left Ashfall |
+| CONTENT-RELIC-SITE-CROOK | use | Piece seven, the same. A swap, and no cage |
+| CONTENT-RELIC-SITE-EYE | use | Piece eight, the same. Needs seven, and not six |
 | FX-RELIC-BODIES | use | You should know a piece when you see it |
-| FX-RELIC-CLUES | change | Your pointer leaning is the clue. Keep the tilted scale |
+| FX-RELIC-CLUES | use | Your pointer leaning is the clue. Keep the tilted scale |
 | PLAY-RELIC-RAIL | use | Says what a piece does once, when you get it |
-| CONTENT-STOWAGE-SHAFT | change | One lump, under Helios |
-| PLAY-LONG-TOW-TENDERS | change | Its tug of war over a towed thing is right. The thing is the moon, and there are twelve of them |
-| CONTENT-LONG-TOW-RESTING-PLACES | change | Three places, no desk and no plate |
-| FX-LONG-TOW-SOUND | change | Ropes biting and snapping. Drop the stamp |
-| STRUCT-ENDINGS-BY-TOW | change | Right idea: where you let go is the ending |
+| CONTENT-STOWAGE-SHAFT | use | One lump, under Helios |
+| PLAY-LONG-TOW-TENDERS | use | Its tug of war over a towed thing is right. The thing is the moon, and there are twelve of them |
+| CONTENT-LONG-TOW-RESTING-PLACES | use | Three places, no desk and no plate |
+| FX-LONG-TOW-SOUND | use | Ropes biting and snapping. Drop the stamp |
+| STRUCT-ENDINGS-BY-TOW | use | Right idea: where you let go is the ending |
 | CONTENT-47A-RADIO-PLAIN | use | Whatever's left of the radio should be plain |
 | CONTENT-BRIEFS-IN-VERBS | use | Jobs told as things you do |
 | CONTENT-47A-WHO-CALLS | hold | More radio. Wait for a yes or no to this story |

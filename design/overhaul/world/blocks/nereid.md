@@ -133,13 +133,13 @@ game: did anyone use free height when nothing made them? If not, this place lose
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-NEREID-RISE | new | Things float up and stick, a bar turns a house over, outlines catch them, and the Rope reaches 120 up and down |
-| CONTENT-NEREID-TOWN | new | The sheet, the holes, the two streets and the store |
+| SIM-NEREID-RISE | use | Things float up and stick, a bar turns a house over, outlines catch them, and the Rope reaches 120 up and down |
+| CONTENT-NEREID-TOWN | use | The sheet, the holes, the two streets and the store |
 | SIM-SHOAL-MELT | use | Ice shrinking in the sun, with hills to hide behind. It was the whole place. Now it's the trip out |
-| FX-SHOAL-LOOK | change | Gold sun and glitter on top is right. Make the sheet clear, and add the green underneath |
-| CONTENT-NEREID-RESIDENTS | change | Keep the scale that pays for ice that kept its weight. Drop the three named people |
-| CONTENT-NEREID-JOBS | change | Keep the run from shade to shade. Drop herding eight blocks away from a field that crushes them |
-| SIM-DEPTH-PULL | sooner, about 28 | A place whose pull points up is already in that design |
+| FX-SHOAL-LOOK | use | Gold sun and glitter on top is right. Make the sheet clear, and add the green underneath |
+| CONTENT-NEREID-RESIDENTS | use | Keep the scale that pays for ice that kept its weight. Drop the three named people |
+| CONTENT-NEREID-JOBS | use | Keep the run from shade to shade. Drop herding eight blocks away from a field that crushes them |
+| SIM-DEPTH-PULL | use | A place whose pull points up is already in that design |
 | CONTENT-UPSIDE-MARKET-SHELL | replace | A hall where things fall upward is this town, and it was going in the dead canyon |
 | CONTENT-UPSIDE-MARKET-JOB | replace | Dragging something along a ceiling and under beams is where the turning bars come from |
 | FX-UPSIDE-MARKET-LOOK | replace | Its lamps shining up and its stalls on the ceiling go to the store |

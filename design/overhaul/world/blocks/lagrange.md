@@ -176,14 +176,14 @@ the last one? If not, pay more for a full rim and less for a thin one.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-LAGRANGE-FEED-THE-CORE | new | The count, the shove, the pay at the rim |
-| FX-LAGRANGE-RING-OF-LIGHT | new | Twelve lengths, the rim lamps, the still moment, the wide view |
-| CONTENT-CARDS-DO-ROOM-LAGRANGE | sooner, about 25 | The sling for a lump. It belongs with the core |
-| CONTENT-ROOM-CASTS-OPENINGS | hold | The Foundry's first four rounds will do |
-| CONTENT-ROUNDS-LAGRANGE-1-15 | hold | Five of its sheets pay you for feeding. Pay for the rim. The room is part of what goes on sale, so this hold ends once the first version is flown |
-| CONTENT-ROUNDS-LAGRANGE-16-30 | hold | Rewritten round the flak ships and the heavy ships, and nobody follows you east. DIRECT-SWARM-CHINESE waits on it |
-| CONTENT-ROUNDS-ROOM-CASTS-LATE | hold | Waits on the same |
-| PLAY-ROUND-BAND-PATROL | change | Move their line from 760 out to 1,100, outside the rim, and use it for 26 to 29 |
+| SIM-LAGRANGE-FEED-THE-CORE | use | The count, the shove, the pay at the rim |
+| FX-LAGRANGE-RING-OF-LIGHT | use | Twelve lengths, the rim lamps, the still moment, the wide view |
+| CONTENT-CARDS-DO-ROOM-LAGRANGE | use | The sling for a lump. It belongs with the core |
+| CONTENT-ROOM-CASTS-OPENINGS | use | The Foundry's first four rounds will do. Waits for DIRECT-THE-OTHER-TWO-ROOMS |
+| CONTENT-ROUNDS-LAGRANGE-1-15 | use | Five of its sheets pay you for feeding. Pay for the rim. The room is part of what goes on sale, so this hold ends once the first version is flown. Waits for DIRECT-THE-OTHER-TWO-ROOMS |
+| CONTENT-ROUNDS-LAGRANGE-16-30 | use | Rewritten round the flak ships and the heavy ships, and nobody follows you east. DIRECT-SWARM-CHINESE waits on it. Waits for DIRECT-THE-OTHER-TWO-ROOMS |
+| CONTENT-ROUNDS-ROOM-CASTS-LATE | use | Waits on the same. Waits for DIRECT-THE-OTHER-TWO-ROOMS |
+| PLAY-ROUND-BAND-PATROL | use | Move their line from 760 out to 1,100, outside the rim, and use it for 26 to 29 |
 | CONTENT-TIDAL-ENGINE-FIGHT | use | Called the Tide |
 | SIM-TIDAL-TIDES | use | The core finishes it |
 | CONTENT-BOSS-THE-OTHER-ROPE | use | His lump bends like yours |
@@ -192,12 +192,12 @@ the last one? If not, pay more for a full rim and less for a thin one.
 | fh2-orbit-freight | drop | Trains past the core in 16. The Foundry has the trains |
 | fh2-orbit-eclipse | use | The dark round, 13 |
 | fh2-orbit-shelf | drop | More loose rock on the far side. The coves are enough |
-| fh2-orbit-crown | change | Your misses come back in 30, round the Tide and not the Regent |
-| SIM-ROUND-LEDGER-ROOMS | change | Also count who hit the rim during a shove |
-| DIRECT-THE-OTHER-TWO-ROOMS | change | Fly the first version |
+| fh2-orbit-crown | use | Your misses come back in 30, round the Tide and not the Regent |
+| SIM-ROUND-LEDGER-ROOMS | use | Also count who hit the rim during a shove |
+| DIRECT-THE-OTHER-TWO-ROOMS | use | Fly the first version |
 | FX-GATES-UNDER-THE-LENS | use | No beam over the glass |
 | FX-ROOM-KEYS | use | Its own key |
-| FX-MUSIC-ARRANGEMENT-ROOMS | change | One long note under everything, and it stops before a shove |
+| FX-MUSIC-ARRANGEMENT-ROOMS | use | One long note under everything, and it stops before a shove |
 | FX-PUNK-ROOM-ANSWERS | use | Signs at the gates |
 
 ## Still open

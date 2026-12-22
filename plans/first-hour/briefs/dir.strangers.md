@@ -1,5 +1,7 @@
 # DIRECT-STRANGERS: twenty roadside scenes
 
+> **22 December 2026.** **Retired. Build none of it.** The owner, 22 December: "Nobody really cares about these squawk things or pilot names." What happens on an empty road now is [being jumped](../../../design/overhaul/world/blocks/dogfights.md), and [what you can do between places](../../../design/overhaul/world/blocks/open-space.md).
+
 **What the player gets.** The lane stops being dead quiet. Between jobs the pilot flies past a
 customs printer loose in the lane and still printing, a tug pilot floating outside his own airlock
 saying he's "just out stretching", a Pitborn riveter who needs a plate held straight, and Pallet

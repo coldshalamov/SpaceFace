@@ -175,7 +175,7 @@ salvor is already heading there. Unchanged; inspect it (`02` C17).
 
 A review of every Adventure system against this page found the same thing in each: the systems
 exist, and almost nothing in the first hours makes a pilot want the next one. This section is the
-missing connective design. Each part names its jobs in [the work list](../../plans/first-hour/fh2-jobs.json).
+missing connective design. **Since 22 December [the world pages](world/README.md) are the plan for every place in it, and they win over this section.** Each part names its jobs in [the work list](../../plans/first-hour/fh2-jobs.json).
 Names follow the [build map glossary](../../build_map.md#the-whole-game-area-by-area): Rope, Wanted, relic, the lane.
 
 ### 9A.1 The spine: where the powers come from
@@ -210,8 +210,7 @@ powers. Today the story is paperwork about weights and nothing in it gives a pow
   A lawful scan of a ship with variance and no paperwork raises "Unweighed cargo", with an amber
   warning first so the pilot can run. A fence sells a Variance Adjustment, one sector at a time.
 - **After the first, a relic is never on the lane.** Traffic, patrols and scans all live on the lane,
-  so whoever hid the old technology hid it above or below. KAEL, on the second pickup: "They never
-  look down." A relic site off the lane shows a small up or down chevron on the chart once a rumour
+  so whoever hid the old technology hid it out of the way. Your pointer leans toward a piece before you see it. A relic site off the lane shows a small up or down chevron on the chart once a rumour
   or a scan names it. This is the story reason the world has height.
 
 Jobs: CONTENT-RELIC-SPINE, CONTENT-RELIC-BENDS, SIM-RELIC-VARIANCE, CONTENT-RELIC-BELOW.
@@ -228,7 +227,7 @@ speak in the first twenty seconds and the first dock offers four threads at once
 | 5 to 10 min | Docking is an approach. One clerk, one job: the first 47-A ticket. | The clerks' voice. One thing to do | FX-DOCK-APPROACH, PLAY-ONE-OPENER, CONTENT-BRIEFS-IN-VERBS |
 | 10 to 20 min | The first ticket: a cargo that will not weigh what its papers say. The reward arrives with a reveal and a line from the giver. | Something is wrong with the weight. Story pays in parts | CONTENT-STORY-PAYS |
 | 20 to 30 min | A quiet fixer is now at the bar. The second ticket is turned in and the dockmaster offers a rock for 600 cr: "Nobody wants it. That makes it yours." | There is an outlaw's door and a builder's door, both at the first station | PLAY-OUTLAW-HOUR, CONTENT-FIRST-CLAIM-HELIOS |
-| 30 to 45 min | The line of hanging rocks. The Filament. KAEL calls back. | Where the powers come from, and that KAEL is still out there | CONTENT-RELIC-SPINE, CONTENT-PEOPLE-RETURN |
+| 30 to 45 min | A dead hull with scrappers all over it. You pull [the coil](world/blocks/pointer.md) out on your Rope and it runs up the line to you. | Where the powers come from, and that KAEL is still out there | CONTENT-RELIC-SPINE, CONTENT-PEOPLE-RETURN |
 | 45 to 60 min | The fixer's sealed crate to Ceres. A patrol hails. Run, and hear "Lost them." A fitting is marked as the thing being saved for. | Being wanted is survivable and fun. There is always something to buy next | PLAY-OUTLAW-HOUR, CONTENT-MID-SHELF |
 | Hours 2 to 3 | The Cathedral at Ceres, entered through the Mill. The Sweep. The lower deck of the Morrowglass, and the second relic below it. | The world has wonders, and places you can only fly down into | FX-SECTOR-WONDER, CONTENT-TWO-VIEW-JOBS, the vertical jobs in 9A.5 |
 
@@ -267,10 +266,9 @@ Jobs: PLAY-OUTLAW-HOUR, CONTENT-OUTLAW-LADDER.
 - **Every sector has one wonder,** and the canon already names them
   ([sector wonders](../../docs/worldbuilding/sheets/worlds/sector-wonders.md)). The rule this pass
   adds: a wonder moves, can be seen from the gate, can be flown to and touched, and answers one verb.
-  Helios has the Directorate Tower, lit in rows like a ledger, whose nearest rows go dark when a ship
-  flies close. Ceres has the Cathedral; its mouth is the Mill, rock halves grinding on a shared orbit
-  with a gap a ship can thread. Vesta has the Furnace Crown; off its lip runs the Pour, a fall of
-  glowing slag dropping below the lane. (FX-HELIOS-FIRST-FRAME, FX-SECTOR-WONDER)
+  Helios has [the roofs](world/blocks/helios.md), where whatever you drop is caught and sold back to you. Ceres has the Cathedral; its mouth is the Mill, rock halves grinding on a shared orbit
+  with a gap a ship can thread. Vesta has [the river of metal](world/blocks/vesta.md), a trench you fly
+  flat out, and it gives back what you throw in. (FX-HELIOS-FIRST-FRAME, FX-SECTOR-WONDER)
 - **Salvage is done with your hands.** A hulk has seams. A thrown rock, a ram or a Bomb opens one and
   spills its parts as bodies. A panel can be roped and pulled free. (PLAY-SALVAGE-BY-HAND)
 
@@ -285,7 +283,8 @@ game never changes the view for the pilot (R23). A place or a job can make one v
   an altitude. Outside it, everything stays on the lane exactly as today, so no existing fight or
   replay changes.
 - **Two keys move the ship up and down** inside a deep place: up to 32 units a second, reached at 64
-  and braked at 80, with the hull pitching up to 24 degrees. Releasing holds altitude. Then **fly to
+  and braked at 80, with the hull pitching up to 24 degrees. Releasing holds altitude. **To climb fast you point the nose
+  up** (PLAY-CLIMB-WITH-THE-NOSE): 32 a second is for hovering. Then **fly to
   sight**: hold one button and the ship goes where the sight looks.
 - **Guns, blasts, powers and the Rope work in depth** inside the box. Overhead stays a level fight at
   the ship's own height. A swing may carry the ship up and over.
@@ -296,7 +295,7 @@ game never changes the view for the pilot (R23). A place or a job can make one v
 - **Two jobs that each belong to one view.** The Sweep (Ceres, 900 cr): thirty drifting mines across a
   lane and a convoy due in three minutes; box the mines and throw them into the derelict. It is a
   room-sized problem, and overhead sees all of it. The Needle (Vesta, 1,100 cr): a courier runs the
-  slag trench, two missiles launch from a picket halfway, and the way out is a gap under a crane. It
+  slag trench, gates drop behind you, and the way out is a gap under a crane. It
   is a chase, and the roll is the answer.
 
 Jobs, in order: SIM-HEIGHT-STATE, PLAY-RISE-DESCEND, SIM-HEIGHT-COMBAT, PLAY-FLY-TO-SIGHT,

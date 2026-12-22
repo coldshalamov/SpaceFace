@@ -117,9 +117,9 @@ dark, with the sound on: do you fly down?
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-HAUMEA-LONG-PULL | new | Lines that gather weight over time, and a load that keeps coming when it's up |
-| CONTENT-HAUMEA-DOWN | new | Flying into the rift, the lines, the knot. After PLAY-CLIMB-WITH-THE-NOSE |
-| CONTENT-DARK-LINES | new | The tap in the line is made there |
+| CONTENT-HAUMEA-LONG-PULL | use | Lines that gather weight over time, and a load that keeps coming when it's up |
+| CONTENT-HAUMEA-DOWN | use | Flying into the rift, the lines, the knot. After PLAY-CLIMB-WITH-THE-NOSE |
+| CONTENT-DARK-LINES | use | The tap in the line is made there |
 
 ## Still open
 

@@ -175,31 +175,31 @@ them, let small lumps open bigger holes before changing anything else.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-CRYO-ICE-HOLES | new | The grid, what breaks it, who goes under, coming back up |
-| FX-CRYO-ICE-SHEET | new | White, grey and black, the cracks, the lip, the bubbles, the block |
-| CONTENT-CARDS-DO-ROOM-CRYO | change | Keep the card. A frozen ship that bursts also opens the ice |
-| SIM-SHATTER-LEAVES-A-HULL | sooner, about 21 | A ship in a block has to stick to your lump, or the room starves you |
-| CONTENT-ROOM-CASTS-OPENINGS | hold | The Foundry's first four rounds will do. CONTENT-ROOM-CASTS-PAST-THIRTY and DIRECT-THE-OTHER-TWO-ROOMS wait on it |
-| CONTENT-ROUNDS-CRYO-1-15 | hold | Written before there was ice to break. The room is part of what goes on sale, so this hold ends once the first version is flown |
-| CONTENT-ROUNDS-CRYO-16-30 | hold | The same. DIRECT-SWARM-CHINESE waits on it |
-| CONTENT-ROUNDS-ROOM-CASTS-LATE | hold | Waits on the same |
-| PLAY-ROUND-FROST-LAW | change | Police keep to the warm wrecks for all of 16 to 19, and off thin ice as well as the lanes |
-| CONTENT-WARDEN-FIGHT | change | Called the Boiler. It's in round 5 and again in 30, on the deck |
+| SIM-CRYO-ICE-HOLES | use | The grid, what breaks it, who goes under, coming back up |
+| FX-CRYO-ICE-SHEET | use | White, grey and black, the cracks, the lip, the bubbles, the block |
+| CONTENT-CARDS-DO-ROOM-CRYO | use | Keep the card. A frozen ship that bursts also opens the ice |
+| SIM-SHATTER-LEAVES-A-HULL | use | A ship in a block has to stick to your lump, or the room starves you |
+| CONTENT-ROOM-CASTS-OPENINGS | use | The Foundry's first four rounds will do. CONTENT-ROOM-CASTS-PAST-THIRTY and DIRECT-THE-OTHER-TWO-ROOMS wait on it. Waits for DIRECT-THE-OTHER-TWO-ROOMS |
+| CONTENT-ROUNDS-CRYO-1-15 | use | Written before there was ice to break. The room is part of what goes on sale, so this hold ends once the first version is flown. Waits for DIRECT-THE-OTHER-TWO-ROOMS |
+| CONTENT-ROUNDS-CRYO-16-30 | use | The same. DIRECT-SWARM-CHINESE waits on it. Waits for DIRECT-THE-OTHER-TWO-ROOMS |
+| CONTENT-ROUNDS-ROOM-CASTS-LATE | use | Waits on the same. Waits for DIRECT-THE-OTHER-TWO-ROOMS |
+| PLAY-ROUND-FROST-LAW | use | Police keep to the warm wrecks for all of 16 to 19, and off thin ice as well as the lanes |
+| CONTENT-WARDEN-FIGHT | use | Called the Boiler. It's in round 5 and again in 30, on the deck |
 | SIM-WARDEN-FROST | use | Its frost makes more people the water can take |
 | SIM-WARDEN-HOSE | use | Stealing its heat is how you freeze it |
 | SIM-ANVIL-WALKS | use | And here it slides |
 | CONTENT-BOSS-THE-OTHER-ROPE | use | His lump opens the ice as well. Get him to do it under himself |
 | fh2-cold-rush | drop | Trains on ice. The Foundry has the trains |
 | fh2-cold-rack | use | The warm wrecks as shelter |
-| fh2-cold-crown | change | Freeze then heat, on the Boiler in 30 and not the Regent |
+| fh2-cold-crown | use | Freeze then heat, on the Boiler in 30 and not the Regent |
 | CONTENT-BLUE-THROAT-SHELL | replace | A crack under Haumea with something big at the bottom. Here the floor opens under you. It waits on CONTENT-UPSIDE-MARKET-SHELL, which is replaced too |
 | CONTENT-BLUE-THROAT-JOB | replace | Its warm vent lifts a huge lantern up the crack. The blocks that come back up do that all the time |
 | FX-BLUE-THROAT-LOOK | replace | Ice lit from inside goes to the edge of a hole |
-| SIM-ROUND-LEDGER-ROOMS | change | Also count who went under |
-| DIRECT-THE-OTHER-TWO-ROOMS | change | Fly the first version, so it stops waiting on CONTENT-ROUNDS-CRYO-1-15 and CONTENT-ROUNDS-LAGRANGE-1-15 |
+| SIM-ROUND-LEDGER-ROOMS | use | Also count who went under |
+| DIRECT-THE-OTHER-TWO-ROOMS | use | Fly the first version, so it stops waiting on CONTENT-ROUNDS-CRYO-1-15 and CONTENT-ROUNDS-LAGRANGE-1-15 |
 | FX-GATES-UNDER-THE-LENS | use | No beam over the glass |
 | FX-ROOM-KEYS | use | Its own key |
-| FX-MUSIC-ARRANGEMENT-ROOMS | change | Near silence between hits, and no waltz |
+| FX-MUSIC-ARRANGEMENT-ROOMS | use | Near silence between hits, and no waltz |
 | FX-PUNK-ROOM-ANSWERS | use | Signs at the gates |
 
 ## Still open

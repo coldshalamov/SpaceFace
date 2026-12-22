@@ -1,5 +1,7 @@
 # Round sheets · the Foundry
 
+> **22 December 2026.** Rounds 1 to 10 stand. From round 11 [the Foundry page](../../../design/overhaul/world/blocks/foundry.md) and [its thirty rounds](../../../design/overhaul/world/atlas/swarm.md#round-by-round) say which crowd comes and when the floor breaks. Overtime is held, because the wheel has no crane.
+
 > **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. Round 2 is fodder and then one Corsair, round 3 ends with one Reaver, Lancers debut in round 7, and the heaviest ship of a round arrives last, when ten are left.
 
 **What the player gets.** Every Foundry round is a situation you could name to a friend: a setup you read in two

@@ -1,5 +1,7 @@
 # Round sheets · Lagrange
 
+> **22 December 2026.** **These rounds wait.** First somebody flies [the room with a core you feed](../../../design/overhaul/world/blocks/lagrange.md) (DIRECT-THE-OTHER-TWO-ROOMS). Then they are rewritten round what was fun, starting from [the new thirty](../../../design/overhaul/world/atlas/swarm.md#round-by-round). Round 16 has no trains: the Foundry has the trains. The police line is outside the rim, in 26 to 29. The Tide is the boss in round 30.
+
 > **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. The heaviest ship of a round arrives last, when ten are left.
 
 **What the player gets.** In Lagrange every round is a gravity problem: the same enemies you met in the Foundry, asked

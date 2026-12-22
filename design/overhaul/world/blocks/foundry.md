@@ -194,13 +194,13 @@ people drag the wing to a machine on purpose, or let the nearest one go? If they
 |---|---|---|
 | SIM-HAUL-STICK | use | The first swing. This page touches nothing in it |
 | DIRECT-OWNER-FLIES-THE-HAUL | use | Every new job here waits for it |
-| SIM-FOUNDRY-ROUND-THREE-PLATE | new | One plate, one hole |
-| SIM-FOUNDRY-FLOOR-BREAKS | new | Four machines, the choice, the hole and the picture through it |
-| PLAY-FOUNDRY-FALL | new | The fall and the grey pouring hall |
+| SIM-FOUNDRY-ROUND-THREE-PLATE | use | One plate, one hole |
+| SIM-FOUNDRY-FLOOR-BREAKS | use | Four machines, the choice, the hole and the picture through it |
+| PLAY-FOUNDRY-FALL | use | The fall and the grey pouring hall |
 | CONTENT-ROUNDS-TWO-AND-FOUR-FEED-THE-HAUL | use | Rounds 2 and 4 as they stand |
 | CONTENT-ROUNDS-FOUNDRY-1-15 | use | Rounds 1 to 10 as written |
-| CONTENT-ROUNDS-FOUNDRY-16-30 | change | Same specials, new crowds from 11 |
-| CONTENT-ROUNDS-FOUNDRY-NEW-ROWS | change | Keep the paint, the sale and last orders. Their crowd becomes bombers |
+| CONTENT-ROUNDS-FOUNDRY-16-30 | use | Same specials, new crowds from 11 |
+| CONTENT-ROUNDS-FOUNDRY-NEW-ROWS | use | Keep the paint, the sale and last orders. Their crowd becomes bombers |
 | PLAY-ROUND-OVERTIME | hold | There's no crane on the wheel. DIRECT-THE-WHOLE-THIRTY can go without it |
 | PLAY-ROUND-RETURN-TO-SENDER | use | Guns that fire paint, round 26 |
 | PLAY-ROUND-LAST-ORDERS | use | Better here: the lamps go round while they go out |
@@ -217,10 +217,10 @@ people drag the wing to a machine on purpose, or let the nearest one go? If they
 | CONTENT-BOSS-THE-OTHER-ROPE | use | It replaced the mirror. What you throw comes back, thrown by him |
 | SIM-YARD-HOOK-ROPED | use | His own freight finishes him and breaks the second floor |
 | SIM-ANVIL-WALKS | use | Walk it into the hot middle |
-| SIM-REGENT-POUR | change | Called the Furnace. He sits on the hub with his back to you |
+| SIM-REGENT-POUR | use | Called the Furnace. He sits on the hub with his back to you |
 | PLAY-WALK-OR-STAY | use | The door and the hole are its two answers, in the room |
-| GATE-DEMO-BUILD | change | "Walk out" comes up over the open hole |
-| DIRECT-THE-WHOLE-THIRTY | change | Fly whatever floors are in by then. Swarm can't go on sale without this, and no job builds the third floor yet |
+| GATE-DEMO-BUILD | use | "Walk out" comes up over the open hole |
+| DIRECT-THE-WHOLE-THIRTY | use | Fly whatever floors are in by then. Swarm can't go on sale without this, and no job builds the third floor yet |
 | FX-HALL-UNDER-THE-LENS | use | Nothing over the glass, on any floor |
 | FX-FOUNDRY-TWO-COLOUR-LIGHT | use | Orange pools, cold gaps |
 | FX-FOUNDRY-STEEL-NOT-BLUE | use | The same |

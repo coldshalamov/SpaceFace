@@ -214,28 +214,28 @@ right thing on the second?
 
 | Job | What to do with it | Why |
 |---|---|---|
-| PLAY-RISE-DESCEND | sooner, about 28 | Goes with the first cave. Keep its 32 a second for hovering. PLAY-CLIMB-WITH-THE-NOSE does the rest |
-| PLAY-CLIMB-WITH-THE-NOSE | new | Climbing and diving at flying speed. Without it none of the chase routes work as written |
-| SIM-DEPTH-BANDS | sooner, about 28 | Floors and roofs can't exist without it |
-| SIM-DEPTH-PULL | sooner, about 28 | This is fall and rise, already designed |
-| SIM-HEIGHT-COMBAT-SHOTS | sooner, about 28 | Floors have to stop shots |
-| SIM-HEIGHT-COMBAT-BLASTS | sooner, about 28 | And bombs |
-| SIM-HEIGHT-COMBAT-ROPE | sooner, about 28 | And the Rope |
-| PLAY-CHASE-SIGHT-GLASS | sooner, about 26 | Behind the ship you need somewhere to aim |
-| PLAY-CHASE-SIGHT-AIM | sooner, about 26 | Same |
-| PLAY-CHASE-SIGHT-GRAB | sooner, about 26 | Same |
-| PLAY-FLY-TO-SIGHT-INPUT | sooner, about 28 | Free height behind the ship. If it isn't fun, floors and lifts still work |
+| PLAY-RISE-DESCEND | use | Goes with the first cave. Keep its 32 a second for hovering. PLAY-CLIMB-WITH-THE-NOSE does the rest |
+| PLAY-CLIMB-WITH-THE-NOSE | use | Climbing and diving at flying speed. Without it none of the chase routes work as written |
+| SIM-DEPTH-BANDS | use | Floors and roofs can't exist without it |
+| SIM-DEPTH-PULL | use | This is fall and rise, already designed |
+| SIM-HEIGHT-COMBAT-SHOTS | use | Floors have to stop shots |
+| SIM-HEIGHT-COMBAT-BLASTS | use | And bombs |
+| SIM-HEIGHT-COMBAT-ROPE | use | And the Rope |
+| PLAY-CHASE-SIGHT-GLASS | use | Behind the ship you need somewhere to aim |
+| PLAY-CHASE-SIGHT-AIM | use | Same |
+| PLAY-CHASE-SIGHT-GRAB | use | Same |
+| PLAY-FLY-TO-SIGHT-INPUT | use | Free height behind the ship. If it isn't fun, floors and lifts still work |
 | FX-BELOW-THE-LANE | use | Sinking through a hole sounds like going into a metal room |
-| PLAY-R-CONTENT-FIRST-HOUR-DEATH-MAKES-A-JOB | change | Keep waking at the dock. The wreck becomes a thing you tow, not a job on a board |
+| PLAY-R-CONTENT-FIRST-HOUR-DEATH-MAKES-A-JOB | use | Keep waking at the dock. The wreck becomes a thing you tow, not a job on a board |
 | PLAY-R-GAP-MISSION-FAIL-RETRY | use | The job stays open. It already says what we want |
 | SIM-SKER-PILOT-PLATE | replace | Your whole ship hangs at Sker, not a plate |
-| FX-ROOM-SOUND-IDENTITY | change | Each place gets its own air, and you hear Lagrange pull. Leave out the loudspeaker clerk |
-| FX-SECTOR-PLAY-SOUNDS | change | Keep the twang of a stone and the tinkle of melting ice. The tower, the lantern and the plate go, and so do its waits on SIM-TOWER-POST-LIFT, SIM-THE-HUSH and SIM-SKER-PILOT-PLATE |
-| CONTENT-STATION-FACES-DATA | change | Keep the eight kinds of station, their signs and their lights. Drop the 35 named clerks and the loudspeaker jokes. Nine other jobs read this table |
+| FX-ROOM-SOUND-IDENTITY | use | Each place gets its own air, and you hear Lagrange pull. Leave out the loudspeaker clerk |
+| FX-SECTOR-PLAY-SOUNDS | use | Keep the twang of a stone and the tinkle of melting ice. The tower, the lantern and the plate go, and so do its waits on SIM-TOWER-POST-LIFT, SIM-THE-HUSH and SIM-SKER-PILOT-PLATE |
+| CONTENT-STATION-FACES-DATA | use | Keep the eight kinds of station, their signs and their lights. Drop the 35 named clerks and the loudspeaker jokes. Nine other jobs read this table |
 | CONTENT-STATION-SALE-RECEIPT | drop | A clerk signs your receipt with a line of their own |
 | STRUCT-ONE-SECTOR-CARD | use | One file for each place, where today it takes six. Do it before the places start changing |
-| FX-FOUR-LOOKS | new | The band, the turn, the crack and the row of lights, once, for every place |
-| SIM-PLACE-SETTINGS | new | One home for the five settings, starting with go home and stay |
+| FX-FOUR-LOOKS | use | The band, the turn, the crack and the row of lights, once, for every place |
+| SIM-PLACE-SETTINGS | use | One home for the five settings, starting with go home and stay |
 
 ## Still open
 

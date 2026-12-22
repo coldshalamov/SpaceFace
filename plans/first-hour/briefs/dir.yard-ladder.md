@@ -1,5 +1,7 @@
 # The yard ladder: from the first drill to an empire
 
+> **22 December 2026.** The [world pages](../../../design/overhaul/world/README.md) win over this sheet wherever they describe the same place. **Where you let go of something is where it stands** ([your rock](../../../design/overhaul/world/blocks/your-rock.md)): machines and walls arrive as crates that you tow in, and there is no panel. A raid is one kind of raider and more of them. Extra defences and most of the late ships come later.
+
 **Player gets:** every machine bolted to the claim changes what the pilot does next. The second machine turns the Rope into a crane. The third leaves hot slag to throw. Raiders who come for the pile become scrap for the smelter. By hour ten the yard earns three times what labour pays, and it builds the ships and fittings that money alone cannot buy.
 
 **Files:** this brief touches no source. Its 25 jobs (groups `yard-ladder-loop` and `yard-ladder-top`, section 8) name their own files. Most of them put their logic in new `src/systems/yard*.js` modules and give `src/systems/asteroidSites.js` thin hooks, chained by dependsOn so that file never has two writers.

@@ -113,10 +113,10 @@ and go back in for another one without being asked?
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-RELIC-SITE-HANDSHAKE | change | The clamp goes across the gate at your own level, not under it. A rock off the crest breaks it as well as a bomb. No machine voice. Wakes after Ashfall |
+| CONTENT-RELIC-SITE-HANDSHAKE | use | The clamp goes across the gate at your own level, not under it. A rock off the crest breaks it as well as a bomb. No machine voice. Wakes after Ashfall |
 | CONTENT-RELIC-BENDS | use | Holding two groups at once is the piece you get here |
-| SIM-VEIL-WAVE | new | The pulse, the front, the rough, and what it does to loose things |
-| CONTENT-VEIL-SURFER | new | The good pilot on the front edge |
+| SIM-VEIL-WAVE | use | The pulse, the front, the rough, and what it does to loose things |
+| CONTENT-VEIL-SURFER | use | The good pilot on the front edge |
 
 ## Still open
 

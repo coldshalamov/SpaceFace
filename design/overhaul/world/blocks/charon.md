@@ -149,10 +149,10 @@ land well, try six seconds, and then try starting them with an empty wheel and a
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-CHARON-ROOTS | new | Taking root, the limit, what clears them and the saved list |
-| CONTENT-CHARON-GARDENS | new | The three wheels, the shed, the pods |
-| CONTENT-CHARON-BURNERS | new | The crowd with fire |
-| SIM-HAUL-ADVENTURE | sooner, about 30 | Wrecks have to stick out here before burying a lump means anything |
+| SIM-CHARON-ROOTS | use | Taking root, the limit, what clears them and the saved list |
+| CONTENT-CHARON-GARDENS | use | The three wheels, the shed, the pods |
+| CONTENT-CHARON-BURNERS | use | The crowd with fire |
+| SIM-HAUL-ADVENTURE | use | Wrecks have to stick out here before burying a lump means anything |
 
 The plans have almost nothing at Charon but a refinery with odd things to scan round it. Those stay, away from the wheels.
 

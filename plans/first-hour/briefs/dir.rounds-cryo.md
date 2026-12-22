@@ -1,5 +1,7 @@
 # Round sheets · the Cryo Graveyard
 
+> **22 December 2026.** **These rounds wait.** First somebody flies [the room with holes in the ice](../../../design/overhaul/world/blocks/cryo.md) (DIRECT-THE-OTHER-TWO-ROOMS). Then they are rewritten round what was fun, starting from [the new thirty](../../../design/overhaul/world/atlas/swarm.md#round-by-round). Round 16 has no trains. The Warden is called the Boiler, in rounds 5 and 30.
+
 > **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. The heaviest ship of a round arrives last, when ten are left.
 
 **What the player gets.** In the Cryo Graveyard every round is a temperature problem. Cold channels freeze helms and

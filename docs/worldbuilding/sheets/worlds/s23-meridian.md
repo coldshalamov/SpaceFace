@@ -31,6 +31,8 @@ appears_in_chapters: [B1, B5, B6]
 
 Meridian is where the ATMO TOKEN futures market runs (the MTS short position on failing sectors' air). It is also where Callum Oakes has his booth at B5. The exchange is the laundering layer — the place where the corruption reads as commerce.
 
+
+> **22 December 2026.** What is here and what you do is on [the mountain](../../../../design/overhaul/world/blocks/ceres.md) now, and that page wins over this section.
 ## Play · Ceres Belt (DIRECT-SECTOR-PLAY-SHEETS, 21 Dec 2026)
 
 *A working belt that keeps the books on what it loses.* Index: [sector-play.md](sector-play.md).

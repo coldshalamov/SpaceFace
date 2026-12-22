@@ -127,14 +127,14 @@ turning the home speed up is the first thing to try.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-LOOM-STONES | sooner, about 21 | One of the cheapest big ideas in the list. Changes: goes home from 1,500 and not 300; the centre moves; the wait on SIM-SHOAL-MELT is shared plumbing and not a real need |
-| FX-LOOM-GHOST-MOON | change | No ghost moon overhead. The gap has to look empty, and the camera looks down. Keep the far shape you can see from the gate, and make it the ring |
-| CONTENT-PALLAS-RESIDENTS | change | Keep the wandered stone, which teaches the rule. Drop the doorman |
-| CONTENT-PALLAS-JOBS | change | Keep the two board jobs' shapes and hold them until the ring is fun |
-| CONTENT-RELIC-SITE-EYE | change | The last piece comes together in the empty spot after one lap with the stones, once the moon has left Ashfall. No arch above the ring |
+| SIM-LOOM-STONES | use | One of the cheapest big ideas in the list. Changes: goes home from 1,500 and not 300; the centre moves; the wait on SIM-SHOAL-MELT is shared plumbing and not a real need |
+| FX-LOOM-GHOST-MOON | use | No ghost moon overhead. The gap has to look empty, and the camera looks down. Keep the far shape you can see from the gate, and make it the ring |
+| CONTENT-PALLAS-RESIDENTS | use | Keep the wandered stone, which teaches the rule. Drop the doorman |
+| CONTENT-PALLAS-JOBS | use | Keep the two board jobs' shapes and hold them until the ring is fun |
+| CONTENT-RELIC-SITE-EYE | use | The last piece comes together in the empty spot after one lap with the stones, once the moon has left Ashfall. No arch above the ring |
 | PLAY-RELIC-EYE | use | Let go and the line stays strung for a few seconds. It belongs here: two stones, two lines |
-| CONTENT-PALLAS-STANDING-STONES | new | The eight that don't move, the hut and the tug |
-| CONTENT-PALLAS-STONE-THIEVES | new | The column of scrappers and the cutter |
+| CONTENT-PALLAS-STANDING-STONES | use | The eight that don't move, the hut and the tug |
+| CONTENT-PALLAS-STONE-THIEVES | use | The column of scrappers and the cutter |
 
 ## Still open
 

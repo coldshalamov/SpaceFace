@@ -122,14 +122,14 @@ do you let go at a different moment on purpose? If people swing and hope, the po
 | SIM-SCAR-HOOK | replace | One hook to swing on becomes thirteen, with nothing else to rely on |
 | FX-CAPSIZED-BAZAAR | drop | Upside down doesn't show from above |
 | CONTENT-KEPLER-RESIDENTS | drop | Two named people. CONTENT-KEPLER-JOBS was going to spawn its skiff there, so the canyon's own file does it |
-| CONTENT-KEPLER-JOBS | change | Drop the crates. You catch the skiff down the canyon |
-| FX-KEPLER-LOOK | change | Its own light, yes. Slate and side light, not green and magenta |
+| CONTENT-KEPLER-JOBS | use | Drop the crates. You catch the skiff down the canyon |
+| FX-KEPLER-LOOK | use | Its own light, yes. Slate and side light, not green and magenta |
 | CONTENT-UPSIDE-MARKET-SHELL | replace | The town under the ice is where things fall up |
 | CONTENT-UPSIDE-MARKET-JOB | replace | Same |
 | FX-UPSIDE-MARKET-LOOK | replace | Same |
 | PLAY-SOLD-ONLY-HERE | use | The Rope end you can only buy here |
-| SIM-KEPLER-NO-ENGINE | new | Dead ground, the drift, and being pushed by what you throw |
-| CONTENT-KEPLER-COURSE | new | The walls, posts, drums, net, dock and door |
+| SIM-KEPLER-NO-ENGINE | use | Dead ground, the drift, and being pushed by what you throw |
+| CONTENT-KEPLER-COURSE | use | The walls, posts, drums, net, dock and door |
 
 ## Still open
 

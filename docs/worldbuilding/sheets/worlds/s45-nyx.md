@@ -10,6 +10,8 @@ canon_refs:
   - sector-wonders.md
 ```
 
+
+> **22 December 2026.** What is here and what you do is on [the dust](../../../../design/overhaul/world/blocks/nyx.md) now, and that page wins over this section.
 ## Play · Nyx March (DIRECT-SECTOR-PLAY-SHEETS, 21 Dec 2026)
 
 *The Quiet's own country, where nothing is written down.* Index: [sector-play.md](sector-play.md).

@@ -143,9 +143,9 @@ the last night you tow it home through the city you started in, with everybody a
 
 ## What to build and play first
 
-The original ordering below proposed moving some work earlier. Follow the [build map](../../../build_map.md#world-design-after-the-first-swing) for scheduling. The first bounded depth job is Morrowglass, then the Ceres cave.
+**The jobs are in [the list](../../../plans/first-hour/fh2-jobs.json) now,** and the owner's order stands: the first swing, five strangers, the free ten rounds, Swarm on sale, then Adventure. The tests of rooms two and three start at 40, once the free rounds are out. Everything in Adventure starts at 60. Inside that, this is the order. The [build map](../../../build_map.md#world-design-after-the-first-swing) says what to learn from each.
 
-**Cheapest first.** [Moving the gates](atlas/research.md#the-empty-road) is an afternoon and it's the biggest single change to how full Adventure feels. If the owner lets one thing jump the queue, it's that.
+**Cheapest first.** [Moving the gates](atlas/research.md#the-empty-road) is an afternoon and it's the biggest single change to how full Adventure feels. It's first in line in Adventure. If the owner lets one thing jump the queue, it's that.
 
 Each of these is worth playing by itself, in plain grey shapes. If one isn't fun like that, don't build the rest of it.
 
@@ -162,17 +162,13 @@ Each of these is worth playing by itself, in plain grey shapes. If one isn't fun
 
 ## What needs the owner's yes
 
-These calls are already in the [rulings](../00_RULINGS.md) or the [hit-game sheet](../../../plans/first-hour/briefs/dir.hit-game.md),
-and parts of this ask to change them. Until there's a yes, the old call stands.
+Three things that used to be on this list are settled. **Adventure waits its turn,** because we kept the owner's order. **Rooms two and three
+wait for the free edition,** and then get one small test each before their thirty rounds are written. **Pilots stuck to your lump don't
+complain on the radio,** because on 22 December the owner said "Nobody really cares about these squawk things or pilot names."
 
-- **New places come last, and Adventure waits until five strangers have played.** Items 4 to 8 above would start before that.
-  This is the big one.
-- **Rooms two and three wait until the free edition is out.** This wants one small test in [Lagrange](blocks/lagrange.md) and one
-  in [Cryo](blocks/cryo.md) sooner, and holds their planned rounds until those are flown. Holding them longer than that would
-  hold up putting Swarm on sale.
-- **Pilots stuck to your lump complain on the radio** (rule 9 of the 21 December list). On 22 December the owner said nobody
-  cares about squawk lines or pilot names, so the [lump](blocks/haul.md) leaves them out. It also leaves the store line "They
-  complain the whole way" with nothing behind it.
+These are still open. They're also in the [rulings](../00_RULINGS.md#open-questions-from-the-world-pages-22-december), and until there's a yes the old call stands.
+
+- **The store line "They complain the whole way"** has nothing behind it now. It needs a new second line.
 - **The older controller preset turns the ship with the right stick.** The [new design](atlas/flight.md) follows the owner's
   22 December brief for independent right-stick aim in both views. Preserve existing players' bindings.
 - **An Adventure fight is a handful of ships.** Still true on the road. In ten places you choose to go to, there's a
@@ -185,8 +181,7 @@ and parts of this ask to change them. Until there's a yes, the old call stands.
 - **A lump with a [strange thing](blocks/strange.md) in the middle doesn't burst in empty air.** The hit sheet says every lump does, after two and a half seconds. This is the one exception we want.
 - **[The boot](blocks/boot.md)** is a punishment that's more fun than behaving. We think that's right for a game about somebody who went to prison for this.
 - **Moving the gates.** [It fills the chart](atlas/research.md#the-empty-road) and it also makes the world smaller. The six roads and the last tow stay long.
-- **[The launch totem](blocks/totem.md)** first shows up in round 7. Its place in the queue is among the things a stranger meets in
-  their first ten minutes, so the owner has to want it there.
+- **[The launch totem](blocks/totem.md)** first shows up in round 7. It's in line with the free ten rounds, after the five strangers.
 
 Version 1 stays what it is: Swarm, and Adventure's first few hours. Everything past that is what's being built toward.
 

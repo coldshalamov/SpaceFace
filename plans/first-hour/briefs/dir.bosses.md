@@ -1,5 +1,7 @@
 # Boss sheets · five run bosses and three room champions
 
+> **22 December 2026.** The world pages call the Forge Regent the Furnace, the Tidal Engine the Tide and the Manifold Warden the Boiler. They are the same three fights. Round 30 ends on the Regent in the Foundry, the Tidal Engine in Lagrange and the Warden in Cryo. [Foundry](../../../design/overhaul/world/blocks/foundry.md), [Lagrange](../../../design/overhaul/world/blocks/lagrange.md) and [Cryo](../../../design/overhaul/world/blocks/cryo.md) say how each fight uses its room.
+
 > **21 December 2026.** The numbers, words and order in [the hit game](dir.hit-game.md) win over this sheet. The Iron Maw eats hauls and the Corsair Wing is caught on one Rope (its section 5); B1 and B4 below give the staging, the job rows give the rules.
 
 **What the player gets.** Every boss is a working machine with a job. The pilot takes it apart with its own

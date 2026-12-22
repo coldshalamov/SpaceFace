@@ -111,34 +111,34 @@ question:** when the raid's over, do you move a wall? If you do, people will bui
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-FIRST-CLAIM-HELIOS | change | Same offer, same 600. The rock moves to 100, -2100 and grows to r 110 |
+| CONTENT-FIRST-CLAIM-HELIOS | use | Same offer, same 600. The rock moves to 100, -2100 and grows to r 110 |
 | SIM-CLAIM-GIFT-WINCH | use | You tow the first machine into place, and it's the hook |
-| SIM-YARD-TOW-IN | new | The same for every machine, wall and trophy, and the one bomber that comes for the first |
+| SIM-YARD-TOW-IN | use | The same for every machine, wall and trophy, and the one bomber that comes for the first |
 | SIM-YARD-HAUL-LANDS | use | The hook takes the whole lump |
-| SIM-HAUL-HOME | sooner, about 39 | The other choice: sell it at a dock |
+| SIM-HAUL-HOME | use | The other choice: sell it at a dock |
 | CONTENT-WORKS-FEED-SHIPS | use | Why you'd have a rock |
 | PLAY-PARTS-BILL-CARD | use | What your own metal saves you |
-| PLAY-WORKS-SAIL-TURRET-LINE | change | They arrive as crates. No panel |
+| PLAY-WORKS-SAIL-TURRET-LINE | use | They arrive as crates. No panel |
 | FX-YARD-IS-A-PLACE | use | You can fly up and see it working |
 | FX-YARD-WINCH-BODY | use | The hook is the first thing you aim for |
 | FX-YARD-SOUNDS | use | Silence is the alarm |
 | SIM-YARD-RAID-ROUND | use | In the game: the first raid |
 | PLAY-YARD-ALARM | use | In the game: the warning |
-| CONTENT-YARD-RAID-ROSTER | change | One kind of raider and more of them: bombers, with at most two other ships |
-| PLAY-YARD-CONDEMNED | later | Good, once the ordinary raids are fun |
-| SIM-YARD-GANTRY | sooner, about 80 | The late ships hang on it |
-| FX-YARD-GANTRY-FRAME | sooner, about 81 | The ribs filling in |
-| CONTENT-LOOM-HULL | sooner, about 82 | About hour thirteen |
-| CONTENT-ANVIL-HULL | later | One late ship at a time |
-| CONTENT-TALLY-HULL | later | Same |
-| SIM-YARD-DEFENCE-PLACE | change | Placing moves into the new job. The guns can wait |
-| PLAY-YARD-DEFENCE-ORDER | later | Ordering from a list, once there's something to order |
-| SIM-YARD-TOTEM-SHOVE-TURRET | later | A wall first. These are better walls |
-| SIM-YARD-TOTEM-FIN-TESLA | later | Same |
-| FX-YARD-TOTEM-BODIES | later | Goes with those two |
+| CONTENT-YARD-RAID-ROSTER | use | One kind of raider and more of them: bombers, with at most two other ships |
+| PLAY-YARD-CONDEMNED | use | Good, once the ordinary raids are fun |
+| SIM-YARD-GANTRY | use | The late ships hang on it |
+| FX-YARD-GANTRY-FRAME | use | The ribs filling in |
+| CONTENT-LOOM-HULL | use | About hour thirteen |
+| CONTENT-ANVIL-HULL | use | One late ship at a time |
+| CONTENT-TALLY-HULL | use | Same |
+| SIM-YARD-DEFENCE-PLACE | use | Placing moves into the new job. The guns can wait |
+| PLAY-YARD-DEFENCE-ORDER | use | Ordering from a list, once there's something to order |
+| SIM-YARD-TOTEM-SHOVE-TURRET | use | A wall first. These are better walls |
+| SIM-YARD-TOTEM-FIN-TESLA | use | Same |
+| FX-YARD-TOTEM-BODIES | use | Goes with those two |
 | FX-YARD-PROP-BODIES | use | The puck has to look hot |
-| SIM-YARD-GAS-FLARE | later | A good trap, later |
-| FX-YARD-GAS-FLARE-JET | later | Same |
+| SIM-YARD-GAS-FLARE | use | A good trap, later |
+| FX-YARD-GAS-FLARE-JET | use | Same |
 | SIM-YARD-MASS-DRIVER-SLUG | hold | Needs a second rock. SIM-YARD-DEFENCE-PLACE and FX-YARD-PROP-BODIES can go without it |
 | STRUCT-YARD-RETIRE-SAVES | use | Fewer machines, each doing something |
 | STRUCT-YARD-RETIRE-PUZZLE | use | Same |

@@ -1,5 +1,7 @@
 # The two-view set · twelve jobs and six fights that make each view the smart one
 
+> **22 December 2026.** The [world pages](../../../design/overhaul/world/README.md) win over this sheet wherever they describe the same place. **The jobs and fights stand, without their radio lines.** The Needle is at [Vesta](../../../design/overhaul/world/blocks/vesta.md) with falling gates in place of the two missiles. The Sweep comes after the first cave. The four habits in [being jumped](../../../design/overhaul/world/blocks/dogfights.md) replace named rivals.
+
 **What the player gets.** On a board or on the lane, the situation in front of the pilot makes one view plainly better:
 overhead when the problem is many bodies, timing and routing; behind the ship when it is pursuit, threading, closeness
 and evasion. The pilot changes view on their own, wins, and feels clever. The game never switches view for them.

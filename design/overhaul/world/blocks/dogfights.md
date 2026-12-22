@@ -134,23 +134,23 @@ when their Rope goes tight, do you let go on purpose? If everybody just shoots, 
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-JUMPED-ON-THE-ROAD | new | The four ships, the tug and the stall |
-| SIM-ROPE-ONE-CATCH | sooner, about 22 | One thing on the Rope, so letting go means something |
+| CONTENT-JUMPED-ON-THE-ROAD | use | The four ships, the tug and the stall |
+| SIM-ROPE-ONE-CATCH | use | One thing on the Rope, so letting go means something |
 | PLAY-BREAK-ROLL | use | Space |
-| PLAY-CHASE-SIGHT-GLASS | sooner, about 26 | The fixed sight behind the ship |
-| PLAY-CHASE-SIGHT-AIM | sooner, about 26 | Powers go to it |
-| PLAY-CHASE-SIGHT-GRAB | sooner, about 26 | So does telekinesis |
-| CONTENT-FIGHT-FLYBY | change | A good fight from behind the ship. Drop its radio lines |
-| CONTENT-FIGHT-LONG-BEARING | change | This is the dust people's fight. Drop the lines |
-| CONTENT-FIGHT-JACKAL-RUN | change | This is how the one who runs should feel. Drop the lines |
-| CONTENT-FIGHT-NOOSE | change | Eight ships is a crowd on a road. Keep it for rock fields. Drop the lines |
-| CONTENT-FIGHT-CROSSFIRE | change | Keep. Drop the lines |
-| CONTENT-FIGHT-BRAWLERS | change | Keep. Drop the lines |
-| CONTENT-RIVAL-HULLS | change | Keep the four ships and how they fly. Drop the names painted on them |
-| CONTENT-RIVAL-CAST | change | Four habits, no names |
-| SIM-SABLE-ROPES-BACK | change | This is the other pilot. Never shoots, Ropes you, looks you over, and lets go instead of towing you to a desk |
+| PLAY-CHASE-SIGHT-GLASS | use | The fixed sight behind the ship |
+| PLAY-CHASE-SIGHT-AIM | use | Powers go to it |
+| PLAY-CHASE-SIGHT-GRAB | use | So does telekinesis |
+| CONTENT-FIGHT-FLYBY | use | A good fight from behind the ship. Drop its radio lines |
+| CONTENT-FIGHT-LONG-BEARING | use | This is the dust people's fight. Drop the lines |
+| CONTENT-FIGHT-JACKAL-RUN | use | This is how the one who runs should feel. Drop the lines |
+| CONTENT-FIGHT-NOOSE | use | Eight ships is a crowd on a road. Keep it for rock fields. Drop the lines |
+| CONTENT-FIGHT-CROSSFIRE | use | Keep. Drop the lines |
+| CONTENT-FIGHT-BRAWLERS | use | Keep. Drop the lines |
+| CONTENT-RIVAL-HULLS | use | Keep the four ships and how they fly. Drop the names painted on them |
+| CONTENT-RIVAL-CAST | use | Four habits, no names |
+| SIM-SABLE-ROPES-BACK | use | This is the other pilot. Never shoots, Ropes you, looks you over, and lets go instead of towing you to a desk |
 | SIM-GRIER-SHADOWS | use | Never fires first, flies on your wing, and only rocks lose her. A habit you can learn |
-| SIM-RIVAL-DEBUT | change | They turn up because of where you are in the story and not how wanted you are |
+| SIM-RIVAL-DEBUT | use | They turn up because of where you are in the story and not how wanted you are |
 | SIM-AVEN-TWO-SECONDS | use | A pilot with a rhythm you can learn. Good for the one underneath |
 | SIM-PEK-SELLS-EXIT | drop | A deal picked off a list, in the middle of a chase. SIM-AVEN-TWO-SECONDS waits on it only because they share a file, so it waits on SIM-GRIER-SHADOWS instead |
 | SIM-PEK-DECOY-SEARCH | drop | The second half of that deal |

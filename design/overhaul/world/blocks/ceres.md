@@ -150,19 +150,19 @@ behind somebody?
 
 | Job | What to do with it | Why |
 |---|---|---|
-| PLAY-RISE-DESCEND | sooner, about 28 | This cave is the test of going down |
-| PLAY-FLY-TO-SIGHT-INPUT | sooner, about 28 | Climbing and diving from behind the ship |
-| PLAY-CHASE-SIGHT-GLASS | sooner, about 26 | Aiming in a tunnel |
-| PLAY-CHASE-SIGHT-AIM | sooner, about 26 | Same |
-| PLAY-CHASE-SIGHT-GRAB | sooner, about 26 | Same |
-| SIM-HEIGHT-COMBAT-SHOTS | sooner, about 28 | A cave roof has to stop a shot |
-| SIM-HEIGHT-COMBAT-BLASTS | sooner, about 28 | Bombs open walls |
-| SIM-HEIGHT-COMBAT-ROPE | sooner, about 28 | Swinging a lump over the sill |
-| SIM-DEPTH-BANDS | sooner, about 28 | Walls that are only there below you |
-| SIM-DEPTH-PULL | sooner, about 28 | Things drop to the cave floor |
-| CONTENT-DEEP-PLACES-OWNER | sooner, about 28 | The table for places with floors. Its first row is this cave. Today it waits on SIM-SKER-PILOT-PLATE, which is being replaced, so that wait goes |
-| FX-DEEP-PLACE-SHELLS | sooner, about 28 | Draws whatever that table says, which is all a first cave needs |
-| FX-DEEP-PLACE-AIR | later | Knocking through rock comes first |
+| PLAY-RISE-DESCEND | use | This cave is the test of going down |
+| PLAY-FLY-TO-SIGHT-INPUT | use | Climbing and diving from behind the ship |
+| PLAY-CHASE-SIGHT-GLASS | use | Aiming in a tunnel |
+| PLAY-CHASE-SIGHT-AIM | use | Same |
+| PLAY-CHASE-SIGHT-GRAB | use | Same |
+| SIM-HEIGHT-COMBAT-SHOTS | use | A cave roof has to stop a shot |
+| SIM-HEIGHT-COMBAT-BLASTS | use | Bombs open walls |
+| SIM-HEIGHT-COMBAT-ROPE | use | Swinging a lump over the sill |
+| SIM-DEPTH-BANDS | use | Walls that are only there below you |
+| SIM-DEPTH-PULL | use | Things drop to the cave floor |
+| CONTENT-DEEP-PLACES-OWNER | use | The table for places with floors. Its first row is this cave. Today it waits on SIM-SKER-PILOT-PLATE, which is being replaced, so that wait goes |
+| FX-DEEP-PLACE-SHELLS | use | Draws whatever that table says, which is all a first cave needs |
+| FX-DEEP-PLACE-AIR | use | Knocking through rock comes first |
 | CONTENT-CHOIR-SHELL | replace | A hall under the Cathedral. The chamber does that job |
 | CONTENT-CHOIR-JOB | replace | Swinging something heavy over a wall moves to the sill in the deep passage |
 | FX-CHOIR-LOOK | replace | The chamber has its own look |
@@ -170,20 +170,20 @@ behind somebody?
 | CONTENT-MILL-VAULT | use | A reason to go through the Mill's gap |
 | CONTENT-ONE-CATHEDRAL | use | One name for one thing |
 | FX-MILL-HALVES-LOOK | use | It should look cut from the same rock as the mountain |
-| PLAY-FIXER-POINTS-AT-MILL | change | Put the marker on the Mill. Leave out what she says |
-| PLAY-LONG-CHANGE | later | Nice, and it can wait |
-| PLAY-ROCK-RAIN | later | Falls near the Tethys gate, clear of all this |
-| PLAY-REFINERY-WALKOUT | later | Same |
-| CONTENT-CORE-VIEW-PAIR | change | The Ceres half is a chase with an ore lump. Move it from the old wreck into the soft seam |
-| CONTENT-TWO-VIEW-JOBS-SWEEP | later | Mines in open space, no cave in it |
+| PLAY-FIXER-POINTS-AT-MILL | use | Put the marker on the Mill. Leave out what she says |
+| PLAY-LONG-CHANGE | use | Nice, and it can wait |
+| PLAY-ROCK-RAIN | use | Falls near the Tethys gate, clear of all this |
+| PLAY-REFINERY-WALKOUT | use | Same |
+| CONTENT-CORE-VIEW-PAIR | use | The Ceres half is a chase with an ore lump. Move it from the old wreck into the soft seam |
+| CONTENT-TWO-VIEW-JOBS-SWEEP | use | Mines in open space, no cave in it |
 | CONTENT-STRANGER-LOCKED-OUT | drop | Roadside stranger |
 | CONTENT-STRANGER-LEAN-ON-IT | drop | Roadside stranger |
 | CONTENT-STRANGER-THE-BIT | drop | Roadside stranger |
 | CONTENT-STRANGER-LAST-SHIFT | drop | Roadside stranger |
 | CONTENT-STRANGER-FLARE-OUT | drop | Roadside stranger |
-| CONTENT-CERES-FIRST-CAVE | new | The mouth, the gallery, the chamber, and walls that stay broken |
-| FX-CERES-HEADLIGHTS | new | Your lights sliding along the inside of the cave with moving shadows, and the roof that fades above you |
-| SIM-CERES-FOLLOW-DOWN | new | Enemies who take the shaft after you, and wait at the top if it's smarter |
+| CONTENT-CERES-FIRST-CAVE | use | The mouth, the gallery, the chamber, and walls that stay broken |
+| FX-CERES-HEADLIGHTS | use | Your lights sliding along the inside of the cave with moving shadows, and the roof that fades above you |
+| SIM-CERES-FOLLOW-DOWN | use | Enemies who take the shaft after you, and wait at the top if it's smarter |
 
 ## Still open
 

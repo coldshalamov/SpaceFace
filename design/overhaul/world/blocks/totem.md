@@ -163,8 +163,8 @@ do you laugh when it fires? If you hang on until it runs down, the arrow isn't d
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-LAUNCH-TOTEM | new | The post, the spin, the shot and the dark |
-| FX-LAUNCH-TOTEM | new | The column, the charge, the arrow and the lane |
+| SIM-LAUNCH-TOTEM | use | The post, the spin, the shot and the dark |
+| FX-LAUNCH-TOTEM | use | The column, the charge, the arrow and the lane |
 | SIM-ARC-COIL-ROUND-SIX | use | The coil still turns up in round 6. The launch totem waits until round 7 so they don't arrive together |
 | CONTENT-LIVE-CORES | use | Those are the towed kind. Nothing here changes them |
 | FX-SPEED-READ-LAUNCH | use | Streaks on a launch. This is the biggest launch there is |

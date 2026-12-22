@@ -101,9 +101,9 @@ too much. If they do it again on purpose, build the rest.
 | Job | What to do with it | Why |
 |---|---|---|
 | SIM-IMPOUND-HOOK | use | Dragging your ship out of the yard is where *Just mine, thanks* starts |
-| SIM-ROPES-FOR-EVERYONE | new | One Rope any ship can hold, with the four habits |
-| SIM-DOCK-MOUTH-JAMS | new | A door is a real hole, so a big enough lump plugs it |
-| CONTENT-DARK-LINES | new | Extra weight, too quick and the second engine, in the dust and the rift |
+| SIM-ROPES-FOR-EVERYONE | use | One Rope any ship can hold, with the four habits |
+| SIM-DOCK-MOUTH-JAMS | use | A door is a real hole, so a big enough lump plugs it |
+| CONTENT-DARK-LINES | use | Extra weight, too quick and the second engine, in the dust and the rift |
 
 ## Still open
 

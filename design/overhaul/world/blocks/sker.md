@@ -166,16 +166,16 @@ Next, the pit: one floor above the ring with three ships in it, the lip clamp an
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-DEPTH-PULL | sooner, about 28 | This is the falling. A ship on a chain is its held body, and breaking the clamp lets go of it |
-| SIM-DEPTH-BANDS | sooner, about 28 | Three floors of solid ships above each other |
-| SIM-HAUL-ADVENTURE | sooner, about 30 | What's left has to stick |
+| SIM-DEPTH-PULL | use | This is the falling. A ship on a chain is its held body, and breaking the clamp lets go of it |
+| SIM-DEPTH-BANDS | use | Three floors of solid ships above each other |
+| SIM-HAUL-ADVENTURE | use | What's left has to stick |
 | SIM-SKER-PILOT-PLATE | replace | Your whole ship hangs here, not a plate |
 | FX-SKER-TROPHY-WALL | replace | Nine real ships over a lit floor do its work. Keep the clink as you pass |
 | CONTENT-SKER-RESIDENTS | drop | Two named people with errands. CONTENT-SKER-JOBS spawns what it needs from the fight floor's file |
-| CONTENT-SKER-JOBS | change | Clearing the ring becomes a night on the floor. The plate chase becomes dropping a ship on somebody who owes money |
-| SIM-SKER-HANGING-SHIPS | new | Posts, clamps, the rows and the fall |
-| FX-SKER-SHADOWS | new | Pale shadows always, black when it's coming, and hiding what's above you |
-| CONTENT-SKER-FLOOR-NIGHT | new | Three doors, the crowd, the stake and the cage |
+| CONTENT-SKER-JOBS | use | Clearing the ring becomes a night on the floor. The plate chase becomes dropping a ship on somebody who owes money |
+| SIM-SKER-HANGING-SHIPS | use | Posts, clamps, the rows and the fall |
+| FX-SKER-SHADOWS | use | Pale shadows always, black when it's coming, and hiding what's above you |
+| CONTENT-SKER-FLOOR-NIGHT | use | Three doors, the crowd, the stake and the cage |
 
 ## Still open
 

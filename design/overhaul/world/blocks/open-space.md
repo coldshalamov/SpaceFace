@@ -167,24 +167,24 @@ And one line on the end of it: leave somebody alone with a crate and four thousa
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-GATES-COME-CLOSER | new | The one fix for an empty chart that costs almost nothing. [The table](../atlas/research.md#the-empty-road) says where each goes |
-| PLAY-SPIN-YOUR-LOAD | new | Something for your hands, and it carries through F |
-| FX-BELOW-THE-ROAD | new | Planet, ring and sunrise under one road |
-| PLAY-METEOR-RIDERS | new | The shower, three big ones you can Rope, and the first trip that always has them |
-| FX-SOARING-SKY | new | The same sights from behind the ship: the arch, the sun ahead, the shower all round, and the view that opens as you go |
+| SIM-GATES-COME-CLOSER | use | The one fix for an empty chart that costs almost nothing. [The table](../atlas/research.md#the-empty-road) says where each goes |
+| PLAY-SPIN-YOUR-LOAD | use | Something for your hands, and it carries through F |
+| FX-BELOW-THE-ROAD | use | Planet, ring and sunrise under one road |
+| PLAY-METEOR-RIDERS | use | The shower, three big ones you can Rope, and the first trip that always has them |
+| FX-SOARING-SKY | use | The same sights from behind the ship: the arch, the sun ahead, the shower all round, and the view that opens as you go |
 | LOAD-PLANETS-WHEN-SEEN | use | Planets only load when you're going to see them |
 | FX-HELIOS-ONE-SKY-SHADER | use | One sky for every place, with its own colours |
-| PLAY-ROCK-RAIN | change | Keep it all but the announcement, and do it first of the ten |
-| PLAY-CANDLE-BARGE | change | The bell and the stopped ships say it. Cut the lines |
-| PLAY-CUSTOMS-COMB | change | You tow the smuggler one way or the other. No lines needed |
-| PLAY-SPINE-GRAB | change | The same three ships that jump you on the road |
-| PLAY-LONG-CHANGE | change | The hooter says it |
-| PLAY-REFINERY-WALKOUT | change | The stopped cranes say it |
-| PLAY-INGOT-TRAIN | change | Cut the lines |
-| PLAY-BLOW-DOWN | change | The bell says it |
-| PLAY-SCRAP-BELL | change | The bell says it |
-| PLAY-THE-WAKE | change | Make the ship one of Io's two fleets |
-| CONTENT-WORLD-EVENT-BELLS | change | Sooner than the events, and it replaces the radio calls |
+| PLAY-ROCK-RAIN | use | Keep it all but the announcement, and do it first of the ten |
+| PLAY-CANDLE-BARGE | use | The bell and the stopped ships say it. Cut the lines |
+| PLAY-CUSTOMS-COMB | use | You tow the smuggler one way or the other. No lines needed |
+| PLAY-SPINE-GRAB | use | The same three ships that jump you on the road |
+| PLAY-LONG-CHANGE | use | The hooter says it |
+| PLAY-REFINERY-WALKOUT | use | The stopped cranes say it |
+| PLAY-INGOT-TRAIN | use | Cut the lines |
+| PLAY-BLOW-DOWN | use | The bell says it |
+| PLAY-SCRAP-BELL | use | The bell says it |
+| PLAY-THE-WAKE | use | Make the ship one of Io's two fleets |
+| CONTENT-WORLD-EVENT-BELLS | use | Sooner than the events, and it replaces the radio calls |
 | FX-WORLD-EVENT-LAMPS | use | How you see an event from far off |
 | FX-WORLD-EVENT-LOADS | use | Things you Rope should look like what they are |
 | FX-GATE-TRANSIT | use | A gate throws you out fast at the other end |

@@ -138,19 +138,19 @@ closes too fast or nobody can see it.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-CROWD-ONE-SHAPE | new | The middle, the loose places, the gap that holds, and running at a third |
+| SIM-CROWD-ONE-SHAPE | use | The middle, the loose places, the gap that holds, and running at a third |
 | SIM-SWARM-FIGHTS-ON-THE-GLASS | use | A crowd you can't see isn't one thing |
 | SIM-RAIDERS-FIGHT-ON-THE-GLASS | use | Same |
 | PLAY-ENEMY-TELLS | use | The odd ones have to warn you |
 | FX-SHIPS-READ-ON-THE-DECK | use | Shadows and hot edges |
 | DRAW-HULLS-FEW-MATERIALS | use | What makes fifteen affordable |
 | fh2-x-crowd-draw | use | Same |
-| CONTENT-ROOM-CASTS-OPENINGS | hold | Builds the rounds these replace |
-| CONTENT-ROUNDS-LAGRANGE-1-15 | hold | Same |
-| CONTENT-ROUNDS-LAGRANGE-16-30 | hold | Same |
-| CONTENT-ROUNDS-CRYO-1-15 | hold | Same |
-| CONTENT-ROUNDS-CRYO-16-30 | hold | Same |
-| CONTENT-YARD-RAID-ROSTER | change | Four to six ships in each raid. Make at least one a real crowd of Darts |
+| CONTENT-ROOM-CASTS-OPENINGS | use | Builds the rounds these replace. Waits for DIRECT-THE-OTHER-TWO-ROOMS |
+| CONTENT-ROUNDS-LAGRANGE-1-15 | use | Waits for DIRECT-THE-OTHER-TWO-ROOMS |
+| CONTENT-ROUNDS-LAGRANGE-16-30 | use | Waits for DIRECT-THE-OTHER-TWO-ROOMS |
+| CONTENT-ROUNDS-CRYO-1-15 | use | Waits for DIRECT-THE-OTHER-TWO-ROOMS |
+| CONTENT-ROUNDS-CRYO-16-30 | use | Waits for DIRECT-THE-OTHER-TWO-ROOMS |
+| CONTENT-YARD-RAID-ROSTER | use | Four to six ships in each raid. Make at least one a real crowd of Darts |
 
 ## Still open
 

@@ -137,14 +137,14 @@ pick when nobody tells you to?
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-LOAD-BODIES | new | Six bodies with a weight, a shape and one way to go wrong. First three to begin with |
+| SIM-LOAD-BODIES | use | Six bodies with a weight, a shape and one way to go wrong. First three to begin with |
 | SIM-SHOAL-MELT | use | Ice shrinking in the sun is already designed there |
 | CONTENT-HULL-VERBS-DROP | use | The Pelican dropping real pods |
 | FX-LOAD-SHOWS-HEAVY | use | A loaded ship should look it |
 | FX-LOAD-SHOWS-PODS | use | You can see what's in the hold |
 | FX-WORLD-EVENT-LOADS | use | Loads that look like what they are. Make these six from the same set |
 | PLAY-R-BREAK-SCATTER | use | A broken rack spills what was in it |
-| PLAY-SPINE-GRAB | change | You see somebody else get jumped before it's you, by the same three ships that jump you. No radio lines |
+| PLAY-SPINE-GRAB | use | You see somebody else get jumped before it's you, by the same three ships that jump you. No radio lines |
 | PLAY-WANTED-PRICES | use | What being wanted costs you, at the counter |
 | CONTENT-CAREER-PAY-BALANCE | use | No honest trade pays twice another |
 

@@ -186,7 +186,7 @@ act, settle. Reduced motion keeps the information and shrinks the movement.
 
 - **The first frame of Adventure is a picture.** Helios is nearly black today. Compose the arrival at
   the spawn pose like a film frame: the station's sunward face in warm amber and its far side in cold
-  fill; the giant behind it on the left third with banding that drifts; the Directorate Tower lit in rows
+  fill; the giant behind it on the left third with banding that drifts; the [roofs of the city](world/blocks/helios.md) below, their windows lit in rows
   like a ledger; a wrecked solar mirror far out sweeping a slow band of light across all of it.
   (FX-HELIOS-FIRST-FRAME)
 - **Every sector has one wonder,** named in the canon

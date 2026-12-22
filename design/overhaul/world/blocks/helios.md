@@ -173,29 +173,29 @@ dropped something on people because you wanted to? If not, the road needs more u
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-RELIC-SPINE | sooner, about 41 | The coil is where the alien is, and step one of the story. The hull moves to 2250, -250, where you can see it from the start |
-| CONTENT-STORY-PAYS | sooner, about 40 | The coil job waits on it |
-| FX-LIVE-WIRE | sooner, about 42 | What the coil gives you has to look like something |
-| CONTENT-HELIOS-WANTS | sooner, about 43 | Bring back three on one Rope. The three are scrappers at the hull, so it comes after the hull has them. It waits on PLAY-DROPPED-POD only for the opening's order, so take that wait out |
-| FX-DIRECTORATE-TOWER | change | No tower. Its lit rows go on the police building. Keep its shared code for one huge far-off thing in each sector, which FX-SHOAL-LOOK and FX-LOOM-GHOST-MOON build on |
+| CONTENT-RELIC-SPINE | use | The coil is where the alien is, and step one of the story. The hull moves to 2250, -250, where you can see it from the start |
+| CONTENT-STORY-PAYS | use | The coil job waits on it |
+| FX-LIVE-WIRE | use | What the coil gives you has to look like something |
+| CONTENT-HELIOS-WANTS | use | Bring back three on one Rope. The three are scrappers at the hull, so it comes after the hull has them. It waits on PLAY-DROPPED-POD only for the opening's order, so take that wait out |
+| FX-DIRECTORATE-TOWER | use | No tower. Its lit rows go on the police building. Keep its shared code for one huge far-off thing in each sector, which FX-SHOAL-LOOK and FX-LOOM-GHOST-MOON build on |
 | SIM-TOWER-POST-LIFT | replace | You lose the law by going down or dropping a lift. SIM-SHOAL-MELT, PLAY-HOOK-LOT and FX-DIRECTORATE-TOWER take nothing from it but their turn, so those waits go |
-| CONTENT-DEEP-PLACES-OWNER | change | Keep the shared table for places with floors. Its first row is a cave at Ceres |
+| CONTENT-DEEP-PLACES-OWNER | use | Keep the shared table for places with floors. Its first row is a cave at Ceres |
 | CONTENT-LEDGER-CORE-JOB | replace | The falling weight is now every freight lift |
-| CONTENT-OUTLAW-LADDER-BACK | change | Its last job is the drawer at the bottom of CONTENT-LEDGER-CORE-JOB, and that goes. End it on the strongbox |
+| CONTENT-OUTLAW-LADDER-BACK | use | Its last job is the drawer at the bottom of CONTENT-LEDGER-CORE-JOB, and that goes. End it on the strongbox |
 | FX-LEDGER-CORE-LOOK | replace | Forty floors of lit desks become the walls of the wide road. FX-COLD-FLOOR-LOOK only wanted its turn |
-| CONTENT-STOWAGE-SHAFT | change | The pile goes here, under the door, and not at Ashfall. Three hundred across, straight up |
-| SIM-IMPOUND-HOOK | change | The ship they took hangs by the market. Rope the hook and leave with it |
-| PLAY-HOOK-LOT | later | A good small job for the same crane |
-| PLAY-CANDLE-BARGE | change | One barge down the wide road while everybody stops. No lines, no fine |
-| PLAY-CUSTOMS-COMB | change | The line of police with lamps is the search over the road |
-| PLAY-SPINE-GRAB | change | You see somebody else robbed over the roofs first. No radio lines |
-| PLAY-INGOT-TRAIN | later | Something to watch |
-| PLAY-KESSLER-WEIGHS-IT | change | The crate pulls sparks off your pointer. You see it, nobody says it |
+| CONTENT-STOWAGE-SHAFT | use | The pile goes here, under the door, and not at Ashfall. Three hundred across, straight up |
+| SIM-IMPOUND-HOOK | use | The ship they took hangs by the market. Rope the hook and leave with it |
+| PLAY-HOOK-LOT | use | A good small job for the same crane |
+| PLAY-CANDLE-BARGE | use | One barge down the wide road while everybody stops. No lines, no fine |
+| PLAY-CUSTOMS-COMB | use | The line of police with lamps is the search over the road |
+| PLAY-SPINE-GRAB | use | You see somebody else robbed over the roofs first. No radio lines |
+| PLAY-INGOT-TRAIN | use | Something to watch |
+| PLAY-KESSLER-WEIGHS-IT | use | The crate pulls sparks off your pointer. You see it, nobody says it |
 | CONTENT-MID-SHELF-STOCK | use | Something to buy |
 | PLAY-R-INHERIT-TRIAL | use | The practice yard stays where it is, by the harbour |
 | FX-HELIOS-ONE-SKY-SHADER | use | The hard daylight needs it |
-| CONTENT-MORROWGLASS-RUMOUR | later | Belongs to Vesta |
-| CONTENT-FIXER-NAME-MAREN | change | On screen she's just the fence. Worth doing, because today she shares a first name with the fence at Kepler |
+| CONTENT-MORROWGLASS-RUMOUR | use | Belongs to Vesta |
+| CONTENT-FIXER-NAME-MAREN | use | On screen she's just the fence. Worth doing, because today she shares a first name with the fence at Kepler |
 | CONTENT-DACE-HOLM-TOLL | drop | A named errand |
 | CONTENT-STRANGER-LONG-RECEIPT | drop | Roadside stranger |
 | CONTENT-STRANGER-HOLD-THE-LADDER | drop | Roadside stranger |
@@ -203,11 +203,11 @@ dropped something on people because you wanted to? If not, the road needs more u
 | CONTENT-STRANGER-SECOND-RINSE | drop | Roadside stranger |
 | CONTENT-STRANGER-QUIET-HYMN | drop | Roadside stranger |
 | CONTENT-LOOP-TUG | hold | Goes with the old endings |
-| CONTENT-POINTER-BOND | new | The scene in the hull, where your cursor comes alive |
-| FX-DOCK-APPROACH | change | Keep the clamps, the lamps and the station screens coming up out of the bay. You fly in yourself. So it stops being only drawing: the station needs a real opening, and you're docked when the clamps close, not before |
-| CONTENT-HELIOS-DEAD-HULL-CROWD | new | Eight scrappers who strip a hull whether you're there or not |
-| CONTENT-HELIOS-FIRST-LIFT | new | The crate, the awning, the tug and the price board, one lift, and the harbour quarter |
-| FX-HELIOS-ROOFS | new | The slab of roofs, the shadow of your ship on it, and the cutaway when you're below |
+| CONTENT-POINTER-BOND | use | The scene in the hull, where your cursor comes alive |
+| FX-DOCK-APPROACH | use | Keep the clamps, the lamps and the station screens coming up out of the bay. You fly in yourself. So it stops being only drawing: the station needs a real opening, and you're docked when the clamps close, not before |
+| CONTENT-HELIOS-DEAD-HULL-CROWD | use | Eight scrappers who strip a hull whether you're there or not |
+| CONTENT-HELIOS-FIRST-LIFT | use | The crate, the awning, the tug and the price board, one lift, and the harbour quarter |
+| FX-HELIOS-ROOFS | use | The slab of roofs, the shadow of your ship on it, and the cutaway when you're below |
 
 ## Still open
 

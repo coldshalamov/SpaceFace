@@ -143,10 +143,10 @@ bump into it, the parts are circling too close or too slowly.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-MOON-RING | new | The rule: what you let go of circles you, more of it the deeper you are |
-| CONTENT-MOON-TUNNEL | new | The tunnel, the strut and the crews that come from both ends |
-| FX-VETHARI-KEEL | change | It says the thing under Ashfall can never be reached. Now it's the moon and you go inside. Keep its way of drawing one huge far-off shape under the level you fly on |
-| CONTENT-STOWAGE-SHAFT | change | The pile goes under Helios. Its four clamps that free the heavy thing move here as the four struts |
+| SIM-MOON-RING | use | The rule: what you let go of circles you, more of it the deeper you are |
+| CONTENT-MOON-TUNNEL | use | The tunnel, the strut and the crews that come from both ends |
+| FX-VETHARI-KEEL | use | It says the thing under Ashfall can never be reached. Now it's the moon and you go inside. Keep its way of drawing one huge far-off shape under the level you fly on |
+| CONTENT-STOWAGE-SHAFT | use | The pile goes under Helios. Its four clamps that free the heavy thing move here as the four struts |
 | SIM-DEPTH-PULL | use | Loose things need weight inside a marked place before they can be made to circle |
 | SIM-DEPTH-BANDS | use | The shell is a roof, and a ship above it has to fly over |
 

@@ -73,7 +73,7 @@ One grey tug with 60 on a short chain and four cutters. No fine, no law, no reas
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-LAW-BOOT | new | The iron, the chain, five knocks, and the three ways out |
+| SIM-LAW-BOOT | use | The iron, the chain, five knocks, and the three ways out |
 | PLAY-WANTED-PRICES | use | What being wanted costs at the counter still stands |
 
 ## Still open

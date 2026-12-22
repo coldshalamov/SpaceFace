@@ -104,8 +104,8 @@ to be told when it's coming, the growl's wrong.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-RHEA-CATCHERS | new | The flue, bales that stick while they're hot, the wall that keeps them |
-| CONTENT-RHEA-KNOCKERS | new | The crowd, and the five who race you |
+| CONTENT-RHEA-CATCHERS | use | The flue, bales that stick while they're hot, the wall that keeps them |
+| CONTENT-RHEA-KNOCKERS | use | The crowd, and the five who race you |
 
 ## Still open
 

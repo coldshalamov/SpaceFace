@@ -58,15 +58,15 @@ Numbers are places to start from. Nobody has flown any of this.
 
 - **Job**: a real id from [`fh2-jobs.json`](../../../plans/first-hour/fh2-jobs.json), or a new one from
   [`proposed-jobs/`](proposed-jobs/).
-- **What to do with it** starts with one of: `use` (as written) · `change` · `sooner, about N` · `later` · `hold` (wait for an
+- **What to do with it** starts with one of: `use` (the list already says what this page wants) · `change` · `sooner, about N` · `later` · `hold` (wait for an
   answer) · `drop` · `replace` (this block does its work another way) · `new`.
 - **Why**: read the whole job first, not only its title. If most of it is good, it's a `change`, and this cell says what stays
   and what goes. If another job waits on this one, name that job here and say what happens to it.
 
 **What the number means.** Lower comes sooner. The [hit-game sheet](../../../plans/first-hour/briefs/dir.hit-game.md),
 section 1, ties the numbers to its milestones: 1 to 9 is the first swing, 10 to 19 five strangers, 20 to 39 the free ten rounds,
-40 to 59 Swarm on sale, 60 to 89 Adventure's first hours, 90 and up everything after. So an Adventure job under 60 is asking to jump that order, and it
-needs the owner's yes. Nothing here goes under 10, apart from drawing the living pointer. When a job moves up, the queue pulls up
+40 to 59 Swarm on sale, 60 to 89 Adventure's first hours, 90 and up everything after. So every Adventure job here sits at 60 or later, and the tests of
+rooms two and three sit at 40. Moving one under that needs the owner's yes. Nothing here goes under 10, apart from drawing the living pointer. 100 means held. When a job moves up, the queue pulls up
 every job it waits on as well.
 
 ## Keeping it in step
@@ -119,20 +119,22 @@ here and link to them from there. If the two disagree, change whichever is wrong
 place it joins.
 
 **The `state` line** says how far a block has got: `proposed` (nobody has agreed to it), `agreed` (the owner said yes),
-`building`, `in the game`. Only the owner's own words move a block from `proposed` to `agreed`. A proposed block is an
-idea to argue with. It is not an assignment, it holds nothing up, and nobody should build from it yet.
+`building`, `in the game`. Only the owner's own words move a block from `proposed` to `agreed`. A proposed block is the
+plan, and it's still an idea to argue with. Build its jobs when their number comes up, in plain grey first, and stop if it's dull.
 
-## When the owner says yes to a block
+## Putting a change into the job list
 
-Until then its verdicts change nothing. New jobs wait in `proposed-jobs/`, in the form `scripts/fleet/fnd-add.mjs` reads (its
-first lines explain the fields, and `+` in front of a file means the job makes it). When a block is agreed, the director:
+On 22 December the owner asked for the repo's plans to match these pages. Every verdict went into the list that day, and every new
+job with it. Nearly every row says `use` now. `drop` and `replace` stay on the page to say what was retired and why, and `hold` marks a job at 100.
 
-1. Sets `state: agreed`.
-2. Writes a small spec file outside this folder with only this block's rows, and a group that lists only them. The files in
-   `proposed-jobs/` hold several blocks each, so adding a whole one adds blocks nobody agreed to. Try
+For the next change, new jobs wait in `proposed-jobs/`, in the form `scripts/fleet/fnd-add.mjs` reads (its
+first lines explain the fields, and `+` in front of a file means the job makes it). To put them in:
+
+1. If the owner said yes to the block itself, set `state: agreed`.
+2. Write a spec file with the new rows, and a group that lists them. Try
    `node scripts/fleet/fnd-add.mjs <spec> --dry` first, then without `--dry`.
-3. Moves the existing jobs with `scripts/fleet/fnd-edit.mjs`: the number for `sooner` and `later`, new words for `change`, and
+3. Move the existing jobs with `scripts/fleet/fnd-edit.mjs`: the number for `sooner` and `later`, new words for `change`, and
    `supersededBy` for `replace`. **Take out the old waits in the same edit,** or a job that moves up drags the wrong ones with it.
    The tools have no way to say hold or drop. For a hold, raise its number to 100 and say why in its notes. For a drop, point
    `supersededBy` at the nearest job that stays, and say why in its notes.
-4. Takes the added rows out of `proposed-jobs/`, turns `new` into `use` on the page, and runs the check with `--write`.
+4. Take the added rows out of `proposed-jobs/`, turn every verdict you applied into `use` on the page, and run the check with `--write`.

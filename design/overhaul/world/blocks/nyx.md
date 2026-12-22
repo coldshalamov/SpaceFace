@@ -140,15 +140,15 @@ about where it stops, eight seconds of trail is too long.
 | Job | What to do with it | Why |
 |---|---|---|
 | SIM-THE-HUSH | replace | A curtain where nothing happens to you. Going dark by stopping does its work, and it's something you do. PLAY-HUSH-GLASS reads the flag it sets, so the dust sets that now |
-| FX-HUSH-CURTAIN | change | Keep the half that gives Nyx its own light, so it stops looking like Tethys, in black and not violet. No curtain, no lamps, and no wait on SIM-THE-HUSH. FX-KEPLER-LOOK comes after it |
-| PLAY-HUSH-GLASS | change | Keep it. No marks and no brackets, for anything that has stopped, anywhere on the dust |
+| FX-HUSH-CURTAIN | use | Keep the half that gives Nyx its own light, so it stops looking like Tethys, in black and not violet. No curtain, no lamps, and no wait on SIM-THE-HUSH. FX-KEPLER-LOOK comes after it |
+| PLAY-HUSH-GLASS | use | Keep it. No marks and no brackets, for anything that has stopped, anywhere on the dust |
 | CONTENT-NYX-RESIDENTS | drop | Two named people. The lamps that come on are the residents. CONTENT-NYX-JOBS was going to spawn its runner there, so the place's own file does it |
-| CONTENT-NYX-JOBS | change | Keep Dark Running, trailing a runner by the line and not an exhaust light. Drop the six buoys |
+| CONTENT-NYX-JOBS | use | Keep Dark Running, trailing a runner by the line and not an exhaust light. Drop the six buoys |
 | CONTENT-QUIET-MOON-NAME | drop | It renamed the silent planet at Eunomia because there were two Hushes. Now there's one |
-| CONTENT-NEXT-SECTOR-RUMORS | change | The lines about the Hush, the station that rolled over and the plate wall are out of date |
-| SIM-NYX-DUST | new | The trail, going dark, burying and the dent |
-| FX-NYX-TRAILS | new | The white curl in both views, in one mesh |
-| CONTENT-NYX-RUNNER | new | The fight in five steps, the search and the cable |
+| CONTENT-NEXT-SECTOR-RUMORS | use | The lines about the Hush, the station that rolled over and the plate wall are out of date |
+| SIM-NYX-DUST | use | The trail, going dark, burying and the dent |
+| FX-NYX-TRAILS | use | The white curl in both views, in one mesh |
+| CONTENT-NYX-RUNNER | use | The fight in five steps, the search and the cable |
 
 ## Still open
 

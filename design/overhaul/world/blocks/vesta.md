@@ -155,21 +155,21 @@ Then the edge, the glass and the flue, and one more question: when you drop your
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-VESTA-RIVER | new | The trench, the metal, the gates and the vents |
-| CONTENT-VESTA-RAMMERS | new | The crowd that comes on the bell |
-| CONTENT-VESTA-GLASS-FLOOR | new | The grating, the falls, the cave and the flue |
+| SIM-VESTA-RIVER | use | The trench, the metal, the gates and the vents |
+| CONTENT-VESTA-RAMMERS | use | The crowd that comes on the bell |
+| CONTENT-VESTA-GLASS-FLOOR | use | The grating, the falls, the cave and the flue |
 | FX-SECTOR-WONDER-CROWN | use | Built. It becomes the top of the river |
 | FX-SECTOR-WONDER-POUR | replace | Here you get back what you throw in. CONTENT-CORE-VIEW-PAIR uses the river instead |
 | CONTENT-COLD-FLOOR-SHELL | replace | The glass floor moves to the end of the river. Its best trick, going down with the metal, is now what your load does |
 | CONTENT-COLD-FLOOR-JOB | replace | A shutter you wait for becomes a gap you fly round into. FX-COLD-FLOOR-LOOK dresses the glass floor here instead |
-| FX-COLD-FLOOR-LOOK | change | Keep the glass with things frozen in it. White light instead of red and teal |
-| CONTENT-TWO-VIEW-JOBS-NEEDLE | change | A courier to chase down a walled trench and through a gap. That's a good job for this trench, with the falling gates in place of the two missiles. CONTENT-CORE-VIEW-PAIR and CONTENT-TETHYS-VIEW-JOBS copy its runner |
-| CONTENT-CORE-VIEW-PAIR | change | The Vesta half becomes putting six ore skips in the river from the bank |
+| FX-COLD-FLOOR-LOOK | use | Keep the glass with things frozen in it. White light instead of red and teal |
+| CONTENT-TWO-VIEW-JOBS-NEEDLE | use | A courier to chase down a walled trench and through a gap. That's a good job for this trench, with the falling gates in place of the two missiles. CONTENT-CORE-VIEW-PAIR and CONTENT-TETHYS-VIEW-JOBS copy its runner |
+| CONTENT-CORE-VIEW-PAIR | use | The Vesta half becomes putting six ore skips in the river from the bank |
 | CONTENT-UNDERDECK-JOB | use | The way into the Morrowglass, where the second piece is |
-| SIM-DEPTH-PULL | sooner, about 28 | The vents and the flue are its lifting column. Its falling column isn't needed here |
-| PLAY-BLOW-DOWN | change | One bell, not two. Its wave that throws everything outward could be what the pour does at the furnace ring |
-| PLAY-INGOT-TRAIN | later | A good thing to meet on the Helios road once plate matters |
-| PLAY-SCRAP-BELL | later | Salvors racing you for plate. A third bell is one too many at first |
+| SIM-DEPTH-PULL | use | The vents and the flue are its lifting column. Its falling column isn't needed here |
+| PLAY-BLOW-DOWN | use | One bell, not two. Its wave that throws everything outward could be what the pour does at the furnace ring |
+| PLAY-INGOT-TRAIN | use | A good thing to meet on the Helios road once plate matters |
+| PLAY-SCRAP-BELL | use | Salvors racing you for plate. A third bell is one too many at first |
 | CONTENT-STRANGER-CROOKED-SEAM | drop | Roadside strangers go |
 | CONTENT-STRANGER-PAPERWEIGHT | drop | Same |
 | CONTENT-STRANGER-CHAIN-SLIP | drop | Same |

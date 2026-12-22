@@ -136,14 +136,14 @@ places are built to be good to throw a lump in.
 | PLAY-HAUL-THROW-FRAME | use | The whole ball stays in the picture |
 | DIRECT-OWNER-FLIES-THE-HAUL | use | Everything here hangs on the answer |
 | SIM-HAUL-TOOLS | use | Telekinesis throws it whole |
-| SIM-ROPE-ONE-CATCH | sooner, about 22 | Being jumped on the road needs it, and so does the next one |
-| SIM-HAUL-ADVENTURE | sooner, about 30 | Wrecks only stick in Swarm today. Half the places wait on this |
-| SIM-HAUL-HOME | sooner, about 39 | Sells what's on your Rope when you dock. The first Helios job waits on it |
+| SIM-ROPE-ONE-CATCH | use | Being jumped on the road needs it, and so does the next one |
+| SIM-HAUL-ADVENTURE | use | Wrecks only stick in Swarm today. Half the places wait on this |
+| SIM-HAUL-HOME | use | Sells what's on your Rope when you dock. The first Helios job waits on it |
 | PLAY-HAUL-RECEIPT | use | One dry line at the dock |
 | SIM-YARD-HAUL-LANDS | use | The hook at your rock takes all of it |
-| CONTENT-CARDS-DO-ROOM-LAGRANGE | sooner, about 25 | The sling, moved up with the core you feed |
+| CONTENT-CARDS-DO-ROOM-LAGRANGE | use | The sling, moved up with the core you feed |
 | SIM-HAUL-BALE | use | A lump under a press comes out as one hard thing to throw |
-| SIM-SHATTER-LEAVES-A-HULL | sooner, about 21 | In the ice room a frozen ship still sticks |
+| SIM-SHATTER-LEAVES-A-HULL | use | In the ice room a frozen ship still sticks |
 | PLAY-FREIGHT-TALKS | drop | A strip of text beside the lump, saying what a stuck pilot thinks. It pulls your eye off the best part. The [rulings](../../00_RULINGS.md) say the freight talks, so this needs a yes. CONTENT-CHARGES has to take over the luck number it makes, which CONTENT-KILN-BETS-STAKE and PLAY-CHAT-ON-THE-ROPE read. Chat names lose one of the places they show. DIRECT-FIRST-STRANGERS and CONTENT-KILN-LINE-BANK only lose a wait |
 | FX-FREIGHT-SQUAWK | drop | The radio noise that went with it |
 
