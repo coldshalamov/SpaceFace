@@ -351,8 +351,8 @@ test('portrait Powers keeps its target, label, and touch-through receipt policy'
 });
 test('the phone deck keeps the twin-stick grammar and its accessible doors', () => {
   const view=readFileSync(new URL('../src/systems/mobile/view.js',import.meta.url),'utf8');
-  // The lead's layout: five fighting powers on the arc, a Line above the gun thumb, Boost by the stick.
-  assert.match(view, /ARC_POWER_IDS = Object\.freeze\(\['pull', 'shove', 'pin', 'bomb', 'rig'\]\)/);
+  // Telekinesis leads the arc, a Line above the gun thumb, Boost by the stick.
+  assert.match(view, /ARC_POWER_IDS = Object\.freeze\(\['telekinesis', 'pull', 'shove', 'pin', 'bomb', 'rig'\]\)/);
   assert.match(view, /data-power="\$\{power\.id\}"/);
   assert.match(view, /class="mf-arc" role="group" aria-label="Powers"/);
   assert.match(view, /<span class="mf-key-word">Rope<\/span>/);

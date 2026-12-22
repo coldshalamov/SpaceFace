@@ -229,12 +229,14 @@ test('phone flight binds the active power to the actual touch controls (touch he
     MutationObserver: class { observe() {} disconnect() {} },
   });
   document.documentElement.dataset.sfMobile = '1';
+  const taps = [];
   let view, hud;
   try {
     view = mountMobileView({ state, model: new MobileGestures(), config: () => config,
-      activate() {}, reset() {}, saveConfig(key, value) { config[key] = value; } });
+      activate(power) { taps.push(power.id); }, reset() {}, saveConfig(key, value) { config[key] = value; } });
     hud = mountOrreryCluster(dom.hudRoot, state);
     const shove = view.root.querySelector('.mf-power[data-power="shove"]');
+    const tk = view.root.querySelector('.mf-power[data-power="telekinesis"]');
     const update = () => hud.update(state, player, true, 1 / 60, true, true);
     update();
     assert.ok(view.root.querySelector('.mf-tether').classList.contains('is-current'));
@@ -249,8 +251,18 @@ test('phone flight binds the active power to the actual touch controls (touch he
     state.run = freshSwarm(t);
     update();
     assert.equal(shove.hidden, true);
+    assert.equal(tk.hidden, true);
+    state.run.wave = 2;
+    update();
+    assert.equal(tk.hidden, false);
+    assert.equal(tk.getAttribute('data-readiness'), 'Ready');
+    assert.equal(shove.hidden, true);
+    for (const click of tk._listeners.get('click')) click();
+    assert.deepEqual(taps, ['telekinesis']);
+    state.player.telekinesis = { readyAt: state.simTime + 2 };
     state.run.wave = 3;
     update();
+    assert.equal(tk.getAttribute('data-readiness'), '2s');
     assert.equal(shove.hidden, false);
     hud.dispose();
     hud = null;

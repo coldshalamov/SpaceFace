@@ -536,7 +536,7 @@ function bindTouchInstruments(root) {
   const status = root?.querySelector('.mf-status');
   if (!status) return null;
   const keys = [];
-  for (const slot of RAIL_SLOTS) {
+  for (const slot of ALL_SLOTS) {
     const button = root.querySelector(slot.action === 'tether' ? '.mf-tether' : `.mf-power[data-power="${slot.action}"]`);
     if (button) keys.push({ button, id: String(slot.index), label: button.getAttribute('aria-label') });
   }
@@ -550,7 +550,7 @@ function bindTouchInstruments(root) {
       const current = currentPowerSlot(last);
       for (const { button, id, label } of keys) {
         const slot = last[id];
-        button.hidden = model.swarm && slot?.hidden === true;
+        button.hidden = (model.swarm || id === String(TK_SLOT_INDEX)) && slot?.hidden === true;
         const seconds = slot?.cooldownSec;
         const action = !slot || slot.hidden || slot.state === 'empty' ? 'Empty'
           : slot.held ? 'Held' : slot.detonate ? 'Armed' : slot.active ? 'Active'

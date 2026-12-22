@@ -47,14 +47,14 @@
 /* the word sits in the ring's wide band, not its narrow foot: 10px up it crossed the ring line. Condensed 14px keeps the
    phone type rule inside the ring */
 #sf-touch-overlay .mf-pause-word { position:relative; z-index:2; font:700 14px/1 var(--mf-face); font-stretch:80%; letter-spacing:.02em; text-transform:uppercase; color:rgb(var(--mf-bone) / .92); margin-bottom:13px; pointer-events:none; }
-/* ---- the powers arc: five verbs above the Line, More at its shoulder ---- */
+/* ---- the powers arc: six verbs above the Line, More at its shoulder ---- */
 #sf-touch-overlay .mf-arc { position:absolute; z-index:6; right:calc(60px + var(--sf-safe-right,0px)); bottom:calc(222px + var(--sf-safe-bottom,0px)); display:flex; align-items:flex-start; gap:calc(12px * var(--mf-scale)); pointer-events:none; }
 #sf-touch-overlay .mf-power { pointer-events:auto; touch-action:manipulation; position:relative; flex:none; box-sizing:border-box; width:calc(56px * var(--mf-scale)); height:calc(56px * var(--mf-scale)); min-width:44px; min-height:44px; display:grid; place-content:center; justify-items:center; gap:1px; padding:2px 2px; border:1px solid rgb(var(--mf-bone) / .34); border-radius:50%; background:color-mix(in srgb, var(--mf-void) 64%, transparent); color:rgb(var(--mf-bone)); }
 #sf-touch-overlay .mf-power:nth-child(1) { transform:translateY(calc(22px * var(--mf-scale))); }
 #sf-touch-overlay .mf-power:nth-child(2) { transform:translateY(calc(8px * var(--mf-scale))); }
-#sf-touch-overlay .mf-power:nth-child(3) { transform:none; }
-#sf-touch-overlay .mf-power:nth-child(4) { transform:translateY(calc(8px * var(--mf-scale))); }
-#sf-touch-overlay .mf-power:nth-child(5) { transform:translateY(calc(22px * var(--mf-scale))); }
+#sf-touch-overlay .mf-power:nth-child(3), #sf-touch-overlay .mf-power:nth-child(4) { transform:none; }
+#sf-touch-overlay .mf-power:nth-child(5) { transform:translateY(calc(8px * var(--mf-scale))); }
+#sf-touch-overlay .mf-power:nth-child(6) { transform:translateY(calc(22px * var(--mf-scale))); }
 #sf-touch-overlay .mf-power svg { width:calc(16px * var(--mf-scale)); height:calc(16px * var(--mf-scale)); fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 /* a power's word must sit inside its round key and keep the phone's 14px type rule: on a 46px ring a 14px SHOVE (49px)
    crossed the ring line. Condensed 14px caps (SHOVE 41px) over a 16px glyph fit the ring's wide band, down to the
