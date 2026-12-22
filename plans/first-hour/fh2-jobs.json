@@ -6868,8 +6868,7 @@
       "src/render/instanceLayer/leanBodies.js",
       "src/render/residencyManager.js",
       "src/render/contentManifest.js",
-      "src/render/renderer.js",
-      "test/archetype-closure.test.mjs"
+      "src/render/renderer.js"
     ],
     "dependsOn": [
       "fh2-engine-render-archetype-table-cook",
@@ -9520,8 +9519,7 @@
       "styles/fonts/vendor-stencil-face.py",
       "styles/fonts/spaceface-stencil.woff2",
       "styles/fonts.css",
-      "src/ui/deckplate/tokens.js",
-      "test/stencil-face.test.mjs"
+      "src/ui/deckplate/tokens.js"
     ],
     "dependsOn": [],
     "budgetMin": 75,
@@ -15716,7 +15714,6 @@
       "test/bloom-*.test.mjs",
       "test/cas-sharpen.test.mjs",
       "test/draw-census.test.mjs",
-      "test/dynres-target-pool.test.mjs",
       "test/fresh-webgl-canvas-native.test.mjs",
       "test/nocturne-atmosphere-graph.test.mjs",
       "test/post-processing-restraint.test.mjs",
