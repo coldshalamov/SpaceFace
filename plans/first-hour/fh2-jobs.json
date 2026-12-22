@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"director-1222-tool-speed","scope":"foundation","direction":"Proof tools that no longer make everyone wait.","parts":["STRUCT-PICTURES-IN-SECONDS"]},
     {"id":"director-1222-speed-followups","scope":"foundation","direction":"What the first speed batch turned up and left.","parts":["LOAD-TITLE-WARMS-UNDER-A-MOVING-MOUSE","LOAD-EARLY-SETTINGS-KEEPS-SWARM-WARM","LOAD-ADVENTURE-COMPILE-WAITS-FOR-SWARM","FX-ROUND-CRUSHER-NO-EMPTY-SLAM","FX-HITCH-FLANGE-NOT-A-DISC"]},
     {"id":"director-1222-atlas-trial","scope":"foundation","direction":"What the full code read found in its first three portions.","parts":["FX-HAZARD-PILL-ONE-OWNER","FX-RAIDED-MACHINE-LAMP","STRUCT-HUD-DECISION-LINE","STRUCT-ONE-TELL-CLOCK","STRUCT-ACTION-VFX-DEAD-TELLS"]},
     {"id":"director-1222-real-start","scope":"foundation","direction":"What the first real start of both doors showed.","parts":["PLAY-RETIRE-HOLD-KEYBOARD","FX-STARTUP-FAIL-CARD-720"]},
@@ -95186,6 +95187,40 @@
         "Director 22 Dec, from the loose ends of the first speed batch, each checked against the code by the director."
       ],
       "outcome": "On the hull card and in flight the drum on your back looks like a wound drum with lit edges."
+    },
+    {
+      "id": "STRUCT-PICTURES-IN-SECONDS",
+      "board": "engine",
+      "title": "A picture of the game takes seconds, not twenty minutes",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 12,
+      "seat": "astra-medium",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "scripts/engine/world-stills.mjs",
+        "scripts/ui-bench.mjs",
+        "scripts/fleet/game-lock.mjs"
+      ],
+      "tests": [],
+      "player": "Nothing changes on screen; every change to how the game looks gets done several times faster.",
+      "design": "A world-stills run of a few Foundry stills held the one game lock for over twenty minutes on 22 Dec, with its browser GPU process busy the whole time, and every other picture, boot and replay job queued behind it. The script asks for ANGLE/D3D11 but launches the headless shell. Print the WebGL renderer string it really gets; if it is software, launch the full Chromium in new headless mode as scripts/lib/quietLaunch.mjs does. Save each still as it is drawn, so a killed run keeps its work. Stop replaying a whole fight to reach each still when one replay can serve several ticks. Still pictures are not a game: do not make them wait behind a game boot unless memory is short.",
+      "check": "Time the same still set before and after and report both numbers; open two stills and confirm they look the same.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-PICTURES-IN-SECONDS"
+      ],
+      "leadNotes": [
+        "Director 22 Dec: measured on 49 builders, about 70% of their time was waiting on proof, much of it on picture and boot tools holding one lock."
+      ],
+      "outcome": "Nothing changes on screen; every change to how the game looks gets done several times faster."
     }
   ]
 }
