@@ -17,6 +17,11 @@ riveted plate lit by neon. Never fantasy runes or torches, never steampunk valve
 **Make a good game.** (Owner, 2026-11-20.) The rest of this page only keeps agents from breaking
 each other while they do that.
 
+- **Make it fun to the hand** (owner intent, 22 Dec). Three feelings carry the game: **weight** (the thing
+  on your line is heavy), **greed** (let go now, or hold for one more wreck) and **release** (what follows is
+  big and clearly your doing). A swarm is one thing you plow and part, not a list of enemies. The pointer is
+  exactly where the player points. Know which of these your job serves. If it feels dull once running, say so
+  in your report and propose something better: finishing a dull row helps nobody.
 - **Finish and wire it in.** Work is done when a player meets it on the ordinary route and it looks
   and feels right there. Built but unconnected is not done.
 - **Nothing blocks you.** Never hold, park, shelve or queue working code behind a review, an
