@@ -82,7 +82,7 @@ words core, member or combo.
 | Its own pilot | takes no damage from it, on the Rope or for 90 ticks after. The bump stays |
 | Picking up | a haul and a loose wreck that may stick to it never damage each other, and neither do two bodies of one haul. A stuck wreck cannot be damaged by anything until the burst. After it, it is an ordinary fragile wreck again |
 | Cover | shots stop on it. In milestone 1 nothing can shoot a piece off |
-| Knocks | on the Rope, meeting a wall, a machine, a boss or a ship too heavy for it at 90 WU/s or more shakes off the three outermost wrecks (one on Matinee, four on Late Show, five on No Refunds, from SIM-STAKES-KNOW-THE-HAUL), at most once every 30 ticks. In rounds 1 and 2 they lie there and can be picked up again. **From round 3 they are gone**: they fall, and a third of a second later they break up and pay nothing |
+| Knocks | on the Rope, meeting a wall, a machine, a boss or a ship too heavy for it at 90 WU/s or more shakes off the three outermost wrecks (one on Matinee, four on Late Show, five on No Refunds, from SIM-STAKES-KNOW-THE-HAUL), at most once every 30 ticks. Off a ship or a boss they scatter, and two seconds later they can be picked up again. **From round 3 a wall or a machine takes them for good**, and so does a lit Dart or a Lancer's shot: a third of a second later they break up and pay nothing |
 | Letting go | F, always, at once. The haul leaves with the speed it has and takes its full true weight. The pilot gets the same small, capped launch as always, haul or no haul. Nothing is added to the haul's own speed, with one exception that is a law of one room: in Lagrange, let go while it goes round the core and the core slings it, along the way it was already moving |
 | In flight | it breaks what its full strength allows and flies on |
 | **The burst** | at the first of: a wall, a machine, a boss or a ship too heavy for it; **300 WU from the pilot to the side, or 190 above or below**, so it crosses the glass and still ends on it; 150 ticks. Test the pair with `Math.hypot(dx / 300, dz / 190) >= 1`. Every wreck leaves along its seat direction at the haul's speed plus 90 WU/s. On a hard contact use the speed from before the contact, so the pile carries on into what it hit |
@@ -132,7 +132,7 @@ in open space with the pilot pinned passes on a haul that is broken.
 |---|---|
 | Swarm at rest | 160 |
 | Any living hostile within 260 WU | at least 200, and no more for a pack |
-| Something on the Rope | up to 240; with three ships aboard or more up to 275, so the whole ball stays in the picture all the way round; up to 300 with more than ten. The zoom goes by the length of the Rope and the size of the ball, never by where it is in its lap |
+| Something on the Rope | up to 240; with three ships aboard or more up to 300, and only as far as the ball needs (about 250 for three Wasps, 290 for eight), so the whole ball stays in the picture all the way round; up to 330 with more than ten. The zoom goes by the length of the Rope and the size of the ball, never by where it is in its lap |
 | From letting go until 0.4 s after the burst, and for the whole of a boss fight | up to 300. The frame holds the pilot and the lump together until it lands |
 | Adventure, the wheel, the third-person view | unchanged |
 
@@ -149,7 +149,7 @@ in open space with the pilot pinned passes on a haul that is broken.
 - **The pack comes to the picture.** The hall stays its size. A pack enters as one clump no wider than 120 WU, by a door
   within 600 WU of the pilot. Snipers, Bruisers, Wardens and bosses keep their own ranges, and the edge arrows cover them.
   A bare crate on the Rope reaches 108. In rounds 1 and 2 the pack waits inside that on every side, so a new pilot's first
-  full swing hits something. From round 3 it waits just outside it to the side. A full haul reaches 130, so a good one is
+  full swing hits something. From round 3 it waits just outside it to the side. A full haul reaches 130 to 138, so a good one is
   paid in full.
 - **Three things in every frame:** you are the one pale, cool ship. They are dark bodies with hot lights and hot rims.
   A dead one keeps its paint and loses its lights, so a haul reads as a pile of ships and not a pile of coal.
@@ -202,7 +202,7 @@ The whole game asks one thing: **one more, or let go?**
 
 | Size | The choice | What greed can cost |
 |---|---|---|
-| Seconds | the haul: grow it or throw it | a wall takes three, and from round 3 they are gone |
+| Seconds | the haul: grow it or throw it | a wall or a machine takes three, and from round 3 they are gone for good |
 | A round | Kiln's bet, on the ledge in the breath | the stake |
 | A run | after rounds 10 and 20 Kiln opens the door: **walk out with your deposit so far, or stay on the floor** | die later and she keeps the last third |
 
@@ -220,7 +220,7 @@ run on, a death before three rounds are cleared opens nothing. The old "Bank hal
 flying" key goes. The free edition ends at 10, where the only choice is the door.
 
 **Rounds 1 to 10** each have one job for the haul. The heaviest ship of a round arrives last, by name, when ten are
-left, and in the first four rounds it is one size bigger each time, so the whole question is learned by round 3 and without a
+left (not in 8, which ends on a clock), and in the first four rounds it is one size bigger each time, so the whole question is learned by round 3 and without a
 word of explanation. Round 2 is fodder in clumps, so a haul of five happens, and then one **Corsair**: a bare crate bounces off it, two dead
 Wasps aboard break it. Round 3 ends with one **Reaver**: a haul of three bounces off it on the Rope and breaks it when you let go. Round
 4's **Bruiser** needs eight, let go. Round 7 brings the Lancers.

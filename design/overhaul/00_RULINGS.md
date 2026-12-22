@@ -766,8 +766,8 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
    keeps opening and its saves keep loading. This moves calls 3, 5 and 6 above later; it cancels none of them.
 4. **R7 stands: every tool works from the first second.** On a new profile a tool's slot is absent from the glass until a
    round teaches it or the pilot presses its key. Hidden, never locked.
-5. **The fight is seen from closer:** 160 at rest, 200 for a pack, 240 on the Rope, 275 with a ball of three or more on it, 300 for a
-   let-go haul or a boss.
+5. **The fight is seen from closer:** 160 at rest, 200 for a pack, 240 on the Rope, up to 300 with a ball of three or more on it,
+   for a let-go haul or for a boss.
 6. **The score is a prison sentence,** shown in years, on a charge sheet. The stored score does not change.
 7. **Walking out.** After rounds 10 and 20 the pilot may leave with the deposit so far. It counts as a win and opens more than
    dying does. The deposit is three thirds, one for each ten rounds.
@@ -829,11 +829,12 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
 36. **The first four rounds are a ramp, one size of ship at a time.** A Corsair ends round 2 and a Reaver ends round 3, each alone and by
     name. The Reaver bounces off a small haul that is held and breaks when it is let go. Before this, nothing in the ten minutes the
     owner is asked to judge needed a let-go at all.
-37. **Greed costs something.** From round 3 a ship knocked off your haul is gone. Before, you could pick it up again two seconds later.
+37. **Greed costs something.** From round 3 a ship that a wall or a machine knocks off your haul is gone. Before, you could pick it up
+    again two seconds later. Off a ship too big to break they only scatter, so the lesson of round 3 can be tried again.
 38. **Staying is worth more than leaving.** What a run opens is one, two, four or seven things by how much of the deposit you kept
     (it was one to four). From the fourth run on a death before three rounds are cleared opens nothing.
-39. **The whole ball stays in the picture** all the way round, below you too, so the view opens a little more (275) once three ships are
-    aboard.
+39. **The whole ball stays in the picture** all the way round, below you too, so the view opens as the ball grows once three ships are
+    aboard: to about 290 for a full one, never past 300, or 330 for the giants of more than ten.
 40. **The picture a player sends shows their own ball of wrecks,** made of the ships that were in it, and the store picture is the same
     scene. Both are drawn by a script from the game's own ships. Nothing in either is generated.
 41. **Whose hands made it is asked once.** The owner is asked by 1 February whether a human print artist makes the dealt card posters and
