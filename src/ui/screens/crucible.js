@@ -95,7 +95,7 @@ import { injectCrucibleDoorLayouts } from '../orrery/crucible-doorLayouts.js';
 import { createDeathDial, initials as deathDialInitials } from '../orrery/deathDial.js';
 import { injectCrucibleResultsLayouts, injectRunOverLayouts, RUN_OVER_LIFT_SRC } from '../orrery/crucibleResultsLayouts.js';
 import { injectRunOverSheetLayouts } from '../orrery/runOverSheetLayouts.js';
-import { mountPlace } from '../placeBackdrop.js';
+import { isPhone, mountPlace } from '../placeBackdrop.js';
 import { PILOT_BRANCHES, PILOT_EVOLUTIONS } from '../../data/pilotTree.js';
 import {
   buildCodeFor,
@@ -2742,6 +2742,9 @@ export const crucibleScreen = {
           rootEl.dataset.doorView = view;
           rootEl.setAttribute('aria-labelledby', view === 'play' ? 'sf-play-title' : 'sf-crucible-title');
           this._front?.setActive?.(view === 'play');
+          // More stands at the same wall: the bay hangs behind the setup pages while they are open.
+          if (view === 'more' && !this._wall) this._wall = isPhone() ? null : mountPlace(rootEl, 'pit-bay', { drift: false });
+          else if (view !== 'more') { this._wall?.dispose(); this._wall = null; }
           this._cabinetAttract?.setVisible(view !== 'play' && !!preparation.previewVisible);
         };
         this._showFront = () => {
@@ -2995,6 +2998,8 @@ export const crucibleScreen = {
   onHide() {
     this._embarkSpecActive = false;
     this._front?.setActive?.(false);
+    this._wall?.dispose();
+    this._wall = null;
     this._cabinetAttract?.stop();
     this._cabinetDoc?.removeEventListener?.('visibilitychange', this._dailyVisibility);
     if (canAnimate()) cue('close');
@@ -3002,6 +3007,8 @@ export const crucibleScreen = {
 
   dispose() {
     this._embarkSpecActive = false;
+    this._wall?.dispose();
+    this._wall = null;
     this._armEmbarkSpec = null;
     this._cabinetAttract?.dispose();
     this._cabinetAttract = null;

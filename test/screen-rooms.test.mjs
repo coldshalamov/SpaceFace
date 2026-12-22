@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { installDom } from './helpers/mini-dom.mjs';
+import { createScreenManager } from '../src/ui/screenManager.js';
+import { createGameState } from '../src/core/gameState.js';
 import { SCREEN_ROOMS, hangRoom } from '../src/ui/screenRooms.js';
 import { PLACES } from '../src/ui/placeBackdrop.js';
 
@@ -67,4 +69,26 @@ test('a phone or a short window loads no painting, and a screen without a room i
   assert.equal(rooms(), 0, 'the painted rooms are for desktop windows');
   room.dispose();
   assert.equal(hangRoom('galaxyMap', el), null, 'the chart is its own place');
+});
+
+test('the screen manager hangs the room of a screen opened before the rooms module has loaded, and lets it go on close', async () => {
+  openWindow({ wide: true, still: true });
+  const doc = globalThis.document;
+  const screens = doc.createElement('div');
+  screens.id = 'screens';
+  doc.body.appendChild(screens);
+  const bus = { on: () => () => {}, off() {}, once: () => () => {}, emit() {} };
+  const manager = createScreenManager({ state: createGameState(42), bus, registry: { get: () => null } });
+  let root = null;
+  manager.register({ id: 'settings', mount(el) { root = el; el.appendChild(doc.createElement('button')); } });
+  const rooms = () => [...root.childNodes].filter((n) => String(n.className).split(' ').includes('sf-place')).length;
+  manager.pushScreen('settings');
+  assert.equal(rooms(), 0, 'the first open does not wait for the rooms');
+  await import('../src/ui/screenRooms.js');
+  await new Promise((done) => setTimeout(done, 20));
+  assert.equal(rooms(), 1, 'the room arrives behind the open screen');
+  manager.popScreen();
+  assert.equal(rooms(), 0, 'a closed screen holds no picture');
+  manager.pushScreen('settings');
+  assert.equal(rooms(), 1, 'and it is hung again on the next visit');
 });

@@ -9,6 +9,7 @@
 // and among !important rules the earliest layer wins, so this sheet needs no specificity to hold.
 import { ensureStyle } from '../kit/style.js';
 import { placeSeatCss } from '../placeBackdrop.js';
+import { PLATE, QUIET, STENCIL, WIDE as HOUSE_WIDE } from './houseParts.js';
 
 // Preparation stamps "bay" even when the mobile root seats the ship inside the scroll panel.
 const F = '.sf-play[data-stage="bay"]:where(html:not([data-sf-mobile="1"]) *)';
@@ -148,4 +149,125 @@ ${WIDE} {
 @keyframes sf-bay-launch { 18% { translate:-1cqw 2cqh; } 100% { translate:12.2cqw -34cqh; scale:.1; opacity:.2; } }
 `;
 
-export function injectPitDoorLayouts(doc = globalThis.document) { return ensureStyle(doc, 'sf-pit-door-style', CSS); }
+// More: the pilot steps up to the bay's bare wall. Same painting, same plates as the door; no box is drawn
+// round anything. The arena's own picture (step 1) and the ship on its jig (step 2) stand at the right.
+const M = '.sf-crucible-door.orr-preparation[data-door-view="more"]:where(html:not([data-sf-mobile="1"]) *)';
+const SLAB = 'background:rgb(8 10 13 / .86) !important; border:0 !important; border-radius:0 !important; box-shadow:inset 0 -3px 0 rgb(236 230 216 / .2) !important; clip-path:none !important;';
+const RULE = 'border:0 !important; border-top:2px solid rgb(236 230 216 / .16) !important; border-radius:0 !important; background:none !important; box-shadow:none !important;';
+const READ = 'var(--dp-face-read, "Instrument Sans"), sans-serif';
+
+const MORE_CSS = `
+@layer base {
+${HOUSE_WIDE} {
+  ${M} { grid-template-columns:minmax(0, 1.12fr) minmax(0, 1fr) !important; gap:clamp(8px, 1.5vh, 20px) clamp(24px, 2.6vw, 56px) !important; padding:clamp(14px, 3vh, 44px) clamp(36px, 4.4vw, 96px) clamp(12px, 2.4vh, 30px) !important; background:#07090c !important; }
+  ${M} > .sf-place { grid-area:auto !important; }
+  ${M} > .sf-place .sf-place__shade { background:linear-gradient(90deg, rgb(6 8 11 / .9), rgb(6 8 11 / .84) 47%, rgb(6 8 11 / .3) 62%, rgb(6 8 11 / .34)), linear-gradient(0deg, rgb(6 8 11 / .9), transparent 24%) !important; }
+  ${M} > :not(.sf-place) { z-index:1 !important; }
+  ${M}::after { display:none !important; }
+
+  ${M} > .k-title { display:flex !important; align-items:flex-end !important; gap:clamp(18px, 2vw, 40px) !important; padding:0 !important; border:0 !important; background:none !important; box-shadow:none !important; }
+  ${M} > .k-title h1 { ${STENCIL} font-size:clamp(48px, 5vw, 104px) !important; line-height:.86 !important; color:#f3ead6 !important; }
+  ${M} .sf-crd-sub { margin:0 0 .3em !important; font:600 clamp(15px, 1.2vw, 21px)/1.25 ${READ} !important; color:#f7b83d !important; }
+
+  /* the steps are stencilled on one strip of plate; the one you stand on is lit */
+  ${M} .orr-prep-nav { gap:4px !important; padding:0 !important; border:0 !important; background:none !important; box-shadow:none !important; }
+  ${M} .orr-prep-tabs { gap:4px !important; }
+  ${M} :is(.orr-prep-tab, .orr-prep-nextstep) { ${SLAB} ${STENCIL} min-height:clamp(38px, 5vh, 56px) !important; margin:0 !important; padding:0 clamp(14px, 1.3vw, 26px) !important; font-size:clamp(16px, 1.25vw, 23px) !important; line-height:1 !important; color:rgb(243 234 214 / .74) !important; transition:background-color 140ms ease-out, color 140ms ease-out !important; }
+  ${M} .orr-prep-tab > span, ${M} .orr-prep-nextstep > span { font:inherit !important; color:inherit !important; letter-spacing:0 !important; text-transform:inherit !important; }
+  ${M} .orr-prep-step { padding:0 !important; border:0 !important; background:none !important; opacity:.62 !important; }
+  ${M} .orr-prep-tab:is(:hover, :focus-visible) { color:#fff !important; }
+  ${M} .orr-prep-tab[aria-selected="true"] { background:#f7b83d !important; box-shadow:none !important; color:#110f0a !important; }
+  ${M} .orr-prep-tab:focus-visible { outline:3px solid #f3ead6 !important; outline-offset:-6px !important; }
+  ${M} .orr-prep-summary { padding:.62em .9em !important; border:0 !important; border-radius:0 !important; background:rgb(8 10 13 / .86) !important; font:600 clamp(14px, 1.05vw, 18px)/1.3 ${READ} !important; color:rgb(243 234 214 / .82) !important; }
+
+  /* the wall: rules between rows, never a box */
+  ${M} > .k-stage { padding:0 clamp(8px, .8vw, 14px) 0 0 !important; --more-small:clamp(14px, .98vw, 22px); border:0 !important; background:none !important; box-shadow:none !important; }
+  ${M} .orr-prep-panelhead-line { margin:0 0 clamp(6px, 1vh, 12px) !important; font:500 clamp(15px, 1.15vw, 19px)/1.35 ${READ} !important; color:rgb(236 230 216 / .86) !important; }
+  ${M} .orr-prep-settings { gap:0 !important; }
+  ${M} #sf-prep-encounter:not([hidden]) { display:grid !important; grid-template-columns:repeat(2, minmax(0, 1fr)) !important; gap:0 4px !important; }
+  ${M} #sf-prep-encounter > :not(.orr-prep-disclosure:not([open])) { grid-column:1 / -1 !important; }
+  ${M} .orr-prep-settings > .k-row { ${RULE} padding:clamp(5px, 1vh, 16px) 0 clamp(6px, 1.05vh, 18px) !important; }
+  ${M} .k-row > .k-row__name { margin:0 0 clamp(5px, .8vh, 9px) !important; font:600 var(--more-small)/1.2 ${READ} !important; color:rgb(236 230 216 / .66) !important; }
+  ${M} :is(.sf-crd-mode-sub, .sf-crd-stake-sub, .sf-crd-arena-sub, .sf-crd-hull-sub, .sf-crd-zone) { margin-top:clamp(5px, .9vh, 10px) !important; font:500 clamp(14px, 1.02vw, 17px)/1.35 ${READ} !important; color:rgb(236 230 216 / .76) !important; }
+  ${M} .sf-crd-zone { margin-top:0 !important; }
+  ${M} :is(.sf-crd-modes, .sf-crd-stakes, .sf-crd-arenas, .sf-crd-hulls) { gap:4px !important; max-width:none !important; }
+  ${M} .sf-crd-stakes > li { display:flex !important; }
+
+  ${M} .orr-tile { ${SLAB} height:100% !important; padding:clamp(8px, 1.1vh, 14px) clamp(10px, .9vw, 18px) !important; color:rgb(243 234 214 / .78) !important; transition:background-color 140ms ease-out, translate 140ms cubic-bezier(.2, 1.4, .4, 1) !important; }
+  ${M} .orr-tile:is(:hover, :focus-visible):not([aria-pressed="true"]):not(:disabled) { background:rgb(30 33 38 / .96) !important; translate:0 -2px !important; }
+  ${M} .orr-tile:focus-visible { outline:3px solid #f3ead6 !important; outline-offset:-3px !important; }
+  ${M} .orr-tile[aria-pressed="true"] { background:#f7b83d !important; box-shadow:none !important; color:#110f0a !important; }
+  ${M} .orr-tile .fh-tile-legend { ${STENCIL} font-size:clamp(14px, 1.1vw, 20px) !important; line-height:1.08 !important; color:#f3ead6 !important; }
+  ${M} .orr-tile .fh-tile-art svg { color:rgb(243 234 214 / .7) !important; }
+  ${M} .orr-tile :is(.orr-prep-stake-pressure, .orr-prep-stake-number, .orr-prep-hullsub) { font-size:var(--more-small) !important; line-height:1.25 !important; }
+  ${M} .orr-tile[aria-pressed="true"] :is(.fh-tile-legend, .orr-prep-stake-pressure, .orr-prep-stake-number, .orr-prep-hullsub, .fh-tile-art svg, span) { color:#110f0a !important; }
+  ${M} .orr-tile:is(:disabled, [aria-disabled="true"]) { opacity:.6 !important; }
+  ${M} .sf-crd-hulls { gap:4px !important; }
+  ${M} .sf-crd-hull .fh-tile-art { border:0 !important; background:none !important; }
+  ${M} .sf-crd-hull .orr-prep-hullbadge { border:0 !important; background:none !important; }
+  ${M} .sf-crd-hull .fh-tile-legend { margin:0 !important; padding:0 !important; align-self:end !important; }
+  ${M} .sf-crd-hull .orr-prep-hullsub { align-self:start !important; }
+  ${M} .sf-crd-arenas .orr-tile .fh-tile-legend { font-size:clamp(14px, .98vw, 18px) !important; }
+  ${M} .sf-crd-stake .orr-prep-stake-yield { font-size:clamp(13px, .86vw, 19px) !important; line-height:1.25 !important; }
+  ${M} .orr-prep-disclosure { ${RULE} margin:0 !important; padding:clamp(7px, 1.1vh, 13px) 0 !important; }
+  ${M} .orr-prep-disclosure > summary { font:700 clamp(15px, 1.1vw, 18px)/1.4 ${READ} !important; color:#f3ead6 !important; }
+  ${M} .orr-prep-disclosure > summary:is(:hover, :focus-visible) { color:#ffcf5c !important; }
+  ${M} .orr-prep-disclosure :is(.k-word, .k-row__name, summary, p, label) { font-family:${READ} !important; font-stretch:normal !important; }
+  ${M} .orr-prep-disclosure button.k-word:not(.orr-tile) { ${SLAB} margin:0 4px 4px 0 !important; padding:8px 14px 10px !important; font-size:clamp(14px, 1vw, 20px) !important; font-weight:700 !important; line-height:1.2 !important; color:#f3ead6 !important; opacity:1 !important; }
+  ${M} .orr-prep-disclosure button.k-word:not(.orr-tile):is(:hover, :focus-visible):not(:disabled) { background:#f7b83d !important; box-shadow:none !important; color:#110f0a !important; }
+  ${M} .orr-prep-disclosure button.k-word:not(.orr-tile):is(:disabled, [aria-disabled="true"]) { color:rgb(243 234 214 / .56) !important; }
+  ${M} .orr-prep-disclosure details > summary { font-size:clamp(14px, 1vw, 20px) !important; font-weight:700 !important; color:#f3ead6 !important; }
+
+  ${QUIET(`${M} .sf-crd-foot .orr-key--small`)}
+  ${M} .orr-door-hint { font:500 clamp(14px, .94vw, 20px)/1.3 ${READ} !important; color:rgb(236 230 216 / .74) !important; }
+
+  /* the arena's own picture, printed to its edges */
+  ${M} > :is(.orr-door-hero, .orr-prep-ship) { ${PLATE} }
+  ${M} .orr-door-hero__art { -webkit-mask-image:none !important; mask-image:none !important; }
+  ${M} .orr-door-hero::after { content:"" !important; position:absolute !important; inset:32% 0 0 !important; background:linear-gradient(0deg, rgb(6 8 11 / .96) 34%, transparent) !important; border:0 !important; z-index:1 !important; pointer-events:none !important; }
+  ${M} .orr-door-hero__words { left:clamp(18px, 1.8vw, 36px) !important; right:clamp(18px, 1.8vw, 36px) !important; bottom:clamp(142px, 17vh, 190px) !important; padding:0 !important; border:0 !important; background:none !important; box-shadow:none !important; }
+  ${M} .orr-door-hero__name { ${STENCIL} font-size:clamp(28px, 2.75vw, 58px) !important; line-height:.95 !important; color:#f6f1e4 !important; }
+  ${M} .orr-door-hero__line { font:500 clamp(15px, 1.12vw, 19px)/1.4 ${READ} !important; color:rgb(243 234 214 / .86) !important; }
+  ${M} .orr-prep-brief { left:clamp(18px, 1.8vw, 36px) !important; right:clamp(18px, 1.8vw, 36px) !important; bottom:clamp(14px, 2vh, 26px) !important; padding:clamp(10px, 1.5vh, 18px) 0 0 !important; border:0 !important; border-top:4px solid #f7b83d !important; border-radius:0 !important; background:none !important; box-shadow:none !important; }
+  ${M} .orr-prep-cadence { font:500 clamp(14px, 1.02vw, 17px)/1.45 ${READ} !important; color:rgb(243 234 214 / .84) !important; }
+
+  /* the ship on its jig */
+  ${M} > .orr-prep-ship { background:rgb(8 10 13 / .93) !important; padding:clamp(14px, 2vh, 26px) clamp(16px, 1.6vw, 32px) !important; border-top:4px solid #f7b83d !important; }
+  ${M} .orr-prep-shiphead { padding-bottom:0 !important; border:0 !important; }
+  ${M} .orr-prep-shiphead .orr-label { font:600 clamp(14px, .98vw, 22px)/1.2 ${READ} !important; color:rgb(236 230 216 / .66) !important; }
+  ${M} .orr-prep-hullname { ${STENCIL} font-size:clamp(32px, 2.9vw, 60px) !important; line-height:.95 !important; color:#f6f1e4 !important; }
+  ${M} .orr-prep-hullline { font:500 clamp(14px, 1.02vw, 17px)/1.35 ${READ} !important; color:rgb(243 234 214 / .8) !important; }
+  ${M} :is(.orr-prep-shipvisual, .orr-prep-manifest) { border:0 !important; background:none !important; box-shadow:none !important; }
+  ${M} .orr-prep-manifest { padding:0 !important; gap:0 clamp(14px, 1.4vw, 28px) !important; }
+  ${M} .orr-prep-fitting { ${RULE} padding-left:0 !important; padding-right:0 !important; }
+  ${M} .orr-prep-fitting :is(small, strong) { font-size:clamp(14px, .98vw, 22px) !important; }
+  ${M} .orr-prep-fitting:is(:hover, :focus-visible) strong { color:#ffcf5c !important; }
+  ${M} .orr-prep-fitting[aria-pressed="true"] { border-top-color:#f7b83d !important; }
+  ${M} .orr-prep-fitnote:not(:empty) { padding:8px 0 0 !important; border:0 !important; border-top:2px solid rgb(236 230 216 / .16) !important; border-radius:0 !important; background:none !important; font:500 clamp(14px, .98vw, 22px)/1.4 ${READ} !important; color:rgb(243 234 214 / .84) !important; }
+  ${M} .orr-prep-views { gap:4px !important; }
+  ${M} .orr-prep-view { ${SLAB} padding:7px 16px 9px !important; font:700 clamp(14px, .94vw, 20px)/1 ${READ} !important; color:rgb(243 234 214 / .78) !important; }
+  ${M} .orr-prep-view[aria-pressed="true"] { background:#f7b83d !important; box-shadow:none !important; color:#110f0a !important; }
+}
+}
+@layer base {
+/* a laptop window: every row stays on the wall, so nothing hides under the edge */
+@media (min-width:1100px) and (min-height:640px) and (max-height:800px) {
+  ${M} .sf-crd-arenas .fh-tile-art { display:none !important; }
+  ${M} .orr-tile { padding:5px 8px 7px !important; min-height:40px !important; }
+  ${M} .sf-crd-modes .orr-tile { min-height:44px !important; }
+  ${M} .orr-prep-disclosure { padding:4px 0 !important; }
+}
+}
+${HOUSE_WIDE} {
+  html:not(.sf-reduce-motion) .sf-crucible-door[data-door-view="more"] .orr-prep-panel:not([hidden]) .k-row { animation:sf-bay-in 280ms cubic-bezier(.2, .9, .3, 1) backwards; }
+  html:not(.sf-reduce-motion) .sf-crucible-door[data-door-view="more"] .orr-prep-panel:not([hidden]) .k-row:nth-child(2) { animation-delay:50ms; }
+  html:not(.sf-reduce-motion) .sf-crucible-door[data-door-view="more"] .orr-prep-panel:not([hidden]) .k-row:nth-child(3) { animation-delay:100ms; }
+  html:not(.sf-reduce-motion) .sf-crucible-door[data-door-view="more"] .orr-prep-panel:not([hidden]) .k-row:nth-child(4) { animation-delay:150ms; }
+  html:not(.sf-reduce-motion) .sf-crucible-door[data-door-view="more"] .orr-door-hero__name { animation:sf-bay-stamp 300ms cubic-bezier(.2, 1.5, .4, 1) 120ms backwards; }
+}
+`;
+
+export function injectPitDoorLayouts(doc = globalThis.document) {
+  ensureStyle(doc, 'sf-pit-more-style', MORE_CSS);
+  return ensureStyle(doc, 'sf-pit-door-style', CSS);
+}
