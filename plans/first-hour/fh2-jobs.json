@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"director-1222-wall-wreck-practice","scope":"foundation","direction":"What the night's landings left visible: wall banks with no effects, wrecks that change colour, practice lost on resume.","parts":["FX-WALL-BANK-SEEN-AND-HEARD","FX-WRECK-KEEPS-ITS-LIVE-PAINT","PLAY-PRACTICE-STAYS-PRACTICE"]},
     {"id":"launch-binding-turns","scope":"foundation","direction":"Launch spends its time making things ready, not queueing to.","parts":["LOAD-BINDINGS-BY-TIME"]},
     {"id":"director-1221-followups","scope":"foundation","direction":"What the night landings left outside their own files: sound levels and sight under the presses.","parts":["FX-SYNTH-GAIN-ONCE","FX-SPOKEN-AND-HULL-LEVELS","FX-PRESS-SHOP-SIGHT"]},
     {"id":"hit4-bench-sells","scope":"foundation","direction":"One stop after round ten, and it has everything the old shop had.","parts":["PLAY-BENCH-SELLS-SHIPS"]},
@@ -94616,6 +94617,124 @@
       ],
       "outcome": "Press Swarm straight away and the loading bar spends less time queueing ships whose shaders are already made.",
       "supersededBy": "STRUCT-SWARM-TITLE-STREAM"
+    },
+    {
+      "id": "FX-WALL-BANK-SEEN-AND-HEARD",
+      "board": "art",
+      "title": "A wall bank sparks where you hit, rings, and scrapes the wall",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 22,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/render/vfx.js",
+        "src/audio/handlers/world.js",
+        "src/render/floorMarks.js",
+        "src/systems/collisionConsequences.js"
+      ],
+      "tests": [
+        "test/foundry-wall-tint.test.mjs",
+        "test/action-vfx.test.mjs",
+        "test/vanquish-1.test.mjs",
+        "test/floor-marks.test.mjs"
+      ],
+      "player": "You bounce off a wall with a burst of sparks at the point of contact, a clang, and a scrape left behind, for your ship and for anything you throw into it.",
+      "design": "The bank itself works (SIM-WALL-BANK). What is missing: _onCrushed in src/render/vfx.js ignores pos and normal, so sparks sit on the ship; machineCrushRecipe in src/audio/handlers/world.js returns nothing for wall ids, so there is no ring; src/render/floorMarks.js (about :2817 and :2934) stamps a press print snapped to a press throat instead of a wall scrape; a thrown body's bank and the free Adventure bank (150 to 240) in collisionConsequences.js (about :1194) send no event at all. Send one bank event with position, normal and speed for every bank, and drive sparks along the wall face, a metal ring scaled by speed and a short scrape decal from it.",
+      "check": "A named test banks the pilot and a thrown body in the real Foundry and asserts one event each carrying the contact point and wall normal; the recipe for a wall id is not empty; a world still shows the sparks on the wall.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-WALL-BANK-SEEN-AND-HEARD"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the landing reports of SIM-WALL-BANK, FX-WRECK-KEEPS-ITS-PAINT and PLAY-GRACE-THREE-RUNS."
+      ],
+      "outcome": "You bounce off a wall with a burst of sparks at the point of contact, a clang, and a scrape left behind, for your ship and for anything you throw into it."
+    },
+    {
+      "id": "FX-WRECK-KEEPS-ITS-LIVE-PAINT",
+      "board": "art",
+      "title": "A dead ship keeps the colours it had alive, and a pile of wrecks stays cheap",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 22,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/visualFactory.js",
+        "src/render/renderer.js"
+      ],
+      "tests": [
+        "test/cold-hulk-pool.test.mjs",
+        "test/ruud.test.mjs",
+        "test/ruckus.test.mjs",
+        "test/lamp-bus.test.mjs"
+      ],
+      "player": "The enemy you just killed is still recognisably that enemy, only darker, and a heap of wrecks does not slow the game.",
+      "design": "A whole wreck is built from the model's own colours: instantiatePackagedPrimitivesSteps in src/render/visualFactory.js never gets the paint the live ship was given, so a repainted enemy changes colour the moment it dies. Pass the live ship's paint into the wreck build, then apply the existing darkening. In the same pass make test/cold-hulk-pool.test.mjs:72 pass: cooled wrecks are meant to join the shared draw and the test says they do not; fix the game if the test is right.",
+      "check": "A named test kills a repainted enemy through the live path and the wreck carries the same paint darkened; cold-hulk-pool passes; a wreck-pileup still shows each dead ship in its own colours.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-WRECK-KEEPS-ITS-LIVE-PAINT"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the landing reports of SIM-WALL-BANK, FX-WRECK-KEEPS-ITS-PAINT and PLAY-GRACE-THREE-RUNS."
+      ],
+      "outcome": "The enemy you just killed is still recognisably that enemy, only darker, and a heap of wrecks does not slow the game."
+    },
+    {
+      "id": "PLAY-PRACTICE-STAYS-PRACTICE",
+      "board": "engine",
+      "title": "A resumed practice run is still a practice run",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 30,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/systems/survivalRecords.js",
+        "src/systems/runSession.js"
+      ],
+      "tests": [
+        "test/inf-039-practice-room.test.mjs",
+        "test/night-t12.test.mjs",
+        "test/night-x21.test.mjs",
+        "test/night-t02.test.mjs"
+      ],
+      "player": "Leaving a practice run and coming back does not turn it into a scored one.",
+      "design": "src/systems/survivalRecords.js (about :960) lifts the practice flag out of run, while src/systems/runSession.js reads resume.run.practice just above it, so the flag is lost on resume. Read it from the one place it is written and drop the other.",
+      "check": "A named test saves a practice run through the live producer, resumes it, and it records as practice; an old save without the flag resumes as a normal run.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-PRACTICE-STAYS-PRACTICE"
+      ],
+      "leadNotes": [
+        "Director 22 Dec, from the landing reports of SIM-WALL-BANK, FX-WRECK-KEEPS-ITS-PAINT and PLAY-GRACE-THREE-RUNS."
+      ],
+      "outcome": "Leaving a practice run and coming back does not turn it into a scored one."
     }
   ]
 }
