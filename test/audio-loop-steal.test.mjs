@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { audio, MAX_AUDIO_VOICES } from '../src/audio/audioSystem.js';
-import { VOICE_POOLS } from '../src/audio/voiceBudget.js';
+import { MIX_VOICE_CAPS, VOICE_POOLS } from '../src/audio/voiceBudget.js';
 
 function param(v = 0) {
   return {
@@ -55,11 +55,16 @@ function makeHost() {
   return host;
 }
 
+// The mix caps each sound family below the pool size, so a full pool takes three of them.
+// Counted, never "until full": a new cap must fail the assert, not steal and spin forever.
 function fillOneShots(host) {
-  while (host.rt.voices.length < MAX_AUDIO_VOICES) {
-    const v = host.play('sfx_ui_click', { gain: 0.8 });
-    assert.ok(v, 'filler admitted under the one-shot pool');
+  for (const [family, opts] of [['other', {}], ['player', { playerOwned: true }], ['hero', { warning: true }]]) {
+    const take = Math.min(MIX_VOICE_CAPS[family], MAX_AUDIO_VOICES - host.rt.voices.length);
+    for (let i = 0; i < take; i++) {
+      assert.ok(host.play('sfx_ui_click', { gain: 0.8, ...opts }), `${family} filler admitted`);
+    }
   }
+  assert.equal(host.rt.voices.length, MAX_AUDIO_VOICES, 'the one-shot pool is full');
   return host.rt.voices.slice();
 }
 

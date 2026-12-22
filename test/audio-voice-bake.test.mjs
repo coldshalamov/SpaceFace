@@ -9,7 +9,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { audio, AUDIO_RECIPE_BY_ID, MAX_AUDIO_VOICES } from '../src/audio/audioSystem.js';
+import { audio, AUDIO_RECIPE_BY_ID } from '../src/audio/audioSystem.js';
+import { MIX_VOICE_CAPS } from '../src/audio/voiceBudget.js';
 import { recipeBakeInfo, renderRecipeToBuffer } from '../src/audio/synth.js';
 
 const LASER = 'sfx_wpn_pulse_laser'; // oscillator + filter + shaper + sub-bass + click ≈ 10 nodes
@@ -253,26 +254,27 @@ test('voice-cap steal fades the losing shell, retires it at stopAt, and the next
   try {
     const ctx = makeCtx(counts);
     const host = makeHost(ctx);
-    // AUDIO-AUDIT-1 caps combat classes per sound, so this test of the one-shot pool uses a
-    // sound with no class cap: the UI click. The budget's steal, the shell retirement and the
-    // reuse are recipe-agnostic; using an uncapped sound keeps the test pointed at the pool.
+    // The budget's steal, the shell retirement and the reuse are recipe-agnostic. The UI click
+    // has no class cap, so the cap it meets is its mix family's ('other').
     const FILLER = 'sfx_ui_click';
     host.play(FILLER, { gain: 0.8 });
     await settle();
     gcFinished(host, ctx);
 
-    // Fill the pool with baked voices (each keeps its shell while alive).
-    while (host.rt.voices.length < MAX_AUDIO_VOICES) {
+    // Fill the family with baked voices (each keeps its shell while alive). Counted, never
+    // "until full": past the cap every play steals, and a waiting loop would never end.
+    const CAP = MIX_VOICE_CAPS.other;
+    for (let i = host.rt.voices.length; i < CAP; i++) {
       assert.ok(host.play(FILLER, { gain: 0.8 }), 'baked play admitted under the cap');
     }
-    assert.equal(host.rt.voices.length, MAX_AUDIO_VOICES);
+    assert.equal(host.rt.voices.length, CAP);
 
     // One more play: the pool steals the oldest disposable voice — a baked one. FH1-AUD-VOICE-
     // POOLS fades that voice for 10 ms, so its shell is retired at stopAt by GC, not instantly;
     // the admitted voice mints its own shell for those 10 ms.
     const admitted = host.play(FILLER, { gain: 0.8 });
     assert.ok(admitted && admitted._bakedShell, 'steal admitted a baked voice');
-    assert.equal(host.rt.voices.length, MAX_AUDIO_VOICES, 'cap held through the steal');
+    assert.equal(host.rt.voices.length, CAP, 'cap held through the steal');
     const dying = host.rt._dyingVoices[0];
     assert.ok(dying && dying._bakedShell, 'the loser is a baked voice waiting out its fade');
 
