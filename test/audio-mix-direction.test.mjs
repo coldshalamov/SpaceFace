@@ -88,6 +88,7 @@ globalThis.cancelAnimationFrame = () => {};
 const {
   audio,
   PRESSURE_MIX,
+  HULL_BREACH_MIX,
   COMMS_DUCK,
   AUDIO_RECIPE_BY_ID,
   audioRecipeBasePeak,
@@ -101,6 +102,7 @@ const { createBus } = await import('../src/core/eventBus.js');
 const { tetherGameplay } = await import('../src/systems/tetherGameplay.js');
 const { masslineHumHz } = await import('../src/audio/masslineInstrument.js');
 const { createBandBedRuntime } = await import('../src/audio/bandBeds.js');
+const { playCommsLine } = await import('../src/ui/calloutVoice.js');
 const {
   SECTOR_BEDS,
   resolveSectorBed,
@@ -674,6 +676,91 @@ test('room echoes follow the Effects and Combat sliders', () => {
   assert.ok(Math.abs(blast({ combat: 1 }).gain.value / atDefault - 1.414) < 0.001);
   assert.equal(blast({ sfx: 0 }), undefined, 'no echo with Effects at 0');
   assert.equal(blast({ combat: 0 }), undefined, 'no echo with Combat at 0');
+});
+
+test('the hull-breach rumble follows the sliders and sits over the combat bed', () => {
+  const h = boot();
+  h.state.mode = 'flight';
+  h.state.entities.get(1).hull = 15;
+  h.state.entityList.push(hostile(2, 200, 0));
+  h.state.entities.set(2, h.state.entityList.at(-1));
+  h.bus.emit('combat:damage', { isPlayer: true, hullDamage: 10, pos: { x: 20, z: 0 } });
+  frame(h, 90);
+  const bed = h.rt._breachBed;
+  assert.ok(bed, 'the live hull poller opened the rumble');
+  assert.equal(bed.noiseGain._out[0], h.rt.breachBus);
+  assert.equal(bed.subGain._out[0], h.rt.breachBus);
+  const heard = () => bed.noiseGain.gain.value * h.rt.breachBus.gain.value * h.rt.masterGain.gain.value;
+  const combatBed = (PRESSURE_MIX.bedBaseGain + PRESSURE_MIX.bedGain) * h.rt.combatBus.gain.value * h.rt.masterGain.gain.value;
+  assert.ok(heard() > combatBed, `rumble ${heard().toFixed(3)} over the full-threat bed ${combatBed.toFixed(3)}`);
+  assert.ok(Math.abs(h.rt.breachBus.gain.value - HULL_BREACH_MIX.busLevel) < 1e-6, 'default sliders are the bus level');
+  for (const slider of ['master', 'sfx', 'ambient']) {
+    const was = h.state.settings.audio[slider];
+    h.state.settings.audio[slider] = was / 2;
+    const full = heard();
+    frame(h, 6);
+    assert.ok(heard() < full * 0.6, `${slider} at half lowers the rumble`);
+    h.state.settings.audio[slider] = 0;
+    frame(h, 6);
+    assert.equal(heard(), 0, `${slider} at 0 silences the rumble`);
+    h.state.settings.audio[slider] = was;
+    frame(h, 6);
+  }
+});
+
+test('spoken lines say full at the default sliders, follow each to zero and bow the music', (t) => {
+  const spoken = [];
+  const had = ['speechSynthesis', 'SpeechSynthesisUtterance']
+    .map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  t.after(() => {
+    for (const [name, descriptor] of had) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  });
+  Object.defineProperty(globalThis, 'speechSynthesis', { configurable: true,
+    value: { getVoices: () => [{ localService: true, lang: 'en-US' }], speak: (u) => spoken.push(u), cancel() {} } });
+  Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', { configurable: true,
+    value: class { constructor(text) { this.text = text; } } });
+  const h = boot();
+  h.state.mode = 'flight';
+  h.state.render = { focusLossMuted: false };
+  // The live comms strip's call: the registry hands back the real audio system.
+  const say = () => playCommsLine({ bus: h.bus, state: h.state, registry: { get: () => audio } },
+    { text: 'Come home the long way.', holdSec: 3 });
+  frame(h, 30);
+  const open = { ...h.rt._busLevels };
+  say();
+  assert.equal(spoken.at(-1).volume, 1, 'the loudest the device voice goes, over the fight');
+  frame(h, 8);
+  assert.ok(h.rt._busLevels.music < open.music * 0.4, `music bows ${open.music} -> ${h.rt._busLevels.music}`);
+  assert.ok(h.rt._busLevels.combat < open.combat * 0.4, 'the fight bows with it');
+  assert.ok(h.rt._busLevels.music < open.music * COMMS_DUCK.gain, 'deeper than a radio squawk');
+  // A later, shallower cue inside the line does not lift the world back over the words.
+  frame(h, 110);
+  audio._commsDuck(2);
+  frame(h, 8);
+  assert.ok(h.rt._busLevels.combat < open.combat * 0.4, 'the deepest live bow holds');
+  frame(h, 130);
+  spoken.at(-1).onend();
+  frame(h, 8);
+  assert.ok(h.rt._busLevels.music > open.music * 0.9, 'music returns when the line ends');
+
+  for (const slider of ['master', 'sfx', 'comms', 'voice']) {
+    const was = h.state.settings.audio[slider];
+    h.state.settings.audio[slider] = (was ?? 1) / 2;
+    say();
+    assert.ok(spoken.at(-1).volume < 0.3, `${slider} at half: ${spoken.at(-1).volume}`);
+    spoken.at(-1).onend();
+    const count = spoken.length;
+    h.state.settings.audio[slider] = 0;
+    say();
+    assert.equal(spoken.length, count, `${slider} at 0 says nothing`);
+    h.state.settings.audio[slider] = was;
+  }
+  Object.assign(h.state.settings.audio, { master: 1, sfx: 1, comms: 1, voice: 0.6 });
+  say();
+  assert.ok(Math.abs(spoken.at(-1).volume - 0.36) < 1e-9, `Voice still bites with the rest turned up: ${spoken.at(-1).volume}`);
 });
 
 test('dragging a slider while paused does not let the music back in', () => {

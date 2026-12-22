@@ -10,6 +10,25 @@
 // centre word instead of drawing over it. Unbound (single-module headless tests) every claim is
 // granted and nothing is emitted.
 import { CENTRE_PRIORITY_BASE } from './voiceArbiter.js';
+import { fader } from '../audio/outputMix.js';
+import { defaultSettings } from '../core/defaultSettings.js';
+
+// Where each slider sits on a fresh profile: `fader` reads that position as full level.
+const SLIDER_NORMAL = Object.freeze(defaultSettings().audio);
+// How far the world and the music bow under a spoken line (a radio squawk's own duck is shallower).
+const SPOKEN_DUCK_GAIN = 0.35;
+
+/**
+ * Utterance volume for a spoken line. The device voice is outside the Web Audio graph, so it has no
+ * bus: this is the comms bus's slider law (master, Effects, Comms), and 1 is all there is. Voice
+ * comes off after that cap, so it still turns a line down when the other sliders are turned up.
+ */
+export function spokenLineVolume(settings = {}) {
+  const path = fader(settings.master, SLIDER_NORMAL.master, 1)
+    * fader(settings.sfx, SLIDER_NORMAL.sfx)
+    * fader(settings.comms, SLIDER_NORMAL.comms);
+  return Math.min(1, path) * fader(settings.voice, SLIDER_NORMAL.voice);
+}
 
 let boundBus = null;
 let boundState = null;
@@ -104,16 +123,8 @@ export function playCommsLine({ bus, state, registry }, line, replaying) {
 
   const settings = state.settings?.audio;
   const audio = registry?.get?.('audio');
-  if (settings?.muted !== false || settings.voice === 0 || state.render?.focusLossMuted
-    || audio?._isMuted?.()) return () => {};
-  // Same Voice gain the bark path applies (audioSystem's _barkVoiceScale): unset reads
-  // as 1, clamped to 0..1 then squared (linearGain), so speech quiets with the slider
-  // instead of staying full until 0 silences it.
-  const voiceRaw = settings.voice == null ? 1 : settings.voice;
-  const voiceClamped = voiceRaw < 0 ? 0 : voiceRaw > 1 ? 1 : voiceRaw;
-  const voiceGain = voiceClamped * voiceClamped;
-  const volume = Math.max(0, Math.min(1,
-    (settings.master ?? 0.55) * (settings.sfx ?? 0.7) * (settings.comms ?? 0.7) * voiceGain));
+  if (settings?.muted !== false || state.render?.focusLossMuted || audio?._isMuted?.()) return () => {};
+  const volume = spokenLineVolume(settings);
   if (volume === 0) return () => {};
 
   const synth = globalThis.speechSynthesis;
@@ -134,7 +145,7 @@ export function playCommsLine({ bus, state, registry }, line, replaying) {
   // under a second against a line held at least 2.5 s, so without this the words ride the
   // full mix. Released when the utterance ends or when the caller cancels it (skip/replay).
   const duckSeconds = Math.max(2.5, line.holdSec || 0, String(line.text || '').length * 0.05) + 0.45;
-  const duck = audio?._commsDuck?.(duckSeconds) || null;
+  const duck = audio?._commsDuck?.(duckSeconds, SPOKEN_DUCK_GAIN) || null;
   let duckReleased = false;
   const releaseDuck = () => {
     if (duckReleased) return;

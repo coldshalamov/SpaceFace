@@ -1337,6 +1337,7 @@ export const HULL_BREACH_MIX = Object.freeze({
   intensityTauS: 0.35,   // approach time toward the hull-driven target
   bedPeak: 0.16,         // conducted-rumble gain at zero hull
   subPeak: 0.055,
+  busLevel: 8.3,         // rumble bus at default sliders: the lift the fight got, so the bed keeps up with it
   groanMinS: 2.4,
   groanVarS: 2.8,
 });
@@ -2264,6 +2265,7 @@ export const audio = {
     this._minimalActionLastTick = null;
     rt.ctx = null;
     rt.masterGain = null; rt.limiter = null; rt.sfxBus = null; rt.musicBus = null; rt.alarmBus = null;
+    rt.breachBus = null;
     rt.voices = [];               // active one-shot voices (cap = the preset's one-shot pool)
     rt.loopVoices = [];           // active sustained voices (the preset's separate loop pool)
     rt._dyingVoices = [];         // stolen voices fading out (10 ms); disposed at stopAt
@@ -3721,6 +3723,8 @@ export const audio = {
     commsBus.connect(sfxBus);
     const alarmBus = ctx.createGain();
     alarmBus.connect(sfxBus);
+    const breachBus = ctx.createGain();
+    breachBus.connect(sfxBus);
     sfxBus.connect(master);
     musicBus.connect(musicBreach);
     // PQ-158.05: one convolver per environment class, wet-tapped from the two mix buses.
@@ -3734,7 +3738,7 @@ export const audio = {
     limiter.connect(ctx.destination);
     rt.masterGain = master; rt.limiter = limiter; rt.sfxBus = sfxBus; rt.musicBus = musicBus;
     rt.engineBus = engineBus; rt.ambientBus = ambientBus; rt.combatBus = combatBus;
-    rt.uiBus = uiBus; rt.commsBus = commsBus; rt.alarmBus = alarmBus;
+    rt.uiBus = uiBus; rt.commsBus = commsBus; rt.alarmBus = alarmBus; rt.breachBus = breachBus;
     // The mine hangs off the AMBIENT bus on purpose: ambient is the one bus the pause path never
     // touches (see `_onPause` / `_silenceContinuousSources`), it already carries the sfx+ambient
     // sliders and the sidechain, and `getBusForRecipe` already routes every mining recipe there.
@@ -4169,6 +4173,13 @@ export const audio = {
     // Ship warnings obey the Effects slider and mute, and neither the hush nor the combat ducks.
     if (rt.alarmBus) ramp('alarm', rt.alarmBus.gain, sfxGain * MIX_BUS_LEVELS.alarm);
 
+    // The breach rumble is inside the hull with you: Effects and Ambient move it, speech bows it,
+    // and the combat lift and breach muffle leave it alone.
+    if (rt.breachBus) {
+      ramp('breach', rt.breachBus.gain,
+        sfxGain * fader(a.ambient, SLIDER_NORMAL.ambient) * HULL_BREACH_MIX.busLevel * hush * commsDuck);
+    }
+
     // The Voice slider gates stunt-bark delivery upstream but never scaled the heard voices —
     // barks, the instructor and named contacts ride the comms bus on their own body gain.
     rt._barkVoiceScale = linearGain(a.voice == null ? 1 : a.voice);
@@ -4239,7 +4250,8 @@ export const audio = {
   /**
    * Live comms duck. Each phrase releases once, on the audio clock or the wall clock
    * (a suspended context must not hold the bow after the phrase is over). A later
-   * phrase keeps the bow when an earlier one ends.
+   * phrase keeps the bow when an earlier one ends, and the deepest live bow wins, so a
+   * short cue inside a spoken line never lifts the world back over the words.
    */
   _activeCommsDuck(nowS) {
     const rt = this.rt;
@@ -4259,10 +4271,8 @@ export const audio = {
         continue;
       }
       live = true;
-      if (phrase.endS >= maxEnd) {
-        maxEnd = phrase.endS;
-        gain = phrase.gain;
-      }
+      gain = Math.min(gain, phrase.gain);
+      maxEnd = Math.max(maxEnd, phrase.endS);
     }
     rt._commsDuckUntilS = live ? maxEnd : 0;
     if (!live) rt._commsDuckGain = COMMS_DUCK.gain;
