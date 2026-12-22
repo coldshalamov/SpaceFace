@@ -24255,6 +24255,11 @@ export const render = {
             globalShipMicroMotion.updateDeathSpiral(entity, mesh, simTime, frameDt, _worldSiteA11y);
             globalInfrastructureMotion.updateWreckMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
           }
+        } else if (presFrameDt === 0 && !farSpeck && typeName === 'wreck'
+            && entity?.data?.fracturePiece && entity.data.fractureVisual?.sourceId != null && !isOrchardFrame(entity)) {
+          // Photo can rewrite the hull from the snapshot. Restore its split pose
+          // at the held world time, including the kill hold, without advancing drift.
+          globalShipMicroMotion.updateDeathSpiral(entity, mesh, simNow, 0, _worldSiteA11y);
         }
         // The lights follow the presented pose even when hitstop holds the animation clock.
         if (isPlayer && this.scene) {
@@ -28833,8 +28838,3 @@ function* disposeObjectSteps(root, measure = null, state = null) {
   }
   if (heldLight) noteShadowCensusLightMutation();
 }
-        } else if (presFrameDt === 0 && !farSpeck && typeName === 'wreck'
-            && entity?.data?.fracturePiece && entity.data.fractureVisual?.sourceId != null && !isOrchardFrame(entity)) {
-          // Photo can rewrite the hull from the snapshot. Restore its split pose
-          // at the held world time, including the kill hold, without advancing drift.
-          globalShipMicroMotion.updateDeathSpiral(entity, mesh, simNow, 0, _worldSiteA11y);
