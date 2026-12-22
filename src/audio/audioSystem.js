@@ -160,7 +160,8 @@ import { swarmRankTotal } from '../data/swarmRanks.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { stuntBankTier, stuntGridTime, stuntLinkRate, stuntScoreBpm } from './stuntScore.js';
 import { cachedBarkBuffer, requestBarkBufferWithin, barkPlaybackRate } from './barkPcmCache.js';
-import { applyOutputMix, heatScoreLift, stationIdentNotes } from './outputMix.js';
+import { MIX_BUS_LEVELS, VOICE_CEILING, applyOutputMix, fader, heatScoreLift, stationIdentNotes } from './outputMix.js';
+import { defaultSettings } from '../core/defaultSettings.js';
 import { createThreatEar, lockingGunBearing, resolveLockingGunCue } from './threatEar.js';
 import { bindTrailerScore } from './trailerScore.js';
 import { bindIronKrakenAudio } from './ironKrakenAudio.js';
@@ -401,6 +402,8 @@ export function resolveFirstHourAudioSignature(cueId) {
 
 function linearGain(v) { const c = v < 0 ? 0 : v > 1 ? 1 : v; return c * c; }
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+// Where each slider sits on a fresh profile: `fader` reads that position as full level.
+const SLIDER_NORMAL = Object.freeze(defaultSettings().audio);
 
 function isPhysicalAudioBus(name) { return name === 'engine' || name === 'ambient' || name === 'combat'; }
 
@@ -1754,6 +1757,39 @@ export function alertCueOwnsAudio(payload) {
   return !(payload && FIRST_HOUR_SIGNATURE_BY_PRESENTATION_CUE_ID[payload.cueId]);
 }
 
+// The loudest a recipe's synth voice gets for a peak of 1, walked the way synth.js layers it: `body`
+// is the layered gain, `accent` the sub-bass or click, which synth.js scales by the peak twice.
+const UNIT_PEAKS = new WeakMap();
+function unitPeaks(recipe) {
+  let out = UNIT_PEAKS.get(recipe);
+  if (out) return out;
+  out = { body: 0, accent: 0 };
+  const walk = (node, gain) => {
+    if (node.type === 'layered') {
+      for (const id of node.layers || []) {
+        const next = AUDIO_RECIPE_BY_ID[id];
+        if (next) walk({ ...next, gainMult: (node.gainMult || 1) * (next.gainMult || 1) }, gain * (node.gainMult || 1));
+      }
+      return;
+    }
+    const peak = (recipe.gainMult || 1) * gain;
+    const sub = node.subBass ? node.subBass.gain || 0.85 : 0;
+    const click = node.transientClick ? node.transientClick.gain || 0.5 : 0;
+    out.body = Math.max(out.body, peak);
+    out.accent = Math.max(out.accent, peak * peak * Math.max(sub, click));
+  };
+  walk(recipe, 1);
+  UNIT_PEAKS.set(recipe, out);
+  return out;
+}
+
+// The largest synth peak that keeps a voice under VOICE_CEILING through its bus and the master.
+export function synthPeakFit(recipe, busName) {
+  const { body, accent } = unitPeaks(recipe);
+  const limit = VOICE_CEILING / ((MIX_BUS_LEVELS[busName] ?? 1) * MIX_BUS_LEVELS.master);
+  return Math.min(body > 0 ? limit / body : Infinity, accent > 0 ? Math.sqrt(limit / accent) : Infinity);
+}
+
 export function getBusForRecipe(recipe, recipeId) {
   const id = recipeId || (recipe ? recipe.id : '');
   if (id.startsWith('sfx_ui_') || id.startsWith('sfx.ui') || (recipe && recipe.category === 'ui')) {
@@ -2260,7 +2296,7 @@ export const audio = {
     Object.assign(rt, createAudioSession());
     this._minimalActionLastTick = null;
     rt.ctx = null;
-    rt.masterGain = null; rt.limiter = null; rt.sfxBus = null; rt.musicBus = null;
+    rt.masterGain = null; rt.limiter = null; rt.sfxBus = null; rt.musicBus = null; rt.alarmBus = null;
     rt.voices = [];               // active one-shot voices (cap = the preset's one-shot pool)
     rt.loopVoices = [];           // active sustained voices (the preset's separate loop pool)
     rt._dyingVoices = [];         // stolen voices fading out (10 ms); disposed at stopAt
@@ -3195,8 +3231,9 @@ export const audio = {
         }
         // Mute ends what is mid-flight, so unmuting a second later does not replay its tail.
         if (this._isMuted()) releaseOneShotVoices(rt, this._voiceHooks());
-        this._applySettings();
+        // Settings last: it cancels the bullet-time music ramp, so a paused game stays silent.
         this._setBulletTimeAudio(!!rt._bulletTimeAudioActive);
+        this._applySettings();
       }
     });
 
@@ -3425,6 +3462,12 @@ export const audio = {
 
   _setBulletTimeAudio(active) {
     applyBulletTimeAudioTreatment(this.rt, active, this._isMuted());
+  },
+
+  // The room-echo tap leaves a voice before its bus, so it has to carry that bus's sliders itself.
+  _roomSendScale(busName) {
+    const a = this.state?.settings?.audio || {};
+    return fader(a.sfx, SLIDER_NORMAL.sfx) * fader(a[busName], SLIDER_NORMAL[busName]);
   },
 
   // ---- context lifecycle ----
@@ -3709,6 +3752,8 @@ export const audio = {
     }
     uiBus.connect(sfxBus);
     commsBus.connect(sfxBus);
+    const alarmBus = ctx.createGain();
+    alarmBus.connect(sfxBus);
     sfxBus.connect(master);
     musicBus.connect(musicBreach);
     // PQ-158.05: one convolver per environment class, wet-tapped from the two mix buses.
@@ -3722,7 +3767,7 @@ export const audio = {
     limiter.connect(ctx.destination);
     rt.masterGain = master; rt.limiter = limiter; rt.sfxBus = sfxBus; rt.musicBus = musicBus;
     rt.engineBus = engineBus; rt.ambientBus = ambientBus; rt.combatBus = combatBus;
-    rt.uiBus = uiBus; rt.commsBus = commsBus;
+    rt.uiBus = uiBus; rt.commsBus = commsBus; rt.alarmBus = alarmBus;
     // The mine hangs off the AMBIENT bus on purpose: ambient is the one bus the pause path never
     // touches (see `_onPause` / `_silenceContinuousSources`), it already carries the sfx+ambient
     // sliders and the sidechain, and `getBusForRecipe` already routes every mining recipe there.
@@ -4006,7 +4051,7 @@ export const audio = {
           } else {
             rt.musicBus.gain.setValueAtTime(Math.max(0.0001, rt.musicBus.gain.value), t);
             rt.musicBus.gain.linearRampToValueAtTime(
-              Math.max(0.0001, (rt._musicBase || 0.5) * (mine.musicScale || 1) * (rt._bulletTimeMusicMult || 1)),
+              Math.max(0.0001, (rt._musicBase ?? MIX_BUS_LEVELS.music) * (mine.musicScale || 1) * (rt._bulletTimeMusicMult || 1)),
               t + 0.6);
           }
         }
@@ -4022,7 +4067,7 @@ export const audio = {
         rt.musicBus.gain.setValueAtTime(Math.max(0.0001, rt.musicBus.gain.value), t);
         rt.musicBus.gain.linearRampToValueAtTime(
           mine.musicSilenced ? 0.0001 : Math.max(0.0001,
-            (rt._musicBase || 0.5) * (rt._bulletTimeMusicMult || 1) * (rt._musicDuckLive ?? 1)),
+            (rt._musicBase ?? MIX_BUS_LEVELS.music) * (rt._bulletTimeMusicMult || 1) * (rt._musicDuckLive ?? 1)),
           t + 0.4);
       } catch (_) {}
       // Flight beds may not exist yet if the first unlock was on the main menu.
@@ -4112,12 +4157,12 @@ export const audio = {
       if (!unchanged) cache[key] = { param, target: safe, snap, settleAt: snap ? t : t + 0.05 };
     };
 
-    const masterVal = a.master == null ? 0.55 : a.master;
     const focusMuted = !!(this.state && this.state.render && this.state.render.focusLossMuted);
-    const masterTarget = (muted || focusMuted) ? 0 : linearGain(masterVal) * 0.501187;
+    const masterTarget = (muted || focusMuted) ? 0
+      : fader(a.master, SLIDER_NORMAL.master, 1) * MIX_BUS_LEVELS.master;
     ramp('master', rt.masterGain.gain, masterTarget, true);
 
-    const sfxVal = a.sfx == null ? 0.7 : a.sfx;
+    const sfxGain = fader(a.sfx, SLIDER_NORMAL.sfx);
 
     const nowMs = this._wallClockMs();
     // Breathless-moment envelope: the world ducks under a massive event so the roar that follows
@@ -4134,37 +4179,34 @@ export const audio = {
     const commsDuck = this._activeCommsDuck(t);
     rt._commsDuckLive = commsDuck;
 
-    const engineVal = a.engine == null ? 0.7 : a.engine;
-    const engineTarget = linearGain(sfxVal) * linearGain(engineVal) * 0.12589 * hush * commsDuck;
+    const engineTarget = sfxGain * fader(a.engine, SLIDER_NORMAL.engine) * MIX_BUS_LEVELS.engine * hush * commsDuck;
     ramp('engine', rt.engineBus.gain, engineTarget);
 
     const sidechain = rt.sidechainDuck || 1.0;
-    const ambientVal = a.ambient == null ? 0.7 : a.ambient;
     const ambientDuck = rt._weightDuckEnvelope
       ? weightDuckGainForTarget('ambient', rt._weightDuckEnvelope, nowMs)
       : 1;
     const fuelThin = rt._fuelThin == null ? 1 : rt._fuelThin;
-    const ambientTarget = linearGain(sfxVal) * linearGain(ambientVal) * 0.06309 * sidechain * ambientDuck * hush * commsDuck * fuelThin;
+    const ambientTarget = sfxGain * fader(a.ambient, SLIDER_NORMAL.ambient) * MIX_BUS_LEVELS.ambient * sidechain * ambientDuck * hush * commsDuck * fuelThin;
     ramp('ambient', rt.ambientBus.gain, ambientTarget);
 
-    const combatVal = a.combat == null ? 0.7 : a.combat;
-    const combatTarget = linearGain(sfxVal) * linearGain(combatVal) * 0.25119 * hush * combatPressure * commsDuck;
+    const combatTarget = sfxGain * fader(a.combat, SLIDER_NORMAL.combat) * MIX_BUS_LEVELS.combat * hush * combatPressure * commsDuck;
     ramp('combat', rt.combatBus.gain, combatTarget);
 
-    const uiVal = a.ui == null ? 0.7 : a.ui;
-    const uiTarget = linearGain(sfxVal) * linearGain(uiVal) * 0.1 * hushSoft;
+    const uiTarget = sfxGain * fader(a.ui, SLIDER_NORMAL.ui) * MIX_BUS_LEVELS.ui * hushSoft;
     ramp('ui', rt.uiBus.gain, uiTarget);
 
-    const commsVal = a.comms == null ? 0.7 : a.comms;
-    const commsTarget = linearGain(sfxVal) * linearGain(commsVal) * 0.15849 * hushSoft;
+    const commsTarget = sfxGain * fader(a.comms, SLIDER_NORMAL.comms) * MIX_BUS_LEVELS.comms * hushSoft;
     ramp('comms', rt.commsBus.gain, commsTarget);
+
+    // Ship warnings obey the Effects slider and mute, and neither the hush nor the combat ducks.
+    if (rt.alarmBus) ramp('alarm', rt.alarmBus.gain, sfxGain * MIX_BUS_LEVELS.alarm);
 
     // The Voice slider gates stunt-bark delivery upstream but never scaled the heard voices —
     // barks, the instructor and named contacts ride the comms bus on their own body gain.
     rt._barkVoiceScale = linearGain(a.voice == null ? 1 : a.voice);
 
-    const musicVal = a.music == null ? 0.32 : a.music;
-    rt._musicBase = linearGain(musicVal) * 0.05012 * sidechain;
+    rt._musicBase = fader(a.music, SLIDER_NORMAL.music, 1) * MIX_BUS_LEVELS.music * sidechain;
     // Pause/main-menu must keep music bus silent even though _frame re-applies settings every tick.
     // The mine adds one clause on top of that legacy rule (law §8: the flight score does not
     // continue inside the rock) — `resolveMineAudioIntent` owns both so they cannot drift.
@@ -4390,7 +4432,13 @@ export const audio = {
       : null;
     const useSample = !!(sampleBinding && sampleBinding.share > 0);
     const sampleBuffer = opts.barkPcmBuffer || (useSample ? rt._samples.acquire(sampleBinding.sampleId) : null);
-    const synthPeak = sampleBuffer ? peak * (1 - sampleBinding.share) : peak;
+    // A voice whose layered gains would overdrive the limiter (the death blast) is trimmed and built
+    // live: the trim keeps its noise body, which scaling a baked buffer down would lose.
+    const wantedPeak = sampleBuffer ? peak * (1 - sampleBinding.share) : peak;
+    const fitPeak = synthPeakFit(recipe, busName);
+    const synthPeak = Math.min(wantedPeak, fitPeak);
+    const sendLevel = (rt._environmentMix && Number.isFinite(recipe.reverbMix) && recipe.reverbMix > 0)
+      ? Math.min(1, recipe.reverbMix) * 0.9 * this._roomSendScale(busName) : 0;
 
     let targetBus = rt.sfxBus;
     if (busName === 'engine') targetBus = rt.engineBus;
@@ -4405,7 +4453,7 @@ export const audio = {
     // re-minting its whole synth graph — the buffer was rendered by the same playRecipe
     // graph, so rate/detune/peak land identical by construction. synthPeak <= 0 means a
     // resident/designed sample carries 100% of the body; the silent synth layer is skipped.
-    const bakedBuffer = (synthPeak > 0 && !isLoopRecipe && !(opts.volleyLayers > 1))
+    const bakedBuffer = (synthPeak > 0 && wantedPeak <= fitPeak && !isLoopRecipe && !(opts.volleyLayers > 1))
       ? this._bakedBufferFor(recipeId, recipe) : null;
 
     let dest = targetBus;
@@ -4422,9 +4470,7 @@ export const audio = {
     if (bakedBuffer) {
       voice = this._playBakedVoice(ctx, recipe, targetBus, {
         buffer: bakedBuffer, t0: voiceT0, rate, lockRate, rateIsVariation,
-        detune: voiceDetune, peak: synthPeak, pan,
-        sendLevel: (rt._environmentMix && Number.isFinite(recipe.reverbMix) && recipe.reverbMix > 0)
-          ? Math.min(1, recipe.reverbMix) * 0.9 : 0,
+        detune: voiceDetune, peak: synthPeak, pan, sendLevel,
         trackId: opts.trackId || null,
       });
       // An exotic context without buffer sources falls back to the identical synth voice.
@@ -4468,10 +4514,10 @@ export const audio = {
     // Authored reverb sends (recipe.reverbMix): an extra wet tap into the shared environment
     // send so this voice's tail rides the active room beyond the bus-level mix. A baked
     // shell owns its send already; synth and thin voices mint it here as before.
-    if (rt._environmentMix && Number.isFinite(recipe.reverbMix) && recipe.reverbMix > 0 && !voice._bakedShell) {
+    if (sendLevel > 0 && !voice._bakedShell) {
       try {
         const wet = ctx.createGain();
-        wet.gain.value = Math.min(1, recipe.reverbMix) * 0.9;
+        wet.gain.value = sendLevel;
         voice.gain.connect(wet);
         wet.connect(rt._environmentMix.send);
         voice._reverbSend = wet;
@@ -6557,7 +6603,7 @@ export const audio = {
     g.gain.linearRampToValueAtTime(gain, t0 + 0.01);
     g.gain.setValueAtTime(gain, t0 + dur - 0.02);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(g); g.connect(rt.sfxBus);
+    o.connect(g); g.connect(rt.alarmBus || rt.sfxBus);
     try { o.start(t0); o.stop(t0 + dur + 0.02); } catch (_) {}
     o.onended = () => { try { o.disconnect(); g.disconnect(); } catch (_) {} };
   },

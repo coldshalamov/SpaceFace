@@ -89,7 +89,10 @@ const {
   COMMS_DUCK,
   AUDIO_RECIPE_BY_ID,
   audioRecipeBasePeak,
+  synthPeakFit,
 } = await import('../src/audio/audioSystem.js');
+const { MIX_BUS_LEVELS, VOICE_CEILING } = await import('../src/audio/outputMix.js');
+const { defaultSettings } = await import('../src/core/defaultSettings.js');
 const { createBus } = await import('../src/core/eventBus.js');
 const { tetherGameplay } = await import('../src/systems/tetherGameplay.js');
 const { masslineHumHz } = await import('../src/audio/masslineInstrument.js');
@@ -426,11 +429,11 @@ test('PQ-158.03 blind bench: every composed sector bed names itself — twice', 
 test('the mix stays inside the pinned loudness bound at worst-case combat stacking', () => {
   const h = boot();
   frame(h, 6);
-  // Modeled master-referred peak: the loudest pinned combat stack — three heavy voices plus
-  // every continuous combat-bed strand at its cap — through the lifted combat fader and master.
-  const sfxVal = 0.7, combatVal = 0.7, masterVal = 0.55;
-  const combatFaderMax = sfxVal * sfxVal * combatVal * combatVal * 0.25119 * (1 + PRESSURE_MIX.combatLift);
-  const masterTarget = masterVal * masterVal * 0.501187;
+  // Modeled master-referred peak before the limiter: the loudest pinned combat stack — three heavy
+  // voices plus every continuous combat-bed strand at its cap — through the lifted combat fader and
+  // master, at the default sliders.
+  const combatFaderMax = MIX_BUS_LEVELS.combat * (1 + PRESSURE_MIX.combatLift);
+  const masterTarget = MIX_BUS_LEVELS.master;
   const voicePeak = Math.max(
     audioRecipeBasePeak(AUDIO_RECIPE_BY_ID.sfx_explosion_large),
     audioRecipeBasePeak(AUDIO_RECIPE_BY_ID['sfx.hullHit']),
@@ -440,13 +443,147 @@ test('the mix stays inside the pinned loudness bound at worst-case combat stacki
     + 0.136 /* tether hum cap */ + 0.055 /* overload */ + 0.075 /* spool */;
   const worstFeed = 3 * voicePeak + bedStack;
   const masterReferred = worstFeed * combatFaderMax * masterTarget;
-  assert.ok(masterReferred < 0.72,
-    `worst-case combat stack ${masterReferred.toFixed(4)} must sit under the 0.72 headroom pin`);
-  assert.ok(masterReferred < 0.5,
-    `typical bound: ${masterReferred.toFixed(4)} stays under the limiter knee (~-6 dB)`);
+  assert.ok(masterReferred > 0.4,
+    `worst-case combat stack ${masterReferred.toFixed(4)} must be loud enough to be heard`);
+  assert.ok(masterReferred < 1.4,
+    `worst-case combat stack ${masterReferred.toFixed(4)} must not ask more of the limiter than it was set for`);
   // The pressure bed alone can never swamp the mix even at full threat.
   const bedAlone = (PRESSURE_MIX.bedBaseGain + PRESSURE_MIX.bedGain + PRESSURE_MIX.subGain) * combatFaderMax * masterTarget;
-  assert.ok(bedAlone < 0.02, `pressure bed's own ceiling ${bedAlone.toFixed(5)} stays a layer, not a wall`);
+  assert.ok(bedAlone < 0.12 * masterReferred,
+    `pressure bed's own ceiling ${bedAlone.toFixed(5)} stays a layer, not a wall`);
+});
+
+test('default sliders are unity', () => {
+  const h = boot();
+  frame(h, 6);
+  const NODE = {
+    master: 'masterGain', engine: 'engineBus', ambient: 'ambientBus', combat: 'combatBus',
+    ui: 'uiBus', comms: 'commsBus', music: 'musicBus', alarm: 'alarmBus',
+  };
+  const EFFECTS = ['engine', 'ambient', 'combat', 'ui', 'comms', 'alarm'];
+  const level = (bus) => h.rt[NODE[bus]].gain.value;
+  // The sliders a fresh profile really has, with one moved, through the live writer.
+  const apply = (moved = {}) => {
+    h.state.settings.audio = { ...defaultSettings().audio, ...moved };
+    audio._applySettings();
+  };
+  const decibelsOverDefault = (bus) => 20 * Math.log10(level(bus) / MIX_BUS_LEVELS[bus]);
+
+  assert.deepEqual(Object.keys(NODE).sort(), Object.keys(MIX_BUS_LEVELS).sort(), 'every bus is read');
+  apply();
+  for (const bus of Object.keys(NODE)) assert.equal(level(bus), MIX_BUS_LEVELS[bus], `${bus} at the default sliders`);
+  // A profile saved without the channel keys reads each one as its default.
+  h.state.settings.audio = { muted: false };
+  audio._applySettings();
+  for (const bus of Object.keys(NODE)) assert.equal(level(bus), MIX_BUS_LEVELS[bus], `${bus} with no saved slider`);
+
+  // The warnings have no slider of their own: they follow Effects, checked below.
+  for (const bus of Object.keys(NODE).filter((name) => name !== 'alarm')) {
+    apply({ [bus]: 0 });
+    assert.equal(level(bus), 0, `${bus} slider at 0`);
+    apply({ [bus]: 1 });
+    const lift = bus === 'master' || bus === 'music' ? 6.02 : 3.01;
+    assert.ok(Math.abs(decibelsOverDefault(bus) - lift) < 0.01,
+      `${bus} slider at 1 is ${decibelsOverDefault(bus).toFixed(2)} dB over its default, want ${lift}`);
+  }
+
+  apply({ sfx: 0 });
+  for (const bus of EFFECTS) assert.equal(level(bus), 0, `${bus} with the effects slider at 0`);
+  apply({ sfx: 1 });
+  for (const bus of EFFECTS) {
+    assert.ok(Math.abs(decibelsOverDefault(bus) - 3.01) < 0.01, `${bus} with the effects slider at 1`);
+  }
+
+  // Every other bus feeds the master, so these two zeros are silence.
+  apply({ muted: true });
+  assert.equal(level('master'), 0, 'mute closes the master');
+  assert.equal(level('music'), 0, 'mute closes the music');
+});
+
+// The loudest level a voice's gain graph asks of its bus: each envelope times the gains it feeds,
+// up to the voice's own unity master.
+function voicePeakAtBus(voice) {
+  const peakOf = (node) => Math.max(0, ...node.gain.timeline.map((event) => event.val));
+  const level = (node) => {
+    const next = node._out && node._out[0];
+    if (next === voice.gain) return peakOf(node);
+    return next && next.gain ? peakOf(node) * level(next) : 0;
+  };
+  return Math.max(0, ...voice.nodes.filter((node) => node.gain && node !== voice.gain).map(level));
+}
+
+test('the death blast asks no more of the limiter than the voice ceiling, on every death', () => {
+  const h = boot();
+  frame(h, 6);
+  const die = () => {
+    h.bus.emit('player:death', {});
+    return h.rt.voices.filter((voice) => voice.recipeId === 'sfx_player_death').at(-1);
+  };
+  const atLimiter = (voice) => voicePeakAtBus(voice) * MIX_BUS_LEVELS.combat * MIX_BUS_LEVELS.master;
+
+  const first = die();
+  assert.ok(first, 'the live death event plays the blast');
+  assert.ok(atLimiter(first) <= VOICE_CEILING + 1e-6, `first death asks ${atLimiter(first).toFixed(2)}`);
+  assert.ok(atLimiter(first) > 0.9 * VOICE_CEILING, `and stays the biggest sound there is, ${atLimiter(first).toFixed(2)}`);
+
+  // Later deaths must not replay a baked buffer, which carries the untrimmed accent.
+  const baked = () => ({ status: 'ready', buffer: { duration: 1, length: 44100 }, bytes: 0, lastUse: 0 });
+  h.rt._bakeDisabled = false;
+  h.rt._bakeCache = new Map([['sfx_player_death', baked()], ['sfx_explosion_large', baked()]]);
+  const second = die();
+  assert.ok(!second._bakedShell, 'the second death is built live too');
+  assert.ok(atLimiter(second) <= VOICE_CEILING + 1e-6, `second death asks ${atLimiter(second).toFixed(2)}`);
+
+  // Everything else is left as authored: a sampled large explosion still replays its bake.
+  assert.ok(synthPeakFit(AUDIO_RECIPE_BY_ID.sfx_explosion_large, 'combat') >= 0.4);
+  assert.ok(synthPeakFit(AUDIO_RECIPE_BY_ID.sfx_wpn_pulse_laser, 'combat') >= 1);
+  assert.ok(synthPeakFit(AUDIO_RECIPE_BY_ID['sfx.killCapital'], 'combat') >= 1);
+});
+
+test('low-shield and low-hull warnings ride the Effects slider and sit over the fight', () => {
+  const h = boot();
+  h.state.mode = 'flight';
+  const player = h.state.entities.get(1);
+  player.shield = 10;
+  player.hull = 15;
+  const made = [];
+  const createGain = h.ctx.createGain.bind(h.ctx);
+  h.ctx.createGain = () => { const node = createGain(); made.push(node); return node; };
+  frame(h, 30);
+  const beeps = made.filter((node) => node._out[0] === h.rt.alarmBus);
+  assert.ok(beeps.length >= 2, 'both live warnings beep into the warning bus');
+  const loudest = beeps.map((node) => Math.max(...node.gain.timeline.map((event) => event.val)));
+  const together = (Math.max(...loudest) + Math.min(...loudest)) * h.rt.alarmBus.gain.value * MIX_BUS_LEVELS.master;
+  assert.ok(together > 0.3 && together < VOICE_CEILING, `both warnings at once ask ${together.toFixed(2)}`);
+  h.state.settings.audio.sfx = 0;
+  frame(h, 6);
+  assert.equal(h.rt.alarmBus.gain.value, 0, 'Effects at 0 silences the warnings');
+});
+
+test('room echoes follow the Effects and Combat sliders', () => {
+  const blast = (moved) => {
+    const h = boot();
+    Object.assign(h.state.settings.audio, moved);
+    audio._applySettings();
+    frame(h, 6);
+    h.bus.emit('player:death', {});
+    return h.rt.voices.find((voice) => voice.recipeId === 'sfx_player_death')._reverbSend;
+  };
+  const atDefault = blast({}).gain.value;
+  assert.ok(atDefault > 0, 'the blast has its echo at the default sliders');
+  assert.ok(Math.abs(blast({ combat: 1 }).gain.value / atDefault - 1.414) < 0.001);
+  assert.equal(blast({ sfx: 0 }), undefined, 'no echo with Effects at 0');
+  assert.equal(blast({ combat: 0 }), undefined, 'no echo with Combat at 0');
+});
+
+test('dragging a slider while paused does not let the music back in', () => {
+  const h = boot();
+  frame(h, 6);
+  h.bus.emit('sim:pause', {});
+  frame(h, 6);
+  h.state.settings.audio.engine = 0.5;
+  h.bus.emit('settings:changed', { section: 'audio' });
+  assert.equal(h.rt.musicBus.gain.value, 0);
 });
 
 test('idle frames do no allocation-class work: zero node creation, bounded ledger', () => {

@@ -13,12 +13,12 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { audio } from '../src/audio/audioSystem.js';
+import { MIX_BUS_LEVELS, fader } from '../src/audio/outputMix.js';
+import { defaultSettings } from '../src/core/defaultSettings.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const AUDIO_DIR = path.join(HERE, '..', 'src', 'audio');
-
-// Mirrors audioSystem.js's own perceptual curve so expected values are derived, not copied.
-function linearGain(v) { const c = v < 0 ? 0 : v > 1 ? 1 : v; return c * c; }
+const NORMAL = defaultSettings().audio;
 
 function createCountingContext() {
   const calls = {
@@ -77,15 +77,15 @@ function createSettingsHost(audioModule, settings) {
 
 function expectedBusTargets(a, { sidechain = 1, bulletMusicMult = 1, paused = false } = {}) {
   const muted = !!a.muted;
-  const sfx = linearGain(a.sfx);
-  const musicBase = linearGain(a.music) * 0.05012 * sidechain;
+  const sfx = fader(a.sfx, NORMAL.sfx);
+  const musicBase = fader(a.music, NORMAL.music, 1) * MIX_BUS_LEVELS.music * sidechain;
   return {
-    masterGain: muted ? 0 : linearGain(a.master) * 0.501187,
-    engineBus: sfx * linearGain(a.engine) * 0.12589,
-    ambientBus: sfx * linearGain(a.ambient) * 0.06309 * sidechain,
-    combatBus: sfx * linearGain(a.combat) * 0.25119,
-    uiBus: sfx * linearGain(a.ui) * 0.1,
-    commsBus: sfx * linearGain(a.comms) * 0.15849,
+    masterGain: muted ? 0 : fader(a.master, NORMAL.master, 1) * MIX_BUS_LEVELS.master,
+    engineBus: sfx * fader(a.engine, NORMAL.engine) * MIX_BUS_LEVELS.engine,
+    ambientBus: sfx * fader(a.ambient, NORMAL.ambient) * MIX_BUS_LEVELS.ambient * sidechain,
+    combatBus: sfx * fader(a.combat, NORMAL.combat) * MIX_BUS_LEVELS.combat,
+    uiBus: sfx * fader(a.ui, NORMAL.ui) * MIX_BUS_LEVELS.ui,
+    commsBus: sfx * fader(a.comms, NORMAL.comms) * MIX_BUS_LEVELS.comms,
     musicBus: (muted || paused) ? 0 : musicBase * bulletMusicMult,
   };
 }

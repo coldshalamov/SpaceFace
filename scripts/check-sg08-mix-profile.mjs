@@ -15,12 +15,14 @@ import {
   audioRecipeBasePeak,
   resolveAudioCueRecipeId,
 } from '../src/audio/audioSystem.js';
+import { MIX_BUS_LEVELS } from '../src/audio/outputMix.js';
 import { applyEnvelope } from '../src/audio/synth.js';
 
 const SAMPLE_RATE_HZ = 120;
-const MASTER_GAIN = linearGain(0.55);
-const SFX_BUS_GAIN = linearGain(0.7);
-const MUSIC_BUS_GAIN = linearGain(0.6);
+// The bus levels the game writes at the default sliders.
+const MASTER_GAIN = MIX_BUS_LEVELS.master;
+const SFX_BUS_GAIN = MIX_BUS_LEVELS.combat;
+const MUSIC_BUS_GAIN = MIX_BUS_LEVELS.music;
 const MASTER_HEADROOM_LIMIT = 0.72;
 const CRITICAL_MIN_MASTER_PEAK = 0.012;
 const CRITICAL_MIN_MIX_SHARE = 0.18;
@@ -362,11 +364,6 @@ function duckWindows(voiceList) {
   return voiceList
     .filter((voice) => voice.duck)
     .map((voice) => ({ cueId: voice.cueId, start: round4(voice.start), end: round4(voice.start + 0.8) }));
-}
-
-function linearGain(value) {
-  const clamped = Math.max(0, Math.min(1, finite(value, 0)));
-  return clamped * clamped;
 }
 
 function finite(value, fallback = 0) {

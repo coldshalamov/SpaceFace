@@ -107,6 +107,7 @@ globalThis.window = {
 // Import the systems
 import { RECIPES } from '../src/data/audioRecipes.js';
 import { audio, AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId } from '../src/audio/audioSystem.js';
+import { MIX_BUS_LEVELS, fader } from '../src/audio/outputMix.js';
 import { playRecipe } from '../src/audio/synth.js';
 import { VOICE_POOLS } from '../src/audio/voiceBudget.js';
 import { createCuePriorityBus } from '../src/audio/cuePriorityBus.js';
@@ -193,14 +194,14 @@ for (let t = 0; t < 60; t += dt) {
     `Live scheduler voice count exceeded the Balanced one-shot pool (${VOICE_POOLS.medium.oneShot}): currently ${audio.rt.voices.length}`);
 
   let sumG = 0;
-  for (const voice of audio.rt.voices) sumG += voice.callGain * 0.25119;
-  const currentPeak = sumG * 0.501187; // combat bus then master limiter target
+  for (const voice of audio.rt.voices) sumG += voice.callGain * MIX_BUS_LEVELS.combat;
+  const currentPeak = sumG * MIX_BUS_LEVELS.master; // combat bus then master
   maxPeak = Math.max(maxPeak, currentPeak);
 }
 
 console.log(`Peak live-scheduler voice count: ${maxActive} (max one-shot pool: ${VOICE_POOLS.medium.oneShot})`);
-console.log(`Peak live-scheduler master peak: ${maxPeak.toFixed(4)} (max headroom: 0.5012)`);
-assert(maxPeak <= 0.501187, 'Master peak headroom limit of -6dBFS exceeded!');
+console.log(`Peak live-scheduler master peak: ${maxPeak.toFixed(4)} (max headroom: ${MIX_BUS_LEVELS.master})`);
+assert(maxPeak <= MIX_BUS_LEVELS.master, 'Master peak headroom limit of -6dBFS exceeded!');
 console.log('Check 2 PASSED: live scheduler enforces headroom and voice budget.');
 
 // ==========================================
@@ -307,7 +308,7 @@ mockState.settings = {
 audio._applySettings();
 
 const finalMasterGain = audio.rt.masterGain.gain.value;
-const targetMasterGain = 0.5 * 0.5 * 0.501187; // linearGain(0.5) * -6dBFS
+const targetMasterGain = fader(0.5, 0.55, 1) * MIX_BUS_LEVELS.master; // slider 0.5, just under its default
 assert(Math.abs(finalMasterGain - targetMasterGain) < 0.0001, `Master gain value ${finalMasterGain} does not match target ${targetMasterGain}`);
 
 // Audit settings UI file to verify the 5 sub-bus volume sliders exist
