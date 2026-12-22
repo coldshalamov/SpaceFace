@@ -31,6 +31,33 @@ function drawMissesOf(proof) {
   return out;
 }
 
+// The goals a packaged session is read against: the `packaged` block beside the capture budgets,
+// each held to a lane's p95. No file or no block only means no goal is printed.
+function packagedGoals() {
+  try {
+    const budgets = JSON.parse(readFileSync(path.join(ROOT, 'design', 'overhaul', 'backend-budgets.json'), 'utf8'));
+    return budgets.packaged && typeof budgets.packaged === 'object' ? budgets.packaged : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+const amount = (value) => String(Math.round(value * 10) / 10);
+
+function goalText(p95, goal) {
+  if (!Number.isFinite(p95)) return `goal ${amount(goal)}, not recorded`;
+  return p95 > goal ? `goal ${amount(goal)}, over by ${amount(p95 - goal)}` : `goal ${amount(goal)}, met`;
+}
+
+function launchLine(row) {
+  const gap = Number.isFinite(row?.firstTwentyGapMs)
+    ? `longest gap in the first 20 s ${num(row.firstTwentyGapMs)} ms` : 'flight too short';
+  const choosing = row?.choosingMs > 0
+    ? ` (${num(row.choosingMs / 1000, 1)} s of it in the armory)` : '';
+  return `${row?.again ? 'again' : 'launch'}  ${row?.door || 'unknown'}`
+    + `  press to control ${num(row?.pressToControlMs / 1000, 1)} s${choosing}  ${gap}`;
+}
+
 /**
  * The proof record of a session log (or the record itself). Falls back to deriving one
  * from a ring report's own counters/spans so a log written before the proof field still
@@ -112,12 +139,35 @@ export function formatWaveProof(input, { file = null, before = null, beforeFile 
     lines.push(`frame histogram (ms bin upper bounds, overflow last): ${bins.join(' ') || '(empty)'}`);
   }
   lines.push('CPU lanes and draw counters:');
+  const goals = packagedGoals();
+  let furthest = null, scored = 0;
   for (const [key, lane] of Object.entries(proof.cpuLanes || {})) {
     const previous = baseline?.cpuLanes?.[key];
     const digits = key.endsWith('Ms') ? 2 : 0;
-    lines.push(`  ${key}  p50=${metric(lane.p50, previous?.p50, digits)}  p95=${metric(lane.p95, previous?.p95, digits)}  max=${metric(lane.max, previous?.max, digits)}`);
+    const goal = goals[key];
+    let verdict = '';
+    if (goal > 0) {
+      verdict = `  ${goalText(lane.p95, goal)}`;
+      if (Number.isFinite(lane.p95)) {
+        scored++;
+        const share = (lane.p95 - goal) / goal;
+        if (share > 0 && (!furthest || share > furthest.share)) furthest = { key, share };
+      }
+    }
+    lines.push(`  ${key}  p50=${metric(lane.p50, previous?.p50, digits)}  p95=${metric(lane.p95, previous?.p95, digits)}  max=${metric(lane.max, previous?.max, digits)}${verdict}`);
   }
   if (!proof.cpuLanes) lines.push('  (not recorded)');
+  else {
+    for (const key of Object.keys(goals)) {
+      if (!proof.cpuLanes[key]) lines.push(`  ${key}  not recorded`);
+    }
+    if (scored) {
+      lines.push(`Furthest from its goal: ${furthest ? furthest.key : 'none, every recorded goal is met'}`);
+    }
+  }
+  if (!Array.isArray(proof.launches)) lines.push('launches: not recorded');
+  else if (!proof.launches.length) lines.push('launches: none reached control');
+  else for (const row of proof.launches) lines.push(launchLine(row));
   const gpu = proof.gpu ?? input.gpu;
   const gpuMs = (value, previous) => value >= 0 ? metric(value, previous >= 0 ? previous : null, 2) : '—';
   lines.push(gpu ? `GPU timers ${gpu.status}  vendor tier ${gpu.vendorTier ?? '—'}` : 'GPU timers (not recorded)');
