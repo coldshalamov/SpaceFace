@@ -553,8 +553,8 @@ test('round one puts no card in the margin: its lesson waits for its moment, wit
   withLane(({ lane, bus }) => {
     bus.emit('run:waveStarted', { wave: 1, tick: 0 });
     assert.deepEqual(lane.liveIds(), [], 'PLAY-TEACH-BY-DOING: no margin card for the round');
-    assert.equal(lane.lesson().id, 'tk', 'the telekinesis lesson is armed for its moment');
-    assert.equal(lane.lesson().visible, false, 'one Wasp in sight is not three in one box');
+    assert.equal(lane.lesson().id, 'rope');
+    assert.equal(lane.lesson().visible, false, 'the Rope waits for a hookable target');
   }, { state });
 
   resetSwarmTeachingSession();
@@ -589,10 +589,10 @@ test('round one puts no card in the margin: its lesson waits for its moment, wit
   assert.ok(announcer._hintedEnemyIds.has('wasp_swarmer'), 'the contact is still marked told for wave 2');
 });
 
-test('the round one lesson clears only on a real telekinesis throw', () => {
-  const state = createSwarmState(1);
+test('the round two lesson clears only on a real telekinesis throw', () => {
+  const state = createSwarmState(2);
   withLane(({ lane, bus }) => {
-    bus.emit('run:waveStarted', { wave: 1 });
+    bus.emit('run:waveStarted', { wave: 2 });
     assert.equal(lane.lesson().id, 'tk');
     bus.emit('telekinesis:cast', { thrown: 0 });
     assert.equal(lane.lesson().id, 'tk', 'an empty cast is not proof');

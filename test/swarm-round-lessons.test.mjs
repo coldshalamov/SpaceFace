@@ -16,7 +16,7 @@ import {
 } from '../src/ui/swarmTeaching.js';
 import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 import { setPromptDevice } from '../src/ui/bindings.js';
-import { loadCrucibleMeta, saveCrucibleMeta, useCrucibleMetaStorage } from '../src/systems/survivalRecords.js';
+import { bindFirstHourVerbs, loadCrucibleMeta, saveCrucibleMeta, useCrucibleMetaStorage } from '../src/systems/survivalRecords.js';
 
 afterEach(() => setPromptDevice('kbm'));
 
@@ -120,7 +120,8 @@ test('rounds 1-12 hold one lesson each, bosses none, and every verb on the rail 
   for (const action of ['telekinesis', 'tether', 'cycleTarget', 'pull', 'shove', 'pin', 'bomb', 'rig']) {
     assert.ok(actions.has(action), `${action} is taught by round twelve`);
   }
-  assert.equal(swarmRoundLesson(2).verb, 'rope', 'Second Helpings is the Rope round');
+  assert.equal(swarmRoundLesson(1).verb, 'rope');
+  assert.equal(swarmRoundLesson(2).verb, 'tk');
   assert.equal(swarmRoundLesson(7).verb, 'tab', 'the lock lesson lives in Long Shots');
 });
 
@@ -146,17 +147,22 @@ test('every lesson line is eight words or fewer on every device, names a live co
     }
   }
   setPromptDevice('kbm');
-  assert.equal(swarmLessonLine(state, swarmRoundLesson(1), 'lines', 'kbm'), 'Hold RMB — box them.');
-  assert.equal(swarmLessonLine(state, swarmRoundLesson(2), 'then', 'kbm'), 'F again — launch.');
+  assert.equal(swarmLessonLine(state, swarmRoundLesson(2), 'lines', 'kbm'), 'Hold RMB — box them.');
+  assert.equal(swarmLessonLine(state, swarmRoundLesson(1), 'then', 'kbm'), 'F again — launch.');
   assert.equal(swarmLessonLine(state, swarmRoundLesson(6), 'lines', 'kbm'), '2 — send them through each other.');
   setPromptDevice('gamepad');
-  assert.match(swarmLessonLine(state, swarmRoundLesson(1), 'lines', 'gamepad'), /^LB \+ X — box them\.$/);
+  assert.match(swarmLessonLine(state, swarmRoundLesson(2), 'lines', 'gamepad'), /^LB \+ X — box them\.$/);
   setPromptDevice('touch');
   assert.equal(swarmLessonLine(state, swarmRoundLesson(8), 'lines', 'touch'), 'Pull — bunch them. One throw.');
 });
 
-test('the course, banner and cast agree with the lessons: round 2 ropes, round 3 boxes the Dart, round 5 is Kiln only', () => {
-  assert.equal(swarmCourseFor(2).twist, 'Lancers at range. Swing in.');
+test('round 1 is the Rope in course, cast and lesson; round 2 teaches Telekinesis while its course still asks for the Rope', () => {
+  const one = swarmCourseFor(1);
+  assert.equal(one.twist, 'One gate. Rope a rock.');
+  assert.equal(one.answerVerb, 'rope');
+  assert.equal(one.question, 'Rope a rock, swing it.');
+  assert.ok(one.question.split(/\s+/).length <= 5, 'the opening banner prints this question: five words or fewer');
+  for (const text of [one.twist, one.question]) assert.doesNotMatch(text, /box|throw|telekinesis/i);
   assert.equal(swarmCourseFor(2).answerVerb, 'rope');
   assert.equal(swarmCourseFor(3).answerVerb, 'throw');
   assert.doesNotMatch(swarmCourseFor(5).question || '', /\bTab\b/, 'the lock lesson moved to round 7');
@@ -168,10 +174,10 @@ test('the course, banner and cast agree with the lessons: round 2 ropes, round 3
 
 // ── the live route ──────────────────────────────────────────────────────────────────────────────
 
-test('round 1: nothing until three Wasps sit in one box, then the box beside them, then the throw, then gone', () => {
-  const h = rig(1, [hostile(10, 'wasp_swarmer', 200, -40), hostile(11, 'wasp_swarmer', 240, 0)]);
+test('round 2: nothing until three Wasps sit in one box, then the box beside them, then the throw, then gone', () => {
+  const h = rig(2, [hostile(10, 'wasp_swarmer', 200, -40), hostile(11, 'wasp_swarmer', 240, 0)]);
   try {
-    h.bus.emit('run:waveStarted', { wave: 1 });
+    h.bus.emit('run:waveStarted', { wave: 2 });
     frames();
     assert.ok(!h.pin() || h.pin().hidden, 'two Wasps are not the moment');
     h.add(hostile(12, 'wasp_swarmer', 220, 40));
@@ -190,24 +196,24 @@ test('round 1: nothing until three Wasps sit in one box, then the box beside the
 });
 
 test('a pilot who has boxed twice on this profile is not taught again; once is not enough', () => {
-  const h = rig(1, [hostile(10, 'wasp_swarmer', 200, 0), hostile(11, 'wasp_swarmer', 210, 10), hostile(12, 'wasp_swarmer', 220, 0)]);
+  const h = rig(2, [hostile(10, 'wasp_swarmer', 200, 0), hostile(11, 'wasp_swarmer', 210, 10), hostile(12, 'wasp_swarmer', 220, 0)]);
   try {
     const meta = loadCrucibleMeta(); meta.verbsDone.tk = 1; saveCrucibleMeta(meta);
-    h.bus.emit('run:waveStarted', { wave: 1 });
+    h.bus.emit('run:waveStarted', { wave: 2 });
     frames();
     assert.equal(h.pin().hidden, false, 'one use is not learned yet');
     const again = loadCrucibleMeta(); again.verbsDone.tk = 2; saveCrucibleMeta(again);
-    h.bus.emit('run:waveStarted', { wave: 1 });
+    h.bus.emit('run:waveStarted', { wave: 2 });
     frames();
     assert.equal(h.lane.lesson(), null);
     assert.ok(h.pin().hidden);
   } finally { h.close(); }
 });
 
-test('round 2: the Rope beside what it would hook, the launch on a loaded line, cleared by the launch', () => {
-  const h = rig(2, [rock(20, -150, 60), hostile(30, 'lancer_sniper', 500, 0)]);
+test('round 1: even with grouped Wasps, only teach the Rope and its launch', () => {
+  const h = rig(1, [rock(20, -150, 60), ...[10, 11, 12].map(id => hostile(id, 'wasp_swarmer', 200, id))]);
   try {
-    h.bus.emit('run:waveStarted', { wave: 2 });
+    h.bus.emit('run:waveStarted', { wave: 1 });
     frames();
     assert.ok(!h.pin() || h.pin().hidden, 'nothing in hook reach: no words');
     h.state.masslineAcquisition = { selected: { status: 'ready', targetId: 20 } };
@@ -219,6 +225,21 @@ test('round 2: the Rope beside what it would hook, the launch on a loaded line, 
     h.bus.emit('massline:throw', {});
     assert.equal(h.pin().hidden, true);
   } finally { h.close(); }
+});
+
+test('only an accepted massline throw clears the Rope lesson, and a letGo already on the profile never hides it', () => {
+  const h = rig(1);
+  const unbind = bindFirstHourVerbs(h.bus, h.state);
+  try {
+    // Every profile from before the tool bag loads with letGo 1 (survivalRecords migration).
+    const meta = loadCrucibleMeta(); meta.toolsSeen.letGo = 1; saveCrucibleMeta(meta);
+    h.bus.emit('run:waveStarted', { wave: 1 });
+    assert.equal(h.lane.lesson()?.id, 'rope', 'an older profile still gets the Rope lesson');
+    h.bus.emit('massline:throw', { cut: { accepted: false } });
+    assert.equal(h.lane.lesson()?.id, 'rope', 'a refused throw clears nothing');
+    h.bus.emit('massline:throw', { cut: { accepted: true } });
+    assert.equal(h.lane.lesson(), null);
+  } finally { unbind(); h.close(); }
 });
 
 test('round 7: the lock lesson waits for a Lancer on screen and clears on the lock', () => {

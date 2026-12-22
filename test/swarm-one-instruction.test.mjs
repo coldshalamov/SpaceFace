@@ -185,10 +185,10 @@ function withRoundOne(run) {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-// The round-one telekinesis card shape the lane carries (the lesson pin and an Adventure first-use
+// The round-one Rope card shape the lane carries (the lesson pin and an Adventure first-use
 // card share the mechanic token; this exercises the lane's one-instruction rule directly).
-const ROUND_ONE_CARD = Object.freeze({ id: 'swarm:round:1', mechanic: 'telekinesis', kicker: 'RMB · Telekinesis',
-  line: 'Hold RMB — box them.', sticky: true });
+const ROUND_ONE_CARD = Object.freeze({ id: 'swarm:round:1', mechanic: 'rope', kicker: 'F · Rope',
+  line: 'F — swing.', sticky: true });
 
 test('round 1 seats one verb card and an announce line repeating its verb is retracted', async () => {
   await withRoundOne(async ({ lane, bus, state }) => {
@@ -231,7 +231,7 @@ test('round 1 seats one verb card and an announce line repeating its verb is ret
     assert.ok(!cleared.includes('plain'), 'an unrelated line is never dropped');
     assert.ok(!cleared.includes('danger'), 'a danger line is never dropped');
     assert.ok(expected.length >= 1, 'at least one line names the live verb: ' + verb);
-    assert.match(verb, /telekinesis/i, 'round 1 teaches Telekinesis');
+    assert.equal(verb, 'rope', 'round 1 teaches the Rope');
     assert.ok(realIds.length >= 1, 'the real round-1 course supplies lines');
     for (const id of realIds) assert.ok(cleared.includes(id), 'the real round-1 line ' + id + ' is retracted while its card is up');
     assert.deepEqual(cancelled.slice().sort(), expected.slice().sort(), 'the arbiter is told to cancel every retracted line');
@@ -335,10 +335,9 @@ test('the real round 1-4 lines name their verbs to the one-instruction rule', ()
     assert.match(q5 || '', /throw a Dart/, 'round 5 question read from the real cast');
     assert.equal(repeatsLiveTeachingVerb(q5), false, 'a lock card never retires the Round 5 Dart instruction');
     lane.used('lock');
-    lane.offer({ ...card, id: 'p-tk', mechanic: 'telekinesis', repeat: true });
-    for (const t of ['One gate. Box and throw.', 'Ten Wasps through one gate. Box them and throw them into each other.']) {
-      assert.equal(repeatsLiveTeachingVerb(t), true, t);
-    }
-    lane.used('telekinesis');
+    lane.offer({ ...card, id: 'p-rope', mechanic: 'rope', repeat: true });
+    const r1 = swarmCourseFor(1, FOUNDRY_ARENA_ID);
+    for (const t of [r1.twist, r1.question]) assert.equal(repeatsLiveTeachingVerb(t), true, t);
+    lane.used('rope');
   });
 });

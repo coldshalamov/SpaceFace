@@ -41,7 +41,7 @@ const LINE_EVENTS = new Set(['voice:say', 'alert']);
  *  in Madame Kiln's voice; round 14 renamed Hands Off -> Pinned Down so the name
  *  matches what the round does to your throws). */
 const AUTHORED = [
-  [1, 'Ten Wasps', 'One gate. Box and throw.'],
+  [1, 'Ten Wasps', 'One gate. Rope a rock.'],
   [2, 'Second Helpings', 'Lancers at range. Swing in.'],
   [3, 'Hot Potato', 'Catch the Dart. Throw it home.'],
   [4, 'Mind the Gap', 'Heavy plate shrugs guns. Throw the rocks.'],

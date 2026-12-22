@@ -32,15 +32,15 @@ test('live prompts follow the physical layout, remapped pad, and phone gestures'
   assert.equal(controlPrompt('telekinesis'), 'LB + X');
   assert.equal(controlPrompt('rope'), 'LT');
   setGamepadPromptBindings({ ...GAMEPAD_DEFAULT_BINDINGS, telekinesis: ['r1+action'], fire: ['l2'] });
-  assert.equal(swarmLessonLine(state, swarmRoundLesson(1), 'lines', 'gamepad'), 'RB + X — box them.');
-  assert.match(swarmLessonLine(state, swarmRoundLesson(1), 'then', 'gamepad'), /^Hold LT, aim, let go/);
+  assert.equal(swarmLessonLine(state, swarmRoundLesson(2), 'lines', 'gamepad'), 'RB + X — box them.');
+  assert.match(swarmLessonLine(state, swarmRoundLesson(2), 'then', 'gamepad'), /^Hold LT, aim, let go/);
   assert.match(controlPrompt('combat'), /LT fire/);
   setPromptDevice('touch');
   for (const action of ['telekinesis','tether','cycleTarget','cycleObject','throw','fire','boost','brake','chart','pause']) {
     const touch = controlPrompt(action);
     assert.ok(touch && !/\b(?:RMB|LMB|Esc|Shift|Tab|LB|RT|LT)\b/.test(touch), action);
   }
-  assert.equal(swarmLessonLine(state, swarmRoundLesson(1), 'then', 'touch'), 'Drag Fire — throw.');
+  assert.equal(swarmLessonLine(state, swarmRoundLesson(2), 'then', 'touch'), 'Drag Fire — throw.');
 });
 
 test('the live flight bar and open hand follow a change of hands without replacing the focused card', t => {

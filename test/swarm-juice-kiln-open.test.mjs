@@ -72,7 +72,7 @@ test('round one saves Kiln’s line for the clear while keeping the ladder quest
   const banner = swarmSlamBanner({ wave: 1, arenaId: 'helios_core' });
   assert.equal(banner.kiln, null);
   assert.equal(banner.sub, swarmRoundAnswer(1, 'helios_core').question);
-  assert.equal(banner.answer.verb, 'telekinesis');
+  assert.equal(banner.answer.verb, 'rope');
   assert.equal(swarmSlamBanner({ wave: 2, arenaId: 'helios_core' }).kiln, null,
     'a later ladder card stays the question and its key');
 });

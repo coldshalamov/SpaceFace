@@ -170,8 +170,8 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'wasp_swarmer', count: 7 }], entrance: { gateIndex: 0, atTick: 0, afterOpeningBeat: true }, formation: 'river' },
     ],
   }, null, {
-    answerVerb: 'telekinesis',
-    question: 'Ten Wasps through one gate. Box them and throw them into each other.',
+    answerVerb: 'rope',
+    question: 'Rope a rock, swing it.',
   }),
   recipeRound(2, [W('wasp_swarmer', 10)], {
     // Wasps close in front and rear (4 + 4 = 8 authored) while two Lancers hold at standoff and snipe.

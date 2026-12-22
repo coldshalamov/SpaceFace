@@ -71,18 +71,17 @@ function lesson(row) {
 }
 
 export const SWARM_ROUND_LESSONS = Object.freeze({
-  // Ten Wasps: nothing until three sit inside one box, then the box, then (time stopped) the throw.
-  1: lesson({ id: 'tk', verb: 'tk', subject: 'waspPack', action: 'telekinesis', touchWord: 'Telekinesis',
-    lines: { kbm: 'Hold {key} — box them.', gamepad: '{key} — box them.', touch: 'Tap {key} — box them.' },
-    stage: 'tkHeld',
-    then: { kbm: 'Drag {fire} — throw.', gamepad: 'Hold {fire}, aim, let go — throw.', touch: 'Drag {fire} — throw.' },
-    done: 'tkThrow' }),
-  // Second Helpings: the Lancers kite, and the launch is how you reach them.
-  2: lesson({ id: 'rope', verb: 'rope', subject: 'ropeRock', action: 'tether', touchWord: 'Rope',
+  1: lesson({ id: 'rope', verb: 'rope', subject: 'ropeRock', action: 'tether', touchWord: 'Rope',
     lines: { kbm: '{key} — swing.', touch: 'Tap {key} — swing.' },
     stage: 'lineLoaded',
     then: { kbm: '{key} again — launch.', touch: 'Tap {key} again — launch.' },
     done: 'ropeLaunch' }),
+  // Second Helpings: wait for three Wasps inside one box, then teach the throw.
+  2: lesson({ id: 'tk', verb: 'tk', subject: 'waspPack', action: 'telekinesis', touchWord: 'Telekinesis',
+    lines: { kbm: 'Hold {key} — box them.', gamepad: '{key} — box them.', touch: 'Tap {key} — box them.' },
+    stage: 'tkHeld',
+    then: { kbm: 'Drag {fire} — throw.', gamepad: 'Hold {fire}, aim, let go — throw.', touch: 'Drag {fire} — throw.' },
+    done: 'tkThrow' }),
   3: lesson({ id: 'dart', verb: 'throw', subject: 'dart', action: 'telekinesis', touchWord: 'Telekinesis',
     lines: { kbm: '{key} · Box the Dart. Throw it home.' },
     done: 'tkThrow' }),

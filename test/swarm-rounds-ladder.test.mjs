@@ -50,7 +50,7 @@ import {
 // Rope plus the fly-to: the same 300 WU pocket the opening-throwable guarantee is written in.
 const ROPE_REACH_WU = OPENING_POCKET_FLY_WU;
 const ROUNDS = [1, 2, 3, 4, 5];
-const ROUND_VERBS = ['telekinesis', 'rope', 'throw', 'throw'];
+const ROUND_VERBS = ['rope', 'rope', 'throw', 'throw'];
 const NEW_KIND_BY_ROUND = { 1: ['wasp_swarmer'], 2: ['lancer_sniper'], 3: ['detonator_dart'], 4: ['bruiser_brawler'], 5: [] };
 
 test('Foundry from launch through the Maw to round six uses the earned hand, real hits and one bank', t => {
@@ -286,7 +286,7 @@ test('the teaching ladder runs through round twelve, past the first boss', () =>
   assert.equal(SWARM_TEACHING_LADDER_ROUNDS, 12);
 });
 
-test('rounds 1-4 answer with box, Rope, then two throws (a Dart home, a rock into plate); round 5 teaches nothing new', () => {
+test('rounds 1-4 answer with the Rope, the Rope, then two throws (a Dart home, a rock into plate); round 5 teaches nothing new', () => {
   const verbs = ROUNDS.slice(0, 4).map((r) => SWARM_COURSE_CAST[r - 1].answerVerb);
   assert.deepEqual(verbs, ROUND_VERBS);
   const seen = new Set(ROUNDS.slice(0, 4).flatMap((r) => swarmCastIdsFor(r)));

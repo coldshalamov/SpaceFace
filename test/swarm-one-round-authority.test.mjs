@@ -17,7 +17,7 @@ import { SURVIVAL_ANSWER_VERBS } from '../src/data/survivalWaves.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 
 const OPEN_ARENA = 'the_hive';
-const EXPECTED_VERBS = ['telekinesis', 'rope', 'throw', 'throw', 'throw'];
+const EXPECTED_VERBS = ['rope', 'rope', 'throw', 'throw', 'throw'];
 
 // ------------------------------------------------------------- harness: one round boot ----
 
@@ -162,8 +162,8 @@ test('rounds 1-5: the plan fields every kind the question names, in both arenas'
           `${arenaId} r${wave} fields ${minimum} ${enemyId} (got ${counts.get(enemyId) || 0})`);
       }
       if (wave === 1) {
-        assert.equal(counts.get('wasp_swarmer'), 10, 'round 1 fields ten Wasps, and the question says Ten');
-        assert.ok(/Ten/.test(swarmCourseFor(1, arenaId).question), 'round 1 question says Ten, not six');
+        assert.equal(counts.get('wasp_swarmer'), 10, 'round 1 fields ten Wasps, and its name says Ten');
+        assert.ok(/Ten/.test(swarmCourseFor(1, arenaId).name), 'the round plate says Ten, so the question under it need not repeat it');
       }
       if (wave === 5) {
         assert.equal(plan.boss || (plan.swarm && plan.swarm.boss) != null || true, true, 'round 5 is the boss round');
@@ -365,14 +365,13 @@ test('round 2 reinforcement stream holds no Lancer: only the two authored Lancer
   assert.equal(authored, 2, 'the authored cast holds exactly two Lancers');
 });
 
-test('the round lesson agrees with the course verb for rounds 1-4, in the Foundry and an open arena', async () => {
+test('the round 1 lesson is the round\'s answer; later rounds teach a tool and ask their own question', async () => {
   const { swarmRoundLesson } = await import('../src/data/swarmTeaching.js');
-  // The lesson names the control; the course names the answer. Rounds 3 and 4 box and throw.
-  const lessonVerbToCourse = { tk: 'telekinesis', rope: 'rope', throw: 'throw' };
+  const { SWARM_TOOL_ROUNDS } = await import('../src/data/pilotRecord.js');
+  assert.equal(swarmRoundLesson(SWARM_TOOL_ROUNDS.tk).verb, 'tk', 'Telekinesis is taught in the round it arrives');
+  assert.equal(swarmRoundLesson(5), null, 'the boss round is Kiln only');
   for (const arenaId of [FOUNDRY_ARENA_ID, OPEN_ARENA]) {
-    for (let w = 1; w <= 4; w++) {
-      assert.equal(lessonVerbToCourse[swarmRoundLesson(w).verb], swarmCourseFor(w, arenaId).answerVerb, `round ${w} in ${arenaId}`);
-    }
-    assert.equal(swarmRoundLesson(5), null, 'the boss round is Kiln only');
+    assert.equal(swarmRoundLesson(1).verb, 'rope');
+    assert.equal(swarmCourseFor(1, arenaId).answerVerb, 'rope', `round 1 in ${arenaId}`);
   }
 });
