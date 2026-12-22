@@ -339,8 +339,8 @@ function makeFold(root, scene) {
   const rim = layer('SF_HullFold');
   const bend = layer('SF_HullRefraction', true, { ...rim.material.uniforms, uResolution: { value: null } });
   const preview = layer('SF_BlinkPreview');
-  const echoes = Array.from({ length: 3 }, () => layer('SF_HullEcho'));
-  return { root, rim, bend, preview, echoes, cursor: 0, last: null,
+  const echoes = Array.from({ length: 1 }, () => layer('SF_HullEcho'));
+  return { root, rim, bend, preview, echoes,
     dispose() {
       for (const mesh of [rim, bend, preview, ...echoes]) {
         mesh.removeFromParent();
@@ -774,7 +774,6 @@ export function createPhaseBlinkPresentation() {
   let owner = null, generation, epoch, run;
   let held = false, entered = 0, released = -Infinity, releaseFold = 0;
   let damage = null, dropped = null, spool = null;
-  let lastScale = 1;
 
   function reset() {
     clearResidue();
@@ -783,37 +782,28 @@ export function createPhaseBlinkPresentation() {
     clockPrev = owner = damage = dropped = spool = null;
     entered = 0;
     released = -Infinity;
-    lastScale = 1;
     fold?.dispose();
     fold = sampledHull = null;
   }
 
-  function recordPose(pos, rot, now, y, force = false) {
+  // One after-image, where a Blink left from. A second Blink moves it.
+  function recordPose(pos, rot, now, y) {
     if (!fold || !Number.isFinite(pos?.x) || !Number.isFinite(pos.z)) return;
-    const last = fold.last;
-    if (last && Math.hypot(last.x-pos.x, last.z-pos.z) < Math.max(2, (owner.radius || 5)*.8)) {
-      if (!force) return;
-      fold.cursor = (fold.cursor + fold.echoes.length-1) % fold.echoes.length;
-    }
-    const echo = fold.echoes[fold.cursor];
-    fold.cursor = (fold.cursor+1) % fold.echoes.length;
+    const echo = fold.echoes[0];
     echo.x = pos.x;
     echo.z = pos.z;
     echo.y = y;
     echo.rot = rot || 0;
     echo.born = now;
-    fold.last = echo;
   }
 
   function presentFold(state, mesh, toLocal, flags, now, aiming, aim, commit, anchor) {
     const cloak = !!(state.massline2?.cloak?.active || owner.data?.cloak?.active);
-    const scale = state.timeScale > 0 ? state.timeScale : lastScale;
-    const slow = !!state.massline2?.bulletTime?.active || scale !== 1;
-    const active = cloak || slow || aiming;
+    // Only the cloak and a Blink aim wear the shell. Slow time leaves the pilot one solid hull.
+    const active = cloak || aiming;
     const failed = wasAiming && !aiming && !commit;
     const exiting = held && !active;
-    if (active && (!held || scale !== lastScale || (aiming && !wasAiming))) entered = now;
-    lastScale = scale;
+    if (active && (!held || (aiming && !wasAiming))) entered = now;
     if (!fold && (active || commit) && sampledHull !== mesh) {
       fold = makeFold(mesh, scene);
       if (fold) sampledHull = mesh;
@@ -844,7 +834,8 @@ export function createPhaseBlinkPresentation() {
       u.uFold.value = flags.motionReduce ? 0 : closing ? releaseFold
         : aiming ? .2 + .8*clamp01(aim.charge) : .12 + .88*progress;
       u.uBreak.value = closing ? exit*1.55 : -1;
-      u.uFade.value = closing ? 1-smoothstep(.65,1,exit) : .92-.27*progress;
+      // A thin skin: the live hull reads through it. The Blink landing ghost keeps its own fade.
+      u.uFade.value = (closing ? 1-smoothstep(.65,1,exit) : .92-.27*progress) * .35;
       u.uPeak.value = flags.flashReduce ? .52 : 1;
       rim.position.set(anchor.x, anchor.y, anchor.z);
       rim.quaternion.copy(mesh.quaternion);
@@ -858,12 +849,7 @@ export function createPhaseBlinkPresentation() {
       bend.quaternion.copy(rim.quaternion);
       bend.scale.copy(rim.scale);
       presentHullRefraction(state.render?.scene ?? scene, bend, rim.visible && !flags.motionReduce);
-      if (!flags.motionReduce) {
-        if (commit) recordPose(commit.from, commit.rot, now, anchor.y, true);
-        else if ((slow || cloak) && !aiming && !failed && clockPrev !== fold.last?.born) {
-          recordPose(owner.pos, owner.rot, now, anchor.y);
-        }
-      }
+      if (commit && !flags.motionReduce) recordPose(commit.from, commit.rot, now, anchor.y);
     }
     held = active;
     damage = dropped = spool = null;
@@ -874,7 +860,6 @@ export function createPhaseBlinkPresentation() {
     if (flags.motionReduce || !(age >= 0 && age < .38)) {
       echo.visible = false;
       echo.born = undefined;
-      if (fold.last === echo) fold.last = null;
       return;
     }
     const at = place(toLocal, echo.x, echo.z, localA);
@@ -958,8 +943,7 @@ export function createPhaseBlinkPresentation() {
       const aim = player._phaseBlink ?? player.phaseBlink;
       let committed = null;
       const needsAnchor = queue.length || held || drain.alive || fold?.rim.visible
-        || aim?.aiming || aim?.active || state.massline2?.cloak?.active || player.data?.cloak?.active
-        || state.massline2?.bulletTime?.active || (state.timeScale > 0 && state.timeScale !== 1);
+        || aim?.aiming || aim?.active || state.massline2?.cloak?.active || player.data?.cloak?.active;
       const anchor = needsAnchor ? meshAnchor(playerMesh) : null;
       const y = anchor?.y ?? 0;
       for (const ev of queue) {
