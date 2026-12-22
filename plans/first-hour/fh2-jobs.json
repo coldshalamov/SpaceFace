@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"launch-binding-turns","scope":"foundation","direction":"Launch spends its time making things ready, not queueing to.","parts":["LOAD-BINDINGS-BY-TIME"]},
     {"id":"director-1221-followups","scope":"foundation","direction":"What the night landings left outside their own files: sound levels and sight under the presses.","parts":["FX-SYNTH-GAIN-ONCE","FX-SPOKEN-AND-HULL-LEVELS","FX-PRESS-SHOP-SIGHT"]},
     {"id":"hit4-bench-sells","scope":"foundation","direction":"One stop after round ten, and it has everything the old shop had.","parts":["PLAY-BENCH-SELLS-SHIPS"]},
     {"id":"hit4-second-try","scope":"foundation","direction":"A new pilot who gets stuck is told one thing, once.","parts":["PLAY-ROPE-SECOND-TRY"]},
@@ -39323,7 +39324,8 @@
   "check": "Run test/survival-upgrade-hold-release.test.mjs and test/opening-loading-entry-lifetime.test.mjs through own-tree. Verify the opening hold is released once by the current requirement and a timed-out or replaced session cannot unhide a late hull.",
   "dependsOn": [
     "LOAD-16",
-    "LOAD-18"
+    "LOAD-18",
+    "LOAD-BINDINGS-BY-TIME"
   ],
   "parallelSafe": true,
   "firmness": "direct",
@@ -40791,7 +40793,8 @@
   "check": "Run test/adventure-sector-residency.test.mjs and test/asset-residency-sector-claims.test.mjs and test/sector-cast-manifest.test.mjs through own-tree. Start a crossing, divert it and then successfully jump with a tow and changed gear. Only the changed resources re-enter work, the old view remains usable on failure, and both endpoints stay visible.",
   "dependsOn": [
     "LOAD-11",
-    "LOAD-16"
+    "LOAD-16",
+    "LOAD-BINDINGS-BY-TIME"
   ],
   "parallelSafe": true,
   "firmness": "vision",
@@ -41362,7 +41365,8 @@
   "check": "Run test/flight-submission.test.mjs and test/foundry-tap-preparation.test.mjs and test/bloom-unready-draw-guard.test.mjs through own-tree. Verify ordinary draws, a changed program and a reused Tap. A newly pending program stays protected and a committed binding cannot re-enter link polling.",
   "dependsOn": [
     "LOAD-23",
-    "DRAW-26"
+    "DRAW-26",
+    "LOAD-BINDINGS-BY-TIME"
   ],
   "parallelSafe": true,
   "firmness": "direct",
@@ -83075,7 +83079,8 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "DRAW-10-STOP"
+        "DRAW-10-STOP",
+        "LOAD-BINDINGS-BY-TIME"
       ],
       "files": [
         "src/render/load/warmPaths.js",
@@ -87230,7 +87235,8 @@
       "serialOn": [],
       "dependsOn": [
         "CONTENT-ROUNDS-FOUNDRY-NEW-ROWS",
-        "PLAY-BEAT-MY-SENTENCE"
+        "PLAY-BEAT-MY-SENTENCE",
+        "LOAD-BINDINGS-BY-TIME"
       ],
       "files": [
         "src/data/swarmDeal.js",
@@ -90119,7 +90125,8 @@
       "serialOn": [],
       "dependsOn": [
         "LOAD-TABLE-HOLES",
-        "GATE-ROOM-BUDGET-LIVE"
+        "GATE-ROOM-BUDGET-LIVE",
+        "LOAD-BINDINGS-BY-TIME"
       ],
       "files": [
         "src/render/precompile.js",
@@ -94575,6 +94582,45 @@
         "Director 21 Dec, from the landing reports of FX-MIX-LEVELS and STRUCT-LAND-FOUNDRY."
       ],
       "outcome": "A press over your head never hides the ship about to hit you, and each shop glows like the start press does."
+    },
+    {
+      "id": "LOAD-BINDINGS-BY-TIME",
+      "board": "engine",
+      "title": "A shader that already exists no longer queues for a graphics turn",
+      "domain": "LOAD",
+      "lane": "load",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 16,
+      "seat": "astra-high",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/pipelineReadiness.js",
+        "src/render/flightCook.js",
+        "test/render-pipelines-slice-pacing.test.mjs"
+      ],
+      "tests": [
+        "test/render-pipelines-slice-pacing.test.mjs",
+        "test/urgent-serial-pipeline-admission.test.mjs",
+        "test/post-opening-pipeline-admission.test.mjs",
+        "test/flight-start-residency-program.test.mjs"
+      ],
+      "player": "Press Swarm straight away and the loading bar spends less time queueing ships whose shaders are already made.",
+      "design": "WHY. 21 December flight (.devshots/play-route/dir-2door-e22cc5d1d3, cook.programTable): 1,200 material bindings for 66 programs took 174 graphics turns, 2.4 s of issue before the wait for the links. Each program is already linked once. What repeats is the turn: issueTargetPrograms (src/render/pipelineReadiness.js) charges one GPU unit for every binding, whether or not it links anything, so a binding that only reuses a program waits for one of eight places, and every turn pays its own timer task and one walk of the scene for its lights. 2.4 s is the ceiling of this job, not the promise.\n1. issueTargetPrograms, the native path that has draws: delete the loop that counts a slice before compiling. Read limit = deviceBudgetRemaining(turn) once; 0 returns false as now. Build the chunk so that its traverse(visit) walks the draws from `first` and decides after each visit whether to go on. linked = renderer.info.programs.length now, minus its length before the call. Stop before the next draw when linked > 0 and linked + cost(next) > limit (cost as now: 2 for a transparent double side drawn in two passes, else 1), or when bindSliceMs of wall time (ledgerNow) has passed since the call began. Always visit at least one. After compile: turn.queries += Math.max(1, linked), and `first` is the index reached. Draw order does not change and every draw is issued exactly once. traverseVisible stays as it is. The non-native path does not change.\n2. prepareFlightPrograms takes bindSliceMs, default 2 (the bound the device queue has today), and passes it to every issueTargetPrograms call it makes, recovery included. compileScenePipelinesForRenderTarget keeps the default. precompileFlightTable is not touched: every recipe there is a real link.\n3. src/render/flightCook.js, `run`: pass bindSliceMs: 6 when state.mode is \"loading\" or \"menu\". Flight keeps the default, so no frame in flight gets a longer slice.\n4. Same file: issueTurns, issueMs and linkWaitMs in the cook.programTable row are added up over every batch that prepareOpeningDrawBatches runs. Today only the first batch is reported while compileMs adds them all.\nNo new queue, no change under vendor/, and no grouping of materials by program in our own code: Three already shares a program by its cache key, and every material still needs its own uniforms bound.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/pipelineReadiness.js,src/render/flightCook.js,test/render-pipelines-slice-pacing.test.mjs -- node --test test/render-pipelines-slice-pacing.test.mjs test/urgent-serial-pipeline-admission.test.mjs test/post-opening-pipeline-admission.test.mjs test/flight-start-residency-program.test.mjs test/flight-program-table.test.mjs\nNew cases in render-pipelines-slice-pacing, through the real prepareFlightPrograms and device queue. The stand-in compile adds a program to info.programs inside its traverse, at the draw that first needs it. (a) 200 bindings that share 3 programs, with performance.now held still, issue in one turn (today 25). (b) 40 bindings with 40 programs never link more than eight in a turn and issue each binding once, in order; the old \"five eight-unit turns\" case is rewritten to this rule. (c) With a clock that adds 1 ms a binding, a turn ends after 2 bindings by default and after 6 with bindSliceMs 6. The lead reads issueTurns and issueMs on the next batch flight; a small gain is written down and does not hold the row.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:LOAD-BINDINGS-BY-TIME"
+      ],
+      "leadNotes": [
+        "GPT-6.3 Astra performance review checked against the code, 21 December 2026. Of its five constructions only the issue-turn charge inside the first held; the others are already built, already owned by an open row, barred by R27 or too small to pay for."
+      ],
+      "outcome": "Press Swarm straight away and the loading bar spends less time queueing ships whose shaders are already made."
     }
   ]
 }
