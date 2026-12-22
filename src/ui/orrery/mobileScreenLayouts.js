@@ -1142,18 +1142,15 @@ ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-foot .con-back.sf-back.k-
   ${P}.con-achievements > .k-foot.con-foot { grid-area:foot !important; flex-wrap:wrap !important; row-gap:2px !important; column-gap:14px !important; }
   ${P}.con-achievements .k-hang.con-filters { margin:0 !important; }
 }
-/* Swarm door on a short landscape phone: Back is pinned in the column's top right (44px, always on screen), the
-   Enter keycap goes (a phone has no Enter), and the ship stage gives up height so the setup pickers sit above the
-   Launch band instead of under it. The More and Resume keys keep their place at the column's foot. */
-@media (orientation:landscape) and (max-height:520px) {
+/* The Swarm door's touch flag keeps the ship inline at every landscape height. */
+@media (orientation:landscape) {
   ${D} > .sf-play .sf-play__alt { display:contents !important; }
   ${D} > .sf-play .sf-play__back { order:-3 !important; position:sticky !important; top:6px !important; z-index:6 !important;
     align-self:flex-end !important; margin:0 0 -44px auto !important; min-height:44px !important; min-width:88px !important;
     background:rgb(12 12 13 / .96) !important; }
   ${D} > .sf-play .sf-play__quiet { min-height:44px !important; margin-top:8px !important; }
   ${D} > .sf-play .sf-play__key { display:none !important; }
-  ${D} > .sf-play .sf-play__pitch { display:none !important; }
-  ${D} > .sf-play .sf-play-ship.is-inline .sf-play-ship__yard { height:150px !important; }
+  ${D} > .sf-play .sf-play__pitch { display:block !important; }
 }
 /* Save / Load on a short landscape phone: Export, Import and Back are pinned in the header, top right (44px keys),
    and the slot's own Load / Save here / Delete row sits at the top of its card, above the facts, never below the fold. */

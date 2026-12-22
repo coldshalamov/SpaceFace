@@ -734,8 +734,7 @@ export const GHOST_CARD = Object.freeze({
 });
 
 /** What a run is, in the front's own words (04_SWARM.md §1-2). */
-export const SWARM_FRONT_PITCH = 'Thirty rounds, a boss every fifth. Start with your chosen gun, other mounts empty, and 0 Scrap. '
-  + 'Kills fund equipment; level up to shape your build.';
+export const SWARM_FRONT_PITCH = 'Thirty rounds. One Rope. No refunds.';
 
 /** The ship's weight in one line: what the Line does in a light hull and in a heavy one. */
 export function swarmHullLine(ship) {

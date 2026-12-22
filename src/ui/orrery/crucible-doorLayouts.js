@@ -51,8 +51,29 @@ const FOOT = 'html body #screens .k-screen.orr-crucible:is(.sf-crucible-door, .s
 // door stands down; More hands the whole screen back to the setup composition above.
 // Type: Archivo (display) for the title only; Instrument Sans for every label, value and button;
 // Spline Sans Mono only inside the key caps. Spacing on a 4 px grid; picks pad 12/16.
-const PV = 'html body #screens > .k-screen.sf-crucible-door.sf-crucible-door';
+const doorView = root => `${root} body #screens > .k-screen.sf-crucible-door.sf-crucible-door`;
+const PV = doorView('html');
 const PF = `${PV}[data-door-view="play"] > .sf-play`;
+const touchFront = `${doorView('html:where([data-sf-mobile="1"])')}[data-door-view="play"] > .sf-play`;
+// The touch deck keeps the ship inline at every height. Only the separate desktop stage
+// uses a height cutoff. Reserve the Launch band outside the scrollable column in both.
+const landscapePanel = front => `
+  ${front} .sf-play__panel { justify-content:flex-start !important; padding-top:14px; padding-bottom:14px;
+    bottom:calc(62px + env(safe-area-inset-bottom, 0px)); }
+  ${front}::after { content:""; position:absolute; left:0; bottom:0; width:var(--sf-play-panel-width); box-sizing:border-box;
+    height:calc(62px + env(safe-area-inset-bottom, 0px)); background:#0c0c0d; border-right:1px solid rgb(255 255 255 / .1); }
+  ${front} .sf-play__panel .sf-play__go { position:fixed; z-index:1; margin:0;
+    left:calc(16px + env(safe-area-inset-left, 0px)); bottom:calc(9px + env(safe-area-inset-bottom, 0px));
+    width:calc(var(--sf-play-panel-width) - 32px - env(safe-area-inset-left, 0px)); }
+  ${front} .sf-play__kicker { margin:0; }
+  ${front} .sf-play__title { font-size:34px; line-height:1.05; }
+  ${front} :is(.sf-play__kicker, .sf-play__title) { order:-2; }
+  ${front} .sf-play-ship.is-inline { order:-1; margin:8px 0 6px; }
+  ${front} .sf-play__pitch { margin:0 0 10px; font-size:13px; line-height:1.4; }
+  ${front} .sf-play-ship.is-inline .sf-play-ship__yard { height:150px; }
+  ${front} .sf-play__go { height:44px; }
+  ${front} .sf-play__alt { padding-bottom:14px; }
+`;
 const SWARM_FRONT_CSS = `
 ${PV}.sf-crucible-door.sf-crucible-door.sf-crucible-door[data-door-view="play"][data-door-view] > :not(.sf-play):not(.sf-play) { display:none !important; }
 ${PV}:not([data-door-view="play"]) > .sf-play { display:none !important; }
@@ -310,28 +331,13 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} .sf-play__back { margin-left:auto; }
   ${PF} :is(.sf-play__quiet-sub, .sf-play__key) { display:none; }
 }
-/* a sideways phone (844x390): the panel is a half-width column, not the portrait phone's full-width sheet, and the
-   inline ship stage made it ~880px tall. Centred, it overflowed above the scroll top, where no scroll reaches: the
-   kicker, the Swarm title and its pitch were gone. The column starts at the top and reads tighter.
-   Launch is the door's one action, so it stands on its own footer under the column: the column ends above it and
-   nothing ever scrolls behind the key. (In the column's scroll it sat 540px below a 340px-tall phone.) */
+/* Keep the original short-window desktop footer; touch follows the inline ship at any height. */
 @media (orientation:landscape) and (max-height:500px) {
-  ${PF} .sf-play__panel { justify-content:flex-start !important; padding-top:14px; padding-bottom:14px;
-    bottom:calc(62px + env(safe-area-inset-bottom, 0px)); }
-  ${PF}::after { content:""; position:absolute; left:0; bottom:0; width:var(--sf-play-panel-width); box-sizing:border-box;
-    height:calc(62px + env(safe-area-inset-bottom, 0px)); background:#0c0c0d; border-right:1px solid rgb(255 255 255 / .1); }
-  ${PF} .sf-play__panel .sf-play__go { position:fixed; z-index:1; margin:0;
-    left:calc(16px + env(safe-area-inset-left, 0px)); bottom:calc(9px + env(safe-area-inset-bottom, 0px));
-    width:calc(var(--sf-play-panel-width) - 32px - env(safe-area-inset-left, 0px)); }
-  ${PF} .sf-play__kicker { margin:0; }
-  ${PF} .sf-play__title { font-size:34px; line-height:1.05; }
-  /* the ship and its names come straight under the title; the three-line pitch follows the ship */
-  ${PF} :is(.sf-play__kicker, .sf-play__title) { order:-2; }
-  ${PF} .sf-play-ship.is-inline { order:-1; margin:8px 0 6px; }
-  ${PF} .sf-play__pitch { margin:0 0 10px; font-size:13px; line-height:1.4; }
-  ${PF} .sf-play-ship.is-inline .sf-play-ship__yard { height:150px; }
-  ${PF} .sf-play__go { height:44px; }
-  ${PF} .sf-play__alt { padding-bottom:14px; }
+  ${landscapePanel(PF)}
+}
+@media (orientation:landscape) {
+  ${landscapePanel(touchFront)}
+  ${touchFront} .sf-play__pitch { order:-2; }
 }
 /* a short landscape window (an 844px-wide desktop window at 390px tall): the non-inline ship stage used to
    squeeze its yard and its 260px sheet side by side into the ~390px left beside the panel — names printed on
