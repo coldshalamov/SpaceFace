@@ -240,7 +240,7 @@ export function openingGpuAbortReason(error) {
       || error?.message === LIVE_SECTOR_CONTEXT_LOST) return OPENING_GPU_ABORT_REASONS.device;
   if (error?.code === 'GPU_ALLOCATION_FAILED' || error?.code === 'GPU_OUT_OF_MEMORY'
       || error?.code === 'OUT_OF_MEMORY' || error?.code === 0x0505
-      || error?.code === 'SF_TEXTURE_BUDGET' || error?.name === 'GPUOutOfMemoryError'
+      || error?.name === 'GPUOutOfMemoryError'
       || error?.allocationFailed === true || error?.geometryResidency?.allocationFailed === true
       || /^(?:WebGL[: ]+|GPU )?(?:out of memory|allocation failed|failed to allocate (?:texture|buffer|render target))\b/i.test(error?.message)) {
     return OPENING_GPU_ABORT_REASONS.allocation;

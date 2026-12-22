@@ -8384,6 +8384,11 @@ export function estimateGpuResourceBytes(resource, options = {}) {
 // Count allocations at Three's source/sampler cache, not at the material or
 // package. Aliases share a slot until the last reference is released. A new
 // WebGL context gets its own ledger with the same fixed preset.
+// The limit is the game's own guess for a built-in graphics chip. Passing it
+// reclaims unused stock, is counted and warned once, and never refuses a
+// picture: only the driver's own out-of-memory may end a launch.
+const TEXTURE_RECLAIM_AGAIN_BYTES = 64 * 1024 * 1024;
+
 export function flightTextureBudgetFactory(gpu, preset, reclaim) {
   if (gpu?.tier !== 'integrated' && gpu?.tier !== 'software') return null;
   const limit = (preset === 'high' ? 1024 : preset === 'low' ? 384 : 640) * 1024 * 1024;
@@ -8395,6 +8400,11 @@ export function flightTextureBudgetFactory(gpu, preset, reclaim) {
     const identities = new Map();
     let used = 0;
     let peak = 0;
+    let overBudget = 0;
+    // Reclaim walks every cached package and pictures are still made during a
+    // fight, so after one that was not enough the next waits for the picture
+    // that would take `used` to this.
+    let reclaimAt = 0;
     function chargeUnits(resource, accounting) {
       let total = 0;
       for (const unit of accounting.units) total += Number(unit.bytes) || 0;
@@ -8444,26 +8454,45 @@ export function flightTextureBudgetFactory(gpu, preset, reclaim) {
       else slotUnits.delete(slot);
       used += plan.delta;
       peak = Math.max(peak, used);
+      // Growth is counted from the lowest point since, so a departed sector
+      // does not leave the next walk waiting for the old high mark.
+      reclaimAt = Math.min(reclaimAt, used + TEXTURE_RECLAIM_AGAIN_BYTES);
     }
     function reserve(slot, resource, layout) {
       const options = layout ? { renderTargetMultisampleLayout: layout } : {};
       const units = chargeUnits(resource, resourceMemoryAccounting(resource, options));
       let plan = planSlot(slot, units);
-      if (used + plan.delta > limit) reclaim?.();
-      plan = planSlot(slot, units);
-      if (used + plan.delta > limit) {
-        const error = new Error('GPU texture allocation exceeds the selected graphics preset');
-        error.code = 'SF_TEXTURE_BUDGET';
-        error.bytes = { used, requested: plan.delta, limit };
-        throw error;
+      // A second slot on a picture already charged adds nothing and is never "over".
+      const over = () => plan.delta > 0 && used + plan.delta > limit;
+      let reclaimed = false;
+      // The picture asked for counts: a big one, or a dip and refill, walks before it goes in.
+      if (over() && used + plan.delta >= reclaimAt) {
+        reclaim?.();
+        reclaimed = true;
+        plan = planSlot(slot, units); // reclaim releases slots, so plan again
+      }
+      const past = over();
+      if (past) {
+        overBudget++;
+        if (overBudget === 1) {
+          const mb = (bytes) => (bytes / (1024 * 1024)).toFixed(1);
+          dedupWarn('texture-budget.over', `[render] texture budget passed, picture admitted: ${mb(used)} MB used, ${mb(plan.delta)} MB asked, ${mb(limit)} MB allowed`);
+        }
       }
       applyPlan(slot, units, plan);
+      // Measured with the picture in, so it is not counted as growth a second time.
+      if (reclaimed) reclaimAt = past ? used + TEXTURE_RECLAIM_AGAIN_BYTES : 0;
     }
     function release(slot) {
       if (!slotUnits.has(slot)) return;
       applyPlan(slot, [], planSlot(slot, []));
     }
-    return { reserve, release, get used() { return used; }, get peak() { return peak; }, limit };
+    return {
+      reserve, release, limit,
+      get used() { return used; },
+      get peak() { return peak; },
+      get overBudget() { return overBudget; },
+    };
   };
 }
 

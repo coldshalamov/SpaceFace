@@ -1850,7 +1850,7 @@ test('only device loss and failed allocations can abort the current opening grap
   for (const [stage, result, reason] of [
     ['prepareLiveSectorBeforeFlight', { contextLost: true }, 'device-lost'],
     ['prepareOpeningGpuResources', { geometryResidency: { contextLost: true } }, 'device-lost'],
-    ['prepareOpeningGpuResources', { error: Object.assign(new Error('allocation refused'), { code: 'SF_TEXTURE_BUDGET' }) }, 'allocation-failed'],
+    ['prepareOpeningGpuResources', { error: Object.assign(new Error('allocation refused'), { code: 'GPU_OUT_OF_MEMORY' }) }, 'allocation-failed'],
     ['drainOpeningSubmissionPlan', Object.assign(new Error('driver error'), { code: 0x0505 }), 'allocation-failed'],
     ['prepareRequiredOpeningShipMeshes', Object.assign(new Error('device gone'), { code: 'GPU_CONTEXT_LOST' }), 'device-lost'],
   ]) {
@@ -1861,6 +1861,8 @@ test('only device loss and failed allocations can abort the current opening grap
     await assert.rejects(open(state), error => openingGpuAbortReason(error) === reason, stage);
     assert.equal(openingFirstPictureIsReady(state), false);
   }
+  // Passing the game's own picture budget is not a failed allocation and ends no launch.
+  assert.equal(openingGpuAbortReason({ code: 'SF_TEXTURE_BUDGET' }), null);
   for (const [stage, result] of [
     ['beginOpeningLoadingAdmission', new Error('stale inventory')],
     ['prepareRequiredOpeningShipMeshes', new Error('opening ship roster is unavailable')],
