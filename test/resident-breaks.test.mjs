@@ -8,6 +8,9 @@ import { collectSectorCastSpecs, resolveSectorCastItemLoadSpec, stackCastItems }
 import { levelStackFor } from '../src/render/contentManifest.js';
 import { captureReadyWreck, createVisualFactory, deadenPackagedHulkSteps, hulkExemplarSpecsForShips,
   wreckPackagedFile, wreckVisualExemplarSpecs } from '../src/render/visualFactory.js';
+import { createSimulation } from '../src/core/sim.js';
+import { spawnFracturePieces } from '../src/systems/hullFracture.js';
+import { victimVisualFor } from '../src/systems/aftermathWrecks.js';
 
 const ship = (defId, data = {}) => ({ id: defId, type: 'ship', radius: 18, data: { defId, ...data } });
 
@@ -138,4 +141,80 @@ test('a split hull from the production factory has every lamp out, on its cold l
   await releaseOwnerInstances(cold);
   await releaseOwnerInstances(ready);
   assert.equal(owners.size, 0);
+});
+
+// The seam piece the real split spawns, for an entity id that draws the engine section.
+function seamPieceDrawingTheEngineSection() {
+  for (let filler = 0; filler < 40; filler++) {
+    const { state, helpers } = createSimulation({ seed: 7 });
+    for (let i = 0; i < filler; i++) {
+      helpers.spawnEntity({ type: 'asteroid', pos: { x: 500 + i * 40, z: 500 }, radius: 4, data: {} });
+    }
+    const victim = helpers.spawnEntity({ type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+      mass: 900, radius: 14, flags: {}, data: { defId: 'ship_bastion' } });
+    const note = { victimId: victim.id, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, angVel: 0,
+      mass: 900, radius: 14, closingSpeed: 40 };
+    const split = spawnFracturePieces({ state, helpers, bus: null }, note,
+      { victimVisual: victimVisualFor(victim.data) });
+    const seam = split.pieces.find(piece => piece.data.fracturePiece === 'seam');
+    if (wreckPackagedFile(seam).endsWith('aft_engine_section.glb')) return seam;
+  }
+  assert.fail('no seam piece drew the engine section');
+}
+
+test('a split piece drawing generic debris has its lamps out; plain debris of the same model keeps them', async () => {
+  const piece = seamPieceDrawingTheEngineSection();
+  const file = wreckPackagedFile(piece);
+  const debris = wreckVisualExemplarSpecs().find(spec => wreckPackagedFile(spec) === file);
+  assert.ok(debris, 'the load-time exemplars cover the model the piece draws');
+
+  // Once with the model prewarmed (the ordinary route), once with the piece as its first owner.
+  for (const prewarmed of [true, false]) {
+    const route = prewarmed ? 'prewarmed model' : 'cold load';
+    const owners = new Set();
+    const cache = createReadyPackagedBodyCache({ residency: {
+      retain(key, owner) { owners.add(owner); return true; },
+      releaseOwner(owner) { owners.delete(owner); },
+    } });
+    const factory = createVisualFactory({ readyPackagedBodies: cache });
+    const geometry = new THREE.BoxGeometry();
+    const lamp = new THREE.MeshStandardMaterial({ name: 'Forge_ore_barge_glow_red',
+      emissive: 0xff0a05, emissiveIntensity: 3 });
+    const paint = new THREE.MeshStandardMaterial({ name: 'Forge_ore_barge_gunmetal', color: 0x667788 });
+    const bloom = new THREE.MeshBasicMaterial({ name: 'Material_Nav_Bloom', blending: THREE.AdditiveBlending });
+    const primitives = [lamp, paint, bloom].map(material => ({ geometry, material }));
+    const load = async root => {
+      new THREE.Scene().add(root);
+      assert.equal(await root.userData.requestAuthoredUpgrade({}, root.parent, {
+        loadAuthoredPart: async () => ({ assetId: 'generic-debris', residency: { key: 'generic-debris' }, primitives }),
+        prepareAuthoredPipelines: async () => ({ ok: true }),
+        prepareAuthoredGpuResidency: async () => ({ ok: true }),
+      }), true);
+      return root;
+    };
+    const read = root => {
+      const seen = { lamp: null, bloom: null };
+      root.userData.hull.traverse(node => {
+        if (!node.isMesh) return;
+        if (node.material.blending === THREE.AdditiveBlending) seen.bloom = node.visible;
+        else if (node.material.emissive.getHex() !== 0) seen.lamp = node.material.emissiveIntensity;
+      });
+      return seen;
+    };
+    const built = [];
+    if (prewarmed) built.push(await load(factory.build(debris)));
+    let split = factory.build(piece);
+    assert.equal(split.userData.authoredAssetState === 'authored', prewarmed, `${route}: route taken`);
+    if (!prewarmed) await load(split);
+    built.push(split);
+    assert.deepEqual(read(split), { lamp: 0, bloom: false }, `${route}: every lamp on the piece is out`);
+    const whole = factory.build(debris);
+    assert.equal(whole.userData.authoredAssetState, 'authored');
+    built.push(whole);
+    assert.deepEqual(read(whole), { lamp: 3, bloom: true }, `${route}: the shared model is left as authored`);
+    assert.equal(lamp.emissiveIntensity, 3, `${route}: the decoded material is not written to`);
+    cache.clear();
+    for (const root of built) await releaseOwnerInstances(root);
+    assert.equal(owners.size, 0);
+  }
 });

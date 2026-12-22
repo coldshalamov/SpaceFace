@@ -5666,6 +5666,30 @@ export function weatherWreckPaintMaterial(material) {
   return true;
 }
 
+// A split piece with no fragment model of its own draws generic debris, which is authored with its
+// lamps lit. It is still a dead ship. Only this body changes, and only in emissive strength and
+// visibility, so it keeps the prewarmed template and the programs already linked for it.
+function snuffSplitPieceLamps(body, privateCopy = null) {
+  const snuffed = new Map();
+  const snuff = (material) => {
+    if (!material?.emissive || material.emissive.getHex() === 0 || !(material.emissiveIntensity > 0)) return material;
+    let dark = snuffed.get(material);
+    if (!dark) {
+      dark = privateCopy ? privateCopy(material) : material;
+      dark.emissiveIntensity = 0;
+      snuffed.set(material, dark);
+    }
+    return dark;
+  };
+  body.traverse((node) => {
+    if (!node.isMesh) return;
+    const many = Array.isArray(node.material);
+    const mats = many ? node.material : [node.material];
+    if (mats.every((m) => m?.blending === THREE.AdditiveBlending)) node.visible = false;
+    else node.material = many ? mats.map(snuff) : snuff(node.material);
+  });
+}
+
 function prepareBreak(root, motionBank) {
   const wrapper = new THREE.Group();
   wrapper.add(root);
@@ -5702,6 +5726,7 @@ function readyPackagedWreck(cache, relativeFile, entity) {
   applyFractureStripe(ready.materials, entity);
   const { wrapper: root, controller } = ready.prepared;
   const packaged = ready.root;
+  if (entity.data?.fracturePiece && !key.endsWith('|dead')) snuffSplitPieceLamps(packaged);
   const identity = interactionProfileForEntity(entity);
   root.userData.kind = 'wreck';
   root.userData.interactionKind = identity.kind;
@@ -6151,6 +6176,13 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
             return copy;
           });
         }
+      }
+      if (entity?.data?.fracturePiece && !deadHulk) {
+        snuffSplitPieceLamps(packaged, mat => {
+          const copy = cloneMaterialPreservingShaderHooks(mat);
+          copy.userData.spacefaceSharedAsset = false;
+          return copy;
+        });
       }
       notePacedFrameSpend(legNow() - legStarted);
       return true;
