@@ -252,7 +252,10 @@ export function stepYardWinches(host, state, dt) {
     }
     const machine = site.machines.find(m => m.defId === 'sm_winch');
     const rt = host._runtime(site);
-    if (!machine || !(rt.compRatio[rt.powerCompByMachine[machine.id]] > 0)) {
+    // A raided Winch is off like an unpowered one: drop the load and haul nothing
+    // until the shutdown runs out (asteroidSites only gates the production loop).
+    if (!machine || Number(machine.raidDownUntil) > (state.simTime || 0)
+      || !(rt.compRatio[rt.powerCompByMachine[machine.id]] > 0)) {
       releaseLoads(host, rig);
       continue;
     }

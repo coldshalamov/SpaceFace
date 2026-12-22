@@ -2,6 +2,7 @@ import { builderAdjacencyMult, builderBonusDroneSlots, builderMachineLock, build
 import { asteroidSiteReadMethods } from './asteroidSiteReadModel.js';
 import { ensureWinchHook, removeWinchHook, resetYardWinches, stepYardWinches, winchStatus } from './yardWinch.js';
 import { addSlag, initYardSlag, sayStall, stepYardSlag } from './yardSlag.js';
+import { applyYardRaidLoss } from './yardRaid.js';
 export { getAsteroidSiteFromState, findAsteroidSiteFromState, projectAsteroidSiteFromState, canInstallAsteroidSiteFromState, canPackFillAsteroidSiteFromState } from './asteroidSiteReadModel.js';
 import { readOrchardSaveSection } from '../data/anvilOrchard.js';
 import { validateCeresWorkfleetOperation, ceresWorkfleetContactRetained, CERES_WORKFLEET_REQUEST_STREAM, CERES_WORKFLEET_JOB_ID } from './ceresWorkfleet.js';
@@ -448,6 +449,14 @@ function normalizeSiteMachines(site) {
     // Stored heat rides the machine record (the thermal tick persists it there). An old save
     // predates the field and reads as cold; a corrupt one fails cold too — never NaN/negative.
     m.storedHeat = Math.max(0, finiteNumber(m.storedHeat, 0));
+    // A raid-switched-off machine rides the record until its sim-time ran out; the tick
+    // clears the key and says so. An old save predates it; a corrupt one drops it —
+    // never a written 0, which would move the sim hash.
+    if ('raidDownUntil' in m) {
+      const downUntil = Number(m.raidDownUntil);
+      if (Number.isFinite(downUntil) && downUntil > 0) m.raidDownUntil = downUntil;
+      else delete m.raidDownUntil;
+    }
     // Slag pucks on the Smelter apron (and the sub-batch carry toward the next) ride the
     // machine record too. An old save predates both keys and reads as an empty apron;
     // a corrupt one drops the key — never a written 0, which would move the sim hash.
@@ -927,6 +936,7 @@ export const asteroidSites = {
       if (result) this.bus.emit('siteEvidence:result', { siteId: request.siteId, ...result });
     });
     initYardSlag(this);
+    this.bus.on('yard:raidLost', (p) => applyYardRaidLoss(this, this.state, p || {}));
     for (const event of ['save:restoring', 'game:new', 'game:load', 'sector:exit', 'game:exitToMenu']) {
       this.bus.on(event, () => invalidateWarmHeatOffer(this.state));
     }
@@ -3210,6 +3220,9 @@ export const asteroidSites = {
           const m = src.machines.find((x) => x.id === mid);
           const def = m && SITE_MACHINE_BY_ID.get(m.defId);
           if (!def) continue;
+          // A raid-switched-off machine neither generates surplus for export nor
+          // eats into it (strict >: equality is back on, as in the power pass).
+          if (Number(m.raidDownUntil) > (state.simTime || 0)) continue;
           const cap = machineCapability(def, srcRt.geo[m.id], m.mode);
           gen += cap.powerGen;
           draw += cap.powerDraw * (1 - (empMods.powerDrawDiscount || 0));
@@ -3548,6 +3561,7 @@ export const asteroidSites = {
       powerCompByMachine: rt.powerCompByMachine,
       empireDoctrines: empire.doctrines,
       weather,
+      simTime: state.simTime || 0,
     });
 
     // --- Power: per component, gen vs demand → one legible ratio (brief §2). ---
@@ -3578,6 +3592,10 @@ export const asteroidSites = {
         const m = site.machines.find((x) => x.id === mid);
         const def = m && SITE_MACHINE_BY_ID.get(m.defId);
         if (!def) continue;
+        // A raid-switched-off machine neither draws nor generates until its
+        // sim-time runs out (strict >: equality is back on, as in the
+        // production-loop gate below).
+        if (Number(m.raidDownUntil) > (state.simTime || 0)) continue;
         const cap = machineCapability(def, rt.geo[m.id], m.mode);
         const drawMult = preSynergies.machineModifiers[m.id]?.powerDrawMult ?? 1;
         gen += cap.powerGen;
@@ -3627,6 +3645,7 @@ export const asteroidSites = {
       powerCompByMachine: rt.powerCompByMachine,
       empireDoctrines: empire.doctrines,
       weather,
+      simTime: state.simTime || 0,
     });
     rt.synergies = synergies;
     // Good neighbours: every rock of another trade on a line with this one lifts what its
@@ -3652,7 +3671,10 @@ export const asteroidSites = {
     const thermalIn = site.machines.map((m) => {
       const def = SITE_MACHINE_BY_ID.get(m.defId);
       const powerKey = rt.powerCompByMachine[m.id];
-      const baseRatio = powerKey != null ? (rt.compRatio[powerKey] ?? 0) : (def && def.power > 0 ? 1 : 0);
+      // Switched off by a lost raid: no served power, so no heat made or shed
+      // on its account this tick (same strict-> expiry as the power pass).
+      const raided = Number(m.raidDownUntil) > (state.simTime || 0);
+      const baseRatio = raided ? 0 : (powerKey != null ? (rt.compRatio[powerKey] ?? 0) : (def && def.power > 0 ? 1 : 0));
       return {
         id: m.id, defId: m.defId, profile: rt.geo[m.id], powerRatio: baseRatio,
         mode: m.mode, storedHeat: Number(m.storedHeat) || 0,
@@ -3691,10 +3713,15 @@ export const asteroidSites = {
     }
 
     // --- Lane throughput budgets: shared per network, spent as machines move goods. ---
+    // A raid-switched-off port adds no handling bonus to its network: the feed
+    // below serves it nothing (strict >: equality is back on). Only ports are
+    // asked for their ratio by laneThroughput, so non-port rows are unaffected.
+    const raidedMachineIds = new Set(
+      site.machines.filter((m) => Number(m.raidDownUntil) > (state.simTime || 0)).map((m) => m.id));
     const laneBudget = {};
     for (const comp of rt.laneComps) {
       laneBudget[comp.key] = laneThroughput(comp, (mid) => rt.machineDefs.get(mid), SITE_BALANCE,
-        (mid) => rt.compRatio[rt.powerCompByMachine[mid]] || 0) * dtMin;
+        (mid) => (raidedMachineIds.has(mid) ? 0 : (rt.compRatio[rt.powerCompByMachine[mid]] || 0))) * dtMin;
     }
 
     // Rotate deterministic priority so a saturated lane cannot permanently starve machines
@@ -3727,6 +3754,21 @@ export const asteroidSites = {
       const capacity = laneKey != null ? rt.capacity[laneKey] : 0;
       const roomFor = () => (store ? Math.max(0, capacity - storeTotal(store)) : 0);
       const status = { state: 'idle', limit: null, ratePerMin: {}, powerRatio: round3(powerRatio) };
+      // A lost raid switched this machine off (applyYardRaidLoss): it does no work
+      // until the sim-time runs out, then the key clears and the ledger says it is
+      // back. The machine record itself is never touched beyond that key.
+      if (Number(m.raidDownUntil) > (state.simTime || 0)) {
+        status.state = 'raided';
+        status.limit = 'raid';
+        // Served power is zero while switched off, whatever its net carries:
+        // every status reader (supply matrix, harmonic stress) sees it dark.
+        status.powerRatio = 0;
+        rt.status[m.id] = status;
+        continue;
+      } else if ('raidDownUntil' in m) {
+        delete m.raidDownUntil;
+        this._ledger(site, 'info', `${def.name}'s back on.`);
+      }
 
       const synMod = synergies.machineModifiers[m.id];
       if (def.id === 'sm_extractor' || def.id === 'sm_gas_tap') {
@@ -4393,6 +4435,10 @@ export const asteroidSites = {
     const rt = this._rt && this._rt.get(site.id);
     const relayUp = !!(rt && site.machines.some((m) => {
       if (m.defId !== 'sm_relay') return false;
+      // Switched off by a lost raid: no tighter turnaround until expiry
+      // (strict >: equality is back on). Checked before the status row so the
+      // no-row fallback below can never read a dark relay as live.
+      if (Number(m.raidDownUntil) > (state.simTime || 0)) return false;
       const st = rt.status && rt.status[m.id];
       if (st) return st.state === 'running';
       const pk = rt.powerCompByMachine ? rt.powerCompByMachine[m.id] : null;
@@ -4858,6 +4904,19 @@ export const asteroidSites = {
         this._ledger(site, 'warn', wornOut
           ? `${robot.callsign || 'Excavation robot'} wore out — the factory will rebuild it (build cost applies again).`
           : `${robot.callsign || 'Excavation robot'} lost — the factory will build its replacement.`);
+        continue;
+      }
+      // A raid-switched-off Robot Bay holds its fleet: bodies already aloft stop
+      // where they hang (no digging, no flying) until the shutdown runs out —
+      // the same idle hold as a full stock or a missing rock below. Death and
+      // wear-out above still land first, cargo and all.
+      if (Number(factory.raidDownUntil) > (state.simTime || 0)) {
+        robot.phase = 'idle';
+        if (ent) {
+          if (!ent.vel) ent.vel = { x: 0, z: 0 };
+          ent.vel.x = 0; ent.vel.z = 0;
+          if (ent.data) ent.data.digging = false;
+        }
         continue;
       }
       if (!ent) ent = this._ensureRobotBody(site, robot, state, rockEnt);

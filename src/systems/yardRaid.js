@@ -1,6 +1,7 @@
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
 import { deepFreeze } from '../data/encounters/catalog.js';
+import { RAID_RULES, SITE_MACHINE_BY_ID } from '../data/sites.js';
 import { isPlayerWanted } from './heat.js';
 
 // In ascending worth order. The first ship in each roster is the identity anchor.
@@ -26,6 +27,94 @@ export const YARD_RAID_RULES = Object.freeze({
   machineWorthCr: 400,
   cooldownS: 600,
 });
+
+// A lost round switches the best machine off for this long (sim seconds). The
+// stock share is RAID_RULES.lootShare — one fifth of every stocked good.
+export const YARD_RAID_DOWN_S = 600;
+
+/**
+ * What a lost raid costs, applied by the site owner: asteroidSites listens for
+ * 'yard:raidLost' and calls this; PLAY-YARD-ALARM's absent rule emits the same
+ * event. The raid script never writes site state itself. A fifth of every good
+ * in the lane stores and the export buffer goes, and the highest-rung installed
+ * machine (never the Spike — its ladder is null) is switched off for
+ * YARD_RAID_DOWN_S of sim time. Nothing is deleted: a store key reaching 0 is
+ * the only removal, and the machine record rides on with raidDownUntil.
+ * Returns the applied loss, or null when the round or site is unknown.
+ */
+export function applyYardRaidLoss(host, state, { siteId, roundId } = {}) {
+  const round = YARD_RAID_ROUNDS.find((r) => r.id === roundId);
+  const site = state?.sites?.byId?.[siteId];
+  if (!round || !site) return null;
+  const takenByGood = new Map();
+  const takeFrom = (store) => {
+    if (!store || typeof store !== 'object') return;
+    for (const goodId of Object.keys(store).sort()) {
+      const qty = Number(store[goodId]);
+      if (!Number.isFinite(qty) || qty <= 0) continue;
+      const loot = Math.floor(qty * RAID_RULES.lootShare);
+      if (loot <= 0) continue;
+      const left = qty - loot;
+      if (left <= 0) delete store[goodId]; else store[goodId] = left;
+      takenByGood.set(goodId, (takenByGood.get(goodId) || 0) + loot);
+    }
+  };
+  for (const lane of site.laneStores || []) takeFrom(lane?.store);
+  takeFrom(site.exportBuffer);
+
+  let machine = null;
+  let machineDef = null;
+  for (const m of site.machines || []) {
+    const def = SITE_MACHINE_BY_ID.get(m.defId);
+    if (!def || def.ladder == null) continue;
+    if (!machine || def.ladder > machineDef.ladder
+      || (def.ladder === machineDef.ladder && m.id < machine.id)) {
+      machine = m;
+      machineDef = def;
+    }
+  }
+  if (machine) machine.raidDownUntil = (Number(state.simTime) || 0) + YARD_RAID_DOWN_S;
+
+  let topGood = null;
+  for (const [goodId, n] of takenByGood) {
+    if (!topGood || n > topGood.n) topGood = { goodId, n };
+  }
+  let line = null;
+  if (topGood) {
+    const goodName = COMMODITY_BY_ID.get(topGood.goodId)?.name || topGood.goodId;
+    line = machine
+      ? `${round.crewWord} took ${topGood.n} ${goodName}. ${machineDef.name} is off for now.`
+      : `${round.crewWord} took ${topGood.n} ${goodName}.`;
+  } else if (machine) {
+    line = `${round.crewWord} hit the ${machineDef.name}. It is off for now.`;
+  }
+  if (line && typeof host?._ledger === 'function') {
+    if (!Array.isArray(site.ledger)) site.ledger = [];
+    host._ledger(site, 'bad', line);
+  }
+  return {
+    siteId: site.id,
+    roundId: round.id,
+    taken: Object.fromEntries(takenByGood),
+    machineId: machine?.id || null,
+    line,
+  };
+}
+
+// Announce a lost round once, before the resolve it belongs to. Guarded to
+// yard raids (tickClaimDefense is shared with claim threats) and to this live
+// encounter, so a death that settles twice can never charge the yard twice.
+function emitRaidLost(d, live) {
+  if (live?.script !== 'yardRaid' || live.data?.raidLostEmitted) return;
+  // Pre-fire there is nothing to lose: fire() stamps initialCount only once
+  // the crew is actually spawned, and retire() already gates its cleanup on
+  // the same stamp — a sector jump or death before then cannot charge.
+  if (!live.data?.initialCount) return;
+  const { siteId, roundId } = live.data || {};
+  if (!siteId || !roundId) return;
+  live.data.raidLostEmitted = true;
+  d.emit?.('yard:raidLost', { siteId, roundId });
+}
 
 export function pickYardRound(worth, { wanted = false } = {}) {
   for (let i = YARD_RAID_ROUNDS.length - 1; i >= 0; i--) {
@@ -140,7 +229,10 @@ function routePlayerDeath(director) {
   deathRoutes.add(director);
   director.bus.on('player:death', () => {
     for (const live of Object.values(director.state.encounterDirector?.live || {})) {
-      if (live.script === 'yardRaid') director.resolve(live, 'destroyed');
+      if (live.script === 'yardRaid') {
+        emitRaidLost(director, live);
+        director.resolve(live, 'destroyed');
+      }
     }
   });
 }
@@ -202,6 +294,11 @@ export const yardRaid = {
     const slot = live.data.slotById[payload.id];
     if (raid?.encounterId === live.id && slot != null && !raid.defeated.includes(slot)) raid.defeated.push(slot);
   },
+  depart(d, live) {
+    // Jumping sector mid-raid loses the round just like retreating in-sector:
+    // charge once through the same guard, then the director's abort retires it.
+    emitRaidLost(d, live);
+  },
   retire(d, live, state, reason) {
     const site = state.sites?.byId?.[live.data.siteId];
     if (reason !== 'terminal' || !live.data.initialCount || site?.yardRaid?.encounterId !== live.id) return;
@@ -224,7 +321,10 @@ export function tickClaimDefense(d, live, now, retreatR, retreatHoldS) {
     return;
   }
   live.data.missingPlayerSince = null;
-  if (p.alive === false) return d.resolve(live, 'destroyed');
+  if (p.alive === false) {
+    emitRaidLost(d, live);
+    return d.resolve(live, 'destroyed');
+  }
   if (live.phase === 'staging') {
     if (now < live.data.telegraphEndsAt) return;
     d.setPassive(live, false);
@@ -239,6 +339,7 @@ export function tickClaimDefense(d, live, now, retreatR, retreatHoldS) {
     if (live.data.awaySince == null) live.data.awaySince = now;
     if (now - live.data.awaySince >= retreatHoldS) {
       d.despawnAll(live, 12);
+      emitRaidLost(d, live);
       return d.resolve(live, 'retreated');
     }
   } else {
@@ -246,6 +347,7 @@ export function tickClaimDefense(d, live, now, retreatR, retreatHoldS) {
   }
   if (now >= live.deadlineAt) {
     d.despawnAll(live, 12);
+    emitRaidLost(d, live);
     return d.resolve(live, alive < (live.data.initialCount || live.ids.length) ? 'partial' : 'timeout');
   }
 }

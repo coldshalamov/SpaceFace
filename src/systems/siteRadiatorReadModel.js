@@ -3,10 +3,11 @@ import { SITE_MACHINE_BY_ID } from '../data/sites.js';
 import { stepSiteThermal, THERMAL_BANDS } from './siteThermalModel.js';
 import { buildSiteSignature } from './siteSignatureModel.js';
 
-function radiatorMachineRows(site, rt) {
+function radiatorMachineRows(site, rt, simTime = 0) {
   const machines = Array.isArray(site.machines) ? site.machines : [];
   const rows = [];
   const defs = {};
+  const now = Number(simTime) || 0;
   for (let i = 0; i < machines.length; i++) {
     const m = machines[i];
     if (!m || typeof m !== 'object') continue;
@@ -19,6 +20,9 @@ function radiatorMachineRows(site, rt) {
       const known = typeof m.defId === 'string' ? SITE_MACHINE_BY_ID.get(m.defId) : null;
       ratio = known && known.power > 0 ? 1 : 0;
     }
+    // A raid-switched-off machine makes no heat and sheds none on its account,
+    // whatever its network carries (strict >: equality is back on).
+    if (Number(m.raidDownUntil) > now) ratio = 0;
     rows.push({
       id: m.id,
       defId: m.defId,
@@ -38,8 +42,8 @@ function radiatorMachineRows(site, rt) {
   return { rows, defs };
 }
 
-export function solveRadiatorThermal(site, rt, dtS) {
-  const { rows, defs } = radiatorMachineRows(site, rt);
+export function solveRadiatorThermal(site, rt, dtS, simTime = 0) {
+  const { rows, defs } = radiatorMachineRows(site, rt, simTime);
   const thermal = stepSiteThermal({
     dtS,
     machines: rows,
@@ -51,8 +55,8 @@ export function solveRadiatorThermal(site, rt, dtS) {
   return { ...thermal, worstBandLabel: band ? band.label : '' };
 }
 
-export function radiatorSignature(site, rt) {
-  const { rows } = radiatorMachineRows(site, rt);
+export function radiatorSignature(site, rt, simTime = 0) {
+  const { rows } = radiatorMachineRows(site, rt, simTime);
   const power = [];
   const comp = rt.compPower;
   if (comp && typeof comp === 'object') {

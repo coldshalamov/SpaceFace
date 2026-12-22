@@ -1704,7 +1704,9 @@ export function stepExteriorRadiators(input = {}) {
     }
   }
 
-  let thermal = solveRadiatorThermal(site, rt, input.dtS);
+  // The radiator read model carries no clock of its own, so the live step hands
+  // it the sim time: a raid-switched-off machine makes no heat on its account.
+  let thermal = solveRadiatorThermal(site, rt, input.dtS, state?.simTime || 0);
   let welded = null;
   if (site.radiatorFins == null && site.anchored === true && thermal.worstBand === 'fault') {
     const fin = { id: RADIATOR_FIN.id, intact: true, hull: RADIATOR_FIN.hull };
@@ -1718,11 +1720,11 @@ export function stepExteriorRadiators(input = {}) {
       site.radiatorFins = [fin];
       if (spawned) bodyId = spawned.id;
       welded = RADIATOR_WELDED;
-      thermal = solveRadiatorThermal(site, rt, input.dtS);
+      thermal = solveRadiatorThermal(site, rt, input.dtS, state?.simTime || 0);
     }
   }
 
-  const sig = radiatorSignature(site, rt);
+  const sig = radiatorSignature(site, rt, state?.simTime || 0);
   rt.radiator = {
     worstBand: thermal.worstBand,
     signatureClass: sig.signatureClass,
