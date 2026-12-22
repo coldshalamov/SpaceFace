@@ -1,6 +1,6 @@
 # SpaceFace foundation and release
 
-**21 December 2026 · how the engine should be built.** The order of work is the [director's order](../../../build_map.md#directors-order--21-december-2026) and [the hit-game sheet](../briefs/dir.hit-game.md). This page describes the engineering a player relies on across jobs: one Play button, saves that hold, motion that does not judder. It gives no order of its own. Only the director changes the boxes below, after playing the combined product.
+**21 December 2026 · how the engine should be built.** The order of work is the [director's order](../../../build_map.md#directors-order--21-december-2026) and [the hit-game sheet](../briefs/dir.hit-game.md). This page describes the engineering a player relies on across jobs: one Play button, saves that hold, motion that does not judder. It gives no order of its own. The boxes below change after someone plays the combined product.
 
 ## Start here
 
@@ -92,9 +92,9 @@ Read any brief from the [job list](../fh2-jobs.json) with `node plans/first-hour
 
 ## Running the work on one laptop
 
-The director handles architecture, integration, visual review, the one real game and the Play decision. Use one or two Codex owners for judgment-intensive work and an available OpenCode Go DeepSeek Flash worker at maximum reasoning for a bounded backend change or fixture. One owner per write set. Reserve paths before starting. A preview does not assign work. See [how to run a batch](BUILD-RULES.md). The picker uses the current work list, active assignments, queued and running work, dirty files and replay conflicts. Do not launch a second fleet.
+Builders take batches of related work, run the tests for what they changed, commit and move on. One verifier boots the game, runs the replay checks and gets the second-model review once per batch, extending that one session to the affected routes. See [how to run a batch](BUILD-RULES.md).
 
-Keep unrelated jobs moving while a shared file is occupied. The director fixes invalid scopes at the source. A whole-directory cleanup or future test failure needs an actual list of surviving files before it can go to a worker. An empty cleanup needs no pretend patch. The director reviews each diff and runs the combined relevant checks. Boot once for the integrated changes, extending the same session to the affected routes. Skip extra capture campaigns. Use the previous decision and report failures plainly. Only a player-facing improvement in the same product justifies promotion.
+A whole-directory cleanup needs an actual list of surviving files before it can go to a worker. Only a player-facing improvement in the same product justifies moving the Play version.
 
 ## Current release and known limits
 

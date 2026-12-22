@@ -40,7 +40,7 @@ banks and ticket ledgers". The folders:
 - [`fleet/graphics-asset-review/`](./fleet/graphics-asset-review/) — the **live asset-review campaign ledger** (`node scripts/fleet/asset-review.mjs summary`); the asset agent's workspace.
 - [`fleet/drafts/`](./fleet/drafts/) — live specs (asset findings for Codex, MOB, G10 recon, G16 one glass).
 - [`fleet/QUALITY.md`](./fleet/QUALITY.md) + [`fleet/FINISH-LINE.md`](./fleet/FINISH-LINE.md) — the whole-game stability routes and the first-hour bar.
-- [`fleet/PROTOCOL.md`](./fleet/PROTOCOL.md) — worker rules.
+- [`fleet/PROTOCOL.md`](./fleet/PROTOCOL.md) — how a packet worker reports.
 - [`roadmap/active/`](./roadmap/active/) — the still-open admitted packets (PQ-049 express liner, PQ-050 fleet remaster, asteroid industry, physics-as-spectacle); [`roadmap/program-queue.json`](./roadmap/program-queue.json) is the packet identity store; [`roadmap/receipts/`](./roadmap/receipts/) is written by capture scripts.
 
 ## Feel and campaign law

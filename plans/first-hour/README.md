@@ -60,8 +60,8 @@ Start with the [foundation program](foundation/FOUNDATION.md). Its domain assign
 catalogue number, the work still owned by that row and the commits for completed work.
 
 Preview current work with `node scripts/fleet/fnd-next.mjs 3 --briefs`. The director follows
-[the batch instructions](foundation/BUILD-RULES.md) to reserve compatible work, hand it off and
-integrate the results. Both the named preview and the parallel view use this picker. Existing
+[the batch instructions](foundation/BUILD-RULES.md) to hand out compatible work and
+check the batch once. Both the named preview and the parallel view use this picker. Existing
 gameplay groups point to their foundation owner. Use them for design detail. Only tag a completed
 change with `[FND:<id>]`. A surviving deletion keeps a claim open.
 
@@ -73,4 +73,4 @@ For a specific gameplay brief use `node plans/first-hour/fh2-status.mjs --find=t
 * [Architecture](../../design/program/engine/INVARIANTS.md), [performance](PERFORMANCE-PLAN.md) and [playable flight](../../design/overhaul/10_ENGINE.md)
 * [Module owners](../../docs/MODULE_MAP.md), [fast checks](../../docs/TASK_ROUTER.md) and [small polish](../../design/program/INFERENCE_IDEAS.md)
 
-The job's `brief` field resolves its filename. Older ids and filenames can differ. Finish the player-facing path and remove the bypass. Use the risk checks in [AGENTS.md](../../AGENTS.md). An authorized landing uses a subject tag like `[fh2:fh2-carry-fitted]`. A newer revert reopens the job. Earlier design calls live in Git at `6c218c0453a:plans/first-hour/README.md`.
+The job's `brief` field resolves its filename. Older ids and filenames can differ. Finish the player-facing path and remove the bypass. Follow the speed rule in [AGENTS.md](../../AGENTS.md). An authorized landing uses a subject tag like `[fh2:fh2-carry-fitted]`. A newer revert reopens the job. Earlier design calls live in Git at `6c218c0453a:plans/first-hour/README.md`.
