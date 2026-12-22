@@ -27,10 +27,10 @@ That is the pitch. Put a wrench in a nice orderly machine and let the player dis
 
 **How to work it.**
 
-1. **Finish what is already built.** Work marked done and sitting uncommitted holds files the haul needs. Review it and land it, or trim it, before starting anything new: SIM-WALL-BANK, STRUCT-HALL-ONE-TARGET, SIM-NEW-PILOT-ONE-GRACE, PLAY-ENEMY-TELLS, PLAY-BREAK-ROLL, STRUCT-DOOR-UI.
+1. **Finish what is already built.** Work marked done and sitting uncommitted holds files the haul needs. Nine rows named STRUCT-LAND-… sort all of it into groups that land together, and say which job each one finishes. The picker deals them although their files are changed, because committing those changes is their whole job. They come before anything new.
 2. **Take what the picker ranks first on your board.** If nothing there is free, take the next number down. Nobody waits. A crash, a lost input, a lost save or a door that does not open goes ahead of everything, wherever it is found.
 3. **The haul is built by one strong builder,** one row after another: what it breaks, what sticks, letting go, keeping it. Each moves replays, so each lands alone and the director re-records.
-4. **Build nothing on the haul until the owner has played it and said yes.** The rows that wait for him depend on DIRECT-OWNER-FLIES-THE-HAUL, so the picker holds them.
+4. **Build nothing on the haul until the owner has played it and said yes.** The rows that wait for that depend on DIRECT-OWNER-FLIES-THE-HAUL, so the picker holds them.
 5. **Every batch ends with a package somebody could be handed.** One release candidate per landed batch. A failed one is the next first job and holds nothing else up. The Play button's version is the owner's to move.
 6. **The director owns frame time.** Once per batch the seats finish and go quiet, the package is flown to round 6 with the log on, a dated row goes in the [batch scoreboard](plans/first-hour/PERFORMANCE-PLAN.md#batch-scoreboard), and at most two building jobs are written against the largest measured costs. Keep WebGL2, Rapier, the enemy count and the art. No engine port and no density cut.
 7. **The list may not grow.** A new row at 1 to 39 enters when one lands or leaves.

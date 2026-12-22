@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"hit-land-finished-work","scope":"foundation","direction":"Finished work goes in first. Each part reviews one group of already-written changes and lands it, so the rows that need those files can be dealt. Nothing new is built here.","parts":["STRUCT-LAND-WALL-BANK","STRUCT-LAND-FOUNDRY","STRUCT-LAND-ROLL","STRUCT-LAND-TELLS","STRUCT-LAND-FRONT","STRUCT-LAND-GUNS","STRUCT-LAND-BELL","STRUCT-LAND-DOORS","STRUCT-LAND-TYPE"]},
     {"id":"hit2-haul-swing","scope":"foundation","direction":"What you catch comes to hand, takes shots for you, stays yours between rounds, and looks like the ships it is made of.","parts":["SIM-WRECK-SETTLES","SIM-HAUL-KNOCKS","SIM-HAUL-CARRIES-OVER","PLAY-ROPE-SWING-LENGTH","SIM-HAUL-TOOLS","FX-WRECK-KEEPS-ITS-PAINT"]},
     {"id":"hit2-haul-answer","scope":"foundation","direction":"The owner plays the swing for ten minutes, and that answer decides what the game is built on.","parts":["DIRECT-OWNER-FLIES-THE-HAUL"]},
     {"id":"hit-look","scope":"foundation","direction":"What the lead saw on opening the frame.","parts":["FX-HAUL-IN-THE-HANDS","FX-FOUNDRY-STEEL-NOT-BLUE","FX-ROPE-THIN-AGAIN","FX-HALL-UNDER-THE-LENS","FX-GATES-UNDER-THE-LENS"]},
@@ -87061,6 +87062,545 @@
       ],
       "outcome": "A player in Berlin or Chengdu reads LARCENY, laughs, and never thinks about translation.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
+    },
+    {
+      "id": "STRUCT-LAND-WALL-BANK",
+      "board": "engine",
+      "title": "Walls you bank off are in the game",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 1,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/combat/impulseKernel.js",
+        "src/systems/survivalArena.js",
+        "src/systems/collisionConsequences.js",
+        "test/gyreSnare.test.mjs",
+        "test/ruud.test.mjs"
+      ],
+      "tests": [
+        "test/gyreSnare.test.mjs",
+        "test/ruud.test.mjs",
+        "test/night-p12.test.mjs",
+        "test/csr-grid.test.mjs"
+      ],
+      "player": "Hit a wall fast and you come off it with most of your speed, instead of sticking to it. An enemy you throw does the same.",
+      "design": "Why: this finished change blocks the haul (SIM-HAUL-HITS, SIM-HAUL-KNOCKS, SIM-HAUL-CARRIES-OVER) and SIM-SPILL-CRATE. It completes the job row SIM-WALL-BANK. Read that row in plans/first-hour/fh2-jobs.json.\n1. src/combat/impulseKernel.js, src/systems/survivalArena.js, src/systems/collisionConsequences.js and test/gyreSnare.test.mjs belong wholly to this row. Nine tests in gyreSnare fail with and without this change (21 December): they are not yours. Both systems import resolveWallImpact, which is new in impulseKernel.js, so they land in one commit.\n2. What it should do: a pilot or a thrown enemy keeps 60 percent of its closing speed, held to its combat-speed cap. At 150 or less there is no bank. In Swarm the pilot's wall damage above 150 is unchanged. In Adventure damage starts only above 240.\n3. SIM-WALL-BANK also asks for contact sparks, a flash on the struck side and a mark on the wall. The change sends them through the combat:crushed event with its place, direction and bounce speed. Follow that event to what draws it. If a piece is not drawn, land the rest and say which. dir.hit-game.md section 3 rules out rings on the glass: do not add one.\n4. test/ruud.test.mjs is one separate line: its check of the save code now reads `restore('ruud')`. src/save/saveSystem.js at HEAD already says that, so the old check is stale. It may ride in the same commit.\n5. Commit subject for the walls: [FND:SIM-WALL-BANK].\nHOW TO LAND IT.\na. Read `git diff HEAD -- <file>` for every file above, once, as a stranger's pull request. Ask one thing: what does the player see if this is wrong? If a file is already clean, somebody landed it: skip it and say so.\nb. Run the check. Fix what is red in these files only. A test that is red without your --own list too is not yours: name it and leave it.\nc. A file that belongs wholly to this row: do NOT run `own-commit.sh begin`. begin takes a snapshot, and lines already on disk at that moment are left out of the commit. Run only `bash scripts/fleet/own-commit.sh commit --as=<this row id> \"<message>\" <paths>`. It notes \"no begin snapshot\" and commits the whole file, which is what you want. New files go in the same commit as the files that import them.\nd. A file shared with another group cannot be separated by own-commit.sh. Use a private index. In Git Bash: OLD=$(git rev-parse HEAD); export GIT_INDEX_FILE=<a file under the OS temp folder>; git read-tree $OLD; save `git diff HEAD -- <file>` to a patch under the OS temp folder and delete the hunks that are not yours; git apply --cached --recount <patch>; add your whole files with `git update-index --add -- <paths>`; TREE=$(git write-tree); unset GIT_INDEX_FILE; NEW=$(git commit-tree $TREE -p $OLD -m \"<message>\"); git update-ref HEAD $NEW $OLD. If update-ref refuses, HEAD moved: start again from OLD. Then run `bash scripts/fleet/own-commit.sh sync <paths>`, or the shared index is stale and the next commit undoes yours. Keep CRLF bytes as they are.\ne. Look at `git show --stat HEAD` afterwards: only this row's paths, and no file with hundreds of changed lines you did not expect.\nf. Never stash, reset, restore, clean, `git add -A`, `commit -a`, merge or pull. To drop a hunk, first save it as a patch under the OS temp folder and name that path in the receipt.\ng. Tags. A row that finishes a job puts that job's tag in the commit subject, as the steps say. Put this landing row's own tag, [FND:<this row id>], in the subject of your LAST commit only, beside any other tag. A subject may hold two tags.\nh. End the commit message with the attribution line your session gives you. Delete your temporary index and patches, except a patch that holds dropped work.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/combat/impulseKernel.js,src/systems/survivalArena.js,src/systems/collisionConsequences.js,test/gyreSnare.test.mjs,test/ruud.test.mjs -- node --test --test-concurrency=1 test/gyreSnare.test.mjs test/ruud.test.mjs test/night-p12.test.mjs; then npm run -s check:sim:quick through own-tree with the same --own list, and behaviour-lock in a private folder. Name every replay that moves; the lead re-records.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-LAND-WALL-BANK"
+      ],
+      "leadNotes": [
+        "Turnaround director, 21 December 2026. The code is already in the working tree: review it and land it, do not rebuild it. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+      ],
+      "outcome": "Hit a wall fast and you come off it with most of your speed, instead of sticking to it. An enemy you throw does the same.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "landsDirty": true
+    },
+    {
+      "id": "STRUCT-LAND-FOUNDRY",
+      "board": "art",
+      "title": "The Foundry's press shops are drawn as machines, and the hall is prepared once",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 1,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/data/foundryArenaPlan.js",
+        "src/render/arenaSets/foundrySet.js",
+        "src/render/arenaSets/foundryStencils.js",
+        "src/render/renderer.js",
+        "test/foundry-press-neighbours.test.mjs",
+        "test/foundry-render-set.test.mjs",
+        "test/foundry-start-press-motion.test.mjs",
+        "test/foundry-stencils.test.mjs",
+        "test/title-veil-handover-gate.test.mjs",
+        "test/visceral-debris.test.mjs"
+      ],
+      "tests": [
+        "test/foundry-press-neighbours.test.mjs",
+        "test/foundry-render-set.test.mjs",
+        "test/foundry-start-press-motion.test.mjs",
+        "test/foundry-stencils.test.mjs",
+        "test/title-veil-handover-gate.test.mjs",
+        "test/visceral-debris.test.mjs"
+      ],
+      "player": "Twenty more presses in the Foundry have teeth, lamps and painted warnings. The hall is prepared once, not twice, before you fly.",
+      "design": "Why: these files block PLAY-SWARM-CLOSE-CAMERA, FX-HALL-UNDER-THE-LENS, FX-WRECK-KEEPS-ITS-PAINT, FX-FOUNDRY-TWO-COLOUR-LIGHT, SIM-SPILL-CRATE and STRUCT-SWARM-TITLE-STREAM. Three changes, three commits. Between them they own every changed line in every file above. One test, \"the ordinary Round 2 machinery cannot carry a resting pilot into the start press\", fails with and without this change (21 December): it is not yours.\n1. The press shops: foundryArenaPlan.js (foundryShopPresses, FOUNDRY_SHOP_PRESS_IDS), foundryStencils.js (FOUNDRY_LIVE_PRESS_IDS), foundrySet.js and the four foundry tests, together, because each imports the one before. This is steps 1 to 5 and 7 of FX-FOUNDRY-PRESS-SHOP-MOTION. Check step 4 of that row, the hall clock for a press whose toy says hallPress. Step 6, a new still in scripts/engine/world-stills.mjs, is not on disk. Commit with the landing tag only and leave that row open for step 6.\n2. The new rams rest raised and cold until SIM-FOUNDRY-PRESS-SHOPS drives them. That is intended. FX-HALL-UNDER-THE-LENS lowers tall things later. Do not start on either.\n3. Run test/foundry-triangle-budget.test.mjs as well. If it is over its cap, write the number in the receipt. Do not raise the cap.\n4. The hall compiles once: in src/render/renderer.js, the hunks that remove linearTarget, compileLinear and their three track(compileLinear...) lines, and the rewrite of _admitFoundryHallForFlight, with test/title-veil-handover-gate.test.mjs. This completes STRUCT-HALL-ONE-TARGET: subject [FND:STRUCT-HALL-ONE-TARGET].\n5. The last hunk in renderer.js, around `presFrameDt === 0`, fracturePiece and updateDeathSpiral, is a follow-up to the landed FX-R-VISCERAL-DEBRIS. It keeps a tumbling wreck tilted when a photo is redrawn. It lands with test/visceral-debris.test.mjs and carries only the landing tag.\n6. renderer.js holds two of these changes and mixed line endings. Split it with the private index, or, if that fights you, land 4 and 5 in one commit and say so. Never let an editor rewrite its line endings.\nHOW TO LAND IT.\na. Read `git diff HEAD -- <file>` for every file above, once, as a stranger's pull request. Ask one thing: what does the player see if this is wrong? If a file is already clean, somebody landed it: skip it and say so.\nb. Run the check. Fix what is red in these files only. A test that is red without your --own list too is not yours: name it and leave it.\nc. A file that belongs wholly to this row: do NOT run `own-commit.sh begin`. begin takes a snapshot, and lines already on disk at that moment are left out of the commit. Run only `bash scripts/fleet/own-commit.sh commit --as=<this row id> \"<message>\" <paths>`. It notes \"no begin snapshot\" and commits the whole file, which is what you want. New files go in the same commit as the files that import them.\nd. A file shared with another group cannot be separated by own-commit.sh. Use a private index. In Git Bash: OLD=$(git rev-parse HEAD); export GIT_INDEX_FILE=<a file under the OS temp folder>; git read-tree $OLD; save `git diff HEAD -- <file>` to a patch under the OS temp folder and delete the hunks that are not yours; git apply --cached --recount <patch>; add your whole files with `git update-index --add -- <paths>`; TREE=$(git write-tree); unset GIT_INDEX_FILE; NEW=$(git commit-tree $TREE -p $OLD -m \"<message>\"); git update-ref HEAD $NEW $OLD. If update-ref refuses, HEAD moved: start again from OLD. Then run `bash scripts/fleet/own-commit.sh sync <paths>`, or the shared index is stale and the next commit undoes yours. Keep CRLF bytes as they are.\ne. Look at `git show --stat HEAD` afterwards: only this row's paths, and no file with hundreds of changed lines you did not expect.\nf. Never stash, reset, restore, clean, `git add -A`, `commit -a`, merge or pull. To drop a hunk, first save it as a patch under the OS temp folder and name that path in the receipt.\ng. Tags. A row that finishes a job puts that job's tag in the commit subject, as the steps say. Put this landing row's own tag, [FND:<this row id>], in the subject of your LAST commit only, beside any other tag. A subject may hold two tags.\nh. End the commit message with the attribution line your session gives you. Delete your temporary index and patches, except a patch that holds dropped work.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/foundryArenaPlan.js,src/render/arenaSets/foundrySet.js,src/render/arenaSets/foundryStencils.js,src/render/renderer.js,test/foundry-press-neighbours.test.mjs,test/foundry-render-set.test.mjs,test/foundry-start-press-motion.test.mjs,test/foundry-stencils.test.mjs,test/title-veil-handover-gate.test.mjs,test/visceral-debris.test.mjs -- node --test --test-concurrency=1 test/foundry-press-neighbours.test.mjs test/foundry-render-set.test.mjs test/foundry-start-press-motion.test.mjs test/foundry-stencils.test.mjs test/title-veil-handover-gate.test.mjs test/visceral-debris.test.mjs test/foundry-triangle-budget.test.mjs. git show --stat on each commit: renderer.js shows tens of changed lines, not thousands.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-LAND-FOUNDRY"
+      ],
+      "leadNotes": [
+        "Turnaround director, 21 December 2026. The code is already in the working tree: review it and land it, do not rebuild it. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+      ],
+      "outcome": "Twenty more presses in the Foundry have teeth, lamps and painted warnings. The hall is prepared once, not twice, before you fly.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "landsDirty": true
+    },
+    {
+      "id": "STRUCT-LAND-ROLL",
+      "board": "engine",
+      "title": "The dodge roll is in the game, on its first controls",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 1,
+      "seat": "astra-high",
+      "budgetMin": 75,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/systems/flightV3.js",
+        "src/systems/countermeasures.js",
+        "src/systems/input.js",
+        "src/systems/gamepad.js",
+        "src/data/inputContexts.js",
+        "src/data/swarmControls.js",
+        "src/ui/bindings.js",
+        "src/ui/screens/help.js",
+        "src/ui/screens/settings.js",
+        "src/render/seekerTell.js",
+        "src/render/shipMicroMotion.js",
+        "src/render/vfx.js",
+        "src/audio/combatVerbCues.js",
+        "test/help-gamepad-rebind.test.mjs",
+        "test/swarm-controls.test.mjs",
+        "test/flight-break-roll.test.mjs"
+      ],
+      "tests": [
+        "test/help-gamepad-rebind.test.mjs",
+        "test/swarm-controls.test.mjs",
+        "test/ilex-ark.test.mjs",
+        "test/night-p08.test.mjs"
+      ],
+      "player": "Double-tap a strafe key and the ship rolls aside, and a missile on your tail loses you. One press of Space comes next.",
+      "design": "Why: src/render/vfx.js, input.js and gamepad.js block FX-ROPE-THIN-AGAIN, FX-HAUL-LOOK, FX-THROW-READS-AIM and FX-HAUL-IN-THE-HANDS. The roll was built before the design moved to one press of Space.\n1. This is groundwork for PLAY-BREAK-ROLL, not the end of it. That row says to keep what is on disk and then change it: Space as the key, the double tap deleted, a quarter of a second of safety. None of that is on disk. Use the tag [FND:STRUCT-LAND-ROLL] only, NEVER [FND:PLAY-BREAK-ROLL], or the rest of the job disappears from the list.\n2. Every changed line in every file above belongs to this row. They import new names from each other (breakHomingLocks, seekerTellUrgency, seekerTellClampJaws, seekerTellDangerTone, BREAK_PAD_ACTION_NAMES), so land them in one commit, with the new test.\n3. src/render/vfx.js: the changed lines draw the closing jaws and the danger colour round an incoming missile. If you meet a line that changes how the Rope is drawn, leave it out: the Rope is a thin blue line that turns red with stress, and FX-ROPE-THIN-AGAIN owns it.\n4. src/data/audioRecipes.js and src/audio/handlers/world.js are listed on PLAY-BREAK-ROLL, but every changed line in them is the escape bell. STRUCT-LAND-BELL takes them. Leave them alone.\n5. One test is red because of this change: test/swarm-controls.test.mjs expects 16 rows on the Help card and the roll adds one. Make it 17, and say in its message that the Space key will replace the row.\n6. Do not build the Space key here.\nHOW TO LAND IT.\na. Read `git diff HEAD -- <file>` for every file above, once, as a stranger's pull request. Ask one thing: what does the player see if this is wrong? If a file is already clean, somebody landed it: skip it and say so.\nb. Run the check. Fix what is red in these files only. A test that is red without your --own list too is not yours: name it and leave it.\nc. A file that belongs wholly to this row: do NOT run `own-commit.sh begin`. begin takes a snapshot, and lines already on disk at that moment are left out of the commit. Run only `bash scripts/fleet/own-commit.sh commit --as=<this row id> \"<message>\" <paths>`. It notes \"no begin snapshot\" and commits the whole file, which is what you want. New files go in the same commit as the files that import them.\nd. A file shared with another group cannot be separated by own-commit.sh. Use a private index. In Git Bash: OLD=$(git rev-parse HEAD); export GIT_INDEX_FILE=<a file under the OS temp folder>; git read-tree $OLD; save `git diff HEAD -- <file>` to a patch under the OS temp folder and delete the hunks that are not yours; git apply --cached --recount <patch>; add your whole files with `git update-index --add -- <paths>`; TREE=$(git write-tree); unset GIT_INDEX_FILE; NEW=$(git commit-tree $TREE -p $OLD -m \"<message>\"); git update-ref HEAD $NEW $OLD. If update-ref refuses, HEAD moved: start again from OLD. Then run `bash scripts/fleet/own-commit.sh sync <paths>`, or the shared index is stale and the next commit undoes yours. Keep CRLF bytes as they are.\ne. Look at `git show --stat HEAD` afterwards: only this row's paths, and no file with hundreds of changed lines you did not expect.\nf. Never stash, reset, restore, clean, `git add -A`, `commit -a`, merge or pull. To drop a hunk, first save it as a patch under the OS temp folder and name that path in the receipt.\ng. Tags. A row that finishes a job puts that job's tag in the commit subject, as the steps say. Put this landing row's own tag, [FND:<this row id>], in the subject of your LAST commit only, beside any other tag. A subject may hold two tags.\nh. End the commit message with the attribution line your session gives you. Delete your temporary index and patches, except a patch that holds dropped work.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/flightV3.js,src/systems/countermeasures.js,src/systems/input.js,src/systems/gamepad.js,src/data/inputContexts.js,src/data/swarmControls.js,src/ui/bindings.js,src/ui/screens/help.js,src/ui/screens/settings.js,src/render/seekerTell.js,src/render/shipMicroMotion.js,src/render/vfx.js,src/audio/combatVerbCues.js,test/help-gamepad-rebind.test.mjs,test/swarm-controls.test.mjs,test/flight-break-roll.test.mjs -- node --test --test-concurrency=1 test/flight-break-roll.test.mjs test/help-gamepad-rebind.test.mjs test/swarm-controls.test.mjs; then npm run -s check:sim:quick through own-tree with the same --own list, and behaviour-lock in a private folder. Name every replay that moves; the lead re-records.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-LAND-ROLL"
+      ],
+      "leadNotes": [
+        "Turnaround director, 21 December 2026. The code is already in the working tree: review it and land it, do not rebuild it. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+      ],
+      "outcome": "Double-tap a strafe key and the ship rolls aside, and a missile on your tail loses you. One press of Space comes next.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "landsDirty": true
+    },
+    {
+      "id": "STRUCT-LAND-TELLS",
+      "board": "design",
+      "title": "Enemies warn you in their own way, and a new pilot gets one gentle start",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 1,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/data/enemies.js",
+        "src/data/enemyJobs.js",
+        "src/data/aiBehaviours.js",
+        "src/data/swarmCharacter.js",
+        "src/data/swarmMode.js",
+        "src/data/kilnback.js",
+        "src/data/lastArgument.js",
+        "src/data/mothlight.js",
+        "src/ui/hud.js",
+        "src/data/swarmFeelProfile.js",
+        "src/systems/swarmSafety.js",
+        "src/combat/damage.js",
+        "src/data/difficulty.js",
+        "test/swarm-character.test.mjs",
+        "test/sfq-b050.test.mjs",
+        "test/gap-new-pilot-ramp.test.mjs",
+        "test/swarm-survive-easy.test.mjs"
+      ],
+      "tests": [
+        "test/swarm-character.test.mjs",
+        "test/sfq-b050.test.mjs",
+        "test/gap-new-pilot-ramp.test.mjs",
+        "test/swarm-survive-easy.test.mjs"
+      ],
+      "player": "More enemies show what they are about to do before they do it. Your first run hits softly for four rounds, whatever stakes you picked.",
+      "design": "Why: these files block SIM-SWARM-FIGHTS-ON-THE-GLASS, SIM-PACK-BY-THE-NEAR-DOOR, SIM-HAUL-HITS and SIM-HAUL-KNOCKS. Two changes, two commits. Two tests in gap-new-pilot-ramp (the old-shape save, and the ramp after a first launch) fail with and without this change (21 December): they are not yours.\n1. The gentle start completes SIM-NEW-PILOT-ONE-GRACE: swarmFeelProfile.js, swarmSafety.js, src/combat/damage.js, difficulty.js, gap-new-pilot-ramp and swarm-survive-easy. All of each file. damage.js imports isSwarmRoomTooth, new in swarmSafety.js. Rounds 1 to 4 take 0.35, 0.55, 0.75 and 0.9 of the damage on any stake, once, never multiplied. The room's own machines are not softened. PLAY-GRACE-THREE-RUNS later stretches this to three runs: do not build that here. Subject [FND:SIM-NEW-PILOT-ONE-GRACE].\n2. swarmNewcomerIncomingScale, SWARM_NEWCOMER_STAKE and SWARM_NEWCOMER_LAST_ROUND are deleted. Confirm with git grep that nothing in src or test still imports them.\n3. The warnings implement PLAY-ENEMY-TELLS: enemies.js, enemyJobs.js, aiBehaviours.js (patrol_lawman lights its prow lamps for 48 ticks, customs_cutter its dish for 60), swarmCharacter.js, swarmMode.js, kilnback.js, lastArgument.js, mothlight.js, swarm-character and sfq-b050. All of each file.\n4. src/ui/hud.js is SHARED. Take only the hunks that name PROW, DISH, DOCTRINE_TELL or a constant starting TELL_. Leave every hunk that names inSwarmRun: STRUCT-LAND-DOORS takes those. Use the private index.\n5. The working copy of hud.js imports inSwarmRun, which is new in src/ui/swarmGlass.js. So the check lists swarmGlass.js in --own. Do not commit it here. After the commit, run the same tests with no --own entry for hud.js or swarmGlass.js, to prove the committed half stands on its own.\n6. Not proven by the tests: that the prow lamps and the dish glow are really drawn on the hull and heard. Follow prow_lamps and dish_glow to what draws and plays them. If both reach the player, the subject is [FND:PLAY-ENEMY-TELLS]. If not, use the landing tag only and name the gap.\nHOW TO LAND IT.\na. Read `git diff HEAD -- <file>` for every file above, once, as a stranger's pull request. Ask one thing: what does the player see if this is wrong? If a file is already clean, somebody landed it: skip it and say so.\nb. Run the check. Fix what is red in these files only. A test that is red without your --own list too is not yours: name it and leave it.\nc. A file that belongs wholly to this row: do NOT run `own-commit.sh begin`. begin takes a snapshot, and lines already on disk at that moment are left out of the commit. Run only `bash scripts/fleet/own-commit.sh commit --as=<this row id> \"<message>\" <paths>`. It notes \"no begin snapshot\" and commits the whole file, which is what you want. New files go in the same commit as the files that import them.\nd. A file shared with another group cannot be separated by own-commit.sh. Use a private index. In Git Bash: OLD=$(git rev-parse HEAD); export GIT_INDEX_FILE=<a file under the OS temp folder>; git read-tree $OLD; save `git diff HEAD -- <file>` to a patch under the OS temp folder and delete the hunks that are not yours; git apply --cached --recount <patch>; add your whole files with `git update-index --add -- <paths>`; TREE=$(git write-tree); unset GIT_INDEX_FILE; NEW=$(git commit-tree $TREE -p $OLD -m \"<message>\"); git update-ref HEAD $NEW $OLD. If update-ref refuses, HEAD moved: start again from OLD. Then run `bash scripts/fleet/own-commit.sh sync <paths>`, or the shared index is stale and the next commit undoes yours. Keep CRLF bytes as they are.\ne. Look at `git show --stat HEAD` afterwards: only this row's paths, and no file with hundreds of changed lines you did not expect.\nf. Never stash, reset, restore, clean, `git add -A`, `commit -a`, merge or pull. To drop a hunk, first save it as a patch under the OS temp folder and name that path in the receipt.\ng. Tags. A row that finishes a job puts that job's tag in the commit subject, as the steps say. Put this landing row's own tag, [FND:<this row id>], in the subject of your LAST commit only, beside any other tag. A subject may hold two tags.\nh. End the commit message with the attribution line your session gives you. Delete your temporary index and patches, except a patch that holds dropped work.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/enemies.js,src/data/enemyJobs.js,src/data/aiBehaviours.js,src/data/swarmCharacter.js,src/data/swarmMode.js,src/data/kilnback.js,src/data/lastArgument.js,src/data/mothlight.js,src/ui/hud.js,src/data/swarmFeelProfile.js,src/systems/swarmSafety.js,src/combat/damage.js,src/data/difficulty.js,test/swarm-character.test.mjs,test/sfq-b050.test.mjs,test/gap-new-pilot-ramp.test.mjs,test/swarm-survive-easy.test.mjs,src/ui/swarmGlass.js -- node --test --test-concurrency=1 test/swarm-character.test.mjs test/sfq-b050.test.mjs test/gap-new-pilot-ramp.test.mjs test/swarm-survive-easy.test.mjs; then npm run -s check:sim:quick through own-tree with the same --own list, and behaviour-lock in a private folder. Name every replay that moves; the lead re-records.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-LAND-TELLS"
+      ],
+      "leadNotes": [
+        "Turnaround director, 21 December 2026. The code is already in the working tree: review it and land it, do not rebuild it. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+      ],
+      "outcome": "More enemies show what they are about to do before they do it. Your first run hits softly for four rounds, whatever stakes you picked.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "landsDirty": true
+    },
+    {
+      "id": "STRUCT-LAND-FRONT",
+      "board": "ui",
+      "title": "Kiln's bets, her words at the Swarm door, and a riveted Run Over screen",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 1,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/data/swarmCourseCast.js",
+        "src/systems/survivalRun.js",
+        "src/ui/pilotCards.js",
+        "src/ui/screens/crucibleDraft.js",
+        "src/ui/encounterChoicePrompt.js",
+        "src/data/swarmTeaching.js",
+        "src/ui/screens/crucible.js",
+        "src/ui/orrery/cruciblePreparation.js",
+        "src/ui/screens/mainMenu.js",
+        "src/ui/orrery/crucibleResultsLayouts.js",
+        "src/ui/orrery/cruciblePreparationLayouts.js",
+        "src/ui/orrery/station-industryLayouts.js",
+        "src/ui/orrery/station-barLayouts.js",
+        "src/ui/orrery/station-ledgerLayouts.js",
+        "src/ui/orrery/stationFlatLayouts.js",
+        "src/ui/swarmCabinet.js",
+        "test/swarm-kiln-wager.test.mjs",
+        "test/swarm-juice-kiln-open.test.mjs",
+        "test/crucible-draft-armory.test.mjs",
+        "test/swarm-first-run-1.test.mjs",
+        "test/crucible-results.test.mjs"
+      ],
+      "tests": [
+        "test/swarm-kiln-wager.test.mjs",
+        "test/swarm-juice-kiln-open.test.mjs",
+        "test/crucible-draft-armory.test.mjs",
+        "test/swarm-first-run-1.test.mjs",
+        "test/crucible-results.test.mjs"
+      ],
+      "player": "Kiln offers a bet that suits the round. The door says \"Thirty rounds. One Rope. No refunds.\" Run Over looks like riveted plate.",
+      "design": "Why: these files block SIM-SWARM-FIGHTS-ON-THE-GLASS and SIM-PACK-BY-THE-NEAR-DOOR (through test/swarm-first-run-1.test.mjs), PLAY-OPEN-QUIET, PLAY-ROPE-FIRST-LESSON, PLAY-FIRST-DOOR and the FX-CARD-MOMENT rows. Three changes, three commits. Thirteen tests across these files fail with and without this change (21 December), and no others do: compare with a run that has none of these files in --own.\n1. The bets: swarmCourseCast.js (kilnWagerIdForRound, kilnWagerRow), survivalRun.js, pilotCards.js, crucibleDraft.js, encounterChoicePrompt.js, with swarm-kiln-wager, swarm-juice-kiln-open and crucible-draft-armory. No open row was found that this finishes, so it carries the landing tag only.\n2. dir.hit-game.md, sections 4 and 5, wins over this change: the first breath shows one hand of three cards and nothing else, and no bet is offered during a round. PLAY-OPEN-QUIET builds that right after. If a hunk adds a NEW way for a bet to appear in round 1 or in the first breath, drop that hunk, save it as a patch and name it. Land the rest.\n3. swarmTeaching.js is one spelling, plow. It goes with the bets.\n4. The door: crucible.js (SWARM_FRONT_PITCH), cruciblePreparation.js (waveSize now says \"Fewer ships each round\", \"The house mix\", \"More ships each round\"), mainMenu.js and swarm-first-run-1. Player-facing words say round, never wave. The waveSize line is what CONTENT-STAKE-WORDS-ONE-SOURCE asks for: subject [FND:CONTENT-STAKE-WORDS-ONE-SOURCE]. That row leaves the English word catalog to the lead: say so in the receipt.\n5. Run Over: crucibleResultsLayouts.js, cruciblePreparationLayouts.js, station-industryLayouts.js, station-barLayouts.js, station-ledgerLayouts.js, stationFlatLayouts.js, swarmCabinet.js, crucible-results, and in crucible.js the one hunk with has-deathdial. It completes FX-RESULTS-PLATE-SKIN: square plates, corner rivets, stencil headings, no soft dark cards. Subject [FND:FX-RESULTS-PLATE-SKIN].\n6. crucible.js holds changes 4 and 5. Split it with the private index, or land the two together and name both in the message body.\n7. Look once: node scripts/ui-bench.mjs --shot=crucible,crucible-results and open both pictures. Words fit at 1280 by 720.\nHOW TO LAND IT.\na. Read `git diff HEAD -- <file>` for every file above, once, as a stranger's pull request. Ask one thing: what does the player see if this is wrong? If a file is already clean, somebody landed it: skip it and say so.\nb. Run the check. Fix what is red in these files only. A test that is red without your --own list too is not yours: name it and leave it.\nc. A file that belongs wholly to this row: do NOT run `own-commit.sh begin`. begin takes a snapshot, and lines already on disk at that moment are left out of the commit. Run only `bash scripts/fleet/own-commit.sh commit --as=<this row id> \"<message>\" <paths>`. It notes \"no begin snapshot\" and commits the whole file, which is what you want. New files go in the same commit as the files that import them.\nd. A file shared with another group cannot be separated by own-commit.sh. Use a private index. In Git Bash: OLD=$(git rev-parse HEAD); export GIT_INDEX_FILE=<a file under the OS temp folder>; git read-tree $OLD; save `git diff HEAD -- <file>` to a patch under the OS temp folder and delete the hunks that are not yours; git apply --cached --recount <patch>; add your whole files with `git update-index --add -- <paths>`; TREE=$(git write-tree); unset GIT_INDEX_FILE; NEW=$(git commit-tree $TREE -p $OLD -m \"<message>\"); git update-ref HEAD $NEW $OLD. If update-ref refuses, HEAD moved: start again from OLD. Then run `bash scripts/fleet/own-commit.sh sync <paths>`, or the shared index is stale and the next commit undoes yours. Keep CRLF bytes as they are.\ne. Look at `git show --stat HEAD` afterwards: only this row's paths, and no file with hundreds of changed lines you did not expect.\nf. Never stash, reset, restore, clean, `git add -A`, `commit -a`, merge or pull. To drop a hunk, first save it as a patch under the OS temp folder and name that path in the receipt.\ng. Tags. A row that finishes a job puts that job's tag in the commit subject, as the steps say. Put this landing row's own tag, [FND:<this row id>], in the subject of your LAST commit only, beside any other tag. A subject may hold two tags.\nh. End the commit message with the attribution line your session gives you. Delete your temporary index and patches, except a patch that holds dropped work.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/data/swarmCourseCast.js,src/systems/survivalRun.js,src/ui/pilotCards.js,src/ui/screens/crucibleDraft.js,src/ui/encounterChoicePrompt.js,src/data/swarmTeaching.js,src/ui/screens/crucible.js,src/ui/orrery/cruciblePreparation.js,src/ui/screens/mainMenu.js,src/ui/orrery/crucibleResultsLayouts.js,src/ui/orrery/cruciblePreparationLayouts.js,src/ui/orrery/station-industryLayouts.js,src/ui/orrery/station-barLayouts.js,src/ui/orrery/station-ledgerLayouts.js,src/ui/orrery/stationFlatLayouts.js,src/ui/swarmCabinet.js,test/swarm-kiln-wager.test.mjs,test/swarm-juice-kiln-open.test.mjs,test/crucible-draft-armory.test.mjs,test/swarm-first-run-1.test.mjs,test/crucible-results.test.mjs -- node --test --test-concurrency=1 test/swarm-kiln-wager.test.mjs test/swarm-juice-kiln-open.test.mjs test/crucible-draft-armory.test.mjs test/swarm-first-run-1.test.mjs test/crucible-results.test.mjs; then npm run -s check:sim:quick through own-tree with the same --own list, and behaviour-lock in a private folder. Name every replay that moves; the lead re-records.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-LAND-FRONT"
+      ],
+      "leadNotes": [
+        "Turnaround director, 21 December 2026. The code is already in the working tree: review it and land it, do not rebuild it. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+      ],
+      "outcome": "Kiln offers a bet that suits the round. The door says \"Thirty rounds. One Rope. No refunds.\" Run Over looks like riveted plate.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "landsDirty": true
+    },
+    {
+      "id": "STRUCT-LAND-GUNS",
+      "board": "design",
+      "title": "Gun cards do what they say on every gun, and the ship screen tells the truth",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 1,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/systems/weapons.js",
+        "src/systems/ships.js",
+        "src/data/modules.js",
+        "src/data/swarmMods.js",
+        "src/data/pilotTree.js",
+        "src/onboarding/fitFeel.js",
+        "src/ui/ship/fitReadout.js",
+        "src/ui/ship/partFacts.js",
+        "src/ui/station/outfittingGuidance.js",
+        "src/data/beltEmpireData.js",
+        "src/ui/asteroid/buildPalette.js",
+        "test/wave-b-weapons-audit.test.mjs",
+        "test/part-facts.test.mjs",
+        "test/progression-pilot-tree-screen.test.mjs",
+        "test/belt-empire-and-interior-puzzle.test.mjs"
+      ],
+      "tests": [
+        "test/wave-b-weapons-audit.test.mjs",
+        "test/part-facts.test.mjs",
+        "test/progression-pilot-tree-screen.test.mjs",
+        "test/belt-empire-and-interior-puzzle.test.mjs"
+      ],
+      "player": "The Drum card now works on beams and spray guns too. The numbers you read about a gun are the ones it fires with.",
+      "design": "Why: src/data/pilotTree.js blocks SIM-HAUL-HITS and about twenty card jobs. weapons.js blocks about twenty more.\n1. The guns: weapons.js, ships.js, modules.js, swarmMods.js, fitFeel.js, fitReadout.js, partFacts.js, outfittingGuidance.js, the Drum hunk in pilotTree.js, with wave-b-weapons-audit, part-facts and progression-pilot-tree-screen.\n2. This is part of CONTENT-R-REFVID-02-STARTER-GUNS. Two numbers change, both written in plans/first-hour/briefs/fh2.refvid.02-starter-guns.md: Drum adds 20 percent damage to beams and flame, which it did nothing for before, and a speed module gives a beam HALF its percentage as reach (12.5 percent for the small one), where it gave all of it before. Land both and name both in the receipt. If you find any other number that changes damage, rate of fire, heat or range, drop that hunk, save it as a patch and name it.\n3. The rest of that row, the balance of the starter guns, stays open, so use the landing tag only. Never [FND:CONTENT-R-REFVID-02-STARTER-GUNS].\n4. The yard: beltEmpireData.js, buildPalette.js (the Gantry mark), the builder-branch hunk in pilotTree.js, and belt-empire-and-interior-puzzle. It looks like part of STRUCT-YARD-RETIRE-PUZZLE, but nobody has compared it with that row. Read the row. Use its tag only if every step is done, otherwise the landing tag.\n5. pilotTree.js holds both changes. Split it with the private index, or land both in one commit and say so. Either way pilotTree.js must be clean when you finish.\nHOW TO LAND IT.\na. Read `git diff HEAD -- <file>` for every file above, once, as a stranger's pull request. Ask one thing: what does the player see if this is wrong? If a file is already clean, somebody landed it: skip it and say so.\nb. Run the check. Fix what is red in these files only. A test that is red without your --own list too is not yours: name it and leave it.\nc. A file that belongs wholly to this row: do NOT run `own-commit.sh begin`. begin takes a snapshot, and lines already on disk at that moment are left out of the commit. Run only `bash scripts/fleet/own-commit.sh commit --as=<this row id> \"<message>\" <paths>`. It notes \"no begin snapshot\" and commits the whole file, which is what you want. New files go in the same commit as the files that import them.\nd. A file shared with another group cannot be separated by own-commit.sh. Use a private index. In Git Bash: OLD=$(git rev-parse HEAD); export GIT_INDEX_FILE=<a file under the OS temp folder>; git read-tree $OLD; save `git diff HEAD -- <file>` to a patch under the OS temp folder and delete the hunks that are not yours; git apply --cached --recount <patch>; add your whole files with `git update-index --add -- <paths>`; TREE=$(git write-tree); unset GIT_INDEX_FILE; NEW=$(git commit-tree $TREE -p $OLD -m \"<message>\"); git update-ref HEAD $NEW $OLD. If update-ref refuses, HEAD moved: start again from OLD. Then run `bash scripts/fleet/own-commit.sh sync <paths>`, or the shared index is stale and the next commit undoes yours. Keep CRLF bytes as they are.\ne. Look at `git show --stat HEAD` afterwards: only this row's paths, and no file with hundreds of changed lines you did not expect.\nf. Never stash, reset, restore, clean, `git add -A`, `commit -a`, merge or pull. To drop a hunk, first save it as a patch under the OS temp folder and name that path in the receipt.\ng. Tags. A row that finishes a job puts that job's tag in the commit subject, as the steps say. Put this landing row's own tag, [FND:<this row id>], in the subject of your LAST commit only, beside any other tag. A subject may hold two tags.\nh. End the commit message with the attribution line your session gives you. Delete your temporary index and patches, except a patch that holds dropped work.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js,src/systems/ships.js,src/data/modules.js,src/data/swarmMods.js,src/data/pilotTree.js,src/onboarding/fitFeel.js,src/ui/ship/fitReadout.js,src/ui/ship/partFacts.js,src/ui/station/outfittingGuidance.js,src/data/beltEmpireData.js,src/ui/asteroid/buildPalette.js,test/wave-b-weapons-audit.test.mjs,test/part-facts.test.mjs,test/progression-pilot-tree-screen.test.mjs,test/belt-empire-and-interior-puzzle.test.mjs -- node --test --test-concurrency=1 test/wave-b-weapons-audit.test.mjs test/part-facts.test.mjs test/progression-pilot-tree-screen.test.mjs test/belt-empire-and-interior-puzzle.test.mjs; then npm run -s check:sim:quick through own-tree with the same --own list, and behaviour-lock in a private folder. Name every replay that moves; the lead re-records.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-LAND-GUNS"
+      ],
+      "leadNotes": [
+        "Turnaround director, 21 December 2026. The code is already in the working tree: review it and land it, do not rebuild it. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+      ],
+      "outcome": "The Drum card now works on beams and spray guns too. The numbers you read about a gun are the ones it fires with.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "landsDirty": true
+    },
+    {
+      "id": "STRUCT-LAND-BELL",
+      "board": "sound",
+      "title": "\"Lost them.\" comes over the radio, with a falling bell",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 1,
+      "seat": "astra-high",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/systems/heat.js",
+        "src/data/audioRecipes.js",
+        "src/audio/handlers/world.js",
+        "test/pb-wanted-clear.test.mjs",
+        "test/pq-151-00-wanted-tiers.test.mjs"
+      ],
+      "tests": [
+        "test/pb-wanted-clear.test.mjs",
+        "test/pq-151-00-wanted-tiers.test.mjs",
+        "test/night-x52.test.mjs",
+        "test/check-arch.test.mjs"
+      ],
+      "player": "Shake off the patrol in Adventure without being seen. Maren says \"Lost them.\" over a two-note bell, and then \"Come home the long way.\"",
+      "design": "Why: src/data/audioRecipes.js blocks FX-HAUL-SOUND and the other sound jobs.\n1. Every changed line in the five files belongs to PLAY-ESCAPE-RADIO-BELL. One commit.\n2. All five steps of that row are there. Step 5's cue name (escape_bell in src/data/audioCueRecipes.js) is already at HEAD and points at a recipe that is not, so today the bell has nothing to play. Subject [FND:PLAY-ESCAPE-RADIO-BELL].\n3. The code does one thing more than the row asks: in flight it also sends each line to the speaker card (scenario:dialogueLine), because the radio feed is hidden there. Keep it if each line appears once. If it shows twice, drop the extra send and say so.\n4. The time of the second line (_escapeFollowAt) is not saved, on purpose. When the law still sees you, nothing changes: the old sting plays and Maren is silent.\nHOW TO LAND IT.\na. Read `git diff HEAD -- <file>` for every file above, once, as a stranger's pull request. Ask one thing: what does the player see if this is wrong? If a file is already clean, somebody landed it: skip it and say so.\nb. Run the check. Fix what is red in these files only. A test that is red without your --own list too is not yours: name it and leave it.\nc. A file that belongs wholly to this row: do NOT run `own-commit.sh begin`. begin takes a snapshot, and lines already on disk at that moment are left out of the commit. Run only `bash scripts/fleet/own-commit.sh commit --as=<this row id> \"<message>\" <paths>`. It notes \"no begin snapshot\" and commits the whole file, which is what you want. New files go in the same commit as the files that import them.\nd. A file shared with another group cannot be separated by own-commit.sh. Use a private index. In Git Bash: OLD=$(git rev-parse HEAD); export GIT_INDEX_FILE=<a file under the OS temp folder>; git read-tree $OLD; save `git diff HEAD -- <file>` to a patch under the OS temp folder and delete the hunks that are not yours; git apply --cached --recount <patch>; add your whole files with `git update-index --add -- <paths>`; TREE=$(git write-tree); unset GIT_INDEX_FILE; NEW=$(git commit-tree $TREE -p $OLD -m \"<message>\"); git update-ref HEAD $NEW $OLD. If update-ref refuses, HEAD moved: start again from OLD. Then run `bash scripts/fleet/own-commit.sh sync <paths>`, or the shared index is stale and the next commit undoes yours. Keep CRLF bytes as they are.\ne. Look at `git show --stat HEAD` afterwards: only this row's paths, and no file with hundreds of changed lines you did not expect.\nf. Never stash, reset, restore, clean, `git add -A`, `commit -a`, merge or pull. To drop a hunk, first save it as a patch under the OS temp folder and name that path in the receipt.\ng. Tags. A row that finishes a job puts that job's tag in the commit subject, as the steps say. Put this landing row's own tag, [FND:<this row id>], in the subject of your LAST commit only, beside any other tag. A subject may hold two tags.\nh. End the commit message with the attribution line your session gives you. Delete your temporary index and patches, except a patch that holds dropped work.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/heat.js,src/data/audioRecipes.js,src/audio/handlers/world.js,test/pb-wanted-clear.test.mjs,test/pq-151-00-wanted-tiers.test.mjs -- node --test --test-concurrency=1 test/pb-wanted-clear.test.mjs test/pq-151-00-wanted-tiers.test.mjs; then npm run -s check:sim:quick through own-tree with the same --own list, and behaviour-lock in a private folder. Name every replay that moves; the lead re-records.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-LAND-BELL"
+      ],
+      "leadNotes": [
+        "Turnaround director, 21 December 2026. The code is already in the working tree: review it and land it, do not rebuild it. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+      ],
+      "outcome": "Shake off the patrol in Adventure without being seen. Maren says \"Lost them.\" over a two-note bell, and then \"Come home the long way.\"",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "landsDirty": true
+    },
+    {
+      "id": "STRUCT-LAND-DOORS",
+      "board": "ui",
+      "title": "Nothing from Adventure shows up in a Swarm run",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 1,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "STRUCT-LAND-TELLS"
+      ],
+      "files": [
+        "src/ui/uiRoot.js",
+        "src/ui/swarmGlass.js",
+        "src/ui/hud.js",
+        "src/ui/masslineHud.js",
+        "src/features/proExperiencesBrowser.js",
+        "src/ui/cargoBag.js",
+        "src/ui/ceresWinchingPrompt.js",
+        "src/ui/comms.js",
+        "src/ui/contactHailPrompt.js",
+        "src/ui/fieldBuild/fieldBuildMode.js",
+        "src/ui/flightHelm.js",
+        "src/ui/sectorLawPresenter.js",
+        "src/ui/windowTitle.js",
+        "src/ui/wingmanRadial.js",
+        "src/systems/barkDirector.js",
+        "src/runtime/resolveRuntimeManifest.js",
+        "design/program/engine/budget.json",
+        "test/ui-door-manifest.test.mjs",
+        "test/swarm-glass.test.mjs",
+        "test/inf-oct17-pro-21.test.mjs",
+        "test/gap-comms-line.test.mjs",
+        "test/authoritative-manifest.test.mjs",
+        "test/bark-director-quiet-latch.test.mjs",
+        "test/schedule-order-parity.test.mjs"
+      ],
+      "tests": [
+        "test/swarm-glass.test.mjs",
+        "test/inf-oct17-pro-21.test.mjs",
+        "test/gap-comms-line.test.mjs",
+        "test/authoritative-manifest.test.mjs",
+        "test/bark-director-quiet-latch.test.mjs",
+        "test/schedule-order-parity.test.mjs"
+      ],
+      "player": "In Swarm the glass holds only the fight: no market news, no cargo, no patrol talk. The window title names your round.",
+      "design": "Why: test/schedule-order-parity.test.mjs blocks SIM-HAUL-STICK, comms.js blocks PLAY-ROLL-WORDS, and masslineHud.js blocks FX-HUD-NO-UNITS-EDGES. Two changes, two commits. It waits for STRUCT-LAND-TELLS so that only this row's lines are left in hud.js.\n1. The glass completes STRUCT-DOOR-UI: uiRoot.js (UI_MOUNT_MANIFEST, syncUiDoorMounts), swarmGlass.js (inSwarmRun), the other src/ui files above, proExperiencesBrowser.js, and ui-door-manifest, swarm-glass, inf-oct17-pro-21 and gap-comms-line. Ten files import inSwarmRun from swarmGlass.js, so they land in one commit. Subject [FND:STRUCT-DOOR-UI].\n2. src/ui/hud.js: everything still changed in it is yours once STRUCT-LAND-TELLS has landed.\n3. src/ui/masslineHud.js is SHARED. Take the hunks for the inSwarmRun import and for the Cloak and Ride pills. Leave the one hunk that changes a font stack: STRUCT-LAND-TYPE takes it. Use the private index.\n4. The systems: barkDirector.js, resolveRuntimeManifest.js, design/program/engine/budget.json, authoritative-manifest, bark-director-quiet-latch, schedule-order-parity. This is part of SIM-DOOR-SYSTEMS. That row also changes src/sim/schedule.js, which is not on disk, so use the landing tag only and leave the row open.\n5. budget.json drops the count of systems per step from 63 to 54. It was counted in a folder full of other changes. Count again through own-tree and write the number you get.\n6. Look once: node scripts/ui-bench.mjs with one Swarm flight shot and one Adventure flight shot. Open both. Nothing has crossed over, and Adventure has lost nothing.\nHOW TO LAND IT.\na. Read `git diff HEAD -- <file>` for every file above, once, as a stranger's pull request. Ask one thing: what does the player see if this is wrong? If a file is already clean, somebody landed it: skip it and say so.\nb. Run the check. Fix what is red in these files only. A test that is red without your --own list too is not yours: name it and leave it.\nc. A file that belongs wholly to this row: do NOT run `own-commit.sh begin`. begin takes a snapshot, and lines already on disk at that moment are left out of the commit. Run only `bash scripts/fleet/own-commit.sh commit --as=<this row id> \"<message>\" <paths>`. It notes \"no begin snapshot\" and commits the whole file, which is what you want. New files go in the same commit as the files that import them.\nd. A file shared with another group cannot be separated by own-commit.sh. Use a private index. In Git Bash: OLD=$(git rev-parse HEAD); export GIT_INDEX_FILE=<a file under the OS temp folder>; git read-tree $OLD; save `git diff HEAD -- <file>` to a patch under the OS temp folder and delete the hunks that are not yours; git apply --cached --recount <patch>; add your whole files with `git update-index --add -- <paths>`; TREE=$(git write-tree); unset GIT_INDEX_FILE; NEW=$(git commit-tree $TREE -p $OLD -m \"<message>\"); git update-ref HEAD $NEW $OLD. If update-ref refuses, HEAD moved: start again from OLD. Then run `bash scripts/fleet/own-commit.sh sync <paths>`, or the shared index is stale and the next commit undoes yours. Keep CRLF bytes as they are.\ne. Look at `git show --stat HEAD` afterwards: only this row's paths, and no file with hundreds of changed lines you did not expect.\nf. Never stash, reset, restore, clean, `git add -A`, `commit -a`, merge or pull. To drop a hunk, first save it as a patch under the OS temp folder and name that path in the receipt.\ng. Tags. A row that finishes a job puts that job's tag in the commit subject, as the steps say. Put this landing row's own tag, [FND:<this row id>], in the subject of your LAST commit only, beside any other tag. A subject may hold two tags.\nh. End the commit message with the attribution line your session gives you. Delete your temporary index and patches, except a patch that holds dropped work.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/uiRoot.js,src/ui/swarmGlass.js,src/ui/hud.js,src/ui/masslineHud.js,src/features/proExperiencesBrowser.js,src/ui/cargoBag.js,src/ui/ceresWinchingPrompt.js,src/ui/comms.js,src/ui/contactHailPrompt.js,src/ui/fieldBuild/fieldBuildMode.js,src/ui/flightHelm.js,src/ui/sectorLawPresenter.js,src/ui/windowTitle.js,src/ui/wingmanRadial.js,src/systems/barkDirector.js,src/runtime/resolveRuntimeManifest.js,design/program/engine/budget.json,test/ui-door-manifest.test.mjs,test/swarm-glass.test.mjs,test/inf-oct17-pro-21.test.mjs,test/gap-comms-line.test.mjs,test/authoritative-manifest.test.mjs,test/bark-director-quiet-latch.test.mjs,test/schedule-order-parity.test.mjs -- node --test --test-concurrency=1 test/ui-door-manifest.test.mjs test/swarm-glass.test.mjs test/inf-oct17-pro-21.test.mjs test/gap-comms-line.test.mjs test/authoritative-manifest.test.mjs test/bark-director-quiet-latch.test.mjs test/schedule-order-parity.test.mjs; then npm run -s check:sim:quick through own-tree with the same --own list, and behaviour-lock in a private folder. Name every replay that moves; the lead re-records.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-LAND-DOORS"
+      ],
+      "leadNotes": [
+        "Turnaround director, 21 December 2026. The code is already in the working tree: review it and land it, do not rebuild it. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+      ],
+      "outcome": "In Swarm the glass holds only the fight: no market news, no cargo, no patrol talk. The window title names your round.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "landsDirty": true
+    },
+    {
+      "id": "STRUCT-LAND-TYPE",
+      "board": "ui",
+      "title": "Every letter, arrow and mark comes from the game's own type, and drawings are sharp",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 2,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [
+        "STRUCT-LAND-DOORS"
+      ],
+      "files": [
+        "assets/ui/kit/kit/fh.css",
+        "assets/ui/kit/kit/fonts/instrument-sans-var.woff2",
+        "assets/ui/kit/tokens/tokens.css",
+        "assets/ui/kit/tools/build_tokens_css.py",
+        "styles/accessibility.css",
+        "styles/boot-instrument.css",
+        "styles/command-deck-refit.css",
+        "styles/deckplate.generated.css",
+        "styles/fonts.css",
+        "styles/intro.css",
+        "styles/kit.css",
+        "styles/menu.css",
+        "styles/orbital.css",
+        "styles/station-orbital.css",
+        "styles/ui.css",
+        "styles/fonts/vendor-kit-font.py",
+        "styles/fonts/instrument-sans-var.woff2",
+        "styles/fonts/OFL-AtkinsonHyperlegibleNext.txt",
+        "styles/fonts/OFL-InstrumentSans.txt",
+        "styles/fonts/OFL-Inter.txt",
+        "styles/fonts/OFL-NotoSansMath.txt",
+        "styles/fonts/OFL-NotoSansSymbols.txt",
+        "styles/fonts/OFL-NotoSansSymbols2.txt",
+        "styles/fonts/OFL-SplineSansMono.txt",
+        "styles/fonts/archivo-var-latin-ext-standard-italic.woff2",
+        "styles/fonts/archivo-var-latin-standard-italic.woff2",
+        "styles/fonts/atkinson-hyperlegible-next-var-italic.woff2",
+        "styles/fonts/atkinson-hyperlegible-next-var.woff2",
+        "styles/fonts/instrument-sans-var-italic.woff2",
+        "styles/fonts/spaceface-symbols-extra.woff2",
+        "styles/fonts/spaceface-symbols-math.woff2",
+        "styles/fonts/spaceface-symbols-stations.woff2",
+        "styles/fonts/spaceface-symbols-var.woff2",
+        "styles/fonts/vendor-symbol-faces.py",
+        "src/ui/deckplate/tokens.js",
+        "src/ui/agentFeedback.js",
+        "src/ui/asteroid/asteroidRenderer2d.js",
+        "src/ui/asteroid/asteroidRenderer3d.js",
+        "src/ui/chart/chartInstruments.js",
+        "src/ui/chart/chartMarks.js",
+        "src/ui/effects/glyphMatrix.js",
+        "src/ui/fieldBuild/fieldTacticalCanvas.js",
+        "src/ui/introSignalRemix.js",
+        "src/ui/loadingTerminalArt.js",
+        "src/ui/masslineHud.js",
+        "src/ui/orrery/constellationMedals.js",
+        "src/ui/orrery/menuSlip.js",
+        "src/ui/orrery/settingsPreview.js",
+        "src/ui/orrery/visorHudSkin.js",
+        "src/ui/runtimeFailurePresenter.js",
+        "src/ui/screens/achievements.js",
+        "src/localization/fonts.js",
+        "scripts/write-credits.mjs",
+        "src/data/credits.js",
+        "src/ui/kit/canvas.js",
+        "src/ui/kit/README.md",
+        "src/ui/screens/base.js",
+        "src/ui/screens/range.js",
+        "test/boot-fonts-ready.test.mjs",
+        "test/type-stacks.test.mjs",
+        "test/kit-canvas.test.mjs"
+      ],
+      "tests": [
+        "test/boot-fonts-ready.test.mjs",
+        "test/kit-card.test.mjs",
+        "test/stencil-face.test.mjs",
+        "test/agent-feedback.test.mjs"
+      ],
+      "player": "Arrows and symbols look the same on every computer. The Readable font setting reaches everything. The base and range drawings are crisp.",
+      "design": "Why: styles/intro.css blocks PLAY-FAILED-LAUNCH-READS and FX-LOADING-THREE-KEYS, and masslineHud.js blocks FX-HUD-NO-UNITS-EDGES. Two changes, two commits. No open row was found that either finishes, so both carry the landing tag only.\n1. The type: everything above except the files in step 2. fonts.css names the new font files, so the files, their licence texts and the styles land together. test/type-stacks.test.mjs reads files straight from the disk, so another agent's unlanded file can turn it red: judge such a red against HEAD.\n2. Sharp drawings: src/ui/kit/canvas.js (new) and its line in src/ui/kit/README.md, base.js, range.js and test/kit-canvas.test.mjs. base.js and range.js import canvas.js: one commit.\n3. src/ui/asteroid/asteroidRenderer3d.js: only about four lines are real, the font stacks. About 48 more are line endings that flipped by accident. Do not commit those. Take the file from HEAD (`git show HEAD:<path>` into the OS temp folder), change only the font lines there with their line endings kept, store it with `git hash-object -w`, and put it in the private index with `git update-index --cacheinfo`.\n4. src/data/credits.js and styles/deckplate.generated.css are generated. Run their generators through own-tree and commit that output. The credits also move electron-updater to 6.8.11, which matches package.json.\n5. src/ui/masslineHud.js: only its font line is left once STRUCT-LAND-DOORS has landed.\n6. Look once: node scripts/ui-bench.mjs with the title, settings and station shots. Open them. No missing letters, no empty boxes, nothing clipped.\nHOW TO LAND IT.\na. Read `git diff HEAD -- <file>` for every file above, once, as a stranger's pull request. Ask one thing: what does the player see if this is wrong? If a file is already clean, somebody landed it: skip it and say so.\nb. Run the check. Fix what is red in these files only. A test that is red without your --own list too is not yours: name it and leave it.\nc. A file that belongs wholly to this row: do NOT run `own-commit.sh begin`. begin takes a snapshot, and lines already on disk at that moment are left out of the commit. Run only `bash scripts/fleet/own-commit.sh commit --as=<this row id> \"<message>\" <paths>`. It notes \"no begin snapshot\" and commits the whole file, which is what you want. New files go in the same commit as the files that import them.\nd. A file shared with another group cannot be separated by own-commit.sh. Use a private index. In Git Bash: OLD=$(git rev-parse HEAD); export GIT_INDEX_FILE=<a file under the OS temp folder>; git read-tree $OLD; save `git diff HEAD -- <file>` to a patch under the OS temp folder and delete the hunks that are not yours; git apply --cached --recount <patch>; add your whole files with `git update-index --add -- <paths>`; TREE=$(git write-tree); unset GIT_INDEX_FILE; NEW=$(git commit-tree $TREE -p $OLD -m \"<message>\"); git update-ref HEAD $NEW $OLD. If update-ref refuses, HEAD moved: start again from OLD. Then run `bash scripts/fleet/own-commit.sh sync <paths>`, or the shared index is stale and the next commit undoes yours. Keep CRLF bytes as they are.\ne. Look at `git show --stat HEAD` afterwards: only this row's paths, and no file with hundreds of changed lines you did not expect.\nf. Never stash, reset, restore, clean, `git add -A`, `commit -a`, merge or pull. To drop a hunk, first save it as a patch under the OS temp folder and name that path in the receipt.\ng. Tags. A row that finishes a job puts that job's tag in the commit subject, as the steps say. Put this landing row's own tag, [FND:<this row id>], in the subject of your LAST commit only, beside any other tag. A subject may hold two tags.\nh. End the commit message with the attribution line your session gives you. Delete your temporary index and patches, except a patch that holds dropped work.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=assets/ui/kit/kit/fh.css,assets/ui/kit/kit/fonts/instrument-sans-var.woff2,assets/ui/kit/tokens/tokens.css,assets/ui/kit/tools/build_tokens_css.py,styles/accessibility.css,styles/boot-instrument.css,styles/command-deck-refit.css,styles/deckplate.generated.css,styles/fonts.css,styles/intro.css,styles/kit.css,styles/menu.css,styles/orbital.css,styles/station-orbital.css,styles/ui.css,styles/fonts/vendor-kit-font.py,styles/fonts/instrument-sans-var.woff2,styles/fonts/OFL-AtkinsonHyperlegibleNext.txt,styles/fonts/OFL-InstrumentSans.txt,styles/fonts/OFL-Inter.txt,styles/fonts/OFL-NotoSansMath.txt,styles/fonts/OFL-NotoSansSymbols.txt,styles/fonts/OFL-NotoSansSymbols2.txt,styles/fonts/OFL-SplineSansMono.txt,styles/fonts/archivo-var-latin-ext-standard-italic.woff2,styles/fonts/archivo-var-latin-standard-italic.woff2,styles/fonts/atkinson-hyperlegible-next-var-italic.woff2,styles/fonts/atkinson-hyperlegible-next-var.woff2,styles/fonts/instrument-sans-var-italic.woff2,styles/fonts/spaceface-symbols-extra.woff2,styles/fonts/spaceface-symbols-math.woff2,styles/fonts/spaceface-symbols-stations.woff2,styles/fonts/spaceface-symbols-var.woff2,styles/fonts/vendor-symbol-faces.py,src/ui/deckplate/tokens.js,src/ui/agentFeedback.js,src/ui/asteroid/asteroidRenderer2d.js,src/ui/asteroid/asteroidRenderer3d.js,src/ui/chart/chartInstruments.js,src/ui/chart/chartMarks.js,src/ui/effects/glyphMatrix.js,src/ui/fieldBuild/fieldTacticalCanvas.js,src/ui/introSignalRemix.js,src/ui/loadingTerminalArt.js,src/ui/masslineHud.js,src/ui/orrery/constellationMedals.js,src/ui/orrery/menuSlip.js,src/ui/orrery/settingsPreview.js,src/ui/orrery/visorHudSkin.js,src/ui/runtimeFailurePresenter.js,src/ui/screens/achievements.js,src/localization/fonts.js,scripts/write-credits.mjs,src/data/credits.js,src/ui/kit/canvas.js,src/ui/kit/README.md,src/ui/screens/base.js,src/ui/screens/range.js,test/boot-fonts-ready.test.mjs,test/type-stacks.test.mjs,test/kit-canvas.test.mjs -- node --test --test-concurrency=1 test/type-stacks.test.mjs test/kit-canvas.test.mjs test/boot-fonts-ready.test.mjs. git show --stat: asteroidRenderer3d.js shows fewer than ten changed lines.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:STRUCT-LAND-TYPE"
+      ],
+      "leadNotes": [
+        "Turnaround director, 21 December 2026. The code is already in the working tree: review it and land it, do not rebuild it. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+      ],
+      "outcome": "Arrows and symbols look the same on every computer. The Readable font setting reaches everything. The base and range drawings are crisp.",
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "landsDirty": true
     }
   ]
 }
