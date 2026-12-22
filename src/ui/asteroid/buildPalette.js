@@ -149,6 +149,15 @@ export const PALETTE_GLYPHS = {
     + '<circle cx="17.2" cy="4.8" r="1.1"/>'
     + PLINTH,
   ),
+  // Gantry: twin uprights and crossbar with welding arms reaching in over the cradle.
+  sm_gantry: svg(
+    '<rect x="5" y="4.8" width="14" height="2.2" rx="0.8"/>'
+    + '<rect x="5" y="6" width="2.2" height="13" rx="0.8"/>'
+    + '<rect x="16.8" y="6" width="2.2" height="13" rx="0.8"/>'
+    + '<path d="M7 8l4 3.4-1.4 1.6L6 9.6z"/>'
+    + '<path d="M17 8l-4 3.4 1.4 1.6L18 9.6z"/>'
+    + PLINTH,
+  ),
   // Press frame: crosshead over twin uprights, ram with a shaped tip, one charge blank on the bed.
   sm_charge_press: svg(
     '<rect x="4.4" y="2.6" width="15.2" height="2.2" rx="0.9"/>'

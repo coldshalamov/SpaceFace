@@ -1717,9 +1717,14 @@ export const weapons = {
           tick: state.tick, continuous: true, dt },
         { scaleEnvironment: false });
     }
+    // Gunner's Drum on a maintained beam: no fifth round to add, so the node pays
+    // +20% direct damage while firing (fh2-refvid-02). Same exclusions as the
+    // projectile drum: player direct guns only — never utility or retired defs.
+    const drumBeamMult = isPlayerBeam && pilotHas(state, 'gunner_drum')
+      && !def.retiredInto && !def.emergentPrimitive && !isDirectedUtility(def) ? 1.2 : 1;
     const damage = (w.dmg != null ? w.dmg : def.dmg || 0) * dt
       * (e.id === state.playerId ? swarmChainDamageScale(state) : 1)
-      * swarmWeaponDamageScale(state, e, w.defId);
+      * swarmWeaponDamageScale(state, e, w.defId) * drumBeamMult;
     // W1: a forged beam hero form (Sunlance) burns wider and hotter through shields.
     const beamForgeTraits = e.id === state.playerId && swarmForgeRecord(state, w.defId)
       ? swarmForgeTraits(w.defId) : null;
@@ -2109,8 +2114,9 @@ export const weapons = {
 
     // Gunner's Drum (`gunner_drum`) is emitted inside _emitProjectileVolley, beside the echo
     // precedent: exactly one extra central projectile per fifth discharge from this mount —
-    // never a second whole volley. Cones take the branch above and missiles are excluded
-    // inside the volley, so neither can gain a drum round.
+    // never a second whole volley. Cones take the branch above and gain no round (their
+    // +20% direct damage is paid in _emitWeaponCone); missiles are excluded inside the
+    // volley, so neither can gain a drum round.
 
     // RW-01: heavy single shots answer on the shooter. Full strength (player_maneuver provenance
     // bypasses the external-impulse nudge scale); a taut winch brace against a massive anchor
@@ -2171,9 +2177,14 @@ export const weapons = {
       }
     }
     const kernel = getCombatKernel(this.ctx);
+    // Gunner's Drum on a continuous flame cone: +20% direct damage while firing,
+    // same player-direct exclusions as the beam (fh2-refvid-02). Status stacks
+    // per discharge are untouched — only the damage number grows.
+    const drumConeMult = e.id === state.playerId && pilotHas(state, 'gunner_drum')
+      && !def.retiredInto && !def.emergentPrimitive && !isDirectedUtility(def) ? 1.2 : 1;
     const damage = (w.dmg != null ? w.dmg : def.dmg)
       * (e.id === state.playerId ? swarmChainDamageScale(state) : 1)
-      * swarmWeaponDamageScale(state, e, w.defId);
+      * swarmWeaponDamageScale(state, e, w.defId) * drumConeMult;
     const knockScale = swarmWeaponImpulseScale(state, e, w.defId);
     const packetView = knockScale !== 1
       ? { ...w, impulsePerHit: (w.impulsePerHit ?? def.impulsePerHit) * knockScale } : w;

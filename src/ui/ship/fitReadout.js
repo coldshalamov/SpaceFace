@@ -53,6 +53,22 @@ export function fittedFireRates(runtime, def) {
   return { shotsPerS, energyPerS };
 }
 
+export const ACCELERATOR_NO_GUN = 'No compatible gun fitted. An Accelerator speeds direct guns and beams only.';
+
+/**
+ * Whether this fit carries a gun an Accelerator changes: a mounted direct gun or a beam. The
+ * Saucer's built-in emitters count; the legacy starter fallback does not. Ordnance keeps its own
+ * flight, emergent tools launch from their own table, and a flame cone takes neither the speed
+ * nor the reach.
+ */
+export function acceleratorHasGun(shipDef, fittings) {
+  return !!shipDef && buildWeaponList(shipDef, fittings, true, null, false).some((runtime) => {
+    const def = WEAPON_BY_ID.get(runtime.defId);
+    return !!def && !def.retiredInto && !def.emergentPrimitive && !usesOrdnance(def, runtime)
+      && (def.continuous || (!(def.coneHalfAngleDeg > 0) && (def.projSpeed == null || def.projSpeed > 0)));
+  });
+}
+
 export function sustainedFireForFit(shipId, fittings = [], player = null) {
   const shipDef = SHIP_BY_ID.get(shipId);
   const derived = shipDef ? getDerivedStats(shipId, fittings, player) : null;
@@ -76,6 +92,13 @@ export function sustainedFireForFit(shipId, fittings = [], player = null) {
     sentence = `Ordnance draws ${rateText(energyDrawPerS)}/s. `
       + (limit === 'open' ? 'Recharge keeps up.' : `Expect about ${rateText(seconds)} s before recharge limits ordnance.`);
   }
+  // An Accelerator with nothing it can speed up (fh2-refvid-02). The shop says the same
+  // line before the purchase (outfittingJobImpact).
+  const acceleratorFitted = (fittings || []).some((id) => {
+    const m = id && MODULE_BY_ID.get(id);
+    return !!(m && m.mods && Number(m.mods.weaponProjSpeedPct) > 0);
+  });
+  if (acceleratorFitted && !acceleratorHasGun(shipDef, fittings)) sentence = ACCELERATOR_NO_GUN;
   return Object.freeze({
     gunCount, limit, seconds: round3(seconds), energySeconds: round3(seconds),
     energyDrawPerS: round3(energyDrawPerS), capRegenPerS: round3(capRegenPerS),
@@ -113,7 +136,7 @@ function composeModuleLine(def) {
   if (mods.masslineHeadId === 'monofilament_sweep') return 'A taut swing cuts a hostile line.';
   if (mods.masslineHeadId === 'transverse_snare') return 'A hull that crosses your line gets snatched.';
   if (mods.masslineHeadId === 'twin_bridle') return 'Anchors two points at once.';
-  if (mods.weaponProjSpeedPct) return 'Your shots fly faster, so they reach sooner with less lead.';
+  if (mods.weaponProjSpeedPct) return 'Your shots fly faster, so they reach sooner with less lead. Beams reach further instead.';
   if (mods.swingDrive) return 'A dash on a taut line swings you around the anchor.';
   if (mods.phaseBlink) return 'Hold Shift. A shadow of the ship sits ahead. Release, and you are there.';
   if (mods.countermeasure && mods.countermeasure.kind === 'chaff') return 'Breaks a missile lock and pulls the shot off you.';

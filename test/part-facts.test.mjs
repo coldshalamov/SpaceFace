@@ -158,7 +158,7 @@ test('attack traits read as Fight kit, engines read as Drive, support parts read
     const neutral = ['turnMult', 'strafeMult', 'brakeMult'].every((key) => mods[key] == null || Number(mods[key]) === 1);
     if (neutral) assert.notEqual(partFacts(def.id).role, 'Manoeuvre kit', `${def.id} changes nothing and must not claim a manoeuvre`);
   }
-  assert.equal(partFacts('mod_thermal_sink_s').intent, 'fight', 'a heat sink keeps guns firing');
+  assert.equal(partFacts('mod_thermal_sink_s').intent, 'fight', 'an accelerator makes shots land sooner');
   assert.equal(partFacts('mod_jump_drive_m').intent, 'move', 'a jump drive is travel');
   assert.equal(partFacts('mod_twin_mount').intent, 'fight', 'a twin mount is attack kit');
   assert.equal(partFacts('mod_ion_payload').intent, 'fight', 'a warhead core is attack kit');
@@ -303,6 +303,47 @@ test('all bombs have facts, a role and a sentence', () => {
     assert.ok(facts.sentence && facts.sentence.length > 20, `${id} has its authored sentence`);
     assert.equal(facts.previewId, null);
   }
+});
+
+test('an accelerator with no compatible gun says so before purchase (fh2-refvid-02)', async () => {
+  const { sustainedFireForFit } = await import('../src/ui/ship/fitReadout.js');
+  const { outfittingJobImpact } = await import('../src/ui/station/outfittingGuidance.js');
+  const { describeOutfittingSpendConfirm } = await import('../src/ui/outfittingSpendConfirm.js');
+  const { fittingsFromDefaultModules } = await import('../src/systems/ships.js');
+  const accel = MODULES.find((m) => m.id === 'mod_thermal_sink_s');
+
+  // What Shipworks does on the route: outfittingJobImpact feeds the part's reading and the
+  // confirm before the purchase. The purse is large, so only that line can raise the confirm.
+  const shop = (shipId, ids) => {
+    const fittings = fittingsFromDefaultModules(shipId, ids);
+    const state = { player: { activeShipIndex: 0, ownedShips: [{ defId: shipId, fittings }] } };
+    const line = outfittingJobImpact(state, accel, null, {});
+    const confirm = describeOutfittingSpendConfirm(accel, 100000000, { fitSlotIndex: 0, jobImpact: line });
+    const fitted = fittingsFromDefaultModules(shipId, [...ids, accel.id]);
+    return { line, confirm, sentence: sustainedFireForFit(shipId, fitted, null).sentence };
+  };
+
+  // A flame cone flies no bolts and gains no reach from the fold, and ordnance keeps its own
+  // flight, so neither of those fits is one the Accelerator can help (fh2-refvid-02 fix1).
+  for (const [shipId, ids] of [['ship_kestrel', []], ['ship_kestrel', ['wpn_flamethrower_s']],
+    ['ship_drifter', ['wpn_missile_rack_m']]]) {
+    const bare = shop(shipId, ids);
+    assert.match(bare.line, /No compatible gun fitted/, `the shop says so: ${shipId} ${ids}`);
+    assert.match(bare.confirm.body, /No compatible gun fitted/, `the purchase asks first: ${shipId} ${ids}`);
+    assert.match(bare.sentence, /No compatible gun fitted/, `the fit readout agrees: ${shipId} ${ids}`);
+  }
+
+  // A direct gun, a beam, and the Saucer's built-in emitters (never listed in its fittings).
+  for (const [shipId, ids] of [['ship_kestrel', ['wpn_pulse_laser_s']], ['ship_ironback', ['wpn_beam_laser_m']],
+    ['ship_saucer', []]]) {
+    const armed = shop(shipId, ids);
+    assert.equal(armed.line, '', `no warning: ${shipId} ${ids}`);
+    assert.equal(armed.confirm, null, `a normal fit stays one press: ${shipId} ${ids}`);
+    assert.doesNotMatch(armed.sentence, /No compatible gun fitted/, `the fit readout agrees: ${shipId} ${ids}`);
+  }
+
+  // Faster bolts cross the same metres sooner; only beams reach further.
+  assert.doesNotMatch(accel.sentence, /longer reach/, 'the Accelerator S sentence never promises a longer bolt reach');
 });
 
 test('unknown ids fail closed', () => {

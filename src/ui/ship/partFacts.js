@@ -355,7 +355,7 @@ export function sentenceForPart(def, kind) {
   if (mods.lineHeadId || mods.masslineHeadId) return 'Changes what the Line does when it takes hold.';
   if (hasPositive(mods, 'damageReductionPct') || hasPositive(mods, 'hullFlat')) return 'Takes the edge off every hit that lands on the hull.';
   if (hasPositive(mods, 'shieldFlat') || hasPositive(mods, 'shieldRegenFlat')) return 'Adds shield that keeps coming back while you fly.';
-  if (hasPositive(mods, 'weaponProjSpeedPct')) return 'Your shots fly faster, so they reach sooner with less lead.';
+  if (hasPositive(mods, 'weaponProjSpeedPct')) return 'Your shots fly faster, so they reach sooner with less lead. Beams reach further instead.';
   if (hasPositive(mods, 'cargoFlat') || hasPositive(mods, 'cargoCapPct')) return 'Changes what the hold can carry.';
   if (hasPositive(mods, 'boostTopSpeedPct')) return 'One long burn, then a wait before the next.';
   if (hasPositive(mods, 'turnMult') || hasPositive(mods, 'strafeMult') || hasPositive(mods, 'brakeMult')) return 'Changes how the hull turns, slides and stops.';

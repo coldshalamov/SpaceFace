@@ -38,8 +38,8 @@ export const SWARM_TAP_MODS = Object.freeze([
     give: { knockMult: 2.0 }, take: { rofMult: 0.5 },
   }),
   Object.freeze({
-    id: 'hair_trigger', name: 'Hair Trigger', plainName: 'Rapid Fire', icon: '✚',
-    shortText: '2× fire rate, softer knockback',
+    id: 'hair_trigger', name: 'Hair Trigger', plainName: 'Hair Trigger', icon: '✚',
+    shortText: 'Double fire rate, 30% less shove per hit',
     text: 'fire rate ×2.0, knockback ×0.7',
     give: { rofMult: 2.0 }, take: { knockMult: 0.7 },
   }),

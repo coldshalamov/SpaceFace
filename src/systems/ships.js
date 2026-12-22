@@ -987,7 +987,13 @@ function addFinitePositivePct(current, value) {
 }
 
 function fittedWeaponRange(def, rangeMult = 1, acceleratorMult = 1) {
-  return scaleWeaponRuntimeStat(def.range, def.continuous ? rangeMult * acceleratorMult : rangeMult);
+  // A sustained beam has no bolt speed to raise, so it converts HALF the fitted
+  // accelerator pct into reach (fh2-refvid-02: +25% speed -> +12.5% reach,
+  // +40% -> +20%, +65% -> +32.5%). Projectiles keep their authored range: a
+  // faster bolt crosses the same metres sooner, never farther.
+  const beamAccelMult = Number.isFinite(acceleratorMult) && acceleratorMult > 1
+    ? 1 + (acceleratorMult - 1) / 2 : 1;
+  return scaleWeaponRuntimeStat(def.range, def.continuous ? rangeMult * beamAccelMult : rangeMult);
 }
 
 /** Scale a runtime damage/range value from its immutable catalog base without overflow. */
@@ -1919,7 +1925,8 @@ function makeWeaponRuntime(def, slot, slotIndex, isPlayer = false, derivedStats 
     heatDissip: def.heatDissip,
     // Wave B accelerators: a PLAYER fit's projectile-speed pct scales the mount's own
     // projSpeed for lead and launch. Ordnance keeps its authored flight,
-    // and continuous beams convert the same pct into reach. NPC mounts keep authored stats.
+    // and continuous beams convert half the pct into reach (fittedWeaponRange).
+    // NPC mounts keep authored stats.
     projSpeed: isPlayer && Number.isFinite(def.projSpeed) && !usesOrdnance(def)
       ? scaleWeaponRuntimeStat(def.projSpeed, derivedStats && derivedStats.weaponProjSpeedMult)
       : def.projSpeed,

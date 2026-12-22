@@ -1090,7 +1090,7 @@ const MODULE_AIR_SENTENCE = Object.freeze({
   mod_chaff_dispenser_m: 'Breaks a missile lock and pulls the shot off you.',
   unique_smokesong_chaff: 'A wider chaff cloud that pulls missiles off you.',
   mod_ecm_jammer_l: 'Jams a missile\'s steering so it stops turning toward you.',
-  mod_thermal_sink_s: 'Your shots fly a quarter faster — less lead, longer reach.',
+  mod_thermal_sink_s: 'Your shots fly a quarter faster — less lead, same reach. Beams reach further instead.',
   mod_thermal_sink_m: 'Your shots fly two-fifths faster, and beams reach further.',
   unique_cryo_shroud_sink: 'Your shots fly two-thirds faster, and hit a little harder.',
   mod_twin_mount: 'Two extra bolts fly beside the first, side by side. The gun runs hotter.',

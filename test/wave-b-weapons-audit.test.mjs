@@ -13,6 +13,7 @@ import { createRunState } from '../src/core/runState.js';
 import { createGameState } from '../src/core/gameState.js';
 import { SWARM_TAP_RECORD_KIND } from '../src/data/swarmMods.js';
 import { WEAPONS } from '../src/data/weapons.js';
+import { createSimulation } from '../src/core/sim.js';
 import { ships, makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/ships.js';
 import { launchVelocity, weapons } from '../src/systems/weapons.js';
 
@@ -457,4 +458,69 @@ test('lead==spawn: Overclock temporary speed is included in prediction (and beam
   assert.ok(beam, 'beam emitted');
   const reach = Math.hypot(beam.to.x - beam.from.x, beam.to.z - beam.from.z);
   assert.ok(Math.abs(reach - beamMount.range * 1.35) < 1e-9, `beam reach under overclock = range x1.35, got ${reach}`);
+});
+
+// ---------- fh2-refvid-02 leftovers: Drum on beams/flame, beam accelerator reach ----------
+
+test('drum: a maintained beam deals 20% more direct damage while firing, player only', () => {
+  const beamDamage = (nodes, playerSide = true) => {
+    const h = makeSys({ nodes });
+    if (!playerSide) h.state.playerId = 99;
+    h.sys._serviceBeam(h.player, projectileMount('wpn_beam_laser_m'), defOf('wpn_beam_laser_m'), true, 100, 1 / 60, h.state, 0, null, null);
+    assert.equal(h.state.combat.beams.length, 1, 'beam emitted');
+    return h.state.combat.beams[0].dpsThisTick;
+  };
+  const plain = beamDamage([]);
+  const drum = beamDamage(['gunner_drum']);
+  assert.ok(Math.abs(drum - plain * 1.2) < 1e-9, `drum beam ${drum} vs plain ${plain} x1.2`);
+  const npc = beamDamage(['gunner_drum'], false);
+  assert.equal(npc, plain, 'an NPC beam never gains the player node bonus');
+});
+
+test('drum: a continuous flame cone deals 20% more direct damage, and no extra round', () => {
+  const coneDamage = (nodes) => {
+    const sim = createSimulation({ seed: 19, systems: [weapons] });
+    try {
+      const pilot = sim.spawn({ type: 'ship', team: 0, radius: 8, pos: { x: 0, z: 0 } });
+      sim.state.playerId = pilot.id;
+      sim.state.player = { pilot: { nodes: [...nodes] } };
+      const target = sim.spawn({ type: 'ship', team: 1, collides: true, pos: { x: 75, z: 0 }, radius: 4, mass: 5, hull: 100, hullMax: 100 });
+      const host = sim.registry.get('weapons');
+      const def = defOf('wpn_flamethrower_s');
+      const before = target.hull;
+      host._emitWeaponCone(pilot, { defId: def.id, dmg: def.dmg }, def, 0, sim.state);
+      return before - target.hull;
+    } finally { sim.dispose(); }
+  };
+  const plain = coneDamage([]);
+  const drum = coneDamage(['gunner_drum']);
+  assert.ok(plain > 0, `cone hurt the target (${plain})`);
+  assert.ok(Math.abs(drum - plain * 1.2) < 1e-9, `drum cone ${drum} vs plain ${plain} x1.2`);
+});
+
+test('accelerator: beams gain half the speed pct as reach; projectile range and ordnance flight stay authored', () => {
+  const beamSpec = makeShipEntitySpec('ship_ironback', {
+    isPlayer: true,
+    fittings: fittingsFromDefaultModules('ship_ironback', ['wpn_beam_laser_m', 'mod_thermal_sink_s']),
+  });
+  const beam = beamSpec.data.weapons.find((m) => m.defId === 'wpn_beam_laser_m');
+  assert.ok(beam, 'beam fitted');
+  assert.equal(beam.range, 240 * 1.125, 'Accelerator S on a beam: +12.5% reach, not +25%');
+
+  const pulseSpec = makeShipEntitySpec('ship_kestrel', {
+    isPlayer: true,
+    fittings: fittingsFromDefaultModules('ship_kestrel', ['wpn_pulse_laser_s', 'mod_thermal_sink_s']),
+  });
+  const pulse = pulseSpec.data.weapons.find((m) => m.defId === 'wpn_pulse_laser_s');
+  assert.ok(pulse, 'pulse fitted');
+  assert.equal(pulse.projSpeed, 480 * 1.25, 'Accelerator S raises bolt speed a quarter');
+  assert.equal(pulse.range, 320, 'a faster bolt crosses the same metres, never farther');
+
+  const rackSpec = makeShipEntitySpec('ship_drifter', {
+    isPlayer: true,
+    fittings: fittingsFromDefaultModules('ship_drifter', ['wpn_missile_rack_m', 'mod_thermal_sink_m']),
+  });
+  const rack = rackSpec.data.weapons.find((m) => m.defId === 'wpn_missile_rack_m');
+  assert.ok(rack, 'missile rack fitted');
+  assert.equal(rack.projSpeed, 320, 'guided ordnance keeps its authored flight under an Accelerator');
 });
