@@ -17692,23 +17692,6 @@ export const render = {
         ? state.render.compileObjectPipelines(subject, { explicit: true, isActive: ownsCompile })
         : Promise.resolve({ skipped: true })
     );
-    // The live flight draws through bloom's linear working-space target, and Three keys the
-    // program on the target's color space: a menu compile against the screen target leaves
-    // every pool chunk's linear variant cold for the cook's colour sweep (the measured 4-6 s
-    // rock-pool drain). Compile the same subjects against a tiny linear scratch target too.
-    let linearTarget = null;
-    const compileLinear = async (subject) => {
-      if (!subject || !ownsCompile() || !this.cam?.obj
-          || typeof compileScenePipelinesForRenderTarget !== 'function') return null;
-      try {
-        if (!linearTarget) {
-          linearTarget = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
-        }
-        return await compileScenePipelinesForRenderTarget(
-          renderer, linearTarget, subject, this.cam.obj, scene,
-        );
-      } catch (_) { return null; }
-    };
     // Menu-dwell pacing: the same 4 ms slice / paced-ledger shape the exemplar build loop
     // uses, so pre-match frames stay under the ~33 ms budget while the cohort works.
     const startedAt = nowMs();
@@ -17740,7 +17723,6 @@ export const render = {
             await paceIfDue();
             if (!alive()) return;
             await track(compile(leafRoot), 'menu-scene:rock-leaf');
-            await track(compileLinear(leafRoot), 'menu-scene:rock-leaf-linear');
           }
         } catch (_) { /* leaf warm is best-effort */ }
       }
@@ -17756,7 +17738,6 @@ export const render = {
         for (const poolRoot of poolRoots || []) {
           if (!alive()) return;
           await track(compile(poolRoot), 'menu-scene:rock-pool');
-          await track(compileLinear(poolRoot), 'menu-scene:rock-pool-linear');
           await paceIfDue();
         }
       }
@@ -17810,7 +17791,6 @@ export const render = {
           } catch (_) { /* instantiate is best-effort */ }
           try { canonicalizeObjectSurfaceProgramKeys(holder); } catch (_) { /* best-effort */ }
           await track(compile(holder), `menu-scene:compile:${request.url}`);
-          await track(compileLinear(holder), `menu-scene:compile-linear:${request.url}`);
           warm.compiled = (warm.compiled || 0) + 1;
           await paceIfDue();
         }
@@ -17832,7 +17812,6 @@ export const render = {
     } finally {
       warm.building = false;
       if (root.userData) root.userData.warmBuilding = false;
-      try { linearTarget?.dispose?.(); } catch (_) { /* scratch target is best-effort */ }
       // Attribution for the first launch: did the title's rock/scene warm actually finish
       // before the player pressed Launch, and how much did it decode/compile?
       if (state.render) {
@@ -18571,10 +18550,8 @@ export const render = {
    * nothing is deferred past the veil, and Again (no opening wait) starts stock immediately.
    */
   /**
-   * Compile the Foundry hall against the flight rig on both output targets (the screen target and a
-   * linear scratch target), behind the loading veil, chunk by chunk. Registered as a hard admission
-   * gate by `_syncFoundrySet`: the reveal cannot lift past the Swarm drain cap while it runs. It is
-   * independent of every other deadline, so nothing cuts it.
+   * Compile the Foundry hall on the flight scene target, behind the loading veil, up to 8 chunks in flight.
+   * Registered as a hard admission gate by `_syncFoundrySet`; nothing cuts it.
    */
   async _admitFoundryHallForFlight(set) {
     const { renderer } = this;
@@ -18583,43 +18560,28 @@ export const render = {
     if (!renderer || typeof compileScenePipelinesForRenderTarget !== 'function' || !this.cam?.obj) {
       throw new Error('The Foundry hall could not be compiled: the renderer is unavailable.');
     }
-    let scratch = null;
-    try {
-      await Promise.resolve(set.ready).catch(() => null);
-      scratch = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, stencilBuffer: false });
-      const chunks = (set.root.children || []).slice();
-      const targets = [null, scratch];
-      const links = [];
-      // Only the driver links in parallel. Issue one target at a time and let the shared
-      // device queue poll up to four screen/linear pairs together. This gate must never
-      // wait for an unrelated loading batch to drain before it can finish its own work.
+    await Promise.resolve(set.ready).catch(() => null);
+    const chunks = (set.root.children || []).slice();
+    const current = () => this.renderer === renderer && this._foundrySet === set && !!set.root.parent;
+    // Flight draws only into the render graph's scene target, so the hall compiles there once (read per chunk:
+    // a resize replaces the target). Up to 8 chunk compiles are in flight; the next issues as soon as one settles.
+    const inFlight = new Set();
+    let lost = false;
+    for (const chunk of chunks) {
+      if (this._contextLost || !current()) break;
       let targetReturned = false;
-      const options = {
-        skipSharedBatch: true,
-        onIssueComplete() { targetReturned = true; },
-      };
-      const current = () => this.renderer === renderer && this._foundrySet === set && !!set.root.parent;
-      const drain = async () => {
-        const results = await Promise.all(links);
-        links.length = 0;
-        if (this._contextLost === true || (current() && results.some(result => result?.contextLost))) {
-          throw new Error('The graphics context was lost while the Foundry hall was compiling.');
-        }
-      };
-      hall: for (const chunk of chunks) {
-        for (const target of targets) {
-          if (this._contextLost || !current()) break hall;
-          targetReturned = false;
-          // A driver refusal remains best-effort. A compiler that retains the target until
-          // its promise settles must finish before the next target can be selected.
-          links.push(compileScenePipelinesForRenderTarget(renderer, target, chunk, this.cam.obj, this.scene, options)
-            .catch(() => null));
-          if (!targetReturned || links.length === 8) await drain();
-        }
-      }
-      if (links.length || this._contextLost) await drain();
-    } finally {
-      try { scratch?.dispose?.(); } catch (_) { /* scratch target is best-effort */ }
+      const link = compileScenePipelinesForRenderTarget(renderer, this._renderGraph?.sceneTarget ?? null, chunk, this.cam.obj, this.scene, {
+        skipSharedBatch: true, onIssueComplete() { targetReturned = true; },
+      }).then(result => { if (result?.contextLost) lost = true; }, () => null);
+      const tracked = link.finally(() => inFlight.delete(tracked));
+      inFlight.add(tracked);
+      // A compiler that keeps the target until its promise settles must finish before the next chunk borrows it.
+      if (!targetReturned) await tracked;
+      else if (inFlight.size >= 8) await Promise.race(inFlight);
+    }
+    await Promise.all(inFlight);
+    if (this._contextLost === true || (current() && lost)) {
+      throw new Error('The graphics context was lost while the Foundry hall was compiling.');
     }
     return null;
   },
