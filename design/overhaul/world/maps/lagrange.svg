@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1220" font-family="system-ui, sans-serif">
+<rect width="900" height="1220" fill="#f6f7f9"/>
+<rect width="900" height="900" fill="#e9edf2"/>
+<circle cx="214.1" cy="450.0" r="137.6" fill="#9b6bd3" fill-opacity=".16" stroke="#9b6bd3" stroke-dasharray="6 5" stroke-width="2"/>
+<circle cx="214.1" cy="450.0" r="11.8" fill="#9b6bd3" fill-opacity=".16" stroke="#9b6bd3" stroke-dasharray="6 5" stroke-width="2"/>
+<rect x="156.1" y="236.8" width="115.9" height="127.7" rx="2" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<rect x="156.1" y="535.5" width="115.9" height="127.7" rx="2" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="214.1" cy="450.0" r="43.2" fill="#b8bec8" fill-opacity=".16" stroke="#b8bec8" stroke-dasharray="6 5" stroke-width="2"/>
+<rect x="288.8" y="249.5" width="43.2" height="70.7" rx="2" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<rect x="288.8" y="579.7" width="43.2" height="70.7" rx="2" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<rect x="347.7" y="415.6" width="19.7" height="68.8" rx="2" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<rect x="347.7" y="250.5" width="19.7" height="68.8" rx="2" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<rect x="347.7" y="580.7" width="19.7" height="68.8" rx="2" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="447.9" cy="300.6" r="31.4" fill="#2f7fd6" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="447.9" cy="599.4" r="31.4" fill="#2f7fd6" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<rect x="225.9" y="220.1" width="59.0" height="31.4" rx="2" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<rect x="225.9" y="648.5" width="59.0" height="31.4" rx="2" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="82.4" cy="450.0" r="10.8" fill="#8a7a5c" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<polyline points="156.9,293.0 96.0,331.9 57.1,392.8" fill="none" stroke="#5b6472" stroke-opacity=".45" stroke-width="17.7" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="156.9,607.0 96.0,568.1 57.1,507.2" fill="none" stroke="#5b6472" stroke-opacity=".45" stroke-width="17.7" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="145.3,214.2 290.7,155.2 420.4,139.5 664.1,196.5 842.9,450.0 664.1,703.5 420.4,760.5 290.7,744.8 145.3,685.8" fill="none" stroke="#5b6472" stroke-opacity=".45" stroke-width="17.7" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="214.1" cy="450.0" r="90.4" fill="none" stroke="#5b6472" stroke-opacity=".3" stroke-width="1.5"/>
+<circle cx="214.1" cy="359.6" r="6.9" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="278.0" cy="386.1" r="6.9" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="304.5" cy="450.0" r="6.9" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="278.0" cy="513.9" r="6.9" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="214.1" cy="540.4" r="6.9" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="150.2" cy="513.9" r="6.9" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="123.7" cy="450.0" r="6.9" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="150.2" cy="386.1" r="6.9" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="436.1" cy="552.2" r="5.9" fill="#8a7a5c" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<polyline points="326.1,381.2 449.9,381.2" fill="none" stroke="#2a9d6f" stroke-opacity=".45" stroke-width="11.8" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="408.6" cy="332.1" r="4.7" fill="#2f7fd6" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="408.6" cy="410.7" r="4.7" fill="#2f7fd6" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="408.6" cy="489.3" r="4.7" fill="#2f7fd6" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="408.6" cy="567.9" r="4.7" fill="#2f7fd6" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="214.1" cy="393.0" r="3.0" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="214.1" cy="507.0" r="3.0" fill="#5b6472" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="214.1" cy="450.0" r="110.1" fill="none" stroke="#c0392b" stroke-opacity=".3" stroke-width="1.5"/>
+<circle cx="214.1" cy="339.9" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="242.6" cy="343.7" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="269.1" cy="354.7" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="291.9" cy="372.2" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="309.4" cy="395.0" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="320.4" cy="421.5" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="324.1" cy="450.0" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="320.4" cy="478.5" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="309.4" cy="505.0" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="291.9" cy="527.8" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="269.1" cy="545.3" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="242.6" cy="556.3" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="214.1" cy="560.1" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="185.6" cy="556.3" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="159.1" cy="545.3" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="136.3" cy="527.8" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="118.8" cy="505.0" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="107.8" cy="478.5" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="104.0" cy="450.0" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="107.8" cy="421.5" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="118.8" cy="395.0" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="136.3" cy="372.2" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="159.1" cy="354.7" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="185.6" cy="343.7" r="3.0" fill="#c0392b" fill-opacity=".9" stroke="#fff" stroke-width="1"/>
+<circle cx="225.1" cy="460.0" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="225.1" y="464.0" font-size="12" text-anchor="middle" fill="#111">1</text>
+<circle cx="225.1" cy="481.0" r="10" fill="#fff" stroke="#b8bec8" stroke-width="2"/><text x="225.1" y="485.0" font-size="12" text-anchor="middle" fill="#111">2</text>
+<circle cx="225.1" cy="439.0" r="10" fill="#fff" stroke="#9b6bd3" stroke-width="2"/><text x="225.1" y="443.0" font-size="12" text-anchor="middle" fill="#111">3</text>
+<circle cx="225.1" cy="289.6" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="225.1" y="293.6" font-size="12" text-anchor="middle" fill="#111">4</text>
+<circle cx="107.0" cy="320.9" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="107.0" y="324.9" font-size="12" text-anchor="middle" fill="#111">5</text>
+<circle cx="107.0" cy="557.1" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="107.0" y="561.1" font-size="12" text-anchor="middle" fill="#111">6</text>
+<circle cx="321.4" cy="273.9" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="321.4" y="277.9" font-size="12" text-anchor="middle" fill="#111">7</text>
+<circle cx="368.5" cy="439.0" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="368.5" y="443.0" font-size="12" text-anchor="middle" fill="#111">8</text>
+<circle cx="368.5" cy="273.9" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="368.5" y="277.9" font-size="12" text-anchor="middle" fill="#111">9</text>
+<circle cx="853.9" cy="439.0" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="853.9" y="443.0" font-size="12" text-anchor="middle" fill="#111">10</text>
+<circle cx="458.9" cy="289.6" r="10" fill="#fff" stroke="#2f7fd6" stroke-width="2"/><text x="458.9" y="293.6" font-size="12" text-anchor="middle" fill="#111">11</text>
+<circle cx="93.4" cy="439.0" r="10" fill="#fff" stroke="#8a7a5c" stroke-width="2"/><text x="93.4" y="443.0" font-size="12" text-anchor="middle" fill="#111">12</text>
+<circle cx="447.1" cy="541.2" r="10" fill="#fff" stroke="#8a7a5c" stroke-width="2"/><text x="447.1" y="545.2" font-size="12" text-anchor="middle" fill="#111">13</text>
+<circle cx="225.1" cy="382.0" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="225.1" y="386.0" font-size="12" text-anchor="middle" fill="#111">14</text>
+<circle cx="225.1" cy="348.6" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="225.1" y="352.6" font-size="12" text-anchor="middle" fill="#111">15</text>
+<circle cx="225.1" cy="412.9" r="10" fill="#fff" stroke="#c0392b" stroke-width="2"/><text x="225.1" y="416.9" font-size="12" text-anchor="middle" fill="#111">16</text>
+<circle cx="266.3" cy="224.8" r="10" fill="#fff" stroke="#5b6472" stroke-width="2"/><text x="266.3" y="228.8" font-size="12" text-anchor="middle" fill="#111">17</text>
+<circle cx="419.6" cy="321.1" r="10" fill="#fff" stroke="#2f7fd6" stroke-width="2"/><text x="419.6" y="325.1" font-size="12" text-anchor="middle" fill="#111">18</text>
+<circle cx="337.1" cy="370.2" r="10" fill="#fff" stroke="#2a9d6f" stroke-width="2"/><text x="337.1" y="374.2" font-size="12" text-anchor="middle" fill="#111">19</text>
+<line x1="24" y1="876" x2="122.3" y2="876" stroke="#111" stroke-width="3"/><text x="24" y="868" font-size="14" fill="#111">500 units · starter ship is 28</text>
+<circle cx="28" cy="932" r="8" fill="#9b6bd3"/><text x="28" y="936" font-size="10" text-anchor="middle" fill="#fff">1</text><text x="44" y="937" font-size="14" fill="#111">The core</text>
+<circle cx="468" cy="932" r="8" fill="#b8bec8"/><text x="468" y="936" font-size="10" text-anchor="middle" fill="#fff">2</text><text x="484" y="937" font-size="14" fill="#111">The ring of light</text>
+<circle cx="28" cy="958" r="8" fill="#9b6bd3"/><text x="28" y="962" font-size="10" text-anchor="middle" fill="#fff">3</text><text x="44" y="963" font-size="14" fill="#111">The pull</text>
+<circle cx="468" cy="958" r="8" fill="#5b6472"/><text x="468" y="962" font-size="10" text-anchor="middle" fill="#fff">4</text><text x="484" y="963" font-size="14" fill="#111">Jaws</text>
+<circle cx="28" cy="984" r="8" fill="#5b6472"/><text x="28" y="988" font-size="10" text-anchor="middle" fill="#fff">5</text><text x="44" y="989" font-size="14" fill="#111">Rim, north-west</text>
+<circle cx="468" cy="984" r="8" fill="#5b6472"/><text x="468" y="988" font-size="10" text-anchor="middle" fill="#fff">6</text><text x="484" y="989" font-size="14" fill="#111">Rim, south-west</text>
+<circle cx="28" cy="1010" r="8" fill="#5b6472"/><text x="28" y="1014" font-size="10" text-anchor="middle" fill="#fff">7</text><text x="44" y="1015" font-size="14" fill="#111">Dock plates</text>
+<circle cx="468" cy="1010" r="8" fill="#5b6472"/><text x="468" y="1014" font-size="10" text-anchor="middle" fill="#fff">8</text><text x="484" y="1015" font-size="14" fill="#111">The warship's middle</text>
+<circle cx="28" cy="1036" r="8" fill="#5b6472"/><text x="28" y="1040" font-size="10" text-anchor="middle" fill="#fff">9</text><text x="44" y="1041" font-size="14" fill="#111">The warship's two ends</text>
+<circle cx="468" cy="1036" r="8" fill="#5b6472"/><text x="468" y="1040" font-size="10" text-anchor="middle" fill="#fff">10</text><text x="484" y="1041" font-size="14" fill="#111">Outer edge</text>
+<circle cx="28" cy="1062" r="8" fill="#2f7fd6"/><text x="28" y="1066" font-size="10" text-anchor="middle" fill="#fff">11</text><text x="44" y="1067" font-size="14" fill="#111">Rock coves</text>
+<circle cx="468" cy="1062" r="8" fill="#8a7a5c"/><text x="468" y="1066" font-size="10" text-anchor="middle" fill="#fff">12</text><text x="484" y="1067" font-size="14" fill="#111">The Forge</text>
+<circle cx="28" cy="1088" r="8" fill="#8a7a5c"/><text x="28" y="1092" font-size="10" text-anchor="middle" fill="#fff">13</text><text x="44" y="1093" font-size="14" fill="#111">Shops on your side</text>
+<circle cx="468" cy="1088" r="8" fill="#5b6472"/><text x="468" y="1092" font-size="10" text-anchor="middle" fill="#fff">14</text><text x="484" y="1093" font-size="14" fill="#111">Launch totems, round 7 on</text>
+<circle cx="28" cy="1114" r="8" fill="#5b6472"/><text x="28" y="1118" font-size="10" text-anchor="middle" fill="#fff">15</text><text x="44" y="1119" font-size="14" fill="#111">Warship pieces, from round 11</text>
+<circle cx="468" cy="1114" r="8" fill="#c0392b"/><text x="468" y="1118" font-size="10" text-anchor="middle" fill="#fff">16</text><text x="484" y="1119" font-size="14" fill="#111">The river, rounds 11 to 15</text>
+<circle cx="28" cy="1140" r="8" fill="#5b6472"/><text x="28" y="1144" font-size="10" text-anchor="middle" fill="#fff">17</text><text x="44" y="1145" font-size="14" fill="#111">Torn jaws, from round 11</text>
+<circle cx="468" cy="1140" r="8" fill="#2f7fd6"/><text x="468" y="1144" font-size="10" text-anchor="middle" fill="#fff">18</text><text x="484" y="1145" font-size="14" fill="#111">Gun houses, rounds 16 to 19</text>
+<circle cx="28" cy="1166" r="8" fill="#2a9d6f"/><text x="28" y="1170" font-size="10" text-anchor="middle" fill="#fff">19</text><text x="44" y="1171" font-size="14" fill="#111">The Yardmaster's rail, round 20</text>
+</svg>
