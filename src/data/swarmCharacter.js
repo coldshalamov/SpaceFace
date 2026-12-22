@@ -24,7 +24,7 @@
 //   abilityId   — the one thing it does, routed through an existing owner (doctrine, field,
 //                 mine, tether, shield) — never a new combat system; null = plain fodder
 //   tellId      — the in-world tell Lane S draws (>= 0.6 s before the ability lands); null is
-//                 legal only on rows whose ability is not a threat (fodder, the duelist)
+//                 legal only on fodder rows, whose chip fire is under the floor by design
 //   counter     — the exploit, one line, for callouts and the bestiary
 //   counterLead — optional {stem, foundryHazard}: the counter's closing clause names a Foundry-only
 //                 machine; off the Foundry the retry card swaps in the room's own hazard
@@ -35,7 +35,7 @@ export const SWARM_PROTECTION_LAYERS = Object.freeze(['hull', 'armor', 'shield']
 
 // The Bruiser's counter ends on a Foundry machine. Its stem is kept apart so a room without that
 // machine can finish the line with its own hazard (swarmTeaching.swarmRetryCounterLine).
-const BRUISER_COUNTER_STEM = 'A moving wall — throw things into it';
+const BRUISER_COUNTER_STEM = 'Sidestep the charge and let it ram its pack';
 
 export const SWARM_CHARACTER_SHEET = Object.freeze([
   Object.freeze({
@@ -44,15 +44,15 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 12, mass: 16, speed: 120,
     protection: Object.freeze(['hull']),
     abilityId: 'pack_strafe', tellId: null,
-    counter: 'Shoot the small ones first — or rope one and swing it into the pack.',
+    counter: 'Swing one through its pack — the little ones are ammunition.',
   }),
   Object.freeze({
     enemyId: 'reaver_pirate', name: 'Reaver Pirate', tier: 'medium', dodgeTier: 'light',
     silhouette: 'wedge', scale: 1.15, hue: 0xff3524,
     radius: 18, mass: 60, speed: 110,
     protection: Object.freeze(['hull', 'armor']),
-    abilityId: 'pack_call', tellId: 'call_flare',
-    counter: 'Kill it first — when it dies its Wasps scatter in panic.',
+    abilityId: 'pack_call', tellId: 'pack_call',
+    counter: 'Kill the caller — its Wasps scatter when it dies.',
   }),
   Object.freeze({
     enemyId: 'choir_zealot', name: 'Choir Zealot', tier: 'fodder', dodgeTier: 'medium',
@@ -60,7 +60,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 12, mass: 17, speed: 95,
     protection: Object.freeze(['hull']),
     abilityId: 'ward_screen', tellId: 'screen_flare',
-    counter: 'Shove it off its post — then the pack loses its shield.',
+    counter: 'Shove it off its post — pull the guard off its charge first.',
   }),
   Object.freeze({
     enemyId: 'detonator_dart', name: 'Detonator Dart', tier: 'fodder', dodgeTier: 'fodder',
@@ -68,7 +68,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 8, mass: 16, speed: 140,
     protection: Object.freeze(['hull']),
     abilityId: 'detonate_ram', tellId: 'fuse_brighten',
-    counter: 'Throw it into the pack — it is your bomb.',
+    counter: 'Swing it lit into the pack — or shove it home to blow.',
   }),
   Object.freeze({
     enemyId: 'mine_layer_jackal', name: 'Mine-Layer Jackal', tier: 'medium', dodgeTier: 'medium',
@@ -76,7 +76,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 18, mass: 58, speed: 85,
     protection: Object.freeze(['hull', 'armor']),
     abilityId: 'mine_wake', tellId: 'mine_blink',
-    counter: 'Lure the pack through its own mines.',
+    counter: 'Pull its mines into the pack — turn its own wake on it.',
   }),
   Object.freeze({
     enemyId: 'lancer_sniper', name: 'Lancer Sniper', tier: 'light', dodgeTier: 'medium',
@@ -84,7 +84,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 14, mass: 24, speed: 60,
     protection: Object.freeze(['hull', 'armor']),
     abilityId: 'rail_charge', tellId: 'aim_beam',
-    counter: 'Break line of sight behind a rock — or feed it a rock.',
+    counter: 'Pin it during the charge — the shot goes wide.',
   }),
   Object.freeze({
     enemyId: 'warden_escort', name: 'Warden Escort', tier: 'medium', dodgeTier: 'medium',
@@ -92,7 +92,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 21, mass: 96, speed: 65,
     protection: Object.freeze(['hull', 'shield']),
     abilityId: 'guard_link', tellId: 'ward_link',
-    counter: 'Kill the warden — the link drops.',
+    counter: 'Shove it out of link range — the link drops.',
   }),
   Object.freeze({
     enemyId: 'corsair_raider', name: 'Corsair Raider', tier: 'medium', dodgeTier: 'light',
@@ -100,7 +100,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 18, mass: 36, speed: 130,
     protection: Object.freeze(['hull', 'armor']),
     abilityId: 'ace_pass', tellId: 'charge_line',
-    counter: 'Sidestep — it hits whatever is behind you.',
+    counter: 'Pin it mid-pass, or sidestep — it hits whatever is behind you.',
   }),
   Object.freeze({
     enemyId: 'quiet_ghost', name: 'Quiet Ghost', tier: 'light', dodgeTier: 'light',
@@ -108,15 +108,15 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 13, mass: 22, speed: 105,
     protection: Object.freeze(['hull', 'armor']),
     abilityId: 'cloak_strike', tellId: 'shimmer_ripple',
-    counter: 'Fields reveal it — hold it in the well.',
+    counter: 'A field reveals it — hold it in the well until it dies.',
   }),
   Object.freeze({
     enemyId: 'customs_cutter', name: 'Customs Cutter', tier: 'medium', dodgeTier: 'medium',
     silhouette: 'box', scale: 1.2, hue: 0xffcf9e,
     radius: 18, mass: 62, speed: 90,
     protection: Object.freeze(['hull', 'armor']),
-    abilityId: 'emp_pulse', tellId: 'expanding_ring',
-    counter: 'Leave the ring — two seconds of dead powers is the whole trick.',
+    abilityId: 'emp_pulse', tellId: 'dish_glow',
+    counter: 'Leave the cone — or shove the dish round at its own pack.',
   }),
   Object.freeze({
     enemyId: 'pd_screen_escort', name: 'Point-Defense Screen', tier: 'medium', dodgeTier: 'medium',
@@ -124,15 +124,15 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 20, mass: 75, speed: 55,
     protection: Object.freeze(['hull', 'shield']),
     abilityId: 'pd_screen', tellId: 'tracer_stream',
-    counter: 'Kill it before you bomb — it shoots down what you throw.',
+    counter: 'Pin the screen — then throw big past it.',
   }),
   Object.freeze({
     enemyId: 'patrol_lawman', name: 'Patrol Lawman', tier: 'medium', dodgeTier: 'medium',
     silhouette: 'plate', scale: 1.2, hue: 0xc9714a,
     radius: 18, mass: 140, speed: 95,
     protection: Object.freeze(['hull', 'armor']),
-    abilityId: 'plated_press', tellId: null,
-    counter: 'Too plated to throw easily — wear it down, or crush it.',
+    abilityId: 'plated_press', tellId: 'prow_lamps',
+    counter: 'Get behind it — work the stern while it turns back.',
   }),
   Object.freeze({
     enemyId: 'tether_control_raider', name: 'Tether-Control Raider', tier: 'medium', dodgeTier: 'medium',
@@ -140,7 +140,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 18, mass: 78, speed: 100,
     protection: Object.freeze(['hull', 'armor']),
     abilityId: 'tether_tow', tellId: 'rope_shot',
-    counter: 'Boost to cut the rope — or tow it into its own hazard.',
+    counter: 'Tow it into its own hazard — boost to snap the cable early.',
   }),
   Object.freeze({
     enemyId: 'bruiser_brawler', name: 'Bruiser Brawler', tier: 'heavy', dodgeTier: 'heavy',
@@ -157,7 +157,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 32, mass: 420, speed: 70,
     protection: Object.freeze(['hull', 'armor']),
     abilityId: 'gravity_anchor', tellId: 'anchor_ring',
-    counter: 'Turn its anchor on the pack — it pulls whatever it catches.',
+    counter: 'Drop a bomb inside its ring — its well pulls the blast in.',
   }),
 ]);
 

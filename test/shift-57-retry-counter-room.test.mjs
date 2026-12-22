@@ -24,20 +24,20 @@ const bruiser = SWARM_CHARACTER_SHEET.find((row) => row.enemyId === 'bruiser_bra
 const raider = SWARM_CHARACTER_SHEET.find((row) => row.enemyId === 'tether_control_raider');
 
 test('the Foundry keeps the Bruiser line word for word', () => {
-  assert.equal(bruiser.counter, 'A moving wall — throw things into it, or lead it into crushers.');
+  assert.equal(bruiser.counter, 'Sidestep the charge and let it ram its pack, or lead it into crushers.');
   assert.equal(swarmRetryCounterLine(bruiser, 'helios_core'), bruiser.counter);
 });
 
 test('another room closes the line on its own hazard, or on nothing', () => {
   assert.equal(swarmRetryCounterLine(bruiser, 'cryo_drift'),
-    'A moving wall — throw things into it, or lead it into the heat core.');
+    'Sidestep the charge and let it ram its pack, or lead it into the heat core.');
   // Lagrange's first hazard is its gravity core; the shield bell protects, so it is never "led into".
   assert.equal(swarmRetryCounterLine(bruiser, 'lagrange_crucible'),
-    'A moving wall — throw things into it, or lead it into the gravity core.');
+    'Sidestep the charge and let it ram its pack, or lead it into the gravity core.');
   // Rooms with no hazard table end at the stem, and an unknown room never invents one.
   for (const arenaId of ['the_hive', 'storm_lattice', 'asteroid_mill', 'cinder_sluice', 'no_such_room', undefined]) {
     const line = swarmRetryCounterLine(bruiser, arenaId);
-    assert.equal(line, 'A moving wall — throw things into it.', String(arenaId));
+    assert.equal(line, 'Sidestep the charge and let it ram its pack.', String(arenaId));
     assert.doesNotMatch(line, /crusher/i);
   }
 });

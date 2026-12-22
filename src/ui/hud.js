@@ -1596,6 +1596,9 @@ const DOCTRINE_TELL_BY_KIND = Object.freeze({
   // S7 — the swarm sheet's cue kinds, mapped so every telegraphed cohort ability lands a
   // HUD chip as well as its in-world tell.
   pack_call: 'CALL',
+  // Arena law hulls: the prow lamps and the nose dish are their own attacks, not flybys.
+  prow_lamps: 'PROW',
+  dish_glow: 'DISH',
   wake_mines: 'MINES',
   field_spool: 'ANCHOR',
   sensor_ghost: 'GHOST',
@@ -1623,7 +1626,9 @@ const DOCTRINE_TELL_BY_ID = Object.freeze({
 // (actionVfx's committed lanes, wind-ups and flares). Three words or fewer, sentence case.
 const DOCTRINE_TELL_HINT = Object.freeze({
   FLYBY: 'Slide off',
-  TETHER: 'Break away hard',
+  TETHER: 'Tow it in',
+  PROW: 'Get behind it',
+  DISH: 'Leave the cone',
   CHARGE: 'Get behind cover',
   LAUNCH: 'Move, mass incoming',
   INCOMING: 'Send it back',
@@ -1664,6 +1669,8 @@ const DOCTRINE_TELL_ICON = Object.freeze({
   // to color emoji on platforms that ship an emoji font; the palette's own icons are pre-fixed.
   FLYBY: SEMANTIC_PALETTE.danger?.icon || '⛔\uFE0E',
   TETHER: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
+  PROW: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
+  DISH: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
   CHARGE: SEMANTIC_PALETTE.danger?.icon || '⛔\uFE0E',
   LAUNCH: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
   INCOMING: SEMANTIC_PALETTE.danger?.icon || '⛔\uFE0E',
@@ -1701,7 +1708,7 @@ const DOCTRINE_TELL_GLYPH_ALIAS = Object.freeze({
 });
 // Warning-family tells render the amber drawn mark; every other tell is the red danger mark.
 const TELL_WARNING_KINDS = new Set([
-  'TETHER', 'LAUNCH', 'CURTAIN', 'STALK', 'SCAN', 'SEAL', 'BAIT', 'COVER', 'PEEL',
+  'TETHER', 'PROW', 'DISH', 'LAUNCH', 'CURTAIN', 'STALK', 'SCAN', 'SEAL', 'BAIT', 'COVER', 'PEEL',
 ]);
 function tellGlyphName(tellId) {
   // Every tell is a warning about to happen, so every chip carries the drawn triangle; the family
@@ -1724,7 +1731,7 @@ const TELL_LAYOUT_GAP = 8;
 // Every tell id that can dress a chip slot. Swap/retire paths clear the whole set so a reused
 // slot never carries two kind classes at once.
 const TELL_KIND_CLASSES = Object.freeze([
-  'sf-tell--FLYBY', 'sf-tell--TETHER', 'sf-tell--CHARGE', 'sf-tell--LAUNCH', 'sf-tell--INCOMING',
+  'sf-tell--FLYBY', 'sf-tell--TETHER', 'sf-tell--PROW', 'sf-tell--DISH', 'sf-tell--CHARGE', 'sf-tell--LAUNCH', 'sf-tell--INCOMING',
   'sf-tell--CALL', 'sf-tell--MINES', 'sf-tell--ANCHOR', 'sf-tell--GHOST', 'sf-tell--FUSE',
   'sf-tell--BROADSIDE', 'sf-tell--VENT', 'sf-tell--FINAL', 'sf-tell--CURTAIN', 'sf-tell--FURNACE',
   'sf-tell--IRIS', 'sf-tell--STALK', 'sf-tell--SCAN', 'sf-tell--RETURN', 'sf-tell--SEAL',
@@ -3577,7 +3584,8 @@ export function createHud(ctx, alerts) {
     .sf-tell.is-compact :is(.sf-tell__hint, .sf-tell__dir) { display:none; }
     .sf-tell__icon { font-size:var(--dp-fs-data); flex:0 0 auto; display:inline-flex; align-items:center;
       color:var(--k-red); }
-    .sf-tell--TETHER .sf-tell__icon, .sf-tell--LAUNCH .sf-tell__icon,
+    .sf-tell--TETHER .sf-tell__icon, .sf-tell--PROW .sf-tell__icon,
+    .sf-tell--DISH .sf-tell__icon, .sf-tell--LAUNCH .sf-tell__icon,
     .sf-tell--CURTAIN .sf-tell__icon, .sf-tell--STALK .sf-tell__icon,
     .sf-tell--SCAN .sf-tell__icon, .sf-tell--SEAL .sf-tell__icon,
     .sf-tell--BAIT .sf-tell__icon, .sf-tell--COVER .sf-tell__icon,

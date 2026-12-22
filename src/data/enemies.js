@@ -39,7 +39,7 @@ export const ENEMY_TYPES = [
     aiDoctrine: { defaultActivity: 'attack_run', roe: 'weapons_free', preferredRange: 180, leashRadius: 2200 },
     physicalClass: 'ammunition',
     telegraph: { bark: 'warn', line: 'The pack turns as one — the whole swarm burns in together.', cue: 'engine_flare' },
-    counterHint: 'Light enough to throw — catch one on the line and whip it into its packmates.',
+    counterHint: 'Swing one through its pack — it is light enough to throw.',
     behavior: 'strafe/orbit, packs of 3-6',
     bountyCr: 120, shipClass: 'fighter',
     loot: {
@@ -58,7 +58,7 @@ export const ENEMY_TYPES = [
     aiDoctrine: { defaultActivity: 'reposition', roe: 'weapons_free', preferredRange: 280, leashRadius: 3000 },
     physicalClass: 'ammunition',
     telegraph: { bark: 'warn', line: 'A rail lance charging at standoff. Break its line or close under cover.', cue: 'weapon_charge' },
-    counterHint: 'Watch the charge line, slip the rail shot, and close inside its standoff band.',
+    counterHint: 'Pin it during the charge — the shot goes wide.',
     behavior: 'kite at max range, retreat when closed',
     bountyCr: 260, shipClass: 'fighter',
     loot: {
@@ -92,7 +92,7 @@ export const ENEMY_TYPES = [
       line: 'Fuse burning. That dart is a flying bomb — shove it, sling it, or put it down before it arrives.',
       cue: 'detonator_fuse',
     },
-    counterHint: 'low_mass_shove_tether_or_kill_at_range_blast_hits_everyone',
+    counterHint: 'Swing it lit into its pack, or shove it back to blow on them.',
     behavior: 'closes fast on one straight run, telegraphs a fuse, detonates on proximity or death',
     bountyCr: 140, shipClass: 'drone',
     loot: {
@@ -113,7 +113,7 @@ export const ENEMY_TYPES = [
     aiDoctrine: { defaultActivity: 'attack_run', roe: 'weapons_free', preferredRange: 240, leashRadius: 2400 },
     physicalClass: 'terrain',
     telegraph: { bark: 'warn', line: 'The bruiser is squaring its prow for a committed run. Slip the pass and take the flank.', cue: 'engine_flare' },
-    counterHint: 'It commits to each pass whole — slip the run and take the flank while it hauls around.',
+    counterHint: 'Sidestep the charge and let it ram its own pack.',
     behavior: 'close to <250wu, circle-strafe, relentless pursue',
     bountyCr: 520, shipClass: 'gunship',
     loot: {
@@ -162,7 +162,7 @@ export const ENEMY_TYPES = [
     },
     physicalClass: 'terrain',
     telegraph: { bark: 'warn', line: 'A pirate hull stalking the lane — it presses, calls the swarm, runs when broken.', cue: 'pirate_stalk' },
-    counterHint: 'Presses hard and calls swarmers — use its wingmen as ammunition against it.',
+    counterHint: 'Kill the caller — its Wasps scatter when it dies.',
     behavior: 'aggressive pursue+attack, calls 1-2 swarmers, flees at <20% hull',
     bountyCr: 340, shipClass: 'gunship',
     loot: {
@@ -188,7 +188,7 @@ export const ENEMY_TYPES = [
     aiDoctrine: { defaultActivity: 'attack_run', roe: 'weapons_free', preferredRange: 260, leashRadius: 2800 },
     physicalClass: 'ammunition',
     telegraph: { bark: 'warn', line: 'The ace is lining a pass. Throw mass at it — do not chase its guns.', cue: 'weapon_charge' },
-    counterHint: 'Fast ambush fighter — catch it on the line or slam it into belt rock.',
+    counterHint: 'Pin it mid-pass, or sidestep — it hits whatever is behind you.',
     behavior: 'mid-tier pirate elite, frontier ambush packs',
     bountyCr: 620, shipClass: 'gunship',
     loot: {
@@ -216,7 +216,7 @@ export const ENEMY_TYPES = [
     directionalArmor: { frontArcDeg: 120, frontMult: 0.65, rearArcDeg: 130, rearMult: 1.25 },
     physicalClass: 'terrain',
     telegraph: { bark: 'warn', line: 'Interceptor squaring its plated prow for pursuit. Cross the pass and work the stern.', cue: 'engine_flare' },
-    counterHint: 'cross_the_pass_shoot_the_stern_while_it_turns_back',
+    counterHint: 'Get behind it — work the stern while it turns back.',
     behavior: 'lawful patrol; hostile only if player wanted; assists at Trusted+ rep',
     bountyCr: 0, factionLawful: true, shipClass: 'gunship',
     loot: {
@@ -289,7 +289,7 @@ export const ENEMY_TYPES = [
     aiDoctrine: { defaultActivity: 'attack_run', roe: 'weapons_free', preferredRange: 240, leashRadius: 2500 },
     physicalClass: 'specialist',
     telegraph: { bark: 'warn', line: 'Wake is salted. Turn now or fly through our work.', cue: 'wake_mines' },
-    counterHint: 'cut_tether_or_clear_wake',
+    counterHint: 'Pull its mines into the pack — use its wake against it.',
     behavior: 'mines the wake, prefers cargo and wrecks over clean kills, breaks when outnumbered',
     bountyCr: 380, shipClass: 'gunship',
     loot: {
@@ -318,7 +318,7 @@ export const ENEMY_TYPES = [
     aiDoctrine: { defaultActivity: 'attack_run', roe: 'weapons_free', preferredRange: 240, leashRadius: 2200 },
     physicalClass: 'specialist',
     telegraph: { bark: 'warn', line: 'Point-defense curtain spinning up. Hold missiles.', cue: 'pd_curtain' },
-    counterHint: 'hold_missiles_use_kinetics_peel_escort',
+    counterHint: 'Pin the screen — then throw big past it.',
     behavior: 'screens a leader or wreck claim; shreds missiles and light craft at mid range',
     bountyCr: 480, shipClass: 'gunship',
     loot: {
@@ -350,7 +350,7 @@ export const ENEMY_TYPES = [
     prowSurface: { arcDeg: 90, material: 'plate' },
     physicalClass: 'specialist',
     telegraph: { bark: 'scan', line: 'Customs sweep resolving. Answer it clean or the plated prow comes aboard.', cue: 'scan_sweep' },
-    counterHint: 'bank_shots_off_room_plate_or_attack_the_flanks',
+    counterHint: 'Leave the cone, or shove the dish round at its own pack.',
     behavior: 'lawful interdiction cutter; hostile only if wanted or contraband scan fails; assists Trusted+ pilots',
     bountyCr: 0, factionLawful: true, shipClass: 'gunship',
     loot: {
@@ -380,7 +380,7 @@ export const ENEMY_TYPES = [
     // pitching it aside or burning through it to the ward — the role shows in doctrine, not class.
     physicalClass: 'ammunition',
     telegraph: { bark: 'warn', line: 'The Choir shields its marked own — the zealot bodies the lane to the ward.', cue: 'engine_flare' },
-    counterHint: 'Screens its ward until you breach the ring — pull the zealot off its charge first.',
+    counterHint: 'Shove it off its post — pull the guard off its charge first.',
     behavior: 'ideological pack guardian; screens the marked ally, darts at whatever breaches it',
     bountyCr: 200, shipClass: 'fighter',
     loot: {
@@ -410,7 +410,7 @@ export const ENEMY_TYPES = [
     // close-under-cover is the counter either way. Ammunition is the honest physical read.
     physicalClass: 'ammunition',
     telegraph: { bark: 'scan', line: 'Ghost already has the shot.', cue: 'sensor_ghost' },
-    counterHint: 'break_lock_close_under_cover',
+    counterHint: 'A field reveals it — hold it in the well until it dies.',
     behavior: 'low-signature sniper; disengages after first alpha, returns from a new bearing',
     bountyCr: 420, shipClass: 'fighter',
     loot: {
@@ -435,7 +435,7 @@ export const ENEMY_TYPES = [
     rareSpecialist: true,
     physicalClass: 'specialist',
     telegraph: { bark: 'warn', line: 'Enemy reeling a line onto you. Move, break its anchor, or outweigh it.', cue: 'attach_spool' },
-    counterHint: 'displace_break_anchor_or_outmass',
+    counterHint: 'Tow it into its own hazard before the cable settles.',
     behavior: 'rare specialist; telegraphs a Massline attach then contests the player line until displaced, broken, or outmassed',
     bountyCr: 700, shipClass: 'gunship',
     loot: {
@@ -461,7 +461,7 @@ export const ENEMY_TYPES = [
     aiDoctrine: { defaultActivity: 'screen', roe: 'weapons_free', preferredRange: 150, leashRadius: 2600 },
     physicalClass: 'specialist',
     telegraph: { bark: 'warn', line: 'Enemy screen deploying. The warden is guarding the pack, not hunting you.', cue: 'engine_flare' },
-    counterHint: 'outrange_or_ignore_until_pack_commits',
+    counterHint: 'Shove it out of link range — the link drops.',
     behavior: 'plants a screen between the nearest packmate and the pressing threat; darts only when the ward is breached',
     bountyCr: 560, shipClass: 'guardian',
     loot: {
@@ -497,7 +497,7 @@ export const ENEMY_TYPES = [
     },
     physicalClass: 'specialist',
     telegraph: { bark: 'warn', line: 'Anchor field winding. Break radius or move the hull.', cue: 'field_spool' },
-    counterHint: 'kill_or_massline_displace_anchor_leave_radius',
+    counterHint: 'Drop a bomb inside its ring — its well pulls the blast in.',
     behavior: 'slow command hull; drags a snare field that breaks when the hull dies or moves with it when thrown',
     bountyCr: 780, shipClass: 'gunship',
     loot: {
@@ -736,7 +736,7 @@ export const ENEMY_TYPES = [
     aiDoctrine: { defaultActivity: 'attack_run', roe: 'weapons_free', preferredRange: 120, leashRadius: 1800 },
     rareSpecialist: true, physicalClass: 'specialist', shipClass: 'fighter', bountyCr: 320,
     telegraph: { bark: 'warn', line: 'Cutter opening. Move the line or move the cutter.', cue: 'attach_spool' },
-    counterHint: 'move_line_or_throw_cutter',
+    counterHint: 'Move off its line, or throw the cutter itself.',
     behavior: 'light engineered cutter; locks one crossing, misses when displaced, exposes its side in recovery',
     loot: { creditsRange: [80, 180], drops: [{ id: 'cmdty_electronics', chance: 0.45, qtyRange: [1, 2] }] },
   },

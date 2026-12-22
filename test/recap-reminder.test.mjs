@@ -48,7 +48,7 @@ test('Again uses the one existing line for the confirmed hook counter and retire
   screen.dispose();
   start(next);
   assert.deepEqual(lane.liveIds(), ['swarm:round:1']);
-  assert.match(lane.laneEl().textContent, /Tether-Control Raider.*Boost to cut the rope/);
+  assert.match(lane.laneEl().textContent, /Tether-Control Raider.*Tow it into its own hazard/);
   bus.emit('tether:broken', { ownerId: 1, targetId: 2 });
   assert.equal(lane.visibleId(), 'swarm:round:1', 'cutting your own tether is not an escape');
   bus.emit('tether:broken', { ownerId: 2, targetId: 1 });

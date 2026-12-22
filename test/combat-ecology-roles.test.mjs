@@ -19,7 +19,7 @@ const ECOLOGY = [
     encounterId: 'minefield_wake',
     mustPreferRangeMax: 400,
     mustHaveWeaponFamily: /missile|autocannon|flak/i,
-    counter: 'cut_tether_or_clear_wake',
+    counter: 'Pull its mines into the pack — use its wake against it.',
     telegraphCue: 'wake_mines',
   },
   {
@@ -27,7 +27,7 @@ const ECOLOGY = [
     encounterId: 'pd_screen_wall',
     mustPreferRangeMax: 350,
     mustHaveWeaponFamily: /flak/i,
-    counter: 'hold_missiles_use_kinetics_peel_escort',
+    counter: 'Pin the screen — then throw big past it.',
     telegraphCue: 'pd_curtain',
   },
   {
@@ -35,7 +35,7 @@ const ECOLOGY = [
     encounterId: 'ghost_on_the_bearing',
     mustPreferRangeMin: 600,
     mustHaveWeaponFamily: /railgun|emp/i,
-    counter: 'break_lock_close_under_cover',
+    counter: 'A field reveals it — hold it in the well until it dies.',
     telegraphCue: 'sensor_ghost',
   },
 ];

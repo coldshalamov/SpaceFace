@@ -102,6 +102,26 @@ export const PACK_ARCHETYPES = Object.freeze({
     interest: { goal: 0.7, flow: 0.4, cohesion: 1, side: 0.2 },
     danger: { hazard: 1, body: 0.9 },
   }),
+  // Arena law hulls only (no adventure flag: Adventure keeps the tactical patrol stack).
+  // The prow lamps go white for 48 ticks before the committed pass; get behind the plate.
+  patrol_lawman: row({
+    doctrineId: 'interceptor_flyby', windupPhase: 'prow_lamps', windupKind: 'prow_lamps', strikePhase: 'strike',
+    attack: 'gun_pass', speed: 95, strikeSpeedMult: 1.3, ringWU: 200, ingressWU: 320,
+    windupTicks: 48, strikeMinTicks: 45, strikeMaxTicks: 110, recoverTicks: 90, cooldownTicks: 170,
+    separationWU: 80, dodgeTier: 'medium', flankCover: true,
+    interest: { goal: 1.15, flow: 0.3, cohesion: 0.2, side: 0.15 },
+    danger: { hazard: 1, body: 0.9 },
+  }),
+  // The nose dish glows for 60 ticks under the climbing whine before the cone opens;
+  // the tell lives on the hull, never a ring. Leave the cone, or shove it round.
+  customs_cutter: row({
+    doctrineId: 'interceptor_flyby', windupPhase: 'dish_glow', windupKind: 'dish_glow', strikePhase: 'strike',
+    attack: 'gun_hold', speed: 90, strikeSpeedMult: 0.5, ringWU: 250, ingressWU: 380,
+    windupTicks: 60, strikeMinTicks: 90, strikeMaxTicks: 140, recoverTicks: 90, cooldownTicks: 200,
+    separationWU: 85, dodgeTier: 'medium',
+    interest: { goal: 0.9, flow: 0.25, cohesion: 0.15, side: 0.2 },
+    danger: { hazard: 1, body: 0.8 },
+  }),
 });
 
 /** The fire phase each doctrine's authority row admits (engagementAuthority DOCTRINE_FIRE_PHASES). */

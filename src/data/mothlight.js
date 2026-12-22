@@ -14,7 +14,7 @@ export const MOTH_ENEMY = Object.freeze({ id: MOTHLIGHT.enemyId, name: 'Mothligh
   aiDoctrine: { defaultActivity: 'attack_run', roe: 'weapons_free', preferredRange: 460, leashRadius: 1400 },
   bountyCr: 340, loot: null,
   telegraph: { bark: 'warn', line: 'The six-petal iris is the real gun. The little lights only drift.', cue: 'mothlight_iris' },
-  counterHint: 'physical_decoys_true_iris', behavior: 'finite ballistic decoy tender; a visible iris warns before one true shot' });
+  counterHint: 'Shoot the moth, not the lamps — they are decoys. Its six-petal iris is the real gun.', behavior: 'finite ballistic decoy tender; a visible iris warns before one true shot' });
 
 export function mothlightFlightModel(body, base = {}) {
   return { ...base, mass: body.mass, inertia: body.inertiaY, mainAccel: MOTH_ENEMY.accel,
