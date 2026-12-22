@@ -1,6 +1,7 @@
 // CRU-018 — the run ends with an explanation, and the same seed can be run again.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -52,7 +53,19 @@ import {
   vitalsFigures,
   weaponDisplayName,
 } from '../src/ui/screens/crucible.js';
-import { injectRunOverLayouts, RUN_OVER_CSS } from '../src/ui/orrery/crucibleResultsLayouts.js';
+import { CRUCIBLE_RESULTS_LAYOUT_CSS, injectRunOverLayouts, RUN_OVER_CSS } from '../src/ui/orrery/crucibleResultsLayouts.js';
+import { ORRERY_SCREEN_CSS } from '../src/ui/orrery/screenLayouts.js';
+import { injectOrreryStationIndustry } from '../src/ui/orrery/station-industryLayouts.js';
+import { injectOrreryStationFactions } from '../src/ui/orrery/station-factionsLayouts.js';
+import { injectOrreryStationFlat } from '../src/ui/orrery/stationFlatLayouts.js';
+import { marketTradeHtml } from '../src/ui/views/marketPresentation.js';
+import { industryFrameHtml } from '../src/ui/views/stationFrames.js';
+import { injectOrreryStationTabs } from '../src/ui/orrery/stationTabsLayouts.js';
+import { injectCruciblePreparation } from '../src/ui/orrery/cruciblePreparationLayouts.js';
+import { governTree } from '../src/ui/orrery/typeGovernor.js';
+import { createCabinetEntryBand } from '../src/ui/swarmCabinet.js';
+import { fakeDom as cabinetDom } from './helpers/fake-dom.mjs';
+import { DECKPLATE_TOKENS_CSS } from '../src/ui/deckplate/tokens.js';
 import { renderResultsSheet, resultsSheetModel } from '../src/ui/screens/resultsSheet.js';
 import { comboSummary } from '../src/systems/stuntCombo.js';
 import { swarmArcadeSeedFor } from '../src/data/swarmLadder.js';
@@ -62,6 +75,9 @@ import {
   loadCrucibleMeta,
   resetCrucibleMetaForTests,
   saveCrucibleMeta,
+  settleCrucibleRun,
+  useCrucibleMetaClock,
+  useCrucibleMetaStorage,
 } from '../src/systems/survivalRecords.js';
 import { PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 import {
@@ -779,6 +795,7 @@ function fakeDom() {
     };
     node.classList = {
       add(...names) { node.className = [...node.className.split(/\s+/), ...names].filter(Boolean).join(' '); },
+      remove(...names) { node.className = node.className.split(/\s+/).filter(name => !names.includes(name)).join(' '); },
       contains(name) { return node.className.split(/\s+/).includes(name); },
     };
     return node;
@@ -1135,7 +1152,7 @@ test('Play again after a fatal hit launches a fresh run on the chosen Swarm hull
     assert.equal(result.stopReason, 'player_death');
     const plate = mountResults(result);
     assert.equal(findByClass(plate.root, 'sf-runover__summary').length, 0);
-    assert.ok(plate.lines.includes('Fatal blow'), 'defeat retains its existing diagnosis');
+    assert.deepEqual(findByClass(plate.root, 'sf-runover__impact-kicker').map(el => el.textContent), ['Fatal blow']);
     // One debrief retry control only: the primary Play again is a fresh fight.
     const retry = plate.buttons.find(button => button.dataset.action === 'again');
     assert.ok(retry);
@@ -1474,6 +1491,7 @@ test('End run from pause reads on the Run Over plate: Run ended, no killer, Agai
   const [summary] = findByClass(root, 'sf-runover__summary');
   assert.ok(summary);
   assert.match(findByClass(summary, 'sf-runover__impact-hull')[0].src, /ship_hornet/);
+  assert.deepEqual(findByClass(summary, 'sf-runover__impact-kicker').map(el => el.textContent), ['Your run']);
   assert.deepEqual(textLines(summary), ['Your run', 'Rounds'],
     'the card is the ship picture and the course strip: the hull and gun are the build line, the round is the figure, each said once');
   assert.equal(lines[lines.indexOf('Your build') + 1], 'Hornet + Autocannon S', 'the build line names the hull and its fit once');
@@ -1978,4 +1996,399 @@ test('the results sheet prints its final text at once, with motion on', (t) => {
   assert.match(sheet.textContent, /Rock Discovery/);
   assert.match(sheet.textContent, /2 rounds/);
   assert.match(sheet.textContent, /2 runs in a row/);
+});
+
+// FX-RESULTS-PLATE-SKIN: the results plate and the station industry tab wear the riveted
+// plate skin — square corners everywhere, a 2px border in #3a3631 with 4px corner rivets,
+// and section headings set as stencils (uppercase, .12em tracking, bone #e9e2cf).
+const plateRules = css => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+
+test('FX-RESULTS-PLATE-SKIN: refresh from a dial defeat restores the victory ledger and damage history', () => {
+  const previous = globalThis.document;
+  const doc = fakeDom();
+  // Supply the SVG and layout surface required to mount the real death dial.
+  doc.createElementNS = (_, tag) => doc._make(tag);
+  doc.createElement = tag => {
+    const node = doc._make(tag);
+    node.ownerDocument = doc;
+    node.style.setProperty = (key, value) => { node.style[key] = value; };
+    node.getBoundingClientRect = () => ({ width: 0, height: 0 });
+    node.append = (...children) => children.forEach(child => node.appendChild(child));
+    node.removeChild = child => { node.children.splice(node.children.indexOf(child), 1); child.parentNode = null; };
+    node.insertBefore = (child, before) => {
+      child.parentNode = node;
+      node.children.splice(before ? node.children.indexOf(before) : 0, 0, child);
+    };
+    return node;
+  };
+  const root = doc.createElement('div');
+  Object.defineProperty(root, 'innerHTML', { set(value) { if (!value) this.children.length = 0; } });
+  let result = WAVE_6_DEATH;
+  const ctx = { bus: { emit() {}, on() {}, off() {} },
+    registry: { get: name => name === 'survivalResults' ? { lastResult: () => result } : null } };
+  const clipped = plateRules(ORRERY_SCREEN_CSS).filter(([, selector, body]) =>
+    selector.includes('.sf-crres__band') && body.includes('clip:rect(0 0 0 0)'));
+  const checkBands = hidden => {
+    for (const id of ['ledger', 'last_seconds']) {
+      const band = findByClass(root, 'sf-crres__band').find(node => node.dataset.band === id);
+      assert.ok(band && !band.hidden, `${id} mounted`);
+      const rules = clipped.filter(([, selector]) => selector.includes(`[data-band="${id}"]`));
+      assert.ok(rules.length);
+      assert.equal(rules.some(([, selector]) => !selector.includes('.has-deathdial') ||
+        root.classList.contains('has-deathdial')), hidden, `${id} clipped only for the dial`);
+    }
+  };
+  globalThis.document = doc;
+  try {
+    crucibleResultsScreen.mount(root, ctx);
+    assert.ok(root.classList.contains('has-deathdial'));
+    checkBands(true);
+    result = { outcome: 'victory', wave: 10, wavesCleared: 10, defeat: null };
+    crucibleResultsScreen.refresh(ctx);
+    assert.equal(root.classList.contains('has-deathdial'), false);
+    assert.equal(findByClass(root, 'sf-crres__dial').length, 0);
+    checkBands(false);
+  } finally {
+    globalThis.document = previous;
+    crucibleResultsScreen.dispose();
+  }
+});
+
+test('FX-RESULTS-PLATE-SKIN: the mounted wave-10 victory matches the plate without a death dial', () => {
+  const { root } = mountResults({ outcome: 'victory', wave: 10, wavesCleared: 10, defeat: null });
+  assert.equal(root.classList.contains('has-deathdial'), false);
+  assert.equal(root.classList.contains('sf-runover'), false);
+  const results = plateRules(CRUCIBLE_RESULTS_LAYOUT_CSS);
+  const stage = findByClass(root, 'sf-crres__stage')[0];
+  for (const id of ['ledger', 'last_seconds']) {
+    const band = findByClass(stage, 'sf-crres__band').find(node => node.dataset.band === id);
+    assert.ok(band && findByClass(band, 'sf-crres__band-title').length, `${id} has a stencil heading`);
+    const rule = results.find(([, selector]) => selector.includes(':not(.has-deathdial) .sf-crres__band:is(')
+      && selector.split(':not(.has-deathdial) .sf-crres__band:is(')[1].includes(`[data-band="${band.dataset.band}"]`));
+    assert.ok(rule, `${id} matches the non-dial skin`);
+    assert.match(rule[2], /border:2px solid #3a3631 !important/);
+    assert.match(rule[2], /background:linear-gradient\([^;]*rgb\(17 17 18 \/ .97\) !important/);
+  }
+  for (const [target, material] of [
+    [' > .k-title', /border:2px solid #3a3631 !important;[^}]*background:linear-gradient/],
+    [' .sf-crres__stage', /background:linear-gradient/],
+    [' :is(.sf-crres__band:', /background:linear-gradient/],
+    [' .sf-crres__band-title', /font-family:var\(--dp-face-stencil/],
+  ]) {
+    const rule = results.find(([, selector, body]) => selector.includes(target) && material.test(body));
+    assert.ok(rule, `skin rule for ${target}`);
+    const compound = rule[1].match(/#screens > (\S+) /)?.[1];
+    assert.match(compound ?? '', /^(?:\.[\w-]+)+:not\(\.sf-runover\)$/);
+    for (const name of compound.split(':')[0].slice(1).split('.')) {
+      assert.ok(root.classList.contains(name), `mounted victory must match ${name} for ${target}`);
+    }
+  }
+});
+
+test('FX-RESULTS-PLATE-SKIN: the stencil clock fits its well even with a best mark', () => {
+  const rules = plateRules(RUN_OVER_CSS);
+  const rule = suffix => rules.find(([, selector]) => selector.trim().endsWith(suffix));
+  assert.match(rule('.sf-runover__figures')[2], /display:flex;\s*flex-wrap:wrap/);
+  const head = rule('.sf-runover__fig-head')[2];
+  assert.match(head, /container-type:inline-size/);
+  assert.match(head, /display:flex;\s*flex-direction:column/, 'a delta takes no width from the clock');
+  const well = rule('.sf-runover__figure')[2];
+  assert.match(well, /box-sizing:border-box/);
+  const countBasis = Number(well.match(/flex:1 1 (\d+)px/)[1]);
+  const clockBasis = Number(rule('.sf-runover__figure:nth-child(3)')[2].match(/flex-basis:(\d+)px/)[1]);
+  const [, selector, clock] = rule('.sf-runover__figure:nth-child(3) .sf-runover__n');
+  const shipped = plateRules(readFileSync(new URL('../styles/crucible.css', import.meta.url), 'utf8'));
+  const weight = s => s.match(/[.:][\w-]+/g).length;
+  const sizes = shipped.filter(([, s, body]) => s.trim().endsWith('.sf-runover__n') && /font(?:-size)?:/.test(body));
+  assert.ok(sizes.length && sizes.every(([, s, body]) =>
+    weight(selector) > weight(s) && !/font(?:-size)?:[^;]*!important/.test(body)), 'beat the shipped stencil sizes');
+  const [, floor, percent, cap] = clock.match(/font-size:clamp\((\d+)px, (\d+)cqi, var\(--ro-figure-cap, (\d+)px\)\)/);
+  // 1920: 620px plate, 32px insets, two 16px gaps. Narrow rows wrap before shrinking.
+  const available = 620 - 2 * 32 - 2 * 16;
+  const spare = available - 2 * countBasis - clockBasis;
+  assert.ok(spare >= 0, 'all three figures share the desktop row');
+  for (const width of [clockBasis + spare / 3 - 2 * (16 + 2), clockBasis - 2 * (16 + 2)]) {
+    const size = Math.max(+floor, Math.min(+cap, width * percent / 100));
+    assert.ok(size * 193 / 60 <= width, '10:08 measured 193px at 60px');
+    assert.ok(size * 8 * 0.7 <= width, 'reserve eight stencil characters for hh:mm:ss');
+    assert.ok(10 * 12 * 0.65 <= width, '12px mono delta fits on its own line');
+  }
+});
+
+test('FX-RESULTS-PLATE-SKIN: only Industry squares selected rows; Shipworks and Factions keep 2px corners', () => {
+  const doc = fakeDom();
+  injectOrreryStationFactions(doc);
+  injectOrreryStationFlat(doc);
+  const factions = plateRules(doc.getElementById('sf-orrery-station-factions').textContent);
+  const flat = plateRules(doc.getElementById('sf-orrery-station-flat').textContent);
+  const selected = flat.filter(([, selector, body]) =>
+    /\.k-row:is\([^)]*\.is-active[^)]*\)$/.test(selector.trim()) && body.includes('border-radius:'));
+  assert.equal(selected.length, 2, 'shared selected corners and one Industry override');
+  const [, sharedScope, sharedBody] = selected[0];
+  assert.match(sharedScope, /#screens > :is\(\.sx-berth\.orr-station, \.sf-ship\) \.k-row:is\([^)]*\[aria-selected="true"\]/,
+    'the shared selection reaches the in-flight Shipworks hull button');
+  assert.match(sharedBody, /border-radius:\s*2px !important;/);
+  const [, rowScope, cornersBody] = selected[1];
+  assert.match(rowScope, /#screens > \.sx-berth\.orr-station \.sx-ind \.k-row:is\(/, 'only Industry overrides selected corners');
+  assert.match(cornersBody, /border-radius:\s*0 !important;/, 'selected blueprint stays square');
+  assert.ok(factions.some(([, selector, body]) => selector.trim().endsWith('.sx-fac .sx-fac__rows .sx-fac-row')
+    && /border-radius:\s*2px !important;/.test(body)), 'Factions row keeps its own corners');
+});
+
+test('FX-RESULTS-PLATE-SKIN: results + industry sheets are square riveted plate, stencil headings', (t) => {
+  for (const [name, css, expected] of [['crucible results', CRUCIBLE_RESULTS_LAYOUT_CSS, 6], ['run over', RUN_OVER_CSS, 2]]) {
+    assert.ok(!/background-image\s*:[^;}]*linear-gradient\(#3a3631 0 0\)\s+(left|right)\b/i.test(css),
+      `${name}: background-image rejects positioned rivets; use background`);
+    const plates = css.match(/background\s*:\s*linear-gradient\(#3a3631 0 0\)[^;}]*/g) ?? [];
+    assert.equal(plates.length, expected, `${name}: missing rivet backgrounds in evaluated CSS`);
+    for (const plate of plates) {
+      assert.equal(plate.match(/\/\s*4px 4px no-repeat/g)?.length, 4, `${name}: each plate needs four rivets`);
+    }
+  }
+  const doc = fakeDom();
+  injectOrreryStationIndustry(doc);
+  const industry = doc.getElementById('sf-orrery-station-industry').textContent;
+  for (const [name, css] of [['crucible results', CRUCIBLE_RESULTS_LAYOUT_CSS], ['run over', RUN_OVER_CSS], ['station industry', industry]]) {
+    for (const m of css.matchAll(/border-radius:\s*([^\s;!]+)/g)) {
+      assert.equal(m[1], '0', `${name}: every radius is square, found ${m[1]}`);
+    }
+    assert.match(css, /2px solid #3a3631/, `${name}: panels carry the 2px riveted border`);
+    assert.equal((css.match(/linear-gradient\(#3a3631 0 0\)[^;]*?\/ 4px 4px no-repeat/g) || []).length >= 4, true,
+      `${name}: four 4px corner rivets are drawn in CSS`);
+  }
+  const bandTitle = CRUCIBLE_RESULTS_LAYOUT_CSS.match(/\.sf-crres__band-title \{[^}]+\}/);
+  assert.ok(bandTitle, 'results band-title rule exists');
+  assert.match(bandTitle[0], /letter-spacing:\.12em/, 'band titles track .12em');
+  assert.match(bandTitle[0], /text-transform:uppercase/, 'band titles are uppercase');
+  assert.match(bandTitle[0], /color:#e9e2cf/, 'band titles are bone');
+  const rules = plateRules;
+  for (const [target, fill] of [
+    ['.k-title', '22 22 23 / .98'], ['.orr-crres-figure', '17 17 18 / .98'],
+    ['.sf-crs-stat', '17 17 18 / .98'], ['.sf-crs-band', '17 17 18 / .97'],
+  ]) {
+    const backgrounds = rules(CRUCIBLE_RESULTS_LAYOUT_CSS)
+      .filter(([, selector]) => selector.includes(target))
+      .flatMap(([, , body]) => [...body.matchAll(/\bbackground(?:-color)?:\s*([^;]+)/g)]);
+    const value = backgrounds.at(-1)?.[1] ?? '';
+    assert.ok(value.startsWith('linear-gradient(') && value.endsWith(`, rgb(${fill}) !important`),
+      `${target}: rivet shorthand must retain its dark final colour`);
+  }
+
+  // Both sheets use the same html/body/#screens prefix. Count classes, including
+  // the rows ancestor and :first-child, and check importance before comparing reach.
+  const shipped = readFileSync(new URL('../styles/crucible.css', import.meta.url), 'utf8');
+  const repeats = s => s.match(/\.sf-runover\b/g)?.length ?? 0;
+  const weight = s => s.match(/[.:][\w-]+/g)?.length ?? 0;
+  function winningSkin(target, property, expected) {
+    const end = target instanceof RegExp ? target : new RegExp(`\\.sf-runover__${target}(:first-child)?$`);
+    const declarations = css => rules(css).flatMap(([, group, body]) => {
+      const value = body.match(new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`))?.[1].trim();
+      if (!value) return [];
+      return group.split(',').map(s => s.trim()).filter(s => end.test(s)).map(selector => ({ selector, value, body }));
+    });
+    const [skin] = declarations(RUN_OVER_CSS);
+    const competitors = declarations(shipped);
+    assert.ok(skin && competitors.length, `${target} ${property}: compare both sheets`);
+    for (const other of competitors) {
+      assert.ok(!other.value.includes('!important') || skin.value.includes('!important'), `${property}: importance`);
+      assert.ok(repeats(skin.selector) > repeats(other.selector) && weight(skin.selector) > weight(other.selector),
+        `${skin.selector} must beat ${other.selector}`);
+    }
+    assert.match(skin.value, expected, `${target}: winning ${property}`);
+    return skin.body;
+  }
+  for (const target of ['figure', 'share']) {
+    winningSkin(target, 'background', /^linear-gradient\(#3a3631 0 0\)/);
+    const body = winningSkin(target, 'border(?:-color)?', /^2px solid #3a3631$/);
+    if (target === 'share') {
+      assert.doesNotMatch(body, /\bborder\s*:[^;]*;[\s\S]*?\bborder-top(?:-color|-style|-width)?\s*:/i,
+        'Share must keep the plate border on its top edge');
+    }
+  }
+  winningSkin('figure', 'padding', /^12px 16px$/);
+  winningSkin('figure', 'gap', /^4px$/);
+  for (const target of ['label', 'impact-kicker']) {
+    const body = winningSkin(target, 'font(?:-family)?', /^var\(--dp-face-stencil,\s*"SpaceFace Stencil",[^;]+\) !important$/);
+    winningSkin(target, 'letter-spacing', /^\.12em !important$/);
+    winningSkin(target, 'text-transform', /^uppercase !important$/);
+    winningSkin(target, 'color', /^#e9e2cf$/);
+    checkStencil(body, target);
+  }
+  winningSkin(/\.sf-runover__share\s+\.sf-crres__band-title$/, 'color', /^#e9e2cf$/);
+  injectCruciblePreparation(doc);
+  injectOrreryStationTabs(doc);
+  const prep = rules(doc.getElementById('orr-crucible-preparation-style').textContent);
+  const tabs = rules(doc.getElementById('sf-orrery-station-tabs').textContent);
+  const titleResets = prep.filter(([, selector, body]) => selector.includes('#screens#screens')
+    && selector.includes('.sf-crucible-door') && selector.trim().endsWith('.k-title') && /background:|border:/.test(body));
+  assert.ok(titleResets.length, 'exercise the preparation door title reset');
+  for (const [, selector] of titleResets) {
+    assert.match(selector, /\.sf-crucible-door:not\(\.sf-crucible-results\)/, 'results also mount as a door');
+  }
+
+  // Pass the winning family through the real governor; an Archivo label is the positive control.
+  function governedWrites(body) {
+    const token = body.match(/font-family:\s*var\((--dp-face-[\w-]+),[^;]*\)\s*!important/)?.[1];
+    assert.ok(token, 'the heading must win against an important font-family');
+    const fontFamily = DECKPLATE_TOKENS_CSS.match(new RegExp(`${token}:\\s*([^;]+)`))?.[1];
+    assert.ok(fontFamily, token);
+    const writes = {};
+    const el = { nodeType: 1, tagName: 'P', childNodes: [{ nodeType: 3, nodeValue: 'Heading' }],
+      ownerDocument: { createTreeWalker: () => ({ nextNode: () => null }) },
+      style: { setProperty: (key, value) => { writes[key] = value; } } };
+    governTree(el, { getComputedStyle: () => ({ fontFamily, textTransform: 'uppercase', fontSize: '12px' }) });
+    return writes;
+  }
+  function checkStencil(body, heading) {
+    assert.match(body, /letter-spacing:\s*\.12em\s*!important;/, heading);
+    assert.match(body, /text-transform:\s*uppercase\s*!important;/, heading);
+    assert.deepEqual(governedWrites(body), {}, `${heading}: governor must leave stencil ink alone`);
+  }
+  // The initials prompt sits outside the protected footer. Its inline family must
+  // beat the plate's important reading-font shorthand before the governor runs.
+  resetCrucibleMetaForTests();
+  t.after(() => resetCrucibleMetaForTests());
+  const store = new Map();
+  useCrucibleMetaStorage({ getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) });
+  useCrucibleMetaClock(() => '2026-10-20T12:00:00.000Z');
+  const recordRules = {
+    mode: 'swarm', arenaId: 'helios_core', balanceRevision: 'cabinet-test', physicsRevision: 'rapier-test',
+    scoringRevision: 'survival-v1', difficulty: 'contender', loadoutRules: '{"ruleset":"swarm","starter":"physics_toolkit"}',
+    simulationAssistProfile: 'assisted', complete: true,
+  };
+  const run = { kind: 'survival', ruleset: 'swarm', seed: 4242, arenaId: recordRules.arenaId, recordRules };
+  const { result } = settleCrucibleRun({
+    run, result: { ...run, outcome: 'defeat', wave: 4, wavesCleared: 3, highestRoundEntered: 4,
+      lastRoundCleared: 3, roundThreatBudget: 100, roundThreatResolved: 50, score: 1200 },
+  });
+  const entryDoc = cabinetDom();
+  const create = entryDoc.createElement;
+  entryDoc.createElement = tag => {
+    const el = create(tag);
+    el.style.setProperty = (key, value, priority) => { el.style[key] = `${value} !${priority}`; };
+    return el;
+  };
+  const band = createCabinetEntryBand({ doc: entryDoc, result });
+  const prompt = band.children.find(child => child.tagName === 'h2');
+  const plate = rules(RUN_OVER_CSS).find(([, selector]) => selector.trim().endsWith('.sf-cabinet-entry h2'));
+  checkStencil(`${plate[2]};font-family:${prompt.style['font-family']};`, 'arcade initials');
+
+  const reset = prep.find(([, selector, body]) => selector.includes('.orr-crucible :is(button,')
+    && body.includes('text-transform:none !important'));
+  assert.ok(reset && reset[2].includes('letter-spacing:0 !important'), 'exercise the preparation type reset');
+  for (const [tag, suffix] of [['p', '.sf-runover__label'], ['p', '.sf-runover__share .sf-crres__band-title'], ['h3', '.sf-runover__summary-label']]) {
+    assert.match(reset[1], new RegExp(`\\b${tag}\\b`));
+    const rule = rules(RUN_OVER_CSS).find(([, selector]) => selector.trim().endsWith(suffix));
+    assert.ok(rule && rule[1].includes('#screens') && weight(rule[1]) > weight(reset[1]), `${suffix}: beat preparation`);
+    checkStencil(rule[2], suffix);
+  }
+  // Station mounts this sheet last. Its six-ID important resets win whenever they match.
+  injectOrreryStationFlat(doc);
+  const flatCss = doc.getElementById('sf-orrery-station-flat').textContent;
+  const flat = rules(flatCss);
+  const radius = body => body.match(/border-radius:\s*([^;]+)!important;/)?.[1].trim();
+  const ticket = marketTradeHtml({ mode: 'sell', qty: 1, canAct: true, receiptHtml: '' });
+  const buy = ticket.match(/class="([^"]+)" data-mode="buy" aria-pressed="false"/)?.[1];
+  assert.ok(buy?.includes('sx-trade__go--buy') && !buy.includes('k-word--primary'), 'inactive Buy relies on the flat finish');
+  const primaryKeys = flat.filter(([, selector]) =>
+    /:is\(button, \.k-word\):is\([^)]*\.k-word--primary[^)]*\):not\(.sxb-launch\)$/.test(selector.trim()));
+  assert.equal(primaryKeys.length, 2);
+  const [stationKey, industryKey] = primaryKeys;
+  assert.match(stationKey[1], /#screens > :is\(\.sx-berth\.orr-station, \.sf-ship\) :is\(button, \.k-word\):is\([^)]*\.sx-trade__go--buy/);
+  assert.match(industryKey[1], /#screens > \.sx-berth\.orr-station \.sx-ind :is\(button,/);
+  for (const [key, label, expected] of [[stationKey, 'Market Buy', '2px'], [industryKey, 'Industry Fabricate/Refine', '0']]) {
+    for (const [state, matches] of [['enabled', /^:enabled|^:not\(:disabled\)/], ['disabled', /^:disabled|^:is\(:disabled/]]) {
+      let winning = radius(key[2]);
+      const base = key[1].trim();
+      for (const [, selector, body] of flat) {
+        if (selector.trim().startsWith(base) && matches.test(selector.trim().slice(base.length))) winning = radius(body) ?? winning;
+      }
+      assert.equal(winning, expected, `${state} ${label} flat corners`);
+    }
+  }
+  // Layered !important beats even the six-ID flat reset and the shipped Run Over sheet.
+  // Route + key outranks the shared :is() (one class + a type) and ties lamp focus.
+  const finish = doc.getElementById('sf-house-finish').textContent;
+  const components = finish.match(/@layer\s+components\s*\{([\s\S]*?)\n\}/)?.[1];
+  assert.ok(components, 'the mounted house finish supplies the components layer');
+  const corners = rules(components).filter(([, , body]) => radius(body) != null);
+  const shared = corners.find(([, selector]) => selector.trim().startsWith('#screens :is(:is('));
+  assert.ok(shared && radius(shared[2]) === '2px', 'ordinary keys retain the house corners');
+  const scope = '#screens :is(.sf-crucible-results, .sx-ind) ';
+  for (const [, selector, body] of corners) {
+    if (radius(body) === '0' && /sx-trade__go|k-word--primary|orr-lampkey/.test(selector)) {
+      assert.ok(selector.trim().split(/,\s*(?=#screens)/).every(part => part.startsWith(scope)),
+        'house finish must not square Market Buy or Sell');
+    }
+  }
+  const square = corners.find(([, selector]) => selector.trim().startsWith(`${scope}:is(`));
+  assert.ok(square, 'plate keys override the house radius inside components');
+  const [keys, hatch] = square[1].trim().split(/,\s*(?=#screens)/);
+  assert.equal(hatch, `${scope}.orr-lampkey::before`);
+  const targets = keys.slice(scope.length).match(/^:is\(([^)]+)\)$/)?.[1].split(/,\s*/);
+  for (const target of ['.k-word--primary', '.sf-runover__again', '.orr-lampkey']) {
+    assert.ok(shared[1].includes(target) && targets?.includes(target), `${target}: both rules apply enabled or disabled`);
+  }
+  assert.equal(radius(square[2]), '0', 'route + key beats the shared key selector');
+  assert.ok(corners.indexOf(square) > corners.indexOf(shared));
+  for (const [, selector] of corners.slice(corners.indexOf(square) + 1)) {
+    assert.doesNotMatch(selector, /\.orr-lampkey:(?:focus-visible|:before)/, 'lamp focus and hatch must not re-round the key');
+  }
+  const rackClasses = industryFrameHtml().match(/<nav class="([^"]+)"/)[1].split(/\s+/);
+  assert.deepEqual(rackClasses.sort(), ['dp-frame__scroll', 'dp-work__index', 'sx-ind__list']);
+  const rack = rules(industry).find(([, selector, body]) =>
+    selector.trim().endsWith('.sx-ind > .sx-ind__list') && body.includes('background:'));
+  assert.ok(rack, 'desktop blueprint rack');
+  assert.match(rack[2], /border:\s*2px solid #3a3631 !important;/);
+  const rackFill = rack[2].match(/background:\s*([^;]+) !important;/)?.[1] ?? '';
+  assert.equal(rackFill.match(/linear-gradient\(#3a3631 0 0\)[^,]+\/ 4px 4px no-repeat/g)?.length, 4);
+  assert.match(rackFill, /linear-gradient\(160deg,.*rgb\(7 16 24 \/ \.97\) 100%\)$/);
+  // At 1280x720 the compact fallback is inactive, as is the phone sheet.
+  const desktop = flatCss.replace(/@media not all and \(min-width:901px\) and \(min-height:641px\)\s*\{[^{}]*\{[^{}]*\}\s*\}/g, '');
+  const indexResets = rules(desktop).filter(([, selector, body]) =>
+    !selector.includes('html[data-sf-mobile="1"]') && selector.includes('.dp-work__index')
+    && selector.includes('.dp-frame__scroll') && /(?:background|border):[^;]*!important/.test(body));
+  assert.ok(indexResets.some(([, , body]) => body.includes('background:transparent')));
+  assert.ok(indexResets.some(([, , body]) => body.includes('border-right:')));
+  for (const [, selector] of indexResets) {
+    const excluded = selector.trim().match(/:not\(:where\((\.[\w.-]+)\)\)$/)?.[1];
+    assert.deepEqual(excluded?.slice(1).split('.').sort(), rackClasses, `rack must escape ${selector}`);
+  }
+  const fab = rules(industry).find(([, selector]) => selector.trim().endsWith('.sx-ind .sx-ind__stage > .sx-fab'));
+  assert.ok(fab, 'desktop fabrication card');
+  assert.match(fab[2], /border:\s*2px solid #3a3631 !important;/);
+  assert.match(fab[2], /border-radius:\s*0 !important;/);
+  const fill = fab[2].match(/background:\s*([^;]+) !important;/)?.[1] ?? '';
+  assert.equal(fill.match(/linear-gradient\(#3a3631 0 0\)[^,]+\/ 4px 4px no-repeat/g)?.length, 4);
+  assert.match(fill, /linear-gradient\(160deg,.*100%\)$/);
+  assert.ok(!flat.some(([, selector, body]) => /\.sx-fab(?![\w-])/.test(selector)
+    && /(?:background|border)[\w-]*:[^;]*!important/.test(body)), 'flat plate must not repaint the fabrication card');
+  const resets = flat.filter(([, selector, body]) => selector.includes('.k-caps')
+    && /(?:font(?:-family)?|color|text-transform|letter-spacing):[^;]*!important/.test(body));
+  assert.ok(resets.length, 'exercise the flat label resets');
+  for (const heading of ['sx-ind-process__head', 'sx-fab-head__cat', 'sx-fab-col-k']) {
+    for (const [, selector] of resets) {
+      const excluded = selector.match(/\.k-caps:not\(:where\([^]*?\.sx-ind :is\(([^)]+)\)/)?.[1];
+      assert.ok(excluded?.split(',').some(s => s.trim() === `.${heading}`), `${heading}: escape ${selector}`);
+    }
+    // When the recipe diagram cannot fit, “Needs” is a direct child of the fabrication card.
+    const target = heading === 'sx-fab-col-k' ? '.sx-fab > .k-caps' : `.${heading}.k-caps`;
+    const suffix = `.sx-berth.orr-station .sx-ind ${target}`;
+    const rule = rules(industry).find(([, group]) => group.split(',').some(s => s.trim().endsWith(suffix)));
+    assert.ok(rule, `${heading}: k-caps is on the heading itself`);
+    assert.match(rule[2], /font-family:\s*var\(--dp-face-stencil,[^;]+\)\s*!important;/, heading);
+    assert.match(rule[2], /color:\s*#e9e2cf\s*!important;/, heading);
+    const base = tabs.find(([, selector, body]) => selector.includes(`.${heading}`) && body.includes('--dp-face-label'));
+    assert.ok(base && weight(suffix) > weight(base[1].split(',')[0]), `${heading}: beat station tab label`);
+    assert.equal(governedWrites(base[2])['text-transform'], 'none');
+    checkStencil(rule[2], heading);
+  }
+  // “Goes into” is a plain paragraph, without the sibling headings' k-caps class.
+  const into = '.sx-berth.orr-station .sx-ind .sx-fab-into > .sx-fab-into__k';
+  const label = tabs.find(([, selector]) => selector.trim().endsWith(' .sx-fab-into__k'));
+  const stencil = rules(industry).find(([, group]) => group.split(',').some(s => s.trim().endsWith(into)));
+  assert.ok(label && stencil && weight(into) > weight(label[1]), 'Goes into: beat the station tab label');
+  assert.match(stencil[2], /font-family:\s*var\(--dp-face-stencil,[^;]+\)\s*!important;/);
+  assert.match(stencil[2], /color:\s*#e9e2cf\s*!important;/);
+  checkStencil(stencil[2], 'Goes into');
 });

@@ -13,14 +13,19 @@ const BONE = '236 230 216';
 // deeper than stationTabsLayouts.js's .sx-fab rules (T … .sx-fab), so same-property overrides win
 // without editing that file. min-width:651 keeps phones / stacked strips out of the card.
 const FAB = `${D} .sx-ind .sx-ind__stage > .sx-fab`;
+/* FX-RESULTS-PLATE-SKIN: four 4px square rivets in the plate border colour, one at each corner. */
+const RIVETS = 'linear-gradient(#3a3631 0 0) left 2px top 2px / 4px 4px no-repeat,'
+  + ' linear-gradient(#3a3631 0 0) right 2px top 2px / 4px 4px no-repeat,'
+  + ' linear-gradient(#3a3631 0 0) left 2px bottom 2px / 4px 4px no-repeat,'
+  + ' linear-gradient(#3a3631 0 0) right 2px bottom 2px / 4px 4px no-repeat';
 
 const CSS = `
-/* ui-polish-407: the industry fabrication reading wears the promise-scale hairline card
-   (1px bone ~18% / radius 10 / faint fill / padded), the bar, ledger, factions and shipworks
-   grammar (ui-polish-401…406). No shade-pool ::before lives on .sx-fab today; kill it anyway so
-   a future stationTabsLayouts paint cannot sit under the plate. Densify radius 8→6 and the
-   padding tightens on short stages so the chain beam and FABRICATE key keep their seats.
-   Phones / ≤650 wide are left alone (mobileScreenLayouts + the stacked strip). */
+/* FX-RESULTS-PLATE-SKIN: the fabrication reading and the blueprint rack are square riveted
+   plate (2px border in #3a3631, corner rivets, square corners), with stencilled section
+   headings — the same skin as the rest of the station. No shade-pool ::before lives on
+   .sx-fab today; kill it anyway so a future stationTabsLayouts paint cannot sit under the
+   plate. The padding tightens on short stages so the chain beam and FABRICATE key keep
+   their seats. Phones / ≤650 wide are left alone (mobileScreenLayouts + the stacked strip). */
 /* Blueprint list thumbnails, output specimen header, input row thumbnails, and clean blocker badge */
 ${D} .sx-ind-process__items .sx-ind-row { align-items:center !important; gap:10px !important; }
 ${D} .sx-ind-process__items .sx-ind-row .sx-ind-row__body { min-width:0 !important; flex:1 1 auto !important; }
@@ -41,12 +46,13 @@ ${D} .sx-fab-in__q { justify-self:end; }
   ${D} .orr-ind-chain .orr-chain__label:has(> .orr-chain__reason) .orr-chain__verb > .orr-chain__wayout { margin-left:auto !important; }
   ${D} .orr-ind-chain .orr-chain__reason-leader { display:none !important; }
 }
-/* dark deckplate: the fabrication reading & blueprint rack wear Recessed Visor Glass Bays */
+/* riveted plate: the fabrication reading & blueprint rack wear the station plate skin */
 @media (min-width:651px) {
 ${FAB} {
   box-sizing:border-box !important; position:relative !important; isolation:isolate;
-  border:1px solid rgb(154 198 218 / .32) !important; border-radius:2px !important;
+  border:2px solid #3a3631 !important; border-radius:0 !important;
   background:
+    ${RIVETS},
     linear-gradient(90deg, #f2b950 0 28px, rgb(158 220 233 / .48) 28px 140px, rgb(158 220 233 / .14) 140px 100%) top left / 100% 2px no-repeat,
     repeating-linear-gradient(0deg, rgb(158 220 233 / .012) 0 1px, transparent 1px 3px),
     radial-gradient(120% 90% at 18% 0%, rgb(24 54 74 / .34), transparent 62%),
@@ -61,9 +67,10 @@ ${D} .sx-ind > .sx-ind__list {
 @media (min-width:901px) and (min-height:641px) {
   ${D} .sx-ind > .sx-ind__list {
     box-sizing:border-box !important;
-    border:1px solid rgb(154 198 218 / .32) !important;
-    border-radius:2px !important;
+    border:2px solid #3a3631 !important;
+    border-radius:0 !important;
     background:
+      ${RIVETS},
       linear-gradient(90deg, #f2b950 0 28px, rgb(158 220 233 / .48) 28px 140px, rgb(158 220 233 / .14) 140px 100%) top left / 100% 2px no-repeat,
       repeating-linear-gradient(0deg, rgb(158 220 233 / .012) 0 1px, transparent 1px 3px),
       radial-gradient(120% 90% at 18% 0%, rgb(24 54 74 / .34), transparent 62%),
@@ -92,7 +99,7 @@ ${D} .sx-ind .sx-ind-process__head {
 ${D} .sx-ind .sx-ind-process__items .sx-ind-row {
   padding:6px 10px !important;
   border-bottom:1px solid rgb(154 198 218 / .12) !important;
-  border-radius:2px !important;
+  border-radius:0 !important;
   background:none !important;
   transition:none;
 }
@@ -118,10 +125,16 @@ ${D} .sx-ind .sx-ind-process__items .sx-ind-row:is(.is-active, .is-selected, [ar
 ${D} .sx-ind .sx-ind-process__items .sx-ind-row:is(.is-active, .is-selected, [aria-selected="true"]) .sx-ind-row__name {
   color:#fff1cf !important;
 }
-${D} .sx-ind .sx-ind-process__head .k-caps,
+${D} .sx-ind .sx-ind-process__head.k-caps,
+${D} .sx-ind .sx-fab-head__cat.k-caps,
+${D} .sx-ind .sx-fab-into > .sx-fab-into__k,
 ${D} .sx-ind .sx-fab > .k-caps,
 ${D} .sx-ind .sx-fab-inputs > .k-caps {
-  color:#9edce9 !important;
+  font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", sans-serif) !important;
+  font-variation-settings:normal !important;
+  color:#e9e2cf !important;
+  letter-spacing:.12em !important;
+  text-transform:uppercase !important;
 }
 ${D} .sx-ind .sx-ind-row.is-ready .sx-ind-row__state { color:#9edce9 !important; }
 ${D} .sx-ind .sx-ind-row.is-short .sx-ind-row__state { color:#f1b059 !important; }
@@ -153,10 +166,10 @@ ${D} .sx-ind .sx-fab-build.orr-lampkey:not(:disabled):is(:hover, :focus-visible)
     grid-template-rows:auto auto auto minmax(min-content, 1fr) auto auto auto auto auto !important;
   }
 }
-@media (min-width:651px) and (max-height:820px) { ${FAB} { border-radius:2px !important; } }
-@media (min-width:651px) and (max-height:400px) { ${FAB} { border-radius:2px !important; } }
-@media (min-width:651px) and (max-width:820px) { ${FAB} { border-radius:2px !important; } }
-@media (min-width:651px) and (max-width:760px) { ${FAB} { border-radius:2px !important; } }
+@media (min-width:651px) and (max-height:820px) { ${FAB} { border-radius:0 !important; } }
+@media (min-width:651px) and (max-height:400px) { ${FAB} { border-radius:0 !important; } }
+@media (min-width:651px) and (max-width:820px) { ${FAB} { border-radius:0 !important; } }
+@media (min-width:651px) and (max-width:760px) { ${FAB} { border-radius:0 !important; } }
 @media (min-width:651px) and (max-height:800px) {
   ${FAB} { padding:8px 14px 10px !important; }
   ${FAB} > .sx-fab-head { margin-bottom:2px !important; }

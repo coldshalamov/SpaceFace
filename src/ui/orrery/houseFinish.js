@@ -102,6 +102,10 @@ export const HOUSE_FINISH_CSS = `
   #screens .orr-lampkey:focus-visible { border-radius:2px !important; }
   #screens .orr-lampkey { transition:--sf-hatch 220ms var(--dp-ease-out, ease-out), translate 120ms var(--dp-ease-out, ease-out) !important; }
 
+  /* Riveted plates need square keys in this layer, including the focused lamp and its hatch. */
+  #screens :is(.sf-crucible-results, .sx-ind) :is(.sf-runover__again, .k-word--primary, .orr-lampkey),
+  #screens :is(.sf-crucible-results, .sx-ind) .orr-lampkey::before { border-radius:0 !important; }
+
   /* ── the market brief ── its two figures stand side by side: stacked, the card outgrew its row and
      pushed the price reading above it under the trade panel */
   @media (min-width:1101px) {

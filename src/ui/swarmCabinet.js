@@ -196,7 +196,10 @@ export function createCabinetEntryBand({ doc, result, onSaved = () => {} }) {
   const entry = profile.cabinet.entries.find(row => row.id === result?.cabinetEntryId);
   if (!entry) return null;
   const band = node(doc, 'section', 'sf-crres__band sf-cabinet-entry');
-  band.appendChild(node(doc, 'h2', 'k-caps', 'Enter your initials.'));
+  const heading = node(doc, 'h2', 'k-caps', 'Enter your initials.');
+  // Beat the plate's important font shorthand so the governor preserves stencil capitals and tracking.
+  heading.style.setProperty('font-family', 'var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", sans-serif)', 'important');
+  band.appendChild(heading);
   const label = node(doc, 'label', 'k-t-fine', 'Three letters or digits');
   const input = node(doc, 'input', 'k-input'); input.type = 'text'; input.maxLength = 3;
   input.setAttribute('maxlength', '3'); input.setAttribute('aria-label', 'Your initials');

@@ -1535,7 +1535,7 @@ html body #screens > .k-screen.orr-crucible .sf-cru-stage::before { content:none
    The page's structure has the last word, so these rules outrank every screen sheet: #screens is
    named twice on purpose. Neither Refit layout is touched here: each has a composition of its own, and
    the line drawing of the ship is sized to the room under that screen's own header. */
-html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-door:not([data-door-view="play"])) .k-title {
+html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-door:not(.sf-crucible-results):not([data-door-view="play"])) .k-title {
   background:none !important; border:0 !important; box-shadow:none !important; border-radius:0 !important;
   min-height:0 !important; margin:0 !important; padding:0 !important; }
 html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-door:not([data-door-view="play"])) .k-foot {

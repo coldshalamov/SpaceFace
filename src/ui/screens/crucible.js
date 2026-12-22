@@ -4455,7 +4455,7 @@ export const crucibleResultsScreen = {
 
   mount(rootEl, ctx) {
     rootEl.innerHTML = '';
-    if (typeof rootEl.classList?.remove === 'function') rootEl.classList.remove('sf-runover');
+    if (typeof rootEl.classList?.remove === 'function') rootEl.classList.remove('sf-runover', 'has-deathdial');
     removeRunOverKeys(this, rootEl.ownerDocument || (typeof document !== 'undefined' ? document : null));
     rootEl.classList.add('k-screen', 'k-screen--stage', 'sf-crucible-door', 'sf-crucible-results');
     injectOrreryScreens(); injectCrucibleResultsLayouts(); rootEl.classList.add('orr-crucible');
