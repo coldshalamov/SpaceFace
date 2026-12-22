@@ -39324,8 +39324,7 @@
   "check": "Run test/survival-upgrade-hold-release.test.mjs and test/opening-loading-entry-lifetime.test.mjs through own-tree. Verify the opening hold is released once by the current requirement and a timed-out or replaced session cannot unhide a late hull.",
   "dependsOn": [
     "LOAD-16",
-    "LOAD-18",
-    "LOAD-BINDINGS-BY-TIME"
+    "LOAD-18"
   ],
   "parallelSafe": true,
   "firmness": "direct",
@@ -40793,8 +40792,7 @@
   "check": "Run test/adventure-sector-residency.test.mjs and test/asset-residency-sector-claims.test.mjs and test/sector-cast-manifest.test.mjs through own-tree. Start a crossing, divert it and then successfully jump with a tow and changed gear. Only the changed resources re-enter work, the old view remains usable on failure, and both endpoints stay visible.",
   "dependsOn": [
     "LOAD-11",
-    "LOAD-16",
-    "LOAD-BINDINGS-BY-TIME"
+    "LOAD-16"
   ],
   "parallelSafe": true,
   "firmness": "vision",
@@ -41365,8 +41363,7 @@
   "check": "Run test/flight-submission.test.mjs and test/foundry-tap-preparation.test.mjs and test/bloom-unready-draw-guard.test.mjs through own-tree. Verify ordinary draws, a changed program and a reused Tap. A newly pending program stays protected and a committed binding cannot re-enter link polling.",
   "dependsOn": [
     "LOAD-23",
-    "DRAW-26",
-    "LOAD-BINDINGS-BY-TIME"
+    "DRAW-26"
   ],
   "parallelSafe": true,
   "firmness": "direct",
@@ -83079,8 +83076,7 @@
       "movesReplays": false,
       "serialOn": [],
       "dependsOn": [
-        "DRAW-10-STOP",
-        "LOAD-BINDINGS-BY-TIME"
+        "DRAW-10-STOP"
       ],
       "files": [
         "src/render/load/warmPaths.js",
@@ -87235,8 +87231,7 @@
       "serialOn": [],
       "dependsOn": [
         "CONTENT-ROUNDS-FOUNDRY-NEW-ROWS",
-        "PLAY-BEAT-MY-SENTENCE",
-        "LOAD-BINDINGS-BY-TIME"
+        "PLAY-BEAT-MY-SENTENCE"
       ],
       "files": [
         "src/data/swarmDeal.js",
@@ -90125,8 +90120,7 @@
       "serialOn": [],
       "dependsOn": [
         "LOAD-TABLE-HOLES",
-        "GATE-ROOM-BUDGET-LIVE",
-        "LOAD-BINDINGS-BY-TIME"
+        "GATE-ROOM-BUDGET-LIVE"
       ],
       "files": [
         "src/render/precompile.js",
@@ -94618,9 +94612,10 @@
         "FND:LOAD-BINDINGS-BY-TIME"
       ],
       "leadNotes": [
-        "GPT-6.3 Astra performance review checked against the code, 21 December 2026. Of its five constructions only the issue-turn charge inside the first held; the others are already built, already owned by an open row, barred by R27 or too small to pay for."
+        "Withdrawn on 21 December 2026, do not build. The 2.4 s issue step is about 2 ms a binding with timer hops included: a time slice either has nothing to extend or gains a few tenths of a second on a 35 s launch, which is inside run-to-run noise. Ending turns on time, as first written, would have made more turns than today. STRUCT-SWARM-TITLE-STREAM takes this work off the launch for anyone who looks at the title."
       ],
-      "outcome": "Press Swarm straight away and the loading bar spends less time queueing ships whose shaders are already made."
+      "outcome": "Press Swarm straight away and the loading bar spends less time queueing ships whose shaders are already made.",
+      "supersededBy": "STRUCT-SWARM-TITLE-STREAM"
     }
   ]
 }
