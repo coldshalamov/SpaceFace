@@ -25,6 +25,8 @@ From above, read the barge bend, patrol shadows and where a dropped crate will l
 
 At night allow the lower crowd only after the safe return is learned. A pair of search beams crosses one another, leaving a continuous dark interval. The clue to the bottom hall is a load vanishing below the **round yard**, never a compulsory first-visit drop. Success means a newcomer can return to the right stall by its working motion, and a thief can explain what gave them away.
 
+**The empty bow.** At the [west edge of the starter seam](research.md#field-survey), a tug goes out empty. It makes a broad turn and comes back pushing a glittering wave of ore toward a trough. Try the same turn. Leave room outside the claim for a ship with a load. Keep this a working demonstration after the first job, clear of the six stones and the coil.
+
 ### Your rock
 
 [Claim plan](../blocks/your-rock.md) · **Work → Duel → Work** · [Concept sheet, lower row](art/helios-yard.webp)
@@ -42,7 +44,8 @@ The first bomber attacks the latest addition. A missed intercept jams the hook t
 **Upper row.** The miners won't invite patrols in. Their survey marks double as gun rests, and the spare barrels at Belt Outpost all point *out*. Long before the outpost, somebody painted the pillars. When a miner adds a fresh print it has one fewer finger than the one beside it.
 
 - **First shift.** Let the Mill, Wreck Cathedral and the Sweep stand. Thirty drifting mines across a convoy lane are one moving obstacle to clear from overhead. Use the specified box throw for eligible mission bodies, with a shot or a deliberate push as a fallback. Keep a quiet route from Outpost to Refinery past the peaks. A ship can overfly a peak. A load down inside the mountain cannot overfly its roof.
-- **After the first deep pilot job at Vesta.** An armed tug reverses out of the yellow shaft backwards, dragging a snapped hook. Follow the cable down. Lamps stop before a cracked wall. The first hole you make lights the large chamber and a second, lower lift. Three Sker cutters knock in the parallel gallery. Break through early, wait for them beside a pillar or escort the ore out the long way. Pay for a whole lump, so it hurts to use it as a battering ram.
+- **The stock yard.** Watch a miner gather on the eastern lip of field one. The [middle can look empty](research.md#field-survey) even with a full catch out of frame. Keep that emptiness for crossing. A later pursuit gives you a reason to try the long reach yourself.
+- **After the first deep pilot job at Vesta.** An armed tug backs out of the yellow shaft dragging a snapped hook. Follow the cable down. Lamps stop before a cracked wall. The first hole you make lights the large chamber and a second, lower lift. Three Sker cutters knock in the parallel gallery. Break through early, wait for them beside a pillar or escort the ore out the long way. Pay for a whole lump, so it hurts to use it as a battering ram.
 - **Return.** The far cap opens from within. At the next shift miners use the shorter route you cut. The pass remains good for a fight and the window is an ambush exit for the last tow. Let a crew oppose the mouth or the pass, never trap a new pilot between both before the shortcut exists.
 
 Trial clearances are [worked here](research.md#what-the-first-measurements-change). A 240 descent at the proposed 32 WU/s takes **at least 7.5 s** under pilot thrust, longer with acceleration. Reserve the faster four-second trip for a moving cage. Put the knocking and headlight reveal halfway down, with room to turn back. Look for someone extinguishing their lights to see the phosphor, then opening a second hole without a prompt.
