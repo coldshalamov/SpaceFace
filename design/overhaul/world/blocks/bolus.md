@@ -62,6 +62,10 @@ stones were left, even after you leave.
 through ahead of you and it would be waiting at the far lip. It's a small change, and it gives you a reason to tow something
 through here.
 
+### What leaves with you
+
+**A gulper.** They're what's living in the folds, small, round and always hungry. One'll come away on your Rope if you're gentle. It eats one ship at a time and can't keep it down. See [strange cargo](strange.md).
+
 ## What you see and hear
 
 - **Light:** dark wet red, with a row of yellow lanterns along the wall. Nothing else in the game is this colour.

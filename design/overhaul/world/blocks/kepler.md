@@ -63,6 +63,9 @@ the turning post on a short Rope, and go down the second without touching anythi
 **With a load,** put it down behind you and it comes along on the drift. Or hang on to it, throw it backwards for the last
 stretch, and wait for it at the dock.
 
+**The dead race,** when you've been through a few times. Eight ships come in side by side at full speed and all the engines go. After that there are thirteen posts and eight Ropes. A post with somebody on it is taken. A *ship* with somebody
+on it is only a slower post. So you go round the one in front, let go, and they're the one who hits the wall.
+
 ## From above, and behind your ship
 
 - **From above:** The next two posts. You read the canyon by its striped shadows, so this is the view for a good time.
@@ -74,6 +77,10 @@ It pushes you, by weight. After that it coasts, because nothing in here slows an
 speed. Then it drifts down the canyon at 14 like everything else, so what you leave behind turns up at the dock.
 
 A paid load does the same. If the net gets it, it's on the bazaar's counter for a tenth of its price.
+
+### What leaves with you
+
+**A dead shim.** The slate here comes off in slivers, and a sliver does what the canyon does, sixty wide, for four seconds. It's how the impound yards keep people's ships in. You're on the end of the line too, so fly it long. See [strange cargo](strange.md).
 
 ## What you see and hear
 
@@ -128,7 +135,7 @@ do you let go at a different moment on purpose? If people swing and hope, the po
 
 - Today's radiation and debris clouds lie across the canyon and have to go.
 - Whether the shove feels like help or like being carried. If it's carried, let it wait five seconds and not three.
-- Thin: a reason to come back after you've bought the ship. A price on the best run is the only idea.
+- The dead race needs seven ships that can swing off posts without an engine. That's the hardest flying anyone but you does in this game.
 
 ## Whose idea
 

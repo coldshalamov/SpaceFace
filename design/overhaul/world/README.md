@@ -13,6 +13,18 @@ been flown.
 
 ## Fly the routes
 
+![A lump of eight let go through the middle of a crowd](atlas/art/letgo.webp)
+
+**What changed in the second pass, 22 December evening:**
+
+- **[Strange cargo](blocks/strange.md).** Seven things keep their home's trick wherever you tow them. It's the answer to a chart of twenty-five separate rides.
+- **[Everybody has a Rope](blocks/ropes.md)** and **[the boot](blocks/boot.md).** Where the jokes and the frights come from.
+- **Three places that had no page:** [the catchers](blocks/rhea.md) at Rhea, [the post office](blocks/proteus.md) at Proteus, [the long pull](blocks/haumea.md) at Haumea.
+- **Five weak roads rebuilt** round a decision: [Sedna](blocks/sedna.md), [Orcus](blocks/orcus.md), [Phoebe](blocks/phoebe.md), [Eris](blocks/eris.md), [Dione](blocks/dione.md).
+- **[What a throw really does](atlas/research.md#what-a-throw-really-does),** measured. A starter ship can't sling anything over 100, so pages that asked it to were changed, and [climbing](blocks/ground.md) is your nose and not a lift.
+- **[The empty road](atlas/research.md#the-empty-road).** Moving the gates in halves the dead stretches, and it's numbers in one file.
+- **Each Swarm room shows its own trick in ten seconds,** and the [Foundry's](blocks/foundry.md) turning floor is a weapon.
+
 Open the [flight atlas](atlas/README.md) for **all 25 Adventure sectors, the first claim and three Swarm rooms**.
 Pick a sector to see the people who work there, where to throw something, what is under the floor and what changes on the way back.
 The original block maps give coordinates. Use the atlas for the later route proposals, including where they change a clearance,
@@ -22,7 +34,7 @@ a control or a boss order. None of the concept paintings are screenshots.
 
 - [Two hands, two views](atlas/flight.md) covers the alien sight, glass Rope and flying back to overhead under a bridge.
 - [How much fits](atlas/research.md) gives local density ranges, worked layouts and a play study. [The Plow, bank and launch post](atlas/tools.md) are the first setups.
-- [All 30 rounds in each room](atlas/swarm.md#round-by-round) sit beside [the model list](atlas/models.md) and [17 concept sheets](atlas/art/README.md).
+- [All 30 rounds in each room](atlas/swarm.md#round-by-round) sit beside [the model list](atlas/models.md) and [the concept art](atlas/art/README.md).
 - [Build order](../../../build_map.md#world-design-after-the-first-swing) keeps the existing milestones. The earlier queue changes below remain proposals.
 
 ![The chart](maps/world.svg)
@@ -127,13 +139,15 @@ the last night you tow it home through the city you started in, with everybody a
 
 The original ordering below proposed moving some work earlier. Follow the [build map](../../../build_map.md#world-design-after-the-first-swing) for scheduling. The first bounded depth job is Morrowglass, then the Ceres cave.
 
+**Cheapest first.** [Moving the gates](atlas/research.md#the-empty-road) is an afternoon and it's the biggest single change to how full Adventure feels. If the owner lets one thing jump the queue, it's that.
+
 Each of these is worth playing by itself, in plain grey shapes. If one isn't fun like that, don't build the rest of it.
 
 1. **The first Swarm room, with wrecks sticking to what you swing.** Already first in the plans. Leave it there. Everything
    below waits on the owner flying it and wanting another go. ([the lump](blocks/haul.md))
 2. **[The living pointer](blocks/pointer.md),** then one **[launch totem](blocks/totem.md).**
 3. **[Lagrange](blocks/lagrange.md)'s core** that you feed and set off, and one hole in **[Cryo](blocks/cryo.md)'s ice.**
-4. **One stone at [Pallas](blocks/pallas.md)** that flies home through whatever's in the way.
+4. **One stone at [Pallas](blocks/pallas.md)** that flies home through whatever's in the way. **Then take its [heart](blocks/strange.md) somewhere else** and see if it's still fun there. That's the test of the whole second pass.
 5. **[Being jumped](blocks/dogfights.md):** four ships on an empty road while you're towing something.
 6. **One cave at [Ceres](blocks/ceres.md):** a shaft, headlights, a wall that stays broken, people who follow you in. This is the
    test of flying down.

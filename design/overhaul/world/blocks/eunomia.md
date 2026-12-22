@@ -60,7 +60,8 @@ does it at once.
 **Falling ships are the danger.** A nose comes 120 across your level before it drops into the fog, always along the row.
 Stand to the side and you're fine.
 
-**The one with people in it.** Later there are curtains and a lamp in the third of the middle four, and the yard offers
+**The one with people in it.** You Rope the nose of the third of the middle four, and there's a small tap in the line. You've roped a hundred things and none of them did that. It comes again, and it isn't the wreck settling. Then you notice the
+curtains, and a lamp. The yard's offering
 double for a clean row. You can take it. You can leave a gap unfilled and be paid for less. Or you can work out that a
 liner falls whichever way you pull it: fill the gaps, start on each side of them, pulling away, and everything goes down
 but theirs. That's two pulls, so it pays less than one.
@@ -101,6 +102,8 @@ If you didn't, it doesn't come back. Your best count is chalked on a mast.
 
 ## What it joins
 
+- **[The long pull](haumea.md):** a tap in the line means somebody's alive in there. You learn it here, with curtains. Remember it when you're standing on the ice at Haumea, pulling something up.
+
 - **[The wake](triton.md),** by a new gate at (1907, -3814), which is how you'll first come in. Without it the yard can
   only be reached past Ashfall, hours too late. **[The dark road](sedna.md)** goes on toward Ashfall.
 - **Loads:** plate comes in from [Vesta](vesta.md). Hull sections go out to [Sker](sker.md), long, and they catch on things.
@@ -122,7 +125,7 @@ Six grey slabs, one gap, one loose slab. **The question:** do you look at the ro
 - The fall is worked out, not simulated: each liner swings about its tail on a fixed curve. A real one made of physics
   would be slower to run and different every time, and you couldn't plan.
 - A row that curves would make a better puzzle. It needs liners standing at an angle, so it's later.
-- Thin: the people. A lamp and curtains in the nose of a ship may not be enough to make you care.
+- The people. A lamp and curtains may not be enough to make you care, so now you feel them first. The tap has to be small enough that some players miss it and find out later what it was.
 
 ## Whose idea
 

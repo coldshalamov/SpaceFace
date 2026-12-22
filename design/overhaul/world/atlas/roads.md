@@ -40,39 +40,50 @@ Return with an oversize delivery. The toll desk pays by weight. A backhaul trade
 
 ## Orcus Shadow
 
-[The flock](../blocks/orcus.md) · `sector_orcus_shadow` · **Vista → Work → Duel** · [Concept sheet, lower row](art/dione-orcus.webp)
+[The flock](../blocks/orcus.md) · `sector_orcus_shadow` · **Work → Duel**
 
-**Lower row.** The Shadow Cache shut down. Its sorting machine still starts the shift with a count. Four stripes of six scraps, one keeper and a single open end toward Kepler. The straight edges are the joke. The keeper carefully straightens a piece that no longer exists.
+![The machine ploughs through a gang to bring back one bit of scrap](art/orcus-fetch.webp)
 
-Above, see the mismatched slot. Remove one yellow plate and the keeper runs out a line. In chase, slip under its elbow to see a scratched example of the replacement shape inside the rack. Trade same-size scrap for the old piece, let the keeper tow you into a short swing or fight the machine. Keep the pattern visible from above if the keeper is already wrecked. It leaves the substituted plate behind, even if the plate was an expensive one. A good first visitor spontaneously puts something back.
+The Shadow Cache shut down. Its sorting machine still starts the shift with a count. Four stripes, one square with nothing in it. The straight edges are the joke. **Put something in the square and it becomes one of its things,** and it'll go and get it from anywhere in the sector, in a
+straight line, through whoever's there.
+
+Above, you're drawing that line by choosing where you let go. In chase, it goes past you as high as a building and doesn't look. Teach the old-piece swap through this: a pilot who's slotted a wreck, a rival and themselves already knows it isn't fussy. Look for somebody
+putting a thing in the square *before* the crew arrives. [Earlier sheet, lower row](art/dione-orcus.webp).
 
 ## Phoebe Echo
 
-[Chimes](../blocks/phoebe.md) · `sector_phoebe_echo` · **Vista → Passage → Vista**
+[Chimes](../blocks/phoebe.md) · `sector_phoebe_echo` · **Passage → Duel → Passage**
 
-![Staggered crystal chimes at Phoebe above, Eris's revolving beacon and the last distant lamp below](art/phoebe-eris.webp)
+![A row of loaded crystals going off in order behind you](art/phoebe-chimes.webp)
 
-**Upper row.** Pilots made an instrument out of survey stakes on the way to the shrine. Two staggered rows of eighteen, separated by 150. The listeners keep one shard silent. Nobody sells a solution here. No ambush competes with the first passage.
+Pilots made an instrument out of survey stakes on the way to the shrine, and then found out it hits back. A crystal keeps a blow for four seconds and returns it. Two staggered rows of eighteen, 150 apart, so one fires into the next.
 
-Overhead, thread alternating banks, send a loose shard back against your direction and watch the two paths of light cross. Chase gives scale and the option to rise above the tips for rests. The far sphere refracts the last note. Every strike also lights the matching face for the note's duration. Preserve the ability to play by sight with the sound off. On the return, the scale descends. Success means a pilot circles back to try a different rhythm. No prize chest is required.
+The first passage has nobody in it. The way you flew comes back as sound, then as a shove. After that it's a trap you set at speed for whoever's behind, and a cannon for a crate. Overhead reads which are loaded. Chase is for doing it. Every strike lights the face for as long as it's holding, so it plays
+by sight with the sound off. Success is a pilot who goes back in and changes the order. [Earlier sheet, upper row](art/phoebe-eris.webp).
 
 ## Eris Margin
 
-[The last buoy](../blocks/eris.md) · `sector_eris_margin` · **Work → Vista → Duel** · [Concept sheet, lower row](art/phoebe-eris.webp)
+[The last buoy](../blocks/eris.md) · `sector_eris_margin` · **Vista → Work → Vista**
 
-**Lower row.** The final toll keeper installed six buoys, then stopped filing receipts. Every eight seconds the Metronome sweeps one hot beam across the first. The flash walks out into fog. Above, read the safe interval to cross behind it. Chase gives you one distant lamp after five seconds of coasting with no drag. Keep the great black space beyond the last buoy empty for about 1,300 WU.
+![Roped to something huge that isn't going to stop](art/eris-drift.webp)
 
-An unattended ship carries a cradle shaped exactly like yours. Swing on it to brake. Duck under the bow and extract the stolen piece from its cradle in chase, or leave it and coast back. A rival catches you, turns you, studies you, lets go. No radio explanation. The encounter must survive missing the first flyby. The revised approach starts inside the 560 beam and leaves about 810 WU beyond the parked ship before the 5,200 boundary. Keep the return bearing visible. Check a missed catch at boost speed. Move the whole line inward again if the boundary intervenes. Later it is a place to let something much larger go. Ask who the pilot thinks was watching.
+The final toll keeper installed six buoys, then stopped filing receipts. Every eight seconds the Metronome sweeps one hot beam across the first, and the flash walks out into the fog. Past the sixth nothing slows down. Everything anybody ever lost out here is still going by, crossways. **Rope it and you're going where it's going.** The way
+home is to throw something away, and the best thing to throw is the best thing you found.
+
+Keep the first five seconds of glide empty. An unattended ship carries a cradle shaped exactly like yours. Swing on it to brake, and pull the stolen piece out. A rival catches you, turns you, studies you, lets go. The encounter must survive missing the first flyby. The approach starts inside the 560 beam and leaves about 810 WU
+beyond the parked ship before the 5,200 boundary, so the drift crosses the strip and never runs down it. Keep the return bearing visible. Ask who the pilot thinks was watching. [Earlier sheet, lower row](art/phoebe-eris.webp).
 
 ## Sedna Dark
 
-[The dark road](../blocks/sedna.md) · `sector_sedna_dark` · **Vista → Work → Port**
+[The dark road](../blocks/sedna.md) · `sector_sedna_dark` · **Work → Port → Duel**
 
-![The dark lamp road reopening at Sedna above, a meteor tow over the rim of a planet below](art/sedna-signal.webp)
+![Somebody has moved the lamps, and a convoy is following them](art/sedna-lamps.webp)
 
-**Upper row.** A keeper has been trying to repair the road after the breakers stripped six lamps. Its one good arm holds up a lantern whenever a convoy should pass. None does. Fourteen posts, 420–510 apart and a bend under the Ringworld Arc. The missing lamps lie around the bend.
+A keeper has been trying to repair the road after the breakers stripped six lamps. Fourteen posts, 420–510 apart and a bend. A lamp stays lit while the next one back is, within 520. **Any lamp stands anywhere,** and ships go from light to light. So you mend the road, and the first warm convoy turns the corner. Then you notice you're
+the one holding it.
 
-Overhead, see the lit line growing behind you. In chase spot the next dangling hook at the end of the beams. Drop a lamp into its cradle, light the next before this one dies or fly above the arc to scout the missing stretch. At 80 WU/s the longest span costs 6.4 s before fitting a lamp. Try 10 s on a repaired span. A miss keeps the repairs and costs the unbanked light chain only. Restore the road and see the first warm convoy turning the corner. Later it carries rescued passengers out of Eunomia, or scrap if you sold the berth. No need to extinguish it for replay.
+Overhead, you bend it round an ambush or into the teeth. In chase, you're one of the people trusting it. Wrecked convoys stay where they fell and the next ones carry guns. Other crews move lamps too, and one night the line bends somewhere you don't remember. Success is somebody saying they're sorry, and doing it
+again. [Earlier sheet, upper row](art/sedna-signal.webp).
 
 ## Between gates
 

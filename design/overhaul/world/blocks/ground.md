@@ -5,7 +5,7 @@ kind: through
 size: all
 state: proposed
 hours: all of them
-neighbours: helios, ceres, nereid, haul, pointer, loads, crowds
+neighbours: helios, ceres, nereid, haul, pointer, loads, crowds, strange
 ---
 
 # The rules every place shares
@@ -21,9 +21,10 @@ the weight and the tell stay the same, because the tell is what you read at spee
 |---|---|---|---|---|---|
 | Post | anywhere | 0 | r 14, on a foot r 40 | won't move | The smallest thing you may swing off. The foot is what says it's rooted |
 | Big standing thing | anywhere | 0 | r 40 or more | won't move | Chimney, pier, pillar, standing stone. At least three ships across |
-| Small loose thing | anywhere | 0 | r 6 to 12 | throw it | Weighs 4 to 36. Follows a starter ship easily and winds in short |
-| Middling loose thing | anywhere | 0 | r 12 to 18 | throw it | Weighs 36 to 150. You swing it and it swings you |
-| Big loose thing | anywhere | 0 | r 18 to 24, ore up to r 52 | throw it | Weighs 150 to 500. Comes slowly, and hits like a door |
+| Light loose thing | anywhere | 0 | r 6 to 12 | throw it | Weighs 4 to 30. You sling it, and it leaves faster than you can fly |
+| Middling loose thing | anywhere | 0 | r 12 to 18 | throw it | Weighs 30 to 100. You swing it and it swings you |
+| Heavy loose thing | anywhere | 0 | r 18 to 24, ore up to r 52 | throw it | Weighs 100 to 500. A post you can move. Swing off it, or tow it straight and let go |
+| Bowling lane | anywhere a heavy thing lies | 0 | 200 x 500 | way through | Clear ground behind a heavy thing, pointing at what it's for. Without one it's scenery |
 | Thin wall or plate | anywhere | 0 | 120 x 24 | breaks | A lump, a bomb or anything of 36 or more at 45 or faster goes through |
 | Carrier | anywhere | 0 | 60 x 200 or longer | carries you | Train, barge, skip. Nothing you own can slow it |
 | Lift | anywhere | -240 to 0 | 160 x 120 | carries you | Takes a ship and its load down a level in about four seconds |
@@ -37,6 +38,32 @@ Anything over 500 gets a foot or a band and stops moving. The exceptions are the
 liner that topples, a ship on a chain, the moon at the end. Each of those has its own warning, on its own page.
 
 ## How it works
+
+**What weight does to your hands.** Measured on 22 December in the game's own flight and Rope code: starter ship, weight 18, line 90, circling flat out.
+
+| It weighs | It leaves a swing at | You leave at | Towed straight, it reaches 45 in | So in your hands it's |
+|---:|---:|---:|---:|---|
+| 12 | 206 | 162 | under a second | A bullet |
+| 24 | 147 | 187 | 0.7 s | A good rock |
+| 60 | 79 | 236 | 1.1 s | A trade. Both of you go |
+| 120 | 45 | 264 | 1.9 s | A post that drifts |
+| 240 | 24 | 282 | 3.6 s | A post |
+| 500 | 12 | 292 | 7.3 s | A post |
+
+A hit starts to hurt at 45. **So nobody in a starter ship can sling anything over 100.** Several pages here asked them to. There
+are three honest ways to use something heavy, and every page that has one now says which:
+
+- **Swing off it.** It's a post you can move first. Park a stone where you want your next corner.
+- **Bowl it.** Get it behind you, fly straight, press F. 120 needs about 50 of run-up, 240 about 90, 500 about 170. Then it doesn't stop.
+- **Let the place move it.** A fall, a wave, a train or a well doesn't care what it weighs. In the game's gravity code a
+  loose thing of 900 falls in exactly as fast as one of 12. That's what [Lagrange](lagrange.md) is for.
+
+A bigger ship moves the whole table up, and that's the best reason to want one. [The lump](haul.md) is the exception on purpose. The
+hit-game sheet makes it feel lighter than it is, so it's the only big thing you can sling, and it should stay the only one.
+
+**How wide a mouth has to be.** A swing at line 90 turns about 185 degrees a second. From 250 away you have 0.12 seconds to let go into a
+mouth 100 wide, and 0.4 for one 300 wide. Anything a stranger has to hit on purpose, in a fight, is **300 wide from 250
+away**. Make it smaller only where missing is also good.
 
 **The four looks.** Shape and movement say it first, so it still reads with the colour gone.
 
@@ -53,8 +80,17 @@ If you've got it wrong, the Rope tells you. [The pointer](pointer.md) has how.
 a local band of 60 above and below, or 120 for the hanging houses at [Nereid](nereid.md). Keep the next floor visible
 through a hole. A sightline, shot, blast or Rope still has to clear the same lip and roof in either view.
 
-Where an older page says “hold sink”, change to chase and deliberately dive. A 240 drop at 32 per second takes at
-least 7.5 seconds under thrust. A four-second lift is worth catching. Give heavy freight a lift or an updraft.
+**Going up and down is flying.** The planned climb is 32 a second whatever you do. At cruise that's a slope of nine degrees, and one
+floor takes seven and a half seconds. Nobody has ever called that a dive. So:
+
+- **Slow, it's a lift.** Hover over a hole, hold rise or sink, and you creep at 32. Good for lining up.
+- **Moving, it's your nose.** Behind your ship the same keys tip the nose, up to 45 degrees in half a second, and your speed goes
+  where the nose goes. At 195 a 45 degree dive drops 138 a second, so a floor goes by in under two seconds. A hole becomes something you
+  *throw yourself down*.
+- **Weight shows.** A load of 60 or more on the line drops first on the way down and hangs you by the nose on the way up. Let go at the bottom of a
+  dive and it keeps the dive.
+
+Where an older page says “hold sink”, it means this. A lift is still worth catching with something heavy.
 Let the pilot shorten the line before entering. Test the whole load against the mouth and leave room to back out.
 No change of view winds in a Rope, spends a power or grants clearance. Enemies use the same holes and lifts.
 
@@ -79,7 +115,7 @@ Adventure design to work toward. Keep scored crowds on their plane and give open
 | Answer | What it's like | What it changes |
 |---|---|---|
 | **Only where there's a way in** (first build) | You fly at cruise height. Enter a marked volume through a hole, a bay or a lift. | Seven places have planned floors. [Soaring](open-space.md) has to bring the sights up to your level. Fights on roads stay flat. |
-| **Almost anywhere, behind your ship** | On any road you can climb over the shower, dive to the ring and come up under somebody. Wheel out and you keep your height until you press to level off | [Dogfights](dogfights.md) turn into the full thing. You can dive to the planet's ring anywhere along it, and not only where it comes up to you. The jobs that make guns, blasts and the Rope work in depth are needed on every road and not only in seven places. Enemies must climb and dive. Something has to be up there to find |
+| **Almost anywhere, behind your ship** (our pick) | On any road you can climb over the shower, dive to the ring and come up under somebody. Wheel out and you keep your height until you press to level off | [Dogfights](dogfights.md) turn into the full thing. You can dive to the planet's ring anywhere along it, and not only where it comes up to you. The jobs that make guns, blasts and the Rope work in depth are needed on every road and not only in seven places. Enemies must climb and dive. Something has to be up there to find |
 | **Everywhere, Swarm too** | The same, in the rooms | Crowds stop reading as one thing, and what you throw misses over their heads. We'd say no |
 
 Our lean is the second, with [crowds](crowds.md), Swarm and the city roofs kept on one level. It's where soaring and dogfighting get most
@@ -131,6 +167,9 @@ The place gets it when it hits something, drops below 45, or
 has flown for two and a half seconds, which is when a [lump](haul.md) bursts anyway. So a thrown thing crosses a hole
 before it falls down one.
 
+**Most things forget the place when they leave it. A few don't,** and those are [strange cargo](strange.md): a chip of a Pallas stone
+still flies home from the far end of the chart. Seven places have one each.
+
 The place's rule goes by where the thing is, not where you are, and only takes what was on your Rope. Wrecks that were
 stuck to it scatter and lie there. A paid load is never planted, sent home or eaten. It can be pushed, dropped or
 noticed, and it stops somewhere you can reach, with your pointer leaning toward it. If somebody takes it, you can buy it
@@ -162,7 +201,8 @@ broke is never mended behind your back. Your wreck and one load are kept too. A 
 
 ## What it joins
 
-Every page leans on this one. If a place needs a fifth look or a sixth setting, change it here first.
+Every page leans on this one. If a place needs a fifth look or a sixth setting, change it here first. The settings sit on **bodies** and not
+on places, so a thing can carry one through a gate. [Strange cargo](strange.md) is made of that.
 
 ## First version
 
@@ -174,7 +214,8 @@ right thing on the second?
 
 | Job | What to do with it | Why |
 |---|---|---|
-| PLAY-RISE-DESCEND | sooner, about 28 | Goes with the first cave. The climb is capped at 32 a second, which makes one floor take eight seconds. A hole needs its own faster drop |
+| PLAY-RISE-DESCEND | sooner, about 28 | Goes with the first cave. Keep its 32 a second for hovering. PLAY-CLIMB-WITH-THE-NOSE does the rest |
+| PLAY-CLIMB-WITH-THE-NOSE | new | Climbing and diving at flying speed. Without it none of the chase routes work as written |
 | SIM-DEPTH-BANDS | sooner, about 28 | Floors and roofs can't exist without it |
 | SIM-DEPTH-PULL | sooner, about 28 | This is fall and rise, already designed |
 | SIM-HEIGHT-COMBAT-SHOTS | sooner, about 28 | Floors have to stop shots |
@@ -198,6 +239,9 @@ right thing on the second?
 
 ## Still open
 
+- Whether 45 degrees in half a second makes anyone sick. Lower the turn before lowering the angle.
+- The weights were measured with nothing else in the way and no boost. With boost held, 60 leaves at 157 and 120 at 89. Bigger ships weren't steady enough
+  in the test to trust.
 - Whether turning alone tells people the weight. If it doesn't, light things ride higher off the ground.
 - Thirty-two saved things a place is a guess. Ceres may want more.
 - Thin: touch controls for sinking and for picking a floor.
@@ -207,6 +251,6 @@ right thing on the second?
 **The owner's:** "there will have to be immediately identifiable objects that are so heavy they don't budge (pegs to swing
 off of) or most small objects that you can throw etc". F always letting go, weight deciding who moves, every tool from the
 start, built places having gravity, and the smooth change of view are rulings of theirs. **Proposed around it:** the exact
-tells, the gap above 500, the five settings, the floors, and how dying works. Also theirs: "the environment was set up for Birds Eye
+tells, the gap above 500, the five settings, the floors, the weight table, climbing with the nose, and how dying works. Also theirs: "the environment was set up for Birds Eye
 and third person view for different things", "maybe the idea is you drop a little lower, so you're normally flying above or something", and
 the docking bay. The two views table, saying it as the hard part and the fun choice, and the three answers about height are ours.

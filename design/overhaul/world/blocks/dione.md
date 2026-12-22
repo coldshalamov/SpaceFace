@@ -37,13 +37,17 @@ chain from it over a wheel and down into the pit.
 
 ## What you do
 
-**The first time** you see the tilt and the barge, and you know what to do. Ease it over the deck and let go. The deck goes
-down with a boom, the chain runs, and a small round thing comes up into the light, where your pointer has been leaning
+**The first time** you see the tilt and the barge, and you know what to do. Get behind the barge, fly at the deck, let go. It weighs 300, so you can't swing it, and you've got 450 to
+get it moving, which is about right. The deck goes down with a boom, the chain runs, and a small round thing comes up into the light, where your pointer has been leaning
 since you came near. You sink a little way, touch it, and it's yours.
 
-**Then you do it hard.** Take a run at it with your Rope right out, so the barge comes in over the deck as you reach the
-scoop. Press F. The barge slams down behind you and you leave at twice the speed you can fly. Or put a rock in the scoop,
-or wait until whoever's chasing you is in it.
+**Then you get in the scoop.** With the barge down, the scoop's up. Pull the barge off and it drops, ready. So: bowl the barge from the far side with a line of 90, boost past it, and be sitting in the scoop when it lands. You leave at
+twice the speed you can fly. Miss, and you've thrown a barge at a customs house.
+
+**Then you put other people in it.** Whoever's chasing you follows you over the scoop. Customs parks its cutter there, because it's flat, and it's always parked there. Anything at all on that end goes down the road like a shell: a rock, a bag of
+ore for the Exchange, a [boot](boot.md) with somebody attached.
+
+**The rate.** What lands decides how far it goes, so it's a game about finding the biggest thing you can get moving. There's a row of scratches down the road with the names of ships beside them, and yours goes on it where you stopped.
 
 ## From above, and behind your ship
 
@@ -68,7 +72,8 @@ swings.
 
 ## What stays changed
 
-The barge stays on the deck and the beam stays down. Pull it off and the scoop drops back, ready again. The piece is gone.
+The barge stays on the deck and the beam stays down. Pull it off and the scoop drops back, ready again. The piece is gone. **The marks down the road:** the furthest a thing's ever been thrown, and what it was. Beat your
+own and the old one's painted out.
 
 ## What it joins
 
@@ -93,7 +98,8 @@ scoop yourself?
 ## Still open
 
 - The piece's limit, close up and for a few seconds, isn't in any job yet.
-- Thin: whether being thrown is a reason to come back down a road with one end.
+- Bowling the barge *and* getting to the scoop first is a trick, so it needs the barge to be slow: at 45 it takes two seconds from 90 out. Try it before deciding where the scoop goes.
+- It's a road with one end, and a distance to beat is only worth so much. If it's thin, let what you fire down the road arrive at [Tethys](tethys.md).
 
 ## Whose idea
 

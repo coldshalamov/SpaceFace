@@ -13,6 +13,8 @@ neighbours: ceres, tethys, vesta, your-rock
 
 You fly over the roofs in daylight, and whatever you drop goes down to people who'll sell it back to you.
 
+![Down through a hole in the roofs, after your own crate](../atlas/art/helios-dive.webp)
+
 ![Map of the city](../maps/helios.svg)
 
 [Helios Prime · route, concept art and play question](../atlas/home.md#helios-prime)
@@ -150,6 +152,8 @@ The port has been taking heavy old things off people for longer than anyone work
 - If you leave the moon here, anchored with the weight from the door, it's always evening underneath.
 
 ## What it joins
+
+- **[The boot](boot.md):** what the police here do instead of taking your money. **[The cork](ropes.md):** what happens at this dock when you come home greedy.
 
 - **[Ceres](ceres.md):** gate at the west end of the road. **[Tethys](tethys.md):** to the east.
   **[Vesta](vesta.md):** off the south edge.

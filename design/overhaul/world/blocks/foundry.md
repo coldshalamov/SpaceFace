@@ -6,7 +6,7 @@ sector: sector_rhea_cinder
 size: room
 state: proposed
 hours: any time, from the front door. Seen from Adventure at about hour 7
-neighbours: cryo, sker
+neighbours: cryo, sker, rhea
 search: foundry
 ---
 
@@ -51,7 +51,8 @@ all three halls laid on top of each other.
 | The ladle, can break the floor | 0, -1100 | -240 | r 90 | won't move | The north strip's machine |
 | Casting press, can break the floor | -700, 1120 | -240 | 160 x 120 | won't move | The south strip's machine, with loose ingots round it |
 | Crowd lifts, second hall | line -650, -900 to 650, -900, 2 of them | -240 | r 60, two more in each strip at z 200 and 1450 | way through | Packs come up in your strip |
-| The wheel, third hall | ring 1060 round 0, 0, 12 of them | -480 | r 60, spokes of one floor from 320 out to 1800 | carries you | Goes round once in two minutes with everything on it, shops too |
+| The wheel, third hall | ring 1060 round 0, 0, 12 of them | -480 | r 60, spokes of one floor from 320 out to 1800 | carries you | Goes round once in two minutes with everything on it, shops too. The rim does 94 a second |
+| Stop posts, third hall | ring 1500 round 0, 0, 6 of them | -480 | r 20 | won't move | Hang from the roof, so they stand still while the floor goes past them at 78. Swing off one |
 | Hatches in the wheel, third hall | ring 1550 round 0, 0, 8 of them | -480 | r 50 | way through | Bombers come up through these |
 | The hot middle, third hall | 0, 0 | -480 | r 320 | takes it | Holds still. Three seconds free, then it burns you |
 | The hub, third hall | 0, 0 | -480 | r 90 | building | Where the last boss sits |
@@ -65,6 +66,8 @@ same way. A lump on your Rope swings over a hole and stays with you.
 tall as the smelters, so they stop ships, shots and lumps, and the crossings are the only way through.
 
 ## What you do
+
+![A lump let go through the middle of a crowd](../atlas/art/letgo.webp)
 
 **The first minute** is the plans' own. Rope the crate, swing it, a ship sticks, throw the lot.
 
@@ -120,6 +123,16 @@ trick. The last column uses the plans' own round names.
 **The Furnace** keeps his back to you, leaning on the crank that turns the wheel. His back has five plates. When the
 wheel brings one of your machines between you and him, throw a lump of three or more into it. It goes over the lip, hits
 him, takes a plate and jams there. Each does that once. The other plates are whatever you can swing.
+
+**The wheel is the weapon.** Once in two minutes doesn't sound like much. Eighteen hundred out, it's 94 a second, and things break at 45. So from about 860 outward, anybody who's knocked loose is on a moving floor, heading for something that isn't moving. You needn't hit
+them hard. You only have to stop them flying for a second and a half. Then a stop post or the wall does it.
+
+- **With the wheel,** your throw leaves with your swing and the floor's speed together. Against it, it hardly gets there. So every fight on the wheel has a right way round, and the crowd's trying to get you to face the wrong one.
+- **Grab a stop post** and you stay where you are while thirty-six of them get carried past you.
+- **Inside 860** nothing's fast enough to hurt, so that's where the shops go by and where you go to breathe. It's also where they all want to be.
+- When he doubles the speed in round 30, the safe part shrinks to 430.
+
+**You see each floor before you get there.** From round 1 there's a grating in the first hall by the start, 90 across, bolted shut, with white light and somebody else's machinery under it. From round 11 there's another, and the light under that one goes round.
 
 ## From above, and behind your ship
 
@@ -223,7 +236,7 @@ people drag the wing to a machine on purpose, or let the nearest one go? If they
 - Whether taking one hall out and putting another in fits in a second of dark on the laptop. If not, the fall is longer.
 - Dragging five aces nearly 2,000 to the north presses in twenty seconds is tight. It may need thirty.
 - The totem page puts two in each room. The first version needs one, at (-250, -400), and its swing post at (25, -285).
-- Thin: rounds 21 to 29. The wheel carries everyone at the same speed, so it may feel like a still floor with a moving view.
+- Rounds 21 to 29 were the thin part. The answer is that the wall and the posts *don't* go round. Worked out from the page's own size and speed, not flown. If the crowd still reads as standing still, put more on the roof.
 - Thin: what the crowd does in the strips you aren't in.
 
 ## Whose idea

@@ -6,7 +6,7 @@ sector: sector_triton_wake
 size: road
 state: proposed
 hours: 6 to 10, on the way to the breakers' yard
-neighbours: lagrange, veil, eunomia
+neighbours: lagrange, veil, eunomia, proteus
 ---
 
 # The wake (Triton Wake)

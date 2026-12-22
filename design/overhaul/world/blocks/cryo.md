@@ -6,7 +6,7 @@ sector: sector_haumea_rift
 size: room
 state: proposed
 hours: any time, from the front door. Seen from Adventure on the way to the last buoy
-neighbours: foundry, eris, phoebe
+neighbours: foundry, eris, phoebe, haumea
 search: cryo, ice
 ---
 
@@ -48,6 +48,7 @@ other.
 | The hot jet (built) | path 860, 520 > 520, 240 | 0 | 150 x 150 | takes it | Burns what crosses it. Frozen things crack |
 | The edge (built) | path 0, -1580 > 1485, -1117 > 2100, 0 > 1485, 1117 > 0, 1580 > -1485, 1117 > -2100, 0 > -1485, -1117 > 0, -1580 | 0 | 90 x 90, four gates in it | won't move | What everything slides into in the end |
 | Loose ice (built) | -640, 360 | 0 | r 11, seven of them, and eight more in two heaps | throw it | The first things you swing |
+| The first hole | -300, 380 | -24 | r 90 | way through | Open when you arrive, right beside your start. Something keeps bobbing up in it |
 | A hole | anywhere | -24 | r 70 from a lump of three, r 120 from eight | way through | Open until the next freeze |
 | A block of ice | anywhere | 0 | r 22, ten at most | throw it | Somebody who went under |
 | Swing posts by the totems, round 7 on | line -110, 940 to 110, 940, 2 of them | 0 | r 14 | won't move | Old masts, 233 from each totem, on the side you'd come from. They go down to the bottom, so they stand when the ice goes |
@@ -61,6 +62,8 @@ other.
 | The ship underneath | 0, 300 | -600 to -24 | 1500 x 320 | scenery | Comes up 20 closer in every pause. In round 30 it's the floor |
 
 ## What you do
+
+**The first ten seconds.** There's a black hole in the ice next to you, and while you look at it a block bobs up with a ship in it. The lamp's still on. You Rope that.
 
 **The first minute.** You rope a lump of ice and swing it, and when you let go it doesn't stop. It slides off across the
 room until it finds somebody. Then your first proper lump bursts, the ice goes with it, and there's a black hole with
@@ -92,8 +95,9 @@ inside still sticks to your lump. So every hole you make gives you the next one.
 
 | Rounds | The ice | Who comes | What's new | Kept from the plans |
 |---|---|---|---|---|
-| 1, 2 | One sheet, whole | 10 Wasps, then 15 and a Corsair | Sliding, and the cold lanes | Dragging them into the cold |
-| 3 | The same | 20: Darts, Wasps, a Reaver | The first hole. Their bombs open it if you don't | The pack that freezes together |
+| 1 | One hole, open already | 10 Wasps | Knock one in. It comes back up as something to throw | Dragging them into the cold |
+| 2 | The same | 15 and a Corsair | Your own first hole, from a lump of two | Sliding |
+| 3 | Holes where you make them | 20: Darts, Wasps, a Reaver | Their bombs open the ice as well | The pack that freezes together |
 | 4 | Holes stay | 23 Wasps, then a Bruiser | He gets stuck half in | Heat on a frozen ship cracks it |
 | 5 | The same | The Boiler and 17 | Freeze it, then drag it to a warm wreck. It slides, so you can | Stealing its heat |
 | 6 to 9 | Middle is safe | 26 to 32: Bruisers, Lancers, minelayers, ships with Ropes | Nobody can stop. Step aside. The launch totem in 7 | Charges with no brakes, mines that slide |
@@ -121,7 +125,7 @@ blocks that come up in twos. The promoter's bet here is that you leave the floor
 ## From above, and behind your ship
 
 - **From above:** Holes, bands and necks of ice, and the running lights a long way under them. All the play is here.
-- **Behind your ship:** Honestly, nothing. It's a flat sheet, and the lights underneath are the best thing in the room and only show from above.
+- **Behind your ship:** Nothing to fight for. It's a flat sheet, and the lights underneath are the best thing in the room and only show from above.
 
 ## After F
 

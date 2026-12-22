@@ -13,6 +13,8 @@ neighbours: ceres, io, sker, nyx
 
 Rope a stone out of the pattern, let go, and it flies home through whatever is in the way.
 
+![A stone goes home through a column of scrappers](../atlas/art/pallas-home.webp)
+
 ![Map of the stones](../maps/pallas.svg)
 
 [Pallas Drift · route, concept art and play question](../atlas/crossings.md#pallas-drift)
@@ -47,12 +49,12 @@ Ceres gate at (2047, -3070) and runs straight south for five thousand units, wit
 
 ## What you do
 
-**The first minute.** You Rope the nearest stone because it's there. It's heavy and it comes slowly. You let go to see
-what happens, and it turns round and goes back, through the scrapper that was sneaking up behind you. Now you know.
+**The first minute.** You Rope the nearest stone because it's there. You can't swing it. It weighs 400, so it swings you. But you can lean on the line and it comes, slowly, and you let go to see
+what happens, and it turns round and goes back at 120, through the scrapper that was sneaking up behind you. Now you know. **You're not throwing it. You're putting it on the far side of them.**
 
-**Later** you take a stone out to the far side of a line of ships and let it go, and it comes home
+**Later** you tow a stone out past a line of ships, which takes about ten seconds and looks like running away, and let it go, and it comes home
 through all of them. Two stones at once come home on two lines, and where the lines cross is where you want the crowd.
-You can hold on to one as it goes and get pulled along with it.
+You can hold on to one as it goes and get pulled along with it, at two thirds of your best speed with the engine off.
 
 **The eighth piece** isn't there until you make it. Once the moon has left [Ashfall](ashfall.md), a blue grain wakes on the
 inner face of every stone. Start at the empty spot and fly one lap just inside the ring, the way the stones go, about half
@@ -70,10 +72,15 @@ It flies as you threw it and hits what it hits. When it slows down, or misses, i
 at 120, and it doesn't stop for anything small. It knocks ships aside and keeps going. The standing stones stop it, and
 it goes round.
 
-It works from anywhere within 1,500 of the ring. Further than that and it's just a rock, which is how the scrappers get
-away with them.
+A whole stone hears home from 1,500. Further than that and it's just a rock, which is how the scrappers get
+away with them. **Its heart hears it from anywhere.** That's what they're cutting out.
 
 Your own load isn't a stone and doesn't go home. It stays where you let go, like anywhere else.
+
+### What leaves with you
+
+**A heartstone,** the size of a crate. The scrappers' cutter is full of them. Buy one, take one, or give it back to the keeper. It pulls toward home from any place on the chart, and home's a long way through a lot of people. It's the first piece of
+[strange cargo](strange.md) you'll find, and the reason to come back past the stones with an empty Rope.
 
 ## What you see and hear
 
@@ -133,6 +140,7 @@ turning the home speed up is the first thing to try.
 
 - Whether twenty-four stones flying home through a crowd of twelve holds the frame rate. Twenty-five bodies is inside the
   plans' own limit of thirty for a place.
+- The last tow comes down five thousand units from the Ceres gate. If gates come in closer, [this one mustn't](../atlas/research.md#the-empty-road).
 - What stops you farming the scrappers with the same stone. Thinner lines each time is the first idea.
 - Thin: what the keeper does with you after the ending where you keep the lights.
 

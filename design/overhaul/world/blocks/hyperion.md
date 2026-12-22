@@ -63,6 +63,11 @@ turn quickly. You've half the bowl to cross with everybody after you, and then t
 **A good player** never Ropes it first. They let two haulers wear each other out and take it off the winner at a fin. Or
 they leave with four pieces.
 
+**Two other rounds,** once they know your ship:
+
+- **The dead round.** A steward drops a [shim](strange.md) in with the rock. No engines for anybody near it. Whoever was going fastest, in the right direction, has it, and everyone else is a passenger on their own Rope.
+- **Bring your own.** You're allowed one strange thing in the bowl. So is everybody.
+
 ## From above, and behind your ship
 
 - **From above:** Who's on the rock, whose Rope is stretched, and which fin is coming. Stealing it is done from here.
@@ -126,7 +131,7 @@ No job in the plan list is about this place today.
   This needs five.
 - Eight ships that steal well enough to be annoying and badly enough to be beaten.
 - Thin: the four regulars. Remembering is one number each, and it may need more to be noticed.
-- Thin: a second kind of round for the tenth visit.
+- The dead round and the bring-your-own round are both untried. If one's better than the ordinary round, make that the ordinary round.
 
 ## Whose idea
 

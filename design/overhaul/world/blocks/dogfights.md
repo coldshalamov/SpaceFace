@@ -44,10 +44,11 @@ it's at [Sker](sker.md) with a price on it, about a third of what it was worth.
 
 **How it plays behind your ship.** The gunsight is fixed and your guns meet there. You aim with the ship, so it's about
 speed and getting on a tail. Space rolls you, a quarter of a second safe, and your Rope stays on. Powers go where the
-sight points. You see far ahead and almost nothing behind, so the edges of the screen tick when somebody's there. In
-marked places you can also climb and dive. On an ordinary road you can't, and the fight stays flat. That last part is the owner's
-to change: if you can climb and dive anywhere, this is what gains most, and the one underneath can turn up on any road. The three
-answers are in [the shared rules](ground.md).
+sight points. You see far ahead and almost nothing behind, so the edges of the screen tick when somebody's there. You
+also climb and dive [with your nose](ground.md), in marked places first and on every road if the owner says yes to that. This is what gains most from it.
+
+**Going up isn't a way out.** If you could just climb away from every fight, everybody would. So these pilots climb too, they're good at it, and the first thing they do is Rope your load. You can leave whenever you like. *It's* staying. A [crowd](crowds.md) doesn't climb. It keeps to its level, and
+if you go over the top of it you've left a fight you were winning.
 
 **From above** you can still win. You'll do it with rocks and the load and not on anybody's tail.
 

@@ -95,9 +95,16 @@ space", and this is the view for it. Nobody's shooting, nothing needs doing, and
 - **You're not alone.** This is when your [pointer](pointer.md) crosses over and back in front of you and loops round the ship. It's
   the best place in the game to see the two of you together.
 
-**Up and down.** Today you can't climb or dive on a road, so the sights come to your level. Whether you should be able to is the owner's
-question, still open in [the shared rules](ground.md). If the answer is yes, this is where it pays most: you'd dive to the ring and
-climb over the shower.
+**Up and down.** Today you can't climb or dive on a road, so the sights come to your level. We'd say you should, [with your nose](ground.md) and not in a lift. This is where it pays most. At 32 a second the ring at 900 down is half a
+minute of falling. At 45 degrees it's six and a half seconds, and that's a dive.
+
+### Something for your hands
+
+Twenty seconds of quiet road isn't a gap to fill. But your hands are still there.
+
+**Spin your load.** Stroke the pointer along the edge of whatever you're towing, or a pebble going by, and it turns. Stroke it again and it hums, higher the faster it goes. Catch it wrong and it wobbles. Stop it dead. Send it back the other way. Arrive with it singing.
+
+It isn't scored and nobody mentions it. **But spin stays on after F,** so a spinning thing comes off a wall sideways, the way you turned it. People will find that out in a fight, and they'll have been practising for hours.
 
 **Weather** is a wall of colour you see from a long way off. In the solar wind, tow with your nose into it or go round. In a
 storm nobody can see far, so it's a good time to carry something you shouldn't. It stays in its three places for now.
@@ -153,6 +160,8 @@ flock](orcus.md), [the chimes](phoebe.md), [the dark road](sedna.md) and [the la
 The road from Helios to Ceres: one planet, one ring, one wreck, and the shower on the first trip. **The question:** do you
 Rope a rider without being told? Then, on a trip with nothing to do, does anybody wheel out to look, or wheel in and
 just fly? If nobody ever does the second, soaring isn't working yet.
+
+And one line on the end of it: leave somebody alone with a crate and four thousand units of nothing. **Do they start spinning it?**
 
 ## Plan jobs
 

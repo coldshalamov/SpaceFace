@@ -6,7 +6,7 @@ sector: sector_nereid_shoal
 size: one idea
 state: proposed
 hours: 6 to 10
-neighbours: io, tethys, lagrange
+neighbours: io, tethys, lagrange, proteus
 search: shoal
 ---
 
@@ -151,7 +151,7 @@ game: did anyone use free height when nothing made them? If not, this place lose
 - From above, your ship is under a roof, a house and a sheet of ice. Fading all that without losing the rugs needs
   trying early.
 - The built hazard that squeezes the way in from the gate shouldn't reach the town.
-- Thin: why you'd come back after the eighth house, apart from ice and the odd theft.
+- After the eighth house somebody always wants to live next to somebody else. The streets have sixteen places and the same people, and where each one hangs is up to you. Try it with four before building sixteen.
 
 ## Whose idea
 

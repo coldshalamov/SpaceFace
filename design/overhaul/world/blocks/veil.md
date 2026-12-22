@@ -6,7 +6,7 @@ sector: sector_veil_nebula
 size: small
 state: proposed
 hours: 11 to 15, or earlier for the ride
-neighbours: io, sker, lagrange, triton
+neighbours: io, sker, lagrange, triton, proteus
 ---
 
 # The surf (Veil Nebula)

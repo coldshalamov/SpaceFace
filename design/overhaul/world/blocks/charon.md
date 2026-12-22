@@ -59,6 +59,9 @@ another post.
 **An hour later** you go all the way round the wheel from post to post without your engine, on a course you planted last
 week, with a line of burners trying to follow you.
 
+**In the wild wheel things don't stay dead.** Plant a rock there and it's a post. Plant a *ship* there and next time you come back it's got leaves, and its guns work. It turns to look at whatever goes past and hasn't any idea whose side it was
+on. You can grow a hedge of them. You have to be careful how you leave.
+
 **The gardeners' work** is burying. Bring them raiders, drop one in each bed, and they pay for each. They're cheerful
 about it. They sell you pods, and a pod is a load and something to throw.
 
@@ -91,6 +94,10 @@ apart, so a full lump gets between them. If the second one lands closer than tha
 - **You want it back.** Rope it and pull away with boost for three seconds.
 
 Beds only. Over the paths and outside the hedge, things lie where they stop.
+
+### What leaves with you
+
+**A post seed.** The gardeners sell them by the pocketful and dockers everywhere tie barges to them. Ten seconds is what a bed takes to root a rock. A seed takes three, on anything it stops on, and lets go again in a minute. [Strange cargo](strange.md) has what happens when you put one on a train.
 
 ## What you see and hear
 
@@ -156,7 +163,7 @@ The plans have almost nothing at Charon but a refinery with odd things to scan r
 - A post takes root under a ship if it's parked on a bed. The roots should push the ship off, and that needs building.
 - If the burners feel like every other crowd, the first thing to try is a crowd of living things from the wild wheel
   that eat your posts.
-- Thin: the wild wheel. It looks different and plays the same, apart from the fog.
+- The wild wheel's guns coming back to life is new and untried. Two at a time, and they have to be easy to hear.
 - Thin: the gardeners. Four slow ships who like burying people is only a start.
 
 ## Whose idea

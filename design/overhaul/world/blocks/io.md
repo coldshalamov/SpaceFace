@@ -90,6 +90,10 @@ line. Something creeping along slower than 20 isn't worth their time, and so isn
 
 Your load gets shot at as well. It loses some of its worth and never all of it. So here you put a load down slowly.
 
+### What leaves with you
+
+**A flare drum.** Both fleets drop them to pull fire off a hurt ship, so there are always a few going round in the lane, unlit. Everything with a gun believes one for four seconds, anywhere. It's the first bit of [strange cargo](strange.md) you'll be tempted to use on the police.
+
 ## What you see and hear
 
 - **Light:** hard white sun, black shadows. Bone and oxblood, scraped down to steel along the sides that touch.

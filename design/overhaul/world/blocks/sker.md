@@ -6,7 +6,7 @@ sector: sector_sker_haven
 size: big
 state: proposed
 hours: 6 to 10, and any time you want your own ship back
-neighbours: pallas, veil, kepler, foundry
+neighbours: pallas, veil, kepler, foundry, rhea
 search: trophy
 ---
 

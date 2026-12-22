@@ -19,27 +19,28 @@ one thing that goes wrong with it.
 
 | Piece | Where | Up or down | Size | Kind | What it's for |
 |---|---|---|---|---|---|
-| Ore lump | anywhere | 0 | r 18 | throw it | Weighs 120. Comes in threes, and a starter ship can manage one |
+| Ore lump | anywhere | 0 | r 16 | throw it | Weighs 60. Comes in threes, and a starter ship can manage one |
 | Plate | anywhere | 0 | 96 x 64, six thick | throw it | Weighs 60. A wide flat sheet that swings late |
-| Ice block | anywhere | 0 | r 22 | throw it | Weighs 200 when it's cut, and half that if you dawdle |
+| Ice block | anywhere | 0 | r 22 | throw it | Weighs 200 when it's cut, and half that if you dawdle. A post until then |
 | Food pods | anywhere | 0 | r 8, four on a string | breaks | Weigh 15 each |
-| Hull section | anywhere | 0 | 200 x 36 | throw it | Weighs 180. As long as seven starter ships |
+| Hull section | anywhere | 0 | 200 x 36 | throw it | Weighs 180. As long as seven starter ships. You go round it, or you bowl it |
 | Gun crate | anywhere | 0 | 40 x 24 | throw it | Weighs 50. Sealed, and everyone knows what it is |
 | The tag | anywhere | 0 | r 2 | scenery | One white lamp on anything you're being paid to carry |
 | Load dock | anywhere | 0 | 120 x 80 | building | Let go over it gently and you're paid. It saves the game |
 
 For scale, the ships you'd tow with weigh 18, 33 (Mule), 68 (Hawser) and 200 (Atlas). The Atlas pulls four times its own
-weight without slowing, so it takes three lumps of ore and an ice block and doesn't notice.
+weight without slowing, so it takes a dozen lumps of ore and doesn't notice. Ore came down from 120 to 60 when
+the [weights were measured](ground.md): at 120 a starter ship can't make it hurt anybody.
 
 ## How it works
 
 | Load | How it tows | What goes wrong | What you can do with it in a fight |
 |---|---|---|---|
-| Ore | Dead weight. You turn, and it carries on for a second | It hits something, and so do you | The best thing to swing on the whole road |
+| Ore | Dead weight. You turn, and it carries on for a second | It hits something, and so do you | The best thing to swing on the whole road. It goes one way and you go the other |
 | Plate | Lags, then whips round flat. Catches the light | It turns side on and drags like a sail | Hold it between you and them. It stops shots |
-| Ice | Steady and heavy | Loses about a tenth a minute in full sun and nothing in shade | Cracks if you hit with it, so don't |
+| Ice | Steady and heavy | Loses about a tenth a minute in full sun and nothing in shade | Drop it and swing off it. It's your own post, and it's melting |
 | Food | Light, and it snakes | A pod bursts on anything it hits at 45 or faster | Whoever's hit is gummed up for four seconds |
-| Hull section | Slow to start turning and slow to stop | It catches on posts and gates. It needs 200 clear to come round | Swing it once and nobody comes near |
+| Hull section | Slow to start turning and slow to stop | It catches on posts and gates. It needs 200 clear to come round | Turn hard and let go. You leave fast, it turns slowly across the road, and they have to go round |
 | Guns | Easy | The police stop you for it, and everyone else wants it | Nothing. Shoot at it and it goes off |
 
 **You can lose value and you can't lose the load.** It never drops below half of what it was worth. It ends up near you,
@@ -83,7 +84,7 @@ are weighing everything on the Helios road. So you'll go by the railway.
 You take three lumps on a chain, in the Hawser. Through the gate at Tethys you match a slow freight and sit in beside it,
 and nobody looks at you twice. Then the tracks bend away and you're on your own with the Vesta gate still a long way off.
 
-A green ship pulls level. Its Rope goes onto your last lump. You press F and give it to them, all 120, and they go
+A green ship pulls level. Its Rope goes onto your last lump. You press F and give it to them, all 60, and it drags them
 sideways off the end of it. You swing the second lump through them while they can't turn. Their ship stays stuck to it, so
 now it's heavier, and it goes through the next one as well. The other two leave.
 

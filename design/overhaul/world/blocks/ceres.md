@@ -75,9 +75,9 @@ swing a rock at it. The wall goes, dust rolls back past you, and there's a hole 
 ships and handprints come up glowing wherever your beam has been. After that you hear knocking that isn't yours.
 
 **Later** you use walls the way other people use corners. The crew goes past on the other side of the rock, you put a
-hole beside them, and you come out behind. A big lump makes the best door, and the lump is what you came for, so you
-think about it. The sill in the deep passage stands 100 high, and a lump is too heavy to lift over. You Rope it and
-swing it over.
+hole beside them, and you come out behind. **The big lump won't go back the way you came.** It weighs 500, there's a sill 100 high in the
+deep passage, and nothing you fly can lift it over. So it has to leave by a door that isn't there yet, and it's the only thing down here heavy enough to make one. You can't swing it either.
+You get behind it with 200 of straight tunnel in front of you, push off, let go, and follow it out.
 
 **The jobs.** One big lump out whole. One with the deep roof coming down behind you, a rock every two seconds. Break
 through to the far side.
@@ -194,7 +194,7 @@ behind somebody?
 - Ground this pale under a glowing blue Rope. The chalk has to stay mid-grey.
 - Whether the moon should break the peaks. It would be a great sight and it would ruin the reason for the tunnels.
 - Thin: the drill. Steering it for fourteen seconds has to be more than holding a direction.
-- Thin: what you do in here at hour twelve, with everything open.
+- Hour twelve is other people using your doors. Haulers take your short cut, somebody's hung a lamp in it, and one day there's a crew at the far end charging. It's your tunnel. Whether that's enough is for play to say.
 
 ## Whose idea
 

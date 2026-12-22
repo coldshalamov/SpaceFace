@@ -34,7 +34,7 @@ The atlas names a sequence of these windows for each place. Use the place's own 
 
 ## What the first measurements change
 
-These are data and geometry checks, before play. They can reject a layout. They cannot tell us how a throw feels.
+These are the first pass's data and geometry checks, before play. [What a throw really does](#what-a-throw-really-does) and [the empty road](#the-empty-road) are the second. They can reject a layout. They cannot tell us how a throw feels.
 
 | Input | Calculation | Decision |
 |---|---|---|
@@ -42,6 +42,107 @@ These are data and geometry checks, before play. They can reject a layout. They 
 | [Ceres](../blocks/ceres.md) | A 104-wide load has 28 WU per side in the 160 tunnel and 8 in a 120 bore. It cannot pass a 92–100 gap in-plane. The 120 bore is below a trial 10-per-side safety margin. | Widen the **ore-rated** wall and drill cuts to 128 clear, keep narrow smuggler cuts visibly distinct. Put turning bulbs at the bends. Free climb means an exposed ridge cannot enforce a cargo gate. Keep ore under rock until the lift, then allow a skilled overflight. |
 | [Vesta](../blocks/vesta.md) | Per 500 WU the closure front at 110 takes 4.55 s. A ship at 120 gains only 0.38 s, a tow at 80 loses 1.70 s. Across five intervals that tow loses 8.52 s. | Offer a visible first lead of 4 s after entering on the bell. A plain loaded run then runs out of lead before the fourth gate. Show a vent and a drop route before gate three. Keep a no-bell practice pass. Test using actual slab clearance times. |
 | [Foundry lesson](../../../../src/systems/plow.js) | A mine-only approach has zero capturable mines even with 25 free slots. | Give the pilot an upstream seam. Compare the same mine-layers, minefield and power with the seam beside the route and across it. See [the Plow test](tools.md#the-plow). |
+
+## What a throw really does
+
+Measured on 22 December in the game's own flight, Rope and field code, in still space. Nobody was flying. These settle what's *possible*. They say nothing about what's fun.
+
+| What | Result | What it changes |
+|---|---|---|
+| Swing, starter ship, line 90 | About 185 degrees a second, whatever's on the end. 3.71 radians a second at line 60, 3.24 at 90, about 2.07 at 140 | The rhythm of the game is fixed by line length. Shorter is a quicker beat |
+| How fast the load leaves | 12: 206 · 24: 147 · 60: 79 · 120: 45 · 240: 24 · 500: 12 | Damage starts at 45. Nothing over 100 can be slung by the first ship |
+| How fast *you* leave | 162, 187, 236, 264, 282, 292. Off a fixed post, 302 | **Past 60 the ship is the ammunition.** Heavy things are posts |
+| Straight tow until 45 | 24: 0.7 s · 60: 1.1 · 120: 1.9 · 240: 3.6 · 400: 5.9 · 500: 7.3 | Heavy things can be bowled, given 50 to 170 of clear run-up |
+| Letting go into a mouth 250 away | One ship: 44–74 ms. A mouth of 100: 124 ms. 300: about 400 ms | Anything a stranger must hit on purpose is 300 wide |
+| Eight wrecks against one crate | With the hit sheet's felt weight: leaves at 196, about 14 times the punch. With honest weight: about three times, and it stops growing after two | **"One more?" is only a real question because of that rule.** Protect it. And start light: the same eight on a core of 120 hit less than half as hard |
+| Gravity wells | A loose thing of 900 falls exactly as fast as one of 12. Heavy ships resist, wreckage doesn't | Heavy things can *only* fly at [Proteus](../blocks/proteus.md) and in [Lagrange](../blocks/lagrange.md) |
+| Letting go gently beside a well | 98 to 106 of 181 directions land in the same place, nearly opposite | A trick shot a beginner gets first time |
+| The planned climb | 32 a second at a cruise of 195 is nine degrees | [Climb with the nose](../blocks/ground.md) or don't promise dives |
+| The [Foundry's](../blocks/foundry.md) turning floor | The rim does 94 a second | It was already a weapon |
+
+Boost adds a lot (60 leaves at 157, 120 at 89) but the test ignored its energy, so treat that as the ceiling. Bigger ships weren't steady in the rig. Ask again in play. The scripts are in [probes](probes/).
+
+## The empty road
+
+**The owner said the game feels very empty. It is, and the distances are why.** Between a gate and a dock, 81% of the way has nothing authored in the overhead view. Build every place in these pages and it's still 69%, because the places are off to one side of a very long line. The worst stretch is 21 seconds, or 51 with a load on.
+
+So bring the doors to the party. Each gate below moves straight in toward its place until something of that place is 450 away, and stops.
+
+| | Now | Places built | Gates moved, nothing built | Both |
+|---|---:|---:|---:|---:|
+| Usual leg | 4,586 | 4,586 | 3,189 | 3,189 |
+| Nothing in view | 81% | 69% | 62% | 49% |
+| Longest blank | | 21 s | | 10 s |
+| The same, towing | | 51 s | | 25 s |
+
+**The third column is the point.** Moving gates is numbers in one file. It does more than building all the places, and it can be done first.
+
+<details>
+<summary>Where every gate would go</summary>
+
+| Sector | Gates |
+|---|---|
+| Helios Prime | Ceres Belt: stays · Tethys Junction: (1960, 1380) · Vesta Forge: stays |
+| Ceres Belt | Helios Prime: (1870, -1230) · Tethys Junction: (2040, -10) · Pallas Drift: (-1020, 1600) · Hyperion Cut: (-1610, -840) |
+| Tethys Junction | Helios Prime: (-1950, -1120) · Ceres Belt: (-2520, 120) · Vesta Forge: (-2310, 1610) · Io Reach: (1390, 2240) · Nereid Shoal: (2230, 530) · Dione Lane: (1820, -940) |
+| Vesta Forge | Helios Prime: (900, -1890) · Tethys Junction: (2710, -410) · Charon Expanse: (1980, 2860) |
+| Pallas Drift | Ceres Belt: **stays** · Io Reach: (2650, 640) · Sker Haven: (80, 2070) · Nyx March: (-1530, 200) |
+| Io Reach | Tethys Junction: (-850, -2110) · Pallas Drift: (-1170, -470) · Charon Expanse: (-1130, 590) · Veil Nebula: (1190, 1200) · Nereid Shoal: (2530, -1400) |
+| Charon Expanse | Vesta Forge: (-1100, -720) · Io Reach: (1720, -430) · Ashfall Reach: (790, 2540) · The Bolus: (-40, 2970) |
+| Sker Haven | Pallas Drift: (1030, -1310) · Veil Nebula: (1770, 830) · Kepler Scar: (-1650, 610) · Rhea Cinder: (60, 2410) |
+| Veil Nebula | Io Reach: (-1040, -2230) · Sker Haven: (-2450, -120) · Ashfall Reach: stays · Proteus Well: (2030, -1370) · Triton Wake: (2380, 520) |
+| Ashfall Reach | Charon Expanse: (1230, -790) · Eris Margin: (850, 1520) · Sedna Dark: (2220, 1900) · The Bolus: (580, -150) |
+| Nyx March | Hyperion Cut: stays · Kepler Scar: stays · Pallas Drift: (3250, 890) |
+| Hyperion Cut | Nyx March: (-760, 2690) · Ceres Belt: (2410, 1630) |
+| Kepler Scar | Nyx March: (1350, -2200) · Orcus Shadow: (370, 990) · Sker Haven: (1370, 0) |
+| Rhea Cinder | Haumea Rift: (1720, 1060) · Sker Haven: (-500, -1520) |
+| Haumea Rift | Rhea Cinder: (-1170, -610) · Eris Margin: (1970, 100) · Phoebe Echo: (990, 970) |
+| Nereid Shoal | Io Reach: (-1890, 1010) · Tethys Junction: stays · Proteus Well: (1200, 2020) |
+| Proteus Well | Nereid Shoal: (-1980, -2680) · Triton Wake: (-370, 1000) · Veil Nebula: (-2000, 250) |
+| Eunomia Gulf | Sedna Dark: (-2190, 1050) |
+| The Bolus | Charon Expanse: stays · Ashfall Reach: stays |
+
+</details>
+
+- **Bold stays on purpose.** The last tow of the game comes in from Ceres to Pallas and wants its five thousand units.
+- **Roads keep their length:** Triton, Phoebe, Sedna, Eris, Orcus and Dione *are* the journey. Give those something to do on the way, which is what their pages now have.
+- **It shouldn't all go.** 49% is about right. Empty is where you see the planet, hear your engine and [play with your load](../blocks/open-space.md). The trouble was twenty seconds of it at a time.
+- Counted: authored pieces, stations, zones and points of interest, at the ordinary overhead zoom. Not counted: traffic, loose rocks, planets, or anything you'd see from behind the ship. A big flat sheet like Nyx or Haumea counts as something, which flatters those two.
+- Some gates may be used elsewhere by position. The job says to look first.
+
+## Two hands
+
+The owner's picture is a ship in one hand and the alien in the other. Only a few places asked for both. This is the question for each: **what's the ship doing, and what's the pointer doing, in the same swing?** Not the same instant. Load with one, decide with the other. And some places should give a hand a rest.
+
+| Place | The hand on the ship | The hand on the alien |
+|---|---|---|
+| Helios | Threads the lanes | Picks who's under the hole |
+| Ceres | Lines up a straight | Listens at the wall, and marks where |
+| Vesta | Stays ahead of the slab | Shoves sideways |
+| Tethys | Matches the train | Picks the wagon |
+| Hyperion | Leans | Watches whose line is stretched |
+| Pallas | Gets past them | Nothing. It's behind you now |
+| Io | Rides a turret round | Decides what the guns look at |
+| Charon | Fights round the bed | Plants the next one |
+| Sker | Stays off the drop | Picks the chain |
+| Nereid | Tows like glass | Finds the outline |
+| Kepler | Has no engine | Is the only steering you've got |
+| Nyx | **Stops** | Draws in the dust |
+| Eunomia | Flies the row | Rests. It's a show |
+| Rhea | Matches the bale | Catches it |
+| Proteus | Sets the speed | Aims at something that isn't where it's going |
+| Haumea | Pulls away, looking the wrong way | Watches the edge |
+| Phoebe | Never stops | Loads left, right, left |
+| Sedna | Carries a lamp | Sees where they'll look next |
+| Orcus | Gets out of the line | Picks what to teach it |
+| Eris | Holds on | Picks what to give up |
+| Triton, Veil | Rides | Rests |
+| Dione | Races the barge to the scoop | Lets go of it on the way |
+| Ashfall | Goes down | Sends things round |
+| Bolus | Keeps the beat | Feels for the gate |
+| Foundry | Swings | Picks the machine |
+| Lagrange | Herds | Feeds |
+| Cryo | Keeps on white | Draws holes |
 
 ## Field survey
 

@@ -86,6 +86,10 @@ load is ever completely safe.
 
 You don't get buried when you stop. You're only dark, and still solid, so somebody who flies into you has found you.
 
+### What leaves with you
+
+**A dust sack.** Tied at the neck and dribbling. Burst it anywhere and there's a patch two hundred across where stopping still works. See [strange cargo](strange.md). Selling them is illegal in Helios, where you'd want one most.
+
 ## What you see and hear
 
 - **Light:** none, except what's yours. No red edges on enemies here, the only place in the game without them.
@@ -149,7 +153,8 @@ about where it stops, eight seconds of trail is too long.
 ## Still open
 
 - Whether losing the red edges is a thrill or a headache. If it's a headache, give them back for a second after a hit.
-- Thin: what the households want after the food.
+- Thin: what the households want after the food. They'd like the other thing to stop coming, and nobody can do that.
+- **The dread's in the Rope.** A crate that tows heavy, and a second engine that stops when yours does, are both in [everybody's Ropes](ropes.md). Never more than one a visit, and always true.
 
 ## Whose idea
 

@@ -18,9 +18,19 @@ Inside these, do what you like.
 
 - **F always lets go,** at once.
 - **The pointer is exactly where you point,** and it never steers the ship.
+- **Weight is real.** Nothing gets to make heavy things light, except the two places where that's the whole point.
 - **You can tell at a glance** what to swing off, throw, break or ride.
 - **A swarm is one thing.**
 - **Everything's in the hands.** If it only happens in words, on a meter or in a menu, it isn't an idea for this game yet.
+
+## Four things that pay for themselves
+
+What the second pass on 22 December learned, by measuring some of it and arguing about the rest.
+
+- **Let it leave home.** A trick that only works in one place is a ride. If it can go on a Rope and work somewhere else, it's worth ten rides, because the next place was built without it in mind. That's [strange cargo](blocks/strange.md).
+- **Give everybody your verbs.** If other people can do to you what you do to them, you get [jokes and frights](blocks/ropes.md) nobody had to write.
+- **Make the punishment a toy.** The best way to teach a move is to do it to somebody. [The boot](blocks/boot.md) is a wrecking ball you didn't ask for.
+- **Check what it weighs.** Look at [what a throw really does](atlas/research.md#what-a-throw-really-does) before writing "swing it". Half the heavy things on these pages couldn't be thrown by the ship you'd have.
 
 ## Eight questions to ask an idea
 
@@ -79,7 +89,21 @@ has a gap, that's where the next idea goes.
 | [The dead canyon](blocks/kepler.md) | All momentum | Nerve | Slate, side light | The net behind you | Engines stop, and nobody's sure why |
 | [The surf](blocks/veil.md) | Waves | Joy | Rose | One very good pilot | A star that hasn't settled down |
 
-Each place's page has a few sentences on what happened there. **Where it's thin:** only the dust and the Bolus are frightening, and not much is funny on purpose.
+Each place's page has a few sentences on what happened there. 
+
+| New since then | Pace | Feels like | Light | Who's against you | What happened here |
+|---|---|---|---|---|---|
+| [The catchers](blocks/rhea.md) | A beat, then a scramble | Playing catch with strangers | One orange dot crossing black | Whoever wants the wall | The losers became the town |
+| [The post office](blocks/proteus.md) | Let go, then watch | Being cleverer than you are | Violet and gold | Thieves halfway | A station that isn't there any more |
+| [The long pull](blocks/haumea.md) | Long, heavy, sudden | Not wanting to know | Ash, and one window | The other crew, who are the least of it | They sent down a spanner and got two |
+| [The dark road](blocks/sedna.md) | Slow, with your hand on the wheel | Power, then guilt | Orange dots on black | Other people with the same idea | Someone took the lamps |
+| [The chimes](blocks/phoebe.md) | Fast, then four seconds | Mischief with timing | Ice blue | Whoever followed you | An instrument that hits back |
+| [The flock](blocks/orcus.md) | Unhurried | Having a very large dog | Flat grey | Anyone in the way | The shift never ended |
+| [The last buoy](blocks/eris.md) | Never stops | Greed, and then arithmetic | Fog and one yellow lamp | Your own speed | Everything anyone let go of |
+
+**What's frightening** is now the dust, the Bolus, the long pull, and any line that weighs more than it should. **What's funny** is [everybody having a Rope](blocks/ropes.md), the boot, the flock, and doing it to yourself. All of it's untested, and funny on a page is the least reliable thing there is.
+
+**Where it's thin now:** nobody in this world loves you back except the pointer. The people are workers, thieves and lamps in windows. That's half on purpose, since the owner doesn't want talk. The next good idea is probably somebody you'd go out of your way for, who never says a word.
 
 ## What it has to stand up against
 

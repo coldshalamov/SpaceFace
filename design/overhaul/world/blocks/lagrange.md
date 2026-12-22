@@ -6,13 +6,15 @@ sector: sector_proteus_well
 size: room
 state: proposed
 hours: any time, from the front door. Seen from Adventure at about hour 7
-neighbours: nereid, triton, veil
+neighbours: nereid, triton, veil, proteus
 search: lagrange, sling
 ---
 
 # Lagrange (Proteus Well)
 
 Feed the core until it's full, and it throws everybody in the room against the walls at once. You pick the moment.
+
+![The shove: everybody else is on their way to the wall](../atlas/art/lagrange-shove.webp)
 
 ![Map of Lagrange](../maps/lagrange.svg)
 
@@ -42,6 +44,7 @@ The places below are the room's own, measured from its middle, not from the core
 | The warship's middle (built) | -320, 0 | 0 | 100 x 350 | won't move | The rim, east. A doorway 480 wide on either side of it |
 | The warship's two ends (built) | line -320, -840 to -320, 840, 2 of them | 0 | 100 x 350 | won't move | Shelter, until round 10 |
 | Outer edge (built) | path -1400, -1200 > -660, -1500 > 0, -1580 > 1240, -1290 > 2150, 0 > 1240, 1290 > 0, 1580 > -660, 1500 > -1400, 1200 | 0 | 90 x 90 | won't move | Closes the rest of the room, with gates in it |
+| The big one, from round 2 | -1050, -560 | 0 | r 26 | throw it | A container weighing 400. In any other room it's a post. Here it goes round like a pebble |
 | Rock coves (built) | line 140, -760 to 140, 760, 2 of them | 0 | r 160, six rocks in each | throw it | A third one, nearest you, at (100, 420). The first ring's worth of food |
 | The Forge (built) | -1720, 0 | 0 | r 55 | building | Past the core, against the west rim |
 | Shops on your side (built) | 80, 520 | 0 | r 30, the others within 550 of the start | building | Guns, the crate, taps, repairs |
@@ -64,12 +67,15 @@ whips round and comes out half as fast again. Let go nearer, and it goes in, and
 **An hour later** you've got eleven lengths lit and a lump of three. You fly the wrong way on purpose, dragging the whole
 crowd round to the south side where the jaw is. Then you put one wreck in.
 
+**Heavy things fly in here,** and nowhere else in Swarm. The pull takes everything loose the same, whatever it weighs. We ran it in the game's own code: something of 900 falls in exactly as fast as something of 12. A starter ship swinging 400 anywhere else gets it to about
+15 a second. Nudge the same thing toward the core and let the room have it, and it comes round the far side at better than 200. **So the question in this room is never whether you can throw it. It's whether you've got everyone standing where it's going.** Ships that weigh a lot shrug the pull off, so the crowd's big ones don't fly. Their wreckage does.
+
 ### How the core works
 
 | What | Start with |
 |---|---|
 | What counts | Only what was on your Rope, or thrown by a power. One length for each thing, three for anything of 100 or more. A lump of eight and its core is nine |
-| How many fill it | 12 the first time, then 4 more for each size it's grown |
+| How many fill it | 8 the first time, so it goes off in round 2, then 12, and 4 more for each size it's grown |
 | What it pays | Nothing. You're paid for who hits the rim |
 | The warning | Everything goes still for eight tenths of a second, and the long note stops |
 | The shove | Lasts 8 seconds. It crosses the room in 3, throws everything outward at 260, whatever it weighs, and holds it on the rim for the rest |
@@ -88,8 +94,9 @@ off, and by then there's a ring of things. **It never goes off by accident.** Sh
 
 | Rounds | The room | Who comes | What's new | Kept from the plans |
 |---|---|---|---|---|
-| 1, 2 | Smallest core | 10 Wasps, then 15 and a Corsair | Let go near the core and it slings | The sling, for everybody |
-| 3 | Smallest core | 20: Darts, Wasps, a Reaver | The first shove. You've had food for it since round 1 | Darts bending into orbit |
+| 1 | Smallest core | 10 Wasps | Let go near the core and it slings | The sling, for everybody |
+| 2 | Smallest core | 15 and a Corsair | The big one goes round. Late in the round, the first shove | The sling again |
+| 3 | Smallest core | 20: Darts, Wasps, a Reaver | You know what the ring's for now. Pick your moment | Darts bending into orbit |
 | 4 | Smallest core | 23 Wasps, then a Bruiser | He counts for three | Dragging him into the core |
 | 5 | One size bigger, if you've fed it | The Tide and 17 | Two vanes turn between you and the core. Pull it in when they open | Its tide, and the core at the end |
 | 6 to 9 | The same | 26 to 32: Bruisers, Lancers, minelayers, ships with Ropes | Charges bend, mines circle. The launch totem in 7 | All four rounds' ideas |
@@ -196,7 +203,7 @@ the last one? If not, pay more for a full rim and less for a thin one.
 ## Still open
 
 - Whether 24 ships in a river, eight pieces and the rocks fit in forty moving bodies. If not, the river is sixteen.
-- Twelve things is about a round and a half of play. If the first shove misses round 3, start the count at ten.
+- Twelve things is about a round and a half of play, so the first shove needs eight. This room's trick can't wait for round 3 when the Foundry's crate works in ten seconds.
 - Being shoved might make people feel sick with the wide view as well. Try the view first and halve the push on you if so.
 
 ## Whose idea
