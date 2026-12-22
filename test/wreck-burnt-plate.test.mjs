@@ -125,9 +125,10 @@ test('the dead clones carry the burnt-plate seams and ember hue; the live shared
     'the seam shader joins the dead-look program family');
 });
 
-test('installWreckBurntPlate tints the plate toward burnt grey and gates emissive to a few seams', () => {
-  assert.equal(WRECK_BURNT_TINT, 0x2a2622);
-  assert.ok(WRECK_BURNT_MIX > 0 && WRECK_BURNT_MIX < 1);
+test('installWreckBurntPlate tints the plate lightly toward burnt brown and gates emissive to a few seams', () => {
+  // A dead ship keeps its paint: 70% of the ship's own colour survives the scorch.
+  assert.equal(WRECK_BURNT_TINT, 0x4a3a30);
+  assert.equal(WRECK_BURNT_MIX, 0.30);
   const material = new THREE.MeshStandardMaterial({ name: 'Material_Hull_Plate' });
   assert.equal(installWreckBurntPlate(material), true);
   assert.equal(material.userData.spacefaceWreckBurntPlate, true);

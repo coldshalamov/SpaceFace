@@ -5449,11 +5449,12 @@ function restorePackagedBodyFallback(root, reason) {
 }
 
 // Dead-hulk presentation: the victim's own authored hull with every light out. Shared
-// authored materials feed live ships, so each mesh gets a clone — killed emissive, darkened
-// and roughened body paint. Additive sheets are pure glow (engine throats, nav bloom): a dead
-// hull emits nothing, so those meshes hide outright instead of cloning dark.
-const HULK_COLOR_SCALE = 0.55;
-const HULK_ENVMAP_SCALE = 0.3;
+// authored materials feed live ships, so each mesh gets a clone — killed emissive, a little
+// darker and rougher paint that still says which ship it was. Additive sheets are pure glow
+// (engine throats, nav bloom): a dead hull emits nothing, so those meshes hide outright
+// instead of cloning dark.
+const HULK_COLOR_SCALE = 0.75;
+const HULK_ENVMAP_SCALE = 0.45;
 // A thrown chunk is lit metal, not a flat silhouette: keep it rough enough to read scorched, but
 // let the key and IBL catch its plates (0.92 flattened every face into the same dark tone).
 const HULK_MIN_ROUGHNESS = 0.6;
@@ -5568,8 +5569,7 @@ export function updateHulkEmber(ember, simTime, reducedFlash = false) {
 
 // Collect the subtree's meshes in one DFS, then run the per-node deaden body at slice strides —
 // the clone work and the walk pace inside a commit leg instead of one atomic span at hulk scale.
-export function* deadenPackagedHulkSteps(group, options = {}) {
-  const residualLife = options && options.residualLife === true;
+export function* deadenPackagedHulkSteps(group) {
   const clones = new Map();
   if (group && typeof group.traverse === 'function') {
     const meshes = [];
@@ -5586,20 +5586,15 @@ export function* deadenPackagedHulkSteps(group, options = {}) {
       const node = meshes[i];
       const mats = Array.isArray(node.material) ? node.material : [node.material];
       if (mats.every((m) => m && m.blending === THREE.AdditiveBlending)) {
-        if (residualLife) {
-          node.material = Array.isArray(node.material)
-            ? mats.map((m) => { const c = cloneMaterialPreservingShaderHooks(m); c.opacity = (m.opacity ?? 1) * 0.35; c.needsUpdate = true; return c; })
-            : (() => { const c = cloneMaterialPreservingShaderHooks(node.material); c.opacity = (node.material.opacity ?? 1) * 0.35; c.needsUpdate = true; return c; })();
-        } else {
-          if (node.visible) node.userData.hulkResidualLight = true;
-          node.visible = false;
-        }
+        node.visible = false;
       } else {
         const dead = mats.map((m) => {
           if (!m) return m;
           let clone = clones.get(m);
           if (!clone) {
             clone = cloneMaterialPreservingShaderHooks(m);
+            // The value floor and red rim mark a living enemy (hostileRimParams reads this live).
+            clone.userData.sfHostile = false;
             // Material.clone() drops own-property shader patches — without these the dead
             // material keys a fresh program and links it at the kill moment (the +4
             // wreck_PackagedBody links). The dead state only moves uniforms, so the clone
@@ -5623,9 +5618,7 @@ export function* deadenPackagedHulkSteps(group, options = {}) {
               : /engine|radiator|heat|coolant/.test(heatName) ? 0.55
               : /mechanical/.test(heatName) ? 0.18
               : /glass|rubber|decal|marking|nav|sensor/.test(heatName) ? 0 : 0.04;
-            clone.userData.hulkEmberGain = residualLife && /emissive|glow|light|strobe|beacon|strip|nav/.test(heatName)
-              ? Math.max(baseGain, 0.2)
-              : baseGain;
+            clone.userData.hulkEmberGain = baseGain;
             // The scorched-plate + ember-seam surface rides only the per-wreck dead clone, never the
             // shared live blueprint (a flying ship draws the same authored material). Installed here,
             // before the hidden admission compile, so its program links while the picture is not shown.
@@ -5661,7 +5654,7 @@ function disposeDetachedPackagedGroup(group) {
 
 function packagedBodyTemplateKey(relativeFile, entity) {
   const dead = relativeFile === hulkPackagedFileForEntity(entity) || relativeFile === fractureFragmentFileForEntity(entity);
-  return `${relativeFile}|${dead ? 'dead' : 'normal'}|${dead && entity.data?.fracturePiece ? 'residual' : 'quiet'}`;
+  return `${relativeFile}|${dead ? 'dead' : 'normal'}`;
 }
 
 export function weatherWreckPaintMaterial(material) {
@@ -5673,11 +5666,10 @@ export function weatherWreckPaintMaterial(material) {
   return true;
 }
 
-function prepareBreak(root, motionBank, objects) {
+function prepareBreak(root, motionBank) {
   const wrapper = new THREE.Group();
   wrapper.add(root);
-  return { wrapper, controller: bindInstanceMotion(root, motionBank),
-    lights: objects.filter(object => object.userData.hulkResidualLight === true) };
+  return { wrapper, controller: bindInstanceMotion(root, motionBank) };
 }
 
 export function captureReadyWreck(cache, relativeFile, entity, packaged, record, admissionGeneration) {
@@ -5692,22 +5684,13 @@ export function captureReadyWreck(cache, relativeFile, entity, packaged, record,
 function readyPackagedWreck(cache, relativeFile, entity) {
   if (!cache) return null;
   const key = packagedBodyTemplateKey(relativeFile, entity);
-  const residual = key.endsWith('|dead|residual');
   const ready = cache.acquire(key, {
-    // A heavy's remnant often uses the intact hulk's exact file. The only
-    // difference is residual lighting. Reuse the admitted geometry and rig.
-    fallbackKey: residual ? `${relativeFile}|dead|quiet` : null,
     prepareBreak,
     warming: breakAdmissionSpecs.has(entity),
     fitRadius: fractureFragmentFitRadius(entity) || entity.radius,
     patchMaterial: material => {
       if (material.envMap) material.envMap = SHIP_ENV_MAP;
-      if (material.userData?.hulkEmberGain != null) {
-        material.emissiveIntensity = 0;
-        if (residual && /emissive|glow|light|strobe|beacon|strip|nav/i.test(material.name)) {
-          material.userData.hulkEmberGain = Math.max(0.2, material.userData.hulkEmberGain);
-        }
-      }
+      if (material.userData?.hulkEmberGain != null) material.emissiveIntensity = 0;
       // Wreck paint is old paint. The ore-barge cream is authored at fresh-yard value; on a large
       // torn face under the sector key it clips to a flat near-white slab and the panel albedo's
       // seams disappear. Weather it down once per template so the cream reads as paint with its
@@ -5717,24 +5700,13 @@ function readyPackagedWreck(cache, relativeFile, entity) {
   });
   if (!ready) return null;
   applyFractureStripe(ready.materials, entity);
-  const { wrapper: root, controller, lights } = ready.prepared;
+  const { wrapper: root, controller } = ready.prepared;
   const packaged = ready.root;
   const identity = interactionProfileForEntity(entity);
   root.userData.kind = 'wreck';
   root.userData.interactionKind = identity.kind;
   root.userData.visualLanguage = identity.hazardous ? 'mechanical-reactor-hazard' : 'mechanical-wreckage';
   try {
-    if (residual && lights.length) {
-      const dimmed = new Set();
-      for (const light of lights) {
-        light.visible = true;
-        for (const material of Array.isArray(light.material) ? light.material : [light.material]) {
-          if (dimmed.has(material)) continue;
-          dimmed.add(material);
-          material.opacity *= 0.35;
-        }
-      }
-    }
     if (controller) {
       attachAuthoredMotionDriver(root, entity, [controller]);
       if (entity.data?.fracturePiece && !ruptureClipAlreadyFired(entity, root)) {
@@ -6016,9 +5988,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
           }
         }
         if (deadHulk) {
-          const emberMats = await driveLeg(deadenPackagedHulkSteps(packaged, {
-            residualLife: !!(entity && entity.data && entity.data.fracturePiece),
-          }));
+          const emberMats = await driveLeg(deadenPackagedHulkSteps(packaged));
           if (emberMats === COMMIT_ORPHANED) {
             disposeDetachedPackagedGroup(packaged);
             return { status: 'orphaned-before-swap' };

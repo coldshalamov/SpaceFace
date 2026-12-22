@@ -153,7 +153,7 @@ test('the resident torn rim keeps the parent paint after cooling without stainin
   skin.name = 'Material_Armor_torn';
   const geometry = new THREE.BoxGeometry(2, 1, 1);
   group.add(new THREE.Mesh(geometry, skin));
-  for (const _ of deadenPackagedHulkSteps(group, { residualLife: true })) { /* consume */ }
+  for (const _ of deadenPackagedHulkSteps(group)) { /* consume */ }
   assert.ok(captureReadyWreck(cache, file, spec, group, { assetId: file, residency: { key: file } }, cache.generation));
   const warm = factory.build(part);
   const other = factory.build({ ...part, id: 715,

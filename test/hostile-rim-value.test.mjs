@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { installIllustratedSurface, hostileRimParams } from '../src/render/illustratedSurface.js';
+import { paletteFor, sharedMaterialFor } from '../src/render/partsLibrary.js';
+import { deadenPackagedHulkSteps } from '../src/render/visualFactory.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createDamageRouter, scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
@@ -98,4 +100,31 @@ test('the shader hook reads the hostile flag live and leaves other materials at 
   assert.ok(b.fragmentShader.includes('sfHostileRim') && b.fragmentShader.includes('sfAlbedoFloor'));
   friendly.userData.sfHostile = true;
   assert.equal(a.uniforms.sfAlbedoFloor.value, 0.20, 'flag set after compile still lands');
+});
+
+test('a dead clone of a hostile hull has no floor and no rim; the living hull it came from keeps both', () => {
+  const plate = new THREE.MeshStandardMaterial({ name: 'Material_Hull', color: 0x101820 });
+  plate.userData.spacefaceMaterialRole = 'hull';
+  installIllustratedSurface(plate);
+  // The hull builder's own path flags the hostile copy (installHullFinish).
+  const living = sharedMaterialFor(plate, {}, paletteFor({ team: 1, mass: 10, radius: 10 }));
+  const body = new THREE.Group();
+  body.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), living));
+  for (const _ of deadenPackagedHulkSteps(body)) { /* the wreck's own pass */ }
+  const dead = body.children[0].material;
+  assert.notEqual(dead, living);
+  const compile = (m) => {
+    const shader = {
+      uniforms: {},
+      vertexShader: THREE.ShaderLib.standard.vertexShader,
+      fragmentShader: THREE.ShaderLib.physical.fragmentShader,
+    };
+    m.onBeforeCompile(shader, {});
+    return shader.uniforms;
+  };
+  const corpse = compile(dead), alive = compile(living);
+  assert.equal(corpse.sfAlbedoFloor.value, 0);
+  assert.equal(corpse.sfHostileRim.value.w, 0);
+  assert.equal(alive.sfAlbedoFloor.value, 0.20);
+  assert.ok(Math.abs(alive.sfHostileRim.value.w - 0.85) < 1e-9);
 });

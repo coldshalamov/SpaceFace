@@ -74,9 +74,8 @@ test('two unlike hulls split together from admitted graphs with their own heat a
       assert.equal(root.userData.assetId, file);
       const [metal, light] = root.userData.hull.children;
       assert.equal(metal.geometry, geometry.get(file));
-      assert.equal(metal.material.userData.hulkEmberGain, 0.2);
-      assert.equal(light.visible, true);
-      assert.ok(Math.abs(light.material.opacity - 0.28) < 1e-6);
+      assert.equal(metal.material.userData.hulkEmberGain, 0, 'a nav lamp takes no heat on a split piece');
+      assert.equal(light.visible, false, 'a split piece keeps no lamp on');
       assert.equal(root.userData.hull.scale.x, 0.5);
       live.push(root);
     }
@@ -87,5 +86,56 @@ test('two unlike hulls split together from admitted graphs with their own heat a
   cache.clear();
   assert.equal(owners.size, 4);
   for (const root of live) await releaseOwnerInstances(root);
+  assert.equal(owners.size, 0);
+});
+
+test('a split hull from the production factory has every lamp out, on its cold load and from the ready cache', async () => {
+  const owners = new Set();
+  const cache = createReadyPackagedBodyCache({ residency: {
+    retain(key, owner) { owners.add(owner); return true; },
+    releaseOwner(owner) { owners.delete(owner); },
+  } });
+  const factory = createVisualFactory({ readyPackagedBodies: cache });
+  const piece = id => ({ id, type: 'wreck', alive: true, radius: 9, pos: { x: 0, z: 0 },
+    data: { hulkOfDefId: 'ship_wasp', fracturePiece: 'remainder', fractureVictimRadius: 14 } });
+  const geometry = new THREE.BoxGeometry();
+  const primitive = material => ({ geometry, material });
+  const plate = name => primitive(new THREE.MeshStandardMaterial({ name, emissive: 0x39d0ff, emissiveIntensity: 3 }));
+  const cold = factory.build(piece(601));
+  assert.equal(cold.userData.authoredAssetState, 'awaiting-authored-admission');
+  new THREE.Scene().add(cold);
+  assert.equal(await cold.userData.requestAuthoredUpgrade({}, cold.parent, {
+    loadAuthoredPart: async () => ({ assetId: 'split-lamps', residency: { key: 'split-lamps' }, primitives: [
+      plate('Material_Hull'), plate('Material_Emissive_Strip'), plate('Material_Emissive_NavRed'),
+      primitive(new THREE.MeshBasicMaterial({ name: 'Material_Nav_Bloom', blending: THREE.AdditiveBlending })),
+    ] }),
+    prepareAuthoredPipelines: async () => ({ ok: true }),
+    prepareAuthoredGpuResidency: async () => ({ ok: true }),
+  }), true);
+  const ready = factory.build(piece(602));
+  assert.equal(ready.userData.authoredAssetState, 'authored', 'the second split draws from the captured body');
+
+  for (const [route, root] of [['cold load', cold], ['ready cache', ready]]) {
+    const gains = new Map();
+    let lamps = 0;
+    root.userData.hull.traverse(node => {
+      if (!node.isMesh) return;
+      if (node.material.blending === THREE.AdditiveBlending) {
+        lamps++;
+        assert.equal(node.visible, false, `${route}: the lamp sheet is hidden`);
+        return;
+      }
+      gains.set(node.material.name, node.material.userData.hulkEmberGain);
+      assert.equal(node.material.emissive.getHex() === 0x39d0ff, false, `${route}: the lamp colour is gone`);
+    });
+    assert.equal(lamps, 1, `${route}: the fixture's lamp sheet reached the body`);
+    assert.equal(gains.get('Material_Emissive_NavRed'), 0, `${route}: a nav lamp takes no heat`);
+    assert.equal(gains.get('Material_Emissive_Strip'), gains.get('Material_Hull'),
+      `${route}: a lamp strip takes no more heat than the plate beside it`);
+  }
+
+  cache.clear();
+  await releaseOwnerInstances(cold);
+  await releaseOwnerInstances(ready);
   assert.equal(owners.size, 0);
 });

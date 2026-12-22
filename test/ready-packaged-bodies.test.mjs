@@ -10,8 +10,8 @@ import { MOTION_BANK_SCHEMA } from '../src/contracts/motionBank.js';
 
 // The game deadens a hulk through the stepped generator so the clone work paces inside a
 // commit leg. This test runs it to completion and reads its return value.
-function deadenPackagedHulk(group, options) {
-  const steps = deadenPackagedHulkSteps(group, options);
+function deadenPackagedHulk(group) {
+  const steps = deadenPackagedHulkSteps(group);
   let step = steps.next();
   while (!step.done) step = steps.next();
   return step.value;
@@ -120,11 +120,12 @@ const bank = { schema: MOTION_BANK_SCHEMA, rigId: 'ready_wreck', sourceAssetId: 
 test('the production factory draws an admitted wreck immediately with independent embers and fresh authored motion', async () => {
   const f = fixture(); const pivot = new THREE.Group(); pivot.name = 'MOTION_READY_WRECK';
   pivot.add(...f.root.children.slice()); f.root.add(pivot); pivot.position.y = 0.5; pivot.updateMatrix();
-  deadenPackagedHulk(f.root, { residualLife: true });
+  deadenPackagedHulk(f.root);
   const entity = id => ({ id, type: 'wreck', alive: true, radius: 12, pos: { x: 0, z: 0 },
     data: { hulkOfDefId: 'ship_wasp', fracturePiece: 'fixture', killedAt: 5 } });
   const file = wreckPackagedFile(entity(101));
-  assert.equal(f.capture(`${file}|dead|residual`, { motionBank: { bank } }), true);
+  // A split piece and an intact hulk of one file are the same dead body: one key, no lamp variant.
+  assert.equal(f.capture(`${file}|dead`, { motionBank: { bank } }), true);
   const factory = createVisualFactory({ readyPackagedBodies: f.cache });
   const a = factory.build(entity(101)), b = factory.build(entity(102));
   assert.equal(a.userData.authoredAssetState, 'authored'); assert.equal(a.userData.requestAuthoredUpgrade, undefined);
