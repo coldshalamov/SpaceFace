@@ -52045,7 +52045,7 @@
       "lane": "struct",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 25,
+      "priority": 9,
       "seat": "ember",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -52067,16 +52067,25 @@
         "src/data/achievements.js",
         "build/steam/achievements/achievements.csv",
         "build/steam/achievements/achievements.json",
-        "build/steam/achievements/achievements.vdf"
+        "build/steam/achievements/achievements.vdf",
+        "src/data/pilotTree.js",
+        "src/data/swarmMods.js",
+        "src/ui/captions.js",
+        "src/ui/orrery/lineRatchet.js",
+        "src/features/counterweightCircuit/readModel.js",
+        "src/localization/firstHourOverlay.js",
+        "src/systems/asteroidSites.js"
       ],
       "tests": [
         "test/settings-first-hour-copy.test.mjs",
         "test/demo-hud-3.test.mjs",
         "test/b0-one-verb.test.mjs",
-        "test/w2-arc-line.test.mjs"
+        "test/w2-arc-line.test.mjs",
+        "test/ovh-01a-pilot-tree.test.mjs",
+        "test/hud-calm-dim.test.mjs"
       ],
       "player": "The tool is the Rope on every card, prompt, tile and lesson. Money is Scrap in Swarm and credits in Adventure. A fight is counted in rounds.",
-      "design": "Four names for one tool reach the player: Rope on the rail (src/ui/powerRail.js:63, 92), Line on cards and the class plate ('Your Line reaches…', Line Class), TETHER on two HUD labels (src/ui/hud.js:1588, 1613) and Massline in prompts ('MASSLINE TO DEPLOY', masslineHud.js:1802), with a render-time patch that rewrites Massline to Rope (src/ui/controlPrompts.js:45). Director's glossary, binding on all player text. The Rope: the tool and its key; 'rope it' the verb; Rope Class; 'tether' only inside the enemy name Tether Raider and lore; Line and Massline never on screen. Powers: Pull, Shove, Pin, Bomb, Plow, Telekinesis; never Well, Repulsor, Gyre. Mass words on the aim tag: ANCHOR, TOW, TUG. Money: Scrap in Swarm, credits or cr in Adventure; never funds. A Swarm fight is a round, never a wave. No world units in a fight; outside a fight, paperwork may print m, m/s and t. Fix the sources, then delete the render-time patch. Add these to the existing player-facing label check (npm run check:player-facing-labels) as failures: Massline, wu, WU/s, Well and Repulsor as power names, 'Select a', 'Mission complete', 'successfully', 'Tutorial'. The generated localization catalog is rebuilt with scripts/extract-localization.mjs --write, never edited by hand (world recipe 14). Internal ids and file names keep their names: only what the player reads changes.\nDirector 21 Dec (docs/worldbuilding/vibe/LINE-BANKS.md section 9): AUTHORED_DOCK_RUMORS in src/data/frontierRumors.js says \"Massline her\" twice (`station_ceres` ~:27, `station_smuggler` ~:37); both become \"rope her\".\nTwo achievements in src/data/achievements.js still use old words. Keep both ids and rules. tenth_wave: name 'Ten Rounds', description 'Reach round ten in the Swarm.' walked_out: name stays, description 'Leave the Pit through the door, with your deposit so far.' Then run node scripts/export-steam-achievements.mjs, which writes the three files in build/steam/achievements; never edit those by hand.",
+      "design": "Four names for one tool reach the player: Rope on the rail (src/ui/powerRail.js:63, 92), Line on cards and the class plate ('Your Line reaches…', Line Class), TETHER on two HUD labels (src/ui/hud.js:1588, 1613) and Massline in prompts ('MASSLINE TO DEPLOY', masslineHud.js:1802), with a render-time patch that rewrites Massline to Rope (src/ui/controlPrompts.js:45). Director's glossary, binding on all player text. The Rope: the tool and its key; 'rope it' the verb; Rope Class; 'tether' only inside the enemy name Tether Raider and lore; Line and Massline never on screen. Powers: Pull, Shove, Pin, Bomb, Plow, Telekinesis; never Well, Repulsor, Gyre. Mass words on the aim tag: ANCHOR, TOW, TUG. Money: Scrap in Swarm, credits or cr in Adventure; never funds. A Swarm fight is a round, never a wave. No world units in a fight; outside a fight, paperwork may print m, m/s and t. Fix the sources, then delete the render-time patch. Add these to the existing player-facing label check (npm run check:player-facing-labels) as failures: Massline, wu, WU/s, Well and Repulsor as power names, 'Select a', 'Mission complete', 'successfully', 'Tutorial'. The generated localization catalog is rebuilt with scripts/extract-localization.mjs --write, never edited by hand (world recipe 14). Internal ids and file names keep their names: only what the player reads changes.\nDirector 21 Dec (docs/worldbuilding/vibe/LINE-BANKS.md section 9): AUTHORED_DOCK_RUMORS in src/data/frontierRumors.js says \"Massline her\" twice (`station_ceres` ~:27, `station_smuggler` ~:37); both become \"rope her\".\nTwo achievements in src/data/achievements.js still use old words. Keep both ids and rules. tenth_wave: name 'Ten Rounds', description 'Reach round ten in the Swarm.' walked_out: name stays, description 'Leave the Pit through the door, with your deposit so far.' Then run node scripts/export-steam-achievements.mjs, which writes the three files in build/steam/achievements; never edit those by hand.\nDirector 21 Dec, seen on screen: the fight HUD reads 'LINE I under the ship gauge' because the pilot tree path is named 'Line' (src/data/pilotTree.js:60) -> 'Rope'. Also: swarmMods.js long_reel ('Long Line', 'Longer Line', 'Line max length'), captions.js ('Line taut', \"Line's on.\"), orrery/lineRatchet.js word 'Line', counterweightCircuit/readModel.js step label, firstHourOverlay.js keys, asteroidSites.js ledger 'Line to a neighbouring rock cut' (a power or cargo 'line' between rocks is not the Rope: reword to 'link'). Tests that pin the old word move with it.",
       "check": "npm run -s check:player-facing-labels; own-tree the listed test; node scripts/extract-localization.mjs --write and confirm the catalog holds no banned word.",
       "deletes": [],
       "firmness": "direct",
