@@ -19,7 +19,7 @@ export const SWARM_FEEL_PROFILE = Object.freeze({
   version: SWARM_FEEL_VERSION,
 
   newPilot: Object.freeze({
-    damageTaken: Object.freeze([0.65, 0.65, 0.8, 0.9, 1]),
+    damageTaken: Object.freeze([0.35, 0.55, 0.75, 0.9, 1]),
     shieldRegenDelay: Object.freeze([0.7, 0.7, 0.85, 0.95, 1]),
   }),
 

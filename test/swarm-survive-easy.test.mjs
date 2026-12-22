@@ -1,4 +1,4 @@
-// SWARM-SURVIVE-1 — a newcomer's first Swarm round on Easy.
+// SWARM-SURVIVE-1 / FND-SIM-NEW-PILOT-ONE-GRACE — a newcomer's first Swarm rounds.
 //
 // The owner's fresh-eyes capture (2026-11-29) found three things on the default door:
 //   • boosting toward enemies clipped the Foundry rim at ~54 WU/s and still cost 150 hull —
@@ -29,7 +29,8 @@ import {
   playerTerrainCrumpleDamage,
   terrainCrumpleDamage,
 } from '../src/combat/impulseKernel.js';
-import { swarmNewcomerIncomingScale } from '../src/systems/swarmSafety.js';
+import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
+import { createImpactHit } from '../src/combat/damage.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 
@@ -201,26 +202,55 @@ test('the hostile room weapon keeps its full crumple reading', () => {  // The r
   assert.ok(wasp >= 300, `the hostile crumple law is untouched (got ${wasp})`);
 });
 
-test('Easy opening rounds carry the newcomer hand, and it ends by round four', () => {
-  const state = {
-    run: {
-      kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1,
-      telemetry: { swarmStake: 'exhibition' },
-    },
+test("a new pilot's first rounds ease incoming damage on any stake; the room's teeth do not", { timeout: 180_000 }, async (t) => {
+  const { runtime, state, player } = await bootEasySwarm();
+  t.after(() => runtime.dispose());
+  const combat = runtime.getSystem('combat');
+  // Real damage through the live combat path, on the standard (House Rules) stake:
+  // the ramp is keyed to the new pilot, never to the stake.
+  const hitLoss = (originKind) => {
+    // The first-act mark is per wave: note it on each wave's hit or the opening
+    // calm (swarm_waiting_for_player) rightly refuses the packet.
+    noteSwarmPilotAction(state);
+    player.shield = 100;
+    player.shieldMax = 100;
+    const hit = combat.onHit(createImpactHit({
+      targetId: player.id, ownerId: 999, damage: 20, damageType: 'kinetic',
+      pos: { x: player.pos.x, z: player.pos.z }, origin: { kind: originKind },
+    }));
+    assert.equal(hit.ok, true, `${originKind} hit must land through the live damage path (got ${hit.reason || hit.ok})`);
+    return 100 - player.shield;
   };
-  assert.equal(swarmNewcomerIncomingScale(state, { kind: 'weapon' }), 0.35);
-  state.run.wave = 2;
-  assert.equal(swarmNewcomerIncomingScale(state, { kind: 'weapon' }), 0.55);
-  state.run.wave = 3;
-  assert.equal(swarmNewcomerIncomingScale(state, { kind: 'weapon' }), 0.75);
-  state.run.wave = 4;
-  assert.equal(swarmNewcomerIncomingScale(state, { kind: 'weapon' }), 1, 'the hand is gone by round 4');
+
+  state.run.telemetry.newPilot = false;
+  state.run.telemetry.swarmStake = 'standard';
   state.run.wave = 1;
-  state.run.telemetry.swarmStake = 'contender';
-  assert.equal(swarmNewcomerIncomingScale(state, { kind: 'weapon' }), 1, 'Standard keeps its bite');
+  noteSwarmPilotAction(state);
+  const veteranLoss = hitLoss('weapon');
+  assert.ok(veteranLoss > 0, 'the baseline hit must bite');
+
+  state.run.telemetry.newPilot = true;
+  const scales = [0.35, 0.55, 0.75, 0.9, 1];
+  for (let wave = 1; wave <= 5; wave++) {
+    state.run.wave = wave;
+    const loss = hitLoss('weapon');
+    assert.ok(Math.abs(loss / veteranLoss - scales[wave - 1]) < 1e-6,
+      `wave ${wave} on standard: new-pilot loss ${loss} vs veteran ${veteranLoss} (scale ${scales[wave - 1]})`);
+  }
+
+  // The room's own teeth bypass the ramp even at the gentlest round.
+  state.run.wave = 1;
+  const slamLoss = hitLoss('arena_slam');
+  assert.ok(Math.abs(slamLoss / veteranLoss - 1) < 1e-6,
+    `arena_slam at wave 1 takes full damage (loss ${slamLoss} vs veteran ${veteranLoss})`);
+
+  // Matinee is composition only: without the new-pilot mark, exhibition eases nothing.
+  state.run.telemetry.newPilot = false;
   state.run.telemetry.swarmStake = 'exhibition';
-  assert.equal(swarmNewcomerIncomingScale(state, { kind: 'arena_slam' }), 1,
-    'the room wall keeps its own player law, never the fire hand');
+  state.run.wave = 1;
+  const matineeLoss = hitLoss('weapon');
+  assert.ok(Math.abs(matineeLoss / veteranLoss - 1) < 1e-6,
+    `a veteran on exhibition takes full incoming damage (loss ${matineeLoss} vs veteran ${veteranLoss})`);
 });
 
 test('an idle pilot is still whole 30 s into Easy round 1', { timeout: 180_000 }, async (t) => {

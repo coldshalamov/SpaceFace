@@ -9,7 +9,7 @@ import { applySandboxSetup, buildSandboxLaunchConfig } from '../src/ui/sandbox/s
 import { loadCrucibleMeta, saveCrucibleMeta, CRUCIBLE_META_STORAGE_KEY } from '../src/systems/survivalRecords.js';
 import { difficultyDamageScale } from '../src/data/difficulty.js';
 import { newPilotSwarmScale } from '../src/data/swarmFeelProfile.js';
-import { noteSwarmPilotAction, swarmNewcomerIncomingScale } from '../src/systems/swarmSafety.js';
+import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 
 function launch({ runs, stake, scored = false, legacyRaw = null, adventure = false, configOverride = null, keepStorage = false } = {}) {
   const data = new Map();
@@ -58,7 +58,7 @@ function dispose(h) {
 
 test('the real launch carries settled profile history into the round damage ramp', () => {
   const losses = [];
-  for (const [runs, scales] of [[0, [0.65, 0.65, 0.8, 0.9, 1]], [1, [1, 1, 1, 1, 1]]]) {
+  for (const [runs, scales] of [[0, [0.35, 0.55, 0.75, 0.9, 1]], [1, [1, 1, 1, 1, 1]]]) {
     const h = launch({ runs });
     try {
       h.state.run.wave = 1;
@@ -74,7 +74,7 @@ test('the real launch carries settled profile history into the round damage ramp
     } finally { h.runtime.dispose(); delete globalThis.localStorage; }
   }
   assert.ok(losses[1] > 0);
-  assert.ok(Math.abs(losses[0] / losses[1] - 0.65) < 1e-6);
+  assert.ok(Math.abs(losses[0] / losses[1] - 0.35) < 1e-6);
 });
 
 test('the launched first pilot recovers shields earlier, returning pilots and other ships do not', () => {
@@ -127,31 +127,28 @@ test('an old-shape save that already played gets no new-pilot ramp', () => {
   } finally { dispose(h); }
 });
 
-test('a first Easy run takes the stronger newcomer ease once, never the product', () => {
+test('a first run on any stake takes the one newcomer ramp once, never a product', () => {
   const measure = (runs) => {
     const h = launch({ runs, stake: 'exhibition' });
     try {
       h.state.run.phase = 'active';
-      const losses = [], ramp = [], grace = [];
+      const losses = [], ramp = [];
       for (let wave = 1; wave <= 5; wave++) {
         h.state.run.wave = wave;
         noteSwarmPilotAction(h.state);
         ramp.push(difficultyDamageScale(h.state, 999, h.player.id));
-        grace.push(swarmNewcomerIncomingScale(h.state, { kind: 'weapon' }));
         losses.push(hitLoss(h));
       }
-      return { losses, ramp, grace };
+      return { losses, ramp };
     } finally { dispose(h); }
   };
   const fresh = measure(0);
   const veteran = measure(1);
-  assert.deepEqual(fresh.ramp, [0.65, 0.65, 0.8, 0.9, 1], 'the first-run ramp operands');
-  assert.deepEqual(fresh.grace, [0.35, 0.55, 0.75, 1, 1], 'the Easy teaching-grace operands');
+  assert.deepEqual(fresh.ramp, [0.35, 0.55, 0.75, 0.9, 1], 'the one first-run ramp, on the Easy stake too');
   assert.deepEqual(veteran.ramp, [1, 1, 1, 1, 1]);
-  // min(ramp, grace) per round against the veteran Easy pilot: rounds 1-3 and 5 are
-  // identical to the veteran (grace or nothing wins), round 4 keeps the ramp's 0.9.
-  // The old stacking would read 0.65 against the veteran in round 1 (0.65 x 0.35).
-  const expectedRatio = [1, 1, 1, 0.9, 1];
+  // The ramp is the only ease: fresh-vs-veteran loss ratios are the ramp itself,
+  // applied once (0.35 in round 1, never a stacked 0.35 x 0.65-style product).
+  const expectedRatio = [0.35, 0.55, 0.75, 0.9, 1];
   for (let i = 0; i < 5; i++) {
     assert.ok(Math.abs(fresh.losses[i] / veteran.losses[i] - expectedRatio[i]) < 1e-6,
       `round ${i + 1}: fresh ${fresh.losses[i]} vs veteran ${veteran.losses[i]}`);
@@ -170,7 +167,7 @@ test('a first door launch keeps the ramp after the launch itself counts the run'
   try {
     assert.equal(h.state.run.telemetry?.newPilot, true);
     h.state.run.wave = 1;
-    assert.equal(difficultyDamageScale(h.state, 999, h.player.id), 0.65);
+    assert.equal(difficultyDamageScale(h.state, 999, h.player.id), 0.35);
   } finally { dispose(h); }
 });
 
@@ -200,6 +197,6 @@ test('legacy scored codes use the ordinary Swarm course and keep the first-run r
   try {
     assert.equal(scored.state.run.ruleset, 'swarm');
     scored.state.run.wave = 1;
-    assert.equal(newPilotSwarmScale(scored.state, 'damageTaken'), 0.65);
+    assert.equal(newPilotSwarmScale(scored.state, 'damageTaken'), 0.35);
   } finally { dispose(scored); }
 });

@@ -97,8 +97,7 @@ export function pacingScale(state) {
 
 export function difficultyDamageScale(state, attackerId, targetId) {
   if (!state) return 1;
-  // Survival ignores the general profile and pacing; only the first Swarm run has its
-  // own round-based incoming ramp. Outgoing and NPC damage stay at the arena baseline.
+  // Survival ignores the general profile and pacing; a new pilot's first Swarm run has its one round-based incoming ramp (swarmFeelProfile newPilot.damageTaken). Outgoing and NPC damage stay at the arena baseline.
   if (state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive') {
     return targetId === state.playerId ? newPilotSwarmScale(state, 'damageTaken') : 1;
   }
