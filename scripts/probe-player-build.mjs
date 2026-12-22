@@ -600,8 +600,11 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
       now: () => performance.now(),
     });
     if (observation?.startupFailure) {
-      const { code, stage, message } = observation.startupFailure;
-      throw new Error(`Loading interrupted (${[stage, code].filter(Boolean).join(' / ') || 'startup'}): ${message || 'no technical detail'}`);
+      const { code, stage, message, bytesUsed, bytesRequested, bytesLimit, gpuTier, qualityPreset } = observation.startupFailure;
+      const budgetNote = bytesLimit != null
+        ? ` [texture budget used=${bytesUsed} requested=${bytesRequested} limit=${bytesLimit} gpu=${gpuTier ?? '?'} preset=${qualityPreset ?? '?'}]`
+        : '';
+      throw new Error(`Loading interrupted (${[stage, code].filter(Boolean).join(' / ') || 'startup'}): ${message || 'no technical detail'}${budgetNote}`);
     }
     flightVeilWaitMs = Math.round(performance.now() - waitingSince);
     doorTimes[door + 'LaunchMs'] = flightVeilWaitMs;

@@ -80,10 +80,20 @@ export function waitForPlayerBuildFlightDom(domReadyMark) {
     || window.getComputedStyle(loading).display === 'none';
   const failure = !loadingHidden && loading.querySelector?.('[data-startup-failure="true"]');
   if (failure) {
+    const number = (name) => {
+      const value = Number(failure.getAttribute(name));
+      return Number.isFinite(value) && failure.getAttribute(name) !== null ? value : null;
+    };
     return { startupFailure: {
       code: failure.getAttribute('data-startup-code'),
       stage: failure.getAttribute('data-startup-stage'),
       message: failure.getAttribute('data-startup-diagnostic')?.replace(/\s+/g, ' ').trim().slice(0, 240),
+      bytesUsed: number('data-startup-bytes-used'),
+      bytesRequested: number('data-startup-bytes-requested'),
+      bytesLimit: number('data-startup-bytes-limit'),
+      gpuTier: failure.getAttribute('data-gpu-tier'),
+      gpuRenderer: failure.getAttribute('data-gpu-renderer'),
+      qualityPreset: failure.getAttribute('data-quality-preset'),
     } };
   }
   // A fresh Swarm slot may open the starting shelf before the first flight.
