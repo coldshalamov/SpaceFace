@@ -194,7 +194,7 @@ test('a game press before the stream ends stops the dwell, drains behind the vei
   assert.equal(calls.length, 3, 'capture ends at take(): the game owns the bus now');
 });
 
-test('a deferred screen press (mainMenu\'s opening-screen progress) takes the same path and is not replayed', () => {
+test('a deferred screen press drains the graph, leaves the dwell running and is not replayed', () => {
   const bus = createBus();
   const calls = [];
   const capture = createEarlyPressCapture({
@@ -203,9 +203,11 @@ test('a deferred screen press (mainMenu\'s opening-screen progress) takes the sa
   bus.emit('game:loadingProgress', { id: 'boot-menu' });
   assert.deepEqual(calls, [], 'other progress is not a press');
   bus.emit('game:loadingProgress', { id: 'opening-screen', destination: 'Settings' });
-  assert.deepEqual(calls, ['abort', 'drain']);
+  assert.deepEqual(calls, ['drain'], 'Settings keeps the player on the title, so it goes on preparing');
+  bus.emit('game:new', {});
+  assert.deepEqual(calls, ['drain', 'abort'], 'Play afterwards takes the dwell down, without a second drain');
   assert.equal(capture.kind(), 'opening-screen', 'boot progress must not re-stage a veil raised for a screen');
-  assert.deepEqual(capture.take(), [], 'the screen opens itself when it registers; nothing to replay');
+  assert.deepEqual(capture.take().map((k) => k.name), ['game:new'], 'the screen opens itself; only Play is replayed');
 });
 
 test('the title wires the capture, the pump and the handoff in the order the game needs', () => {

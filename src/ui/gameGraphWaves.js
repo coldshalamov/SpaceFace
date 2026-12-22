@@ -186,25 +186,29 @@ export const PLAY_EVENTS = Object.freeze(['game:load', 'game:new']);
 export const OPENING_SCREEN_ID = 'opening-screen';
 
 /**
- * A press made on the title before the game could answer. The first one stops the dwell and calls
- * `onPress` (which raises nothing itself: the loading presenter already shows the veil on
- * game:load / game:new and on the opening-screen progress); game:load and game:new are kept so
- * main.js can answer them once its listeners exist. A deferred SCREEN needs no replay: mainMenu's
- * own wait opens it the frame it registers.
+ * A press made on the title before the game could answer. Any press finishes the graph now (the
+ * loading presenter already shows the veil on game:load / game:new and on the opening-screen
+ * progress). Only a press that leaves the title stops the dwell and calls `onPress`: Settings,
+ * Saves and the other screens keep the player on it, so it goes on preparing the fight behind them.
+ * game:load and game:new are kept so main.js can answer them once its listeners exist. A deferred
+ * SCREEN needs no replay: mainMenu's own wait opens it the frame it registers.
  */
 export function createEarlyPressCapture({ bus, runner = null, waves, onPress = null }) {
   const intents = [];
   const offs = [];
   let live = true;
-  let pressed = false;
   let firstKind = null;
+  let leaving = false;
   const press = (kind) => {
-    if (!live || pressed) return;
-    pressed = true;
-    firstKind = kind;
-    try { onPress?.(kind); } catch { /* decoration */ }
-    try { runner?.abortAndHandOver(); } catch (error) { console.warn('[title] hand-over failed', error); }
-    waves.drainNow().catch(() => { /* the owner's failure pane reports it */ });
+    if (!live) return;
+    const first = firstKind === null;
+    if (first) firstKind = kind;
+    if (kind !== OPENING_SCREEN_ID && !leaving) {
+      leaving = true;
+      try { onPress?.(kind); } catch { /* decoration */ }
+      try { runner?.abortAndHandOver(); } catch (error) { console.warn('[title] hand-over failed', error); }
+    }
+    if (first) waves.drainNow().catch(() => { /* the owner's failure pane reports it */ });
   };
   for (const name of PLAY_EVENTS) {
     offs.push(bus.on(name, (payload) => {
@@ -223,7 +227,9 @@ export function createEarlyPressCapture({ bus, runner = null, waves, onPress = n
   return {
     /** Programmatic press (a dev route that boots the game straight away). */
     press,
-    pressed: () => pressed,
+    pressed: () => firstKind !== null,
+    /** A press that takes the player off the title has been made. */
+    leaving: () => leaving,
     /** What the first press was: a game event, or OPENING_SCREEN_ID for a door whose screen was not registered. */
     kind: () => firstKind,
     release,
