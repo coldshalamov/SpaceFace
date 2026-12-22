@@ -383,7 +383,7 @@ if (windows && held) {
     ? [quoteWindowsArg(shell), '/d /s /c', '"' + executionCmd.map(q).join(' ') + '"'].join(' ')
     : [executable, ...executionCmd.slice(1)].map(quoteWindowsArg).join(' ');
   childEnv[WINDOWS_ENV] = JSON.stringify({ path: focused ? null : LOCK, owner: held, stopPath, jobPath, commandLine,
-    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || 4096) : commitLimitMiB });
+    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || 2048) : commitLimitMiB });
   child = spawn(WINDOWS_HOST, WINDOWS_ARGS, childOptions);
 } else {
   if (windows) childOptions.detached = true;
