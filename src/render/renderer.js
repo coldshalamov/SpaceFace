@@ -17361,6 +17361,12 @@ export const render = {
     return receipt;
   },
 
+  /** How many Swarm cast files decode at once: one answer for the title's warm and the launch. */
+  _swarmCastConcurrency() {
+    return isMobileRenderContext() ? 2 : Math.min(authoredUpgradeConcurrencyLimit({ opening: true }),
+      resolveDecodeTaskBudgetLimit(globalThis.navigator?.hardwareConcurrency));
+  },
+
   /**
    * A Swarm run is one load of one Plan: the whole cast (every hull the run can field, the arena
    * set and stage, the boss packs) as the manifest names it, decoded from game:scenePrepared so it
@@ -17382,8 +17388,7 @@ export const render = {
         && plan && held.plan === plan && !plan.cancelled && held.handle) return held.handle;
     const handle = bank.loadSector(run.arenaId, {
       owner: 'arrival', state, isSurvival: true, arenaId: run.arenaId, playerShipId,
-      concurrency: isMobileRenderContext() ? 2 : Math.min(authoredUpgradeConcurrencyLimit({ opening: true }),
-        resolveDecodeTaskBudgetLimit(globalThis.navigator?.hardwareConcurrency)),
+      concurrency: this._swarmCastConcurrency(),
     });
     if (!handle) return null;
     session.promises.swarmCastLoad = { arenaId: run.arenaId, playerShipId, plan: bank.planOf(run.arenaId), handle };
@@ -17464,6 +17469,8 @@ export const render = {
               : record.compiledUnits < record.units ? 'partial' : 'compiled';
           record.finishedAt = Math.round(nowMs());
           record.programsAtEnd = renderer?.info?.programs?.length ?? null;
+          // Adventure's title step waits for this, and an idle runner has stopped asking for frames.
+          getTitleDwellRunner().wake();
         })();
       }
       return warm;
@@ -18562,7 +18569,13 @@ export const render = {
       canRun: () => this.state?.menuContinueSavePresent !== true || runner.focusedDoor() === 'swarm',
       holdArmed: true,
     });
-    once('title-adventure-opening', 'continue', 2, () => this._beginMenuAdventureOpeningWarm());
+    // Adventure's opening waits while Swarm's warm runs, so it does not slow it, unless the player
+    // points at Adventure. The step keeps its arming while it waits.
+    once('title-adventure-opening', 'continue', 2, () => this._beginMenuAdventureOpeningWarm(), {
+      canRun: () => this.state?.render?.titleSwarmWarm?.outcome !== 'running'
+        || runner.focusedDoor() === 'continue' || runner.focusedDoor() === 'adventure',
+      holdArmed: true,
+    });
   },
 
   /** Start the door's Swarm run load on the loader at RUNWAY class; the launch joins and promotes it. */
@@ -18572,8 +18585,10 @@ export const render = {
     if (!state || state.mode !== 'menu' || !bank || !this.renderer || !this.renderer.domElement) return null;
     const door = forecast || doorSwarmRoundForecast();
     if (!door || typeof door.arenaId !== 'string' || !door.arenaId) return null;
+    // The same list and width as the launch's own request, so the launch finds nothing left to add.
     const handle = bank.prefetchSector(door.arenaId, {
-      owner: 'title', state, isSurvival: true, arenaId: door.arenaId,
+      owner: 'title', state, isSurvival: true, arenaId: door.arenaId, playerShipId: door.hullId,
+      concurrency: this._swarmCastConcurrency(),
     });
     if (!handle) return null;
     this._titleSwarmLoad = handle;
