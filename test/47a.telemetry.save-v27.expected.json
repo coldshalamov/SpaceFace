@@ -67,7 +67,7 @@
     "tether:attached": 1
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "ff1ee93ae8759bb8352f0328ef8130200bc5fa5dbf6f44397724e4f15cfd9d3f",
+    "authoritativeHash": "762919bf8b1e1d9eb3bd4e738ce53708ad4b99a7afd5f2f6ba75007b1a2b7f8b",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
@@ -303,6 +303,8 @@
     "2026-12-20 0ca2ba8aba versus 603c7171c2 (c1667fc7). LIFE-65 salvage migration changes only meta.version (34 to 35) in each final snapshot. Trace counts unchanged. FX-37 enriches impact payloads.",
     "2026-12-21 lead re-record at 88fe18346a over f1cf0aa9df (39 src commits). d7a89c82 -> ff1ee93a. 20 deterministic repeats with reload at 600; straight run 2345d229.",
     "(cont.) The mover is PLAY-ONE-OPENER, which rewrote the Adventure opening this tape flies through, plus the v37 yard-retire save migration.",
-    "(cont.) Counts: tether:attached 2->1 (the deleted rescue rail's scripted pod), audio:cue 26->25, vfxCue 37->36, audioCue 8->7, caption 2->3, uiCue 2->3 (opener lines). Combat identical: 23 fires, 19 hits, 24 damage."
+    "(cont.) Counts: tether:attached 2->1 (the deleted rescue rail's scripted pod), audio:cue 26->25, vfxCue 37->36, audioCue 8->7, caption 2->3, uiCue 2->3 (opener lines). Combat identical: 23 fires, 19 hits, 24 damage.",
+    "2026-12-22 lead re-record: ff1ee93a -> 762919bf. The mover is a6843005c5 (announced world events physically stage), which re-recorded adv-47a in behaviour-lock and missed this file.",
+    "(cont.) Snapshot compare against af747d999c (it reproduces the prior hash): one new wreck (Cut Panels), and the Choir medical shuttle, its attendant and their payload at a different point; 153 of 157 entities move identically; every trace count identical."
   ]
 }
