@@ -791,6 +791,10 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
     where it is hosted, is the owner's to say.
 17. **The first breath shows one hand of three cards** and nothing else. The Bomb does 120, full strength out to 90 and nothing at
     130. The Picket, a new enemy, first appears in round 12.
+18. **Cellmates: two ships, one iron ball, one hull between them.** For two people at one screen, and for friends far away through
+    the store's own play-together streaming. It is the headline of the free update, two months after Swarm goes on sale, and
+    nobody starts it before then. After one evening with two people the question is "did you two laugh?"; a no deletes it.
+19. **The store page goes up in March 2027 at the latest,** before the free edition, because a page collects people while it waits.
 
 ### One decision that is the owner's
 

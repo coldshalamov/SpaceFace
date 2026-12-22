@@ -33,14 +33,15 @@ A milestone ends when a person answers its question, never when its rows are don
 |---|---|---|---|---|
 | 1 | **The first swing** | 1 to 9 | the owner plays rounds 1 to 3 of a packaged build for ten minutes and is asked one thing: did you want another go? | Change once: a hit breaks at 30 WU/s instead of 45, and loose wrecks within 60 WU climb on. Play again. If it is still no by 15 January, Telekinesis becomes the pitch and the haul stays as a perk of the Rope |
 | 2 | **Five strangers** | 10 to 19 | five people who have never seen it play the packaged build unhelped, one of them on a pad, and three start a second run without being asked | Two stopping at the same place outranks every row on the board |
-| 3 | **The free ten rounds** | 20 to 39 | the free edition and the store page are ready to submit (10 May 2027) | Move the festival, not the bar |
+| 3 | **The free ten rounds** | 20 to 39 | the store page is up (March 2027) and the free edition is ready to submit (10 May) | Move the festival, not the bar |
 | 4 | **Swarm on sale** | 40 to 59 | three rooms, thirty rounds, five bosses | |
 | 5 | **Adventure's first shift** | 60 to 89 | a new pilot plays one evening in the world and comes back the next day | |
 
 **Milestone 4 has two halves. 40 to 49 is in the box on the day it goes on sale. 50 to 59 is the first free update, about
 two months later.** The box is three rooms with their thirty rounds in good order, five bosses that each fight their own
 way, one of them with a Rope of its own that wants yours, the four starter hulls with a rule each, the main hand of cards, and everything the store and a stranger's computer
-need. The update is the second helping: a bend for every power, the other hulls' rules, the work ships, the Nightly.
+need. The update is the second helping: **Cellmates** (section 12), a bend for every power, the other hulls' rules, the work
+ships, the Nightly.
 A second wave of news sells a small game twice, and a smaller box that is finished beats a bigger one that is not. If the
 first half is late, nothing in the second half may be started.
 
@@ -324,8 +325,10 @@ Never: chrome-and-purple cyberpunk, rain-and-katakana wallpaper, cowboy hats, ca
 - The first picture on the store and the first three seconds of the trailer are a haul bursting. Real footage only.
 - **Swarm is sold first, alone.** The director's advice is $9.99. The page says nothing about Adventure until Adventure
   is worth an evening. The combined game later is where the owner's $40 bar belongs.
-- Dates: register for the June 2027 festival (14 to 21 June) by 25 April; store page and free edition in by 10 May; go or
-  no-go on 7 June; Swarm on sale in September. The free edition is never called a demo in player-facing words.
+- **The store page goes up first, in March 2027 at the latest,** as soon as five strangers have said yes and its pictures are
+  real. It waits for no other edition. Every week it is up, people can ask to be told when the game is out.
+- Dates: register for the June 2027 festival (14 to 21 June) by 25 April; the free edition in by 10 May; go or no-go on
+  7 June; Swarm on sale in September. The free edition is never called a demo in player-facing words.
 - The store account has waiting periods nothing can shorten. It is the owner's to open.
 - **The link.** The game already runs in a browser, and no plan used that. A small free edition anyone can play from a link,
   Foundry only, is the cheapest way for a stranger to try the haul. Every charge sheet can be sent as a link: "Beat my
@@ -345,7 +348,12 @@ recorded sounds; one short real record; an actor for Kiln.
 | the free edition | rooms two and three, bosses after round 10, the round shuffle, four new enemy kinds, the Nightly |
 | nobody asked for it | sheets, banks of lines and reviews beyond this one |
 
-Two pilots on one Rope is the obvious sequel. It is written here so nobody loses it and nobody starts it.
+**Cellmates is the headline of the free update.** Two ships, two Ropes, one iron ball between them, one hull and one
+sentence. "Two ships. One sentence." A second pad joins at the Swarm door. One lets go and the haul whips round the other.
+Local only, one screen; friends far away use the store's play-together streaming, so there is no net code. The second ship
+is an ally flown by a pad, never a second player: about 3,600 places in the simulation mean one pilot. Its jobs are written,
+at 50 to 52, so nobody loses it and nobody starts it before the box is finished. It is judged by one evening with two
+people: did you two laugh? If not, it is deleted.
 
 ## 13. Corrections to older words
 

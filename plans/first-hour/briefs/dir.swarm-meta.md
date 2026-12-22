@@ -258,11 +258,11 @@ sends `[threatId]`, and every other dare sends `[]`.
 | Dare | the `any`- or Foundry-eligible dare at index `d % eligible.length`, excluding `mule_thirty` |
 | The three draws | `h`, `g` and `d` are three different byte slices of `dailySeedForDateKey(dateKey)`: bits 0–7, 8–15 and 16–23. |
 | Pools | `swarmTerms` uses the fresh pools from Part B, with no stock, no start card and no room rule. |
-| Board line, exact shape | `<initials> · Round <highest round entered> · <hull name> · <build name> · <Dare kept \| Dare broken \| Dare not finished> · <best moment line>`. The build name comes from `buildNameFor`. The best moment comes from `runOverBestMomentLine`. A part that is missing is dropped along with its separator. |
+| Board line, exact shape | `<initials> · Round <highest round entered> · <the sentence, "412 YEARS"> · <hull name> · <build name> · <Dare kept \| Dare broken \| Dare not finished> · <best moment line>`. The build name comes from `buildNameFor`. The best moment comes from `runOverBestMomentLine`. A part that is missing is dropped along with its separator. |
 | Board order | By highest round entered, then by the earlier finish. The board is this machine's runs only. A friend is raced through the existing ghost and share code, which already carry the date (`d`). |
 | Opening | Zero Scrap and the free opening gun, like every Swarm run. Today `begin` refuses the zero-Scrap opening when a date key is set; PLAY-NIGHTLY lifts that for the Nightly. |
 | Saved shape | The board reads `buildName`, `bestMoment`, `dareKept` and `dareBroken` off the history row. History rows are copied whole by `migrateProfile` in `src/systems/survivalRecords.js`, so no migration is needed; an older row without them prints a shorter line. |
-| The board must never show | a rank number or position, points or score, a percentile, a streak, days played, a countdown or "time left", a missed-day mark, Scrap, a reward or bonus amount, the seed number, or any unit inside the line. |
+| The board must never show | a rank number or position, points or score as a number (the score is always the sentence, in years: PLAY-SCORE-IN-YEARS), a percentile, a streak, days played, a countdown or "time left", a missed-day mark, Scrap, a reward or bonus amount, the seed number, or any unit inside the line. |
 | Pay | Nothing. A kept Nightly dare stamps its mark like any dare. The 150 cr daily bonus and the weekly bounty are deleted. |
 | Share | The share code keeps its `d` key. The door rebuilds tonight's terms from the date, so the code carries no terms. |
 
