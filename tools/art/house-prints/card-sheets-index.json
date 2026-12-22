@@ -1,0 +1,98 @@
+{
+ "cards-01": [
+  "gunner_plus_shot",
+  "gunner_bounce",
+  "gunner_pierce",
+  "gunner_flame",
+  "gunner_rapid_fire",
+  "gunner_steady_hands"
+ ],
+ "cards-02": [
+  "gunner_hollow_point",
+  "gunner_drum",
+  "gunner_spin_up",
+  "gunner_execution",
+  "chain_reactor",
+  "overclock"
+ ],
+ "cards-03": [
+  "bruiser_knockback",
+  "bruiser_stagger",
+  "bruiser_cue_sight",
+  "bruiser_billiards",
+  "bruiser_pass_it_on",
+  "bruiser_wall_splat"
+ ],
+ "cards-04": [
+  "bruiser_newtons_cradle",
+  "bruiser_heavy_slugs",
+  "evolution_wrecking_ball",
+  "evolution_pile_driver",
+  "evolution_freight_train",
+  "evolution_orbital_saw"
+ ],
+ "cards-05": [
+  "rigger_long_reel_rank",
+  "rigger_quick_latch",
+  "rigger_hummingbird",
+  "rigger_crane",
+  "conjurer_strong_mind",
+  "conjurer_wide_mind_rank"
+ ],
+ "cards-06": [
+  "conjurer_cold_grip",
+  "conjurer_quick_cast",
+  "conjurer_wide_bore",
+  "conjurer_implode",
+  "conjurer_heavy_shove",
+  "conjurer_vortex"
+ ],
+ "cards-07": [
+  "conjurer_shove_wave",
+  "conjurer_echo",
+  "conjurer_combo",
+  "conjurer_plow_scoop",
+  "conjurer_plow_sluice",
+  "conjurer_avalanche"
+ ],
+ "cards-08": [
+  "juggernaut_plating",
+  "juggernaut_shield",
+  "juggernaut_ram_plate",
+  "juggernaut_ballast",
+  "juggernaut_thick_skin",
+  "juggernaut_snowplough"
+ ],
+ "cards-09": [
+  "juggernaut_run_up",
+  "juggernaut_shoulder_check",
+  "juggernaut_last_stand",
+  "juggernaut_dozer_blade",
+  "juggernaut_juggernaut",
+  "evolution_meteor_shower"
+ ],
+ "cards-10": [
+  "ghost_cloak",
+  "ghost_cold_drift",
+  "ghost_ambush",
+  "ghost_deep_shroud",
+  "ghost_vanish",
+  "ghost_phantom"
+ ],
+ "cards-11": [
+  "legendary_domino",
+  "legendary_graviton_heart",
+  "legendary_volatile_hulls",
+  "legendary_bumper_walls",
+  "legendary_second_sun",
+  "legendary_chain_feeder"
+ ],
+ "cards-12": [
+  "legendary_echo",
+  "evolution_black_hole",
+  "ph_trade",
+  "ph_mine",
+  "ph_build",
+  "ph_bend"
+ ]
+}

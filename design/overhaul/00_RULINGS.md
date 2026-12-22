@@ -785,7 +785,7 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
     FX-ROPE-THIN-AGAIN undoes it.
 14. **Nothing in a room stands as high as the lens.** The closer camera of call 5 would have sat inside the Foundry's crane and
     column tops. They come down; the camera does not go back up.
-15. **The first two milestones were cut from 103 jobs to about 65.** A job stays there only if the owner, or a stranger in their
+15. **The first two milestones were cut hard:** about forty open jobs for the first swing, under fifty for five strangers. A job stays there only if the owner, or a stranger in their
     first ten minutes, would meet it. The rest keep their place further down.
 16. **A free edition you play from a link, and "Beat my sentence".** Built after five strangers have said yes. Going public, and
     where it is hosted, is the owner's to say.
@@ -794,7 +794,7 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
 18. **Cellmates: two ships, one iron ball, one hull between them.** For two people at one screen, and for friends far away through
     the store's own play-together streaming. It is the headline of the free update, two months after Swarm goes on sale, and
     nobody starts it before then. After one evening with two people the question is "did you two laugh?"; a no deletes it.
-19. **The store page goes up in March 2027 at the latest,** before the free edition, because a page collects people while it waits.
+19. **The store page goes up by 15 March 2027 at the latest,** before the free edition, because a page collects people while it waits.
 20. **Short clips go out every week from the first week the haul looks right.** The owner posts them, or says no. Nothing in the
     game waits for it, but it is the only way anybody hears of the game before June.
 21. **The free edition is public a month before the June festival,** not saved for it. On 7 June the sale is confirmed for September
@@ -810,6 +810,21 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
     it by 15 August. This narrows call 11.
 27. **Before Swarm is sold, somebody flies all of it,** and three people take it home for two evenings. If two of them do not start
     it again by themselves, the sale moves a month.
+28. **The painted rooms and the poster cards are the house look.** Everything outside the fight is a painted place with stencil
+    letters on bare steel, and every card is a printed gig poster. The older plan to draw card pictures as line diagrams and
+    legendary emblems is dropped. All of these pictures are made by a painting tool and the store page says so.
+29. **The picture a player saves is a gig poster of their crimes:** the sentence in huge letters, their real ship in four inks. It
+    has no figures table and no card list. It is made to be sent.
+30. **Nothing celebrates a miss.** A haul let go that hits nothing gets no word, no big sound and no slow beat. A gun kill is
+    quieter than a haul kill.
+31. **One line of bail explains why anybody is in the Pit:** Kiln holds your bail money, and thirty rounds gets it back. "Deposit"
+    keeps its place in the words.
+32. **The ball over the Foundry is made of the ships you lost.** After the owner's yes. It weighs the same for everybody.
+33. **A big haul swings on a longer Rope,** from nine ships up, and the camera gives it room.
+34. **Only the boss gets a slow last moment.** The slow beat at the end of every round is cut, and so is the popup that asked
+    about a dare before every launch: dares are taken from More.
+35. **Two build names change:** a Rope build is a Tow Truck and a hull build is a Battering Ram, because in this game everybody has
+    a wrecking ball.
 
 ### One decision that is the owner's
 

@@ -73,7 +73,7 @@ Never: thanks, congratulations, "successfully", "Select a…", "Mission complete
 | the haul | combo, chain, flail, core, member | the lump of dead ships on your Rope |
 | LITTERING, LARCENY, PIRACY, ACT OF GOD | HANDFUL, ARMFUL, PILE-UP, LAST CALL | a haul of 3, 5, 8, 12 |
 | years, your sentence | score, points (in Swarm) | what a run was worth: "412 YEARS" |
-| the deposit | papers, entry fee | Kiln's stake: thirty rounds gets it back |
+| the deposit | papers, entry fee | your bail money. Kiln holds it. Thirty rounds gets it back |
 | the free ten rounds | demo | the free edition |
 | round | wave | one Swarm fight |
 | Scrap | funds, credits (in Swarm) | Swarm's money, gone at Run Over |

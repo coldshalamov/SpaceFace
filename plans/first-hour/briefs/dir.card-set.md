@@ -46,9 +46,9 @@ today); the build map bans capitals for shouting, and a stencilled banner is a s
 ## Part B · The cards (36 in the Swarm hand)
 
 Columns: **Ranks** is the cap. **Lines** are rank 1 / rank 2 / rank 3 exactly as the card prints them. **Last rank
-adds** is what the pilot can do or see. **Picture** is the card art: a 240x88 SVG schematic in `pilotCardArt.js`
-built from its `SHIP()` (the pilot, `#f6f4ee`) and `ENEMY()` (outlined hulls) helpers, the effect in `var(--pc)`, one
-stencil cut (a 2 px gap in the main stroke) per picture, no glow filters, no decorative rings. **Best in** is the build
+adds** is what the pilot can do or see. **Picture** is what the card's poster shows. Every
+card is a printed poster now, in the one ink of its branch (`tools/art/house-prints/README.md`; `src/ui/pilotCardPosters.js`
+hangs it), so read "Existing art" as "its poster hangs already" and draw no diagrams. **Best in** is the build
 in Part E that wants it most.
 
 ### B1. Guns
@@ -56,9 +56,9 @@ in Part E that wants it most.
 | Card | id | Ranks | Lines | Last rank adds | Picture | Best in |
 |---|---|---|---|---|---|---|
 | +1 Shot | `gunner_plus_shot` | 3 | Two bolts fly side by side. / Three bolts fly side by side. / Four bolts across your nose, and one off each wing. | **Broadside**: every volley adds one bolt from each wing at 75 degrees off the aim, full damage, no extra heat. The four nose bolts stay parallel (never a fan, as built). | Four parallel amber dashes off the nose, one more leaving each wingtip sideways. | Gunline |
-| Bounce | `gunner_bounce` | 3 | Your shots come back off rock and walls. / Your shots come back twice. / Three bounces, and each one turns toward the nearest ship. | After each bounce a bolt steers up to 35 degrees at the nearest hostile in a 50-degree cone (`mod_smart_bank`). | A bolt zig-zags off two riveted wall plates and hooks into a ship on the third leg. | Kite |
-| Pierce | `gunner_pierce` | 3 | Your shots go through a ship. / Your shots go through two ships. / Your shots go through three ships and burst in the fourth. | The ship that stops the bolt takes a blast: radius 70, 20 damage, credited to the pilot. | One bolt punches three ship outlines in a row and bursts in a fourth. | Kite |
-| Flame | `gunner_flame` | 3 | Your shots set ships alight. / Burning ships light whatever they touch. / Burning ships drag a trail of fire that lights what crosses it. | Built today (`FLAME_RANK.trailRank` 3 in `statuses.js`). | A ship trailing a ribbon of spray-orange fire; a second ship catching as it crosses. | Kite |
+| Bounce | `gunner_bounce` | 3 | Your shots come back off rock and walls. / Your shots come back twice. / Three bounces, and each one turns toward the nearest ship. | After each bounce a bolt steers up to 35 degrees at the nearest hostile in a 50-degree cone (`mod_smart_bank`). | A bolt zig-zags off two riveted wall plates and hooks into a ship on the third leg. | Tow Truck |
+| Pierce | `gunner_pierce` | 3 | Your shots go through a ship. / Your shots go through two ships. / Your shots go through three ships and burst in the fourth. | The ship that stops the bolt takes a blast: radius 70, 20 damage, credited to the pilot. | One bolt punches three ship outlines in a row and bursts in a fourth. | Tow Truck |
+| Flame | `gunner_flame` | 3 | Your shots set ships alight. / Burning ships light whatever they touch. / Burning ships drag a trail of fire that lights what crosses it. | Built today (`FLAME_RANK.trailRank` 3 in `statuses.js`). | A ship trailing a ribbon of spray-orange fire; a second ship catching as it crosses. | Tow Truck |
 | Rapid Fire | `gunner_rapid_fire` | 3 | Your guns fire faster. / Every kill opens your guns' throttle for a moment. / Hold the trigger and your guns keep winding faster. | Every gun winds up while the trigger is held, to 1.8 times its rate at 2 s held (Spin-Up's ramp, all gun families). | A barrel with three heat bands climbing amber to white, streaked bolts leaving it. | Gunline |
 | Knockback | `bruiser_knockback` | 3 | Your shots shove what they hit. / Your shots shove ships across the room. / A ship you knock flying knocks the next one flying. | Pass It On folded in: the first body a knocked ship hits takes the full kick. | Bolt hits ship one; chevrons carry it into ship two, which leaves with its own chevrons. | Minefield |
 | Chain Reactor | `chain_reactor` | 1, wild slot only | Every kill blasts the nearest ship, up to four in a row. | Built today (`swarmElites.js`, range 520, 40 damage, depth 4). | Four ship outlines linked by a zig-zag fuse, a stencil starburst on each. | Gunline |
@@ -80,10 +80,10 @@ in Part E that wants it most.
 |---|---|---|---|---|---|---|
 | Long Reel | `rigger_long_reel_rank` | 3 | Your Rope reaches farther. / Your Rope reaches farther again. / At full reach, your Rope snaps a light ship to your nose. | **Yank**: latching a ship no heavier than the pilot at 90% or more of full reach hauls it to 60 WU off the nose in 0.3 s, still on the Rope. | A Rope at full stretch kinked like a whip-crack, a small ship snapping toward the nose. | Puppeteer |
 | Quick Latch | `rigger_quick_latch` | tier 1 | Up close, your Rope grabs the instant you press. | Built today. | A Rope hook closing on a ship one hull-length away, a lightning tick beside it. | Puppeteer |
-| Hummingbird | `rigger_hummingbird` | tier 2 | Circling on your Rope, your ship flies and fires faster. | Built today. | The ship circling a rock on a taut Rope, speed lines and a bolt stream off its nose. | Kite |
-| Crane | `rigger_crane` | tier 2 | Anything on your Rope lands like something much heavier. | Built today. | Existing art. | Wrecking Ball |
-| Cheese Wire | `rigger_cheese_wire` (new) | tier 3 | Your Rope cuts: any ship it sweeps across takes the hit. | The taut Rope hurts what it crosses, as the Monofilament Sweep head does. | A taut Rope slicing diagonally through two ships, each split by a bright cut line. | Kite |
-| Lasso | `rigger_lasso` (new) | capstone | Swing a full circle and every ship inside it is yanked in. | After one full turn of swing on a taut Rope, every hostile within the Rope's length of the pilot (up to 8) is hauled into the held body. Once per 4 s. | The Rope drawn as one closed loop, five ships dragged in to the knot at its end. | Wrecking Ball |
+| Hummingbird | `rigger_hummingbird` | tier 2 | Circling on your Rope, your ship flies and fires faster. | Built today. | The ship circling a rock on a taut Rope, speed lines and a bolt stream off its nose. | Tow Truck |
+| Crane | `rigger_crane` | tier 2 | Anything on your Rope lands like something much heavier. | Built today. | Existing art. | Battering Ram |
+| Cheese Wire | `rigger_cheese_wire` (new) | tier 3 | Your Rope cuts: any ship it sweeps across takes the hit. | The taut Rope hurts what it crosses, as the Monofilament Sweep head does. | A taut Rope slicing diagonally through two ships, each split by a bright cut line. | Tow Truck |
+| Lasso | `rigger_lasso` (new) | capstone | Swing a full circle and every ship inside it is yanked in. | After one full turn of swing on a taut Rope, every hostile within the Rope's length of the pilot (up to 8) is hauled into the held body. Once per 4 s. | The Rope drawn as one closed loop, five ships dragged in to the knot at its end. | Battering Ram |
 
 ### B4. Powers and the mind (branch `conjurer`)
 
@@ -107,13 +107,13 @@ The four power cards are new ranked cards, family `power`. Ranks 1 and 2 fold Qu
 
 | Card | id | Ranks | Lines | Last rank adds | Picture | Best in |
 |---|---|---|---|---|---|---|
-| Plating | `juggernaut_plating` | 3 | Bolt-on plate: more hits to break you, harder to push. / More plate, and four quiet seconds grow your armour back. / Your bow is plate now: ramming at speed costs you nothing. | Folds Ballast (rank 1 to 3: mass x1.1, x1.2, x1.3), Thick Skin (rank 2) and Ram Plate (rank 3: no collision damage on bow contacts within 60 degrees of the nose, at any speed). | A hull side-on with three riveted plates stacked, the bow capped in a stencilled wedge. | Wrecking Ball |
+| Plating | `juggernaut_plating` | 3 | Bolt-on plate: more hits to break you, harder to push. / More plate, and four quiet seconds grow your armour back. / Your bow is plate now: ramming at speed costs you nothing. | Folds Ballast (rank 1 to 3: mass x1.1, x1.2, x1.3), Thick Skin (rank 2) and Ram Plate (rank 3: no collision damage on bow contacts within 60 degrees of the nose, at any speed). | A hull side-on with three riveted plates stacked, the bow capped in a stencilled wedge. | Battering Ram |
 | Shield | `juggernaut_shield` | 3 | A shield takes the first hits. / A thicker shield. / When your shield breaks, it bursts and throws the room back. | On the tick the shield reaches 0: a radial shove from the pilot, radius 220, Shove's base force, once per refill. | A shield plate shattering outward like a cracked visor, chevrons throwing ships back. | Gunline |
-| Snowplow | `juggernaut_snowplough` | tier 2 | Ram a ship your size or smaller at speed and it dies. | Built today. | A bow driving through a ship, its pieces spraying forward. | Wrecking Ball |
-| Shoulder Check | `juggernaut_shoulder_check` | tier 2 | Boost into a ship and you knock it across the room. | Built today. | The ship mid-boost, shoulder chevrons, a ship flung off its flank. | Wrecking Ball |
+| Snowplow | `juggernaut_snowplough` | tier 2 | Ram a ship your size or smaller at speed and it dies. | Built today. | A bow driving through a ship, its pieces spraying forward. | Battering Ram |
+| Shoulder Check | `juggernaut_shoulder_check` | tier 2 | Boost into a ship and you knock it across the room. | Built today. | The ship mid-boost, shoulder chevrons, a ship flung off its flank. | Battering Ram |
 | Last Stand | `juggernaut_last_stand` | tier 3 | Nearly broken, every kill and ram patches your hull. | Below 15% hull, each pilot kill repairs 10 hull (rams keep repairing as today). | A cracked hull with one fresh riveted patch, a wreck beside it. | Gunline |
-| Dozer Blade | `juggernaut_dozer_blade` | tier 3 | Boosting, your Plow wedge rides your bow by itself. | Built today. | The ship boosting with the Plow wedge locked on its bow, rock piling ahead. | Wrecking Ball |
-| Juggernaut | `juggernaut_juggernaut` | capstone | At speed, nothing you hit hurts you, and it hurts them more. | Built today. | Existing art. | Wrecking Ball |
+| Dozer Blade | `juggernaut_dozer_blade` | tier 3 | Boosting, your Plow wedge rides your bow by itself. | Built today. | The ship boosting with the Plow wedge locked on its bow, rock piling ahead. | Battering Ram |
+| Juggernaut | `juggernaut_juggernaut` | capstone | At speed, nothing you hit hurts you, and it hurts them more. | Built today. | Existing art. | Battering Ram |
 
 ### B6. Leaving the Swarm hand
 
@@ -164,32 +164,32 @@ Pairs leaving today's table: Strong Mind + Wide Mind and Plating + Shield (both 
 
 Legendaries change the room for the run. They are dealt in the wild slot from the round-6 break, and forced in the
 round-5 boss hand (built today). Each carries a Kiln line for the moment it is taken (CONTENT-KILN-LINE-BANK places them).
-Emblems are painted alpha WebPs at 48 and 96 px in `assets/ui/generated/legendary-x3/`, matching the six already there.
+Their pictures are posters in tangerine, like the rest. The Emblem column is only the subject.
 
 | Name | id | Status | Card line | The room | Kiln, on the pick | Emblem | Wanted by |
 |---|---|---|---|---|---|---|---|
 | Domino | `domino` | keep | Every kill shoves the ships around it outward. | Built. | Knock-on effects. My favourite kind. | exists | Minefield |
 | Graviton Heart | `graviton_heart` | keep | A slow well follows your ship and drags the room in. | Built. | Everything comes to you now. Lucky you. | exists | Minefield |
 | Volatile Hulls | `volatile_hulls` | keep | Anything you throw or swing blows up on its first hit. | Built. | Anything you throw, I'm not insuring. | exists | Puppeteer |
-| Bumper Walls | `bumper_walls` | keep | Rocks and cover kick the pack back like a pinball table. | Built. | The walls have opinions now. | exists | Kite |
+| Bumper Walls | `bumper_walls` | keep | Rocks and cover kick the pack back like a pinball table. | Built. | The walls have opinions now. | exists | Tow Truck |
 | Second Sun | `second_sun` | keep | Every kill sets fire to whatever stood next to it. | Built. | Two suns. Shade's extra. | new: a second sun, a stencil disc low over a riveted horizon | Gunline |
 | Drumfire | `echo` (renamed) | redesign | Every fifth volley fires all the way round your ship. | Every fifth player volley adds a ring of 12 bolts evenly round the ship, each with the gun's traits, no heat. Replaces Echo's double and Drum. | Every fifth one's on the house. | existing (repaint later) | Gunline |
 | Hot Streak | `chain_feeder` (renamed) | redesign | Hold a chain of ten and your shots go through everything. | While the kill chain is 10 or more, player bolts pierce without limit and burn white; it ends when the chain breaks. Replaces +1% per chain point. | Ten in a row. I'm watching. | existing (repaint later) | Gunline |
-| Freight Drop | `freight_drop` (new) | new | Crates of heavy freight keep dropping into the fight. | Every 8 s of an active round, one crate lands 300 to 500 WU from the pilot inside the room (`state.rng`): mass 3 times the pilot's hull, hull 200, Rope-able and throwable; at most 4 alive; a 0.6 s shadow grows before it lands. | Freight's coming in. Heavy, too. | a stencilled crate under a hook, falling | Wrecking Ball |
+| Freight Drop | `freight_drop` (new) | new | Crates of heavy freight keep dropping into the fight. | Every 8 s of an active round, one crate lands 300 to 500 WU from the pilot inside the room (`state.rng`): mass 3 times the pilot's hull, hull 200, Rope-able and throwable; at most 4 alive; a 0.6 s shadow grows before it lands. | Freight's coming in. Heavy, too. | a stencilled crate under a hook, falling | Battering Ram |
 | Static | `static` (new) | new | Ships packed close share every hit you land. | A pilot hit on a ship arcs half its damage to every hostile within 60 WU of it: one hop, no chain, a white arc drawn. | Crowded hulls. They'll share. | three hulls joined by a forked spark | Minefield |
-| Slipstream | `slipstream` (new) | new | Your wake spins out any ship that crosses it. | The pilot's last 1.5 s of path (15 points, one per 6 ticks) is live; a hostile within 18 WU of a point loses its helm for 1 s and takes a 15 WU/s sideways kick, once per ship per 2 s. | You leave a mess. Good. | a ship's wake drawn as a sprayed spiral | Kite |
+| Slipstream | `slipstream` (new) | new | Your wake spins out any ship that crosses it. | The pilot's last 1.5 s of path (15 points, one per 6 ticks) is live; a hostile within 18 WU of a point loses its helm for 1 s and takes a 15 WU/s sideways kick, once per ship per 2 s. | You leave a mess. Good. | a ship's wake drawn as a sprayed spiral | Tow Truck |
 | Mutiny | `mutiny` (new) | new | Ships you throw get up fighting on your side. | A hostile thrown by telekinesis, or let go off the Rope above 200 WU/s, that survives its first impact fights for the pilot for 8 s, then its hull fails (credited). | Cheaper crew than you, frankly. | a hull with its gun turned back on a second hull | Puppeteer |
-| Deposit | `kiln_deposit` (new) | new | The first time your hull breaks, Kiln pays for a new one. | Once per run a lethal hit leaves the pilot at half hull instead; a 60 ms hero beat, then a radial shove (radius 220) clears space. Kiln on use: "That's coming out of your deposit." | Insurance. I'd rather not pay out. | a cracked hull with a stamped receipt | Wrecking Ball |
+| Deposit | `kiln_deposit` (new) | new | The first time your hull breaks, Kiln pays for a new one. | Once per run a lethal hit leaves the pilot at half hull instead; a 60 ms hero beat, then a radial shove (radius 220) clears space. Kiln on use: "That's coming out of your deposit." | Insurance. I'd rather not pay out. | a cracked hull with a stamped receipt | Battering Ram |
 
 **Evolutions.** An evolution opens when both branches hold 4 points and the pilot holds 8 (built today). Six are dealt
-in Swarm. Each is the pair it grows from, finished. The Wrecking Ball *build* ends in Freight Train (Rope + Ramming);
-the Wrecking Ball *evolution* (Rope + Knockback) is the finish for a pilot who mixes the Wrecking Ball and Minefield builds.
+in Swarm. Each is the pair it grows from, finished. The Battering Ram *build* ends in Freight Train (Rope + Ramming);
+the Wrecking Ball *evolution* (Rope + Knockback) is the finish for a pilot who mixes the Battering Ram and Minefield builds.
 
 | Name | id | Branches | Card line | What it does | Build-play blurb (`pilotCards.js` BUILD_PLAY) | Picture | Build |
 |---|---|---|---|---|---|---|---|
-| Freight Train | `evolution_freight_train` | Rope + Ramming | Whatever you tow smashes like a ram. | Built: a towed body kills any ship no heavier than the pilot. | Tow a wreck through their flank. | Existing art. | Wrecking Ball |
-| Wrecking Ball | `evolution_wrecking_ball` | Rope + Knockback | Anything you knock or throw flying keeps killing. | Built. | Throw one ship through a pack. | Existing art. | Wrecking Ball, Minefield (cross) |
-| Orbital Saw | `evolution_orbital_saw` | Guns + Rope | On the Rope, your shots go through every ship in their path. | Built. | Swing wide. Fire down the Rope. | Existing art. | Kite |
+| Freight Train | `evolution_freight_train` | Rope + Ramming | Whatever you tow smashes like a ram. | Built: a towed body kills any ship no heavier than the pilot. | Tow a wreck through their flank. | Existing art. | Battering Ram |
+| Wrecking Ball | `evolution_wrecking_ball` | Rope + Knockback | Anything you knock or throw flying keeps killing. | Built. | Throw one ship through a pack. | Existing art. | Battering Ram, Minefield (cross) |
+| Orbital Saw | `evolution_orbital_saw` | Guns + Rope | On the Rope, your shots go through every ship in their path. | Built. | Swing wide. Fire down the Rope. | Existing art. | Tow Truck |
 | Turncoat | `evolution_turncoat` (new) | Powers + Rope | A ship on your Rope or in your grip shoots its friends. | A hostile latched by the pilot's Rope or held in a telekinesis box fights for the pilot until 0.5 s after it is let go: it fires at the nearest other hostile at its own rate, and its kills are the pilot's. | Rope a gunship. Point it at its friends. | A roped ship, its muzzle flash aimed back at two hulls behind it. | Puppeteer |
 | Black Hole | `evolution_black_hole` | Powers + Knockback (was Powers + Stealth) | A Bomb inside your Pull leaves a hole that eats the pack. | When a pilot Bomb goes off inside a live pilot Pull, the Pull becomes a hole for 3 s: its pull three times as strong, and any hostile within 40 WU of the centre dies, credited. Replaces the cloak-well effect in both doors (Adventure saves that hold it keep it). | Bomb your own Pull. Watch the pack go. | A Pull spiral collapsing to a black disc, hulls falling in. | Minefield |
 | Hedgehog | `evolution_hedgehog` (new) | Guns + Ramming | Anything that hits you gets every barrel back. | When a hostile's shot or ram damages the pilot, every gun fires one free full volley at it; at most once per 0.4 s. | Stand still. Let them shoot first. | The ship with barrels bristling all round, bolts leaving toward three attackers. | Gunline |
@@ -209,20 +209,20 @@ point, tier 3 at 3, the capstone at 5. Legendaries are wanted, never needed.
 
 | Build | The fantasy | Picks 1 to 8 | 9 | Then | Pairs it makes | Legendaries |
 |---|---|---|---|---|---|---|
-| **Wrecking Ball** | Rope the biggest thing in the room and swing it through the pack. | Long Reel, Plating, Crane, Plating, Snowplow, Long Reel, Plating, Long Reel | Freight Train | Quick Latch, Lasso, Dozer Blade, Juggernaut, Shoulder Check | Heavy Lift (2), Haymaker (3) | Freight Drop, Volatile Hulls, Deposit |
+| **Battering Ram** | Rope the biggest thing in the room and swing it through the pack. | Long Reel, Plating, Crane, Plating, Snowplow, Long Reel, Plating, Long Reel | Freight Train | Quick Latch, Lasso, Dozer Blade, Juggernaut, Shoulder Check | Heavy Lift (2), Haymaker (3) | Freight Drop, Volatile Hulls, Deposit |
 | **Gunline** | Stand in the middle and fill the room with bolts. | +1 Shot, Shield, +1 Shot, Rapid Fire, Shield, +1 Shot, Shield, Last Stand | Hedgehog | Rapid Fire, Rapid Fire, Gold Thread, Execution; Chain Reactor whenever it shows | Return Fire (2), Hailstorm (11) | Drumfire, Hot Streak, Second Sun |
 | **Puppeteer** | Grab their ships and make them fight each other. | Long Reel, Strong Mind, Quick Latch, Cold Grip, Wide Mind, Long Reel, Strong Mind, Long Reel | Turncoat | Wide Mind, Strong Mind, Landslide | Flail (2), Hogtie (4) | Mutiny, Volatile Hulls, Freight Drop |
 | **Minefield** | Lay the room out as a trap, then knock them into it. | the first hand's Mind card, Bomb, Knockback, Pull, Billiards, Knockback, Pin, Wall Splat | Black Hole | Shove, Combo, Aftershock, Stagger, Newton's Cradle | Strike (3, with Strong Mind), Dinner Bell (4), Booby Trap (7), Nail Gun (10) | Graviton Heart, Static, Domino |
-| **Kite** | Rope a rock, whip round it flat out and hose the pack from the circle. | Long Reel, Bounce, Hummingbird, Bounce, Pierce, Quick Latch, Flame, Cheese Wire | Orbital Saw | Bounce, Pierce, Flame | Pinball (5), Fuse (7), Burn Through (11) | Slipstream, Bumper Walls, Hot Streak |
+| **Tow Truck** | Rope a rock, whip round it flat out and hose the pack from the circle. | Long Reel, Bounce, Hummingbird, Bounce, Pierce, Quick Latch, Flame, Cheese Wire | Orbital Saw | Bounce, Pierce, Flame | Pinball (5), Fuse (7), Burn Through (11) | Slipstream, Bumper Walls, Hot Streak |
 
 **The test.** Every card in Part B names its build in "Best in"; all 36 appear in that build's row above (Chain
 Reactor as the Gunline's wild pick). No card fails the test, so none is deleted beyond B6.
 
 **The Run Over names the build.** `pickBuildName` (`swarmRanks.js`) answers with one of the five: the evolution held
-first (Freight Train, Wrecking Ball and Pile Driver: Wrecking Ball; Hedgehog: Gunline; Turncoat: Puppeteer; Black Hole: Minefield;
-Orbital Saw: Kite); otherwise by the top two ranked families. Singles: gun Gunline, line Kite, mind Puppeteer, power
-Minefield, body Wrecking Ball. Pairs: gun+line Kite, gun+mind Puppeteer, gun+power Minefield, gun+body Gunline,
-line+mind Puppeteer, line+power Minefield, line+body Wrecking Ball, mind+power Minefield, mind+body Puppeteer,
+first (Freight Train, Wrecking Ball and Pile Driver: Battering Ram; Hedgehog: Gunline; Turncoat: Puppeteer; Black Hole: Minefield;
+Orbital Saw: Tow Truck); otherwise by the top two ranked families. Singles: gun Gunline, line Tow Truck, mind Puppeteer, power
+Minefield, body Battering Ram. Pairs: gun+line Tow Truck, gun+mind Puppeteer, gun+power Minefield, gun+body Gunline,
+line+mind Puppeteer, line+power Minefield, line+body Battering Ram, mind+power Minefield, mind+body Puppeteer,
 power+body Minefield. No ranked card: Bare Hull.
 
 ---
@@ -256,7 +256,7 @@ LEGEND-SLIP-MUTINY, BOLT-TINTS after LEGEND-REWORK and GOLD-THREAD.
 | CONTENT-PAIR-PIERCE / -VOLLEY / -KNOCK / -ROPE / -GRIP / -POWERS | the 16 pairs, three or fewer a row |
 | CONTENT-LEGEND-REWORK / -FREIGHT-STATIC / -SLIP-MUTINY / -DEPOSIT | Drumfire, Hot Streak and the five new legendaries |
 | CONTENT-EVO-TURNCOAT / -HEDGEHOG / -RESHAPE | Turncoat, Hedgehog, Black Hole, Meteor Shower and Pile Driver out, Rope blurbs |
-| FX-CARDSET-ART-NEW / -REDRAW, FX-LEGEND-EMBLEMS | card pictures and the six missing emblems |
+| FX-CARDSET-ART-NEW | a printed poster for every new card and legendary |
 | FX-CARDSET-FUSE-SPARK | the Fuse spark running down the Rope |
 | FX-CARDSET-LEGEND-TELLS | freight shadow and Static arcs |
 | FX-CARDSET-BOLT-TINTS | Gold Thread's gold trail and Hot Streak's white-hot bolts |

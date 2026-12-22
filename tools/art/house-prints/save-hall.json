@@ -1,0 +1,21 @@
+{
+ "refs": [
+  "title-hangar.png",
+  "run-over.png"
+ ],
+ "style": "House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint, crisp painterly linework, honest heavy machinery, blue-black steel lit by amber sodium lamps with rare small cyan lights. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, lens flare, bloom haze, steam, fantasy, valves. Ignore and do not reproduce any words, buttons, panels, logo or face mark visible in the references.",
+ "jobs": [
+  {
+   "id": "save-hall",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS image for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another part of the same building. PLACE: a very wide, tall, quiet hangar interior seen square-on. The far wall is broad dark blue-black steel plates with two horizontal conduit runs near the top, low contrast and empty, because text goes there on the LEFT half. On the RIGHT, centred at x=73%, one hanging caged work lamp throws a warm amber cone of light down onto a round, low, riveted steel turntable plinth with a toothed gear rim, standing on the floor at about y=56%; the plinth is EMPTY, seen at a shallow angle. The bottom 35% is a plain dark wet steel floor falling into shadow with no objects. No ship, no people."
+  },
+  {
+   "id": "save-bay-open",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS image for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another part of the same building. SUBJECT: Seen perfectly square-on and flat like an elevation drawing, filling the frame edge to edge: ONE small-ship garage bay. A thick riveted dark steel door frame runs round all four edges of the picture (about 7% thick), a yellow and black hazard sill along the bottom edge, toothed rack gears set in the left and right jambs. The door is rolled UP: inside is a shallow empty bay, dark blue-black back wall, wet steel floor, two caged vertical AMBER lamps glowing on the inner left and right walls and spilling warm light down the floor. The middle is EMPTY and dark so a ship can be placed there. No people, no ship."
+  },
+  {
+   "id": "save-bay-shut",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS image for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another part of the same building. SUBJECT: Seen perfectly square-on and flat like an elevation drawing, filling the frame edge to edge: ONE small-ship garage bay. A thick riveted dark steel door frame runs round all four edges of the picture (about 7% thick), a yellow and black hazard sill along the bottom edge, toothed rack gears set in the left and right jambs. The door is rolled DOWN: a closed, dented, ribbed steel roller shutter fills the frame, faded and scuffed, unlit, cold blue-grey light, a few rust streaks and old spray paint overspray with no letters or symbols, one small dead lamp above. Quiet, low contrast. No people."
+  }
+ ]
+}

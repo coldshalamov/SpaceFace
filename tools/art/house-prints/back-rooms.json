@@ -1,0 +1,49 @@
+{
+ "refs": [
+  "title-hangar.png",
+  "run-over.png"
+ ],
+ "style": "House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint, crisp painterly linework, honest heavy machinery, blue-black steel lit by amber sodium lamps with rare small cyan lights. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, lens flare, bloom haze, steam, fantasy, valves. Ignore and do not reproduce any words, buttons, panels, logo or face mark visible in the references.",
+ "jobs": [
+  {
+   "id": "signal-room",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: the station's signal room, where every sound and light on board is balanced. RIGHT 40%: a tall rack of patch bays, chunky analogue faders, round needle gauges with blank faces and rows of small amber and cyan pilot lamps, a big folded loudspeaker horn above, coiled cables in amber and coral, seen three-quarter from the front, detail strongest along the top and far right edge. LEFT 60%: quiet dark blue-black riveted wall, very low contrast, one thin cable run high up, empty negative space for controls. Black shadowed foreground. No people."
+  },
+  {
+   "id": "training-rig",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: a flight training bay. Far LEFT and far RIGHT edges and the top carry the detail: on the right edge a stripped cockpit simulator bolted to a heavy three-ring steel gimbal, its seat empty, lit by one caged amber lamp; on the left edge a rack of worn flight helmets with tape patches and spray paint; overhead a yellow gantry crane. CENTRE 60%: a big flat dark steel wall like a blank chalkboard, very low contrast, evenly dim, empty, for a diagram to be drawn over. Dark deck. No people."
+  },
+  {
+   "id": "trophy-wall",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: a long corrugated bulkhead hall where a salvage crew hangs its trophies: torn hull plates, a bent turret barrel, a cracked cockpit canopy, a snapped drill head and a gang ship's painted nose cone, all hung on chains and welded brackets like hunting trophies along the TOP THIRD and the far RIGHT edge, each under its own small amber picture lamp, warm pools of light falling down the corrugation. MIDDLE and LOWER part of the wall: dark, plain corrugated steel, very low contrast, empty for text. Black deck. Eye-level, almost straight-on with slight perspective to the right. No people."
+  },
+  {
+   "id": "mint-press",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: the station mint, where badges are stamped. Straight-on view: in the CENTRE-LEFT a gigantic round dark steel die plate, a perfectly plain, unlit, flat black disc about 70% of the picture height centred at x=42%, y=50%, held in a massive riveted ring frame with gear teeth around its rim that catch amber light; behind it huge press columns. On the RIGHT edge: trays and hooks of blank unmarked metal discs, a hydraulic hand lever, one hanging amber lamp and one small cyan lamp. The inside of the disc is empty and nearly black for interface to be drawn over it. No people, discs all blank."
+  },
+  {
+   "id": "tape-archive",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: a deep records vault: tall steel shelving packed with magnetic tape reels, film cans and blank card boxes receding on the FAR LEFT edge and the FAR RIGHT edge, a rolling library ladder on a rail, an old round reel-to-reel machine at right with one lit amber lamp, a single hanging green-shaded lamp near the top centre. CENTRE 60%: the dark empty aisle between the shelves fading to near black, very low contrast, for text. No people, labels all blank."
+  },
+  {
+   "id": "briefing-room",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: a small crew briefing room on a space station. RIGHT 55%: a wide steel pin board on the wall holding blank photographs, blank paper notes, scraps of star chart without lettering, bits of wreck metal, all joined by taut coral-red cord between pins, lit from above by one long amber strip lamp; in front of it the edge of a scarred steel table with a tin mug, a small dented model spaceship and a coil of rope. LEFT 45%: quiet dark blue-black riveted wall in shadow, very low contrast, empty for text. No people, all papers blank."
+  },
+  {
+   "id": "clock-heart",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: the clockwork heart of a machine, seen straight-on: huge concentric rings of dark blue-black steel gears and escapement wheels set into a wall, their tooth edges catching thin amber light and a few tiny coral and cyan neon tubes tracing between them, centred at x=42%, y=50%. The gears are strongest near the outer edge of the picture and in the four corners; the CENTRAL disc, about 75% of the picture height, is a plain flat near-black steel face with almost no detail, empty for interface to be drawn over it. The RIGHT 25% of the picture is a quiet dark riveted wall. No people, no numerals."
+  },
+  {
+   "id": "prototype-lab",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: a prototype workshop where new ship weapons are tested, seen straight-on: a big round dark steel test chamber hatch, plain flat near-black face, about 75% of the picture height, centred at x=37%, y=50%, in a riveted ring frame. Around it at the far LEFT edge and the top: workbenches with vices, a half-built plasma cannon on a stand, hanging tool arms, spools of cable, small cyan test lamps and amber work lamps. The RIGHT 28% is a quiet dark riveted wall in shadow. The hatch face is empty for interface to be drawn over it. No people."
+  },
+  {
+   "id": "locker-row",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: the crew locker row at the end of a shift. RIGHT 50%: a line of dented steel lockers with doors ajar, each holding someone different: a patched flight jacket, a welding mask with a sprayed grin of plain colour shapes, muddy boots, a lunch tin, a string of tiny warm bulbs, a guitar made from hull scrap, a small potted plant under a cyan lamp; a long steel bench in front. Warm amber light, tender and lived in. LEFT 50%: quiet dark blue-black riveted wall, very low contrast, empty for text. No people, no lettering, no face marks."
+  },
+  {
+   "id": "refit-bay",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: a pit-stop refit bay in the middle of a fight. CENTRE: an EMPTY low round steel service cradle seen from high three-quarter view at x=50%, y=58%, with four yellow-and-black articulated robot arms folded back around it holding welders and gun barrels, hard warm work lamps overhead, a few drops of cooling orange metal on the deck. Through a wide open hatch at the TOP: the molten-orange glow of the foundry and rows of tiny crowd lamps. FAR LEFT and FAR RIGHT thirds: quiet dark blue-black steel walls, very low contrast, for panels. The cradle is empty. No people."
+  }
+ ]
+}

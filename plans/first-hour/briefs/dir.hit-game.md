@@ -3,7 +3,7 @@
 **What the player gets.** You start with a gun and a Rope. You swing a crate into a ship, the ship breaks and sticks to
 it, and now you are swinging two. Half a minute later you are dragging eight dead ships round your own tail like a
 wrecking ball, their pilots are complaining on the radio, and you have to decide: one more, or let go now. Let go and
-it flies across the room, hits the big one and bursts. When you finally lose, a judge reads out what you did and gives
+it flies across the room, hits the big one and bursts. When you finally lose, Kiln reads out what you did and gives
 you 412 years. You want to do it again, and you want somebody to see it.
 
 **Files it touches.** This sheet touches no source. Its jobs name their own files: every group in
@@ -101,14 +101,16 @@ Live Swarm masses, read from the entity and never from `enemies.js`: Wasp 16, Da
 | heavier ships | each one aboard counts for its own weight, so a stuck Reaver is worth nearly four Wasps | |
 
 **Swing length.** The Rope still reaches 390. In Swarm, a caught body of two pilot masses or less winds itself in to 90
-WU at the winch's own 69 WU/s, unless the pilot touches reel in or out. It never lengthens a shorter line. The one ship with a different length is the Ranger, at 112.
+WU at the winch's own 69 WU/s, unless the pilot touches reel in or out. It never lengthens a shorter line. The one ship with a different length is the Ranger, at 112. A haul of more than eight ships
+pays the Rope out by 2.5 WU for each ship over eight, 30 at the most, so a big one swings wide and slow (SIM-HAUL-LONG-ARM).
 
 **The other tools.** A held haul cannot be boxed, pulled, shoved, pinned or scooped by its own pilot, one exception: a
 telekinesis box that touches it lets the Rope go and throws the whole lump as one body. A haul in flight is an ordinary
 heavy body and every tool moves it.
 
 **How it reads.** The lump is the meter. No bar, no number, no ring. A stencil word pops beside it for 0.8 s when it
-grows, and the burst stamps the biggest word it earned, once. Each word is what the pilot would be charged with:
+grows, and the burst stamps the biggest word it earned, once. A haul let go that hits nothing gets no word, no big sound and no
+beat: the party is for the hit. Each word is what the pilot would be charged with:
 
 | Count | 3 | 5 | 8 | 12 |
 |---|---|---|---|---|
@@ -130,7 +132,7 @@ in open space with the pilot pinned passes on a haul that is broken.
 |---|---|
 | Swarm at rest | 160 |
 | Any living hostile within 260 WU | at least 200, and no more for a pack |
-| Something on the Rope | up to 240 |
+| Something on the Rope | up to 240, and up to 300 with more than ten ships aboard |
 | From letting go until 0.4 s after the burst, and for the whole of a boss fight | up to 300. The frame holds the pilot and the lump together until it lands |
 | Adventure, the wheel, the third-person view | unchanged |
 
@@ -318,11 +320,28 @@ and spray-smiley punk. Take the principle from those shows, never a name, a line
 
 Never: chrome-and-purple cyberpunk, rain-and-katakana wallpaper, cowboy hats, catchphrases, Kiln making quips in a fight.
 
+**The house print** (settled on 21 December, after the painted rooms and the card posters went up). Everything outside the fight
+looks like a gig poster pasted up in a scrapyard:
+
+- **A screen is a room.** A painted place, dark on the side where the words stand, and stencil letters straight on bare steel.
+  No boxes, no cards, no panels round them.
+- **A card is a poster.** One ink, a coarse halftone, one huge joke of a picture, no words in it. It hangs from the crane. The ink
+  says which branch it is: amber Guns, coral red Bruiser, cyan Rope, violet Powers, acid green Ram, steel blue Ghost, tangerine legendary.
+- **What a player sends to a friend is a poster too:** the saved charge sheet and the store picture are real frames of the game,
+  printed in four flat inks.
+- The recipe, the references and the tools are in `tools/art/house-prints/README.md`. New pictures follow it. Nothing new is
+  drawn as a line diagram, a glowing icon or a dark rounded box.
+- **Two sheets of rules for each screen.** The desktop look is in `pitDoorLayouts.js`, `runOverSheetLayouts.js`,
+  `frontDoorLayouts.js` (all in `src/ui/orrery/`) and `src/ui/pilotCardsHang.js`. The older layout files serve phones and short
+  windows. A change to one of these screens is made in both and looked at in both.
+
 ## 11. Selling it
 
 - **The line, everywhere, word for word: "Every wreck sticks to your wrecking ball."** Under it, where there is room:
   "They complain the whole way."
-- The first picture on the store and the first three seconds of the trailer are a haul bursting. Real footage only.
+- The first picture on the store and the first three seconds of the trailer are a haul bursting. Real footage only. The small
+  store picture is one real frame, cut out and printed in the house inks on flat orange: on a shelf of dark blue space games it is the
+  one that is seen.
 - **Swarm is sold first, alone.** The director's advice is $9.99. The page says nothing about Adventure until Adventure
   is worth an evening. Advice, for the owner to decide when it is: Adventure is sold as a paid addition to the same game,
   about $29.99 on top of $9.99, which together is their $40. One page, one set of reviews, and the saves carry over. Swarm's

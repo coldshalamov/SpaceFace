@@ -338,7 +338,6 @@ Their stripe is `#B7B4A6`.
 | SIM-DARE-WATCH | engine | The sim system that watches the dare and emits broken or kept | CONTENT-DARES-THIRTY, SIM-SWARM-TERMS, SIM-ROUND-LEDGER, SIM-ROUND-LEDGER-ROOMS, SIM-DOOR-SYSTEMS, SIM-CAST-NOTICES, STRUCT-CUT-DOORLESS-MODES |
 | SIM-DARE-STAMP | engine | The run's break and keep stamps, the dare on the result, and a set dare's threat | SIM-DARE-WATCH, SIM-ROOM-RULE |
 | PLAY-KILN-DARE-SLIP | ui | The Threat popup becomes Kiln's slip, plus the dare line on Run Over | SIM-DARE-STAMP, PLAY-RUN-OVER-OBJECT, STRUCT-CUT-DOORLESS-MODES |
-| PLAY-KILN-DARE-BREATH | ui | Kiln's dare line in the breath | SIM-DARE-STAMP, FX-LEGEND-EMBLEMS, CONTENT-EVO-RESHAPE, FX-R-PITCH-TEMPO |
 | CONTENT-MARKS | design | The room marks and dare marks in the feat bag | CONTENT-DARES-THIRTY, SIM-ROUND-LEDGER-ROOMS |
 | FX-MARK-CARD | ui | Tags on Run Over, the share card and the door plate | CONTENT-MARKS, PLAY-KILN-DARE-SLIP |
 | PLAY-NIGHTLY | ui | Daily and Weekly become the Nightly door card, launch and board line | FX-MARK-CARD, SIM-DARE-STAMP, SIM-ROOM-RULE |

@@ -174,10 +174,10 @@ Rounds 16 to 30 each add one new relation inside this room.
 
 ### 16 · Counter-Orbit Traffic (built by fh2-orbit-freight)
 - **Cast (34):** the Foundry's round 16 cast: stream Wasp 4 : Choir 3 : Reaver 3 : Corsair 3 : Dart 2 (about 14 / 6 / 6 / 5 / 3).
-- **New relation:** freight × gravity: traffic on two orbits, opposite ways, at 450 and 700 WU.
-- **Law:** two freight orbits at 450 and 700 WU.
-- **First two seconds:** two strings circle the core in opposite directions; Wasps tucked behind the inner one.
-- **Flourish:** `f => (f.module.strings || 0) > 0 && f.freightStruck === 0` · "Threaded both orbits clean."
+- **New relation:** freight × gravity: two straight lanes past the core, opposite ways, one 380 WU south running east and one 300 WU north running west. The core bends everything between them except the trains.
+- **Law:** two freight lanes, 380 WU south and 300 WU north of the core, each 650 WU long to either side. (Orbits at 450 and 700 would go through the room's own jaws.)
+- **First two seconds:** two strings pass the core in opposite directions; Wasps tucked behind the near one.
+- **Flourish:** `f => (f.module.strings || 0) > 0 && f.freightStruck === 0` · "Threaded both lanes clean."
 - **Kiln:** Open "Traffic rounds the core. Let it work." · Turn (`twist`: first lap complete) "Lap two. Mind the inside lane." · Clear "Traffic's still going. You're not under it."
 - **Music:** open pulse · turn bass.
 
