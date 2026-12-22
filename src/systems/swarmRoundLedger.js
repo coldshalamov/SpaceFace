@@ -1,0 +1,183 @@
+// SIM-ROUND-LEDGER — one facts object per Swarm round: how the round was won,
+// counted from the live events as they land and published on round clear as
+// `swarm:roundFacts { wave, arenaId, facts }` (brief dir.rounds-foundry.md A4).
+// Kiln, the music and the flourish stamp answer from these facts; this module
+// only remembers. The turn (A3) lives in swarmCourseTwists, which owns the bus.
+//
+// Pure listener bookkeeping: no state.rng, no wall time — every clock read is
+// the sim clock (`state.simTime`, falling back to tick/60 the way the twist
+// owner reads it). Never saved: the ledger is rebuilt per round and dropped
+// at every boundary, so an old save simply has no ledger until its next round.
+
+function simSeconds(state, payload) {
+  if (state && Number.isFinite(state.simTime)) return state.simTime;
+  if (payload && Number.isFinite(payload.simTime)) return payload.simTime;
+  return Math.max(0, Number(state && state.tick) || 0) / 60;
+}
+
+function entityById(state, id) {
+  if (id == null || !state || !state.entities || typeof state.entities.get !== 'function') return null;
+  return state.entities.get(id) || null;
+}
+
+// The victim's burning status, read exactly as survivalArena reads it: the
+// combat runtime's status_burning record counts only while its expiry is ahead.
+function burnActive(state, victimId) {
+  const status = state && state.combat && state.combat.entities
+    ? state.combat.entities[victimId]?.statuses?.status_burning : null;
+  if (!status) return false;
+  const tick = state && Number.isFinite(state.tick) ? state.tick : 0;
+  return status.expiresTick > tick;
+}
+
+/**
+ * Create the ledger for one round. `budget` is the round's owed-kill count and
+ * `turnOn` the course row's turn id (`half`/`lastFive`/`bossHalf`/`twist`/null);
+ * both read by swarmCourseTwists, which feeds this ledger from the bus.
+ */
+export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
+  const facts = {
+    budget: Number.isFinite(budget) ? budget : 0,
+    kills: 0, gunKills: 0, roomKills: 0, killOrder: [],
+    hullHits: 0, freightStruck: 0, padsBought: 0,
+    ordnanceKills: 0, crusherKills: 0, freightKills: 0,
+    timeS: 0, turnAtS: null, module: {},
+  };
+  let startS = null;
+  // Enemy-ordnance hits: victimId → last tick (inclusive) a kill still counts.
+  const ordnanceHits = new Map();
+  // Victims a lethal combat:crushed named before their kill entry existed.
+  const crushedLethal = new Set();
+  // Freight kills already counted, whichever receipt landed first: the lane
+  // stamps freightCrushedBy, routes the killing damage, then publishes the
+  // contact — one kill must not count twice (brief A4's union).
+  const freightKillIds = new Set();
+  const entryByVictim = new Map();
+
+  function elapsedS(state, payload) {
+    if (startS == null) return 0;
+    return Math.max(0, simSeconds(state, payload) - startS);
+  }
+
+  function byOf(payload, victim, impactor) {
+    const impactorData = impactor && impactor.data ? impactor.data : null;
+    if ((impactorData && impactorData.freightString != null) || victim.data.freightCrushedBy != null) return 'freight';
+    if (impactorData && impactorData.propRole === 'billet') return 'billet';
+    if (impactorData && impactorData.seeker === true) return 'missile';
+    if (payload.cause === 'crusher' || crushedLethal.has(victim.id)) return 'crusher';
+    if (impactorData && typeof impactorData.lootTableId === 'string') return impactorData.lootTableId;
+    return null;
+  }
+
+  return {
+    wave, arenaId, turnOn, facts,
+
+    /** Round start on the sim clock; killOrder `t`, timeS and turnAtS count from here. */
+    setStartS(s) { startS = Number.isFinite(s) ? s : null; },
+    elapsedS,
+
+    /** One counted kill (the caller already checked cohort + hostile). Returns true when counted. */
+    onKilled(payload, victim, cls, state) {
+      if (!payload || !victim || !victim.data || victim.data.runCohort !== 'survival') return false;
+      facts.kills += 1;
+      if (cls === 'gun') facts.gunKills += 1;
+      else if (cls === 'room') facts.roomKills += 1;
+      const impactor = entityById(state, payload.impactorId);
+      const by = byOf(payload, victim, impactor);
+      if (by === 'crusher') facts.crusherKills += 1;
+      if (victim.data.freightCrushedBy != null && !freightKillIds.has(victim.id)) {
+        freightKillIds.add(victim.id);
+        facts.freightKills += 1;
+      }
+      const tick = state && Number.isFinite(state.tick) ? state.tick
+        : (Number.isFinite(payload.tick) ? payload.tick : 0);
+      const ordnanceUntil = ordnanceHits.get(victim.id);
+      if (ordnanceUntil != null) {
+        ordnanceHits.delete(victim.id);
+        if (tick <= ordnanceUntil) facts.ordnanceKills += 1;
+      }
+      const entry = {
+        loot: victim.data.lootTableId ?? null,
+        cls: cls ?? null,
+        elite: typeof victim.data.swarmAffix === 'string',
+        singer: victim.data.swarmChoirSinger === true,
+        boss: !!(victim.data.boss && victim.data.boss.kind === 'swarm' && victim.data.boss.wave === wave),
+        by,
+        sling: false, shock: false,
+        shattered: payload.shattered === true,
+        swallowed: false,
+        burn: burnActive(state, victim.id),
+        t: elapsedS(state, payload),
+      };
+      facts.killOrder.push(entry);
+      entryByVictim.set(victim.id, entry);
+      return true;
+    },
+
+    onDamage(payload, state) {
+      if (!payload) return;
+      const playerId = state && state.playerId;
+      if (playerId != null && payload.targetId === playerId) {
+        if (payload.applied > 0) facts.hullHits += 1;
+        return;
+      }
+      if (playerId != null && payload.attackerId === playerId) {
+        const target = entityById(state, payload.targetId);
+        if (target && target.data && target.data.freightString != null) facts.freightStruck += 1;
+      }
+    },
+
+    onFreightContact(p) {
+      if (!p) return;
+      if (p.player === true) facts.freightStruck += 1;
+      if (p.killed === true) {
+        if (p.targetId != null) {
+          if (freightKillIds.has(p.targetId)) return;
+          freightKillIds.add(p.targetId);
+        }
+        facts.freightKills += 1;
+      }
+    },
+
+    onPadBought() { facts.padsBought += 1; },
+
+    /** A redirected seeker killed for the pilot (SIM-SEEKERS-ANSWERED's event). */
+    onReturnToSender() { facts.ordnanceKills += 1; },
+
+    /**
+     * Enemy ordnance blast: remember its hits for this tick and the next, so a
+     * hostile kill of one of those ids counts as an ordnance kill. Enemy means
+     * the detonator dart's own blast, or a charge whose placing/credit owner
+     * is a hostile survival ship (the Jackal's mines).
+     */
+    onChargeDetonated(p, tick, state) {
+      if (!p || !Array.isArray(p.hits) || !p.hits.length) return;
+      let enemy = p.trigger === 'detonator_dart';
+      if (!enemy && state) {
+        const host = entityById(state, p.hostId);
+        const ownerId = p.ownerId ?? (host && host.data ? (host.data.ownerId ?? host.data.placedById) : null);
+        const owner = entityById(state, ownerId);
+        enemy = !!(owner && owner.data && owner.data.runCohort === 'survival' && owner.id !== state.playerId);
+      }
+      if (!enemy) return;
+      const at = Number.isFinite(tick) ? tick : 0;
+      for (const id of p.hits) if (id != null) ordnanceHits.set(id, at + 1);
+    },
+
+    /** A lethal crush names its victim `by: 'crusher'` — before or after the kill entry lands. */
+    onCrushed(p) {
+      if (!p || p.lethal !== true || p.entityId == null) return;
+      crushedLethal.add(p.entityId);
+      const entry = entryByVictim.get(p.entityId);
+      if (entry && entry.by == null) {
+        entry.by = 'crusher';
+        facts.crusherKills += 1;
+      }
+    },
+
+    /** Twist-module facts (host.fact): riders carried, thefts, pairs together… */
+    fact(name, value) {
+      if (typeof name === 'string' && name) facts.module[name] = value;
+    },
+  };
+}
