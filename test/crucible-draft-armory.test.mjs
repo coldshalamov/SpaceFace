@@ -518,3 +518,19 @@ test('Escape inside the search field still backs out of the field first, launchi
     assert.equal(m.screen._launchWarned, false);
   } finally { m.restore(); }
 });
+
+test('Kiln bet rides the armory after Later: line, take and pass on the bench', () => {
+  const m = mountShop({ wave: 3, telemetry: { kilnOffer: { id: 'clean', forWave: 4 } } });
+  try {
+    const byBet = (kind) => findAll(m.root, (n) => n.dataset && n.dataset.kilnBet === kind)[0];
+    const strip = byBet('strip');
+    assert.equal(strip.hidden, false, 'the bet stands on the bench while the armory continues');
+    assert.equal(byBet('line').textContent, 'No hull hits next round. Double Scrap.');
+    byBet('take').click();
+    assert.deepEqual(m.emitted.filter(([name]) => name === 'swarm:eventVerdict'),
+      [['swarm:eventVerdict', { eventId: 'kiln', wave: 4, runToken: undefined, choice: 'clean' }]]);
+    assert.equal(strip.hidden, true, 'the strip hides once the bet is taken');
+    byBet('pass').click();
+    assert.equal(m.emitted.filter(([name]) => name === 'swarm:eventVerdict').length, 1, 'no second answer');
+  } finally { m.restore(); }
+});

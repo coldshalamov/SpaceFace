@@ -2754,6 +2754,18 @@ export function bindEnvironmentToStandardMaterials(root, envMap) {
   return step.value;
 }
 
+export function bindOpeningEnvironment(draw, envMap) {
+  if (!envMap) return 0;
+  let count = 0;
+  for (const material of materialList(draw)) {
+    if (material.isMeshStandardMaterial !== true || material.envMap === envMap) continue;
+    material.envMap = envMap;
+    material.needsUpdate = true;
+    count++;
+  }
+  return count;
+}
+
 /** Chunked twin of bindEnvironmentToStandardMaterials: iterative pre-order walk
  * with the same node order as Object3D.traverse, yielding every `nodesPerSlice`
  * visited nodes so a cook can drive the stamp walk on its own slice clock. */
@@ -2772,16 +2784,7 @@ export function* bindEnvironmentToStandardMaterialsSteps(root, envMap, nodesPerS
     }
     if (object && !visited.has(object)) {
       visited.add(object);
-      const materials = Array.isArray(object.material)
-        ? object.material
-        : (object.material ? [object.material] : []);
-      for (const material of materials) {
-        if (!material || material.isMeshStandardMaterial !== true) continue;
-        if (material.envMap === envMap) continue;
-        material.envMap = envMap;
-        material.needsUpdate = true;
-        count += 1;
-      }
+      count += bindOpeningEnvironment(object, envMap);
     }
     sinceYield += 1;
     if (sinceYield >= every) {
@@ -2792,7 +2795,7 @@ export function* bindEnvironmentToStandardMaterialsSteps(root, envMap, nodesPerS
   return count;
 }
 
-function isLiveFirstFlightEffect(object) {
+export function isLiveFirstFlightEffect(object) {
   const name = String(object && object.name || '');
   const data = (object && object.userData) || {};
   if (data.precompileStaging === true) return false;
@@ -2865,91 +2868,6 @@ export function collectFirstFlightEffectRoots(scene) {
     roots.push(object);
   });
   return roots;
-}
-
-// Stepped twin: explicit-stack pre-order DFS identical to scene.traverse (children
-// pushed reversed so pops run in document order). Drivers pace a scene-wide pass
-// instead of paying it inside one leg.
-export function* collectFirstFlightEffectRootsSteps(scene, options = {}) {
-  const roots = [];
-  const seen = new Set();
-  if (!scene || typeof scene.traverse !== 'function') return roots;
-  const stride = Number.isFinite(options.yieldStride) && options.yieldStride > 0
-    ? Math.floor(options.yieldStride)
-    : 1024;
-  const stack = [scene];
-  let visited = 0;
-  while (stack.length > 0) {
-    const object = stack.pop();
-    if ((++visited % stride) === 0) yield;
-    if (!object || seen.has(object)) continue;
-    if (isLiveFirstFlightEffect(object)) {
-      seen.add(object);
-      roots.push(object);
-    }
-    const children = object.children;
-    if (Array.isArray(children)) {
-      for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
-    }
-  }
-  return roots;
-}
-
-function isLayerDrawable(object) {
-  return !!(object && object.geometry && (
-    object.isMesh === true
-    || object.isSkinnedMesh === true
-    || object.isInstancedMesh === true
-    || object.isPoints === true
-    || object.isLine === true
-    || object.isSprite === true
-  ));
-}
-
-/** Every first-flight effect drawable, including count-0 and drawRange-0 layers. */
-export function collectFirstFlightLayerDrawables(roots) {
-  const drawables = [];
-  const seen = new Set();
-  const visit = (object) => {
-    if (!isLayerDrawable(object) || seen.has(object)) return;
-    seen.add(object);
-    drawables.push(object);
-  };
-  for (const root of Array.isArray(roots) ? roots : [roots]) {
-    if (!root) continue;
-    if (typeof root.traverse === 'function') root.traverse(visit);
-    else visit(root);
-  }
-  return drawables;
-}
-
-/** Chunked twin — same drawable set via explicit stacks, yielding per slice
- * so a wide layer cohort does not mint inside one atomic traverse chain. */
-export function* collectFirstFlightLayerDrawablesSteps(roots, nodesPerSlice = 256) {
-  const drawables = [];
-  const seen = new Set();
-  const every = Math.max(1, Math.floor(Number(nodesPerSlice) || 1));
-  let sinceYield = 0;
-  for (const root of Array.isArray(roots) ? roots : [roots]) {
-    if (!root) continue;
-    const stack = [root];
-    while (stack.length > 0) {
-      const object = stack.pop();
-      if (isLayerDrawable(object) && !seen.has(object)) {
-        seen.add(object);
-        drawables.push(object);
-      }
-      const children = object && object.children;
-      if (Array.isArray(children)) {
-        for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
-      }
-      if (++sinceYield >= every) {
-        sinceYield = 0;
-        yield;
-      }
-    }
-  }
-  return drawables;
 }
 
 /** Instance-pool chunks live on the scene, not the entity mesh map. Include count=0 pending ones. */
@@ -3499,7 +3417,7 @@ export function collectPotentialShadowCastSubjects(roots, nodeBudget = null) {
 // next), identical drawable/geometry/userData/material verdicts and nodeBudget
 // debit — the boot cook's depth ceremony drives this instead of paying one
 // atomic subtree census per pass.
-export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = null, yieldEvery = 512) {
+export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = null, yieldEvery = 512, leavesOnly = false) {
   const list = Array.isArray(roots) ? roots : [roots];
   const casting = [];
   const seen = new Set();
@@ -3527,7 +3445,7 @@ export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = nul
           }
         }
       }
-      const children = object && object.children;
+      const children = !leavesOnly && object && object.children;
       if (children) {
         for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
       }
@@ -8466,44 +8384,115 @@ export function estimateGpuResourceBytes(resource, options = {}) {
 // Count allocations at Three's source/sampler cache, not at the material or
 // package. Aliases share a slot until the last reference is released. A new
 // WebGL context gets its own ledger with the same fixed preset.
+// The limit is the game's own guess for a built-in graphics chip. Passing it
+// reclaims unused stock, is counted and warned once, and never refuses a
+// picture: only the driver's own out-of-memory may end a launch.
+const TEXTURE_RECLAIM_AGAIN_BYTES = 64 * 1024 * 1024;
+
 export function flightTextureBudgetFactory(gpu, preset, reclaim) {
   if (gpu?.tier !== 'integrated' && gpu?.tier !== 'software') return null;
   const limit = (preset === 'high' ? 1024 : preset === 'low' ? 384 : 640) * 1024 * 1024;
   return () => {
-    const charges = new WeakMap();
+    // One physical allocation can be held by several sampler-variant slots at once (a params
+    // flip reserves the new variant before the old one is released). Charge each accounting
+    // identity once, at the largest live holder's bytes, however many slots reference it.
+    const slotUnits = new WeakMap();
+    const identities = new Map();
     let used = 0;
     let peak = 0;
-    function reserve(slot, resource, layout) {
-      const previous = charges.get(slot) || 0;
-      const options = layout ? { renderTargetMultisampleLayout: layout } : {};
-      const accounting = resourceMemoryAccounting(resource, options);
-      let bytes = 0;
-      for (const unit of accounting.units) bytes += unit.bytes;
-      if (!accounting.known || !bytes) {
-        // Conservative bound for unrecognised image formats, including mips.
+    let overBudget = 0;
+    // Reclaim walks every cached package and pictures are still made during a
+    // fight, so after one that was not enough the next waits for the picture
+    // that would take `used` to this.
+    let reclaimAt = 0;
+    function chargeUnits(resource, accounting) {
+      let total = 0;
+      for (const unit of accounting.units) total += Number(unit.bytes) || 0;
+      if (!accounting.known || !total) {
+        // Unrecognised formats charge at true RGBA8 cost: 4 B/px, plus a third for generated
+        // mips (16/3 B/px total). The old x16/x32 bound billed up to 12x a real upload.
         const image = resource.image || resource;
         const face = Array.isArray(image) ? image[0]?.image || image[0] : image;
         const faces = Array.isArray(image) ? image.length : 1;
         const pixels = (face?.width || 1) * (face?.height || 1) * (face?.depth || 1) * faces;
-        bytes = Math.max(bytes, pixels * (resource.generateMipmaps ? 32 : 16));
+        const fallback = Math.ceil(pixels * (resource.generateMipmaps ? 16 / 3 : 4));
+        return [{ identity: resource, bytes: Math.max(total, fallback) }];
       }
-      const delta = bytes - previous;
-      if (used + delta > limit) reclaim?.();
-      if (used + delta > limit) {
-        const error = new Error('GPU texture allocation exceeds the selected graphics preset');
-        error.code = 'SF_TEXTURE_BUDGET';
-        error.bytes = { used, requested: delta, limit };
-        throw error;
+      const byIdentity = new Map();
+      for (const unit of accounting.units) {
+        const bytes = Number(unit.bytes) || 0;
+        if (bytes > 0) byIdentity.set(unit.identity, (byIdentity.get(unit.identity) || 0) + bytes);
       }
-      charges.set(slot, bytes);
-      used += delta;
+      return [...byIdentity].map(([identity, bytes]) => ({ identity, bytes }));
+    }
+    function planSlot(slot, units) {
+      const touched = new Map();
+      const entryFor = (identity) => {
+        let entry = touched.get(identity);
+        if (!entry) {
+          const live = identities.get(identity);
+          entry = { before: live ? live.bytes : 0, holders: live ? new Map(live.holders) : new Map(), after: 0 };
+          touched.set(identity, entry);
+        }
+        return entry;
+      };
+      for (const unit of slotUnits.get(slot) || []) entryFor(unit.identity).holders.delete(slot);
+      for (const unit of units) entryFor(unit.identity).holders.set(slot, unit.bytes);
+      let delta = 0;
+      for (const entry of touched.values()) {
+        for (const bytes of entry.holders.values()) entry.after = Math.max(entry.after, bytes);
+        delta += entry.after - entry.before;
+      }
+      return { delta, touched };
+    }
+    function applyPlan(slot, units, plan) {
+      for (const [identity, entry] of plan.touched) {
+        if (entry.holders.size === 0) identities.delete(identity);
+        else identities.set(identity, { holders: entry.holders, bytes: entry.after });
+      }
+      if (units.length > 0) slotUnits.set(slot, units);
+      else slotUnits.delete(slot);
+      used += plan.delta;
       peak = Math.max(peak, used);
+      // Growth is counted from the lowest point since, so a departed sector
+      // does not leave the next walk waiting for the old high mark.
+      reclaimAt = Math.min(reclaimAt, used + TEXTURE_RECLAIM_AGAIN_BYTES);
+    }
+    function reserve(slot, resource, layout) {
+      const options = layout ? { renderTargetMultisampleLayout: layout } : {};
+      const units = chargeUnits(resource, resourceMemoryAccounting(resource, options));
+      let plan = planSlot(slot, units);
+      // A second slot on a picture already charged adds nothing and is never "over".
+      const over = () => plan.delta > 0 && used + plan.delta > limit;
+      let reclaimed = false;
+      // The picture asked for counts: a big one, or a dip and refill, walks before it goes in.
+      if (over() && used + plan.delta >= reclaimAt) {
+        reclaim?.();
+        reclaimed = true;
+        plan = planSlot(slot, units); // reclaim releases slots, so plan again
+      }
+      const past = over();
+      if (past) {
+        overBudget++;
+        if (overBudget === 1) {
+          const mb = (bytes) => (bytes / (1024 * 1024)).toFixed(1);
+          dedupWarn('texture-budget.over', `[render] texture budget passed, picture admitted: ${mb(used)} MB used, ${mb(plan.delta)} MB asked, ${mb(limit)} MB allowed`);
+        }
+      }
+      applyPlan(slot, units, plan);
+      // Measured with the picture in, so it is not counted as growth a second time.
+      if (reclaimed) reclaimAt = past ? used + TEXTURE_RECLAIM_AGAIN_BYTES : 0;
     }
     function release(slot) {
-      used -= charges.get(slot) || 0;
-      charges.delete(slot);
+      if (!slotUnits.has(slot)) return;
+      applyPlan(slot, [], planSlot(slot, []));
     }
-    return { reserve, release, get used() { return used; }, get peak() { return peak; }, limit };
+    return {
+      reserve, release, limit,
+      get used() { return used; },
+      get peak() { return peak; },
+      get overBudget() { return overBudget; },
+    };
   };
 }
 
@@ -9279,48 +9268,6 @@ export function uniqueAdmissionUnits(subjects, options = {}) {
   };
 }
 
-/**
- * Reusable drawable-hide session for a batched touch loop. The scene's drawable
- * enumeration is O(scene) — mint it once per cook and share `drawables` across
- * the cook's legs. `keep` is per-CALL state (withOnlySubjectsDrawable mints it
- * per batch); session objects carry no keep set at all — re-drawing every prior
- * batch's subjects in
- * each later absorbed pass. Under-hiding is safe by contract — a drawable the
- * session under-covers just draws inside the absorbed touch pass (which exists
- * to absorb links), never inside a presented frame; stale entries for detached
- * nodes hide+restore harmlessly.
- */
-export function drawableHideSession(scene) {
-  const drawables = [];
-  if (scene && typeof scene.traverse === 'function') {
-    scene.traverse((object) => {
-      if (openingIsDrawable(object)) drawables.push(object);
-    });
-  }
-  return { scene, drawables };
-}
-
-// Stepped twin of the session mint: the O(scene) enumeration yields at stride
-// boundaries so a lazy mid-cook mint paces across presents instead of landing
-// atomic inside the admit leg. Reversed-children push reproduces traverse's
-// pre-order exactly (drawables order is cosmetic — the hide pass only reads
-// membership).
-export function* drawableHideSessionSteps(scene, sliceEvery = 4096) {
-  const drawables = [];
-  if (scene) {
-    const stack = [scene];
-    let visited = 0;
-    while (stack.length > 0) {
-      const object = stack.pop();
-      if (openingIsDrawable(object)) drawables.push(object);
-      const children = object.children || [];
-      for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
-      if ((++visited % sliceEvery) === 0) yield;
-    }
-  }
-  return { scene, drawables };
-}
-
 function keepForExactTargetSubjects(subjects) {
   // `keep` scopes to THIS call's subjects: whileRevealedGroup now holds reveals
   // across suspension, so a session-accumulated keep re-draws every prior
@@ -9849,11 +9796,24 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     const drawn = [];
     const undrawn = [];
     const excluded = [];
+    // Excluded leaves by uuid, for strict callers that must settle every
+    // required leaf: a subject this touch legitimately does not draw (no
+    // selected leaf reaches the result — hidden fallback, invisible
+    // instances/material, wrong layer, no color group) is settled proof,
+    // not a missing draw. Labels alone cannot bind that verdict to a leaf.
+    const excludedLeafIds = new Set();
     for (const item of subjects) {
       const leaves = (leavesBySubject.get(item) || []).filter((leaf) => leafResults.has(leaf));
-      if (leaves.length === 0) excluded.push(objectLabel(item));
+      if (leaves.length === 0) {
+        excluded.push(objectLabel(item));
+        if (item?.uuid) excludedLeafIds.add(item.uuid);
+        for (const leaf of leavesBySubject.get(item) || []) if (leaf?.uuid) excludedLeafIds.add(leaf.uuid);
+      }
       else if (leaves.every((leaf) => leafResults.get(leaf))) drawn.push(objectLabel(item));
       else undrawn.push(objectLabel(item));
+    }
+    for (const leaf of selectedLeaves) {
+      if (!leafResults.has(leaf) && leaf?.uuid) excludedLeafIds.add(leaf.uuid);
     }
     const allExcluded = excluded.length === subjects.length;
     const incomplete = contextLost || !!failedResource || programMismatch || pendingPrograms.size > 0 || undrawn.length > 0 || missingRequiredGeometry;
@@ -9887,6 +9847,7 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
       drawn: drawn.length,
       drawnSubjects: drawn,
       drawnLeafIds,
+      excludedLeafIds: [...excludedLeafIds],
       ...(programLeaves ? { exactPrograms: { target: exactTarget, scene: lightingScene, leaves: programLeaves },
         reusedExactPrograms: !!requiredPrograms && !incomplete && !allExcluded } : {}),
       excludedSubjects: excluded,
@@ -10741,8 +10702,8 @@ export function collectStartupTextures(subjects) {
  * visited objects so an async admission driver paces a cohort's collect
  * instead of paying the whole traverse inside one task.
  */
-export function* collectStartupTexturesSteps(subjects, sliceEvery = 256) {
-  const resources = yield* collectStartupResourcesSteps(subjects, sliceEvery, true, false);
+export function* collectStartupTexturesSteps(subjects, sliceEvery = 256, leavesOnly = false) {
+  const resources = yield* collectStartupResourcesSteps(subjects, sliceEvery, true, false, null, leavesOnly);
   return resources.textures;
 }
 
@@ -10751,7 +10712,7 @@ export function* collectStartupAdmissionResourcesSteps(subjects, { includeTextur
   return yield* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, true);
 }
 
-function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, includeGeometries, skipTextures = null) {
+function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, includeGeometries, skipTextures = null, leavesOnly = false) {
   const textures = includeTextures ? new Set() : null;
   const seenMaterials = includeTextures ? new Set() : null;
   const geometries = includeGeometries ? new Set() : null;
@@ -10805,7 +10766,7 @@ function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, in
         }
       }
       collectGeometry?.(object);
-      const children = object.children;
+      const children = !leavesOnly && object.children;
       if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
   }
@@ -10915,7 +10876,7 @@ export function* collectStartupGeometryDrawablesSteps(subjects, options = {}, sl
         strideAt = clockNow();
       }
       visit(object);
-      const children = object.children;
+      const children = !options.leavesOnly && object.children;
       if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
   }
@@ -11686,14 +11647,16 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
     }
     return gpu.attach(layout, draw, life, openingPreparedLeafKey(draw, options.context?.()));
   }
-  function attachSubject(root, life, touch, missing) {
+  function attachSubject(root, life, touch, missing, openingDraws) {
     if (missing) missing.length = 0;
     if (!touch?.drawnLeafIds?.length || touch.skipped || touch.contextLost || touch.incomplete
         || !current() || !life.current()) return false;
     const drawn = new Set(touch.drawnLeafIds);
-    root.traverse(draw => {
+    const accept = draw => {
       if (drawn.has(draw.uuid) && attach(draw, life, missing)) drawn.delete(draw.uuid);
-    });
+    };
+    if (openingDraws) openingDraws.forEach(accept);
+    else root.traverse(accept);
     // A missing owner or removed draw invalidates the receipt. Only live leaves
     // with incomplete layout/buffer proof can be prepared for a fresh draw.
     if (missing && drawn.size !== missing.length) missing.length = 0;
@@ -11779,7 +11742,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
       assertCurrent();
     }
   } else if (typeof collectStartupTexturesSteps === 'function') {
-    const collectIt = collectStartupTexturesSteps(subjects);
+    const collectIt = collectStartupTexturesSteps(subjects, 256, options.leavesOnly);
     for (;;) {
       const collectStep = collectIt.next();
       if (collectStep.done) { textures = collectStep.value; break; }

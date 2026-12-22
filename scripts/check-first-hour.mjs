@@ -133,17 +133,15 @@ assert.match(
 // ── The intro modal must be GONE (spec2/03 B0: "no modal") ────────────────────────────────────
 assert.doesNotMatch(onboardingSrc, /_showIntro/, 'the intro modal (_showIntro) must be removed (spec2/03 B0: no modal)');
 assert.doesNotMatch(onboardingSrc, /sf-ob-intro/, 'the intro modal CSS/DOM (.sf-ob-intro) must be removed');
-assert.match(onboardingSrc, /_sayTutorial\(COLD_OPEN_PREMISE, \{ visual: false, trackerCaptionId: 'premise' \}\)/,
-  'the manifest premise must use the tracker caption without a second visual line');
+assert.doesNotMatch(onboardingSrc, /COLD_OPEN_PREMISE|trackerCaptionId/,
+  'the rail has no premise line: KAEL on the radio is the first voice (PLAY-ONE-OPENER)');
 
-// ── COLD_START must be gated during onboarding (one-voice: no parallel t=0 comms) ─────────────
-assert.match(storySrc, /_onboardingActive\(\)/, 'story.js must check onboarding-active before firing cold-start');
-assert.match(storySrc, /_tutorialOwnsOpening\(\)/, 'story.js must defer cold-start before onboarding init when tutorial hints are on');
-assert.match(storySrc, /_coldStartDeferred/, 'story.js must defer cold-start while the tutorial owns the channel');
-assert.match(storySrc, /tutorial:finished/, 'story.js must release the deferred cold-start on tutorial:finished');
+// ── COLD_START is the opening's radio (PLAY-ONE-OPENER): KAEL at 0 s, the dock after ─────────
+assert.match(storySrc, /_onboardingActive\(\)/, 'story.js must check onboarding-active before ambient comms');
+assert.doesNotMatch(storySrc, /_coldStartDeferred|_tutorialOwnsOpening/, 'story.js must not hold the cold start for the tutorial');
+assert.match(storySrc, /tutorial:finished[\s\S]{0,200}_scheduleColdStartKesslerLine/,
+  'Kessler names the one live job when the rail hands over at the first dock');
 assert.match(storySrc, /_recentTutorialLine/, 'story.js must suppress ambient comms near a tutorial line');
-assert.match(storySrc, /p\.captionId === 'premise'\) this\._scheduleColdStartKesslerLine\(\)/,
-  'the premise receipt queues Kessler’s line through the existing story owner');
 assert.match(missionsSrc, /tutorial:finished.*_releaseStoryNavigationAfterTutorial/s,
   'missions.js must release the story waypoint only after the tutorial finishes');
 assert.match(missionsSrc, /_onboardingOwnsOpeningNav\(\)/,
@@ -244,8 +242,7 @@ assert.doesNotMatch(mainMenuSrc, /'title-attract'|'title-field'/, 'the title req
 assert.match(mainMenuSrc, /stamp\(words, \{ gap: 60/, 'main menu items must stamp in on a per-item delay on first show (kit motion; was sf-stagger/90 ms pre-ORRERY)');
 assert.match(mainMenuSrc, /sf-continue-fade/, 'CONTINUE must fade to game with a location label');
 assert.match(newGameSrc, /showFirstRunSplash/, 'NEW GAME first-run must show the splash line');
-// The manifest-is-wrong hook now lives in onboarding's COLD_OPEN_PREMISE (B0); the splash
-// carries the location stamp as re-authored in the ORRERY sweep.
+// The splash carries the location stamp as re-authored in the ORRERY sweep.
 assert.match(newGameSrc, /Helios System · Third Shift Arrival/, 'first-run splash line must be verbatim');
 assert.match(newGameSrc, /launch\.disabled = launching/, 'START must disable itself while the launch hand-off covers the screen (was warmup veil after 300 ms pre-ORRERY)');
 

@@ -3034,7 +3034,7 @@ export class ChartMarks {
 
   // --- SYSTEM DRAW ---
   _drawSystem(g, state, w, h) {
-    const model = this._read.buildSystemModel(state, this._host._surveyedSectorId(state), { claimsSystem: this._host._claimsSystem() });
+    const model = this._read.buildSystemModel(state, this._host._surveyedSectorId(state), { claimsSystem: this._host._claimsSystem(), events: this._host._layers.events });
     const wp = state.nav && state.nav.waypoint;
     const wpPos = this._read.localMapWaypointPosition(state, wp, model.sectorId);
     let span = 3000;
@@ -3924,8 +3924,12 @@ export class ChartMarks {
     g.rect(field.x - 8, field.y - 8, field.width + 16, field.height + 16);
     g.clip();
     this._drawLocalSurvey(g, state, model, { sx, sz, localScale, field, origin, focus, shipX, shipY, reduced, labelCandidates });
-    if (this._host._layers.discovery) {
+    const eventsOn = this._host._layers.events !== false;
+    if (this._host._layers.discovery || eventsOn) {
       for (const site of model.circuitSites || []) {
+        // World-event sites follow the Events switch, not Discovery: the legend
+        // keys the world-events layer to Events, so the paint answers to it too.
+        if (site.poiType === 'world_event' ? !eventsOn : !this._host._layers.discovery) continue;
         const x = sx(site.x), y = sz(site.z);
         if (offView(x, y)) { pushEdgeTick(x, y, INK.ink0, 'waypoint', site); continue; }
         drawPoiMark(g, x, y);
@@ -3934,6 +3938,9 @@ export class ChartMarks {
           text: site.name, lines: [site.name], x, y, anchorRadius: 12,
           color: INK.ink0, named: true, selected: this._host._selectedTarget?.id === site.id }));
       }
+    }
+
+    if (this._host._layers.discovery) {
       const rumourLeads = rumourLeadCounts(model.bearings);
       const rumourNamed = new Set();
       for (const bearing of model.bearings) {

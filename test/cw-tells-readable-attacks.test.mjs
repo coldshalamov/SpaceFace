@@ -42,6 +42,7 @@ import {
   validateCombatChoreography,
 } from '../src/presentation/combatChoreography.js';
 import { createCombatEffects } from '../src/ai/core/effects.js';
+import { PACK_ARCHETYPES } from '../src/data/aiBehaviours.js';
 import { createDoctrineTellMethods } from '../src/render/vfx/doctrineTellVfx.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
 import { enemyMindTell } from '../src/presentation/enemyMindTells.js';
@@ -481,8 +482,11 @@ test('CW-TELLS 3: a pack never paints a wall of wedges — nearest N draw, corri
 
 // ═══ FX-49 — tracking, commitment, cancellation ═══════════════════════════════════════════
 
-test('FX-49: the presentation phase lists are the doctrine machine\'s own', () => {
-  assert.deepEqual([...TELL_WINDUP_PHASES].sort(), [...WINDUP_PHASES].sort());
+test('FX-49: the presentation phase lists cover the doctrine machine and every pack wind-up', () => {
+  const packWindups = Object.values(PACK_ARCHETYPES).map(row => row.windupPhase).filter(Boolean);
+  assert.deepEqual([...TELL_WINDUP_PHASES].sort(), [...new Set([...WINDUP_PHASES, ...packWindups])].sort());
+  assert.equal(attackTellTransition('prow_lamps', { phase: 'extend', fireWindow: false }), 'cancel');
+  assert.equal(attackTellTransition('dish_glow', { phase: 'strike', fireWindow: true }), 'release');
   assert.deepEqual([...TELL_ATTACK_PHASES].sort(), [...ATTACK_PHASES].sort());
   assert.equal(attackTellTransition('engine_flare', { phase: 'strike', fireWindow: true }), 'release');
   assert.equal(attackTellTransition('fuse_cue', { phase: 'commit', fireWindow: false }), 'commit');

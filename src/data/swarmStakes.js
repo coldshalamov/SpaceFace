@@ -7,7 +7,7 @@
 // concurrency, never stat inflation (see swarmMode.js).
 //
 // The purse is a runway, not a power axis: it is spent inside the run's own shop and dies with
-// the run. A high purse is an exhibition — you walk in rich to learn the room or to demo a
+// the run. A high purse is a practice purse — you walk in rich to learn the room or to demo a
 // kit. A zero purse is the honest wager — everything you fly is taken off the pack.
 //
 // Pure frozen data. No bus, no RNG, no DOM.
@@ -19,41 +19,45 @@ export const SWARM_STAKE_SCHEMA_VERSION = 1;
 export const SWARM_STAKES = Object.freeze([
   Object.freeze({
     id: 'exhibition',
-    label: 'Easy',
+    label: 'Matinee',
     purse: 0,
     pressure: 0.65,
     earn: 0.75,
     score: 0.5,
+    line: 'Fewer ships. Less Scrap. Half score.',
     blurb: '35% fewer enemies than normal. Cleared rounds pay 25% less Scrap and score at half rate.',
     openingBlurb: '35% fewer enemies than normal. Cleared rounds pay 25% less Scrap and score at half rate.',
   }),
   Object.freeze({
     id: 'contender',
-    label: 'Normal',
+    label: 'House Rules',
     purse: 0,
     pressure: 1.0,
     earn: 1.0,
     score: 1.0,
+    line: 'Full room. Full Scrap. Full score.',
     blurb: 'Normal enemy count. Cleared rounds pay normal Scrap and score normally.',
     openingBlurb: 'Normal enemy count. Cleared rounds pay normal Scrap and score normally.',
   }),
   Object.freeze({
     id: 'veteran',
-    label: 'Hard',
+    label: 'Late Show',
     purse: 0,
     pressure: 1.15,
     earn: 1.25,
     score: 1.5,
+    line: 'More ships. More Scrap. Score and a half.',
     blurb: '15% more enemies than normal. Cleared rounds pay 25% more Scrap and score 50% more.',
     openingBlurb: '15% more enemies than normal. Cleared rounds pay 25% more Scrap and score 50% more.',
   }),
   Object.freeze({
     id: 'ironbound',
-    label: 'Expert',
+    label: 'No Refunds',
     purse: 0,
     pressure: 1.3,
     earn: 1.5,
     score: 2.0,
+    line: 'Most ships. Most Scrap. Double score.',
     blurb: '30% more enemies than normal. Cleared rounds pay 50% more Scrap and score double.',
     openingBlurb: '30% more enemies than normal. Cleared rounds pay 50% more Scrap and score double.',
   }),
@@ -124,6 +128,7 @@ export function validateSwarmStakes() {
     if (!(stake.pressure > 0)) issues.push(`${stake.id}: bad pressure`);
     if (!(stake.earn > 0)) issues.push(`${stake.id}: bad earn`);
     if (!(stake.score > 0)) issues.push(`${stake.id}: bad score`);
+    if (typeof stake.line !== 'string' || !stake.line.trim()) issues.push(`${stake.id}: missing line`);
   }
   if (!SWARM_STAKE_BY_ID[SWARM_DEFAULT_STAKE_ID]) issues.push('default stake missing');
   return { ok: issues.length === 0, issues };

@@ -65,6 +65,9 @@
 //      through cherry to gunmetal over two seconds.
 //  30. Drift slipstream demand: cutting forward thrust while sliding or yawing publishes a
 //      cold-gas ribbon request the overhead presentation draws along the slide.
+//  31. Break Roll (FND-PLAY-BREAK-ROLL): ship:breakRoll turns the hull a full 360° about its
+//      long axis over the dodge window with a wingtip-vapour slipstream beat; a break refused
+//      on cooldown (ship:breakDenied) sputters the RCS instead of rolling.
 //  31. Sub-Tumble Weapon Reaction: a hit that does NOT earn a solver tumble still lands on a body.
 //      The struck hull rocks (roll/pitch), the nose swings and — for the concussive family — the
 //      helm visibly leaves the pilot's hands for a beat before the recovery pose claws it back.
@@ -76,7 +79,8 @@
 import { resolveRcsFirings, resolveActuatorScale } from './rcsJets.js';
 import { hullSettlePace, massYieldScale } from './bodyImpactCompression.js';
 import { applyLocalMotionPose, createPoseOffsetRecord } from './instanceLayer/poseOffsets.js';
-import { resolveGunHullNudge } from './feel.js';
+import { resolveFracturePose } from './vfx/wreckAftermathState.js';
+import { damageLayer, KILL_HOLD_S, resolveGunHullNudge, strikeAxes } from './feel.js';
 export { massYieldScale } from './bodyImpactCompression.js';
 import {
   hullBankAuthorityFor,
@@ -218,8 +222,9 @@ function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
   if (rec.inHazard || rec.jumpCharging || rec.jumpKick) return false;
   if (rec.deathSlideT >= 0 || rec.dockClampAt > 0) return false;
   if (rec.swingDashT0 >= 0 || rec.rebootT0 >= 0) return false;
+  if (rec.breakRollT0 >= 0) return false;
   if (rec.materializeT0 >= 0 || rec.cloakWaveT0 >= 0 || rec.shieldBreathT0 >= 0) return false;
-  if (rec.subTumbleT >= 0) return false;
+  if (rec.subTumbleT >= 0 || rec.strike.active) return false;
   if (rec.tumbleReadUntil > (rec.frameSim || 0) && rec.tumbleReadStart <= (rec.frameSim || 0)) return false;
   if (entity.presentation && entity.presentation.tumble
       && (entity.presentation.tumble.recovering || entity.presentation.tumble.mode === 'tumbling')) {
@@ -340,6 +345,9 @@ const CLOAK_WAVE_AMP = 0.045;
 const SWING_DASH_S = 0.85;
 const SWING_BANK_MAX = 0.10;
 const SWING_STRETCH_MAX = 0.055;
+// Break roll: one full turn about the long axis across the sim's 0.45 s dodge window.
+const BREAK_ROLL_S = 0.45;
+const BREAK_ROLL_REDUCED_SCALE = 0.35;
 // Subsystem reboot self-test window.
 const REBOOT_S = 0.7;
 // Shield-state breath (collapse exhale / restore inhale).
@@ -434,6 +442,59 @@ function weaponNumber(weaponId, field) {
   if (entry && Number.isFinite(entry[field])) return entry[field];
   const base = entry && entry.baseId ? WEAPON_BY_ID.get(entry.baseId) : null;
   return base && Number.isFinite(base[field]) ? base[field] : 0;
+}
+
+const CONCUSSION_IMPULSE = weaponNumber('wpn_concussion_cannon_s', 'impulsePerHit');
+const HIT_HOLD_S = 0.05;
+const HIT_RETURN_S = 0.12;
+const HIT_HOLD_LAG_RADII = 0.5;
+
+// Lock the drawn child in world space while its simulation root keeps flying.
+// Keep solving bank, thrust and recoil behind the hold and blend back into their
+// current pose. A stream of beam ticks must never pin a pilot in place.
+function applyStrike(rec, now, reduced) {
+  const h = rec.strike;
+  if (!h.active) return;
+  const pose = rec.localPose;
+  if (h.start == null) {
+    h.start = now;
+    h.x = rec.px;
+    h.z = rec.pz;
+    h.yaw = rec.rot;
+    h.rx = pose.rx;
+    h.ry = pose.ry;
+    h.rz = pose.rz;
+    h.y = pose.y;
+  }
+  const age = now - h.start;
+  const hold = h.lethal ? KILL_HOLD_S : HIT_HOLD_S;
+  if (age < 0 || age >= hold + HIT_RETURN_S || (h.lethal && age >= hold)) {
+    h.active = false;
+    return;
+  }
+  const t = Math.max(0, (age - hold) / HIT_RETURN_S);
+  const weight = 1 - t * t * (3 - 2 * t);
+  const snap = age < hold || reduced ? 0 : 2 * rec.radius * (h.heavy ? 0.30 : 0.15);
+  // A hull flung or boosting past the hold must not leave its shield, reticle and line
+  // behind: the held lag stops at half a radius, so a fast body hitches instead of detaching.
+  let lagX = h.x - rec.px;
+  let lagZ = h.z - rec.pz;
+  const lag = Math.hypot(lagX, lagZ);
+  const lagMax = rec.radius * HIT_HOLD_LAG_RADII;
+  if (lag > lagMax) {
+    lagX *= lagMax / lag;
+    lagZ *= lagMax / lag;
+  }
+  const dx = lagX + h.ax * snap;
+  const dz = lagZ + h.az * snap;
+  const c = Math.cos(rec.rot), s = Math.sin(rec.rot);
+  const turn = rec.rot - h.yaw;
+  pose.x += (dx * c + dz * s - pose.x) * weight;
+  pose.z += (dz * c - dx * s - pose.z) * weight;
+  pose.y += (h.y - pose.y) * weight;
+  pose.rx += (h.rx - pose.rx) * weight;
+  pose.ry += (h.ry + Math.atan2(Math.sin(turn), Math.cos(turn)) - pose.ry) * weight;
+  pose.rz += (h.rz - pose.rz) * weight;
 }
 
 function weaponDamageType(weaponId) {
@@ -920,6 +981,8 @@ export function createShipMicroMotionTracker() {
     if (!rec) {
       rec = {
         generation, localPose: createPoseOffsetRecord(),
+        strike: { active: false, start: null },
+        solidParts: [],
         presented: false,   // true once a frame has shown this body; guards the reset checks
         pace: 1,            // hullSettlePace of the live mass
         hitShare: 1,        // 0 while the player's admitted shove owns the roll and pitch
@@ -1085,6 +1148,11 @@ export function createShipMicroMotionTracker() {
         // Timed one-shot windows (simTime stamps; -1 = idle)
         cloakWaveT0: -1,
         swingDashT0: -1,
+        breakRollT0: -1,
+        breakRollDir: 1,
+        breakDeniedT0: -1,
+        breakDeniedDir: 1,
+        breakPuffCd: 0,
         rebootT0: -1,
         shieldBreathT0: -1,
         shieldBreathDir: 0,   // +1 restore inhale, -1 collapse exhale
@@ -1139,26 +1207,50 @@ export function createShipMicroMotionTracker() {
   }
 
   function onDamage(payload) {
-    if (!payload || !payload.targetId) return;
-    const rec = getRecord(payload.targetId);
-    const dmg = Number(payload.hullDamage) || Number(payload.applied)
-      || Number(payload.amount) || Number(payload.damage) || 10;
-    // approach is the shot's travel, the way the hull is pushed. A bare surface normal points
-    // back at the shooter.
-    const travel = payload.hitNormal || payload.approach || null;
-    const axis = travel || payload.normal || null;
-    let pushX = axis ? (Number(axis.x) || 0) * (travel ? 1 : -1) : 0;
-    let pushZ = axis ? (Number(axis.z) || 0) * (travel ? 1 : -1) : 0;
-    const pushLen = Math.hypot(pushX, pushZ);
-    if (pushLen > 1) { pushX /= pushLen; pushZ /= pushLen; }
-    const struck = pushLen > 1e-4;
+    if (payload?.targetId == null) return;
+    const layer = damageLayer(payload);
+    if (!layer) return;
+    const id = payload.targetId;
+    const generation = payload.targetGeneration ?? payload.cueTargetGeneration;
+    const live = resolveImpactEntity?.(id);
+    if (live && live.type !== 'ship' && live.type !== 'drone' && live.type !== 'freighter') return;
+    const current = live?.occupantGeneration ?? craftMotion.get(id)?.generation;
+    if (generation != null && current != null && generation !== current) return;
+    const rec = getRecord(id, generation);
+    const dmg = Number(payload.applied) || Number(payload.hullDamage) || Number(payload.amount)
+      || Number(payload.damage) || 10;
+    const weaponId = payloadWeaponId(payload);
+    const h = rec.strike;
+    const lethal = payload.before?.hull > 0 && payload.after?.hull <= 0;
+    if (lethal) {
+      h.projectileId = payload.projectileId;
+      h.weaponId = weaponId;
+      h.contactX = payload.pos?.x;
+      h.contactZ = payload.pos?.z;
+      h.contactY = payload.pos?.y;
+      h.attacker = payload.attackerId;
+    }
+    // Coalesce simultaneous hits and continuous fire without extending the hold.
+    const repeat = payload.beamContact || payload.origin?.beamKey;
+    if (!h.active || lethal || (!repeat && h.start != null && rec.frameSim - h.start >= HIT_HOLD_S)) {
+      h.start = null;
+      h.heavy = false;
+      h.lethal = lethal;
+      h.active = true;
+    }
+    const impulse = payload.impulse;
+    const momentum = Number.isFinite(impulse) ? impulse : Math.hypot(impulse?.x, impulse?.z);
+    h.heavy ||= (Number.isFinite(momentum) ? momentum : weaponNumber(weaponId, 'impulsePerHit')) > CONCUSSION_IMPULSE;
+    strikeAxes(payload, payload.presentedTargetX ?? live?.pos?.x ?? rec.px,
+      payload.presentedTargetZ ?? live?.pos?.z ?? rec.pz, h);
+    const pushX = h.ax, pushZ = h.az;
+    const struck = !!(pushX || pushZ);
     // The hull answers in its own frame, so a ship that has turned still gives on the struck side.
     const rot = Number.isFinite(rec.rot) ? rec.rot : 0;
     const cf = Math.cos(rot);
     const sf = Math.sin(rot);
     const pushFwd = pushX * cf + pushZ * sf;
     const pushLat = pushX * -sf + pushZ * cf;
-    const weaponId = payloadWeaponId(payload);
     const reaction = hitReactionFor(weaponId, payload.damageType);
     const originKind = payload.origin && payload.origin.kind;
     const fromContact = typeof originKind === 'string' && originKind.indexOf('collision') === 0;
@@ -1176,8 +1268,6 @@ export function createShipMicroMotionTracker() {
     if (struck) {
       rec.flinchVelRoll += pushLat * intensity * 4.6 * reaction.roll;
       rec.flinchVelPitch -= pushFwd * intensity * 3.8 * reaction.roll;
-      rec.flinchX += pushFwd * intensity * 0.34;
-      rec.flinchZ += pushLat * intensity * 0.34;
       // Off-centre contacts twist the model as well as the solver. The sim remains the
       // sole writer of real heading; this is the visible hull child riding that response.
       if (payload.targetId !== rememberedPlayerId && payload.pos && rec.px != null && rec.pz != null) {
@@ -1232,7 +1322,7 @@ export function createShipMicroMotionTracker() {
         ) * reaction.yield
         : Math.min(80, dmg * 0.55) * reaction.yield;
       // The field takes a shield hit; the hull only shivers.
-      emitContactSquash(payload.targetId, pushX, pushZ, payload.shieldHit && !payload.hullHit ? dv * 0.3 : dv, rec.mass, payload.pos || null);
+      emitContactSquash(payload.targetId, pushX, pushZ, layer === 'shield' ? dv * 0.3 : dv, rec.mass, payload.pos || null);
     }
   }
 
@@ -1447,6 +1537,7 @@ export function createShipMicroMotionTracker() {
 
   // Drop every passing reaction at once. Commanded state (throttle, boost edge, tether) stays.
   function resetTransientPose(rec) {
+    rec.strike.active = false;
     rec.recoilX = rec.recoilVelX = 0;
     rec.recoilPitch = rec.recoilVelPitch = 0;
     rec.recoilShudder = rec.flinchShudder = 0;
@@ -1459,6 +1550,8 @@ export function createShipMicroMotionTracker() {
     rec.subTumbleSpoolNow = rec.subTumbleRcsNow = 0;
     rec.accelSurge = rec.fwdAccel = 0;
     rec.turnBank = 0;
+    rec.breakRollT0 = -1;
+    rec.breakDeniedT0 = -1;
     rec.hitShare = 1;
     rec.prevRot = null;
     rec.prevVx = rec.prevVz = 0;
@@ -1537,6 +1630,28 @@ export function createShipMicroMotionTracker() {
     const shipId = payload && payload.shipId;
     if (shipId == null) return;
     getRecord(shipId).swingDashT0 = lastSimTime;
+  }
+
+  function onBreakRoll(payload) {
+    const shipId = payload && payload.shipId;
+    if (shipId == null) return;
+    const rec = getRecord(shipId);
+    rec.breakRollT0 = lastSimTime;
+    rec.breakRollDir = payload.dir < 0 ? -1 : 1;
+  }
+
+  // A break refused on cooldown does nothing but sputter: a shudder beat plus corner-jet
+  // puffs (emitted on the entity's next update, where the hull pose is known — the yaw tick
+  // the first cut wrote to impactVelYaw was zeroed every player frame before it could read,
+  // and the shudder offset is disabled under reduced motion, so the puffs carry the beat
+  // there). Never the roll itself.
+  function onBreakDenied(payload) {
+    const shipId = payload && payload.shipId;
+    if (shipId == null) return;
+    const rec = getRecord(shipId);
+    rec.recoilShudder = Math.max(rec.recoilShudder, 0.28);
+    rec.breakDeniedT0 = lastSimTime;
+    rec.breakDeniedDir = payload.dir < 0 ? -1 : 1;
   }
 
   function onSubsystemEnabled(payload) {
@@ -1660,6 +1775,7 @@ export function createShipMicroMotionTracker() {
     // Existing records only — spawning an asteroid/prop must not fabricate a craft record.
     const existing = craftMotion.get(id);
     if (existing) {
+      existing.strike.active = false;
       existing.fragmentPose = false;
       existing.subTumbleT = -1;
       existing.subTumbleSpool = 0;
@@ -1830,6 +1946,7 @@ export function createShipMicroMotionTracker() {
     }
     rec.mountMesh = mesh;
     rec.mountHull = hull;
+    rec.solidParts.length = 0;
     rec.bellCount = 0;
     rec.rcsNozzleCount = 0;
     rec.flareApplied = 1;
@@ -1919,6 +2036,12 @@ export function createShipMicroMotionTracker() {
         if (!node || seen.has(node)) continue;
         seen.add(node);
         scanned++;
+        // Index solid draw leaves during the existing one-time fittings scan.
+        // A kill can then borrow their last matrices without walking the scene.
+        if (node.isMesh && !node.isInstancedMesh && !node.isSkinnedMesh && node.geometry
+          && node.material && !node.material.transparent && !node.userData?.plume) {
+          rec.solidParts.push(node);
+        }
         const name = typeof node.name === 'string' ? node.name : '';
         const lower = name.toLowerCase();
         const isSocket = name.indexOf('SOCKET_') === 0;
@@ -2014,6 +2137,8 @@ export function createShipMicroMotionTracker() {
     busSubscribers.push(bus.on('cloak:engaged', onCloakEngaged));
     busSubscribers.push(bus.on('cloak:dropped', onCloakDropped));
     busSubscribers.push(bus.on('ship:swingDash', onSwingDash));
+    busSubscribers.push(bus.on('ship:breakRoll', onBreakRoll));
+    busSubscribers.push(bus.on('ship:breakDenied', onBreakDenied));
     busSubscribers.push(bus.on('combat:subsystemEnabled', onSubsystemEnabled));
     busSubscribers.push(bus.on('charge:stuck', onChargeStuck));
     busSubscribers.push(bus.on('cargo:jettisoned', onJettison));
@@ -2181,6 +2306,10 @@ export function createShipMicroMotionTracker() {
       }
       pendingDeathSlide = null;
     }
+
+    // A stationary ship can die before a spring ever wakes. Cache the
+    // fittings on first presentation and on authored hull replacement.
+    if (rec.mountMesh !== mesh || rec.mountHull !== hull) scanMountPivots(rec, mesh, hull);
 
     // Quiet settled craft: hold the rest pose, skip RCS/gimbal/bell/haul springs.
     {
@@ -2418,6 +2547,70 @@ export function createShipMicroMotionTracker() {
       }
     }
 
+    // Break roll: the hull turns one full revolution about its long axis across the dodge
+    // window (drawn pose only — the sim impulse already moved the body sideways). The same
+    // retrograde guard as the swing envelope: a stale T0 from a dead sim epoch expires.
+    let breakRollAngle = 0;
+    let breakRollEnv = 0;
+    if (rec.breakRollT0 >= 0) {
+      const bk = (simTime - rec.breakRollT0) / BREAK_ROLL_S;
+      if (!Number.isFinite(bk) || bk < 0 || bk >= 1) {
+        rec.breakRollT0 = -1;
+      } else {
+        const scale = reducedMotion ? BREAK_ROLL_REDUCED_SCALE : 1;
+        // Full motion: one eased revolution (snaps in, settles out; 360 degrees lands on the
+        // rest pose). Reduced motion: a partial tilt that returns to level, never a snap back.
+        const eased = bk * bk * (3 - 2 * bk);
+        breakRollAngle = reducedMotion
+          ? rec.breakRollDir * Math.sin(bk * Math.PI) * Math.PI * scale
+          : rec.breakRollDir * eased * Math.PI * 2;
+        breakRollEnv = Math.sin(bk * Math.PI) * scale;
+      }
+    }
+
+    // Break-roll wingtip vapour + denied-break sputter, drawn through the same cold-gas
+    // pulse seam as ordinary RCS trim (ship:rcsPulse → VFX puffs): vapour streams from both
+    // wingtips while the hull comes around; a refused break sputters from the corner jet on
+    // the break side for a few beats. Puffs are particles, not hull motion, so they still
+    // read under reduced motion where the shudder offset is disabled.
+    rec.breakPuffCd = Math.max(0, (rec.breakPuffCd || 0) - dt);
+    if (busRef && entity.pos && rec.breakPuffCd <= 0) {
+      const cosR = Math.cos(entity.rot || 0);
+      const sinR = Math.sin(entity.rot || 0);
+      const rx = -sinR;
+      const rz = cosR;
+      const radius = rec.radius > 0 ? rec.radius : 12;
+      if (breakRollEnv > 0) {
+        const halfW = radius * 0.95;
+        const inten = (0.35 + 0.6 * breakRollEnv) * (reducedMotion ? 0.6 : 1);
+        for (const s of [-1, 1]) {
+          emitRcsPulse(entity, {
+            x: entity.pos.x + rx * halfW * s,
+            z: entity.pos.z + rz * halfW * s,
+            dirX: rx * s * 0.7 - cosR * 0.7,
+            dirZ: rz * s * 0.7 - sinR * 0.7,
+            intensity: inten,
+          }, false);
+        }
+        rec.breakPuffCd = 0.09;
+      } else if (rec.breakDeniedT0 >= 0) {
+        const age = simTime - rec.breakDeniedT0;
+        if (!Number.isFinite(age) || age < 0 || age > 0.3) {
+          rec.breakDeniedT0 = -1;
+        } else {
+          const s = rec.breakDeniedDir;
+          emitRcsPulse(entity, {
+            x: entity.pos.x + rx * radius * 0.8 * s + cosR * radius * 0.3,
+            z: entity.pos.z + rz * radius * 0.8 * s + sinR * radius * 0.3,
+            dirX: rx * s,
+            dirZ: rz * s,
+            intensity: reducedMotion ? 0.45 : 0.7,
+          }, false);
+          rec.breakPuffCd = 0.1;
+        }
+      }
+    }
+
     // Critical-hull list: a dying craft carries a fixed seeded list with periodic strain
     // coughs and a sputtering gimbal — it reads dying before the kill lands.
     let critList = 0;
@@ -2452,10 +2645,6 @@ export function createShipMicroMotionTracker() {
 
     // Engine bells steer with stern-local demand (translation minus yaw couple): the drive
     // visibly aims the push. Pitch nods with main-drive power.
-    // The boundary root survives an authored-root swap while mesh.userData.hull is repointed at
-    // the new hull group — rescan on hull identity too or the scale base stays the pre-swap
-    // fallback's (scale 1) and the next scale channel flattens the authored radius fit to ~1 WU.
-    if (rec.mountMesh !== mesh || rec.mountHull !== hull) scanMountPivots(rec, mesh, hull);
     // A weapon that staggered the helm also interrupts the drive: the bells flash their heat
     // skin and the servos flail for the length of the beat. Existing material state only.
     if (rec.subTumbleSpoolNow > 0.001) {
@@ -2477,6 +2666,12 @@ export function createShipMicroMotionTracker() {
       lateralDemand: latN,
       yawDemand: yawN,
     }, rec.slipstream);
+    // Through the roll the slipstream hiss demand peaks mid-turn (audio only — the drawn
+    // vapour is the wingtip pulse stream above, emitted earlier in this update).
+    if (breakRollEnv > 0) {
+      rec.slipstream.active = true;
+      rec.slipstream.intensity = Math.max(rec.slipstream.intensity || 0, breakRollEnv);
+    }
     const gimbalScale = reducedMotion ? 0.5 : 1.0;
     const targetGimbalYaw = (yawN - latN) * GIMBAL_YAW_MAX * gimbalScale;
     const targetGimbalPitch = -mainN * GIMBAL_PITCH_MAX * gimbalScale;
@@ -2719,6 +2914,8 @@ export function createShipMicroMotionTracker() {
     }
     motion.rx += (rcsRoll + swingBank + rebootRock
       + rec.critLean + critCough + rec.haulPose.bank) * (reducedMotion ? 0.3 : 1.0);
+    // The break roll itself: a full turn about the long axis (already reduced-motion scaled).
+    motion.rx += breakRollAngle;
     motion.rz += (rec.accelSurge + rcsPitchKick) * (reducedMotion ? 0.3 : 1.0);
     motion.rx += hitRoll;
     motion.rz += hitPitch;
@@ -2775,6 +2972,7 @@ export function createShipMicroMotionTracker() {
         scaleX += w; scaleY += w * 0.7; scaleZ += w;
       }
     }
+    applyStrike(rec, simTime, reducedMotion);
     commitHullPose(hull, rec, scaleX, scaleY, scaleZ);
 
     // 9. Weapon thermal dissipation & cooling fin blackbody glow
@@ -2883,6 +3081,21 @@ export function createShipMicroMotionTracker() {
     const rec = getRecord(entity.id, entity.occupantGeneration);
     const motion = rec.localPose;
     const visual = entity.data?.fractureVisual;
+    // Keep the successor out of the intact silhouette until the cut. The root
+    // continues to receive physics poses, including on a free-attitude floor.
+    if (Number.isFinite(entity.data?.killedAt) && simTime >= entity.data.killedAt
+        && simTime - entity.data.killedAt < KILL_HOLD_S
+        && (visual?.sourceId != null || entity.data.arenaShardOf || isPhysicsBoundWholeHulk(entity))) {
+      if (mesh.visible) {
+        mesh.visible = false;
+        rec.heldWreck = mesh;
+      }
+      return false;
+    }
+    if (rec.heldWreck === mesh) {
+      mesh.visible = true;
+      rec.heldWreck = null;
+    }
     if (entity.data?.fracturePiece && visual?.sourceId != null) {
       // Keep the solver's yaw, centre and scale. Only the local child carries
       // the parent's last visible tilt. A native free body owns all three axes.
@@ -2915,9 +3128,15 @@ export function createShipMicroMotionTracker() {
         }
       }
       const reduced = a11y.reducedMotion || a11y.motionReduce;
-      const travel = reduced ? 0 : -Math.expm1(-age * 0.65) / 0.65;
-      motion.rx = rec.splitBank + (visual.rollVel || 0) * travel;
-      motion.rz = rec.splitPitch + (visual.pitchVel || 0) * travel;
+      // The decision owner reads the carried provenance (bank/pitch/rollVel/
+      // pitchVel); the latched split tilt above seeds the base angles, so the
+      // piece starts at the parent's last presented pose and coasts from it.
+      const fp = rec.fracturePose || (rec.fracturePose = { bank: 0, pitch: 0, rx: 0, rz: 0, active: false });
+      fp.bank = rec.splitBank;
+      fp.pitch = rec.splitPitch;
+      resolveFracturePose(visual, age, reduced, fp);
+      motion.rx = fp.rx;
+      motion.rz = fp.rz;
       motion.ry = motion.x = motion.y = motion.z = 0;
       motion.yawValid = motion.scaleValid = motion.positionValid = false;
       applyLocalMotionPose(hull, motion);
@@ -3081,6 +3300,9 @@ export function createShipMicroMotionTracker() {
     if (rec.mountMesh && mountIndex.get(rec.mountMesh) === rec) mountIndex.delete(rec.mountMesh);
     rec.mountMesh = null;
     rec.mountHull = null;
+    rec.solidParts.length = 0;
+    if (rec.heldWreck) rec.heldWreck.visible = true;
+    rec.heldWreck = null;
     rec.bellCount = 0;
     rec.rcsNozzleCount = 0;
     if (rec.bells) rec.bells.length = 0;
@@ -3150,6 +3372,8 @@ export function createShipMicroMotionTracker() {
     onCloakEngaged,
     onCloakDropped,
     onSwingDash,
+    onBreakRoll,
+    onBreakDenied,
     onSubsystemEnabled,
     onChargeStuck,
     onJettison,

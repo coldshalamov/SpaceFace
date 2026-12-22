@@ -160,6 +160,70 @@ function mountView(state, opts = {}) {
 
 const key = (k) => ({ key: k, altKey: false, ctrlKey: false, metaKey: false });
 
+test('the breath shows Kiln one bet with take/pass, answered by button and by B, and hides it once answered', () => {
+  const state = runState();
+  state.run.phase = 'draft';
+  state.run.wave = 2;
+  state.run.retireToken = 'kiln-breath-run';
+  state.run.telemetry = { kilnOffer: { id: 'clean', forWave: 3 } };
+  const { bus, view } = mountView(state);
+  const strip = view.root.all((n) => n.dataset && n.dataset.kilnBet === 'strip')[0];
+  const line = view.root.all((n) => n.dataset && n.dataset.kilnBet === 'line')[0];
+  assert.equal(strip.hidden, false, 'the bet line is up in the breath');
+  assert.equal(line.textContent, 'No hull hits next round. Double Scrap.');
+  assert.equal(view.takeKilnBet(), true);
+  assert.deepEqual(bus.of('swarm:eventVerdict'), [
+    { eventId: 'kiln', wave: 3, runToken: 'kiln-breath-run', choice: 'clean' },
+  ]);
+  assert.equal(strip.hidden, true, 'the strip hides the instant the bet is answered');
+
+  const state2 = runState();
+  state2.run.phase = 'draft';
+  state2.run.wave = 3;
+  state2.run.retireToken = 'kiln-breath-run-2';
+  state2.run.telemetry = { kilnOffer: { id: 'chain', forWave: 4 } };
+  const second = mountView(state2);
+  assert.equal(second.view.key(key('b')), true, 'B takes the bet from the keyboard');
+  assert.deepEqual(second.bus.of('swarm:eventVerdict'), [
+    { eventId: 'kiln', wave: 4, runToken: 'kiln-breath-run-2', choice: 'chain' },
+  ]);
+  assert.equal(second.view.takeKilnBet('pass'), false, 'a second answer to the same bet is refused');
+});
+
+test('every Kiln breath line fits the eight-word voice, boss line included', () => {
+  for (const [id, forWave] of [['clean', 3], ['chain', 7], ['sigil', 5]]) {
+    const line = pilotCards.kilnBreathLine({ id, forWave });
+    assert.ok(line, `${id} has a breath line`);
+    assert.ok(line.split(/\s+/).length <= 8, `"${line}" is eight words or fewer`);
+    assert.match(line, /Double Scrap\.$/);
+  }
+  assert.equal(pilotCards.kilnBreathLine({ id: 'sigil', forWave: 5 }), 'Boss locked till dead. Double Scrap.');
+  assert.equal(pilotCards.kilnBreathLine(null), '');
+});
+
+test('Kiln\'s bet never holds the card screen: with no hand left it closes and the bet is ignored', () => {
+  // Ignoring the bet is the default and costs nothing (dir.first-ten-minutes 1:50), so an empty
+  // breath keeps its fast way back in instead of waiting on a Take/Pass press.
+  const state = runState({ cards: null, banked: 0 });
+  state.run.phase = 'draft';
+  state.run.wave = 11;
+  state.run.retireToken = 'kiln-empty-breath';
+  state.run.telemetry = { kilnOffer: { id: 'sigil', forWave: 12 } };
+  const { bus, view, closes } = mountView(state);
+  assert.equal(view.closed, true, 'no hand means no card screen, bet or not');
+  assert.deepEqual(closes, ['done']);
+  assert.deepEqual(bus.of('swarm:eventVerdict'), [], 'closing is not an answer: the bet simply lapses');
+});
+
+test('no Kiln line without a breath offer, and B then belongs to the flight keys again', () => {
+  const state = runState(); // active phase: no offer can be standing
+  const { bus, view } = mountView(state);
+  const strip = view.root.all((n) => n.dataset && n.dataset.kilnBet === 'strip')[0];
+  assert.equal(strip.hidden, true);
+  assert.equal(view.key(key('b')), false);
+  assert.deepEqual(bus.of('swarm:eventVerdict'), []);
+});
+
 test('cards render the offer\'s nodes in order, verbatim, with branch colour and points', () => {
   const state = runState();
   const { view } = mountView(state);

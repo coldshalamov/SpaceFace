@@ -13,8 +13,11 @@ import { ashCacheAccessRecord } from '../story/campaign47a/ashCacheAccess.js';
 // The shared pure refusal selector used by UI docking commands, the denial banner and
 // harbor service readouts. This extraction keeps the shipped station/faction rules unchanged.
 import { dockDenyReason, stationMinRepFor } from '../data/dockDeny.js';
-import { FACTION_BY_ID } from '../data/factions.js';
+import { FACTION_BY_ID, LAWFUL_STATION_FACTIONS } from '../data/factions.js';
 import { stationGrudgeRefusal } from '../economy/stationConditions.js';
+import { fenceForStation, fenceAppearsAt } from '../data/fences.js';
+import { LAW_DOCK_FINE_BASE_CR, LAW_DOCK_FINE_PER_LEVEL_CR } from '../data/lawDeskTariff.js';
+import { heatLevelFor } from '../systems/heat.js';
 
 /** Human label for a station (entity data name, else de-prefixed id). */
 function stationLabel(station, stationId) {
@@ -63,9 +66,21 @@ export function resolveDockDeny(state, stationRef) {
   const rep = state && state.factions && factionId && state.factions[factionId]
     ? state.factions[factionId].rep : undefined;
   // ALWAYS pass factionMeta (flavored voice wins); carry live rep for the minRep gate.
+  // OUTLAW-HOUR: also stamp the pilot's warrant for the wanted-at-the-dock rule in
+  // dockDenyReason — level, the assessed fine at that level, the account balance, whether
+  // this is a lawful berth, and whether an appeared fence hosts here (her berth never bars).
+  const wantedLevel = heatLevelFor(state && state.player ? state.player.heat : 0);
+  const stationFence = stationId ? fenceForStation(stationId) : null;
+  const warrantMeta = {
+    wantedLevel,
+    fineDueCr: LAW_DOCK_FINE_BASE_CR + LAW_DOCK_FINE_PER_LEVEL_CR * wantedLevel,
+    playerCredits: state && state.player ? Number(state.player.credits) || 0 : 0,
+    lawfulBerth: !!factionId && LAWFUL_STATION_FACTIONS.has(factionId),
+    hostsFence: !!stationFence && fenceAppearsAt(state, stationFence),
+  };
   const factionMeta = meta
-    ? (Number.isFinite(rep) ? { ...meta, rep } : meta)
-    : (factionId || undefined);
+    ? { ...(Number.isFinite(rep) ? { ...meta, rep } : meta), ...warrantMeta }
+    : (factionId ? { id: factionId, ...warrantMeta } : warrantMeta);
 
   // THE WORLD REMEMBERS: three slams in a day and the berth refuses the ring until the note is paid.
   const grudgeText = stationId ? stationGrudgeRefusal(state, stationId) : null;

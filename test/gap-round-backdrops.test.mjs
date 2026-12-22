@@ -5,6 +5,18 @@ import * as THREE from 'three';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import { foundryBackdropForRound } from '../src/data/swarmArenaLadder.js';
 
+test('the shift view follows the round', () => {
+  assert.equal(foundryBackdropForRound(1).id, 'gantries');
+  assert.equal(foundryBackdropForRound(2).id, 'second-forge');
+  assert.equal(foundryBackdropForRound(3).id, 'ladle-crane');
+  assert.equal(foundryBackdropForRound(5).id, 'pour');
+  assert.equal(foundryBackdropForRound(10).id, 'pour');
+  assert.equal(foundryBackdropForRound(21).id, 'night-shift');
+  assert.equal(foundryBackdropForRound(22).id, 'ladle-crane');
+  assert.equal(foundryBackdropForRound(25).id, 'pour');
+  assert.equal(foundryBackdropForRound(30).id, 'pour');
+});
+
 test('live Foundry rounds recolour one mounted hall and change shifts without another model load', async t => {
   const fetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = fetch; });

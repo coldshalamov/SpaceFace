@@ -55,11 +55,11 @@ export function injectManifestLayouts(doc = globalThis.document) {
     ${MF} { background:#111c1d; }
     ${MF}::before { content:none; }
     ${MF} .manifest-label { text-transform:none; letter-spacing:0; font-weight:600; font-size:13px; color:rgb(242 240 234 / .64); }
-    ${MF} .manifest-table { border:1px solid rgb(255 255 255 / .13); border-radius:8px; background:#121d1f; }
-    ${MF} .manifest-card { border:1px solid rgb(255 255 255 / .13); border-radius:8px; background:#1a2422; box-shadow:none; }
+    ${MF} .manifest-table { border:1px solid rgb(255 255 255 / .13); border-radius:2px; background:#121d1f; }
+    ${MF} .manifest-card { border:1px solid rgb(255 255 255 / .13); border-radius:2px; background:#1a2422; box-shadow:none; }
     ${MF} button.manifest-card.sf-key:enabled:is(:hover,:focus-visible) { background:#22302b; border-color:var(--suit); box-shadow:none; }
     ${MF} .manifest-rank { box-shadow:none; border-radius:0 0 4px 4px; }
-    ${MF} .sf-key { border-radius:8px; min-height:40px; box-shadow:none; }
+    ${MF} .sf-key { border-radius:2px; min-height:40px; box-shadow:none; }
     ${MF} .sf-key:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
     /* a manifest card is an sf-key too, but it is a playing card, not a gold key: the generic gold
        hover/focus fill (more specific than the card rules below) painted it gold under paper text

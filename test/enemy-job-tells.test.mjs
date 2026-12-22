@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
-import { ENEMY_JOBS, ENEMY_JOB_TELL, enemyTellJobFor } from '../src/data/enemyJobs.js';
+import { ENEMY_JOBS, ENEMY_JOB_TELL, ENEMY_HULL_TELL, enemyTellJobFor } from '../src/data/enemyJobs.js';
 import { SWARM_ROSTER, swarmCastDebutWaveFor, swarmEligibleEnemyIds, swarmRosterFor } from '../src/data/swarmMode.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
 import { presentationAdapters } from '../src/systems/presentationAdapters.js';
-import { resolveAudioCueRecipeId } from '../src/audio/audioSystem.js';
+import { AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId } from '../src/audio/audioSystem.js';
 import { announcePackPhase, announcePackWindup } from '../src/ai/core/effects.js';
 import { PACK_ARCHETYPES } from '../src/data/aiBehaviours.js';
 import { createDoctrineTellMethods } from '../src/render/vfx/doctrineTellVfx.js';
 import { snapshotDoctrineTell } from '../src/runtime/requiredCombatOutcomes.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 
 test('the planner, unlocks and warm reserve agree on every first sighting, including the Corsair Wing', () => {
   const first = new Map();
@@ -162,3 +163,94 @@ test('a deadlier newcomer takes the least dangerous slot and a nuisance never ta
   at(16, 'scan_sweep');
   assert.deepEqual(stage.live().map(slot => slot.entityId).sort(), [11, 12, 13, 15]);
 });
+
+/** A real spawn, the pack brain's own announcements, and every live reader of them. */
+function hullStage(enemyId, { worker = false } = {}) {
+  const arch = PACK_ARCHETYPES[enemyId];
+  const data = makeEnemySpawnSpec(enemyId, 5, { x: 0, z: 0 }).data;
+  data.runCohort = 'survival'; // waveMaterialization stamps this on every wave hull
+  const hull = { id: 2, occupantGeneration: 4, rot: 0, radius: 16, alive: true,
+    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data };
+  const player = { id: 1, occupantGeneration: 1, rot: 0, radius: 8, alive: true,
+    pos: { x: 220, z: 0 }, vel: { x: 0, z: 0 }, data: {} };
+  const state = { tick: 120, simTime: 2, playerId: 1, mode: 'flight', settings: {}, render: {},
+    run: { kind: 'survival', phase: 'active' }, entities: new Map([[1, player], [2, hull]]) };
+  const sparks = [], lanes = [], jaws = [], voices = [], captions = [];
+  const kit = Object.assign(Object.create(PowerFx.prototype), { time: 2, host: {}, local: {}, reduced: {},
+    _spark(...args) { sparks.push(args); }, _lane(...args) { lanes.push(args); } });
+  const tells = Object.assign(createDoctrineTellMethods({
+    DOCTRINE_TELL_KIND: { DETONATOR: 'detonator', FLYBY: 'flyby', GENERIC: 'generic' },
+    DOCTRINE_TELL_MIN_LIFE: 0.5, DOCTRINE_TELL_POOL: 4, DOCTRINE_TELL_PULSE: 0.11, SPR_FLASH: 1, SPR_PUFF: 3,
+  }), {
+    _scene: {}, state, _powerFx: kit, _burst: 1, _c0: { set() {} }, _c1: { set() {} },
+    _doctrineTells: Array.from({ length: 4 }, () => ({ alive: false })), _doctrineTellActive: 0,
+    _ent: id => state.entities.get(id), _playerPos: () => player.pos, _isReduced: () => false,
+    _emitJuiceCue() {}, _eventLight() {}, _spawnSprite() {},
+    _doctrineTellOnScreen: () => true, _spawnParticle(x, z) { jaws.push([x, z]); },
+  });
+  const bus = createBus();
+  const ctx = { state, bus };
+  Object.create(presentationOrchestrator).init(ctx);
+  Object.create(presentationAdapters).init(ctx);
+  bus.on('audio:cue', cue => { if (cue.cueId === 'combat.doctrine.setup') voices.push(cue); });
+  bus.on('presentation:caption', row => { if (row.id === 'combat.doctrine.setup') captions.push(row.text); });
+  const receive = p => (worker ? snapshotDoctrineTell(state, p) : p);
+  bus.on('ai:telegraph', p => { const r = receive(p); kit.telegraph(r, state); tells._onAiTelegraph(r); });
+  bus.on('ai:doctrinePhase', p => tells._onDoctrineTellPhase(receive(p)));
+  const rec = { id: hull.id, generation: hull.occupantGeneration, arch, entity: hull };
+  /** Draw one frame `seconds` into the wind-up. */
+  const frame = seconds => {
+    sparks.length = lanes.length = 0;
+    kit.time = 2 + seconds;
+    kit._sustainTells(state);
+    return { sparks: sparks.slice(), lanes: lanes.slice() };
+  };
+  return { arch, hull, data, kit, tells, jaws, voices, captions, frame,
+    windup() { announcePackWindup(bus, rec, state.tick, player); bus.flush(); },
+    phase(name, strike) {
+      state.tick += 20;
+      announcePackPhase(bus, rec, state.tick, player, arch.doctrineId, name, strike);
+      bus.flush();
+    } };
+}
+
+for (const worker of [false, true]) {
+  const lane = worker ? 'worker' : 'in process';
+  test(`the Lawman's wind-up is two white prow lamps, lanes down the run and a siren (${lane})`, () => {
+    const stage = hullStage('patrol_lawman', { worker });
+    stage.windup();
+    assert.equal(stage.voices.length, 1);
+    assert.equal(resolveAudioCueRecipeId(stage.voices[0].id), ENEMY_HULL_TELL.prow_lamps.voice);
+    assert.ok(AUDIO_RECIPE_BY_ID[ENEMY_HULL_TELL.prow_lamps.voice], 'the siren is a real recipe');
+    assert.deepEqual(stage.captions, ['Get behind it.']);
+    const { sparks, lanes } = stage.frame(0.4);
+    assert.equal(sparks.length, 2);
+    for (const row of sparks) assert.ok(row[14] >= row[12] && row[0] > 0, 'white, on the prow');
+    assert.ok(sparks[0][2] * sparks[1][2] < 0, 'one lamp each side');
+    assert.equal(lanes.length, 2);
+    for (const [ax, az, bx, bz] of lanes) assert.ok(bx > ax + 70 && bz === az, 'both lanes run down the nose');
+    assert.equal(stage.jaws.length, 0, 'no borrowed red jaws over the lamps');
+    stage.phase('extend', false);
+    assert.equal(stage.kit.tells.size, 0, 'a broken-off wind-up puts the lamps out');
+  });
+
+  test(`the Cutter's dish fills and draws the arc its own guns can fire into (${lane})`, () => {
+    const stage = hullStage('customs_cutter', { worker });
+    stage.windup();
+    assert.equal(resolveAudioCueRecipeId(stage.voices[0].id), ENEMY_HULL_TELL.dish_glow.voice);
+    assert.ok(AUDIO_RECIPE_BY_ID[ENEMY_HULL_TELL.dish_glow.voice], 'the whine is a real recipe');
+    assert.deepEqual(stage.captions, ['Leave the cone.']);
+    const early = stage.frame(0.1);
+    const { sparks, lanes } = stage.frame(0.9);
+    assert.ok(sparks[0][8] > early.sparks[0][8] && sparks[0][0] > 0, 'the dish on the nose grows');
+    const gun = stage.data.weapons.find(weapon => weapon.tracking === 'fixed');
+    assert.equal(lanes.length, 2);
+    const angles = lanes.map(([ax, az, bx, bz]) => {
+      assert.ok(Math.abs(Math.hypot(bx - ax, bz - az) - gun.range) < 1e-6, 'as long as the guns reach');
+      return Math.atan2(bz - az, bx - ax);
+    }).sort((a, b) => a - b);
+    assert.ok(Math.abs(angles[0] + gun.gimbalArc) < 1e-6 && Math.abs(angles[1] - gun.gimbalArc) < 1e-6);
+    stage.phase('strike', true);
+    assert.equal(stage.kit.tells.size, 0, 'the shots take over from the warning');
+  });
+}

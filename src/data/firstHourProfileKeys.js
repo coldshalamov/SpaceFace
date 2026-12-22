@@ -17,6 +17,9 @@
 
 const SEED_ROWS = Object.freeze([
   Object.freeze({ key: 'completedFirstHour', store: 'profile', default: false }),
+  // How many times each enemy tell's answer chip has shown on this profile ({ FLYBY: 2, … }): the
+  // fight glass names a kind's answer the first two times it attacks, then never (FX-HUD-FIGHT-TIER).
+  Object.freeze({ key: 'tellsAnswered', store: 'profile', default: Object.freeze({}) }),
   // `ranks` is the build's own cards (`{cardId: rank}`), so the Adventure rig screen can price
   // what the pilot has yet to hold. A profile saved before it rode the record loads with none.
   Object.freeze({ key: 'bestSwarmBuild', store: 'profile', default: Object.freeze({ name: '', score: 0, ranks: Object.freeze({}), pending: false }) }),
@@ -24,8 +27,11 @@ const SEED_ROWS = Object.freeze([
   Object.freeze({
     key: 'verbsDone',
     store: 'crucible_meta',
-    default: Object.freeze({ rope: 0, throw: 0, tab: 0, tk: 0 }),
+    // The five number-row powers ride the same ledger so each Swarm lesson retires for good once
+    // the pilot has done its verb twice (PLAY-TEACH-BY-DOING). Additive: an older profile fills 0.
+    default: Object.freeze({ rope: 0, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 }),
   }),
+  Object.freeze({ key: 'toolsSeen', store: 'crucible_meta', default: Object.freeze({}) }),
   Object.freeze({
     key: 'episodes',
     store: 'mission_save',

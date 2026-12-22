@@ -157,7 +157,7 @@ test('the first claim loads its parts, wants both machines once, and is not post
   h.bus.emit('site:machineInstalled', { siteId: 'site_1', machineId: 'm1', defId: 'sm_extractor', col: 13, row: 2 });
   h.bus.emit('site:machineInstalled', { siteId: 'site_1', machineId: 'm2', defId: 'sm_extractor', col: 12, row: 2 });
   assert.equal(m.objectiveProgress, 1, 'a second extractor is not a core');
-  assert.match(worksObjectiveLine(m), /Install a Line Core inside a rock \(1\/2\)/);
+  assert.match(worksObjectiveLine(m), /Install a Claim Spike inside a rock \(1\/2\)/);
   h.bus.emit('site:machineInstalled', { siteId: 'site_1', machineId: 'm3', defId: 'sm_massline_core', col: 14, row: 1 });
   assert.equal(m.status, 'completed');
   assert.equal(h.paid(), 800);

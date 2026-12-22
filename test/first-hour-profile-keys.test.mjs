@@ -11,7 +11,13 @@ import {
   applyFirstHourDefaults,
   firstHourRowsFor,
 } from '../src/data/firstHourProfileKeys.js';
-import { parseCrucibleMeta } from '../src/systems/survivalRecords.js';
+import {
+  bindFirstHourVerbs, loadCrucibleMeta, mergeCrucibleProfiles, parseCrucibleMeta,
+  saveCrucibleMeta, useCrucibleMetaStorage,
+} from '../src/systems/survivalRecords.js';
+import { createBus } from '../src/core/eventBus.js';
+import { powerOutcome } from '../src/systems/powerVerbs.js';
+import { swarmToolShown } from '../src/data/pilotRecord.js';
 import { missions, normalizeFirstHourMissionRows } from '../src/systems/missions.js';
 
 function preChangeCrucible(extra = {}) {
@@ -36,20 +42,64 @@ test('the table includes the Adventure completion row and one owner per store', 
     FIRST_HOUR_PROFILE_KEYS.map(({ key, store, default: def }) => [key, store, def]),
     [
       ['completedFirstHour', 'profile', false],
+      ['tellsAnswered', 'profile', {}],
+      ['bestSwarmBuild', 'profile', { name: '', score: 0, ranks: {}, pending: false }],
       ['runsStarted', 'crucible_meta', 0],
-      ['verbsDone', 'crucible_meta', { rope: 0, throw: 0, tab: 0, tk: 0 }],
+      ['verbsDone', 'crucible_meta', { rope: 0, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 }],
+      ['toolsSeen', 'crucible_meta', {}],
       ['episodes', 'mission_save', {}],
     ],
   );
-  assert.equal(firstHourRowsFor('crucible_meta').length, 2);
+  assert.equal(firstHourRowsFor('crucible_meta').length, 3);
   assert.equal(firstHourRowsFor('mission_save').length, 1);
-  assert.equal(firstHourRowsFor('profile').length, 1);
+  assert.equal(firstHourRowsFor('profile').length, 3);
+});
+
+test('a saved beginner keeps a bare bar; a pre-introduction save keeps every tool', () => {
+  let raw;
+  const store = { getItem: () => raw, setItem: (_, value) => { raw = value; } };
+  assert.ok(saveCrucibleMeta(loadCrucibleMeta(store), store));
+  const fresh = loadCrucibleMeta(store);
+  assert.deepEqual(fresh.toolsSeen, {});
+  const envelope = JSON.parse(raw);
+  delete envelope.data.toolsSeen;
+  raw = JSON.stringify(envelope);
+  const old = loadCrucibleMeta(store);
+  assert.deepEqual(old.toolsSeen, { tk: 1, pull: 1, shove: 1, pin: 1, bomb: 1, plow: 1, letGo: 1 });
+  for (const tool of ['tk', 'pull', 'shove', 'pin', 'bomb', 'plow']) {
+    assert.equal(swarmToolShown({ seen: old.toolsSeen, wave: 1 }, tool), true);
+    assert.equal(swarmToolShown({ seen: fresh.toolsSeen, wave: 1 }, tool), false);
+  }
+  assert.equal(swarmToolShown({ seen: {}, wave: 1 }, 'rope'), true);
+  fresh.toolsSeen = { bomb: 2 };
+  assert.deepEqual(mergeCrucibleProfiles(fresh, old).toolsSeen, { ...old.toolsSeen, bomb: 2 });
+});
+
+test('only the pilot’s accepted powers and actual launches count, once each', () => {
+  let raw, writes = 0;
+  useCrucibleMetaStorage({ getItem: () => raw, setItem: (_, value) => { raw = value; writes++; } });
+  const bus = createBus();
+  const state = createGameState(47);
+  state.playerId = 1;
+  const off = bindFirstHourVerbs(bus, state);
+  try {
+    powerOutcome(bus, state, 'pin', 'miss');
+    bus.emit('presentation:powerOutcome', { ownerId: 2, power: 'pull', accepted: true });
+    bus.emit('massline:throw', { cut: { accepted: false } });
+    assert.equal(writes, 0);
+    powerOutcome(bus, state, 'rig', 'launched');
+    bus.emit('haul:launched', {});
+    bus.emit('haul:grew', {});
+    bus.emit('massline:throw', { cut: { accepted: true } });
+    assert.deepEqual(loadCrucibleMeta().toolsSeen, { plow: 1, letGo: 1, haul: 1 });
+    assert.equal(writes, 3);
+  } finally { off(); useCrucibleMetaStorage(null); }
 });
 
 test('a pre-change Swarm meta record loads with every default present', () => {
   const profile = parseCrucibleMeta(preChangeCrucible());
   assert.equal(profile.runsStarted, 0);
-  assert.deepEqual(profile.verbsDone, { rope: 0, throw: 0, tab: 0, tk: 0 });
+  assert.deepEqual(profile.verbsDone, { rope: 0, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 });
 });
 
 test('a pre-change mission bag loads with episodes empty', () => {
@@ -61,7 +111,7 @@ test('a pre-change mission bag loads with episodes empty', () => {
 test('saved progress survives the load', () => {
   const profile = parseCrucibleMeta(preChangeCrucible({ runsStarted: 7, verbsDone: { rope: 3 } }));
   assert.equal(profile.runsStarted, 7);
-  assert.deepEqual(profile.verbsDone, { rope: 3, throw: 0, tab: 0, tk: 0 });
+  assert.deepEqual(profile.verbsDone, { rope: 3, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 });
 
   const bag = normalizeFirstHourMissionRows(preChangeMissionBag({
     episodes: { 'yard-raid-round': { clearedAt: 12 } },
@@ -75,10 +125,10 @@ test('garbled values fall back to their defaults without throwing', () => {
     verbsDone: { rope: 'three', throw: -2, bogus: 9 },
   }));
   assert.equal(profile.runsStarted, 0);
-  assert.deepEqual(profile.verbsDone, { rope: 0, throw: 0, tab: 0, tk: 0 });
+  assert.deepEqual(profile.verbsDone, { rope: 0, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 });
 
   const arrayShape = parseCrucibleMeta(preChangeCrucible({ verbsDone: [] }));
-  assert.deepEqual(arrayShape.verbsDone, { rope: 0, throw: 0, tab: 0, tk: 0 });
+  assert.deepEqual(arrayShape.verbsDone, { rope: 0, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 });
 
   const bag = normalizeFirstHourMissionRows(preChangeMissionBag({ episodes: ['nope'] }));
   assert.deepEqual(bag.episodes, {});
@@ -151,7 +201,7 @@ test('defaults are cloned per record, never shared, and the input is not mutated
   const out = applyFirstHourDefaults('crucible_meta', input);
   assert.notEqual(out, input, 'a copy is returned');
   assert.deepEqual(input, { verbsDone: { rope: 1 } }, 'the caller record is untouched');
-  assert.deepEqual(out.verbsDone, { rope: 1, throw: 0, tab: 0, tk: 0 });
+  assert.deepEqual(out.verbsDone, { rope: 1, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 });
 });
 
 test('a corrupted __proto__ entry never walks the prototype chain', () => {

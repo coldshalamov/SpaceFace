@@ -4,7 +4,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { MISSION_STANDING_LADDER, RANK_GATED_CONTRACTS, RANK_CONTRACT_SOURCE } from '../src/data/missions.js';
 import { factionContractLadderRows } from '../src/ui/factionStanding.js';
-import { factions, missionAvailable } from '../src/systems/factions.js';
+import { factions } from '../src/systems/factions.js';
 import { missions } from '../src/systems/missions.js';
 import { contractRungScaleState, contractRungWord } from '../src/ui/station/screens/factions.js';
 
@@ -31,14 +31,12 @@ test('seed 4242: allied standing posts one Drift mining quota a trusted pilot ca
   assert.equal(MISSION_STANDING_LADDER.find((row) => row.name === 'Allied Retainers').minRep, 400);
 
   const trusted = boot(150);
-  assert.equal(missionAvailable(DRIFT), false);
   const hidden = (trusted.system.ensureBoard('station_ceres').slots || [])
     .filter((offer) => offer && offer.source === RANK_CONTRACT_SOURCE);
   assert.equal(hidden.length, 0);
   assert.equal(contractRungWord(alliedRow(150), 150), 'sealed');
 
   const allied = boot(400);
-  assert.equal(missionAvailable(DRIFT), true);
   const posted = (allied.system.ensureBoard('station_ceres').slots || [])
     .filter((offer) => offer && offer.source === RANK_CONTRACT_SOURCE);
   assert.equal(posted.length, 1);

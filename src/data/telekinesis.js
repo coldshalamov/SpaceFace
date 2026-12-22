@@ -267,10 +267,10 @@ export function telekinesisDensity(boxes) {
 }
 
 /** Launch speed (wu/s) this cast gives this body: level speed x density, capped, x mass coupling. */
-export function telekinesisDeltaV(level, boxes, body) {
+export function telekinesisDeltaV(level, boxes, body, weightless = false) {
   const row = telekinesisLevelRow(level);
   const speed = Math.min(row.cap, row.deltaV * telekinesisDensity(boxes));
-  return speed * couplingScale(body);
+  return speed * (weightless && body?.data?.boss == null && body?.data?.encounterBoss == null && body?.data?.ai?.encounterRole !== 'boss' && body?.data?.towjaw?.role !== 'boss' ? 1 : couplingScale(body));
 }
 
 /**
@@ -288,8 +288,8 @@ export function telekinesisDirection(from, to, fallback = null) {
 }
 
 /** The impulse to hand physicalEffects.deliverPhysicalImpulse (deltaV x mass, along `direction`). */
-export function telekinesisImpulse(level, boxes, body, direction, out = { x: 0, z: 0 }) {
-  const dv = telekinesisDeltaV(level, boxes, body);
+export function telekinesisImpulse(level, boxes, body, direction, out = { x: 0, z: 0 }, weightless = false) {
+  const dv = telekinesisDeltaV(level, boxes, body, weightless);
   const mass = Math.max(0, finite(body?.mass));
   out.x = finite(direction?.x) * dv * mass;
   out.z = finite(direction?.z) * dv * mass;
@@ -314,8 +314,8 @@ export function compareSalvoMembers(a, b) {
 
 // Spend part of the ordinary impulse on cancelling drift across the lane.
 // This keeps a moving ring in formation without granting it a second impulse.
-export function salvoImpulse(level, boxes, body, direction, out) {
-  const budget = telekinesisDeltaV(level, boxes, body);
+export function salvoImpulse(level, boxes, body, direction, out, weightless = false) {
+  const budget = telekinesisDeltaV(level, boxes, body, weightless);
   const cross = finite(body.vel?.z) * direction.x - finite(body.vel?.x) * direction.z;
   const correction = Math.max(-budget, Math.min(budget, cross));
   const forward = Math.sqrt(Math.max(0, budget * budget - correction * correction));

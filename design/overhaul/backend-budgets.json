@@ -176,5 +176,11 @@
       "setCommit": "0db5461353"
     }
   },
+  "packaged": {
+    "renderPrepareMs": 1.5,
+    "renderDrawMs": 5,
+    "uiMs": 1.5,
+    "materialSwitches": 24
+  },
   "setRule": "Pinned budgets: each measured line is the worst value observed in the three quiet pinned captures named in setFrom (lower-is-better lines use the maximum, higher-is-better lines use the minimum). Rule lines (exact, single) come from owner rulings. The ship band is centered on the median ships-in-window count with the packet +/-10% band."
 }

@@ -148,6 +148,11 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
   // Everything off the table answers to the wheel instead of a dedicated seat; each of
   // these remains rebindable in Settings → Controls.
   travelBurn: Object.freeze([]),
+  // BREAK ROLL (FND-PLAY-BREAK-ROLL): no default button — the shipped pad default is the
+  // double-flick of the move stick past 0.9 (input.breakStickX); assign a button here for a
+  // direct breakLeft/breakRight trigger. Rebindable like every flight verb.
+  breakLeft: Object.freeze([]),
+  breakRight: Object.freeze([]),
   cycleBomb: Object.freeze([]),        // the bay's cycle verb is a wheel tap (BOMB still throws)
   siteBeam: Object.freeze([]),
   cloak: Object.freeze([]),
@@ -366,6 +371,8 @@ const PAD_ACTION_CONTEXT = Object.freeze({
   cargo: 'flight',
   boost: 'flight',
   brake: 'flight',
+  breakLeft: 'flight',
+  breakRight: 'flight',
   cycleTarget: 'flight',
   cycleObject: 'flight',
   autoTarget: 'flight',

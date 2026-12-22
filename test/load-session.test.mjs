@@ -42,6 +42,7 @@ import {
   takeHardAdmissionGateFailure,
   waitForFatalHardAdmissionGates,
 } from '../src/render/pipelineReadiness.js';
+import { applyFirstPlayablePaintRelease } from '../src/render/renderer.js';
 
 const sourceText = fs.readFileSync(new URL('../src/core/loadSession.js', import.meta.url), 'utf8');
 
@@ -1647,4 +1648,64 @@ test('a dropped capture can rejoin the same accepted attempt exactly once', () =
   req.noteSubmittedFrame(key);
   assert.equal(ran, 1);
   assert.equal(dropped, 1);
+});
+
+// A WebGL context lost and restored mid-fight, after the opening was presented, must republish the
+// arrival. The first playable paint retires the opening cohort, so there is no ship roster and no
+// ship producer left: reconstruction used to read every recorded ship as departed, revoke it, and
+// hold the pre-submit gate (and the paused sim) closed forever.
+test('a restore after the opening was presented republishes its ships (B6)', async () => {
+  const render = {};
+  const state = { mode: 'loading', render, contextRestoreSeq: 1 };
+  const owner = { state };
+  const session = ensureLoadSession(owner, state);
+  const roots = new Map();
+  const cast = [1, 2, 3].map((id) => {
+    roots.set(id, { userData: {}, traverse(fn) { fn({ isMesh: true, geometry: {}, material: {} }); } });
+    return { id, type: 'ship', alive: true, occupantGeneration: 1 };
+  });
+  session.opening.loadingAdmission = {
+    entities: () => cast, rootFor: (entity) => roots.get(entity.id), isBound: () => true,
+  };
+  // Ships 1 and 3 are declared before the producer runs and complete unstamped; ship 2 joins the
+  // membership at capture and is stamped by reconciliation from the producer's evidence.
+  const requirement = session.beginRequirement({
+    generation: 1, arrival: 's', contextEpoch: 1,
+    units: [{ id: 'ship:1', unstampedOk: true }, { id: 'ship:3', unstampedOk: true }, { id: 'sector:s' }],
+  });
+  await admitRequiredOpeningShipMeshes({
+    entities: () => cast, usesResidentShip: () => true, retainResidentShip: () => {},
+  }, {
+    render, isActive: () => true, rootFor: (entity) => roots.get(entity.id), isBound: () => true,
+    admit: async () => true,
+  });
+  requirement.recaptureMembership([
+    { id: 'leaf:a' }, { id: 'shadow' }, { id: 'sector:s' },
+    ...cast.map((entity) => ({ id: `ship:${entity.id}`, unstampedOk: true })),
+  ]);
+  requirement.freeze();
+  for (const id of ['leaf:a', 'shadow', 'sector:s']) requirement.completeUnit(id, { contextEpoch: 1 });
+  assert.equal(reconcileRecordedShipUnits(requirement, render, 1), 1, 'ship 2 is stamped from evidence');
+  requirement.markAttached({ contextEpoch: 1 });
+  requirement.noteGpuReceipt({ contextEpoch: 1 });
+  requirement.noteSubmittedFrame({ generation: 1, arrival: 's', contextEpoch: 1 });
+  assert.equal(requirement.verdict().kind, 'ready');
+  // The first playable paint ends the opening and retires its cohort.
+  state.mode = 'flight';
+  applyFirstPlayablePaintRelease(owner);
+  assert.ok(session.opening.loadingAdmission === null, 'first paint retired the opening cohort');
+  // Mid-fight: ship 3 dies, then the context is lost and restored (renderer.js onContextLost /
+  // onContextRestored).
+  cast[2].alive = false;
+  session.invalidateRequirementReceipts();
+  state.contextRestoreSeq = 2;
+  session.invalidateRequirementReceipts(2);
+  assert.equal(session.preparedForRun(1, 's', 2), false);
+  assert.equal(republishRequirementAfterContextReconstruction(render, 2), true,
+    'the whole-scene reconstruction republishes the presented arrival');
+  assert.equal(session.preparedForRun(1, 's', 2), true, 'the pre-submit gate opens for the restored context');
+  const view = requirement.snapshot();
+  assert.equal(view.completedUnits, view.requiredUnits);
+  assert.equal(requirement.noteSubmittedFrame({ generation: 1, arrival: 's', contextEpoch: 2 }), true);
+  assert.equal(requirement.verdict().kind, 'ready');
 });

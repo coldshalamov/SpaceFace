@@ -1,0 +1,37 @@
+{
+ "refs": [
+  "title-hangar.png",
+  "run-over.png"
+ ],
+ "style": "House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint, crisp painterly linework, honest heavy machinery, blue-black steel lit by amber sodium lamps with rare small cyan lights. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, lens flare, bloom haze, steam, fantasy, valves. Ignore and do not reproduce any words, buttons, panels, logo or face mark visible in the references.",
+ "jobs": [
+  {
+   "id": "drone-nest",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: the hangar where a fleet of small industrial mining drones sleeps. RIGHT 30% and along the TOP: a tall steel honeycomb of open docking cells, each holding a squat four-armed worker drone with a drill or clamp, folded up, some with one small cyan or amber pilot lamp lit, charging cables hanging, one drone halfway out on its rail. LEFT 65%: a quiet dark blue-black riveted wall, very low contrast, evenly dim, empty negative space for lists and numbers. Black wet deck with a faint amber reflection. No people."
+  },
+  {
+   "id": "claim-office",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: an asteroid prospector's claims office. RIGHT 45%: a huge sawn-open asteroid slab clamped upright in a yellow and black steel frame, its cut face showing dark stone with veins of copper and dull teal ore, lit from the side by a caged amber lamp; a core drill leaning beside it, a shelf of drilled stone cores; behind, a thick round window with a slope of an asteroid field in the dark. LEFT 55%: a quiet dark steel wall, very low contrast, empty for text. Black deck. No people."
+  },
+  {
+   "id": "scrap-stall",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: the armoury cage behind a fighting pit, where a scrap dealer sells guns and ship parts between rounds. Along the TOP 20% and the far LEFT and RIGHT edges: heavy ship cannons, grapple claws, winch drums and thruster bells hanging from chains and hooks off a steel gantry, caught in warm orange furnace light and one small cyan lamp; steel mesh behind them. CENTRE and LOWER 75%: a dark flat steel shutter behind a long low counter, very low contrast, nearly black, empty for three cards and a panel to be drawn over. No people."
+  },
+  {
+   "id": "wanted-room",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: a bounty office at night. RIGHT edge and TOP: a steel wall hung with blank yellowed paper notices, all completely empty of writing or pictures, pinned with bolts and crossed with red cord between them, a red rotating beacon lamp glowing at the upper right, a caged amber lamp, handcuffs on a hook, a rack of heavy magnetic cuffs. CENTRE-LEFT: a big perfectly plain, nearly black flat round steel plate about 78% of the picture height, centred at x=27%, y=55%, set in a thin riveted steel ring in the wall, empty. MIDDLE between them: dark plain wall, very low contrast. Black deck. No people."
+  },
+  {
+   "id": "card-table",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: the back corner of a spacers' bar where cargo clerks play cards on an upturned freight crate. BOTTOM 25%: the steel and worn green felt top of a crate table seen from the player's side, with a few plain metal chips, a dented mug, and a small stack of face-down blank cards at the right corner. TOP: one low hanging amber lamp in a steel shade at x=30%, its warm cone falling on the table, thin dust in the light. RIGHT and LEFT edges: stacked freight containers and strapped crates in deep shadow, an old bar stool. MIDDLE: very dark, very low contrast, empty for cards and text. No people."
+  },
+  {
+   "id": "swing-yard",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: a giant outdoor physics proving yard in space, built on a salvage platform. RIGHT 45%: a towering yellow and black steel gantry with a massive scarred iron ball swinging on a thick cable, a second ball on a chain, a ring of heavy bumper plates and a stack of dented cargo pods waiting to be hit, sparks scattering from a fresh impact, amber floodlights, a dark blue planet edge far behind. LEFT 55%: deep dark blue-black space and shadowed deck, very low contrast, empty for lists. No people."
+  },
+  {
+   "id": "race-garage",
+   "prompt": "SpaceFace, a game. Generate one wide landscape 16:9 (1920x1080 or larger) TEXTLESS full-bleed background plate for a game screen; the interface is drawn over it later. The reference images fix the palette, paint finish, line quality and lighting: match them closely as another room in the same building. PLACE: a street racing garage for small spaceships. RIGHT 45%: a stripped, low, needle-nosed racing ship on jack stands under a hoist, one engine cowling open with warm amber light inside, worn spray-painted stripes without letters or numbers, fuel hoses, a wall of spare engine bells, a column of three blank start lamps glowing red, amber and cyan; a black and white checkered strip painted on the deck. LEFT 55% and BOTTOM: quiet dark blue-black corrugated wall and black wet deck, very low contrast, empty for lists. No people."
+  }
+ ]
+}

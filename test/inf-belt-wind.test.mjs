@@ -175,7 +175,7 @@ test('only the drift sheet carries the wind: attribute, uniforms, shader terms, 
     assert.match(shader.vertexShader, /attribute float aParallaxWindPhase;/);
     assert.match(shader.vertexShader, /uParallaxWind \* \(uParallaxWindTime \* \(0\.6 \+ 0\.8 \* aParallaxWindPhase\)\)/,
       'the wrap subtracts the staggered wind drift');
-    assert.match(drift.material.customProgramCacheKey(), /drift-wind-v1/,
+    assert.match(drift.material.customProgramCacheKey(), /drift-wind-v2/,
       'the drift sheet carries its own wind program key');
     // No other band carries weather: the geology chips stay put.
 

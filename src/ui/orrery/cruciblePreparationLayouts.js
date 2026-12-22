@@ -17,31 +17,31 @@ const RE = 'html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-vi
 const WORKSHOP_URL = runtimeAssetUrl('assets/ui/generated/armory/workshop.webp', import.meta.url);
 const CSS = `
 ${D} .orr-prep-daily { color:rgb(255 255 255 / .66); font:500 14px var(--dp-face-read, "Instrument Sans"),sans-serif; margin:8px 0 12px; }
-${D} .orr-cabinet-preview { position:absolute; top:14px; right:14px; width:min(78%, 360px); max-width:360px; padding:8px 10px; z-index:3; pointer-events:none; border:1px solid rgb(255 255 255 / .36); border-top:2px solid rgb(255 255 255 / .66); border-radius:8px; background:rgb(27 27 28 / .85); box-shadow:0 10px 24px rgb(0 0 1 / .6); }
+${D} .orr-cabinet-preview { position:absolute; top:14px; right:14px; width:min(78%, 360px); max-width:360px; padding:8px 10px; z-index:3; pointer-events:none; border:1px solid rgb(255 255 255 / .36); border-top:2px solid rgb(255 255 255 / .66); border-radius:2px; background:rgb(27 27 28 / .85); box-shadow:0 10px 24px rgb(0 0 1 / .6); }
 ${D} .orr-cabinet-preview[hidden] { display:none !important; }
-${D} .orr-cabinet-canvas { display:block; width:100%; height:auto; aspect-ratio:16/9; border:1px solid rgb(255 255 255 / .24); border-radius:8px; }
+${D} .orr-cabinet-canvas { display:block; width:100%; height:auto; aspect-ratio:16/9; border:1px solid rgb(255 255 255 / .24); border-radius:2px; }
 ${D} .orr-cabinet-preview .orr-label { color:rgb(255 255 255 / .66); font:600 12px/1.3 var(--dp-face-read, "Instrument Sans"); letter-spacing:0; text-transform:none; margin:4px 0 2px; }
 .orr-equipment-glyph { display:block; width:48px; height:48px; flex:none; color:var(--dp-ink); pointer-events:none; }
 ${D} { display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important; grid-template-rows:auto auto minmax(0,1fr) auto !important; gap:10px 32px !important; padding:14px 40px 12px !important; width:100% !important; height:100dvh !important; max-width:none !important; max-height:none !important; margin:0 !important; overflow:hidden !important; background:rgb(29 29 30 / .24), repeating-linear-gradient(0deg, rgb(255 255 255 / .012) 0 1px, transparent 1px 4px), #080809 !important; }
-${D} > .k-title, ${D} .orr-prep__head { grid-column:1 / -1 !important; grid-row:1 !important; margin:0 !important; padding:8px 16px !important; border:1px solid rgb(255 255 255 / .34) !important; border-radius:8px !important; background:rgb(22 22 23 / .98) !important; box-shadow:inset 0 0 0 1px rgb(28 28 29 / .75), 0 10px 24px rgb(0 0 1 / .55) !important; }
+${D} > .k-title, ${D} .orr-prep__head { grid-column:1 / -1 !important; grid-row:1 !important; margin:0 !important; padding:8px 16px !important; border:1px solid rgb(255 255 255 / .34) !important; border-radius:2px !important; background:rgb(22 22 23 / .98) !important; box-shadow:inset 0 0 0 1px rgb(28 28 29 / .75), 0 10px 24px rgb(0 0 1 / .55) !important; }
 ${D} > .k-title h1 { font-size:38px !important; line-height:1 !important; letter-spacing:-.025em !important; color:#ffffff !important; }
 ${D} .sf-crd-sub { font-family:var(--dp-face-read, "Instrument Sans"),sans-serif !important; text-transform:none !important; letter-spacing:0 !important; font-size:13.5px !important; line-height:1.4 !important; margin:2px 0 0 !important; color:rgb(255 255 255 / .86) !important; }
-${D} .orr-prep-nav { grid-column:1 / -1; grid-row:2; display:flex; align-items:center; gap:10px; padding:5px 10px; border:1px solid rgb(255 255 255 / .32); border-radius:8px; background:rgb(20 20 21 / .98); box-shadow:0 8px 20px rgb(0 0 1 / .48); min-width:0; }
+${D} .orr-prep-nav { grid-column:1 / -1; grid-row:2; display:flex; align-items:center; gap:10px; padding:5px 10px; border:1px solid rgb(255 255 255 / .32); border-radius:2px; background:rgb(20 20 21 / .98); box-shadow:0 8px 20px rgb(0 0 1 / .48); min-width:0; }
 ${D} .orr-prep-tabs { display:flex; gap:8px; }
-${D} .orr-prep-tab { display:flex; gap:10px; align-items:center; border:1px solid rgb(255 255 255 / .26) !important; border-radius:8px !important; background:rgb(19 19 20 / .96) !important; box-shadow:none !important; color:rgb(255 255 255 / .78); font:600 14px var(--dp-face-read, "Instrument Sans"); letter-spacing:0; text-transform:none; padding:7px 14px; min-height:36px; cursor:pointer; position:relative; outline:none !important; }
+${D} .orr-prep-tab { display:flex; gap:10px; align-items:center; border:1px solid rgb(255 255 255 / .26) !important; border-radius:2px !important; background:rgb(19 19 20 / .96) !important; box-shadow:none !important; color:rgb(255 255 255 / .78); font:600 14px var(--dp-face-read, "Instrument Sans"); letter-spacing:0; text-transform:none; padding:7px 14px; min-height:36px; cursor:pointer; position:relative; outline:none !important; }
 /* (The chosen step's two-pixel bar under the tab, its inner glow and its drop shadow inside the stepper
    went with the rest in the frontend pass of 2026-11-26: a gold edge on a flat tint, like the tiles.) */
 ${D} .orr-prep-tab::after { content:none !important; display:none !important; }
 ${D} .orr-prep-tab[aria-selected=true], ${D} .orr-prep-step.is-active { color:#ffd98c !important; border:1px solid #f2b950 !important; background:rgb(242 185 80 / .14) !important; box-shadow:none !important; outline:none !important; }
 ${D} .orr-prep-tab[aria-selected=true]::after { opacity:0; }
 ${D} .orr-prep-tab:focus, ${D} .orr-prep-tab:focus:not(:focus-visible) { outline:none !important; }
-${D} .orr-prep-tab:focus-visible { border-radius:8px !important; outline:1px solid rgb(255 255 255 / .75) !important; outline-offset:0px !important; border-color:#ffd98c !important; }
-${D} .orr-prep-step { font-size:12px; font-variant-numeric:tabular-nums; letter-spacing:0; color:rgb(255 255 255 / .66); padding:2px 6px; border:1px solid rgb(255 255 255 / .28); border-radius:8px; background:rgb(20 20 21 / .85); }
+${D} .orr-prep-tab:focus-visible { border-radius:2px !important; outline:1px solid rgb(255 255 255 / .75) !important; outline-offset:0px !important; border-color:#ffd98c !important; }
+${D} .orr-prep-step { font-size:12px; font-variant-numeric:tabular-nums; letter-spacing:0; color:rgb(255 255 255 / .66); padding:2px 6px; border:1px solid rgb(255 255 255 / .28); border-radius:2px; background:rgb(20 20 21 / .85); }
 ${D} .orr-prep-tab[aria-selected=true] .orr-prep-step { color:#ffd98c; border-color:rgb(230 202 143 / .75); background:rgb(224 181 94 / .22); }
-${D} .orr-prep-nextstep, ${D} .orr-prep-step--ghost { display:inline-flex; align-items:center; gap:10px; margin:0; padding:7px 14px; min-height:36px; border:1px solid rgb(255 255 255 / .22); border-radius:8px; background:rgb(21 21 22 / .6); box-shadow:none !important; font:600 13.5px var(--dp-face-read, "Instrument Sans"); letter-spacing:0; text-transform:none; color:rgb(255 255 255 / .72); pointer-events:none; user-select:none; }
+${D} .orr-prep-nextstep, ${D} .orr-prep-step--ghost { display:inline-flex; align-items:center; gap:10px; margin:0; padding:7px 14px; min-height:36px; border:1px solid rgb(255 255 255 / .22); border-radius:2px; background:rgb(21 21 22 / .6); box-shadow:none !important; font:600 13.5px var(--dp-face-read, "Instrument Sans"); letter-spacing:0; text-transform:none; color:rgb(255 255 255 / .72); pointer-events:none; user-select:none; }
 /* (The summary is a paragraph: its default 13px margins above and below made the stepper bar 66px tall around
    37px tabs. With them gone the bar is 47px and the form column gets the difference back.) */
-${D} .orr-prep-summary { margin:0 0 0 auto !important; color:#ffffff; font-size:13px; text-align:right; padding:4px 10px; border:1px solid rgb(255 255 255 / .22); border-radius:8px; background:rgb(20 20 21 / .75); }
+${D} .orr-prep-summary { margin:0 0 0 auto !important; color:#ffffff; font-size:13px; text-align:right; padding:4px 10px; border:1px solid rgb(255 255 255 / .22); border-radius:2px; background:rgb(20 20 21 / .75); }
 /* (No gutter is kept for the scrollbar: with the twelve pixels that were reserved the form's cards stopped
    short of their column's right edge on every window where nothing scrolled. The thin bar takes its own
    room when there is something to scroll.) */
@@ -49,7 +49,7 @@ ${D} > .k-stage { grid-column:1 !important; grid-row:3 !important; position:rela
 ${D} > .k-stage::before { display:none !important; }
 ${D} .orr-prep-panel { padding:0 0 4px; }
 ${D} .orr-prep-settings, ${D} .orr-prep-step-pane[data-step="1"] .orr-door-rails { display:flex !important; flex-direction:column !important; gap:8px !important; padding:0 !important; margin:0 !important; }
-${D} .orr-prep-settings > .k-row, ${D} .orr-door-group { display:block !important; margin:0 !important; padding:8px 12px !important; min-width:0; border:1px solid rgb(255 255 255 / .30) !important; border-radius:8px !important; background:rgb(17 17 18 / .97) !important; box-shadow:0 10px 24px rgb(0 0 1 / .52) !important; }
+${D} .orr-prep-settings > .k-row, ${D} .orr-door-group { display:block !important; margin:0 !important; padding:8px 12px !important; min-width:0; border:1px solid rgb(255 255 255 / .30) !important; border-radius:2px !important; background:rgb(17 17 18 / .97) !important; box-shadow:0 10px 24px rgb(0 0 1 / .52) !important; }
 ${D} .k-row > .k-row__name { display:block !important; font:700 12px var(--dp-face-read, "Instrument Sans") !important; letter-spacing:0 !important; text-transform:none !important; color:rgb(255 255 255 / .66) !important; margin-bottom:5px !important; }
 ${D} .sf-crd-modes, ${D} .sf-crd-stakes, ${D} .sf-crd-arenas { display:grid !important; gap:6px !important; padding:0 !important; margin:0 !important; width:100% !important; }
 ${D} .sf-crd-modes { grid-template-columns:repeat(3,minmax(0,1fr)) !important; }
@@ -60,7 +60,7 @@ ${D} .sf-crd-modes > li, ${D} .sf-crd-stakes > li, ${D} .sf-crd-arenas > li, ${D
    (the cut shape) and light the chosen one from inside; both went in the frontend pass of 2026-11-26 —
    the cards, the stepper, the keys and the tiles are now all 8px rectangles, and chosen means a flat
    gold edge on a flat tint, nothing glowing. */
-${D} .orr-tile { max-width:none !important; width:100% !important; min-width:0 !important; min-height:58px !important; padding:6px 10px !important; display:flex !important; flex-direction:column !important; justify-content:center !important; align-items:center !important; gap:4px !important; border:1px solid rgb(255 255 255 / .26) !important; border-radius:8px !important; background:rgb(21 21 22 / .96) !important; box-shadow:none !important; clip-path:none !important; opacity:1 !important; }
+${D} .orr-tile { max-width:none !important; width:100% !important; min-width:0 !important; min-height:58px !important; padding:6px 10px !important; display:flex !important; flex-direction:column !important; justify-content:center !important; align-items:center !important; gap:4px !important; border:1px solid rgb(255 255 255 / .26) !important; border-radius:2px !important; background:rgb(21 21 22 / .96) !important; box-shadow:none !important; clip-path:none !important; opacity:1 !important; }
 ${D} .orr-tile:is(:hover,:focus-visible):not([aria-pressed=true]) { border-color:rgb(255 255 255 / .62) !important; background:rgb(27 27 28 / .98) !important; }
 ${D} .orr-tile[aria-pressed=true] { border:1px solid #f2b950 !important; background:rgb(242 185 80 / .14) !important; box-shadow:none !important; clip-path:none !important; color:#ffd98c !important; }
 ${D} .orr-tile .fh-tile-legend { font:600 12px/1.3 var(--dp-face-read, "Instrument Sans") !important; letter-spacing:0 !important; white-space:normal !important; color:#e6f2f7 !important; max-width:100% !important; }
@@ -76,29 +76,29 @@ ${D} .orr-prep-stake-pressure { display:block; margin-top:2px; font:500 12px/1.2
 ${D} :is(.sf-crd-mode-sub,.sf-crd-stake-sub,.sf-crd-arena-sub,.sf-crd-hull-sub) { max-width:none !important; font:400 12.5px/1.35 var(--dp-face-read, "Instrument Sans"),sans-serif !important; color:rgb(255 255 255 / .82) !important; letter-spacing:0 !important; margin:4px 0 0 !important; }
 ${D} .sf-crd-ghost-sub { display:none !important; }
 ${D} .sf-crd-arenas .fh-tile-art { height:26px !important; }
-${D} .sf-crd-arenas .fh-tile-art img { width:100% !important; height:26px !important; object-fit:cover !important; filter:none !important; opacity:.92 !important; border-radius:8px; }
+${D} .sf-crd-arenas .fh-tile-art img { width:100% !important; height:26px !important; object-fit:cover !important; filter:none !important; opacity:.92 !important; border-radius:2px; }
 ${D} .sf-crd-hulls { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:6px 10px !important; padding:0 !important; margin:0 !important; }
 ${D} .sf-crd-hull { min-height:58px !important; display:grid !important; grid-template-columns:54px minmax(0,1fr) !important; gap:2px 10px !important; text-align:left !important; padding:6px 10px !important; }
 ${D} .sf-crd-hull::before { content:none !important; display:none !important; }
 ${D} .sf-crd-hull[aria-pressed=true] { box-shadow:none !important; }
-${D} .sf-crd-hull .fh-tile-art { width:54px !important; height:48px !important; border:1px solid rgb(255 255 255 / .24); border-radius:8px; background:rgb(17 17 18 / .94); }
+${D} .sf-crd-hull .fh-tile-art { width:54px !important; height:48px !important; border:1px solid rgb(255 255 255 / .24); border-radius:2px; background:rgb(17 17 18 / .94); }
 ${D} .sf-crd-hull .fh-tile-art > img { width:100% !important; height:100% !important; object-fit:contain !important; opacity:.95 !important; filter:none !important; transform:none !important; }
 ${D} .sf-crd-hull .fh-tile-legend { text-align:left !important; font-size:13px !important; }
 ${D} .orr-tile[disabled], ${D} .orr-tile[aria-disabled=true] { opacity:.48 !important; }
-${D} .orr-prep-disclosure { padding:5px 10px; margin-top:6px; border:1px solid rgb(255 255 255 / .24); border-radius:8px; background:rgb(18 18 19 / .94); font-size:13px; }
+${D} .orr-prep-disclosure { padding:5px 10px; margin-top:6px; border:1px solid rgb(255 255 255 / .24); border-radius:2px; background:rgb(18 18 19 / .94); font-size:13px; }
 ${D} .orr-prep-disclosure:not([open]) > :not(summary) { display:none !important; }
 ${D} .orr-prep-disclosure > summary { min-height:24px; line-height:24px; cursor:pointer; color:rgb(255 255 255 / .66); font:600 12.5px/24px var(--dp-face-read, "Instrument Sans"); letter-spacing:0; text-transform:none; }
 ${D} .orr-prep-disclosure[open] > summary { margin-bottom:8px; }
 ${D} .orr-prep-challenges { gap:12px; margin-bottom:8px; }
 ${D} .sf-crd-anyhull-ships { flex-wrap:wrap !important; }
 ${D} :is(.sf-crd-anyhull-ship,.sf-crd-records > summary) { min-height:34px !important; font-size:12.5px !important; }
-${D} .orr-door-hero, ${D} .orr-prep-ship { position:relative !important; grid-column:2 !important; grid-row:3 !important; inset:auto !important; width:100% !important; height:100% !important; min-height:0; margin:0; overflow:hidden !important; pointer-events:auto !important; border:1px solid rgb(255 255 255 / .34) !important; border-radius:8px !important; background:rgb(17 17 18 / .98) !important; box-shadow:0 12px 28px rgb(0 0 1 / .58) !important; }
+${D} .orr-door-hero, ${D} .orr-prep-ship { position:relative !important; grid-column:2 !important; grid-row:3 !important; inset:auto !important; width:100% !important; height:100% !important; min-height:0; margin:0; overflow:hidden !important; pointer-events:auto !important; border:1px solid rgb(255 255 255 / .34) !important; border-radius:2px !important; background:rgb(17 17 18 / .98) !important; box-shadow:0 12px 28px rgb(0 0 1 / .58) !important; }
 ${D} .orr-door-hero { isolation:isolate; z-index:0; overflow:hidden !important; }
 ${D} .orr-door-hero__art { inset:0 !important; width:100% !important; height:100% !important; object-fit:cover !important; object-position:center !important; -webkit-mask-image:linear-gradient(0deg,transparent 0%, transparent 6%, black 32%, black 92%, transparent 100%) !important; mask-image:linear-gradient(0deg,transparent 0%, transparent 6%, black 32%, black 92%, transparent 100%) !important; }
 ${D} .orr-door-hero__words { position:absolute !important; left:18px !important; right:18px !important; bottom:134px !important; text-align:left !important; max-width:none !important; z-index:2; }
 ${D} .orr-door-hero__name { font:800 clamp(24px,2.8vw,40px)/1.03 var(--dp-face-display,'Archivo') !important; letter-spacing:-.02em !important; color:#ffffff !important; text-shadow:0 1px 18px rgb(${VOID} / .65); }
 ${D} .orr-door-hero__line { max-width:44ch !important; margin-top:8px !important; font:400 14px/1.45 var(--dp-face-read, "Instrument Sans"),sans-serif !important; color:rgb(255 255 255 / .9) !important; }
-${D} .orr-prep-brief { position:absolute; bottom:12px; left:18px; right:18px; border:1px solid rgb(255 255 255 / .32); border-top:2px solid #f2b950; border-radius:8px; padding:12px 16px; z-index:2; }
+${D} .orr-prep-brief { position:absolute; bottom:12px; left:18px; right:18px; border:1px solid rgb(255 255 255 / .32); border-top:2px solid #f2b950; border-radius:2px; padding:12px 16px; z-index:2; }
 ${D} .orr-prep-purse { font:700 32px/1 var(--dp-face-read, "Instrument Sans"); color:#ffd98c; }
 ${D} .orr-prep-cadence { white-space:pre-line; font-size:13px; line-height:1.55; color:rgb(255 255 255 / .86); margin:6px 0 0; }
 ${D} .orr-prep-ship { display:flex; flex-direction:column; overflow:auto !important; padding:12px 16px !important; box-sizing:border-box; }
@@ -109,23 +109,23 @@ ${D} .orr-prep-hullline, ${D} .orr-prep-fitnote { font-size:13px; line-height:1.
 /* The ship view takes whatever height the panel has left (the hull ring measures its picture's box again when
    the box changes). Before the frontend pass of 2026-11-27 it was a fixed 268px and the panel kept the rest —
    112px of empty panel under its last row at 1080p, more on taller windows. */
-${D} .orr-prep-shipvisual { position:relative; min-height:224px; height:auto !important; flex:1 1 auto !important; margin-top:8px; padding:68px 16px 36px !important; box-sizing:border-box !important; border:1px solid rgb(255 255 255 / .24); border-radius:8px; background:rgb(16 16 17 / .92); box-shadow:none !important; }
+${D} .orr-prep-shipvisual { position:relative; min-height:224px; height:auto !important; flex:1 1 auto !important; margin-top:8px; padding:68px 16px 36px !important; box-sizing:border-box !important; border:1px solid rgb(255 255 255 / .24); border-radius:2px; background:rgb(16 16 17 / .92); box-shadow:none !important; }
 /* the render is inset inside .orr-prep-shipvisual so ENERGY 260 at the top of the hull ring sits cleanly inside the top border */
 ${D} .orr-prep-shipart { width:auto !important; max-width:min(100%, 440px) !important; height:100% !important; margin:0 auto !important; display:block; object-fit:contain; }
 ${D} .orr-prep-fallback { width:160px; height:160px; margin:auto; color:rgb(255 255 255 / .66); }
 ${D} .orr-prep-shipjig { position:absolute; inset:8px 8px 34px; }
 ${D} .orr-prep-views { position:absolute; left:8px; right:8px; bottom:6px; display:flex; gap:8px; justify-content:center; }
-${D} .orr-prep-view { color:rgb(255 255 255 / .78); background:rgb(21 21 22 / .96); border:1px solid rgb(255 255 255 / .28); border-radius:8px; padding:4px 12px; font:600 12px var(--dp-face-read, "Instrument Sans"); letter-spacing:0; text-transform:none; cursor:pointer; }
+${D} .orr-prep-view { color:rgb(255 255 255 / .78); background:rgb(21 21 22 / .96); border:1px solid rgb(255 255 255 / .28); border-radius:2px; padding:4px 12px; font:600 12px var(--dp-face-read, "Instrument Sans"); letter-spacing:0; text-transform:none; cursor:pointer; }
 ${D} .orr-prep-view[aria-pressed=true] { border-color:rgb(230 202 143 / .82); background:rgb(224 181 94 / .18); color:#ffd98c; box-shadow:none !important; }
-${D} .orr-prep-manifest { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; margin:8px 0 6px; padding:8px; background:rgb(15 15 16 / .88); border:1px solid rgb(255 255 255 / .26); border-radius:8px; }
-${D} .orr-prep-fitting { text-transform:none !important; letter-spacing:0 !important; display:flex; align-items:center; gap:10px; background:rgb(20 20 21 / .96); border:1px solid rgb(255 255 255 / .24); border-radius:8px; text-align:left; color:#ffffff; padding:6px 10px; cursor:pointer; min-width:0; box-shadow:none !important; }
+${D} .orr-prep-manifest { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; margin:8px 0 6px; padding:8px; background:rgb(15 15 16 / .88); border:1px solid rgb(255 255 255 / .26); border-radius:2px; }
+${D} .orr-prep-fitting { text-transform:none !important; letter-spacing:0 !important; display:flex; align-items:center; gap:10px; background:rgb(20 20 21 / .96); border:1px solid rgb(255 255 255 / .24); border-radius:2px; text-align:left; color:#ffffff; padding:6px 10px; cursor:pointer; min-width:0; box-shadow:none !important; }
 ${D} .orr-prep-fitting:is(:hover,:focus-visible) { border-color:rgb(255 255 255 / .62); background:rgb(25 25 26 / .98); }
 ${D} .orr-prep-fitting > span { min-width:0; }
 ${D} .orr-prep-fitting small { display:block; color:rgb(255 255 255 / .66); font:600 12px/1.35 var(--dp-face-read, "Instrument Sans"); letter-spacing:0; text-transform:none; }
 ${D} .orr-prep-fitting strong { font:600 13px/1.3 var(--dp-face-read, "Instrument Sans"),sans-serif; display:block; overflow-wrap:anywhere; color:#ffffff; }
 ${D} .orr-prep-fitting[aria-pressed=true] { border:1px solid #f2b950; background:rgb(242 185 80 / .14); box-shadow:none !important; color:#ffd98c; }
 ${D} .orr-prep-fitting.is-empty .orr-equipment-glyph { opacity:.4; color:rgb(255 255 255 / .66); }
-${D} .orr-prep-fitnote:not(:empty) { background:rgb(20 20 21 / .92); border:1px solid rgb(255 255 255 / .26); border-left:2px solid rgb(255 255 255 / .66); border-radius:8px; color:#ffffff; padding:8px 12px; }
+${D} .orr-prep-fitnote:not(:empty) { background:rgb(20 20 21 / .92); border:1px solid rgb(255 255 255 / .26); border-left:2px solid rgb(255 255 255 / .66); border-radius:2px; color:#ffffff; padding:8px 12px; }
 /* Step 2 on a window up to 960px tall (frontend pass, 2026-11-27). The panel's rows were taller than the panel —
    by 23px at 900, 59 at 864 — and the "Select a slot…" note ran under its bottom edge. The header, the slot
    tiles and the note each give a few pixels there, and up to 900 the manifest's own padding and gaps close up;
@@ -145,17 +145,17 @@ ${D} .orr-prep-fitnote:not(:empty) { background:rgb(20 20 21 / .92); border:1px 
   ${D} .orr-prep-fitting { padding-top:4px !important; padding-bottom:4px !important; }
   ${D} .orr-prep-shipvisual { min-height:200px !important; }
 }
-${D} > .k-foot, ${D} .orr-prep-foot { grid-column:1 / -1 !important; grid-row:4 !important; display:block !important; position:relative !important; z-index:6 !important; inset:auto !important; width:auto !important; margin:0 !important; padding:10px 18px !important; border:1px solid rgb(255 255 255 / .34); border-radius:8px; background:rgb(22 22 23 / .98); box-shadow:0 -12px 28px rgb(0 0 1 / .62); isolation:isolate; }
+${D} > .k-foot, ${D} .orr-prep-foot { grid-column:1 / -1 !important; grid-row:4 !important; display:block !important; position:relative !important; z-index:6 !important; inset:auto !important; width:auto !important; margin:0 !important; padding:10px 18px !important; border:1px solid rgb(255 255 255 / .34); border-radius:2px; background:rgb(22 22 23 / .98); box-shadow:0 -12px 28px rgb(0 0 1 / .62); isolation:isolate; }
 ${D} .k-foot .k-words { display:flex !important; justify-content:flex-end; align-items:center; gap:18px !important; padding:0 !important; flex-wrap:wrap; position:relative; z-index:1; }
-${D} .k-foot .orr-prep-continue, ${D} .k-foot .orr-key--hazard, ${D} .orr-door-launch, ${D} .orr-prep-advance { font:700 16px var(--dp-face-read, "Instrument Sans") !important; min-height:44px !important; min-width:220px !important; text-align:center !important; padding:10px 22px !important; letter-spacing:0 !important; text-transform:none !important; color:#141414 !important; border:0 !important; border-radius:8px !important; background:var(--dp-lamp, #f2b950) !important; box-shadow:none !important; clip-path:none !important; }
+${D} .k-foot .orr-prep-continue, ${D} .k-foot .orr-key--hazard, ${D} .orr-door-launch, ${D} .orr-prep-advance { font:700 16px var(--dp-face-read, "Instrument Sans") !important; min-height:44px !important; min-width:220px !important; text-align:center !important; padding:10px 22px !important; letter-spacing:0 !important; text-transform:none !important; color:#141414 !important; border:0 !important; border-radius:2px !important; background:var(--dp-lamp, #f2b950) !important; box-shadow:none !important; clip-path:none !important; }
 ${D} .k-foot .orr-prep-continue:is(:hover,:focus-visible), ${D} .k-foot .orr-key--hazard:is(:hover,:focus-visible) { background:#ffcf5c !important; color:#141414 !important; box-shadow:none !important; }
 ${D} .k-foot .orr-door-hint { text-align:right; font:400 12px/1.4 var(--dp-face-read, "Instrument Sans"),sans-serif !important; letter-spacing:0 !important; margin:6px 0 0 !important; color:rgb(255 255 255 / .80) !important; position:relative; z-index:1; }
 ${D} .k-foot.sf-crd-foot .k-word.orr-key.orr-key:not(.orr-prep-continue):not(.orr-key--hazard):not(.sf-back) { min-height:44px !important; padding-left:16px !important; padding-right:16px !important; display:inline-flex !important; align-items:center !important; }
 /* foot rail: ‹ BACK + ESC keycap (matches new-game / save / tech-tree). One height for every key in the row
    (44px, the primary's): Back was 40 and the start-with-one-enemy toggle 38 beside a 44px primary. */
-${D} .k-foot .sf-back.k-word, ${D} .orr-door-back { all:unset !important; box-sizing:border-box !important; cursor:pointer !important; display:inline-flex !important; align-items:center !important; gap:0 !important; padding:8px 14px !important; min-height:44px !important; font:600 13px var(--dp-face-read, "Instrument Sans") !important; font-stretch:112% !important; letter-spacing:0 !important; text-transform:none !important; color:#ffffff !important; border:1px solid rgb(255 255 255 / .34) !important; border-radius:8px !important; background:rgb(23 23 24 / .96) !important; box-shadow:none !important; text-shadow:none !important; }
+${D} .k-foot .sf-back.k-word, ${D} .orr-door-back { all:unset !important; box-sizing:border-box !important; cursor:pointer !important; display:inline-flex !important; align-items:center !important; gap:0 !important; padding:8px 14px !important; min-height:44px !important; font:600 13px var(--dp-face-read, "Instrument Sans") !important; font-stretch:112% !important; letter-spacing:0 !important; text-transform:none !important; color:#ffffff !important; border:1px solid rgb(255 255 255 / .34) !important; border-radius:2px !important; background:rgb(23 23 24 / .96) !important; box-shadow:none !important; text-shadow:none !important; }
 ${D} .k-foot .sf-back.k-word::before { all:unset !important; content:"‹" !important; display:inline !important; margin-right:10px !important; font-size:15px !important; color:rgb(255 255 255 / .66) !important; }
-${D} .k-foot .sf-back.k-word::after { all:unset !important; content:"ESC" / "" !important; display:inline-block !important; margin-left:12px !important; padding:3px 7px 4px !important; font:600 12px var(--dp-face-read, "Instrument Sans") !important; letter-spacing:0 !important; line-height:1 !important; text-transform:none !important; color:rgb(255 255 255 / .66) !important; background:rgb(20 20 21 / .85) !important; border:1px solid rgb(255 255 255 / .4) !important; border-radius:8px !important; box-shadow:none !important; vertical-align:baseline !important; }
+${D} .k-foot .sf-back.k-word::after { all:unset !important; content:"ESC" / "" !important; display:inline-block !important; margin-left:12px !important; padding:3px 7px 4px !important; font:600 12px var(--dp-face-read, "Instrument Sans") !important; letter-spacing:0 !important; line-height:1 !important; text-transform:none !important; color:rgb(255 255 255 / .66) !important; background:rgb(20 20 21 / .85) !important; border:1px solid rgb(255 255 255 / .4) !important; border-radius:2px !important; box-shadow:none !important; vertical-align:baseline !important; }
 ${D} .k-foot .sf-back.k-word :is(.k-kbd, .dp-kbd, kbd) { display:none !important; }
 ${D} .k-foot .sf-back.k-word:is(:hover, :focus-visible) { color:#ffd98c !important; border-color:#ffd98c !important; outline:none !important; text-decoration:none !important; }
 ${D} .k-foot .sf-back.k-word:focus-visible::after { color:#ffd98c !important; border-color:rgb(230 202 143 / .6) !important; }
@@ -193,7 +193,7 @@ ${A} .sf-cru-card.is-lit::before { content:'' !important; display:block !importa
    the shelf rail stays a dense browse surface behind Browse all. */
 ${A} .sf-cru-dealt { display:grid !important; grid-template-columns:repeat(3,minmax(0,1fr)) !important; gap:14px !important; flex:none !important; margin:0 0 16px !important; }
 ${A} .sf-cru-dealt[hidden] { display:none !important; }
-${A} .sf-cru-dealt .sf-cru-card.sf-cru-card--dealt { display:flex !important; flex-direction:column !important; align-items:stretch !important; gap:6px !important; min-height:360px !important; height:auto !important; width:100% !important; padding:14px 16px 12px !important; margin:0 !important; border:1px solid var(--dp-line) !important; border-radius:8px !important; background:rgb(13 13 14 / .55) !important; text-align:left !important; cursor:pointer !important; }
+${A} .sf-cru-dealt .sf-cru-card.sf-cru-card--dealt { display:flex !important; flex-direction:column !important; align-items:stretch !important; gap:6px !important; min-height:360px !important; height:auto !important; width:100% !important; padding:14px 16px 12px !important; margin:0 !important; border:1px solid var(--dp-line) !important; border-radius:2px !important; background:rgb(13 13 14 / .55) !important; text-align:left !important; cursor:pointer !important; }
 ${A} .sf-cru-dealt .sf-cru-card--dealt:hover, ${A} .sf-cru-dealt .sf-cru-card--dealt:focus-visible { border-color:var(--dp-hand) !important; }
 ${A} .sf-cru-dealt .sf-cru-dealtface { display:grid !important; place-items:center !important; min-height:150px !important; flex:1 1 auto !important; border-bottom:1px solid var(--dp-line-faint) !important; margin-bottom:4px !important; }
 ${A} .sf-cru-dealt .sf-cru-dealtface > .orr-equipment-glyph, ${A} .sf-cru-dealt .sf-cru-dealtface > svg { width:132px !important; height:132px !important; opacity:.92; }
@@ -279,7 +279,7 @@ ${A} .orr-armory-reading__buy { display:block !important; text-transform:none !i
 ${A} .orr-armory-purchase, ${A} .orr-armory-refusal { text-transform:none !important; letter-spacing:0 !important; }
 ${A} .orr-armory-item::before { width:210px; height:210px; inset:auto; }
 ${D} .sf-crd-hull .fh-tile-art { grid-column:1; grid-row:1 / 4; position:relative; }
-${D} .sf-crd-hull .fh-tile-art .orr-prep-hullbadge { position:absolute; right:1px; bottom:1px; --sf-thumb-size:20px; width:20px; height:20px; padding:1px; border-radius:8px; }
+${D} .sf-crd-hull .fh-tile-art .orr-prep-hullbadge { position:absolute; right:1px; bottom:1px; --sf-thumb-size:20px; width:20px; height:20px; padding:1px; border-radius:2px; }
 ${D} .sf-crd-hull .fh-tile-art .orr-prep-hullbadge img { width:100% !important; height:100% !important; object-fit:contain !important; opacity:1 !important; }
 ${D} .sf-crd-hull .fh-tile-legend { grid-column:2; grid-row:1; align-self:center; }
 ${D} .orr-prep-hullsub { grid-column:2; grid-row:2; }
@@ -320,7 +320,7 @@ ${D} .sf-crd-modes .fh-tile-legend { font-size:12.5px !important; letter-spacing
 /* the one mode with a picture instead of an emblem: the picture takes the emblem's 28px square. (It was 48px
    times the kit scale — three pixels over the tile's top edge and touching its label. The screen script pins
    that size inline as 48px * --k-s, so the size is set through the variable, on the picture alone.) */
-${D} .sf-crd-modes .fh-tile-art > img { --k-s:0.583333 !important; max-width:100% !important; max-height:100% !important; border-radius:6px; }
+${D} .sf-crd-modes .fh-tile-art > img { --k-s:0.583333 !important; max-width:100% !important; max-height:100% !important; border-radius:2px; }
 ${D} .sf-crd-modes .orr-tile[aria-pressed=true] .fh-tile-art > img { filter:none !important; }
 /* stakes: mark, purse, pressure — a service ladder */
 ${D} .sf-crd-stakes .orr-tile { min-height:62px !important; padding:5px 6px !important; gap:2px !important; }
@@ -343,7 +343,7 @@ ${D} .sf-crd-arenas > li > .orr-tile { height:100% !important; }
    sits whole inside it. (Before the frontend pass of 2026-11-26 the picture was a 48px square letterboxed and
    clipped to the middle band of the window, the chosen one was blown up 8% over the window's edge with a glow,
    and the emblems were 32px tall in a 24px window, cut at the top and bottom.) */
-${D} .sf-crd-arenas .fh-tile-art.fh-tile-art { width:40px !important; height:24px !important; flex:0 0 40px !important; display:flex !important; align-items:center !important; justify-content:center !important; border:1px solid rgb(255 255 255 / .14) !important; border-radius:6px !important; overflow:hidden !important; background:rgb(255 255 255 / .05) !important; }
+${D} .sf-crd-arenas .fh-tile-art.fh-tile-art { width:40px !important; height:24px !important; flex:0 0 40px !important; display:flex !important; align-items:center !important; justify-content:center !important; border:1px solid rgb(255 255 255 / .14) !important; border-radius:2px !important; overflow:hidden !important; background:rgb(255 255 255 / .05) !important; }
 ${D} .sf-crd-arenas .fh-tile-art.fh-tile-art > img { max-width:100% !important; max-height:100% !important; transform:none !important; border-radius:0 !important; border:0 !important; }
 ${D} .sf-crd-arenas .orr-tile[aria-pressed=true] .fh-tile-art > img { filter:none !important; opacity:1 !important; }
 ${D} .sf-crd-arenas .fh-tile-art.fh-tile-art > svg.sf-crd-glyph { width:20px !important; height:20px !important; max-width:100% !important; max-height:100% !important; color:rgb(255 255 255 / .82); }
@@ -356,7 +356,7 @@ ${D} .orr-tile { position:relative; transition:transform .22s var(--dp-ease-out)
 ${D} .orr-tile::after { content:none !important; display:none !important; }
 ${D} .orr-tile:is(:hover,:focus-visible) { transform:translateY(-1px) !important; }
 /* crisp 1px cyan/amber bezel rule on keyboard focus */
-${D} .orr-tile:focus-visible { clip-path:none !important; border-radius:8px !important; outline:1px solid rgb(255 255 255 / .66) !important; outline-offset:1px !important; }
+${D} .orr-tile:focus-visible { clip-path:none !important; border-radius:2px !important; outline:1px solid rgb(255 255 255 / .66) !important; outline-offset:1px !important; }
 ${D} .orr-tile:active { transform:translateY(0) !important; transition-duration:.08s !important; }
 /* a locked build refuses: one horizontal shake, never red */
 ${D} .orr-tile.is-denied { animation:orr-deny .32s linear; }
@@ -547,12 +547,12 @@ ${D} .orr-door-hero::after {
 }
 ${D} .orr-door-hero__words {
   background:linear-gradient(100deg, rgb(20 20 21 / .94) 0%, rgb(25 25 26 / .88) 65%, rgb(25 25 26 / .65) 100%) !important;
-  padding:12px 18px !important; margin-left:0; border:1px solid rgb(255 255 255 / .28); border-left:3px solid rgb(255 255 255 / .66); border-radius:8px;
+  padding:12px 18px !important; margin-left:0; border:1px solid rgb(255 255 255 / .28); border-left:3px solid rgb(255 255 255 / .66); border-radius:2px;
   box-shadow:0 8px 24px rgb(0 0 1 / .58);
 }
 ${D} .orr-prep-brief {
   background:rgb(17 17 18 / .98) !important;
-  padding:10px 16px !important; margin-left:0; border:1px solid rgb(255 255 255 / .32); border-top:2px solid #f2b950; border-radius:8px;
+  padding:10px 16px !important; margin-left:0; border:1px solid rgb(255 255 255 / .32); border-top:2px solid #f2b950; border-radius:2px;
   box-shadow:0 8px 22px rgb(0 0 1 / .6);
 }
 ${D} .orr-door-hero__words::before, ${D} .orr-prep-brief::before { content:none !important; display:none !important; }
@@ -582,7 +582,7 @@ ${D} .orr-prep-nextstep { text-transform:none !important; letter-spacing:0 !impo
 /* Foot: a dark plate with one solid gold primary key. */
 ${A} > .k-foot {
   z-index:6 !important; padding:10px 16px !important;
-  border:1px solid rgb(255 255 255 / .34) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .34) !important; border-radius:2px !important;
   background:rgb(22 22 23 / .98) !important;
   box-shadow:0 -10px 24px rgb(0 0 1 / .62) !important;
   isolation:isolate;
@@ -594,7 +594,7 @@ ${A} .k-foot .k-word--primary {
   font:700 15px var(--dp-face-read) !important; letter-spacing:0 !important; text-transform:none !important;
   color:#121213 !important; text-shadow:none !important;
   background:var(--dp-lamp, #f2b950) !important;
-  border:0 !important; border-radius:8px !important;
+  border:0 !important; border-radius:2px !important;
   box-shadow:none !important;
   transition:background var(--dp-d-cut, 80ms) linear, box-shadow var(--dp-d-cut, 80ms) linear, border-color var(--dp-d-cut, 80ms) linear;
 }
@@ -610,7 +610,7 @@ ${A} .k-foot .k-word:not(.k-word--primary) {
   font:600 13px var(--dp-face-read) !important; letter-spacing:0 !important; text-transform:none !important;
   color:#ffffff !important; font-weight:600 !important;
   background:rgb(23 23 24 / .96) !important;
-  border:1px solid rgb(255 255 255 / .34) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .34) !important; border-radius:2px !important;
   box-shadow:none !important;
   transition:background var(--dp-d-cut, 80ms) linear, border-color var(--dp-d-cut, 80ms) linear, color var(--dp-d-cut, 80ms) linear;
 }
@@ -628,7 +628,7 @@ ${A} .sf-cru-fine .orr-armory-keycap {
   font:600 12px var(--dp-face-read, "Instrument Sans") !important; letter-spacing:0 !important;
   line-height:1 !important; text-transform:none !important;
   color:rgb(255 255 255 / .66) !important; background:rgb(20 20 21 / .88) !important;
-  border:1px solid rgb(255 255 255 / .42) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .42) !important; border-radius:2px !important;
   box-shadow:none !important; vertical-align:baseline !important;
   opacity:1 !important; text-shadow:none !important;
 }
@@ -678,7 +678,7 @@ ${A} .orr-armory-reading__demo-word, ${A} .orr-armory-reading__hold-word { color
 
 /* Filters + search chrome */
 ${A} .sf-cru-search {
-  border:1px solid rgb(255 255 255 / .32) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .32) !important; border-radius:2px !important;
   background:rgb(19 19 20 / .94) !important;
   color:#ffffff !important;
 }
@@ -704,7 +704,7 @@ ${A} .sf-cru-note { color:#ffffff !important; }
 /* —— UI polish: Crucible Refit (foot rail, keycaps, contrast, lit spare, 1080p lift) —— */
 ${R} > .k-foot {
   z-index:6 !important; padding:10px 16px !important;
-  border:1px solid rgb(255 255 255 / .34) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .34) !important; border-radius:2px !important;
   background:rgb(22 22 23 / .98) !important;
   box-shadow:0 -10px 24px rgb(0 0 1 / .62) !important;
   isolation:isolate;
@@ -715,7 +715,7 @@ ${R} .k-foot .k-word:not(.k-word--primary):not(.is-lamp) {
   font:600 13px var(--dp-face-read) !important; letter-spacing:0 !important; text-transform:none !important;
   color:#ffffff !important; font-weight:600 !important;
   background:rgb(23 23 24 / .96) !important;
-  border:1px solid rgb(255 255 255 / .34) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .34) !important; border-radius:2px !important;
   box-shadow:none !important;
   transition:background var(--dp-d-cut, 80ms) linear, border-color var(--dp-d-cut, 80ms) linear, color var(--dp-d-cut, 80ms) linear;
 }
@@ -732,7 +732,7 @@ ${R} .k-foot .k-word.k-word--primary:not(.is-lamp) {
   color:#121213 !important; font-weight:700 !important;
   text-shadow:none !important;
   background:var(--dp-lamp, #f2b950) !important;
-  border:0 !important; border-radius:8px !important;
+  border:0 !important; border-radius:2px !important;
   box-shadow:none !important;
   transition:background var(--dp-d-cut, 80ms) linear, box-shadow var(--dp-d-cut, 80ms) linear, border-color var(--dp-d-cut, 80ms) linear;
 }
@@ -761,7 +761,7 @@ ${R} .k-foot .sf-cru-kbd {
   font:600 12px var(--dp-face-read, "Instrument Sans") !important; letter-spacing:0 !important;
   line-height:1 !important; text-transform:none !important;
   color:rgb(255 255 255 / .66) !important; background:rgb(20 20 21 / .88) !important;
-  border:1px solid rgb(255 255 255 / .42) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .42) !important; border-radius:2px !important;
   box-shadow:none !important; vertical-align:baseline !important;
   opacity:1 !important; text-shadow:none !important; place-items:unset !important;
 }
@@ -772,7 +772,7 @@ ${R} > .sf-cru-stage.orr-hull--on .sf-cru-row.is-lit .sf-cru-act:not(:disabled):
   font:600 12px var(--dp-face-read, "Instrument Sans") !important; letter-spacing:0 !important;
   line-height:1 !important; text-transform:none !important;
   color:#ffd98c !important; background:rgb(20 20 21 / .88) !important;
-  border:1px solid rgb(230 202 143 / .55) !important; border-radius:8px !important;
+  border:1px solid rgb(230 202 143 / .55) !important; border-radius:2px !important;
   box-shadow:none !important; vertical-align:baseline !important;
   place-items:unset !important;
 }
@@ -939,7 +939,7 @@ ${A} .sf-cru-dealt .sf-cru-blurb { flex:1 1 auto !important; }
 ${A} .sf-cru-dealt .sf-cru-dealtface { min-width:0 !important; overflow:hidden !important; }
 ${A} .sf-cru-dealt .sf-cru-dealtface > .orr-equipment-glyph, ${A} .sf-cru-dealt .sf-cru-dealtface > svg { width:min(132px,100%) !important;
   height:auto !important; max-height:132px !important; aspect-ratio:1 / 1 !important; }
-${A} .sf-cru-dealt .sf-cru-card.sf-cru-card--dealt { border-radius:8px !important; min-width:0 !important; }
+${A} .sf-cru-dealt .sf-cru-card.sf-cru-card--dealt { border-radius:2px !important; min-width:0 !important; }
 ${A} .sf-cru-dealt .sf-cru-cardhead { flex-wrap:wrap !important; row-gap:4px !important; align-items:center !important; }
 ${A} .sf-cru-dealt .sf-cru-cardhead .sf-cru-price { margin-left:auto !important; }
 ${A} .sf-cru-dealt .sf-cru-cardhead .sf-cru-verb { order:3; flex:1 0 100% !important; white-space:normal !important;
@@ -950,7 +950,7 @@ ${A} :is(.orr-armory-reading__demo-word, .orr-armory-reading__hold-word) {
   display:inline-flex !important; align-items:center; box-sizing:border-box; min-height:34px !important; padding:0 14px !important;
   font:600 13px/1 var(--dp-face-read, "Instrument Sans", system-ui, sans-serif) !important; letter-spacing:0; text-transform:none;
   color:#ffffff !important; background:rgb(23 23 24 / .96) !important;
-  border:1px solid rgb(255 255 255 / .34) !important; border-radius:8px !important; margin:0 8px 8px 0 !important; }
+  border:1px solid rgb(255 255 255 / .34) !important; border-radius:2px !important; margin:0 8px 8px 0 !important; }
 ${A} :is(.orr-armory-reading__demo-word, .orr-armory-reading__hold-word):is(:hover, :focus-visible) {
   color:#ffd98c !important; background:rgb(30 30 31 / .98) !important; border-color:#ffd98c !important; }
 ${A} .orr-armory-reading { gap:40px !important; }
@@ -1013,7 +1013,7 @@ ${RE} {
 ${RE} > .k-foot {
   z-index:6 !important; position:relative !important; isolation:isolate;
   padding:10px 16px !important;
-  border:1px solid rgb(255 255 255 / .34) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .34) !important; border-radius:2px !important;
   background:rgb(22 22 23 / .98) !important;
   box-shadow:0 -12px 24px rgb(0 0 1 / .62) !important;
 }
@@ -1106,7 +1106,7 @@ ${A}::before {
 ${A} .k-title {
   min-height:clamp(102px,15vh,164px); align-self:start; box-sizing:border-box;
   padding:10px 18px 12px !important;
-  border:1px solid rgb(255 255 255 / .34); border-radius:8px;
+  border:1px solid rgb(255 255 255 / .34); border-radius:2px;
   background:
     rgb(22 22 23 / .97);
   box-shadow:0 10px 24px rgb(0 0 1 / .55);
@@ -1116,26 +1116,26 @@ ${A} .k-title .sf-cru-sub { max-width:66ch; margin:6px 190px 4px 0 !important; f
 ${A} .k-title .sf-cru-cradle { font:600 13px/1.4 var(--dp-face-read,'Instrument Sans'),sans-serif !important; color:rgb(255 255 255 / .66) !important; }
 ${A} .orr-armory-briefing { max-width:70ch; margin:4px 0; color:#ffffff; }
 ${A} .orr-armory-briefing summary { width:fit-content; padding:4px 4px 4px 0; font:600 13px/1.4 var(--dp-face-read),sans-serif; color:rgb(255 255 255 / .66); cursor:pointer; }
-${A} .k-title .sf-cru-preview { margin:4px 0 4px !important; padding:8px 12px; border:1px solid rgb(255 255 255 / .26); border-left:2px solid rgb(255 255 255 / .66); border-radius:8px; background:rgb(19 19 20 / .94); white-space:normal !important; overflow:visible !important; display:block !important; }
-${A} .orr-armory-wallet { position:absolute; top:10px; right:0; min-width:128px; padding:10px 14px; margin:0; display:grid; gap:3px; background:rgb(17 17 18 / .98); border:1px solid rgb(255 255 255 / .34); border-top:2px solid #f2b950; border-radius:8px; box-shadow:0 8px 20px rgb(0 0 1 / .5); text-align:left; }
+${A} .k-title .sf-cru-preview { margin:4px 0 4px !important; padding:8px 12px; border:1px solid rgb(255 255 255 / .26); border-left:2px solid rgb(255 255 255 / .66); border-radius:2px; background:rgb(19 19 20 / .94); white-space:normal !important; overflow:visible !important; display:block !important; }
+${A} .orr-armory-wallet { position:absolute; top:10px; right:0; min-width:128px; padding:10px 14px; margin:0; display:grid; gap:3px; background:rgb(17 17 18 / .98); border:1px solid rgb(255 255 255 / .34); border-top:2px solid #f2b950; border-radius:2px; box-shadow:0 8px 20px rgb(0 0 1 / .5); text-align:left; }
 ${A} .orr-armory-wallet .orr-wallet-caption { margin:0; font:600 12px/1.3 var(--dp-face-read),sans-serif; color:rgb(255 255 255 / .66) !important; letter-spacing:0; text-transform:none; }
 ${A} .orr-armory-wallet strong { display:flex; align-items:baseline; gap:6px; font:720 clamp(24px,2.2vw,36px)/1 var(--dp-face-display,'Archivo'),sans-serif; font-variation-settings:normal; letter-spacing:-.03em; color:#ffd98c; }
 ${A} .orr-armory-wallet .orr-wallet-amount { display:inline; margin:0; font:inherit; color:inherit !important; letter-spacing:inherit; font-variant-numeric:tabular-nums lining-nums; }
 ${A} .orr-armory-wallet small { font:650 13px/1 var(--dp-face-read),sans-serif; color:#f2b950; letter-spacing:0; text-transform:none; }
 ${A} .sf-cru-stage { overflow:auto !important; overscroll-behavior:contain; padding:1px 4px 64px 1px !important; -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent) !important; mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent) !important; }
 ${A} .orr-armory-section { font:700 18px/1.2 var(--dp-face-display),sans-serif; letter-spacing:0; text-transform:none; color:rgb(255 255 255 / .66); margin:0 0 12px; flex:none; }
-${A} .sf-cru-circuit { padding:12px 16px; margin:0 0 14px; border:1px solid var(--armory-rule); border-radius:8px; background:var(--armory-panel); }
+${A} .sf-cru-circuit { padding:12px 16px; margin:0 0 14px; border:1px solid var(--armory-rule); border-radius:2px; background:var(--armory-panel); }
 ${A} .sf-cru-circuit-options[hidden] { display:none !important; }
 ${A} .sf-cru-circuit-options > .sf-cru-circuit { margin:4px 0 0; }
 ${A} .sf-cru-circuit__choices { align-items:start; gap:10px 14px; }
 ${A} .sf-cru-circuit__choice { display:grid; gap:5px; min-width:0; }
-${A} .sf-cru-circuit__choice > .k-word { width:fit-content; padding:6px 10px; border:1px solid var(--armory-rule); border-radius:8px; }
+${A} .sf-cru-circuit__choice > .k-word { width:fit-content; padding:6px 10px; border:1px solid var(--armory-rule); border-radius:2px; }
 ${A} .sf-cru-circuit__line { margin:0; }
 ${A} .sf-cru-dealt { gap:clamp(8px,1.1vw,16px) !important; margin:0 !important; }
 ${A} .sf-cru-dealt .sf-cru-card.sf-cru-card--dealt {
   box-sizing:border-box; padding:0 clamp(12px,1.1vw,18px) 14px !important; gap:8px !important;
   min-width:0; min-height:0 !important;
-  border:1px solid rgb(255 255 255 / .32) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .32) !important; border-radius:2px !important;
   background:
     rgb(17 17 18 / .98) !important;
   box-shadow:0 12px 26px rgb(0 0 1 / .56) !important;
@@ -1161,7 +1161,7 @@ ${A} .sf-cru-dealt .sf-cru-card__art {
 }
 ${A} .orr-equipment-plate { position:relative; display:grid; width:100%; height:100%; min-height:0; min-width:0; place-items:center; }
 ${A} .orr-equipment-plate > img { position:absolute; inset:6% 6%; width:88%; height:88%; object-fit:contain; filter:drop-shadow(0 6px 14px rgb(0 0 1 / .65)); }
-${A} .orr-equipment-plate > .orr-equipment-glyph { position:absolute; left:7px; bottom:7px; width:27px; height:27px; box-sizing:border-box; padding:4px; color:rgb(255 255 255 / .66); border:1px solid rgb(255 255 255 / .34); border-radius:8px; background:rgb(19 19 20 / .92); }
+${A} .orr-equipment-plate > .orr-equipment-glyph { position:absolute; left:7px; bottom:7px; width:27px; height:27px; box-sizing:border-box; padding:4px; color:rgb(255 255 255 / .66); border:1px solid rgb(255 255 255 / .34); border-radius:2px; background:rgb(19 19 20 / .92); }
 ${A} .orr-equipment-plate.is-schematic > .orr-equipment-glyph { position:static; width:64%; height:68%; background:none; border:none; }
 ${A} .sf-cru-dealt .sf-cru-dealtface > .orr-equipment-glyph { width:50% !important; height:60% !important; color:rgb(255 255 255 / .66); }
 ${A} .sf-cru-dealt .sf-cru-cardhead { min-height:0 !important; }
@@ -1169,7 +1169,7 @@ ${A} .sf-cru-dealt :is(.sf-cru-key, .sf-cru-card__key) {
   display:inline-grid !important; place-items:center !important;
   width:22px !important; height:22px !important; min-width:22px !important;
   padding:0 4px !important; margin:0 !important;
-  border:1px solid rgb(255 255 255 / .45) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .45) !important; border-radius:2px !important;
   background:rgb(28 28 29 / .92) !important;
   box-shadow:none !important;
   color:rgb(255 255 255 / .66) !important; font:700 12px/1 var(--dp-face-read, "Instrument Sans") !important;
@@ -1189,7 +1189,7 @@ ${A} .sf-cru-card.is-unavail .sf-cru-price, ${A} .sf-cru-dealt .sf-cru-afford { 
 ${A} .sf-cru-dealt .is-unavail .sf-cru-dealtface { background:rgb(20 20 21 / .95); }
 ${A} .sf-cru-note:empty { min-height:0; margin:0 !important; }
 ${A} .sf-cru-stage > .sf-cru-cards { padding:4px !important; }
-${A} .sf-cru-cards .sf-cru-card { border:1px solid rgb(255 255 255 / .26) !important; border-radius:8px !important; padding:8px 14px !important; background:rgb(18 18 19 / .97) !important; min-height:66px !important; box-shadow:none !important; }
+${A} .sf-cru-cards .sf-cru-card { border:1px solid rgb(255 255 255 / .26) !important; border-radius:2px !important; padding:8px 14px !important; background:rgb(18 18 19 / .97) !important; min-height:66px !important; box-shadow:none !important; }
 ${A} .sf-cru-cards .sf-cru-card + .sf-cru-card { margin-top:4px !important; }
 ${A} .sf-cru-stage > .sf-cru-cards { padding-bottom:64px !important; -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent) !important; mask-image:linear-gradient(to bottom,#000 calc(100% - 56px),transparent) !important; }
 ${A} .orr-armory-reading.orr-armory-reading { -webkit-mask-image:none !important; mask-image:none !important; }
@@ -1208,7 +1208,7 @@ ${A} .orr-armory-reading.orr-armory-reading {
   background:
     rgb(17 17 18 / .98) !important;
   border:1px solid rgb(255 255 255 / .34) !important;
-  border-radius:8px !important;
+  border-radius:2px !important;
   box-shadow:0 12px 28px rgb(0 0 1 / .58) !important;
   padding:clamp(12px,1.2vw,18px) !important;
 }
@@ -1218,7 +1218,7 @@ ${A} .orr-armory-reading__verb { color:rgb(255 255 255 / .66) !important; }
 ${A} .orr-armory-reading__name { font-variation-settings:normal; margin:4px 0 6px !important; color:#ffffff !important; }
 ${A} .orr-armory-reading__compare, ${A} .orr-armory-reading__budget, ${A} .orr-armory-deltas {
   margin:6px 0 !important; padding:6px 10px;
-  border:1px solid rgb(255 255 255 / .28); border-radius:8px;
+  border:1px solid rgb(255 255 255 / .28); border-radius:2px;
   background:rgb(17 17 18 / .9);
   box-shadow:none !important;
 }
@@ -1227,7 +1227,7 @@ ${A} .orr-armory-visual { display:grid; grid-template-columns:100%; gap:3px; mar
 @media (max-height:800px) {
   ${A}:has(.sf-cru-dealt:not([hidden])) .orr-armory-visual:not(:has(video)) { display:none; }
 }
-${A} .orr-armory-item { width:100%; height:clamp(84px,10.2vh,118px); min-height:0; background:rgb(19 19 20 / .96); margin:4px 0 0; border:1px solid rgb(255 255 255 / .28); border-radius:8px; overflow:hidden; }
+${A} .orr-armory-item { width:100%; height:clamp(84px,10.2vh,118px); min-height:0; background:rgb(19 19 20 / .96); margin:4px 0 0; border:1px solid rgb(255 255 255 / .28); border-radius:2px; overflow:hidden; }
 ${A} .orr-armory-item::before { display:none; }
 ${A} .orr-armory-object-label { display:block; }
 ${A} .orr-armory-support { order:2; margin-top:4px; border-top:1px solid rgb(255 255 255 / .26); }
@@ -1237,7 +1237,7 @@ ${A} .orr-armory-reading__jig { width:100% !important; height:clamp(112px,14vh,1
 ${A} .orr-crew-names { white-space:normal; color:rgb(255 255 255 / .66) !important; font-weight:600 !important; }
 ${A} .orr-crew-status { color:rgb(255 255 255 / .88) !important; margin:2px 0 0 !important; }
 ${A} .orr-armory-purchase {
-  border-radius:8px !important;
+  border-radius:2px !important;
   border:0 !important; background:var(--dp-lamp, #f2b950) !important;
   box-shadow:none !important;
   color:#121213 !important; font-weight:700 !important;
@@ -1287,7 +1287,7 @@ ${A} .orr-armory-launch-summary {
 ${A} .orr-armory-launch-summary .orr-armory-launch-chip {
   display:inline-flex; align-items:center; min-height:28px; padding:4px 10px; box-sizing:border-box;
   max-width:100%;
-  background:#141416; border:1px solid rgb(255 255 255 / .08); border-radius:6px;
+  background:#141416; border:1px solid rgb(255 255 255 / .08); border-radius:2px;
   color:#a3a6ad; font:500 13px/1.3 var(--dp-face-read,'Instrument Sans'),sans-serif; letter-spacing:0; text-transform:none;
 }
 ${A} .k-foot .k-words { flex-wrap:wrap !important; gap:8px 12px !important; }
@@ -1502,7 +1502,7 @@ ${D} .sf-crd-arenas.sf-crd-arenas .orr-tile:not([disabled]):not([aria-disabled="
 ${D} > .k-stage { scrollbar-color:rgb(${BONE} / .58) rgb(${BONE} / .1); }
 ${D} > .k-stage::-webkit-scrollbar { width:7px !important; }
 ${D} > .k-stage::-webkit-scrollbar-track { background:rgb(${BONE} / .1); }
-${D} > .k-stage::-webkit-scrollbar-thumb { background:rgb(${BONE} / .58); border-radius:8px; }
+${D} > .k-stage::-webkit-scrollbar-thumb { background:rgb(${BONE} / .58); border-radius:2px; }
 
 
 /* The type system for every Swarm screen, in one place: sentence case, no letter-spacing, one text face.
@@ -1535,7 +1535,7 @@ html body #screens > .k-screen.orr-crucible .sf-cru-stage::before { content:none
    The page's structure has the last word, so these rules outrank every screen sheet: #screens is
    named twice on purpose. Neither Refit layout is touched here: each has a composition of its own, and
    the line drawing of the ship is sized to the room under that screen's own header. */
-html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-door:not([data-door-view="play"])) .k-title {
+html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-door:not(.sf-crucible-results):not([data-door-view="play"])) .k-title {
   background:none !important; border:0 !important; box-shadow:none !important; border-radius:0 !important;
   min-height:0 !important; margin:0 !important; padding:0 !important; }
 html body #screens#screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-door:not([data-door-view="play"])) .k-foot {

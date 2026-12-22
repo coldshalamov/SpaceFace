@@ -141,3 +141,13 @@ test('the baked skies stay under the action-over-sky luminance bound', () => {
     assert.ok(stats.mean > 0.002, `${sky.plate} mean ${stats.mean.toFixed(4)} is effectively void`);
   }
 });
+
+// The sky the player sees is DEEP_FIELD_FRAGMENT (deepFieldPresentation swaps it in when the layers
+// build). A plate's scattered-light lift must be added there, not only in an unused composite.
+test('the drawn sky shader adds each plate lift on top of the baked base', async () => {
+  const { DEEP_FIELD_FRAGMENT } = await import('../src/render/deepFieldDesign.js');
+  assert.match(DEEP_FIELD_FRAGMENT, /uniform vec3 uSkyBaseLift;/);
+  assert.match(DEEP_FIELD_FRAGMENT, /composeSkyBase\(vSkyUv\);[\s\S]*?color \+= uSkyBaseLift \* uSkyBaseStrength;/);
+  const lift = DEEP_SKY_PLATES['sky-helios-orbital-void'].lift;
+  assert.ok(lift[2] > lift[1] && lift[1] > lift[0] && lift[0] > 0, 'Helios lifts toward deep blue');
+});

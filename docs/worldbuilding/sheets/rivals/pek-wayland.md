@@ -60,3 +60,12 @@ The comedy is real but bounded. Pek is funny the way the system is funny — the
 ## Coercion hook
 
 The player who needs a thing Pek has (the tow-log fragment, the Choir certification) must catch Pek, and catching Pek is the work — Pek is always leaving. The player who hires Pek gets the work done and a new problem started. The player who shoots Pek inherits Pek's debts, marriages, and the Choir misunderstanding. Every option costs.
+
+## Play
+
+- **Comes for the pilot:** the first time Wanted reaches 4. He took the bounty and plans to sell the pilot the exit.
+- **Ship:** *Probable Cause*, a Mule in plates of seven colours, a cargo net bulging off the stern.
+- **The tactic:** never fires. For 600 cr he carries the pilot's Wanted for 90 s and runs the other way. Refuse, and he sells the pilot's vector to the next hunter.
+- **Opens:** "Pek Wayland. Six hundred and I'm you for a minute."
+- **Beaten:** "Okay, okay. Take the junk. It's all junk."
+- **Leaves:** his net: five scrap drops and the Tetherers' tow-log page. "The tow log names the Variance Adjustment." He never knew what he had.

@@ -515,24 +515,6 @@ async function confirmMarketPurchase(ctx, stationId, cmdtyId, qty, opts = {}) {
   });
 }
 
-const CATEGORIES = [
-  { id: 'all', label: 'All Listings', icon: '⚖' },
-  { id: 'raw ore', label: 'Raw Ore', icon: '🪨' },
-  { id: 'gas', label: 'Gas', icon: '💨' },
-  { id: 'crystal', label: 'Crystal', icon: '💎' },
-  { id: 'exotic', label: 'Exotics', icon: '🌀' },
-  { id: 'refined', label: 'Refined', icon: '🔥' },
-  { id: 'component', label: 'Components', icon: '🔩' },
-  { id: 'tech', label: 'Technology', icon: '💾' },
-  { id: 'consumer', label: 'Consumer', icon: '📦' },
-  { id: 'luxury', label: 'Luxury', icon: '🏆' },
-  { id: 'food', label: 'Food', icon: '🍎' },
-  { id: 'med', label: 'Medical', icon: '💉' },
-  { id: 'salvage', label: 'Salvage', icon: '🔧' },
-  { id: 'contraband', label: 'Contraband', icon: '💀' },
-  { id: 'military', label: 'Military', icon: '⚔' }
-];
-
 function maxBuyable(ctx, stationId, cmdtyId) {
   const p = ctx.state.player;
   const buyP = Math.max(1, unitPrice(ctx, stationId, cmdtyId, 'buy'));

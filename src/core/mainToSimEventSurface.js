@@ -236,6 +236,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'uniqueWreck:choose',
   'vestaOreCache:choose',
   'voice:cancel',
+  'voice:centre',
   'voice:dismiss',
   'voice:surface',
   'warrant:acceptPayment',
@@ -313,7 +314,10 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'presentation:vfxCue',
   'race:armed',
   'race:toggleView',
+  'relic:fitted',
   'render:canvas-replaced',
+  'save:deleted',
+  'session:started',
   'setPiece:staged',
   'ship:contactSquash',
   'ship:deathPop',
@@ -350,6 +354,7 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'ui:globalFind',
   'ui:heliosBay7Scan',
   'ui:loadingHidden',
+  'ui:loadingHoldReleased',
   'ui:navigate',
   'ui:popScreen',
   'ui:pushScreen',
@@ -367,8 +372,9 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'uniqueWreck:rumorHeard',
   'vent',
   'voice:clear',
+  'voice:floor',
   'voice:say',
   'watch:changed',
 ]);
 
-// provenance: census=240 dynamic=42 legacy=19 excluded=9 total=241 knownUnforwarded=94
+// provenance: census=242 dynamic=42 legacy=19 excluded=9 total=242 knownUnforwarded=99

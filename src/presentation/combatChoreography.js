@@ -75,11 +75,11 @@ export function doctrinePhaseStage(doctrineId, phase) {
 }
 
 // The doctrine phases that load an attack, and the ones that carry it out. src/ai/combatDoctrine.js
-// owns the machine (WINDUP_PHASES / ATTACK_PHASES); this module stays import-free, so a test pins
-// the two lists to each other.
+// owns the machine (WINDUP_PHASES / ATTACK_PHASES) and the pack rows in src/data/aiBehaviours.js
+// add their own wind-up names; this module stays import-free, so a test pins the lists together.
 export const TELL_WINDUP_PHASES = Object.freeze([
   'engine_flare', 'charge_cue', 'lance_cue', 'fuse_cue', 'wake_cue', 'spool_cue',
-  'field_spool', 'screen_deploy', 'broadside_charge',
+  'field_spool', 'screen_deploy', 'broadside_charge', 'prow_lamps', 'dish_glow',
 ]);
 export const TELL_ATTACK_PHASES = Object.freeze([
   'strike', 'commit', 'fire_window', 'press', 'anchor_hold', 'broadside_fire',

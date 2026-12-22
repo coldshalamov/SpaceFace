@@ -177,11 +177,11 @@ test('a fatal hit overtakes a queued first-champion celebration and offers real 
     assert.equal(launch?.survivalSetup?.seed, swarmArcadeSeedFor('helios_core'), 'Play again draws the Course seed for the room, as Launch does');
     assert.equal(launch.survivalSetup.hullId, 'ship_hornet');
 
-    const back = buttons.find(button => button.textContent === 'Change setup');
+    const back = buttons.find(button => button.textContent === 'Change ship');
     back.listeners.click[0]();
     assert.ok(!emitted.some(e => e.event === 'game:exitToMenu'), 'Again already claimed this plate');
     const fresh = open();
-    fresh.buttons.find(button => button.textContent === 'Change setup').listeners.click[0]();
+    fresh.buttons.find(button => button.textContent === 'Change ship').listeners.click[0]();
     assert.ok(fresh.emitted.some(e => e.event === 'game:exitToMenu' && e.payload.source === 'crucible_results'));
     assert.ok(fresh.emitted.some(e => e.event === 'ui:pushScreen' && e.payload.id === 'crucible'));
   } finally {

@@ -3,6 +3,52 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 import { createBus } from '../src/core/eventBus.js';
+import { createDamageRouter, scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { createCombatCatalog } from '../src/combat/runtime.js';
+
+test('the damage router holds one moving Wasp, then releases a hull-length-scaled impulse', () => {
+  for (const heavy of [false, true]) {
+    const bus = createBus();
+    const tracker = createShipMicroMotionTracker();
+    const victim = { id: 3, type: 'ship', team: 2, alive: true, occupantGeneration: 7,
+      pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 10, mass: 18,
+      hull: 100, hullMax: 100, armorHp: 0, shield: 100, shieldMax: 100, data: { defId: 'ship_wasp' } };
+    const state = { tick: 1, playerId: heavy ? 3 : 1, combat: { traces: [] },
+      entities: new Map([[3, victim], [2, { id: 2, team: 1, alive: true, type: 'ship' }]]),
+      settings: { gameplay: { difficulty: 'veteran' } } };
+    const damage = createDamageRouter({ state, catalog: createCombatCatalog(), bus, helpers: {} }, { schedule() {} });
+    tracker.bindEvents(bus, id => state.entities.get(id));
+    const root = new THREE.Group();
+    const hull = root.userData.hull = new THREE.Group();
+    root.add(hull);
+    const pose = t => {
+      root.position.x = victim.pos.x;
+      root.rotation.y = -victim.rot;
+      tracker.updateCraftMicroMotion(victim, root, t, .01, { playerId: state.playerId });
+      return hull.getWorldPosition(new THREE.Vector3());
+    };
+    pose(.99);
+    const weaponId = heavy ? 'wpn_concussion_cannon_m' : 'wpn_concussion_cannon_s';
+    damage({ attackerId: 2, targetId: 3, origin: { kind: 'weapon', weaponId },
+      packet: scalarHitToDamagePacket({ damage: 5, damageType: 'kinetic', pos: { x: 0, z: -10 },
+        approach: { x: 0, z: .5 }, normal: { x: 0, z: -1 } }) });
+    assert.ok(victim.shield < 100 && victim.hull === 100);
+    const contact = pose(1);
+    victim.pos.x = 1;
+    victim.rot = .25;
+    assert.ok(pose(1.049).distanceTo(contact) < 1e-6, 'root motion does not drag the held pose');
+    const snap = pose(1.05);
+    const distance = heavy ? 6 : 3;
+    assert.ok(Math.abs(snap.z - distance) < .001, 'world push survives the turn');
+    assert.ok(Math.abs(pose(1.11).z - distance * .5) < .35, 'eases halfway back in 60 ms');
+    assert.ok(Math.abs(pose(1.171).z) < .35, 'back under the helm after 120 ms');
+    assert.equal(victim.pos.x, 1);
+    assert.equal(victim.rot, .25);
+    bus.emit('combat:damage', { targetId: 3, targetGeneration: 6, hullDamage: 1 });
+    assert.equal(tracker.peekRecord(3).strike.active, false, 'retired occupant cannot freeze a new hull');
+    tracker.unbindEvents();
+  }
+});
 
 function fly(id, reducedMotion = false) {
   const tracker = createShipMicroMotionTracker();

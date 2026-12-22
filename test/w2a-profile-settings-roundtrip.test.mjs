@@ -108,7 +108,8 @@ test('the profile lists agree with the owners of the same domains', () => {
 // A non-default, in-domain value for every profile-carried key.
 const CHANGES = {
   root: { uiScale: 1.25, locale: 'fr-FR', glassPreset: 'fighter', completedFirstHour: true,
-    bestSwarmBuild: { name: 'Kestrel', score: 42, ranks: {}, pending: true } },
+    bestSwarmBuild: { name: 'Kestrel', score: 42, ranks: {}, pending: true },
+    tellsAnswered: { FLYBY: 2, FUSE: 1 } },
   gameplay: {
     autosaveIntervalS: 60,
     tutorialHints: false,

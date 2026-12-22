@@ -4,14 +4,49 @@
 import { hash32 } from '../core/rng.js';
 import { THRESHOLD } from '../systems/heat.js';
 
-export function authorityResponsePolicy(securityValue) {
+export function authorityResponsePolicy(securityValue, offenceCount = null) {
   const security = round(clamp(Number(securityValue), 0, 1), 2);
+  const ladder = authorityOffenceLadder(security, offenceCount);
   return Object.freeze({
     security,
     dispatchDelayS: roundQuarter(1.25 + (1 - security) * 5),
-    responderCap: security >= 0.85 ? 3 : security >= 0.5 ? 2 : 1,
-    reserveAllowed: security >= 0.55,
+    responderCap: ladder.applies ? ladder.responderCap : (security >= 0.85 ? 3 : security >= 0.5 ? 2 : 1),
+    reserveAllowed: ladder.applies && ladder.rung !== 'full' ? false : security >= 0.55,
     challengeWindowS: roundQuarter(1 + (1 - security) * 0.75),
+  });
+}
+
+// ── OUTLAW-HOUR offence ladder (sectors with security >= 0.9 only) ──────────────────────────
+// First priced offence: a hail and the fine offered on the spot — no dispatch. Second: one
+// patrol. Third and after: the full response. Below 0.9 security the standing policy above is
+// the whole answer, exactly as before. `offenceCount` is the heat owner's priced-offence ledger
+// (`player.heatOffenceCount`); null (no count supplied) means the ladder does not apply, so
+// every existing single-argument caller keeps today's behaviour byte for byte.
+export const HIGH_SECURITY_LADDER_MIN = 0.9;
+export const OFFENCE_LADDER_RUNG = Object.freeze({
+  HAIL_FINE: 'hail_fine',
+  PATROL: 'patrol',
+  FULL: 'full',
+});
+
+export function authorityOffenceLadder(securityValue, offenceCount) {
+  const security = round(clamp(Number(securityValue), 0, 1), 2);
+  const n = offenceCount == null ? null : Math.max(0, Math.floor(Number(offenceCount) || 0));
+  const applies = n != null && security >= HIGH_SECURITY_LADDER_MIN;
+  const rung = !applies ? null
+    : n <= 1 ? OFFENCE_LADDER_RUNG.HAIL_FINE
+      : n === 2 ? OFFENCE_LADDER_RUNG.PATROL
+        : OFFENCE_LADDER_RUNG.FULL;
+  return Object.freeze({
+    applies,
+    security,
+    offenceCount: n,
+    rung,
+    fineOffered: rung === OFFENCE_LADDER_RUNG.HAIL_FINE,
+    dispatchAllowed: rung === OFFENCE_LADDER_RUNG.PATROL || rung === OFFENCE_LADDER_RUNG.FULL,
+    responderCap: rung === OFFENCE_LADDER_RUNG.HAIL_FINE ? 0
+      : rung === OFFENCE_LADDER_RUNG.PATROL ? 1
+        : security >= 0.85 ? 3 : security >= 0.5 ? 2 : 1,
   });
 }
 
@@ -188,8 +223,17 @@ export const LAW_RESPONSE_TIER = Object.freeze({
 export const LAW_RESPONSE_INTERCEPT_HEAT = THRESHOLD;   // the heat system's WANTED threshold
 export const LAW_RESPONSE_HAIL_HEAT = 0.08;        // sustained fire climbs out of warning here
 
-export function lawResponseTierFor(heat) {
+export function lawResponseTierFor(heat, ladderContext = null) {
   const h = Number(heat) || 0;
+  // OUTLAW-HOUR: on the first priced offence in a >=0.9 sector the response never climbs past
+  // hail, whatever the heat scalar says — the fine is offered and no patrol is dispatched.
+  // The ladder context is optional; without it this is the standing one-ladder read.
+  if (ladderContext && typeof ladderContext === 'object') {
+    const ladder = authorityOffenceLadder(ladderContext.security, ladderContext.offenceCount);
+    if (ladder.applies && ladder.rung === OFFENCE_LADDER_RUNG.HAIL_FINE && h >= LAW_RESPONSE_HAIL_HEAT) {
+      return LAW_RESPONSE_TIER.HAIL;
+    }
+  }
   if (h >= LAW_RESPONSE_INTERCEPT_HEAT) return LAW_RESPONSE_TIER.INTERCEPT;
   if (h >= LAW_RESPONSE_HAIL_HEAT) return LAW_RESPONSE_TIER.HAIL;
   if (h > 0) return LAW_RESPONSE_TIER.WARNING;

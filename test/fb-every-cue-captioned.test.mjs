@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { RECIPES } from '../src/data/audioRecipes.js';
+import { emitAdmittedRecipeCaption } from '../src/audio/recipeCaptions.js';
 import {
   captionForGameplayRecipe,
   isUiBlipRecipe,
@@ -14,6 +15,20 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 describe('FB-123 — Every gameplay cue the game can play has a caption record', () => {
   const recipeMap = new Map(RECIPES.map(r => [r.id, r]));
+
+  it('names the recipe-owned Rope cues once and leaves a slack drop wordless', () => {
+    const spoken = [];
+    const owner = { state: { simTime: 1 }, rt: {}, _emitPresentationCaption: text => spoken.push(text) };
+    for (const id of ['sfx_rope_launch', 'sfx_rope_ratchet', 'sfx_rope_snag_clear']) {
+      const recipe = recipeMap.get(id);
+      const caption = emitAdmittedRecipeCaption(owner, id, recipe, {}, 'sfx');
+      assert.ok(caption?.authored && caption.baseText === spoken.at(-1), id);
+      assert.equal(emitAdmittedRecipeCaption(owner, id, recipe, {}, 'sfx'), null);
+    }
+    assert.equal(emitAdmittedRecipeCaption(owner, 'sfx_rope_drop', recipeMap.get('sfx_rope_drop'), {}, 'sfx'), null);
+    assert.equal(spoken.length, 3);
+    assert.equal(new Set(spoken).size, 3);
+  });
 
   it('skips UI blips without generating gameplay captions', () => {
     const blips = ['sfx_ui_open', 'sfx_ui_back', 'sfx_ui_tab', 'sfx_ui_confirm', 'sfx_ui_error', 'sfx_ui_hover'];
@@ -43,8 +58,16 @@ describe('FB-123 — Every gameplay cue the game can play has a caption record',
     }
   });
 
-  it('every gameplay recipe referenced in audioSystem.js resolves to a valid caption record', () => {
-    const audioSystemSrc = fs.readFileSync(path.join(ROOT, 'src/audio/audioSystem.js'), 'utf8');
+  it('every gameplay recipe referenced by the audio system resolves to a valid caption record', () => {
+    // The host plus the handler and per-frame modules it delegates to, and its cue table.
+    const audioDir = path.join(ROOT, 'src/audio');
+    const audioSystemSrc = [
+      path.join(audioDir, 'audioSystem.js'),
+      ...fs.readdirSync(path.join(audioDir, 'handlers')).map((f) => path.join(audioDir, 'handlers', f)),
+      ...['engineBedUpdates.js', 'fieldVoiceUpdates.js', 'mineUpdates.js', 'musicHandoffUpdates.js', 'collisionCueAudio.js']
+        .map((f) => path.join(audioDir, f)),
+      path.join(ROOT, 'src/data/audioCueRecipes.js'),
+    ].map((file) => fs.readFileSync(file, 'utf8')).join('\n');
     const regex = /'([a-zA-Z0-9._]+)'/g;
     let match;
     const referenced = new Set();

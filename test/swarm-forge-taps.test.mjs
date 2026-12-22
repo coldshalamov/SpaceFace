@@ -39,8 +39,8 @@ import {
   swarmHeldWeaponDefId,
   swarmMineMagnetRange,
   swarmModFireRateScale,
-  swarmModHeatScale,
   swarmOwnedTapMods,
+  swarmPlayerMods,
   swarmRamDealtScale,
   swarmRamTakenScale,
   swarmReelRateScale,
@@ -396,7 +396,7 @@ const MOD_EXPECTATIONS = {
   hair_trigger(h) {
     assert.equal(swarmModFireRateScale(h.state), 2.0, 'fire rate ×2.0');
     assert.equal(swarmWeaponImpulseScale(h.state, h.pilot, 'wpn_pulse_laser_s'), 0.7, 'knockback ×0.7');
-    assert.equal(swarmModHeatScale(h.state), 1, 'Hair Trigger has no heat trade');
+    assert.equal(swarmPlayerMods(h.state).heatMult, undefined, 'player guns carry no heat, so no mod trades it');
   },
   long_reel(h) {
     h.upkeep();

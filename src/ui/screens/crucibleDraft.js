@@ -85,6 +85,7 @@ import { counted } from '../numberFormat.js';
 import { requestUiFrame } from '../uiFrameClock.js';
 import { powerKeyLabel } from '../powerRail.js';
 import { binding as bindingCodes, formatBindingCode } from '../../data/inputBindingLabels.js';
+import { kilnBreathLine, kilnOfferOfRun, KILN_BET_INTENT } from '../pilotCards.js';
 
 
 /**
@@ -1393,6 +1394,31 @@ export const crucibleDraftScreen = {
     note.setAttribute('aria-live', 'polite');
     stage.appendChild(note);
     this._note = note;
+    // Kiln's breath bet rides the armory too: Later on the card screen leaves this bench
+    // up and the bet is still this breath's to take or pass. pilotCards owns the line;
+    // the run owner holds the offer (see _paintKilnBet).
+    // Kit words live in a `.k-words` list (that is where the kit styles them as keys).
+    const kilnStrip = el('div', 'sf-cru-kiln');
+    kilnStrip.dataset.kilnBet = 'strip';
+    kilnStrip.hidden = true;
+    // display is set with `hidden` in _paintKilnBet: an inline display would defeat [hidden].
+    kilnStrip.style.cssText = 'align-items:center;flex-wrap:wrap;gap:8px 16px;margin-top:12px';
+    const kilnLine = el('p', 'k-sentence sf-cru-kiln__line', '');
+    kilnLine.dataset.kilnBet = 'line';
+    kilnLine.style.margin = '0';
+    const kilnWords = el('ul', 'k-words k-words--row');
+    kilnWords.setAttribute('aria-label', "Kiln's bet");
+    const kilnTake = addWord(kilnWords, word('Take the bet', 'k-word--emph sf-cru-kiln__take'));
+    kilnTake.dataset.kilnBet = 'take';
+    const kilnPass = addWord(kilnWords, word('Pass', 'sf-cru-kiln__pass'));
+    kilnPass.dataset.kilnBet = 'pass';
+    kilnTake.addEventListener('click', () => this._takeKilnBet());
+    kilnPass.addEventListener('click', () => this._takeKilnBet('pass'));
+    kilnStrip.append(kilnLine, kilnWords);
+    // Seated in the foot, above the launch words (see the foot below), where kit words read as keys.
+    this._kilnStrip = kilnStrip;
+    this._kilnLine = kilnLine;
+    this._kilnAnsweredFor = null;
     rootEl.appendChild(stage);
 
     // The opening Circuit invitation lives beside the round briefing. Active Circuit choices
@@ -1520,6 +1546,7 @@ export const crucibleDraftScreen = {
       this.refresh(ctx);
     });
     this._browseBtn = browse;
+    foot.appendChild(this._kilnStrip);
     foot.appendChild(words);
 
     const fine = el('p', 'k-t-fine k-38 sf-cru-fine');
@@ -1782,6 +1809,26 @@ export const crucibleDraftScreen = {
     emitIntentAndRefresh(this, context, event, payload);
   },
 
+  _paintKilnBet(context) {
+    const strip = this._kilnStrip;
+    if (!strip) return;
+    const offer = kilnOfferOfRun(context?.state?.run);
+    const show = !!offer && offer.forWave !== this._kilnAnsweredFor && !!kilnBreathLine(offer);
+    strip.hidden = !show;
+    strip.style.display = show ? 'flex' : 'none';
+    if (show) this._kilnLine.textContent = kilnBreathLine(offer);
+  },
+
+  _takeKilnBet(choice) {
+    const ctx = this._ctx;
+    const runNow = ctx?.state?.run;
+    const offer = kilnOfferOfRun(runNow);
+    if (!offer || offer.forWave === this._kilnAnsweredFor || !ctx?.bus) return;
+    this._kilnAnsweredFor = offer.forWave;
+    ctx.bus.emit(KILN_BET_INTENT, { eventId: 'kiln', wave: offer.forWave, runToken: runNow.retireToken, choice: choice === 'pass' ? 'pass' : offer.id });
+    this._paintKilnBet(ctx);
+  },
+
   /**
    * SWARM-08 B5 — a Circuit draft can owe a decision that is not a shop purchase: a destination
    * after a stage, or Finish/Overtime after the finale. The launch press says what is owed and
@@ -1851,6 +1898,7 @@ export const crucibleDraftScreen = {
     const options = arguments[1];
     const context = ctx || this._ctx;
     if (options?.periodic) {
+      this._paintKilnBet(context);
       this._paintReading(context, this._offersById?.get(this._reading?.offerId), true);
       return;
     }
@@ -1858,6 +1906,7 @@ export const crucibleDraftScreen = {
     const cards = this._cards;
     if (!context || !rootEl || !cards) return;
     this._ctx = context;
+    this._paintKilnBet(context);
     // A rebuilt shelf (a purchase, a re-roll, a filter) is a different shelf: the Escape warning
     // and its line described the old one, so the next Esc reads the new one fresh.
     this._launchWarned = false;

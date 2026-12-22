@@ -1,0 +1,275 @@
+// SIM-ROUND-LEDGER — the round fact sheet and the turn, driven through the
+// real swarmCourseTwists system on a bus: wave planned/started arm the ledger,
+// live combat events feed it, wave clear publishes `swarm:roundFacts`.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { createRunState } from '../src/core/runState.js';
+import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
+import { swarmRoundBudget } from '../src/data/swarmCourseCast.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
+
+const SEED = 4242;
+
+function boot(wave) {
+  const state = createGameState(SEED);
+  const rawBus = createBus();
+  const emitted = [];
+  const bus = {
+    on: rawBus.on.bind(rawBus),
+    off: rawBus.off.bind(rawBus),
+    once: rawBus.once.bind(rawBus),
+    emit(event, payload) {
+      emitted.push({ event, payload });
+      rawBus.emit(event, payload);
+    },
+  };
+  const player = {
+    id: state.nextEntityId++, alive: true, type: 'ship', team: 1,
+    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 10, mass: 60, hull: 200, hullMax: 200, data: {},
+  };
+  state.entities.set(player.id, player);
+  state.entityList.push(player);
+  state.playerId = player.id;
+
+  const run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: SEED });
+  run.arenaId = FOUNDRY_ARENA_ID;
+  run.wave = wave;
+  run.phase = 'active';
+  state.run = run;
+  state.simTime = 0;
+  state.tick = 0;
+
+  const ctx = { state, bus, helpers: {}, registry: { get: () => null } };
+  swarmCourseTwists.init(ctx);
+
+  const factsList = [];
+  const turns = [];
+  bus.on('swarm:roundFacts', (p) => factsList.push(p));
+  bus.on('swarm:roundTurn', (p) => turns.push(p));
+
+  function addShip(lootTableId, dataExtra = {}) {
+    const e = {
+      id: state.nextEntityId++, alive: true, type: 'ship', team: 2,
+      pos: { x: 100, z: 100 }, vel: { x: 0, z: 0 }, radius: 10, mass: 40, hull: 50, hullMax: 50,
+      data: { runCohort: 'survival', lootTableId, ...dataExtra },
+    };
+    state.entities.set(e.id, e);
+    state.entityList.push(e);
+    return e;
+  }
+
+  function setClock(atS) {
+    state.simTime = atS;
+    state.tick = Math.round(atS * 60);
+  }
+
+  function start(atS) {
+    setClock(atS);
+    bus.emit('run:wavePlanned', { wave, plan: {} });
+    bus.emit('run:waveStarted', { wave });
+    rawBus.flush();
+  }
+
+  function kill(victim, atS, payloadExtra = {}) {
+    setClock(atS);
+    bus.emit('entity:killed', { id: victim.id, targetHostileToPlayer: true, ...payloadExtra });
+    rawBus.flush();
+  }
+
+  function clear(atS) {
+    setClock(atS);
+    bus.emit('run:waveCleared', { wave });
+    rawBus.flush();
+  }
+
+  return {
+    state, bus, emitted, factsList, turns, player, addShip, setClock, start, kill, clear,
+    destroy() { swarmCourseTwists.destroy(); },
+  };
+}
+
+test('round 16 facts: room, gun and freight kills, a hull hit and a pad buy land on the fact sheet', () => {
+  const h = boot(16);
+  try {
+    h.start(10);
+    const roomVictim = h.addShip('wasp_swarmer');
+    const gunVictim = h.addShip('lancer_sniper');
+    const freightVictim = h.addShip('wasp_swarmer', { freightCrushedBy: 'string-1' });
+    const container = h.addShip(null, { freightString: 'string-1' });
+    container.data.runCohort = undefined;
+
+    h.kill(roomVictim, 12, { killerId: h.player.id, presentation: { cause: 'body_collision' } });
+    h.kill(gunVictim, 13, { killerId: h.player.id, cause: 'player_gun' });
+    h.kill(freightVictim, 14, {});
+
+    // Not counted: a body outside the survival cohort, and a survival body
+    // that was not hostile to the pilot.
+    const stray = h.addShip('wasp_swarmer');
+    stray.data.runCohort = undefined;
+    h.kill(stray, 14.5, { killerId: h.player.id, cause: 'player_gun' });
+    const bystander = h.addShip('wasp_swarmer');
+    h.setClock(14.6);
+    h.bus.emit('entity:killed', { id: bystander.id, killerId: h.player.id, targetHostileToPlayer: false });
+
+    h.setClock(15);
+    h.bus.emit('combat:damage', { targetId: h.player.id, attackerId: roomVictim.id, applied: 5 });
+    h.bus.emit('combat:damage', { targetId: container.id, attackerId: h.player.id, applied: 3 });
+    h.bus.emit('combat:damage', { targetId: h.player.id, attackerId: roomVictim.id, applied: 0 });
+    h.bus.emit('swarm:floorPadBought', { padId: 'pad-1', kind: 'gun' });
+
+    h.clear(20);
+    assert.equal(h.factsList.length, 1, 'wave clear publishes the facts once');
+    const { wave, arenaId, facts } = h.factsList[0];
+    assert.equal(wave, 16);
+    assert.equal(arenaId, FOUNDRY_ARENA_ID);
+    assert.equal(facts.budget, swarmRoundBudget(16));
+    assert.equal(facts.kills, 3, 'only owed hostile kills count');
+    assert.equal(facts.roomKills, 1);
+    assert.equal(facts.gunKills, 1);
+    assert.equal(facts.hullHits, 1, 'the zero-applied hit does not count');
+    assert.equal(facts.freightStruck, 1, 'the pilot struck the freight container once');
+    assert.equal(facts.freightKills, 1, 'the freight-crushed victim counts once, with no contact receipt');
+    assert.equal(facts.padsBought, 1);
+    assert.equal(facts.timeS, 10, 'clear at 20, started at 10');
+    assert.equal(facts.turnAtS, null, 'round 16 turns on its twist module, which never fired here');
+    assert.equal(h.turns.length, 0);
+    assert.ok(Object.isFrozen(facts), 'the published facts are a frozen copy');
+    assert.equal(facts.killOrder.length, 3);
+    assert.equal(facts.killOrder[0].loot, 'wasp_swarmer');
+    assert.equal(facts.killOrder[0].cls, 'room');
+    assert.equal(facts.killOrder[0].t, 2);
+    assert.equal(facts.killOrder[1].loot, 'lancer_sniper');
+    assert.equal(facts.killOrder[1].cls, 'gun');
+    assert.equal(facts.killOrder[2].by, 'freight');
+    assert.deepEqual(facts.module, {});
+
+    // The ledger is dropped at the boundary: a late kill publishes nothing more.
+    const late = h.addShip('wasp_swarmer');
+    h.kill(late, 21, { killerId: h.player.id, cause: 'player_gun' });
+    assert.equal(h.factsList.length, 1);
+  } finally { h.destroy(); }
+});
+
+
+test('round 1 turns at the halfway kill, not before, and only once', () => {
+  const h = boot(1);
+  try {
+    const halfAt = Math.ceil(swarmRoundBudget(1) / 2);
+    h.start(0);
+    for (let i = 1; i < halfAt; i++) {
+      h.kill(h.addShip('wasp_swarmer'), i, { killerId: h.player.id, cause: 'player_gun' });
+      assert.equal(h.turns.length, 0, `no turn at kill ${i} of ${halfAt}-to-turn`);
+    }
+    h.kill(h.addShip('wasp_swarmer'), halfAt, { killerId: h.player.id, cause: 'player_gun' });
+    assert.equal(h.turns.length, 1, 'the halfway kill turns the round');
+    assert.equal(h.turns[0].wave, 1);
+    assert.equal(h.turns[0].turnOn, 'half');
+    assert.equal(h.turns[0].atS, halfAt);
+
+    h.kill(h.addShip('wasp_swarmer'), halfAt + 1, { killerId: h.player.id, cause: 'player_gun' });
+    h.kill(h.addShip('wasp_swarmer'), halfAt + 2, { killerId: h.player.id, cause: 'player_gun' });
+    assert.equal(h.turns.length, 1, 'the turn fires once per round');
+
+    h.clear(30);
+    assert.equal(h.factsList.length, 1);
+    assert.equal(h.factsList[0].facts.kills, halfAt + 2);
+    assert.equal(h.factsList[0].facts.turnAtS, halfAt, 'the fact sheet remembers when it turned');
+    assert.equal(h.factsList[0].facts.timeS, 30);
+  } finally { h.destroy(); }
+});
+
+test('enemy ordnance: a detonator-dart blast counts a same-tick kill and not a late one', () => {
+  const h = boot(16);
+  try {
+    h.start(0);
+    const waspA = h.addShip('wasp_swarmer');
+    const waspB = h.addShip('wasp_swarmer');
+
+    h.state.tick = 1000;
+    h.state.simTime = 1000 / 60;
+    h.bus.emit('charge:detonated', {
+      trigger: 'detonator_dart', hits: [waspA.id, waspB.id], hostId: 999999, pos: { x: 0, z: 0 },
+    });
+    h.bus.emit('entity:killed', {
+      id: waspA.id, targetHostileToPlayer: true, killerId: h.player.id, cause: 'player_gun',
+    });
+    h.state.tick = 1002;
+    h.state.simTime = 1002 / 60;
+    h.bus.emit('entity:killed', {
+      id: waspB.id, targetHostileToPlayer: true, killerId: h.player.id, cause: 'player_gun',
+    });
+
+    h.clear(0);
+    assert.equal(h.factsList.length, 1);
+    assert.equal(h.factsList[0].facts.kills, 2);
+    assert.equal(h.factsList[0].facts.ordnanceKills, 1,
+      'the same-tick dart kill counts; the kill two ticks later does not');
+  } finally { h.destroy(); }
+});
+
+test('crusher receipts, return-to-sender and freight contact feed the fact sheet', () => {
+  const h = boot(16);
+  try {
+    h.start(0);
+    // Lethal crush receipt lands before the kill: the entry is born 'crusher'.
+    const crushedFirst = h.addShip('wasp_swarmer');
+    h.setClock(1);
+    h.bus.emit('combat:crushed', { entityId: crushedFirst.id, lethal: true });
+    h.kill(crushedFirst, 2, {});
+    // Lethal crush receipt lands after a gun kill: the entry's by flips to 'crusher'.
+    const crushedAfter = h.addShip('wasp_swarmer');
+    h.kill(crushedAfter, 3, { killerId: h.player.id, cause: 'player_gun' });
+    h.setClock(4);
+    h.bus.emit('combat:crushed', { entityId: crushedAfter.id, lethal: true });
+    h.bus.emit('swarm:returnToSender', { victimId: crushedAfter.id, missileId: 424242 });
+
+    // The lane stamps freightCrushedBy, publishes the contact, then the hull dies:
+    // both receipts name the same kill, so freightKills rises once.
+    const freightVictim = h.addShip('wasp_swarmer', { freightCrushedBy: 'string-1' });
+    h.setClock(5);
+    h.bus.emit('freight:contact', { targetId: freightVictim.id, killed: true, player: false });
+    h.kill(freightVictim, 6, {});
+    h.setClock(7);
+    h.bus.emit('freight:contact', { targetId: h.player.id, killed: false, player: true });
+
+    h.clear(10);
+    assert.equal(h.factsList.length, 1);
+    const { facts } = h.factsList[0];
+    assert.equal(facts.crusherKills, 2, 'both crusher victims count');
+    assert.equal(facts.killOrder[0].by, 'crusher');
+    assert.equal(facts.killOrder[1].by, 'crusher', 'the late crush receipt rewrites the gun kill');
+    assert.equal(facts.kills, 3);
+    assert.equal(facts.ordnanceKills, 1, 'the returned seeker counts as ordnance');
+    assert.equal(facts.freightKills, 1, 'crush stamp plus contact receipt is one freight kill');
+    assert.equal(facts.freightStruck, 1, 'the pilot was struck by freight once');
+  } finally { h.destroy(); }
+});
+
+test('the twist turn fires once through the host seam, and never on a row without one', () => {
+  const h = boot(16);
+  try {
+    h.start(10);
+    h.setClock(14);
+    swarmCourseTwists.turn();
+    assert.equal(h.turns.length, 1, 'round 16 turns on its twist moment');
+    assert.equal(h.turns[0].turnOn, 'twist');
+    assert.equal(h.turns[0].atS, 4, 'four seconds after the round started');
+    swarmCourseTwists.turn();
+    assert.equal(h.turns.length, 1, 'the turn fires once per round');
+    h.clear(20);
+    assert.equal(h.factsList[0].facts.turnAtS, 4, 'the fact sheet remembers the turn');
+  } finally { h.destroy(); }
+
+  const bare = boot(2);
+  try {
+    bare.start(0);
+    swarmCourseTwists.turn();
+    assert.equal(bare.turns.length, 0, 'round 2 carries no turn, so the seam does nothing');
+    bare.clear(5);
+    assert.equal(bare.factsList[0].facts.turnAtS, null);
+  } finally { bare.destroy(); }
+});

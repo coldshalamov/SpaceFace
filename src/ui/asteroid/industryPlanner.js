@@ -114,9 +114,9 @@ export function createIndustryPlanner(host, { getContext = () => ({}), onOpen } 
       if (plan.id === 'first_claim') {
         if (plan.missingMachines.sm_massline_core) {
           step('Make a small alcove', 'Dig two side-by-side empty cells beside iron or silicate. Leave useful rock intact and keep a passage around the machines. Stand beside the first empty cell.');
-          step('Build the Core, then an Extractor', 'Switch to Build and place the Core in that cell. Select Geological Extractor and place it beside the Core, touching preserved rock. Side-by-side machines connect automatically.');
+          step('Build the Spike, then a Drill', 'Switch to Build and place the Spike in that cell. Select Drill and place it beside the Spike, touching preserved rock. Side-by-side machines connect automatically.');
         } else {
-          step('Add the Extractor', 'Dig a reachable empty cell beside preserved iron or silicate. In Build, select Geological Extractor. Place it beside the Core, or connect both machines with Power Cable and Material Lane.');
+          step('Add the Drill', 'Dig a reachable empty cell beside preserved iron or silicate. In Build, select Drill. Place it beside the Spike, or connect both machines with Power Cable and Material Lane.');
         }
       } else {
         step('Add the missing machines', plan.buildOrder.map(({ machineId, count }) => `${fmt(count)} ${machines.get(machineId)?.name || machineId}`).join(' → ') + '. Keep a reachable passage and preserve the deposits each machine will use.');
@@ -150,10 +150,10 @@ export function createIndustryPlanner(host, { getContext = () => ({}), onOpen } 
         paragraph('Installed machines and your hold are counted above. Site stock stays in its own network; the placement preview checks what the selected cell can actually spend.', packing);
         const technical = details('Power, material lanes and deposit bonuses');
         paragraph(plan.note, technical);
-        paragraph(`${plan.drawMW} MW demand · ${plan.baseMW} MW from the Core. ${plan.minimumGasContacts
+        paragraph(`${plan.drawMW} MW demand · ${plan.baseMW} MW from the Spike. ${plan.minimumGasContacts
           ? `At least ${plan.minimumGasContacts} active gas-contact faces in generate mode are needed to cover the deficit.`
-          : 'The Core covers this kit’s rated demand.'}`, technical);
-        paragraph(`Connect power cables to the Core and material lanes to every producer and consumer. A material network starts at ${SITE_BALANCE.laneThroughputPerMin} moved units/minute. Each powered Cargo Port adds ${SITE_BALANCE.laneThroughputPerPort}; this kit can carry ${plan.laneThroughputPerMin} on one connected network. Inputs and outputs both use capacity.`, technical);
+          : 'The Spike covers this kit’s rated demand.'}`, technical);
+        paragraph(`Connect power cables to the Spike and material lanes to every producer and consumer. A material network starts at ${SITE_BALANCE.laneThroughputPerMin} moved units/minute. Each powered Cargo Port adds ${SITE_BALANCE.laneThroughputPerPort}; this kit can carry ${plan.laneThroughputPerMin} on one connected network. Inputs and outputs both use capacity.`, technical);
         paragraph(`Useful deposits have two jobs: extract a lasting supply, or place a matching process beside them for faster production. Each matching face adds ${Math.round(SITE_BALANCE.processBonusPerContact * 100)}% speed, up to ${Math.round(SITE_BALANCE.maxProcessBonus * 100)}%; material demand rises with the extra output. A wide empty hall is easy to route but gives up those bonuses.`, technical);
       } else {
         heading.textContent = 'Make the next supply';

@@ -5,6 +5,7 @@ import {
 } from './deepFieldPresentation.js';
 import { getReadyRockSurfaceTextures, waitForRockSurfaceLibraryReady } from './rockSurfaceLibrary.js';
 import { resolveSectorWind, lerpedWindUniforms } from './sectorWind.js';
+import { WAKE_ENGAGE_SPEED_RATIO, WAKE_FULL_SPEED_RATIO } from './hullDustWake.js';
 import { CAMERA_ZOOM_MAX, PHYSICS_EARNED_SPEED_ZOOM_MAX, CONTEXT_ZOOM_MAX, BOOST_CAMERA_ZOOM_TARGET } from './camera.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { installSpaceBackgroundFrameCoordinateBridge } from './spaceBackgroundFrameCoordinates.js';
@@ -97,8 +98,14 @@ const INSTANCE_WRAP_SHADER_KEY = 'spaceface-parallax-instance-wrap-v2';
 // inf-belt-wind: only the DRIFT sheet (the near-field dust above the flight plane) rides the
 // sector wind — far/mid/near chips are geology, not weather, and stay put.
 const DRIFT_WIND_ATTRIBUTE = 'aParallaxWindPhase';
-const DRIFT_WIND_SHADER_KEY = 'spaceface-parallax-drift-wind-v1';
+const DRIFT_WIND_SHADER_KEY = 'spaceface-parallax-drift-wind-v2';
 const EMPTY_OBJECT = {};
+
+export function driftStreakAmount(speed, maxSpeed, reduced) {
+  if (reduced || !(maxSpeed > 0) || !Number.isFinite(speed)) return 0;
+  return THREE.MathUtils.clamp((speed / maxSpeed - WAKE_ENGAGE_SPEED_RATIO)
+    / (WAKE_FULL_SPEED_RATIO - WAKE_ENGAGE_SPEED_RATIO), 0, 1);
+}
 
 let active = null;
 
@@ -260,7 +267,16 @@ class ParallaxLayers {
     this._updatePalette(frameDt);
     this._updateDebris(frameDt);
     if (!this._motionReduce) this._windTime += frameDt;
-    if (this._driftWindUniforms) this._driftWindUniforms.windTime.value = this._windTime;
+    const drift = this._driftWindUniforms;
+    drift.windTime.value = this._windTime;
+    const hull = this.state.entities?.get?.(this.state.playerId);
+    const vx = hull?.vel?.x ?? 0;
+    const vz = hull?.vel?.z ?? 0;
+    const speed = Math.hypot(vx, vz);
+    const direction = drift.streakDirection.value;
+    if (speed > 0 && Number.isFinite(speed)) direction.set(vx / speed, vz / speed);
+    else direction.set(0, 0);
+    drift.streakAmount.value = driftStreakAmount(speed, hull?.maxSpeed, this._motionReduce);
   }
 
   dispose() {
@@ -325,6 +341,8 @@ class ParallaxLayers {
     this._driftWindUniforms = {
       wind: { value: new THREE.Vector2(this._windUniform.x, this._windUniform.z) },
       windTime: { value: 0 },
+      streakDirection: { value: new THREE.Vector2() },
+      streakAmount: { value: 0 },
     };
     const band = this._spawnChipBand({
       spec: DRIFT,
@@ -673,6 +691,8 @@ function configureParallaxBandGpuMotion(material, motionUniforms, spinUniforms =
     if (wind) {
       shader.uniforms.uParallaxWind = windUniforms.wind;
       shader.uniforms.uParallaxWindTime = windUniforms.windTime;
+      shader.uniforms.uParallaxStreakDirection = windUniforms.streakDirection;
+      shader.uniforms.uParallaxStreakAmount = windUniforms.streakAmount;
     }
 
     const declarations = [
@@ -699,6 +719,8 @@ function configureParallaxBandGpuMotion(material, motionUniforms, spinUniforms =
         `attribute float ${DRIFT_WIND_ATTRIBUTE};`,
         'uniform vec2 uParallaxWind;',
         'uniform float uParallaxWindTime;',
+        'uniform vec2 uParallaxStreakDirection;',
+        'uniform float uParallaxStreakAmount;',
       );
     }
     shader.vertexShader = replaceRequiredShaderSource(
@@ -759,6 +781,11 @@ function configureParallaxBandGpuMotion(material, motionUniforms, spinUniforms =
       '#include <project_vertex>',
       [
         '#include <project_vertex>',
+        // Project the rotated, edge-scaled offset only. The wrapped center stays fixed.
+        ...(wind ? [
+          'vec2 sfGrainOffset = (mat3(instanceMatrix) * transformed).xz;',
+          'sfParallaxDelta += uParallaxStreakDirection * (5.0 * uParallaxStreakAmount * dot(sfGrainOffset, uParallaxStreakDirection));',
+        ] : []),
         'mvPosition.xyz += (modelViewMatrix * vec4(sfParallaxDelta.x, 0.0, sfParallaxDelta.y, 0.0)).xyz;',
         'gl_Position = projectionMatrix * mvPosition;',
       ].join('\n'),

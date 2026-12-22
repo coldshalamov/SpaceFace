@@ -305,7 +305,15 @@ export class FighterCast {
         row.adventure = !!(pilot && ai && packArchetypeFor(kind)?.adventure);
         row.pursuit = row.adventure ? pursuitOrder(ai, pilot.id, kind) : null;
       }
-      const sector = row.pursuit !== null && pursuitLive(state, e, d, ai, pilot, row.pursuit);
+      // A lit Dart keeps its helm through the fuse cue and the committed run even when the
+      // pursuit reading lapses mid-run (cloak, sense drop): the lane was fixed on the last
+      // visible lead, and handing the hull back to the squad stack would let the maneuver
+      // planner re-solve an intercept against the live target. Grip, death, lease and the
+      // tumble/redirect exits still take the helm first (bind owner order, _think exits).
+      const committedDart = row.owner === 'pack' && row.arch?.attack === 'ram_fuse'
+        && (row.phase === PACK_PHASE.WINDUP || row.phase === PACK_PHASE.STRIKE);
+      const sector = (row.pursuit !== null && pursuitLive(state, e, d, ai, pilot, row.pursuit))
+        || committedDart;
       if (!row.dirty && row.type === e.type
         && row.alive === e.alive && row.jobId === d?.jobId && row.leased === leased
         && row.controller === d?.counterplayControllerId && row.counter === ai?.counterplayDoctrineId
@@ -1586,11 +1594,23 @@ export class AICoreBrain {
     const fix = this.trackObservers ? playerFixFor(state, e, this._fix || (this._fix = {})) : null;
     const searching = !!fix && !fix.seen;
     if (fix) { px = fix.x; pz = fix.z; pvx = fix.vx; pvz = fix.vz; }
+    // A Dart commits on ITS last visible lead. The shared fix can be unseeded when a cloak
+    // engages before any fix was taken (then it falls back to the live pose), so the row
+    // keeps its own last seen pose and flies blind on that — never on the cloaked hull.
+    let dartPx = px; let dartPz = pz; let dartPVx = pvx; let dartPVz = pvz;
+    if (dart) {
+      if (!searching) { rec.seenPx = px; rec.seenPz = pz; rec.seenPVx = pvx; rec.seenPVz = pvz; }
+      else if (Number.isFinite(rec.seenPx)) {
+        dartPx = rec.seenPx; dartPz = rec.seenPz; dartPVx = rec.seenPVx; dartPVz = rec.seenPVz;
+      }
+    }
     if (searching !== (rec.searching === true)) {
       rec.searching = searching;
       announceSearch(ctx.bus, rec, player, px, pz, tick);
     }
-    if (!arch.useDoctrine && searching && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
+    // A lit Dart flies blind on its last visible lead (dartPx above): cloaking neither
+    // cancels the cue nor bends a committed lane, and nothing here tracks through cloak.
+    if (!dart && !arch.useDoctrine && searching && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
     }
     const toPx = px - ex; const toPz = pz - ez;
@@ -1711,7 +1731,10 @@ export class AICoreBrain {
       } else if (rec.fire.combatDoctrine && (e.data.intent?.fire || e.data.intent?.fireGroup != null || corsairWingPass(e, tick))) {
         ctx.refreshFire(rec.fire, e, state, tick, ctx.bus);
       }
-    } else if (decide && (panicked || fleeing) && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
+    } else if (decide && (panicked || fleeing) && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)
+        && !(dart && rec.phase === PACK_PHASE.STRIKE)) {
+      // A committed Dart keeps its lane through a shove or a flee order; only the tumble,
+      // grip and death exits above can take its helm after the fuse transition.
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
     }
     if (decide && !arch.useDoctrine && fleeing && rec.phase === PACK_PHASE.APPROACH) {
@@ -1728,8 +1751,8 @@ export class AICoreBrain {
         // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
         // every think, so a wasp denied once inside its no-fire response window never attacks.
         if (armed && tick >= rec.authRetryAt && this._authorized(state, rec, player, tick)) {
-          // The first spark is the pilot's cue to sidestep. A Dart never refreshes that fix.
-          if (dart) lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, strikeSpeed, 0, 0);
+          // The first spark is the pilot's cue to sidestep. The lane itself is fixed later,
+          // at the fuse transition, on the last visible lead (see WINDUP below).
           if (zealot && !formation) this._deployScreen(rec, player);
           this._beginWindup(ctx, rec, tick, player);
         } else if (armed && tick >= rec.authRetryAt) {
@@ -1740,7 +1763,11 @@ export class AICoreBrain {
       case PACK_PHASE.WINDUP: {
         const tell = packTellTicks(arch);
         if (age >= tell) {
-          if (!dart) lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, strikeSpeed, laneX, laneZ);
+          // The fuse transition fixes the lane on the last visible lead: the live fix while
+          // seen, this row's own last seen pose when cloaked (dartPx above), so a Dart
+          // commits blind instead of tracking through cloak.
+          if (dart) lockRunBearing(rec, ex, ez, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed, 0, 0);
+          else lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, strikeSpeed, laneX, laneZ);
           rec.closest = dist;
           this._setPhase(ctx, rec, PACK_PHASE.STRIKE, tick, player);
         }
@@ -1774,10 +1801,14 @@ export class AICoreBrain {
       this._holdFire(e);
       rec.brakeForSurface = false;
       if (rec.phase === PACK_PHASE.WINDUP) {
-        // An older mid-cue save may lack a bearing. Continue along the nose in that case.
-        if (!rec.strikeX && !rec.strikeZ) { rec.strikeX = Math.cos(rot); rec.strikeZ = Math.sin(rot); }
-        this._motor(rec, tick, e, rot, evx, evz, rec.strikeX * cruise * 0.55, rec.strikeZ * cruise * 0.55,
-          Math.atan2(rec.strikeZ, rec.strikeX), false, cruise);
+        // Still lit, still closing on the live intercept (the frozen fix while cloaked).
+        // Nothing is locked yet: the lane is fixed at the transition above, and steering
+        // authority ends there — STRIKE below burns along the nose and nothing else.
+        const ip = intercept(ex, ez, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed);
+        const gx = ip.x - ex; const gz = ip.z - ez;
+        const gl = Math.sqrt(gx * gx + gz * gz) || 1;
+        this._motor(rec, tick, e, rot, evx, evz, gx / gl * cruise * 0.55, gz / gl * cruise * 0.55,
+          Math.atan2(gz, gx), false, cruise);
       } else {
         // Engine only. Neither local avoidance nor the motor may cancel a sideways hit.
         rec.lastRot = rot; rec.lastRotTick = rec.lastTick = tick;

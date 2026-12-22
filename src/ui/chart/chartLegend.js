@@ -89,7 +89,7 @@ const escapeHtml = (value) => String(value ?? '')
 // A mark can exist at this zoom while its overlay is switched off.
 // Permanent geography has no user toggle. Course follows either visible layer.
 const toggle = {
-  'lane-chatter': 'events', 'convoy-raids': 'events', 'race-gates': 'events',
+  'lane-chatter': 'events', 'convoy-raids': 'events', 'world-events': 'events', 'race-gates': 'events',
   traffic: 'traffic', trade: 'market', careers: 'mission', hazards: 'hazard',
   'faction-fronts': 'faction', contamination: 'hazard', rumours: 'discovery',
   'unique-wrecks': 'discovery', 'pallas-cache': 'discovery', 'vesta-cache': 'discovery',

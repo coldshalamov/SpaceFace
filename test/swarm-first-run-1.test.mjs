@@ -13,8 +13,16 @@ import {
   CRUCIBLE_MODE_CARDS,
   DAILY_CARD,
   GHOST_CARD,
+  SWARM_FRONT_PITCH,
   crucibleDoorArenaIds,
 } from '../src/ui/screens/crucible.js';
+import { TITLE_DOORS } from '../src/ui/screens/mainMenu.js';
+import { createSwarmPlayFront } from '../src/ui/orrery/cruciblePreparation.js';
+import { CRUCIBLE_DOOR_LAYOUT_CSS } from '../src/ui/orrery/crucible-doorLayouts.js';
+import { MOBILE_SCREEN_CSS } from '../src/ui/orrery/mobileScreenLayouts.js';
+import { injectPitDoorLayouts } from '../src/ui/orrery/pitDoorLayouts.js';
+import { shouldEnable } from '../src/systems/mobile/model.js';
+import { installDom } from './helpers/mini-dom.mjs';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { SPACE_LEVEL_ARENA_IDS } from '../src/data/swarmSpaceLevels.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
@@ -58,6 +66,141 @@ test('the Swarm door lists Swarm, Daily and Ghost and no Gauntlet', () => {
   };
   assert.equal(practiceLaunchFor(line)?.ruleset, SWARM_RULESET, 'a stored scored best line folds to Swarm');
 });
+
+test('the Swarm door card speaks in Kiln billing, not genre', () => {
+  const swarm = CRUCIBLE_MODE_CARDS.find((c) => c.ruleset === SWARM_RULESET);
+  assert.ok(swarm, 'the Swarm card is on the door');
+  assert.equal(swarm.blurb, 'Madame Kiln presents: thirty rounds, no refunds.',
+    'the Swarm card blurb is Kiln billing');
+  assert.equal(swarm.sub, 'Kills pay Scrap. Every level, a card.',
+    'the Swarm card sub states the house rule');
+  for (const card of CRUCIBLE_MODE_CARDS) {
+    for (const value of Object.values(card)) {
+      if (typeof value !== 'string') continue;
+      assert.ok(!/wave/i.test(value), `no door-card string says wave: ${value}`);
+    }
+  }
+});
+
+test('the title and visible Swarm front use Kiln’s billing before More opens', (t) => {
+  const dom = installDom();
+  t.after(() => dom.restore());
+  const front = createSwarmPlayFront({ root: dom.document.body, pitch: SWARM_FRONT_PITCH });
+  const panel = front.el.querySelector('.sf-play__panel');
+  const pitch = panel.querySelector('.sf-play__pitch');
+  assert.ok(!pitch.closest('[hidden]'), 'the pitch is visible on arrival');
+  assert.equal(panel.querySelector('.sf-play__kicker').textContent, 'Madame Kiln presents');
+  assert.equal(pitch.textContent, 'Thirty rounds. One Rope. No refunds.');
+  assert.doesNotMatch(Object.values(TITLE_DOORS.swarm).join(' '), /wave/i);
+  assert.doesNotMatch(front.el.textContent, /wave/i);
+});
+
+for (const [width, height] of [
+  [844, 390], [932, 510], [932, 521], [640, 521], [641, 521],
+  [932, 600], [932, 601], [1100, 700], [1101, 701],
+]) {
+  test(`the Swarm pitch stays visible in touch landscape (${width}×${height})`,
+    (t) => checkLandscapePitch(t, width, height));
+}
+
+// The mini DOM doesn't evaluate media queries. Include the bay's size-only queries too.
+function landscapeRules(css, width, height, mobile) {
+  const media = /@media\s*([^{}]+)\{((?:[^{}]|\{[^{}]*\})*)\}/g;
+  return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(media)]
+    .filter(([, bounds]) => !bounds.includes('portrait') && [...bounds.matchAll(/\((min|max)-(width|height):\s*(\d+)px\)/g)]
+      .every(([, limit, axis, px]) => {
+        const size = axis === 'width' ? width : height;
+        return limit === 'min' ? size >= Number(px) : size <= Number(px);
+      }))
+    .flatMap(([, , block]) => [...block.matchAll(/([^{}]+)\{([^{}]*)\}/g)])
+    .filter(([, key]) => mobile ? !key.includes('html:not([data-sf-mobile="1"])')
+      : !key.includes('[data-sf-mobile="1"]') || key.includes('html:not([data-sf-mobile="1"])'));
+}
+
+test('932×510 desktop keeps Launch in flow and the full panel height', () => {
+  const rules = landscapeRules(CRUCIBLE_DOOR_LAYOUT_CSS, 932, 510, false);
+  const launch = rules.filter(([, key]) => key.trim().endsWith('.sf-play__go'));
+  assert.ok(launch.length > 0, 'desktop compact sizing still applies');
+  for (const [, , body] of launch) assert.doesNotMatch(body, /position:\s*(fixed|absolute)/);
+  for (const [, key, body] of rules) {
+    if (key.trim().endsWith('.sf-play__panel')) assert.doesNotMatch(body, /\bbottom:\s*calc\(62px/);
+  }
+});
+
+function checkLandscapePitch(t, width, height) {
+  assert.ok(width > height && shouldEnable({}, width, height, true, 1));
+  const dom = installDom();
+  // The mobile bridge stamps this root flag when shouldEnable succeeds.
+  dom.document.documentElement.dataset.sfMobile = '1';
+  dom.document.body.clientWidth = width;
+  const front = createSwarmPlayFront({
+    root: dom.document.body, pitch: SWARM_FRONT_PITCH,
+    ship: { starters: [{ starterId: 'ricochet_runner', name: 'Runner' }] },
+  });
+  t.after(() => { front.dispose(); dom.restore(); });
+  const panel = front.el.querySelector('.sf-play__panel');
+  const ship = panel.querySelector('.sf-play-ship.is-inline');
+  assert.ok(ship && ship.parentNode === panel, 'the full inline selector shares the pitch column');
+  const lede = panel.querySelector('.sf-play__pitch');
+  assert.equal(lede.textContent, SWARM_FRONT_PITCH);
+  const children = [...panel.children];
+  const heading = children.indexOf(panel.querySelector('.sf-play__title'));
+  assert.ok(heading >= 0 && heading < children.indexOf(lede) && children.indexOf(lede) < children.indexOf(ship),
+    'the panel mounts the heading and pitch before the inline ship');
+
+  // The mini DOM ignores CSS. For the same door selector, important wins, then source order.
+  const css = MOBILE_SCREEN_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+  const landscape = /@media\s*\(orientation:\s*landscape\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g;
+  let display;
+  for (const [, block] of css.matchAll(landscape)) {
+    for (const [, selectors, body] of block.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!selectors.includes('[data-sf-mobile="1"]') || !/\.sf-crucible-door\[data-door-view="play"\]\s*>\s*\.sf-play\s+\.sf-play__pitch\s*(?:,|$)/.test(selectors)) continue;
+      for (const [, value, important] of body.matchAll(/\bdisplay:\s*([\w-]+)\s*(!important)?/g)) {
+        if (important || !display?.important) display = { value, important };
+      }
+    }
+  }
+  assert.equal(display?.value, 'block', 'the winning landscape rule must show the pitch');
+
+  // The bay's base-layer important rules would beat the column even with its higher specificity.
+  if (width >= 1000 && height >= 600) {
+    injectPitDoorLayouts(dom.document);
+    const bay = dom.document.getElementById('sf-pit-door-style').textContent;
+    const desktop = landscapeRules(bay, width, height, false);
+    const touch = landscapeRules(bay, width, height, true);
+    for (const part of ['.sf-play__panel', '.sf-play-ship__yard', '.sf-play-ship__sheet-body']) {
+      const targets = ([, key]) => key.trim().endsWith(part);
+      assert.ok(desktop.some(targets), `wide desktop bay styles ${part}`);
+      assert.ok(!touch.some(targets), `the desktop bay must yield ${part} to the touch column`);
+    }
+  }
+  const door = CRUCIBLE_DOOR_LAYOUT_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(door, /\.sf-play \.sf-play__panel\s*\{[^}]*overflow:\s*auto/);
+  const rules = landscapeRules(door, width, height, true);
+  assert.ok(rules.some(([, key]) => key.includes('[data-sf-mobile="1"]') && key.trim().endsWith('.sf-play__panel')),
+    'the mobile root selects the landscape column independently of desktop height');
+  function style(selector) {
+    return Object.fromEntries(rules.filter(([, key]) => key.trim().endsWith(`.sf-play ${selector}`))
+      .flatMap(([, , body]) => body.split(';').filter(s => s.includes(':')).map(s => s.trim().split(/:\s*/))));
+  }
+  const column = style('.sf-play__panel');
+  const title = style('.sf-play__title');
+  const pitch = style('.sf-play__pitch');
+  assert.match(column['justify-content'], /^flex-start/);
+  assert.equal(style(':is(.sf-play__kicker, .sf-play__title)').order, pitch.order);
+  assert.ok(Number(pitch.order) < Number(style('.sf-play-ship.is-inline').order), 'pitch precedes ship');
+  assert.equal(style('.sf-play-ship.is-inline .sf-play-ship__yard').height, '150px');
+  assert.equal(style('.sf-play__panel .sf-play__go').position, 'fixed');
+  const available = height - Number(column.bottom.match(/calc\((\d+)px/)[1]);
+  assert.equal(available, height - 62, 'reserve the Launch footer');
+  // Back cancels its height with a negative margin. Allow three lines for the pitch.
+  const [, size, leading] = door.match(/\.sf-play__kicker\s*\{[^}]*font:\s*\d+ (\d+)px\/([\d.]+)/);
+  const [top, , bottom] = pitch.margin.split(/\s+/).map(parseFloat);
+  const throughPitch = parseFloat(column['padding-block'] ?? column['padding-top']) + size * leading
+    + parseFloat(title['font-size']) * title['line-height']
+    + top + 3 * parseFloat(pitch['font-size']) * pitch['line-height'] + bottom;
+  assert.ok(throughPitch <= available, `pitch ends at ${throughPitch}px above the Launch band at ${available}px`);
+}
 
 // ------------------------------------------------------------------- item 2: purse ----
 

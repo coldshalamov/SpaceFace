@@ -504,7 +504,7 @@ These are judgment calls inside the owner's vision, made so work can proceed. Ea
    motion). The alternative is Crimsonland's instant pause at every level.
 2. **Line Class stays as a separate ladder** from the Pilot Tree, because tonnes moved is the most
    SpaceFace-specific progression there is. The alternative is folding it into the Rigging branch.
-3. **The Swarm run's money starts at zero** and is earned on the floor; difficulty changes pressure only.
+3. **The Swarm run's money starts at zero** and is earned on the floor. Difficulty changes how many come and what a knock costs your haul; the easiest one also hits softer.
    Today's 2,400 / 750 / 250 / 0 starting purses go.
 
 ## Owner ruling 12-07: F is the Rope, right mouse is telekinesis, Tab selects (amends R17)
@@ -750,6 +750,99 @@ Each is easy to flip. They set the order of work. None removes anything from the
     live caller, and documents that are old orders. History keeps all of it.
 13. **A director board.** Jobs marked for directors go only to the largest creative models (Fable, Opus, GPT Astra,
     Gemini Neon). Their output is finished design detail and the builder jobs that follow from it.
+
+### Director's calls of 12-21 that the owner may want to overrule
+
+On 21 December the owner asked for the game to be turned round: "do not stop tweaking and adding to the plans until you're
+confident the work described would create a smash hit game, at least a viral hit, and fix any bad ideas", in a style that is
+punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy Bebop sort of". The answer is
+[the hit-game sheet](../../plans/first-hour/briefs/dir.hit-game.md). Its calls, each easy to flip:
+
+1. **The Rope is the star, and one sentence sells it:** every wreck sticks to your wrecking ball. The other tools feed it.
+   It is the October direction (chained wrecks; what you can move grows) made into the base rule instead of a late card.
+2. **The owner plays it before anything is built on it.** Ten minutes, one question. If the answer is no after two goes,
+   Telekinesis becomes the headline.
+3. **Swarm is finished first and can be sold alone.** Adventure's new work waits until five strangers have played. Its door
+   keeps opening and its saves keep loading. This moves calls 3, 5 and 6 above later; it cancels none of them.
+4. **R7 stands: every tool works from the first second.** On a new profile a tool's slot is absent from the glass until a
+   round teaches it or the pilot presses its key. Hidden, never locked.
+5. **The fight is seen from closer:** 160 at rest, 200 for a pack, 240 on the Rope, up to 300 with a ball of three or more on it,
+   for a let-go haul or for a boss.
+6. **The score is a prison sentence,** shown in years, on a charge sheet. The stored score does not change.
+7. **Walking out.** After rounds 10 and 20 the pilot may leave with the deposit so far. It counts as a win and opens more than
+   dying does. The deposit is three thirds, one for each ten rounds.
+8. **Space dodges.** This changes call 7 above from a double tap of a turn key. The roll is short and works in both views.
+   Shift is speed only.
+9. **The freight talks.** Pilots stuck to a haul complain, in text with a radio squawk. Nobody dies in the Pit. No machine
+   voice reads anything aloud.
+10. **Foundation-first (14 December) is replaced** as the order of work. About twenty-six engine and tidying jobs that no
+    player meets wait at the back of the list.
+11. **English only until a language is really done.** The other four are one percent checked, so players are not offered them.
+    Swarm is translated first, because it is short.
+12. **The Arc Coil near the Foundry's start arrives in round 6.** From the first second it would do the haul's job for it. The
+    coils and fire in the far wings stay.
+13. **The Rope goes back to thin and blue.** A job from the director's own order on 21 December made it a thick white beam,
+    against the owner's words of 14 December: "a thin line, blue, turning red with stress. Not a thick beam." That was wrong.
+    FX-ROPE-THIN-AGAIN undoes it.
+14. **Nothing in a room stands as high as the lens.** The closer camera of call 5 would have sat inside the Foundry's crane and
+    column tops. They come down; the camera does not go back up.
+15. **The first two milestones were cut hard:** about forty open jobs for the first swing, under fifty for five strangers. A job stays there only if the owner, or a stranger in their
+    first ten minutes, would meet it. The rest keep their place further down.
+16. **A free edition you play from a link, and "Beat my sentence".** Built after five strangers have said yes. Going public, and
+    where it is hosted, is the owner's to say.
+17. **The first breath shows one hand of three cards** and nothing else. The Bomb does 120, full strength out to 90 and nothing at
+    130. The Picket, a new enemy, first appears in round 12.
+18. **Cellmates: two ships, one iron ball, one hull between them.** For two people at one screen, and for friends far away through
+    the store's own play-together streaming. It is the headline of the free update, two months after Swarm goes on sale, and
+    nobody starts it before then. After one evening with two people the question is "did you two laugh?"; a no deletes it.
+19. **The store page goes up by 15 March 2027 at the latest,** before the free edition, because a page collects people while it waits.
+20. **Short clips go out every week from the first week the haul looks right.** The owner posts them, or says no. Nothing in the
+    game waits for it, but it is the only way anybody hears of the game before June.
+21. **The free edition is public a month before the June festival,** not saved for it. On 7 June the sale is confirmed for September
+    if 2,000 people have asked to be told and no crash is open; if not it moves to November.
+22. **A harder setting costs you more of your haul.** Today it sends more ships, which is more ammunition. A knock now takes one
+    ship on Matinee, three on House Rules, four on Late Show and five on No Refunds. Matinee also hits softer.
+23. **In Lagrange the core slings a haul you let go near it.** A law of the room for everybody, not a card. It is the one place
+    where anything is added to the haul's own speed, and it never aims.
+24. **Kiln's bet takes an ante.** A fifth of your Scrap, back if you win. Before, a lost bet cost nothing.
+25. **A streamer's chat can be the pilots.** Type a channel once and the names of people talking there are on the ships. Off until
+    somebody types one, and it reads names only.
+26. **Simplified Chinese on the first day of sale,** ahead of the other three languages, if a reader who grew up with it has checked
+    it by 15 August. This narrows call 11.
+27. **Before Swarm is sold, somebody flies all of it,** and three people take it home for two evenings. If two of them do not start
+    it again by themselves, the sale moves a month.
+28. **The painted rooms and the poster cards are the house look.** Everything outside the fight is a painted place with stencil
+    letters on bare steel, and every card is a printed gig poster. The older plan to draw card pictures as line diagrams and
+    legendary emblems is dropped. All of these pictures are made by a painting tool and the store page says so.
+29. **The picture a player saves is a gig poster of their crimes:** the sentence in huge letters, their real ship in four inks. It
+    has no figures table and no card list. It is made to be sent. (See 40: it shows the ball too.)
+30. **Nothing celebrates a miss.** A haul let go that hits nothing gets no word, no big sound and no slow beat. A gun kill is
+    quieter than a haul kill.
+31. **One line of bail explains why anybody is in the Pit:** Kiln holds your bail money, and thirty rounds gets it back. "Deposit"
+    keeps its place in the words.
+32. **The ball over the Foundry is made of the ships you lost.** After the owner's yes. It weighs the same for everybody.
+33. **A big haul swings on a longer Rope,** from nine ships up, and the camera gives it room.
+34. **Only the boss gets a slow last moment.** The slow beat at the end of every round is cut, and so is the popup that asked
+    about a dare before every launch: dares are taken from More.
+35. **Two build names change:** a Rope build is a Tow Truck and a hull build is a Battering Ram, because in this game everybody has
+    a wrecking ball.
+36. **The first four rounds are a ramp, one size of ship at a time.** A Corsair ends round 2 and a Reaver ends round 3, each alone and by
+    name. The Reaver bounces off a small haul that is held and breaks when it is let go. Before this, nothing in the ten minutes the
+    owner is asked to judge needed a let-go at all.
+37. **Greed costs something.** From round 3 a ship that a wall or a machine knocks off your haul is gone. Before, you could pick it up
+    again two seconds later. Off a ship too big to break they only scatter, so the lesson of round 3 can be tried again.
+38. **Staying is worth more than leaving.** What a run opens is one, two, four or seven things by how much of the deposit you kept
+    (it was one to four). From the fourth run on a death before three rounds are cleared opens nothing.
+39. **The whole ball stays in the picture** all the way round, below you too, so the view opens as the ball grows once three ships are
+    aboard: to about 290 for a full one, never past 300, or 330 for the giants of more than ten.
+40. **The picture a player sends shows their own ball of wrecks,** made of the ships that were in it, and the store picture is the same
+    scene. Both are drawn by a script from the game's own ships. Nothing in either is generated.
+41. **Whose hands made it is asked once.** The owner is asked by 1 February whether a human print artist makes the dealt card posters and
+    two rooms, and whether a band plays the Foundry's four layers. If the answer is no, what exists stays and the store page says how
+    the pictures were made.
+42. **Past round thirty the bosses nobody has met come first.** Before, the first new one came at round 60.
+43. **Call-ins, bomb magazines and the ordnance top-up stay for sale** after rounds 10 and 20, as one row on the Bench, when the
+    separate armory screen goes.
 
 ### One decision that is the owner's
 

@@ -16,8 +16,9 @@ import { swarmArena } from '../src/systems/swarmArena.js';
 import { installSandboxGameStartedHook } from '../src/ui/sandbox/sandboxSetup.js';
 import {
   SWARM_ARCADE_SEEDS,
-  SWARM_ARENA_STAR_GATES,
   SWARM_LADDER_ARENA_ORDER,
+  SWARM_ROOM_EARN_LAW,
+  applySwarmRoomFacts,
   applySwarmLadderResult,
   emptySwarmLadder,
   isSwarmLadderRun,
@@ -100,7 +101,7 @@ test('one authored arcade seed per ladder arena, distinct, null outside the rost
   for (const arenaId of SWARM_LADDER_ARENA_ORDER) {
     assert.equal(SURVIVAL_ARENAS.some((a) => a.id === arenaId), true, `${arenaId} must be a real arena`);
     assert.equal(Number.isInteger(swarmArcadeSeedFor(arenaId)), true, `${arenaId} needs a seed`);
-    assert.equal(SWARM_ARENA_STAR_GATES[arenaId] != null, true, `${arenaId} needs a star gate`);
+    assert.equal(SWARM_ROOM_EARN_LAW[arenaId] != null, true, `${arenaId} needs an earn law`);
   }
   const seeds = Object.values(SWARM_ARCADE_SEEDS);
   assert.equal(new Set(seeds).size, seeds.length, 'seeds must be distinct');
@@ -287,12 +288,15 @@ test('applySwarmLadderResult: stars never decay and a death inside the zone cost
   assert.equal(second.delta.zones['0'].gained, 0);
 });
 
-test('arena gates: the three physical rooms are open; a retired room never opens', () => {
-  // Ruling 12-08 (fh2-x-swarm-rooms-cut): Swarm keeps the Foundry and its two space levels, all
-  // open from the first run. The law-only rooms left the course, so no star total opens them.
+test('arena gates: the Foundry is open, the other rooms are earned; a retired room never opens', () => {
+  // FND-PLAY-BETWEEN-RUNS: the Foundry is open from the first run; Lagrange opens on the first
+  // Iron Maw kill and Cryo on the first clear of round 15. The law-only rooms left the course.
   assert.equal(swarmArenaIsUnlocked(null, 'helios_core'), true, 'the Foundry is always open');
-  assert.equal(swarmArenaIsUnlocked(null, 'lagrange_crucible'), true, 'Lagrange Rift is open at 0 stars');
-  assert.equal(swarmArenaIsUnlocked(null, 'cryo_drift'), true, 'Cryo Graveyard is open at 0 stars');
+  assert.equal(swarmArenaIsUnlocked(null, 'lagrange_crucible'), false, 'Lagrange Rift waits on the Iron Maw');
+  assert.equal(swarmArenaIsUnlocked(null, 'cryo_drift'), false, 'Cryo Graveyard waits on round 15');
+  const stamped = applySwarmRoomFacts(null, { ironMawKilled: true }).ladder;
+  assert.equal(swarmArenaIsUnlocked(stamped, 'lagrange_crucible'), true, 'the Maw kill opens Lagrange');
+  assert.equal(swarmArenaIsUnlocked(stamped, 'cryo_drift'), false);
   const many = migrateSwarmLadder({
     arenas: { helios_core: { checkpoint: 2, zones: { 0: { stars: 3 }, 1: { stars: 3 }, 2: { stars: 3 } } } },
   });

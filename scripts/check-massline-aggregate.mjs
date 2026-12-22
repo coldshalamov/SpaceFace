@@ -128,7 +128,7 @@ for (const check of checks) {
   const script = packageJson.scripts[check];
   assert(script, `${check} should be registered in package.json`);
   const match = /^node (scripts\/[^ ]+\.mjs)(?:$| )/.exec(script);
-  assert(match, `${check} should run a node scripts/*.mjs target`);
+  assert(match, `${check} should run a node scripts/<target>.mjs`);
   assert(existsSync(join(ROOT, match[1])), `${check} should point at an existing script file: ${match[1]}`);
 }
 

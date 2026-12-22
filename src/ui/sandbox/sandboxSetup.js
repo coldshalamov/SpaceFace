@@ -36,7 +36,8 @@ import { getCombatKernel } from '../../combat/kernel.js';
 import { mulberry32 } from '../../core/rng.js';
 import { validateCombatLabSetup } from '../../contracts/combatLabSetupSchema.js';
 import { SWARM_RULESET } from '../../data/swarmMode.js';
-import { crucibleChallengeMutators, normalizeCrucibleRuleset, swarmRunsStarted } from '../crucibleLaunch.js';
+import { crucibleChallengeMutators, newPilotRunNumber, normalizeCrucibleRuleset } from '../crucibleLaunch.js';
+import { loadCrucibleMeta } from '../../systems/survivalRecords.js';
 import {
   clearQueuedChallenge, queueGhostPlayback, queuePracticeRun, queueSurvivalChallenge,
 } from '../../systems/survivalMutators.js';
@@ -183,14 +184,17 @@ export function buildSandboxLaunchConfig(baseConfig = {}, overrides = {}) {
       }
       // Shared codes, the worker and menu previews must all warm the same course.
       out.survivalRuleset = normalizeCrucibleRuleset(overrides.survivalRuleset);
-      // New-pilot ramp stamp, read at BUILD time: requestCrucibleRun bumps runsStarted
-      // right after staging this config, before applySandboxSetup runs, so an apply-time
-      // "has started" read would see this launch's own bump and miss the first run.
-      // swarmRunsStarted (crucibleLaunch) is the one predicate: max of runsStarted,
-      // settled runs and history — an old save with no settled `runs` still counts.
-      if (out.survivalRuleset === SWARM_RULESET
-        && (overrides.newPilot === true || swarmRunsStarted() === 0)) {
-        out.newPilot = true;
+      // New-pilot ramp stamp: which of the pilot's first three real runs this is (1, 2 or 3),
+      // read once here from settled history; the carry and the begin request only copy it.
+      // A daily, weekly, ghost or practice run takes none, and a resumed run keeps the one
+      // saved in its own telemetry.
+      const retold = overrides.dailyDateKey || overrides.weeklyMutatorId
+        || Number.isInteger(overrides.ghostHash) || overrides.practice === true;
+      if (out.survivalRuleset === SWARM_RULESET && !retold && !overrides.swarmResume) {
+        const given = overrides.newPilot === true ? 1 : overrides.newPilot;
+        const number = given === 1 || given === 2 || given === 3
+          ? given : newPilotRunNumber(loadCrucibleMeta());
+        if (number > 0) out.newPilot = number;
       }
       // The swarm stake rides beside the setup the same way the ruleset does — it is a run
       // contract (purse + pressure + earn), not launch geometry, and unknown ids normalize
@@ -430,8 +434,8 @@ function gameNewOptionsForSandboxConfig(config) {
       zeroScrapOpening: config.zeroScrapOpening,
       retryOpeningEquipment: config.retryOpeningEquipment,
       swarmResume: config.swarmResume,
-      // The new-pilot stamp: decided before the launch bump, carried so the
-      // worker lane reads the same answer the main thread staged.
+      // The new-pilot stamp: carried so the worker lane reads the same answer
+      // the main thread staged.
       newPilot: config.newPilot,
     });
   }
@@ -1434,7 +1438,7 @@ export function applySandboxSetup(ctx, config) {
         ctx.bus.emit('run:beginRequested', {
           kind: 'survival',
           ruleset: launchRuleset,
-          newPilot: launchRuleset === SWARM_RULESET && (cfg.newPilot === true || swarmRunsStarted() === 0),
+          newPilot: launchRuleset === SWARM_RULESET ? cfg.newPilot : undefined,
           seed: setup.seed,
           arenaId: setup.arenaId,
           openingLesson: cfg.openingLesson === true,

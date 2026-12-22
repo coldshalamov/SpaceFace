@@ -190,7 +190,8 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
       assert.equal(state.run.credits, before);
 
       const launch = await command(0, draftPick({ offerId: null }));
-      assert.ok(launch.events.some(event => event.t === 'run:draftResolved' && event.p.reason === 'skipped'));
+      assert.ok(launch.events.some(event => event.t === 'run:draftResolved'
+        && event.p.reason === (prepareGun ? 'launched' : 'skipped')));
       assert.ok(!launch.events.some(event => event.t === 'game:started'));
       assert.equal(state.run.phase, 'draft');
       assert.equal(state.simTime, 0);

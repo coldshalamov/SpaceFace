@@ -21,7 +21,7 @@ const CSS = `
 .sf-rig small { display:block; font:500 14px/1.3 var(--dp-face-read, system-ui); color:#c1d7db; text-wrap:pretty; }
 .sf-rig button {
   display:flex; align-items:center; gap:12px; min-height:44px; min-width:44px;
-  border:1px solid var(--rim); border-radius:5px; background:#0b1b25; color:inherit;
+  border:1px solid var(--rim); border-radius:2px; background:#0b1b25; color:inherit;
   padding:10px 15px; font:700 16px/1.25 var(--dp-face-display,system-ui); cursor:pointer; text-align:left;
 }
 .sf-rig button[aria-pressed="true"] { border-color:var(--brass); color:var(--brass); box-shadow:inset 0 -3px var(--brass); }

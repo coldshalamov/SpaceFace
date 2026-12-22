@@ -91,6 +91,10 @@ import {
   switchyardLoopPoint,
   switchyardAheadDistance,
   SWITCHYARD_TUGS,
+  THE_MILL,
+  THE_MILL_GLOBAL_POS,
+  THE_MILL_SECTOR_ID,
+  theMillSlotAngle,
 } from '../data/environmentalMachinery.js';
 import { makeShipEntitySpec } from './ships.js';
 import { spawnJettisonedCargoPod } from './lootShards.js';
@@ -219,6 +223,14 @@ function simTimeOf(state) {
   return Number.isFinite(state && state.simTime)
     ? state.simTime
     : Math.max(0, Number(state && state.tick) || 0) / 60;
+}
+
+// The Mill only lives while the pilot is in Ceres within its retire radius:
+// the halves are spawned bodies, and an unobserved ring must not pay for itself.
+function millPilotNear(state) {
+  const p = state.entities && state.entities.get(state.playerId);
+  return !!(p && p.alive !== false && p.pos
+    && Math.hypot(p.pos.x - THE_MILL_GLOBAL_POS.x, p.pos.z - THE_MILL_GLOBAL_POS.z) <= THE_MILL.retireRadius);
 }
 
 function acknowledgeRedirectWorker(ledger) {
@@ -524,6 +536,10 @@ export const environmentalMachinery = {
     const inKill = sectorMachines.length > 0;
     if (sectorId !== RIFT_FISSURE_CRACKER.sectorId) this._fissureVisit = null;
     const inMetronome = !!(inFlight && sectorId === METRONOME_SECTOR_ID);
+    // The Mill (SIM-THE-MILL): Ceres-gated like the switchyard, before the
+    // route early-return below so its bodies retire the tick the pilot leaves.
+    if (inFlight && sectorId === THE_MILL_SECTOR_ID && millPilotNear(state)) this._updateMill(_dt, state);
+    else this._retireMillBodies();
     if (!(inCeres || inPallas || inWeather || inKill || inMetronome || inOrchard)) {
       if (this._clearSettled !== true) {
         this._clear(!(inCeres || inPallas || inWeather || inKill || inMetronome || inOrchard) ? 'inactive_route' : 'fields_disabled');
@@ -2840,6 +2856,227 @@ export const environmentalMachinery = {
     if (truss) truss.clear();
   },
 
+  // The Mill (SIM-THE-MILL): six rock halves on one sim-clock ring. Position
+  // authority every tick, like the switchyard cars; the bodies retire when the
+  // pilot leaves Ceres or the retire radius.
+  _retireMillBodies() {
+    if (!this._millHalves || this._millHalves.size === 0) return;
+    const remove = this._weatherHelpers && this._weatherHelpers.removeEntity;
+    for (const entity of this._millHalves.values()) {
+      if (!entity) continue;
+      if (typeof remove === 'function') remove(entity.id, { immediate: true });
+      else entity.alive = false;
+    }
+    this._millHalves.clear();
+    if (this._millPinch) this._millPinch.clear();
+    // Pinch progress retires with the ring: clear the saved mirror too, so a
+    // rock carried out of Ceres does not resume half-ground on return.
+    const list = this.state && this.state.entityList;
+    if (Array.isArray(list)) {
+      for (const e of list) {
+        if (e && e.data && e.data.millPinchS != null) delete e.data.millPinchS;
+      }
+    }
+  },
+
+  _ensureMillHalves(state) {
+    this._millHalves ||= new Map();
+    for (const [k, entity] of this._millHalves) {
+      if (!entity || entity.alive === false) this._millHalves.delete(k);
+    }
+    // First tick (or after a save load dropped the Map): adopt any halves the
+    // world already holds instead of spawning a second ring beside them.
+    if (this._millHalves.size === 0 && state && Array.isArray(state.entityList)) {
+      for (const entity of state.entityList) {
+        if (entity && entity.alive !== false && entity.data && entity.data.millId === THE_MILL.id) {
+          this._millHalves.set(Number(entity.data.millHalf), entity);
+        }
+      }
+    }
+    const spawn = this._weatherHelpers && this._weatherHelpers.spawnEntity;
+    if (typeof spawn !== 'function') return;
+    const t = Number(state && state.simTime) || 0;
+    const omega = 2 * Math.PI / THE_MILL.periodS;
+    for (let k = 0; k < THE_MILL.halves; k++) {
+      if (this._millHalves.has(k)) continue;
+      const a = theMillSlotAngle(k, t);
+      // Collider radius is halfRadius exactly: scaling it up (the asteroid
+      // collider table) would close every seam the ring is built around.
+      const entity = spawn({
+        type: 'asteroid',
+        homeSectorId: THE_MILL_SECTOR_ID,
+        pos: {
+          x: THE_MILL_GLOBAL_POS.x + Math.cos(a) * THE_MILL.ringRadius,
+          z: THE_MILL_GLOBAL_POS.z + Math.sin(a) * THE_MILL.ringRadius,
+        },
+        vel: {
+          x: -Math.sin(a) * omega * THE_MILL.ringRadius,
+          z: Math.cos(a) * omega * THE_MILL.ringRadius,
+        },
+        rot: a,
+        radius: THE_MILL.halfRadius,
+        mass: THE_MILL.halfMass,
+        angVel: 0,
+        hull: 1e9,
+        hullMax: 1e9,
+        collides: true,
+        physicsBody: {
+          schemaVersion: 1,
+          radius: THE_MILL.halfRadius,
+          mass: THE_MILL.halfMass,
+          inertiaY: 120000,
+          dynamic: true,
+          ccd: false,
+          material: 'asteroid',
+          // The ring math assumes an exact halfRadius ball (6 wu seams, 68.5 wu
+          // vault gap). The measured common-rock skin resolves ~99 wu outer and
+          // would narrow the entrance to ~53 wu, so the skin stays off.
+          useMeasuredSkin: false,
+          revision: 0,
+        },
+        data: {
+          typeId: 'ast_common_rock',
+          tier: 0,
+          tierCap: 0,
+          size: THE_MILL.halfRadius,
+          // siteAnchored: the mining beam locks on and mines nothing, so a
+          // half is never an endless ore rock.
+          siteAnchored: true,
+          millHalf: k,
+          millId: THE_MILL.id,
+          sectorId: THE_MILL_SECTOR_ID,
+        },
+      });
+      if (entity) this._millHalves.set(k, entity);
+    }
+  },
+
+  _updateMill(dt, state) {
+    this._ensureMillHalves(state);
+    const t = Number(state.simTime) || 0;
+    const omega = 2 * Math.PI / THE_MILL.periodS;
+    const ringR = THE_MILL.ringRadius;
+    for (let k = 0; k < THE_MILL.halves; k++) {
+      const e = this._millHalves.get(k);
+      if (!e || !e.pos || !e.vel) continue;
+      const a = theMillSlotAngle(k, t);
+      e.pos.x = THE_MILL_GLOBAL_POS.x + Math.cos(a) * ringR;
+      e.pos.z = THE_MILL_GLOBAL_POS.z + Math.sin(a) * ringR;
+      e.vel.x = -Math.sin(a) * omega * ringR;
+      e.vel.z = Math.cos(a) * omega * ringR;
+      e.rot = a;
+      if (e.activity) e.activity.lastExactT = t;
+    }
+    this._millScratch ||= [];
+    this._millPinch ||= new Map();
+    const nearby = queryNearbyEntities(state, THE_MILL_GLOBAL_POS, ringR + THE_MILL.halfRadius + 40, this._millScratch);
+    const halves = this._millHalves;
+    // Collect first, mutate after: grinding removes a rock and spawns pods,
+    // and neither may disturb the walk over the scratch list.
+    const pinchedRocks = [];
+    let pinchedPlayer = null;
+    for (let i = 0; i < nearby.length; i++) {
+      const b = nearby[i];
+      if (!b || b.alive === false || !b.pos || !(Number(b.radius) > 0)) continue;
+      if (b.data && b.data.millId === THE_MILL.id) continue;
+      // Distance is tested here: off the step query, `nearby` is every entity.
+      if (Math.hypot(b.pos.x - THE_MILL_GLOBAL_POS.x, b.pos.z - THE_MILL_GLOBAL_POS.z) > ringR + THE_MILL.halfRadius + 40) {
+        this._millPinch.delete(b.id);
+        if (b.data) delete b.data.millPinchS;
+        continue;
+      }
+      // Pinched = within reach of BOTH halves of an adjacent pair. Pairs run
+      // k and k+1 only (0..4): the open pair 5-0 never grinds.
+      let pinched = false;
+      const reach = THE_MILL.halfRadius + Number(b.radius) + 2;
+      for (let k = 0; k < THE_MILL.halves - 1 && !pinched; k++) {
+        const h0 = halves.get(k);
+        const h1 = halves.get(k + 1);
+        if (!h0 || !h1 || !h0.pos || !h1.pos) continue;
+        pinched = Math.hypot(b.pos.x - h0.pos.x, b.pos.z - h0.pos.z) <= reach
+          && Math.hypot(b.pos.x - h1.pos.x, b.pos.z - h1.pos.z) <= reach;
+      }
+      if (!pinched) {
+        this._millPinch.delete(b.id);
+        if (b.data) delete b.data.millPinchS;
+        continue;
+      }
+      // Seed from the rock's saved pinch seconds (the map dies on Continue; the
+      // field rides the saved entity row, and old saves have none → 0), then
+      // mirror the running total back onto the rock so a save keeps it.
+      const savedPinchS = b.data ? Number(b.data.millPinchS) : 0;
+      const priorS = this._millPinch.get(b.id) ?? (Number.isFinite(savedPinchS) && savedPinchS > 0 ? savedPinchS : 0);
+      const pinchS = priorS + dt;
+      this._millPinch.set(b.id, pinchS);
+      if (b.type === 'asteroid' && b.data) b.data.millPinchS = pinchS;
+      if (b.id === state.playerId) pinchedPlayer = b;
+      else if (b.type === 'asteroid' && !(b.data && b.data.killMachineAnvilId) && !(b.data && b.data.terrainAnchor)) pinchedRocks.push(b);
+    }
+    for (const b of pinchedRocks) {
+      if ((this._millPinch.get(b.id) || 0) < THE_MILL.pinchS) continue;
+      const rockId = b.id;
+      const px = b.pos.x;
+      const pz = b.pos.z;
+      const n = Math.max(THE_MILL.orePerRock.min, Math.min(THE_MILL.orePerRock.max, Math.round(Number(b.radius) / 4)));
+      let ux = px - THE_MILL_GLOBAL_POS.x;
+      let uz = pz - THE_MILL_GLOBAL_POS.z;
+      const ulen = Math.hypot(ux, uz);
+      if (ulen > 0) { ux /= ulen; uz /= ulen; } else { ux = 1; uz = 0; }
+      const remove = this._weatherHelpers && this._weatherHelpers.removeEntity;
+      if (typeof remove === 'function') remove(rockId, { immediate: true });
+      else b.alive = false;
+      let pods = 0;
+      for (let i = 0; i < n; i++) {
+        const pod = spawnJettisonedCargoPod(state, {
+          commodityId: THE_MILL.orePerRock.commodityId,
+          amount: 3,
+          pos: { x: px + Math.cos(2 * Math.PI * i / n) * 8, z: pz + Math.sin(2 * Math.PI * i / n) * 8 },
+          vel: { x: ux * 20, z: uz * 20 },
+          radius: 6,
+          ownerId: THE_MILL.id,
+          originId: THE_MILL.id,
+          factionId: 'faction_dmc',
+        }, this._weatherHelpers);
+        if (pod) pods++;
+      }
+      this._millPinch.delete(rockId);
+      this.bus.emit('mill:ground', { rockId, pos: { x: px, z: pz }, pods, ore: pods * 3 });
+    }
+    if (pinchedPlayer) {
+      this._applyMillGrind(state, pinchedPlayer, dt);
+      if (t - (this._millGrindSaidAt ?? -Infinity) >= 1) {
+        this.bus.emit('mill:grinding', { pos: { x: pinchedPlayer.pos.x, z: pinchedPlayer.pos.z } });
+        this._millGrindSaidAt = t;
+      }
+    }
+  },
+
+  // The player caught in a seam: kinetic grind damage through the combat
+  // kernel's hazard writer, a copy of _applyMetronomeBurn with the Mill's
+  // numbers. No kernel bound to this state, no burn.
+  _applyMillGrind(state, player, dt) {
+    const damage = THE_MILL.grindHullPerS * (Number(dt) || 0);
+    if (!(damage > 0) || !player || player.alive === false) return;
+    const combat = this.registry && typeof this.registry.get === 'function'
+      ? this.registry.get('combat')
+      : null;
+    const live = state || this.state;
+    if (!combat || combat.state !== live || typeof combat.ensureKernel !== 'function') return;
+    const packet = scalarHitToDamagePacket({
+      damage,
+      damageType: 'kinetic',
+      pos: player.pos,
+      source: { kind: 'hazard_debris', hazardId: THE_MILL.id },
+    });
+    packet.flags = { ignoreFriendlyFire: true, allowAnyTarget: true };
+    combat.ensureKernel().routeDamage({
+      attackerId: null,
+      targetId: player.id,
+      packet,
+      origin: { kind: 'hazard_debris', id: THE_MILL.id },
+    });
+  },
+
   _updateSwitchyard(dt, state) {
     const helpers = this._weatherHelpers;
     if (!helpers || typeof helpers.spawnEntity !== 'function') return;
@@ -3064,6 +3301,7 @@ export const environmentalMachinery = {
     this._clearWeather(why);
     this._clearMetronome(why);
     this._retireSwitchyardBodies();
+    this._retireMillBodies();
     if (why === 'new_game' || why === 'destroy') {
       this._industryLedger = null;
       this._industrySiteResult = null;

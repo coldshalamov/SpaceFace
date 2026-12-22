@@ -63,12 +63,10 @@ test('the threat badge styles the tier values scanner.js actually emits', () => 
     const n = Number(sel);
     assert.ok(n >= 1 && n <= maxTier, `[data-tier="${sel}"] is outside the 1..${maxTier} range scanner.js can produce`);
   }
-  // And the word map must cover every tier the scanner can emit, or a real capital ship shows a
-  // fallback label.
+  // The badge prints no tier word (FX-HUD-FIGHT-TIER): weight speaks one scale, the Rope's
+  // ANCHOR / TOW / TUG on the aim tag, so a second LIGHT / HEAVY / CAPITAL scale must not return.
   const panel = readFileSync(root('src/ui/targetPanel.js'), 'utf8');
-  const words = /const THREAT_TIER_WORD = \[([^\]]*)\]/.exec(panel);
-  assert.ok(words, 'targetPanel.js no longer declares THREAT_TIER_WORD');
-  assert.equal(words[1].split(',').length, maxTier + 1, 'THREAT_TIER_WORD must have one entry per tier, including 0');
+  assert.doesNotMatch(panel, /THREAT_TIER_WORD|'CAPITAL'/, 'a second weight scale is back on the target card');
 });
 
 test('the target card does not duplicate health that the world already draws', () => {

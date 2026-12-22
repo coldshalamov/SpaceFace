@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { BoxGeometry, InstancedMesh, Matrix4, MeshBasicMaterial } from 'three';
 import { FOUNDRY_FLOOR_TOP_Y } from '../src/data/foundryHall.js';
-import { createFoundryDoorMotion } from '../src/render/arenaSets/foundryDoorMotion.js';
+import { createFoundryDoorMotion, foundryDoorStroke } from '../src/render/arenaSets/foundryDoorMotion.js';
 import { warningLevel } from '../src/render/arenaSets/foundrySet.js';
 
 // --- SHIFT-27: safety stencil cell 14 reads KEEP HANDS. / CLEAR. ---
@@ -112,6 +112,22 @@ test('SHIFT-27: the rest of the atlas is intact (hazard triangle cell still pain
   assert.ok(count > 4000, `cell 13 still carries paint (${count} px)`);
 });
 
+test('foundry doors ratchet: three teeth open, two teeth and a drop shut', () => {
+  const close = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < 1e-9, `${label}: got ${actual}, want ${expected}`);
+  close(foundryDoorStroke(0, true), 0, 'opening 0');
+  close(foundryDoorStroke(0.2, true), 1 / 3, 'opening 0.2');
+  close(foundryDoorStroke(1 / 3, true), 1 / 3, 'opening 1/3');
+  close(foundryDoorStroke(0.55, true), 2 / 3, 'opening 0.55');
+  close(foundryDoorStroke(0.9, true), 1, 'opening 0.9');
+  close(foundryDoorStroke(1, true), 1, 'opening 1');
+  assert.ok(foundryDoorStroke(0.1, true) > 0.25, 'ease-out tooth rises fast');
+  close(foundryDoorStroke(1, false), 1, 'closing 1');
+  close(foundryDoorStroke(0.8, false), 2 / 3, 'closing 0.8');
+  close(foundryDoorStroke(0.4, false), 1 / 3, 'closing 0.4');
+  close(foundryDoorStroke(0.25, false), 1 / 3, 'closing 0.25');
+  close(foundryDoorStroke(0.1, false), (1 / 3) * (1 - 0.25), 'closing 0.1');
+  close(foundryDoorStroke(0, false), 0, 'closing 0');
+});
 // --- SHIFT-29: last safety tooth settles on the frame open hits 0 ---
 
 test('SHIFT-29: tooth bands publish seated on the close frame open reaches 0', () => {

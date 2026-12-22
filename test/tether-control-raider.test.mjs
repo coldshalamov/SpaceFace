@@ -110,7 +110,7 @@ test('enemy Massline is specialist-only and has three rare gated placements', ()
   );
   const specialist = ENEMY_TYPES.find((entry) => entry.id === 'tether_control_raider');
   assert.equal(specialist.rareSpecialist, true);
-  assert.equal(specialist.counterHint, 'displace_break_anchor_or_outmass');
+  assert.equal(specialist.counterHint, 'Tow it into its own hazard before the cable settles.');
 
   const vane = NAMED_CAPTAINS.find((entry) => entry.id === 'cap_vane_ash');
   assert.equal(vane.archetype, 'tether_control_raider');

@@ -1686,7 +1686,6 @@ export const survivalResults = {
     );
     result.extracted = outcome === 'extracted';
     result.mode = challenge.ruleset === 'endless'
-      || challenge.ruleset === 'boss_circuit'
       || challenge.ruleset === SWARM_RULESET
       ? challenge.ruleset
       : 'arc';

@@ -86,7 +86,7 @@ const CORE_SECTORS = [
         // Helios keeps a standing shortage book for the starter seam's iron. This changes only the
         // listing's stock equilibrium; the commodity price curve and every other market stay shared.
         marketEquilibriumFactors: { cmdty_ore_iron: 0.09 },
-        chartNote: "Everything in stock, everything watched. Fair prices, constant questions." },
+        chartNote: "Everything in stock, everything watched. Fair prices, constant questions. The bar's far corner keeps a quiet fixer for pilots the scale has already lied to." },
       { id: 'station_coalition',  name: 'Coalition HQ',    type: 'military',  factionId: 'faction_scn', size: 'M', services: ['missions','repair','refuel'],
         chartNote: "Concord's desk. Clean contracts, and a clean record while you're docked." },
     ],
@@ -683,6 +683,10 @@ const CORE_SECTORS = [
           body: 'A Meridian ore hauler parked on the beltward approach with her drive cold and her holds open. The radiation shadow says she has been here longer than the hazard map that should have flagged her. Nobody claims her because claiming her means towing her.' } },
       {
         id: 'poi_vesta_slag_relay', type: 'beacon', name: 'Slag-Choir Relay', factionId: 'faction_choir',
+        requiresActiveScan: true, scannerSignalKind: 'ore', manualInvestigation: true,
+      },
+      {
+        id: 'poi_vesta_furnace_crown', type: 'beacon', name: 'Furnace Crown', factionId: 'faction_choir',
         requiresActiveScan: true, scannerSignalKind: 'ore', manualInvestigation: true,
       },
       {

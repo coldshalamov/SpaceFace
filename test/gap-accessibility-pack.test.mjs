@@ -74,7 +74,7 @@ test('Vision: UI scale editor is 80-130 step 10, shake row writes the one shake 
 
   let written = null;
   shakeRow(build, { video: { screenShake: 80 } }, true, (section, key, value) => { written = [section, key, value]; });
-  assert.deepEqual(seen[seen.length - 1], ['Screen shake', 0, 100, 5]);
+  assert.deepEqual(seen[seen.length - 1], ['Hero moments', 0, 100, 5]);
   assert.equal(written, null, 'building the row writes nothing');
 });
 

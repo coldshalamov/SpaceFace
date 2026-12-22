@@ -42,7 +42,7 @@ import { buildEndgameBoardOffers, buildMissionBoardContract, getDeepReachOperati
 import { actAdvancingTypes, currentAct, offerAdvancesAct } from '../story/campaign47a/storySpine.js';
 import { hasAshCacheStoryClearance } from '../story/campaign47a/ashCacheAccess.js';
 import { deepReachBriefing } from '../story/campaign47a/deepReachBriefing.js';
-import { activeOwnedShip, firstBoardActive, FIRST_BOARD_TICKETS, nextStarterStep, starterEpisodeOfferIdsReady, starterJobStepsDone } from '../data/starterJobs.js';
+import { activeOwnedShip, firstBoardActive, FIRST_BOARD_TICKETS, nextStarterStep, openingTicketSettled, starterEpisodeOfferIdsReady, starterJobStepsDone } from '../data/starterJobs.js';
 import { capFirstHourFactionIds } from '../data/factionPresence.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../data/adventureEpisodes.js';
 import { episodeRewardQuote } from './adventureEpisodes.js';
@@ -85,6 +85,18 @@ export const missionBoardOps = {
     return Math.floor((deferredEnterNow(this.state) || 0) / (cfg.refreshSec || 600));
   },
 
+  /** FND-PLAY-ONE-OPENER: at the Helios first dock exactly one offer is live
+   *  — Kessler's story-installed 47-A ticket, already in hand. While the
+   *  opening rail runs and that ticket is unturned-in, ensureBoard holds the
+   *  Helios board to the story spine. Held boards carry openingGated so the
+   *  turn-in refresh rebuilds them once the gate lifts. */
+  _heliosOpeningGated(info) {
+    if (!info || info.id !== 'station_helios') return false;
+    if (openingTicketSettled(this.state)) return false;
+    const ob = this.state && this.state.onboarding;
+    return !!(ob && ob.active === true && ob.finished !== true);
+  },
+
   /** Build (or refresh) a station's board iff missing or its epoch advanced. Stable within an epoch
    *  so accepted/expired offers don't reappear mid-visit. */
   ensureBoard(stationId) {
@@ -105,7 +117,21 @@ export const missionBoardOps = {
           && Number.isFinite(offer.expiresAtEpoch) && offer.expiresAtEpoch <= epoch)))) {
       this._creditExpiredJobsToJuno(stationId);
     }
-    if (board && board.refreshEpoch === epoch && board.slots && !this._boardNeedsStoryBranchIntro(info, board)) {
+    // FND-PLAY-ONE-OPENER: while Kessler's 47-A ticket is the opening's one live job, the
+    // Helios board is held: only the story spine posts on it, no rolled, authored, race, rank,
+    // works or set-piece row. The turn-in refresh (_refreshEmbodiedStoryBoards) rebuilds it.
+    if (this._heliosOpeningGated(info)) {
+      if (!board || board.openingGated !== true || board.refreshEpoch !== epoch) {
+        board = { refreshEpoch: epoch, openingGated: true, slots: [] };
+        state.missions.boards[stationId] = board;
+      }
+      const storyChanged = this._syncEmbodiedStoryOffer(info, board, epoch);
+      const trailChanged = this._syncBlackLineRecovery(info, board);
+      if (storyChanged || trailChanged) this.bus.emit('mission:updated', { missionId: null, stationId });
+      return board;
+    }
+    if (board && board.refreshEpoch === epoch && board.slots && !this._boardNeedsStoryBranchIntro(info, board)
+      && board.openingGated !== true) {
       // Saved boards can still contain the retired Dione range offer.
       const retiredIndex = board.slots.findIndex(offer => offer?.id === 'dione_target_practice_offer');
       if (retiredIndex >= 0) board.slots.splice(retiredIndex, 1);
@@ -1164,6 +1190,20 @@ export const missionBoardOps = {
     for (const [stationId, board] of Object.entries(this.state.missions.boards || {})) {
       const info = STATION_INFO.get(stationId);
       if (this._syncEmbodiedStoryOffer(info, board, epoch)) changed = true;
+      // FND-PLAY-ONE-OPENER: the turn-in dock builds the Helios board BEFORE
+      // story beat 0 advances, so a gated build (no rolled rows, no second
+      // ticket) is what the pilot stands at. Now that the ticket has settled,
+      // rebuild a gated board once so the board opens behind the turn-in;
+      // any other Helios board gains its second ticket in place.
+      if (stationId === 'station_helios' && info && openingTicketSettled(this.state)) {
+        if (board.openingGated === true) {
+          board.refreshEpoch = epoch - 1;
+          this.ensureBoard(stationId);
+          changed = true;
+        } else if (this._syncStarterJobOffer(info, board)) {
+          changed = true;
+        }
+      }
     }
     if (this._syncDoubledInterdictionOffer(epoch)) changed = true;
     if (changed) this.bus.emit('mission:updated', { missionId: null });

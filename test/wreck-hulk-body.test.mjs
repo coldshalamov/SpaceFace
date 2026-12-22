@@ -183,7 +183,8 @@ test('dead hulk: lights out, darkened, roughened — and shared materials untouc
   assert.equal(deadMat.emissiveIntensity, 0, 'dead hull emits nothing until the ember pass drives it');
   assert.equal(deadMat.emissive.getHex(), HULK_EMBER_COLOR, 'dead hull carries the ember hue');
   assert.ok(deadMat.roughness >= 0.55, `dead hull still roughened but lit, got ${deadMat.roughness}`);
-  assert.ok(deadMat.color.r < shared.color.r * 0.6, 'dead hull darkened');
+  assert.ok(deadMat.color.r < shared.color.r && deadMat.color.r > shared.color.r * 0.7,
+    'dead hull a little darker, keeps its paint');
   assert.equal(shared.emissiveIntensity, 0.9, "the live ship's shared material stays lit");
   assert.ok(emberMats.length >= 1, 'deaden returns the cloned materials for the ember pass');
   assert.ok(emberMats.includes(deadMat));

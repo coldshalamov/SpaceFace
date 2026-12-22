@@ -25,6 +25,7 @@ import { playerProfile } from '../save/store/playerProfile.js';
 import { hash32, wrapAngle } from '../core/rng.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { applyFirstHourDefaults, firstHourRowsFor } from '../data/firstHourProfileKeys.js';
+import { SWARM_TOOL_CARDS, SWARM_TOOL_ROUNDS, swarmToolShown } from '../data/pilotRecord.js';
 import { evaluateUnlocks } from './survivalUnlocks.js';
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
 import { CRUCIBLE_WEEKLY_ROTATION } from '../data/survivalMutators.js';
@@ -36,6 +37,7 @@ import {
   emptySwarmLadder,
   isRetiredSwarmRoom,
   isSwarmLadderRun,
+  mergeSwarmLadder,
   migrateSwarmLadder,
   swarmLadderStarTotal,
   swarmRoomFor,
@@ -1124,6 +1126,10 @@ function migrateProfile(raw) {
   for (const row of firstHourRowsFor('crucible_meta')) {
     if (Object.hasOwn(src, row.key)) firstHourSaved[row.key] = cloneJson(src[row.key]);
   }
+  // A missing save starts empty; a pilot from before staged introductions keeps the full bar.
+  if (!Object.hasOwn(src, 'toolsSeen')) {
+    firstHourSaved.toolsSeen = { tk: 1, pull: 1, shove: 1, pin: 1, bomb: 1, plow: 1, letGo: 1 };
+  }
   const unlocks = asObject(src.unlocks) ? { ...src.unlocks } : {};
   const recordsIn = asObject(src.records) ? src.records : {};
   const lifetimeIn = asObject(recordsIn.lifetime) ? recordsIn.lifetime : {};
@@ -1377,18 +1383,57 @@ export function pinSwarmRank(id, storage = liveStorage()) {
   return saveCrucibleMeta(profile, storage);
 }
 
+/** Every verb the profile files: the four first-hour verbs and the five number-row powers. */
+const FIRST_HOUR_VERBS = Object.freeze(['rope', 'throw', 'tab', 'tk', 'pull', 'shove', 'pin', 'bomb', 'plow']);
+
 /** File one demonstrated verb in the shared profile immediately, in either game mode. */
 export function recordFirstHourVerb(verb) {
-  if (!['rope', 'throw', 'tab', 'tk'].includes(verb)) return false;
+  if (!FIRST_HOUR_VERBS.includes(verb)) return false;
   const profile = loadCrucibleMeta();
   profile.verbsDone[verb] += 1;
   return saveCrucibleMeta(profile);
+}
+
+/** Same receipts on both buses: the page reveals immediately, only the sim persists. */
+export function bindToolDiscoveries(bus, state, meet) {
+  const offs = [
+    bus.on('presentation:powerOutcome', p => {
+      if (p?.accepted !== true || p.ownerId !== state.playerId) return;
+      const tool = p.power === 'rig' ? 'plow' : p.power;
+      if (Object.hasOwn(SWARM_TOOL_ROUNDS, tool)) meet(tool);
+    }),
+    bus.on('telekinesis:enter', () => meet('tk')),
+    bus.on('run:pilotCardChosen', p => {
+      if (Object.hasOwn(SWARM_TOOL_CARDS, p?.nodeId)) meet(SWARM_TOOL_CARDS[p.nodeId]);
+    }),
+  ];
+  return () => { for (const off of offs) off(); };
 }
 
 /** Bind the successful use events at the simulation's combat owner. */
 export function bindFirstHourVerbs(bus, state) {
   const offs = [];
   const landed = new Set();
+  const recorded = new Set();
+  function recordToolSeen(tool) {
+    if (recorded.has(tool)) return;
+    const profile = loadCrucibleMeta();
+    if (!(profile.toolsSeen[tool] > 0)) {
+      profile.toolsSeen[tool] = 1;
+      if (!saveCrucibleMeta(profile)) return;
+    }
+    recorded.add(tool);
+  }
+  offs.push(bus.on('run:started', () => recorded.clear()));
+  offs.push(bindToolDiscoveries(bus, state, recordToolSeen));
+  offs.push(bus.on('run:waveStarted', p => {
+    for (const tool of Object.keys(SWARM_TOOL_ROUNDS)) {
+      if (swarmToolShown(p, tool)) recordToolSeen(tool);
+    }
+  }));
+  offs.push(bus.on('massline:throw', p => { if (p?.cut?.accepted !== false) recordToolSeen('letGo'); }));
+  offs.push(bus.on('haul:launched', () => recordToolSeen('letGo')));
+  offs.push(bus.on('haul:grew', () => recordToolSeen('haul')));
   offs.push(bus.on('game:started', () => landed.clear()));
   offs.push(bus.on('tether:latched', p => {
     if (p?.targetId != null && (p.sourceId == null || p.sourceId === state.playerId)) recordFirstHourVerb('rope');
@@ -1396,6 +1441,25 @@ export function bindFirstHourVerbs(bus, state) {
   offs.push(bus.on('telekinesis:cast', p => {
     if (p?.thrown > 0) recordFirstHourVerb('tk');
   }));
+  // A lock the pilot made (survivalAnnounce filters auto-fire and kill hand-offs before emitting).
+  offs.push(bus.on('swarm:targetLocked', p => { if (p?.targetId != null) recordFirstHourVerb('tab'); }));
+  // The number-row powers, each on its own success receipt and only for the pilot's own press.
+  const mine = (id) => id == null || id === state.playerId
+    || state.entities?.get?.(id)?.ownerId === state.playerId;
+  offs.push(bus.on('fields:deployed', p => {
+    if (!p || p.npc || p.planted || !mine(p.sourceId)) return;
+    if (p.kind === 'well') recordFirstHourVerb('pull');
+    else if (p.kind === 'repulsor') recordFirstHourVerb('shove');
+  }));
+  offs.push(bus.on('massSeed:deployed', p => { if (p && mine(p.ownerId)) recordFirstHourVerb('pin'); }));
+  offs.push(bus.on('charge:detonated', p => {
+    if (p?.ownerId != null && p.ownerId === state.playerId
+      && !['sympathetic', 'light_cookoff', 'detonator_dart'].includes(p.trigger)) recordFirstHourVerb('bomb');
+  }));
+  offs.push(bus.on('bombs:detonated', p => {
+    if (p?.ownerId != null && p.ownerId === state.playerId) recordFirstHourVerb('bomb');
+  }));
+  offs.push(bus.on('fields:plowLaunched', p => { if (p?.count > 0) recordFirstHourVerb('plow'); }));
   offs.push(bus.on('combat:collisionConsequence', p => {
     const prov = p?.provenance;
     if (prov?.actorId === state.playerId && ['telekinesis', 'massline_throw', 'massline', 'rope_throw', 'massline_whip', 'tether_throw', 'tow_flail'].includes(prov.tag)) {
@@ -1577,12 +1641,50 @@ function mergeHistoryRows(aRows, bRows) {
   return out.slice(-CRUCIBLE_HISTORY_LIMIT);
 }
 
+// PLAY-IMPORT-KEEPS-STARS: the slices below used to fall through the merge and reset to the
+// empty profile's defaults on every import or concurrent save. Broken champions union by id
+// (the fresher stamp wins a shared id); the single-note slot (the last Adventure death)
+// keeps whichever side carries one, and when both do, the fresher stamp wins with the
+// imported copy breaking a tie — so a merge can never clear earned proof. The interrupted-
+// run resume is deliberately not merged here: it stays null so a merge never resurrects a
+// cleared run.
+function mergeChampionsBroken(a, b) {
+  const out = {};
+  const bagA = asObject(a) || {};
+  const bagB = asObject(b) || {};
+  for (const championId of new Set([...Object.keys(bagB), ...Object.keys(bagA)])) {
+    const ra = asObject(bagA[championId]);
+    const rb = asObject(bagB[championId]);
+    if (!ra || !rb) {
+      const row = ra || rb;
+      if (row) out[championId] = { ...row };
+      continue;
+    }
+    const at = typeof ra.at === 'string' ? ra.at : '';
+    const bt = typeof rb.at === 'string' ? rb.at : '';
+    out[championId] = { ...(at >= bt ? ra : rb) };
+  }
+  return out;
+}
+
+function mergeStampedSlot(a, b, stampKey) {
+  const ra = asObject(a);
+  const rb = asObject(b);
+  if (!ra) return rb ? cloneJson(rb) : null;
+  if (!rb) return cloneJson(ra);
+  const at = typeof ra[stampKey] === 'string' ? ra[stampKey] : '';
+  const bt = typeof rb[stampKey] === 'string' ? rb[stampKey] : '';
+  return cloneJson(at >= bt ? ra : rb);
+}
+
 /**
  * Additive union of two crucible profiles (FB-104). `primary` is the imported bag, `secondary`
  * the stored one. Merge law mirrors mergeAchievementBags: collections union (imported row wins a
  * true same-key conflict), every counter and every best takes the max, and the comparable
- * bestResult keeps the stronger run — an import can never lower a record. Unknown future-schema
- * keys pass through, primary winning. Re-running the merge on its own output is a no-op.
+ * bestResult keeps the stronger run — an import can never lower a record. Every key
+ * emptyCrucibleProfile() returns is written below: a slice the merge forgets would silently
+ * reset to its empty default on import. Unknown future-schema keys pass through, primary
+ * winning. Re-running the merge on its own output is a no-op.
  */
 export function mergeCrucibleProfiles(primary, secondary) {
   const a = migrateProfile(primary);
@@ -1704,16 +1806,21 @@ export function mergeCrucibleProfiles(primary, secondary) {
     daily: { ...chB.daily, ...chA.daily },
     weekly: { ...chB.weekly, ...chA.weekly },
   };
+  // PLAY-IMPORT-KEEPS-STARS: the ladder merges upward in its own module, and the remaining
+  // earned-proof slices — broken champions and the last Adventure death — union or keep
+  // the fresher stamp. None of them may reset to the empty default. Resume stays null on
+  // purpose (like schemaVersion): a merge must never resurrect a cleared run.
+  out.ladder = mergeSwarmLadder(a.ladder, b.ladder);
+  out.championsBroken = mergeChampionsBroken(a.championsBroken, b.championsBroken);
+  out.lastAdventureDeath = mergeStampedSlot(a.lastAdventureDeath, b.lastAdventureDeath, 'recordedAt');
   // First-hour additive counters are monotonic proof of use: preserve the higher side
   // instead of letting the empty-profile default reset a counter another shell advanced.
   out.runsStarted = mergeInt(a.runsStarted, b.runsStarted);
-  const verbsA = asObject(a.verbsDone) || {};
-  const verbsB = asObject(b.verbsDone) || {};
-  const verbsDone = {};
-  for (const key of new Set([...Object.keys(verbsA), ...Object.keys(verbsB)])) {
-    verbsDone[key] = mergeInt(verbsA[key], verbsB[key]);
+  for (const bag of ['verbsDone', 'toolsSeen']) {
+    for (const key of new Set([...Object.keys(a[bag]), ...Object.keys(b[bag])])) {
+      out[bag][key] = mergeInt(a[bag][key], b[bag][key]);
+    }
   }
-  out.verbsDone = verbsDone;
   // Unknown top-level keys (a newer schema riding inside the bag) pass through; the imported
   // copy wins a conflict, matching migrateProfile's own passthrough rule.
   for (const key of Object.keys(b)) {

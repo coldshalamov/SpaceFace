@@ -132,9 +132,11 @@ Absorbs only `GYRE_ABSORBABLE_TYPES` (asteroid, wreck). Its own hull never takes
   The code has an instant sticky charge, radius 84, damage 12, 6 s throw cooldown.
 - Pin reach 600 and Pin cooldown 8 s for stakes; Shove radius 260 (CX-154). The code has 416, 5 s
   and 170.
-- Bends: Leash (Pin chains to a second target within 300 WU), Sinker (the Bomb blast pulls before
-  it pushes), Avalanche (Shove launches all Plow-held rocks at 1.5x) (CX-154). Landslide, Implode and
-  Vortex exist; these three do not. In code `conjurer_avalanche` is the id of Landslide, a different
+- Bends: Chain (CX-154 called Pin's bend "Leash": Pin chains to a second target within 300 WU; that
+  text is now part of Chain, the staked ship swinging on a 110 WU chain), Sinker (the Bomb blast pulls
+  before it pushes), Avalanche (Shove launches all Plow-held rocks at 1.5x) (CX-154). Leash belongs to
+  Pull: its catch trails the ship on a spring like a flail (plans/first-hour/briefs/dir.power-bends.md).
+  Landslide, Implode and Vortex exist; these do not. In code `conjurer_avalanche` is the id of Landslide, a different
   bend.
 - Fire, Cryo and Shock statuses with their spread rules (CX-154); not part of the powers code.
 

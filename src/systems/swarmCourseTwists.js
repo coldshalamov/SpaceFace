@@ -42,6 +42,10 @@ import { carriedCryoLock } from '../combat/cryoLock.js';
 import { CRYO_ARENA_ID, cryoScoutCrossing, cryoZoneAt } from './cryoDriftArena.js';
 import { readCryoWake } from './cryoWeatherRead.js';
 import { engageEntityCloak, cloakHidesEntityFrom } from './cloak.js';
+import { createRoundLedger } from './swarmRoundLedger.js';
+import { swarmCourseFor } from '../data/swarmCourse.js';
+import { swarmRoundBudget } from '../data/swarmCourseCast.js';
+import { swarmKillClass } from './survivalRewards.js';
 
 function finite(v, fallback = 0) {
   return Number.isFinite(v) ? v : fallback;
@@ -884,10 +888,12 @@ export const swarmCourseTwists = {
     this.wave = 0;
     this._twist = null;
     this._mod = null;
+    this._ledger = null;
+    this._ledgerTurned = false;
     const on = (event, fn) => { this._unsubs.push(this.bus.on(event, fn)); };
     on('run:wavePlanned', (p) => this._onWavePlanned(p));
     on('run:waveStarted', (p) => this._onWaveStarted(p));
-    on('run:waveCleared', () => this._teardown());
+    on('run:waveCleared', (p) => { this._publishRoundFacts(p); this._teardown(); });
     on('run:ended', () => this._teardown());
     // Victory hands the next run over via run:started without run:ended — tear down the
     // armed twist on both edges.
@@ -901,17 +907,43 @@ export const swarmCourseTwists = {
     on('freight:departed', (p) => this._dispatch('onFreightDeparted', p));
     on('freight:released', (p) => this._dispatch('onFreightReleased', p));
     on('freight:clear', (p) => this._dispatch('onFreightClear', p));
-    on('entity:killed', (p) => this._dispatch('onEntityKilled', p));
+    on('entity:killed', (p) => { this._ledgerOnKilled(p); this._dispatch('onEntityKilled', p); });
     on('entity:retired', (p) => this._dispatch('onEntityRetired', p));
     on('entity:spawned', (p) => this._dispatch('onEntitySpawned', p));
     on('entity:destroyed', (p) => this._dispatch('onEntityDestroyed', p));
     on('physics:impact', (p) => this._dispatch('onPhysicsImpact', p));
+    // SIM-ROUND-LEDGER feeds: bookkeeping only, read synchronously inside the
+    // emit (combat:damage hands a reused record). The ledger exists whether or
+    // not the round has a twist module.
+    on('combat:damage', (p) => { if (this._ledger) this._ledger.onDamage(p, this.state); });
+    on('freight:contact', (p) => { if (this._ledger) this._ledger.onFreightContact(p); });
+    on('swarm:floorPadBought', () => { if (this._ledger) this._ledger.onPadBought(); });
+    on('swarm:returnToSender', (p) => { if (this._ledger) this._ledger.onReturnToSender(p); });
+    on('charge:detonated', (p) => {
+      if (!this._ledger) return;
+      const tick = Number.isFinite(this.state && this.state.tick) ? this.state.tick
+        : (Number.isFinite(p && p.tick) ? p.tick : 0);
+      this._ledger.onChargeDetonated(p, tick, this.state);
+    });
+    on('combat:crushed', (p) => { if (this._ledger) this._ledger.onCrushed(p); });
+    on('swarm:bossHp', (p) => this._onBossHpForTurn(p));
   },
   _onWavePlanned(payload) {
     const run = liveSwarmRun(this.state);
     this._teardown();
     if (!run) return;
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : run.wave;
+    // The round ledger stands on its own: every course round (1..30) keeps its
+    // fact sheet whether or not a twist module arms, because Kiln, the music
+    // and the flourish stamp answer from the facts on every round.
+    if (Number.isInteger(wave) && wave >= 1 && wave <= 30) {
+      this._ledger = createRoundLedger({
+        wave, arenaId: run.arenaId ?? null,
+        budget: swarmRoundBudget(wave),
+        turnOn: swarmCourseFor(wave, run.arenaId)?.turnOn ?? null,
+      });
+      this._ledgerTurned = false;
+    }
     const twist = swarmTwistFor(wave, run.arenaId);
     if (!twist) return;
     this.wave = wave;
@@ -919,8 +951,10 @@ export const swarmCourseTwists = {
   },
   _onWaveStarted(payload) {
     const run = liveSwarmRun(this.state);
-    if (!run || !this._twist) return;
+    if (!run) return;
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : run.wave;
+    if (this._ledger && this._ledger.wave === wave) this._ledger.setStartS(simTimeOf(this.state));
+    if (!this._twist) return;
     if (wave !== this.wave) return;
     const factory = MODULES[this._twist.id];
     if (typeof factory !== 'function') return;
@@ -937,6 +971,65 @@ export const swarmCourseTwists = {
     this._mod = null;
     this._twist = null;
     this.wave = 0;
+    // The ledger is never saved and never survives a boundary: wave clear
+    // publishes it first (see the run:waveCleared subscription), every other
+    // boundary — run end/start, save load — simply drops it.
+    this._ledger = null;
+    this._ledgerTurned = false;
+  },
+  _ledgerOnKilled(payload) {
+    const ledger = this._ledger;
+    if (!ledger || !payload) return;
+    const victim = payload.id != null && this.state && this.state.entities
+      && typeof this.state.entities.get === 'function' ? this.state.entities.get(payload.id) : null;
+    if (!victim || !victim.data || victim.data.runCohort !== 'survival' || !payload.targetHostileToPlayer) return;
+    const cls = swarmKillClass(payload, victim, this.state);
+    if (ledger.onKilled(payload, victim, cls, this.state)) this._afterKillTurnCheck();
+  },
+  _afterKillTurnCheck() {
+    const ledger = this._ledger;
+    if (!ledger || this._ledgerTurned) return;
+    if (ledger.turnOn === 'half' && ledger.facts.kills >= Math.ceil(ledger.facts.budget / 2)) {
+      this._emitTurn();
+    } else if (ledger.turnOn === 'lastFive' && ledger.facts.budget - ledger.facts.kills <= 5) {
+      this._emitTurn();
+    }
+  },
+  _onBossHpForTurn(payload) {
+    const ledger = this._ledger;
+    if (!ledger || this._ledgerTurned || ledger.turnOn !== 'bossHalf') return;
+    if (!payload || payload.wave !== ledger.wave || !(payload.frac <= 0.5)) return;
+    this._emitTurn();
+  },
+  _emitTurn() {
+    const ledger = this._ledger;
+    if (!ledger || this._ledgerTurned || !ledger.turnOn) return;
+    const atS = ledger.elapsedS(this.state);
+    ledger.facts.turnAtS = atS;
+    this._ledgerTurned = true;
+    if (this.bus && typeof this.bus.emit === 'function') {
+      this.bus.emit('swarm:roundTurn', { wave: ledger.wave, arenaId: ledger.arenaId, turnOn: ledger.turnOn, atS });
+    }
+  },
+  /** Host seam for twist modules: this round's twist moment has arrived. */
+  turn() {
+    if (this._ledger && this._ledger.turnOn === 'twist') this._emitTurn();
+  },
+  /** Host seam for twist modules: one module fact on this round's fact sheet. */
+  fact(name, value) {
+    if (this._ledger) this._ledger.fact(name, value);
+  },
+  _publishRoundFacts(payload) {
+    const ledger = this._ledger;
+    if (!ledger) return;
+    const wave = payload && Number.isInteger(payload.wave) ? payload.wave : null;
+    if (wave === null || wave !== ledger.wave) return;
+    ledger.facts.timeS = ledger.elapsedS(this.state);
+    if (this.bus && typeof this.bus.emit === 'function') {
+      this.bus.emit('swarm:roundFacts', {
+        wave: ledger.wave, arenaId: ledger.arenaId, facts: Object.freeze({ ...ledger.facts }),
+      });
+    }
   },
   _dispatch(method, payload) {
     const mod = this._mod;

@@ -24,7 +24,7 @@ const RING_OUT = 9;
 /** the old field cut, in px (kept for the unused disabled rim path) */
 const CUT = 13;
 /** the field's corner radius, in px; the hold line runs RING_OUT outside it, so its corners are RADIUS + RING_OUT */
-const RADIUS = 8;
+const RADIUS = 2;
 /** the last stretch of the perimeter before the cut, where the hold commits */
 const COMMIT_LEN = 40;
 
@@ -47,7 +47,7 @@ const CSS = `
 .orr-lampkey:focus-visible { outline:2px solid rgb(255 217 140 / .85) !important; outline-offset:3px !important; }
 /* consoleStandard's #screens focus rule (1,1,1) outranks the line above and sets border-radius:2px, so the ring
    was square and cut across the hold track's rounded corners; it follows the rounded field instead. */
-#screens .orr-lampkey:focus-visible { border-radius:8px !important; }
+#screens .orr-lampkey:focus-visible { border-radius:2px !important; }
 .orr-lampkey:not(:disabled):active, .orr-lampkey.is-holding { transform:scale(.985); }
 .orr-lampkey:not(:disabled):active::before, .orr-lampkey.is-holding::before {
   box-shadow:var(--dp-fin-lamp-down) !important; }

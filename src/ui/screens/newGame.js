@@ -35,13 +35,15 @@ import { armCallbackAfterPresent } from '../../render/compilePresentSlice.js';
 import { isMobileRenderContext } from '../../render/renderCapabilityProfile.js';
 import { dpMark, injectDeckplate } from '../deckplate/index.js';
 import { requestUiFrame } from '../uiFrameClock.js';
+import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
+import { seatPlace } from '../placeBackdrop.js';
 import STORAGE_KEYS from '../../save/storageKeys.json' with { type: 'json' };
 import { readPageProfileItem, writePageProfileItem } from '../../save/store/saveFileStore.js';
 
 // PQ-156.00: the catalog owns the three starter hulls; Hitch stays the default pick so a
 // Launch with no interaction emits the exact legacy ship_kestrel payload.
-/** The New Game screen's one line: what Adventure is. */
-export const NEW_GAME_PITCH = 'Adventure: start as hired labor in the Helios harbor. Rope rocks, take jobs, own asteroids.';
+/** The New Game screen's one line: the game's own hook. */
+export const NEW_GAME_PITCH = "I went to prison for moving things I shouldn't. They gave me a ship that can move anything.";
 const DEFAULT_STARTER = starterById(DEFAULT_STARTER_ID) || NEW_GAME_STARTERS[0];
 const SHIP_BY_ID = new Map(SHIPS.map((def) => [def.id, def]));
 const FITTABLE_BY_ID = new Map();
@@ -311,7 +313,7 @@ export const newGameScreen = {
     }
     // a remount without a dispose (screen swap, error recovery) would leave the last mount's
     // instruments observing detached DOM — release them first, the way dispose() does (REV-D136b.3)
-    for (const key of ['_diffDial', '_starterDial', 'hull']) {
+    for (const key of ['_diffDial', '_starterDial', 'hull', '_place']) {
       if (this[key] && typeof this[key].dispose === 'function') { try { this[key].dispose(); } catch (e) {} }
       this[key] = null;
     }
@@ -321,12 +323,15 @@ export const newGameScreen = {
     rootEl.setAttribute('aria-label', coreText('newGame'));
     injectOrreryScreens();
     injectNewGameLayouts();
+    injectFrontDoorLayouts();
     installShell(rootEl);
     // One decision, made once: the phone page (no stage, no model ring, one scroll) or the desk stage. Every
     // structural branch below reads it, and the sheet keys its desk rules off the class, never off the touch
     // flag: a tablet held landscape or a touch laptop gets the desk stage and the desk rules together.
     const phone = phonePage();
     rootEl.classList.toggle(NEW_GAME_PHONE_CLASS, phone);
+    // the desk stage stands in the release yard, gates open
+    if (!phone) this._place = seatPlace(rootEl, 'release-yard');
 
     // Title. `.sf-ng-header` is an inert hook the layout probe measures.
     const title = el('header', 'k-title sf-ng-header');
@@ -1109,6 +1114,7 @@ export const newGameScreen = {
   onShow(ctx) {
     if (!refs) return;
     this._embarkSpecActive = true;
+    if (this._place) this._place.show();
     cue('open');
     this._emitEmbarkSpec();
     refs.setLaunching(false);
@@ -1164,6 +1170,7 @@ export const newGameScreen = {
     this._embarkSpecQueued = null;
     this._nameFocus = null;
     cue('close');
+    if (this._place) this._place.hide();
     if (this._starterDial) this._starterDial.setActive(false);
     if (this.hull) this.hull.deactivate();
   },
@@ -1177,6 +1184,7 @@ export const newGameScreen = {
     if (this._diffDial) { this._diffDial.dispose(); this._diffDial = null; }
     if (this._starterDial) { this._starterDial.dispose(); this._starterDial = null; }
     if (this.hull) { this.hull.dispose(); this.hull = null; }
+    if (this._place) { this._place.dispose(); this._place = null; }
     if (refs && refs.unsubStartFailed) { try { refs.unsubStartFailed(); } catch (e) {} }
     if (refs && refs.unsubLoading) { try { refs.unsubLoading(); } catch (e) {} }
     refs = null;

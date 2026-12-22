@@ -35,37 +35,24 @@ export const SHIP = {
 };
 
 // ── Cold start — what the player encounters in the first 20 seconds ──────────────────────────
-// Fires ONLY on new game (not on load). The friend hands the ship over. The registry notices.
-// A dock worker recognizes the hull. All of this arrives without explanation.
-// The previous crew's bulkhead graffiti is already there when the engines wake up.
+// Fires ONLY on new game (not on load), at the same moment the rail asks for the first rope.
+// Two voices and nothing else: the friend who handed over the ship, then the dock that knows
+// the hull. All of this arrives without explanation. The registry stays quiet; the paperwork
+// that was never filed is a later discovery, not an opening ping.
 export const COLD_START = [
   // t=0: the favor. One line. No explanation.
   {
     id: 'cold_friend', sender: 'KAEL', delayS: 0,
-    text: "She's yours. Don't ask what happened to the last crew. I mean it.",
+    text: "She's yours. Don't ask what happened to the last crew.",
     category: 'personal', ttl: 14,
     note: "KAEL. Old debt. You were in the colony six months; he had the ship sitting in a Pit berth nobody would rent. He made sure of that.",
   },
-  // t=8: the registry auto-pings on engine start. The transfer was never formally filed.
-  {
-    id: 'cold_registry', sender: 'CONCORD VESSEL REGISTRY', delayS: 8,
-    text: 'VESSEL PING: TESSERA / VHL-4471-T / OPERATOR: UNKNOWN / INCIDENT 7741: SEALED / REF 44-C.',
-    category: 'ambient', ttl: 9,
-    note: "OPERATOR: UNKNOWN because the handoff was informal. That was intentional. Your friend didn't mention the paperwork wasn't done.",
-  },
-  // t=18: dock worker recognizes the hull by silhouette. They all do.
+  // t=18: the dock recognizes the hull by silhouette. They all do.
   {
     id: 'cold_dockmaster', sender: 'HELIOS DOCKMASTER', delayS: 18,
-    text: "That's the 7741 ship. Keep your fees current and we won't have a problem.",
+    text: "That's the 7741 ship.",
     category: 'ambient', ttl: 9,
     note: "Recognized by hull profile. Incident 7741 was not a quiet incident. His crew moved to a different berth by morning.",
-  },
-  // Same next berth for a hauler, a fighter, or a salvager. station_helios is the live dock.
-  {
-    id: 'cold_next_berth', sender: 'HELIOS DOCKMASTER', delayS: 20,
-    text: 'Dock at Helios Station. Kessler at the cargo desk has Contract 47-A if you hauled, fought, or pulled salvage.',
-    category: 'personal', ttl: 12,
-    note: 'Reachable dock is station_helios in sector_helios_prime. One opportunity, three first-hour routes.',
   },
 ];
 
@@ -75,7 +62,7 @@ export const STORY_ENTRY_CONTACT = Object.freeze({
   contactId: 'kessler',
   stationId: 'station_helios',
   sectorId: 'sector_helios_prime',
-  commsId: 'cold_next_berth',
+  commsId: 'cold_dockmaster',
   routes: Object.freeze(['trade', 'combat', 'salvage']),
 });
 
@@ -151,9 +138,6 @@ export const COMMS = {
   // Ghost-ship entries: seeded into the normal rotation. The Tessera is known.
   // Players who aren't paying attention will miss them. That's fine.
   ambient: [
-    { id: 'amb_ghost_vhl', sender: 'FREE FRONTIER RELAY',
-      text: 'VESSEL SIGHTING: VHL-4471-T — TESSERA. OPERATOR: UNKNOWN. INCIDENT 7741. CAUTION ADVISED.',
-      note: "Auto-flag on registry ping. The Tessera is on a watch-list that technically closed 14 months ago. The flag was never cleared because the transfer was never filed." },
     { id: 'amb_berth_avoid', sender: 'HELIOS DOCKMASTER — BERTH 4',
       text: 'NOTICE TO VHL-4471-T: ADJACENT BERTH CREW REQUESTS ALTERNATE ASSIGNMENT.',
       note: "Spacers. Standard superstition. They moved before you could respond. You don't blame them." },
@@ -393,12 +377,7 @@ export const BEAT_CONTENT = [
   { // B2 — FIRST BLOOD (Elroy)
     beat: 2, phase: 1,
     hint: 'Eliminate the hostile. The tag will read UNKNOWN before, THREAT NEUTRALIZED after. There is a third tag, briefly. You may not catch it.',
-    graffiti: [
-      { line: GRAFFITI.THEY_WERE_CARRYING_MEDICINE, where: 'airlock', delayS: 2 },
-      // Same-session residue (audit W06): even if the 0.5s flicker is missed, the wall names it.
-      { line: GRAFFITI.ELROY_THIRD_TAG, where: 'airlock', delayS: 6 },
-      { line: GRAFFITI.THIRD_TAG_MEANS_SURVIVOR, where: 'bulkhead' },
-    ],
+    graffiti: [], // Elroy's outcome determines the wall when the writ resolves.
     comms: [],
     hudLie: 'civilian_tag_flicker', // CIVILIAN VESSEL — REGISTERED flickers 0.5s, then kill feed overwrites
   },

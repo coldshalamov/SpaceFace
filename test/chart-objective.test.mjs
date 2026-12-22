@@ -7,7 +7,7 @@
 // or the framing the assertions read back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeMapGoal, chartScreen } from '../src/ui/chart/chartScreen.js';
+import { activeMapGoal, buildLocalModel, buildSystemModel, chartScreen } from '../src/ui/chart/chartScreen.js';
 import {
   chartObjectiveRoute,
   chartOpenFit,
@@ -177,4 +177,36 @@ test('contamination and faction fronts are layers on the chart table; no-objecti
   assert.deepEqual(onShip.focusGlobal, { x: 40, z: -8 }, 'no objective: opens on the ship');
   assert.equal(onShip.spanWU, CHART_OPEN_LOCAL_SPAN_WU, 'no objective: local zoom');
   assert.equal(onShip.hasObjective, false);
+});
+
+test('the real chart builders paint the sector-clock mark: system points and local circuit sites', () => {
+  const sim = createSimulation({ seed: 47, systems: [{ ...world, update() {} }], updateOrder: [] });
+  const s = sim.state;
+  try {
+    s.mode = 'flight';
+    s.run.kind = 'adventure';
+    s.world.currentSectorId = HOME;
+    s.world.discovery = { ...(s.world.discovery || {}), [HOME]: { discovered: true, visitedCount: 1 } };
+    s.simTime = 1420;
+
+    const system = buildSystemModel(s, HOME);
+    const point = system.points.find((p) => p.id === 'world-event:helios_candle_barge:2');
+    assert.ok(point, 'system chart carries the live candle-barge mark');
+    assert.equal(point.poiType, 'world_event');
+    assert.equal(point.name, 'Candle barge · give way', 'the mark reads its clock words on the chart');
+    assert.equal(point.sectorId, HOME);
+    assert.ok(Number.isFinite(point.x) && Number.isFinite(point.z), 'the mark sits at a world place');
+
+    const local = buildLocalModel(s, () => false);
+    const site = local.circuitSites.find((p) => p.id === 'world-event:helios_candle_barge:2');
+    assert.ok(site, 'local chart carries the same live mark');
+    assert.equal(site.name, 'Candle barge · give way');
+
+    s.simTime = 1000;
+    const quiet = buildSystemModel(s, HOME);
+    assert.ok(!quiet.points.some((p) => String(p.id).startsWith('world-event:')),
+      'off the clock, no world-event mark paints');
+  } finally {
+    sim.dispose();
+  }
 });

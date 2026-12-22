@@ -193,6 +193,7 @@ export class NocturneContent {
     this._sourcePosition = new Vector3();
     this._sourceTarget = new Vector3();
     this.probes = new NocturneProbes();
+    this.sectorProbe = null;
     this.media = [];
     this._mediaPool = Array.from({ length: Math.min(LIMIT.maxMedia, options.maxMedia || LIMIT.maxMedia) }, (_, i) => ({
       id: `nocturne-medium-${i}`, center: new Vector3(), radii: new Vector3(1, 1, 1),
@@ -420,6 +421,12 @@ export class NocturneContent {
     let dominantDistance = Infinity;
     this.media.length = 0;
     this.probes.begin(options.camera);
+    // A moving sector reflection shares the existing four-probe budget.
+    const field = this.sectorProbe;
+    if (field?.root.visible && field.root.parent
+        && (!options.camera || Math.abs(field.center.x - options.camera.position.x) <= LIMIT.reach + field.radii.x)) {
+      this.probes.write(field.center, field.radii, field.profile, reduced ? 0.45 : 1);
+    }
     for (let ownerIndex = 0; ownerIndex < this._candidateCount; ownerIndex++) {
       const record = this.records.get(this._candidateEntity[ownerIndex]?.id);
       if (!record) continue;

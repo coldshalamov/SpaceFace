@@ -60,6 +60,7 @@ test('Well Golf: a shove injects the hull into a field it would have missed; the
   const s=await wellGolf();try{
     const exit=s.fieldExit();
     assert.ok(exit?.entryCausal===true&&exit.bend>=35&&exit.deltaV>=0.2*105,`field exit witness ${JSON.stringify(exit)}`);
+    assert.equal(exit.fieldKind,'repulsor','the live producer records the verified field kind');
     assert.equal(s.a.alive,false,'the released hull dies on the rock');
     assert.equal(s.tricks.length,1,JSON.stringify(s.tricks.map(t=>t.trickId)));
     assert.equal(s.tricks[0].trickId,'well_golf');assert.equal(s.tricks[0].family,'field');

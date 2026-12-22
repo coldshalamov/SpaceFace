@@ -9,7 +9,7 @@ import {
   combineOpeningProducerCensuses,
   stampOpeningSubmissionPackage,
 } from '../src/render/openingSubmissionPlan.js';
-import { collectOpeningEntityRootCandidates, collectOpeningShadowCasterRootCandidates } from '../src/render/runtime/openingAdmissionPlanning.js';
+import { collectOpeningEntityRootCandidates } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { buildAuthoredPlaceProp } from '../src/render/partsLibrary.js';
 
 function stampedMesh(name) {
@@ -23,6 +23,19 @@ function stampedMesh(name) {
     name,
   }, { producer: 'test', assetId: name });
   return mesh;
+}
+
+// Live frame shape (openingRoster): leaves visible per camera, hidden subtrees pruned.
+function visibleFrame() {
+  return {
+    visible: (root, camera) => {
+      const leaves = [];
+      root.traverseVisible((object) => {
+        if (object.isMesh && camera.frustum.intersectsObject(object)) leaves.push(object);
+      });
+      return leaves;
+    },
+  };
 }
 
 test('resolving-marker meshes are not opening submission leaves', () => {
@@ -80,12 +93,17 @@ test('awaiting-authored entity roots do not enter the opening entity census', ()
   });
   assert.deepEqual(candidates.map((c) => c.root.name), ['ready-ship']);
 
-  const shadow = collectOpeningShadowCasterRootCandidates(meshes, entities, {
+  const shadowCamera = {
+    frustum: { intersectsObject() { return true; } },
+    layers: { test() { return true; } },
+  };
+  const shadow = collectOpeningEntityRootCandidates(meshes, entities, {
     playerId: 'player',
     scene,
     camera,
-    alreadyIncluded: candidates.map((c) => c.root),
-  });
+    frame: visibleFrame(),
+    shadowCamera,
+  }).filter((candidate) => candidate.role === 'firstFrameShadowCaster');
   assert.equal(shadow.length, 0, 'awaiting authored markers must not enter shadow census');
 });
 
@@ -108,12 +126,16 @@ test('a collidable geology fallback enters the opening census while its authored
   const entities = new Map([[rock.id, rock]]);
   const camera = { frustum: { intersectsObject() { return true; } } };
   const options = { scene, camera };
+  const shadowCamera = { frustum: { intersectsObject() { return true; } } };
+  const mainMissCamera = { frustum: { intersectsObject() { return false; } } };
+  const shadowOptions = { scene, camera: mainMissCamera, frame: visibleFrame(), shadowCamera };
 
   assert.equal(boundary.userData.authoredAssetState, 'awaiting-authored-admission');
   assert.deepEqual(collectOpeningSubmissionLeaves(boundary, { camera }), [body]);
   assert.deepEqual(collectOpeningEntityRootCandidates(meshes, entities, options)
     .map((candidate) => candidate.root.uuid), [boundary.uuid]);
-  assert.deepEqual(collectOpeningShadowCasterRootCandidates(meshes, entities, options)
+  assert.deepEqual(collectOpeningEntityRootCandidates(meshes, entities, shadowOptions)
+    .filter((candidate) => candidate.role === 'firstFrameShadowCaster')
     .map((candidate) => candidate.root.uuid), [boundary.uuid]);
 
   // The worker's presentation mirror omits the simulation-only collision boolean.
@@ -127,7 +149,8 @@ test('a collidable geology fallback enters the opening census while its authored
   delete rock.collides;
   fallback.visible = false;
   assert.deepEqual(collectOpeningEntityRootCandidates(meshes, entities, options), []);
-  assert.deepEqual(collectOpeningShadowCasterRootCandidates(meshes, entities, options), []);
+  assert.deepEqual(collectOpeningEntityRootCandidates(meshes, entities, shadowOptions)
+    .filter((candidate) => candidate.role === 'firstFrameShadowCaster'), []);
 });
 
 test('opening plan completes when only stamped production roots remain after skipping awaiting authored', () => {

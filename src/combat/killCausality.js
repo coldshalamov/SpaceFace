@@ -81,7 +81,8 @@ export function compactKillCausality(payload, playerId = null) {
   if (cacheable) {
     const cached = COMPACT_CAUSALITY_CACHE.get(payload);
     if (cached && cached.playerId === playerId && cached.presentation === payload.presentation
-      && cached.cause === payload.cause && cached.killerId === payload.killerId) {
+      && cached.cause === payload.cause && cached.killerId === payload.killerId
+      && cached.tick === payload.tick && cached.id === payload.id) {
       return cached.result;
     }
   }
@@ -99,11 +100,17 @@ export function compactKillCausality(payload, playerId = null) {
       ? KillSurface.TERRAIN
       : cause === KillCause.SHIP_COLLISION ? KillSurface.CRAFT : null;
 
+  // The verified throw kind, read once here so recap/feed readers never re-derive
+  // it from cause strings (FX-R-RECAP-VERBS): the compact record carries the verdict
+  // only — no impactLink copy rides every destruction record. Readers that need the
+  // link itself call impactLinkFromPresentation on the live receipt. Null when the
+  // kill carried no verified link — an unknown cause is omitted, never inferred.
   const result = Object.freeze({
     version: 1,
     cause,
     playerCaused,
     surface,
+    throwKind: playerThrowKind(payload, playerId),
   });
   if (cacheable) {
     COMPACT_CAUSALITY_CACHE.set(payload, {
@@ -111,6 +118,8 @@ export function compactKillCausality(payload, playerId = null) {
       presentation,
       cause: payload.cause,
       killerId: payload.killerId,
+      tick: payload.tick,
+      id: payload.id,
       result,
     });
   }

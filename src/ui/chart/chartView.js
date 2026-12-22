@@ -153,7 +153,7 @@ export class ChartView {
    * camera viewport {x,y,width,height} in CSS pixels (the chart screen's
    * clear-field-centred viewport). Returns draw stats.
    */
-  draw(g, { model, camera, viewport, layers = {}, factionNameOf = null, selectedId = null, isSectorCharted = null, terrainKey = '', liveMarks = true, rangeRings = true, pixelRatio: pixelRatioOption = 0, holderLiftPx = 0, holderTopPx = 0 } = {}) {
+  draw(g, { model, camera, viewport, layers = {}, factionNameOf = null, selectedId = null, isSectorCharted = null, terrainKey = '', liveMarks = true, rangeRings = true, pixelRatio: pixelRatioOption = 0, state = null, holderLiftPx = 0, holderTopPx = 0 } = {}) {
     const stats = { tilesDrawn: 0, tilesBaked: 0, liveMarks: 0, bands: {} };
     this.stats = stats;
     // where this frame's holder names stand on screen: the chart's names seat around them
@@ -218,7 +218,7 @@ export class ChartView {
 
     // Live marks: only the local band carries moving things.
     if (liveMarks && weights.local > 0.02) {
-      stats.liveMarks += this._drawLiveMarks(g, model, weights.local, project, viewport, selectedId);
+      stats.liveMarks += this._drawLiveMarks(g, model, weights.local, project, viewport, selectedId, state, layers);
     }
 
     // Holder names over their basins, wide band only, behind the screen's tokens
@@ -599,12 +599,22 @@ export class ChartView {
     g.restore();
   }
 
-  _drawLiveMarks(g, model, weight, project, viewport, selectedId) {
+  _drawLiveMarks(g, model, weight, project, viewport, selectedId, state = null, layers = {}) {
     let drawn = 0;
-    // Live marks come from the layer table (chartLayers.js): traffic and
-    // wrecks-and-pickups at the local band, stance included. Remembered
-    // contacts stay the screen's local draw (it owns their fading memory marks).
-    const marks = collectChartMarks(model, 'local', null, { layerIds: ['traffic', 'wrecks-pickups'] });
+    // Live marks come from the layer table (chartLayers.js): traffic,
+    // wrecks-and-pickups and sector-clock world events at the local band,
+    // stance included. Remembered contacts stay the screen's local draw
+    // (it owns their fading memory marks). World events read the caller's
+    // state clock; without one they stay off, every other layer unchanged.
+    // The screen's Events switch keys the world-events layer (chartLegend's
+    // toggle map), so the live paint answers to the same switch.
+    const layerIds = ['traffic', 'wrecks-pickups'];
+    if (!layers || layers.events !== false) layerIds.push('world-events');
+    const marks = collectChartMarks(model, 'local', null, {
+      layerIds,
+      state,
+      sectorId: model && model.sectorId,
+    });
     const x0 = viewport.x - 48; const x1 = viewport.x + viewport.width + 48;
     const y0 = viewport.y - 48; const y1 = viewport.y + viewport.height + 48;
     g.save();
@@ -671,7 +681,7 @@ export class ChartView {
     let drawn = 0;
     g.save();
     if (typeof g.font === 'string' || 'font' in g) {
-      try { g.font = '600 15px Archivo, sans-serif'; } catch (_) { /* stub ctx */ }
+      try { g.font = '600 15px Archivo, "SpaceFace Symbols", sans-serif'; } catch (_) { /* stub ctx */ }
     }
     try { g.textAlign = 'center'; g.textBaseline = 'middle'; } catch (_) { /* stub ctx */ }
     try { if ('letterSpacing' in g) g.letterSpacing = '4px'; } catch (_) { /* stub ctx */ }

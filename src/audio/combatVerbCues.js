@@ -119,6 +119,11 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   scrape: 'sfx_hull_scrape',
   'ship:boostStart': 'sfx_engine_boost',
   'ship:boostStop': 'sfx_boost_whoosh',
+  // BREAK ROLL (FND-PLAY-BREAK-ROLL): the player's own roll whooshes (playAuthoredVerbCue
+  // gates it to the pilot's hull). A break refused on cooldown is only the RCS sputter drawn at
+  // the hull: no refusal tick, no "Action refused." caption each time a pilot double-taps strafe on cooldown.
+  'ship:breakRoll': 'sfx_tumble_whoosh',
+  'ship:breakDenied': SILENT('A refused break is the RCS sputter drawn at the hull; a pilot double-tapping strafe on cooldown hears and reads nothing.'),
   'ship:boostPreKick': SILENT('The pre-kick is the same boost voice winding up.'),
   boost: 'sfx_engine_boost',
 
@@ -221,12 +226,12 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   'tether:snagged': 'sfx_tether_twang',
   // Same twang family as a snag. The strain instrument owns nearBreak / loaded phase.
   'tether:rebound': 'sfx_tether_twang',
-  'tether:snagCleared': SILENT('A cleared snag is the reel moving again, which already has its voice.'),
+  'tether:snagCleared': 'sfx_rope_snag_clear',
   'tether:released': 'sfx_tether_twang',
   'tether:releaseRated': 'sfx_rope_release_snap',
-  'tether:strain': SILENT('Strain is the continuous rope voice, not a one-shot.'),
-  'tether:reel': SILENT('Reel is the continuous winch voice.'),
-  'tether:reelPump': SILENT('Reel pump is the same winch voice.'),
+  'tether:strain': 'sfx_tether_strain_creak',
+  'tether:reel': 'sfx_massline_reel_whine',
+  'tether:reelPump': 'sfx_rope_ratchet',
   'tether:nearBreak': 'sfx_tether_crack',
   'tether:whipImpact': 'sfx_hull_decompress',
   'tether:whipSnap': 'sfx_tether_crack',
@@ -426,7 +431,11 @@ export function combatVerbCueRow(verbId) {
   return row;
 }
 
-export function combatVerbRecipe(verbId) {
+export function combatVerbRecipe(verbId, payload) {
+  if (verbId === 'tether:cut') {
+    if (payload?.slackDrop) return 'sfx_rope_drop';
+    if (payload?.launchDv > 0) return 'sfx_rope_launch';
+  }
   const row = combatVerbCueRow(verbId);
   if (!row || row.recipe === 'SILENT') return '';
   return row.recipe || '';
@@ -461,6 +470,8 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'tether:rebound': 'audioSystem tether:rebound',
   'tether:released': 'tether:cut / tether:releaseRated',
   'tether:releaseRated': 'masslineInstrument release',
+  'tether:strain': 'masslineInstrument strain',
+  'tether:reel': 'masslineInstrument reel',
   'tether:nearBreak': 'masslineInstrument strain',
   'tether:latchDenied': 'minimalActionAudio',
   'tether:cutDenied': 'minimalActionAudio',
@@ -653,6 +664,12 @@ function playRankPick(host, total, ranked) {
 export function playAuthoredVerbCue(host, id, payload) {
   const row = combatVerbCueRow(id);
   if (!host || !row || row.recipe === 'SILENT' || !row.recipe) return null;
+  // Cutting, breaking or resetting a snagged line also closes its snag latch.
+  if (id === 'tether:snagCleared' && payload?.reason !== 'cleared') return null;
+  // The break roll's whoosh and refusal tick are the pilot's own helm feedback (the roll
+  // pose and RCS sputter carry NPC breaks visually); a distant rusher's roll must not whoosh.
+  if ((id === 'ship:breakRoll' || id === 'ship:breakDenied')
+    && (!payload || payload.shipId !== (host.state && host.state.playerId))) return null;
   if (id === 'run:primitiveRanked') {
     if (!Number.isInteger(payload?.total) || payload.total < 1) return null;
     return playRankPick(host, payload.total, true);
@@ -755,7 +772,9 @@ export function playAuthoredVerbCue(host, id, payload) {
   const played = host.play(recipe, {
     gain: row.shape === REFUSAL_SHAPE ? 0.62 : 0.55,
     refusalSource: row.shape === REFUSAL_SHAPE ? id : undefined,
-    captionOwned: row.shape === REFUSAL_SHAPE,
+    // The break roll borrows the tumble whoosh, whose stock caption speaks of a hull tumbling
+    // past. The pilot's own dodge is on screen, so it carries no caption.
+    captionOwned: row.shape === REFUSAL_SHAPE || id === 'ship:breakRoll',
     reason: payload && payload.reason,
     shape: row.shape || '',
     position: pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) ? pos : null,

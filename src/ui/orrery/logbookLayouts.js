@@ -15,7 +15,7 @@ export function injectLogbookLayouts(doc = globalThis.document) {
     box-sizing:border-box;
     color:var(--dp-ink);
     border:1px solid rgb(${BONE} / .3);
-    border-radius:10px;
+    border-radius:2px;
     background:var(--sf-face, rgb(8 11 16 / .8));
     box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5));
     pointer-events:auto; }
@@ -26,10 +26,10 @@ export function injectLogbookLayouts(doc = globalThis.document) {
   .orr-logbook-recap img { float:right; width:38%; aspect-ratio:16/9; object-fit:cover; margin:0 0 12px 20px; }
   .orr-logbook-recap .k-words { clear:both; margin-top:16px; }
   /* short / narrow frames: compress card chrome with the shared densify bands */
-  @media (max-height:820px) { .orr-logbook-recap { border-radius:8px; } }
-  @media (max-height:460px) { .orr-logbook-recap { border-radius:8px; } }
-  @media (max-height:400px) { .orr-logbook-recap { border-radius:6px; } }
-  @media (max-width:760px) { .orr-logbook-recap { border-radius:8px; } }
+  @media (max-height:820px) { .orr-logbook-recap { border-radius:2px; } }
+  @media (max-height:460px) { .orr-logbook-recap { border-radius:2px; } }
+  @media (max-height:400px) { .orr-logbook-recap { border-radius:2px; } }
+  @media (max-width:760px) { .orr-logbook-recap { border-radius:2px; } }
   @media(max-width:600px) { .orr-logbook-recap { top:8%; padding:18px; } .orr-logbook-recap img { float:none; width:100%; max-height:160px; margin:0 0 12px; } }
   `);
 }

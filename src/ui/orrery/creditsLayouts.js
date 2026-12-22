@@ -29,7 +29,7 @@ ${C} .orr-cr-sec:not(:has(> .of-credits-notice)) {
   /* the first alphas (.18/.025) vanished against the lit drift field — the Records Wall
      finding — so the card wears the house E0 face (bench 2026-11-15) */
   border:1px solid rgb(${BONE} / .3);
-  border-radius:10px;
+  border-radius:2px;
   background:var(--sf-face, rgb(8 11 16 / .8));
   box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5));
 }
@@ -56,7 +56,7 @@ ${C} .of-credits-notice {
   padding:clamp(12px, 1.4vh, 18px) clamp(14px, 1.4vw, 20px) !important;
   margin:0 0 clamp(14px, 2vh, 22px) !important;
   border:1px solid rgb(${BONE} / .3) !important;
-  border-radius:10px !important;
+  border-radius:2px !important;
   background:var(--sf-face, rgb(8 11 16 / .8)) !important;
   border-image:none !important;
   box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)) !important;
@@ -71,6 +71,9 @@ ${C} .of-credits-rows {
   background:transparent !important;
   padding:2px 0 !important;
 }
+/* a long face name and its long author share the line and wrap; neither runs under the other */
+${C} .of-credits-rows .k-row { grid-template-columns:minmax(0, 1.15fr) minmax(0, 1fr) !important; column-gap:20px !important; }
+${C} .of-credits-rows .k-row__num { white-space:normal !important; text-align:right !important; text-wrap:balance; min-width:0 !important; }
 ${C} .of-credits-rows .k-row::before {
   left:0 !important;
 }
@@ -90,13 +93,13 @@ ${C} .of-credits-rows .k-row::before {
 @media (max-height:820px) {
   ${C} .orr-cr-sec:not(:has(> .of-credits-notice)) {
     padding:10px 12px;
-    border-radius:8px;
+    border-radius:2px;
   }
   ${C} .orr-cr-sec + .orr-cr-sec { margin-top:18px; }
   ${C} .of-credits-notice {
     padding:10px 12px !important;
     margin:0 0 12px !important;
-    border-radius:8px !important;
+    border-radius:2px !important;
   }
 }
 /* ui-polish-440: a short wide window (901+ wide, 461-640 tall, e.g. 960x540). The foot row ran
@@ -110,13 +113,13 @@ ${C} .of-credits-rows .k-row::before {
 @media (max-height:460px) {
   ${C} .orr-cr-sec:not(:has(> .of-credits-notice)) {
     padding:8px 10px;
-    border-radius:6px;
+    border-radius:2px;
   }
   ${C} .orr-cr-sec + .orr-cr-sec { margin-top:12px; }
   ${C} .of-credits-notice {
     padding:8px 10px !important;
     margin:0 0 8px !important;
-    border-radius:6px !important;
+    border-radius:2px !important;
   }
 }
 `;

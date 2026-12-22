@@ -73,9 +73,34 @@ export function starterJobStepsDone(state, jobId) {
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
+/**
+ * FND-PLAY-ONE-OPENER: the first ticket is Kessler's 47-A sample leg for every
+ * hull. The hull-specific starter chain is the SECOND ticket: it posts only
+ * once 47-A is turned in (story beat 1, the beat-0 done flag, or the delivered
+ * flag missions stamps at turn-in). A pilot already holding starter work from
+ * an older build (a settled step or a live starterJob mission) is never
+ * stranded by the gate.
+ */
+export function openingTicketSettled(state) {
+  const story = state && state.story;
+  if (!story) return false;
+  const flags = story.flags || {};
+  return (story.beatIndex | 0) >= 1 || flags.beat_0_done === true
+    || flags.contract_47a_b0_delivered === true;
+}
+
+function starterChainAlreadyOpen(state, job) {
+  if (starterJobStepsDone(state, job.id) >= 1) return true;
+  const active = state && state.missions && state.missions.active;
+  return Array.isArray(active) && active.some((jobRow) => jobRow
+    && jobRow.source === 'starterJob' && jobRow.params?.starterJobId === job.id
+    && jobRow.status === 'active');
+}
+
 export function nextStarterStep(state, shipId) {
   const job = starterJobForShip(shipId);
   if (!job) return null;
+  if (!openingTicketSettled(state) && !starterChainAlreadyOpen(state, job)) return null;
   const step = job.steps[starterJobStepsDone(state, job.id)];
   return step ? { job, step } : null;
 }
@@ -229,5 +254,8 @@ export function firstBoardActive(state) {
   if (!ship) return false;
   const job = starterJobForShip(ship.defId);
   if (!job) return false;
+  // The board opens after Kessler's ticket is turned in (and after the
+  // career origins appear at the bar — careerOrigins gates on the same fact).
+  if (!openingTicketSettled(state) && starterJobStepsDone(state, job.id) < 1) return false;
   return starterJobStepsDone(state, job.id) < FIRST_BOARD_DONE_TICKETS;
 }

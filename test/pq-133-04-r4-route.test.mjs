@@ -169,7 +169,9 @@ test('the block ruleset is a bounded public ruleset on the ordinary launch route
   assert.ok(!isBlockRuleset('scored'));
   // fh2-feel-environment-gauntlet-fold-door: one course replaces two — 'scored' is no longer
   // a launchable ruleset, and a saved 'scored' loads as Swarm at the reader.
-  assert.deepEqual([...CRUCIBLE_RULESETS], [SWARM_RULESET, 'boss_circuit', 'block', 'trial_powered_conveyor']);
+  // FND-PLAY-BETWEEN-RUNS deleted the boss circuit: one Circuit, the Swarm journey.
+  assert.deepEqual([...CRUCIBLE_RULESETS], [SWARM_RULESET, 'block', 'trial_powered_conveyor']);
+  assert.equal(normalizeCrucibleRuleset('boss_circuit'), SWARM_RULESET);
   assert.equal(CRUCIBLE_DEFAULT_RULESET, SWARM_RULESET, 'the default the button plays is unchanged');
   assert.equal(normalizeCrucibleRuleset('block'), 'block');
   assert.equal(normalizeCrucibleRuleset('scored'), SWARM_RULESET);

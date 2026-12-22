@@ -26,7 +26,7 @@ import { SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_WIDE_ID, SWARM_RAN
 import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
-import { swarmDealLessonFrom } from '../data/swarmCourseCast.js';
+import { swarmDealLessonFrom, KILN_WAGERS } from '../data/swarmCourseCast.js';
 import { isSwarmBossWave, isSwarmDraftWave, isSwarmRefitWave } from '../data/swarmMode.js';
 import { getPromptDeck } from './promptDeck.js';
 import { swarmChampionPreviewLine } from '../data/swarmJuice.js';
@@ -35,6 +35,8 @@ import { cue, stack, row, grid } from './kit/index.js';
 import { onUiFrame } from './uiFrameClock.js';
 import { pilotCardArtSvg } from './pilotCardArt.js';
 import { PILOT_CARDS_CSS, PILOT_CARDS_STYLE_ID } from './pilotCardsCss.js';
+import { injectPilotCardsHang, sendHandAway } from './pilotCardsHang.js';
+import { pilotCardInk, pilotCardPosterUrl } from './pilotCardPosters.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { POWER_STRIP, powerKeyLabel } from './powerRail.js';
 import { getPromptDevice, getGamepadGlyphSet, getGamepadPromptRevision } from './bindings.js';
@@ -47,6 +49,23 @@ export const PILOT_CARD_INTENT = 'run:pilotCardRequested';
 export const PILOT_REROLL_INTENT = 'run:pilotRerollRequested';
 /** The breath is over (a card taken to the last pick, or Later): the run may start the next round. */
 export const PILOT_BREATH_END_INTENT = 'run:breathEndRequested';
+/** Kiln's side bet, answered here in the breath: the run owner holds the offer, this screen asks. */
+export const KILN_BET_INTENT = 'swarm:eventVerdict';
+const KILN_BET_LINE = Object.freeze({
+  clean: 'No hull hits next round. Double Scrap.',
+  chain: 'Chain 10 kills next round. Double Scrap.',
+  sigil: 'Boss locked till dead. Double Scrap.',
+});
+/** The breath's one bet line for a live offer ({ id, forWave }), or '' when there is none.
+ * Kiln's lines run eight words or fewer and never explain a mechanic (build_map, The voice). */
+export function kilnBreathLine(offer) {
+  if (!offer || !KILN_WAGERS.some(row => row.id === offer.id) || !KILN_BET_LINE[offer.id]) return '';
+  return KILN_BET_LINE[offer.id];
+}
+/** The live Kiln offer on a run in its breath draft, or null (shared by the armory strip). */
+export function kilnOfferOfRun(run) {
+  return run?.phase === 'draft' ? run.telemetry?.kilnOffer || null : null;
+}
 /** How long an intent may go unanswered before the card says it did not register. */
 const PENDING_GIVE_UP_MS = 1500;
 const PICK_CONFIRM_MS = 300;
@@ -389,6 +408,13 @@ export const HELD_RANKS_CSS = `
 /* Direct kit-stack children shrink below content by default; on the break screen these
    two lines keep their natural height and the hand (the one scroll region) gives way. */
 .pc > .pc__champion-preview, .pc > .sf-held-ranks { flex:none; }
+/* Kiln's one bet for the next round (FX-R-GAP-BETWEEN-ROUND-PLATE): her line, then one key to
+   take it and one to pass. A side line under the hand, never a second card row. */
+.pc__kiln { flex:none; display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
+  gap:8px 12px; max-width:920px; padding:0 16px; }
+.pc__kiln[hidden] { display:none !important; }
+.pc__kiln-line { font-size:14px; font-weight:600; letter-spacing:.02em; line-height:1.35;
+  color:var(--dp-ink-1, #f2f0ea); margin-right:4px; }
 `;
 
 export function injectHeldRanksCss(doc) {
@@ -506,6 +532,19 @@ export function injectPilotCardsCss(doc) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
   try { injectOrrery(doc); } catch (_) { /* shim documents stay safe */ }
   ensureStyle(doc, PILOT_CARDS_STYLE_ID, PILOT_CARDS_CSS);
+  injectPilotCardsHang(doc);
+}
+
+/** The card's printed poster. The measured diagram stands in for a print that will not load. */
+function hangPoster(doc, art, face) {
+  const src = pilotCardPosterUrl(face);
+  if (!src) { art.innerHTML = pilotCardArtSvg(face); return; }
+  const print = make(doc, 'img', 'pc__poster');
+  print.alt = '';
+  print.draggable = false;
+  print.addEventListener('error', () => { art.innerHTML = pilotCardArtSvg(face); }, { once: true });
+  print.src = src;
+  art.appendChild(print);
 }
 
 function make(doc, tag, className, text) {
@@ -552,6 +591,24 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   const championPreview = make(doc, 'p', 'pc__champion-preview');
   championPreview.dataset.championPreview = 'line';
   paintChampionPreviewLine(championPreview, state.run);
+  // Kiln's one bet for the next round, on its own line in the breath (no clock ran on it).
+  const kilnStrip = make(doc, 'div', 'pc__kiln');
+  kilnStrip.dataset.kilnBet = 'strip';
+  kilnStrip.hidden = true;
+  const kilnLine = make(doc, 'span', 'pc__kiln-line', '');
+  kilnLine.dataset.kilnBet = 'line';
+  const kilnTake = make(doc, 'button', 'pc__key2');
+  kilnTake.type = 'button';
+  kilnTake.dataset.action = 'kiln-take';
+  kilnTake.dataset.kilnBet = 'take';
+  const kilnTakeKey = make(doc, 'kbd', '');
+  kilnTake.append(kilnTakeKey, make(doc, 'span', '', 'Take the bet'));
+  const kilnPass = make(doc, 'button', 'pc__key2');
+  kilnPass.type = 'button';
+  kilnPass.dataset.action = 'kiln-pass';
+  kilnPass.dataset.kilnBet = 'pass';
+  kilnPass.append(make(doc, 'span', '', 'Pass'));
+  kilnStrip.append(kilnLine, kilnTake, kilnPass);
   const status = make(doc, 'p', 'pc__status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
@@ -574,7 +631,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   const firstSwarmBreak = run?.ruleset === 'swarm' && run.phase === 'draft' && run.wave === 1;
   bar.append(reroll, purse);
   if (!firstSwarmBreak) bar.appendChild(later);
-  root.append(head, hand, heldStrip, championPreview, status, bar);
+  root.append(head, hand, heldStrip, championPreview, kilnStrip, status, bar);
   if (host && typeof host.appendChild === 'function') host.appendChild(root);
 
   let lastDevice, lastPadRevision;
@@ -586,6 +643,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   let pending = null;       // { at, kind, index }
   let closed = false;
   let generation = 0;
+  let kilnAnsweredFor = null; // forWave this view already answered, so the strip hides at once
+  let kilnSig = '';           // the offer the strip last painted (tick's dirty check)
 
   function emit(event, payload) {
     if (bus && typeof bus.emit === 'function') bus.emit(event, payload);
@@ -607,6 +666,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     card.dataset.branch = face.kind === 'evolution' ? 'evolution' : face.branches[0].id;
     card.style.setProperty('--pc', face.color);
     if (face.color2) card.style.setProperty('--pc2', face.color2);
+    const ink = pilotCardInk(face);
+    if (ink) card.style.setProperty('--pc-flood', ink);
     const keys = cardKeys[index] = { take: make(doc, 'span', 'pc__key') };
 
     const top = make(doc, 'span', 'pc__top');
@@ -655,7 +716,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
 
     const art = make(doc, 'span', 'pc__art');
     art.setAttribute('aria-hidden', 'true');
-    art.innerHTML = pilotCardArtSvg(face);
+    hangPoster(doc, art, face);
 
     const body = make(doc, 'span', 'pc__body');
     const name = make(doc, 'strong', 'pc__name', face.name);
@@ -714,6 +775,38 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     }
   }
 
+  function kilnOfferOf() {
+    const r = state.run;
+    return r?.phase === 'draft' ? r.telemetry?.kilnOffer || null : null;
+  }
+
+  function paintKilnBet() {
+    const offer = kilnOfferOf();
+    const sig = offer ? `${offer.id}:${offer.forWave}` : '';
+    const show = !!offer && offer.forWave !== kilnAnsweredFor && !!kilnBreathLine(offer);
+    kilnStrip.hidden = !show;
+    if (show && sig !== kilnSig) kilnLine.textContent = kilnBreathLine(offer);
+    if (show) kilnTakeKey.textContent = getPromptDevice() === 'touch' ? 'TAP'
+      : getPromptDevice() === 'gamepad' ? gamepadGlyphForName('accept', getGamepadGlyphSet()) : 'B';
+    kilnSig = sig;
+    return show;
+  }
+
+  /** Answer Kiln's bet from the breath (button, tap, B key, or the pad focus layer on the buttons). */
+  function takeKilnBet(choice) {
+    if (closed) return false;
+    const offer = kilnOfferOf();
+    if (!offer || offer.forWave === kilnAnsweredFor) return false;
+    const pick = choice === 'pass' ? 'pass' : offer.id;
+    kilnAnsweredFor = offer.forWave;
+    emit(KILN_BET_INTENT, { eventId: 'kiln', wave: offer.forWave, runToken: run?.retireToken, choice: pick });
+    paintKilnBet();
+    return true;
+  }
+
+  kilnTake.addEventListener('click', () => { takeKilnBet(); });
+  kilnPass.addEventListener('click', () => { takeKilnBet('pass'); });
+
   function render(nowMs = now()) {
     if (closed) return false;
     const accepted = pending?.kind === 'card' && state.run?.pilot?.banked < current.banked;
@@ -733,6 +826,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     }
     const next = readPilotHand(state, current);
     if (!next) {
+      // The hand is finished. Kiln's bet never keeps the screen up: ignoring it is the default.
       close('done');
       return false;
     }
@@ -748,7 +842,10 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         : host?.dataset?.screen !== PILOT_CARDS_SCREEN_ID;
       const pick = pending?.index ?? Math.max(0, column);
       generation += 1;
+      const leaving = pending ? cards : [];
+      const seats = leaving.map((card) => card.getBoundingClientRect?.());
       hand.replaceChildren();
+      sendHandAway(root, leaving, seats, doc);
       cardTakes = [];
       cardKeys.length = 0;
       nextPips = [];
@@ -796,6 +893,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     purse.className = 'pc__purse';
     paintHeldRanksStrip(heldStrip, state.run);
     paintChampionPreviewLine(championPreview, state.run);
+    paintKilnBet();
     return true;
   }
 
@@ -878,7 +976,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (closed || !ev || ev.altKey || ev.ctrlKey || ev.metaKey) return false;
     const k = ev.key;
     // Never let key repeat choose from the next hand after the confirmation finishes.
-    if (ev.repeat && ['1', '2', '3', 'r', 'R', 'Enter', ' '].includes(k)) {
+    if (ev.repeat && ['1', '2', '3', 'r', 'R', 'b', 'B', 'Enter', ' '].includes(k)) {
       ev.preventDefault?.();
       return true;
     }
@@ -888,6 +986,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       return true; // a digit with no card is still this screen's, never flight's ordnance key
     }
     if (k === 'r' || k === 'R') { doReroll(); return true; }
+    if ((k === 'b' || k === 'B') && kilnOfferOf()) { takeKilnBet(); return true; }
     if (k === 'Escape') { dismiss('later'); return true; }
     return false;
   }
@@ -900,9 +999,12 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     const run = state.run;
     const pilot = run?.pilot;
     const offer = pilot?.offer;
+    const kilnNow = kilnOfferOf();
+    const kilnNowSig = kilnNow ? `${kilnNow.id}:${kilnNow.forWave}` : '';
     if (!pending && current && current.banked === pilot?.banked && current.level === run.level
       && current.credits === run.credits && current.rerolls === (offer?.rerolls || 0)
       && offer?.cards?.length === current.ids.length && current.ids.every((id, i) => offer.cards[i] === id)
+      && kilnNowSig === kilnSig
       && getPromptDevice() === lastDevice && getGamepadPromptRevision() === lastPadRevision) return true;
     if (!render(nowMs)) return false;
     if (pending && nowMs - pending.at > PENDING_GIVE_UP_MS) {
@@ -931,11 +1033,11 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
 
   render();
   return {
-    root, render, tick, choose, reroll: doReroll, dismiss, key, destroy, focusIndex,
+    root, render, tick, choose, reroll: doReroll, dismiss, key, destroy, focusIndex, takeKilnBet,
     get cards() { return cards; },
     get hand() { return current; },
     get closed() { return closed; },
-    elements: { kicker, title, sub, hand, heldStrip, championPreview, status, reroll, rerollPrice, purse, later },
+    elements: { kicker, title, sub, hand, heldStrip, championPreview, kilnStrip, kilnLine, kilnTake, kilnPass, status, reroll, rerollPrice, purse, later },
   };
 }
 

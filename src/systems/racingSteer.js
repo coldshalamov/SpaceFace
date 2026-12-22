@@ -92,6 +92,8 @@ export function activeAuthoredRace(state) {
 export function resolveSteeringView(state, opts = {}) {
   if ((opts && (opts.photo || opts.death)) || state?.render?.photoMode?.active) return 'overhead';
   if (activeSteerLock(state)) return 'racing';
+  // The zoom stop is a flight-local choice. Only the view key and Settings change the profile.
+  if (state?.camera?.zoomView) return state.camera.zoomView;
   const pref = preferredSteeringView(state && state.settings);
   if (pref === 'racing') return 'racing';
   const race = pref === 'auto' ? activeRaceMission(state) : null;

@@ -1750,12 +1750,15 @@ async function rehydrateManifest(manifest) {
       if (!donorRecord || !donorRecord.array) continue;
       record.array = donorRecord.array;
     }
-    // Version bumps force WebGLAttributes.update on the next bind so live records re-upload the
-    // refilled bytes; records that died re-create on the same real arrays either way.
+    // The donor's bytes are identical to the released ones (fingerprint-matched above,
+    // from the hash-verified immutable package), so the record version must NOT move:
+    // a live full-size GPU cache then stays current through a re-detach, and the next
+    // bind re-uses it instead of updating from the re-emptied array — which three
+    // refuses as a buffer resize. Empty allocations were already dropped by the
+    // invalidate loop above; died records re-create on the restored arrays either way.
     for (const { record, onUpload } of entry.releasedRecords) {
       if (record.onUploadCallback === onReleasedBufferUpload) record.onUpload(onUpload);
       releasedBuffers.delete(record);
-      record.version += 1;
     }
     // The old stamp describes pre-refill attribute versions. A stamped-skip admission must
     // not retire these new bytes before their first upload, nor certify an older GL context.

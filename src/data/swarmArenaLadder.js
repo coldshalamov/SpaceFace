@@ -48,16 +48,23 @@ import { ROCK_BODIES } from './rockSubstances.js';
 
 export const SWARM_ARENA_LADDER_SCHEMA = 1;
 
-// The bay stays the same size. Three views out of the south doors cycle
-// separately from the mass ladder, so revisiting a round restores its light.
+// The bay stays the same size. The view past the far wall follows the shift:
+// three day views cycle, a boss round opens onto the pour, and the late rounds
+// 21 to 29 work the night shift.
 const FOUNDRY_BACKDROPS = Object.freeze([
   Object.freeze({ id: 'gantries', horizon: 0x71889a, works: 0x78899c, rim: 0x264662, crane: false }),
   Object.freeze({ id: 'second-forge', horizon: 0xba5024, works: 0xffb351, rim: 0x71360f, crane: false }),
   Object.freeze({ id: 'ladle-crane', horizon: 0xf98238, works: 0x87311f, rim: 0x682218, crane: true }),
+  Object.freeze({ id: 'pour', horizon: 0xffd08a, works: 0x4a1c10, rim: 0x8a4a14, crane: true }),
+  Object.freeze({ id: 'night-shift', horizon: 0x1d2c4a, works: 0x3a4e6e, rim: 0x14233a, crane: false }),
 ]);
 
 export function foundryBackdropForRound(wave) {
-  return FOUNDRY_BACKDROPS[Math.max(0, (wave | 0) - 1) % FOUNDRY_BACKDROPS.length];
+  const w = Math.max(1, wave | 0);
+  const byId = id => FOUNDRY_BACKDROPS.find(v => v.id === id);
+  if (w % 5 === 0) return byId('pour');
+  if (w >= 21 && w <= 29) return byId(w % 2 ? 'night-shift' : 'ladle-crane');
+  return FOUNDRY_BACKDROPS[(w - 1) % 3];
 }
 
 /**

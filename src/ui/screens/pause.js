@@ -26,6 +26,7 @@ import { latestPlayerImpactFromTrace, pauseImpactCause } from '../../combat/pres
 import { createHeldRanksStrip, heldRanksLine, paintHeldRanksStrip } from '../pilotCards.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
+import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
 import {
   PHOTO_EXPOSURE_DEFAULT,
   PHOTO_EXPOSURE_MAX,
@@ -1220,6 +1221,7 @@ export const pauseScreen = {
     stage.appendChild(list);
     column.appendChild(stage);
     injectPauseLayouts();
+    injectFrontDoorLayouts();
     rootEl.classList.add('orr-pause');
     rootEl.dataset.pauseMode = inRun ? 'swarm' : 'adventure';
 

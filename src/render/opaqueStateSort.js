@@ -78,6 +78,11 @@ function byState(a, b) {
 // Module-level because the renderer creates the sorter; the host reads the shared object.
 // `passes` tags the same counts by the active render target (canvas, world colour, depth, shadow),
 // so shadow/depth/colour passes are not collapsed into one undifferentiated sum.
+//
+// The two switch totals are the exception: every build keeps them, because the session proof a
+// packaged game writes is scored on them. Running sums; readers take a difference across a frame.
+export const opaqueSwitchCounts = { programs: 0, materials: 0 };
+
 export const opaqueSortStats = SF_DEV ? {
   sorts: 0,
   draws: 0,
@@ -245,11 +250,13 @@ export function createOpaqueStateSort(renderer) {
     }
     sortRange(list, start, n);
     // Three's properties.get can create a binding, even at a barrier. Keep
-    // resolution and ordering identical, omitting only the diagnostic walk.
-    if (!SF_DEV) return;
+    // resolution and ordering identical. This walk runs in every build and reads
+    // only program keys and material ids; the rest of it is developer diagnosis.
     let switches = 0, materialSwitches = 0, prevProgram = 0, prevMaterialId = null;
-    seenLitMaterials.clear();
-    seenEffectMaterials.clear();
+    if (SF_DEV) {
+      seenLitMaterials.clear();
+      seenEffectMaterials.clear();
+    }
     for (let i = 0; i < n; i++) {
       const item = list[i];
       const program = item.__sfProgramKey;
@@ -259,11 +266,14 @@ export function createOpaqueStateSort(renderer) {
       const materialId = material ? material.id : null;
       if (i > 0 && materialId !== prevMaterialId) materialSwitches++;
       prevMaterialId = materialId;
-      if (material) {
+      if (SF_DEV && material) {
         if (isLitWorldMaterial(material)) seenLitMaterials.add(materialId);
         else seenEffectMaterials.add(materialId);
       }
     }
+    opaqueSwitchCounts.programs += switches;
+    opaqueSwitchCounts.materials += materialSwitches;
+    if (!SF_DEV) return;
     const litMaterials = seenLitMaterials.size;
     const effectMaterials = seenEffectMaterials.size;
     const target = readRenderTarget ? readRenderTarget.call(renderer) : null;

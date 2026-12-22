@@ -366,7 +366,7 @@ const CSS = `
    text in em against the 15px root (.62em = 9.3px), which check:type-floor cannot see. */
 #sf-automation { width: min(94vw, 1100px); height: min(88vh, 860px); display: flex; flex-direction: column;
   background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 96%, #0d1527) 0%, color-mix(in srgb, var(--panel) 92%, #050a14) 100%);
-  border: 1px solid var(--panel-edge); border-radius: 6px;
+  border: 1px solid var(--panel-edge); border-radius: 2px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 24px 64px rgba(0, 0, 0, 0.75);
   backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
   overflow: hidden; pointer-events: auto;
@@ -393,7 +393,7 @@ const CSS = `
 #sf-automation .au-capfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
   background: linear-gradient(90deg, #38bdf8 0%, var(--accent) 100%); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 50%, transparent); transition: width .18s ease; }
 #sf-automation .au-captxt { font-family: var(--sf-data-face); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--ink-dim); white-space: nowrap; }
-#sf-automation .au-tabs { display: flex; gap: 6px; flex-wrap: wrap; background: rgba(0, 0, 0, 0.25); padding: 4px; border-radius: 6px; border: 1px solid var(--panel-edge); width: fit-content; }
+#sf-automation .au-tabs { display: flex; gap: 6px; flex-wrap: wrap; background: rgba(0, 0, 0, 0.25); padding: 4px; border-radius: 2px; border: 1px solid var(--panel-edge); width: fit-content; }
 #sf-automation .au-tab { padding: 6px 16px; font-family: var(--sf-body-face); font-weight: 600; font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
   color: var(--ink-dim); background: transparent; border: 1px solid transparent; border-radius: 4px; box-shadow: none; cursor: pointer; transition: all .15s ease; }
 #sf-automation .au-tab:hover { color: var(--ink); background: rgba(255, 255, 255, 0.05); }
@@ -403,7 +403,7 @@ const CSS = `
 #sf-automation .au-command { display: grid; grid-template-columns: minmax(240px, 1.08fr) minmax(0, 1.92fr);
   gap: 14px; align-items: stretch; }
 #sf-automation .au-next, #sf-automation .au-summary {
-  border: 1px solid var(--panel-edge); border-radius: 6px; background: color-mix(in srgb, var(--panel-2) 55%, transparent);
+  border: 1px solid var(--panel-edge); border-radius: 2px; background: color-mix(in srgb, var(--panel-2) 55%, transparent);
   padding: 16px 18px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04); }
 #sf-automation .au-next { display: flex; flex-direction: column; gap: 8px; border-left: 2px solid var(--accent); }
 #sf-automation .au-kicker { font-family: var(--sf-body-face); font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
@@ -434,7 +434,7 @@ html body #screens #sf-automation.au-orrery .au-industry-rows li { color: rgb(va
 #sf-automation .au-section-h { font-family: var(--sf-body-face); font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
   color: var(--ink-dim); border-bottom: 1px solid var(--panel-edge); padding-bottom: 8px; margin-bottom: 2px; }
 #sf-automation .au-card { display: flex; align-items: center; gap: 16px; padding: 14px 16px;
-  background: color-mix(in srgb, var(--panel-2) 55%, transparent); border: 1px solid var(--panel-edge); border-radius: 6px;
+  background: color-mix(in srgb, var(--panel-2) 55%, transparent); border: 1px solid var(--panel-edge); border-radius: 2px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03); transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
 #sf-automation .au-card:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--panel-edge)); background: color-mix(in srgb, var(--panel-2) 70%, transparent); box-shadow: 0 4px 16px rgba(0,0,0,0.25); }
 #sf-automation .au-card .nm { font-size: 15px; font-weight: 600; color: var(--ink); }
@@ -556,7 +556,7 @@ html body #screens #sf-automation.au-orrery {
   --au-ice: 223 238 255;
   /* ui-polish-460: a 1px bone hairline at 10px radius frames the glass like the menus' other cards;
      the four loose corner brackets it wore are gone. */
-  border: 1px solid rgb(var(--au-bone) / .22); border-radius: 10px;
+  border: 1px solid rgb(var(--au-bone) / .22); border-radius: 2px;
   background: linear-gradient(180deg, rgb(10 13 18 / .94) 0%, rgb(6 8 12 / .94) 100%);
   box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
   position: relative;
@@ -983,14 +983,14 @@ html body #screens #sf-automation.au-orrery .au-program {
    with the tick dropped, and the empty notice is a dashed well — the same card language as the
    Records Wall and Help keycaps. Spacing and the one-line rung layout are unchanged. */
 html body #screens #sf-automation.au-orrery .au-shop {
-  border: 1px solid rgb(var(--au-bone) / .16); border-radius: 8px;
+  border: 1px solid rgb(var(--au-bone) / .16); border-radius: 2px;
   background: rgb(var(--au-bone) / .025); padding: 6px 14px; margin-top: 4px; }
 html body #screens #sf-automation.au-orrery .au-shop:hover,
 html body #screens #sf-automation.au-orrery .au-shop:focus-within {
   border: 1px solid rgb(var(--au-bone) / .34); background: rgb(var(--au-bone) / .05); }
 html body #screens #sf-automation.au-orrery .au-shop::before { display: none; }
 html body #screens #sf-automation.au-orrery .au-empty {
-  border: 1px dashed rgb(var(--au-bone) / .22); border-radius: 8px;
+  border: 1px dashed rgb(var(--au-bone) / .22); border-radius: 2px;
   background: rgb(var(--au-bone) / .02); padding: 6px 14px; margin-top: 4px; }
 html body #screens #sf-automation.au-orrery .au-empty::before { display: none; }
 /* polish289: the four summary readings (ASSETS / NET FLOW / CAP LOAD / LIFETIME) floated as loose
@@ -1001,7 +1001,7 @@ html body #screens #sf-automation.au-orrery .au-empty::before { display: none; }
    windows only; the touch sheet (data-sf-mobile) keeps its own stack. */
 ${AU_NARROW} .au-summary {
   align-self: start; gap: 0; column-gap: 0; padding: 0; overflow: hidden;
-  border: 1px solid rgb(var(--au-bone) / .16); border-radius: 8px; background: rgb(var(--au-bone) / .025); }
+  border: 1px solid rgb(var(--au-bone) / .16); border-radius: 2px; background: rgb(var(--au-bone) / .025); }
 ${AU_NARROW} .au-summary > .au-metric,
 ${AU_NARROW} .au-summary > .au-metric:hover {
   padding: 9px 14px 10px; background: none;
@@ -1059,18 +1059,18 @@ ${AU_FLAT} .au-summary > .au-metric, ${AU_FLAT} .au-summary > .au-metric:hover {
 ${AU_FLAT_D} .au-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 6px; width: auto; }
 ${AU_FLAT_D} .au-tabs::before { content: none; display: none; }
 ${AU_FLAT_D} .au-tab, ${AU_FLAT_D} .au-tab:nth-child(2), ${AU_FLAT_D} .au-tab:nth-child(3) {
-  margin-top: 0; padding: 5px 12px; border: 1px solid rgb(255 255 255 / .13); border-radius: 6px; background: #1a1a1d; color: #f2f0ea; text-decoration: none; }
+  margin-top: 0; padding: 5px 12px; border: 1px solid rgb(255 255 255 / .13); border-radius: 2px; background: #1a1a1d; color: #f2f0ea; text-decoration: none; }
 ${AU_FLAT_D} .au-tab:hover { background: #26262a; color: #f2f0ea; }
 ${AU_FLAT_D} .au-tab.active { background: rgb(242 185 80 / .14); border-color: #f2b950; color: #ffd98c; }
 ${AU_FLAT_D} .au-tab::before, ${AU_FLAT_D} .au-tab::after { content: none !important; display: none !important; }
-${AU_FLAT_D} .au-close { text-decoration: none; padding: 5px 12px; border: 1px solid rgb(255 255 255 / .13); border-radius: 6px; background: #1a1a1d; color: #f2f0ea; }
+${AU_FLAT_D} .au-close { text-decoration: none; padding: 5px 12px; border: 1px solid rgb(255 255 255 / .13); border-radius: 2px; background: #1a1a1d; color: #f2f0ea; }
 ${AU_FLAT_D} .au-close:hover { background: #26262a; color: #f2f0ea; }
 /* every verb in a rung is a dark key; the board's one verb is the flat gold key */
-${AU_FLAT_D} .au-card button { min-height: 30px; padding: 4px 12px; border: 1px solid rgb(255 255 255 / .13); border-radius: 6px; background: #1a1a1d; color: #f2f0ea;
+${AU_FLAT_D} .au-card button { min-height: 30px; padding: 4px 12px; border: 1px solid rgb(255 255 255 / .13); border-radius: 2px; background: #1a1a1d; color: #f2f0ea;
   text-decoration: none; font-size: 13px; }
 ${AU_FLAT_D} .au-card button:hover:not(:disabled) { background: #26262a; color: #f2f0ea; text-decoration: none; }
 ${AU_FLAT_D} .au-card button:disabled { border-color: rgb(255 255 255 / .08); background: #1a1a1d; color: rgb(242 240 234 / .64); text-decoration: none; }
-${AU_FLAT_D} .au-cta { clip-path: none; border: 1px solid #f2b950; border-radius: 8px; background: #f2b950; color: #141414; box-shadow: none; filter: none; translate: none;
+${AU_FLAT_D} .au-cta { clip-path: none; border: 1px solid #f2b950; border-radius: 2px; background: #f2b950; color: #141414; box-shadow: none; filter: none; translate: none;
   font-size: 15px; font-weight: 700; padding: 8px 18px; }
 ${AU_FLAT_D} .au-cta:hover, ${AU_FLAT_D} .au-cta:active { background: #ffcf5c; border-color: #ffcf5c; box-shadow: none; filter: none; translate: none; }
 `;

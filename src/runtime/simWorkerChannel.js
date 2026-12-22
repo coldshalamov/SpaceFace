@@ -809,6 +809,14 @@ export class SimWorkerHost {
   #published = null;
   get publishedSession() { return this.#published; }
 
+  // The clause that last refused a bound attempt's hand-over (see bindRun's
+  // ready()), kept for that attempt's generation so its failure can name it.
+  #launchRefusal = null;
+  launchRefusal(token) {
+    const refusal = this.#launchRefusal;
+    return refusal && token && refusal.generation === token.generation ? refusal : null;
+  }
+
   // The facade changes reader and journal together with the channel.
   bindRun(guard, token, { channel = this.current, kind, source, state, bus,
     readWorld, candidate = null }) {
@@ -861,24 +869,45 @@ export class SimWorkerHost {
         else { try { channel.terminate(); } catch { /* already gone */ } }
       },
       ready: () => {
+        // Every refusal records its clause for this generation (launchRefusal);
+        // the verdict itself is unchanged.
+        const refuse = (clause, detail = null) => {
+          this.#launchRefusal = Object.freeze({ generation, kind, clause, detail });
+          return false;
+        };
         const world = readWorld();
         const lane = candidate?.lane ?? this.#lane;
-        if (!channel.readyReceived || !world?.roster || !current() || !channel.acceptsNative(world.roster)
-            || lane?.runner.runPrefixReady(world.roster) !== true) return false;
+        if (!channel.readyReceived) return refuse('worker-not-ready');
+        if (!world?.roster) return refuse('roster-missing');
+        if (!current()) return refuse('attempt-retired');
+        if (!channel.acceptsNative(world.roster)) return refuse('roster-foreign');
+        if (lane?.runner.runPrefixReady(world.roster) !== true) return refuse('run-prefix');
         const { playerId, playerGeneration, sectorId } = world.roster;
         const pilot = (projection?.model.entities ?? state.entities).get(playerId);
         if (!pilot || pilot.alive === false || pilot.id !== playerId
             || !Number.isSafeInteger(playerGeneration) || pilot.occupantGeneration !== playerGeneration
-            || !sectorId || !world.session?.preparedForRun(generation, sectorId, state.contextRestoreSeq)) return false;
-        if (lane.runner.isClosed()) return false;
+            || !sectorId) {
+          return refuse('pilot', { playerId, playerGeneration, sectorId: sectorId ?? null, present: !!pilot,
+            alive: !!pilot && pilot.alive !== false, occupantGeneration: pilot?.occupantGeneration ?? null });
+        }
+        const session = world.session;
+        if (!session?.preparedForRun(generation, sectorId, state.contextRestoreSeq)) {
+          return refuse('picture', typeof session?.preparedForRunRefusal === 'function'
+            ? session.preparedForRunRefusal(generation, sectorId, state.contextRestoreSeq)
+            : { reason: 'session-missing' });
+        }
+        if (lane.runner.isClosed()) return refuse('runner-closed');
         const domains = projection?.model.domains;
         if (domains ? domains.get('playerId') !== playerId || domains.get('world')?.currentSectorId !== sectorId
-          : state.playerId !== playerId || state.world?.currentSectorId !== sectorId) return false;
-        if (kind === 'new-game' && world.roster.launchGeneration !== generation && !world.preparedRetry) return false;
+          : state.playerId !== playerId || state.world?.currentSectorId !== sectorId) return refuse('world-mismatch');
+        if (kind === 'new-game' && world.roster.launchGeneration !== generation && !world.preparedRetry) {
+          return refuse('launch-generation', { launchGeneration: world.roster.launchGeneration ?? null });
+        }
         if (kind === 'continue' && ((source !== 'latest' && source !== world.slot) || !world.loaded || world.loaded.slot !== world.slot
             || world.loaded.continueAdmission !== generation || !channel.acceptsNative(world.loaded)
             || world.roster.admission !== generation || !channel.acceptsNative(world.roster)
-            || world.roster.tick !== world.tick)) return false;
+            || world.roster.tick !== world.tick)) return refuse('continue-receipt');
+        this.#launchRefusal = null;
         admitted = world;
         return true;
       },

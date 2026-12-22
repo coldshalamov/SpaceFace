@@ -28,6 +28,29 @@ export function requireLaunchPublication(state, token, result) {
   }
 }
 
+function refusalDetailText(detail) {
+  if (detail == null) return '';
+  try { return ` ${JSON.stringify(detail).slice(0, 600)}`; } catch { return ''; }
+}
+
+// A current launch whose bound attempt refused hand-over at commit. The refusal
+// (SimWorkerHost.launchRefusal) names the clause; only a pilot or world clause
+// is a missing pilot. An unprepared opening picture is a materials failure.
+export function launchHandOverError(refusal) {
+  const clause = typeof refusal?.clause === 'string' ? refusal.clause : null;
+  const detail = refusalDetailText(refusal?.detail);
+  if (clause === 'picture') {
+    return new GameStartReadinessError('GPU_RESIDENCY_UNAVAILABLE', 'first-picture',
+      `The opening picture was not prepared for this launch at hand-over (picture:${refusal.detail?.reason ?? 'unknown'}).${detail}`);
+  }
+  if (clause === null || clause === 'pilot' || clause === 'world-mismatch' || clause === 'launch-generation') {
+    return new GameStartReadinessError('LAUNCH_PILOT_MISSING', 'first-picture',
+      `The opening flight no longer matches its prepared picture${clause ? ` (${clause})` : ''}.${detail}`);
+  }
+  return new GameStartReadinessError('LAUNCH_WORKER_UNSETTLED', 'first-picture',
+    `The simulation was not ready to hand over the opening flight (${clause}).${detail}`);
+}
+
 export async function runNewGameStartTransition(options = {}) {
   const {
     guard,
@@ -221,12 +244,14 @@ export function describeGameStartFailure(error) {
   }
   const causes = [];
   const seen = new Set();
+  let bytes = null;
   for (let cause = error; cause != null && causes.length < 4 && !seen.has(cause); cause = cause?.cause) {
     seen.add(cause);
+    if (bytes == null && cause?.bytes && typeof cause.bytes === 'object') bytes = cause.bytes;
     const message = String(cause?.message || cause).slice(0, 2000);
     if (!causes.includes(message)) causes.push(message);
   }
-  return { code, stage, retryable, text, error: causes[0] || text, causes };
+  return { code, stage, retryable, text, error: causes[0] || text, causes, bytes };
 }
 
 function requireTransitionDependencies({ guard, prepareRun, waitForLibrary, waitForVisuals, enterFlight }) {

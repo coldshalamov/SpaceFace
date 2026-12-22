@@ -238,6 +238,11 @@ test('F with only distant bodies leaves the line empty and briefly answers at th
   const draw = () => hud._updateAcquisitionPreview(dom, h.state, h.p, () => ({ x: 200, y: 400, onScreen: true }));
   draw();
   assert.match(dom.previewEl.textContent, /^Out of reach · .+ 450 m · rope 390 m$/);
+  globalThis.document = { body: { getAttribute: (name) => (name === 'data-hud-attention' ? 'fight' : null) }, createElement: () => el() };
+  try { draw(); } finally { delete globalThis.document; }
+  assert.match(dom.previewEl.textContent, /^Out of reach · .+$/, 'the denial still names its target in a fight');
+  assert.doesNotMatch(dom.previewEl.textContent, /450 m|rope 390 m/, 'no denial distances in a fight');
+  draw();
   assert.ok(Math.abs(h.state.masslineDenial.untilSimTime - h.state.simTime + SIM_DT - 1.2) < 1e-6);
   assert.equal(dom.previewEl.style.display, 'block');
   assert.equal(dom.previewMark.style.display, 'none');

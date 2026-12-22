@@ -5,7 +5,7 @@ import { SHIPS } from '../../data/ships.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { MODULES } from '../../data/modules.js';
 import { catalogBlurbFor } from '../../data/swarmCatalog.js';
-import { swarmStakeFor, swarmStakePressure, swarmStakeYield } from '../../data/swarmStakes.js';
+import { swarmStakeFor, swarmStakeYield } from '../../data/swarmStakes.js';
 import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from '../bindings.js';
 import { SWARM_BOSS_EVERY, SWARM_REFIT_EVERY } from '../../data/swarmMode.js';
 import { applyWeaponsColdLoadout } from '../../systems/survivalMutators.js';
@@ -16,7 +16,7 @@ import { itemThumbElement } from '../icons/itemThumbnails.js';
 import { BUILD_SIGILS, STAKE_MARKS, sigilSvg } from './buildSigils.js';
 import { createHullRing } from './hullRing.js';
 import { rollTo } from './text.js';
-import { createSpring } from './motion.js';
+import { createSpring, reducedMotion } from './motion.js';
 import { createSlotJig } from './slotJig.js';
 import { openSwarmRig } from '../screens/rig.js';
 import { createYardCarousel } from './yardCarousel.js';
@@ -24,9 +24,11 @@ import { injectOrreryTurntableStyles } from './stopDial.js';
 import { ensureShipSheetStyles, shipSheetHtml } from '../ship/shipSheet.js';
 import { injectCruciblePreparation } from './cruciblePreparationLayouts.js';
 import { requestUiFrame } from '../uiFrameClock.js';
+import { isPhone, seatPlace } from '../placeBackdrop.js';
+import { injectPitDoorLayouts } from './pitDoorLayouts.js';
 
 const defs = new Map([...WEAPONS, ...MODULES].map(d => [d.id, d]));
-const modeName = rules => ({ swarm: 'Swarm', scored: 'Gauntlet', boss_circuit: 'Boss circuit', block: 'Foundry Block' })[rules] || 'Swarm';
+const modeName = rules => ({ swarm: 'Swarm', scored: 'Gauntlet', block: 'Foundry Block' })[rules] || 'Swarm';
 const SLOT_SIZE_LABELS = { S: 'Small', M: 'Medium', L: 'Large' };
 
 /** One hull of each starter, for the stat ring's fractions against the largest of them. */
@@ -342,7 +344,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
     const art = b.querySelector('.fh-tile-art');
     const markSvg = sigilSvg(STAKE_MARKS, b.dataset.stakeId, doc, 'orr-sigil orr-prep-stake-mark');
     if (art && markSvg) art.replaceChildren(markSvg);
-    const waveSize = stake.pressure < 1 ? 'Fewer enemies' : stake.pressure > 1 ? 'More enemies' : 'Standard waves';
+    const waveSize = stake.pressure < 1 ? 'Fewer ships after round one' : stake.pressure > 1 ? 'More ships after round one' : 'The house mix';
     const number = make('span', 'orr-prep-stake-number');
     stakeNumbers.push({ node: number, credits: stake.purse });
     b.append(number,
@@ -666,14 +668,15 @@ export function createSwarmPlayFront({
   }
 
   const go = make('button', 'sf-play__go');
-  const reward = make('p', 'sf-play__reward');
-  reward.id = 'sf-play-reward';
-  reward.hidden = true;
-  reward.setAttribute('aria-live', 'polite');
   const playKey = make('span', 'sf-play__key', 'Enter');
   go.append(make('span', 'sf-play__go-word', 'Launch round 1'), playKey);
   go.setAttribute('aria-label', 'Launch round 1');
-  go.addEventListener('click', () => onPlay());
+  go.addEventListener('click', () => {
+    front.classList.add('is-launching');
+    // A refused launch leaves the door standing; the run's own loading curtain covers a real one.
+    setTimeout(() => front.classList.remove('is-launching'), 900);
+    onPlay();
+  });
   const alt = make('div', 'sf-play__alt');
   const more = make('button', 'sf-play__quiet sf-play__more');
   more.append(make('span', 'sf-play__quiet-word', 'More'), make('span', 'sf-play__quiet-sub', 'Daily, seeds, records'));
@@ -702,7 +705,7 @@ export function createSwarmPlayFront({
     if (!resumeButton.parentNode) alt.insertBefore(resumeButton, leave);
   }
   paintResume(resume);
-  panel.append(reward, go, alt);
+  panel.append(go, alt);
   // Only the caps and copy change when the player switches devices. Keep the
   // button (and its focus) in place while the pilot reads the longer version.
   const powersPlate = make('aside', 'sf-play__powers');
@@ -764,12 +767,16 @@ export function createSwarmPlayFront({
   // The narrow and short layouts scroll the picks. Keep the throw with them.
   const compact = doc.defaultView?.matchMedia?.('(max-width:640px), (orientation:landscape) and (max-height:600px)');
   const seatPowers = () => {
-    if (compact?.matches) panel.insertBefore(powersPlate, reward);
+    if (compact?.matches) panel.insertBefore(powersPlate, go);
     else if (powersPlate.parentNode !== front) front.insertBefore(powersPlate, panel);
   };
   seatPowers();
   compact?.addEventListener?.('change', seatPowers);
   root.appendChild(front);
+  // The desktop door stands in the launch bay (pitDoorLayouts.js). A phone keeps its picture band and column.
+  injectPitDoorLayouts(doc);
+  front.dataset.stage = 'bay';
+  const place = isPhone() ? null : seatPlace(front, 'pit-bay');
 
   // Up/Down walk the front's stops: the chosen ship, each pick's chosen option, PLAY, then the
   // quiet keys.
@@ -839,15 +846,7 @@ export function createSwarmPlayFront({
       if (!same) row.opts.replaceChildren(...keep);
       row.buttons = keep;
       const chosen = options.find((o) => o.value === value) || options[0] || null;
-      if (row.spec.id === 'difficulty') {
-        const stake = swarmStakeFor(value);
-        row.line.textContent = swarmStakePressure(stake.id);
-        const standard = stake.earn === 1 && stake.score === 1;
-        reward.hidden = standard;
-        reward.textContent = standard ? '' : swarmStakeYield(stake.id);
-        if (standard) go.removeAttribute('aria-describedby');
-        else go.setAttribute('aria-describedby', reward.id);
-      } else row.line.textContent = chosen?.line || '';
+      row.line.textContent = chosen?.line || '';
       if (chosen?.art) { row.thumb.src = chosen.art; row.thumb.hidden = false; } else { row.thumb.hidden = true; row.thumb.removeAttribute('src'); }
       const single = options.length < 2;
       row.prev.hidden = single; row.next.hidden = single;
@@ -900,11 +899,16 @@ export function createSwarmPlayFront({
     },
     get rigOpen() { return !!rig; },
     closeRig,
-    setActive(value) { if (!value) closeRig(false); shipStage?.setActive?.(value); },
+    setActive(value) {
+      // A closed door holds no picture: the bay goes once the door has faded, and is hung again on return.
+      if (value) place?.show(); else { closeRig(false); place?.hide(); }
+      shipStage?.setActive?.(value);
+    },
     dispose() {
       closeRig(false);
       offControls();
       compact?.removeEventListener?.('change', seatPowers);
+      place?.dispose();
       shipStage?.dispose?.();
       shipStage = null;
       front.remove();

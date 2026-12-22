@@ -141,8 +141,10 @@ test('a practice clear earns no unlocks — the same facts played for real earn 
     run: runFixture(),
     storage,
   });
-  assert.ok(real.unlocksEarned.includes('unlock_kit_physics'));
-  assert.ok(real.unlocksEarned.includes('unlock_boss_circuit'));
+  // One thing per run (FND-PLAY-BETWEEN-RUNS): the queue head only — the old physics-kit
+  // row waits its turn, and the boss-circuit unlock no longer exists.
+  assert.deepEqual(real.unlocksEarned, ['unlock_kit_web']);
+  assert.equal(real.unlocksEarned.includes('unlock_boss_circuit'), false);
   assert.ok(Object.keys(real.profile.unlocks).length > 0);
 });
 
@@ -154,7 +156,7 @@ test('evaluateUnlocks itself refuses a practice-flagged or practice-stamped resu
   const stamped = evaluateUnlocks(fresh, resultFixture({ recordRules: { mode: 'practice' } }));
   assert.deepEqual(stamped.newly, []);
   const real = evaluateUnlocks(fresh, resultFixture());
-  assert.ok(real.newly.includes('unlock_kit_physics'), 'the evaluator still pays an honest run');
+  assert.deepEqual(real.newly, ['unlock_kit_web'], 'the evaluator still pays an honest run — one thing, the queue head');
 });
 
 test('a practice run claims no challenge purse and files no daily board row', () => {

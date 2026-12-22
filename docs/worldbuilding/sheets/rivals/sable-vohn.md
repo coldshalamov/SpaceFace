@@ -57,3 +57,12 @@ The rivalry has emotional weight because Sable's scheme rhymes with Wren's (fami
 ## Coercion hook
 
 The player who needs a specific contract (a Thread-B lead, a faction-chain mission) and finds Sable has it must out-bid her, out-race her, or trade. Sable trades in information — her tow-log contacts, her board-arbitrage sense. The trade always costs more than the contract. Sable designed it that way.
+
+## Play
+
+- **Comes for the pilot:** the first time Wanted reaches 2. She works bounties as contracts, one ahead of everyone.
+- **Ship:** *Last Receipt*, a Pelican. Scorched brown-black, one orange tow-boom lamp `#FF8A2A`.
+- **The tactic:** never fires. She ropes the pilot (a one-second tether tell, latch from 240 wu, reel to 120 wu) and burns for the nearest lawful desk. Anchor on a rock and her line parts after 4 s taut and slow.
+- **Opens:** "Sable Vohn. Your bounty's my next contract. Hold still."
+- **Beaten:** "Fine. You're heavier than you look." **Delivered you:** "Desk's that way. Pay the nice clerk."
+- **Leaves:** her receipt. "Bounty co-signed at the Helios bar, back table." The Quiet posts on its own runners.

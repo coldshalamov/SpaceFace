@@ -7,17 +7,18 @@ export function flightChartFraming(state) {
   return state && flightFramings.get(state) || null;
 }
 
-const STATIC_LAYERS = ['rock-fields', 'stations', 'hazards'];
+const STATIC_LAYERS = ['rock-fields', 'stations', 'hazards', 'world-events'];
 
 /** The flight well uses the chart's projection and terrain at the ship's position. */
 export function createChartGroundViewport({ model, view }) {
   let camera = null;
   // The static marks (rock fields, stations, hazards at the local band) read no camera: they are a
-  // function of the model's ground alone, so they are collected once per ground revision.
+  // function of the model's ground alone, so they are collected once per ground revision. World
+  // events join that set but also read the sector clock the caller passes in.
   let marks = null;
   let marksRevision = NaN;
   return {
-    draw(g, { pose, sizePx, headingUp = false, spanWU = 5000, state = null, pixelRatio = 0 }) {
+    draw(g, { pose, sizePx, headingUp = false, spanWU = 5000, state = null, pixelRatio = 0, events = true }) {
       const width = typeof sizePx === 'number' ? sizePx : sizePx.width;
       const height = typeof sizePx === 'number' ? sizePx : sizePx.height;
       const pos = pose?.pos || pose || {};
@@ -25,9 +26,18 @@ export function createChartGroundViewport({ model, view }) {
       if (state) flightFramings.set(state, { focusGlobal: { ...camera.focusGlobal }, spanWU: camera.spanWU });
       const viewport = { x: 0, y: 0, width, height };
       const revision = model && Number.isFinite(model.staticRevision) ? model.staticRevision : NaN;
-      if (!marks || revision !== marksRevision || !Number.isFinite(revision)) {
-        marks = Object.freeze(collectChartMarks(model, 'local', camera, { layerIds: STATIC_LAYERS }));
-        marksRevision = revision;
+      // World events creep on the sector clock, so their tick joins the cache
+      // key: the static three still ride the ground revision, the event mark
+      // re-collects once a sim second instead of freezing at first sight.
+      const eventsOn = events !== false;
+      const tickKey = `${revision}|${eventsOn ? 1 : 0}|${state ? Math.floor(Number(state.simTime) || 0) : 0}`;
+      if (!marks || tickKey !== marksRevision || !Number.isFinite(revision)) {
+        marks = Object.freeze(collectChartMarks(model, 'local', camera, {
+          layerIds: eventsOn ? STATIC_LAYERS : STATIC_LAYERS.filter((id) => id !== 'world-events'),
+          state,
+          sectorId: model && model.sectorId,
+        }));
+        marksRevision = tickKey;
       }
       g.save();
       g.beginPath();
@@ -39,6 +49,25 @@ export function createChartGroundViewport({ model, view }) {
         g.translate(-width / 2, -height / 2);
       }
       view.draw(g, { model, camera, viewport, liveMarks: false, rangeRings: false, pixelRatio });
+      // Sector-clock events ride the collected static set instead of the view's
+      // live pass, so paint them here through the same projection, inside the
+      // clip (and heading rotation) — the objective ring the chart's live
+      // paint gives a world-event mark, at scope size.
+      if (eventsOn) {
+        g.globalAlpha = 1;
+        for (const mark of marks) {
+          if (!mark || mark.layerId !== 'world-events') continue;
+          const p = camera.worldToScreen({ x: mark.x, z: mark.z }, viewport);
+          if (p.x < -48 || p.x > width + 48 || p.y < -48 || p.y > height + 48) continue;
+          g.strokeStyle = COLOR_COURSE;
+          g.fillStyle = `rgba(${hexToRgb(COLOR_COURSE)},0.35)`;
+          g.lineWidth = 1.4;
+          g.beginPath();
+          g.arc(p.x, p.y, 5, 0, TAU);
+          g.fill();
+          g.stroke();
+        }
+      }
       g.restore();
       return marks;
     },
@@ -51,7 +80,8 @@ export function createChartGroundViewport({ model, view }) {
 import { resolveCollisionProxyManifest, proxyWorldPrimitives } from '../../data/collisionProxyManifests.js';
 import { canvasFont } from '../canvasFonts.js';
 import { flightHudSize, hudCanvasTextPx, RADAR_NAMES_MIN_BOX_PX } from '../hudSize.js';
-import { formatDistance, travelFromPose } from '../units.js';
+import { travelFromPose } from '../units.js';
+import { fightGlassOn } from '../fightGlass.js';
 import { projectFlightGuidance } from '../berthOffer.js';
 import { ENEMY_KIND_WORD_BY_ID } from '../../data/enemies.js';
 import { isRockRecord } from '../map/rockFieldRegion.js';
@@ -1207,7 +1237,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   observer?.observe(canvas);
 
   function paintStaticLayer({
-    cx, cy, scale, range, gunRange, lineReach, blind, cut,
+    cx, cy, scale, range, gunRange, lineReach, blind, cut, showRangeLabel = true,
   }) {
     const g = staticCtx;
     if (!g) return;
@@ -1258,7 +1288,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
 
     // The pocket scope announces range instead of covering contacts with text.
     const rangeLabel = formatMinimapDistance(range);
-    if (rangeLabel && showNames) {
+    if (rangeLabel && showNames && showRangeLabel) {
       g.font = canvasFont(600, textPx, 'data');
       g.textAlign = 'right';
       g.textBaseline = 'bottom';
@@ -1519,9 +1549,10 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     // 1. Static Layer (well + rings + N + range) — quantized to displayed resolution (100m at km scale, 25m below)
     const rangeStep = range >= 1000 ? 100 : 25;
     const rangeKey = Math.max(100, Math.round(range / rangeStep) * rangeStep);
-    const nextStaticKey = `${width}|${height}|${dpr}|${rangeKey}|${Math.round(gunRange / 10)}|${Math.round(lineReach / 10)}|${blind ? 1 : 0}|${isSwarm ? 1 : 0}|${expanded ? 1 : 0}|${textPx.toFixed(2)}`;
+    const fight = isSwarm || fightGlassOn(state, doc?.body);
+    const nextStaticKey = `${width}|${height}|${dpr}|${rangeKey}|${Math.round(gunRange / 10)}|${Math.round(lineReach / 10)}|${blind ? 1 : 0}|${isSwarm ? 1 : 0}|${expanded ? 1 : 0}|${textPx.toFixed(2)}|${fight ? 1 : 0}`;
     if (nextStaticKey !== staticKey) {
-      paintStaticLayer({ cx, cy, scale, range: rangeKey, gunRange, lineReach, blind, cut });
+      paintStaticLayer({ cx, cy, scale, range: rangeKey, gunRange, lineReach, blind, cut, showRangeLabel: !fight });
       staticKey = nextStaticKey;
       staticRebuilds += 1;
     }
@@ -2370,7 +2401,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
 
     // Label priority 1: Objective (names are for boxes wide enough to hold them; the phone's shows icons only)
     if (showNames && objectiveAnchor && objectiveText) {
-      drawSmartLabel(objectiveText, objectiveRange ? ` · ${objectiveRange}` : '', objectiveAnchor, COLOR_COURSE, { tagged: true, markRadius: 11 });
+      drawSmartLabel(objectiveText, '', objectiveAnchor, COLOR_COURSE, { tagged: true, markRadius: 11 });
     }
 
     // Label priority 2: exactly ONE contact caption. The ladder lives in `resolveContactCaption`
@@ -2450,9 +2481,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       }
       if (!sameAsObjective) {
         const name = captionWords(focusContact);
-        const distStr = focusContact.entity === objective?.station
-          ? objectiveRange : formatDistance(focusContact.distWorld);
-        if (name) drawSmartLabel(name, distStr ? ` · ${distStr}` : '', focusContact, COLOR_FRAME_INK, { tagged: false, markRadius: 11 });
+        if (name) drawSmartLabel(name, '', focusContact, COLOR_FRAME_INK, { tagged: false, markRadius: 11 });
       }
     }
 

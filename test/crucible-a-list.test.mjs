@@ -22,7 +22,6 @@ import {
   isModeAvailable,
   isStarterAvailable,
 } from '../src/systems/survivalUnlocks.js';
-import { SURVIVAL_BOSS_CIRCUIT_LENGTH } from '../src/systems/survivalCircuit.js';
 import { normalizeCrucibleRuleset } from '../src/ui/crucibleLaunch.js';
 
 const ARENAS = [
@@ -172,9 +171,9 @@ test('fresh profile launches the public kits and not a locked one; circuit waits
   assert.equal(isModeAvailable(null, 'boss_circuit'), false);
   const full = fullyUnlockedProfile();
   assert.equal(isStarterAvailable(full, 'web_weaver'), true);
-  assert.equal(isModeAvailable(full, 'boss_circuit'), true);
+  // FND-PLAY-BETWEEN-RUNS: the boss circuit mode and its unlock are deleted outright.
+  assert.equal(isModeAvailable(full, 'boss_circuit'), false);
   assert.equal(availableOptions(null).modes.includes('boss_circuit'), false);
-  assert.equal(normalizeCrucibleRuleset('boss_circuit'), 'boss_circuit');
-  assert.equal(SURVIVAL_BOSS_CIRCUIT_LENGTH, 5);
+  assert.equal(normalizeCrucibleRuleset('boss_circuit'), 'swarm');
 });
 

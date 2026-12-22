@@ -49,8 +49,8 @@ const shadeTo = (hex, target) => {
   const l = luminance([c.r, c.g, c.b]);
   return Object.freeze([c.r / l * target, c.g / l * target, c.b / l * target]);
 };
-// Warm shop-dust bounce (not the cold mood fill) above, warm dark bounce below.
-export const FOUNDRY_HEMI_SKY = shadeTo(0x9fa0a6, FOUNDRY_HEMI_FILL);
+// Deep steel-blue fill above (the shadow side of the hall), warm dark bounce below.
+export const FOUNDRY_HEMI_SKY = shadeTo(0x2f4f86, FOUNDRY_HEMI_FILL);
 export const FOUNDRY_HEMI_GROUND = shadeTo(0x6b4a38, FOUNDRY_HEMI_FILL * 0.35);
 
 const glslVec3 = stops => `vec3(${stops.map(channel => channel.toFixed(3).replace(/0+$/, '').replace(/\.$/, '.0')).join(', ')})`;

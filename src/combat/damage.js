@@ -27,7 +27,7 @@ import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { addEnvironmentHeat } from '../systems/environmentMaterials.js';
 import { GRAVITY_MARK_STATUS_ID } from '../data/combatDefs.js';
 import { swarmFortifyDevice, SWARM_FORTIFY_SCHEMA_VERSION } from '../data/swarmFortify.js';
-import { swarmNewcomerIncomingScale, swarmPilotHasActed } from '../systems/swarmSafety.js';
+import { isSwarmRoomTooth, swarmPilotHasActed } from '../systems/swarmSafety.js';
 import { capitalPlateUnderLine, REGENT_CROWN_PLATE } from './capitalPlates.js';
 import { resolveBossPlateDamageMod } from './bossArmorPlates.js';
 import { crossfireDisciplineFor } from '../ai/temperament.js';
@@ -353,17 +353,8 @@ export function createDamageRouter(context, statusService, options = {}) {
     const diffScale = (shieldOnly || structural || difficultyInvariantDisablePacket(packet))
       ? 1
       : difficultyDamageScale(state, input && input.attackerId, input && input.targetId);
-    // SWARM-SURVIVE-1 — Easy's opening three rounds are the teaching room. The pilot's incoming
-    // damage eases while a stranger learns the controls; the stake's own pressure contract
-    // (fewer bodies) is untouched, and the hand fades to 1 by round four. Room furniture keeps
-    // its own player wall law below, so the rim still stings.
-    const newcomerScale = !shieldOnly && !structural && playerIsDamageTarget(state, target)
-      ? swarmNewcomerIncomingScale(state, input && input.origin)
-      : 1;
-    // The first-run Swarm ramp rides inside diffScale for a live Swarm run. Both are
-    // newcomer incoming eases, so they must not multiply: where the Easy teaching grace
-    // applies, the stronger (lower) of the two scales wins, applied once.
-    const incomingScale = newcomerScale < 1 ? Math.min(diffScale, newcomerScale) : diffScale;
+    // The first-run Swarm ramp rides inside diffScale (difficulty.js, newPilot.damageTaken). The room's teeth bypass it.
+    const incomingScale = (playerIsDamageTarget(state, target) && isSwarmRoomTooth(input && input.origin) && state.run && state.run.kind === 'survival') ? 1 : diffScale;
     if (incomingScale !== 1) {
       for (const channel of catalog.damageModel.channelOrder) {
         packet.channels[channel] = (packet.channels[channel] || 0) * incomingScale;

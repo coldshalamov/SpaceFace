@@ -28,7 +28,7 @@ class CountingArray extends Array {
 
 // ---------------------------------------------------------------- unlocks
 
-test('evaluateUnlocks enumerates result.picks once for the whole catalog pass, grants in catalog order', () => {
+test('evaluateUnlocks enumerates result.picks once for the whole catalog pass, grants the first met row only', () => {
   const picks = new CountingArray({ verb: 'Web' }, { verb: 'Tag' }, { verb: null }, { verb: 'Web' });
   const catalog = [];
   for (let i = 0; i < 12; i++) {
@@ -38,16 +38,12 @@ test('evaluateUnlocks enumerates result.picks once for the whole catalog pass, g
   const result = { wavesCleared: 10, deepestWave: 10, seed: 7, outcome: 'defeat', picks };
   const { unlocks, newly } = evaluateUnlocks({}, result, catalog);
   // Hand-derived: waves 10 clears every waves_cleared row; picks carry Tag (odd rows) but
-  // never Whip (even rows). Catalog order interleaves pick/waves per i.
-  const expected = [];
-  for (let i = 0; i < 12; i++) {
-    if (i % 2 === 1) expected.push(`u_pick_${i}`);
-    expected.push(`u_waves_${i}`);
-  }
-  assert.deepEqual(newly, expected);
+  // never Whip (even rows). FND-PLAY-BETWEEN-RUNS: one thing opens per run, the earliest
+  // met row in catalog order (u_pick_0 wants Whip, so u_waves_0 is first).
+  assert.deepEqual(newly, ['u_waves_0']);
   assert.equal(picks.iterations, 1, 'the picks list is enumerated once per transaction, not once per unlock check');
-  assert.deepEqual(unlocks.u_pick_1, { condition: 'pick_and_waves', seed: 7, wavesCleared: 10, outcome: 'defeat' });
-  assert.equal(unlocks.u_pick_0, undefined);
+  assert.deepEqual(unlocks.u_waves_0, { condition: 'waves_cleared', seed: 7, wavesCleared: 10, outcome: 'defeat' });
+  assert.equal(unlocks.u_pick_1, undefined, 'a second met row waits for a later run');
 });
 
 test('evaluateUnlocks is once-only across a restart: the same result re-evaluated grants nothing', () => {
@@ -72,30 +68,25 @@ test('meetsUnlockCondition direct calls keep their exact answers', () => {
     { wavesCleared: 10, picks: [] }), true);
 });
 
-test('real catalog: waves-10 + Web pick earns exactly the hand-derived set; availability matches', () => {
+test('real catalog: a fresh pilot\'s first finished run opens the queue head; availability matches', () => {
   const profile = evaluateUnlocks({}, {
     wavesCleared: 10, deepestWave: 10, seed: 1, outcome: 'defeat', picks: [{ verb: 'Web' }],
   });
-  // From SURVIVAL_UNLOCK_CATALOG by hand: Web@5 ✓, bolt@10 ✓, boss_circuit@10 ✓,
-  // shutter@10 ✓, wreck_ballast@10 ✓, both trials@10 ✓; Tag/Whip/hinge@15/deepest@20/
-  // authored-victory rows ✗. Catalog order:
-  assert.deepEqual(profile.newly, [
-    'unlock_kit_web', 'unlock_kit_bolt', 'unlock_boss_circuit', 'unlock_mutator_shutter',
-    'unlock_mutator_wreck_ballast', 'unlock_trial_one_hull', 'unlock_trial_one_weapon',
-  ]);
+  // FND-PLAY-BETWEEN-RUNS: one thing per finished run, the between-runs queue first.
+  assert.deepEqual(profile.newly, ['unlock_kit_web']);
   const restored = { unlocks: profile.unlocks };
   assert.equal(isStarterAvailable(restored, 'web_weaver'), true);
   assert.equal(isStarterAvailable(restored, 'massline_rig'), false);
   assert.equal(isStarterAvailable(restored, 'ricochet_runner'), true, 'default-unlocked row, never stored');
-  assert.equal(isModeAvailable(restored, 'boss_circuit'), true);
+  assert.equal(isModeAvailable(restored, 'boss_circuit'), false, 'the boss circuit is deleted');
   assert.equal(isModeAvailable(restored, 'no_such_mode'), false);
   const options = availableOptions(restored);
   assert.deepEqual(options.starters, [
-    'boomerang_bomb_run', 'energy_baseline', 'hornet_fast_clumsy', 'kinetic_baseline',
+    'boomerang_bomb_run', 'energy_baseline', 'kinetic_baseline',
     'mirror_demonstrator', 'pinball_rush', 'ricochet_runner', 'veil_step', 'web_weaver',
   ]);
-  assert.deepEqual(options.modes, ['boss_circuit']);
-  assert.deepEqual(options.trials, ['trial_one_hull', 'trial_one_weapon']);
+  assert.deepEqual(options.modes, []);
+  assert.deepEqual(options.trials, []);
 });
 
 // ---------------------------------------------------------------- rewards

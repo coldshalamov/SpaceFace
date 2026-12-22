@@ -1,6 +1,6 @@
 // L04 (LOAD-22): one enumeration per unchanged attached root builds both the
 // opening submission view (leaves / producer census / submission plan) and the
-// admission view (entity-root and shadow-caster censuses), each view applying
+// admission view (entity-root census, shadow casters included via its frame), each view applying
 // its own pass predicate to the shared enumeration. Attach, detach and
 // reparent of the same leaf between calls must be reflected exactly
 // (identities, order, coverage), instanced leaves stay present in both views,
@@ -21,7 +21,6 @@ import {
 } from '../src/render/openingSubmissionPlan.js';
 import {
   collectOpeningEntityRootCandidates,
-  collectOpeningShadowCasterRootCandidates,
 } from '../src/render/runtime/openingAdmissionPlanning.js';
 
 const CONTENT_HASH = 'a'.repeat(64);
@@ -316,6 +315,9 @@ test('separate pass requirements filter the one enumeration per view', () => {
     frustum: { intersectsObject: () => true },
     layers: { test: () => true },
   };
+  // Live frame shape (openingRoster): leaves visible per camera. The root is
+  // off the main camera but its cast-shadow leaf is visible to the shadow camera.
+  const frame = { visible: (_mesh, camera) => camera === shadowCamera ? [shadowLeaf] : [] };
   const bundle = censusBundle(root);
 
   resetOpeningSubmissionRepeatWork();
@@ -326,9 +328,9 @@ test('separate pass requirements filter the one enumeration per view', () => {
     [],
     'main-camera view excludes the off-camera root',
   );
-  const shadowCandidates = collectOpeningShadowCasterRootCandidates(meshes, entities, {
-    playerId, scene, camera: shadowCamera, alreadyIncluded: [],
-  });
+  const shadowCandidates = collectOpeningEntityRootCandidates(meshes, entities, {
+    playerId, scene, camera: mainCamera, frame, shadowCamera,
+  }).filter((candidate) => candidate.role === 'firstFrameShadowCaster');
   assert.deepEqual(shadowCandidates.map((candidate) => candidate.root), [root],
     'shadow view admits the same root for its cast-shadow leaf');
   assert.equal(shadowCandidates[0].role, 'firstFrameShadowCaster');
@@ -367,5 +369,5 @@ test('separate pass requirements filter the one enumeration per view', () => {
   assert.deepEqual(plan.drawLeaves.map((leaf) => leaf.name), ['shadow-leaf'],
     'offscreen submission candidate keeps its leaf through the main camera');
   assert.equal(readOpeningSubmissionRepeatWork().leafWalks, 1,
-    'entity census, shadow census, collects and plan shared one enumeration');
+    'entity census, collects and plan shared one enumeration');
 });

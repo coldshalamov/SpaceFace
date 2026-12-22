@@ -17,7 +17,7 @@
 // intents; the only outbound traffic is its own DOM.
 
 import { ensureStyle } from './kit/style.js';
-import { claimCalloutVoice, resetCalloutVoice } from './calloutVoice.js';
+import { bindCalloutVoice, claimCalloutVoice, resetCalloutVoice, unbindCalloutVoice } from './calloutVoice.js';
 import { flightWarningByState, invalidateAvoidRects } from './hudAvoidRects.js';
 import { subjectHullScreenRect } from './masslineHud.js';
 import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
@@ -330,6 +330,9 @@ export const swarmJuiceHud = {
     this._dom = null;
     this._resetModel();
     this._unsubs = [];
+    // The one centre voice: this HUD binds the callout lane to the bus + sim clock so stunt,
+    // first-beat and announcer claims ask the voice arbiter instead of a second wall clock.
+    bindCalloutVoice({ bus: this.bus, state: this.state });
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('swarm:word', (p) => this._queueImpactPopup(p, p?.kind)));
     this._unsubs.push(this.bus.on('swarm:killPopup', (p) => this._queueImpactPopup(p, 'score')));
@@ -372,6 +375,7 @@ export const swarmJuiceHud = {
   },
 
   destroy() {
+    unbindCalloutVoice();
     seatChapter(this._dom, false);
     seatAdventureInstruction(this._dom, false);
     this._clearImpactPopups();

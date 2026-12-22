@@ -137,6 +137,9 @@ function createMeta() {
     firstDockStationId: null,
     offerNonce: 0,
     lastBundleKey: null,
+    // The three bar introductions at the turn-in dock, keyed separately from
+    // the bundle: an in-flight offer must never spend the bar lines.
+    barBundleKey: null,
     // Non-binding means no permanent class lock. It does not mean three competing tutorial
     // contracts may own the mission marker at once. This focus releases on completion/abandon.
     focusCareerId: null,
@@ -431,7 +434,49 @@ export function getCareerProgress(state, careerId = null) {
   return careerId ? (views[careerId] || null) : views;
 }
 
-export function offerCareerOriginsAtDock(state, payload = {}, bus = null) {
+// The three people at the Helios bar after Kessler's job is turned in. Clerk
+// register (build_map voice): a person with a stamp or a scale, one concrete
+// object, under ten words, no instruction. The Mission Log keeps the offer.
+const CAREER_BAR_INTRODUCTIONS = Object.freeze({
+  [HAULER_CAREER_ID]: { sender: 'BOND BROKER — HELIOS BAR', text: 'Bonded freight. Lose the crate, the bond is yours.' },
+  [HUNTER_ORIGIN_ID]: { sender: 'BOUNTY CLERK — HELIOS BAR', text: 'Legal marks only. A Wanted pilot collects nothing.' },
+  [PROSPECTOR_ORIGIN_ID]: { sender: 'ASSAYER — HELIOS BAR', text: 'I pay for cracked rock. By weight, never by story.' },
+});
+
+/**
+ * FND-PLAY-ONE-OPENER: at the first dock exactly one offer is live —
+ * Kessler's 47-A job. The three career origins appear only after that first
+ * job is turned in (story beat 1 / beat-0 done / the delivered flag missions
+ * stamps at turn-in), as three people at the bar; the board opens after them
+ * (starterJobs.firstBoardActive gates on the same settled fact). A state with
+ * no live opening rail (headless fixtures, mature saves past the rail) keeps
+ * the old always-offer behavior.
+ */
+export function careerOriginsUnlocked(state) {
+  const story = state && state.story;
+  if (!story) return true;
+  const flags = story.flags || {};
+  if ((story.beatIndex | 0) >= 1 || flags.beat_0_done === true
+    || flags.contract_47a_b0_delivered === true) return true;
+  const ob = state.onboarding;
+  if (ob && typeof ob === 'object' && ob.finished === true) return true;
+  // The opening is live when the rail runs — or, at game:started, before the
+  // rail's _begin has created its record (careerOrigins registers ahead of
+  // onboarding), when Kessler's story-installed 47-A ticket is already in
+  // hand. A bare fixture with neither keeps the always-offer behavior.
+  const openingLive = !!(ob && typeof ob === 'object' && ob.active === true);
+  const active = state.missions && state.missions.active;
+  const ticketLive = Array.isArray(active) && active.some((job) => job
+    && job.status === 'active' && job.source === 'storyInstalled');
+  return !(openingLive || ticketLive);
+}
+
+export function offerCareerOriginsAtDock(state, payload = {}, bus = null, opts = {}) {
+  // opts.force is the turn-in itself: missions writes the delivered flag
+  // (false on a lost tug) and advances beat 0 only after mission:completed,
+  // so the completed-listener path passes force instead of reading a gate
+  // that has not flipped yet.
+  if (!opts.force && !careerOriginsUnlocked(state)) return getCareerOfferView(state);
   const origins = ensureCareerOriginsState(state);
   const meta = origins[META_KEY];
   const t = simTimeOf(state);
@@ -456,6 +501,23 @@ export function offerCareerOriginsAtDock(state, payload = {}, bus = null) {
       offers: view.offers,
     });
   }
+  // Three people at the bar, one line each — not a menu. Keyed on their own
+  // bundle so an earlier in-flight offer (which records lastBundleKey
+  // without ever standing at this bar) cannot spend the introductions.
+  if (view.offers.some((offer) => offer.canAccept) && meta.barBundleKey !== key) {
+    meta.barBundleKey = key;
+    for (const offer of view.offers) {
+      const intro = CAREER_BAR_INTRODUCTIONS[offer.careerId];
+      if (!offer.canAccept || !intro) continue;
+      emit(bus, 'comms:popup', {
+        id: `career_bar_${offer.careerId}`,
+        sender: intro.sender,
+        text: intro.text,
+        category: 'personal',
+        ttl: 12,
+      });
+    }
+  }
   return view;
 }
 
@@ -467,6 +529,9 @@ export function offerCareerOriginsAtDock(state, payload = {}, bus = null) {
 export function offerCareerOriginsInFlight(state, payload = {}, bus = null) {
   if (!state) return null;
   if (state.mode !== 'flight' || (state.ui && state.ui.docked)) return getCareerOfferView(state);
+  // Same first-ticket gate as the dock: no origin bundle while Kessler's job
+  // is still the pilot's one live ticket.
+  if (!careerOriginsUnlocked(state)) return getCareerOfferView(state);
   const origins = ensureCareerOriginsState(state);
   const meta = origins[META_KEY];
   const stationId = payload.stationId || meta.firstDockStationId || 'station_helios';
@@ -770,6 +835,7 @@ export function createCareerOriginsSystem() {
       if (view && view.canAccept) {
         const meta = ensureCareerOriginsState(this.state)[META_KEY];
         meta.lastBundleKey = null;
+        meta.barBundleKey = null;
         offerCareerOriginsInFlight(this.state, { stationId, source: 'reoffer' }, this.bus);
         return { ok: true, offer: view };
       }
@@ -849,6 +915,15 @@ export function createCareerOriginsSystem() {
 
     _onMissionCompleted(payload) {
       if (payload.missionId === this._hunterYield?.missionId) this._hunterYield = null;
+      // The first job turned in: the three people at the bar take their seats.
+      // 47-A settles at the Helios berth, so the dock offer (bar lines
+      // included) fires here, still standing at that dock.
+      if (payload.source === 'storyInstalled') {
+        offerCareerOriginsAtDock(this.state, {
+          stationId: payload.stationId || 'station_helios',
+          source: 'first_ticket_turned_in',
+        }, this.bus, { force: true });
+      }
       const own = ensureHaulerOriginState(this.state);
       if (own.status === 'active' && own.activeContract
         && payload.missionId === own.activeContract.missionId) {

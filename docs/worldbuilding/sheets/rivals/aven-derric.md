@@ -67,3 +67,12 @@ Aven is the most emotionally weighted rival because the coercion is the cruelest
 ## Coercion hook
 
 Aven hunts the player if the Quiet tags the player (which the Quiet does at B4 if the player picks the Free Captains door, or at B6 if the player's fragment is detected). Aven is competent. Aven is also, in every engagement, two seconds away from not firing — the two-second channel-close. The player who reads Aven's pattern can exploit the hesitation. The player who tells Aven the truth removes the hunter and inherits the Quiet's retaliation.
+
+## Play
+
+- **Comes for the pilot:** the first time Wanted reaches 5. The Quiet buys the warrant and sends him.
+- **Ship:** *Conditional Release*, a Bastion in Quiet violet `#7A5FB0`, its registry lasered off.
+- **The tactic:** a 6 s cycle. For 2.0 s the channel is shut and the Bastion holds still. Then 4.0 s of planted fire at 1.6 times the rate. The two seconds are his hesitation, and the pilot's way in.
+- **Opens:** "Aven Derric. The Quiet bought your warrant. Nothing personal."
+- **Beaten:** "Take the hull. Leave my name out of it." He drifts and never flees.
+- **Leaves:** his ledger card. "A ledger card. Derric, K. Balance owing." This sets up B7.

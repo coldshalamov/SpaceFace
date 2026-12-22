@@ -1,11 +1,8 @@
 import {
   armAdmissionShadows,
-  bindEnvironmentToStandardMaterials,
-  bindEnvironmentToStandardMaterialsSteps,
+  bindOpeningEnvironment,
   captureGpuResidencyPass,
   collectAdmissionUnitsPaced,
-  collectFirstFlightEffectRootsSteps,
-  collectFirstFlightLayerDrawablesSteps,
   createSpeculativeQueue,
   prepareStartupGpuResidency,
   retryPendingExactTouch,
@@ -25,6 +22,8 @@ import {
   registerPostOpeningPipelineGate,
 } from './pipelineReadiness.js';
 import { openingAdmissionSubjects } from './runtime/openingAdmissionPlanning.js';
+import { openingResourceRosterFor } from './openingAdmission.js';
+import { openingPlanIsCurrent, openingTouchDrawables } from './openingSubmissionPlan.js';
 import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.js';
 import {
   isMobileRenderContext,
@@ -94,6 +93,37 @@ async function collectSteps(steps, pace, active) {
     }
   } finally {
     steps.return();
+  }
+}
+
+// An authored boundary can publish while the driver is linking, uploading
+// or staging depth. Run just the changed owners through the same preparation
+// before crediting the sector, up to two follow-up batches.
+export async function prepareOpeningDrawBatches(frame, table, uploads, {
+  prepare, pace, active, extraRoots, environment,
+}) {
+  let first;
+  for (let round = 0; ; round++) {
+    if (!active() || !frame?.current()) return null;
+    let visited = 0;
+    for (const draw of table) {
+      bindOpeningEnvironment(draw, environment());
+      if (++visited % 256 === 0) { await pace(); if (!active()) return null; }
+    }
+    const result = await prepare(table, uploads, round === 0);
+    if (!active() || !frame.current()) return null;
+    first ??= result;
+    const changed = frame.changedRoots();
+    // A live world keeps mounting (spawns, streamed rocks). After two
+    // follow-up batches the remaining arrivals take their ordinary on-use
+    // admission; a busy sector must never turn into a failed launch.
+    if (!changed.size || round >= 2) return first;
+    const next = await collectSteps(frame.refreshSteps(extraRoots), pace, active);
+    if (!active() || !next?.current()) return null;
+    // Include mounts which arrived during the paced refresh itself.
+    for (const root of frame.changedRoots()) changed.add(root);
+    frame = next;
+    table = uploads = frame.select(changed);
   }
 }
 
@@ -195,9 +225,12 @@ export function createFlightCook(owner, {
     const live = new Set(subjects);
     const leafIdByDraw = new Map(subjects.map((draw, index) => [draw, plan.drawLeaves[index].id]));
     const pooled = (plan.pooledResourceSubjects || []).filter(draw => draw && !live.has(draw));
-    const all = openingAdmissionSubjects(subjects, pooled, scene, {
-      mobileFirstPicture: isMobileRenderContext() && !survivalRunHoldsArena(state),
-    });
+    const touchDrawables = openingTouchDrawables(plan);
+    if (!touchDrawables && owner._envMap) {
+      for (const draw of openingAdmissionSubjects(subjects, pooled, scene, {
+        mobileFirstPicture: isMobileRenderContext() && !survivalRunHoldsArena(state),
+      })) bindOpeningEnvironment(draw, owner._envMap);
+    }
     const pace = createSlicedYield(yieldToBrowser, { sliceMs: 6 });
     const loadSession = getLoadSession(owner);
     // B3 (mobile chain): a producer-supplied originating requirement is
@@ -232,6 +265,14 @@ export function createFlightCook(owner, {
     const invalidateFit = () => {
       try { requirement?.invalidateReceipts?.(); } catch (_) { /* metering only */ }
     };
+    const assertFittedPlan = () => {
+      assertAttempt();
+      if (openingPlanIsCurrent(plan)) return;
+      invalidateFit();
+      throw Object.assign(new Error('Opening attachment changed during admission'),
+        { code: 'OPENING_PLAN_INCOMPLETE' });
+    };
+    assertFittedPlan();
     const arrival = requirement && captureDeferredArrival(state, loadSession, requirement);
     const receiptEpoch = state.contextRestoreSeq ?? null;
     const lives = new Map();
@@ -241,10 +282,8 @@ export function createFlightCook(owner, {
     const enumerationStarted = performance.now();
     bootLedger.begin('root-enumeration');
     try {
-      for (const draw of all) {
+      for (const draw of subjects) {
         if (++visited % 128 === 0) { await pace(); assertActive(); }
-        if (owner._envMap) bindEnvironmentToStandardMaterials(draw, owner._envMap);
-        if (!live.has(draw)) continue;
         if (gpuPass) {
           const life = gpuPass.life(draw);
           lives.set(draw, life);
@@ -275,7 +314,7 @@ export function createFlightCook(owner, {
     const speculativePooled = pooledPending.filter(draw => draw?.userData?.spacefaceOpeningImmediateFirstUse !== true);
     if (immediatePooled.length) {
       const uploadImmediate = () => prepareStartupGpuResidency(renderer, immediatePooled, {
-        gpuPass, includeEmpty: true, isActive: active, yieldToMain: pace,
+        gpuPass, leavesOnly: true, includeEmpty: true, isActive: active, yieldToMain: pace,
       });
       await run(immediatePooled, { isActive: active, leavesOnly: true, yieldToMain: pace,
         bodies: immediatePooled, gpuPass, upload: uploadImmediate });
@@ -296,7 +335,7 @@ export function createFlightCook(owner, {
       queue.enqueue(loadSession, speculativePooled, async (drawsToWarm) => {
         if (!warmActive()) return;
         const uploadPooled = () => prepareStartupGpuResidency(renderer, drawsToWarm, {
-          gpuPass, includeEmpty: true, isActive: warmActive, yieldToMain: pace,
+          gpuPass, leavesOnly: true, includeEmpty: true, isActive: warmActive, yieldToMain: pace,
         });
         await run(drawsToWarm, { isActive: warmActive, leavesOnly: true, yieldToMain: pace,
           bodies: drawsToWarm, gpuPass, upload: uploadPooled });
@@ -331,7 +370,7 @@ export function createFlightCook(owner, {
         const startedAt = performance.now();
         bootLedger.begin('texture-upload');
         return Promise.resolve(prepareStartupGpuResidency(renderer, cold, {
-          gpuPass, includeEmpty: true, isActive: active, yieldToMain: pace,
+          gpuPass, leavesOnly: true, includeEmpty: true, isActive: active, yieldToMain: pace,
         })).finally(() => {
           bootLedger.end('texture-upload');
           uploadMs += Math.max(0, performance.now() - startedAt);
@@ -349,7 +388,7 @@ export function createFlightCook(owner, {
       assertActive();
       if (upload) assertCompleteAppearanceAdmission(receipt.buffers);
       result.issued = receipt.issued;
-      const session = await mintTouchDrawableSession(scene);
+      const session = await mintTouchDrawableSession(scene, touchDrawables);
       // B3: the drawable-session await is a yield — revalidate THIS
       // attempt's identity before any fitted-life work, invalidation or
       // subscription in the new session's name.
@@ -390,12 +429,18 @@ export function createFlightCook(owner, {
         // is adopted by the real touch below, so no completion or rejection can
         // land before its subscription exists. A retryable rejection stays with
         // the retry owner instead of terminally failing the unit here.
+        // A representative the touch EXCLUDED (settled: it draws nothing in
+        // this pass — invisible instances/material, hidden fallback) owes
+        // no draw proof either: its unit settles on the exclusion verdict.
+        // Before this, drawn-or-nothing acceptance left such leaves pending
+        // forever while the submission reported success (gate2 hand-over).
         let settleTouch;
         const touchPromise = new Promise((resolve) => { settleTouch = resolve; });
         if (requirement) {
           for (const draw of representatives) {
             requirement.subscribeUnit(`leaf:${leafIdByDraw.get(draw)}`, touchPromise, {
-              accept: (value) => Array.isArray(value?.drawnLeafIds) && value.drawnLeafIds.includes(draw.uuid),
+              accept: (value) => (Array.isArray(value?.drawnLeafIds) && value.drawnLeafIds.includes(draw.uuid))
+                || (Array.isArray(value?.excludedLeafIds) && value.excludedLeafIds.includes(draw.uuid)),
               receipt: () => ({ contextEpoch: receiptEpoch }),
               isRetryable: openingFailureIsRetryable,
               originatingSession: loadSession,
@@ -458,6 +503,7 @@ export function createFlightCook(owner, {
     }
     const shadowMs = Math.max(0, performance.now() - shadowStarted);
     assertActive();
+    assertFittedPlan();
     for (const life of lives.values()) {
       if (!life.current()) {
         invalidateFit();
@@ -553,17 +599,12 @@ export function createFlightCook(owner, {
     }
     if (!scene.environment) owner._bakeEnv({ force: true });
     const resources = new Set(bodies);
+    const vfx = [];
     const specimens = createOpeningSpecimenCohort();
     try {
       if (warm) {
         state.render.warmupLiveFlightEffects?.();
-        const effects = await collectSteps(collectFirstFlightEffectRootsSteps(scene), pace, active);
-        if (!active()) return superseded;
-        const vfx = state.render.collectVfxGpuResidencyRoots?.() || [];
-        for (const root of effects) resources.add(root);
-        const layers = await collectSteps(collectFirstFlightLayerDrawablesSteps([...effects, ...vfx]), pace, active);
-        if (!active()) return superseded;
-        for (const root of layers) resources.add(root);
+        vfx.push(...(state.render.collectVfxGpuResidencyRoots?.() || []));
         for (const root of collectPreparedAuthoredCompileRoots(scene)) resources.add(root);
         const roster = owner._earlyCrucibleWarm || owner._beginCrucibleBoundedRosterWarm({
           yieldToMain: pace, decodeDeadline: true, profile: survival ? 'crucible' : 'opening',
@@ -588,51 +629,37 @@ export function createFlightCook(owner, {
       const policy = openingLoadPolicy({
         shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: state.render.gpu, renderer }), mode: state.mode,
       });
-      const roots = [...resources].filter(Boolean);
+      const extras = warm ? [...specimens.leaves, owner._rosterPartCatalogRoot, owner._contactShadowPool?.mesh,
+        ...(owner._floorMarks?.getCompileSubjects() || []),
+        owner._shipAuxPool?.shield?.mesh, owner._shipAuxPool?.nav?.mesh] : [];
+      const roster = openingResourceRosterFor(owner, state, scene, resolveWorldPresentationEntity);
+      const extraRoots = [...resources, ...vfx, ...extras];
+      const frame = await collectSteps(roster.refreshSteps(extraRoots), pace, active);
+      if (!active() || !frame?.current()) return superseded;
+      if (warm) {
+        for (const root of frame.effects) resources.add(root);
+        for (const root of vfx) resources.add(root);
+      }
+      // Select actual leaves, including detached prepared owners and dormant
+      // layers. Scene coverage and explicit stock overlap by object identity.
+      const roots = [...resources];
+      if (!options.skipBuffers) roots.unshift(scene);
+      const uploadDraws = frame.select(roots);
+      if (survival && options.skipBuffers) roots.unshift(scene);
+      const tableDraws = frame.select([...roots, ...extras]);
       let cookUploadMs = 0;
-      const upload = () => {
+      let cookCompileMs = 0;
+      const upload = (draws) => {
         const startedAt = performance.now();
         bootLedger.begin('texture-upload');
-        return Promise.resolve(prepareStartupGpuResidency(renderer, options.skipBuffers ? roots : [scene, ...roots], {
+        return Promise.resolve(prepareStartupGpuResidency(renderer, draws, {
           geometryBatchDrawables: policy.geometryBatchDrawables, ...policy.textureBatch,
-          includeGeometry: true, includeEmpty: true, isActive: active, yieldToMain: pace, gpuPass,
+          includeGeometry: true, includeEmpty: true, leavesOnly: true, isActive: active, yieldToMain: pace, gpuPass,
         })).finally(() => {
           bootLedger.end('texture-upload');
           cookUploadMs += Math.max(0, performance.now() - startedAt);
         });
       };
-      // The live scene includes hidden pools. Detached stock enters the same
-      // table. Never touch a synthetic mesh merely to obtain a shader handle.
-      const tableRoots = survival || !options.skipBuffers ? [scene, ...roots] : roots.slice();
-      if (warm) {
-        tableRoots.push(...specimens.leaves,
-          owner._rosterPartCatalogRoot, owner._contactShadowPool?.mesh,
-          ...(owner._floorMarks?.getCompileSubjects() || []),
-          owner._shipAuxPool?.shield?.mesh, owner._shipAuxPool?.nav?.mesh);
-      }
-      if (scene.environment) {
-        for (const root of tableRoots) {
-          if (!root || root.parent === scene && survival) continue;
-          for (const _ of bindEnvironmentToStandardMaterialsSteps(root, scene.environment)) {
-            await pace();
-            if (!active()) return superseded;
-          }
-        }
-      }
-      const compileStarted = performance.now();
-      bootLedger.begin('shader-compile');
-      let programs;
-      try {
-        programs = options.skipCompile ? { skipped: true, buffers: await upload() }
-          : await run(tableRoots, { isActive: active, upload, yieldToMain: pace, gpuPass,
-            bodies: warm ? [...bodies, ...owner._rosterPrewarmRoots] : null });
-      } finally {
-        bootLedger.end('shader-compile');
-      }
-      const cookCompileMs = Math.max(0, performance.now() - compileStarted - cookUploadMs);
-      if (!active()) return superseded;
-      const { buffers } = programs;
-      assertCompleteAppearanceAdmission(buffers);
       // B6: a fitted life changed under the broad cook — invalidate the
       // attempt's requirement receipts instead of silently skipping the root
       // and completing the sector as if this picture were current. `bodies`
@@ -647,27 +674,47 @@ export function createFlightCook(owner, {
           }
         }
       };
+      const programs = await prepareOpeningDrawBatches(frame, tableDraws, uploadDraws, {
+        active, pace, extraRoots, environment: () => scene.environment,
+        async prepare(draws, uploads, initial) {
+          const compileStarted = performance.now();
+          const priorUpload = cookUploadMs;
+          bootLedger.begin('shader-compile');
+          let result;
+          try {
+            result = options.skipCompile ? { skipped: true, buffers: await upload(uploads) }
+              : await run(draws, { isActive: active, upload: () => upload(uploads),
+                leavesOnly: true, yieldToMain: pace, gpuPass,
+                bodies: warm ? (initial ? [...bodies, ...owner._rosterPrewarmRoots] : draws) : null });
+          } finally {
+            bootLedger.end('shader-compile');
+            cookCompileMs += Math.max(0, performance.now() - compileStarted - (cookUploadMs - priorUpload));
+          }
+          if (!active()) return null;
+          assertCompleteAppearanceAdmission(result.buffers);
+          assertFittedLivesCurrent();
+          if (owner._shadowDepthEnabled() && warm) {
+            bootLedger.begin('shadow-warm');
+            try { await warmOpeningShadowPipelines(draws); }
+            finally { bootLedger.end('shadow-warm'); }
+          }
+          return result;
+        },
+      });
+      if (!programs || !active()) return superseded;
+      const { buffers } = programs;
       assertFittedLivesCurrent();
       for (const root of bodies) {
         root.userData.geometryPending = false;
         root.userData.spacefaceGeometryResident = true;
       }
-      if (owner._shadowDepthEnabled() && warm) {
-        bootLedger.begin('shadow-warm');
-        try {
-          await warmOpeningShadowPipelines(tableRoots.filter(Boolean));
-        } finally {
-          bootLedger.end('shadow-warm');
-        }
-      }
-      if (!active()) return superseded;
-      // B6: fitted life is rechecked AFTER the async shadow warm, before the
-      // sector completion below can certify this picture.
-      assertFittedLivesCurrent();
       recordOpeningCookStep(state.render, 'cook.programTable', started, 'resolved', {
         bindings: programs.bindings, issued: programs.issued, programs: programs.table,
         textures: buffers.textures, geometries: buffers.geometryResidency?.geometryWorkItems,
         uploadMs: Math.round(cookUploadMs), compileMs: Math.round(cookCompileMs),
+        offTable: programs.offTable, offTableNew: programs.offTableNew,
+        offTableNames: programs.offTableNames?.length ? programs.offTableNames.join(' | ') : undefined,
+        issueTurns: programs.issueTurns, issueMs: programs.issueMs, linkWaitMs: programs.linkWaitMs,
       });
       try {
         // B3: attempt-bound only — no late current lookup on success either.

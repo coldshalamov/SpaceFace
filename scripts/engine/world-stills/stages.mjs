@@ -103,6 +103,29 @@ function herobeat(ctx) {
   ], holdFrames: 8, victimId: victim.id, focus: { x: victim.pos.x, z: victim.pos.z } };
 }
 
+/** An ordinary gun hit on the nearest enemy hull: the settled damage receipt the router publishes
+ *  (hull layer, measured contact on the struck flank, the round's travel). The photograph lands
+ *  inside the 50 ms hold, so the struck-side light and the reflected sparks are both live. */
+function gunhit({ state }) {
+  const pl = state.entities.get(state.playerId);
+  const [victim] = nearestBodies(state, ['ship', 'drone'], 1, { enemy: true });
+  if (!victim || !pl) return { events: [], holdFrames: 2 };
+  let ax = victim.pos.x - pl.pos.x, az = victim.pos.z - pl.pos.z;
+  const len = Math.hypot(ax, az) || 1;
+  ax /= len; az /= len;
+  const r = Number(victim.radius) || 10;
+  const pos = { x: victim.pos.x - ax * r * 0.8, y: 0.3, z: victim.pos.z - az * r * 0.8 };
+  const hull = Number(victim.hull) || 60;
+  return { events: [['combat:damage', {
+    attackerId: state.playerId, targetId: victim.id, targetGeneration: victim.occupantGeneration,
+    weaponId: 'wpn_pulse_laser_s', damageType: 'energy', origin: { kind: 'weapon', weaponId: 'wpn_pulse_laser_s' },
+    pos, normal: { x: -ax, z: -az }, approach: { x: ax, z: az },
+    amount: 12, applied: 12, shieldDamage: 0, armorDamage: 0, hullDamage: 12, hullHit: true,
+    before: { hull }, after: { hull: Math.max(1, hull - 12) }, tick: state.tick,
+  }]], holdFrames: 2, victimId: victim.id, focus: { x: victim.pos.x, z: victim.pos.z },
+    note: `player ${Math.round(pl.pos.x)},${Math.round(pl.pos.z)} victim r${Math.round(r)} ${victim.data?.enemyTypeId || victim.data?.defId || ''}` };
+}
+
 function shatter({ state }) {
   const [body] = nearestBodies(state, ['ship', 'drone'], 1, { enemy: true });
   const holdFrames = 3;
@@ -813,6 +836,7 @@ function nestBaffle(ctx) {
 
 export const STAGES = Object.freeze({
   'nest-baffle': nestBaffle,
+  gunhit,
   'rock-interior-bay': (c) => rockInteriorHero(c, 'place_rockint_bay_frame'),
   'rock-interior-baffle': (c) => rockInteriorHero(c, 'place_rockint_baffle_wall'),
   'sector-landmark-driller': (c) => sectorLandmark(c, 'poi_driller'),

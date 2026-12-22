@@ -52,7 +52,7 @@ test('Swarm keeps the Tab bearing on the glass until the Wasp is framed or the l
       for (let i = 0; i <= 48; i++) {
         if (i) frame();
         if (root.dataset.targetId !== String(wasp.id) || !inside(arrow) || !inside(label)
-          || !label.textContent.startsWith('TARGET AFT · Wasp ·')) {
+          || !label.textContent.startsWith('TARGET AFT · Wasp')) {
           throw new Error(`frame ${i}: lock ${root.dataset.targetId}, ${getComputedStyle(arrow).display}, ${label.textContent}`);
         }
       }
@@ -77,12 +77,14 @@ test('Swarm keeps the Tab bearing on the glass until the Wasp is framed or the l
       const dropped = !root.dataset.targetId && getComputedStyle(arrow).display === 'none';
       return { aft, clear, framed, side, corner, longName, dropped };
     });
-    assert.equal(result.aft, 'TARGET AFT · Wasp · x0.5 LIGHT · 830 m');
+    assert.equal(result.aft, 'TARGET AFT · Wasp', 'no units in a fight: the lock chevron carries no distance');
     assert.ok(result.clear, 'the FLYBY warning leaves the lock caption readable');
     assert.ok(result.framed, 'the on-screen selection takes over immediately');
     assert.ok(result.side, 'the same lock gets its side arrow back the instant it leaves the frame');
     assert.ok(result.corner, 'the caption stays inside the viewport near a top corner');
-    assert.match(result.longName, /Picket .*… · x0\.5 LIGHT/);
+    assert.match(result.longName, /Picket .*…$/);
+    assert.doesNotMatch(result.longName, /\d+\s*m\b/, 'the lock caption carries no distance in a fight');
+    assert.doesNotMatch(result.longName, /LIGHT|HEAVY|HUGE|x\d/, 'the lock caption carries no mass ratio (FX-HUD-FIGHT-TIER)');
     assert.ok(result.dropped, 'clearing the lock removes its arrow immediately');
   } finally {
     await browser?.close();

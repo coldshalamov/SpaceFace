@@ -893,7 +893,12 @@ export const survivalDraft = {
     this._closeScreen(CRUCIBLE_DRAFT_SCREEN_ID);
 
     if (!offer) {
-      this._finish({ picked: null, applied: false, reason: 'skipped', offers });
+      // Launching after a purchase is not passing: label it launched (and flag the
+      // purchase) so no listener mistakes bought kit for a skipped card.
+      const bought = this._purchased?.size > 0;
+      this._finish({
+        picked: null, applied: false, reason: bought ? 'launched' : 'skipped', offers, purchased: bought,
+      });
       return true;
     }
     const applied = this._applyOffer(offer);
@@ -2110,6 +2115,7 @@ export const survivalDraft = {
       picked: detail.picked,
       applied: !!detail.applied,
       reason: detail.reason || null,
+      ...(detail.purchased ? { purchased: true } : {}),
     };
     // The run already listens. Emit only when a modifier actually landed, so a skip
     // still closes through run:draftResolved and does not look like a second choice.

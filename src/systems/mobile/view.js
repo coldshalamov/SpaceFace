@@ -4,7 +4,7 @@ import { telekinesisBox, telekinesisOwned } from '../../data/telekinesis.js';
 import { isThrowArmPayload } from '../masslineThrow.js';
 import { isPhoneLayout } from '../../ui/phoneLayout.js';
 import { seatNote } from './noteSeat.js';
-import { CAMERA_ZOOM_MAX, DEFAULT_ZOOM, resolvePhoneDefaultZoom, resolvePinchZoomTarget } from '../../render/tabletopPolicy.js';
+import { CAMERA_ZOOM_MAX, DEFAULT_ZOOM, resolvePhoneDefaultZoom } from '../../render/tabletopPolicy.js';
 import { ALL_POWERS, POWER_PAGES, icon } from './catalog.js';
 import { MOBILE_CSS_PATH } from './styles.js';
 import { deferCssVisibility, loadCssSidecar } from '../../ui/orrery/cssSidecar.js';
@@ -110,8 +110,8 @@ export function bindWorldGestures({ state, helpers }, win, doc, device, send) {
 }
 
 const STATUS_MS = 100;
-/** The five powers on the arc, in the lead's order: Pull, Shove, Pin, Bomb, Plow (the rig verb). */
-export const ARC_POWER_IDS = Object.freeze(['pull', 'shove', 'pin', 'bomb', 'rig']);
+/** The lead power followed by the five ranked powers. */
+export const ARC_POWER_IDS = Object.freeze(['telekinesis', 'pull', 'shove', 'pin', 'bomb', 'rig']);
 const escapeHtml = (text) => String(text ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const arcPowers = ARC_POWER_IDS.map((id) => ALL_POWERS.find((power) => power.id === id)).filter(Boolean);
 /** Boost's three chevrons turned to face astern: the Back key under the same thumb. */
@@ -139,7 +139,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
       </div>
       <button class="mf-pause" data-ui="pause" aria-label="Pause game"><svg viewBox="0 0 56 56" aria-hidden="true" focusable="false"><circle class="mf-r-band" cx="28" cy="28" r="24"/><circle class="mf-r-edge" cx="28" cy="28" r="24"/><path class="mf-r-glyph" d="M23 11v10 M33 11v10"/></svg><span class="mf-pause-word">MENU</span></button>
     </div>
-    <div class="mf-arc" role="group" aria-label="Powers">${arcPowers.map((power, i) => `<button class="mf-power" data-power="${power.id}" style="--i:${i}" aria-label="${escapeHtml(power.label)}. ${escapeHtml(power.description)}">${icon(power.symbol)}<span>${escapeHtml(power.label)}</span></button>`).join('')}<button class="mf-edge" aria-label="All powers: open the full control panel" aria-expanded="false"><span class="mf-edge-word">More</span></button><button class="mf-dock" hidden aria-label="Dock at the station"><span>Dock</span></button></div>
+    <div class="mf-arc" role="group" aria-label="Powers">${arcPowers.map((power, i) => `<button class="mf-power" data-power="${power.id}" style="--i:${i}" aria-label="${escapeHtml(power.label)}. ${escapeHtml(power.description)}">${icon(power.symbol)}<span>${power.id === 'telekinesis' ? 'TK' : escapeHtml(power.label)}</span></button>`).join('')}<button class="mf-edge" aria-label="All powers: open the full control panel" aria-expanded="false"><span class="mf-edge-word">More</span></button><button class="mf-dock" hidden aria-label="Dock at the station"><span>Dock</span></button></div>
     <button class="mf-boost" aria-pressed="false" aria-label="Boost: tap to burn, tap again to stop"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8l7 4-7 4 M10 8l7 4-7 4 M17 8l5 4-5 4"/></svg><span>Boost</span></button>
     <button class="mf-reverse" data-role="reverse" tabindex="-1" aria-label="Back: hold to back away with the nose held"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${REVERSE_GLYPH}"/></svg><span>Back</span></button>
     <div class="mf-buttons">
@@ -195,7 +195,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 12l5-5"/></svg><div><b>Fly</b>The left side of the screen is your stick. Touch empty space and drag: it appears where you land. A light push is gentle thrust, the ring is full thrust, and holding still brakes.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h13l3 3-3 3h-5l-2 6H7l1-7H5z"/></svg><div><b>Gun</b>The right side aims and fires. Touch anywhere right of the middle and drag to aim; the gun fires while your thumb is down, and a beam shows where the shots go.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l7-7 M8 8a5 5 0 1 1 8 8 M16 4l4 4"/></svg><div><b>Rope</b>The big Rope key sits above your gun thumb. Tap to latch, tap again to let go. Whatever you swung keeps flying.</div></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3a14 14 0 0 0 0 18 M16 8a6 6 0 0 0 0 8"/></svg><div><b>Powers</b>Pull, Shove, Pin, Bomb and Plow sit in an arc above the Rope. Tap one to use it. With Telekinesis, drag two fingers apart on the gun side to box a group. Lift, then drag Fire to throw.</div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3a14 14 0 0 0 0 18 M16 8a6 6 0 0 0 0 8"/></svg><div><b>Powers</b>TK, Pull, Shove, Pin, Bomb and Plow sit in an arc above the Rope. Tap one to use it. TK is Telekinesis: tap it to box what you aim at, or drag two fingers apart on the gun side. Then drag Fire to throw.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l7 4-7 4 M10 8l7 4-7 4 M17 8l5 4-5 4"/></svg><div><b>Boost</b>Tap Boost above the left stick to burn, and tap it again to stop. A fast straight flick of the stick also gives a boost tap.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${REVERSE_GLYPH}"/></svg><div><b>Back</b>Hold Back, beside Boost, to back away with the nose held where it points. Still moving forward, it brakes first. A thumb on the stick still turns the nose.</div></li>
       <li>${icon('pick')}<div><b>Mine</b>In Adventure, Mine sits beside the gun. Hold it to run the mining beam and slide your thumb on it to aim the beam at a rock.</div></li>
@@ -210,7 +210,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   const CAPTIONS = {
     gun: 'Right side: hold to fire · drag to aim',
     tether: 'Tap: latch / let go · hold + slide: reel',
-    powers: 'Tap a power: Pull · Shove · Pin · Bomb · Plow',
+    powers: 'Tap a power on the arc',
     stick: 'Left side: drag to fly · hold still: brake',
     boost: 'Tap: boost · tap again: stop',
     reverse: 'Hold: back away · nose holds',
@@ -357,7 +357,6 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     if (power.kind !== 'ui') showMessage(`${power.label} requested`);
   }
   // "More" opens every power the arc does not carry (gear, flight, navigation) as one panel.
-  // The five fighting powers never need a gesture: they are always on the arc.
   function openWheel() {
     const { w, h } = size();
     selected = -1; pinned = true;
@@ -386,7 +385,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     if (dockReady) teach('dock');
     haptic(); activate({ id: 'dock', kind: 'ui' });
   });
-  // The five fighting powers are one tap each; they are the arc's whole reason to exist.
+  // The fighting powers are one tap each.
   for (const key of powerKeys) {
     listen(key, 'click', () => {
       if (!canFly(state, doc)) return;
@@ -444,7 +443,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
       left: { l: p.ox - drop - 8 - 2 * half, r: p.ox - drop - 8, t: p.oy - readH / 2, b: p.oy + readH / 2 },
     };
     const obstacles = [q('.mf-buttons'), q('.mf-arc'), q('.mf-boost'), q('.mf-reverse'), q('.mf-mine'), q('.mf-dock')];
-    for (const sel of ['#hud .sf-leftcontext', '#hud .sf-vtape', '#hud .sf-tells', '#alerts', '#toasts', '.ml2-cadence-slot']) {
+    for (const sel of ['#hud .sf-leftcontext', '#hud .sf-vtape', '#hud .sf-tells', '#alerts', '#toasts']) {
       // Optional call: a minimal document double (the lifecycle tests) has no querySelectorAll.
       for (const el of doc.querySelectorAll?.(sel) || []) obstacles.push(el);
     }
@@ -510,21 +509,19 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     for (const sample of (e.getCoalescedEvents?.() || [])) model.move(e.pointerId, sample.clientX, sample.clientY, sample.timeStamp);
     model.move(e.pointerId, e.clientX, e.clientY, e.timeStamp);
     if (p.role === 'stick') teach('stick');
-    // A live pinch owns the camera distance: it writes the same requested-zoom field the wheel's
-    // camera:zoom consumer resolves against (cam.setZoom's desktop band can't carry a phone's
-    // aspect-scaled default), and the chase rig eases it every frame — no jumps. Bus reach never crosses
-    // view.js; state.camera.zoom IS the owner's request record on the main lane.
+    // Incremental ratios let a reversal leave chase immediately, even if the
+    // fingers kept closing after the stop. The camera owns both stops and the view.
     if (model.pinch && pinchZoom?.g !== model.pinch) {
-      pinchZoom = { g: model.pinch, zoom0: Number.isFinite(state.camera?.zoom) && state.camera.zoom > 0
-        ? state.camera.zoom : (phoneDefaultZoom() || DEFAULT_ZOOM) };
+      pinchZoom = { g: model.pinch, distance: model.pinch.d0 };
       stickUI.release({ immediate: true });
     }
-    if (model.pinch && pinchZoom && state.camera) {
+    if (model.pinch && pinchZoom && state.render?.cameraCtrl) {
       const d = model.pinchDistance();
-      if (d) {
-        const target = resolvePinchZoomTarget(pinchZoom.zoom0, d / Math.max(1, model.pinch.d0),
-          phoneDefaultZoom() || DEFAULT_ZOOM);
-        if (state.camera.zoom !== target) { state.camera.zoom = target; zoomTouched = true; }
+      if (d && d !== pinchZoom.distance) {
+        const delta = state.camera.zoom * (d / Math.max(1, pinchZoom.distance) - 1);
+        pinchZoom.distance = d;
+        state.render.cameraCtrl.applyZoomCommand({ delta, pinchDefault: phoneDefaultZoom() || DEFAULT_ZOOM });
+        zoomTouched = true;
       }
     }
     schedule();

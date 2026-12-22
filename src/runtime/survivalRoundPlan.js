@@ -1,6 +1,6 @@
 import { summarizeRunBuild } from '../data/runModifiers.js';
 import { actIndexForWave, difficultyForWave } from '../data/survivalActs.js';
-import { circuitFor, circuitRoundFor, circuitStateError, isBossCircuitRuleset } from '../systems/survivalCircuit.js';
+import { circuitFor, circuitRoundFor, circuitStateError } from '../systems/survivalCircuit.js';
 import { isEndlessRuleset } from '../systems/survivalEndless.js';
 import { normalizeMutators } from '../systems/survivalMutators.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
@@ -11,9 +11,8 @@ export function planSurvivalRound(run, nextWave, { playerOrigin = null, teachOpe
   const { ruleset, telemetry } = run;
   const swarm = isSwarmRuleset(ruleset);
   const endless = isEndlessRuleset(ruleset);
-  const bossCircuit = isBossCircuitRuleset(ruleset);
-  const circuitRound = swarm && !bossCircuit ? circuitRoundFor(run, nextWave, playerOrigin) : null;
-  const act = bossCircuit || swarm ? 0 : actIndexForWave(nextWave);
+  const circuitRound = swarm ? circuitRoundFor(run, nextWave, playerOrigin) : null;
+  const act = swarm ? 0 : actIndexForWave(nextWave);
   const plan = planWave({
     seed: run.seed,
     arenaId: run.arenaId,
@@ -22,7 +21,7 @@ export function planSurvivalRound(run, nextWave, { playerOrigin = null, teachOpe
     difficulty: endless ? 3 : difficultyForWave(nextWave),
     mutators: normalizeMutators(run.arenaMutators),
     buildSummary: summarizeRunBuild(run.modifiers),
-    mode: swarm ? 'swarm' : endless ? 'endless' : bossCircuit ? 'boss_circuit' : undefined,
+    mode: swarm ? 'swarm' : endless ? 'endless' : undefined,
     ruleset,
     swarmStake: typeof telemetry?.swarmStake === 'string' ? telemetry.swarmStake : null,
     swarmThreats: swarm && Array.isArray(telemetry?.threats) ? telemetry.threats : null,

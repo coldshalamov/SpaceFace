@@ -16,7 +16,7 @@ const CSS = `
 /* a title-only strip (the hub's next-step guide carries the ask) ends on its title, no trailing dot */
 .sf-journal-strip__now:last-child::after, .sf-journal-strip__now:has(+ .sf-journal-strip__next:empty)::after { content:none; }
 /* the concourse sits it on a plate over the bay picture */
-.sf-journal-strip[data-surface="concourse"] { padding:8px 14px; background:rgb(14 14 16 / .88); border:1px solid rgb(255 255 255 / .13); border-radius:8px; }
+.sf-journal-strip[data-surface="concourse"] { padding:8px 14px; background:rgb(14 14 16 / .88); border:1px solid rgb(255 255 255 / .13); border-radius:2px; }
 /* the chart gives it the header's own last row */
 html body #sf-galaxymap .sf-journal-strip[data-surface="chart"] { grid-column:1 / -1; grid-row:3; align-self:start; margin:2px 0 0; }
 `;

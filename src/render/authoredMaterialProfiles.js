@@ -122,16 +122,16 @@ export function installRoughnessBreakup(material, { amount = 0.16, scale = 3.5 }
 // victim's own authored materials (visualFactory.js deadenPackagedHulkSteps). This hook is installed
 // only on those per-wreck clones — never on the shared live blueprint, which a flying ship draws — so
 // the live body is untouched. Two things happen to the diffuse/albedo:
-//   * the plate is tinted WRECK_BURNT_MIX of the way toward the warm burnt grey WRECK_BURNT_TINT, so
-//     the hull reads scorched instead of a flat black void (the 45% of source left keeps panel detail);
+//   * the plate is tinted WRECK_BURNT_MIX of the way toward the warm burnt brown WRECK_BURNT_TINT, so
+//     the hull reads scorched while the 70% of source left still says which ship it was;
 //   * procedural thresholded 3D value noise cuts a few thin ember seams; totalEmissiveRadiance is
 //     one seam-masked ember term, so only the seams glow — not the whole hull as a lava field.
 // The glow colour and age-cooled intensity stay on the material (emissive + emissiveIntensity), so the
 // existing per-wreck ember clock drives the seams with no per-wreck uniform and no sim state.
 export const WRECK_BURNT_PLATE_KEY = 'spaceface-wreck-burnt-plate-v1';
 const WRECK_BURNT_PLATE_HOOK_TAG = 'spacefaceWreckBurntPlateHook';
-export const WRECK_BURNT_TINT = 0x2a2622;
-export const WRECK_BURNT_MIX = 0.55;
+export const WRECK_BURNT_TINT = 0x4a3a30;
+export const WRECK_BURNT_MIX = 0.30;
 // The ember hue the seams glow at, inside the hot-vein family (asteroidMotionPresentation VEIN_EMBER).
 export const WRECK_SEAM_EMISSIVE = 0xff6a2a;
 

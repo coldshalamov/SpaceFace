@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -91,7 +91,8 @@ test('a synthetic player session writes one proof record through the real hitch 
     assert.equal(proof.worstMs, 40);
     assert.deepEqual(proof.classCounts, { other: 1, compile: 1, upload: 1, gc: 1, catchUp: 1, workerStall: 1, autosave: 0 });
     assert.deepEqual(proof.classCounts, report.classCounts);
-    assert.deepEqual(proof.drawMisses, { popIn: 2, overflow: 1, lateBuild: 4, lateCompile: 4, hiddenAgain: null });
+    assert.deepEqual(proof.drawMisses, { popIn: 2, lateFirstDraw: 0, disappeared: 0, lodJump: 0,
+      overflow: 1, lateBuild: 4, lateCompile: 4, plumeFrames: 0, plumeWithoutHull: 0, hiddenAgain: null });
     const span = proof.bootSpans.find((row) => row.name === 'waveProofTestStage');
     assert.ok(span, 'the begun and ended boot stage is in the proof');
     assert.equal(span.ms, 250);
@@ -114,7 +115,10 @@ test('a synthetic player session writes one proof record through the real hitch 
     try {
       const file = path.join(dir, 'hitch-ring-test.json');
       writeFileSync(file, saved[0].json);
-      const out = execFileSync(process.execPath, ['scripts/engine/read-proof.mjs', file], { cwd: ROOT, encoding: 'utf8' });
+      const run = spawnSync(process.execPath, ['scripts/engine/read-proof.mjs', file], { cwd: ROOT, encoding: 'utf8' });
+      assert.equal(run.status, 1, 'the reader fails a session that recorded a pop-in or a late compile');
+      assert.match(run.stderr, /session recorded a late compile or pop-in/);
+      const out = run.stdout;
       assert.match(out, /Wave proof:/);
       assert.match(out, /drawMisses: popIn=2 overflow=1 lateBuild=4 lateCompile=4/);
       assert.match(out, /waveProofTestStage \(compute\): 250ms/);

@@ -6,9 +6,11 @@ import { registerScreenHandler } from '../../core/inputCapture.js';
 import { entityIndexMarked } from '../../core/entityIndexRead.js';
 import { isSwarmGlass } from '../swarmGlass.js';
 import { classifySiteSpecialization } from '../../data/sites.js';
+import { builderMachineLock } from '../../data/pilotWork.js';
 import { ASTEROIDS, ASTEROID_SCAN_GLYPH_BY_TYPE } from '../../data/mining.js';
 import {
   ASTEROID_BLUEPRINTS,
+  ASTEROID_BLUEPRINT_BY_ID,
   BELT_CHARTER_TEMPLATES,
   BELT_DOCTRINES,
 } from '../../data/beltEmpireData.js';
@@ -37,6 +39,16 @@ const REFUSAL_WORDS = Object.freeze({
   'wrong-sector': 'Both rocks must be in this sector.',
   'no-asteroid': 'That rock is gone.',
 });
+export function fieldBuildRefusal(res) {
+  switch (res?.reason) {
+    case 'skill-locked': return res.skill?.line || `Needs ${res.skill?.name || 'a Building skill'}.`;
+    case 'materials': return `Need ${Object.entries(res.missing || {}).map(([k, q]) => `${q} ${commodityDisplayName(k)}`).join(', ')}.`;
+    case 'insufficient-credits': return `Need ${res.cost || ''} cr to unlock doctrine.`;
+    case 'out-of-range': return `Too far apart: ${res.dist} away, ${res.maxRange} at most. A mass relay stretches the reach.`;
+    default: return REFUSAL_WORDS[res?.reason] || 'That cannot be done here.';
+  }
+}
+
 const DRILL_MASSLINE_DEF_IDS = new Set(['tether_standard', 'attachment_massline']);
 
 // Each tool says what it is and, under it, what the player gets. Plain words: this bar is the
@@ -116,6 +128,15 @@ export function buildFieldArchitectViewModel({
 
   const empire = network.empire || state?.sites?.empire || null;
   const supplyMatrix = network.supplyMatrix || null;
+  const blueprintLocks = {};
+  for (const bp of ASTEROID_BLUEPRINTS) {
+    for (const { machineId } of bp.cells) {
+      const lock = machineId && builderMachineLock(state ?? siteSys?.state, machineId);
+      if (!lock) continue;
+      blueprintLocks[bp.id] = `Needs ${lock.name}`;
+      break;
+    }
+  }
 
   return {
     sectorId,
@@ -124,7 +145,8 @@ export function buildFieldArchitectViewModel({
     mapMode,
     orbitalFilter,
     selectedLinkGoodId,
-    blueprintId,
+    blueprintId: ASTEROID_BLUEPRINT_BY_ID.has(blueprintId) ? blueprintId : ASTEROID_BLUEPRINTS[0].id,
+    blueprintLocks,
     blueprintRotation,
     linkSourceSiteId,
     selectedAsteroidIds: Array.isArray(selectedAsteroidIds) ? selectedAsteroidIds.slice() : [],
@@ -444,14 +466,7 @@ export function createFieldBuildMode(ctx) {
   function runSiteOp(promiseOrResult, successText) {
     Promise.resolve(promiseOrResult).then((res) => {
       if (!res || res.ok === false) {
-        const msg = res?.reason === 'materials'
-          ? `Need ${Object.entries(res.missing || {}).map(([k, q]) => `${q} ${commodityDisplayName(k)}`).join(', ')}.`
-          : (res?.reason === 'insufficient-credits'
-            ? `Need ${res.cost || ''} cr to unlock doctrine.`
-            : (res?.reason === 'out-of-range'
-              ? `Too far apart: ${res.dist} away, ${res.maxRange} at most. A mass relay stretches the reach.`
-              : (REFUSAL_WORDS[res?.reason] || 'That cannot be done here.')));
-        announceToast(msg, 'warn');
+        announceToast(fieldBuildRefusal(res), 'warn');
       } else if (successText) {
         const text = typeof successText === 'function' ? successText(res) : successText;
         if (text) announceToast(text, 'good');
@@ -756,6 +771,7 @@ export function createFieldBuildMode(ctx) {
       site: vm.selectedSite?.siteId,
       dir: vm.selectedSite?.directive?.id,
       bp: blueprintId,
+      locks: vm.blueprintLocks,
       rot: blueprintRotation,
       pwr: `${vm.selectedSite?.totalPowerGenMw}/${vm.selectedSite?.totalPowerDrawMw}/${Math.round(vm.selectedSite?.capacitorMwS || 0)}`,
       lanes: storeEntries,
@@ -1023,7 +1039,6 @@ export function createFieldBuildMode(ctx) {
     animTime += Math.max(0, Math.min(0.1, Number(dt) || 0.016));
     const inFlight = state?.mode === 'flight' && !state?.ui?.docked;
     if (active && !inFlight) setActive(false);
-
     // The desktop toolbar keeps its controls as the ship flies past a site.
     // A standalone invitation still depends on proximity.
     const ds = typeof document !== 'undefined' && document.body && document.body.dataset

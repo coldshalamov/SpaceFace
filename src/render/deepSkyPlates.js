@@ -72,6 +72,9 @@ export const DEEP_SKY_PLATES = Object.freeze({
   'sky-helios-orbital-void': Object.freeze({
     id: 'sky-helios-orbital-void',
     url: '/assets/background/deep-sky/sector-skies/sky_helios_orbital_void.png',
+    // Scene-linear scattered light under the warm painted estuary. Applied in
+    // the existing composite, so the original texture and upload stay shared.
+    lift: Object.freeze([0.006, 0.024, 0.064]),
     width: 2048,
     height: 1024,
     residentBytes: 11184812,

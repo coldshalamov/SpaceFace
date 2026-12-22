@@ -12,7 +12,6 @@ export const MENU_TITLE = 'SpaceFace';
 const RULESET_LABEL = Object.freeze({
   swarm: 'Swarm',
   scored: 'Gauntlet',
-  boss_circuit: 'Boss circuit',
   block: 'Foundry Block',
 });
 
@@ -29,7 +28,7 @@ const KIND_LABEL = Object.freeze({
 });
 
 const ALLOWED_LABELS = new Set([
-  'Adventure', 'Swarm', 'Gauntlet', 'Boss circuit', 'Foundry Block',
+  'Adventure', 'Swarm', 'Gauntlet', 'Foundry Block',
   'Racing', 'Flight',
 ]);
 

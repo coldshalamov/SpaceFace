@@ -14,9 +14,11 @@
 //   under_construction — not finished / not commissioned
 //   quarantine         — sealed for contamination / incident
 //   hostile_rep        — they know you and they don't like you
+//   wanted_fine        — a level>=2 warrant at a lawful berth the desk cannot settle at the door
 
 export const DOCK_DENY_REASONS = [
   'abandoned', 'private', 'military_only', 'under_construction', 'quarantine', 'hostile_rep',
+  'wanted_fine',
 ];
 
 // Neutral / unknown-faction fallback text per reason.
@@ -27,6 +29,7 @@ const GENERIC_TEXT = {
   under_construction: 'NOT COMMISSIONED. Docking systems offline pending completion.',
   quarantine:         'QUARANTINE. This station is sealed. No traffic in or out.',
   hostile_rep:        'ACCESS DENIED. Your registry is barred from this facility.',
+  wanted_fine:        'WARRANT AT THE GATE. The desk takes the fine here or the berth stays shut.',
 };
 
 // Faction-flavored text: FLAVOR[factionId][reason] = string.
@@ -40,6 +43,7 @@ const FLAVOR = {
     under_construction: 'PENDING COMMISSION. Berth allocation suspended until inspection clears, Ref 44-C.',
     quarantine:         'BIOHAZARD PROTOCOL ACTIVE. Station sealed by administrative order. No exceptions filed.',
     hostile_rep:        'ACCESS REVOKED. Your registry is flagged. Approach constitutes a violation.',
+    wanted_fine:        'WARRANT HELD AT THE GATE — Ref 44-C. The assessed fine is taken at this desk or the berth remains shut. Approach with the warrant outstanding is a violation.',
   },
   faction_mts: { // Meridian — mercantile
     abandoned:          'ASSET WRITTEN OFF. No return on reopening this berth. Move along.',
@@ -163,6 +167,31 @@ export function dockDenyReason(station, factionMeta) {
           text: 'You. No. Nobody here vouches for you yet. (Berth needs positive Quiet standing.)' };
       }
       return deny('hostile_rep');
+    }
+  }
+
+  // 3b. OUTLAW-HOUR wanted at the dock. The live resolver (core/dockAccess) stamps the
+  // pilot's warrant onto factionMeta: wantedLevel (0..5), fineDueCr, playerCredits,
+  // lawfulBerth, hostsFence. At a lawful berth with heat level >= 2 the desk takes the fine
+  // at the door — docking proceeds and the law desk's fine flow charges it — or, when the
+  // pilot cannot cover the assessed fine (or the warrant is nets/impound-hot, past the
+  // desk's authority to settle), the berth refuses and says why. A berth that hosts a fence
+  // is ALWAYS open to a hot pilot; her jobs cooling the record is heat's business, not the
+  // gate's. Absent stamps (every other caller) read as no warrant: dockable, as before.
+  {
+    const meta = factionMeta && typeof factionMeta === 'object' ? factionMeta : null;
+    const wantedLevel = meta && Number.isFinite(Number(meta.wantedLevel)) ? Math.floor(Number(meta.wantedLevel)) : 0;
+    if (meta && meta.lawfulBerth === true && meta.hostsFence !== true && wantedLevel >= 2) {
+      if (wantedLevel >= 3) {
+        return { reason: 'wanted_fine',
+          text: `${textFor('wanted_fine', factionId)} This warrant is past what the desk can stamp.` };
+      }
+      const fine = Number(meta.fineDueCr);
+      const credits = Number(meta.playerCredits);
+      if (Number.isFinite(fine) && fine > 0 && Number.isFinite(credits) && credits < fine) {
+        return { reason: 'wanted_fine',
+          text: `${textFor('wanted_fine', factionId)} Fine: ${Math.round(fine)} cr. Your account holds ${Math.max(0, Math.round(credits))} cr.` };
+      }
     }
   }
 

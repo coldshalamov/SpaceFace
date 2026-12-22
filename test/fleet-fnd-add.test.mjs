@@ -41,6 +41,16 @@ test('a spec row is appended, grouped and filled in, and every old row is untouc
   assert.ok(out.text.startsWith(LIST.slice(0, LIST.indexOf('"assignments": [\n') + 17)), 'text before the insert is byte-identical');
 });
 
+test('a landing row keeps its mark from the spec to the picker, and a field the list cannot hold is refused', () => {
+  const groups = [{ id: 'new-group', direction: 'New.', parts: ['STRUCT-LAND-ONE'] }];
+  const out = planInsert(LIST, { tracked, groups, rows: [row('STRUCT-LAND-ONE', { landsDirty: true })] });
+  assert.deepEqual(out.problems, []);
+  const jobs = JSON.parse(out.text).briefs.filter(b => b.id === 'STRUCT-LAND-ONE');
+  assert.deepEqual(planBatch({ jobs, dirty: ['src/data/barks.js'] }).picks.map(p => p.id), ['STRUCT-LAND-ONE']);
+  const odd = planInsert(LIST, { tracked, groups, rows: [row('STRUCT-LAND-ONE', { landDirty: true })] });
+  assert.deepEqual(odd.problems, ['STRUCT-LAND-ONE: the field landDirty would be dropped']);
+});
+
 test('a bad spec is reported and names what to fix', () => {
   const out = planInsert(LIST, { tracked, rows: [
     row('CONTENT-A', { files: ['src/ui/missing.js'], dependsOn: ['NOPE'] }),

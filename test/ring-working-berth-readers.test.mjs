@@ -15,7 +15,6 @@ const { buildLocalModel, buildSystemModel, chartScreen,
   resolveGalaxyMapPrimaryAction, emitGalaxyMapPrimaryAction } = await import('../src/ui/chart/chartScreen.js');
 const { targetDisplayName, targetInteractionClass, objectInfoLine } = await import('../src/ui/targetPanel.js');
 const { masslineHud } = await import('../src/ui/masslineHud.js');
-const { massPreviewWord } = await import('../src/ui/line/model.js');
 const { crackerRunEntryGuidance, isCrackerRunWorkLoad } = await import('../src/ui/crackerRunGuidance.js');
 const { flightDestinationSurface, resolveFlightObjectiveCommand,
   objectiveBearingGlyph, objectiveTravelReadout } = await import('../src/ui/hud.js');
@@ -136,11 +135,11 @@ test('default worker original working load reaches the real chart, target, Line 
       '',
       'a receipt for another occupantGeneration cannot display an acquisition preview',
     );
-    assert.match(acquisitionCaption(state, load), /^LOOSE ORE TUB · MASS 24 · /);
+    // FX-HUD-FIGHT-TIER: the aim tag speaks the one weight scale with the live key, never a figure.
+    assert.match(acquisitionCaption(state, load), /^J · (TOW|TUG|ANCHOR)$/);
     const savedMass = load.mass, savedBody = load.physicsBody;
     delete load.mass; delete load.physicsBody;
-    assert.equal(massPreviewWord(load, state.entities.get(state.playerId).mass, state), '');
-    assert.doesNotMatch(acquisitionCaption(state, load), /24|MASS/,
+    assert.equal(acquisitionCaption(state, load), 'J · ROPE',
       'unknown mirrored mass does not fall back to the authored 24t');
     load.mass = savedMass; load.physicsBody = savedBody;
 

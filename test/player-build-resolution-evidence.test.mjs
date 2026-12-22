@@ -260,10 +260,15 @@ test('the DOM predicate records only the first source reveal and leaves lean fli
   assert.equal(waitForPlayerBuildFlightDom(name), false);
   assert.equal(attempts().length, 0);
   const attributes = { 'data-startup-code': 'RENDER_PIPELINES', 'data-startup-stage': 'render-pipelines',
-    'data-startup-diagnostic': 'upgrades\n is not defined' };
+    'data-startup-diagnostic': 'upgrades\n is not defined',
+    'data-startup-bytes-used': '402653184', 'data-startup-bytes-requested': '67108864',
+    'data-startup-bytes-limit': '402653184', 'data-gpu-tier': 'software',
+    'data-gpu-renderer': 'SwiftShader', 'data-quality-preset': 'low' };
   failurePane = { getAttribute: key => attributes[key] ?? null };
   assert.deepEqual(waitForPlayerBuildFlightDom(name), { startupFailure: {
     code: 'RENDER_PIPELINES', stage: 'render-pipelines', message: 'upgrades is not defined',
+    bytesUsed: 402653184, bytesRequested: 67108864, bytesLimit: 402653184,
+    gpuTier: 'software', gpuRenderer: 'SwiftShader', qualityPreset: 'low',
   } });
   assert.equal(attempts().length, 0, 'a terminal load never records a playable frame');
   failurePane = null;

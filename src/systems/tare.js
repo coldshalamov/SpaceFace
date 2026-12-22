@@ -18,6 +18,8 @@ import {
 } from '../characters/tareRules.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { VERGE_LINE_TRIAL } from '../data/factions/vergelayers.js';
+import { hasRelic } from '../data/relics.js';
+import { relicBodySpec, spawnAtHeight, steerBodyToward, tickRelicBody } from './relicLedger.js';
 
 export function tareSpec() {
   return {
@@ -120,9 +122,14 @@ export function createTare() {
     },
     _removeOwned() {
       for (const e of this.state?.entityList || []) {
-        if (e?.alive && (e.data?.tare === true || e.data?.tareFragment === true)) {
+        if (e?.alive && (e.data?.tare === true || e.data?.tareFragment === true
+          || e.data?.relicId === 'relic_counterweight')) {
           this.helpers?.removeEntity?.(e.id);
         }
+      }
+      const boxes = this.state?.depthBoxes;
+      if (Array.isArray(boxes)) {
+        this.state.depthBoxes = boxes.filter((b) => !b || b.id !== TARE.counterweight.box.id);
       }
     },
     _say(id, text, ttl = 7) {
@@ -133,6 +140,7 @@ export function createTare() {
     _sync() {
       if (!this.state?.story) return;
       if (!this._adventure()) { this._removeOwned(); return; }
+      this._syncCounterweight();
       const flags = this._flags();
       // A killed scale robot is durable gone: the deck never restaffs, but
       // fragments already paid stay in the world as the trial's testimony.
@@ -148,6 +156,66 @@ export function createTare() {
         this._say('tare_set', target == null
           ? TARE.tareSet
           : `${TARE.tareSet} ${tareTargetLine(target)}`, 9);
+      }
+    },
+    /** The Counterweight pit sync (runs even with the robot dead — only the
+     *  lines need TARE): register the pit box and keep one live relic body in
+     *  it, resting below the plate until the lift flag says it has risen. */
+    _syncCounterweight() {
+      const cw = TARE.counterweight;
+      const state = this.state;
+      if (!cw || !state) return;
+      if (!Array.isArray(state.depthBoxes)) state.depthBoxes = [];
+      if (!state.depthBoxes.some((b) => b && b.id === cw.box.id)) {
+        state.depthBoxes.push({ ...cw.box, at: { ...cw.box.at } });
+      }
+      if (hasRelic(state, 'relic_counterweight')) return;
+      const existing = (state.entityList || []).find(
+        (e) => e?.alive && e.data?.relicId === 'relic_counterweight');
+      if (existing || typeof this.helpers?.spawnEntity !== 'function') return;
+      const flags = this._flags();
+      const lifted = flags != null && flags[TARE.counterweightFlag] === true;
+      spawnAtHeight(this.helpers.spawnEntity, relicBodySpec(
+        'relic_counterweight',
+        { x: cw.box.at.x, y: lifted ? cw.raisedY : cw.restY, z: cw.box.at.z },
+        TARE.sectorId));
+    },
+    /** The Counterweight lift + pickup, per tick: a settled body of liftMass
+     *  or more on the plate releases it; after that it rises toward the plate
+     *  mouth, and within creep range the shared relic pickup (tickRelicBody,
+     *  src/systems/relicLedger.js) takes it into the grant ledger on touch. */
+    _tickCounterweight(s, dt) {
+      const cw = TARE.counterweight;
+      if (!cw || !s || hasRelic(s, 'relic_counterweight')) return;
+      const relic = (s.entityList || []).find(
+        (e) => e?.alive && e.data?.relicId === 'relic_counterweight');
+      if (!relic || !relic.pos) return;
+      const flags = this._flags();
+      if (!flags || flags[TARE.counterweightFlag] !== true) {
+        const heavy = (s.entityList || []).find((e) =>
+          e?.alive && e !== relic && e.id !== s.playerId && e.pos
+          && Number(e.mass) >= cw.liftMass
+          && Math.hypot(e.pos.x - TARE.post.x, e.pos.z - TARE.post.z) <= TARE.deckRadius
+          && Math.hypot(Number(e.vel?.x) || 0, Number(e.vel?.z) || 0) < TARE.settleSpeed);
+        if (!heavy) return;
+        if (flags) flags[TARE.counterweightFlag] = true;
+        if (flags && this._robot()) this._say('tare_counterweight', TARE.counterweightLine, 7);
+      }
+      const player = (s.entities && typeof s.entities.get === 'function' && s.entities.get(s.playerId))
+        || (s.player && s.player.pos ? s.player : null);
+      const d3 = player && player.pos
+        ? Math.hypot(
+          player.pos.x - relic.pos.x,
+          (Number(player.pos.y) || 0) - (Number(relic.pos.y) || 0),
+          player.pos.z - relic.pos.z)
+        : Infinity;
+      if (d3 <= 150) {
+        if (tickRelicBody(s, this.bus, relic, dt) === 'taken') {
+          this.helpers?.removeEntity?.(relic.id);
+          if (this._robot()) this._say('tare_core_read', TARE.coreReadLine, 9);
+        }
+      } else {
+        steerBodyToward(relic, { x: cw.box.at.x, y: cw.raisedY, z: cw.box.at.z }, cw.riseSpeed, dt);
       }
     },
     /** Kill reports read the victim by id (the event fires after alive=false, so
@@ -171,6 +239,7 @@ export function createTare() {
     update(dt, state) {
       const s = state || this.state;
       if (!s || !this._adventure()) return;
+      this._tickCounterweight(s, dt);
       const robot = this._robot();
       if (!robot || !robot.pos) return;
       const flags = this._flags();

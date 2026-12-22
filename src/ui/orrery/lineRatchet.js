@@ -171,7 +171,7 @@ export function createLineRatchet({ visor = false } = {}) {
 
   // ---- the hub reading ----
   const read = el('div', 'orr-ratchet__read');
-  const word = el('span', 'orr-label orr-ratchet__word', 'Line');
+  const word = el('span', 'orr-label orr-ratchet__word', 'Rope');
   const numeral = el('b', 'orr-ratchet__numeral', 'I');
   const tag = el('span', 'orr-label orr-ratchet__tag', '');
   read.append(word, numeral, tag);

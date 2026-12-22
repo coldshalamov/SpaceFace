@@ -36,6 +36,9 @@ export function formatBrief(pick, head) {
     '# FND-' + id + ' · ' + job.title,
     'Base ' + head + ' · ' + (pick.board === 'director' ? 'Director only · for the largest creative models. The output is finished design detail and the builder jobs that follow from it' : pick.board === 'ember' ? 'Ember · bounded implementation' : job.board ? job.board + ' · specialist owner' : role === 'deepseek' ? 'OpenCode Go DeepSeek Flash max, bounded backend task' : 'Codex owner'),
     'Changes: ' + files.join(', '),
+    // scripts/fleet/run.mjs refuses a packet without these two lines.
+    'Number: ' + String(job.outcome || job.player || job.title).replace(/\s+/g, ' '),
+    'Budget: ' + (job.budgetMin || 90) + ' minutes',
     'Read AGENTS.md and plans/first-hour/foundation/BUILD-RULES.md. Other people are editing this checkout. Preserve their work. Use only the paths above. The director integrates by path.',
     job.player && '## What the player should experience\n' + job.player,
     '## Build\n' + job.design,

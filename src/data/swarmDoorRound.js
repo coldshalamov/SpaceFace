@@ -14,7 +14,7 @@
 import { COMBAT_LAB_ARENAS } from './combatLabSetups.js';
 import { SWARM_LADDER_ARENA_ORDER, swarmArcadeSeedFor, swarmRoomFor } from './swarmLadder.js';
 import { SWARM_QUICK_START } from './swarmQuickStart.js';
-import { normalizeSwarmStake } from './swarmStakes.js';
+import { normalizeSwarmStake, SWARM_DEFAULT_STAKE_ID } from './swarmStakes.js';
 import { SWARM_PILOT_LOOKS } from './swarmPilotLooks.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { readPageProfileItem } from '../save/store/saveFileStore.js';
@@ -56,9 +56,9 @@ export function storedSwarmStakeId() {
   return typeof stored === 'string' && stored ? normalizeSwarmStake(stored) : null;
 }
 
-/** The stake the ordinary Swarm door last flew, or Exhibition on a first visit. */
+/** The stake the ordinary Swarm door last flew, or the standard House Rules stake on a first visit. */
 export function rememberedSwarmStakeId() {
-  return storedSwarmStakeId() || 'exhibition';
+  return storedSwarmStakeId() || SWARM_DEFAULT_STAKE_ID;
 }
 
 /**

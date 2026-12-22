@@ -5,6 +5,8 @@ import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { crusherPhase, stepCrusher } from '../src/data/arenaModuleLibrary.js';
+import { foundryShopPresses, FOUNDRY_SHOP_PRESS_IDS } from '../src/data/foundryArenaPlan.js';
+import { FOUNDRY_BAYS, foundryHallDefinition } from '../src/data/foundryHall.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { compileSwarmOptic } from '../src/data/swarmOpticArenas.js';
@@ -19,6 +21,21 @@ const DT = 1 / 60;
 const SEED = 4242;
 const PRESS_ID = 'foundry_start_press_ram';
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+test('Foundry shop presses follow the four clockwise beats even when a corner is missing', () => {
+  const hall = foundryHallDefinition();
+  const presses = foundryShopPresses(hall);
+  const expected = [];
+  for (const bay of FOUNDRY_BAYS.filter(b => b.stamp === 'P')) {
+    for (const [dx, dz, offsetS] of [[-150, -100, 0], [150, -100, 2], [150, 100, 4], [-150, 100, 6]]) {
+      const press = hall.presses.find(p => p.local.x === bay.x + dx && p.local.z === bay.z + dz);
+      if (press) expected.push({ id: press.id, offsetS });
+    }
+  }
+  assert.equal(expected.length, 20);
+  assert.deepEqual(presses, expected.sort((a, b) => a.id < b.id ? -1 : 1));
+  assert.deepEqual(FOUNDRY_SHOP_PRESS_IDS, presses.map(p => p.id));
+});
 
 async function installFoundryRound(t, wave) {
   // Keep enemy AI out of the room so these trajectories test the authored machinery.

@@ -223,11 +223,8 @@ html.sf-reduce-motion .orr-hrig__spot { display:none; }
 .orr-hrig__dev { display:flex; gap:18px; pointer-events:auto; padding:0 6px 14px;
   background:linear-gradient(rgb(${BONE} / .5) 0 0) 0 calc(100% - 4px) / 100% 2px no-repeat, linear-gradient(rgb(${BONE} / .12) 0 0) 0 calc(100% - 1.5px) / 100% 7px no-repeat; }
 .orr-hrig__devword { all:unset; box-sizing:border-box; cursor:pointer; position:relative; padding:4px 0 4px; ${LABEL} font-size:clamp(12px, .62vw, 16px); letter-spacing:.2em; color:rgb(${BONE} / .72); }
-.orr-hrig__devword::after { content:""; position:absolute; left:50%; bottom:-12px; width:2px; height:9px; margin-left:-1px; background:rgb(${BONE} / .6); }
 .orr-hrig__devword[aria-pressed="true"] { color:rgb(${HOT}); }
-.orr-hrig__devword[aria-pressed="true"]::after { width:9px; height:9px; margin-left:-4.5px; bottom:-14px; border-radius:50%; background:rgb(${HOT}); box-shadow:0 0 8px rgb(255 244 222 / .55); }
 .orr-hrig__devword:is(:hover, :focus-visible) { color:rgb(255 255 255); outline:none; }
-.orr-hrig__devword:focus-visible::after { background:rgb(255 255 255); }
 .orr-hrig__padsvg { display:none; flex:none; overflow:visible; pointer-events:none; }
 .orr-hrig.is-pad .orr-hrig__padsvg, .orr-hrig__padsvg.is-shown { display:block; }
 .orr-hrig__padsvg .orr-hrig__pb-body { fill:rgb(${BONE} / .12); stroke:none; }

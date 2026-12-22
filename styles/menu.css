@@ -68,7 +68,7 @@
      legible as a dimmed frame instead of smearing into a frosted card. */
   background: color-mix(in srgb, var(--panel) 96%, transparent);
   border: 1px solid var(--mf-line-2);
-  border-radius: 6px;
+  border-radius: 2px;
   box-shadow: none;
   /* max-height alone only promised to cap the panel; with no overflow the list simply drew past its
      own border and off the screen. On a 1152x720 laptop the Pause menu's last entry — MAIN MENU —

@@ -1,0 +1,681 @@
+{
+  "anchors": [
+    {
+      "id": "sf.render.vesta-furnace-crown.anchor.socket-structure-core",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Structure_Core",
+      "nodePath": [
+        0,
+        1
+      ],
+      "parentNodeId": "sf.render.vesta-furnace-crown.root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    }
+  ],
+  "assetId": "sf.render.vesta-furnace-crown",
+  "collisions": [],
+  "compiler": {
+    "name": "spaceface-render-package-compiler",
+    "version": "1.0.0"
+  },
+  "contentHash": "675b69a886b27d36bd3a8a4f9e5e56492259720cd8b85ee1320f5c85d28e092d",
+  "dynamicGroups": [],
+  "geometry": [
+    {
+      "bounds": {
+        "max": [
+          260.0017994669871,
+          65.01443381825683,
+          221.0036787284022
+        ],
+        "min": [
+          -221,
+          -37.0172348053894,
+          -221.0036787284022
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "aac2daaba20d3cd80eccdd5c1357a9cd928c6222ad3c8cd23f12ceebacb1aad1",
+      "id": "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown.primitive.0",
+      "indexCount": 16740,
+      "indexed": true,
+      "materialHash": "8dd76d45cfd74b0929bac2f1333ee80d82f8fd69e13ca8ffa0b77b35cd844d28",
+      "materialPipelineKey": "opaque",
+      "meshName": "Crown and Pour",
+      "nodeId": "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown",
+      "primitiveIndex": 0,
+      "vertexCount": 8088
+    },
+    {
+      "bounds": {
+        "max": [
+          261.0083171208719,
+          65.01443381825683,
+          221.0036787284022
+        ],
+        "min": [
+          -221,
+          -27.016994889372526,
+          -221.0036787284022
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "21a429f0e97bd2e5abcf59e3644e6bd60023905449201ddde09c416819dde9d5",
+      "id": "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown.primitive.1",
+      "indexCount": 7992,
+      "indexed": true,
+      "materialHash": "759fdcd844283852d2ba386107b3a1f5d562a2eb432fb6cc3539f3ec1db9878f",
+      "materialPipelineKey": "opaque",
+      "meshName": "Crown and Pour",
+      "nodeId": "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown",
+      "primitiveIndex": 1,
+      "vertexCount": 3984
+    },
+    {
+      "bounds": {
+        "max": [
+          253.9951618550938,
+          65.01443381825683,
+          221.0036787284022
+        ],
+        "min": [
+          -221,
+          3.9983595904168254,
+          -221.0036787284022
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "526b55d3ac512bc68c4f9ee281bca1c600128c0396b9acbd1269f679338f167e",
+      "id": "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown.primitive.2",
+      "indexCount": 7884,
+      "indexed": true,
+      "materialHash": "0bbb9d3d63db7b82d58a9a74a7206cc2818853c9d8f5e78d41093431b0d80c9b",
+      "materialPipelineKey": "opaque",
+      "meshName": "Crown and Pour",
+      "nodeId": "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown",
+      "primitiveIndex": 2,
+      "vertexCount": 3240
+    },
+    {
+      "bounds": {
+        "max": [
+          289.61289947805005,
+          58.00127855247874,
+          199.99668124248362
+        ],
+        "min": [
+          -198.7916749917028,
+          -40.00431945562821,
+          -199.99668124248362
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "7d535ba72c01bd8e42f8e61d5cf16db001b7786c13cd8e5c232dd82b3fd2f4dc",
+      "id": "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown.primitive.3",
+      "indexCount": 1122,
+      "indexed": true,
+      "materialHash": "1fdf711d668a84a4166434865857915d4cd388acc3e0fbc4ae86d2143524e2c2",
+      "materialPipelineKey": "opaque",
+      "meshName": "Crown and Pour",
+      "nodeId": "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown",
+      "primitiveIndex": 3,
+      "vertexCount": 406
+    },
+    {
+      "bounds": {
+        "max": [
+          310.944580078125,
+          60.98836320271755,
+          221.0036787284022
+        ],
+        "min": [
+          -221,
+          -221.38854117909668,
+          -221.0036787284022
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "cbb9acd83ad8dcf5469e252a6c243a306000411956cd93cdda85a15fc89d2c12",
+      "id": "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown.primitive.4",
+      "indexCount": 10152,
+      "indexed": true,
+      "materialHash": "a332d513caae9529e9c9f0c8da957aeba7abbc5ab5e1ff946a638c2686f4d408",
+      "materialPipelineKey": "opaque",
+      "meshName": "Crown and Pour",
+      "nodeId": "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown",
+      "primitiveIndex": 4,
+      "vertexCount": 5248
+    },
+    {
+      "bounds": {
+        "max": [
+          310.944580078125,
+          -7.982447321954041,
+          199.99668124248362
+        ],
+        "min": [
+          276.5606382889631,
+          -221.38854117909668,
+          -199.99668124248362
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "5128d7c082b32e36b647b3e38d00067f5ec28accc5d2d3ee1f2e03a34d5a4f5f",
+      "id": "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown.primitive.5",
+      "indexCount": 486,
+      "indexed": true,
+      "materialHash": "1bba916f346f4777211194674b8aafd95c398c4d954569c38468c0c6c3a48070",
+      "materialPipelineKey": "opaque",
+      "meshName": "Crown and Pour",
+      "nodeId": "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown",
+      "primitiveIndex": 5,
+      "vertexCount": 324
+    }
+  ],
+  "hlods": [],
+  "kind": "place",
+  "lods": [],
+  "materials": [
+    {
+      "hash": "0bbb9d3d63db7b82d58a9a74a7206cc2818853c9d8f5e78d41093431b0d80c9b",
+      "id": "material:0bbb9d3d63db7b82d58a9a74",
+      "name": "Material_Rim",
+      "pipelineKey": "opaque:double",
+      "textures": []
+    },
+    {
+      "hash": "1bba916f346f4777211194674b8aafd95c398c4d954569c38468c0c6c3a48070",
+      "id": "material:1bba916f346f477721119467",
+      "name": "Material_Crust",
+      "pipelineKey": "opaque:double",
+      "textures": []
+    },
+    {
+      "hash": "1fdf711d668a84a4166434865857915d4cd388acc3e0fbc4ae86d2143524e2c2",
+      "id": "material:1fdf711d668a84a416643486",
+      "name": "Material_Mouth",
+      "pipelineKey": "opaque:double",
+      "textures": []
+    },
+    {
+      "hash": "759fdcd844283852d2ba386107b3a1f5d562a2eb432fb6cc3539f3ec1db9878f",
+      "id": "material:759fdcd844283852d2ba3861",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:double",
+      "textures": []
+    },
+    {
+      "hash": "8dd76d45cfd74b0929bac2f1333ee80d82f8fd69e13ca8ffa0b77b35cd844d28",
+      "id": "material:8dd76d45cfd74b0929bac2f1",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:double",
+      "textures": []
+    },
+    {
+      "hash": "a332d513caae9529e9c9f0c8da957aeba7abbc5ab5e1ff946a638c2686f4d408",
+      "id": "material:a332d513caae9529e9c9f0c8",
+      "name": "Material_Slag",
+      "pipelineKey": "opaque:double",
+      "textures": []
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown",
+      "localTransform": [
+        265.9722900390625,
+        0,
+        0,
+        0,
+        0,
+        265.9722900390625,
+        0,
+        0,
+        0,
+        0,
+        265.9722900390625,
+        0,
+        44.9722900390625,
+        -78.18705368041992,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Furnace_Crown",
+      "nodeName": "LOD0_Furnace_Crown",
+      "nodePath": [
+        0,
+        0
+      ],
+      "parentId": "sf.render.vesta-furnace-crown.root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.vesta-furnace-crown.body",
+      "worldTransform": [
+        265.9722900390625,
+        0,
+        0,
+        0,
+        0,
+        265.9722900390625,
+        0,
+        0,
+        0,
+        0,
+        265.9722900390625,
+        0,
+        44.9722900390625,
+        -78.18705368041992,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.vesta-furnace-crown.root",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "asset-root",
+      "nodeName": "place_vesta_furnace_crown_ROOT",
+      "nodePath": [
+        0
+      ],
+      "parentId": null,
+      "role": "immutable",
+      "spatialClusterId": "sf.render.vesta-furnace-crown.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    }
+  ],
+  "provenance": {
+    "semantics": {
+      "sha256": "9df891e44728601317da9d08a828134724d8e6c8c4c48b96fea042c1cd57766d"
+    },
+    "sourceGlb": {
+      "bytes": 189740,
+      "sha256": "5cd47d52986d523556ecbed3c77a3cc3488146c7c72dd345e9f2c806e9030672",
+      "uri": "place_vesta_furnace_crown.glb"
+    },
+    "sourceManifest": {
+      "bytes": 4024,
+      "sha256": "7728625bd7bfd98aaa6601ee577fcbaa0779f8196f19de503f76e66d6a4809cb",
+      "uri": "assets/ships/render-packages/inputs/vesta-furnace-crown.json"
+    }
+  },
+  "render": {
+    "bytes": 136212,
+    "sha256": "a1321d44113d3793dca99ba98cbb22acc4c167e2e60202c86104f23d7784db80",
+    "uri": "render.glb"
+  },
+  "runtime": {
+    "bounds": {
+      "center": [
+        44.9722900390625,
+        -78.18705368041992,
+        0
+      ],
+      "max": [
+        310.944580078125,
+        65.01443381825683,
+        221.0036787284022
+      ],
+      "min": [
+        -221,
+        -221.38854117909668,
+        -221.0036787284022
+      ],
+      "size": [
+        531.944580078125,
+        286.4029749973535,
+        442.0073574568044
+      ]
+    },
+    "hidden": [],
+    "legacyPart": false,
+    "markers": [
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "name": "SOCKET_Structure_Core",
+        "planIndex": 9,
+        "tags": {
+          "chamfered": true,
+          "socket": true,
+          "socketRole": "attachment",
+          "tint": "hull"
+        },
+        "userData": {
+          "name": "SOCKET_Structure_Core",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Structure_Core",
+            "recordIds": [
+              "sf.render.vesta-furnace-crown.anchor.socket-structure-core"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      }
+    ],
+    "materialProfileRoles": {
+      "hull": 5,
+      "mechanical": 1
+    },
+    "materialProfiles": [
+      {
+        "allowTextures": false,
+        "planIndex": 3,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 4,
+        "role": "hull"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 5,
+        "role": "hull"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 6,
+        "role": "hull"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 7,
+        "role": "hull"
+      },
+      {
+        "allowTextures": false,
+        "planIndex": 8,
+        "role": "hull"
+      }
+    ],
+    "nodeCount": 10,
+    "primitives": [
+      {
+        "canopy": false,
+        "matrix": [
+          265.9722900390625,
+          0,
+          0,
+          0,
+          0,
+          265.9722900390625,
+          0,
+          0,
+          0,
+          0,
+          265.9722900390625,
+          0,
+          44.9722900390625,
+          -78.18705368041992,
+          0,
+          1
+        ],
+        "name": "Crown_and_Pour",
+        "planIndex": 3,
+        "tags": {
+          "canopy": false,
+          "chamfered": true,
+          "lod": "lod0",
+          "tint": "hull"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          265.9722900390625,
+          0,
+          0,
+          0,
+          0,
+          265.9722900390625,
+          0,
+          0,
+          0,
+          0,
+          265.9722900390625,
+          0,
+          44.9722900390625,
+          -78.18705368041992,
+          0,
+          1
+        ],
+        "name": "Crown_and_Pour_1",
+        "planIndex": 4,
+        "tags": {
+          "canopy": false,
+          "chamfered": true,
+          "lod": "lod0",
+          "tint": "hull"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          265.9722900390625,
+          0,
+          0,
+          0,
+          0,
+          265.9722900390625,
+          0,
+          0,
+          0,
+          0,
+          265.9722900390625,
+          0,
+          44.9722900390625,
+          -78.18705368041992,
+          0,
+          1
+        ],
+        "name": "Crown_and_Pour_2",
+        "planIndex": 5,
+        "tags": {
+          "canopy": false,
+          "chamfered": true,
+          "lod": "lod0",
+          "tint": "hull"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          265.9722900390625,
+          0,
+          0,
+          0,
+          0,
+          265.9722900390625,
+          0,
+          0,
+          0,
+          0,
+          265.9722900390625,
+          0,
+          44.9722900390625,
+          -78.18705368041992,
+          0,
+          1
+        ],
+        "name": "Crown_and_Pour_3",
+        "planIndex": 6,
+        "tags": {
+          "canopy": false,
+          "chamfered": true,
+          "lod": "lod0",
+          "tint": "hull"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          265.9722900390625,
+          0,
+          0,
+          0,
+          0,
+          265.9722900390625,
+          0,
+          0,
+          0,
+          0,
+          265.9722900390625,
+          0,
+          44.9722900390625,
+          -78.18705368041992,
+          0,
+          1
+        ],
+        "name": "Crown_and_Pour_4",
+        "planIndex": 7,
+        "tags": {
+          "canopy": false,
+          "chamfered": true,
+          "lod": "lod0",
+          "tint": "hull"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          265.9722900390625,
+          0,
+          0,
+          0,
+          0,
+          265.9722900390625,
+          0,
+          0,
+          0,
+          0,
+          265.9722900390625,
+          0,
+          44.9722900390625,
+          -78.18705368041992,
+          0,
+          1
+        ],
+        "name": "Crown_and_Pour_5",
+        "planIndex": 8,
+        "tags": {
+          "canopy": false,
+          "chamfered": true,
+          "lod": "lod0",
+          "tint": "hull"
+        }
+      }
+    ],
+    "schema": "spaceface.renderPackageRuntime.v1",
+    "slot": "place",
+    "url": "assets/ships/release/parts/places/place_vesta_furnace_crown.glb"
+  },
+  "runtimeHash": "f08c2c26261ee998fe84002a0287846dbf622ef9b2f3e03688229e609467d9ab",
+  "schema": "spaceface.renderPackage.v1",
+  "spatialClusters": [
+    {
+      "bounds": {
+        "max": [
+          310.944580078125,
+          65.01443381825683,
+          221.0036787284022
+        ],
+        "min": [
+          -221,
+          -221.38854117909668,
+          -221.0036787284022
+        ]
+      },
+      "id": "sf.render.vesta-furnace-crown.body",
+      "nodeIds": [
+        "sf.render.vesta-furnace-crown.mesh.lod0-furnace-crown",
+        "sf.render.vesta-furnace-crown.root"
+      ]
+    }
+  ]
+}

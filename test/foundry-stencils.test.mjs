@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { FOUNDRY_SHOP_PRESS_IDS } from '../src/data/foundryArenaPlan.js';
 import { FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE } from '../src/data/foundryHall.js';
 import { FOUNDRY_LEVEL_PLAN, buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import {
@@ -10,7 +11,8 @@ import {
 test('Foundry stencils: deterministic, sparse, and the smiley is two deck tags plus one wall tag', () => {
   const rows = foundryStencilRows(FOUNDRY_LEVEL_PLAN);
   assert.deepEqual(rows, foundryStencilRows(FOUNDRY_LEVEL_PLAN));
-  assert.ok(rows.length > 40 && rows.length < 400);
+  // Each shop adds two five-piece bands, 14 face quads and one KEEP CLEAR.
+  assert.ok(rows.length > 40 && rows.length < 400 + 25 * FOUNDRY_SHOP_PRESS_IDS.length);
   const tags = rows.filter(r => r.cell === STENCIL_CELL.smiley || r.cell === STENCIL_CELL.smileyFlip);
   const deck = tags.filter(t => !t.wall);
   const wall = tags.filter(t => t.wall);
@@ -72,13 +74,14 @@ test('Foundry stencils: every BAY label is whole, reads toward -x, and spells it
 });
 
 test('Foundry hazard paint: every live machine is ringed on its open sides, cut to the footprint the plan authors, and the work-light matches', async () => {
-  const { machineFootprints } = await import('../src/render/arenaSets/foundryStencils.js');
   const { foundryGroundEventSpec } = await import('../src/render/arenaSets/foundryEventLight.js');
   const feet = machineFootprints(FOUNDRY_LEVEL_PLAN);
   assert.ok(feet.some(f => f.id === 'foundry_start_press') && feet.some(f => f.id === 'foundry_crusher_press') && feet.some(f => f.kind === 'hearth'));
+  assert.equal(feet.filter(f => f.kind === 'press').length, 22, 'gantry slalom beds stay out of the warning lights');
   // The deck's warning bands stand outside each footprint. The ram and bed share
   // that atlas patch but carry their own paint inside the physical throat.
-  const solids = foundryStencilRows(FOUNDRY_LEVEL_PLAN).filter(r => r.cell === STENCIL_CELL.solid);
+  const rows = foundryStencilRows(FOUNDRY_LEVEL_PLAN);
+  const solids = rows.filter(r => r.cell === STENCIL_CELL.solid);
   const strips = solids.filter(r => !r.pressId);
   for (const face of solids.filter(r => r.pressId)) {
     const press = feet.find(row => row.id === face.pressId);
@@ -89,10 +92,21 @@ test('Foundry hazard paint: every live machine is ringed on its open sides, cut 
     }
   }
   assert.ok(strips.length > 0);
-  for (const id of ['foundry_start_press', 'foundry_crusher_press', 'foundry_hearth']) {
+  for (const id of ['foundry_start_press', 'foundry_crusher_press', 'foundry_hearth', ...FOUNDRY_SHOP_PRESS_IDS]) {
     const f = feet.find(row => row.id === id);
     const near = strips.filter(s => s.corners.every(([x, z]) => Math.abs(x - f.x) < f.halfX + 70 && Math.abs(z - f.z) < f.halfZ + 70));
     assert.ok(near.length >= 5, `${id} carries chevron paint`);
+    if (FOUNDRY_SHOP_PRESS_IDS.includes(id)) {
+      for (const sign of [-1, 1]) {
+        assert.ok(near.filter(s => s.corners.every(([, z]) => (z - f.z) * sign > f.halfZ)).length >= 5,
+          `${id} has a chevron band at each end`);
+      }
+      for (const role of ['proofLoad', 'receivingNotch', 'hook']) {
+        assert.ok(rows.some(r => r.pressId === id && r.role === role), `${id} carries its ${role}`);
+      }
+      assert.ok(rows.some(r => r.cell === STENCIL_CELL.keepClear && r.x === f.x && Math.abs(r.z - f.z) === f.halfZ + 80),
+        `${id} has KEEP CLEAR beyond its band`);
+    }
     for (const s of near) for (const [x, z] of s.corners) {
       assert.ok(Math.abs(x - f.x) >= f.halfX || Math.abs(z - f.z) >= f.halfZ, `${id} paint stays outside the footprint`);
     }

@@ -104,6 +104,17 @@ test('update offer waits for the title: unpackaged builds never poll', () => {
   assert.equal(r.polls.length, 0);
 });
 
+test('a friend build asks no feed: the updater module is never loaded', () => {
+  let loads = 0;
+  const loadUpdater = () => { loads += 1; return null; };
+  const friend = configureAutoUpdate({ appApi: { isPackaged: true }, distribution: 'friend', loadUpdater });
+  assert.deepEqual(friend, { enabled: false, reason: 'friend-build' });
+  assert.equal(loads, 0);
+  const direct = configureAutoUpdate({ appApi: { isPackaged: true }, distribution: 'direct', loadUpdater });
+  assert.equal(direct.reason, 'module-missing', 'the direct build still goes looking for its updater');
+  assert.equal(loads, 1);
+});
+
 test('update offer waits for the title: same version is offered once, a newer one again', async () => {
   const r = rig({ response: 1 });
   r.updater.emit('update-downloaded', { version: '1.0.1' });

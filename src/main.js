@@ -56,6 +56,7 @@ import {
 import {
   GameStartReadinessError,
   describeGameStartFailure,
+  launchHandOverError,
   requireLaunchPublication,
   runNewGameStartTransition,
 } from './core/newGameStartTransition.js';
@@ -1461,8 +1462,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       SF_DEBUG_ONLY: if (SF_DEBUG) console.log('[SpaceFace] new game started. entities=%d', state.entityList.length);
     },
   });
-  if (result?.stale && isCurrent()) throw new GameStartReadinessError('LAUNCH_PILOT_MISSING',
-    'first-picture', 'The opening flight no longer matches its prepared picture.');
+  if (result?.stale && isCurrent()) throw launchHandOverError(pageSimHost.launchRefusal(transitionToken));
   return result;
 }
 
@@ -1795,8 +1795,10 @@ function enterFlightMode(state, bus, options = {}) {
   const load = getLoadSession(state.render);
   if (!load.preparedForRun(transitionToken.generation, state.world?.currentSectorId, state.contextRestoreSeq)) {
     const failure = load.requirement?.verdict().failure;
-    throw new GameStartReadinessError(failure?.code || 'FIRST_PICTURE_UNAVAILABLE',
+    const readinessError = new GameStartReadinessError(failure?.code || 'FIRST_PICTURE_UNAVAILABLE',
       failure?.stage || 'first-picture', failure?.message || 'The opening picture is no longer prepared.');
+    if (failure?.bytes) readinessError.bytes = failure.bytes;
+    throw readinessError;
   }
   let lateFailureHandled = false;
   const handleLateFailure = (error) => {

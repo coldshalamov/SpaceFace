@@ -9,6 +9,7 @@
 //   export const NOTE = "one line added to every row's lead notes";            // optional
 //   export const rows = [{ id, board, seat, priority, budgetMin, movesReplays, dependsOn, files,
 //                          tests, deletes, title, player, design, check, brief, firmness }];
+//   landsDirty: true on a row whose job is to commit work already lying unfinished in the shared folder.
 //   export const groups = [{ id, direction, parts: ['ROW-ID', ...] }];
 //
 // The first word of an id is its domain (PLAY-, CONTENT-, FX-, SIM-, STRUCT-, DIRECT-). Write a file
@@ -21,6 +22,7 @@ import { pathToFileURL } from 'node:url';
 
 const BOARDS = ['ember', 'engine', 'art', 'ui', 'design', 'sound', 'director'];
 const FIELDS = ['id', 'board', 'seat', 'priority', 'budgetMin', 'movesReplays', 'dependsOn', 'files', 'tests', 'deletes', 'title', 'player', 'design', 'check', 'firmness'];
+const KNOWN = new Set([...FIELDS, 'brief', 'landsDirty']);
 const asRow = r => Array.isArray(r) ? Object.fromEntries(FIELDS.map((k, i) => [k, r[i]])) : r;
 const asGroup = g => Array.isArray(g) ? { id: g[0], direction: g[1], parts: g[2] } : g;
 
@@ -50,6 +52,7 @@ export function planInsert(before, { rows = [], groups = [], note = '', tracked 
   if (newIds.size !== fresh.length) problems.push('the spec repeats an id');
   const built = fresh.map(r => {
     const { id } = r;
+    for (const k of Object.keys(r)) if (!KNOWN.has(k)) problems.push(`${id}: the field ${k} would be dropped`);
     for (const k of ['title', 'player', 'design', 'check']) if (!String(r[k] || '').trim()) problems.push(`${id}: ${k} is empty`);
     if (!BOARDS.includes(r.board)) problems.push(`${id}: unknown board ${r.board}`);
     const files = [...new Set((r.files || []).map(p => resolve(id, p)).filter(Boolean))];
@@ -67,9 +70,9 @@ export function planInsert(before, { rows = [], groups = [], note = '', tracked 
       id, board: r.board, title: r.title, domain, lane: domain.toLowerCase(), phase: 'checkpoint', wave: 40,
       priority: r.priority ?? 50, seat: r.seat || (r.board === 'director' ? 'director' : 'astra-high'), budgetMin: r.budgetMin ?? 90,
       parallelSafe: true, movesReplays: moves, serialOn: moves ? ['replays'] : [], dependsOn: r.dependsOn || [],
-      files, tests, player: r.player, design: r.design, check: r.check, deletes: r.deletes || [],
+      files, tests, player: r.player, design: Array.isArray(r.design) ? r.design.join('\n') : r.design, check: r.check, deletes: r.deletes || [],
       firmness: r.firmness || 'direct', tagAliases: ['FND:' + id], leadNotes: note ? [note] : [], outcome: r.player,
-      ...(r.brief ? { brief: r.brief } : {}),
+      ...(r.brief ? { brief: r.brief } : {}), ...(r.landsDirty === true ? { landsDirty: true } : {}),
     };
   });
   const newGroups = groups.map(asGroup).filter(g => !groupIds.has(g.id))
@@ -106,11 +109,14 @@ async function main() {
   if (!specs.length) throw Error('Usage: fnd-add.mjs <spec.mjs> [<spec.mjs> ...] [--dry]');
   const file = 'plans/first-hour/fh2-jobs.json';
   const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 256 << 20 });
-  const tracked = git('ls-files', 'src', 'scripts', 'test', 'docs', 'electron', 'design', 'plans', 'styles').split('\n').filter(Boolean);
-  const findTests = src => {
-    try { return git('grep', '-l', '-F', src.split('/').slice(-2).join('/'), '--', 'test').split('\n').filter(t => t.endsWith('.test.mjs')).sort((a, b) => a.length - b.length); }
-    catch { return []; }
-  };
+  const tracked = git('ls-files', 'src', 'scripts', 'test', 'docs', 'electron', 'design', 'plans', 'styles', 'assets', 'tools', 'index.html', 'package.json').split('\n').filter(Boolean);
+  // Every 'folder/file.js' the tests name, read in one search: a batch of ninety rows asks about hundreds of files.
+  const named = new Map();
+  for (const line of git('grep', '-o', '-E', '[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+[.](js|mjs)', '--', 'test/*.test.mjs').split('\n')) {
+    const at = line.indexOf(':'); if (at < 0) continue;
+    const key = line.slice(at + 1); if (!named.has(key)) named.set(key, new Set()); named.get(key).add(line.slice(0, at));
+  }
+  const findTests = src => [...(named.get(src.split('/').slice(-2).join('/')) || [])].sort((a, b) => a.length - b.length);
   const rows = [], groups = []; let note = '';
   for (const s of specs) {
     const mod = await import(pathToFileURL(path.resolve(s)).href);

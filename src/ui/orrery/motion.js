@@ -15,7 +15,7 @@ export const SPRINGS = Object.freeze({
 });
 
 export function reducedMotion() {
-  return globalThis.document?.documentElement?.classList.contains('sf-reduce-motion') === true;
+  return globalThis.document?.documentElement?.classList?.contains('sf-reduce-motion') === true;
 }
 
 /** Run `listener(now, uiDt)` every presented frame until it returns false or the returned function is called.

@@ -306,7 +306,7 @@ test('lines, audio, manifest, and the non-streamed residency row', async () => {
   assert.equal(/name: 'ruud'[\s\S]{0,160}streamed: true/.test(residency), false);
   const saveSrc = await readFile(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
   assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('ruud', .*?save\._callSerialize\('ruud'\)/);
-  assert.match(saveSrc, /_callDeserialize\('ruud', data\.ruud\)/);
+  assert.match(saveSrc, /restore\('ruud'\)/);
   assert.ok(isWorkerLaneSystemId('ruud'));
 });
 

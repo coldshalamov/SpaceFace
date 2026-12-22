@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { calculateHoldWorth, resolveCargoSellPrice } from '../src/ui/market/tradeLogic.js';
 import { DRAWER_TABS } from '../src/ui/asteroid/asteroidScreen.js';
-import { MISSION_STANDING_LADDER } from '../src/data/missionsData.js';
+import { MISSION_STANDING_LADDER, STORY_BEATS } from '../src/data/missionsData.js';
+import { EMBODIED_MISSIONS } from '../src/story/campaign47a/embodiedMissions.js';
 import { TECH_NODES } from '../src/data/tech.js';
 
 test('SCAN RISK is removed completely from src/ui/hud.js', () => {
@@ -339,6 +340,20 @@ test('Loose towed cargo on the Line counts and displays as + 1 towed', () => {
   assert.equal(hold.totalWorth, 1440);
   assert.equal(hold.hasUnsellable, false);
   assert.equal(hold.text, 'HOLD 8/40 · ≈ 1,440 cr + 1 towed');
+});
+
+test('Book handover copy names what arrives, in plain words', () => {
+  // FND-CONTENT-STORY-PAYS: the frag charges and the named parts are handed over, never
+  // sold back to the pilot as homework — and no def id reaches the glass.
+  const infested = EMBODIED_MISSIONS[1].bookContracts.find((c) => c.stepId === 'infested');
+  assert.match(infested.brief, /Six frag charges ride in your hold/, 'the brief tells the truth about the hold');
+  assert.doesNotMatch(infested.brief, /Buy frag/, 'no buy-your-own-ordnance detour');
+  for (const beat of [STORY_BEATS[0], STORY_BEATS[2]]) {
+    const { giver, line } = beat.reward;
+    assert.ok(giver && line, `beat ${beat.beat} names its giver`);
+    assert.ok(line.split(/\s+/).length <= 12, 'one line, twelve words or fewer');
+    assert.doesNotMatch(line, /mod_|wpn_|bomb_/, 'no def id in the giver line');
+  }
 });
 
 test('Hold panel row worth helper gives row format', () => {

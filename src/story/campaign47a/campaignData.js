@@ -73,7 +73,7 @@ export const DEEP_REACH_HEADLINE_VERBS = Object.freeze({
 /**
  * Embodied B0–B7 step recipes keyed to the observed canonical beatIndex.
  * Steps are ordered AND requirements (not OR, no synthetic primarySignal).
- * Rewards listed as documentation only — missions owns live reward application.
+ * Reward figures live only in STORY_BEATS (src/data/missionsData.js) — this table carries none.
  */
 export const CAMPAIGN_BEATS = Object.freeze([
   {
@@ -114,11 +114,6 @@ export const CAMPAIGN_BEATS = Object.freeze([
     observeOnly: false,
     liveMissionType: 'mining_quota',
     introduces: 'mining',
-    rewardDoc: Object.freeze({
-      credits: 400,
-      reason: 'story:beat:0',
-      rep: Object.freeze([{ factionId: 'faction_scn', delta: 5 }]),
-    }),
     next: 1,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'mission:offered']),
@@ -166,7 +161,6 @@ export const CAMPAIGN_BEATS = Object.freeze([
     observeOnly: false,
     liveMissionType: 'cargo_delivery',
     introduces: 'weighing',
-    rewardDoc: Object.freeze({ credits: 600, reason: 'story:beat:1', rep: Object.freeze([]) }),
     next: 2,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'mission:failed']),
@@ -224,7 +218,6 @@ export const CAMPAIGN_BEATS = Object.freeze([
     observeOnly: false,
     liveMissionType: 'patrol_clear',
     introduces: 'bounty_board',
-    rewardDoc: Object.freeze({ credits: 800, reason: 'story:beat:2', rep: Object.freeze([]) }),
     next: 3,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['mission:failed', 'encounter:resolved', 'dock:docked']),
@@ -288,7 +281,6 @@ export const CAMPAIGN_BEATS = Object.freeze([
     observeOnly: false,
     liveMissionType: 'tow_recovery',
     introduces: 'long_tow',
-    rewardDoc: Object.freeze({ credits: 1000, reason: 'story:beat:3', rep: Object.freeze([]) }),
     next: 4,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'mission:failed']),
@@ -337,12 +329,6 @@ export const CAMPAIGN_BEATS = Object.freeze([
     liveMissionType: null, // intros use bulk_trade|patrol_clear|smuggling_run, not a synthetic type
     introduces: 'factions',
     branches: BRANCH_IDS,
-    rewardDoc: Object.freeze({
-      credits: 1200,
-      reason: 'story:beat:4',
-      repChosen: 15,
-      repOpposing: -10,
-    }),
     next: 5,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'mission:failed']),
@@ -367,7 +353,6 @@ export const CAMPAIGN_BEATS = Object.freeze([
     observeOnly: false,
     liveMissionType: null, // chain uses live bulk_trade|patrol_clear|smuggling_run
     introduces: 'chaining',
-    rewardDoc: Object.freeze({ credits: 2500, reason: 'story:beat:5', rep: Object.freeze([]) }),
     next: 6,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['mission:failed', 'dock:docked']),
@@ -392,7 +377,6 @@ export const CAMPAIGN_BEATS = Object.freeze([
     observeOnly: false,
     liveMissionType: null,
     introduces: 'passive_income',
-    rewardDoc: Object.freeze({ credits: 3000, reason: 'story:beat:6', rep: Object.freeze([]) }),
     next: 7,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'asset:deployed']),
@@ -416,7 +400,6 @@ export const CAMPAIGN_BEATS = Object.freeze([
       repMin: ENDGAME_REP_MIN,
       note: 'Live missions/story own gate evaluation and endgame offer.',
     }),
-    rewardDoc: Object.freeze({ credits: 0, reason: 'story:beat:7', rep: Object.freeze([]) }),
     next: null,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'encounter:resolved']),

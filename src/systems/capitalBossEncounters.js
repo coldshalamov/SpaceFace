@@ -15,6 +15,7 @@ import { createCapitalBossFight,restoreCapitalBossFight,rebindCapitalBossFight,
   requestCapitalBossWing,bindCapitalBossWing,stepCapitalBossFight,validFightId,jamMawBroadside } from '../combat/capitalBossScore.js';
 import { capitalOrderKey } from '../ai/capitalBossOrders.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
+import { stepCapitalBossField, onCapitalBossKnock, startCapitalBossField, enterCapitalBossAct } from '../combat/capitalBossFields.js';
 import { isPlayerOwnedActor, readPlayerAssistChain } from '../combat/impulseKernel.js';
 import { SUBSYSTEM_DEFS } from '../data/combatDefs.js';
 import { bossOf, fightModeOf, fightWaveOf, stampBoss } from './capitalBossRecord.js';
@@ -565,6 +566,15 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
       if (c.beatId === 'keelbreaker') launchMawKeelbreaker(r, c);
       if (mawSpec.slugBeats.includes(c.beatId)) spawnMawSlugs(r, c);
     }
+    // FND-SIM-BOSS-FIELDS: a beat carrying `field` opens the generic boss push
+    // (capitalBossFields.js owns the start record and the step).
+    if (c.type === 'attack') {
+      const beat = requireCapitalBossEncounter(r.encounterId).score.beats.find((b) => b.id === c.beatId);
+      // Sector shapes carry their heading; lane shapes do not, so fall back to the cast's
+      // locked aim (a lane aimed at the pilot) before the hull's facing.
+      if (beat?.field) startCapitalBossField(r, beat,
+        c.shapes?.[0]?.heading ?? r.cast?.heading ?? ctx.state.entities.get(r.bossId)?.rot);
+    }
     if(c.type==='order') {
       // The stun is a room fact, not a score fact: the hull brakes where it is while the score
       // waits for it. `mawStunUntil` also keeps the jaw open in readIronMawMouth.
@@ -603,7 +613,12 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
     }
     // GOLD-COLOSSI: entering an act tears the plates whose shedOnAct is the act that just
     // ended — the rope is the faster route; the act shed guarantees the ladder.
-    if(c.type==='actChanged') system._shedPlatesForAct(r,c.index);
+    if(c.type==='actChanged') {
+      // A field or knock armed in the old act does not leak into the next one; the new
+      // act's knock spec (if authored) goes live.
+      enterCapitalBossAct(r, requireCapitalBossEncounter(r.encounterId).score.acts[c.index]);
+      system._shedPlatesForAct(r,c.index);
+    }
     // Presentation/telemetry are facts; they are not a second executor for damage or spawns.
     const bossName = c.type === 'started' ? bossOf(ctx.state.entities.get(r.bossId))?.name : null;
     ctx.bus.emit(`capitalBoss:${c.type}`, bossName ? { ...c, name: bossName } : c);
@@ -717,6 +732,18 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
       listen('massline:throw',p=>onSwarmMass('throw',p));
       listen('tether:broken',rememberMawRelease);
       listen('physics:impact',onMawContact);
+      // FND-SIM-BOSS-FIELDS: a thrown body can knock the boss itself (act `knock` gate
+      // and the assist-chain rule live in capitalBossFields.js).
+      listen('physics:impact',(impact)=>{
+        if(!impact) return;
+        for(const r of Object.values(root().fights)) {
+          if(r.terminal) continue;
+          if(r.bossId!==impact.aId && r.bossId!==impact.bId) continue;
+          const boss=ctx.state.entities.get(r.bossId);
+          const body=ctx.state.entities.get(r.bossId===impact.aId?impact.bId:impact.aId);
+          if(boss&&body) onCapitalBossKnock(r,boss,body,impact,ctx.state);
+        }
+      });
       // SWARM-BOSSES-1 — the Mirrorjaw's trick record. Every fight runs its authored score;
       // only the Foreman's score carries a beat authored `packetSource: 'mirror'`, and the
       // score asks this record at fire time. A gun hit writes the copy; a thrown body's
@@ -957,7 +984,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
       for(const id of fightIds) {
         const r=root().fights[id];
         // A finished fight pays for no plate: the cover drops with the score (a rewind re-stamps it).
-        if(r.terminal) { system._clearPlateCover(r,state); continue; }
+        if(r.terminal) { stepCapitalBossField(r,null,state); system._clearPlateCover(r,state); continue; }
         const o=observe(r,state,ctx.helpers);
         if(!o||typeof o.active!=='boolean') throw new TypeError('observe must explicitly decide lifecycle activity');
         const previous=scoreClocks.get(r),boss=state.entities.get(r.bossId),target=state.entities.get(r.targetId);
@@ -980,6 +1007,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
             &&state.run?.ruleset===SWARM_RULESET?canStartMawCast:undefined,
           stallTicks:isSwarmIronMawFight(r)?(r.mawStallTicks|0):undefined,
           tick:state.tick,simTime:state.simTime})) runCommand(c,r);
+        stepCapitalBossField(r,boss,state);
         const clock=previous||{};
         clock.tick=r.lastTick;clock.simTime=state.simTime;clock.world=state.world;
         clock.sector=state.world?.currentSectorId;clock.enterSerial=state.world?.enterSerial;

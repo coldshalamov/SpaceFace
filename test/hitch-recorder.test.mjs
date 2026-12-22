@@ -354,6 +354,7 @@ test('600 presented frames feed the player proof and the comparison CLI', async 
       vfxMs: { p50: 1, p95: 1, max: 1 }, feelMs: { p50: 0.5, p95: 0.5, max: 0.5 },
       uiMs: { p50: 1.5, p95: 1.5, max: 1.5 }, applyMs: { p50: null, p95: null, max: null },
       drawCalls: { p50: 80, p95: 80, max: 80 }, programSwitches: { p50: 1, p95: 1, max: 1 },
+      materialSwitches: { p50: 1, p95: 1, max: 1 },
     });
     assert.equal(report.worst[0].renderDrawMs, 4);
     assert.equal(report.worst[0].programSwitches, 1);

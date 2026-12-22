@@ -29,6 +29,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // fh2-feel-swarm-curve-31: a Swarm run mid-flight holding ranked picks, so the held-ranks
   // strip under the brief stats is in the photograph (tools/ui-bench.js seedCrucibleShot).
   { id: 'pause', screen: 'pause', backdrop: 'title', heldRanks: true },
+  // The Adventure pause carries sixteen rows, so it is the one that runs out of height at 720p.
+  { id: 'pause-adventure', screen: 'pause', backdrop: 'world' },
   // fh2-converge-photo-mode-way-in: pause over the held world with Photo entered the way a
   // player does it (the real P keydown through pause's own window listener, tools/ui-bench.js),
   // so the clean frame — HUD hidden, photo bar up — is in the photograph.
@@ -253,7 +255,10 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'rig-swarm', screen: 'swarmPlay', rig: 'swarm', backdrop: 'world' },
   { id: 'crucible-draft', screen: 'crucibleDraft', backdrop: 'world' },
   { id: 'crucibleDraft', screen: 'crucibleDraft', backdrop: 'world' },
+  // the armory Review equipment opens before round 1: one free gun, nothing in the purse
+  { id: 'crucible-draft-opening', screen: 'crucibleDraft', backdrop: 'world', opening: true },
   { id: 'crucible-rearm', screen: 'crucibleDraft', backdrop: 'world', ruleset: 'scored' },
+  { id: 'crucible-draft-kiln', screen: 'crucibleDraft', backdrop: 'world', kiln: true },
   // OVH-01b: the Pilot Tree cards over the between-round draft (a seeded hand; `pilot` picks which).
   { id: 'pilot-cards', screen: 'pilotCards', backdrop: 'world' },
   { id: 'pilot-cards-short', screen: 'pilotCards', backdrop: 'world', pilot: 'short' },
@@ -265,6 +270,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'pilot-cards-legendary', screen: 'pilotCards', backdrop: 'world', pilot: 'legendary' },
   // fh2-x-god-deck: the first earned hand (+1 Shot / Long Reel / a Mind card), then the new pairs.
   { id: 'pilot-cards-deal', screen: 'pilotCards', backdrop: 'world', pilot: 'deal' },
+  // FX-R-GAP-BETWEEN-ROUND-PLATE: Kiln's one bet for the next round, on its line under the hand.
+  { id: 'pilot-cards-kiln', screen: 'pilotCards', backdrop: 'world', pilot: 'kiln' },
   { id: 'crucible-refit', screen: 'crucibleRefit', backdrop: 'world' },
   { id: 'crucibleRefit', screen: 'crucibleRefit', backdrop: 'world' },
   { id: 'crucible-refit-swarm', screen: 'crucibleRefit', backdrop: 'world', ruleset: 'swarm' },

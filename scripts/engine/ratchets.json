@@ -1327,7 +1327,7 @@
     "largeFiles": {
       "kind": "count",
       "counts": {
-        "src/audio/audioSystem.js": 12067,
+        "src/audio/audioSystem.js": 7059,
         "src/core/sg02DynamicBodyOwner.js": 3853,
         "src/core/simLaneMain.js": 3676,
         "src/data/audioRecipes.js": 5360,
@@ -1426,7 +1426,6 @@
         "src/ui/market/tradeLogic.js": 5,
         "src/ui/marketDriverPresenter.js": 1,
         "src/ui/marketNews.js": 1,
-        "src/ui/masslineCadenceReadout.js": 1,
         "src/ui/masslineHud.js": 2,
         "src/ui/missionPreflight.js": 2,
         "src/ui/navigation/cargoDeck.js": 3,

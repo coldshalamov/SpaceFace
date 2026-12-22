@@ -14,9 +14,9 @@
 //
 // The HUD READS state for display and never mutates sim state (§5, §0.6).
 
-import { drawnBodyForId, massTag } from './line/model.js';
+import { drawnBodyForId } from './line/model.js';
 import { LINE_ENVELOPE } from '../core/constraints/masslineController.js';
-import { lineBodyMassT } from './lineRelation.js';
+import { lineBodyMassT, lineRelationWord } from './lineRelation.js';
 import { adventureSenseFor, mirrorAdventureSense } from '../ai/adventureSenses.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../runtime/requiredCombatOutcomes.js';
 import { createFlightMinimap } from './chart/chartMinimap.js';
@@ -89,7 +89,7 @@ import { objectiveIsOffSector } from './objectiveSector.js';
 import { contactThreatTier, contactStateWord, isHostileToPlayer, isWreckLike, wreckScanned } from '../systems/scanner.js';
 import { livingWorkStatusText } from '../data/contactHail.js';
 import { fuelReserveWarning } from './fuelReserveWarning.js';
-import { heavyHoldWarningText, liveFlightStopDistance } from './panels/massDelta.js';
+import { liveFlightStopDistance } from './panels/massDelta.js';
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
 import { entityIndexMarked, entityIndexReady } from '../core/entityIndexRead.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
@@ -109,6 +109,7 @@ import { ensureFirstBeatCentre, releaseFirstBeatCentre } from './firstBeatCentre
 import { settle as kitSettle, cue as kitCue, reducedMotion as kitReducedMotion } from './kit/index.js';
 import { createThreatHalo } from './threatHalo.js';
 import { isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
+import { fightGlassOn, RANGE_PIP_CLOSING_FAST, gunRangeWu, ropeReachWu, rangePipCount } from './fightGlass.js';
 import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { createScreenProjectionMemo, clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker, resolveTargetEdgeLockClass } from './flightViewProjection.js';
 import { flightViewYaw } from '../systems/racingSteer.js';
@@ -182,7 +183,7 @@ import { heldPower } from '../systems/powerVerbs.js';
 import { flightClusterLive } from './orrery/flightCluster.js';
 
 
-// FH2-HEAVY-HOLD: the nearest solid the stop warning measures against — a jump gate
+// FH2-HEAVY-HOLD: the nearest solid the overrun read measures against — a jump gate
 // or a rock, by surface distance (centre distance less both radii, the same clearance
 // flightTelemetry's canStopBeforeContact compares). Indexed lanes when the entity
 // index is ready; the master list filtered by the same predicates otherwise.
@@ -204,7 +205,7 @@ export function nearestGateOrRock(state, p, closingOnly = false) {
       if (dx * vx + dz * vz <= 0) return;
     }
     const gap = Math.max(0, Math.hypot(dx, dz) - ownR - (Number.isFinite(e.radius) ? e.radius : 0));
-    if (!best || gap < best.distance) best = { label, distance: gap };
+    if (!best || gap < best.distance) best = { label, distance: gap, id: e.id };
   };
   for (const e of indexedTypeScan(state, 'asteroids')) {
     if (e && e.type === 'asteroid') consider(e, 'rock');
@@ -216,15 +217,17 @@ export function nearestGateOrRock(state, p, closingOnly = false) {
 }
 
 /**
- * The one-line heavy-hold tell: your live stop distance, shown only when it no longer
- * fits before the nearest closing gate or rock. Null whenever the stop fits (or cannot be
- * read), so the flight HUD stays quiet for a light ship or an open lane.
+ * The heavy-hold tell, without words: the id of the nearest closing gate or rock your live
+ * stop no longer fits before, else null. No figure prints (no units in a fight); the arrow
+ * already pointing at that body turns red instead (FX-HUD-FIGHT-TIER). Null whenever the stop
+ * fits or cannot be read, so a light ship or an open lane changes nothing.
  */
-export function heavyHoldWarningLine(state, p) {
+export function overrunHazardId(state, p) {
   if (!state || !p) return null;
   const stop = liveFlightStopDistance(p, state);
   if (!(stop > 0)) return null;
-  return heavyHoldWarningText(stop, nearestGateOrRock(state, p, true));
+  const hazard = nearestGateOrRock(state, p, true);
+  return hazard && stop > hazard.distance && hazard.id != null ? hazard.id : null;
 }
 
 // ---- Aerospace Optical G-Lag & G-LOC simulation helpers (Blueprint Category D) ----
@@ -905,9 +908,11 @@ export function objectiveMarkerLine(state, label, travel, parts = null) {
 }
 
 /** Accessible name for the same step, distance and closing-only ETA the strip paints. */
-export function objectiveMarkerAria(state, label, travel) {
+export function objectiveMarkerAria(state, label, travel, fightGlass = false) {
   if (isSwarmGlass(state)) return '';
   const step = objectiveMarkerLabel(objectiveMarkerStep(state, label));
+  // In a fight the spoken goal is the name only: no distance, no ETA.
+  if (fightGlass) return `Current objective: ${step}`;
   const etaText = objectiveMarkerEtaText(travel);
   return `Current objective: ${step}, ${objectiveMarkerDistanceText(travel)}${etaText ? `, ${etaText}` : ''}`;
 }
@@ -1591,6 +1596,9 @@ const DOCTRINE_TELL_BY_KIND = Object.freeze({
   // S7 — the swarm sheet's cue kinds, mapped so every telegraphed cohort ability lands a
   // HUD chip as well as its in-world tell.
   pack_call: 'CALL',
+  // Arena law hulls: the prow lamps and the nose dish are their own attacks, not flybys.
+  prow_lamps: 'PROW',
+  dish_glow: 'DISH',
   wake_mines: 'MINES',
   field_spool: 'ANCHOR',
   sensor_ghost: 'GHOST',
@@ -1614,40 +1622,55 @@ const DOCTRINE_TELL_BY_ID = Object.freeze({
   ranged_disengager: 'CHARGE',
   shield_breaker: 'CHARGE',
 });
+// The chip is the answer, never the name of the attack: the tell itself lives on the enemy's hull
+// (actionVfx's committed lanes, wind-ups and flares). Three words or fewer, sentence case.
 const DOCTRINE_TELL_HINT = Object.freeze({
-  FLYBY: 'Strafing run: slide off its line',
-  TETHER: 'It hooks you: break away',
-  CHARGE: 'Close in or get behind cover',
-  LAUNCH: 'Heavy mass incoming — move',
-  INCOMING: 'Sidestep or send it back',
-  CALL: 'Kill the caller first',
-  MINES: 'Keep one flank clear',
-  ANCHOR: 'Displace it or stay outside',
-  GHOST: 'It relocates after the shot',
-  FUSE: 'It goes off where it dies',
-  // CW-TELLS: the words name the player's decision, matching each cue's authored fiction.
-  BROADSIDE: 'Stay off its broadside',
-  VENT: 'Brood incoming — clear out',
-  FINAL: 'Its last stand — stay clear',
-  CURTAIN: 'Missiles will be shot down',
-  FURNACE: 'Get off its nose line',
-  IRIS: 'Only the iris fires',
-  STALK: 'It will call its pack',
-  SCAN: 'Scan sweep — comply or run',
-  RETURN: 'It fires back — keep moving',
-  SEAL: 'Break the lane emitters',
-  // CW-TELLS (INV-21 item 5): the Enemy Mind's decisions, same chip family.
-  FLANK: 'Crossfire — turn with it',
-  BAIT: 'Bait — do not chase it',
-  PUNISH: 'A trap — break off the chase',
-  COVER: 'Shielding its wounded — push',
-  PEEL: 'Hit them before they regroup',
+  FLYBY: 'Slide off',
+  TETHER: 'Tow it in',
+  PROW: 'Get behind it',
+  DISH: 'Leave the cone',
+  CHARGE: 'Get behind cover',
+  LAUNCH: 'Move, mass incoming',
+  INCOMING: 'Send it back',
+  CALL: 'Kill the caller',
+  MINES: 'Keep one flank',
+  ANCHOR: 'Stay outside it',
+  GHOST: 'It blinks away',
+  FUSE: 'Kill it far',
+  BROADSIDE: 'Stay off broadside',
+  VENT: 'Clear the vent',
+  FINAL: 'Stay clear now',
+  CURTAIN: 'Guns, not missiles',
+  FURNACE: 'Off its nose',
+  IRIS: 'Hit the iris',
+  STALK: 'Before it calls',
+  SCAN: 'Comply or run',
+  RETURN: 'Keep moving',
+  SEAL: 'Break the emitters',
+  FLANK: 'Turn with it',
+  BAIT: 'Do not chase',
+  PUNISH: 'Break off chase',
+  COVER: 'Push the wounded',
+  PEEL: 'Hit them now',
 });
+/** A kind's answer shows the first this many times it attacks on a profile, then never. */
+export const TELL_ANSWER_SHOWINGS = 2;
+/** How many times this kind's answer chip has shown on the profile (settings.tellsAnswered). */
+/** Ticks after a showing ends in which the same hull's same tell is still that attack (1.5 s). */
+const TELL_SAME_ATTACK_TICKS = 90;
+
+export function tellAnswerShowings(settings, tellId) {
+  const seen = settings && settings.tellsAnswered;
+  const n = seen && typeof seen === 'object' ? Number(seen[tellId]) : 0;
+  return Number.isInteger(n) && n > 0 ? n : 0;
+}
 const DOCTRINE_TELL_ICON = Object.freeze({
   // Fallback literals carry \uFE0E (monochrome text presentation) themselves because ⚠/⛔ default
   // to color emoji on platforms that ship an emoji font; the palette's own icons are pre-fixed.
   FLYBY: SEMANTIC_PALETTE.danger?.icon || '⛔\uFE0E',
   TETHER: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
+  PROW: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
+  DISH: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
   CHARGE: SEMANTIC_PALETTE.danger?.icon || '⛔\uFE0E',
   LAUNCH: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
   INCOMING: SEMANTIC_PALETTE.danger?.icon || '⛔\uFE0E',
@@ -1685,7 +1708,7 @@ const DOCTRINE_TELL_GLYPH_ALIAS = Object.freeze({
 });
 // Warning-family tells render the amber drawn mark; every other tell is the red danger mark.
 const TELL_WARNING_KINDS = new Set([
-  'TETHER', 'LAUNCH', 'CURTAIN', 'STALK', 'SCAN', 'SEAL', 'BAIT', 'COVER', 'PEEL',
+  'TETHER', 'PROW', 'DISH', 'LAUNCH', 'CURTAIN', 'STALK', 'SCAN', 'SEAL', 'BAIT', 'COVER', 'PEEL',
 ]);
 function tellGlyphName(tellId) {
   // Every tell is a warning about to happen, so every chip carries the drawn triangle; the family
@@ -1708,7 +1731,7 @@ const TELL_LAYOUT_GAP = 8;
 // Every tell id that can dress a chip slot. Swap/retire paths clear the whole set so a reused
 // slot never carries two kind classes at once.
 const TELL_KIND_CLASSES = Object.freeze([
-  'sf-tell--FLYBY', 'sf-tell--TETHER', 'sf-tell--CHARGE', 'sf-tell--LAUNCH', 'sf-tell--INCOMING',
+  'sf-tell--FLYBY', 'sf-tell--TETHER', 'sf-tell--PROW', 'sf-tell--DISH', 'sf-tell--CHARGE', 'sf-tell--LAUNCH', 'sf-tell--INCOMING',
   'sf-tell--CALL', 'sf-tell--MINES', 'sf-tell--ANCHOR', 'sf-tell--GHOST', 'sf-tell--FUSE',
   'sf-tell--BROADSIDE', 'sf-tell--VENT', 'sf-tell--FINAL', 'sf-tell--CURTAIN', 'sf-tell--FURNACE',
   'sf-tell--IRIS', 'sf-tell--STALK', 'sf-tell--SCAN', 'sf-tell--RETURN', 'sf-tell--SEAL',
@@ -1733,9 +1756,8 @@ export function haloEdgeTagScreenBox(rec, pad = 0) {
   const y = Number(rec.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   const kind = String(rec.tagKind || '');
-  const dist = String(rec.tagDist || '');
-  // drawHaloTag width is ceil(8 + kw + 6 + dw + 8); 8 px/char over-estimates 12px bold text.
-  const w = Math.ceil(8 + kind.length * HALO_TAG_CHAR_W + 6 + dist.length * HALO_TAG_CHAR_W + 8);
+  // The tag plate carries the kind word only; 8 px/char over-estimates 12px bold text.
+  const w = Math.ceil(8 + kind.length * HALO_TAG_CHAR_W + 8);
   const side = rec.tagSide || 'in';
   const edge = rec.edge || 'top';
   let left;
@@ -2615,14 +2637,10 @@ export function createHud(ctx, alerts) {
   // Seed the left margin's published bottom (the mission tracker mounts into the column, and its
   // ResizeObserver re-publishes through the geometry owner's onChange).
   publishLeftReserve();
-  // Reserve the space below the heat track for a closing hazard.
-  const heavyStopEl = document.createElement('div');
-  heavyStopEl.className = 'sf-heavy-stop';
-  heavyStopEl.hidden = true;
-  const heavyStopSeat = (orreryCluster && orreryCluster.host
-    ? orreryCluster.host.querySelector('.orr-cluster')
-    : null) || root;
-  heavyStopSeat.appendChild(heavyStopEl);
+  // The closing gate or rock the live stop no longer fits before (overrunHazardId), refreshed
+  // on the readouts cadence. Its arrow turns red; nothing prints.
+  let overrunId = null;
+  let overrunPos = null;
   // Sector law is created with comms before the HUD. Moving the same live node avoids a second card
   // competing with toasts in the upper-right corner while preserving all presenter state/listeners.
   const existingSectorLaw = document.getElementById('sf-sector-law');
@@ -3251,16 +3269,47 @@ export function createHud(ctx, alerts) {
     '<path d="M0 5H9.5"/><path d="M9.5 5 12.5 2 15.5 5 12.5 8Z"/></svg>' +
     '<span class="sf-aimtag__text">GUNS</span>';
   const lineTargetText = lineTargetTag.querySelector('.sf-aimtag__text');
-  // fh2-feel-verbs-line-aim-mass-tag: while a lock is held the Line pill stands down and the
-  // selection sigil carries the rope prompt, so the sigil's own mass tag (x1.4 HEAVY) rides at
-  // the locked hull in the same aimtag voice. DOM-painted like the heavy-stop line; the GUNS
-  // tag above is canvas-painted, this one is not, so they never double-paint.
+  // While a lock is held the Rope pill stands down and the selection sigil carries the rope
+  // prompt, so the sigil's aim tag speaks the one weight scale (ANCHOR / TOW / TUG, lineRelation.js)
+  // at the locked hull. The GUNS tag above is canvas-painted, this one is not, so they never
+  // double-paint.
   const lockMassTag = document.createElement('div');
   lockMassTag.className = 'sf-aimtag';
   lockMassTag.setAttribute('aria-hidden', 'true');
   lockMassTag.innerHTML = '<span class="sf-aimtag__text"></span>';
   const lockMassText = lockMassTag.querySelector('.sf-aimtag__text');
   root.appendChild(lockMassTag);
+  // 'No shot': beside the reticle, only while fire is held and the straight shot to the hull the
+  // guns address is blocked (gunLineDenial). Nothing speaks while the trigger is off.
+  const noShotTag = document.createElement('div');
+  noShotTag.className = 'sf-aimtag sf-noshot';
+  noShotTag.setAttribute('aria-hidden', 'true');
+  noShotTag.innerHTML = '<span class="sf-aimtag__text">No shot</span>';
+  root.appendChild(noShotTag);
+  const noShotWorld = { x: 0, y: 0, z: 0 };
+  const noShotScreen = { x: 0, y: 0, onScreen: false };
+  // Where the sight is drawn: the centred combat-stick sight, the pad's projected aim point, else
+  // the mouse pointer (the same order uiRoot's reticle uses). Null when there is no sight on screen.
+  function reticleScreenPoint() {
+    const input = state.input;
+    if (!input) return null;
+    const w = projections.width, h = projections.height;
+    if (input.autoFire) { noShotScreen.x = w / 2; noShotScreen.y = h / 2; return noShotScreen; }
+    const aim = input.aimWorld;
+    if ((input.aimFromStick || input.viewAimHeld) && aim && Number.isFinite(aim.x) && Number.isFinite(aim.z)) {
+      noShotWorld.x = aim.x; noShotWorld.y = 0; noShotWorld.z = aim.z;
+      const at = projections.project(noShotWorld, noShotScreen);
+      if (!at || at.behind || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return null;
+      // The sight pins to the glass edge when the pad aims past it (uiRoot): the words follow it.
+      at.x = Math.min(Math.max(0, at.x), Math.max(0, w));
+      at.y = Math.min(Math.max(0, at.y), Math.max(0, h));
+      return at;
+    }
+    const ptr = input.pointerScreen;
+    if (!ptr || !ptr.active || !Number.isFinite(ptr.x) || !Number.isFinite(ptr.y)) return null;
+    noShotScreen.x = ptr.x; noShotScreen.y = ptr.y;
+    return noShotScreen;
+  }
   // fix-tab-select: a Tab (or Shift-Tab) that finds nothing of its kind in sensor range says so for
   // a beat under the hull, in the same aimtag voice as the lock's own tags, instead of doing
   // nothing. The sim sends the miss (targetSelect -> autoTargetAssist -> target:noneInReach).
@@ -3521,6 +3570,9 @@ export function createHud(ctx, alerts) {
     ts.id = 'sf-tell-style';
     ts.textContent = `
     .sf-tells { position:absolute; inset:0; z-index:36; pointer-events:none; overflow:hidden; }
+    .sf-objarrow--overrun :is(.sf-objarrow__chev, .sf-objarrow__mark) { fill:var(--k-red, #ff2a3d); }
+    .sf-objarrow--overrun .sf-objarrow__mark-bloom { stroke:var(--k-red, #ff2a3d); opacity:.4; }
+    .sf-aimtag.sf-noshot { color:var(--k-red, #ff2a3d); letter-spacing:.04em; font-weight:700; }
     .sf-tell-link { position:absolute; left:0; top:0; height:1px; background:var(--k-red);
       opacity:.7; transform-origin:0 50%; pointer-events:none; }
     .sf-tell {
@@ -3535,22 +3587,20 @@ export function createHud(ctx, alerts) {
       will-change:transform, opacity; opacity:0;
     }
     .sf-tell.is-on { display:inline-flex; opacity:1; }
-    .sf-tell.is-compact :is(.sf-tell__icon, .sf-tell__hint, .sf-tell__dir) { display:none; }
+    /* A phone tell with no room for its answer shrinks to the warning mark alone (phoneTellSeat's
+       compact seat); the hull tell in the world still carries the attack. */
+    .sf-tell.is-compact :is(.sf-tell__hint, .sf-tell__dir) { display:none; }
     .sf-tell__icon { font-size:var(--dp-fs-data); flex:0 0 auto; display:inline-flex; align-items:center;
       color:var(--k-red); }
-    .sf-tell--TETHER .sf-tell__icon, .sf-tell--LAUNCH .sf-tell__icon,
+    .sf-tell--TETHER .sf-tell__icon, .sf-tell--PROW .sf-tell__icon,
+    .sf-tell--DISH .sf-tell__icon, .sf-tell--LAUNCH .sf-tell__icon,
     .sf-tell--CURTAIN .sf-tell__icon, .sf-tell--STALK .sf-tell__icon,
     .sf-tell--SCAN .sf-tell__icon, .sf-tell--SEAL .sf-tell__icon,
     .sf-tell--BAIT .sf-tell__icon, .sf-tell--COVER .sf-tell__icon,
     .sf-tell--PEEL .sf-tell__icon { color:var(--k-signal); }
     .sf-tell__glyph { display:block; }
-    .sf-tell__kind { font-weight:700; color:var(--k-red); }
-    .sf-tell--TETHER .sf-tell__kind, .sf-tell--LAUNCH .sf-tell__kind,
-    .sf-tell--CURTAIN .sf-tell__kind, .sf-tell--STALK .sf-tell__kind,
-    .sf-tell--SCAN .sf-tell__kind, .sf-tell--SEAL .sf-tell__kind,
-    .sf-tell--BAIT .sf-tell__kind, .sf-tell--COVER .sf-tell__kind,
-    .sf-tell--PEEL .sf-tell__kind { color:var(--k-signal); }
-    .sf-tell__hint { color:var(--k-bone-62);
+    /* The chip is the answer alone: bright words beside the warning mark. */
+    .sf-tell__hint { color:var(--k-text-live); font-weight:650; letter-spacing:.02em;
       overflow:hidden; text-overflow:ellipsis; }
     /* A phone's chip is narrower than the longest answer: the hint wraps to a second line
        instead of losing its last words to an ellipsis. */
@@ -3620,7 +3670,6 @@ export function createHud(ctx, alerts) {
     el.hidden = true;
     el.innerHTML =
       '<span class="sf-tell__icon" aria-hidden="true"></span>' +
-      '<span class="sf-tell__kind"></span>' +
       '<span class="sf-tell__hint"></span>' +
       '<span class="sf-tell__dir" aria-hidden="true">' +
       '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3 1.6 7.2 5 3 8.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
@@ -3630,7 +3679,6 @@ export function createHud(ctx, alerts) {
       el, linkEl, layoutOffset: null, geometry: { width: TELL_VISUAL_WIDTH, height: TELL_VISUAL_HEIGHT },
       geometryKey: null,
       iconEl: el.querySelector('.sf-tell__icon'),
-      kindEl: el.querySelector('.sf-tell__kind'),
       hintEl: el.querySelector('.sf-tell__hint'),
       dirEl: el.querySelector('.sf-tell__dir'),
       entityId: null,
@@ -3668,6 +3716,20 @@ export function createHud(ctx, alerts) {
   flightWarningByState.set(state, warning);
   hudUnsubscribers.push(() => flightWarningByState.delete(state));
 
+  // The profile keeps how often each kind's answer has shown (a first-hour profile row), written the
+  // way the page writes every profile field: the page's settings, the worker's lane copy, then
+  // settings:changed so the save system persists the profile.
+  // The last counted showing of each kind: a second emission from the same hull inside its window
+  // (a mine-layer's second drop, a re-flare) is the same attack, never a new showing.
+  const tellLastShowing = new Map();
+  function recordTellAnswerShown(tellId, count) {
+    const settings = state.settings || (state.settings = {});
+    const seen = settings.tellsAnswered && typeof settings.tellsAnswered === 'object' ? settings.tellsAnswered : {};
+    settings.tellsAnswered = { ...seen, [tellId]: count };
+    laneWriteSetting(state, 'settings.tellsAnswered', { ...settings.tellsAnswered });
+    if (ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit('settings:changed', { section: null, key: 'tellsAnswered' });
+  }
+
   function retireTell(slot) {
     if (!slot || slot.age >= Infinity) return;
     slot.entityId = null;
@@ -3693,7 +3755,6 @@ export function createHud(ctx, alerts) {
     slot.iconGlyph = null;
     slot.iconEl.innerHTML = '';
     setText(slot.iconEl, '');
-    setText(slot.kindEl, '');
     setText(slot.hintEl, '');
   }
 
@@ -3722,6 +3783,24 @@ export function createHud(ctx, alerts) {
     const durationTicks = Math.max(DEFAULT_TELEGRAPH_TICKS, Math.floor(Number(payload.durationTicks) || DEFAULT_TELEGRAPH_TICKS));
     const dangerTell = isRequiredDoctrineDangerTell(payload, state.playerId) ? payload : null;
     if (dangerTell && doctrineTellPresentationTick(state, payload) > tick + payload.durationTicks) return;
+    // One showing per attack: a kind with a chip already up (a pack, a refresh) joins it. A new
+    // attack of a kind already answered twice on this profile shows nothing on the glass; its hull
+    // tell still plays in the world.
+    // A tell from no live hull (an arena's own mines) has nothing to answer and never spends one.
+    const source = state.entities?.get?.(entityId);
+    if (!source || source.alive === false) return;
+    if (!tellSlots.some((other) => other.age < Infinity && other.tellId === tellId)) {
+      const last = tellLastShowing.get(tellId);
+      const sameAttack = last && last.entityId === entityId && tick >= last.fromTick && tick <= last.untilTick;
+      if (!sameAttack) {
+        const shown = tellAnswerShowings(state.settings, tellId);
+        if (shown >= TELL_ANSWER_SHOWINGS || !DOCTRINE_TELL_HINT[tellId]) return;
+        recordTellAnswerShown(tellId, shown + 1);
+        tellLastShowing.set(tellId, { entityId, fromTick: tick, untilTick: tick + durationTicks + TELL_SAME_ATTACK_TICKS });
+      } else {
+        last.untilTick = Math.max(last.untilTick, tick + durationTicks + TELL_SAME_ATTACK_TICKS);
+      }
+    }
     const generation = dangerTell?.sourceGeneration;
     const slot = acquireTellSlot(entityId, generation);
     const wasSame = slot.entityId === entityId && slot.dangerTell?.sourceGeneration === generation
@@ -3733,9 +3812,8 @@ export function createHud(ctx, alerts) {
     slot.startedTick = tick;
     slot.expiresAtTick = tick + (dangerTell ? dangerTell.durationTicks : durationTicks);
     slot.age = 0;
-    const kindLabel = tellId;
-    // Several live tells of one kind (three Fuse carriers at once) each keep their chip, but only the first
-    // carries the sentence: 'FUSE · It goes off where it dies' stacked three times read as clutter (lead look).
+    // Several live tells of one kind (three Fuse carriers at once) each keep their slot, but only the
+    // first carries the answer: the same words stacked three times read as clutter (lead look).
     const sameKindLive = tellSlots.some((other) => other !== slot && other.age < Infinity
       && other.tellId === tellId && other.entityId !== entityId && other.hintEl && other.hintEl.textContent);
     const hint = sameKindLive ? '' : (DOCTRINE_TELL_HINT[tellId] || '');
@@ -3754,8 +3832,7 @@ export function createHud(ctx, alerts) {
       slot.iconGlyph = null;
       setText(slot.iconEl, icon);
     }
-    const wordsChanged = slot.kindEl._sfText !== kindLabel || slot.hintEl._sfText !== hint;
-    setText(slot.kindEl, kindLabel);
+    const wordsChanged = slot.hintEl._sfText !== hint;
     setText(slot.hintEl, hint);
     slot.el.hidden = false;
     // The binder owns is-on on slot.el (retireTell resets it through setClass): write through
@@ -3767,7 +3844,7 @@ export function createHud(ctx, alerts) {
       slot.geometryRead = null;
     }
     // Visual chips are non-live (aria-hidden); one shared assertive region announces once.
-    const announce = `${kindLabel}. ${hint}`.trim();
+    const announce = hint;
     if (announce !== slot.announced) {
       slot.announced = announce;
       tellLiveAssertive.textContent = '';
@@ -3807,6 +3884,7 @@ export function createHud(ctx, alerts) {
   on('ai:mind:mistake', (p) => pushDoctrineTell({ ...(p || {}), kind: 'mind_mistake' }));
   const retireAllDoctrineTells = () => {
     warning.placement = null;
+    tellLastShowing.clear();
     for (const slot of tellSlots) retireTell(slot);
   };
   on('run:ended', retireAllDoctrineTells);
@@ -3837,11 +3915,9 @@ export function createHud(ctx, alerts) {
     const lead = pickLeadTell(tellSlots, state);
     const leadSlot = lead ? lead.slot : null;
     if (leadSlot) {
-      const label = lead.count > 1 ? `${leadSlot.tellId} · ${lead.count}` : leadSlot.tellId;
       const hint = DOCTRINE_TELL_HINT[leadSlot.tellId] || '';
-      setText(leadSlot.kindEl, label);
       setText(leadSlot.hintEl, hint);
-      const geomKey = doctrineTellGeometryKey(leadSlot.tellId, hint, lead.count);
+      const geomKey = doctrineTellGeometryKey(leadSlot.tellId, hint);
       if (leadSlot.geometryKey !== geomKey) {
         leadSlot.geometry = tellGeomCache.get(geomKey) || { width: Math.min(w * 0.58, 300) + 28,
           height: phoneTells ? 76 : 40 };
@@ -3903,8 +3979,6 @@ export function createHud(ctx, alerts) {
       if (!ent || ent.alive === false || !ent.pos) { retireTell(slot); continue; }
       if (lead) {
         if (slot !== lead.slot) { setDisplay(slot.el, false); setHidden(slot.linkEl, true); continue; }
-        const label = lead.count > 1 ? `${slot.tellId} · ${lead.count}` : slot.tellId;
-        setText(slot.kindEl, label);
         setText(slot.hintEl, DOCTRINE_TELL_HINT[slot.tellId] || '');
       }
       if (!canProject) {
@@ -3934,10 +4008,7 @@ export function createHud(ctx, alerts) {
         for (let i = 0; i < reserved.length; i++) tellPhoneBlockers.push(reserved[i]);
         for (let i = 0; i < avoid.length; i++) tellPhoneBlockers.push(tellBlockerRect(avoid[i]));
         const blockers = tellPhoneBlockers;
-        const countPad = lead && lead.slot === slot && lead.count > 1 ? 28 : 0;
-        const dims = countPad
-          ? { width: slot.geometry.width + countPad, height: slot.geometry.height }
-          : slot.geometry;
+        const dims = slot.geometry;
         const place = (d) => resolveDoctrineTellPlacement(w, h, proj, slotIndex, blockers, slot.layoutOffset, d,
           { subjectRect });
         let seat = seatPhoneTell(place, blockers, dims);
@@ -3950,12 +4021,7 @@ export function createHud(ctx, alerts) {
         setClass(slot.el, 'is-compact', !!(seat && seat.compact));
       } else {
         setClass(slot.el, 'is-compact', false);
-        // The pack count ('FLYBY · 3') is written after the chip was measured; seat the wider
-        // footprint rather than nudging a finished placement back into a body or panel.
-        const countPad = lead && lead.slot === slot && lead.count > 1 ? 28 : 0;
-        const dims = countPad
-          ? { width: slot.geometry.width + countPad, height: slot.geometry.height }
-          : slot.geometry;
+        const dims = slot.geometry;
         placement = resolveDoctrineTellPlacement(
           w, h, proj, 0, reserved, null, dims,
           { edgeAnchor: true, origin: playerOrigin, subjectRect },
@@ -4250,6 +4316,7 @@ export function createHud(ctx, alerts) {
       setClass(lockDiamond, 'visible', false);
       setDisplay(targetEdge, false);
       setClass(lineTargetTag, 'visible', false);
+      setClass(noShotTag, 'visible', false);
       setClass(lockMassTag, 'visible', false);
       lockMassTag._sfOkAt = 0;
       hideContactMarks(0);
@@ -4363,7 +4430,7 @@ export function createHud(ctx, alerts) {
     const lockedMass = (tgt && tgt.alive && state.player && state.player.targetId === tid
       && state.player.telekinesis?.phase !== 'aim'
       && !(state.player.tether?.active && state.player.tether.targetId === tid))
-      ? massTag(tgt, lineBodyMassT(p)) : null;
+      ? lineRelationWord(tgt, lineBodyMassT(p)) : '';
     if (tgt && tgt.alive && cueAnchor && Number.isFinite(cueAnchor.x)
       && Number.isFinite(cueAnchor.z) && helpers.worldToScreen) {
       // The held target and its hull share, so play checks can prove shots land and kill.
@@ -4386,7 +4453,7 @@ export function createHud(ctx, alerts) {
         // the world, not the DOM), so play checks on the player build can aim at a held lock.
         setAttr(root, 'data-target-xy', proj.onScreen ? `${Math.round(proj.x)},${Math.round(proj.y)}` : '');
         if (lockedMass && proj.onScreen) {
-          lockMassTagText = lockedMass.text;
+          lockMassTagText = lockedMass;
           lockMassX = proj.x; lockMassY = proj.y;
           lockMassHullPx = Math.max(16, targetPixelRadius(cueAnchor, Number(tgt.radius) || 8, proj, tgt)) + 8;
         }
@@ -4401,7 +4468,11 @@ export function createHud(ctx, alerts) {
         // trick beside its name, the same short words the hull plate wears.
         const championPlate = championNameplateFor(tgt);
         const prefix = `TARGET${marker.aft ? ' AFT' : ''} · `;
-        const suffix = `${championPlate ? ` · ${championPlate.trick}` : ''}${lockedMass ? ` · ${lockedMass.text}` : ''} · ${formatDistance(marker.distance)}`;
+        // No units in a fight: the lock chevron drops its distance (the trick word stays).
+        const suffixParts = [];
+        if (championPlate) suffixParts.push(championPlate.trick);
+        if (!fightGlassOn(state, root)) suffixParts.push(formatDistance(marker.distance));
+        const suffix = suffixParts.length ? ` · ${suffixParts.join(' · ')}` : '';
         const text = prefix + name + suffix;
         setText(targetEdgeLabel, text);
         setAttr(targetEdge, 'aria-label', name === fullName ? text : prefix + fullName + suffix);
@@ -4412,8 +4483,10 @@ export function createHud(ctx, alerts) {
         const lockClass = resolveTargetEdgeLockClass(
           state.player ? state.player.targetKind : null,
           classifyContact(state, tgt, targetEdgeClassify, { selectedId: tid }).relation);
-        setClass(targetEdge, 'sf-target-edge--hostile', lockClass === 'hostile');
-        setClass(targetEdge, 'sf-target-edge--object', lockClass === 'object');
+        // A gate or rock the live stop no longer fits before reads red like a hostile.
+        const overrun = overrunId != null && tid === overrunId;
+        setClass(targetEdge, 'sf-target-edge--hostile', lockClass === 'hostile' || overrun);
+        setClass(targetEdge, 'sf-target-edge--object', lockClass === 'object' && !overrun);
         setClass(targetEdge, 'sf-target-edge--friendly', lockClass === 'friendly');
         seatEdgeMarker(marker, text, true);
         setStyle(targetEdge, 'transform', `translate3d(${marker.x}px,${marker.y}px,0)`);
@@ -4438,17 +4511,24 @@ export function createHud(ctx, alerts) {
     // line-of-sight witness and shield-panel intercept the shot obeys (combat/contactClassifier.js).
     if (overlayTick) gunLineBlocked = !!(leadEnt && leadEnt.alive && gunLineDenial(state, p, leadEnt));
     if (!leadEnt) gunLineBlocked = false;
-    const lineTagWords = gunLineBlocked ? 'GUNS BLOCKED' : 'GUNS';
-    setText(lineTargetText, lineTagWords);
-    // The GUNS tag: shown only when the guns address a hull that is NOT the selection (the Line
+    const lineTagWords = 'GUNS';
+    // A blocked shot speaks only while the trigger is held, beside the sight the pilot is looking at.
+    const noShotAt = gunLineBlocked && state.input?.fire === true ? reticleScreenPoint() : null;
+    if (noShotAt) {
+      setHudScreenTransform(noShotTag, noShotAt.x + 26, noShotAt.y, { offset: 'translate(0,-50%)' });
+      setClass(noShotTag, 'visible', true);
+    } else {
+      setClass(noShotTag, 'visible', false);
+    }
+    // The GUNS tag: shown only when the guns address a hull that is NOT the selection (the Rope
     // has claimed them), so the player is never left reading a confident mark on the wrong ship.
     // It sits under the hull, else over it, and never on an instrument: with neither side clear
     // it drops its words.
     let tagShown = false;
     let gunsTagSeat = null;
     const lineDivergent = truth.divergent && truth.reason === TARGET_REASON.LINE_TARGET;
-    if ((lineDivergent || (gunLineBlocked && leadEnt && leadEnt.id === tid)) && helpers.worldToScreen) {
-      const effId = lineDivergent ? truth.effectiveGunTargetId : tid;
+    if (lineDivergent && helpers.worldToScreen) {
+      const effId = truth.effectiveGunTargetId;
       const effEnt = effId === tid ? tgt : resolveWorldPresentationEntity(state, effId);
       const effAnchor = effEnt && effEnt.alive ? presentedEntityAnchor(effEnt) : null;
       if (effAnchor) {
@@ -4789,7 +4869,7 @@ export function createHud(ctx, alerts) {
       stamp: 0,
       // Last value written to each field. A write happens only when one of these changes.
       name: '', iffColor: '', icon: '', glyph: '', stateWord: '', stateCls: '',
-      tier: -1, dist: null, distText: null, speed: '', detail: '', selected: false, unscanned: false,
+      tier: -1, dist: null, distText: null, pipKey: null, speed: '', detail: '', selected: false, unscanned: false,
       objectiveGeneration: null,
     };
 
@@ -4818,6 +4898,7 @@ export function createHud(ctx, alerts) {
 
   /** Write only the fields of a retained row whose value actually changed this sample. */
   function syncOverviewRow(rec, c, playerTeam, player, targetId) {
+    const fight = fightGlassOn(state, root);
     const e = c.e;
     rec.objectiveGeneration = c.cinderObjective ? e.occupantGeneration : null;
     const iff = getIffData(e, playerTeam);
@@ -4892,18 +4973,54 @@ export function createHud(ctx, alerts) {
       rec.stateCls = stateCls;
     }
     if (rec.tier !== c.threatTier) { paintTierSegments(rec.tierEl, c.threatTier); rec.tier = c.threatTier; }
-    // SHIFT-58: a contact docked at the player's own berth is not "0 m away" — drop the
-    // distance suffix (and its spoken form) until it undocks. Keyed on the displayed
-    // text so docking/undocking rewrites the row even at an unchanged range.
-    const distText = contactDockedAtPlayerBerth(state, e, player) ? '' : formatDistance(dist);
-    if (rec.distText !== distText) {
-      rec.distEl.textContent = distText;
-      if (distText) applyDistanceSpeech(rec.distEl, distText);
-      else { setTitle(rec.distEl, ''); clearAttr(rec.distEl, 'aria-label'); }
-      rec.distText = distText;
+    if (fight) {
+      // No units in a fight: range is pips, and no closing-speed number. Three filled pips
+      // mean the guns reach it, two mean it is inside twice the Rope, one means far; the
+      // pips turn red on a fast close. distText stays null so the calm path below rewrites
+      // the text the moment the fight ends.
+      const count = rangePipCount(c.dist, gunRangeWu(player), ropeReachWu(player, state));
+      const fast = closingSpeed > RANGE_PIP_CLOSING_FAST;
+      const pipKey = `${count}|${fast}`;
+      if (rec.pipKey !== pipKey) {
+        rec.distEl.textContent = '';
+        rec.distEl.style.setProperty('color', fast ? 'var(--dp-danger, #ff5038)' : '');
+        for (let i = 0; i < 3; i++) {
+          const pip = document.createElement('span');
+          pip.style.setProperty('display', 'inline-block');
+          pip.style.setProperty('width', '6px');
+          pip.style.setProperty('height', '6px');
+          pip.style.setProperty('border', '1px solid currentColor');
+          pip.style.setProperty('border-radius', '50%');
+          pip.style.setProperty('margin-left', '2px');
+          if (i < count) pip.style.setProperty('background', 'currentColor');
+          rec.distEl.appendChild(pip);
+        }
+        setTitle(rec.distEl, '');
+        setAttr(rec.distEl, 'aria-label', count === 3 ? 'In gun range' : count === 2 ? 'In Rope reach' : 'Far');
+        rec.pipKey = pipKey;
+      }
+      rec.distText = null;
+    } else {
+      // Leaving a fight: drop the pips' inline danger colour so the calm distance
+      // text inherits the row colour again instead of staying red.
+      if (rec.pipKey !== null) {
+        rec.pipKey = null;
+        rec.distEl.style.setProperty('color', '');
+      }
+      // SHIFT-58: a contact docked at the player's own berth is not "0 m away" — drop the
+      // distance suffix (and its spoken form) until it undocks. Keyed on the displayed
+      // text so docking/undocking rewrites the row even at an unchanged range.
+      const distText = contactDockedAtPlayerBerth(state, e, player) ? '' : formatDistance(dist);
+      if (rec.distText !== distText) {
+        rec.distEl.textContent = distText;
+        if (distText) applyDistanceSpeech(rec.distEl, distText);
+        else { setTitle(rec.distEl, ''); clearAttr(rec.distEl, 'aria-label'); }
+        rec.distText = distText;
+      }
     }
     rec.dist = dist;
-    if (rec.speed !== speedText) { rec.speedEl.textContent = speedText; rec.speed = speedText; }
+    const shownSpeedText = fight ? '' : speedText;
+    if (rec.speed !== shownSpeedText) { rec.speedEl.textContent = shownSpeedText; rec.speed = shownSpeedText; }
     if (rec.detail !== detail) {
       if (detail) {
         if (!rec.detailEl) {
@@ -5318,12 +5435,6 @@ export function createHud(ctx, alerts) {
 
   // The bodies below are the exact statements the `slow` gate used to run inline; the jobs
   // call them so the same writes land on the scheduler's cadence inside its budget.
-  function updateHeavyHoldWarning(p) {
-    if (!heavyStopEl) return;
-    const line = p ? heavyHoldWarningLine(state, p) : null;
-    setText(heavyStopEl, line || '');
-    setHidden(heavyStopEl, !line);
-  }
 
   function runSlowReadouts() {
     updateFlightCargoBarFamily();
@@ -5339,7 +5450,8 @@ export function createHud(ctx, alerts) {
         leanFamilyDue(HUD_FAMILY.ORRERY_LABELS) || flightClusterLive(orreryClusterEl))) {
       orreryCluster.updateSlow(state, p);
     }
-    updateHeavyHoldWarning(p);
+    overrunId = p ? overrunHazardId(state, p) : null;
+    overrunPos = overrunId != null ? (state.entities.get(overrunId)?.pos || null) : null;
     if (!p) return;
     runSlowTetherBlock(p);
   }
@@ -5528,7 +5640,7 @@ export function createHud(ctx, alerts) {
         !mtRouteGuidance(state, guidance.waypoint) && !crackerRunEntryGuidance(state, guidance.waypoint)
         && !(command?.mission && (command.mission.deadline_s != null || command.mission.type === 'tender_haul'))
         && travel.distanceText !== 'ROUTE PENDING'));
-      setText(mtReadings, compactTravel
+      setText(mtReadings, fightGlassOn(state, root) ? '' : compactTravel
         ? mtReadingsLine('', travel.distanceText, objectiveMarkerEtaText(travel), dest.deadline || '')
         : compactReadings.join('\n'));
       setText(mtDetailsText, [actFull, objective, showCaption ? mtTime.textContent : ''].filter(Boolean).join('\n\n'));
@@ -6086,6 +6198,10 @@ export function createHud(ctx, alerts) {
       lastObjectiveSig = null;
       return;
     }
+    // The objective is the gate the live stop no longer fits before: the arrow turns red.
+    const goalOverrun = overrunId != null && (station?.id === overrunId
+      || (overrunPos && goal.pos && Math.hypot(overrunPos.x - goal.pos.x, overrunPos.z - goal.pos.z) <= 80));
+    setClass(arrow, 'sf-objarrow--overrun', !!goalOverrun);
     const wp = goal.pos;
     const label = waypoint.label || waypoint.reason || waypoint.sectorName || 'Waypoint';
     const travel = goal.travel;
@@ -6102,18 +6218,22 @@ export function createHud(ctx, alerts) {
         return;
       }
     }
-    const objectiveSig = view.key + '|' + travel.distanceText + '|' + travel.etaText + '|' + bearingOnly;
+    const fight = fightGlassOn(state, root);
+    const objectiveSig = view.key + '|' + travel.distanceText + '|' + travel.etaText + '|' + bearingOnly + '|' + fight;
     if (objectiveSig !== lastObjectiveSig) {
       lastObjectiveSig = objectiveSig;
       setTitle(arrow, label);
-      setAttr(arrow, 'aria-label', objectiveMarkerAria(state, label, travel));
+      setAttr(arrow, 'aria-label', objectiveMarkerAria(state, label, travel, fight));
       setStyle(arrowLabel, 'display', bearingOnly ? 'none' : '');
       const markerText = bearingOnly ? '' : objectiveMarkerLine(state, label, travel, goalParts);
-      if (markerText !== lastObjectiveMarkerText) {
+      // In a fight the arrow shows the goal's name only; shownMarkerText carries that
+      // choice into the repaint guard so entering/leaving a fight repaints at once.
+      const shownMarkerText = fight && markerText ? (goalParts.name || markerText) : markerText;
+      if (shownMarkerText !== lastObjectiveMarkerText) {
         setText(goalName, bearingOnly ? '' : goalParts.name);
-        setText(goalReadings, bearingOnly ? '' : goalParts.readings);
-        if (!bearingOnly) applyDistanceSpeech(arrowLabel, travel.distanceText);
-        lastObjectiveMarkerText = markerText;
+        setText(goalReadings, bearingOnly || fight ? '' : goalParts.readings);
+        if (!bearingOnly && !fight) applyDistanceSpeech(arrowLabel, travel.distanceText);
+        lastObjectiveMarkerText = shownMarkerText;
         remeasureGoalLabel();
       }
     }

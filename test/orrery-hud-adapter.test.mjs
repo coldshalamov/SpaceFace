@@ -68,6 +68,25 @@ test('the mounted cluster shows actual speed under the hull, including coasting 
   } finally { mounted?.dispose(); restore(); }
 });
 
+test('in a fight the mounted cluster shows no speed under the hull, and calm brings it back', () => {
+  const { document: doc, restore } = installDom();
+  const { state, player } = fakeState();
+  const root = doc.createElement('div');
+  root.setAttribute('data-hud-attention', 'fight');
+  let mounted;
+  try {
+    mounted = mountOrreryCluster(root, state, { bindings: DEFAULTS.BINDINGS });
+    player.vel = { x: -30, z: 40 };
+    mounted.update(state, player, false);
+    assert.equal(root.querySelector('.orr-visor__velocity').textContent, '',
+      'no "50 m/s" under the hull while the glass is in a fight');
+    root.setAttribute('data-hud-attention', 'calm');
+    mounted.update(state, player, false);
+    assert.equal(root.querySelector('.orr-visor__velocity').textContent, '50 m/s',
+      'calm Adventure travel keeps its speed reading');
+  } finally { mounted?.dispose(); restore(); }
+});
+
 test('the cluster model reads the same sources as the old instruments', () => {
   const { state, player } = fakeState();
   const m = readClusterModel(state, player, { ordnance: {} });

@@ -768,6 +768,9 @@ export const warmPaths = {
       root: new THREE.Group(),
       decodes: [],
       pendingAttachments: [],
+      // Unit on the root -> the promise that brings its real body; the title's compile reader
+      // waits for it, so it never links a stand-in.
+      unitReady: new Map(),
       boundaryKicks: [],
       building: true,
       profile,
@@ -986,7 +989,9 @@ export const warmPaths = {
       const paceIfDue = async () => {
         if (state?.mode === 'menu') await waitForBootInputIdle({ isActive: () => state?.mode === 'menu' });
         const buildTick = wallNowMs();
-        if (buildTick - buildSliceAt <= 4 && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) return;
+        // The title draws a still scene and can spare 8 ms; loading and flight keep 4.
+        const sliceMs = state?.mode === 'menu' ? 8 : 4;
+        if (buildTick - buildSliceAt <= sliceMs && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) return;
         notePacedFrameSpend(buildTick - buildLastDebitAt);
         await buildYieldStep();
         buildSliceAt = wallNowMs();
@@ -1019,11 +1024,13 @@ export const warmPaths = {
             // renderer exists; calling it here mounts the authored body inside the warm root, and
             // finish() awaits the attach ahead of the compile batch.
             if (typeof mesh.userData?.requestAuthoredUpgrade === 'function') {
-              warm.pendingAttachments.push(track(mesh.userData.requestAuthoredUpgrade(renderer, scene, {
+              const attach = track(mesh.userData.requestAuthoredUpgrade(renderer, scene, {
                 residencyRole: decodeRole,
                 sectorId,
                 isResidencyOwnerActive: () => warm.building === true,
-              }), `attach:${spec && spec.id}`));
+              }), `attach:${spec && spec.id}`);
+              warm.pendingAttachments.push(attach);
+              warm.unitReady.set(mesh, attach);
             }
           } catch (error) {
             stormWarn('crucible-warm-spawnable-build-failed', '[render] crucible warm spawnable build failed', spec && spec.id, error);
@@ -1091,6 +1098,7 @@ export const warmPaths = {
                 }
               });
               warm.pendingAttachments.push(kick);
+              warm.unitReady.set(ship, kick);
               // Retriable outcomes get one same-window re-kick inside finish() —
               // the deferred lane's two-strike contract, which this launch warm
               // predates (its kicks used to release with no retry).
@@ -1156,6 +1164,7 @@ export const warmPaths = {
                 }
               });
               warm.pendingAttachments.push(hulkKick);
+              warm.unitReady.set(hulk, hulkKick);
               (warm.retriableKicks || (warm.retriableKicks = []))
                 .push({ entry: hulkEntry, enemyId: hulkEnemyId, kick: kickHulk });
             } else {
@@ -1644,7 +1653,7 @@ export const warmPaths = {
           budgetRemainingMs: () => 60000,
         });
         if (this.state === state && state.mode === 'menu' && warm.root.parent === scene) {
-          await this._compileMenuAdventureOpeningWarm(warm);
+          await this._compileMenuOpeningWarm(warm, { gate: 'adventure', debugBy: 'adventure-opening-menu-warm' });
         }
       } catch (error) {
         stormWarn('menu-adventure-opening-census-failed', '[render] menu Adventure opening census failed', error);

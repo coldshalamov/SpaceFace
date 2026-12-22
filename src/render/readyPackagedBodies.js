@@ -242,9 +242,7 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
       reserved++;
     }
   }
-  const acquire = (key, { fitRadius, patchMaterial, prepareBreak = null, fallbackKey = null,
-    warming = false } = {}) => {
-    if (fallbackKey && !entries.has(key)) key = fallbackKey;
+  const acquire = (key, { fitRadius, patchMaterial, prepareBreak = null, warming = false } = {}) => {
     const entry = entries.get(key);
     if (closed || !entry || !(fitRadius > 0) || entry.record.renderPackage?.released || entry.record.renderPackage?.evicted) return null;
     if (!pinLive(entry)) { retire(key, 'ready-body-stale-generation'); return null; }

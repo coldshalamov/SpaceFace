@@ -27,9 +27,10 @@ export const SELECTION_SIGIL_INK_RENDER_ORDER = 2.6;
  * fit is a fixed multiple rather than slope+bias: that keeps the whole layout scale-invariant,
  * which is why one shader serves a cargo pod and a capital hull. The flat multiple is also what
  * the shader's uHull contract assumes — the marked hull's edge always lands at the same fraction of
- * the instrument, so the socket rim is always exactly on the silhouette.
+ * the instrument, so the socket rim is always exactly on the silhouette. Two body radii marks one
+ * ship: any wider and, at the close camera, the circle takes in the ships packed beside it.
  */
-export const SIGIL_RADIUS_SCALE = 3.0;
+export const SIGIL_RADIUS_SCALE = 2.0;
 export const SIGIL_RADIUS_MIN = 6;
 // A circle wider than the screen cannot be read, so a capital hull's ring stops at 80 WU (about
 // three quarters of the default frame's width across) and the hull fills more of it instead.
@@ -79,6 +80,13 @@ export function classifySelectionSubject(entity, hostile, focus = false) {
 
 /** Object circles are smaller than a hostile's: one graduated ring at about 0.8x. */
 export const SIGIL_OBJECT_SCALE = 0.8;
+/**
+ * The broadcast mark on a ship that answers a hail, in ring units: its centre, and the radius of its
+ * inner arc. It is drawn on a layer under the hull, so its arcs stand outside one body radius
+ * (1 / SIGIL_RADIUS_SCALE) or the ship covers them.
+ */
+export const SIGIL_HAIL_AT = 0.45;
+export const SIGIL_HAIL_ARC = 0.1;
 /**
  * Layer heights. The circle lies UNDER the hull, never through it: a presented hull's lowest point is
  * about SIGIL_HULL_BASE_RADII of its radius below its origin, the floating bezel layer hangs 0.4 to 1.2
@@ -393,11 +401,11 @@ void main() {
       min(segment(p,vec2(-.09,.135),vec2(.105,.135)),segment(p,vec2(-.09,.017),vec2(.057,.017))));
     white=stroke(d,.019,px)*t;
     energy=white;
-  }else if(uHail>.5 && uKlass>.5 && uKlass<1.5 && abs(vP.x)<.17 && vP.y>.23 && vP.y<.51){
-    vec2 p=vP-vec2(0.0,.30);
+  }else if(uHail>.5 && uKlass>.5 && uKlass<1.5 && abs(vP.x)<.255 && vP.y>.345 && vP.y<.715){
+    vec2 p=vP-vec2(0.0,${SIGIL_HAIL_AT.toFixed(3)});
     float h=length(p);
-    float d=min(abs(h-.067),min(abs(h-.115),abs(h-.163)));
-    white=t*max(stroke(h,.022,px),step(h*.45,p.y)*stroke(d,.009,px));
+    float d=min(abs(h-${SIGIL_HAIL_ARC.toFixed(3)}),min(abs(h-.1725),abs(h-.2445)));
+    white=t*max(stroke(h,.033,px),step(h*.45,p.y)*stroke(d,.0135,px));
     energy=white;
   }else{
     // The rim stands at its true size from the first frame. Only letting go draws it inward.
@@ -429,7 +437,7 @@ void main() {
     float bank=smoothstep(.025,.075,pitch(rotor,4.0));
     float gear=(lip*(.83+.95*c)+.43*rail)*bank;
     float inner=0.0;
-    if(!cargo && uHull<.61){
+    if(!cargo && uHull<.61 && uHail<.5){
       float face=gearDistance(reverse,q,18.0,.565,.036*detail);
       inner=(stroke(face,.007,pixel)*.78+.35*stroke(q-.51,.005,pixel))
           *smoothstep(.08,.14,pitch(reverse,3.0));

@@ -18,7 +18,7 @@ export function lineClassMomentLines(classIndex) {
   if (!row) return null;
   const cls = lineClassForIndex(classIndex);
   return [
-    `LINE CLASS ${cls.label} — ${row.name.toUpperCase()}`,
+    `ROPE CLASS ${cls.label} — ${row.name.toUpperCase()}`,
     `You can now hold: ${row.hold}`,
     `New move: ${row.move}`,
   ];

@@ -234,6 +234,7 @@ test('authored-library failure remains fail-closed and yields retryable player c
         text: 'The authored starter ship could not be loaded. Retry Launch; saved games are unchanged.',
         error: error.message,
         causes: [error.message],
+        bytes: null,
       });
       return true;
     },
@@ -259,6 +260,20 @@ test('a rejected graphics operation retains its stage and original driver error'
     assert.deepEqual(failure.causes, [cause.message]);
     return true;
   });
+});
+
+test('a texture-budget failure keeps its bytes through describeGameStartFailure', () => {
+  const bytes = { used: 402653184, requested: 67108864, limit: 402653184 };
+  const direct = new Error('GPU texture allocation exceeds the selected graphics preset');
+  direct.code = 'SF_TEXTURE_BUDGET';
+  direct.bytes = bytes;
+  assert.deepEqual(describeGameStartFailure(direct).bytes, bytes);
+
+  const wrapped = new Error('opening picture not prepared', { cause: direct });
+  assert.deepEqual(describeGameStartFailure(wrapped).bytes, bytes,
+    'bytes on a cause in the chain still reach the failure pane description');
+
+  assert.equal(describeGameStartFailure(new Error('plain')).bytes, null);
 });
 
 test('authored-visual failure is distinct from library failure and remains fail-closed', async () => {

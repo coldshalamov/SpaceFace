@@ -138,7 +138,7 @@ export function createBreakwaterSpurFreight(ctx, physical, services) {
     const result=cargo.acceptBreakwaterFreight({kind:'consignment',entityId:gate.entity.id,worldRecordId:load.worldRecordId,generation:gate.entity.occupantGeneration,receiverId:receiver.id,receiverGeneration:receiver.occupantGeneration});
     if (!result?.ok) return {ok:false,reason:result?.reason || 'receiver_pending'};
     load.status='delivered';
-    logItinerary(row,'Consignment accepted by the outpost receiver — return for settlement.',state.simTime);
+    logItinerary(row,'Consignment accepted by the outpost receiver â€” return for settlement.',state.simTime);
     pushReceipt(row,'Outpost receiver signed for the sealed consignment.',state.simTime);
     return {ok:true};
   }

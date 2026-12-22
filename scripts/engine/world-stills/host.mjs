@@ -14,15 +14,17 @@ import { entityIsJournaled } from '/src/world/presentationSources.js';
 import { snapshotSimState, canonicalStringify } from '/src/core/simSnapshot.js';
 import { swarmLaunchConfig, BotInputBridge, takeDirectRuntime } from '/src/testing/bots/harness.js';
 import { createPilotBot, createBotWorldSnapshot } from '/src/testing/bots/pilotBot.js';
+import { SIM_DT as DT } from '/src/core/clock.js';
 import { createTimeEffects } from '/src/core/timeEffects.js';
 import * as THREE from 'three';
 import { render } from '/src/render/renderer.js';
 import { ensurePerfRuntime } from '/src/core/perfRuntime.js';
-import { applyQualityPreset } from '/src/core/videoSettingsDefaults.js';
+import { attachSectorDimmer } from '/src/render/sectorDimmer.js';
+import { beginStillFrame, configureStillVideo, framePilot, presentStillFrame, recordFlightArrival, settleStillFlight } from './flight.mjs';
 import { opaqueSortStats, resetOpaqueSortStats } from '/src/render/opaqueStateSort.js';
 import { visualFactoryFallbackCount } from '/src/render/visualFactory.js';
-import { describeAuthoredUpgradeQueue, authoredCriticalVisualReadiness } from '/src/render/partsLibrary.js';
-import { resetWorldFrame, getWorldFrame } from '/src/render/worldFrame.js';
+import { describeAuthoredUpgradeQueue } from '/src/render/partsLibrary.js';
+import { getWorldFrame } from '/src/render/worldFrame.js';
 import { vfx } from '/src/render/vfx.js';
 import { applyStage } from './stages.mjs';
 import { SLOW_TIME_POST_UNIFORMS, SLOW_TIME_GREY } from '/src/render/telekinesisVfx.js';
@@ -31,7 +33,6 @@ import { liveSwarmIronMaw, readIronMawMouth } from '/src/combat/capitalBossGeome
 import { IRON_MAW } from '/src/data/encounters/capital-boss/iron-maw.js';
 import { updateIronMawFirebox } from '/src/render/ironMawFirebox.js';
 
-const DT = 1 / 60;
 const PENDING_STATES = new Set(['loading', 'queued', 'compiling-pipelines', 'pending', 'requested', 'decoding', 'staging', 'awaiting-authored-admission', 'authored-prepared']);
 const frustum = new THREE.Frustum(), frustumM = new THREE.Matrix4(), box = new THREE.Box3();
 const clock = window.__vclock;
@@ -248,27 +249,31 @@ function posePress() {
   const elapsed = pose === 'warning' ? warnAt + 0.75 * toy.cycle.warningS : warnAt + toy.cycle.warningS + 0.4 * toy.cycle.surgeS;
   set.startMachines(S.rt.state.simTime - elapsed);
 }
-/** One presentation step. Staged stills also run the VFX system, as the main loop does after prepareFrame; the unstaged stills stay exactly as recorded. */
-function prep() {
-  posePress();
-  seatStageCamera(); // before prepareFrame: the prepared frame snapshots this camera for the raster
-  render.prepareFrame(1, DT);
-  seatStageCamera(); // before vfx.update: field-geometry culling reads this camera (see seatStageCamera)
-  if (!S || !S.vfxOn) return;
-  // The presented sim moment is frozen in a still, so the world frame reports dt 0 and the VFX pools
-  // would never age: step them by the presented frame step instead, as the live loop does at 60 Hz.
-  const dt = getWorldFrame().dt > 0 ? getWorldFrame().dt : DT;
-  try { vfx.update(dt, S.rt.state); } catch (e) { if (!S.vfxErr) { S.vfxErr = String(e); console.log('[ws] vfx update failed ' + S.vfxErr.slice(0, 200)); } }
-}
-const drawFollowed = () => {
-  poseMaw();
-  if (S.apronVfx?._scene) {
-    S.apronVfx._syncFrameMembrane();
-    S.apronVfx._updateApronFlood();
+function present(options = {}) {
+  const { draw = true, beforeDraw, wallDt = DT } = options;
+  const { state } = S.rt;
+  if (clock.on) clock.t += wallDt * 1000;
+  let renderer = render;
+  // Only named look studies move the chase camera or hold an event for the instant of submission.
+  if (!draw || S.stageName || window.__wsFlags?.follow || window.__wsFlags?.maw || window.__wsFlags?.press) {
+    renderer = Object.create(render);
+    renderer.prepareFrame = (...args) => {
+      posePress();
+      seatStageCamera();
+      const ready = render.prepareFrame(...args);
+      seatStageCamera(); // VFX culls against the staged camera.
+      return ready;
+    };
+    renderer.drawPreparedFrame = () => {
+      if (!draw) return false;
+      beforeDraw?.();
+      poseMaw();
+      followShift();
+      return render.drawPreparedFrame();
+    };
   }
-  followShift();
-  render.drawPreparedFrame();
-};
+  presentStillFrame({ state, bus: S.arrival.presentationBus, render: renderer, vfx }, options);
+}
 
 /** Where the live Swarm Iron Maw and its jaw are (WS_VERBOSE diag): fight, boss row, visual root, mouth, and the driver's
  *  state: fire and jaw openings, the throat material's glow, the pool light, the two mandible angles (degrees off their
@@ -378,28 +383,7 @@ export const api = {
     };
     // The renderer is attached after the replay reaches its tick (attach()). Attached earlier it takes part in the run:
     // the Foundry round-start hold waits on its asset stock, so the round phase would then depend on load timing.
-    // The few presentation-only events the renderer needs from the run are captured here and replayed at attach.
-    const replay = new Map();
-    const rendererArrivalEvents = new Set();
-    if (window.__wsFlags?.stationOffset) rendererArrivalEvents.add('sector:enter');
-    if (arenaStart) rendererArrivalEvents.add('swarm:arenaEntered');
-    if (swarm) {
-      // A Swarm room's machines run on its install and the hall's machine clock: the renderer takes both at attach, as
-      // it does live, so a Foundry still shows the presses and the Escapement on the clock the run is on.
-      rendererArrivalEvents.add('survivalArena:installed');
-      rendererArrivalEvents.add('foundry:machineClock');
-    }
-    const emit0 = rt.bus.emit;
-    rt.bus.emit = function capture(event, payload) {
-      // The station needs its sector sky, and open-space stages need their entry look and anchor.
-      if (rendererArrivalEvents.has(event) || event === 'survivalArena:hallBuilt'
-          || event === 'run:wavePlanned' || event === 'run:waveProgress') {
-        // A start-press trap receipt restarts the stroke on top of the hall's epoch receipt: keep both, epoch first.
-        const trap = event === 'foundry:machineClock' && Number.isFinite(payload?.trapTellS);
-        replay.set(trap ? event + '#trap' : event, payload);
-      }
-      return emit0.apply(this, arguments);
-    };
+    const arrival = recordFlightArrival(rt);
     const ring = createSimCommandRing();
     let ackJournalEnd = ready.initRebuild?.end ?? 0;
     let directiveTick = 0;
@@ -431,7 +415,7 @@ export const api = {
       tape = new Map();
       for (const c of doc.commands) { if (!tape.has(c.tick)) tape.set(c.tick, []); tape.get(c.tick).push(c.command); }
     }
-    S = { spec, rt, replay, rendererArrivalEvents, bridge, bot, route, tape, step: 0, input: rt.getSystem('input') };
+    S = { spec, rt, arrival, bridge, bot, route, tape, step: 0, input: rt.getSystem('input') };
     window.__S = S;
     return { entities: rt.state.entityList.length };
   },
@@ -471,7 +455,6 @@ export const api = {
     S.stageName = name;
     S.stageEvents = out.events || [];
     S.stageHoldFrames = out.holdFrames ?? 0;
-    S.vfxOn = true;
     S.stageFocus = out.focus || null;
     S.stageFocusAbsolute = out.focusAbsolute === true;
     S.stageCamPush = Number.isFinite(out.camPush) && out.camPush > 0 ? out.camPush : null;
@@ -490,19 +473,12 @@ export const api = {
 
   /** Attach the real renderer to the run's state as it stands now. */
   async attach() {
-    const { rt, replay, rendererArrivalEvents } = S;
+    const { rt, arrival } = S;
     const journal = createPresentationJournal(undefined, { isEntityJournaled: entityIsJournaled });
     S.journal = journal;
     rt.getSystem('core').presentationJournal = journal;
     clock.on = false; // the renderer initialises on the real clock
-    // WS_RESOLUTION=720|1080|native picks the player's Render resolution setting for this still.
-    const wsResolution = window.__wsFlags && window.__wsFlags.resolution;
-    if (wsResolution && rt.state.settings && rt.state.settings.video) rt.state.settings.video.resolution = wsResolution === 'native' ? 'native' : Number(wsResolution);
-    // The frame bench (world-stills `time`) pins the player's Balanced preset before init,
-    // so the numbers describe the shipped default picture, not whatever a profile carried.
-    const wsPreset = window.__wsFlags && window.__wsFlags.preset;
-    if (wsPreset && rt.state.settings) applyQualityPreset(rt.state.settings, String(wsPreset));
-    if (window.__wsFlags && window.__wsFlags.graph && rt.state.settings && rt.state.settings.video) rt.state.settings.video.renderGraph = true; // WS_GRAPH=1: the High preset's render graph route
+    configureStillVideo(rt.state.settings, window.__wsFlags);
     // WS_DECAL=concord|frontier|industrial|borrowed_time paints the player's hull with that decal, as history wear would.
     const wsDecal = window.__wsFlags && window.__wsFlags.decal;
     const wsPlayer = wsDecal && rt.state.entities.get(rt.state.playerId);
@@ -529,7 +505,6 @@ export const api = {
       pilot.pos.x = berth.x + axis.x * 84;
       pilot.pos.z = berth.z + axis.z * 84;
       if (pilot.prevPos) Object.assign(pilot.prevPos, pilot.pos);
-      S.apronVfx = (await import('/src/render/vfx.js')).vfx;
     }
     const pilotAt = window.__wsFlags?.pilotAt;
     if (pilotAt) {
@@ -550,7 +525,7 @@ export const api = {
         pilot.pos.z = target.pos.z + (Number(pilotAt.dz) || 0);
       } else if (pilotAt.hall) {
         // Pose in the Foundry hall's own frame (hall-local x, z), on the anchor the run announced when it built the hall.
-        const at = replay.get('survivalArena:hallBuilt')?.at;
+        const at = arrival.hallAnchor;
         if (!at) throw new Error('Missing still pose hall');
         pilot.pos.x = at.x + pilotAt.hall.x;
         pilot.pos.z = at.z + pilotAt.hall.z;
@@ -560,19 +535,7 @@ export const api = {
       }
       if (pilot.prevPos) Object.assign(pilot.prevPos, pilot.pos);
     }
-    const arrivalListeners = new Map();
-    const renderBus = rendererArrivalEvents.size > 0 ? {
-      ...rt.bus,
-      on(event, listener, options) {
-        if (rendererArrivalEvents.has(event)) {
-          let listeners = arrivalListeners.get(event);
-          if (!listeners) arrivalListeners.set(event, listeners = []);
-          listeners.push(listener);
-        }
-        return rt.bus.on(event, listener, options);
-      },
-    } : rt.bus;
-    const ctx = { state: rt.state, bus: renderBus, helpers: rt.getHelpers(), presentationJournal: journal,
+    const ctx = { state: rt.state, bus: arrival.presentationBus, helpers: rt.getHelpers(), presentationJournal: journal,
       registry: { get: (name) => name === 'vfx' ? vfx : rt.getSystem(name) } };
     if (window.__wsFlags?.census) {
       // Rebuild from actual requests, never from the previous precache.
@@ -623,31 +586,20 @@ export const api = {
         },
       });
     }
-    render.init(ctx);
-    S.apronVfx?.init(ctx);
-    // No raycast on the staged VFX helpers: the canvas has no HUD frame insets to clip against, and the
-    // clip raycast resolves against the live frame membrane this host never seated, which culled the
-    // whole telekinesis panel out of the still.
-    if (S.vfxOn && !S.apronVfx) await vfx.init({ state: rt.state, bus: rt.bus, helpers: { ...rt.getHelpers(), raycastToPlane: undefined } });
-    for (const [key, payload] of replay) {
-      const event = key.split('#')[0];
-      // Deliver the captured arrival to the newly attached renderer. The replayed simulation
-      // has already processed it.
-      if (rendererArrivalEvents.has(event)) {
-        const mode = rt.state.mode;
-        const loadingEntry = event === 'swarm:arenaEntered';
-        // The arena entry normally runs under the launch veil. Replaying it as live flight
-        // starts a sector handoff whose residency clock cannot elapse in a frozen still.
-        if (loadingEntry) rt.state.mode = 'loading';
-        try {
-          for (const listener of arrivalListeners.get(event) || []) listener(payload);
-        } finally {
-          if (loadingEntry) rt.state.mode = mode;
-        }
-      } else {
-        rt.bus.emit(event, payload);
-      }
+    const mode = rt.state.mode;
+    // Both doors install the room, palette, post and environment during loading, before flight.
+    rt.state.mode = 'loading';
+    try {
+      render.init(ctx);
+      // Without HUD insets the telekinesis overlay uses the full canvas.
+      vfx.init({ ...ctx, helpers: { ...ctx.helpers, raycastToPlane: undefined } });
+      attachSectorDimmer(ctx.bus);
+      S.enteredAtS = arrival.deliver();
+      await render._foundryIblPromise;
+    } finally {
+      rt.state.mode = mode;
     }
+    framePilot(rt.state);
     clock.frozen = false; clock.t = performance.now(); clock.on = true;
     return true;
   },
@@ -687,22 +639,10 @@ export const api = {
   async settle({ fixedFrames = 3, quietMs = 6000, capMs = 60000, drain = false } = {}) {
     clock.on = false; // load on the real clock, exactly as the game does; the stepped clock takes over for the photographed frames
     const r = S.rt.state.render;
-    if (window.__wsFlags?.gpu || window.__wsFlags?.census) {
-      const { rt } = S;
-      S.gpuVfx = (await import('/src/render/vfx.js')).vfx;
-      S.gpuVfx.init({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers() });
-    }
-    const cam = r.cameraCtrl;
-    try { cam?.snapToPlayer?.(); } catch (_) { /* camera snaps on its own */ }
     S.journal.requestRebuild('world-stills');
-    // Image-based lighting arrives by its own fetch and is baked at a "seam" in the game; whether the frame sees it is a race.
-    // Wait for the HDRI, then bake it now, so every run is lit by the steady-state environment the player ends up with.
-    try {
-      if (render._foundryIblPromise) await render._foundryIblPromise.catch(() => {});
-      render.loadSession.picture.envFrozen = false;
-      render._bakeEnv({ force: true });
-      render._foundryEnvPending = false;
-    } catch (e) { console.log('[world-stills] env bake failed', String(e).slice(0, 200)); }
+    // Hold at entry during asynchronous loading so the number of loading frames cannot age the lights.
+    const loading = { presentedS: S.enteredAtS };
+    beginStillFrame(S.rt.state, { ...loading, wallDt: 0 });
     // What is in the scene, what is built, what the upgrade queue still owes. Network arrival is real time, so the
     // wait is on these signals, never on a frame count.
     const sig = () => {
@@ -726,30 +666,22 @@ export const api = {
       return { viewPending, text: [objects, viewPending, meshes, tris, authored, q.pending, q.inFlight, q.compiling, i.programs?.length, i.memory.geometries, i.memory.textures].join(','),
         owed: (q.pending | 0) + (q.inFlight | 0) + (q.compiling | 0), meshes, tris, authored, objects };
     };
-    const frame = () => { if (clock.on) clock.t += 1000 / 60; if (window.__verbose && frames < 3) console.log('[frame] start'); prep(); if (window.__verbose && frames < 3) console.log('[frame] prepared'); drawFollowed(); if (window.__verbose && frames < 3) console.log('[frame] drawn'); };
-    // The hall's scenery admits asynchronously (set.ready); photographing before it lands gives a half-built room.
-    const owed = [render._foundrySet?.ready, render._arenaStageSet?.ready].filter((p) => p && typeof p.then === 'function');
-    for (let k = 0; k < 6 && !owed.length; k++) { // the set is made by the first frames: pump until it exists or the run has none
-      if (!(r.scene && S.rt.state.run?.arenaId)) break;
-      clock.on = false; prep(); drawFollowed();
-      await new Promise((res) => setTimeout(res, 20));
-      owed.push(...[render._foundrySet?.ready, render._arenaStageSet?.ready].filter((p) => p && typeof p.then === 'function'));
-    }
-    const hallWait = clock.real();
-    let hallDone = false;
-    Promise.all(owed).then(() => { hallDone = true; }, () => { hallDone = true; });
+    // The live set's ready promise includes the shipped light bake, deck and hazard paint.
+    const room = render._foundrySet ?? render._arenaStageSet;
+    let roomReady = !room, roomError;
+    room?.ready.then(() => { roomReady = true; }, error => { roomError = error; });
     // Rock surface libraries (PBR rock textures) and the authored part library arrive on their own; until they do, rocks and hulls are stand-ins.
     const libs = ['authoredPartLibraryReady', 'rockSurfaceLibraryReady', 'rockTriplanarLibraryReady', 'rockFamilyLibraryReady', 'creatureSkinLibraryReady'].map((k) => r[k]);
     const libThen = libs.filter((v) => v && typeof v.then === 'function');
     let libsDone = libThen.length === 0;
     if (!libsDone) Promise.all(libThen).then(() => { libsDone = true; }, () => { libsDone = true; });
-    const libsReady = () => libsDone && libs.every((v) => v === undefined || v === null || typeof v.then === 'function' || v === true || (typeof v === 'object'));
     const submitted = () => r.worldSubmittedFrames | 0;
     let subLast = submitted(), subOk = false;
     const t0 = clock.real();
     let last = '', frames = 0, s = sig(), changedAt = t0;
-    while (clock.real() - t0 < capMs && (clock.real() - changedAt < quietMs || !subOk || s.viewPending > 0 || (owed.length && !hallDone) || !libsReady() || (drain && s.owed > 0))) {
-      frame(); frames++;
+    while (clock.real() - t0 < capMs && (clock.real() - changedAt < quietMs || !subOk || s.viewPending > 0 || !roomReady || !libsDone || (drain && s.owed > 0))) {
+      if (roomError) throw roomError;
+      present(loading); frames++;
       subOk = submitted() > subLast; subLast = submitted();
       if (window.__verbose && frames < 4) console.log('[settle] awaiting');
       await new Promise((res) => setTimeout(res, 0));
@@ -758,23 +690,17 @@ export const api = {
       if (s.text !== last) { changedAt = clock.real(); last = s.text; }
       if (window.__verbose && (frames % 20 === 0 || frames < 40)) console.log(`[settle] f${frames} ${Math.round(clock.real() - t0)}ms ${s.text}`);
     }
-    const settled = clock.real() - changedAt >= quietMs && subOk && s.viewPending === 0;
+    if (roomError) throw roomError;
+    if (!roomReady) throw new Error('Room assets did not finish loading');
+    const settled = clock.real() - changedAt >= quietMs && subOk && s.viewPending === 0 && libsDone;
     clock.t = 1e7; // one fixed presentation time so animated materials and idle motion phase never depend on how long loading took
     clock.on = true;
     S.journal.requestRebuild('world-stills-final'); // presentation motion restarts from the simulation pose, so the count of load frames cannot leak into the picture
-    // The camera is a spring: it settles over a few seconds of presented time, never over a fixed count of load frames.
-    // Re-seat it on the player and run 4 s of stepped frames so every run photographs the same settled framing.
-    try { cam?.snapToPlayer?.(); } catch (_) { /* camera snaps on its own */ }
-    resetWorldFrame();
-    for (let k = 0; k < 240; k++) {
-      clock.t += 1000 / 60;
-      prep();
-      S.gpuVfx?.update(DT);
-      if (k % 20 === 19) drawFollowed();
-    }
-    for (let k = 0; k < fixedFrames; k++) frame();
+    framePilot(S.rt.state);
+    settleStillFlight(S.rt.state, S.enteredAtS, present);
+    for (let k = 0; k < fixedFrames; k++) present();
     S.final = { text: last, meshes: s.meshes, tris: s.tris, authored: s.authored };
-    return { settled, hall: owed.length ? hallDone : null, frames, ms: Math.round(clock.real() - t0), scene: S.final };
+    return { settled, hall: room ? roomReady : null, frames, ms: Math.round(clock.real() - t0), scene: S.final };
   },
 
   /** Diagnostics: tally of authored-asset states and material kinds across the scene. */
@@ -800,9 +726,9 @@ export const api = {
       fieldGeom: vfx._fieldGeom ? vfx._fieldGeom.inspect().stats : null,
       contactLive: vfx._combatContactVfx ? vfx._combatContactVfx.live : null,
       worldDt: getWorldFrame().dt, worldT: +getWorldFrame().t.toFixed(3),
-      vfxErr: S.vfxErr || null,
     } : null;
-    return { envSource: r.renderer ? render._envMapSource : null, states: t, materials: m.size, emis: +emis.toFixed(2), maw: mawDiag(r), qd: describeAuthoredUpgradeQueue(r.scene), stage };
+    return { envSource: render._envMapSource, bake: render._foundrySet?.lightBakeStats?.source,
+      preset: st.settings.video.qualityPreset, raster: r.readWorldRaster(), zoom: r.cameraCtrl.zoomDiagnostics(), states: t, materials: m.size, emis: +emis.toFixed(2), maw: mawDiag(r), qd: describeAuthoredUpgradeQueue(r.scene), stage };
   },
 
   /** Read the canvas in the same task as the last draw, plus the draw list. */
@@ -829,17 +755,14 @@ export const api = {
         // new packs land, and every pool keyed on it (contact seats, structural bursts, sprite ages)
         // would otherwise stay frozen at age zero in the photograph.
         api.stepTo(S.step + 1);
-        clock.t += 1000 / 60;
-        prep();
-        if (k === hold - 1) {
+        present({ draw: k === hold - 1, beforeDraw() {
           if (S.stageName === 'slowtime') SLOW_TIME_POST_UNIFORMS.uSlowTime.value = SLOW_TIME_GREY;
           for (const [event, payload] of deferred) {
             try { S.rt.bus.emit(event, payload); } catch (e) { console.log('[ws] staged event ' + event + ' failed ' + String(e).slice(0, 200)); }
           }
           render._shadowMapDirty = true; // the depth map must come from the finished scene, not whatever it last cached while loading
           info.autoReset = false; info.reset();
-          drawFollowed();
-        }
+        } });
       }
       const submittedFrame = (r.worldSubmittedFrames | 0) > before;
       const png = r.renderer.domElement.toDataURL('image/png');
@@ -860,20 +783,18 @@ export const api = {
     for (let k = 0; k < 60 && !submittedFrame; k++) {
       const before = r.worldSubmittedFrames | 0;
       info.autoReset = false; info.reset();
-      clock.t += 1000 / 60;
-      prep();
-      drawFollowed();
+      present();
       submittedFrame = (r.worldSubmittedFrames | 0) > before;
     }
     // A fixed count of extra frames, so presentation motion is always the same number of steps from the same pose.
     for (let k = 0; k < 3; k++) {
       render._shadowMapDirty = true; // the depth map must come from the finished scene, not whatever it last cached while loading
-      for (let f = 0; f < 10; f++) { clock.t += 1000 / 60; prep(); drawFollowed(); }
+      for (let f = 0; f < 10; f++) present();
     }
     // One last frame with fresh counters so the draw list describes a single frame.
     render._shadowMapDirty = true;
     const before = r.worldSubmittedFrames | 0;
-    info.reset(); clock.t += 1000 / 60; prep(); drawFollowed();
+    info.reset(); present();
     submittedFrame = (r.worldSubmittedFrames | 0) > before;
     const png = r.renderer.domElement.toDataURL('image/png');
     info.autoReset = wasAuto;
@@ -906,13 +827,12 @@ export const api = {
     const bufferSize = native.getDrawingBufferSize(new THREE.Vector2());
     const buffer = { width: bufferSize.x, height: bufferSize.y };
     const postPath = render._lastWorldRasterPath;
-    const graphTarget = postPath === 'renderGraph' ? render._renderGraph?.sceneTarget : null;
-    const content = graphTarget ? { width: graphTarget.width, height: graphTarget.height }
-      : render.bloom?.readContentSize() ?? buffer;
+    const graphTarget = render._renderGraph?.sceneTarget;
+    const content = graphTarget ? { width: graphTarget.width, height: graphTarget.height } : buffer;
     const preset = S.rt.state.settings.video.qualityPreset;
     const report = { adapter, preset, postPath, content, buffer, frames, warmup, samples: [] };
-    if (window.__wsFlags?.graph && !graphTarget) {
-      report.samples.push({ hide: null, error: `Requested graph, but renderer presented via ${postPath}` });
+    if (postPath !== 'renderGraph' || !graphTarget) {
+      report.samples.push({ hide: null, error: `No live graph target, renderer presented via ${postPath}` });
       return report;
     }
     if (!capability?.available) {
@@ -1081,6 +1001,7 @@ export const api = {
         const drawsBefore = opaqueSortStats.draws;
         const matrixBefore = matrixRecomputes;
         const t0 = clock.real();
+        beginStillFrame(S.rt.state);
         render.prepareFrame(1, DT);
         poseMaw(); followShift();
         const t1 = clock.real();

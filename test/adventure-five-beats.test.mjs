@@ -1,4 +1,4 @@
-// The Adventure opening is five named beats; the ticket is offered at first dock.
+// The Adventure opening is five named beats; Kessler's 47-A job is the one ticket at first dock.
 // Run: node --test test/adventure-five-beats.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import { createDockIntent } from '../src/core/dockIntent.js';
 import { createSimulation } from '../src/core/sim.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { SECTOR_BY_ID } from '../src/data/sectors.js';
-import { STARTER_TICKET_OFFERED } from '../src/data/starterJobs.js';
+import { CONTRACT_47A_B0_TAG, CONTRACT_47A_REWARD_CR } from '../src/systems/missionShared.js';
 import { missions } from '../src/systems/missions.js';
 import { onboarding, BEATS, BEAT_IDS } from '../src/systems/onboarding.js';
 import { fittingsFromDefaultModules } from '../src/systems/ships.js';
@@ -39,10 +39,8 @@ function harness(t) {
   }
   const lines = [];
   const finished = [];
-  const accepted = [];
   bus.on('tutorial:say', ({ text }) => lines.push(text));
   bus.on('tutorial:finished', (event) => finished.push(event));
-  bus.on('mission:accepted', (event) => accepted.push(event));
   return {
     state, bus, sys, lines, finished,
     get ob() { return state.onboarding; },
@@ -64,17 +62,14 @@ function harness(t) {
       state.ui.dockedStationId = null;
       bus.emit('dock:undocked', { committed: true, intent: 'explicit', stationId });
     },
+    install47a() {
+      boardOwner._installContract47aColdStart();
+      const ticket = state.missions.active.find((job) => job && job.storyTag === CONTRACT_47A_B0_TAG);
+      assert.ok(ticket, "Kessler's 47-A ticket is installed");
+      return ticket;
+    },
     starterOffer(stationId = HELIOS) {
       return boardOwner.ensureBoard(stationId)?.slots.find((offer) => offer.source === 'starterJob');
-    },
-    takeTicket() {
-      const offer = this.starterOffer();
-      assert.ok(offer, 'the Helios board posts the hull ticket');
-      bus.emit('ui:acceptMission', { missionId: offer.id });
-      const id = accepted.find((event) => event.sourceOfferId === offer.id)?.missionId;
-      const job = state.missions.active.find((mission) => mission.id === id && mission.status === 'active');
-      assert.ok(job, 'the actual accept handler activated the ticket');
-      return job;
     },
     latch(target) {
       assert.ok(target?.alive, 'the lesson target was staged');
@@ -82,7 +77,7 @@ function harness(t) {
     },
     reachRaider() {
       assert.equal(this.beat(), 'rope');
-      const rock = state.entities.get(this.ob.rescue.ids.rock);
+      const rock = state.entities.get(this.ob.openingCast.rock);
       this.latch(rock);
       bus.emit('massline:throw', { payloadId: rock.id, payloadGeneration: rock.occupantGeneration });
       this.tick();
@@ -118,8 +113,11 @@ test('a raider latch ends the beat with one instruction and the wing withdraws',
   assert.equal(h.beat(), 'dock');
 });
 
-test('only Helios completes the dock beat, and taking its ticket finishes once', (t) => {
+test('the first Helios dock offers only Kessler\'s job; turning it in pays, ends the rail and opens the second ticket', (t) => {
   const h = harness(t);
+  const ticket = h.install47a();
+  assert.equal(ticket.reward_cr, CONTRACT_47A_REWARD_CR, 'the first ticket pays the story figure');
+  assert.ok(CONTRACT_47A_REWARD_CR > 0);
   h.start();
   h.latch(h.reachRaider());
   h.tick();
@@ -128,98 +126,50 @@ test('only Helios completes the dock beat, and taking its ticket finishes once',
   h.dock(COALITION);
   assert.equal(h.beat(), 'dock');
   assert.equal(h.ob.beatDoneAt.dock, undefined);
-  assert.equal(h.ob.starterStep, undefined);
-  assert.equal(h.starterOffer(COALITION), undefined);
   h.undock();
 
   h.dock(HELIOS);
   assert.equal(h.ob.beatDoneAt.dock, h.state.simTime);
-  assert.equal(h.ob.starterStep, STARTER_TICKET_OFFERED);
   assert.equal(h.beat(), 'ticket');
-  const job = h.takeTicket();
+  assert.equal(h.starterOffer(), undefined, 'the hull ticket waits behind Kessler\'s job');
+  const board = h.state.missions.boards[HELIOS];
+  assert.equal(board.openingGated, true, 'the Helios board rolls no work while the opening ticket is live');
+  assert.equal(board.slots.filter((offer) => offer && offer.source !== 'storyInstalled').length, 0,
+    'exactly one offer is live at the first dock: Kessler\'s ' + JSON.stringify(board.slots.map((o) => [o.id, o.source, o.type, o.title])));
+
+  // The live completion notification carries the ticket's source (missions.js completedPayload).
+  h.bus.emit('mission:completed', { missionId: ticket.id, source: 'storyInstalled', stationId: HELIOS });
   assert.equal(h.ob.beatDoneAt.ticket, h.state.simTime);
-  assert.equal(h.beat(), 'free');
   assert.equal(h.ob.finished, true);
-  assert.equal(h.state.ui.trackedMissionId, job.id);
-  assert.equal(h.state.nav.waypoint?.missionId, job.id);
   assert.equal(h.finished.length, 1);
+  // Story beat 0 advances on the same dock; the hull ticket is the second job.
+  h.state.story.beatIndex = 1;
+  assert.ok(h.starterOffer(), 'the hull ticket posts once Kessler\'s job is turned in');
 });
 
-test('a ticket taken on an early Helios visit takes over once the raider lesson ends', (t) => {
+test('an early Helios visit during the rope lesson posts no hull ticket and keeps the rail on the rope', (t) => {
   const h = harness(t);
+  h.install47a();
   h.start();
-  h.dock(COALITION);
-  assert.equal(h.ob.beatDoneAt.dock, undefined, 'an early visit to HQ does not count either');
-  h.undock();
   h.dock(HELIOS);
-  assert.equal(h.ob.beatDoneAt.dock, h.state.simTime);
-  const job = h.takeTicket();
-  assert.equal(h.ob.deferredMissionId, job.id);
-  assert.equal(h.finished.length, 0);
-  assert.equal(h.starterOffer(), undefined, 'refresh does not repost the active starter ticket');
+  assert.equal(h.starterOffer(), undefined);
   h.undock();
-  assert.equal(h.state.ui.trackedMissionId, job.id, 'the accepted job is tracked before the lesson');
-  assert.equal(h.state.nav.waypoint?.kind, 'mission');
-  assert.equal(h.state.nav.waypoint?.missionId, job.id, 'the mission guides on undock before the optional rock lesson');
   assert.equal(h.beat(), 'rope');
-  assert.equal(h.ob.finished, false);
-  assert.equal(h.ob.deferredMissionId, job.id);
-
-  h.tick();
-  assert.equal(h.state.ui.trackedMissionId, job.id);
-  assert.equal(h.state.nav.waypoint?.kind, 'mission');
-  assert.equal(h.state.nav.waypoint?.missionId, job.id, 'ordinary update keeps the mission waypoint while tutorial active');
-  assert.equal(h.beat(), 'rope');
-  assert.equal(h.ob.active, true);
-  assert.equal(h.ob.finished, false);
-  assert.equal(h.ob.deferredMissionId, job.id);
-
   h.latch(h.reachRaider());
   h.tick();
-  assert.equal(h.beat(), 'free');
-  assert.equal(h.ob.finished, true);
-  assert.equal(h.state.ui.trackedMissionId, job.id);
-  assert.equal(h.state.nav.waypoint?.missionId, job.id);
-  assert.equal(job.status, 'active', 'the optional lesson does not finish the accepted job');
-  assert.equal(h.finished.length, 1);
   assert.ok(!h.lines.includes('Take your ticket.'));
 });
 
-test('an untaken ticket from an early visit waits for the pilot back at Helios', (t) => {
-  const h = harness(t);
-  h.start();
-  h.dock(HELIOS);
-  assert.ok(h.starterOffer());
-  h.undock();
-  h.latch(h.reachRaider());
-  h.tick();
-  assert.equal(h.beat(), 'dock');
-  assert.ok(!h.lines.includes('Take your ticket.'));
-  h.dock(HELIOS);
-  assert.equal(h.beat(), 'ticket');
-});
-
-test('the raider hands off to free when the early ticket is off the board', (t) => {
-  const h = harness(t);
-  h.start();
-  h.dock(HELIOS);
-  const job = h.takeTicket();
-  h.bus.emit('ui:abandonMission', { missionId: job.id });
-  assert.ok(!h.state.missions.active.some((mission) => mission.id === job.id));
-  assert.ok(!h.state.missions.boards[HELIOS].slots.some((offer) => offer.id === job.sourceOfferId));
-  h.undock();
-  h.latch(h.reachRaider());
-  h.tick();
-  assert.equal(h.beat(), 'free');
-  assert.equal(h.finished.length, 1);
-  assert.ok(!h.lines.includes('Take your ticket.'));
-});
-
-for (const offered of [false, true]) {
-  test(`Continue from the old burst lesson ${offered ? 'ends at free' : 'points to Helios'}`, (t) => {
+for (const settled of [false, true]) {
+  test(`Continue from the old burst lesson ${settled ? 'past Kessler\'s job ends at free' : 'points to Helios and Kessler\'s job'}`, (t) => {
     const h = harness(t);
-    // Old saves predate the offered step stamp but can carry the real board row.
-    if (offered) assert.ok(h.starterOffer());
+    if (settled) {
+      // A save from after the turn-in: the hull ticket is already on the board.
+      h.state.story.beatIndex = 1;
+      assert.ok(h.starterOffer());
+    } else {
+      h.install47a();
+    }
     h.sys.deserialize({
       version: 2, mainRailActive: true, active: true, finished: false,
       currentBeatKey: 'burst',
@@ -230,7 +180,7 @@ for (const offered of [false, true]) {
     h.tick();
     assert.ok(!h.lines.includes('Take your ticket.'));
     assert.ok(!h.lines.includes('Fire a short burst into the raider.'));
-    if (offered) {
+    if (settled) {
       assert.equal(h.beat(), 'free');
       assert.equal(h.ob.finished, true);
       assert.equal(h.finished.length, 1);
@@ -240,7 +190,7 @@ for (const offered of [false, true]) {
       assert.ok(h.lines.some((line) => line.startsWith('Dock at Helios Station.')));
       h.dock(HELIOS);
       assert.equal(h.beat(), 'ticket');
-      assert.ok(h.starterOffer());
+      assert.equal(h.starterOffer(), undefined);
     }
   });
 }

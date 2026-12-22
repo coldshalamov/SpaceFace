@@ -22,6 +22,8 @@ export function tareWeighable(entity, deckPos = TARE.post, deckRadius = TARE.dec
   if (!Number.isFinite(entity.mass) || entity.mass <= 0) return false;
   const d = entity.data || {};
   if (d.tare === true || d.tareFragment === true) return false;
+  // A relic body rests below (or above) the lane, never as a plate customer.
+  if (d.relicId) return false;
   if (d.machineKind) return false;
   if (entity.type === 'fx') return false;
   const speed = finiteXZ(entity.vel) ? Math.hypot(entity.vel.x, entity.vel.z) : 0;

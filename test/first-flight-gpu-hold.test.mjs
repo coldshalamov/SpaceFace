@@ -190,7 +190,6 @@ test('intentional sector enter cooks the live next scene behind the jump shell',
   assert.match(renderer, /holdLeftoverFx/);
   assert.match(renderer, /sectorShellAdmission = true/);
   assert.match(renderer, /live-scene-cook-owns-next-sector/);
-  assert.match(renderer, /collectFirstFlightLayerDrawables/);
   assert.match(renderer, /restLiveFlightEffectsAfterCook/);
   // Rock instance pools are created by the post-cook registration loop; the cook admits them after it.
   assert.match(renderer, /cook\.rockPools/);

@@ -107,7 +107,7 @@ export const DECKPLATE_LAYOUT_CSS = `
 .dp-frame__scroll::-webkit-scrollbar { width:10px; height:10px; }
 .dp-frame__scroll::-webkit-scrollbar-track { background:var(--dp-metal-0); }
 .dp-frame__scroll::-webkit-scrollbar-thumb {
-  background:var(--dp-metal-3); border:2px solid var(--dp-metal-0); border-radius:6px;
+  background:var(--dp-metal-3); border:2px solid var(--dp-metal-0); border-radius:2px;
 }
 .dp-frame__scroll::-webkit-scrollbar-thumb:hover { background:var(--dp-metal-4); }
 
@@ -523,7 +523,7 @@ html.sf-motion-reduce .dp-menu__item:is(:hover, :focus-visible) { transform:none
 #screens { scrollbar-width:thin; scrollbar-color:var(--dp-metal-4) transparent; }
 #screens ::-webkit-scrollbar { width:10px; height:10px; }
 #screens ::-webkit-scrollbar-track { background:transparent; }
-#screens ::-webkit-scrollbar-thumb { background:var(--dp-metal-3); border:2px solid transparent; background-clip:content-box; border-radius:6px; }
+#screens ::-webkit-scrollbar-thumb { background:var(--dp-metal-3); border:2px solid transparent; background-clip:content-box; border-radius:2px; }
 #screens ::-webkit-scrollbar-thumb:hover { background:var(--dp-metal-4); border:2px solid transparent; background-clip:content-box; }
 #screens ::-webkit-scrollbar-corner { background:transparent; }
 `;

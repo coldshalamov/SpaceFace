@@ -41,7 +41,11 @@ export const HITCH_BROWSER_REPORT_LIMIT = 3;
 const COST_RING_SIZE = 1800;
 const HOST_MEMORY_POLL_MS = 1000;
 const REPORT_MAX_BROWSER_CHARS = 12 * 1024 * 1024;
-const PROOF_LANES = ['renderPrepareMs', 'renderDrawMs', 'vfxMs', 'feelMs', 'uiMs', 'applyMs', 'drawCalls', 'programSwitches'];
+const PROOF_LANES = ['renderPrepareMs', 'renderDrawMs', 'vfxMs', 'feelMs', 'uiMs', 'applyMs', 'drawCalls', 'programSwitches',
+  'materialSwitches'];
+// Launch rows in the proof: the first eight launches of the page, the cold one always among them.
+const LAUNCH_ROW_LIMIT = 8;
+const LAUNCH_WATCH_MS = 20_000;
 // Numeric sample fields the host frame-sample ring carries under the same names the frame-truth
 // trace ingests; the ring pump copies these columns into one reusable scratch sample per row.
 const RING_DETAIL_FIELDS = ['wallMs', 'frameDtMs', 'presentMs', 'callbackMs', 'renderMs', 'renderPrepareMs',
@@ -331,6 +335,95 @@ export function ensureHitchRecorder(state, options = {}) {
   const ringStartedIso = new Date().toISOString();
   const ringSessionId = `ring-${ringStartedIso.replace(/[:.]/g, '-')}`;
   const listeners = [];
+  // The launch clock, in every build: from the press that asks for a run to the picture lifting,
+  // then the longest frozen moment in the next twenty seconds. Wall time on the page only.
+  const launchRows = [];
+  let launchPress = null;       // a press still waiting for control, with any armory wait
+  let launchWatch = null;       // the newest row while its first twenty seconds run
+  let launchRunEnded = false;   // a run ended and the menu has not been visited since
+  let launchFailed = false;     // the pending launch failed, so a retry is a new press
+
+  function copyLaunchRows() {
+    return launchRows.map((row) => ({ ...row }));
+  }
+
+  function pressLaunch() {
+    launchWatch = null;
+    launchPress = { at: clock(), again: launchRunEnded, choosingSince: null, choosingMs: 0 };
+  }
+
+  function forgetLaunch() {
+    launchPress = null;
+    launchWatch = null;
+    launchFailed = false;
+  }
+
+  // Control is the loading picture lifting onto flight. The opening armory also lowers that
+  // picture, mid-launch, with the mode still loading: that is not control. From there until the
+  // armory closes the pilot is choosing, so that wait is kept beside the launch time.
+  function noteLaunchControl(payload) {
+    if (launchPress === null) return;
+    const at = clock();
+    if (payload?.mode !== 'flight') {
+      if (payload?.mode === 'loading' && launchPress.choosingSince === null) launchPress.choosingSince = at;
+      return;
+    }
+    const press = launchPress;
+    launchPress = null;
+    launchFailed = false;
+    launchRunEnded = false;
+    if (launchRows.length >= LAUNCH_ROW_LIMIT) return;
+    const row = {
+      door: state.run?.kind === 'survival' ? 'swarm' : 'adventure',
+      again: press.again,
+      pressToControlMs: Math.round(at - press.at),
+      firstTwentyGapMs: null,
+    };
+    if (press.choosingMs > 0) row.choosingMs = Math.round(press.choosingMs);
+    launchRows.push(row);
+    launchWatch = { row, since: at, longest: null };
+  }
+
+  function noteArmoryClosed() {
+    if (launchPress === null || launchPress.choosingSince === null) return;
+    launchPress.choosingMs += clock() - launchPress.choosingSince;
+    launchPress.choosingSince = null;
+  }
+
+  // Fed by the same presented-frame gaps the frame histogram takes, so a menu, a hidden page or
+  // a paused picture is never read as a freeze. The frame that lifts the picture began under it and
+  // is sampled afterwards with that earlier stamp: it is skipped, and no gap reaches back past
+  // control, so the loading picture's last draw is never read as a freeze in flight.
+  function noteLaunchFrame(at, gapMs) {
+    const watch = launchWatch;
+    if (watch === null || at <= watch.since) return;
+    if (Number.isFinite(gapMs)) {
+      const gap = Math.min(gapMs, at - watch.since);
+      if (watch.longest === null || gap > watch.longest) watch.longest = gap;
+    }
+    if (at - watch.since < LAUNCH_WATCH_MS) return;
+    watch.row.firstTwentyGapMs = watch.longest === null ? null : Math.round(watch.longest);
+    launchWatch = null;
+  }
+
+  // subscribeBus() below is developer detail; these are what a packaged log is scored on.
+  function subscribeLaunches() {
+    if (!bus || typeof bus.on !== 'function') return;
+    // Event names stay literal here: the event-surface census reads them from the call.
+    const offs = [
+      bus.on('game:new', pressLaunch),
+      bus.on('game:startFailed', () => { launchFailed = true; }),
+      bus.on('game:retryStart', () => { if (launchFailed) pressLaunch(); }),
+      bus.on('ui:loadingHidden', noteLaunchControl),
+      bus.on('run:draftResolved', noteArmoryClosed),
+      bus.on('run:ended', () => { launchRunEnded = true; launchWatch = null; }),
+      // A won course ends by a change of phase, with no run:ended, and Play again follows it.
+      bus.on('run:transitioned', (payload) => { if (payload?.phase === 'victory') launchRunEnded = true; }),
+      bus.on('game:load', forgetLaunch),
+      bus.on('game:exitToMenu', () => { forgetLaunch(); launchRunEnded = false; }),
+    ];
+    for (const off of offs) if (typeof off === 'function') listeners.push(off);
+  }
 
   function findRingMin() {
     let slot = 0;
@@ -379,6 +472,7 @@ export function ensureHitchRecorder(state, options = {}) {
         } else presentedFrameMs = null;
         lastPresentedAtMs = at;
       }
+      noteLaunchFrame(Number.isFinite(at) ? at : wallNow, presentedFrameMs);
     }
     for (let i = 0; i < PROOF_LANES.length; i++) {
       const lane = PROOF_LANES[i];
@@ -558,6 +652,7 @@ export function ensureHitchRecorder(state, options = {}) {
           p99Ms: timingPercentile(frameTiming, 0.99),
         },
         cpuLanes,
+        launches: copyLaunchRows(),
         gpu,
         worldPace: worstTicksPerSecond === null ? null : worstTicksPerSecond / 60,
         worldTicksPerSecond: worstTicksPerSecond,
@@ -1005,6 +1100,8 @@ export function ensureHitchRecorder(state, options = {}) {
 
     writeRing(reason = 'manual') { return writeRingReport(reason); },
     ringReport(reason = 'read') { return buildRingReport(reason); },
+    // The launch rows so far, as copies.
+    launches() { return copyLaunchRows(); },
     // Read the live proof ledger without polling the GPU or assembling a trace.
     readHitches() {
       const worst = rankedHitches().slice(0, 10).map(i => ({
@@ -1095,6 +1192,7 @@ export function ensureHitchRecorder(state, options = {}) {
 
     destroy() {
       destroyed = true;
+      forgetLaunch();
       for (const off of listeners.splice(0)) {
         try { off(); } catch (_) { /* teardown best effort */ }
       }
@@ -1106,6 +1204,7 @@ export function ensureHitchRecorder(state, options = {}) {
   };
 
   if (frameTruth) subscribeBus();
+  subscribeLaunches();
   if (frameTruth && frameSampleRing && typeof frameSampleRing.subscribe === 'function'
     && typeof frameSampleRing.readSince === 'function') {
     frameRingCursor = Number.isFinite(frameSampleRing.seq) ? frameSampleRing.seq : 0;

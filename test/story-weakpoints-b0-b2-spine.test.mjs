@@ -82,7 +82,7 @@ test('New Game injects Thread-B 3.1kg fragment as unsellable personal effects', 
   assert.equal(removeCargo(h.state, THREAD_B_FRAGMENT_ID, 1), 0);
 });
 
-test('B0 delivery: payment withheld, STABLE LOAD, THEY KNEW THE MASS', () => {
+test('B0 delivery: ticket pays on return, STABLE LOAD, THEY KNEW THE MASS', () => {
   const h = harness(50);
   const mission = h.state.missions.active.find((m) => m.storyTag === CONTRACT_47A_B0_TAG);
   assert.ok(mission);
@@ -96,7 +96,7 @@ test('B0 delivery: payment withheld, STABLE LOAD, THEY KNEW THE MASS', () => {
   assert.equal(h.state.story.beatIndex, 1);
   assert.equal(h.state.story.flags.contract_47a_payment_withheld, true);
   assert.equal(h.state.story.flags.contract_47a_pending, true);
-  assert.ok(h.events.toasts.some((t) => /47-A pay is held/i.test(t.text)));
+  assert.ok(h.events.toasts.some((t) => /47-A settled at full pay/i.test(t.text)));
   assert.ok(
     h.events.hudPhase.some((p) => p.lie === 'stable_load'),
     'STABLE LOAD hud lie fires on B0 completion',
@@ -109,7 +109,7 @@ test('B0 delivery: payment withheld, STABLE LOAD, THEY KNEW THE MASS', () => {
   assert.equal(h.state.player.cargo.items[THREAD_B_FRAGMENT_ID], 1);
 });
 
-test('B2 Elroy resolve: civilian flicker + medicine graffiti + sealed REF log', () => {
+test('B2 Elroy force resolution shows the civilian flicker, medicine graffiti and salvage log', () => {
   const h = harness(51);
   // Jump to B2 with an active Elroy mission
   h.state.story.beatIndex = 2;
@@ -146,7 +146,7 @@ test('B2 Elroy resolve: civilian flicker + medicine graffiti + sealed REF log', 
   h.missions._resolveContract47aB2(m, 0, 'force', 99);
   assert.ok(h.events.tagFlicker.some((t) => /CIVILIAN/i.test(t.tag)));
   assert.ok(h.events.graffiti.some((g) => g.line === GRAFFITI.THEY_WERE_CARRYING_MEDICINE));
-  assert.ok(h.events.comms.some((c) => /REF 44-C/i.test(c.text) && /SEALED/i.test(c.text)));
+  assert.ok(h.events.comms.some((c) => c.sender === 'LOGISTICS OVERSIGHT' && /salvage/.test(c.text)));
   assert.equal(h.state.story.flags.elroy_outcome, 'force');
 });
 

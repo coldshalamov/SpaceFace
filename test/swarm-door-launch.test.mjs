@@ -3,7 +3,9 @@ import test from 'node:test';
 import {
   lastCrucibleSetup, clearCrucibleSetup, swarmRunsStarted, requestCrucibleRun, swarmPlaySetup,
 } from '../src/ui/crucibleLaunch.js';
-import { loadCrucibleMeta, saveCrucibleMeta, settleCrucibleRun } from '../src/systems/survivalRecords.js';
+import {
+  loadCrucibleMeta, saveCrucibleMeta, settleCrucibleRun, useCrucibleMetaStorage,
+} from '../src/systems/survivalRecords.js';
 import { SWARM_THREATS } from '../src/data/swarmThreats.js';
 import { createGameState } from '../src/core/gameState.js';
 import { mainMenuScreen } from '../src/ui/screens/mainMenu.js';
@@ -18,6 +20,8 @@ function memoryStorage() {
     setItem: (k, v) => { map.set(k, String(v)); },
     removeItem: (k) => { map.delete(k); },
   };
+  // The pilot profile has its own reader: point it at this shim, or runs leak between tests.
+  useCrucibleMetaStorage(globalThis.localStorage);
 }
 function recordingBus() {
   const events = [];

@@ -21,6 +21,11 @@ import {
   applyMasslineReleaseCameraCue,
   createChaseCamera,
 } from '../src/render/camera.js';
+import { createFlightPlaneProjection } from '../src/render/flightPlaneProjection.js';
+import { createUiInput } from '../src/ui/input.js';
+import { flightBearingAngle } from '../src/ui/flightViewProjection.js';
+import { toggleSteeringView } from '../src/ui/racingControls.js';
+import { flightViewYaw, resolveSteeringView } from '../src/systems/racingSteer.js';
 import { feel } from '../src/render/feel.js';
 import { vfx } from '../src/render/vfx.js';
 import { resolveActuatorScale } from '../src/render/rcsJets.js';
@@ -55,6 +60,127 @@ function flightState({ swarm = false, motionReduce = false } = {}) {
   if (swarm) state.run = { kind: 'survival', phase: 'live', ruleset: SWARM_RULESET };
   return { state, player };
 }
+
+for (const swarm of [false, true]) {
+  test(`wheel and trackpad glide through the close stop in ${swarm ? 'Swarm' : 'Adventure'}`, t => {
+    const { state, player } = flightState({ swarm });
+    state.camera.tilt = 74;
+    state.settings.gameplay = { steeringView: 'auto' };
+    const win = new EventTarget();
+    const doc = Object.assign(new EventTarget(), { body: {}, documentElement: {}, getElementById: () => null });
+    const oldWindow = globalThis.window, oldDocument = globalThis.document;
+    globalThis.window = Object.assign(win, { document: doc });
+    globalThis.document = doc;
+    t.after(() => {
+      if (oldWindow) globalThis.window = oldWindow; else delete globalThis.window;
+      if (oldDocument) globalThis.document = oldDocument; else delete globalThis.document;
+    });
+    const bus = createBus();
+    const ui = createUiInput({ state, bus }, { isOpen: () => false, top: () => null });
+    t.after(() => ui.dispose());
+    const cam = createChaseCamera(state, { width: 1280, height: 720 }, null, bus);
+    bus.on('camera:zoom', command => cam.applyZoomCommand(command));
+    const wheel = (deltaY, ctrlKey = false) => win.dispatchEvent(Object.assign(
+      new Event('wheel', { cancelable: true }), { deltaY, ctrlKey }));
+    const project = createFlightPlaneProjection();
+    const pose = state.camera;
+    const follow = () => {
+      cam.follow({ gameDt: DT, steerDt: DT, wallDt: DT });
+      cam.obj.updateMatrixWorld();
+      const hit = project(cam.obj, { x: 0.1, y: -0.1 });
+      const yaw = flightViewYaw(state, player);
+      const m = cam.obj.matrixWorld.elements;
+      assert.ok(Math.abs(m[1]) < 1e-8, 'level horizon');
+      assert.ok(Math.abs(yaw - Math.atan2(-m[10], -m[8])) < 1e-8, 'controls follow the eye');
+      assert.ok(Math.abs(flightBearingAngle(state, player, { x: 100, z: 0 }) + yaw) < 1e-8);
+      return { x: hit.x, z: hit.z, mix: pose.viewMix };
+    };
+    follow();
+    cam.applyZoomCommand({ level: 49 });
+    wheel(-100);
+    assert.equal(pose.zoom, 45);
+    const overhead = follow();
+    assert.equal(overhead.mix, 0);
+    wheel(-100);
+    const first = follow();
+    assert.ok(first.mix > 0 && first.mix < 0.01, 'first notch past the stop starts the glide');
+    assert.ok(Math.hypot(first.x - overhead.x, first.z - overhead.z) < 0.2);
+    for (let i = 0; i < 16; i++) follow();
+    const before = follow();
+    const halfway = follow();
+    wheel(100);
+    const reverse = follow();
+    assert.ok(reverse.mix > 0 && reverse.mix < halfway.mix);
+    assert.ok(Math.hypot(reverse.x - before.x, reverse.z - before.z) < 1e-6, 'same aim ray on the way back');
+    // A trackpad pinch crosses after a deliberate squeeze, not on one twitch.
+    wheel(-10, true);
+    follow();
+    assert.ok(pose.viewMix < reverse.mix, 'one small pinch step does not re-enter chase');
+    for (let i = 0; i < 3; i++) wheel(-10, true);
+    for (let i = 0; i < 60; i++) follow();
+    assert.equal(pose.viewMix, 1);
+    assert.ok(Math.abs(pose.eyeX + 45) < 1e-6 && Math.abs(pose.eyeY - 18) < 1e-6);
+    wheel(-100);
+    wheel(100);
+    assert.equal(pose.zoom, 45, 'rolling out returns to the last overhead stop');
+    for (let i = 0; i < 60; i++) follow();
+    assert.equal(pose.viewMix, 0);
+    assert.deepEqual(state.settings.gameplay, { steeringView: 'auto' });
+    assert.deepEqual(player.pos, { x: 0, z: 0 });
+    assert.deepEqual(player.vel, { x: 0, z: 0 });
+    assert.equal(player.rot, 0);
+    wheel(100);
+    assert.ok(pose.zoom > 45);
+    wheel(-100);
+    assert.equal(pose.zoom, 45, 'a reciprocal notch lands exactly on the stop');
+    for (const preference of ['auto', 'overhead']) {
+      assert.equal(state.settings.gameplay.steeringView, preference);
+      wheel(-100);
+      assert.equal(resolveSteeringView(state), 'racing');
+      assert.ok(toggleSteeringView(state, bus));
+      assert.equal(resolveSteeringView(state), 'overhead', 'the key works even when overhead was already saved');
+    }
+  });
+}
+
+for (const event of ['game:started', 'save:loaded']) {
+  test(`${event} opens on the saved view, not the zoom-chosen chase`, () => {
+    const { state } = flightState();
+    state.settings.gameplay = { steeringView: 'auto' };
+    const bus = createBus();
+    const cam = createChaseCamera(state, { width: 1280, height: 720 }, null, bus);
+    cam.applyZoomCommand({ level: 45 });
+    cam.applyZoomCommand({ delta: 45 * (1 / 1.15 - 1) });
+    assert.equal(resolveSteeringView(state), 'racing', 'one notch past the stop selects chase');
+    bus.emit(event, {});
+    assert.equal(resolveSteeringView(state), 'overhead');
+    assert.deepEqual(state.settings.gameplay, { steeringView: 'auto' });
+  });
+}
+
+test('zooming out of saved chase preserves the overhead distance, rig and mission lock', () => {
+  const { state, player } = flightState();
+  player.prevRot = 0;
+  player.rot = 0.4;
+  const saved = { steeringView: 'racing', steeringViewChosen: true,
+    racingRigCustom: true, racingDistance: 68, racingHeight: 24, racingLookAhead: 32 };
+  state.settings.gameplay = { ...saved };
+  state.camera.zoom = 217;
+  const cam = createChaseCamera(state, { width: 1280, height: 720 });
+  const follow = () => cam.follow({ gameDt: DT, steerDt: DT, wallDt: DT }, 0.5);
+  for (let i = 0; i < 60; i++) follow();
+  assert.equal(state.camera.eyeY, 24);
+  assert.ok(Math.abs(state.camera.eyeZ + 68 * Math.sin(0.2)) < 1e-6, 'follows the displayed turn');
+  state.missions = { active: [{ status: 'active', params: { steerLock: 'racing' } }] };
+  cam.applyZoomCommand({ delta: 20 });
+  state.missions.active.length = 0;
+  assert.equal(resolveSteeringView(state), 'racing');
+  cam.applyZoomCommand({ delta: 20 });
+  follow();
+  assert.ok(state.camera.viewMix < 1 && state.camera.viewMix > 0);
+  assert.equal(state.camera.zoom, 217);
+  assert.deepEqual(state.settings.gameplay, saved);
+});
 
 // Same headless feel harness the fragment storm tests use: init, listeners, and the frame loop
 // run for real; only the DOM/canvas seams are stubbed.

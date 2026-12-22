@@ -9,7 +9,8 @@ import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { isIronMawEntity } from '../data/ironMawIdentity.js';
-import { playerThrowKind } from '../combat/killCausality.js';
+import { compactKillCausality } from '../combat/killCausality.js';
+import { heroCalloutVoiceLive } from './calloutVoice.js';
 import { getMotionReduced } from './accessibility.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { isSwarmHudActive } from './swarmGlass.js';
@@ -128,10 +129,12 @@ function weaponAuthored(payload) {
  *
  * With `playerId`, a kill the pilot made with the Rope or telekinesis says so ('Rope',
  * 'Telekinesis') ahead of the surface it ended on: the rock they swung is not a wall crash.
+ * The throw verdict is read from the compact causality record — the one reader of the
+ * verified chain facts — never re-derived here from cause strings (FX-R-RECAP-VERBS).
  */
 export function resolveKillCauseLabel(payload, playerId = null) {
   if (!payload || typeof payload !== 'object') return UNKNOWN_CAUSE;
-  const thrown = playerThrowKind(payload, playerId);
+  const thrown = compactKillCausality(payload, playerId).throwKind;
   if (thrown === 'rope') return 'Rope';
   if (thrown === 'telekinesis') return 'Telekinesis';
   const presentation = payload.presentation || null;
@@ -153,7 +156,8 @@ function playerCausedKill(payload, state) {
   if (state.playerId == null) return false;
   if (payload.killerId != null) return payload.killerId === state.playerId;
   // The lethal contact can retain the player's throw even without a nominal killer ID.
-  return isSwarmHudActive(state) && playerThrowKind(payload, state.playerId) !== null;
+  // The verdict comes from the compact record's verified chain facts, not a local re-read.
+  return isSwarmHudActive(state) && compactKillCausality(payload, state.playerId).throwKind !== null;
 }
 
 function isOrdinaryWallCrash(payload, state) {
@@ -341,6 +345,17 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
 
   function push(entry) {
     if (!entry || !entry.victim) return null;
+    // STRUCT-ONE-VOICE (FX-R-RECAP-VERBS): while the centre HERO beat holds the voice
+    // (live priority >= BASE+3 — a first-beat word or a verified relay), this quiet
+    // chatter is replaced, not layered under it — in EITHER lane. The check sits BEFORE
+    // the sink so a hero beat already up also silences a Swarm toast, never just the
+    // DOM rows. A pri-1 physics-narrator line never suppresses these rows: its 2.6 s
+    // refreshed claim would starve Adventure kills for as long as physics keeps
+    // chattering. The entity:killed subscription below additionally rides the bus
+    // presentation tier, so in the live game this push runs on a later frame drain —
+    // after the same batch's stunt claim has taken the centre — which is what stops a
+    // kill that ARRIVES first from printing beside its own hero line.
+    if (heroCalloutVoiceLive()) return null;
     if (typeof sink === 'function') {
       try {
         if (sink(entry) === true) return null;
@@ -394,14 +409,40 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
     for (let i = rows.length - 1; i >= 0; i--) removeRow(rows[i]);
   }
 
+  // Snapshot-at-emit, defer only the presentation (D1): formatting reads the victim's
+  // personal name/callsign and the Iron Maw line from the LIVE entity, but the lifetime
+  // sweep deletes the corpse from state.entities in the same sim step the kill emits —
+  // before a claimed presentation drain runs on the frame tail. Formatting at drain
+  // time therefore degraded named aces to their class word, lost the Iron Maw line, and
+  // could read a recycled id's new occupant. So the entry is formatted at emit time —
+  // via the bus's payload-snapshot contract, which freezes the queued presentation
+  // payload while the hull still exists — and only the push is deferred: hero
+  // arbitration still happens in push() at drain time, after the same batch's stunt
+  // claim has settled. The snapshot entry rides as a non-enumerable field, so sibling
+  // presentation listeners see an ordinary payload copy. Without a claimed drain the
+  // bus dispatches inline with the original payload and the handler formats live, as
+  // before; a bus with no snapshot contract (headless fakes) does the same.
+  if (bus && typeof bus.setPayloadSnapshot === 'function') {
+    bus.setPayloadSnapshot('entity:killed', (payload) => {
+      if (!payload || typeof payload !== 'object') return payload;
+      const entry = formatKillFeedEntry(payload, state);
+      if (!entry) return payload;
+      const frozen = { ...payload };
+      Object.defineProperty(frozen, 'killFeedEntry', { value: entry, enumerable: false });
+      return frozen;
+    });
+  }
   const unsubscribe = bus && typeof bus.on === 'function'
     ? bus.on('entity:killed', (payload) => {
-        const entry = formatKillFeedEntry(payload, state);
+        const entry = (payload && payload.killFeedEntry) || formatKillFeedEntry(payload, state);
         if (entry) push(entry);
-      })
+      }, { presentation: true })
     : null;
 
   function destroy() {
+    if (bus && typeof bus.setPayloadSnapshot === 'function') {
+      try { bus.setPayloadSnapshot('entity:killed', null); } catch (_) { /* bus teardown is best effort */ }
+    }
     if (typeof unsubscribe === 'function') { try { unsubscribe(); } catch (_) { /* bus teardown is best effort */ } }
     clear();
     if (el && el.parentNode) el.parentNode.removeChild(el);

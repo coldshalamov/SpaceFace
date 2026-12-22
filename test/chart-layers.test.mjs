@@ -17,10 +17,13 @@ import { world as worldSystem } from '../src/systems/world.js';
 import { ChartWorldModel } from '../src/ui/chart/chartWorldModel.js';
 import { ChartCamera } from '../src/ui/chart/chartCamera.js';
 import { ChartView } from '../src/ui/chart/chartView.js';
-import { CHART_LAYERS, collectChartMarks } from '../src/ui/chart/chartLayers.js';
+import { CHART_LAYERS, chartLayerById, collectChartMarks } from '../src/ui/chart/chartLayers.js';
+import { WORLD_EVENT_BY_ID, worldEventLeadPos } from '../src/data/worldEvents.js';
+import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import {
   assertChartLegendComplete, buildChartLegend, chartLegendGaps, chartLegendHtml, chartLegendRowsForBand,
 } from '../src/ui/chart/chartLegend.js';
+import { buildLocalModel, buildSystemModel } from '../src/ui/chart/chartScreen.js';
 
 const HELIOS = 'sector_helios_prime';
 
@@ -126,7 +129,7 @@ test('each chart layer draws at its band and not outside it, through the live mo
   const { model, rock, wreck, hostileTraffic } = seededChart();
 
   assert.deepEqual(CHART_LAYERS.map((l) => l.id), [
-    'terrain', 'contamination', 'faction-fronts', 'rock-fields', 'stations', 'hazards', 'wrecks-pickups', 'traffic', 'contacts', 'rumours', 'lane-chatter', 'convoy-raids', 'race-gates', 'unique-wrecks', 'pallas-cache', 'vesta-cache', 'trade', 'careers',
+    'terrain', 'contamination', 'faction-fronts', 'rock-fields', 'stations', 'hazards', 'wrecks-pickups', 'traffic', 'contacts', 'rumours', 'lane-chatter', 'convoy-raids', 'world-events', 'race-gates', 'unique-wrecks', 'pallas-cache', 'vesta-cache', 'trade', 'careers',
   ]);
 
   // Band from the camera zoom alone (system / mid / local), as the view passes it.
@@ -259,4 +262,88 @@ test('the chart view paints its live marks from the layers at local zoom only', 
   const wide = new ChartCamera({ focusGlobal: { x: 0, z: 0 }, spanWU: 40960, reducedMotion: true });
   const wideStats = view.draw(stubContext(), { model, camera: wide, viewport });
   assert.equal(wideStats.liveMarks, 0, 'no live marks at the wide band');
+});
+
+test('world events layer reads the sector clock: live mark at its place, none before, none unreached', () => {
+  const layer = chartLayerById('world-events');
+  assert.ok(layer, 'world-events layer registered');
+  assert.equal(layer.marks, undefined, 'no layer exposes its raw producer — marksFor is the only door');
+  const clockState = (simTime) => ({ simTime, world: { currentSectorId: 'sector_helios_prime', discovery: {} } });
+  const marksAt = (simTime, sectorId) => layer.marksFor(null, 'system', null, {
+    state: clockState(simTime),
+    sectorId,
+  });
+
+  const live = marksAt(1420, 'sector_helios_prime');
+  assert.equal(live.length, 1, 'one Helios event is live at 1420');
+  assert.equal(live[0].label, 'Candle barge · give way');
+  assert.equal(live[0].featureId, 'world-event:helios_candle_barge:2');
+  const expected = sectorLocalToGlobalForSector(
+    worldEventLeadPos(WORLD_EVENT_BY_ID.helios_candle_barge, 1420), 'sector_helios_prime');
+  assert.equal(live[0].x, expected.x, 'mark sits where the barge leads');
+  assert.equal(live[0].z, expected.z, 'mark sits where the barge leads');
+
+  assert.deepEqual(marksAt(1000, 'sector_helios_prime'), [], 'no event on the clock at 1000');
+  assert.deepEqual(marksAt(1420, 'sector_vesta_forge'), [], 'an unreached sector shows no events');
+
+  // The production collector reaches the same mark: this is the fn the
+  // minimap and the chart view collect through, with their layer lists.
+  const collected = collectChartMarks(null, 'system', null, {
+    layerIds: ['world-events'],
+    state: clockState(1420),
+    sectorId: 'sector_helios_prime',
+  });
+  assert.equal(collected.length, 1, 'collectChartMarks reaches the live world-event mark');
+  assert.equal(collected[0].featureId, 'world-event:helios_candle_barge:2');
+  assert.equal(collected[0].label, 'Candle barge · give way');
+});
+
+test('the chart view paints the world-event live mark when the caller state clock is supplied', () => {
+  const { state, model } = seededChart(7);
+  state.simTime = 1420;
+  const view = new ChartView();
+  const viewport = { x: 0, y: 0, width: 1200, height: 800 };
+  const at = sectorLocalToGlobalForSector(
+    worldEventLeadPos(WORLD_EVENT_BY_ID.helios_candle_barge, 1420), 'sector_helios_prime');
+  const camera = new ChartCamera({ focusGlobal: { x: at.x, z: at.z }, spanWU: 3000, reducedMotion: true });
+
+  const withoutState = view.draw(stubContext(), { model, camera, viewport });
+  const withState = view.draw(stubContext(), { model, camera, viewport, state });
+  assert.equal(withState.liveMarks, withoutState.liveMarks + 1,
+    'the clock mark paints beside traffic/wrecks only when state reaches the collector');
+});
+
+test('the Events switch gates the world-event live mark in the chart view paint', () => {
+  const { state, model } = seededChart(7);
+  state.simTime = 1420;
+  const view = new ChartView();
+  const viewport = { x: 0, y: 0, width: 1200, height: 800 };
+  const at = sectorLocalToGlobalForSector(
+    worldEventLeadPos(WORLD_EVENT_BY_ID.helios_candle_barge, 1420), HELIOS);
+  const camera = new ChartCamera({ focusGlobal: { x: at.x, z: at.z }, spanWU: 3000, reducedMotion: true });
+
+  const on = view.draw(stubContext(), { model, camera, viewport, state, layers: { events: true } });
+  const off = view.draw(stubContext(), { model, camera, viewport, state, layers: { events: false } });
+  assert.equal(on.liveMarks, off.liveMarks + 1,
+    'Events on paints the clock mark; Events off leaves the same paint without it');
+});
+
+test('the Events switch gates world-event points in the system and local models', () => {
+  const { state } = seededChart(7);
+  state.simTime = 1420;
+  const isWorldEvent = (p) => p && p.poiType === 'world_event';
+
+  const sysOn = buildSystemModel(state, HELIOS);
+  const sysOff = buildSystemModel(state, HELIOS, { events: false });
+  assert.ok((sysOn.points || []).some(isWorldEvent),
+    'system model carries the world-event point by default (Events on)');
+  assert.ok(!(sysOff.points || []).some(isWorldEvent),
+    'system model drops the world-event point when Events is off');
+
+  const localOn = buildLocalModel(state, null);
+  const localOff = buildLocalModel(state, null, { events: false });
+  assert.ok((localOn.circuitSites || []).some(isWorldEvent),
+    'local model carries the world-event site by default (Events on)');
+  assert.ok(!(localOff.circuitSites || []).some(isWorldEvent),
+    'local model drops the world-event site when Events is off');
 });

@@ -8,20 +8,34 @@ That is the pitch. Put a wrench in a nice orderly machine and let the player dis
 
 ## Production boards
 
-### Director's order · 20 December 2026
+### Director's order · 21 December 2026
 
-**Where the game stands.** The idea is strong enough to sell and the build does not show it yet. The last packaged release (15 December) ran the Foundry at 20 frames a second. On the 20 December source run both doors took 17 to 21 seconds from Launch to control. That run's Foundry frames show a pilot and ten Wasps that are hard to find against the deck, and Adventure opens on empty black. Nobody has timed a packaged build or flown a roped swing at this commit. Treat speed and feel as unproven until someone does.
+**The sheet to read first: [the hit game](plans/first-hour/briefs/dir.hit-game.md).** One haul design, five milestones, and the numbers that win over any other file. The owner asked on 21 December for the plan to be reworked until the work described would make a hit. Seventeen areas were reviewed, each by two readers, then judged by four seats: publisher, producer, creative director, player. All four said yes, if there is one design for the star move and a person plays it before anything is built on top of it.
 
-**Why it drifted.** The job list could have finished with the game still slow. No open job owned frame rate, the jobs that build and time a release ranked last, and a third of the remaining list tidied reset code. The priorities in the [job rows](plans/first-hour/fh2-jobs.json) now follow the order below. Where a table further down this page disagrees, this order wins until the pass line holds.
+**Where the game stands.** The ideas are strong and the build does not show them. The last packaged release (15 December) ran the Foundry at 20 frames a second. A launch on 21 December took 34 seconds, and another stopped on an error; that error is fixed in the code and the fix has not been flown. No frame anywhere shows a haul, because it does not exist yet. Treat speed and feel as unproven until a person says otherwise.
 
-1. **Fly a packaged build at every batch boundary.** GATE-15, GATE-16 and GATE-23 go first. The director flies the same release through the Foundry to round 6 and through Helios, then adds one dated row to the [batch scoreboard](plans/first-hour/PERFORMANCE-PLAN.md#batch-scoreboard): seconds from Launch to control in each door, frames per second as an average and a worst second, world pace, and seconds for Again. A batch that moves no number and no picture has not progressed. The Play pin is the owner's. The director names a candidate only when it beats the pinned build, and the owner moves the pin.
-2. **Give speed an owner at each boundary.** After each scoreboard row the director writes at most three construction jobs against the three largest measured costs in that flight, with the design call made, and ranks them first. Repeat until the [laptop pass line and loading targets](plans/first-hour/PERFORMANCE-PLAN.md#target) hold. Keep WebGL2, Rapier, the enemy count and the art. No engine port and no density cut.
-3. **Make the Rope larger than life** (owner, 20 December). PLAY-SWING gives a kick on contact, an easy clean orbit, more thrust on the line and a launch that grows with the spin. FX-27, FX-33, FX-34 and FX-37 then carry grip, strain, release and impact, so a swing into a pack is an event the pilot wants to repeat.
-4. **Make the pilot and the threat the first things the eye finds.** PLAY-READ first, then FX-49 for enemy tells, FX-43 and FX-44 for hull weight and thrust, FX-20 and FX-53 for the run display and results. The painted title sets the bar. The Foundry is the one room that must meet it before another place gets art time.
-5. **Then open the world downward** (owner, 20 December). The smooth zoom from overhead into third person is a pillar of the game: parts of the world are reached only by flying down or up into them. Build [vertical flight](plans/first-hour/briefs/fh2.refvid.08-vertical-flight-core.md) and [the lower machinery deck](plans/first-hour/briefs/fh2.refvid.09-lower-machinery-deck.md) as one expedition. Its jobs are written, smallest step first: SIM-HEIGHT-STATE, PLAY-RISE-DESCEND, SIM-HEIGHT-COMBAT, PLAY-FLY-TO-SIGHT, CONTENT-UNDERDECK-SHELL, CONTENT-UNDERDECK-JOB, FX-UNDERDECK-LOOK. The first step changes nothing on the open lane, so it can start now.
-6. **Then connect the yard to the money** (owner, 20 December). Build one thin loop end to end before any breadth. Claim a rock, build one machine in the Works, let it earn, send a shuttle with the load, defend it from a raider, and spend the payout on a fitting the pilot met in Swarm. Start from the homestead salvage, machine hull and shuttle escort references below. Jobs: CONTENT-FIRST-CLAIM-HELIOS, CONTENT-WORKS-FEED-SHIPS, FX-YARD-IS-A-PLACE, PLAY-YARD-ALARM and the `review-the-yard` group.
+**The order is five milestones, and priority on a row is its milestone.** The picker deals strictly by it. A milestone ends when a person answers its question, never when its rows are done.
 
-**Ranked last on purpose.** New story acts and endings, places beyond the Foundry and Helios, phone polish, the reset-listener sweeps (LIFE-52a to l, LIFE-53 to 59, LIFE-62) and the test archive triage. A crash, a lost input, a lost save or a broken route still goes first wherever it is found.
+| Priority | Milestone | It ends when |
+|---|---|---|
+| 1 to 9 | **The first swing.** Close camera, a pack that comes to the picture, the haul, ships you can tell apart, a launch that works, a package that can be handed over | the owner plays rounds 1 to 3 for ten minutes and wants another go |
+| 10 to 19 | **Five strangers.** The first run, rounds 1 to 5, reasons to let go, the Iron Maw | three of five start a second run without being asked |
+| 20 to 39 | **The free ten rounds.** The sentence in years, the clip, the house ball, the freight's talk, the gallery and the band, the store page | the store page is up (15 March 2027), clips go out every week, and the free edition is public (15 May) |
+| 40 to 59 | **Swarm on sale.** 40 to 49 is the box: rooms two and three, thirty rounds, five bosses. 50 to 59 is the first free update, about two months later; its headline is Cellmates, two ships on one ball | three people start it again on a second evening unasked; September 2027 if 2,000 have asked to be told by 7 June, else November; the update two months later |
+| 60 to 89 | **Adventure's first shift.** One good evening, paid for by the haul. Then the way down, then the yard | a new pilot comes back the next day |
+| 90 and up | Tidying that no player meets | never urgent |
+
+**How to work it.**
+
+1. **Finish what is already built.** Work marked done and sitting uncommitted holds files the haul needs. Nine rows named STRUCT-LAND-… sort all of it into groups that land together, and say which job each one finishes. The picker deals them although their files are changed, because committing those changes is their whole job. They come before anything new.
+2. **Take what the picker ranks first on your board.** If nothing there is free, take the next number down. Nobody waits. A crash, a lost input, a lost save or a door that does not open goes ahead of everything, wherever it is found.
+3. **The haul is built by one strong builder,** one row after another: what it breaks, what sticks, letting go, keeping it. Each moves replays, so each lands alone and the director re-records.
+4. **Build nothing on the haul until the owner has played it and said yes.** The rows that wait for that depend on DIRECT-OWNER-FLIES-THE-HAUL, so the picker holds them.
+5. **Every batch ends with a package somebody could be handed.** One release candidate per landed batch. A failed one is the next first job and holds nothing else up. The Play button's version is the owner's to move.
+6. **The director owns frame time.** Once per batch the seats finish and go quiet, the package is flown to round 6 with the log on, a dated row goes in the [batch scoreboard](plans/first-hour/PERFORMANCE-PLAN.md#batch-scoreboard), and at most two building jobs are written against the largest measured costs. Keep WebGL2, Rapier, the enemy count and the art. No engine port and no density cut.
+7. **The list may not grow.** A new row at 1 to 39 enters when one lands or leaves.
+
+**Adventure waits for the strangers.** Its door keeps opening, its saves keep loading and its crashes are fixed. Everything in its plan is kept and ranked. This is the director's call and the owner can turn it round with a word.
 
 This is the decision map. The [job rows](plans/first-hour/fh2-jobs.json) supply the write sets, real dependencies, tests and board labels. [Foundation](plans/first-hour/foundation/FOUNDATION.md) describes engineering outcomes. [First hour](plans/first-hour/README.md) supplies authored situations. A dated brief, campaign receipt, reference video or INFERENCE idea supplies context only. Follow [owner rulings](design/overhaul/00_RULINGS.md) on conflict. Change a decision here and its implementing row together. Retire an obsolete row by naming its successor. A landed tag says which code shipped locally. Only play can settle whether a scene works.
 
@@ -41,9 +55,10 @@ Director's pass, 20 December 2026. Sixteen reviewers read every system against i
 4. *The power comes from somewhere.* The old technology weighs wrong, the ship is made of it, and each piece found changes what one power does.
 5. *An outlaw career with a clerk's paperwork.* Punk on one side of the counter, stamps on the other.
 
-**The voice.** Three registers, and nothing else speaks.
+**The voice.** Four registers, and nothing else speaks.
 
 - *Madame Kiln* runs the Pit. A fight promoter who has seen everything: dry, never cheering, never explaining. Eight words or fewer. "Return to sender." "That's coming out of your deposit."
+- *The freight* is the pilots stuck to your haul, in Swarm only. Ordinary people having a bad day: short, put out, never cruel, never about the player. Seven words or fewer, one line at a time. "Is that Dez?" "Hi, Dez." Nobody dies in the Pit.
 - *The clerks* run everything in Adventure: docks, shops, the law. Someone with a stamp or a spanner commenting on what just happened, in under ten words, with one concrete object and no instruction. Money, weight and filing are the metaphors. "Hull wash is cash up front. You're short 40 cr." "REF 44-C is not a rule. It is a drawer."
 - *People on the radio* (KAEL, Kessler, pilots) talk in sentence case, like a person, with a face. Three short lines at most.
 
@@ -55,6 +70,11 @@ Never: thanks, congratulations, "successfully", "Select a…", "Mission complete
 |---|---|---|
 | the Rope, "rope it", Rope Class | Line, Massline, Tether (except the enemy name Tether Raider) | the tool on F: attach, swing, let go with a launch |
 | Pull, Shove, Pin, Bomb, Plow, Telekinesis | Well, Repulsor, Gyre | the powers |
+| the haul | combo, chain, flail, core, member | the lump of dead ships on your Rope |
+| LITTERING, LARCENY, PIRACY, ACT OF GOD | HANDFUL, ARMFUL, PILE-UP, LAST CALL | a haul of 3, 5, 8, 12 |
+| years, your sentence | score, points (in Swarm) | what a run was worth: "412 YEARS" |
+| the deposit | papers, entry fee | your bail money. Kiln holds it. Thirty rounds gets it back |
+| the free ten rounds | demo | the free edition |
 | round | wave | one Swarm fight |
 | Scrap | funds, credits (in Swarm) | Swarm's money, gone at Run Over |
 | credits, cr | funds, Scrap (in Adventure) | Adventure's money |
@@ -72,6 +92,7 @@ Never: thanks, congratulations, "successfully", "Select a…", "Mission complete
 
 - *Two of a thing.* Two openers, two surveys, four collision laws, three spellings of pay, five tables for a sector. Keep the better one, move its callers, delete the other in the same change.
 - *Adventure by default.* Interface and systems mount for both doors and Swarm hides them one file at a time. Every module declares its door (STRUCT-DOOR-UI, SIM-DOOR-SYSTEMS).
+- *Two designs for one thing.* The haul had three. One sheet holds the numbers; a row that disagrees with its sheet is the mistake.
 - *Everything speaks at once.* Nine systems can put text on the glass. One owner, one line at a time, by rank (STRUCT-ONE-VOICE).
 - *A number going up.* Cards, careers and discoveries that pay a figure. Pay with a thing the pilot can do, see or go to.
 - *Told, not shown.* A lesson as a panel, a job as a paragraph, a ship's cargo as a HUD note. Teach by putting the thing in front of the pilot; show state on the body.
@@ -81,11 +102,11 @@ Never: thanks, congratulations, "successfully", "Select a…", "Mission complete
 - *Dead quiet.* A room, a dock or a sector with nothing moving and nobody wanting anything. Every place gets something that moves and someone who reacts.
 - *Process as product.* Tests of documents, probes nobody runs, plans that say wait. Delete them (the diet jobs).
 
-**Version 1.** In: Swarm complete (three rooms, thirty rounds, five bosses, cards, pairs, legendaries, unlock per run); Adventure's first shift (Helios and its two neighbours, Contract 47-A through Book 3, the first relic, the outlaw first hour, one claim, one deep place). Out, and deleted: the Circuits racing board, the kinetic league, the orbital gallery, the Swarm Hangar, Fortify, the older Boss Circuit. Kept: the six speed jobs and stunts. Everything after version 1 stays on the list at a lower rank; nothing is thrown away.
+**Version 1** comes in two sales: Swarm first, then Adventure's first shift for people who already own it. In: Swarm complete (three rooms, thirty rounds, five bosses, cards, pairs, legendaries, unlock per run); Adventure's first shift (Helios and its two neighbours, Contract 47-A through Book 3, the first relic, the outlaw first hour, one claim, one deep place). Out, and deleted: the Circuits racing board, the kinetic league, the orbital gallery, the Swarm Hangar, Fortify, the older Boss Circuit. Kept: the six speed jobs and stunts. Everything after version 1 stays on the list at a lower rank; nothing is thrown away.
 
 **Seven boards, by skill.** Every job carries a `board`. Deal work with `node scripts/fleet/fnd-next.mjs <n> --board=<board>`. An ordinary deal never hands out a director job.
 
-| Board | Who | Kind of work | Open now |
+| Board | Who | Kind of work | Open on 20 December |
 |---|---|---|---|
 | `engine` | strongest coders | simulation, saves, loading, structure, file splits | 138 |
 | `design` | builders with judgment | rounds, cards, jobs, story, economy, enemies | 55 |
@@ -99,9 +120,9 @@ Never: thanks, congratulations, "successfully", "Select a…", "Mission complete
 
 | Area | The bar | Where it stands | The call | Jobs |
 |---|---|---|---|---|
-| Speed and loading | 60 frames on the laptop, control in ten seconds | 20 frames in the Foundry, 17 to 21 seconds to control on the last flown build | Speed has an owner at every batch; nothing is made emptier or uglier to get it | GATE-15, GATE-16, GATE-23, STRUCT-SPLIT-RESIDENCY |
+| Speed and loading | 60 frames on the laptop, control in ten seconds | 20 frames in the Foundry, 17 to 21 seconds to control on the last flown build | The fight itself runs at 60 on the laptop because the room is built to a budget; nothing is made emptier or uglier to get it | GATE-15 and the room budget jobs in the `hit` groups |
 | Flight and the two views | Star Fox 64's roll, Rocket League's weight | No roll, dodge or dash exists; the chase view has no sight of its own | The wheel glides into chase; a roll shakes a missile; chase gets a gunsight and powers aim at it | CAM-WHEEL-TO-CHASE, PLAY-BREAK-ROLL, PLAY-CHASE-SIGHT, FX-SHIP-BODY-LANGUAGE, FX-SPEED-READ |
-| The Rope | Spider-Man's swing, Just Cause's grapple | Thin and quiet; refusals are silent | Larger than life: kick, easy orbit, launch; tension you can see and hear; what you hold is a shield | PLAY-SWING, PLAY-ROPE-TELLS, PLAY-ROPE-NO-SILENT-NO, SIM-HELD-BODY-BLOCKS, FX-27, FX-33, FX-34, FX-37 |
+| The Rope and the haul | Spider-Man's swing, Katamari's ball | The Rope swings one thing at a time | A dead ship sticks to what you swing. Grow it, let it go, watch it burst. Numbers in [the hit game](plans/first-hour/briefs/dir.hit-game.md) | the `hit-haul` jobs, PLAY-ROPE-TELLS, PLAY-ROPE-NO-SILENT-NO, SIM-HELD-BODY-BLOCKS, FX-27, FX-33, FX-34, FX-37 |
 | Powers and the throw | Control's Launch, the gravity gun, StarCraft's box | Each power has one form; a throw is hard to follow | Every power has its bends; the path shows before the throw and the tail after | CONTENT-POWERS-WHOLE, FX-THROW-READS, `review-throws-and-guns` |
 | Guns and hits | Doom Eternal's feedback | Hits land without weight; walls stop the ship dead | Weight on the struck body; walls bank; damage shows on the hull; one collision law | FX-HIT-WEIGHT, SIM-WALL-BANK, FX-DAMAGE-SHOWS, STRUCT-ONE-COLLISION-LAW, `review-wrecks-and-hits` |
 | Enemies | Hades' readable attacks, Halo's roles | Tells are faint; nothing fires a missile at the pilot | Every attack has a wind-up you can see; missiles join the cast and every tool answers them | PLAY-ENEMY-TELLS, SIM-SEEKERS-ANSWERED, PLAY-FIRST-DART, `review-enemy-passes` |
@@ -123,9 +144,9 @@ Never: thanks, congratulations, "successfully", "Select a…", "Mission complete
 | The yard | Factorio's first machine, Mindustry's defence | The first claim is a sector away; raids are a dice roll; goods end in a sale | First claim at Helios; raids are fights on your ground; what the yard makes goes into ships | CONTENT-FIRST-CLAIM-HELIOS, CONTENT-WORKS-FEED-SHIPS, FX-YARD-IS-A-PLACE, PLAY-YARD-ALARM, `review-the-yard` |
 | Code built properly | A studio's codebase: one owner per idea, files a person can read | 1.7 million lines; 63 files over 3,000 lines; about 7,500 test files for 4,000 source files; 1,700 scripts | Delete doorless modes; one of each; cut the giant files; diet the tests, scripts and documents | STRUCT-CUT-DOORLESS-MODES, STRUCT-SWARM-LEFTOVERS, STRUCT-ONE-SECTOR-CARD, STRUCT-ONE-PAY-FIELD, the twelve STRUCT-SPLIT jobs with STRUCT-21, STRUCT-22, STRUCT-25 and STRUCT-26, STRUCT-TEST-DIET, STRUCT-SCRIPT-DIET, STRUCT-DOCS-DIET |
 
-**Order.** Inside each board the priority number on the row decides. Across boards the order of the Director's order above holds: speed, the Rope, the read, then down, then the yard. What the picker deals first on each board today: `engine` GATE-23, then SIM-ROUND-HONEST and STRUCT-DOOR-UI; `design` CONTENT-CARDS-DO, PLAY-TEACH-BY-DOING; `ui` the between-round plate (FX-R-GAP-BETWEEN-ROUND-PLATE), FX-HUD-FIGHT-TIER; `art` FX-HIT-WEIGHT, FX-HELIOS-FIRST-FRAME, FX-HULL-DEPTH-BAKE; `sound` FX-VERB-SOUNDS-WHOLE; `ember` PLAY-FIRST-STAKE, STRUCT-TEST-DIET.
+**Order.** The priority number on the row decides, on every board. It is the milestone in the Director's order above. A prerequisite inherits the best number of anything waiting on it.
 
-**One thing only the owner can settle.** The music is synthesised. FX-MUSIC-ARRANGEMENT builds the layers and rules a real score plugs into. A game at this bar needs a composer or licensed tracks for that score.
+**One thing only the owner can settle.** The music is synthesised. FX-MUSIC-ARRANGEMENT builds the layers and rules a real score plugs into. A game at this bar needs a composer or licensed tracks for that score. The first purchase is one short track that follows the haul, because it is under every clip.
 
 ### Director board
 

@@ -683,8 +683,8 @@ async function main() {
       process.exitCode = 1;
       return;
     }
-    if (!outstanding.includes(job)) {
-      console.error(`--packet: ${job.id} is not open (landed or absorbed); refusing to regenerate a terminal packet`);
+    if (!outstanding.includes(job) || job.supersededBy) {
+      console.error(`--packet: ${job.id} is not open (landed, absorbed or superseded); refusing to regenerate a terminal packet`);
       process.exitCode = 1;
       return;
     }

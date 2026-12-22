@@ -25,7 +25,7 @@ export const ENEMY_JOB = Object.freeze({
 export const ENEMY_JOB_WORDS = Object.freeze({
   rush: Object.freeze({ one: 'a rushing pack', answer: 'Bowl a rock through the pack' }),
   burst: Object.freeze({ one: 'darts that dive and blow', answer: 'Shove them back into their friends' }),
-  reach: Object.freeze({ one: 'a sniper on the rim', answer: 'Break its line with a rock, or close on the Line' }),
+  reach: Object.freeze({ one: 'a sniper on the rim', answer: 'Break its line with a rock, or close on the Rope' }),
   wall: Object.freeze({ one: 'a plated heavy', answer: 'Swing around it and throw a wreck into its side' }),
   skirmish: Object.freeze({ one: 'raiders on strafing passes', answer: 'Pin one mid-pass' }),
   deny: Object.freeze({ one: 'a ship that fills space with danger', answer: 'Use its mines and fields against its own side' }),
@@ -47,6 +47,14 @@ export const ENEMY_JOB_TELL = Object.freeze({
   source: tell('bay', 0.3, 'sfx_doctrine_capital_broadside', 0.85),
 });
 
+// Hulls with a warning of their own, keyed by the telegraph kind the sim publishes. It replaces the
+// job tell (lights, voice and caption) for that one wind-up; the job still colours the body.
+const hullTell = (pattern, voice, answer) => Object.freeze({ pattern, hz: 0, voice, rate: 1, answer });
+export const ENEMY_HULL_TELL = Object.freeze({
+  prow_lamps: hullTell('lamps', 'sfx_tell_prow_siren', 'Get behind it.'),
+  dish_glow: hullTell('dish', 'sfx_tell_dish_whine', 'Leave the cone.'),
+});
+
 const row = (job, brain, cost, tell = null) => Object.freeze({ job, brain, cost, tell });
 
 /**
@@ -55,7 +63,7 @@ const row = (job, brain, cost, tell = null) => Object.freeze({ job, brain, cost,
  */
 export const ENEMY_JOBS = Object.freeze({
   wasp_swarmer: row('rush', 'pack', 1),
-  choir_zealot: row('rush', 'pack', 1.5),
+  choir_zealot: row('wall', 'pack', 1.5, 'screen_flare'),
   detonator_dart: row('burst', 'pack', 2, 'detonator_fuse'),
   lancer_sniper: row('reach', 'pack', 4, 'charge_cue'),
   mothlight: row('deny', 'pack+', 5, 'weapon_charge'),
@@ -86,8 +94,8 @@ export const ENEMY_JOBS = Object.freeze({
   the_anvil: row('wall', 'tactical', 20, 'broadside_charge'),
   enemy_iron_kraken: row('wall', 'tactical', 16, 'broadside_charge'),
   enemy_iron_kraken_colossus: row('wall', 'tactical', 22, 'broadside_charge'),
-  patrol_lawman: row(null, 'tactical', 4, null),
-  customs_cutter: row(null, 'tactical', 4, null),
+  patrol_lawman: row(null, 'pack', 4, 'prow_lamps'),
+  customs_cutter: row(null, 'pack', 4, 'dish_glow'),
   mule_trader: row(null, 'tactical', 0, null),
 });
 
@@ -95,7 +103,8 @@ export function enemyJobFor(enemyId) {
   return typeof enemyId === 'string' ? ENEMY_JOBS[enemyId] || null : null;
 }
 
-// Law hulls have civilian duties in Adventure. The arena's contracts give
+// Law hulls have civilian duties in Adventure, so their job row stays null there.
+// In the arena the pack brain flies them (brain 'pack' above) and the contracts give
 // their plated charge and EMP cone the same reads as familiar combat jobs.
 export function enemyTellJobFor(data) {
   if (data?.combatJob) return data.combatJob;

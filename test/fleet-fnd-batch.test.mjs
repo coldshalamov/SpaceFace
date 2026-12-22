@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { changeClaims, planBatch, validateGraph } from '../scripts/fleet/fnd-next.mjs';
+import { changeClaims, inheritedPriority, planBatch, validateGraph } from '../scripts/fleet/fnd-next.mjs';
 import { formatBrief } from '../scripts/fleet/fnd-packet.mjs';
+import { planEdit } from '../scripts/fleet/fnd-edit.mjs';
 import { assignmentsFor } from '../plans/first-hour/fh2-status.mjs';
+import { STALE_MS, releaseTurn, takeTurn } from '../scripts/fleet/replay-turn.mjs';
 
 const job = (id, files, extra = {}) => ({ id, title: id, design: `Build ${id}`, check: `Check ${id}`, files, ...extra });
 const ids = (result) => result.picks.map(({ id }) => id);
@@ -31,6 +33,15 @@ test('dirty rename pair is held with case and backslash normalization', () => {
   ]);
 });
 
+test('a landing row is dealt although its files are dirty, and still waits for whoever holds them', () => {
+  const jobs = [job('LAND', ['src/value.js'], { priority: 1, landsDirty: true }), job('NEXT', ['src/value.js'], { priority: 2 })];
+  const out = planBatch({ dirty: ['src/value.js'], jobs });
+  assert.deepEqual(ids(out), ['LAND']);
+  assert.deepEqual(blockedRows(out), [['NEXT', 'dirty']]);
+  const held = planBatch({ dirty: ['src/value.js'], jobs, claims: [{ id: 'OTHER', resources: ['src/value.js'] }] });
+  assert.deepEqual(blockedRows(held), [['LAND', 'owned'], ['NEXT', 'dirty']]);
+});
+
 test('two replay-moving jobs cannot share a batch', () => {
   const out = planBatch({ jobs: [
     job('REPLAY-A', ['scripts/a.mjs'], { movesReplays: true, priority: 1 }),
@@ -39,6 +50,34 @@ test('two replay-moving jobs cannot share a batch', () => {
   assert.deepEqual(ids(out), ['REPLAY-A']);
   assert.ok(out.picks[0].resources.includes('replays'));
   assert.deepEqual(out.blocked, [{ id: 'REPLAY-B', reason: 'owned', detail: { id: 'REPLAY-A', path: 'replays' } }]);
+});
+
+test('a job claimed with turns is built beside one that holds the old way, and beside another with turns', () => {
+  const jobs = [
+    job('REPLAY-A', ['scripts/a.mjs'], { movesReplays: true, serialOn: ['replays'], priority: 1 }),
+    job('REPLAY-B', ['scripts/b.mjs'], { movesReplays: true, serialOn: ['replays'], priority: 2 }),
+  ];
+  const old = [{ id: 'REPLAY-A', resources: ['scripts/a.mjs', 'replays'] }];
+  assert.deepEqual(ids(planBatch({ jobs, claims: old, only: ['REPLAY-B'], turns: true })), ['REPLAY-B']);
+  const turned = [{ id: 'REPLAY-A', resources: ['scripts/a.mjs'], turns: true }];
+  assert.deepEqual(ids(planBatch({ jobs, claims: turned, only: ['REPLAY-B'], turns: true })), ['REPLAY-B']);
+  assert.deepEqual(ids(planBatch({ jobs, claims: turned, only: ['REPLAY-B'] })), ['REPLAY-B']);
+});
+
+test('replay-moving changes land one at a time', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'replay-turn-'));
+  try {
+    const file = join(dir, 'turn.json'), claimsFile = join(dir, 'claims.json');
+    const take = (row, now) => takeTurn(row, { file, claimsFile, now });
+    assert.deepEqual(take('REPLAY-A', 0), { ok: true, row: 'REPLAY-A' });
+    assert.deepEqual(take('REPLAY-B', 1), { ok: false, holder: 'REPLAY-A' });
+    assert.equal(releaseTurn('REPLAY-B', { file }), false, 'only the holder releases');
+    assert.equal(releaseTurn('REPLAY-A', { file }), true);
+    assert.equal(take('REPLAY-B', 2).ok, true);
+    assert.equal(take('REPLAY-C', 2 + STALE_MS).ok, true, 'a turn left by a dead job is taken over');
+    writeFileSync(claimsFile, JSON.stringify([{ id: 'OLD-WAY', resources: ['src/x.js', 'replays'] }]));
+    assert.deepEqual(take('REPLAY-C', 3 + STALE_MS), { ok: false, holder: 'OLD-WAY' }, 'nobody lands past a job holding the old way');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('exclusive jobs run alone and exclude disjoint work; exclusive claims do too', () => {
@@ -67,6 +106,35 @@ test('a job at the head of a long chain outranks a same-priority leaf, but never
     ...chain(12),
   ] });
   assert.deepEqual(ids(out), ['URGENT', 'HEAD', 'LEAF']);
+});
+
+test('priority beats a crowd of dependents, and a prerequisite inherits the priority of what waits on it', () => {
+  const crowd = Array.from({ length: 60 }, (_, i) => job(`WAIT${i}`, [`src/w${i}.js`], { priority: 90, dependsOn: ['HUB'] }));
+  const jobs = [
+    job('HUB', ['src/hub.js'], { priority: 5 }), job('FIRST', ['src/first.js'], { priority: 1 }),
+    job('BURIED', ['src/buried.js'], { priority: 80 }), job('MIDDLE', ['src/middle.js'], { priority: 40, dependsOn: ['BURIED'] }),
+    job('WANTED', ['src/wanted.js'], { priority: 2, dependsOn: ['MIDDLE'] }), ...crowd,
+  ];
+  assert.deepEqual(ids(planBatch({ width: 3, jobs })), ['FIRST', 'BURIED', 'HUB']);
+  assert.equal(inheritedPriority(jobs, new Set(['WANTED'])).get('BURIED'), 40, 'a landed job stops pulling');
+});
+
+test('fnd-edit changes the named fields as text, keeps each row its own indent and refuses a held row', () => {
+  const list = '{\n  "assignments": [],\n  "briefs": [\n    {\n      "id": "ONE",\n      "priority": 4,\n      "dependsOn": []\n    },\n{\n  "id": "TWO",\n  "dependsOn": [\n    "ONE"\n  ],\n  "design": "old"\n}\n  ]\n}\n';
+  const out = planEdit(list, { ONE: { priority: 1, dependsOn: ['TWO'] }, TWO: { design: d => d + ' and new', dependsOn: [], supersededBy: 'ONE' } });
+  assert.deepEqual([out.changed, out.problems], [['ONE', 'TWO'], []]);
+  assert.deepEqual(JSON.parse(out.text).briefs, [{ id: 'ONE', priority: 1, dependsOn: ['TWO'] },
+    { id: 'TWO', dependsOn: [], design: 'old and new', supersededBy: 'ONE' }]);
+  assert.ok(out.text.includes('\n  "design": "old and new"'), 'the second row keeps its own indent');
+  assert.deepEqual(planEdit(list, { ONE: { priority: 1 } }, new Set(['ONE'])).problems, ['ONE: a builder holds it']);
+  assert.deepEqual(planEdit(list, { TWO: { dependsOn: ['GONE'] } }).problems, ['TWO: unknown dependsOn GONE']);
+});
+
+test('a row written on one line is edited and stays on one line', () => {
+  const list = '{\n"assignments": [],\n"briefs": [\n{"id":"ONE","priority":9},\n{"id":"TWO","priority":9}\n]\n}\n';
+  const out = planEdit(list, { ONE: { priority: 2 }, TWO: { dependsOn: ['ONE'] } });
+  assert.deepEqual(out.problems, []);
+  assert.equal(out.text, '{\n"assignments": [],\n"briefs": [\n{"id":"ONE","priority":2},\n{"id":"TWO","priority":9,"dependsOn":["ONE"]}\n]\n}\n');
 });
 
 test('verify.ok false returns a decision and does not assign', () => {

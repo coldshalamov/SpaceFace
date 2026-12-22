@@ -1,10 +1,12 @@
 // TITLE DWELL RUNNER: one scheduler for everything the game prepares while the player sits on
 // the title (and for the few warms that keep running at pause / dock / loading).
 //
-// The rule it enforces: a tick of main-thread work is at most `budgetMs` (4 ms) of MEASURED time,
-// charged from the injected clock around every step, never from what a lane says it spent. Work
-// that overspends is carried as debt and paid out of the next ticks. The tick is driven by ONE
-// frame request (the UI frame clock), not by N timers, and an idle runner schedules nothing.
+// The rule it enforces: a tick of main-thread work is at most `budgetMs` of MEASURED time (8 ms for
+// the shared runner: the title draws a still scene), charged from the injected clock around every
+// step, never from what a lane says it spent. Work charged after the tick (a resumed waiter) first
+// uses up what the tick left of its budget. Work that overspends is carried as debt and paid out of
+// the next ticks. The tick is driven by ONE frame request (the UI frame clock), not by N timers, and
+// an idle runner schedules nothing.
 //
 // Lanes (see titleDwellLanes.js) are plain objects:
 //   { id, door, priority, persistent, hasWork(), step(budgetMs, out), abort?(), handOver?() }
@@ -51,6 +53,7 @@ export function createTitleDwellRunner({
   let lastTickAt = -1;
   let coolSince = -1;
   let debtMs = 0;
+  let spareMs = 0; // what the last tick left of its budget: charged work uses this up first
   let chargedOutside = 0;
   let tickNo = 0;
   let focused = null;
@@ -127,6 +130,7 @@ export function createTitleDwellRunner({
     const gap = hadGap ? t - lastTickAt : 0;
     lastTickAt = t;
     chained = false;
+    spareMs = 0;
 
     if (isHidden()) {
       stats.hiddenSkips++;
@@ -178,6 +182,7 @@ export function createTitleDwellRunner({
       }
       if (worked) stats.workedTicks++;
       if (used > avail) debtMs = used - avail;
+      else if (!cool) spareMs = avail - used;
     }
     const total = used + chargedOutside;
     chargedOutside = 0;
@@ -262,7 +267,7 @@ export function createTitleDwellRunner({
     /** Start failed / back at the title: idle again, door focus cleared, ready for start(). */
     reset() {
       started = false; aborted = false; focused = null; pendingHover = null; handedItems = [];
-      debtMs = 0; coolSince = -1; order = null;
+      debtMs = 0; spareMs = 0; coolSince = -1; order = null;
       for (const lane of lanes) {
         const st = laneState.get(lane);
         if (st) { st.done = false; st.handedOver = false; }
@@ -270,12 +275,18 @@ export function createTitleDwellRunner({
       }
       stats.started = false;
     },
-    /** A lane did measured work outside its step (a parked generator's slice): debit it. */
+    /**
+     * A lane did measured work outside its step (a parked generator's slice): debit it. Only what
+     * does not fit in the last tick's spare is debt, and only that part is billed to the shared
+     * frame ledger. The rest ran in its own frame, so the next frame's slicers must not pay it too.
+     */
     charge(ms) {
       const v = Math.max(0, Number(ms) || 0);
       if (!v) return;
-      debtMs += v;
-      chargedOutside += v;
+      const covered = Math.min(spareMs, v);
+      spareMs -= covered;
+      debtMs += v - covered;
+      chargedOutside += v - covered;
       stats.spentMs += v;
     },
     noteFrameCost(ms) {
@@ -304,7 +315,7 @@ export function createTitleDwellRunner({
         ...stats,
         overspendList: stats.overspendList.slice(),
         budgetMs,
-        note: 'budget is 4 ms of measured work per tick; one bounded paintWarm may exceed it (see overspends)',
+        note: `budget is ${budgetMs} ms of measured work per tick; one bounded paintWarm may exceed it (see overspends)`,
       };
     },
   };
@@ -330,6 +341,7 @@ export function getTitleDwellRunner(configure) {
     singleton = createTitleDwellRunner({
       requestFrame: (fn) => requestUiFrame(fn),
       ledger: { note: notePacedFrameSpend },
+      budgetMs: 8,
       ...(typeof configure === 'function' ? configure() : (configure || {})),
     });
   }

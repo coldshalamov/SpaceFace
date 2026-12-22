@@ -8,7 +8,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { DENSITY_VOLUME_PAYLOAD_READY } from '../src/render/combat/densityVolumeData.js';
 import { FLIPBOOK_SHEETS } from '../src/render/combat/flipbookSprites.js';
 import { GAS_VOLUME_PAYLOAD_READY } from '../src/render/combat/gas/gasVolumeData.js';
-import { collectFirstFlightEffectRoots, collectFirstFlightLayerDrawables } from '../src/render/residencyManager.js';
+import { collectFirstFlightEffectRoots } from '../src/render/residencyManager.js';
 import { openingAdmissionSubjects } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { createActionPrimitivePrecompileMesh } from '../src/render/vfx/actionPrimitives.js';
 import { buildVfxPrecompileSalvoSliced, vfx } from '../src/render/vfx.js';
@@ -63,9 +63,18 @@ test('first hit, Line and explosion use drawable variants in the loading salvo',
   };
   advance();
   const effectRoots = collectFirstFlightEffectRoots(scene);
-  const openingDrawables = openingAdmissionSubjects([], collectFirstFlightLayerDrawables([
-    ...effectRoots, ...state.render.collectVfxGpuResidencyRoots(),
-  ]), scene);
+  const layerDrawables = [];
+  const seenLayerDrawables = new Set();
+  for (const root of [...effectRoots, ...state.render.collectVfxGpuResidencyRoots()]) {
+    root.traverse((object) => {
+      if (seenLayerDrawables.has(object) || !object.geometry) return;
+      if (!(object.isMesh === true || object.isSkinnedMesh === true || object.isInstancedMesh === true
+        || object.isPoints === true || object.isLine === true || object.isSprite === true)) return;
+      seenLayerDrawables.add(object);
+      layerDrawables.push(object);
+    });
+  }
+  const openingDrawables = openingAdmissionSubjects([], layerDrawables, scene);
 
   const variants = new Map();
   const listVariants = () => scene.traverseVisible(mesh => {

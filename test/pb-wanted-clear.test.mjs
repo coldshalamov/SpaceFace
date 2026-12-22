@@ -9,7 +9,10 @@ import { createSimulation } from '../src/core/sim.js';
 import { heat, heatLevelFor } from '../src/systems/heat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
+import { createComms } from '../src/ui/comms.js';
+import { createStage } from '../src/ui/stage.js';
 import { wantedAlertText } from '../src/ui/wantedReason.js';
+import { installDom } from './helpers/hud-fake-dom.mjs';
 
 test('seed 4242 wanted alert follows real level drops and evidence expiry without sticky hunter copy', () => {
   const bus = createBus();
@@ -43,7 +46,25 @@ test('seed 4242 wanted alert follows real level drops and evidence expiry withou
   }, sim.helpers);
   const packets = [];
   bus.on('heat:changed', (p) => packets.push(p));
+  const escapes = [];
+  bus.on('heat:escaped', (p) => escapes.push(p));
+  const radio = [];
+  bus.on('comms:popup', (p) => radio.push(p));
+  const { doc, advanceTime, restore } = installDom();
+  // The context wheel mounts alongside the radio and inserts its own markup.
+  const createElement = doc.createElement.bind(doc);
+  doc.createElement = (tag) => {
+    const node = createElement(tag);
+    node.insertAdjacentHTML = (_, html) => { node.innerHTML += html; };
+    return node;
+  };
+  const root = doc.createElement('div');
+  root.id = 'ui-root';
+  doc.body.appendChild(root);
+  const stage = createStage({ document: doc });
+  let comms;
   try {
+    comms = createComms({ state, bus, stage });
     bus.emit('pickup:collected', {
       collectorId: player.id, pickupId: pod.id, acceptedAmount: 1, pos: { ...pod.pos },
     });
@@ -68,13 +89,40 @@ test('seed 4242 wanted alert follows real level drops and evidence expiry withou
     assert.doesNotMatch(duringLevelOne, /HUNTERS INBOUND/);
 
     // Continue through expiry/clear. No emitted packet in the whole sequence may produce hunter copy.
-    for (let i = 0; i < 8; i += 1) sim.runTicks(60);
+    for (let i = 0; i < 5; i += 1) sim.runTicks(60);
     for (const packet of packets) {
       const line = wantedAlertText(packet.value, ' · CARGO THEFT', false, state);
       assert.doesNotMatch(line, /HUNTERS INBOUND/);
     }
     assert.equal(wantedAlertText(0, '', false, state).includes('clears in'), false);
+
+    // The first line rides the unseen clear. The second follows while heat is already zero.
+    assert.equal(heatLevelFor(state.player.heat), 0, 'the search fully expired in the run window');
+    assert.equal(escapes.length, 1, 'one escape announcement for one expired search');
+    assert.equal(escapes[0].unseen, true);
+    assert.equal(radio.filter((p) => p.sender === 'Maren Vell' && p.text === 'Lost them.').length, 1);
+    assert.equal(packets.filter((p) => p.reason === 'lost them').length, 1);
+    assert.ok(state.player.heatEscapeBonus, 'the fence next job pays a tenth more');
+    assert.equal(radio.some((p) => p.text === 'Come home the long way.'), false);
+    comms.tickLines();
+    assert.equal(doc.querySelector('.sf-speaker__name')?.textContent, 'Maren Vell');
+    assert.equal(doc.querySelector('.sf-speaker__line')?.textContent, 'Lost them.');
+    sim.runTicks(180);
+    advanceTime(3000);
+    comms.tickLines();
+    assert.equal(doc.querySelector('.sf-speaker__line')?.textContent, 'Come home the long way.');
+    assert.equal(radio.filter((p) => p.sender === 'Maren Vell' && p.text === 'Come home the long way.').length, 1);
+    // Each line is shown once: nothing is left queued to replay, and the radio log holds one of each.
+    for (let i = 0; i < 3; i += 1) { advanceTime(3000); comms.tickLines(); }
+    assert.equal(doc.querySelector('.sf-speaker__line')?.textContent || '', '', 'no line comes back a second time');
+    bus.emit('ui:toggleComms');
+    const log = doc.querySelector('.sf-comm-backlog__list')?.textContent || '';
+    assert.equal(log.split('Lost them.').length - 1, 1, 'the radio log holds Lost them. once');
+    assert.equal(log.split('Come home the long way.').length - 1, 1, 'the radio log holds the second line once');
   } finally {
+    comms?.destroy();
+    stage.destroy();
+    restore();
     sim.dispose();
   }
 });

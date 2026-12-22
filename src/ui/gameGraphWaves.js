@@ -11,7 +11,7 @@
 //   - The table below is generated from the real import graph (scripts/gen-game-graph-waves.mjs,
 //     `--check` fails when it drifts), so it cannot rot when a module is added.
 //   - Scheduling belongs to the title dwell runner: ONE wave in flight, at least one presented
-//     frame between waves (a nominal 4 ms debit makes the runner skip a tick), and the runner's own
+//     frame between waves (the lane sits out one tick after a wave settles), and the runner's own
 //     33 ms cool-down pauses the stream the moment a frame runs long.
 //   - Fetching never waits on frames: fetchGameGraphAhead() hints every game module (or retail chunk) at low
 //     priority from the first interactive frame, so only evaluation is sliced.
@@ -33,14 +33,16 @@ export const GAME_GRAPH_WAVES = Object.freeze([
   Object.freeze({ id: "src/combat/kernel.js", load: async () => { await import("../runtime/simWorkerChannel.js"); await import("../core/runReset.js"); await import("../data/racingLoadouts.js"); await import("../data/scenarios/47aLiveScene.js"); await import("../core/newGameStartTransition.js"); await import("../core/newGamePlus.js"); await import("../world/anvilSpillRecovery.js"); await import("../data/lanternWardHail.js"); await import("../data/landmarkMissions.js"); await import("../systems/borrowedVoice.js"); await import("../data/weakPoints.js"); await import("../data/resonanceObelisk.js"); await import("../data/vestaOreCache.js"); await import("../data/pallasHiddenCache.js"); await import("../data/scanClues.js"); await import("../systems/scanReveal.js"); await import("../story/campaign47a/embodiedDialogue.js"); await import("../data/contractClauses.js"); await import("../missions/restitutionReadout.js"); await import("../missions/rackBowl.js"); await import("../data/encounters/mega-heist.js"); await import("../data/salvageActions.js"); await import("../systems/setPieceMissionOffers.js"); await import("../data/sandboxSetPieceFollowOns.js"); await import("../missions/spineBreakWorksite.js"); await import("../combat/kernel.js"); } }),
   Object.freeze({ id: "src/systems/scanner.js", load: () => import("../systems/scanner.js") }),
   Object.freeze({ id: "src/render/illustratedStencils.js", load: async () => { await import("../core/newGameBoot.js"); await import("../runtime/committedCombatFrame.js"); await import("../runtime/requiredCombatOutcomes.js"); await import("../sim/runtime/simCommandChannel.js"); await import("../core/inputCommandSnapshot.js"); await import("../core/simLaneJournal.js"); await import("../core/blackBox.js"); await import("../render/worldFrame.js"); await import("../render/residency/planTable.js"); await import("../render/compilePresentSlice.js"); await import("../render/localLightShader.js"); await import("../render/illustratedHullLayout.js"); await import("../render/illustratedStencils.js"); } }),
-  Object.freeze({ id: "src/render/frameView.js", load: () => import("../render/frameView.js") }),
-  Object.freeze({ id: "src/render/asyncAdmission.js", load: async () => { await import("../core/simPoseTable.js"); await import("../render/focusPausePlate.js"); await import("../sim/runtime/simEventBridge.js"); await import("../core/mainToSimEventSurface.js"); await import("../systems/mobile/laneTouchSurface.js"); await import("../core/pointerRay.js"); await import("./bindings.js"); await import("../core/leanTransport.js"); await import("../core/worldActivityManager.js"); await import("../render/shaderLinkReporter.js"); await import("../render/programTable.js"); await import("../render/admissionSliceBudget.js"); await import("../render/asyncAdmission.js"); } }),
+  Object.freeze({ id: "src/render/representativeCombatActors.js", load: () => import("../render/representativeCombatActors.js") }),
+  Object.freeze({ id: "src/render/asyncAdmission.js", load: async () => { await import("../render/frameView.js"); await import("../core/simPoseTable.js"); await import("../render/focusPausePlate.js"); await import("../sim/runtime/simEventBridge.js"); await import("../core/mainToSimEventSurface.js"); await import("../systems/mobile/laneTouchSurface.js"); await import("../core/pointerRay.js"); await import("./bindings.js"); await import("../core/leanTransport.js"); await import("../core/worldActivityManager.js"); await import("../render/shaderLinkReporter.js"); await import("../render/programTable.js"); await import("../render/admissionSliceBudget.js"); await import("../render/asyncAdmission.js"); } }),
   Object.freeze({ id: "src/render/pipelineReadiness.js", load: () => import("../render/pipelineReadiness.js") }),
-  Object.freeze({ id: "src/ui/clipCaptureRuntime.js", load: async () => { await import("../core/simLaneMain.js"); await import("../save/pageSaveHost.js"); await import("../save/store/racingProfile.js"); await import("../core/loop.js"); await import("../core/screenAwake.js"); await import("../core/leaveGuard.js"); await import("../save/storageHealth.js"); await import("./clipCaptureRuntime.js"); } }),
-  Object.freeze({ id: "src/runtime/laneSystemFacades.js", load: async () => { await import("../main.js"); await import("../runtime/resolveRuntimeManifest.js"); await import("../runtime/bindRuntimeToState.js"); await import("../runtime/registryLifecycle.js"); await import("../runtime/laneSystemFacades.js"); } }),
-  Object.freeze({ id: "src/render/phaseBlinkPresentation.js", load: async () => { await import("../core/renderUpdatePhase.js"); await import("../render/brightness.js"); await import("../render/runtime/hiddenSubtreeLifecycle.js"); await import("../render/instanceLayer/sectorResidency.js"); await import("../render/runtime/shadowDepthStage.js"); await import("../render/contactShadowReceivers.js"); await import("../render/titleDwellRunner.js"); await import("../render/presentedSceneMatrices.js"); await import("../render/presentationBindMemo.js"); await import("../render/spawnReconcileGate.js"); await import("../render/flightCook.js"); await import("../render/bufferResizeDiagnostic.js"); await import("../render/racingCourseView.js"); await import("../render/decodeRunwayPick.js"); await import("../render/openingSkyPrepare.js"); await import("../render/farPlaneLife.js"); await import("../render/foundryEnvironment.js"); await import("../render/frameStats.js"); await import("../systems/aftermathWrecks.js"); await import("../render/renderEntityFrame.js"); await import("../render/presentationWorld.js"); await import("../render/presentationPublisher.js"); await import("../render/presentationQueries.js"); await import("../data/heistMission.js"); await import("../render/poseAgeRecorder.js"); await import("../render/presentPath.js"); await import("../render/openingAdmission.js"); await import("../render/collisionDebug.js"); await import("../render/diagnostics.js"); await import("../render/adaptiveQuality.js"); await import("../render/worldResolution.js"); await import("../render/gpuTimers.js"); await import("../render/glInstrumentation.js"); await import("./domInstrumentation.js"); await import("../render/forgeRegentCrown.js"); await import("../render/lawArenaDressing.js"); await import("../render/vfx/hazardArcVfx.js"); await import("../render/flightOverheadPresentation.js"); await import("../render/projectileMotionPresentation.js"); await import("../render/ordnanceMotionPresentation.js"); await import("../render/livingHullPresentation.js"); await import("../render/crucibleGhost.js"); await import("../render/phaseBlinkPresentation.js"); } }),
+  Object.freeze({ id: "src/save/storageHealth.js", load: async () => { await import("../core/simLaneMain.js"); await import("../save/pageSaveHost.js"); await import("../save/store/racingProfile.js"); await import("../core/loop.js"); await import("../core/screenAwake.js"); await import("../core/leaveGuard.js"); await import("../save/storageHealth.js"); } }),
+  Object.freeze({ id: "src/ui/clipCaptureRuntime.js", load: () => import("./clipCaptureRuntime.js") }),
+  Object.freeze({ id: "src/runtime/registryLifecycle.js", load: async () => { await import("../main.js"); await import("../runtime/resolveRuntimeManifest.js"); await import("../runtime/bindRuntimeToState.js"); await import("../runtime/registryLifecycle.js"); } }),
+  Object.freeze({ id: "src/render/frameStats.js", load: async () => { await import("../runtime/laneSystemFacades.js"); await import("../core/renderUpdatePhase.js"); await import("../render/brightness.js"); await import("../render/runtime/hiddenSubtreeLifecycle.js"); await import("../render/instanceLayer/sectorResidency.js"); await import("../render/runtime/shadowDepthStage.js"); await import("../render/contactShadowReceivers.js"); await import("../render/titleDwellRunner.js"); await import("../render/presentedSceneMatrices.js"); await import("../render/presentationBindMemo.js"); await import("../render/spawnReconcileGate.js"); await import("../render/flightCook.js"); await import("../render/bufferResizeDiagnostic.js"); await import("../render/racingCourseView.js"); await import("../render/decodeRunwayPick.js"); await import("../render/openingSkyPrepare.js"); await import("../render/farPlaneLife.js"); await import("../render/foundryEnvironment.js"); await import("../render/frameStats.js"); } }),
+  Object.freeze({ id: "src/render/phaseBlinkPresentation.js", load: async () => { await import("../systems/aftermathWrecks.js"); await import("../render/renderEntityFrame.js"); await import("../render/presentationWorld.js"); await import("../render/presentationPublisher.js"); await import("../render/presentationQueries.js"); await import("../data/heistMission.js"); await import("../render/poseAgeRecorder.js"); await import("../render/presentPath.js"); await import("../render/collisionDebug.js"); await import("../render/diagnostics.js"); await import("../render/adaptiveQuality.js"); await import("../render/worldResolution.js"); await import("../render/gpuTimers.js"); await import("../render/glInstrumentation.js"); await import("./domInstrumentation.js"); await import("../render/forgeRegentCrown.js"); await import("../render/lawArenaDressing.js"); await import("../render/vfx/hazardArcVfx.js"); await import("../render/flightOverheadPresentation.js"); await import("../render/projectileMotionPresentation.js"); await import("../render/ordnanceMotionPresentation.js"); await import("../render/livingHullPresentation.js"); await import("../render/crucibleGhost.js"); await import("../render/phaseBlinkPresentation.js"); } }),
   Object.freeze({ id: "src/render/renderer.js", load: () => import("../render/renderer.js") }),
-  Object.freeze({ id: "src/ui/chart/chartMinimap.js", load: () => import("./chart/chartMinimap.js") }),
+  Object.freeze({ id: "src/ui/floatingText.js", load: async () => { await import("./chart/chartMinimap.js"); await import("./map/mapParityBridge.js"); await import("./ionStormHud.js"); await import("./travelVectorHud.js"); await import("./targetPanel.js"); await import("./floatingText.js"); } }),
   Object.freeze({ id: "src/ui/hud.js", load: () => import("./hud.js") }),
   Object.freeze({ id: "src/ui/uiRoot.js", load: () => import("./uiRoot.js") }),
   Object.freeze({ id: "src/runtime/presentationRegistry.js", load: () => import("../runtime/presentationRegistry.js") }),
@@ -78,13 +80,12 @@ export async function fetchGameGraphAhead({ document: doc, loadSourceModules, ba
   }
 }
 
-/** What one finished wave costs the runner: a nominal slice, so the next tick is a skipped frame. */
-export const WAVE_DEBIT_MS = 4;
 export const GAME_GRAPH_LANE_ID = 'game-graph-stream';
 
 export function createGameGraphWaves({ runner = null, waves = GAME_GRAPH_WAVES, now = () => Date.now(), onSettled = null } = {}) {
   let index = 0;          // next wave to start
   let inFlight = null;    // the one wave being imported by the lane
+  let resting = false;    // a wave just settled: the lane sits out one tick, so the next never lands in the frame behind it
   let failure = null;
   let bursting = false;
   let burst = null;
@@ -113,8 +114,8 @@ export function createGameGraphWaves({ runner = null, waves = GAME_GRAPH_WAVES, 
     stats.settled++;
     if (index >= waves.length) finish();
     try { onSettled?.({ index, total: waves.length }); } catch { /* decoration */ }
-    // The debit makes the next tick a skipped one, so a wave never lands in the frame that follows it.
-    if (runner) { runner.charge(WAVE_DEBIT_MS); runner.wake(); }
+    resting = true;
+    runner?.wake();
   }
 
   const lane = {
@@ -125,6 +126,7 @@ export function createGameGraphWaves({ runner = null, waves = GAME_GRAPH_WAVES, 
     hasWork: () => !finished && !failure && !bursting && !inFlight && index < waves.length,
     step(_budgetMs, out) {
       if (!this.hasWork()) { out.done = finished || !!failure; return; }
+      if (resting) { resting = false; return; }
       const wave = waves[index++];
       if (stats.startedAt < 0) stats.startedAt = now();
       stats.started++;

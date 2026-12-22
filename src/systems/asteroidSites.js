@@ -1,5 +1,8 @@
 import { builderAdjacencyMult, builderBonusDroneSlots, builderMachineLock, builderStorageMult } from '../data/pilotWork.js';
 import { asteroidSiteReadMethods } from './asteroidSiteReadModel.js';
+import { ensureWinchHook, removeWinchHook, resetYardWinches, stepYardWinches, winchStatus } from './yardWinch.js';
+import { addSlag, initYardSlag, sayStall, stepYardSlag } from './yardSlag.js';
+import { applyYardRaidLoss } from './yardRaid.js';
 export { getAsteroidSiteFromState, findAsteroidSiteFromState, projectAsteroidSiteFromState, canInstallAsteroidSiteFromState, canPackFillAsteroidSiteFromState } from './asteroidSiteReadModel.js';
 import { readOrchardSaveSection } from '../data/anvilOrchard.js';
 import { validateCeresWorkfleetOperation, ceresWorkfleetContactRetained, CERES_WORKFLEET_REQUEST_STREAM, CERES_WORKFLEET_JOB_ID } from './ceresWorkfleet.js';
@@ -446,6 +449,25 @@ function normalizeSiteMachines(site) {
     // Stored heat rides the machine record (the thermal tick persists it there). An old save
     // predates the field and reads as cold; a corrupt one fails cold too — never NaN/negative.
     m.storedHeat = Math.max(0, finiteNumber(m.storedHeat, 0));
+    // A raid-switched-off machine rides the record until its sim-time ran out; the tick
+    // clears the key and says so. An old save predates it; a corrupt one drops it —
+    // never a written 0, which would move the sim hash.
+    if ('raidDownUntil' in m) {
+      const downUntil = Number(m.raidDownUntil);
+      if (Number.isFinite(downUntil) && downUntil > 0) m.raidDownUntil = downUntil;
+      else delete m.raidDownUntil;
+    }
+    // Slag pucks on the Smelter apron (and the sub-batch carry toward the next) ride the
+    // machine record too. An old save predates both keys and reads as an empty apron;
+    // a corrupt one drops the key — never a written 0, which would move the sim hash.
+    if ('slag' in m) {
+      const n = Math.floor(Number(m.slag));
+      if (Number.isFinite(n) && n > 0) m.slag = Math.min(10, n); else delete m.slag;
+    }
+    if ('slagCarry' in m) {
+      const n = Number(m.slagCarry);
+      if (Number.isFinite(n) && n > 0 && n < 4) m.slagCarry = n; else delete m.slagCarry;
+    }
     // The band the machine carried on its last tick rides beside stored heat: the next tick
     // derates a powered loop's cooling credit by it, so a save taken mid-fault must restore it
     // (an old/corrupt save reads nominal — full cooling, never a stuck fault).
@@ -855,6 +877,7 @@ export const asteroidSites = {
   saveSnapshotOwned: true,
 
   init(ctx) {
+    resetYardWinches(this);
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.ctx = ctx;
@@ -912,6 +935,8 @@ export const asteroidSites = {
       const result = handleFoundryProtocolAction(world, request) || handleMotionFossilAction(world, request);
       if (result) this.bus.emit('siteEvidence:result', { siteId: request.siteId, ...result });
     });
+    initYardSlag(this);
+    this.bus.on('yard:raidLost', (p) => applyYardRaidLoss(this, this.state, p || {}));
     for (const event of ['save:restoring', 'game:new', 'game:load', 'sector:exit', 'game:exitToMenu']) {
       this.bus.on(event, () => invalidateWarmHeatOffer(this.state));
     }
@@ -1068,6 +1093,7 @@ export const asteroidSites = {
       if (!this._worldRestoreActive && !staleEnter) this._repairAnchors();
     });
     this.bus.on('sector:exit', ({ sectorId } = {}) => {
+      if (sectorId === state.world?.currentSectorId) resetYardWinches(this);
       // SF-294: snapshot each anchored claim's consequence counters as the player leaves — the
       // return line on rematerialize diffs against this so it reports what actually changed
       // while they were away, never a standing inventory restated as news.
@@ -1142,6 +1168,7 @@ export const asteroidSites = {
   },
 
   newGame() {
+    resetYardWinches(this);
     this.state.sites = makeDefaultSites();
     this._ensureWorldSiteRecords();
     this._rt = new Map();
@@ -1201,6 +1228,7 @@ export const asteroidSites = {
   // Generator twin: each site clone and each manifest normalize is record-atomic, so yields sit
   // only at record and section boundaries — order and RNG consumption stay identical.
   *deserializeChunked(data) {
+    resetYardWinches(this);
     const next = makeDefaultSites();
     next.anvilOrchard = readOrchardSaveSection(data);
     const fossil = copyMotionFossilState(data?.motionFossil);
@@ -1825,7 +1853,7 @@ export const asteroidSites = {
 
     if (!site.anchored) this._anchorSite(site, ent, { reason: defId === 'sm_massline_core' ? 'core' : 'first-install' });
     else if (defId === 'sm_massline_core') {
-      this._ledger(site, 'good', 'Massline Core online. Command and power are live.');
+      this._ledger(site, 'good', 'Claim Spike online. Command and power are live.');
     }
     if (defId === 'sm_cargo_port' && (site.fleet.podsReady | 0) < 1) {
       site.fleet.podsReady = 1;
@@ -1840,14 +1868,14 @@ export const asteroidSites = {
       this._ledger(site, 'info', 'Shuttle berthed — stage a full load and the dock flies it home and back.');
     }
     if (defId === 'sm_robot_factory') {
-      this._ledger(site, 'info', 'Robot Factory online — feed it parts on the lane and it rolls out excavation robots, one a minute.');
+      this._ledger(site, 'info', 'Robot Bay online — feed it parts on the lane and it rolls out excavation robots, one a minute.');
     }
 
     this._stampStructures(site);
     this._ledger(site, 'good', `${def.name} installed at ${col},${row}.`);
-    // A Bank Plate is also an exterior body beside the rock — materialize it now when the
-    // rock is in the live sector (sector entry re-ensures it, like the defense props).
+    // Exterior hardware appears immediately on a live rock and again on sector entry.
     if (defId === 'sm_bank_plate') this._ensureBankPlate(site, machine);
+    if (defId === 'sm_winch') ensureWinchHook(this, site, machine);
     this.bus.emit('site:machineInstalled', { siteId: site.id, machineId: machine.id, defId, col, row });
     return { ok: true, reason: null, machineId: machine.id, siteId: site.id };
   },
@@ -1877,7 +1905,7 @@ export const asteroidSites = {
     // truth: no durable survey without an anchored site, no anchored site without its survey.
     this._commitClaimSurvey(site);
     const line = reason === 'core'
-      ? 'Massline Core online. This rock is yours now and will not reset.'
+      ? 'Claim Spike online. This rock is yours now and will not reset.'
       : 'Claim staked. This rock will be here when you come back.';
     this._ledger(site, 'good', line);
     this.bus.emit('site:anchored', { siteId: site.id, asteroidId: site.asteroidId, sectorId: site.sectorId, reason: reason || 'first-install' });
@@ -2202,8 +2230,9 @@ export const asteroidSites = {
 
     site.machines.splice(idx, 1);
 
-    // The exterior Bank Plate body leaves with its machine record.
+    // Exterior hardware leaves with its machine record.
     if (machine.defId === 'sm_bank_plate') this._removeBankPlateEntity(machine.id);
+    if (machine.defId === 'sm_winch') removeWinchHook(this, machine.id, site.id);
 
     // Dismantling the Shuttle Dock cancels any flight cleanly (cargo settled there,
     // body retired, record dropped) — never a sale or a hull charge after the dock is gone.
@@ -2820,6 +2849,8 @@ export const asteroidSites = {
       if (cell.machineId === 'sm_massline_core' && queuedCore) continue;
       const def = SITE_MACHINE_BY_ID.get(cell.machineId);
       if (!def) continue;
+      const lock = builderMachineLock(state, def.id);
+      if (lock) return { ok: false, reason: 'skill-locked', skill: lock, missing: {}, profile: null };
       toInstall.push({
         defId: def.id,
         def,
@@ -3191,6 +3222,9 @@ export const asteroidSites = {
           const m = src.machines.find((x) => x.id === mid);
           const def = m && SITE_MACHINE_BY_ID.get(m.defId);
           if (!def) continue;
+          // A raid-switched-off machine neither generates surplus for export nor
+          // eats into it (strict >: equality is back on, as in the power pass).
+          if (Number(m.raidDownUntil) > (state.simTime || 0)) continue;
           const cap = machineCapability(def, srcRt.geo[m.id], m.mode);
           gen += cap.powerGen;
           draw += cap.powerDraw * (1 - (empMods.powerDrawDiscount || 0));
@@ -3325,6 +3359,11 @@ export const asteroidSites = {
     return true;
   },
 
+  // Reel once per physics tick, including between the 2 Hz site calendar updates.
+  drainTick(dt, state) {
+    stepYardWinches(this, state, dt);
+  },
+
   update(dt, state) {
     if (!Number.isFinite(dt) || dt <= 0 || state.timeScale === 0) return;
     const world = this._registry?.get('world');
@@ -3333,6 +3372,8 @@ export const asteroidSites = {
     this._captureWorldSitePayloads();
     if (this._worldSyncWanted) this._syncWorldSites();
     reconcileWorldSiteResidency(state, this.ctx && this.ctx.helpers);
+    stepYardWinches(this, state, dt);
+    stepYardSlag(this, state, dt);
     this._accum += dt;
     if (this._accum < SITE_BALANCE.tickS) return;
     const step = SITE_BALANCE.tickS;
@@ -3444,11 +3485,11 @@ export const asteroidSites = {
       if (site && site.anchored && site.sectorId === sectorId && Array.isArray(site.defenses)) {
         for (const def of site.defenses) this._ensureDefenseProp(site, def);
       }
-      // Bank Plates are real exterior bodies, not dressing: re-ensure (or re-aim) each
-      // installed plate beside its rock on every entry to its sector.
+      // Restore the collidable exterior hardware beside each rock on sector entry.
       if (site && site.anchored && site.sectorId === sectorId && Array.isArray(site.machines)) {
         for (const m of site.machines) {
           if (m.defId === 'sm_bank_plate') this._ensureBankPlate(site, m);
+          if (m.defId === 'sm_winch') ensureWinchHook(this, site, m);
         }
       }
       yield;
@@ -3522,6 +3563,7 @@ export const asteroidSites = {
       powerCompByMachine: rt.powerCompByMachine,
       empireDoctrines: empire.doctrines,
       weather,
+      simTime: state.simTime || 0,
     });
 
     // --- Power: per component, gen vs demand → one legible ratio (brief §2). ---
@@ -3552,6 +3594,10 @@ export const asteroidSites = {
         const m = site.machines.find((x) => x.id === mid);
         const def = m && SITE_MACHINE_BY_ID.get(m.defId);
         if (!def) continue;
+        // A raid-switched-off machine neither draws nor generates until its
+        // sim-time runs out (strict >: equality is back on, as in the
+        // production-loop gate below).
+        if (Number(m.raidDownUntil) > (state.simTime || 0)) continue;
         const cap = machineCapability(def, rt.geo[m.id], m.mode);
         const drawMult = preSynergies.machineModifiers[m.id]?.powerDrawMult ?? 1;
         gen += cap.powerGen;
@@ -3601,6 +3647,7 @@ export const asteroidSites = {
       powerCompByMachine: rt.powerCompByMachine,
       empireDoctrines: empire.doctrines,
       weather,
+      simTime: state.simTime || 0,
     });
     rt.synergies = synergies;
     // Good neighbours: every rock of another trade on a line with this one lifts what its
@@ -3626,7 +3673,10 @@ export const asteroidSites = {
     const thermalIn = site.machines.map((m) => {
       const def = SITE_MACHINE_BY_ID.get(m.defId);
       const powerKey = rt.powerCompByMachine[m.id];
-      const baseRatio = powerKey != null ? (rt.compRatio[powerKey] ?? 0) : (def && def.power > 0 ? 1 : 0);
+      // Switched off by a lost raid: no served power, so no heat made or shed
+      // on its account this tick (same strict-> expiry as the power pass).
+      const raided = Number(m.raidDownUntil) > (state.simTime || 0);
+      const baseRatio = raided ? 0 : (powerKey != null ? (rt.compRatio[powerKey] ?? 0) : (def && def.power > 0 ? 1 : 0));
       return {
         id: m.id, defId: m.defId, profile: rt.geo[m.id], powerRatio: baseRatio,
         mode: m.mode, storedHeat: Number(m.storedHeat) || 0,
@@ -3665,10 +3715,15 @@ export const asteroidSites = {
     }
 
     // --- Lane throughput budgets: shared per network, spent as machines move goods. ---
+    // A raid-switched-off port adds no handling bonus to its network: the feed
+    // below serves it nothing (strict >: equality is back on). Only ports are
+    // asked for their ratio by laneThroughput, so non-port rows are unaffected.
+    const raidedMachineIds = new Set(
+      site.machines.filter((m) => Number(m.raidDownUntil) > (state.simTime || 0)).map((m) => m.id));
     const laneBudget = {};
     for (const comp of rt.laneComps) {
       laneBudget[comp.key] = laneThroughput(comp, (mid) => rt.machineDefs.get(mid), SITE_BALANCE,
-        (mid) => rt.compRatio[rt.powerCompByMachine[mid]] || 0) * dtMin;
+        (mid) => (raidedMachineIds.has(mid) ? 0 : (rt.compRatio[rt.powerCompByMachine[mid]] || 0))) * dtMin;
     }
 
     // Rotate deterministic priority so a saturated lane cannot permanently starve machines
@@ -3701,6 +3756,21 @@ export const asteroidSites = {
       const capacity = laneKey != null ? rt.capacity[laneKey] : 0;
       const roomFor = () => (store ? Math.max(0, capacity - storeTotal(store)) : 0);
       const status = { state: 'idle', limit: null, ratePerMin: {}, powerRatio: round3(powerRatio) };
+      // A lost raid switched this machine off (applyYardRaidLoss): it does no work
+      // until the sim-time runs out, then the key clears and the ledger says it is
+      // back. The machine record itself is never touched beyond that key.
+      if (Number(m.raidDownUntil) > (state.simTime || 0)) {
+        status.state = 'raided';
+        status.limit = 'raid';
+        // Served power is zero while switched off, whatever its net carries:
+        // every status reader (supply matrix, harmonic stress) sees it dark.
+        status.powerRatio = 0;
+        rt.status[m.id] = status;
+        continue;
+      } else if ('raidDownUntil' in m) {
+        delete m.raidDownUntil;
+        this._ledger(site, 'info', `${def.name}'s back on.`);
+      }
 
       const synMod = synergies.machineModifiers[m.id];
       if (def.id === 'sm_extractor' || def.id === 'sm_gas_tap') {
@@ -3743,7 +3813,8 @@ export const asteroidSites = {
           if (def.id === 'sm_gas_tap' && cap.powerGen > 0) status.genMW = round3(cap.powerGen);
         }
       } else if (def.id === 'sm_refinery') {
-        if (!store) { status.state = 'no-network'; status.limit = 'lane'; }
+        if ((Number(m.slag) || 0) >= 10) { status.state = 'stalled'; status.limit = 'slag'; sayStall(this, site, m); }
+        else if (!store) { status.state = 'no-network'; status.limit = 'lane'; }
         else {
           const speed = processSpeedParts(machineCapability(def, rt.geo[m.id], m.mode));
           const res = stepContinuousRecipe({
@@ -3762,6 +3833,7 @@ export const asteroidSites = {
               this._emitProductionReceipt(site, m, { outputId: outId, qty: res.produced[outId], recipeId: m.mode });
             }
           }
+          addSlag(this, site, m, Object.values(res.produced || {}).reduce((sum, qty) => sum + (Number(qty) || 0), 0));
           laneBudget[laneKey] = Math.max(0, laneBudget[laneKey] - res.moved);
           status.state = res.status;
           status.limit = res.limit;
@@ -3903,7 +3975,7 @@ export const asteroidSites = {
             status.limit = 'drone-capacity';
             if ((Number(state.simTime) || 0) - (Number(m.capWarnT) || -1e9) > 120) {
               m.capWarnT = Number(state.simTime) || 0;
-              this._ledger(site, 'warn', `Robot Factory idle — drone capacity full (${slotsUsed}/${droneCap}); excavation robots share the site drone slots.`);
+              this._ledger(site, 'warn', `Robot Bay idle — drone capacity full (${slotsUsed}/${droneCap}); excavation robots share the site drone slots.`);
             }
           }
           const speed = processSpeedParts(machineCapability(def, rt.geo[m.id], m.mode));
@@ -3994,6 +4066,8 @@ export const asteroidSites = {
           }
           status.ratePerMin.bite = round3(clamp01(powerRatio) * 60 / SITE_BALANCE.autoDrillBiteS);
         }
+      } else if (def.id === 'sm_winch') {
+        winchStatus(this, site, powerRatio, status);
       } else if (def.id === 'sm_relay' || def.id === 'sm_cryo_condenser' || def.id === 'sm_seismic_brace'
         || def.id === 'sm_capacitor_bank' || def.id === 'sm_mass_driver' || def.id === 'sm_harmonic_resonator'
         || def.id === 'sm_radiator_mast' || def.id === 'sm_coolant_loop' || def.id === 'sm_battery_bank') {
@@ -4363,6 +4437,10 @@ export const asteroidSites = {
     const rt = this._rt && this._rt.get(site.id);
     const relayUp = !!(rt && site.machines.some((m) => {
       if (m.defId !== 'sm_relay') return false;
+      // Switched off by a lost raid: no tighter turnaround until expiry
+      // (strict >: equality is back on). Checked before the status row so the
+      // no-row fallback below can never read a dark relay as live.
+      if (Number(m.raidDownUntil) > (state.simTime || 0)) return false;
       const st = rt.status && rt.status[m.id];
       if (st) return st.state === 'running';
       const pk = rt.powerCompByMachine ? rt.powerCompByMachine[m.id] : null;
@@ -4828,6 +4906,19 @@ export const asteroidSites = {
         this._ledger(site, 'warn', wornOut
           ? `${robot.callsign || 'Excavation robot'} wore out — the factory will rebuild it (build cost applies again).`
           : `${robot.callsign || 'Excavation robot'} lost — the factory will build its replacement.`);
+        continue;
+      }
+      // A raid-switched-off Robot Bay holds its fleet: bodies already aloft stop
+      // where they hang (no digging, no flying) until the shutdown runs out —
+      // the same idle hold as a full stock or a missing rock below. Death and
+      // wear-out above still land first, cargo and all.
+      if (Number(factory.raidDownUntil) > (state.simTime || 0)) {
+        robot.phase = 'idle';
+        if (ent) {
+          if (!ent.vel) ent.vel = { x: 0, z: 0 };
+          ent.vel.x = 0; ent.vel.z = 0;
+          if (ent.data) ent.data.digging = false;
+        }
         continue;
       }
       if (!ent) ent = this._ensureRobotBody(site, robot, state, rockEnt);

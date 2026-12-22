@@ -39,6 +39,11 @@ export const CANONICAL_PORTRAITS = Object.freeze({
   rets: 'portrait_rets.jpg',
   painter: 'portrait_painter.jpg',
   nessa_venn: 'portrait_nessa_venn.jpg',
+  kael: 'portrait_kael.jpg',
+  helios_dockmaster: 'portrait_helios_dockmaster.jpg',
+  maren_vell: 'portrait_maren_vell.jpg',
+  kiln: 'portrait_kiln.jpg',
+  static: 'portrait_static.jpg',
 });
 
 /** Catalog of planned portraits whose files are awaiting delivery. */

@@ -15,7 +15,90 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import * as partsLibrary from '../src/render/partsLibrary.js';
-import { getLoadSession } from '../src/core/loadSession.js';
+import { ensureLoadSession, getLoadSession } from '../src/core/loadSession.js';
+import { render } from '../src/render/renderer.js';
+import { openingResourceRosterFor } from '../src/render/openingAdmission.js';
+import {
+  createOpeningSubmissionPlan, createOpeningSubmissionReceipt, stampOpeningSubmissionPackage,
+} from '../src/render/openingSubmissionPlan.js';
+
+// A changed promised attachment holds the frame and rebuilds; it never ends the launch.
+// A same-format target reallocation (resize, fullscreen) and a spawn after planning
+// are not changes to what the plan promised, so they draw.
+const HOLDS = new Set(['occupant', 'target format', 'mount']);
+for (const change of ['occupant', 'target format', 'target resize', 'mount', 'new root', 'unchanged']) {
+  test(`Swarm first submit checks the planned attachment (${change}) before granting control`, async () => {
+    const scene = new THREE.Scene();
+    const actor = { id: 4, type: 'ship', alive: true, occupantGeneration: 1 };
+    const root = new THREE.Group();
+    stampOpeningSubmissionPackage(root, { producer: 'hull', id: actor.id });
+    root.userData.presentationEntityId = actor.id;
+    root.userData.presentationOccupantGeneration = actor.occupantGeneration;
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    root.add(leaf);
+    scene.add(root);
+    const state = { mode: 'flight', run: { kind: 'survival', ruleset: 'swarm' },
+      render: {}, entities: new Map([[actor.id, actor]]) };
+    const renderer = { info: { programs: [{ cacheKey: 'resident' }], memory: {}, render: { calls: 0 } },
+      properties: { get: () => ({ currentProgram: { cacheKey: 'resident' } }) } };
+    let drawn = 0;
+    const owner = Object.assign(Object.create(render), {
+      renderer, scene, state, _meshes: new Map([[actor.id, root]]),
+      _renderGraph: { sceneTarget: {}, openingProgramMaterials: () => [] },
+      cam: { obj: new THREE.PerspectiveCamera() }, _dynamicBuffers: { arm: () => null },
+      _renderPostRoute() { drawn++; return true; },
+    });
+    const session = ensureLoadSession(owner, state);
+    const roster = openingResourceRosterFor(owner, state, scene);
+    const steps = roster.refreshSteps();
+    let step;
+    do { step = steps.next(); } while (!step.done);
+    const plan = createOpeningSubmissionPlan({ scene, frame: step.value, candidates: [{ root, role: 'player' }] });
+    session.picture.plan = plan;
+    session.picture.receipt = createOpeningSubmissionReceipt(renderer, plan);
+    session.picture.firstDrawSubmittedAt = 123; // retained Again still owes its own submission
+    const id = 'leaf:' + plan.drawLeaves[0].id;
+    const requirement = session.beginRequirement({
+      generation: null, arrival: null, contextEpoch: null, units: [{ id }],
+    });
+    requirement.completeUnit(id, { contextEpoch: null });
+    requirement.markAttached({ contextEpoch: null });
+    requirement.noteGpuReceipt({ contextEpoch: null });
+    if (change === 'occupant') {
+      actor.occupantGeneration++;
+      root.userData.presentationOccupantGeneration = actor.occupantGeneration;
+    }
+    if (change === 'target format') owner._renderGraph.sceneTarget = { texture: { format: 1023 } };
+    if (change === 'target resize') owner._renderGraph.sceneTarget = {};
+    if (change === 'mount') {
+      leaf.material = leaf.material.clone();
+      // The live renderer rebuilds through its roster: only the changed binding re-records.
+      state.render.captureOpeningSubmissionPlanSteps = function* () {
+        const frame = yield* openingResourceRosterFor(owner, state, scene).refreshSteps();
+        const next = createOpeningSubmissionPlan({ scene, frame, candidates: [{ root, role: 'player' }] });
+        session.picture.plan = next;
+        return next;
+      };
+    }
+    if (change === 'new root') scene.add(new THREE.Mesh());
+    const holds = HOLDS.has(change);
+    assert.equal(owner.drawPreparedFrame(), !holds);
+    assert.equal(drawn, holds ? 0 : 1);
+    assert.notEqual(requirement.verdict().kind, 'retry', 'a changed attachment never ends the launch');
+    if (holds) {
+      assert.equal(session.picture.preSubmitValidation.reason, 'stale-opening-attachment');
+      assert.equal(requirement.submittedKey(), null, 'the old receipt cannot release control');
+    }
+    if (change === 'mount') {
+      const oldPlan = plan;
+      await session.opening.staleRecapture;
+      assert.ok(session.picture.plan !== oldPlan, 'the rebuilt plan replaces the stale one');
+      assert.equal(owner.drawPreparedFrame(), true, 'the rebuilt receipt draws the changed mount');
+      assert.equal(drawn, 1);
+      assert.notEqual(requirement.submittedKey(), null);
+    }
+  });
+}
 
 function beltArrivalRuntimeState({ mode = 'loading', composedCamera = true } = {}) {
   const player = { id: 'player', team: 0, alive: true, pos: { x: 0, z: 0 } };

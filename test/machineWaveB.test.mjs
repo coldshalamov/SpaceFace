@@ -408,7 +408,10 @@ test('machineSites, evidence, and setpieces round-trip through serialization', (
   assert.equal(ae2.revelation, ae.revelation);
 });
 
-// ── AE-296: unique module grants land through ships.grantModule, once per save ──────
+// ── AE-296: declared relic grants land in the ledger, once per save ──────
+// Relics are not modules: the four declared ids go to
+// state.world.alienEcology.uniqueGrants with no slot, and ships.grantModule is
+// never called for them. Ownership reads the ledger and counts relic:fitted.
 test('declared unique grants fire at their authored beats and never refire', () => {
   assert.equal(ALIEN_UNIQUE_GRANTS.length, 4, 'all four salvageOnly uniques are declared');
   for (const g of ALIEN_UNIQUE_GRANTS) {
@@ -416,32 +419,44 @@ test('declared unique grants fire at their authored beats and never refire', () 
     assert.ok(def, `${g.id} exists in the module catalog`);
     assert.equal(def.unique, true, `${g.id} stays unique-flagged`);
   }
+  const fitted = (log, relicId) => log.filter((e) => e.type === 'relic:fitted' && e.p.relicId === relicId);
 
   // The dead shepherd yields the lattice coupler on first observation.
   const state = makeState('sector_charon_expanse');
+  const emitLog = [];
   const granted = [];
-  const world = makeWorld(state, [], granted);
+  const world = makeWorld(state, emitLog, granted);
   materializeMachineLayer(world, { id: 'sector_charon_expanse' }, world.active);
   const site = MACHINE_SITES.charon_broken_shepherd;
   makePlayer(state, site.center.x, site.center.z);
   tickMachineLayer(world, 0.1);
-  assert.ok(granted.includes('mod_lattice_coupler_s'), 'broken shepherd grants the coupler');
   const ae = ensureAlienEcologyState(state);
-  assert.ok(ae.uniqueGrants.mod_lattice_coupler_s != null, 'once-flag recorded');
+  assert.ok(ae.uniqueGrants.mod_lattice_coupler_s != null,
+    'relics go to the ledger, never to module inventory');
+  assert.equal(fitted(emitLog, 'mod_lattice_coupler_s').length, 1,
+    'broken shepherd fits the coupler relic exactly once');
+  assert.equal(granted.includes('mod_lattice_coupler_s'), false,
+    'ships.grantModule is no longer called for relic ids');
 
   // A severed relay yields the resonant massline coil — once.
   handleAlienEcologyEvent(world, 'alienEcology:relaySevered', { siteId: 'cinder_nursery' });
   handleAlienEcologyEvent(world, 'alienEcology:relaySevered', { siteId: 'cinder_nursery' });
-  assert.equal(granted.filter((id) => id === 'mod_resonant_massline_m').length, 1,
+  assert.ok(ae.uniqueGrants.mod_resonant_massline_m != null, 'relay grant recorded in the ledger');
+  assert.equal(fitted(emitLog, 'mod_resonant_massline_m').length, 1,
     'relay sever grants the coil exactly once');
+  assert.equal(granted.includes('mod_resonant_massline_m'), false,
+    'relics go to the ledger, never to module inventory');
 
   // The grants survive a save round-trip — re-severing on a loaded save does not refire.
   const saved = serializeAlienEcologyState(state);
   const fresh = makeState('sector_charon_expanse');
   deserializeAlienEcologyState(fresh, JSON.parse(JSON.stringify(saved)));
+  const emitLog2 = [];
   const granted2 = [];
-  const world2 = makeWorld(fresh, [], granted2);
+  const world2 = makeWorld(fresh, emitLog2, granted2);
   handleAlienEcologyEvent(world2, 'alienEcology:relaySevered', { siteId: 'cinder_nursery' });
+  assert.equal(fitted(emitLog2, 'mod_resonant_massline_m').length, 0,
+    'loaded ledger suppresses regrant');
   assert.equal(granted2.length, 0, 'loaded once-flags suppress regrant');
 });
 

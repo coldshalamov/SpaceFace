@@ -196,9 +196,6 @@ export function swarmWeaponDisplayName(state, w) {
 export function swarmModFireRateScale(state) {
   return swarmPlayerMods(state).rofMult * (hummingbirdActive(state) ? PILOT_HUMMINGBIRD_MULT : 1);
 }
-export function swarmModHeatScale(state) {
-  return swarmPlayerMods(state).heatMult;
-}
 export function swarmReelRateScale(state) {
   return swarmPlayerMods(state).reelRateMult;
 }

@@ -10,7 +10,6 @@ import { readFileSync } from 'node:fs';
 import {
   mountSwarmTeaching,
   resetSwarmTeachingSession,
-  buildSwarmRoundCard,
   liveTeachingVerb,
   repeatsLiveTeachingVerb,
 } from '../src/ui/swarmTeaching.js';
@@ -186,10 +185,14 @@ function withRoundOne(run) {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+// The round-one Rope card shape the lane carries (the lesson pin and an Adventure first-use
+// card share the mechanic token; this exercises the lane's one-instruction rule directly).
+const ROUND_ONE_CARD = Object.freeze({ id: 'swarm:round:1', mechanic: 'rope', kicker: 'F · Rope',
+  line: 'F — swing.', sticky: true });
+
 test('round 1 seats one verb card and an announce line repeating its verb is retracted', async () => {
   await withRoundOne(async ({ lane, bus, state }) => {
-    const card = buildSwarmRoundCard(state, 1);
-    assert.ok(card, 'round 1 has a verb card');
+    const card = ROUND_ONE_CARD;
     lane.offer({ ...card, repeat: true });
     assert.equal(lane.visibleId(), card.id);
     assert.deepEqual(lane.liveIds(), [card.id], 'one card, nothing queued behind it');
@@ -228,7 +231,7 @@ test('round 1 seats one verb card and an announce line repeating its verb is ret
     assert.ok(!cleared.includes('plain'), 'an unrelated line is never dropped');
     assert.ok(!cleared.includes('danger'), 'a danger line is never dropped');
     assert.ok(expected.length >= 1, 'at least one line names the live verb: ' + verb);
-    assert.match(verb, /telekinesis/i, 'round 1 teaches Telekinesis');
+    assert.equal(verb, 'rope', 'round 1 teaches the Rope');
     assert.ok(realIds.length >= 1, 'the real round-1 course supplies lines');
     for (const id of realIds) assert.ok(cleared.includes(id), 'the real round-1 line ' + id + ' is retracted while its card is up');
     assert.deepEqual(cancelled.slice().sort(), expected.slice().sort(), 'the arbiter is told to cancel every retracted line');
@@ -263,7 +266,7 @@ test('a retracted Swarm instruction leaves the worker voice queue so later lines
 
 test('the live verb leaves with its card, and unrelated lines are never dropped', () => {
   withRoundOne(({ lane, state }) => {
-    const card = buildSwarmRoundCard(state, 1);
+    const card = ROUND_ONE_CARD;
     lane.offer({ ...card, repeat: true });
     assert.notEqual(liveTeachingVerb(), '');
     assert.equal(liveTeachVerb.mechanic, card.mechanic, 'the power rail sees the live verb');
@@ -324,18 +327,17 @@ test('TOO FAR: an asked denial keeps its words for the full pill; a passive one 
 
 test('the real round 1-4 lines name their verbs to the one-instruction rule', () => {
   withRoundOne(({ lane, state }) => {
-    const card = buildSwarmRoundCard(state, 1);
+    const card = ROUND_ONE_CARD;
     lane.offer({ ...card, id: 'p-lock', mechanic: 'lock', repeat: true });
     for (const t of ['Tab to lead', 'Tab a Lancer']) assert.equal(repeatsLiveTeachingVerb(t), true, t);
     const r5 = swarmCastFor(5, FOUNDRY_ARENA_ID);
     const q5 = r5 && r5.question;
-    assert.match(q5 || '', /^Tab the staged Dart/, 'round 5 question read from the real cast');
+    assert.match(q5 || '', /throw a Dart/, 'round 5 question read from the real cast');
     assert.equal(repeatsLiveTeachingVerb(q5), false, 'a lock card never retires the Round 5 Dart instruction');
     lane.used('lock');
-    lane.offer({ ...card, id: 'p-tk', mechanic: 'telekinesis', repeat: true });
-    for (const t of ['One gate. Box and throw.', 'Ten Wasps through one gate. Box them and throw them into each other.']) {
-      assert.equal(repeatsLiveTeachingVerb(t), true, t);
-    }
-    lane.used('telekinesis');
+    lane.offer({ ...card, id: 'p-rope', mechanic: 'rope', repeat: true });
+    const r1 = swarmCourseFor(1, FOUNDRY_ARENA_ID);
+    for (const t of [r1.twist, r1.question]) assert.equal(repeatsLiveTeachingVerb(t), true, t);
+    lane.used('rope');
   });
 });

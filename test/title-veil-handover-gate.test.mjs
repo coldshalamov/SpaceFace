@@ -90,10 +90,11 @@ test('items the runner hands over on Play become hard gates through the sink', a
   } finally { setTitleHandOverSink(null); freshGates(); }
 });
 
-test('Foundry issues bounded pairs of screen and linear links before the hard gate opens', async () => {
+test('Foundry issues every chunk once on the flight scene target, up to eight in flight, before the hard gate opens', async () => {
   const { render } = await import('../src/render/renderer.js');
   const entry = {};
   let target = entry;
+  const flightTarget = { isWebGLRenderTarget: true };
   const issued = [], polls = [];
   const set = { root: { parent: {}, children: Array.from({ length: 5 }, (_, id) => ({ id })) } };
   const canvas = new EventTarget();
@@ -117,17 +118,15 @@ test('Foundry issues bounded pairs of screen and linear links before the hard ga
     },
   };
   renderer.compile.collectsPrograms = true;
-  const owner = { renderer, cam: { obj: {} }, scene: {}, _foundrySet: set };
+  const owner = { renderer, cam: { obj: {} }, scene: {}, _foundrySet: set, _renderGraph: { sceneTarget: flightTarget } };
   const launch = {};
   await registerHardAdmissionGate(launch, 'foundry-hall',
     render._admitFoundryHallForFlight.call(owner, set), { fatal: true });
-  assert.equal(polls[0].issued, 8, 'four pairs reach the driver before waiting on the first link');
+  assert.equal(polls[0].issued, 5, 'all five chunks reach the driver before the first link is polled');
   assert.ok(polls.every(poll => poll.target === entry), 'the frame owns its target throughout link polling');
-  assert.deepEqual(issued.map(row => row.id), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
-  const scratch = issued[1].target;
-  assert.ok(scratch?.isWebGLRenderTarget);
-  for (const [i, row] of issued.entries()) {
-    assert.equal(row.target, i % 2 ? scratch : null);
+  assert.deepEqual(issued.map(row => row.id), [0, 1, 2, 3, 4]);
+  for (const row of issued) {
+    assert.equal(row.target, flightTarget);
     assert.equal(row.checks, 2, 'all links finished before the gate resolved');
   }
   assert.equal(target, entry);
@@ -146,12 +145,12 @@ test('a Foundry compiler borrowing the target stays serial and stops when the ha
       const borrowed = target;
       await Promise.resolve();
       issued.push({ id: chunk.id, held: borrowed === target });
-      if (issued.length === 3) set.root.parent = null;
+      if (issued.length === 1) set.root.parent = null;
     },
   };
   const owner = { renderer, cam: { obj: {} }, scene: {}, _foundrySet: set };
   await render._admitFoundryHallForFlight.call(owner, set);
-  assert.deepEqual(issued, [{ id: 1, held: true }, { id: 1, held: true }, { id: 2, held: true }]);
+  assert.deepEqual(issued, [{ id: 1, held: true }]);
   assert.equal(target, entry);
   set.root.parent = {};
   renderer.compileAsync = async () => { owner._contextLost = true; };
@@ -159,9 +158,11 @@ test('a Foundry compiler borrowing the target stays serial and stops when the ha
   assert.equal(target, entry);
 });
 
-test('the real presenter and renderer are wired to the gate', () => {
-  const presenter = readFileSync(new URL('../src/ui/loadingPresenter.js', import.meta.url), 'utf8');
-  assert.match(presenter, /readHardPending: \(\) => \{[\s\S]*?pendingHardAdmissions/);
+test('the real publication path and renderer are wired to the gate', () => {
+  const readiness = readFileSync(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
+  // LOAD-16 moved the wait from the presenter's reveal poll to the publication authority:
+  // it awaits every fatal gate (foundry-hall included) before the picture is published ready.
+  assert.match(readiness, /await waitForFatalHardAdmissionGates\(render, generation\);[\s\S]*?picture\.ready = true/);
   const renderer = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const foundry = readFileSync(new URL('../src/render/rendererFoundrySet.js', import.meta.url), 'utf8');
   assert.match(foundry, /registerHardAdmissionGate\(this\.state\.render, 'foundry-hall', this\._admitFoundryHallForFlight\(set\), \{[\s\S]*?fatal: true/);

@@ -32,10 +32,10 @@ export const KESTREL_MAIN_PLUME_RECIPE = deepFreeze({
       },
       "blend": "additive",
       "softEdge": 0.14,
-      "intensity": 6.85,
+      "intensity": 8.4,
       "opacity": 0.78,
-      "colorHex": "#94deff",
-      "widthScale": 0.42,
+      "colorHex": "#d4f3ff",
+      "widthScale": 0.34,
       "lengthScale": 0.49,
       "scrollSpeed": 3.2
     },
@@ -54,7 +54,7 @@ export const KESTREL_MAIN_PLUME_RECIPE = deepFreeze({
       "softEdge": 0.26,
       "intensity": 4.45,
       "opacity": 0.56,
-      "colorHex": "#399ff3",
+      "colorHex": "#2a7de0",
       "widthScale": 0.95,
       "lengthScale": 0.98,
       "scrollSpeed": 2.6

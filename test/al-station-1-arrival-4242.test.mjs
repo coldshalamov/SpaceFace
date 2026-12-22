@@ -546,3 +546,36 @@ test('actual berth renderer draws three props and the player hull at frozen sim 
   }
 });
 
+test('first Helios dock: Wex the clerk files the Tessera before the barkeep greets her', () => {
+  const clerk = fixture();
+  clerk.onboarding = { active: true, finished: false, beatDoneAt: { dock: 12 } };
+  clerk.story = { beatIndex: 0 };
+  clerk.missions = { ...(clerk.missions || {}), active: [{ id: 'm47a', status: 'active', storyTag: 'campaign47a:b0:recovery' }] };
+  const first = buildStationArrivalGreeting(clerk, 'station_helios');
+  assert.equal(first.speakerName, 'Wex');
+  assert.equal(first.text, 'Tessera. Bay 7. Filed before you got here.');
+  assert.equal(first.firstClerk, true);
+
+  clerk.onboarding.beatDoneAt.ticket = 30;
+  const afterTicket = buildStationArrivalGreeting(clerk, 'station_helios');
+  assert.equal(afterTicket.speakerName, barkeep(clerk).name);
+  const arrivalLines = ['New face. Same fees.', "You again. Your tab's where you left it.", "Your usual berth's clear. Nobody touched it.", "Your paperwork's thin. So's my patience."];
+  assert.ok(arrivalLines.some((line) => afterTicket.text.endsWith(line)), `clerk-toned arrival line: ${afterTicket.text}`);
+
+  const ordinary = buildStationArrivalGreeting(fixture(), 'station_helios');
+  assert.equal(ordinary.speakerName, 'Koda Craine');
+  for (const greeting of [first, afterTicket, ordinary]) {
+    assert.ok(!greeting.text.includes('Welcome'), greeting.text);
+    assert.ok(!greeting.text.includes('Good to see'), greeting.text);
+  }
+
+  delete clerk.onboarding.beatDoneAt.ticket;
+  const h = harness({ state: clerk });
+  const cues = [];
+  h.bus.on('audio:cue', (payload) => cues.push(payload));
+  h.presenter.show(); h.timers.step(4000);
+  assert.equal(h.receipts.length, 1);
+  assert.equal(h.receipts[0][2], 'Bay 7');
+  assert.deepEqual(cues.filter((cue) => cue.id === 'sfx_feat_stamp'), [{ id: 'sfx_feat_stamp', gain: 0.35, rate: 1 }]);
+  h.presenter.dispose();
+});

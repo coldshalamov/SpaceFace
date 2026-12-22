@@ -11,6 +11,7 @@
 
 import { zonesForSector } from './sectorZones.js';
 import { ensureAlienEcologyState } from './alienEcologyState.js';
+import { relicById, grantRelic } from './relics.js';
 
 // ── Contamination model (doc 01) ────────────────────────────────────────────────────────────
 // C = clamp(G + L + T + E, 0, 1)
@@ -1168,12 +1169,14 @@ export function evidenceById(id) {
   return EVIDENCE_TABLE[id] || null;
 }
 
-// ── Phase 26/31 — unique module grants ───────────────────────────────────────────────────
-// Where each salvageOnly alien-ecology module is actually earned. The depth-program loot
-// audit unions these ids into its unique-reservation set: unique:true equipment with no
-// declared acquisition route fails the audit. `via` keys map to real beats in
+// ── Phase 26/31 — unique relic grants ────────────────────────────────────────────────────
+// These four are relics, not modules: granted to the ledger with no slot
+// (src/data/relics.js, state.world.alienEcology.uniqueGrants). Where each one is
+// actually earned — the depth-program loot audit unions these ids into its
+// unique-reservation set, so the four module rows stay in src/data/modules.js for
+// old saves that hold them in inventory. `via` keys map to real beats in
 // src/systems/{alienEcology,precursorMachines}.js. grantAlienUnique (below) is the
-// runtime seam that turns a beat into a once-per-save grant through ships.grantModule.
+// runtime seam that turns a beat into a once-per-save relic grant.
 export const ALIEN_UNIQUE_GRANTS = Object.freeze([
   Object.freeze({ id: 'mod_lattice_coupler_s', kind: 'module',
     via: 'machine_site_seen', siteId: 'charon_broken_shepherd',
@@ -1195,12 +1198,14 @@ export function alienUniqueGrantById(id) {
 }
 
 /**
- * Issue a declared unique module to the player through the real ships seam — once per
- * save (ae.uniqueGrants is the once-flag ledger). Returns true when the grant landed.
+ * Issue a declared unique grant to the player — once per save (ae.uniqueGrants is
+ * the ledger). Relic ids go straight to the relic ledger with no slot; any later
+ * non-relic unique still lands through the ships seam. Returns true when it landed.
  */
 export function grantAlienUnique(world, defId, viaKey) {
   const state = world && world.state;
   if (!state) return false;
+  if (relicById(defId)) return grantRelic(state, world.bus, defId, viaKey);
   const ae = ensureAlienEcologyState(state);
   if (!ae.uniqueGrants) ae.uniqueGrants = {};
   // The ledger stores simTime; a grant at t=0 is still a grant — check presence, not truth.

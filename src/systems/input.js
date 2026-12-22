@@ -1895,6 +1895,10 @@ export const input = {
       committedInput.moveX = 0;
       committedInput.moveZ = 0;
       committedInput.turnIntent = 0;
+      // Break-roll fields are present only while live (like viewAimHeld): clearing drops them.
+      delete committedInput.breakStickX;
+      delete committedInput.breakLeft;
+      delete committedInput.breakRight;
       committedInput.fire = false;
       if (committedInput.viewAimHeld) delete committedInput.viewAimHeld;
       committedInput.tetherPointer = null;
@@ -2349,6 +2353,7 @@ export const input = {
       if (inp.pointerScreen) inp.pointerScreen.active = false;
       // No flight input while docked/modal: zero thrust/turn/fire but keep aim so the reticle rests.
       inp.moveX = 0; inp.moveZ = 0; inp.turnIntent = 0;
+      delete inp.breakStickX; delete inp.breakLeft; delete inp.breakRight;
       inp.fire = false; inp.boost = false; inp.brake = false; inp.fireGroup = null;
       acts.brake = false; acts.cruise = false;
       acts.reelDelta = 0; acts.chargeThrow = false; acts.chargeDetonate = false; acts.scanPulse = false; acts.autopursuit = false;
@@ -2521,9 +2526,21 @@ export const input = {
     let gpBrake = false;
     let gpCountermeasure = false;
     let gpAimActive = false;
+    // BREAK ROLL (FND-PLAY-BREAK-ROLL): the move stick's RAW sideways travel — the double-flick
+    // gesture's axis. Hull-frame moveX (below) shrinks a flick at an angle to the hull, and the
+    // aim-derived turnIntent must never read as a flick, so the gesture gets its own clean axis.
+    let gpBreakStickX = 0;
+    let gpBreakLeft = false;
+    let gpBreakRight = false;
     if (gp && gp.isConnected()) {
       const leftStickAllowed = this._gamepadLifecycleActionAllowed('leftStick');
       const rightStickAllowed = this._gamepadLifecycleActionAllowed('rightStick');
+      gpBreakLeft = this._gamepadLifecycleActionAllowed('breakLeft')
+        && contextActionAllowed(state, 'breakLeft')
+        && gp.actions.breakLeft && gp.actions.breakLeft.held;
+      gpBreakRight = this._gamepadLifecycleActionAllowed('breakRight')
+        && contextActionAllowed(state, 'breakRight')
+        && gp.actions.breakRight && gp.actions.breakRight.held;
       if (leftStickAllowed && padScheme === 'twinstick' && p && p.pos) {
         // The stick points where the ship pushes on screen — decomposed into the hull's
         // forward/strafe axes the same way a brake-to-stop decomposes a brake vector. The curve
@@ -2536,7 +2553,16 @@ export const input = {
         const sf = Math.sin(p.rot || 0);
         gpMoveZ = wx * cf + wz * sf;
         gpMoveX = wx * -sf + wz * cf;
+        // Break gesture axis: the stick points on screen, so "sideways" means across the HULL.
+        // A full flick within 60 degrees of abeam reads at full raw travel on the hull's side
+        // (a 45-degree flick still crosses 0.9); a flick along the nose never reads.
+        const worldMag = Math.hypot(wx, wz);
+        const across = worldMag > 1e-6 ? gpMoveX / worldMag : 0;
+        gpBreakStickX = Math.abs(across) >= 0.5
+          ? Math.sign(across) * Math.min(1, Math.hypot(gp.axes.leftX || 0, gp.axes.leftY || 0))
+          : 0;
       } else if (leftStickAllowed) {
+        gpBreakStickX = gp.axes.leftX || 0;
         gpTurn = shapePadAxis(gp.axes.leftX, padCurve, padSensFly);
         gpMoveZ = shapePadAxis(-gp.axes.leftY, padCurve, padSensFly); // stick up = forward
       }
@@ -2560,9 +2586,11 @@ export const input = {
     let tpTurn = 0, tpMoveZ = 0, tpMoveX = 0;
     let tpBoost = false, tpFire = false, tpMine = false;
     let tpAimActive = false;
+    let tpBreakStickX = 0;
     const touchActive = !!(tp && tp.isConnected());
     if (touchActive) {
       tpTurn = tp.axes.leftX;
+      tpBreakStickX = tp.axes.leftX || 0;
       tpMoveZ = -tp.axes.leftY;
       tpBoost = tp.actions.boost && tp.actions.boost.held;
       tpFire = tp.actions.fire && tp.actions.fire.held;
@@ -2613,6 +2641,24 @@ export const input = {
     inp.turnIntent = kbdTurn || gpTurn || tpTurn;
     inp.turnIntentFromAim = false;
     inp.moveX = kbdMoveX || gpMoveX || tpMoveX;
+    // BREAK ROLL producer fields (movement-owner gated like the drive axes): the pilot's own
+    // sideways device travel for the double-tap/flick/swipe gesture — the strafe keys
+    // (kbdMoveX: in pilot mode the strafeLeft/strafeRight seats — < > by default, plus wheel
+    // strafe latches; in legacy mode the strafe keys and Up+arrows — already zeroed above when
+    // a pad or touch owns the helm), the move stick's raw sideways travel, or the touch thumb —
+    // and the held rebindable pad buttons. The turn keys never publish here: A/D steer all
+    // fight, so a feathering pilot would roll every few seconds. Flight reads ONLY this
+    // channel for the gesture, never the blended turnIntent, so autopilots, assists, aim-steering
+    // and bots that write the helm demand can never roll the ship by accident.
+    // Buttons are modifiers in the boost/brake sense — gated by context + lifecycle above, not
+    // by movement ownership — so a pad button breaks even while another device owns the helm.
+    // Present only while live (like viewAimHeld; flight reads absent as 0/false), so an idle
+    // record never carries them and a reloaded record matches the uninterrupted one.
+    const breakStickX = this._movementSource === 'gamepad' ? gpBreakStickX
+      : this._movementSource === 'touch' ? tpBreakStickX : kbdMoveX;
+    if (breakStickX) inp.breakStickX = breakStickX; else delete inp.breakStickX;
+    if (gpBreakLeft === true) inp.breakLeft = true; else delete inp.breakLeft;
+    if (gpBreakRight === true) inp.breakRight = true; else delete inp.breakRight;
     // Twin-stick keeps the authored drive vector under the brake — LB decomposes counter-
     // velocity below rather than forcing a flat reverse, and hard stick-down is a legit
     // drive direction, not the drive scheme's brake gesture.

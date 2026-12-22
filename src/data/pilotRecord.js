@@ -1,5 +1,20 @@
 import { SWARM_RULESET } from './swarmRuleset.js';
 
+// The glass introduces tools; ownership, input and the card pool never consult this schedule.
+export const SWARM_TOOL_ROUNDS = Object.freeze({ tk: 2, shove: 3, pull: 4, bomb: 6, pin: 7, plow: 8 });
+
+export function swarmToolShown(record, tool) {
+  return !Object.hasOwn(SWARM_TOOL_ROUNDS, tool) || record?.seen?.[tool] > 0
+    || record?.wave >= SWARM_TOOL_ROUNDS[tool];
+}
+
+export const SWARM_TOOL_CARDS = Object.freeze({
+  conjurer_strong_mind: 'tk', conjurer_wide_mind_rank: 'tk', conjurer_cold_grip: 'tk',
+  conjurer_implode: 'pull', conjurer_vortex: 'pull',
+  conjurer_heavy_shove: 'shove', conjurer_shove_wave: 'shove',
+  conjurer_plow_scoop: 'plow', conjurer_plow_sluice: 'plow', conjurer_avalanche: 'plow',
+});
+
 /**
  * THE one resolver every effect site reads through: the pilot record that is in force right now.
  * A live Swarm (or lab) run carries its own run.pilot, which dies with the run; an Adventure game

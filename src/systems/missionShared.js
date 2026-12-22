@@ -845,13 +845,14 @@ export function markCorridorFirstDock(state, simTime = 0) {
   return true;
 }
 
-// The Cold Start contract itself pays nothing (payment withheld, status pending); the credits
-// the dock posts are the beat-0 story grant (`story:cold_start`, missionStoryOps._advanceStory).
-// Read the figure from that grant so the receipt and copy cannot drift from what actually lands.
+// The Cold Start ticket itself pays on return (reward_cr at install; a lost tug
+// settles at 60% there too) — the beat-0 story grant no longer posts it a second
+// time. Read the figure from the story table so the receipt and copy cannot drift
+// from what actually lands.
 export const CONTRACT_47A_REWARD_CR = Math.max(0, Math.round(Number(
   STORY_BEATS[0] && STORY_BEATS[0].reward && STORY_BEATS[0].reward.credits) || 0));
-export const contract47aBalanceNote = (cr) =>
-  `Contract pay withheld — status pending. ${Math.max(0, Math.round(Number(cr) || 0)).toLocaleString('en-US')} cr posted for balance.`;
+export const contract47aPaidNote = (cr) =>
+  `${Math.max(0, Math.round(Number(cr) || 0)).toLocaleString('en-US')} cr paid for the sample.`;
 // The opening assay binds a real world slot; only proven depletion can re-mark its field exposure.
 export const CONTRACT_47A_B2_SCAN_RADIUS_WU = 1200;
 export const CONTRACT_47A_B2_CUSTODY_REEL_WU = 60;

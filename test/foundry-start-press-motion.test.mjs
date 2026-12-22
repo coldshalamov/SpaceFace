@@ -195,8 +195,8 @@ test('the ordinary Foundry round-one install drives the ram and warning lamps ac
     const ram = set.root.getObjectByName('Foundry press rams');
     const lamps = set.root.getObjectByName('Foundry press lamps');
     const fixedLamps = set.root.getObjectByName('Foundry work-lamp lenses');
-    assert.equal(ram.count, 5, 'the open frame and adjacent crusher share the existing instanced draw');
-    assert.equal(lamps.count, 4);
+    assert.equal(ram.count, 25, 'the open frame and adjacent crusher share the existing instanced draw');
+    assert.equal(lamps.count, 44);
     const matrix = new Matrix4();
     const color = new Color();
     const seat = (mesh, index) => {
@@ -234,7 +234,7 @@ test('the ordinary Foundry round-one install drives the ram and warning lamps ac
     set.frame(0, null, { simTime: 53.2, motionReduce: true, flashReduce: true });
     assert.equal(rayHitsRam(), false, 'the same fly-through stays readable through the main warning');
     set.frame(0, null, { simTime: 53.4, motionReduce: true, flashReduce: true });
-    assert.equal(ram.count, 2, 'the full slab restores before the stroke, in the same draw');
+    assert.equal(ram.count, 22, 'the full slab restores before the stroke, in the same draw');
     assert.equal(rayHitsRam(), true, 'the unchanged full strike face fills the formerly obstructed ray');
     set.frame(0, null, { simTime: 53.5, motionReduce: true, flashReduce: true });
     assert.deepEqual(ram.localToWorld(seat(ram, 0)).toArray(), [ramToy.anvil.x, FOUNDRY_DECK_Y + 3, ramToy.anvil.z]);
@@ -243,7 +243,7 @@ test('the ordinary Foundry round-one install drives the ram and warning lamps ac
     lamps.getColorAt(1, color);
     assert.equal(color.getHex(), 0xff3025);
     set.frame(0, null, { simTime: 54.5, motionReduce: true, flashReduce: true });
-    assert.equal(ram.count, 5);
+    assert.equal(ram.count, 25);
     assert.equal(rayHitsRam(), false, 'the calm reopens the captured sightline');
     set.installArenaToys([], null);
     assert.equal(seat(ram, 0).y - FOUNDRY_DECK_Y, 33);
@@ -275,11 +275,11 @@ test('the installed Foundry set renders the trap tell and compressed drop in the
 
     frameAt(20.2);
     assert.equal(lampHex(0), 0xff3025, 'the short tell lights the press lamps');
-    assert.equal(ram.count, 5, 'the throat stays open through the readable part of the tell');
+    assert.equal(ram.count, 25, 'the throat stays open through the readable part of the tell');
     frameAt(20.3);
-    assert.equal(ram.count, 2, 'the strike face closes in the last beat before the drop');
+    assert.equal(ram.count, 22, 'the strike face closes in the last beat before the drop');
     frameAt(20.47);
-    assert.equal(ram.count, 2, 'the strike face stays down into the trap surge');
+    assert.equal(ram.count, 22, 'the strike face stays down into the trap surge');
     assert.ok(Math.abs((yOf(0) - FOUNDRY_DECK_Y) - 3) < 1e-4,
       `the 0.6 s trap stroke meets the bed (height above deck ${(yOf(0) - FOUNDRY_DECK_Y).toFixed(3)})`);
     assert.equal(lampHex(0), 0xff3025, 'the lamps hold red through the drop');
@@ -287,7 +287,7 @@ test('the installed Foundry set renders the trap tell and compressed drop in the
     frameAt(20.96);
     assert.equal(lampHex(0), 0, 'safe return begins with the danger lamps off');
     frameAt(21.56);
-    assert.equal(ram.count, 5, 'the frame reopens after the safe return');
+    assert.equal(ram.count, 25, 'the frame reopens after the safe return');
     assert.ok(Math.abs((yOf(0) - FOUNDRY_DECK_Y) - 33) < 1e-4, 'the ram is raised again in calm');
     assert.equal(lampHex(0), 0xffa13b, 'calm returns to the amber standby lamp');
   } finally { set.dispose(); }

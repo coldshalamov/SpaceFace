@@ -748,7 +748,7 @@ export function markFirstUseHint(hints, verbId) {
 }
 
 export {
-  FIRST_USE_LINE, firstUseLine, RESCUE_BEAT_LINES, rescueBeatLine,
+  FIRST_USE_LINE, firstUseLine,
   RANGE_POINTER_LINE, rangePointerLine, SHELF_VERB_LINES, shelfVerbLine,
   firstUseAttachKind, resolveFirstUseEntityId,
 } from '../onboarding/firstUse.js';

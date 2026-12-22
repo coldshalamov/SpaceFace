@@ -460,6 +460,7 @@ export function createLoadRequirement(session, spec = {}) {
     stage: record.failure.stage,
     unitId: record.failure.unitId,
     message: record.failure.error?.message || String(record.failure.error || 'required work failed'),
+    bytes: record.failure.error?.bytes ?? null,
   } : null);
 
   function verdictKind() {
@@ -842,7 +843,10 @@ export function createLoadRequirement(session, spec = {}) {
   // B6: after an actual context reconstruction rebuilt the GPU set, re-complete
   // exactly the stamped units invalidation reverted — under the live epoch.
   // Never-completed or departed units are not invented here.
-  function recompleteRevertedUnits(contextEpoch) {
+  // `ships: true` is for a reconstruction after the opening was presented: its
+  // cohort has retired, so no ship producer will run again, and the caller's
+  // whole-live-scene rebuild is the only admission left to re-earn them.
+  function recompleteRevertedUnits(contextEpoch, { ships = false } = {}) {
     if (record.cancelled || record.failure) return 0;
     const epoch = requirementKeyField(contextEpoch);
     let completed = 0;
@@ -851,10 +855,10 @@ export function createLoadRequirement(session, spec = {}) {
     for (const id of [...record.revertedUnitIds]) {
       const unit = units.get(id);
       if (!unit) continue;
-      // B6: ships are never re-completed by epoch alone — their admission
-      // evidence (occupant + fitted root) is re-earned through the ship
-      // producer, not reconstruction. Drop the stale credit instead.
-      if (unit.unstampedOk === true) continue;
+      // B6: during the opening, ships are never re-completed by epoch alone —
+      // their admission evidence (occupant + fitted root) is re-earned through
+      // the ship producer, not reconstruction. Drop the stale credit instead.
+      if (unit.unstampedOk === true && ships !== true) continue;
       if (unit.state === 'complete') continue;
       if (completeUnit(id, { contextEpoch: epoch })) {
         completed += 1;
@@ -1055,6 +1059,16 @@ export function createLoadRequirement(session, spec = {}) {
     /** The key of the frame already noted as submitted, or null. O(1): the draw loop reads
      *  it every frame and must not snapshot the whole membership to do so. */
     submittedKey() { return record.submitted ? { ...record.submitted.key } : null; },
+    /** Up to `limit` units still owed (`id:state`), for a refusal receipt. Never on a draw path. */
+    pendingUnitIds(limit = 8) {
+      const ids = [];
+      for (const unit of units.values()) {
+        if (unit.state === 'complete') continue;
+        ids.push(`${unit.id}:${unit.state}`);
+        if (ids.length >= limit) break;
+      }
+      return ids;
+    },
     subscribe,
     isCurrent() {
       return sessionActive() && !record.cancelled && (!owner || owner.requirement === requirement);
@@ -1412,12 +1426,31 @@ export class LoadSession {
   // Flight entry precedes the first uncovered submission. Require the assets
   // here, leaving the submitted-frame condition to the veil's reveal verdict.
   preparedForRun(generation, arrival, contextEpoch) {
-    if (this.aborted || this.disposed) return false;
+    return this.preparedForRunRefusal(generation, arrival, contextEpoch) === null;
+  }
+
+  // Why preparedForRun is false (null when it holds). A refused launch hand-over
+  // carries this verdict instead of a bare false, so its failure names the cause.
+  preparedForRunRefusal(generation, arrival, contextEpoch) {
+    if (this.aborted || this.disposed) {
+      return { reason: 'session-retired', abortReason: this.abortReason == null ? null : String(this.abortReason) };
+    }
     const requirement = this.requirement;
-    if (!requirement?.isCurrent()) return false;
+    if (!requirement) return { reason: 'requirement-missing' };
+    if (!requirement.isCurrent()) return { reason: 'requirement-retired' };
     const view = requirement.snapshot();
-    return view.prepared && !view.failure && !view.cancelled
-      && requirementKeysMatch(view.key, { generation, arrival, contextEpoch });
+    if (view.failure) return { reason: 'requirement-failed', failure: view.failure.code || view.failure.message };
+    if (view.cancelled) return { reason: 'requirement-cancelled', cancelled: view.cancelled };
+    const asked = { generation, arrival, contextEpoch };
+    if (!requirementKeysMatch(view.key, asked)) return { reason: 'key-mismatch', key: { ...view.key }, asked };
+    if (!view.prepared) {
+      return {
+        reason: 'unprepared', completed: view.completedUnits, required: view.requiredUnits,
+        attached: view.attached, receiptsReady: view.receiptsReady,
+        pending: requirement.pendingUnitIds?.() ?? [],
+      };
+    }
+    return null;
   }
 
   currentRequirement() {

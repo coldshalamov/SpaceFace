@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID, SITE_BALANCE } from '../src/data/sites.js';
+import { PALETTE_ITEMS } from '../src/ui/asteroid/buildPalette.js';
 import {
   ASTEROID_BLUEPRINTS,
   BELT_CHARTER_TEMPLATES,
@@ -24,7 +25,9 @@ import {
 } from '../src/systems/asteroidInteriorPuzzle.js';
 import { DRILL_CONST, generateDrillField, tileIndex } from '../src/systems/drill.js';
 const { COLS, ROWS } = DRILL_CONST;
-import { buildFieldArchitectViewModel, FIELD_TOOLS } from '../src/ui/fieldBuild/fieldBuildMode.js';
+import { buildFieldArchitectViewModel, fieldBuildRefusal, FIELD_TOOLS } from '../src/ui/fieldBuild/fieldBuildMode.js';
+import { renderFieldArchitectWorkspace } from '../src/ui/fieldBuild/fieldArchitectPanels.js';
+import { fakeDom, findAll } from './helpers/fake-dom.mjs';
 import { computeSectorRadarViewport, radarScreenToWorld } from '../src/ui/fieldBuild/fieldTacticalCanvas.js';
 import { makeMachine } from '../src/render/asteroidInteriorPreview.js';
 import { SHARED_MATERIAL_ROLE } from '../src/render/sharedMaterialRoles.js';
@@ -346,6 +349,118 @@ test('Anomalies can be preserved & tapped for aura or breached once for lump loo
   // Repeating breach never grants duplicate loot
   const breachAgain = h.sys.tapOrScanSiteAnomalies(site.id, 'breach', target.id);
   assert.equal(breachAgain.loot, null);
+});
+
+test('Every blueprint kit orders only machines available on the Build palette', () => {
+  const palette = new Set(PALETTE_ITEMS.filter(item => item.kind === 'machine').map(item => item.id));
+  for (const kit of ASTEROID_BLUEPRINTS) {
+    const machines = kit.cells.filter(cell => cell.machineId);
+    assert.ok(machines.length, kit.id);
+    for (const { machineId } of machines) assert.ok(palette.has(machineId), `${kit.id}: ${machineId}`);
+  }
+});
+
+test('Locked blueprints refuse the whole stamp just like a manual install, before charging or digging', () => {
+  const h = makeHarness(112);
+  const rock = addRock(h, 205);
+  h.state.player.pilot = { nodes: [], points: { builder: 0 } };
+  const cargo = structuredClone(h.state.player.cargo);
+  for (const [id, defId, nodeId] of [
+    ['bp_cryo_foundry', 'sm_fabricator', 'builder_foundations'],
+    ['bp_capacitor_spine', 'sm_gas_tap', 'builder_foundations'],
+    ['bp_synthesizer_vault', 'sm_deep_synthesizer', 'builder_yard_hand'],
+  ]) {
+    const result = h.sys.applySiteBlueprint(205, id);
+    assert.equal(result.reason, 'skill-locked', id);
+    assert.equal(result.skill.nodeId, nodeId);
+    assert.deepEqual(result, h.sys.installMachine({ asteroidId: 205, defId, source: 'player' }));
+    assert.deepEqual(h.state.player.cargo, cargo);
+    assert.deepEqual(rock.data.drillCleared, []);
+    assert.ok(!h.sys.siteForAsteroid(205));
+  }
+  assert.ok(!h.bus.events.some(e => e.name === 'site:blueprintApplied'));
+});
+
+for (const action of ['place', 'best']) test(`Field Build gates Gas power plant ${action} and cutaway stamping on Foundations`, (t) => {
+  const h = makeHarness(112);
+  addRock(h, 205);
+  h.state.player.pilot = { nodes: [], points: { builder: 0 } };
+  assert.ok(h.sys.commissionFieldAsteroid(205, 'extractor').ok);
+  const blueprintId = 'bp_capacitor_spine';
+  const refused = h.sys.applySiteBlueprint(205, blueprintId);
+  assert.match(fieldBuildRefusal(refused), /Foundations/);
+
+  const prior = globalThis.document;
+  t.after(() => { if (prior === undefined) delete globalThis.document; else globalThis.document = prior; });
+  const doc = globalThis.document = fakeDom();
+  doc.createElementNS = (_, tag) => doc.createElement(tag);
+  const results = [];
+  function render() {
+    const vm = buildFieldArchitectViewModel({ state: h.state, siteSys: h.sys, selectedAsteroidId: 205, blueprintId });
+    const inspector = doc.createElement('div');
+    inspector.replaceChildren = () => { inspector.textContent = ''; };
+    renderFieldArchitectWorkspace({ inspector, vm, sys: h.sys, callbacks: { runSiteOp: res => results.push(res) } });
+    const first = pred => findAll(inspector, pred)[0];
+    return {
+      option: first(n => n.tagName === 'option' && n.value === blueprintId),
+      place: first(n => n.tagName === 'button' && n.textContent === 'Place'),
+      best: first(n => n.tagName === 'button' && n.textContent === 'Best spot'),
+      cell: first(n => n.tagName === 'rect'),
+      caption: first(n => n.className === 'fb-cutaway-caption'),
+    };
+  }
+  const locked = render();
+  assert.ok(locked.option.disabled && locked.place.disabled && locked.best.disabled);
+  assert.match(locked.option.textContent, /Gas power plant · Needs Foundations/i);
+  assert.match(locked.caption.textContent, /Needs Foundations/);
+  locked.cell.listeners.mouseenter[0]();
+  assert.match(locked.caption.textContent, /Needs Foundations/);
+  assert.doesNotMatch(locked.caption.textContent, /click to stamp/i);
+  locked.cell.click();
+  locked.place.click();
+  locked.best.click();
+  assert.equal(results.length, 0);
+
+  h.state.player.pilot = { nodes: ['builder_foundations'], points: { builder: 1 } };
+  const open = render();
+  assert.ok(!open.option.disabled && !open.place.disabled && !open.best.disabled);
+  open.cell.listeners.mouseenter[0]();
+  assert.match(open.caption.textContent, /Click to stamp Gas power plant/i);
+  assert.doesNotMatch(open.best.title, /\d+,\d+/, 'Smelter coordinates do not describe the Gas power plant');
+  open[action].click();
+  assert.ok(results[0]?.ok, results[0]?.reason);
+});
+
+test('With Foundations, stamping the foundry charges for and installs just the Smelter and Press', () => {
+  const h = makeHarness(112);
+  addRock(h, 205, { x: 50, z: 50 }, 'ast_metallic');
+  h.state.player.pilot = { nodes: ['builder_foundations'], points: { builder: 1 } };
+  const expected = { ...h.state.player.cargo.items };
+  const parts = ['sm_fabricator', 'sm_refinery'];
+  for (const id of parts) {
+    for (const [good, qty] of Object.entries(SITE_MACHINE_BY_ID.get(id).cost)) expected[good] -= qty;
+  }
+  const res = h.sys.applySiteBlueprint(205, 'bp_cryo_foundry');
+  assert.ok(res.ok, res.reason);
+  assert.deepEqual(h.sys.getSite(res.siteId).machines.map(m => m.defId).sort(), parts);
+  assert.deepEqual(h.state.player.cargo.items, expected);
+
+  const options = () => siteDrawerModel({ siteSys: h.sys, siteId: res.siteId }).verbs.blueprint.options;
+  assert.ok(!options().find(o => o.id === 'bp_cryo_foundry').disabled);
+  const vault = options().find(o => o.id === 'bp_synthesizer_vault');
+  assert.ok(vault.disabled);
+  assert.match(vault.name, /Yard Hand/i);
+
+  // An existing Press survives a skill reset; only new installs need the skill.
+  h.state.player.pilot = { nodes: [], points: { builder: 0 } };
+  assert.ok(options().find(o => o.id === 'bp_cryo_foundry').disabled);
+  const site = h.sys.getSite(res.siteId);
+  const before = structuredClone(site);
+  assert.equal(h.sys.applySiteBlueprint(site.id, 'bp_cryo_foundry').reason, 'skill-locked');
+  assert.deepEqual(site, before);
+  assert.deepEqual(h.state.player.cargo.items, expected);
+  assert.ok(h.sys.applySiteBlueprint(site.id, 'bp_resonator_cluster').ok);
+  assert.deepEqual(site.machines.slice(0, 2), before.machines);
 });
 
 test('Interior blueprints rotate cleanly and applySiteBlueprint remotely stamps modules into an asteroid', () => {

@@ -52,7 +52,7 @@ ${ST} > .sf-statistics.k-stage::before { content:""; position:absolute; z-index:
    the lit backdrop and the wall read as loose hairlines (bench 2026-11-14). */
 ${ST} .sf-statistics__group {
   margin:0 0 clamp(12px, 1.8vh, 22px); padding:clamp(10px, 1.3vh, 16px) clamp(12px, 1.4vw, 18px);
-  border:1px solid rgb(${BONE} / .3); border-radius:10px;
+  border:1px solid rgb(${BONE} / .3); border-radius:2px;
   background:var(--sf-face, rgb(8 11 16 / .8));
   box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5));
   box-sizing:border-box; }
@@ -76,7 +76,7 @@ ${ST} .sf-statistics .k-rows > .k-row:last-child { border-bottom:0 !important; p
 ${ST} .orr-statistics__marks { display:flex; flex-direction:column; gap:clamp(12px, 1.8vh, 22px); min-width:0; }
 ${ST} .orr-statistics__mark-group {
   margin:0; padding:clamp(10px, 1.3vh, 16px) clamp(12px, 1.4vw, 18px);
-  border:1px solid rgb(${BONE} / .3); border-radius:10px;
+  border:1px solid rgb(${BONE} / .3); border-radius:2px;
   background:var(--sf-face, rgb(8 11 16 / .8));
   box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5));
   box-sizing:border-box; }
@@ -93,14 +93,14 @@ ${ST} .orr-statistics__mark-name { grid-area:name; ${BODY} font-size:clamp(14px,
 ${ST} .orr-statistics__mark-value { grid-area:value; ${NUMERAL} font-size:clamp(16px, 1.2vw, 22px); color:var(--dp-phos, #dfeeff); text-align:right; }
 ${ST} .orr-statistics__mark-next { grid-area:next; ${BODY} font-size:clamp(12px, .8vw, 14.5px); line-height:1.35; color:rgb(${BONE} / .78); }
 @media (max-height:460px) {
-  ${ST} .orr-statistics__mark-group { padding:6px 8px; border-radius:6px; }
+  ${ST} .orr-statistics__mark-group { padding:6px 8px; border-radius:2px; }
   ${ST} .orr-statistics__mark { padding:2px 0; }
   ${ST} .orr-statistics__mark-name, ${ST} .orr-statistics__mark-next { font-size:12px; }
   ${ST} .orr-statistics__mark-value { font-size:12px; }
 }
 /* career instrument: same card language as the reading bands (pool stays behind) */
 ${ST} .orr-statistics__career {
-  border:1px solid rgb(${BONE} / .3) !important; border-radius:10px !important;
+  border:1px solid rgb(${BONE} / .3) !important; border-radius:2px !important;
   background:var(--sf-face, rgb(8 11 16 / .8)) !important;
   box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)) !important;
   box-sizing:border-box !important;
@@ -144,9 +144,9 @@ ${ST} > .k-foot .k-word.sf-back:focus-visible::after {
   ${ST} > .k-title .k-t-title, ${ST} > .k-title .fh-title { font-size:clamp(28px, 5.2vh, 48px) !important; }
   ${ST} > .k-title .k-sentence, ${ST} > .k-title > p { margin-top:4px !important; font-size:13.5px !important; }
   ${ST} > .sf-statistics.k-stage { padding-bottom:20px !important; max-width:min(640px, 100%) !important; }
-  ${ST} .sf-statistics__group { margin-bottom:8px; padding:8px 12px; border-radius:8px; }
+  ${ST} .sf-statistics__group { margin-bottom:8px; padding:8px 12px; border-radius:2px; }
   ${ST} .sf-statistics .k-row { min-height:30px; padding:3px 0 !important; }
-  ${ST} .orr-statistics__career { padding:10px 12px !important; border-radius:8px !important; }
+  ${ST} .orr-statistics__career { padding:10px 12px !important; border-radius:2px !important; }
   ${ST} .sf-statistics .k-row__name { font-size:13.5px !important; }
   ${ST} .sf-statistics .k-row__num { font-size:15px !important; }
 }
@@ -164,8 +164,8 @@ ${ST} > .k-foot .k-word.sf-back:focus-visible::after {
     padding:0 0 44px !important; max-width:min(560px, 100%) !important;
     -webkit-mask-image:linear-gradient(180deg, #000 0, #000 calc(100% - 52px), transparent 100%) !important;
     mask-image:linear-gradient(180deg, #000 0, #000 calc(100% - 52px), transparent 100%) !important; }
-  ${ST} .sf-statistics__group { margin-bottom:4px; padding:6px 10px; border-radius:8px; }
-  ${ST} .orr-statistics__career { padding:8px 10px !important; border-radius:8px !important; }
+  ${ST} .sf-statistics__group { margin-bottom:4px; padding:6px 10px; border-radius:2px; }
+  ${ST} .orr-statistics__career { padding:8px 10px !important; border-radius:2px !important; }
   ${ST} .sf-statistics__group > .k-caps { margin-bottom:2px; gap:8px;
     font-size:12px !important; letter-spacing:.16em !important; }
   ${ST} .sf-statistics__group > .k-sentence { font-size:12px; line-height:1.25; }
@@ -186,8 +186,8 @@ ${ST} > .k-foot .k-word.sf-back:focus-visible::after {
     padding:0 0 40px !important;
     -webkit-mask-image:linear-gradient(180deg, #000 0, #000 calc(100% - 48px), transparent 100%) !important;
     mask-image:linear-gradient(180deg, #000 0, #000 calc(100% - 48px), transparent 100%) !important; }
-  ${ST} .sf-statistics__group { margin-bottom:2px; padding:4px 8px; border-radius:6px; }
-  ${ST} .orr-statistics__career { padding:6px 8px !important; border-radius:6px !important; }
+  ${ST} .sf-statistics__group { margin-bottom:2px; padding:4px 8px; border-radius:2px; }
+  ${ST} .orr-statistics__career { padding:6px 8px !important; border-radius:2px !important; }
   ${ST} .sf-statistics .k-row { min-height:18px; padding:0 !important; }
   ${ST} .sf-statistics .k-row__name { font-size:12px !important; }
   ${ST} .sf-statistics .k-row__num { font-size:12px !important; }

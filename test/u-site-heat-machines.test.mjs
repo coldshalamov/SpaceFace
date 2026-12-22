@@ -1,7 +1,7 @@
 // fh2-u-site-heat-machines — Radiator Mast, Coolant Loop and Battery Bank on a live rock.
 //
-// Every placement goes through the real palette item + asteroidSites.installMachine (the request
-// asteroidScreen.commitPlacement builds), and every effect is read back from a real _tickSite
+// Every placement goes through asteroidSites.installMachine with the request
+// asteroidScreen.commitPlacement builds, and every effect is read back from a real _tickSite
 // run — the same live thermal tick a player produces. The hollow-hall baseline replicates the
 // inf-mine-heat-4242 fixture: a Line Core in a fully dug pocket faults on its first watch. What
 // is new here is that installing the cooling machines on real rock seats changes that outcome
@@ -17,7 +17,8 @@ import { stepSiteThermal, THERMAL_DERATE } from '../src/systems/siteThermalModel
 import { SUBTERRANEAN_SYNERGY_RULES } from '../src/data/beltEmpireData.js';
 import { heatBandForStatus, heatTickVisible } from '../src/ui/asteroid/asteroidRenderer3d.js';
 import { SITE_MACHINE_BY_ID } from '../src/data/sites.js';
-import { PALETTE_ITEMS, PALETTE_GLYPHS } from '../src/ui/asteroid/buildPalette.js';
+import { PALETTE_ITEMS } from '../src/ui/asteroid/buildPalette.js';
+import { INDUSTRY_KITS } from '../src/systems/siteIndustryPlanner.js';
 import { STATUS_COLORS } from '../src/ui/asteroid/asteroidRenderer2d.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 
@@ -26,19 +27,14 @@ const POCKET = [[14, 2], [14, 0], [14, 1], [13, 2], [15, 2], [13, 1], [15, 1], [
 const RING = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 const HEAT_IDS = ['sm_radiator_mast', 'sm_coolant_loop', 'sm_battery_bank'];
 
-function paletteItem(defId) {
-  const item = PALETTE_ITEMS.find((row) => row.id === defId);
-  assert.ok(item, `palette lists ${defId}`);
+/** A retired rate-only machine: still a catalog row that installs and works, but the yard
+ *  ladder (dir.yard-ladder §1) gives it no palette key. */
+function retiredDef(defId) {
   const def = SITE_MACHINE_BY_ID.get(defId);
   assert.ok(def, `catalog row exists for ${defId}`);
-  assert.equal(item.kind, 'machine');
-  assert.equal(item.name, def.name, 'palette label rides the catalog row');
-  assert.equal(item.verb, def.verb);
-  assert.deepEqual(item.cost, def.cost, 'palette price rides the catalog bill');
-  const glyph = PALETTE_GLYPHS[defId];
-  assert.ok(typeof glyph === 'string' && glyph.startsWith('<svg') && glyph.includes('</svg>'),
-    `${defId} has a real palette glyph like its siblings`);
-  return item;
+  assert.equal(PALETTE_ITEMS.find((row) => row.id === defId), undefined,
+    `${defId} is retired from the palette (yard ladder)`);
+  return def;
 }
 
 /** A claimed rock with a hollow pocket around the core seat (14,1), as inf-mine-heat-4242. */
@@ -105,9 +101,10 @@ function harness() {
   return { sys, state, site, field, toasts };
 }
 
-/** Clear one extra seat cell the way a player digs it, then install through the palette row. */
+/** Clear one extra seat cell the way a player digs it, then install the catalog row directly:
+ *  a retired machine has no palette key, but an installed one still works (and dismantles). */
 function installHeatMachine(h, defId, col, row) {
-  const item = paletteItem(defId);
+  retiredDef(defId);
   // The rover cannot stand in the seat being built (canInstall's rover-here rule); step it aside.
   if (h.state.drill?.avatar?.col === col && h.state.drill?.avatar?.row === row) {
     h.state.drill.avatar = { col: 13, row: 2 };
@@ -117,7 +114,7 @@ function installHeatMachine(h, defId, col, row) {
   if (!h.site.cleared.includes(idx)) h.site.cleared.push(idx);
   const rt = h.sys._rt && h.sys._rt.get(h.site.id);
   if (rt) rt.fieldDirty = true;
-  const res = h.sys.installMachine({ asteroidId: 42, defId: item.id, col, row, source: 'player' });
+  const res = h.sys.installMachine({ asteroidId: 42, defId, col, row, source: 'player' });
   assert.equal(res.ok, true, `${defId} installs at ${col},${row}: ${res.reason || ''}`);
   return h.site.machines.find((m) => m.id === res.machineId);
 }
@@ -126,14 +123,18 @@ function machineStatus(h, machine) {
   return h.sys._runtime(h.site).status[machine.id];
 }
 
-test('the three heat machines are ordinary catalog rows the palette draws', () => {
+test('the three heat machines are ordinary catalog rows the palette no longer draws', () => {
   for (const defId of HEAT_IDS) {
-    const def = SITE_MACHINE_BY_ID.get(defId);
+    const def = retiredDef(defId);
     assert.ok(Number.isFinite(def.power), `${defId} declares power like its siblings`);
     assert.ok(def.cost && Object.keys(def.cost).length > 0, `${defId} declares a cost bill`);
     assert.ok(Number.isFinite(def.installS) && def.installS > 0, `${defId} declares install time`);
     assert.equal(typeof def.desc, 'string');
-    paletteItem(defId);
+  }
+  // All ten rate-only machines are off the palette (dir.yard-ladder §1).
+  for (const defId of ['sm_charge_press', 'sm_auto_drill', 'sm_relay', 'sm_cryo_condenser',
+    'sm_seismic_brace', 'sm_capacitor_bank', 'sm_harmonic_resonator']) {
+    retiredDef(defId);
   }
   assert.ok(SITE_MACHINE_BY_ID.get('sm_radiator_mast').mastCoolingPerRockSink > 0, 'mast declares its thermal term');
   assert.ok(SITE_MACHINE_BY_ID.get('sm_coolant_loop').loopCoolingBase > 0, 'loop declares its thermal term');
@@ -387,6 +388,21 @@ test('the 3D heat ring reads throttle/fault by shape: throttle ticks whole, faul
   const faultTicks = Array.from({ length: 12 }, (_, i) => heatTickVisible('fault', i));
   assert.equal(faultTicks.filter(Boolean).length, 8, 'fault ring is broken: every third tick missing');
   assert.deepEqual(faultTicks.map((v, i) => (v ? i : -1)).filter((i) => i >= 0), [0, 1, 3, 4, 6, 7, 9, 10]);
+});
+
+test('every planner kit is completable from palette machines (no keyless build orders)', () => {
+  // The planner renders kit machines as build orders/shopping lists, so a kit machine with
+  // no palette key (ladder: null and outside the tail) would be an uncompletable order.
+  // Palette membership is the predicate, not ladder != null: the Claim Spike, Cargo Port
+  // and Bank Plate are ladder: null tail rows that do carry keys.
+  const paletteIds = new Set(
+    PALETTE_ITEMS.filter((row) => row.kind === 'machine').map((row) => row.id));
+  for (const kit of INDUSTRY_KITS) {
+    for (const machineId of Object.keys(kit.machines)) {
+      assert.ok(paletteIds.has(machineId),
+        `${kit.id} requires ${machineId}, which has no palette key`);
+    }
+  }
 });
 
 test('overheat has a dedicated coral fault ring on the Works board', () => {

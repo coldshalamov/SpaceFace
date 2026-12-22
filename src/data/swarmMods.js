@@ -167,7 +167,7 @@ export function swarmTapLabel(mod, price) {
 // removed record is seen on the next read.
 
 export const SWARM_MOD_MULT_KEYS = Object.freeze([
-  'knockMult', 'rofMult', 'heatMult', 'tetherLenMult', 'reelRateMult',
+  'knockMult', 'rofMult', 'tetherLenMult', 'reelRateMult',
   'boostDurMult', 'boostDrainMult', 'massMult', 'accelMult', 'turnMult',
   'hullMaxMult', 'ramDealtMult', 'ramTakenMult', 'topSpeedMult',
   'powerRadiusMult', 'powerCdMult',
@@ -176,7 +176,7 @@ export const SWARM_MOD_PEAK_KEYS = Object.freeze(['magnetPickupRange', 'mineMagn
 
 export const EMPTY_SWARM_MODS = Object.freeze({
   count: 0, ids: Object.freeze([]), forged: new Map(),
-  knockMult: 1, rofMult: 1, heatMult: 1, tetherLenMult: 1, reelRateMult: 1,
+  knockMult: 1, rofMult: 1, tetherLenMult: 1, reelRateMult: 1,
   boostDurMult: 1, boostDrainMult: 1, massMult: 1, accelMult: 1, turnMult: 1,
   hullMaxMult: 1, ramDealtMult: 1, ramTakenMult: 1, topSpeedMult: 1,
   powerRadiusMult: 1, powerCdMult: 1,
@@ -226,7 +226,7 @@ export function swarmTapLedger(run) {
 export function aggregateSwarmModifiers(run) {
   const agg = {
     count: 0, ids: [], forged: new Map(),
-    knockMult: 1, rofMult: 1, heatMult: 1, tetherLenMult: 1, reelRateMult: 1,
+    knockMult: 1, rofMult: 1, tetherLenMult: 1, reelRateMult: 1,
     boostDurMult: 1, boostDrainMult: 1, massMult: 1, accelMult: 1, turnMult: 1,
     hullMaxMult: 1, ramDealtMult: 1, ramTakenMult: 1, topSpeedMult: 1,
     powerRadiusMult: 1, powerCdMult: 1,

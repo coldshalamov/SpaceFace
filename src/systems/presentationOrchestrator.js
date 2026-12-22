@@ -9,7 +9,7 @@ import { worldSiteConditionText } from '../presentation/worldSiteDamageStates.js
 import { worldSiteManifestById } from '../data/worldSiteManifests.js';
 import { damageLayerHierarchy, doctrinePhaseStage, grammarForDoctrine, isLiveDoctrineId } from '../presentation/combatChoreography.js';
 import { enemyMindTell } from '../presentation/enemyMindTells.js';
-import { enemyTellJobFor, ENEMY_JOB_WORDS } from '../data/enemyJobs.js';
+import { enemyTellJobFor, ENEMY_JOB_WORDS, ENEMY_HULL_TELL } from '../data/enemyJobs.js';
 import { classifyDrillWarning, drillHardnessBand, fieldDepletionBand, seamQualityTag } from '../presentation/miningChoreography.js';
 import {
   arrivalHeading,
@@ -431,7 +431,8 @@ export const presentationOrchestrator = {
     const d = source?.data;
     const job = d?.runCohort === 'survival' && payload.phase !== 'incoming_mass'
       ? enemyTellJobFor(d) : null;
-    const accessibilityText = ENEMY_JOB_WORDS[job]?.answer;
+    const hull = job && ENEMY_HULL_TELL[payload.kind] ? payload.kind : null;
+    const accessibilityText = hull ? ENEMY_HULL_TELL[hull].answer : ENEMY_JOB_WORDS[job]?.answer;
     if (!isLiveDoctrineId(doctrineId)) {
       // Pack and area-control tells do not own a four-stage presentation
       // cycle. Use only the ordinary, budgeted setup voice for their warning.
@@ -467,7 +468,7 @@ export const presentationOrchestrator = {
     this._emitCue('combat.doctrine.setup', enriched, {
       ...common,
       accessibilityText,
-      tags: job ? [doctrineId, grammar.shape, 'setup', job] : [doctrineId, grammar.shape, 'setup'],
+      tags: [doctrineId, grammar.shape, 'setup', ...(job ? [job] : []), ...(hull ? [hull] : [])],
     });
     // Packet 02: a telegraph being read must outlive an ordinary explosion in the shared VFX pools.
     // vfxAdmissionPriority honours an explicit admissionPriority; ours rises with consequence and
@@ -1567,7 +1568,7 @@ export const presentationOrchestrator = {
   _onReleaseRated(payload) {
     // A snap and a lost target also emit a rating, with deliberate false. Those are
     // failures. Only a cut the pilot chose wears CLEAN CUT / RAZOR CUT.
-    if (!payload || payload.deliberate !== true) return;
+    if (!payload || payload.deliberate !== true || payload.slackDrop) return;
     const cueId = RELEASE_CUE_BY_CLASSIFICATION[payload.classification];
     // "messy" maps to undefined → no recipe → _emitCue suppresses via missing_recipe, so messy
     // releases get no premium feedback, exactly as Prompt 03 requires.

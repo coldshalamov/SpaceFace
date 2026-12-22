@@ -48,6 +48,22 @@ test('completed aftermath cannot mint missing ledger; parking preserves fragment
  parkSlateCore(f.owner,f.m);assert.equal(fragment.alive,true);assert.equal(core.alive,false);
 });
 
+test('story part and frag grants land once through the seams', async () => {
+  const { missionStoryOps } = await import('../src/systems/missionStoryOps.js');
+  const events = [];
+  const state = { story: { flags: {} }, bombs: { stock: { bomb_frag: 2 } } };
+  const self = { state, bus: { emit(type, p) { events.push({ type, p }); } }, registry: { get: () => null } };
+  assert.equal(missionStoryOps._grantStoryPart.call(self, 'mod_mining_laser_s', 'KESSLER', 'Cutting gear is yours.', 'story:cold_start'), true);
+  assert.equal(missionStoryOps._grantStoryPart.call(self, 'mod_mining_laser_s', 'KESSLER', 'again', 'story:cold_start'), false, 'a part is handed over once per save');
+  assert.deepEqual(events.filter(e => e.type === 'ships:grantModule').map(e => e.p.defId), ['mod_mining_laser_s']);
+  assert.equal(events.filter(e => e.type === 'story:partGranted').length, 1);
+  assert.equal(state.story.flags.part_granted_mod_mining_laser_s, true);
+  assert.equal(missionStoryOps._grantStoryFragCharges.call(self, 6), true);
+  assert.equal(missionStoryOps._grantStoryFragCharges.call(self, 6), false, 'frag charges are handed over once per save');
+  assert.equal(state.bombs.stock.bomb_frag, 8);
+  assert.deepEqual(events.filter(e => e.type === 'bombs:stockChanged').map(e => e.p), [{ payloadId: 'bomb_frag', stock: 8, delta: 6 }]);
+});
+
 for (const [side, method] of [[-1, 'tow_in'], [1, 'sling_in']]) {
   test('Slate routes a light hull around the gantry and remembers ' + method + ' at Vesta', async () => {
     const { missionStoryOps } = await import('../src/systems/missionStoryOps.js');

@@ -1,8 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSimulation } from '../src/core/sim.js';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { entityLocalPointToWorld } from '../src/combat/geometry.js';
+import { entityLocalPointToWorld, worldPointToEntityLocal } from '../src/combat/geometry.js';
+import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { input } from '../src/systems/input.js';
+import { actions } from '../src/systems/actions.js';
+import { physics } from '../src/core/physics.js';
+import { tumbleStates } from '../src/systems/tumbleStates.js';
+import { masslineImpacts } from '../src/systems/masslineImpacts.js';
+import { masslineThrow } from '../src/systems/masslineThrow.js';
+import { masslineImpactDamage } from '../src/systems/masslineImpactDamage.js';
+import { survivalRewards } from '../src/systems/survivalRewards.js';
+import { createRunState } from '../src/core/runState.js';
+import { planFoundryHall } from '../src/data/foundryHall.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { combat } from '../src/systems/combat.js';
 import { collisionConsequences, stampPlayerThrow } from '../src/systems/collisionConsequences.js';
 import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
@@ -324,4 +338,155 @@ test('a shattered orbit rack saves the sealed shipment on exactly one lasting ch
   assert.equal(rows[0].data.ownerName, manifest.ownerName);
   assert.equal(rows[0].homeSectorId, rack.homeSectorId);
   assert.ok(!(rows[0].ttl > 0));
+});
+
+// PLAY-R-BREAK-CARRY — a wreck stays on your Rope when the ship dies. Live harness (the
+// Foundry catch-throws boot): real Rapier bodies, a real F-tap latch, and the break dealt
+// through damage — weapon fire through the combat kernel, or the mining beam on a rock —
+// never by calling carryWreckSocket by hand.
+async function carryBoot(t, spawnVictim, pilotVel = { x: 0, z: 0 }) {
+  const sim = createSimulation({ seed: 41, systems: [input, actions, tumbleStates, collisionConsequences,
+    physics, combat, aftermathWrecks, tetherGameplay, masslineImpacts, masslineThrow, masslineImpactDamage,
+    survivalRewards, mining] });
+  const { state, registry, bus } = sim;
+  const physicsSys = registry.get('physics');
+  t.after(() => { physicsSys._disableSg02DynamicAuthority(); sim.dispose(); });
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 41 });
+  Object.assign(state.run, { arenaId: 'helios_core', wave: 1, phase: 'active' });
+  const { start } = planFoundryHall({ at: { x: 700, z: -650 } });
+  const pilot = sim.spawn({ ...makeShipEntitySpec('ship_kestrel', { isPlayer: true, team: 0, pos: start, player: state.player }), vel: pilotVel });
+  state.playerId = pilot.id;
+  const victim = spawnVictim(sim, start);
+  const rebound = [];
+  bus.on('tether:rebound', p => rebound.push(p));
+  assert.ok(await physicsSys.prepareBackend(state, { reset: true }));
+  const send = event => registry.get('input').ingestLaneDomEvent(event);
+  const step = () => sim.step(SIM_DT);
+  function tap(body) {
+    const point = { ...body.pos, active: true, screenX: 750, screenY: 320 };
+    send({ type: 'cursorProjection', ...point, tetherPointer: point });
+    send(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => point));
+    step();
+    send(flightKeyUpDescriptor({ code: 'KeyF' }));
+    step();
+  }
+  step();
+  tap(victim);
+  assert.equal(state.player.tether.active, true, 'the F tap latches the victim');
+  assert.equal(state.player.tether.targetId, victim.id);
+  const attachmentId = state.player.tether.attachmentId;
+  const attachment = registry.get('combat').kernel.attachments.get(attachmentId);
+  assert.equal(attachment?.state, 'active', 'live attachment on the victim');
+  return { sim, state, registry, bus, pilot, victim, rebound, step, attachmentId };
+}
+
+function swingPastGripGrace(h) {
+  // Grip grace (heldBodyGrip, 72 ticks) keeps a held body at 1 hull or better, so a shot
+  // inside that window proves nothing: swing alive past it, then the blow is legal.
+  for (let i = 0; i < 10 && !Number.isInteger(h.state.player.tether?.latchedTick); i++) h.step();
+  const { latchedTick } = h.state.player.tether;
+  assert.ok(Number.isInteger(latchedTick), 'latch tick reaches the mirror');
+  while (h.state.tick < latchedTick + 73) h.step();
+  assert.equal(h.state.player.tether.targetId, h.victim.id, 'Rope still holds the swinging victim');
+  assert.ok(h.victim.alive && h.victim.hull >= 1, 'victim alive at legal killing range');
+  assert.ok(h.state.tick - latchedTick >= 73, 'blow lands 73+ ticks after the latch');
+}
+
+function lethalWeaponBlow(h, damage) {
+  return h.registry.get('combat').kernel.routeDamage({
+    attackerId: h.pilot.id, targetId: h.victim.id,
+    packet: scalarHitToDamagePacket({ damage, damageType: 'kinetic', pos: { ...h.victim.pos } }),
+    origin: { kind: 'weapon', id: 'wpn_autocannon_m' },
+  });
+}
+
+function assertCarried(h, oldSpeed) {
+  const tether = h.state.player.tether;
+  assert.equal(tether.active, true, 'Rope still active one tick after the break');
+  assert.equal(tether.attachmentId, h.attachmentId, 'same attachment id');
+  const held = h.state.entities.get(tether.targetId);
+  assert.ok(held?.alive, 'Rope target is a living piece');
+  assert.notEqual(held.id, h.victim.id, 'target moved off the dead hull onto a piece');
+  assert.equal(h.rebound.length, 1, 'tether:rebound fired exactly once');
+  assert.equal(h.rebound[0].attachmentId, h.attachmentId);
+  assert.equal(h.rebound[0].previousTargetId, h.victim.id);
+  assert.equal(h.rebound[0].targetId, held.id);
+  const speed = Math.hypot(held.vel.x, held.vel.z);
+  assert.ok(speed >= 0.9 * oldSpeed,
+    `held piece speed ${speed.toFixed(1)} >= 90% of the old body's ${oldSpeed.toFixed(1)}`);
+  return held;
+}
+
+test('break-carry: a roped Wasp shot apart past grip grace stays on the Rope as its wreck', async t => {
+  const h = await carryBoot(t, (sim, start) => {
+    const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x: start.x + 170, z: start.z + 40 });
+    Object.assign(spec.data, { runCohort: 'survival', runWave: 1 });
+    return sim.spawn({ ...spec, vel: { x: 0, z: 105 } });
+  });
+  swingPastGripGrace(h);
+  const oldSpeed = Math.hypot(h.victim.vel.x, h.victim.vel.z);
+  assert.ok(oldSpeed > 20, `victim is swinging at ${oldSpeed.toFixed(1)} WU/s`);
+  lethalWeaponBlow(h, h.victim.hullMax * 3);
+  assert.equal(h.victim.alive, false, 'the weapon blow breaks the Wasp');
+  h.step();
+  const held = assertCarried(h, oldSpeed);
+  assert.equal(held.type, 'wreck', 'the Rope holds the Wasp’s wreck');
+});
+
+test('break-carry: a roped Bruiser blown apart in one blow splits in two and the Rope follows a piece', async t => {
+  const h = await carryBoot(t, (sim, start) => {
+    const spec = makeEnemySpawnSpec('bruiser_brawler', 1, { x: start.x + 190, z: start.z + 50 });
+    Object.assign(spec.data, { runCohort: 'survival', runWave: 1 });
+    return sim.spawn({ ...spec, vel: { x: 0, z: 85 } });
+  });
+  swingPastGripGrace(h);
+  const kernel = h.registry.get('combat').kernel;
+  const before = kernel.attachments.get(h.attachmentId);
+  const hookBefore = entityLocalPointToWorld(h.victim, before.targetAnchorLocal);
+  const predicted = { x: hookBefore.x + h.victim.vel.x * SIM_DT, z: hookBefore.z + h.victim.vel.z * SIM_DT };
+  const breakPos = { ...h.victim.pos };
+  const oldSpeed = Math.hypot(h.victim.vel.x, h.victim.vel.z);
+  lethalWeaponBlow(h, h.victim.hullMax * 3);
+  assert.equal(h.victim.alive, false, 'one 3x-hullMax blow breaks the Bruiser');
+  h.step();
+  const held = assertCarried(h, oldSpeed);
+  const pieces = h.state.entityList.filter(e => e.alive && e.type === 'wreck'
+    && Math.hypot(e.pos.x - breakPos.x, e.pos.z - breakPos.z) < 80);
+  assert.equal(pieces.length, 2, 'the Bruiser splits into two pieces');
+  assert.ok(pieces.includes(held), 'the Rope holds one of the two pieces');
+  const after = kernel.attachments.get(h.attachmentId);
+  const hookAfter = entityLocalPointToWorld(held, after.targetAnchorLocal);
+  const drift = Math.hypot(hookAfter.x - predicted.x, hookAfter.z - predicted.z);
+  assert.ok(drift < 2, `held hook stays continuous: ${drift.toFixed(2)} WU from free flight`);
+});
+
+test('break-carry: a roped rock cut by the beam hands the Rope to the piece on the hook bearing', async t => {
+  const h = await carryBoot(t, (sim, start) => sim.spawn({ type: 'asteroid',
+    pos: { x: start.x + 180, z: start.z + 30 }, vel: { x: 0, z: 170 }, angVel: 0.42,
+    radius: 30, mass: 500, physicsBody: { mass: 500, radius: 30, inertiaY: 210000 },
+    hull: 1, hullMax: 50, data: { typeId: 'ast_metallic', oreHP: 1, oreHPMax: 50, yieldU: 40 } }),
+  { x: 0, z: 170 });
+  for (let i = 0; i < 10; i++) h.step();
+  assert.equal(h.state.player.tether.targetId, h.victim.id, 'Rope still holds the rock');
+  const kernel = h.registry.get('combat').kernel;
+  const before = kernel.attachments.get(h.attachmentId);
+  const anchorLocal = { ...before.targetAnchorLocal };
+  const snapshot = { pos: { ...h.victim.pos }, rot: h.victim.rot };
+  const oldSpeed = Math.hypot(h.victim.vel.x, h.victim.vel.z);
+  assert.ok(oldSpeed > 20, `rock is underway at ${oldSpeed.toFixed(1)} WU/s`);
+  const cut = h.registry.get('mining').applyMining(h.victim.id, 4000, SIM_DT, h.pilot.id);
+  assert.equal(h.victim.alive, false, `the beam cut chunks the rock (applyMining=${cut})`);
+  h.step();
+  const held = assertCarried(h, oldSpeed);
+  const chunks = h.state.entityList.filter(e => e.alive && e.data?.isChunk);
+  assert.ok(chunks.length >= 2, 'the rock splits into chunks');
+  let expected = null, score = -Infinity;
+  for (const chunk of chunks) {
+    const local = worldPointToEntityLocal(snapshot, chunk.pos);
+    const dot = (anchorLocal.x * local.x + anchorLocal.z * local.z) / (Math.hypot(local.x, local.z) || 1);
+    if (dot > score) { expected = chunk; score = dot; }
+  }
+  assert.equal(held.id, expected.id, 'Rope holds the piece nearest the old hook bearing');
 });

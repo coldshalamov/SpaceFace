@@ -1,5 +1,6 @@
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { stationFrameHtml } from '../views/stationFrames.js';
+import { createStationPlaces } from './stationPlaces.js';
 import { createStationArrivalPresenter } from './stationArrival.js';
 import { createStationLifePresenter } from './stationLife.js';
 import { createKiteCornerScreen } from '../orrery/kiteCornerProgram.js';
@@ -391,6 +392,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   app.className = 'sx-app';
   app.innerHTML = bindStationMarkup(stationFrameHtml());
   rootEl.appendChild(app);
+  const places = createStationPlaces(rootEl);
 
   const berthCanvas = app.querySelector('.sxb-berth__world');
   const berth = createBerth(berthCanvas, ctx);
@@ -1166,6 +1168,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     crestName.classList.toggle('fh-title', !hero);
     titleBlock.classList.toggle('sxb-berth--clear', TITLE_SIZED.has(id));
     berth.setActive(id);
+    places.show(id);
   }
 
   // Arrival (moment 4): the panel settles onto its frame once. The dock swell (sfx_dock_clunk) is
@@ -2462,6 +2465,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       rootEl.removeAttribute?.('data-station-owner');
       rootEl.style?.removeProperty?.('--sf-owner-band');
       berth.dispose();
+      places.dispose();
       stopFloating();
       closePop({ immediate: true });
       clearReceiptBanner();

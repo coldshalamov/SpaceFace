@@ -25,8 +25,6 @@ import {
   circuitStateError,
   circuitTreasurePick,
   createCircuitState,
-  isBossCircuitRuleset,
-  SURVIVAL_BOSS_CIRCUIT_LENGTH,
 } from './survivalCircuit.js';
 import { isEndlessRuleset } from './survivalEndless.js';
 import { KILN_WAGERS } from '../data/swarmCourseCast.js';
@@ -34,6 +32,7 @@ import {
   SWARM_DEEP_WAVE_MAX,
   SWARM_REFIT_EVERY,
   SWARM_WAVE_MAX,
+  isSwarmBossWave,
   isSwarmDeepRun,
   isSwarmDraftWave,
   isSwarmRefitWave,
@@ -76,7 +75,6 @@ export function isLastSurvivalWave(run) {
     return wave >= SWARM_WAVE_MAX && !isSwarmDeepRun(run);
   }
   if (isEndlessRuleset(run && run.ruleset)) return wave >= SURVIVAL_ENDLESS_WAVE_MAX;
-  if (isBossCircuitRuleset(run && run.ruleset)) return wave >= SURVIVAL_BOSS_CIRCUIT_LENGTH;
   // PQ-133.04 R4: a block run's whole point is the ten-wave ending — wave ten is victory.
   if (isBlockRuleset(run && run.ruleset)) return wave >= SURVIVAL_TEMPLATE_BLOCK;
   return wave >= SURVIVAL_RUN_WAVE_COUNT;
@@ -173,16 +171,16 @@ export const survivalRun = {
     this._unsubs.push(this.bus.on(WAVE_CLEARED_SEAM, (payload) => this._onWaveCleared(payload)));
     this._unsubs.push(this.bus.on('swarm:eventVerdict', p => this._takeKilnWager(p)));
     this._unsubs.push(this.bus.on('combat:damage', p => {
-      if (this._kiln?.wave === 1 && p?.targetId === this.state.playerId && p.hullDamage > 0) this._kiln.hit = true;
+      if (this._kiln && !this._kiln.offer && p?.targetId === this.state.playerId && p.hullDamage > 0) this._kiln.hit = true;
     }));
     this._unsubs.push(this.bus.on('entity:killed', p => {
       if (this._kiln?.watchLock && this._kiln.lock != null && p?.id === this._kiln.lock) this._kiln.bossKilled = true;
     }));
     this._unsubs.push(this.bus.on('swarm:chain', p => {
-      if (this._kiln && p?.wave === this._kiln.wave && p.chain >= 10) this._kiln.chain = true;
+      if (this._kiln && !this._kiln.offer && p?.wave === this._kiln.wave && p.chain >= 10) this._kiln.chain = true;
     }));
     this._unsubs.push(this.bus.on('run:awarded', p => {
-      if (this._kiln && p?.wave === this._kiln.wave && p.credits > 0) this._kiln.earned += p.credits;
+      if (this._kiln && !this._kiln.offer && p?.wave === this._kiln.wave && p.credits > 0) this._kiln.earned += p.credits;
     }));
     this._unsubs.push(this.bus.on('run:draftResolved', () => this._onDraftResolved()));
     this._unsubs.push(this.bus.on('run:modifierChosen', () => this._onDraftResolved()));
@@ -250,7 +248,6 @@ export const survivalRun = {
       return;
     }
     if (phase === 'active') {
-      if (this._kiln?.offerUntil != null && this.state.simTime >= this._kiln.offerUntil) this._kiln = null;
       if (this._kiln?.watchLock) this._watchKilnLock();
       if (!this._waveCleared) return;
       if (this._kiln) this._settleKilnWager(run);
@@ -473,10 +470,9 @@ export const survivalRun = {
     // Only the Bench (every SWARM_DRAFT_EVERY = 10 rounds) opens the equipment stop. `cleanup` may
     // only lead to draft, refit or victory, so every other swarm round passes THROUGH `draft` and
     // resolves it on arrival rather than flashing a menu; the level-up breath still holds there.
-    // Draftless contracts and the boss circuit resolve the same way.
+    // Draftless contracts resolve the same way.
     if (phase === 'draft' && (
       compileChallenge(run.seed, run.arenaMutators, run.ruleset).skipDraft
-      || isBossCircuitRuleset(run.ruleset)
       || (isSwarmRuleset(run.ruleset) && !swarmShopsThisWave(run) && !isSwarmRefitWave(run.wave))
     )) {
       this._draftResolved = true;
@@ -487,6 +483,10 @@ export const survivalRun = {
     // interrupted-run slot here means a quit at any later beat of the round replays the whole
     // round — the shop re-offers and the wave replans — never a resume mid-fight or mid-write.
     if ((phase === 'draft' || phase === 'refit') && isSwarmRuleset(run.ruleset)) this._writeSwarmResume(run);
+    // The breath after a flown round is Kiln's seat (FND-FX-R-GAP-BETWEEN-ROUND-PLATE, merging
+    // PLAY-OPEN-QUIET): one bet for the next round, offered with no clock while the hand is
+    // paused. Never in round 1, never during a round.
+    if (phase === 'draft') this._offerKilnBreathBet(run);
 
     if (phase === 'wave_intro') {
       this._planCurrentWaveIntro(run);
@@ -496,13 +496,16 @@ export const survivalRun = {
     this._planFailed = false;
     if (phase === 'active') {
       const bet = run.telemetry?.kilnWager;
-      const offer = !bet && run.wave === 1 && run.ruleset === 'swarm' && !run.practice && !run.telemetry?.circuit;
-      const offerUntil = offer ? this.state.simTime + 12 : null;
-      this._kiln = offer || bet?.status === 'open'
-        ? { wave: run.wave, earned: 0, offerUntil, watchLock: bet?.id === 'sigil' && run.wave === 5 } : null;
+      // A bet taken in the breath is tracked only through the round it was laid on. An offer
+      // the pilot never answered lapses with the breath — no timer, no debt, no card in flight.
+      if (run.telemetry?.kilnOffer) run.telemetry.kilnOffer = null;
+      // A resumed old-shape bet (no forWave) or one whose round has passed must not sit
+      // open forever blocking every later offer.
+      if (bet?.status === 'open' && (!Number.isInteger(bet.forWave) || bet.forWave < run.wave)) run.telemetry.kilnWager = null;
+      this._kiln = bet?.status === 'open' && bet.forWave === run.wave
+        ? { wave: run.wave, earned: 0, watchLock: bet.id === 'sigil' } : null;
       this._emit('run:waveStarted', { wave: run.wave, tick: this._runTick, runToken: run.retireToken,
-        ...(run.pilot?.nodes?.length ? { firstUpgradeId: run.pilot.nodes[0] } : {}),
-        ...(offer ? { kilnOffer: { runToken: run.retireToken, deadlineAt: offerUntil } } : {}) });
+        ...(run.pilot?.nodes?.length ? { firstUpgradeId: run.pilot.nodes[0] } : {}) });
       if (this._controlMark == null) {
         this._controlMark = {
           seed: Number.isInteger(run.seed) ? run.seed : this._launchSeed,
@@ -989,17 +992,71 @@ export const survivalRun = {
     return circuitFor(run) != null;
   },
 
+  /** The live breath offer on this run ({ id, forWave }), or null. A restored offer is only
+   * live for the very next round and never for round 2 — the round-1 breath carries the first
+   * card only (dir.first-ten-minutes: Kiln's first bet is after round 2, for round 3). */
+  _kilnBreathOffer(run) {
+    const offer = run?.telemetry?.kilnOffer;
+    if (!offer || !Number.isInteger(offer.forWave) || offer.forWave < 3 || offer.forWave !== run.wave + 1) return null;
+    return KILN_WAGERS.some(row => row.id === offer.id) ? offer : null;
+  },
+
+  _offerKilnBreathBet(run) {
+    if (!isSwarmRuleset(run.ruleset) || !Number.isInteger(run.wave) || run.wave < 2) return;
+    if (run.practice || run.telemetry?.circuit) return;
+    if (isLastSurvivalWave(run)) return;
+    if (compileChallenge(run.seed, run.arenaMutators, run.ruleset).skipDraft) return;
+    const tele = run.telemetry || (run.telemetry = {});
+    if (tele.kilnWager?.status === 'open'
+      && (!Number.isInteger(tele.kilnWager.forWave) || tele.kilnWager.forWave <= run.wave)) tele.kilnWager = null;
+    if (tele.kilnWager?.status === 'open') return;
+    // A saved unanswered offer (quit in the breath, then Resume) restores wholesale into
+    // telemetry with no live tracker: rebuild the offer state so Take/Pass land again.
+    const restored = this._kilnBreathOffer(run);
+    if (restored) {
+      this._kiln = { wave: restored.forWave, earned: 0, offer: true, offerId: restored.id };
+      return;
+    }
+    if (tele.kilnOffer) tele.kilnOffer = null; // stale shape or round: drop it, never block on it
+    // A checkpoint start parks run.wave one below its first round, so the opening armory
+    // draft sits under startWave: no bet until this run has actually flown that round.
+    const startWave = Number.isInteger(tele.startWave) && tele.startWave > 1 ? tele.startWave : 1;
+    if (run.wave < startWave) return;
+    const forWave = run.wave + 1;
+    // One bet, picked for the round it covers: the first bet (round 3, after round 2) is the
+    // clean hull from the storyboard; a boss round takes the lock; the rest alternate.
+    const id = isSwarmBossWave(forWave) ? 'sigil' : forWave === 3 || forWave % 2 === 0 ? 'clean' : 'chain';
+    if (!KILN_WAGERS.some(row => row.id === id)) return;
+    tele.kilnOffer = { id, forWave };
+    this._kiln = { wave: forWave, earned: 0, offer: true, offerId: id };
+  },
+
   _takeKilnWager(p) {
-    if (p?.eventId !== 'kiln' || this._kiln?.offerUntil == null
-      || this.state.simTime >= this._kiln.offerUntil || this._waveCleared) return;
+    // The breath's answer: no clock ever ran on it, so none can expire it. Only the offered
+    // bet (or an explicit pass) lands, and only while its breath is still the live draft.
+    if (p?.eventId !== 'kiln') return;
     const run = liveSurvivalRun(this.state);
-    if (run?.phase !== 'active' || run.retireToken !== p.runToken || run.wave !== 1) return;
-    const offer = KILN_WAGERS.find(row => row.id === p.choice);
-    if (!offer && p.choice !== 'pass') return;
-    if (!offer) { this._kiln = null; return; }
-    this._kiln.offerUntil = null;
-    run.telemetry.kilnWager = { id: offer.id, status: 'open' };
-    this._emit('swarm:announce', { kind: 'kiln', text: 'On the books · ' + offer.label });
+    if (!run || run.phase !== 'draft' || run.retireToken !== p.runToken) return;
+    // A resumed offer has telemetry but no tracker yet (see _offerKilnBreathBet): rebuild it
+    // from the live offer this verdict answers, so a restored bet is never a dead button.
+    if (!this._kiln?.offer) {
+      const restored = this._kilnBreathOffer(run);
+      if (!restored || restored.forWave !== p.wave) return;
+      this._kiln = { wave: restored.forWave, earned: 0, offer: true, offerId: restored.id };
+    }
+    const offer = run.telemetry?.kilnOffer;
+    if (!offer || offer.forWave !== p.wave || offer.id !== this._kiln.offerId) return;
+    if (p.choice === 'pass') {
+      run.telemetry.kilnOffer = null;
+      this._kiln = null;
+      return;
+    }
+    if (p.choice !== offer.id || !KILN_WAGERS.some(row => row.id === p.choice)) return;
+    run.telemetry.kilnOffer = null;
+    run.telemetry.kilnWager = { id: offer.id, status: 'open', forWave: offer.forWave };
+    this._kiln.offer = false;
+    this._kiln.watchLock = offer.id === 'sigil';
+    this._emit('swarm:announce', { kind: 'kiln', text: 'On the books. Double Scrap.' });
   },
 
   _watchKilnLock() {
@@ -1017,17 +1074,20 @@ export const survivalRun = {
   },
 
   _settleKilnWager(run) {
-    // Called on the phase edge, after the clear bonus and chip sweep have settled.
+    // Called on the phase edge, after the clear bonus and chip sweep have settled. The bet
+    // covers exactly its round: won, it pays that round's Scrap again (the round doubles);
+    // lost, it costs nothing the pilot had.
     const round = this._kiln;
     this._kiln = null;
     const bet = run.telemetry?.kilnWager;
-    if (bet?.status !== 'open') return;
-    if ((bet.id === 'chain' && !round.chain) || (bet.id === 'sigil' && run.wave !== 5)) return;
-    const won = bet.id === 'clean' ? !round.hit : bet.id === 'chain' || (round.bossKilled === true && !round.broken);
+    if (!round || bet?.status !== 'open' || bet.forWave !== run.wave) return;
+    const won = bet.id === 'clean' ? !round.hit
+      : bet.id === 'chain' ? !!round.chain
+      : round.bossKilled === true && !round.broken;
     bet.status = won ? 'won' : 'lost';
-    bet.paid = won ? Math.round(round.earned / 10) : 0;
+    bet.paid = won ? round.earned : 0;
     if (bet.paid) this._emit('run:awardRequested', { credits: bet.paid, wave: run.wave, reason: 'kiln_wager' });
-    this._emit('swarm:announce', { kind: 'kiln', text: won ? 'Kiln paid · +' + bet.paid + ' Scrap' : 'Kiln keeps the change.' });
+    this._emit('swarm:announce', { kind: 'kiln', text: won ? 'Kiln paid. Double Scrap.' : "That's coming out of your deposit." });
   },
 
   _onDraftResolved() {
@@ -1041,6 +1101,8 @@ export const survivalRun = {
     const firstBreak = run.wave === 1;
     // RunSession deals the next banked hand synchronously after a choice. Once the offer is
     // empty, every hand for this break is resolved and surplus picks carry to the next one.
+    // Kiln's bet never holds a breath: ignoring it is the default and costs nothing, so an
+    // empty breath keeps its ordinary cadence and the unanswered offer lapses at the next round.
     return !!run.pilot?.offer && (firstBreak || !this._breathEnded);
   },
 
@@ -1101,22 +1163,19 @@ export const survivalRun = {
     }
     const nextWave = run.wave < 1 ? 1 : run.wave + 1;
     const endless = isEndlessRuleset(run.ruleset);
-    const circuit = isBossCircuitRuleset(run.ruleset);
     const swarm = isSwarmRuleset(run.ruleset);
     const block = isBlockRuleset(run.ruleset);
     const waveCap = swarm
       ? (isSwarmDeepRun(run) ? SWARM_DEEP_WAVE_MAX : SWARM_WAVE_MAX)
-      : (circuit
-        ? SURVIVAL_BOSS_CIRCUIT_LENGTH
-        : (endless
-          ? SURVIVAL_ENDLESS_WAVE_MAX
-          : (block ? SURVIVAL_TEMPLATE_BLOCK : SURVIVAL_RUN_WAVE_COUNT)));
+      : (endless
+        ? SURVIVAL_ENDLESS_WAVE_MAX
+        : (block ? SURVIVAL_TEMPLATE_BLOCK : SURVIVAL_RUN_WAVE_COUNT));
     if (nextWave > waveCap) {
       this._waveIntroHandled = true;
       return;
     }
-    // SWARM-08 B5 — the finite journey descriptor for this round, or null for ordinary Swarm,
-    // the older Boss Circuit, and Circuit Overtime (waves 17+ plan as ordinary Swarm).
+    // SWARM-08 B5 — the finite journey descriptor for this round, or null for ordinary Swarm
+    // and Circuit Overtime (waves 17+ plan as ordinary Swarm).
     // The ring belongs to the fight the ship is in. A later stage changes the arena
     // id and does not move the ship, so a catalog spawn would leave the ring behind.
     const entities = this.state && this.state.entities;
@@ -1212,7 +1271,6 @@ export const survivalRun = {
   _isRefitWave(run) {
     const wave = run && Number.isInteger(run.wave) ? run.wave : 0;
     if (isSwarmRuleset(run && run.ruleset)) return wave > 0 && wave % SWARM_REFIT_EVERY === 0;
-    if (isBossCircuitRuleset(run && run.ruleset)) return wave > 0;
     // PQ-133.04 R4: a block run never benches. Without this, the scored refit-at-ten rule
     // would put a refit between the wave-ten clear and the victory the block exists to reach.
     if (isBlockRuleset(run && run.ruleset)) return false;

@@ -53,12 +53,13 @@ import { SWARM_EVENT_BY_ID, SWARM_EVENT_TABLES } from '../../data/swarmEvents.js
 import {
   swarmArcadeSeedFor,
   swarmArenaIsUnlocked,
-  SWARM_ARENA_STAR_GATES,
+  applySwarmRoomFacts,
+  SWARM_ROOM_EARN_LAW,
+  swarmRoomEarnLine,
   SWARM_LADDER_ARENA_ORDER,
   swarmCheckpointPurseFor,
   swarmCheckpointStartWave,
   swarmLadderCheckpoint,
-  swarmLadderStarTotal,
   swarmZoneChainTarget,
   swarmZoneFor,
   swarmZoneIndexFor,
@@ -76,7 +77,7 @@ import { resolveAdventureRankRoute } from '../../data/pilotAdventure.js';
 import { MODULES } from '../../data/modules.js';
 import { STATION_BY_ID } from '../../data/sectors.js';
 import { techDisplayName } from '../../data/tech.js';
-import { SURVIVAL_UNLOCK_CATALOG } from '../../data/survivalUnlocks.js';
+import { SURVIVAL_UNLOCK_CATALOG, SURVIVAL_FIRST_EIGHT_UNLOCKS } from '../../data/survivalUnlocks.js';
 import { createStationRow } from '../orrery/stopDial.js';
 import { createCruciblePreparation, createSwarmPlayFront } from '../orrery/cruciblePreparation.js';
 import { powerStripEntries } from '../powerRail.js';
@@ -93,6 +94,8 @@ import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { injectCrucibleDoorLayouts } from '../orrery/crucible-doorLayouts.js';
 import { createDeathDial, initials as deathDialInitials } from '../orrery/deathDial.js';
 import { injectCrucibleResultsLayouts, injectRunOverLayouts, RUN_OVER_LIFT_SRC } from '../orrery/crucibleResultsLayouts.js';
+import { injectRunOverSheetLayouts } from '../orrery/runOverSheetLayouts.js';
+import { isPhone, mountPlace, seatPlace } from '../placeBackdrop.js';
 import { PILOT_BRANCHES, PILOT_EVOLUTIONS } from '../../data/pilotTree.js';
 import {
   buildCodeFor,
@@ -125,7 +128,7 @@ import { dpIcon } from '../deckplate/icons.js';
 import {
   ghostRaceOffer,
   lastGhostRowByHash,
-  loadCrucibleMeta, pinSwarmRank,
+  loadCrucibleMeta, saveCrucibleMeta, pinSwarmRank,
   swarmResumeFor,
   weeklyMutatorForNow,
   bestLineRows,
@@ -168,7 +171,6 @@ import { ensurePhysicsLabRoute, notePracticeLaunch } from './crucibleLabControls
 import { SURVIVAL_MUTATOR_BY_ID, SURVIVAL_TRIAL_BY_RULESET, POWERED_CONVEYOR_RULESET } from '../../data/survivalMutators.js';
 import {
   availableOptions,
-  isModeAvailable,
   isStarterAvailable,
   meetsUnlockCondition,
   starterUnlockEntry,
@@ -319,12 +321,12 @@ export const ARENA_DESCRIPTIONS = Object.freeze({
 });
 
 /**
- * The ladder's star gate, minus the door's ruleset bookkeeping. A room with no authored
- * gate is a side room — never locked by a climb it does not belong to — so the lock copy
- * can never promise an unlock that cannot be earned.
+ * The room earn law (swarmLadder SWARM_ROOM_EARN_LAW), minus the door's ruleset
+ * bookkeeping. A room with no earn law is a side room — never locked by a climb it does
+ * not belong to — so the lock copy can never promise an unlock that cannot be earned.
  */
 export function crucibleArenaLadderLocked(ladder, arenaId) {
-  return Number.isInteger(SWARM_ARENA_STAR_GATES[arenaId])
+  return !!SWARM_ROOM_EARN_LAW[arenaId]
     && !swarmArenaIsUnlocked(ladder, arenaId);
 }
 
@@ -412,6 +414,7 @@ export function unlockConditionText(entry) {
   if (!earn || typeof earn !== 'object') return 'condition not yet set';
   const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
   switch (earn.kind) {
+    case 'finished_run': return 'finish a run — one new thing opens after each run';
     case 'pick_and_waves': {
       const waves = num(earn.minWaves != null ? earn.minWaves : earn.min);
       return earn.verb ? `run ${earn.verb} to wave ${waves}` : `run it to wave ${waves}`;
@@ -466,22 +469,31 @@ export function doorGoalLines(profile, ladder) {
     checkpoint = Math.max(checkpoint, swarmLadderCheckpoint(rec));
   }
   const openById = new Map(unlockLadderRows(profile).map((row) => [row.id, row.open]));
+  // The between-runs queue is the chase while any of it is shut: the earliest unowned
+  // first-eight row opens after the next finished run, ahead of every round threshold.
   let next = null;
-  SURVIVAL_UNLOCK_CATALOG.forEach((entry) => {
-    if (openById.get(entry.id)) return;
-    const earn = entry.earn && typeof entry.earn === 'object' ? entry.earn : {};
-    const threshold = Number.isInteger(earn.min) ? earn.min : Number.POSITIVE_INFINITY;
-    const rank = entry.kind === 'mode' ? 0 : 1;
-    if (!next || threshold < next.threshold
-      || (threshold === next.threshold && rank < next.rank)) {
-      next = { entry, threshold, rank };
-    }
-  });
+  for (const id of SURVIVAL_FIRST_EIGHT_UNLOCKS) {
+    if (openById.get(id)) continue;
+    const entry = SURVIVAL_UNLOCK_CATALOG.find((row) => row.id === id);
+    if (entry) { next = { entry, threshold: Number.POSITIVE_INFINITY, queue: true }; break; }
+  }
+  if (!next) {
+    SURVIVAL_UNLOCK_CATALOG.forEach((entry) => {
+      if (openById.get(entry.id)) return;
+      const earn = entry.earn && typeof entry.earn === 'object' ? entry.earn : {};
+      const threshold = Number.isInteger(earn.min) ? earn.min : Number.POSITIVE_INFINITY;
+      if (!next || threshold < next.threshold) {
+        next = { entry, threshold, queue: false };
+      }
+    });
+  }
   const lines = [];
   if (next) {
-    const chase = Number.isFinite(next.threshold)
-      ? `Round ${next.threshold} opens ${next.entry.label}`
-      : `${next.entry.label} opens — ${unlockConditionText(next.entry)}`;
+    const chase = next.queue
+      ? `${next.entry.label} opens after your next finished run`
+      : Number.isFinite(next.threshold)
+        ? `Round ${next.threshold} opens ${next.entry.label}`
+        : `${next.entry.label} opens — ${unlockConditionText(next.entry)}`;
     lines.push(bestWave > 0 ? `Best round ${bestWave} — ${chase}` : chase);
   } else if (bestWave > 0) {
     lines.push(`Best round ${bestWave}`);
@@ -705,8 +717,8 @@ export const CRUCIBLE_MODE_CARDS = Object.freeze([
     ruleset: SWARM_RULESET,
     label: 'Swarm',
     verb: 'Launch Swarm',
-    blurb: 'Build a ship and survive waves of enemies.',
-    sub: 'Thirty rounds. Kills pay Scrap for guns on the floor; every level up is a card.',
+    blurb: 'Madame Kiln presents: thirty rounds, no refunds.',
+    sub: 'Kills pay Scrap. Every level, a card.',
   },
 ]);
 
@@ -724,8 +736,7 @@ export const GHOST_CARD = Object.freeze({
 });
 
 /** What a run is, in the front's own words (04_SWARM.md §1-2). */
-export const SWARM_FRONT_PITCH = 'Thirty rounds, a boss every fifth. Start with your chosen gun, other mounts empty, and 0 Scrap. '
-  + 'Kills fund equipment; level up to shape your build.';
+export const SWARM_FRONT_PITCH = 'Thirty rounds. One Rope. No refunds.';
 
 /** The ship's weight in one line: what the Line does in a light hull and in a heavy one. */
 export function swarmHullLine(ship) {
@@ -810,9 +821,9 @@ export const crucibleScreen = {
     let doorProfile = null;
     try { doorProfile = loadCrucibleMeta(); } catch { doorProfile = null; }
     if (!isStarterAvailable(doorProfile, starterId)) starterId = 'ricochet_runner';
-    if (ruleset === 'boss_circuit' && !isModeAvailable(doorProfile, 'boss_circuit')) {
-      ruleset = CRUCIBLE_DEFAULT_RULESET;
-    }
+    // One Circuit only (FND-PLAY-BETWEEN-RUNS): the old boss_circuit ruleset has no door
+    // card and no unlock; a remembered pick from an older profile falls back to Swarm.
+    if (ruleset === 'boss_circuit') ruleset = CRUCIBLE_DEFAULT_RULESET;
     const selectedModifiers = new Set();
     let raceGhost = !!(previous && previous.ghostHash);
     // PQ-160.02: a pasted run code's challenge terms ride to launch through here.
@@ -827,13 +838,21 @@ export const crucibleScreen = {
     const priorSwarmHull = previous && lastCrucibleRuleset() === SWARM_RULESET ? previous.hullId : null;
     let swarmShipId = (hullChoices.find(choice => choice.earned && choice.hullId === priorSwarmHull)
       || hullChoices.find(choice => choice.hullId === 'ship_hornet')).id;
+    // A starter package picked on the ordinary Swarm door flies as picked: the kits the
+    // between-runs queue deals ('New starting kit: Web Weaver') must be choosable on the
+    // route they were dealt for, not only in the side modes.
+    let kitPicked = false;
     const hullFirstSwarm = () => ruleset === SWARM_RULESET && !daily && !weekly && !practiceQueued
       && (!pendingShare || pendingShare.zeroScrapOpening);
-    const zeroScrapOpening = () => hullFirstSwarm() && startWave === 1 && !raceGhost;
-    const currentStarterId = () => hullFirstSwarm() ? swarmShipId : starterId;
+    // A picked kit launches fitted (its own loadout, stake purse paid) — never the
+    // zero-Scrap bare-hull opening, which would strip the kit it just chose.
+    const zeroScrapOpening = () => hullFirstSwarm() && startWave === 1 && !raceGhost && !kitPicked;
+    const currentStarterId = () => hullFirstSwarm()
+      ? (kitPicked && isStarterAvailable(doorProfile, starterId) ? starterId : swarmShipId)
+      : starterId;
     // S5: the swarm's difficulty contract, remembered with the rest of the launch. Contender is
     // the tuning baseline — an absent or unknown stake normalizes to it, never silently higher.
-    // First-timers start on Exhibition (the roomy purse); after that, the stake last used.
+    // First-timers start on House Rules, the standard stake; after that, the stake last used.
     let stake = previous && previous.swarmStake ? normalizeSwarmStake(previous.swarmStake) : defaultSwarmStakeId();
     // SWARM-06 §6.4: the Threat wager — opt-in cards that stack, each paying a Bounty
     // multiplier for the honestly harder run. A retry restores the wager it flew; a daily
@@ -977,26 +996,6 @@ export const crucibleScreen = {
         }
         practiceQueued = false;
         ruleset = entry.ruleset;
-        for (const other of modeButtons) syncChoice(other, other.dataset.ruleset === ruleset);
-        if (dailyButton) syncChoice(dailyButton, false);
-        if (blockButton) syncChoice(blockButton, false);
-        cue('confirm');
-        syncMode();
-      });
-      modeButtons.push(card);
-      addWord(modes, card);
-    }
-    if (isModeAvailable(doorProfile, 'boss_circuit')) {
-      const card = choiceTile('Boss Circuit', 'sf-crd-mode', kitUrl(MODE_TILE[BLOCK_RULESET] || MODE_TILE.swarm));
-      card.dataset.ruleset = 'boss_circuit';
-      syncChoice(card, ruleset === 'boss_circuit');
-      card.addEventListener('click', () => {
-        if (daily) {
-          daily = false;
-          if (freeSeed) seedInput.value = freeSeed;
-        }
-        practiceQueued = false;
-        ruleset = 'boss_circuit';
         for (const other of modeButtons) syncChoice(other, other.dataset.ruleset === ruleset);
         if (dailyButton) syncChoice(dailyButton, false);
         if (blockButton) syncChoice(blockButton, false);
@@ -1200,12 +1199,6 @@ export const crucibleScreen = {
           sub: SURVIVAL_TRIAL_BY_RULESET[POWERED_CONVEYOR_RULESET].blurb,
           verb: 'Enter conveyor trial',
         }
-        : ruleset === 'boss_circuit'
-        ? {
-          blurb: 'Five champions. Refit between them. No drafts.',
-          sub: 'The authored wave-ten bosses, one after another, in the room you picked.',
-          verb: 'Enter the circuit',
-        }
         : (ruleset === BLOCK_RULESET
           ? {
             // PQ-133.04 R4 — the bounded block's own voice. Ten authored waves with an ending.
@@ -1344,13 +1337,17 @@ export const crucibleScreen = {
     function syncHull() {
       const starterId = currentStarterId();
       const shipsOnly = hullFirstSwarm();
-      const heading = shipsOnly ? 'Ship' : 'Starter build';
+      const heading = shipsOnly ? 'Ship or starting kit' : 'Starter build';
       hullBody.parentNode.firstChild.textContent = heading;
       hulls.setAttribute('aria-label', heading);
       anyHull.hidden = shipsOnly;
       for (const card of buttons) {
-        card.parentNode.hidden = shipsOnly;
-        card.parentNode.style.setProperty('display', shipsOnly ? 'none' : '', shipsOnly ? 'important' : '');
+        // On ordinary Swarm the earned kits stand beside the ships — a dealt kit must
+        // be flyable on the route it was dealt for. Locked kits stay with the side
+        // modes that show their earn lines.
+        const kitHidden = shipsOnly && card.dataset.locked === '1';
+        card.parentNode.hidden = kitHidden;
+        card.parentNode.style.setProperty('display', kitHidden ? 'none' : '', kitHidden ? 'important' : '');
       }
       for (const card of swarmShipButtons) {
         card.parentNode.hidden = !shipsOnly;
@@ -1462,6 +1459,7 @@ export const crucibleScreen = {
         }
         delete hullSentence.dataset.kind;
         starterId = starter.id;
+        kitPicked = true;
         cue('confirm');
         syncHull();
       });
@@ -1475,6 +1473,7 @@ export const crucibleScreen = {
       card.dataset.tileFit = 'fill';
       card.addEventListener('click', () => {
         swarmShipId = choice.id;
+        kitPicked = false;
         cue('confirm');
         syncHull();
         syncGhost();
@@ -1532,6 +1531,7 @@ export const crucibleScreen = {
             return;
           }
           starterId = `hull:${choice.hullId}`;
+          kitPicked = false;
           delete hullSentence.dataset.kind;
           cue('confirm');
           syncHull();
@@ -1603,9 +1603,10 @@ export const crucibleScreen = {
     const arenaSentence = el('p', 'k-sentence sf-crd-arena', '');
     const syncArena = () => {
       if (preparation) preparation.update();
-      // SWARM-04: the ladder's star gates. Under the swarm ruleset the rooms open in the
-      // authored order as the profile's star total climbs (§6.3); the Daily is exempt — a
-      // shared challenge is a side door, not the climb. Other modes keep the rooms open.
+      // Rooms are earned (FND-PLAY-BETWEEN-RUNS): under the swarm ruleset Lagrange waits
+      // on the first Iron Maw kill and Cryo on the first clear of round 15, each beside
+      // its picture; the Daily is exempt — a shared challenge is a side door, not the
+      // climb. Other modes keep the rooms open.
       if (arenaLockedFor(arenaId) || !doorArenaIds.includes(arenaId)) {
         const fallback = COMBAT_LAB_ARENAS.find((a) => doorArenaIds.includes(a.id) && arenaDescriptions[a.id] && !arenaLockedFor(a.id));
         arenaId = fallback ? fallback.id : 'helios_core';
@@ -1621,12 +1622,11 @@ export const crucibleScreen = {
         button.classList.toggle('is-unavail', locked);
         button.setAttribute('aria-disabled', String(locked));
         // A locked room names its unlock WITHOUT being clicked: hover, touch-hold and screen
-        // readers get the star gate up front instead of discovering it through a denial.
+        // readers get the one-line law up front instead of discovering it through a denial.
         const roomName = (arenaDescriptions[button.dataset.arenaId] || [])[0] || button.dataset.arenaId;
         if (locked) {
-          const need = SWARM_ARENA_STAR_GATES[button.dataset.arenaId] || 0;
-          const have = swarmLadderStarTotal(doorProfile && doorProfile.ladder);
-          const earn = `${roomName} — locked. Opens at ${counted(need, 'ladder star', 'ladder stars')} — you have ${have}. The Foundry's climb pays them.`;
+          const law = swarmRoomEarnLine(button.dataset.arenaId) || 'Locked.';
+          const earn = `${roomName} — locked. ${law}`;
           button.title = earn;
           button.setAttribute('aria-label', earn);
         } else {
@@ -1654,11 +1654,9 @@ export const crucibleScreen = {
       button.dataset.arenaId = arena.id;
       button.addEventListener('click', () => {
         if (arenaLockedFor(arena.id)) {
-          const need = SWARM_ARENA_STAR_GATES[arena.id] || 0;
-          const have = swarmLadderStarTotal(doorProfile && doorProfile.ladder);
+          const law = swarmRoomEarnLine(arena.id) || 'Locked.';
           arenaSentence.dataset.kind = 'earn';
-          arenaSentence.textContent = `${arenaDescriptions[arena.id][0]} opens at ${need} ladder `
-            + `${pluralWord(need, 'star', 'stars')} — you have ${have}. The Foundry's climb pays them.`;
+          arenaSentence.textContent = `${arenaDescriptions[arena.id][0]} is locked — ${law}`;
           cue('deny');
           return;
         }
@@ -2683,6 +2681,7 @@ export const crucibleScreen = {
             const card = doorStarters.find((entry) => entry.starterId === starterId);
             if (!card) return;
             swarmShipId = `hull:${card.shipId}`;
+            kitPicked = false;
             playGun = swarmDoorGunFor(card.shipId)?.defId || null;
             cue('confirm');
             syncHull();
@@ -2710,7 +2709,7 @@ export const crucibleScreen = {
           },
           {
             id: 'difficulty', label: 'Difficulty',
-            options: () => SWARM_STAKES.map((s) => ({ value: s.id, name: s.label, line: s.blurb })),
+            options: () => SWARM_STAKES.map((s) => ({ value: s.id, name: s.label, line: s.line })),
             value: () => stake,
             choose: (id) => { stake = id; cue('confirm'); syncStake(); syncGhost(); },
           },
@@ -2742,7 +2741,11 @@ export const crucibleScreen = {
           door._doorView = view;
           rootEl.dataset.doorView = view;
           rootEl.setAttribute('aria-labelledby', view === 'play' ? 'sf-play-title' : 'sf-crucible-title');
-          this._front?.setActive?.(view === 'play');
+          // The game builds this door ahead of time: nothing is hung or turned until it is on the glass.
+          this._front?.setActive?.(this._embarkSpecActive && view === 'play');
+          // More stands at the same wall: the bay hangs behind the setup pages while they are open.
+          if (view === 'more' && !this._wall) this._wall = isPhone() ? null : mountPlace(rootEl, 'pit-bay', { drift: false });
+          else if (view !== 'more') { this._wall?.dispose(); this._wall = null; }
           this._cabinetAttract?.setVisible(view !== 'play' && !!preparation.previewVisible);
         };
         this._showFront = () => {
@@ -2794,10 +2797,9 @@ export const crucibleScreen = {
         }
         if (!String(starterId).startsWith('hull:') && !isStarterAvailable(doorProfile, starterId)) {
           starterId = 'ricochet_runner';
+          kitPicked = false;
         }
-        if (ruleset === 'boss_circuit' && !isModeAvailable(doorProfile, 'boss_circuit')) {
-          ruleset = CRUCIBLE_DEFAULT_RULESET;
-        }
+        if (ruleset === 'boss_circuit') ruleset = CRUCIBLE_DEFAULT_RULESET;
         const shipChoice = hullChoices.find((c) => c.id === swarmShipId);
         if (!shipChoice || !shipChoice.earned) {
           const fallback = hullChoices.find((c) => c.earned && c.hullId === 'ship_hornet')
@@ -2817,6 +2819,7 @@ export const crucibleScreen = {
           card.dataset.tileFit = 'fill';
           card.addEventListener('click', () => {
             swarmShipId = choice.id;
+            kitPicked = false;
             cue('confirm');
             syncHull();
             syncGhost();
@@ -2996,6 +2999,8 @@ export const crucibleScreen = {
   onHide() {
     this._embarkSpecActive = false;
     this._front?.setActive?.(false);
+    this._wall?.dispose();
+    this._wall = null;
     this._cabinetAttract?.stop();
     this._cabinetDoc?.removeEventListener?.('visibilitychange', this._dailyVisibility);
     if (canAnimate()) cue('close');
@@ -3003,6 +3008,8 @@ export const crucibleScreen = {
 
   dispose() {
     this._embarkSpecActive = false;
+    this._wall?.dispose();
+    this._wall = null;
     this._armEmbarkSpec = null;
     this._cabinetAttract?.dispose();
     this._cabinetAttract = null;
@@ -4457,7 +4464,7 @@ export const crucibleResultsScreen = {
 
   mount(rootEl, ctx) {
     rootEl.innerHTML = '';
-    if (typeof rootEl.classList?.remove === 'function') rootEl.classList.remove('sf-runover');
+    if (typeof rootEl.classList?.remove === 'function') rootEl.classList.remove('sf-runover', 'has-deathdial');
     removeRunOverKeys(this, rootEl.ownerDocument || (typeof document !== 'undefined' ? document : null));
     rootEl.classList.add('k-screen', 'k-screen--stage', 'sf-crucible-door', 'sf-crucible-results');
     injectOrreryScreens(); injectCrucibleResultsLayouts(); rootEl.classList.add('orr-crucible');
@@ -4725,9 +4732,7 @@ export const crucibleResultsScreen = {
     // r2: the Lamp rule spans the verb's own words — the verb rides in a span of its own so
     // the key beside it never inherits the rule. The live text node moves into the span; a stub
     // DOM with no child text nodes keeps the button's own textContent either way.
-    const againLabel = result && (result.circuit || result.recordRules?.circuit)
-      ? 'Retry seed — choose Circuit in the armory'
-      : 'Play again';
+    const againLabel = 'Play again';
     const againButton = word(againLabel, 'k-word--emph k-word--primary');
     const againVerb = el('span', 'sf-crres-verb', '');
     const againFirst = againButton.firstChild;
@@ -4760,18 +4765,9 @@ export const crucibleResultsScreen = {
       ctx.bus.emit('ui:closeAll', {});
     });
 
-    // The run's Pilot Tree, its path lit (progression lead 2026-11-20): read-only, Back returns here.
-    if (ctx.state && ctx.state.run && ctx.state.run.pilot && (ctx.state.run.pilot.nodes || []).length) {
-      const tree = addWord(word('Pilot Tree for this run', 'k-word--emph'));
-      tree.dataset.action = 'pilot-tree';
-      tree.addEventListener('click', () => ctx.bus.emit('ui:pushScreen', { id: 'pilotTree', source: 'crucible-results' }));
-    }
-
-    // §7.4 — the ways out name where they go: Again (same seed above), the Hangar (the
-    // swarm door IS the hangar — bounty, tracks, zones all live there), or the Main menu.
-    const newSeed = addWord(word(
-      result && result.ruleset === SWARM_RULESET ? 'Back to the hangar' : 'New run',
-      'k-word--emph'));
+    // The ways out (FND-PLAY-BETWEEN-RUNS): Again (same seed above), Change ship (back to
+    // the door to pick another hull), or the Main menu. No read-only tree, no dead rooms.
+    const newSeed = addWord(word('Change ship', 'k-word--emph'));
     newSeed.addEventListener('click', () => leaveCrucibleResults(ctx, true));
 
     const menu = addWord(word('Main menu', 'k-word--emph k-word--danger'));
@@ -4808,11 +4804,10 @@ export const crucibleResultsScreen = {
     rootEl.dataset.plate = 'reading';
     const doc = rootEl.ownerDocument || document;
     const plate = el('section', 'sf-runover__plate');
-    const report = plate.appendChild(el('div', 'sf-runover__scroll'));
     const title = keepInk(el('h1', 'sf-runover__title', 'Run over'));
-    report.appendChild(title);
+    plate.appendChild(title);
     const note = el('p', 'sf-runover__note', 'Reading the run back…');
-    report.appendChild(note);
+    plate.appendChild(note);
     const foot = keepInk(el('div', 'sf-runover__foot'));
     const again = el('button', 'sf-runover__again');
     again.type = 'button';
@@ -4828,11 +4823,11 @@ export const crucibleResultsScreen = {
       startRunOverAgain(this, rootEl, ctx, doc, live, again);
     });
     foot.appendChild(again);
-    const hangar = el('button', 'sf-runover__quiet sf-runover__hangar', 'Change setup');
+    const hangar = el('button', 'sf-runover__quiet sf-runover__hangar', 'Change ship');
     hangar.type = 'button';
     hangar.dataset.action = 'hangar';
     hangar.addEventListener('click', () => exitRunOver(this, rootEl, ctx, hangar, true));
-    const menu = el('button', 'sf-runover__quiet sf-runover__menu', 'Menu');
+    const menu = el('button', 'sf-runover__quiet sf-runover__menu', 'Main menu');
     menu.type = 'button';
     menu.dataset.action = 'menu';
     menu.addEventListener('click', () => exitRunOver(this, rootEl, ctx, menu));
@@ -4851,10 +4846,12 @@ export const crucibleResultsScreen = {
   },
 
   /**
-   * RUN OVER for a Swarm death (04_SWARM.md §8): Kiln's line, what killed you (always named),
-   * your best moment, round/kills/chain/time big, your build in one line — then Again under
-   * Enter, the exact seed as a second key when Again deals a fresh layout, Hangar, Menu. The
-   * death dial stands at the right as the still of the blow. The full ledger stays on the record.
+   * RUN OVER for a Swarm death (04_SWARM.md §8, FND-PLAY-BETWEEN-RUNS), in this order:
+   * Kiln's verdict (eight words or fewer), what killed you (always named, bearing in its
+   * detail, the death dial as the still), your best moment (replay on request in the foot),
+   * your build as one sentence — then the figures, the one new thing the run opened, and
+   * the ways out: Again under Enter (always wins over any replay), Change ship, Main menu.
+   * The full ledger stays on the record.
    *
    * `kind` (swarmPlateKind): 'defeat' is the death above. 'retired' (End run from pause) and
    * 'extracted' (cashed out at the Bench) drop the Killed-by row and keep the same ways out.
@@ -4864,6 +4861,10 @@ export const crucibleResultsScreen = {
     this._runOverKind = kind;
     rootEl.classList.add('sf-runover');
     rootEl.dataset.plate = kind;
+    injectRunOverSheetLayouts(rootEl.ownerDocument);
+    this._lift?.dispose();
+    this._lift = seatPlace(rootEl, 'service-lift', { drift: false });
+    this._lift?.show();
     // The frame wears the hall's light: furnace warmth over its warm shadow, set once
     // at mount from the same FOUNDRY_LIGHT row that lights the deck.
     if (rootEl.style && typeof rootEl.style.setProperty === 'function') {
@@ -4873,27 +4874,21 @@ export const crucibleResultsScreen = {
     }
     const doc = rootEl.ownerDocument || document;
     const plate = el('section', 'sf-runover__plate');
-    // The report scrolls in its own well that ends at the foot's top edge: the ways out are a
-    // separate band under it, so no scrolled line ever slides half under Play again (bench 844x390).
-    const report = plate.appendChild(el('div', 'sf-runover__scroll'));
-    // A well that overflows takes a Tab stop of its own (Shift+Tab from Play again), so a keyboard can
-    // scroll it; it reads as the run's report under the plate's title.
-    if (typeof report.setAttribute === 'function') {
-      report.setAttribute('role', 'region');
-      report.setAttribute('aria-labelledby', 'sf-crucible-results-title');
-    }
     const headWrap = el('header', 'sf-runover__head');
     // The punk smiley sprays onto every ending, win or lose: the game's own tag, never a portrait.
     headWrap.appendChild(createBrandMark(doc, 'death', { spray: true }));
     const headCopy = el('div', 'sf-runover__head-copy');
     const title = keepInk(el('h1', 'sf-runover__title', RUN_OVER_TITLES[kind] || RUN_OVER_TITLES.defeat));
     title.id = 'sf-crucible-results-title';
+    // How wide the verdict reads, in stencil ems: "Cashed out" steps down to stay whole where "Run over" stands tall.
+    title.style.setProperty?.('--ro-em', (title.textContent.replace(/\s/g, '').length * 0.83 + 0.32).toFixed(2));
     headCopy.appendChild(title);
-    // One line, said to the pilot (barks.js runOverLine). The receipt below names the actual killer.
+    // First, Kiln's verdict in eight words or fewer (barks.js runOverLine). The receipt
+    // rows below name the killer, the best moment and the build, in that order
+    // (FND-PLAY-BETWEEN-RUNS); the best moment left this line for its own row.
     const lead = el('p', 'sf-runover__kiln');
     lead.appendChild(el('span', 'sf-runover__quote', runOverLine(result, kind)));
     const bestMomentLine = runOverBestMomentLine(result);
-    if (bestMomentLine) lead.appendChild(el('span', 'sf-runover__best', bestMomentLine));
     // The best chain rides the same quiet line (it left the verdict, which stays four to six words).
     const chain = Number(result && result.bestChain) || 0;
     if (chain >= 2) lead.appendChild(el('span', 'sf-runover__chain', `Best chain ${chain}`));
@@ -4902,7 +4897,7 @@ export const crucibleResultsScreen = {
     if (result.bankedBounty != null && result.recordRules?.mode !== 'practice') {
       const paid = result.bankedBounty + (result.threatBountyBonus || 0)
         + (result.challengeRewards || []).reduce((sum, row) => sum + row.bounty, 0);
-      lead.appendChild(el('span', 'sf-runover__best', `Hangar +${paid.toLocaleString()} cr`));
+      lead.appendChild(el('span', 'sf-runover__best', `Banked +${paid.toLocaleString()} cr`));
     }
     const bet = result.kilnWager;
     const offer = bet && KILN_WAGERS.find(item => item.id === bet.id);
@@ -4913,37 +4908,27 @@ export const crucibleResultsScreen = {
     headCopy.appendChild(lead);
     if (result.recordRules?.mode === 'practice') headCopy.appendChild(el('p', 'sf-runover__note', PRACTICE_RUN_NOTE));
     headWrap.appendChild(headCopy);
-    report.appendChild(headWrap);
+    plate.appendChild(headWrap);
 
-    const figs = keepInk(el('div', 'sf-runover__figures'));
+    // The figures (round, kills, time) stand after the build row: the plate's order is
+    // verdict, killer, best moment, build — the figures support them, never interrupt.
     let profile = null;
     try { profile = loadCrucibleMeta(); } catch { profile = null; }
-    const deltas = runOverFigureDeltas(result, profile);
-    for (const [word, value] of runOverFigures(result)) {
-      const fig = el('p', 'sf-runover__figure');
-      const head = el('span', 'sf-runover__fig-head');
-      head.appendChild(el('span', 'sf-runover__n', value));
-      const delta = deltas[word];
-      if (delta) {
-        // The arrow and the amount are the sighted shorthand; the line below is the same fact
-        // in words, so a screen reader never meets a bare glyph.
-        const mark = el('span', `sf-runover__delta is-${delta.dir}`,
-          `${delta.dir === 'up' ? '▲' : '▼'} ${delta.amount}`);
-        mark.setAttribute('aria-hidden', 'true');
-        head.appendChild(mark);
-      }
-      fig.appendChild(head);
-      fig.appendChild(el('span', 'sf-runover__w', word));
-      if (delta) {
-        fig.appendChild(el('span', 'sr-only',
-          `${delta.amount} ${delta.dir === 'up' ? 'better than' : 'short of'} your best`));
-      }
-      figs.appendChild(fig);
+    // Rooms earned by deed rather than cleared span — the Maw killed mid-round, round
+    // 15 cleared by a run that then retired — stamp here off the live result, because
+    // settlement never saw those runs whole. Idempotent: a stamped room saves nothing twice.
+    const roomFacts = runOverRoomFacts(result);
+    if (profile && (roomFacts.ironMawKilled || roomFacts.round15Cleared)) {
+      try {
+        const stamped = applySwarmRoomFacts(profile.ladder, roomFacts);
+        if (stamped.newly.length && saveCrucibleMeta({ ...profile, ladder: stamped.ladder })) {
+          profile = { ...profile, ladder: stamped.ladder };
+        }
+      } catch { /* the plate never breaks on a profile write */ }
     }
-    report.appendChild(figs);
 
     const rows = el('div', 'sf-runover__rows');
-    const row = (label, main, detail = '', teach = null) => {
+    const row = (label, main, detail = '', teach = null, parent = null) => {
       const r = el('div', 'sf-runover__row');
       r.appendChild(keepInk(el('p', 'sf-runover__label', label)));
       const body = el('div', 'sf-runover__body');
@@ -4952,23 +4937,21 @@ export const crucibleResultsScreen = {
       if (teach?.killerAnswer) body.appendChild(el('p', 'sf-runover__detail sf-runover__answer', teach.killerAnswer));
       if (teach?.nextRound) body.appendChild(el('p', 'sf-runover__detail sf-runover__next', pickWords(teach.nextRound)));
       r.appendChild(body);
-      rows.appendChild(r);
+      (parent || rows).appendChild(r);
       return r;
     };
     let rowsAppended = false;
     if (kind === 'defeat') {
       const killer = runOverKiller(result);
       row('Killed by', killer.name, killer.detail, result.teach);
-      report.appendChild(rows);
+      plate.appendChild(rows);
       rowsAppended = true;
     }
-    // fh2-u-endless-twists — past round 30 Run Over reads the beaten-twist
-    // ledger back: every named twist the run cleared, in the order it first
-    // beat them. A run that never passed round 30 carries no ledger and no row.
-    const twistsLine = runOverTwistsLine(result);
-    if (twistsLine) {
-      row('Twists beaten', twistsLine.main, twistsLine.detail);
-      if (!rowsAppended) report.appendChild(rows);
+    // Your best moment — the strongest reversal of the run, its own row (replay on
+    // request in the foot; Again always wins over it). No moment, no row.
+    if (bestMomentLine) {
+      row('Best moment', bestMomentLine);
+      if (!rowsAppended) { plate.appendChild(rows); rowsAppended = true; }
     }
 
     const pilot = ctx?.state?.run?.pilot || null;
@@ -4977,9 +4960,10 @@ export const crucibleResultsScreen = {
     const ship = Array.isArray(player?.ownedShips) ? player.ownedShips[player.activeShipIndex || 0] : null;
     const hullId = result.swarmBuild?.hullId || result.openingEquipment?.hullId || ship?.defId || lastCrucibleSetup()?.hullId || null;
     const hullName = (SHIPS.find((s) => s.id === hullId) || {}).name || null;
-    // The build, as ONE line (fh2-x-title-and-run-over): the ranked commitment's name, when one is
-    // held, ahead of the hull, its gun and the branches — each said once. The line is the way into
-    // this run's Pilot Tree when the run took nodes. Under it, quiet: the feats this run earned.
+    // The build, as ONE sentence (fh2-x-title-and-run-over): the ranked commitment's name,
+    // when one is held, ahead of the hull, its gun and the branches — each said once. It is
+    // a sentence to read, not a button (FND-PLAY-BETWEEN-RUNS deleted the read-only tree
+    // opener). Under it, quiet: the feats this run earned.
     const gunId = runOverFinalGunId(result, ship);
     const buildText = runOverBuildLine(pilot, hullName, gunId ? weaponDisplayName(gunId) : null);
     const panelModel = runOverBuildPanelModel({
@@ -4992,16 +4976,7 @@ export const crucibleResultsScreen = {
     const buildRow = el('div', 'sf-runover__row sf-runover__row--build');
     buildRow.appendChild(keepInk(el('p', 'sf-runover__label', 'Your build')));
     const buildBody = el('div', 'sf-runover__body');
-    if (pilot && Array.isArray(pilot.nodes) && pilot.nodes.length) {
-      const tree = el('button', 'sf-runover__build', buildLine);
-      tree.type = 'button';
-      tree.dataset.action = 'pilot-tree';
-      tree.setAttribute('aria-label', `${buildLine}. Open this run's Pilot Tree.`);
-      tree.addEventListener('click', () => ctx.bus.emit('ui:pushScreen', { id: 'pilotTree', source: 'crucible-results' }));
-      buildBody.appendChild(tree);
-    } else {
-      buildBody.appendChild(el('p', 'sf-runover__main', buildLine));
-    }
+    buildBody.appendChild(el('p', 'sf-runover__main', buildLine));
     if (panelModel.feats.length) {
       buildBody.appendChild(el('p', 'sf-runover__feats',
         `Feats earned: ${panelModel.feats.map((feat) => feat.name).join(' · ')}`));
@@ -5035,7 +5010,43 @@ export const crucibleResultsScreen = {
       buildBody.appendChild(seller);
     }
     buildRow.appendChild(buildBody);
-    report.appendChild(buildRow);
+    plate.appendChild(buildRow);
+    // fh2-u-endless-twists — past round 30 Run Over reads the beaten-twist ledger back:
+    // every named twist the run cleared, in order. After the build sentence, never
+    // between the killer and the build. No ledger, no row.
+    const twistsLine = runOverTwistsLine(result);
+    if (twistsLine) row('Twists beaten', twistsLine.main, twistsLine.detail, null, plate);
+    // The figures stand here, after the build sentence (see the profile read above).
+    const figs = keepInk(el('div', 'sf-runover__figures'));
+    const deltas = runOverFigureDeltas(result, profile);
+    for (const [word, value] of runOverFigures(result)) {
+      const fig = el('p', 'sf-runover__figure');
+      const head = el('span', 'sf-runover__fig-head');
+      head.appendChild(el('span', 'sf-runover__n', value));
+      const delta = deltas[word];
+      if (delta) {
+        // The arrow and the amount are the sighted shorthand; the line below is the same fact
+        // in words, so a screen reader never meets a bare glyph.
+        const mark = el('span', `sf-runover__delta is-${delta.dir}`,
+          `${delta.dir === 'up' ? '▲' : '▼'} ${delta.amount}`);
+        mark.setAttribute('aria-hidden', 'true');
+        head.appendChild(mark);
+      }
+      fig.appendChild(head);
+      fig.appendChild(el('span', 'sf-runover__w', word));
+      if (delta) {
+        fig.appendChild(el('span', 'sr-only',
+          `${delta.amount} ${delta.dir === 'up' ? 'better than' : 'short of'} your best`));
+      }
+      figs.appendChild(fig);
+    }
+    // How wide the three figures read, in stencil ems: a big run's numbers step down to stay on one line.
+    const figureInk = runOverFigures(result).map(([, value]) => String(value)).join('');
+    figs.style.setProperty?.('--ro-em', (figureInk.replace(/\D/g, '').length * 0.69 + figureInk.replace(/\d/g, '').length * 0.3).toFixed(2));
+    plate.appendChild(figs);
+    // One new thing waiting in the next run, shown as an object.
+    const newThingLine = runOverNewThingLine(result);
+    if (newThingLine) row('New in the next run', newThingLine, '', null, plate);
     // C01-03 — the round-30 win: exactly two ways off the plate. Keep going (Enter) hands the
     // still-banked run back to the deep course; Take the win leaves through the hangar exit.
     if (kind === 'win') {
@@ -5111,13 +5122,13 @@ export const crucibleResultsScreen = {
       foot.appendChild(b);
       return b;
     };
-    const hangar = quiet('Change setup', 'sf-runover__hangar');
+    const hangar = quiet('Change ship', 'sf-runover__hangar');
     hangar.addEventListener('click', () => exitRunOver(this, rootEl, ctx, hangar, true));
     // Again keeps the ordinary launch rules. A course rematch is a deliberate practice choice in Share.
     if (kind !== 'retired' && result.highlight && !ctx.state.settings?.video?.motionReduce) {
       bindRelayReplay(this, rootEl, ctx, result, quiet('Replay', 'sf-runover__replay'));
     }
-    const menu = quiet('Menu', 'sf-runover__menu');
+    const menu = quiet('Main menu', 'sf-runover__menu');
     menu.addEventListener('click', () => exitRunOver(this, rootEl, ctx, menu));
     // DEMO-SWARM-UX-2: the share/debug register (run code, ghost file, copy links) is behind one
     // Share word on the plate, never on the ordinary route. Opening it hides the run's short rows so
@@ -5149,9 +5160,15 @@ export const crucibleResultsScreen = {
     try {
       cabinetBand = createCabinetEntryBand({ doc, result, onSaved: initials => shareBand?.refreshCard?.(initials) });
     } catch { cabinetBand = null; }
-    if (cabinetBand) report.appendChild(cabinetBand);
-    if (shareBand) report.appendChild(shareBand);
     plate.appendChild(foot);
+    if (cabinetBand) {
+      if (typeof plate.insertBefore === 'function') plate.insertBefore(cabinetBand, foot);
+      else plate.appendChild(cabinetBand);
+    }
+    if (shareBand) {
+      if (typeof plate.insertBefore === 'function') plate.insertBefore(shareBand, foot);
+      else plate.appendChild(shareBand);
+    }
     rootEl.appendChild(plate);
     bindRunOverConfirm(this, rootEl, ctx, again);
 
@@ -5178,6 +5195,7 @@ export const crucibleResultsScreen = {
 
   onShow() {
     this._plateOpen = true;
+    this._lift?.show();
     // A plate closed by Again stays hidden through the load. The next time this screen is
     // actually shown, it is a new visit and may rebuild.
     if (this._runOverDismissed) {
@@ -5216,6 +5234,7 @@ export const crucibleResultsScreen = {
 
   onHide() {
     this._plateOpen = false;
+    this._lift?.hide();
     removeRunOverKeys(this, this._root?.ownerDocument || (typeof document !== 'undefined' ? document : null));
     if (canAnimate()) cue('close');
   },
@@ -5267,6 +5286,8 @@ export const crucibleResultsScreen = {
     this._dialSeat = null;
     if (this._dial) this._dial.dispose();
     this._dial = null;
+    this._lift?.dispose();
+    this._lift = null;
     // PQ-146 Phase 3: the run is told — the trick callout layer goes with the plate. A retry
     // re-ensures it from the door or from the next results mount.
     try { releaseStuntCallout(); } catch { /* release is best-effort */ }
@@ -5328,6 +5349,59 @@ export function swarmStarAsks({ stars = 0, bestChain = 0, zoneIndex = 0, chainHi
  * only — a quiet run still says what the chest holds rather than what it missed. Null when the
  * run settled nothing worth a band; the plate then reads exactly as before.
  */
+/**
+ * The one new thing this run opened, shown as an object waiting in the next run
+ * (FND-PLAY-BETWEEN-RUNS): a starter kit to choose from, a Pact rule, a trial — never a
+ * bare id, never a stat. Settlement grants at most one per run; a hand-shaped result
+ * carrying more still shows only the first, because the plate sells one next run.
+ * Pure and DOM-free; null when the run opened nothing.
+ */
+export function runOverNewThingLine(result) {
+  const earned = result && Array.isArray(result.unlocksEarned) ? result.unlocksEarned : [];
+  if (!earned.length) return null;
+  const row = earned[0];
+  const id = typeof row === 'string' ? row : row && (row.id || row.defId);
+  const entry = typeof id === 'string'
+    ? SURVIVAL_UNLOCK_CATALOG.find((candidate) => candidate && candidate.id === id)
+    : null;
+  const label = (entry && entry.label)
+    || (row && typeof row === 'object' ? (row.label || row.name || null) : null);
+  if (!label) return null;
+  switch (entry && entry.kind) {
+    case 'starter': return `New starting kit: ${label}.`;
+    case 'mutator': return `New rule in the Pact: ${label}.`;
+    case 'trial': return `New trial: ${label}.`;
+    default: return `New: ${label}.`;
+  }
+}
+
+/**
+ * The room facts this plate's run earned by deed, not by cleared span
+ * (FND-PLAY-BETWEEN-RUNS): the Iron Maw killed before round 5 cleared — she is not
+ * standing at the end, and a standing champion rides the result as `boss` — and
+ * round 15 cleared by a run that then retired, which files no ladder rows at all.
+ * Aborted runs and drills earn no rooms, same law as the unlock queue. Pure and
+ * DOM-free; the plate stamps what this returns through applySwarmRoomFacts.
+ */
+export function runOverRoomFacts(result) {
+  const facts = { ironMawKilled: false, round15Cleared: false };
+  if (!result || typeof result !== 'object') return facts;
+  if (result.ruleset != null && result.ruleset !== SWARM_RULESET) return facts;
+  if (result.practice === true || (result.recordRules && result.recordRules.mode === 'practice')) return facts;
+  const outcome = typeof result.outcome === 'string' ? result.outcome : null;
+  const retired = result.stopReason === 'player_retired';
+  if (!retired && outcome !== 'victory' && outcome !== 'defeat') return facts;
+  const startWave = Number.isInteger(result.startWave) && result.startWave > 0 ? result.startWave : 1;
+  const wavesCleared = Number.isInteger(result.wavesCleared) ? result.wavesCleared : 0;
+  if (startWave + wavesCleared - 1 >= 15) facts.round15Cleared = true;
+  const deepestWave = Number.isInteger(result.deepestWave) ? result.deepestWave : 0;
+  const mawStanding = !!(result.boss && /iron\s*maw/i.test(String(result.boss.name || '')));
+  if (!mawStanding && result.arenaId === 'helios_core' && startWave <= 5 && deepestWave >= 5) {
+    facts.ironMawKilled = true;
+  }
+  return facts;
+}
+
 export function resultCelebration(result) {
   if (!result || result.ruleset !== SWARM_RULESET || result.recordRules?.mode === 'practice') return null;
   const lines = [];
@@ -5356,26 +5430,17 @@ export function resultCelebration(result) {
   const chest = Number.isFinite(result.hangarBounty) ? result.hangarBounty : null;
   if (banked != null && chest != null) {
     lines.push(banked > 0
-      ? `Hangar +${banked} cr · ${chest} cr in all.`
-      : `Hangar: ${chest} cr.`);
+      ? `Banked +${banked} cr · ${chest} cr in all.`
+      : `Banked: ${chest} cr.`);
     if (result.outcome === 'defeat' && result.stopReason !== 'player_retired') {
       lines.push(result.ruleset === SWARM_RULESET
         ? 'Defeat banks 50% of your remaining earned credits.'
         : 'Defeat banks 50% of the remaining run purse.');
     }
   }
-  const unlocks = Array.isArray(result.unlocksEarned) ? result.unlocksEarned : [];
-  for (const row of unlocks) {
-    // The settled list is ids; an older or hand-shaped row may already carry its label —
-    // either way the player reads the name, never a raw shape.
-    const id = typeof row === 'string' ? row : row && (row.id || row.defId);
-    const named = row && typeof row === 'object' ? (row.label || row.name || null) : null;
-    const entry = typeof id === 'string'
-      ? SURVIVAL_UNLOCK_CATALOG.find((row2) => row2 && row2.id === id)
-      : null;
-    const label = (entry && entry.label) || named || (typeof id === 'string' ? id : null);
-    if (label) lines.push(`Unlocked — ${label}.`);
-  }
+  // One new thing per run, shown as an object (FND-PLAY-BETWEEN-RUNS).
+  const newThing = runOverNewThingLine(result);
+  if (newThing) lines.push(newThing);
   // SWARM-06 §8 — the crossover proof: the run just earned a hull Adventure can sell. It
   // reads beside the unlocks, in the crossover row's own words.
   const crossover = Array.isArray(result.crossoverEarned) ? result.crossoverEarned : [];
@@ -5405,20 +5470,22 @@ export function resultCelebration(result) {
     const bounty = Number.isFinite(row && row.bounty) ? row.bounty : 0;
     if (bounty > 0) lines.push(`${label} claimed — +${bounty} cr bounty.`);
   }
-  // The goal now ahead: the next arena's star gate off the settled profile — a settled
-  // read, never the door's own guess.
-  try {
-    const profile = loadCrucibleMeta();
-    const stars = swarmLadderStarTotal(profile && profile.ladder);
-    for (const arenaId of SWARM_LADDER_ARENA_ORDER) {
-      const gate = SWARM_ARENA_STAR_GATES[arenaId];
-      if (!Number.isInteger(gate) || stars >= gate) continue;
-      const arena = survivalArenaById(arenaId);
-      const name = arena && (arena.label || arena.name);
-      if (typeof name === 'string' && name) lines.push(`${name} opens at ${gate} stars — ${gate - stars} to go.`);
-      break;
-    }
-  } catch { /* the profile read is optional */ }
+  // The goal now ahead: the next locked room and its one-line earn law, off the settled
+  // profile — a settled read, never the door's own guess. Only beside a run that settled
+  // something: a plate with no take stays bandless, exactly as before.
+  if (lines.length) {
+    try {
+      const profile = loadCrucibleMeta();
+      for (const arenaId of SWARM_LADDER_ARENA_ORDER) {
+        if (swarmArenaIsUnlocked(profile && profile.ladder, arenaId)) continue;
+        const arena = survivalArenaById(arenaId);
+        const name = arena && (arena.label || arena.name);
+        const law = swarmRoomEarnLine(arenaId);
+        if (typeof name === 'string' && name && law) lines.push(`${name} — ${law}`);
+        break;
+      }
+    } catch { /* the profile read is optional */ }
+  }
   if (!lines.length && !result.bestLineId) return null;
   const band = el('div', 'sf-crres__band sf-crres-celebrate');
   const bandTitle = el('p', 'k-caps sf-crres__band-title', 'The take');

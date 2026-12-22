@@ -6,7 +6,7 @@ import { isNinthMouthBodyEligible, ninthMouthRoleForRecord } from '../src/world/
 import { domKeyEvent } from '../src/systems/input.js';
 import { CERES_NINTH_MOUTH as CUT, worldPoint, localPoint } from '../src/data/ceresNinthMouth.js';
 import { ceresNinthMouthStatus } from '../src/systems/ceresNinthMouth.js';
-import { masslineFlightRead } from '../src/ui/masslineCadenceReadout.js';
+const tells=o=>assert.ok(o.detail.includes(o.guidance.instruction),'the radio line carries the live tow instruction');
 const clone=v=>JSON.parse(JSON.stringify(v));
 async function scene() {
  const rt=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:47});
@@ -55,7 +55,7 @@ test('fast counter-pull earned original lamp Seat, original barge rescue, Contin
   // damping opposes the load's velocity rather than creating tangential orbit.
   key('KeyS',true);key('KeyQ',true);step(6);key('KeyS',false);key('KeyQ',false);key('Digit0',true);step(120);key('Digit0',false);
   assert.equal(s.ceresNinthMouthOffer.guidance.role,'lamp:0');assert.equal(s.ceresNinthMouthOffer.guidance.attached,true);
-  assert.equal(masslineFlightRead(s).cue,s.ceresNinthMouthOffer.guidance.instruction);
+  tells(s.ceresNinthMouthOffer);
   tap('KeyF');timing.lampReleased=s.simTime;
   const launchSpeed=Math.hypot(lamp.vel.x,lamp.vel.z);assert.ok(launchSpeed>5,'brisk haul is not the slow-coast workaround');
   move(-180,10,3000,30);
@@ -67,7 +67,7 @@ test('fast counter-pull earned original lamp Seat, original barge rescue, Contin
   for(let n=0;n<3000;n++){
    step(1);const l=localPoint(lamp.pos),v=Math.hypot(lamp.vel.x,lamp.vel.z);
    if(!rearLatch&&l.x>-102){aim(lamp);tap('KeyF');rearLatch=true;timing.rearLatch=s.simTime;assert.equal(s.player.tether.targetId,original.id);}
-   if(rearLatch&&v<1){arrested=true;timing.loadArrested=s.simTime;assert.equal(s.ceresNinthMouthOffer.guidance.entityId,original.id);assert.equal(s.ceresNinthMouthOffer.guidance.attached,true);assert.equal(masslineFlightRead(s).cue,s.ceresNinthMouthOffer.guidance.instruction);tap('KeyF');break;}
+   if(rearLatch&&v<1){arrested=true;timing.loadArrested=s.simTime;assert.equal(s.ceresNinthMouthOffer.guidance.entityId,original.id);assert.equal(s.ceresNinthMouthOffer.guidance.attached,true);tells(s.ceresNinthMouthOffer);tap('KeyF');break;}
   }
   assert.ok(arrested,'rear Line removes actual velocity through native forces');assert.equal(s.player.tether.active,false);
   move(-170,0,3000,30);

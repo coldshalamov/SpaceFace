@@ -164,7 +164,7 @@ export const EMBODIED_MISSIONS = Object.freeze([
         stepId: 'infested',
         type: 'patrol_clear', storyTag: 'campaign47a:b1:infested',
         title: 'Furnace Detail — the infested hauler',
-        brief: 'DMC wants four repair-mite sites cleared at the Ceres refinery before the hauler lots are settled. These mites mend wrecks; they are not fighters. Use carefully placed frag blasts, then tow or fling the three marked ore pods into the open CR-FEED ring. Blasts can also kill Casket worms nearby. Buy frag and Load it in Shipworks at Tethys or Helios before departure, or return there to rearm. Delivered lots pay 160 credits each; destroyed lots are recorded as losses, not deliveries. Clearing the site with all cargo lost advances the job without cargo pay.',
+        brief: 'DMC wants four repair-mite sites cleared at the Ceres refinery before the hauler lots are settled. These mites mend wrecks; they are not fighters. Use carefully placed frag blasts, then tow or fling the three marked ore pods into the open CR-FEED ring. Blasts can also kill Casket worms nearby. Six frag charges ride in your hold; load them in Shipworks before departure. Delivered lots pay 160 credits each; destroyed lots are recorded as losses, not deliveries. Clearing the site with all cargo lost advances the job without cargo pay.',
         factionId: 'faction_dmc',
         stationId: 'station_tethys', destStationId: 'station_ceres', destSectorId: 'sector_ceres_belt',
         reward_cr: 480, collateral_cr: 0, riskTier: 1, minRep: -149, time_limit_s: 0,

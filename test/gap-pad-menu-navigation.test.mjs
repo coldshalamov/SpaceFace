@@ -312,7 +312,8 @@ test('title shows Adventure save state, opens Swarm synchronously, cancels stale
   assert.match(RUN_OVER_CSS, /@media \(forced-colors:active\)/);
   assert.match(CRUCIBLE_RESULTS_LAYOUT_CSS, /html\.sf-gamepad-focus/);
   assert.match(CRUCIBLE_RESULTS_LAYOUT_CSS, /@media \(forced-colors:active\)/);
-  assert.equal((RUN_OVER_CSS.match(/html\.sf-reduce-motion [^\n]+sf-runover__build/g) || []).length, 1);
+  // FND-PLAY-BETWEEN-RUNS: the build line is plain text now; no button styling is left for it.
+  assert.equal(RUN_OVER_CSS.includes('sf-runover__build'), false);
 });
 
 test('pause Pad B exits Photo without unpausing, confirm blocks P, and Enter on Close exits Photo', async (t) => {

@@ -383,7 +383,7 @@ if (windows && held) {
     ? [quoteWindowsArg(shell), '/d /s /c', '"' + executionCmd.map(q).join(' ') + '"'].join(' ')
     : [executable, ...executionCmd.slice(1)].map(quoteWindowsArg).join(' ');
   childEnv[WINDOWS_ENV] = JSON.stringify({ path: focused ? null : LOCK, owner: held, stopPath, jobPath, commandLine,
-    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || 4096) : commitLimitMiB });
+    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || 2048) : commitLimitMiB });
   child = spawn(WINDOWS_HOST, WINDOWS_ARGS, childOptions);
 } else {
   if (windows) childOptions.detached = true;
@@ -458,7 +458,9 @@ function stop(code, reason) {
 // A hung holder starves every queued job (lead, 2026-11-17: an edge probe held the lock 54 min with 10 jobs behind it).
 // Hard cap on one hold. SF_LOCK_MAX_HOLD_MIN overrides (0 = off),
 // e.g. for a long gate or a multi-run measurement that legitimately needs more.
-const MAX_HOLD_MIN = Number(process.env.SF_LOCK_MAX_HOLD_MIN ?? 45);
+// A run of named test files that is still going after 20 min is hung, and its share of the job
+// budget blocks every other agent's tests (21 Dec: one stuck file, held for half an hour).
+const MAX_HOLD_MIN = Number(process.env.SF_LOCK_MAX_HOLD_MIN ?? (focused ? 20 : 45));
 const holdTimer = MAX_HOLD_MIN > 0
   ? setTimeout(() => { void stop(124, `holder exceeded ${MAX_HOLD_MIN} min`); }, MAX_HOLD_MIN * 60_000)
   : null;

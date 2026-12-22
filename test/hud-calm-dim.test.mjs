@@ -189,7 +189,7 @@ test('the flight instruments use the live meter, label, numeral and ammo element
 
   // Line Class numeral + its labels: lineRatchet.js builds them into the cluster's left instrument.
   assert.match(LINE_RATCHET_SRC, /el\('b', 'orr-ratchet__numeral'/);
-  assert.match(LINE_RATCHET_SRC, /el\('span', 'orr-label orr-ratchet__word', 'Line'\)/);
+  assert.match(LINE_RATCHET_SRC, /el\('span', 'orr-label orr-ratchet__word', 'Rope'\)/);
 
   // Heat label/value superseded by Wave B + the heat-display follow-up: player heat is
   // deleted, so neither the cluster nor the visor readouts build a heat reading any more.

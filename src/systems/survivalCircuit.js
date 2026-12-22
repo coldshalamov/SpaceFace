@@ -1,14 +1,11 @@
-// Boss-circuit helpers (PQ-133.10b).
-// Five consecutive authored bosses, compressed refits, no drafts.
+// The finite four-stage Circuit journey (SWARM-08 B5) — the ONE Circuit.
 //
-// SWARM-08 B5 — this file ALSO owns the finite four-stage Circuit journey. The older Boss
-// Circuit ruleset (`boss_circuit`) stays exactly as it was; the journey is a MODE of an ordinary
-// Swarm run (`run.ruleset === 'swarm'`) whose bounded state rides `run.telemetry.circuit`. Keep
-// that state strictly bounded and normalized: absent means ordinary Swarm, malformed fails closed.
+// The journey is a MODE of an ordinary Swarm run (`run.ruleset === 'swarm'`) whose bounded
+// state rides `run.telemetry.circuit`. Keep that state strictly bounded and normalized:
+// absent means ordinary Swarm, malformed fails closed. (The older five-boss `boss_circuit`
+// ruleset was deleted in FND-PLAY-BETWEEN-RUNS; this journey is the only Circuit.)
 
 import {
-  SURVIVAL_BOSS_CIRCUIT,
-  SURVIVAL_BOSS_CIRCUIT_LENGTH,
   SURVIVAL_LIVE_CIRCUIT_ARENAS,
 } from '../data/survivalWaves.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
@@ -21,16 +18,7 @@ import { WEAPONS } from '../data/weapons.js';
 import { SWARM_ROOM_LEGENDARIES } from '../data/swarmDraft.js';
 import { buildSlotList, fits, outfitBudgetBlocker } from './ships.js';
 
-export { SURVIVAL_BOSS_CIRCUIT, SURVIVAL_BOSS_CIRCUIT_LENGTH, SURVIVAL_LIVE_CIRCUIT_ARENAS };
-
-export function isBossCircuitRuleset(ruleset) {
-  return ruleset === 'boss_circuit';
-}
-
-export function circuitStepForWave(wave) {
-  if (!Number.isInteger(wave) || wave < 1 || wave > SURVIVAL_BOSS_CIRCUIT_LENGTH) return null;
-  return SURVIVAL_BOSS_CIRCUIT[wave - 1];
-}
+export { SURVIVAL_LIVE_CIRCUIT_ARENAS };
 
 // ---------------------------------------------------------------------------
 // SWARM-08 B5 — the finite journey.

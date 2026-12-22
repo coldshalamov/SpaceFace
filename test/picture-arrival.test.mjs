@@ -14,7 +14,7 @@ import { wreckPackagedFile } from '../src/render/visualFactory.js';
 
 const sid = 'sector_helios_prime';
 test('first raid reserves the disabled tow and its actual wing until their lesson is resolved', () => {
-  const state = { world: { currentSectorId: sid }, run: { kind: 'adventure' }, onboarding: { rescue: {} } };
+  const state = { world: { currentSectorId: sid }, run: { kind: 'adventure' }, onboarding: { castStaged: true } };
   const rows = adventureRaidReserveRows(state, representativeCombatActorRecipe);
   assert.equal(rows.length, 2);
   for (const [index, row] of rows.entries()) {

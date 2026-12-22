@@ -931,6 +931,37 @@ test('exact-target touch warms an off-frustum batch and its next live draw recul
   assert.equal(renderer.info.render.calls, 1);
 });
 
+test('exact-target touch names excluded leaves by uuid while drawing the live peer', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const live = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  live.name = 'live-peer';
+  const ghostMaterial = new THREE.MeshBasicMaterial();
+  ghostMaterial.visible = false;
+  const ghost = new THREE.Mesh(new THREE.BoxGeometry(), ghostMaterial);
+  ghost.name = 'invisible-material-leaf';
+  scene.add(live, ghost);
+  const { renderer } = makeExactTargetRenderer((active, drawScene, drawCamera) => {
+    for (const mesh of [live, ghost]) {
+      if (!mesh.visible || !mesh.material.visible) continue;
+      active.renderBufferDirect(drawCamera, drawScene, mesh.geometry, mesh.material, mesh, null);
+    }
+  });
+
+  const receipt = touchSubjectOnExactTarget(renderer, null, [live, ghost], camera, scene);
+  assert.deepEqual(receipt.drawnLeafIds, [live.uuid], 'the live peer draws');
+  assert.deepEqual(receipt.excludedLeafIds, [ghost.uuid],
+    'the excluded leaf is named by uuid, not only by label — strict producers settle units on it');
+  assert.equal(receipt.incomplete, false, 'a settled exclusion is not an undrawn subject');
+  assert.equal(receipt.skipped, false);
+  assert.equal(receipt.excluded, false, 'partial exclusion is not the all-excluded verdict');
+
+  const alone = touchSubjectOnExactTarget(renderer, null, ghost, camera, scene);
+  assert.equal(alone.excluded, true);
+  assert.deepEqual(alone.excludedLeafIds, [ghost.uuid]);
+  assert.deepEqual(alone.drawnLeafIds, []);
+});
+
 test('exact-target touch draws a CPU-detached package mesh only on its live GPU copy', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera();

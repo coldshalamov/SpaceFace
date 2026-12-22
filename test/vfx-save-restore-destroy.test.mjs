@@ -379,7 +379,7 @@ test('bridged steps leave separate committed poses and reassemble at the new hul
   sync();
   commit();
   commit();
-  assert.deepEqual(echoes().map(m => m.position.x),[8,146]);
+  assert.deepEqual(echoes().map(m => m.position.x),[146],'one after-image, from the latest Blink');
   const rim = scene.getObjectByName('SF_HullFold');
   assert.equal(rim.position.x,284);
   assert.equal(rim.material.uniforms.uBreak.value,0);

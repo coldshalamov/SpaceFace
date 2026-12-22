@@ -113,7 +113,7 @@ export function placementReason(check) {
     'no-access-route': 'Bore a connected tunnel to this cell. Machines cannot be built through solid rock or blocked passages.',
     'entry-reserved': 'Keep the rover entrance clear. Build beside it instead.',
     'needs-gas-contact': 'A Gas Tap must sit beside at least one sealed gas pocket.',
-    unique: 'Only one Massline Core per asteroid.',
+    unique: 'Only one Claim Spike per asteroid.',
     materials: 'Missing materials.',
     'no-session': 'No bore link. Tether and drill into the rock first.',
     'out-of-bounds': 'Outside the survey grid.',
@@ -215,6 +215,7 @@ const STATUS_ROW = {
   'no-network': { tone: 'coral', body: 'No lane — paint a lane' },
   'no-geology': { tone: 'coral', body: 'No contacts — keep a face' },
   overheat: { tone: 'coral', body: 'Overheated — output cut' },
+  raided: { tone: 'coral', body: 'Switched off by raiders' },
   staged: { tone: 'mint', body: 'Cargo staged' },
   idle: { tone: 'idle', body: 'Idle' },
 };
@@ -222,6 +223,9 @@ const STATUS_ROW = {
 export function machineStatusRow(status) {
   const state = (status && status.state) || 'idle';
   const row = STATUS_ROW[state] || STATUS_ROW.idle;
+  if (state === 'raided' && status.raidSeconds > 0) {
+    return { tone: row.tone, body: `Raided — restarts in ${Math.ceil(status.raidSeconds)}s` };
+  }
   if (state === 'starved' && status && typeof status.limit === 'string' && status.limit.startsWith('input:')) {
     return { tone: row.tone, body: sentenceCase(`Starved — no ${commodityName(status.limit.slice(6))}`) };
   }

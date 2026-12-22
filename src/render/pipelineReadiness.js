@@ -42,6 +42,7 @@ import { beginBootWork, reportBootWork } from '../core/bootWork.js';
 import { armCallbackAfterPresent } from './compilePresentSlice.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { cookLiveSceneGpu } from './liveSceneCook.js';
+import { openingPlanIsCurrent } from './openingSubmissionPlan.js';
 import { settleOpeningCompositionTail } from './precompile.js';
 import { yieldToBrowser } from './residencyManager.js';
 import { wallNowMs as ledgerNow } from '../core/wallNow.js';
@@ -144,6 +145,25 @@ export function createOpeningLoadingAdmission({ entities = [], isRequired = () =
       currentActor = resolve;
     },
     ownsFirstFlightActor,
+    // Adventure can publish an exact presentation actor absent from the
+    // structural snapshot. Resolve the accepted life before falling back
+    // to ordinary mounted places and entities that entered the camera.
+    *attachments(meshes, entities) {
+      const seen = new Set();
+      for (const entity of actors?.keys() || []) {
+        if (!ownsFirstFlightActor(entity)) continue;
+        seen.add(entity.id);
+        yield [entity.id, meshes.get(entity.id), entity];
+      }
+      for (const entity of required) {
+        if (seen.has(entity.id) || entities?.get(entity.id) !== entity) continue;
+        seen.add(entity.id);
+        yield [entity.id, meshes.get(entity.id), entity];
+      }
+      for (const [id, root] of meshes) {
+        if (!seen.has(id)) yield [id, root, entities?.get(id)];
+      }
+    },
     get hasResidentShips() { return !!residentShips; },
     retainResidentShip(root) {
       residentShips ??= new WeakSet();
@@ -220,7 +240,7 @@ export function openingGpuAbortReason(error) {
       || error?.message === LIVE_SECTOR_CONTEXT_LOST) return OPENING_GPU_ABORT_REASONS.device;
   if (error?.code === 'GPU_ALLOCATION_FAILED' || error?.code === 'GPU_OUT_OF_MEMORY'
       || error?.code === 'OUT_OF_MEMORY' || error?.code === 0x0505
-      || error?.code === 'SF_TEXTURE_BUDGET' || error?.name === 'GPUOutOfMemoryError'
+      || error?.name === 'GPUOutOfMemoryError'
       || error?.allocationFailed === true || error?.geometryResidency?.allocationFailed === true
       || /^(?:WebGL[: ]+|GPU )?(?:out of memory|allocation failed|failed to allocate (?:texture|buffer|render target))\b/i.test(error?.message)) {
     return OPENING_GPU_ABORT_REASONS.allocation;
@@ -904,7 +924,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       const currentReceipt = sectorReceipt?.state === state && sectorReceipt.render === render
         && matchesOpeningPictureOwner(sectorReceipt.owner, owner)
         && sectorReceipt.plan === getLoadSession(render).picture.plan && sectorReceipt.plan.complete === true
-        && sectorReceipt.plan.firstPlayablePipelineSet?.complete === true;
+        && sectorReceipt.plan.firstPlayablePipelineSet?.complete === true && openingPlanIsCurrent(sectorReceipt.plan);
       if (currentReceipt) startPhase('residency');
       const resources = currentReceipt ? sectorReceipt.resources : await prepareExactPicture();
       checkOpeningGpuResult(resources);
@@ -953,6 +973,11 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       if (currentReceipt && getLoadSession(render).picture.plan !== sectorReceipt.plan) {
         throw new Error('opening submission plan changed after strict sector admission');
       }
+      if (!openingPlanIsCurrent(getLoadSession(render).picture.plan)) {
+        requirement?.invalidateReceipts();
+        throw Object.assign(new Error('Opening attachment changed before publication'),
+          { code: OPENING_PLAN_INCOMPLETE });
+      }
       getLoadSession(render).picture.owner = owner;
       getLoadSession(render).picture.ready = true;
       // LOAD-16: preparation is complete; reveal still waits for the first submitted frame
@@ -984,6 +1009,24 @@ export function waitForOpeningFirstPicture(state, options = {}) {
           requirement.noteGpuReceipt({ contextEpoch: context });
         }
       } catch (_) { /* metering must not fail a ready picture */ }
+      // Publication owes every required unit, exactly like
+      // publishRequirementReadiness: an incomplete snapshot here means a
+      // producer silently dropped a leaf (its completion returned false or
+      // its touch verdict was never accepted). Never publish that as a
+      // ready picture — the hand-over would refuse it as unprepared with
+      // only uuids named. Fail as a stale plan instead: the single-owner
+      // wrapper recaptures once under this same requirement.
+      if (requirement) {
+        const published = requirement.snapshot?.();
+        if (!published || !published.requiredUnits
+            || published.completedUnits !== published.requiredUnits) {
+          getLoadSession(render).picture.ready = false;
+          try { requirement.invalidateReceipts?.(); } catch (_) { /* metering only */ }
+          throw Object.assign(new Error(
+            `Opening picture still has pending leaves at publication (${(requirement.pendingUnitIds?.() ?? []).join(',')})`),
+            { code: OPENING_PLAN_INCOMPLETE });
+        }
+      }
       finishPhase('resolved');
       return true;
     })();
@@ -2136,14 +2179,24 @@ export function republishRequirementAfterContextReconstruction(render, liveEpoch
     // marker from an earlier loss never qualifies a new reconstruction.
     if ((view.invalidatedEpoch ?? null) !== epoch) return false;
     if (typeof requirement.recompleteRevertedUnits !== 'function') return false;
-    // B6: valid STAMPED ships regain completion through current binding
-    // evidence FIRST — reconciliation re-completes ships whose recorded
-    // occupant/root still binds (stamped receipt under the live epoch)
-    // and revokes credit for those whose binding no longer validates.
-    // Only then do epoch-receipt units re-complete; ships never credit
-    // by epoch alone, and revoked ships stay pending.
-    try { reconcileRecordedShipUnits(requirement, render, epoch); } catch (_) { /* metering only */ }
-    requirement.recompleteRevertedUnits(epoch);
+    // The first playable paint retires the opening cohort that ship evidence
+    // is checked against (applyFirstPlayablePaintRelease). A restore after
+    // that is mid-flight: there is no roster to validate a binding against
+    // and no ship producer left to re-earn one, so reconciliation would read
+    // every recorded ship as departed and strand the restored picture behind
+    // the pre-submit gate. The reconstruction that just re-uploaded and
+    // warmed the whole live scene is those ships' admission.
+    const openingCohortLive = !!getLoadSession(render)?.opening?.loadingAdmission;
+    // B6: during the opening, valid STAMPED ships regain completion through
+    // current binding evidence FIRST — reconciliation re-completes ships
+    // whose recorded occupant/root still binds (stamped receipt under the
+    // live epoch) and revokes credit for those whose binding no longer
+    // validates. Only then do epoch-receipt units re-complete; ships never
+    // credit by epoch alone, and revoked ships stay pending.
+    if (openingCohortLive) {
+      try { reconcileRecordedShipUnits(requirement, render, epoch); } catch (_) { /* metering only */ }
+    }
+    requirement.recompleteRevertedUnits(epoch, { ships: !openingCohortLive });
     const after = requirement.snapshot();
     if (!after.requiredUnits || after.completedUnits !== after.requiredUnits) return false;
     const attached = requirement.markAttached?.({ contextEpoch: epoch }) === true;
@@ -3055,10 +3108,11 @@ function programDraws(subject) {
   return draws;
 }
 
-function issueTargetPrograms(renderer, gl, target, subject, camera, scene, programs, active, native, pace) {
+function issueTargetPrograms(renderer, gl, target, subject, camera, scene, programs, active, native, pace, stats = null) {
   const draws = native && subject.traverse ? programDraws(subject) : null;
   let first = 0;
   return issueProgramSlices(gl, turn => {
+    if (stats) stats.issueTurns++;
     if (!active()) return true;
     let chunk = subject;
     if (draws?.length) {
@@ -3144,17 +3198,20 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
   }
   if (!active()) return superseded;
   const view = gpuPass ? flightBindings([...missing.keys()], true) : flightBindings(roots, leavesOnly);
-  const bind = (bindings, selected) => bindings.draws.length
+  const bind = (bindings, selected, counts = null) => bindings.draws.length
     ? issueTargetPrograms(renderer, gl, target ?? null, bindings, camera, scene, selected, active,
-      !!declared || renderer.compile.collectsPrograms, yieldToMain)
+      !!declared || renderer.compile.collectsPrograms, yieldToMain, counts)
     : Promise.resolve();
   const fallbacks = new Set();
+  const offTable = new Set();
+  const stats = { issueTurns: 0, issueMs: 0, linkWaitMs: 0 };
   const prepare = async (programs, recovery = false) => {
     const ready = await declared;
     const pending = [];
     for (const program of programs) {
       if (!ready?.has(program) || programWrapperDead(gl, program)) pending.push(program);
     }
+    if (!recovery) for (const program of pending) offTable.add(program);
     if (!pending.length || !active()) return;
     const options = { isActive: active };
     const outcomes = await prepareProgramsCooperatively(renderer, pending, options);
@@ -3166,10 +3223,10 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
     }
   };
   const link = async () => {
-    await bind(view, selectedPrograms);
+    const t0 = performance.now(); await bind(view, selectedPrograms, stats); stats.issueMs += performance.now() - t0;
     if (!active()) return;
     if (gpuPass && view.draws.length && !selectedPrograms.size) throw new Error('No flight program selected');
-    await prepare(selectedPrograms);
+    const t1 = performance.now(); await prepare(selectedPrograms); stats.linkWaitMs += performance.now() - t1;
     if (!active()) return;
     // A failed shared link is never reflected. Rebind its draws on the
     // original target and finish the stock programs before releasing the cook.
@@ -3197,9 +3254,23 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
   // the verified buffers and maps through the producer for the new variant.
   const buffers = gpuPass && upload && fallbacks.size ? await upload(gpuPass) : uploaded.value;
   if (!active()) return superseded;
+  const fresh = new Set((info.programs || []).slice(before));
+  const offTableNew = [...offTable].filter(program => fresh.has(program));
+  const unnamed = new Set(offTableNew); const offTableNames = [];
+  for (const draw of view.draws) {
+    if (!unnamed.size || offTableNames.length === 40) break;
+    for (const material of Array.isArray(draw.material) ? draw.material : [draw.material]) {
+      const program = material && renderer.properties.get(material)?.currentProgram;
+      if (!program || !unnamed.delete(program)) continue;
+      offTableNames.push(`${material.type}:${material.name || '-'}:${draw.name || draw.parent?.name || '-'}:${draw.isBatchedMesh ? 'batched' : draw.isInstancedMesh ? 'instanced' : 'native'}`);
+    }
+  }
+  for (const program of unnamed) if (offTableNames.length < 40) offTableNames.push(`${program.type || 'program'}:${program.name || '-'}:-:-`);
   return { skipped: false, table: selectedPrograms.size, bindings: view.draws.length,
     materials: view.materials, issued: Math.max(0, (info.programs?.length || 0) - before),
-    incomplete: 0, buffers, fallbacks: fallbacks.size };
+    incomplete: 0, buffers, fallbacks: fallbacks.size,
+    offTable: offTable.size, offTableNew: offTableNew.length, offTableNames,
+    issueTurns: stats.issueTurns, issueMs: Math.round(stats.issueMs), linkWaitMs: Math.round(stats.linkWaitMs) };
 }
 
 const reportedFallbacks = new WeakSet();

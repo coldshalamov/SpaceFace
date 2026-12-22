@@ -406,12 +406,17 @@ test('one-field attachDistortionField API still wakes a single producer', () => 
 import { createPhaseBlinkPresentation } from '../src/render/phaseBlinkPresentation.js';
 import { ActionVfx } from '../src/render/actionVfx.js';
 
-test('slow world and pause share one hull, distortion and particle sample while interface dt advances', t => {
+test('slow time alone draws no shell; a cloak shell, one Blink after-image and the particles share one world clock', t => {
   const scene = new THREE.Scene(), mesh = new THREE.Mesh(new THREE.BoxGeometry(14,3,7));
   scene.add(mesh);
   const presenter = new WeaponVfxPresenter({ scene });
   const picture = createPhaseBlinkPresentation(), actions = new ActionVfx(scene);
-  picture.attach(scene);
+  const listeners = new Map();
+  const bus = {
+    on(name, fn) { listeners.set(name, fn); return () => listeners.delete(name); },
+    emit(name, payload) { listeners.get(name)?.(payload); },
+  };
+  picture.attach(scene,bus);
   const { renderer } = makeGraphRenderer();
   const graph = new SpaceRenderGraph(renderer,{ ao: false, bloom: false });
   graph.setSize(64,64);
@@ -424,6 +429,7 @@ test('slow world and pause share one hull, distortion and particle sample while 
   state.render.scene = scene;
   state.simTime = 5;
   state.timeScale = .25;
+  state.massline2 = { bulletTime: { active: true } };
   const pilot = { id: 'pilot', alive: true, pos: { x: 0, z: 0 }, radius: 7 };
   state.entities.set('pilot',pilot);
   const step = dt => {
@@ -432,24 +438,43 @@ test('slow world and pause share one hull, distortion and particle sample while 
     actions.update(state);
     picture.sync(state,mesh,null,.4);
   };
+  const shown = name => scene.children.filter(m => m.name === name && m.visible).length;
+
+  // Slow time with no cloak: the pilot moves and nothing is laid over or behind the hull.
   step(0);
+  pilot.pos.x = mesh.position.x = 12;
+  step(.1);
+  assert.equal(shown('SF_HullFold'),0,'slow time wears no shell');
+  assert.equal(shown('SF_HullEcho'),0,'slow time stores no poses');
+  assert.ok(!presenter.distortion.scene.getObjectByName('SF_HullRefraction')?.visible);
+  assert.equal(presenter.distortion.hasLive,false);
+
+  pilot.pos.x = mesh.position.x = 0;
+  state.massline2.cloak = { active: true };
+  step(.1);
+  assert.equal(shown('SF_HullFold'),1);
+  assert.equal(shown('SF_HullEcho'),0,'a cloak leaves no copies');
   const bend = presenter.distortion.scene.getObjectByName('SF_HullRefraction');
   const rim = scene.getObjectByName('SF_HullFold');
   assert.ok(bend.visible && presenter.distortion.hasLive);
   assert.equal(bend.material.uniforms.uMask.value,rim.material.uniforms.uMask.value);
-  graph.render(scene,new THREE.PerspectiveCamera(),{ time: 5 });
+  assert.ok(rim.material.uniforms.uFade.value > 0 && rim.material.uniforms.uFade.value <= .35,
+    'the live hull shows through a thin skin');
+  graph.render(scene,new THREE.PerspectiveCamera(),{ time: state.simTime });
   assert.equal(graph.diagnostics().passFamilies.distortion,1);
   assert.equal(graph.diagnostics().distortionProducers,1);
   presenter.distortion.spawn({ x: 3, z: 2, life: 1 });
   assert.ok(actions.emit('salvage:reactorVented',{ targetId: 'pilot' },state));
+  bus.emit('ship:phaseBlink',{ shipId: 'pilot', from: { x: 0, z: 0 }, to: { x: 12, z: 0 }, rot: 0 });
   pilot.pos.x = mesh.position.x = 12;
   step(.1);
   assert.ok(actions.particles.live > 0);
+  assert.equal(shown('SF_HullEcho'),1,'one Blink leaves one after-image');
   const echo = scene.children.find(m => m.name === 'SF_HullEcho' && m.position.x === 0 && m.visible);
   const fade = echo.material.uniforms.uFade.value;
   const haze = presenter.distortion.slots[0];
   assert.ok(Math.abs(haze.age-.1) < 1e-6);
-  assert.equal(presenter.distortion.material.uniforms.uTime.value,5.1);
+  assert.equal(presenter.distortion.material.uniforms.uTime.value,state.simTime);
   const particleStep = actions.particles.update.bind(actions.particles);
   let advanced = 0;
   actions.particles.update = (dt,options) => { advanced += dt; return particleStep(dt,options); };

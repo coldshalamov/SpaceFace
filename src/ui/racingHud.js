@@ -244,7 +244,7 @@ export function mountRacingHud({ root, bus, state, screens }) {
       setProperty(panel.dataset, 'compact', authored ? 'false' : 'true');
       const inFlight = st?.mode === 'flight' && !st.ui?.docked && !screens?.isOpen?.()
         && !st.render?.photoMode?.active && st.entities?.get?.(st.playerId)?.alive !== false;
-      // Crucible (Swarm/Gauntlet/boss_circuit/block): sealed survival run. Racing does not
+      // Crucible (Swarm/Gauntlet/block): sealed survival run. Racing does not
       // exist there; the compact Circuits tape was stealing combat mouse-fire clicks
       // (player-truth swarm frame ~0212 → raceBoard, sim frozen at 140.1 s).
       const crucibleLive = !!(st?.run && st.run.kind === 'survival' && isRunSealed(st));

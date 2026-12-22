@@ -110,7 +110,7 @@ function starterHarness(options = {}) {
     }
   }
 
-  return { state, player, npc, fireTimes, npcFireTimes, vents, tick };
+  return { state, bus, player, npc, fireTimes, npcFireTimes, vents, tick };
 }
 
 // Wave B (fh2-refvid-01, owner ruling 2026-12-17): player heat is DELETED. The player gun
@@ -190,6 +190,52 @@ test('stale heat/lockout from an old save is cleared and never silences player g
   const before = h.fireTimes.length;
   h.tick(60);
   assert.ok(h.fireTimes.length > before, 'player gun fires despite the stale lockout');
+});
+
+test('Continue from an old hot save: save:loaded clears player heat stamps only', () => {
+  const h = starterHarness({ withNpc: true });
+  h.state.input.fire = false;
+  h.tick(2);
+  const mount = h.player.data.weapons[0];
+  const freshHeatMax = mount.heatMax;
+  const now = h.state.simTime;
+  // An old save: the player mount mid-vent with a Drum-inflated heat bar, half an interval
+  // still to recover, and a missile lock building on the enemy beside it.
+  Object.assign(mount, {
+    _heat: 100, _lockUntil: now + 30, _feathering: true,
+    _drumApplied: true, heatMax: freshHeatMax * 1.5, _cooldown: 4 * DT,
+  });
+  h.player.data._weaponVenting = true;
+  h.player.data.combat.lockTarget = h.npc.id;
+  h.player.data.combat.lockProgress = 0.6;
+  const npcMount = h.npc.data.weapons[0];
+  npcMount._heat = 42;
+  npcMount._lockUntil = now + 1;
+  h.npc.data._weaponVenting = true;
+
+  h.bus.emit('save:loaded', {});
+
+  assert.equal(mount._heat, 0, 'stale player heat cleared on load');
+  assert.equal(mount._lockUntil, 0, 'stale player vent lockout cleared on load');
+  assert.equal(mount._feathering, false);
+  assert.equal(mount._drumApplied, undefined, 'old Drum stamp dropped');
+  assert.equal(mount.heatMax, freshHeatMax, 'heat bar size back to the definition');
+  assert.equal(h.player.data._weaponVenting, false);
+  assert.equal(mount._cooldown, 4 * DT, 'the real shot recovery is kept');
+  assert.equal(h.player.data.combat.lockTarget, h.npc.id, 'missile lock target kept');
+  assert.equal(h.player.data.combat.lockProgress, 0.6, 'missile lock progress kept');
+  assert.equal(npcMount._heat, 42, 'enemy heat untouched');
+  assert.equal(npcMount._lockUntil, now + 1, 'enemy vent untouched');
+  assert.equal(h.npc.data._weaponVenting, true, 'enemy vent flag untouched');
+
+  // The next legal shot leaves on schedule: once the kept recovery has run out.
+  h.state.input.fire = true;
+  const shotsBefore = h.fireTimes.length;
+  const pressAt = h.state.simTime;
+  while (h.fireTimes.length === shotsBefore && h.state.simTime < pressAt + 1) h.tick();
+  assert.ok(h.fireTimes.length > shotsBefore, 'player gun fires after Continue');
+  assert.ok(h.fireTimes[shotsBefore] - pressAt <= 5 * DT + 1e-9,
+    `first shot within the kept recovery, got ${h.fireTimes[shotsBefore] - pressAt}s`);
 });
 
 test('live NPC starter pulse retains its thermal lockout without claiming player presentation', () => {

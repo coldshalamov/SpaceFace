@@ -30,7 +30,7 @@ import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
 import { ENCLOSED_SKY_ARENA_IDS } from '../data/combatLabSetups.js';
 import { withSectorLandmark } from './sectorLandmarkBackground.js';
 import {
-  HARBOUR_UNDERLAY_RELEASE_ROOT, syncHarbourUnderlay, updateHarbourUnderlay,
+  HARBOUR_UNDERLAY_RELEASE_ROOT, disposeHarbourUnderlay, syncHarbourUnderlay, updateHarbourUnderlay,
 } from './harbourUnderlay.js';
 import { loadAuthoredPart } from './assetLoader.js';
 import {
@@ -41,7 +41,7 @@ import {
   resolveSectorVisualProfile,
   estimatePhenomenonCoverage,
 } from '../data/sectorVisualProfiles.js';
-import { DeepSkyPlateResidency, deepSkyPeakResidentBytes } from './deepSkyPlates.js';
+import { DEEP_SKY_PLATES, DeepSkyPlateResidency, deepSkyPeakResidentBytes } from './deepSkyPlates.js';
 import { shouldStartHeavyAdmissionEventually } from './admissionSliceBudget.js';
 import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend } from './decodeTasks.js';
 import {
@@ -77,6 +77,7 @@ import { applyBackdropSuppression, backdropSuppressed } from './backdropSuppress
 import { noteShadowCensusLightMutation } from './residencyManager.js';
 
 const PAINTED_PLANET_DISC_GLSL = /* glsl */`
+  uniform float uPBandPhase;
   varying vec2 vSfPlanetUv;
   uniform vec2 uPLightDir;
   uniform vec2 uPDiscCenter;
@@ -135,6 +136,16 @@ const PAINTED_PLANET_DISC_GLSL = /* glsl */`
       body *= 1.0 - ring * front;
     }
 
+    // Advect storm cells in longitude on the sphere. The mask above keeps
+    // the foreground ring, silhouette and solar terminator stationary.
+    if (uPBandPhase >= 0.0 && body > 0.0) {
+      float lat = dot(disc, vec2(-uPRingAxis.y, uPRingAxis.x));
+      float lon = atan(dot(disc, uPRingAxis), max(0.001, surface.z));
+      float flow = lon - uPBandPhase + 0.14 * sin(uPBandPhase + 12.0 * lat);
+      float eddy = sin(6.0 * flow + 4.0 * lat) + 0.45 * sin(13.0 * flow - 18.0 * lat);
+      float belts = sin(lat * 31.0 + eddy * 0.85) + 0.35 * sin(lat * 77.0 + eddy);
+      color *= 1.0 + 0.26 * belts * smoothstep(0.0, 0.45, surface.z);
+    }
     float lit = daylight * (1.0 - 0.72 * ringShadow);
     vec3 atmosphere = vec3(0.42, 0.71, 1.0) * 0.52 * pow(1.0 - surface.z, 4.0)
       * smoothstep(0.02, 0.60, facing) * (1.0 - 0.72 * ringShadow);
@@ -182,7 +193,7 @@ function stylePlanetMaterial(material) {
     // Use the material's uniform holders so _spawnPlanet can retarget the light without a recompile.
     Object.assign(shader.uniforms, material.userData.sfPlanetStyle);
   };
-  material.customProgramCacheKey = () => 'spaceface-illustrated-planet-v4';
+  material.customProgramCacheKey = () => 'spaceface-illustrated-planet-v5';
 }
 
 // Retired: the old per-frame plate shader that shaded a 12-vertex outline by normalizing against
@@ -547,6 +558,7 @@ const LAYER_COMPOSITE_FRAG = /* glsl */`
   uniform vec2 uPaintedSkyScale;
   uniform float uPaintedSkySat;
   uniform sampler2D uSkyBase;
+  uniform vec3 uSkyBaseLift;
   uniform float uSkyBaseStrength;
   uniform vec2 uSkyBaseOffset;
   uniform vec2 uSkyBaseScale;
@@ -593,6 +605,7 @@ const LAYER_COMPOSITE_FRAG = /* glsl */`
   ${SKY_BASE_GLSL}
   void main() {
     vec3 color = composeSkyBase((vSkyClip.xy / vSkyClip.w) * 0.5 + 0.5);
+    color += uSkyBaseLift * uSkyBaseStrength;
     // Authored wide composition behind the independent star/planet layers. A single sample in
     // the existing opaque sky pass; travel offsets the art slowly, independently of near stars.
     if (uPaintedSkyStrength > 0.0) {
@@ -2370,8 +2383,9 @@ export class SpaceBackground {
         uPaintedSkyBlend: { value: 0 },
         uPaintedSkyOffset: { value: new THREE.Vector2() },
         uPaintedSkyScale: { value: new THREE.Vector2(0.88, 0.88) },
-        uPaintedSkySat: { value: 1 },
+        uPaintedSkySat: { value: this._paintedSkyArt?.saturation ?? 1 },
         uSkyBase: { value: this.skyBase || l0.tex },
+        uSkyBaseLift: { value: new THREE.Vector3(...(DEEP_SKY_PLATES[this.deepSkyBases?.readyId]?.lift || [])) },
         uSkyBaseStrength: { value: this._skyBaseStrength || 0 },
         uSkyBaseOffset: { value: new THREE.Vector2() },
         uSkyBaseScale: { value: new THREE.Vector2(0.88, 0.88) },
@@ -2859,6 +2873,7 @@ export class SpaceBackground {
     if (!spec || !Number.isFinite(spec.frac)) return 0;
     const k = Math.max(1.15, Number.isFinite(this.heroSizeK) ? this.heroSizeK : 1.15);
     if (spec.kind === 'wormhole') return spec.frac * this.H * k * 1.1;
+    if (spec.arrival) return spec.arrival.diameter * 0.5 / 0.42;
     return spec.frac * this.H * k * 0.29 / 0.42;
   }
 
@@ -2997,6 +3012,7 @@ export class SpaceBackground {
       const { paintedPlanet, paintedPlanetDiameter, paintedBodyDiameter, paintedRing } = tex.userData;
       const ringAngle = paintedRing?.angle || 0;
       mat.userData.sfPlanetStyle = {
+        uPBandPhase: { value: -1 },
         uPLightDir: { value: new THREE.Vector2(1, 0) },
         uPDiscCenter: { value: new THREE.Vector2(...(paintedRing?.discCenter || [0.5, 0.5])) },
         uPDiscR: { value: paintedPlanet ? (paintedBodyDiameter || paintedPlanetDiameter) * 0.5 : 0 },
@@ -3020,18 +3036,23 @@ export class SpaceBackground {
     }
   }
 
+  _sizePlanet(planet) {
+    const { spec, sprite, mat } = planet;
+    // Keep the authored diameter as the procedural fallback and painted quad trade places.
+    const diameter = spec.arrival?.diameter ?? spec.frac * this.H * Math.max(1.15, this.heroSizeK) * 0.58;
+    const quad = diameter / (mat.map.userData.paintedPlanetDiameter || 0.42);
+    sprite.scale.set(quad, quad, 1);
+    planet.radius = quad * 0.5;
+  }
+
   _applyPlanetMaterial(planet, mat) {
     const { spec, sprite } = planet;
-    // Keep the authored diameter as the procedural fallback and painted quad trade places.
-    const diameter = spec.frac * this.H * Math.max(1.15, this.heroSizeK) * 0.58;
-    const quad = diameter / (mat.map.userData.paintedPlanetDiameter || 0.42);
     const angle = Number.isFinite(spec.lightAngle) ? spec.lightAngle : 0;
     mat.userData.sfPlanetStyle.uPLightDir.value.set(Math.cos(angle), Math.sin(angle));
     mat.opacity = planet.mat?.opacity ?? 1;
     sprite.material = mat;
-    sprite.scale.set(quad, quad, 1);
     planet.mat = mat;
-    planet.radius = quad * 0.5;
+    this._sizePlanet(planet);
     // Admit this sprite through the renderer's existing late pipeline lane. Queuing the whole
     // backdrop for one changed material can keep the cold sprite masked behind the sky cook.
     observePipelineAdmission(this.renderer?.userData?.spacefaceQueuePipelineAdmission?.(sprite));
@@ -3593,13 +3614,14 @@ export class SpaceBackground {
   update(frameDt, bgTime, camPos) {
     // A closed hall has no sky or planet bounce.
     const backdropHidden = this.syncBackdropVisibility();
-    if (this._harbourUnderlay) this._harbourUnderlay.group.visible = !backdropHidden;
+    const harbour = this._harbourUnderlay;
+    if (harbour) harbour.group.visible = !backdropHidden && this.state?.run?.kind !== 'survival';
     if (backdropHidden) return;
     const dt = Number.isFinite(frameDt) ? Math.min(frameDt, 0.1) : 0;
-    if (this._harbourUnderlay) updateHarbourUnderlay(this._harbourUnderlay, dt,
-      this.scene && this.scene.fog ? this.scene.fog.color : null,
-      this.state && this.state.world ? this.state.world.frameOrigin : null);
     this.bgTime = Number.isFinite(bgTime) ? bgTime : this.bgTime;
+    if (harbour?.group.visible) updateHarbourUnderlay(harbour, dt,
+      this.scene && this.scene.fog ? this.scene.fog.color : null,
+      this.state?.world?.frameOrigin, this.state, this.bgTime);
     const cx = Number.isFinite(camPos.x) ? camPos.x : 0;
     const cz = Number.isFinite(camPos.z) ? camPos.z : 0;
     this.camX = cx; this.camZ = cz;
@@ -3775,8 +3797,11 @@ export class SpaceBackground {
         // Failed authored loads are reported by the library; preserve a visible landmark.
         this._applyPlanetMaterial(p, this._getPlanetSpriteMaterial(this._getPlanetTexture(p.spec)));
       }
+      if (p.spec.arrival) this._followArrivalDolly(p);
       p.sprite.position.x = p.spec.bx - cx * PLANET_PAR;
       p.sprite.position.z = p.spec.bz - cz * PLANET_PAR;
+      p.mat.userData.sfPlanetStyle.uPBandPhase.value = p.spec.bandSpeed > 0
+        ? (this.bgTime * p.spec.bandSpeed) % (2 * Math.PI) : -1;
       // Fully integrated landmark (not a washed overlay).
       p.mat.opacity = Number.isFinite(this.arenaPlanetFocus) ? this.arenaPlanetFocus : 1.0;
     }
@@ -3970,10 +3995,28 @@ export class SpaceBackground {
   // --------------------------------------------------------------------------
   // Public controls (debug API + settings)
   // --------------------------------------------------------------------------
-  // Per-sector sky: update the identity of the continuous map without rebuilding the visible graph
-  // at the membership seam. The old background remains resident while the palette/intensity/nebula
-  // controls ease over 1.5 seconds. Star positions and distant heroes are world presentation, not a
-  // sector-local screen wipe; their ordinary settled refresh path is allowed to run after the seam.
+  // Only the opening dolly needs perspective compensation. Use its actual
+  // descent, including early input cancellation, then keep the settled
+  // parallax anchor. Later zooms must never replay the wide shot.
+  _followArrivalDolly(planet) {
+    const { spec } = planet;
+    const a = spec.arrival;
+    // During the establishing look the director publishes its own pose as
+    // both zooms. Once the spring takes over, follow its live target, which
+    // includes manual zoom, boost and combat framing. Keep the anchor fixed.
+    const { zoom, displayedZoom, composedZoom } = this.state.camera;
+    const target = composedZoom === displayedZoom ? zoom : composedZoom;
+    const remaining = displayedZoom - target;
+    const t = remaining <= 1 ? 1 : Math.max(a.progress, 1 - remaining / a.zoomRange);
+    if (t === a.progress) return;
+    a.progress = t;
+    spec.bx = a.bx - t * a.dx;
+    spec.bz = a.bz - t * a.dz;
+    a.diameter = THREE.MathUtils.lerp(a.wide, a.chase, t);
+    if (t === 1) spec.arrival = null;
+    this._sizePlanet(planet);
+  }
+
   placeSignaturePlanet(camera, screenX) {
     const hero = this._signatureHeroAnchor;
     if (hero?.kind !== 'planet' || !hero.screenNdc) return false;
@@ -3982,13 +4025,32 @@ export class SpaceBackground {
     if (!anchor) return false;
     hero.bx = anchor.bx;
     hero.bz = anchor.bz;
+    // Project the same ray at the two camera heights. Only its length
+    // changes during the dolly, lateral travel keeps the usual parallax.
+    const view = camera.matrixWorldInverse.elements;
+    const depth = -(view[2] * anchor.worldX + view[6] * anchor.worldY + view[10] * anchor.worldZ + view[14]);
+    const wide = hero.frac * 2 * depth / camera.projectionMatrix.elements[5];
+    const height = camera.position.y;
+    const chaseHeight = this.state.camera.zoom * camera.matrixWorld.elements[9];
+    const descent = height - chaseHeight;
+    const fraction = descent / (height - anchor.worldY);
+    if (descent > 0) hero.arrival = {
+      zoomRange: this.state.camera.displayedZoom - this.state.camera.zoom,
+      progress: 0, bx: hero.bx, bz: hero.bz,
+      dx: (anchor.worldX - camera.position.x) * fraction,
+      dz: (anchor.worldZ - camera.position.z) * fraction,
+      diameter: wide, wide, chase: hero.frac * this.H * Math.max(1.15, this.heroSizeK) * 0.58,
+    };
     if (this.planets[0]?.spec !== hero) {
       this._clearResidentHeroes();
       this._spawnPlanet(hero);
+    } else {
+      this._sizePlanet(this.planets[0]);
     }
     return true;
   }
 
+  // Keep the visible sky continuous across sector seams while the palette eases.
   onSectorEnter(sector, visualProfile = null) {
     const id = sector && sector.id;
     if (!id) return;
@@ -4011,6 +4073,7 @@ export class SpaceBackground {
     // Harbour depth dressing (render-only, world-anchored): mounts the sector's
     // underlay row when it has one, disposes it when the sector moves on.
     this._harbourUnderlay = syncHarbourUnderlay(this.scene, id, {
+      state: this.state,
       previous: this._harbourUnderlay,
       frameOrigin: this.state && this.state.world ? this.state.world.frameOrigin : null,
       backgroundColor: this.scene && this.scene.fog ? this.scene.fog.color : null,
@@ -4212,6 +4275,11 @@ export class SpaceBackground {
     this.skyBase = this.deepSkyBases ? this.deepSkyBases.activeTexture : null;
     const un = this.layerMaterial && this.layerMaterial.uniforms;
     if (!un || !un.uSkyBase) return;
+    const lift = DEEP_SKY_PLATES[this.deepSkyBases?.readyId]?.lift;
+    if (un.uSkyBaseLift) {
+      if (lift) un.uSkyBaseLift.value.fromArray(lift);
+      else un.uSkyBaseLift.value.setScalar(0);
+    }
     un.uSkyBase.value = this.skyBase || (this.layers[0] && this.layers[0].tex) || un.uSkyBase.value;
   }
 
@@ -4320,6 +4388,8 @@ export class SpaceBackground {
 
   dispose() {
     this._disposed = true;
+    disposeHarbourUnderlay(this._harbourUnderlay);
+    this._harbourUnderlay = null;
     this._l0BakeMaterial?.dispose();
     this._l0BakeMaterial = null;
     this.deepSkyPlates?.dispose();

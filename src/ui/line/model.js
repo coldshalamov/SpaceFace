@@ -1,16 +1,14 @@
 // The Line glass model: everything the HUD decides from simulation state, with no DOM and no
 // three. masslineHud.js reads these and paints; tests drive them directly. Latch and denial
-// words, mass reads, tension (strain) warning, cadence release cue, throw intercept and arc,
+// words, tension (strain) warning, cadence release cue, throw intercept and arc,
 // orbit and draw-ink state live here once.
 import { isMassSeedTetherEligible } from '../../systems/massSeed.js';
-import { isCrackerRunWorkLoad } from '../crackerRunGuidance.js';
-import { targetDisplayName } from '../targetPanel.js';
 import { effectiveTetherMaxLength, withinLatchReach } from '../../combat/attachments.js';
 import { ATTACHMENT_DEFS } from '../../data/combatDefs.js';
 import { resolveWorldPresentationEntity } from '../../world/presentationSources.js';
 import { presentedXZ } from '../../render/frameView.js';
 import { LINE_ENVELOPE } from '../../core/constraints/masslineController.js';
-import { lineBodyFixed, lineBodyMassT, LINE_RELATION_ANCHOR_RATIO } from '../lineRelation.js';
+import { lineBodyMassT } from '../lineRelation.js';
 
 export const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 // The body the player sees: the live entity (id, life, data) with its position replaced by the
@@ -184,95 +182,12 @@ export function massSeedPreviewWord(entity) {
   return read ? read.word : '';
 }
 
-// F4 — a body you can latch says what the swing will feel like BEFORE the line lands: the
-// target's share of the coupled pair (the bridle's own fraction, m_t / (m_p + m_t)) bands the
-// verdict, and the mass prints in the target panel's own bare-number convention. Seeds keep
-// their VERB-25 word. Stations can serve as anchors.
-export const MASS_BANDS = Object.freeze([
-  { share: 0.8, word: "WON'T BUDGE" },
-  { share: 0.55, word: 'HEAVY HAUL' },
-  { share: 0.35, word: 'EVEN PULL' },
-]);
-
-export function massPreviewRead(entity, playerMass) {
-  const targetMass = lineBodyMassT(entity);
-  const selfMass = finite(playerMass);
-  if (!(targetMass > 0) || !(selfMass > 0)) return null;
-  const share = targetMass / (selfMass + targetMass);
-  const band = (MASS_BANDS.find((b) => share >= b.share) || { word: 'SWINGS LOOSE' }).word;
-  const shown = Number.isInteger(targetMass) ? targetMass : Math.round(targetMass * 100) / 100;
-  return { mass: targetMass, share, word: `MASS ${shown} · ${band}` };
-}
-
-export function massPreviewWord(entity, playerMass, state = null) {
-  const read = massPreviewRead(entity, playerMass);
-  if (!read) return '';
-  return isCrackerRunWorkLoad(state, entity)
-    ? `${targetDisplayName(entity, { state }).toUpperCase()} · ${read.word}` : read.word;
-}
-
-// fh2-feel-verbs-line-aim-mass-tag — the Rope prompt's ratio tag: target mass over the player
-// ship's mass, from the same streamed masses massPreviewRead reads (physics-body mass winning,
-// then the mirrored bodyMassT, then the authored mass). Tiers: below 0.5 LIGHT, 0.5–1.5 EVEN,
-// above 1.5–4 HEAVY, above 4 HUGE; the ratio prints to one decimal under 10, whole above. A tag
-// is information only — weight never refuses a rope (R12), so there is no refusal field here and
-// a HUGE body reads exactly as reachable as a LIGHT one. Null when either mass is unknown.
-export function massTag(entity, playerMass) {
-  if (!entity) return null;
-  const targetMass = lineBodyMassT(entity);
-  const selfMass = typeof playerMass === 'object' ? lineBodyMassT(playerMass) : Number(playerMass);
-  if (!(targetMass > 0) || !(selfMass > 0) || !Number.isFinite(targetMass) || !Number.isFinite(selfMass)) return null;
-  const ratio = targetMass / selfMass;
-  const tier = ratio < 0.5 ? 'LIGHT' : ratio <= 1.5 ? 'EVEN' : ratio <= 4 ? 'HEAVY' : 'HUGE';
-  // On fixed bodies and station anchors the handling word is more useful than a
-  // five-digit multiplier. Loose loads still show the ratio before a throw.
-  if (lineBodyFixed(entity) || (entity.type === 'station' && ratio >= LINE_RELATION_ANCHOR_RATIO)) {
-    return { ratio, tier, text: 'ANCHOR' };
-  }
-  const shown = ratio < 10 ? ratio.toFixed(1) : String(Math.round(ratio));
-  return { ratio, tier, text: `x${shown} ${tier}` };
-}
-
-export function massTagText(entity, playerMass) {
-  const tag = massTag(entity, playerMass);
-  return tag ? tag.text : '';
-}
-
 /** Shape id on the acquisition mark: open diamond, broken ring, or crossed diamond. */
 export function bracketShapeId(read) {
   if (!read) return '';
   if (read.state === 'CAN') return 'can';
   if (read.state === 'OUT OF RANGE') return 'range';
   return 'denied';
-}
-
-// A 3x ratio names the likely outcome; anything closer is comparable. Labels say LIKELY —
-// a heavy object is never promised immovable.
-export const MASS_ANCHOR_RATIO = 3;
-export function resolveMassInterpretation(playerMass, targetMass) {
-  const p = Number(playerMass);
-  const t = Number(targetMass);
-  if (!(p > 0) || !(t > 0) || !Number.isFinite(p) || !Number.isFinite(t)) return null;
-  if (p >= t * MASS_ANCHOR_RATIO) {
-    return { key: 'likely-payload', short: 'PAYLOAD', title: 'Likely payload — it should move more than you' };
-  }
-  if (t >= p * MASS_ANCHOR_RATIO) {
-    return { key: 'likely-anchor', short: 'ANCHOR', title: 'Likely anchor — you should move more than it; nothing is immovable' };
-  }
-  return { key: 'comparable', short: 'EVEN', title: 'Comparable mass — both bodies move' };
-}
-
-/** Mass the live solver couples: physics-body mass, else the authored entity mass. */
-export function couplingBodyMass(entity) {
-  return lineBodyMassT(entity) || NaN;
-}
-
-/**
- * SFQ-B022 — throw, mutual swing, or self-sling, named from the two masses the
- * constraint actually couples. Null when either mass is missing. Not a hull-class label.
- */
-export function latchCouplingRead(player, target) {
-  return resolveMassInterpretation(couplingBodyMass(player), couplingBodyMass(target));
 }
 
 // SFQ-B023 — a cable failure is not a release grade. A line fails one physical way:

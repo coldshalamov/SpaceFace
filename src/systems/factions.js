@@ -1409,26 +1409,11 @@ export function priceModForState(state, factionId) {
   return { buy: surchargeWaived ? 1 : standingBuy, sell, surchargeWaived };
 }
 
-/** Dock access gate: 'locked' | 'restricted' | 'full' (spec dockAccess). */
-export function dockAccess(factionId) {
-  const rec = _state && _state.factions ? _state.factions[factionId] : null;
-  const rep = rec ? rec.rep : 0;
-  if (rep <= AGGRO_THRESHOLD) return 'locked';
-  if (rep < -30) return 'restricted';
-  return 'full';
-}
-
-/** Mission availability gate by minRep (spec missionAvailable). A rank step, when authored, is the same gate. */
-export function missionAvailable(mission) {
-  if (!mission || !mission.factionId) return true;
-  const rec = _state && _state.factions ? _state.factions[mission.factionId] : null;
-  const rep = rec ? rec.rep : 0;
-  if (Number.isInteger(mission.minRankStep)) {
-    const rank = rankForState(_state, mission.factionId);
-    if (rank.step < mission.minRankStep) return false;
-  }
-  return rep >= (mission.minRep || 0);
-}
+// OUTLAW-HOUR: the dead dockAccess/missionAvailable gates are deleted. The live dock gate
+// is dockDenyReason (via core/dockAccess resolveDockDeny), and the mission board replicates
+// the standing gate itself — missionBoardOps filters offers by missionOfferMinRep and the
+// accept path in missions.js checks both that floor and the authored rank step — so no
+// second implementation of either rule remains.
 
 /**
  * The chart's read of the Niner Bastion pool: ships left of the authored strength, the

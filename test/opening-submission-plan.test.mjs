@@ -13,13 +13,19 @@ import {
   createFirstPlayablePipelineSet,
   createOpeningSubmissionPlan,
   createOpeningSubmissionReceipt,
+  openingPlanIsCurrent,
+  readOpeningSubmissionRepeatWork,
+  resetOpeningSubmissionRepeatWork,
   openingProgramSubjectKey,
   stampOpeningSubmissionPackage,
   validateOpeningSubmissionReceipt,
 } from '../src/render/openingSubmissionPlan.js';
-import { collectOpeningEntityRootCandidates, collectOpeningShadowCasterRootCandidates } from '../src/render/runtime/openingAdmissionPlanning.js';
+import { collectOpeningEntityRootCandidates } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { ensureOpeningGeneratedScenarioPropPackage } from '../src/render/precompile.js';
 import { build47aScenarioProp } from '../src/render/scenarioProps47a.js';
+import { openingResourceRosterFor } from '../src/render/openingAdmission.js';
+import { createOpeningLoadingAdmission } from '../src/render/pipelineReadiness.js';
+import { bindOpeningEnvironment, collectPotentialShadowCastSubjectsSteps } from '../src/render/residencyManager.js';
 
 const CONTENT_HASH = 'a'.repeat(64);
 
@@ -63,6 +69,89 @@ function mesh(name, material = new THREE.MeshBasicMaterial()) {
   value.name = name;
   return value;
 }
+
+function drain(steps) {
+  let step;
+  do { step = steps.next(); } while (!step.done);
+  return step.value;
+}
+
+test('the opening cook, accepted cast, pools, shadow and first submit share each attached owner', () => {
+  const scene = new THREE.Scene();
+  const station = productionMetadata(new THREE.Group());
+  const actor = productionMetadata(new THREE.Group());
+  const gun = mesh('mounted gun', new THREE.MeshStandardMaterial());
+  const hull = mesh('hull');
+  const wing = mesh('shadow wing');
+  const pin = mesh('off-camera pin');
+  wing.castShadow = pin.castShadow = true;
+  pin.customDepthMaterial = new THREE.MeshDepthMaterial({ map: new THREE.Texture() });
+  actor.add(hull, gun, wing);
+  station.add(pin);
+  const pool = mesh('sf-tether-core');
+  pool.geometry.setDrawRange(0, 0);
+  pool.visible = false;
+  station.add(pool);
+  scene.add(actor, station);
+  const detached = mesh('detached stock');
+  const pilot = { id: 1, type: 'ship', alive: true, occupantGeneration: 3 };
+  const place = { id: 2, type: 'station', alive: true };
+  const state = { render: {}, run: { kind: 'adventure' }, entities: new Map([[2, place]]) };
+  const meshes = new Map([[1, actor], [2, station]]);
+  const owner = { _meshes: meshes, _renderGraph: { sceneTarget: {} } };
+  const admission = createOpeningLoadingAdmission({ entities: [place], isRequired: () => true });
+  admission.bindFirstFlightActors([pilot], () => pilot);
+  const camera = { frustum: { intersectsObject: leaf => leaf !== pin && leaf !== wing } };
+  const shadowCamera = { frustum: { intersectsObject: leaf => leaf.castShadow } };
+  const renderer = {
+    info: { programs: [{ cacheKey: 'linked' }] },
+    properties: { get: () => ({ currentProgram: { cacheKey: 'linked' } }) },
+  };
+  resetOpeningSubmissionRepeatWork();
+  const roster = openingResourceRosterFor(owner, state, scene);
+  const cook = drain(roster.refreshSteps([actor, station, detached, pool]));
+  const draws = cook.select([scene, station, detached, pool]);
+  assert.equal(draws.length, 6);
+  assert.ok(draws.includes(detached) && !cook.drawables.includes(detached));
+  const env = new THREE.Texture();
+  assert.equal(draws.reduce((n, draw) => n + bindOpeningEnvironment(draw, env), 0), 1);
+  const planForFrame = () => {
+    const frame = drain(roster.refreshSteps());
+    const candidates = collectOpeningEntityRootCandidates(meshes, state.entities,
+      { scene, camera, shadowCamera, frame, admission });
+    return createOpeningSubmissionPlan({ candidates, scene, camera, shadowCamera, frame,
+      pooledResourceSubjects: frame.select(frame.effects), route: 'graph', shadows: true });
+  };
+  const plan = planForFrame();
+  assert.equal(plan.complete, true);
+  assert.deepEqual(plan.roots.map(root => root.role), ['opening-entity-root', 'firstFrameShadowCaster']);
+  assert.deepEqual(plan.drawLeaves.map(draw => draw.name), ['hull', 'mounted gun', 'shadow wing', 'off-camera pin']);
+  assert.ok(plan.pooledResourceSubjects.includes(pool));
+  assert.ok(plan.textureRefs.includes(pin.customDepthMaterial.map) && plan.textureRefs.includes(env));
+  const casting = drain(collectPotentialShadowCastSubjectsSteps(plan.compileSubjects, null, 512, true));
+  assert.ok(casting.includes(pin) && casting.includes(wing));
+  const receipt = createOpeningSubmissionReceipt(renderer, plan);
+  assert.equal(validateOpeningSubmissionReceipt(receipt, renderer).ok, true);
+  assert.equal(readOpeningSubmissionRepeatWork().leafWalks, 3, 'two owners plus detached stock');
+  // Same IDs and linked program. The old mount no longer owns the required draw.
+  const replacement = gun.clone();
+  actor.remove(gun);
+  actor.add(replacement);
+  assert.equal(validateOpeningSubmissionReceipt(receipt, renderer).reason, 'stale-opening-attachment');
+  const fresh = planForFrame();
+  assert.ok(fresh.compileSubjects.includes(replacement) && !fresh.compileSubjects.includes(gun));
+  assert.equal(validateOpeningSubmissionReceipt(createOpeningSubmissionReceipt(renderer, fresh), renderer).ok, true);
+  assert.equal(readOpeningSubmissionRepeatWork().leafWalks, 4, 'the place and its effect stayed indexed');
+  pin.customDepthMaterial = pin.customDepthMaterial.clone();
+  assert.equal(openingPlanIsCurrent(fresh), false, 'depth binding changed in place');
+  const refitted = planForFrame();
+  assert.equal(openingPlanIsCurrent(refitted), true);
+  assert.equal(readOpeningSubmissionRepeatWork().leafWalks, 4, 'a material change needs no graph walk');
+  roster.invalidate();
+  assert.equal(openingPlanIsCurrent(refitted), false);
+  assert.equal(openingPlanIsCurrent(planForFrame()), true);
+  assert.equal(readOpeningSubmissionRepeatWork().leafWalks, 6, 'explicit invalidation rebuilds both live roots');
+});
 
 test('opening submission plan freezes production boundary metadata and real leaf references', () => {
   const root = new THREE.Group();
@@ -306,10 +395,18 @@ test('opening admission adds off-camera roots that the first shadow pass will su
   });
   assert.deepEqual(mainCandidates.map((candidate) => candidate.root.name), ['camera-visible']);
 
-  const shadowCandidates = collectOpeningShadowCasterRootCandidates(meshes, entities, {
-    playerId: 'player', scene, camera: shadowCamera,
-    alreadyIncluded: mainCandidates.map((candidate) => candidate.root),
-  });
+  const frame = { visible: (root, camera) => {
+    const leaves = [];
+    if (camera?.frustum?.intersectsObject) {
+      root.traverseVisible((object) => {
+        if (object.isMesh && camera.frustum.intersectsObject(object)) leaves.push(object);
+      });
+    }
+    return leaves;
+  } };
+  const shadowCandidates = collectOpeningEntityRootCandidates(meshes, entities, {
+    playerId: 'player', scene, camera: mainCamera, frame, shadowCamera,
+  }).filter((candidate) => candidate.role === 'firstFrameShadowCaster');
   assert.deepEqual(
     shadowCandidates.map((candidate) => candidate.root.name),
     ['helios-corridor-pin', 'civilian-pod'],

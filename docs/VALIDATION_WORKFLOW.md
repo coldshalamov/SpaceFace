@@ -402,7 +402,7 @@ make evidence look more complete.
 
 | Change | Start here | Minimum focused proof |
 |---|---|---|
-| Scenario/schema/compiler | `src/contracts/simScenarioSchema.js`, `src/testing/scenarios/` | `test/sim-scenario-schema.test.mjs` plus affected lab tests |
+| Scenario/schema/compiler | `src/contracts/simScenarioSchema.js`, `src/testing/scenarios/` | the affected lab tests (`test/lab-runner.test.mjs`, `test/contracts-contracts.review.test.mjs`) |
 | Runtime/oracle/checkpoint | `src/testing/lab/` | nearest lab test plus false-positive regression suites |
 | System identity/order/profile | `src/runtime/authoritativeSystemManifest.js` | `test/authoritative-manifest.test.mjs` and registry/sim owner tests |
 | Broker/claim/fingerprint/process control | `scripts/lib/validation*.mjs` | broker/process-control tests and affected manifest tests |

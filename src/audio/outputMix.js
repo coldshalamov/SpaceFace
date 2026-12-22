@@ -1,4 +1,22 @@
 // Explicit output policies, applied on settings changes to the existing graph.
+
+// The only bus levels in the game. A slider left at its default position writes exactly these.
+// `alarm` carries the low-shield and low-hull warnings, and keeps them as far above a gunshot as they were.
+export const MIX_BUS_LEVELS = Object.freeze({
+  master: 0.5, combat: 0.5, engine: 0.25, ambient: 0.125, ui: 0.2, comms: 0.32, music: 0.4, alarm: 8.3,
+});
+
+// The most one synth voice may ask of the limiter at the default sliders (1 = full scale).
+export const VOICE_CEILING = 1.4;
+
+// Slider position (0..1) -> gain on top of the bus level. `normal` is the slider's default and reads
+// as 1: below it the response is squared (0 is silent), above it climbs to 1 + lift at the top.
+export function fader(value, normal, lift = 0.414) {
+  const n = value == null ? NaN : Number(value);
+  const v = Number.isNaN(n) ? normal : Math.min(1, Math.max(0, n));
+  return v <= normal ? (v / normal) ** 2 : 1 + lift * (v - normal) / (1 - normal);
+}
+
 export function applyOutputMix(rt, audio = {}) {
   if (!rt || !rt.masterGain || !rt.limiter) return;
   rt.masterGain.channelCount = audio.mono ? 1 : 2;

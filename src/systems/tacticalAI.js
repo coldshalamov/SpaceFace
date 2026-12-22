@@ -49,7 +49,7 @@ import { cohortRecipeFromEntity } from '../ai/fodderCohort.js';
 import { activityClassificationCurrent, ensureActivityClassified, entityNeedsAiThink } from '../world/activityRuntime.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 import { indexedShipLikeScan, entityIndexVersion } from '../world/livingWorldViews.js';
-import { createCombatEffects, applySpecialistTools } from '../ai/core/effects.js';
+import { createCombatEffects, applySpecialistTools, applyHeldSpecialistVerb } from '../ai/core/effects.js';
 import { BODY_LAUNCH, bodyLaunchStep, bodyLauncherWeaponId,
   isBodyLauncherEnemy } from '../ai/specialistPlans.js';
 import {
@@ -952,6 +952,7 @@ export function createTacticalAISystem({
         }
         publishDoctrine(decision, entity, state, tick, brainOwner);
       }
+      applyHeldSpecialistVerb(cast, state, tick, ctxRef);
       driveChoreographyMembers(brainOwner, state, tick, result.decisions, flights.squads.members, dueMembers);
       driveCohortMembers(brainOwner, state, tick, flights.cohorts.members);
       applySquadTokenFireGate(brainOwner, flights.squads.members);

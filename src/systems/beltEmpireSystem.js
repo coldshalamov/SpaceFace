@@ -405,6 +405,10 @@ export function stepBeltDroneFleet(site, state, dtS, rt, synergies, empire) {
  */
 export function computeSectorSupplyMatrix(sitesSys, sectorId = null) {
   const sites = sitesSys?.state?.sites;
+  // A raid-switched-off machine (raidDownUntil ahead of the sim clock) neither
+  // generates nor draws here, exactly as in the live power pass — the strict >
+  // comparison and its equality-is-back-on edge are shared with that pass.
+  const simTime = Number(sitesSys?.state?.simTime) || 0;
   const empire = sitesSys?.state?.sites?.empire || makeDefaultEmpireState(sitesSys?.state?.simTime || 0);
   const mods = getEmpireModifiers(empire);
   const weather = getActiveWeather(empire, sitesSys?.state);
@@ -502,6 +506,7 @@ export function computeSectorSupplyMatrix(sitesSys, sectorId = null) {
               const pm = machineById.get(mid);
               const pdef = pm && SITE_MACHINE_BY_ID.get(pm.defId);
               if (!pdef) continue;
+              if (Number(pm.raidDownUntil) > simTime) continue;
               const pcap = machineCapability(pdef, rt?.geo?.[pm.id] || null, pm.mode);
               gen += pcap.powerGen || 0;
               draw += (pcap.powerDraw || 0) * (1 - (mods.powerDrawDiscount || 0));
@@ -521,13 +526,18 @@ export function computeSectorSupplyMatrix(sitesSys, sectorId = null) {
         const cap = machineCapability(def, geo, m.mode);
         const pk = rt?.powerCompByMachine?.[m.id];
         const status = rt?.status?.[m.id];
+        const raided = Number(m.raidDownUntil) > simTime;
         // The tick keeps each power network's served share; a read view has never ticked, so it
         // works the share out from the network's own machines (generation over draw).
-        const ratio = status && Number.isFinite(status.powerRatio)
+        // A switched-off machine is served nothing and counts in neither sum,
+        // whatever a stale status row or an unticked network share still says.
+        const ratio = raided ? 0 : (status && Number.isFinite(status.powerRatio)
           ? status.powerRatio
-          : (pk != null ? (rt?.compRatio?.[pk] ?? networkShare(pk)) : 1);
-        siteGenMw += cap.powerGen || 0;
-        siteDrawMw += (cap.powerDraw || 0) * (1 - (mods.powerDrawDiscount || 0));
+          : (pk != null ? (rt?.compRatio?.[pk] ?? networkShare(pk)) : 1));
+        if (!raided) {
+          siteGenMw += cap.powerGen || 0;
+          siteDrawMw += (cap.powerDraw || 0) * (1 - (mods.powerDrawDiscount || 0));
+        }
 
         const rec = m.mode ? SITE_RECIPE_BY_ID.get(m.mode) : null;
         // A machine with no power makes nothing. Its rated output is not production: counting

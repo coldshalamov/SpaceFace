@@ -14,26 +14,19 @@
 //   3. METER CHIPS — cloak energy as sf-chip pills with micro-fills, in a
 //      standalone cluster beside the bottom-left stack (its own container; the three-anchor
 //      layout contract is untouched).
-//   4. CADENCE READOUT — the Massline Cadence overlay's pre-release instrument (phase, ON VECTOR
-//      status, conditional coast-window strip), mounted in a mid-left instrument slot. Mounted,
-//      fed and disposed by this system per the delivery's INTEGRATION-NOTES §6; it renders the
-//      same solution mirror the throw diamond reads, so there is exactly one release authority.
+//
+// There is no release instrument card: the cable itself is the instrument (PLAY-ROPE-TELLS).
 //
 // Reads only: state.massline2.*, state.player.tether, entities, helpers.worldToScreen. Writes
 // nothing but its own DOM. Runs late in UPDATE_ORDER; updates exit immediately when the DOM is absent.
 import { ensureStyle } from './kit/style.js';
 import { setAttr, setClass, setStyle, setText } from './kit/bind.js';
+import { fightGlassOn } from './fightGlass.js';
 import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { filamentCurrent } from '../core/fields/fieldReadModel.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import { createHudLeanSlice } from './hudLeanInputs.js';
-// Massline Cadence v1 overlay: the pre-release instrument (phase, ON VECTOR status, conditional
-// coast-window strip, exit speed / signed clearance / line length). This module is the mount
-// owner per the delivery's INTEGRATION-NOTES §6: we create it in _ensureDom, feed it state in
-// update, and destroy it on disposal. It reads the SAME new solution mirror this file already
-// consumes (state.massline2.throw.solution) — one authority, two surfaces: the world diamond
-// below names WHERE the intercept sits, the panel names WHEN/status. No second model exists.
 import {
   strainBarRead,
   lineVerdictRetired,
@@ -44,11 +37,7 @@ import {
   lineMarkSuppressed,
   bracketPaintText,
   massSeedPreviewRead,
-  massPreviewRead,
-  massPreviewWord,
-  massTagText,
   bracketShapeId,
-  latchCouplingRead,
   isLineBreakReason,
   isLineSeverReason,
   lineBreakInvolvesPlayer,
@@ -69,7 +58,6 @@ import {
   clamp01,
   MASSLINE_VERDICT_PILL_S,
 } from './line/model.js';
-import { createMasslineCadenceReadout } from './masslineCadenceReadout.js';
 import { isWreckLike } from '../systems/scanner.js';
 import { targetDisplayName } from './targetPanel.js';
 import { massSeedLatchPreview } from '../systems/massSeed.js';
@@ -78,9 +66,9 @@ import { resolveWorldPresentationEntity } from '../world/presentationSources.js'
 import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { capturePresentedCamera } from '../render/frameView.js';
 import { isSwarmGlass } from './swarmGlass.js';
-import { verbChip } from './controlPrompts.js';
+import { verbChip, verbChipKey } from './controlPrompts.js';
 import { throwActionCue } from './throwCue.js';
-import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
+import { lineRelationWord, lineBodyMassT, lineHandlingAdvice } from './lineRelation.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
 import { masslineMarkRecord, tweenedMarkPoint } from './markerCanvas.js';
@@ -643,13 +631,6 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2 .ml2-pill.ml2-strain .ml2-fill i { background:var(--dp-lamp, #f2b950); }
 #sf-ml2 .ml2-pill.ml2-strain.ml2-warn { color:#ffd08a; border:1px solid #8a6b3a; }
 #sf-ml2 .ml2-pill.ml2-strain.ml2-warn .ml2-fill i { background:#ff9d5c; }
-/* Cadence instrument slot: mid-LEFT column — aligned to the exact same left HUD edge as
-   .sf-leftcontext and seated cleanly below the comms/news strip and above the flight cluster. */
-#sf-ml2 .ml2-cadence-slot { position:absolute;
-  left:calc(var(--sf-hud-edge, 16px) + var(--sf-safe-inset-x, 0px)); top:max(168px, 20vh); transform:none; }
-@media (max-height: 760px) {
-  #sf-ml2 .ml2-cadence-slot { top:144px; }
-}
 #sf-ml2.ml2-reduced-motion .ml2-mark,
 #sf-ml2.ml2-reduced-motion .ml2-preview-mark { transition:none; }
 
@@ -743,7 +724,7 @@ function writeMasslineHudFields(fields, state, player) {
   fields[index++] = !!video.motionReduce;
   fields[index++] = access.motionPreference;
   fields[index++] = !!access.flashReduce;
-  // Cadence readout strip: the panel repaints only when this signature rolls.
+  // The line's phase and length: the filament and meters repaint only when these roll.
   fields[index++] = playerState.tether && playerState.tether.cadence
     ? playerState.tether.cadence.phase : null;
   fields[index++] = playerState.tether && playerState.tether.restLength;
@@ -939,7 +920,6 @@ export const masslineHud = {
     this._flightTextObstacles = EMPTY_FLIGHT_OBSTACLES;
     this._dartCaptionObstacles = [];
     this._dom = null;
-    this._cadenceReadout = null;
     this._lineLoad = null;
     this._receiptLifecycleUnsubs = [];
     this._receiptPaused = false;
@@ -1004,7 +984,7 @@ export const masslineHud = {
       // denial uses — a grade is a fact/result, anchored at the body it graded. Only
       // `deliberate` ratings speak; a snapped line is a consequence, not a lesson.
       ctx.bus.on('tether:releaseRated', (p) => {
-        if (!this.state || !p || this._receiptPaused || this._receiptResetting
+        if (!this.state || !p || p.slackDrop || this._receiptPaused || this._receiptResetting
           || (this.state.mode && this.state.mode !== 'flight')) return;
         if (p.deliberate !== true) {
           if (isLineBreakReason(p.breakReason)) this._assignLineFailure(p, 'broke');
@@ -1147,10 +1127,6 @@ export const masslineHud = {
     this._submittedPreviewAt = -Infinity;
     for (const off of this._receiptLifecycleUnsubs || []) if (typeof off === 'function') off();
     this._receiptLifecycleUnsubs = [];
-    if (this._cadenceReadout) {
-      this._cadenceReadout.destroy();
-      this._cadenceReadout = null;
-    }
     if (this._dom && this._dom.root && this._dom.root.parentNode) {
       this._dom.root.parentNode.removeChild(this._dom.root);
     }
@@ -1213,7 +1189,6 @@ export const masslineHud = {
     else {
       this._updateSnagMark(dom, state, w2s);
       this._updateMeters(dom, ml2, state);
-      this._updateCadenceReadout(state);
     }
   },
 
@@ -1300,7 +1275,6 @@ export const masslineHud = {
     setStyle(dom.ckPill, 'display', 'none');
     if (dom.strainPill) setStyle(dom.strainPill, 'display', 'none');
     if (dom.ridePill) setStyle(dom.ridePill, 'display', 'none');
-    this._cadenceReadout?.hide();
   },
 
   // The pre-latch answer to "what will the Massline grab?" (PHYSICAL_PLAY_GRAMMAR §7.1, rule 2).
@@ -1317,9 +1291,6 @@ export const masslineHud = {
     const remoteActive = managedLine ? displayedLine?.remote === true
       : state.player?.remoteMassline?.active === true;
     const tethered = !!displayedLine && !remoteActive;
-    // X3: on a flight glass the bracket says a plain verb at the target ("GRAB", "TOO HEAVY"),
-    // never the mass/tonnage register. The number stays on the target dossier.
-    const quietTelemetry = isSwarmGlass(state) || isAdventureFlight(state);
     // M3: a live latch denial wins the slot for its full 1.2 s floor — a press that grabbed
     // nothing must still say so, in words, at the spot it was aimed.
     // INF-015: a successful latch clears the pill at once — the tether mirror is the truth,
@@ -1360,7 +1331,7 @@ export const masslineHud = {
       return;
     }
     if (snarePreview && snarePreview.valid && !remoteActive) {
-      this._updateSnarePreview(dom, snarePreview, w2s);
+      this._updateSnarePreview(dom, snarePreview, w2s, state);
       return;
     }
     const selected = receipt?.selected;
@@ -1431,20 +1402,13 @@ export const masslineHud = {
       setAttr(dom.previewEl, 'data-target-id', String(selected.targetId));
       return this._paintPointerCircle(dom, state, source, receipt, targetScreen);
     }
-    // F4: a latchable body with mass answers the swing question on the same caption line.
-    // fh2-feel-verbs-line-aim-mass-tag: the prompt carries the ratio tag (x1.4 HEAVY) as its
-    // mass read on every glass — the relation word remains only as the no-mass fallback (a
-    // bolted body reads ANCHOR), and weight still never refuses (R12).
+    // The aim tag is the one place weight is spoken, in the ruled words (lineRelation.js): ANCHOR
+    // (it holds, you swing), TOW (you pull it), TUG (even). No ratio, no mass figure. Weight never
+    // refuses the Rope (R12); a body with no known mass reads plain ROPE.
     const playerMass = lineBodyMassT(player);
-    const massRead = massPreviewRead(target, playerMass);
     const relation = seedPreview ? '' : lineRelationWord(target, playerMass);
-    const tagText = seedPreview ? '' : massTagText(target, playerMass);
     const massText = !seedPreview && ready
-      ? (dartCaption
-        ? verbChip(state, 'tether', dartCaption)
-        : quietTelemetry
-          ? verbChip(state, 'tether', tagText || relation || 'ROPE')
-          : (tagText ? `ROPE · ${tagText}` : massPreviewWord(target, playerMass, state)))
+      ? verbChip(state, 'tether', dartCaption || relation || 'ROPE')
       : '';
     const text = seedText || massText || bracketReadText(read);
     // A refusal is spoken only after a press (the denial pill below). Merely aiming at something the Rope
@@ -1659,7 +1623,9 @@ export const masslineHud = {
     const asked = denial.asked === true;
     const outOfReach = denial.reason === 'out-of-range' && Number.isFinite(denial.distance) && Number.isFinite(denial.reach);
     const paint = read.state === 'OUT OF RANGE' && aim?.pickId != null ? OUT_OF_REACH
-      : outOfReach ? `${OUT_OF_REACH} · ${denied && targetDisplayName(denied) || 'Target'} ${formatDistance(denial.distance)} · rope ${formatDistance(denial.reach)}`
+      : outOfReach ? (fightGlassOn(state)
+        ? `${OUT_OF_REACH} · ${denied && targetDisplayName(denied) || 'Target'}`
+        : `${OUT_OF_REACH} · ${denied && targetDisplayName(denied) || 'Target'} ${formatDistance(denial.distance)} · rope ${formatDistance(denial.reach)}`)
       : asked || aim?.active ? denialPillPaintText(read, false) : bracketPaintText(read);
     const text = paint || bracketReadText(read);
     resetPreviewStyles(dom, false, false, 'denial');
@@ -1784,7 +1750,7 @@ export const masslineHud = {
     resetPreviewStyles(dom);
   },
 
-  _updateSnarePreview(dom, preview, w2s) {
+  _updateSnarePreview(dom, preview, w2s, state = null) {
     const source = projectWorld(w2s, preview.source.x, preview.source.z);
     const target = projectWorld(w2s, preview.target.x, preview.target.z);
     if (!finiteProjection(source) || !finiteProjection(target)) {
@@ -1799,7 +1765,8 @@ export const masslineHud = {
     const ty = clampRange(target.y, 18, viewportHeight - 18);
     const midX = (sx + tx) * 0.5;
     const midY = (sy + ty) * 0.5;
-    const text = 'TRANSVERSE SNARE · READY · MASSLINE TO DEPLOY';
+    // The live key for the Rope, then what it does here (verbChip names rebinds, pad and touch).
+    const text = verbChip(state, 'tether', 'Rope · lay the snare');
     const captionWidth = estimateCaptionWidth(text);
     const labelX = clampRange(midX - captionWidth * 0.5, 8, Math.max(8, viewportWidth - captionWidth - 12));
     const labelY = clampRange(midY + 16, 8, viewportHeight - 40);
@@ -1816,7 +1783,7 @@ export const masslineHud = {
     setStyle(dom.previewEl, 'display', 'block');
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(labelX)}px, ${Math.round(labelY)}px, 0)`);
     setText(dom.previewEl, text);
-    setAttr(dom.previewEl, 'aria-label', 'Transverse Snare ready. Press Massline to deploy the shown crossing line.');
+    setAttr(dom.previewEl, 'aria-label', `Snare ready. Press ${verbChipKey(state, 'tether') || 'the Rope key'} to lay the shown crossing line.`);
     setAttr(dom.previewEl, 'data-receipt-id', String(preview.receiptId || ''));
     setAttr(dom.previewEl, 'data-target-id', 'free-target-line');
     setClass(dom.previewEl, 'ml2-preview-snare', true);
@@ -1885,22 +1852,23 @@ export const masslineHud = {
 
     const sourceLabel = worldEntityLabel(sourceEntity);
     const remaining = Math.max(0, Math.ceil(finite(setup.expiresAt) - finite(state.simTime)));
+    const ropeKey = verbChipKey(state, 'tether') || 'the Rope key';
     let text;
     let aria;
     if (sameEndpoint) {
-      text = `${sourceLabel} · A AGAIN · MASSLINE TO CANCEL`;
-      aria = `Twin Bridle endpoint A ${sourceLabel}. The same endpoint is selected; press Massline to cancel.`;
+      text = `${sourceLabel} · same end · ${verbChip(state, 'tether', 'cancel the Rope')}`;
+      aria = `Twin Bridle endpoint A ${sourceLabel}. The same endpoint is selected; press ${ropeKey} to cancel.`;
     } else if (hasTarget) {
       const targetLabel = worldEntityLabel(targetEntity);
       const status = previewStatusCopy(pairDenial ? 'invalid' : selected.status, pairDenial || selected.reason);
       text = `${sourceLabel} A ↔ ${targetLabel} B · ${status} · ${remaining}S`;
       aria = pairDenial
         ? `Twin Bridle endpoint A ${sourceLabel}, endpoint B ${targetLabel}, cannot link: ${status.toLowerCase()}.`
-        : `Twin Bridle endpoint A ${sourceLabel}, endpoint B ${targetLabel}, ${status.toLowerCase()}. Press Massline to link.`;
+        : `Twin Bridle endpoint A ${sourceLabel}, endpoint B ${targetLabel}, ${status.toLowerCase()}. Press ${ropeKey} to link.`;
     } else {
       const denial = setup.lastDenial ? ` · ${previewStatusCopy('invalid', setup.lastDenial)}` : '';
       text = `${sourceLabel} · A LOCKED · AIM ENDPOINT B · ${remaining}S${denial}`;
-      aria = `Twin Bridle endpoint A ${sourceLabel} locked. Aim at endpoint B and press Massline. ${remaining} seconds remain.`;
+      aria = `Twin Bridle endpoint A ${sourceLabel} locked. Aim at endpoint B and press ${ropeKey}. ${remaining} seconds remain.`;
     }
     const captionWidth = estimateCaptionWidth(text);
     const labelX = clampRange(anchorX - captionWidth * 0.5, 8, Math.max(8, viewportWidth - captionWidth - 12));
@@ -1929,7 +1897,7 @@ export const masslineHud = {
     if (!this._updateWorldMark(dom.threatMark, dom.threatMarkLabel, commit, 'CUT', w2s,
       this._lean ? masslineMarkRecord.threat : null)) return;
     setAttr(dom.threatMark, 'aria-label',
-      'Enemy cutter committed to your Massline — the mark sits where the line will be cut.');
+      'Enemy cutter committed to your Rope — the mark sits where it will be cut.');
   },
 
   _updateSnagMark(dom, state, w2s) {
@@ -1937,7 +1905,7 @@ export const masslineHud = {
     if (!this._updateWorldMark(dom.snagMark, dom.snagMarkLabel, snag, 'SNAGGED', w2s,
       this._lean ? masslineMarkRecord.snag : null)) return;
     setAttr(dom.snagMark, 'aria-label',
-      'Massline snagged — haul through, reposition, or cut free.');
+      'Rope snagged — haul through, reposition, or cut free.');
   },
 
   // Shared placement for a world-anchored live-line mark: project, pin to the cue ring when it
@@ -2096,13 +2064,13 @@ export const masslineHud = {
     // alarm), so an endpoint that can never auto-break gets the load-only wording.
     const breakAlarm = !!(tether && tether.automaticBreakAllowed === true);
     const share = resolveTetherShareHud(state && state.player && state.player.remoteMassline);
-    let coupling = null;
+    // The same ruled word the aim tag spoke (TOW / TUG / ANCHOR): one weight scale everywhere.
+    let coupling = '';
+    let couplingBody = null;
     if (active && !share && tether && tether.targetId != null
       && state.entities && typeof state.entities.get === 'function') {
-      coupling = latchCouplingRead(
-        state.entities.get(state.playerId),
-        state.entities.get(tether.targetId),
-      );
+      couplingBody = state.entities.get(tether.targetId);
+      coupling = lineRelationWord(couplingBody, lineBodyMassT(state.entities.get(state.playerId)));
     }
     const showStrain = (active && (shown > 0.02 || !!coupling)) || !!share;
     setStyle(dom.strainPill, 'display', showStrain ? 'flex' : 'none');
@@ -2117,17 +2085,17 @@ export const masslineHud = {
       const pct = Math.round(clamp01(shown) * 100);
       const label = share
         ? `A ${Math.round(clamp01(share.source) * 100)}% · B ${Math.round(clamp01(share.target) * 100)}%`
-        : `${coupling ? coupling.short : 'ROPE'} ${pct}%`;
+        : `${coupling || 'ROPE'} ${pct}%`;
       setText(dom.strainText, label);
       setAttr(dom.strainPill, 'aria-label', share
         ? `Load split ${label}`
         : warned
           ? (breakAlarm
-            ? `Massline line load high and ${trend > 0 ? 'rising' : 'holding'} — ease the turn before it breaks`
-            : `Massline line load high and ${trend > 0 ? 'rising' : 'holding'} — ease the turn`)
+            ? `Rope load high and ${trend > 0 ? 'rising' : 'holding'} — ease the turn before it breaks`
+            : `Rope load high and ${trend > 0 ? 'rising' : 'holding'} — ease the turn`)
           : coupling
-            ? `${coupling.title}. Line load ${Math.round(clamp01(shown) * 100)} percent`
-            : `Massline line load ${Math.round(clamp01(shown) * 100)} percent`);
+            ? `${lineHandlingAdvice(coupling, couplingBody)} Rope load ${Math.round(clamp01(shown) * 100)} percent`
+            : `Rope load ${Math.round(clamp01(shown) * 100)} percent`);
     } else if (prev && prev.warned) {
       setClass(dom.strainPill, 'ml2-warn', false);
       setText(dom.strainText, 'ROPE');
@@ -2145,15 +2113,6 @@ export const masslineHud = {
       setAttr(dom.ridePill, 'aria-label',
         `Riding the anchor — gained ${formatSpeed(gained)} of ${formatSpeed(finite(ride.anchorSpeed))}`);
     }
-  },
-
-  // Cadence instrument (Massline Cadence overlay). Pure DOM view over the new preview/window
-  // mirror; visible whenever a tether is active — including BEFORE the throw is armed, which is
-  // the whole point: the pre-release cue must be readable, not only the armed diamond. Every
-  // value it renders is in the HUD signature above, so this runs only on real changes.
-  _updateCadenceReadout(state) {
-    if (!this._cadenceReadout) return;
-    this._cadenceReadout.update(state);
   },
 
   // A mark element's seat. Lean writes the transform only after a half-pixel move.
@@ -2189,10 +2148,6 @@ export const masslineHud = {
     if (dom.strainPill) setStyle(dom.strainPill, 'display', 'none');
     if (dom.ridePill) setStyle(dom.ridePill, 'display', 'none');
     this._lineLoad = null;
-    // The panel gates itself on tether.active, not on flight/docked — hide it explicitly here so
-    // it never outlives the flight HUD (docked or dead player). hide() keeps the
-    // readout's JS-side last-value caches authoritative.
-    if (this._cadenceReadout) this._cadenceReadout.hide();
   },
 
   _ensureDom() {
@@ -2340,27 +2295,6 @@ export const masslineHud = {
     // FB-006 — the RIDE chip: the same pill grammar, naming the hitchhike state while it lives.
     const ride = makePill('RIDE', 'ml2-ride');
     root.appendChild(meters);
-
-    // Cadence instrument slot (mid-left column). The component owns its subtree; this system owns
-    // its lifecycle: create here, update in update(), destroy in destroy() and on rebuild below.
-    // OPTIONAL by contract (INTEGRATION-NOTES §6): headless partial-DOM stubs (documented above)
-    // provide createElement but no ownerDocument/append/querySelector on their nodes — the
-    // readout needs a real document, so its absence degrades to "no panel" and never takes the
-    // registry step down. The other three surfaces stay fully headless-safe.
-    if (this._cadenceReadout) {
-      this._cadenceReadout.destroy();
-      this._cadenceReadout = null;
-    }
-    let cadenceReadout = null;
-    try {
-      const cadenceSlot = document.createElement('div');
-      cadenceSlot.className = 'ml2-cadence-slot';
-      cadenceReadout = createMasslineCadenceReadout(cadenceSlot);
-      root.appendChild(cadenceSlot);
-      this._cadenceReadout = cadenceReadout;
-    } catch {
-      this._cadenceReadout = null;   // no real DOM: the instrument is simply not mounted
-    }
 
     host.appendChild(root);
     this._dom = {

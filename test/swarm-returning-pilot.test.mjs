@@ -23,14 +23,14 @@ test('successful throws are saved and the next Swarm run skips their card', asyn
   const lane = mountSwarmTeaching({ state, bus });
   try {
     bus.emit('run:waveStarted', { wave: 4 });
-    assert.ok(lane.liveIds().includes('swarm:round:4'), 'fresh pilot sees the throw lesson');
+    assert.equal(lane.lesson()?.id, 'plate', 'fresh pilot is armed with the throw lesson');
     resetSwarmTeachingSession();
     for (let i = 0; i < 3; i++) bus.emit('combat:collisionConsequence', {
       targetId: 2, otherId: 3, provenance: { actorId: 1, tag: 'massline_throw', appliedTick: i },
     });
     assert.equal(loadCrucibleMeta().verbsDone.throw, 3);
     bus.emit('run:waveStarted', { wave: 4 });
-    assert.ok(!lane.liveIds().includes('swarm:round:4'), 'returning pilot skips the throw lesson');
+    assert.equal(lane.lesson(), null, 'returning pilot skips the throw lesson');
     assert.deepEqual(await profile.flush(), { ok: true });
   } finally { lane.destroy(); unbind(); resetSwarmTeachingSession(); delete globalThis.document; }
 });

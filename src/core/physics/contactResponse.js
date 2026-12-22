@@ -3,7 +3,7 @@ import {
   POST_STRIDE, POST_P_DIRTY, POST_V_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, ROSTER_CCD,
 } from '../physicsBodyTable.js';
 import {
-  BODY_LINVEL, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_TX, PLANAR_TZ, PLANAR_VX, PLANAR_VY,
+  BODY_LINVEL, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY,
   PLANAR_VZ, PLANAR_WY, bodyTranslation, setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
 } from '../rapierBodyIO.js';
 import { ColumnVec3 } from '../transformTable.js';
@@ -770,7 +770,7 @@ export class ContactResponse {
         }
       }
       _vecWriteScratch.x = acceptedVx;
-      _vecWriteScratch.y = 0;
+      _vecWriteScratch.y = rec.depthBox != null ? finite(post[ov + PLANAR_VY]) : 0;
       _vecWriteScratch.z = acceptedVz;
       setBodyLinvel(rec.body, _vecWriteScratch, true);
       if (preservesSolverPose) {
@@ -779,7 +779,7 @@ export class ContactResponse {
         const predictedZ = Number.isFinite(e.z)
           ? e.z : finite(this.owner._bodyPose(rec).z) + e.vz * this.owner.fixedDt;
         _vecWriteScratch.x = predictedX + (acceptedVx - e.vx) * this.owner.fixedDt;
-        _vecWriteScratch.y = 0;
+        _vecWriteScratch.y = rec.depthBox != null ? finite(post[this.owner._postPose(rec, row) + PLANAR_TY]) : 0;
         _vecWriteScratch.z = predictedZ + (acceptedVz - e.vz) * this.owner.fixedDt;
         setBodyTranslation(rec.body, _vecWriteScratch, true);
         this.owner._setBodyPose(rec, _vecWriteScratch.x, _vecWriteScratch.z);
@@ -894,7 +894,7 @@ export class ContactResponse {
     const jz = Number.isFinite(pz) ? pz - e.z : SANE_MAX_SOLVER_POSE_JUMP * 2;
     if (jx * jx + jz * jz <= SANE_MAX_SOLVER_POSE_JUMP * SANE_MAX_SOLVER_POSE_JUMP) return;
     _vecWriteScratch.x = e.x;
-    _vecWriteScratch.y = 0;
+    _vecWriteScratch.y = rec.depthBox != null ? finite(this.owner._bodyTable.post[op + PLANAR_TY]) : 0;
     _vecWriteScratch.z = e.z;
     setBodyTranslation(rec.body, _vecWriteScratch, true);
     this.owner._setBodyPose(rec, e.x, e.z);
@@ -943,7 +943,7 @@ export class ContactResponse {
         const predictedZ = Number.isFinite(e.z)
           ? e.z : finite(this.owner._bodyPose(rec).z) + e.vz * this.owner.fixedDt;
         _vecWriteScratch.x = predictedX + acceptedDvx * this.owner.fixedDt;
-        _vecWriteScratch.y = 0;
+        _vecWriteScratch.y = rec.depthBox != null ? finite(table.post[this.owner._postPose(rec, row) + PLANAR_TY]) : 0;
         _vecWriteScratch.z = predictedZ + acceptedDvz * this.owner.fixedDt;
         setBodyTranslation(rec.body, _vecWriteScratch, true);
         this.owner._setBodyPose(rec, _vecWriteScratch.x, _vecWriteScratch.z);
@@ -1024,7 +1024,7 @@ export class ContactResponse {
     }
     if (!touched) return;
     _vecWriteScratch.x = vx;
-    _vecWriteScratch.y = 0;
+    _vecWriteScratch.y = rec.depthBox != null ? finite(table.post[ov + PLANAR_VY]) : 0;
     _vecWriteScratch.z = vz;
     setBodyLinvel(rec.body, _vecWriteScratch, true);
     _vecWriteScratch.x = 0;
@@ -1373,7 +1373,7 @@ export class ContactResponse {
     }
     const o = row * POST_STRIDE;
     table.staged[o + PLANAR_VX] = nextVx;
-    table.staged[o + PLANAR_VY] = 0;
+    table.staged[o + PLANAR_VY] = rec.depthBox != null ? rec.entity.vel.y : 0;
     table.staged[o + PLANAR_VZ] = nextVz;
     table.kinVx[row] = nextVx;
     table.kinVz[row] = nextVz;

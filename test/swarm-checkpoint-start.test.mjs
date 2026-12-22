@@ -247,13 +247,14 @@ test('the checkpoint armory stocks a deeper shelf than wave 0 — never an empty
   );
 });
 
-test('rooms can open at zero stars while their checkpoints still require a champion clear', () => {
+test('rooms open by their earn law while checkpoints still require a champion clear', () => {
   resetMeta();
   // A fresh ladder banks no checkpoint: the only zone row the door can offer is Round 1.
   const fresh = emptySwarmLadder();
   assert.equal(swarmArenaIsUnlocked(fresh, 'helios_core'), true, 'the Foundry is always open');
-  assert.equal(swarmArenaIsUnlocked(fresh, 'lagrange_crucible'), true, 'Lagrange is a starting room');
-  assert.equal(swarmArenaIsUnlocked(fresh, 'cinder_sluice'), false, 'stars gate the later rooms');
+  // FND-PLAY-BETWEEN-RUNS: Lagrange waits on the first Iron Maw kill; retired rooms never open.
+  assert.equal(swarmArenaIsUnlocked(fresh, 'lagrange_crucible'), false, 'Lagrange waits on the Iron Maw');
+  assert.equal(swarmArenaIsUnlocked(fresh, 'cinder_sluice'), false, 'a retired room never opens');
 
   // The door's own rule — zones 0..rec.checkpoint, anything deeper clamps back to the
   // earned deepest pick. On a fresh ladder every bought-wave pick fails that test.

@@ -64,7 +64,7 @@ ${S} .orr-statistics__promise-scale { list-style:none; margin:clamp(18px, 3vh, 3
   /* framed as one card so the scale stops reading as loose rules. The frame's first alphas
      (.18/.025) vanished against the lit backdrop (bench 2026-11-14: the player read bare
      hairlines over a void) — the card wears the house E0 face, which registers. */
-  border:1px solid rgb(${BONE} / .3); border-radius:10px;
+  border:1px solid rgb(${BONE} / .3); border-radius:2px;
   background:var(--sf-face, rgb(8 11 16 / .8));
   box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5));
   overflow:hidden; }
@@ -142,19 +142,19 @@ const ACHIEVEMENTS = `
    The first alphas (.18/.025) vanished against the lit backdrop — the Records Wall finding —
    so the card wears the house E0 face like the statistics sheet (bench 2026-11-15). */
 ${A} > .con-medal-read { box-sizing:border-box; padding:16px 18px;
-  border:1px solid rgb(${BONE} / .3); border-radius:10px;
+  border:1px solid rgb(${BONE} / .3); border-radius:2px;
   background:var(--sf-face, rgb(8 11 16 / .8));
   box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
 ${A} > .con-medal-read::before { content:none; display:none; }
-@media (max-height:820px) { ${A} > .con-medal-read { border-radius:8px; } }
-@media (max-height:460px) { ${A} > .con-medal-read { border-radius:8px; } }
-@media (max-height:400px) { ${A} > .con-medal-read { border-radius:6px; } }
+@media (max-height:820px) { ${A} > .con-medal-read { border-radius:2px; } }
+@media (max-height:460px) { ${A} > .con-medal-read { border-radius:2px; } }
+@media (max-height:400px) { ${A} > .con-medal-read { border-radius:2px; } }
 /* short bands (651x461, 960x500): the card's padding would push its foot and head toward the title;
    trim the padding so the plate stays clear of ACHIEVEMENTS */
 @media (max-height:519px) { ${A} > .con-medal-read { padding:10px 14px; } }
 /* the 290px reading column of the 561-1000 bands: a slimmer inline pad keeps a two-word name on one line */
 @media (min-width:561px) and (max-width:1000px) { ${A} > .con-medal-read { padding-inline:12px; } }
-@media (max-width:760px) { ${A} > .con-medal-read { border-radius:8px; } }
+@media (max-width:760px) { ${A} > .con-medal-read { border-radius:2px; } }
 @media (max-width:560px) { ${A} > .con-medal-read { padding:14px 16px; } }
 /* the count figure pairs its numeral with its "of" word on one baseline */
 ${A} .con-medal-read__figure { align-items:baseline; }

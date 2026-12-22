@@ -19,7 +19,7 @@ export const KILNBACK_ENEMY = Object.freeze({
   aiDoctrine: { defaultActivity: 'attack_run', roe: 'weapons_free', preferredRange: 140, leashRadius: 1000 },
   rareSpecialist: true, physicalClass: 'specialist', shipClass: 'freighter', bountyCr: 240,
   telegraph: { bark: 'warn', line: 'Furnace charging. Cross its nose, break a cask, or tow it into its own heat.', cue: 'furnace_preheat' },
-  counterHint: 'finite_coolant_directional_heat',
+  counterHint: 'Tow it into its own heat — cross its nose lane or break a cask first.',
   behavior: 'finite furnace tug; committed heat lanes, vulnerable coolant casks and a long vent window',
   loot: { creditsRange: [70, 130], drops: [] },
 });

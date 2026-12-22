@@ -158,7 +158,7 @@ export { TABS as SETTINGS_TABS };
 export const SETTINGS_ROW_OWNERS = Object.freeze({
   'accessibility.motionPreference': Object.freeze({ home: 'Access', mirror: 'Video', label: 'Motion effects' }),
   uiScale: Object.freeze({ home: 'Access', mirror: 'Video', label: 'UI scale' }),
-  'video.screenShake': Object.freeze({ home: 'Access', mirror: 'Video', label: 'Screen shake' }),
+  'video.screenShake': Object.freeze({ home: 'Access', mirror: 'Video', label: 'Hero moments' }),
 });
 export const MIRROR_NOTE = 'Set in Access';
 
@@ -201,11 +201,11 @@ export function screenShakePercent(settings) {
   return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 100;
 }
 
-/** The Access (Vision) home for screen shake, or the Video mirror. One editor, one key:
- *  feel.screenShakeScale is the single reader, so the slider value is the camera amplitude. */
+/** One amplitude for the hero camera kick, shared by Access and its Video mirror. */
 export function shakeRow(build, settings, editable, setValue) {
-  if (!editable) return build.shortcut('Screen shake', `${Math.round(screenShakePercent(settings))}%`, MIRROR_NOTE);
-  return build.slider('Screen shake', () => screenShakePercent(settings), 0, 100, 5, (x) => Math.round(x) + '%', (value, persist) => {
+  const label = SETTINGS_ROW_OWNERS['video.screenShake'].label;
+  if (!editable) return build.shortcut(label, `${Math.round(screenShakePercent(settings))}%`, MIRROR_NOTE);
+  return build.slider(label, () => screenShakePercent(settings), 0, 100, 5, (x) => Math.round(x) + '%', (value, persist) => {
     setValue('video', 'screenShake', value, persist);
   });
 }
@@ -335,6 +335,7 @@ export const GAMEPAD_REBINDABLE = [
   'map', 'codex', 'pause', 'countermeasure', 'travelBurn', 'bomb', 'cycleBomb', 'tabPrev', 'tabNext',
   'scanPulse', 'cruise', 'cloak', 'siteBeam', 'pin', 'pull',
   'rig', 'deployBeacon', 'jettisonLot', 'gyreSnare', 'steeringView', 'deployShieldPylon', 'cargo', 'telekinesis', 'cycleObject',
+  'breakLeft', 'breakRight',
 ];
 export const GAMEPAD_REBIND_LABELS = {
   accept: 'Accept',
@@ -373,6 +374,8 @@ export const GAMEPAD_REBIND_LABELS = {
   jettisonLot: 'Cargo: jettison lot',
   gyreSnare: 'Gather: hold to gather, release to throw',
   deployShieldPylon: 'Shield pylons: place, link, or recall',
+  breakLeft: 'Break roll left (or flick the move stick left twice)',
+  breakRight: 'Break roll right (or flick the move stick right twice)',
 };
 
 function controlSchemeFor(settings) {
@@ -1487,7 +1490,7 @@ export const settingsScreen = {
         this._set(ctx, 'accessibility', 'flashIntensity', REDUCED_FLASH_INTENSITY);
         applyAccessibility(s);
         this._render(ctx);
-      }, `Sets screen shake to ${REDUCED_SHAKE_PERCENT}% and flash intensity to ${REDUCED_FLASH_INTENSITY}%.`);
+      }, `Sets Hero moments to ${REDUCED_SHAKE_PERCENT}% and flash intensity to ${REDUCED_FLASH_INTENSITY}%.`);
       build.note('Hostile, friendly and pickup marks keep their own shapes, so colour is never the only read. A colour-blind palette recolours them, hostile vermilion against blue.');
       rowToggle('Readable font', () => !!ac.dyslexiaFont, (v) => this._set(ctx, 'accessibility', 'dyslexiaFont', v));
       motionEffectsRow(build, s, true);

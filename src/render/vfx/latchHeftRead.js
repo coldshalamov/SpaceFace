@@ -27,7 +27,7 @@
 
 import { impactMaterialForTarget } from '../../presentation/causalVfxGrammar.js';
 
-/** The HUD F4 band thresholds (masslineHud MASS_BANDS: WON'T BUDGE / HEAVY HAUL / EVEN PULL). */
+/** Latch heft bands: the share of the pull the latched body takes picks the contact spray. */
 export const LATCH_HEFT_BANDS = Object.freeze([
   Object.freeze({ share: 0.8, id: 'anchor' }),
   Object.freeze({ share: 0.55, id: 'heavy' }),

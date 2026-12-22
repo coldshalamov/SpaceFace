@@ -1,5 +1,5 @@
 // Only remap references backed by the save owner's actual old-to-new body map.
-const IDS=new Set(['id','actorId','sourceId','targetId','senderId','receiverId','speakerId','entityId','ownerId',
+const IDS=new Set(['id','actorId','sourceId','targetId','senderId','receiverId','speakerId','entityId','ownerId','fieldOwnerId',
   'projectileId','projectileOwnerId','surfaceId','aId','bId']);
 const LISTS=new Set(['threatIds','boundaryIds','secondaryIds','witnessIds','knownWitnesses']);
 function mappedIdentity(value,remap) {

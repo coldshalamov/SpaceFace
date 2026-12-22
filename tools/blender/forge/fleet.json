@@ -1614,6 +1614,19 @@
       ],
       "note": "Original Forge Swarm jackal; shared Forge finish, three LODs, phase-driven rigid mechanisms."
     },
+    "swarm_picket": {
+      "layout": "npc",
+      "file": "swarm_picket",
+      "asset_id": "SF_SWARM_PICKET",
+      "part_id": "wholeship_swarm_picket",
+      "npc_root": "SF_SWARM_PICKET_ROOT",
+      "dynamic_name_includes": [
+        "MOTION_",
+        "HOOK_DRIVE",
+        "HOOK_NAV"
+      ],
+      "note": "Swarm Picket with a fixed twin missile rack, half-open lids and exposed twin drive."
+    },
     "swarm_anchor": {
       "layout": "npc",
       "file": "swarm_anchor",

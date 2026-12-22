@@ -47,28 +47,28 @@ const SECTOR_FAMILY_PROFILES = Object.freeze({
     skyPalette: 'AZURE',
     // Broad sunlight and cool planet bounce reveal the painted fleet without filling its
     // mechanical recesses. The rim describes the silhouette against the dark stellar field.
-    lighting: { ambient: 0.16, key: 3.4, rim: 1.72, fill: 0.55, keyColor: 0xffe2bd, rimColor: 0x89daff },
+    lighting: { ambient: 0.16, key: 3.6, rim: 1.8, fill: 0.76, keyColor: 0xffca86, rimColor: 0x86cfff },
     background: {
       // The estuary drifts over the deeper star plate, well behind the ringed
       // planet. Keep its luminance and reserve the strongest amber for the port.
-      paintedSky: { plate: 'helios-amber-estuary', strength: 0.30, parallax: 0.006, saturation: 0.72 },
+      paintedSky: { plate: 'helios-amber-estuary', strength: 0.35, parallax: 0.006, saturation: 0.94 },
       // §22.5 C6 — the sector's baked sky backdrop (vm-drop/sector-skies). It substitutes the
       // procedural composite base under everything: the paintedSky accent plate, the star
       // associations and the bodies still draw over it. `sky` is the deep-field mood named by
       // background.structure.recipeId; resolveBackgroundSky clamps the fields.
       sky: { plate: 'sky-helios-orbital-void', strength: 1.0, parallax: 0.002 },
       intensity: 0.57,
-      nebulaOpacity: 0.0,
+      nebulaOpacity: 0.0, // One painted estuary. No second procedural cloud bake on arrival.
       structure: {
         ...DEFAULT_STRUCTURE,
         recipeId: 'helios_orbital_void',
         structureKind: 'void',
         // Stellar associations retain fine scale over the broad painted shapes.
         starDensity: 1.12,
-        clusterCount: 8,
-        clusterStrength: 1.05,
-        voidFloor: 0.12,
-        flareDensity: 1.25,
+        clusterCount: 5,
+        clusterStrength: 0.86,
+        voidFloor: 0.08,
+        flareDensity: 0.65,
         maxCoverage: 0.04,
         regionLo: 0.70,
         regionHi: 0.92,
@@ -86,19 +86,14 @@ const SECTOR_FAMILY_PROFILES = Object.freeze({
         wormholeChance: 0.0,
         ringChance: 0.0,
         cometInterval: [32, 68],
-        // Screen-safe upper-right limb; placement is projection-aware (not XZ offset guess).
+        // Open space uses the right limb. The arrival camera frames this same body
+        // above the left-hand station, keeping the same sun and cloud motion.
         signatureHero: {
-          // 1.35 times the original 0.28 diameter, placed in the upper-right sky.
           kind: 'planet', type: 'gas', ring: true, frac: 0.378,
           offset: [0.18, 0.16],
-          screenNdc: [0.68, 0.42],
-          // One sun: renderer._aimKeyLightAtSignatureHero places the key on this hero's authored
-          // screen side (world x = +ndcX, world z = -ndcY). The 60° chase camera's real screen basis
-          // is right = -X, up = +Z, and the key rides 96 WU above the flight plane, so its projected
-          // screen direction is (-0.996, -0.093), not the old flat (-0.85, 0.53) proxy. The terminator
-          // follows that key just above the horizon; the small upward residual is the key's height,
-          // not a second sun. test/x1-one-sun.test.mjs computes this for every PROFILE_BY_ID hero.
-          lightAngle: 3.05, ringTilt: 0.16,
+          screenNdc: [0.68, 0.59],
+          lightAngle: 2.96, ringTilt: 0.16,
+          bandSpeed: 0.16,
         },
       },
     },
@@ -838,6 +833,7 @@ export function resolveBackgroundComposition(profile) {
         : null,
       lightAngle: finiteClamped(source.signatureHero.lightAngle, -0.7, -Math.PI, Math.PI),
       ringTilt: finiteClamped(source.signatureHero.ringTilt, 0.2, -0.9, 0.9),
+      bandSpeed: finiteClamped(source.signatureHero.bandSpeed, 0, 0, 1),
     })
     : null;
   const PLANET_KINDS = new Set(['gas', 'rocky', 'ice']);

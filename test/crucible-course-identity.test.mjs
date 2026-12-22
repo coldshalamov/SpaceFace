@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isAuthoredCourseVictory } from '../src/data/survivalCourse.js';
-import { SURVIVAL_UNLOCK_CATALOG } from '../src/data/survivalUnlocks.js';
+import { SURVIVAL_UNLOCK_CATALOG, SURVIVAL_FIRST_EIGHT_UNLOCKS } from '../src/data/survivalUnlocks.js';
 import { evaluateUnlocks } from '../src/systems/survivalUnlocks.js';
-import { settleCrucibleRun, resetCrucibleMetaForTests, useCrucibleMetaStorage } from '../src/systems/survivalRecords.js';
+import { settleCrucibleRun, resetCrucibleMetaForTests, useCrucibleMetaStorage,
+  emptyCrucibleProfile, saveCrucibleMeta } from '../src/systems/survivalRecords.js';
 
 const victory = { outcome: 'victory', ruleset: 'scored', mode: 'arc', wave: 30,
   deepestWave: 30, startWave: 1, wavesCleared: 30, lastRoundCleared: 30,
@@ -51,8 +52,17 @@ test('real settlement awards the course head only for the complete authored cont
   useCrucibleMetaStorage({ getItem: key => rows.get(key) ?? null,
     setItem: (key, value) => rows.set(key, value), removeItem: key => rows.delete(key) });
   t.after(() => { resetCrucibleMetaForTests(); useCrucibleMetaStorage(null); });
+  // FND-PLAY-BETWEEN-RUNS: one thing opens per finished run and the between-runs queue goes
+  // first, so the pilot here has already walked it — the course head is the next thing due.
+  const walkedQueue = () => {
+    const profile = emptyCrucibleProfile();
+    for (const id of SURVIVAL_FIRST_EIGHT_UNLOCKS) {
+      profile.unlocks[id] = { condition: 'finished_run', seed: 0, wavesCleared: 0, outcome: 'defeat' };
+    }
+    saveCrucibleMeta(profile);
+  };
   for (const ruleset of ['swarm', 'endless', 'foundry_block', 'boss_circuit', 'scored']) {
-    rows.clear(); resetCrucibleMetaForTests();
+    rows.clear(); resetCrucibleMetaForTests(); walkedQueue();
     const authored = ruleset === 'swarm' || ruleset === 'scored';
     const result = { ...(authored ? swarmVictory : victory), ruleset,
       mode: ruleset === 'scored' ? 'arc' : ruleset };

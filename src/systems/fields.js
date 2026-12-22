@@ -2582,14 +2582,14 @@ export const fields = {
       row = {
         kind: 'field',
         tick: 0,
-        provenance: { actorId: null, tag: `field_${match.kind}`, field: { id: null, ownerId: null, x: 0, z: 0, radius: 0 } },
+        provenance: { actorId: null, tag: `field_${match.kind}`, field: { id: null, ownerId: null, kind: null, x: 0, z: 0, radius: 0 } },
       };
       this._evidenceRows.set(match, row);
     }
     const p = row.provenance, pf = p.field;
     row.tick = state.tick;
     p.actorId = match.ownerId;
-    pf.id = match.id; pf.ownerId = match.ownerId;
+    pf.id = match.id; pf.ownerId = match.ownerId; pf.kind = match.kind;
     pf.x = match.center.x; pf.z = match.center.z; pf.radius = match.radius;
     return row;
   },

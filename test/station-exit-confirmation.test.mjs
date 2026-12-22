@@ -389,12 +389,19 @@ function undocks(emitted) {
   return emitted.filter((e) => e.event === 'dock:undocked');
 }
 
+// Every mounted screen is shut down before the script ends: a shown one keeps its station-life
+// tick running every 500 ms, and the process then never exits.
+const openApps = new Set();
+
 // Mounts the live station app and returns { app, pop } for exit-flow assertions.
 function mountStationApp(ctx, options = {}) {
   const rootEl = document.createElement('div');
   rootEl.id = 'station-root';
   document.body.appendChild(rootEl);
   const app = createStationApp(rootEl, ctx, options);
+  const dispose = app.dispose;
+  app.dispose = () => { openApps.delete(app); dispose.call(app); };
+  openApps.add(app);
   const pop = rootEl.querySelector('.sx-pop');
   return { app, pop, rootEl };
 }
@@ -879,4 +886,5 @@ for (const scenario of [
   console.log('ok   returning from Manifest preserves the active door until a new dock');
 }
 
+for (const app of [...openApps]) app.dispose();
 console.log('station-exit-confirmation: all acceptance tests PASS');

@@ -44,12 +44,12 @@ ${S} .fp-dialhost { grid-column:1; grid-row:1; position:relative; min-width:0; m
    alphas (.18/.025) vanished against the lit backdrop — the Records Wall finding — so the face
    sits on the house E0 tokens (bench 2026-11-15). */
 ${S} .fp-reading { grid-column:2; grid-row:1; position:relative; min-width:0; min-height:0; max-width:calc(680px * var(--fp-s, 1)); display:flex; flex-direction:column; gap:clamp(12px, 2.1vh, 26px); max-height:100%;
-  box-sizing:border-box; padding:16px 18px 14px; border:1px solid rgb(${BONE} / .3); border-radius:10px; background:var(--sf-face, rgb(8 11 16 / .8));
+  box-sizing:border-box; padding:16px 18px 14px; border:1px solid rgb(${BONE} / .3); border-radius:2px; background:var(--sf-face, rgb(8 11 16 / .8));
   box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
-@media (max-height:820px) { ${S} .fp-reading { border-radius:8px; } }
-@media (max-height:460px) { ${S} .fp-reading { border-radius:8px; } }
-@media (max-height:400px) { ${S} .fp-reading { border-radius:6px; } }
-@media (max-width:760px) { ${S} .fp-reading { border-radius:8px; } }
+@media (max-height:820px) { ${S} .fp-reading { border-radius:2px; } }
+@media (max-height:460px) { ${S} .fp-reading { border-radius:2px; } }
+@media (max-height:400px) { ${S} .fp-reading { border-radius:2px; } }
+@media (max-width:760px) { ${S} .fp-reading { border-radius:2px; } }
 ${S} .fp-read { position:relative; flex:1 1 auto; min-width:0; min-height:0; display:flex; flex-direction:column; gap:clamp(12px, 2.1vh, 26px);
   overflow:hidden auto; scrollbar-width:none; padding:2px 4px 8px 2px; box-sizing:border-box; }
 ${S} .fp-read::-webkit-scrollbar { display:none; }
@@ -299,7 +299,7 @@ ${S} :focus-visible { outline:none !important; }
    the Lamp Key are dark keys, and nothing carries a pool of shade, a beam pulse or a bloom. */
 ${SF} :where(*) { text-shadow:none !important; }
 ${SF} > .k-stage.fp-stage::after { content:none !important; display:none !important; }
-${SF} .fp-reading { background:#141416 !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:10px !important; box-shadow:none !important; }
+${SF} .fp-reading { background:#141416 !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:2px !important; box-shadow:none !important; }
 ${SF} > .k-title > .fp-display { text-transform:none !important; font-size:clamp(34px, 2.8vw, 52px) !important; line-height:1 !important; letter-spacing:-.02em !important; }
 ${SF} > .k-title > .fp-line { color:rgb(242 240 234 / .64) !important; }
 ${SF} :is(.fp-trace__k, .fp-trace__name, .fp-node__stage, .fp-answer__k, .fp-dossier__k, .fp-dossier__cap, .fp-statehost .sf-state__word,
@@ -319,7 +319,7 @@ ${SF} .fp-dossier__name::before { box-shadow:inset 0 0 0 1.5px rgb(255 255 255 /
 ${SF} .fp-dossier__name.is-proved::before { background:#f2b950 !important; box-shadow:none !important; }
 /* the other verbs: dark keys, each with what it costs beside it */
 ${SF} :is(.fp-answer .k-word:not(.orr-lampkey), .fp-statehost .sf-state__verb) {
-  background:#1a1a1d !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:6px !important; padding:0 12px !important;
+  background:#1a1a1d !important; border:1px solid rgb(255 255 255 / .13) !important; border-radius:2px !important; padding:0 12px !important;
   color:#f2f0ea !important; font-family:var(--dp-face-body, "Instrument Sans"), system-ui, sans-serif !important; font-variation-settings:normal !important;
   font-weight:600 !important; font-size:calc(13px * var(--fp-s, 1)) !important; }
 ${SF} :is(.fp-answer .k-word:not(.orr-lampkey), .fp-statehost .sf-state__verb)::before { content:none !important; display:none !important; }

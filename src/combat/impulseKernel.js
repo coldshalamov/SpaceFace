@@ -654,13 +654,7 @@ const SURFACE_DAMAGE_MULTIPLIER = Object.freeze({
  * no craft contact, no per-body impact scale.
  */
 export function terrainCrumpleDamage(speed, mass) {
-  if (!Number.isFinite(speed) || !Number.isFinite(mass)) return 0;
-  const crumple = Math.max(0, speed - TERRAIN_CRUMPLE_LAW.threshold);
-  if (!(crumple > 0) || !(mass > 0)) return 0;
-  const massScale = TERRAIN_CRUMPLE_LAW.refMass / mass;
-  const uncapped = 0.5 * crumple * crumple * massScale * SURFACE_DAMAGE_MULTIPLIER.terrain;
-  const cap = TERRAIN_CRUMPLE_LAW.maxDamage * clamp(massScale, TERRAIN_CRUMPLE_LAW.massFloor, 1);
-  return Math.min(uncapped, cap);
+  return resolveWallImpact({ targetClass: 'hostile', speed, mass }).damage;
 }
 
 /**
@@ -693,9 +687,10 @@ export const PLAYER_TERRAIN_CRUMPLE_LAW = Object.freeze({
   defaultHullShare: 0.30,
   // Below this share a contact is only a flicker, never a damage number.
   minHullShare: 0.005,
-  // The outward kick a real wall hit gives the pilot, as a share of the closing speed.
-  bounceShare: 0.45,
-  maxBounceSpeed: 60,
+  // WALL-BANK (Foundry law 'banks'): a real wall hit rebounds the body at this share of
+  // the closing (normal) speed, capped by the caller at the body's governed combat
+  // speed — the speed fights in that hall actually happen at.
+  bounceShare: 0.60,
 });
 
 /**
@@ -705,26 +700,104 @@ export const PLAYER_TERRAIN_CRUMPLE_LAW = Object.freeze({
  * the stake's share of `hullMax`.
  */
 export function playerTerrainCrumpleDamage(speed, hullMax, stake = null) {
-  if (!Number.isFinite(speed) || !Number.isFinite(hullMax) || !(hullMax > 0)) return 0;
-  const over = speed - PLAYER_TERRAIN_CRUMPLE_LAW.threshold;
-  if (!(over > 0)) return 0;
-  const span = Math.max(1, PLAYER_TERRAIN_CRUMPLE_LAW.fullSpeed - PLAYER_TERRAIN_CRUMPLE_LAW.threshold);
-  const t = clamp(over / span, 0, 1);
-  const share = stake && Object.hasOwn(PLAYER_TERRAIN_CRUMPLE_LAW.hullShare, stake)
-    ? PLAYER_TERRAIN_CRUMPLE_LAW.hullShare[stake]
-    : PLAYER_TERRAIN_CRUMPLE_LAW.defaultHullShare;
-  const fraction = share * t;
-  if (!(fraction >= PLAYER_TERRAIN_CRUMPLE_LAW.minHullShare)) return 0;
-  return hullMax * fraction;
+  return resolveWallImpact({ targetClass: 'pilot', speed, hullMax, stake }).damage;
 }
 
-/** The outward speed a real pilot wall hit gives back: enough to read as a bounce, never a launch. */
-export function playerTerrainBounceSpeed(speed) {
-  if (!Number.isFinite(speed) || speed <= PLAYER_TERRAIN_CRUMPLE_LAW.threshold) return 0;
-  return Math.min(
-    PLAYER_TERRAIN_CRUMPLE_LAW.maxBounceSpeed,
-    (speed - PLAYER_TERRAIN_CRUMPLE_LAW.threshold) * PLAYER_TERRAIN_CRUMPLE_LAW.bounceShare,
-  );
+/**
+ * The outward speed a real pilot wall hit gives back: `bounceShare` of the closing
+ * speed, capped at `capSpeed` when the caller names the hall's combat speed.
+ */
+export function playerTerrainBounceSpeed(speed, capSpeed = 0) {
+  return resolveWallImpact({ targetClass: 'pilot', speed, capSpeed }).bounceSpeed;
+}
+
+/**
+ * WALL-BANK — the one wall law. One idea (a body meets a wall/rock at `speed`) read by
+ * class, instead of the near-copies this replaces (terrainCrumpleDamage,
+ * playerTerrainCrumpleDamage, and the crumple branch inside
+ * resolveCollisionConsequence). The craft-on-craft energy/ram branch inside
+ * resolveCollisionConsequence is a different contact (hull on hull) and stays there:
+ *
+ *   - 'hostile'         a hull meeting terrain — the mass-scaled crumple above
+ *                       TERRAIN_CRUMPLE_LAW.threshold, surface multiplier applied.
+ *   - 'pilot'           the pilot in Swarm — a hull-share reading above
+ *                       PLAYER_TERRAIN_CRUMPLE_LAW.threshold (150), stake-scaled,
+ *                       capped at the stake's share of the pilot's own hull.
+ *   - 'pilot-adventure' the pilot outside Swarm — the same pilot reading, but the
+ *                       damage threshold moves to the old fullSpeed (240): ordinary
+ *                       Adventure flying into scenery banks free, a committed slam bites.
+ *
+ * Every class banks the same way (the Foundry's 'banks' law): above 150 closing the body
+ * comes off at `bounceShare` of that speed, capped at `capSpeed` (the caller passes the
+ * body's governed combat speed; absent/0 = uncapped). At 150 or less there is no bank.
+ * `bounceSpeed` is the outward speed to END at, not a push to add: see wallBankDeltaV.
+ * Returns a frozen { targetClass, threshold, damage, cap, bounceSpeed }. Pure.
+ */
+export function resolveWallImpact(input = {}) {
+  const targetClass = input && input.targetClass ? String(input.targetClass) : 'hostile';
+  const speed = input ? input.speed : undefined;
+  const capSpeed = input && Number.isFinite(input.capSpeed) && input.capSpeed > 0
+    ? input.capSpeed : Infinity;
+  const bankSpeed = Number.isFinite(speed) && speed > PLAYER_TERRAIN_CRUMPLE_LAW.threshold
+    ? Math.min(speed * PLAYER_TERRAIN_CRUMPLE_LAW.bounceShare, capSpeed) : 0;
+
+  if (targetClass === 'pilot' || targetClass === 'pilot-adventure') {
+    const law = PLAYER_TERRAIN_CRUMPLE_LAW;
+    const threshold = targetClass === 'pilot-adventure' ? law.fullSpeed : law.threshold;
+    const hullMax = input.hullMax;
+    // Adventure moves only the damage floor to 240: the bank still starts at 150, so a
+    // fast rock hit under 240 throws the ship back, free.
+    const empty = { targetClass, threshold, damage: 0, cap: 0, bounceSpeed: bankSpeed };
+    if (!Number.isFinite(speed) || !Number.isFinite(hullMax) || !(hullMax > 0)) return Object.freeze(empty);
+    const over = speed - threshold;
+    if (!(over > 0)) return Object.freeze(empty);
+    const span = Math.max(1, law.fullSpeed - law.threshold);
+    const t = clamp(over / span, 0, 1);
+    const stake = input.stake;
+    const share = targetClass === 'pilot' && stake && Object.hasOwn(law.hullShare, stake)
+      ? law.hullShare[stake]
+      : law.defaultHullShare;
+    const fraction = share * t;
+    return Object.freeze({
+      targetClass,
+      threshold,
+      damage: fraction >= law.minHullShare ? hullMax * fraction : 0,
+      cap: hullMax * share,
+      bounceSpeed: bankSpeed,
+    });
+  }
+
+  const threshold = TERRAIN_CRUMPLE_LAW.threshold;
+  const mass = input ? input.mass : undefined;
+  if (!Number.isFinite(speed) || !Number.isFinite(mass) || !(mass > 0)) {
+    return Object.freeze({ targetClass: 'hostile', threshold, damage: 0, cap: 0, bounceSpeed: bankSpeed });
+  }
+  const crumple = Math.max(0, speed - threshold);
+  const massScale = TERRAIN_CRUMPLE_LAW.refMass / mass;
+  const surfaceMultiplier = input && Number.isFinite(input.surfaceMultiplier)
+    ? Math.max(0, input.surfaceMultiplier) : SURFACE_DAMAGE_MULTIPLIER.terrain;
+  const uncapped = 0.5 * crumple * crumple * massScale * surfaceMultiplier;
+  const cap = TERRAIN_CRUMPLE_LAW.maxDamage * clamp(massScale, TERRAIN_CRUMPLE_LAW.massFloor, 1);
+  return Object.freeze({
+    targetClass: 'hostile',
+    threshold,
+    damage: crumple > 0 ? Math.min(uncapped, cap) : 0,
+    cap,
+    bounceSpeed: bankSpeed,
+  });
+}
+
+/**
+ * WALL-BANK — the push still owed after physics has answered a contact. A tumbling hull
+ * already ricochets and a helmed one is only stopped (sometimes not all the way), so the
+ * bank tops the outward speed up to `bounceSpeed` instead of adding on top of it. Adding
+ * sent thrown hulls off a wall faster than they arrived. `vel` is the body's velocity
+ * after the solve and (awayX, awayZ) the unit bearing out of the surface. Pure.
+ */
+export function wallBankDeltaV(bounceSpeed, vel, awayX, awayZ) {
+  if (!(bounceSpeed > 0)) return 0;
+  const out = (Number(vel && vel.x) || 0) * awayX + (Number(vel && vel.z) || 0) * awayZ;
+  return Math.max(0, bounceSpeed - out);
 }
 
 export function resolveWeaponImpulseForHit(weapon, damage) {
@@ -1042,11 +1115,14 @@ export function resolveCollisionConsequence(input = {}) {
   let damageCap = massRelativeCap;
   let ramDeltaV = 0;
   if (useCrumple) {
-    const crumple = Math.max(0, input.preSolveClosingSpeed - TERRAIN_CRUMPLE_LAW.threshold);
-    const massScale = TERRAIN_CRUMPLE_LAW.refMass / mass;
-    const uncapped = 0.5 * crumple * crumple * massScale * surfaceDamageMultiplier;
-    damageCap = TERRAIN_CRUMPLE_LAW.maxDamage * clamp(massScale, TERRAIN_CRUMPLE_LAW.massFloor, 1);
-    impactDamage = Math.min(uncapped, damageCap);
+    // WALL-BANK: the world-surface crumple is the one wall law ('hostile' class);
+    // identical numbers to the inline formula this replaces.
+    const hit = resolveWallImpact({
+      targetClass: 'hostile', speed: input.preSolveClosingSpeed, mass,
+      surfaceMultiplier: surfaceDamageMultiplier,
+    });
+    damageCap = hit.cap;
+    impactDamage = hit.damage;
   } else {
     const overDamageSpeed = Math.max(0, deltaV - COLLISION_CONSEQUENCE_LIMITS.damageDeltaV);
     const energyProxy = 0.5 * mass * overDamageSpeed * overDamageSpeed;

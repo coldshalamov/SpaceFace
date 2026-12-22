@@ -3,7 +3,7 @@ import { createStaticWorldCells } from '../staticWorldCells.js';
 import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
 import {
-  FOUNDRY_CRUSHER_PRESS, FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
+  FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
   FOUNDRY_HALL_SIDES, FOUNDRY_WALL_TOP_Y,
 } from '../../data/foundryHall.js';
 import { setBackdropSuppressed } from '../backdropSuppression.js';
@@ -38,7 +38,7 @@ import { takeCachedStaticBatchGeometry, rememberStaticBatchGeometry, retainStati
 import { partitionFoundryStaticChunks } from './foundryStaticSectors.js';
 import { createFoundryTallyBoard, tallyBoardPulseAt } from './foundryTallyBoard.js';
 import { foundryBackdropForRound } from '../../data/swarmArenaLadder.js';
-import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows, createFoundryBackdrop,
+import { FOUNDRY_LIVE_PRESS_IDS, FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows, createFoundryBackdrop,
   foundryRamFootprint, bindFoundryRamPaint, machineFootprints } from './foundryStencils.js';
 import { circuitSignageRows } from './spaceArenaKit.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
@@ -173,7 +173,7 @@ const WARNING_LIGHTS = machineFootprints(FOUNDRY_LEVEL_PLAN).map(fp => ({
 // distinct dark gap (level 0) between scheduled pulses until the surge cuts it;
 // pulse peaks stay at the old full 1.0 after the ramp. Steady under reduced flashing.
 export const warningLevel = (age, flashReduce) => Math.min(1, age / 0.25) * (flashReduce ? 0.85 : Math.max(0, Math.sin(age * 18)));
-const LIVE_PRESS_LAYOUT = ['foundry_start_press', FOUNDRY_CRUSHER_PRESS.id].map(id => {
+const LIVE_PRESS_LAYOUT = [...FOUNDRY_LIVE_PRESS_IDS].map(id => {
   const press = FOUNDRY_LEVEL_PLAN.presses.find(row => row.id === id);
   const columns = FOUNDRY_LEVEL_PLAN.solids.filter(toy => toy.pressId === id);
   const lamps = LEVEL_ROWS.lamps.filter(([x, y, z]) => columns.some(column =>
@@ -207,7 +207,7 @@ const RACK_GAIN = 0.8;
 const RACK_LIFT = 0.06;
 // fh2-x-foundry-art-2: the heat under a press's slats is the press's warning, so a press bed is cold steel at rest
 // (the gaps hold only a faint warm seam) and heats only on its own stroke: red climbing through the warning, white-hot
-// on the stroke, cooling as the ram lifts. The 28 presses that never fire stay cold; red under a press means it fires.
+// on the stroke, cooling as the ram lifts. Gantry presses stay cold; red under a press means it fires.
 export const GRATE_GLOW_HEX = Object.freeze({ cold: 0x221009, warning: 0xff3325, surge: 0xffefd2 });
 const GRATE_GLOW_Y = FOUNDRY_DECK_Y + 0.15;
 const grateCold = new THREE.Color(GRATE_GLOW_HEX.cold);
@@ -1481,7 +1481,7 @@ function* createFoundrySetSteps(scene, {
     }
     heatFixtures.push({ machine, first, end: heatRows.length, last: -1 });
   }
-  // Every press bed has its heat row under the slats, cold; the two live presses' rows follow their stroke (frame below).
+  // Every press bed has its heat row under the slats, cold; the live presses' rows follow their stroke (frame below).
   const pressGlowRow = new Map();
   for (const grate of LEVEL_ROWS.grates) {
     if (grate.kind !== 'press') continue;
@@ -1668,6 +1668,7 @@ function* createFoundrySetSteps(scene, {
     glowRow: pressGlowRow.get(press.id),
     glow: new THREE.Color(GRATE_GLOW_HEX.cold),
   }));
+  const warningPresses = WARNING_LIGHTS.map(light => livePresses.find(row => row.id === light.id));
   pressLamps.instanceColor.setUsage(THREE.DynamicDrawUsage);
   // The toothed rack face on each live ram's top: shown with the closed face, riding the stroke, gone with the cutaway.
   const rackGeometry = own(buildPressRackGeometry());
@@ -2195,7 +2196,8 @@ function* createFoundrySetSteps(scene, {
       const pressElapsed = simTime - pressInstalledAtSim;
       const machineElapsed = machineStartedAt == null ? -1 : simTime - machineStartedAt;
       for (const press of livePresses) {
-        press.frame = press.motion.update(press.toy, press.id === 'foundry_start_press' ? machineElapsed : pressElapsed, options,
+        press.elapsedS = press.toy?.hallPress === true || press.id === 'foundry_start_press' ? machineElapsed : pressElapsed;
+        press.frame = press.motion.update(press.toy, press.elapsedS, options,
           press.id === 'foundry_start_press' ? pressTrapClock : null);
         press.paint(press.frame);
         pressBedGlow(press.frame, color);
@@ -2306,11 +2308,10 @@ function* createFoundrySetSteps(scene, {
             const clock = foundryMachinePhase(light.machine, machineElapsed);
             if (clock?.phase === 'warning') level = warningLevel(clock.time, flashReduce);
           } else {
-            const press = livePresses.find(row => row.id === light.id);
+            const press = warningPresses[i];
             const frame = press?.frame;
             if (frame?.phase === 'warning') {
-              const elapsedS = light.id === 'foundry_start_press' ? machineElapsed : pressElapsed;
-              level = warningLevel(Math.max(0, elapsedS - frame.sampledAtS) + 0.05, flashReduce);
+              level = warningLevel(Math.max(0, press.elapsedS - frame.sampledAtS) + 0.05, flashReduce);
             }
           }
           storedLight.eventLight.setMachineWarning(i, level);

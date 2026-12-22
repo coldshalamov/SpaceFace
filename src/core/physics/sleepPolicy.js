@@ -307,7 +307,7 @@ export function stampIslandSleep(owner, rec, sleeping) {
     if (entity.vel) {
       entity.vel.x = 0;
       entity.vel.z = 0;
-      if (rec.floorBody) entity.vel.y = 0;
+      if (rec.floorBody || rec.depthBox != null) entity.vel.y = 0;
     }
     entity.angVel = 0;
     publishRest(owner, rec, rec._row);

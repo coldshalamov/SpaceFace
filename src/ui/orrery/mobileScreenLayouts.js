@@ -175,7 +175,7 @@ export const MOBILE_SCREEN_CSS = `
       margin:0 0 -56px auto !important; padding:0 !important; background:transparent !important;
       display:flex !important; justify-content:flex-end !important; pointer-events:none !important; }
     ${H} > .k-foot.orr-help__foot :is(.k-word, .sf-back) { min-height:44px !important; min-width:88px !important; pointer-events:auto !important;
-      background:rgb(5 7 10 / .92) !important; border-radius:6px !important; }
+      background:rgb(5 7 10 / .92) !important; border-radius:2px !important; }
     ${H} > .k-foot.orr-help__foot .dp-kbd { display:none !important; }
   }
 
@@ -433,7 +433,7 @@ export const MOBILE_SCREEN_CSS = `
   }
   /* A count is a badge on its own tab: a small pill after the word, never a loose numeral before it. */
   ${B} .sxb-ops .sx-tile__badge:not([hidden]) { order:2; display:inline-flex !important; align-items:center !important; justify-content:center !important;
-    min-width:15px !important; height:15px !important; margin:0 0 0 4px !important; padding:0 4px !important; border-radius:8px !important;
+    min-width:15px !important; height:15px !important; margin:0 0 0 4px !important; padding:0 4px !important; border-radius:2px !important;
     background:var(--dp-hand, #f2b950) !important; color:#1c1406 !important; font-size:12px !important; font-weight:750 !important;
     letter-spacing:0 !important; line-height:15px !important; transform:translateY(-5px); }
   ${B} .sxb-ops .orr-stationrow__rule { display:none !important; }
@@ -1142,18 +1142,15 @@ ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-foot .con-back.sf-back.k-
   ${P}.con-achievements > .k-foot.con-foot { grid-area:foot !important; flex-wrap:wrap !important; row-gap:2px !important; column-gap:14px !important; }
   ${P}.con-achievements .k-hang.con-filters { margin:0 !important; }
 }
-/* Swarm door on a short landscape phone: Back is pinned in the column's top right (44px, always on screen), the
-   Enter keycap goes (a phone has no Enter), and the ship stage gives up height so the setup pickers sit above the
-   Launch band instead of under it. The More and Resume keys keep their place at the column's foot. */
-@media (orientation:landscape) and (max-height:520px) {
+/* The Swarm door's touch flag keeps the ship inline at every landscape height. */
+@media (orientation:landscape) {
   ${D} > .sf-play .sf-play__alt { display:contents !important; }
   ${D} > .sf-play .sf-play__back { order:-3 !important; position:sticky !important; top:6px !important; z-index:6 !important;
     align-self:flex-end !important; margin:0 0 -44px auto !important; min-height:44px !important; min-width:88px !important;
     background:rgb(12 12 13 / .96) !important; }
   ${D} > .sf-play .sf-play__quiet { min-height:44px !important; margin-top:8px !important; }
   ${D} > .sf-play .sf-play__key { display:none !important; }
-  ${D} > .sf-play .sf-play__pitch { display:none !important; }
-  ${D} > .sf-play .sf-play-ship.is-inline .sf-play-ship__yard { height:150px !important; }
+  ${D} > .sf-play .sf-play__pitch { display:block !important; }
 }
 /* Save / Load on a short landscape phone: Export, Import and Back are pinned in the header, top right (44px keys),
    and the slot's own Load / Save here / Delete row sits at the top of its card, above the facts, never below the fold. */
@@ -1161,7 +1158,7 @@ ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-foot .con-back.sf-back.k-
   ${V} > .k-foot { order:-1 !important; position:sticky !important; top:0 !important; align-self:flex-end !important;
     margin:0 0 -56px auto !important; padding:0 !important; z-index:20 !important; background:transparent !important;
     display:flex !important; justify-content:flex-end !important; gap:8px !important; width:auto !important; }
-  ${V} > .k-foot .k-word { min-height:44px !important; min-width:72px !important; background:rgb(5 7 10 / .92) !important; border-radius:6px !important; }
+  ${V} > .k-foot .k-word { min-height:44px !important; min-width:72px !important; background:rgb(5 7 10 / .92) !important; border-radius:2px !important; }
   ${V} .sf-save-ledger { display:flex !important; flex-direction:column !important; }
   ${V} .sf-save-actions { order:-1 !important; margin:4px 0 8px !important; padding:0 !important; }
   ${V} .sf-save-actions .k-word { min-height:44px !important; }

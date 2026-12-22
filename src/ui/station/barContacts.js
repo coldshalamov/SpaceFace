@@ -51,6 +51,7 @@ import {
   frontierRumorOwned,
   TETHYS_BLACK_MARKET_DISCOVERY,
 } from '../../data/frontierRumors.js';
+import { barRumourFor } from '../../data/barRumours.js';
 import { evaluateEndingEligibility, isChoiceECourierReady } from '../../story/endings/eligibility.js';
 import {
   DOSS_ARCHIVE_CONTACT_ID,
@@ -1580,9 +1581,12 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
     ? ghostRows.find((row) => row && row.text)
     : null;
   const oreLot = role === 'barkeep' && choiceId === 'rumors' ? oreLotRumorForReply(state) : null;
-  if (oreLot && ghost) return { text: `${oreLot.text} ${ghost.text}` };
-  if (oreLot) return { text: oreLot.text };
-  if (ghost) return { text: ghost.text };
+  if (oreLot && ghost) return { text: `${oreLot.text} ${ghost.text}`,
+                              barRumour: barRumourFor(stationId, state?.simTime) || null };
+  if (oreLot) return { text: oreLot.text,
+                     barRumour: barRumourFor(stationId, state?.simTime) || null };
+  if (ghost) return { text: ghost.text,
+                    barRumour: barRumourFor(stationId, state?.simTime) || null };
 
   // The Quiet desk's entrance receipt is actionable talk — it carries the run verdict and a live
   // capsule offer — so it answers Rumors ahead of every ambient bar-talk line (ace routes, wreck
@@ -1603,11 +1607,13 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
         text: `${entranceLead} The separate Capsule Run remains available: law response, confiscation, heat, or a lost capsule can leave you with no payout.`,
         missionOffer: capsuleRun,
         frontierRumorOffer: frontierRumorOffer(state, stationId) || null,
+        barRumour: barRumourFor(stationId, state?.simTime) || null,
       };
     }
     return {
       text: `${entranceLead} No Capsule Run packet is live on the Tethys board.`,
       frontierRumorOffer: frontierRumorOffer(state, stationId) || null,
+      barRumour: barRumourFor(stationId, state?.simTime) || null,
     };
   }
 
@@ -1626,7 +1632,8 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
         return getActiveAceRouteForSector(sectorId, Number(state?.simTime) || 0);
       })()
     : null;
-  if (aceRoute) return { text: aceRoute.rumorLine, aceRouteRumor: aceRoute };
+  if (aceRoute) return { text: aceRoute.rumorLine, aceRouteRumor: aceRoute,
+                         barRumour: barRumourFor(stationId, state?.simTime) || null };
 
   const authoredDockRumor = role === 'barkeep' && choiceId === 'rumors'
     ? AUTHORED_DOCK_RUMORS[stationId]
@@ -1651,7 +1658,8 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
       Math.floor((Number(state?.simTime) || 0) / 600)) % 4 !== 0
     : false;
   if (role === 'barkeep' && choiceId === 'rumors' && houseWar && warAnswersToday) {
-    return { text: barWarTalkLine(state, houseWar, 'rumors'), warPosture: houseWar.rec };
+    return { text: barWarTalkLine(state, houseWar, 'rumors'), warPosture: houseWar.rec,
+             barRumour: barRumourFor(stationId, state?.simTime) || null };
   }
 
   if (authoredDockRumor) {
@@ -1659,6 +1667,7 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
     return {
       text: authoredDockRumor,
       frontierRumorOffer: rumor || null,
+      barRumour: barRumourFor(stationId, state?.simTime) || null,
     };
   }
 
@@ -1666,11 +1675,15 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
     /* ── BARKEEP ───────────────────────────────────────── */
     case 'barkeep': {
       if (choiceId === 'rumors') {
+        // The room's own rumour (barRumours.js) rides under every pitch above; it takes
+        // the spoken answer only when nothing is being sold or reported.
+        const barRumour = barRumourFor(stationId, state?.simTime) || null;
         const rumor = frontierRumorOffer(state, stationId);
         if (rumor) {
           return {
             text: rumor.text,
             frontierRumorOffer: rumor,
+            barRumour,
           };
         }
         const survey = availableSurveyOffer(state, stationId);
@@ -1678,17 +1691,19 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
           return {
             text: 'A courier dropped partial nav data for ' + survey.sectorName + '. It is not free, but it will put the sector on your nav chart.',
             surveyOffer: survey,
+            barRumour,
           };
         }
-        if (houseWar) return { text: barWarTalkLine(state, houseWar, 'rumors'), warPosture: houseWar.rec };
+        if (houseWar) return { text: barWarTalkLine(state, houseWar, 'rumors'), warPosture: houseWar.rec, barRumour };
         const events = getEconEvents(state);
         if (events.length > 0) {
           const ev = events[0];
           const cName = commodityName(ev.commodityId);
           const sName = stationName(ev.stationId, state);
           const dir = (ev.type === 'surplus' || ev.type === 'glut') ? 'down' : 'up';
-          return { text: 'Word is there\'s a ' + ev.type + ' affecting ' + cName + ' at ' + sName + '. Prices are ' + dir + '.' };
+          return { text: 'Word is there\'s a ' + ev.type + ' affecting ' + cName + ' at ' + sName + '. Prices are ' + dir + '.', barRumour };
         }
+        if (barRumour) return { text: barRumour.line, barRumour };
         return { text: 'Things have been quiet lately. Too quiet, if you ask me. Keep your eyes open out there.' };
       }
       if (choiceId === 'word') {

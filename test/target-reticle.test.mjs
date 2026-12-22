@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import {
   createTargetReticle, POINTER_LEASH, RETICLE, RETICLE_PARTICLES, leashBreakPx,
 } from '../src/render/targetReticle.js';
-import { SIGIL_CLASS } from '../src/render/selectionSigil.js';
+import { SIGIL_CLASS, SIGIL_HAIL_ARC, SIGIL_HAIL_AT } from '../src/render/selectionSigil.js';
 
 let flight = true;
 globalThis.window = globalThis.window || { innerWidth: 1000, innerHeight: 800, devicePixelRatio: 1 };
@@ -137,6 +137,79 @@ test('object locks draw the gray 0.8x circle; a game focus draws blue', () => {
   c.run(0.4);
   assert.equal(c.reticle.sigil.inspect().klass, SIGIL_CLASS.FRIENDLY);
   for (const r of [a, b, c]) r.reticle.dispose();
+});
+
+// A Tab (hostile) or Shift-Tab (object) lock through the real resolver and the real reticle: no stub
+// subject, so the radius is the one a player is drawn.
+function liveLock(radius, targetKind, as = {}) {
+  flight = true;
+  const target = new EventTarget();
+  const reticle = createTargetReticle({ scene: new THREE.Scene(), eventTarget: target, raycast });
+  const ship = targetKind === 'hostile';
+  const body = { id: 7, type: ship ? 'ship' : 'payload', team: ship ? 2 : null, alive: true, pos: { x: 0, z: 0 }, radius, data: {}, ...as };
+  const state = {
+    mode: 'flight', tick: 5, playerId: 1, player: { id: 1, team: 0, targetId: null, targetKind: null },
+    settings: { video: {}, accessibility: {} }, render: {},
+    entities: new Map([[1, { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 } }], [7, body]]),
+  };
+  let wallT = 0;
+  const run = (seconds) => {
+    for (let i = 0; i < Math.round(seconds / STEP); i++) {
+      wallT += STEP;
+      reticle.update(state, localize, { wallDt: STEP, wallT });
+    }
+  };
+  const move = (x, y) => { const e = new Event('mousemove'); e.clientX = x; e.clientY = y; target.dispatchEvent(e); };
+  const lock = () => { state.player.targetId = body.id; state.player.targetKind = targetKind; };
+  return { reticle, state, run, move, lock };
+}
+
+test('the drawn circle hugs the pick: two radii on a ship, 1.6 on a cargo pod, inside 6 to 80', () => {
+  for (const [radius, kind, drawn] of [
+    [12, 'hostile', 24], [10, 'object', 16],
+    [2, 'hostile', 6], [2, 'object', 6],
+    [60, 'hostile', 80], [60, 'object', 80],
+  ]) {
+    const { reticle, run, lock } = liveLock(radius, kind);
+    lock(); run(0.3);
+    const what = `${kind} of radius ${radius}`;
+    const { mesh } = reticle.sigil;
+    assert.ok(mesh.visible, what);
+    assert.equal(reticle.sigil.inspect().klass, kind === 'hostile' ? SIGIL_CLASS.HOSTILE : SIGIL_CLASS.CARGO, what);
+    assert.ok(Math.abs(mesh.scale.x - drawn) < 1e-9 && Math.abs(mesh.scale.z - drawn) < 1e-9,
+      `${what}: drawn ${mesh.scale.x}, wanted ${drawn}`);
+    reticle.dispose();
+  }
+});
+
+test('the stroke lands on the drawn rim and the leash stops against it, ship and cargo alike', () => {
+  for (const [radius, kind] of [[12, 'hostile'], [10, 'object']]) {
+    const { reticle, state, run, move, lock } = liveLock(radius, kind);
+    move(800, 400); run(0.05); // the mouse sits 60 WU to the side of the body
+    lock(); run(STEP);
+    const drawn = reticle.sigil.mesh.scale.x;
+    const travelled = 1 - (1 - STEP / RETICLE.sweepS) ** 3; // the stroke's ease-out, one frame in
+    const head = 60 + (drawn * 0.93 - 60) * travelled;
+    assert.ok(Math.abs(reticle._debug.core.x - head) < 1e-6, `${kind}: the stroke heads for the rim`);
+    run(0.5);
+    state.render.pointerLeash = { x: 5000, y: 0, max: 170 };
+    run(1.5);
+    const cap = drawn * POINTER_LEASH.leanMaxRadii;
+    assert.ok(Math.abs(reticle._debug.core.x - cap) < 1e-6,
+      `${kind}: leans ${reticle._debug.core.x}, the circle allows ${cap}`);
+    reticle.dispose();
+  }
+});
+
+test('the hail mark on a ship that answers stands clear of its hull', () => {
+  const { reticle, run, lock } = liveLock(12, 'object', {
+    type: 'ship', team: 2, data: { trafficRole: 'hauler', ai: { passive: true } },
+  });
+  lock(); run(0.3);
+  assert.equal(reticle.sigil._u.uHail.value, 1, 'the channel answers and the mark is lit');
+  const inner = (SIGIL_HAIL_AT + SIGIL_HAIL_ARC) * reticle.sigil.mesh.scale.x;
+  assert.ok(inner > 12, `the first arc is ${inner} out from the centre of a radius-12 hull`);
+  reticle.dispose();
 });
 
 test('the marks stay on the mouse and the moving target through lock, switch and release', () => {

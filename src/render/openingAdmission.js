@@ -6,7 +6,67 @@
 
 import { playerFlightPackageBlocker } from './flightReadySet.js';
 import { beginBootWork } from '../core/bootWork.js';
-import { currentResidencyContextGeneration } from './residencyManager.js';
+import { currentResidencyContextGeneration, isLiveFirstFlightEffect } from './residencyManager.js';
+import { getLoadSession } from '../core/loadSession.js';
+import { captureFittedLife } from './appearanceAdmissionReceipt.js';
+import { createOpeningResourceRoster } from './openingSubmissionPlan.js';
+
+const resourcesBySession = new WeakMap();
+
+export function releaseOpeningResourceRoster(session) {
+  const roster = resourcesBySession.get(session);
+  if (!roster) return;
+  roster.unsubscribe?.();
+  roster.release();
+  resourcesBySession.delete(session);
+}
+
+// Both doors share this owner. A retained renderer can outlive the world,
+// the GPU context and even the target it originally prepared.
+export function openingResourceRosterFor(owner, state, scene, resolveEntity) {
+  const session = getLoadSession(state);
+  const prior = resourcesBySession.get(session);
+  if (prior?.current() && prior.scene === scene && prior.owner === owner) return prior;
+  if (prior) {
+    prior.invalidate();
+    releaseOpeningResourceRoster(session);
+  }
+  const generation = state.render?.admissionRunGeneration;
+  const device = currentResidencyContextGeneration();
+  const target = owner._renderGraph?.sceneTarget;
+  const texture = target?.texture;
+  const samples = target?.samples;
+  const format = texture?.format;
+  const type = texture?.type;
+  const colorSpace = texture?.colorSpace;
+  // A resize or fullscreen toggle reallocates the scene target at the same
+  // format. Programs and buffers stay valid, so only a changed format retires
+  // the roster; a replaced object of the same shape must not fail a launch.
+  const sameTargetConfig = (live) => !live === !target && live?.samples === samples
+    && live?.texture?.format === format && live?.texture?.type === type
+    && live?.texture?.colorSpace === colorSpace;
+  const run = state.run;
+  const world = state.world;
+  const enter = world?.enterSerial;
+  const context = state.contextRestoreSeq;
+  const roster = createOpeningResourceRoster({
+    scene, isEffect: isLiveFirstFlightEffect,
+    current: () => getLoadSession(state) === session && !session.aborted
+      && state.render?.admissionRunGeneration === generation && state.world === world && state.run === run
+      && world?.enterSerial === enter && state.contextRestoreSeq === context
+      && currentResidencyContextGeneration() === device && sameTargetConfig(owner._renderGraph?.sceneTarget),
+    captureLife(root) {
+      const id = root.userData?.presentationEntityId;
+      if (id == null) return null;
+      const life = captureFittedLife(state, root, resolveEntity);
+      const mounted = owner._meshes?.get(id) === root;
+      return { current: () => (!mounted || owner._meshes.get(id) === root) && life.current() };
+    },
+  });
+  resourcesBySession.set(session, Object.assign(roster, { scene, owner }));
+  roster.unsubscribe = session.onAbort?.(() => releaseOpeningResourceRoster(session));
+  return roster;
+}
 
 export function normalizeAdmissionIdentity(value) {
   if (value == null) return '';

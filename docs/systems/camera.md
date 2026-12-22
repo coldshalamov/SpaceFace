@@ -6,13 +6,14 @@ and photo views, and the camera's answer to impacts. Read this before changing a
 ## 1. What the player meets
 
 The overhead camera looks down 74 degrees from horizontal with a 50 degree vertical field of view.
-It holds a fixed heading so turns stay readable. Backslash or R3 switches between overhead and
-third person in Adventure and Swarm. The camera follows the hull through the turn and eases into
-the new view, allowing longer for a half turn (see §7 for timing). The ship stays on the
-same flight plane. Speed and boost open the frame. In a fight the camera widens to include
-attackers and keep a rope swing on screen.
+It holds a fixed heading so turns stay readable. In Adventure and Swarm, roll the wheel in
+to the closest overhead stop, then one notch farther to glide behind the ship. Roll out once to
+return to the last overhead distance. Reverse halfway and the camera retraces the same arc.
+On touch, pinch on the stick side through the phone's close stop and spread to return. Backslash
+or R3 still toggles the view. Only the camera moves. Speed and boost open the frame.
+In a fight the camera widens to include attackers and keep a rope swing on screen.
 
-The opening zoom is 144 world units. The player can zoom by hand between 45 and 720; that is
+Adventure opens at 144 world units and Swarm at 184. Manual overhead zoom from 45 to 720 is
 instant and never lags the hand. Automatic changes (speed, boost, fight extent) are eased.
 
 Lifting over a station or a big rock is automatic. The camera rises ahead of time so a roof never
@@ -133,7 +134,7 @@ After a load, `snapToRestoredPlayer` re-centres on the restored hull. Video sett
   duck; bigger bodies are handled by the roof lift. Duck speed 220 wu/s down, 90 up.
 - Reduced motion (`isMotionReduced`): no hold, no death-cam push, shorter recenter, smaller
   look-ahead and threat bias scales, no Foundry opening shot.
-- The default third-person camera sits 60 units back and 24 up, looking 28 ahead. At top speed
+- The default third-person camera sits 45 units back and 18 up, looking 21 ahead. At top speed
   it pulls back 30% and lifts 22%. Heading lag is 0.13 seconds.
 - Photo: exposure 0.35 to 2.2 (default 1), pan 90 wu/s, looks `chrome`, `warm`, `mono`.
 
@@ -220,10 +221,10 @@ Measured from the reference clip (estimates from frames):
   under the ship; horizon and planet are revealed as it settles. Altitude readout RISES
   during the switch (≈117→135 m) — the "drop" is camera, not ship, in the reference.
 - View switches are manual (SPACE VIEW cycles chase → cockpit → overhead). No altitude or
-  proximity auto-trigger was observed. SpaceFace: manual `\`/R3 + race auto; no auto-switch
-  was converged on (see jobs).
+  proximity auto-trigger was observed. SpaceFace offers wheel, pinch, Backslash and R3
+  alongside automatic race views.
 
-The established overhead view is 74° with a fixed south offset. The earlier rig used 60 back, 24 up, 28 ahead and 0.66 s plus up to 0.32 s for turning. Ember's working draft tries 45/18/21 and 0.60 s plus the same turn allowance. These values alone cannot settle input alignment. The camera publishes the pose the player sees. Aim, steering transforms, grabs and markers must use it until the transition actually ends, including a reversal. Preserve custom settings.
+The switch takes 0.60 s plus up to 0.32 s for a half turn. Aim, steering, grabs and markers follow the displayed pose throughout the glide, including a reversal. Wheel and pinch select a view for this flight and leave the saved view and custom rig alone.
 
 [Current decisions](../../build_map.md#flight-and-combat-decisions) distinguish the [camera contract](../../plans/first-hour/briefs/fh2.refvid.05-chase-closer-transition.md) from [later deliberate vertical flight](../../plans/first-hour/briefs/fh2.refvid.08-vertical-flight-core.md). Roof clearance may move the eye. Only flight input moves the ship.
 

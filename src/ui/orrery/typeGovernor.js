@@ -16,7 +16,8 @@
 //   case       every label a sheet forces into capitals is shown as written — sentence case, untracked
 //              (the flat system, owner 2026-11-28: tracked capitals read as a poster from another decade).
 //              A word the author wrote in capitals, or in lower case, stays exactly as written: the rule
-//              lifts the transform and the tracking and rewrites no text. Titles included.
+//              lifts the transform and the tracking and rewrites no text. A word set in the stencil
+//              keeps its capitals: that face is cut for them, and it is the screens' one title voice.
 //   width      STATIC uppercase <22px with a wide axis (wdth > 105) -> wdth 100, weight kept (<= 800).
 //              Interactive elements (buttons, links, tabs, anything focusable) keep their own width
 //              and weight: their selected / hover states often change exactly those axes, and an
@@ -101,7 +102,7 @@ function measure(el, win, cfg) {
   for (let i = 0; i < kids.length; i++) { const n = kids[i]; if (n.nodeType === 3 && n.nodeValue.trim()) own += `${own ? ' ' : ''}${n.nodeValue.trim()}`; }
   if (!own) return null;
   const s = win.getComputedStyle(el);
-  if (s.textTransform !== 'uppercase') return null;
+  if (s.textTransform !== 'uppercase' || /^["']?SpaceFace Stencil/.test(s.fontFamily)) return null;
   const variation = s.fontVariationSettings || '';
   const wdthMatch = /"wdth"\s*([\d.]+)/.exec(variation);
   const stretch = parseFloat(s.fontStretch);

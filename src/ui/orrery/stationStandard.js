@@ -58,8 +58,10 @@ const STENCIL = 'var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricola
 
 const CSS = `
 /* Figures read in the body face with tabular numerals (one type system, 2026-11-23); the mono face
-   is for key caps only (see FOUR PLACES at the end of this sheet). */
-${P} { --dp-face-num: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+   is for key caps only (see FOUR PLACES at the end of this sheet). --sf-readable exists only with
+   the Readable font setting on (styles/accessibility.css): this scope is pinned too high for that
+   sheet to reach, so the figures follow the setting from here. */
+${P} { --dp-face-num: var(--sf-readable, "Instrument Sans", "SpaceFace Symbols", system-ui, -apple-system, "Segoe UI", sans-serif); font-variant-numeric: tabular-nums; }
 
 /* ---- shared: one label voice, one button voice -------------------------------------------- */
 ${P} :is(.sxb-berth__ident, .sxb-vital__label, .sxb-event__badge, .sxb-event__title, .sxb-next__t, .so-command-trigger,
@@ -1733,11 +1735,11 @@ ${PA} .sx-cc__teach-text, ${PA} .sx-cc__news-text {
    Comms and Help keys. One type system: figures are the body face in tabular numerals; only key
    caps stay in the mono face. */
 ${PA} {
-  --dp-face-num: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --dp-face-num: var(--sf-readable, "Instrument Sans", "SpaceFace Symbols", system-ui, -apple-system, "Segoe UI", sans-serif);
   font-variant-numeric: tabular-nums;
 }
 ${PA} :is(kbd, .dp-kbd, .sx-cc-door__key, .sx-tile__key, .sx-dock__back-key) {
-  font-family:"Spline Sans Mono", ui-monospace, monospace !important; font-variant-numeric:normal;
+  font-family:var(--dp-face-code, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace) !important; font-variant-numeric:normal;
 }
 ${PA} .sx-cc__vitals { font-family:${UI}; font-size:13px; }
 ${PA} .sx-cc__credits-v { font-family:${UI}; font-weight:700; letter-spacing:.01em; }

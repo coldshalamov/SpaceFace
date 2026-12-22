@@ -1676,7 +1676,6 @@ function gpuFixture() {
   f.state.render.restLiveFlightEffectsAfterCook = () => f.marks.push('rest-effects');
   Object.assign(f.values, {
     cam: { obj: {} }, collectFirstFlightEffectRoots: () => [],
-    collectFirstFlightEffectRootsSteps: function* () { return []; },
     collectPreparedAuthoredCompileRoots: () => [], syncVisiblePointLightBudget() {},
     // Steps-name stubs must be function-valued generators or the typeof guards
     // route every drive site to its sync fallback and the paced bodies (the code
@@ -1689,7 +1688,7 @@ function gpuFixture() {
     createCookQueuePaceDebt: () => ({ note() {}, due: () => true, clear() {} }),
     shouldAwaitOpeningGpuCook: () => true,
     prepareStartupGpuResidency: async () => ({ ok: true }),
-    collectFirstFlightLayerDrawables: () => [], collectInstancePoolCompileRoots: () => [],
+    collectInstancePoolCompileRoots: () => [],
     buildOpeningSubmissionPlan: () => ({ compileSubjects: [] }),
     buildOpeningSubmissionPlanSteps: function* () { return { compileSubjects: [] }; },
     uniqueAdmissionUnits: () => ({ programSubjects: [] }),

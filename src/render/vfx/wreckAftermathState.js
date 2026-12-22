@@ -53,6 +53,48 @@ function smoothstep01(t) {
  *           gone by WRECK_COOL_S.
  *   vent  — the pressure vent that was always drawn: the one cold constant of a dead hull.
  */
+/**
+ * Damped travel of a fracture piece after the split: it keeps the parent's
+ * presented tilt at the cut, then rolls/pitches on under its own velocities
+ * with the travel easing out (never a snap back to the authored bind pose,
+ * never a spin-up). Reduced motion freezes the piece at the split tilt.
+ */
+export const FRACTURE_TRAVEL_RATE = 0.65;
+
+export function fractureTravel(ageS, reducedMotion) {
+  if (reducedMotion) return 0;
+  const age = num(ageS);
+  if (!(age > 0)) return 0;
+  return -Math.expm1(-age * FRACTURE_TRAVEL_RATE) / FRACTURE_TRAVEL_RATE;
+}
+
+/**
+ * Presented tilt of a fracture piece from its parent visual provenance
+ * (`data.fractureVisual`: bank/pitch at the split, rollVel/pitchVel carried
+ * into the coast). Writes {rx, rz, active} into `out` and returns it. When
+ * `out.bank`/`out.pitch` are finite on entry they win as the split tilt (the
+ * micro-motion owner latches the exact last-presented occupant pose there);
+ * otherwise the sim-carried bank/pitch are the split tilt. Inactive pieces
+ * (no source provenance) report active=false and zero tilt. Presentation
+ * only: reads the visual record, writes nothing on it.
+ */
+export function resolveFracturePose(visual, ageS, reducedMotion, out) {
+  const active = !!visual && visual.sourceId != null;
+  if (!active) {
+    out.rx = 0;
+    out.rz = 0;
+    out.active = false;
+    return out;
+  }
+  const bank = Number.isFinite(out.bank) ? out.bank : num(visual.bank);
+  const pitch = Number.isFinite(out.pitch) ? out.pitch : num(visual.pitch);
+  const travel = fractureTravel(ageS, reducedMotion);
+  out.rx = bank + num(visual.rollVel) * travel;
+  out.rz = pitch + num(visual.pitchVel) * travel;
+  out.active = true;
+  return out;
+}
+
 export function wreckBurnPicture(ageS, out) {
   const age = num(ageS);
   if (age < 0) {

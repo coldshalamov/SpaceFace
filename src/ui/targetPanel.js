@@ -40,6 +40,7 @@ import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargeti
 import { initialMouseToolLane, isHeldPointerTarget, pointerWorkLane } from './pointerToolLane.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { formatDistance } from './units.js';
+import { fightGlassOn } from './fightGlass.js';
 import { throwActionCue } from './throwCue.js';
 import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { oreTableByWeight, oreTableForAsteroidType } from '../data/mining.js';
@@ -411,18 +412,6 @@ export function lawfulInspectionStatusText(target, state) {
     case 'collateral_patrol_destroyed': return 'LAW · PATROL DESTROYED';
     default: return 'LAW · INSPECTION INTERRUPTED';
   }
-}
-
-// Tier 0 is "not a threat" and shows no badge at all. The words are the ship-scale language the
-// rest of the build already uses, so the badge teaches nothing new -- it just says it sooner.
-const THREAT_TIER_WORD = ['', 'LIGHT', 'HEAVY', 'CAPITAL'];
-
-/** A generic "Light ship" already names its tier. Keep distinct roles such as Heavy Hauler. */
-export function classSaysThreatTier(classText, tierWord) {
-  const word = String(tierWord || '').trim().toLowerCase();
-  if (!word) return false;
-  const label = String(classText || '').trim().toLowerCase();
-  return label === word || label === `${word} ship`;
 }
 
 function entityClass(e, state) {
@@ -1019,7 +1008,6 @@ export function createTargetPanel(ctx) {
   const elFac = el.querySelector('.sf-target__faction');
   const elThreat = el.querySelector('.sf-target__threat');
   const elThreatPips = el.querySelector('.sf-target__threat-pips');
-  const elThreatWord = el.querySelector('.sf-target__threat-word');
   const elRangeFill = el.querySelector('.sf-target__rangefill');
   const elDist = el.querySelector('.sf-target__dist');
   const elClose = el.querySelector('.sf-target__closing');
@@ -1454,21 +1442,18 @@ export function createTargetPanel(ctx) {
           elObject.style.padding = '';
         }
       }
-      // Threat badge. Tier drives a data attribute so colour AND the printed word both carry it --
-      // never colour alone (grammar: no state may be colour-only).
+      // Threat badge. Tier drives a data attribute so colour AND the pip count both carry it --
+      // never colour alone (grammar: no state may be colour-only). There is no tier word: weight
+      // speaks one scale, the Rope's ANCHOR / TOW / TUG on the aim tag (lineRelation.js).
       // contactThreatTier returns a NUMBER 0..3 keyed off mass (scanner.js THREAT_MASS_TIERS),
       // not a word. Styling on [data-tier="high"] would have been dead CSS that looked correct.
       const tierNum = intel ? (intel.threatTier | 0) : 0;
       const tier = tierNum > 0 ? String(tierNum) : '';
-      // Keep the tier pips even when the class already supplies the word.
-      const tierWord = THREAT_TIER_WORD[tierNum] || 'THREAT';
-      const classSaysTier = tierNum > 0 && classSaysThreatTier(nextClass, tierWord);
-      const threatKey = tier + '|' + (intel ? intel.threatPips : '') + '|' + (classSaysTier ? 1 : 0);
+      const threatKey = tier + '|' + (intel ? intel.threatPips : '');
       if (threatKey !== lastThreatKey) {
         lastThreatKey = threatKey;
         if (intel && tier) {
           setText(elThreatPips, String(intel.threatPips || ''));
-          setText(elThreatWord, classSaysTier ? '' : tierWord);
           if (elThreat.dataset.tier !== tier) elThreat.dataset.tier = tier;
           if (elThreat.hidden) elThreat.hidden = false;
         } else if (!elThreat.hidden) {
@@ -1482,7 +1467,10 @@ export function createTargetPanel(ctx) {
       const rangeFrac = Math.max(0, Math.min(1, 1 - dist / SCANNER_CONTACT_RANGE));
       const rangeScale = 'scaleX(' + rangeFrac.toFixed(3) + ')';
       if (rangeScale !== lastRangeScale) { elRangeFill.style.transform = rangeScale; lastRangeScale = rangeScale; }
-      const distText = formatDistance(dist);
+      // No units in a fight: the card drops its metres and closing number (the range
+      // bar still reads as a proportion). Calm Adventure keeps both numbers.
+      const fight = fightGlassOn(state);
+      const distText = fight ? '' : formatDistance(dist);
       if (distText !== lastDistText) { elDist.textContent = distText; lastDistText = distText; }
       // closing speed = -dot(relVel, normalize(relPos)); positive = approaching
       const tv = t.vel || ZERO_VEL;
@@ -1490,7 +1478,7 @@ export function createTargetPanel(ctx) {
       const rvx = tv.x - pv.x, rvz = tv.z - pv.z;
       const inv = dist > 0.001 ? 1 / dist : 0;
       const closing = -((rvx * dx + rvz * dz) * inv);
-      const closeText = String(Math.abs(Math.round(closing)));
+      const closeText = fight ? '' : String(Math.abs(Math.round(closing)));
       const closeGlyph = closing >= 0 ? 'closing' : 'opening';
       // Direction is carried twice already (the arrow glyph + the signed read); colour stays a
       // bone reading, never an alarm — red is threat only, and an approached asteroid is not a

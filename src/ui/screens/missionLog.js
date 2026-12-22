@@ -1666,6 +1666,15 @@ function replayStage(state, chain, run) {
   return null;
 }
 
+/** FND-CONTENT-STORY-PAYS: the ending the pilot chose, named for the Log — letter and title. */
+function chosenEndingLabel(state) {
+  const story = (state && state.story) || {};
+  const id = story.endgameChoice || (story.postEnding && story.postEnding.choiceId) || null;
+  if (!id) return null;
+  const def = endingDef(id);
+  return `ENDING ${id}${def && def.title ? ` · ${String(def.title).toUpperCase()}` : ''}`;
+}
+
 /** The incomplete post-ending objective, or null once continuity is missing or finished. */
 export function postEndingContinuityObjective(state) {
   const story = state && state.story || {};
@@ -1676,7 +1685,7 @@ export function postEndingContinuityObjective(state) {
   const target = Math.max(1, Number(continuity.target) || 1);
   return {
     tone: 'primary',
-    label: story.endgameChoice ? `ENDING ${story.endgameChoice}` : 'OPEN FRONTIER',
+    label: chosenEndingLabel(state) || 'OPEN FRONTIER',
     title: continuity.title || 'The work continues',
     body: continuity.objective || 'Continue career and world activity after the final disposition.',
     meta: `${progress}/${target} · WORLD CONTINUES`,
@@ -1699,7 +1708,7 @@ function postEndingStoryAction(state) {
       label: 'SANDBOX',
       title: 'The frontier remains open',
       body: 'Career contracts, claims, trade, mining, combat, and exploration continue after 47-A.',
-      meta: 'NO CREDITS ROLL · KEEP FLYING',
+      meta: (chosenEndingLabel(state) ? `${chosenEndingLabel(state)} · ` : '') + 'NO CREDITS ROLL · KEEP FLYING',
     };
   }
 
@@ -1709,7 +1718,7 @@ function postEndingStoryAction(state) {
       label: 'SANDBOX',
       title: `${chain.title} changed the world`,
       body: 'Continue careers and regional work. This route returns after the next board refresh.',
-      meta: `CYCLE ${(Number(run.cycle) || 0) + 1} COMPLETE`,
+      meta: (chosenEndingLabel(state) ? `${chosenEndingLabel(state)} · ` : '') + `CYCLE ${(Number(run.cycle) || 0) + 1} COMPLETE`,
     };
   }
 
@@ -1758,7 +1767,7 @@ function postEndingStoryAction(state) {
     label: 'SANDBOX',
     title: 'The frontier remains open',
     body: 'Continue career contracts, claims, trade, mining, combat, and exploration while the next route settles.',
-    meta: 'WORLD CONTINUES',
+    meta: (chosenEndingLabel(state) ? `${chosenEndingLabel(state)} · ` : '') + 'WORLD CONTINUES',
   };
 }
 

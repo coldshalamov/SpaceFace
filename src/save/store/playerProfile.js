@@ -358,6 +358,16 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
     };
   }
 
+  // The winner's wallet and challenge claims stand; every other mark unions.
+  function keepEarned(ours, theirs) {
+    const winner = JSON.parse(theirs);
+    const both = merge.crucible({ ...JSON.parse(ours), schemaVersion: 2 }, { ...winner, schemaVersion: 2 });
+    for (const key of swarmFields) {
+      if (key !== 'hangar' && key !== 'challenges') winner[key] = both[key];
+    }
+    return JSON.stringify(winner);
+  }
+
   async function reconcile(slot, error) {
     const latest = await slots[slot].read(slot);
     const raw = decode(latest);
@@ -373,7 +383,11 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
     } else {
       // Settings, the wallet and a live run are not additive. Keep the
       // winning file and report the collision once to the quit owner.
+      const ours = dirty.get(slot);
       dirty.delete(slot);
+      // Stars, rooms and champions only grow but share the wallet's file,
+      // so the winner also takes the ones this window earned.
+      if (slot === 'meta' && raw && merge.crucible) dirty.set(slot, keepEarned(ours, raw));
       conflict = error;
       storage.onWriteError?.(error);
       if (slot === 'resume') {

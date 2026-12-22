@@ -25,6 +25,7 @@
 //     ambientTimerS: number,                           // time until next ambient comms
 //     rngSeed: uint32,                                  // serialized narrative/ambient RNG stream
 //     scheduled: [{ at, kind, ... }],                   // deterministic sim-time narrative queue
+//     elroyAirlockPending: { line, where, beat, outcome },        // Elroy wall retained for next dock (absent until retained)
 //     graffitiShown: { <where:line>: true },           // dedupe (bulkhead graffiti can re-show per beat)
 //     endgameChoice: null | 'A'|'B'|'C'|'D'|'E',       // which ending the player took (null until chosen)
 //     endgameOffered: false,                           // B7 choice has been presented
@@ -148,6 +149,38 @@ function scheduledOrSeenComms(storyState, id) {
     || storyState.scheduled?.some((event) => event?.kind === 'comms' && event.id === id);
 }
 
+// Sim-seconds the force-Elroy bulkhead line keeps the ship's bulkhead before Book 3's
+// bulkhead writing replaces it — the same 8 s the airlock hold gives a place line.
+const ELROY_THIRD_TAG_HOLD_S = 8;
+
+// The outcome airlock wall is retained in story state for delivery at the next dock:
+// the in-flight airlock showing expires after seconds, the wall must not.
+function normalizeElroyAirlockPending(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.line !== GRAFFITI.THEY_WERE_CARRYING_MEDICINE
+      && raw.line !== GRAFFITI.THIRD_TAG_MEANS_SURVIVOR) return null;
+  return {
+    line: raw.line,
+    where: 'airlock',
+    beat: 2,
+    outcome: raw.outcome === 'custody' || raw.outcome === 'force' ? raw.outcome : null,
+  };
+}
+
+// Saves taken just after entering Book 2 under the former design carry its delayed
+// Elroy graffiti in the scheduled queue. Those lines now answer the writ itself, so a
+// restored queue must never fire them ahead of the resolution.
+const OBSOLETE_ELROY_GRAFFITI_LINES = new Set([
+  GRAFFITI.THEY_WERE_CARRYING_MEDICINE,
+  GRAFFITI.ELROY_THIRD_TAG,
+  GRAFFITI.THIRD_TAG_MEANS_SURVIVOR,
+]);
+
+function discardObsoleteElroyGraffiti(scheduled) {
+  return scheduled.filter((event) => !(event && event.kind === 'graffiti'
+    && OBSOLETE_ELROY_GRAFFITI_LINES.has(event.line)));
+}
+
 export const story = {
   name: 'story',
 
@@ -184,9 +217,9 @@ export const story = {
     bus.on('voice:surface', (p) => this._onCharInterruptSurfaced(p || {}));
     // ── An encounter's vultured winner turning on the player deserves a warning line. ─────────
     bus.on('encounter:winnerHostile', (p) => this._onEncounterWinnerHostile(p || {}));
-    // When the first-hour tutorial finishes (spec2/03), release the cold-start voice it deferred.
+    // The first-hour rail hands over at the first dock: Kessler names the one live job there.
     bus.on('tutorial:finished', () => {
-      this._releaseDeferredColdStart();
+      this._scheduleColdStartKesslerLine();
       this._recoverValeMilestones();
     });
     bus.on('story:playerChoiceRecorded', (p) => this._recordChoiceFact(p || {}));
@@ -225,9 +258,8 @@ export const story = {
     });
     // While the tutorial owns the one-voice channel, suppress its tutorial-line windows so ambient
     // comms can't stomp a beat's verb. The tutorial system announces each line via tutorial:say.
-    bus.on('tutorial:say', (p) => {
+    bus.on('tutorial:say', () => {
       this._lastTutorialSayS = (this.state.simTime || 0);
-      if (p && p.captionId === 'premise') this._scheduleColdStartKesslerLine();
     });
 
     // ── Graffiti at airlock/shipyard fires when the player docks (the station hub is open). ──
@@ -379,8 +411,11 @@ export const story = {
     if (fromIndex === 0 && toIndex === 1) {
       this._fireB0CompletionDevices();
     }
-    // B2 → always leave the medicine wall even if dock graffiti was missed.
-    if (fromIndex === 2 && toIndex === 3) {
+    // Keep the medicine backstop for force and older saves without an outcome. The wall
+    // is retained for the next dock either way; in the live route the writ resolution
+    // already retained its outcome line, so this only fills saves that never resolved.
+    if (fromIndex === 2 && toIndex === 3 && s.flags && s.flags.elroy_outcome !== 'custody') {
+      this._retainElroyAirlock(GRAFFITI.THEY_WERE_CARRYING_MEDICINE, s.flags.elroy_outcome || null);
       this._showGraffiti(GRAFFITI.THEY_WERE_CARRYING_MEDICINE, 'airlock', 2);
     }
     const content = BEAT_CONTENT[toIndex];
@@ -413,6 +448,17 @@ export const story = {
     for (const g of (content.graffiti || [])) {
       if (g.delayS) {
         this._scheduleNarrative(g.delayS, {
+          kind: 'graffiti',
+          line: g.line,
+          where: g.where,
+          beat: toIndex,
+          author: g.author,
+        });
+      } else if (fromIndex === 2 && toIndex === 3 && g.where === 'bulkhead'
+          && s.flags && s.flags.elroy_outcome === 'force' && s.flags.elroyTagResolved) {
+        // Book 3 takes over the bulkhead — but the third-tag line was written there
+        // moments ago in the same resolution. Let it stand its hold first.
+        this._scheduleNarrative(ELROY_THIRD_TAG_HOLD_S, {
           kind: 'graffiti',
           line: g.line,
           where: g.where,
@@ -660,6 +706,15 @@ export const story = {
   // =========================================================================================
   // GRAFFITI
   // =========================================================================================
+  // Retain the outcome airlock wall for delivery at the next dock. First retention
+  // wins: the writ resolution's own outcome must never be overwritten by the
+  // Book 3 backstop in the same beat advance.
+  _retainElroyAirlock(line, outcome) {
+    const s = this.state && this.state.story;
+    if (!s || normalizeElroyAirlockPending(s.elroyAirlockPending)) return;
+    s.elroyAirlockPending = normalizeElroyAirlockPending({ line, outcome });
+  },
+
   _showGraffiti(line, where, beat, author) {
     if (!line) return;
     const s = this.state.story;
@@ -678,6 +733,19 @@ export const story = {
     const s = this.state.story;
     if (!s) return;
     s.flags = s.flags || {};
+    // The retained Elroy wall meets the pilot at this airlock, ahead of the current
+    // beat's place graffiti, and is spent by the delivery.
+    if (s.elroyAirlockPending) {
+      const elroyAirlock = normalizeElroyAirlockPending(s.elroyAirlockPending);
+      delete s.elroyAirlockPending;
+      if (elroyAirlock) {
+        if (s.graffitiShown) s.graffitiShown[`airlock:${elroyAirlock.line}`] = true;
+        this.bus.emit('graffiti:show', {
+          line: elroyAirlock.line, where: 'airlock', beat: elroyAirlock.beat,
+          author: null, dockedStationId: stationId,
+        });
+      }
+    }
     const content = BEAT_CONTENT[s.beatIndex];
     // Suppress giant opening dock graffiti around Helios in Act I (beat 0). Once B0 delivers the
     // 47-A sample and advances to beat 1+, beat airlock lines resume normally.
@@ -741,15 +809,22 @@ export const story = {
       entityId, tag: 'CIVILIAN VESSEL \u2014 REGISTERED', durationMs: 500,
       note: 'Elroy, Maintenance Division, Pit Engineering. Filed the recycler report six weeks ago. Tag was double-billed by Rook.',
     });
-    // Required same-session residue (missable flicker still intentional).
-    this._showGraffiti(GRAFFITI.THEY_WERE_CARRYING_MEDICINE, 'airlock', 2);
+    if (outcome === 'custody') {
+      this._showGraffiti(GRAFFITI.THIRD_TAG_MEANS_SURVIVOR, 'airlock', 2);
+      this._retainElroyAirlock(GRAFFITI.THIRD_TAG_MEANS_SURVIVOR, 'custody');
+    } else {
+      this._showGraffiti(GRAFFITI.THEY_WERE_CARRYING_MEDICINE, 'airlock', 2);
+      this._showGraffiti(GRAFFITI.ELROY_THIRD_TAG, 'bulkhead', 2);
+      this._retainElroyAirlock(GRAFFITI.THEY_WERE_CARRYING_MEDICINE,
+        typeof outcome === 'string' ? outcome : null);
+    }
     // Soft after-action log — Thread B light; not tutorial-highlighted.
     this._fireComms({
       id: 'elroy_after_action_seal',
-      sender: 'AFTER-ACTION / LOGISTICS OVERSIGHT',
+      sender: 'LOGISTICS OVERSIGHT',
       text: outcome === 'custody'
-        ? 'CUSTODY FILE — LIVING WITNESS SECURED. REGISTRY DISCREPANCY PRESERVED — REF 44-C.'
-        : 'CASE FILE SEALED — LOGISTICS OVERSIGHT — REF 44-C.',
+        ? 'Custody file open. A living witness. The register argues with itself.'
+        : 'Case sealed. The cargo on that wreck is salvage now.',
       category: 'story',
       ttl: 8,
       persist: false,
@@ -1985,8 +2060,12 @@ export const story = {
         line, where: 'bulkhead', beat: s.beatIndex, author: hull?.graffitiLine ? hull.graffitiAuthor || null : null,
       });
     } else if (content) {
+      // A deferred Book 3 bulkhead takeover is waiting out the third-tag hold; a
+      // sector crossing inside that window must not repaint over the line early.
+      const thirdTagHold = (s.beatIndex | 0) === 3 && Array.isArray(s.scheduled)
+        && s.scheduled.some((e) => e && e.kind === 'graffiti' && e.where === 'bulkhead' && e.beat === 3);
       for (const g of (content.graffiti || [])) {
-        if (g.where === 'bulkhead') this.bus.emit('graffiti:show', { line: g.line, where: 'bulkhead', beat: s.beatIndex });
+        if (g.where === 'bulkhead' && !thirdTagHold) this.bus.emit('graffiti:show', { line: g.line, where: 'bulkhead', beat: s.beatIndex });
       }
     }
     // Ashfall Reach: the late-game "long-form transmission" popup persists until the player visits.
@@ -2044,23 +2123,14 @@ export const story = {
     // Re-install Thread-B fragment after narrative reset clears persistentCargo.
     this._ensureThreadBFragment();
     this._rescheduleAmbient();
-    // First-hour pacing (spec2/03): while the staged tutorial owns the one-voice channel, the cold-
-    // start comms + bulkhead graffiti are deferred so the open teaches ONE verb at a time. They are
-    // released when the tutorial finishes (tutorial:finished → _releaseDeferredColdStart). For a
-    // player who opted out of tutorial hints, onboarding is inactive and the cold start fires now.
-    // A Crucible launch reuses this dispatch: the arena has no adventure comms voice.
+    // The cold start is the opening's radio: KAEL at 0 s and the dock at 18 s, beside the rail's
+    // first instruction (PLAY-ONE-OPENER). The rail speaks on the objective line; these two speak
+    // on comms, so nothing waits for the tutorial. A Crucible launch reuses this dispatch: the
+    // arena has no adventure comms voice.
     if (isSurvivalRunLive(this.state && this.state.run)) return;
     this._ensureStoryEntry();
-    const entry = this.state.story.storyEntry;
-    entry.pending = true;
-    if (this._tutorialOwnsOpening()) {
-      this._coldStartDeferred = true;
-      entry.deferred = true;
-    } else {
-      this._coldStartDeferred = false;
-      entry.deferred = false;
-      this._presentStoryEntry();
-    }
+    this.state.story.storyEntry.pending = true;
+    this._presentStoryEntry();
   },
 
   _applyLeftoverWorldFacts(facts) {
@@ -2147,37 +2217,14 @@ export const story = {
     }
   },
 
-  _tutorialOwnsOpening() {
-    const gameplay = this.state && this.state.settings && this.state.settings.gameplay;
-    if (gameplay && gameplay.tutorialHints === false) return false;
-    const ob = this.state && this.state.onboarding;
-    // NXB-046 — the tutorial owns the one-voice channel only while it is actually
-    // running. A torn-down rail (save:loaded mid-tutorial, abandon without B5) leaves
-    // {active:false, finished:false}; reading "never finished" as ownership strands the
-    // deferred cold start permanently, because tutorial:finished can never fire again.
-    // `!ob` stays conservative: before onboarding begins, a tutorial may still start.
-    return !ob || !!(ob.active && !ob.finished);
-  },
-
   _onboardingActive() {
     const ob = this.state && this.state.onboarding;
     return !!(ob && ob.active && !ob.finished);
   },
 
-  // Released once the tutorial hands off to story mode (or immediately if there was no tutorial).
-  _releaseDeferredColdStart() {
-    this._ensureStoryEntry();
-    const entry = this.state.story.storyEntry;
-    if (!entry.deferred && !this._coldStartDeferred && !entry.pending) return;
-    entry.deferred = false;
-    this._coldStartDeferred = false;
-    if (!entry.voiced) entry.pending = true;
-    this._presentStoryEntry({ released: true });
-  },
-
   // ── COLD START — the Tessera's first 20 seconds ──────────────────────────────────────────
   // The previous gang crew left graffiti on the bulkhead. It's there before you look.
-  // The friend's message arrives at t=0. The registry and the dock follow without explanation.
+  // The friend's message arrives at t=0. The dock follows without explanation.
   // No cutscene. No intro. The world just starts talking before you're ready.
   _fireColdStart() {
     const s = this.state.story;
@@ -2187,7 +2234,6 @@ export const story = {
       entryState.voiced = true;
       entryState.pending = false;
       entryState.deferred = false;
-      this._coldStartDeferred = false;
       return false;
     }
     entryState.voiced = true;
@@ -2195,7 +2241,6 @@ export const story = {
     entryState.deferred = false;
     entryState.atS = Number(this.state.simTime) || 0;
     entryState.contactId = STORY_ENTRY_CONTACT.id;
-    this._coldStartDeferred = false;
     // Suppress giant bulkhead graffiti during the Helios/Act I opening route so translucent text
     // does not stretch over the station rim when the pilot undocks on their first job.
     const openingHelios = isOpeningSettling(this.state)
@@ -2218,15 +2263,17 @@ export const story = {
     return true;
   },
 
-  // OPENING-1 (item 2): the tutorial's premise caption is the first voiced frame of a fresh run;
-  // Kessler's B0 line is queued ~4 s after it through the ordinary scheduled-comms path — the
-  // calm/fight hold and the voice arbiter still apply, and the serialized queue survives a save.
+  // PLAY-ONE-OPENER: the rail hands over at the first dock and Kessler names the one live job,
+  // ~4 s later through the ordinary scheduled-comms path — the calm/fight hold and the voice
+  // arbiter still apply, and the serialized queue survives a save. Once 47-A is past beat 0 the
+  // line has nothing to say.
   // Once-only: seenComms marks the id wherever the line fires (this schedule or a beat change).
   _scheduleColdStartKesslerLine() {
     const primary = primaryCommsForBeat(0);
     if (!primary || !primary.id) return;
     this._ensureState();
     const s = this.state.story;
+    if ((s.beatIndex | 0) !== 0) return;
     s.seenComms = s.seenComms || {};
     if (s.seenComms[primary.id]) return;
     if (Array.isArray(s.scheduled) && s.scheduled.some((event) => event && event.id === primary.id)) return;
@@ -2296,6 +2343,12 @@ export const story = {
   _onLoaded() {
     this._ensureState();
     const s = this.state.story;
+    // Old saves can carry Book 2's former delayed Elroy graffiti in the queue.
+    // Discard it here, before the restored queue pumps: the lines now answer
+    // the writ resolution itself, never the calendar.
+    if (Array.isArray(s.scheduled)) {
+      s.scheduled = discardObsoleteElroyGraffiti(s.scheduled);
+    }
     // Older saves marked these notices seen at enqueue. A retained row means the
     // notice was still waiting for delivery. Keep markers for notices with no row.
     for (const event of s.scheduled) {
@@ -2335,6 +2388,7 @@ export const story = {
       s.ambientTimerS = 0;
       s.rngSeed = hash32(state.meta && state.meta.seed, 'story');
       s.scheduled = [];
+      delete s.elroyAirlockPending;
       s.graffitiShown = {};
       s.endgameChoice = null;
       // Clear only narrative-owned disposition flags. Missions still owns quest/new-world reset.
@@ -2372,6 +2426,10 @@ export const story = {
       if (typeof s.ambientTimerS !== 'number') s.ambientTimerS = 0;
       if (!Number.isFinite(s.rngSeed) || (s.rngSeed >>> 0) === 0) s.rngSeed = hash32(state.meta && state.meta.seed, 'story');
       if (!Array.isArray(s.scheduled)) s.scheduled = [];
+      // Absence-preserving: saves that never resolved Elroy carry no such key.
+      const elroyPending = normalizeElroyAirlockPending(s.elroyAirlockPending);
+      if (elroyPending) s.elroyAirlockPending = elroyPending;
+      else delete s.elroyAirlockPending;
       if (!s.graffitiShown) s.graffitiShown = {};
       if (s.endgameChoice == null) s.endgameChoice = null;
       if (!s.endgameOffered) s.endgameOffered = false;
@@ -2439,7 +2497,13 @@ export const story = {
       if (carried.seenComms) s.seenComms = Object.assign({}, carried.seenComms);
       if (Array.isArray(carried.ambientQueue)) s.ambientQueue = carried.ambientQueue.slice();
       if (typeof carried.ambientTimerS === 'number') s.ambientTimerS = carried.ambientTimerS;
-      s.scheduled = Array.isArray(carried.scheduled) ? carried.scheduled.slice() : [];
+      s.scheduled = discardObsoleteElroyGraffiti(
+        Array.isArray(carried.scheduled) ? carried.scheduled.slice() : []);
+      // The carried save is authoritative: a retained wall comes across, an absent
+      // or malformed one clears any stale retention from the previous captain.
+      const carriedElroyPending = normalizeElroyAirlockPending(carried.elroyAirlockPending);
+      if (carriedElroyPending) s.elroyAirlockPending = carriedElroyPending;
+      else delete s.elroyAirlockPending;
       if (carried.graffitiShown) s.graffitiShown = Object.assign({}, carried.graffitiShown);
       // The carried save is authoritative, not a union with the previously played captain.
       // In particular, explicit null/false and absent legacy fields must clear stale dispositions.
@@ -2515,19 +2579,13 @@ export const story = {
     s.ambientTimerS = Math.max(0, (s.ambientNextAtS || now) - now);
   },
 
-  _presentStoryEntry(opts = {}) {
+  _presentStoryEntry() {
     this._ensureStoryEntry();
     const s = this.state.story;
     const entry = s.storyEntry;
     if (!entry.pending || entry.voiced) return false;
-    if (entry.deferred && !opts.released) {
-      // NXB-046 — a persisted deferral only holds while a tutorial actually owns the
-      // opening; otherwise the flag self-heals instead of stranding the entry forever.
-      if (this._tutorialOwnsOpening()) return false;
-      entry.deferred = false;
-      this._coldStartDeferred = false;
-    }
-    if (!opts.released && this._onboardingActive()) return false;
+    // Saves from before PLAY-ONE-OPENER may carry a cold start the tutorial held back; it plays now.
+    entry.deferred = false;
     const now = Number(this.state.simTime) || 0;
     if (now < (s.narrativeCalmUntilS || 0)) return false;
     return this._fireColdStart();
@@ -2543,21 +2601,12 @@ export const story = {
       entry.voiced = true;
       entry.pending = false;
       entry.deferred = false;
-      this._coldStartDeferred = false;
       return;
     }
     if (entry.voiced) return;
-    if (entry.deferred || this._coldStartDeferred) {
-      if (this._tutorialOwnsOpening()) {
-        entry.deferred = true;
-        entry.pending = true;
-        this._coldStartDeferred = true;
-        return;
-      }
-      entry.deferred = false;
-      this._coldStartDeferred = false;
+    if (entry.deferred) {
       entry.pending = true;
-      this._presentStoryEntry({ released: true });
+      this._presentStoryEntry();
       return;
     }
     // A loaded life with no saved entry already passed the opener. Do not replay Kael.
@@ -2576,10 +2625,6 @@ export const story = {
     if (!entry.route) entry.route = route;
     if (entry.voiced) return;
     entry.pending = true;
-    if (this._tutorialOwnsOpening()) {
-      entry.deferred = true;
-      this._coldStartDeferred = true;
-    }
   },
 
   _noteCombatPressure(payload) {

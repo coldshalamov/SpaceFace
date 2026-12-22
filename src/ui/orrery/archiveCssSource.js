@@ -164,12 +164,12 @@ ${CX} > .k-stage { display:flex !important; flex-direction:column; }
    so the face sits on the house E0 tokens (bench 2026-11-15). */
 ${CX} .sf-codex-entry { position:relative; display:block !important; max-width:none !important; min-height:0 !important;
   box-sizing:border-box; padding:18px 20px !important; margin:0 !important; color:${INK};
-  border:1px solid rgb(${BONE} / .3); border-radius:10px; background:var(--sf-face, rgb(8 11 16 / .8));
+  border:1px solid rgb(${BONE} / .3); border-radius:2px; background:var(--sf-face, rgb(8 11 16 / .8));
   box-shadow:var(--sf-edge, inset 0 1px 0 rgb(236 230 216 / .1), inset 0 -1px 0 rgb(0 0 0 / .5)); }
-@media (max-height:820px) { ${CX} .sf-codex-entry { border-radius:8px; } }
-@media (max-height:460px) { ${CX} .sf-codex-entry { border-radius:8px; } }
-@media (max-height:400px) { ${CX} .sf-codex-entry { border-radius:6px; } }
-@media (max-width:760px) { ${CX} .sf-codex-entry { border-radius:8px; } }
+@media (max-height:820px) { ${CX} .sf-codex-entry { border-radius:2px; } }
+@media (max-height:460px) { ${CX} .sf-codex-entry { border-radius:2px; } }
+@media (max-height:400px) { ${CX} .sf-codex-entry { border-radius:2px; } }
+@media (max-width:760px) { ${CX} .sf-codex-entry { border-radius:2px; } }
 /* the reading stands level with the plate's heart; a long one starts at the top and scrolls */
 ${CX}[data-plate="on"] .sf-codex-entry { margin-top:auto !important; margin-bottom:0 !important; }
 /* left pad = 14px gutter + ~14px card inset so thumb clears first letters; other sides keep card pad */
@@ -704,7 +704,7 @@ ${ML} > .k-hang.sf-mlog-body[data-overflow="1"] { -webkit-mask-image:linear-grad
 ${ML} .ml-beam { position:absolute; left:9px; top:0; width:10px; height:0; z-index:0; pointer-events:none; will-change:transform;
   background:linear-gradient(90deg, transparent 4px, rgb(${BONE} / .82) 4px, rgb(${BONE} / .82) 6px, transparent 6px),
     linear-gradient(90deg, transparent 2px, rgb(${BONE} / .42) 2px, rgb(${BONE} / .42) 8px, transparent 8px),
-    repeating-linear-gradient(180deg, rgb(${BONE} / .55) 0 2px, transparent 2px 8px) 0 0 / 2px 100% no-repeat; border-radius:5px; }
+    repeating-linear-gradient(180deg, rgb(${BONE} / .55) 0 2px, transparent 2px 8px) 0 0 / 2px 100% no-repeat; border-radius:2px; }
 ${ML} .ml-beam[hidden] { display:none !important; }
 ${ML} .ml-beam::after { content:""; position:absolute; left:3px; right:3px; bottom:-10px; height:10px; border-radius:0 0 3px 3px;
   background:linear-gradient(180deg, rgb(${BONE} / .45), rgb(${BONE} / 0)); }
@@ -1294,7 +1294,7 @@ html:root body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog.orr-mlog.orr-mlog 
   ${ML} .sf-mlog-card > .ml-route-host { margin-top:6px; }
   ${ML} .ml-route:not(.has-slot) .ml-route__track { height:calc(var(--ml-disc) + 6px); }
   html:root body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog.orr-mlog.orr-mlog .sf-mlog-card .sf-mlog-terms {
-    box-sizing:border-box; padding:0 14px !important; border:1px solid rgb(${BONE} / .16) !important; border-radius:6px !important; background:rgb(12 12 14 / .62) !important; }
+    box-sizing:border-box; padding:0 14px !important; border:1px solid rgb(${BONE} / .16) !important; border-radius:2px !important; background:rgb(12 12 14 / .62) !important; }
   html:root body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog.orr-mlog.orr-mlog .sf-mlog-card .sf-mlog-terms > .k-row { column-gap:16px; padding:2px 0 !important; border-top:1px solid rgb(${BONE} / .09) !important; }
   html:root body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog.orr-mlog.orr-mlog .sf-mlog-card .sf-mlog-terms > .k-row:first-child { border-top:0 !important; }
   html:root body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog.orr-mlog.orr-mlog .sf-mlog-card .sf-mlog-terms > .k-row::before { display:none !important; }
@@ -1308,7 +1308,7 @@ html:root body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog.orr-mlog.orr-mlog 
    public tracking, route, and action controls in their existing owners. */
 @media (min-width:1101px) and (min-height:641px) {
   html:root body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog.orr-mlog.orr-mlog .sf-mlog-card .sf-mlog-terms {
-    box-sizing:border-box; padding:2px 16px !important; border:1px solid rgb(${BONE} / .16) !important; border-radius:6px !important;
+    box-sizing:border-box; padding:2px 16px !important; border:1px solid rgb(${BONE} / .16) !important; border-radius:2px !important;
     background:rgb(12 12 14 / .62) !important; }
   html:root body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog.orr-mlog.orr-mlog .sf-mlog-card .sf-mlog-terms > .k-row {
     padding:8px 0 !important; border-top:1px solid rgb(${BONE} / .09) !important; }

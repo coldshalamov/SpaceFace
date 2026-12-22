@@ -508,6 +508,10 @@ export const asteroidSiteReadMethods = {
       const def = SITE_MACHINE_BY_ID.get(machine.defId);
       const recipe = SITE_RECIPE_BY_ID.get(machine.mode);
       if (!def || (!def.usesGeology && !recipe?.contactKinds?.length && !recipe?.contactOres?.length)) continue;
+      // A raid-switched-off neighbour gains nothing from the swap until it is
+      // back on (strict >: equality is back on): promising its gain here would
+      // promise output the yard cannot make while it is dark.
+      if (Number(machine.raidDownUntil) > (this.state?.simTime || 0)) continue;
       if (Math.abs(machine.col - c) > 1 || Math.abs(machine.row - r) > 1) continue;
       if (machine.col === c && machine.row === r) continue;
       neighbors.push({ machine, def });
@@ -716,6 +720,9 @@ export const asteroidSiteReadMethods = {
         const m = machineById.get(mid);
         const def = m && SITE_MACHINE_BY_ID.get(m.defId);
         if (!def) continue;
+        // Mirror the live power pass: a raid-switched-off machine neither
+        // draws nor generates (strict >: equality is back on).
+        if (Number(m.raidDownUntil) > (this.state?.simTime || 0)) continue;
         const cap = machineCapability(def, rt.geo[m.id], m.mode);
         gen += cap.powerGen;
         draw += cap.powerDraw;
@@ -752,6 +759,7 @@ export const asteroidSiteReadMethods = {
       powerCompByMachine: rt.powerCompByMachine,
       empireDoctrines: empire.doctrines,
       weather,
+      simTime: this.state?.simTime || 0,
     });
     const powerByKey = new Map();
     for (const row of power) if (!powerByKey.has(row.key)) powerByKey.set(row.key, row);
@@ -784,6 +792,17 @@ export const asteroidSiteReadMethods = {
       const laneKey = rt.laneCompByMachine[m.id];
       const powerComp = powerByKey.get(powerKey) || null;
       const cap = def ? machineCapability(def, rt.geo[m.id], m.mode) : null;
+      // A raid-switched-off machine is served nothing even on a live network:
+      // its row and the export rate summed from rows below read 0 (strict >).
+      const raidSeconds = Number(m.raidDownUntil) - (this.state?.simTime || 0);
+      const raided = raidSeconds > 0;
+      // The last production tick can predate either edge of the shutdown.
+      let status = rt.status[m.id];
+      if (raided) {
+        status = { state: 'raided', limit: 'raid', ratePerMin: {}, powerRatio: 0, raidSeconds };
+      } else if (!status || status.state === 'raided') {
+        status = { state: 'idle', limit: null, ratePerMin: {} };
+      }
       return {
         id: m.id,
         defId: m.defId,
@@ -793,9 +812,9 @@ export const asteroidSiteReadMethods = {
         job: m.job ? { ...m.job } : null,
         geo: rt.geo[m.id],
         capability: cap,
-        powerRatio: powerComp ? powerComp.ratio : (def && def.power > 0 ? 1 : 0),
+        powerRatio: raided ? 0 : (powerComp ? powerComp.ratio : (def && def.power > 0 ? 1 : 0)),
         laneKey: laneKey ?? null,
-        status: rt.status[m.id] || { state: 'idle', limit: null, ratePerMin: {} },
+        status,
       };
     });
 
@@ -857,13 +876,13 @@ export const asteroidSiteReadMethods = {
       powerGenMw: totalPowerGenMw,
       powerDrawMw: totalPowerDrawMw,
     });
-    const thermalSolved = solveRadiatorThermal(site, radiatorRuntime, 0);
+    const thermalSolved = solveRadiatorThermal(site, radiatorRuntime, 0, this.state?.simTime || 0);
     const cutawaySchematic = generateInteriorCutawaySchematic(site, rt.field, machines, site.overlays, thermalSolved);
     const blueprintSuggestions = findBestBlueprintSeats(rt.field, site, 'bp_smelter_crucible', 3);
 
     return {
       thermal: thermalSolved,
-      signature: radiatorSignature(site, radiatorRuntime),
+      signature: radiatorSignature(site, radiatorRuntime, this.state?.simTime || 0),
       site,
       hasCore: this.hasCore(site),
       anchored: site.anchored,

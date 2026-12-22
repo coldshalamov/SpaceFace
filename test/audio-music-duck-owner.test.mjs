@@ -6,8 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { audio } from '../src/audio/audioSystem.js';
-
-function linearGain(v) { const c = v < 0 ? 0 : v > 1 ? 1 : v; return c * c; }
+import { MIX_BUS_LEVELS } from '../src/audio/outputMix.js';
 
 function makeParam(ctx) {
   const p = {
@@ -22,7 +21,8 @@ function makeParam(ctx) {
 }
 
 const SETTINGS = { master: 0.55, sfx: 0.7, engine: 0.7, ambient: 0.7, combat: 0.7, ui: 0.7, comms: 0.7, music: 0.32, muted: false };
-const MUSIC_FULL = linearGain(SETTINGS.music) * 0.05012;
+// The music slider above sits at its default, which is full level.
+const MUSIC_FULL = MIX_BUS_LEVELS.music;
 
 function makeHost() {
   const ctx = { state: 'running', currentTime: 0, writes: 0 };

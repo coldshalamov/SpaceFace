@@ -2095,6 +2095,38 @@ export const TETHYS_SWITCHYARD = Object.freeze({
   loops: TETHYS_SWITCHYARD_LOOPS,
 });
 
+// The Mill (SIM-THE-MILL): six huge rock halves ring the Cathedral's mouth at
+// Ceres. Five seams grind anything caught between neighbouring halves into ore;
+// the one open gap between half 5 and half 0 is the ship-sized way into the
+// inner pocket (the first vault). One turn a minute, on the sim clock.
+export const THE_MILL_SECTOR_ID = 'sector_ceres_belt';
+export const THE_MILL_LOCAL_POS = Object.freeze({ x: 300, z: 2150 });
+export const THE_MILL_GLOBAL_POS = Object.freeze(
+  sectorLocalToGlobalForSector(THE_MILL_LOCAL_POS, THE_MILL_SECTOR_ID),
+);
+export const THE_MILL = Object.freeze({
+  id: 'ceres_the_mill',
+  halves: 6,
+  ringRadius: 187,
+  halfRadius: 85,
+  halfMass: 60000,
+  periodS: 60,
+  seamGap: 6,
+  pinchS: 0.25,
+  grindHullPerS: 30,
+  orePerRock: Object.freeze({ commodityId: 'cmdty_ore_iron', min: 2, max: 6 }),
+  retireRadius: 1800,
+});
+// Centre spacing of neighbouring halves: exactly 2*halfRadius + seamGap along
+// the chord, so five seams sit 6 wu apart and the sixth (5-0) stays open.
+export const THE_MILL_STEP = 2 * Math.asin(
+  (2 * THE_MILL.halfRadius + THE_MILL.seamGap) / (2 * THE_MILL.ringRadius),
+);
+
+export function theMillSlotAngle(k, simTime) {
+  return 2 * Math.PI * (simTime / THE_MILL.periodS) + k * THE_MILL_STEP;
+}
+
 const SWITCHYARD_MAIN_LOOP = TETHYS_SWITCHYARD_LOOP_BY_ID.main;
 export const SWITCHYARD_TUGS = Object.freeze([
   Object.freeze({ id: 'tug_a', dir: 1 }),

@@ -171,13 +171,13 @@ test('actual results screen saves, refreshes card, retries refused storage, skip
     input.value = 'CD8'; save.click(); assert.equal(loadCrucibleMeta().cabinet.entries.length,1);
     skip.click(); assert.match(textLines(root).join(' '),/Skipped/);
     // Run Over plate contract: Again is the data-action=again button (its text lives in child spans); the way out is Menu.
-    assert.ok(findAll(root,n=>n.tagName==='button' && n.dataset?.action==='again')[0]); assert.ok(findButton(root,'Menu'));
+    assert.ok(findAll(root,n=>n.tagName==='button' && n.dataset?.action==='again')[0]); assert.ok(findButton(root,'Main menu'));
     screen.dispose(); screen.mount(root,ctx);
     assert.equal(root.querySelector('input[aria-label="Your initials"]').value,'CD8');
     const field = root.querySelector('input[aria-label="Your initials"]'); field.value = 'ef9';
     for (const fn of field.listeners.keydown || []) fn({ key: 'Enter', target: field, preventDefault() {}, stopPropagation() {} });
     assert.equal(loadCrucibleMeta().cabinet.entries[0].initials,'EF9','Enter in the initials field saves them');
-    findButton(root,'Menu').click(); assert.ok(emitted.length); screen.dispose();
+    findButton(root,'Main menu').click(); assert.ok(emitted.length); screen.dispose();
   });
 });
 

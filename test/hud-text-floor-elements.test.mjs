@@ -8,8 +8,8 @@ import { HUD_TEXT_FLOOR_PX, HUD_TEXT_TIERS, hudTextVarsCssFor, hudCanvasTextPx, 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('the threat tell words read a HUD text tier, not a private size', () => {
-  assert.match(VISOR_HUD_CSS, /#hud \.sf-tell :is\(\.sf-tell__icon, \.sf-tell__kind, \.sf-tell__hint\) \{ font-size:var\(--sf-hud-fs-small\); \}/);
-  assert.match(VISOR_HUD_CSS, /#hud \.sf-tell \{[^}]*font-size:var\(--sf-hud-fs-small\)/);
+  assert.match(VISOR_HUD_CSS, /#hud \.sf-tell :is\(\.sf-tell__icon, \.sf-tell__hint\) \{ font-size:var\(--flight-type\); \}/);
+  assert.match(VISOR_HUD_CSS, /#hud \.sf-tell \{[^}]*font:[^;]*var\(--flight-type\)/);
 });
 
 test('the minimap objective readout is spoken-only on every glass', () => {

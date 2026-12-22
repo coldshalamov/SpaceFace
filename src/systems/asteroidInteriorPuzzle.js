@@ -110,6 +110,7 @@ export function evaluateSubterraneanSynergies({
   powerCompByMachine = {},
   empireDoctrines = {},
   weather = null,
+  simTime = 0,
 } = {}) {
   const machines = Array.isArray(site?.machines) ? site.machines : [];
   const directive = SITE_DIRECTIVE_BY_ID.get(site?.directive) || SITE_DIRECTIVE_BY_ID.get('standard');
@@ -177,6 +178,10 @@ export function evaluateSubterraneanSynergies({
   const batteries = [];
 
   for (const m of machines) {
+    // A raid-switched-off machine provides no aura at all — no Mass Driver
+    // link boost, no cooling, no brace — until its sim-time runs out
+    // (strict >: equality is back on, as in the power pass).
+    if (Number(m.raidDownUntil) > (Number(simTime) || 0)) continue;
     const pk = powerCompByMachine[m.id];
     const ratio = pk != null ? Number(compRatio[pk] ?? 1) : 1;
     const active = ratio > 0 || SITE_MACHINE_BY_ID.get(m.defId)?.power >= 0;

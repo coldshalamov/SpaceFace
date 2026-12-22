@@ -21,8 +21,7 @@ import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { decodeSwarmCourse } from '../data/swarmQuickStart.js';
-import { loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine } from '../systems/survivalRecords.js';
-import { isModeAvailable } from '../systems/survivalUnlocks.js';
+import { loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine, roundProgress } from '../systems/survivalRecords.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import { swarmArcadeSeedFor, swarmRoomFor } from '../data/swarmLadder.js';
@@ -65,7 +64,7 @@ export function crucibleStarterIdForSetup(setup) {
 }
 // 'scored' (the folded Gauntlet) is deliberately absent: any saved or coded 'scored'
 // normalizes to Swarm at the reader below, so an old last-ruleset load plays the one course.
-export const CRUCIBLE_RULESETS = Object.freeze([SWARM_RULESET, 'boss_circuit', BLOCK_RULESET, POWERED_CONVEYOR_RULESET]);
+export const CRUCIBLE_RULESETS = Object.freeze([SWARM_RULESET, BLOCK_RULESET, POWERED_CONVEYOR_RULESET]);
 
 export function normalizeCrucibleRuleset(ruleset) {
   return CRUCIBLE_RULESETS.includes(ruleset) ? ruleset : CRUCIBLE_DEFAULT_RULESET;
@@ -289,14 +288,10 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   if (!Number.isInteger(candidate.seed) || candidate.seed < CRUCIBLE_SEED_MIN || candidate.seed > CRUCIBLE_SEED_MAX) {
     return false;
   }
+  // 'boss_circuit' is deleted (FND-PLAY-BETWEEN-RUNS): normalizeCrucibleRuleset folds any
+  // remembered or coded pick of it onto the default Swarm course above.
   const requested = normalizeCrucibleRuleset(ruleset);
-  let profile = null;
-  if (requested === 'boss_circuit') {
-    try { profile = loadCrucibleMeta(); } catch { profile = null; }
-  }
-  const resolved = requested === 'boss_circuit' && !isModeAvailable(profile, 'boss_circuit')
-    ? CRUCIBLE_DEFAULT_RULESET
-    : requested;
+  const resolved = requested;
   const dailyDateKey = typeof setup.dailyDateKey === 'string' && setup.dailyDateKey
     ? setup.dailyDateKey
     : null;
@@ -304,7 +299,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
     ? setup.weeklyMutatorId
     : null;
   const challengeMutators = crucibleChallengeMutators(setup.challengeMutators);
-  // A shared challenge cannot re-enable a locked Circuit when survivalRun consumes it.
+  // A shared challenge cannot re-enable the deleted boss circuit when survivalRun consumes it.
   const challengeRuleset = setup.challengeRuleset === 'boss_circuit'
     ? resolved
     : (typeof setup.challengeRuleset === 'string' ? setup.challengeRuleset : null);
@@ -403,6 +398,23 @@ export function swarmRunsStarted(profile = null) {
     ? meta.records.lifetime.runs : 0;
   const played = Array.isArray(meta.history) && meta.history.length ? 1 : 0;
   return Math.max(started, settled, played);
+}
+
+/**
+ * Which of a pilot's first three real runs the next Swarm launch is (1, 2 or 3), or 0 once they are
+ * spent. A real run is a settled one that reached round 2 outside practice, so a crash, a quit in
+ * round 1 or a restart does not use one up. Launches are not counted (swarmRunsStarted does that).
+ */
+export function newPilotRunNumber(profile) {
+  const history = Array.isArray(profile?.history) ? profile.history : [];
+  const real = history.filter((row) => row?.recordRules?.mode !== 'practice'
+    && roundProgress(row ?? {}).highestRoundEntered >= 2).length;
+  if (!real) {
+    // An old pilot whose history no longer shows it is not new: the lifetime records still do.
+    const lifetime = profile?.records?.lifetime;
+    if (lifetime?.deepestWave >= 2 || (lifetime?.runs > 0 && !history.length)) return 0;
+  }
+  return real < 3 ? real + 1 : 0;
 }
 
 /** One launched run, counted once, on the launch itself. Best-effort: a full disk never blocks a run. */
@@ -559,7 +571,7 @@ export function lastSwarmStakeUsed() {
 export function rememberSwarmStake(stakeId) {
   try { if (stakeId) writePageProfileItem(LAST_STAKE_KEY, normalizeSwarmStake(stakeId)); } catch { /* optional */ }
 }
-/** First-timers start on Exhibition (the roomy purse); after that, the stake last used. */
+/** First-timers start on House Rules, the standard stake; after that, the stake last used. */
 export function defaultSwarmStakeId() { return rememberedSwarmStakeId(); }
 
 function copyOpeningEquipment({ hullId, gun }) {

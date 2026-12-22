@@ -844,7 +844,7 @@ export function createFieldStepAccelerator() {
           provenance: {
             actorId: null,
             tag: `field_${kind}`,
-            field: { id: null, ownerId: null, x: 0, z: 0, radius: 0 },
+            field: { id: null, ownerId: null, kind: null, x: 0, z: 0, radius: 0 },
           },
         };
         evidenceRows.set(f, row);
@@ -855,6 +855,7 @@ export function createFieldStepAccelerator() {
       p.actorId = f.ownerId;
       pf.id = f.id;
       pf.ownerId = f.ownerId;
+      pf.kind = kind;
       pf.x = f.center.x;
       pf.z = f.center.z;
       pf.radius = f.radius;

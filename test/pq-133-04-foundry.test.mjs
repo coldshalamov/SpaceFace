@@ -16,7 +16,7 @@ import { resolveRicochet, steerAfterBounce } from '../src/combat/surfaceReflecti
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { bankShotOffPlate } from '../src/data/arenaModuleLibrary.js';
-import { SURVIVAL_WAVES, SURVIVAL_BOSS_CIRCUIT, validateWaveRecipe } from '../src/data/survivalWaves.js';
+import { SURVIVAL_WAVES, validateWaveRecipe } from '../src/data/survivalWaves.js';
 import { planWave, hashSemanticWavePlan } from '../src/systems/survivalWavePlanner.js';
 import { materializeWaveBatch } from '../src/systems/waveMaterialization.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
@@ -162,7 +162,6 @@ test('ten Foundry recipes are immutable, deterministic, budgeted and finish with
   }
   const bossPlan = planWave({ seed: SEED, arenaId: ARENA, wave: 10 });
   assert.equal(bossPlan.packages.find(p => p.role === 'elite').enemyId, BOSS);
-  assert.equal(SURVIVAL_BOSS_CIRCUIT.find(r => r.arenaId === ARENA).bossEnemyId, BOSS);
   assert.equal(bossPlan.packages.filter(p => p.role === 'mass').reduce((n, p) => n + p.count, 0), 6);
 });
 

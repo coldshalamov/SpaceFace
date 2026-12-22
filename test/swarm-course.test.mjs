@@ -41,15 +41,15 @@ const LINE_EVENTS = new Set(['voice:say', 'alert']);
  *  in Madame Kiln's voice; round 14 renamed Hands Off -> Pinned Down so the name
  *  matches what the round does to your throws). */
 const AUTHORED = [
-  [1, 'Ten Wasps', 'One gate. Box and throw.'],
-  [2, 'Second Helpings', 'Two Lancers at range. Tab to lead.'],
-  [3, 'Hot Potato', 'Catch the dart. Throw it home.'],
+  [1, 'Ten Wasps', 'One gate. Rope a rock.'],
+  [2, 'Second Helpings', 'Lancers at range. Swing in.'],
+  [3, 'Hot Potato', 'Catch the Dart. Throw it home.'],
   [4, 'Mind the Gap', 'Heavy plate shrugs guns. Throw the rocks.'],
   [5, 'Iron Maw', 'Throw right after its broadside.'],
   [6, 'The Charge', 'They charge straight. Be somewhere else.'],
   [7, 'Long Shots', 'Hide behind rocks. Pick off the edges.'],
   [8, 'Breadcrumbs', 'Their mines are yours. Throw them back.'],
-  [9, 'Tug of War', 'They hook you. Pull harder. Throw them.'],
+  [9, 'Tug of War', 'They latch on. Pull harder. Throw them.'],
   [10, 'Corsair Wing', 'Break the wing. Then mind the crusher.'],
   [11, 'The Umbrella', 'Kill the Warden. The rest go bare.'],
   [12, 'Delivery', 'Cut the container loose before it stops.'],
@@ -68,7 +68,7 @@ const AUTHORED = [
   // Plain words, design/overhaul/08_INTERFACE.md §5: the rope never refuses — "too heavy" is banned.
   [25, 'The Anvil', "It won't move. Feed it everything else."],
   [26, 'The Umbrella, Again', 'Two Wardens. Crack one wing first.'],
-  [27, 'Tailgate', 'It rides the freight. Hit it from the lane.'],
+  [27, 'Tailgate', 'He rides freight. Hit him from the lane.'],
   [28, 'Black Friday', 'Everything falls at once. Grab and throw.'],
   [29, 'Quiet', 'Forty quiet seconds. Then every gate opens.'],
   [30, 'The Forge Regent', 'Feed furnace. Dodge furnace. Kill Regent.'],
@@ -160,7 +160,15 @@ test('the course is thirty frozen rows — the design table verbatim', () => {
     const row = SWARM_COURSE[round - 1];
     assert.ok(row, `round ${round} exists`);
     assert.ok(Object.isFrozen(row), `round ${round} is frozen`);
-    assert.deepEqual(Object.keys(row).sort(), ['answerVerb', 'cast', 'name', 'question', 'room', 'round', 'twist', 'twistId']);
+    // Round-sheet extras (kiln, turnOn, flourish, music) ride only on the
+    // rows that name them; no other key may ever appear.
+    const rowKeys = Object.keys(row).sort();
+    const baseKeys = ['answerVerb', 'cast', 'name', 'question', 'room', 'round', 'twist', 'twistId', 'waveId'];
+    for (const key of baseKeys) assert.ok(rowKeys.includes(key), `round ${round} carries ${key}`);
+    for (const key of rowKeys) {
+      assert.ok([...baseKeys, 'kiln', 'turnOn', 'flourish', 'music'].includes(key),
+        `round ${round} names no stray key (${key})`);
+    }
     assert.ok(row.question === null || typeof row.question === 'string');
     assert.equal(row.round, round);
     assert.equal(row.name, name, `round ${round}'s name is verbatim`);

@@ -8,6 +8,7 @@ import {
 } from '../src/ui/screens/crucible.js';
 import { createBus } from '../src/core/eventBus.js';
 import { bestMomentFor, hitSourceFallback } from '../src/systems/survivalResults.js';
+import { RUN_OVER_VERDICTS } from '../src/data/runOverVerdicts.js';
 
 const DEATH = Object.freeze({
   ruleset: 'swarm', outcome: 'defeat', wave: 6, kills: 31, bestChain: 24, durationS: 252,
@@ -27,8 +28,10 @@ test('the plate says the ending to the pilot in one punk line: facts, then the v
   // the line never says it again (fh2-x-title-and-run-over: one round number per plate). A death
   // reads the verdict; an ended run reads time and kills, then "You walked." and nothing else. The
   // best chain moved to the quiet best-moment line beside it.
-  assert.equal(runOverLine(DEATH), 'They got you.');
-  assert.equal(runOverLine({ ...DEATH, wave: 7, defeat: { attacker: 'Unknown contact' }, damageTrail: [] }), 'They got you.');
+  // Membership, not one line: the verdict is picked from the run's seed, so any line in the
+  // cause's list is the right answer for this run.
+  assert.ok(RUN_OVER_VERDICTS.other.includes(runOverLine(DEATH)), 'the death verdict is a member of the other list, not one pinned line');
+  assert.ok(RUN_OVER_VERDICTS.other.includes(runOverLine({ ...DEATH, wave: 7, defeat: { attacker: 'Unknown contact' }, damageTrail: [] })), 'an unrecorded cause is a member of the other list, not one pinned line');
   assert.equal(runOverLine({ ...DEATH, durationS: 20, kills: 0, wave: 1 }, 'retired'), 'Twenty seconds. No kills. You walked.');
   assert.equal(runOverLine(DEATH, 'retired'), 'Four minutes. Thirty-one kills. You walked.');
   assert.equal(runOverLine({ ...DEATH, durationS: 61, kills: 1 }, 'retired'), 'One minute. One kill. You walked.');
@@ -37,8 +40,8 @@ test('the plate says the ending to the pilot in one punk line: facts, then the v
   for (const durationS of [null, undefined, 0, 0.6]) {
     assert.equal(runOverLine({ ...DEATH, durationS, kills: 0 }, 'retired'), 'No kills. You walked.', String(durationS));
   }
-  assert.equal(runOverLine(DEATH, 'extracted'), 'You took the money and ran.');
-  assert.equal(runOverLine(DEATH, 'win'), 'Still standing.');
+  assert.ok(RUN_OVER_VERDICTS.extracted.includes(runOverLine(DEATH, 'extracted')), 'the extracted verdict is a member of the extracted list, not one pinned line');
+  assert.ok(RUN_OVER_VERDICTS.win.includes(runOverLine(DEATH, 'win')), 'the win verdict is a member of the win list, not one pinned line');
   for (const kind of ['defeat', 'extracted', 'win']) {
     assert.doesNotMatch(runOverLine(DEATH, kind), /\bround|thirty|\b6\b/i, `${kind}: the line never restates the round`);
   }
@@ -49,14 +52,36 @@ test('the plate says the ending to the pilot in one punk line: facts, then the v
 
 test('the death verdict reads the receipt and never blames a cause the receipt did not record', () => {
   const said = (defeat) => runOverLine({ ...DEATH, defeat });
-  assert.equal(said({ physicalLabel: 'arena impact' }), 'You hit the wall.');
-  assert.equal(said({ physicalLabel: 'thrown mass' }), 'They threw it back.');
-  assert.equal(said({ physicalLabel: 'hull ram' }), 'They rammed you.');
-  assert.equal(said({ physicalLabel: 'crush' }), 'You got crushed.');
-  assert.equal(said({ weapon: 'Swarm Missile' }), 'They blew you open.');
-  assert.equal(said({ source: { kind: 'self' } }), 'You did that yourself.');
-  assert.equal(said({ weapon: 'Laser' }), 'They got you.');
+  // Membership, not one line: each cause's verdict is a member of its own list.
+  assert.ok(RUN_OVER_VERDICTS.wall.includes(said({ physicalLabel: 'arena impact' })), 'wall death: a member of the wall list, not one pinned line');
+  assert.ok(RUN_OVER_VERDICTS.thrown.includes(said({ physicalLabel: 'thrown mass' })), 'thrown death: a member of the thrown list, not one pinned line');
+  assert.ok(RUN_OVER_VERDICTS.rammed.includes(said({ physicalLabel: 'hull ram' })), 'ram death: a member of the rammed list, not one pinned line');
+  assert.ok(RUN_OVER_VERDICTS.crush.includes(said({ physicalLabel: 'crush' })), 'crush death: a member of the crush list, not one pinned line');
+  assert.ok(RUN_OVER_VERDICTS.blast.includes(said({ weapon: 'Swarm Missile' })), 'blast death: a member of the blast list, not one pinned line');
+  assert.ok(RUN_OVER_VERDICTS.self.includes(said({ source: { kind: 'self' } })), 'self death: a member of the self list, not one pinned line');
+  assert.ok(RUN_OVER_VERDICTS.other.includes(said({ weapon: 'Laser' })), 'unlisted death: a member of the other list, not one pinned line');
   assert.equal(said(null), said({ source: { kind: 'unknown' } }), 'a missing receipt is the plain verdict');
+});
+
+test('a death inside 45 seconds gets the brief list, the same run repeats its line and other seeds vary', () => {
+  assert.ok(RUN_OVER_VERDICTS.brief.includes(runOverLine({ ...DEATH, durationS: 20 })),
+    'a 20-second death is a member of the brief list, not the cause list');
+  assert.equal(runOverLine({ ...DEATH, seed: 7 }), runOverLine({ ...DEATH, seed: 7 }),
+    'the same run always shows the same line');
+  const wallLines = new Set();
+  for (let seed = 1; seed <= 40; seed++) {
+    wallLines.add(runOverLine({ ...DEATH, seed, defeat: { physicalLabel: 'arena impact' } }));
+  }
+  assert.ok(wallLines.size >= 3, `seeds 1..40 against the wall show at least 3 distinct lines, saw ${wallLines.size}`);
+});
+
+test('every verdict is at most eight words and none restates the round or uses a banned word', () => {
+  for (const [key, list] of Object.entries(RUN_OVER_VERDICTS)) {
+    for (const line of list) {
+      assert.ok(line.split(/\s+/).length <= 8, `${key}: ${line}`);
+      assert.doesNotMatch(line, /\bround|Kiln|unknown|[?]|ranked|Adventure|rigs|!/i, `${key}: ${line}`);
+    }
+  }
 });
 
 test('what killed you is always named, without a faction, a "?" or "unknown"', () => {

@@ -24,6 +24,9 @@ import {
   SWARM_TELL_FLOOR_TICKS,
 } from '../src/ai/combatDoctrine.js';
 import { swarmDoctrineStamp } from '../src/data/swarmMode.js';
+import { ENEMY_JOBS, ENEMY_JOB_WORDS, enemyTellJobFor } from '../src/data/enemyJobs.js';
+import { PACK_ARCHETYPES } from '../src/data/aiBehaviours.js';
+import { announcePackWindup } from '../src/ai/core/effects.js';
 import { SWARM_SPECIALIST_TUNING } from '../src/data/swarmSpecialists.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -97,14 +100,53 @@ test('the S1 fodder band and the sheet agree — fodder rows are exactly the pro
   assert.deepEqual(sheetFodder, [...SWARM_FEEL_PROFILE.fodder.ids].sort());
 });
 
-test('every threatened ability row carries a tell; only fodder and the duelist stand silent', () => {
+test('every threatened ability row carries a tell; only fodder stands silent', () => {
   const silent = SWARM_CHARACTER_SHEET.filter((r) => r.tellId == null).map((r) => r.enemyId).sort();
-  assert.deepEqual(silent, ['patrol_lawman', 'wasp_swarmer'].sort(),
+  assert.deepEqual(silent, ['wasp_swarmer'],
     'a dangerous ability without a tell is the plan\'s named failure mode');
   for (const row of SWARM_CHARACTER_SHEET) {
     if (row.abilityId == null) continue;
     assert.equal(typeof row.counter, 'string', `${row.enemyId} has an ability but no counter line`);
   }
+});
+
+test('no two roster kinds share both a job and a tell; the law hulls telegraph on the hull', () => {
+  const seen = new Set();
+  for (const roster of SWARM_ROSTER) {
+    const job = enemyTellJobFor({ lootTableId: roster.enemyId, runCohort: 'survival' });
+    const tell = ENEMY_JOBS[roster.enemyId]?.tell || null;
+    const pair = `${job}|${tell}`;
+    assert.ok(!seen.has(pair), `${roster.enemyId} shares job+tell ${pair} with another kind`);
+    seen.add(pair);
+  }
+  assert.equal(enemyTellJobFor({ lootTableId: 'choir_zealot', runCohort: 'survival' }), 'wall',
+    'the zealot flies the wall job it claims, not the rush it reskins');
+  const patrol = PACK_ARCHETYPES.patrol_lawman;
+  assert.equal(patrol.windupKind, 'prow_lamps');
+  assert.ok(patrol.windupTicks >= 48, `prow lamps hold ${patrol.windupTicks} ticks`);
+  const cutter = PACK_ARCHETYPES.customs_cutter;
+  assert.equal(cutter.windupKind, 'dish_glow');
+  assert.ok(cutter.windupTicks >= 60, `dish glow holds ${cutter.windupTicks} ticks`);
+  assert.equal(swarmCharacterFor('patrol_lawman').tellId, 'prow_lamps');
+  assert.equal(swarmCharacterFor('customs_cutter').tellId, 'dish_glow');
+  assert.equal(ENEMY_JOB_WORDS.reach.answer, 'Break its line with a rock, or close on the Rope');
+  // Through the live producer: the pack brain announces each windup with its hull kind
+  // and the full lamp/dish beat, never a generic flyby ring.
+  const announce = (arch, enemyId) => {
+    const sent = [];
+    const bus = { emit: (name, payload) => sent.push({ name, payload }) };
+    const entity = { id: 9, data: { ai: { combatDoctrineId: arch.doctrineId } } };
+    announcePackWindup(bus, { id: 9, generation: 1, arch, entity }, 10, { id: 1 });
+    assert.equal(sent.length, 1, `${enemyId} announces one windup`);
+    assert.equal(sent[0].name, 'ai:telegraph');
+    return sent[0].payload;
+  };
+  const prow = announce(patrol, 'patrol_lawman');
+  assert.equal(prow.kind, 'prow_lamps');
+  assert.equal(prow.durationTicks, 48, 'prow lamps hold for the full 48-tick tell');
+  const dish = announce(cutter, 'customs_cutter');
+  assert.equal(dish.kind, 'dish_glow');
+  assert.equal(dish.durationTicks, 60, 'dish glow holds for the full 60-tick tell');
 });
 
 test('every Brood family has a surface row on its unlock wave', () => {
@@ -219,7 +261,7 @@ test('the reaver pack call announces, lands, and scatters on the caller\'s death
   const state = createGameState(7);
   state.run = Object.assign(
     createRunState({ kind: 'survival', ruleset: 'swarm', seed: 7 }),
-    { wave: 2, phase: 'active' },
+    { wave: 2, phase: 'active', arenaId: 'helios_core' },
   );
   state.mode = 'flight';
   const bus = createBus();

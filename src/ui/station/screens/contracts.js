@@ -871,7 +871,7 @@ ${ROWS} .sx-ct-row${PICK} {
   background-image:linear-gradient(90deg, #f2b950 0 3px, rgb(242 185 80 / 0) 3px) !important;
   outline:1px solid rgb(242 185 80 / .42) !important;
   outline-offset:-1px !important;
-  border-radius:8px !important;
+  border-radius:2px !important;
   border-bottom-color:transparent !important;
   padding-top:11px !important;
   padding-bottom:11px !important;

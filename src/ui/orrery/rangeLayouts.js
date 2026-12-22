@@ -104,7 +104,7 @@ ${TX} :is(.sf-range__verbs, .sf-range__tabs) .sf-range__word {
   min-height: 32px !important; padding: 0 12px !important; margin: 0 !important;
   font-size: 13px !important; font-weight: 600 !important; line-height: 1 !important; color: #f2f0ea !important;
   text-decoration: none !important; background: #1a1a1d !important; background-image: none !important;
-  border: 1px solid rgb(255 255 255 / .16) !important; border-radius: 6px !important; box-shadow: var(--dp-fin-key, none) !important;
+  border: 1px solid rgb(255 255 255 / .16) !important; border-radius: 2px !important; box-shadow: var(--dp-fin-key, none) !important;
   transition: background-color 120ms ease-out, border-color 120ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, ease-out); }
 ${TX} :is(.sf-range__verbs, .sf-range__tabs) .sf-range__word:is(:hover, :focus-visible) { background-color: #26262a !important; border-color: rgb(255 255 255 / .3) !important; }
 ${TX} :is(.sf-range__verbs, .sf-range__tabs) .sf-range__word:active { transform: translateY(1px); }

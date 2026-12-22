@@ -51,9 +51,12 @@ import { MOBILE_CSS_PATH } from '../src/systems/mobile/styles.js';
 import { loadCssSidecar } from '../src/ui/orrery/cssSidecar.js';
 import { applyTextScaleFromSettings } from '../src/ui/accessibility.js';
 import { startBrowserFrameHost } from '../src/ui/uiFrameClock.js';
+import { installUiFeel, markArrival } from '../src/ui/uiFeel.js';
+import { hangRoom } from '../src/ui/screenRooms.js';
 
 // Exercise the same shell clock as cold boot without loading the game graph.
 startBrowserFrameHost(window);
+installUiFeel();
 
 window.__BENCH_READY = false;
 // This tool bypasses main.boot(), so it owns the same data-ready boundary before fixture mounts.
@@ -93,9 +96,6 @@ const SCREENS = Object.freeze({
   crucibleRefit: () => import('../src/ui/screens/crucibleDraft.js').then((m) => m.crucibleRefitScreen),
   pilotCards: () => import('../src/ui/pilotCards.js').then((m) => m.pilotCardsScreen),
   crucibleResults: () => import('../src/ui/screens/crucible.js').then((m) => m.crucibleResultsScreen),
-  demoEnd: () => import('../src/ui/screens/demoEnd.js').then((m) => m.demoEndScreen),
-  replay: () => import('../src/ui/screens/replay.js').then((m) => m.replayScreen),
-  clips: () => import('../src/ui/screens/clips.js').then((m) => m.clipsScreen),
   sandbox: () => import('../src/ui/screens/sandbox.js').then((m) => m.sandboxScreen),
   physicsVenues: () => import('../src/ui/screens/physicsVenues.js').then((m) => m.physicsVenuesScreen),
   raceBoard: () => import('../src/ui/screens/raceBoard.js').then((m) => m.raceBoardScreen),
@@ -462,14 +462,15 @@ function benchOwnerBus(gameState) {
  * win both live); crucible-refit-swarm is the Swarm refit after round 10 (Extract live).
  * `?ruleset=` on the page URL still overrides the shot's ruleset.
  */
-function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fittings = null, spares = [] }) {
+function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fittings = null, spares = [], telemetry = null, bareHull = null }) {
   const starter = COMBAT_LAB_STARTER_PACKAGES.find((entry) => entry.id === 'ricochet_runner');
   const fitted = [];
   for (const slot of starter.loadout) fitted[slot.slotIndex] = slot.defId;
   for (const [slotIndex, defId] of Object.entries(fittings || {})) fitted[Number(slotIndex)] = defId;
   for (let i = 0; i < fitted.length; i++) if (!fitted[i]) fitted[i] = null;
-  gameState.player.ownedShips = [{ defId: starter.hullId, fittings: fitted }];
+  gameState.player.ownedShips = [bareHull ? { defId: bareHull, fittings: [] } : { defId: starter.hullId, fittings: fitted }];
   gameState.player.activeShipIndex = 0;
+  if (bareHull) gameState.player.combatProfile = 'crucible'; // what the free opening gun is offered to
   // Crucible launch grants the ephemeral run its arsenal before the armory opens.
   gameState.player.researchedNodes = TECH_NODES.map(node => node.id);
   gameState.player.moduleInventory = spares.map((defId, index) => ({ instanceId: 9100 + index, defId }));
@@ -481,6 +482,7 @@ function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fitt
   runOwner.begin({ kind: 'survival', ruleset, seed: 4242, arenaId: 'helios_core' });
   const run = gameState.run;
   Object.assign(run, { arenaId: 'helios_core', phase, wave, credits, score, xp: wave * 110 });
+  if (telemetry) run.telemetry = { ...(run.telemetry || {}), ...telemetry };
   gameState.run = run;
   const ownerBus = benchOwnerBus(gameState);
   const shipsOwner = Object.create(shipsSystem);
@@ -511,7 +513,8 @@ function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fitt
  *   pilot: 'full' (capstone + evolution + a tier card) | 'short' (purse under the re-roll price) |
  *          'two' (a hand of two) | 'capstone' (the longest sentence in the tree) |
  *          'ranked' (fh2-feel-swarm-curve-05: three rank-2 picks that compose with each other) |
- *          'legendary' (a rare-framed room legendary in the hand, as job 12 will deal it)
+ *          'legendary' (a rare-framed room legendary in the hand, as job 12 will deal it) |
+ *          'kiln' (the full hand with Kiln's bet for round 4 standing, as the run owner offers it)
  */
 function seedPilotCardsShot(shot) {
   const variant = shot.pilot || 'full';
@@ -554,6 +557,7 @@ function seedPilotCardsShot(shot) {
     banked: 2,
     offer: { cards: sequence.shift(), rerolls: 0 },
   };
+  if (variant === 'kiln') run.telemetry = { ...(run.telemetry || {}), kilnOffer: { id: 'clean', forWave: run.wave + 1 } };
   state.run = run;
   state.ui.pilotBreathHold = true;
   const commit = (event, payload) => bus.emit(event, payload);
@@ -757,9 +761,13 @@ function seedCrucibleShot(screenId, shot) {
   }
   const ruleset = params.get('ruleset') || shot.ruleset || null;
   if (screenId === 'crucibleDraft') {
-    seedCrucibleRun(state, ruleset === 'scored'
+    seedCrucibleRun(state, shot.opening
+      ? { ruleset: 'swarm', phase: 'draft', wave: 0, credits: 0, score: 0, telemetry: { zeroScrapOpening: true }, bareHull: 'ship_kestrel' }
+      : ruleset === 'scored'
       ? { ruleset: 'scored', phase: 'draft', wave: 3, credits: 64, score: 1180 }
       : { ruleset: 'swarm', phase: 'draft', wave: 10, credits: 64, score: 1180 });
+    // FX-R-GAP-BETWEEN-ROUND-PLATE: the armory carries Kiln's standing bet for the next round.
+    if (shot.kiln && state.run) state.run.telemetry = { ...(state.run.telemetry || {}), kilnOffer: { id: 'chain', forWave: state.run.wave + 1 } };
     return;
   }
   if (screenId === 'crucibleRefit') {
@@ -1710,6 +1718,7 @@ async function goto(rawId) {
       // drill screen's `height:100vh` selector and the range's scrim rule key on. Mounting bare
       // divs left `.ast-screen` with nothing to size against — a 40px screen and a 0px stage.
       root.className = 'screen sf-screen--visible';
+      markArrival(root);
       root.dataset.screen = shot.screen || id;
       root.setAttribute('role', 'dialog');
       root.setAttribute('aria-modal', 'true');
@@ -1797,6 +1806,7 @@ async function goto(rawId) {
         state.player.credits = 200;
       }
       screen.mount(root, ctx);
+      hangRoom(root.dataset.screen, root)?.enter();
       screen.onShow?.(ctx);
       if (id === 'manifest' && Number.isFinite(shot.manifestStake)) {
         const opponent = state.ui.manifestOpponent;
@@ -2145,7 +2155,7 @@ async function mountMobileDeck(shot) {
  *  still. Runs the real createHud + createAlerts, ticks one frame, and proves the alert/annunc
  *  lane by raising one persistent status and one warn floor through the same events the sim uses. */
 async function mountFlightHud(opts = {}) {
-  // A held GUNS BLOCKED from the previous shot must not leak into this one.
+  // A held 'No shot' from the previous shot must not leak into this one.
   try { window.__benchDenialWatch?.disconnect(); } catch { /* none held */ }
   window.__benchDenialWatch = null;
   const hudRoot = document.getElementById('hud');
@@ -2843,23 +2853,26 @@ async function mountFlightHud(opts = {}) {
   }
   window.__benchHud = hud;
   if (opts.blockedLine) {
-    // Composition proof for the BLOCKED denial. The live query (line-of-sight witness / shield
-    // intercept) needs native physics bodies a still does not have, so this writes the same two
-    // attributes the HUD writes when gunLineDenial answers (tested in test/gun-line-denial.test.mjs).
+    // Composition proof for the blocked shot with the trigger held. The live query (line-of-sight
+    // witness / shield intercept) needs native physics bodies a still does not have, so this shows
+    // the same 'No shot' tag the HUD shows beside the sight when gunLineDenial answers while fire is
+    // held (tested in test/gun-line-denial.test.mjs). The sight sits at the frame's centre.
     const pip = hudRoot.querySelector('.sf-leadpip');
-    const tagText = hudRoot.querySelector('.sf-aimtag__text');
+    const noShot = hudRoot.querySelector('.sf-noshot');
+    const seat = `translate3d(${Math.round(innerWidth / 2) + 26}px,${Math.round(innerHeight / 2)}px,0) translate(0,-50%)`;
     // The HUD keeps ticking and writes its own (unblocked) answer back every frame, which erased a
     // one-time write before the photograph. Hold the denial: re-apply it whenever the HUD rewrites.
     const hold = () => {
       if (pip && pip.getAttribute('data-denial') !== 'blocked') pip.setAttribute('data-denial', 'blocked');
-      if (tagText && tagText.textContent !== 'GUNS BLOCKED') tagText.textContent = 'GUNS BLOCKED';
+      if (noShot && !noShot.classList.contains('visible')) noShot.classList.add('visible');
+      if (noShot && noShot.style.transform !== seat) noShot.style.transform = seat;
     };
     hold();
     if (typeof MutationObserver === 'function') {
       const watch = new MutationObserver(hold);
       window.__benchDenialWatch = watch;
       if (pip) watch.observe(pip, { attributes: true, attributeFilter: ['data-denial'] });
-      if (tagText) watch.observe(tagText, { childList: true, characterData: true, subtree: true });
+      if (noShot) watch.observe(noShot, { attributes: true, attributeFilter: ['class', 'style'] });
     }
   }
     // A single frame renders the "now"; the instruments' reactive writes (lamina fill, bar

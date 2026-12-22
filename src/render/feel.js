@@ -47,8 +47,7 @@ import {
 import { gunFamilyOf } from '../data/gunFamilies.js';
 
 /**
- * Player Screen Shake slider (0–100). Absent means full shake, matching the slider's
- * displayed default. 0 is a real choice: impacts still register, the camera does not shudder.
+ * Hero moments controls the hero camera kick. Preserve the saved percentage, including zero.
  */
 export function screenShakeScale(settings) {
   const video = settings && settings.video;
@@ -59,9 +58,49 @@ export function screenShakeScale(settings) {
   return Math.max(0, Math.min(1, n / 100));
 }
 
-// OVH-06a / R10 - a hard blow to the player's own hull (>= 8 % of max hull in one hit) is the only
-// damage the camera answers: a small kick toward the side the blow came from, and a red edge pulse
-// on that side of the screen. Pure: the caller supplies the direction and the accessibility id.
+// One presented-world interval for the departing hull, terminal bolt and breakup.
+export const KILL_HOLD_S = 0.09;
+
+// The settled split wins over raw weapon damage and provisional hit flags.
+export function damageLayer(p) {
+  if (p.hullDamage > 0) return 'hull';
+  if (p.armorDamage > 0) return 'armor';
+  if (p.shieldDamage > 0) return 'shield';
+  if (p.applied === 0 || (p.shieldDamage === 0 && p.armorDamage === 0 && p.hullDamage === 0)) return null;
+  if (p.hullHit) return 'hull';
+  if (p.armorHit) return 'armor';
+  if (p.shieldAbsorbed || p.shieldHit || p.brokeShield) return 'shield';
+  return (p.applied ?? p.amount ?? p.damage) > 0 ? 'hull' : null;
+}
+
+// The worker seats the point on the displayed target. Transport its two signed
+// axes through the same turn, keeping incidence separate from the surface normal.
+export function strikeAxes(p, x, z, out) {
+  const turn = Number.isFinite(p.presentedTargetRot) && Number.isFinite(p.cueTargetRot)
+    ? p.presentedTargetRot - p.cueTargetRot : 0;
+  const c = Math.cos(turn), s = Math.sin(turn);
+  const v = p.approach || p.hitNormal || p.impulse;
+  const a = Math.hypot(v?.x, v?.z);
+  const n = Math.hypot(p.normal?.x, p.normal?.z);
+  let nx = 0, nz = 0;
+  if (n > 1e-6) {
+    nx = (p.normal.x * c - p.normal.z * s) / n;
+    nz = (p.normal.x * s + p.normal.z * c) / n;
+  } else {
+    const dx = p.pos?.x - x, dz = p.pos?.z - z;
+    const r = Math.hypot(dx, dz);
+    if (r > 1e-4) { nx = dx / r; nz = dz / r; }
+  }
+  out.ax = a > 1e-6 ? (v.x * c - v.z * s) / a : -nx;
+  out.az = a > 1e-6 ? (v.x * s + v.z * c) / a : -nz;
+  if (!nx && !nz) { nx = -out.ax; nz = -out.az; }
+  out.nx = nx;
+  out.nz = nz;
+  return out;
+}
+
+const edgeStrike = {};
+// A hard hull blow earns a directional edge pulse. No camera offset.
 export const EDGE_PULSE_PEAK = 0.55;
 export const EDGE_PULSE_DECAY_PER_S = 3.2;
 export const EDGE_STATIC_TINT = 0.28;
@@ -990,24 +1029,12 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       if (p?.reliableGameplayFact === true) return;
       fn(p);
     };
-    // Spec2/02 §3, reduced to the live channels: the only answer a hit gets is the red vignette
-    // wash on a hit ON the player, plus the hard-blow edge pulse in _onPlayerBlow. Camera
-    // trauma, FOV punches of room cause and hit-stop sequencing are gone (R10 / I32) — the
-    // camera moves only for the player's own hull taking a hard blow, and for hero beats.
+    // Body motion belongs to the struck craft. Only a player hit reaches the screen edge.
     bus.on('combat:damage', committedImpact((p) => {
       if (!p) return;
+      if (!(p.isPlayer || (state.playerId != null && p.targetId === state.playerId)) || !damageLayer(p)) return;
       this._onPlayerBlow(p);
-      if (p.origin && p.origin.kind === 'collision') return;
-      const playerId = state.playerId;
-      const isPlayer = p.isPlayer || (playerId != null && p.targetId === playerId);
-      const playerInvolved = isPlayer || (playerId != null && p.attackerId === playerId);
-      // Remote NPC combat must not paint the player's screen.
-      if (!playerInvolved) return;
-      // The player's own shot lands with no wash — the target's feel ladder is not the aim's.
-      const playerCaused = playerId != null && p.attackerId === playerId
-        && p.targetId !== playerId && !p.isPlayer;
-      if (playerCaused) return;
-      // Everything past here is a hit ON the player: one vignette ladder.
+      if (p.origin?.kind === 'collision') return;
       const peak = hitVignettePeak(p);
       if (peak > 0) this._flashVignette(peak, 'hit');
     }), { committedPresentation: true });
@@ -1219,9 +1246,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
   },
 
   /**
-   * OVH-06a / R10 - the one damage the camera answers: a hard blow (>= 8 % of max hull in one hit)
-   * to the player's own hull. A small kick toward the side the blow came from and a red edge pulse
-   * on that side; every smaller blow is felt on the hull alone (counted, refused).
+   * Point the edge pulse at the struck flank, including ricochets.
    */
   _onPlayerBlow(p) {
     const state = this.state;
@@ -1236,22 +1261,14 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       if (frac > 0 && gate) gate.refuse('hullChip', state.simTime, 'trauma');
       return;
     }
-    // Which side: from the player toward whatever dealt the blow (attacker, else the hit point,
-    // else the shot's own approach reversed).
-    let dx = 0;
-    let dz = 0;
-    const px = player && player.pos ? player.pos.x : 0;
-    const pz = player && player.pos ? player.pos.z : 0;
-    const attacker = p.attackerId != null && ents && typeof ents.get === 'function' ? ents.get(p.attackerId) : null;
-    if (attacker && attacker.pos && Number.isFinite(attacker.pos.x)) {
-      dx = attacker.pos.x - px;
-      dz = attacker.pos.z - pz;
-    } else if (p.pos && Number.isFinite(p.pos.x) && Math.hypot(p.pos.x - px, p.pos.z - pz) > 1e-3) {
-      dx = p.pos.x - px;
-      dz = p.pos.z - pz;
-    } else if (p.approach && Number.isFinite(p.approach.x)) {
-      dx = -p.approach.x;
-      dz = -p.approach.z;
+    const side = strikeAxes(p, player?.pos?.x, player?.pos?.z, edgeStrike);
+    let dx = side.nx, dz = side.nz;
+    if (!dx && !dz && player?.pos) {
+      const attacker = ents?.get(p.attackerId);
+      if (attacker?.pos) {
+        dx = attacker.pos.x - player.pos.x;
+        dz = attacker.pos.z - player.pos.z;
+      }
     }
     const fx = resolveHullBlowFeel(frac, dx, dz, resolveVfxAccessibilityProfile(state.settings).id);
     if (!fx) return;

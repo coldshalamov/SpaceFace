@@ -37,7 +37,7 @@ import { hash32, mulberry32 } from '../core/rng.js';
 import { sectorSignalFor, effectiveDangerTierFor } from './sectorSim.js';
 import { starvedIndustryNeedFor, marketStockStatus } from './economy.js';
 import { economyLiveEvents } from '../economy/marketModel.js';
-import { isPlayerWanted, heatLevelFor, wantedTierFor } from './heat.js'; // READ-ONLY heat reads (C11)
+import { isPlayerWanted, heatLevelFor, wantedTierFor, HEAT_ESCAPE_FENCE_PAY_MULT } from './heat.js'; // READ-ONLY heat reads (C11)
 import {
   DENIABLE_PAY_SCALE, DENIABLE_CAUSE_TAG, DENIABLE_AMBUSH_CLAUSE, OUTLAW_FRIENDLY_PERSONALITIES,
   ECON_CONTRACT_TEMPLATES, selectEconContract, fillCause, SCARCITY_PAY_SCALE, BLOCKADE_PAY_SCALE, BLOCKADE_RELIEF_CMDTYS,
@@ -49,13 +49,14 @@ import {
 import { isFenceBurned, emboldenedBonus } from '../data/deniableAftermath.js'; // READ-ONLY (C11 follow-ups)
 import {
   FENCES, FENCE_BY_ID, FENCE_ROUTE_CAUSE_TAG, FENCE_ROUTE_LEGS, FENCE_ROUTE_LEG_PAY_SCALE,
-  FENCE_ROUTE_LEG_WINDOW, fenceAmbushChance, fenceDealShape, fenceForStation, fenceRouteReady,
+  FENCE_ROUTE_LEG_WINDOW, fenceAmbushChance, fenceAppearsAt, fenceDealShape, fenceForStation, fenceRouteReady,
   fenceRowOf,
 } from '../data/fences.js'; // READ-ONLY (U-B: fences with faces; fenceDesk is the ledger's writer)
 import {
   massDeclarationForTarget, massDiscrepancy, normalizeMassScaleState, physicalMassT,
 } from './cargoCustody.js';
 import { slotFitFor } from './cargo.js';
+import { openingTicketSettled } from '../data/starterJobs.js';
 
 const TYPE_BY_ID = new Map(MISSION_TYPES.map((t) => [t.type, t]));
 
@@ -417,6 +418,13 @@ export const economyContracts = {
       const own = this._ensureState();
       const epoch = this._epoch();
       const emittedClasses = new Set();
+
+      // FND-PLAY-ONE-OPENER: at the Helios first dock Kessler's ticket is the
+      // only live offer — no economy row (first-trade included) posts until
+      // it is turned in. Every latch stays open, so the same rows post on
+      // the next dock after the turn-in.
+      if (stationId === FIRST_TRADE_CONTRACT_STATION_ID
+        && isOnboardingActive(this.state) && !openingTicketSettled(this.state)) return;
 
       // G06: one authored first-trade teaching contract at Helios on/after first dock.
       // Emit-only — missions boards the offer via mission:offered. Once per run AND ONLY once
@@ -1219,14 +1227,27 @@ export const economyContracts = {
     const heat = this.state && this.state.player ? this.state.player.heat : 0;
     const faction = FACTION_BY_ID.get(info && info.factionId);
     const blackmarket = !!(info && info.type === 'blackmarket');
+    // OUTLAW-HOUR: deniable freight is allowed at ANY station that hosts a fence who has
+    // appeared — Helios included, lawful hub or not. A fence who has not appeared yet
+    // (Maren before the 47-A slip is turned in) hosts nothing.
+    const stationFence = fenceForStation(info && info.id);
+    const hostsFence = !!stationFence && fenceAppearsAt(this.state, stationFence);
     return {
       wanted: isPlayerWanted(this.state),
       heatLevel: heatLevelFor(heat),
       wantedTier: wantedTierFor(heat),
       blackmarket,
-      outlawFriendly: blackmarket
+      hostsFence,
+      outlawFriendly: blackmarket || hostsFence
         || !!(faction && OUTLAW_FRIENDLY_PERSONALITIES.includes(faction.personality)),
     };
+  },
+
+  /** OUTLAW-HOUR: an appeared scale-liar fence (Maren) offers her first crate to a clean pilot. */
+  _fenceOffersCleanDoor(fence) {
+    if (!fence || !fence.quirk || fence.quirk.appearsAfter47A !== true) return false;
+    if (!fenceAppearsAt(this.state, fence)) return false;
+    return fenceRowOf(this.state, fence.id).trust < 1;
   },
 
   /** Post the existing freight for wanted pilots, or clean clinic carriers. True only if boarded. */
@@ -1234,7 +1255,14 @@ export const economyContracts = {
     const ctx = this._pressureContext(info);
     // Hesper's clinic welcomes clean carriers; the other fences still require a warrant.
     const clinic = fenceForStation(info.id)?.id === 'fence_hesper_quill';
-    if ((!ctx.wanted && !clinic) || !ctx.outlawFriendly || isOnboardingActive(this.state)) return false;
+    // OUTLAW-HOUR: a fence who has not appeared (Maren before 47-A is turned in) posts nothing.
+    const stationFence = fenceForStation(info.id);
+    if (stationFence && !fenceAppearsAt(this.state, stationFence)) return false;
+    // OUTLAW-HOUR: Maren's first sealed crate is the door into the outlaw hour, so she posts
+    // it to the clean pilot whose 47-A slip brought her out; once one job for her is done
+    // (trust >= 1) she wants the pilot hot like every other fence.
+    const scaleLiarDoor = this._fenceOffersCleanDoor(stationFence);
+    if ((!ctx.wanted && !clinic && !scaleLiarDoor) || !ctx.outlawFriendly || isOnboardingActive(this.state)) return false;
     // A fence the pilot survived (encounterDirector's burned seed) posts no deniable job for the
     // window; returning false lets the ordinary field evaluation post its normal offer instead.
     if (isFenceBurned(this.state, info.id, epoch)) return false;
@@ -1246,6 +1274,13 @@ export const economyContracts = {
     if (this._offerOnBoard(info.id, offer.id)) { this._deniableLatch.add(latchKey); return false; }
     if (!this._emitOfferForBoard(info.id, offer)) return false; // refused: retry on a later dock
     this._deniableLatch.add(latchKey);
+    // OUTLAW-HOUR: the escape bonus is spent by the fence job that BOARDed with it (the pay
+    // was priced in planDeniableOffer); a refused or unboarded plan keeps the mark for the
+    // next fence berth.
+    if (offer.cause && offer.cause.deniable && offer.cause.deniable.escapeBonusPayMult
+      && this.state.player && this.state.player.heatEscapeBonus) {
+      delete this.state.player.heatEscapeBonus;
+    }
     const line = `${clinic ? 'Clinic work' : 'Off-the-books job'} posted at ${info.name}: ${offer.title}`;
     const said = this.helpers && this.helpers.voice && typeof this.helpers.voice.say === 'function'
       ? this.helpers.voice.say({ channel: 'news', text: line, kind: 'contract' })
@@ -1266,8 +1301,9 @@ export const economyContracts = {
     const pressure = ctx || this._pressureContext(info);
     const local = sectorSignalFor(state, info.sectorId) || null;
     const clinic = fenceForStation(info.id)?.id === 'fence_hesper_quill';
+    const cleanDoor = !pressure.wanted && this._fenceOffersCleanDoor(fenceForStation(info.id));
     // Reuse the existing sealed-freight builder without pretending a clean pilot is wanted.
-    const selected = clinic
+    const selected = clinic || cleanDoor
       ? { template: ECON_CONTRACT_TEMPLATES.find((t) => t.key === 'deniable_job') }
       : selectEconContract(local, pressure);
     if (selected?.template?.key !== 'deniable_job') return null;
@@ -1276,6 +1312,8 @@ export const economyContracts = {
     // route's first leg; otherwise the quirk and trust (data/fences.js) shape the same job. A
     // berth with no fence, or a fence at trust 0 with no quirk, is exactly the C11 job.
     const fence = fenceForStation(info.id);
+    // OUTLAW-HOUR: an unappeared fence (Maren pre-47-A) posts no job of any shape.
+    if (fence && !fenceAppearsAt(state, fence)) return null;
     const fenceRow = fence ? fenceRowOf(state, fence.id) : null;
     if (fenceRow && fenceRow.route) return null;
     if (fence && fenceRouteReady(fenceRow)) {
@@ -1314,6 +1352,25 @@ export const economyContracts = {
         if (berthOk(st, SECTOR_BY_ID.get(nId))) pool.push({ stationId: st.id, sectorId: nId });
       }
     }
+    // OUTLAW-HOUR: a sealed-crate fence pins the drop (Maren: Ceres). An unberthable pin
+    // posts nothing — the job waits for a dock where the berth can take it, like a route leg.
+    // A trusted two-hop pool that lost the pin rebuilds from the one-hop pool first (the
+    // pin is one hop by construction), so trust can never silence her.
+    if (shape.destStationId) {
+      let pinned = pool.filter((row) => row.stationId === shape.destStationId);
+      if (!pinned.length && hops !== hopOne) {
+        for (const nId of hopOne) {
+          for (const st of this._dockableStations(SECTOR_BY_ID.get(nId))) {
+            if (berthOk(st, SECTOR_BY_ID.get(nId)) && st.id === shape.destStationId) {
+              pinned.push({ stationId: st.id, sectorId: nId });
+            }
+          }
+        }
+      }
+      if (!pinned.length) return null;
+      pool.length = 0;
+      pool.push(...pinned);
+    }
     if (!pool.length && hops !== hopOne) {
       for (const nId of hopOne) {
         for (const st of this._dockableStations(SECTOR_BY_ID.get(nId))) {
@@ -1338,7 +1395,8 @@ export const economyContracts = {
     const cmdtyId = eligible[Math.floor(rng() * eligible.length)] || FUEL_CMDTY;
     const cargo = state.player?.cargo || {};
     const qty = affordableContractQuantity({
-      desired: Math.round((6 + Math.floor(rng() * 16)) * shape.qtyMult),
+      // OUTLAW-HOUR: a sealed crate is ONE unit, whatever the hold could carry.
+      desired: shape.sealedCrate ? 1 : Math.round((6 + Math.floor(rng() * 16)) * shape.qtyMult),
       fitUnits: slotFitFor(state, cmdtyId),
     });
     if (qty < 1) return null;
@@ -1353,7 +1411,13 @@ export const economyContracts = {
       type: 'cargo_delivery', tier: Math.max(info.tier || 0, destInfo?.tier || 0, riskTier),
       riskTier, distance, params, preloadedCargo: true, fieldPressure: 0,
     });
-    const rewardCr = Math.ceil(lawful.rewardCr * shape.payScale);
+    // OUTLAW-HOUR: a just-escaped pilot's next fence job pays a tenth more. The mark is
+    // READ here (priced into this card) and spent by _offerDeniable only once this offer
+    // actually boards, so a refused board never eats the bonus.
+    const escapeBonusPayMult = (state.player && state.player.heatEscapeBonus)
+      ? HEAT_ESCAPE_FENCE_PAY_MULT : 1;
+    const effectivePayScale = shape.payScale * escapeBonusPayMult;
+    const rewardCr = Math.ceil(lawful.rewardCr * effectivePayScale);
     // A short-timer fence (volatile cargo) cuts the lawful deadline; everyone else keeps it.
     const deadlineS = shape.deadlineMult === 1
       ? lawful.deadlineS : Math.max(180, Math.round(lawful.deadlineS * shape.deadlineMult));
@@ -1364,11 +1428,12 @@ export const economyContracts = {
       expectedNetCr: lawful.successProbability * (rewardCr + lawful.otherRevenueCr)
         - lawful.operatingCr - lawful.suppliedInputsCr - lawful.failureLossCr,
       lawfulRewardCr: lawful.rewardCr,
-      deniablePayScale: shape.payScale,
+      deniablePayScale: effectivePayScale,
+      ...(escapeBonusPayMult !== 1 ? { escapeBonusPayMult } : {}),
       ...(deadlineS !== lawful.deadlineS ? { deadlineS } : {}),
     };
-    const payLabel = shape.payScale === DENIABLE_PAY_SCALE
-      ? 'double pay' : `${Math.round(shape.payScale * 10) / 10}x pay`;
+    const payLabel = effectivePayScale === DENIABLE_PAY_SCALE
+      ? 'double pay' : `${Math.round(effectivePayScale * 10) / 10}x pay`;
     const clause = shape.noSetup ? FENCE_CLEAN_CLAUSE : DENIABLE_AMBUSH_CLAUSE;
 
     const commodity = cmdtyName(cmdtyId);
@@ -1399,7 +1464,8 @@ export const economyContracts = {
         tag: DENIABLE_CAUSE_TAG, axis: selected.template.causeAxis, line: causeLine,
         deniable: {
           ambushClause: clause,
-          payScale: shape.payScale,
+          payScale: effectivePayScale,
+          ...(escapeBonusPayMult !== 1 ? { escapeBonusPayMult } : {}),
           lawfulRewardCr: lawful.rewardCr,
           wantedLevel: pressure.heatLevel,
           wantedTier: pressure.wantedTier,
@@ -1496,6 +1562,7 @@ export const economyContracts = {
   _postRouteLegsAt(stationId) {
     let posted = false;
     for (const fence of FENCES) {
+      if (!fenceAppearsAt(this.state, fence)) continue; // OUTLAW-HOUR: unappeared fences post nothing
       const row = fenceRowOf(this.state, fence.id);
       if (row.route && row.route.status === 'pending' && row.route.pendingStationId === stationId) {
         posted = this._postRouteLeg(fence, stationId, false) || posted;

@@ -101,7 +101,7 @@ export const SURVIVAL_ROLE_PROBLEMS = freezeDeep({
     alternatives: ['guns', 'shove', 'rope'],
     telegraphCue: 'pd_curtain',
     telegraphLine: 'Point-defense curtain spinning up. Hold missiles.',
-    problem: 'A huddle of screens covers the pack. Well the cluster so they share one hole.',
+    problem: 'A huddle of screens covers the pack. Pull the cluster so they share one hole.',
     throwable: true,
     cluster: true,
     lightCount: 3,
@@ -115,7 +115,7 @@ export const SURVIVAL_ROLE_PROBLEMS = freezeDeep({
     alternatives: ['guns', 'well', 'shove'],
     telegraphCue: 'field_spool',
     telegraphLine: 'Anchor field winding. Break radius or move the hull.',
-    problem: 'A snare well holds the room. Rope the hull so the well moves with it.',
+    problem: 'A snare holds the room. Rope the hull so the snare moves with it.',
     throwable: true,
     fieldAnchor: true,
     resolve: 'snare_gone',
@@ -174,7 +174,7 @@ export const SURVIVAL_TEMPLATE_QUESTIONS = freezeDeep({
   },
   3: {
     id: 'tether_pull',
-    question: 'A tether on the far end is pulling your line. Rope it so the well moves with you.',
+    question: 'A tether on the far end is pulling your line. Rope it and drag it with you.',
     answerVerb: 'rope',
   },
   4: {
@@ -189,22 +189,22 @@ export const SURVIVAL_TEMPLATE_QUESTIONS = freezeDeep({
   },
   6: {
     id: 'snare_holds_the_room',
-    question: 'A snare well holds the room. Rope the hull so the well moves.',
+    question: 'A snare holds the room. Rope the hull so the snare moves.',
     answerVerb: 'rope',
   },
   7: {
     id: 'ghosts_and_choir',
-    question: 'Shooters leave after every shot while the choir fills the lane. Well the choir so they share one hole.',
+    question: 'Shooters leave after every shot while the choir fills the lane. Pull the choir so they share one hole.',
     answerVerb: 'well',
   },
   8: {
     id: 'twin_silhouette',
-    question: 'The second seven wear the first seven silhouette and are not the same problem. Well the zealots, not the wasps.',
+    question: 'The second seven wear the first seven silhouette and are not the same problem. Pull the zealots, not the Wasps.',
     answerVerb: 'well',
   },
   9: {
     id: 'exam_screens',
-    question: 'Screens cover the pack, lances punish holding still, raiders punish tunnel vision. Well the cluster first.',
+    question: 'Screens cover the pack, lances punish holding still, raiders punish tunnel vision. Pull the cluster first.',
     answerVerb: 'well',
   },
   10: {
@@ -216,7 +216,7 @@ export const SURVIVAL_TEMPLATE_QUESTIONS = freezeDeep({
 
 export const WAVE_20_QUESTION = freezeDeep({
   id: 'plate_theft',
-  question: 'Screens steal the plate while the fortress holds. Well the escorts, then throw the hull that matters.',
+  question: 'Screens steal the plate while the fortress holds. Pull the escorts, then throw the hull that matters.',
   answerVerb: 'well',
 });
 
@@ -380,14 +380,14 @@ function swarmProblemFromPackages(packages) {
   if (champion && roles.has('support')) {
     return {
       id: 'screened_champion',
-      question: 'A screen covers the champion. Well the cluster so they share one hole.',
+      question: 'A screen covers the champion. Pull the cluster so they share one hole.',
       answerVerb: 'well',
     };
   }
   if (champion && roles.has('anchor')) {
     return {
       id: 'anchored_champion',
-      question: 'The champion sits in a snare. Rope the well so it moves.',
+      question: 'The champion sits in a snare. Rope the snare so it moves.',
       answerVerb: 'rope',
     };
   }
@@ -404,7 +404,7 @@ function swarmProblemFromPackages(packages) {
     // name hulls that are not on the field.
     return {
       id: 'screened_pack',
-      question: 'Screens cover the pack. Well the screens so they share one hole.',
+      question: 'Screens cover the pack. Pull the screens so they share one hole.',
       answerVerb: 'well',
     };
   }
@@ -1115,42 +1115,13 @@ export const SURVIVAL_ENDLESS_START_WAVE = 31;
 export const SURVIVAL_ENDLESS_WAVE_MAX = 999;
 
 /**
- * The three live rooms whose authored wave-10 recipes the boss circuit draws on.
+ * The three live rooms (Swarm keeps exactly these physical rooms).
  */
 export const SURVIVAL_LIVE_CIRCUIT_ARENAS = freezeDeep([
   'helios_core',
   'lagrange_crucible',
   'cryo_drift',
 ]);
-
-/**
- * The circuit's five steps, as the live room whose wave-10 recipe each step fights. The Foundry
- * opens on its foreman; the two space levels alternate for the four champion steps after it.
- */
-const SURVIVAL_BOSS_CIRCUIT_TEMPLATES = Object.freeze([
-  'helios_core',
-  'lagrange_crucible',
-  'cryo_drift',
-  'lagrange_crucible',
-  'cryo_drift',
-]);
-
-/**
- * Five consecutive bosses, one authored wave-10 recipe per step, with compressed
- * refits (every step is a refit, no drafts). Fought in the launched room; the
- * recipe supplies composition and gates, not a mid-run arena-law swap.
- */
-export const SURVIVAL_BOSS_CIRCUIT = freezeDeep(
-  SURVIVAL_BOSS_CIRCUIT_TEMPLATES.map((arenaId, index) => ({
-    step: index + 1,
-    arenaId,
-    templateWave: 10,
-    bossEnemyId: SURVIVAL_WAVES.find(recipe => recipe.arenaId === arenaId && recipe.wave === 10)
-      .packages.find(entry => entry.role === 'elite').enemyId,
-  })),
-);
-
-export const SURVIVAL_BOSS_CIRCUIT_LENGTH = SURVIVAL_BOSS_CIRCUIT.length;
 
 /**
  * Endless composition overlays. Each row swaps roles/enemies without touching
@@ -1260,7 +1231,7 @@ export const SURVIVAL_ENDLESS_TWISTS = freezeDeep([
   },
   {
     id: 'anchor_room', name: 'Anchor Room',
-    line: 'A snare well holds the middle. Rope the hull that carries it.',
+    line: 'A snare holds the middle. Rope the hull that carries it.',
     phase: 'absorbent_screen',
     bias: { field_anchor_controller: 4 },
     opening: [
@@ -1271,7 +1242,7 @@ export const SURVIVAL_ENDLESS_TWISTS = freezeDeep([
   },
   {
     id: 'screen_wall', name: 'Screen Wall',
-    line: 'Screens cover the pack. Well the cluster apart.',
+    line: 'Screens cover the pack. Pull them into one hole.',
     bias: { pd_screen_escort: 4, warden_escort: 2 },
     opening: [{ enemyId: 'pd_screen_escort', role: 'support', count: 2 }],
     incompatibleWith: ['ghost_net'],

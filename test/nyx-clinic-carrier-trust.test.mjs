@@ -32,7 +32,10 @@ test('Nyx first dock does not force a hunter wave through the ordinary arrival g
  const t=boot();try{t.epoch(0);t.dock(NYX);assert.equal(t.sim.registry.get('lawSecurity')._warrantWaves._view().pending,null);t.bus.emit('dock:undocked',{});t.state.simTime+=WARRANT_WAVE_UNDOCK_DELAY_S+1;t.sim.step();t.sim.step();assert.equal(t.waves.length,0);}finally{t.close();}
 });
 test('other cold fences still sell a hot pilot once per epoch and arm the existing hunter owner',()=>{
- for(const f of FENCES.filter(f=>!f.quirk.noSetup)){const t=boot();try{let e=0;while(!fenceTipRoll(4242,f.id,e,0))e++;t.epoch(e);t.dock(f);t.dock(f);assert.equal(t.tips.length,1,f.name);assert.equal(t.tips[0].fenceId,f.id);assert.equal(t.sim.registry.get('lawSecurity')._warrantWaves._view().pending.tippedBy,f.id);t.bus.emit('dock:undocked',{});t.state.simTime+=WARRANT_WAVE_UNDOCK_DELAY_S+1;t.sim.step();t.sim.step();assert.equal(t.waves.length,1,f.name);assert.equal(t.waves[0].tippedBy,f.id);}finally{t.close();}}
+ for(const f of FENCES.filter(f=>!f.quirk.noSetup)){const t=boot();try{
+  // Maren Vell only works the Helios bar once the 47-A weight slip is in: mark that case done.
+  if(f.quirk.appearsAfter47A){const ec=(t.state.economyContracts||={});ec.massScale||={};(ec.massScale.completed||={}).eco_mass_scale_weight_audit_station_helios=true;}
+  let e=0;while(!fenceTipRoll(4242,f.id,e,0))e++;t.epoch(e);t.dock(f);t.dock(f);assert.equal(t.tips.length,1,f.name);assert.equal(t.tips[0].fenceId,f.id);assert.equal(t.sim.registry.get('lawSecurity')._warrantWaves._view().pending.tippedBy,f.id);t.bus.emit('dock:undocked',{});t.state.simTime+=WARRANT_WAVE_UNDOCK_DELAY_S+1;t.sim.step();t.sim.step();assert.equal(t.waves.length,1,f.name);assert.equal(t.waves[0].tippedBy,f.id);}finally{t.close();}}
 });
 test('Nyx protection is not immunity from ordinary wanted arrival pressure',()=>{
  const t=boot();try{for(let i=0;i<6&&!t.sim.registry.get('lawSecurity')._warrantWaves._view().pending;i++){t.state.tick++;t.dock(NYX);}const p=t.sim.registry.get('lawSecurity')._warrantWaves._view().pending;assert.ok(p);assert.equal(p.tippedBy??null,null);assert.equal(t.state.player.heat,.8);assert.equal(t.tips.length,0);}finally{t.close();}

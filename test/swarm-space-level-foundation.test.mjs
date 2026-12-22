@@ -1,7 +1,8 @@
 // Zero-g space-arena foundation contract.
 //
 // Pins the shared seam the two Cloud level packets build on:
-//   * the three flagship rooms open at 0 ladder stars, in the authored order;
+//   * the three flagship rooms stand in the authored order: the Foundry open, the two space
+//     levels earned (first Iron Maw kill, first clear of round 15);
 //   * each space level is open space (no floor, no deck), fixes one anchor per run, and passes
 //     the fast pure-Node layout audit;
 //   * the measured setpiece catalog emits 1:1 collider footprints, not guessed discs;
@@ -12,8 +13,9 @@ import { test } from 'node:test';
 
 import {
   SWARM_ARCADE_SEEDS,
-  SWARM_ARENA_STAR_GATES,
   SWARM_LADDER_ARENA_ORDER,
+  SWARM_ROOM_EARN_LAW,
+  applySwarmRoomFacts,
   swarmArenaIsUnlocked,
   swarmArcadeSeedFor,
 } from '../src/data/swarmLadder.js';
@@ -59,19 +61,21 @@ import { stageGeometryKinds as cryoGeometryKinds } from '../src/render/arenaSets
 
 const SPACE_IDS = ['lagrange_crucible', 'cryo_drift'];
 
-test('the three flagship rooms open at zero stars, in the authored order', () => {
+test('the three flagship rooms stand in the authored order; the space levels are earned', () => {
   assert.deepEqual(
     SWARM_LADDER_ARENA_ORDER.slice(0, 3),
     ['helios_core', 'lagrange_crucible', 'cryo_drift'],
   );
-  assert.equal(SWARM_ARENA_STAR_GATES.helios_core, 0);
-  assert.equal(SWARM_ARENA_STAR_GATES.lagrange_crucible, 0);
-  assert.equal(SWARM_ARENA_STAR_GATES.cryo_drift, 0);
-  // fh2-x-swarm-rooms-cut: the law-only rooms and their star gates left the course.
+  assert.equal(SWARM_ROOM_EARN_LAW.helios_core.kind, 'open');
+  assert.equal(SWARM_ROOM_EARN_LAW.lagrange_crucible.kind, 'iron_maw_kill');
+  assert.equal(SWARM_ROOM_EARN_LAW.cryo_drift.kind, 'round_15_clear');
+  // fh2-x-swarm-rooms-cut: the law-only rooms left the course.
   assert.deepEqual(SWARM_LADDER_ARENA_ORDER, ['helios_core', 'lagrange_crucible', 'cryo_drift']);
-  assert.equal(SWARM_ARENA_STAR_GATES.cinder_sluice, undefined);
+  assert.equal(SWARM_ROOM_EARN_LAW.cinder_sluice, undefined);
+  const earned = applySwarmRoomFacts({ arenas: {} }, { ironMawKilled: true, round15Cleared: true }).ladder;
   for (const id of SPACE_IDS) {
-    assert.equal(swarmArenaIsUnlocked({ arenas: {} }, id), true, `${id} is open on a fresh profile`);
+    assert.equal(swarmArenaIsUnlocked({ arenas: {} }, id), false, `${id} waits on its deed on a fresh profile`);
+    assert.equal(swarmArenaIsUnlocked(earned, id), true, `${id} opens once earned`);
     assert.equal(swarmArcadeSeedFor(id), SWARM_ARCADE_SEEDS[id], `${id} keeps its authored seed`);
   }
   assert.equal(swarmArenaIsUnlocked({ arenas: {} }, 'cinder_sluice'), false);

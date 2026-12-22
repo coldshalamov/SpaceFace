@@ -8,6 +8,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import { onboarding } from '../src/systems/onboarding.js';
+import { firstUseLine } from '../src/onboarding/firstUse.js';
 import { world } from '../src/systems/world.js';
 import { jumpAbortText } from '../src/ui/jumpNotice.js';
 import { SECTORS } from '../src/data/sectors.js';
@@ -46,7 +47,7 @@ test('X-04 run + matching gate quotes the round-trip tolls against the pay, once
   assert.equal(h.state.player.hints.firstGate, true, 'generic firstGate is stamped spent');
   h.bus.emit('gate:range', { gateTo: DEST_SECTOR, inRange: true });
   assert.equal(h.hints('firstGateToll').length, 1, 'second approach stays silent');
-  assert.equal(h.hints('firstGate').length, 0, '"Plot a jump." never follows it');
+  assert.equal(h.hints('firstGate').length, 0, 'the generic jump line never follows it');
 });
 
 test('X-04 no run, or a gate to another sector, gives the generic line', () => {
@@ -54,7 +55,8 @@ test('X-04 no run, or a gate to another sector, gives the generic line', () => {
   none.bus.emit('gate:range', { gateTo: DEST_SECTOR, inRange: true });
   assert.equal(none.hints('firstGateToll').length, 0);
   assert.equal(none.hints('firstGate').length, 1);
-  assert.equal(none.hints('firstGate')[0].payload.text, 'Plot a jump.');
+  assert.equal(none.hints('firstGate')[0].payload.text, firstUseLine('firstGate'));
+  assert.match(firstUseLine('firstGate'), /plot a jump through the gate/);
 
   const wrong = rig();
   wrong.bus.emit('gate:range', { gateTo: 'sector_io_reach', inRange: true });

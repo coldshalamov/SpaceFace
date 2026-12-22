@@ -51,12 +51,6 @@ const CSS = `
   font:700 var(--sf-hud-fs-label,14px)/1.2 var(--dp-face-label,system-ui); color:#ffad98;
   background:#210f10; width:fit-content; max-width:100%; box-sizing:border-box; }
 .orr-cluster__next[hidden], .orr-cluster__payload[hidden] { display:none; }
-.sf-heavy-stop { pointer-events:none; color:#ffab91; font:580 var(--visor-type,14px)/1.15 var(--visor-font,sans-serif);
-  font-variant-numeric:tabular-nums; white-space:nowrap; text-shadow:0 1px 3px #03070d; }
-.orr-cluster > .sf-heavy-stop { position:absolute; grid-row:2 / 3; z-index:3; left:calc(var(--visor-dial-size) + var(--gap));
-  bottom:-4px; padding:2px 12px 2px 8px; border-left:2px solid #ff7159;
-  background:linear-gradient(90deg,rgb(71 20 16 / .88),rgb(12 10 12 / .86) 78%,transparent); }
-.sf-heavy-stop[hidden] { display:none; }
 .orr-cluster__key { pointer-events:auto; }
 .orr-cluster__keytag, .orr-cluster__count { pointer-events:none; }
 .orr-cluster__icon { position:absolute; background:currentColor;

@@ -96,7 +96,7 @@ export const LAST_ARGUMENT_ENEMY = Object.freeze({
   bountyCr: 4200,
   telegraph: { bark: 'warn', cue: 'broadside_charge',
     line: 'SIEGE ARK. The side batteries commit. Break their housings; cross the bow before the spine fires.' },
-  counterHint: 'break_flank_banks_cross_locked_spine_use_cover',
+  counterHint: 'Break the flank battery banks, cross the locked spine cannon, and use cover between sweeps.',
   behavior: 'rare slow siege ark; alternating destructible flank batteries, committed spine cannon, exposed stern and finite departure',
   loot: { creditsRange: [900, 1500], drops: [
     { id: 'cmdty_alloys', chance: 1, qtyRange: [8, 14] },

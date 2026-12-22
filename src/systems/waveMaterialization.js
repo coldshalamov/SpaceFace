@@ -108,6 +108,17 @@ export function lawArenaBossDressing(arenaId, enemyId, role) {
   return { kind: bossRole.id, law: bossRole.law };
 }
 
+// FX-BOSS-HULL-ROUTE: a capital score may carry its own top-level `dressing` kind so the Pit
+// (Swarm) fields the boss on its own hull while the same enemy def in Adventure keeps the hull
+// its def/score already wears. Swarm capital requests only; Adventure and non-capital batches
+// never consult the score, so their dressing is unchanged.
+export function swarmScoreDressing(req, lookup = requireCapitalBossEncounter) {
+  if (!req || req.bossMode !== 'swarm' || req.capitalBoss !== true
+    || typeof req.capitalEncounterId !== 'string') return null;
+  const { dressing } = lookup(req.capitalEncounterId) || {};
+  return typeof dressing === 'string' ? { kind: dressing } : null;
+}
+
 /**
  * Materialize ONE scheduled batch.
  *
@@ -302,7 +313,7 @@ export function materializeWaveBatch(ctx, request) {
   ));
 
   const feel = swarmFeel(ctx && ctx.state);
-  const bossDressing = lawArenaBossDressing(req.arenaId, req.enemyId, req.role);
+  const bossDressing = lawArenaBossDressing(req.arenaId, req.enemyId, req.role) ?? swarmScoreDressing(req);
   // Batch-invariant facts, resolved once for the whole batch: every body shares the
   // enemy id, the feel profile and the gate door, and the pilot/hall/level reads below
   // stay live-object reads (pos is re-read per seat), never copies. Re-resolving them

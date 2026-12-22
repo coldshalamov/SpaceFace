@@ -7,7 +7,7 @@ import { ensurePerfRuntime, perfNow } from './perfRuntime.js';
 import { ensureFrameTruth, frameTruthRequestedByParam, resolveSimGapSchedule, createSimGapGate } from './frameTruth.js';
 import { ensureHitchRecorder } from './hitchRecorder.js';
 import { getLatestSnapshotFence } from '../render/snapshotFence.js';
-import { opaqueSortStats } from '../render/opaqueStateSort.js';
+import { opaqueSortStats, opaqueSwitchCounts } from '../render/opaqueStateSort.js';
 import { createRuntimeWitness, createInertRuntimeWitness, collectRuntimeWitnessSample } from './runtimeWitness.js';
 import { LOOP_FIXED_DT } from './simulationRunner.js';
 import { mustRescheduleAfterFrame } from './frameLiveness.js';
@@ -1827,8 +1827,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       if (!covered && !skipPresentation && !capSkip) {
         const sortsBefore = opaqueSortStats?.sorts;
         const drawsBefore = opaqueSortStats?.draws;
-        const switchesBefore = opaqueSortStats?.switches;
-        const materialSwitchesBefore = opaqueSortStats?.materialSwitches;
+        const switchesBefore = opaqueSwitchCounts.programs;
+        const materialSwitchesBefore = opaqueSwitchCounts.materials;
         const litMaterialsBefore = opaqueSortStats?.litMaterials;
         const effectMaterialsBefore = opaqueSortStats?.effectMaterials;
         try {
@@ -1839,11 +1839,14 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             if (!restore || restore.admission !== state.render.admissionRunGeneration
                 || restore.submittedFrame === state.render.worldSubmittedFrames) veil.reveal();
           }
+          // The two switch counts are kept in every build: the session proof scores them.
+          if (renderedSnapshot) {
+            programSwitches = opaqueSwitchCounts.programs - switchesBefore;
+            materialSwitches = opaqueSwitchCounts.materials - materialSwitchesBefore;
+          }
           if (renderedSnapshot && opaqueSortStats) {
             opaqueSorts = opaqueSortStats.sorts - sortsBefore;
             opaqueDraws = opaqueSortStats.draws - drawsBefore;
-            programSwitches = opaqueSortStats.switches - switchesBefore;
-            materialSwitches = opaqueSortStats.materialSwitches - materialSwitchesBefore;
             litMaterials = opaqueSortStats.litMaterials - litMaterialsBefore;
             effectMaterials = opaqueSortStats.effectMaterials - effectMaterialsBefore;
           }

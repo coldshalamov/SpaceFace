@@ -311,4 +311,5 @@ export const plantOrder = [
   ['weldersSparksPlant', 'weldersSparksPlant'],
   ['windowWarmer', 'windowWarmerPlant'],
   ['yourWake', 'yourWakePlant'],
+  ['worldEventsPlant', 'worldEventsPlant'],
 ];

@@ -23,9 +23,11 @@ import { createArsenalPresentation, readArsenalBindings } from '../../data/arsen
 import { masslineEnvelopeReading, masslineInstrumentReadout } from '../hudAttention.js';
 import { LINE_ENVELOPE } from '../../core/constraints/masslineController.js';
 import { isSwarmGlass } from '../swarmGlass.js';
+import { fightGlassOn } from '../fightGlass.js';
 import { getSwarmTeaching } from '../swarmTeaching.js';
 import { SWARM_TEACH_MECHANIC } from '../../data/swarmTeaching.js';
-import { loadCrucibleMeta } from '../../systems/survivalRecords.js';
+import { bindToolDiscoveries, loadCrucibleMeta } from '../../systems/survivalRecords.js';
+import { SWARM_TOOL_ROUNDS, swarmToolShown } from '../../data/pilotRecord.js';
 import { massDeclarationForTarget, physicalMassT } from '../../systems/cargoCustody.js';
 import { SHIPS } from '../../data/ships.js';
 import { lineBodyFixed, lineBodyMassT, lineWeightWord } from '../lineRelation.js';
@@ -65,6 +67,14 @@ const VERB_TO_SLOT = Object.freeze({
   rig: 5, plow: 5, toggleClearingCone: 5, toggleSkimCollector: 5,
   line: 6, tether: 6,
 });
+
+const SWARM_TOOLS = Object.keys(SWARM_TOOL_ROUNDS);
+function teachingWave(state) {
+  const run = state.run;
+  if (!isSwarmGlass(state) || run.practice || run.telemetry?.dailyDateKey
+    || run.telemetry?.ghostHash != null || run.arenaMutators?.length) return null;
+  return (run.wave || 0) - (run.phase === 'wave_intro' ? 1 : 0);
+}
 
 export const POWER_CAPTION_LIMIT = 3;
 export const POWER_CAPTION_DURATION_MS = 2500;
@@ -384,6 +394,11 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
     }
     out[String(slot.index)] = entry;
   }
+  if (options.unmet) {
+    for (const index of options.unmet) {
+      if (out[index]) out[index].hidden = true;
+    }
+  }
   return out;
 }
 
@@ -521,7 +536,7 @@ function bindTouchInstruments(root) {
   const status = root?.querySelector('.mf-status');
   if (!status) return null;
   const keys = [];
-  for (const slot of RAIL_SLOTS) {
+  for (const slot of ALL_SLOTS) {
     const button = root.querySelector(slot.action === 'tether' ? '.mf-tether' : `.mf-power[data-power="${slot.action}"]`);
     if (button) keys.push({ button, id: String(slot.index), label: button.getAttribute('aria-label') });
   }
@@ -535,6 +550,7 @@ function bindTouchInstruments(root) {
       const current = currentPowerSlot(last);
       for (const { button, id, label } of keys) {
         const slot = last[id];
+        button.hidden = (model.swarm || id === String(TK_SLOT_INDEX)) && slot?.hidden === true;
         const seconds = slot?.cooldownSec;
         const action = !slot || slot.hidden || slot.state === 'empty' ? 'Empty'
           : slot.held ? 'Held' : slot.detonate ? 'Armed' : slot.active ? 'Active'
@@ -548,6 +564,7 @@ function bindTouchInstruments(root) {
     dispose() {
       setClass(root, 'is-strained', false);
       for (const { button, label } of keys) {
+        button.hidden = false;
         clearAttr(button, 'data-readiness');
         setClass(button, 'is-current', false);
         setClass(button, 'is-cooling', false);
@@ -725,6 +742,31 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   cluster.arrive();
   const tracker = createCooldownTracker();
   let ordnance = null;
+  let lastWave = null;
+  const met = new Set();
+  const unmet = new Set();
+  const offStarted = bus?.on?.('run:started', () => {
+    met.clear();
+    cachedProfileRunId = null;
+    ordnance = null;
+  });
+  const offDiscoveries = bus?.on && bindToolDiscoveries(bus, state, tool => {
+    if (met.has(tool)) return;
+    met.add(tool);
+    ordnance = null;
+  });
+  const readUnmet = liveState => {
+    lastWave = teachingWave(liveState);
+    if (lastWave === null) return null;
+    const record = { seen: readProfileForRun(liveState)?.toolsSeen, wave: lastWave };
+    unmet.clear();
+    for (const tool of SWARM_TOOLS) {
+      if (!met.has(tool) && !swarmToolShown(record, tool)) {
+        unmet.add(tool === 'tk' ? TK_SLOT_INDEX : VERB_TO_SLOT[tool]);
+      }
+    }
+    return unmet;
+  };
   const ORDNANCE_LIVE_MS = 100; // 10 Hz refresh while a flash or aimed grip is live; edges rebuild at once
   let lastOrdnanceWall = -Infinity;
   let lastClaimedDigits = null;
@@ -821,9 +863,10 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
       const claimedDigits = getPromptDeck()?.claimedDigits ?? null;
 
       const liveDue = (firingUntil.size > 0 || held != null) && nowWall - lastOrdnanceWall >= ORDNANCE_LIVE_MS;
-      if (slow || !ordnance || activeChanged || firingEdge || firingExpired || liveDue
+      if (slow || !ordnance || activeChanged || firingEdge || firingExpired || liveDue || lastWave !== teachingWave(liveState)
         || claimedDigits !== lastClaimedDigits || liveState.simTime >= nextReadyAt) {
-        ordnance = readOrdnanceModel(liveState, tracker, undefined, { denial: lastDenial, firingUntil, refusedUntil, held, nowWall, claimedDigits });
+        ordnance = readOrdnanceModel(liveState, tracker, undefined,
+          { unmet: readUnmet(liveState), denial: lastDenial, firingUntil, refusedUntil, held, nowWall, claimedDigits });
         noteNextReady();
         lastOrdnanceWall = nowWall;
         lastClaimedDigits = claimedDigits;
@@ -835,6 +878,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
           ? gamepadGlyphForAction('contextWheel') || '—' : resolveActionLabel(liveState, 'contextWheel') || 'Q';
         model.powerCaption = liveState?._uiBenchPowerCaption || activeCaption;
         model.struck = liveState.simTime - struckAt < STRUCK_S ? struck : 0;
+        if (fightGlassOn(liveState, root)) model.speed = null;
         cluster.update(model, p, step, motionReduced, flashReduced);
         if (document.documentElement?.dataset?.sfMobileFlight === '1') {
           if (!touch || touch.root.isConnected === false) {
@@ -856,7 +900,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
         ? performance.now() : Date.now();
       const claimedDigits = getPromptDeck()?.claimedDigits ?? null;
       ordnance = readOrdnanceModel(liveState, tracker, undefined,
-        { denial: lastDenial, firingUntil, refusedUntil, held, nowWall, claimedDigits });
+        { unmet: readUnmet(liveState), denial: lastDenial, firingUntil, refusedUntil, held, nowWall, claimedDigits });
       noteNextReady();
       lastOrdnanceWall = nowWall;
       lastClaimedDigits = claimedDigits;
@@ -865,6 +909,8 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
       if (captionTimer) { clearTimeout(captionTimer); captionTimer = null; }
       if (typeof offName === 'function') { try { offName(); } catch (_) {} }
       offOutcome?.();
+      offStarted?.();
+      offDiscoveries?.();
       try { offDenials(); } catch (_) {}
       touch?.dispose();
       cluster.dispose();

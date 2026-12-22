@@ -431,7 +431,7 @@ test('PQ-140: an authored Swarm round speaks its course question; the open ladde
   const why = lines.find((l) => l.id === 'survival:w3:why');
   assert.ok(why, 'swarm wave names its problem');
   const authored = swarmCourseFor(3, ARENA)?.question;
-  assert.equal(authored, 'Rope a Dart and throw it back into the Wasps.');
+  assert.equal(authored, 'Box a Dart and throw it back into the Wasps.');
   assert.equal(why.text, authored, 'an authored course round keeps its own question');
 
   const openPlan = planWave({ seed: SEED, arenaId: ARENA, wave: 31, ruleset: SWARM_RULESET });
@@ -441,9 +441,6 @@ test('PQ-140: an authored Swarm round speaks its course question; the open ladde
   const derived = physicalProblemFromPackages(openPlan.packages);
   assert.equal(openWhy.text, derived.question, 'past the course the packages own the question');
 
-  const circuit = planWave({ seed: SEED, arenaId: ARENA, wave: 1, ruleset: 'boss_circuit' });
-  const circuitLines = waveStartLines(1, circuit);
-  assert.ok(!circuitLines.some((l) => l.id.endsWith(':why')), 'boss circuit: the boss names itself');
 });
 
 test('PQ-140: the question beat stays inside the per-wave line budget', () => {

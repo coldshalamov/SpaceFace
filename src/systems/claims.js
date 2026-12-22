@@ -76,6 +76,7 @@ import { SECTORS, SECTOR_BY_ID, dangerIndex, stationGrowthLadderFor, aceTrophyHe
 import { DRONES, OUTPOSTS } from '../data/automation.js';
 import { sectorLocalToGlobalForSector, sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { outpostOutputGoodId } from './automation.js';
+import { restoredYardRaids, resumeYardRaids } from './yardRaid.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { farActorTableRadius } from '../world/farActorTable.js';
 import { depotPatrolLine, stationFactionIdFor, stationGrowthReaction, endgamePullLine, aceTrophyNewsLine } from '../data/conflictReactions.js';
@@ -353,6 +354,7 @@ export const claims = {
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.ctx = ctx;
+    this._pendingYardRaids = null;
     // state.claims: { bodies: [{ id, sectorId, poiId, name, size, slots, modules:[modId|null],
     //   linkedStationId, x, z, spec }], specVersion, meta?, legacyMigration? }
     if (!this.state.claims) this.state.claims = { bodies: [] };
@@ -379,6 +381,10 @@ export const claims = {
       // PQ-170.01: a Concord depot rotation resolving (beat elapsed, stood down) schedules the next.
       this._unsubs.push(this.bus.on('encounter:resolved', (payload) => this._onDepotPatrolResolved(payload || {})));
       this._unsubs.push(this.bus.on('encounter:resolved', (payload) => this._onDefenseEncounterResolved(payload || {})));
+      // Sites restore after claims; queue their defenses only once both owners are loaded.
+      this._unsubs.push(this.bus.on('save:loaded', () => {
+        this._pendingYardRaids = restoredYardRaids(this.state);
+      }));
       // Physical relay convoys: traffic manifests and routes the carrier hull; claims owns the
       // leg ledger. Manifestation flips the leg onto the physical track; a berth unload settles
       // the sale; a hull kill arrives through the ordinary freight:loss ledger.
@@ -1153,6 +1159,10 @@ export const claims = {
   // keep the original module behavior (refinery module refines from the player hold); a
   // commissioned body runs its operating identity instead (store-based, physical logistics).
   update(dt, state) {
+    // An anchored yard need not have a specialized POI body.
+    if (this._pendingYardRaids?.size) {
+      resumeYardRaids(state, this.ctx.registry?.get('encounterDirector'), this._pendingYardRaids);
+    }
     // Grown-station approach corridors tick even when the player owns no claim bodies.
     this._tickStationGrowthRoutes(state);
     const bodies = state.claims && state.claims.bodies;
@@ -3518,6 +3528,7 @@ export const claims = {
   },
 
   newGame() {
+    this._pendingYardRaids = null;
     this.state.claims = { bodies: [], specVersion: 1 };
     runIds(this.state).claim = 1;
   },

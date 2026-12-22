@@ -22,7 +22,7 @@ import {
 import {
   FENCES, FENCE_BY_ID, FENCE_RANSOM_FEE_CR, FENCE_ROUTE_CAUSE_TAG, FENCE_ROUTE_LEGS,
   FENCE_ROUTE_PENDING_EPOCHS, FENCE_FORGIVE_EPOCHS, FENCE_TIP_HEAT_LEVEL, FENCE_TRUST_DELTA,
-  clampTrust, fenceContactId, fenceForStation, fenceLine, fenceRansomLine, fenceScrubCostCr,
+  clampTrust, fenceAppearsAt, fenceContactId, fenceForStation, fenceLine, fenceRansomLine, fenceScrubCostCr,
   fenceTipRoll, sanitizeFenceRow,
 } from '../data/fences.js';
 
@@ -120,6 +120,8 @@ export class FenceDesk {
     const stationId = p && p.stationId;
     const fence = fenceForStation(stationId);
     if (!fence) return;
+    // OUTLAW-HOUR: an unappeared fence (Maren pre-47-A) meets nobody, tips nobody off.
+    if (!fenceAppearsAt(this.state, fence)) return;
     const state = this.state;
     const epoch = this.epoch();
     const heat = state.player && state.player.heat;
@@ -158,7 +160,9 @@ export class FenceDesk {
     }
 
     // First meeting: other fences know wanted/trusted pilots; Hesper welcomes clean carriers too.
-    if (wanted || trust >= 1 || fence.id === 'fence_hesper_quill') {
+    // OUTLAW-HOUR: Maren meets the clean pilot whose 47-A slip brought her out — that
+    // introduction is the whole point of her appearing.
+    if (wanted || trust >= 1 || fence.id === 'fence_hesper_quill' || fence.quirk.appearsAfter47A === true) {
       row = row || this.row(fence.id, true);
       if (!row.met) {
         row.met = true;
@@ -336,6 +340,7 @@ export class FenceDesk {
       row.lastAsk = { kind: 'scrub', ok: false, reason };
       return false;
     };
+    if (!fenceAppearsAt(state, fence)) return refuse('not_yet');
     if (!fence.quirk.fixer) return refuse('not_a_fixer');
     if (stationId !== fence.stationId) return refuse('wrong_station');
     if (!isPlayerWanted(state)) return refuse('clean');

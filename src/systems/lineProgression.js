@@ -157,7 +157,7 @@ export const lineProgression = {
     if (nextIndex > (bag.classIndex || 1)) {
       bag.classIndex = nextIndex;
       const cls = lineClassForIndex(nextIndex);
-      this._stampRecord(bag, 'class_up', `LINE CLASS ${cls.label} — CORRECT.`);
+      this._stampRecord(bag, 'class_up', `ROPE CLASS ${cls.label} — CORRECT.`);
       if (this.bus && typeof this.bus.emit === 'function') {
         this.bus.emit('line:classChanged', {
           classIndex: nextIndex,

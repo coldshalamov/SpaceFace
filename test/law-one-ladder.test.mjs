@@ -113,6 +113,10 @@ test('one stray shot: heat rises, tier is warning, no dispatch countdown ever st
 
 test('sustained fire climbs hail then intercept; only intercept dispatches, weapons authorized', () => {
   const { state, bus } = boot();
+  // OUTLAW-HOUR: Helios (security >= 0.9) answers a FIRST offence with a hail and a fine only
+  // (pq-151-00-wanted-tiers covers that rung). This pilot already has two priced offences on
+  // the record, so this episode is the third and the full intercept ladder applies.
+  state.player.heatOffenceCount = 2;
   const events = [];
   bus.on('law:distressRaised', (p) => events.push({ kind: 'distress', ...p }));
   bus.on('law:dispatchStarted', (p) => events.push({ kind: 'dispatch', ...p }));

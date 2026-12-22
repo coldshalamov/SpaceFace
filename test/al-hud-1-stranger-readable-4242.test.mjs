@@ -55,6 +55,14 @@ test('a selected physical work-site remains named and ranged during its active w
     assert.match(panel.querySelector('.sf-target__name').textContent, /44-C LOOSE LANE BUOY/i);
     assert.equal(panel.querySelector('.sf-target__dist').textContent, '135 m');
 
+    // A hull hit flips the glass to a fight (the real attention producer): the card
+    // drops its metres, and calm brings them back when the window expires.
+    fx.bus.emit('combat:damage', { targetId: fx.state.playerId, hullDamage: 1 });
+    fx.step(60);
+    assert.equal(panel.querySelector('.sf-target__dist').textContent, '', 'no metres on the target card in a fight');
+    fx.step(600);
+    assert.equal(panel.querySelector('.sf-target__dist').textContent, '135 m', 'calm restores the card distance');
+
     buoy.data.worldSiteTargetable = false;
     fx.step(60);
     assert.equal(panel.style.display, 'none', 'unrelated neutral payloads keep the quiet route policy');

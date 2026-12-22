@@ -8,7 +8,6 @@ import {
 } from '../core/entityIndexRead.js';
 export { solveLeadAngle } from '../combat/leadAngle.js';
 import { addEnvironmentHeat } from './environmentMaterials.js';
-import { CRYO_QUENCH, environmentMaterialOf, stampEnvironmentMaterial } from '../data/environmentMaterials.js';
 import { steerAfterBounce } from '../combat/surfaceReflection.js';
 import {
   applyReflectedVelocity,
@@ -25,7 +24,7 @@ import {
 // projectile:hit/combat:damage are owned by physics + combat.
 import { WEAPONS, isDirectedUtility, usesOrdnance } from '../data/weapons.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { DEFAULT_COMBAT_PROFILE_BY_TYPE, FEATHER_BAND } from '../data/combatDefs.js';
+import { DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../data/combatDefs.js';
 import { swarmChainFireRateScale, swarmChainDamageScale, swarmRunOwnsLegendary } from './swarmChain.js';
 import {
   swarmModFireRateScale, swarmWeaponDamageScale,
@@ -228,13 +227,11 @@ const CLOAK_LOCK_DROP_S = 0.9;           // held lock on a dark target bleeds ou
 const CLOAK_SEEKER_DROP_S = 1.1;         // homing turn authority bleeds over this window
 const CLOAK_SEEKER_RESIDUAL = 0.25;      // fraction of authored turnRate left on the stale fix
 
-// Forced heat vent (Micro-Loops — "a red-bar gauge that forces a 2-second vent when it pegs").
-// When the player's guns peg heatMax they lock out for WEAPON_VENT_S seconds while heat is dumped,
-// turning sustained fire into a vent-and-resume rhythm. In a live browser, NPC mounts obey the same
-// lockout for combat fairness; only the local player emits HUD/audio receipts. The headless 47-A
-// replay remains unchanged behind the established browser-session guard.
-// Player-facing weapon recharge pacing — cap/heat recover ~15% faster than the baseline authored
-// rates so burst-and-recharge stays tactical without long dead-air waits.
+// Forced heat vent — an enemy rule only. When any NPC mount pegs heatMax, every mount on that
+// hull locks out for WEAPON_VENT_S seconds while heat is dumped (the vent-and-resume rhythm a
+// pilot reads on an enemy gunner). Player guns carry no heat at all (owner ruling R5): they fire
+// at the fitted rate for as long as the trigger is held.
+// Enemy recharge pacing — heat recovers ~15% faster than the baseline authored rates.
 const WEAPON_RECHARGE_MULT = 1.15;
 
 /** Combat heatDissipation (overheat status is 0.35). A missing multiplier stays full rate. */
@@ -247,12 +244,9 @@ function weaponHeatDissipScale(state, entity) {
 }
 const WEAPON_VENT_S = 2 / WEAPON_RECHARGE_MULT;
 const WEAPON_VENT_DUMP = 1.6 * WEAPON_RECHARGE_MULT;
-// Wave B (fh2-refvid-01): player heat is deleted — no accumulation, vent or feathering for
-// the player's guns (owner ruling: heat "always manifests itself as the gun quitting when
-// it most pisses me off"). NPC mounts keep the ship-wide vent above. The two exports stay
-// for existing importers/tests; nothing in the live path reads them for the player.
+// Retired player lockout length. Nothing in the game reads it; the offline gun-curve bench still
+// imports it to model the old heat rhythm.
 export const PLAYER_GUN_LOCK_S = 1.2;
-export { FEATHER_BAND };
 
 function isMountLocked(w, now) {
   return !!w && now < (w._lockUntil || 0);
@@ -273,71 +267,6 @@ function lockAllMounts(ws, until) {
   }
 }
 
-// RW-04 slag quench (build_map §30.1): while a Frame Coupler line holds onto cryo ice, the
-// rock is a heat sink. Every mount sheds at the authored rate, the rock's cold reserve pays
-// for it, and the heat lands on the rock through the ordinary environment material owner —
-// so a drained rock warms to its fracture heat and cracks apart like any other body. The
-// same coupling to ordinary rock does nothing; there is no quench without the cold.
-const CRYO_QUENCH_EMIT_TICKS = 10;
-const cryoQuenchLastEmit = new WeakMap();
-
-export function applyCryoQuench(state, entity, dt, hooks = {}) {
-  if (!(dt > 0) || !state || entity?.type !== 'ship' || entity.alive === false) return false;
-  const rock = cryoQuenchRockFor(state, entity);
-  if (!rock) return false;
-  const data = rock.data;
-  if (!(data.cryoReserve > 0)) return false; // spent ice is just rock
-  const ws = entity.data && entity.data.weapons;
-  if (!ws || !ws.length) return false;
-  let shed = 0;
-  for (const w of ws) {
-    if (!(w._heat > 0)) continue;
-    const take = Math.min(w._heat, CRYO_QUENCH.heatPerSecPerMount * dt);
-    w._heat -= take;
-    shed += take;
-  }
-  if (shed <= 0) return false;
-  data.cryoReserve = Math.max(0, data.cryoReserve - shed * CRYO_QUENCH.reservePerHeat);
-  addEnvironmentHeat(state, rock, shed * CRYO_QUENCH.rockHeatPerHeat, {
-    kind: 'cryo_quench', actorId: entity.id, weaponOwner: entity.id,
-  });
-  const tick = state.tick | 0;
-  if (tick - (cryoQuenchLastEmit.get(entity) ?? -Infinity) >= CRYO_QUENCH_EMIT_TICKS) {
-    cryoQuenchLastEmit.set(entity, tick);
-    // The plume reads through the ordinary thermal-field grammar — the same cold well the
-    // kilnback's coolant casks paint, at the rock, while the quench holds.
-    hooks.fields?.registerThermal?.({
-      id: `cryo_quench:${rock.id}`,
-      kind: 'well',
-      center: { x: rock.pos.x, z: rock.pos.z },
-      radius: 90,
-      durationS: 2,
-      thermal: { family: 'cryo_quench', kind: 'coolant', sourceKey: `cryo_quench:${rock.id}` },
-    });
-    hooks.emit?.('weapons:cryoQuench', {
-      actorId: entity.id, rockId: rock.id, shed, reserve: data.cryoReserve, tick,
-    });
-  }
-  return true;
-}
-
-function cryoQuenchRockFor(state, hull) {
-  const map = state.combat && state.combat.attachments && state.combat.attachments.byId;
-  if (!map) return null;
-  for (const attachment of Object.values(map)) {
-    if (attachment.state !== 'active' || attachment.defId !== 'tether_standard') continue;
-    if (attachment.tetherPolicy?.headId !== 'frame_coupler') continue;
-    const rockId = attachment.ownerId === hull.id ? attachment.targetId
-      : attachment.targetId === hull.id ? attachment.ownerId : null;
-    if (rockId == null) continue;
-    const rock = state.entities && state.entities.get ? state.entities.get(rockId) : null;
-    if (!rock || rock.alive === false || rock.type !== 'asteroid') continue;
-    if (environmentMaterialOf(rock) !== 'cryo') continue;
-    stampEnvironmentMaterial(rock, 'cryo');
-    return rock;
-  }
-  return null;
-}
 
 // SF-2b #6: a continuous beam pays the target's flat armor once per BEAM_ARMOR_PACKET_S, not once
 // per tick. The damage router deducts armorFlat once per packet and a beam emits one packet per
@@ -696,10 +625,10 @@ function gunnerSpreadDeg(e, def, isPlayer, state, target = null) {
   return speed > cruise * 0.2 ? 0 : authored;
 }
 
-// gunner_drum's old heat-bar stamp is deleted with player heat (Wave B): the node now
-// adds one extra central projectile every fifth shot (see _emitProjectileVolley). Mounts built
-// by older saves may still carry `_drumApplied`/`heatMax` stamps — harmless now: player
-// fire no longer reads heatMax, and the save:loaded / _tickVent clears reset heat state.
+// gunner_drum's old heat-bar stamp is deleted with player heat: the node now adds one extra
+// central projectile every fifth shot (see _emitProjectileVolley). A mount restored from an older
+// save may still carry a `_drumApplied` stamp with an inflated `heatMax`; the save:loaded
+// handler (_clearPlayerHeatLockout) puts heatMax back to the definition and drops the stamp.
 
 // ── combat:fire pooled receipts ───────────────────────────────────────────────
 // Every combat:fire listener consumes the receipt synchronously inside the emit.
@@ -1164,36 +1093,8 @@ export const weapons = {
   },
 
   // --- per-instance timers (cooldown, heat dissipation, lock decay) ---
-  _quenchHooks() {
-    // Cached scratch: applyCryoQuench only ever calls hooks.fields/hooks.emit
-    // synchronously, so the same record serves every ship and every tick — no
-    // per-call {fields, emit}+closure allocation. `fields` still re-resolves each
-    // call (a late-registered fields system binds exactly like before), and the
-    // emit arrow reads this.bus live at dispatch time.
-    const hooks = this._quenchHooksScratch || (this._quenchHooksScratch = {
-      fields: null,
-      emit: (type, payload) => this.bus.emit(type, payload),
-    });
-    const fields = this.ctx && this.ctx.registry && this.ctx.registry.get('fields');
-    hooks.fields = fields && typeof fields.registerThermal === 'function' ? fields : null;
-    return hooks;
-  },
-
   _tickWeapons(dt, state) {
     const ships = (state.entityIndex && (state.entityIndex.weaponShips || state.entityIndex.ships)) || state.entityList;
-    const quenchHooks = this._quenchHooks();
-    // Pre-scan active attachments once per tick instead of Object.values() per ship inside applyCryoQuench.
-    let hasFrameCoupler = false;
-    const attById = state.combat && state.combat.attachments && state.combat.attachments.byId;
-    if (attById) {
-      for (const key in attById) {
-        const a = attById[key];
-        if (a && a.state === 'active' && a.defId === 'tether_standard' && a.tetherPolicy?.headId === 'frame_coupler') {
-          hasFrameCoupler = true;
-          break;
-        }
-      }
-    }
     const playerId = state.playerId;
     for (let si = 0; si < ships.length; si++) {
       const e = ships[si];
@@ -1225,7 +1126,6 @@ export const weapons = {
             this._stepTurretBearing(e, w, def, idleAim, dt);
           }
         }
-        if (!isPlayer && hasFrameCoupler) applyCryoQuench(state, e, dt, quenchHooks);
         // Forced-vent lockout — see WEAPON_VENT_S / PLAYER_GUN_LOCK_S. Runs after the normal
         // cooldown so a freshly-pegged gun trips the vent this tick.
         this._tickVent(e, dt, state);

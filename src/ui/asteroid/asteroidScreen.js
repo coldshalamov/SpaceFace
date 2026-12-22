@@ -297,7 +297,7 @@ export function transferRefusalText(res) {
  */
 export function siteDrawerModel({
   siteSys = null, siteId = null, drillActive = false, now = 0, cargoItems = null,
-  bus = null,
+  bus = null, state = siteSys?.state,
 } = {}) {
   const site = siteSys && siteId && typeof siteSys.getSite === 'function' ? siteSys.getSite(siteId) : null;
   const projection = site && typeof siteSys.projection === 'function' ? siteSys.projection(siteId) : null;
@@ -572,10 +572,14 @@ export function siteDrawerModel({
       },
       blueprint: {
         owner: 'applySiteBlueprint',
-        options: ASTEROID_BLUEPRINTS.map((bp) => ({
-          id: bp.id,
-          name: `${sentenceCase(bp.name)} (T${bp.tier})`,
-        })),
+        options: ASTEROID_BLUEPRINTS.map((bp) => {
+          const name = `${sentenceCase(bp.name)} (T${bp.tier})`;
+          for (const { machineId } of bp.cells) {
+            const lock = machineId && builderMachineLock(state, machineId);
+            if (lock) return { id: bp.id, name: `${name} · Needs ${lock.name}`, disabled: true };
+          }
+          return { id: bp.id, name };
+        }),
         disabled: !site,
         reason: site ? null : NO_SITE_REASON,
         apply: (blueprintId, rotation = 0) => call(
@@ -614,7 +618,7 @@ export function siteDrawerModel({
         targets: [{ id: 'auto', name: 'Auto (nearest wild rock)' },
           ...robotTargets.map((t) => ({ id: t.id, name: robotTargetName(t) }))],
         disabled: !site || !robots.length,
-        reason: !site ? NO_SITE_REASON : (robots.length ? null : 'No excavation robot aloft yet — build a Robot Factory and feed it parts.'),
+        reason: !site ? NO_SITE_REASON : (robots.length ? null : 'No excavation robot aloft yet — build a Robot Bay and feed it parts.'),
         apply: (robotId, targetRef) => {
           const target = targetRef === 'auto' || targetRef == null ? null : targetRef;
           if (bus && typeof bus.emit === 'function') {
@@ -1199,7 +1203,12 @@ export const asteroidScreen = {
 
     const palette = createBuildPalette(stage, {
       onPlan: () => controller.cancel(),
-      getPlanContext: () => ({ machines: site()?.machines || [], cargo: state.player?.cargo?.items || {} }),
+      getPlanContext: () => ({
+        machines: site()?.machines || [],
+        cargo: state.player?.cargo?.items || {},
+        installedEverywhere: new Set((state.sites?.order || []).flatMap((id) => (state.sites.byId?.[id]?.machines || []).map((m) => m.defId))),
+        claimsInSector: (state.sites?.order || []).filter((id) => state.sites.byId?.[id]?.anchored && state.sites.byId[id].sectorId === site()?.sectorId).length,
+      }),
       onSelect(item) {
         disarmReturn();
         if (guidedRun && item?.id !== guidedRun.kind) guidedRun = null;
@@ -1229,7 +1238,7 @@ export const asteroidScreen = {
     stakeBtn.type = 'button';
     stakeBtn.className = 'aw-stake-key';
     stakeBtn.textContent = 'Stake claim';
-    stakeBtn.setAttribute('aria-label', 'Stake claim: open build mode to place the Line Core');
+    stakeBtn.setAttribute('aria-label', 'Stake claim: open build mode to place the Claim Spike');
     emptyLayer.append(emptyRock, stakeBtn);
     stage.appendChild(emptyLayer);
 
@@ -1278,7 +1287,7 @@ export const asteroidScreen = {
 
     stakeBtn.addEventListener('click', () => {
       if (controller.state.mode !== MODES.BUILD) controller.setMode(MODES.BUILD);
-      announce('Build mode. Place the Massline Core to stake this rock.');
+      announce('Build mode. Place the Claim Spike to stake this rock.');
       canvas.focus({ preventScroll: true });
     });
 
@@ -2273,7 +2282,7 @@ export const asteroidScreen = {
     // a select whose options are rebuilt under a 0.5s refresh would drop the player's pick (and
     // their focus) every half second.
     function syncSelect(sel, rows) {
-      const sig = rows.map((r) => r.id).join(',');
+      const sig = rows.map((r) => r.disabled ? `disabled:${r.id}` : r.id).join(',');
       if (sel.dataset.sig !== sig) {
         const keep = sel.value;
         sel.dataset.sig = sig;
@@ -2282,10 +2291,11 @@ export const asteroidScreen = {
           const opt = document.createElement('option');
           opt.value = row.id;
           opt.textContent = row.name;
+          opt.disabled = !!row.disabled;
           sel.appendChild(opt);
         }
-        if (rows.some((r) => r.id === keep)) sel.value = keep;
-        else if (rows.length) sel.value = rows[0].id;
+        if (rows.some((r) => r.id === keep && !r.disabled)) sel.value = keep;
+        else sel.value = rows.find((r) => !r.disabled)?.id ?? '';
       } else {
         for (const opt of sel.options) {
           const row = rows.find((r) => r.id === opt.value);
@@ -2489,6 +2499,7 @@ export const asteroidScreen = {
       if (!siteUi.built) buildSitePanel();
       const model = siteDrawerModel({
         siteSys,
+        state,
         siteId: currentSiteId,
         drillActive: !!(state.drill && state.drill.active),
         now: state.simTime,

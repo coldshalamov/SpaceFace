@@ -11,7 +11,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createAlerts } from '../src/ui/alerts.js';
 import { alertVoiceChannel, resolveVoiceSeat, VOICE_SEAT_ORDER } from '../src/ui/hudAttention.js';
 import { splitTrackerActionKey } from '../src/ui/hud.js';
-import { classSaysThreatTier } from '../src/ui/targetPanel.js';
 import { createThreatHalo } from '../src/ui/threatHalo.js';
 import { createToasts } from '../src/ui/toasts.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
@@ -183,15 +182,6 @@ test('tracker key caps are real keys, not progress or prose, demo review 2026-11
   assert.deepEqual(splitTrackerActionKey('Open the bay (Space)'), { text: 'Open the bay', key: 'Space' });
   assert.deepEqual(splitTrackerActionKey('Fire (LMB)'), { text: 'Fire', key: 'LMB' });
   assert.deepEqual(splitTrackerActionKey('Hold (F12)'), { text: 'Hold', key: 'F12' });
-});
-
-test('a generic ship class names its tier once without suppressing other threat readings', () => {
-  assert.equal(classSaysThreatTier('Light ship', 'LIGHT'), true);
-  assert.equal(classSaysThreatTier('Light ship', 'HEAVY'), false);
-  assert.equal(classSaysThreatTier('Heavy Hauler', 'HEAVY'), false);
-  assert.equal(classSaysThreatTier('LIGHT', 'LIGHT'), true);
-  assert.equal(classSaysThreatTier(' light ', 'LIGHT'), true);
-  assert.equal(classSaysThreatTier('Fighter', 'LIGHT'), false);
 });
 
 test('the yield sheet never hides a lamp, demo review 2026-11-23', () => {

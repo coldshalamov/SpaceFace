@@ -1,5 +1,5 @@
 {
-  "saveVersion": 33,
+  "saveVersion": 36,
   "sectionVersions": {
     "aceMemory": 1,
     "aftermathWrecks": 1,
@@ -71,6 +71,9 @@
     "orbitalGalleryLedger": 1,
     "palletJack": 1,
     "physics": 1,
+    "pirateDisengage": 1,
+    "pirateParley": 1,
+    "pirateRumor": 1,
     "player": 1,
     "provenance": 1,
     "ravel": 1,
@@ -485,6 +488,24 @@
     ],
     "physics": [
       "physics: null"
+    ],
+    "pirateDisengage": [
+      "pirateDisengage.baselines: object",
+      "pirateDisengage.squads: object",
+      "pirateDisengage: object"
+    ],
+    "pirateParley": [
+      "pirateParley.crews: object",
+      "pirateParley.squads: object",
+      "pirateParley: object"
+    ],
+    "pirateRumor": [
+      "pirateRumor.counterIntelProfileZones: object",
+      "pirateRumor.counterIntelReceipts: array",
+      "pirateRumor.lastRouteFeedbackPlanKey: null",
+      "pirateRumor.schemaVersion: number",
+      "pirateRumor.zones: object",
+      "pirateRumor: object"
     ],
     "player": [
       "player.activeShipIndex: number",

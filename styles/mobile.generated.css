@@ -47,14 +47,14 @@
 /* the word sits in the ring's wide band, not its narrow foot: 10px up it crossed the ring line. Condensed 14px keeps the
    phone type rule inside the ring */
 #sf-touch-overlay .mf-pause-word { position:relative; z-index:2; font:700 14px/1 var(--mf-face); font-stretch:80%; letter-spacing:.02em; text-transform:uppercase; color:rgb(var(--mf-bone) / .92); margin-bottom:13px; pointer-events:none; }
-/* ---- the powers arc: five verbs above the Line, More at its shoulder ---- */
+/* ---- the powers arc: six verbs above the Line, More at its shoulder ---- */
 #sf-touch-overlay .mf-arc { position:absolute; z-index:6; right:calc(60px + var(--sf-safe-right,0px)); bottom:calc(222px + var(--sf-safe-bottom,0px)); display:flex; align-items:flex-start; gap:calc(12px * var(--mf-scale)); pointer-events:none; }
 #sf-touch-overlay .mf-power { pointer-events:auto; touch-action:manipulation; position:relative; flex:none; box-sizing:border-box; width:calc(56px * var(--mf-scale)); height:calc(56px * var(--mf-scale)); min-width:44px; min-height:44px; display:grid; place-content:center; justify-items:center; gap:1px; padding:2px 2px; border:1px solid rgb(var(--mf-bone) / .34); border-radius:50%; background:color-mix(in srgb, var(--mf-void) 64%, transparent); color:rgb(var(--mf-bone)); }
 #sf-touch-overlay .mf-power:nth-child(1) { transform:translateY(calc(22px * var(--mf-scale))); }
 #sf-touch-overlay .mf-power:nth-child(2) { transform:translateY(calc(8px * var(--mf-scale))); }
-#sf-touch-overlay .mf-power:nth-child(3) { transform:none; }
-#sf-touch-overlay .mf-power:nth-child(4) { transform:translateY(calc(8px * var(--mf-scale))); }
-#sf-touch-overlay .mf-power:nth-child(5) { transform:translateY(calc(22px * var(--mf-scale))); }
+#sf-touch-overlay .mf-power:nth-child(3), #sf-touch-overlay .mf-power:nth-child(4) { transform:none; }
+#sf-touch-overlay .mf-power:nth-child(5) { transform:translateY(calc(8px * var(--mf-scale))); }
+#sf-touch-overlay .mf-power:nth-child(6) { transform:translateY(calc(22px * var(--mf-scale))); }
 #sf-touch-overlay .mf-power svg { width:calc(16px * var(--mf-scale)); height:calc(16px * var(--mf-scale)); fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 /* a power's word must sit inside its round key and keep the phone's 14px type rule: on a 46px ring a 14px SHOVE (49px)
    crossed the ring line. Condensed 14px caps (SHOVE 41px) over a 16px glyph fit the ring's wide band, down to the
@@ -536,13 +536,6 @@ html:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body #hud#hud .sf-mt-de
  /* the right dock stacks law/intercept and contact cards up from the bottom-right corner, which is the key cluster's:
     on a phone it hangs from under the pause key instead; the radar's accessibility canvas must not eat a thumb */
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-radar-semantic-canvas { pointer-events:none!important; }
- /* the Massline cadence card is a 330px instrument in the mid-left column, where a thumb lives: on a phone it keeps its
-    status line and window bar, drops the stat row and hint, and sits under the pause key */
- :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .ml2-cadence-slot { position:fixed!important; right:auto!important; left:calc(14px + var(--sf-safe-left,0px))!important; top:calc(272px + var(--sf-safe-top,0px))!important; bottom:auto!important; width:min(230px,56vw)!important; }
- :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-cadence="1"] .sf-leftcontext { opacity:0!important; pointer-events:none!important; }
- :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .ml-cadence { width:100%!important; padding:9px 12px 8px!important; }
- :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .ml-cadence :is(.ml-cadence__stats,.ml-cadence__hint) { display:none!important; }
- :root[data-sf-mobile-wheel="1"] .ml2-cadence-slot { opacity:0!important; }
  /* Placement is owned by mobileFlightLayouts. Information keeps its full polite announcement;
     only a receipt's explicit action captures touch, never its text or its empty lane. */
  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #toasts .sf-toast--info { box-sizing:border-box; width:100%; max-width:100%; min-width:0; }
@@ -599,17 +592,6 @@ html:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body #hud#hud .sf-mt-de
  --sf-mobile-edge: max(90px, calc(20px + var(--mf-cluster-w,160px) * .266));
 }
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-touch-overlay .mf-status { width:auto; }
-/* The Massline cadence card replaces the mission context while it shows (the context fades out under it),
-   so it takes the context lane's seat and width in every orientation instead of the old 272px column. */
-:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .ml2-cadence-slot { top:calc(132px + var(--sf-safe-top,0px))!important; width:140px!important; }
-:root[data-sf-mobile="1"][data-sf-mobile-lefty="1"][data-sf-mobile-flight="1"] .ml2-cadence-slot { left:auto!important; right:calc(14px + var(--sf-safe-right,0px))!important; }
-@media (max-height:500px) and (orientation:landscape) {
- :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .ml2-cadence-slot { top:calc(158px + var(--sf-safe-top,0px))!important; width:min(280px,calc(50vw - 40px))!important; }
- :root[data-sf-mobile="1"][data-sf-mobile-lefty="1"][data-sf-mobile-flight="1"] .ml2-cadence-slot { left:calc(80px + var(--sf-safe-left,0px))!important; right:auto!important; width:min(280px,calc(50vw - 120px))!important; }
-}
-@media (max-width:374px) and (orientation:portrait) {
- :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .ml2-cadence-slot { top:calc(188px + var(--sf-safe-top,0px))!important; width:calc(100vw - 28px - var(--sf-mobile-edge))!important; }
-}
 /* Opacity alone leaves invisible controls intercepting flight/wheel taps. */
 :root[data-sf-mobile-wheel="1"] :is(#alerts,#hud > .sf-leftcontext,#sf-ml2,#toasts) { visibility:hidden!important; pointer-events:none!important; }
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-wheel="1"] #toasts .sf-toast__action { pointer-events:none!important; }

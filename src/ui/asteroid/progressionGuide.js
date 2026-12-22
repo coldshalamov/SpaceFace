@@ -5,7 +5,7 @@ import { SITE_BALANCE, SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID } from '../../data/
 import { machineCapability } from '../../systems/siteProduction.js';
 import { commodityDisplayName } from '../commodityNames.js';
 
-/** Find a walkable starter seat. The first extractor shares power and storage with the Core. */
+/** Find a walkable starter seat. The first Drill shares power and storage with the Claim Spike. */
 export function findStarterBay({ drill, site, defId, canInstall }) {
   const core = site?.machines?.find(m => m.defId === 'sm_massline_core');
   const extractor = defId === 'sm_extractor';
@@ -38,6 +38,12 @@ export function miningNextStep({ drill, site, projection, cargo = {}, build = fa
   const step = (id, title, detail, action = null, label = null, selection = null) =>
     ({ id, title, detail: build && action === 'build'
       ? `${detail} Click or Enter places. B returns to driving.` : detail, action, label, selection });
+  const defName = (defId) => SITE_MACHINE_BY_ID.get(defId)?.name || 'machine';
+  const spikeName = defName('sm_massline_core');
+  const drillMachineName = defName('sm_extractor');
+  const smelterName = defName('sm_refinery');
+  const pressName = defName('sm_fabricator');
+  const cargoPortName = defName('sm_cargo_port');
   const machines = projection?.machines || site?.machines || [];
   const core = machines.find(m => m.defId === 'sm_massline_core');
   const kit = !core && planSiteVisit('first_claim', { cargo: cargo.items || {}, machines });
@@ -65,17 +71,17 @@ export function miningNextStep({ drill, site, projection, cargo = {}, build = fa
       'plan', 'First claim plan', 'first_claim');
     return step('core', 'Stake a reachable bay',
       'Choose a side bay beside the rover. Leave a clear tunnel back to the shaft.',
-      'build', 'Find Core bay', 'sm_massline_core');
+      'build', `Find ${spikeName} bay`, 'sm_massline_core');
   }
   const extractor = machines.find(m => m.defId === 'sm_extractor');
   if (!extractor && (extractorMissing == null
     ? !planSiteVisit('first_claim', { cargo: cargo.items || {}, machines }).ready
-    : Object.keys(extractorMissing).length > 0)) return step('extractor-kit', 'Bring the extractor parts',
-    'Your Core is saved on this claim. The first-claim plan now lists only the parts still needed for its extractor.',
+    : Object.keys(extractorMissing).length > 0)) return step('extractor-kit', `Bring the ${drillMachineName} parts`,
+    `Your ${spikeName} is saved on this claim. The first-claim plan now lists only the parts still needed for its ${drillMachineName}.`,
     'plan', 'Remaining shopping list', 'first_claim');
-  if (!extractor) return step('extractor', 'Give the Core a producer',
-    'Find a bay that touches the Core and intact rock. The extractor shares power and storage with the Core.',
-    'build', 'Find extractor bay', 'sm_extractor');
+  if (!extractor) return step('extractor', `Give the ${spikeName} a producer`,
+    `Find a bay that touches the ${spikeName} and intact rock. The ${drillMachineName} shares power and storage with the ${spikeName}.`,
+    'build', `Find ${drillMachineName} bay`, 'sm_extractor');
   const producers = machines.filter(m => m.defId !== 'sm_massline_core');
   const hasFault = state => producers.some(m => m.status?.state === state);
   const name = m => SITE_MACHINE_BY_ID.get(m.defId)?.short || 'machine';
@@ -100,7 +106,7 @@ export function miningNextStep({ drill, site, projection, cargo = {}, build = fa
   }
   if (hasFault('no-geology')) return step('geology', 'Keep a working face',
     'This machine lost its deposit. Dismantle and move it beside intact rock; mining the face removes its supply.', 'build', 'Dismantle', 'remove');
-  const dark = producers.find(m => m.capability?.powerDraw > 0 && m.powerRatio === 0);
+  const dark = producers.find(m => m.capability?.powerDraw > 0 && m.powerRatio === 0 && m.status?.state !== 'raided');
   if (dark) {
     const sources = (projection?.power || []).filter(net => net.gen > net.draw).map(net => net.key);
     if (sources.length) return route('power', `Power the ${name(dark).toLowerCase()}`,
@@ -110,7 +116,7 @@ export function miningNextStep({ drill, site, projection, cargo = {}, build = fa
       'plan', 'Plan gas power', 'refining');
   }
   if (hasFault('no-network')) return step('lane', 'Join the material network',
-    'Paint Material Lane from the Core to the machine. Adjacent machines connect directly; tunnels stay walkable.', 'build', 'Route materials', 'lane');
+    `Paint Material Lane from the ${spikeName} to the machine. Adjacent machines connect directly; tunnels stay walkable.`, 'build', 'Route materials', 'lane');
   const lanes = projection?.lanes || [];
   if (firstDelivery && fleet.podsReady > 0 && port.powerRatio > 0 && port.laneKey != null) {
     const shipsFrom = lane => Object.entries(lane.store || {}).some(([id, qty]) => (
@@ -140,8 +146,8 @@ export function miningNextStep({ drill, site, projection, cargo = {}, build = fa
       .filter(mode => mode !== hungry.mode).map(mode => SITE_RECIPE_BY_ID.get(mode))
       .find(recipe => Object.entries(recipe.inputs).every(([inputId, qty]) => (local?.store?.[inputId] || 0) >= qty));
     if (alternative) return step('recipe', 'Refine what this lane holds',
-      `The refinery can run ${alternative.name} with its current stock. You can also bring in ${good.toLowerCase()}.`,
-      'site', 'Choose refinery recipe', { section: 'modes', machineId: hungry.id });
+      `The ${smelterName} can run ${alternative.name} with its current stock. You can also bring in ${good.toLowerCase()}.`,
+      'site', `Choose ${smelterName} recipe`, { section: 'modes', machineId: hungry.id });
     const suppliers = new Set(producers.filter(m => m.powerRatio > 0 && (m.capability?.outputsPerMin?.[id] > 0
       || m.status?.ratePerMin?.[id] > 0))
       .map(m => m.laneKey));
@@ -157,22 +163,22 @@ export function miningNextStep({ drill, site, projection, cargo = {}, build = fa
     'Take stored goods into your hold. Powered Cargo Ports add lane capacity; couriers need pods and goods set to Ship.', 'site', 'Collect output');
   if (firstDelivery && fleet.podsReady <= 0) {
     if (!fabricator) return bay('pods', 'Build a replacement courier',
-      'Add a fabricator that can use the lane’s electronics, refined metal and silica.',
-      'Find fabricator bay', 'sm_fabricator', 'courier');
+      `Add a ${pressName} that can use the lane’s electronics, refined metal and silica.`,
+      `Find ${pressName} bay`, 'sm_fabricator', 'courier');
     return step('pods', 'Build a replacement courier',
-      'Set the fabricator to Assemble courier pod and choose a pod target above zero. Keep its feedstocks on Hold.',
+      `Set the ${pressName} to Assemble courier pod and choose a pod target above zero. Keep its feedstocks on Hold.`,
       'site', 'Open machine modes', { section: 'modes', machineId: fabricator.id });
   }
   const refining = machines.some(m => m.defId === 'sm_refinery');
   if (!refining) return bay('refine', 'Turn ore into building materials',
-    'Keep the extractor’s rock faces intact. Collect surplus in Site or keep it on the lane to smelt and fuse.',
-    'Find refinery bay', 'sm_refinery', 'refining');
+    `Keep the ${drillMachineName}’s rock faces intact. Collect surplus in Site or keep it on the lane to smelt and fuse.`,
+    `Find ${smelterName} bay`, 'sm_refinery', 'refining');
   if (!port) return bay('cargo-port', 'Send your first shipment',
-    'Install a cargo port on a powered production lane. It starts with a pod ready to load.',
-    'Find cargo port bay', 'sm_cargo_port', 'courier');
+    `Install a ${cargoPortName} on a powered production lane. It starts with a pod ready to load.`,
+    `Find ${cargoPortName} bay`, 'sm_cargo_port', 'courier');
   if (!fabricator) return bay('fabricate', 'Add your first production chain',
-    'Feed refined metal and purified silica into electronics. A fabricator can also replenish courier pods.',
-    'Find fabricator bay', 'sm_fabricator', 'courier');
+    `Feed refined metal and purified silica into electronics. A ${pressName} can also replenish courier pods.`,
+    `Find ${pressName} bay`, 'sm_fabricator', 'courier');
   return step('expand', 'Build the next link',
     'Make circuitry and fuel cells, then controllers for more machines. Import ores this asteroid lacks.', 'plan', 'Plan construction supplies', 'construction');
 }

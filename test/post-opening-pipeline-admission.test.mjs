@@ -7,12 +7,11 @@ import * as THREE from 'three';
 import {
   bindEnvironmentToStandardMaterials,
   collectFirstFlightEffectRoots,
-  collectFirstFlightLayerDrawables,
 } from '../src/render/residencyManager.js';
 import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { isEntityRenderRelevant } from '../src/render/renderer.js';
 import { isInitialAuthoredCompositionEntity } from '../src/render/partsLibrary.js';
-import { resolveTouchDrawableSession } from '../src/render/runtime/openingAdmissionPlanning.js';
+import { openingAdmissionSubjects, resolveTouchDrawableSession } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { cookLiveSceneGpu } from '../src/render/liveSceneCook.js';
 import { touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 import { waitForOpeningGpuResources } from '../src/render/pipelineReadiness.js';
@@ -148,28 +147,17 @@ test('first-flight effect roots are the live plume, plasma, combat pools, and 47
   ]);
 });
 
-test('first-flight layer drawables include count-0 and drawRange-0 meshes', () => {
-  const hiddenStrip = {
-    name: 'snake',
-    isMesh: true,
-    geometry: { drawRange: { start: 0, count: 0 } },
-  };
-  const emptyPlume = {
-    name: 'plume-layer:core',
-    isInstancedMesh: true,
-    count: 0,
-    geometry: { uuid: 'high' },
-  };
-  const root = {
-    name: 'sf-liquid-plasma-root',
-    traverse(fn) {
-      fn(this);
-      fn(hiddenStrip);
-      fn(emptyPlume);
-    },
-  };
+test('opening admission keeps count-0 and drawRange-0 pooled meshes', () => {
+  const scene = new THREE.Scene();
+  const hiddenStrip = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  hiddenStrip.name = 'snake';
+  hiddenStrip.geometry.drawRange.count = 0;
+  const emptyPlume = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 1);
+  emptyPlume.name = 'plume-layer:core';
+  emptyPlume.count = 0;
+  scene.add(hiddenStrip, emptyPlume);
   assert.deepEqual(
-    collectFirstFlightLayerDrawables([root]).map((object) => object.name),
+    openingAdmissionSubjects([], [hiddenStrip, emptyPlume], scene).map((object) => object.name),
     ['snake', 'plume-layer:core'],
   );
 });
@@ -341,9 +329,7 @@ test('one live cook owns the load table and late attachments join their publishe
   assert.match(renderer, /first-flight-cook/);
   assert.match(cook, /prepareStartupGpuResidency/);
   assert.match(renderer, /SF_OpeningShadowPipelineAdmission/);
-  assert.match(renderer, /collectFirstFlightLayerDrawables/);
   assert.match(cook, /collectVfxGpuResidencyRoots/);
-  assert.match(cook, /collectFirstFlightLayerDrawables/);
   assert.match(cook, /includeEmpty: true/);
   assert.match(cook, /restLiveFlightEffectsAfterCook/);
   // The GPU-residency stamp lives on the residency owner now, not the deleted bloom route.

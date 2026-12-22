@@ -116,6 +116,7 @@ const {
   TITLE_MUSIC_SCALE,
   TITLE_MUSIC_SCREENS,
 } = await import('../src/audio/audioSystem.js');
+const { MIX_BUS_LEVELS } = await import('../src/audio/outputMix.js');
 const { createBus } = await import('../src/core/eventBus.js');
 const { materialHardness } = await import('../src/systems/drill.js');
 
@@ -306,6 +307,7 @@ section('§2 live graph: every pausing screen except the title matches a plain p
   for (const id of PAUSING_SCREENS) {
     if (id === MINE_SCREEN_ID) continue;
     if (TITLE_MUSIC_SCREENS.has(id)) continue; // WEB-FIRST-RUN-1: front of house has a voice
+    if (id === 'crucibleResults') continue; // Run Over keeps the score under the card (below)
     const h = boot([id]);
     h.bus.emit('sim:pause', {});
     advance(h, 1.2);
@@ -322,9 +324,14 @@ section('§2 live graph: every pausing screen except the title matches a plain p
   advance(title, 1.2);
   const titleSnap = busSnapshot(title.rt);
   assert.ok(titleSnap.music > 0, `the title must start the calm stem on the first gesture, got ${titleSnap.music}`);
-  assert.ok(titleSnap.music < 0.01, `the title stem stays a bed, got ${titleSnap.music}`);
+  assert.ok(titleSnap.music < MIX_BUS_LEVELS.music, `the title stem stays under the flight score, got ${titleSnap.music}`);
   assert.equal(title.rt._mineBed, null, 'the title never builds a mine bed');
   assert.equal(title.rt._mineGrind, null, 'the title never builds a mine grind');
+
+  const runOver = boot(['crucibleResults']);
+  runOver.bus.emit('sim:pause', {});
+  advance(runOver, 1.2);
+  assert.ok(busSnapshot(runOver.rt).music > 0, 'Run Over keeps the score');
 });
 
 section('§2 live graph: screen `drill` gets an audible bed while the sim is paused', () => {
@@ -617,7 +624,7 @@ section('§7 priority order is hazard > payoff > machine state > ambience', () =
   // the hazards are the loudest thing in the room, ambience the quietest
   assert.ok(MINE_CUES.gasBreach.peak > MINE_CUES.oreTick.peak);
   assert.ok(MINE_CUES.oreTick.peak > MINE_CUES.assayPing.peak);
-  // nothing clips: every cue peak leaves headroom, and they ride the ambient bus (x0.063)
+  // nothing clips: every cue peak leaves headroom, and they ride the ambient bus
   for (const [key, spec] of Object.entries(MINE_CUES)) {
     assert.ok(spec.peak > 0 && spec.peak <= 0.75, `cue "${key}" peak ${spec.peak} is out of the sane window`);
   }
@@ -629,11 +636,11 @@ section('§7 priority order is hazard > payoff > machine state > ambience', () =
 // that already ship on the same bus: the station hum (a bed) and a mining one-shot (a foreground
 // cue). This is what "levels sane against the flight mix" has to mean to be checkable.
 section('§7 measured levels sit between the shipped bed and the shipped one-shot', () => {
-  const linearGain = (v) => v * v;
   // exactly the chain `_applySettings` writes at the harness's default slider positions
-  const MASTER = linearGain(0.55) * 0.501187;
-  const AMBIENT = linearGain(0.7) * linearGain(0.7) * 0.06309;
-  const toMaster = (busInput) => busInput * AMBIENT * MASTER;
+  const toMaster = (busInput) => busInput * MIX_BUS_LEVELS.ambient * MIX_BUS_LEVELS.master;
+  // the flight mix these cues are compared with: one large explosion at the default sliders
+  const FLIGHT_EXPLOSION = audioRecipeBasePeak(AUDIO_RECIPE_BY_ID.sfx_explosion_large)
+    * MIX_BUS_LEVELS.combat * MIX_BUS_LEVELS.master;
 
   // reference 1 — the shipped station hum, read out of the live source so it cannot drift silently
   const audioSrc = fs.readFileSync(path.join(__dirname, '../src/audio/audioSystem.js'), 'utf8');
@@ -688,7 +695,8 @@ section('§7 measured levels sit between the shipped bed and the shipped one-sho
   for (const [key, sum] of Object.entries(measured)) {
     assert.ok(sum > 0, `cue "${key}" measured silent`);
     assert.ok(sum < 1, `cue "${key}" sums to ${sum.toFixed(3)} at the bus input — that clips before the limiter`);
-    assert.ok(toMaster(sum) < 0.01, `cue "${key}" master-referred peak ${toMaster(sum).toExponential(2)} is out of the flight window`);
+    assert.ok(toMaster(sum) < FLIGHT_EXPLOSION,
+      `cue "${key}" master-referred peak ${toMaster(sum).toFixed(4)} is out of the flight window (${FLIGHT_EXPLOSION.toFixed(4)})`);
   }
   // the hazard dominates the room, ambience is the quietest thing in it
   const loudest = Object.entries(measured).sort((a, b) => b[1] - a[1])[0][0];

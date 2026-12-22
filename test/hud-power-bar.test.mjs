@@ -22,6 +22,12 @@ import { resolveHudAttention } from '../src/ui/hudAttention.js';
 import { hasNearbyClaimableOrOwnedBody } from '../src/ui/fieldBuild/fieldBuildMode.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { createPilotProgress, createRunState } from '../src/core/runState.js';
+import { impulseCharges } from '../src/systems/impulseCharges.js';
+import { addCargo } from '../src/systems/cargo.js';
+import { runSession } from '../src/systems/runSession.js';
+import { survivalRun } from '../src/systems/survivalRun.js';
+import { loadCrucibleMeta, saveCrucibleMeta, useCrucibleMetaStorage } from '../src/systems/survivalRecords.js';
 import { core } from '../src/core/coreSystem.js';
 import { bombs } from '../src/systems/bombs.js';
 import { economy } from '../src/systems/economy.js';
@@ -108,7 +114,112 @@ test('the live cluster groups three readings beside the ratchet and marks only t
   }
 });
 
-test('phone flight binds the active power to the actual touch controls (touch heat row retired with player heat)', () => {
+function freshSwarm(t) {
+  const data = new Map();
+  useCrucibleMetaStorage({ getItem: k => data.get(k), setItem: (k, v) => data.set(k, v) });
+  t.after(() => useCrucibleMetaStorage(null));
+  assert.ok(saveCrucibleMeta(loadCrucibleMeta()));
+  return { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 47 }),
+    phase: 'active', wave: 1, pilot: createPilotProgress() };
+}
+
+function swarmBar(t) {
+  const dom = installDom();
+  t.after(() => dom.restore());
+  const state = createGameState(47);
+  const bus = createBus();
+  const helpers = {};
+  const ctx = { state, bus, helpers, registry: { get: () => null }, timeEffects: createTimeEffects(state) };
+  state.mode = 'flight';
+  state.run = freshSwarm(t);
+  state.input.actions = {};
+  Object.create(core).init(ctx);
+  const player = helpers.spawnEntity({ type: 'ship', team: 0, mass: 32, radius: 6,
+    pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, hull: 1000, hullMax: 1000, data: { defId: 'ship_kestrel' } });
+  state.playerId = player.id;
+  Object.create(economy).init(ctx);
+  assert.equal(addCargo(state, 'cmdty_impulse_charge', 4), 4);
+  const [session, rounds, charges, tk] = [runSession, survivalRun, impulseCharges, telekinesis].map(proto => {
+    const sys = Object.create(proto);
+    sys.init(ctx);
+    return sys;
+  });
+  const hud = mountOrreryCluster(dom.hudRoot, state, { bus });
+  t.after(() => {
+    hud.dispose();
+    for (const sys of [session, rounds, charges, tk]) sys.destroy();
+  });
+  const slots = () => {
+    hud.update(state, player, false, 1 / 60, true, true);
+    return [1, 2, 3, 4, 5, 6, 9].filter(id => hud.host.querySelector(`[data-slot="${id}"]`));
+  };
+  return { state, bus, player, session, rounds, charges, tk, hud, slots };
+}
+
+test('the first Bomb works before its slot exists and returns on the next run', t => {
+  const { state, bus, charges, slots } = swarmBar(t);
+  assert.deepEqual(slots(), [6]);
+  state.input.actions.chargeThrow = true;
+  charges.update(1 / 60, state);
+  assert.equal(state.player.cargo.items.cmdty_impulse_charge, 3);
+  assert.deepEqual(slots(), [4, 6]);
+  assert.deepEqual(loadCrucibleMeta().toolsSeen, { bomb: 1 });
+  bus.emit('run:started', { kind: 'survival', phase: 'loadout' });
+  assert.deepEqual(slots(), [4, 6]);
+});
+
+test('entering a box early reveals Telekinesis without waiting for a cast', t => {
+  const { state, tk, slots } = swarmBar(t);
+  assert.deepEqual(slots(), [6]);
+  state.input.telekinesisEdges = [{ kind: 'right', pressed: true, x: 80, z: -40 }];
+  primeCoreRows(state);
+  tk.update(1 / 60, state);
+  assert.deepEqual(slots(), [6, 9]);
+  assert.deepEqual(loadCrucibleMeta().toolsSeen, { tk: 1 });
+});
+
+test('the actual round start reveals the next slot, not the incoming round number', t => {
+  const { state, rounds, player, hud, slots } = swarmBar(t);
+  assert.deepEqual(slots(), [6]);
+  for (const [wave, expected] of [[2, [6, 9]], [3, [2, 6, 9]], [4, [1, 2, 6, 9]],
+    [5, [1, 2, 6, 9]], [6, [1, 2, 4, 6, 9]], [7, [1, 2, 3, 4, 6, 9]], [8, [1, 2, 3, 4, 5, 6, 9]]]) {
+    const before = slots();
+    state.run.phase = 'wave_intro';
+    state.run.wave = wave;
+    hud.updateSlow(state, player);
+    assert.deepEqual(slots(), before);
+    rounds._requestTransition('wave_intro', 'active', 'wave_start');
+    assert.equal(state.run.phase, 'active');
+    assert.deepEqual(slots(), expected);
+  }
+  assert.deepEqual(loadCrucibleMeta().toolsSeen, { tk: 1, shove: 1, pull: 1, bomb: 1, pin: 1, plow: 1 });
+});
+
+test('taking Implode brings Pull to the bar immediately', t => {
+  const { state, session, slots } = swarmBar(t);
+  const pilot = state.run.pilot;
+  pilot.points.conjurer = 1;
+  pilot.banked = 1;
+  pilot.offer = { cards: ['conjurer_implode'], rerolls: 0 };
+  assert.deepEqual(slots(), [6]);
+  assert.ok(session.choosePilotCard(state, 0));
+  assert.deepEqual(slots(), [1, 6]);
+  assert.deepEqual(loadCrucibleMeta().toolsSeen, { pull: 1 });
+});
+
+test('practice, daily, ghost and weekly runs show the full bar without teaching it', t => {
+  const { state, slots } = swarmBar(t);
+  const ordinary = state.run;
+  for (const extra of [{ practice: true }, { telemetry: { dailyDateKey: '20261221' } },
+    { telemetry: { ghostHash: 0 } }, { arenaMutators: ['weekly'] }]) {
+    state.run = { ...ordinary, ...extra };
+    assert.deepEqual(slots(), [1, 2, 3, 4, 5, 6, 9]);
+    state.run = ordinary;
+    assert.deepEqual(slots(), [6]);
+  }
+});
+
+test('phone flight binds the active power to the actual touch controls (touch heat row retired with player heat)', t => {
   const dom = installDom();
   const state = baseState({ input: { promptDevice: 'touch', actions: {} } });
   const player = state.entities.get(state.playerId);
@@ -118,12 +229,14 @@ test('phone flight binds the active power to the actual touch controls (touch he
     MutationObserver: class { observe() {} disconnect() {} },
   });
   document.documentElement.dataset.sfMobile = '1';
+  const taps = [];
   let view, hud;
   try {
     view = mountMobileView({ state, model: new MobileGestures(), config: () => config,
-      activate() {}, reset() {}, saveConfig(key, value) { config[key] = value; } });
+      activate(power) { taps.push(power.id); }, reset() {}, saveConfig(key, value) { config[key] = value; } });
     hud = mountOrreryCluster(dom.hudRoot, state);
     const shove = view.root.querySelector('.mf-power[data-power="shove"]');
+    const tk = view.root.querySelector('.mf-power[data-power="telekinesis"]');
     const update = () => hud.update(state, player, true, 1 / 60, true, true);
     update();
     assert.ok(view.root.querySelector('.mf-tether').classList.contains('is-current'));
@@ -135,6 +248,22 @@ test('phone flight binds the active power to the actual touch controls (touch he
     assert.equal(view.root.querySelectorAll('.is-current').length, 1);
     assert.equal(view.root.querySelector('.is-current').dataset.power, 'rig');
     assert.equal(shove.getAttribute('data-readiness'), '2s');
+    state.run = freshSwarm(t);
+    update();
+    assert.equal(shove.hidden, true);
+    assert.equal(tk.hidden, true);
+    state.run.wave = 2;
+    update();
+    assert.equal(tk.hidden, false);
+    assert.equal(tk.getAttribute('data-readiness'), 'Ready');
+    assert.equal(shove.hidden, true);
+    for (const click of tk._listeners.get('click')) click();
+    assert.deepEqual(taps, ['telekinesis']);
+    state.player.telekinesis = { readyAt: state.simTime + 2 };
+    state.run.wave = 3;
+    update();
+    assert.equal(tk.getAttribute('data-readiness'), '2s');
+    assert.equal(shove.hidden, false);
     hud.dispose();
     hud = null;
     assert.equal(view.root.querySelector('[data-k="heat"]'), null);

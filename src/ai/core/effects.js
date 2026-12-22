@@ -167,6 +167,17 @@ export function createCombatEffects(hooks) {
   return { publish, fire, reset, restoreCue };
 }
 
+// Grip owns the helm, so the held hull has no decision. Only an explicitly
+// authored held verb may run without one.
+export function applyHeldSpecialistVerb(cast, state, tick, ctxRef) {
+  const held = cast && cast.gripped;
+  if (!held || held.alive === false || !ctxRef) return null;
+  const plan = specialistPlanForEntity(held);
+  if (!plan || plan.whileHeld !== true) return null;
+  applySpecialistTools(held, state, null, tick, ctxRef);
+  return plan.id;
+}
+
 // Only scripted and specialist hulls carry these tools. Resolve suppression
 // once on their decision edge, never once per tool or for every pack motor.
 export function applySpecialistTools(entity, state, doctrine, tick, ctxRef) {
@@ -186,6 +197,7 @@ export function applySpecialistTools(entity, state, doctrine, tick, ctxRef) {
       tick,
       attachments: kernel && kernel.attachments,
       fields: fieldsSys,
+      bus: ctxRef && ctxRef.bus,
     });
   }
   // The mine-layer's area-denial verb: the doctrine telegraphed `wake_mines` and is flying

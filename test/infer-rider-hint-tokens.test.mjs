@@ -7,10 +7,10 @@ import assert from 'node:assert/strict';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { hintTextFor } from '../src/systems/survivalAnnounce.js';
 
-test('scissorwake teaches its counter', () => {
+test('scissorwake teaches its counter as something to do', () => {
   assert.equal(
     hintTextFor('scissorwake'),
-    'Scissorwake: Opens a fixed crossing. Move off the line, or throw the cutter off it.',
+    'Scissorwake: Move off its line, or throw the cutter itself.',
   );
 });
 

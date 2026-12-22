@@ -17,6 +17,7 @@
 //   rumours          purchased frontier rumor search rings     system +
 //   lane chatter     lanes the station boards flag as hot      system +
 //   convoy raids     the SWITCHBACK coupled-hauler departure   system +
+//   world events     sector-clock events, soon / now / just done system +
 //   race gates       the gates of the circuit being raced      local +
 //   unique wrecks    named wreck bearings you have heard of    system +
 //   pallas cache     the Black-Wake weapons-cache ring/fix     system +
@@ -62,6 +63,7 @@ import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../../data/sec
 import { SECTORS } from '../../data/sectors.js';
 import { PALLAS_HIDDEN_CACHE, normalizePallasHiddenCacheState } from '../../data/pallasHiddenCache.js';
 import { VESTA_ORE_CACHE, normalizeVestaOreCacheState } from '../../data/vestaOreCache.js';
+import { worldEventsForSector, worldEventOccurrence, worldEventLeadPos } from '../../data/worldEvents.js';
 import { knownStationQuotes } from '../marketIntelligence.js';
 import { marketRegimeStateFor } from '../../economy/marketModel.js';
 import { NPC_JOB_KIND, NPC_JOB_PHASE } from '../../systems/npcJobs.js';
@@ -1378,6 +1380,49 @@ export const CHART_LAYERS = Object.freeze([
           label: marker.label,
           showLabel: true,
           sectorId: marker.sectorId,
+        }));
+      }
+      return out;
+    },
+  }),
+  defineLayer({
+    id: 'world-events',
+    label: 'World events',
+    meaning: 'What the sector is doing without you: a crossing, a sweep, a shift change. The mark sits where it is happening.',
+    minBand: 'system',
+    kinds: ['world-event'],
+    legend: [
+      { markKind: 'world-event', label: 'World event', meaning: 'Something the sector does on its own clock: soon, now, or just done.', svg: svgMark('<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>') },
+    ],
+    marks(model, band, _camera, opts) {
+      const state = opts.state || null;
+      if (!state) return [];
+      const sectorId = opts.sectorId != null ? opts.sectorId
+        : ((model && model.sectorId) || state.world?.currentSectorId);
+      if (!sectorId) return [];
+      const reached = state.world?.currentSectorId === sectorId
+        || Number(state.world?.discovery?.[sectorId]?.visitedCount) > 0;
+      if (!reached) return [];
+      const now = Number(state.simTime) || 0;
+      const bounds = opts.bounds || null;
+      const out = [];
+      for (const row of worldEventsForSector(sectorId)) {
+        const occ = worldEventOccurrence(row, now);
+        if (!occ || row.chart[occ.phase] == null) continue;
+        const local = worldEventLeadPos(row, now);
+        if (!local) continue;
+        const pos = sectorLocalToGlobalForSector(local, sectorId);
+        if (!inBounds(pos.x, pos.z, 0, bounds)) continue;
+        out.push(makeMark(this, 'world-event', {
+          kind: 'world-event',
+          featureId: 'world-event:' + occ.key,
+          x: pos.x,
+          z: pos.z,
+          radius: 0,
+          name: row.name,
+          label: row.chart[occ.phase],
+          showLabel: true,
+          sectorId,
         }));
       }
       return out;

@@ -28,6 +28,9 @@ const STEAM_API_NAME_RE = /^SF_[A-Z0-9_]{2,60}$/;
 const STEAM_APP_ID_RE = /^[1-9][0-9]{0,9}$/;
 const DISTRIBUTION_STEAM = 'steam';
 const DISTRIBUTION_DIRECT = 'direct';
+/** A zip made by `npm run dist:friend`: no Steam, and no update feed either. */
+const DISTRIBUTION_FRIEND = 'friend';
+const DISTRIBUTIONS = [DISTRIBUTION_STEAM, DISTRIBUTION_DIRECT, DISTRIBUTION_FRIEND];
 /** Keeps the overlay switches off. Windows Steam launch options carry arguments, not environment variables. */
 const STEAM_OVERLAY_OFF_ARGUMENT = '--no-steam-overlay';
 
@@ -69,8 +72,8 @@ function normalizeAchievementUnlockPayload(payload, table) {
 }
 
 /**
- * 'steam' when the packaged package.json was stamped by `npm run dist:steam`
- * (extraMetadata.spacefaceDistribution) or SPACEFACE_DISTRIBUTION=steam; otherwise 'direct'.
+ * SPACEFACE_DISTRIBUTION when it names one, else the stamp `npm run dist:steam` or `dist:friend`
+ * put in the packaged package.json (spacefaceDistribution); otherwise 'direct'.
  */
 function resolveDistribution({
   env = process.env,
@@ -78,10 +81,10 @@ function resolveDistribution({
   fsImpl = fs,
 } = {}) {
   const forced = String((env && env.SPACEFACE_DISTRIBUTION) || '').trim().toLowerCase();
-  if (forced === DISTRIBUTION_STEAM || forced === DISTRIBUTION_DIRECT) return forced;
+  if (DISTRIBUTIONS.includes(forced)) return forced;
   try {
     const pkg = JSON.parse(fsImpl.readFileSync(packageJsonPath, 'utf8'));
-    return pkg && pkg.spacefaceDistribution === DISTRIBUTION_STEAM ? DISTRIBUTION_STEAM : DISTRIBUTION_DIRECT;
+    return pkg && DISTRIBUTIONS.includes(pkg.spacefaceDistribution) ? pkg.spacefaceDistribution : DISTRIBUTION_DIRECT;
   } catch (_) {
     return DISTRIBUTION_DIRECT;
   }
@@ -246,6 +249,7 @@ function createSteamworksAdapter({
 module.exports = {
   ACHIEVEMENT_UNLOCK_CHANNEL,
   DISTRIBUTION_DIRECT,
+  DISTRIBUTION_FRIEND,
   DISTRIBUTION_STEAM,
   STEAM_ACHIEVEMENT_TABLE_FILE,
   STEAM_ACHIEVEMENT_TABLE_SCHEMA,

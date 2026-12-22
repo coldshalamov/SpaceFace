@@ -26,6 +26,7 @@ import { createRouteBeam } from '../effects/index.js';
 import { prefersReducedMotion } from '../effects/effectRuntime.js';
 import { resolveDrillControlMap } from './drill.js';
 import { rescueRangeRungId, buildRangeOpenedFunnelEvent } from '../../onboarding/rescueOpening.js';
+import { openingBeatKey } from '../../onboarding/openingQuiet.js';
 import { canvasFont } from '../canvasFonts.js';
 import { el, words, rows, hero, settle, cue } from '../kit/index.js';
 import { drawTeachingOverlay, planTeachingOverlay, TEACHING_OVERLAY_SURFACES } from '../teachingOverlay.js';
@@ -2693,14 +2694,15 @@ function nowSupportsFlight(model) {
 // rung. Opening from the first-latch prompt lands on SWING, DO NOT PULL.
 export function resolveRescueEntryRung(state) {
   const ob = state && state.onboarding;
-  const current = ob && ob.rescue
-    ? ob.rescue.current
-    : null;
+  // The rail's current beat: the rope beat — swing included — opens on its
+  // dedicated rung even after the first-latch prompt has been spent.
+  const current = openingBeatKey(state);
   if (current) {
     const rungId = rescueRangeRungId(current);
-    if (!rungId) return 0;
-    const index = RAIL_INDEX_BY_ID.get(rungId);
-    return Number.isInteger(index) ? index : 0;
+    if (rungId) {
+      const index = RAIL_INDEX_BY_ID.get(rungId);
+      return Number.isInteger(index) ? index : 0;
+    }
   }
   if (ob && (ob.rangePromptActive || ob.pointedAtRange)) {
     const promptRung = ob.rangePromptRungId;

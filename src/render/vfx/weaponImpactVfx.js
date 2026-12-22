@@ -22,6 +22,9 @@ import { weaponReceiptOwner } from '../../runtime/requiredWeaponOutcomes.js';
 import { canRepresentCombatBeam } from '../../runtime/combatBeamFrames.js';
 import { hash32 } from '../../core/rng.js';
 import { spawnImpactSparks } from './combatContactVfx.js';
+import { reflectAxis } from './bodyHitRead.js';
+
+const reflected = {};
 
 // A fast bolt can bank twice within one step. Match each committed contact
 // to its own surface, even if its flight slot is already back in use.
@@ -430,10 +433,7 @@ export function createWeaponImpactVfxMethods({
       ...p, pos, normal: { x: nx, z: nz }, approach: { x: ax, z: az },
       contactRead: hit, damage: amount,
     }, false, fan);
-    if (contact && presented) {
-      contact.sparksPictured = true;
-      contact.damagePictured = true;
-    }
+    if (contact && presented) contact.damagePictured = true;
     const normalAngle = Math.atan2(nz, nx);
     const surfaceX = pos.x, surfaceZ = pos.z;
     const materialColor = profile.accentColor;
@@ -444,18 +444,15 @@ export function createWeaponImpactVfxMethods({
     const sparkSeed = hash32(p.projectileId ?? p.ownerId, p.targetId, p.tick ?? this.state?.tick);
     const reach = Math.min(response.damage.reachMax, response.damage.reach + amount / response.damage.hpPerReach)
       * (reduced ? .65 : 1);
-    if (graze) {
-      this._impactParticleCone(fan.x, fan.z, Math.atan2(hit.tangentZ, hit.tangentX), .42,
-        10 * reach, 32 * reach, sparkCount, sparkSeed);
-      return;
+    if (!contact?.sparksPictured) {
+      reflectAxis(ax, az, nx, nz, reflected);
+      const angle = Math.atan2(reflected.z, reflected.x);
+      this._impactParticleCone(fan.x, fan.z, angle, graze ? .42 : .85,
+        (graze ? 10 : 18) * reach, (graze ? 32 : 55) * reach,
+        sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + .3 : .3);
+      if (contact) contact.sparksPictured = true;
     }
-    // The heavy carrier owns the pressure stroke and shed matter together.
-    if (presented && recipe.hull.surface && this._weaponPresenter.heavyImpacts.supports(recipe.variant)) return;
-    this._impactParticleCone(fan.x, fan.z, normalAngle, .85, 18 * reach, 55 * reach,
-      sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + .3 : .3);
-    // Presenter unattached: this fallback fan is the hit's pictured sparks, so the damage
-    // owner must not compose a second fan for the same contact.
-    if (!presented && contact) contact.sparksPictured = true;
+    if (graze || (presented && recipe.hull.surface && this._weaponPresenter.heavyImpacts.supports(recipe.variant))) return;
     if (presented && !response.body) return;
     switch (profile.mode) {
       case 'proximity-burst': {
@@ -513,7 +510,8 @@ export function createWeaponImpactVfxMethods({
         this._spawnProjectileTrailStreak(pos.x, .2, pos.z, .09, .22 * scale, 1.4 * scale,
           .78 * flash, profile.coreColor, -nx * 3, -nz * 3, nx, nz);
     }
-    if (!presented) this._emitContactLight(contact, pos, 'impact', {
+    const craft = live?.type === 'ship' || live?.type === 'drone' || live?.type === 'freighter';
+    if (!presented && !(craft && hit.hasSplit)) this._emitContactLight(contact, pos, 'impact', {
       color: materialColor, peak: profile.lightPeak * scale * flash, distance: 110 * scale,
     }, playerContact ? contactPriority : undefined);
   },

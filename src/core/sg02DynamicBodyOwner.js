@@ -1212,6 +1212,7 @@ export class Sg02DynamicBodyOwner {
     let deferredCount = 0;
     const candidates = this._publishChipCandidates || (this._publishChipCandidates = []);
     let chipCount = 0;
+    if (this.floorPhysics.depthBoxes) this.floorPhysics.prepareDepth();
     if (this._restoredSleep) prepareRestoredSleep(this);
     // A queue write can arrive after roster sync or between catch-up substeps.
     // Select the row here. Only the actual command may impart motion (a
@@ -1338,7 +1339,7 @@ export class Sg02DynamicBodyOwner {
         const rec = table.records[row];
         const command = (table.stepFlags[row] & STEP_SAUCER) ? consumeSaucerVelocity(rec.entity, this._simTick) : null;
         if (command) {
-          setBodyLinvel(rec.body, { x: command.x, y: 0, z: command.z }, true);
+          setBodyLinvel(rec.body, { x: command.x, y: rec.depthBox != null ? bodyLinvel(rec.body).y : 0, z: command.z }, true);
           if (command.haltYaw) {
             setBodyAngvel(rec.body, { x: 0, y: 0, z: 0 }, true);
             cachePreStepAngular(rec, 0, 0, 0);
@@ -1728,7 +1729,7 @@ export class Sg02DynamicBodyOwner {
     const vz = quantize(table.kinVz[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
     const wy = quantize(table.kinWy[row], REELED_ATTACHMENT_REPLAY_QUANTUM);
     _vecWriteScratch.x = x;
-    _vecWriteScratch.y = 0;
+    _vecWriteScratch.y = rec.depthBox != null ? rec.entity.pos.y : 0;
     _vecWriteScratch.z = z;
     setBodyTranslation(rec.body, _vecWriteScratch, true);
     this._setBodyPose(rec, x, z);
@@ -1736,7 +1737,7 @@ export class Sg02DynamicBodyOwner {
     setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
     invalidatePreStepYaw(rec);
     _vecWriteScratch.x = vx;
-    _vecWriteScratch.y = 0;
+    _vecWriteScratch.y = rec.depthBox != null ? rec.entity.vel.y : 0;
     _vecWriteScratch.z = vz;
     setBodyLinvel(rec.body, _vecWriteScratch, true);
     _vecWriteScratch.x = 0;
@@ -2580,6 +2581,7 @@ export class Sg02DynamicBodyOwner {
   // and user force/torque accumulators persist across steps — all are normalized here at
   // retirement so reuse is a pose/velocity write plus at most a couple of shape setters.
   _normalizePooledRetirement(rec) {
+    if (rec.depthBox != null) rec.body.setEnabledTranslations(true, false, true, false);
     if (rec._tumbleMaterial) this.contactResponse.syncTumbleMaterial(rec, false);
     if (rec.spec && rec.ccdEnabled !== !!rec.spec.ccd && typeof rec.body.enableCcd === 'function') {
       rec.body.enableCcd(!!rec.spec.ccd);
@@ -2980,14 +2982,14 @@ export class Sg02DynamicBodyOwner {
     const floorBody = rec.floorBody === true;
     wakeLoads(this, rec);
     _vecWriteScratch.x = resyncX;
-    _vecWriteScratch.y = floorBody ? finite(bodyTranslation(rec.body).y) : 0;
+    _vecWriteScratch.y = floorBody || rec.depthBox != null ? finite(bodyTranslation(rec.body).y) : 0;
     _vecWriteScratch.z = resyncZ;
     setBodyTranslation(rec.body, _vecWriteScratch, true);
     this._setBodyPose(rec, resyncX, resyncZ);
     this._markPostDirty(rec, POST_P_DIRTY);
     if (!floorBody) setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
     invalidatePreStepYaw(rec);
-    const vyKeep = floorBody ? finite(bodyLinvel(rec.body).y) : 0;
+    const vyKeep = floorBody || rec.depthBox != null ? finite(bodyLinvel(rec.body).y) : 0;
     _vecWriteScratch.x = vx;
     _vecWriteScratch.y = vyKeep;
     _vecWriteScratch.z = vz;
@@ -3022,7 +3024,7 @@ export class Sg02DynamicBodyOwner {
       if (!rec.entity || !rec.body) continue;
       const local = globalToFrame(rec.entity.pos, this._frameOrigin, this._frameScratch);
       _vecWriteScratch.x = local.x;
-      _vecWriteScratch.y = rec.floorBody === true ? finite(bodyTranslation(rec.body).y) : 0;
+      _vecWriteScratch.y = rec.floorBody || rec.depthBox != null ? finite(bodyTranslation(rec.body).y) : 0;
       _vecWriteScratch.z = local.z;
       if (rec.mount) {
         rec.mount.x = local.x;
@@ -3193,6 +3195,7 @@ export class Sg02DynamicBodyOwner {
     }
     return changed;
   }
+  setDepthBoxes(boxes) { this.floorPhysics.setDepthBoxes(boxes); }
   floorLaw() { return this.floorPhysics.floorLaw(); }
   floorBodyBound(entity) { return this.floorPhysics.floorBodyBound(entity); }
   sweepFloorBody(out, entity, start, end, radius) { return this.floorPhysics.sweepFloorBody(out, entity, start, end, radius); }

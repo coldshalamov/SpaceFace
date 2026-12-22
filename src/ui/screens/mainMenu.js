@@ -346,7 +346,7 @@ function showTitleLoad(r, show) {
  * probe and screen reader that looks for those words still finds them.
  */
 export const TITLE_DOORS = Object.freeze({
-  swarm: Object.freeze({ kicker: 'Arcade runs', name: 'Swarm', line: 'Rope it, throw it, make time almost stop. Survive the waves.', go: 'Play Swarm' }),
+  swarm: Object.freeze({ kicker: 'Arcade runs', name: 'Swarm', line: 'Rope it, throw it, make time almost stop.', go: 'Play Swarm' }),
   adventure: Object.freeze({ kicker: 'Open world', name: 'Adventure', line: 'Work, build and fight in a living system.', go: 'New adventure', goSaved: 'Continue' }),
 });
 

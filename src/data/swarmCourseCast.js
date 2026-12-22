@@ -170,8 +170,8 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'wasp_swarmer', count: 7 }], entrance: { gateIndex: 0, atTick: 0, afterOpeningBeat: true }, formation: 'river' },
     ],
   }, null, {
-    answerVerb: 'telekinesis',
-    question: 'Ten Wasps through one gate. Box them and throw them into each other.',
+    answerVerb: 'rope',
+    question: 'Rope a rock, swing it.',
   }),
   recipeRound(2, [W('wasp_swarmer', 10)], {
     // Wasps close in front and rear (4 + 4 = 8 authored) while two Lancers hold at standoff and snipe.
@@ -181,9 +181,9 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },
       { cast: [{ enemyId: 'lancer_sniper', count: 2 }], entrance: { gate: 'diagonal_a', atTick: 24 }, formation: 'line' },
     ],
-  }, 'Tab a Lancer and let the guns lead it', {
-    answerVerb: 'lock',
-    question: 'Wasps close in while two Lancers snipe from range. Tab a Lancer and let your guns lead it.',
+  }, 'Swing a rock on the Rope and launch it at a Lancer', {
+    answerVerb: 'rope',
+    question: 'Two Lancers snipe from range. Swing a rock and launch it at them.',
   }),
   recipeRound(3, [W('detonator_dart', 7), W('wasp_swarmer', 3)], {
     // One unopposed fuse, then a column on the same bearing to throw it down.
@@ -193,9 +193,9 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'rear', atTick: 170 }, formation: 'river' },
       { cast: [{ enemyId: 'detonator_dart', count: 3 }], entrance: { gate: 'diagonal_a', atTick: 252 }, formation: 'arc' },
     ],
-  }, 'Rope a Dart and throw it back into the Wasps', {
-    answerVerb: 'rope',
-    question: 'Rope a Dart and throw it back into the Wasps.',
+  }, 'Box a Dart and throw it back into the Wasps', {
+    answerVerb: 'throw',
+    question: 'Box a Dart and throw it back into the Wasps.',
   }),
   recipeRound(4, [W('wasp_swarmer', 10)], {
     // One Bruiser with a gun-resistant bow. Wasps on the diagonals are the room's
@@ -224,8 +224,8 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gateIndex: 3, atTick: 12 }, formation: 'river' },
     ],
   }, 'Throw anything in.', {
-    answerVerb: 'lock',
-    question: 'Tab the staged Dart. After the broadside, throw it back at the boss.',
+    answerVerb: 'throw',
+    question: 'After the broadside, throw a Dart into its jaw.',
     deal: {
       bank: 'The boss’s nose turns shots away. Bounce one into its side.',
       grip: 'The boss’s jaw opens after a broadside. Throw a Dart in.',
@@ -642,7 +642,7 @@ function castIssuesFor(cast) {
 // Madame Kiln's illegal-gameshow wagers. (Run Over's line is said to the pilot, in
 // src/data/barks.js runOverLine.)
 export const KILN_WAGERS = Object.freeze([
-  Object.freeze({ id: 'clean', label: 'Round 1 · no hull hits' }),
+  Object.freeze({ id: 'clean', label: 'No hull hits' }),
   Object.freeze({ id: 'chain', label: 'Chain 10 kills' }),
-  Object.freeze({ id: 'sigil', label: 'Lock boss 1 until it dies' }),
+  Object.freeze({ id: 'sigil', label: 'Boss locked till dead' }),
 ]);

@@ -45,10 +45,10 @@ for (const sector of SECTORS) {
 export const worksGoodName = (id) => COMMODITY_NAME_BY_ID.get(id) || 'ore';
 
 const MACHINE_NAME = Object.freeze({
-  sm_massline_core: 'Line Core',
-  sm_extractor: 'Extractor',
+  sm_massline_core: 'Claim Spike',
+  sm_extractor: 'Drill',
   sm_gas_tap: 'Gas Tap',
-  sm_refinery: 'Refinery',
+  sm_refinery: 'Smelter',
   sm_cargo_port: 'Cargo Port',
 });
 export const worksMachineName = (defId) => MACHINE_NAME[defId] || 'machine';
@@ -120,8 +120,8 @@ export const WORKS_CONTRACTS = Object.freeze([
   job({
     id: 'works_beltout_first_claim', rung: 'build', stationId: 'station_beltout', reward_cr: 800, repeat: false,
     title: 'Stake Your First Claim', client: 'Belt Outpost Claims Desk',
-    brief: 'The outpost fronts the parts for one working claim. Dig a short tunnel, press B to build, seat the Line Core in a side bay and an Extractor beside it against rock you have not dug.',
-    summary: 'Building job. The parts are loaded when you accept. Install a Line Core and an Extractor inside any Ceres rock. The rock is yours afterwards.',
+    brief: 'The outpost fronts the parts for one working claim. Dig a short tunnel, press B to build, seat the Claim Spike in a side bay and a Drill beside it against rock you have not dug.',
+    summary: 'Building job. The parts are loaded when you accept. Install a Claim Spike and a Drill inside any Ceres rock. The rock is yours afterwards.',
     goal: { kind: 'installSet', defs: ['sm_massline_core', 'sm_extractor'] },
     kit: { cmdty_regocrete: 4, cmdty_control_unit: 2, cmdty_refined_metals: 1 },
   }),
@@ -130,7 +130,7 @@ export const WORKS_CONTRACTS = Object.freeze([
     requires: ['works_beltout_first_claim'],
     title: 'A Fat Face', client: 'Kroll, Ceres Refinery',
     brief: 'An extractor is worth exactly the rock it touches. Kroll will buy from a claim whose extractor sits against six solid faces with ore in at least one of them.',
-    summary: 'Building job. Install an Extractor touching 6 or more solid cells, at least 1 of them an ore vein. Dig one way in and leave the rest of the ring alone.',
+    summary: 'Building job. Install a Drill touching 6 or more solid cells, at least 1 of them an ore vein. Dig one way in and leave the rest of the ring alone.',
     goal: { kind: 'install', defId: 'sm_extractor', contacts: { solid: 6, ore: 1 } },
   }),
   job({
@@ -320,7 +320,7 @@ export const WORKS_CONTRACTS = Object.freeze([
     requires: ['works_beltout_first_claim'],
     title: 'Forty Megawatts at Phoebe', client: 'Echo Shrine Keepers',
     brief: 'The keepers at the Echo Shrine run their instruments off claim power and want one claim that can carry the whole load. Bring one claim in Phoebe Echo up to forty megawatts.',
-    summary: 'Building job. One of your claims in Phoebe Echo runs on 40 MW or more. A Line Core makes 12 MW, a Gas Tap adds 8 MW for each sealed gas pocket cell it touches, a solar sail from Field Build adds 8 MW, and power sent over a tether from a second claim counts where it arrives.',
+    summary: 'Building job. One of your claims in Phoebe Echo runs on 40 MW or more. A Claim Spike makes 12 MW, a Gas Tap adds 8 MW for each sealed gas pocket cell it touches, a solar sail from Field Build adds 8 MW, and power sent over a tether from a second claim counts where it arrives.',
     goal: { kind: 'power', mw: 40 },
   }),
   job({

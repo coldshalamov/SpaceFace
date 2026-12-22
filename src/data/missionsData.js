@@ -2833,7 +2833,7 @@ export function validateOfferHistoryMix(mix = OFFER_HISTORY_MIX, types = MISSION
 export const STORY_BEATS = [
   { beat: 0, id: 'cold_start',     objective: 'Contract 47-A: sample the 12.4t mass discrepancy, dock Helios. Payment withheld. Status pending.',
     headlineVerb: 'mine',
-    reward: { credits: 450, rep: { faction: 'home', amount: 5 }, unlock: 'mod_mining_laser_s' }, introduces: 'mining', next: 1 },
+    reward: { credits: 450, rep: { faction: 'home', amount: 5 }, unlock: 'mod_mining_laser_s', giver: 'KESSLER', line: "Cutting gear's yours now. Mind the rock it bites." }, introduces: 'mining', next: 1 },
   // W-BOOKS-0-2 (§34.7): B1/B2 play the 06 script's ordered mission list — the sealed
   // alloy run, the Scale 4 weigh, and the infested hauler's furnace detail, then the
   // cinder board, the Compost Run, the Nest, and the register contract on Elroy. The
@@ -2844,7 +2844,7 @@ export const STORY_BEATS = [
     reward: { credits: 600, unlock: 'trade_tutorial' }, introduces: 'weighing', next: 2 },
   { beat: 2, id: 'first_blood',    objective: 'Run the cinder board, feed a garden its first stage, meet the Nest — then take the name on the register.',
     headlineVerb: 'hunt', setPiece: 'cinder board + compost run + the nest + register contract',
-    reward: { credits: 800, unlock: 'wpn_pulse_laser_s' }, introduces: 'bounty_board', next: 3 },
+    reward: { credits: 800, unlock: 'wpn_pulse_laser_s', giver: 'ROOK', line: "Rook's spare pulse laser. Point it somewhere honest." }, introduces: 'bounty_board', next: 3 },
   { beat: 3, id: 'bigger_boat',    objective: 'Recover Slate\u2019s core, clear the Furnace Maw at Ceres, then face the Foreman at Vesta Forge.',
     headlineVerb: 'tow', setPiece: 'variance adjustment + feed the maw + foreman', physicalType: 'tow_recovery', authoredSetPieceId: 'long_tow',
     reward: { credits: 1000, milestone: 'cargo+20u' }, introduces: 'long_tow', next: 4 },
