@@ -32,7 +32,7 @@ Use the matching tool before writing a new one. Add a fixture or scenario to its
 | Adventure, jobs, economy, progression | [`design/overhaul/05_ADVENTURE.md`](../design/overhaul/05_ADVENTURE.md), [`06_PROGRESSION_AND_ECONOMY.md`](../design/overhaul/06_PROGRESSION_AND_ECONOMY.md) and [`design/game/13`, `17`](../design/game/README.md) |
 | Look, light, VFX | [`design/overhaul/07_LOOK_AND_LIGHT.md`](../design/overhaul/07_LOOK_AND_LIGHT.md) |
 | UI/HUD, screens, words | [`docs/UI_VISUAL_ITERATION.md`](./UI_VISUAL_ITERATION.md), [`design/frontend/STATION_STANDARD.md`](../design/frontend/STATION_STANDARD.md) + [`ORRERY.md`](../design/frontend/ORRERY.md), [`design/overhaul/08_INTERFACE.md`](../design/overhaul/08_INTERFACE.md) |
-| Sound | [`design/overhaul/09_SOUND.md`](../design/overhaul/09_SOUND.md) |
+| Sound | [`design/overhaul/09_SOUND.md`](../design/overhaul/09_SOUND.md); hear it without booting: `node scripts/fleet/game-lock.mjs run -- node scripts/sound-bench.mjs --only=<ids, stems, scenes>` writes WAVs and levels to `.devshots/sense/sounds/` |
 | Story, canon, characters | [`design/game/16`](../design/game/README.md), [`docs/worldbuilding/`](./worldbuilding/README.md) |
 | Find a module or event/update owner | generated [`MODULE_MAP.md`](./MODULE_MAP.md), then generated [`SYSTEM_REGISTRY.md`](./SYSTEM_REGISTRY.md) / [`EVENT_ROUTING.md`](./EVENT_ROUTING.md); refresh all three with `npm run build:indexes` |
 | Recurring bug or known hazard | [`COMMON_BUGS.md`](./COMMON_BUGS.md), then confirm against current source and behavior |
