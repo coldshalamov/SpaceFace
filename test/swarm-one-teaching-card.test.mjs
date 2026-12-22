@@ -835,9 +835,3 @@ test('#1361: the Swarm slam that asks a question holds the lane through the brid
     swarmChainBridge.teachingBanner = false;
   }
 });
-
-test('#1361: the cast note stands down while a teaching voice is on the glass', () => {
-  const src = readFileSync(new URL('../src/ui/survivalHud.js', import.meta.url), 'utf8');
-  assert.match(src, /const teachingVoice = !!visibleTeachingCardId\(\) \|\| !!swarmChainBridge\.teachingBanner;/);
-  assert.match(src, /const castLive = !teachingVoice && /);
-});

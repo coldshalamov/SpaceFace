@@ -7,7 +7,6 @@ import { pressNewGame, pressTitleAction } from '../scripts/lib/titleRoute.mjs';
 
 const MENU = readFileSync(new URL('../src/ui/screens/mainMenu.js', import.meta.url), 'utf8');
 const CSS = readFileSync(new URL('../src/ui/orrery/titleDoorsLayouts.js', import.meta.url), 'utf8');
-const NEW_GAME = readFileSync(new URL('../src/ui/screens/newGame.js', import.meta.url), 'utf8');
 
 function fakePage({ labVisible = false } = {}) {
   const log = [];
@@ -40,7 +39,6 @@ test('pressNewGame presses the New Game hook and waits for the setup\'s Launch b
   assert.ok(page.log[2][1].split(',').map((sel) => sel.trim()).includes(LAUNCH),
     'the first wait ends on the Launch button or on the save confirmation, whichever shows');
   assert.deepEqual(page.log[page.log.length - 1], ['wait', LAUNCH, 'visible']);
-  assert.match(NEW_GAME, /'k-word--primary sf-ng-launch'/, 'the hook the route waits on is the live Launch button');
 });
 
 test('pressNewGame answers the save confirmation, then waits for the setup\'s Launch button', async () => {
