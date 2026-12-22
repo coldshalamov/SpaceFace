@@ -22,7 +22,10 @@ const toy = planFoundryToys({ phase: 'idle', at: hall.at, lane: { x: 1, z: 0 },
 test('the ram shares the opening delay and surge with the installed crusher and supports steady warnings', () => {
   const scratch = {};
   const at = (time, options) => sampleFoundryStartPressMotion(toy, time, options, scratch);
-  const dropAt = (time, expected) => assert.ok(Math.abs(at(time).dropWu - expected) < 1e-8);
+  const dropAt = (time, expected, why = `ram drop at ${time}s`) => {
+    const drop = at(time).dropWu;
+    assert.ok(Math.abs(drop - expected) < 1e-6, `${why}: ${drop}, expected ${expected}`);
+  };
 
   assert.equal(at(11.99).phase, 'calm');
   assert.equal(at(11.99).lamp, 'amber');
@@ -33,13 +36,23 @@ test('the ram shares the opening delay and surge with the installed crusher and 
   assert.equal(at(12.2, { motionReduce: true }).lamp, 'red');
   assert.equal(at(12.2, { motionReduce: true }).dropWu, 0);
 
-  dropAt(13.5, 0);
-  dropAt(13.56, 15);
+  // Through the warning the ram cocks up a tooth at 0, 1/3 and 2/3, and holds.
+  dropAt(12.2, -1);
+  dropAt(12.6, -2);
+  dropAt(13.4, -3);
+  // Then it drops from the top tooth under gravity in 50 ms and bounces once off the die.
+  dropAt(13.5, -3);
+  dropAt(13.525, 5.25);
+  dropAt(13.56, 29.4);
+  dropAt(13.58, 28.8);
   dropAt(13.62, 30);
   dropAt(13.9, 30);
   dropAt(14.2, 30);
   dropAt(14.5, 30);
   assert.equal(at(14.5).lamp, 'off');
+  dropAt(14.6, 22.5, 'the ratchet holds its first tooth; a straight lift would still be at 25');
+  dropAt(14.65, 22.5);
+  dropAt(14.75, 15, 'the ratchet holds its second tooth; a straight lift would still be at 17.5');
   dropAt(14.8, 15);
   dropAt(15.1, 0);
   assert.equal(at(15.11).lamp, 'amber');
@@ -276,6 +289,8 @@ test('the installed Foundry set renders the trap tell and compressed drop in the
     frameAt(20.2);
     assert.equal(lampHex(0), 0xff3025, 'the short tell lights the press lamps');
     assert.equal(ram.count, 25, 'the throat stays open through the readable part of the tell');
+    assert.ok(Math.abs((yOf(0) - FOUNDRY_DECK_Y) - 35) < 1e-4,
+      `the drawn ram has ratcheted up two teeth (height above deck ${(yOf(0) - FOUNDRY_DECK_Y).toFixed(3)})`);
     frameAt(20.3);
     assert.equal(ram.count, 22, 'the strike face closes in the last beat before the drop');
     frameAt(20.47);
@@ -290,6 +305,22 @@ test('the installed Foundry set renders the trap tell and compressed drop in the
     assert.equal(ram.count, 25, 'the frame reopens after the safe return');
     assert.ok(Math.abs((yOf(0) - FOUNDRY_DECK_Y) - 33) < 1e-4, 'the ram is raised again in calm');
     assert.equal(lampHex(0), 0xffa13b, 'calm returns to the amber standby lamp');
+
+    // A second trap can trip while the ram is still climbing out of the stroke before it.
+    set.trapMachineClock(machineEpoch + 30, 0.35, 0.6, machineEpoch);
+    const heightAt = elapsed => { frameAt(elapsed); return yOf(0) - FOUNDRY_DECK_Y; };
+    heightAt(30.5);
+    const climbing = heightAt(31.05);
+    assert.ok(climbing > 3 && climbing < 33, `the ram is part way up (${climbing.toFixed(3)})`);
+    set.trapMachineClock(machineEpoch + 31.06, 0.35, 0.6, machineEpoch);
+    const tripped = heightAt(31.06);
+    assert.ok(Math.abs(tripped - climbing) < 1e-4,
+      `a new trap does not jump the ram to the top (${climbing.toFixed(3)} to ${tripped.toFixed(3)})`);
+    assert.equal(ram.count, 22, 'the face stays closed while the ram is still below its seat');
+    const hauling = heightAt(31.09);
+    assert.ok(hauling > tripped && hauling < 34, `the first tooth hauls it up (${hauling.toFixed(3)})`);
+    assert.ok(Math.abs(heightAt(31.06 + 0.35 / 3) - 34) < 0.01, 'it arrives on the first tooth and ratchets on from there');
+    assert.equal(ram.count, 25, 'the throat opens once the ram is up');
   } finally { set.dispose(); }
 });
 
