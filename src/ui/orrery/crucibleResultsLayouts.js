@@ -484,6 +484,7 @@ ${RO} { display:block !important; padding:0 !important; margin:0 !important; ove
 ${RO}::before, ${RO}::after { display:none !important; }
 ${RO} > .sf-runover__plate { position:absolute; left:clamp(24px, 5vw, 96px); top:50%; transform:translateY(-50%);
   width:min(620px, calc(54vw - 24px)); max-height:calc(100% - 32px); overflow:auto; overscroll-behavior:contain;
+  --ro-rivets:${RIVETS}; border:2px solid #3a3631; border-radius:0;
   display:flex; flex-direction:column; scrollbar-width:thin; z-index:2; }
 ${RO} .sf-runover__title { margin:0; font:800 56px/.95 var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif); letter-spacing:.02em;
   /* fh2 stencil run-over: the end-word is cut stencil lettering with the round-title spray

@@ -1194,14 +1194,11 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   --ro-mono: var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace);
   --ro-bone: var(--dp-ink, #e8e2d4);
   --ro-field: rgb(11 12 14 / .92);
-  --ro-cut: 18px;
 }
-/* The plate is a printed field with two cut corners (top right, bottom left). */
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__plate {
   padding: 28px 32px 0;
   box-sizing: border-box;
-  background: var(--ro-field);
-  clip-path: polygon(0 0, calc(100% - var(--ro-cut)) 0, 100% var(--ro-cut), 100% 100%, var(--ro-cut) 100%, 0 calc(100% - var(--ro-cut)));
+  background: var(--ro-rivets), var(--ro-field);
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__head {
   display: flex;
@@ -1603,7 +1600,6 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__plate {
     width: auto;
     padding: 18px 16px 0;
-    clip-path: none;
   }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__head {
     gap: 14px;
