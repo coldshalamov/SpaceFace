@@ -534,6 +534,21 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.02, sustain: 0.03, release: 0.3 },
     filterType: 'bandpass', filterFreq: 520, filterQ: 1.1,
   },
+  // Patrol Lawman: two police chirps, one per beat of the prow lamps over its 48-tick wind-up.
+  {
+    id: 'sfx_tell_prow_siren', category: 'weapon', type: 'oscillator', wave: 'square',
+    baseFreq: 620, freqSweep: [620, 1240], sweepTimeS: 0.16,
+    gainEnvelope: { attack: 0.01, decay: 0.14, sustain: 0.6, release: 0.1 },
+    filterType: 'bandpass', filterFreq: 1100, filterQ: 0.9,
+    repeatCount: 1, repeatIntervalS: 0.4,
+  },
+  // Customs Cutter: the dish's capacitor climbing and swelling until it discharges at one second.
+  {
+    id: 'sfx_tell_dish_whine', category: 'weapon', type: 'oscillator', wave: 'sawtooth',
+    baseFreq: 180, freqSweep: [180, 1500], sweepTimeS: 0.96,
+    gainEnvelope: { attack: 0.7, decay: 0.24, sustain: 1, release: 0.07 },
+    filterType: 'lowpass', filterFreq: 2400, filterQ: 3,
+  },
   // Capital broadside: two immense, separated battery reports. The low sawtooth sweep stays
   // distinct from the brawler's continuous square growl and from ordinary projectile fire.
   {

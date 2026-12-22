@@ -13,7 +13,7 @@ const _mark = { x: 0, z: 0, heading: 0, r: 8, vx: 0, vz: 0 };
 
 // The kit (powerFx) already lights the loaded part of these hulls. This module adds the authored
 // path for them, and only when the sim published one.
-const KIT_LIT_KINDS = new Set(['engine_flare', 'attach_spool', 'weapon_charge']);
+const KIT_LIT_KINDS = new Set(['engine_flare', 'attach_spool', 'weapon_charge', 'prow_lamps', 'dish_glow']);
 // Aim has to move this far before a tracking path is redrawn somewhere else.
 const AIM_STEP_RAD = 0.02;
 // A dart is its own warhead: its lane reaches its mark, within the length of a fuse run.

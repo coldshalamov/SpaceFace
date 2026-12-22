@@ -116,7 +116,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 18, mass: 62, speed: 90,
     protection: Object.freeze(['hull', 'armor']),
     abilityId: 'emp_pulse', tellId: 'dish_glow',
-    counter: 'Leave the cone — or shove the dish round at its own pack.',
+    counter: 'Leave the cone — or shove it into its own pack.',
   }),
   Object.freeze({
     enemyId: 'pd_screen_escort', name: 'Point-Defense Screen', tier: 'medium', dodgeTier: 'medium',

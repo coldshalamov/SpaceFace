@@ -42,7 +42,7 @@ import { emitSheet, powerBody } from './powerVisualShared.js';
 const _tellDrawn = { pos: { x: 0, z: 0 } };
 const _tellUpdateDrawn = { pos: { x: 0, z: 0 } };
 const _powerDrawn = { pos: {} };
-import { enemyJobFor, enemyTellJobFor, ENEMY_JOB_TELL } from '../../../data/enemyJobs.js';
+import { enemyJobFor, enemyTellJobFor, ENEMY_JOB_TELL, ENEMY_HULL_TELL } from '../../../data/enemyJobs.js';
 import { worldNowFor } from '../../worldFrame.js';
 import { clearPlowRims, createPlowRimPrecompileMesh } from '../../forceLanguage/plowRim.js';
 
@@ -92,7 +92,52 @@ function reducedFlags(state) {
   };
 }
 
+const LAMP_WHITE = Object.freeze([3.1, 3.3, 3.6]);
+
+// Patrol Lawman: two white lamps on the prow, two beats (one per siren chirp), throwing two
+// headlight lanes down the run it is about to make.
+function emitProwLamps(field, e, x, z, k) {
+  const h = Number.isFinite(e.rot) ? e.rot : 0;
+  const fx = Math.cos(h), fz = Math.sin(h);
+  const r = Math.max(7, Math.min(36, e.radius || 10));
+  const still = field.reduced?.motion || field.reduced?.flash;
+  const beat = still ? 0.75 : 0.35 + 0.65 * Math.abs(Math.sin(TAU * Math.min(1, k)));
+  const length = 70 + (still ? 90 : 130 * k);
+  for (let side = -1; side <= 1; side += 2) {
+    const lx = x + fx * r * 0.8 - fz * side * r * 0.52;
+    const lz = z + fz * r * 0.8 + fx * side * r * 0.52;
+    emitTellLight(field, 2 + r * 0.54, lx, lz, Math.max(2.4, r * (0.24 + 0.14 * beat)), 0.55 + beat, LAMP_WHITE);
+    field._lane(lx, lz, lx + fx * length, lz + fz * length, LAMP_WHITE, 0.14 + 0.3 * beat, !still, field.time);
+  }
+}
+
+// Customs Cutter: the dish on the nose fills, and the two floor edges show the arc its fixed guns
+// can really fire into, read from the mounts it is carrying.
+function emitDishCone(field, e, x, z, k, c) {
+  const h = Number.isFinite(e.rot) ? e.rot : 0;
+  const r = Math.max(7, Math.min(36, e.radius || 10));
+  const still = field.reduced?.motion || field.reduced?.flash;
+  const nx = x + Math.cos(h) * r * 0.9, nz = z + Math.sin(h) * r * 0.9;
+  const y = 2 + r * 0.54;
+  emitTellLight(field, y, nx, nz, r * (0.3 + 0.55 * k), 0.45 + 0.85 * k, c);
+  emitTellLight(field, y + 0.4, nx, nz, r * (0.1 + 0.2 * k), 0.7 + 0.9 * k, LAMP_WHITE);
+  let arc = 0, range = 0;
+  for (const weapon of e.data?.weapons || []) {
+    if (weapon?.tracking !== 'fixed' || !(weapon.gimbalArc > 0) || !(weapon.range > 0)) continue;
+    arc = Math.max(arc, weapon.gimbalArc);
+    range = Math.max(range, weapon.range);
+  }
+  if (!(range > 0)) return;
+  for (let side = -1; side <= 1; side += 2) {
+    const a = h + side * arc;
+    field._lane(nx, nz, nx + Math.cos(a) * range, nz + Math.sin(a) * range, c,
+      still ? 0.8 : 0.3 + 0.9 * k, false, field.time, 1.3);
+  }
+}
+
 function emitHullTell(field, signal, e, x, z, k, duration, c) {
+  if (signal.pattern === 'lamps') return emitProwLamps(field, e, x, z, k);
+  if (signal.pattern === 'dish') return emitDishCone(field, e, x, z, k, c);
   const h = Number.isFinite(e.rot) ? e.rot : 0;
   const fx = Math.cos(h), fz = Math.sin(h);
   const r = Math.max(7, Math.min(36, e.radius || 10));
@@ -644,7 +689,7 @@ export class PowerFx {
       wasp, committed: false,
       targetId: p.targetId,
       job,
-      signal: ENEMY_JOB_TELL[job] || null,
+      signal: ENEMY_HULL_TELL[p.kind] || ENEMY_JOB_TELL[job] || null,
       phase: p.phase || null,
       born: prev ? prev.born : this.time,
       until: this.time + dur,
@@ -654,7 +699,8 @@ export class PowerFx {
       line: p.attackLine || null,
       seed,
     });
-    if (!shouldBurst || (p.kind === 'engine_flare' && ENEMY_JOB_TELL[job] && p.phase !== 'incoming_mass')) return;
+    if (!shouldBurst || ENEMY_HULL_TELL[p.kind]
+      || (p.kind === 'engine_flare' && ENEMY_JOB_TELL[job] && p.phase !== 'incoming_mass')) return;
     // Start of a tell: a directional glint and streak sparks along the threat axis (no rings —
     // owner 2026-11-23). Throttled per entity so continuous incoming_mass ticks never stack.
     const l = this._toLocal(e.pos.x, e.pos.z);

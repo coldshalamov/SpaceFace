@@ -47,6 +47,14 @@ export const ENEMY_JOB_TELL = Object.freeze({
   source: tell('bay', 0.3, 'sfx_doctrine_capital_broadside', 0.85),
 });
 
+// Hulls with a warning of their own, keyed by the telegraph kind the sim publishes. It replaces the
+// job tell (lights, voice and caption) for that one wind-up; the job still colours the body.
+const hullTell = (pattern, voice, answer) => Object.freeze({ pattern, hz: 0, voice, rate: 1, answer });
+export const ENEMY_HULL_TELL = Object.freeze({
+  prow_lamps: hullTell('lamps', 'sfx_tell_prow_siren', 'Get behind it.'),
+  dish_glow: hullTell('dish', 'sfx_tell_dish_whine', 'Leave the cone.'),
+});
+
 const row = (job, brain, cost, tell = null) => Object.freeze({ job, brain, cost, tell });
 
 /**

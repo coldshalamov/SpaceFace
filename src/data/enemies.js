@@ -350,7 +350,7 @@ export const ENEMY_TYPES = [
     prowSurface: { arcDeg: 90, material: 'plate' },
     physicalClass: 'specialist',
     telegraph: { bark: 'scan', line: 'Customs sweep resolving. Answer it clean or the plated prow comes aboard.', cue: 'scan_sweep' },
-    counterHint: 'Leave the cone, or shove the dish round at its own pack.',
+    counterHint: 'Leave the cone, or shove it into its own pack.',
     behavior: 'lawful interdiction cutter; hostile only if wanted or contraband scan fails; assists Trusted+ pilots',
     bountyCr: 0, factionLawful: true, shipClass: 'gunship',
     loot: {
