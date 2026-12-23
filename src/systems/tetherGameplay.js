@@ -43,6 +43,7 @@ import {
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { isSwarmRun } from '../core/runState.js';
 import { HAUL } from '../data/haul.js';
+import { ropeKeepsBody } from '../combat/haulState.js';
 import { isHostileToPlayer } from './scanner.js';
 import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { isMassSeedTetherEligible, massSeedLatchPreview } from './massSeed.js';
@@ -2103,11 +2104,13 @@ export const tetherGameplay = {
       // the authority table wholesale: either way the outgoing private endpoint cache is stale
       // (for newGame it names a recycled target id, so keeping it reconciles into a phantom
       // break in the new run). Drop it so _adoptExisting reads the canonical surviving line,
-      // if any. _heldLoadId and _roundBoundaryCut are per-run state on the same terms.
+      // if any. _heldLoadId, _roundBoundaryCut and _lineArenaId are per-run state on the same terms.
       this._active = null;
       this._lastStrainT = -Infinity;
       this._heldLoadId = null;
       this._roundBoundaryCut = false;
+      // The room the run is in, not null: game:started comes after the loading screen has planned round one.
+      this._lineArenaId = state?.run?.arenaId ?? null;
     }
     // A held break receipt belongs to the pre-reset run; the restored line speaks for itself.
     this._deferredLineEcho = null;
@@ -2312,16 +2315,21 @@ export const tetherGameplay = {
     publishHostileSweepRead(state, read, commit);
   },
 
-  // A Swarm round starts with a free ship. A line latched in the last round (often to a body the
-  // room has since settled or anchored) held the pilot at rest through the next round's opening:
-  // thrust against a held line read as dead controls. The line is cut the ordinary way, so the
-  // release is seen and heard like any other cut.
+  // What the pilot can swing stays on the Rope into the next round, with everything stuck to it: he
+  // opens that round by throwing it. A line to something fixed or far too heavy is cut, because it held
+  // him at rest through the opening and thrust against it read as dead controls. So is a line into the
+  // room he has just left. The cut is the ordinary one, seen and heard like any other.
   _onSwarmRoundBoundary(payload) {
     const run = this.state && this.state.run;
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : run && run.wave;
-    if (!run || run.kind !== 'survival' || run.ruleset !== 'swarm' || !(wave > 1)) return;
+    if (!run || run.kind !== 'survival' || run.ruleset !== 'swarm') return;
+    const moved = this._lineArenaId != null && this._lineArenaId !== run.arenaId;
+    this._lineArenaId = run.arenaId;
+    if (!(wave > 1)) return;
     this._pendingCast = null;
-    if (this._active) this._roundBoundaryCut = true;
+    if (this._active && (moved || !ropeKeepsBody(this.state, this.state.entities.get(this._active.targetId)))) {
+      this._roundBoundaryCut = true;
+    }
   },
 
   _lineActionFields(state, phase) {

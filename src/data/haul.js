@@ -28,6 +28,10 @@ export const HAUL = Object.freeze({
 
   // How long the note of which body broke which ship is readable.
   hitNoteTicks: 3,
+  // The Rope keeps what it holds into the next round when that weighs at most this many pilots. Anything
+  // heavier, or fixed, would hold him still as the round opens.
+  roundMassRatio: 4,
+
   // For this long, and until they have parted, the haul passes through what a ship it broke left behind.
   scrapTicks: 30,
 

@@ -6,7 +6,7 @@
 // a light body that met a ship has already stopped. The haul is judged by the speed it had going
 // into that step, which is what `rememberHaulVelocity` writes down just before physics runs.
 import { isHostileForAI } from '../ai/engagementAuthority.js';
-import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
+import { isDynamicPhysicsBodyEntity, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { HAUL, haulStrength } from '../data/haul.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isClaimed } from '../matter/aggregateEligibility.js';
@@ -159,6 +159,26 @@ export function ownMassOf(state, body) {
 export function ownBodyOf(state, body) {
   const flying = haulInAir(state, body.id, generationOf(body));
   return flying ? flying.coreBody : body.physicsBody;
+}
+
+/** Does the pilot's Rope keep this body into the next round? It has to move, and not outweigh him too far. */
+export function ropeKeepsBody(state, body) {
+  const pilot = state.entities.get(state.playerId);
+  return !!pilot && !!body && body.alive !== false && isDynamicPhysicsBodyEntity(body)
+    && resolvePhysicsBodySpec(body).mass <= HAUL.roundMassRatio * resolvePhysicsBodySpec(pilot).mass;
+}
+
+/**
+ * The ids of what stays the pilot's from one round to the next: the body on his Rope, every ship aboard it,
+ * and all of a throw still in the air. A room that is tidying itself up leaves these alone.
+ */
+export function haulKeepIds(state) {
+  const ids = new Set();
+  const held = heldBody(state), flying = state.haulFlying;
+  if (held && ropeKeepsBody(state, held)) ids.add(held.id);
+  if (flying) ids.add(flying.coreId);
+  for (const haul of [state.haul, flying]) if (haul) for (const ship of haul.ships) ids.add(ship.id);
+  return ids;
 }
 
 /** May this body be a haul at all? Not the pilot, a boss or anything the solver cannot move. */

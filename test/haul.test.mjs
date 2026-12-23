@@ -1809,12 +1809,16 @@ test('the end of the run or the room ends a throw in the air with no burst', asy
   }
 });
 
-test('a new round takes the haul off the Rope and throws nothing', async t => {
+test('a new round leaves the haul on the Rope; a new room takes it off and throws nothing', async t => {
   const h = await load(t, 3);
   const ships = h.aboard();
   const rated = [];
   h.bus.on('tether:releaseRated', p => rated.push(p));
   h.bus.emit('run:wavePlanned', { wave: 2 });
+  h.step();
+  assert.deepEqual([h.state.player.tether.active, h.aboard(), rated.length], [true, ships, 0]);
+  h.state.run.arenaId = 'cryo_drift';
+  h.bus.emit('run:wavePlanned', { wave: 3 });
   h.step();
   assert.equal(h.state.player.tether.active, false);
   assert.deepEqual(rated.map(p => p.roundCut), [true]);

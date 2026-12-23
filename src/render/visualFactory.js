@@ -3929,6 +3929,9 @@ function addStationSolidity(g, R, material) {
   }];
 }
 
+/** Something the arena stood in the room. What the pilot carries out of its round is loose, and looks the same. */
+const isArenaToy = e => e.data?.roomOwner === 'survival-arena' || e.data?.roomToyId != null;
+
 function buildStation(e) {
   const R = structureVisualRadius(e, 40);
   const pal = resolvePalette(e);
@@ -3936,7 +3939,7 @@ function buildStation(e) {
   if (isGate) return buildGate(e, pal);
   // Foundry room solids are furniture (plates, posts, kiln), not stations and not hostiles.
   // The generic white greeble cluster read as a geodesic enemy sitting on the pilot.
-  if (e.data && e.data.roomOwner === 'survival-arena') return buildFoundryToy(e);
+  if (isArenaToy(e)) return buildFoundryToy(e);
   const m = stationMaterial(pal);
   const g = new THREE.Group();
   const blinkers = [];
@@ -9050,7 +9053,7 @@ export function createVisualFactory({
           // The Foundry billet and loose freight are procedural. Other props wear their package.
           case 'prop':
             if (e.data?.yardSlag) return stampBuiltVisual(buildYardSlagPuck(e));
-            if (e.data?.roomOwner === 'survival-arena') {
+            if (isArenaToy(e)) {
               if (e.data.propRole === 'billet') return stampBuiltVisual(buildFoundryBillet(e));
               if (e.data.propRole === 'spill_crate') return stampBuiltVisual(buildFoundrySpillCrate(e));
             }

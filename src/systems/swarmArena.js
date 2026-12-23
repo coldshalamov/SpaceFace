@@ -105,6 +105,7 @@ import {
   CRUCIBLE_SLALOM_WELL_COUNT,
 } from '../data/survivalMutators.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { haulKeepIds } from '../combat/haulState.js';
 import { gateBearing } from './waveMaterialization.js';
 import { SURVIVAL_COHORT_TAG } from './waveMaterialization.js';
 import { compileSwarmOptic } from '../data/swarmOpticArenas.js';
@@ -1601,12 +1602,16 @@ export const swarmArena = {
   // Seed 4242 head gate: from sim 60 the same asteroid shared the player's position through
   // the round-3 probe, and 1.2 s of thrust from rest made 2.6 u/s. Centers inside
   // SWARM_EMBEDDED_DEBRIS_WU are that weld. A graze stays (4b3b's closest rock was 11 u).
+  //
+  // What is on the pilot's Rope, and all of a throw still in the air, is his and not the room's: neither
+  // stop reaches it, and nobody has to be told it is there.
   _settleRoom(carriedIds = null) {
     const physics = this.helpers && this.helpers.combatPhysics;
     const entities = this.state && this.state.entities;
     if (!physics || (typeof physics.settlePassiveBody !== 'function' && typeof physics.applyImpulse !== 'function')) return;
     if (!entities || typeof entities.values !== 'function') return;
-    this._releaseEmbeddedDebris(entities);
+    const kept = haulKeepIds(this.state);
+    this._releaseEmbeddedDebris(entities, kept);
     const tick = Number.isInteger(this.state.tick) ? this.state.tick : 0;
     if (carriedIds) {
       for (const id of carriedIds) if (!entities.get(id)?.alive) carriedIds.delete(id);
@@ -1642,13 +1647,14 @@ export const swarmArena = {
         provenance: { actorId: null, tag: 'swarm_round_settle' },
       });
     }
-    if (carriedIds.size > 0) {
+    const thrown = [...carriedIds].filter(id => !kept.has(id));
+    if (thrown.length > 0) {
       const run = liveSwarmRun(this.state);
       const wave = this._pressureWave
         || (run && Number.isInteger(run.wave) ? run.wave : 0);
       this._emit('swarmArena:debrisCarried', {
-        count: carriedIds.size,
-        ids: [...carriedIds],
+        count: thrown.length,
+        ids: thrown,
         wave,
         tick,
       });
@@ -1671,15 +1677,19 @@ export const swarmArena = {
    * faster than the settle floor. Bounded and deterministic: the fastest few wins, ties break
    * on id — never insertion order, never a roll. Provenance older than one long round's worth
    * of ticks reads stale: the room tidies what the pilot has not claimed in 45 s.
+   *
+   * The set also holds what the pilot still has (haulKeepIds). Those need no speed and no provenance and
+   * take no place among the few.
    */
   _pickCarriedThrows(state, tick, settleSpeed) {
     const entities = state && state.entities;
     const playerId = state && state.playerId != null ? state.playerId : null;
-    const carried = new Set();
+    const kept = haulKeepIds(state);
+    const carried = new Set(kept);
     if (playerId == null || typeof entities?.values !== 'function') return carried;
     const candidates = [];
     for (const e of queryTypes(state, ['asteroid', 'wreck'], _arenaMapScratch, 'map')) {
-      if (!e || (e.type !== 'asteroid' && e.type !== 'wreck') || e.alive === false || !e.vel) continue;
+      if (!e || (e.type !== 'asteroid' && e.type !== 'wreck') || e.alive === false || !e.vel || kept.has(e.id)) continue;
       const vx = Number.isFinite(e.vel.x) ? e.vel.x : 0;
       const vz = Number.isFinite(e.vel.z) ? e.vel.z : 0;
       const speedSq = vx * vx + vz * vz;
@@ -1690,14 +1700,14 @@ export const swarmArena = {
       candidates.push({ id: e.id, speedSq });
     }
     candidates.sort((a, b) => (b.speedSq - a.speedSq) || ((a.id < b.id) ? -1 : (a.id > b.id) ? 1 : 0));
-    for (let i = 0; i < candidates.length && carried.size < SWARM_CARRY_MAX_BODIES; i++) {
+    for (let i = 0; i < candidates.length && i < SWARM_CARRY_MAX_BODIES; i++) {
       carried.add(candidates[i].id);
     }
     return carried;
   },
 
   // Centers this close are one body, not two hulls in contact. See _settleRoom.
-  _releaseEmbeddedDebris(entities) {
+  _releaseEmbeddedDebris(entities, kept) {
     const helpers = this.helpers;
     const state = this.state;
     if (!helpers || typeof helpers.removeEntity !== 'function' || !state) return;
@@ -1712,7 +1722,7 @@ export const swarmArena = {
     const doomed = [];
     for (const e of queryTypes(state, ['asteroid', 'wreck'], _arenaMapScratch, 'map')) {
       if (!e || e === player || e.alive === false || !e.pos) continue;
-      if (e.type !== 'asteroid' && e.type !== 'wreck') continue;
+      if ((e.type !== 'asteroid' && e.type !== 'wreck') || kept.has(e.id)) continue;
       const dx = e.pos.x - px;
       const dz = e.pos.z - pz;
       if (dx * dx + dz * dz >= limit2) continue;

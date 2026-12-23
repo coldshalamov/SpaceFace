@@ -9,7 +9,8 @@
 // out. The pilot lets go: the lump flies on as one body (`_launch`) until it bursts (`_burst`), or until
 // the Rope catches it again (`_catch`). The Rope ends in any other way: every wreck is put down where it
 // is. And meeting a wall, a machine, a boss or a ship too big to break knocks the outermost off a haul on
-// the Rope (`_shed`). From round HAUL.lostFromRound a wall or a machine takes those for good.
+// the Rope (`_shed`). From round HAUL.lostFromRound a wall or a machine takes those for good. The next round
+// is not a way out: the Rope holds on through it (`_onSwarmRoundBoundary` in tetherGameplay.js).
 //
 // This is the only writer of `state.haul` (on the Rope) and `state.haulFlying` (in the air, else null),
 // which are never saved, hashed or sent to the page, and of the body, collider and clock of everything

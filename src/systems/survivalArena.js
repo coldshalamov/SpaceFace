@@ -66,6 +66,7 @@ import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { inheritFractureCredit, keepBreakupBody, pressWreck, reserveFracture } from './hullFracture.js';
 import { ensureCombatant } from '../combat/runtime.js';
+import { haulKeepIds } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { resolveWallImpact, wallBankDeltaV, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
@@ -1726,13 +1727,13 @@ export const survivalArena = {
     // and the wrecks/supplies it left are the next round's terrain, not trash. Fields, mines
     // and room solids are per-wave law and still release; anchor rocks retain their bodies
     // (ownership releases so the next install re-adopts or tops up honestly).
-    const retainAnchors = reason === 'wave_cleared'
+    const betweenRounds = reason === 'wave_cleared'
       && liveSurvivalRun(this.state)?.ruleset === 'swarm';
     const released = {
       fields: this._releaseFields(),
       mines: this._releaseMines(),
-      cover: this._releaseCover(retainAnchors),
-      solids: this._releaseRoom(reason),
+      cover: this._releaseCover(betweenRounds),
+      solids: this._releaseRoom(reason, betweenRounds),
     };
     const had = released.fields > 0 || released.mines > 0 || released.cover || released.solids > 0;
     const phase = this._phase;
@@ -3175,8 +3176,12 @@ export const survivalArena = {
     return helpers.spawnEntity(solid);
   },
 
-  /** Tag-checked release: only entities carrying our roomOwner tag ever die here. */
-  _releaseRoom(reason) {
+  /**
+   * Tag-checked release: only entities carrying our roomOwner tag ever die here. Between two rounds of
+   * Swarm what the pilot has on his Rope, or in the air from his last throw, is let out of the room
+   * instead: a loose body like any other from then on.
+   */
+  _releaseRoom(reason, betweenRounds = false) {
     const load = this._crane?.body;
     if (load?.data.craneHeld) {
       load.data.craneHeld = false;
@@ -3190,6 +3195,7 @@ export const survivalArena = {
         for (const line of lines.listForEntity(billet.id, true)) lines.breakAttachment(line, 'room_released');
       }
     }
+    const billets = this._crane?.loads;
     const ids = this._roomIds || [];
     this._roomIds = [];
     this._roomSolids = new Map();
@@ -3197,11 +3203,18 @@ export const survivalArena = {
     if (ids.length === 0 || !state || !state.entities || typeof state.entities.get !== 'function') {
       return 0;
     }
+    const kept = betweenRounds ? haulKeepIds(state) : null;
     let n = 0;
     for (const id of ids) {
       const solid = state.entities.get(id);
       if (!solid || solid.alive === false) continue;
       if (!solid.data || solid.data.roomOwner !== ARENA_ROOM_OWNER) continue;
+      // The room's machines (type station) go with the room whatever hangs on them, and so do the crane's billets.
+      if (kept?.has(id) && solid.type !== 'station' && !billets?.includes(solid)) {
+        delete solid.data.roomOwner;
+        delete solid.data.roomSolidId;
+        continue;
+      }
       solid.alive = false;
       if (reason === 'wave_cleared' && Number.isInteger(this._wave) && this._wave > 0
         && typeof solid.data.roomSolidId === 'string'

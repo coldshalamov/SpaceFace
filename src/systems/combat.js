@@ -6,6 +6,7 @@ import { KillCause, KillSurface } from '../combat/killCausality.js';
 import { removeCargo } from './cargo.js';
 import { sellableCargoQuantity } from './cargoReservations.js';
 import { hash32 } from '../core/rng.js';
+import { haulKeepIds } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { friendlyFireRefuses, scalarHitToDamagePacket } from '../combat/damage.js';
 import { createVictimRewardRng, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
@@ -480,8 +481,7 @@ export const combat = {
     });
     onCell('physics:impact', (payload) => this._onRepairCanisterPhysicsImpact(payload));
     onCell('pickup:collected', (payload) => this._onRepairCanisterCollected(payload));
-    onCell('run:wavePlanned', (payload) => this._clearChargeCells((entity) =>
-      entity.data.runCohort === 'survival' && entity.data.runWave !== (payload?.wave ?? this.state.run?.wave)));
+    onCell('run:wavePlanned', (payload) => this._clearChargeCells(this._leftByAnotherRound(payload)));
     onCell('run:ended', () => this._clearChargeCells((entity) => entity.data.runCohort === 'survival'));
     // Victory is a terminal phase reached by transition — no run:ended follows it.
     onCell('run:transitioned', (payload) => {
@@ -498,8 +498,7 @@ export const combat = {
     // bodies — same run-boundary clears as the charge cells that share its custody rules.
     onCell('swarm:broodRemains', (payload) => this._onBroodRemains(payload));
     onCell('swarm:broodRemainsSpent', (payload) => this._onBroodRemainSpent(payload));
-    onCell('run:wavePlanned', (payload) => this._clearBroodRemains((entity) =>
-      entity.data.runCohort === 'survival' && entity.data.runWave !== (payload?.wave ?? this.state.run?.wave)));
+    onCell('run:wavePlanned', (payload) => this._clearBroodRemains(this._leftByAnotherRound(payload)));
     onCell('run:ended', () => this._clearBroodRemains((entity) => entity.data.runCohort === 'survival'));
     onCell('run:transitioned', (payload) => {
       if (payload && (payload.phase === 'victory' || payload.phase === 'ended')) {
@@ -642,6 +641,12 @@ export const combat = {
     if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(entity.id);
     else { entity.alive = false; noteActivityEntityDied(this.state, entity); } // Core's lifetime sweep owns removal from every index.
     markDirty(this.state, entity.id, DIRTY.MEMBERSHIP);
+  },
+
+  /** Is this a body of an earlier round, and not one the pilot is taking into the new one on his Rope? */
+  _leftByAnotherRound(payload) {
+    const wave = payload?.wave ?? this.state.run?.wave, kept = haulKeepIds(this.state);
+    return (entity) => entity.data.runCohort === 'survival' && entity.data.runWave !== wave && !kept.has(entity.id);
   },
 
   _clearChargeCells(predicate) {
