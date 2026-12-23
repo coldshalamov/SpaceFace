@@ -93,7 +93,7 @@ const oneFinishedRun = (profile) => {
 function assertSimpleDoor(door) {
   const front = door.$('.sf-play');
   assert.equal(front.dataset.first, 'true');
-  for (const selector of ['.sf-play__picks', '.sf-play__more']) {
+  for (const selector of ['.sf-play__picks', '.sf-play__more', '.sf-play__practice']) {
     assert.equal(door.$(selector).hidden, true, `${selector} is not drawn`);
     assert.equal(door.$(selector).inert, true, `${selector} takes no input`);
   }
@@ -210,7 +210,7 @@ test('one settled run brings the choices back on the same door', (t) => {
   door.screen.onShow();
 
   assert.equal(door.$('.sf-play').dataset.first, 'false');
-  for (const selector of ['.sf-play__picks', '.sf-play__more']) {
+  for (const selector of ['.sf-play__picks', '.sf-play__more', '.sf-play__practice']) {
     assert.equal(door.$(selector).hidden, false, `${selector} is back`);
     assert.equal(door.$(selector).inert, false);
   }

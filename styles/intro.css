@@ -708,6 +708,13 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
 }
 
 /* Launch and runtime failures own the surface until their existing actions run. */
+#boot-overlay#boot-overlay:has(> .sf-launch-failed) {
+  /* Reuse the bay without waiting on the loading presenter or image decode. */
+  background-color:#101417;
+  background-image:linear-gradient(#05060952,#05060980), url('../assets/ui/generated/places/pit-bay.webp');
+  background-size:cover;
+  background-position:center;
+}
 #boot-overlay:has(> .sf-launch-failed) > :not(.sf-launch-failed, .boot-scrim) { display:none !important; }
 #boot-overlay#boot-overlay > .sf-launch-failed,
 #boot-overlay#boot-overlay[data-startup-failure="failed"] > .boot-lockup {

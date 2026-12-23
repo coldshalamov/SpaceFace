@@ -644,11 +644,13 @@ export function createSwarmPlayFront({
   leave.append(make('span', 'sf-play__quiet-word', 'Back'), backKey);
   leave.addEventListener('click', () => onBack());
   alt.appendChild(leave);
+  const afterFirstRun = [list, more];
   if (onPractice) {
     const practice = make('button', 'sf-play__quiet sf-play__practice');
     practice.appendChild(make('span', 'sf-play__quiet-word', 'Practice'));
     practice.addEventListener('click', onPractice);
     alt.appendChild(practice);
+    afterFirstRun.push(practice);
   }
   const resumeButton = make('button', 'sf-play__quiet sf-play__resume');
   const resumeLabel = make('span', 'sf-play__quiet-word');
@@ -755,7 +757,7 @@ export function createSwarmPlayFront({
   function paintFirst() {
     firstDoor = !!first();
     front.dataset.first = String(firstDoor);
-    for (const node of [list, more]) { node.hidden = firstDoor; node.inert = firstDoor; }
+    for (const node of afterFirstRun) { node.hidden = firstDoor; node.inert = firstDoor; }
     // The open Rig holds everything behind it inert; a repaint under it must not let the ring go.
     if (shipStage) shipStage.el.inert = firstDoor || !!rig;
   }
