@@ -7,6 +7,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { applySpecialistCounterplay } from '../src/ai/specialistCounterplay.js';
 import { swarmSpecialistKind, swarmSpecialistBriefForEnemy } from '../src/data/swarmSpecialists.js';
 import { combat } from '../src/systems/combat.js';
+import { doctrineTellKind } from '../src/ui/hud.js';
 import { bootFoundrySwarm, DT } from './helpers/foundryHallRuntime.mjs';
 
 function tugSim(wreckMass) {
@@ -79,6 +80,7 @@ test('round four fields one Tug: it brings a loose rock, warns, and shoves it at
   bus.on('ai:telegraph', (p) => {
     if (p.entityId !== live()[0]?.id) return;
     warned = p.durationTicks;
+    assert.equal(doctrineTellKind(p), 'LOAD', 'the chip says to rope the load');
     drawn = state.entities.get(live()[0].data.swarmSpecialist.targetId);
   });
   bus.on('combat:fire', (p) => { if (p.ownerId === live()[0]?.id) shots += 1; });

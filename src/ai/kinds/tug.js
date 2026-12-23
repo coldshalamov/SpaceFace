@@ -134,7 +134,7 @@ export function updateTug({ state, specialist, tick, bus, disabled }) {
         view.phaseStartedAt = tick;
         view.phaseEndsAt = tick + TUG.drawTicks;
         bus?.emit('ai:telegraph', { entityId: specialist.id, targetId: player.id, doctrineId: 'escort_screen',
-          phase: 'draw', kind: 'weapon_charge', durationTicks: TUG.drawTicks, attackLine: null, bossStage: 0, turretEdge: 0, tick });
+          phase: 'load_draw', kind: 'weapon_charge', durationTicks: TUG.drawTicks, attackLine: null, bossStage: 0, turretEdge: 0, tick });
         return result();
       }
       if (near) {

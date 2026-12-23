@@ -1633,6 +1633,7 @@ const DOCTRINE_TELL_HINT = Object.freeze({
   CHARGE: 'Get behind cover',
   LAUNCH: 'Move, mass incoming',
   INCOMING: 'Send it back',
+  LOAD: 'Rope the load',
   CALL: 'Kill the caller',
   MINES: 'Keep one flank',
   ANCHOR: 'Stay outside it',
@@ -1794,6 +1795,8 @@ export function doctrineTellKind(payload) {
   // releases are different player decisions, so they carry different tells.
   if (payload.phase === 'body_launch') return 'LAUNCH';
   if (payload.phase === 'incoming_mass') return 'INCOMING';
+  // The Tug's load is a thing to take, not a shot to hide from.
+  if (payload.phase === 'load_draw') return 'LOAD';
   // CW-TELLS (INV-21 item 5): an Enemy Mind fact rides the same chip family through the pure
   // presentation mapper — the mind's decisions are player-facing tells, not debug output.
   if (payload.kind === 'mind_decision' || payload.kind === 'mind_mistake') {
