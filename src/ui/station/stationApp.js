@@ -16,6 +16,7 @@ import { createKiteCornerScreen } from '../orrery/kiteCornerProgram.js';
 //   · Cargo hold manifest  → the Hold vital opens the manifest (qty + what the station pays).
 //   · First-dock handoff   → the opening docked route shows the 3-step guidance as a row of words.
 import { createCommandDock } from './dock.js';
+import { counterLine } from '../../data/counterLines.js';
 import { mountLawFineDesk } from './lawFineDesk.js';
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 import { el } from '../kit/index.js';
@@ -1426,7 +1427,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   subscribe('module:purchased', (p = {}) => {
     if (isFailedReceiptPayload(p)) { app.dataset.acceptedOutcome = 'refused'; return; }
     app.dataset.acceptedOutcome = 'accepted';
-    showReceipt('Shipyard', 'Part bought', `−${fmtCr(p.price)} cr`);
+    const said = counterLine(state().ui?.dockedStationId, 'sale', {}, p.defId);
+    showReceipt('Shipyard', 'Part bought', `−${fmtCr(p.price)} cr${said && ` · ${said}`}`);
   });
   // inf-fit-milestone: a fit that teaches the hull a new verb names it on the receipt — the
   // capability vocabulary's own words — instead of a mechanical loadout line.

@@ -30,6 +30,7 @@ import { TALLY_THREE, tallyThreeSource } from '../data/tallyThree.js';
 import { ILEX_ARK, validIlexOutcome } from '../data/ilexArk.js';
 import { ECONOMY_BALANCE as BALANCE } from '../data/economyDerived.js';
 
+import { counterLine } from '../data/counterLines.js';
 import { stationInfo, toleratesContraband } from '../economy/stationMarketProfile.js';
 import { contaminationSurveyOffer } from '../data/alienEcology.js';
 export { salvageBaySaleAllowsIllicit } from '../economy/stationMarketProfile.js';
@@ -3405,6 +3406,12 @@ export const economy = {
     return covered > 0 ? cost / covered : (def && Number(def.basePrice) || 0);
   },
 
+  /** The clerk's words for a purse that does not reach `price`; `plain` where the counter has none. */
+  shortAtCounter(price, item, plain) {
+    const short = (Number(price) || 0) - normalizeCredits(this.state.player && this.state.player.credits);
+    return (short > 0 && counterLine(this.dockedStationId(), 'short', { short, item }, item)) || plain;
+  },
+
   /** UI/NPC entry: validate against the docked station context then execute. */
   handleTrade(commodityId, side, qty, opts = null) {
     const state = this.state;
@@ -3425,7 +3432,7 @@ export const economy = {
     if (!res.ok) {
       // INF-084: a stale quote explains itself — the market moved past the stated terms,
       // so nothing settled and the screen should ask for fresh confirmation.
-      const msg = res.reason === 'credits' ? 'Insufficient credits'
+      const msg = res.reason === 'credits' ? this.shortAtCounter(res.need, CMDTY_BY_ID.get(commodityId)?.name, 'Insufficient credits')
         : res.reason === 'cargo_full' ? 'Cargo hold full'
         : res.reason === 'no_cargo' ? 'Nothing to sell'
         : res.reason === 'mission_cargo_locked'
@@ -3440,7 +3447,7 @@ export const economy = {
           ? (res.policyNote || 'This berth refuses contaminated goods — the lot stays in your hold')
         : res.reason === 'load_changed' ? 'The load changed since the quote — review and confirm again'
         : res.reason === 'credits_cap' ? 'Sale refused — the proceeds would overflow the ledger'
-        : res.reason === 'untraded' ? 'This berth does not trade that good'
+        : res.reason === 'untraded' ? counterLine(stationId, 'refusal', {}, commodityId) || 'This berth does not trade that good'
         : 'Trade failed';
       this.bus.emit('toast', { text: msg, kind: 'error', ttl: 3 });
       this.bus.emit('economy:tradeFailed', {
@@ -5099,7 +5106,7 @@ export const economy = {
     }
     const credits = normalizeCredits(state.player.credits);
     if (credits < SURVEY_FIX_PRICE) {
-      this.bus.emit('toast', { text: 'Not enough credits for a survey fix', kind: 'error', ttl: 3 });
+      this.bus.emit('toast', { text: this.shortAtCounter(SURVEY_FIX_PRICE, 'Survey fix', 'Not enough credits for a survey fix'), kind: 'error', ttl: 3 });
       return;
     }
     const charge = {
@@ -5355,7 +5362,7 @@ export const economy = {
         return;
       }
       if (normalizeCredits(player.credits) < HULL_WASH_CR) {
-        this.bus.emit('toast', { text: 'Not enough credits for a hull wash', kind: 'error', ttl: 2 });
+        this.bus.emit('toast', { text: this.shortAtCounter(HULL_WASH_CR, 'Hull wash', 'Not enough credits for a hull wash'), kind: 'error', ttl: 2 });
         return;
       }
       this.chargeCredits(HULL_WASH_CR, 'service:hull_wash');
@@ -5376,7 +5383,7 @@ export const economy = {
         return;
       }
       const cost = round(units * AMMO_UNIT_CR);
-      if (normalizeCredits(state.player.credits) < cost) { this.bus.emit('toast', { text: 'Not enough credits for munitions', kind: 'error', ttl: 2 }); return; }
+      if (normalizeCredits(state.player.credits) < cost) { this.bus.emit('toast', { text: this.shortAtCounter(cost, 'Munitions', 'Not enough credits for munitions'), kind: 'error', ttl: 2 }); return; }
       // ammo is tracked as a cargo commodity (cmdty_munitions) so it integrates with the hold.
       const added = this.addToCargo(this.registryGet && this.registryGet('cargo'), state, 'cmdty_munitions', units);
       if (added <= 0) { this.bus.emit('toast', { text: 'Cargo hold full', kind: 'error', ttl: 2 }); return; }
@@ -5429,7 +5436,7 @@ export const economy = {
       if (enable) {
         if (ins.insuredModules) { this.bus.emit('toast', { text: 'Hull insurance already active', kind: 'info', ttl: 2 }); return; }
         const cost = Math.max(0, Math.round(ins.deductibleCr || 0));
-        if (normalizeCredits(state.player.credits) < cost) { this.bus.emit('toast', { text: 'Not enough credits for insurance', kind: 'error', ttl: 2 }); return; }
+        if (normalizeCredits(state.player.credits) < cost) { this.bus.emit('toast', { text: this.shortAtCounter(cost, 'Insurance', 'Not enough credits for insurance'), kind: 'error', ttl: 2 }); return; }
         if (cost) this.chargeCredits(cost, 'service:insurance');
         ins.insuredModules = true;
         ins.lastStationId = (state.ui && state.ui.dockedStationId) || this._lastDockedStation || ins.lastStationId;
@@ -5511,7 +5518,7 @@ export const economy = {
         return;
       }
       if (normalizeCredits(player.credits) < quote.premiumCr) {
-        this.bus.emit('toast', { text: 'Not enough credits for a cargo policy', kind: 'error', ttl: 2 });
+        this.bus.emit('toast', { text: this.shortAtCounter(quote.premiumCr, 'Cargo policy', 'Not enough credits for a cargo policy'), kind: 'error', ttl: 2 });
         return;
       }
       this.chargeCredits(quote.premiumCr, 'service:cargo_insurance');

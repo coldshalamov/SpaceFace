@@ -22,7 +22,7 @@ test('ECON-10 seed 4242: a shortage sale pays its posted quote and names the inc
     assert.equal(h.market[GOOD].stock, 11, 'the sale feeds the posted shortage');
     assert.equal(h.events.length, 1);
     const receipt = tradeClearedReceipt(h.state, h.events[0]);
-    assert.equal(receipt.detail, `+${posted.total.toLocaleString('en-US')} cr · shortage premium included`);
+    assert.ok(receipt.detail.startsWith(`+${posted.total.toLocaleString('en-US')} cr · shortage premium included · `), receipt.detail);
     assert.equal((receipt.detail.match(/shortage premium/g) || []).length, 1);
 
     h.market[GOOD].stock = h.market[GOOD].baseEq;

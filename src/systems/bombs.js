@@ -40,6 +40,7 @@ import {
 } from '../combat/bombDynamics.js';
 import { bumpCollidesFlipEpoch, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { counted } from '../core/numberFormat.js';
+import { counterLine } from '../data/counterLines.js';
 
 
 export const BOMB_TYPE = 'bomb';
@@ -929,7 +930,8 @@ export const bombs = {
     const credits = Number(this.state.player && this.state.player.credits) || 0;
     if (credits < cost) {
       this.bus.emit('bombs:denied', { reason: 'credits', payloadId, cost });
-      this.bus.emit('toast', { text: `Not enough credits — ${n}× ${def.name} is ${cost} cr (${def.price} each).`, kind: 'info', ttl: 1.8 });
+      this.bus.emit('toast', { text: counterLine(this.state.ui?.dockedStationId, 'short', { short: cost - credits, item: def.name }, payloadId)
+        || `Not enough credits — ${n}× ${def.name} is ${cost} cr (${def.price} each).`, kind: 'info', ttl: 1.8 });
       return false;
     }
     this.bus.emit('economy:chargeCredits', { amount: cost, reason: `ordnance:${payloadId}` });

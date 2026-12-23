@@ -1,4 +1,8 @@
-// CONTENT-STATION-FACES-DATA appends these after each face's own lines (brief section 9).
+// What the clerk says over a sale, a refusal or a short purse. CONTENT-STATION-FACES-DATA appends
+// these after each face's own lines (brief section 9).
+import { hash32 } from '../core/rng.js';
+import { STATION_BY_ID } from './sectors.js';
+
 export const COUNTER_LINES = Object.freeze({
   concourse: Object.freeze({
     sale: Object.freeze([
@@ -73,3 +77,17 @@ export const COUNTER_LINES = Object.freeze({
     ]),
   }),
 });
+
+const COUNTER_FOR_TYPE = Object.freeze({ trade_hub: 'concourse', refinery: 'smelter', fab: 'plateshop', mining: 'claim' });
+
+/**
+ * One line from this station's counter ('sale' | 'refusal' | 'short'), the same one for the same
+ * seed. '' where nobody has written for that kind of counter yet: the caller keeps its plain words.
+ */
+export function counterLine(stationId, kind, tokens = {}, seed = '') {
+  const lines = COUNTER_LINES[COUNTER_FOR_TYPE[STATION_BY_ID.get(stationId)?.type]]?.[kind];
+  if (!lines) return '';
+  const short = Math.max(1, Math.ceil(Number(tokens.short) || 0)).toLocaleString('en-US');
+  return lines[hash32(stationId, kind, seed) % lines.length]
+    .replace('{short}', short).replace('{item}', tokens.item);
+}
