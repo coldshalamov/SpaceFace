@@ -29,7 +29,7 @@ import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
 import { presentedXZ } from './frameView.js';
 import { createMarksFade } from './frameMarks.js';
 import { wreckIsSeated } from './haulPresentation.js';
-import { createLivingPointer, createPointerFrame, LIVING_POINTER, POINTER_ROLE } from './livingPointer.js';
+import { createLivingPointer, createPointerFrame, POINTER_ROLE } from './livingPointer.js';
 import {
   PALETTE, REACH_IN, REACH_OUT, SIGIL_CLASS, SIGIL_OBJECT_SCALE, SIGIL_RADIUS_SCALE, resolveSelectionSigil,
   sigilRadius,
@@ -61,6 +61,7 @@ const HIT_COLOR = {
 // How far clear of the ball the claw holds the Rope, and never past this much of the way home.
 const GRIP_CLEAR = 7;
 const GRIP_FAR = 0.6;
+const ABOARD_MAX = 8;
 
 /** Has the pilot found it? Only Adventure keeps it from you, and only until you have. */
 export function pointerAsleep(state) {
@@ -252,7 +253,7 @@ export function createTargetReticle({
       if (scoutT >= 0 && scoutId == null && d < best && hostile(state, e)) { best = d; nearestFoe = e.id; }
     }
     if (F.grip.on && wrecks) {
-      for (let i = 0; i < wrecks.length && stuck.length < LIVING_POINTER.ticksMax; i++) {
+      for (let i = 0; i < wrecks.length && stuck.length < ABOARD_MAX; i++) {
         if (wrecks[i]?.pos && wrecks[i].alive !== false && wrecks[i].id !== F.grip.id && wreckIsSeated(wrecks[i])) stuck.push(wrecks[i].id);
       }
     }
@@ -303,13 +304,11 @@ export function createTargetReticle({
       const bx = tl.x, bz = tl.z;
       // Clear of the whole ball, whichever way round it has turned.
       let out = Math.max(3, Number(body.radius) || 6);
-      g.aboard = 0;
       if (!F.asleep) for (let i = 0; i < stuck.length; i++) {
         const e = state.entities.get(stuck[i]);
         if (!e || e.alive === false || !presentedXZ(state, e, at)) continue;
         toLocal(at.x, at.z, tl);
         out = Math.max(out, Math.hypot(tl.x - bx, tl.z - bz) + (Number(e.radius) || 6) * 0.7);
-        g.aboard++;
       }
       out = Math.min(out + GRIP_CLEAR, d * GRIP_FAR);
       g.x = bx + dx * out; g.z = bz + dz * out;

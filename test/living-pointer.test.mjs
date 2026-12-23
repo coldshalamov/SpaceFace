@@ -32,7 +32,7 @@ test('a run opens with it leaving the hull and settling on the cursor in about a
 test('everything it does at once is the same crew: the hand always keeps some, and nothing is drawn twice', () => {
   const { p, F, run } = rig();
   Object.assign(F.mark, { on: true, id: 1, x: 30, z: 30, r: 9, radius: 18, klass: 'hostile' });
-  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 1, aboard: 4 });
+  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 1 });
   F.hands.n = 6; for (let i = 0; i < 6; i++) { F.hands.x[i] = i * 20; F.hands.z[i] = 60; F.hands.r[i] = 7; }
   run(1);
   assert.ok(p.count(ROLE.LOOSE) >= LIVING_POINTER.looseMin);
@@ -44,20 +44,15 @@ test('everything it does at once is the same crew: the hand always keeps some, a
   p.dispose();
 });
 
-test('the claw and its tally sit on the Rope, never over the ball, with a tick for each ship aboard', () => {
+test('the claw sits on the Rope, never over the ball', () => {
   const { p, F, run } = rig();
   Object.assign(F.mark, { on: true, id: 1, x: 30, z: 30, r: 9, radius: 18, klass: 'hostile' });
   // Held at x -60, with the pilot to its right and everything aboard to its left.
-  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 1, aboard: 0 });
+  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 1 });
   const held = () => { const at = []; for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); if (g.role === ROLE.GRIP) at.push(g); } return at; };
   run(0.6);
   const bare = held().length;
   assert.ok(bare <= 10, `${bare} is a claw, not a cage`);
-  for (const n of [3, 8, 11]) {
-    F.grip.aboard = n;
-    run(0.6);
-    assert.equal(held().length, bare + 2 * Math.min(8, n), `${n} aboard`);
-  }
   for (const load of [0, 1]) {
     F.grip.load = load;
     run(0.6);
@@ -65,7 +60,7 @@ test('the claw and its tally sit on the Rope, never over the ball, with a tick f
   }
   F.hands.n = 6; for (let i = 0; i < 6; i++) { F.hands.x[i] = i * 20; F.hands.z[i] = 120; F.hands.r[i] = 7; }
   run(1);
-  assert.equal(held().length, bare + 16, 'busy hands never cost it a tick');
+  assert.equal(held().length, bare, 'busy hands never cost it a finger');
   assert.ok(p.count(ROLE.HAND) >= 6, 'and nothing lifted is without a hand');
   p.dispose();
 });

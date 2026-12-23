@@ -7,8 +7,8 @@
 //   MARK    a tilted hoop closed under the target. Its far side goes behind the hull. Red with inward
 //           teeth is hostile, four grey brackets is a thing, a ring of blue dots is a friend.
 //   HAND    the corners of whatever Telekinesis has hold of.
-//   GRIP    a small claw on the Rope just short of what it holds, and one tick across the line for every
-//           wreck aboard. Nothing is ever drawn over the ball: the ball is the thing to look at.
+//   GRIP    a small claw on the Rope just short of what it holds. Nothing is ever drawn over the ball, and
+//           nothing counts it: the ball is the thing to look at.
 //   CHASER  five that run after what was just let go, lap it once where it slows, and come home.
 //   VISIT   a few that go and pass round your own hull.
 //   STRAND  the taut thread out of the aim point while the leash is pulled.
@@ -40,7 +40,6 @@ export const LIVING_POINTER = Object.freeze({
   snapFrac: 0.17,
   stepRad: Math.PI / 12,
   handsMax: 32,
-  ticksMax: 8,
   pourS: 1.3,         // waking: up the Rope and into the hull
   hushS: 2.1,         // then nothing, until here
 });
@@ -201,7 +200,7 @@ export function createPointerFrame() {
     hands: { n: 0, ux: 1, uz: 0, thrown: false, x: new Float32Array(P.handsMax), z: new Float32Array(P.handsMax),
       r: new Float32Array(P.handsMax), heavy: new Uint8Array(P.handsMax) },
     // x, z: on the Rope, just clear of everything aboard. dx, dz: from there toward the pilot.
-    grip: { on: false, id: null, x: 0, z: 0, dx: 0, dz: 1, load: 0, hot: 0, heavy: 0, aboard: 0 },
+    grip: { on: false, id: null, x: 0, z: 0, dx: 0, dz: 1, load: 0, hot: 0, heavy: 0 },
     chase: { on: false, x: 0, z: 0, vx: 0, vz: 0, r: 6 },
   };
 }
@@ -508,8 +507,7 @@ export function createLivingPointer() {
     tint(heavy ? GREY : hues[finger > 0 ? 0 : 1], heavy ? 0.6 : 1, heavy ? 0.05 : 0.35 + 0.4 * k / joints);
   }
 
-  const CLAW = 8, PER_TICK = 2;
-  let ticks = 0;
+  const CLAW = 8;
   /** Light running home along the Rope, toward the pilot. */
   const pulse = (u) => (F.reduced || F.calm || F.asleep ? 1 : 0.5 + Math.max(0, Math.sin((u + F.t * 0.9) * TAU)));
   function placeGrip(j) {
@@ -520,22 +518,13 @@ export function createLivingPointer() {
     G = ROPE_BLUE[1] + (ROPE_RED[1] - ROPE_BLUE[1]) * heat;
     B = ROPE_BLUE[2] + (ROPE_RED[2] - ROPE_BLUE[2]) * heat;
     const shake = still ? 0 : heat * 0.35 * Math.sin(F.t * 47 + j * 2.3);
-    if (j < CLAW) {
-      // Two bent fingers from the line, open toward the catch. The harder it pulls, the tighter they shut.
-      const side = j & 1 ? -1 : 1, k = j >> 1, u = k / (CLAW / 2 - 1), size = 5 + 2 * g.heavy;
-      const wide = side * size * (1 - 0.35 * g.load) * Math.sin(0.35 + u * 1.75) + shake, along = size * (0.75 - 1.5 * u);
-      X = g.x + g.dx * along - g.dz * wide; Z = g.z + g.dz * along + g.dx * wide;
-      const turn = side * (1 - 0.35 * g.load) * Math.cos(0.35 + u * 1.75) * 1.75, l = size * 0.17;
-      HX = (-g.dx * 1.5 - g.dz * turn) * l; HZ = (-g.dz * 1.5 + g.dx * turn) * l;
-      W = 1.9 - 0.8 * u; A = 0.95; HEAT = (0.3 + 0.35 * g.load) * pulse(-u * 0.3);
-      return;
-    }
-    // The tally: one tooth across the Rope for each ship aboard, counted back from the ball.
-    const n = j - CLAW, t = (n / PER_TICK) | 0, side = n % PER_TICK ? -1 : 1;
-    const along = 9 + 2 * g.heavy + t * 4.2, half = 1.5;
-    X = g.x + g.dx * along - g.dz * side * (half + 0.4); Z = g.z + g.dz * along + g.dx * side * (half + 0.4);
-    HX = -g.dz * side * half; HZ = g.dx * side * half;
-    W = 1.7; A = 0.95; HEAT = 0.4 * pulse(0.2 + t / P.ticksMax);
+    // Two bent fingers from the line, open toward the catch. The harder it pulls, the tighter they shut.
+    const side = j & 1 ? -1 : 1, k = j >> 1, u = k / (CLAW / 2 - 1), size = 5 + 2 * g.heavy;
+    const wide = side * size * (1 - 0.35 * g.load) * Math.sin(0.35 + u * 1.75) + shake, along = size * (0.75 - 1.5 * u);
+    X = g.x + g.dx * along - g.dz * wide; Z = g.z + g.dz * along + g.dx * wide;
+    const turn = side * (1 - 0.35 * g.load) * Math.cos(0.35 + u * 1.75) * 1.75, l = size * 0.17;
+    HX = (-g.dx * 1.5 - g.dz * turn) * l; HZ = (-g.dz * 1.5 + g.dx * turn) * l;
+    W = 1.9 - 0.8 * u; A = 0.95; HEAT = (0.3 + 0.35 * g.load) * pulse(-u * 0.3);
   }
 
   function placeChaser(j) {
@@ -673,8 +662,7 @@ export function createLivingPointer() {
     const take = (r, n) => { want[r] = Math.max(0, Math.min(free, n | 0)); free -= want[r]; };
     if (m.on) take(MARK, markCount(m));
     if (F.strand.on) take(STRAND, 14);
-    ticks = g.on && !F.asleep ? Math.min(P.ticksMax, g.aboard | 0) : 0;
-    if (g.on) take(GRIP, CLAW + ticks * PER_TICK);
+    if (g.on) take(GRIP, CLAW);
     if (h.n > 0) {
       const each = free / h.n;
       perHand = each >= 24 ? 24 : each >= 16 ? 16 : each >= 8 ? 8 : each >= 4 ? 4 : each >= 2 ? 2 : 1;
