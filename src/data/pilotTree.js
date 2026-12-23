@@ -532,6 +532,8 @@ export function runPilotCardPool(state, run = state?.run) {
 }
 
 export function pilotRedrawPool(state, run = state?.run) {
+  // The hand is the only Swarm re-roll left. Its quote and the wallet share this check.
+  if (run.ruleset === 'swarm' && run.arenaMutators?.includes('no_reroll')) return [];
   const shown = run.pilot.offer?.cards || [];
   return runPilotCardPool(state, run).filter(card => !shown.includes(card.id));
 }

@@ -27,11 +27,11 @@ export const SWARM_THREATS = Object.freeze([
   }),
   Object.freeze({
     id: 'no_rerolls', name: 'No Re-rolls', bounty: 0.10, mutator: 'no_reroll',
-    blurb: 'You cannot re-roll armory offers.',
+    blurb: 'The first deal stands.',
   }),
   Object.freeze({
     id: 'draftless', name: 'Draftless', bounty: 0.20, mutator: 'draftless',
-    blurb: 'No armory between rounds. You fly the whole run with your launch kit.',
+    blurb: 'No buying or selling at the Bench.',
   }),
   Object.freeze({
     id: 'fast_lane', name: 'Fast Lane', bounty: 0.20, speed: 1.15,

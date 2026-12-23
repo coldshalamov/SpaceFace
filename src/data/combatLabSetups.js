@@ -118,10 +118,7 @@ export const COMBAT_LAB_STARTER_PACKAGES = freezeDeep([
   },
   // THE SYNTHESIS FORGE (CRU-038 / PQ-133.07). The Ranger is the smallest hull that can
   // hold all three Storm Carom parts at once AND still fly the room — Bank Shot, Relay
-  // Arc and Ion Payload side by side in its survey bay. In the swarm armory the named
-  // synthesis then offers its conversion, three held parts for one evolved item and two
-  // freed hardpoints. The lab package is the reversible door: launch it, take the trade
-  // (or refuse it), read the new gun law, and leave — nothing persists.
+  // Arc and Ion Payload side by side in its survey bay.
   //
   // It launched on the Hawser because that tug was the smallest hull with three utility
   // slots. The tug's envelope made the package a trap: even with its best legal fit
@@ -138,7 +135,7 @@ export const COMBAT_LAB_STARTER_PACKAGES = freezeDeep([
     id: 'storm_carom_forge',
     label: 'Storm Carom Forge',
     hullId: 'ship_ranger',
-    blurb: 'Three loose laws held at once. The armory will offer to weld them into one.',
+    blurb: 'Bank Shot, Relay Arc and Ion Payload.',
     // The forge gun is the honest starter bolt rather than the ricochet stream — Bank Shot
     // is the part that bends it anyway. The drive and the bells are not optional: they are
     // what let a parts-hauler disengage, the same lesson the Massline Rig taught.

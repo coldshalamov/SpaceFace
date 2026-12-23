@@ -7,6 +7,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { runXpForLevel } from '../src/core/runState.js';
+import { readPilotHand } from '../src/ui/pilotCards.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { TECH_NODES } from '../src/data/tech.js';
@@ -174,6 +176,24 @@ test('Draftless: the armory never deals — no shelf, no transactions, and the r
     'no purchase or re-roll ever reached for the wallet',
   );
   assert.equal(named(h, 'run:shopPurchased').length, 0);
+});
+
+test('No Re-rolls holds the pilot hand and spends nothing', () => {
+  const h = boot();
+  begin(h, ['no_rerolls']);
+  transition(h, 'loadout', 'arena_intro');
+  transition(h, 'arena_intro', 'wave_intro');
+  transition(h, 'wave_intro', 'active');
+  h.state.run.wave = 2;
+  h.bus.emit('run:awardRequested', { xp: runXpForLevel(2), credits: 500, reason: 'kill' });
+  transition(h, 'active', 'cleanup');
+  transition(h, 'cleanup', 'draft');
+  const hand = readPilotHand(h.state);
+  assert.equal(hand.faces.length, 3);
+  assert.equal(hand.canReroll, false);
+  assert.equal(runSession.rerollPilotOffer(), false);
+  assert.equal(h.state.run.credits, 500);
+  assert.deepEqual(readPilotHand(h.state).ids, hand.ids);
 });
 
 test('No Re-rolls keeps the Bench open for purchases', () => {

@@ -504,7 +504,7 @@ export const survivalDraft = {
       // No receipt came back at all — no run owner listening. Nothing was charged, so nothing
       // changes and the draft is still answerable.
       this._pendingReroll = null;
-      this._notice = 'The run wallet did not answer. Nothing was charged.';
+      this._notice = 'No charge.';
       this._emit('run:draftRerollRejected', {
         wave: info.wave, price: info.price, credits: info.credits, reason: 'no_receipt',
       });
@@ -570,7 +570,7 @@ export const survivalDraft = {
   _onSpendRejected(payload) {
     if (payload?.reason === CRUCIBLE_PURCHASE_SPEND_REASON && this._pendingPurchase) {
       this._pendingPurchase = null;
-      this._notice = 'Not enough run credits. Save for the next round.';
+      this._notice = 'Short on Scrap.';
       return;
     }
     const pending = this._pendingReroll;
@@ -1154,7 +1154,7 @@ export const survivalDraft = {
       ? player.ownedShips[offer._ownedIndex] : null;
     if (!ships || typeof ships.setActiveShip !== 'function'
       || !owned || owned.defId !== offer.defId) {
-      this._notice = 'That hull is no longer on your manifest.';
+      this._notice = 'Ship unavailable.';
       return false;
     }
     const from = player.activeShipIndex;
@@ -1285,7 +1285,7 @@ export const survivalDraft = {
       const stage = Number.isInteger(pending._mysteryStage) ? pending._mysteryStage : null;
       const offer = run && stage != null ? circuitMysteryOffer(this.state, run.seed, stage) : null;
       if (!offer) {
-        refund(`The box had nothing this hull could mount. ${pending.price} Scrap refunded.`);
+        refund(`No fit. ${pending.price} Scrap refunded.`);
         return;
       }
       const applied = this._applyCircuitSalvage(offer);
@@ -1304,7 +1304,7 @@ export const survivalDraft = {
       this._emit('run:shopPurchased', { wave: this._wave, offerId: pending.id, price: pending.price });
       return;
     }
-    refund(`The counter does not know that service. ${pending.price} Scrap refunded.`);
+    refund(`Service unavailable. ${pending.price} Scrap refunded.`);
   },
 
   /**
@@ -1498,7 +1498,7 @@ export const survivalDraft = {
     if (credits > 0) {
       this._emit('run:awardRequested', { credits, reason: 'swarm:sellBack' });
     }
-    this._notice = `Sold ${fittingName(defId) || 'the part'} for ${credits} cr.`;
+    this._notice = `Sold ${fittingName(defId) || 'the part'} for ${credits} Scrap.`;
     this._emitRefitChanged(request, {
       wave: run.wave, slotIndex: Number.isInteger(slotIndex) ? slotIndex : null,
       action: 'sell', ok: true, credits, defId,
