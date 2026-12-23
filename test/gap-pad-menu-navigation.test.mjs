@@ -326,7 +326,7 @@ test('title shows Adventure save state, opens Swarm synchronously, cancels stale
   resolveConfirm = undefined;
   saveSys.listSlots = () => Promise.reject(new Error('save storage unavailable'));
   mainMenuScreen.onShow(ctx);
-  advDoor.click();
+  root.querySelector('[data-action="newGame"]').click();
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(typeof resolveConfirm, 'function', 'a failed read cannot swallow the first Adventure press');
   resolveConfirm(null);

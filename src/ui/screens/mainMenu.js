@@ -1151,7 +1151,7 @@ export const mainMenuScreen = {
     if (refs.bPhysics) setScreenButtonReady(refs.bPhysics, ctx, 'physicsVenues', 'Physics challenges');
     const syncPending = !!refs.read;
     const slots = refs.cards ?? {};
-    this._hasUnavailableSave = Object.values(slots).some(card => !!card.reason);
+    this._hasUnavailableSave = !!refs.readFailed || Object.values(slots).some(card => !!card.reason);
     const scannedLatest = latestSave(slots) || this._hasUnavailableSave;
     const latest = latestContinueSave(slots);
     this._latestSave = latest;
