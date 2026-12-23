@@ -15,11 +15,7 @@
 // ALLOCATION. Every buffer is created once and reused. The writers only ever move floats and the
 // draw range; they never resize, never allocate and never replace a typed array.
 import * as THREE from 'three';
-import {
-  commitDynamicBufferOwner,
-  markDynamicBufferItems,
-  unregisterDynamicBufferOwner,
-} from './dynamicBufferRanges.js';
+import { commitDynamicBufferOwner, markDynamicBufferItems } from './dynamicBufferRanges.js';
 import { MASSLINE_CABLE_SEGMENT_CAPACITY } from './masslinePresentation.js';
 
 /** One source of truth: the planner clamps to the same number this file allocates. */
@@ -428,16 +424,6 @@ function commitMasslineSurface(surface) {
     markDynamicBufferItems(owner, 1, 0, surface.vertexCount);
   }
   commitDynamicBufferOwner(owner, surface.vertexCount);
-}
-
-/** Free every GPU buffer this module allocated. */
-export function disposeMasslineSurface(surface) {
-  if (!surface) return;
-  if (surface.dynamicBufferOwner) {
-    unregisterDynamicBufferOwner(surface.dynamicBufferOwner);
-    surface.dynamicBufferOwner = null;
-  }
-  if (surface.geometry) surface.geometry.dispose();
 }
 
 function finite(value, fallback) {

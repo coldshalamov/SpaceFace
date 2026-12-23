@@ -397,8 +397,6 @@ function doorTop(door) {
   return FOUNDRY_WALL_TOP_Y[side ? side.top : 'north'] ?? 44;
 }
 
-const plateCorner = value => Math.sign(value) * (0.5 - (0.5 - Math.abs(value)) * 0.24);
-
 // The horizontal deck occupies almost the entire screen. Its fixed, tightly fitted
 // map needs one bilinear hardware comparison per fragment. The stock five-tap filter
 // remains on the ships, rocks and authored prop materials.
@@ -2358,18 +2356,5 @@ export function createFoundrySet(scene, options = {}) {
   const steps = createFoundrySetSteps(scene, options);
   let result = steps.next();
   while (!result.done) result = steps.next();
-  return result.value;
-}
-
-/** Same construction, bounded behind the caller's frame slicer. Every yield point is a
- * authored phase boundary; the sync fallback above remains for the live event path. */
-export async function createFoundrySetSliced(scene, options = {}, { yieldToMain = null } = {}) {
-  const steps = createFoundrySetSteps(scene, options);
-  const pace = typeof yieldToMain === 'function' ? yieldToMain : () => new Promise((resolve) => setTimeout(resolve, 0));
-  let result = steps.next();
-  while (!result.done) {
-    await pace(result.value);
-    result = steps.next();
-  }
   return result.value;
 }

@@ -384,11 +384,6 @@ function hullBlurb(starter) {
 // `freshSeed` lives in crucibleLaunch.js — the Crucible door's Launch uses the same roll the
 // retry path does, so the two entries can never drift on what "a new run" means.
 
-function arenaName() {
-  const arena = survivalArenaById(CRUCIBLE_ARENA_ID);
-  return arena && arena.label ? arena.label : CRUCIBLE_ARENA_ID;
-}
-
 /* --- THE RECORD BAND ------------------------------------------------------------------------
    The Crucible's answer to "why come back". The map's phase-10 exit gate asks for reasons to
    replay beyond raw score AND for a fresh account to stay competitive, and those two pull against
@@ -597,32 +592,6 @@ export function historyRunRows(profile) {
 }
 
 /**
- * The record's figures for the door's corner: today's board when it exists, then the lifetime
- * figures, each a small hero (number over word).
- */
-function renderRecordCorner(profile, dateKey) {
-  const corner = el('aside', 'k-corner sf-crd-rec');
-  corner.setAttribute('aria-label', 'Your record');
-  const today = todayBoardFigures(profile, dateKey);
-  if (today) {
-    corner.appendChild(heroBlock(String(today.score), 'today · score', 'sf-crd-fig'));
-    corner.appendChild(heroBlock(String(today.wave), 'today · wave', 'sf-crd-fig'));
-  }
-  const ranked = todayRankedRuns(profile, dateKey);
-  if (ranked.length) {
-    const board = el('ol', 'k-rows');
-    board.setAttribute('aria-label', "Today's local daily board");
-    for (const run of ranked) board.appendChild(el('li', 'k-row k-row--static',
-      `${run.rank}. ${run.score} points · wave ${run.wave} · seed ${run.seed}`));
-    corner.appendChild(board);
-  }
-  for (const f of lifetimeFigures(profile)) {
-    corner.appendChild(heroBlock(String(f.value), f.label.toLowerCase(), 'sf-crd-fig'));
-  }
-  return corner;
-}
-
-/**
  * The unlock ladder and the recent runs, as kit rows under the three settings. Closed first — the
  * band exists to show what is still ahead, so the answer sits at the top.
  */
@@ -737,14 +706,6 @@ export const GHOST_CARD = Object.freeze({
 
 /** What a run is, in the front's own words (04_SWARM.md §1-2). */
 export const SWARM_FRONT_PITCH = 'Thirty rounds. One Rope. No refunds.';
-
-/** The ship's weight in one line: what the Line does in a light hull and in a heavy one. */
-export function swarmHullLine(ship) {
-  const mass = ship && Number.isFinite(ship.mass) ? ship.mass : 0;
-  if (mass < 40) return 'Light and quick. On the Line, you swing around what you catch.';
-  if (mass < 120) return 'Middleweight. Swings light ships, tows heavy ones.';
-  return 'Heavy and slow. On the Line, you drag whatever you catch.';
-}
 
 function weeklyDoorCard() {
   const id = weeklyMutatorForNow();

@@ -154,10 +154,6 @@ function writeIdleControlLossPresentation(result) {
   return result;
 }
 
-function idleControlLossPresentation() {
-  return writeIdleControlLossPresentation({});
-}
-
 /**
  * Translational thrown-body trail intent. This remains separate from angular tumble body language:
  * its axis and carry are derived only from the craft's live velocity snapshot.

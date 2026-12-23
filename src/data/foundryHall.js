@@ -712,14 +712,6 @@ export function foundryHallFieldSpot(hall, x, z, radius = 0) {
   return true;
 }
 
-/** Clamp a world point so a disc of `radius` sits inside the interior (with `margin`). */
-export function clampIntoFoundryHall(hall, pos, radius = 0, margin = 0) {
-  const r = Math.max(0, Number(radius) || 0) + Math.max(0, Number(margin) || 0);
-  const lx = Math.max(-(HX - r), Math.min(HX - r, pos.x - hall.at.x));
-  const lz = Math.max(-(HZ - r), Math.min(HZ - r, pos.z - hall.at.z));
-  return { x: hall.at.x + lx, z: hall.at.z + lz };
-}
-
 /** True when world (x, z) is inside the gatehouse bay (behind its door, under its roof). */
 export function foundryGatehouseBay(hall, x, z, radius = 0) {
   if (!hall || !hall.at) return false;

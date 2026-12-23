@@ -15,22 +15,10 @@ import {
   throatOpen,
 } from './modelTruthMath.js';
 import {
-  boltRadiusFromPlanar,
-  fittedSocketLocal,
-  hitVolumeFromRow,
-  measuredHardpointFromRow,
-  mineSensorRadiusFromPlanar,
-  mountFractionsFromRow,
-  nozzleWorldFromRow,
-  placeDrawScaleFromRow,
-  plumeSocketNameFromNames,
-  trailSocketNameFromNames,
-  plumeWorldFromRow,
-  ropeEndFromRow,
-  shotWorldFromRow,
-  socketWorldFromRow,
-  unmeasuredHitVolumeIds,
-  weaponSocketNameForSlot,
+  boltRadiusFromPlanar, fittedSocketLocal, hitVolumeFromRow, mineSensorRadiusFromPlanar,
+  mountFractionsFromRow, nozzleWorldFromRow, placeDrawScaleFromRow, plumeSocketNameFromNames,
+  trailSocketNameFromNames, ropeEndFromRow, shotWorldFromRow, socketWorldFromRow,
+  unmeasuredHitVolumeIds, weaponSocketNameForSlot,
 } from './modelTruthMounts.js';
 
 // The full census is a fetched JSON asset instead of a multi-megabyte bundled JS string.
@@ -449,10 +437,6 @@ function stationRow(entity) {
   return modelTruthRow('place_station_trade_hub');
 }
 
-export function modelTruthCameraMarginWu() {
-  return CAMERA_NEAR_MARGIN_WU;
-}
-
 export function modelTruthFlightTolerance(entity) {
   const row = modelTruthRowForEntity(entity);
   const radius = row && row.shell ? row.shell.silhouetteRadius : Number(entity && entity.radius) || 0;
@@ -616,11 +600,6 @@ export function modelTruthTrailSocketName(entity) {
   return cachedRowSocketName(_trailSocketNameByRow, row, trailSocketNameFromNames);
 }
 
-export function modelTruthPlumeOrigin(entity) {
-  const row = rowFor(entity);
-  return row ? plumeWorldFromRow(row, entity) : null;
-}
-
 export function modelTruthNozzleOrigin(entity) {
   const row = rowFor(entity);
   return row ? nozzleWorldFromRow(row, entity) : null;
@@ -630,12 +609,6 @@ export function modelTruthRopeEnd(entity) {
   const row = rowFor(entity);
   if (!row) return null;
   return ropeEndFromRow(row, entity);
-}
-
-export function modelTruthMeasuredHardpoint(entity) {
-  const row = rowFor(entity);
-  if (!row) return null;
-  return measuredHardpointFromRow(row, entity);
 }
 
 export function modelTruthMountFractions(defId, prefix) {

@@ -5242,11 +5242,6 @@ function indexActiveMember(dir, live, id) {
   dir.activeMembership[id] = live.squadId;
 }
 
-function dropActiveMemberId(dir, id, squadId) {
-  const membership = dir.activeMembership;
-  if (membership && membership[id] === squadId) delete membership[id];
-}
-
 // SF-150 — resolving an encounter releases temporary ownership; it must never erase an actor
 // or object whose durable persistence is owned elsewhere. The roster legitimately carries
 // things the encounter did not make: freight-custody pods (flags.persistent pickups with an

@@ -23,7 +23,6 @@ const DESKTOP_PLATE = PLATE.replace('html body', 'html:not([data-sf-mobile="1"])
 // Keep the stencil voice through both the preparation type reset and the live type governor.
 const SECTION_TYPE = `font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", sans-serif) !important;
   font-variation-settings:normal !important; letter-spacing:.12em !important; text-transform:uppercase !important;`;
-const FADE = 'linear-gradient(180deg, #000 calc(100% - 28px), transparent)';
 /* FX-RESULTS-PLATE-SKIN: four 4px square rivets in the plate border colour, one at each corner. */
 const RIVETS = 'linear-gradient(#3a3631 0 0) left 2px top 2px / 4px 4px no-repeat,'
   + ' linear-gradient(#3a3631 0 0) right 2px top 2px / 4px 4px no-repeat,'

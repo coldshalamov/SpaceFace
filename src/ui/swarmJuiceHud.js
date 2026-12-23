@@ -26,7 +26,7 @@ import { swarmCourseFor } from '../data/swarmCourse.js';
 import { pickWords, verbChipKey } from './controlPrompts.js';
 import { getPromptDevice } from './bindings.js';
 import { TARGET_KEY_HOSTILE } from './targetKeys.js';
-import { resetSwarmChainBridge, swarmChainBridge, swarmStyleReadout } from './survivalHud.js';
+import { resetSwarmChainBridge, swarmChainBridge } from './survivalHud.js';
 import { getStage } from './stage.js';
 import { floatLedger, FT_PRIORITY } from './floatingTextRules.js';
 import { arcadeEffectsLevel, kilnMomentLine, kilnSilentFor } from '../data/swarmJuice.js';
@@ -103,8 +103,6 @@ export function storeLearnedLineTechniques(learned, storage) {
       SWARM_LINE_TECHNIQUES_KEY, JSON.stringify([...(learned || [])].slice(0, 16)), storage);
   } catch { /* optional local record */ }
 }
-// Exactly one short headline at a time across calls, beats, and shatter — high enough not to cross the ship.
-const MAX_CALL_LINES = 1;
 // Higher speaks over lower. Boss beats outrank kill words; counted repeats and small receipts
 // (a close call, a pile-up tick) never talk over a bigger moment.
 const CALL_PRIORITY = Object.freeze({ bossdown: 5, bossact: 4, overdrive: 3, chainstar: 3,
@@ -271,13 +269,6 @@ export function swarmSlamBanner({ wave = null, boss = null, newcomer = null, are
     answer,
     kiln: chapter?.kiln || (subIsKiln ? null : kilnMomentLine('start', { wave: Number.isInteger(wave) ? wave : 0 })),
   });
-}
-
-/** Plain-language style tier label for the top-centre meter (never IGNITION/FLARE/NOVA). */
-export function swarmHeroTierText(chain, arenaId = null) {
-  const read = swarmStyleReadout(chain, { arenaId });
-  if (!read) return '';
-  return read.kilnTop ? `${read.mult} · ${read.kilnTop}` : read.mult;
 }
 
 function makeNode(doc, tag, cls, parent, text) {

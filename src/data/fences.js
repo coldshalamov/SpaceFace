@@ -353,11 +353,6 @@ export function fenceRowOf(state, fenceId) {
   return sanitizeFenceRow(stored && stored[fenceId]);
 }
 
-export function fenceTrustAt(state, stationId) {
-  const fence = fenceForStation(stationId);
-  return fence ? fenceRowOf(state, fence.id).trust : 0;
-}
-
 // ── pure rules ───────────────────────────────────────────────────────────────────────────────
 /** Heat-level odds, lowered by trust. Negative trust never RAISES them: a sour fence is already
  *  priced by the burn window and the emboldened bonus (deniableAftermath). */

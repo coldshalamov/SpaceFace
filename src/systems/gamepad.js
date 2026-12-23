@@ -208,11 +208,6 @@ export const GAMEPAD_BUTTON_GLYPHS = Object.freeze({
   dRight: '→',
 });
 
-/** The compact keycap token for one standard button (D-pad arrows, face letters, LT/RT/LB/RB). */
-export function gamepadGlyphLabel(name) {
-  return GAMEPAD_BUTTON_GLYPHS[name] || GAMEPAD_BUTTON_LABELS[name] || '';
-}
-
 /**
  * CONTROLLER-1: the compact keycap token for ONE binding name, honouring the player's face-button
  * register. A chord prints every button it holds ("RB + Y"); a D-pad binding prints its arrow.
@@ -273,7 +268,6 @@ export const GAMEPAD_FH_FACE_LABELS = Object.freeze({
   action: 'Ⓧ',
   alt: 'Ⓨ',
 });
-export const GAMEPAD_GLYPH_SETS = Object.freeze(['xb', 'ds', 'fh']);
 const FACE_LABEL_SETS = Object.freeze({ ds: GAMEPAD_DS_FACE_LABELS, fh: GAMEPAD_FH_FACE_LABELS });
 export function normalizeGamepadGlyphSet(set) {
   return set === 'ds' || set === 'fh' ? set : 'xb';

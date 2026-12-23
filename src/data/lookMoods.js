@@ -23,8 +23,6 @@ function deepFreeze(value) {
   return Object.freeze(value);
 }
 
-export const LOOK_VERSION = 'spaceface-look-v2';
-
 // The house look. "Arcade daylight": clean warm-white sun, electric cyan edge light,
 // ultramarine shadows, saturated paint under a clear coat.
 export const LOOK_BASE = deepFreeze({

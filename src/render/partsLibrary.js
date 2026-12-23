@@ -25,7 +25,6 @@ import {
   BOSS_HULL_BY_DRESSING_KIND,
 } from '../data/wholeShipVisualIdentity.js';
 import { lastShiftPackagedFile } from './lastShiftVisualIdentity.js';
-import { LAST_SHIFT, lastShiftBodyKey } from '../data/lastShift.js';
 import { BREAKAWAY_FORK_VISUAL } from '../data/heistFacilities.js';
 import {
   salvageTenderWholeShipVisual,
@@ -230,10 +229,6 @@ const FLIGHT_ROOT_TEMPLATE_CACHE_LIMIT = 32;
 const FLIGHT_ROOT_TEMPLATE_GEOMETRY_BUDGET_BYTES = 32 * 1024 * 1024;
 let flightRootTemplateGeometryBytes = 0;
 let flightTemplateProbeSequence = 0;
-
-export function getFlightRenderPackageCache() {
-  return flightRenderPackages;
-}
 
 export function getFlightRootTemplateCacheDiagnostics() {
   let liveInstanceRefs = 0;
@@ -3318,13 +3313,6 @@ function releaseDetachedCargoCapsuleSubstrate(root) {
   root.traverse((object) => { object.castShadow = false; });
   root.clear();
   root.userData.authoredSubstrateReleased = true;
-}
-
-function buildAuthoredCargoCapsuleRoot(entity, record, scene, ownerBoundary) {
-  const steps = buildAuthoredCargoCapsuleRootSteps(entity, record, scene, ownerBoundary);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-  return step.value;
 }
 
 // Stepped twin of the build body â€” the whole commit used to be one atomic
@@ -6754,22 +6742,6 @@ function warnUnresolvedStationPlaceId(entity, id, rescue) {
   );
 }
 
-// Keep this narrow predicate in parity with visualFactory's Last Shift selector.
-// Importing visualFactory here would cycle the asset loader and prewarm graph.
-const LAST_SHIFT_PLACE_FILES = Object.freeze({
-  fairlead: 'places/place_last_shift_fairlead.glb',
-  cargo: 'places/place_aftermath_aft_cargo_module.glb',
-  recorder: 'pods/pod_47a_evidence_spindle.glb',
-});
-function lastShiftPlaceFile(entity) {
-  const data = entity?.data;
-  if (entity?.type !== 'wreck' || data?.persistenceOwner !== LAST_SHIFT.persistenceOwner
-    || data.lastShiftSiteId !== LAST_SHIFT.siteId
-    || !Object.hasOwn(LAST_SHIFT_PLACE_FILES, data.lastShiftClueId)
-    || data.lastShiftBodyKey !== lastShiftBodyKey(data.lastShiftClueId)) return null;
-  return LAST_SHIFT_PLACE_FILES[data.lastShiftClueId];
-}
-
 function placeFileForEntity(entity) {
   // The runaway crucible uses this measured Forge body in physics as well.
   // Keep its beacon simulation identity; presentation is an authored machine.
@@ -7164,23 +7136,6 @@ export function holdAuthoredUpgradeQueueForFirstFlight(scene, options = {}) {
   state.firstFlightHandoffHold = true;
   state.firstFlightDressingHoldOnly = false;
   state.loadingHullsOnly = false;
-  invalidateScheduledUpgradeFrame(state);
-  scheduleNextUpgradeFrame(state);
-  return true;
-}
-
-/**
- * Narrow the first-flight hold to dressing once the first playable frame has painted. A hull
- * or any body the player can hit is a contact, not dressing â€” a mid-flight spawn that parks
- * behind leftover place/fx compiles for the full handoff window shows exactly the hole this
- * packet exists to kill (a colliding ship stuck as a marker for ~20 s). Dressing itself still
- * waits out the handoff window so leftover compiles cannot land inside the first presents.
- */
-export function releaseAuthoredUpgradeFirstFlightContactHold(scene) {
-  const state = scene && upgradeQueuesByScene.get(scene);
-  if (!state || state.retired) return false;
-  if (state.firstFlightHandoffHold !== true || state.firstFlightDressingHoldOnly === true) return false;
-  state.firstFlightDressingHoldOnly = true;
   invalidateScheduledUpgradeFrame(state);
   scheduleNextUpgradeFrame(state);
   return true;
@@ -7696,10 +7651,6 @@ function authoredUpgradeAdmissionDeadlineMs(live) {
   return authoredUpgradeSoftwareRenderer(live)
     ? AUTHORED_UPGRADE_SOFTWARE_BOUND_MS
     : AUTHORED_ASYNC_DEADLINE_MS;
-}
-
-function queuedShipJobStillNeeded(state, job) {
-  return !!(job && job.entity && job.entity.type === 'ship' && jobStillNeeded(state, job));
 }
 
 /**
@@ -12223,15 +12174,6 @@ async function commitAuthoredBoundary(
   return true;
 }
 
-function shouldRetainReadableFallback(fallbackRoot, entity, authored) {
-  // The starter Kestrel has a bespoke hero body that is the intended readable player ship. The
-  // modular GLB layer may add hardware detail, but it must not replace that body with the older
-  // rounded modular silhouette during live play.
-  const assetId = fallbackRoot && fallbackRoot.userData && fallbackRoot.userData.assetId;
-  if (assetId === KESTREL_HERO_ASSET_ID && authored && authored.wholeShip === true) return false;
-  return assetId === KESTREL_HERO_ASSET_ID;
-}
-
 function markReadableFallbackLayer(fallbackRoot, renderer) {
   fallbackRoot.userData = fallbackRoot.userData || {};
   fallbackRoot.userData.authoredReadableFallbackLayer = true;
@@ -12262,24 +12204,6 @@ function markReadableFallbackLayer(fallbackRoot, renderer) {
     }
   });
 }
-
-function suppressAuthoredReadableSilhouette(authoredRoot) {
-  if (!authoredRoot || typeof authoredRoot.traverse !== 'function') return;
-  authoredRoot.userData = authoredRoot.userData || {};
-  authoredRoot.userData.authoredReadableSilhouetteSuppressed = true;
-  authoredRoot.traverse((object) => {
-    if (!object || !object.userData) return;
-    const urls = Array.isArray(object.userData.spacefacePartUrls)
-      ? object.userData.spacefacePartUrls
-      : (object.userData.spacefacePartUrl ? [object.userData.spacefacePartUrl] : []);
-    const isHullSilhouette = object.userData.spacefaceReadabilityCore
-      || urls.some((url) => String(url || '').includes('/hulls/') || String(url || '').includes('readability/'));
-    if (!isHullSilhouette) return;
-    object.visible = false;
-    object.userData.authoredSuppressedByReadableFallback = true;
-  });
-}
-
 
 export function primeAuthoredState(authoredRoot, fallbackRoot, entity, lodLevel = 'lod0') {
   const previousLod = fallbackRoot.userData && fallbackRoot.userData.lod;
@@ -15243,12 +15167,6 @@ function* collectFlightPackageRecipesSteps(root) {
   return recipes;
 }
 
-function stripFlightPackageTemplateSubtrees(root, recipes) {
-  const steps = stripFlightPackageTemplateSubtreesSteps(root, recipes);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-}
-
 function* stripFlightPackageTemplateSubtreesSteps(root, recipes) {
   const detached = [];
   for (const recipe of recipes || EMPTY_ARRAY) {
@@ -15609,13 +15527,6 @@ function findFlightTemplatePackageRecord(library, recipe) {
     }
   }
   return null;
-}
-
-function createFlightTemplateRootInstance(templateRoot) {
-  const steps = createFlightTemplateRootInstanceSteps(templateRoot);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-  return step.value;
 }
 
 // Canonical stepped implementation â€” the clone itself is one atomic leg (THREE's
@@ -17013,12 +16924,6 @@ function* flushStaticBatchSteps(parent, bindings, bucket, options = {}) {
   addStaticBatchMesh(parent, bindings, merged, material, bucket.tags, [...bucket.urls], `StaticBatch_${bucket.entries.length}`);
 }
 
-function flushStaticBatchGroup(parent, bindings, buckets, options = {}) {
-  const steps = flushStaticBatchGroupSteps(parent, bindings, buckets, options);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-}
-
 function* flushStaticBatchGroupSteps(parent, bindings, buckets, options = {}) {
   if (!buckets || buckets.length === 0) return;
   if (buckets.length === 1 || options.separateMaterialsForInstancing === true) {
@@ -17350,19 +17255,6 @@ function addStaticBatchMesh(parent, bindings, geometry, material, tags, urls, la
   return mesh;
 }
 
-// Canonical stepped part instantiation for composedShipSteps. Render-package
-// records delegate to their paced flat-plan path; ordinary parts pace their
-// authored primitive/marker walk at the same stride. The sync wrapper above
-// drains this generator without scheduling or reordering work.
-function instantiatePart(record, parent, placement, palette, scene, owner, bindings, mutableMaterials, staticBatches = null) {
-  const steps = instantiatePartSteps(
-    record, parent, placement, palette, scene, owner, bindings, mutableMaterials, staticBatches,
-  );
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-  return step.value;
-}
-
 // This is the standalone lacquer lettering in the shipped Kestrel LOD0, not hull armor.
 // It is a personal mark, so leave shared source geometry untouched and omit only this instance.
 // DIE LAUGHING is the player's Hitch's own mark. No paint choice and no deed ever hides it (look
@@ -17500,18 +17392,6 @@ function* instantiatePartSteps(record, parent, placement, palette, scene, owner,
     registerBinding(object, marker.tags, bindings);
   }
   return partRoot;
-}
-
-function instantiateRenderPackagePart(record, parent, placement, palette, scene, owner, bindings, mutableMaterials, staticBatches = null) {
-  // Keep synchronous template instantiation on the same ordered implementation as paced
-  // composition. Draining here is deliberately synchronous: the generator's yield points
-  // preserve the stepped caller's work budget but do not schedule or interleave this path.
-  const steps = instantiateRenderPackagePartSteps(
-    record, parent, placement, palette, scene, owner, bindings, mutableMaterials, staticBatches,
-  );
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-  return step.value;
 }
 
 function immutableMembership(values) {
@@ -20221,9 +20101,6 @@ const CAMERA_CULL_BASIS_EPS = 1e-3;
 const INSTANCE_FAR_CULL_BIN_WU = 8;
 // Bench-only: force exact matrix compare (pre-quantize residual).
 let _cameraCullExactCompare = false;
-export function setAuthoredInstanceCameraCullExactCompare(enabled) {
-  _cameraCullExactCompare = enabled === true;
-}
 
 function quantizeCullCameraValue(value, index) {
   const n = Number(value) || 0;
@@ -20745,12 +20622,6 @@ function tintHex(palette, role) {
   if (role === 'thruster') return normalizeTintHex(palette.thruster);
   if (role === 'dark') return normalizeTintHex(palette.dark);
   return normalizeTintHex(palette.hull);
-}
-
-function hasAuthoredMaps(material) {
-  return !!(material && (
-    material.map || material.normalMap || material.roughnessMap || material.metalnessMap || material.aoMap || material.emissiveMap
-  ));
 }
 
 function hullMaterialSuffix(materialOrTint) {
