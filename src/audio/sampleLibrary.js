@@ -25,7 +25,7 @@ const FAILED_RETRY_MS = 30000;
 // Mirrors assets/audio/generate-samples.mjs SAMPLES[] (the generator's --check mode and
 // test/pq-158-00-sample-library.test.mjs keep the three from drifting).
 export const SAMPLE_MANIFEST = Object.freeze(new Map([
-  ['wpn_pulse', { file: 'assets/audio/wpn/wpn_pulse.wav', tier: 0, loop: false, seconds: 0.34 }],
+  ['wpn_pulse', { file: 'assets/audio/wpn/wpn_pulse.wav', tier: 0, loop: false, seconds: 0.24 }],
   ['wpn_cannon', { file: 'assets/audio/wpn/wpn_cannon.wav', tier: 0, loop: false, seconds: 0.5 }],
   ['wpn_rail', { file: 'assets/audio/wpn/wpn_rail.wav', tier: 1, loop: false, seconds: 0.9 }],
   ['wpn_missile_loop', { file: 'assets/audio/wpn/wpn_missile_loop.wav', tier: 1, loop: true, seconds: 2.4 }],
