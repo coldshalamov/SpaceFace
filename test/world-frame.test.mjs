@@ -93,7 +93,7 @@ test('a callback owns its record even if the renderer or a free frame tries to o
   assert.equal(beginWorldFrame({ frame: 2, wallDt: 0.2, carry: true }).wallDt, 0.25);
 });
 
-test('a dry ring holds the drawn time and resuming cannot integrate an unobserved leap', () => {
+test('a dry ring holds the drawn time and resuming integrates no more than one step of the leap', () => {
   resetWorldFrame();
   const history = { count: 1, ticks: [{ tick: 60, simTime: 1, rate: 0.88, epoch: 1 }] };
   const first = beginWorldFrame({ frame: 1, history });
@@ -105,8 +105,40 @@ test('a dry ring holds the drawn time and resuming cannot integrate an unobserve
   const jumped = beginWorldFrame({ frame: 3, wallDt: 0.05, history });
   assert.equal(jumped.cut, 'jump');
   assert.equal(jumped.gameT, 10);
-  assert.equal(jumped.gameDt, 0);
+  assert.equal(jumped.gameDt, WORLD_DT_MAX_S);
   assert.equal(jumped.arrival, 1);
+});
+
+// Twelve pictures a second, a worker whose replies come late and a four-tick history: a busy fight on a slow machine.
+test('sparks keep pace with the ships through a run of late pictures', () => {
+  resetWorldFrame();
+  const history = { count: 4, ticks: [0, 1, 2, 3].map(() => ({})) };
+  const fill = tick => history.ticks.forEach((row, i) => Object.assign(row, { tick: tick - i, simTime: (tick - i) / 60, rate: 1, epoch: 1 }));
+  let effects = 0; let first = null; let cuts = 0;
+  for (let frame = 1; frame <= 240; frame++) {
+    const stale = frame % 8 >= 5; // three late pictures in every eight
+    if (!stale) fill(60 + frame * 5);
+    const now = beginWorldFrame({ frame, wallDt: 1 / 12, history, worldRun: { state: 'running', pictureStale: stale } });
+    first ??= now.gameT;
+    effects += now.dt;
+    if (now.cut) cuts += 1;
+  }
+  const ships = getWorldFrame().gameT - first;
+  assert.ok(cuts > 20, `the ships leap past the late pictures (${cuts})`);
+  assert.ok(ships - effects < 3, `effects fell ${(ships - effects).toFixed(2)} s behind ${ships.toFixed(2)} s of ships`);
+});
+
+test('a new place, a new timeline or a step back never ages the effects', () => {
+  for (const change of [{ enterSerial: 1 }, { lifecycleGeneration: 1 }, { epoch: 2 }, { back: true }]) {
+    resetWorldFrame();
+    const row = { tick: 600, simTime: 10, rate: 1, epoch: 1 };
+    beginWorldFrame({ frame: 1, wallDt: 0.05, history: { count: 1, ticks: [row] } });
+    const { epoch = 1, back, ...input } = change;
+    const next = back ? { tick: 300, simTime: 5, rate: 1, epoch } : { tick: 612, simTime: 10.2, rate: 1, epoch };
+    const frame = beginWorldFrame({ frame: 2, wallDt: 0.05, history: { count: 1, ticks: [next] }, ...input });
+    assert.ok(frame.cut, JSON.stringify(change));
+    assert.equal(frame.gameDt, 0, JSON.stringify(change));
+  }
 });
 
 test('a stepper hands a module the world seconds since its last call', () => {

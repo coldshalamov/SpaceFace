@@ -112,8 +112,14 @@ export function beginWorldFrame({
     gameT = Math.max(prev.gameT, oldest.simTime, Math.min(newest.simTime, predicted + slew));
   }
   if (cut || !running) arrival = 1;
-  const delta = cut ? 0 : gameT - prev.gameT;
-  const gameDt = delta + (running && carried && !cut ? prev.gameDt : 0);
+  // Late pictures move the ships to the newest moment at once. It is the same fight, so sparks,
+  // smoke and debris age with them, by one full step at most. A new place or timeline, a re-seat,
+  // a step back and the return from a menu owe them nothing.
+  const leap = gameT - prev.gameT;
+  const caughtUp = !cut || (stateName === 'running' && prev.worldState === 'running' && !jumped && leap > 0
+    && (cut === 'resume' || cut === 'jump' || cut === 'origin'));
+  const delta = !caughtUp ? 0 : cut ? Math.min(WORLD_DT_MAX_S, leap) : leap;
+  const gameDt = delta + (running && carried && caughtUp ? prev.gameDt : 0);
   let bracket = prev.bracket;
   if (newest && (cut || running)) bracket = bracketAt(ticks, count, gameT);
   else if (cut) bracket = NO_PAIR;
