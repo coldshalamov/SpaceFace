@@ -366,7 +366,7 @@ function expandPluginChunks(THREE, code) {
     (_, chunk) => THREE.ShaderChunk[chunk]);
 }
 
-function withHeadlessCanvasDocument(run) {
+export function withHeadlessCanvasDocument(run) {
   const previousDocument = globalThis.document;
   const previousImage = globalThis.Image;
   const previousSelf = globalThis.self;
@@ -511,7 +511,7 @@ export function createHeadlessContext(profile) {
 
 let captureCurrentMaterial = null;
 
-function createCaptureRenderer(THREE, profile, factory, options = {}) {
+export function createCaptureRenderer(THREE, profile, factory, options = {}) {
   const { canvas, gl } = createHeadlessContext(profile);
   const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
   renderer.shadowMap.enabled = profile.shadowMapEnabled !== false;
@@ -709,7 +709,7 @@ function layoutsForScenario(scenario) {
   return ['native'];
 }
 
-function runCapturePass(THREE, profile, factory, scenarios, options = {}) {
+export function runCapturePass(THREE, profile, factory, scenarios, options = {}) {
   const { renderer, state } = createCaptureRenderer(THREE, profile, factory, {
     recipes: options.recipes === true, descriptors: options.descriptors !== false,
   });
@@ -983,7 +983,7 @@ function createGltfMaterial(THREE, record, flags) {
 // release render packages through the composer, and the rock pool. A launch links a body's program
 // from what it is really wearing, so no stand-in material will do. Node-side: embedded textures are
 // blanks, since only their presence picks a program. Needs a canvas `document`.
-export async function buildSwarmCast(repoRoot = REPO_ROOT) {
+export async function buildSwarmCast(repoRoot = REPO_ROOT, { enemyIds = null, starterIds = null } = {}) {
   const THREE = await import('three');
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
   const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
@@ -1028,11 +1028,15 @@ export async function buildSwarmCast(repoRoot = REPO_ROOT) {
   let entityId = 0;
   const alive = spec => ({ ...spec, id: ++entityId, alive: true, occupantGeneration: 1 });
   const cast = [];
-  for (const id of swarmRunEnemyIds()) {
-    cast.push({ label: id, entity: alive(makeEnemySpawnSpec(id, 1, { x: 0, z: 0 })) });
+  // GATE-ROOM-CENSUS: an explicit roster narrows the cast (round 6 + first starter);
+  // the default bake keeps the whole run cast and every starter.
+  const enemyRoster = enemyIds ? [...enemyIds] : swarmRunEnemyIds();
+  for (const id of enemyRoster) {
+    cast.push({ label: id, group: 'hull', entity: alive(makeEnemySpawnSpec(id, 1, { x: 0, z: 0 })) });
   }
-  for (const starter of NEW_GAME_STARTERS) {
-    cast.push({ label: starter.id, entity: alive(makeShipEntitySpec(starter.shipId, {
+  const starterRoster = starterIds ? NEW_GAME_STARTERS.filter(starter => starterIds.includes(starter.id)) : NEW_GAME_STARTERS;
+  for (const starter of starterRoster) {
+    cast.push({ label: starter.id, group: 'pilot', entity: alive(makeShipEntitySpec(starter.shipId, {
       isPlayer: true, team: 0, pos: { x: 0, z: 0 },
       fittings: fittingsFromDefaultModules(starter.shipId, starter.fittedModules),
     })) });
@@ -1043,7 +1047,7 @@ export async function buildSwarmCast(repoRoot = REPO_ROOT) {
   const previousSelf = globalThis.self;
   globalThis.self = previousSelf || globalThis;
   try {
-    for (const { label, entity } of cast) {
+    for (const { label, group, entity } of cast) {
       const library = new Map();
       const plan = authoredPreloadPlanForEntity(entity, { requiredWholeShip: true });
       for (const [slot, files] of Object.entries(plan)) library.set(slot, await Promise.all(files.map(record)));
@@ -1052,7 +1056,7 @@ export async function buildSwarmCast(repoRoot = REPO_ROOT) {
       const built = buildComposedShip(entity, library, scene, root, { requiredWholeShip: true });
       if (!built?.root) throw new Error(`Swarm cast: ${label} built no hull`);
       root.add(built.root);
-      ships.push({ label, root });
+      ships.push({ label, group: group || 'hull', root });
     }
   } finally {
     if (previousSelf === undefined) delete globalThis.self;
@@ -1113,37 +1117,55 @@ function createBakeHallTint(makeFoundryBodyLightMaterial, lighting) {
 
 // The carriers a Swarm crowd and rock field are really drawn with, under the Foundry's light. They go
 // to the capture pass as they are: rebuilding them would change their attributes and so their program.
-async function collectCrowdScenarios(repoRoot, { foundryLighting, disposables }) {
+export async function collectCrowdScenarios(repoRoot, { foundryLighting, disposables, cast: givenCast = null }) {
   const THREE = await import('three');
   const { makeFoundryBodyLightMaterial } = await import('../../src/render/arenaSets/foundryStoredLightMaterial.js');
   const { crowdProgramLayouts } = await import('../../src/render/instanceLayer/bodyArchetypes.js');
   const { bindEnvironmentToStandardMaterials } = await import('../../src/render/residencyManager.js');
-  const cast = await buildSwarmCast(repoRoot);
+  const cast = givenCast || await buildSwarmCast(repoRoot);
   const hall = createBakeHallTint(makeFoundryBodyLightMaterial, foundryLighting);
-  const roots = cast.ships.map(ship => ship.root);
+  // The default bake draws every ship in one crowd call. GATE-ROOM-CENSUS passes a
+  // prebuilt cast with ship groups (hull/pilot) and gets one layout call per group,
+  // so its scenarios carry the group; the bake's own labels and dedupe are unchanged.
+  const groups = new Map();
+  for (const ship of cast.ships) {
+    const group = givenCast ? (ship.group || 'hull') : 'hull';
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(ship);
+  }
   // A hull can reach the crowd before or after the renderer hangs the sky's reflection on it, and the
   // two select different shared families.
-  const bare = crowdProgramLayouts(roots, { foundry: hall });
+  const bareByGroup = new Map();
+  for (const [group, ships] of groups) bareByGroup.set(group, crowdProgramLayouts(ships.map(ship => ship.root), { foundry: hall }));
   const sky = new THREE.Texture();
   sky.mapping = THREE.CubeUVReflectionMapping;
   sky.image = { height: 2048 };
-  for (const root of roots) bindEnvironmentToStandardMaterials(root, sky);
-  const reflective = crowdProgramLayouts(roots, { foundry: hall });
+  for (const ship of cast.ships) bindEnvironmentToStandardMaterials(ship.root, sky);
+  const reflectiveByGroup = new Map();
+  for (const [group, ships] of groups) reflectiveByGroup.set(group, crowdProgramLayouts(ships.map(ship => ship.root), { foundry: hall }));
   const rocks = cast.rockDraws();
   const releaseRockLight = hall.tintExemplars(rocks);
-  disposables.push(bare.dispose, reflective.dispose, releaseRockLight, () => cast.dispose(), () => sky.dispose());
-  const scenario = (draw, label) => ({
-    object: draw, material: draw.material, geometry: draw.geometry, label,
+  disposables.push(
+    ...[...bareByGroup.values()].map(layouts => layouts.dispose),
+    ...[...reflectiveByGroup.values()].map(layouts => layouts.dispose),
+    releaseRockLight, () => cast.dispose(), () => sky.dispose());
+  const scenario = (draw, label, group) => ({
+    object: draw, material: draw.material, geometry: draw.geometry, label, group,
     layout: draw.isInstancedMesh ? 'instanced' : draw.isBatchedMesh ? 'batched' : 'native',
     sourceKind: 'fitted', kind: 'mesh', pass: 'world',
   });
+  const hullScenarios = [];
+  for (const [group, ships] of groups) {
+    const draws = [...bareByGroup.get(group).draws, ...reflectiveByGroup.get(group).draws];
+    hullScenarios.push(...draws.map((draw, i) => scenario(draw, `crowd:${group}:${i}`, group)));
+  }
   return [
-    ...[...bare.draws, ...reflective.draws].map((draw, i) => scenario(draw, `crowd:hull:${i}`)),
-    ...rocks.map(draw => scenario(draw, `crowd:rock:${draw.name}`)),
+    ...hullScenarios,
+    ...rocks.map(draw => scenario(draw, `crowd:rock:${draw.name}`, 'rock')),
   ];
 }
 
-function materialHookKey(material) {
+export function materialHookKey(material) {
   if (!material) return '';
   let custom = '';
   try { custom = typeof material.customProgramCacheKey === 'function' ? String(material.customProgramCacheKey() || '') : ''; }
@@ -1847,6 +1869,18 @@ function verifyCapabilityProfile(THREE, profile, factory) {
   return { profile: profile.id, declared: recipes.length, linked: state.links };
 }
 
+/**
+ * A real stored light over a blank bake: the hall's own shader, registered as a hall
+ * light, so a tinted hull is accepted by the crowd's surface carriers exactly as it
+ * is in a round. Shared by the bake and the room census (GATE-ROOM-CENSUS).
+ */
+export async function createBakeFoundryLighting(disposables = []) {
+  const { createFoundryStoredLight } = await import('../../src/render/arenaSets/foundryStoredLightMaterial.js');
+  return createFoundryStoredLight(
+    { layers: new Uint8Array(4 * 4 * 4), width: 4, height: 4, minX: -1, maxX: 1, minZ: -1, maxZ: 1 },
+    resource => { disposables.push(() => resource?.dispose?.()); return resource; });
+}
+
 export async function bakeFlightPrograms({ repoRoot = REPO_ROOT, places = null, log = null, budget = FLIGHT_PROGRAM_BUDGET } = {}) {
   return withHeadlessCanvasDocument(async make2dCanvas => {
     const THREE = await import('three');
@@ -1857,12 +1891,7 @@ export async function bakeFlightPrograms({ repoRoot = REPO_ROOT, places = null, 
     const phone = programTable.resolveFlightCapabilityProfile('phone');
     const disposables = [];
     try {
-    // A real stored light over a blank bake: the hall's own shader, registered as a hall light, so a
-    // tinted hull is accepted by the crowd's surface carriers exactly as it is in a round.
-    const { createFoundryStoredLight } = await import('../../src/render/arenaSets/foundryStoredLightMaterial.js');
-    const foundryLighting = createFoundryStoredLight(
-      { layers: new Uint8Array(4 * 4 * 4), width: 4, height: 4, minX: -1, maxX: 1, minZ: -1, maxZ: 1 },
-      resource => { disposables.push(() => resource?.dispose?.()); return resource; });
+    const foundryLighting = await createBakeFoundryLighting(disposables);
     const authored = await collectAuthoredScenarios(THREE, repoRoot, { places, foundryLighting, log });
     const preRenderer = createCaptureRenderer(THREE, desktop, programTable.flightProgramFactory).renderer;
     const procedural = await collectProceduralScenarios(THREE, repoRoot, {
