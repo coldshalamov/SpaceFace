@@ -96,10 +96,12 @@ async function installFoundryRound(t, wave) {
 for (const wave of [2, 5]) {
   test(`the ordinary Round ${wave} machinery cannot carry a resting pilot into the start press`, async t => {
     const { pilot, press, install, start, advance } = await installFoundryRound(t, wave);
-    assert.ok(install.fieldSpecs.some(field => field.strength > 0), 'the ordinary room installed a force field');
+    if (wave === 5) {
+      assert.ok(install.fieldSpecs.some(field => field.strength > 0), 'the ordinary room installed a force field');
+    }
     if (wave === 2) {
-      assert.ok(install.fieldSpecs.some(field => field.kind === 'repulsor' && field.radius === 430),
-        'Round 2 has the authored furnace push');
+      assert.equal(install.fieldSpecs.filter(field => field.strength > 0).length, 0,
+        'Round 2 is the idle room: no force field carries the pilot');
     }
     let closest = distance(pilot.pos, press.anvil);
     let moved = 0;
