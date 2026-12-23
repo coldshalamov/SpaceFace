@@ -212,7 +212,7 @@ STEPS (evolution):
 1. src/data/enemies.js:73 — the ENEMY_TYPES row: stats, `detonator`, aiDoctrine, `telegraph {cue}`.
 2. src/data/swarmCharacter.js:65 — the character sheet row (tier, silhouette, hue, abilityId, tellId, counter).
 3. src/data/swarmMode.js:396 — the SWARM_ROSTER row (role, weight).
-4. src/data/enemyJobs.js:59 — the job row.
+4. src/data/enemyJobs.js — the job row, and an `ENEMY_TELLS` row: the wind-up's shape (drawn in powerFx.js `emitHullTell`), its sound (a recipe in audioRecipes.js) and its three-word answer. See them all: `node scripts/engine/world-stills.mjs show enemy-tells`.
 5. Behaviour: the doctrine in src/data/aiBehaviours.js:90 (`detonator_run`), run by src/ai/combatDoctrine.js:766. Choreography: src/presentation/combatChoreography.js:41.
 6. Look: src/render/visualFactory.js:2161 and :2270 (builder map), plus :2293.
 7. Fuse sound: src/audio/bombAudio.js:647.
@@ -573,7 +573,7 @@ suggests, and say in your receipt which extra file you had to touch.
 **Fight.**
 
 1. Kiln lines (10): at least 7 owners (swarmBossTricks, swarmCourse, survivalAnnounce, plants, survivalArena, swarmJuice, voiceArbiter), with no single table of lines.
-2. Enemy type (5): 8 registration points across enemies, swarmCharacter, swarmMode, enemyJobs, aiBehaviours, visualFactory, palettes and bombAudio. A new tell sound has no obvious home.
+2. Enemy type (5): 8 registration points across enemies, swarmCharacter, swarmMode, enemyJobs, aiBehaviours, visualFactory, palettes and bombAudio. The wind-up's shape, sound and caption are one `ENEMY_TELLS` row.
 3. Player gun (7): the muzzle and impact look is spread over render/weapons and vfxProfiles. I did not trace the projectile mesh itself.
 4. Arena law (9): a whole new room needs 9 edits. A single machine is cleaner.
 5. Boss (6): the legacy marks, `swarmBossTricks` and the capital score are being folded together. Expect that to change.

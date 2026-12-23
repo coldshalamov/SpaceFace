@@ -9,7 +9,7 @@ import { worldSiteConditionText } from '../presentation/worldSiteDamageStates.js
 import { worldSiteManifestById } from '../data/worldSiteManifests.js';
 import { damageLayerHierarchy, doctrinePhaseStage, grammarForDoctrine, isLiveDoctrineId } from '../presentation/combatChoreography.js';
 import { enemyMindTell } from '../presentation/enemyMindTells.js';
-import { enemyTellJobFor, ENEMY_JOB_WORDS, ENEMY_HULL_TELL } from '../data/enemyJobs.js';
+import { enemyTellJobFor, enemyTellKey, ENEMY_JOB_WORDS, ENEMY_TELLS } from '../data/enemyJobs.js';
 import { classifyDrillWarning, drillHardnessBand, fieldDepletionBand, seamQualityTag } from '../presentation/miningChoreography.js';
 import {
   arrivalHeading,
@@ -431,15 +431,15 @@ export const presentationOrchestrator = {
     const d = source?.data;
     const job = d?.runCohort === 'survival' && payload.phase !== 'incoming_mass'
       ? enemyTellJobFor(d) : null;
-    const hull = job && ENEMY_HULL_TELL[payload.kind] ? payload.kind : null;
-    const accessibilityText = hull ? ENEMY_HULL_TELL[hull].answer : ENEMY_JOB_WORDS[job]?.answer;
+    const tell = job && enemyTellKey(payload.kind, d, job);
+    const accessibilityText = ENEMY_TELLS[tell]?.answer || ENEMY_JOB_WORDS[job]?.answer;
     if (!isLiveDoctrineId(doctrineId)) {
       // Pack and area-control tells do not own a four-stage presentation
       // cycle. Use only the ordinary, budgeted setup voice for their warning.
       if (job && targetId === this.state?.playerId && source.alive !== false) {
         this._emitCue('combat.doctrine.setup', enriched, {
           sourceEvent: 'ai:telegraph', sourceId, targetId, material: 'doctrine',
-          sequence: payload.tick ?? currentTick(this.state), tags: [job, 'setup'], accessibilityText,
+          sequence: payload.tick ?? currentTick(this.state), tags: [tell, 'setup'], accessibilityText,
         });
       }
       return;
@@ -468,7 +468,7 @@ export const presentationOrchestrator = {
     this._emitCue('combat.doctrine.setup', enriched, {
       ...common,
       accessibilityText,
-      tags: [doctrineId, grammar.shape, 'setup', ...(job ? [job] : []), ...(hull ? [hull] : [])],
+      tags: [doctrineId, grammar.shape, 'setup', ...(tell ? [tell] : [])],
     });
     // Packet 02: a telegraph being read must outlive an ordinary explosion in the shared VFX pools.
     // vfxAdmissionPriority honours an explicit admissionPriority; ours rises with consequence and

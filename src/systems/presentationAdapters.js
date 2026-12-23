@@ -11,7 +11,7 @@ import {
 import { isSurvivalRunLive } from '../combat/adventureAttackReaders.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { SECTOR_ARRIVAL_CUES } from '../data/audioRecipes.js';
-import { ENEMY_JOB_TELL, ENEMY_HULL_TELL } from '../data/enemyJobs.js';
+import { ENEMY_TELLS } from '../data/enemyJobs.js';
 
 export const PRESENTATION_ADAPTERS_SCHEMA_VERSION = 1;
 
@@ -688,9 +688,8 @@ export const presentationAdapters = {
     // own arrival voice instead of the one shared identity cue; a first visit announces fuller
     // than a return nod. Unknown sector keeps the original shared voice (mappedAudioId).
     const arrival = sectorArrivalAudio(cue);
-    const job = cue.id === 'combat.doctrine.setup' && cue.tags?.find(tag => Object.hasOwn(ENEMY_JOB_TELL, tag));
-    const hull = cue.id === 'combat.doctrine.setup' && cue.tags?.find(tag => Object.hasOwn(ENEMY_HULL_TELL, tag));
-    const tell = ENEMY_HULL_TELL[hull] || ENEMY_JOB_TELL[job];
+    const tell = cue.id === 'combat.doctrine.setup'
+      ? ENEMY_TELLS[cue.tags?.find(tag => Object.hasOwn(ENEMY_TELLS, tag))] : null;
     const audioId = arrival?.id || tell?.voice || subsystemAudioId(cue, doctrineAudioId(cue, mappedAudioId));
     if (cue.id.startsWith('travel.') && !this._claimTravelAudioFloor(cue)) return null;
     if (cue.id.startsWith('mining.') && !this._claimMiningAudioFloor(cue)) return null;

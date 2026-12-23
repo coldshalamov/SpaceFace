@@ -852,6 +852,24 @@ function shipLineup({ state, spawn }) {
   return { events: [], holdFrames: 3, placed };
 }
 
+/** Every kind with a tell of its own, stood round the pilot and caught two thirds through its wind-up. */
+function enemyTells({ state, spawn }) {
+  const pl = state.entities.get(state.playerId);
+  const kinds = ['corsair_raider', 'reaver_pirate', 'bruiser_brawler', 'choir_zealot', 'load_tug', 'mine_layer_jackal',
+    'warden_escort', 'quiet_ghost', 'field_anchor_controller', 'pd_screen_escort'];
+  const events = [], placed = [];
+  kinds.forEach((id, i) => {
+    const row = Math.floor(i / 5);
+    const pos = { x: pl.pos.x + (i % 5 - 2) * 66, z: pl.pos.z + (row ? 52 : -52) };
+    const e = spawn({ ...makeEnemySpawnSpec(id, 1, pos), rot: row ? -1.2 : 1.2 });
+    if (!e) return;
+    e.data.runCohort = 'survival';
+    placed.push(id);
+    events.push(['ai:telegraph', { entityId: e.id, targetId: pl.id, tick: state.tick, doctrineId: 'still', phase: 'windup', kind: 'engine_flare', durationTicks: 36 }]);
+  });
+  return { events, holdFrames: 24, placed };
+}
+
 /** The haul in mid swing: a rock on the pilot's Rope breaks three real Wasps, one after another, and carries them
  *  round while the camera draws 15 pictures a second. A live Wasp hangs beside it to compare. Nothing is posed:
  *  the kills, the wrecks and the swing come out of the simulation. */
@@ -895,6 +913,7 @@ function haulSwing({ state, spawn, system, step, handsOff }) {
 export const STAGES = Object.freeze({
   'haul-swing': haulSwing,
   'ship-lineup': shipLineup,
+  'enemy-tells': enemyTells,
   'ship-trick': shipTrick,
   'nest-baffle': nestBaffle,
   gunhit,

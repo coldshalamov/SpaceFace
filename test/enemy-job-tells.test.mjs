@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
-import { ENEMY_JOBS, ENEMY_JOB_TELL, ENEMY_HULL_TELL, enemyTellJobFor } from '../src/data/enemyJobs.js';
+import { ENEMY_JOBS, ENEMY_TELLS, enemyTellJobFor, enemyTellKey } from '../src/data/enemyJobs.js';
 import { SWARM_ROSTER, swarmCastDebutWaveFor, swarmEligibleEnemyIds, swarmRosterFor } from '../src/data/swarmMode.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
@@ -9,7 +9,7 @@ import { presentationOrchestrator } from '../src/systems/presentationOrchestrato
 import { presentationAdapters } from '../src/systems/presentationAdapters.js';
 import { AUDIO_RECIPE_BY_ID, resolveAudioCueRecipeId } from '../src/audio/audioSystem.js';
 import { announcePackPhase, announcePackWindup } from '../src/ai/core/effects.js';
-import { PACK_ARCHETYPES } from '../src/data/aiBehaviours.js';
+import { PACK_ARCHETYPES, packArchetypeFor } from '../src/data/aiBehaviours.js';
 import { createDoctrineTellMethods } from '../src/render/vfx/doctrineTellVfx.js';
 import { snapshotDoctrineTell } from '../src/runtime/requiredCombatOutcomes.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
@@ -35,15 +35,14 @@ test('the planner, unlocks and warm reserve agree on every first sighting, inclu
   }
 });
 
-const cast = [
-  ['wasp_swarmer', 'pack_pursuit'], ['detonator_dart', 'detonator_run'],
-  ['lancer_sniper', 'ranged_disengager'], ['bruiser_brawler', 'brawler_commit'],
-  ['corsair_raider', 'interceptor_flyby'], ['mine_layer_jackal', 'mine_layer_wake'],
-  ['tether_control_raider', 'tether_control_raider'], ['nest_carrier', 'capital_broadside'],
-];
+// The telegraph kinds the sim publishes where a ship does not use the plain engine flare.
+const KINDS = { mine_layer_jackal: 'wake_mines', tether_control_raider: 'attach_spool', field_anchor_controller: 'field_spool',
+  quiet_ghost: 'sensor_ghost', load_tug: 'weapon_charge', lancer_sniper: 'weapon_charge',
+  patrol_lawman: 'prow_lamps', customs_cutter: 'dish_glow' };
+const cast = [...SWARM_ROSTER.map(row => row.enemyId), 'nest_carrier'];
 
-test('eight jobs make distinct hull patterns and setup sounds through the live telegraph adapters', () => {
-  for (const row of Object.values(ENEMY_JOBS)) if (row.job) assert.ok(ENEMY_JOB_TELL[row.job]);
+test('every kind in the Swarm has its own shape and its own voice, through the live telegraph adapters', () => {
+  for (const row of Object.values(ENEMY_JOBS)) if (row.job) assert.ok(ENEMY_TELLS[row.job]);
   const bus = createBus();
   const player = { id: 1, alive: true, pos: { x: 260, z: 0 } };
   const state = { tick: 1, simTime: 0, playerId: player.id, mode: 'flight',
@@ -51,35 +50,48 @@ test('eight jobs make distinct hull patterns and setup sounds through the live t
   const ctx = { state, bus };
   Object.create(presentationOrchestrator).init(ctx);
   Object.create(presentationAdapters).init(ctx);
-  const voices = [], lights = [], shapes = new Set();
+  const voices = [], captions = [], lights = [], shapes = new Set(), patterns = new Set();
   bus.on('audio:cue', cue => {
     if (cue.cueId === 'combat.doctrine.setup') voices.push(cue);
   });
+  bus.on('presentation:caption', row => { if (row.id === 'combat.doctrine.setup') captions.push(row.text); });
   const fx = Object.assign(Object.create(PowerFx.prototype), {
     time: 0, host: {}, local: {}, reduced: {}, _spark(...args) { lights.push(args); }, _lane() {},
   });
   bus.on('ai:telegraph', p => fx.telegraph(p, state));
-  for (const [i, [enemyId, doctrineId]] of cast.entries()) {
+  for (const [i, enemyId] of cast.entries()) {
     const hull = { id: i + 2, rot: 0, radius: 12, alive: true, pos: { x: 0, z: 0 },
       data: { runCohort: 'survival', lootTableId: enemyId } };
-    const job = enemyTellJobFor(hull.data);
+    const kind = KINDS[enemyId] || 'engine_flare';
+    const tell = ENEMY_TELLS[enemyTellKey(kind, hull.data)];
+    assert.ok(tell && AUDIO_RECIPE_BY_ID[tell.voice], `${enemyId} has a tell with a real sound`);
+    patterns.add(tell.pattern);
     state.entities.set(hull.id, hull);
     state.tick += 120;
     fx.time = state.simTime = state.tick / 60;
     bus.emit('ai:telegraph', { entityId: hull.id, targetId: player.id, tick: state.tick,
-      doctrineId, phase: 'windup', kind: ENEMY_JOBS[enemyId].tell || 'engine_flare', durationTicks: 60 });
+      doctrineId: 'any', phase: 'windup', kind, durationTicks: 60 });
     bus.flush();
     assert.equal(voices.length, i + 1, enemyId);
-    assert.equal(resolveAudioCueRecipeId(voices[i].id), ENEMY_JOB_TELL[job].voice);
+    assert.equal(resolveAudioCueRecipeId(voices[i].id), tell.voice, enemyId);
+    assert.ok(captions[i], `${enemyId} is captioned`);
+    if (tell.answer) assert.equal(captions[i], tell.answer);
     lights.length = 0;
-    fx.time += 0.18;
+    fx.time += 0.5;
     fx._sustainTells(state);
-    assert.ok(lights.length >= 1 && lights.length <= 2, job);
-    for (const row of lights) assert.ok(row[12] > row[13] && row[13] > row[14], 'warm lights');
+    assert.ok(lights.length >= 1 && lights.length <= 2, enemyId);
     shapes.add(JSON.stringify(lights.map(row => [row[0], row[2], row[3], row[5]])));
   }
-  assert.equal(shapes.size, 8);
-  assert.equal(new Set(voices.map(voice => [voice.id, voice.rate].join('/'))).size, 8);
+  assert.equal(patterns.size, cast.length, 'no two kinds share a shape');
+  assert.equal(shapes.size, cast.length, 'and no two are drawn in the same place');
+  assert.equal(new Set(voices.map(voice => [voice.id, voice.rate].join('/'))).size, cast.length);
+});
+
+test('a wind-up lasts at least 0.6 s, except the Wasp chip flare', () => {
+  for (const { enemyId } of SWARM_ROSTER) {
+    const arch = packArchetypeFor(enemyId, true);
+    if (arch?.windupTicks && enemyId !== 'wasp_swarmer') assert.ok(arch.windupTicks >= 36, `${enemyId} ${arch.windupTicks}`);
+  }
 });
 
 /** The pack brain's own announcements, read by the live tell owner. `worker` adds the lane snapshot. */
@@ -220,8 +232,8 @@ for (const worker of [false, true]) {
     const stage = hullStage('patrol_lawman', { worker });
     stage.windup();
     assert.equal(stage.voices.length, 1);
-    assert.equal(resolveAudioCueRecipeId(stage.voices[0].id), ENEMY_HULL_TELL.prow_lamps.voice);
-    assert.ok(AUDIO_RECIPE_BY_ID[ENEMY_HULL_TELL.prow_lamps.voice], 'the siren is a real recipe');
+    assert.equal(resolveAudioCueRecipeId(stage.voices[0].id), ENEMY_TELLS.prow_lamps.voice);
+    assert.ok(AUDIO_RECIPE_BY_ID[ENEMY_TELLS.prow_lamps.voice], 'the siren is a real recipe');
     assert.deepEqual(stage.captions, ['Get behind it.']);
     const { sparks, lanes } = stage.frame(0.4);
     assert.equal(sparks.length, 2);
@@ -237,8 +249,8 @@ for (const worker of [false, true]) {
   test(`the Cutter's dish fills and draws the arc its own guns can fire into (${lane})`, () => {
     const stage = hullStage('customs_cutter', { worker });
     stage.windup();
-    assert.equal(resolveAudioCueRecipeId(stage.voices[0].id), ENEMY_HULL_TELL.dish_glow.voice);
-    assert.ok(AUDIO_RECIPE_BY_ID[ENEMY_HULL_TELL.dish_glow.voice], 'the whine is a real recipe');
+    assert.equal(resolveAudioCueRecipeId(stage.voices[0].id), ENEMY_TELLS.dish_glow.voice);
+    assert.ok(AUDIO_RECIPE_BY_ID[ENEMY_TELLS.dish_glow.voice], 'the whine is a real recipe');
     assert.deepEqual(stage.captions, ['Leave the cone.']);
     const early = stage.frame(0.1);
     const { sparks, lanes } = stage.frame(0.9);

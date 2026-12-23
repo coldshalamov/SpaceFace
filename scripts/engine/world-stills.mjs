@@ -86,6 +86,7 @@ export const STILLS = [
   { id: 'trick-hornet', replay: 'swarm-r1', hull: { hullId: 'ship_hornet', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Hornet let-go: hazard chevrons left where it stood' },
   { id: 'trick-mule', replay: 'swarm-r1', hull: { hullId: 'ship_mule', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Mule bowl: plates sheared off the bow with the thrown ship' },
   { id: 'ships-read-hornet', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-lineup', covers: 'Hornet, Wasp, Reaver and Bruiser at fight distance' },
+  { id: 'enemy-tells', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'enemy-tells', covers: 'Ten kinds of enemy, each two thirds through its own wind-up' },
   { id: 'ships-read-hornet-chase', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-lineup', look: { steeringView: 'racing' }, covers: 'The same line-up in the chase view' },
   { id: 'ships-read-hitch', replay: 'swarm-r1', hull: { hullId: 'ship_kestrel', loadout: [{ slotIndex: 0, defId: 'wpn_pulse_laser_s' }] }, tick: 1, stage: 'ship-lineup', covers: 'Hitch, Wasp, Reaver and Bruiser at fight distance' },
   { id: 'ships-read-hitch-chase', replay: 'swarm-r1', hull: { hullId: 'ship_kestrel', loadout: [{ slotIndex: 0, defId: 'wpn_pulse_laser_s' }] }, tick: 1, stage: 'ship-lineup', look: { steeringView: 'racing' }, covers: 'The Hitch line-up in the chase view' },
@@ -108,6 +109,8 @@ export const STILLS = [
   { id: 'foundry-night-open', replay: 'swarm-r1', tick: 300, covers: 'Foundry start court at the ordinary flight camera: open deck under the gate arrow, the start press above', look: { pilotAt: { hall: { x: -45, z: 270 } } } },
   { id: 'foundry-night-wheel', replay: 'swarm-r1', tick: 300, covers: 'Foundry Escapement wheel at the ordinary flight camera, pilot just clear of its teeth', look: { pilotAt: { hall: { x: 245, z: 100 } } } },
   { id: 'boss-arena-iron-maw-entry', replay: 'boss-iron_maw', tick: 700, covers: 'Iron Maw boss live in the hall, boss mouth lower-centre (tick 700)', look: { follow: 'boss' } },
+  { id: 'helios-arrival', place: 'sector_helios_prime', tick: 90, look: { pilotAt: { x: 1400, z: -520 }, follow: 'station', arrival: true }, covers: 'The arrival look Adventure opens on: the whole Helios station from 390 back, before the camera settles on the pilot' },
+  { id: 'helios-opening', place: 'sector_helios_prime', tick: 90, look: { pilotAt: { x: 1400, z: -520 } }, covers: 'The first flying frame of Adventure: the pilot in the opening seat, Helios to port' },
   { id: 'helios-apron-t300', replay: 'adv-sector-traffic', tick: 300, covers: 'Helios apron from Adventure flight (tick 300)' },
   { id: 'helios-berth', replay: 'adv-sector-traffic', tick: 500, covers: 'Helios station berths, camera centred on the station', look: { follow: 'station' } },
   // Helios's own surfaces (fh2-x-art-skies-helios): the rescue rock a new pilot meets first, and the harbour's shallowest

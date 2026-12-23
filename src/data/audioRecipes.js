@@ -609,6 +609,42 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.7, decay: 0.24, sustain: 1, release: 0.07 },
     filterType: 'lowpass', filterFreq: 2400, filterQ: 3,
   },
+  // Choir Zealot: two sung notes swelling as its vane comes round.
+  {
+    id: 'sfx_tell_choir_hum', category: 'weapon', type: 'oscillator', wave: 'sine',
+    baseFreq: 294, freqSweep: [294, 392], sweepTimeS: 0.5,
+    gainEnvelope: { attack: 0.22, decay: 0.2, sustain: 0.8, release: 0.16 },
+    filterType: 'bandpass', filterFreq: 640, filterQ: 0.7,
+  },
+  // Mine-Layer Jackal: four flat beeps, the count before the first mine drops.
+  {
+    id: 'sfx_tell_mine_beeps', category: 'weapon', type: 'oscillator', wave: 'square',
+    baseFreq: 930, freqSweep: [930, 920], sweepTimeS: 0.06,
+    gainEnvelope: { attack: 0.004, sustain: 0.05, release: 0.03 },
+    filterType: 'bandpass', filterFreq: 1300, filterQ: 1.6,
+    repeatCount: 3, repeatIntervalS: 0.15,
+  },
+  // Point-Defense Screen: gun drums rattling up to speed.
+  {
+    id: 'sfx_tell_flak_chatter', category: 'weapon', type: 'noise_burst', noiseColor: 'white',
+    gainEnvelope: { attack: 0.002, sustain: 0.01, release: 0.035 },
+    filterType: 'bandpass', filterFreq: 1900, filterQ: 2.2,
+    repeatCount: 7, repeatIntervalS: 0.07,
+  },
+  // Anchor Controller: a drone sinking under the fight as the field spools.
+  {
+    id: 'sfx_tell_field_drone', category: 'weapon', type: 'oscillator', wave: 'sawtooth',
+    baseFreq: 120, freqSweep: [120, 58], sweepTimeS: 0.7,
+    gainEnvelope: { attack: 0.12, decay: 0.3, sustain: 0.8, release: 0.2 },
+    filterType: 'lowpass', filterFreq: 340, filterQ: 3.2,
+  },
+  // Quiet Ghost: a thin glass note sliding down as the shimmer closes.
+  {
+    id: 'sfx_tell_ghost_shimmer', category: 'weapon', type: 'oscillator', wave: 'sine',
+    baseFreq: 2100, freqSweep: [2100, 1180], sweepTimeS: 0.55,
+    gainEnvelope: { attack: 0.18, decay: 0.2, sustain: 0.7, release: 0.12 },
+    filterType: 'highpass', filterFreq: 900, filterQ: 0.8,
+  },
   // Capital broadside: two immense, separated battery reports. The low sawtooth sweep stays
   // distinct from the brawler's continuous square growl and from ordinary projectile fire.
   {

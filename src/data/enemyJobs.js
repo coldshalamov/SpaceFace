@@ -33,26 +33,34 @@ export const ENEMY_JOB_WORDS = Object.freeze({
   source: Object.freeze({ one: 'a carrier that makes more', answer: 'Kill the source first' }),
 });
 
-// These are the lights on the hull during its real wind-up. The simulation
-// still owns the duration, firing line and the kind's authored telegraph.
-const tell = (pattern, hz, voice, rate = 1) => Object.freeze({ pattern, hz, voice, rate });
-export const ENEMY_JOB_TELL = Object.freeze({
+// What a wind-up looks like on the hull and sounds like. The simulation still owns the duration, the
+// firing line and the telegraph kind. `answer` is the caption; without one the job's answer is read.
+const tell = (pattern, hz, voice, rate = 1, more = null) => Object.freeze({ pattern, hz, voice, rate, ...more });
+export const ENEMY_TELLS = Object.freeze({
+  // One act of one ship, by the telegraph kind the sim publishes.
+  pack_call: tell('mast', 0, 'sfx_pack_call_horn', 1, { answer: 'Kill the caller.' }),
+  prow_lamps: tell('lamps', 0, 'sfx_tell_prow_siren', 1, { answer: 'Get behind it.' }),
+  dish_glow: tell('dish', 0, 'sfx_tell_dish_whine', 1, { answer: 'Leave the cone.' }),
+  // One kind of ship. No two in the Swarm share a shape or a voice.
+  bruiser_brawler: tell('blade', 0, 'sfx_doctrine_brawler_commit', 0.72, { answer: 'Step aside.' }),
+  choir_zealot: tell('vane', 0, 'sfx_tell_choir_hum', 1, { answer: 'Knock it off its post.', color: [3.0, 0.75, 2.6] }),
+  load_tug: tell('winch', 0, 'sfx_doctrine_tether_spool', 0.62, { answer: 'Rope its load.' }),
+  reaver_pirate: tell('wedge', 0, 'sfx_doctrine_flyby', 0.7, { answer: 'Slide off its line.' }),
+  corsair_raider: tell('wings', 2, 'sfx_doctrine_flyby', 1.12, { answer: 'Sidestep the pass.' }),
+  mine_layer_jackal: tell('gates', 3, 'sfx_tell_mine_beeps', 1, { answer: 'Pull its mines in.' }),
+  pd_screen_escort: tell('drums', 5, 'sfx_tell_flak_chatter', 1, { answer: 'Throw something big.' }),
+  warden_escort: tell('shutters', 0, 'sfx_doctrine_escort_screen', 1, { answer: 'Shove it out of range.' }),
+  field_anchor_controller: tell('vanes', 0, 'sfx_tell_field_drone', 1, { answer: 'Shove it as it spools.' }),
+  quiet_ghost: tell('shimmer', 0, 'sfx_tell_ghost_shimmer', 1, { answer: 'Get close to it.', color: [2.0, 2.5, 3.2], lane: 'reach' }),
+  // Everyone else speaks for the job.
   rush: tell('exhaust', 6, 'sfx_doctrine_flyby', 1.24),
   burst: tell('fuse', 2, 'sfx_doctrine_flyby_break', 1.18),
   reach: tell('barrel', 0, 'sfx_doctrine_ranged_charge'),
   wall: tell('prow', 0.5, 'sfx_doctrine_brawler_commit', 0.84),
   skirmish: tell('wings', 2, 'sfx_doctrine_flyby', 0.91),
-  deny: tell('rotor', 1, 'sfx_doctrine_escort_screen'),
+  deny: tell('rotor', 1, 'sfx_doctrine_escort_screen', 1.2),
   seize: tell('hook', 0.75, 'sfx_doctrine_tether_spool'),
   source: tell('bay', 0.3, 'sfx_doctrine_capital_broadside', 0.85),
-});
-
-// Hulls with a warning of their own, keyed by the telegraph kind the sim publishes. It replaces the
-// job tell (lights, voice and caption) for that one wind-up; the job still colours the body.
-const hullTell = (pattern, voice, answer) => Object.freeze({ pattern, hz: 0, voice, rate: 1, answer });
-export const ENEMY_HULL_TELL = Object.freeze({
-  prow_lamps: hullTell('lamps', 'sfx_tell_prow_siren', 'Get behind it.'),
-  dish_glow: hullTell('dish', 'sfx_tell_dish_whine', 'Leave the cone.'),
 });
 
 const row = (job, brain, cost, tell = null) => Object.freeze({ job, brain, cost, tell });
@@ -104,12 +112,20 @@ export function enemyJobFor(enemyId) {
   return typeof enemyId === 'string' ? ENEMY_JOBS[enemyId] || null : null;
 }
 
+const enemyIdOf = (data) => data?.lootTableId || data?.enemyTypeId || data?.archetypeId;
+
+/** The ENEMY_TELLS key for one wind-up: the act, else the ship, else its job. Null when nothing fits. */
+export function enemyTellKey(kind, data, job = enemyTellJobFor(data)) {
+  for (const key of [kind, enemyIdOf(data), job]) if (key && Object.hasOwn(ENEMY_TELLS, key)) return key;
+  return null;
+}
+
 // Law hulls have civilian duties in Adventure, so their job row stays null there.
 // In the arena the pack brain flies them (brain 'pack' above) and the contracts give
 // their plated charge and EMP cone the same reads as familiar combat jobs.
 export function enemyTellJobFor(data) {
   if (data?.combatJob) return data.combatJob;
-  const id = data?.lootTableId || data?.enemyTypeId || data?.archetypeId;
+  const id = enemyIdOf(data);
   if (data?.runCohort === 'survival') {
     if (id === 'patrol_lawman') return ENEMY_JOB.WALL;
     if (id === 'customs_cutter') return ENEMY_JOB.DENY;

@@ -42,7 +42,7 @@ import { emitSheet, powerBody } from './powerVisualShared.js';
 const _tellDrawn = { pos: { x: 0, z: 0 } };
 const _tellUpdateDrawn = { pos: { x: 0, z: 0 } };
 const _powerDrawn = { pos: {} };
-import { enemyJobFor, enemyTellJobFor, ENEMY_JOB_TELL, ENEMY_HULL_TELL } from '../../../data/enemyJobs.js';
+import { enemyJobFor, enemyTellJobFor, enemyTellKey, ENEMY_TELLS } from '../../../data/enemyJobs.js';
 import { worldNowFor } from '../../worldFrame.js';
 import { clearPlowRims, createPlowRimPrecompileMesh } from '../../forceLanguage/plowRim.js';
 
@@ -137,6 +137,7 @@ function emitDishCone(field, e, x, z, k, c) {
 function emitHullTell(field, signal, e, x, z, k, duration, c) {
   if (signal.pattern === 'lamps') return emitProwLamps(field, e, x, z, k);
   if (signal.pattern === 'dish') return emitDishCone(field, e, x, z, k, c);
+  if (signal.color) c = signal.color;
   const h = Number.isFinite(e.rot) ? e.rot : 0;
   const fx = Math.cos(h), fz = Math.sin(h);
   const r = Math.max(7, Math.min(36, e.radius || 10));
@@ -146,6 +147,7 @@ function emitHullTell(field, signal, e, x, z, k, duration, c) {
   const y = 2 + r * 0.54;
   let forward = 0, side = 0, dx = fx, dz = fz, span = 0;
   let size = 0.4, gain = 1;
+  const load = still ? 0.7 : k * k * (3 - 2 * k); // eased wind-up, held at one pose for reduced motion
   switch (signal.pattern) {
     case 'exhaust': forward = -0.87; size = 0.39 + 0.2 * pulse; gain = 0.5 + pulse; break;
     case 'fuse':
@@ -161,9 +163,67 @@ function emitHullTell(field, signal, e, x, z, k, duration, c) {
       break;
     case 'hook': forward = 0.91; side = 0.48 * Math.sin(phase); gain = 1.25; break;
     case 'bay': forward = -0.27; size = 0.83 + 0.12 * pulse; gain = 0.55 + 0.66 * k; break;
+    // The plough blade heats from its middle out: full width and white is when it comes.
+    case 'blade':
+      forward = 0.86; dx = -fz; dz = fx; span = 0.5 + 1.9 * load; size = 0.2 + 0.14 * load; gain = 0.7 + 0.7 * load;
+      c = [c[0], c[1] + (3.0 - c[1]) * load, c[2] + (2.8 - c[2]) * load]; break;
+    // One tall vane swings from the stern round to the bow.
+    case 'vane': {
+      const a = h + Math.PI * (1 - load);
+      dx = Math.cos(a); dz = Math.sin(a); span = 1.5; size = 0.2; gain = 0.7 + 0.8 * load;
+      forward = 0.75 * Math.cos(a - h); side = 0.75 * Math.sin(a - h); break;
+    }
+    // The winch hauls a bar of light down the spine, then lets fly.
+    case 'winch': forward = 0.9 - 1.7 * load; dx = -fz; dz = fx; span = 1.1; size = 0.22; gain = 0.7 + 0.6 * load; break;
+    // Two edges of a wedge close on the nose.
+    case 'wedge': {
+      const a = 0.95 - 0.7 * load;
+      bar(field, x, y, z, h, r, 0.15, -0.62 * (1 - 0.45 * load), a, 1.3, 0.2, 0.6 + 0.8 * load, c);
+      forward = 0.15; side = 0.62 * (1 - 0.45 * load); span = 1.3; size = 0.2; gain = 0.6 + 0.8 * load;
+      dx = Math.cos(h - a); dz = Math.sin(h - a); break;
+    }
+    // Two stern gates wink in turn, quicker as the first mine arms.
+    case 'gates': {
+      const on = still ? 0.7 : Math.cos(TAU * k * k * duration * signal.hz) > 0 ? 1.4 : 0.15;
+      bar(field, x, y, z, h, r, -0.86, -0.5, Math.PI / 2, 0.6, 0.2, on, c);
+      forward = -0.86; side = 0.5; dx = -fz; dz = fx; span = 0.6; size = 0.2; gain = still ? 0.7 : 1.55 - on; break;
+    }
+    // Two gun drums, each spinning on its own side of the hull.
+    case 'drums': {
+      const ox = 0.26 * Math.cos(phase), oz = 0.26 * Math.sin(phase);
+      bar(field, x, y, z, h, r, 0.2 + ox, -0.66 - oz, 0, 0, 0.26, 0.6 + 0.6 * load, c);
+      forward = 0.2 + ox; side = 0.66 + oz; size = 0.26; gain = 0.6 + 0.6 * load; break;
+    }
+    // Shutters folded along the hull swing out to a wall.
+    case 'shutters': {
+      const a = Math.PI / 2 * load;
+      bar(field, x, y, z, h, r, 0.35, -0.7, -a, 1.4, 0.18, 0.6 + 0.6 * load, c);
+      forward = 0.35; side = 0.7; span = 1.4; size = 0.18; gain = 0.6 + 0.6 * load;
+      dx = Math.cos(h + a); dz = Math.sin(h + a); break;
+    }
+    // Two crossed vanes open through the middle of the hull and grow past its edge.
+    case 'vanes':
+      bar(field, x, y, z, h, r, 0, 0, -Math.PI / 4, 0.6 + 1.9 * load, 0.16, 0.5 + 0.8 * load, c);
+      span = 0.6 + 1.9 * load; size = 0.16; gain = 0.5 + 0.8 * load;
+      dx = Math.cos(h + Math.PI / 4); dz = Math.sin(h + Math.PI / 4); break;
+    // Two pale glints far off the hull slide in until they meet on it.
+    case 'shimmer': {
+      const out = 2.6 * (1 - load);
+      bar(field, x, y, z, h, r, out, 0, Math.PI / 2, 1.2, 0.14, 0.4 + load, c);
+      forward = -out; dx = -fz; dz = fx; span = 1.2; size = 0.14; gain = 0.4 + load; break;
+    }
+    // Three strobes on the mast, a beat apart.
+    case 'mast': size = 0.62; gain = still ? 0.9 : Math.sin(TAU * 3 * k) > 0 ? 1.7 : 0.12; break;
   }
   emitTellLight(field, y, x + (fx * forward - fz * side) * r, z + (fz * forward + fx * side) * r,
     Math.max(1.45, r * size), gain, c, dx, dz, span * r);
+}
+
+/** A second bar of light at (forward, side) hull radii, turned `angle` from the nose. */
+function bar(field, x, y, z, h, r, forward, side, angle, span, size, gain, c) {
+  const fx = Math.cos(h), fz = Math.sin(h);
+  emitTellLight(field, y, x + (fx * forward - fz * side) * r, z + (fz * forward + fx * side) * r,
+    Math.max(1.45, r * size), gain, c, Math.cos(h + angle), Math.sin(h + angle), span * r);
 }
 
 function emitTellLight(fx, y, x, z, size, gain, c, dx = 0, dz = 0, span = 0) {
@@ -656,7 +716,7 @@ export class PowerFx {
    *   reach     a charge-up line on the floor from the sniper to its target, thin and dim at first,
    *             brightening and tightening until it fires.
    *   seize     a cable reaching from the grappler toward the hull, extending over the wind-up.
-   *   Hull lights follow the same job as the warning voice. All use the
+   *   Hull lights and the warning voice come from the same ENEMY_TELLS row (one per ship kind). All use the
    *   existing streak/glow batch, at most two lights per active wind-up.
    */
   telegraph(p, state) {
@@ -682,13 +742,14 @@ export class PowerFx {
     if (!prev && tells.size > 16) { const first = tells.keys().next().value; tells.delete(first); }
     const shouldBurst = !prev || (this.time - prev.lastBurst) >= 0.38;
     const seed = prev ? prev.seed : hashString('tell:' + e.id + ':' + Math.round(now * 60));
+    const tell = ENEMY_TELLS[enemyTellKey(p.kind, d, job)] || null;
     tells.set(key, {
       id: e.id,
       generation: e.occupantGeneration,
       wasp, committed: false,
       targetId: p.targetId,
       job,
-      signal: ENEMY_HULL_TELL[p.kind] || ENEMY_JOB_TELL[job] || null,
+      signal: tell,
       phase: p.phase || null,
       born: prev ? prev.born : this.time,
       until: this.time + dur,
@@ -698,8 +759,8 @@ export class PowerFx {
       line: p.attackLine || null,
       seed,
     });
-    if (!shouldBurst || ENEMY_HULL_TELL[p.kind]
-      || (p.kind === 'engine_flare' && ENEMY_JOB_TELL[job] && p.phase !== 'incoming_mass')) return;
+    if (!shouldBurst || (tell && p.phase !== 'incoming_mass'
+      && (p.kind === 'engine_flare' || tell !== ENEMY_TELLS[job]))) return;
     // Start of a tell: a directional glint and streak sparks along the threat axis (no rings —
     // owner 2026-11-23). Throttled per entity so continuous incoming_mass ticks never stack.
     const l = this._toLocal(e.pos.x, e.pos.z);
@@ -730,7 +791,7 @@ export class PowerFx {
     // The Line owns this life until contact. A late breakaway belongs to the abandoned dive.
     tells.delete(p.entityId);
     tells.set(key, { id: p.entityId, generation: p.sourceGeneration, lineFuse: true,
-      job: 'burst', signal: ENEMY_JOB_TELL.burst, until: Infinity });
+      job: 'burst', signal: ENEMY_TELLS.burst, until: Infinity });
   }
 
   spendDartFuse(p) {
@@ -821,10 +882,11 @@ export class PowerFx {
       const k = exact ? Math.min(1, Math.max(0, (cueTick - exact.tick) / exact.durationTicks))
         : Math.min(1, (t - tl.born) / tl.dur); // 0 -> 1 over the wind-up
       const c = TELL_COLORS[tl.job] || TELL_COLORS.default;
+      const lane = tl.signal?.lane || tl.job;
       if (tl.wasp) emitWaspBackbeat(this, e, ax, az, k, tl.committed, c);
       if (tl.signal && tl.phase !== 'incoming_mass') {
         emitHullTell(this, tl.signal, e, ax, az, k, tl.dur, c);
-        if (tl.job !== 'burst' && tl.job !== 'reach' && tl.job !== 'seize') continue;
+        if (lane !== 'burst' && lane !== 'reach' && lane !== 'seize') continue;
       }
       const target = tl.targetId != null ? ents?.get?.(tl.targetId) : null;
       const targetPos = exact && target?.occupantGeneration !== exact.targetGeneration
@@ -845,15 +907,15 @@ export class PowerFx {
           this._spark(ax + ux * rad * 0.85, 2.2, az + uz * rad * 0.85, 0, 0, 0, t, 0.06, Math.min(16, rad * 0.55), Math.min(12, rad * 0.4), 0, 0,
             c[0] * 1.1, c[1] * 1.1, c[2] * 1.1, c[0] * 0.6, c[1] * 0.6, c[2] * 0.6, SPARK_SHAPE.GLOW, SPARK_ADD);
         }
-      } else if (tl.job === 'burst') {
+      } else if (lane === 'burst') {
         // Dive lane along the nose, reaching further as the fuse burns.
         const h = Number.isFinite(e.rot) ? e.rot : Math.atan2(bz - az, bx - ax);
         const L = 60 + 220 * k;
         this._lane(ax, az, ax + Math.cos(h) * L, az + Math.sin(h) * L, c, 0.5 + 0.8 * k, true, t);
-      } else if (tl.job === 'reach' && len0 > 4) {
+      } else if (lane === 'reach' && len0 > 4) {
         // Charge-up line on the floor: dim and wide early, bright and thin just before the shot.
         this._lane(ax, az, bx, bz, c, 0.25 + 1.2 * k * k, false, t, 1.6 - 0.9 * k);
-      } else if (tl.job === 'seize' && len0 > 4) {
+      } else if (lane === 'seize' && len0 > 4) {
         const f = Math.min(1, 0.2 + k);
         this._lane(ax, az, ax + (bx - ax) * f, az + (bz - az) * f, c, 0.6 + 0.6 * k, true, t);
       } else if (!tl.signal) {
