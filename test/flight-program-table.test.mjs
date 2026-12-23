@@ -443,6 +443,40 @@ test('the declared flight table issues once per context before decode and gates 
     'every restored program reflects once');
 });
 
+test('the title hands the driver a few programs at a time, and a loading cover more', async () => {
+  const render = {};
+  const { renderer } = precacheFixture();
+  let peak = 0;
+  const open = new Set();
+  const issue = renderer.compileFlightPrograms;
+  renderer.compileFlightPrograms = function (...args) {
+    const issued = issue.apply(this, args);
+    for (const program of issued) {
+      open.add(program);
+      program.isReady = () => !open.has(program);
+    }
+    peak = Math.max(peak, open.size);
+    return issued;
+  };
+  const threads = globalThis.navigator?.hardwareConcurrency || 8;
+  const pending = precompileFlightTable(renderer, render);
+  const settle = () => new Promise(resolve => setTimeout(resolve, 60));
+  await settle();
+  const title = Math.max(2, Math.floor(threads / 4));
+  assert.equal(open.size, title, 'the title leaves the other threads to the picture');
+  const [first] = open;
+  open.delete(first);
+  await settle();
+  assert.equal(open.size, title, 'a finished link makes room for one more');
+  getLoadSession(render).veil.opaque = true;
+  await settle();
+  assert.equal(open.size, Math.max(2, Math.floor(threads / 2)));
+  const drain = setInterval(() => open.clear(), 1);
+  try { assert.equal((await pending).size, flightProgramFactory.declaredPrograms().length); }
+  finally { clearInterval(drain); }
+  assert.ok(peak <= Math.max(2, Math.floor(threads / 2)));
+});
+
 test('a lost driver cannot release the flight program gate as a success', async () => {
   const render = {};
   const { renderer } = precacheFixture();
@@ -1488,6 +1522,7 @@ test('every Swarm hull, starter and Foundry rock carrier is already in the decla
   const { bindEnvironmentToStandardMaterials } = await import('../src/render/residencyManager.js');
   const { swarmRunEnemyIds } = await import('../src/render/contentManifest.js');
   const { NEW_GAME_STARTERS } = await import('../src/data/newGameDefaults.js');
+  const { buildFoundryBillet, buildFoundrySpillCrate } = await import('../src/render/visualFactory.js');
   const previousDocument = globalThis.document;
   const previousFetch = globalThis.fetch;
   globalThis.document = canvasDocument();
@@ -1537,7 +1572,7 @@ test('every Swarm hull, starter and Foundry rock carrier is already in the decla
       const before = unresolved;
       renderer.compile(scene, camera);
       if (renderer.info.programs.length !== linked || unresolved !== before) {
-        missing.push(label + (draw.isBatchedMesh ? ' batched ' : ' instanced ') + draw.material.name);
+        missing.push(label + (draw.isBatchedMesh ? ' batched ' : ' instanced ') + (draw.material?.name ?? ''));
       }
       scene.remove(draw);
     }
@@ -1555,6 +1590,15 @@ test('every Swarm hull, starter and Foundry rock carrier is already in the decla
       cover(ship.label, crowd.draws);
       crowd.dispose();
     }
+  }
+  // The loads round one opens with: steel, and a sprayed tag. Drawn as crowd carriers and as themselves.
+  for (const [label, load] of [['billet', buildFoundryBillet({ radius: 40 })], ['crate', buildFoundrySpillCrate({ radius: 18 })]]) {
+    const crowd = crowdProgramLayouts([load], { foundry: hall });
+    cover(label, crowd.draws);
+    crowd.dispose();
+    const release = hall.tintExemplars([load]);
+    cover(label + ' itself', [load]);
+    release();
   }
   hall.tintBodies([], cast.rockPool);
   const rocks = cast.rockDraws();
