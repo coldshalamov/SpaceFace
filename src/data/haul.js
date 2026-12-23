@@ -20,6 +20,10 @@ export const HAUL = Object.freeze({
   // From further out a light body crawls round and hits nothing.
   swingLength: 90,
   swingMassRatio: 2,
+  // As it comes in the winch holds it back, for this long: it may close by this many times a second the
+  // stretch still in the line, so it arrives at that length and hangs there instead of sailing on into you.
+  settleRate: 6,
+  settleTicks: 90,
 
   // How long the note of which body broke which ship is readable.
   hitNoteTicks: 3,
