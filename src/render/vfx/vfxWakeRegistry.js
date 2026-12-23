@@ -377,6 +377,17 @@ export function buildVfxWakeTable(deps = {}) {
       idle: (_host, live) => !live,
     },
     {
+      id: 'haulRims',
+      wakeOn: ['haul:grew'],
+      wakeWhile: ['lane:wrecks'],
+      run: (host) => {
+        const live = host._updateHaulRims();
+        sub(host).haulRims = live;
+        return live;
+      },
+      idle: (_host, live) => !live,
+    },
+    {
       id: 'salvageLamp',
       wakeOn: ['salvage:cutComplete', 'salvage:completed'],
       wakeWhile: ['lane:wrecks'],

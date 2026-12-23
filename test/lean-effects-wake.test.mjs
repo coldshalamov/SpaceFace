@@ -246,6 +246,7 @@ const UPDATER_METHODS = {
   stormRead: '_updateStormRead',
   stormZones: '_updateStormZones',
   apronFlood: '_updateApronFlood',
+  haulRims: '_updateHaulRims',
   salvageLamp: '_updateSalvageLamp',
   engineWash: '_updateEngineWash',
   hullDustWake: '_updateHullDustWake',
