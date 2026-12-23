@@ -33,9 +33,11 @@ function ownedMaterialClone(material) {
 // A blueprint is captured only AFTER the owner's normal GPU admission. It shares geometry under
 // the asset registry's leases and owns private baseline materials; live bodies clone those materials.
 // No graph retains the warm exemplar, its native entity, controllers or render-package instance.
-export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LIMITS } = {}) {
+export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LIMITS, afterPicture = null } = {}) {
   const entries = new Map(); let bytes = 0; let generation = 0; let closed = false;
   let reserved = 0, reserveHits = 0;
+  const spent = new Map(); // a template whose spare just broke -> how to prepare the next one
+  let refilling = false;
   // Geometry ownership: one geometry object is counted once however many templates borrow it, and
   // is only un-counted when its last borrower retires. Templates never dispose shared geometry;
   // the residency lease on the asset key owns its lifetime (see the generation pin below).
@@ -58,6 +60,7 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
   const retire = (key, reason = 'ready-body-evicted') => {
     const entry = entries.get(key); if (!entry) return false;
     entries.delete(key);
+    spent.delete(entry);
     for (const geometry of entry.geometries) {
       const row = geometryOwners.get(geometry);
       if (!row) continue;
@@ -244,12 +247,31 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
   }
   // The template's lease covers idle copies. A checked-out copy gets a
   // separate lease and private materials: its owner can retire the original
-  // template mid-explosion. Refill only at an admission boundary.
+  // template mid-explosion. An admission fills two; a kind that is breaking keeps four, made one a picture
+  // after the picture is shown, so a throw that breaks a pack does not build its wrecks in that instant.
+  function addSpare(entry, prepare) {
+    entry.reserve.push(instantiate(entry, prepare));
+    reserved++;
+  }
   function fillReserve(entry, prepare) {
-    while (entry.reserve.length < 2) {
-      entry.reserve.push(instantiate(entry, prepare));
-      reserved++;
-    }
+    while (entry.reserve.length < 2) addSpare(entry, prepare);
+  }
+  async function refillSpent() {
+    refilling = true;
+    try {
+      while (spent.size && !closed) {
+        await afterPicture(() => {
+          const [next] = spent;
+          if (!next || closed) return;
+          const [entry, prepare] = next;
+          if (entry.reserve.length < 4) addSpare(entry, prepare);
+          if (entry.reserve.length >= 4) spent.delete(entry);
+        });
+      }
+    } catch (error) {
+      spent.clear();
+      console.warn('[readyPackagedBodies] spare wrecks stopped', error);
+    } finally { refilling = false; }
   }
   const acquire = (key, { fitRadius, patchMaterial, prepareBreak = null, warming = false } = {}) => {
     const entry = entries.get(key);
@@ -270,6 +292,10 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
       else copy = entry.reserve.pop();
       if (copy) { reserved--; reserveHits++; }
       else copy = instantiate(entry, prepareBreak);
+      if (afterPicture && prepareBreak && !warming) {
+        spent.set(entry, prepareBreak);
+        if (!refilling) refillSpent();
+      }
       if (patchMaterial) for (const material of copy.materials) patchMaterial(material);
       const { root } = copy, factor = fitRadius / entry.fitRadius;
       root.position.multiplyScalar(factor); root.scale.multiplyScalar(factor); root.updateMatrix();

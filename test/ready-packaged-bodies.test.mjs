@@ -110,6 +110,28 @@ test('bounded eviction releases template leases without freeing held body geomet
   assert.equal(small.owners.size, 0, 'oversize graphs retain the paced route without a partial lease');
 });
 
+test('a kind that is breaking keeps spare wrecks ready, made one a picture, and none for a hull that has left', async () => {
+  const f = fixture(), pictures = [];
+  const residency = { retain: () => true, releaseOwner() {} };
+  const cache = createReadyPackagedBodyCache({ residency,
+    afterPicture: work => new Promise(done => pictures.push(() => { work(); done(); })) });
+  const prepareBreak = root => ({ wrapper: new THREE.Group().add(root) });
+  const picture = async () => { pictures.shift()?.(); await new Promise(setImmediate); };
+  const spares = () => cache.diagnostics().reservedBreaks;
+  assert.ok(cache.capture('hull', f.root, { record: f.record, fitRadius: 12, gpuAdmitted: true, admissionGeneration: cache.generation, prepareBreak }));
+  assert.equal(spares(), 2, 'two before the fight');
+  const wrecks = Array.from({ length: 3 }, () => cache.acquire('hull', { fitRadius: 12, prepareBreak }));
+  assert.equal(new Set(wrecks.map(w => w.root)).size, 3);
+  assert.equal(spares(), 0, 'nothing is built in the instant of the break beyond the wreck it needs');
+  for (let made = 1; made <= 4; made++) { await picture(); assert.equal(spares(), made, 'one a picture'); }
+  await picture();
+  assert.deepEqual([spares(), pictures.length], [4, 0], 'then it rests');
+  cache.acquire('hull', { fitRadius: 12, prepareBreak });
+  cache.clear();
+  await picture();
+  assert.deepEqual([spares(), pictures.length], [0, 0]);
+});
+
 const bank = { schema: MOTION_BANK_SCHEMA, rigId: 'ready_wreck', sourceAssetId: 'ready-body-fixture', sourceGlbSha256: '0'.repeat(64), fps: 60,
   bindings: [{ id: 'ready_wreck', node: 'MOTION_READY_WRECK', parent: null,
     restPose: { translation: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] }, requiredAtLod: [0] }],

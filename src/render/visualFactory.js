@@ -107,8 +107,8 @@ import {
 import { PICKUP_ROLE, buildPickupRoleGeometry, pickupRoleForEntity } from './vfx/fragmentFamilies.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { configureMaterialLibrary } from './materialLibrary.js';
-import { yieldToBrowser } from './residencyManager.js';
-import { notePacedFrameSpend } from './decodeTasks.js';
+import { yieldToBrowser, yieldToNextPresent } from './residencyManager.js';
+import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from './decodeTasks.js';
 import { createEnergyMaterial } from './energy/energyMaterials.js';
 import * as kit from './ships/shipKit.js';
 import { applyProjectedDetailLod, attachStationHlod, isFarDetailSurface } from './hlod.js';
@@ -5677,6 +5677,13 @@ function snuffSplitPieceLamps(body, privateCopy = null) {
   });
 }
 
+/** Do one small piece of work after a picture is shown, once that picture has time left for it. */
+async function workAfterPicture(work) {
+  do await yieldToNextPresent(); while (pacedFrameSpend() >= PACED_FRAME_BUDGET_MS);
+  const from = performance.now();
+  try { work(); } finally { notePacedFrameSpend(performance.now() - from); }
+}
+
 function prepareBreak(root, motionBank) {
   const wrapper = new THREE.Group();
   wrapper.add(root);
@@ -8926,7 +8933,7 @@ export function createVisualFactory({
     _pendingVolatileMaterials.clear();
   });
   const readyBodies = readyPackagedBodies || (renderer
-    ? createReadyPackagedBodyCache({ residency: getAssetResidency(renderer) }) : null);
+    ? createReadyPackagedBodyCache({ residency: getAssetResidency(renderer), afterPicture: workAfterPicture }) : null);
   // Closed-list resident actors. A hit clones the template made at load; a miss counts a late build and
   // goes through the same shape + bind code, leaving the template behind for the next spawn.
   const residentActors = readyBodies && typeof readyBodies.cloneResidentActor === 'function' ? readyBodies : null;

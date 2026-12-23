@@ -10,7 +10,7 @@ import { SEAM_FRAGMENT, SEAM_VERTEX } from '../hullSeam.js';
 import { prepareCanopyMaterial } from '../canopyMaterialPolicy.js';
 import { shouldUseTransparentSinglePass } from '../transparentSinglePassPolicy.js';
 import {
-  canonicalizeSurfaceProgramFamilyKey, hasAttestedIllustratedPlowRimHook, ILLUSTRATED_SURFACE_KEY,
+  canonicalizeSurfaceProgramFamilyKey, hasAttestedIllustratedPlowRimHook, hostileRimParams, ILLUSTRATED_SURFACE_KEY,
   installIllustratedSurface,
 } from '../illustratedSurface.js';
 import { FOUNDRY_BODY_LIGHT_PROGRAM, retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLightMaterial.js';
@@ -331,12 +331,15 @@ export function resolveSurfaceDescriptor(m, hints = {}) {
   const bindings = drawBindings(m, hall, rock) + '|' + maps.join('|');
   const materialRole = rock ? 'geology' : d.spacefaceMaterialRole || null;
   const key = JSON.stringify([program, bindings, role, sharedRole, materialRole, tintRole, glass, rock, family, stone,
-    hotSlag, rescue, industrialFamily, substance, baseline, d.spacefaceFinish, d.forgeFinish]);
+    hotSlag, rescue, industrialFamily, substance, baseline, d.spacefaceFinish, d.forgeFinish, d.sfHostile, d.sfHostileWeight]);
   let descriptor = descriptors.get(key)?.deref();
   if (!descriptor) {
     // What the paint is called (its role, tint family and Forge finish) steers how a ship is painted. By the time
-    // it is a row, only a rock or a hot surface still shades by it.
-    const carrier = rock || glass || hotSlag || industrialFamily || substance ? key : program + '|' + bindings + '|' + role;
+    // it is a row, only a rock or a hot surface still shades by it. The hostile rim lights painted plate alone, so a lamp or an engine is the
+    // same lamp on a light raider and on a heavy one.
+    const rim = d.spacefaceIllustratedSurface ? hostileRimParams(d).rim : 0;
+    const carrier = rock || glass || hotSlag || industrialFamily || substance ? key
+      : program + '|' + bindings + '|' + role + '|' + rim;
     descriptor = Object.freeze({ key, carrier, program, bindings, maps: Object.freeze(maps), role, sharedRole, materialRole,
       tintRole, glass, rock, family, stone, hotSlag, rescue, industrialFamily, substance, baseline });
     const ref = new WeakRef(descriptor);
@@ -372,7 +375,7 @@ function drawBindings(m, hall, rock) {
     hall, m.depthTest, m.depthWrite, m.depthFunc, m.colorWrite, m.shadowSide,
     m.side, m.transparent === true, m.blending, m.premultipliedAlpha === true,
     m.forceSinglePass === true, m.vertexColors === true,
-    m.normalScale?.x, m.normalScale?.y, m.aoMapIntensity, m.normalMapType,
+    m.normalMap && m.normalScale.x, m.normalMap && m.normalScale.y, m.aoMapIntensity, m.normalMapType,
     // Effective tints and physical factors a direct glass/canopy draw reads
     // from the material itself. Opaque instanced carriers carry paint, light
     // and roughness per row instead, so these stay out of their grouping.
@@ -383,7 +386,7 @@ function drawBindings(m, hall, rock) {
     m.dispersion, m.clearcoat, m.clearcoatRoughness,
     m.clearcoatNormalScale?.x, m.clearcoatNormalScale?.y,
     m.envMap && m.envMapIntensity, m.envMap && m.envMapRotation?.toArray(),
-    lampRhythm(d.spacefaceLampChannel), d.sfHostile, d.sfHostileWeight, d.spacefaceIllustratedPigment,
+    lampRhythm(d.spacefaceLampChannel), d.spacefaceIllustratedPigment,
     d.spacefaceHullLayout?.center, d.spacefaceHullLayout?.size,
     rock,
     stencil?.center, stencil?.size, stencil?.strength, wear?.center, wear?.size,
