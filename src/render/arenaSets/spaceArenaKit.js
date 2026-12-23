@@ -100,10 +100,6 @@ function hdrMaterial(hex, scalar) {
   });
 }
 
-function greyMaterial(hex, roughness = 0.55, metalness = 0.45) {
-  return new THREE.MeshStandardMaterial({ color: hex, roughness, metalness });
-}
-
 /** Mount the below-plane planet, with its atmospheric rim shaded on the same sphere. */
 export function mountBelowPlanePlanet(ctx, opts = {}) {
   const radius = Math.max(1, Number.isFinite(opts.radius) ? opts.radius : 900);
@@ -170,7 +166,8 @@ void main() {
   float along = clamp(0.5 + vLocal.z / (2.0 * uHalfLength), 0.0, 1.0);
   float roll = sin(along * 9.5 - uClock * 1.4) * mix(0.06, 0.24, along);
   // One hot jet inside a torn sheet of licks that reach the edge of the heat, so the edge still shows.
-  float jet = pow(1.0 - smoothstep(0.0, mix(0.30, 0.16, along), abs(crosswind - roll)), 1.6);
+  float jet = pow(1.0 - smoothstep(0.0, mix(0.30, 0.16, along), abs(crosswind - roll)), 1.6)
+    * smoothstep(-0.95, -0.15, capOffset);
   float bend = sin(along * 13.0 - uClock * 1.9) * 1.5 + sin(along * 5.3 - uClock * 0.8) * 2.1;
   float licks = pow(0.5 + 0.5 * sin(crosswind * 13.0 + bend), 5.0)
     + 0.7 * pow(0.5 + 0.5 * sin(crosswind * 23.0 - bend * 1.4 + along * 9.0), 7.0);
@@ -252,7 +249,7 @@ export function mountThermalPlume(ctx, opts = {}) {
 // The chase camera never yaws: it looks along +z from above, so only an upright quad facing -z reads, and
 // only where that face looks into the room — one gate in four. A flat quad facing up reads from every
 // approach instead, like the Foundry's deck stencils, so each open-space numeral lies on a threshold sill
-// spanning the gate pillars just inside the mouth, its top toward screen-up (+z) whatever way the gate
+// just inside the mouth, its top toward screen-up (+z) whatever way the gate
 // faces. The marks are decals from the Foundry's stencil atlas (one load, shared by both open-space rooms)
 // on one static mesh per arena, self-lit because no light reaches the perimeter. Rows are stage-local and
 // shaped like the hall's own stencils, so the Foundry numbers its gatehouse wall (the one upright face the
@@ -262,15 +259,9 @@ export function mountThermalPlume(ctx, opts = {}) {
 const CIRCUIT_ORDER = Object.freeze([FOUNDRY_ARENA_ID, ...SPACE_LEVEL_ARENA_IDS]);
 
 /**
- * The kit's gate frame: an 18-WU square pillar this far either side of the opening. It stands 150 WU tall
- * about the flight plane, so 75 of it rise above it.
- */
-const GATE_PILLAR_OFFSET = 92;
-const GATE_PILLAR_WIDTH = 18;
-/**
- * The threshold sill a gate's numeral is painted on: a thin runway strip spanning pillar to pillar from the
+ * The threshold sill a gate's numeral is painted on: a thin runway strip across the opening, from the
  * gate plane into the room, below the flight plane, so hulls cross it and the number reads flat from any
- * approach. The strip itself runs from the gate (`NEAR`) to `FAR` inside it, ends embedded in the pillars.
+ * approach. The strip itself runs from the gate (`NEAR`) to `FAR` inside it.
  * Where the number sits on the strip depends on which side of the room the gate is on: at a near or side
  * gate it sits at the mouth, while at a far gate (its `dir` pointing away from the chase camera) it sits
  * deeper in, because the ring's bottom segment lies between the camera and the sill and would otherwise
@@ -330,7 +321,7 @@ export function perimeterBuoyPoints(halfX, halfZ) {
 
 /**
  * The threshold sill at a gate: the runway strip `plate` (its long axis across the opening, the plate's
- * local +x after `yaw`, spanning into both pillars) and the point on it its numeral is painted (`x`, `z`).
+ * local +x after `yaw`) and the point on it its numeral is painted (`x`, `z`).
  * Shared by the plate mount and the rows painted on it, so the number and the sill it sits on cannot
  * disagree.
  */
@@ -518,8 +509,8 @@ function mountCircuitSignage(ctx, parent, rows) {
 
 /**
  * Mount the Jump-Ring gates and perimeter interdiction buoys, each gate numbered for Kiln's circuit.
- * `opts.gates`: [{ pos, dir, id }] — authored GLBs are mounted when `ctx.loadAuthored` exists;
- * otherwise a composed industrial lintel (two posts + crossbeam) stands in, never a flat ring.
+ * `opts.gates`: [{ pos, dir, id }] — the authored Jump-Ring hangs over a riveted sill whose toothed
+ * lip and light bar face the room. Nothing stands in the opening: nothing there would stop a ship.
  * `opts.markedCorridor` is an authored passage with two endpoints; `opts.approachChevrons`
  * are optional stage-local tips `{ x, z, yaw, lengthWu }` pointing along their rotated local +X.
  */
@@ -544,24 +535,22 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
     })), 'space-arena-gates'));
   }
 
-  // Fallback / accent architecture: a heavy doorway the authored ring can dress.
-  const postRows = [];
   const hdrRows = [];
   const thresholdRows = [];
-  const postHex = 0x2a3444;
+  const platingRows = [];
   for (const gate of gates) {
-    const perp = { x: -gate.dir.z, z: gate.dir.x };
-    for (const side of [-1, 1]) {
-      postRows.push([
-        gate.pos.x + perp.x * GATE_PILLAR_OFFSET * side, 0, gate.pos.z + perp.z * GATE_PILLAR_OFFSET * side,
-        GATE_PILLAR_WIDTH, 150, GATE_PILLAR_WIDTH, postHex,
-      ]);
+    const { plate, dir, perp } = thresholdForGate(gate);
+    thresholdRows.push([plate.x, plate.y, plate.z, THRESHOLD_WIDTH, THRESHOLD_THICKNESS,
+      THRESHOLD_FAR_WU - THRESHOLD_NEAR_WU, null, plate.yaw]);
+    const lay = (rows, across, inward, y, w, h, d) => rows.push([
+      gate.pos.x + perp.x * across + dir.x * inward, y, gate.pos.z + perp.z * across + dir.z * inward,
+      w, h, d, null, plate.yaw]);
+    // Deck plates with dark seams between them, then one gear tooth to each half plate along the lip.
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 3; j++) lay(platingRows, (i - 1.5) * 44, 21 + j * 42, THRESHOLD_TOP_Y, 41, 1, 39);
     }
-    postRows.push([gate.pos.x, 140, gate.pos.z, 200, 18, 18, postHex]);
-    hdrRows.push([gate.pos.x, 150, gate.pos.z, 150, 4, 4, accentHex]);
-    const sill = thresholdForGate(gate);
-    thresholdRows.push([sill.plate.x, sill.plate.y, sill.plate.z, THRESHOLD_WIDTH, THRESHOLD_THICKNESS,
-      THRESHOLD_FAR_WU - THRESHOLD_NEAR_WU, null, sill.plate.yaw]);
+    for (let i = 0; i < 8; i++) lay(platingRows, (i - 3.5) * 22, THRESHOLD_FAR_WU + 5, plate.y, 11, THRESHOLD_THICKNESS, 10);
+    lay(hdrRows, 0, THRESHOLD_FAR_WU - 3, THRESHOLD_TOP_Y + 1, 168, 1, 2);
   }
   const corridor = opts.markedCorridor;
   if (corridor) {
@@ -579,19 +568,14 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
       }
     }
   }
-  if (postRows.length) {
-    const frameMat = ctx.own(greyMaterial(0x3b4658, 0.62, 0.35));
-    buildInstancedBlocks(group, 'space-arena-gate-frames', sharedSimpleBoxGeometry(),
-      frameMat, postRows,
-      { receiveShadow: true, castShadow: false, colored: true, own: ctx.own });
-  }
   if (thresholdRows.length) {
     // Unlit steel: no light reaches the perimeter, and the sill must read as the surface its number is
     // painted on, not as a hole in the dark. The numeral decal above it is unlit for the same reason.
-    const sillMat = ctx.own(new THREE.MeshBasicMaterial({ color: 0x2e394b, fog: false }));
-    buildInstancedBlocks(group, 'space-arena-gate-thresholds', sharedSimpleBoxGeometry(),
-      sillMat, thresholdRows,
-      { receiveShadow: false, castShadow: false, colored: false, own: ctx.own });
+    for (const [name, hex, rows] of [['thresholds', 0x070a0e, thresholdRows], ['plating', 0x161d26, platingRows]]) {
+      buildInstancedBlocks(group, `space-arena-gate-${name}`, sharedSimpleBoxGeometry(),
+        ctx.own(new THREE.MeshBasicMaterial({ color: hex, fog: false })), rows,
+        { receiveShadow: false, castShadow: false, colored: false, own: ctx.own });
+    }
   }
   if (hdrRows.length) {
     const gatePipMat = ctx.own(hdrMaterial(accentHex, 2.4));
@@ -655,7 +639,7 @@ export function createSpaceArenaPrecompileGroup() {
   addLagrangeWellPrecompile(add);
   add('SF_Precompile_SpaceArenaBuoyPip', sharedSimpleBoxGeometry(), hdrMaterial(0x6ad4ff, 2.1), { instanced: true });
   add('SF_Precompile_SpaceArenaCircuitSignage', new THREE.PlaneGeometry(1, 1), circuitSignageMaterial());
-  add('SF_Precompile_SpaceArenaFrame', sharedSimpleBoxGeometry(), greyMaterial(0x3b4658, 0.62, 0.35), { instanced: true });
+  add('SF_Precompile_SpaceArenaSill', sharedSimpleBoxGeometry(), new THREE.MeshBasicMaterial({ fog: false }), { instanced: true });
   // The towable cores' own programs (hazardGravityVfx.js, hazardHeatVfx.js) share this stage entry.
   group.add(createGravityHazardPrewarmGroup(), createHeatHazardPrewarmGroup());
   return group;

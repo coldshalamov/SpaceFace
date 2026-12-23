@@ -330,6 +330,9 @@ function iceMaterial(pressure, frost, level) {
         ice += vec3(0.014,0.006,0.001) * wet * (0.16 + wall);
         // Pale frost, with a bright cut down the middle while the score is fresh.
         ice += (vec3(0.21,0.31,0.32) * frost * frost * grain + vec3(0.42,0.56,0.55) * pow(frost, 9.0)) * uFrostGain;
+        // The cold star is low on one side: its light rakes the shelf and catches in the cracks.
+        float glare = max(0.0, dot(normalize(vRay * vec3(1.0, -1.0, 1.0)), vec3(0.70, 0.42, 0.58)));
+        ice += vec3(0.034,0.058,0.055) * pow(glare, 14.0) * (0.24 * grain * grain + wall * 4.0 + lip * 6.0) * (1.0 - wet*0.6);
         vec2 fault = abs(fract(vShelf.yy * vec2(0.003, 0.014)) - 0.5);
         float shelf = vShelf.x + 2004.0 + dot(fault, vec2(224.0, 46.0)) + 10.0*wall + 4.0*grain;
         ice += vec3(0.014,0.046,0.041) * grain * (1.0 - smoothstep(0.0, 14.0, abs(shelf)));
