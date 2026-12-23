@@ -36,7 +36,7 @@ const {
   resolveElectronLaunchConfig,
   resolveWebRoot,
 } = require('../scripts/lib/electronLaunchProtocol.cjs');
-const { publicBuildInfo, resolveReleaseIdentity } = require('./releaseIdentity.cjs');
+const { publicBuildInfo, renderCrashNote, resolveReleaseIdentity } = require('./releaseIdentity.cjs');
 const {
   WINDOW_STATE_FILE,
   defaultWindowState,
@@ -206,6 +206,40 @@ ipcMain.handle(SHELL_SAVE_CLIP_CHANNEL, async (_event, payload) => {
   fs.writeFileSync(dest, bytes);
   receipt('clip-saved', { path: dest, bytes: bytes.length });
   return { ok: true, path: dest, bytes: bytes.length };
+});
+
+function pendingCrashNote() {
+  const dir = crashReportsDir();
+  if (!dir) return null;
+  const read = (name) => {
+    try { return JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')); }
+    catch { return null; }
+  };
+  const report = read('latest.json');
+  const seen = read('seen.json');
+  return Date.parse(report?.writtenAt) > (Date.parse(seen?.writtenAt) || 0) ? report : null;
+}
+
+ipcMain.handle('spaceface:crash-note-status', () => ({ pending: !!pendingCrashNote() }));
+ipcMain.handle('spaceface:crash-note', async (event, request) => {
+  const failed = { ok: false, canceled: false };
+  if (!request || !['save', 'dismiss'].includes(request.action) || Object.keys(request).length !== 1) return failed;
+  const report = pendingCrashNote();
+  if (!report) return failed;
+  try {
+    if (request.action === 'save') {
+      const parent = event?.sender && BrowserWindow.fromWebContents(event.sender);
+      const picked = await dialog.showSaveDialog(parent || undefined, {
+        title: 'Save report',
+        defaultPath: path.join(app.getPath('documents'), 'spaceface-report.txt'),
+      });
+      if (picked.canceled || !picked.filePath) return { ok: false, canceled: true };
+      await fs.promises.writeFile(picked.filePath, renderCrashNote(report), 'utf8');
+    }
+    await fs.promises.writeFile(path.join(crashReportsDir(), 'seen.json'),
+      JSON.stringify({ writtenAt: report.writtenAt }), 'utf8');
+    return { ok: true, canceled: false };
+  } catch { return failed; }
 });
 
 // Explicit evidence probes use a temporary Chromium profile. Electron's single-instance lock is

@@ -692,27 +692,54 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
   #boot-overlay#boot-overlay[data-pit-bay][data-loading-scene] .boot-lockup { width:86vw; }
 }
 
-/* -- A launch that failed: one message over the dark, Try again under the thumb. The key card, the picture,
-   the paint and the loading rows all stand down while it is up (loadingPresenter.js showStartupFailure). */
+/* Failed before a presenter mounted. The flight card shares the row in flow,
+   and moves below the sentence if there isn't room for both. */
+#boot-overlay#boot-overlay[data-startup-failure="failed"] {
+  flex-flow:row wrap; align-items:center; justify-content:center; align-content:safe center;
+  gap:32px; overflow:auto; padding:24px; box-sizing:border-box;
+}
+#boot-overlay#boot-overlay[data-startup-failure="failed"] > :is(.boot-flt,.boot-lockup) {
+  position:relative; inset:auto; transform:none; margin:0; flex:0 1 auto;
+}
+#boot-overlay#boot-overlay[data-startup-failure="failed"] .boot-lockup > :not(.boot-detail,.boot-label) { display:none !important; }
+#boot-overlay#boot-overlay[data-startup-failure="failed"] .boot-detail {
+  display:block !important; width:auto; max-width:none; margin:10px 0 0; color:#ece6d8; white-space:pre-line;
+  font:500 17px/1.45 var(--dp-face-read, "Instrument Sans"), sans-serif; overflow-wrap:anywhere;
+}
+
+/* Launch and runtime failures own the surface until their existing actions run. */
 #boot-overlay:has(> .sf-launch-failed) > :not(.sf-launch-failed, .boot-scrim) { display:none !important; }
-#boot-overlay#boot-overlay > .sf-launch-failed {
-  position:relative; z-index:1; box-sizing:border-box; width:min(560px, calc(100vw - 48px)); max-width:none;
-  max-height:calc(100% - 48px); overflow-y:auto; margin:auto; padding:32px; text-align:left;
-  border:0; border-top:6px solid #f7b83d; border-radius:0; background:#0d1013; }
-.sf-launch-failed :is(.sf-state__glyph, .sf-state__word) { display:none; }
-.sf-launch-failed .sf-state__body { gap:10px; }
-.sf-launch-failed .sf-state__head { font:900 32px/1.05 var(--dp-face-display, "Archivo"), sans-serif; letter-spacing:0; color:#ece6d8; }
-.sf-launch-failed .sf-state__fills { font-size:18px; line-height:1.4; color:#ece6d8; }
+#boot-overlay#boot-overlay > .sf-launch-failed,
+#boot-overlay#boot-overlay[data-startup-failure="failed"] > .boot-lockup {
+  --rivet:radial-gradient(circle at 45% 38%, #e9dfc5 0 1px, #736f62 2px, #383833 3px, #090a0c 4px, transparent 5px);
+  position:relative; z-index:2; box-sizing:border-box; width:min(620px, 100%); max-width:none;
+  max-height:calc(100dvh - 48px); overflow-y:auto; padding:clamp(24px,4vw,40px); text-align:left; align-items:stretch;
+  border:1px solid #736f62; border-radius:0; box-shadow:0 12px 54px #0009, inset 0 1px #fff2;
+  background:
+    var(--rivet) left 7px top 8px / 12px 12px no-repeat,
+    var(--rivet) right 7px top 8px / 12px 12px no-repeat,
+    var(--rivet) left 7px bottom 6px / 12px 12px no-repeat,
+    var(--rivet) right 7px bottom 6px / 12px 12px no-repeat,
+    repeating-linear-gradient(115deg,#f7b83d 0 8px,transparent 8px 12px) center top / 104px 6px no-repeat,
+    linear-gradient(108deg,#252729,#101417 44%,#18191a);
+}
+#boot-overlay#boot-overlay > .sf-launch-failed { margin:auto; width:min(620px, calc(100vw - 32px)); }
+.sf-launch-failed :is(.sf-state__glyph, .sf-state__word,.sf-state__copy-status:empty) { display:none; }
+.sf-launch-failed .sf-state__body { gap:10px; max-width:none; }
+#boot-overlay .sf-launch-failed .sf-state__head,
+#boot-overlay#boot-overlay[data-startup-failure="failed"] .boot-label {
+  display:block !important; font:400 clamp(26px,3vw,36px)/1.05 var(--dp-face-stencil,"Archivo"),sans-serif;
+  letter-spacing:0; margin:0; color:#ffca59; text-transform:uppercase;
+}
+#boot-overlay .sf-launch-failed :is(.sf-state__fills,.sf-state__detail) { font-size:18px; line-height:1.4; color:#ece6d8; margin:0; }
 .sf-launch-failed .sf-state__actions { gap:12px; margin-top:14px; }
-.sf-launch-failed .sf-state__verb {
-  min-height:48px; padding:0 24px; border:2px solid rgb(236 230 216 / .4); border-radius:0;
-  font:700 17px/1 var(--dp-face-display, "Archivo"), sans-serif; color:#ece6d8; background:transparent; }
-.sf-launch-failed .sf-state__verb:first-child { border-color:#f7b83d; background:#f7b83d; color:#0d1013; }
-.sf-launch-failed .sf-state__verb:hover { border-color:#ece6d8; }
-.sf-launch-failed .sf-state__verb:focus-visible { outline:3px solid #ece6d8; outline-offset:3px; }
-.sf-launch-failed__ref { margin:8px 0 0; font-size:13px; line-height:1.4; color:#ece6d8; opacity:.6; overflow-wrap:anywhere; }
+#boot-overlay .sf-launch-failed .sf-state__verb {
+  min-height:48px; padding:0 20px; border:2px solid rgb(236 230 216 / .4); border-radius:0;
+  font:700 17px/1 var(--dp-face-display, "Archivo"),sans-serif; color:#ece6d8; background:transparent; }
+#boot-overlay .sf-launch-failed .sf-state__verb:first-child { border-color:#f7b83d; background:#f7b83d; color:#0d1013; }
+#boot-overlay .sf-launch-failed .sf-state__verb:hover { border-color:#ece6d8; }
+#boot-overlay .sf-launch-failed .sf-state__verb:focus-visible { outline:3px solid #ece6d8; outline-offset:3px; }
 @media (max-width:520px) {
-  #boot-overlay#boot-overlay > .sf-launch-failed { padding:24px; }
   .sf-launch-failed .sf-state__actions { width:100%; flex-direction:column; align-items:stretch; }
   .sf-launch-failed .sf-state__verb { justify-content:center; }
 }

@@ -22,6 +22,7 @@ export const BACKDROPS = Object.freeze({
 export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'title', screen: 'mainMenu', backdrop: 'title' },
   // TITLE-01: the title with a life on file (the Adventure door reads Continue; New Game stands on it).
+  { id: 'title-stopped', screen: 'mainMenu', backdrop: 'title', stopped: true },
   { id: 'title-save', screen: 'mainMenu', backdrop: 'title', saves: 'filed' },
   { id: 'mainMenu', screen: 'mainMenu', backdrop: 'title' },
   { id: 'new-game', screen: 'newGame', backdrop: 'title' },
@@ -327,7 +328,9 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // `loading` is Continue (the Helios harbour); -swarm is the Swarm door's Foundry room; -adventure a
   // New Game; -boot the cold boot's film and ring (LOADING-02: launches show their place).
   { id: 'loading', screen: 'bootOverlay', backdrop: 'title' },
-  { id: 'runtime-failure', screen: 'bootOverlay', backdrop: 'space', loading: 'reconnecting' },
+  { id: 'runtime-reconnecting', screen: 'bootOverlay', backdrop: 'space', loading: 'reconnecting' },
+  { id: 'runtime-failure', screen: 'bootOverlay', backdrop: 'space', loading: 'interrupted' },
+  { id: 'startup-failed', screen: 'bootOverlay', backdrop: 'title', loading: 'startup-failed' },
   { id: 'loading-swarm', screen: 'bootOverlay', backdrop: 'title', loading: 'swarm' },
   // The same Swarm launch, then the simulation dies: one message over the dark.
   { id: 'loading-failed', screen: 'bootOverlay', backdrop: 'title', loading: 'failed' },

@@ -1371,7 +1371,7 @@ test('startup failure stays visible through late progress, menu and save-error e
     assert.equal(f.lockup.style.display, 'none', 'busy logo and progress copy are removed');
     assert.equal(pane.querySelector('.sf-state__head').textContent, "That launch didn't take.");
     assert.equal(pane.querySelector('.sf-state__fills').textContent, 'Try it again, or go back to the menu.');
-    assert.equal(pane.querySelector('.sf-launch-failed__ref').textContent, 'For a report: GPU_RESIDENCY_UNAVAILABLE');
+    assert.equal(pane.querySelector('.sf-launch-failed__ref'), null, 'the diagnostic stays on the pane as data');
     assert.equal(pane.getAttribute('data-startup-code'), 'GPU_RESIDENCY_UNAVAILABLE');
     assert.equal(pane.getAttribute('data-startup-stage'), 'gpu-resources');
     assert.equal(pane.getAttribute('data-startup-diagnostic'), '<img src=x onerror=alert(1)>');

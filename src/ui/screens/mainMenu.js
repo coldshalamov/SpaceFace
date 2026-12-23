@@ -447,6 +447,47 @@ function titleVerbUsable(b) {
 /** A live word: a stop whose screen is registered. The first of these takes focus when the title shows. */
 function titleVerbLive(b) { return titleVerbUsable(b) && !isLoading(b); }
 
+async function offerCrashNote(owner, screen) {
+  const shell = globalThis.window?.spacefaceShell;
+  if (!shell?.crashNoteStatus) return;
+  try {
+    if (!(await shell.crashNoteStatus())?.pending || refs !== owner) return;
+  } catch { return; }
+  const row = el('div', 'of-title-stopped');
+  const words = el('span', '', 'The game stopped last time.');
+  row.appendChild(words);
+  let busy = false;
+  function button(action, label) {
+    const b = el('button', 'dp-menu__item dp-menu__item--fine', label);
+    b.type = 'button';
+    b.dataset.action = 'report-' + action;
+    b.addEventListener('click', async () => {
+      if (busy) return;
+      busy = true;
+      cue('confirm');
+      let result;
+      try { result = await shell.crashNote(action); } catch { /* leave the offer open */ }
+      busy = false;
+      if (refs !== owner || result?.canceled) return;
+      if (!result?.ok) {
+        words.textContent = 'Report unavailable. Try again.';
+        return;
+      }
+      if (action === 'save') {
+        words.textContent = 'Saved. Send it to whoever gave you the game.';
+        row.replaceChildren(words);
+      } else row.remove();
+      owner.bSaveReport = owner.bDismissReport = null;
+      if (screen._shown) screen._currentTarget()?.focus();
+    });
+    row.appendChild(b);
+    return b;
+  }
+  owner.bSaveReport = button('save', 'Save report');
+  owner.bDismissReport = button('dismiss', 'Dismiss');
+  owner.root.insertBefore(row, owner.version);
+}
+
 /** THE one ordered ladder of the title, in reading order: the doors, the small row, the lab row (dev
  *  only), the fine line — every word on screen, each once. Tab, Shift+Tab and the arrow keys all move
  *  along this one list. A hidden Continue is not on screen, so it is not in the ladder; neither is a
@@ -456,7 +497,7 @@ function titleTabLadder(r) {
   const groups = [r.list, r.root && r.root.querySelector('.of-title-aside')].filter(Boolean);
   const out = [];
   for (const g of groups) for (const b of g.querySelectorAll('button[data-action]')) out.push(b);
-  out.push(r.bFullscreen, r.bCredits, r.bAchievements);
+  out.push(r.bSaveReport, r.bDismissReport, r.bFullscreen, r.bCredits, r.bAchievements);
   const seen = new Set();
   return out.filter((b) => {
     if (!b || seen.has(b) || !titleVerbUsable(b)) return false;
@@ -927,6 +968,8 @@ export const mainMenuScreen = {
       titleContinueFailure: null,
       buttons: [bContinue, bSwarm, bSwarmSetup, bNew, bLoad, bHelp, bArchive, bCircuits, bPhysics, bSettings, bSandbox, bQuit].filter(Boolean),
     };
+
+    void offerCrashNote(refs, this);
 
     // data-k-ready is owned by the screen manager once `stage` is declared: live, plate, or
     // unavailable. The still is already in the tree as `.k-world--plate`.

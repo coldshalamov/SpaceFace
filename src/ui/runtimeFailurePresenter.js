@@ -58,8 +58,8 @@ export function setRuntimeReconnecting(document, source, active) {
 const FLIGHT_FAILURE_DEFAULTS = Object.freeze({
   code: 'FLIGHT_INTERRUPTED',
   headline: 'Flight interrupted',
-  fills: 'The simulation stopped before another frame could be completed.',
-  detail: 'Restart from the main menu to recover. Progress since your last save may be lost.',
+  fills: 'Unsaved progress may be lost.',
+  detail: 'Restart from the main menu.',
   verbLabel: 'Restart to main menu',
 });
 
@@ -397,6 +397,7 @@ export function createRuntimeFailurePresenter({ document, host, onRestart, getDi
       },
     });
     pane.classList.add('boot-error');
+    pane.classList.add('sf-launch-failed');
     mountCopyControls(pane, {
       code: spec.code || FLIGHT_FAILURE_DEFAULTS.code,
       headline: spec.headline || FLIGHT_FAILURE_DEFAULTS.headline,

@@ -1021,6 +1021,8 @@ test('main accepts only the documented quit send channel and invoke IPC set', as
   assert.deepEqual([...h.ipcHandlers.keys()].sort(), [
     'spaceface:achievement-unlock',
     'spaceface:build-info',
+    'spaceface:crash-note',
+    'spaceface:crash-note-status',
     'spaceface:list-hitch-reports',
     'spaceface:perf-metrics',
     'spaceface:save-clip',
@@ -1099,7 +1101,7 @@ test('preload exposes one monotonic one-way subscription and replays the latest 
   assert.deepEqual(Object.keys(lifecycle), ['subscribe', 'quit']);
   assert.deepEqual(
     Object.keys(h.exposed.get('spacefaceShell')),
-    ['quit', 'onPrepareQuit', 'saveFile', 'saveClip', 'buildInfo', 'unlockAchievement', 'steamStatus', 'workshopStatus', 'workshopPublish', 'workshopSync', 'perfMetrics', 'saveHitchReport', 'listHitchReports', 'getWindowMode', 'setWindowMode'],
+    ['quit', 'onPrepareQuit', 'crashNoteStatus', 'crashNote', 'saveFile', 'saveClip', 'buildInfo', 'unlockAchievement', 'steamStatus', 'workshopStatus', 'workshopPublish', 'workshopSync', 'perfMetrics', 'saveHitchReport', 'listHitchReports', 'getWindowMode', 'setWindowMode'],
   );
   assert.equal(typeof h.exposed.get('spacefaceQuit'), 'function');
 
@@ -1131,6 +1133,8 @@ test('preload exposes one monotonic one-way subscription and replays the latest 
   const shell = h.exposed.get('spacefaceShell');
   shell.saveClip({ filename: 'clip.gif', bytesB64: 'QUJD' });
   shell.buildInfo();
+  shell.crashNoteStatus();
+  shell.crashNote('dismiss');
   shell.unlockAchievement('x'.repeat(80));
   shell.steamStatus();
   shell.workshopStatus();
@@ -1142,6 +1146,8 @@ test('preload exposes one monotonic one-way subscription and replays the latest 
   assert.deepEqual(h.invocations(), [
     ['spaceface:save-clip', { filename: 'clip.gif', bytesB64: 'QUJD' }],
     ['spaceface:build-info', undefined],
+    ['spaceface:crash-note-status', undefined],
+    ['spaceface:crash-note', { action: 'dismiss' }],
     ['spaceface:achievement-unlock', { id: 'x'.repeat(64) }],
     ['spaceface:steam-status', undefined],
     ['spaceface:workshop-status', undefined],

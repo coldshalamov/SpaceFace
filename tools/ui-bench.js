@@ -1262,6 +1262,12 @@ async function mountLoadingShot(shot = {}) {
   const overlay = ensureBenchLoadingDom();
   overlay.classList.remove('hidden');
   overlay.style.display = 'flex';
+  if (shot.loading === 'interrupted') {
+    const { createRuntimeFailurePresenter } = await import('../src/ui/runtimeFailurePresenter.js');
+    benchLoadingPresenter = createRuntimeFailurePresenter({ document });
+    benchLoadingPresenter.show();
+    return;
+  }
   const [{ createLoadingPresenter }, { createTerminalArtwork, ensureBootTerminalCanvas }] = await Promise.all([
     import('../src/ui/loadingPresenter.js'),
     import('../src/ui/loadingTerminalArt.js'),
@@ -1316,6 +1322,10 @@ async function mountLoadingShot(shot = {}) {
   }
   // The bar chases each stage through the presenter's easing; hold the shot until it has settled.
   await sleep(1500);
+  if (kind === 'startup-failed') {
+    const { presentStartupFailure } = await import('../src/ui/bootStartupFailure.js');
+    presentStartupFailure({ overlay, error: new Error('A flight system did not load.') });
+  }
   if (kind === 'failed') bus.emit('game:startFailed', { code: 'SIM_WORKER_UNAVAILABLE', stage: 'render-pipelines', error: 'bench' });
   state.mode = benchPriorMode;
   note('— loading mounted (4 stages, ring at 62%)');
@@ -1847,7 +1857,18 @@ async function goto(rawId) {
         state.ui.manifestOpponent = { id: opponent.id, name: opponent.name };
         state.player.credits = 200;
       }
-      screen.mount(root, ctx);
+      if (shot.stopped) {
+        const prior = window.spacefaceShell;
+        window.spacefaceShell = {
+          async crashNoteStatus() { return { pending: true }; },
+          async crashNote() { return { ok: true, canceled: false }; },
+        };
+        try { screen.mount(root, ctx); }
+        finally {
+          if (prior === undefined) delete window.spacefaceShell;
+          else window.spacefaceShell = prior;
+        }
+      } else screen.mount(root, ctx);
       // The game opens every screen with this inline display; a sheet that loses to it must lose here too.
       root.style.display = screenShellDisplay(root);
       hangRoom(root.dataset.screen, root)?.enter();

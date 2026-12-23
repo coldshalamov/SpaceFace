@@ -109,7 +109,40 @@ function publicBuildInfo(identity) {
   });
 }
 
+// Only these facts can leave the crash folder. Strip directories before cutting
+// the message, so a long path cannot leave a partial account name at the cutoff.
+function renderCrashNote(report = {}) {
+  const event = report.event || {};
+  function clean(value) {
+    if (typeof value !== 'string') return '';
+    const line = value.replace(/[\r\n]+/g, ' ').trim();
+    // Keep a leading explanation or stack function. Discard everything
+    // between the path's first token and last separator, including spaces.
+    const pathStart = line.search(/(?:file:|[a-z]:)?[^\s('"<>\\/]*[\\/]/i);
+    const last = Math.max(line.lastIndexOf('/'), line.lastIndexOf('\\'));
+    const text = last < 0 ? line : line.slice(0, pathStart) + line.slice(last + 1);
+    return text.replace(/\b[a-z]:(?=\w)/gi, '').trim();
+  }
+  const lines = ['SpaceFace stopped.'];
+  const add = (name, ...values) => {
+    const text = values.map(clean).filter(Boolean).join(' ');
+    if (text) lines.push(name + ': ' + text);
+  };
+  add('When', report.writtenAt);
+  add('Version', report.version, report.build);
+  add('Kind', event.processType, event.reason);
+  if (Number.isFinite(report.uptimeSeconds)) {
+    const seconds = Math.round(report.uptimeSeconds);
+    add('Ran for', Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's');
+  }
+  add('Message', clean(event.message).slice(0, 300));
+  const frames = typeof event.stack === 'string' ? event.stack.split(/\r?\n/, 8).map(clean).filter(Boolean) : [];
+  if (frames.length) lines.push('Where:', ...frames);
+  return lines.join('\n') + '\n';
+}
+
 module.exports = {
+  renderCrashNote,
   BUILD_HASH_LENGTH,
   RELEASE_RECEIPT_RELATIVE,
   publicBuildInfo,

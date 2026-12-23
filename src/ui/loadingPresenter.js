@@ -1675,7 +1675,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     }
     const body = pane.querySelector('.sf-state__body');
     body.appendChild(actions);
-    body.appendChild(make('p', 'sf-launch-failed__ref', `For a report: ${startupFailure.code}`));
     back.setAttribute('data-sf-verb', 'back-to-menu');
     back.setAttribute('data-pad-back', '');
     back.addEventListener('click', () => {
