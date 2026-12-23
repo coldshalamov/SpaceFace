@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2052 events · 7911 routing sites.
+> 2052 events · 7912 routing sites.
 
 ## By event (alphabetical)
 
@@ -1848,7 +1848,7 @@
 | `ui:fitModule` | — | `systems/onboarding.js`, `systems/ships.js` |
 | `ui:fitPayload` | `ui/station/screens/shipworks.js` | `systems/bombs.js` |
 | `ui:fleetOrder` | `ui/asteroid/asteroidScreen.js`, `ui/screens/automationPanel.js` | `systems/automation.js`, `systems/wingmen.js` |
-| `ui:globalFind` | `ui/input.js` ×2, `ui/screens/pause.js` | `ui/globalFind.js` |
+| `ui:globalFind` | `ui/input.js` ×2, `ui/screens/pause.js` ×2 | `ui/globalFind.js` |
 | `ui:heliosBay7Scan` | — | `systems/story.js` |
 | `ui:kurtzInteract` | `ui/station/barContacts.js` | `systems/story.js` |
 | `ui:loadingHidden` | `ui/loadingPresenter.js` | `core/gameStartRecovery.js`, `core/hitchRecorder.js`, `main.js`, `ui/swarmTeaching.js`, `ui/uiRoot.js` |
