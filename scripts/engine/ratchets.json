@@ -772,7 +772,6 @@
         "test/residency-manager.test.mjs": 1,
         "test/residency-one-owner.test.mjs": 2,
         "test/rig-no-old-screens.test.mjs": 1,
-        "test/rigid-motion-batch-ownership.test.mjs": 2,
         "test/ring-working-berth-readers.test.mjs": 1,
         "test/rock-family-library.test.mjs": 1,
         "test/rock-family-place-census.test.mjs": 1,

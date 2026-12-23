@@ -157,8 +157,7 @@ its colour texture on every draw, even when the material stays bound. Retiring a
 carrier frees its own buffers and texture. The last carrier releases the material,
 and context loss clears the cache. Other instances borrow their source material.
 
-The rock pool lives in the same module. The [rigid opaque batcher](../../src/render/rigidOpaqueBatch.js)
-still has its own draws.
+The rock pool lives in the same module.
 
 The [Nocturne bridge](../../src/render/nocturne/bridge.js) sets the GPU point-light
 count to two. The [dynamic light pool](../../src/render/dynamicLightPool.js) changes

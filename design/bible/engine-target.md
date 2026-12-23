@@ -277,7 +277,6 @@ Each row lands whole, on at both doors, with the old part deleted when its last 
 | Today | Becomes |
 |---|---|
 | Solid bodies still drawn as private direct meshes | rows in `src/render/instanceLayer/`, which already carries the fitted player, traffic and rocks |
-| `rigidOpaqueBatch.js`, armed only by a bench switch | deleted. This is tidying and saves no frame time |
 | 89 shader constructions and 123 hook references | the small shader set plus numbers in rows |
 | Waits and guards spread over `pipelineReadiness.js` (4,924 lines) and `residencyManager.js` (13,183 lines) | the one list in `src/core/loadSession.js`. Device loss, recovery and upload pacing are kept |
 | Reinforcement seats shared out by roster weight in `load/warmPaths.js` | the peak count per round. The simulation already works out its next grant in `readNextSwarmReinforcementStock`, and no other code in `src` calls it |
