@@ -393,8 +393,8 @@ test('a re-roll the wallet cannot cover is refused BEFORE any charge, and the dr
   const state = survivalDraft.rerollState();
   assert.equal(state.available, false);
   assert.equal(state.reason, 'insufficient_credits');
-  assert.match(state.note, /12 cr/);
-  assert.match(state.note, /5 cr/);
+  assert.match(state.note, /12 Scrap/);
+  assert.match(state.note, /5 Scrap/);
 
   harness.bus.emit('run:draftRerollRequested', {});
 
@@ -533,8 +533,8 @@ test('the re-roll control reads as unavailable rather than looking live and doin
     reason: 'insufficient_credits', note: 'A re-roll costs 12 Scrap. The run wallet holds 5 Scrap.',
   });
   assert.equal(short.disabled, true, 'unaffordable is drawn dead');
-  assert.match(short.notice, /12 cr/);
-  assert.match(short.notice, /5 cr/);
+  assert.match(short.notice, /12 Scrap/);
+  assert.match(short.notice, /5 Scrap/);
   assert.equal(short.wallet, '5 Scrap');
 
   const dry = rerollControlLines({

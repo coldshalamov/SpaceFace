@@ -77,7 +77,7 @@ test('INF-033: the preview names the secured figures, the risk, and run-only amo
   assert.match(lines.risk, /shop spends Scrap/i);
   assert.match(lines.risk, /death ends the run/i);
   assert.match(lines.amounts, /earned Scrap counts toward hangar bounty/i);
-  assert.match(lines.amounts, /never become Adventure credits/i);
+  assert.match(lines.amounts, /never becomes Adventure credits/i);
 });
 
 test('PLAY-WALK-OR-STAY shows the real Scrap settlement on the door', () => {
