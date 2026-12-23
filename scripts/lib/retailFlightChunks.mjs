@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import staticCachePolicy from './staticCachePolicy.cjs';
 
-const { HASHED_CHUNK_HASH_LENGTH, isHashedChunkPath } = staticCachePolicy;
+const { HASHED_CHUNK_HASH_LENGTH, asciiSource, isHashedChunkPath } = staticCachePolicy;
 
 // A dynamic import for each leaf creates hundreds of public entry facades.
 // Each generated wave is awaited for side effects only. Keep its import order
@@ -62,7 +62,7 @@ function flightGroups(files, { inputs, codeOf }) {
   }
   for (const [file, row] of Object.entries(files)) {
     if (!row.entryPoint) continue;
-    if (file.includes('/workers/') || /\/(bootEntry|titleEntry|introSignalRemixBoot|loadingTerminalArt|assetLoader)\.js$/.test(row.entryPoint)) {
+    if (file.includes('/workers/') || /\/(bootEntry|titleEntry|assetLoader)\.js$/.test(row.entryPoint)) {
       const tag = posix.basename(row.entryPoint, '.js');
       mark(file, role => role.early.push(tag));
     }
@@ -259,7 +259,7 @@ function foldImportLists(files, groups, inputs, codeOf) {
 
 export async function linkFlightChunks(result, { root, outdir, entries, write }) {
   const { outputs } = result.metafile;
-  const js = new Map(result.outputFiles.map(f => [relative(root, f.path).replaceAll('\\', '/'), f.text]));
+  const js = new Map(result.outputFiles.map(f => [relative(root, f.path).replaceAll('\\', '/'), asciiSource(f.text)]));
   const prefix = relative(root, outdir).replaceAll('\\', '/') + '/';
   const input = Object.fromEntries(Object.keys(entries).map(name => [name, prefix + name + '.js']));
   const groups = flightGroups(outputs, { inputs: new Set(Object.values(input)), codeOf: file => js.get(file) });

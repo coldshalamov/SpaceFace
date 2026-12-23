@@ -64,6 +64,20 @@ async function linkedFileNames(entryNames = ENTRIES) {
   }
 }
 
+test('a release chunk holds no character that would double it in memory, and still means the same', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'sf-chunk-ascii-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, 'main.js'), 'export const words = "a \u2014 b \u00b7 c".split(/[\u2014\u00b7]/);\n');
+  const outdir = join(root, 'out'), entries = { main: join(root, 'main.js') };
+  const result = await esbuild.build({ absWorkingDir: root, entryPoints: entries, outdir, write: false, bundle: true,
+    format: 'esm', splitting: true, minify: true, metafile: true, logLevel: 'silent' });
+  assert.match(result.outputFiles[0].text, /[^\x00-\x7f]/, 'esbuild leaves a pattern as it was written');
+  await linkFlightChunks(result, { root, outdir, entries, write: true });
+  const code = readFileSync(join(outdir, 'main.js'), 'utf8');
+  assert.match(code, /^[\x00-\x7f]*$/);
+  assert.deepEqual((await import('data:text/javascript,' + encodeURIComponent(code))).words, ['a ', ' b ', ' c']);
+});
+
 test('every chunk the linker names is long-cached on the web and the desktop server; no stable-named file is', async () => {
   const names = await linkedFileNames();
   const entries = ['main.js', 'ui/loadingTerminalArt.js', 'workers/simWorker.js'];

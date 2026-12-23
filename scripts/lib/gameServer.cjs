@@ -24,7 +24,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { gunzipSync } = require('node:zlib');
-const { resolveStaticCacheHeaders, ifNoneMatchSatisfied } = require('./staticCachePolicy.cjs');
+const { asciiSource, resolveStaticCacheHeaders, ifNoneMatchSatisfied } = require('./staticCachePolicy.cjs');
 const { buildUserContentScript } = require('./userContentStore.cjs');
 // Launch-policy contract: mutable documents keep this exact header token.
 const MUTABLE_DOCUMENT_CACHE = { 'Cache-Control': 'no-cache' };
@@ -83,21 +83,14 @@ function pipeStaticFile(file, res, range) {
   stream.pipe(res);
 }
 
-/**
- * A module with one dash or arrow anywhere in it is held by the browser at two bytes a character for the
- * whole session, and three source files in four have one. The same character written \uXXXX means the same
- * thing in a string, a template, a pattern or a comment, and leaves the file at one byte a character. The
- * release bundle and the worker bundle are already written this way. String.raw is the one place where the
- * two differ, so a file that uses it goes out as it is.
- */
+/** A source module at one byte a character (staticCachePolicy.cjs asciiSource). One that uses String.raw goes out as it is. */
 function asciiModuleSource(bytes) {
   let plain = true;
   for (let i = 0; i < bytes.length; i++) if (bytes[i] > 127) { plain = false; break; }
   if (plain) return bytes;
   const text = bytes.toString('utf8');
   if (text.includes('String.raw')) return bytes;
-  return Buffer.from(text.replace(/^\ufeff/, '')
-    .replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`), 'latin1');
+  return Buffer.from(asciiSource(text.replace(/^\ufeff/, '')), 'latin1');
 }
 
 // Dev-source freshness watch roots (used by /__dev_freshness for manual diagnostics).

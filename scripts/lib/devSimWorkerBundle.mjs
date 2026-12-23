@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import esbuild from 'esbuild';
 import { createSourceModuleUrlRewritePlugin } from './sourceModuleUrlRewrite.mjs';
+import staticCachePolicy from './staticCachePolicy.cjs';
 
 function containedPath(root, candidate) {
   const absRoot = resolve(root);
@@ -243,11 +244,7 @@ export function createDevSimWorkerBundleProvider({
       fingerprints.set(filePath, stamp);
     }
 
-    // esbuild escapes everything outside ASCII except inside regular-expression literals, where
-    // the same \uXXXX escape means the same character. Escaping those too is what lets the
-    // browser hold the worker's source at one byte per character.
-    const code = output.text.replace(/[^\x00-\x7f]/g,
-      (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`);
+    const code = staticCachePolicy.asciiSource(output.text);
     const digest = createHash('sha256').update(code).update(JSON.stringify({
       importMap: importMapFingerprint,
       inputs: [...fingerprints].sort(([a], [b]) => a.localeCompare(b)),

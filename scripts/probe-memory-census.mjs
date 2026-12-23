@@ -19,6 +19,10 @@
 //   - a three.js census: renderer.info, scene walk (geometry attribute bytes, whether CPU arrays are
 //     still held after upload, textures and their retained images), reachability walk from window.SF,
 //     asset residency diagnostics and the settled authored-asset (GLB) list
+// What an allocation costs the graphics process on this laptop's chip (Intel, D3D11), measured 23 Dec one kind
+// at a time: a picture, a render target or a buffer marked DYNAMIC its own size; a mesh buffer marked STATIC
+// twice its size (it keeps a copy to edit); a shader program about 1.5 MB, so all 63 declared ones about 90 MB.
+// Shader programs are not where a gigabyte goes.
 // Snapshots are summarised by scripts/analyze-heap-snapshot.mjs (run automatically at the end).
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
