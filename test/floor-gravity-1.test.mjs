@@ -30,6 +30,8 @@ import { survivalArena } from '../src/systems/survivalArena.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
+import { WEAPONS } from '../src/data/weapons.js';
+import { buildWeaponDamagePacket } from '../src/systems/weapons.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
@@ -670,19 +672,24 @@ async function hallRun(t, spawn, { walls = false } = {}) {
     radius: 7, mass: 10, hull: 200, hullMax: 200,
     physicsBody: { schemaVersion: 1, mass: 10, radius: 7, inertiaY: 245, material: 'payload', dynamic: true, ccd: true, revision: 0 },
     data: { payloadType: 'freight' } });
+  // One of the hall's own rocks.
+  const stone = (x, z, vel, radius = 12) => sim.spawn({ ...rock(undefined, radius, start.x + x, start.z + z), vel, mass: 18, hull: 200, hullMax: 200,
+    physicsBody: { schemaVersion: 1, mass: 18, radius, dynamic: true, ccd: true, revision: 0 }, data: { typeId: 'ast_common_rock' } });
+  const plate = (x, z, hx, hz, rot) => sim.spawn({ ...wall(undefined, start.x + x, start.z + z, hx, hz), rot });
   const enemy = (kind, x, z) => {
     const spec = makeEnemySpawnSpec(kind, 1, { x: start.x + x, z: start.z + z });
     Object.assign(spec.data, { runCohort: 'survival', runWave: 1 });
     Object.assign(spec.data.ai, { spawnContext: 'encounter', forcePlayerTarget: true, huntPlayer: true });
     return sim.spawn(applySwarmFeelSpec(spec, kind, swarmFeel(state)));
   };
-  const bodies = spawn({ crate, enemy });
+  const bodies = spawn({ crate, enemy, stone, plate });
   assert.ok(await system.prepareBackend(state, { reset: true }));
   assert.ok(system._sg02._floorLaw, 'the hall has its floor');
   const send = event => registry.get('input').ingestLaneDomEvent(event);
   const h = { state, pilot, start, ...bodies, hits: [],
     step: () => sim.step(SIM_DT),
     native: body => system._sg02.records.get(body.id),
+    blast: (body, impulse) => registry.ctx.helpers.combatPhysics.applyImpulse({ entityId: body.id, impulse, reason: 'bomb_blast' }),
     /** One tap of F with the pointer on `body`: the press lands on the first step. */
     tap(body) {
       const point = { ...body.pos, active: true, screenX: 750, screenY: 320 };
@@ -690,6 +697,19 @@ async function hallRun(t, spawn, { walls = false } = {}) {
       send(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => point));
       h.step();
       send(flightKeyUpDescriptor({ code: 'KeyF' }));
+    },
+    /** One round of the pilot's from this gun, fired at `body` from close by on his side of it. Returns what it struck. */
+    shoot(body, weaponId) {
+      const gun = WEAPONS.find(w => w.id === weaponId), struck = [];
+      const off = bus.on('projectile:hit', p => struck.push(p.targetId));
+      const x = body.pos.x - pilot.pos.x, z = body.pos.z - pilot.pos.z, far = Math.hypot(x, z), near = (far - body.radius - 12) / far;
+      const round = sim.spawn({ type: 'projectile', team: pilot.team, ownerId: pilot.id, radius: 1, ttl: 1, collides: true,
+        pos: { x: pilot.pos.x + near * x, z: pilot.pos.z + near * z }, vel: { x: 900 * x / far, z: 900 * z / far },
+        data: { kind: 'bullet', damage: gun.dmg, damageType: gun.damageType, damagePacket: buildWeaponDamagePacket(gun, gun, gun.dmg, gun.damageType) } });
+      for (let i = 0; i < 4 && round.alive; i++) h.step();
+      h.step();
+      off();
+      return struck;
     },
     met: (a, b) => h.hits.filter(p => (p.aId === a.id && p.bId === b.id) || (p.aId === b.id && p.bId === a.id)),
     /** Rope the crate with F and let it swing until it has come this far up the hall. */
@@ -827,4 +847,84 @@ test('F with a broken ship aboard: the crate under it flies on level too', async
   assert.ok(furthest < 2);
   for (let i = 0; i < 150; i++) h.step();
   assert.ok(onDeck(h.core));
+});
+
+test('the pilot\'s own round does not bring down what he has just let go of, and a blast does', async t => {
+  const h = await hallRun(t, ({ stone, enemy }) => ({ core: stone(170, -130, { x: 0, z: 120 }), wasp: enemy('wasp_swarmer', 170, 126) }));
+  h.swing(-14);
+  const { at } = h.letGo();
+  const was = { ...h.core.vel };
+  assert.deepEqual(h.shoot(h.core, 'wpn_bank_stream_m'), [h.core.id], 'a Bank Stream round strikes the rock');
+  const nudge = Math.hypot(h.core.vel.x - was.x, h.core.vel.z - was.z);
+  assert.ok(nudge > 0.3 && nudge < 2, `and changes its speed by ${nudge}`);
+  for (let i = 0; i < 120 && !h.met(h.core, h.wasp).length; i++) {
+    h.step();
+    assert.ok(Math.abs(h.core.pos.y) < 2, `at ${h.core.pos.y}, ${travelled(h.core, at).toFixed(0)} WU out`);
+  }
+  const [hit] = h.met(h.core, h.wasp);
+  assert.ok(hit && !h.wasp.alive, 'it still meets the Wasp, and breaks it');
+  t.diagnostic(`met the Wasp ${travelled(h.core, at).toFixed(0)} WU out at ${hit.closing.toFixed(1)} WU/s`);
+  for (let i = 0; i < 4; i++) h.step();
+  assert.ok(h.native(h.core)._floorThrow, 'and flies on');
+  const { mass } = h.core;
+  h.blast(h.core, { x: 60 * mass, z: 0 });
+  assert.equal(h.native(h.core)._floorThrow, null, 'a push of 60 WU/s knocks it down');
+  for (let i = 0; i < 120; i++) h.step();
+  assert.ok(onDeck(h.core));
+});
+
+test('F at three Wasps 200 WU away: a crate and a rock break all three, as they do near by', async t => {
+  for (const kind of ['crate', 'stone']) {
+    const h = await hallRun(t, spawn => ({
+      core: spawn[kind](170, -130, { x: 0, z: 120 }), wasps: [200, 230, 260].map(z => spawn.enemy('wasp_swarmer', 170, z - 14)) }));
+    h.swing(-14);
+    const { at, cut } = h.letGo();
+    const row = [];
+    for (let i = 1; i <= 170; i++) {
+      h.step();
+      for (const wasp of h.wasps) if (!wasp.alive && !row.some(r => r.wasp === wasp)) {
+        row.push({ wasp, tick: i + 1, out: Math.round(travelled(h.core, at)), y: +h.core.pos.y.toFixed(2), closing: +h.met(h.core, wasp)[0].closing.toFixed(1) });
+      }
+    }
+    t.diagnostic(`${kind} at ${cut.toFixed(1)}: ${JSON.stringify(row.map(({ wasp, ...r }) => r))}`);
+    assert.equal(row.length, 3, `the ${kind} breaks ${row.length} of 3`);
+    for (let i = 0; i < 240; i++) h.step();
+    assert.ok(onDeck(h.core) && planar(h.core) < 1, 'and then it lies on the deck');
+  }
+});
+
+test('F on the very step a ship breaks on it: the crate flies on at the next', async t => {
+  const swung = () => hallRun(t, ({ crate, enemy }) => ({
+    core: crate(170, -130, { x: 0, z: 102 }), wasp: enemy('wasp_swarmer', 170, 0), next: enemy('wasp_swarmer', 170, 130) }));
+  const rope = h => { h.step(); h.tap(h.core); };
+  const first = await swung();
+  let steps = 0;
+  for (rope(first); steps < 150 && !first.met(first.core, first.wasp).length; steps++) first.step();
+  assert.ok(!first.wasp.alive);
+
+  const h = await swung();
+  rope(h);
+  for (let i = 1; i < steps; i++) h.step();
+  assert.ok(h.wasp.alive);
+  const { before, cut, after, at } = h.letGo();
+  assert.ok(!h.wasp.alive && cut < HAUL.breakSpeed, `the Wasp has stopped it for this step: ${cut}`);
+  t.diagnostic(`${before.toFixed(1)} WU/s before F, ${cut.toFixed(1)} on it, ${after.toFixed(1)} after`);
+  let furthest = 0;
+  for (let i = 0; i < 150 && !h.met(h.core, h.next).length; i++) { h.step(); furthest = Math.max(furthest, Math.abs(h.core.pos.y)); }
+  t.diagnostic(`${travelled(h.core, at).toFixed(0)} WU on it has strayed ${furthest.toFixed(2)} WU from ship height`);
+  assert.ok(furthest < 2 && h.met(h.core, h.next).length && !h.next.alive);
+});
+
+test('F along a wall it grazes hard: it drops there too, with speed to spare', async t => {
+  const h = await hallRun(t, ({ crate, plate }) => ({ core: crate(170, -130, { x: 0, z: 120 }), steel: plate(200, 110, 90, 10, Math.PI / 4) }));
+  h.swing(-14);
+  h.letGo();
+  for (let i = 0; i < 120 && !h.met(h.core, h.steel).length; i++) h.step();
+  const [hit] = h.met(h.core, h.steel), left = planar(h.core);
+  t.diagnostic(`met the steel at ${hit.closing.toFixed(1)} WU/s, height ${h.core.pos.y.toFixed(2)}, and leaves along it at ${left.toFixed(1)}`);
+  assert.ok(hit.closing >= HAUL.breakSpeed && left > HAUL.breakSpeed + 5, 'its own speed would keep it flying');
+  assert.equal(h.native(h.core)._floorThrow, null, 'the steel ends the flight on that step');
+  let steps = 0;
+  while (!onDeck(h.core) && steps < 120) { h.step(); steps++; }
+  assert.ok(steps < 40, `on the deck ${steps} steps later`);
 });

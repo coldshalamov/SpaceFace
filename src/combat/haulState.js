@@ -14,8 +14,8 @@ import { forEachPloughing, isPloughing } from './ploughFlight.js';
 const MEMORY = new WeakMap();
 // The wrecks that may stick: what the ship weighed and when its wreck stood.
 const STAMPS = new WeakMap();
-// When a body last came off a haul, and whether something knocked it off. Apart from the stamps: a
-// crate that carried a haul never had one, and a ship lost to a wall no longer does.
+// When a body last came off a haul, and what knocked it off. Apart from the stamps: a crate that
+// carried a haul never had one, and a ship lost to a wall no longer does.
 const LEFT = new WeakMap();
 const FROM = { x: 0, z: 0 };
 
@@ -135,8 +135,8 @@ export function canBeHauled(state, body) {
 }
 
 /**
- * What the haul is, when `body` is it: `held` on the Rope, or let go less than PLOUGH_FLIGHT_TICKS
- * ago. Null for every other body. With wrecks aboard the core still counts at its own mass, and
+ * What the haul is, when `body` is it: `held` on the Rope, or let go and still ploughing (isPloughing).
+ * Null for every other body. With wrecks aboard the core still counts at its own mass, and
  * `livingMass` is what those ships weighed alive.
  */
 export function readHaul(state, body) {
@@ -149,14 +149,22 @@ export function readHaul(state, body) {
     const page = MEMORY.get(state)?.now;
     if (!page || page.count === 0 || state.tick - page.tick > 1 || !rowFor(page, body)) return null;
   }
+  return weighHaul(state, body.id, generationOf(body), body.mass, held);
+}
+
+/**
+ * What the body `id` counts for with the ships aboard it. It need not be alive: the contact that kills
+ * a ship on the Rope is still that haul's contact. `mass` is its own, for when nothing is aboard yet.
+ */
+export function weighHaul(state, id, generation, mass, held = true) {
   const aboard = state.haul;
-  let coreMass = body.mass, livingMass = 0, count = 0;
-  if (aboard && aboard.coreId === body.id && aboard.coreGen === generationOf(body)) {
+  let coreMass = mass, livingMass = 0, count = 0;
+  if (aboard && aboard.coreId === id && aboard.coreGen === generation) {
     coreMass = aboard.coreMass;
     for (const ship of aboard.ships) { livingMass += ship.mass; count++; }
   }
   // A ship broken a moment ago in this same step already counts.
-  if (aboard) for (const ship of aboard.waiting) if (ship.coreId === body.id) { livingMass += ship.mass; count++; }
+  if (aboard) for (const ship of aboard.waiting) if (ship.coreId === id) { livingMass += ship.mass; count++; }
   return { held, coreMass, livingMass, count };
 }
 
@@ -176,9 +184,12 @@ export function readHaulStamp(wreck) {
   return stamp && stamp.life === generationOf(wreck) ? stamp : null;
 }
 
-/** The body has just come off a haul, carrier or carried. It stays off for HAUL.returnWaitTicks. */
-export function noteHaulLeft(state, body, knocked = false) {
-  LEFT.set(body, { life: generationOf(body), tick: state.tick, knocked });
+/**
+ * The body has just come off a haul, carrier or carried. It stays off for HAUL.returnWaitTicks. `knock`
+ * is what knocked it off: `byId` and `byGen` name the body the haul met, both null for a machine.
+ */
+export function noteHaulLeft(state, body, knock = null) {
+  LEFT.set(body, { life: generationOf(body), tick: state.tick, knock });
 }
 
 /** The note that this life of the body came off a haul within the last `ticks`, or null. */
@@ -208,11 +219,13 @@ export function haulNoHurt(state, a, b) {
   if ((a._haul && readHaulStamp(b)) || (b._haul && readHaulStamp(a))) return true;
   const leftA = leftWithin(state, a, HAUL.partTicks), leftB = leftWithin(state, b, HAUL.partTicks);
   if (leftA && leftB) return true;
-  // What knocked it off is still in the way, and so is the haul it came off.
-  const knocked = leftA || leftB;
-  if (!knocked || !knocked.knocked) return false;
+  // What knocked it off is still in the way, and so is the haul it came off. A hall's wall is many
+  // plates, so any of them counts; a ship is that one ship.
+  const knock = (leftA || leftB)?.knock;
+  if (!knock) return false;
   const other = leftA ? b : a;
-  return !!other._haul || haulObstacle(state, other, Infinity) === 'wall';
+  return !!other._haul || (knock.byId === other.id && knock.byGen === generationOf(other))
+    || haulObstacle(state, other, Infinity) === 'wall';
 }
 
 /**

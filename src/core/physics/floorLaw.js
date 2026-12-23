@@ -318,9 +318,13 @@ export class FloorLaw {
   }
 
   captureFloorExpected(rec, row) {
-    // Judged by the speed it goes into the step with. The solver stops a light body on the ship it
-    // breaks, and the push that carries it through (askHaulVelocity) has only just landed.
-    if (rec._floorThrow?.released && !fastEnoughToFly(rec)) endFloorThrow(rec);
+    // Judged by the speed it goes into the step with, on the step it is let go too. The solver stops a
+    // light body on the ship it breaks, and the push that carries it through (askHaulVelocity) has only
+    // just landed. Below the speed that breaks a ship it falls: a slow release is a set-down.
+    if (rec._floorThrow?.released) {
+      const v = bodyLinvel(rec.body);
+      if (Math.hypot(finite(v.x), finite(v.z)) < HAUL.breakSpeed) endFloorThrow(rec);
+    }
     if ((rec._floorCarried === true || rec._floorThrow?.released) && this.owner._floorLaw) {
       // Critically damped lift to the line's height (about half a second from the floor). The
       // line holds its load up and brakes it onto that height, but never presses it down harder
@@ -434,6 +438,8 @@ export class FloorLaw {
       const y = py;
       if (entity.pos) entity.pos.y = y;
       if (entity.vel) entity.vel.y = vy;
+      // Read by ploughFlight.js: a throw breaks ships for as long as it flies.
+      if (rec._floorThrow?.released) entity._levelTick = this.owner._simTick;
       const quat = entity.quat || (entity.quat = { x: 0, y: 0, z: 0, w: 1 });
       quat.x = q.x; quat.y = q.y; quat.z = q.z; quat.w = q.w;
       // A landing: the body was falling hard and the floor stopped it this step.
@@ -712,18 +718,13 @@ export function launchFloorThrow(rec, law, aim, dt) {
   setBodyLinvel(rec.body, { x: v.x, y: 0, z: v.z }, true);
 }
 
-/** Below the speed that breaks a ship a release is a set-down: it simply falls. */
-function fastEnoughToFly(rec) {
-  const v = bodyLinvel(rec.body);
-  return Math.hypot(finite(v.x), finite(v.z)) >= HAUL.breakSpeed;
-}
-
 /**
- * A floor body has come off whatever held it: a line, let go or snapped, or a haul. Fast enough, it
- * flies on level at the ships. Its speed along the deck is left alone. endFloorThrow ends it early.
+ * A floor body has come off whatever held it: a line, let go or snapped, or a haul. It flies on level
+ * at the ships, its speed along the deck left alone. captureFloorExpected ends the flight of one that
+ * is too slow before the next solve: a push may still be on its way to it.
  */
 export function flyLevelOnRelease(rec, dt) {
-  if (fastEnoughToFly(rec)) startFloorFlight(rec, 0, FLOOR_RELEASE_MAX_S, dt, true);
+  startFloorFlight(rec, 0, FLOOR_RELEASE_MAX_S, dt, true);
 }
 
 export function endFloorThrow(rec) {
@@ -762,10 +763,19 @@ export function boundFloorBodyMotion(rec, riseMax = FLOOR_RISE_MAX) {
   }
 }
 
+// A body off its line flies on through hits that change its speed by less than this. On a crate a gun's
+// round is worth 17 WU/s at most and a siege lance or a torpedo 42; a kick gun's is 50 and up on a rock.
+const FLIGHT_KNOCK_SPEED = 45;
+
+/** A hit on a floor body kicks it up as well as out, and ends its level flight. */
 export function applyFloorLift(rec, impulse, law) {
   const mass = positive(rec.effectiveMass, rec.spec && rec.spec.mass);
   if (!(mass > 0)) return;
   const kick = Math.hypot(finite(impulse && impulse.x), finite(impulse && impulse.z)) / mass;
+  if (rec._floorThrow) {
+    if (rec._floorThrow.released && kick < FLIGHT_KNOCK_SPEED) return;
+    endFloorThrow(rec);
+  }
   if (!(kick > 1)) return;
   const v = bodyLinvel(rec.body);
   const lift = Math.min(FLOOR_LIFT_MAX, kick * FLOOR_LIFT_FRACTION);

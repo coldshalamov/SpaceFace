@@ -158,6 +158,8 @@ const BODY_MINT_DEFERRED = Symbol('sg02.bodyMintDeferred');
 const NATIVE_BODY_REBUILD_ATTEMPTS = 4;
 const PLAYER_NATIVE_BODY_REBUILD_ATTEMPTS = 8;
 const PLAYER_NATIVE_BODY_REBUILD_BACKOFF_CAP_TICKS = 60;
+// How long after a charge leaves its contact with the pilot is still the charge (its 0.5 s active window and a little).
+const CHARGE_SHOVE_TICKS = 45;
 function nativeBodyRebuildAttemptLimit(entity) {
   return entity && entity.isPlayer === true ? PLAYER_NATIVE_BODY_REBUILD_ATTEMPTS : NATIVE_BODY_REBUILD_ATTEMPTS;
 }
@@ -1050,7 +1052,6 @@ export class Sg02DynamicBodyOwner {
       applyBodyImpulse(rec.body, impulse, true);
     }
     if (rec.floorBody === true && this._floorLaw && input.reason !== 'swarm_round_settle') {
-      if (rec._floorThrow) endFloorThrow(rec);
       // FLOOR-GRAVITY-1: a hit on a body sitting on the floor kicks it up as well as out (the
       // floor takes the blast's downward half). Bounded, so nothing leaves the hall.
       applyFloorLift(rec, impulse, this._floorLaw);
@@ -3153,7 +3154,14 @@ export class Sg02DynamicBodyOwner {
     }
     for (const impulse of command.impulses || []) {
       const before = journalFor() ? bodyLinvel(rec.body) : null;
-      applyBodyImpulse(rec.body, planeForceInto(impulse, _planeForceScratch), true);
+      const push = planeForceInto(impulse, _planeForceScratch);
+      if (impulse.launch) {
+        const v = bodyLinvel(rec.body), m = positive(rec.effectiveMass, rec.spec.mass);
+        if (impulse.launch.shove > 0) this._charge = { rec, shove: impulse.launch.shove, until: this.tick + CHARGE_SHOVE_TICKS };
+        push.x = (push.x - finite(v.x)) * m;
+        push.z = (push.z - finite(v.z)) * m;
+      }
+      applyBodyImpulse(rec.body, push, true);
       if (rec.floorBody && this._floorLaw && impulse.kind === 'telekinesis' && !rec._floorCarried && !rec._craneHeld) {
         const aim = impulse.provenance?.throwAim;
         if (aim !== undefined) launchFloorThrow(rec, this._floorLaw, aim, this.fixedDt);
