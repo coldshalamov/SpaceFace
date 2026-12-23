@@ -115,7 +115,7 @@ export function readEvents(lines) {
 }
 
 function runOnce({ prompt, timeoutMs, runFile, effort }) {
-  const args = ['exec', '--ignore-user-config', '--json', '-m', BASE_MODEL, '-c', `model_reasoning_effort="${effort}"`,
+  const args = ['exec', '--ignore-user-config', '--enable', 'image_generation', '--json', '-m', BASE_MODEL, '-c', `model_reasoning_effort="${effort}"`,
     '-s', 'danger-full-access', '-C', REPO, '-'];   // Windows workspace-write falls back to read-only
   return new Promise((done) => {
     const child = spawn(codexExe(), args, { cwd: REPO, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
