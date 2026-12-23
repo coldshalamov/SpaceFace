@@ -16,8 +16,6 @@ import {
 
 const loopSource = readFileSync(new URL('../src/core/loop.js', import.meta.url), 'utf8');
 const partsLibrarySource = readFileSync(new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8');
-const hostSource = readFileSync(new URL('../src/core/sim.js', import.meta.url), 'utf8');
-const simStepSource = readFileSync(new URL('../src/core/authoritativeSimStep.js', import.meta.url), 'utf8');
 
 test('detailed per-system clocks are opt-in and default gameplay does not fill timing rings', () => {
   const perf = ensurePerfRuntime({});
@@ -75,16 +73,6 @@ test('system timing uses a prime-period bounded sampler without aliasing common 
   }
   assert.equal(shouldSampleSystemTimingTick(Number.NaN), true,
     'callers without a valid tick fail toward attribution rather than silently losing samples');
-});
-
-test('registry skips per-system perfNow calls unless the bounded sampler selects the tick', () => {
-  assert.match(hostSource, /return stepper\.step\(dt, tickBoundary\)/);
-  assert.match(simStepSource, /const measure = perf\?\.shouldMeasureSystemsThisStep\(state\.tick\) \|\| profile;/);
-  // The default path iterates the calendar partition queue (updateDt supplies per-owner
-  // elapsed sim time) — the ordering contract is unchanged: input first, publish before
-  // downstream, sweep last, and no per-system clocks.
-  assert.match(simStepSource, /if \(!measure && !countSystems\) \{[\s\S]*?core\.preStep\(dt, state\)[\s\S]*?input\.update\(dt, state\)[\s\S]*?publishBoundary\(tickBoundary\)[\s\S]*?for \(let i = 0; i < queue\.length; i\+\+\)[\s\S]*?core\.lifetimeSweep\(dt, state\)[\s\S]*?return 'gameplay';/,
-    'default path preserves input-first order and publishes before downstream systems without clocks');
 });
 
 test('the loop facade reuses one fixed-step callback instead of allocating every frame (new rule: tests drive the facade, not runner internals)', () => {

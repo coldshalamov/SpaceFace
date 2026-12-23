@@ -255,9 +255,9 @@ export async function mountTitle({ document: doc = document, window: win = windo
   const waves = createGameGraphWaves({ runner, now: () => (win.performance?.now?.() ?? Date.now()) });
   runner.registerLane(waves.lane);
 
-  // A press that needs the game before the stream is done: stop the dwell, finish the graph now
-  // behind the veil (the loading presenter raises it on game:load / game:new and on mainMenu's
-  // opening-screen progress), and keep the press for the game to answer.
+  // A press that needs the game before the stream is done: finish the graph now behind the veil (the
+  // loading presenter raises it on game:load / game:new and on mainMenu's opening-screen progress)
+  // and keep the press for the game to answer. A press that leaves the title also stops the dwell.
   const early = createEarlyPressCapture({
     bus, runner, waves, onPress() { content.stop(); bootMark('title-early-press'); },
   });
@@ -277,7 +277,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
     // May boot progress paint the loading veil? Only when the player raised it for a game start. A veil raised
     // for a screen (mainMenu's opening-screen) belongs to that press: boot progress re-staging it would stop
     // ui:screenLoadingDone from lowering it when the screen opens.
-    veilUp: () => overlayIsUp(doc) && early.kind() !== OPENING_SCREEN_ID,
+    veilUp: () => overlayIsUp(doc) && (early.leaving() || early.kind() !== OPENING_SCREEN_ID),
     /** The presses made before the game could answer; capture ends here. */
     takeIntents: () => early.take(),
     /** Settings edits made on the title, once each (the last value wins); capture ends here. */
@@ -374,11 +374,12 @@ export function createTitleContentLeg({ win, doc, profile } = {}) {
 }
 
 // The first RAF lowers the veil. Keep both the graph hints and the shared transcoder off that
-// paint. A press before either frame already owns the veil and is draining the same graph.
+// paint. A press before either frame already owns the veil and is draining the same graph; if it
+// keeps the player on the title, the dwell and the decoders still start behind that veil.
 export async function presentTitle({
   doc, loadingPresenter, runner, early, content,
   warmDecoders = () => import('../render/assetLoader.js').then((loader) => {
-    if (!early.pressed()) return loader.prewarmAuthoredAssetDecoders();
+    if (!early.leaving()) return loader.prewarmAuthoredAssetDecoders();
   }),
 }) {
   await new Promise(requestUiFrame);
@@ -387,14 +388,17 @@ export async function presentTitle({
       ? undefined : () => import('./gameGraphModules.js');
     // Even an immediate press needs concurrent byte fetches. Its wave evaluation is sequential.
     fetchGameGraphAhead({ document: doc, base: import.meta.url, loadSourceModules });
-    if (early.pressed()) return;
+    if (early.leaving()) return;
     content.start();
     warmDecoders().catch((error) => console.warn('[title] authored decoder pre-warm unavailable', error));
   }
-  if (early.pressed()) return stream();
-  loadingPresenter.hide();
-  bootMarkOnce('title-visible');
-  bootMarkOnce('title-interactive');
+  if (early.leaving()) return stream();
+  // A veil raised for a screen belongs to that press; the screen lowers it when it opens.
+  if (!early.pressed()) {
+    loadingPresenter.hide();
+    bootMarkOnce('title-visible');
+    bootMarkOnce('title-interactive');
+  }
   runner.start();
   requestUiFrame(stream);
 }

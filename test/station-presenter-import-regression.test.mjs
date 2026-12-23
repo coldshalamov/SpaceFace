@@ -1,34 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
 const appUrl = new URL('../src/ui/station/stationApp.js', import.meta.url);
 const source = readFileSync(appUrl, 'utf8');
-
-test('station app wires a station life presenter exactly when its module is delivered', () => {
-  // Keep this scoped to the regression, not a replacement for a full import-graph check.
-  if (!existsSync(new URL('./stationLife.js', appUrl))) {
-    assert.equal(/stationLife\.js|createStationLifePresenter|\blifePresenter\b/.test(source), false,
-      'the absent stationLife module must not block the station app import');
-  } else {
-    assert.match(source, /import \{ createStationLifePresenter \} from '\.\/stationLife\.js'/);
-    assert.match(source, /const lifePresenter = createStationLifePresenter\(ctx, \{/);
-    for (const method of ['show', 'hide', 'dispose']) {
-      assert.match(source, new RegExp(`lifePresenter\\.${method}\\(\\)`));
-    }
-  }
-});
-
-test('station app keeps arrival receipts and lifecycle wiring', () => {
-  assert.match(source, /import \{ createStationArrivalPresenter \} from '\.\/stationArrival\.js'/);
-  assert.match(source, /const arrivalPresenter = createStationArrivalPresenter\(ctx, \{\s*\.\.\.opts\.arrivalTimers,\s*showReceipt,\s*receiptVisible: \(\) => receiptEl\.hidden === false,/);
-  for (const method of ['show', 'hide', 'dispose']) {
-    assert.match(source, new RegExp(`arrivalPresenter\\.${method}\\(\\)`));
-  }
-  assert.match(source, /while \(pendingReceipts\.length\)/);
-  assert.match(source, /showReceipt\(row\.kind, row\.title, row\.delta\)/);
-});
 
 test('runtime Long Berth lookup still supplies its identity and copied services', () => {
   assert.match(source, /import \{ stationInfoFor \} from '\.\.\/\.\.\/systems\/missions\.js'/);

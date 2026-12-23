@@ -27,7 +27,7 @@ Do not broadly read or search:
 .campaign/  .devshots/  build/  dist/  terminals/  agent-tools/
 advisor-artifacts/  scratch/  .tmp*/  .grok-scratch/  .zcode/  .serena/
 design/production/  docs/verification/
-skills/  assets/**/evidence/  assets/**/revamp-evidence/  assets/**/source/reference/
+assets/**/evidence/  assets/**/revamp-evidence/  assets/**/source/reference/
 ```
 
 These contain outputs, snapshots, prompts, transcripts, captures, or third-party/reference material.
@@ -46,7 +46,6 @@ rg -n --hidden `
   --glob '!scratch/**' --glob '!.tmp*/**' --glob '!.zcode/**' --glob '!.serena/**' `
   --glob '!design/_ARCHIVE/**' --glob '!design/revamp/_history/**' `
   --glob '!design/production/**' --glob '!design/graphics-sprints/**' `
-  --glob '!skills/**' `
   --glob '!assets/**/evidence/**' --glob '!assets/**/revamp-evidence/**' `
   --glob '!assets/**/source/reference/**' `
   "PATTERN" AGENTS.md ARCHITECTURE.md README.md package.json src scripts test design docs assets styles tools electron schemas

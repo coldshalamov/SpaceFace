@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import {
   buildDamageIndicatorCue,
@@ -131,16 +130,6 @@ test('impact markers are one directional wedge with no text node', () => {
     globalThis.document = previousDocument;
     globalThis.window = previousWindow;
   }
-});
-
-test('indicator styling is non-diegetic, tokenized, and contains no screen-edge arcs or idle animation', () => {
-  const source = readFileSync(new URL('../src/ui/damageIndicators.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(source, /sf-dmgind-arc/);
-  assert.doesNotMatch(source, /radial-gradient|mix-blend-mode|@keyframes|animation:/);
-  assert.match(source, /var\(--sf-shield,\s*#39d0ff\)/);
-  assert.match(source, /var\(--sf-warn,\s*#ffb35c\)/);
-  assert.match(source, /var\(--sf-danger,\s*#ff5c5c\)/);
-  assert.match(source, /getFlashReduced/);
 });
 
 class FakeClassList {

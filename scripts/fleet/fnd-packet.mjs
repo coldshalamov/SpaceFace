@@ -39,7 +39,7 @@ export function formatBrief(pick, head) {
     // scripts/fleet/run.mjs refuses a packet without these two lines.
     'Number: ' + String(job.outcome || job.player || job.title).replace(/\s+/g, ' '),
     'Budget: ' + (job.budgetMin || 90) + ' minutes',
-    'Read AGENTS.md and plans/first-hour/foundation/BUILD-RULES.md. Other people are editing this checkout. Preserve their work. Use only the paths above. The director integrates by path.',
+    'Read AGENTS.md. Other people are editing this checkout; keep their work. The paths above are where the work is. If finishing needs another file, edit it.',
     job.player && '## What the player should experience\n' + job.player,
     '## Build\n' + job.design,
     job.retire && '## Remove\n' + job.retire,
@@ -50,8 +50,8 @@ export function formatBrief(pick, head) {
     '## Check the producer and its consumer\n' + job.check,
     job.tests?.length && 'Focused tests through own-tree, one process at a time\n' + job.tests.join(' '),
     job.readTests?.length && 'Use these tests unchanged through own-tree\n' + job.readTests.join(' '),
-    job.movesReplays && 'Identify any intentional replay change and use a private replay directory. The director owns shared recordings.',
-    'The director runs shared checks and plays the combined release. No independent boots, captures, builds, commits or changes to Play. Report the player result, retired code, files, checks and remaining risk.',
+    job.movesReplays && 'This is expected to move replays. Say so in the commit message so the verifier re-records them.',
+    'Run only the focused tests for what you changed, then commit by exact path. Any game boot, replay or simulation check named above belongs to the verifier, once per batch. Do not push or change Play. Report the player result, retired code, tests and what is left.',
   ];
   return sections.filter(Boolean).join('\n\n') + '\n';
 }

@@ -4,7 +4,7 @@ Presentation / GPU layer; never writes sim state. System pages: `docs/systems/re
 `docs/systems/camera.md`, `docs/systems/audio.md` (sound hooks). Asset pipeline: `assets/AGENTS.md`.
 Visual-work front door: `docs/visual-assets/README.md`.
 
-**Style:** every glow has a source and lands; neon on escapement ticks, never bloom blobs.
+**Style:** a glow has a source and lands on something; bloom blobs read as cheap.
 
 ## Silent-fallback trap
 

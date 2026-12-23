@@ -61,7 +61,6 @@ const { lookupAsset } = await import('../src/render/assetIndex.js');
 const { SURVIVAL_ARENAS } = await import('../src/data/survivalArenas.js');
 const { planArenaInstall, SURVIVAL_ARENA_PHASES } = await import('../src/systems/survivalArena.js');
 const { getTitleDwellRunner, resetTitleDwellRunnerForTests } = await import('../src/core/titleDwellRunner.js');
-const { createEarlyPressCapture, OPENING_SCREEN_ID } = await import('../src/ui/gameGraphWaves.js');
 
 const RENDERER_SOURCE = readFileSync(
   new URL('../src/render/renderer.js', import.meta.url), 'utf8',
@@ -1469,17 +1468,11 @@ for (const linkHeld of [false, true]) {
   });
 }
 
-test('a door pressed before its screen has loaded stops the dwell lanes, not the reader', async (t) => {
+test('with the dwell lanes down and the player still on the title, the reader finishes one link at a time', async (t) => {
+  // A starved dwell hands over while the mode is still the menu (a screen press no longer does).
   const { owner, runner, bodies, compiles, held, warm, pump } = liveSwarmTitle(t);
-  const handlers = {};
-  createEarlyPressCapture({
-    bus: { on: (name, fn) => { handlers[name] = fn; return () => {}; } },
-    runner, waves: { drainNow: async () => {} },
-  });
   await pump(() => compiles.length >= 1);
-  // The player is still on the title, waiting for the screen: the mode does not change.
-  handlers['game:loadingProgress']({ id: OPENING_SCREEN_ID });
-  assert.equal(runner.isAborted(), true);
+  runner.abortAndHandOver();
   held.at = compiles.length + 1;
   await warm().buildsReady;
   for (const { arrive } of bodies) arrive();

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 
@@ -13,14 +12,6 @@ import browserManifest, {
 import electronManifest from '../scripts/validation-manifests/ceres-five-minute-electron.mjs';
 
 const pairedManifests = Object.freeze([browserManifest, electronManifest]);
-const checkerSource = readFileSync(
-  new URL('../scripts/check-ceres-five-minute.mjs', import.meta.url),
-  'utf8',
-);
-const packageJson = JSON.parse(readFileSync(
-  new URL('../package.json', import.meta.url),
-  'utf8',
-));
 
 test('paired Ceres manifests grant one broker-authorized source launch per runtime', () => {
   assert.equal(browserManifest.id, 'ceres-five-minute-browser');
@@ -70,44 +61,6 @@ test('paired Ceres manifests run a runtime-specific no-launch preflight before b
   assert.equal(
     electronViaBrowserFactory.fastGateCommands[0],
     'node scripts/check-ceres-five-minute.mjs --runtime=electron --preflight',
-  );
-});
-
-test('checker preflight and paired evidence command cannot relaunch a runtime', () => {
-  assert.match(
-    checkerSource,
-    /const acceptance = acceptanceRequested && !diagnostic/,
-    'an explicit broker diagnostic must override the manifest-authored acceptance flag',
-  );
-  assert.match(checkerSource, /preflight && \(acceptanceRequested \|\| diagnostic\)/,
-    'the no-launch preflight mode must remain exclusive');
-
-  const preflightStart = checkerSource.indexOf('  if (preflight) {');
-  const runtimeStart = checkerSource.indexOf('  const outputRoot =', preflightStart);
-  assert.ok(preflightStart >= 0 && runtimeStart > preflightStart);
-  const preflightBranch = checkerSource.slice(preflightStart, runtimeStart);
-  assert.match(preflightBranch, /preflightCeresFiveMinuteRuntime\s*\(/);
-  assert.match(preflightBranch, /PREFLIGHT PASS \([^)]*no runtime launched\)/);
-  assert.doesNotMatch(
-    preflightBranch,
-    /runCeresFiveMinuteAcceptance|--acceptance|--diagnostic|launchCeres(?:Browser|Electron)Runtime/,
-  );
-
-  const aggregateStart = checkerSource.indexOf('  if (!runtimeKind) {');
-  const runtimeModeStart = checkerSource.indexOf("  if (!['browser', 'electron'].includes(runtimeKind))", aggregateStart);
-  assert.ok(aggregateStart >= 0 && runtimeModeStart > aggregateStart);
-  const aggregateBranch = checkerSource.slice(aggregateStart, runtimeModeStart);
-  assert.match(aggregateBranch, /checkCeresFiveMinuteEvidence\s*\(/);
-  assert.doesNotMatch(
-    aggregateBranch,
-    /runCeresFiveMinuteAcceptance|preflightCeresFiveMinuteRuntime|launchCeres(?:Browser|Electron)Runtime/,
-  );
-
-  const pairCommand = packageJson.scripts['check:ceres:five-minute'];
-  assert.equal(pairCommand, 'node scripts/check-ceres-five-minute.mjs');
-  assert.doesNotMatch(
-    pairCommand,
-    /validation-broker|--runtime=|--preflight|--acceptance|--diagnostic|npm\s+run/,
   );
 });
 

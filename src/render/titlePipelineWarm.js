@@ -96,7 +96,8 @@ export function createTitleWarmJob({
  * One job runs at a time: a job that has started runs to the end before the other starts (they share
  * the scene's point-light stand-ins, which a second precompile would release under the first). The
  * door only picks who starts next: global by default, Adventure first when its door is focused or
- * hovered. Swarm or Continue focus keeps the Adventure job from starting.
+ * hovered. Swarm or Continue focus keeps the Adventure job from starting, and so does a Swarm warm
+ * that is still running while no door is pointed at.
  *
  * The registered renderer owns the graph. The public GPU handles supply its camera and scene.
  */
@@ -156,6 +157,9 @@ export function registerTitleWarmLanes({
   let active = null; // 'global' | 'adventure' while that job is started and not ended
   const door = () => runner.focusedDoor();
   const adventureWanted = () => door() !== 'swarm' && door() !== 'continue';
+  // The same rule as the Adventure ship loading (renderer.js): Swarm is the first door, so this
+  // waits while Swarm's warm is running, unless the player is pointing at Adventure.
+  const adventureTurn = () => door() === 'adventure' || gpu.titleSwarmWarm?.outcome !== 'running';
   const adventureStartsFirst = () => { validateDone(); return door() === 'adventure' && !adventureDone; };
   // Per-run identity: a runner reset can supersede a parked run while its promise is still
   // settling. Only the lane's latest run may clear the active slot or credit completion —
@@ -212,7 +216,7 @@ export function registerTitleWarmLanes({
     runner,
     now,
     shouldRun: () => { validateDone(); return isLive() && !adventureDone && (active === 'adventure'
-      || (active === null && adventureWanted() && (door() === 'adventure' || globalDone))); },
+      || (active === null && adventureWanted() && adventureTurn() && (door() === 'adventure' || globalDone))); },
   }));
   return {
     /**

@@ -48,6 +48,8 @@ regenerates those plus [`MODULE_MAP.md`](./MODULE_MAP.md); never hand-edit any o
 | `src/` | Runtime code. Start with generated [`MODULE_MAP.md`](./MODULE_MAP.md), then the nearest `AGENTS.md`. |
 | `assets/` | Authored ships, places, props, portraits; start at `assets/AGENTS.md` and [`docs/visual-assets/README.md`](./visual-assets/README.md). |
 | `design/` | Design references, worldbuilding and engineering contracts. |
+| `proto/` | Station redesign spikes. Nothing in `src/` imports them; the live screens are in `src/ui/`. |
+| `schemas/` | JSON shapes for combat documents (see `src/combat/AGENTS.md`). |
 | `docs/` | This navigation layer plus engineering contracts, generated indexes, canon (`worldbuilding/`), asset docs. |
 | `test/`, `scripts/`, `tools/` | Tests, checks and production tooling; read the nearest `AGENTS.md`. |
 | `build/`, `dist/`, `node_modules/`, `.devshots/` | Generated output, local evidence and captures — not source authority. |

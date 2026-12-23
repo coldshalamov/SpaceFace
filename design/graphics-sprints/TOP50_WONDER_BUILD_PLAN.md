@@ -61,11 +61,11 @@ scale. Preserve that as a historical ROI hypothesis, not current order or dispat
 
 ### 2.2 Professional review dimensions (apply as the asset requires)
 
-| Dimension | Useful skill | Evidence question |
-|---|---|---|
-| **Modeling** | `spaceface-blender-blockout` | Does form, scale, construction, and silhouette work at the game camera? |
-| **Surfacing** | `spaceface-blender-hardsurface` | Do materials, surface story, and lighting response work in the actual renderer? |
-| **Life & polish** | `spaceface-blender-surface-pass` | Do motion, function, sockets/hooks, wear, and final presentation support this asset's role? |
+| Dimension | Evidence question |
+|---|---|
+| **Modeling** | Does form, scale, construction, and silhouette work at the game camera? |
+| **Surfacing** | Do materials, surface story, and lighting response work in the actual renderer? |
+| **Life & polish** | Do motion, function, sockets/hooks, wear, and final presentation support this asset's role? |
 
 Use as many of these dimensions and techniques as the visible deficiencies require. Do not force a
 fixed pass count, technique checklist, or rank-based ceremony when current evidence supports a more
@@ -380,10 +380,8 @@ indie” are failures. Target enables Steam ~$30 store stills and Freelancer-suc
 7. assets/ships/AGENTS.md + docs/visual-assets/README.md +
    docs/visual-assets/VISUAL_ASSET_PRODUCTION_STANDARD.md
 8. .grok/skills/spaceface-blender-material-truth/SKILL.md
-9. .grok/skills/spaceface-blender-pipeline/SKILL.md (subordinate technique router)
-10. .grok/skills/spaceface-blender-pipeline/references/professional-techniques.md
-11. assets/AGENTS.md (ship stack, blocked wholeships, registries)
-12. tools/blender/spaceface_export.py contract (do not relax)
+9. assets/AGENTS.md (ship stack, blocked wholeships, registries)
+10. tools/blender/spaceface_export.py contract (do not relax)
 13. FULL_GRAPHICS_REVAMP_GOAL.md (coverage and outcome bar)
 14. design/revamp/BP-08_VISUAL_ASSET_SPEC.md §0 for station/landmark identity when relevant
 
@@ -469,7 +467,7 @@ Begin with the highest-rank incomplete ID in your assignment. Do not quit early.
 # GOAL: Single hero asset — professional player-facing result
 
 Read design/graphics-sprints/TOP50_WONDER_BUILD_PLAN.md §5 + QUALITY_RITUAL.md +
-spaceface-blender-pipeline SKILL + professional-techniques.md + assets/AGENTS.md.
+the material-truth skill + assets/AGENTS.md.
 
 Asset ID: <ID>
 Top-50 rank: <N>
@@ -522,7 +520,7 @@ If any box fails → **reject done claim**; resume with §9.1 CONTINUATION rules
 | `design/revamp/BP-08_VISUAL_ASSET_SPEC.md` | Missing assets + faction silhouettes |
 | `needed-assets.md` | Inventory + story roles |
 | `assets/QUEUE.md` | Queued landmarks/rails/modules |
-| `.grok/skills/spaceface-blender-pipeline/` | Three passes + techniques |
+| `.grok/skills/spaceface-blender-material-truth/` | Form and surface techniques |
 
 ---
 

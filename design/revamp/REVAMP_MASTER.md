@@ -420,7 +420,7 @@ Per the design-audit R2 §O priority order — assets that **clarify gameplay** 
 weakening the boot gate; accepting "detailed" GLBs with no hull body. Every asset needs role + silhouette + palette
 + budget + validation + runtime reachability.
 
-### 13.3 Concept art as inspiration, not runtime (per `assets/concept/AGENTS.md`)
+### 13.3 Concept art as inspiration, not runtime (per `assets/AGENTS.md`)
 
 The 49 concept paintings (`assets/concept/`, indexed by `index.json` → `blender_part_id`/sector placement) are
 **reference-only** — never wired into gameplay. They are the **targets** for Blender authoring: station/gate

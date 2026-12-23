@@ -1,5 +1,5 @@
 // Methods installed on the live renderer. The opening cook and its callbacks stay with their owners.
-import { waitForBootInputIdle } from '../../core/bootScheduler.js';
+import { waitForBootInput } from '../../core/bootScheduler.js';
 import { normalizeLivingHull } from '../../core/livingHull.js';
 import { ASTEROIDS } from '../../data/mining.js';
 import { SWARM_DROP_DEFS } from '../../data/swarmDrops.js';
@@ -987,15 +987,23 @@ export const warmPaths = {
       let buildSliceAt = buildStartedAt;
       let buildLastDebitAt = buildStartedAt;
       const paceIfDue = async () => {
-        if (state?.mode === 'menu') await waitForBootInputIdle({ isActive: () => state?.mode === 'menu' });
         const buildTick = wallNowMs();
         // The title draws a still scene and can spare 8 ms; loading and flight keep 4.
         const sliceMs = state?.mode === 'menu' ? 8 : 4;
-        if (buildTick - buildSliceAt <= sliceMs && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) return;
-        notePacedFrameSpend(buildTick - buildLastDebitAt);
-        await buildYieldStep();
-        buildSliceAt = wallNowMs();
-        buildLastDebitAt = buildSliceAt;
+        if (buildTick - buildSliceAt > sliceMs || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) {
+          notePacedFrameSpend(buildTick - buildLastDebitAt);
+          await buildYieldStep();
+          buildSliceAt = wallNowMs();
+          buildLastDebitAt = buildSliceAt;
+        }
+        // Asked last, right before the unit, so input that arrived during the yield goes first.
+        // Time spent stepping back is not work and is not charged to the frame.
+        if (state?.mode !== 'menu') return;
+        const askedAt = wallNowMs();
+        await waitForBootInput({ isActive: () => state?.mode === 'menu' });
+        const waited = wallNowMs() - askedAt;
+        buildSliceAt += waited;
+        buildLastDebitAt += waited;
       };
       try {
         const lateCombatWarm = createLateCombatPipelineWarmupGroup();

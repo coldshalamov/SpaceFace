@@ -26,7 +26,7 @@ test('active folder lease holds even when clean; legacy packet extras lease acti
 
 test('dirty rename pair is held with case and backslash normalization', () => {
   const out = planBatch({ dirty: ['SRC\\VALUE.js', 'src/value2.JS'],
-    jobs: [job('OLD', ['src/value.js'], { priority: 1 }), job('NEW', ['src/Value2.js'], { priority: 2 })] });
+    jobs: [job('OLD', ['src/value.js'], { priority: 10 }), job('NEW', ['src/Value2.js'], { priority: 20 })] });
   assert.deepEqual(out.picks, []);
   assert.deepEqual(out.blocked, [
     { id: 'OLD', reason: 'dirty', detail: 'src/value.js' }, { id: 'NEW', reason: 'dirty', detail: 'src/Value2.js' },
@@ -34,7 +34,7 @@ test('dirty rename pair is held with case and backslash normalization', () => {
 });
 
 test('a landing row is dealt although its files are dirty, and still waits for whoever holds them', () => {
-  const jobs = [job('LAND', ['src/value.js'], { priority: 1, landsDirty: true }), job('NEXT', ['src/value.js'], { priority: 2 })];
+  const jobs = [job('LAND', ['src/value.js'], { priority: 10, landsDirty: true }), job('NEXT', ['src/value.js'], { priority: 20 })];
   const out = planBatch({ dirty: ['src/value.js'], jobs });
   assert.deepEqual(ids(out), ['LAND']);
   assert.deepEqual(blockedRows(out), [['NEXT', 'dirty']]);
@@ -227,6 +227,15 @@ test('an explicit worker filter keeps visual and mobile work with Codex even if 
     .map((path, i) => job(String(i), [path], { seat: 'deepseek' }));
   assert.deepEqual(ids(planBatch({ jobs, worker: 'deepseek' })), ['3']);
   assert.deepEqual(ids(planBatch({ jobs, worker: 'codex' })), ['0', '1', '2']);
+});
+
+test('an unsaved edit never hides a job of the milestone being built, and its builder is told about it', () => {
+  const jobs = [job('CORE', ['src/core.js'], { priority: 3 }), job('FEEDS', ['src/feeds.js'], { priority: 40 }),
+    job('TOP', ['src/top.js'], { priority: 9, dependsOn: ['FEEDS'] }), job('LATER', ['src/later.js'], { priority: 10 })];
+  const out = planBatch({ jobs, dirty: ['src/core.js', 'src/feeds.js', 'src/later.js'] });
+  assert.deepEqual(ids(out), ['CORE', 'FEEDS']);
+  assert.deepEqual(out.picks.map(p => p.notes.map(n => n.reason)), [['dirty'], ['dirty']]);
+  assert.deepEqual(blockedRows(out), [['TOP', 'needs'], ['LATER', 'dirty']]);
 });
 
 test('a glob cannot bypass an edited folder or take a second writer’s test', () => {

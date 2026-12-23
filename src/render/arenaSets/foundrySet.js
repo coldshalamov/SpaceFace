@@ -1706,6 +1706,9 @@ function* createFoundrySetSteps(scene, {
     loadSetTexture(FOUNDRY_PRESS_SLIDER_TEXTURE).then(applyTrimStrip(rackMaterial, rackMesh), () => {}),
   ]) : Promise.resolve();
   let pressInstalledAtSim = null;
+  // Presses the sim has run since this install (`pressSpoke`). A round's crusher stays seated until
+  // then: the sim holds it while the room is opening, and a stroke drawn then would bite nothing.
+  const spokenPresses = new Set();
   const seenArrivals = new Set();
   let arrivalWave = null;
   let hallAnchorEntity = null;
@@ -1920,11 +1923,13 @@ function* createFoundrySetSteps(scene, {
       const field = furnace && fieldSpecs.find(spec => spec.kind === 'repulsor');
       roundFurnace = furnace ? (field?.strength ?? 105) / 231 : 0;
       furnaceFlare = false;
+      spokenPresses.clear();
       for (const press of livePresses) {
         press.toy = installed ? toySpecs.find(toy => toy?.kind === 'crusher' && toy.pressId === press.id) ?? null : null;
         if (!press.toy) press.paint(press.motion.update(null, 0));
       }
     },
+    pressSpoke(pressId) { spokenPresses.add(pressId); },
     updateTally(wave, remaining) { tallyBoard?.update(wave, remaining); },
     pulseHouse(seconds = 0.15) {
       const hold = Number.isFinite(seconds) && seconds > 0 ? seconds : 0.15;
@@ -2196,8 +2201,10 @@ function* createFoundrySetSteps(scene, {
       const pressElapsed = simTime - pressInstalledAtSim;
       const machineElapsed = machineStartedAt == null ? -1 : simTime - machineStartedAt;
       for (const press of livePresses) {
-        press.elapsedS = press.toy?.hallPress === true || press.id === 'foundry_start_press' ? machineElapsed : pressElapsed;
-        press.frame = press.motion.update(press.toy, press.elapsedS, options,
+        const hallClock = press.toy?.hallPress === true || press.id === 'foundry_start_press';
+        press.elapsedS = hallClock ? machineElapsed : pressElapsed;
+        const waiting = !hallClock && press.toy?.ram !== true && !spokenPresses.has(press.id);
+        press.frame = press.motion.update(waiting ? null : press.toy, press.elapsedS, options,
           press.id === 'foundry_start_press' ? pressTrapClock : null);
         press.paint(press.frame);
         pressBedGlow(press.frame, color);

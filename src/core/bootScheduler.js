@@ -41,22 +41,35 @@ export function createBootScheduler({ budgetMs = 4, now = clock,
   };
 }
 
-// Input-idle startup gate. Presentation warms use this before minting a unit; a unit already
-// in flight always finishes. The listener set is installed once on first use and only records
-// a timestamp, so it has no simulation or gameplay effect.
+// Input-first startup gate. A title warm asks this before minting a unit; a unit already in flight
+// always finishes. It steps back only for input that is really waiting: the browser holds events it
+// has not delivered, or a press or a key is still being handled. A pointer that only moves never
+// holds it. The listener set is installed once on first use and only records times.
+const PRESS_DOWN = Object.freeze(['pointerdown', 'mousedown', 'keydown', 'touchstart']);
+const PRESS_UP = Object.freeze(['pointerup', 'pointercancel', 'mouseup', 'keyup', 'touchend', 'touchcancel']);
+const PRESS_SETTLE_MS = 80; // the press's handler and the screen it opens go first
+const PRESS_HOLD_MAX_MS = 1500; // a release the window never saw stops counting
 let bootInputListenersHost = null;
-let bootLastInputAt = -Infinity;
-function noteBootInput() { bootLastInputAt = clock(); }
-export function waitForBootInputIdle({ host = globalThis, idleMs = 250, maxWaitMs = 1500, isActive = null,
+let bootPressedAt = -Infinity;
+let bootReleasedAt = -Infinity;
+let bootPressHeld = false;
+function noteBootPress(event) {
+  if (event?.repeat) return; // a held key must not keep extending its own hold
+  bootPressHeld = true;
+  bootPressedAt = clock();
+}
+function noteBootRelease() {
+  bootPressHeld = false;
+  bootReleasedAt = clock();
+}
+export function waitForBootInput({ host = globalThis, maxWaitMs = PRESS_HOLD_MAX_MS, isActive = null,
   yieldToMain = () => afterPresent({ isCurrent: isActive }), isInputPending = () => globalThis.navigator?.scheduling?.isInputPending?.() === true } = {}) {
   if (host !== bootInputListenersHost && typeof host.addEventListener === 'function') {
     bootInputListenersHost = host;
-    for (const type of ['pointerdown', 'pointermove', 'mousemove', 'mousedown', 'wheel', 'keydown', 'touchstart']) {
-      host.addEventListener(type, noteBootInput, { capture: true, passive: true });
-    }
+    for (const type of PRESS_DOWN) host.addEventListener(type, noteBootPress, { capture: true, passive: true });
+    for (const type of PRESS_UP) host.addEventListener(type, noteBootRelease, { capture: true, passive: true });
   }
-  const idle = Math.max(0, Number(idleMs) || 0);
-  // A bound, so a pointer that never rests cannot starve the warm, and an owner check, so the gate
+  // A bound, so input that never clears cannot starve the warm, and an owner check, so the gate
   // stops holding as soon as the title is gone (the Launch press is itself an input).
   const startedAt = clock();
   const cap = Math.max(0, Number(maxWaitMs) || 0);
@@ -65,7 +78,10 @@ export function waitForBootInputIdle({ host = globalThis, idleMs = 250, maxWaitM
       if ((typeof isActive === 'function' && !isActive()) || clock() - startedAt >= cap) return;
       let pending = false;
       try { pending = isInputPending(); } catch { /* optional browser hint */ }
-      if (!pending && clock() - bootLastInputAt >= idle) return;
+      const now = clock();
+      const pressing = (bootPressHeld && now - bootPressedAt < PRESS_HOLD_MAX_MS)
+        || now - bootReleasedAt < PRESS_SETTLE_MS;
+      if (!pending && !pressing) return;
       await yieldToMain({ host });
     }
   })();

@@ -69,7 +69,7 @@ useful `git log -L <func>,<func>:<file>`** — your "fix" may already be in the 
 **Do NOT run `git checkout`/`git reset --hard`/`git stash`/`git clean`** on tracked files to "get a
 clean baseline" — you can destroy unrelated working-tree implementation.
 
-See `AGENTS.md` Shared checkout for the full picture.
+See the Firm list in `AGENTS.md`.
 
 ---
 

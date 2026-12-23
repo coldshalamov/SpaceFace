@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLoadingProgressModel } from '../src/ui/loadingProgressModel.js';
 import { startBrowserFrameHost } from '../src/ui/uiFrameClock.js';
-import { createBootScheduler, waitForBootInputIdle } from '../src/core/bootScheduler.js';
+import { createBootScheduler, waitForBootInput } from '../src/core/bootScheduler.js';
 import { runBootInitializers } from '../src/core/bootSystemInit.js';
 import { beginBootWork, observeBootWork, reportBootWork, createBootWorkAccumulator } from '../src/core/bootWork.js';
 import vm from 'node:vm';
@@ -70,28 +70,30 @@ test('cooperative budget batches tiny hooks; long hooks cause an immediate check
   assert.equal(scheduler.snapshot().longestTaskMs,23);assert.equal(scheduler.snapshot().tasks,5);
 });
 
-test('startup input-idle gate waits for pending input and installs passive listeners once', async () => {
+test('startup input gate steps back for pending input and a press, never for a moving pointer', async () => {
   let pending=true,yields=0;const listeners=new Map();
-  const host={addEventListener(type,fn,options){listeners.set(type,{fn,options});},setTimeout,clearTimeout,document:{hidden:true}};
-  await waitForBootInputIdle({host,isInputPending:()=>pending,yieldToMain:()=>{yields++;pending=false;return Promise.resolve();}});
+  const host={addEventListener(type,fn,options){listeners.set(type,{fn,options});}};
+  await waitForBootInput({host,isInputPending:()=>pending,yieldToMain:()=>{yields++;pending=false;return Promise.resolve();}});
   assert.equal(yields,1);
-  for(const type of ['pointerdown','pointermove','mousemove','mousedown','wheel','keydown','touchstart']) {
-    assert.equal(listeners.get(type)?.options?.capture,true);
-    assert.equal(listeners.get(type)?.options?.passive,true);
+  for(const type of ['pointerdown','pointerup','pointercancel','mousedown','mouseup','keydown','keyup','touchstart','touchend','touchcancel']) {
+    assert.equal(listeners.get(type)?.options?.capture,true,type);
+    assert.equal(listeners.get(type)?.options?.passive,true,type);
   }
+  // A shipped game keeps streaming while the cursor moves.
+  for(const type of ['pointermove','mousemove','wheel']) assert.equal(listeners.has(type),false,type);
 });
 
-test('startup input-idle gate is bounded and stops holding once its owner is gone', async () => {
-  const host={addEventListener(){},setTimeout,clearTimeout,document:{hidden:true}};
+test('startup input gate is bounded and stops holding once its owner is gone', async () => {
+  const host={addEventListener(){}};
   let yields=0;
-  await waitForBootInputIdle({host,maxWaitMs:0,isInputPending:()=>true,yieldToMain:()=>{yields++;return Promise.resolve();}});
+  await waitForBootInput({host,maxWaitMs:0,isInputPending:()=>true,yieldToMain:()=>{yields++;return Promise.resolve();}});
   assert.equal(yields,0,'a spent cap never holds the warm');
   let live=3;yields=0;
-  await waitForBootInputIdle({host,isActive:()=>live-->0,isInputPending:()=>true,yieldToMain:()=>{yields++;return Promise.resolve();}});
+  await waitForBootInput({host,isActive:()=>live-->0,isInputPending:()=>true,yieldToMain:()=>{yields++;return Promise.resolve();}});
   assert.equal(yields,3,'the gate lets go as soon as the title is gone, even with input pending');
   yields=0;
-  await waitForBootInputIdle({host,maxWaitMs:20,isInputPending:()=>true,yieldToMain:()=>{yields++;return new Promise(r=>setTimeout(r,5));}});
-  assert.ok(yields>=1&&yields<20,`a pointer that never rests holds the warm for at most the cap, got ${yields} yields`);
+  await waitForBootInput({host,maxWaitMs:20,isInputPending:()=>true,yieldToMain:()=>{yields++;return new Promise(r=>setTimeout(r,5));}});
+  assert.ok(yields>=1&&yields<20,`input that never clears holds the warm for at most the cap, got ${yields} yields`);
 });
 
 test('ordered async initialization preserves context, order and before-call rollback ownership',async()=>{

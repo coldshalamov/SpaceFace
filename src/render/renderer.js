@@ -19,7 +19,7 @@ import { stationApronWear } from './stationBerthLights.js';
 import { isPhysicalMachinery, bindMachineryPresentation, machineryPresentationPlace, machineryRequestedPresentation, invalidateMachineryPresentation } from '../core/machineryPresentation.js';
 import { noteLaneFault, serviceFaultEpoch, tryPresentedCall } from '../core/warnDedup.js';
 import { busFaultSummary } from '../core/eventBus.js';
-import { waitForBootInputIdle } from '../core/bootScheduler.js';
+import { waitForBootInput } from '../core/bootScheduler.js';
 import { afterPresent as yieldAfterPresent, createAfterPresentDispatcher,
   yieldForLoadWork as yieldToBrowser } from '../core/pacedSlice.js';
 import { ceresWorkfleetRole, isCeresWorkfleetPlace } from './ceresWorkfleetVisuals.js';
@@ -16088,6 +16088,7 @@ export const render = {
       }
     });
     onBus('foundry:machineClock', p => { this._onFoundryMachineClock(p); });
+    onBus('audio:foundryPress', p => { this._onFoundryPressCue(p); });
     onBus('foundry:craneLoad', p => this._foundrySet?.craneLoad(p));
     onBus('foundry:craneWarning', p => this._foundrySet?.warnCrane(p));
     onBus('foundry:craneRelease', p => this._foundrySet?.releaseCrane(p));
@@ -17448,7 +17449,7 @@ export const render = {
           const build = (async () => {
             try {
               await this._finishCrucibleBoundedRosterWarm(warm, { yieldToMain, budgetRemainingMs: () => 60000 });
-              // The census stops waiting for the exemplar builds at 30 s; they may still be going.
+              // A census begun behind the veil stops waiting at 30 s; its builds may still be going.
               await warm.buildsReady;
             } finally {
               built = true;
@@ -17490,8 +17491,8 @@ export const render = {
     if (!warm || !warm.root || !renderer || !scene || !state || !this.cam?.obj) return null;
     const root = warm.root;
     // An issued compile may end after the press; a new unit is taken only on the title. The press is
-    // the mode leaving the menu, not the dwell stopping: a door pressed before its screen has loaded
-    // stops the dwell while the player is still on the title.
+    // the mode leaving the menu, not the dwell stopping: a starved dwell stops while the player is
+    // still on the title.
     const owned = () => this.state === state && root.parent === scene && this._contextLost !== true;
     const onTitle = () => owned() && state.mode === 'menu';
     const taken = warm.compileTaken || (warm.compileTaken = new Set());
@@ -17822,7 +17823,7 @@ export const render = {
       const worker = async () => {
         while (cursor < requests.length && alive()) {
           if (this._dwellYieldActive?.()) await (this._dwellYield ? this._dwellYield('scene') : yieldToBrowser());
-          else await waitForBootInputIdle({ isActive: () => alive() && state.mode === 'menu' });
+          else await waitForBootInput({ isActive: () => alive() && state.mode === 'menu' });
           if (!alive()) break;
           const request = requests[cursor++];
           let record = null;
@@ -18155,12 +18156,14 @@ export const render = {
     // minted during the builds land inside the allSettled wait. A still-running
     // tail finishes in flight like a late decode — the settle arm re-arms on
     // post-snapshot pendingAttachments pushes.
+    // On the title there is no veil to hold up, so the census closes only when the build it is
+    // counting has finished: closing it early turned every later body away from its real art.
     if (warm.buildsReady) {
       const buildsWaitMs = Math.max(0, Math.min(budgetLeft() - 12000, 30000));
-      await Promise.race([
+      await (state.mode === 'menu' ? warm.buildsReady : Promise.race([
         warm.buildsReady,
         new Promise((resolve) => setTimeout(resolve, buildsWaitMs)),
-      ]);
+      ]));
       // A failed continuation already tore the warm down — its root is detached
       // and both latches cleared; the census below would only fill a dead root.
       if (warm.building !== true) return null;

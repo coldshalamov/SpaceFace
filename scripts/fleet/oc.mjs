@@ -30,7 +30,7 @@ const RATE_LIMIT = /rate.?limit|API error 429|quota exhausted|usage limit|insuff
 
 const RULES = [
   'You are a helper for the SpaceFace game repository (current folder). Other agents are editing this folder right now.',
-  'Edit only the files the task names. Never run git reset, restore, checkout, switch, stash, clean, merge, rebase, pull or push, and do not commit.',
+  'The files the task names say where the work is; edit another if finishing needs it. Never run git reset, restore, checkout, switch, stash, clean, merge, rebase, pull or push. When your tests pass, commit only your own files by path (git commit -m "<what the player gets>" -- <paths>), never git add -A or commit -a, unless the task says the caller commits.',
   'Run tests only one file group at a time through: node scripts/test-kit/own-tree.mjs --own=<files> -- node --test --test-concurrency=1 <test files>.',
   'Never boot the game, Electron or a browser. Never run the whole suite. No visual, UI-design or art judgement.',
   'Finish with a short plain report: what you changed or found, with exact paths and line numbers.',

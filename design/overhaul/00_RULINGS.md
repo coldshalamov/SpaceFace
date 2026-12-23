@@ -29,6 +29,7 @@ are on [the performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md).
 | 2026-12-22 | The world pages are the plan for places; nobody squawks (ends calls 9 and part of 25 of 12-21) | — |
 | 2026-12-13 | F attaches the Rope and F again lets it go, with a small launch; no throw on F (amends 12-07) | — |
 | 2026-12-11 | The mouse aims the guns and never steers the hull; A/D turn the ship, W/S thrust; the pad right stick brings the nose round (Pilot is the default) | — |
+| 2026-12-22 | Selling is parked; a report is not a result | director's calls 16, 18, 19, 20 and 41 of 12-21 wait |
 
 Authority, highest first:
 
@@ -876,6 +877,17 @@ The older call stands on each of these until the owner says otherwise.
 | On a pad the right stick brings the nose round | Aiming with the right stick on its own, with today's way kept as a choice ([flight](world/atlas/flight.md)) |
 | Gates stay where they are | They [move in](world/atlas/research.md#the-empty-road). The chart feels fuller and the world gets smaller |
 | The store's second line is "They complain the whole way." | A new one, since nobody complains now |
+
+### Owner, 22 December 2026: selling is parked, and a report is not a result
+
+- **Owner:** "we don't need to be thinking at all about steam yet, the game is still so broken and shitty". "we're trying to
+  establish what we need to do to converge the game to its optimal state".
+- **Follows:** no store, price, date, trailer, clip, web edition or paid outside help until the owner says the game is good.
+  Those jobs sit at 97. Calls 16, 18, 19, 20 and 41 above wait with them, and nobody asks the owner about them.
+- **Owner:** "A lot of times agents do reports and save them in the docs with 4k+ other reports and they never ever get read".
+- **Follows:** nobody adds a report file. A finding is fixed, or becomes a job in the job list, or corrects the line in the
+  sheet or on this page that is wrong. What fits none of those is said in the reply and let go.
+- **What converges the game** is a build the owner plays and one question about it, not a document. The next one is the haul.
 
 ### One decision that is the owner's
 

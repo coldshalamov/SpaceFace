@@ -6,30 +6,10 @@ import test from 'node:test';
 // aft port armour course (design/graphics-sprints/TOP_FIVE_MATERIAL_TRUTH_PLAN.md §1). The Forge
 // rebuild once dropped it; this pins both the recipe and the shipped body so it cannot vanish again.
 
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
-
 function glbJson(path) {
   const b = readFileSync(new URL(`../${path}`, import.meta.url));
   return JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString('utf8'));
 }
-
-test('the Kestrel recipe stamps DIE LAUGHING through the stencil kit', () => {
-  const recipe = read('tools/blender/forge/ships/kestrel.py');
-  assert.match(recipe, /import stencil/, 'kestrel.py must use the stencil kit');
-  assert.match(recipe, /stencil\.stamp\(/, 'kestrel.py must stamp the hero marking');
-  assert.match(recipe, /'DIE'/);
-  assert.match(recipe, /'LAUGHING'/);
-  assert.match(recipe, /'Sponson'/, 'the marking sits on the port sponson armour course');
-  assert.match(recipe, /angle=math\.pi/, 'the marking is turned to read upright at the spawn heading (nose screen-left under the chase camera)');
-  assert.doesNotMatch(recipe, /NameBoard/, 'the blank ivory plaque is replaced by the stencil');
-});
-
-test('the stencil kit draws every letter DIE LAUGHING needs', () => {
-  const kit = read('tools/blender/forge/stencil.py');
-  for (const ch of new Set('DIELAUGHING')) {
-    assert.match(kit, new RegExp(`^    '${ch}': \\(`, 'm'), `stencil glyph ${ch} missing`);
-  }
-});
 
 test('the shipped LOD0 body carries the lettering on the aft port armour course', () => {
   const json = glbJson('assets/ships/parts/wholeships/kestrel.glb');

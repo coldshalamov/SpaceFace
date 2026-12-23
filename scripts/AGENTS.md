@@ -1,56 +1,45 @@
-<!-- LIFETIME: STABLE -->
-# `scripts/` agent notes
+# scripts/
 
-Rules: see the root `AGENTS.md`. This file lists facts about this folder.
+Checks, probes, index builders, launch helpers and agent tools. Find the public command in `package.json`;
+[`SCRIPT_TIERS.md`](./SCRIPT_TIERS.md) sorts the scripts by prefix. How heavy commands run is in the root `AGENTS.md`.
 
-Executable checks, probes, index builders, launch helpers, and control-plane readers. Find the
-public command in `package.json`, then inspect only its direct script/imports. The 660+ scripts
-are tiered by prefix — read [`SCRIPT_TIERS.md`](./SCRIPT_TIERS.md) first.
+## Handing work to other models
 
-**Development iteration starts without a full boot:** `node scripts/agent-loop.mjs plan` names
-small proof surfaces; `sim <scenarios...>` batches the existing authoritative lab, and
-`ui <screens...> --viewports=960x540,1920x1080 --walk` batches the real UI bench. Read
-[`../docs/AGENT_FAST_LOOP.md`](../docs/AGENT_FAST_LOOP.md). Do not boot through the main menu for
-a screen the bench mounts, or repeat an unchanged expensive failure. Builders boot nothing;
-the lead boots the game once per landed batch. Heavy commands run through own-tree or game-lock (root `AGENTS.md`).
+- Grunt work: `node scripts/fleet/oc.mjs "<exact task and files>"` (DeepSeek on the owner's OpenCode accounts). `--ember` sends the
+  smallest mechanical edits to Muse Ember. `--review "<what to check>"` asks for an adversarial read. The caller reads the result.
+- Sound or stills: `node scripts/fleet/astra-sense.mjs --prompt=<file> <wav and numbered frames>` (already paid for).
+- Motion and timing: `node scripts/fleet/astra-video.mjs --prompt=<file> <clip.mp4>`. **This one costs money**, about a dollar a minute,
+  so send a short clip that answers one question. Take loudness numbers from ffmpeg.
+- `node scripts/fleet/fnd-next.mjs` picks open jobs. `fnd-add.mjs` and `fnd-edit.mjs` change rows in `plans/first-hour/fh2-jobs.json`;
+  hand edits to that file collide with other agents.
+- Headless workers get their prompt from `scripts/fleet/run.mjs` and `scripts/fleet/fnd-packet.mjs`. `run.mjs` refuses a packet without
+  `Changes:`, `Number:` and `Budget:` lines.
 
-Proof selection lives in [`../docs/VALIDATION_WORKFLOW.md`](../docs/VALIDATION_WORKFLOW.md).
+## Fast looks, no game boot
 
-## Rules
+- `node scripts/agent-loop.mjs sim <scenarios...>` runs lab scenarios; `--trace` adds a drawing of the motion. See
+  [`../docs/AGENT_FAST_LOOP.md`](../docs/AGENT_FAST_LOOP.md).
+- `node scripts/ui-bench.mjs --shot=<id>` for screens, `scripts/engine/world-stills.mjs` for the world.
+- `node scripts/bench-sim-fight.mjs --profile` shows where a crowded tick goes.
 
-- A check proves a durable behavior or contract. Do not enforce taste through string allowlists,
-  effect/module counts, CSS-property bans, palettes, or arbitrary geometry ceilings.
-- Preserve fail-closed checks for determinism, save compatibility, asset reachability, launcher
-  parity, accessibility, ownership, provenance, and measured performance.
-- Do not weaken a correct check or silently re-record a golden to hide a regression.
-- `scripts/lib/gameServer.cjs` is the shared server. Do not duplicate it into launcher wrappers.
-- Never patch generated `docs/EVENT_ROUTING.md` / `docs/SYSTEM_REGISTRY.md` / `docs/MODULE_MAP.md` as the source fix.
-- Prefer focused tests/probes before broad chains. After an expensive failure, reduce it to a
-  focused regression before rerunning the acceptance cell.
-- Probes clean up browser/server/process resources and write only to the designated ignored tree.
-- Acceptance actors use public controls. Observers may collect approved evidence but may not mutate
-  gameplay or tell the actor hidden facts.
-- `scripts/player-truth/` is the lead's once-per-batch route harness: `npm run player-truth -- --mode=swarm --gate`
-  (also gauntlet, adventure, racing), inside game-lock. A builder runs it only when the brief says to;
-  there is no per-PR verdict or contact-sheet quota. Fix relevant failed checks before
-  repeating them. Its actor stays public-input only; its reader stays observer-only.
-  `--start-round=<1..30>` opens a swarm run on the dev route `?swarmRound=N` (title and door
-  skipped, first wave is round N, checkpoint purse funded); pair with `--arena=` for a room.
-- `scripts/fleet/looks/sector-shots.mjs` captures sectors via `?sector=<id>&shot=1` (title skipped, arrival point in flight, ready after load + 3 s sim) to `.devshots/fleet/looks/sectors/<id>.png` and `sheet.png`.
-- Performance probes bind candidate, route, runtime, hardware/profile, settings, viewport, seed/save,
-  and raw trace identity. Never reuse a capture across acceptance cells.
-- `agent-loop` plans/summaries, UI fixtures and handling reports never promote evidence. `sf lab
-  trace` now returns actual poses/input as an internal diagnostic: successful capture exits 4,
-  not acceptance-green 0. Read `captureOk` and the original oracle result. Compare metrics only
-  for matching scenario/input/sample identity; a number is not a fun score.
+## For the batch verifier
 
-## Routing
+- `npm run gate` checks committed HEAD without a boot; `npm run gate -- --release` also builds and flies the retail bytes.
+- `npm run check:sim` replays a recorded flight against its golden, 20 times. `npm run -s check:sim:quick` replays twice across a save
+  reload and does not read the golden, so drift shows up in `node scripts/engine/behaviour-lock.mjs check`.
+- Record behaviour-lock goldens in a private folder (`--dir=.devshots/lock/<job>`), then copy the changed `.expected.json` files to
+  `design/program/engine/replays` when committing, if that folder has not moved since. An unexplained moved hash is a bug to fix, not
+  something to re-record.
+- Game boots, inside game-lock: `npm run check:play-route` (both title doors), `npm run gate:show`,
+  `npm run player-truth -- --mode=swarm --gate` (`--start-round=<1..30>` starts deep, `--arena=` picks the room).
+- `scripts/fleet/looks/sector-shots.mjs` photographs sectors through `?sector=<id>&shot=1`.
+- Landing a branch without `git merge`: `T=$(git merge-tree --write-tree HEAD <branch>)`, `git commit-tree $T -p HEAD -p <branch>`,
+  `git update-ref refs/heads/master <new> <old>`, then `git checkout HEAD -- <the branch's paths>`.
 
-- Simulation: `node scripts/agent-loop.mjs sim <scenario...>` for a no-boot batch; `sf-sim.mjs` and focused `check-*-sim`/compare scripts remain the owner doors. `--trace` adds diagnostic handling artifacts, never a second simulator.
-- Runtime liveness: `probe-runtime-witness.mjs` → `.devshots/runtime-witness/`.
-- The lead runs `npm run gate` per job for headless landing checks on committed HEAD. Per batch,
-  `npm run gate -- --release` repeats landing, verifies the retail build and runs the hardware D3D11
-  smoke under game-lock. Only the smoke takes game-lock. Both depths use `scripts/fleet/gate.mjs`.
-- Browser/Electron: launcher/probe scripts plus the shared game server and validation broker.
-- Frontend look/iteration: `node scripts/ui-bench.mjs` ([`../docs/UI_VISUAL_ITERATION.md`](../docs/UI_VISUAL_ITERATION.md)). A screen the bench mounts does not need a game boot. Batch viewports with `--viewports`; inspect PNGs and finish untried controls before claiming the screen is done.
-- Assets / UI: the focused reachability, a11y, contrast, labels, and compositor checks.
+## Facts
+
+- `scripts/lib/gameServer.cjs` is the one shared game server.
+- `docs/EVENT_ROUTING.md`, `docs/SYSTEM_REGISTRY.md` and `docs/MODULE_MAP.md` are generated by `npm run build:indexes`.
+- `sf lab trace` exits 4 on success: it is a diagnostic, not a pass. Read `captureOk`.
+- `scripts/fleet/host-guard.ps1` kills runaway processes; the fleet runner starts it.
+- Close browsers and servers in `finally`, and write output to a job folder under `.devshots/` or the OS temp directory.
