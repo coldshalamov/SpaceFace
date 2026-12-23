@@ -98,14 +98,15 @@ const AUTOPILOT_BACKOUT_TICKS = 45;
 // A hull that has closed this many wu since it last made progress is not stalled, whatever its
 // speed reads — the check must never fire on a slow creep that is actually arriving.
 const AUTOPILOT_STALL_PROGRESS = 12;
-// A berth run is held to one speed-for-distance curve (berthApproachSpeed): brisk down the lane and
-// under the authored dock gate for the last stretch. The plan, the brake and the throttle governor
-// all read it, so none of them fights another. The floor sits under the gate so the hull never
-// hovers on it (DEMO-BERTH-1).
-const AUTOPILOT_BERTH_BRAKE_FRACTION = 0.8;
-const AUTOPILOT_BERTH_FINAL_ROOM = 12;
-const AUTOPILOT_BERTH_SHED_FRACTION = 0.3;
-const AUTOPILOT_BERTH_MAX_SPEED = 70;
+// The last stretch of a station run is flown as a velocity servo (stationApproachVelocity): brisk to
+// the corridor mouth, then a speed that shrinks with the distance left, reaching the berth's dock
+// gate just under its authored speed limit.
+const AUTOPILOT_STATION_RANGE = 500;
+const AUTOPILOT_STATION_MAX_SPEED = 160;
+const AUTOPILOT_STATION_DODGE_SPEED = 70; // while the course is bent as far as it ever bends
+const AUTOPILOT_LANE_MAX_SPEED = 60;
+const AUTOPILOT_LANE_TRAFFIC_SPEED = 18;
+const AUTOPILOT_BERTH_GATE_FRACTION = 0.9;
 // Arrive INSIDE a berth's dock gate, not on it. See resolveAutopilotArrivalRadius. The old 0.85
 // kept the hull off the deck; the hold below still parks it, gate up, so the same gate margin is
 // the right place to stop — deeper terminal aims made the approach lap the station.
@@ -1839,11 +1840,23 @@ function approachScalar(current, target, maxDelta) {
   return current + Math.sign(delta) * maxDelta;
 }
 
-/** The most speed a hull `room` wu short of its berth may carry and still be parked there. */
-function berthApproachSpeed(target, room, brakeAccel) {
-  const final = positive(target.dockSpeedGate, 12) * AUTOPILOT_BERTH_BRAKE_FRACTION;
-  const shed = 2 * brakeAccel * AUTOPILOT_BERTH_SHED_FRACTION * Math.max(0, room - AUTOPILOT_BERTH_FINAL_ROOM);
-  return Math.min(AUTOPILOT_BERTH_MAX_SPEED, Math.sqrt(final * final + shed));
+/** The velocity a hull near a station should be carrying. The servo kills sideways drift too, which is
+ *  what used to throw the hull wide of the corridor and then round the berth. */
+function stationApproachVelocity(target, guidance, straight, dist, brakeAccel) {
+  let speed;
+  if (target.dockingStage === 'berth') {
+    const gate = positive(target.dockSpeedGate, 12) * AUTOPILOT_BERTH_GATE_FRACTION;
+    speed = Math.min(AUTOPILOT_LANE_MAX_SPEED, gate * dist / positive(target.arrivalRadius, 20));
+    // Pace ~30 wu behind a hull squarely ahead in the lane; never park for good behind a still one.
+    if (Number.isFinite(guidance.trafficHold)) speed = Math.min(speed, Math.max(AUTOPILOT_LANE_TRAFFIC_SPEED, guidance.trafficHold - 30));
+  } else {
+    // The harder the course bends round a body, the slower it is flown: full pace on a clear line.
+    const clear = clamp((straight - Math.SQRT1_2) / (1 - Math.SQRT1_2), 0, 1);
+    speed = Math.min(30 + dist * 0.6, AUTOPILOT_STATION_DODGE_SPEED
+      + (AUTOPILOT_STATION_MAX_SPEED - AUTOPILOT_STATION_DODGE_SPEED) * clear);
+  }
+  speed = Math.min(speed, Math.sqrt(brakeAccel * (dist + 20)));
+  return { x: guidance.x * speed, z: guidance.z * speed };
 }
 
 function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile) {
@@ -1967,24 +1980,13 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     1,
   );
   let desiredSpeed = Math.sqrt(Math.max(0, 2 * brakeAccel * Math.max(0, dist - arrivalRadius)));
-  const arrivalRoom = Math.max(0, dist - arrivalRadius);
-  const berthSpeed = target && target.dockingProxyId && target.dockingStage === 'berth'
-    ? berthApproachSpeed(target, arrivalRoom, brakeAccel) : null;
-  if (berthSpeed != null) desiredSpeed = Math.min(desiredSpeed, berthSpeed);
-  // Lane-locked berth runs report the distance to a blocker squarely ahead as a virtual arrival
-  // point: pace to ~30 WU behind it rather than ram. Below ~20 WU/s the hold releases — a slow
-  // contact is bounded, and parking forever behind a static hull in the lane is worse.
-  const trafficHold = guidance && Number.isFinite(guidance.trafficHold) ? guidance.trafficHold : null;
-  if (trafficHold != null) {
-    const pace = Math.sqrt(Math.max(0, 2 * brakeAccel * Math.max(0, trafficHold - 30)));
-    if (pace < desiredSpeed) desiredSpeed = pace;
-  }
   // Plan the stop against TOTAL speed, not only the radial component. Earned momentum on a
   // tangential, outbound, or avoidance-aligned vector needs the same room to shed as inbound
   // speed — a closing-only estimate reads ~0 on those vectors, so a hull expelled or slung at
   // burn speed could orbit the destination at full momentum without ever tripping the brake
   // (the release-soak 3857 WU/s dock miss).
   const stoppingDistance = (speed * speed) / (2 * brakeAccel);
+  const stationRun = !!(target.dockingProxyId && (target.dockingStage === 'berth' || guidance.avoiding || dist < AUTOPILOT_STATION_RANGE));
   const halfway = Number.isFinite(autopilot.initialDistance) && dist <= autopilot.initialDistance * 0.52;
   // The speed gate is on TOTAL speed: a hull with nothing to shed (parked or settle-slow inside
   // the arrival margin) must release the brake and creep to the arrival radius, while any fast
@@ -2007,14 +2009,12 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     autopilot.brakeSettled = true;
   }
   if (autopilot.brakeSettled && dist > approachMargin * 1.6) autopilot.brakeSettled = false;
-  const governed = autopilot.brakeSettled || berthSpeed != null;
-  const brakeFloor = berthSpeed != null ? Math.max(6, desiredSpeed)
-    : autopilot.brakeSettled ? Math.min(30, Math.max(6, desiredSpeed)) : 4;
+  const brakeFloor = autopilot.brakeSettled ? Math.min(30, Math.max(6, desiredSpeed)) : 4;
   // While latched the engage edge carries a 3 wu/s deadband: desiredSpeed itself jitters at
   // stage boundaries (the resolved aim can hop between corridor points), so a hull parked at
   // plan speed would otherwise flick the brake flag on a 0.2 wu/s overshoot. The governed
   // settle creep (~0.8 * floor) always parks inside the (floor-3, floor+3) band.
-  const engageEdge = governed ? brakeFloor + 3 : brakeFloor;
+  const engageEdge = autopilot.brakeSettled ? brakeFloor + 3 : brakeFloor;
   const terminalBrake = speed > engageEdge && (
     dist <= stoppingDistance + approachMargin ||
     (halfway && closingSpeed > desiredSpeed * 0.92)
@@ -2030,18 +2030,10 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
   const captureSpeed = Math.max(42, positive(profile.precisionSpeed, 72) * AUTOPILOT_CAPTURE_SPEED_FRACTION);
   const guidanceMisaligned = guidanceClosingSpeed < speed * AUTOPILOT_CAPTURE_ALIGNMENT;
   const headingCapture = speed > captureSpeed && guidanceMisaligned;
-  // Dock-envelope overshoot guard: once the corridor resolution owns the berth, the ship must
-  // never carry more than the approach curve allows. Avoidance can hold a fast hull on a
-  // tangential orbit inside the capture volume — aligned with the avoidance vector, so neither
-  // terminalBrake (approach-half only) nor headingCapture (needs misalignment) sustains the
-  // stop. Sustain the counter-burn until under the curve.
-  const dockEnvelopeBrake = berthSpeed != null && speed > berthSpeed;
-  const trafficBrake = trafficHold != null && speed > 20 && closingSpeed > 4
-    && trafficHold <= stoppingDistance + 45;
-  let shouldBrake = terminalBrake || headingCapture || dockEnvelopeBrake || trafficBrake;
+  let shouldBrake = !stationRun && (terminalBrake || headingCapture);
   // Settled hysteresis: once any clause opens the brake on a latched hull, hold it until
   // speed falls under floor-3, then release into the governed-under-floor creep band.
-  if (!shouldBrake && autopilot.brakeSettled && autopilot.brakeHold === true
+  if (!shouldBrake && !stationRun && autopilot.brakeSettled && autopilot.brakeHold === true
     && speed > brakeFloor - 3) {
     shouldBrake = true;
   }
@@ -2079,12 +2071,15 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
   let strafe = 0;
   let brake = false;
   let boost = false;
+  let servo;
   if (autopilot._backoutTicks > 0) {
     // Back straight off the body that is holding the hull, then let the fresh sidestep and the
     // ordinary plan take over. Reverse is the one command a pressed-against-hull ship can act on.
     throttle = -1;
     strafe = 0;
     brake = false;
+  } else if (stationRun) {
+    servo = { velocity: stationApproachVelocity(target, guidance, guidance.x * targetX + guidance.z * targetZ, dist, brakeAccel), heading: desiredAngle };
   } else if (shouldBrake) {
     const counter = counterVelocityInput(entity);
     throttle = counter.throttle;
@@ -2102,12 +2097,9 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     // so the command vector is scaled to ~0.8 * brakeFloor / combatSpeed. A flat damp
     // leaves creep governed above the floor (0.3 * 195 ~ 59 > 30) and the latch's own
     // edge would flicker brake on/off for the whole margin transit.
-    if (governed) {
+    if (autopilot.brakeSettled) {
       const combatSpeed = positive(profile.combatSpeed, 150);
-      // The last few wu taper: a flat cap at the gate carries the hull through the berth's 20 wu
-      // prompt disc and out the far side (DEMO-BERTH-1).
-      const creepCap = berthSpeed != null ? Math.min(brakeFloor, 4 + arrivalRoom) : brakeFloor;
-      const settleFraction = Math.min(berthSpeed != null ? 1 : 0.3, (creepCap * 0.8) / combatSpeed);
+      const settleFraction = Math.min(0.3, (brakeFloor * 0.8) / combatSpeed);
       const commanded = Math.hypot(Math.max(0, throttle), strafe);
       if (commanded > settleFraction) {
         const k = settleFraction / commanded;
@@ -2139,6 +2131,7 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     turn,
     boost,
     brake,
+    rendezvous: servo,
   };
   const status = brake ? 'braking' : guidance.avoiding ? 'avoiding' : boost ? 'boosting' : 'cruising';
   autopilot.status = status;

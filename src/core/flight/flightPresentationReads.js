@@ -20,8 +20,8 @@ const AUTO_TARGET_HELM_MULT = 1.5;
 // ~7000 contacts at up to 158 wu/s, never docked). A far-side approach now rounds the station on a
 // circle of DOCK_ORBIT_RADIUS_MULT x mouth radius, aiming a carrot DOCK_ORBIT_STEP_DEG ahead toward
 // the corridor axis, until the hull is within that angle of the axis — then the authored mouth aim
-// takes over unchanged. Off-axis starts inside the circle first escape radially before orbiting;
-// a straight segment to the mouth from the far side can cross the station itself.
+// takes over unchanged. Off-axis starts inside the circle work outward first; a straight segment to
+// the mouth from the far side can cross the station itself.
 export const DOCK_ORBIT_RADIUS_MULT = 1.3;
 export const DOCK_ORBIT_STEP_DEG = 60;
 export function dockOrbitWaypoint(entity, axis, mouthRadius, player) {
@@ -34,19 +34,17 @@ export function dockOrbitWaypoint(entity, axis, mouthRadius, player) {
   const theta = Math.atan2(lateral, along);
   const step = DOCK_ORBIT_STEP_DEG * Math.PI / 180;
   if (Math.abs(theta) <= step) return null;
-  const distance = Math.hypot(rx, rz);
-  if (distance < R * 0.9 && distance > 0.001) {
-    return {
-      x: finite(entity.pos.x) + rx / distance * R * 1.5,
-      z: finite(entity.pos.z) + rz / distance * R * 1.5,
-    };
-  }
-  const tw = theta - Math.sign(theta) * step;
+  // Close in, the carrot is nearly straight out; as the hull clears the station it slides round and in.
+  // One continuous aim: two separate ones met at a line the hull crossed every second, and it sat
+  // there shaking against the ring for a minute and a half.
+  const clear = Math.max(0, Math.min(1, (Math.hypot(rx, rz) / R - 0.8) / 0.3));
+  const tw = theta - Math.sign(theta) * step * clear;
+  const aim = R * (1.5 - 0.5 * clear);
   const c = Math.cos(tw);
   const s = Math.sin(tw);
   return {
-    x: finite(entity.pos.x) + (axis.x * c - axis.z * s) * R,
-    z: finite(entity.pos.z) + (axis.z * c + axis.x * s) * R,
+    x: finite(entity.pos.x) + (axis.x * c - axis.z * s) * aim,
+    z: finite(entity.pos.z) + (axis.z * c + axis.x * s) * aim,
   };
 }
 

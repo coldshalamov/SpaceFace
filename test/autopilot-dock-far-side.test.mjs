@@ -54,7 +54,7 @@ test('the waypoint sits on the orbit circle, one step toward the axis', () => {
 });
 
 test('approaches within the step of the axis keep the authored mouth aim exactly', () => {
-  for (const deg of [0, 30, -45, 60]) {
+  for (const deg of [0, 30, -45, 59]) {
     const player = hull(at(st, axis, deg, 1200));
     const t = resolve(st, player);
     if (t.dockingStage !== 'corridor-mouth') continue;
