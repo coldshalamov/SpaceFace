@@ -86,7 +86,7 @@ test('the Swarm door opens the setup screen: ship and room first, the wager popu
   assert.match(MENU, /case 'swarm': this\._playSwarm\(ctx\); return;/);
   assert.match(MENU, /pushWhenReady\(ctx, 'crucible', 'Swarm'\)/, 'the door opens the Crucible setup screen where ship and room are picked');
   assert.doesNotMatch(MENU, /requestCrucibleRun\(|requestSwarmQuickStart\(/, 'the title never launches a run itself; the setup screen owns Launch');
-  assert.match(MENU, /export function openSwarmRunCard\(threatRows, initialPicks = \[\]\)/, 'the wager popup stays here for the setup screen Launch to show right before drop-in');
+  assert.match(MENU, /export function openSwarmRunCard\(threatRows, initialPicks = \[\], dares = \[\]\)/, 'the wager popup stays here for the setup screen Launch to show right before drop-in');
   assert.doesNotMatch(MENU, /'Ship and room'/, 'no cryptic jump button: the setup screen already showed');
   assert.match(CSS, /pointer-events:auto !important; touch-action:manipulation; user-select:none;/);
 });
