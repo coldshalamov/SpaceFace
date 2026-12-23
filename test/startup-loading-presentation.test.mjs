@@ -1900,32 +1900,24 @@ test('Retry carries the requirement, rejects late work and reveals only the new 
   } finally { off(); presenter.destroy(); globalThis.document = f.priorDocument; }
 });
 
-test('skipping the boot film leaves the load pending and a replacement pauses the retained movie', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { getBootVisualizer } = await import('../src/ui/bootVisualizer.js');
-  const f = fixture();
-  const video = new FakeElement('video');
-  let pauses = 0;
-  Object.assign(video, { paused: true, currentTime: 0, load() {}, play() { this.paused = false; },
-    pause() { this.paused = true; pauses++; }, removeEventListener() {} });
-  f.overlay.insertBefore = node => f.overlay.appendChild(node);
-  f.doc.getElementById = id => id === 'boot-overlay' ? f.overlay : id === 'boot-intro-video' ? video : null;
-  f.doc.defaultView = { setTimeout, clearTimeout };
-  const movie = getBootVisualizer(f.doc);
+test('an early door press replaces the hangar line once and the screen owns the lift', async () => {
+  const f = fixture('menu');
+  const line = new FakeElement('span');
+  line.setAttribute('data-loading-scene-line', '');
+  line.textContent = 'First line';
+  f.lockup.appendChild(line);
   const presenter = await makePresenter(f);
   try {
     presenter.show({ id: 'boot-menu', progress: .95 });
-    movie.skipFilm();
-    assert.equal(movie.inspect().status, 'skipped');
-    assert.equal(f.overlay.style.display, 'flex');
-    assert.equal(f.bus.events.some(e => e.name === 'ui:loadingHidden'), false);
-    f.bus.emit('game:new', {});
-    const before = pauses;
-    f.bus.emit('game:load', { slot: 'latest' });
-    assert.ok(pauses > before);
-    assert.equal(movie.inspect().wanted, false);
+    assert.equal(line.textContent, 'First line');
+    presenter.hide();
+    f.bus.emit('game:loadingProgress', { id: 'opening-screen', label: 'Opening Settings.', progress: .35, reset: true });
+    assert.equal(f.lockup.querySelectorAll('[data-loading-scene-line]').length, 1);
+    assert.equal(line.textContent, 'Opening Settings.');
+    assert.equal(f.lockup.querySelector('[data-loading-destination]').textContent, '');
+    assert.equal(f.parts['[data-loading-detail]'].textContent, '');
     assert.equal(f.overlay.getAttribute('aria-busy'), 'true');
-    presenter.hide({ completed: false });
-    assert.equal(movie.inspect().wanted, false);
+    f.bus.emit('ui:screenLoadingDone');
+    assert.equal(f.overlay.style.display, 'none');
   } finally { presenter.destroy(); globalThis.document = f.priorDocument; }
 });

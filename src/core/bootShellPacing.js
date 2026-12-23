@@ -1,13 +1,4 @@
-// Boot-shell presentation pacing. The intro visualizer is a natively decoded, compositor-owned
-// movie, but its frames still need GPU and compositor time: the boot GPU cook (shader links,
-// uniform-table first use, texture/geometry residency) used to run as unpliced bursts, and a
-// 3.1 s long-task storm plus driver-side link saturation froze the movie for seconds (33 of 91
-// decoded frames dropped on a real GPU, `waiting` stalls, progress needle jumping 0→60→100).
-//
-// While the boot overlay is the picture, every cook yield hands a frame back to the compositor
-// before the next slice: small main-thread slices, and GL submissions spaced so the video
-// decoder and the compositor keep their GPU time. Once the shell is gone the yields are exactly
-// what they were — flight-time behavior is untouched.
+// Yield to the compositor while the loading bar is on screen. World loads have a separate budget.
 import { postTaskAtBackgroundPriorityBounded } from './backgroundPost.js';
 import { noteLoadTimerExpired } from './loadSession.js';
 
@@ -20,7 +11,7 @@ const MAX_SLICE_BUDGET_MS = 40;
 const START_SLICE_BUDGET_MS = 7;
 const PRESENT_HANDOFF_BOUND_MS = 100;
 const SLOW_HANDOFF_MS = 48;
-// World loads run behind the native 24 fps film. Leave a display beat
+// World loads target 24 fps. Leave a display beat
 // for the compositor, progress words and any indivisible last upload.
 const WORLD_LOAD_SLICE_MS = 1000 / 24 - 1000 / 60;
 let worldHandoff = null;
@@ -29,12 +20,6 @@ const clockNow = () => (typeof performance !== 'undefined' && typeof performance
   ? performance.now()
   : Date.now());
 
-function titleCinematicVisible(doc) {
-  const cinematic = doc.getElementById('cinematic-splash');
-  return !!cinematic && !cinematic.hidden && cinematic.style?.display !== 'none';
-}
-
-/** True while either startup film owns the visible picture and motion is enabled. */
 export function bootShellPacingActive() {
   const doc = globalThis.document;
   if (!doc || typeof doc.getElementById !== 'function') return false;
@@ -42,16 +27,11 @@ export function bootShellPacingActive() {
   if (doc.documentElement?.classList?.contains?.('sf-reduce-motion')) return false;
   const overlay = doc.getElementById('boot-overlay');
   const overlayVisible = !!overlay && !overlay.classList.contains('hidden') && overlay.style?.display !== 'none';
-  if (!overlayVisible) return titleCinematicVisible(doc);
-  // The loading presenter reuses this overlay for world loads (dataset.loadingStage set to a
-  // non-boot stage). Compositor pacing exists to hand frames to the boot film and the title
-  // cinematic. The world load has its own movie-rate budget below.
-  const stage = overlay.dataset?.loadingStage;
-  if (stage && !stage.startsWith('boot-')) return titleCinematicVisible(doc);
-  return true;
+  const stage = overlay?.dataset?.loadingStage;
+  return overlayVisible && (!stage || stage.startsWith('boot-'));
 }
 
-/** True while the overlay is up for a world load rather than the boot film: the cooks behind it
+/** True while the overlay is up for a world load after the title: the cooks behind it
  * are duty-cycled by plain task-queue slices instead of compositor frame handoffs. */
 export function worldLoadingVeilActive() {
   const doc = globalThis.document;
@@ -94,9 +74,6 @@ function yieldUntilPresentHandoff() {
 let sliceBudgetMs = START_SLICE_BUDGET_MS;
 let lastHandoffAt = -Infinity;
 
-/** The native boot veil and the title cinematic each own the picture through their fade.
- * The title film mounts as the native veil starts fading, so the veil alone cannot release
- * a one-shot PMREM convolve or nebula bake. */
 export function startupPictureRetired({ allowWorldLoadingVeil = false } = {}) {
   const doc = globalThis.document;
   if (!doc || typeof doc.getElementById !== 'function') return true;
@@ -104,8 +81,7 @@ export function startupPictureRetired({ allowWorldLoadingVeil = false } = {}) {
   const stage = overlay?.dataset?.loadingStage;
   // The loading presenter reuses the boot overlay for every world transition.
   const worldLoadingVeil = allowWorldLoadingVeil && stage && !stage.startsWith('boot-');
-  return (!overlay || overlay.style?.display === 'none' || worldLoadingVeil === true)
-    && !titleCinematicVisible(doc);
+  return !overlay || overlay.style?.display === 'none' || worldLoadingVeil === true;
 }
 
 /** Wait for the startup picture to retire, with a bounded wake for callers to recheck ownership. */
@@ -143,7 +119,7 @@ export function pacedBootShellYield(fastYield) {
   if (worldLoadingVeilActive()) {
     // All concurrent cooks spend one slice. Once spent, a second caller
     // must join the task handoff instead of starting another microtask
-    // burst while the previous caller is still waiting for the film.
+    // burst while the previous caller is still waiting for a frame.
     if (worldHandoff) return worldHandoff;
     if (clockNow() - lastHandoffAt < WORLD_LOAD_SLICE_MS) return Promise.resolve();
     worldHandoff = new Promise((resolve) => {

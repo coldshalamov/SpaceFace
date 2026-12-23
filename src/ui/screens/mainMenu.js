@@ -138,16 +138,14 @@ function pushWhenReady(ctx, id, label) {
     return;
   }
   // Never drop the player into a dead menu or blank HUD while a deferred screen registers:
-  // raise the real loading screen (with its in-memory loading video) and open the screen the
+  // raise the real loading screen and open the screen the
   // moment registration lands.
   const bus = ctx && ctx.bus && typeof ctx.bus.emit === 'function' ? ctx.bus : null;
   if (bus) {
     bus.emit('game:loadingProgress', {
       id: 'opening-screen',
       progress: 0.35,
-      label: 'Opening ' + label,
-      detail: 'Loading ' + label,
-      destination: label,
+      label: id === 'newGame' ? 'Starting a new game.' : 'Opening ' + label + '.',
       reset: true,
     });
   }

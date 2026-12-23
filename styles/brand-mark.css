@@ -45,6 +45,16 @@
   }
 }
 
+/* Match the title doors' touch layout before the mobile deck mounts. */
+@media (pointer:coarse) and (max-height:600px), (pointer:coarse) and (max-width:600px) {
+  #boot-overlay .sf-mark--title {
+    --sf-mark-size:40px;
+    --sf-mark-alpha:.92;
+    top:max(8px, env(safe-area-inset-top));
+    right:calc(max(14px, env(safe-area-inset-right)) + 4px);
+  }
+}
+
 /* Run over: the tag sprays onto every ending, win or lose (crucible.js passes spray:true),
    standing in the flow beside the headline. Never swapped for a portrait. */
 .sf-mark--death {
@@ -55,28 +65,3 @@
   display: block;
   margin: 0 0 6px -8px;
 }
-
-/* Loading veil: the spray tag bottom left, sprayed above the scene name.
-   The tag is deliberately incongruous — a punk spray mark in the clean,
-   military Heinlein-spaceage world of the rest of the screen — and that only
-   reads as intentional if it is prominent: at badge size it looks like a stray
-   smudge, at poster size it is the punks' signature on the hull. So it runs
-   large (220 px class, like the title tag) and sits just clear above the
-   destination title, drips pointing at the name it tags. */
-.sf-mark--veil {
-  --sf-mark-size: clamp(144px, 22vh, 224px);
-  --sf-mark-tilt: -8deg;
-  --sf-mark-alpha: .85;
-  left: clamp(24px, 3vw, 40px);
-  bottom: clamp(252px, 30vh, 330px);
-  z-index: 3;
-}
-@media (max-width: 820px) {
-  .sf-mark--veil {
-    --sf-mark-size: clamp(104px, 18vh, 148px);
-    left: 18px;
-    bottom: clamp(196px, 30vh, 260px);
-  }
-}
-/* Only on a launch veil (it has a place named under it); the cold boot has the wordmark and nothing to sit over. */
-#boot-overlay:not([data-loading-scene]) .sf-mark--veil { display: none; }

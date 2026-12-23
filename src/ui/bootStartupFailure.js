@@ -74,33 +74,29 @@ export function presentStartupFailure({
     overlay.dataset.startupFailure = canRetry ? 'retrying' : 'failed';
     const label = overlay.querySelector('[data-loading-label]');
     const detail = overlay.querySelector('[data-loading-detail]');
-    if (label) label.textContent = canRetry ? 'Restarting the flight systems' : 'Startup could not finish';
-    if (detail) {
-      detail.textContent = canRetry
-        ? 'A flight system did not load. Trying once more.'
-        : `Reload to try again. Your saved games have not been changed.\n(${summary})`;
-      if (!canRetry) detail.classList.add('boot-error');
+    const line = overlay.querySelector('[data-loading-scene-line]');
+    if (line && canRetry) line.textContent = 'Couldn’t start. Trying again.';
+    if (label) {
+      label.hidden = canRetry;
+      label.textContent = canRetry ? '' : 'Couldn’t start';
     }
-    // The desktop window has no reload key of its own, so the card that says to reload carries the button.
-    if (!canRetry && typeof reload === 'function') offerReload(overlay, detail, reload);
+    if (detail) {
+      detail.hidden = canRetry;
+      detail.textContent = canRetry ? '' : 'Your saves are safe.';
+    }
+    overlay.dataset.startupError = summary;
+    const button = overlay.querySelector('.boot-reload');
+    if (button && !canRetry && typeof reload === 'function') {
+      button.hidden = false;
+      button.onclick = reload;
+      button.focus();
+    }
   }
   if (canRetry) {
     setTimer(() => { try { reload(); } catch { /* a blocked reload leaves the message up */ } }, STARTUP_RETRY_DELAY_MS);
     return 'retrying';
   }
   return 'failed';
-}
-
-function offerReload(overlay, detail, reload) {
-  const doc = overlay.ownerDocument;
-  if (!detail?.parentNode || typeof doc?.createElement !== 'function' || overlay.querySelector('.boot-reload')) return;
-  const button = doc.createElement('button');
-  button.type = 'button';
-  button.className = 'boot-reload';
-  button.textContent = 'Reload';
-  button.addEventListener('click', () => { try { reload(); } catch { /* the message stays up */ } });
-  detail.parentNode.appendChild(button);
-  button.focus?.();
 }
 
 /** The recovery boot and the live worker share one retry budget and one terminal screen. */
@@ -132,7 +128,7 @@ export function presentWorkerRestartFailure({ presenter, session, failure, check
 // The rejected import's SyntaxError names a token but never the file, so "Unexpected token ':'"
 // alone has sent repair into a 2,000-module tree twice. On the terminal failure — never on the
 // success path, and never inside the retry window — we re-parse each warmed module ourselves
-// and put the filename on screen. Every failure mode degrades to the plain message.
+// and retain the filename for diagnostics. Every failure mode degrades to the plain message.
 
 async function defaultFetchText(href) {
   try {
@@ -197,14 +193,12 @@ export function startupProbeHrefs(doc) {
   return hrefs;
 }
 
-/** Put the culprit file on the dead-end screen after the fact; a no-op when diagnosis found none. */
+/** Record the culprit file for diagnostics after the fact; a no-op when diagnosis found none. */
 export function annotateStartupFailure({ overlay, culprits, summary } = {}) {
   if (!overlay || !culprits || !culprits.length) return false;
-  const detail = overlay.querySelector('[data-loading-detail]');
-  if (!detail) return false;
+  if (!overlay.dataset) return false;
   const first = culprits[0];
   const more = culprits.length > 1 ? ` (+${culprits.length - 1} more)` : '';
-  detail.textContent = 'Reload to try again. Your saved games have not been changed.\n'
-    + `(${first.href}: ${first.message || summary || 'syntax error'}${more})`;
+  overlay.dataset.startupError = `${first.href}: ${first.message || summary || 'syntax error'}${more}`;
   return true;
 }

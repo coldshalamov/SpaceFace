@@ -79,7 +79,7 @@ test('index.html preloads the title closure and no game module', () => {
   const high = [...html.matchAll(/<link\s+rel="modulepreload"\s+fetchpriority="high"\s+href="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(high, ['./src/ui/bootEntry.js', './src/ui/bootStartupFailure.js', './src/ui/titleEntry.js']);
   assert.match(html, /<script type="importmap">/, 'the importmap stays: the dev server resolves the waves through it');
-  assert.match(html, /<link rel="preload" as="image" href="\.\/assets\/ui\/generated\/title\/hangar-x3\.webp" \/>/,
+  assert.match(html, /<link rel="preload" as="image" fetchpriority="high" href="\.\/assets\/ui\/generated\/title\/hangar-x3\.webp" \/>/,
     'the title wall is preloaded: the one picture the first title frame needs');
 });
 

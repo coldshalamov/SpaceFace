@@ -1,9 +1,7 @@
-// The instrument and native media own the first frame BEFORE the game graph.
 import { bootMark } from '../core/bootTimeline.js';
 import { startBrowserFrameHost } from './uiFrameClock.js';
 import { getSharedLoadingDriver } from './loadingProgressDriver.js';
 import { afterPresent } from '../core/pacedSlice.js';
-import { getBootVisualizer } from './bootVisualizer.js';
 import { createWorkerRestartSession } from '../core/gameStartRecovery.js';
 import {
   annotateStartupFailure, clearStartupRetry,
@@ -11,40 +9,6 @@ import {
 } from './bootStartupFailure.js';
 
 bootMark('boot-entry-evaluated');
-
-/** The cold boot's real byte receipt: every resource this page has actually received, summed
- *  from the browser's own timing entries. It never drives the bar (the counted stage work does);
- *  it is the honest number beside it, and it stops when the veil lifts. */
-function trackBootBytes(doc, win) {
-  if (!doc || !win || typeof win.PerformanceObserver !== 'function') return;
-  const el = doc.querySelector?.('[data-loading-bytes]');
-  const overlay = doc.getElementById?.('boot-overlay');
-  if (!el || !overlay) return;
-  const seen = new Set();
-  let total = 0;
-  const paint = () => { el.textContent = total > 0 ? `${(total / 1048576).toFixed(1)} MB loaded` : ''; };
-  const add = (entries) => {
-    for (const entry of entries || []) {
-      if (!entry || seen.has(entry.name)) continue;
-      seen.add(entry.name);
-      const bytes = Number(entry.transferSize) || Number(entry.encodedBodySize) || 0;
-      if (bytes > 0) total += bytes;
-    }
-    paint();
-  };
-  const observer = new win.PerformanceObserver((list) => add(list.getEntries()));
-  try { observer.observe({ type: 'resource', buffered: true }); } catch (_) { return; }
-  add(win.performance?.getEntriesByType?.('resource'));
-  if (typeof win.MutationObserver === 'function') {
-    const stop = () => {
-      if (!overlay.classList.contains('hidden')) return;
-      try { observer.disconnect(); } catch (_) { /* already gone */ }
-      try { watch.disconnect(); } catch (_) { /* already gone */ }
-    };
-    const watch = new win.MutationObserver(stop);
-    watch.observe(overlay, { attributes: true, attributeFilter: ['class'] });
-  }
-}
 
 function sessionStore() {
   try { return window.sessionStorage; } catch { return null; }
@@ -69,35 +33,6 @@ function watchBootVeil(overlay) {
   };
   new MutationObserver(sync).observe(overlay, { attributes: true, attributeFilter: ['class', 'data-veil-scene'] });
   sync();
-}
-
-// The boot film is decoration: any key or click dismisses it from its first
-// frame, and it never blocks the game graph. The listener is armed before the
-// movie can paint and detaches when the loading veil first lifts — loading
-// transitions after the title keep their own movies.
-function armBootFilmSkip(overlay, artwork) {
-  if (!artwork || typeof artwork.skipFilm !== 'function' || typeof window === 'undefined') return;
-  const skip = () => { try { artwork.skipFilm(); } catch (_) { /* decoration */ } };
-  // index.html's parse-time catch held the seconds before this module evaluated: take over from
-  // it, and honour a key or click that already landed there.
-  try { window.__SF_BOOT_FILM_EARLY_SKIP__?.detach?.(); } catch (_) { /* decoration */ }
-  if (window.__SF_BOOT_FILM_SKIPPED__ === true) { skip(); return; }
-  const detach = () => {
-    window.removeEventListener('keydown', skip, true);
-    window.removeEventListener('pointerdown', skip, true);
-  };
-  window.addEventListener('keydown', skip, true);
-  window.addEventListener('pointerdown', skip, true);
-  if (overlay && typeof MutationObserver === 'function') {
-    const observer = new MutationObserver(() => {
-      if (!overlay.classList.contains('hidden')) return;
-      detach();
-      observer.disconnect();
-    });
-    observer.observe(overlay, { attributes: true, attributeFilter: ['class'] });
-  } else {
-    setTimeout(detach, 600000); // observers missing: bound the listener's life
-  }
 }
 
 // The shipped faces load in parallel with the title chunk, and the title is not
@@ -138,41 +73,33 @@ async function start() {
   const recoveryUi = workerRestart.pending ? await import('./runtimeFailurePresenter.js') : null;
   recoveryUi?.setRuntimeReconnecting(document, 'worker', true);
   const frameHost = startBrowserFrameHost(window);
-  let ring = null, artwork = null;
+  let bar, stopPainting;
   try {
-    // FIRST-PICTURE-1: the shared linear bar (no ring). The loading
-    // presenter takes over this same driver when main.js lands, so the
-    // boot's first percent is also the presenter's first percent.
-    ring = getSharedLoadingDriver(document, window);
-    ring.report({ id: 'boot-modules', progress: .01, ceiling: .14, label: 'Loading flight systems' });
-    ring.start();
-    trackBootBytes(document, window);
+    // Paint the same track until mountTitle subscribes the presenter.
+    bar = getSharedLoadingDriver(document, window);
+    const fill = document.querySelector('[data-loading-progress]');
+    if (fill) stopPainting = bar.subscribe(fraction => {
+      fill.style.transform = `scaleX(${fraction})`;
+      fill.parentNode.setAttribute('aria-valuenow', String(Math.floor(fraction * 100)));
+    });
+    bar.report({ id: 'boot-modules', progress: .01, ceiling: .14 });
+    bar.start();
     bootMark('boot-instrument-mounted');
-  } catch (error) { console.warn('[boot] progress instrument unavailable', error); }
-  try {
-    artwork = getBootVisualizer(document);
-    artwork.start();
-    armBootFilmSkip(overlay, artwork);
-    bootMark('boot-media-requested');
-  } catch (error) { console.warn('[boot] artwork unavailable', error); }
+  } catch (error) { console.warn('[boot] progress unavailable', error); }
   // TITLE-FIRST: the page waits only for the title chunk (titleEntry.js, ~100 small modules with
   // no simulation, render or vendor code). The game graph streams in behind the title, one small
   // wave per presented frame (gameGraphWaves.js), and main.js boots under the title when the last
-  // wave has evaluated. The refusal return above keeps a refused page from fetching any of it.
+  // wave has evaluated.
   bootMark('main-import-start');
   const titleModule = import('./titleEntry.js');
   const bootFonts = awaitBootFonts({ doc: document, timeoutMs: 1500 });
-  void Promise.all([ring?.ready, artwork?.playbackReady ?? artwork?.ready])
-    .then((proofs) => {
-      bootMark('boot-media-proof', proofs?.[1]?.reason || proofs?.[1]?.status || 'settled');
-    })
-    .catch(() => {});
   await afterPresent({ required: true });
   try {
     const { mountTitle } = await titleModule;
     bootMark('title-module-evaluated');
     await bootFonts;
     bootMark('boot-fonts-settled');
+    stopPainting?.();
     const title = await mountTitle({ document, window, workerRestart, frameHost });
     bootMark('main-module-pending');
     // The retry guard only clears once the game itself has booted under the title.
@@ -180,13 +107,10 @@ async function start() {
       bootMark('main-module-evaluated');
       clearStartupRetry(sessionStore());
     }).catch(() => { /* the title already presented the failure pane */ });
-    // Boot's rich optics are baked into its clip. The live remix remains on the
-    // title route, but cannot put a frozen opaque GL canvas over native boot media.
-    void import('./introSignalRemixBoot.js').then(module => module.installIntroSignalRemix())
-      .catch(() => { /* Decoration cannot block boot. */ });
   } catch (error) {
+    stopPainting?.();
     frameHost.stop();
-    ring?.stop(); artwork?.stop();
+    bar?.stop();
     if (workerRestart.pending) {
       presentWorkerRestartFailure({ presenter: recoveryUi.createRuntimeFailurePresenter({ document }), session: workerRestart, failure: error });
       return;

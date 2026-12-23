@@ -8,8 +8,7 @@ const live = sourceGraph();
 
 test('index and bundle entries reach the game by real imports', () => {
   assert.ok(live.roots.index.includes('src/ui/bootEntry.js'));
-  assert.ok(live.roots.bundle.includes('src/ui/loadingTerminalArt.js'));
-  assert.ok(live.roots.bundle.includes('src/ui/introSignalRemixBoot.js'));
+  assert.ok(live.roots.bundle.includes('src/ui/bootEntry.js'));
   assert.ok(live.closures.index.has('src/main.js'));
 });
 

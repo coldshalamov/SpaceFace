@@ -18,10 +18,9 @@ function deferred() {
 
 function makeOpeningLightOwner(t) {
   const overlay = { style: { display: 'flex' }, dataset: { loadingStage: 'boot-menu' } };
-  let cinematic = { hidden: false };
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', { configurable: true, value: {
-    getElementById: (id) => ({ 'boot-overlay': overlay, 'cinematic-splash': cinematic })[id],
+    getElementById: (id) => id === 'boot-overlay' ? overlay : null,
   } });
   t.after(() => {
     if (descriptor) Object.defineProperty(globalThis, 'document', descriptor);
@@ -47,21 +46,15 @@ function makeOpeningLightOwner(t) {
   };
   return {
     owner, overlay, texture, bake,
-    finishCinematic() { cinematic = null; },
     setContextLost(value) { contextLost = value; owner._contextLost = value; },
   };
 }
 
 test('the real world environment commits under the Continue veil before first picture', (t) => {
-  const { owner, overlay, texture, bake, finishCinematic } = makeOpeningLightOwner(t);
+  const { owner, overlay, texture, bake } = makeOpeningLightOwner(t);
   owner._bakeEnv({ force: true });
-  assert.equal(bake.mock.callCount(), 0, 'required world work still yields to both startup films');
+  assert.equal(bake.mock.callCount(), 0, 'required world work still yields to the cold start');
 
-  overlay.dataset.loadingStage = 'restoring-save';
-  owner._bakeEnv({ force: true });
-  assert.equal(bake.mock.callCount(), 0, 'the title film still owns the picture during its fade');
-
-  finishCinematic();
   overlay.dataset.loadingStage = 'gpu-resources';
   owner._drainFoundryEnvPending();
   assert.equal(overlay.style.display, 'flex');
@@ -78,8 +71,7 @@ test('the real world environment commits under the Continue veil before first pi
 
 
 test('ordinary reflection bakes release the dedicated source and retain the same-source scratch', (t) => {
-  const { owner, overlay, texture, bake, finishCinematic } = makeOpeningLightOwner(t);
-  finishCinematic();
+  const { owner, overlay, texture, bake } = makeOpeningLightOwner(t);
   overlay.dataset.loadingStage = 'gpu-resources';
   const source = owner._foundryEnvTexture;
   const scratch = owner._pmremGenerator;
@@ -95,12 +87,11 @@ test('ordinary reflection bakes release the dedicated source and retain the same
 });
 
 test('an armed environment drain survives a real startup deferral and context loss', (t) => {
-  const { owner, overlay, texture, bake, finishCinematic, setContextLost } = makeOpeningLightOwner(t);
+  const { owner, overlay, texture, bake, setContextLost } = makeOpeningLightOwner(t);
   owner._drainFoundryEnvPending();
   assert.equal(owner._foundryEnvPending, true, 'the initial picture still owns a real deferral');
   assert.equal(bake.mock.callCount(), 0);
 
-  finishCinematic();
   overlay.dataset.loadingStage = 'gpu-resources';
   setContextLost(true);
   owner._drainFoundryEnvPending();
@@ -138,15 +129,15 @@ test('replay stages demand world lighting before their first draw', { timeout: 5
   const _bakeEnv = t.mock.fn(() => { state.render.envMap = new THREE.Texture(); });
   const present = () => presentUiStage({ render: { renderer, _bakeEnv }, state });
 
-  const cinema = { hidden: false };
+  const overlay = { style: { display: 'flex' } };
   const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', { configurable: true, value: {
     querySelector: () => null,
-    getElementById: (id) => id === 'cinematic-splash' ? cinema : null,
+    getElementById: (id) => id === 'boot-overlay' ? overlay : null,
   } });
   try {
     state.ui.stageRequest = { scene: 'replay-theater' };
-    assert.equal(present(), false, 'the title film retains the picture over an early attract request');
+    assert.equal(present(), false, 'the loading screen retains the picture over an early attract request');
     assert.equal(_bakeEnv.mock.callCount(), 0);
   } finally {
     if (documentDescriptor) Object.defineProperty(globalThis, 'document', documentDescriptor);

@@ -1,8 +1,7 @@
 // Loading-animation gap probe — M0 instrument (b) of the Finish Program Lane 1 board.
 //
-// The owner watches the loading screen hitch. The artwork already draws inside workers
-// (loadingTerminalArt.js GL/2D engine, orrery/bootRingWorker.js) — so this probe timestamps
-// the ANIMATION'S OWN frames, not the main thread's: it rewrites every worker Blob whose
+// Loading now uses a painted plate and a DOM progress bar. This probe can also
+// timestamp worker animation frames: it rewrites every worker Blob whose
 // source drives a canvas loop, wrapping self.requestAnimationFrame so each worker tick is
 // timestamped worker-side and shipped back in batches. Worker timestamps plus the worker's
 // own performance.timeOrigin reconstruct the wall-clock epoch of every drawn animation frame.

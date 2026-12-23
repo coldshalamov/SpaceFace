@@ -6,7 +6,6 @@ import { presentWorkerRestartFailure } from '../../src/ui/bootStartupFailure.js'
 
 export const BOOT_ENTRY = readFileSync(new URL('../../src/ui/bootEntry.js', import.meta.url), 'utf8');
 export const TITLE_CHUNK = './titleEntry.js';
-export const INTRO_REMIX = './introSignalRemixBoot.js';
 
 function compileBootEntry() {
   const names = [];
@@ -34,7 +33,6 @@ export function bootEntryHarness({ fonts, gameReady = Promise.resolve(true) } = 
       report() {}, start() { events.push('ring-start'); }, stop() {}, ready: Promise.resolve(),
     }),
     afterPresent: async () => { events.push('yield'); },
-    getBootVisualizer: () => ({ start() {}, stop() {}, playbackReady: Promise.resolve({ status: 'playing' }) }),
     annotateStartupFailure() {},
     clearStartupRetry: () => events.push('game-graph-loaded'),
     findBrokenModules: async () => [],
@@ -48,7 +46,6 @@ export function bootEntryHarness({ fonts, gameReady = Promise.resolve(true) } = 
     imports.push(specifier);
     events.push(`import:${specifier}`);
     if (specifier === TITLE_CHUNK) return Promise.resolve({ mountTitle: async () => { events.push('title-mounted'); return { gameReady }; } });
-    if (specifier === INTRO_REMIX) return Promise.resolve({ installIntroSignalRemix() {} });
     return Promise.resolve({});
   };
   const window = { sessionStorage: null, location: { reload() { events.push('reload'); } } };

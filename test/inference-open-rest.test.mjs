@@ -105,13 +105,6 @@ test('WORLD-15 the Sker Throne scan does not claim a body that cannot be claimed
   assert.doesNotMatch(`${throne.discoveryPlate.title} ${throne.discoveryPlate.body}`, /claim/i);
 });
 
-test('INST-07 the boot canvas is not a 640 by 380 buffer', () => {
-  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /id="boot-terminal-canvas"/);
-  assert.doesNotMatch(html, /boot-terminal-canvas[^>]*width="640"/);
-  assert.doesNotMatch(html, /boot-terminal-canvas[^>]*height="380"/);
-});
-
 test('INST-12 leftover station buttons do not get a second control face', () => {
   const css = readFileSync(new URL('../styles/station-orbital.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /button:not\(\.fh-key\)[\s\S]{0,180}font-family/);

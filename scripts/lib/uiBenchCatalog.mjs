@@ -335,7 +335,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // The boot overlay mid-load: ring at 62% with 4 stage ticks over the tableaux field.
   // Not a screen — the bench stages #boot-overlay directly (mountLoadingShot).
   // `loading` is Continue (the Helios harbour); -swarm is the Swarm door's Foundry room; -adventure a
-  // New Game; -boot the cold boot's film and ring (LOADING-02: launches show their place).
+  // New Game; -boot and -pressed share the title hangar.
   { id: 'loading', screen: 'bootOverlay', backdrop: 'title' },
   { id: 'runtime-reconnecting', screen: 'bootOverlay', backdrop: 'space', loading: 'reconnecting' },
   { id: 'runtime-failure', screen: 'bootOverlay', backdrop: 'space', loading: 'interrupted' },
@@ -348,6 +348,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // shell used to print a finished count beside a 90 % bar (POLISH-2 / FRAME-QA-2 row 3).
   { id: 'loading-counted', screen: 'bootOverlay', backdrop: 'title', loading: 'adventure', counted: true },
   { id: 'loading-boot', screen: 'bootOverlay', backdrop: 'title', loading: 'boot' },
+  { id: 'loading-pressed', screen: 'bootOverlay', backdrop: 'title', loading: 'opening-screen' },
   { id: 'automation', screen: 'automation', backdrop: 'shell', outposts: 'stocked' },
   { id: 'automation-outposts', screen: 'automation', backdrop: 'shell', outposts: 'stocked', focus: 'outposts' },
 

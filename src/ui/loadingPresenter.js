@@ -1,4 +1,3 @@
-import { getBootVisualizer } from './bootVisualizer.js';
 import { matchesLaunchGeneration } from '../core/gameStartRecovery.js';
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import { cancelUiFrame, requestUiFrame, supportsUiFrames } from './uiFrameClock.js';
@@ -28,13 +27,8 @@ const LAUNCH_STAGE = Object.freeze({ id: 'launching', progress: .05, label: 'Lau
 // yet, so the shell says what it already knows (the destination slate latched from the same event)
 // and covers the press. Everything the launch does next — the reply's run-start event replay, the
 // ship rebuild, the first loading frame — lands behind the picture instead of freezing the door.
-const NO_ART = { updateProgress() {}, start() {}, stop() {}, destroy() {} };
 export const AGAIN_PREROLL = Object.freeze({ frames: 2, capMs: 300 });
 const NOOP = { show() {}, hide() {}, setWorkerWait() {}, setPromptSource() {}, destroy() {} };
-// Row 473 — the loading shell names where the player is going. Boot stages are not a destination:
-// the cold boot is headed for the title, which the wordmark already names, so it prints nothing
-// ("Command deck" sat jammed under the wordmark on the desktop build and meant nothing to a stranger).
-const BOOT_DESTINATION = '';
 // A sector we cannot name still gets friendly words rather than a raw id.
 const UNKNOWN_DESTINATION = 'Uncharted destination';
 // The ordinary Adventure route before its sector is named: the route is known, the place is not yet.
@@ -363,8 +357,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   // announcements per second; the existing hidden span hooks remain available to tools.
   overlay.setAttribute('aria-live', 'off');
   label?.setAttribute?.('role', 'status'); label?.setAttribute?.('aria-live', 'polite');
-  let terminalArt = null, retainWorkerArt = false, retainedCanvas = null;
-  let retainedPointerMove = null, needsPointerBridge = false;
   let activeStage = null, revealRaf = null, revealPollTimer = null, revealStageTimer = null;
   let workTimer = null, pendingWork = null, pendingWorkReceipt = null, accumulator = null, disposed = false;
   let startupFailure = null, failurePane = null;
@@ -398,7 +390,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   let loadPending = false;
   let restoredNamed = false;
   let loadingSlot = null;
-  // Only the cold boot and screen transitions run the film.
   let scene = null;
   let stopLaunchWave;
   function clearLaunchWave() {
@@ -406,7 +397,9 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     stopLaunchWave = null;
   }
   let sceneLine = '';
-  let sceneNodes = null;
+  const firstLine = lockup?.querySelector?.('[data-loading-scene-line]');
+  const hangarLine = firstLine?.textContent;
+  let sceneNodes = firstLine ? { line: firstLine } : null;
   const visible = () => overlay.style.display !== 'none' && !overlay.classList.contains('hidden');
   // BOOT-STAGE-LEDGER: while a stage is still running, the card names the wait itself rather than
   // the last coarse phase; when it ends the card falls back to the phase word it already shows.
@@ -487,12 +480,13 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       if (!flightCardList.parentNode) flightCard.appendChild(flightCardList);
       if (!flightCard.parentNode) overlay.appendChild(flightCard);
     }
-    const touch = document.documentElement?.getAttribute?.('data-sf-mobile') === '1';
+    const touch = document.documentElement?.getAttribute?.('data-sf-mobile') === '1' || host.matchMedia?.('(pointer: coarse)').matches;
     const rows = touch ? flightCardTouchRows()
       : flightCardRows(state || undefined, prompts?.device() === 'gamepad' ? prompts.glyph : null);
     const painted = rows.map(row => row.keys).join('|');
     if (flightCardPainted === painted) return;
     flightCardPainted = painted;
+    flightCard.setAttribute('data-bound', '');
     while (flightCardList.firstChild) flightCardList.removeChild(flightCardList.firstChild);
     for (const row of rows) {
       flightCardList.appendChild(add(make('li', 'boot-flt__row'),
@@ -547,8 +541,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     const room = on && LAUNCH_ROOMS[scene];
     if (room) {
       if (overlay.dataset.launchRoom !== room) {
-        terminalArt?.stop();
-        detachPointer();
         overlay.dataset.launchRoom = room;
         overlay.dataset.loadingScene = scene;
         launchRoom ??= mountPlace(overlay, null, { drift: false });
@@ -725,39 +717,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     setDestination(null, ordinaryDestinationText());
   }
 
-  function artwork() {
-    if (terminalArt) return terminalArt;
-    try {
-      terminalArt = getBootVisualizer(document) || NO_ART;
-      // Native playback and its fallback are owned together, on every host.
-      // Retain the paused owner across New Game / Continue, not just on hosts
-      // with Worker support. Its start() never seeks back to the first frame.
-      retainWorkerArt = terminalArt !== NO_ART;
-      retainedCanvas = null;
-    } catch (error) {
-      console.warn('[boot] loading artwork failed; continuing without it', error);
-      retainWorkerArt = false; retainedCanvas = null; terminalArt = NO_ART;
-    }
-    return terminalArt;
-  }
-  function detachPointer() {
-    if (retainedPointerMove) overlay.removeEventListener?.('pointermove', retainedPointerMove);
-    retainedPointerMove = null;
-  }
-  function attachPointer() {
-    if (!needsPointerBridge || retainedPointerMove || !retainWorkerArt || !retainedCanvas) return;
-    const receive = terminalArt?.__engine?.receive;
-    if (typeof receive !== 'function') return;
-    retainedPointerMove = (event) => {
-      const rect = retainedCanvas.getBoundingClientRect?.();
-      if (!rect || rect.width <= 0 || rect.height <= 0) return;
-      receive.call(terminalArt.__engine, { type: 'pointer',
-        x: ((event.clientX - rect.left) / rect.width) * 2 - 1,
-        y: ((event.clientY - rect.top) / rect.height) * 2 - 1 });
-    };
-    overlay.addEventListener?.('pointermove', retainedPointerMove, { passive: true });
-    needsPointerBridge = false;
-  }
   // Highest work count shown this launch; a count below it is dropped, never shown backwards.
   const countFloor = { max: 0 };
   function clearWork() {
@@ -1051,7 +1010,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     // The bar is the instrument. Step to the actual unit index, without
     // queuing intermediate animation frames or chasing the shell clock.
     if (progressRow?.dataset) progressRow.dataset.step = String(done);
-    if (!overlay.dataset?.launchRoom) artwork().updateProgress({ id: view.stage, progress: fraction, step: done, total });
   }
   /** Follow the active session's requirement. False when its verdict just ended this launch. */
   function syncRequirement(source, snapshot) {
@@ -1213,7 +1171,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     // cannot rewind it. The first presenter inherits the entry worker's existing boot progress.
     const replacing = source === 'launch-press' || stage.reset === true;
     if (replacing) {
-      stopUpdates(); terminalArt?.stop(); detachPointer();
+      stopUpdates();
       if (requirementWatch) releaseRequirement('superseded');
     }
     startUpdates();
@@ -1242,19 +1200,24 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     // Stage detail is authored plain language ('3 still staging'); show it — the gate pulse's
     // heartbeat re-emits the same stage with new words while a long gate runs.
     if (!requirementWatch?.total) setText(detail, typeof stage.detail === 'string' ? stage.detail : '');
-    // Row 473: the initial boot stages are the command deck coming up, not a place in the world.
+    // Only the picture line is visible. Stage receipts remain available to diagnostics.
     // The discriminator is the same one the mode:changed handler uses for boot stages.
     const bootStage = String(stage.id || '').startsWith('boot-');
     const openingScreenStage = String(stage.id || '') === 'opening-screen';
     coverWorld(!bootStage && !openingScreenStage);
     if (bootStage || openingScreenStage) stallWatch.stop(); else stallWatch.start();
-    if (bootStage || openingScreenStage) {
+    // A Continue or launch pressed while the graph streams already owns its room.
+    const keepLaunch = bootStage && !fresh && !!scene;
+    if (!keepLaunch && (bootStage || openingScreenStage)) {
       ordinarySectorName = '';
       ordinarySectorUnnamed = false;
-      setDestination(null, openingScreenStage ? (stage.destination || '') : BOOT_DESTINATION);
-      scene = null; sceneLine = '';
+      setScene(null);
+      setDestination(null, '');
+      const line = ensureSceneNodes()?.line;
+      line?.removeAttribute?.('aria-label');
+      setText(line, openingScreenStage ? plainStageLabel(stage) : hangarLine || '');
     }
-    const placeShown = !bootStage && !openingScreenStage;
+    const placeShown = keepLaunch || (!bootStage && !openingScreenStage);
     if (placeShown && !scene) setScene(stage.transition === 'continue' ? 'restore' : 'space');
     applyScene(placeShown);
     if (source === 'launch-press' && placeShown && scene === 'swarm') launchShip();
@@ -1266,10 +1229,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       const amount = Math.max(0, Math.min(.997, Number(stage.progress) || 0));
       paint(amount, `${Math.min(99, Math.floor(amount * 100))}%`);
     }
-    if (placeShown) return;
-    const needsStart = fresh || !terminalArt || source === 'mode-changed';
-    const art = artwork(); if (needsStart) art.start(); attachPointer();
-    if (!requirementWatch?.total && changed) art.updateProgress(stage);
   }
   /** completed=false on error/timeout/menu cancellation: never celebrate a failed load as 100%. */
   // Hosts without the world-loop reveal callback still owe an uncovered submit.
@@ -1343,12 +1302,8 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     overlay.style.display = 'none';
     const tClass = now();
     stopUpdates();
-    const retiring = terminalArt || NO_ART; retiring.stop(); detachPointer();
     resetStall();
     const tArt = now();
-    if (retiring === terminalArt && !retainWorkerArt) {
-      retiring.destroy(); terminalArt = null; retainedCanvas = null;
-    } else if (retiring === terminalArt) needsPointerBridge = true;
     // presentationRunner invokes reveal only on a submitted world frame,
     // including the matching restored pilot when Continue owns the launch.
     if (submitted) {
@@ -1615,8 +1570,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     resetDestination();
     if (overlay.dataset) delete overlay.dataset.veilScene;
     stopUpdates();
-    (terminalArt || NO_ART).stop();
-    detachPointer();
     if (lockup?.style) lockup.style.display = 'none';
     const pane = dataState('error', {
       // R: the pane's own code is the specific failure code, not a generic
@@ -1857,8 +1810,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   paintFlightCard();
   if (visible()) {
     // Do not replace boot-modules with restoring-save at the entry -> main handoff.
-    startUpdates(); ring?.start(); const art = artwork(); art.start();
-    art.updateProgress({ id: 'boot-state', progress: ring?.snapshot().shown || .14 });
+    startUpdates(); ring?.start();
   }
   return { show, hide, setWorkerWait, setPromptSource(source) {
     offPrompts?.();
@@ -1877,10 +1829,10 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     offLedger();
     document.removeEventListener?.('visibilitychange', onVisibility);
     resetStall(); stopUpdates(); stallWatch.stop(); readinessWaiters.delete(onReadinessInstalled); foregroundGauge?.dispose(); cancelRevealWait(); clearWork();
-    detachPointer(); removeFailurePane(); removeWorkerEscape(); (terminalArt || NO_ART).destroy();
+    removeFailurePane(); removeWorkerEscape();
     applyScene(false);
     try { if (flightCard && flightCard.parentNode) flightCard.parentNode.removeChild(flightCard); } catch (_) { /* overlay owns the card */ }
     flightCard = null; flightCardList = null; flightCardPainted = null;
-    terminalArt = null; retainedCanvas = null; ring?.destroy(); disposed = true;
+    ring?.destroy(); disposed = true;
   } };
 }

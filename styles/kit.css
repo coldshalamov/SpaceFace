@@ -162,12 +162,12 @@ html[data-k-temp="works"]    { /* Asteroid Works keeps its own law; the kit sets
 .k-screen[data-k-stage="live"] .k-world--plate,
 .of-title[data-k-stage="live"] .k-world--plate { opacity: 0; }
 /* spec2/03 §3 idle attract, carried by the still itself (MAP_OVERHAUL_BRIEF "cinematic still +
-   idle drift"): after 12s without input mainMenu sets data-attract on the screen root and the
+   idle drift"): on arrival mainMenu sets data-attract on the screen root and the
    photograph breathes — a slow push-in/pan on the authored shot, not a second scene. Transform
    only, so it stays on the compositor; the JS gate never arms it under reduced motion, and the
    media query below refuses it anyway. */
 @keyframes k-plate-drift {
-  from { transform: scale(1.04) translate3d(0.8%, 0.5%, 0); }
+  from { transform: none; }
   to   { transform: scale(1.1) translate3d(-1.4%, -1%, 0); }
 }
 [data-screen="mainMenu"][data-attract="1"] .k-world--plate {

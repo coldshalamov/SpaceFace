@@ -8,8 +8,7 @@
 //   --out=dir                 default .devshots/fleet/demo/<route>
 //   --viewport=1280x720       default 1280x720
 //   --headed                  show the browser (default headless)
-//   --intro=play|skip         adventure plays the intro through (timed, 120 s cap), swarm skips it with Space
-//   --profile-boot            record startup CPU and film transport/decoder facts through actionable title
+//   --profile-boot            record startup CPU through actionable title
 //   --raid-checkpoint         Continue an earned Raid save, then check the marked-rock throw alone
 //   --raid-withdrawal          release the Raider and fly clear before following the mining course
 //   --keep-saves              use the real saved-games store (default: an empty one, like a first-time player)
@@ -51,14 +50,13 @@ if (argv['raid-checkpoint'] !== undefined && (argv['raid-checkpoint'] !== true |
 }
 const [VW, VH] = String(argv.viewport || '1280x720').split('x').map(Number);
 const HEADED = argv.headed === true || argv.headed === 'true';
-const INTRO = String(argv.intro || (ROUTE === 'adventure' ? 'play' : 'skip'));
 if (argv['profile-boot'] !== undefined && argv['profile-boot'] !== true) throw new Error('Use --profile-boot without a value');
 const PROFILE_BOOT = argv['profile-boot'] === true;
 const CAP_MS = (Number(argv['max-min']) || (ROUTE === 'adventure' ? 12 : 15)) * 60_000;
 const PORT = ROUTE === 'swarm' ? 8171 : 8172;
 mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const R = { route: ROUTE, viewport: `${VW}x${VH}`, headed: HEADED, intro: INTRO, resumeStore: RESUME_STORE,
+const R = { route: ROUTE, viewport: `${VW}x${VH}`, headed: HEADED, resumeStore: RESUME_STORE,
   startedAt: new Date().toISOString(),
   steps: [], screens: [], notes: [], errors: [], consoleErrors: [], clicks: 0, milestones: {}, outcome: null };
 const wall0 = Date.now();
@@ -123,28 +121,9 @@ const INIT = () => {
     raiderPress = null;
     return captured;
   };
-  // Record media delivery independently of the driver's screenshot and prompt waits.
-  const bootVisuals = { media: [], longFrames: [], longFramesSupported: false, cinematicMs: null, firstLightMs: null };
+  // Record long frames independently of the driver's screenshot and prompt waits.
+  const bootVisuals = { longFrames: [], longFramesSupported: false, firstLightMs: null };
   let traceBoot = true, nextBootSample = 0, longFrameObserver;
-  const mediaEvents = ['playing', 'waiting', 'stalled', 'pause', 'error'];
-  const canSeeBootNode = (node) => !!node && !document.hidden && !node.hidden
-    && !node.classList.contains('hidden') && node.style.display !== 'none';
-  const mediaSample = (film, video, event, visible, at) => {
-    if (!video) return;
-    if (bootVisuals.media.length >= 256) { bootVisuals.mediaTruncated = true; return; }
-    const quality = video.getVideoPlaybackQuality?.();
-    bootVisuals.media.push({ film, event, visible, navigationMs: Math.round(at),
-      mediaTime: video.currentTime, readyState: video.readyState, paused: video.paused,
-      totalFrames: quality?.totalVideoFrames ?? null, droppedFrames: quality?.droppedVideoFrames ?? null,
-      source: (video.currentSrc || '').split('/').pop() || null, error: video.error?.code ?? null });
-  };
-  const onMedia = ({ type, target: video }) => {
-    const film = video?.id === 'boot-intro-video' ? 'boot' : video?.classList?.contains('cine-video') ? 'title' : null;
-    if (!film) return;
-    const root = video.closest('#boot-overlay, #cinematic-splash');
-    mediaSample(film, video, type, canSeeBootNode(root), now());
-  };
-  for (const type of mediaEvents) document.addEventListener(type, onMedia, true);
   const onLongFrames = (entries) => {
     for (const entry of entries) {
       if (bootVisuals.longFrames.length >= 120) break;
@@ -163,13 +142,6 @@ const INIT = () => {
     }
   } catch { longFrameObserver = null; }
   const sampleBoot = (t) => {
-    const overlay = document.getElementById('boot-overlay');
-    const splash = document.getElementById('cinematic-splash');
-    if (canSeeBootNode(overlay)) mediaSample('boot', document.getElementById('boot-intro-video'), 'sample', true, t);
-    if (canSeeBootNode(splash) && !canSeeBootNode(overlay)) {
-      bootVisuals.cinematicMs ??= Math.round(t);
-      mediaSample('title', splash.querySelector('.cine-video'), 'sample', true, t);
-    }
     const prompt = document.getElementById('sf-confirm-root');
     if (bootVisuals.firstLightMs == null && prompt?.classList.contains('sf-confirm--in')
         && /^first light$/i.test(prompt.querySelector('#sf-confirm-title')?.textContent?.trim())) {
@@ -182,7 +154,6 @@ const INIT = () => {
       sampleBoot(now());
       onLongFrames(longFrameObserver?.takeRecords() || []);
       longFrameObserver?.disconnect();
-      for (const type of mediaEvents) document.removeEventListener(type, onMedia, true);
     }
     return bootVisuals;
   };
@@ -575,59 +546,8 @@ const throwAimQ = () => page.evaluate(() => {
   return best && best.scr ? { id: best.id, dist: best.dist, on: best.on, x: best.scr.x, y: best.scr.y } : null;
 }).catch(() => null);
 
-// ---------------------------------------------------------------- shared: boot, intro, first-run prompt
+// ---------------------------------------------------------------- shared: boot, first-run prompt
 let bootProfile = null;
-let stopBootMediaRequests = null;
-
-function watchBootMediaRequests(page) {
-  const report = R.bootMedia = { requests: [], pipeline: { status: 'pending', events: [] } };
-  const tracked = new Map();
-  const request = (entry) => {
-    if (!/\/assets\/cinematics\/(?:boot-visualizer(?:-quiet)?|intro-visualizer)\.mp4(?:\?|$)/.test(entry.url())) return;
-    if (report.requests.length >= 64) { report.requestsTruncated = true; return; }
-    const record = { url: entry.url(), type: entry.resourceType(), range: entry.headers().range ?? null,
-      requestedAtUnixMs: Date.now() };
-    tracked.set(entry, record);
-    report.requests.push(record);
-  };
-  const response = (entry) => {
-    const record = tracked.get(entry.request());
-    if (!record) return;
-    const headers = entry.headers();
-    record.response = { status: entry.status(), contentRange: headers['content-range'] ?? null,
-      contentLength: headers['content-length'] ?? null, acceptRanges: headers['accept-ranges'] ?? null,
-      contentType: headers['content-type'] ?? null, atUnixMs: Date.now() };
-  };
-  const complete = (entry) => {
-    const record = tracked.get(entry);
-    if (!record) return;
-    record.result = entry.failure()?.errorText ?? 'finished';
-    record.timing = entry.timing();
-    record.doneAtUnixMs = Date.now();
-    tracked.delete(entry);
-  };
-  const listeners = [['request', request], ['response', response], ['requestfinished', complete], ['requestfailed', complete]];
-  for (const [name, handler] of listeners) page.on(name, handler);
-  return () => {
-    for (const [name, handler] of listeners) page.off(name, handler);
-    report.requestCaptureEndedAtUnixMs = Date.now();
-  };
-}
-
-function watchBootMediaPipeline(session) {
-  const pipeline = R.bootMedia.pipeline;
-  for (const event of ['playerCreated', 'playerPropertiesChanged', 'playerEventsAdded', 'playerMessagesLogged', 'playerErrorsRaised']) {
-    session.on(`Media.${event}`, (payload) => {
-      if (pipeline.events.length >= 256) { pipeline.truncated = true; return; }
-      pipeline.events.push({ event, atUnixMs: Date.now(), ...payload });
-    });
-  }
-  void session.send('Media.enable').then(() => { pipeline.status = 'enabled'; }, (error) => {
-    pipeline.status = 'unavailable';
-    pipeline.error = String(error.message || error);
-  });
-}
-
 async function startBootCpuProfile() {
   let session;
   try {
@@ -636,18 +556,13 @@ async function startBootCpuProfile() {
     await session.send('Profiler.setSamplingInterval', { interval: 1000 });
     await session.send('Profiler.start');
     bootProfile = { session, stopping: null };
-    watchBootMediaPipeline(session);
   } catch (error) {
     R.bootProfile = { status: 'unavailable', phase: 'start', error: String(error.message || error) };
-    R.bootMedia.pipeline.status = 'unavailable';
-    R.bootMedia.pipeline.error = R.bootProfile.error;
     await session?.detach().catch((error) => { R.bootProfile.detachError = String(error.message || error); });
   }
 }
 
 function stopBootCpuProfile(reason) {
-  stopBootMediaRequests?.();
-  stopBootMediaRequests = null;
   if (bootProfile) return bootProfile.stopping ??= finishBootCpuProfile(bootProfile.session, reason);
 }
 
@@ -678,13 +593,12 @@ async function finishBootCpuProfile(session, reason) {
 }
 
 async function bootToTitle() {
-  if (PROFILE_BOOT) stopBootMediaRequests = watchBootMediaRequests(page);
   await page.goto(`http://127.0.0.1:${PORT}/?simLane=worker`, { waitUntil: 'commit' });
   if (PROFILE_BOOT) await startBootCpuProfile();
   const bootTimeoutMs = 240_000;
-  const t0 = Date.now(); let introStart = null; let introEnd = null; let spaced = 0;
+  const t0 = Date.now();
   const actions = ROUTE === 'swarm' ? ['swarm'] : ['newGame', 'continue'];
-  // Observe the public door while the driver is taking screenshots or pacing the intro.
+  // Observe the public door while the driver is taking screenshots.
   const titleObservation = page.waitForFunction((actions) => {
     const menu = document.querySelector('[data-screen="mainMenu"]');
     if (!menu) return false;
@@ -714,19 +628,12 @@ async function bootToTitle() {
   let ready = false;
   while (Date.now() - t0 < bootTimeoutMs) {
     const st = await page.evaluate(() => {
-      const vis = (n) => { if (!n || n.hidden) return false; const c = getComputedStyle(n); const r = n.getBoundingClientRect(); return c.display !== 'none' && c.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
-      return { sf: !!(window.SF && window.SF.state && window.SF.bus), splash: vis(document.getElementById('cinematic-splash')) };
+      return { sf: !!(window.SF && window.SF.state && window.SF.bus) };
     }).catch(() => ({}));
     if (st.sf) await page.evaluate(HOOK).catch(() => {});
-    if (st.splash && introStart == null) { introStart = Date.now(); step('intro', 'cinematic splash visible'); await sleep(1500); await shot('intro-cinematic'); }
-    if (!st.splash && introStart != null && introEnd == null) { introEnd = Date.now(); step('intro', `ended after ${((introEnd - introStart) / 1000).toFixed(1)} s (${spaced} Space presses)`); }
     const c = await readConfirm();
     if (c) { await answerConfirm(/^play$/i); continue; }
-    if (st.splash) {
-      const age = Date.now() - introStart;
-      const limit = INTRO === 'skip' ? 3500 : 120_000;
-      if (age > limit && (Date.now() - (nav.lastSpace || 0)) > 2500) { await page.keyboard.press('Space'); spaced++; nav.lastSpace = Date.now(); note('pressed Space on the intro'); }
-    } else if (R.titleReady && st.sf) { ready = true; break; }
+    if (R.titleReady && st.sf) { ready = true; break; }
     await sleep(400);
   }
   if (!(await titleObservation) || !ready) {
@@ -736,8 +643,6 @@ async function bootToTitle() {
     throw new Error('title never became ready');
   }
   await sleep(800);
-  R.intro_seconds = introStart ? +(((introEnd || Date.now()) - introStart) / 1000).toFixed(1) : 0;
-  R.intro_spacePresses = spaced;
   await page.evaluate(HOOK).catch(() => {});
   await trackScreen(true);
 }
@@ -2029,9 +1934,9 @@ async function collect() {
 function toMd() {
   const L = []; const m = R.milestones || {};
   const ms = (k) => (m[k] ? `${m[k].t} s, ${m[k].clicks} clicks` : 'never');
-  L.push(`# Demo route: ${R.route}`, '', `Run ${R.startedAt}; viewport ${R.viewport}; ${R.headed ? 'headed' : 'headless'}; intro mode ${R.intro}.`, '');
+  L.push(`# Demo route: ${R.route}`, '', `Run ${R.startedAt}; viewport ${R.viewport}; ${R.headed ? 'headed' : 'headless'}.`, '');
   L.push(`- Renderer: ${R.renderer}`, `- Quality preset at flight: ${JSON.stringify(R.quality_atFlight)}`, `- Quality at end: ${JSON.stringify(R.quality_atEnd)}`, `- Outcome: ${R.outcome}`);
-  L.push(`- Total wall time ${R.wallSeconds} s; clicks from title click: ${R.clicks}; intro on screen ${R.intro_seconds ?? '?'} s`);
+  L.push(`- Total wall time ${R.wallSeconds} s; clicks from title click: ${R.clicks}`);
   L.push('', '## Timings from the title click (wall s, mouse presses so far)', `- entered flight mode: ${ms('firstFlight')}`, `- first Line latch: ${ms('firstLatch')}`, `- first throw: ${ms('firstThrow')}`, `- first kill: ${ms('firstKill')}`,
     `- throws: ${(R.eventCounts && R.eventCounts['massline:throw']) || 0}`,
     `- kills by a thrown body: ${(R.thrownKills || []).length}${R.thrownKills && R.thrownKills.length ? ' — ' + R.thrownKills.map((k) => `${k.id} (${k.cause || 'collision'})`).join(', ') : ''}`);

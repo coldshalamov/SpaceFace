@@ -7,7 +7,7 @@ import {
   LOADING_SCENE_LINE, PCT_STALL_MS, createLoadingPresenter, swarmSceneLine,
 } from '../src/ui/loadingPresenter.js';
 import {
-  flightCardRows,
+  flightCardRows, flightCardTouchRows,
 } from '../src/ui/loadingFlightCard.js';
 import { MOVE_CARD_ACTIONS } from '../src/data/inputContexts.js';
 import { PILOT_BINDINGS, formatBindingCode } from '../src/data/inputBindingLabels.js';
@@ -31,6 +31,8 @@ test('the parse-time keys match the live defaults', () => {
   const markup = readFileSync(new URL('index.html', ROOT), 'utf8');
   const keys = [...markup.matchAll(/boot-flt__verb">([^<]+)<\/span><span class="boot-flt__keys">([^<]+)/g)];
   assert.deepEqual(keys.map(([, verb, key]) => ({ verb, keys: key })), flightCardRows(STRANGER_STATE));
+  const touch = [...markup.matchAll(/boot-flt__touch">([^<]+)/g)];
+  assert.deepEqual(touch.map(([, key]) => key), flightCardTouchRows().map(row => row.keys));
   for (const line of Object.values(LOADING_SCENE_LINE)) assert.doesNotMatch(line, /Crucible|AFTERMATH/i);
 });
 
@@ -68,7 +70,7 @@ test('a Swarm launch names the room it is entering; a Gauntlet names itself', ()
   }
 });
 
-test('every launch holds a painted room and only cold boot plays the film', async () => {
+test('the painted launch rooms give way to the title hangar on a fresh boot', async () => {
   class Element extends EventTarget {
     constructor(tag = 'div') {
       super(); this.tagName = tag; this.style = {}; this.dataset = {}; this.attrs = new Map();
@@ -85,24 +87,13 @@ test('every launch holds a painted room and only cold boot plays the film', asyn
     querySelector() { return null; }
     querySelectorAll() { return []; }
   }
-  class Video extends Element {
-    constructor() { super('video'); this._time = 4; this.duration = 17.5; this.readyState = 4; this.paused = true; this.loads = 0; this.seeks = 0; this.frames = new Map(); this.serial = 0; }
-    play() { this.paused = false; return Promise.resolve(); }
-    pause() { this.paused = true; }
-    load() { this.loads++; }
-    set src(v) { this._src = v; } get src() { return this._src || ''; } get currentSrc() { return this._src || ''; }
-    set currentTime(v) { this.seeks++; this._time = v; } get currentTime() { return this._time || 0; }
-    requestVideoFrameCallback(fn) { this.frames.set(++this.serial, fn); return this.serial; }
-    cancelVideoFrameCallback(id) { this.frames.delete(id); }
-    present(t) { const work = [...this.frames.values()]; this.frames.clear(); for (const fn of work) fn(0, { mediaTime: t }); }
-  }
-  const overlay = new Element('div'), video = new Video(), html = new Element('html'), doc = new Element('document'), host = {};
+  const overlay = new Element('div'), html = new Element('html'), doc = new Element('document'), host = {};
   overlay.classList.add('hidden'); overlay.style.display = 'none';
   Object.assign(host, { performance: { now: () => 1000 }, setTimeout: (fn) => setTimeout(fn, 0), clearTimeout, setInterval: (fn) => setInterval(fn, 1000), clearInterval });
   Object.assign(doc, {
     defaultView: host, documentElement: html, hidden: false,
     createElement: (tag) => new Element(tag),
-    getElementById: (id) => (id === 'boot-overlay' ? overlay : id === 'boot-intro-video' ? video : null),
+    getElementById: (id) => (id === 'boot-overlay' ? overlay : null),
   });
   const bus = createBus();
   const presenter = createLoadingPresenter({ bus, document: doc, state: { mode: 'loading', settings: {} } });
@@ -110,11 +101,12 @@ test('every launch holds a painted room and only cold boot plays the film', asyn
     bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
     assert.equal(overlay.dataset.loadingScene, 'swarm', 'the launch slate is latched');
     assert.equal(overlay.dataset.launchRoom, 'pit-bay');
-    assert.equal(video.paused, true);
     bus.emit('game:loadingProgress', { destination: 'Crucible', id: 'render-pipelines', progress: .5 });
     assert.equal(overlay.dataset.launchRoom, 'pit-bay');
     bus.emit('game:load', { slot: 'quick' });
     assert.equal(overlay.dataset.launchRoom, 'save-hall');
+    presenter.show({ id: 'boot-systems', progress: .4 });
+    assert.equal(overlay.dataset.launchRoom, 'save-hall', 'a late boot receipt keeps the pressed destination');
     bus.emit('game:new', { starter: 'starter_hitch', shipId: 'ship_kestrel' });
     assert.equal(overlay.dataset.launchRoom, 'cell-door');
     const caption = overlay.children.find(el => el.className === 'boot-dest__line');
@@ -125,13 +117,9 @@ test('every launch holds a painted room and only cold boot plays the film', asyn
     assert.equal(caption.textContent, 'Gauntlet');
     bus.emit('game:new', { racingSession: true });
     assert.equal(overlay.dataset.launchRoom, 'release-yard');
-    assert.equal(video.paused, true);
-    assert.equal(video.loads, 0);
+    presenter.hide();
     presenter.show({ id: 'boot-menu', progress: .95 });
     assert.equal(overlay.dataset.launchRoom, undefined);
-    assert.equal(video.paused, false);
-    video.present(4.1); video.present(4.2);
-    assert.equal(overlay.dataset.bootVisualState, 'video');
   } finally {
     presenter.destroy();
   }

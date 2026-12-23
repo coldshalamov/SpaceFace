@@ -47,7 +47,7 @@ export function createTitleFrame(root) {
   const backdrop = el('div', 'k-world k-world--plate');
   backdrop.setAttribute('aria-hidden', 'true');
   if (backdrop.style) {
-    backdrop.style.backgroundImage = `url("${TITLE_PLATE_SRC}")`;
+    backdrop.style.backgroundImage = `url("${TITLE_PLATE_SRC}"), var(--hangar-preview, none)`;
     backdrop.style.backgroundPosition = TITLE_PLATE_POSITION;
   }
 

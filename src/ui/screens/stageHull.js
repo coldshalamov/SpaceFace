@@ -158,8 +158,7 @@ export function createStageHull(stageEl, {
     let drawn = false;
     // W141-F2: the drift is the only aux GL surface ticking at display rate for the whole
     // stage dwell. The angle is dt-driven, so accumulating it and drawing at ≤30 Hz keeps
-    // the identical yaw rate and picture while halving the preview's presented renders —
-    // the same cap introSignalRemix already runs.
+    // the identical yaw rate and picture while halving the preview's presented renders.
     const DRIFT_RENDER_S = 1 / 30;
     stopRotation = onUiAnimation((_, dt) => {
       if (!mount || motionReduced(ctxRef)) return false;

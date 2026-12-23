@@ -36,16 +36,10 @@ function browser() {
   }
   const overlay = new Element(), bar = new Element();
   overlay.classList.add('hidden');
-  const video = Object.assign(new Element(), {
-    paused: true, currentTime: 0, readyState: 4,
-    play() { this.paused = false; return Promise.resolve(); },
-    pause() { this.paused = true; },
-    load() {},
-  });
   const document = {
     defaultView: win, createElement: () => new Element(),
     body: { dataset: {}, classList: { contains: () => false, toggle() {} } },
-    getElementById: id => id === 'boot-overlay' ? overlay : id === 'boot-intro-video' ? video : null,
+    getElementById: id => id === 'boot-overlay' ? overlay : null,
     querySelector: key => key === '[data-loading-progress]' ? bar : null,
   };
   function pump() {
@@ -53,19 +47,15 @@ function browser() {
     const [[id, fn]] = frames;
     frames.delete(id);
     now += 1000 / 60;
-    if (!video.paused) {
-      video.currentTime += 1 / 60;
-      video.dispatchEvent(new Event('timeupdate'));
-    }
     fn(now);
     assert.equal(frames.size, 1, 'one successor after dispatch');
     assert.ok(frames.has(id + 1), 'the pending callback was never cancelled and reposted');
   }
-  return { win, document, overlay, video, bar, frames, pump };
+  return { win, document, overlay, bar, frames, pump };
 }
 
-test('one browser callback carries title input, covered film, capped flight and return to title', t => {
-  const { win, document, overlay, video, bar, frames, pump } = browser();
+test('one browser callback carries title input, loading bar, capped flight and return to title', t => {
+  const { win, document, overlay, bar, frames, pump } = browser();
   const previous = globalThis.document;
   globalThis.document = document;
   t.after(() => {
@@ -140,7 +130,6 @@ test('one browser callback carries title input, covered film, capped flight and 
   check('controls', 'lane', 'shell');
   assert.equal(pad.isStopped(), true);
   check('controls', 'lane', 'shell');
-  assert.equal(overlay.dataset.bootVisualState, 'video', 'native playback reported two distinct frames under cover');
   assert.ok(parseFloat(bar.style.transform.slice(7)) > before, 'the same bar advances while the world is covered');
   // LOAD-16: the shell lifts on the session requirement's verdict, never on painted
   // gauges. Publish the session's own requirement and drive it ready (LOAD-16 contract:
@@ -162,7 +151,6 @@ test('one browser callback carries title input, covered film, capped flight and 
   switchMode('flight');
   for (let i = 0; i < 10 && !overlay.classList.contains('hidden'); i++) pump();
   assert.equal(overlay.classList.contains('hidden'), true, 'the shell reached reveal on the single queue');
-  assert.equal(video.paused, true);
   assert.equal(state.render.worldSubmittedFrames, 1);
   const toggle = enabled => {
     state.settings.capture.recordFlightClips = enabled;

@@ -19,10 +19,9 @@ test('no animation clock publishes the verified step synchronously',()=>{
   driver.subscribe(f=>width=f*100);driver.report({id:'authored-visuals',progress:.5},{reset:true});assert.equal(width,50);
 });
 
-test('deferred GPU work stays behind both startup pictures, including the title fade', async () => {
+test('deferred GPU work stays behind the startup picture until the title appears', async () => {
   const overlay = { style: { display: '' }, classList: { contains: () => false } };
-  const cinematic = { hidden: false, style: {}, classList: new Set() };
-  const elements = new Map([['boot-overlay', overlay], ['cinematic-splash', cinematic]]);
+  const elements = new Map([['boot-overlay', overlay]]);
   const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', { value: { getElementById: id => elements.get(id) }, configurable: true });
   let poll, cleared = false, settled = false;
@@ -30,19 +29,11 @@ test('deferred GPU work stays behind both startup pictures, including the title 
   try {
     assert.equal(startupPictureRetired(), false);
     const ready = whenStartupPictureRetired({ host }).then(() => { settled = true; });
-    overlay.style.display = 'none';
     poll();
     await Promise.resolve();
-    assert.equal(settled, false, 'the title film still owns the picture after the loading shell retires');
-    assert.equal(startupPictureRetired(), false);
+    assert.equal(settled, false);
     assert.equal(bootShellPacingActive(), true);
-
-    cinematic.classList.add('is-closing');
-    poll();
-    await Promise.resolve();
-    assert.equal(settled, false, 'the title fade still presents the film');
-
-    elements.delete('cinematic-splash');
+    overlay.style.display = 'none';
     assert.equal(startupPictureRetired(), true);
     assert.equal(bootShellPacingActive(), false);
     poll();

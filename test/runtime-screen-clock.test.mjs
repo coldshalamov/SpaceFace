@@ -8,9 +8,7 @@ import {
   onUiFrame, requestUiFrame, cancelUiFrame, pumpUiFrame, resetUiFrameClockForTests,
   uiFrameClockBusy,
 } from '../src/ui/uiFrameClock.js';
-import { attachIntroSignalRemix } from '../src/ui/introSignalRemix.js';
-import { installIntroSignalRemix } from '../src/ui/introSignalRemixBoot.js';
-import { createTerminalArtwork } from '../src/ui/loadingTerminalArt.js';
+import { createLoadingProgressDriver } from '../src/ui/loadingProgressDriver.js';
 import { mountSwarmTeaching, resetSwarmTeachingSession } from '../src/ui/swarmTeaching.js';
 import { runAsteroidInteriorLab } from '../src/render/asteroidInteriorPreview.js';
 import { attachHoldVerb } from '../src/ui/kit/holdVerb.js';
@@ -93,200 +91,6 @@ test('the UI frame clock hands one shared clamped uiDt to every subscriber and d
   off();
   assert.deepEqual(seen, [['once', 100, 0], ['loop', 100, 0], ['loop', 116, 0.016], ['loop', 516, 0.1]]);
   assert.equal(uiFrameClockBusy(), false);
-});
-
-function remixFixture() {
-  resetUiFrameClockForTests();
-  const observed = [];
-  const parallelStatus = 0x91b1, linkStatus = 0x8b82;
-  let complete = false, canvases = 0;
-  const noop = () => {};
-  const drawing = new Proxy({}, { get: (_, key) => key === 'canvas' ? null : noop });
-  const gl = new Proxy({
-    LINK_STATUS: linkStatus, TEXTURE0: 0, FRAMEBUFFER_COMPLETE: 1,
-    getExtension: (name) => name === 'KHR_parallel_shader_compile'
-      ? { COMPLETION_STATUS_KHR: parallelStatus } : null,
-    createProgram: () => ({}), createShader: () => ({}),
-    getProgramParameter: (_, key) => key === parallelStatus ? complete : true,
-    checkFramebufferStatus: () => 1,
-    drawArrays: () => observed.push('draw'),
-    deleteProgram: () => observed.push('delete-program'),
-  }, { get: (target, key) => target[key] ?? noop });
-  const canvas = { style: {}, setAttribute: noop, addEventListener: noop, removeEventListener: noop,
-    getContext: () => gl, remove: () => observed.push('remove') };
-  const video = { parentNode: { insertBefore: () => observed.push('mount') }, playbackRate: 1,
-    readyState: 4, videoWidth: 1920, videoHeight: 1080, duration: 32, currentTime: 0.1,
-    addEventListener: noop, removeEventListener: noop };
-  const document = { createElement: () => canvases++ === 0 ? canvas : { getContext: () => drawing } };
-  const ctl = attachIntroSignalRemix(video, { document, env: { setTimeout: noop } });
-  return { ctl, canvas, video, observed, finish: () => { complete = true; } };
-}
-
-test('title signal remix advances on the UI frame clock, honours reduced motion and cancels on dismissal', () => {
-  const host = createUiHost();
-  const h = remixFixture();
-  h.finish();
-  h.ctl.resume();
-  assert.equal(uiFrameClockBusy(), true);
-  host.pump(16, 1);
-  assert.equal(h.ctl.inspect().frameCount, 1);
-  assert.equal(h.canvas.style.display, 'block');
-  host.pump(34, 1);
-  assert.ok(h.ctl.inspect().frameCount >= 2, 'frames advance with the host clock');
-  const before = h.ctl.inspect().frameCount;
-  h.ctl.destroy();
-  assert.equal(uiFrameClockBusy(), false);
-  host.pump(16, 4);
-  assert.equal(h.ctl.inspect().frameCount, before, 'no callback runs after destroy');
-
-  // A title swapped for a load before the first callback schedules nothing further.
-  const pending = remixFixture();
-  pending.ctl.resume();
-  pending.ctl.destroy();
-  assert.equal(uiFrameClockBusy(), false);
-  host.pump(16, 2);
-  assert.equal(pending.ctl.inspect().frameCount, 0);
-
-  // Reduced motion never starts the recurring pump.
-  const reduced = remixFixture();
-  reduced.finish();
-  reduced.ctl.preferences({ motion: true });
-  reduced.ctl.resume();
-  host.pump(16, 4);
-  assert.equal(reduced.ctl.inspect().running, false);
-  assert.equal(uiFrameClockBusy(), false);
-  reduced.ctl.destroy();
-});
-
-function bootHost() {
-  resetUiFrameClockForTests();
-  const root = makeElement('div'); root.id = 'boot-overlay';
-  const html = makeElement('html');
-  const video = makeElement('video'); video.id = 'boot-intro-video';
-  video.isConnected = true; video.readyState = 4; video.videoWidth = 1920; video.playbackRate = 1; video.paused = false;
-  video.parentNode = root; video.closest = () => root;
-  const document = makeElement('document');
-  document.body = makeElement('body');
-  document.documentElement = html;
-  document.hidden = false;
-  document.createElement = () => makeElement();
-  document.querySelectorAll = () => (video.isConnected ? [video] : []);
-  video.ownerDocument = document;
-  const env = {
-    MutationObserver: class {
-      constructor(fn) { this.fn = fn; this.active = true; this.target = null; }
-      observe(target) { this.target = target; }
-      disconnect() { this.active = false; }
-    },
-    getComputedStyle: () => ({ display: 'block', visibility: 'visible' }),
-    addEventListener() {}, removeEventListener() {},
-  };
-  const state = { resumes: 0, pauses: 0, destroyed: false };
-  video.__sfSignalRemix = {
-    resume() { state.resumes += 1; }, pause() { state.pauses += 1; },
-    preferences() {}, destroy() { state.destroyed = true; }, inspect() { return { ...state }; },
-  };
-  return { document, env, video, state };
-}
-
-test('title/boot remix boot watches the host frame and cancels deferred init when its screen leaves', () => {
-  const first = bootHost();
-  const ctl = installIntroSignalRemix(first.document, first.env);
-  assert.equal(uiFrameClockBusy(), true, 'deferred init waits on the UI frame clock');
-  // The host leaves before the first callback: nothing may run.
-  first.video.isConnected = false;
-  ctl.destroy();
-  assert.equal(uiFrameClockBusy(), false);
-  pumpUiFrame(16); pumpUiFrame(32);
-  assert.equal(first.state.resumes, 0, 'cancelled init never resumes the remix');
-  assert.equal(first.state.destroyed, false);
-
-  // Mounted on the host it advances, then releases its callback on dismissal.
-  const second = bootHost();
-  const live = installIntroSignalRemix(second.document, second.env);
-  pumpUiFrame(48); pumpUiFrame(96);
-  assert.equal(second.state.resumes, 1, 'deferred init ran on the host frame');
-  live.destroy();
-  assert.equal(uiFrameClockBusy(), false);
-  assert.equal(second.state.destroyed, true);
-  pumpUiFrame(144);
-  assert.equal(second.state.resumes, 1, 'no callbacks after dismissal');
-});
-
-function fake2dCanvas(calls, reduced = false) {
-  const ctx = new Proxy({
-    fillStyle: '', globalAlpha: 1, font: '', textAlign: '', textBaseline: '', imageSmoothingEnabled: false,
-    createPattern: () => ({}),
-    createRadialGradient: () => ({ addColorStop() {} }),
-    createLinearGradient: () => ({ addColorStop() {} }),
-    measureText: () => ({ width: 10 }),
-    clearRect() { calls.total += 1; },
-    fillRect() { calls.total += 1; },
-    drawImage() { calls.total += 1; },
-    fillText() { calls.total += 1; },
-  }, {
-    get: (o, k) => (k in o ? o[k] : () => {}),
-    set: (o, k, v) => { o[k] = v; return true; },
-  });
-  const canvas = {
-    width: 640, height: 380, style: {},
-    getContext: () => ctx,
-    getBoundingClientRect: () => ({ width: 640, height: 380, left: 0, top: 0 }),
-    addEventListener() {}, removeEventListener() {},
-  };
-  canvas._reduced = reduced;
-  return canvas;
-}
-
-function loadingFixture({ reduced = false } = {}) {
-  const calls = { total: 0 };
-  const document = {
-    documentElement: { classList: { contains: (name) => reduced && name === 'sf-reduce-motion' } },
-    createElement: () => fake2dCanvas(calls, reduced),
-    querySelector: () => null,
-  };
-  const canvas = fake2dCanvas(calls, reduced);
-  canvas.parentNode = null;
-  const overlay = { querySelector: () => null, addEventListener() {}, removeEventListener() {} };
-  return { calls, document, canvas, overlay };
-}
-
-test('loading terminal art advances on the UI frame clock under cover and stops on stop/destroy', () => {
-  const host = createUiHost();
-  const f = loadingFixture();
-  const art = createTerminalArtwork({ canvas: f.canvas, overlay: f.overlay, force2D: true, document: f.document });
-  art.start();
-  assert.equal(uiFrameClockBusy(), true);
-  host.pump(16, 1);
-  host.pump(16, 1);
-  const drawn = f.calls.total;
-  assert.ok(drawn > 0, 'the 2D engine painted');
-  host.pump(16, 4);
-  assert.ok(f.calls.total > drawn, 'the film keeps ticking under cover (no runner present)');
-  art.stop();
-  const stoppedAt = f.calls.total;
-  // Telemetry stops with the instance; the engine frame is cancelled too.
-  assert.equal(uiFrameClockBusy(), false);
-  host.pump(16, 4);
-  assert.equal(f.calls.total, stoppedAt, 'zero draw callbacks after stop');
-  art.destroy();
-  assert.equal(uiFrameClockBusy(), false);
-});
-
-test('loading terminal art honours reduced motion and releases its callbacks on destroy', () => {
-  const host = createUiHost();
-  const f = loadingFixture({ reduced: true });
-  const art = createTerminalArtwork({ canvas: f.canvas, overlay: f.overlay, force2D: true, document: f.document });
-  art.start();
-  host.pump(16, 1);
-  const afterFirst = f.calls.total;
-  assert.ok(afterFirst > 0);
-  host.pump(16, 6);
-  assert.equal(f.calls.total, afterFirst, 'reduced motion holds the artwork still');
-  art.destroy();
-  assert.equal(uiFrameClockBusy(), false);
-  host.pump(16, 4);
-  assert.equal(f.calls.total, afterFirst);
 });
 
 function teachingHost() {
@@ -386,11 +190,11 @@ test('asteroid interior preview lab advances on the UI frame clock and stops on 
 
 test('focus and held gestures survive mounted producers on the shared UI frame clock', () => {
   const host = createUiHost();
-  const f = loadingFixture();
-  const art = createTerminalArtwork({ canvas: f.canvas, overlay: f.overlay, force2D: true, document: f.document });
-  art.start();
+  const progress = createLoadingProgressDriver({ requestAnimationFrame() {} });
+  progress.report({ id: 'boot-modules', progress: .1 });
+  progress.start();
   const active = { id: 'focused-control' };
-  // A held verb on the same host clock: focus stays put and the hold completes while the film runs.
+  // A held verb on the same host clock: focus stays put and the hold completes while the bar advances.
   const ring = { style: { props: {}, setProperty(k, v) { this.props[k] = v; } } };
   const button = {
     setAttribute() {}, appendChild() {},
@@ -404,7 +208,7 @@ test('focus and held gestures survive mounted producers on the shared UI frame c
   host.pump(16, 4);
   assert.equal(fired, 1, 'held gesture fires once');
   assert.equal(active.id, 'focused-control', 'producer never steals focus');
-  art.destroy();
+  progress.destroy();
   hold.dispose();
   assert.equal(uiFrameClockBusy(), false);
   host.pump(16, 3);

@@ -65,7 +65,6 @@ const allowedRandomFiles = new Map([
   ['src/render/vfx/weaponImpactVfx.js', 'cosmetic weapon impact and muzzle particle scatter (renderer-local VFX pools)'],
   // Boot media chooses where the ambient loading loop starts; the offset is a poster/video
   // presentation detail outside the simulation.
-  ['src/ui/bootVisualizer.js', 'cosmetic boot media loop start offset (loading presentation only)'],
   // Market intent ids are browser-session uniqueness keys for a player-visible trade click;
   // the authoritative economy action is the explicit intent contents, not this entropy.
   ['src/ui/station/screens/market.js', 'UI-local market intent id entropy; authoritative trade contents stay explicit'],

@@ -43,14 +43,6 @@ const STEPS = [
     consumer: 'The recorded wall-clock closes ledger row D85 as a host datum, not a defect.',
   },
   {
-    id: 'qh3',
-    title: 'Boot media screencast confirm',
-    commands: [
-      { argv: ['node', 'tools/cinematic/boot-media-proof.mjs'], env: ISOLATED_ENV },
-    ],
-    consumer: 'Gap gone on quiet hardware DELETES ledger row D131; gap persists with the same shape reopens the row against media, not the harness.',
-  },
-  {
     id: 'qh4',
     title: 'Native acceptance pair (PERF-04 + PERF-07) — packet-driven, run by hand',
     manual: 'Follow design/program/roadmap/active/PQ-038.md and PQ-041.md (build:bundle -> electron-builder --dir -> paired browser route).',

@@ -1215,32 +1215,12 @@ const BENCH_LOADING_STAGES = [
 
 let benchLoadingPresenter = null;
 
-function ensureBenchLoadingDom() {
-  let overlay = document.getElementById('boot-overlay');
-  if (overlay) return overlay;
-  overlay = document.createElement('div');
-  overlay.id = 'boot-overlay';
-  overlay.setAttribute('role', 'status');
-  overlay.setAttribute('aria-live', 'polite');
-  overlay.setAttribute('aria-busy', 'true');
-  // The boot visualizer creates the native video when the shell has none.
-  overlay.innerHTML = `
-      <canvas id="boot-terminal-canvas" class="boot-canvas"></canvas>
-      <div class="boot-scrim" aria-hidden="true"></div>
-      <header class="boot-meta" aria-hidden="true">
-        <span class="boot-meta__registry">SPACEFACE</span>
-        <span class="boot-meta__clock" data-loading-clock>00:00</span>
-      </header>
-      <span class="sf-mark sf-mark--veil sf-mark--spray" aria-hidden="true"></span>
-      <div class="boot-lockup">
-        <span class="boot-wordmark">SPACEFACE</span>
-        <span class="boot-label" data-loading-label>Getting ready</span>
-        <span class="boot-detail" data-loading-detail></span>
-        <div class="boot-progress-row" aria-hidden="true">
-          <span class="boot-progress"><span data-loading-progress></span></span>
-          <span class="boot-progress-pct" data-loading-pct>0%</span>
-        </div>
-      </div>`;
+async function ensureBenchLoadingDom() {
+  // Parse inertly. The bench never runs the page's entry scripts.
+  const response = await fetch('../index.html');
+  const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+  const overlay = page.getElementById('boot-overlay');
+  document.getElementById('boot-overlay')?.remove();
   document.body.appendChild(overlay);
   return overlay;
 }
@@ -1260,7 +1240,7 @@ async function mountLoadingShot(shot = {}) {
     setRuntimeReconnecting(document, 'graphics', true);
     return;
   }
-  const overlay = ensureBenchLoadingDom();
+  const overlay = await ensureBenchLoadingDom();
   overlay.classList.remove('hidden');
   overlay.style.display = 'flex';
   if (shot.loading === 'interrupted') {
@@ -1276,7 +1256,7 @@ async function mountLoadingShot(shot = {}) {
   const kind = (shot && shot.loading) || 'restore';
   // The presenter follows the game's mode: a launch is 'loading' (the bench state otherwise flies).
   const benchPriorMode = state.mode;
-  state.mode = kind === 'boot' ? 'boot' : 'loading';
+  state.mode = kind === 'opening-screen' ? 'menu' : kind === 'boot' ? 'boot' : 'loading';
   if (kind === 'swarm' || kind === 'failed') bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
   else if (kind === 'adventure') bus.emit('game:new', { name: 'Wren', starter: 'starter_hitch', shipId: 'ship_kestrel', difficulty: 'standard' });
   else if (kind === 'restore') {
@@ -1284,8 +1264,10 @@ async function mountLoadingShot(shot = {}) {
     bus.emit('save:envelopePrepared', { slot: 'quick', data: { player: { activeShipIndex: 0, ownedShips: [{ defId: 'ship_kestrel' }] } } });
   }
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const stages = kind === 'boot' || kind === 'startup-failed'
-    ? [{ id: 'boot-menu', progress: .96, ceiling: .997, label: 'Opening the command deck', detail: 'All systems online' }]
+  const stages = kind === 'opening-screen'
+    ? [{ id: 'opening-screen', progress: .35, label: 'Starting a new game.', reset: true }]
+    : kind === 'boot' || kind === 'startup-failed'
+      ? [{ id: 'boot-modules', progress: .1, ceiling: .14 }]
     : kind === 'restore'
       ? [{ id: 'restoring-save', progress: .17, label: 'Restoring flight state', detail: 'Opening your save', transition: 'continue' }]
       : BENCH_LOADING_STAGES;

@@ -21,14 +21,15 @@ import {
 } from '../src/ui/bootStartupFailure.js';
 
 function fakeOverlay() {
-  const label = { textContent: 'Loading flight systems' };
+  const line = { textContent: '' };
+  const label = { textContent: '' };
   const detail = {
     textContent: '',
     classList: { added: [], add(c) { this.added.push(c); } },
   };
   const attrs = {};
   return {
-    label,
+    label, line,
     detail,
     attrs,
     style: { display: 'none' },
@@ -36,6 +37,7 @@ function fakeOverlay() {
     classList: { removed: [], remove(c) { this.removed.push(c); } },
     setAttribute(name, value) { attrs[name] = value; },
     querySelector(selector) {
+      if (selector === '[data-loading-scene-line]') return line;
       if (selector === '[data-loading-label]') return label;
       if (selector === '[data-loading-detail]') return detail;
       return null;
@@ -66,7 +68,7 @@ test('the first failure in a tab session reloads once on its own', () => {
   assert.equal(storage.getItem(STARTUP_RETRY_KEY), '1000000', 'the retry is remembered');
   assert.equal(overlay.dataset.startupFailure, 'retrying');
   assert.equal(overlay.attrs['aria-busy'], 'true', 'the shell still reads as working while it retries');
-  assert.equal(overlay.label.textContent, 'Restarting the flight systems');
+  assert.match(overlay.line.textContent, /Trying again/);
   assert.equal(timers.length, 1);
   assert.equal(timers[0].ms, STARTUP_RETRY_DELAY_MS);
   assert.equal(reloads, 0, 'the reload waits out its short delay so the message is readable');
@@ -89,10 +91,10 @@ test('a second failure stops, and says what went wrong', () => {
   assert.equal(reloads, 0);
   assert.equal(overlay.dataset.startupFailure, 'failed');
   assert.equal(overlay.attrs['aria-busy'], 'false');
-  assert.equal(overlay.label.textContent, 'Startup could not finish');
-  assert.match(overlay.detail.textContent, /saved games have not been changed/);
-  assert.match(overlay.detail.textContent, /Unexpected token/, 'the failure is named for whoever has to fix it');
-  assert.deepEqual(overlay.detail.classList.added, ['boot-error']);
+  assert.equal(overlay.label.textContent, 'Couldn’t start');
+  assert.match(overlay.detail.textContent, /saves are safe/);
+  assert.match(overlay.dataset.startupError, /Unexpected token/, 'the failure is named for whoever has to fix it');
+  assert.doesNotMatch(overlay.detail.textContent, /Unexpected token/);
 });
 
 test('a slow persistent failure never renews its own retry, however late or odd the clock', () => {
@@ -223,16 +225,16 @@ test('the probe skips files it cannot fetch and stops when the clock is spent', 
   assert.ok(fetches < 4, `budget stopped the scan after ${fetches} fetch(es)`);
 });
 
-test('the annotated dead end puts the broken file on screen', () => {
+test('the annotated dead end keeps the broken file in diagnostics', () => {
   const overlay = fakeOverlay();
-  overlay.detail.textContent = 'Reload to try again. Your saved games have not been changed. (Unexpected token)';
+  overlay.detail.textContent = 'Your saves are safe.';
   assert.equal(annotateStartupFailure({
     overlay,
     culprits: [{ href: './src/render/vfx.js', message: "Unexpected token '...'" }],
     summary: "Unexpected token '...'",
   }), true);
-  assert.match(overlay.detail.textContent, /src\/render\/vfx\.js/);
-  assert.match(overlay.detail.textContent, /saved games have not been changed/);
+  assert.match(overlay.dataset.startupError, /src\/render\/vfx\.js/);
+  assert.match(overlay.detail.textContent, /saves are safe/);
   // No culprits, no annotation — the plain message stands.
   assert.equal(annotateStartupFailure({ overlay, culprits: [], summary: 'x' }), false);
   assert.doesNotMatch(overlay.detail.textContent, /\+1 more/);
@@ -258,15 +260,16 @@ test('the on-screen reason is one short, whitespace-collapsed line', () => {
 
 test('the dead end carries one Reload button that reloads', () => {
   const overlay = fakeOverlay();
-  const made = [];
-  overlay.ownerDocument = { createElement: (tag) => ({ tag, on: {}, addEventListener(e, fn) { this.on[e] = fn; }, focus() {} }) };
-  overlay.detail.parentNode = { appendChild(node) { made.push(node); } };
+  const button = { hidden: true, focus() { this.focused = true; } };
+  const find = overlay.querySelector;
+  overlay.querySelector = selector => selector === '.boot-reload' ? button : find(selector);
   let reloads = 0;
   const outcome = presentStartupFailure({
     overlay, error: new Error('x'), storage: fakeStorage({ [STARTUP_RETRY_KEY]: '1' }), reload: () => { reloads += 1; },
   });
   assert.equal(outcome, 'failed');
-  assert.deepEqual(made.map(b => [b.tag, b.textContent]), [['button', 'Reload']]);
-  made[0].on.click();
+  assert.equal(button.hidden, false);
+  assert.equal(button.focused, true);
+  button.onclick();
   assert.equal(reloads, 1);
 });

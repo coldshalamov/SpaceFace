@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { BOOT_ENTRY, TITLE_CHUNK, INTRO_REMIX, bootEntryHarness } from './helpers/bootEntryHarness.mjs';
+import { BOOT_ENTRY, TITLE_CHUNK, bootEntryHarness } from './helpers/bootEntryHarness.mjs';
 
 const ROOT = new URL('../', import.meta.url);
 const MAIN_URL = new URL('src/main.js', ROOT);
@@ -23,7 +23,7 @@ test('the page waits for the title chunk only: no game graph and no registry gra
   const at = (event) => entry.events.indexOf(event);
   assert.ok(at(`import:${TITLE_CHUNK}`) < at('yield'), 'the title chunk is requested before the entry yields to paint');
   await running;
-  assert.deepEqual(entry.imports, [TITLE_CHUNK, INTRO_REMIX], 'the title optics are the only other import');
+  assert.deepEqual(entry.imports, [TITLE_CHUNK], 'no extra imports after mounting the title');
   assert.ok(entry.events.includes('title-mounted'));
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(entry.events.includes('game-graph-loaded'), 'the retry guard clears once the game has booted under the title');
