@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"director-1222-seen-by-playing","scope":"foundation","direction":"What a new player trips over in the first ten minutes of either door.","parts":["PLAY-FIRST-DOCK-HAS-WORK","PLAY-FIRST-ROPE-CANNOT-MISS","PLAY-ADVENTURE-ONE-ASK","PLAY-DOCK-FINISHES","FX-RUN-OVER-FITS","FX-LOADING-KEEPS-THE-PICTURE","FX-NO-BLACK-SMEAR","PLAY-NOTHING-INVISIBLE-STOPS-YOU","FX-HELIOS-FIRST-BODIES","SIM-NO-SAFE-PARKING","PLAY-MENU-SNAGS","FX-CHART-IS-A-MAP"]},
     {"id":"director-1222-the-fight-looks-like-the-door","scope":"foundation","direction":"What you see in the fight is as good as what the door promises.","parts":["FX-FOUNDRY-NIGHT-SHIFT","FX-ROPE-ONE-TAUT-LINE"]},
     {"id":"director-1222-seven-ships","scope":"foundation","direction":"Seven ships that move like nobody else, each a different way to earn the throw.","parts":["FX-MULE-RIGHT-OF-WAY","PLAY-SAUCER-TEST-FLIGHT","PLAY-SAUCER-CHASE-AXES","PLAY-SHIP-DEMO-AT-DOOR","PLAY-TRY-ANOTHER-SHIP","FX-STERN-SECOND-FACE"]},
     {"id":"first-swing-and-flight","scope":"foundation","direction":"Get a repeatable physical result in Foundry and carry the same skill through the first Helios shift. Leave authored destinations to the world PR.","parts":["SIM-DART-MASS","SIM-HAUL-RETENTION","PLAY-INDEPENDENT-AIM","FX-ALIEN-SIGHT","SIM-ADVENTURE-HEIGHT","SIM-PLOW-CLEARS-A-LANE"]},
@@ -95768,6 +95769,435 @@
         "Target picture and numbers: .devshots/fleet/dir-1222/foundry-look/ (14-A-night-shift.png, BUILD.md). The picture also lives in design/bible/pictures."
       ],
       "outcome": "Slack, the Rope hangs in one lazy arc. Loaded, it snaps straight and thin, a nick of light runs to the catch, and it turns red and frays as you overload it."
+    },
+    {
+      "id": "PLAY-FIRST-DOCK-HAS-WORK",
+      "board": "ui",
+      "title": "The first dock has work",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 2,
+      "seat": "opus",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/station/screens/contracts.js",
+        "src/systems/missionBoardOps.js"
+      ],
+      "tests": [
+        "test/tier2-why.test.mjs",
+        "test/inherit-cash.test.mjs",
+        "test/starter-workday.test.mjs",
+        "test/tender-haul-fork.test.mjs"
+      ],
+      "player": "Dock early and the board shows your one job, big, with a button that takes you to it. Nobody tells you to try another station.",
+      "design": "The opening gate (missionBoardOps.js:87-131) empties the board and contracts.js:1092 then says try busier stations. Lead with the 47-A job as the one row, track and undock from it; let the Cut iron ticket post on a gated board; fix the bar contacts line for the same state.",
+      "check": "A test that docks before roping the rock.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-FIRST-DOCK-HAS-WORK"
+      ],
+      "leadNotes": [
+        "Seen by playing the real build on 22 December 2026. Pictures: .devshots/fleet/dir-1222/play/."
+      ],
+      "outcome": "Dock early and the board shows your one job, big, with a button that takes you to it. Nobody tells you to try another station."
+    },
+    {
+      "id": "PLAY-FIRST-ROPE-CANNOT-MISS",
+      "board": "design",
+      "title": "The first Rope finds its rock",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 2,
+      "seat": "opus",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/systems/onboarding.js"
+      ],
+      "tests": [
+        "test/night-x57.test.mjs",
+        "test/b0-one-verb.test.mjs"
+      ],
+      "player": "Your first F takes the marked rock, not a passing hauler, and the goal never ends up a kilometre away.",
+      "design": "While the rope beat is live F prefers the marked rock when it is in reach; the key sits on the rock; it starts larger and nearer the nose; past about 250 away the goal moves to a rock near the pilot; roping any other body also completes the beat.",
+      "check": "Drive the live onboarding with a hauler nearer than the rock, and with a pilot who flies off.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-FIRST-ROPE-CANNOT-MISS"
+      ],
+      "leadNotes": [
+        "Seen by playing the real build on 22 December 2026. Pictures: .devshots/fleet/dir-1222/play/."
+      ],
+      "outcome": "Your first F takes the marked rock, not a passing hauler, and the goal never ends up a kilometre away."
+    },
+    {
+      "id": "PLAY-ADVENTURE-ONE-ASK",
+      "board": "ui",
+      "title": "One ask at a time",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 3,
+      "seat": "opus",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/systems/onboarding.js",
+        "src/ui/hud.js"
+      ],
+      "tests": [
+        "test/night-x57.test.mjs",
+        "test/b0-one-verb.test.mjs",
+        "test/hud-g-lag.test.mjs",
+        "test/check-arch.test.mjs"
+      ],
+      "player": "Until your first job is handed in nobody offers a wager, a receipt or a countdown over the lesson.",
+      "design": "Hold encounter offers, authority receipts and the top button row until the first turn-in. One line at a time in the top strip. The Morrowlight card says Rope, not Massline.",
+      "check": "Bench stills of the first two minutes.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-ADVENTURE-ONE-ASK"
+      ],
+      "leadNotes": [
+        "Seen by playing the real build on 22 December 2026. Pictures: .devshots/fleet/dir-1222/play/."
+      ],
+      "outcome": "Until your first job is handed in nobody offers a wager, a receipt or a countdown over the lesson."
+    },
+    {
+      "id": "PLAY-DOCK-FINISHES",
+      "board": "ui",
+      "title": "Fly to berth docks the ship",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 3,
+      "seat": "opus",
+      "budgetMin": 30,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/flightHelm.js"
+      ],
+      "tests": [
+        "test/hud-flight-helm.test.mjs",
+        "test/hud-cluster-bind.test.mjs"
+      ],
+      "player": "Press Fly to berth once and you are docked.",
+      "design": "Today it stops 16 m out and still says approaching; a second press is needed. Complete the docking on arrival.",
+      "check": "Test through the live autopilot to the docked state.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-DOCK-FINISHES"
+      ],
+      "leadNotes": [
+        "Seen by playing the real build on 22 December 2026. Pictures: .devshots/fleet/dir-1222/play/."
+      ],
+      "outcome": "Press Fly to berth once and you are docked."
+    },
+    {
+      "id": "FX-RUN-OVER-FITS",
+      "board": "ui",
+      "title": "Run Over fits the glass",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 2,
+      "seat": "astra",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/orrery/crucibleResultsLayouts.js",
+        "src/ui/swarmCabinet.js"
+      ],
+      "tests": [
+        "test/crucible-results.test.mjs",
+        "test/inf-shift-crucible.test.mjs",
+        "test/title-attract.test.mjs"
+      ],
+      "player": "RUN OVER is the first thing you read, whole, and Again is always under your thumb.",
+      "design": "The plate scrolls inside its own box and opens part way down. Fit 720p and 900p without scrolling, title pinned at the top, Again at the bottom, initials and local board on one line. One kill count everywhere. No word authored, no bare dash, next-round tip under its own heading.",
+      "check": "Stills at 1280x720, 1600x900 and phone with two saved local scores.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-RUN-OVER-FITS"
+      ],
+      "leadNotes": [
+        "Seen by playing the real build on 22 December 2026. Pictures: .devshots/fleet/dir-1222/play/."
+      ],
+      "outcome": "RUN OVER is the first thing you read, whole, and Again is always under your thumb."
+    },
+    {
+      "id": "FX-LOADING-KEEPS-THE-PICTURE",
+      "board": "ui",
+      "title": "Loading keeps the picture",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 2,
+      "seat": "astra",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/screens/crucible.js"
+      ],
+      "tests": [
+        "test/swarm-win.test.mjs",
+        "test/arcade-retire.test.mjs"
+      ],
+      "player": "You press Launch and move into the painted hall while it loads: three keys, one line from Kiln.",
+      "design": "The dim wireframe and twelve lines of controls go. Keep the door painting on the glass and move slowly into it until the first real frame takes over. Covers FX-LOADING-THREE-KEYS.",
+      "check": "Stills at the start, middle and handover.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-LOADING-KEEPS-THE-PICTURE"
+      ],
+      "leadNotes": [
+        "Seen by playing the real build on 22 December 2026. Pictures: .devshots/fleet/dir-1222/play/."
+      ],
+      "outcome": "You press Launch and move into the painted hall while it loads: three keys, one line from Kiln."
+    },
+    {
+      "id": "FX-NO-BLACK-SMEAR",
+      "board": "ui",
+      "title": "No black smear over the fight",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 2,
+      "seat": "sonnet",
+      "budgetMin": 40,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/views/hudStyles.js",
+        "src/ui/orrery/visorHudSkin.js"
+      ],
+      "tests": [
+        "test/hud-calm-dim.test.mjs",
+        "test/hud-timestop.test.mjs",
+        "test/hud-size.test.mjs",
+        "test/demo-hud-3.test.mjs"
+      ],
+      "player": "The lower left of the glass is clear. Only the words and bars have a tight dark edge.",
+      "design": "A dark gradient of about 600 by 350 px covers the fight in every flight frame. Find the layer that paints it and remove it.",
+      "check": "Flight stills over the bright Foundry deck and over Helios.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-NO-BLACK-SMEAR"
+      ],
+      "leadNotes": [
+        "Seen by playing the real build on 22 December 2026. Pictures: .devshots/fleet/dir-1222/play/."
+      ],
+      "outcome": "The lower left of the glass is clear. Only the words and bars have a tight dark edge."
+    },
+    {
+      "id": "PLAY-NOTHING-INVISIBLE-STOPS-YOU",
+      "board": "engine",
+      "title": "Nothing unseen stops your ship",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 5,
+      "seat": "opus",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/cameraOccluders.js"
+      ],
+      "tests": [
+        "test/picture-turn.test.mjs",
+        "test/camera-occluders.test.mjs"
+      ],
+      "player": "If something solid is against your hull you can see it, from above too.",
+      "design": "A Helios derelict stood above the overhead lens or was slid out of sight, and the ship sat at full engine against nothing. Find which. Keep a cutaway footprint for a hidden solid within a ship length and hold the closest zoom above the tallest nearby solid.",
+      "check": "Overhead still at Helios (823,467) with the derelict at the nose.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-NOTHING-INVISIBLE-STOPS-YOU"
+      ],
+      "leadNotes": [
+        "Seen by playing the real build on 22 December 2026. Pictures: .devshots/fleet/dir-1222/play/."
+      ],
+      "outcome": "If something solid is against your hull you can see it, from above too."
+    },
+    {
+      "id": "FX-HELIOS-FIRST-BODIES",
+      "board": "art",
+      "title": "Helios holds up from behind",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 6,
+      "seat": "astra",
+      "budgetMin": 180,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "tools/blender/forge/ships/place_dead_hulk.py",
+        "tools/blender/forge/ships/place_transfer_arm.py"
+      ],
+      "tests": [],
+      "player": "The wreck, the crane, the gun platform and the tower near Helios look like real machines when you fly past them in the behind view, and the planet looks far away.",
+      "design": "From the chase camera these are flat facets with a stone-block pattern. Take the four bodies within 1.5 km of Helios through the Forge kit. The gas giant sits among the rocks: push it far behind and make it huge.",
+      "check": "Chase stills of all four, before and after.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-HELIOS-FIRST-BODIES"
+      ],
+      "leadNotes": [
+        "Seen by playing the real build on 22 December 2026. Pictures: .devshots/fleet/dir-1222/play/."
+      ],
+      "outcome": "The wreck, the crane, the gun platform and the tower near Helios look like real machines when you fly past them in the behind view, and the planet looks far away."
+    },
+    {
+      "id": "SIM-NO-SAFE-PARKING",
+      "board": "engine",
+      "title": "No free parking in round one",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 4,
+      "seat": "opus",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/systems/aiPorts.js"
+      ],
+      "tests": [
+        "test/ilex-ark.test.mjs",
+        "test/r2-rw-02.test.mjs"
+      ],
+      "player": "Park anywhere and the Wasps come and get you.",
+      "design": "Six Wasps circled a parked ship near (-2324,-2265) for 36 s without a hit, yet tore it apart elsewhere. Log why each declines or misses there and make them move for a line.",
+      "check": "A parked pilot takes hits at five spots in the hall.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-NO-SAFE-PARKING"
+      ],
+      "leadNotes": [
+        "Seen by playing the real build on 22 December 2026. Pictures: .devshots/fleet/dir-1222/play/."
+      ],
+      "outcome": "Park anywhere and the Wasps come and get you."
+    },
+    {
+      "id": "PLAY-MENU-SNAGS",
+      "board": "ui",
+      "title": "Four first-visit snags",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 8,
+      "seat": "sonnet",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/screens/mainMenu.js"
+      ],
+      "tests": [
+        "test/title-attract.test.mjs",
+        "test/boot-chunk-split.test.mjs"
+      ],
+      "player": "No save means no confirm box, conversation keys do not fight the tabs, one tab is lit, and undocking asks once.",
+      "design": "mainMenu.js:960 shows a confirm to a pilot with no save. On People key 1 answers the talk instead of opening Jobs. Jobs stays outlined while Shipyard is lit. Ship ratings differ between New Game and the shipyard. Undocking confirms twice.",
+      "check": "Focused tests plus station stills.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-MENU-SNAGS"
+      ],
+      "leadNotes": [
+        "Seen by playing the real build on 22 December 2026. Pictures: .devshots/fleet/dir-1222/play/."
+      ],
+      "outcome": "No save means no confirm box, conversation keys do not fight the tabs, one tab is lit, and undocking asks once."
+    },
+    {
+      "id": "FX-CHART-IS-A-MAP",
+      "board": "ui",
+      "title": "The chart is a map first",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 9,
+      "seat": "astra",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/chart/chartScreen.js"
+      ],
+      "tests": [
+        "test/w-521-549.test.mjs",
+        "test/map-camera.test.mjs"
+      ],
+      "player": "Open the chart and you see where you are and where you are going, not four panels.",
+      "design": "One symbol key behind a button, the goal once, no route button until there is a route, the freed width to the map.",
+      "check": "Stills at 1280x720 and phone.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-CHART-IS-A-MAP"
+      ],
+      "leadNotes": [
+        "Seen by playing the real build on 22 December 2026. Pictures: .devshots/fleet/dir-1222/play/."
+      ],
+      "outcome": "Open the chart and you see where you are and where you are going, not four panels."
     }
   ]
 }
