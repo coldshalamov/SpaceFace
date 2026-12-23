@@ -38,6 +38,12 @@ import {
   createCameraFramingState,
   hudSafeLeadScale,
   noteThrowImpact,
+  noteHaulAboard,
+  noteHaulBurst,
+  noteHaulCaught,
+  noteHaulDropped,
+  noteHaulLaunched,
+  noteHaulShed,
   noteThrowRelease,
   resetCameraFramingState,
   reprojectCameraFramingState,
@@ -725,7 +731,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // The zoom-chosen view belongs to one flight. A new game or a load opens on the saved view
     // (state.meta keeps its identity on the mirrored presentation lane, so syncDoorZoom cannot see it).
     for (const event of ['game:started', 'save:loaded']) {
-      eventBus.on(event, () => { c.zoomView = null; _viewPush = 0; });
+      eventBus.on(event, () => { c.zoomView = null; _viewPush = 0; noteHaulAboard(_framing, 0, 0); });
     }
     eventBus.on('run:started', (payload) => {
       if (payload?.swarmResumed) foundryOpening.dismiss({ retireToken: payload.runToken });
@@ -744,6 +750,14 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     eventBus.on('combat:damage', (payload) => {
       noteThrowImpact(_framing, payload);
     }, { presentation: true });
+    // The haul (src/systems/haul.js): from three aboard the view shows the whole lap, and once it is
+    // let go the same throw tail follows the lump until it has burst.
+    eventBus.on('haul:grew', (payload) => noteHaulAboard(_framing, payload.count, payload.lumpRadius));
+    eventBus.on('haul:shed', (payload) => noteHaulShed(_framing, payload));
+    eventBus.on('haul:launched', (payload) => noteHaulLaunched(_framing, payload));
+    eventBus.on('haul:burst', (payload) => noteHaulBurst(_framing, payload));
+    eventBus.on('haul:caught', (payload) => noteHaulCaught(_framing, payload));
+    eventBus.on('haul:dropped', (payload) => noteHaulDropped(_framing, payload));
   }
 
   return {

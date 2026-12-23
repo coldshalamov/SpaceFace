@@ -626,7 +626,7 @@ export const CHASE_ZOOM_CLOSE = DEFAULT_ZOOM * CHASE_CLOSE_SCALE;
 // for 200 and a pack asks for no more than that; a ship or rock on the Rope asks for up to 240.
 // The chase camera installs the rest distance when the door changes; the sim lane's derived view
 // reads the same numbers through the same functions, so the two can never disagree. `open` is the
-// ceiling for a flying haul and a boss shot.
+// ceiling for a haul, on the Rope from three aboard and in the air, and for a boss shot.
 export const SWARM_ZOOM = Object.freeze({
   rest: 160, near: 200, nearRangeWU: 260, nearLeaveWU: 300, rope: 240, open: 300,
 });
