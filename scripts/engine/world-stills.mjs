@@ -399,7 +399,9 @@ async function runAll(wanted, flags = {}) {
         // A scene that never finished loading inside the cap (machine busy) is not a picture to judge; try once more.
         if (got.some((g) => g.settle?.settled === false)) {
           if (attempt < 2) { console.log(`  retry ${stills[0].id}: scene still loading at the cap`); continue; }
-          results.push({ still: stills[0], error: 'scene still loading at the cap' });
+          // Keep the picture beside the good ones, and say what was still on its way.
+          for (const g of got) if (g.png) writeFileSync(join(WORK, g.still.id + '.loading.png'), g.png);
+          results.push({ still: stills[0], error: `scene still loading at the cap (${got.map((g) => g.settle?.scene?.waiting || g.settle?.scene?.text).join('; ')}); saved as .loading.png` });
           break;
         }
         results.push(...got); break;

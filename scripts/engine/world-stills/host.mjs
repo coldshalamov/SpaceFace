@@ -186,6 +186,17 @@ function followShift() {
     }
     if (!best && toy) throw new Error('No live room piece named ' + toy);
     if (!best) return;
+    if (window.__wsFlags.arrival) {
+      // The Helios arrival look (src/runtime/adventureArrival.js): 390 back, station at 0.35 of the width.
+      const back = new THREE.Vector3();
+      r.camera.getWorldDirection(back);
+      const side = 0.3 * 390 * Math.tan(THREE.MathUtils.degToRad(r.camera.getEffectiveFOV()) / 2) * r.camera.aspect;
+      const seat = vfx._toLocalXZ(best.pos.x, best.pos.z, {});
+      r.camera.position.set(seat.x, 0, seat.z - 38).addScaledVector(back, -390)
+        .addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(r.camera.quaternion), side);
+      r.camera.updateMatrixWorld(true);
+      return;
+    }
     r.camera.position.x += best.pos.x - pl.pos.x;
     r.camera.position.z += best.pos.z - pl.pos.z;
     r.camera.updateMatrixWorld(true);
@@ -641,7 +652,7 @@ export const api = {
   },
 
   /** Pump presentation frames on the stepped clock until the picture stops changing, then take N fixed frames. */
-  async settle({ fixedFrames = 3, quietMs = 6000, capMs = 150000, drain = false } = {}) {
+  async settle({ fixedFrames = 3, quietMs = 6000, capMs = 60000, drain = false } = {}) {
     clock.on = false; // load on the real clock, exactly as the game does; the stepped clock takes over for the photographed frames
     const r = S.rt.state.render;
     S.journal.requestRebuild('world-stills');
@@ -651,14 +662,14 @@ export const api = {
     // What is in the scene, what is built, what the upgrade queue still owes. Network arrival is real time, so the
     // wait is on these signals, never on a frame count.
     const sig = () => {
-      let objects = 0, meshes = 0, tris = 0, authored = 0, viewPending = 0;
+      let objects = 0, meshes = 0, tris = 0, authored = 0, viewPending = 0, waiting = '';
       const cam = r.camera; cam.updateMatrixWorld(); frustumM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); frustum.setFromProjectionMatrix(frustumM);
       r.scene.traverse((o) => {
         objects++;
         const st = o.userData && o.userData.authoredAssetState;
         if (st === 'authored') authored++;
         // A body in view whose authored model is still on its way is a stand-in photographed too early.
-        else if (st && PENDING_STATES.has(st)) { box.setFromObject(o); if (!box.isEmpty() && frustum.intersectsBox(box)) viewPending++; }
+        else if (st && PENDING_STATES.has(st)) { box.setFromObject(o); if (!box.isEmpty() && frustum.intersectsBox(box)) { viewPending++; waiting = `${o.name || o.type} ${st}`; } }
         if (o.isMesh && o.visible && o.geometry) {
           meshes++;
           const g = o.geometry;
@@ -668,7 +679,7 @@ export const api = {
       });
       const q = describeAuthoredUpgradeQueue(r.scene);
       const i = r.renderer.info;
-      return { viewPending, text: [objects, viewPending, meshes, tris, authored, q.pending, q.inFlight, q.compiling, i.programs?.length, i.memory.geometries, i.memory.textures].join(','),
+      return { viewPending, waiting, text: [objects, viewPending, meshes, tris, authored, q.pending, q.inFlight, q.compiling, i.programs?.length, i.memory.geometries, i.memory.textures].join(','),
         owed: (q.pending | 0) + (q.inFlight | 0) + (q.compiling | 0), meshes, tris, authored, objects };
     };
     // The live set's ready promise includes the shipped light bake, deck and hazard paint.
@@ -704,7 +715,7 @@ export const api = {
     framePilot(S.rt.state);
     settleStillFlight(S.rt.state, S.enteredAtS, present);
     for (let k = 0; k < fixedFrames; k++) present();
-    S.final = { text: last, meshes: s.meshes, tris: s.tris, authored: s.authored };
+    S.final = { text: last, waiting: s.waiting, meshes: s.meshes, tris: s.tris, authored: s.authored };
     return { settled, hall: room ? roomReady : null, frames, ms: Math.round(clock.real() - t0), scene: S.final };
   },
 
