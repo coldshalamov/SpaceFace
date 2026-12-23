@@ -9,6 +9,10 @@ export function bindSound(b) {
   bus = b;
   return () => { if (bus === b) bus = null; };
 }
+/** A picture that makes its own noise (the Swarm door's trick loop). The picture is its caption. */
+export function pictureSound(id, gain, rate = 1) {
+  bus?.emit('audio:cue', { id, gain, rate, captionOwned: true });
+}
 export function cue(name) {
   const id = CUE_ID[name]; if (!id) throw new Error(`kit.cue: unknown cue ${name}`);
   bus?.emit('audio:cue', { id, gain: name === 'move' ? 0.25 : 0.6 });
