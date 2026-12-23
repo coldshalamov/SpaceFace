@@ -100,6 +100,10 @@ export const HAUL = Object.freeze({
   // From this many ships the burst holds the world for a breath (src/systems/heroBeat.js).
   beatFrom: 3,
 
+  // A dock buys the dead ships on the Rope by what they weighed alive, up to a cap for a very big one, and
+  // pays a Wanted pilot this share of it.
+  home: Object.freeze({ crPerMass: 12, massCap: 200, wantedShare: 0.6 }),
+
   // What the room calls a haul the moment it reaches this many wrecks. Swarm only.
   words: Object.freeze([
     Object.freeze([3, 'LITTERING']), Object.freeze([5, 'LARCENY']),
@@ -153,6 +157,22 @@ export function haulWordFor(count) {
   let earned = '';
   for (const [step, word] of HAUL.words) if (count >= step) earned = word;
   return earned;
+}
+
+/** What a dock pays for ships that weighed `masses` alive. Pure. */
+export function haulSale(masses, wanted) {
+  const { crPerMass, massCap, wantedShare } = HAUL.home;
+  let mass = 0;
+  for (const m of masses) mass += Math.min(m, massCap);
+  return { count: masses.length, mass, credits: Math.round(mass * crPerMass * (wanted ? wantedShare : 1)) };
+}
+
+/** What the dock says about them. The number is on the receipt. Pure. */
+export function haulSaleLine({ count, wanted }) {
+  if (wanted) return 'No names. Sixty on the hundred.';
+  if (count === 1) return "One hull. It'll melt.";
+  if (count <= 3) return `${count} hulls on one Rope. Fine.`;
+  return `${count} hulls. ${count <= 7 ? 'Mind my floodlight.' : 'Get the big crane.'}`;
 }
 
 /** True when a haul this far from the pilot has reached the edge of the picture. Pure. */

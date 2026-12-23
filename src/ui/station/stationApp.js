@@ -1239,13 +1239,13 @@ export function createStationApp(rootEl, ctx, opts = {}) {
 
   function clearReceiptStroke() { stopMechanical(receiptStroke); }
 
-  // One stroke from the traded row to the count that changed. Drawn only from a settled receipt,
+  // One stroke from the traded row to the hold count that changed, or to its price when none is left. Drawn only from a settled receipt,
   // after the new numbers are already printed, and it never takes a press.
   function drawReceiptStroke(commodityId) {
     clearReceiptStroke();
     if (!shown || activeId !== 'market' || commodityId == null) return;
     const row = [...bodyEl.querySelectorAll('.sx-mkt-row')].find((node) => node.dataset.cmdty === String(commodityId));
-    const count = row && [...row.querySelectorAll('.sx-mkt-row__held, .sx-mkt-row__stock')]
+    const count = row && [...row.querySelectorAll('.sx-mkt-row__held, .sx-mkt-row__sell')]
       .map((cell) => cell.getBoundingClientRect()).find((box) => box.width > 0);
     if (!count) return;
     const from = row.getBoundingClientRect();
@@ -1477,6 +1477,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       choiceDock: !kiteOpen && payload.onboardingChoice === true,
     });
   });
+  subscribe('haul:sold', ({ count, credits, wanted }) => showReceipt(wanted ? 'Sold, no names' : 'Sold',
+    count === 1 ? 'Dead ship' : `${count} dead ships`, `+${fmtCr(credits)} cr`));
   subscribe('credits:changed', (p = {}) => {
     const reason = String(p.reason || '');
     if (!reason.startsWith('service:')) return;

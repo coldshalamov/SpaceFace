@@ -130,6 +130,8 @@ function attached(state, bodyId) {
 
 function haulable(body) {
   const d = body.data;
+  // A ship on the pilot's haul, held or thrown, is still his.
+  if (body._haul) return false;
   if (body.type === 'asteroid') return d?.isChunk;
   // Authored site hosts and the player's recovery hull aren't ordinary battle dead.
   return body.type === 'wreck' && d?.persistenceOwner === 'aftermathWrecks'

@@ -1,5 +1,5 @@
 // The haul: dead ships stick to the body on the pilot's Rope, and letting go throws the lot. Swarm and
-// Adventure share all of it. Adventure says none of the words, and docking puts the haul down.
+// Adventure share all of it. Adventure says none of the words, and there docking sells the dead ships.
 //
 // It is ONE physical body, with no springs and no joints between its parts. The core (whatever the
 // Rope holds) keeps its native body and gains one round collider for each wreck aboard. A wreck
@@ -21,7 +21,7 @@
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
 import {
-  canBeHauled, clearHaulStamp, haulCarriedBy, haulMaySeat, haulObstacle, haulStrengthNow, haulVelocityAsked,
+  canBeHauled, clearHaulStamp, haulCarriedBy, haulForSale, haulMaySeat, haulObstacle, haulStrengthNow, haulVelocityAsked,
   haulVelocityBefore, noteHaulLeft, ownBody, readHaulHit, readHaulStamp, shareHaulScrap, stampHaulWreck, weighHaul,
 } from '../combat/haulState.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
@@ -32,15 +32,18 @@ import { consumePhysicsCommand, ensurePhysicsBodySpec, queuePhysicsImpulse } fro
 import { isSwarmRun } from '../core/runState.js';
 import { COLLISION_PROXY_SCHEMA_VERSION } from '../data/collisionProxyManifests.js';
 import {
-  HAUL, haulBurstAim, haulCap, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulMeets, haulOffGlass, haulSeat,
-  haulTouches, haulWordAt, haulWordFor,
+  HAUL, haulBurstAim, haulCap, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulMeets, haulOffGlass, haulSale,
+  haulSaleLine, haulSeat, haulTouches, haulWordAt, haulWordFor,
 } from '../data/haul.js';
+import { MODULES } from '../data/modules.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
+import { isPlayerWanted } from './heat.js';
 import { isLagrangeRide } from './lagrangeCrucible.js';
 import { closingSpeedFromImpact } from './hullFracture.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
+import { stationShopOffer } from './ships.js';
 
 const PUBLISHED = Object.freeze({ physicsPublication: true });
 // What comes off a haul gets a body of its own on the next step. It starts at the ships' height and flies
@@ -52,6 +55,9 @@ const REACH = { gap: 0, closing: 0, dt: 0, climbRange: 0 };
 const FOES = [];
 
 const lifeOf = entity => entity.occupantGeneration ?? null;
+
+// The first thing worth buying with what a haul pays, and where it is on the rack.
+const FIRST_BUY = MODULES.find(def => def.id === 'mod_veil_step');
 
 /**
  * Nothing carries anything. `coreMass`, `coreBody` and `coreDespawnLeft` are what the carrier had before.
@@ -145,7 +151,11 @@ export const haul = {
     on('haul:swallowed', p => this._onSwallowed(p));
     // A save is loaded over the living game: let go of the old bodies before the new ones take their ids.
     for (const name of ['run:ended', 'sector:enter', 'dock:docked', 'save:restoring']) {
-      on(name, () => { this._endBoth(); this._lost.length = 0; });
+      on(name, p => {
+        if (name === 'dock:docked') this._sellAtDock(p);
+        this._endBoth();
+        this._lost.length = 0;
+      });
     }
     for (const name of ['run:started', 'game:new']) on(name, () => this.newGame());
   },
@@ -788,6 +798,67 @@ export const haul = {
       worth += 2 - aim.t / far;
     }
     return { aims, worth };
+  },
+
+  // ---- the sale -------------------------------------------------------------
+
+  /** The dead ships on the Rope that a dock would buy now, or null. */
+  _forSale() {
+    if (isSwarmRun(this.state.run)) return null;
+    const wrecks = this.ctx.registry?.get('aftermathWrecks');
+    const sale = haulForSale(this.state, body => wrecks?._markerById?.(body.data?.markerId || body.data?.provenance?.markerId) || null);
+    return sale && sale.ships.length > 0 ? sale : null;
+  },
+
+  /** Has the pilot brought something to sell? This hears dock:docked last, so whoever hears it before asks. */
+  willSell() {
+    return this._forSale() !== null;
+  },
+
+  /** The dock buys every dead ship on the Rope. The world does not step while he is docked, so it all happens here. */
+  _sellAtDock(p) {
+    const { state, ctx } = this;
+    const stationId = p && p.stationId, sale = stationId ? this._forSale() : null;
+    if (!sale) return;
+    const { line, sellsCore, ships } = sale, wanted = isPlayerWanted(state);
+    const { count, mass, credits } = haulSale(ships.map(ship => ship.mass), wanted);
+    // Out of the haul first, or whoever hears that the Rope let go would put them down again.
+    const sold = new Set(ships.map(ship => ship.entity.id));
+    state.haul.ships = state.haul.ships.filter(ship => !sold.has(ship.id));
+    this._letGo();
+    if (sellsCore) getCombatKernel(ctx).attachments.cut(line.id, state.playerId, 'haul_sold');
+    for (const { entity, markerId } of ships) {
+      // Its marker goes with it, or the same wreck is back on the next visit.
+      if (markerId) {
+        this.bus.emit('salvage:completed', {
+          wreckId: entity.id, markerId, loot: {}, pos: { x: entity.pos.x, z: entity.pos.z }, radius: entity.radius, source: 'haul:sold',
+        });
+      }
+      ctx.helpers.removeEntity(entity.id, { immediate: true });
+    }
+    this.bus.emit('economy:grantCredits', { amount: credits, reason: 'haul:sold' });
+    const told = { count, mass, credits, stationId, wanted };
+    let text = haulSaleLine(told);
+    const offer = this._firstBuy(stationId, wanted);
+    if (offer) {
+      told.pointsAt = FIRST_BUY.id;
+      text += ` ${FIRST_BUY.name}'s on the rack. ${offer.price.toLocaleString('en-US')} cr.`;
+    }
+    this.bus.emit('haul:sold', told);
+    this.bus.emit('comms:popup', {
+      id: 'haul_sale', sender: stationId === 'station_helios' ? 'HELIOS DOCKMASTER' : 'SCRAP DESK', text, category: 'personal', ttl: 8,
+    });
+  },
+
+  /** The offer to point a pilot at who can now afford it, once. */
+  _firstBuy(stationId, wanted) {
+    const { player } = this.state;
+    if (stationId !== 'station_helios' || wanted || player.hints?.fitOffer) return null;
+    const idOf = item => (item && typeof item === 'object' ? item.defId : item);
+    const owns = (player.moduleInventory || []).some(item => idOf(item) === FIRST_BUY.id)
+      || (player.ownedShips || []).some(ship => (ship?.fittings || []).some(item => idOf(item) === FIRST_BUY.id));
+    const offer = owns ? null : stationShopOffer(FIRST_BUY, stationId, this.state);
+    return offer && player.credits >= offer.price ? offer : null;
   },
 
   // ---- letting go -----------------------------------------------------------

@@ -292,16 +292,20 @@ const LATCH_DENIAL_HINT_AFTER = 3;
 // except cooldown and a missing target into the range line; a second catch past the
 // line's per-owner limit now names its own fix. Unknown causes still use the range
 // line. Prefixes match the HUD strip.
-function latchDenialHintLine(reason) {
+function latchDenialHintLine(reason, swarmRun = false) {
   const raw = typeof reason === 'string' ? reason.replace(/^(snare|bridle)_/, '') : '';
+  // In a Swarm run the thing roped is a wreck; in Adventure it is a rock.
+  const body = swarmRun ? 'wreck' : 'rock';
   if (raw === 'cooldown') return 'Rope resetting. Wait a breath, then rope again.';
-  if (raw === 'no-target' || raw === 'no_target') return 'Target a rock or wreck first. Then rope it.';
+  if (raw === 'no-target' || raw === 'no_target') return `Aim at a ${body}.`;
   if (raw === 'protected') return 'That body is protected. Rope something else.';
   if (raw === 'scripted-body') return 'That body is locked in place. Rope something else.';
   if (raw === 'blocked') return 'The line of sight is blocked.';
   if (raw === 'owner_attachment_limit') return 'Let go of what you are towing, then rope the rock.';
-  if (raw === 'out-of-range' || raw === 'out_of_range') return 'Roping needs a target in range.';
-  return 'Roping needs a target in range.';
+  if (raw === 'spool_out') return 'Spool repairing. Hold on.';
+  if (raw === 'target_socket_unavailable') return `Rope a ${body} instead.`;
+  if (raw === 'out-of-range' || raw === 'out_of_range') return 'Fly closer, then rope.';
+  return 'Fly closer, then rope.';
 }
 const RAID_WHIP_KILL_WINDOW_S = 12;  // kill credited to the throw inside this window after a whip
 
@@ -656,7 +660,15 @@ export const onboarding = {
       this._onBeatEvent('dock:docked', p);
       // A berth arrival after the rail still earns the rack pointer — during the rail the B5
       // line owns this same floor, so the sale/payout triggers below carry it there instead.
-      if (!this._tutorialRailOwnsVoice()) this._maybeSpeakFitOffer(p && p.stationId);
+      if (!this._tutorialRailOwnsVoice() && !this.registry?.get?.('haul')?.willSell?.()) this._maybeSpeakFitOffer(p && p.stationId);
+    }));
+    // The dock that buys a haul may name the first part it pays for: that is this pointer, said by someone else.
+    this._unsubs.push(bus.on('haul:sold', (p) => {
+      const player = this.state && this.state.player;
+      if (!p || !p.pointsAt || !player) return;
+      if (!player.hints) player.hints = {};
+      player.hints.fitOffer = true;
+      player.hints.fitOfferDefId = p.pointsAt;
     }));
     this._unsubs.push(bus.on('economy:tradeCompleted', (p) => {
       if (!p || p.side !== 'sell') return;
@@ -667,7 +679,7 @@ export const onboarding = {
       this._maybeSpeakFitOffer(p.stationId);
       this._onBeatEvent('sold', p);
     }));
-    this._unsubs.push(bus.on('economy:grantCredits', () => this._maybeSpeakFitOffer()));
+    this._unsubs.push(bus.on('economy:grantCredits', (p) => { if (p?.reason !== 'haul:sold') this._maybeSpeakFitOffer(); }));
     this._unsubs.push(bus.on('mining:start', (p) => this._onBeatEvent('mining:start', p || {})));
     this._unsubs.push(bus.on('mission:accepted', (p) => this._onMissionAccepted(p || {})));
     // Taking the 47-A job from the board or the chart makes the sample the thing to rope: the goal
@@ -961,7 +973,7 @@ export const onboarding = {
     this._unsubs.push(bus.on('tether:latchDenied', (payload) => {
       this._latchDenialStreak = (this._latchDenialStreak || 0) + 1;
       if (this._latchDenialStreak < LATCH_DENIAL_HINT_AFTER) return;
-      const line = latchDenialHintLine(payload && payload.reason);
+      const line = latchDenialHintLine(payload && payload.reason, this.state?.run?.kind === 'survival');
       this._showHint('masslineLatchDenied', line, payload);
     }));
     this._unsubs.push(bus.on('tether:latched', () => {

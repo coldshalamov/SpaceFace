@@ -378,6 +378,39 @@ export function haulMaySeat(state, wreck, minAge) {
       || data.playerWreck || data.salvageSourceKey || data.physicalCustodyOnly));
 }
 
+/** What this wreck's ship weighed alive, by its mark or by the one the world remembers it by. 0 for any other body. */
+export function haulLivingMass(body, marker) {
+  return readHaulStamp(body)?.mass || marker?.haulMass || marker?.victimMass || 0;
+}
+
+/** May a dock buy it? Not a mission's, not cargo, not the pilot's own lost ship and nothing the world put there. */
+function mayBeSold(body, marker) {
+  const { flags, data = {} } = body;
+  return body.type === 'wreck' && !flags?.persistent && !flags?.missionPinned && !data.missionPinned && !data.missionId
+    && !data.missionTag && !data.cargoManifest && !data.playerWreck && data.provenance?.source !== 'authored_site'
+    && !marker?.victimMission && haulLivingMass(body, marker) > 0;
+}
+
+/**
+ * The dead ships on the pilot's Rope that a dock buys: everything aboard, and what the Rope itself holds when
+ * that is one too (`sellsCore`). Null with no Rope out. `markerOf` finds a wreck's marker, or null.
+ */
+export function haulForSale(state, markerOf) {
+  const line = state.combat?.attachments?.byId[String(state.player?.tether?.attachmentId)];
+  if (!line || line.state !== 'active' || line.ownerId !== state.playerId) return null;
+  const ships = [];
+  const add = body => {
+    const marker = body && body.alive !== false ? markerOf(body) : null;
+    if (!body || body.alive === false || !mayBeSold(body, marker)) return false;
+    ships.push({ entity: body, mass: haulLivingMass(body, marker), markerId: marker ? marker.markerId : null });
+    return true;
+  };
+  const core = state.entities.get(line.targetId) || null;
+  const sellsCore = add(core);
+  if (state.haul && state.haul.coreId === line.targetId) for (const ship of state.haul.ships) add(state.entities.get(ship.id));
+  return { line, core, sellsCore, ships };
+}
+
 /** One note per victim: which body broke it and where. Written before the kill that reads it. */
 export function noteHaulHit(state, { victimId, victimGen, coreId, coreGen, tick, x, z }) {
   memoryOf(state).notes.set(victimId, {
