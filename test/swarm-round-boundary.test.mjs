@@ -91,34 +91,25 @@ function picks(h) {
   return named(h, 'run:draftPickRequested');
 }
 
-test('the armory waits — no countdown and no inherited press can launch the round', () => {
+test('the Bench waits indefinitely and only Launch closes it', () => {
   const h = boot();
   beginSwarm(h);
   transition(h, 'loadout', 'draft');
-  assert.equal(h.state.run.phase, 'draft');
-  // A held fire key, a finished wave, a long think — the phase machine does not leave the
-  // draft on elapsed time. Sixty sim-seconds of updates and still nobody launches.
-  for (let i = 0; i < 3600; i++) survivalRun.update(DT);
-  assert.equal(h.state.run.phase, 'draft', 'the draft waits as long as the player does');
-  assert.equal(
-    named(h, 'run:transitionRequested').filter((e) => e.payload?.expectedPhase === 'draft').length,
-    0, 'no transition out of draft was ever requested');
-
-  // Fitting work is not a launch: a real catalog purchase settles without resolving the draft.
-  h.bus.emit('run:awardRequested', { credits: 5000, reason: 'test' });
-  const shelf = survivalDraft.currentOffers().find((o) => o.kind === 'number' && o.available);
-  assert.ok(shelf, 'the shelf holds a buyable part');
-  h.bus.emit('run:draftPickRequested', { offerId: shelf.id });
-  assert.equal(h.state.run.phase, 'draft', 'buying a part does not launch the round');
-  assert.equal(named(h, 'run:draftResolved').length, 0, 'a purchase is not a resolution');
-
-  // The deliberate launch is the skip/done emit — exactly once.
-  h.bus.emit('run:draftPickRequested', { offerId: null });
-  assert.equal(named(h, 'run:draftResolved').length, 1, 'the resolve is a single receipt');
-  h.bus.emit('run:draftPickRequested', { offerId: null });
-  assert.equal(named(h, 'run:draftResolved').length, 1, 'a second press cannot resolve twice');
+  h.state.run.wave = 10;
   survivalRun.update(DT);
-  assert.notEqual(h.state.run.phase, 'draft', 'the deliberate launch responds immediately');
+  assert.equal(h.state.run.phase, 'refit');
+  for (let i = 0; i < 3600; i++) survivalRun.update(DT);
+  assert.equal(h.state.run.phase, 'refit');
+  h.bus.emit('run:awardRequested', { credits: 5000, reason: 'test' });
+  const ship = survivalDraft.currentOffers().find(o => o.kind === 'hull' && o.available);
+  h.bus.emit('run:draftPickRequested', { offerId: ship.id });
+  assert.equal(h.state.run.phase, 'refit');
+  assert.equal(named(h, 'run:refitClosed').length, 0);
+  h.bus.emit('run:refitCloseRequested', {});
+  h.bus.emit('run:refitCloseRequested', {});
+  assert.equal(named(h, 'run:refitClosed').length, 1);
+  survivalRun.update(DT);
+  assert.equal(h.state.run.phase, 'wave_intro');
 });
 
 test('a pick request arriving mid-fight is refused — carried input cannot resolve a draft', () => {

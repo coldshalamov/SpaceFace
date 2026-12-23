@@ -48,6 +48,7 @@ import {
 } from '../../systems/survivalExtraction.js';
 import { planOrdinarySwarmRound } from '../../runtime/survivalRoundPlan.js';
 import {
+  circuitArenaLine,
   circuitBossFor,
   circuitChoicesFor,
   circuitFor,
@@ -723,13 +724,6 @@ export function walkOrStayLines(run) {
 export function refitFootLines(run, { holdKey = '' } = {}) {
   const r = run && typeof run === 'object' && !Array.isArray(run) ? run : {};
   const wave = Number.isInteger(r.wave) && r.wave > 0 ? r.wave : 0;
-  if (r.phase === 'draft') {
-    // The swarm armory's "Rearrange loadout" opened this screen over the open draft.
-    return {
-      primary: 'Back to armory', primaryNote: '', finishes: false,
-      extract: '', extractNote: '', bank: '', bankNote: '',
-    };
-  }
   const finishes = r.phase === 'refit' && isLastSurvivalWave(r);
   const swarm = r.ruleset === 'swarm';
   const unit = swarm ? 'round' : 'wave';
@@ -935,6 +929,7 @@ const ARMORY_RESULT_REFRESH_EVENTS = Object.freeze([
 
 const REFIT_RESULT_REFRESH_EVENTS = Object.freeze([
   'run:refitChanged',
+  'run:refitOffered',
   'run:shopPurchased',
   'run:draftPickRejected',
   ['run:spendRejected', p => p?.reason === 'crucible:purchase'],
@@ -2635,11 +2630,11 @@ export const crucibleRefitScreen = {
     this._ctx = ctx || this._ctx;
     bindScreenResultRefresh(this, this._ctx, REFIT_RESULT_REFRESH_EVENTS);
     this.refresh(this._ctx);
-    (this._doorShowing ? this._stay : this._done)?.focus();
+    (this._doorShowing ? this._stay : this._done.hidden ? this._controls[0] : this._done)?.focus();
     this._cancelOff?.();
     this._cancelOff = this._ctx.bus.on('ui:cancel', () => {
       this._feedEndHold(false);
-      (this._doorShowing ? this._stay : this._done)?.focus();
+      (this._doorShowing ? this._stay : this._done.hidden ? this._controls[0] : this._done)?.focus();
     });
   },
 
@@ -2686,7 +2681,6 @@ export const crucibleRefitScreen = {
       const run = context && context.state ? context.state.run : null;
       const bus = context && context.bus;
       if (!bus || typeof bus.emit !== 'function') return;
-      if (run && run.phase === 'draft') { bus.emit('ui:popScreen', {}); return; }
       if (refitFootLines(run).finishes) {
         // The binder's click swallow cannot stop this earlier-registered listener, so the gate
         // is the door: only a click the completed hold just fired (flag set in onFire) commits.
@@ -2797,7 +2791,9 @@ export const crucibleRefitScreen = {
     const holdKey = refitEndHoldKey(context.state);
     const lines = refitFootLines(run, { holdKey });
     this._doneName.textContent = lines.finishes ? `Hold ${holdKey} · ${lines.primary}` : lines.primary;
-    this._done.disabled = !!this._pendingRefit;
+    const owed = circuitChoicesFor(run).length > 0;
+    this._done.disabled = owed || !!this._pendingRefit;
+    this._done.hidden = owed;
     this._extract.hidden = !lines.extract;
     this._extractName.textContent = lines.extract;
     this._extract.title = lines.extractNote;
@@ -2867,6 +2863,17 @@ export const crucibleRefitScreen = {
       return () => this._emitIntentAndRefresh(this._ctx, 'run:draftPickRequested', { offerId: offer.id }, offer);
     };
     const price = o => `${o.price} Scrap`;
+    const choices = circuitChoicesFor(this._ctx.state.run);
+    this._picker('route', 'Circuit', choices, null, choice => {
+      const service = CIRCUIT_SERVICES.find(entry => entry.id === choice.serviceId);
+      const price = choice.kind === 'salvage' ? CIRCUIT_EVENT.salvageCost : service?.cost;
+      const label = choice.serviceId === 'armory' ? 'Bench stop' : choice.label;
+      const detail = price ? price + ' Scrap' : choice.kind === 'route' && !choice.node ? circuitArenaLine(choice.arenaId) : '';
+      return this._action('route', label, detail, () =>
+        this._emitIntentAndRefresh(this._ctx, 'run:draftPickRequested', { offerId: choice.id }));
+    });
+    const box = offers.find(o => o.service === 'mystery' && !o.purchased);
+    if (box) this._rows.appendChild(this._action('box', box.name, price(box), buy(box)));
     const ships = offers.filter(o => o.kind === 'hull');
     const ship = this._picker('ship', 'Ship', ships, ships.find(o => o._flying), o => {
       const detail = o._flying ? 'Flying' : o._locked ? o._earnText : o._cargoBlocked ? 'Hold too small'
@@ -2946,6 +2953,9 @@ export const crucibleRefitScreen = {
     this._shop(run.phase === 'refit' ? owner?.currentOffers?.() || [] : []);
     this._mounts(owner ? owner.refitRows() : []);
     this._note.textContent = this._pendingRefit?.line || (owner && owner.lastNotice()) || '';
-    if (focused) (this._controls.find(b => b.dataset.control === focused) || this._controls[0] || this._done).focus();
+    if (focused) {
+      const fallback = focused === 'route' && !this._done.hidden ? this._done : this._controls[0];
+      (this._controls.find(b => b.dataset.control === focused) || fallback || this._done).focus();
+    }
   },
 };

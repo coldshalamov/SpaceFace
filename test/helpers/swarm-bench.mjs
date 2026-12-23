@@ -34,7 +34,9 @@ export function swarmBench(t, { wave = 10, hull = 'ship_hornet', gear = [], cred
   if (clear) bus.emit('run:waveCleared', { wave, runWave: wave, completionKind: 'cohort', starved: false, admitted: 5 });
   transition('cleanup');
   transition('draft');
-  const pick = offerId => bus.emit('run:draftPickRequested', { offerId });
+  if (state.run.pilot?.offer) bus.emit('run:pilotCardRequested', { index: 0 });
+  transition('refit');
+  const pick = offerId => offerId == null ? draft.closeRefit() : bus.emit('run:draftPickRequested', { offerId });
   const offers = () => draft.currentOffers();
   return { state, bus, yard, draft, pick, offers, transition };
 }

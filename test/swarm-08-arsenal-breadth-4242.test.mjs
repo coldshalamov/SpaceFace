@@ -31,7 +31,7 @@ function shop({ cash = 400, wave = 5, ruleset = 'swarm' } = {}) {
   }
   state.run.wave = wave;
   bus.emit('run:awardRequested', { credits: cash, reason: 'round_loot' });
-  bus.emit('run:transitionRequested', { expectedPhase: 'cleanup', nextPhase: 'draft' });
+  bus.emit('run:transitionRequested', { expectedPhase: 'cleanup', nextPhase: 'refit' });
   return { state, bus };
 }
 
@@ -40,7 +40,7 @@ test('the Bench stocks gear only — no synthesis row rides the armory', () => {
   // The armory is the Bench, every tenth round (04_SWARM.md §2).
   const h = shop({ cash: 500, wave: 10 });
   const offers = survivalDraft.currentOffers();
-  assert.ok(offers.length > 0, 'the armory still opens and stocks the Bench');
+  assert.ok(offers.length > 0, 'the Bench has stock');
   for (const offer of offers) {
     assert.notEqual(offer.kind, 'evolution', `${offer.id} is a retired synthesis row`);
     assert.equal(offer.id.startsWith('evo_'), false, `${offer.id} is a retired evo_ row`);
@@ -54,7 +54,7 @@ test('the passive shelf is retired: no passive row stocks, and legacy coils gran
   // there is no shop after the round-five boss.
   const h = shop({ cash: 500, wave: 10 });
   const offers = survivalDraft.currentOffers();
-  assert.ok(offers.length > 0, 'the armory still opens');
+  assert.ok(offers.length > 0, 'the Bench opens');
   assert.ok(!offers.some((offer) => offer.service === 'passive' || offer.id.startsWith('passive_')),
     'neither plated_hull nor gun_cycler rides the rail any more (Rapid Fire ranks replaced the cycler)');
   // A forged legacy coil record on the ledger bends nothing: the chain scale is overdrive only.

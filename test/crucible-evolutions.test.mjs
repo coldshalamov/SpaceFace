@@ -52,7 +52,7 @@ function shop({ cash = 400, hullId = 'ship_hawser', ruleset = 'swarm' } = {}) {
   // never after a boss round — rounds 5, 15 and 25 flow straight on.
   state.run.wave = 10;
   bus.emit('run:awardRequested', { credits: cash, reason: 'round_loot' });
-  bus.emit('run:transitionRequested', { expectedPhase: 'cleanup', nextPhase: 'draft' });
+  bus.emit('run:transitionRequested', { expectedPhase: 'cleanup', nextPhase: ruleset === 'swarm' ? 'refit' : 'draft' });
   return { state, bus, events };
 }
 

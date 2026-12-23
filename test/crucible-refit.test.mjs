@@ -351,8 +351,4 @@ test('each refit key says what it does: the last Gauntlet refit is a win, not a 
   assert.equal(swarm.primary, 'Launch round 11');
   assert.equal(swarm.extractNote, '', 'PLAY-WALK-OR-STAY puts extraction before the Bench');
 
-  // Opened from the swarm armory over an open draft, the only key goes back to it.
-  const armory = refitFootLines({ kind: 'survival', phase: 'draft', ruleset: 'swarm', wave: 3 });
-  assert.equal(armory.primary, 'Back to armory');
-  assert.equal(armory.extract, '');
 });

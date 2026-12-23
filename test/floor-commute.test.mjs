@@ -5,8 +5,7 @@ import { swarmBench } from './helpers/swarm-bench.mjs';
 const gear = ['wpn_pulse_laser_s', 'wpn_autocannon_s'];
 
 test('a Hitch inherits the first gun and its pilot, and the free return restores both actual guns', t => {
-  const { bus, offers, pick, state, yard } = swarmBench(t, { gear });
-  bus.emit('run:pilotCardRequested', { index: 0 });
+  const { offers, pick, state, yard } = swarmBench(t, { gear });
   const earned = [...state.run.pilot.nodes];
   assert.equal(earned.length, 1);
   const before = state.run.credits;

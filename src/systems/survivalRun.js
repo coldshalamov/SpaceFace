@@ -30,11 +30,9 @@ import { isEndlessRuleset } from './survivalEndless.js';
 import { KILN_WAGERS, kilnWagerIdForRound } from '../data/swarmCourseCast.js';
 import {
   SWARM_DEEP_WAVE_MAX,
-  SWARM_REFIT_EVERY,
   SWARM_WAVE_MAX,
   isSwarmBossWave,
   isSwarmDeepRun,
-  isSwarmDraftWave,
   isSwarmRefitWave,
   isSwarmRuleset,
 } from './survivalSwarm.js';
@@ -82,10 +80,11 @@ export function isLastSurvivalWave(run) {
   return wave >= SURVIVAL_RUN_WAVE_COUNT;
 }
 
-/** Does this Swarm wave end at the shop? Every fifth round — and every round of a Circuit, whose
- *  authored route is chosen at the stop (its stages and nodes live in survivalCircuit.js). */
+// Circuit routes can skip a stage or clear one early. The route owner knows when a choice is due.
 export function swarmShopsThisWave(run) {
-  return !!run && (isSwarmDraftWave(run.wave) || run.telemetry?.circuit != null);
+  if (!isSwarmRuleset(run?.ruleset)) return false;
+  if (run.telemetry?.circuit) return ['route', 'finale'].includes(circuitFor(run)?.status);
+  return isSwarmRefitWave(run.wave);
 }
 // FB-025 — real intro beats: two seconds for the arena, a second and a half for each wave.
 // survivalAnnounce owns the completion emit at window end; these constants are the machine's
@@ -487,14 +486,10 @@ export const survivalRun = {
     this._clearReceiptLatches();
     if (previous === 'draft' && run.telemetry) delete run.telemetry.deferredHandWave;
 
-    // Only the Bench (every SWARM_DRAFT_EVERY = 10 rounds) opens the equipment stop. `cleanup` may
-    // only lead to draft, refit or victory, so every other swarm round passes THROUGH `draft` and
-    // resolves it on arrival rather than flashing a menu; the level-up breath still holds there.
-    // Draftless contracts resolve the same way.
-    if (phase === 'draft' && (
-      compileChallenge(run.seed, run.arenaMutators, run.ruleset).skipDraft
-      || (isSwarmRuleset(run.ruleset) && !swarmShopsThisWave(run) && !isSwarmRefitWave(run.wave))
-    )) {
+    // The draft owner may already have answered before this listener cleared the latches.
+    // Swarm waits only for the hand / floor. Route choices belong to refit.
+    if (phase === 'draft' && (isSwarmRuleset(run.ruleset)
+      || compileChallenge(run.seed, run.arenaMutators, run.ruleset).skipDraft)) {
       this._draftResolved = true;
     }
 
@@ -619,7 +614,7 @@ export const survivalRun = {
    */
   _onCircuitChoiceRequested(payload) {
     const run = liveSurvivalRun(this.state);
-    if (!run || !isSwarmRuleset(run.ruleset) || run.phase !== 'draft') return;
+    if (!run || !isSwarmRuleset(run.ruleset) || !['draft', 'refit'].includes(run.phase)) return;
     const error = circuitStateError(run);
     if (error) {
       this._emit('run:circuitChoiceApplied', { offerId: payload?.offerId, accepted: false, reason: error });
@@ -1009,7 +1004,7 @@ export const survivalRun = {
 
   _offerKilnBreathBet(run) {
     if (!isSwarmRuleset(run.ruleset) || !Number.isInteger(run.wave) || run.wave < 2) return;
-    if (run.practice || run.telemetry?.circuit) return;
+    if (run.practice || run.telemetry?.circuit || swarmShopsThisWave(run)) return;
     if (isLastSurvivalWave(run)) return;
     if (compileChallenge(run.seed, run.arenaMutators, run.ruleset).skipDraft) return;
     const tele = run.telemetry || (run.telemetry = {});
@@ -1228,11 +1223,8 @@ export const survivalRun = {
       this._requestTransition('cleanup', 'victory', REASON_ACT_COMPLETE);
       return;
     }
-    // A swarm run takes its CARD FIRST on a wave that is both. `draft -> refit` is a legal edge,
-    // so a wave-10 stop is draft then bench rather than a bench instead of the draft the player
-    // came for. The arc keeps its own shape: there, wave 10 has always been a bench and nothing
-    // else, and the two rulesets are not obliged to agree.
-    if (isSwarmRuleset(run && run.ruleset) && swarmShopsThisWave(run)) {
+    // Swarm always deals before a stop. A normal hand resolves directly into the next round.
+    if (isSwarmRuleset(run.ruleset)) {
       this._requestTransition('cleanup', 'draft', REASON_DRAFT_OPEN);
       return;
     }
@@ -1272,7 +1264,7 @@ export const survivalRun = {
 
   _isRefitWave(run) {
     const wave = run && Number.isInteger(run.wave) ? run.wave : 0;
-    if (isSwarmRuleset(run && run.ruleset)) return wave > 0 && wave % SWARM_REFIT_EVERY === 0;
+    if (isSwarmRuleset(run?.ruleset)) return swarmShopsThisWave(run);
     // PQ-133.04 R4: a block run never benches. Without this, the scored refit-at-ten rule
     // would put a refit between the wave-ten clear and the victory the block exists to reach.
     if (isBlockRuleset(run && run.ruleset)) return false;

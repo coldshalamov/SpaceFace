@@ -7,7 +7,7 @@ import { runSession } from '../../src/systems/runSession.js';
 import { survivalDraft } from '../../src/systems/survivalDraft.js';
 import { survivalRun } from '../../src/systems/survivalRun.js';
 
-export function benchStop(t, wave = 10, credits = 9000) {
+export function benchStop(t, wave = 10, credits = 9000, circuit = null) {
   const sim = createSimulation({ seed: 71, systems: [ships, bombs, runSession, survivalDraft, survivalRun] });
   t.after(() => sim.dispose());
   const { state, bus, registry } = sim;
@@ -27,13 +27,13 @@ export function benchStop(t, wave = 10, credits = 9000) {
     bus.emit('run:transitionRequested', { expectedPhase: state.run.phase, nextPhase, reason: 'round', tick: state.tick });
   }
   state.run.wave = wave;
+  if (circuit) state.run.telemetry.circuit = circuit;
   bus.emit('run:awardRequested', { credits, reason: 'boss' });
   bus.emit('run:waveCleared', { wave, runWave: wave, completionKind: 'cohort', starved: false, admitted: 5 });
   const tick = () => run.update(1 / 60);
   for (let i = 0; i < 300 && state.run.phase !== 'draft'; i++) tick();
   assert.equal(state.run.phase, 'draft');
   const pick = offerId => bus.emit('run:draftPickRequested', { offerId });
-  pick(null);
   tick();
   assert.equal(state.run.phase, 'refit');
   return { state, bus, registry, opened, yard, draft, pick, tick, offers: () => draft.currentOffers() };

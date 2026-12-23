@@ -41,8 +41,6 @@ import {
 } from '../data/survivalDraft.js';
 import {
   bindSwarmRoleProblems,
-  isSwarmDraftWave,
-  isSwarmRefitWave,
   isSwarmRuleset,
   preferRoleCounterOffers,
   unbindSwarmRoleProblems,
@@ -139,7 +137,8 @@ function prettyDefId(defId) {
 function benchSells(run, offer) {
   return run?.phase === 'draft' || (run?.phase === 'refit' && isSwarmRuleset(run.ruleset)
     && (offer?.kind === SWARM_HULL_OFFER_KIND || offer?.id === SWARM_HULL_PATCH.offerId
-      || ['payload', 'ordnance', 'callin'].includes(offer?.service)));
+      || ['payload', 'ordnance', 'callin'].includes(offer?.service)
+      || (!!run.telemetry?.circuit && offer?.service === 'mystery')));
 }
 
 export const survivalDraft = {
@@ -198,6 +197,7 @@ export const survivalDraft = {
       if (this._resolved || !isSwarmRuleset(run.ruleset)) return [];
       return this._pricedExtras(run, this._activeLoadout(), []);
     }
+    if (run && isSwarmRuleset(run.ruleset)) return [];
     const held = heldDefIds(this.state);
     const offers = (this._offers ? this._offers.slice() : [])
       // A demoed row stays on the shelf though its defId now reads "held" — the trial copy is
@@ -302,45 +302,7 @@ export const survivalDraft = {
     // contract's offer law (physics_only) is judged on the finished stock the player can
     // actually buy, not only on the cards dealt at open.
     const legalRows = filterDraftOffers(rows, challenge);
-    // Lead with an answer to the next room, from real, priced stock on this hull.
-    // Rerolling explicitly trades the curated cards for the normal seeded hand.
-    if (run.phase === 'draft' && !this._rerolls && !run.telemetry?.circuit && (run.wave === 10 || run.wave === 20)) {
-      return this._benchShelf(legalRows, run.wave);
-    }
     return legalRows;
-  },
-
-  _benchShelf(rows, wave) {
-    const picks = [];
-    const take = (ids, lead = '') => {
-      for (const id of ids) {
-        if (!id) continue;
-        const item = rows.find(row => row.defId === id || row.id === id);
-        if (!item?.available || picks.includes(item)) continue;
-        if (lead) item.name = `${lead} · ${item.name}`;
-        picks.push(item);
-        return;
-      }
-    };
-    const gear = rows.filter(row => Number.isInteger(row.slotIndex) && row.available);
-    const fallback = gear.find(row => MODULE_DEF_BY_ID.get(row.defId)?.slotType === 'weapon');
-    if (wave === 10) {
-      take(['wpn_mass_driver', 'wpn_concussion_cannon_s', 'mod_charge_rack', fallback?.id], 'Split the Warden');
-      take(['mod_winch_hd', 'mod_massline_spool_m']);
-      take(['svc_hull_patch', 'mod_shield_booster_s']);
-    } else {
-      take(['mod_frame_coupler_m', 'mod_winch_hd', 'mod_massline_spool_m', fallback?.id], 'Sling through the Wall');
-    }
-    const spoils = wave === 10 && this.state.stunts?.rewards?.clearedWaves?.[10];
-    for (const item of gear) {
-      if (picks.length >= SURVIVAL_DRAFT_CHOICES) break;
-      if (picks.includes(item) || (spoils && item.id === 'snarl')) continue;
-      picks.push(item);
-    }
-    if (spoils) take(['snarl', 'incinerator', 'sticky'], 'BOSS SPOILS');
-    const ids = new Set(picks.map(item => item.id));
-    for (const item of rows) item.dealt = ids.has(item.id);
-    return picks.concat(rows.filter(row => !row.dealt));
   },
 
   /** PQ-175.02 catalog audit. Pure data; does not touch the open draft. */
@@ -516,10 +478,9 @@ export const survivalDraft = {
       this._finish({ picked: null, applied: false, reason: 'draftless' });
       return;
     }
-    // Every swarm round but the Bench's (SWARM_DRAFT_EVERY) passes THROUGH `draft` — cleanup has
-    // no legal edge straight back to wave_intro — and resolves here instead of opening a surface
-    // for one frame. Without it every round boundary would flash a menu.
-    if (isSwarmRuleset(run.ruleset) && !isSwarmDraftWave(run.wave) && run.telemetry?.circuit == null && !isSwarmRefitWave(run.wave)) {
+    // The pilot hand owns Swarm draft. Even a Circuit waits until refit to open a room.
+    if (isSwarmRuleset(run.ruleset)) {
+      this._draftInput = null;
       this._offers = null;
       this._wave = run.wave;
       this._resolved = false;
@@ -839,11 +800,29 @@ export const survivalDraft = {
     const run = liveSurvivalRun(this.state);
     if (run?.phase === 'refit' && isSwarmRuleset(run.ruleset)) {
       const offerId = request?.offerId;
+      if (parseCircuitChoiceId(offerId)) {
+        if (!this._resolved && circuitChoicesFor(run).some(c => c.id === offerId)) {
+          this._emit('run:circuitChoiceRequested', { offerId });
+          return true;
+        }
+        this._notice = 'Route unavailable.';
+        this._emit('run:draftPickRejected', { wave: run.wave, offerId, reason: 'circuit_stale' });
+        return false;
+      }
       if (!this._resolved && this._purchase(offerId, request?.quote)) return true;
       this._emit('run:draftPickRejected', { wave: run.wave, offerId, reason: 'refused' });
       return false;
     }
     if (!run || run.phase !== 'draft') return false;
+    // Older Circuit commands can still start a journey on the loadout transition.
+    if (isSwarmRuleset(run.ruleset)) {
+      if (circuitStateError(run)) { this._notice = circuitStateError(run); return false; }
+      if (request?.offerId && circuitChoicesFor(run).some(c => c.id === request.offerId)) {
+        this._emit('run:circuitChoiceRequested', { offerId: request.offerId });
+        return true;
+      }
+      return false;
+    }
     if (this._resolved) return false;
     if (this._preparationPending) return false;
     const offers = this._offers || [];
@@ -976,7 +955,7 @@ export const survivalDraft = {
    */
   _onCircuitChoiceApplied(payload) {
     const run = liveSurvivalRun(this.state);
-    if (!run || run.phase !== 'draft') return;
+    if (!run || !['draft', 'refit'].includes(run.phase)) return;
     const accepted = payload && payload.accepted === true;
     const kind = payload && payload.kind;
     if (!accepted) {
@@ -987,7 +966,7 @@ export const survivalDraft = {
       return;
     }
     if (kind === 'overtime') {
-      this._finish({ picked: null, applied: false, reason: 'circuit_overtime' });
+      if (run.phase === 'refit') this.closeRefit();
       return;
     }
     if (kind === 'finish') return; // run:endRequested follows; run:ended resets this surface
@@ -1067,6 +1046,12 @@ export const survivalDraft = {
 
   /** Re-emit the live stock after a Circuit answer; this is the worker's published receipt. */
   _refreshOffers(run) {
+    if (run?.phase === 'refit') {
+      this._wave = run.wave;
+      this._offers = this.currentOffers();
+      this._emit('run:refitOffered', { wave: run.wave, loadout: this._activeLoadout(), offers: this._offers });
+      return;
+    }
     const offers = Array.isArray(this._offers) ? this._offers.map((offer) => ({ ...offer })) : [];
     this._emit('run:draftOffered', {
       wave: run && Number.isInteger(run.wave) ? run.wave : this._wave,
@@ -1835,7 +1820,7 @@ export const survivalDraft = {
   refitFit(request) {
     const run = liveSurvivalRun(this.state);
     if (!run) return this._refuseRefitRequest(request, 'fit', 'The run is no longer available for refitting.');
-    if (run.phase !== 'refit' && !(run.ruleset === 'swarm' && run.phase === 'draft')) {
+    if (run.phase !== 'refit' || this._resolved) {
       return this._refuseRefitRequest(request, 'fit', 'Refit is closed. Your loadout is unchanged.');
     }
     const ships = this._ships();
@@ -1861,7 +1846,7 @@ export const survivalDraft = {
   refitStrip(request) {
     const run = liveSurvivalRun(this.state);
     if (!run) return this._refuseRefitRequest(request, 'strip', 'The run is no longer available for refitting.');
-    if (run.phase !== 'refit' && !(run.ruleset === 'swarm' && run.phase === 'draft')) {
+    if (run.phase !== 'refit' || this._resolved) {
       return this._refuseRefitRequest(request, 'strip', 'Refit is closed. Your loadout is unchanged.');
     }
     const ships = this._ships();
@@ -1890,7 +1875,7 @@ export const survivalDraft = {
     const run = liveSurvivalRun(this.state);
     if (!run) return this._refuseRefitRequest(request, 'sell', 'The run is no longer available for selling parts.');
     if (!isSwarmRuleset(run.ruleset)) return this._refuseRefitRequest(request, 'sell', 'Selling parts is only available in Swarm.');
-    if (run.phase !== 'refit' && run.phase !== 'draft') {
+    if (run.phase !== 'refit' || this._resolved) {
       return this._refuseRefitRequest(request, 'sell', 'Refit is closed. No part was sold.');
     }
     // The armory the wager struck has no counter either: selling a part back is priced off the
@@ -2075,6 +2060,11 @@ export const survivalDraft = {
     const run = liveSurvivalRun(this.state);
     if (!run || run.phase !== 'refit') return false;
     if (this._resolved || this._preparationPending) return false;
+    if (circuitStateError(run) || circuitChoicesFor(run).length) {
+      this._notice = circuitStateError(run) || 'Choose a destination.';
+      this._emit('run:draftPickRejected', { wave: run.wave, offerId: null, reason: 'circuit_choice_owed' });
+      return false;
+    }
     this._resolved = true;
     this._offers = null;
     this._closeScreen(CRUCIBLE_REFIT_SCREEN_ID);
