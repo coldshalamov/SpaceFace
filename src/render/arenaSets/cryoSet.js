@@ -62,5 +62,5 @@ export function createCryoPrecompileNodes() {
 
 /** Literal geometry classes the stage can mint (the audit's ring ban reads this without a GPU). */
 export function stageGeometryKinds() {
-  return ['IcosahedronGeometry', 'CylinderGeometry', 'BoxGeometry', 'CapsuleGeometry', 'PlaneGeometry'];
+  return ['IcosahedronGeometry', 'CylinderGeometry', 'BoxGeometry', 'CapsuleGeometry', 'PlaneGeometry', 'BufferGeometry'];
 }
