@@ -25,6 +25,7 @@ import { writtenEndingArchive } from '../../story/endings/index.js';
 import { latestPlayerImpactFromTrace, pauseImpactCause } from '../../combat/presentationImpact.js';
 import { createHeldRanksStrip, heldRanksLine, paintHeldRanksStrip } from '../pilotCards.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
+import { runToastAction } from '../toastAction.js';
 import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
 import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
 import {
@@ -1075,6 +1076,12 @@ export const pauseScreen = {
     const resumeDest = pauseResumeDestination(ctx?.state, ctx?.registry?.get?.('ui'));
     const resumeAction = mk(resumeDest.label, () => this._resume(ctx), { primary: true, current: true, hint: 'Esc', keys: 'Escape', disabled: resumeDest.disabled });
     mk(coreText('settings'), () => nav(ctx, 'pushScreen', 'settings'), { icon: 'settings' });
+    // A Swarm fight that ran slowly says so here, once, instead of over the fight (slowFrameOffer.js).
+    this._slowOfferAtMount = ctx?.state?.render?.slowOffer || null;
+    if (this._slowOfferAtMount) mk('Make it run faster', () => {
+      runToastAction({ id: this._slowOfferAtMount });
+      this.mount(pauseRootEl, ctx);
+    }, { icon: 'spark' });
     if (!inRun) mk(coreText('save'), () => nav(ctx, 'pushScreen', 'saveLoad'), { icon: 'install', hint: 'F5', keys: 'F5' });
     // Load discards unsaved current progress after a slot is chosen — confirm with the live run context first.
     if (!inRun) mk(coreText('load'), async () => {
@@ -1328,7 +1335,8 @@ export const pauseScreen = {
   onShow(ctx) {
     pauseShowToken += 1;
     if (ctx.state.mode === 'flight') laneSetMode(ctx.state, ctx.bus, 'paused');
-    if (pauseRootEl && this._retireAtMount !== pauseSurvivalRunActive(ctx.state)) this.mount(pauseRootEl, ctx);
+    if (pauseRootEl && (this._retireAtMount !== pauseSurvivalRunActive(ctx.state)
+      || this._slowOfferAtMount !== (ctx.state.render?.slowOffer || null))) this.mount(pauseRootEl, ctx);
     // The Ending Archive row was gated at mount; a finale filed in a later session of this
     // mounted sheet must open the row. Remount once on the transition — mount owns the whole
     // sheet build, and the focus/settle work below lands on the fresh frame.

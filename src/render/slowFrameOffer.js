@@ -19,6 +19,8 @@
 // The software renderer is skipped: it already has its emergency profile and its own toast.
 // Time only counts while the player is flying a running sim: a paused sim, a docked ship or any
 // open screen restarts the window, and the receipt is never spent while the lane is hidden.
+// In a Swarm run the offer never draws over the fight: it waits as one row on the pause screen
+// (state.render.slowOffer holds the action id; pause.js reads it).
 // The receipt goes through the presentation-only route (core/receiptPresenter.js), not a bus
 // `toast`: this offer is raised by frame times, and sim listeners hear every bus toast.
 
@@ -29,6 +31,7 @@ import {
 import { getLoadSession } from '../core/loadSession.js';
 import { laneWriteSetting } from '../core/simLaneCommands.js';
 import { presentReceipt } from '../core/receiptPresenter.js';
+import { isSwarmRun } from '../core/runState.js';
 
 /** The preset the offer applies — the Quality mode row's "High performance". */
 export const SLOW_OFFER_PRESET = 'low';
@@ -238,6 +241,11 @@ export function installSlowFrameOffer({
     // equals the preset has nothing to offer; otherwise hold the offer until a receipt can be
     // seen, and let the next bucket closing re-ask while the window stays slow.
     if (alreadyOnPerformancePreset(state.settings && state.settings.video)) return;
+    if (isSwarmRun(state.run)) {
+      state.render.slowOffer = SLOW_OFFER_ACTION_ID;
+      offered = true;
+      return;
+    }
     if (!canShow() || flightInterrupted(state)) return;
     // Fresh copies, as renderer.js emits its toasts: a presenter that writes to a payload must not
     // hit the frozen constant (modules are strict, so the write would throw).
@@ -249,6 +257,7 @@ export function installSlowFrameOffer({
     if (accepted) return null;
     accepted = true;
     offered = true;
+    if (state?.render) state.render.slowOffer = null;
     const applied = applyPresetThroughSettings(state, bus, SLOW_OFFER_PRESET);
     if (applied) present({ ...SLOW_OFFER_CONFIRM_TOAST });
     return applied;
