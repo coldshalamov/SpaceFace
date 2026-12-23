@@ -38,93 +38,42 @@ export const MOBILE_SCREEN_CSS = `
   ${P} :is(.k-title > h1, .dp-title__name) { font-size:clamp(28px, 8vw, 42px) !important; }
   ${P} :is(.k-title > p, .dp-title__sub) { font-size:14px !important; line-height:1.4 !important; }
 
-  /* New Game: retain the selected hull, its loadout and its measured dials below the form. */
-  ${N} { display:flex !important; flex-direction:column; gap:14px !important; overflow-y:hidden !important; }
-  ${N} > * { position:relative !important; inset:auto !important; grid-area:auto !important; flex:none;
-    width:100% !important; max-width:100% !important; min-width:0 !important; }
-  ${N} > .sf-ng-scroll { display:flex; flex-direction:column; gap:14px; flex:1 1 0 !important;
-    min-height:0 !important; overflow-y:auto !important; overflow-x:hidden !important; overscroll-behavior:contain; }
-  ${N} .sf-ng-scroll > * { position:relative !important; inset:auto !important; width:100% !important;
-    max-width:100% !important; min-width:0 !important; flex:none; }
-  ${N} .sf-ng-header { order:0; }
-  ${N} .sf-ng-body { order:1; height:auto !important; max-height:none !important; overflow:visible !important; }
-  ${N} .sf-ng-difficulty-choices { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important;
-    grid-auto-flow:row !important; gap:6px 14px !important; padding:4px 0 !important; }
-  ${N} .sf-ng-difficulty-choices > li { grid-column:auto !important; grid-row:auto !important; width:auto !important; }
-  ${N} .sf-ng-difficulty-choices .k-word { width:100%; min-height:44px !important; font-size:13px !important;
-    padding:4px 0 !important; white-space:normal; letter-spacing:.12em !important; }
-  ${N} .sf-ng-difficulty-choices .k-word[aria-pressed="true"] { color:var(--dp-hand-hot) !important; }
-  ${N} .orr-yard { order:2; margin:0 !important; }
-  ${N} .orr-ng-pick { display:none !important; }
-  ${N} .k-stage { display:block !important; order:3; min-height:0 !important; height:auto !important; padding:0 !important; overflow:visible !important; }
+  ${N} { display:flex !important; flex-direction:column; gap:8px !important; overflow:hidden !important; padding-block:10px !important; }
+  ${N} > .sf-ng-scroll { position:relative; display:grid; flex:1; min-height:0; overflow:auto; gap:8px;
+    grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(250px,1fr) auto auto; }
+  ${N} .sf-ng-scroll > * { position:relative !important; inset:auto !important; min-width:0; width:auto !important; margin:0 !important; }
+  ${N} .sf-ng-header { grid-area:1/1; }
+  ${N} .sf-ng-header .k-t-title { font-size:38px !important; line-height:1 !important; }
+  ${N} :is(.sf-ng-pitch,.sf-ng-options-note,.orr-ng-hero-box,.orr-ng-caption > :nth-child(n+3),.orr-ng-pick > :first-child,.sf-ng-ships .k-word-sub) { display:none !important; }
+  ${N} .sf-ng-body { grid-area:4/1; height:auto !important; overflow:visible !important; }
+  ${N} .sf-ng-options__sum { min-height:44px; }
+  ${N} .k-stage { grid-area:2/1; display:flex !important; flex-direction:column; min-height:0 !important; height:auto !important; padding:0 !important; }
   ${N} .k-stage::before { display:none !important; }
-  ${N} .orr-ng-caption { position:relative !important; inset:auto !important; width:100% !important;
-    max-width:100% !important; padding:0 !important; gap:8px !important; }
-  ${N} .orr-ng-caption .sf-slot-card-title { font-size:28px !important; }
-  ${N} .orr-ng-caption .orr-ng-stats { position:static !important; display:flex !important;
-    justify-content:space-around; gap:12px; margin:6px 0 !important; }
-  ${N} .k-stage > :is(.k-stage__poster, .k-world--stage) { position:relative !important; inset:auto !important;
-    display:block !important; width:100% !important; height:170px !important; transform:none !important;
-    opacity:1 !important; visibility:visible !important; object-fit:contain; }
-  ${N} .k-stage > .orr-ng-hero-box { display:none !important; }
-  ${N} .orr-ng-caption > div.orr-ng-loadout { margin-top:8px !important; }
-  ${N} .orr-ng-caption ul[aria-label="Loadout"] { display:flex !important; flex-direction:column !important; gap:5px !important; }
-  ${N} .sf-ng-route { position:relative !important; inset:auto !important; width:100% !important; margin-top:12px !important; }
-  ${N} .sf-ng-route .sf-ng-route__steps { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr));
-    gap:12px 18px !important; padding:12px 0 0 !important; }
-  ${N} .sf-ng-route .sf-ng-route__step { padding:8px 0 0 !important; }
-  ${N} .sf-ng-route .sf-ng-route__steps::after { display:none !important; }
-  ${N} .sf-ng-route .sf-ng-route__step::before { top:0 !important; }
-  ${N} .sf-ng-route .sf-ng-route__step .k-row__sub { opacity:1 !important; }
-  ${N} > .sf-ng-footer { order:4; position:relative !important; bottom:auto !important; z-index:8;
-    margin-top:4px !important; padding:10px 0 !important; }
-  /* ≤380px: BACK ESC and LAUNCH are 331px side by side in a 288–324px foot, so LAUNCH ran past the right edge
-     (cut off at 320). Tighter gap, ESC margin and key padding/tracking bring them to ~280px. */
-  @media (max-width:380px) {
-    ${N} > .sf-ng-footer { gap:12px !important; }
-    ${N} > .sf-ng-footer .k-word.sf-back::after { margin-left:12px !important; }
-    ${N} > .sf-ng-footer .sf-ng-launch:has(> .orr-lampkey__word) { padding:0 22px 0 16px !important; letter-spacing:.1em !important; margin-left:auto !important; }
-  }
-  ${N} .sf-ng-scroll > .k-fine { order:5; }
-  ${N} > .sf-ng-launch-error { order:4; margin:0 !important; width:100%; }
-  ${N} .orr-stopscale .k-word { min-height:44px !important; }
-
-  /* Short landscape phone: the 390px height cannot hold the portrait stack. Lay the same form out
-     across the width, keep the hull row on the first paint, and keep Launch outside the scroll. */
-  @media (orientation:landscape) and (max-height:520px) {
-    ${N} { gap:6px !important; overflow-y:auto !important; padding-top:8px !important; padding-bottom:8px !important; }
-    ${N} .sf-ng-header { display:block !important; grid-column:3; grid-row:1; margin:0 !important; align-self:start !important; }
-    ${N} .sf-ng-header .k-t-title { font-size:clamp(26px,4.2vw,34px) !important; line-height:.95 !important; margin:0 !important; }
-    ${N} .sf-ng-header .sf-ng-pitch { display:none !important; }
-    ${N} > .sf-ng-scroll { display:grid !important; grid-template-columns:minmax(200px,.9fr) minmax(280px,1.15fr) minmax(190px,.85fr) !important;
-      grid-auto-rows:min-content !important; column-gap:18px !important; row-gap:5px !important; overflow-y:auto !important; }
-    ${N} .sf-ng-scroll > * { width:auto !important; }
-    ${N} .sf-ng-body { display:contents !important; }
-    ${N} .sf-ng-body > .orr-ng-gap { display:none !important; }
-    ${N} .sf-ng-body > :has(input#sf-ng-pilot-name) { grid-column:1; grid-row:1; }
-    ${N} .sf-ng-body > :has(select#sf-ng-difficulty) { grid-column:2; grid-row:1 / span 2; }
-    ${N} .sf-ng-body > :has([aria-label="First flight"]) { grid-column:1; grid-row:2; }
-    ${N} .sf-ng-body > .orr-ng-seed-field { grid-column:1; grid-row:3; }
-    ${N} .sf-ng-scroll > .orr-yard { grid-column:3; grid-row:2 / span 2; margin:0 !important; align-self:start !important; width:100% !important; position:relative !important; inset:auto !important; height:auto !important; overflow:visible !important; }
-    ${N} .sf-ng-scroll > .k-stage, ${N} .sf-ng-scroll > .orr-ng-pick, ${N} .sf-ng-scroll > .k-fine { display:none !important; }
-    ${N} .fh-legend, ${N} .orr-ng-label { font-size:12px !important; line-height:1.15 !important; margin-bottom:1px !important; }
-    ${N} .k-input { min-height:44px !important; font-size:16px !important; padding-top:4px !important; padding-bottom:4px !important; }
-    ${N} .k-sentence, ${N} .k-t-fine { font-size:12px !important; line-height:1.2 !important; margin:2px 0 !important; }
-    ${N} .sf-ng-difficulty-choices { gap:3px 8px !important; padding:1px 0 !important; }
-    ${N} .sf-ng-difficulty-choices .k-word { min-height:44px !important; font-size:12px !important; padding:2px 0 !important; }
-    ${N} [aria-label="First flight"] .k-word, ${N} .orr-ng-seed-row .k-word { min-height:44px !important; font-size:12px !important; }
-    ${N} .orr-ng-seed-row { display:flex !important; gap:6px !important; }
-    ${N} .orr-ng-seed-row .k-input { flex:1 1 auto !important; min-width:0 !important; }
-    ${N} .orr-turntable::before { font-size:12px !important; margin-bottom:2px !important; }
-    ${N} .orr-turntable > .orr-turntable__row { display:flex !important; flex-direction:column !important; gap:4px !important; width:100% !important; }
-    ${N} .orr-turntable > .orr-turntable__row > li { position:static !important; transform:none !important; left:auto !important; top:auto !important; flex:0 0 auto !important; width:100% !important; opacity:1 !important; pointer-events:auto !important; }
-    ${N} .orr-turntable .k-word { min-height:44px !important; width:100% !important; font-size:14px !important; line-height:1.1 !important; padding:2px 4px !important; }
-    ${N} .orr-turntable .k-word-sub { display:none !important; }
-    ${N} > .sf-ng-footer { padding:4px 0 !important; margin-top:0 !important; }
-    ${N} > .sf-ng-footer .k-word { min-height:44px !important; }
-  }
-  @media (orientation:landscape) and (max-height:360px) {
-    ${N} #sf-ng-difficulty-desc, ${N} .sf-ng-body > :has([aria-label="First flight"]) .k-sentence { display:none !important; }
+  ${N} .orr-ng-caption { position:absolute !important; inset:0 0 auto !important; z-index:2; width:100% !important; max-width:100% !important; padding:0 !important; }
+  ${N} .sf-slot-card-title { font-size:36px !important; line-height:1 !important; }
+  ${N} .orr-ng-caption > p { font-size:15px !important; line-height:1.3 !important; margin:0 !important; text-shadow:0 1px 4px #000; }
+  ${N} .k-stage > .k-stage__poster { position:absolute !important; inset:88px 0 0 !important; width:100% !important;
+    height:calc(100% - 88px) !important; min-height:0; filter:drop-shadow(0 8px 5px #0009) !important; transform:scale(1.25) !important; opacity:1 !important; object-fit:contain; }
+  ${N} .orr-ng-pick { grid-area:3/1; display:block !important; height:auto !important; pointer-events:auto !important; }
+  ${N} .sf-ng-ships { display:flex !important; gap:6px !important; padding:0 !important; }
+  ${N} .sf-ng-ships li { flex:1; min-width:0; width:100% !important; }
+  ${N} .sf-ng-ships .k-word { width:100%; display:flex !important; flex-direction:column; align-items:center; padding:4px !important;
+    font-size:16px !important; background:rgb(5 8 10 / .84) !important; color:var(--dp-bone) !important; }
+  ${N} .sf-ng-ships .k-word::before { content:""; display:block; position:static !important; width:84px; height:50px;
+    background:var(--ship) center / 115% auto no-repeat !important; opacity:1 !important; }
+  ${N} .sf-ng-ships .k-word[aria-pressed=true] { background:var(--dp-hand) !important; color:#100d08 !important; }
+  ${N} > .sf-ng-footer { position:relative !important; inset:auto !important; flex:none; display:flex !important; justify-content:space-between; padding:0 !important; }
+  ${N} .sf-ng-difficulty-choices { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:6px !important; }
+  ${N} .sf-ng-difficulty-choices > li { grid-column:auto !important; grid-row:auto !important; width:auto !important; }
+  ${N} .sf-ng-difficulty-choices .k-word { width:100%; font-size:13px !important; padding:4px 0 !important; white-space:normal; }
+  @media (orientation:landscape) {
+    ${N} > .sf-ng-scroll { grid-template-columns:36% 1fr; grid-template-rows:auto 1fr auto; gap:10px 20px; }
+    ${N} .k-stage { grid-area:1/2/4; }
+    ${N} .orr-ng-pick { grid-area:2/1; align-self:center; }
+    ${N} .sf-ng-body { grid-area:3/1; }
+    ${N} .sf-ng-ships { flex-direction:column; }
+    ${N} .sf-ng-ships .k-word { flex-direction:row; gap:14px; justify-content:flex-start !important; padding-inline:12px !important; }
+    ${N} .sf-ng-options[open] { position:absolute; bottom:0; left:0; width:100%; max-height:75dvh; overflow:auto; background:#090e12; z-index:10; }
   }
 
   /* The navigation bar has its own space. It stays reachable while scrolling
