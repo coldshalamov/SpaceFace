@@ -18,7 +18,7 @@ import { dirname, resolve, relative, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from '@babel/parser';
 import traverseModule from '@babel/traverse';
-import { registeredPresentationRanges, scanLocalEventHelpers, resolveSpecifier } from './eventSurfaceScan.mjs';
+import { busReceiver, registeredPresentationRanges, scanLocalEventHelpers, resolveSpecifier } from './eventSurfaceScan.mjs';
 export { registeredPresentationRanges, scanLocalEventHelpers };
 
 const traverse = traverseModule.default || traverseModule;
