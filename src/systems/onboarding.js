@@ -1569,12 +1569,13 @@ export const onboarding = {
     // slice (47a sim, lab scenarios) keep their own cast and their golden snapshots.
     if (!payload || payload.scenario == null) {
       st.onboarding.pace = freshPaceState({ flownBefore });
+      // A Swarm pilot who can rope but has not thrown yet skips the rock, not the raider: that beat
+      // needs the same cast on the glass.
+      if (verbs.rope >= 3 && verbs.throw >= 3) this._releasePreparedCast();
+      else this._beginOpeningCast();
       if (verbs.rope >= 3) {
-        this._releasePreparedCast();
         st.onboarding.currentBeat = BEATS.findIndex((beat) => beat.key === 'rope');
         st.onboarding.beatDoneAt.rope = (st.simTime || 0) - SILENCE_S;
-      } else {
-        this._beginOpeningCast();
       }
       if (verbs.throw >= 3) st.onboarding.beatDoneAt.raider = (st.simTime || 0) - SILENCE_S;
       // DEMO-ADV-2 (item 1): the first instruction is on the glass before the first simulated

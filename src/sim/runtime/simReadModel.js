@@ -314,6 +314,22 @@ function foldCountermeasureVitals(row, fields) {
   cm.effect.originZ = fields.cmEffectZ;
 }
 
+// Which leaves of each main-side root exist only because a run's mirror put them there. A run that ends
+// takes them with it: a leaf its successor never made (the deed record, a lazily opened ledger) has no
+// delete on the wire, because the successor's differ never knew it.
+const mirrorMade = new WeakMap(); // state -> Map(root -> Set(leaf))
+
+/** Call before the mirror writes `state[root][leaf]`. Leaves main already holds stay main's. */
+export function noteMirrorLeaf(state, root, leaf) {
+  const target = state[root];
+  if (target != null && typeof target === 'object' && Object.hasOwn(target, leaf)) return;
+  let byRoot = mirrorMade.get(state);
+  if (!byRoot) mirrorMade.set(state, byRoot = new Map());
+  let made = byRoot.get(root);
+  if (!made) byRoot.set(root, made = new Set());
+  made.add(leaf);
+}
+
 // One private mirror per candidate. Only the synchronous install touches
 // the page. Dotted leaf updates retain their main-owned siblings.
 // LIFE-35B: capture(state) snapshots exactly the slots install() writes so a
@@ -347,14 +363,20 @@ export function stageRunProjection() {
     install(state) {
       if (installed) return false;
       installed = true;
+      for (const [root, made] of mirrorMade.get(state) || []) {
+        if (roots.get(root) === null || state[root] == null) continue;
+        for (const leaf of made) delete state[root][leaf];
+      }
       for (const [root, leaves] of roots) {
         const value = model.domains.get(root);
         if (!leaves) state[root] = value;
         else {
           const target = state[root] ??= {};
           for (const leaf of leaves) {
-            if (Object.hasOwn(value ?? {}, leaf)) target[leaf] = value[leaf];
-            else delete target[leaf];
+            if (Object.hasOwn(value ?? {}, leaf)) {
+              noteMirrorLeaf(state, root, leaf);
+              target[leaf] = value[leaf];
+            } else delete target[leaf];
           }
         }
       }
@@ -366,7 +388,9 @@ export function stageRunProjection() {
     // Snapshot the live slots install() is about to write. Call before install.
     capture(state) {
       const saved = [];
-      for (const [root, leaves] of roots) {
+      const written = new Map(roots);
+      for (const [root, made] of mirrorMade.get(state) || []) if (!written.has(root)) written.set(root, new Set(made));
+      for (const [root, leaves] of written) {
         if (!leaves) {
           saved.push({ root, whole: true, had: Object.hasOwn(state, root), value: state[root] });
         } else {

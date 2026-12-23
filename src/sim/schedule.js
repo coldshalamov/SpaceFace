@@ -417,7 +417,7 @@ const declarations = [
   system(2650, 'moralTrapPrompt', null, { cap: DECK_PROMPT, module: '../ui/moralTrapPrompt.js' }),
   system(2660, 'wreckChoicePrompt', null, { cap: DECK_PROMPT, module: '../ui/wreckChoicePrompt.js' }),
   system(2670, 'stuckTowPrompt', null, { cap: DECK_PROMPT, module: '../ui/stuckTowPrompt.js' }),
-  system(2680, 'deedRecord', null),
+  system(2680, 'deedRecord', null, { events: ADVENTURE }),
   system(2690, 'historyWear', null),
   system(2700, 'cargoConscience', null, { cap: DECK_PROMPT, module: '../ui/cargoConscience.js' }),
   system(2710, 'securityReadoutSystem', null, { cap: DECK_PROMPT, module: '../ui/securityReadout.js' }),

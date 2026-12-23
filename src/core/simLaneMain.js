@@ -22,6 +22,7 @@ import {
   applyAuxUpserts,
   applyAuxRemovals,
   applyDomainPathUpdate,
+  noteMirrorLeaf,
   applyEntityVitals,
   applyFacadePose,
   applyFacadeHotFields,
@@ -562,6 +563,7 @@ function buildLane({
     // is a separate merge, so stale entries would make the next nested snapshot
     // replace its already-mirrored root instead of mutating it in place.
     domainTouched.clear();
+    if (segs.length > 1 && !u.del) noteMirrorLeaf(state, root, segs[1]);
     if (segs === u.segs) applyDomainPathUpdate(domainHolder, u, domainTouched);
     else applyDomainPathUpdate(domainHolder, { ...u, segs }, domainTouched);
     state[root] = domainHolder.get(root);
