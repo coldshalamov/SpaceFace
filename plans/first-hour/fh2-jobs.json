@@ -72633,7 +72633,8 @@
         "FND:SIM-DEPTH-BANDS"
       ],
       "leadNotes": [
-        "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it."
+        "DIRECT-DEEP-PLACES (2026-12-21): read plans/first-hour/briefs/dir.deep-places.md section 1, then the section of your place, for the cutaway, the numbers and the exact words. A file listed as new may be created by a row this one depends on: if it exists when you start, extend it.",
+        "23 Dec: the Foundry's fixed blocks have the same fault upward. An ingot stack drawn 8 high is a collider 38 high, so a crane billet roped above it hung there out of the ship's reach. The stacks were moved off the crane's rail (f4c9ed2c9a). Once an obb can carry a band, give each FOUNDRY_OBSTACLE_KINDS block its drawn top, and check that a body dropped on a stack rests on the steel you see and that a ship still meets the block's side."
       ],
       "outcome": "Deep places get roofs, ledges, crusts and screens that a ship on the lane flies over and a ship below the lane hits. Shots on the lane pass over them.",
       "brief": "plans/first-hour/briefs/dir.deep-places.md"
