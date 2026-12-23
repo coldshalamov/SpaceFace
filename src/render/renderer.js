@@ -2415,7 +2415,7 @@ function tailShipPitch(dt, t) { updateShipPitchPresentation(this.state, dt, t); 
 function tailCameraFollow(worldFrame, frameAlpha, presented) {
   // World-attached camera motion takes the world frame; the steered framing (and Photo's
   // free camera, while the world is paused) takes the wall present step (camera.js).
-  this.cam.follow(worldFrame, frameAlpha, presented, this._cameraClearanceAt, this._foundrySet?.center, this._foundrySet?.gateOpen);
+  this.cam.follow(worldFrame, frameAlpha, presented, this._cameraClearanceAt);
 }
 function tailCameraOccluders(worldDt) { this._updateCameraOccluders(worldDt); }
 function tailContactShadowPool() {
@@ -24503,7 +24503,7 @@ export const render = {
     // different final camera picture.
     tryPresentedCall(this, 'camera-follow', () => {
       if (this.cam && typeof this.cam.follow === 'function') {
-        this.cam.follow(getWorldFrame(), 1, undefined, this._cameraClearanceAt, this._foundrySet?.center, this._foundrySet?.gateOpen);
+        this.cam.follow(getWorldFrame(), 1, undefined, this._cameraClearanceAt);
             }
     });
     // This is the same pose/visibility seam as prepareFrame(), intentionally without residency

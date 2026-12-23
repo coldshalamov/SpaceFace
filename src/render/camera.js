@@ -12,13 +12,11 @@ import { motionReducedFromSettings } from './vfxAccessibility.js';
 import { beatEffectsAllowed } from './timeBeats.js';
 import { screenShakeScale } from './feel.js';
 import { damp } from '../core/math.js';
-import { getLoadSession } from '../core/loadSession.js';
 import { globalToFrame } from '../core/coordinates.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { interpolateGlobalToFrame, readFrameOrigin } from './frameCoordinates.js';
 import { bindFlybyFocusHandoff, CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CameraDirectorMode, createCameraDirector } from './cameraDirector.js';
 import { createCameraGlide, nearbySolidScale, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
-import { createFoundryOpeningCamera, FOUNDRY_OPENING_VIEW } from './foundryOpeningCamera.js';
 import { readOwnedExceptionalSpeed, readVelocityLanguage } from '../presentation/flightOverheadMath.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isSwarmControls } from '../data/swarmControls.js';
@@ -452,9 +450,7 @@ function cameraViewport(source) {
 
 export function createChaseCamera(state, viewport = globalThis.window, projectionCamera = null, eventBus = null) {
   const trailerStaging = createTrailerStaging(state, eventBus);
-  const foundryOpening = createFoundryOpeningCamera();
   // The loading veil stamps its lift in page-relative milliseconds.
-  const pageOriginMs = globalThis.performance?.timeOrigin ?? 0;
   // Far plane is deep (14k) so distant planets + far star layers render; fog still fades mid-distance.
   // The desktop host may create a run while the surface is minimized.
   // Never put a singular projection into the shared camera, even at startup.
@@ -734,9 +730,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     for (const event of ['game:started', 'save:loaded']) {
       eventBus.on(event, () => { c.zoomView = null; _viewPush = 0; noteHaulAboard(_framing, 0, 0); });
     }
-    eventBus.on('run:started', (payload) => {
-      if (payload?.swarmResumed) foundryOpening.dismiss({ retireToken: payload.runToken });
-    }, { presentation: true });
     eventBus.on('telekinesis:cast', () => {
       const tk = state.player && state.player.telekinesis;
       const lastCast = tk && tk.lastCast;
@@ -775,10 +768,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         ? resolvePinchZoomTarget(c.zoom, z / c.zoom, pinchDefault)
         : resolveInitialChaseZoom(finiteOr(z, c.zoom));
       if (next !== c.zoom) _industrialZoomRevision++;
-      if (pilotControlled) {
-        cameraDirector.cancelLookKind('framing');
-        foundryOpening.dismiss(state.run);
-      }
+      if (pilotControlled) cameraDirector.cancelLookKind('framing');
       c.zoom = next;
       lastOpeningZoomRequest = next;
     },
@@ -1027,7 +1017,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // roof boundary.
     // World travel, steering (including timed stops), and unpaused photo motion
     // are all stamped on the record that supplied the drawn hull.
-    follow(frame = getWorldFrame(), alphaParam, presentedLocal, clearanceAt, foundryCenter, foundryGateOpen) {
+    follow(frame = getWorldFrame(), alphaParam, presentedLocal, clearanceAt) {
       const { gameDt: worldDt = 0, steerDt: frameDt = 0, wallDt = 0, wallNowMs = 0,
         rate = 1, lifecycleGeneration = 0, admissionGeneration = 0 } = frame;
       const newRun = state.meta !== _doorRun;
@@ -1050,10 +1040,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       trailerStaging.step(this);
       syncDoorZoom();
       // A phone layout or run setup can seed the request outside the pilot controls.
-      if (c.zoom !== lastOpeningZoomRequest && state.mode === 'flight') {
-        cameraDirector.cancelLookKind('framing');
-        if (state.render && getLoadSession(state.render).veil.liftCost?.release === true) foundryOpening.dismiss(state.run);
-      }
+      if (c.zoom !== lastOpeningZoomRequest && state.mode === 'flight') cameraDirector.cancelLookKind('framing');
       lastOpeningZoomRequest = c.zoom;
       const alpha = Number.isFinite(alphaParam)
         ? Math.max(0, Math.min(1, alphaParam))
@@ -1065,7 +1052,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       syncPhotoFilterStage(state);
       if (photo && photo.active && photo.freeCamera !== false) {
         cameraDirector.cancelLookKind('framing');
-        foundryOpening.dismiss(state.run);
         _racingBlend.mix = 0;
         stepPhotoFreeCamera(photo, state.input, wallDt);
         c.focus.x = finiteOr(photo.focusX, finiteOr(c.focus.x, 0));
@@ -1567,22 +1553,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       }
       const reduced = motionReducedFromSettings(state?.settings);
       const stern = !!p && !_deathCam && resolveSteeringView(state, { death: _deathCam }) === 'racing';
-      const openingWeight = p && p.alive !== false ? foundryOpening.weight(state, foundryCenter,
-        !reduced && !state.settings?.accessibility?.motionReduce && !_deathCam
-          && !photo?.active && !_fieldBuildActive && !directorOwnsComposition && cam.aspect >= 1.6,
-        wallNowMs - pageOriginMs, stern, foundryGateOpen) : 0;
-      let displayedDistance = _dynamicZoom;
-      if (openingWeight > 0) {
-        const origin = readFrameOrigin(state, _frameOriginScratch);
-        const x = foundryCenter.x - origin.x + FOUNDRY_OPENING_VIEW.x;
-        const z = foundryCenter.z - origin.z + FOUNDRY_OPENING_VIEW.z;
-        c.focus.x += (x - c.focus.x) * openingWeight;
-        c.focus.z += (z - c.focus.z) * openingWeight;
-        displayedDistance += (FOUNDRY_OPENING_VIEW.distance - displayedDistance) * openingWeight;
-        c.displayedZoom = displayedDistance;
-        c.composedZoom = displayedDistance;
-      }
-      computeOffset(displayedDistance);
+      computeOffset(_dynamicZoom);
       const panX = _fieldBuildPanX * _fieldBuildBlend;
       const panZ = _fieldBuildPanZ * _fieldBuildBlend;
       _overheadPose.eyeX = c.focus.x + panX + offset.x;

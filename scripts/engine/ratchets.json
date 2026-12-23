@@ -1532,7 +1532,6 @@
         "src/render/crucibleGhost.js": 2,
         "src/render/feel.js": 2,
         "src/render/flightOverheadPresentation.js": 1,
-        "src/render/foundryOpeningCamera.js": 1,
         "src/render/load/warmPaths.js": 2,
         "src/render/load/warmShared.js": 1,
         "src/render/openingAdmission.js": 1,

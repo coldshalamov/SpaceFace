@@ -86190,7 +86190,8 @@
         "SIM-SPILL-CRATE"
       ],
       "files": [
-        "src/render/foundryOpeningCamera.js",
+        "src/render/camera.js",
+        "src/data/foundryArenaPlan.js",
         "test/foundry-opening-camera.test.mjs",
         "docs/systems/camera.md"
       ],
