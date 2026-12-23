@@ -2475,7 +2475,7 @@ export const crucibleScreen = {
     syncTrainingChoice = () => {
       const enabled = trainingApplies();
       const on = enabled && trainingOpening;
-      training.textContent = on ? 'Start with one enemy, then the wave · On'
+      training.textContent = on ? 'Start with one enemy, then the pack · On'
         : startWave > 1 ? 'Start with one enemy · Round 1 only' : 'Start with one enemy · Off';
       training.disabled = !enabled;
       training.setAttribute('aria-pressed', String(on));
