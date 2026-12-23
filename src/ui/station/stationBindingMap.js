@@ -74,6 +74,7 @@ export const STATION_CONTROLS = Object.freeze({
   choice: { label: 'Ask' },
   'buy-survey': { label: 'Buy' },
   'inspect-lead': { label: 'Inspect' },
+  'mark-lead': { label: 'Mark' },
   'open-board': { label: 'Open the board' },
   'faction-desk': { label: 'Deal with them' },
   'play-manifest': { label: 'Play cards' },

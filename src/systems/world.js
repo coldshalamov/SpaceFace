@@ -65,6 +65,7 @@ import {
   TETHYS_BLACK_MARKET_RUN,
   tethysBlackMarketRun,
 } from '../data/frontierRumors.js';
+import { restoreRoadside, saveRoadside } from '../data/roadsideJobs.js';
 import { isJettisonedCargoPod, spawnJettisonedCargoPod } from './lootShards.js';
 import {
   VESTA_ORE_CACHE,
@@ -9224,6 +9225,7 @@ export const world = {
     const savedFuelCurrent = unfiledCommitted && state.jump.state === 'CHARGING'
       ? Math.max(0, state.fuel.current - (state.jump._fuelCost || 0))
       : state.fuel.current;
+    const roadside = saveRoadside(state.world);
     const alienEcology = serializeAlienEcologyState(state);
     Object.assign(alienEcology.sectorFlags, projectBolusRows(this));
     return {
@@ -9259,6 +9261,8 @@ export const world = {
       // so a save that never met a hostile sector keeps its exact old shape.
       ...(state.world.ambientCast && Object.keys(state.world.ambientCast).length
         ? { ambientCast: cloneSaveTree(state.world.ambientCast) } : {}),
+      // Roadside jobs already done stay done. Absent until the first one, so older saves keep their shape.
+      ...(roadside ? { roadside } : {}),
       // Alien Ecology: revelation tier, site aftermath, taxonomy unlocks (doc 08 §persist).
       alienEcology,
       sectorOwners: this._ownerOverlay(),
@@ -9335,6 +9339,7 @@ export const world = {
     // Absent (pre-ledger saves): every sector adopts its living hostiles as its cast on the next
     // FULL build, or rolls once if it has none (see _ambientRollWanted).
     state.world.ambientCast = normalizeAmbientCast(data.ambientCast);
+    restoreRoadside(state.world, data.roadside);
     state.world.embodiment = normalizeEmbodimentCache(data.embodiment);
     deserializeAlienEcologyState(state, data.alienEcology);
     yield 'world-alien-ecology';
@@ -9407,6 +9412,7 @@ export const world = {
     state.world.resourceBodies = createEmptyResourceBodyBag();
     state.world.opticSpent = {};
     state.world.ambientCast = {};
+    restoreRoadside(state.world, null);
     state.world.embodiment = createEmptyEmbodimentCache();
     state.world.residentSectors = {};
     state.world.sectorContents = {};
