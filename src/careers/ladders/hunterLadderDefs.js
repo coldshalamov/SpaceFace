@@ -484,7 +484,7 @@ export const HUNTER_LADDER_DEF = Object.freeze({
     Object.freeze({
       id: 'role_hull_capstone',
       index: 5,
-      title: 'Buy a Shiv',
+      title: 'Shiv Command',
       theme: 'physical_role_hull_ownership',
       prerequisites: Object.freeze([
         Object.freeze({
@@ -495,18 +495,18 @@ export const HUNTER_LADDER_DEF = Object.freeze({
       ]),
       eventsConsumed: Object.freeze([HUNTER_LADDER_LIVE_EVENTS.SHIP_PURCHASED]),
       objective: Object.freeze({
-        playerVisible: 'Own a Shiv for the next hunt.',
+        playerVisible: 'Own a Shiv. Carry the next warrant in it.',
         teach: 'Look in the Shipyard.',
       }),
       dialogue: Object.freeze({
-        acceptLine: 'Get a Shiv. You’ll need the speed.',
-        successLine: 'That Shiv’ll do.',
-        failLine: 'You still need a Shiv.',
-        recoveryLine: 'Come back with a Shiv.',
+        acceptLine: 'Own a Shiv. Carry the next warrant in it.',
+        successLine: 'Shiv registered. Warrant work is yours.',
+        failLine: 'No Shiv on the ownership ledger.',
+        recoveryLine: 'Register a Shiv. Warrants wait.',
       }),
       recovery: Object.freeze({
         cooldownS: 0,
-        hint: 'Come back with a Shiv.',
+        hint: 'Register a Shiv. Warrants wait.',
       }),
       rewards: Object.freeze({}),
       params: Object.freeze({ roleHullDefId: HUNTER_ROLE_HULL_DEF_ID }),
