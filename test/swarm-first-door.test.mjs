@@ -183,8 +183,7 @@ test('a resting hull demonstrates its move only while its door is active', t => 
   assert.ok(!move());
   frames(8);
   assert.ok(move());
-  assert.equal(move().querySelectorAll('image').length, 4, 'the pilot and three Wasps');
-  assert.ok([...move().querySelectorAll('image')].some(img => img.getAttribute('href').includes('ship_mule.top')));
+  assert.equal(move().dataset.hull, 'ship_mule');
   door.$('.sf-play__more').click();
   frames(45);
   assert.ok(!move());

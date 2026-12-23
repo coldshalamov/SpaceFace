@@ -28,17 +28,18 @@ const CSS = `
   ${F} .sf-play-ship__hero img { width:100% !important; height:100% !important; object-fit:contain !important; filter:drop-shadow(0 2cqh 1cqh #030508bc) !important; }
   ${F} .sf-play-ship__hero::before { content:"" !important; position:absolute !important; inset:77% 10% -8% !important; background:radial-gradient(closest-side,#030508bf,transparent) !important; }
 
-  ${F} .sf-play-ship__move { position:absolute !important; inset:auto 0 0 !important; width:100% !important; height:min(100%, 35cqw) !important;
-    pointer-events:none !important; background:radial-gradient(ellipse closest-side,#05090df2,#05090db5 78%,transparent 140%) !important;
-    mask-image:linear-gradient(to bottom,transparent,#000 12%,#000 94%,transparent); }
+  /* The fight runs past both sides of the yard and dies into the dark, never on a cut edge. */
+  ${F} .sf-play-ship__move { position:absolute !important; inset:auto auto 0 -5.4% !important; width:110.8% !important; height:min(100%, 36cqw) !important;
+    pointer-events:none !important; background:radial-gradient(ellipse closest-side,#05090dd9,#05090da6 62%,transparent) !important;
+    mask:linear-gradient(to bottom,transparent,#000 10%,#000 95%,transparent), linear-gradient(to right,transparent,#000 7%,#000 95%,transparent); mask-composite:intersect; }
   ${F} .sf-play-ship__yard:has(.sf-play-ship__move) .sf-play-ship__hero img { animation:none !important; }
   ${F}[data-first="true"] .sf-play-ship__move { bottom:12% !important; }
 
   /* Two rows at most. The same grid stays in roster order for touch and arrow keys. */
   ${F} .sf-play-ship__names { display:grid !important; grid-template-columns:repeat(var(--hull-columns),minmax(58px,1fr)) !important; gap:3px !important; list-style:none !important; padding:0 !important; margin:0 !important; overflow-x:auto !important; scrollbar-width:thin !important; pointer-events:auto !important; flex:none !important; }
-  ${F} .sf-play-ship .k-word { display:flex !important; align-items:center !important; justify-content:center !important; gap:3px !important; width:100% !important; min-width:0 !important; margin:0 !important; padding:0 !important;
+  ${F} .sf-play-ship .k-word { display:flex !important; align-items:center !important; justify-content:center !important; gap:6px !important; width:100% !important; min-width:0 !important; margin:0 !important; padding:0 !important;
     height:clamp(50px,7.5cqh,86px) !important; border:0 !important; border-radius:0 !important; background:rgb(6 9 12 / .88) !important; color:#f3ead6 !important; box-shadow:inset 0 -3px #f3ead644 !important; cursor:pointer !important; }
-  ${F} .sf-play-ship .k-word img { min-width:0 !important; width:46% !important; height:94% !important; object-fit:contain !important; }
+  ${F} .sf-play-ship .k-word img { min-width:0 !important; width:42% !important; height:94% !important; object-fit:contain !important; }
   ${F} .sf-play-ship .k-word__label { font:400 clamp(14px,1.15cqw,24px)/1 var(--dp-face-stencil) !important; letter-spacing:0 !important; text-transform:uppercase !important; }
   ${F} .sf-play-ship .k-word:is(:hover,:focus-visible) { outline:2px solid #fff !important; outline-offset:-3px !important; }
   ${F} .sf-play-ship .k-word[aria-pressed="true"] { background:#f7b83d !important; color:#110f0a !important; box-shadow:none !important; }
