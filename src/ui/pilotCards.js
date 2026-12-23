@@ -60,10 +60,10 @@ const PENDING_GIVE_UP_MS = 1500;
 export const BRANCH_LOOK = Object.freeze({
   gunner: Object.freeze({ color: '#f2b950', icon: 'weapon' }),
   bruiser: Object.freeze({ color: '#ff6f4a', icon: 'repel' }),
-  rigger: Object.freeze({ color: '#4fd3e8', icon: 'line' }),
+  rigger: Object.freeze({ color: '#4fd3e8', icon: 'power_massline' }),
   conjurer: Object.freeze({ color: '#b68cff', icon: 'well' }),
   juggernaut: Object.freeze({ color: '#86d96f', icon: 'shield' }),
-  ghost: Object.freeze({ color: '#9fb6dc', icon: 'offline' }),
+  ghost: Object.freeze({ color: '#9fb6dc', icon: 'mod_cloak_mk1' }),
   trader: Object.freeze({ color: '#e7c873', icon: 'cargo' }),
   prospector: Object.freeze({ color: '#dba466', icon: 'mining' }),
   builder: Object.freeze({ color: '#8fc7a8', icon: 'industry' }),

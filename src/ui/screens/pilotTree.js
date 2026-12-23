@@ -25,6 +25,7 @@ import { el, settle, cue } from '../kit/index.js';
 import { escapeMarkup as escapeHtml } from '../views/identity.js';
 import { wrapCanvasLines } from '../../localization/layout.js';
 import { injectDeckplate, dpIcon } from '../deckplate/index.js';
+import { arsenalIcon } from '../orrery/arsenalGlyphs.js';
 import { pilotCardPosterUrl } from '../pilotCardPosters.js';
 import { BRANCH_LOOK, EVOLUTION_LOOK } from '../pilotCards.js';
 import { pilotLiveNodeIds } from '../../data/pilotLive.js';
@@ -63,7 +64,10 @@ function kitFont(weight, px, face = KIT_TEXT_FACE) {
   return weight + ' ' + Math.max(12, Number.isFinite(px) ? px : 12) + 'px ' + face;
 }
 function iconBody(name) {
-  const markup = dpIcon(name, 24) || dpIcon('module', 24) || '';
+  // Keep the equipment mark's stroke and viewBox inside the 24-unit star.
+  const equipment = arsenalIcon(name, 24);
+  if (equipment) return equipment;
+  const markup = dpIcon(name, 24);
   return markup.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
 }
 function setText(node, text) { if (node && node.textContent !== text) node.textContent = text; }
