@@ -22,13 +22,13 @@ const CSS = `
 ${READ} {
   box-sizing:border-box !important; position:relative !important; isolation:isolate;
   background:rgb(${BONE} / .025) !important; border:1px solid rgb(${BONE} / .18) !important;
-  border-radius:10px; box-shadow:none !important; padding:16px 18px !important; min-width:0; }
+  border-radius:2px; box-shadow:none !important; padding:16px 18px !important; min-width:0; }
 ${READ}::before { content:none !important; display:none !important; }
-@media (max-height:820px) { ${READ} { border-radius:8px; } }
-@media (max-height:460px) { ${READ} { border-radius:8px; } }
-@media (max-height:400px) { ${READ} { border-radius:6px; } }
-@media (max-width:760px) { ${READ} { border-radius:8px; } }
-@media (max-width:820px) { ${READ} { border-radius:8px; } }
+@media (max-height:820px) { ${READ} { border-radius:2px; } }
+@media (max-height:460px) { ${READ} { border-radius:2px; } }
+@media (max-height:400px) { ${READ} { border-radius:2px; } }
+@media (max-width:760px) { ${READ} { border-radius:2px; } }
+@media (max-width:820px) { ${READ} { border-radius:2px; } }
 @media (max-height:600px) { ${READ} { padding:12px 14px !important; } }
 @media (max-height:540px) { ${READ} { padding:10px 12px !important; } }
 @media (max-height:460px) { ${READ} { padding:8px 10px !important; } }

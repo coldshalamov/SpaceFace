@@ -84,7 +84,7 @@
   pointer-events: none;
 }
 .boot-meta__registry {
-  font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-weight: 600;
   font-size: 12px;
   letter-spacing:.06em;
@@ -92,7 +92,7 @@
   color: var(--ink-mute);
 }
 .boot-meta__clock {
-  font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-size: 12px;
   letter-spacing: .04em;
   font-variant-numeric: tabular-nums;
@@ -117,7 +117,7 @@
   pointer-events: none;
 }
 .boot-wordmark {
-  font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-weight: 700;
   font-size: 40px;
   letter-spacing: .05em;
@@ -126,7 +126,7 @@
 }
 .boot-label {
   margin-top: 10px;
-  font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-weight: 600;
   font-size: 15px;
   letter-spacing: .02em;
@@ -135,7 +135,7 @@
 .boot-detail {
   margin-top: 3px;
   min-height: 1.45em;
-  font-family: "Instrument Sans", "Segoe UI", sans-serif;
+  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-size: 13px;
   line-height: 1.45;
   color: var(--ink-dim);
@@ -152,7 +152,7 @@
 .boot-bytes {
   margin-top: 6px;
   min-height: 1.2em;
-  font: 500 12px/1.3 "Spline Sans Mono", ui-monospace, monospace;
+  font: 500 12px/1.3 var(--dp-face-code, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace);
   letter-spacing: .04em;
   font-variant-numeric: tabular-nums;
   color: rgb(236 230 216 / .45);
@@ -178,7 +178,7 @@
      double-smooth every per-frame write into visible lag. */
 }
 .boot-progress-pct {
-  font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: #4ec3e6;
@@ -188,7 +188,7 @@
 
 .boot-error {
   max-width: 70ch;
-  font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-size: 13px;
   line-height: 1.6;
   color: #e0665f;
@@ -275,7 +275,7 @@
   top: clamp(16px, 3vw, 36px);
   left: clamp(18px, 3.4vw, 44px);
   z-index: 1;
-  font: 500 12px/1.6 "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  font: 500 12px/1.6 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   letter-spacing: .05em;
   text-transform: uppercase;
   color: #61737f;
@@ -291,7 +291,7 @@
   text-align: center;
 }
 .cine-eyebrow {
-  font: 500 12px/1.7 "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  font: 500 12px/1.7 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   letter-spacing: .06em;
   text-indent: .44em;
   text-transform: uppercase;
@@ -302,7 +302,7 @@
 }
 .cine-title {
   margin: 16px 0 0;
-  font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-weight: 600;
   font-size: clamp(52px, 9.5vw, 96px);
   line-height: 1.04;
@@ -336,7 +336,7 @@
   justify-content: center;
   gap: 11px;
   margin-top: 18px;
-  font: 500 12px/1.7 "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  font: 500 12px/1.7 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   letter-spacing: .05em;
   text-indent: .3em;
   text-transform: uppercase;
@@ -355,7 +355,7 @@
 }
 .cine-begin {
   margin-top: clamp(38px, 7vh, 64px);
-  font: 500 12px/1.35 "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  font: 500 12px/1.35 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   letter-spacing: .06em;
   text-indent: .42em;
   text-transform: uppercase;
@@ -393,7 +393,7 @@
   padding: 12px 18px 13px 16px;
   border-left: 1px solid rgba(94, 205, 235, .5);
   background: linear-gradient(90deg, color-mix(in srgb, var(--bg) 68%, transparent), color-mix(in srgb, var(--bg) 26%, transparent) 82%, transparent);
-  font-family: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   text-align: left;
   opacity: 0;
   animation: cine-rise .7s ease-out 2.6s forwards;
@@ -581,7 +581,7 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
   display:block; order:1; margin:0; font:800 clamp(28px, 5vh, 44px)/1.05 var(--dp-face-display, "Archivo"), sans-serif;
   letter-spacing:.01em; text-transform:uppercase; color:rgb(248 244 234); text-shadow:0 2px 14px rgb(0 0 0 / .6); }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-dest__line {
-  display:block; order:2; margin:8px 0 0; font:500 16px/1.4 "Instrument Sans", system-ui, sans-serif;
+  display:block; order:2; margin:8px 0 0; font:500 16px/1.4 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   color:rgb(236 230 216 / .88); text-shadow:0 1px 6px rgb(0 0 0 / .8); }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-dest__line:empty { display:none; }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-dest__release {
@@ -589,11 +589,11 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
 /* The stage line and the controls card's title read in the menus' voice: sentence case, untracked
    (the scene title above them stays a display word). */
 #boot-overlay#boot-overlay[data-loading-scene] .boot-label {
-  order:3; margin:24px 0 0; font:500 13px/1.3 "Instrument Sans", system-ui, sans-serif; letter-spacing:0;
+  order:3; margin:24px 0 0; font:500 13px/1.3 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif); letter-spacing:0;
   text-transform:none; color:rgb(236 230 216 / .8); }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-detail:not([data-loading-destination]) {
   order:5; display:block; margin:6px 0 0; min-height:17px;
-  font:500 12px/1.4 "Instrument Sans", system-ui, sans-serif;
+  font:500 12px/1.4 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   color:rgb(236 230 216 / .66); text-shadow:0 1px 6px rgb(0 0 0 / .8);
 }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-detail:not([data-loading-destination]):empty { opacity:0; }
@@ -608,7 +608,7 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
   content:""; position:absolute; inset:0; pointer-events:none;
   background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 1px),rgb(10 15 20 / .68) calc(5% - 1px) 5%); }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-progress-pct {
-  display:block; position:static; inset:auto; transform:none; min-width:40px; text-align:right; font:600 13px/1 "Instrument Sans", system-ui, sans-serif;
+  display:block; position:static; inset:auto; transform:none; min-width:40px; text-align:right; font:600 13px/1 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif);
   font-variant-numeric:tabular-nums; letter-spacing:.02em; color:rgb(236 230 216 / .86); text-shadow:none; }
 /* UI-VEIL-1: a percent that has stood still for 3 s (the presenter sets data-stalled on the row)
    reads as a hung game. The numeral dims but never hides, the filled part dims, and a 2 px

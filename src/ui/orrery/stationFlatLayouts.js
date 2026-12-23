@@ -137,7 +137,7 @@ ${S} .k-row:is(.is-active, .is-selected) :is(button, .k-word)${ON} {
 ${S} .sx-bar-row { border-radius:2px !important; }
 
 /* the rim cue over a list that continues */
-${S} .orr-extent--foot::before { content:"More ▾"; font:600 12px "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif; letter-spacing:0; color:${INK};
+${S} .orr-extent--foot::before { content:"More ▾"; font:600 12px var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif); letter-spacing:0; color:${INK};
   background:var(--dp-fin-key-face), ${KEY}; border:1px solid ${LINE}; border-radius:2px; padding:3px 9px;
   box-shadow:var(--dp-fin-key); }
 

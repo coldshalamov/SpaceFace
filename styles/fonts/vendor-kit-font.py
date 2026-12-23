@@ -23,7 +23,11 @@ FONT = ROOT / 'styles/fonts/bricolage-grotesque-var.woff2'
 INSTRUMENT = ROOT / 'styles/fonts/instrument-sans-var.woff2'
 CSS = ROOT / 'styles/fonts.css'
 SOURCE_BLOB = '42c558b61ba40e340cfccf50786dcda816f3d30b'
-INSTRUMENT_BLOB = '8611e41b14c75cfc8360e50d0d22a22d20a1de50'
+# Instrument Sans is fontsource's `latin-wdth-normal` file (wght 400-700, wdth 75-100). It replaced
+# the weight-only file of the same release after a glyph-for-glyph check at default width: 208
+# shared codepoints, no advance or outline change. Italic: `latin-wdth-italic`, blob
+# 2a835f2ed0398ce2c9886210ab361dc812b81f2c.
+INSTRUMENT_BLOB = '78557c785e0d4b6cbfb0be48dffd641665ac37d1'
 SOURCE_URL = f'https://api.github.com/repos/fontsource/font-files/git/blobs/{SOURCE_BLOB}'
 MARKER = '/* PQ-187.02: verified three-axis Bricolage Grotesque. */'
 FACE = f'''{MARKER}

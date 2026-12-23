@@ -487,7 +487,8 @@ test('law §5/§3.5: the yield floater is mono 13px --aw-gold rising 24px over 7
   const overlay = LAW_RENDERER_JS.match(/\.ast3d-overlay\s*\{([^}]*)\}/);
   const floater = LAW_RENDERER_JS.match(/\.ast3d-floater\s*\{([^}]*)\}/);
   assert.ok(overlay && floater, 'the injected overlay/floater style is missing');
-  assert.match(overlay[1], /font-family:\s*"Spline Sans Mono"/, 'floaters must be mono');
+  assert.match(overlay[1], /font-family:\s*var\(--dp-face-code,\s*"Spline Sans Mono"/,
+    'floaters read the mono face token, so the Readable setting reaches them; its fallback is Spline Sans Mono');
   assert.match(floater[1], /font-size:\s*13px/, 'floaters must be 13px');
   assert.match(floater[1], /color:\s*#ffb648/i, 'floaters must be --aw-gold #ffb648');
 });

@@ -12,7 +12,7 @@ export const VISOR_TOKENS = `
   --visor-ice:#a2f2d8;
   --visor-copy:#f6f5ef;
   --visor-flight-muted:#c5d8e1;
-  --visor-font:"Archivo", "Instrument Sans", sans-serif;
+  --visor-font:"Archivo", "Instrument Sans", "SpaceFace Symbols", sans-serif;
   --flight-type:max(var(--sf-hud-fs-label),clamp(15px, .94vw, 18px));
   --flight-legend:max(var(--sf-hud-fs-small),clamp(14px, .84vw, 16px));
   --flight-paper:#f5f4eb;

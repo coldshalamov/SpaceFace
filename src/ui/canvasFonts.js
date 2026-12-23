@@ -16,18 +16,47 @@
 //
 // Tokens are read from the document element, so a theme scope that remaps a face is picked up on the
 // next invalidation. Web fonts land after first paint, so the cache drops on `loadingdone` and the
-// next redraw picks up the real face.
+// next redraw picks up the real face. An accessibility setting is a class on the root (the Readable
+// font, high contrast), so a change to the root's class drops the cache too: turning Readable off
+// loads no font, and canvas text kept the legible face.
+//
+// The roles are the grammar's and the Deckplate's (src/ui/deckplate/tokens.js): the face a canvas
+// label wears is the same token the DOM text beside it reads, so a setting that remaps the tokens
+// reaches canvas text as well. Nothing here names a face outright except in the no-document
+// fallbacks, which never reach a player.
 
 const FALLBACK = Object.freeze({
-  mono: '"Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif',
-  sans: '"Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif',
-  data: '"Instrument Sans", "Segoe UI", sans-serif',
-  display: '"Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif',
-  subhead: '"Instrument Sans", "Segoe UI", sans-serif',
-  body: '"Instrument Sans", "Segoe UI", sans-serif',
+  mono: '"Instrument Sans", "SpaceFace Symbols", "Segoe UI", system-ui, -apple-system, sans-serif',
+  sans: '"Instrument Sans", "SpaceFace Symbols", "Segoe UI", system-ui, -apple-system, sans-serif',
+  data: '"Instrument Sans", "SpaceFace Symbols", "Segoe UI", sans-serif',
+  display: '"Bricolage Grotesque", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif',
+  subhead: '"Instrument Sans", "SpaceFace Symbols", "Segoe UI", sans-serif',
+  body: '"Instrument Sans", "SpaceFace Symbols", "Segoe UI", sans-serif',
+  read: '"Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif',
+  label: '"Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif',
+  numeral: '"Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif',
+  etch: '"Archivo", "Bricolage Grotesque", "SpaceFace Symbols", system-ui, sans-serif',
+  code: '"Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace',
+  num: '"Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace',
+});
+
+// The root token each role reads.
+const TOKEN = Object.freeze({
+  mono: '--mono', sans: '--font', data: '--sf-data-face', display: '--sf-display-face',
+  subhead: '--sf-subhead-face', body: '--sf-body-face', read: '--dp-face-read', label: '--dp-face-label',
+  numeral: '--dp-face-numeral', etch: '--dp-face-etch', code: '--dp-face-code', num: '--dp-face-num',
 });
 
 let cache = null;
+let watchingRoot = false;
+
+// Wired on first use, never at import. Only the class is watched: a palette is written to the
+// root's style on every slider frame and never changes a face.
+function watchRoot() {
+  if (watchingRoot || typeof MutationObserver !== 'function') return;
+  watchingRoot = true;
+  new MutationObserver(invalidateCanvasFonts).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+}
 
 /**
  * Resolved font-family lists for canvas text, keyed by grammar role.
@@ -38,23 +67,22 @@ export function canvasFonts() {
   if (typeof document === 'undefined' || !document.documentElement) return FALLBACK;
   let cs;
   try { cs = getComputedStyle(document.documentElement); } catch { return FALLBACK; }
-  const read = (name, fallback) => {
-    const v = (cs.getPropertyValue(name) || '').trim();
-    return v || fallback;
-  };
-  cache = Object.freeze({
-    mono: read('--mono', FALLBACK.mono),
-    sans: read('--font', FALLBACK.sans),
-    data: read('--sf-data-face', FALLBACK.data),
-    display: read('--sf-display-face', FALLBACK.display),
-    subhead: read('--sf-subhead-face', FALLBACK.subhead),
-    body: read('--sf-body-face', FALLBACK.body),
-  });
+  watchRoot();
+  cache = Object.freeze(Object.fromEntries(Object.entries(TOKEN).map(([role, name]) => {
+    const value = (cs.getPropertyValue(name) || '').trim();
+    return [role, value || FALLBACK[role]];
+  })));
   return cache;
 }
 
 /** Drop the cache; the next canvasFonts() re-reads the tokens. */
 export function invalidateCanvasFonts() { cache = null; }
+
+/** The family list for a role, for a caller that builds its own shorthand. */
+export function canvasFamily(role = 'mono') {
+  const faces = canvasFonts();
+  return faces[role] || faces.mono;
+}
 
 /**
  * Build a canvas font shorthand that the CSS parser will actually accept.
@@ -62,8 +90,7 @@ export function invalidateCanvasFonts() { cache = null; }
  * it, ever." Canvas text is text, and a zoom divisor is exactly how a 9px label becomes a 4px one.
  */
 export function canvasFont(weight, sizePx, role = 'mono') {
-  const faces = canvasFonts();
-  const family = faces[role] || faces.mono;
+  const family = canvasFamily(role);
   const size = Math.max(12, Number.isFinite(sizePx) ? sizePx : 12);
   const w = weight == null || weight === '' ? '' : `${weight} `;
   return `${w}${size}px ${family}`;
@@ -79,8 +106,7 @@ export function canvasFont(weight, sizePx, role = 'mono') {
  */
 export function canvasFontScaled(weight, screenPx, zoom, role = 'mono') {
   const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
-  const faces = canvasFonts();
-  const family = faces[role] || faces.mono;
+  const family = canvasFamily(role);
   const size = Math.max(12, Number.isFinite(screenPx) ? screenPx : 12) / z;
   const w = weight == null || weight === '' ? '' : `${weight} `;
   return `${w}${size}px ${family}`;

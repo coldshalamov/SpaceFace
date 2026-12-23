@@ -141,10 +141,12 @@
   <!-- The title's hangar wall (menuFrames.js TITLE_PLATE_SRC): the first thing painted under the boot film's lift. -->
   <link rel="preload" as="image" href="./assets/ui/generated/title/hangar-x3.webp" />
   <!-- The loading shell's own typefaces: without a preload the first painted frame pays a
-       font-display:swap FOUT on the wordmark and readouts (~330KB, self-hosted). -->
+       font-display:swap FOUT on the wordmark and readouts (~330KB, self-hosted).
+       Instrument Sans and Archivo preload from the kit's copies: styles/kit.css imports the kit
+       sheet after styles/fonts.css, so for those two the kit's faces are the ones that draw. -->
   <link rel="preload" as="font" type="font/woff2" crossorigin href="./styles/fonts/bricolage-grotesque-var.woff2" />
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="./styles/fonts/instrument-sans-var.woff2" />
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="./styles/fonts/archivo-var-latin-standard-normal.woff2" />
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/ui/kit/kit/fonts/instrument-sans-var.woff2" />
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/ui/kit/kit/fonts/archivo-var-latin-standard-normal.woff2" />
   <link rel="preload" as="font" type="font/woff2" crossorigin href="./styles/fonts/spaceface-stencil.woff2" />
   <!-- latin-ext deliberately un-preloaded (W140-B3): preload fetches unconditionally while the
        @font-face already lazy-fetches on first ext-range glyph under font-display:swap —

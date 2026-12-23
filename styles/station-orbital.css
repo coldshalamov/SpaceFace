@@ -11,8 +11,8 @@
   --so-accent: #f2b950; --so-accent-rgb: 242 185 80;
   --so-line: #2c3139; --so-line-soft: #1d2127; --so-panel: #0d1116;
   --so-warn: #ffd08a; --so-bad: #ff7a64; --so-good: #e8e2d4;
-  --so-face: 'Instrument Sans', system-ui, sans-serif;
-  --so-display: Archivo, 'Instrument Sans', system-ui, sans-serif;
+  --so-face: 'Instrument Sans', "SpaceFace Symbols", system-ui, sans-serif;
+  --so-display: Archivo, 'Instrument Sans', "SpaceFace Symbols", system-ui, sans-serif;
   --so-ease: cubic-bezier(.2,.8,.2,1);
   --k-s: 1; --k-text: var(--so-face); --k-display: var(--so-display);
   --k-bone: var(--so-ink); --k-bone-62: var(--so-muted); --k-bone-38: var(--so-dim);
@@ -404,7 +404,7 @@
   background-color: #061018;
 }
 .sf-dyslexia :is(#screens .sx-observatory, .sx-observatory) {
-  --so-face: Arial, Verdana, sans-serif; --so-display: Arial, Verdana, sans-serif;
+  --so-face: "OpenDyslexic", "Atkinson Hyperlegible Next", "SpaceFace Symbols", Verdana, sans-serif; --so-display: "OpenDyslexic", "Atkinson Hyperlegible Next", "SpaceFace Symbols", Verdana, sans-serif;
 }
 
 /* The unavailable graphics state is truthful: no fake hull and no readiness receipt — but the

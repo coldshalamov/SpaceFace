@@ -24,6 +24,7 @@ import { openGalaxyMap } from '../mapAuthority.js';
 import { BINDINGS } from '../bindings.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
 import { dressLampKey } from '../orrery/lampKey.js';
+import { fitCanvas } from '../kit/canvas.js';
 import { injectOrrery } from '../orrery/tokens.js';
 import { ownListener } from '../kit/listeners.js';
 import { stagger, reducedMotion } from '../orrery/motion.js';
@@ -408,14 +409,12 @@ function paintBaseField(canvas) {
   }
   if (!g) return;
   try {
-    const vw = (typeof window !== 'undefined' && Number.isFinite(window.innerWidth) && window.innerWidth > 0)
+    const cssW = (typeof window !== 'undefined' && Number.isFinite(window.innerWidth) && window.innerWidth > 0)
       ? Math.floor(window.innerWidth) : 1920;
-    const vh = (typeof window !== 'undefined' && Number.isFinite(window.innerHeight) && window.innerHeight > 0)
+    const cssH = (typeof window !== 'undefined' && Number.isFinite(window.innerHeight) && window.innerHeight > 0)
       ? Math.floor(window.innerHeight) : 1080;
-    if (canvas.width !== vw || canvas.height !== vh) {
-      canvas.width = vw;
-      canvas.height = vh;
-    }
+    // Backed at the display's pixel ratio, drawn in CSS pixels: the lattice dots stay square.
+    const { width: vw, height: vh } = fitCanvas(canvas, cssW, cssH, g);
     g.clearRect(0, 0, vw, vh);
     const pitch = 36;
     g.fillStyle = 'rgba(236, 230, 216, 0.15)';

@@ -164,7 +164,9 @@ function medalArt(row) {
 
 function glyphFor(row, size = 30) {
   if (row && DRAWN_EMBLEM[row.id]) return emblemSvg(row.id);
-  if (row && row.masked) return '<span class="con-medal__scramble" aria-hidden="true">▚▞▖<br>▗%▝<br>▙#▟</span>';
+  // Machine noise in the ASCII the bundled faces carry (orrery/text.js DECRYPT_NOISE, same reason):
+  // the block glyphs fell through to whatever monospace the OS supplied, or to tofu.
+  if (row && row.masked) return '<span class="con-medal__scramble" aria-hidden="true">#8=<br>*%+<br>A?&</span>';
   return dpIcon(ACHIEVEMENT_EMBLEM[row && row.id] || 'check', size);
 }
 

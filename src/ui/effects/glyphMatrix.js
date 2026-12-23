@@ -67,7 +67,7 @@ export function createGlyphMatrix(mountEl, opts = {}) {
     if (!ctx) return;
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = glyphColor;
-    ctx.font = Math.floor(cell * 0.8) + 'px monospace';
+    ctx.font = Math.floor(cell * 0.8) + 'px "SpaceFace Symbols","Spline Sans Mono",ui-monospace,Consolas,monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (let r = 0; r < rows; r++) {

@@ -8,8 +8,8 @@
   --of-ground: #101516; --of-surface: #181f20; --of-raised: #232c2c;
   --of-ink: #eeeade; --of-muted: #b2b9b3; --of-dim: #969f98;
   --of-line: #394340; --of-accent: #e6b478; --of-good: #a5d2b0; --of-danger: #ff9a89;
-  --of-display: 'Bricolage Grotesque', 'Arial', sans-serif;
-  --of-text: 'Instrument Sans', 'Segoe UI', Arial, sans-serif;
+  --of-display: 'Bricolage Grotesque', "SpaceFace Symbols", Arial, sans-serif;
+  --of-text: 'Instrument Sans', "SpaceFace Symbols", "Segoe UI", Arial, sans-serif;
   --of-margin: clamp(20px, 2.6vw, 58px); --of-gap: clamp(18px, 2vw, 36px);
   --of-fast: 130ms; --of-ease: cubic-bezier(.2,.7,.2,1);
   --k-display: var(--of-display); --k-text: var(--of-text);

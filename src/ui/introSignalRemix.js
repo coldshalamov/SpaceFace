@@ -265,7 +265,7 @@ export function attachIntroSignalRemix(video, { document = video?.ownerDocument,
     const ink = atlas.getContext('2d');
     if (!ink) throw new Error('No glyph atlas context');
     ink.fillStyle = '#000'; ink.fillRect(0, 0, 256, 24); ink.fillStyle = '#fff';
-    ink.font = '18px monospace'; ink.textAlign = 'center'; ink.textBaseline = 'middle';
+    ink.font = '18px "Spline Sans Mono","SpaceFace Symbols",ui-monospace,Consolas,monospace'; ink.textAlign = 'center'; ink.textBaseline = 'middle';
     for (let i = 0; i < 16; i++) ink.fillText(SIGNAL_REMIX.glyphs[i], i * 16 + 8, 12);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
     history = [texture(1), texture(1)];

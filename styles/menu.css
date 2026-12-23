@@ -35,9 +35,9 @@
   --warn: #dfa04e;
   --danger: #e0665f;
   /* type */
-  --mono: "Instrument Sans", "Segoe UI", system-ui, sans-serif; /* no monospace as a look (sheet §3); numerals are tabular */
-  --mf-display: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
-  --mf-ui: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "Instrument Sans", "SpaceFace Symbols", "Segoe UI", system-ui, sans-serif; /* no monospace as a look (sheet §3); numerals are tabular */
+  --mf-display: "Instrument Sans", "SpaceFace Symbols", "Segoe UI", system-ui, sans-serif;
+  --mf-ui: "Instrument Sans", "SpaceFace Symbols", "Segoe UI", system-ui, sans-serif;
   /* fascia-only aliases */
   --mf-line-1: rgba(148, 178, 205, .10);
   --mf-line-2: rgba(148, 178, 205, .18);
@@ -510,8 +510,8 @@
    Dyslexia, motion reduction, and forced colors. */
 
 html.sf-dyslexia .screen.sf-menu {
-  --mf-display: "OpenDyslexic", "Atkinson Hyperlegible", "Comic Sans MS", "Verdana", system-ui, sans-serif;
-  --mf-ui: "OpenDyslexic", "Atkinson Hyperlegible", "Comic Sans MS", "Verdana", system-ui, sans-serif;
+  --mf-display: "OpenDyslexic", "Atkinson Hyperlegible Next", "SpaceFace Symbols", "Verdana", system-ui, sans-serif;
+  --mf-ui: "OpenDyslexic", "Atkinson Hyperlegible Next", "SpaceFace Symbols", "Verdana", system-ui, sans-serif;
 }
 
 @media (forced-colors: active) {

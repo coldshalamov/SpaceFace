@@ -29,7 +29,7 @@ ${ROOTS} {${MENU_PRINT_TOKENS}
   --slip-copy:rgb(245 239 223 / .86);
   --slip-drop:var(--sf-pop-drop);
   --slip-ticks:repeating-linear-gradient(90deg, rgb(247 184 61 / .5) 0 1px, transparent 1px 8px);
-  --slip-key:700 14px/1.15 var(--dp-face-display, "Archivo", sans-serif);
+  --slip-key:700 14px/1.15 var(--dp-face-display, "Archivo", "SpaceFace Symbols", sans-serif);
   --sf-pop-glass:var(--slip-ink); --sf-pop-seam:var(--slip-hair); --sf-pop-shadow:var(--slip-drop);
 }
 
@@ -101,7 +101,7 @@ body ${C} .sf-swarm-card__threat[aria-checked="true"] {
   color:var(--menu-yellow); border-color:rgb(247 184 61 / .72); background:rgb(247 184 61 / .08); }
 body ${C} .sf-swarm-card__threat[aria-checked="true"] .sf-swarm-card__threat-head::before {
   content:"✓"; background:var(--menu-yellow); border-color:var(--menu-yellow); color:var(--menu-ink);
-  text-align:center; font:bold 14px/1 sans-serif; }
+  text-align:center; font:bold 14px/1 var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif); }
 body ${C} .sf-swarm-card__threat:is(:hover, :focus-visible) { border-color:var(--menu-yellow); }
 body ${C}:has(.sf-swarm-card__body) { width:min(100%, 704px); }
 body ${C} .sf-confirm__keys { flex:none; }

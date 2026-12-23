@@ -685,7 +685,7 @@ ${F} :is(.gm-hint-btn, .gm-close, .gm-places-btn):not(:disabled):is(:hover, :foc
 ${F} .gm-hint-btn::after, ${F} .gm-hint-btn::before { content:none !important; display:none !important; }
 ${F} .gm-close.k-word::after { content:"Esc" !important; display:inline-flex !important; align-items:center !important; margin-left:10px !important; padding:0 6px !important;
   border:1px solid ${LINE} !important; border-radius:2px !important; background:#0c0c0d !important; color:${MUTE} !important;
-  font:600 12px "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif !important; letter-spacing:0 !important; line-height:18px !important; }
+  font:600 12px var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif) !important; letter-spacing:0 !important; line-height:18px !important; }
 ${F} .gm-search-input.k-input { background:#0c0c0d !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:2px !important; }
 ${F} .gm-search-input.k-input:focus { background-image:none !important; border-color:${LINE} !important; }
 /* the scale words are a key strip: the current one by its gold edge */

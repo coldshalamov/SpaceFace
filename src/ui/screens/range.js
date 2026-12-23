@@ -1,4 +1,5 @@
 import { ensureStyle } from '../kit/style.js';
+import { fitCanvas } from '../kit/canvas.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { injectRangeLayouts } from '../orrery/rangeLayouts.js';
 import { awardRangeLicence, readRangeLicence, storeRangeLicence, rangeMedalLabel } from '../rangeLicence.js';
@@ -4574,13 +4575,9 @@ export const rangeScreen = {
   _ensureCanvasSize() {
     const canvas = this._els.canvas;
     const rect = canvas.getBoundingClientRect();
-    const width = Math.max(320, Math.round(rect.width));
-    const height = Math.max(180, Math.round(rect.height));
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    }
-    return { width, height };
+    // Backed at the display's pixel ratio and drawn in CSS pixels: the course stays as sharp as
+    // the DOM around it on a 150% laptop or a retina panel.
+    return fitCanvas(canvas, Math.max(320, rect.width), Math.max(180, rect.height), this._els.canvasCtx);
   },
 
   _render() {

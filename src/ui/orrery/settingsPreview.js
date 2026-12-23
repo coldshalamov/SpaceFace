@@ -174,10 +174,10 @@ const CSS = `
 /* as the live HUD: the hull block on solid black with a paper edge, its muted words near white */
 .orr-set-hud.is-hc .sf-schematic.sf-integrity { background:#000; border:1px solid var(--si-paper); --si-muted:#eff8ff; --si-edge:#b3c7d8; }
 .orr-set-hud.is-hc .orr-cluster--visor { --visor-smoke:0 0 0; }
-.orr-set-hud.is-readable .orr-cluster--visor { --visor-font:"OpenDyslexic", "Atkinson Hyperlegible", "Verdana", system-ui, sans-serif; }
+.orr-set-hud.is-readable .orr-cluster--visor { --visor-font:"OpenDyslexic", "Atkinson Hyperlegible Next", "SpaceFace Symbols", "Verdana", system-ui, sans-serif; }
 .orr-set-hud.is-readable .orr-label, .orr-set-hud.is-readable .orr-value, .orr-set-hud.is-readable .orr-set-hud__cap, .orr-set-hud.is-readable .orr-set-hud__hint,
 .orr-set-hud.is-readable .sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value), .orr-set-hud.is-readable .orr-visor__line {
-  font-family:"OpenDyslexic", "Atkinson Hyperlegible", "Verdana", system-ui, sans-serif !important; letter-spacing:.04em; }
+  font-family:"OpenDyslexic", "Atkinson Hyperlegible Next", "SpaceFace Symbols", "Verdana", system-ui, sans-serif !important; letter-spacing:.04em; }
 .orr-set-hud.is-still *, .orr-set-hud.is-still *::before, .orr-set-hud.is-still *::after { animation:none !important; }
 /* the 1.00x footprint when the scale is not 1: two cut corners and the scale that rolls */
 .orr-set-hud__foot { position:absolute; pointer-events:none; opacity:0; transition:opacity .2s linear; }

@@ -122,7 +122,7 @@ ${T} .sx-bar__hang[data-overflow="0"] { -webkit-mask-image:none !important; mask
    as a word highlighted inside the sentence. */
 ${KX} { display:inline-flex !important; align-items:center !important; gap:6px !important; min-height:28px !important;
   padding:0 10px 0 12px !important; margin-left:4px !important; vertical-align:middle !important;
-  border:1px solid rgb(255 255 255 / .2) !important; border-radius:8px !important;
+  border:1px solid rgb(255 255 255 / .2) !important; border-radius:2px !important;
   background:var(--dp-flat-key, #1a1a1d) !important; color:var(--dp-flat-ink, #f2f0ea) !important;
   font-family:var(--dp-face-read, "Archivo") !important; font-size:14px !important; font-weight:600 !important;
   letter-spacing:.02em !important; text-transform:none !important;

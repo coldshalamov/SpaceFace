@@ -3,6 +3,7 @@
 // Defense/Threat), animated Mindustry links, orbiting megastructure pylons, autonomous belt drones,
 // marquee selection boxes, and a floating subterranean cutaway schematic inside asteroid claims.
 import { ASTEROID_SCAN_GLYPH_BY_TYPE } from '../../data/mining.js';
+import { canvasFont } from '../canvasFonts.js';
 import { SITE_BALANCE } from '../../data/sites.js';
 import { BELT_ORBITAL_STRUCTURES } from '../../data/beltEmpireData.js';
 import { readFrameOrigin } from '../../render/frameCoordinates.js';
@@ -89,7 +90,7 @@ function drawCutawayInset(g, siteNode, w, h) {
   g.fill();
   g.stroke();
 
-  g.font = '700 12px sans-serif';
+  g.font = canvasFont(700, 12, 'read');
   g.fillStyle = '#8ce0ff';
   g.textAlign = 'left';
   g.fillText(`Inside ${rockName(siteNode.asteroidId)}`, bx + pad, by + 16);
@@ -285,7 +286,7 @@ export function drawSectorRadarMinimap(g, {
     g.strokeRect(panX - 11, panY - 8, 22, 16);
   }
 
-  g.font = '700 11px sans-serif';
+  g.font = canvasFont(700, 11, 'read');
   g.fillStyle = '#8ce0ff';
   g.textAlign = 'left';
   g.fillText('SECTOR RADAR', x + 8, y + 14);
@@ -298,12 +299,12 @@ function drawHoveredAsteroidReticle(g, row, w, h) {
   // The chip is as wide as its longest line: its text used to run out past the right edge.
   const chipNetMw = row.site ? Math.round((row.site.totalPowerGenMw || 0) - (row.site.totalPowerDrawMw || 0)) : 0;
   const chipLines = row.site ? [
-    ['700 12px sans-serif', `${rockName(row.site.asteroidId)} · ${row.site.specialization?.label || 'Claim'}`],
-    ['500 12px monospace', `${gradeOf(row.site) ? `Grade ${gradeOf(row.site)} · ` : ''}${chipNetMw >= 0 ? `${chipNetMw} MW spare` : `short ${-chipNetMw} MW`} · ${row.site.storedU} in store`],
-    ['500 12px monospace', 'Click to look · 2 runs a line · 8 goes inside'],
+    [canvasFont(700, 12, 'read'), `${rockName(row.site.asteroidId)} · ${row.site.specialization?.label || 'Claim'}`],
+    [canvasFont(500, 12, 'code'), `${gradeOf(row.site) ? `Grade ${gradeOf(row.site)} · ` : ''}${chipNetMw >= 0 ? `${chipNetMw} MW spare` : `short ${-chipNetMw} MW`} · ${row.site.storedU} in store`],
+    [canvasFont(500, 12, 'code'), 'Click to look · 2 runs a line · 8 goes inside'],
   ] : [
-    ['700 12px sans-serif', `Unclaimed rock · ${row.glyph}`],
-    ['500 12px monospace', 'Click to look · 1 claims it'],
+    [canvasFont(700, 12, 'read'), `Unclaimed rock · ${row.glyph}`],
+    [canvasFont(500, 12, 'code'), 'Click to look · 1 claims it'],
   ];
   let bw = 204;
   for (const [font, text] of chipLines) { g.font = font; bw = Math.max(bw, Math.ceil(g.measureText(text).width) + 18); }
@@ -320,11 +321,11 @@ function drawHoveredAsteroidReticle(g, row, w, h) {
   g.stroke();
 
   g.textAlign = 'left';
-  g.font = '700 12px sans-serif';
+  g.font = canvasFont(700, 12, 'read');
   g.fillStyle = row.site ? '#8ce0ff' : '#f2b949';
   g.fillText(chipLines[0][1], bx + 9, by + 17);
 
-  g.font = '500 12px monospace';
+  g.font = canvasFont(500, 12, 'code');
   g.fillStyle = '#d8d3c8';
   if (row.site) {
     g.fillText(chipLines[1][1], bx + 9, by + 33);
@@ -506,7 +507,7 @@ export function renderFieldTacticalCanvas({
 
     const mx = (from.x + to.x) * 0.5;
     const my = (from.y + to.y) * 0.5;
-    g.font = '600 12px monospace';
+    g.font = canvasFont(600, 12, 'code');
     g.textAlign = 'center';
     g.fillStyle = isPower ? '#f2b949' : '#9ee3ff';
     const label = isPower ? `${link.ratePerMin || 0} MW` : `${link.ratePerMin || 0} units per minute`;
@@ -660,7 +661,7 @@ export function renderFieldTacticalCanvas({
       g.stroke();
 
       // Mode-aware pill text above hex
-      g.font = '700 12px sans-serif';
+      g.font = canvasFont(700, 12, 'read');
       g.textAlign = 'center';
       let label = `${rockName(a.site.asteroidId)}${gradeOf(a.site) ? ` · ${gradeOf(a.site)}` : ''} · ${a.site.storedU} units`;
       if (mapMode === 'power_thermal') {
@@ -682,7 +683,7 @@ export function renderFieldTacticalCanvas({
       g.stroke();
       g.globalAlpha = 1;
       if (isSelected || isHovered) {
-        g.font = '600 12px monospace';
+        g.font = canvasFont(600, 12, 'code');
         g.textAlign = 'center';
         g.fillStyle = baseColor;
         g.fillText(a.glyph, a.x, a.y - r - 6);

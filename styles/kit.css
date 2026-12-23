@@ -28,8 +28,8 @@
   --k-s: clamp(0.75, min(tan(atan2(100vw, 1920px)), tan(atan2(100vh, 1080px))), 1.25);
 
   /* faces */
-  --k-display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
-  --k-text: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --k-display: "Bricolage Grotesque", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif;
+  --k-text: "Instrument Sans", "SpaceFace Symbols", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   /* colour — the only colours that exist */
   --k-bone-rgb: 234 230 223;                             /* distinct: nearest --dp-ink (232 226 212) */

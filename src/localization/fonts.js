@@ -2,8 +2,8 @@
 // body face (Instrument Sans) already cover Latin Extended; system and Noto stacks catch anything
 // the bundled files miss. No CJK in the launch set (EN / ES / FR / DE / PT-BR).
 
-export const LATIN_DISPLAY_STACK = '"Bricolage Grotesque", "Instrument Sans", "Segoe UI", "Noto Sans", system-ui, sans-serif';
-export const LATIN_BODY_STACK = '"Instrument Sans", "Segoe UI", "Noto Sans", system-ui, -apple-system, sans-serif';
+export const LATIN_DISPLAY_STACK = '"Bricolage Grotesque", "Instrument Sans", "SpaceFace Symbols", "Segoe UI", "Noto Sans", system-ui, sans-serif';
+export const LATIN_BODY_STACK = '"Instrument Sans", "SpaceFace Symbols", "Segoe UI", "Noto Sans", system-ui, -apple-system, sans-serif';
 
 export const LOCALE_FONT_STACKS = Object.freeze({
   'en-US': Object.freeze({ display: LATIN_DISPLAY_STACK, body: LATIN_BODY_STACK }),
