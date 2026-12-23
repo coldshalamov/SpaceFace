@@ -144,6 +144,7 @@ import {
   grudgeLedgerFor,
   caseFilesFor,
   trickBookFor,
+  recordRulesFor,
 } from '../../systems/survivalRecords.js';
 import {
   applyRunShareCode,
@@ -5737,8 +5738,9 @@ const RUN_OVER_FIGURE_VALUE = Object.freeze({
 export function runOverFigureDeltas(result, profile = null) {
   if (!result || result.recordRules?.mode === 'practice') return {};
   const history = Array.isArray(profile && profile.history) ? profile.history : [];
+  const disc = recordRulesFor(result).saucer;
   const comparable = history.filter((row) => {
-    if (!row || row.ruleset !== result.ruleset) return false;
+    if (!row || row.ruleset !== result.ruleset || recordRulesFor(row).saucer !== disc) return false;
     const mode = row.recordRules && row.recordRules.mode;
     return mode !== 'practice' && mode !== 'swarm_circuit';
   });
