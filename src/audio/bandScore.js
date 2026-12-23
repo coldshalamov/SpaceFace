@@ -182,7 +182,7 @@ export function bindBandScore(host, bus) {
     rt.band?.drop();
     rt.band?.announce(bossId, true);
   });
-  on('haul:burst', (rt, { count, struck }) => {
+  for (const event of ['haul:burst', 'haul:landed']) on(event, (rt, { count, struck }) => {
     const round = rt._pitRound;
     if (!round) return;
     const pilot = host.state?.entities?.get?.(host.state.playerId);

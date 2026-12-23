@@ -111,7 +111,8 @@ export const heroBeat = {
       HERO_BEAT_CAUSES.THROW_KILL_HEAVY, payload));
     this._listen('combat:caromKill', (payload) => this._onCollisionBeat(HERO_BEAT_CAUSES.CAROM_KILL, payload));
     // A throw that hits nothing gets no held breath, or the one that does hit has nothing left to say.
-    this._listen('haul:burst', p => {
+    // It can hit with the lump, or a moment after the burst with one of its ships.
+    for (const event of ['haul:burst', 'haul:landed']) this._listen(event, p => {
       if (p.count >= HAUL.beatFrom && p.struck >= 1) this._beat(HERO_BEAT_CAUSES.HAUL_BURST, p, ZERO_NORMAL, 200);
     });
   },

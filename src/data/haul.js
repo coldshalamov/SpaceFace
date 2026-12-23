@@ -95,6 +95,8 @@ export const HAUL = Object.freeze({
   burstAimPush: 150,
   burstAimDegrees: 60,
   burstAimS: 0.9,
+  // A ship of a burst that breaks an enemy within this many ticks makes it a throw that hit.
+  landTicks: 75,
   // From this many ships the burst holds the world for a breath (src/systems/heroBeat.js).
   beatFrom: 3,
 

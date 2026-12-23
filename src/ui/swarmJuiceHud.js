@@ -302,6 +302,7 @@ export const swarmJuiceHud = {
     }
     this._unsubs.push(this.bus.on('haul:grew', (p) => this._onHaulGrew(p)));
     this._unsubs.push(this.bus.on('haul:burst', (p) => this._stampHaulWord(p.struck >= 1 ? p.word : '', p, true)));
+    this._unsubs.push(this.bus.on('haul:landed', (p) => this._stampHaulWord(p.word, p, true)));
     this._unsubs.push(this.bus.on('haul:dropped', () => { if (!this._haul?.burst) this._dropHaulWord(); }));
     // The ship in the middle died: the Rope, and the word, go on with its wreck.
     this._unsubs.push(this.bus.on('tether:rebound', (p) => {

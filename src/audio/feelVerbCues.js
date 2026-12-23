@@ -592,6 +592,10 @@ function onHaulBurst(host, payload) {
   const book = haulBook(host);
   // Only a haul in the air bursts. One that was never heard to fly leaves nothing behind either.
   countHaul(host, { flying: 0, flyingId: null, ...(book.flying > 0 ? null : { held: 0 }) });
+  playHaulBurst(host, payload);
+}
+
+function playHaulBurst(host, payload) {
   if (host.rt._pitLost || typeof host.play !== 'function') return;
   const { recipe, gain, loud, dips, caption } = haulBurstVoice(payload);
   if (dips && typeof host._duckMusic === 'function') host._duckMusic(0.5, { source: 'haulBurst', gain: 0.5 });
@@ -602,6 +606,12 @@ function onHaulBurst(host, payload) {
     ...(dips ? { priorityClass: HERO_PRIORITY_CLASS } : null),
   });
   if (caption) sayHaul(host, caption);
+}
+
+/** One of its ships hit a moment after the burst: now it sounds like a throw that hit. A wall has rung already. */
+function onHaulLanded(host, payload) {
+  if (payload?.reason === 'wall' || payload?.reason === 'machine') return;
+  playHaulBurst(host, payload);
 }
 
 function onHaulDropped(host, payload) {
@@ -616,6 +626,7 @@ const HAUL_LISTENERS = Object.freeze({
   'haul:launched': onHaulLaunched,
   'haul:caught': (host, payload) => countHaul(host, { held: shipsOf(payload), flying: 0, flyingId: null, thrownId: null }),
   'haul:burst': onHaulBurst,
+  'haul:landed': onHaulLanded,
   'haul:dropped': onHaulDropped,
   'entity:killed': noteHaulKill,
   // As createAudioSession has them.

@@ -1204,7 +1204,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       const base = HAPTIC_VERB_PULSES['haul:shed'];
       liftPulse('haul:shed', base.strong, base.weak, base.ms);
     }));
-    unsubs.push(bus.on('haul:burst', (payload) => {
+    for (const event of ['haul:burst', 'haul:landed']) unsubs.push(bus.on(event, (payload) => {
       const count = payload?.count || 0;
       if (count < 3 || !(payload.struck > 0 || payload.reason === 'wall' || payload.reason === 'machine')) return;
       const base = HAPTIC_VERB_PULSES['haul:burst'], t = clamp01((count - 3) / 5);

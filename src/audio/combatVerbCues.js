@@ -398,6 +398,7 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   'haul:grew': 'sfx_haul_clank',
   'haul:launched': 'sfx_haul_whoosh',
   'haul:burst': 'sfx_haul_anvil',
+  'haul:landed': 'sfx_haul_anvil',
 
   // The telekinesis feel verbs are voiced by feelVerbCues (registerFeelVerbCues), the one
   // subscriber the table does not dispatch. The cast is the mass-pitched twang + shove with a
@@ -523,6 +524,7 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'haul:grew': 'feelVerbCues',
   'haul:launched': 'feelVerbCues',
   'haul:burst': 'feelVerbCues',
+  'haul:landed': 'feelVerbCues',
   'wreck:split': 'feelVerbCues',
   'player:death': 'audioSystem._onPlayerDeath',
   'entity:killed': 'audioSystem._onKilled',

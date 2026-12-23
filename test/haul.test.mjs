@@ -1884,17 +1884,23 @@ test('a throw into a loose pack goes off in the middle of it, and its ships go f
   // Three Wasps abreast with room between them, and a throw of three straight up through the gap.
   const pack = ({ enemy }) => ({ pack: [[120, 70], [228, 80], [215, 120]].map(([x, z]) => enemy('wasp_swarmer', x, z)) });
   const h = await load(t, 3, { hall: false }, pack);
+  const landed = [], from = h.beats.length;
+  h.bus.on('haul:landed', p => landed.push({ ...p, tick: h.state.tick }));
   drive(h, 170 + h.start.x - h.core.pos.x, 180);
   h.step();
   h.tap(h.core);
   const p = burst(h);
   assert.deepEqual([p.reason, p.count, p.struck], ['near', 3, 0], 'the lump itself passes between them');
+  assert.equal(landed.length, 0, 'nothing is hit yet');
   assert.ok(p.tick - h.launched[0].tick >= HAUL.fuseTicks, 'it is seen to fly first');
   assert.ok(p.z - h.start.z < 80, 'before it is past them');
   h.run(60);
   t.diagnostic(`burst at ${(p.x - h.start.x).toFixed(0)},${(p.z - h.start.z).toFixed(0)}: ${h.pack.filter(w => !w.alive).length} of 3 broken`);
   assert.ok(h.pack.filter(w => !w.alive).length >= 2, 'one ship each');
   for (const wasp of h.pack.filter(w => !w.alive)) assert.equal(h.kills.find(k => k.id === wasp.id).killerId, h.pilot.id);
+  const first = h.kills.find(k => h.pack.some(w => w.id === k.id)).tick;
+  assert.deepEqual(landed.map(l => [l.tick, l.count, l.word, l.struck, l.coreId]), [[first, 3, 'LITTERING', 1, h.core.id]], 'told once, on the first hit');
+  assert.deepEqual(h.beats.slice(from).map(b => b.cause), ['haulBurst'], 'and that is when the world holds its breath');
 });
 
 test('where a ship of the burst goes', () => {

@@ -181,6 +181,7 @@ export const haul = {
     this._freed = [];
     // Ships a wall or a machine took, breaking up a moment later.
     this._lost = [];
+    this._spray = null;
     this._knock = null;
     this._knockedAt = this._pressedAt = -Infinity;
     this._rebound = null;
@@ -295,6 +296,7 @@ export const haul = {
   /** A hostile ship that the haul in the air has broken, by its own rule or by weight alone, while it still stands. */
   _onKilled(p) {
     const { state } = this;
+    this._onSprayKill(p);
     const flying = state.haulFlying;
     const victim = flying && p.targetHostileToPlayer === true && state.entities.get(p.id);
     if (!victim || (victim.type !== 'ship' && victim.type !== 'drone')) return;
@@ -302,6 +304,16 @@ export const haul = {
     if (!(note && note.coreId === flying.coreId && note.coreGen === flying.coreGen)
       && !(p.impactorId === flying.coreId && (p.impactorGeneration ?? null) === flying.coreGen)) return;
     flying.broke.set(victim.id, lifeOf(victim));
+  },
+
+  /** The first enemy that a ship of the last burst breaks: that throw hit after all, and is told so once. */
+  _onSprayKill(p) {
+    const spray = this._spray;
+    if (!spray || p.targetHostileToPlayer !== true || spray.ships.get(p.impactorId) !== (p.impactorGeneration ?? null)) return;
+    this._spray = null;
+    const { state } = this, victim = state.entities.get(p.id);
+    if (state.tick > spray.until || !victim) return;
+    this.bus.emit('haul:landed', { ...spray.told, x: victim.pos.x, z: victim.pos.z, struck: 1 });
   },
 
   _remember(cause, x, z, met = null) {
@@ -762,10 +774,13 @@ export const haul = {
     }
     state.haul.best = Math.max(state.haul.best, count);
     const stopped = (reason === 'boss' || reason === 'ship') && broke.get(hit.byId) !== hit.byGen;
-    this.bus.emit('haul:burst', {
+    const told = {
       count, coreId: flying.coreId, x, z, radius: flying.shape.reach, speed: Math.hypot(vx, vz),
       word: haulWordFor(count), onBoss: reason === 'boss', reason, struck: broke.size + (stopped ? 1 : 0),
-    });
+    };
+    this._spray = told.struck > 0 || count === 0 ? null
+      : { told, until: state.tick + HAUL.landTicks, ships: new Map(ships.map(ship => [ship.id, ship.gen])) };
+    this.bus.emit('haul:burst', told);
   },
 
   /**
