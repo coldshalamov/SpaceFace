@@ -857,9 +857,20 @@ export async function runSmoke({ build, shell, webRoot, port, log = console.log,
 }
 
 // ── entry ───────────────────────────────────────────────────────────────────────────────────
+// The dev build serves the source tree as-is, so generated files must be refreshed first:
+// cheap stale rows rebuild here; slower ones print their rebuild command instead of blocking.
+function refreshGeneratedFiles() {
+  const result = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'fresh.mjs'), '--write', '--cheap'], {
+    cwd: ROOT, stdio: 'inherit', windowsHide: true,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error('Generated files are stale and could not be refreshed (see above).');
+}
+
 export async function launch(options, { log = console.log, errorLog = console.error } = {}) {
   const opts = validateLaunchArgs(options);
   if (!opts) { log(USAGE); return 0; }
+  if (opts.build === 'dev') refreshGeneratedFiles();
 
   let webRoot = null;
   let expectedDigest = null;

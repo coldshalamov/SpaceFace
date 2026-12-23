@@ -226,7 +226,12 @@ for try in 1 2 3 4 5 6 7 8; do
       if [ -e "$TMPD/cur-$i" ]; then cp -- "$TMPD/cur-$i" "$REPLY"; else rm -f -- "$REPLY"; fi
     done
     echo "own-commit: ${NEW:0:10} $MSG$NOTE"
-    [ "$synced" = 1 ] && exit 0
+    if [ "$synced" = 1 ]; then
+      joined=$(IFS=,; echo "${P[*]}")
+      stale=$(node scripts/fresh.mjs --stale-for="$joined" 2>/dev/null || true)
+      [ -n "$stale" ] && echo "own-commit: stale generated files after this commit: $stale - run: node scripts/fresh.mjs --write" >&2
+      exit 0
+    fi
     # The commit is in, but the shared index still holds the old content for these paths. A commit
     # made without naming paths takes that stale entry and silently undoes this one, so this fails.
     echo "own-commit: WARNING the commit landed, but the shared index was not synced for: ${P[*]}" >&2
