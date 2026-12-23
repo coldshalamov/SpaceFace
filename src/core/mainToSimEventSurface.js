@@ -139,7 +139,6 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'run:loadoutReady',
   'run:modifierRecordRequested',
   'run:openingPrepareRequested',
-  'run:partialBankRequested',
   'run:pilotCardRequested',
   'run:pilotRerollRequested',
   'run:refitCloseRequested',
@@ -305,6 +304,7 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'lane:facadeMiss',
   'logbook:stillReady',
   'mission:updated',
+  'nav:flyToBerth',
   'nav:waypoint',
   'news:headline',
   'news:publish',
@@ -376,4 +376,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=241 dynamic=42 legacy=19 excluded=9 total=241 knownUnforwarded=99
+// provenance: census=240 dynamic=42 legacy=19 excluded=9 total=240 knownUnforwarded=100

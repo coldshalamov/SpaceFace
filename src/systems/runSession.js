@@ -56,7 +56,7 @@ import { normalizeThreatIds } from '../data/swarmThreats.js';
 import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdinal } from './survivalRecords.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { SWARM_BOSS_FIRST, SWARM_WAVE_MAX } from '../data/swarmMode.js';
-import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
+import { nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf,
   SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
@@ -112,7 +112,6 @@ const REFUND_FOR_SPEND = new Map([
   ['circuit_derelict_salvage', 'circuit_derelict_refund'],
   ['circuit_repair', 'circuit_repair_refund'],
   ['circuit_treasure', 'circuit_treasure_refund'],
-  ['partial_bank', 'partial_bank_refund'],
 ]);
 const REFUND_REASONS = new Set(REFUND_FOR_SPEND.values());
 // Ephemeral identity survives the owner's immutable wallet/ledger commits. A new run or an
@@ -209,9 +208,9 @@ function livePilotFittings(state) {
   return out;
 }
 
-function debitCredits(run, amount, earnedOnly = false) {
+function debitCredits(run, amount) {
   const restricted = nonBankableRunCredits(run);
-  const restrictedSpent = earnedOnly ? 0 : Math.min(restricted, amount);
+  const restrictedSpent = Math.min(restricted, amount);
   run.credits -= amount;
   if (restrictedSpent > 0) run.telemetry.nonBankableCredits = restricted - restrictedSpent;
   return restrictedSpent;
@@ -674,8 +673,7 @@ export const runSession = {
     const amount = toNonNegativeInt(request && request.credits);
     if (amount <= 0) return false;
     const reason = toReason(request && request.reason);
-    const earnedOnly = reason === 'partial_bank';
-    const available = earnedOnly ? bankableRunCredits(run) : run.credits;
+    const available = run.credits;
     if (available < amount) {
       this._emit('run:spendRejected', {
         credits: amount,
@@ -686,7 +684,7 @@ export const runSession = {
     }
     const next = forkRun(run, 'telemetry', 'pilot');
     if (!next) return false;
-    const restricted = debitCredits(next, amount, earnedOnly);
+    const restricted = debitCredits(next, amount);
     const refundReason = REFUND_FOR_SPEND.get(reason);
     const lifetime = isSwarmRuleset(run.ruleset) ? runLifetime(run) : null;
     // Known refunds occur inside the spend notification or immediately after it returns.

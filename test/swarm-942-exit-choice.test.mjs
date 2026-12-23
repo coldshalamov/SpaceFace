@@ -1,7 +1,4 @@
-// PRI-11f / PR #942 F18 — reach the exit: after clearing round ten the pilot may
-// refit, bank, or EXTRACT — the run's first cash-out. This is the PR's behaviour
-// pinned against today's master: the tenth-round bench must offer all three doors
-// at once, and the walk-away ends the run exactly once with the cash-out paid.
+// At round ten Stay opens the Bench. Walking out pays the earned purse once.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -12,7 +9,6 @@ import { survivalResults } from '../src/systems/survivalResults.js';
 import { WAVE_CLEARED_SEAM, survivalRun } from '../src/systems/survivalRun.js';
 import {
   canExtract,
-  partialBankOffer,
   requestSurvivalExtraction,
 } from '../src/systems/survivalExtraction.js';
 import {
@@ -75,7 +71,7 @@ function reachRefit(h, wave = 10) {
   h.state.run.wave = wave;
   h.bus.emit('run:draftResolved', {});
   survivalRun.update(DT);
-  assert.equal(h.state.run.phase, 'refit', `round ${wave} benches after the armory`);
+  assert.equal(h.state.run.phase, 'refit', `round ${wave} opens the Bench`);
   return h.state.run;
 }
 
@@ -86,7 +82,7 @@ function clearRounds(h, upTo) {
   }
 }
 
-test('PLAY-WALK-OR-STAY: round ten separates walking out from launching — refit, bank, and the run\'s first cash-out', () => {
+test('PLAY-WALK-OR-STAY: round ten separates walking out from launching — refit and the run\'s first cash-out', () => {
   const h = boot();
   try {
     reachRefit(h);
@@ -96,9 +92,6 @@ test('PLAY-WALK-OR-STAY: round ten separates walking out from launching — refi
 
     // The exit is genuinely on the table here — the first ten-boundary the course reaches.
     assert.equal(canExtract(run), true, 'round ten refit is a real cash-out window');
-    const offer = partialBankOffer(run);
-    assert.deepEqual(offer, { amount: 100, remaining: 100, purse: 200 });
-
     const lines = refitFootLines(run);
     assert.equal(lines.primary, 'Launch round 11', 'the refit door launches the next round');
     assert.equal(lines.extract, '');

@@ -85,7 +85,7 @@ A mode of an ordinary Swarm run, picked at the Bench through `run:circuitChoiceR
 - `SWARM_DROP_INTERVAL = 12` kills, `SWARM_DROP_MAX_LIVE = 2`, `SWARM_DROP_TTL_S = 12`. Eight drops, one of them Free Forge (weight 0.25).
 - Repair cell: `SWARM_REPAIR_FRACTION = 0.22` of max hull, `SWARM_REPAIR_TTL_S = 16`, at most 3 live and 2 per round; 14 kills apart when healthy, 5 when hurt (`SWARM_REPAIR_HURT_AT = 0.3`).
 
-**Bank** (`swarmHangar.js`): a death banks half the purse to Bounty, a win banks all, a cash-out banks all after a boss and half before (`bankFraction`). `PARTIAL_BANK_FRACTION = 0.5` at a cash-out window, every tenth round from 10.
+**Bounty**. The hangar pays half the earned Scrap on death and all of it on a win or a walk-out after a boss. Earlier extractions pay half. A legacy save adds its secured Bounty once.
 
 ## 4. Decided, not yet built
 

@@ -10,7 +10,6 @@ import { formatWeaponShopFigures } from '../../data/gunFamilies.js';
 import {
   bankableRunCredits,
   canExtract,
-  partialBankOffer,
   requestSurvivalExtraction,
   securedBountyOf,
 } from '../../systems/survivalExtraction.js';
@@ -380,9 +379,6 @@ export function refitFootLines(run, { holdKey = '' } = {}) {
   const unit = swarm ? 'round' : 'wave';
   const extractOk = !swarm && !finishes && canExtract(r);
   const preview = extractOk ? extractionPreviewLines(r) : null;
-  // The window's middle seat (partialBankOffer shares the extraction gate): secure half the
-  // earned credits in the hangar chest and fly on with the rest still at risk.
-  const offer = extractOk ? partialBankOffer(r) : null;
   return {
     primary: finishes ? 'Take the win' : `Launch ${unit} ${wave + 1}`,
     primaryNote: finishes
@@ -391,9 +387,6 @@ export function refitFootLines(run, { holdKey = '' } = {}) {
     finishes,
     extract: !extractOk ? '' : holdKey ? `Hold ${holdKey} to extract` : 'Extract',
     extractNote: preview ? `${preview.secured} ${preview.amounts}` : '',
-    bank: offer ? `Bank ${offer.amount} cr, keep flying` : '',
-    bankNote: offer ? `${offer.amount} cr is secured for the hangar when this run ends. `
-      + `${offer.remaining} cr stays in the purse for the shop. Defeat banks half of the remaining earned credits.` : '',
   };
 }
 
@@ -533,9 +526,6 @@ const REFIT_RESULT_REFRESH_EVENTS = Object.freeze([
   'run:draftPickRejected',
   ['run:spendRejected', p => p?.reason === 'crucible:purchase'],
   ['run:awarded', p => p?.reason === 'crucible:purchaseRefund'],
-  'run:partialBanked',
-  ['run:spendRejected', (payload) => payload?.reason === 'partial_bank'],
-  ['run:awarded', (payload) => payload?.reason === 'partial_bank_refund'],
 ]);
 
 const REFIT_PENDING_LINES = Object.freeze({
@@ -736,10 +726,8 @@ export const crucibleRefitScreen = {
     this._extract = el('button', 'bench-extract');
     this._extractName = el('span');
     this._extract.appendChild(this._extractName);
-    this._bank = el('button', 'bench-bank');
-    this._bank.addEventListener('click', () => this._emitIntentAndRefresh(this._ctx, 'run:partialBankRequested', {}));
     // Launch is first in tab order. The layout pins it under the moving inventory.
-    this._panel.append(head, this._done, this._rows, this._note, this._bank);
+    this._panel.append(head, this._done, this._rows, this._note);
     if (ctx.state.run?.ruleset !== 'swarm') this._panel.appendChild(this._extract);
     if (ctx.state.run?.ruleset === 'swarm') this._buildDoor();
     rootEl.append(this._ship, this._panel);
@@ -759,13 +747,12 @@ export const crucibleRefitScreen = {
         } else return;
       } else if (ev.key === 'Escape') this._done.focus();
       else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
-        const list = [this._done, ...this._controls, this._extract, this._bank].filter(b => !b.hidden && !b.disabled);
+        const list = [this._done, ...this._controls, this._extract].filter(b => !b.hidden && !b.disabled);
         const i = list.indexOf(active);
         list[(i + list.length + (ev.key === 'ArrowDown' ? 1 : -1)) % list.length]?.focus();
       } else if ((ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && active?._step) {
         active._step(ev.key === 'ArrowRight' ? 1 : -1);
       } else if (refitEndHoldCodes(this._ctx.state).includes(ev.code)) this._feedEndHold(true);
-      else if (ev.key?.toLowerCase() === 'b' && !this._bank.hidden) this._bank.click();
       else if (ev.key === 'Enter' && (active === rootEl || !rootEl.contains?.(active))) this._done.click();
       else return;
       ev.preventDefault();
@@ -950,9 +937,6 @@ export const crucibleRefitScreen = {
     this._extract.hidden = !lines.extract;
     this._extractName.textContent = lines.extract;
     this._extract.title = lines.extractNote;
-    this._bank.hidden = !lines.bank;
-    this._bank.textContent = lines.bank;
-    this._bank.title = lines.bankNote;
   },
 
   _emitIntentAndRefresh(context, event, payload, offer) {

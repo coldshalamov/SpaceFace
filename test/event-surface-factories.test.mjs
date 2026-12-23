@@ -106,7 +106,7 @@ test('candidate allow-set preserves live inputs in the real forwarder and refuse
     await lane.readyPromise;
     const live = ['cinderglassJob:presentationReady', 'breakwaterSpur:action', 'counterweightCircuit:action',
       'run:draftRerollRequested', 'run:refitFitRequested',
-      'run:refitSellRequested', 'run:refitStripRequested', 'ui:unfitModule', 'run:partialBankRequested'];
+      'run:refitSellRequested', 'run:refitStripRequested', 'ui:unfitModule'];
     for (const type of live) {
       assert.equal(rows.find(row => row.type === type)?.needsForward, true, type);
       bus.emit(type, { requestId: type });

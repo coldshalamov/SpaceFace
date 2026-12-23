@@ -2320,7 +2320,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       'run:pilotOffered',       // first or replacement hand
       'run:pilotOfferRerolled', // paid re-roll: new hand and lower purse in the same reply
       'run:pilotCardChosen',    // taken rank and banked count for the confirmation
-      'run:partialBanked',      // successful extraction bank from the refit panel
       'run:draftPickRejected',
       'run:draftRerollRejected',
       'run:refitChanged',       // fit, strip, or sell receipt (including refusal)
@@ -2332,8 +2331,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // Only the shop/refit rejection and refund receipts can change a paused purchase.
     const offSpendRejected = bus.on('run:spendRejected', (payload) => {
       if (host.state?.run?.kind === 'survival'
-          && (payload?.reason === 'crucible:purchase' || payload?.reason === 'crucible:draftReroll'
-            || payload?.reason === 'partial_bank')) {
+          && (payload?.reason === 'crucible:purchase' || payload?.reason === 'crucible:draftReroll')) {
         host.domainDiffer?.invalidateSubtree('run');
       }
     });
@@ -2344,8 +2342,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         return;
       }
       if (host.state?.run?.kind === 'survival'
-          && (payload?.reason === 'crucible:purchaseRefund' || payload?.reason === 'swarm:sellBack'
-            || payload?.reason === 'partial_bank_refund')) {
+          && (payload?.reason === 'crucible:purchaseRefund' || payload?.reason === 'swarm:sellBack')) {
         host.domainDiffer?.invalidateSubtree('run');
       }
     });
