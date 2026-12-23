@@ -12,11 +12,12 @@
 //          via their system entity specs, optic cells via the asteroid optic skin, kestrel-hero
 //          via buildKestrelHero (the Shipworks preview body)
 //   view   'chase' (D=144), 'close' (D=58), 'inspect' (3/4 at radius*2.6), 'side', 'top',
-//          'place' (whole bounding sphere at the in-game 60° chase tilt — for stations/places)
+//          'rear' (the pilot's third-person seat), 'place' (whole bounding sphere at the in-game 60° chase tilt)
 //   dist   optional camera-distance multiplier (pulls every view back along its view ray)
 // Driver: scripts/fleet-look.mjs. Verification harness, not a shipped feature.
 import * as THREE from 'three';
 import { SHIPS } from '../data/ships.js';
+import { RACING_RIG_DEFAULT } from '../systems/racingSteer.js';
 import { BOMB_DEFS } from '../data/bombs.js';
 import { BOMB_PROXY_RADIUS, BOMB_VISUAL_RADIUS } from '../systems/bombs.js';
 import { faunaSpeciesById } from '../data/alienFauna.js';
@@ -410,7 +411,16 @@ function poseCamera(cam, view, radius, heading, center, distMult) {
     cam.far = Math.max(cam.far, radius * 20);
   } else if (view === 'side') orbit(radius * 3.2, 0.12, Math.PI / 2 + h);
   else if (view === 'top') cam.position.set(aim.x, aim.y + radius * 3.4, aim.z - 0.001);
-  else if (view === 'front') orbit(radius * 2.8, 0.35, Math.PI + 0.55 + h);
+  else if (view === 'rear') {
+    // The pilot's own seat: the stock third-person rig (RACING_RIG_DEFAULT) at rest, nose along +X.
+    cam.position.set(-RACING_RIG_DEFAULT.distance, RACING_RIG_DEFAULT.height, 0);
+    if (Number.isFinite(distMult) && distMult > 0) cam.position.multiplyScalar(distMult);
+    cam.fov = 50;
+    cam.near = 0.1;
+    cam.lookAt(RACING_RIG_DEFAULT.lookAhead, 0, 0);
+    cam.updateProjectionMatrix();
+    return;
+  } else if (view === 'front') orbit(radius * 2.8, 0.35, Math.PI + 0.55 + h);
   else orbit(radius * 2.6, 0.62, 0.7 + h);
   widen();
   cam.fov = 50;

@@ -1158,7 +1158,7 @@ def truss(ship, name, p0, p1, w, bays, material='gunmetal', chord=None, web=None
     obj = ship.add(_new_object(name, build(a, b), ship.slots([material]), bevel=0.0,
                                uv_scale=uv_scale, smooth_angle=30.0))
     if mirror:
-        ship.add(_new_object(name + '_M', build(_mirrored_point(a), _mirrored_point(b)),
+        ship.add(_new_object(name + '_M', build(Vector(_mirrored_point(a)), Vector(_mirrored_point(b))),
                              ship.slots([material]), bevel=0.0, uv_scale=uv_scale, smooth_angle=30.0))
     return obj
 

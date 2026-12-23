@@ -1,6 +1,6 @@
 """Row 514 Pitborn junk-and-string-light kit: the yard Mule rebuilt in rust and primer,
 its saddle pods patched with mismatched welded plates and hung with a run of work lamps —
-the Pit hangs lights on everything it owns (02 §13, 05 §4). Same hull as mule.py
+the Pit hangs lights on everything it owns (02 §13, 05 §4). Same hull as mule_freight.py
 (tools/blender/forge/variant.py); plates sit on the flat authored pod lids so nothing
 floats."""
 import os
@@ -25,7 +25,7 @@ COLORS = {
 def extra(ship):
     """Welded scrap: mismatched plates on each flat pod lid plus a run of lamp dots along
     the outboard top edge — accreted, not designed."""
-    import mule
+    import mule_freight as mule
     py, w, h = mule.PY, mule.POD_W, mule.POD_H
     zlid = h / 2 + 0.035
     # patch plates — odd sizes, mixed finishes, only on the flat lid so nothing floats
@@ -48,4 +48,4 @@ def extra(ship):
 
 
 if __name__ == '__main__':
-    main('mule', SHIP_ID, COLORS, extra)
+    main('mule_freight', SHIP_ID, COLORS, extra)

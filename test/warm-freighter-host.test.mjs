@@ -46,8 +46,8 @@ test('ordinary ecology seam admits exactly one canonical global Mule without dea
     materialize(h);const b = resolveWarmFreighterHost(h.world), host = b.host;
     assert.deepEqual(b.pose, { ...sectorLocalToGlobalForSector(C.center, C.sectorId), rot: 0 });
     assert.equal(host.data.hulkOfDefId, 'ship_mule');assert.deepEqual(host.data.hulkVisual, { defId: 'ship_mule' });
-    assert.equal(wreckPackagedFile(host), C.file);assert.equal(host.radius, 18);assert.equal(host.mass, 55);
-    assert.equal(host.physicsBody.shape, 'compound');assert.equal(host.physicsBody.mass, 55);assert.equal(host.hull, 1);
+    assert.equal(wreckPackagedFile(host), C.file);assert.equal(host.radius, 18);assert.equal(host.mass, C.mass);
+    assert.equal(host.physicsBody.shape, 'compound');assert.equal(host.physicsBody.mass, C.mass);assert.equal(host.hull, 1);
     assert.equal(host.data.provenance.source, 'authored_site');
     assert.deepEqual(host.data.salvagePool, { cmdty_scrap_metal: 3, cmdty_salvage_electronics: 1 });
     assert.equal(host.data.salvagePool, marker(h).salvagePool);
@@ -70,7 +70,7 @@ test('canonical asset fit is recentered world scale, not asset-space bounds pres
   const point = new THREE.Vector3(...bounds.max);group.updateMatrixWorld(true);point.applyMatrix4(group.matrixWorld);
   const local = warmFreighterAssetToLocal({ x: bounds.max[0], y: bounds.max[1], z: bounds.max[2] });
   assert.ok(Math.abs(point.x - local.x) < 1e-5);assert.ok(Math.abs(local.x - 18) < 1e-8);
-  assert.ok(local.z > 7 && local.z < 8);mesh.geometry.dispose();mesh.material.dispose();
+  assert.ok(local.z > 10 && local.z < 12);mesh.geometry.dispose();mesh.material.dispose();
 });
 
 test('the fresh and restored site use the fitted native Mule outline, not the old wreck capsule', async () => {
@@ -78,23 +78,25 @@ test('the fresh and restored site use the fitted native Mule outline, not the ol
   try {
     const host = first.owner.admitSiteWreck(C.siteId).host;
     const model = warmFreighterCollisionModel();
-    assert.equal(model.manifest.compactHull.length, 16);
+    assert.equal(model.manifest.convexParts.length, 4, 'the blade stands wider than the pods, so the notch behind it stays open');
     assert.equal(resolveCollisionProxyManifest(host)?.id, 'warm-freighter:mule:packaged-fit-v1');
-    const expectedInertia = 55 * C.radius ** 2 * model.inertiaPerMassRadiusSquared;
-    assert.ok(expectedInertia > 5600 && expectedInertia < 5800);
-    assert.notEqual(expectedInertia, .5 * 55 * C.radius ** 2);
+    const expectedInertia = C.mass * C.radius ** 2 * model.inertiaPerMassRadiusSquared;
+    assert.ok(expectedInertia > 4000 && expectedInertia < 4200);
+    assert.notEqual(expectedInertia, .5 * C.mass * C.radius ** 2);
     const verifyNative = async (fixture, entity) => {
       const owner = fixture.sim.registry.get('physics');
       assert.equal(await owner.prepareBackend(fixture.state), true);
       const record = owner._sg02.records.get(entity.id);
       assert.equal(record.entity, entity);
-      assert.equal(record.colliders.length, 1, 'the compact measured hull is one native collider');
-      assert.ok(Math.abs(record.body.mass() - 55) < .001);
+      assert.equal(record.colliders.length, 4, 'one native collider per convex part');
+      assert.ok(Math.abs(record.body.mass() - C.mass) < .001);
       assert.ok(Math.abs(record.spec.inertiaY - expectedInertia) < .001);
       const origin = record.body.translation();
-      const inside = (x, z) => record.colliders[0].containsPoint({ x: origin.x + x, y: origin.y, z: origin.z + z });
+      const inside = (x, z) => record.colliders.some(c => c.containsPoint({ x: origin.x + x, y: origin.y, z: origin.z + z }));
       assert.equal(inside(0, 0), true, 'the real body blocks its interior');
       assert.equal(inside(17, 0), true, 'the actual measured hull reaches the long end');
+      assert.equal(inside(12, 9), true, 'the blade cheek is solid out past the pods');
+      assert.equal(inside(3, 9.5), false, 'open space behind the cheek');
       assert.equal(inside(0, 10.3), false, 'no solid air beyond the full fitted visual width');
       return record;
     };
@@ -114,7 +116,7 @@ test('native impulse moves the same finite body and owner Continue restores exac
     const b = h.owner.admitSiteWreck(C.siteId), host = b.host, generation = host.occupantGeneration;
     const physicsOwner = h.sim.registry.get('physics');assert.equal(await physicsOwner.prepareBackend(h.state), true);
     const rec = physicsOwner._sg02.records.get(host.id);assert.ok(rec.body.isDynamic());
-    assert.ok(Math.abs(rec.body.mass() - 55) < .001);assert.equal(rec.entity, host);
+    assert.ok(Math.abs(rec.body.mass() - C.mass) < .001);assert.equal(rec.entity, host);
     const before = { ...host.pos };queuePhysicsImpulse(host, { x: 5.5, y: 0, z: 2.75 });queuePhysicsTorqueImpulse(host, { x: 0, y: .05, z: 0 });
     for (let i = 0; i < 12; i++) h.sim.step(1/60);
     assert.equal(host.occupantGeneration, generation);assert.equal(h.state.entities.get(host.id), host);

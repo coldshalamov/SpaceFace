@@ -10,7 +10,7 @@
 //           2. parts_manifest row: forge material names, drive hook, note; then --sync
 //           3. release build (KTX2 + meshopt) for exactly that body's files
 // Once per run: 4. render-package pilots: refresh release hashes, mark forge hooks dynamic,
-//                  rebuild all packages (every package embeds the pilots.json hash)
+//                  rebuild those bodies' packages
 //               5. model-truth census regenerated (test/model-truth-census.test.mjs requires the
 //                  committed census to equal a fresh run, so the whole file is kept)
 //                  --skip-census leaves it alone: the census holds the measured sizes the
@@ -67,6 +67,8 @@ function cookedState(dir, files) {
     const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'));
     const imageOf = (texture) => json.images?.[texture?.extensions?.KHR_texture_basisu?.source ?? texture?.source];
     collapse = collapse || (json.textures || []).some((texture) => /signal_palette_emissive/i.test(imageOf(texture)?.name || ''));
+    // A body with no steady emissives to fold has no palette; its vertex tint is the cook's other mark.
+    collapse = collapse || (json.meshes || []).some((mesh) => mesh.primitives.some((prim) => prim.attributes.COLOR_0 !== undefined));
     retro = retro || (json.nodes || []).some((node) => /^SOCKET_Retro_/.test(node.name || ''));
   }
   return { collapse, retro };
@@ -151,8 +153,8 @@ for (const key of pilotKeys) {
 }
 writeFileSync(pilotsPath, `${JSON.stringify(pilots, null, 2)}\n`);
 run('node', ['scripts/refresh-render-package-pilots.mjs', `--only=${[...pilotKeys].join(',')}`], { quiet: true });
-// Every package embeds the pilots.json hash, so all packages are rebuilt after a pilot edit.
-run('node', ['scripts/build-render-package-pilots.mjs'], { quiet: true });
+// Each package is sealed against its own input descriptor, so only the bodies published here are rebuilt.
+run('node', ['scripts/build-render-package-pilots.mjs', `--only=${[...pilotKeys].join(',')}`], { quiet: true });
 
 // 5. census
 if (process.argv.includes('--skip-census')) console.log('[publish] census left as committed (--skip-census)');

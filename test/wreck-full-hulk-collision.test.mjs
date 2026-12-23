@@ -20,7 +20,7 @@ import { applySpawnInfos, createReadModel } from '../src/sim/runtime/simReadMode
 
 const sector = 'sector_helios_prime';
 const counts = { atlas: 1, bastion: 8, colossus: 8, drifter: 9, hawser: 10, hornet: 10,
-  ironback: 7, kestrel: 12, leviathan: 7, mule: 1, pelican: 6, ranger: 10, saucer: 1, warden: 1, wasp: 8 };
+  ironback: 7, kestrel: 12, leviathan: 7, mule: 4, pelican: 6, ranger: 10, saucer: 1, warden: 1, wasp: 8 };
 function marker(defId = 'ship_hawser') {
   const ship = SHIPS.find(s => s.id === defId);
   return { markerId: `aft_full_hulk_${defId}`, sectorId: sector, wreckClass: 'battlefield',

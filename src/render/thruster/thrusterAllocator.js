@@ -192,7 +192,7 @@ export const HULL_THRUSTER_LAYOUTS = Object.freeze({
     mainX: -0.84, mainZ: 0.15, bowX: 0.60, bowRetroZ: 0.24, bowRcsX: 0.54, bowRcsZ: 0.30, sternRcsX: -0.50, sternRcsZ: 0.32,
   }),
   ship_mule: buildHullLayout('ship_mule', {
-    mainX: -0.82, mainZ: 0.20, bowX: 0.62, bowRetroZ: 0.28, bowRcsX: 0.54, bowRcsZ: 0.38, sternRcsX: -0.50, sternRcsZ: 0.40,
+    mainX: -0.82, mainZ: 0.22, bowX: 0.33, bowRetroZ: 0.24, bowRcsX: 0.26, bowRcsZ: 0.35, sternRcsX: -0.46, sternRcsZ: 0.35,
   }),
   ship_ironback: buildHullLayout('ship_ironback', {
     mainX: -0.84, mainZ: 0.14, bowX: 0.64, bowRetroZ: 0.22, bowRcsX: 0.56, bowRcsZ: 0.26, sternRcsX: -0.52, sternRcsZ: 0.28,

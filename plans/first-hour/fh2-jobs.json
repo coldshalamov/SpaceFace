@@ -68918,7 +68918,8 @@
         "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
       ],
       "outcome": "At fight distance the Mule reads as a short bar with a flat, chevroned front and two white prow lamps: the thing it rams goes flying, and the plate says so.",
-      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
+      "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md",
+      "supersededBy": "FX-MULE-RIGHT-OF-WAY"
     },
     {
       "id": "FX-HITCH-DRUM",
@@ -95478,7 +95479,7 @@
       "seat": "opus",
       "budgetMin": 120,
       "parallelSafe": true,
-      "movesReplays": false,
+      "movesReplays": true,
       "serialOn": [],
       "dependsOn": [],
       "files": [

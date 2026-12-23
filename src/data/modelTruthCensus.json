@@ -71400,57 +71400,57 @@
     {
       "bounds": {
         "center": [
-          -0.045011,
-          0.613121,
+          0.493636,
+          0.793445,
           0
         ],
         "max": [
-          8.03,
-          2.275821,
-          3.462358
+          9.187302,
+          3.050398,
+          5.27154
         ],
         "min": [
-          -8.120022,
-          -1.049578,
-          -3.462358
+          -8.200029,
+          -1.463509,
+          -5.27154
         ],
         "size": [
-          16.150022,
-          3.325399,
-          6.924717
+          17.387331,
+          4.513907,
+          10.543079
         ]
       },
-      "bytes": 712592,
+      "bytes": 732768,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
         "id": "skin:ship_mule",
         "kind": "proxy",
         "outline": [
-          15.683783,
-          12.075203,
-          11.508714,
-          8.720762,
-          7.301584,
-          6.558493,
-          6.566974,
-          7.260353,
-          8.832422,
-          9.22845,
-          10.688943,
-          15.452096,
-          15.452096,
-          10.688943,
-          9.22845,
-          8.832422,
-          7.260353,
-          6.566974,
-          6.560304,
-          7.301584,
-          8.720762,
-          11.508714,
-          12.075203,
-          15.683779
+          14.737514,
+          13.434357,
+          10.569699,
+          8.569808,
+          6.288602,
+          6.382675,
+          4.46475,
+          7.034409,
+          12.980684,
+          15.654285,
+          15.646165,
+          16.364742,
+          16.364742,
+          15.643581,
+          15.553341,
+          12.980684,
+          7.034409,
+          4.46475,
+          6.382675,
+          6.288602,
+          8.569808,
+          10.569699,
+          13.434357,
+          14.737514
         ],
         "overTolerance": false,
         "stickWu": 0,
@@ -71463,7 +71463,7 @@
         0,
         0
       ],
-      "drawScale": 1.917025,
+      "drawScale": 1.780607,
       "family": "player-hull",
       "forwardAxis": "+X",
       "frozenMesh": false,
@@ -71474,8 +71474,8 @@
         "dockRadius": null,
         "entityRadius": 18,
         "proportions": {
-          "halfWidth": 0.29,
-          "height": 0.33,
+          "halfWidth": 0.34,
+          "height": 0.44,
           "length": 1.72
         },
         "sizes": null
@@ -71486,8 +71486,8 @@
         "lod1": true,
         "lod2": true,
         "outlineDeltaWu": {
-          "lod1": 0.236814,
-          "lod2": 1.065161
+          "lod1": 0.214849,
+          "lod2": 0.318132
         },
         "overTolerance": false,
         "toleranceWu": 4
@@ -71498,15 +71498,7 @@
           "alphaMode": "OPAQUE",
           "depthWrite": true,
           "doubleSided": false,
-          "name": "Material_Accent",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_Armor",
+          "name": "Material_BrushedMetal",
           "role": "opaqueHull"
         },
         {
@@ -71530,22 +71522,6 @@
           "alphaMode": "OPAQUE",
           "depthWrite": false,
           "doubleSided": false,
-          "name": "Material_Emissive_Cyan",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "Material_Emissive_Cyan_cream",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
           "name": "Material_Emissive_NavGreen",
           "role": "emissive"
         },
@@ -71555,14 +71531,6 @@
           "depthWrite": false,
           "doubleSided": false,
           "name": "Material_Emissive_NavRed",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "Material_Emissive_Warm",
           "role": "emissive"
         },
         {
@@ -71584,26 +71552,10 @@
         {
           "additive": false,
           "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_MechanicalDark",
-          "role": "opaqueHull"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
           "depthWrite": false,
           "doubleSided": false,
           "name": "Material_Thruster",
           "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
-          "depthWrite": true,
-          "doubleSided": false,
-          "name": "Material_Warning",
-          "role": "opaqueHull"
         },
         {
           "additive": false,
@@ -71615,18 +71567,18 @@
         }
       ],
       "measuredProportions": {
-        "halfWidth": 0.368746,
-        "height": 0.35416,
+        "halfWidth": 0.521474,
+        "height": 0.446527,
         "length": 1.72
       },
       "meshHash": null,
-      "meshes": 23,
-      "nodes": 37,
+      "meshes": 16,
+      "nodes": 32,
       "note": null,
       "opening": null,
       "pivot": [
-        -0.045011,
-        0.613121,
+        0.493636,
+        0.793445,
         0
       ],
       "proposedSkin": {
@@ -71640,8 +71592,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.852851,
-            "bz": -0.11228,
+            "bx": -0.80073,
+            "bz": -0.105418,
             "id": "arm-0",
             "kind": "capsule",
             "r": 0.025
@@ -71649,8 +71601,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.609514,
-            "bz": -0.252469,
+            "bx": -0.679275,
+            "bz": -0.281365,
             "id": "arm-1",
             "kind": "capsule",
             "r": 0.025
@@ -71658,8 +71610,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.498434,
-            "bz": -0.382462,
+            "bx": -0.457046,
+            "bz": -0.350704,
             "id": "arm-2",
             "kind": "capsule",
             "r": 0.025
@@ -71667,8 +71619,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.288173,
-            "bz": -0.375554,
+            "bx": -0.283068,
+            "bz": -0.368901,
             "id": "arm-3",
             "kind": "capsule",
             "r": 0.025
@@ -71676,8 +71628,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.150981,
-            "bz": -0.3645,
+            "bx": -0.129445,
+            "bz": -0.312507,
             "id": "arm-4",
             "kind": "capsule",
             "r": 0.025
@@ -71685,8 +71637,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.046108,
-            "bz": -0.350228,
+            "bx": -0.044833,
+            "bz": -0.340543,
             "id": "arm-5",
             "kind": "capsule",
             "r": 0.025
@@ -71694,8 +71646,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.04617,
-            "bz": -0.350695,
+            "bx": 0.030926,
+            "bz": -0.234904,
             "id": "arm-6",
             "kind": "capsule",
             "r": 0.025
@@ -71703,8 +71655,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.150104,
-            "bz": -0.362384,
+            "bx": 0.145301,
+            "bz": -0.350787,
             "id": "arm-7",
             "kind": "capsule",
             "r": 0.025
@@ -71712,8 +71664,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.291949,
-            "bz": -0.380476,
+            "bx": 0.432244,
+            "bz": -0.563311,
             "id": "arm-8",
             "kind": "capsule",
             "r": 0.025
@@ -71721,8 +71673,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.397931,
-            "bz": -0.305343,
+            "bx": 0.68115,
+            "bz": -0.522665,
             "id": "arm-9",
             "kind": "capsule",
             "r": 0.025
@@ -71730,8 +71682,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.538362,
-            "bz": -0.222997,
+            "bx": 0.7928,
+            "bz": -0.328388,
             "id": "arm-10",
             "kind": "capsule",
             "r": 0.025
@@ -71739,8 +71691,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.84009,
-            "bz": -0.1106,
+            "bx": 0.890358,
+            "bz": -0.117218,
             "id": "arm-11",
             "kind": "capsule",
             "r": 0.025
@@ -71748,8 +71700,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.84009,
-            "bz": 0.1106,
+            "bx": 0.890358,
+            "bz": 0.117218,
             "id": "arm-12",
             "kind": "capsule",
             "r": 0.025
@@ -71757,8 +71709,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.538362,
-            "bz": 0.222997,
+            "bx": 0.792667,
+            "bz": 0.328333,
             "id": "arm-13",
             "kind": "capsule",
             "r": 0.025
@@ -71766,8 +71718,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.397931,
-            "bz": 0.305343,
+            "bx": 0.676701,
+            "bz": 0.519251,
             "id": "arm-14",
             "kind": "capsule",
             "r": 0.025
@@ -71775,8 +71727,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.291949,
-            "bz": 0.380476,
+            "bx": 0.432244,
+            "bz": 0.563311,
             "id": "arm-15",
             "kind": "capsule",
             "r": 0.025
@@ -71784,8 +71736,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.150104,
-            "bz": 0.362384,
+            "bx": 0.145301,
+            "bz": 0.350787,
             "id": "arm-16",
             "kind": "capsule",
             "r": 0.025
@@ -71793,8 +71745,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.04617,
-            "bz": 0.350695,
+            "bx": 0.030926,
+            "bz": 0.234904,
             "id": "arm-17",
             "kind": "capsule",
             "r": 0.025
@@ -71802,8 +71754,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.046121,
-            "bz": 0.350327,
+            "bx": -0.044833,
+            "bz": 0.340543,
             "id": "arm-18",
             "kind": "capsule",
             "r": 0.025
@@ -71811,8 +71763,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.150981,
-            "bz": 0.3645,
+            "bx": -0.129445,
+            "bz": 0.312507,
             "id": "arm-19",
             "kind": "capsule",
             "r": 0.025
@@ -71820,8 +71772,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.288173,
-            "bz": 0.375554,
+            "bx": -0.283068,
+            "bz": 0.368901,
             "id": "arm-20",
             "kind": "capsule",
             "r": 0.025
@@ -71829,8 +71781,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.498434,
-            "bz": 0.382462,
+            "bx": -0.457046,
+            "bz": 0.350704,
             "id": "arm-21",
             "kind": "capsule",
             "r": 0.025
@@ -71838,8 +71790,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.609514,
-            "bz": 0.252469,
+            "bx": -0.679275,
+            "bz": 0.281365,
             "id": "arm-22",
             "kind": "capsule",
             "r": 0.025
@@ -71847,23 +71799,23 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.852851,
-            "bz": 0.11228,
+            "bx": -0.80073,
+            "bz": 0.105418,
             "id": "arm-23",
             "kind": "capsule",
             "r": 0.025
           }
         ],
-        "silhouetteRadius": 15.683783,
+        "silhouetteRadius": 16.364742,
         "toleranceWu": 2
       },
       "reasons": [
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 1429,
-        "inwardFaceFraction": 0.37175,
-        "silhouetteRadius": 15.683783,
+        "boundaryEdges": 897,
+        "inwardFaceFraction": 0.23875,
+        "silhouetteRadius": 16.364742,
         "sliceY": 0
       },
       "sockets": [
@@ -71871,7 +71823,7 @@
           "name": "SOCKET_Camera_Focus",
           "position": [
             1.247,
-            0.61225,
+            0.612,
             0
           ]
         },
@@ -71887,7 +71839,7 @@
           "name": "SOCKET_Engine_Main",
           "position": [
             -8,
-            0.1,
+            -0.12,
             0
           ]
         },
@@ -71895,7 +71847,7 @@
           "name": "SOCKET_Mining_Front",
           "position": [
             7.53,
-            0.46225,
+            1.9,
             0
           ]
         },
@@ -71903,23 +71855,23 @@
           "name": "SOCKET_RCS_Port",
           "position": [
             -0.045,
-            0.61225,
-            -2.07756
+            0.612,
+            -2.0776
           ]
         },
         {
           "name": "SOCKET_RCS_Starboard",
           "position": [
             -0.045,
-            0.61225,
-            2.07756
+            0.612,
+            2.0776
           ]
         },
         {
           "name": "SOCKET_Tether_Massline",
           "position": [
             -3.598,
-            1.13725,
+            1.137,
             0
           ]
         },
@@ -71927,7 +71879,7 @@
           "name": "SOCKET_Trail_Main",
           "position": [
             -8.22,
-            0.1,
+            -0.12,
             0
           ]
         },
@@ -71935,23 +71887,23 @@
           "name": "SOCKET_Trail_Port",
           "position": [
             -8.22,
-            0.1,
-            -0.86565
+            -0.12,
+            -0.8656
           ]
         },
         {
           "name": "SOCKET_Trail_Starboard",
           "position": [
             -8.22,
-            0.1,
-            0.86565
+            -0.12,
+            0.8656
           ]
         },
         {
           "name": "SOCKET_Utility_Dorsal",
           "position": [
             -0.045,
-            2.2245,
+            1.2,
             0
           ]
         },
@@ -71959,7 +71911,7 @@
           "name": "SOCKET_Weapon_Front",
           "position": [
             7.63,
-            0.61225,
+            2.1,
             0
           ]
         }
@@ -71968,13 +71920,13 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 26712,
+      "triangles": 26575,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/wholeships/mule_production_v1.glb",
       "worldSize": [
         30.96,
-        6.374873,
-        13.274857
+        8.037493,
+        18.773079
       ]
     },
     {
@@ -77361,12 +77313,12 @@
           0
         ],
         "max": [
-          8.0,
+          8,
           7.4,
           2.5
         ],
         "min": [
-          -8.0,
+          -8,
           0,
           -2.5
         ],
@@ -77465,12 +77417,12 @@
         "max": [
           3.6,
           9.7,
-          1.0
+          1
         ],
         "min": [
           -3.6,
           0,
-          -1.0
+          -1
         ],
         "size": [
           7.2,
@@ -77489,8 +77441,8 @@
           3.28,
           2.52,
           2.16,
-          2.0,
-          2.0,
+          2,
+          2,
           2.16,
           2.52,
           3.28,
@@ -77501,8 +77453,8 @@
           3.28,
           2.52,
           2.16,
-          2.0,
-          2.0,
+          2,
+          2,
           2.16,
           2.52,
           3.28,
@@ -77767,12 +77719,12 @@
           0
         ],
         "max": [
-          5.0,
+          5,
           9.5,
           0.75
         ],
         "min": [
-          -5.0,
+          -5,
           0,
           -0.75
         ],
@@ -77791,24 +77743,24 @@
           5.94,
           4.18,
           2.62,
-          2.0,
+          2,
           1.72,
           1.6,
           1.6,
           1.72,
-          2.0,
+          2,
           2.62,
           4.18,
           5.94,
           5.94,
           4.18,
           2.62,
-          2.0,
+          2,
           1.72,
           1.6,
           1.6,
           1.72,
-          2.0,
+          2,
           2.62,
           4.18,
           5.94
@@ -77973,12 +77925,12 @@
         "max": [
           9.75,
           10,
-          3.0
+          3
         ],
         "min": [
           -9.75,
           0,
-          -3.0
+          -3
         ],
         "size": [
           19.5,
@@ -78185,7 +78137,7 @@
           -6.6
         ],
         "size": [
-          23.0,
+          23,
           12.4,
           13.2
         ]
@@ -78305,9 +78257,9 @@
           -2.5
         ],
         "size": [
-          29.0,
+          29,
           9.5,
-          5.0
+          5
         ]
       },
       "collider": {
@@ -78330,7 +78282,7 @@
           9.64,
           14.48,
           9.64,
-          5.0,
+          5,
           3.52,
           2.88,
           2.58,
@@ -78407,9 +78359,9 @@
           -8.5
         ],
         "size": [
-          17.0,
+          17,
           13.4,
-          17.0
+          17
         ]
       },
       "collider": {
@@ -78423,9 +78375,9 @@
           8.22,
           8.12,
           8.06,
-          8.0,
+          8,
           7.98,
-          8.0,
+          8,
           8.06,
           8.12,
           8.22,
@@ -78570,9 +78522,9 @@
         "primitiveCount": 1,
         "primitives": [
           {
-            "ax": -1.0,
+            "ax": -1,
             "az": -0.07,
-            "bx": 1.0,
+            "bx": 1,
             "bz": -0.07,
             "id": "arm-0",
             "kind": "capsule",
@@ -78703,17 +78655,17 @@
         "max": [
           15.5,
           3.6,
-          3.0
+          3
         ],
         "min": [
           -15.5,
           0,
-          -3.0
+          -3
         ],
         "size": [
-          31.0,
+          31,
           3.6,
-          6.0
+          6
         ]
       },
       "collider": {
@@ -78805,17 +78757,17 @@
         "max": [
           12.5,
           11.4,
-          4.0
+          4
         ],
         "min": [
           -12.5,
           0,
-          -4.0
+          -4
         ],
         "size": [
-          25.0,
+          25,
           11.4,
-          8.0
+          8
         ]
       },
       "collider": {
@@ -78905,19 +78857,19 @@
           0
         ],
         "max": [
-          9.0,
+          9,
           2.4,
-          9.0
+          9
         ],
         "min": [
-          -9.0,
+          -9,
           0,
-          -9.0
+          -9
         ],
         "size": [
-          18.0,
+          18,
           2.4,
-          18.0
+          18
         ]
       },
       "collider": {

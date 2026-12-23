@@ -16390,8 +16390,8 @@ registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_kestrel],
   { deck: 1.85, muzzle: [13.4, 1.33, 0] }, KESTREL_FACTION_KIT_BY_FACTION);
 registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_wasp, WHOLE_SHIP_FILE_BY_HOSTILE_ID.quiet_ghost],
   { deck: 1.12, outboard: [-10.76, 0, 4.3], wakeX: -9.68, twin: true }, WASP_FACTION_KIT_BY_FACTION);
-registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_mule],
-  { deck: 1.08, outboard: [-5.71, -0.35, 2.25] }, MULE_FACTION_KIT_BY_FACTION);
+registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_mule], { deck: 1.16, outboard: [-6.2, 0.42, 2.25] });
+registerAirframeFit([], { deck: 1.08, outboard: [-5.71, -0.35, 2.25] }, MULE_FACTION_KIT_BY_FACTION);
 registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_drifter],
   { deck: 1.28, outboard: [-9.06, 0.05, 2.15], wakeX: -8.38 }, DRIFTER_FACTION_KIT_BY_FACTION);
 registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_hornet, WHOLE_SHIP_FILE_BY_HOSTILE_ID.patrol_lawman,
