@@ -14,6 +14,7 @@ import {
   FOUNDRY_RACK_PITCH, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y, planFoundryHall,
 } from '../../data/foundryHall.js';
 import { hash32 } from '../../core/rng.js';
+import { foundryOverChannel } from './foundryUnderfloor.js';
 
 const FLOOR = FOUNDRY_FLOOR_TOP_Y;
 const HX = FOUNDRY_HALL_HALF_X;
@@ -426,15 +427,12 @@ function outsideRows(rows, lamps) {
   }
 }
 
-/** The freight line: rails and sleepers from tunnel to tunnel, with its strip striped. */
+/** The freight line: rails and sleepers from tunnel to tunnel (its edges are tape: floorZoneRows). */
 function freightRows(rows) {
   const half = HX + 2 * D + FOUNDRY_TUNNEL_DEPTH;
   const z = FOUNDRY_FREIGHT_LANE_Z;
   for (const s of [-1, 1]) rows.push([0, FLOOR + 1.5, z + s * 13, 2 * half, 3, 4, LEVEL_COLORS.rail]);
   for (let x = -half; x <= half; x += 34) rows.push([x, FLOOR + 0.5, z, 8, 1, 40, LEVEL_COLORS.sleeper]);
-  for (let x = -HX + 30; x <= HX - 30; x += 60) {
-    for (const s of [-1, 1]) rows.push([x, FLOOR + 0.3, z + s * (FOUNDRY_FREIGHT_STRIP_HALF + 6), 30, 0.6, 5, LEVEL_COLORS.hazard]);
-  }
 }
 
 /** The hearth's fire slots: eleven lanes along Z on this pitch, dark ribs standing between them. */
@@ -456,20 +454,17 @@ function hearthRows(rows) {
 
 // ---- floor zones and light pools ---------------------------------------------------------------
 //
-// The floor reads as a working shop, not one tile repeated: painted bay outlines, lane lines
-// between the bays, chevrons in every door mouth and across every partition gap, grates in front
-// of the smelters. All are flat paint rows a fraction of a WU proud of the plates (never sharing
-// the plate plane), drawn in their own instanced batch.
+// Paint on the floor is continuous or tape: a bracket at each bay's corners, a dark band and a tape strip at every door
+// mouth, tape across the partition gaps and down the freight strip. Never a dashed road line. All flat rows a fraction
+// of a WU proud of the plates (never sharing the plate plane), drawn in their own instanced batch.
 
 const PAINT_Y = FLOOR + 0.15;
 const PAINT_H = 0.3;
 // Each paint class lies on its own layer, so crossing marks never share a plane.
 const LAYER = Object.freeze({ outline: 0, lane: 0.12, chevron: 0.24, threshold: 0.36, grate: 0.48, slat: 0.6 });
 
-// The lift's five bands run across the first throw. Ochre wears back to blue-grey
-// steel toward the held ships, instead of alternating with near-black across them. Each is worn most
-// of the way down to the dark plate, so the sill stays a trace under the first fight.
-const GATE_SILL = [0x9a8258, 0x847f74, 0x927d5a, 0x7e7a70, 0x86775c];
+// Two paints in turn with no bare deck between them: hazard tape. A dash with deck showing reads as a road.
+const TAPE = 12;
 
 /** Bay footprints (half extents before the bay's quarter turn), for outlines and light pools. */
 export const FOUNDRY_BAY_EXTENTS = Object.freeze({
@@ -554,44 +549,55 @@ function floorZoneRows(plan) {
       }
     }
   }
-  // Bay outlines: a dashed hazard border round each working bay.
+  // Bay corners: a bracket at each corner of a working bay.
   for (const bay of FOUNDRY_BAYS) {
     const { hx, hz } = bayExtents(bay);
-    const x0 = bay.x - hx;
-    const x1 = bay.x + hx;
-    const z0 = bay.z - hz;
-    const z1 = bay.z + hz;
-    // Sides along x on the outline layer, sides along z a hair above (their corners cross).
-    dashedLine(rows, LAYER.outline, x0, z0, x1, z0, 4, 30, 34, LEVEL_COLORS.paint);
-    dashedLine(rows, LAYER.outline, x0, z1, x1, z1, 4, 30, 34, LEVEL_COLORS.paint);
-    dashedLine(rows, LAYER.outline + 0.06, x0, z0, x0, z1, 4, 30, 34, LEVEL_COLORS.paint);
-    dashedLine(rows, LAYER.outline + 0.06, x1, z0, x1, z1, 4, 30, 34, LEVEL_COLORS.paint);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const cx = bay.x + sx * hx;
+      const cz = bay.z + sz * hz;
+      rows.push([cx - sx * 30, PAINT_Y + LAYER.outline, cz - sz * 2.5, 60, PAINT_H, 5, LEVEL_COLORS.paint]);
+      rows.push([cx - sx * 2.5, PAINT_Y + LAYER.outline + 0.06, cz - sz * 30, 5, PAINT_H, 60, LEVEL_COLORS.paint]);
+    }
   }
   // No lane lines across the open floor: the bays, the pools and the doors carry the routes.
-  // Door mouths: chevron bands across the mouth, out from the wall face.
+  // Door mouths: one solid band at the sill and a strip of tape beyond it.
   for (const door of plan.doors) {
     const alongX = Math.abs(door.along.x) > 0.5;
     const w = door.halfWidth * 2 + 20;
-    for (let k = 0; k < GATE_SILL.length; k++) {
-      const out = 12 + k * 16;
-      const px = door.local.x + door.normal.x * out;
-      const pz = door.local.z + door.normal.z * out;
-      const hex = door.opening ? GATE_SILL[k] : (k % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.paint);
-      const y = PAINT_Y + LAYER.chevron;
-      rows.push(alongX ? [px, y, pz, w, PAINT_H, 10, hex] : [px, y, pz, 10, PAINT_H, w, hex]);
+    const y = PAINT_Y + LAYER.chevron;
+    const band = door.opening ? LEVEL_COLORS.wornSteel : LEVEL_COLORS.hazardDark;
+    const tapeA = door.opening ? LEVEL_COLORS.wornOchre : LEVEL_COLORS.hazard;
+    const tapeB = door.opening ? LEVEL_COLORS.wornSteel : LEVEL_COLORS.hazardDark;
+    const px = door.local.x + door.normal.x * 12;
+    const pz = door.local.z + door.normal.z * 12;
+    rows.push(alongX ? [px, y, pz, w, PAINT_H, 10, band] : [px, y, pz, 10, PAINT_H, w, band]);
+    const n = Math.floor(w / TAPE);
+    for (let k = 0; k < n; k++) {
+      const t = (k - (n - 1) / 2) * TAPE;
+      const tx = door.local.x + door.normal.x * 28 + door.along.x * t;
+      const tz = door.local.z + door.normal.z * 28 + door.along.z * t;
+      const hex = k % 2 ? tapeB : tapeA;
+      rows.push(alongX ? [tx, y, tz, TAPE, PAINT_H, 10, hex] : [tx, y, tz, 10, PAINT_H, TAPE, hex]);
     }
   }
-  // Partition gaps: a striped threshold across each opening on both faces.
+  // Partition gaps: tape across each opening on both faces.
   for (const gap of FOUNDRY_PARTITION_GAPS) {
     if (gap.c === FOUNDRY_FREIGHT_LANE_Z) continue;
     for (const sx of [-1, 1]) {
       for (const face of [-1, 1]) {
         const x = sx * FOUNDRY_PARTITION_X + face * (D + 22);
         let i = 0;
-        for (let t = -gap.h + 10; t < gap.h - 10; t += 26, i++) {
-          rows.push([x, PAINT_Y + LAYER.threshold, gap.c + t + 7, 14, PAINT_H, 14, i % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.paint]);
+        for (let t = -gap.h + 10; t + TAPE <= gap.h - 10; t += TAPE, i++) {
+          rows.push([x, PAINT_Y + LAYER.threshold, gap.c + t + TAPE / 2, 10, PAINT_H, TAPE, i % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.paint]);
         }
       }
+    }
+  }
+  // The freight strip's two edges.
+  for (let x = -HX + 36, i = 0; x <= HX - 36; x += TAPE, i++) {
+    for (const s of [-1, 1]) {
+      rows.push([x, PAINT_Y + LAYER.threshold, FOUNDRY_FREIGHT_LANE_Z + s * (FOUNDRY_FREIGHT_STRIP_HALF + 6), TAPE, PAINT_H, 5,
+        i % 2 ? LEVEL_COLORS.hazardDark : LEVEL_COLORS.hazard]);
     }
   }
   for (const machine of plan.machines) {
@@ -604,7 +610,8 @@ function floorZoneRows(plan) {
       dashedLine(rows, 0.74, x + side * hx, z - hz + 3, x + side * hx, z + hz - 3, 5, 7, 0, stripe, dark);
     }
   }
-  return rows;
+  // Paint needs a plate to lie on: none of it hangs over an open channel.
+  return rows.filter(([x, , z, w, , d]) => foundryOverChannel(x, z, w / 2, d / 2) < 0.25);
 }
 
 /**

@@ -12,6 +12,7 @@ import {
 import { FOUNDRY_CRUSHER_ANVIL_WU, FOUNDRY_SHOP_PRESS_IDS } from '../../data/foundryArenaPlan.js';
 import { hash32 } from '../../core/rng.js';
 import { FOUNDRY_BAY_EXTENTS, LEVEL_COLORS } from './foundryLevelArchitecture.js';
+import { foundryFloorPlan, foundryOverChannel } from './foundryUnderfloor.js';
 import { SMILEY_CELL } from '../smileyMark.js';
 
 export const FOUNDRY_LIVE_PRESS_IDS = Object.freeze(new Set([
@@ -320,9 +321,12 @@ export function foundryStencilRows(plan) {
     solids.push([x, z, size * 0.3, size * 0.3]);
     return true;
   };
+  // Letters need a plate to lie on, so the open channels are taken ground too; only a live machine's warning may cross one.
   for (const labels of hazards.keepClear) {
-    for (const args of labels) if (add(...args)) break;
+    if (labels.some(args => foundryOverChannel(args[1], args[2], args[3] / 2, 14) < 0.1 && add(...args))) continue;
+    labels.some(args => add(...args));
   }
+  for (const channel of foundryFloorPlan().channels) solids.push([channel.x, channel.z, channel.halfX - 20, channel.halfZ - 8]);
   const rot = (yaw) => [Math.sin(yaw), Math.cos(yaw)]; // yaw 0 = top of the decal points +z (screen-up in the gameplay camera)
 
   // Door mouths: a lane arrow pointing in, KEEP CLEAR further out on every other door, and a
@@ -339,15 +343,15 @@ export function foundryStencilRows(plan) {
     if (hash32(i, 5) % 2 === 0) add(STENCIL_CELL.keepClear, px + nx * 210, pz + nz * 210, 84, nx, nx === 0 ? 1 : 0, YELLOW);
   });
 
-  // Bay numbers: "BAY 07" lettered in a corner of every working bay, in the first free corner.
+  // Bay numbers: "BAY 07" lettered in every working bay: the first free corner, or the first free plate inward of one.
   FOUNDRY_BAYS.forEach((bay, i) => {
     const { hx, hz } = bayExtents(bay);
     const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
     const start = hash32(bay.x, bay.z) % 4;
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < 24; k++) {
       const [cx, cz] = corners[(start + k) % 4];
-      const x = bay.x + cx * (hx - 126);
-      const z = bay.z + cz * (hz - 64);
+      const x = bay.x + cx * (hx - 126) * (1 - 0.3 * (k >> 3));
+      const z = bay.z + cz * (hz - 64) * (1 - 0.35 * ((k >> 2) % 2));
       const n = i + 1;
       const tens = Math.floor(n / 10);
       // The whole label reads toward -x (screen-right in the gameplay camera): BAY, then the two digits.

@@ -8,7 +8,7 @@ import {
   FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_WALL_TOP_Y,
 } from '../../data/foundryHall.js';
 import { setBackdropSuppressed } from '../backdropSuppression.js';
-import { FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_FACE_X, FOUNDRY_GATE_LAMP_S, FOUNDRY_HALL_START } from '../../data/foundryHall.js';
+import { FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_LAMP_S } from '../../data/foundryHall.js';
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
 import { hash32 } from '../../core/rng.js';
 import { DISC_BLACKOUT_S } from '../../data/saucer.js';
@@ -35,6 +35,7 @@ import { createFoundryStoredLightDirection } from './foundryStoredLightDirection
 import { createFoundryEscapementGeometry } from './foundryEscapementGeometry.js';
 import { createFoundryHeatGeometry, heatBox, heatCrust, heatFan, heatLane, heatTears } from './foundryHeatGeometry.js';
 import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, publishSteelSheet, withSteelIslands } from './foundrySteelSheet.js';
+import { forEachFoundryPlate, writeFoundryUnderfloor } from './foundryUnderfloor.js';
 import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
 import { bindFoundryStaticGeometry, createFoundryStaticSectorVisibility, foundryStaticSectorRanges } from './foundryStaticIndexPrefix.js';
@@ -60,10 +61,10 @@ import { markWideReceiver } from '../opaqueStateSort.js';
 import { preloadThemedRocks } from './spaceStageSet.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
-export const FOUNDRY_DECK_LIGHT_RESPONSE = 1.5;
+export const FOUNDRY_DECK_LIGHT_RESPONSE = 1.9;
 // Night Shift: a dark, near-neutral worn plate. The colour in the room belongs to the lamps and the fires, so the
 // open deck stays quiet under the hulls and the heat at the machines has something dark to land on.
-export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.07;
+export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.12;
 /** Extra irradiance on standing structure, over the hemisphere fill and its third of the pools. */
 export const FOUNDRY_STRUCTURE_FILL = 0.62;
 export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
@@ -71,8 +72,8 @@ export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
 export const FOUNDRY_DECK_TEXTURE = 'assets/background/foundry-deck-x3.webp';
 /** Mean linear luminance of the decoded deck plate tile (foundry-deck-x3.webp). */
 export const FOUNDRY_WORN_STEEL_MEAN = 0.261;
-/** Grout seams sit 35 percent darker than plate and never below 0.03 linear, so the seams read as lines, not holes. */
-export const FOUNDRY_GROUT_ALBEDO_LINEAR = Math.max(0.03, FOUNDRY_DECK_ALBEDO_LINEAR * 0.65);
+/** The joints are well under the plate and never below 0.03 linear, so they read as lines, not holes. */
+export const FOUNDRY_GROUT_ALBEDO_LINEAR = 0.0455;
 const foundryGroutColor = () => new THREE.Color(0.9, 0.97, 1).multiplyScalar(FOUNDRY_GROUT_ALBEDO_LINEAR / (0.2126 * 0.9 + 0.7152 * 0.97 + 0.0722));
 const DECK_FINISH_HUES = [0x43413f, 0x484441, 0x41403e, 0x464442, 0x444241];
 const linearLuminance = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
@@ -82,6 +83,15 @@ export function foundryDeckAlbedoFinishes(target = FOUNDRY_DECK_ALBEDO_LINEAR) {
   const mean = hues.reduce((sum, c) => sum + linearLuminance(c), 0) / hues.length;
   const scale = target / FOUNDRY_WORN_STEEL_MEAN / mean;
   return hues.map(c => c.multiplyScalar(scale).getHex());
+}
+
+// Old machine paint, bay by bay, worn back to the plate: primer red, faded ochre and shop green.
+const DECK_PAINT_HUES = [0x5b3a30, 0x574a33, 0x38473f];
+/** Every colour a plate can wear: the five steels first, then the paints on the same scale. */
+export function foundryDeckPalette() {
+  const steel = foundryDeckAlbedoFinishes();
+  const gain = 4; // a plate's colour is multiplied by its tile, whose mean is well under one
+  return { steel, paint: DECK_PAINT_HUES.map(hex => new THREE.Color(hex).multiplyScalar(gain).getHex()) };
 }
 
 const bodyTintOwners = new WeakMap();
@@ -591,47 +601,52 @@ function deckExtent() {
   };
 }
 
-/** Calls `visit(row, col, x, z)` for every steel plate the deck lays, in build order. */
+/**
+ * Calls `visit(x, z, width, depth, bay, i)` for every steel plate the deck lays: the hall's own bays, then a plain
+ * skirt of whole plates (bay -1) from its walls out under the works beyond them.
+ */
 function forEachDeckPlate(visit) {
+  forEachFoundryPlate(visit);
   const { minX, maxX, minZ, maxZ } = deckExtent();
-  const cols = Math.ceil((maxX - minX) / BAY);
-  const rowsN = Math.ceil((maxZ - minZ) / BAY);
-  for (let r = 0; r < rowsN; r++) {
-    const stagger = r % 2 === 0 ? 0 : BAY / 2;
-    for (let c = 0; c < cols; c++) {
-      const x = minX + BAY / 2 + c * BAY + stagger;
-      const z = minZ + BAY / 2 + r * BAY;
-      if (x > maxX + BAY / 2) continue;
-      visit(r, c, x, z);
-    }
-  }
+  let i = 0;
+  const lay = (x0, x1, z0, z1) => {
+    const cols = Math.round((x1 - x0) / BAY);
+    const rows = Math.round((z1 - z0) / BAY);
+    const w = (x1 - x0) / cols;
+    const d = (z1 - z0) / rows;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) visit(x0 + (c + 0.5) * w, z0 + (r + 0.5) * d, w - 1, d - 1, -1, i++);
+  };
+  lay(minX, maxX, minZ, -FOUNDRY_HALL_HALF_Z);
+  lay(minX, maxX, FOUNDRY_HALL_HALF_Z, maxZ);
+  lay(minX, -FOUNDRY_HALL_HALF_X, -FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_HALF_Z);
+  lay(FOUNDRY_HALL_HALF_X, maxX, -FOUNDRY_HALL_HALF_Z, FOUNDRY_HALL_HALF_Z);
+}
+
+function buildUnderfloorGeometry() {
+  const { minX, maxX, minZ, maxZ } = deckExtent();
+  return writeFoundryUnderfloor(new THREE.BufferGeometry(), THREE.BufferAttribute,
+    { minX, maxX, minZ, maxZ, y: FOUNDRY_DECK_Y - 1.25 });
 }
 
 function buildDeck(root, planeMaterial, steel, plateGeometry) {
-  const { minX, maxX, minZ, maxZ } = deckExtent();
-  const foundation = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxZ - minZ), planeMaterial);
+  // One sheet under the plates: the dark in their joints, and every open channel with the works running in it.
+  // Its material is a wide receiver (see markWideReceiver in opaqueStateSort.js), so the opaque sort draws it after
+  // the plates and early depth rejects all but the visible joints and channels.
+  const foundation = new THREE.Mesh(buildUnderfloorGeometry(), planeMaterial);
   foundation.name = 'Foundry deck foundation';
-  foundation.rotation.x = -Math.PI / 2;
-  foundation.position.set((minX + maxX) / 2, FOUNDRY_DECK_Y - 1.25, (minZ + maxZ) / 2);
   foundation.castShadow = false;
   foundation.receiveShadow = true;
-  // The grout plane lies under the whole screen, beneath the steel plates. Its material is a
-  // wide receiver (see markWideReceiver in opaqueStateSort.js), so the opaque sort draws it after
-  // the plates and early depth rejects all but the visible joints.
   freezeStaticMatrix(foundation);
 
   const plate = [];
-  const finishes = foundryDeckAlbedoFinishes();
-  forEachDeckPlate((r, c, x, z) => {
-    // The quadratic pattern gives the two plates under the gate arrow the same
-    // finish. Step through the existing alloys along the throw, keeping the seams.
-    const approach = x >= FOUNDRY_GATE_FACE_X && x <= FOUNDRY_HALL_START.x
-      && Math.abs(z - FOUNDRY_GATEHOUSE.z) < FOUNDRY_GATEHOUSE.doorHalfWidth;
-    const finish = (r * 19 + c * 13 + (approach ? 0 : c * c)) % finishes.length;
-    // The square plate silhouette is unchanged by quarter turns, while its worn
-    // surface no longer repeats in the same orientation on every bay.
-    const yaw = ((r * 17 + c * 29 + r * c * 7) % 4) * Math.PI / 2;
-    plate.push([x, FOUNDRY_DECK_Y - 0.6, z, BAY - 1, 1.2, BAY - 1, finishes[finish], yaw]);
+  const { steel: steels, paint: paints } = foundryDeckPalette();
+  forEachDeckPlate((x, z, width, depth, bay, i) => {
+    // A bay is one job of steel with a sheet or two let in later; better than one bay in four was painted once.
+    const seed = hash32('foundry-plate', bay);
+    const painted = bay >= 0 && seed % 100 < 28 && (seed >>> 9) % 5 !== i % 5;
+    const finish = painted ? paints[(seed >>> 13) % paints.length]
+      : steels[((seed >>> 5) + (hash32('foundry-plate', bay, i) % 3 === 0 ? i : 0)) % steels.length];
+    plate.push([x, FOUNDRY_DECK_Y - 0.6, z, width, 1.2, depth, finish]);
   });
   const tiles = blocks(root, 'Foundry steel plating', plateGeometry, steel, plate, true, false);
   return { foundation, tiles };
@@ -668,7 +683,7 @@ export function foundryProceduralMeshes() {
   const belts = CONVEYORS.length * 3;
   const doorCount = FOUNDRY_LEVEL_PLAN.doors.length;
   const rows = [
-    ['Foundry deck foundation', new THREE.PlaneGeometry(1, 1), 1],
+    ['Foundry deck foundation', buildUnderfloorGeometry(), 1],
     ['Foundry steel plating', plate, plates],
     ['Foundry machinery and trusses', machine, levelBlocks.length + openings.length + belts],
     ['Foundry work-lamp lenses', simple, lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)).length],
@@ -2317,6 +2332,8 @@ function* createFoundrySetSteps(scene, {
         storedLight.dials.set(Math.min(1, lightElapsed / 1.2),
           (1 + (flashReduce ? 0 : 0.08 * Math.sin(lightElapsed * 8.7)) + 0.60 * hearthSwell) * boss.fire,
           gateDoor?.open ?? 0);
+        // The works under the floor and the crane overhead keep one slow clock; a player who asked for less motion sees them stand.
+        if (!options.motionReduce) storedLight.works.x = (storedLight.works.x + dt) % 3600;
         storedLight.housePulse.value = (housePulse > 0 && !flashReduce ? 1.15 : 1) * boss.house;
         // The illegal flight: somebody pulls the breaker as the disc lifts. The fires, floods, gate and
         // grates die in two kicks, and the rays own the room until the field wall brings it all back.

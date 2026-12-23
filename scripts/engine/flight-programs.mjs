@@ -1726,8 +1726,6 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
       const lambert = (vertexColors = false) => new THREE.MeshLambertMaterial({ map: new THREE.Texture(), vertexColors });
       return [
         m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { floor: true, floorLightResponse: 1, lambert: true }),
-        m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { floor: true, lambert: true, plates: true }),
-        m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { floor: true, lambert: true, underfloor: true }),
         m.makeFoundryStoredLightMaterial(lambert(true), foundryLighting, { wornSteel: steelTexture, lambert: true }),
         m.makeFoundryStoredLightMaterial(lambert(true), foundryLighting, { wornSteel: steelTexture, lambert: true, instanceTint: true }),
         m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { lambert: true }),

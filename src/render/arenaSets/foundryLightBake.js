@@ -5,6 +5,8 @@ import { FOUNDRY_ESCAPEMENT } from '../../data/environmentalMachinery.js';
 import { FOUNDRY_SHOP_PRESS_IDS } from '../../data/foundryArenaPlan.js';
 import { FOUNDRY_BAYS, FOUNDRY_OBSTACLE_KINDS, planFoundryHall } from '../../data/foundryHall.js';
 
+import { foundryFloorLamps } from './foundryUnderfloor.js';
+
 const HOUSE = 0;
 const FIRE = 1;
 const DOOR = 2;
@@ -63,6 +65,10 @@ export function buildFoundryLightBakeSpec(hall = planFoundryHall()) {
   for (const [x, z] of LANTERN_GLINTS) {
     for (const [dz, radius, strength] of LANTERN_SMEAR) lamps.push({ layer: HOUSE, x, z: z + dz, radius, strength });
   }
+  // What the floor plan throws up through its own gratings, and the flood over some of its bays.
+  const floor = foundryFloorLamps(hall, lamps.filter(lamp => lamp.radius > 60));
+  for (const lamp of floor.glow) lamps.push({ layer: FIRE, ...lamp });
+  for (const lamp of floor.floods) lamps.push({ layer: HOUSE, ...lamp });
   const occluders = [];
   for (const solid of hall.solids) {
     if (!FOUNDRY_OBSTACLE_KINDS[solid.obstacle]) continue;

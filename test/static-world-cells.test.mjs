@@ -4,7 +4,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import { ARENA_STAGE_DECK_Y } from '../src/render/arenaSets/arenaStageSet.js';
-import { createFoundrySet, foundryDeckAlbedoFinishes } from '../src/render/arenaSets/foundrySet.js';
+import { createFoundrySet, foundryDeckPalette } from '../src/render/arenaSets/foundrySet.js';
 import { createRenderFrameMembrane } from '../src/render/frameCoordinates.js';
 import { render, POST_PROCESS_ROUTE } from '../src/render/renderer.js';
 import { createStaticWorldCells } from '../src/render/staticWorldCells.js';
@@ -122,7 +122,7 @@ test('Foundry keeps the colour of every plate through the light bake and restore
   hall.applyStaticSectorVisibility(null);
   assert.deepEqual(tiles.instanceMatrix.array, authored);
   assert.deepEqual(paint.instanceColor.array, paintColors);
-  const palette = new Set(foundryDeckAlbedoFinishes());
+  const palette = new Set(Object.values(foundryDeckPalette()).flat());
   const color = new THREE.Color();
   for (let i = 0; i < colors.count; i++) {
     tiles.getColorAt(i, color);

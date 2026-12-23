@@ -224,7 +224,7 @@ test('the Foundry admits stored room light without additive pools or practical-l
   t.after(() => bodyTint.dispose());
   bodyTint.onBeforeCompile(bodyShader);
   assert.match(bodyShader.vertexShader, /foundryBodyLight = clamp\(foundryLightAt\(hallSeat\), 0\.0, 1\.0\)/);
-  assert.match(bodyShader.fragmentShader, /diffuseColor\.rgb \*= mix\(vec3\(0\.82\), vec3\(1\.0\), foundryBodyLight\)/);
+  assert.match(bodyShader.fragmentShader, /diffuseColor\.rgb \*= mix\(vec3\(0\.74\), vec3\(1\.2\), foundryBodyLight\)/);
   assert.doesNotMatch(bodyShader.fragmentShader, /outgoingLight \+=/);
   set.center.x = 510;
   set.center.z = -200;
@@ -412,13 +412,13 @@ test('the far works band stands on the top wall where the Swarm chase camera mee
   assert.equal(glow.visible, false);
 });
 
-test('the stored-light ramp carries the plan colours: deep sodium house, white-orange fire', async t => {
+test('the stored-light ramp carries the plan colours: furnace-orange house, white-orange fire', async t => {
   // CX-181 §4.1: layer A is sodium `#ff7038`; layer B is `#ff9652` at the source falling to
   // `#ff5e1c`. The stop table is the one owner the shader is built from, so this pin is the
   // colour contract a later tuning change must move deliberately, not by eye.
   const hex = (channels) => `#${channels
     .map((value) => Math.round(value * 255).toString(16).padStart(2, '0')).join('')}`;
-  assert.equal(hex(FOUNDRY_LIGHT_RAMP.house.high), '#ff662b');
+  assert.equal(hex(FOUNDRY_LIGHT_RAMP.house.high), '#ff4d12');
   assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.high), '#ff7833');
   assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.low), '#ff4d16');
 
@@ -440,7 +440,7 @@ test('the stored-light ramp carries the plan colours: deep sodium house, white-o
   const deckShader = { ...THREE.ShaderLib.standard, uniforms: {} };
   material.onBeforeCompile(shader);
   deck.onBeforeCompile(deckShader);
-  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.4, 0\.17\)/);
+  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.3, 0\.07\)/);
   assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.302, 0\.086\)/);
   assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.47, 0\.2\)/);
   assert.equal(deck.customProgramCacheKey(), material.customProgramCacheKey());
