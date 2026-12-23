@@ -96,7 +96,10 @@ const JET_LIFE_S = 0.09;
 const JET_ASPECT = 2;
 const JET_COLD = '#c6edff';
 function hullJetColor(owner, helpers, entity) {
-  if (entity && boltHueFamily(entity.team) === 'warm') return BOLT_HUE_WARM.core;
+  // Every wreck is on side 0. Its valves burn as those of the ship it was; scrap with no record burns hot.
+  const team = entity?.type === 'wreck'
+    ? entity.data?.fractureVisual?.team ?? entity.data?.hulkVisual?.team ?? 1 : entity?.team;
+  if (boltHueFamily(team) === 'warm') return BOLT_HUE_WARM.core;
   return entity && helpers.engineColor ? helpers.engineColor(owner, entity) : JET_COLD;
 }
 function spawnHullJet(owner, helpers, color, vel, x, y, z, dirX, dirZ, length, opacity, tongue = true) {
@@ -106,7 +109,7 @@ function spawnHullJet(owner, helpers, color, vel, x, y, z, dirX, dirZ, length, o
     seat * 0.3, seat / JET_ASPECT, opacity, 0, color, vx, vz, JET_ASPECT, Math.atan2(dirZ, dirX));
   if (!tongue) return;
   const dim = Math.min(1, resolveVfxAccessibilityProfile(owner.state?.settings).flashOpacityScale);
-  // Stations are fractions of the hull's radius, a little off a narrow hull's plate: start inside them.
+  // It starts a little inside its nozzle, so no gap opens between them.
   owner._spawnProjectileTrailStreak?.(x + dirX * length * 0.34, y, z + dirZ * length * 0.34,
     JET_LIFE_S, length * 0.22, length, opacity * dim, color, vx, vz, dirX, dirZ, 0.85);
 }
@@ -133,8 +136,11 @@ export function presentShipRcsPulse(owner, payload, helpers) {
   const dirZ = Number.isFinite(payload.dirZ) ? payload.dirZ : 0;
   const radius = Number.isFinite(payload.radius) && payload.radius > 0 ? payload.radius : 6;
   const length = Math.min(12, radius * (0.14 + 0.18 * intensity)) * (reduced ? 0.7 : 1);
+  // Stations are fractions of the hull's radius. On a dart like the Wasp they stand clear of the plate,
+  // and a jet seated there was a loose stick beside the nose: seat it further in, at the hull's edge.
+  const inset = radius * 0.06;
   spawnHullJet(owner, helpers, hullJetColor(owner, helpers, entity), entity?.vel,
-    payload.x, 0.12, payload.z, dirX, dirZ, length, reduced ? 0.55 : 0.9);
+    payload.x - dirX * inset, 0.12, payload.z - dirZ * inset, dirX, dirZ, length, reduced ? 0.55 : 0.9);
 }
 
 export const TUMBLE_PLUME_STUTTER_HZ = 14;
