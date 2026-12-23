@@ -607,6 +607,8 @@ export const collisionConsequences = {
     // wreck is a loose body too. Detection only — kills flush after the slam note arms.
     const pilot = this._pilotContactEffects(target, other, payload, tick, targetStamp, strikerStamp);
     const pilotDealtMult = pilot.dealtMult;
+    // A ship the blade throws is worth more alive, so Snowplow's own kill waits for the next hit.
+    if (bladed && !bladed.stopped) pilot.kill = null;
     if (target.type === 'wreck') {
       // Wrecks share the contact damage law and combat's hull/death writer, but never
       // enter ship helm-loss or fracture paths. The pair cooldown already admitted this hit.
@@ -1496,7 +1498,7 @@ export const collisionConsequences = {
   /** The pilot's armed ram blade met a body: throw it as the pilot's own, or be stopped by it. */
   _strikeWithBlade(target, player, payload, tick) {
     const state = this.state;
-    const hit = bladeContact(state, player, target, payload.pos, tick);
+    const hit = bladeContact(state, player, target, payload.pos, payload.preSolveClosingSpeed, tick);
     if (!hit) return null;
     const mass = positiveMass(target);
     if (!hit.stopped) {
@@ -1560,8 +1562,8 @@ export const collisionConsequences = {
       damageType: 'kinetic',
       pos: target.pos ? { x: Number(target.pos.x) || 0, z: Number(target.pos.z) || 0 } : null,
       shieldBypass: 1,
-      // A haul break is a kill, not a hit: none of it goes into a subsystem instead of the hull.
-      ...(facts ? { subsystemShare: 0 } : {}),
+      // A kill, not a hit: none of it goes into a subsystem instead of the hull.
+      subsystemShare: 0,
       source: { kind: sourceKind, impulseProvenance: 'pilot_kick', ...facts, ...(shattered ? { shattered: true } : {}) },
     });
     packet.flags = { allowAnyTarget: true, ignoreFriendlyFire: true, structuralHull: true };

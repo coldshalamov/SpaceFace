@@ -5,12 +5,11 @@
 // The blade is a real part of the hull (sg02DynamicBodyOwner), so everything here starts from a
 // native contact. The solver has already answered that contact when it is published, so the charge
 // remembers the speed it went into the step with and asks for one impulse to carry on through.
-import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { HAUL } from '../data/haul.js';
 import { noteHaulScrap } from './haulState.js';
 
 const CHARGES = new WeakMap();
-const MOVED = new Set(['ship', 'drone', 'wreck', 'asteroid', 'payload']);
 const num = (value) => Number(value) || 0;
 
 const bladeOf = (body) => body?.data?.derived?.signature?.blade || null;
@@ -58,9 +57,10 @@ function carryOn(charge, player, x, z, tick) {
 /**
  * The pilot's hull met `target`. Null when the blade had nothing to do with it. Otherwise
  * `{ stopped, side, speed, count }`: `stopped` when the body was too heavy and ended the charge, `side`
- * -1 / 0 / 1 for the cheek or the centre tooth, `speed` what the body leaves with.
+ * -1 / 0 / 1 for the cheek or the centre tooth, `speed` what the body leaves with. `closing` is how hard
+ * the two came together along the contact.
  */
-export function bladeContact(state, player, target, pos, tick) {
+export function bladeContact(state, player, target, pos, closing, tick) {
   const charge = CHARGES.get(state);
   if (!charge || !target || !pos) return null;
   const line = state.player?.tether;
@@ -75,17 +75,18 @@ export function bladeContact(state, player, target, pos, tick) {
   if ((dx * cos + dz * sin) / reach < -0.25 || Math.abs(across) > 1.15) return null;
 
   // What the blade was doing when it arrived. A second body in the same step meets what is left of it.
-  const fixed = target.physicsBody?.dynamic === false || target.type === 'station';
+  const fixed = !isDynamicPhysicsBodyEntity(target);
   const speed = charge.vx * cos + charge.vz * sin;
   const mass = massOf(target), own = num(player.data.derived.operationalMass) || massOf(player);
-  if (speed < blade.minClosing) return null;
+  // Scraping along a wall is not running into it: the charge goes on.
+  if (speed < blade.minClosing || (fixed && num(closing) < blade.minClosing)) return null;
   if (!fixed && mass < HAUL.looseMinMass) {
     // A shard off the last ship: the hull goes through it, and it is nobody's throw.
     noteHaulScrap(state, player, target);
     carryOn(charge, player, charge.vx, charge.vz, tick);
     return null;
   }
-  if (fixed || !MOVED.has(target.type) || mass > blade.maxMassRatio * own) {
+  if (fixed || mass > blade.maxMassRatio * own) {
     // Too heavy: the charge is over. A body that can move takes the push; the pilot keeps nothing.
     CHARGES.delete(state);
     if (!fixed) {

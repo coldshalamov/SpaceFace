@@ -47,6 +47,9 @@ async function boot(t, bodies, { hull = 'ship_mule', swarm = true } = {}) {
     if (kind === 'crate') return sim.spawn({ type: 'payload', pos: { x: start.x + x, z: start.z + z }, vel: { x: 0, z: 0 },
       radius: 7, mass: 10, hull: 200, hullMax: 200, data: { payloadType: 'freight' },
       physicsBody: { schemaVersion: 1, mass: 10, radius: 7, inertiaY: 245, material: 'payload', dynamic: true, ccd: true, revision: 0 } });
+    if (kind === 'wall' || kind === 'prop') return sim.spawn({ type: kind === 'wall' ? 'asteroid' : 'prop',
+      pos: { x: start.x + x, z: start.z + z }, vel: { x: 0, z: 0 }, radius: patch.radius, mass: patch.mass, collides: true,
+      physicsBody: { schemaVersion: 1, mass: patch.mass, radius: patch.radius, dynamic: kind === 'prop' } });
     const spec = makeEnemySpawnSpec(kind, 1, { x: start.x + x, z: start.z + z });
     spec.vel = { x: 0, z: 0 };
     Object.assign(spec.data, { runCohort: 'survival', runWave: 1 });
@@ -152,6 +155,33 @@ test('a ship over one and a half times the Mule stops the charge and spends it',
   assert.ok(!(heavy.data.thrownByPlayerUntil > 0), 'and the heavy ship is nobody\'s ammunition');
   h.run(60);
   assert.equal(h.struck.length, 1, 'the charge is gone');
+});
+
+test('scraping along a wall keeps the charge; running into one spends it', async t => {
+  const wall = { radius: 80, mass: 1e6 };
+  const graze = await boot(t, [['wall', 230, 88.8, wall], ['wasp_swarmer', 330, 0]], { swarm: false });
+  charge(graze);
+  const [side, wasp] = graze.spawned;
+  assert.ok(graze.hits.some(x => [x.a, x.b].includes(side.id) && [x.a, x.b].includes(graze.pilot.id)), 'it does scrape');
+  assert.deepEqual(graze.struck.map(p => [p.targetId, p.stopped]), [[wasp.id, false]]);
+  const front = await boot(t, [['wall', 300, 0, wall]], { swarm: false });
+  charge(front);
+  assert.deepEqual(front.struck.map(p => p.stopped), [true]);
+});
+
+test('a loose drum is thrown, not a wall', async t => {
+  const h = await boot(t, [['prop', 260, 0, { radius: 7, mass: 9 }]], { swarm: false });
+  charge(h);
+  assert.deepEqual(h.struck.map(p => p.stopped), [false]);
+});
+
+test('Snowplow does not kill the ship the blade is throwing', async t => {
+  const h = await boot(t, [['wasp_swarmer', 260, 0]]);
+  h.state.run.pilot = { ...h.state.run.pilot, nodes: [...(h.state.run.pilot?.nodes || []), 'juggernaut_snowplough'] };
+  h.down('KeyW'); h.run(40); h.down('ShiftLeft');
+  while (!h.struck.length && h.state.tick < 200) h.step();
+  h.step();
+  assert.ok(h.struck.length === 1 && h.spawned[0].alive && speed(h.spawned[0]) > speed(h.pilot));
 });
 
 test('a slow Mule and a Hitch push ships; they do not throw them', async t => {
