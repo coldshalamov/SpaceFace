@@ -474,7 +474,7 @@ const LAYER = Object.freeze({ outline: 0, lane: 0.12, chevron: 0.24, threshold: 
 // The lift's five bands run across the first throw. Ochre wears back to blue-grey
 // steel toward the held ships, instead of alternating with near-black across them. Each is worn most
 // of the way down to the dark plate, so the sill stays a trace under the first fight.
-const GATE_SILL = [0x41382a, 0x313130, 0x3e372c, 0x333330, 0x3a352d];
+const GATE_SILL = [0x362e22, 0x282827, 0x342d24, 0x2a2a27, 0x302c25];
 
 /** Bay footprints (half extents before the bay's quarter turn), for outlines and light pools. */
 export const FOUNDRY_BAY_EXTENTS = Object.freeze({
