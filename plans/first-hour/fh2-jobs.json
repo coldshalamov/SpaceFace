@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"director-1222-engine","scope":"foundation","direction":"Smooth fights on an ordinary laptop. WebGPU waits until the frame trial blames the number of draw calls.","parts":["SIM-COMPILE-FLAGS","SIM-WALLS-ARE-NOT-SHIPS","SIM-PILOTS-STEER-EVERY-STEP-DECIDE-LESS","LOAD-SEATS-HONEST","GATE-FRAME-WAIT-TRIAL"]},
     {"id":"director-1222-seen-by-playing","scope":"foundation","direction":"What a new player trips over in the first ten minutes of either door.","parts":["PLAY-FIRST-DOCK-HAS-WORK","PLAY-FIRST-ROPE-CANNOT-MISS","PLAY-ADVENTURE-ONE-ASK","PLAY-DOCK-FINISHES","FX-RUN-OVER-FITS","FX-LOADING-KEEPS-THE-PICTURE","FX-NO-BLACK-SMEAR","PLAY-NOTHING-INVISIBLE-STOPS-YOU","FX-HELIOS-FIRST-BODIES","SIM-NO-SAFE-PARKING","PLAY-MENU-SNAGS","FX-CHART-IS-A-MAP"]},
     {"id":"director-1222-the-fight-looks-like-the-door","scope":"foundation","direction":"What you see in the fight is as good as what the door promises.","parts":["FX-FOUNDRY-NIGHT-SHIFT","FX-ROPE-ONE-TAUT-LINE"]},
     {"id":"director-1222-seven-ships","scope":"foundation","direction":"Seven ships that move like nobody else, each a different way to earn the throw.","parts":["FX-MULE-RIGHT-OF-WAY","PLAY-SAUCER-TEST-FLIGHT","PLAY-SAUCER-CHASE-AXES","PLAY-SHIP-DEMO-AT-DOOR","PLAY-TRY-ANOTHER-SHIP","FX-STERN-SECOND-FACE"]},
@@ -96198,6 +96199,185 @@
         "Seen by playing the real build on 22 December 2026. Pictures: .devshots/fleet/dir-1222/play/."
       ],
       "outcome": "Open the chart and you see where you are and where you are going, not four panels."
+    },
+    {
+      "id": "SIM-COMPILE-FLAGS",
+      "board": "engine",
+      "title": "Fewer stutters from two compiler switches",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 2,
+      "seat": "sonnet",
+      "budgetMin": 40,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "electron/main.cjs",
+        "scripts/engine/budget-check.mjs",
+        "scripts/lib/bench-rows/p99.mjs"
+      ],
+      "tests": [],
+      "player": "A crowded fight stutters less in the desktop game.",
+      "design": "--always-sparkplug --no-lazy-feedback-allocation beside the semi-space flags in jsFlags. Three paired runs: p99 118/69/80 ms down to 55/47/48, same state hash. Add them to the bench flags so it matches the shell. Keep only if title and launch time are not slower in the desktop shell.",
+      "check": "Paired desktop runs with and without.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-COMPILE-FLAGS"
+      ],
+      "leadNotes": [
+        "Measured 22 December 2026 on this laptop with builders running: trust shares and paired runs, not absolute milliseconds."
+      ],
+      "outcome": "A crowded fight stutters less in the desktop game."
+    },
+    {
+      "id": "SIM-WALLS-ARE-NOT-SHIPS",
+      "board": "engine",
+      "title": "Walls stop costing time",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 4,
+      "seat": "opus",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/world/activityRuntime.js",
+        "test/activity-runtime.test.mjs"
+      ],
+      "tests": [
+        "test/night-p09.test.mjs",
+        "test/far-actors.test.mjs"
+      ],
+      "player": "A busy hall runs smoother.",
+      "design": "300 of 442 entities in the Foundry are fixed room bodies of type station, walked every step (9 percent of it). Keep settled fixed solids in a quiet list visited only when journaled, pinned, due, or when the player crosses their distance margin. Oracle on in the test. Later, pure walls join src/world/solidDressing.js and stop being entities.",
+      "check": "activity-runtime test with the oracle on; swarm12 bench before and after, same hash.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-WALLS-ARE-NOT-SHIPS"
+      ],
+      "leadNotes": [
+        "Measured 22 December 2026 on this laptop with builders running: trust shares and paired runs, not absolute milliseconds."
+      ],
+      "outcome": "A busy hall runs smoother."
+    },
+    {
+      "id": "SIM-PILOTS-STEER-EVERY-STEP-DECIDE-LESS",
+      "board": "engine",
+      "title": "Pilots think in turns",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 6,
+      "seat": "opus",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/ai/core/brain.js"
+      ],
+      "tests": [
+        "test/ai-core-pace.test.mjs",
+        "test/cw-ai-pilots.test.mjs"
+      ],
+      "player": "Bigger packs at the same speed.",
+      "design": "Split _think into decide (target, plan, lane, fire intent) and steer (motor, avoidance). Steer every step, decide every second or third, staggered by rec.hash, and at once on a hit, a lit fuse, a threat on the Rope, a tell or a lost target. Shot timing and warnings stay on the exact tick. Record planFighters under its own bench name.",
+      "check": "ai-core-live-frame and pack-hazard-gaps tests, and one clip: the pack still feels alive.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-PILOTS-STEER-EVERY-STEP-DECIDE-LESS"
+      ],
+      "leadNotes": [
+        "Measured 22 December 2026 on this laptop with builders running: trust shares and paired runs, not absolute milliseconds."
+      ],
+      "outcome": "Bigger packs at the same speed."
+    },
+    {
+      "id": "LOAD-SEATS-HONEST",
+      "board": "engine",
+      "title": "Reinforcements arrive drawn",
+      "domain": "LOAD",
+      "lane": "load",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 7,
+      "seat": "opus",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/instanceLayer/bodyArchetypes.js",
+        "src/render/load/warmPaths.js",
+        "src/systems/survivalWave.js"
+      ],
+      "tests": [
+        "test/lamp-bus.test.mjs",
+        "test/crowd-draw.test.mjs",
+        "test/opening-species-warm.test.mjs",
+        "test/credit-chip-instance-batch.test.mjs"
+      ],
+      "player": "The second half of a pack never pops in or hitches.",
+      "design": "prepareHulls turns a refused seat into null and still reports ready. Return required, drawable and refused; ready only when the required are drawable. Pass the next grant from readNextSwarmReinforcementStock to hullWindow and reserve the peak per ship type. Never delay a spawn.",
+      "check": "test/crowd-draw.test.mjs with a refused admission and a short active range.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:LOAD-SEATS-HONEST"
+      ],
+      "leadNotes": [
+        "Measured 22 December 2026 on this laptop with builders running: trust shares and paired runs, not absolute milliseconds."
+      ],
+      "outcome": "The second half of a pack never pops in or hitches."
+    },
+    {
+      "id": "GATE-FRAME-WAIT-TRIAL",
+      "board": "engine",
+      "title": "Find out what a frame waits for",
+      "domain": "GATE",
+      "lane": "gate",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 2,
+      "seat": "opus",
+      "budgetMin": 40,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "scripts/probe-frame-cost.mjs",
+        "design/bible/areas/performance.md"
+      ],
+      "tests": [],
+      "player": "Nothing to see by itself. It decides which speed work is real.",
+      "design": "Drawing takes 13 ms live and 2 to 5 ms in a still, and nobody knows why. Run probe-frame-cost --frame-wait once with builders stopped, on mains power, inside game-lock, and deal one job from the table in engine-target.md section 4. Rewrite PERF-03: clean-up pauses are not the hitches (5 of 640 slow steps).",
+      "check": "The answer is one line in PERF-03 and one job.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:GATE-FRAME-WAIT-TRIAL"
+      ],
+      "leadNotes": [
+        "Measured 22 December 2026 on this laptop with builders running: trust shares and paired runs, not absolute milliseconds."
+      ],
+      "outcome": "Nothing to see by itself. It decides which speed work is real."
     }
   ]
 }
