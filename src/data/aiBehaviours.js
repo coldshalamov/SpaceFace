@@ -143,8 +143,8 @@ export const PACK_FIRE_PHASE_BY_DOCTRINE = Object.freeze({
 });
 
 // ---- the Swarm fights on the glass --------------------------------------------------------
-// The fight camera shows about 166 WU to each side, 112 up and 86 down, so every distance a small
-// Swarm ship keeps is a pair: to the side (world x) and above or below (world z). Fixed numbers;
+// The fight camera shows about 166 WU to each side, 112 up and 86 down, so every distance a
+// Swarm ship here keeps is a pair: to the side (world x) and above or below (world z). Fixed numbers;
 // the simulation never reads the camera.
 //   waitFirst/wait — where the front rank stands (rounds one and two: inside a crate's first swing)
 //   dive           — how near a run may start      fire  — how near a gun may fire
@@ -174,6 +174,13 @@ export const SWARM_PACK_ARCHETYPES = Object.freeze({
   detonator_dart: onTheGlass('detonator_dart', { windupSpeedMult: 0.15 }),
   choir_zealot: onTheGlass('choir_zealot'),
   load_tug: onTheGlass('load_tug'),
+  // A ram stops dead and rocks back on its heels while the blade heats.
+  bruiser_brawler: onTheGlass('bruiser_brawler', { windupSpeedMult: -0.35, separationWU: 50 }),
+  // The raiders and the law hang in the picture long enough to be read.
+  reaver_pirate: onTheGlass('reaver_pirate', { windupSpeedMult: 0.35, separationWU: 40 }),
+  corsair_raider: onTheGlass('corsair_raider', { windupSpeedMult: 0.45, separationWU: 50 }),
+  patrol_lawman: onTheGlass('patrol_lawman', { windupSpeedMult: 0.25, separationWU: 45 }),
+  customs_cutter: onTheGlass('customs_cutter', { separationWU: 45 }),
 });
 
 export function packArchetypeFor(enemyId, swarm = false) {
