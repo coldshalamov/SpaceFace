@@ -1166,7 +1166,7 @@ test('precheck is the gate up to products: passes clean, FAILs with a fix line o
   assert.equal(good.status, 0, good.stdout + good.stderr);
   assert.match(good.stdout, /\[precheck\] PASS/);
   assert.match(good.stdout, /PASS products/);
-  assert.match(good.stdout, /\[generated\] fixture OK/, 'precheck prints product lines from its own run log');
+  assert.match(good.stdout, /\[fresh\] fixture OK/, 'precheck prints product lines from its own run log');
   assert.doesNotMatch(good.stdout, /SKIP/, 'every product is checked in the export, none skipped');
   const runDirs = readdirSync(join(f.root, '.devshots/fleet/gate-runs'));
   assert.equal(runDirs.length, 1, 'the gate writes its logs into one per-run directory');
@@ -1182,7 +1182,7 @@ test('precheck is the gate up to products: passes clean, FAILs with a fix line o
     /run-dir: \.devshots\/fleet\/gate-runs\//);
 
   // A leftover shared log from some other run must never be read by precheck.
-  f.write('.devshots/fleet/gate-products.log', '[generated] OTHER-RUN-STALE\n');
+  f.write('.devshots/fleet/gate-products.log', '[fresh] OTHER-RUN-STALE\n');
   f.write('docs/MODULE_MAP.md', 'stale');
   f.git('commit', '--quiet', '-m', 'Stale product', '--', 'docs/MODULE_MAP.md');
   const stale = runPrecheck();
@@ -1229,11 +1229,11 @@ test('two concurrent prechecks started 5 s apart at the same commit wait their t
   const [firstResult, secondResult] = await Promise.all([first.done, second.done]);
   assert.equal(firstResult.code, 0, firstResult.stdout + firstResult.stderr);
   assert.equal(secondResult.code, 0, secondResult.stdout + secondResult.stderr);
-  assert.match(firstResult.stdout, /\[generated\] fixture OK/);
+  assert.match(firstResult.stdout, /\[fresh\] fixture OK/);
   assert.match(secondResult.stdout, /waiting for gate run pid \d+/);
   assert.match(secondResult.stdout, /reusing passing products verdict from gate run/);
   assert.match(secondResult.stdout, /PASS products/);
-  assert.match(secondResult.stdout, /\[generated\] fixture OK/);
+  assert.match(secondResult.stdout, /\[fresh\] fixture OK/);
   assert.match(secondResult.stdout, /\[precheck\] PASS/);
   assert.doesNotMatch(secondResult.stdout, /SKIP|FAIL/);
   const runDirs = readdirSync(join(f.root, '.devshots/fleet/gate-runs'));
