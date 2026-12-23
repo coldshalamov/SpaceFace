@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"hit-receipts-clear-the-call","scope":"foundation","direction":"A receipt and the announcer never share a place in a Swarm fight, and the test that guards it reads the layout the game uses.","parts":["PLAY-RECEIPTS-CLEAR-THE-CALL"]},
     {"id":"freshness-repairs","scope":"foundation","direction":"Generated-file freshness repairs found by scripts/fresh.mjs","parts":["STRUCT-SAVE-SHAPE-MIGRATION"]},
     {"id":"haul-costs-nothing","scope":"foundation","direction":"The bigger the haul, the better the moment, so a big haul must not slow the game.","parts":["DRAW-COLD-WRECKS-TOGETHER"]},
     {"id":"director-1222-evening","scope":"foundation","direction":"Each ship's signature must be felt: seen, heard and reachable on the default keys.","parts":["PLAY-LAUNCH-SHIP-LEAVES","SIM-MAW-CHARGE-SPEED","PLAY-REEL-ON-THE-WHEEL","PLAY-FLY-TO-FLIES","FX-SHIP-RELEASES","SIM-SHIV-BURN-ENDS"]},
@@ -96790,6 +96791,41 @@
       ],
       "leadNotes": [],
       "outcome": "Nothing changes on screen; old saves keep loading. The save schema docs and shape lock can be regenerated again."
+    },
+    {
+      "id": "PLAY-RECEIPTS-CLEAR-THE-CALL",
+      "board": "ui",
+      "title": "A receipt never sits on the announcer's word in a Swarm fight",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 40,
+      "seat": "astra-high",
+      "budgetMin": 40,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "test/swarm-feedback-priority.test.mjs",
+        "styles/hud.css"
+      ],
+      "tests": [
+        "test/swarm-feedback-priority.test.mjs"
+      ],
+      "player": "In a Swarm fight the small receipts at the side (\"You rammed the Wasp\") never print over the big call in the middle.",
+      "design": "The browser case in test/swarm-feedback-priority.test.mjs could not start until 23 December: its page, test/recovery-encounter-prompt-fixture.html, had no import map for three. Now it runs and stops at \"world receipts clear the announcer\": the box of #toasts overlaps the box of .sf-sj__calls. Find out which is wrong, the page or the game. The page loads only styles/ui.css and styles/hud-flight.generated.css, and sets #toasts by hand at 50% / 55px / 320px; the seat the game uses in Swarm is in styles/hud.css (body.sf-swarm-hud #toasts, on the right). Adding that sheet and the sf-swarm-hud class did not clear it by itself. Compare with a bench still of the real Swarm HUD (swarm-chain) with a receipt up. If the game keeps them apart, make the page load the sheets index.html loads and put the class on, so the test reads the real layout. If the game overlaps too, move the receipts in styles/hud.css. Do not loosen the check.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=test/swarm-feedback-priority.test.mjs -- node --test test/swarm-feedback-priority.test.mjs passes. Look: node scripts/fleet/game-lock.mjs run -- node scripts/ui-bench.mjs --shot=swarm-chain and open it.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-RECEIPTS-CLEAR-THE-CALL"
+      ],
+      "leadNotes": [
+        "Found 23 December 2026 while fixing PLAY-HAUL-WORDS."
+      ],
+      "outcome": "In a Swarm fight the small receipts at the side (\"You rammed the Wasp\") never print over the big call in the middle."
     }
   ]
 }
