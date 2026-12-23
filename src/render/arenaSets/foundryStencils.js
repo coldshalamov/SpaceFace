@@ -612,9 +612,13 @@ export function createFoundryBackdrop(root, own, gantries, halfX, halfZ, loadTex
   return {
     rim,
     ready: worksReady,
-    cull(frustum, worldBounds) {
-      near.visible = frustum.intersectsBox(worldBounds.copy(outside).applyMatrix4(root.matrixWorld));
-      sky.visible = frustum.intersectsBox(worldBounds.copy(cap).applyMatrix4(root.matrixWorld));
+    cull(frustum, worldBounds, camera) {
+      // Sprites turn to face the lens. Painted for the overhead view, which never turns; in the chase view a strip
+      // wider than the hall swings round and cuts straight across it, so there they stay off.
+      const view = camera.matrixWorldInverse.elements;
+      const overhead = Math.abs(view[0]) > 0.995 && view[5] < 0.8;
+      near.visible = overhead && frustum.intersectsBox(worldBounds.copy(outside).applyMatrix4(root.matrixWorld));
+      sky.visible = overhead && frustum.intersectsBox(worldBounds.copy(cap).applyMatrix4(root.matrixWorld));
       far.visible = sky.visible && far.material.map !== null;
     },
     set(view) {

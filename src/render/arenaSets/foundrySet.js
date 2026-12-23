@@ -1893,7 +1893,7 @@ function* createFoundrySetSteps(scene, {
       if (camera && cargo.length > 0) {
         cargoProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         cargoFrustum.setFromProjectionMatrix(cargoProjection);
-        backdrop.cull(cargoFrustum, cargoWorldBounds);
+        backdrop.cull(cargoFrustum, cargoWorldBounds, camera);
         visibility = 0;
         for (let i = 0; i < cargoBounds.length; i++) {
           if (cargoFrustum.intersectsBox(cargoWorldBounds.copy(cargoBounds[i]).applyMatrix4(root.matrixWorld))) {
