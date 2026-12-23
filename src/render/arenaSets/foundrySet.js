@@ -31,6 +31,7 @@ import { createFoundryDoorMotion } from './foundryDoorMotion.js';
 import { loadFoundryProps } from './foundryPropBake.js';
 import { loadFoundryLightBake } from './foundryLightBakeClient.js';
 import { createFoundryStoredLightDirection } from './foundryStoredLightDirection.js';
+import { createFoundryEscapementGeometry } from './foundryEscapementGeometry.js';
 import { createFoundryHeatGeometry, heatBox, heatFan, heatLane } from './foundryHeatGeometry.js';
 import { FOUNDRY_NIGHT_STEEL_TEXTURE, withSteelIslands } from './foundrySteelSheet.js';
 import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
@@ -335,35 +336,19 @@ function buildPressRackGeometry() {
 }
 // fh2-x-foundry-works: the Escapement, a toothed wheel let into the deck (wheel-local rows; the
 // set turns the whole wheel one tooth a beat on the hall's machine clock, the clock the room bites
-// on, and rests it where it stopped between rounds). Steel teeth with an amber
-// tooth every third step (the CLACK), a dark rim, three spokes and an amber hub; under it a pit of
+// on, and rests it where it stopped between rounds): one cut iron mesh (foundryEscapementGeometry), over a pit of
 // molten light that flares white on the bite.
 // Worn amber for the wheel and the crane: the hue marks the moving works, the value stays with the steel.
 const WORKS_AMBER = 0x8a6538;
-const ESCAPEMENT_ROWS = (() => {
-  const R = FOUNDRY_ESCAPEMENT.radius;
-  const rows = [];
-  for (let i = 0; i < FOUNDRY_ESCAPEMENT.teeth; i++) {
-    const a = i * Math.PI * 2 / FOUNDRY_ESCAPEMENT.teeth;
-    rows.push([Math.sin(a) * 0.88 * R, 5, Math.cos(a) * 0.88 * R, 0.2 * R, 10, 0.26 * R, i % 3 ? 0x6a717b : WORKS_AMBER, a]);
-  }
-  for (let i = 0; i < 24; i++) {
-    const a = (i + 0.5) * Math.PI / 12;
-    rows.push([Math.sin(a) * 0.7 * R, 4, Math.cos(a) * 0.7 * R, 0.2 * R, 8, 0.12 * R, 0x39404b, a + Math.PI / 2]);
-  }
-  for (let i = 0; i < 3; i++) rows.push([0, 3, 0, 0.1 * R, 6, 1.36 * R, 0x586376, i * Math.PI / 3]);
-  rows.push([0, 6, 0, 0.3 * R, 12, 0.3 * R, WORKS_AMBER, Math.PI / 4]);
-  return rows;
-})();
+// The whole wheel is one instance at the origin; the tint only shows if the steel sheet never lands.
+const ESCAPEMENT_WHEEL_ROW = [[0, 0, 0, 1, 1, 1, 0x4e5051]];
 // Banked embers between bites: the warning and the white CLACK keep their full heat.
-const ESCAPEMENT_PIT_HEX = Object.freeze({ calm: 0x6e2a14, warning: 0xff5a1e, surge: GRATE_GLOW_HEX.surge });
+const ESCAPEMENT_PIT_HEX = Object.freeze({ calm: 0x762d12, warning: 0xf55719, surge: GRATE_GLOW_HEX.surge });
 const ESCAPEMENT_PIT_SECTORS = 6;
 function foundryEscapementPitRows() {
-  const R = FOUNDRY_ESCAPEMENT.radius;
-  return Array.from({ length: ESCAPEMENT_PIT_SECTORS }, (_, i) => {
-    const a = (i + 0.5) * Math.PI / 3;
-    return heatBox([Math.sin(a) * 0.38 * R, 0.6, Math.cos(a) * 0.38 * R, 0.34 * R, 1.2, 0.34 * R]);
-  });
+  // One recessed fan between each pair of spokes, from the locknut out to the bearing ring.
+  return Array.from({ length: ESCAPEMENT_PIT_SECTORS }, (_, i) =>
+    heatFan(i * Math.PI / 3, Math.PI * 0.32, 10, 36, 0.6));
 }
 // The wheel's bite clock, hall-local: the same toy the room installs, so the pit flares on the CLACK.
 const ESCAPEMENT_CLOCK = foundryEscapementToy({ x: 0, z: 0 });
@@ -686,7 +671,7 @@ export function foundryProceduralMeshes() {
     ['Foundry crane hoist house', simple, CRANE_HOUSE_ROWS.length],
     ['Foundry crane trolley', simple, CRANE_TROLLEY_ROWS.length],
     ['Foundry billet drop zone', simple, 32 + 2 * 5],
-    ['Foundry escapement wheel', simple, ESCAPEMENT_ROWS.length],
+    ['Foundry escapement wheel', createFoundryEscapementGeometry(), 1],
     ['Foundry escapement pit', createFoundryHeatGeometry(foundryEscapementPitRows()).geometry, 1],
     ['Foundry bank foundations (capacity)', machined, BANK_CAPACITY * 9],
     ['Foundry bank marker lenses (capacity)', simple, BANK_CAPACITY * 2],
@@ -1583,7 +1568,7 @@ function* createFoundrySetSteps(scene, {
   let litBillet = null;
   // The crane and the Escapement are hall furniture: drawn on their hall-local seats in every round
   // and between rounds, at rest until the hall's machine clock runs (the presses do the same).
-  const escapement = steelBlocks(root, 'Foundry escapement wheel', simpleBox, steel, ESCAPEMENT_ROWS, false, true);
+  const escapement = blocks(root, 'Foundry escapement wheel', createFoundryEscapementGeometry(), steel, ESCAPEMENT_WHEEL_ROW, false, true);
   const escapementPit = freezeStaticMatrix(new THREE.Mesh(own(pit.geometry), heatMaterial));
   escapementPit.name = 'Foundry escapement pit';
   root.add(escapementPit);

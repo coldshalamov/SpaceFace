@@ -273,7 +273,7 @@ test('the player sees them: the live billet builds as a glowing steel ingot, and
     assert.equal(visual.userData.roomToy, 'billet', 'the crane hangs the steel billet, not an invisible fallback');
     const meshes = [];
     visual.traverse(node => { if (node.isMesh) meshes.push(node); });
-    assert.equal(meshes.length, 5, 'the ingot and its four hot top edges');
+    assert.equal(meshes.length, 2, 'the ingot and its one hot rim');
     assert.ok(Math.abs(meshes[0].scale.x - 2 * 0.78 * load.radius) < 1e-6, 'the ingot is its collider');
     installed = structuredClone(seen.installed);
     [clock] = seen.clocks;
