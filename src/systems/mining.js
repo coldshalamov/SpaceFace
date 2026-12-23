@@ -1938,7 +1938,7 @@ export const mining = {
           // F can unload this tow on release even if no witness saw the latch.
           // The yard's outbound lot waits beside the berth: brushing it on the way in filled a new
           // pilot's whole hold with somebody else's freight before the first dock.
-          if (e !== releasedCargo && (pickupData.yardTugLot === true
+          if (e !== releasedCargo && (pickupData.yardTugLot === true || pickupData.ropeToTake === true
             || unclaimedCargoPodOwnerId(state, e, this.registry) != null)) continue;
           const collected = this._collectPayload(e, player);
           if (collected) this._diag.pickupsCollected++;

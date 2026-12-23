@@ -103,8 +103,8 @@ test('Helios receives a bespoke high-readability environment profile', () => {
     'space lighting needs directional form instead of flat ambient fill');
   assert.ok(profile.lighting.key >= profile.lighting.ambient * 6);
   assert.ok(profile.post.bloomStrengthScale >= 1);
-  assert.equal(profile.background.structure.starDensity, 1.12,
-    'starter-sector density stays within the prior measured vertex budget');
+  assert.ok(profile.background.structure.starDensity <= 0.6,
+    'the painted sky keeps its dark side quiet under a thin field of stars');
 });
 
 // COLOR_LIGHTING_STANDARD §2 bounds: ambient 0.12–0.25, key 2.2–3.6, rim 0.9–1.8, fill 0.35–0.8.

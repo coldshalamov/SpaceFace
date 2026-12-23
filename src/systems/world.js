@@ -4627,6 +4627,10 @@ export const world = {
         originId: sector.id, factionId: sector.factionId,
       }, this.helpers);
       if (!pod) continue;
+      // Yard freight, not a dumped pod: a pilot has to rope it. Brushing past, the Slipway stream
+      // and passing scoops leave it where it floats.
+      pod.data.payloadType = 'yard_freight';
+      pod.data.ropeToTake = true;
       pod.data.name = row.name;
       pod.data.placeId = row.placeId;
       pod.data.packagedPropFile = `places/${row.placeId}.glb`;

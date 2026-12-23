@@ -15,12 +15,12 @@ const PLATE = 0, CONTAINER = 1, WINDOWS = 2, RACK = 3, LATTICE = 4, POOL = 5, HA
 
 // Paint. Kept low in value: hulls and tows above must stay the brightest solids on screen.
 const GRAPHITE = 0x2b2f36, DECK = 0x3a3d42, STEEL = 0x55606b, OCHRE = 0x8a6432, OXIDE = 0x7c3524, BONE = 0x8d8472;
-const CARGO = Object.freeze([OXIDE, OCHRE, 0x2d5c5b, BONE, 0x31425b, 0x5e3420, OXIDE, 0x44505a]);
+const CARGO = Object.freeze([0x5c3226, 0x6a5030, 0x2b4a4a, 0x6b6558, 0x2e3c50, 0x4a2e20, 0x5c3226, 0x3c454d]);
 const SODIUM = 0xffa63a, WARM = 0xffc27a, CYAN = 0x72f4dc, RED = 0xff4632;
 
 /** Yard frame: `s` runs along the line toward the station, `t` across it, both from the anchor. */
 const YARD = Object.freeze({
-  x: 120, z: -112, // from the station: just under the opening seat
+  x: 120, z: -140, // from the station: just below the opening seat on screen, so the ship starts over open sky
   slope: 0.29,     // the line climbs the screen toward the station
   deck: -215,
   reach: 620,      // half length, ending in a dock hall at either end
@@ -109,13 +109,15 @@ const FRAGMENT_PAINT = /* glsl */`#include <color_fragment>
   } else if ( yardKind == 2.0 ) {
     vec2 cell = vec2( 2.2, 2.6 );
     vec2 id = floor( yardP / cell ), at = abs( fract( yardP / cell ) - 0.5 );
-    float pane = step( at.x, 0.33 ) * step( at.y, 0.27 ) * step( 0.5, yardRim );
-    float on = step( 0.52, yardHash( id + floor( yardS * 3.0 ) ) );
+    // Panes smaller than a few pixels melt into an even glow instead of sparkling.
+    float melt = smoothstep( 0.12, 0.34, max( fwidth( yardP.x ), fwidth( yardP.y ) ) / cell.x );
+    float pane = mix( step( at.x, 0.33 ) * step( at.y, 0.27 ), 0.36, melt ) * step( 0.5, yardRim );
+    float on = mix( step( 0.52, yardHash( id + floor( yardS * 3.0 ) ) ), 0.3, melt );
     diffuseColor.rgb *= 1.0 - 0.55 * pane;
-    yardLight = vec3( 1.0, 0.66, 0.32 ) * pane * on * 1.5;
+    yardLight = vec3( 1.0, 0.58, 0.24 ) * pane * on * 1.2;
   } else if ( yardKind == 3.0 ) {
     float tooth = step( 0.5, fract( yardP.x / 1.9 ) );
-    diffuseColor.rgb *= mix( 0.28 + 0.95 * tooth, 0.75, smoothstep( 0.5, 1.0, fwidth( yardP.x ) ) );
+    diffuseColor.rgb *= mix( 0.28 + 0.95 * tooth, 0.75, smoothstep( 0.2, 0.6, fwidth( yardP.x ) ) );
   } else if ( yardKind == 4.0 ) {
     float bay = max( min( yardS.y, 9.0 ), 3.0 );
     vec2 q = vec2( abs( fract( yardP.x / bay ) - 0.5 ) * 2.0, yardP.y / yardS.y + 0.5 );
@@ -131,14 +133,14 @@ const FRAGMENT_PAINT = /* glsl */`#include <color_fragment>
   totalEmissiveRadiance += yardLight + diffuseColor.rgb * yardGlow;`;
 // Depth is the picture: the yard sinks into the giant's blue haze, and only its lamps come through.
 const FRAGMENT_HAZE = /* glsl */`
-  float yardHaze = 1.0 - exp( -max( 0.0, vYardDepth - 24.0 ) * 0.0088 );
-  outgoingLight = mix( outgoingLight, vec3( 0.0085, 0.0245, 0.043 ), yardHaze * ( vYard.y > 0.5 ? 0.35 : 0.9 ) );
+  float yardHaze = 1.0 - exp( -max( 0.0, vYardDepth - 24.0 ) * 0.0100 );
+  outgoingLight = mix( outgoingLight, vec3( 0.0085, 0.0245, 0.043 ), yardHaze * ( vYard.y > 0.5 ? 0.35 : 0.93 ) );
   #include <opaque_fragment>`;
 
 function createYardMaterial() {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.18, fog: false });
   material.name = 'SF_HarbourYard';
-  material.customProgramCacheKey = () => 'sf-harbour-yard-v1';
+  material.customProgramCacheKey = () => 'sf-harbour-yard-v2';
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = VERTEX_HEAD + shader.vertexShader.replace('#include <begin_vertex>', VERTEX_BODY);
     shader.fragmentShader = FRAGMENT_HEAD + shader.fragmentShader
@@ -188,16 +190,16 @@ function cutStanding(cut) {
     for (const side of [-4.4, 4.4]) box(0, 1.2, line.t + side, length, 1.2, 0.9, 0x9a958a);
   }
   for (const side of [-1, 1]) {
-    // A dock hall closes each end of the line, so trains arrive from somewhere.
-    const s = side * (YARD.reach + 34);
-    box(s, 12, -8, 88, 34, 62, GRAPHITE, WINDOWS);
-    for (let k = -2; k <= 2; k++) { // sawtooth roof, one lit light per bay
+    // A dock hall closes each end of the line, long enough to swallow a whole train.
+    const s = side * (YARD.reach + 84), mouth = s - side * 95;
+    box(s, 12, -8, 188, 34, 62, GRAPHITE, WINDOWS);
+    for (let k = -5; k <= 5; k++) { // sawtooth roof, one lit light per bay
       box(s + k * 17, 31, -8, 13, 6, 66, OCHRE);
-      box(s + k * 17 + 7.6, 30.4, -8, 2, 3, 56, WARM, PLATE, 1.1);
+      box(s + k * 17 + 7.6, 30.4, -8, 2, 3, 56, WARM, PLATE, 0.7);
     }
-    for (const t of [-46, 30]) box(s, 6, t, 60, 20, 14, DECK, WINDOWS);
-    box(s - side * 45, 28, -8, 3, 6, 66, OCHRE, HAZARD);
-    for (const line of LINES) box(s - side * 45, 12, line.t, 2, 18, 14, WARM, PLATE, 0.9);
+    for (const t of [-46, 30]) box(s, 6, t, 150, 20, 14, DECK, WINDOWS);
+    box(mouth, 28, -8, 3, 6, 66, OCHRE, HAZARD);
+    for (const line of LINES) box(mouth, 12, line.t, 2, 18, 14, WARM, PLATE, 0.9);
   }
   for (let i = -Math.floor(YARD.reach / BLOCK); i < Math.floor(YARD.reach / BLOCK); i++) {
     const rng = mulberry32(hash32('helios-freight-line', i));
@@ -232,12 +234,12 @@ function lampMast(cut, s, t) {
 function farSide(cut, s, i, rng) {
   const { box } = cut;
   box(s, -1.6, -49, BLOCK - 1, 2.4, 42, DECK, i % 2 ? POOL : PLATE);
-  if (i % 7 === 3) { // a way through, so the ground is not one wall of boxes
+  if (((i % 7) + 7) % 7 === 3) { // a way through, so the ground is not one wall of boxes
     box(s, 0.2, -49, 3, 1, 42, OCHRE, HAZARD);
     return;
   }
   for (let row = 0; row < 5; row++) {
-    if (rng() < 0.2) continue;
+    if (rng() < 0.32) continue;
     const high = 1 + Math.floor(rng() * rng() * 4.2);
     for (let k = 0; k < high; k++) {
       const long = rng() < 0.7;
@@ -262,7 +264,7 @@ function nearSide(cut, s, i, rng) {
     box(s, 6, 34, BLOCK - 4, 13, 26, GRAPHITE, WINDOWS);
     box(s, 13.4, 34, BLOCK - 2, 2, 28, OCHRE);
     for (const side of [-1, 1]) box(s + side * 6, 15.5, 34, 5, 3, 20, STEEL);
-    box(s, 16, 34, 1.6, 2, 24, WARM, PLATE, 1.4);
+    box(s, 16, 34, 1.6, 2, 24, WARM, PLATE, 0.7);
   } else if (use === 1) { // tanks: boxes turned against each other read as drums from above
     for (const t of [25, 43]) for (const turn of [0, Math.PI / 6, Math.PI / 3]) {
       box(s, 5, t, 14, 13, 14, i % 3 ? BONE : OXIDE, PLATE, 0, turn);
@@ -290,7 +292,7 @@ function cutMoving(cut) {
     // One lamp per tooth: the count, going round.
     for (let i = 0; i < WHEEL.teeth; i++) {
       const a = i / WHEEL.teeth * TAU;
-      box(Math.cos(a) * WHEEL.radius, 3, Math.sin(a) * WHEEL.radius, 2.2, 1, 1.2, i % 5 ? SODIUM : CYAN, PLATE, i % 5 ? 0.9 : 3, -a);
+      box(Math.cos(a) * WHEEL.radius, 3, Math.sin(a) * WHEEL.radius, 2.2, 1, 1.2, i % 5 ? SODIUM : CYAN, PLATE, i % 5 ? 0.35 : 1.6, -a);
     }
   });
   const pinion = body(() => {
@@ -365,7 +367,7 @@ function instanced(geometry, material, pieces, name) {
   mesh.castShadow = mesh.receiveShadow = false;
   mesh.matrixAutoUpdate = false;
   // The line crosses any view of the harbour, whichever way the pilot leaves it.
-  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(YARD.x, YARD.deck, YARD.z), YARD.reach + 130);
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(YARD.x, YARD.deck, YARD.z), YARD.reach + 190);
   return mesh;
 }
 

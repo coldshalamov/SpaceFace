@@ -59,12 +59,12 @@ const SECTOR_FAMILY_PROFILES = Object.freeze({
         ...DEFAULT_STRUCTURE,
         recipeId: 'helios_orbital_void',
         structureKind: 'void',
-        // Stellar associations retain fine scale over the broad painted shapes.
-        starDensity: 1.12,
-        clusterCount: 5,
-        clusterStrength: 0.86,
+        // The painting carries the sky: a thin field of stars, and quiet dark where the ship flies.
+        starDensity: 0.45,
+        clusterCount: 2,
+        clusterStrength: 0.4,
         voidFloor: 0.08,
-        flareDensity: 0.65,
+        flareDensity: 0.2,
         maxCoverage: 0.04,
         regionLo: 0.70,
         regionHi: 0.92,
