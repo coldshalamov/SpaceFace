@@ -85,10 +85,19 @@ test('docking before the rock: the board leads with the 47-A job, its key undock
   assert.doesNotMatch(html, /busier|another station|Swarm|Nothing under seal/);
   const tracked = [], left = [];
   h.bus.on('ui:trackMission', (p) => tracked.push(p.missionId));
-  h.bus.on('dock:undocked', () => left.push(1));
+  h.bus.on('dock:undocked', (p) => left.push(p.held));
+  // This small sector has no rock field to hang the sample in, so it floats where a tow left it.
+  job.params.sampleBodyPos = { x: 900, z: 300 };
+  const courses = [];
+  h.bus.on('ui:setCourse', (p) => courses.push(p));
   panel.querySelector('[data-fly]').click();
-  assert.deepEqual([tracked, left], [[String(job.id)], [1]]);
+  assert.deepEqual([tracked, left], [[String(job.id)], [true]], 'a full hold does not stop the key');
+  assert.deepEqual([courses[0].label, courses[0].pos], ['47-A sample', { x: 900, z: 300 }],
+    'the ship flies itself to the sample');
   assert.equal(openingQuiet(h.state), true, 'nobody else talks until the job is handed in');
+  h.state.missions.completedLog = [{ type: 'mining', count: 1, success: 1, fail: 0 }];
+  assert.equal(openingQuiet(h.state), false, 'the hull ticket handed in first counts as the first job');
+  h.state.missions.completedLog = [];
   h.state.world.currentSectorId = 'sector_ceres_belt';
   assert.equal(openingQuiet(h.state), false, 'a pilot who leaves home gets the whole world back');
 });

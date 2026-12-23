@@ -31,7 +31,8 @@ export function openingQuiet(state) {
   // finishedAt is runtime only: a loaded save past the rail starts settled.
   const since = live ? docked : ob.finishedAt;
   return Number.isFinite(since) && (Number(state.simTime) || 0) - since < OPENING_FIRST_JOB_CALM_S
-    && state.world?.currentSectorId === OPENING_SECTOR_ID && openingJob(state) != null;
+    && state.world?.currentSectorId === OPENING_SECTOR_ID && openingJob(state) != null
+    && !state.missions.completedLog?.some((row) => row.success > 0);
 }
 
 // The five-beat rail's current beat key (FND-PLAY-ONE-OPENER folded the old

@@ -1704,6 +1704,7 @@ export const onboarding = {
       castStaged: ob.castStaged === true,
       tetherSectorId: typeof ob.tetherSectorId === 'string' ? ob.tetherSectorId : null,
       tetherBreaks: ob.tetherBreaks | 0,
+      sampleLed: ob.sampleLed === true,
       beatAction: typeof ob.beatAction === 'string' ? ob.beatAction : '',
       raid: ob.raid && typeof ob.raid === 'object' ? railRecord(ob.raid) : null,
       storeSentence: ob.storeSentence ? plainClone(ob.storeSentence) : null,
@@ -1751,7 +1752,7 @@ export const onboarding = {
     ob.oreCollected = d.oreCollected | 0;
     ob.trainingOre = d.trainingOre | 0;
     ob.tetherReeled = d.tetherReeled === true;
-    delete ob.sampleLed;
+    ob.sampleLed = d.sampleLed === true;
     delete ob.rockMoveAt;
     ob.castStaged = d.castStaged === true;
     // Older ordinary saves did not retain the first-pull site; that opening began in Helios.

@@ -7681,6 +7681,8 @@ export const world = {
           recoverySource: { ...payload.recoverySource } } : {}),
       };
       if (stableTarget) this.state.nav.autopilot.stable = stableTarget;
+      // Flying to a job that already owns the marker: the course is the ship's, the mark stays the job's.
+      if (payload.keepWaypoint === true && waypoint) this.state.nav.waypoint = waypoint;
       this.bus.emit('nav:waypoint', this.state.nav.waypoint);
       this.bus.emit('nav:autopilot', this.state.nav.autopilot);
       return this.state.nav.autopilot;

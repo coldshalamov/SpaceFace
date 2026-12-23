@@ -2194,8 +2194,9 @@ export function createContractsScreen(ctx) {
     }
     const fly = ev.target.closest('[data-fly]');
     if (fly) {
-      ctx.bus?.emit('ui:trackMission', { missionId: fly.getAttribute('data-fly') });
-      ctx.bus?.emit('dock:undocked', { intent: 'explicit', source: 'job-board' });
+      ctx.bus?.emit('ui:trackMission', { missionId: fly.getAttribute('data-fly'), flyOnUndock: true });
+      // The press is the answer: a full hold does not stop a pilot who asked to go.
+      ctx.bus?.emit('dock:undocked', { intent: 'explicit', source: 'job-board', held: true });
       return;
     }
     const trk = ev.target.closest('[data-track]');
