@@ -1,9 +1,8 @@
-// W-482/483/484/485/541 — the rock is the gun: Line rating, flail, arena ladder
+// W-482/483/485/541 — the rock is the gun: Line rating, arena ladder
 // (build_map §33/§34 rows 482–485, 541)
 //
 // 482: waves 1–10 player kills file into impact/gun/other buckets — ≥60 % impact.
 // 483: the Line rating is tonnes riding the line; thresholds light the new class.
-// 484: chained wrecks ride the Line as a bounded 5-link flail.
 // 485: arena scale and camera open grow with the rating, read-only for consumers.
 // 541: the ten-arena Cull ladder is ordered by scale step against rating bands.
 
@@ -13,7 +12,6 @@ import assert from 'node:assert/strict';
 import { rockCore, ROCK_CORE_EVENTS } from '../src/systems/rockCore.js';
 import {
   LINE_RATING_THRESHOLDS_T, lineTierForRating, lineThrowTierForBody,
-  LINE_FLAIL_MAX_LINKS, LINE_FLAIL_MIN_TIER,
 } from '../src/data/lineRating.js';
 import {
   rockGunKillBucket, rockGunImpactShare, ROCK_GUN_SHARE_TARGET, ROCK_GUN_WAVE_MAX,
@@ -135,63 +133,6 @@ test('w-483: the rating gate makes over-class bodies score immovable', () => {
   assert.ok(lineThrowTierForBody(heavy) >= 4, `an 80wu body needs tier ${lineThrowTierForBody(heavy)}`);
   const pebble = { mass: 5, radius: 4, pos: { x: 0, z: 0 } };
   assert.equal(lineThrowTierForBody(pebble), 0);
-});
-
-test('w-484: the flail chains wrecks behind the line, bounded at five, solved to the gap', () => {
-  const state = makeState();
-  const bus = makeBus();
-  const sys = makeSystem(state, bus);
-  // Lift the rating to chaining tier: two mid rocks on the line.
-  state.entities.set('r1', body('r1', 60, 30, 0));
-  state.entities.set('r2', body('r2', 60, -30, 0));
-  attach(state, 'a1', 'r1');
-  attach(state, 'a2', 'r2');
-  sys.update(1 / 60, state);
-  assert.ok(state.rockCore.tier >= LINE_FLAIL_MIN_TIER, 'tier high enough to chain');
-  // Offer five wrecks plus a sixth — the chain caps at five.
-  const offers = [];
-  for (let i = 0; i < 6; i++) {
-    const w = body(`w${i}`, 30, 200 + i * 200, 0, 12); // boulder-class radius chains
-    state.entities.set(w.id, w);
-    const offer = { targetId: w.id, ownerId: state.playerId, accepted: false };
-    bus.fire('massline:flailOffer', offer);
-    offers.push(offer);
-  }
-  assert.equal(state.rockCore.flail.links.length, LINE_FLAIL_MAX_LINKS);
-  assert.equal(offers[5].accepted, false, 'the sixth offer declines');
-  // Solver: links drag back inside their gap over a few ticks.
-  for (let i = 0; i < 30; i++) sys.update(1 / 60, state);
-  const player = state.entities.get(state.playerId);
-  let anchor = player;
-  for (const link of state.rockCore.flail.links) {
-    const b = state.entities.get(link.id);
-    const d = Math.hypot(b.pos.x - anchor.pos.x, b.pos.z - anchor.pos.z);
-    assert.ok(d <= link.gapWu + 0.01, `link ${link.id} at ${d.toFixed(1)}wu within gap ${link.gapWu}`);
-    anchor = b;
-  }
-  // A released catch leaves the chain.
-  const firstId = state.rockCore.flail.links[0].id;
-  bus.fire('tether:released', { targetId: firstId });
-  assert.ok(!state.rockCore.flail.links.some((l) => l.id === firstId), 'released link drops');
-});
-
-test('w-484: below chaining tier the chain sheds rather than holding lies', () => {
-  const state = makeState();
-  const bus = makeBus();
-  const sys = makeSystem(state, bus);
-  state.entities.set('r1', body('r1', 60, 30, 0));
-  state.entities.set('r2', body('r2', 60, -30, 0));
-  attach(state, 'a1', 'r1');
-  attach(state, 'a2', 'r2');
-  sys.update(1 / 60, state);
-  const w = body('w0', 30, 100, 0, 12);
-  state.entities.set('w0', w);
-  assert.equal(sys.chainFlailLink('w0'), true);
-  // Lose the tonnage: both rocks detach — the chain must shed, not persist a phantom flail.
-  delete state.combat.attachments.byId['a1'];
-  delete state.combat.attachments.byId['a2'];
-  sys.update(1 / 60, state);
-  assert.equal(state.rockCore.flail.links.length, 0, 'links shed below chaining tier');
 });
 
 test('w-485: arena scale and camera open ride the rating, inert at tier zero', () => {

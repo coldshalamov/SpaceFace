@@ -917,10 +917,10 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
       if (cause !== 'collision' && cause !== 'terrain') return;
       speak({ key: 'first-crushed', name: 'CRUSHED', detail: '' });
     }));
-    // Only the pilot's own latch speaks (a flail or an NPC line is not the player's first success).
+    // Only the pilot's own latch speaks (an NPC line is not the player's first success).
     unsubs.push(bus.on('tether:latched', (payload) => {
       const st = getState();
-      if (!st || !payload || payload.flail === true || payload.sourceId !== st.playerId) return;
+      if (!st || !payload || payload.sourceId !== st.playerId) return;
       onHandlineSense('tether:latched')(payload);
     }));
     unsubs.push(bus.on('tether:snapCatch', onHandlineSense('tether:snapCatch')));

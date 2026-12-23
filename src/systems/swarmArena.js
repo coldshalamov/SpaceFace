@@ -709,7 +709,7 @@ function playerLineOwnsWreck(state, entity) {
     if (link?.state === 'active' && link.ownerId === state.playerId
         && link.targetId === entity.id && link.targetGeneration === entity.occupantGeneration) return true;
   }
-  return state.rockCore?.flail?.links?.some(link => link.id === entity.id) === true;
+  return false;
 }
 
 function liveCohortCount(state) {

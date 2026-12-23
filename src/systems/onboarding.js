@@ -2285,7 +2285,7 @@ export const onboarding = {
         // The line has already admitted this mass, even a large mineable rock
         // that would be too heavy for automatic throw practice.
         const body = this.state.entities.get(payload.targetId);
-        if (payload.flail || !rescuePlayerLatchedTo(this.state, this.state.playerId, payload.targetId)) return;
+        if (!rescuePlayerLatchedTo(this.state, this.state.playerId, payload.targetId)) return;
         if (!ob.openingCast || !loosePracticeMass(body) || !(body.type === 'asteroid' || isThrowableRock(body))) {
           // Anything else on the end of the line (a hauler, a pod, the 47-A sample) is the
           // first Rope just the same: the pilot has done it, so the lesson is over.

@@ -34,7 +34,7 @@ calls `stepMassline` and `scaleMasslineDefForClass` from `src/core/constraints/m
 
 **Combat actions.** `action_attach`, `action_reel`, `action_sling` in `src/data/combatDefs.js`; attachment
 defs `tether_standard` (the player's line), `attachment_massline`, `attachment_twin_bridle`,
-`attachment_transverse_snare`, `attachment_flail_link`.
+`attachment_transverse_snare`.
 
 **Input.** `src/systems/input.js` turns F, pad LT and the touch key into one plain toggle: a press
 latches, a press on a live line lets go that same tick, and holding the key does nothing more.

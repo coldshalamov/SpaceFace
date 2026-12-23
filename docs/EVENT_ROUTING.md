@@ -994,7 +994,6 @@
 | `massline:bridleLinked` | `systems/tetherGameplay.js` | — |
 | `massline:bridleSetupEnded` | `systems/tetherGameplay.js` | — |
 | `massline:cadenceChanged` | `systems/tetherGameplay.js` | — |
-| `massline:flailOffer` | `systems/tetherGameplay.js` | `systems/rockCore.js` |
 | `massline:npcCounterplay` | `systems/tetherGameplay.js` | — |
 | `massline:npcLineCut` | `systems/tetherGameplay.js` | — |
 | `massline:playerLineCut` | `systems/tetherGameplay.js` | `systems/gamepad.js` |

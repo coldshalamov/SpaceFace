@@ -85,7 +85,7 @@ export function ordnanceChargeDebit(stock, request) {
 }
 const DETONATOR_LINE_REARM_TICKS = 15; // 0.25 s at the authoritative 60 Hz.
 const DETONATOR_LINE_DEFS = new Set([
-  'tether_standard', 'attachment_massline', 'attachment_twin_bridle', 'attachment_flail_link',
+  'tether_standard', 'attachment_massline', 'attachment_twin_bridle',
 ]);
 
 const BLAST_DAMAGE_TYPES = new Set(['ship', 'station', 'drone']);
