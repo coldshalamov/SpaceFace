@@ -286,9 +286,7 @@ export function createAlerts(ctx) {
     if (stage) {
       const el = ensureEl(rec);
       if (rec._txt.textContent !== rec.text) rec._txt.textContent = rec.text;
-      // The strip seats one item. A countdown (barS) takes that seat from standing warnings
-      // and is first back after a danger line: it queues at the dock prompt's rank, under danger.
-      rec.stageHandle = stage.show('banner', el, { id: `alert:${rec.key}`, severity: rec._bar ? 'dock' : rec.sev,
+      rec.stageHandle = stage.show('banner', el, { id: `alert:${rec.key}`, severity: rec._bar ? 'countdown' : rec.sev,
         bare: true, persistent: rec.ttl === Infinity, takeSeat: !!rec._bar });
     } else {
       render();
@@ -307,15 +305,10 @@ export function createAlerts(ctx) {
     rec._node = null; rec.el = null; rec._lens = null; rec._txt = null; rec._dockKey = null;
     map.delete(key);
     recomputeNextExpiry();
+    if (!stage) render();
     scheduleLaneSeat();
   }
 
-  // Anti-flap law for the stack: a record's element is mounted for the record's LIFETIME and
-  // hidden with [hidden] (ui.css: [hidden]{display:none !important}) while it sits outside the
-  // top 3. Removing/re-appending pills on every re-sort is what made the top-center stack
-  // flicker: each remove shifted the pills below, every re-add replayed the 160ms entrance,
-  // and a pill that dropped out re-entered at the append point instead of its sorted slot.
-  // Only clear()/tick() (end of life) and a genuine order change may move a node now.
   function suppressEntrance(el) {
     // A hidden→shown toggle restarts CSS animations, and the entrance fade lives on the base
     // .sf-alert class (not a class we can re-add selectively), so pin animation-name inline to
@@ -330,14 +323,18 @@ export function createAlerts(ctx) {
 
   function render() {
     if (!root) return;
-    // sort: severity desc, then most-recent first; show top 3
-    const arr = [...map.values()].sort((a, b) => (SEV_RANK[b.sev] - SEV_RANK[a.sev]) || (b.born - a.born));
-    const shown = arr.slice(0, 3);
-    const shownSet = new Set(shown);
-    for (const rec of arr) {
+    // Hosts without Stage use the same priority and insertion order.
+    let winner = null;
+    let rank = SEV_RANK[floorHandleSev] || 0;
+    for (const rec of map.values()) {
+      const level = SEV_RANK[rec._bar ? 'countdown' : rec.sev] ?? SEV_RANK.info;
+      if (level > rank) { winner = rec; rank = level; }
+    }
+    if (floorEl) floorEl.hidden = !!winner || !floorHandleSev;
+    for (const rec of map.values()) {
       const el = ensureEl(rec);
       if (rec._txt.textContent !== rec.text) rec._txt.textContent = rec.text;
-      if (shownSet.has(rec)) {
+      if (rec === winner) {
         // A pill that has been on screen before must not replay its entrance on re-show.
         if (rec.wasShown && el.hidden) suppressEntrance(el);
         if (el.hidden) el.hidden = false;
@@ -346,21 +343,6 @@ export function createAlerts(ctx) {
         el.hidden = true;
       }
       if (el.parentNode !== root) root.appendChild(el);
-    }
-    // Sorted order, enforced only when it actually differs: appendChild moves restart
-    // animations, so touch nothing while the shown pills already sit in sort order. Hidden
-    // pills take no flex slot and the floor carries order:-1, so only the shown pills'
-    // relative DOM order matters.
-    const shownEls = new Set(shown.map((rec) => rec.el));
-    let wrongAt = -1;
-    let seen = 0;
-    for (const child of root.children) {
-      if (!shownEls.has(child)) continue;
-      if (seen >= shown.length || shown[seen].el !== child) { wrongAt = seen; break; }
-      seen++;
-    }
-    if (wrongAt !== -1) {
-      for (let i = wrongAt; i < shown.length; i++) root.appendChild(shown[i].el);
     }
   }
 
@@ -617,13 +599,11 @@ export function createAlerts(ctx) {
         floorHandleSev = sev;
         floorHandle = stage.show('banner', floorEl, { id: `floor:${floorId}`, severity: sev, bare: true, takeSeat: true });
       }
-    } else if (floorEl.parentNode !== root) {
-      root.appendChild(floorEl);
+    } else {
+      floorHandleSev = sev;
+      if (floorEl.parentNode !== root) root.appendChild(floorEl);
+      render();
     }
-    // The floor slot is RESERVED: the element stays mounted for the session and only turns
-    // visible between voices. Toggling visibility (not display, not append/remove) keeps its
-    // layout box, so the persistent pills below never shift ~30-40px when a voice surfaces or
-    // clears; `sf-alert--floor`'s order:-1 keeps it atop the stack wherever it sits.
     floorEl.style.visibility = 'visible';
     ensureFloorAnnouncers();
     if (sev === 'danger') {
@@ -640,10 +620,11 @@ export function createAlerts(ctx) {
     // Ignore a stale clear for a floor already replaced by a newer surface.
     if (p && p.id != null && String(p.id) !== floorId) return;
     // Staged: the floor record leaves the banner slot (a queued line drops out, a visible one
-    // frees the seat for the pill or floor behind it). Unstaged: the reserved box goes invisible.
+    // frees the seat for the pill or floor behind it).
     if (floorHandle) { floorHandle.clear(); floorHandle = null; }
     floorHandleSev = null;
     floorEl.style.visibility = 'hidden';
+    if (!stage) render();
     if (politeLive) politeLive.textContent = '';
     if (dangerLive) dangerLive.textContent = '';
     floorId = null;

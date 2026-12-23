@@ -135,13 +135,21 @@ ${S} #hud .sf-rightdock :is(.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-
 ${S} #hud .sf-rightdock.is-ship-under .sf-flight-chart__plate { opacity:.34; transition-duration:140ms; }
 ${S} #hud .sf-rightdock.is-ship-under :is(.sf-flight-chart,.sf-flight-chart__footer) { opacity:.6; transition-duration:140ms; }
 ${S} #hud .sf-rightdock.is-ship-under:is(:hover,:focus-within) :is(.sf-flight-chart__plate,.sf-flight-chart,.sf-flight-chart__footer) { opacity:1; }
-/* W-2 2026-12-06: compact chart for short windows (hudSize.js compact steps): the disc takes at most 38 % of
-   the window's height and the plate keeps its 1.68 : 1 shape. Bottom-right anchor and margins are unchanged. */
-@media (max-height:${HUD_COMPACT_MAX_HEIGHT}px) {
-  :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock:has(.sf-radar-wrap--chart) {
-    --visor-chart-width:calc(min(clamp(164px, 14.6vw, 232px), 38vh) * 1.68);
+@media (max-height:${HUD_COMPACT_MAX_HEIGHT}px), (max-width:959px) {
+  ${S} #hud .sf-rightdock .sf-overview,
+  ${S} #hud .sf-flight-chart__footer { display:none !important; }
+  ${S} #hud .sf-radar-wrap--chart .sf-flight-chart__plate { clip-path:circle(49%) !important; filter:none; }
+  :root:not([data-sf-mobile-flight="1"]) ${S} #hud[data-hud-cluster="visor"] .orr-hud-cluster {
+    left:calc(10px + var(--sf-safe-left,0px)); bottom:calc(10px + var(--sf-safe-bottom,0px));
   }
-  :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-radar-wrap--chart .sf-radar { height:min(clamp(164px, 14.6vw, 232px), 38vh) !important; }
+  :root:not([data-sf-mobile-flight="1"]) ${S} #hud[data-hud-cluster="visor"] .sf-rightdock:has(.sf-radar-wrap--chart) {
+    --visor-chart-width:clamp(84px,24vh,112px); --visor-chart-height:var(--visor-chart-width);
+    right:calc(10px + var(--sf-safe-right,0px)); bottom:calc(10px + var(--sf-safe-bottom,0px));
+  }
+  :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock .sf-target {
+    width:min(232px,32vw); max-height:42vh; overflow:auto;
+  }
+  :root ${S} :is(#alerts,#sf-stage-banner) .sf-alert:not(.sf-alert--dock) { padding:5px 12px; letter-spacing:.04em; }
 }
 ${S} #hud .sf-radar-wrap--chart .sf-radar:focus-visible { outline:2px solid var(--visor-ice); outline-offset:3px; }
 ${S} #hud .sf-radar-wrap--chart .sf-radar-objective-key {

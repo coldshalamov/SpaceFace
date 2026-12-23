@@ -432,7 +432,10 @@ test('G16-03: the one-voice floor is a banner item — a danger voice preempts a
     f.bus.emit('voice:surface', { id: 'alert:incoming', channel: 'alert', priority: 110, kind: 'danger', text: 'Taking fire', ttl: 1.5 });
     assert.deepEqual(f.stage.visible('banner'), ['floor:alert:incoming'], 'the voice owns the strip');
     assert.deepEqual(f.stage.queued('banner'), ['alert:dock'], 'the dock prompt waits');
+    f.bus.emit('alert', { key: 'yard-alarm', sev: 'warn', text: 'Raiders at Claim 7.', ttl: Infinity, barS: 45 });
+    assert.deepEqual(f.stage.visible('banner'), ['alert:yard-alarm']);
     f.bus.emit('voice:clear', { id: 'alert:incoming' });
+    f.host.clear('yard-alarm');
     assert.deepEqual(f.stage.visible('banner'), ['alert:dock'], 'the pill returns when the voice clears');
   } finally { f.restore(); }
 });

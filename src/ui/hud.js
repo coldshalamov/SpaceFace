@@ -2024,7 +2024,7 @@ export function resolveDoctrineTellPlacement(
     })).filter((candidate) => reserved.every((anchor) => !rectsOverlap(asRect(candidate.x, candidate.y), anchor)));
     if (!candidates.length) {
       // A corner can require moving on both axes at once. Try the bounded set of
-      // obstacle edges before falling back to the visible, viewport-clamped cue.
+      // obstacle edges before giving up this frame.
       const xs = [x], ys = [y];
       for (const anchor of reserved) {
         xs.push(anchor.x - halfW - TELL_LAYOUT_GAP, anchor.x + anchor.width + halfW + TELL_LAYOUT_GAP);
@@ -2035,7 +2035,7 @@ export function resolveDoctrineTellPlacement(
           y: Math.max(halfH + TELL_LAYOUT_GAP, Math.min(h - halfH - TELL_LAYOUT_GAP, cy)) };
         if (reserved.every(anchor => !rectsOverlap(asRect(candidate.x, candidate.y), anchor))) candidates.push(candidate);
       }
-      if (!candidates.length) break;
+      if (!candidates.length) return null;
     }
     candidates.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
     x = candidates[0].x;
@@ -3930,10 +3930,12 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       if (!TELL_OBSTACLE_OWNERS.has(row.owner)) continue;
       reserved.push(tellBlockerAt(reserved.length, row.left, row.top, row.width, row.height));
     }
-    const measuredLeft = objectiveEdgeObstacles().left;
-    if (measuredLeft) reserved.push(measuredLeft);
+    const plates = objectiveEdgeObstacles();
+    if (plates.left) reserved.push(plates.left);
+    if (plates.rail) reserved.push(plates.rail);
+    if (plates.right) reserved.push(plates.right);
     if (targetEdge.style.display !== 'none') reserved.push(targetMarkerRecord.bounds);
-    // The marker canvas paints off-screen threat tags (e.g. "Wasp ×3 · 780 m") after this pass;
+    // The marker canvas paints off-screen threat tags after this pass;
     // reserve their screen boxes so a FLYBY chip sits clear of them instead of over the words.
     const haloRecords = threatHalo.records;
     if (haloRecords && Array.isArray(haloRecords.hostiles)) {
@@ -5169,6 +5171,13 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     _overviewIdScratch = _knownContactIds;
     _knownContactIds = curIds;
 
+    // The target panel already identifies the selection and the ship under fire.
+    if (targetPanel.el.style.display !== 'none') {
+      for (let i = contacts.length - 1; i >= 0; i--) {
+        const id = contacts[i].e.id;
+        if (id === frameContact.subjectId || id === frameContact.engaged?.id) contacts.splice(i, 1);
+      }
+    }
     const pinned = state.settings?.ui?.overviewOpen === true;
     const fight = root.getAttribute('data-hud-attention') === 'fight';
     const visible = contactRosterVisible({

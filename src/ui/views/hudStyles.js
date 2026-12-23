@@ -918,13 +918,9 @@ export const HUD_CSS = `
     :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-micro text {
       font-size: var(--dp-fs-read) !important;
     }
-    /* The readings (hull, shield, heat) are not zoomed: they take the body size as it is. Only the ratchet's
-       own legends sit inside the zoomed Line Ratchet, so only they divide the floor by its scale. */
-    :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-label,
     :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-value {
       font-size: var(--dp-fs-body) !important;
     }
-    :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-ratchet .orr-label,
     :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-cluster__legend b,
     :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-cluster__legend i {
       font-size: max(var(--dp-fs-body), calc(var(--dp-fs-data) / var(--visor-dial-scale, 1))) !important;

@@ -22,11 +22,11 @@ export const VISOR_INSTRUMENTS_CSS = `
   --vital-bar:6px;
   container:visor / inline-size; font-size:var(--visor-type);
   display:grid; grid-template-columns:minmax(0,1fr);
-  width:min(clamp(418px,33vw,570px),calc((100vw - 2 * var(--sf-safe-inset-x,0px)) * .52));
+  width:min(clamp(350px,26vw,462px),calc((100vw - 2 * var(--sf-safe-inset-x,0px)) * .52));
   color:var(--visor-copy,#f2f3ee); font-family:var(--visor-font); text-shadow:var(--flight-edge,0 1px 2px #03080c);
 }
 @media (min-width:1600px) and (min-height:900px) {
-  .orr-cluster--visor { --visor-type:var(--flight-legend,16px); --visor-dial-scale:.525; --socket:34px; }
+  .orr-cluster--visor { --visor-type:var(--flight-legend,16px); --socket:31px; }
 }
 /* The next-decision line and a power's caption stand above the plate and never move it: the camera
    frames the fight around the plate's own rectangle. */
@@ -175,21 +175,20 @@ export const VISOR_INSTRUMENTS_CSS = `
   content:""; position:absolute; inset:0; pointer-events:none;
   background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 2px),#09121b calc(25% - 2px) 25%);
 }
-.orr-cluster__keys { display:flex; align-items:stretch; gap:1px; padding-top:13px; }
+.orr-cluster__keys { display:flex; align-items:stretch; gap:1px; padding-top:6px; width:fit-content; max-width:100%; }
 .orr-cluster__key, .orr-visor__more {
-  position:relative; box-sizing:border-box; min-width:0; flex:1 1 0; cursor:pointer;
+  position:relative; box-sizing:border-box; min-width:0; width:clamp(44px,3.4vw,58px); flex:0 1 auto; cursor:pointer;
   transition:background-color 130ms ease-out; border-radius:0; border:0;
   background:none; box-shadow:none; text-shadow:var(--flight-edge,0 1px 3px #000);
   font:600 var(--visor-type)/1.15 var(--visor-font); color:var(--visor-copy,#edf7ff);
 }
-.orr-cluster__key[data-power="bomb"] { flex-grow:1.25; }
+.orr-cluster__key[data-power="bomb"] { width:clamp(52px,4vw,68px); }
 
 .orr-cluster__key :is(.orr-cluster__icon,.orr-cluster__cdwipe,.orr-cluster__cdnum,.orr-cluster__shine,.orr-cluster__ring) {
   position:absolute; top:6px; left:50%; margin-left:calc(var(--socket) / -2);
   width:var(--socket); height:var(--socket); pointer-events:none;
 }
-.orr-cluster__ring { box-sizing:border-box; border-radius:50%; background:rgb(2 7 12 / .62); }
-.orr-cluster__key[aria-pressed="true"]:not(.is-cooldown) .orr-cluster__ring { background:radial-gradient(ellipse at 50% 80%,rgb(255 188 89 / .23),transparent 72%); }
+.orr-cluster__ring { box-sizing:border-box; border-radius:50%; background:#071018; }
 /* A bearing under each tool carries readiness. The engaged tool has
    a single gold pointer. Nothing encloses a glyph until it is cooling. */
 .orr-cluster__key::before, .orr-visor__more::before {
@@ -288,7 +287,13 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster__key .orr-cluster__keytag b, .orr-visor__more b {
   order:1; min-width:1.25em; padding:0 3px; border:0;
   color:var(--flight-paper); font:650 var(--visor-type)/1.24 var(--visor-font); text-align:center;
-  background:transparent; transition:color 110ms ease, background-color 110ms ease;
+  background:#071018; border-radius:2px; transition:color 110ms ease, background-color 110ms ease;
+}
+.orr-cluster--visor .orr-cluster__key[data-power="line"] .orr-cluster__keytag b {
+  background:var(--flight-gold,#ffcf75); color:#071018; text-shadow:none; font-weight:800;
+}
+.orr-cluster--visor .orr-cluster__key[data-power="line"] .orr-cluster__ring {
+  box-shadow:0 0 0 2px var(--flight-gold,#ffcf75);
 }
 .orr-cluster__key:is(:hover,:focus-visible) .orr-cluster__keytag b, .orr-visor__more:is(:hover,:focus-visible) b { color:var(--flight-gold); }
 .orr-cluster__keytag b:empty { display:none; }
@@ -329,11 +334,18 @@ html.sf-reduce-motion .orr-visor__more svg { transition:none; }
 .orr-cluster__next:not([hidden]) + .orr-visor__caption { display:none; }
 @media (max-height:${HUD_COMPACT_MAX_HEIGHT}px) {
   .orr-cluster--visor .orr-cluster__key .orr-cluster__keyword { display:none; }
-  .orr-cluster--visor { --visor-dial-scale:.405; --socket:28px; --gap:3px; --speed-width:76px; --vital-bar:8px; }
+  .orr-cluster--visor {
+    width:min(318px,54vw); --visor-dial-scale:.27; --socket:24px; --gap:3px; --speed-width:58px;
+    --vital-bar:6px; --vital-label:0px; --vital-gap:0px;
+  }
+  .orr-cluster--visor .orr-cluster__keys { padding-top:0; }
+  .orr-cluster--visor .orr-ratchet:not(.is-burning) .orr-ratchet__read,
+  .orr-cluster--visor .orr-visor__reading :is(.sf-integrity__label,.sf-integrity__shield-label) { display:none; }
   .orr-visor__integrity .sf-integrity__compact-readouts { gap:2px; padding-block:2px 3px; }
 }
 @media (max-height:${HUD_COMPACT_TIGHT_MAX_HEIGHT}px) {
-  .orr-cluster--visor { --visor-dial-scale:.365; --socket:26px; --speed-width:66px; --vital-bar:6px; }
+  .orr-cluster--visor { --visor-dial-scale:.235; --socket:22px; }
+  .orr-cluster--visor .orr-visor__readouts { max-width:254px; }
 }
 @media (prefers-contrast: more) {
   .orr-cluster--visor { --backing:#03080c; --visor-copy:white; }

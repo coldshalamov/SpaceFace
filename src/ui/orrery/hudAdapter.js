@@ -509,7 +509,7 @@ const HOST_CSS = `
 #hud[data-hud-cluster="visor"] {
   --flight-gap:6px;
   --visor-chart-bottom:clamp(20px,3.6vh,44px);
-  --visor-chart-height:clamp(136px,18vh,184px);
+  --visor-chart-height:clamp(120px,16vh,164px);
 }
 #hud[data-hud-cluster="visor"] .orr-hud-cluster {
   position:absolute; left:calc(clamp(24px,2.6vw,60px) + var(--sf-safe-inset-x,0px));
@@ -533,7 +533,7 @@ const HOST_CSS = `
 }
 @media (min-height:600px) {
   :root:not([data-sf-mobile-flight="1"]) #hud[data-hud-cluster="visor"] .sf-rightdock:has(.sf-radar-wrap--chart) {
-    --visor-chart-width:min(calc(var(--visor-chart-height) * 1.92),calc((100vw - 2 * var(--sf-safe-inset-x,0px)) * .32));
+    --visor-chart-width:min(calc(var(--visor-chart-height) * 1.75),32vw);
   }
 }
 `;

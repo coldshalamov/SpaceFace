@@ -282,15 +282,9 @@ test('a steady minimap tick reuses cached name sprites and composed chart bands;
     let stats = minimap.getStats();
     assert.ok(bandBakeCalls > 0, 'the first paint draws its chart bands');
     assert.ok(stats.chartBandRefreshes >= 1, 'the first paint refreshes the chart bands');
-    assert.ok(stats.labelLayouts >= 1, 'the first paint lays out its steady label');
-    assert.ok(stats.captionWordLayouts >= 1, 'the first paint computes its caption words');
+    assert.equal(stats.captionWordLayouts, 0, 'no hover, no contact caption work');
     const firstBlits = labelBlits(screen);
-    const nameAt = firstBlits.findIndex((b) => b.text === 'Raider');
-    assert.ok(nameAt >= 0, 'the hostile is captioned by name');
-    const firstTail = firstBlits.slice(nameAt + 1);
-    const firstGlyphs = [];
-    for (const b of firstTail) { if (b.text.length !== 1) break; firstGlyphs.push(b.text); }
-    assert.equal(firstGlyphs.join(''), '', 'no distance glyphs follow the name on the radar');
+    assert.ok(!firstBlits.some((b) => b.text === 'Raider'));
 
     // Calm keeps the scope's own range counter; a fight drops it (never units in a fight).
     const rangeCounter = (texts) => texts.filter((t) => /^\d+(?:\.\d+)?\s*(?:m|km)$/.test(t));
@@ -321,7 +315,7 @@ test('a steady minimap tick reuses cached name sprites and composed chart bands;
     const secondBlits = labelBlits(screen);
     assert.deepEqual(secondBlits, firstBlits, 'the same picture is blitted from the cached sprites');
 
-    // The contact moves: the steady name sprite is reused, and no distance follows it.
+    // The contact moves without adding a second name to the glass.
     dom.clearLogs();
     hostile.pos.x = run.player.pos.x + 420;
     run.state.simTime += 0.25;
@@ -329,15 +323,9 @@ test('a steady minimap tick reuses cached name sprites and composed chart bands;
     stats = minimap.getStats();
     assert.equal(stats.labelLayouts, before.labelLayouts, 'a moving contact does not re-lay out its steady name');
     assert.equal(stats.captionWordLayouts, before.captionWordLayouts, 'a moving contact does not recompute its caption words');
-    const movedBlits = labelBlits(screen);
-    const movedAt = movedBlits.findIndex((b) => b.text === 'Raider');
-    assert.ok(movedAt >= 0, 'the steady name still blits from its cached sprite');
-    const movedTail = movedBlits.slice(movedAt + 1);
-    const movedGlyphs = [];
-    for (const b of movedTail) { if (b.text.length !== 1) break; movedGlyphs.push(b.text); }
-    assert.equal(movedGlyphs.join(''), '', 'no distance glyphs follow the moved name');
+    assert.ok(!labelBlits(screen).some((b) => b.text === 'Raider'));
     const newGlyphs = rasterisedTexts(dom.canvases);
-    assert.ok(!newGlyphs.includes('Raider'), 'the unchanged steady name sprite is not rasterised again');
+    assert.ok(!newGlyphs.includes('Raider'));
     assert.ok(!newGlyphs.includes('·'), 'no distance separator is rasterised for the radar label');
 
     // Scrolling inside the focus cell reuses the composed chart image and shifts its blit.
