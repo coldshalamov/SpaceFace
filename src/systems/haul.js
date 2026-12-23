@@ -31,7 +31,7 @@ import { consumePhysicsCommand, ensurePhysicsBodySpec, queuePhysicsImpulse } fro
 import { isSwarmRun } from '../core/runState.js';
 import { COLLISION_PROXY_SCHEMA_VERSION } from '../data/collisionProxyManifests.js';
 import {
-  HAUL, haulCap, haulFeltMass, haulLeavesGlass, haulSeat, haulTouches, haulWordAt, haulWordFor,
+  HAUL, haulCap, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulSeat, haulTouches, haulWordAt, haulWordFor,
 } from '../data/haul.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
@@ -775,9 +775,11 @@ export const haul = {
     const now = state.haul;
     const core = living(state, now.coreId, now.coreGen);
     if (!core) return;
+    const takes = haulKnockTakes(cause, now.ships.length);
+    if (!takes) return;
     const lost = (cause === 'wall' || cause === 'machine') && state.run.wave >= HAUL.lostFromRound;
     let count = 0;
-    while (count < HAUL.knockCount && now.ships.length > 0) {
+    while (count < takes && now.ships.length > 0) {
       let far = 0, reach = 0;
       for (let i = 0; i < now.ships.length; i++) {
         const out = Math.hypot(now.ships[i].x, now.ships[i].z);

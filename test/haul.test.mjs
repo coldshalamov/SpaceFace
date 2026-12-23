@@ -28,7 +28,7 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { breakupConsumed, consumeBreakup } from '../src/systems/hullFracture.js';
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
-import { HAUL, haulFeltMass, haulLeavesGlass, haulOffGlass, haulSeat, haulTouches, haulWordAt, haulWordFor } from '../src/data/haul.js';
+import { HAUL, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulOffGlass, haulSeat, haulTouches, haulWordAt, haulWordFor } from '../src/data/haul.js';
 import { haulNoHurt, readHaul, readHaulHit } from '../src/combat/haulState.js';
 import { entityLocalPointToWorld } from '../src/combat/geometry.js';
 import { GRIP_GRACE_TICKS } from '../src/combat/heldBodyGrip.js';
@@ -885,7 +885,7 @@ const outermost = h => h.state.haul.ships.map((ship, i) => ({ ship, i }))
   .sort((a, b) => (Math.abs(seatOut(b.ship) - seatOut(a.ship)) > 1e-6 ? seatOut(b.ship) - seatOut(a.ship) : b.i - a.i))
   .map(row => h.body(row.ship.id));
 
-test('a wall met at 100 takes the three outermost ships off, and at 80 none', async t => {
+test('a wall met at 100 takes the outermost ship of five off, and at 80 none', async t => {
   for (const speedIn of [80, 100]) {
     const h = await load(t, 5, BY_THE_WALL, ({ enemy }) => ({ bruiser: enemy('bruiser_brawler', 240, 62) }));
     const all = outermost(h);
@@ -897,9 +897,9 @@ test('a wall met at 100 takes the three outermost ships off, and at 80 none', as
       assert.deepEqual([h.shed.length, h.state.haul.ships.length], [0, 5]);
       continue;
     }
-    const off = all.slice(0, 3), kept = all.slice(3);
-    assert.deepEqual(h.shed.map(p => [p.count, p.cause, p.tick]), [[3, 'wall', hit.tick]]);
-    assert.deepEqual(ids(h.aboard()), ids(kept), 'the two nearest stay');
+    const off = all.slice(0, 1), kept = all.slice(1);
+    assert.deepEqual(h.shed.map(p => [p.count, p.cause, p.tick]), [[1, 'wall', hit.tick]]);
+    assert.deepEqual(ids(h.aboard()), ids(kept), 'the other four stay');
     assert.ok(off.every(lies));
     assert.ok(Math.abs(h.shed[0].z - h.start.z - 100) < 3 && Math.abs(h.shed[0].x - h.core.pos.x) < 40, 'told where it hit');
     assert.ok(Math.abs(h.shed[0].lumpRadius - Math.max(...h.state.haul.ships.map(ship => seatOut(ship) + ship.radius))) < 1e-9);
@@ -919,11 +919,11 @@ test('a wall met at 100 takes the three outermost ships off, and at 80 none', as
 });
 
 test('the knock that takes the last ship leaves the crate as it was, still on the Rope', async t => {
-  const h = await load(t, 3, BY_THE_WALL);
+  const h = await load(t, 3, {}, ({ enemy }) => ({ thing: enemy('bruiser_brawler', 170, 75) }));
   const line = h.state.player.tether.attachmentId, ships = h.aboard();
-  drive(h, 0, 100);
-  meet(h);
-  assert.deepEqual(h.shed.map(p => [p.count, p.cause, p.lumpRadius]), [[3, 'wall', h.core.radius]]);
+  drive(h, 0, 120);
+  meet(h, h.thing);
+  assert.deepEqual(h.shed.map(p => [p.count, p.cause, p.lumpRadius]), [[3, 'ship', h.core.radius]]);
   assert.equal(h.state.haul.coreId, null);
   h.run(HAUL.partTicks);
   assert.equal(h.dropped.length, 0, 'nobody let go');
@@ -937,6 +937,28 @@ test('the knock that takes the last ship leaves the crate as it was, still on th
   assert.equal(h.state.haul.ships.length, 3);
   h.step();
   oneBody(h);
+});
+
+test('a wall takes one ship for every three aboard, so it never strips a small haul; a boss still takes three', () => {
+  assert.deepEqual([1, 2, 3, 5, 6, 8, 9, 40].map(count => haulKnockTakes('wall', count)), [0, 0, 1, 1, 2, 2, 3, 3]);
+  for (const cause of ['machine', 'boss', 'ship']) assert.equal(haulKnockTakes(cause, 2), HAUL.knockCount);
+});
+
+test('a scrape along a wall leaves a haul of two whole, and says nothing', async t => {
+  const h = await load(t, 3, BY_THE_WALL);
+  const kept = outermost(h).slice(1);
+  drive(h, 0, 100);
+  meet(h);
+  assert.deepEqual(h.shed.map(p => p.count), [1]);
+  assert.deepEqual(ids(h.aboard()), ids(kept));
+  h.run(HAUL.knockWaitTicks + 1);
+  drive(h, 0, -60);
+  h.run(20);
+  drive(h, 0, 130);
+  meet(h);
+  h.run(3);
+  assert.equal(h.shed.length, 1, 'nothing told');
+  assert.deepEqual(ids(h.aboard()), ids(kept), 'both still aboard');
 });
 
 test('a Bruiser or a boss met at over 100 knocks three off, and a loose rock none', async t => {
@@ -1147,22 +1169,22 @@ function fetch(h, ship) {
 test('from round 3 what the wall takes is gone for good, and pays nothing; before it, it can be picked up', async t => {
   for (const wave of [2, 3]) {
     const h = await load(t, 5, { ...BY_THE_WALL, wave });
-    const all = outermost(h), off = all.slice(0, 3), kept = all.slice(3);
+    const all = outermost(h), off = all.slice(0, 1), kept = all.slice(1);
     drive(h, 0, 100);
     const hit = meet(h);
-    assert.equal(h.shed[0].count, 3);
+    assert.equal(h.shed[0].count, 1);
     const heard = listenForPay(h);
     h.run(HAUL.lostTicks - 1);
     assert.ok(off.every(lies), 'they hang there a moment either way');
     assert.equal(h.lost.length, 0);
     h.step();
-    assert.deepEqual(ids(h.aboard()), ids(kept), 'and the two nearest stay aboard');
+    assert.deepEqual(ids(h.aboard()), ids(kept), 'and the other four stay aboard');
     if (wave === 3) {
       assert.ok(off.every(ship => !ship.alive));
-      assert.deepEqual(h.lost.map(p => p.tick), Array(3).fill(hit.tick + HAUL.lostTicks));
+      assert.deepEqual(h.lost.map(p => p.tick), [hit.tick + HAUL.lostTicks]);
       for (const ship of off) assert.ok(h.lost.some(p => Math.hypot(p.x - ship.pos.x, p.z - ship.pos.z) < 1 && p.radius === ship.radius));
       h.run(60);
-      assert.equal(h.lost.length, 3);
+      assert.equal(h.lost.length, 1);
       assert.deepEqual(heard, [], 'no Scrap, no score, no kill');
       assert.deepEqual(ids(h.aboard()), ids(kept));
       continue;
@@ -1178,16 +1200,16 @@ test('from round 3 what the wall takes is gone for good, and pays nothing; befor
 
 test('one that something else breaks first is told as lost once, and F in round 3 loses none', async t => {
   const h = await load(t, 5, { ...BY_THE_WALL, wave: 3 });
-  const off = outermost(h).slice(0, 3);
+  const [off] = outermost(h);
   drive(h, 0, 100);
   const hit = meet(h);
   h.run(5);
-  hurt(h, off[1], true);
-  assert.equal(off[1].alive, false);
+  hurt(h, off, true);
+  assert.equal(off.alive, false);
   h.step();
   assert.deepEqual(h.lost.map(p => p.tick), [h.state.tick]);
   h.run(HAUL.lostTicks + 10);
-  assert.deepEqual(h.lost.map(p => p.tick - hit.tick), [6, HAUL.lostTicks, HAUL.lostTicks]);
+  assert.deepEqual(h.lost.map(p => p.tick - hit.tick), [6]);
 
   const free = await load(t, 5, { wave: 3 });
   const ships = free.aboard();
@@ -1252,11 +1274,11 @@ function readyToSplat(h) {
   stop();
 }
 
-test('a wall that kills the ship on the Rope still takes three, off the wreck the Rope keeps', async t => {
+test('a wall that kills the ship on the Rope still takes one of five, off the wreck the Rope keeps', async t => {
   const h = await stillHaul(t, 5, { ...BY_THE_WALL, wave: 3, alive: true });
   assert.equal(h.shed.length, 0);
   readyToSplat(h);
-  const all = outermost(h), off = all.slice(0, 3), kept = all.slice(3), line = h.state.player.tether.attachmentId;
+  const all = outermost(h), off = all.slice(0, 1), kept = all.slice(1), line = h.state.player.tether.attachmentId;
   assert.ok(h.core.alive && all.length === 5);
   drive(h, 0, 120);
   const hit = meet(h);
@@ -1265,9 +1287,9 @@ test('a wall that kills the ship on the Rope still takes three, off the wreck th
   const core = h.body(h.state.player.tether.targetId);
   assert.ok(core.type === 'wreck' && core.alive && h.state.player.tether.attachmentId === line, 'the Rope keeps its wreck');
   assert.equal(h.state.haul.coreId, core.id);
-  assert.deepEqual(h.shed.map(p => [p.count, p.cause, p.tick]), [[3, 'wall', hit.tick]]);
+  assert.deepEqual(h.shed.map(p => [p.count, p.cause, p.tick]), [[1, 'wall', hit.tick]]);
   h.run(HAUL.lostTicks);
-  assert.equal(h.lost.length, 3, 'and in round 3 they are gone');
+  assert.equal(h.lost.length, 1, 'and in round 3 it is gone');
   assert.ok(off.every(ship => !ship.alive) && kept.every(ship => ship.alive));
   assert.deepEqual(ids(h.aboard()), ids(kept));
   h.step();

@@ -16,8 +16,9 @@ export const HAUL = Object.freeze({
   freeShare: 1,
   // The share of its speed the haul keeps when it breaks a ship.
   carrySpeed: 0.85,
-  // What the Rope catches winds itself in to this length, when it weighs at most this many pilots.
-  // From further out a light body crawls round and hits nothing.
+  // What the Rope catches winds itself in or pays itself out to this length, when it weighs at most this
+  // many pilots. From further out a light body crawls round and hits nothing; from closer in it circles the
+  // ship and the enemy stays out of its reach. One length every time is one swing to learn.
   swingLength: 90,
   swingMassRatio: 2,
   // As it comes in the winch holds it back: it may close by this many times a second the way it still has to
@@ -63,6 +64,9 @@ export const HAUL = Object.freeze({
   // has to hit, how many come off, and how long before the next knock counts.
   knockSpeed: 90,
   knockCount: 3,
+  // A wall is everywhere, so it takes only one ship for every this many aboard: a scrape costs a big haul
+  // and never strips a small one.
+  wallKnockShare: 3,
   knockWaitTicks: 30,
   // For this long nothing that has just come off hurts what came off beside it, and what was knocked
   // off cannot be broken by the haul, by a wall, or by the ship that knocked it off.
@@ -108,6 +112,11 @@ export function haulBreaks({ closing, coreSpeed, targetMass, strength }) {
  */
 export function haulTakesNoDamage(body) {
   return body._haul === 'aboard' || (body._haul === 'core' && body.type !== 'ship' && body.type !== 'drone');
+}
+
+/** How many of `count` ships aboard a knock takes. Pure. */
+export function haulKnockTakes(cause, count) {
+  return cause === 'wall' ? Math.min(HAUL.knockCount, Math.floor(count / HAUL.wallKnockShare)) : HAUL.knockCount;
 }
 
 /** How many wrecks this haul may carry. The only reader of HAUL.cap. */

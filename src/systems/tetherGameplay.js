@@ -230,8 +230,9 @@ function humanizeReasonSlug(reason) {
   return String(reason).replaceAll('_', ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 }
 const NO_REEL_RESULT = Object.freeze({ changed: false, reason: null, attachment: null });
-// What the line shows and sounds like while the winch winds a catch in by itself: a reel held in.
+// What the line shows and sounds like while the winch turns by itself on a catch: a reel held in, or held out.
 const WINDING_IN = Object.freeze({ lineControl: true, lineLength: -1, orbitDirection: 0, pump: false });
+const PAYING_OUT = Object.freeze({ ...WINDING_IN, lineLength: 1 });
 const WOUND_IN_EPSILON_WU = 1e-3;
 
 /** The player's own spool is dead. A hull with no spool subsystem is not blocked. */
@@ -510,6 +511,7 @@ export const tetherGameplay = {
       const approachSpooling = !!approach && effectiveLineLengthCommand !== 0;
       const winding = this._windIn(attachments, state, player, target, boundAttachment, dt,
         lineLengthCommand, !!approach || spoolOut);
+      const turning = winding && (winding.after > winding.before ? PAYING_OUT : WINDING_IN);
       this._updateReelStrength(approachSpooling || reelHeld || !!winding, reelResult.changed || !!winding?.changed, dt);
       if (approach && approachSpooling && !reelResult.changed) {
         this._cancelDrillApproach(reelResult.reason || 'reel_rejected');
@@ -526,8 +528,8 @@ export const tetherGameplay = {
       this._updateSnag(state, player, target, boundAttachment, effectiveLineLengthCommand);
       this._publishTow(attachments, state, player, target, boundAttachment, dt,
         approach ? { lineControl: true, lineLength: effectiveLineLengthCommand, orbitDirection: 0, pump: false }
-          : winding && !masslineCommand?.lineControl ? WINDING_IN : masslineCommand,
-        winding ? WINDING_IN.lineLength : effectiveLineLengthCommand);
+          : winding && !masslineCommand?.lineControl ? turning : masslineCommand,
+        winding ? turning.lineLength : effectiveLineLengthCommand);
       return;
     }
 
@@ -1914,27 +1916,32 @@ export const tetherGameplay = {
   },
 
   /**
-   * Swarm: what the pilot catches winds itself in to a length he can swing, at the winch's own rate, and
-   * never pays out. One touch of the reel and the line is his for the rest of that catch. A Rope that
+   * Swarm: what the pilot catches winds itself in, or pays itself out, to the length he swings at, at the
+   * winch's own rate. One touch of the reel and the line is his for the rest of that catch. A Rope that
    * moves from a ship to its wreck is still the same catch. Returns what the winch did this tick, or null
-   * when it is not winding. Nobody asked for this, so a refusal says nothing and is tried again.
+   * when it is not turning. Nobody asked for this, so a refusal says nothing and is tried again.
    */
   _windIn(attachments, state, player, target, attachment, dt, pilotCommand, wait) {
     let wind = this._autoWind;
     if (!wind || wind.attachmentId !== attachment.id) {
       const load = isSwarmRun(state.run) ? resolvePhysicsBodySpec(target) : null;
       const on = !!load && load.dynamic && load.mass <= HAUL.swingMassRatio * resolvePhysicsBodySpec(player).mass
-        && attachment.restLength - HAUL.swingLength > WOUND_IN_EPSILON_WU;
-      wind = this._autoWind = { attachmentId: attachment.id, on, pulled: 0, settle: on ? HAUL.settleTicks : 0 };
+        && Math.abs(attachment.restLength - HAUL.swingLength) > WOUND_IN_EPSILON_WU;
+      wind = this._autoWind = { attachmentId: attachment.id, on, out: on && attachment.restLength < HAUL.swingLength,
+        pulled: 0, settle: on ? HAUL.settleTicks : 0 };
     }
     if (pilotCommand !== 0) {
       wind.on = false;
       wind.settle = 0;
     }
     if (!(wind.settle > 0) || wait) return null;
+    const over = attachment.restLength - HAUL.swingLength;
+    if (wind.out) {
+      if (over >= -WOUND_IN_EPSILON_WU) wind.settle = 0;
+      return wind.settle ? this._reelActive(attachments, -over, dt, state, player, target) : null;
+    }
     const line = attachments.solvedTelemetry?.(attachment.id) ?? attachmentTelemetry(this.helpers, attachment, state);
     if (line) this._settleCatch(wind, player, target, line);
-    const over = attachment.restLength - HAUL.swingLength;
     if (wind.on && over > WOUND_IN_EPSILON_WU) return this._reelActive(attachments, -over, dt, state, player, target);
     wind.on = false;
     wind.settle--;

@@ -1,4 +1,4 @@
-// What the pilot ropes in Swarm winds itself in to a length he can swing. Real F, real keys, real Rapier.
+// What the pilot ropes in Swarm comes to one length he can swing. Real F, real keys, real Rapier.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
@@ -129,12 +129,26 @@ test('only what the winch gave is held back: fly at it and your own speed is you
   assert.ok(h.closing() > 0.95 * fast, `and nothing holds it (${h.closing()})`);
 });
 
-test('one caught closer than that keeps the length it was caught at', async t => {
-  const h = await rope(t, 60);
-  const caught = h.rest();
-  assert.ok(caught < HAUL.swingLength);
-  h.run(120, () => assert.equal(h.state.player.tether.reeling, false));
-  assert.equal(h.rest(), caught);
+test('one caught closer than that pays itself out to the same length, and swings there', async t => {
+  const h = await rope(t, 40, { flying: { x: 0, z: 60 } });
+  assert.ok(h.rest() < 45, `caught at ${h.rest()}`);
+  const seen = [];
+  h.run(90, () => seen.push({ rest: h.rest(), rate: h.state.player.tether.lineLength }));
+  for (let i = 1; i < seen.length; i++) assert.ok(seen[i].rest >= seen[i - 1].rest - 1e-9, 'it only pays out');
+  assert.ok(Math.abs(h.rest() - HAUL.swingLength) < 1e-3, `at ${h.rest()} after a second and a half`);
+  assert.equal(h.state.player.tether.reeling, false, 'and rests there');
+  let far = 0;
+  h.run(240, () => { far = Math.max(far, h.gap()); });
+  t.diagnostic(`out in ${seen.findIndex(row => Math.abs(row.rest - HAUL.swingLength) < 1e-3) + 1} ticks; swings as far as ${far.toFixed(1)} WU`);
+  assert.ok(far > 80 && far < 100, `${far}`);
+  assert.deepEqual(h.refused, []);
+
+  // One touch of the reel and it is the pilot's: he can still hold a thing close on purpose.
+  const mine = await rope(t, 40);
+  mine.tap('BracketLeft');
+  const held = mine.rest();
+  mine.run(120);
+  assert.equal(mine.rest(), held, 'the winch leaves it where he put it');
 
   // The winch did nothing here, so what the pilot's own flying jerks loose comes at him as it always did.
   const own = await rope(t, 60, { flying: { x: -100, z: 0 } });
