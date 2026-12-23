@@ -119,7 +119,8 @@ test('mapping table: every row is the binding the packet decided', () => {
   assert.equal(BINDING_OF('breakRoll'), 'r1', 'RB rolls');
   assert.equal(BINDING_OF('boost'), 'l3', 'the left stick click boosts');
   assert.equal(BINDING_OF('brake'), 'dRight', 'D-pad right is full stop');
-  assert.equal(BINDING_OF('rig'), 'l1', 'LB is the Plow');
+  assert.equal(BINDING_OF('rig'), 'l1+action', 'LB+X is the Plow');
+  assert.equal(BINDING_OF('telekinesis'), 'l1', 'LB alone is telekinesis');
   assert.equal(BINDING_OF('pull'), 'accept', 'A is Pull');
   assert.equal(BINDING_OF('shove'), 'cancel', 'B is Shove');
   assert.equal(BINDING_OF('pin'), 'action', 'X is Pin');
@@ -233,20 +234,32 @@ test('LB plus the left stick click picks an object and never boosts', () => {
   });
 });
 
-test('LB is the Plow — a tap fires on release so an LB chord never toggles it', () => {
+test('LB alone is telekinesis — a tap fires on release so an LB chord never opens a box; LB+X is the Plow', () => {
   withPad((pad) => press(pad, BTN.l1), (state, gp, host, pad) => {
-    assert.equal(gp.actions.rig.held, true, 'LB holds the Plow');
-    assert.equal(gp.actions.rig.pressed, false,
-      'the Plow edge waits: this press may become an LB chord');
+    assert.equal(gp.actions.telekinesis.held, true, 'LB holds telekinesis');
+    assert.equal(gp.actions.telekinesis.pressed, false,
+      'the box edge waits: this press may become an LB chord');
     assert.notEqual(state.input.actions.toggleClearingCone, true,
       'no clearing wedge on the LB press');
+    press(pad, BTN.action);
+    state.tick += 1;
+    host.update(1 / 60, state);
+    assert.equal(gp.actions.rig.pressed, true, 'LB+X is the Plow edge');
+    assert.equal(state.input.actions.toggleClearingCone, true,
+      'LB+X toggles the clearing wedge');
+    assert.equal(gp.actions.telekinesis.pressed, false, 'the chord spends LB: no box opens');
+    press(pad, BTN.action, false); press(pad, BTN.l1, false);
+    state.tick += 1;
+    host.update(1 / 60, state);
+    assert.equal(gp.actions.telekinesis.pressed, false,
+      'releasing LB after the chord stays quiet');
+  });
+  withPad((pad) => press(pad, BTN.l1), (state, gp, host, pad) => {
     press(pad, BTN.l1, false);
     state.tick += 1;
     host.update(1 / 60, state);
-    assert.equal(gp.actions.rig.pressed, true,
-      'releasing a plain LB tap is the Plow edge');
-    assert.equal(state.input.actions.toggleClearingCone, true,
-      'LB toggles the clearing wedge');
+    assert.equal(gp.actions.telekinesis.pressed, true,
+      'releasing a plain LB tap is the telekinesis edge');
   });
 });
 
@@ -321,7 +334,8 @@ test('glyphs flip with the last-used device and never print a blank', () => {
   assert.equal(promptLabel('dock'), '[ ↑ ]', 'the dock prompt prints the D-pad arrow on a pad');
   assert.equal(gamepadGlyphForAction('pull'), 'A');
   assert.equal(gamepadGlyphForAction('bomb'), 'Y');
-  assert.equal(gamepadGlyphForAction('rig'), 'LB');
+  assert.equal(gamepadGlyphForAction('rig'), 'LB + X');
+  assert.equal(gamepadGlyphForAction('telekinesis'), 'LB');
   setPromptDevice('kbm');
   assert.equal(promptLabel('dock'), '[ E ]', 'a key flips the prompt back');
   setPromptDevice('gamepad');
@@ -351,7 +365,7 @@ test('HUD power tiles print the pad glyph and flip back with the keyboard', asyn
   assert.equal(pad[2].key, 'B', 'Shove prints B');
   assert.equal(pad[3].key, 'X', 'Pin prints X');
   assert.equal(pad[4].key, 'Y', 'Bomb prints Y');
-  assert.equal(pad[5].key, 'LB', 'Plow prints LB');
+  assert.equal(pad[5].key, 'LB + X', 'Plow prints LB + X');
   assert.equal(pad[6].key, 'LT', 'the Line prints LT');
   state.input = { promptDevice: 'kbm' };
   const kbm = readOrdnanceModel(state, null, bindings);

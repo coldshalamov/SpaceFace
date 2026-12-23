@@ -95,7 +95,7 @@ export const SWARM_ROUND_LESSONS = Object.freeze({
   // had its say, and never talks over a haul.
   2: lesson({ id: 'tk', verb: 'tk', subject: 'waspPack', action: 'telekinesis', touchWord: 'Telekinesis',
     leadS: 12, ropeFree: true,
-    lines: { kbm: 'Hold {key} — box them.', gamepad: '{key} — box them.', touch: 'Tap {key} — box them.' },
+    lines: { kbm: 'Hold {key} — box them.', gamepad: 'Tap {key} — box them.', touch: 'Tap {key} — box them.' },
     stage: 'tkHeld',
     then: { kbm: 'Drag {fire} — throw.', gamepad: 'Hold {fire}, aim, let go — throw.', touch: 'Drag {fire} — throw.' },
     done: 'tkThrow' }),

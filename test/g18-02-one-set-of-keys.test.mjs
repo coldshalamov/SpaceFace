@@ -316,7 +316,8 @@ test('G18-02/CONTROLLER-1: the pad speaks the same table — hold D-pad down is 
   assert.deepEqual([...m.shove], ['cancel']);
   assert.deepEqual([...m.pin], ['action']);
   assert.deepEqual([...m.bomb], ['alt']);
-  assert.deepEqual([...m.rig], ['l1']);
+  assert.deepEqual([...m.rig], ['l1+action']);
+  assert.deepEqual([...m.telekinesis], ['l1']);
   // The LB shift layer's spare combat seats.
   assert.deepEqual([...m.countermeasure], ['l1+accept']);
   assert.deepEqual([...m.scanPulse], ['l1+cancel']);

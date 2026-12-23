@@ -2169,7 +2169,7 @@ export const input = {
         coneDeg: 40,
       });
       // The flick spent LB the way a button chord does: mark it in the pad reducer that
-      // schedules the solo release, so releasing LB after the lock never toggles the Plow.
+      // schedules the solo release, so releasing LB after the lock never opens a box.
       if (gp && typeof gp.spendModifier === 'function') gp.spendModifier('l1');
     }
     if (scanClears) edges.push({ kind: 'clear', x: aim.x, z: aim.z });
@@ -2183,7 +2183,7 @@ export const input = {
   },
 
   /**
-   * Pad (LB+X) and touch (the Telekinesis key): one press opens a single 160 WU box at the aim
+   * Pad (LB) and touch (the Telekinesis key): one press opens a single 160 WU box at the aim
    * reticle, the fire button (RT / the touch fire key) throws along the aim, a second press cancels.
    * They publish the same ordered edges as the mouse, so the telekinesis system has one input path.
    */

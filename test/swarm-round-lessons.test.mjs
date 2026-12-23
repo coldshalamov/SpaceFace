@@ -188,12 +188,12 @@ const over = (pin, x, y, half) => px(pin) < x + half && px(pin) + PIN.w > x - ha
 // Section 4 of plans/first-hour/briefs/dir.hit-game.md, as each device prints it.
 const LINES = {
   1: ['rope', 'F — rope the crate.', 'LT — rope the crate.', 'Tap Rope — rope the crate.'],
-  2: ['tk', 'Hold RMB — box them.', 'LB + X — box them.', 'Tap Telekinesis — box them.'],
+  2: ['tk', 'Hold RMB — box them.', 'Tap LB — box them.', 'Tap Telekinesis — box them.'],
   3: ['shove', '2 — send them back.', 'B — send them back.', 'Tap Shove — send them back.'],
   4: ['pull', '1 — bunch them.', 'A — bunch them.', 'Tap Pull — bunch them.'],
   6: ['bomb', '4 — stick it. Press again.', 'Y — stick it. Press again.', 'Tap Bomb — stick it. Tap again.'],
   7: ['pin', '3 — stake one.', 'X — stake one.', 'Tap Pin — stake one.'],
-  8: ['plow', '5 — gather. Let it go.', 'LB — gather. Let it go.', 'Tap Plow — gather. Let it go.'],
+  8: ['plow', '5 — gather. Let it go.', 'LB + X — gather. Let it go.', 'Tap Plow — gather. Let it go.'],
   9: ['tab', 'Tab — your guns lead it.', 'LB + R3 — your guns lead it.', 'Tap one — your guns lead it.'],
 };
 

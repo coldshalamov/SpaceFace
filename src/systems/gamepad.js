@@ -45,16 +45,17 @@ import { gamepadActuator, gamepadSnapshot, PAD_SLOT_LIMIT } from '../core/gamepa
 //  16  Home / Guide    -> codex / journal
 //
 // The five powers sit on the right thumb and the left bumper, in rank order: A Pull,
-// B Shove, X Pin, Y Bomb, LB Plow. A and B keep their screen jobs (confirm / back), which
-// is the designed flight-vs-modal arbitration. Less-used verbs ride chords so every
-// keyboard verb stays reachable without a radial: LB+X countermeasure, LB+B scanner pulse,
-// LB+D-pad-up auto-target, LB+R3 cycle target, LB+Y the Gyre Snare. Everything else (reel,
-// site beam, deploys, bullet time, cloak, cruise, travel burn, cargo dump, bomb-bay
-// cycling) lives on the context wheel — exactly like Q on the keyboard. Chord names
-// ('<modifier>+<button>') remain fully supported for player remaps: a chorded button's
-// solo verb is suppressed while the modifier holds it. A modifier's toggle verb (the Plow on
-// LB) waits for the release and fires only if no chord key was pressed during the hold; a
-// held level such as boost keeps starting on the press.
+// B Shove, X Pin, Y Bomb, LB+X Plow — and LB alone is telekinesis, the box. A and B keep
+// their screen jobs (confirm / back), which is the designed flight-vs-modal arbitration.
+// Less-used verbs ride chords so every keyboard verb stays reachable without a radial:
+// LB+A countermeasure, LB+B scanner pulse, LB+D-pad-up auto-target, LB+R3 cycle target,
+// LB+Y the Gyre Snare. Everything else (reel, site beam, deploys, bullet time, cloak,
+// cruise, travel burn, cargo dump, bomb-bay cycling) lives on the context wheel —
+// exactly like Q on the keyboard. Chord names ('<modifier>+<button>') remain fully
+// supported for player remaps: a chorded button's solo verb is suppressed while the
+// modifier holds it. A modifier's solo verb (the telekinesis box on LB) waits for the
+// release and fires only if no chord key was pressed during the hold; a held level such
+// as boost keeps starting on the press.
 
 const STD = {
   accept: 0,
@@ -114,7 +115,7 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
   shove: Object.freeze(['cancel']),    // B shoves — the repulsor plus ordnance detonation
   pin: Object.freeze(['action']),      // X fires the anchor seed
   bomb: Object.freeze(['alt']),        // Y throws/detonates; press again to detonate
-  rig: Object.freeze(['l1']),          // LB toggles the Plow
+  rig: Object.freeze(['l1+action']),   // LB+X toggles the Plow
   cycleTarget: Object.freeze(['l1+r3']), // LB+R3 is Tab: pick the nearest enemy, again to walk them (R3 alone is the camera)
   cycleObject: Object.freeze(['l1+l3']), // LB+L3 is Shift-Tab: pick a rock, wreck or crate
   autoTarget: Object.freeze(['l1+dUp']), // LB+D-pad up toggles the G combat stick (auto-target)
@@ -134,9 +135,9 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
   // The LB shift layer's spare combat seats — verbs a fight still wants a press for.
   countermeasure: Object.freeze(['l1+accept']), // LB+A pops the flare
   scanPulse: Object.freeze(['l1+cancel']),      // LB+B pings the scanner
-  // Telekinesis (right mouse on the keyboard): LB+X opens a single 160 WU box at the reticle in slow
-  // time; RT then throws along the aim; LB+X again cancels.
-  telekinesis: Object.freeze(['l1+action']),
+  // Telekinesis (right mouse on the keyboard): LB alone opens a single 160 WU box at the reticle
+  // in slow time as the button comes up; RT then throws along the aim; LB again cancels.
+  telekinesis: Object.freeze(['l1']),
   // The mining beam has a real key on the keyboard (G) — it gets a real held seat here too,
   // not a wheel slice; hold D-pad left to run the beam.
   mine: Object.freeze(['dLeft']),
@@ -166,10 +167,11 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
 });
 const ACTION_MAP = GAMEPAD_DEFAULT_BINDINGS;
 
-// A toggle owns persistent state and cannot be undone, so its solo seat waits for the release
-// when the button also shifts a chord: LB must not flip the Plow on the way into LB+R3. Held
-// levels (boost) and every other solo verb start on the press, exactly as before.
-const CHORD_DEFERRED_SOLO_ACTIONS = new Set(['rig']);
+// The box opens persistent slow-time state and cannot be undone by the same press, so its solo
+// seat waits for the release when the button also shifts a chord: LB must not open a box on the
+// way into LB+X (the Plow) or LB+R3. Held levels (boost) and every other solo verb start on the
+// press, exactly as before.
+const CHORD_DEFERRED_SOLO_ACTIONS = new Set(['telekinesis']);
 
 // Quiet keyboard/mouse flight has no pad. Historically every disconnected poll rebuilt the
 // action map (21 fresh sample objects). Skip once the idle zero-state is already published.

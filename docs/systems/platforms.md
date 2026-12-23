@@ -15,7 +15,7 @@ The browser launcher serves the same game on the same address, so saves are shar
 browser and the desktop app.
 
 On a gamepad the player flies with twin sticks: left stick moves, right stick aims, RT fires, LT is
-the Rope, RB rolls, left-stick click boosts, LB toggles the Plow, A/B/X/Y are Pull/Shove/Pin/Bomb. Prompts print the
+the Rope, RB rolls, left-stick click boosts, LB opens the telekinesis box and LB+X toggles the Plow, A/B/X/Y are Pull/Shove/Pin/Bomb. Prompts print the
 connected pad's face-button letters or PlayStation shapes. Rumble follows impacts, Rope tension and
 verbs. Unplugging a pad pauses the flight and shows "Controller disconnected — keyboard and mouse are live."
 
@@ -262,7 +262,7 @@ a stale version and verifies each SFS header without starting a simulation.
   `HAPTIC_PULSE_MIN_GAP_TICKS` 5 (at most about 12 pulses a second). Phone vibration gap
   `MOBILE_VIBRATE_MIN_GAP_S` 0.08.
 - Pad defaults: fire `r2`, Rope `l2`, boost `r1`, brake `l3`, Pull `accept`, Shove `cancel`,
-  Pin `action`, Bomb `alt`, Plow `l1`, map `view`, camera `r3`, pause `menu`, interact `dUp`,
+  Pin `action`, Bomb `alt`, Plow `l1+action`, Telekinesis `l1`, map `view`, camera `r3`, pause `menu`, interact `dUp`,
   overflow wheel `dDown`, mine `dLeft`, cargo `dRight`.
 - Touch (`TUNING`, `mobile/model.js`): deadzone 0.12, response exponent 1.35, boost enters at 1.38
   of stick radius and exits at 1.16, flick window 210 ms. Stick radius is 19 percent of the short

@@ -692,3 +692,63 @@ test('a break pressed as the chase-view jaws meet shakes the missile, head-on an
     assert.equal(onCue.hit, -1, `${name}: a break pressed as the jaws meet shakes the round`);
   }
 });
+
+// PLAY-PAD-TELEKINESIS: LB is telekinesis alone, deferred to its release. A left-stick double
+// flick under a held LB still rolls (the flick spends nothing), and the LB release afterwards
+// still opens the box.
+test('a left-stick double flick while LB is held rolls, and releasing LB still opens the box', () => {
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false }));
+  const pad = {
+    id: 'break-roll LB synthetic pad', index: 0, connected: true, mapping: 'standard', timestamp: 1,
+    axes: [0, 0, 0, 0], buttons,
+    vibrationActuator: { playEffect() { return Promise.resolve('complete'); }, reset() {} },
+  };
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { getGamepads: () => [pad] }, configurable: true, writable: true,
+  });
+  const state = createGameState(7119);
+  state.mode = 'flight';
+  state.playerId = 1;
+  state.ui = { screenStack: [], dockInRange: false };
+  state.player = {
+    id: 1, targetId: null, pilot: { nodes: ['conjurer_telekinesis'] },
+    tether: { active: false, targetId: null, strain: 0, load: 0, restLength: 0, phase: 'slack' },
+  };
+  const ship = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: Math.PI / 4, radius: 10 };
+  state.entities = new Map([[1, ship]]);
+  state.entityList = [ship];
+  const gp = createGamepad({ bus: createBus(), state });
+  const host = Object.create(input);
+  host._keys = Object.create(null);
+  host._ndc = { x: 0, y: 0 };
+  host._screen = { x: 0, y: 0, active: false };
+  host._m0 = host._m1 = host._m2 = false;
+  host.helpers = { raycastToPlane: () => ({ x: 0, z: 0 }) };
+  host.bus = { emit() {} };
+  host.gamepad = gp;
+  host.touch = null;
+  const bus = makeBus();
+  const step = (mutate) => {
+    if (mutate) mutate(pad);
+    state.tick += 1; state.simTime += DT;
+    host.update(DT, state);
+    stepBreakRoll(ship, state.input, DT, state, { bus });
+  };
+  const flick = (v) => (p) => { p.axes = [v, 0, 0, 0]; p.timestamp += 1; };
+  step();
+  step(flick(0.5));
+  step(flick(0));
+  step((p) => { p.buttons[4] = { pressed: true, value: 1, touched: true }; p.timestamp += 1; });
+  assert.equal(gp.actions.telekinesis.pressed, false, 'LB held: the box edge waits for the release');
+  step(flick(0.98));
+  step(flick(0));
+  for (let n = 0; n < 8; n++) step();
+  step(flick(0.98));
+  assert.ok(bus.events.some((e) => e.name === 'ship:breakRoll'),
+    `the double flick under held LB rolls (breakStickX ${state.input.breakStickX}, events ${bus.events.map((e) => e.name).join(',')})`);
+  step(flick(0));
+  step((p) => { p.buttons[4] = { pressed: false, value: 0, touched: false }; p.timestamp += 1; });
+  assert.equal(gp.actions.telekinesis.pressed, true, 'releasing LB after the flicks still opens the box');
+  assert.ok((state.input.telekinesisEdges || []).some((e) => e.kind === 'right' && e.pressed),
+    'the box edge reaches the telekinesis input');
+});

@@ -19,7 +19,7 @@ arrow.
 | **RT** | Fire | Analog trigger; hold to keep firing |
 | **LT** | The Line | Tap to latch / throw; hold to reel in (hold + reverse pays out). Same grammar as RMB |
 | **RB** | Roll | One press, one dodge: the way the left stick is pushed, otherwise away from the sight. A quick double flick of the left stick rolls too |
-| **LB** | Plow (5) | Tap to turn the clearing wedge on or off |
+| **LB** | Telekinesis | Tap to open the box; RT throws |
 | **A** (Cross) | Pull (1) | Gravity well at the aim point; grips a locked target harder |
 | **B** (Circle) | Shove (2) | Repulsor pulse; sets off every armed charge and drift bomb |
 | **X** (Square) | Pin (3) | Fires the anchor Mass Seed, ready for the Line |
@@ -41,6 +41,7 @@ solo verb stays quiet for the hold; the modifier's own verb keeps working.
 
 | Chord | Does |
 |---|---|
+| LB + X | Plow (5) — tap to turn the clearing wedge on or off |
 | LB + A | Countermeasure (flare) |
 | LB + B | Scanner pulse |
 | LB + D-pad up | Auto-target / draw-to-fly toggle |

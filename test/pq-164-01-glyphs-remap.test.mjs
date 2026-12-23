@@ -200,7 +200,7 @@ test('PQ-164.01: conflict detection names the holder and honors designed shares'
   assert.equal(findGamepadBindConflict(tentative('pause'), 'pause', 'view'), 'map', 'pause cannot take View from map');
   assert.equal(findGamepadBindConflict(tentative('pull'), 'pull', 'accept'), null, 'pull may re-share its designed A seat with accept');
   assert.equal(findGamepadBindConflict(tentative('shove'), 'shove', 'cancel'), null, 'shove may share B with the screen cancel');
-  assert.equal(findGamepadBindConflict(tentative('massline'), 'massline', 'l1'), 'rig', 'LB is the Plow in flight — the Line cannot take it');
+  assert.equal(findGamepadBindConflict(tentative('massline'), 'massline', 'l1'), 'telekinesis', 'LB is telekinesis in flight — the Line cannot take it');
   assert.equal(findGamepadBindConflict(tentative('massline'), 'massline', 'accept'), 'pull', 'A is a flight seat now — the Line may not sit on it');
   assert.equal(findGamepadBindConflict(tentative('tabNext'), 'tabNext', 'r2'), null, 'station tab may share a flight trigger');
   assert.equal(findGamepadBindConflict(tentative('codex'), 'codex', 'r2'), 'fire', 'codex acts in flight and cannot sit on RT');
