@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SWARM_SPECIALIST_TUNING } from '../data/swarmSpecialists.js';
 
 const NODES = Object.freeze({
   warden: ['MOTION_WARDEN_SHIELD_PORT', 'MOTION_WARDEN_SHIELD_STARBOARD'],
@@ -10,6 +11,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const ORIGIN = new THREE.Vector3(), POINT = new THREE.Vector3(), DELTA = new THREE.Vector3();
 const U = new THREE.Vector3(), V = new THREE.Vector3(), TURN = new THREE.Quaternion();
 const WAKE_INVERSE = new THREE.Matrix4();
+const LANES = 3, LANE_TICKS = 12, CORNER_TICKS = 4;
 const smooth = value => { const t = Math.max(0, Math.min(1, value)); return t * t * (3 - 2 * t); };
 function phaseWeight(view, tick) {
   if (view.phase === 'idle') return 0;
@@ -65,47 +67,66 @@ function writeLink(link, root, live, view, strength, emitter) {
   link.mesh.visible = true;
 }
 function buildWake(root) {
+  const quads = LANES * (LANE_TICKS + CORNER_TICKS);
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 4 * 3), 3));
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(quads * 4 * 3), 3));
   const indices = [];
-  for (let i = 0; i < 3; i++) indices.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3);
+  for (let i = 0; i < quads; i++) indices.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3);
   geometry.setIndex(indices);
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0xbb7d2b,
-    transparent: true, opacity: .38, depthWrite: false, side: THREE.DoubleSide }));
-  mesh.name = 'SF_SWARM_JACKAL_MINE_WAKE'; mesh.visible = false; mesh.frustumCulled = false; root.add(mesh);
+  // An overlay guide like the anchor's ticks, so floor cover never hides where a mine will be.
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff9a1f).multiplyScalar(1.8),
+    transparent: true, opacity: .8, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+  mesh.name = 'SF_SWARM_JACKAL_MINE_WAKE'; mesh.visible = false; mesh.renderOrder = 9;
+  mesh.frustumCulled = false; root.add(mesh);
   return { mesh, source: new THREE.Vector3(), target: new THREE.Vector3() };
 }
-function writeWake(wake, root, live, view, strength, emitter) {
-  if (strength <= .01 || !Array.isArray(view.salvoPoints) || view.salvoPoints.length < 3) {
-    wake.mesh.visible = false; return;
+/** One thin floor bar centred on x,z, `half` long either way along (ux, uz). */
+function writeBar(positions, quad, x, y, z, ux, uz, half) {
+  const thin = .45;
+  for (let i = 0; i < 4; i++) {
+    const a = i < 2 ? half : -half, b = i % 2 ? thin : -thin;
+    POINT.set(x + ux * a - uz * b, y, z + uz * a + ux * b).applyMatrix4(WAKE_INVERSE);
+    positions.setXYZ(quad * 4 + i, POINT.x, POINT.y, POINT.z);
   }
+}
+/**
+ * A lane of ticks from the ejector to where each mine will drop. They go out one by one from the
+ * ship's end, so the last one left is at the mine's place as it lands, and four corner ticks close
+ * in on that place meanwhile. A laid mine's lane is gone.
+ */
+function writeWake(wake, root, live, view, strength, emitter, tick) {
+  wake.mesh.visible = false;
+  if (strength <= .01 || !Array.isArray(view.salvoPoints)) return;
   root.updateWorldMatrix(true, false);
-  if (emitter) emitter.getWorldPosition(wake.source);
   WAKE_INVERSE.copy(root.matrixWorld).invert();
   ORIGIN.setFromMatrixPosition(root.matrixWorld);
-  if (emitter) wake.source.applyMatrix4(WAKE_INVERSE);
-  else wake.source.set(0, .3, 0);
-  const positions = wake.mesh.geometry.attributes.position;
-  let count = 0;
-  for (let i = 0; i < 3; i++) {
+  if (emitter) emitter.getWorldPosition(wake.source);
+  else wake.source.copy(ORIGIN);
+  const positions = wake.mesh.geometry.attributes.position, y = ORIGIN.y + .3;
+  const next = view.salvoCursor || 0, spacing = SWARM_SPECIALIST_TUNING.jackal.salvoSpacingTicks;
+  let quads = 0;
+  for (let i = next; i < Math.min(LANES, view.salvoPoints.length); i++) {
     const point = view.salvoPoints[i];
     if (!Number.isFinite(point?.x) || !Number.isFinite(point?.z)) continue;
-    wake.target.set(ORIGIN.x + point.x - (Number(live?.pos?.x) || 0), ORIGIN.y + .3,
-      ORIGIN.z + point.z - (Number(live?.pos?.z) || 0)).applyMatrix4(WAKE_INVERSE);
-    const dx = wake.target.x - wake.source.x, dz = wake.target.z - wake.source.z;
-    const length = Math.hypot(dx, dz);
-    if (length < 1) continue;
-    const nx = -dz / length * 2.5, nz = dx / length * 2.5;
-    const n = count++ * 4;
-    positions.setXYZ(n, wake.source.x + nx, wake.source.y, wake.source.z + nz);
-    positions.setXYZ(n + 1, wake.source.x - nx, wake.source.y, wake.source.z - nz);
-    positions.setXYZ(n + 2, wake.target.x + nx, wake.target.y, wake.target.z + nz);
-    positions.setXYZ(n + 3, wake.target.x - nx, wake.target.y, wake.target.z - nz);
+    const x = ORIGIN.x + point.x - (Number(live?.pos?.x) || 0), z = ORIGIN.z + point.z - (Number(live?.pos?.z) || 0);
+    const drop = view.salvoNextReleaseTick + (i - next) * spacing;
+    const left = drop > view.salvoStartedAt
+      ? Math.max(0, Math.min(1, (drop - tick) / (drop - view.salvoStartedAt))) : 1;
+    const dx = x - wake.source.x, dz = z - wake.source.z, length = Math.hypot(dx, dz) || 1;
+    const ux = dx / length, uz = dz / length, corner = 4 + 7 * left;
+    for (let k = 0; k < CORNER_TICKS; k++) {
+      const a = (k + .5) * Math.PI / 2, cx = ux * Math.cos(a) - uz * Math.sin(a), cz = uz * Math.cos(a) + ux * Math.sin(a);
+      writeBar(positions, quads++, x + cx * corner, y, z + cz * corner, cx, cz, 2);
+    }
+    for (let k = LANE_TICKS - Math.ceil(LANE_TICKS * left); k < LANE_TICKS; k++) {
+      const t = (k + 1) / (LANE_TICKS + 1);
+      writeBar(positions, quads++, wake.source.x + dx * t, y, wake.source.z + dz * t, -uz, ux, 1.6);
+    }
   }
   positions.needsUpdate = true;
-  wake.mesh.geometry.setDrawRange(0, count * 6);
-  wake.mesh.material.opacity = .15 + .3 * strength;
-  wake.mesh.visible = count > 0;
+  wake.mesh.geometry.setDrawRange(0, quads * 6);
+  wake.mesh.material.opacity = .45 + .5 * strength;
+  wake.mesh.visible = quads > 0;
 }
 function buildAnchorTicksGeometry() {
   // Four crisp radial anchor corner spokes at radius 1.0 instead of a closed RingGeometry
@@ -195,7 +216,7 @@ export function attachSwarmSpecialistVisual(root, entity) {
       writeLink(link, root, live, view, view.phase === 'active' ? hp : view.phase === 'windup' ? weight * .35 : 0, emitter);
     } else if (kind === 'jackal') {
       wake ||= buildWake(root);
-      writeWake(wake, root, live, view, view.phase === 'active' ? 1 : view.phase === 'windup' ? weight : 0, emitter);
+      writeWake(wake, root, live, view, view.phase === 'active' ? 1 : view.phase === 'windup' ? weight : 0, emitter, tick);
     } else {
       ring ||= buildRing(root);
       const radius = Number.isFinite(view.anchorRadius) ? view.anchorRadius : 0;

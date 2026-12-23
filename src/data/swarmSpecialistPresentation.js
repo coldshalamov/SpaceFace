@@ -3,7 +3,7 @@
 const FIELDS = Object.freeze([
   'kind', 'phase', 'phaseStartedAt', 'phaseEndsAt',
   'targetId', 'targetX', 'targetZ', 'wardCandidateId', 'linkEnergy', 'linkMaxEnergy', 'linkHp', 'linkMaxHp',
-  'linkRange', 'linkReadyAt', 'salvoCursor', 'salvoStartedAt', 'nextSalvoTick',
+  'linkRange', 'linkReadyAt', 'salvoCursor', 'salvoStartedAt', 'nextSalvoTick', 'salvoNextReleaseTick',
   'anchorActive', 'anchorRadius', 'anchorStrength', 'windupSourceX', 'windupSourceZ',
   'interrupted', 'interruptedAt',
 ]);
