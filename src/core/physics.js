@@ -232,7 +232,7 @@ export const physics = {
     this._projectileSweepEnd = { x: 0, z: 0 };
     this._projectileFlightCtx = { ...projectileFlightDefaults };
     this._projectileVisited = [];
-    this._broodSweepRequestScratch = { from: { x: 0, z: 0 }, to: { x: 0, z: 0 }, radius: 0 };
+    this._broodSweepRequestScratch = { from: { x: 0, z: 0 }, to: { x: 0, z: 0 }, radius: 0, projectile: null };
     this._broodHitScratch = { ok: false, wave: 0, kind: '', slot: -1, life: 0, t: Infinity, x: 0, z: 0 };
     this._segmentHitScratch = createSegmentHitRecord();
     this._bestSegmentHitScratch = createSegmentHitRecord();
@@ -1559,6 +1559,9 @@ export const physics = {
     // Split children join the live list with their own birth segment.
     const weapons = this.registry?.get?.('weapons');
     const visited = this._projectileVisited;
+    const swarmArena = this.registry?.get?.('swarmArena');
+    const swarmRoundIsLive = state?.mode === 'flight' && state.run?.kind === 'survival'
+      && state.run.phase === 'active' && state.run.ruleset === 'swarm';
     const sweepOne = (proj) => {
       if (!proj.alive || proj.type !== 'projectile' || !proj.collides) return;
       const slot = projectileSegmentInto(start, flightEnd, proj, dt, store);
@@ -1601,15 +1604,17 @@ export const physics = {
           proj, start, end, extra, bestTarget, honorAuthored, -1, orbitHolder, radius, ownerId, visited);
         let broodOwner = null;
         let broodCandidate = null;
-        if (shouldQuerySwarmBroodProjectile(proj, state)) {
-          broodOwner = this.registry && typeof this.registry.get === 'function'
-            ? this.registry.get('swarmArena') : null;
+        if (swarmRoundIsLive) {
+          broodOwner = swarmArena;
+          // The pilot's own rounds and his allies' strike the pack; an enemy's fly through it.
+          if (proj.ownerId !== state.playerId && !broodOwner?.creditsBroodHit?.(proj.ownerId)) broodOwner = null;
         }
         if (typeof broodOwner?.queryBroodProjectileHit === 'function') {
           const request = this._broodSweepRequestScratch;
           request.from.x = start.x; request.from.z = start.z;
           request.to.x = end.x; request.to.z = end.z;
           request.radius = radius;
+          request.projectile = proj;
           broodCandidate = broodOwner.queryBroodProjectileHit(request, this._broodHitScratch);
         }
         // Linked shield pylons (packet 06): a hostile round stops at the first panel crossing on this
@@ -1635,12 +1640,13 @@ export const physics = {
             break;
           }
         }
+        const vx = proj.vel?.x, vz = proj.vel?.z;
+        let hitPos = null, continuation = null, struck = null, publishStart = 0;
         if (broodCandidate && (!bestTarget || broodCandidate.t < this._bestSegmentHitScratch.t)) {
-          const publishStart = profile ? nowNs() : 0;
+          publishStart = profile ? nowNs() : 0;
           const previousX = proj.pos.x, previousZ = proj.pos.z;
           proj.pos.x = broodCandidate.x;
           proj.pos.z = broodCandidate.z;
-          retireContinuingProjectile(proj);
           const broodReceipt = broodOwner.commitBroodProjectileHit(broodCandidate, {
             projectileId: proj.id,
             ownerId: proj.ownerId,
@@ -1650,21 +1656,20 @@ export const physics = {
           });
           if (broodReceipt?.ok === true) {
             this._diag.sweptProjectileHits++;
-            // Reuse the ordinary physical-contact presentation/audio path. The virtual target has
-            // no entity writer, so weapons/combat cannot apply a second hull hit; Brood already
-            // committed its typed-array life through the canonical owner above.
-            const receiptStart = profile ? nowNs() : 0;
-            publishProjectileHit(this.bus, weapons, proj, `brood:${broodReceipt.targetId}`,
-              broodReceipt.pos, broodReceipt, start, dispatchProfile, receiptStart);
-            if (profile) publicationNs += nowNs() - publishStart;
-            break;
+            // The ordinary contact path: pierce, chains, splits, bounces and splash all answer a mite.
+            // It has no entity, so nothing downstream can land the shot's own damage a second time;
+            // the pack already committed that through its owner above.
+            struck = broodReceipt.target;
+            hitPos = { x: broodReceipt.pos.x, z: broodReceipt.pos.z };
+            continuation = publishProjectileHit(this.bus, weapons, proj, struck, hitPos,
+              { ...broodReceipt, tick: state.tick }, start, dispatchProfile, publishStart);
+          } else {
+            proj.pos.x = previousX;
+            proj.pos.z = previousZ;
           }
-          proj.alive = true;
-          proj.pos.x = previousX;
-          proj.pos.z = previousZ;
           if (profile) publicationNs += nowNs() - publishStart;
         }
-        if (!bestTarget) {
+        if (!struck && !bestTarget) {
           this._considerProjectileNearMiss(proj, start, end, state);
           if (limit.expired) {
             proj.pos.x = end.x;
@@ -1673,25 +1678,26 @@ export const physics = {
           }
           break;
         }
-        const bestHit = this._bestSegmentHitScratch;
-        const vx = proj.vel?.x, vz = proj.vel?.z;
-        const publishStart = profile ? nowNs() : 0;
-        proj.pos.x = bestHit.x;
-        proj.pos.z = bestHit.z;
-        const hitPos = { x: proj.pos.x, z: proj.pos.z };
-        // PQ-133.04: physics issues the trusted surface-contact receipt at the real seam. The
-        // receipt binds proj.id/target.id/tick and publishes exactly the payload's own values.
-        const receipt = surfaceContactFromBodies(proj, bestTarget, {
-          point: hitPos,
-          // The narrow phase already picked the exact face (or shield).
-          // Reconstructing from the centre turns long flat plates into spheres.
-          normal: { x: bestHit.nx, z: bestHit.nz },
-          velocity: proj.vel,
+        if (!struck) {
+          const bestHit = this._bestSegmentHitScratch;
+          publishStart = profile ? nowNs() : 0;
+          proj.pos.x = bestHit.x;
+          proj.pos.z = bestHit.z;
+          hitPos = { x: proj.pos.x, z: proj.pos.z };
+          // PQ-133.04: physics issues the trusted surface-contact receipt at the real seam. The
+          // receipt binds proj.id/target.id/tick and publishes exactly the payload's own values.
+          const receipt = surfaceContactFromBodies(proj, bestTarget, {
+            point: hitPos,
+            // The narrow phase already picked the exact face (or shield).
+            // Reconstructing from the centre turns long flat plates into spheres.
+            normal: { x: bestHit.nx, z: bestHit.nz },
+            velocity: proj.vel,
         }, state && Number.isInteger(state.tick) ? state.tick : 0);
-        const continuation = publishProjectileHit(this.bus, weapons, proj, bestTarget,
+        continuation = publishProjectileHit(this.bus, weapons, proj, bestTarget,
           hitPos, receipt, start, dispatchProfile, publishStart, this._sg02);
         this._diag.sweptProjectileHits++;
         if (profile) publicationNs += nowNs() - publishStart;
+        }
         // A hit callback may tear down the world or recycle the slot. Do not
         // retire a newly bound occupant or spend the old segment on its row.
         if (slot >= 0 && (this.state !== state || projectileStoreOf(proj) !== store
@@ -1702,11 +1708,11 @@ export const physics = {
         if (!continuation) retireContinuingProjectile(proj);
         else if (!continuation.keepAlive) proj.alive = false;
         if (slot < 0 || !proj.alive || !proj.collides) break;
-        if (continuation?.pierce) {
+        if (continuation?.pierce && !struck) {
           const crossed = store.crossings[slot] ??= [];
           crossed.push({ target: bestTarget, id: bestTarget.id, life: bestTarget.occupantGeneration });
         }
-        visited.push(bestTarget);
+        if (!struck) visited.push(bestTarget);
         start.x = proj.pos.x; start.z = proj.pos.z;
         if (proj.vel.x !== vx || proj.vel.z !== vz) {
           // A bank already offset the bolt from the surface. Use the time left
@@ -2024,19 +2030,6 @@ export const physics = {
   },
 
 };
-
-function shouldQuerySwarmBroodProjectile(projectile, state) {
-  const run = state?.run;
-  if (state?.mode !== 'flight' || run?.kind !== 'survival' || run.phase !== 'active'
-    || run.ruleset !== 'swarm' || projectile?.data?.kind === 'missile'
-    || projectile?.type !== 'projectile' || projectile.alive === false) return false;
-  if (state.playerId != null && projectile.ownerId === state.playerId) return true;
-  const owner = state.entities?.get?.(projectile.ownerId);
-  const fortify = owner?.data?.swarmFortify;
-  return owner?.alive !== false && owner?.hull > 0 && owner?.type === 'beacon'
-    && owner.ownerId === state.playerId && fortify?.schemaVersion === 1
-    && fortify.deviceId === 'kinetic_turret' && fortify.operational === true && fortify.offline !== true;
-}
 
 function usesSg02DynamicAuthority() { return true; }
 
@@ -2365,7 +2358,7 @@ export function publishProjectileHit(bus, weapons, proj, target, pos, receipt, s
     to: Object.freeze({ x: pos.x, z: pos.z }),
   });
   const continuation = weapons?.resolveProjectileHit?.(payload);
-  if (continuation?.keepAlive && continuation.pierce && !payload.bounced && target?.pos) {
+  if (continuation?.keepAlive && continuation.pierce && !payload.bounced && target?.pos && target.type !== 'brood') {
     payload.receipt = penetratingReceipt(proj, target, payload, owner);
   }
   if (profile) emitProfiledProjectileHit(bus, payload, profile, receiptStart);
@@ -2427,6 +2420,7 @@ export function projectileHitPayload(proj, targetOrId, pos, receipt) {
     impulse: null,
   };
   if (receipt) payload.receipt = receipt;
+  if (target?.type === 'brood') payload.brood = target; // no entity to look up: the contact carries the mite
   if (pd.weaponId != null) payload.weaponId = pd.weaponId;
   payload.damagePacket = pd.damagePacket
     ? cloneDamagePacketWithHit(pd.damagePacket, pos, approach, normal)

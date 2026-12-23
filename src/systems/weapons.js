@@ -2187,6 +2187,8 @@ export const weapons = {
     const damage = (w.dmg != null ? w.dmg : def.dmg)
       * (e.id === state.playerId ? swarmChainDamageScale(state) : 1)
       * swarmWeaponDamageScale(state, e, w.defId) * drumConeMult;
+    this.helpers?.brood?.strike({ pos: origin, radius: range, dir: { x: Math.cos(dir), z: Math.sin(dir) },
+      halfAngleDeg: def.coneHalfAngleDeg, damage, ownerId: e.id });
     const knockScale = swarmWeaponImpulseScale(state, e, w.defId);
     const packetView = knockScale !== 1
       ? { ...w, impulsePerHit: (w.impulsePerHit ?? def.impulsePerHit) * knockScale } : w;
@@ -2559,7 +2561,8 @@ export const weapons = {
     this._resolvedHits.add(payload);
     const projectile = projectileAtContact(this.state, payload);
     if (payload.bolt && !projectile) return { keepAlive: false, pierce: false };
-    applyProjectilePhysicalContact(this, payload);
+    if (payload.brood && projectile) splashFrom(this, projectile, { center: payload.pos, ownerId: payload.ownerId, baseImpulse: splashImpulseOf(projectile) });
+    else applyProjectilePhysicalContact(this, payload);
     const intercepted = handleOpticProjectileHit(this, payload);
     prepareProjectileContact(this.state, payload);
     let attack;
@@ -2603,10 +2606,17 @@ export const weapons = {
       this._attackLive.delete(projectile.id);
       return;
     }
-    const target = payload.targetId != null && this.helpers && this.helpers.getEntity
+    const target = payload.brood || (payload.targetId != null && this.helpers && this.helpers.getEntity
       ? this.helpers.getEntity(payload.targetId)
-      : (state.entities && state.entities.get && state.entities.get(payload.targetId));
+      : (state.entities && state.entities.get && state.entities.get(payload.targetId)));
     if (target && !targetGenerationMatches(payload, target)) return;
+    // Everybody this round may hop, bank or steer to: hulls and the pack alike.
+    const near = (origin, reach) => {
+      const list = collectAttackCandidates(state, origin, reach, scratch, projectile.ownerId,
+        projectile.data?.attackSource?.team ?? projectile.team, projectile.data?.attackSource?.life ?? null);
+      return projectile.ownerId === state.playerId && this.helpers?.brood
+        ? this.helpers.brood.targetsNear(origin, reach, list) : list;
+    };
     const scratch = this._attackQueryScratch || (this._attackQueryScratch = []);
     const tick = state && Number.isInteger(state.tick) ? state.tick : 0;
     const chain = live.spec && live.spec.propagation && live.spec.propagation.chain;
@@ -2615,9 +2625,7 @@ export const weapons = {
     const steerRange = projectile.data && Number.isFinite(projectile.data.maxDistance)
       ? projectile.data.maxDistance
       : 600;
-    const hostiles = steer
-      ? collectAttackCandidates(state, projectile.pos, steerRange, scratch, projectile.ownerId, projectile.data?.attackSource?.team ?? projectile.team, projectile.data?.attackSource?.life ?? null)
-      : null;
+    const hostiles = steer ? near(projectile.pos, steerRange) : null;
     const result = resolveLiveAttackHit({
       state,
       spec: live.spec,
@@ -2628,9 +2636,7 @@ export const weapons = {
       tick,
       tetherAnchorId: tetherAnchorIdOf(state),
       hostiles,
-      candidates: range > 0
-        ? (origin) => collectAttackCandidates(state, origin, range, scratch, projectile.ownerId, projectile.data?.attackSource?.team ?? projectile.team, projectile.data?.attackSource?.life ?? null)
-        : [],
+      candidates: range > 0 ? (origin) => near(origin, range) : [],
       applyHopDamage: (hop) => applyAttackHopDamage(this, projectile, live.spec, hop),
     });
     if (result.children && result.children.length) {
@@ -2664,8 +2670,7 @@ export const weapons = {
         const point = payload.pos || projectile.pos;
         const reflected = reflectVelocity({ x: incoming.x, z: incoming.z }, normal);
         const hostiles = live.spec && live.spec.trajectory && live.spec.trajectory.afterBounceSteer
-          ? collectAttackCandidates(state, point, steerRange, scratch, projectile.ownerId, projectile.data?.attackSource?.team ?? projectile.team, projectile.data?.attackSource?.life ?? null)
-          : null;
+          ? near(point, steerRange) : null;
         // The bolt is a Rapier-owned dynamic body: a bare vel mirror dies in the post-step
         // readback. Queue the outgoing leg through the same continuation membrane a surface
         // ricochet uses — the entity mirror updates now, the real body turns next step.
@@ -2873,6 +2878,7 @@ export const weapons = {
         const rr = trigR + (ship.radius || 0);
         if (dx * dx + dz * dz <= rr * rr) { triggered = true; break; }
       }
+      triggered ||= d.ownerId === state.playerId && this.helpers?.brood?.targetsNear(mine.pos, trigR).length > 0;
       if (triggered) this._detonateVectorMine(mine, d, state);
     }
   },
@@ -2887,6 +2893,7 @@ export const weapons = {
     const pos = { x: mine.pos.x, z: mine.pos.z };
     const bodies = queryPhysicalBodies(state, pos, radius, this.helpers, this._wellBodies || (this._wellBodies = []));
     const step = Math.min(dt, 1 / 30);
+    this.helpers?.brood?.strike({ pos, radius, dv: -pull * step, edge: 0, ownerId: d.ownerId });
     for (const body of bodies) {
       if (body === mine) continue;
       const dx = pos.x - body.pos.x, dz = pos.z - body.pos.z;
@@ -3010,6 +3017,7 @@ export const weapons = {
     if (!(pull > 0) || !(dt > 0)) return;
     const bodies = queryPhysicalBodies(state, rec.pos, radius, this.helpers, this._wellBodies || (this._wellBodies = []));
     const step = Math.min(dt, 1 / 30);
+    this.helpers?.brood?.strike({ pos: rec.pos, radius, dv: -pull * step, edge: 0, ownerId: rec.ownerId });
     for (const body of bodies) {
       if (body.id === rec.ownerId || body.id === state.playerId) continue;
       const dx = rec.pos.x - body.pos.x, dz = rec.pos.z - body.pos.z;
@@ -3729,62 +3737,55 @@ export function applyProjectilePhysicalContact(host, payload) {
       targetGeneration: occupantGenerationOf(target),
       packet: { ...packet, channels: {}, impulse: null }, origin: { kind: 'weapon', id: data.weaponId } });
   }
+  splashFrom(host, projectile, {
+    center: { x: payload.pos?.x ?? target.pos.x, z: payload.pos?.z ?? target.pos.z },
+    baseImpulse: Number(impulse?.magnitude) || Math.hypot(ix || 0, iz || 0),
+    ownerId: payload.ownerId, excludeId: target.id,
+  });
+}
+
+/**
+ * The one splash: a radial shove and a falling-off packet for every body in reach, and the same blast
+ * for the pack (schedulePhysicalBlast carries it there). Three ways in: a round struck a hull, struck
+ * a mite, or was stopped by a shield pylon wall. Plain slugs have no splash and do nothing here.
+ */
+function splashFrom(host, projectile, { center, baseImpulse, ownerId = null, excludeId }) {
+  const { state, helpers } = host;
+  const data = projectile.data || {};
   const radius = Number(data.splashRadius) || 0;
   if (!(radius > 0)) return;
-  const center = { x: payload.pos?.x ?? target.pos.x, z: payload.pos?.z ?? target.pos.z };
+  const actorId = ownerId ?? projectile.ownerId;
   const damage = Number(data.splashDmg) || (Number(data.damage) || 0) * 0.5;
-  const baseImpulse = Number(impulse?.magnitude) || Math.hypot(ix || 0, iz || 0);
-  schedulePhysicalBlast(state, { center, radius, helpers: host.helpers, excludeId: target.id,
-    payload: { kind: 'weapon_splash', sourceId: payload.ownerId ?? projectile.ownerId, sourceLife: data.attackSource?.life ?? null, sourceTeam: data.attackSource?.team ?? projectile.team, weaponId: data.weaponId, baseImpulse, damage, damageType: data.damageType || 'explosive' },
+  const damageType = data.damageType || 'explosive';
+  schedulePhysicalBlast(state, { center, radius, helpers, excludeId,
+    payload: { kind: 'weapon_splash', sourceId: actorId, sourceLife: data.attackSource?.life ?? null, sourceTeam: data.attackSource?.team ?? projectile.team, weaponId: data.weaponId, baseImpulse, damage, damageType },
     onBody: body => {
       const dx = body.pos.x - center.x, dz = body.pos.z - center.z;
       const dist = Math.hypot(dx, dz);
       const fall = Math.max(0, 1 - Math.max(0, dist - (body.radius || 0)) / radius);
       const nx = dist > 1e-4 ? dx / dist : 0, nz = dist > 1e-4 ? dz / dist : 1;
       deliverPhysicalImpulse(state, body, { x: nx * baseImpulse * fall, z: nz * baseImpulse * fall },
-        { actorId: payload.ownerId ?? projectile.ownerId, weaponId: data.weaponId, tag: 'weapon_splash', appliedTick: state.tick },
+        { actorId, weaponId: data.weaponId, tag: 'weapon_splash', appliedTick: state.tick },
         { scaleEnvironment: false });
-      host.helpers?.routeCombatDamage?.({ attackerId: payload.ownerId ?? projectile.ownerId, targetId: body.id,
+      helpers?.routeCombatDamage?.({ attackerId: actorId, targetId: body.id,
         targetGeneration: occupantGenerationOf(body),
-        packet: scalarHitToDamagePacket({ damage: damage * fall, damageType: data.damageType || 'explosive', pos: center, source: { kind: 'weapon_splash', weaponId: data.weaponId } }),
+        packet: scalarHitToDamagePacket({ damage: damage * fall, damageType, pos: center, source: { kind: 'weapon_splash', weaponId: data.weaponId } }),
         origin: { kind: 'weapon', id: data.weaponId } });
     },
   });
 }
 
-/**
- * A projectile with splash that a shield pylon wall stopped (packet 06). Mirrors the splash half of
- * applyProjectilePhysicalContact, centred just off the wall on the attacker's side; there is no
- * struck target to exclude. Stopped plain slugs have no splash and do nothing here.
- */
+function splashImpulseOf(projectile) {
+  const packet = projectile?.data?.damagePacket || projectile?.data?.packet;
+  return Number(packet?.impulse?.magnitude) || 0;
+}
+
+/** A splash round stopped by a shield pylon wall bursts just off it, on the attacker's side. */
 function detonateInterceptedSplash(host, payload) {
-  const state = host && host.state;
-  if (!state || !payload) return;
-  const projectile = state.entities?.get(payload.projectileId);
-  const data = projectile && projectile.data;
-  const radius = Number(data && data.splashRadius) || 0;
-  if (!(radius > 0)) return;
-  const center = { x: payload.x + (payload.nx || 0) * 0.75, z: payload.z + (payload.nz || 0) * 0.75 };
-  const packet = data.damagePacket || data.packet;
-  const baseImpulse = Number(packet?.impulse?.magnitude) || 0;
-  const damage = Number(data.splashDmg) || (Number(data.damage) || 0) * 0.5;
-  const ownerId = payload.ownerId ?? projectile.ownerId;
-  schedulePhysicalBlast(state, { center, radius, helpers: host.helpers,
-    payload: { kind: 'weapon_splash', sourceId: ownerId, sourceLife: data.attackSource?.life ?? null, sourceTeam: data.attackSource?.team ?? projectile.team, weaponId: data.weaponId, baseImpulse, damage, damageType: data.damageType || 'explosive' },
-    onBody: body => {
-      const dx = body.pos.x - center.x, dz = body.pos.z - center.z;
-      const dist = Math.hypot(dx, dz);
-      const fall = Math.max(0, 1 - Math.max(0, dist - (body.radius || 0)) / radius);
-      const nx = dist > 1e-4 ? dx / dist : 0, nz = dist > 1e-4 ? dz / dist : 1;
-      deliverPhysicalImpulse(state, body, { x: nx * baseImpulse * fall, z: nz * baseImpulse * fall },
-        { actorId: ownerId, weaponId: data.weaponId, tag: 'weapon_splash', appliedTick: state.tick },
-        { scaleEnvironment: false });
-      host.helpers?.routeCombatDamage?.({ attackerId: ownerId, targetId: body.id,
-        targetGeneration: occupantGenerationOf(body),
-        packet: scalarHitToDamagePacket({ damage: damage * fall, damageType: data.damageType || 'explosive', pos: center, source: { kind: 'weapon_splash', weaponId: data.weaponId } }),
-        origin: { kind: 'weapon', id: data.weaponId } });
-    },
-  });
+  const projectile = host?.state?.entities?.get(payload?.projectileId);
+  if (!projectile) return;
+  splashFrom(host, projectile, { ownerId: payload.ownerId, baseImpulse: splashImpulseOf(projectile),
+    center: { x: payload.x + (payload.nx || 0) * 0.75, z: payload.z + (payload.nz || 0) * 0.75 } });
 }
 
 function releaseIdleOpticBook(host, book) {
@@ -4070,6 +4071,11 @@ function applyAttackHopDamage(host, projectile, spec, hop) {
     ? hop.resolved.statuses.map((status) => ({ id: status.id, stacks: status.stacks }))
     : [];
   packet.statuses = statuses;
+  if (hop.target.type === 'brood') {
+    const damage = Object.values(packet.channels).reduce((sum, value) => sum + (Number(value) || 0), 0);
+    helpers.brood.strikeTarget(hop.target.id, { damage, ownerId: projectile.ownerId });
+    return;
+  }
   helpers.routeCombatDamage({
     attackerId: projectile.ownerId,
     targetId: hop.target.id,

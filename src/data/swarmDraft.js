@@ -409,8 +409,8 @@ export const SWARM_CALLIN_CATALOG = Object.freeze([
     price: 64,
     fromWave: 1,
     category: 'Service',
-    slotLabel: 'Call-in charge · one Bomb press · spends one',
-    blurb: 'One Bomb press detonates a room-clearing blast that throws and breaks the pack, never you.',
+    slotLabel: 'Call-in charge · goes off around you · spends one',
+    blurb: 'Call it in and a room-clearing blast throws and breaks the pack, never you.',
   }),
   Object.freeze({
     id: 'orbital_lance',

@@ -11,7 +11,6 @@ import { MASS_SEED_DEF } from './massSeed.js';
 import { GYRE_SNARE } from './gyreSnare.js';
 import { BOMB_DEFS, BOMB_DRIFT } from './bombs.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
-import { swarmCallinById } from './swarmDraft.js';
 import { pluralWord } from '../core/numberFormat.js';
 
 export const finite = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -111,16 +110,6 @@ export function bombWords(act) {
       combos: ['Throw a charge onto a body or rock, then press Bomb again to detonate it into the next thing.'],
       sources: { payload: 'data/impulseCharges.IMPULSE_CHARGES.charge_standard', stock: 'cargo.items.cmdty_impulse_charge',
         selection: 'systems/powerVerbs.bombUsesCharge' },
-    };
-  }
-  if (act.action === 'callin') {
-    const row = swarmCallinById(act.kind);
-    return {
-      name: 'Bomb', verb: act.kind === 'orbital_lance' ? 'Call in strike' : 'Call in smart bomb', role: 'Detonate',
-      glyph: act.id, sentence: row ? row.blurb : 'A swarm call-in charge.',
-      limits: ['A swarm call-in spends one charge from this run. With none left, Bomb falls back to your drift bomb.'],
-      target: 'your aim', range: null, cost: { kind: 'stock', unit: 'call-in' }, cooldownS: 0,
-      combos: [], sources: { payload: 'data/swarmDraft.SWARM_CALLIN_CATALOG', selection: 'systems/powerVerbs.swarmBombSelection' },
     };
   }
   if (act.action === 'drop') {

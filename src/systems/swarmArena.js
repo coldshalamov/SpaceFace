@@ -1028,6 +1028,17 @@ export const swarmArena = {
     // wave's arenaPhase, its authored note, the install simTime and the live toy specs.
     this._unsubs.push(this.bus.on('survivalArena:installed', (p) => this._onLawInstalled(p)));
     this._unsubs.push(this.bus.on('survivalArena:released', () => { this._law = null; }));
+    // Fire, splash, arcs and call-ins walk entities, and the pack are not entities. This is how each
+    // of them reaches the pack too; outside a live Swarm round every call answers "nothing here".
+    if (this.helpers) {
+      this.helpers.brood = {
+        strike: (request) => this._brood.strike(request),
+        targetOnLine: (request) => this._brood.targetOnLine(request),
+        line: (request) => this._brood.damageSegment(request),
+        strikeTarget: (id, request) => this._brood.strikeTarget(id, request),
+        targetsNear: (pos, range, out) => this._brood.targetsNear(pos, range, out),
+      };
+    }
     for (const name of BROOD_EXPLOSION_EVENTS) {
       this._unsubs.push(this.bus.on(name, (p) => this._brood && this._brood.onExplosion(p)));
     }
@@ -1101,6 +1112,10 @@ export const swarmArena = {
 
   commitBroodProjectileHit(candidate, request) {
     return this._brood?.commitProjectileHit?.(candidate, request) || { ok: false, reason: 'brood_unavailable' };
+  },
+
+  creditsBroodHit(ownerId) {
+    return this._brood?.creditsHit?.(ownerId) === true;
   },
 
   damageBroodSegment(request) {

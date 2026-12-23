@@ -117,6 +117,8 @@ export const BUMPER_COOLDOWN_S = 1.5;
 /** SEED-SW-12 — the second sun: how close a body stands to the kill, and how hard it burns. */
 export const SECOND_SUN_RADIUS_WU = 110;
 export const SECOND_SUN_BURN = 12;
+/** On a mite: two deaths beside it burn it through, so the fire has to be fed before it runs the pack. */
+export const SECOND_SUN_MITE_BURN = 3;
 
 /**
  * The Domino radial calculation, shared by both populations.
@@ -472,6 +474,7 @@ export function createSwarmLegendaryDirector(ctx) {
         center,
         radius: VOLATILE_RADIUS_WU,
         helpers,
+        payload: { kind: 'volatile_hull', sourceId: state.playerId, damage: VOLATILE_DAMAGE, baseImpulse: VOLATILE_MAX_DV_WU_S * 10 },
         onBody: (body) => {
           if (!body || body.id === state.playerId) return;
           const route = helpers && helpers.routeCombatDamage;
@@ -533,6 +536,7 @@ export function createSwarmLegendaryDirector(ctx) {
       if (typeof route !== 'function') return null;
       const center = { x: fact.x, z: fact.z };
       if (!Number.isFinite(center.x) || !Number.isFinite(center.z)) return null;
+      this._helpers.brood?.strike({ pos: center, radius: SECOND_SUN_RADIUS_WU, damage: SECOND_SUN_MITE_BURN, ownerId: state.playerId });
       const near = queryPhysicalBodies(state, center, SECOND_SUN_RADIUS_WU, this._helpers, this._scratch, {
         includeAnchored: false,
       });

@@ -66,6 +66,11 @@ import {
 import { PYLON_STATES as POOL, SHIELD_PYLON_DEF as PYLON_DEF } from '../data/shieldPylons.js';
 
 export const HAZARD_TOTEM_OWNER = 'hazard-totems';
+const MITE_MASS = 10;
+const PULL_MITE_DPS = 20;    // caught in the core's teeth, a mite lasts a quarter second
+const DOSE_MITE_SHARE = 0.4; // near the source one pulse kills; at the rim it takes three
+const WAKE_MITE_BURN = 3;    // twice through the flame, or once and lingering
+
 export const HAZARD_DISCHARGE_EVENT = 'hazard:arcDischarge';
 export const HAZARD_MODE_EVENT = 'hazard:totemMode';
 export const HAZARD_HUM_EVENT = 'hazard:totemHum';
@@ -508,6 +513,7 @@ export function createHazardTotemDirector(ctx) {
       // active/strained states the one shield query counts) skips the dose and its voice.
       const bubbleUp = !!(bell.shield && (bell.shield.state === POOL.ACTIVE || bell.shield.state === POOL.STRAINED));
       const hits = [];
+      if (bubbleUp) strikePack({ pos: origin, radius: reach, damage: combo.row.damage });
       if (bubbleUp) for (const candidate of hazardTargetCandidates(state, origin, reach, scratch)) {
         const body = candidate.entity;
         const amount = combo.row.damage * (isHazardBossBody(body) ? source.kind.bossShare : 1);
@@ -564,6 +570,42 @@ export function createHazardTotemDirector(ctx) {
     rec.fire.points.fill(undefined);
     rec.fire.head = rec.fire.count = 0;
     emitFireWake(rec);
+  }
+
+  // ---- the pack ----
+  // Mites are not entities, so the body walks in this file never find them. What the pilot carries
+  // reaches them here; a coil standing alone is the room's, and leaves them be.
+
+  function strikePack(request) {
+    ctx?.helpers?.brood?.strike({ ...request, ownerId: state.playerId });
+  }
+
+  /** The nearest few mites take a bolt each. Returns the drawn segments. */
+  function arcToPack(origin, tune) {
+    const pack = ctx?.helpers?.brood;
+    if (!pack) return [];
+    const away = (mite) => Math.hypot(mite.pos.x - origin.x, mite.pos.z - origin.z);
+    return pack.targetsNear(origin, tune.reachWu)
+      .sort((a, b) => away(a) - away(b)).slice(0, tune.strikes || 1)
+      .map((mite) => {
+        const d = away(mite) || 1;
+        pack.strikeTarget(mite.id, { damage: tune.damage, dv: tune.shoveWuS, ownerId: state.playerId,
+          dir: { x: (mite.pos.x - origin.x) / d, z: (mite.pos.z - origin.z) / d } });
+        return { ax: origin.x, az: origin.z, bx: mite.pos.x, bz: mite.pos.z, hop: 0 };
+      });
+  }
+
+  function burnPackInWake(fire, reach, pointReach) {
+    const pack = ctx?.helpers?.brood;
+    if (!pack) return;
+    for (const mite of pack.targetsNear(fireCenter, reach)) {
+      for (let i = 0; i < fire.count; i++) {
+        const point = fire.points[(fire.head + i) % fire.points.length];
+        if (Math.hypot(mite.pos.x - point.x, mite.pos.z - point.z) > pointReach + mite.radius) continue;
+        pack.strikeTarget(mite.id, { damage: WAKE_MITE_BURN, ownerId: state.playerId });
+        break;
+      }
+    }
   }
 
   function paintFire(rec, candidates, tick, wake) {
@@ -630,6 +672,7 @@ export function createHazardTotemDirector(ctx) {
     fireCenter.x = (minX + maxX) * 0.5;
     fireCenter.z = (minZ + maxZ) * 0.5;
     const reach = Math.hypot(maxX - minX, maxZ - minZ) * 0.5 + tune.reachWu;
+    if (tick % tune.targetCooldownTicks === 0) burnPackInWake(fire, reach, tune.reachWu);
     const candidates = hazardTargetCandidates(state, fireCenter, reach, scratch, liveFireBody);
     let count = 0;
     const reachSq = tune.reachWu * tune.reachWu;
@@ -655,8 +698,10 @@ export function createHazardTotemDirector(ctx) {
     const origin = { x: coil.pos.x, z: coil.pos.z };
     const tick = state.tick | 0;
     const span = tune.reachWu + tune.hopRangeWu * tune.hops;
+    const segments = charged ? arcToPack(origin, tune) : [];
+    const packStrikes = segments.length;
     const candidates = hazardTargetCandidates(state, origin, span, scratch);
-    if (!candidates.length) return false;
+    if (!candidates.length && !packStrikes) return false;
     const lineage = createLineage({
       spec: chainSpec(kind),
       lineageId: `hazard:${coil.id}:${tick}`,
@@ -667,11 +712,10 @@ export function createHazardTotemDirector(ctx) {
       reach: tune.reachWu, strikes: tune.strikes || 1, hops: tune.hops,
       hopRange: tune.hopRangeWu, tick, excludeId: coil.id,
     });
-    if (!walk.hits.length) return false;
+    if (!walk.hits.length && !packStrikes) return false;
     let kernel = null;
     try { kernel = getCombatKernel(ctx); } catch (_) { kernel = null; }
     const attackerId = charged ? state.playerId : coil.id;
-    const segments = [];
     const hits = [];
     let from = origin;
     for (const hit of walk.hits) {
@@ -708,7 +752,7 @@ export function createHazardTotemDirector(ctx) {
     serial += 1;
     emit(HAZARD_DISCHARGE_EVENT, {
       serial, coilId: coil.id, kind: kind.id, charged, atSim: now, tick,
-      origin, segments, hits, strikes: hits.filter((h) => h.hop === 0).length,
+      origin, segments, hits, strikes: packStrikes + hits.filter((h) => h.hop === 0).length,
       suppressed: walk.suppressed.length,
     });
     // No audio:cue here: the audio owner subscribes to hazard:arcDischarge itself for the
@@ -757,6 +801,10 @@ export function createHazardTotemDirector(ctx) {
     const candidates = hazardTargetCandidates(state, core.pos, tune.reachWu, scratch,
       (body) => body.id !== core.id && body.collides !== false && body.physicsBody?.dynamic !== false
         && ['ship', 'drone', 'asteroid', 'wreck', 'prop', 'payload'].includes(body.type));
+    if (charged) {
+      strikePack({ pos: core.pos, radius: tune.reachWu, dv: -tune.acceleration * dt / Math.sqrt(MITE_MASS) });
+      strikePack({ pos: core.pos, radius: tune.damageRadius, damage: PULL_MITE_DPS * dt });
+    }
     let kernel = null;
     for (const { entity: body } of candidates) {
       const dx = core.pos.x - body.pos.x;
@@ -795,6 +843,7 @@ export function createHazardTotemDirector(ctx) {
     const reach = tune.reachWu;
     const reachSq = reach * reach;
     const bodies = hazardTargetCandidates(state, origin, reach, scratch);
+    if (charged) strikePack({ pos: origin, radius: reach, damage: tune.damage * DOSE_MITE_SHARE, edge: tune.edgeShare });
     let kernel = null;
     const hits = [];
     for (let i = 0; i <= bodies.length; i++) {

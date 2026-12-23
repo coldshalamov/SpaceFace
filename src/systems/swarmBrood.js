@@ -394,7 +394,7 @@ export function createBroodEngine(deps = {}) {
   const segmentQueryBounds = { minX: 0, minZ: 0, maxX: 0, maxZ: 0 };
   // A projectile entity is the bounded lifetime identity. Weak membership prevents a reused
   // numeric id from suppressing a later projectile and lets retired projectiles collect.
-  const projectileHitObjects = new WeakSet();
+  const projectileHitObjects = new WeakMap(); // round -> the lives it already struck (a piercing round strikes each once)
   let gridReady = false;
   // Row-270 Domino ledger: every CREDITED death leaves its own actual position here, in kill
   // order. The per-cause killPosX/Z sample is one coordinate per cause and cannot say where a
@@ -1345,11 +1345,17 @@ export function createBroodEngine(deps = {}) {
     // occupy the terrain budget. Custody reads the canonical provenance record —
     // the actively towed line wins ties, otherwise nearest to the tracked signature.
     // More than eight overflow bodies remain a documented bounded admission.
+    // A wreck or a crate the pilot has in hand (or has let go of) hits like a rock does.
     handledRocks.fill(null);
     let handledCount = 0;
-    for (let i = nextRock; i < list.length; i++) {
-      const e = list[i];
-      if (!e || e.type !== 'asteroid' || e.alive === false || e.collides === false
+    const wrecks = indexedTypeScan(state, 'wrecks');
+    const crates = indexedTypeScan(state, 'payloads');
+    const loose = list.length + wrecks.length;
+    for (let i = nextRock; i < loose + crates.length; i++) {
+      const e = i < list.length ? list[i] : i < loose ? wrecks[i - list.length] : crates[i - loose];
+      if (!e || e.alive === false || e.collides === false
+        || (i < list.length ? e.type !== 'asteroid' : i < loose
+          ? e.type !== 'wreck' || e.data?.swarmBossChunk === true : e.type !== 'payload' || !!e.data?.broodRemain)
         || !Number.isFinite(e.pos?.x) || !Number.isFinite(e.pos?.z)
         || !playerOwnsBody(state, e)) continue;
       const active = state.player?.tether?.active && state.player.tether.targetId === e.id;
@@ -2100,10 +2106,10 @@ export function createBroodEngine(deps = {}) {
         const ramSpeed = isPlayer ? BROOD_PLAYER_RAM_SPEED : BROOD_PLOW_MIN_SPEED;
         // The mover itself must be moving at plow/ram speed so mites diving into a parked hull
         // never suicide-farm the player into unearned chains and power-up drops.
-        // The mass gate keeps ambient pebbles from shredding the brood; a remain is a thrown
-        // weapon the kill authored, so speed alone decides whether it lands.
+        // The mass gate keeps ambient pebbles from shredding the brood. What the pilot threw, and
+        // the remains a kill leaves, are weapons: speed alone decides whether they land.
         if (movSpeed2 >= ramSpeed * ramSpeed && relSpeed2 >= ramSpeed * ramSpeed
-          && (isPlayer || movMass[m] >= BROOD_PLOW_MIN_MASS || movRemainId[m] >= 0)) {
+          && (isPlayer || movCredited[m] || movMass[m] >= BROOD_PLOW_MIN_MASS || movRemainId[m] >= 0)) {
           const credited = !!movCredited[m] || creditUntil[i] > simTime;
           kill(i, 'collision', px[i], pz[i], credited);
           // W-BLOOM-LOW burst remains: an acid sac or a glass shard shatters on impact and
@@ -3326,10 +3332,10 @@ export function createBroodEngine(deps = {}) {
         const isPlayer = movIsPlayer[m] === 1;
         const ramSpeed = isPlayer ? BROOD_PLAYER_RAM_SPEED : BROOD_PLOW_MIN_SPEED;
         // Require mover speed itself so a drifting segment brushing a parked hull does not plow-kill.
-        // The mass gate keeps ambient pebbles from shredding the brood; a remain is a thrown
-        // weapon the kill authored, so speed alone decides whether it lands.
+        // The mass gate keeps ambient pebbles from shredding the brood. What the pilot threw, and
+        // the remains a kill leaves, are weapons: speed alone decides whether they land.
         if (movSpeed2 >= ramSpeed * ramSpeed && relSpeed2 >= ramSpeed * ramSpeed
-          && (isPlayer || movMass[m] >= BROOD_PLOW_MIN_MASS || movRemainId[m] >= 0)) {
+          && (isPlayer || movCredited[m] || movMass[m] >= BROOD_PLOW_MIN_MASS || movRemainId[m] >= 0)) {
           killSeg(i, 'collision', segX[i], segZ[i], !!movCredited[m]);
           break;
         }
@@ -3401,12 +3407,12 @@ export function createBroodEngine(deps = {}) {
   // --- explosions (event-driven; the shared blast receipts) --------------------------------
 
   /** Read-only nearest physical Brood target on a projectile's already-swept segment. */
-  function queryProjectileHit({ from, to, radius = 0 } = {}, out = {}) {
+  function queryProjectileHit({ from, to, radius = 0, projectile = null } = {}, out = {}) {
     const state = getState();
     const run = liveSwarmRun(state);
     if (!run || run.phase !== 'active' || run.wave !== liveWave || state.mode !== 'flight'
       || !finitePoint(from) || !finitePoint(to)) return null;
-    return nearestDirectHit(from, to, radius, out);
+    return nearestDirectHit(from, to, radius, out, projectile ? projectileHitObjects.get(projectile) : null);
   }
 
   /** Read-only nearest direct-damageable Brood life for a bounded turret target query. */
@@ -3489,16 +3495,19 @@ export function createBroodEngine(deps = {}) {
     if (!run || run.phase !== 'active' || run.wave !== liveWave || state.mode !== 'flight' || !candidate
       || candidate.wave !== liveWave || !projectile || projectile.type !== 'projectile'
       || projectile.id !== projectileId || state.entities.get(projectileId) !== projectile
-      || projectileHitObjects.has(projectile)) {
+      || projectileHitObjects.get(projectile)?.has(candidateId(candidate))) {
       return { ok: false, reason: 'stale_brood_contact' };
     }
     if (!candidateIsLive(candidate)) return { ok: false, reason: 'stale_brood_life' };
     const amount = Number(damage);
     if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'invalid_damage' };
     const credited = isCreditedDirectSource(ownerId, state);
+    const target = contactTarget(candidate);
     const result = applyDirectHit(candidate, amount, credited);
     if (!result.ok) return result;
-    projectileHitObjects.add(projectile);
+    const struck = projectileHitObjects.get(projectile);
+    if (struck) struck.add(candidateId(candidate));
+    else projectileHitObjects.set(projectile, new Set([candidateId(candidate)]));
     flushKills(state);
     publish();
     const receipt = {
@@ -3508,11 +3517,20 @@ export function createBroodEngine(deps = {}) {
       hullBefore: result.hullBefore, hullAfter: result.hullAfter, killed: result.killed,
     };
     if (bus) bus.emit('swarm:broodProjectileHit', receipt);
-    return { ok: true, ...receipt };
+    return { ok: true, ...receipt, target };
+  }
+
+  /** The struck body as a plain target, read before the hit can free its slot. */
+  function contactTarget({ kind, slot, ...candidate }) {
+    const cell = kind === 'cell';
+    return { id: `brood:${candidateId({ kind, slot, life: candidate.life })}`, type: 'brood', alive: true,
+      pos: cell ? { x: px[slot], z: pz[slot] } : { x: segX[slot], z: segZ[slot] },
+      vel: cell ? { x: vx[slot], z: vz[slot] } : { x: segVX[slot], z: segVZ[slot] },
+      radius: cell ? liveFamilyRadius[family[slot]] : TENDRIL_SEG_RADIUS };
   }
 
   /** Apply a bounded, ordered Tesla-like sweep through the Brood's own life/death ledger. */
-  function damageSegment({ from, to, radius = 0, damage, ownerId, sourceId, maxTargets = DIRECT_HIT_MAX } = {}) {
+  function damageSegment({ from, to, radius = 0, damage, ownerId, sourceId, cause = 'direct', maxTargets = DIRECT_HIT_MAX } = {}) {
     const state = getState();
     const run = liveSwarmRun(state);
     if (!run || run.phase !== 'active' || run.wave !== liveWave || state.mode !== 'flight'
@@ -3520,7 +3538,7 @@ export function createBroodEngine(deps = {}) {
     const amount = Number(damage);
     if (!Number.isFinite(amount) || amount <= 0) return { hits: 0, reason: 'invalid_damage' };
     const limit = Math.max(1, Math.min(DIRECT_HIT_MAX, Math.trunc(Number(maxTargets) || DIRECT_HIT_MAX)));
-    const count = collectSegmentHits(from, to, radius, limit);
+    const count = collectSegmentHits(from, to, radius, limit, cause);
     const credited = isCreditedDirectSource(ownerId, state);
     let hits = 0;
     let killed = 0;
@@ -3532,8 +3550,8 @@ export function createBroodEngine(deps = {}) {
       directHitScratch.t = directHitT[i];
       directHitScratch.x = from.x + (to.x - from.x) * directHitScratch.t;
       directHitScratch.z = from.z + (to.z - from.z) * directHitScratch.t;
-      if (!candidateIsLive(directHitScratch)) continue;
-      const result = applyDirectHit(directHitScratch, amount, credited);
+      if (!candidateIsLive(directHitScratch, cause)) continue;
+      const result = applyDirectHit(directHitScratch, amount, credited, cause);
       if (!result.ok) continue;
       hits++;
       if (result.killed) killed++;
@@ -3551,7 +3569,116 @@ export function createBroodEngine(deps = {}) {
     return { hits, killed };
   }
 
-  function nearestDirectHit(from, to, queryRadius, out) {
+  // --- the one door every other player hit comes through ------------------------------------
+
+  /**
+   * One area or cone hit on the pack: fire, splash, blasts, arcs, call-ins. The pack are not
+   * entities, so anything that walks entities misses them; those sources call this beside their own
+   * walk (`helpers.brood.strike`). Only the pilot's own sources land here (isCreditedDirectSource).
+   *   edge      share of damage and shove left at the rim (1 = the same everywhere)
+   *   dv        shove away from `pos` in wu/s; negative pulls in
+   *   dir + halfAngleDeg   narrow the disc to a cone
+   *   maxHits   only the nearest few
+   *   cause     'explosive' opens a spore cloud, 'collision' cracks a shell, 'direct' does neither
+   */
+  function strike({ pos, radius, damage = 0, dv = 0, edge = 1, cause = 'direct', dir = null,
+    halfAngleDeg = 0, maxHits = Infinity, ownerId } = {}) {
+    const state = getState();
+    if (aliveCount <= 0 && segAliveCount <= 0) return NO_STRIKE;
+    const run = liveSwarmRun(state);
+    if (!run || run.phase !== 'active' || run.wave !== liveWave || state.mode !== 'flight'
+      || !finitePoint(pos) || !(radius > 0) || !isCreditedDirectSource(ownerId, state)) return NO_STRIKE;
+    const x = pos.x, z = pos.z;
+    const strikeHits = [];
+    const consider = (kind, slot, bx, bz, r) => {
+      const dx = bx - x, dz = bz - z;
+      const d = Math.hypot(dx, dz);
+      if (d > radius + r) return;
+      if (dir && d > r) {
+        const off = Math.abs(Math.atan2(dir.x * dz - dir.z * dx, dir.x * dx + dir.z * dz));
+        if (off > halfAngleDeg * Math.PI / 180 + Math.asin(Math.min(1, r / d))) return;
+      }
+      strikeHits.push({ kind, slot, d, nx: d > 1e-4 ? dx / d : 0, nz: d > 1e-4 ? dz / d : 1,
+        share: 1 - (1 - edge) * Math.min(1, Math.max(0, d - r) / radius) });
+    };
+    for (let i = 0; i < CAP; i++) if (alive[i]) consider(0, i, px[i], pz[i], liveFamilyRadius[family[i]]);
+    for (let i = 0; i < TENDRIL_SEG_MAX; i++) if (segAlive[i]) consider(1, i, segX[i], segZ[i], TENDRIL_SEG_RADIUS);
+    if (strikeHits.length > maxHits) {
+      strikeHits.sort((a, b) => a.d - b.d || a.kind - b.kind || a.slot - b.slot);
+      strikeHits.length = maxHits;
+    }
+    let killed = 0;
+    for (const hit of strikeHits) {
+      const { kind, slot } = hit;
+      const push = dv * hit.share;
+      if (push && kind === 0) {
+        vx[slot] += hit.nx * push;
+        vz[slot] += hit.nz * push;
+        creditUntil[slot] = finite(state.simTime) + BROOD_CREDIT_WINDOW_S;
+      } else if (push) {
+        segVX[slot] += hit.nx * push;
+        segVZ[slot] += hit.nz * push;
+      }
+      if (damage > 0 && strikeSlot(kind, slot, damage * hit.share, cause)) killed++;
+    }
+    const hits = strikeHits.length;
+    if (hits > 0) {
+      flushKills(state);
+      publish();
+    }
+    return { hits, killed };
+  }
+
+  function strikeSlot(kind, slot, amount, cause) {
+    directHitScratch.wave = liveWave;
+    directHitScratch.kind = kind === 0 ? 'cell' : 'segment';
+    directHitScratch.slot = slot;
+    directHitScratch.life = kind === 0 ? serial[slot] : liveWave;
+    directHitScratch.x = kind === 0 ? px[slot] : segX[slot];
+    directHitScratch.z = kind === 0 ? pz[slot] : segZ[slot];
+    return applyDirectHit(directHitScratch, amount, true, cause).killed === true;
+  }
+
+  /** The pack near a point as plain targets, for chains and bounces that hop body to body. */
+  function targetsNear(pos, range, out = []) {
+    const state = getState();
+    const run = liveSwarmRun(state);
+    if (!run || run.phase !== 'active' || run.wave !== liveWave || state.mode !== 'flight'
+      || !finitePoint(pos) || !(range > 0)) return out;
+    for (let i = 0; i < CAP; i++) {
+      if (!alive[i] || !directDamageAllowed(i) || Math.hypot(px[i] - pos.x, pz[i] - pos.z) > range) continue;
+      out.push({ ...contactTarget({ kind: 'cell', slot: i, life: serial[i] }), valid: true, score: 0, statuses: [] });
+    }
+    return out;
+  }
+
+  /** The first body on a line, or null. */
+  function targetOnLine(request) {
+    const hit = queryProjectileHit(request, {});
+    return hit ? contactTarget(hit) : null;
+  }
+
+  /** Hit one body named by targetsNear. */
+  function strikeTarget(id, { damage = 0, dv = 0, dir = null, cause = 'direct', ownerId } = {}) {
+    const state = getState();
+    const life = typeof id === 'string' && id.startsWith('brood:cell:') ? Number(id.slice(11)) : NaN;
+    if (!Number.isInteger(life) || !isCreditedDirectSource(ownerId, state)) return false;
+    for (let i = 0; i < CAP; i++) {
+      if (!alive[i] || serial[i] !== life) continue;
+      if (dv && dir) {
+        vx[i] += dir.x * dv;
+        vz[i] += dir.z * dv;
+        creditUntil[i] = finite(state.simTime) + BROOD_CREDIT_WINDOW_S;
+      }
+      if (damage > 0) strikeSlot(0, i, damage, cause);
+      flushKills(state);
+      publish();
+      return true;
+    }
+    return false;
+  }
+
+  function nearestDirectHit(from, to, queryRadius, out, struck = null) {
     let bestT = Infinity, bestKind = 2, bestSlot = -1, bestLife = 0;
     const radius = Math.max(0, finite(queryRadius));
     if (gridReady) {
@@ -3560,7 +3687,8 @@ export function createBroodEngine(deps = {}) {
       for (let gx = bounds.minX; gx <= bounds.maxX; gx++) {
         for (let gz = bounds.minZ; gz <= bounds.maxZ; gz++) {
           for (let i = gridHead[cellKey(gx, gz)]; i !== -1; i = gridNext[i]) {
-            if (gridCellX[i] !== gx || gridCellZ[i] !== gz || !alive[i] || !(hp[i] > 0) || !directDamageAllowed(i)) continue;
+            if (gridCellX[i] !== gx || gridCellZ[i] !== gz || !alive[i] || !(hp[i] > 0) || !directDamageAllowed(i)
+              || struck?.has(`cell:${serial[i]}`)) continue;
             const hitT = segmentCircleT(from, to, px[i], pz[i], directRadiusFor(i) + radius);
             if (hitT == null || !directCandidateBefore(hitT, 0, serial[i], bestT, bestKind, bestLife)) continue;
             bestT = hitT; bestKind = 0; bestSlot = i; bestLife = serial[i];
@@ -3569,14 +3697,14 @@ export function createBroodEngine(deps = {}) {
       }
     } else {
       for (let i = 0; i < CAP; i++) {
-        if (!alive[i] || !(hp[i] > 0) || !directDamageAllowed(i)) continue;
+        if (!alive[i] || !(hp[i] > 0) || !directDamageAllowed(i) || struck?.has(`cell:${serial[i]}`)) continue;
         const hitT = segmentCircleT(from, to, px[i], pz[i], directRadiusFor(i) + radius);
         if (hitT == null || !directCandidateBefore(hitT, 0, serial[i], bestT, bestKind, bestLife)) continue;
         bestT = hitT; bestKind = 0; bestSlot = i; bestLife = serial[i];
       }
     }
     for (let i = 0; i < TENDRIL_SEG_MAX; i++) {
-      if (!segAlive[i] || !(segHp[i] > 0)) continue;
+      if (!segAlive[i] || !(segHp[i] > 0) || struck?.has(`segment:${i}`)) continue;
       const hitT = segmentCircleT(from, to, segX[i], segZ[i], TENDRIL_SEG_RADIUS + radius);
       if (hitT == null || !directCandidateBefore(hitT, 1, i, bestT, bestKind, bestLife)) continue;
       bestT = hitT; bestKind = 1; bestSlot = i; bestLife = liveWave;
@@ -3593,7 +3721,7 @@ export function createBroodEngine(deps = {}) {
     return out;
   }
 
-  function collectSegmentHits(from, to, queryRadius, limit) {
+  function collectSegmentHits(from, to, queryRadius, limit, cause) {
     let count = 0;
     const radius = Math.max(0, finite(queryRadius));
     setSegmentQueryBounds(from, to, radius);
@@ -3603,14 +3731,14 @@ export function createBroodEngine(deps = {}) {
     if (useGrid) for (let gx = bounds.minX; gx <= bounds.maxX; gx++) {
       for (let gz = bounds.minZ; gz <= bounds.maxZ; gz++) {
         for (let slot = gridHead[cellKey(gx, gz)]; slot !== -1; slot = gridNext[slot]) {
-          if (gridCellX[slot] !== gx || gridCellZ[slot] !== gz || !alive[slot] || !(hp[slot] > 0) || !directDamageAllowed(slot)) continue;
+          if (gridCellX[slot] !== gx || gridCellZ[slot] !== gz || !alive[slot] || !(hp[slot] > 0) || !directDamageAllowed(slot, cause)) continue;
           count = insertDirectCandidate(from, to, radius, limit, count, 0, slot, serial[slot]);
         }
       }
     }
     if (!useGrid) {
       for (let slot = 0; slot < CAP; slot++) {
-        if (!alive[slot] || !(hp[slot] > 0) || !directDamageAllowed(slot)) continue;
+        if (!alive[slot] || !(hp[slot] > 0) || !directDamageAllowed(slot, cause)) continue;
         count = insertDirectCandidate(from, to, radius, limit, count, 0, slot, serial[slot]);
       }
     }
@@ -3656,19 +3784,19 @@ export function createBroodEngine(deps = {}) {
     segmentQueryBounds.maxZ = Math.floor((Math.max(from.z, to.z) + reach) / CELL);
   }
 
-  function directDamageAllowed(slot) {
-    return killLawAllows(liveFamilyDef[family[slot]], 'direct') && !markRefuses(slot, 'direct');
+  function directDamageAllowed(slot, cause = 'direct') {
+    return killLawAllows(liveFamilyDef[family[slot]], cause) && !markRefuses(slot, cause);
   }
 
-  function candidateIsLive(candidate) {
+  function candidateIsLive(candidate, cause = 'direct') {
     if (candidate.kind === 'cell') return alive[candidate.slot] === 1 && serial[candidate.slot] === candidate.life
-      && directDamageAllowed(candidate.slot);
+      && directDamageAllowed(candidate.slot, cause);
     return candidate.kind === 'segment' && candidate.wave === liveWave
       && segAlive[candidate.slot] === 1 && candidate.life === liveWave;
   }
 
-  function applyDirectHit(candidate, amount, credited) {
-    if (!candidateIsLive(candidate)) return { ok: false, reason: 'stale_brood_life' };
+  function applyDirectHit(candidate, amount, credited, cause = 'direct') {
+    if (!candidateIsLive(candidate, cause)) return { ok: false, reason: 'stale_brood_life' };
     const cells = candidate.kind === 'cell';
     const slot = candidate.slot;
     const before = cells ? hp[slot] : segHp[slot];
@@ -3684,13 +3812,13 @@ export function createBroodEngine(deps = {}) {
     if (cells) {
       hp[slot] = after;
       if (after <= 0) {
-        kill(slot, 'direct', candidate.x, candidate.z, credited);
+        kill(slot, cause, candidate.x, candidate.z, credited);
         // A swelling cell survives its first strike as an authored fuse, not a zero-health ghost.
         if (alive[slot] && hp[slot] <= 0) hp[slot] = 1;
       }
     } else {
       segHp[slot] = after;
-      if (after <= 0) killSeg(slot, 'direct', candidate.x, candidate.z, credited);
+      if (after <= 0) killSeg(slot, cause, candidate.x, candidate.z, credited);
     }
     const remainsAlive = cells ? alive[slot] === 1 : segAlive[slot] === 1;
     return { ok: true, damage: before - (cells ? hp[slot] : segHp[slot]), hullBefore: before,
@@ -3700,6 +3828,11 @@ export function createBroodEngine(deps = {}) {
   function isCreditedDirectSource(ownerId, state) {
     if (ownerId === state.playerId) return true;
     const owner = state.entities?.get?.(ownerId);
+    // A wingman, a called turret or an escort: a living ship on the pilot's own side.
+    if ((owner?.type === 'ship' || owner?.type === 'drone') && owner.alive !== false) {
+      const team = state.entities.get(state.playerId)?.team;
+      return team != null && owner.team === team;
+    }
     const mark = owner?.data?.swarmFortify;
     const run = liveSwarmRun(state);
     const validBase = !!run && owner?.alive === true && owner.hull > 0 && owner.ownerId === state.playerId
@@ -4572,6 +4705,12 @@ export function createBroodEngine(deps = {}) {
     queryNearestDirectTarget,
     commitProjectileHit,
     damageSegment,
+    strike,
+    strikeTarget,
+    targetsNear,
+    targetOnLine,
+    /** Is a hit from this owner the pilot's to land on the pack? */
+    creditsHit: (ownerId) => isCreditedDirectSource(ownerId, getState()),
     // B4 — the Hive's seams: sacs spend the wave's reserve, sacs drip acid, and a sac's
     // death is answered by the authored grief loop at the corpse (BROOD_CASCADE_EVENTS).
     sacRelease,
@@ -4630,6 +4769,8 @@ export function createBroodEngine(deps = {}) {
     },
   };
 }
+
+const NO_STRIKE = Object.freeze({ hits: 0, killed: 0 });
 
 function finitePoint(point) {
   return !!point && Number.isFinite(point.x) && Number.isFinite(point.z);

@@ -740,7 +740,7 @@ export const swarmElites = {
       source: { kind: 'chain_reactor', chargeId: 'chain_reactor' },
     });
     this._emit('charge:detonated', { pos, radius: SWARM_AFFIX_BLAST_RADIUS, hits: [target.id],
-      shoves: [], trigger: 'chain_reactor', hostId: victim.id });
+      shoves: [], trigger: 'chain_reactor', hostId: victim.id, ownerId: this.state.playerId });
     route.call(this.helpers, { attackerId: this.state.playerId, targetId: target.id, packet,
       origin: { kind: 'chain_reactor', id: victim.id, links } });
   },

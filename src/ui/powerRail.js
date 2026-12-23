@@ -45,7 +45,7 @@ import { injectPowerRailLayouts } from './orrery/power-railLayouts.js';
 // does no work. What the sheet owns (rest-light law, hover/focus/press states): see the header of
 // src/ui/orrery/power-railLayouts.js.
 injectPowerRailLayouts();
-import { armedOrdnanceCounts, resolveBombAction } from '../data/arsenalPresentation.js';
+import { armedOrdnanceCounts } from '../data/arsenalPresentation.js';
 import { staticVerbSentence } from '../data/arsenalWords.js';
 import { collectorRailSlot } from '../data/collectorKnot.js';
 import { collectorFitted, playerFieldRadius, wellDeployRange } from '../core/fields/fieldReadModel.js';
@@ -458,15 +458,7 @@ export function readRailModel(state, nowS) {
   const blastLive = swarm && armedOrdnance;
   // BOMB throws the sticky charge while one is aboard, unless the ordnance cycle chose a drift bomb —
   // the same predicate the input layer uses, so the socket and the press agree.
-  const bombAct = resolveBombAction(s);
-  const baseBombSlot = bombAct.action === 'callin' ? {
-    // A stocked swarm call-in outranks the drift bomb on the press (input.js), so the socket names it.
-    name: `${bombAct.name} ×${bombAct.stock}`, glyph: bombAct.id,
-    stock: bombAct.stock,
-    state: 'ready', cooldownMs: 0, badge: 'CALL-IN', callin: true,
-    why: `Ready · ${bombAct.stock} ${pluralWord(bombAct.stock, 'charge', 'charges')} left this run`,
-    description: FLIGHT_POWER_COPY[4].caption,
-  } : bombUsesCharge(s) ? {
+  const baseBombSlot = bombUsesCharge(s) ? {
     name: `Bomb${charges > 0 ? ` ×${charges}` : ''}`,
     glyph: 'munitions',
     stock: charges,

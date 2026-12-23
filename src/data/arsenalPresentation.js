@@ -23,13 +23,12 @@ import { BOMB_DEFS, bombDef } from './bombs.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
 import { WEAPONS } from './weapons.js';
 import { armedOrdnanceCounts, resolveImpulseChargeCapacity, arsenalTimeS as simNow } from './impulseChargeReadModel.js';
-import { swarmCallinById, swarmCallinCount } from './swarmDraft.js';
 import {
   bombWords, cloakWords, detonationText, finite, gyreWords, lineWords, payloadShortName, pinWords, plural, pullWords,
   rigWords, shoveWords, travelWords, wu,
 } from './arsenalWords.js';
 import {
-  bombUsesCharge, playerImpulseCharges, resolveRigTarget, swarmBombSelection, powersFireOnPress, powerUsesReleasePreview,
+  bombUsesCharge, playerImpulseCharges, resolveRigTarget, powersFireOnPress, powerUsesReleasePreview,
 } from '../systems/powerVerbs.js';
 import { cloakTimeS, fittedCloakModule } from '../systems/cloak.js';
 import { resolveActionCodes, formatBindingCode } from '../data/inputBindingLabels.js';
@@ -380,7 +379,7 @@ export function createArsenalPresentation() {
       b.sentence = `Armed now: press again to set off ${detonationText(counts)}. ${b.sentence}`;
       b.ready = { state: 'armed', reason: `Armed — press again to set off ${detonationText(counts)}`, cooldownMs: b.ready.cooldownMs };
     } else {
-      b.next = bomb.action === 'throw' ? 'throw' : bomb.action === 'callin' ? 'call in' : bomb.action === 'drop' ? 'drop' : '';
+      b.next = bomb.action === 'throw' ? 'throw' : bomb.action === 'drop' ? 'drop' : '';
       b.label = bomb.action === 'empty' ? (bomb.kind === 'dry' ? `Bomb · ${bomb.short} empty` : 'Bomb · none left')
         : `Bomb · ${b.next} ${bomb.short}${stockText}`;
       if (bomb.action !== 'empty') b.sentence = `Next use: ${b.next} ${bomb.name}${stockText}. ${b.sentence}`;

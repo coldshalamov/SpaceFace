@@ -1398,14 +1398,11 @@ export const survivalArena = {
 
   // ---- install --------------------------------------------------------------
 
-  /** SEED-SW-04..07 / S5 — a bought call-in charge queues for the player's Q press. */
+  /** Every bought call-in charge queues for the player's Call-in press. */
   _onCallinRecorded(payload) {
     const record = payload && payload.record;
     if (!record || record.kind !== 'swarm_callin') return;
-    const called = record.callinId === 'turret_drop' || record.callinId === 'drone_wing'
-      || record.callinId === 'shield_dome' || record.callinId === 'decoy';
-    if (!called || !this._callins) return;
-    this._callins.queueCallin(record.callinId);
+    this._callins?.queueCallin(record.callinId);
   },
 
   _onWavePlanned(payload) {

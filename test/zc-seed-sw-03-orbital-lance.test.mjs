@@ -94,10 +94,10 @@ function openBench(h, wave = 2, credits = 500) {
   survivalDraft.currentOffers();
 }
 
-function pressBomb(h) {
-  (h.state.input.actions || (h.state.input.actions = {})).swarmBombThrow = true;
+function pressCallin(h) {
+  (h.state.input.actions || (h.state.input.actions = {})).callIn = true;
   survivalArena.update(1 / 60, h.state);
-  h.state.input.actions.swarmBombThrow = false;
+  h.state.input.actions.callIn = false;
   survivalArena.update(1 / 60, h.state);
 }
 
@@ -120,7 +120,7 @@ test('a bought lance paints, then the column lands after the telegraph, not befo
     physicsBody: BODY({ mass: 24 }), data: { runCohort: 'survival' },
   });
 
-  pressBomb(h);
+  pressCallin(h);
   assert.equal(swarmCallinCount(h.state.run, 'orbital_lance'), 0, 'the charge spends on the press, not on the landing');
   const telegraphs = h.emitted.filter((e) => e.event === 'swarm:callinTelegraph');
   assert.equal(telegraphs.length, 1, 'one painted marker');
@@ -150,7 +150,7 @@ test('a latched target takes the strike instead of the aim point', () => {
   });
   h.state.player.tether = { active: true, targetId: latched.id };
 
-  pressBomb(h);
+  pressCallin(h);
   const telegraphs = h.emitted.filter((e) => e.event === 'swarm:callinTelegraph');
   assert.equal(telegraphs.length, 1);
   assert.equal(telegraphs[0].payload.x, latched.pos.x, 'the paint is on the latched target');
@@ -164,7 +164,7 @@ test('the player hull is never a lance target, even standing in the column', () 
   h.bus.emit('run:draftPickRequested', { offerId: 'callin_orbital_lance' });
   h.state.run.phase = 'active';
   h.state.mode = 'flight';
-  pressBomb(h);
+  pressCallin(h);
   h.state.simTime += LANCE_TELEGRAPH_S + 1 / 60;
   survivalArena.update(1 / 60, h.state);
   const command = consumePhysicsCommand(h.player);

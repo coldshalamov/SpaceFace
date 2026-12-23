@@ -103,10 +103,10 @@ function openBench(h, credits = 500) {
   survivalDraft.currentOffers();
 }
 
-function pressBomb(h) {
-  (h.state.input.actions || (h.state.input.actions = {})).swarmBombThrow = true;
+function pressCallin(h) {
+  (h.state.input.actions || (h.state.input.actions = {})).callIn = true;
   survivalArena.update(1 / 60, h.state);
-  h.state.input.actions.swarmBombThrow = false;
+  h.state.input.actions.callIn = false;
   survivalArena.update(1 / 60, h.state);
 }
 
@@ -142,7 +142,7 @@ test('the lance paints ON the aim line: the diagonal aim lands the column on the
     physicsBody: BODY({ mass: 24 }), data: { runCohort: 'survival' },
   });
 
-  pressBomb(h);
+  pressCallin(h);
   const telegraphs = h.emitted.filter((e) => e.event === 'swarm:callinTelegraph');
   assert.equal(telegraphs.length, 1, 'one painted marker');
   const paint = telegraphs[0].payload;
