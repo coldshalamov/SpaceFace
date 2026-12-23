@@ -39,7 +39,7 @@ public static class SpaceFaceGameJob
     private const uint UseShowWindowAndStdHandles = 0x00000101;
 
     public static int Run(string commandLine, int ownerPid, long claimedAt, string stopPath, string nonce,
-        string jobPath, long commitLimitMiB)
+        string jobPath, long commitLimitMiB, long roomWaitMs)
     {
         IntPtr owner = OpenProcess(SynchronizeAndQuery, false, ownerPid);
         if (owner == IntPtr.Zero) throw LastError("open the lock owner");
@@ -68,12 +68,14 @@ public static class SpaceFaceGameJob
             ulong safeCommit = Math.Min(availableCommit - CommitReserveMiB,
                 ToMiB(memory.PhysicalAvailable, memory.PageSize) - PhysicalReserveMiB);
             requested = Math.Min(requested, 8192UL);
-            // A whole game commits 3.5 to 5 GiB. Started on the scraps the tests left over it dies
-            // halfway and wastes its turn, so wait a while for room. The limits below still decide.
+            // A Swarm fight commits about 4.5 GiB. Started on the scraps the tests left over it dies
+            // halfway and wastes its turn, so wait a while for room; a run of tests waits for its
+            // share the same way instead of failing. The limits below still decide.
+            ulong wanted = Math.Min(commitLimitMiB > 0 ? 1024UL : 4608UL, requested);
             var roomWait = System.Diagnostics.Stopwatch.StartNew();
-            while (commitLimitMiB <= 0 && roomWait.ElapsedMilliseconds < 240000 &&
+            while (roomWait.ElapsedMilliseconds < roomWaitMs &&
                 Math.Min(safeCommit, RemainingBudget(jobPath,
-                    Math.Max(1024UL, ToMiB(memory.PhysicalTotal, memory.PageSize) / 3))) < Math.Min(5120UL, requested))
+                    Math.Max(1024UL, ToMiB(memory.PhysicalTotal, memory.PageSize) / 3))) < wanted)
             {
                 if (WaitForSingleObject(owner, 2000) != WaitTimeout || File.Exists(stopPath)) return 1;
                 memory = ReadHostMemory();

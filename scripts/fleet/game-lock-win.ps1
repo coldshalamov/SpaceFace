@@ -29,7 +29,7 @@ try {
     Add-Type -Path (Join-Path $PSScriptRoot 'game-lock-win.cs')
     $code = [SpaceFaceGameJob]::Run(
         $settings.commandLine, $claim.pid, $claim.at, $settings.stopPath, $claim.nonce, $settings.jobPath,
-        $settings.commitLimitMiB)
+        $settings.commitLimitMiB, [long]$settings.roomWaitMs)
 } catch {
     [Console]::Error.WriteLine('[game-lock] ' + $_.Exception.GetBaseException().Message)
 } finally {

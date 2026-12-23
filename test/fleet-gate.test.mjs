@@ -55,7 +55,8 @@ test('the game lock still protects a live owner after thirty minutes', (t) => {
 function lockFixture(t) {
   const root = tempRoot(t);
   const { scripts, entry } = copyGameLock(root);
-  const env = { ...process.env, SPACEFACE_OWNER_PLAY_WAIT_MAX_MIN: '0', SF_LOCK_MAX_HOLD_MIN: '0' };
+  const env = { ...process.env, SPACEFACE_OWNER_PLAY_WAIT_MAX_MIN: '0', SF_LOCK_MAX_HOLD_MIN: '0',
+    SF_LOCK_ROOM_WAIT_S: '0' };
   delete env.SPACEFACE_GAME_LOCK_OWNER;
   const run = (...args) => spawn(process.execPath, [entry, 'run', '--', ...args], {
     cwd: root, env, stdio: 'ignore', windowsHide: true,
