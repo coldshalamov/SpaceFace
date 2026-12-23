@@ -209,6 +209,12 @@ const CSS = `
 .sf-bag-ghost.is-dropping { transition:transform .18s ease-in, opacity .18s ease-in; opacity:0; }
 html[data-sf-mobile-flight="1"] .sf-bag__card { position:static; width:auto; }
 html[data-sf-mobile-flight="1"] .sf-bag { top:calc(60px + var(--sf-safe-inset-top, 0px)); right:10px; width:min(300px, 86vw); max-height:calc(100% - 190px); }
+/* A short screen (a phone on its side) has no room between the edges and the minimap: while it is open
+   the bag takes the height, so the stacks are what you see. */
+@media (max-height:560px) {
+  html .sf-bag, html[data-sf-mobile-flight="1"] .sf-bag { top:calc(12px + var(--sf-safe-inset-top, 0px));
+    max-height:calc(100% - 24px - var(--sf-safe-inset-top, 0px) - var(--sf-safe-inset-bottom, 0px)); }
+}
  html.sf-reduce-motion .sf-bag__slot, html.sf-reduce-motion .sf-bag-ghost.is-dropping { transition:none; } html.sf-reduce-motion .sf-bag__count.is-tick { animation:none; } 
 
 /* Shared arcade-industrial popup family: top-lit dark-iron plate, 6px precision corners, amber crown,
