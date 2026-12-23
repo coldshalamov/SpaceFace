@@ -7,7 +7,7 @@ import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
 // The Pilot Tree joins the run's entries (2026-11-20): this run so far, read-only.
 // Photo joins too (fh2-converge-photo-mode-way-in): framing a held moment works in a run
 // exactly as it does in Adventure — it advances neither the sim nor its RNG.
-const RUN = ['Resume flight', 'Settings', 'Pilot Tree', 'Help / Controls', 'Records Wall', 'Photo', 'End run'];
+const RUN = ['Resume flight', 'Settings', 'More', 'End run'];
 const BANNED = /^(Save|Load|Mission Log|My Ship|Operations|Physics|Sandbox|Codex|Achievements|Replay|Clips|Main Menu|Quit)/i;
 
 async function pauseView(page, base, run) {
@@ -58,6 +58,10 @@ test('Swarm pause lists exactly the run entries; Adventure pause keeps Save, Loa
     assert.ok(swarm.keys.includes('P'), 'the run sheet names the P photo key');
 
     for (const [label, id] of [['Settings', 'settings'], ['Records Wall', 'statistics']]) {
+      if (id === 'statistics') {
+        await verbs.filter({ hasText: 'More' }).click();
+        assert.deepEqual(await verbs.allTextContents(), ['Back', 'Pilot Tree', 'Help / Controls', 'Records Wall', 'Photo']);
+      }
       const opener = verbs.filter({ hasText: label });
       await opener.click();
       const back = page.locator('[data-screen=' + id + '] .sf-back');

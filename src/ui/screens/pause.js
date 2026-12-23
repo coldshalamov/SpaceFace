@@ -963,7 +963,7 @@ function renderFlightBrief(ctx) {
   const name = [shipDisplayName(ship), !els.held && sector].filter(Boolean).join(' · ');
   if (els.briefKicker.textContent !== name) els.briefKicker.textContent = name;
   const lines = objectiveLines(state);
-  els.strip.update(state, { objective: lines.objective.replace(/^NOW · /, ''), next: lines.next });
+  els.strip.update(state, { objective: lines.objective.replace(/^NOW · /, ''), next: els.held ? '' : lines.next });
   const hit = pauseLastImpactLine(state);
   if (els.briefHit.textContent !== hit) els.briefHit.textContent = hit || '';
   els.briefHit.hidden = !hit;
@@ -1001,7 +1001,8 @@ export const pauseScreen = {
       titleText: coreText('paused'),
     });
     els?.place?.dispose();
-    const place = mountPlace(rootEl, 'release-yard', { drift: false });
+    const inRun = pauseSurvivalRunActive(ctx.state);
+    const place = mountPlace(rootEl, inRun ? 'pit-bay' : 'release-yard', { drift: false });
     const poster = el('img', 'sf-pause-hull');
     poster.alt = '';
     poster.decoding = 'async';
@@ -1037,7 +1038,6 @@ export const pauseScreen = {
     // branch, and the flight bindings the label already names (J, M) come through `keycap`.
     // OVH-04b: inside a run the sheet is the Bench's menu (design/overhaul/04 §6.1): no save, no
     // Adventure screens. Same predicate End run already reads.
-    const inRun = pauseSurvivalRunActive(ctx && ctx.state);
     const resumeDest = pauseResumeDestination(ctx?.state, ctx?.registry?.get?.('ui'));
     const resumeAction = mk(resumeDest.label, () => this._resume(ctx), { primary: true, current: true, hint: 'Esc', keys: 'Escape', disabled: resumeDest.disabled });
     const chart = () => openPauseMapReview(ctx, pauseMapAction(ctx.state) || { focus: 'local' });
@@ -1056,7 +1056,7 @@ export const pauseScreen = {
     }, { icon: 'shipworks', hint: 'F2', keys: 'F2' });
     if (!inRun) mk('Save and load', () => showPage('files'), { icon: 'install' });
     mk(coreText('settings'), () => nav(ctx, 'pushScreen', 'settings'), { icon: 'settings' });
-    if (!inRun) mk('More', () => showPage('more'), { icon: 'info' });
+    mk('More', () => showPage('more'), { icon: 'info' });
     const back = () => showPage('home');
     if (!inRun) {
       page = 'files';
@@ -1077,8 +1077,8 @@ export const pauseScreen = {
         nav(ctx, 'pushScreen', 'saveLoad');
       }
     }, { icon: 'remove', hint: 'F9', keys: 'F9' });
-    page = inRun ? 'home' : 'more';
-    if (!inRun) mk('Back', back, { icon: 'remove' });
+    page = 'more';
+    mk('Back', back, { icon: 'remove' });
     if (!inRun) mk(coreText('missionLog', { key: BINDINGS.missionLog.label }), () => nav(ctx, 'pushScreen', 'missionLog'), { icon: 'missions', keycap: true });
     // The Pilot Tree (T): in Adventure where points are spent; in a Swarm run, this run so far (read-only).
     mk('Pilot Tree', () => nav(ctx, 'pushScreen', 'pilotTree'), { icon: 'spark', hint: BINDINGS.techTree.label, keys: BINDINGS.techTree.key || BINDINGS.techTree.label });
@@ -1124,7 +1124,7 @@ export const pauseScreen = {
     // Photo (fh2-converge-photo-mode-way-in): an ordinary action in the list, so the
     // pad and keyboard reach it exactly like every other verb — the reason it was taken off the
     // sheet in 12-06 was that its overlay had no pad focus; the bar now traps focus itself.
-    page = inRun ? 'home' : 'more';
+    page = 'more';
     mk(PHOTO_LABEL, () => enterPhoto(rootEl, ctx), { icon: 'scan', hint: 'P', keys: 'P' });
     // DEV ONLY — Sandbox testing harness (grant weapon now, spawn enemy now, etc.). Never appears
     // in packaged builds. Same screen as the main-menu Sandbox button.
@@ -1142,7 +1142,7 @@ export const pauseScreen = {
     if (!inRun && this._court) mk('Wreck Court notebook', () => { nav(ctx, 'popScreen'); ctx.registry?.get('ui')?.physicalJobsPrompt?.court(); }, { icon: 'utility' });
     if (labOpen && !inRun) mk('Sandbox', () => nav(ctx, 'pushScreen', 'sandbox'), { icon: 'utility' });
     // Main Menu discards the current session entirely — confirm with the live run context first.
-    this._retireAtMount = pauseSurvivalRunActive(ctx && ctx.state);
+    this._retireAtMount = inRun;
     page = 'home';
     mk(this._retireAtMount ? 'End run' : coreText('mainMenu'), async () => {
       const showToken = pauseShowToken;

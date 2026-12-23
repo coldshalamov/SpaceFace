@@ -50,6 +50,9 @@ ${P} {
 ${P} .sf-pause-hull {
   position:absolute; left:42%; top:27%; width:54%; height:54%; object-fit:contain;
   pointer-events:none; filter:drop-shadow(0 3vh 1.3vh #000c); }
+${P}[data-pause-mode="swarm"] .sf-pause-brief { align-self:end; }
+${P}[data-pause-mode="swarm"] .sf-pause-hull { top:18%; }
+${P}[data-pause-mode="swarm"][data-pause-page="home"] { --pause-row:clamp(52px,10vh,100px); }
 ${P}[data-pause-page="more"] { --pause-word:clamp(16px,2.6vh,26px); --pause-row:clamp(44px,6vh,68px); }
 ${P} > .dp-frame__head { overflow:visible !important; max-height:none !important; }
 ${P} .dp-title { display:block !important; margin:0 !important; padding:0 !important; }
@@ -170,6 +173,8 @@ ${F} [data-role="version"] { margin:0 0 0 auto !important; font:500 clamp(12px,1
   ${P} { --pause-title:34px; --pause-space:1vh; --pause-row:44px; padding:2vh 4vw !important; }
   ${B} { max-height:46vh; }
   ${P} .sf-pause-hull { top:38%; }
+  ${P}[data-pause-mode="swarm"] .sf-pause-hull { top:3%; }
+  ${P}[data-pause-mode="swarm"] .sf-pause-brief { margin-bottom:6vh !important; }
   ${B} .sf-held-ranks:not([hidden]) { grid-template-columns:1fr 1fr; gap:8px 16px !important; }
   ${B} .sf-held-ranks__pip { width:6px !important; }
   html[data-sf-mobile="1"] ${F} { position:absolute !important; right:4vw; bottom:3vh; border:none !important; }
