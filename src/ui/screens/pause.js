@@ -29,7 +29,7 @@ import { latestPlayerImpactFromTrace, pauseImpactCause } from '../../combat/pres
 import { createHeldRanksStrip, heldRanksLine, paintHeldRanksStrip } from '../pilotCards.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { runToastAction } from '../toastAction.js';
-import { swarmResumeFor } from '../../systems/survivalRecords.js';
+import { loadCrucibleMeta, swarmResumeFor } from '../../systems/survivalRecords.js';
 import { strangerLogText } from '../../observability/strangerLog.js';
 import { detectGpu } from '../../core/videoSettingsDefaults.js';
 import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
@@ -134,7 +134,8 @@ function schedulePauseRunReseat(ctx) {
     // Open (or covered by its own sub-screen): onShow owns any re-seat.
     if (mgr && typeof mgr.top === 'function' && mgr.top() === 'pause') return;
     if (mgr && typeof mgr.isOpen === 'function' && mgr.isOpen()) return;
-    if (pauseScreen._retireAtMount === pauseSurvivalRunActive(ctx.state)) return;
+    if (pauseScreen._retireAtMount === pauseSurvivalRunActive(ctx.state)
+      && pauseScreen._resumeRoundAtMount === pauseResumeRound(ctx.state)) return;
     pauseScreen.mount(root, ctx);
   }, 250);
 }
@@ -362,10 +363,22 @@ export function pauseRetireToken(state) {
   return Number.isSafeInteger(token) && token > 0 ? token : null;
 }
 
+export function pauseResumeRound(state) {
+  if (!pauseSurvivalRunActive(state) || state.run.ruleset !== 'swarm') return null;
+  const kept = swarmResumeFor(loadCrucibleMeta());
+  return kept && kept.seed === (state.run.seed >>> 0) ? kept.wave : null;
+}
+
+function saveLine(state, round) {
+  if (state.run.ruleset !== 'swarm' || state.run.kind !== 'survival') return 'This run ends when you leave.';
+  return round == null ? 'Leave now and this run is over. Runs keep from round 2.'
+    : 'Leave now and round ' + round + ' starts again when you come back.';
+}
+
 export function pauseExitSaveFact(state) {
   const run = state && state.run;
   if (run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab')) {
-    return 'Arena runs are never saved.';
+    return saveLine(state, pauseResumeRound(state));
   }
   const slot = state && state.save && state.save.currentSlot;
   const savedWhen = fmtSavedAt(state && state.meta && state.meta.lastSavedAt);
@@ -379,7 +392,7 @@ export function pauseExitSaveFact(state) {
 export function pauseExitConfirmNote(state) {
   const run = state && state.run;
   if (run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab')) {
-    return 'Leaving ends the run; your campaign save is untouched.';
+    return saveLine(state, pauseResumeRound(state));
   }
   const savedWhen = fmtSavedAt(state && state.meta && state.meta.lastSavedAt);
   return savedWhen ? 'Progress since then will be lost.' : 'All progress this session will be lost.';
@@ -391,9 +404,8 @@ export function pauseExitConfirmBody(state) {
 
 /** A run with a cleared round behind it can be closed and picked up again; ending it cannot. */
 export function swarmRetireBody(state) {
-  const kept = swarmResumeFor();
-  return 'Only cleared rounds count.' + (kept && kept.seed === state?.run?.seed
-    ? `\nClose the game instead and this run waits at Round ${kept.wave}.` : '');
+  return pauseResumeRound(state) == null ? 'Only cleared rounds count.'
+    : 'Retire and see your charges. You cannot come back to this run.';
 }
 
 // PRO-19 — the pause footer names the running session's seed beside the build mark so a bug
@@ -1129,6 +1141,11 @@ export const pauseScreen = {
       this.mount(pauseRootEl, ctx);
       setTimeout(() => { if (pauseRootEl.isConnected) this.mount(pauseRootEl, ctx); }, 2100);
     });
+    this._resumeRoundAtMount = pauseResumeRound(ctx.state);
+    if (inRun) brief.appendChild(el('p', 'dp-copy sf-muted', saveLine(ctx.state, this._resumeRoundAtMount)));
+    if (this._resumeRoundAtMount != null) {
+      mk('Leave, keep the run', () => this._toMenu(ctx));
+    }
     mk(this._retireAtMount ? 'End run' : coreText('mainMenu'), async () => {
       const showToken = pauseShowToken;
       const token = pauseRetireToken(ctx && ctx.state);
@@ -1151,7 +1168,7 @@ export const pauseScreen = {
       const ok = await confirm({
         title: 'Return to main menu?',
         body: pauseExitConfirmBody(ctx && ctx.state),
-        note: pauseExitConfirmNote(ctx && ctx.state),
+        note: inRun ? '' : pauseExitConfirmNote(ctx && ctx.state),
         confirmLabel: 'Main Menu', danger: true,
       });
       if (ok && showToken === pauseShowToken && !pauseSurvivalRunActive(ctx && ctx.state)) {
@@ -1320,6 +1337,7 @@ export const pauseScreen = {
       laneSetMode(ctx.state, ctx.bus, 'paused');
     }
     if (pauseRootEl && (this._retireAtMount !== pauseSurvivalRunActive(ctx.state)
+      || this._resumeRoundAtMount !== pauseResumeRound(ctx.state)
       || this._slowOfferAtMount !== (ctx.state.render?.slowOffer || null)
       || this._rescue !== !!ctx.state.mercyServicePublic?.bodies?.length
       || this._court !== !!ctx.state.wreckCourtPublic?.bodies?.length
