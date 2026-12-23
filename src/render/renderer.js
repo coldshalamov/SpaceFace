@@ -26757,11 +26757,13 @@ export const render = {
           // releases control. Hold the frame and rebuild the plan from the roster
           // (only the changed owners re-walk) plus a fresh receipt; the next frame
           // validates that, and missing programs take the ordinary hold-and-compile
-          // path above. Only a picture still changing after two rebuilds is a Retry.
+          // path above. A busy round on a busy machine lands ships late, several in a row,
+          // so only a picture still changing after eight rebuilds is a Retry.
           const opening = getLoadSession(this).opening;
-          if ((opening.staleRecaptures || 0) >= 2 && !opening.staleRecapture) {
+          if ((opening.staleRecaptures || 0) >= 8 && !opening.staleRecapture) {
             requirement?.invalidateReceipts();
-            requirement?.fail('submission', new Error('Opening attachment kept changing before first submit'));
+            requirement?.fail('submission', Object.assign(
+              new Error('Opening attachment kept changing before first submit'), { code: 'OPENING_KEPT_CHANGING' }));
             return false;
           }
           if (!opening.staleRecapture && typeof this.state.render.captureOpeningSubmissionPlanSteps === 'function') {
