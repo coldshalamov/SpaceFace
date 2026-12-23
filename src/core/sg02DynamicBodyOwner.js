@@ -1277,7 +1277,8 @@ export class Sg02DynamicBodyOwner {
         rec._ownedControlReceiptTick = -1;
         rec.maxSpeed = Infinity;
         rec._tumbling = false;
-        const hook = activeCarry && carry.pierce > 0 ? this.RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : 0;
+        const hook = (activeCarry && carry.pierce > 0) || (entity?._haulScrap && this._simTick <= entity._haulScrap.until)
+          ? this.RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : 0;
         if (rec._carryHook !== hook) {
           for (const collider of rec.colliders) collider.setActiveHooks(hook);
           rec._carryHook = hook;
@@ -1450,10 +1451,21 @@ export class Sg02DynamicBodyOwner {
     }
   }
 
+  // The haul goes through what is left of a ship it broke (noteHaulScrap in combat/haulState.js), and
+  // is solid to it again once the time is up and they have parted: never while one is inside the other.
+  _passesScrap(body, piece) {
+    const scrap = piece._haulScrap;
+    if (!scrap || scrap.coreId !== body.id || scrap.coreGen !== (body.occupantGeneration ?? null)
+      || scrap.life !== (piece.occupantGeneration ?? null) || this._simTick == null || this._simTick > scrap.until) return false;
+    if (this._simTick === scrap.until) scrap.until++;
+    return true;
+  }
+
   _filterThrownContact(handleA, handleB) {
     const a = this._colliderOwners.get(handleA)?.rec;
     const b = this._colliderOwners.get(handleB)?.rec;
     if (!a || !b || a === b) return this.RAPIER.SolverFlags.COMPUTE_IMPULSE;
+    if (this._passesScrap(a.entity, b.entity) || this._passesScrap(b.entity, a.entity)) return null;
     for (let side = 0; side < 2; side++) {
       const thrown = side ? b : a, target = side ? a : b;
       const carry = thrown.entity?.carry;

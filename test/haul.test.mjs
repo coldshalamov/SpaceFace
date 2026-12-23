@@ -6,6 +6,7 @@ import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inpu
 import { input } from '../src/systems/input.js';
 import { actions } from '../src/systems/actions.js';
 import { physics } from '../src/core/physics.js';
+import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
@@ -190,26 +191,55 @@ test('a live Wasp on the Rope goes through three, and the halves it meets late t
     core: enemy('wasp_swarmer', 170, -70, { x: 0, z: 120 }),
     wasps: [0, 32, 64].map(z => enemy('wasp_swarmer', 170, z)),
   }));
-  const wrecks = new Map(), trace = new Map();
+  // The haul flies through the loose half without a contact, so look for the two in the same place.
+  const inside = [];
+  let last = 0;
   swing(h, () => h.wasps.every(w => !w.alive), { each: () => {
-    trace.set(h.state.tick, speed(h.core));
-    for (const e of h.state.entities.values()) if (e.type === 'wreck') wrecks.set(e.id, e);
+    const now = speed(h.core), broke = h.settled[0]?.tick;
+    const half = h.settled[0]?.pieceIds.map(h.body).find(piece => piece?.alive && !piece._haul);
+    if (half && h.state.tick > broke + HAUL.hitNoteTicks && !h.hits.some(hit => hit.tick >= h.state.tick - 1)
+      && Math.hypot(half.pos.x - h.core.pos.x, half.pos.z - h.core.pos.z) < 0.9 * (half.radius + h.core.radius)) {
+      inside.push({ after: h.state.tick - broke, from: last, to: now });
+    }
+    last = now;
   } });
-  // The heavy half of the first ship drifts ahead, so the haul reaches it well after the break.
-  const broke = h.kills.find(k => k.id === h.wasps[0].id).tick;
-  const late = h.hits.find(hit => hit.tick > broke + HAUL.hitNoteTicks && hit.tick <= broke + HAUL.scrapTicks
-    && (wrecks.has(hit.a) || wrecks.has(hit.b)) && (hit.a === h.core.id || hit.b === h.core.id));
-  assert.ok(late, 'it met a half after the note of the break had gone');
-  const [before, after] = [trace.get(late.tick - 1), trace.get(late.tick + 1)];
-  t.diagnostic(`${late.tick - broke} ticks after the break: ${before.toFixed(1)} WU/s in, ${after.toFixed(1)} two steps on`);
-  assert.ok(after > 0.97 * before, `${before} in, ${after} out`);
+  assert.ok(inside.length > 0, 'it met a half after the note of the break had gone');
+  t.diagnostic(`inside a half ${inside[0].after} to ${inside.at(-1).after} ticks after the break, at ${inside[0].from.toFixed(1)} WU/s and ${inside.at(-1).to.toFixed(1)}`);
+  for (const { from, to } of inside) assert.ok(to > 0.97 * from, `${from} in, ${to} out`);
+});
+
+test('whatever is on the Rope and wherever it is swung, one pass takes all three ships along', async t => {
+  for (const kind of ['crate', 'wasp']) for (const hall of [true, false]) for (const plated of [false, true]) {
+    const h = await boot(t, ({ enemy, crate }) => ({
+      core: kind === 'crate' ? crate(170, -70, { x: 0, z: 120 }) : enemy('wasp_swarmer', 170, -70, { x: 0, z: 120 }),
+      wasps: wasps(enemy, [0, 32, 64]) }), { hall });
+    if (plated) h.wasps.forEach(consumeBreakup);
+    swing(h, () => h.state.haul.ships.length === 3);
+    assert.deepEqual(h.grew.map(p => p.victimId), h.wasps.map(w => w.id), `${kind}, floor ${hall}, plated ${plated}`);
+    assert.ok(speed(h.core) > HAUL.breakSpeed);
+  }
+});
+
+test('the scrap of a ship you broke is solid to the haul again once it has got clear', async t => {
+  for (const [wait, solid] of [[4, false], [HAUL.scrapTicks + 15, true]]) {
+    const h = await boot(t, ({ enemy, crate }) => ({ core: crate(170, -70, { x: 0, z: 120 }), wasps: wasps(enemy, [0]) }), { hall: false });
+    swing(h, () => h.state.haul.ships.length === 1);
+    h.run(wait);
+    const half = h.settled[0].pieceIds.map(h.body).find(piece => piece.alive && !piece._haul);
+    // Knock it straight back at the crate.
+    const x = h.core.pos.x - half.pos.x, z = h.core.pos.z - half.pos.z, d = Math.hypot(x, z);
+    queuePhysicsImpulse(half, { x: (h.core.vel.x + 150 * x / d - half.vel.x) * half.mass, y: 0, z: (h.core.vel.z + 150 * z / d - half.vel.z) * half.mass });
+    let nearest = Infinity;
+    h.run(40, () => { nearest = Math.min(nearest, Math.hypot(h.core.pos.x - half.pos.x, h.core.pos.z - half.pos.z)); });
+    t.diagnostic(`knocked back ${wait} ticks later: came within ${nearest.toFixed(1)} WU, ${h.met(h.core, half) ? 'and hit' : 'no contact'}`);
+    assert.ok(nearest < h.core.radius + 2 * half.radius);
+    assert.equal(!!h.met(h.core, half), solid);
+  }
 });
 
 test('ships that had already lost a plate leave one wreck after the kill, and that does not stop the haul either', async t => {
-  // Flown with a crate. A live Wasp here stalls on the first ship's charge cell, which has no floor to
-  // fall to, and the cell knocks the second ship out of the line.
-  const h = await boot(t, ({ enemy, crate }) => ({
-    core: crate(170, -70, { x: 0, z: 120 }),
+  const h = await boot(t, ({ enemy }) => ({
+    core: enemy('wasp_swarmer', 170, -70, { x: 0, z: 120 }),
     wasps: [0, 32, 64].map(z => enemy('wasp_swarmer', 170, z)),
   }), { hall: false });
   h.wasps.forEach(consumeBreakup); // what tearing a plate off does: the hull cannot split again
@@ -434,8 +464,8 @@ test('F on the very tick a ship breaks takes that ship along', async t => {
   assert.deepEqual(h.dropped.map(p => p.count), [1]);
   const wreck = h.body(h.grew[0].memberId);
   assert.ok(wreck.physicsBody && wreck.collides && !wreck._haul, 'and its wreck is a loose body again');
-  h.step();
-  assert.ok(h.native(wreck) || h.met(h.core, wreck), 'solid on the next step: still there, or the crate just hit it');
+  h.run(10);
+  assert.ok(wreck.alive && h.native(wreck), 'and the crate that flies on through it does not smash it');
 });
 
 test('a ship shot dead beside a haul that lies still sticks once it has lain there 20 ticks', async t => {

@@ -24,7 +24,6 @@ function memoryOf(state) {
       before: { tick: -1, count: 0, rows: [] },
       asked: { count: 0, rows: [] },
       notes: new Map(),
-      scrap: { count: 0, rows: [] },
     });
   }
   return memory;
@@ -90,13 +89,6 @@ export function rememberHaulVelocity(state) {
     for (const [victimId, note] of notes) {
       if (state.tick - note.tick > HAUL.hitNoteTicks) notes.delete(victimId);
     }
-  }
-  const { scrap } = memory;
-  for (let i = scrap.count - 1; i >= 0; i--) {
-    const row = scrap.rows[i];
-    if (state.tick - row.tick <= HAUL.scrapTicks) continue;
-    scrap.rows[i] = scrap.rows[--scrap.count];
-    scrap.rows[scrap.count] = row;
   }
 }
 
@@ -206,17 +198,15 @@ export function readHaulHit(state, victimId, victimGen) {
     ? note : null;
 }
 
-/** Record `piece` as something left behind by a ship that `core` has just broken. Safe to repeat. */
+/**
+ * Mark `piece` as something left behind by a ship that `core` has just broken. A broken ship leaves
+ * its halves and its charge cell right in front of the body that broke it. The physics owner lets
+ * that one body pass through a marked piece (`_passesScrap`); everything else still meets it.
+ */
 export function noteHaulScrap(state, core, piece) {
-  if (isHaulScrap(state, core, piece)) return;
-  const { scrap } = memoryOf(state);
-  const row = scrap.rows[scrap.count] || (scrap.rows[scrap.count] = {});
-  scrap.count++;
-  row.id = piece.id;
-  row.generation = generationOf(piece);
-  row.coreId = core.id;
-  row.coreGen = generationOf(core);
-  row.tick = state.tick;
+  piece._haulScrap = {
+    life: generationOf(piece), coreId: core.id, coreGen: generationOf(core), until: state.tick + HAUL.scrapTicks,
+  };
 }
 
 /**
@@ -226,18 +216,6 @@ export function noteHaulScrap(state, core, piece) {
 export function noteHaulLeavings(state, facts, piece) {
   const core = facts && facts.coreId != null && piece ? state.entities.get(facts.coreId) : null;
   if (core && generationOf(core) === facts.coreGen) noteHaulScrap(state, core, piece);
-}
-
-/** True when `piece` came out of a ship `core` broke in the last HAUL.scrapTicks. */
-export function isHaulScrap(state, core, piece) {
-  const scrap = MEMORY.get(state)?.scrap;
-  if (!scrap) return false;
-  for (let i = 0; i < scrap.count; i++) {
-    const row = scrap.rows[i];
-    if (row.id === piece.id && row.generation === generationOf(piece)
-      && row.coreId === core.id && row.coreGen === generationOf(core)) return state.tick - row.tick <= HAUL.scrapTicks;
-  }
-  return false;
 }
 
 /**

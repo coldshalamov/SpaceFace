@@ -160,7 +160,6 @@ export const haul = {
   /** The Rope moved to another body, usually the wreck of the ship it held. */
   _onRebound(p) {
     const { haul: now, entities, playerId } = this.state;
-    if (p && this._rebound && p.previousTargetId === this._rebound.to) { this._rebound.to = p.targetId; return; }
     if (!p || p.ownerId !== playerId || now.coreId == null || p.previousTargetId !== now.coreId) return;
     const old = entities.get(now.coreId);
     // The remainder was weighed from a core that carried the whole haul's weight.

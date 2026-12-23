@@ -54,7 +54,7 @@ import {
   isPloughing, trackPloughReleases, ploughKill, spendPloughCarry, PLOUGH_MIN_SPEED,
 } from '../combat/ploughFlight.js';
 import {
-  askHaulVelocity, haulVelocityBefore, isHaulScrap, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
+  askHaulVelocity, haulVelocityBefore, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
 } from '../combat/haulState.js';
 import { HAUL, haulBreaks, haulStrength } from '../data/haul.js';
 import { relayBurn } from '../combat/statuses.js';
@@ -1363,7 +1363,6 @@ export const collisionConsequences = {
     // the damage speed dies.
     const line = state.player && state.player.tether;
     if (isSwarmRun(state)) {
-      this._haulThroughScrap(target, other, tick);
       const haul = this._haulBreak(target, other, payload, tick, closing, player, bossTarget);
       if (haul) {
         out.haul = haul;
@@ -1479,19 +1478,6 @@ export const collisionConsequences = {
     this._carryHaul(other, before, HAUL.carrySpeed, tick);
     if (!haul.held) spendPloughCarry(state, other);
     return haul;
-  },
-
-  /**
-   * A broken ship leaves its halves and its charge cell right in front of the body that broke it, and
-   * they would take back all the speed the break just gave. So the haul goes through what came out of
-   * a ship it broke at the speed it already had, and gains none. Any other wreckage still stops it.
-   */
-  _haulThroughScrap(target, other, tick) {
-    const state = this.state;
-    if (!isHaulScrap(state, other, target) || !target.physicsBody || target.physicsBody.dynamic === false
-      || !readHaul(state, other)) return;
-    const before = haulVelocityBefore(state, other, tick);
-    if (before) this._carryHaul(other, before, 1, tick);
   },
 
   /** The haul leaves this step with `share` of the velocity it went in with: one impulse, once. */
