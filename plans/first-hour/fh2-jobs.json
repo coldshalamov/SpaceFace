@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"game-frozen-wreck","scope":"foundation","direction":"A frozen picture holds everything in it still, wrecks too.","parts":["FX-FROZEN-WRECK-KEEPS-ITS-TURN"]},
     {"id":"hit-receipts-clear-the-call","scope":"foundation","direction":"A receipt and the announcer never share a place in a Swarm fight, and the test that guards it reads the layout the game uses.","parts":["PLAY-RECEIPTS-CLEAR-THE-CALL"]},
     {"id":"freshness-repairs","scope":"foundation","direction":"Generated-file freshness repairs found by scripts/fresh.mjs","parts":["STRUCT-SAVE-SHAPE-MIGRATION"]},
     {"id":"haul-costs-nothing","scope":"foundation","direction":"The bigger the haul, the better the moment, so a big haul must not slow the game.","parts":["DRAW-COLD-WRECKS-TOGETHER"]},
@@ -96827,6 +96828,43 @@
         "Found 23 December 2026 while fixing PLAY-HAUL-WORDS."
       ],
       "outcome": "In a Swarm fight the small receipts at the side (\"You rammed the Wasp\") never print over the big call in the middle."
+    },
+    {
+      "id": "FX-FROZEN-WRECK-KEEPS-ITS-TURN",
+      "board": "art",
+      "title": "A shot-down ship keeps the way it is turned while the world is frozen",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 40,
+      "seat": "astra-high",
+      "budgetMin": 30,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/renderer.js",
+        "src/render/shipMicroMotion.js",
+        "test/haul-slam-seen.test.mjs"
+      ],
+      "tests": [
+        "test/haul-slam-seen.test.mjs",
+        "test/ship-locomotion-presentation.test.mjs",
+        "test/lamp-bus.test.mjs",
+        "test/night-l06.test.mjs"
+      ],
+      "player": "When the world holds still for a hit or a photo, a wreck that was spinning holds still too, instead of snapping to another heading and back.",
+      "design": "Found by reading, not seen: reproduce it first. A whole wreck is drawn with a spin on top of the heading the simulation gives it (spiralY in updateDeathSpiral, src/render/shipMicroMotion.js). The renderer writes the plain heading again on every picture in which the wreck moves or its hull has authored motion, also when the world clock stands still (_applyPresentationPose, src/render/renderer.js). The spin is only put back when presFrameDt is above 0, and at presFrameDt === 0 only for a broken piece (the branch after updateWreckMotion). So a whole wreck loses its spin for the length of a freeze.\n1. In that zero-time branch call updateDeathSpiral with 0 for every wreck whose data.parentType is ship.\n2. In updateDeathSpiral, when no time has passed, put the last drawn turn back on the root and return: rec.spiralY over rec.poseYaw through keepSpiralYaw and turnRoot. Advance nothing and send nothing.\nMust not change: broken pieces, which already do this, and every picture in which time passes.",
+      "check": "node scripts/test-kit/own-tree.mjs --own=src/render/renderer.js,src/render/shipMicroMotion.js,test/haul-slam-seen.test.mjs -- node --test test/haul-slam-seen.test.mjs test/ship-locomotion-presentation.test.mjs\nA whole wreck in mid spin gets its pose written again with no time passed for 10 pictures: it turns less than 0.01 degrees in each, and spins on from there.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-FROZEN-WRECK-KEEPS-ITS-TURN"
+      ],
+      "leadNotes": [],
+      "outcome": "When the world holds still for a hit or a photo, a wreck that was spinning holds still too, instead of snapping to another heading and back."
     }
   ]
 }
