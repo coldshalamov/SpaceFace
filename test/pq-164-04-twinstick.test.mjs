@@ -117,9 +117,15 @@ test('PQ-164.04 drive scheme keeps the wheel map unchanged', () => {
     state.settings.controls.gamepad.scheme = 'drive';
     const host = bootInput(state);
     pad.axes[0] = 1;  // full right on the left stick = yaw, not strafe
-    pad.axes[1] = -1; // stick up = forward throttle
+    pad.axes[1] = 0;
     host.update(1 / 60, state);
     assert.equal(state.input.turnIntent, 1);
+    assert.equal(state.input.moveZ, 0);
+    assert.equal(state.input.moveX, 0);
+    pad.axes[0] = 0;
+    pad.axes[1] = -1; // stick up = forward throttle
+    host.update(1 / 60, state);
+    assert.equal(state.input.turnIntent, 0);
     assert.equal(state.input.moveZ, 1);
     assert.equal(state.input.moveX, 0);
   } finally { restore(); }
@@ -159,7 +165,9 @@ test('PQ-164.04 pad connect points a legacy drive profile at twin-stick exactly 
     gp.tick(1 / 60, live, null);
     assert.equal(gp.isConnected(), true, 'the test must actually reacquire the controller');
     assert.ok(events.some((e) => e.name === 'gamepad:connected'));
-    assert.equal(events.filter((e) => e.name === 'toast').length, 0, 'no second suggestion');
+    // A reconnect earns the plain 'Controller connected.' toast, never a second twin-stick suggestion.
+    assert.equal(events.filter((e) => e.name === 'toast' && /twin-stick/i.test(e.payload.text)).length, 0, 'no second suggestion');
+    assert.equal(events.filter((e) => e.name === 'toast' && e.payload.text === 'Controller connected.').length, 1, 'the reconnect toast still fires once');
 
     // A twin-stick profile is never suggested — it already flies the default — and neither is
     // a still-unset one (the pad layer already treats unset as twin-stick).
