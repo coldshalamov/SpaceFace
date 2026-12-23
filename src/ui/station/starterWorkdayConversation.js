@@ -196,7 +196,7 @@ export function kesslerStarterWorkReply(state, stationId, choiceId) {
     // Every hull's first paid shift opens the 47-A book (heliosCampaignStage), not only the Hitch's
     // iron ticket, so the Mule's and Wasp's local-work answer points at it too.
     return original.text && heliosCampaignStage(state, stationId)
-      ? { ...original, text: `${original.text} Ask me about the sample.` }
+      ? { ...original, text: `${original.text} Ask me about 47-A.` }
       : original;
   }
   const next = original.missionOffer
@@ -211,9 +211,9 @@ export function kesslerStarterWorkReply(state, stationId, choiceId) {
     const work = receiptWorkLabel(receipt);
     const pay = receipt.outcome === 'completed'
       ? `${work}: ${receipt.rewardCr} cr paid.`
-      : `${work} is ${receipt.outcome}. No ticket pay.`;
+      : `${work} · ${receipt.outcome}. No pay.`;
     const campaign = heliosCampaignStage(state, stationId)
-      ? ' Ask me about the sample.' : '';
+      ? ' Ask me about 47-A.' : '';
     return { text: `${handback}${pay} ${next}${campaign}`, firstShiftReceipt: receipt.id,
       ...(original.missionOffer ? { missionOffer: original.missionOffer } : {}) };
   }
@@ -222,16 +222,16 @@ export function kesslerStarterWorkReply(state, stationId, choiceId) {
   const held = state.player?.cargo?.items?.[IRON] || 0;
   const pay = receipt.outcome === 'completed'
     ? `${receipt.rewardCr} cr paid for the cut. You keep the iron.`
-    : `Cutting ticket is ${receipt.outcome}. No ticket pay.`;
+    : `Iron run · ${receipt.outcome}. No pay.`;
   const stock = slip
     ? `${slip.freeIron} ${slip.freeIron === 1 ? 'unit' : 'units'} of free iron. Sell at Market or keep it.`
     : held > 0 ? 'The iron aboard’s spoken for.'
       : 'No iron is aboard.';
   const sold = sale
-    ? `Last sale here. ${sale.qty} units for ${sale.total} cr.`
-    : 'No later Helios iron sale in my book.';
+    ? `Last sale here. ${sale.qty} ${sale.qty === 1 ? 'unit' : 'units'} for ${sale.total} cr.`
+    : 'No later Helios iron sale.';
   const campaign = heliosCampaignStage(state, stationId)
-    ? ' Ask me about the sample.' : '';
+    ? ' Ask me about 47-A.' : '';
   return { text: `${pay} ${stock} ${sold} ${next}${campaign}`, firstShiftReceipt: receipt.id,
     ...(original.missionOffer ? { missionOffer: original.missionOffer } : {}),
     ...(slip ? { firstShiftMarket: slip } : {}) };

@@ -219,7 +219,7 @@ test('an expired non-mining first shift is read as unpaid and offers step 1 agai
     assert.equal(receipt.sourceOfferId, `starter-${job.id}-1`);
     assert.equal(paidFirstShift(h.state), false);
     const reply = kesslerStarterWorkReply(h.state, STATION, CHOICE);
-    assert.ok(reply.text.includes(`${step1.title} is expired. No ticket pay`));
+    assert.ok(reply.text.includes(`${step1.title} · expired. No pay`));
     assert.equal(reply.missionOffer?.params?.starterStep, 1);
     assert.doesNotMatch(reply.text, MINING_WORDS);
     assert.equal(reply.firstShiftMarket, undefined);

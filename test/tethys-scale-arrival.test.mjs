@@ -95,7 +95,7 @@ test('the recorded alloy handoff puts the real delivered crate on Scale 4 and Mi
     assert.equal(p.variance, true); assert.equal(p.trueRead, 20); assert.equal(p.plateRead, 18.8);
     assert.ok(Number.isSafeInteger(p.count) && p.count > 0);
     assert.ok(completed(s).includes('scale_4'), 'the delivered crate is the weighed one the campaign named');
-    assert.ok(popups.some(e => e.sender === 'KESSLER DESK' && /Variance filed/.test(e.text)),
+    assert.ok(popups.some(e => e.sender === 'KESSLER DESK' && /plate says 18\.8 t.+stamp says 20\.0 t/.test(e.text)),
       'the scale handoff still lands on the real payload');
     // Custody is honest: the crate cannot be collected back into the hold.
     const before = s.player.cargo.items.cmdty_alloys || 0;
