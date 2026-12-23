@@ -643,6 +643,7 @@ export const haul = {
     this._weigh(state, flying, core);
     this._follow(state, flying, core);
     const speed = Math.hypot(flying.last.vx, flying.last.vz);
+    flying.launchSpeed = speed;
     this._throw(state, core, speed);
     this.bus.emit('haul:launched', {
       count: flying.ships.length, coreId: flying.coreId, coreGeneration: flying.coreGen, speed,
@@ -738,7 +739,7 @@ export const haul = {
 
   /** The Rope has caught the haul in the air: it is on the Rope again, all of it. */
   _catch(state, core) {
-    const { launchTick, broke, last, ...carried } = state.haulFlying;
+    const { launchTick, launchSpeed, broke, last, ...carried } = state.haulFlying;
     state.haulFlying = null;
     Object.assign(state.haul, carried);
     this._weigh(state, state.haul, core);

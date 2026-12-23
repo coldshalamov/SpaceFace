@@ -41,9 +41,12 @@ async function yard(t) {
 test('three ships let go gently beside the hook are all taken, and the crate they hung on stays out', { timeout: 200_000 }, async t => {
   const { h, site, told, drop, taken } = await yard(t);
   const core = drop(3, 60);
+  assert.ok(h.heard.alert.some(p => p.key === 'yard-hook' && p.text === 'Release Rope for 12 Scrap Metal'));
+  assert.equal(h.heard.alert.filter(p => p.key === 'yard-hook').at(-1).action, 'clear');
   for (let i = 0; i < 480 && !told.some(([name]) => name === 'yard:haulLanded'); i++) h.step();
   assert.deepEqual(told, [['haul:dropped', 3], ['yard:haulLanded', 3]], 'nothing bursts');
   assert.equal(taken(), 3);
+  assert.equal(new Set(h.heard['yard:winchTook'].map(p => p.loadId)).size, 3);
   assert.equal(core.alive, true);
   assert.equal(site.ledger.find(row => /^Hook took/.test(row.text)).text, 'Hook took the lot. 12 Scrap Metal.');
   assert.deepEqual(h.heard.alert.filter(p => p.key === 'yard-landed').map(p => p.text), ['Hook took the lot. 12 Scrap Metal.']);
@@ -52,6 +55,7 @@ test('three ships let go gently beside the hook are all taken, and the crate the
 test('thrown past at 300, or with raiders on the claim, it stays a throw', { timeout: 200_000 }, async t => {
   const { h, site, told, drop } = await yard(t);
   drop(1, 300);
+  assert.ok(h.heard.alert.some(p => p.key === 'yard-hook' && p.text?.startsWith('Slow to 220')));
   h.step(200);
   assert.deepEqual(told.filter(([name]) => name !== 'haul:dropped'), [['haul:burst', 1]]);
   site.yardRaid = { defeated: [] };

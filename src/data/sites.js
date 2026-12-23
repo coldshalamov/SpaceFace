@@ -113,7 +113,7 @@ export const SITE_MACHINES = [
     verb: 'haul',
     ladder: 2,
     unique: true,
-    desc: 'A drum and hook on the rock lip. Let go of a chunk or a wreck near the hook and it reels the load into the yard stock.',
+    desc: 'Release a haul gently by the hook to cut every wreck into Scrap Metal. Throw it fast to fight. The hook also reels in loose chunks.',
     power: -2,
     usesGeology: false,
     cost: { cmdty_regocrete: 2, cmdty_control_unit: 1, cmdty_refined_metals: 1 },

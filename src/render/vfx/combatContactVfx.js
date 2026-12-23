@@ -104,6 +104,22 @@ function haulSparks(sparks, toLocal, seed, x, z, angle, spread, slow, fast, coun
 
 const haulSeed = (event, p, more) => hash32(event, Math.round(p.x * 8), Math.round(p.z * 8), more);
 
+/** Twin cutters throw chips out along the lip of the rock, clear of the next load. */
+export function emitWinchCut(p, sparks, toLocal, flash, light, { reduced }) {
+  const pos = p?.position;
+  if (!point(pos) || !Number.isFinite(p.bearing) || !(p.qty > 0)) return;
+  const seed = haulSeed('winch', pos, p.loadId);
+  const hot = p.goodId === 'cmdty_scrap_metal';
+  const size = Math.min(14, 6 + Math.sqrt(p.qty));
+  for (const side of [-1, 1]) {
+    const angle = p.bearing + side * 1.27;
+    const x = pos.x + 5 * Math.cos(angle), z = pos.z + 5 * Math.sin(angle);
+    haulSparks(sparks, toLocal, seed + side, x, z, angle, 0.48, 48, 125, hot ? 12 : 6, reduced);
+    if (!reduced) flash(x, FLASH_Y, z, 0.08, size, 2, 0.78, 0, hot ? 0xffca67 : 0x9bf4ff, 0, 0);
+  }
+  if (!reduced && hot) light(pos, 0xffad43, 2, 18, 60, 0.7, null, 'haul_weld', WELD_LIGHT);
+}
+
 /** A wreck slams into its place: a white weld at the seam and sparks away from the core. */
 export function emitHaulGrew(p, sparks, toLocal, flash, light, { reduced }) {
   if (!point(p)) return;

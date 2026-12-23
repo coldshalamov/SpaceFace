@@ -31,7 +31,7 @@ import { hash32 } from '../core/rng.js';
 import { wearHaulRims, wreckIsHauled } from './haulPresentation.js';
 import { poolCoverBudgetForPreset } from '../core/videoSettingsDefaults.js';
 import {
-  CombatContactVfx, emitCombatShatter, emitHaulBurst, emitHaulGrew, emitHaulLost, emitHaulShed, spawnCollisionSparks,
+  CombatContactVfx, emitCombatShatter, emitHaulBurst, emitHaulGrew, emitHaulLost, emitHaulShed, emitWinchCut, spawnCollisionSparks,
 } from './vfx/combatContactVfx.js';
 import { DamagedPortVfxPlanner } from './vfx/damagedPortVfx.js';
 import { resolveWreckAgeS, wreckBurnPicture } from './vfx/wreckAftermathState.js';
@@ -2996,7 +2996,8 @@ export const vfx = {
     });
     const flash = (...args) => this._spawnSprite(SPR_FLASH, ...args);
     const light = (...args) => this._flashLight(...args);
-    for (const [event, emit] of [['haul:grew', emitHaulGrew], ['haul:shed', emitHaulShed], ['haul:lost', emitHaulLost]]) {
+    for (const [event, emit] of [['haul:grew', emitHaulGrew], ['haul:shed', emitHaulShed], ['haul:lost', emitHaulLost],
+      ['yard:winchTook', emitWinchCut]]) {
       add(event, (p) => {
         if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return;
         emit(p, this._leanEffects, this._weaponPresenterLocalizer, flash, light,
@@ -6069,6 +6070,7 @@ export const vfx = {
       this._explode(kill, true);
       return;
     }
+    this.state?.render?.paint?.kill(kill);
     const input = kill.destructionInput;
     // Fuel goes on to burn, so its flash is only the spark. A cold hull has no fire: its flash is the whole
     // hull letting go, for a tenth of a second.

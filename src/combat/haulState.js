@@ -384,12 +384,12 @@ export function haulLivingMass(body, marker) {
   return readHaulStamp(body)?.mass || marker?.haulMass || marker?.victimMass || 0;
 }
 
-/** May a dock buy it? Not a mission's, not cargo, not the pilot's own lost ship and nothing the world put there. */
-function mayBeSold(body, marker) {
+/** Both a dock and a yard must leave protected wrecks in the world. */
+export function mayScrapWreck(body, marker) {
   const { flags, data = {} } = body;
   return body.type === 'wreck' && !flags?.persistent && !flags?.missionPinned && !data.missionPinned && !data.missionId
     && !data.missionTag && !data.cargoManifest && !data.playerWreck && data.provenance?.source !== 'authored_site'
-    && !marker?.victimMission && haulLivingMass(body, marker) > 0;
+    && !data.persistent && data.missionTargetSlot == null && !data.physicalCustodyOnly && !marker?.victimMission;
 }
 
 /**
@@ -402,7 +402,7 @@ export function haulForSale(state, markerOf) {
   const ships = [];
   const add = body => {
     const marker = body && body.alive !== false ? markerOf(body) : null;
-    if (!body || body.alive === false || !mayBeSold(body, marker)) return false;
+    if (!body || body.alive === false || !mayScrapWreck(body, marker) || !haulLivingMass(body, marker)) return false;
     ships.push({ entity: body, mass: haulLivingMass(body, marker), markerId: marker ? marker.markerId : null });
     return true;
   };
