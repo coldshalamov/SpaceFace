@@ -68,8 +68,7 @@ public static class SpaceFaceGameJob
                 Math.Min(8192UL, Math.Max(1024UL, ToMiB(memory.PhysicalTotal, memory.PageSize) / 4));
             ulong safeCommit = Math.Min(availableCommit - CommitReserveMiB,
                 ToMiB(memory.PhysicalAvailable, memory.PageSize) - PhysicalReserveMiB);
-            bool isGame = commitLimitMiB <= 0;
-            safeCommit = LeaveRoomToGrow(jobPath, safeCommit, isGame);
+            safeCommit = LeaveRoomToGrow(jobPath, safeCommit);
             requested = Math.Min(requested, 8192UL);
             // A Swarm fight commits 4.5 to 5.5 GiB. Started on the scraps the tests left over it dies
             // halfway and wastes its turn, so wait a while for room; a run of tests waits for its
@@ -89,7 +88,7 @@ public static class SpaceFaceGameJob
                 pressure = HostPressure(memory, volumes);
                 if (pressure != null) return ReportHostPressure(pressure);
                 safeCommit = LeaveRoomToGrow(jobPath, Math.Min(AvailableCommitMiB(memory) - CommitReserveMiB,
-                    ToMiB(memory.PhysicalAvailable, memory.PageSize) - PhysicalReserveMiB), isGame);
+                    ToMiB(memory.PhysicalAvailable, memory.PageSize) - PhysicalReserveMiB));
             }
             if (safeCommit < Math.Min(1024UL, requested))
                 return ReportHostPressure("only " + safeCommit + " MiB of job commit above the host reserve");
@@ -191,9 +190,8 @@ public static class SpaceFaceGameJob
 
     // Free memory still counts what a loading game was promised and has not used yet. Tests let in on that
     // number met the game as it grew, and the host reserve ended it in round two (23 Dec).
-    private static ulong LeaveRoomToGrow(string jobPath, ulong safeMiB, bool isGame)
+    private static ulong LeaveRoomToGrow(string jobPath, ulong safeMiB)
     {
-        if (isGame) return safeMiB;
         const string prefix = "game-job-";
         foreach (string marker in Directory.EnumerateFiles(Path.GetDirectoryName(jobPath), prefix + "*"))
         {
@@ -209,7 +207,10 @@ public static class SpaceFaceGameJob
                     Marshal.SizeOf(typeof(LimitInformation)), IntPtr.Zero)) continue;
                 ulong promised = limits.JobMemory.ToUInt64() / MiB;
                 ulong used = limits.PeakJobMemory.ToUInt64() / MiB;
-                if (promised < 4096 || used >= promised) continue; // a test run rarely uses its whole share
+                // A test run rarely uses its whole share; most end between 400 and 900 MiB. Six let in within
+                // the same few seconds each saw the memory the other five were about to take.
+                if (promised < 4096) promised = Math.Min(promised, 900UL);
+                if (used >= promised) continue;
                 ulong owed = promised - used;
                 if (owed >= safeMiB) return 0;
                 safeMiB -= owed;
