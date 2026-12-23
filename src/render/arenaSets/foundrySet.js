@@ -2309,6 +2309,10 @@ function* createFoundrySetSteps(scene, {
           (1 + (flashReduce ? 0 : 0.08 * Math.sin(lightElapsed * 8.7)) + 0.60 * hearthSwell) * boss.fire,
           gateDoor?.open ?? 0);
         storedLight.housePulse.value = (housePulse > 0 && !flashReduce ? 1.15 : 1) * boss.house;
+        if (options.saucerFlight && !options.discharge) {
+          storedLight.dials.y *= 0.08;
+          storedLight.housePulse.value *= 0.06;
+        }
         storedLight.eventLight.setSustainedGain(storedLight.dials.y);
         WARNING_LIGHTS.forEach((light, i) => {
           let level = 0;

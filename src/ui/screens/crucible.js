@@ -19,7 +19,7 @@ import {
   CRUCIBLE_ARENA_ID,
   CRUCIBLE_DEFAULT_RULESET,
   buildCrucibleRetryRequest,
-  buildSwarmAgainRequest,
+  buildSwarmAgainRequest, requestCrucibleRun,
   buildSwarmCourseRequest,
   crucibleHullChoices,
   crucibleHullSetupFor,
@@ -72,7 +72,7 @@ import {
   SWARM_THREAT_BY_ID,
   normalizeThreatIds,
 } from '../../data/swarmThreats.js';
-import { SWARM_CROSSOVER_CATALOG, adventureRigLead, swarmCrossoverEarned, swarmShopWindowEntries } from '../../data/swarmCrossover.js';
+import { saucerFlightAvailable, SWARM_CROSSOVER_CATALOG, adventureRigLead, swarmCrossoverEarned, swarmShopWindowEntries } from '../../data/swarmCrossover.js';
 import { resolveAdventureRankRoute } from '../../data/pilotAdventure.js';
 import { MODULES } from '../../data/modules.js';
 import { STATION_BY_ID } from '../../data/sectors.js';
@@ -4463,6 +4463,11 @@ export const crucibleResultsScreen = {
 
     rootEl.dataset.outcome = (result && result.outcome) || 'empty';
 
+    if (result?.saucerFlight) {
+      // No debrief or new score. Again still owns the previous launch.
+      this._mountRunOverReading(rootEl, ctx, true);
+      return;
+    }
     // Seal the kill-cam tape once, engraved with the run's seed; the stage's own seal is
     // idempotent and gets exactly this tape. A seal failure must never take down the plate.
     const plateKind = swarmPlateKind(result);
@@ -4760,7 +4765,7 @@ export const crucibleResultsScreen = {
    * arrives before the launch setup is remembered and acted on at the next refresh.
    * Not a death beat (the record is only settling), so it keeps the cold mash guard.
    */
-  _mountRunOverReading(rootEl, ctx) {
+  _mountRunOverReading(rootEl, ctx, returned = false) {
     this._runOverKind = 'reading';
     rootEl.classList.add('sf-runover');
     rootEl.dataset.plate = 'reading';
@@ -4769,7 +4774,7 @@ export const crucibleResultsScreen = {
     const title = keepInk(el('h1', 'sf-runover__title', 'Run over'));
     plate.appendChild(title);
     const note = el('p', 'sf-runover__note', 'Reading the run back…');
-    plate.appendChild(note);
+    if (!returned) plate.appendChild(note);
     const foot = keepInk(el('div', 'sf-runover__foot'));
     const again = el('button', 'sf-runover__again');
     again.type = 'button';
@@ -5112,6 +5117,20 @@ export const crucibleResultsScreen = {
     }
     // GOLD-453: the arcade initials prompt belongs to the Run Over plate. Its own try, so a share-band
     // failure can never hide it (and it can never hide the share band).
+    if (saucerFlightAvailable(profile)) {
+      const flight = keepInk(el('button', 'sf-runover__flight', 'ONE ILLEGAL TEST FLIGHT'));
+      flight.type = 'button';
+      flight.dataset.action = 'test-flight';
+      flight.addEventListener('click', () => {
+        if (!claimRunOver(this, rootEl, ctx, flight)) return;
+        if (!requestCrucibleRun(ctx.bus, { saucerFlight: true, seed: freshSeed() }, SWARM_RULESET)) {
+          this._runOverDismissed = false;
+          return;
+        }
+        dismissRunOverPlate(this, rootEl, ctx, doc);
+      });
+      plate.appendChild(flight);
+    }
     let cabinetBand = null;
     try {
       cabinetBand = createCabinetEntryBand({ doc, result, onSaved: initials => shareBand?.refreshCard?.(initials) });

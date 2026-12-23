@@ -13,6 +13,14 @@ const WIDE = '@media (min-width:1100px) and (min-height:640px)';
 
 const CSS = `
 @layer base {
+${P} > .sf-runover__flight {
+  align-self:flex-start; background:#091c1cde; border:1px solid #70ffcf; border-inline-width:5px;
+  padding:7px 17px; min-height:38px; color:#8fffdc; cursor:pointer; letter-spacing:.06em;
+  font:400 clamp(15px,2.45vh,24px)/1.1 var(--dp-face-stencil) !important;
+  box-shadow:inset 0 0 15px #33efaf25, 0 0 14px #31ffc61c;
+}
+${P} > .sf-runover__flight:is(:hover,:focus-visible) { color:#041616; background:#8fffdc; }
+
 .sf-runover.is-replaying[data-k-stage="live"] > .sf-place { display:none !important; }
 ${WIDE} {
   ${P} { left:clamp(36px, 4.4vw, 96px) !important; width:min(660px, 45.5vw) !important; box-sizing:border-box !important; padding:4px 0 4px 6px !important; margin:0 !important; background:none !important; border:0 !important; box-shadow:none !important; clip-path:none !important; filter:none !important;
