@@ -131,7 +131,8 @@ test('every one of eight wrecks brings something new, and it is there within two
     assert.ok(!has(1, 'dead_string') && has(2, 'dead_string'));
     assert.ok(!has(2, 'anvil') && has(3, 'anvil'));
     assert.ok(!has(3, 'brake') && has(4, 'brake'));
-    assert.ok(!has(5, 'radio_guitar') && has(6, 'radio_guitar'));
+    const strum = place === 'cryo_drift' ? 'radio_clean' : 'radio_guitar';
+    assert.ok(!has(5, strum) && has(6, strum));
     assert.ok(!has(6, 'rail_clack') && has(7, 'rail_clack'));
     assert.ok(!has(7, 'crash') && has(8, 'crash'), 'the eighth goes round the kit');
     const strikes = new Set();
@@ -168,7 +169,8 @@ test('a big release stops everyone but the bass, and the whole band lands togeth
   facts.haul = 0;
   assert.equal(level('drums', cut + 0.05), 0);
   assert.equal(level('harmony', cut + 0.05), 0);
-  assert.equal(level('bass', cut + 0.05), 1);
+  assert.equal(level('bass', cut + 0.05), 0, 'and for half a second not even the bass');
+  assert.equal(level('bass', cut + 1.1), 0.8);
   const { barS } = band.timing;
   const back = band.desk.lead.dry.gain.events.find((e) => e.to === 1).at + 0.012;
   assert.ok(back - cut >= DROP_BARS * barS && back - cut <= (DROP_BARS + 1) * barS + 0.05);
@@ -177,7 +179,9 @@ test('a big release stops everyone but the bass, and the whole band lands togeth
   assert.ok(['drums', 'harmony', 'lead', 'bass'].every((part) => level(part) === 1));
   assert.equal(band.drop(), false, 'never two in a row');
   run((SLAM_BARS + 1) * barS);
-  assert.equal(level('harmony'), 0, 'and then the haul decides again');
+  assert.deepEqual([level('harmony'), level('drums')], [0, 0.8], 'the guitar goes, the beat stays a while');
+  run(5 * barS);
+  assert.equal(level('drums'), 0, 'and then the haul decides again');
   band.destroy();
 });
 
@@ -217,11 +221,12 @@ test('the last round won: everyone lands on the bar, plays the song out, and sig
   const { barS, beatS } = band.timing;
   run(barS * 2.5);
   assert.ok(['clock', 'bass', 'drums', 'harmony', 'lead'].every((part) => level(part) === 1));
-  run(barS * (SLAM_BARS - 0.5));
+  run(barS * 4.8);
   assert.equal(level('drums'), 0);
-  assert.equal(notes.filter((n) => n.voice === 'crash' && n.t > from + barS * SLAM_BARS).length, 1, 'one last chord');
-  run(beatS * 6);
-  assert.deepEqual([level('drums'), level('harmony')], [0, 0.7], 'then the quiet of the results');
+  const last = notes.filter((n) => n.voice === 'crash' && n.t > from + barS * 6).map((n) => n.t);
+  assert.equal(last.length, 2, 'the chord, the roll, and one last stroke');
+  run(beatS * 23);
+  assert.deepEqual([level('drums'), level('harmony'), level('clock')], [0, 0, 0.35], 'then the shop after closing');
   band.destroy();
 });
 

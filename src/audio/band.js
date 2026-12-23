@@ -17,7 +17,13 @@ export const BAND_TICK_MS = 100;
 export const DROP_AT_COUNT = 5;
 export const DROP_BARS = 2;
 export const SLAM_BARS = 4;
+/** After the slam the drummer and the bass stay on this long: the round does not go cold at once. */
+export const EMBER_BARS = 4;
 export const DROP_REST_S = 20;
+/** The landing is left alone in the dark for this long before the bass speaks. */
+export const DROP_HOLE_S = 0.5;
+/** A won run is played out for at least this long, in whole pairs of bars, before the last phrase. */
+const FINISH_S = 10;
 const CHAIN_TAIL_BARS = 4;
 const RADIO_ON_BARS = 8;
 const RADIO_CYCLE_BARS = 20;
@@ -67,6 +73,12 @@ export function arrange(f, out = silent()) {
       out.lead = Number(chain);
       out.wind = wind;
       out.weight = Math.min(1, Math.max(0, haul - 1) / 7);
+      if (f.embers) {
+        out.bass = 1;
+        out.drums = Math.max(out.drums, 0.8);
+        out.bassHeft = Math.max(out.bassHeft, 2);
+        out.drumsHeft = Math.max(out.drumsHeft, 4);
+      }
       if (f.slam) {
         out.bass = out.drums = out.harmony = out.lead = out.weight = 1;
         out.bassHeft = out.drumsHeft = out.harmonyHeft = FULL_BAND;
@@ -99,7 +111,8 @@ export function arrange(f, out = silent()) {
       out.clock = out.bass = out.drums = out.harmony = out.lead = out.weight = 1;
       return out;
     case 'over':
-      out.room = 0.6; out.harmony = 0.7; out.wall = 0.5;
+      // The shop after closing: the clock and the room, and nobody playing.
+      out.clock = 0.35; out.room = 0.5; out.wall = 0.3;
       return out;
     case 'travel':
       // A radio left on in the cabin: a tune, then a while without one.
@@ -412,7 +425,8 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     if (chainWas && !facts.chain) chainBar = facts.bar;
     chainWas = !!facts.chain;
     facts.barsSinceChain = facts.bar - chainBar;
-    facts.slam = now >= slamAt - 0.03 && now < slamAt + SLAM_BARS * timing.barS - 0.03;
+    facts.slam = now >= slamAt - 0.03 && now < slamAt + SLAM_BARS * timing.barS - 0.15;
+    facts.embers = now >= slamAt && now < slamAt + (SLAM_BARS + EMBER_BARS) * timing.barS - 0.15;
     arrange(facts, target);
     if (facts.mode === 'silent') {
       // A pause in the middle of a stop: the stroke that would have ended it is not played over the menu.
@@ -421,7 +435,12 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       return;
     }
     if (now < heldUntil) return;
-    if (songEnds - now < 0.25 && now < songEnds) { band.win(songEnds, songEnds - 0.012); return; }
+    if (songEnds - now < 0.25 && now < songEnds) {
+      const t0 = songEnds;
+      signOff('finale', t0, 22, t0 - 0.012);
+      band.sting(roomSignOff('end'), t0);
+      return;
+    }
     // Two bars of nothing but the bass, talking to itself.
     if (now < slamAt - 0.03) {
       target.bassHeft = 2;
@@ -435,6 +454,16 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     if (desk.bass.filter) glide(desk.bass.filter.frequency, target.weight < 0.55 ? 1000 : 1800 * 2.2 ** ((target.weight - 0.55) / 0.45), 0.2, now);
     glide(master.gain, LOUD * (1 + LEAN * Math.max(target.weight, target.wind)), 0.4, now);
     if (wall) glide(wall.frequency, 18000 * 0.05 ** target.wall, 0.4, now);
+  }
+
+  const roomSignOff = (what = 'won') => `${what}_${BAND_STINGS[`won_${score.hall}`] ? score.hall : 'foundry'}`;
+
+  /** Everyone stops at `cut`, the band says `name` together from `t0`, and it is let ring. */
+  function signOff(name, t0, beats, cut = ctx.currentTime) {
+    takeBack();
+    for (const part of Object.values(desk)) if (part.open) shut(part, cut, 0.02);
+    heldUntil = t0 + beats * timing.beatS;
+    band.sting(name, t0);
   }
 
   /** Another wreck, another player: what it brings starts on the next beat, not when the queue runs dry. */
@@ -585,12 +614,13 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       return origin + Math.ceil((t - origin) / unit - 1e-6) * unit;
     },
 
-    /** Everything stops but the bass; two whole bars later the band comes back in at once. */
+    /** Everything stops. The bass comes back alone; two whole bars later the band comes back in at once. */
     drop() {
       const now = ctx.currentTime;
       if (!timing || now - dropFrom < DROP_REST_S || now < heldUntil) return false;
       dropFrom = now;
-      for (const part of Object.values(desk)) if (part.name !== 'bass') shut(part, now, 0.004);
+      for (const part of Object.values(desk)) shut(part, now, 0.004);
+      open(desk.bass, 0.8, line('beat', now + DROP_HOLE_S));
       if (desk.bass.filter) glide(desk.bass.filter.frequency, 3400, 0.05, now);
       land(line('bar') + DROP_BARS * timing.stepsPerBar);
       return true;
@@ -602,7 +632,7 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       takeBack();
       heldUntil = -Infinity;
       land(line('bar'));
-      songEnds = slamAt + SLAM_BARS * timing.barS;
+      songEnds = slamAt + 2 * Math.ceil(FINISH_S / 2 / timing.barS) * timing.barS;
     },
 
     /** The boss: the band stops, its figure sounds alone on the bar, and everyone comes in under it. */
@@ -642,17 +672,16 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     /** The eighth wreck: the drummer goes round the kit into the next bar. */
     fill() {
       const at = timeOf(line('bar', ctx.currentTime + 0.03 + timing.beatS));
-      for (const hit of BAND_STINGS.fill) sound(desk.drums, hit.voice, 0, 4, hit.vel, at + hit.at * timing.beatS, 0, null);
+      // Struck lower down than the beat it runs over, so where both land it is two drums and not one twice as loud.
+      for (const hit of BAND_STINGS.fill) sound(desk.drums, hit.voice, 0, 4, hit.vel, at + hit.at * timing.beatS, 0, null, 0.89);
     },
 
     /** The round is won: everyone stops, the band signs off together, and it is let ring. */
-    win(t0 = timing && timeOf(line('beat')), cut = ctx.currentTime) {
+    win() {
       if (!timing) return 0;
-      takeBack();
-      for (const part of Object.values(desk)) if (part.open) shut(part, cut, 0.02);
-      heldUntil = t0 + 5 * timing.beatS;
-      band.sting('won', t0);
-      return band.sting(score.hall === 'lagrange' || score.hall === 'cryo' ? `won_${score.hall}` : 'won_foundry', t0);
+      const t0 = timeOf(line('beat'));
+      signOff('won', t0, 5);
+      return band.sting(roomSignOff(), t0);
     },
 
     /** A tune from outside the book, in the place's key: [note of A minor, octave, beat, beats held]. */

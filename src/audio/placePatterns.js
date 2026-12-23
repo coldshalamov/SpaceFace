@@ -19,24 +19,25 @@ const watch = (steps, vel) => [{ voice: 'tick', vel, steps }];
 export const PLACE_PATTERNS = {
   // Downstroke punk in a working hall. The half-step A to B-flat clanks like a press.
   helios_core: {
-    clock: watch('X.x.x.x.X.x.x.x.|X.x.x.x.X...x.x.|X.x.x.x.X.x.x.xx|X...x.x.X.x...x.', 0.9),
+    clock: watch('X...x...X...x...|X...x...X.....x.|X...x...X...x...|X.....x.X...x.x.', 0.9),
     room: [
       { voice: 'hammer', vel: 1, steps: 'X...............|................|........x.......|................' },
       { voice: 'plate', vel: 0.5, octave: 3, len: 14, steps: '................|........X.......|................|........X...X...', notes: [7, 1, 0] },
     ],
     drums: [
-      { voice: 'anvil', vel: 1, steps: 'X.......X.x.....|X.......X.....x.' },
-      { voice: 'brake', vel: 0.85, wants: 4, steps: '....X.......X...|....X.......X..X|....X.......X...|....X.....x.X.x.' },
-      { voice: 'girder', vel: 0.9, wants: 4, steps: '....X...........|............X...' },
+      { voice: 'anvil', vel: 1.15, steps: 'X.......X.x.....|X.......X.....x.' },
+      { voice: 'brake', vel: 1, wants: 4, steps: '....X.......X...|....X.......X..X|....X.......X...|....X.....x.X.x.' },
+      { voice: 'girder', vel: 1.15, wants: 4, steps: '....X...........|............X...' },
       { voice: 'chain', vel: 0.8, wants: 7, steps: 'x.x.x.x.x.x.x.x.|x.x.x.x.x.x.X.x.' },
       { voice: 'rail_clack', vel: 0.7, wants: 7, steps: '...x..x....x..x.|...x..x..x...x..' },
     ],
     bass: [
-      { voice: 'fuzz_bass', vel: 0.9, octave: 2, len: 2, steps: 'X.x.x.x.X.x.x.x.|X.x.x.x.X.x...x.|X.x.x.x.X.x.x.x.|/.x.x.x./.x.X.X.',
+      { voice: 'fuzz_bass', vel: 0.9, octave: 2, len: 1.5, steps: 'X.x.x.x.X.x.x.x.|X.x.x.x.X.x...x.|X.x.x.x.X.x.x.x.|/.x.x.x./.x.X.X.',
         notes: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 8, 8, 7, 7, 5, 3, 1, 1] },
       { voice: 'dead_string', vel: 0.8, wants: 2, steps: '.......x.....x.x|...x.........x..|.......x...x...x|...x...x.....x.x' },
     ],
-    harmony: [{ voice: 'radio_guitar', vel: 0.85, octave: 3, len: 3, wants: 6, steps: 'X..x..x.X..x..x.|X..x..x.X.....xX|X..x..x.X..x..x.|X..x..x.X...x.xX|X..x..x.X..x..x.|X..x..x.X.....xX|X..x..x.X..x..x.|X..x..x.X.X.X.X.',
+    // Short, and more rest than note, so the iron is heard through it.
+    harmony: [{ voice: 'radio_guitar', vel: 0.95, octave: 2, len: 2, wants: 6, steps: 'X..x....X.......|X..x....X...x.X.|X..x....X.......|....X..X....x.X.|X..x....X.......|X..x....X...x.X.|X..x....X.......|X.X.X.X.........',
       roots: [0, 0, 1, 0, 8, 10, 1, 0] }],
     lead: [{ voice: 'plate', vel: 0.9, octave: 4, legato: true, steps: 'X...x.x.X.......|x.x.x.x.X.......|X...x.x.X.......|X.......x.x.x.x.|X...x.x.X.......|x.x.x.x.X.......|X.x.X.x.X.x.X.x.|X.......X.......',
       notes: [7, 8, 7, 0, 3, 1, 0, 1, 0, 7, 8, 10, 12, 13, 12, 10, 8, 7, 7, 8, 7, 0, 3, 1, 0, 1, 0, 12, 12, 10, 10, 8, 8, 7, 7, 1, 0] }],
@@ -50,7 +51,7 @@ export const PLACE_PATTERNS = {
       ],
       bass: [{ voice: 'dead_string', vel: 0.8, wants: 2, steps: '...x....x.....x.|...x....x.....xx' }, { voice: 'fuzz_bass', vel: 0.95, octave: 2, len: 3, steps: 'X...../...x.x...|X...../...x.x...|X...../...x.x...|X...../...x.x...|X...../...x.x...|X...../...x.x...|x.x.x.x.x.x.x.x.|x.x.x.x.X.X.X.X.',
         notes: [5, 5, 3, 5, 5, 5, 7, 8, 3, 3, 1, 3, 3, 3, 5, 7, 8, 8, 7, 8, 10, 10, 8, 10, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1] }],
-      harmony: [{ voice: 'radio_guitar', vel: 0.85, octave: 3, len: 5, steps: 'X.....X.........|X.....X...X.....|X.....X.........|X.....X...X.....|X.....X.........|X.....X.........|X...X...X...X...|X...X...X.X.X.X.',
+      harmony: [{ voice: 'radio_guitar', vel: 0.95, octave: 2, len: 3, steps: 'X.....X.........|X.....X...X.....|X.....X.........|X.....X...X.....|X.....X.........|X.....X.........|X...X...X...X...|X...X...X.X.X.X.',
         roots: [5, 5, 3, 3, 8, 10, 1, 1] }],
       lead: [{ voice: 'plate', vel: 0.95, octave: 4, legato: true, steps: 'X..X..X...X.....|........X.X.X...|X..X..X...X.....|X...............|X..X..X...X.....|X..X..X...X.....|X.x.X.x.X.x.X.x.|X.......X.X.X...',
         notes: [12, 10, 8, 7, 5, 3, 1, 10, 8, 7, 5, 3, 8, 8, 10, 12, 10, 10, 12, 13, 13, 12, 10, 8, 7, 5, 3, 1, 1, 0, 0, 0] }],
@@ -58,7 +59,7 @@ export const PLACE_PATTERNS = {
   },
   // A slow swing in orbit. The saw bends between long notes the way a slung body bends round the well.
   lagrange_crucible: {
-    clock: watch('X..x..x..x..|X..x..x..x.x|X..x..x..x..|X..x.....x..', 0.9),
+    clock: watch('X.....x.....|X.....x....x|X.....x.....|X..x........', 0.9),
     room: [
       { voice: 'orbit', vel: 1, steps: 'X...........|............' },
       { voice: 'cable_bass', vel: 0.4, octave: 3, len: 11, steps: '............|......X.....|............|...X.....X..', notes: [7, 10, 4] },
@@ -72,13 +73,13 @@ export const PLACE_PATTERNS = {
       { voice: 'chain', vel: 0.65, wants: 7, steps: 'x.xx.xx.xx.x|x.xx.xx.xX.x' },
     ],
     bass: [
-      { voice: 'fuzz_bass', vel: 1, octave: 2, legato: true, steps: 'X..x../..x..|X..x../..x..|X..x../..x..|X..x../..x.x',
+      { voice: 'fuzz_bass', vel: 1, octave: 2, legato: true, steps: 'X..x..X..x..|X..x..X..x..|X..x..X..x..|X..x../..x.x',
         notes: [0, 4, 7, 9, 10, 9, 7, 4, 5, 9, 12, 9, 7, 5, 4, 2, 10] },
       { voice: 'dead_string', vel: 0.8, wants: 2, steps: '.....x..x..x|..x..x.....x|.....x.xx..x|..x..x..x.xx' },
     ],
     harmony: [
       { voice: 'lap_steel', vel: 0.75, octave: 3, legato: true, wants: 6, steps: 'X.....x.....|X.....x.....|X.....x.....|X.....x.....', notes: [7, 9, 5, 7, 9, 12, 7, 4] },
-      { voice: 'radio_guitar', vel: 0.7, octave: 3, len: 5, wants: 6, steps: 'X..x........|X.....X.x...|X..x........|X.....X.x.x.', roots: [0, 10, 5, 0] },
+      { voice: 'radio_guitar', vel: 0.75, octave: 2, len: 5, wants: 6, steps: 'X..x........|X.....X.x...|X..x........|X.....X.x.x.', roots: [0, 10, 5, 0] },
     ],
     lead: [{ voice: 'saw_bow', vel: 0.9, octave: 3, legato: true, steps: 'X...........|X.....X.....|X...........|X.....X.....|X...........|X.....X.....|X...........|X...........',
       notes: [16, 14, 12, 9, 7, 10, 16, 19, 17, 14, 12] }],
@@ -86,7 +87,7 @@ export const PLACE_PATTERNS = {
       bass: [{ voice: 'fuzz_bass', vel: 0.9, octave: 2, legato: true, steps: 'X.....x..x..|X.....x..x..|X.....x..x..|X.....x..x..|X.....x..x..|X.....x..x..|X..x..x..x..|X..x..x..x..',
         notes: [7, 14, 12, 5, 12, 9, 10, 17, 14, 0, 7, 4, 7, 14, 12, 5, 12, 9, 10, 9, 7, 5, 4, 5, 7, 9] }],
       harmony: [
-        { voice: 'radio_guitar', vel: 0.7, octave: 3, len: 8, wants: 6, steps: 'X........x..|X........x..|X........x..|X........x..', roots: [7, 5, 10, 0] },
+        { voice: 'radio_guitar', vel: 0.75, octave: 2, len: 8, wants: 6, steps: 'X........x..|X........x..|X........x..|X........x..', roots: [7, 5, 10, 0] },
         { voice: 'lap_steel', vel: 0.75, octave: 3, legato: true, wants: 6, steps: 'X...........|X.....x.....|X...........|X.....x.....', notes: [14, 12, 9, 14, 7, 4] },
       ],
       lead: [{ voice: 'saw_bow', vel: 0.95, octave: 3, legato: true, steps: 'X...........|X...........|X.....X.....|X...........|X...........|X.....X.....|X...........|X...........',
@@ -95,10 +96,10 @@ export const PLACE_PATTERNS = {
   },
   // A broken skating-rink waltz, the raised fourth hanging in the cold.
   cryo_drift: {
-    clock: watch('X...x...x...|X...x...x.x.|X...x...x...|X.....x.x...', 0.9),
+    clock: watch('X.......x...|X...x...x...|X.......x...|X.....x.x...', 0.9),
     room: [
       { voice: 'breath', vel: 1, steps: 'X...........|............|............|............|....x.......|............|............|............' },
-      { voice: 'glass', vel: 0.5, octave: 3, len: 16, steps: '............|............|X...........|............|............|............|X...........|............', notes: [18, 11] },
+      { voice: 'glass', vel: 0.55, octave: 3, legato: true, steps: '............|............|X.......x...|X...........|............|............|X.......x...|X...........', notes: [18, 16, 11, 18, 14, 11] },
     ],
     drums: [
       { voice: 'anvil', vel: 0.9, steps: 'X...........|X.........x.' },
@@ -108,15 +109,18 @@ export const PLACE_PATTERNS = {
       { voice: 'rail_clack', vel: 0.55, wants: 7, steps: '......x..x..|...x......x.' },
     ],
     bass: [
-      { voice: 'fuzz_bass', vel: 1, octave: 2, legato: true, steps: 'X.......x...|X.......x...|X.......x...|X.......x...|/.......x...|X.......x...|/.......x...|X.......x...',
-        notes: [0, 7, 0, 7, -1, 6, -1, 6, -3, 4, -3, 4, 2, 9, 6, 2] },
+      // A cable plucked once a bar, and a glass that answers it. The fuzz is one long scrape under both.
+      { voice: 'cable_bass', vel: 1.2, octave: 2, legato: true, steps: 'X...........|X...........|X...........|X...........|X...........|X...........|X...........|X.......x...', notes: [0, 0, -1, -1, -3, -3, 2, 6, 2] },
+      { voice: 'glass', vel: 1, octave: 4, len: 8, steps: '........x...|............', notes: [7] },
+      { voice: 'fuzz_bass', vel: 0.6, octave: 2, len: 9, wants: 5, steps: 'X...........|............|X...........|............|X...........|............|X...........|............', notes: [0, -1, -3, 2] },
       { voice: 'dead_string', vel: 0.75, wants: 2, steps: '....x.x.....|....x.....x.|......x...x.|....x.x...xx' },
     ],
-    harmony: [{ voice: 'radio_guitar', vel: 0.6, octave: 3, len: 4, wants: 6, steps: 'X...x...x...|X.......x.x.|X...x...x...|X.......x.xX|X...x...x...|X.......x.x.|X...x...x...|X...X...X.X.',
-      roots: [0, 0, -1, -1, -3, -3, 2, 6] }, { voice: 'music_box', vel: 0.75, wants: 8, octave: 5, len: 6, climb: [0, 2, 4, 6, 4], steps: '..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.',
+    harmony: [{ voice: 'radio_clean', vel: 0.7, octave: 3, len: 3, wants: 6, steps: '....x...x...|....x...x...|....x...x...|....x...x.x.|....x...x...|....x...x...|....x...x...|....X...X.X.',
+      roots: [0, 0, -1, -1, -3, -3, 2, 6] },
+    { voice: 'radio_guitar', vel: 0.7, octave: 2, len: 7, wants: 8, steps: 'X...........|............|X...........|............|X...........|............|X...........|X...........', roots: [0, 0, -1, -1, -3, -3, 2, 6] }, { voice: 'music_box', vel: 0.75, wants: 8, octave: 5, len: 6, climb: [0, 2, 4, 6, 4], steps: '..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.',
       roots: [0, 0, -1, -1, -3, -3, 2, 6] }],
-    lead: [{ voice: 'glass', vel: 0.85, octave: 4, legato: true, steps: 'X...x...x...|X...........|X...x...x...|X...........|X...x...x...|X...........|X...x...x...|X...........|X...x...x...|X...........|X...x...x...|X...........|X...x...x...|X...........|X...x...x...|X...........',
-      notes: [4, 6, 7, 9, 7, 6, 4, 2, 4, 6, 11, 9, 7, 6, 2, 0, 16, 18, 19, 21, 19, 18, 16, 14, 16, 18, 23, 21, 18, 16, 14, 12] }],
+    lead: [{ voice: 'glass', vel: 1.1, octave: 3, legato: true, steps: 'X...x...x...|X...........|X.......x...|X...........|X...x...x...|X...........|X.......x...|X...........|X...x...x...|X...........|X.......x...|X...........|X...x...x...|X...........|X.......x...|X...........',
+      notes: [12, 14, 16, 19, 18, 16, 11, 12, 14, 16, 21, 18, 14, 11, 12, 14, 16, 19, 18, 16, 11, 12, 16, 19, 21, 23, 18, 14] }],
     turn: {
       drums: [
         { voice: 'anvil', vel: 0.95, steps: 'X.....x.....|....X...x...' },
@@ -124,9 +128,9 @@ export const PLACE_PATTERNS = {
         { voice: 'brake', vel: 0.6, wants: 4, steps: '....X.......|X...........' },
         { voice: 'chain', vel: 0.6, wants: 7, steps: 'x.x.x.x.x.x.|x.x.x.x.x.X.' },
       ],
-      bass: [{ voice: 'dead_string', vel: 0.75, wants: 2, steps: '...x....x.x.|.x....x...x.' }, { voice: 'fuzz_bass', vel: 1, octave: 2, legato: true, steps: 'X.....x.....|....X...x...|X.....x.....|....X...x...|X.....x.....|....X...x...|X.....x.....|X...x...x...',
+      bass: [{ voice: 'dead_string', vel: 0.75, wants: 2, steps: '...x....x.x.|.x....x...x.' }, { voice: 'cable_bass', vel: 1.2, octave: 2, legato: true, steps: 'X.....x.....|....X...x...|X.....x.....|....X...x...|X.....x.....|....X...x...|X.....x.....|X...x...x...',
         notes: [7, 14, 11, 7, -3, 4, 9, 4, 2, 9, 6, 2, 7, 14, -1, 2, 6] }],
-      harmony: [{ voice: 'radio_guitar', vel: 0.6, octave: 3, len: 5, wants: 6, steps: 'X.....X.....|....X...x...', roots: [-5, -3] }, { voice: 'music_box', vel: 0.7, wants: 6, octave: 4, len: 6, climb: [0, 4, 2, 6, 4, 2], steps: 'x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.',
+      harmony: [{ voice: 'radio_clean', vel: 0.7, octave: 3, len: 4, wants: 6, steps: 'X.....X.....|....X...x...', roots: [-5, -3] }, { voice: 'music_box', vel: 0.7, wants: 6, octave: 4, len: 6, climb: [0, 4, 2, 6, 4, 2], steps: 'x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.',
         roots: [-5, -5, -3, -3, 2, 2, -5, -1] }],
       lead: [{ voice: 'glass', vel: 0.9, octave: 4, legato: true, steps: 'X.......x...|X...........|X.......x...|X...........|X.......x...|X...........|X.......x...|X...........',
         notes: [14, 11, 9, 16, 12, 9, 18, 14, 21, 19, 16, 11] }],
@@ -194,6 +198,8 @@ function remode(semis, from, to) {
   return at < 0 ? semis : MODES[to][at] + octave * 12;
 }
 
+const voiceLeans = (voice) => voice !== 'fuzz_bass' && voice !== 'cable_bass';
+
 /** One track as a list with a place for every step: null, or the hit that lands there. */
 function compileTrack(track, stepsPerBar, home, mode) {
   const steps = track.steps.replaceAll('|', '');
@@ -218,7 +224,8 @@ function compileTrack(track, stepsPerBar, home, mode) {
     const next = hits[(i + 1) % hits.length].at + (i + 1 === hits.length ? steps.length : 0);
     if (track.legato) {
       hit.len = next - hit.at;
-      hit.from = hits[(i + hits.length - 1) % hits.length].semis;
+      // A bow or a slide leans from note to note. A bass that did it all night sounded like a trombone.
+      if (voiceLeans(hit.voice)) hit.from = hits[(i + hits.length - 1) % hits.length].semis;
     }
     // A slide has to travel: the same note again is come at from a fourth below.
     if (hit.slid) {

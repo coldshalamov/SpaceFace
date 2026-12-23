@@ -2759,6 +2759,17 @@ export const audio = {
       // under it so the detonation reads as colossal instead of merely loud.
       if (hits >= 4) this._triggerHush({ kind: 'structure', pos: p && p.pos });
     });
+    // The bought strikes. The Lance winds up for as long as it is painted, then lands.
+    bus.on('swarm:smartBomb', (p) => {
+      this.play('sfx.chargeDetonate', { position: p?.pos, gain: 1, rate: 0.8 });
+      this.play('sfx_swarm_slam_sub', { gain: 0.8 });
+      this._triggerHush({ kind: 'structure', pos: p?.pos });
+    });
+    bus.on('swarm:callinTelegraph', (p) => this.play('sfx_callin_lance_paint', { position: p?.pos, gain: 0.6 }));
+    bus.on('swarm:callinStrike', (p) => {
+      this.play('sfx_wpn_heavy_beam', { position: p?.pos, gain: 0.8 });
+      this.play('sfx.chargeDetonate', { position: p?.pos, gain: 0.9 });
+    });
     // Low-fuel alarm: fuel:empty fired with no sound (no warning before you're stranded). A short
     // alert cue surfaces the emergency. (The continuous low-health alarm is a separate poller.)
     bus.on('fuel:empty', () => this._onFuelEmpty());
@@ -4075,7 +4086,10 @@ export const audio = {
     const commsDuck = this._activeCommsDuck(t);
     rt._commsDuckLive = commsDuck;
 
-    const engineTarget = sfxGain * fader(a.engine, SLIDER_NORMAL.engine) * MIX_BUS_LEVELS.engine * hush * commsDuck;
+    // The drive sits in the bass's seat: it moves over when the bass plays, and further when the band stops.
+    const band = rt.band;
+    const seat = band?.stopping ? 0.25 : band?.target.bass > 0 ? 0.8 : 1;
+    const engineTarget = sfxGain * fader(a.engine, SLIDER_NORMAL.engine) * MIX_BUS_LEVELS.engine * hush * commsDuck * seat;
     ramp('engine', rt.engineBus.gain, engineTarget);
 
     const sidechain = rt.sidechainDuck || 1.0;

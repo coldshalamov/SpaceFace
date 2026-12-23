@@ -208,12 +208,12 @@ function chain(open) {
   return [finish(out)];
 }
 
-/** The escapement: a tooth dropping on the pallet. Tick is the entry stone, tock the exit. */
+/** The escapement: a steel tooth dropping on the pallet. All edge: anything under 2 kHz here is a wood block. */
 function tick(tock, take) {
-  const out = blank(0.16);
+  const out = blank(0.09);
   const k = (tock ? 0.82 : 1) * (1 + (take - 1.5) * 0.012);
   noiseBurst(out, { seed: (tock ? 42 : 41) + take * 100, amp: 0.4, decayS: 0.003, type: 'highpass', hz: 2500 });
-  [[487, 0.2, 0.12], [1240, 0.26, 0.05 + take * 0.012], [2210, 0.22, 0.034], [3900, 0.24, 0.022], [6100, 0.08, 0.014]]
+  [[2210, 0.1, 0.018], [3900, 0.24, 0.03 + take * 0.006], [5630, 0.18, 0.04], [8150, 0.1, 0.03]]
     .forEach(([hz, amp, ring], i) => mode(out, hz * k, amp * lean(take, i), ring));
   return [finish(out)];
 }
@@ -327,10 +327,10 @@ function guitar(hz, { muted = false, gain = 9, seconds = 2.2 } = {}) {
     drive(mix, gain);
     // Off centre, so one half of every wave folds sooner than the other: that is the rasp.
     if (abused) for (let n = 0; n < mix.length; n += 1) mix[n] = Math.tanh((mix[n] + 0.35) * 2.6) - Math.tanh(0.91);
-    biquad(mix, 'highpass', abused ? 260 : 170);
-    const mid = biquad(Float32Array.from(mix), 'bandpass', abused ? 1250 : 1500, abused ? 1.1 : 0.6);
+    biquad(mix, 'highpass', abused ? 150 : 170);
+    const mid = biquad(Float32Array.from(mix), 'bandpass', abused ? 900 : 1500, abused ? 0.8 : 0.6);
     biquad(mix, 'lowpass', 3600, 0.8);
-    for (let n = 0; n < mix.length; n += 1) mix[n] = mix[n] * (abused ? 0.42 : 0.6) + mid[n] * (abused ? 1.2 : 0.8);
+    for (let n = 0; n < mix.length; n += 1) mix[n] = mix[n] * (abused ? 0.5 : 0.6) + mid[n] * (abused ? 0.9 : 0.8);
     biquad(mix, 'lowpass', abused ? 4300 : 5200);
     return finish(mix, 0.85, muted ? 0.05 : 0.2);
   });
@@ -473,14 +473,14 @@ export const BAND_VOICES = Object.freeze({
   crash: { draw: crash, level: 0.5, room: 0.3 },
   chain: { draw: () => chain(false), level: 0.12, pan: 0.3 },
   chain_open: { draw: () => chain(true), level: 0.13, pan: 0.3, room: 0.1 },
-  tick: { draw: (take) => tick(false, take), takes: 4, level: 0.34, pan: -0.22, room: 0.2 },
-  tock: { draw: (take) => tick(true, take), takes: 4, level: 0.34, pan: 0.12, room: 0.2 },
+  tick: { draw: (take) => tick(false, take), takes: 4, level: 0.24, pan: -0.22, room: 0.2 },
+  tock: { draw: (take) => tick(true, take), takes: 4, level: 0.24, pan: 0.12, room: 0.2 },
   ratchet: { draw: ratchet, level: 0.4, pan: -0.1, room: 0.2 },
   brush: { draw: brush, level: 0.2, pan: 0.18, room: 0.2 },
   rail_clack: { draw: railClack, level: 0.36, pan: -0.12, room: 0.2 },
   hammer: { draw: hammer, level: 0.34, room: 0.5 },
   orbit: { draw: orbit, level: 0.085, room: 0.3 },
-  breath: { draw: breath, takes: 3, level: 0.11, room: 0.5 },
+  breath: { draw: breath, takes: 3, level: 0.075, room: 0.5 },
   plate: { draw: plate, level: 0.24, every: 4, release: 0.25, room: 0.34, pan: 0.1 },
   radio_guitar: { draw: (hz) => guitar(hz), level: 0.44, every: 3, release: 0.05, room: 0.12 },
   radio_guitar_mute: { draw: (hz) => guitar(hz, { muted: true }), level: 0.38, every: 3, release: 0.03, room: 0.06 },

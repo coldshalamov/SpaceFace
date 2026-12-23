@@ -128,7 +128,7 @@ export function musicScene(place) {
   if (survivalArenaById(place)) {
     return {
       about: 'One round: nothing aboard, eight wrecks one by one, a big release at 34 s, the end winding up from 50 s, won at 64 s, and from 71 s the ending a whole run gets.',
-      seconds: 90,
+      seconds: 98,
       events: pitRound(place),
     };
   }

@@ -29,6 +29,32 @@ export const BAND_STINGS = Object.freeze({
     hit(1, 'glass', 1.6, 4, 4, 1), hit(1.5, 'glass', 1.6, 6, 4, 1), hit(2, 'glass', 1.7, 7, 4, 4), hit(2.25, 'music_box', 1, 7, 4, 3), hit(2.5, 'music_box', 1, 9, 4, 3),
     hit(2.75, 'music_box', 1, 11, 4, 3), hit(3, 'music_box', 0.9, 14, 4, 3),
   ],
+  // Round thirty won. Three strides up and a breath, the chord, a roll that will not stop, one last
+  // stroke, and the works run down. The room sings its own last line over the chord.
+  finale: [
+    ...[[0, 0], [1, 2], [2, 4], [4, 6]].flatMap(([at, climb]) => [
+      hit(at, 'anvil', 1), hit(at, 'girder', 0.9), hit(at, 'radio_guitar', 1, climb, 2, 0.7), hit(at, 'fuzz_bass', 1, climb, 2, 0.7),
+    ]),
+    hit(5, 'brake', 0.8), hit(5.5, 'brake', 1),
+    hit(6, 'crash', 1), hit(6, 'hammer', 1), hit(6, 'anvil', 1.1), hit(6, 'fuzz_bass', 1.1, 0, 2, 5),
+    hit(6, 'radio_guitar', 1, 0, 2, 5), hit(6, 'radio_guitar', 0.7, 0, 3, 5),
+    ...[9, 9.5, 10, 10.5, 11, 11.25, 11.5, 11.75].map((at, i) => hit(at, i % 3 ? 'anvil' : 'brake', 0.45 + i * 0.08)),
+    hit(12, 'crash', 1), hit(12, 'hammer', 1.3), hit(12, 'anvil', 1.2), hit(12, 'girder', 1.1),
+    hit(12, 'fuzz_bass', 1.2, 0, 2, 7), hit(12, 'radio_guitar', 1.1, 0, 2, 7), hit(12, 'radio_guitar', 0.7, 0, 3, 7),
+    hit(14, 'tick', 1.2), hit(14.75, 'tock', 1.1), hit(15.75, 'tick', 0.9), hit(17, 'tock', 0.75), hit(18.75, 'tick', 0.55),
+  ],
+  end_foundry: [
+    hit(6, 'plate', 1, 4, 4, 1), hit(7, 'plate', 0.9, 5, 4, 0.5), hit(7.5, 'plate', 0.9, 4, 4, 1), hit(8.5, 'plate', 0.9, 2, 4, 1),
+    hit(9.5, 'plate', 0.9, 1, 4, 2), hit(12, 'plate', 1, 0, 4, 6), hit(12, 'plate', 0.7, 7, 4, 6),
+  ],
+  end_lagrange: [
+    hit(6, 'saw_bow', 1.5, 9, 3, 2), hit(8, 'saw_bow', 1.5, 8, 3, 1), hit(9, 'saw_bow', 1.5, 4, 3, 3), hit(12, 'saw_bow', 1.6, 7, 3, 6),
+    hit(12, 'saw_bow', 1.1, 2, 4, 6),
+  ],
+  end_cryo: [
+    hit(6, 'glass', 1.7, 10, 3, 1.5), hit(7.5, 'glass', 1.7, 9, 3, 1), hit(8.5, 'glass', 1.7, 6, 3, 3), hit(12, 'glass', 1.8, 7, 3, 6),
+    ...[7, 9, 11, 14].map((step, i) => hit(12.5 + i * 0.5, 'music_box', 1, step, 4, 4)),
+  ],
   // Level up: the run's clock moves a tooth. Tick, tock, CLACK.
   level: [hit(0, 'tick', 1.1), hit(0.25, 'tock', 1.1), hit(0.5, 'ratchet', 1.1), hit(0.5, 'plate', 0.7, 4, 4, 1.5)],
   // A best beaten: the same roll, but the plate runs off up the scale and grins at the top.

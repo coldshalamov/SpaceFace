@@ -14,7 +14,7 @@
 
 ### MUS-02 What does the haul do to it?
 
-**Decision.** Nothing aboard: the clock and the room. One: bass. Two: its answer. Three: the kick. Four: the backbeat, on a hung girder. Five: the fuzz opens. Six: guitar. Seven: a second pattern in metal. Eight: the full riff an octave deep, after a fill. Each comes in on the next beat and leaves on the bar. On a burst that hits, everything stops but the bass for two bars (3.4 s at 140). On a miss nothing stops. Boss and warning cues outrank it.
+**Decision.** Nothing aboard: the clock and the room. One: bass. Two: its answer. Three: the kick. Four: the backbeat, on a hung girder. Five: the fuzz opens. Six: guitar. Seven: a second pattern in metal. Eight: the full riff an octave deep, after a fill. Each comes in on the next beat and leaves on the bar. On a burst that hits, everything stops: half a second of nothing, then the bass alone for two bars (3.4 s at 140). On a miss nothing stops. Boss and warning cues outrank it.
 
 **Why.** Greed, in your ears. You start the band.
 
@@ -44,7 +44,7 @@
 
 **Check.** Three clips, no picture. Which was which?
 
-**Now.** Built: a death cuts the power mid-note and one plate falls; walk out and the players leave on the bar behind a closing wall; win round thirty and everyone lands together, plays four bars and signs off (`finish()` in `src/audio/band.js`).
+**Now.** Built: a death cuts the power mid-note and one plate falls; walk out and the players leave on the bar behind a closing wall; win round thirty and everyone lands together, plays the song out for ten seconds and ends it on a roll and one last stroke (`finish()` in `src/audio/band.js`).
 
 **Picture.** No
 
