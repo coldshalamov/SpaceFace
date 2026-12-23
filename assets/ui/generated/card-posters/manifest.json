@@ -258,5 +258,16 @@
         "ph"
       ]
     }
+  },
+  "press": {
+    "generator": "The press in src/ui/pilotCardPosters.js: drawn in code, no image model",
+    "date": "2026-12-23",
+    "set": "the same four inks as the sheets (the flood, its deeper shade, near-black navy, warm bone). Nothing is written to this folder: the page hangs an SVG data URL from pilotCardPosterUrl.",
+    "used by": "src/ui/pilotCardPosters.js SUBJECTS",
+    "prints": {
+      "trader_best_buyer": "A crate with its tag on, a sign's arrow out of it, and a stack of coins where it points.",
+      "prospector_steady_beam": "A beam that widens as it goes, cut ore riding it, and the slag dropping off underneath.",
+      "builder_tight_seams": "A machine's plate, its tongue seated in a rock's notch, and the ore showing at the joint."
+    }
   }
 }

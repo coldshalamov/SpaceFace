@@ -140,7 +140,7 @@ export const groups = [{ id: 'rounds-foundry', direction: 'The Foundry, round by
 2. src/data/attackTraits.js:181 — the trait row (mod_bank_shot, maxRank 5, `trajectory.bounces` +1 per rank).
 3. src/data/pilotTree.js:94 — a GUNNER row `[1,'Bounce',STEPS[id][0],rankedExtra(id)]`.
 4. src/data/pilotLive.js:19 — add the id to PILOT_LIVE_NODE_IDS (without it the card is never dealt).
-5. Print the card poster with tools/art/house-prints/README.md and register it in src/ui/pilotCardPosters.js.
+5. Give it its picture: a subject in `SUBJECTS` in src/ui/pilotCardPosters.js. The press there draws the poster in the card's own ink from a dozen lines (tools/art/house-prints/README.md, first row); a painted sheet is the other press. test/card-posters-hang.test.mjs fails on a dealt card without one.
 6. src/ui/pilotCards.js:319 — HELD_RANK_LABELS.
 7. src/audio/combatVerbCues.js:94 — the cue for 'projectile:bounced'.
 
@@ -182,7 +182,7 @@ STEPS (evolution):
 1. src/data/pilotTree.js:216 — a PILOT_EVOLUTIONS row.
 2. src/data/pilotLive.js:105 — add the id to the live set.
 3. Effect reads `pilotHas(state,'evolution_x')`, e.g. collisionConsequences.js:1163.
-4. Print the card poster with tools/art/house-prints/README.md. Write the blurb in src/data/swarmDraft.js.
+4. Give it its picture: a subject in `SUBJECTS` in src/ui/pilotCardPosters.js (tools/art/house-prints/README.md). A room legendary is keyed by its offer id, `legendary_<id>`, which is the id its card face wears. Write the blurb in src/data/swarmDraft.js.
 
 **Easy to miss.** the Circuit's Treasure node also draws from the legendary list (survivalCircuit.js:506). Evolutions open only at 4 points in each of the two branches plus 8 points total.
 
@@ -265,7 +265,7 @@ STEPS (evolution):
 2. src/systems/fields.js `_deployRadial` — the effect. Math is in core/fields/fieldKernel.js.
 3. Bend: src/data/pilotTree.js:255 (`bend_shove` bends list), the card row (:142-144) and pilotLive.js:48.
 4. Bend effect: src/core/fields/fieldReadModel.js:113 (`pilotHas(state,'conjurer_heavy_shove')`) and powerVerbs.js:302.
-5. Picture: src/render/vfx/kit/powerShove.js. Rail: src/ui/powerRail.js:88, :107, :138 (FLIGHT_POWER_COPY). Print the card poster with tools/art/house-prints/README.md.
+5. Picture: src/render/vfx/kit/powerShove.js. Rail: src/ui/powerRail.js:88, :107, :138 (FLIGHT_POWER_COPY). Give the card its picture: a subject in `SUBJECTS` in src/ui/pilotCardPosters.js.
 6. Sound: audioSystem.js:2294 (`fields:deployed:repulsor` to `sfx_field_deploy_repulsor`).
 
 **Easy to miss.** a new power material must join createPowerFxPrecompileGroup. The cooldown scale is called without the power name (powers.md §5). Key aliases cannot be renamed without a save migration.
