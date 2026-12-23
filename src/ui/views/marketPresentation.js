@@ -28,9 +28,9 @@ export function marketBrowserHtml() {
     <p class="k-caps sx-mkt-browser__mode">Station exchange<b class="sx-mkt-browser__count"></b></p>
     <ul class="k-words k-words--row sx-mkt-browser__filters" aria-label="Commodity families">${MARKET_FILTERS.map(f =>
       `<li><button type="button" class="k-word k-word--body sx-mkt-filter" data-market-filter="${f.id}" aria-pressed="false">${f.label}</button></li>`).join('')}</ul>
-    <input class="k-input sx-mkt-search" type="search" data-market-search placeholder="Find a commodity" aria-label="Find a commodity" autocomplete="off" spellcheck="false"/>
+    <input class="k-input sx-mkt-search" type="search" data-market-search placeholder="Find goods" aria-label="Find goods" autocomplete="off" spellcheck="false"/>
     <div class="k-table-wrap sx-mkt-browser__rail"><table class="k-table sx-mkt-table">
-      <thead><tr><th class="k-caps" scope="col">Commodity</th><th class="k-caps k-num" scope="col">Buy <span class="sx-mkt-unit">cr</span></th><th class="k-caps k-num" scope="col">Sell <span class="sx-mkt-unit">cr</span></th><th class="k-caps k-num" scope="col">Stock <span class="sx-mkt-unit">units</span></th><th class="k-caps" scope="col">Held</th><th class="k-caps k-num sx-mkt-vs-head" scope="col" title="This dock's price against the average price for the good">vs avg</th></tr></thead>
+      <thead><tr><th class="k-caps" scope="col">Commodity</th><th class="k-caps k-num" scope="col">Buy <span class="sx-mkt-unit">cr</span></th><th class="k-caps k-num" scope="col">Sell <span class="sx-mkt-unit">cr</span></th></tr></thead>
       <tbody role="tablist" aria-label="Commodities"></tbody></table><p class="k-empty sx-mkt-browser__empty" hidden></p>
     </div></div>`;
 }
@@ -301,8 +301,8 @@ export function marketRowHtml({ id, name, category = '', buy, sell, stock, held 
   // from birth; the row keydown still owns the arrows.
   return `<tr id="sx-market-tab-${escapeHtml(id)}" class="sx-mkt-row${selected ? ' is-active' : ''}${tracked ? ' is-tracked' : ''}" data-cmdty="${escapeHtml(id)}" role="tab" aria-selected="${!!selected}" tabindex="0" aria-controls="sx-market-instrument" data-family="${family}"${stagger}
     aria-label="${escapeHtml(name)}, ${quoteFmt(buy)} credits, ${escapeHtml(demandWord)} demand${soldOut ? `, sold out, ${restockSpoken}` : ''}${held ? `, ${fmt(held)} units held` : ''}${profitBadge ? `, ${Math.round(profitPct)} percent over your cost basis` : ''}${vsAvg ? `, ${vsAvg.spoken}` : ''}${tracked ? ', tracked for your active contract' : ''}. ${escapeHtml(driversSummary)}">
-    <td class="k-name sx-mkt-row__name">${icon}${tracked ? '<span class="sx-mkt-row__flag k-t-fine k-signal" aria-hidden="true">◆ </span>' : ''}${escapeHtml(name)}${profitBadge}${soldOut ? `<br><span class="sx-mkt-row__none" style="white-space:normal">SOLD OUT · ${escapeHtml(restock)}</span>` : ''}</td>
-    <td class="k-num sx-mkt-row__price">${quoteFmt(buy)} ${trendHtml(hist)}</td><td class="k-num sx-mkt-row__sell">${quoteFmt(sell)}</td><td class="k-num sx-mkt-row__stock">${soldOut ? '0' : held > 0 ? `<span class="sx-mkt-row__heldtag">held ${fmt(held)}</span>` : (stock > 0 ? `${fmt(stock)}` :'<span class="sx-mkt-row__none">\u2014</span>')}</td><td class="k-t-data k-62 sx-mkt-row__held">${held > 0 ? fmt(held) + ' units' : '—'}</td><td class="k-num sx-mkt-row__vs">${vsAvg ? `<span class="sx-mkt-row__vsv" data-vs="${vsAvg.dir}">${vsAvg.text}</span>` : '<span class="sx-mkt-row__none">—</span>'}</td></tr>`;
+    <td class="k-name sx-mkt-row__name">${icon}${tracked ? '<span class="sx-mkt-row__flag k-t-fine k-signal" aria-hidden="true">◆ </span>' : ''}${escapeHtml(name)}${profitBadge}${held ? ` <span class="sx-mkt-row__held">${fmt(held)} units</span>` : ''}${soldOut ? `<br><span class="sx-mkt-row__none" style="white-space:normal">SOLD OUT · ${escapeHtml(restock)}</span>` : ''}</td>
+    <td class="k-num sx-mkt-row__price">${quoteFmt(buy)}</td><td class="k-num sx-mkt-row__sell">${quoteFmt(sell)}</td></tr>`;
 }
 export function statRow(k, v, sub) {
   return `<li class="k-row k-row--static sx-stat"><span class="sx-stat__k">${escapeHtml(k)}${sub ? ` <span class="k-row__sub">${escapeHtml(sub)}</span>` : ''}</span><span class="k-row__num sx-stat__v">${escapeHtml(v)}</span></li>`;
@@ -514,7 +514,8 @@ export function marketQuoteHtml({ id, name, category, legal = 'legal', titleHtml
     `<div class="sx-mkt__specimen" aria-hidden="true">${itemThumbHtml({ id, category, legality: legal }, { size: 'hero', showPips: false })}</div>
     <p class="k-caps sx-mkt-cat-inline">${escapeHtml(sentenceStart(category || 'goods'))} · <span class="${legal === 'contraband' ? 'k-bad' : legal === 'restricted' ? 'k-signal' : ''}">${escapeHtml(legalText)}</span></p>
     <h2 class="k-display k-t-title sx-mkt-title">${titleHtml || escapeHtml(name)}</h2>
-    <div class="k-hero k-hero--hero k-hero--signal sx-mkt__hero${heroNa ? ' sx-mkt__hero--na' : ''}"><div class="k-hero__n">${heroNumHtml}</div><div class="k-hero__w">${mode === 'sell' ? 'station pays for' : 'you pay for'} one unit now</div></div>
+    <div class="k-hero k-hero--hero k-hero--signal sx-mkt__hero${heroNa ? ' sx-mkt__hero--na' : ''}"><div class="k-hero__n">${heroNumHtml}</div><div class="k-hero__w">cr each</div></div>
+    <details class="sx-market-history"><summary>Price history</summary>
     ${driverLineHtml(drivers)}
     <p class="k-sentence sx-mkt-essay" id="sx-market-driver-summary">${escapeHtml(driversSummary)}</p>
     ${chainHtml}
@@ -523,7 +524,7 @@ export function marketQuoteHtml({ id, name, category, legal = 'legal', titleHtml
     ${buildChart(hist, avg, `sxmkt-${String(id).replace(/[^a-zA-Z0-9_-]/g, '_')}`, name, { forecast: forecastPts, now, buy, sell })}
     ${chartKeyHtml(forecastPts.length > 0, origins, statedRate, historyWord)}
     ${readoutsHtml({ buy, sell, avg, demandWord })}
-    ${saleLineHtml({ sell, saleQty, saleQuote })}`;
+    ${saleLineHtml({ sell, saleQty, saleQuote })}</details>`;
 }
 export function marketReceiptRow(k, v, tone) {
   const cls = tone === 'gain' ? ' k-good' : tone === 'loss' ? ' k-bad' : '';

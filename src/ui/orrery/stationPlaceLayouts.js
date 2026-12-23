@@ -30,6 +30,21 @@ const DOOR_ROOMS = [['contracts', 'dispatch-hall', '28% 12%'], ['market', 'trade
 const CSS = `
 ${DOOR_ROOMS}
 @layer base {
+${S} .sx-seller { display:flex; align-items:center; gap:16px; font:600 clamp(16px,1.5vw,24px)/1.25 var(--dp-face-read); color:#f6f1e4; }
+${S} .sx-seller img { width:clamp(68px,9vw,154px); aspect-ratio:1; object-fit:cover; border-left:3px solid #f7b83d; }
+${S} .sx-seller b { font:400 15px/1.2 var(--dp-face-stencil); color:#f7b83d; text-transform:uppercase; }
+${S} .sx-seller p { margin:6px 0; }
+${S} .sx-market-history { grid-column:1/-1; }
+${S} .sx-market-history summary { display:list-item; cursor:pointer; padding:10px 0; color:#f3ead6; font:700 15px/1.2 var(--dp-face-read); }
+${S} .sx-market-history:not([open]) > :not(summary) { display:none !important; }
+@media (pointer:coarse) {
+  ${S} .sx-trade .sx-trade__prices { display:none !important; }
+  ${S} .sx-trade .sx-trade__words { gap:4px !important; flex-wrap:wrap !important; }
+  ${S} .sx-trade .sx-trade__words button { min-width:44px !important; padding-inline:8px !important; }
+  ${S} .sx-trade .so-trade-total { align-items:start !important; }
+  ${S} .sx-trade { padding:4px !important; column-gap:10px !important; }
+  ${S} .sx-mkt__quote > .sx-market-history { grid-row:6; }
+}
 ${WIDE} {
   ${S} { --gut:clamp(24px, 2.8vw, 64px); isolation:isolate !important; background:#07090c !important; padding:0 var(--gut) !important; grid-template-rows:auto minmax(0, 1fr) auto !important; row-gap:0 !important; }
   ${S} :is(.sxb-berth__plate, .sxb-veil, .sxb-berth__world) { display:none !important; }
@@ -94,17 +109,17 @@ ${WIDE} {
   ${S} .sx-mkt-browser__filters .k-word:is(.is-active, .is-on, [aria-pressed="true"], [aria-selected="true"], [aria-current="true"]) { color:#f7b83d !important; border-bottom-color:#f7b83d !important; }
   ${S} .sx-mkt-search { height:38px !important; background:rgb(243 234 214 / .07) !important; border:0 !important; border-bottom:2px solid rgb(243 234 214 / .3) !important; border-radius:0 !important; font-size:15px !important; }
   ${S} .sx-mkt-table { width:100% !important; }
+  ${S} .sx-mkt__list .orr-extent { display:none !important; }
   ${S} .sx-mkt-table :is(td, th) { border-color:rgb(243 234 214 / .1) !important; }
   ${S} .sx-mkt-table th { font:600 14px/1.2 var(--dp-face-read, "Instrument Sans"), sans-serif !important; letter-spacing:0 !important; text-transform:none !important; color:rgb(243 234 214 / .7) !important; }
   ${S} .sx-mkt-table .sx-mkt-row__commodity { white-space:nowrap !important; }
-  ${S} .sx-mkt-table td { font-size:15px !important; padding-block:0 !important; height:clamp(29px, 3.9vh, 38px) !important; }
+  ${S} .sx-mkt-table td { font-size:15px !important; padding-block:0 !important; height:clamp(40px, 5.4vh, 60px) !important; }
   ${S} .sx-mkt-table tbody tr:hover td { background:rgb(243 234 214 / .08) !important; }
   ${S} .sx-mkt-table tbody tr:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="true"]) td { background:#f7b83d !important; box-shadow:none !important; }
   ${S} .sx-mkt-table tbody tr:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="true"]) :is(td, td *) { color:#110f0a !important; }
 
   ${S} .k-panel.sx-mkt.orr-market > .sx-mkt__stage { ${PLATE} margin:0 !important; padding:clamp(14px, 2vh, 26px) clamp(20px, 2vw, 34px) !important; display:flex !important; flex-direction:column !important; gap:clamp(9px, 1.45vh, 22px) !important; overflow:hidden auto !important; }
   ${S} .sx-mkt__stage > .sx-mkt__analysis { width:100% !important; max-width:none !important; flex:none !important; padding:0 !important; min-height:0 !important; overflow:visible !important; }
-  ${S} .sx-mkt__guide { display:none !important; }
   ${S} .sx-mkt__quote { width:auto !important; max-width:none !important; margin-right:0 !important; grid-template-columns:clamp(84px, 8vw, 132px) minmax(0, 1fr) auto !important; column-gap:20px !important; }
   ${S} .sx-mkt__specimen, ${S} .sx-mkt__specimen .sf-thumb { width:clamp(84px, 8vw, 132px) !important; height:clamp(84px, 8vw, 132px) !important; }
   ${S} .sx-mkt__specimen .sf-thumb { background:radial-gradient(circle at 50% 38%, rgb(247 184 61 / .24), rgb(243 234 214 / .05) 70%) !important; border:0 !important; border-radius:0 !important; display:grid !important; place-items:center !important; }
@@ -114,20 +129,9 @@ ${WIDE} {
   ${S} .sx-mkt__hero { text-align:right !important; }
   ${S} .sx-mkt__hero .k-hero__n { font:400 clamp(44px, 5vw, 88px)/.86 var(--dp-face-stencil) !important; color:#f7b83d !important; justify-content:flex-end !important; }
   ${S} .sx-mkt__hero .k-hero__w { font-size:15px !important; color:rgb(243 234 214 / .78) !important; }
-  ${S} .sx-mkt__quote > .sx-mkt-chain { grid-area:3 / 1 / auto / span 2 !important; }
-  ${S} .sx-mkt__quote > .sx-mkt-cause { grid-area:3 / 3 !important; text-align:right !important; justify-self:end !important; }
-  ${S} :is(.sx-mkt-chain, .sx-mkt-cause, .sx-mkt-sale) { font-size:15px !important; color:rgb(243 234 214 / .8) !important; }
   ${S} .sx-mkt-instrument__plot { background:rgb(243 234 214 / .045) !important; border:0 !important; border-bottom:2px solid rgb(243 234 214 / .24) !important; border-radius:0 !important; box-shadow:none !important; }
 
-  /* the facts lie in one row under the curve */
-  ${S} .sx-mkt__stage > .sx-mkt__decision { flex:none !important; order:2 !important; padding:0 !important; }
-  ${S} .sx-mkt-brief { display:grid !important; grid-template-columns:auto minmax(0, 1fr) !important; gap:0 clamp(18px, 2vw, 34px) !important; padding:0 !important; background:none !important; border:0 !important; box-shadow:none !important; }
-  ${S} .sx-mkt-brief__grid { display:flex !important; gap:clamp(18px, 2vw, 34px) !important; }
-  ${S} .sx-mkt-brief__cell { padding:0 !important; background:none !important; border:0 !important; box-shadow:none !important; }
-  ${S} .sx-mkt-brief__lines { display:grid !important; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2.1fr) !important; grid-template-rows:auto !important; gap:0 clamp(14px, 1.4vw, 24px) !important; padding:0 !important; border:0 !important; }
-  ${S} .sx-mkt-brief__row { display:block !important; padding:0 !important; border:0 !important; }
-  ${S} .sx-mkt-brief dt { font-size:14px !important; font-weight:500 !important; line-height:1.3 !important; color:rgb(243 234 214 / .66) !important; text-align:left !important; }
-  ${S} .sx-mkt-brief dd { margin:2px 0 0 !important; font-size:15px !important; line-height:1.3 !important; font-weight:700 !important; color:#f6f1e4 !important; text-align:left !important; }
+  ${S} .sx-mkt__stage > .sx-mkt__decision { flex:none !important; order:-1 !important; padding:0 !important; }
 
   /* the weigh desk: how many, what it comes to, and the key */
   ${S} .sx-mkt__stage > .sx-mkt__console { order:3 !important; margin:auto 0 0 !important; padding:clamp(10px, 1.5vh, 20px) 0 0 !important; border:0 !important; border-top:2px solid rgb(243 234 214 / .2) !important; overflow:visible !important; }

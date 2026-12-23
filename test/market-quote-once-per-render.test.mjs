@@ -46,7 +46,8 @@ test('a redraw prices each visible row once per side and the second redraw never
     counts.clear();
     screen.refresh({ state });
     // Held-cargo and unchanged state: the list signature still reads quotes, but through the book.
-    const selectedId = IDS[0];
+    const selectedId = screen.el.querySelector('.sx-mkt__stage').getAttribute('aria-labelledby').slice('sx-market-tab-'.length);
+    assert.ok(IDS.includes(selectedId));
     for (const id of IDS) {
       for (const side of ['buy', 'sell']) {
         const n = counts.get(`${id}|${side}`) || 0;
