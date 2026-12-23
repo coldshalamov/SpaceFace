@@ -282,7 +282,9 @@ const focusedTests = testCommand && inner.includes('--test')
 // same memory-capped job as named tests.
 const pureSim = /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0])
   && /(?:^|[\\/])scripts[\\/](?:bench-sim-fight|sf-sim|engine[\\/]behaviour-lock)\.mjs$/.test(inner[1] || '');
-const focused = windows && (focusedTests || pureSim) && !cmd.includes('--snapshot-src');
+// A bench still is one menu in one headless page: no game boot. Two at a time, capped, beside the game.
+const still = /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0]) && /(?:^|[\\/])scripts[\\/]ui-bench\.mjs$/.test(inner[1] || '');
+const focused = windows && (focusedTests || pureSim || still) && !cmd.includes('--snapshot-src');
 const headless = windows ? focused : !serverOnlyBench && testCommand;
 // Node otherwise starts one process per CPU *per agent*. A single gameplay
 // fixture can commit over 1 GiB. Leave room for the runner and overlay.
@@ -304,7 +306,8 @@ if (commitLimitMiB > 0 && !windows) {
 const t0 = Date.now();
 let headlessSlot = null;
 if (headless) {
-  headlessSlot = await takeHeadlessSlot(join(DIR, 'headless-slots'), label, { waitMaxMs: WAIT_MAX_MIN * 60_000 });
+  headlessSlot = await takeHeadlessSlot(join(DIR, still ? 'still-slots' : 'headless-slots'), label, {
+    ...(still ? { slots: 2 } : {}), waitMaxMs: WAIT_MAX_MIN * 60_000 });
   if (!headlessSlot) {
     console.error(`[game-lock] waited ${WAIT_MAX_MIN} min for a headless slot. Giving up.`);
     process.exit(3);
