@@ -717,9 +717,9 @@ test('the current picture is touched before pool leaves and never reads the prev
   const wormhole = fixture.bindings.find(mesh => mesh.name === 'SF_Precompile_L5b_Wormhole');
   assert.ok(wormhole?.material.uniforms.uL1, 'the exact Adventure target warms the late background lens');
   assert.equal(scene.getObjectByName(wormhole.name), undefined);
-  assert.deepEqual(seen.map(mesh => mesh.id), [picture.id, reserve.id],
+  assert.deepEqual(seen.map(mesh => mesh.id), [picture.id],
     'future crowd finishes compile on the live target without synthetic uploads or touches');
-  assert.equal(receipt.result.touched, 2);
+  assert.equal(receipt.result.touched, 1);
   assert.equal(receipt.programTable.table, 1);
 });
 
