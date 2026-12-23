@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"SIM-HELIOS-COST","scope":"foundation","direction":"Adventure at Helios keeps pace on the laptop","parts":["SIM-FAR-JOBS-SLEEP"]},
     {"id":"game-frozen-wreck","scope":"foundation","direction":"A frozen picture holds everything in it still, wrecks too.","parts":["FX-FROZEN-WRECK-KEEPS-ITS-TURN"]},
     {"id":"hit-receipts-clear-the-call","scope":"foundation","direction":"A receipt and the announcer never share a place in a Swarm fight, and the test that guards it reads the layout the game uses.","parts":["PLAY-RECEIPTS-CLEAR-THE-CALL"]},
     {"id":"freshness-repairs","scope":"foundation","direction":"Generated-file freshness repairs found by scripts/fresh.mjs","parts":["STRUCT-SAVE-SHAPE-MIGRATION"]},
@@ -96882,6 +96883,47 @@
       ],
       "leadNotes": [],
       "outcome": "When the world holds still for a hit or a photo, a wreck that was spinning holds still too, instead of snapping to another heading and back."
+    },
+    {
+      "id": "SIM-FAR-JOBS-SLEEP",
+      "board": "engine",
+      "title": "Working ships far from the pilot stop costing full price",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 20,
+      "seat": "astra",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/world/activityRuntime.js",
+        "src/world/activityClassification.js",
+        "src/systems/npcJobsRuntime.js",
+        "src/world/farActorTable.js"
+      ],
+      "tests": [
+        "test/activity-classification.test.mjs",
+        "test/far-actors.test.mjs",
+        "test/convoy-transit-critical.test.mjs",
+        "test/night-p09.test.mjs"
+      ],
+      "player": "Adventure at Helios runs as smoothly as Swarm: a hauler three kilometres away no longer takes the same time every tick as one beside you.",
+      "design": "Measured 23 Dec in a headless replay of a new game at Helios: 20 of 29 ships ran at the full tier, and about 12 of those were 850 to 4,100 units from the pilot, kept there only because bodyMissionCritical() returns true for any data.jobId (plain wr_convoy_* jobs). Each one pays for physics, flight, sensors, AI, traffic and job steering every tick. Adventure steps cost about 1.5 times a Swarm round 6 step with half the bodies. Let a routine convoy job (no player interest, no tow, no custody, no named role) lose the pin beyond the physics reach. The job clock keeps running, the hull is advanced along its route as a far row, and the job relinks by worldRecordId when it comes back. farActorTable already keeps job rows and npcJobs already relinks them. Mission jobs, live tows, escorts, authored casts and transitCritical convoys keep the pin.",
+      "check": "In a fresh Helios game with nobody touching the controls, full-tier ships beyond 900 units fall from about 12 to the authored few; a hauler watched to the edge, left for a minute and met again is further along the same job with the same cargo; save and Continue with a shelved job hull keeps one hull and one job; mean step time falls in bench-sim-fight --scene=adventure --source-baseline.",
+      "deletes": [],
+      "firmness": "advice",
+      "tagAliases": [
+        "FND:SIM-FAR-JOBS-SLEEP"
+      ],
+      "leadNotes": [],
+      "outcome": "Adventure at Helios runs as smoothly as Swarm: a hauler three kilometres away no longer takes the same time every tick as one beside you.",
+      "brief": "The hull must never be seen to jump: bring it back outside the picture. Economy receipts must still come from the job, once."
     }
   ]
 }
