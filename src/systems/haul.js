@@ -130,6 +130,12 @@ export const haul = {
     on('physics:impact', p => this._onImpact(p));
     on('haul:machine', p => this._onMachine(p));
     on('entity:killed', p => this._onKilled(p));
+    on('telekinesis:haulThrown', p => {
+      const flying = this.state.haulFlying;
+      if (p && flying && flying.coreId === p.coreId && flying.coreGen === p.coreGeneration) {
+        flying.launchTick = this.state.tick;
+      }
+    });
     // The pilot's own release. A new round cutting the Rope is not one, and neither is a snapped one.
     on('tether:releaseRated', p => {
       this._release = p.deliberate === true && p.roundCut !== true ? { id: p.targetId, gen: p.targetGeneration ?? null } : null;

@@ -966,7 +966,7 @@ export function createFieldStepAccelerator() {
     return true;
   }
 
-  function runMembershipPass(sys, state, rt, fieldsList, metaSummary, affectedIds, hasAnyCombo, ph, phOn, phT, constrainedIds) {
+  function runMembershipPass(sys, state, rt, fieldsList, metaSummary, affectedIds, hasAnyCombo, ph, phOn, phT, constrainedIds, heldHaulId = null) {
     const fieldCount = metaSummary.count;
     const af = state.world && state.world.asteroidField;
     const hasCompactRocks = !!(af && Array.isArray(af.rocks) && af.rocks.length > 0);
@@ -1010,6 +1010,8 @@ export function createFieldStepAccelerator() {
           const e = slot.entity;
           // A constrained body must not consume a free body's force slot.
           if (constrainedIds && constrainedIds.has(e.id)) continue;
+          // A held haul belongs to the Rope: the pilot's own fields leave its core alone.
+          if (heldHaulId != null && e.id === heldHaulId && field.ownerId === state.playerId) continue;
           if (isMatSel && fieldExcludesMaterialFast(field, e)) {
             sys._noteInertFieldPass(e, field, state);
             continue;

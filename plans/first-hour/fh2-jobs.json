@@ -85259,7 +85259,8 @@
         "FND:SIM-HAUL-TOOLS"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift.",
+        "Landed 23 Dec 2026: a held haul belongs to the Rope (pilot Pull/Shove via the membership skip, Plow plan and Pin stakeable/pick all leave its core; bare crate and enemy fields still move it) and Telekinesis throws a haul whole the tick after the cast (haulTouched, letGo when held, burst clock reset). Parts of this job landed inside b3be7709b5; this commit lands the rest. Tests: haul-tools 4/4, telekinesis-system, u-plate-orbit, mass-seed, field-step-accelerator, plow-capture pass; check:sim:quick unverified (game-lock queue)."
       ],
       "outcome": "Draw a Telekinesis box over the pile you are swinging and the whole lump goes where you point, while Pull, Shove, Pin and Plow leave it alone.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"

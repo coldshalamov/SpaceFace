@@ -29,6 +29,7 @@ import { MASS_SEED_DEF, MASS_SEED_CUT_REASONS } from '../data/massSeed.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { shouldSyncPhysicsBodyEntity, isDynamicPhysicsBodyEntity, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { powerContact, powerOutcome, pilotPowerCooldownScale, pilotPowerDepthScale, pilotPowerReachScale } from './powerVerbs.js';
+import { haulHolds } from '../combat/haulState.js';
 
 const TRAVEL_MATERIAL = 'projectile'; // ghost collider family: zero solver contacts in flight
 const ANCHOR_MATERIAL = 'rock';       // solid fixed body once frame-locked
@@ -180,7 +181,7 @@ export function massSeedLaunchPlan(player, state) {
 const UNSTAKEABLE_TYPES = new Set(['massSeed', 'projectile', 'charge', 'bomb', 'mine', 'pickup', 'beacon', 'fieldEmitter']);
 function stakeable(entity, state) {
   return !!(entity && entity.alive !== false && entity.id !== state.playerId && entity.pos
-    && !UNSTAKEABLE_TYPES.has(entity.type) && !(entity.flags && entity.flags.docked)
+    && !UNSTAKEABLE_TYPES.has(entity.type) && !haulHolds(state, entity.id) && !(entity.flags && entity.flags.docked)
     && shouldSyncPhysicsBodyEntity(entity) && isDynamicPhysicsBodyEntity(entity));
 }
 
@@ -208,7 +209,7 @@ export function massSeedPick(player, state) {
   // hull by a gun's whole flight time. The Pin bolt follows the marked body.
   const locked = aim.targetId == null ? null : state.entities.get(aim.targetId);
   // A locked pickup or device is never a Pin subject, so it is not "immune" either: the post lands.
-  if (locked && !UNSTAKEABLE_TYPES.has(locked.type) && withinStakeReach(player, locked, reach)) {
+  if (locked && !UNSTAKEABLE_TYPES.has(locked.type) && !haulHolds(state, locked.id) && withinStakeReach(player, locked, reach)) {
     return stakeable(locked, state) ? { target: locked } : { rejected: locked, reason: 'immune' };
   }
   // Only stakeable bodies are candidates under the cursor; stakeable() also drops bodies with no
