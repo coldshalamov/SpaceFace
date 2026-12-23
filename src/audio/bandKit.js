@@ -235,7 +235,7 @@ function crack(take) {
   thud(out, 260, 90, 0.015, 0.5, 0.09);
   for (const [at, amp] of [[0, 1], [0.052 + take * 0.011, 0.75]]) {
     noiseBurst(out, { seed: 61 + take * 100, amp: 0.9 * amp, decayS: 0.022, atS: at, type: 'highpass', hz: 2600 });
-    [[1870, 0.2, 0.16], [2930, 0.2, 0.2], [4310, 0.14, 0.14], [6170, 0.08, 0.1]]
+    [[1870, 0.1, 0.06], [2930, 0.16, 0.08], [4310, 0.14, 0.07], [6170, 0.1, 0.06]]
       .forEach(([hz, a, ring], i) => mode(out, hz * (1 + at * 1.4), a * amp * lean(take, i), ring, at));
   }
   return [finish(drive(out, 1.5))];
@@ -494,8 +494,8 @@ export const BAND_VOICES = Object.freeze({
   tick: { draw: (take) => tick(false, take), takes: 4, level: 0.24, pan: -0.22, room: 0.2 },
   tock: { draw: (take) => tick(true, take), takes: 4, level: 0.24, pan: 0.12, room: 0.2 },
   ratchet: { draw: ratchet, level: 0.32, pan: -0.1, room: 0.2 },
-  crack: { draw: crack, takes: 3, level: 0.3, pan: 0.12, room: 0.3 },
-  icicle: { draw: icicle, level: 0.24, pan: -0.1, room: 0.4 },
+  crack: { draw: crack, takes: 3, level: 0.17, pan: 0.12, room: 0.3 },
+  icicle: { draw: icicle, level: 0.18, pan: -0.1, room: 0.4 },
   rail_clack: { draw: railClack, level: 0.36, pan: -0.12, room: 0.2 },
   hammer: { draw: hammer, level: 0.34, room: 0.5 },
   orbit: { draw: orbit, level: 0.085, room: 0.3 },

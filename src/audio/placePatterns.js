@@ -108,8 +108,8 @@ export const PLACE_PATTERNS = {
     ],
     drums: [
       { voice: 'anvil', vel: 0.9, steps: 'X...........|X.........x.' },
-      { voice: 'crack', vel: 1, wants: 4, steps: '....X.......|....X.....x.' },
-      { voice: 'brake', vel: 0.4, wants: 4, steps: '....X.......|........X...' },
+      { voice: 'crack', vel: 1, wants: 4, steps: '....X.......|..........x.' },
+      { voice: 'brake', vel: 0.4, wants: 4, steps: '............|....X...x...' },
       { voice: 'chain', vel: 0.6, wants: 7, steps: '..x...x...x.|..x...x...X.' },
       { voice: 'rail_clack', vel: 0.55, wants: 7, steps: '......x..x..|...x......x.' },
     ],
