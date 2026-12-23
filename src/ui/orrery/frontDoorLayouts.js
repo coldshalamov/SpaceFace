@@ -13,10 +13,13 @@ const L = '.k-screen.orr-saveload';
 const Z = '.orr-pause.of-pause';
 
 const CSS = `
-@media not all and (min-width:1100px) and (min-height:640px) { :is(${N}, ${G}, ${L}) > .sf-place { display:none !important; } }
+@media not all and (min-width:1100px) and (min-height:640px) { :is(${N}, ${G}, html:not([data-sf-mobile="1"]) ${L}) > .sf-place { display:none !important; } }
 /* what a screen hides stays hidden, whatever a layout rule below says about its display */
 @layer base { @layer shut { :is(${N}, ${G}, ${L}, ${Z}) [hidden] { display:none !important; } } }
 @layer base {
+  /* Same amber selection plate on touch, keyboard and pad. */
+  ${Z} .sf-pause-words > li::before { background:#f7b83d !important; clip-path:polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%) !important; }
+  html[data-sf-mobile="1"] ${Z} .sf-pause-words .dp-lit__item { ${STENCIL} }
 ${WIDE} {
   :is(${N}, ${G}, ${L}, ${Z}) { --gut:clamp(32px, 4.4vw, 104px); }
   :is(${N}, ${G}, ${L}) { background:#07090c !important; }
@@ -190,8 +193,6 @@ ${WIDE} {
   ${Z} .dp-title__name { ${STENCIL} font-size:min(8vw,13vh) !important; line-height:.9 !important; color:#f6f1e4 !important; }
   ${Z} .dp-frame__body { padding:0 !important; }
   ${Z} .dp-frame__col.dp-frame__scroll { padding:0 !important; }
-  /* the chosen row is an amber plate: pauseLayouts' --paint drives it, so mouse, keys and pad agree */
-  ${Z} .sf-pause-words > li::before { background:#f7b83d !important; clip-path:polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%) !important; }
   ${Z} .sf-pause-words > li .dp-lit__item { ${STENCIL} font-size:var(--pause-word) !important; line-height:1 !important; letter-spacing:.005em !important; white-space:nowrap !important; padding:0 30px 0 calc(16px + 14px * var(--paint, 0)) !important; }
   ${Z} .sf-pause-words > li .dp-lit__item:not([aria-disabled="true"]) { color:color-mix(in srgb, var(--rest, #f3ead6), #110f0a calc(100% * var(--paint, 0))) !important; text-shadow:none !important; }
   ${Z} .sf-pause-words > li .dp-lit__item[data-hint]::after { min-width:32px !important; min-height:28px !important; padding:0 8px !important; font:700 15px/1 var(--dp-face-read, "Instrument Sans"), sans-serif !important; }

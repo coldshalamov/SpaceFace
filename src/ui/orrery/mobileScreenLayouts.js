@@ -825,6 +825,7 @@ export const MOBILE_SCREEN_CSS = `
   ${V} > .k-title, ${V} :is(.sf-save-portrait,.sf-slot-detail,.sf-slot-badges,.sf-slot-sub,.sf-slot-berth) { display:none !important; }
   ${V} > .sf-save-stage { grid-area:ship !important; position:relative !important; inset:auto !important; display:block !important;
     width:100% !important; height:100% !important; min-height:0 !important; }
+  ${V} > .sf-save-stage::after { display:none; }
   ${V} .sf-save-stage .k-stage__poster:not([hidden]) { display:block !important; opacity:1 !important; visibility:visible !important; z-index:1; inset:0 !important; width:100% !important; height:100% !important; transform:none !important; object-fit:contain; }
   ${V} > .sf-save-ledger { grid-area:page !important; margin:0 !important; width:100% !important; max-width:none !important;
     align-self:stretch !important; height:auto !important; min-height:0 !important; overflow:auto !important; padding:6px !important; }
@@ -842,7 +843,7 @@ export const MOBILE_SCREEN_CSS = `
   ${V} .sf-save-actions > .k-words { gap:12px !important; }
   ${V} .sf-save-actions .orr-lampkey { font-size:20px !important; padding-inline:20px !important; }
   ${V} > .orr-film { grid-area:slots !important; position:relative !important; height:100% !important; min-height:0 !important;
-    overflow:auto hidden !important; touch-action:pan-x !important; }
+    overflow:auto hidden !important; touch-action:pan-x !important; background:rgb(5 8 10 / .8) !important; }
   ${V} .orr-film__list { display:flex !important; position:static !important; gap:6px; width:max-content !important; padding:4px !important; }
   ${V} .orr-film__list > .k-row { position:relative !important; inset:auto !important; flex:0 0 144px; width:144px !important;
     height:90px !important; padding:4px !important; gap:2px !important; background:#080c10ce; touch-action:pan-x; }

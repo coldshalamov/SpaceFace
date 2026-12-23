@@ -1,5 +1,5 @@
 import { ensureStyle } from '../kit/style.js';
-import { menuHatch } from './menuPrint.js';
+import { menuHatch, MENU_PRINT_TOKENS } from './menuPrint.js';
 import { injectOrrery } from './tokens.js';
 
 const P = '#screens > .of-pause.orr-pause';
@@ -36,6 +36,7 @@ body.k-photo #screens > .sf-photo-bar {
 body.k-photo .sf-photo-control { display:inline-flex; align-items:center; gap:8px; margin:0; white-space:nowrap; }
 body.k-photo .sf-photo-control input { width:clamp(90px, 12vw, 144px); margin:0; }
 
+html[data-sf-mobile="1"] ${P} { ${MENU_PRINT_TOKENS} }
 @layer screens {
 ${P} {
   --pause-title:min(8vw,12vh);
@@ -61,7 +62,7 @@ ${P} .dp-title__name {
   display:flex !important; align-items:center; gap:.23em; width:fit-content; margin:0 !important;
   font:800 var(--pause-title)/1 var(--menu-stamp) !important; letter-spacing:-.015em !important;
   color:var(--menu-bone) !important; text-shadow:none !important; text-transform:uppercase !important; }
-${P} .dp-title__name::after {
+html[data-sf-mobile="1"] ${P} .dp-title__name::after {
   content:""; width:1.12em; height:1.12em; margin-block:-.06em; flex:none;
   mask:var(--menu-tag) center / contain no-repeat; background:var(--menu-yellow); transform:rotate(13deg); }
 ${P} .sf-pause-berth:not([hidden]) { margin:6px 0 0 !important; color:var(--menu-faint); }
@@ -141,7 +142,7 @@ ${B} > .dp-etch:first-child {
   letter-spacing:.11em !important; margin-bottom:1.5vh !important; }
 ${B} > .dp-etch:first-child::after { content:""; flex:1; height:8px; background:${menuHatch('var(--menu-yellow)')}; }
 ${B} .sf-journal-strip { display:grid !important; gap:6px; margin:0; text-align:left; text-wrap:pretty; }
-${B} .sf-journal-strip__now { color:var(--menu-bone) !important; font:780 clamp(22px, 3.4vh, 42px)/1.12 var(--dp-face-display) !important; }
+${B} .sf-journal-strip__now { text-wrap:balance; color:var(--menu-bone) !important; font:780 clamp(22px, 3.4vh, 42px)/1.12 var(--dp-face-display) !important; }
 ${B} .sf-journal-strip__now::after { content:none !important; }
 ${B} .sf-journal-strip__next, ${B} .dp-copy {
   font:550 clamp(16px,2vh,23px)/1.35 var(--menu-type) !important; color:var(--menu-bone) !important; }
@@ -177,7 +178,17 @@ ${F} [data-role="version"] { margin:0 0 0 auto !important; font:500 clamp(12px,1
   ${P}[data-pause-mode="swarm"] .sf-pause-brief { margin-bottom:6vh !important; }
   ${B} .sf-held-ranks:not([hidden]) { grid-template-columns:1fr 1fr; gap:8px 16px !important; }
   ${B} .sf-held-ranks__pip { width:6px !important; }
-  html[data-sf-mobile="1"] ${F} { position:absolute !important; right:4vw; bottom:3vh; border:none !important; }
+  html[data-sf-mobile="1"] ${P} { grid-template-areas:"head brief" "body brief" !important; grid-template-rows:auto minmax(0,1fr) !important; --pause-title:36px; }
+  html[data-sf-mobile="1"] ${F} { display:none !important; }
+  html[data-sf-mobile="1"] ${P}[data-pause-page="more"] .dp-frame__body { grid-column:1 / -1 !important; }
+  html[data-sf-mobile="1"] ${P}[data-pause-page="more"] .dp-frame__col { width:100%; }
+  html[data-sf-mobile="1"] ${P}[data-pause-page="more"] .sf-pause-brief,
+  html[data-sf-mobile="1"] ${P}[data-pause-page="more"] .sf-pause-hull { display:none !important; }
+  html[data-sf-mobile="1"] ${P}[data-pause-page="more"] .sf-pause-words {
+    display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); background:#070b10cc; }
+  html[data-sf-mobile="1"] ${L} > li { margin:0 !important; }
+  html[data-sf-mobile="1"] ${L} > li::after { display:none; }
+  html[data-sf-mobile="1"] ${P}[data-pause-mode="swarm"] .sf-pause-brief { margin-bottom:0 !important; }
 }
 @media (max-width:680px) {
   ${P} { grid-template-columns:minmax(0,1fr) !important; grid-template-areas:"head" "brief" "body" "foot" !important;

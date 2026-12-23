@@ -304,7 +304,7 @@ export function pauseLastImpactLine(state) {
 }
 
 export function pauseStatusLines(state) {
-  return { hit: pauseLastImpactLine(state), ...objectiveLines(state), save: saveLine(state) };
+  return { hit: pauseLastImpactLine(state), ...objectiveLines(state, { titleOnly: true }), save: saveLine(state) };
 }
 
 // fh2-wayfinding-pause-resume-destination-word: the resume verb names where popping this sheet
@@ -962,7 +962,7 @@ function renderFlightBrief(ctx) {
   const sector = SECTOR_NAME_BY_ID.get(state?.world?.currentSectorId);
   const name = [shipDisplayName(ship), !els.held && sector].filter(Boolean).join(' · ');
   if (els.briefKicker.textContent !== name) els.briefKicker.textContent = name;
-  const lines = objectiveLines(state);
+  const lines = objectiveLines(state, { titleOnly: true });
   els.strip.update(state, { objective: lines.objective.replace(/^NOW · /, ''), next: els.held ? '' : lines.next });
   const hit = pauseLastImpactLine(state);
   if (els.briefHit.textContent !== hit) els.briefHit.textContent = hit || '';
