@@ -68,7 +68,7 @@ test('a Swarm launch names the room it is entering; a Gauntlet names itself', ()
   }
 });
 
-test('Swarm holds the bay, Continue resumes the retained film without seeking', async () => {
+test('every launch holds a painted room and only cold boot plays the film', async () => {
   class Element extends EventTarget {
     constructor(tag = 'div') {
       super(); this.tagName = tag; this.style = {}; this.dataset = {}; this.attrs = new Map();
@@ -109,18 +109,29 @@ test('Swarm holds the bay, Continue resumes the retained film without seeking', 
   try {
     bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
     assert.equal(overlay.dataset.loadingScene, 'swarm', 'the launch slate is latched');
-    assert.equal(overlay.dataset.pitBay, '1');
+    assert.equal(overlay.dataset.launchRoom, 'pit-bay');
     assert.equal(video.paused, true);
     bus.emit('game:loadingProgress', { destination: 'Crucible', id: 'render-pipelines', progress: .5 });
-    assert.equal(overlay.dataset.pitBay, '1');
+    assert.equal(overlay.dataset.launchRoom, 'pit-bay');
     bus.emit('game:load', { slot: 'quick' });
-    assert.equal(overlay.dataset.pitBay, undefined);
-    assert.equal(video.paused, false, 'the film resumes');
-    assert.notEqual(video.style.visibility, 'hidden', 'the film element is visible');
-    assert.equal(video.seeks, 0, 'a launch resumes the retained player without a seek');
-    assert.equal(video.loads, 1, 'the retained element is reused, not reloaded');
+    assert.equal(overlay.dataset.launchRoom, 'save-hall');
+    bus.emit('game:new', { starter: 'starter_hitch', shipId: 'ship_kestrel' });
+    assert.equal(overlay.dataset.launchRoom, 'cell-door');
+    const caption = overlay.children.find(el => el.className === 'boot-dest__line');
+    assert.equal(caption.textContent, LOADING_SCENE_LINE.adventure);
+    assert.equal(caption.children.length, 0);
+    bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'scored' } });
+    assert.equal(overlay.dataset.launchRoom, 'pit-bay');
+    assert.equal(caption.textContent, 'Gauntlet');
+    bus.emit('game:new', { racingSession: true });
+    assert.equal(overlay.dataset.launchRoom, 'release-yard');
+    assert.equal(video.paused, true);
+    assert.equal(video.loads, 0);
+    presenter.show({ id: 'boot-menu', progress: .95 });
+    assert.equal(overlay.dataset.launchRoom, undefined);
+    assert.equal(video.paused, false);
     video.present(4.1); video.present(4.2);
-    assert.equal(overlay.dataset.bootVisualState, 'video', 'two presented frames prove the film is live');
+    assert.equal(overlay.dataset.bootVisualState, 'video');
   } finally {
     presenter.destroy();
   }

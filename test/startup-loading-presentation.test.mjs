@@ -1304,11 +1304,11 @@ test('a first world frame that never comes is a stall: no 20 s ceiling, one star
     advance(30_000);
     assert.equal(f.overlay.classList.contains('hidden'), false);
     assert.equal(f.overlay.dataset.startupFailure, undefined, 'the old 20 s first-draw ceiling is gone');
-    assert.equal(f.parts['[data-loading-label]'].textContent, 'Rendering the sector');
+    assert.equal(f.parts['[data-loading-label]'].textContent, 'Almost there');
     advance(70_000);
     assert.equal(f.overlay.classList.contains('hidden'), false);
     assert.equal(f.overlay.dataset.startupFailure, 'LOADING_STALLED');
-    assert.match(f.overlay.querySelector('[data-startup-failure]').getAttribute('data-startup-stage-label'), /Rendering the sector/);
+    assert.match(f.overlay.querySelector('[data-startup-failure]').getAttribute('data-startup-stage-label'), /Almost there/);
     assert.equal(f.bus.events.filter(event => event.name === 'game:startFailed').length, 1);
   } finally {
     presenter.destroy();
@@ -1922,7 +1922,7 @@ test('skipping the boot film leaves the load pending and a replacement pauses th
     const before = pauses;
     f.bus.emit('game:load', { slot: 'latest' });
     assert.ok(pauses > before);
-    assert.equal(movie.inspect().wanted, true);
+    assert.equal(movie.inspect().wanted, false);
     assert.equal(f.overlay.getAttribute('aria-busy'), 'true');
     presenter.hide({ completed: false });
     assert.equal(movie.inspect().wanted, false);

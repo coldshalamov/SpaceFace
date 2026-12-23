@@ -1,6 +1,5 @@
 import { getBootVisualizer } from './bootVisualizer.js';
 import { matchesLaunchGeneration } from '../core/gameStartRecovery.js';
-import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import { cancelUiFrame, requestUiFrame, supportsUiFrames } from './uiFrameClock.js';
 import { getSharedLoadingDriver } from './loadingProgressDriver.js';
 import { observeBootWork, createBootWorkAccumulator } from '../core/bootWork.js';
@@ -16,10 +15,7 @@ import { reducedMotion } from './orrery/motion.js';
 import {
   flightCardRows,
   flightCardTouchRows,
-  releaseDocket,
 } from './loadingFlightCard.js';
-
-const RELEASE_ART = runtimeAssetUrl('assets/ui/generated/codex/entries/47a-release-x3.webp', import.meta.url);
 
 // The words follow the load reason (launchStage below): only Continue reads the restore line; a Swarm
 // run enters the Foundry; every other load, and a load with no reason at all, reads the plain launch line.
@@ -63,12 +59,17 @@ const ROUTE_DISPLAY_NAMES = Object.freeze({ Crucible: 'Swarm' });
 // two different runs, so the slate names the one launching. 'scored' is the Gauntlet's internal id
 // and stays internal exactly the way "Crucible" does.
 const CRUCIBLE_RULESET_DISPLAY_NAMES = Object.freeze({ [SWARM_RULESET]: 'Swarm', scored: 'Gauntlet' });
-// Swarm stays in the bay. The other launches keep the owner's film.
+const LAUNCH_ROOMS = Object.freeze({
+  swarm: 'pit-bay',
+  adventure: 'cell-door',
+  restore: 'save-hall',
+  space: 'release-yard',
+});
 export const LOADING_SCENE_LINE = Object.freeze({
   swarm: 'Kiln · I charge by the dent.',
-  adventure: 'The Helios harbor',
+  adventure: 'Time served. One ship issued.',
   restore: 'Back where you left off',
-  space: '',
+  space: 'Cleared for launch.',
 });
 /** The caption follows the launch, the way the picture already does: a Swarm run names the room it
  *  is entering, and a Gauntlet names itself — never a Foundry round. The default room keeps its
@@ -210,7 +211,7 @@ const PLAIN_STAGE_LABELS = Object.freeze({
   'gpu-resources': 'Almost there',
   'physics-authority': 'Almost there',
   'entering-flight': 'Taking the controls',
-  'rendering-sector': 'Rendering the sector',
+  'rendering-sector': 'Almost there',
   // The first picture's own phases: without these the raw id was the line on the screen.
   'required-meshes': 'Getting the ship ready',
   'mesh-staging': 'Getting the ship ready',
@@ -396,9 +397,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   let loadPending = false;
   let restoredNamed = false;
   let loadingSlot = null;
-  // LOADING-02: the route this launch is going ('swarm' | 'adventure' | 'restore' | 'space') and its
-  // own caption. The backdrop is the owner's boot film under every loading screen; null = the cold
-  // boot (same film, no launch slate).
+  // Only the cold boot and screen transitions run the film.
   let scene = null;
   let stopLaunchWave;
   function clearLaunchWave() {
@@ -450,7 +449,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     veil.pollCost = null;
   }
 
-  let pitBay = null;
+  let launchRoom = null;
   function ensureSceneNodes() {
     if (sceneNodes) return sceneNodes;
     if (!document || typeof document.createElement !== 'function') return null;
@@ -502,40 +501,23 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   function setScene(kind, line) {
     scene = kind || null;
     sceneLine = scene && typeof line === 'string' && line ? line : '';
-    if (scene) paintScene();
   }
   function paintScene() {
     const nodes = ensureSceneNodes();
     if (!nodes) return;
-    const words = inPitBay() ? LOADING_SCENE_LINE.swarm : sceneLine || LOADING_SCENE_LINE[scene] || '';
-    // Keep the room and checkpoint in the accessible name without a second printed caption.
-    if (inPitBay() && sceneLine) nodes.line.setAttribute('aria-label', sceneLine + '. ' + words);
+    const scored = scene === 'swarm' && sceneLine === CRUCIBLE_RULESET_DISPLAY_NAMES.scored;
+    const words = scene === 'swarm' && !scored ? LOADING_SCENE_LINE.swarm : sceneLine || LOADING_SCENE_LINE[scene];
+    // The route, arena and checkpoint remain available without another printed line.
+    const place = scene === 'swarm' ? sceneLine : destinationText;
+    if (place && place !== words) nodes.line.setAttribute('aria-label', place + '. ' + words);
     else nodes.line.removeAttribute?.('aria-label');
-    if (nodes.caption !== words) {
-      nodes.caption = words;
-      nodes.line.textContent = '';
-      if (scene === 'adventure' && sceneLine) {
-        const release = make('img', 'boot-dest__release');
-        release.alt = '';
-        release.setAttribute('aria-hidden', 'true');
-        release.decoding = 'async';
-        release.src = RELEASE_ART;
-        const fee = make('s', '', 'Impound fee');
-        fee.setAttribute('aria-label', 'Impound fee waived');
-        add(nodes.line, release, make('strong', '', words + ' · '), fee, make('br'),
-          make('span', '', 'Smuggling. Time served. One ship issued. Try to bring this one back.'));
-      } else nodes.line.textContent = words;
-    }
+    setText(nodes.line, words);
     paintFlightCard();
-  }
-  // The door and Again share the same painted room. No entrance flash or fade through black.
-  function inPitBay() {
-    return scene === 'swarm' && sceneLine !== CRUCIBLE_RULESET_DISPLAY_NAMES.scored;
   }
   /** Launch from the door: the ship on the cradle leaves nose first, past the glass. Again has no door. */
   function launchShip() {
-    pitBay?.el.querySelector('.boot-ship')?.remove();
-    const hull = pitBay && !reducedMotion()
+    launchRoom?.el.querySelector('.boot-ship')?.remove();
+    const hull = launchRoom && !reducedMotion()
       && document.querySelector?.('.sf-play[data-stage="bay"] .orr-yard__model:not(.is-rear) > img');
     const seat = hull ? hull.getBoundingClientRect() : null;
     if (!seat?.width) return;
@@ -545,27 +527,25 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     ship.src = hull.src;
     for (const side of ['left', 'top', 'width', 'height']) ship.style[side] = `${seat[side]}px`;
     ship.addEventListener('animationend', () => ship.remove());
-    pitBay.el.appendChild(ship);
+    launchRoom.el.appendChild(ship);
   }
   function applyScene(on) {
-    if (on && inPitBay()) {
-      if (!overlay.dataset.pitBay) {
-        overlay.dataset.pitBay = '1';
-        pitBay = mountPlace(overlay, null, { drift: false });
-        pitBay?.set('pit-bay');
+    const room = on && LAUNCH_ROOMS[scene];
+    if (room) {
+      if (overlay.dataset.launchRoom !== room) {
         terminalArt?.stop();
         detachPointer();
+        overlay.dataset.launchRoom = room;
+        overlay.dataset.loadingScene = scene;
+        launchRoom ??= mountPlace(overlay, null, { drift: false });
+        launchRoom?.set(room);
       }
-    } else if (overlay.dataset?.pitBay) {
-      delete overlay.dataset.pitBay;
-      pitBay?.dispose();
-      pitBay = null;
-    }
-    if (on && scene) {
       paintScene();
-      if (overlay.dataset.loadingScene !== scene) overlay.dataset.loadingScene = scene;
-    } else if (overlay.dataset && overlay.dataset.loadingScene != null) {
+    } else if (overlay.dataset?.launchRoom) {
+      delete overlay.dataset.launchRoom;
       delete overlay.dataset.loadingScene;
+      launchRoom?.dispose();
+      launchRoom = null;
     }
   }
 
@@ -590,7 +570,8 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   function paintDestination() {
     const node = destinationNode();
     if (!node) return;
-    if (node.textContent !== destinationText) node.textContent = destinationText;
+    setText(node, destinationText);
+    if (scene && sceneNodes) paintScene();
   }
   function setDestination(route, text) {
     destinationRoute = route;
@@ -675,7 +656,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
         // happens somewhere (or as something) else.
         setScene('swarm', swarmSceneLine(setup && setup.survivalRuleset, arenaId,
           setup && setup.survivalSetup && setup.survivalSetup.wave));
-      } else setScene('space');
+      } else setScene('space', routeName);
       return;
     }
     // A plain Sandbox/toy launch (pendingConfig without a route mark) rides game:new with no
@@ -685,7 +666,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     ordinaryAdventureLaunch = true;
     if (launchRender) launchRender.adventureOpeningControlWindow = true;
     refreshOrdinaryDestination();
-    setScene('adventure', releaseDocket(opts));
+    setScene('adventure');
   }
   function beginRestore(payload = {}) {
     const restoreRender = renderOwner();
@@ -964,9 +945,8 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   /** What the player reads for the running stage; a bare stage id never reaches the screen. */
   const requirementWords = ({ label: words, stage }) => {
     if (words && words !== stage) return words;
-    if (stage === 'submission') return 'Presenting the first frame';
-    return PLAIN_STAGE_LABELS[stage] || stage.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ')
-      || bootLedger.label() || 'Preparing the first picture';
+    if (stage === 'submission') return 'Almost there';
+    return PLAIN_STAGE_LABELS[stage] || bootLedger.label() || 'Getting ready';
   };
   const requirementStage = ({ label: words, stage }) => words || stage || bootLedger.label() || 'first-picture';
   /** B5: let go of the retained failed requirement (Back, a new launch, disposal). */
@@ -1032,7 +1012,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     const { total } = view;
     const words = watch.joiningSession.veil.stage === 'rendering-sector' && view.verdict === 'ready'
       && !Number.isFinite(watch.joiningSession.paint.firstPlayableFrameAt)
-      ? 'Rendering the sector' : requirementWords(view);
+      ? 'Almost there' : requirementWords(view);
     setText(label, words);
     if (!(total > 0)) {
       if (watch.total) {
@@ -1054,7 +1034,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     // The bar is the instrument. Step to the actual unit index, without
     // queuing intermediate animation frames or chasing the shell clock.
     if (progressRow?.dataset) progressRow.dataset.step = String(done);
-    if (!overlay.dataset?.pitBay) artwork().updateProgress({ id: view.stage, progress: fraction, step: done, total });
+    if (!overlay.dataset?.launchRoom) artwork().updateProgress({ id: view.stage, progress: fraction, step: done, total });
   }
   /** Follow the active session's requirement. False when its verdict just ended this launch. */
   function syncRequirement(source, snapshot) {
@@ -1257,9 +1237,10 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       setDestination(null, openingScreenStage ? (stage.destination || '') : BOOT_DESTINATION);
       scene = null; sceneLine = '';
     }
-    const placeShown = !bootStage && !openingScreenStage && !!scene;
+    const placeShown = !bootStage && !openingScreenStage;
+    if (placeShown && !scene) setScene(stage.transition === 'continue' ? 'restore' : 'space');
     applyScene(placeShown);
-    if (source === 'launch-press' && placeShown && inPitBay()) launchShip();
+    if (source === 'launch-press' && placeShown && scene === 'swarm') launchShip();
     ring?.report(stage, { reset: fresh });
     // That paint reads the requirement; a failed one already swapped this shell for Retry or the menu.
     if (startupFailure || activeStage !== stage) return;
@@ -1268,9 +1249,9 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       const amount = Math.max(0, Math.min(.997, Number(stage.progress) || 0));
       paint(amount, `${Math.min(99, Math.floor(amount * 100))}%`);
     }
-    if (placeShown && inPitBay()) return;
+    if (placeShown) return;
     const needsStart = fresh || !terminalArt || source === 'mode-changed';
-    const art = artwork(); if (needsStart) art.start({ resume: placeShown }); attachPointer();
+    const art = artwork(); if (needsStart) art.start(); attachPointer();
     if (!requirementWatch?.total && changed) art.updateProgress(stage);
   }
   /** completed=false on error/timeout/menu cancellation: never celebrate a failed load as 100%. */
@@ -1389,7 +1370,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     if (!syncRequirement()) return;
     if (!visible() || !state?.render) return;
     // Reserve the final arc until the active presentation path submits its opening picture.
-    ring?.report({ id: 'entering-flight', progress: .96, ceiling: .997, label: 'Presenting the first frame' });
+    ring?.report({ id: 'entering-flight', progress: .96, ceiling: .997, label: 'Almost there' });
     // Pair rAF with a timer for a throttled tab. A renderer tick can be an empty canvas;
     // firstPlayableFrameAt is the renderer's evidence that the world actually drew.
     // The pre-roll keeps its own smoothness cap; the first draw has no clock (the stall watch owns a dead one).
@@ -1419,7 +1400,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       if (!current() || firstDrawSubmitted()) return;
       owner.veil.stage = 'rendering-sector';
       if (!requirementWatch) setText(label, plainStageLabel({ id: owner.veil.stage }));
-      ring?.report({ id: 'rendering-sector', progress: .96, ceiling: .997, label: 'Rendering the sector…' });
+      ring?.report({ id: 'rendering-sector', progress: .96, ceiling: .997, label: 'Almost there' });
     }, FIRST_DRAW_STAGE_LABEL_MS);
     // Hold the sim at spawn while the veil waits (presentationRunner reads this); every hide clears it.
     if (tracksFirstDraw) setFlightVeilHold(render, true);
@@ -1843,6 +1824,8 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     // restore start and, once the world has applied, name the sector it actually resumed at.
     bus.on('save:restoring', () => {
       if (!restoredNamed) setDestination('restore', RESTORE_DESTINATION);
+      setScene('restore');
+      if (visible()) applyScene(true);
     }),
     bus.on('save:loaded', () => {
       if (destinationRoute === 'restore' && !restoredNamed) {

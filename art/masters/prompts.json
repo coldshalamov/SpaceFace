@@ -222,13 +222,8 @@
       ],
       "transparent_background": false,
       "prompt": "SpaceFace. Use case: illustration-story. A single textless 3:2 landscape full bleed 1536x1024 narrative graphic novel panel. Image 1 real game for the long battered blue-green tug design only, image 2 the approved composition, pilot and exact ink finish to preserve, image 3 for tug shoulders, teal hull and the working amber gantry. Faithful final ink of the release scene in image 2. One discarded open steel cuff catching a thin amber rim on a bare iron desk in the lower left foreground. Delete the paper form, lettering and stamp entirely. Keep the immense cool shadow wall and caged cyan light behind it, leaving space at left for a later caption. A sliding barred gate stands open. An adult former prisoner in a rumpled orange work suit, dark battered unmarked sleeveless black denim vest and heavy boots is seen ONLY FROM BEHIND at 62 percent of the composition. A helmet hangs by its handle in their right hand as they step away from us towards the dry dock. No markings or face graphic on the vest. Beyond, at right, their small long blue-green low pointed space tow ship from image 1 on landing gear, chunky rectangular shoulder pontoons, parked under harsh amber rig lamps. No wheels or train. Bars interrupt the glare into long hard stripes across the deck towards camera. Beyond the side of the hangar a glimpse of stars and an orbital rim. Premium gritty black brush ink, deep ultramarine black shadows, chipped ivory, bold amber and burnt orange flat screenprint pigment, precise Ben-Day shading, hand-inked contour. Clear silhouette, no tiny fussy marks in the shadows. No graphic symbols, no speech bubbles, no form, no paper, no visible lettering at all. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
-      "process": "Full frame. No caption baked in. WebP Q78.",
-      "products": [
-        {
-          "path": "assets/ui/generated/codex/entries/47a-release-x3.webp",
-          "size": "1152x768"
-        }
-      ]
+      "process": "Reference for the full-width cell-door painting in tools/art/house-prints/places.json.",
+      "products": []
     },
     {
       "rank": 9,

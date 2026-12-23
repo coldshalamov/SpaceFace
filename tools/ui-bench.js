@@ -1199,19 +1199,13 @@ function seedAutomationShot(gameState) {
   a.accumulators = { ...(a.accumulators || {}), upkeepDebt: 540 };
 }
 
-/**
- * The loading shot (catalog id 'loading'). Not a screen: it stages #boot-overlay — the game's own
- * markup, styled by the same intro.css — with createLoadingPresenter on the bench bus, fires the
- * scripted stage sequence so the ring carries 4 ticks + a 62% arc, and waits for the smoothed
- * value to settle before capture. The tableaux run on the main-thread 2D engine: no worker in
- * the bench (the canvas guard hands the presenter this same instance).
- */
-const BENCH_LOADING_STAGES = Object.freeze([
-  Object.freeze({ id: 'restoring-save', progress: 0.08, label: 'Restoring flight state', detail: 'Rebuilding the saved sector' }),
-  Object.freeze({ id: 'authored-library', progress: 0.25, label: 'Loading the ships', detail: 'Bringing the saved sector back with its ships intact' }),
-  Object.freeze({ id: 'authored-visuals', progress: 0.5, label: 'Building the opening scene', detail: 'Placing ships and stations before you arrive' }),
-  Object.freeze({ id: 'restoring-flight', progress: 0.62, label: 'Restoring flight state', detail: 'Rebuilding the current sector' }),
-]);
+// Match newGameStartTransition, saveSystem and the boot-menu handoff.
+const BENCH_LOADING_STAGES = [
+  { id: 'preparing-run', progress: .08, label: 'Preparing flight systems' },
+  { id: 'authored-library', progress: .25, label: 'Loading the ships' },
+  { id: 'authored-visuals', progress: .5, label: 'Building the opening scene' },
+  { id: 'render-pipelines', progress: .78, label: 'Preparing the visuals' },
+];
 
 let benchLoadingPresenter = null;
 
@@ -1223,7 +1217,7 @@ function ensureBenchLoadingDom() {
   overlay.setAttribute('role', 'status');
   overlay.setAttribute('aria-live', 'polite');
   overlay.setAttribute('aria-busy', 'true');
-  // index.html's overlay minus the intro video (a bench still never plays it).
+  // The boot visualizer creates the native video when the shell has none.
   overlay.innerHTML = `
       <canvas id="boot-terminal-canvas" class="boot-canvas"></canvas>
       <div class="boot-scrim" aria-hidden="true"></div>
@@ -1269,39 +1263,24 @@ async function mountLoadingShot(shot = {}) {
     benchLoadingPresenter.show();
     return;
   }
-  const [{ createLoadingPresenter }, { createTerminalArtwork, ensureBootTerminalCanvas }] = await Promise.all([
-    import('../src/ui/loadingPresenter.js'),
-    import('../src/ui/loadingTerminalArt.js'),
-  ]);
-  const canvas = ensureBootTerminalCanvas(document);
-  if (canvas && !canvas.__sfTerminalArt) {
-    // Hide the worker while the artwork is acquired so the factory takes the main-thread path,
-    // and ask for the 2D engine outright. Restored before anything else runs.
-    const RealWorker = globalThis.Worker;
-    try {
-      globalThis.Worker = undefined;
-      const art = createTerminalArtwork({ canvas, waveformCanvas: null, overlay, force2D: true, document });
-      art.start();
-    } catch (error) {
-      note(`loading art: ${error && error.message ? error.message : String(error)}`);
-    } finally {
-      globalThis.Worker = RealWorker;
-    }
-  }
+  const { createLoadingPresenter } = await import('../src/ui/loadingPresenter.js');
   try { benchLoadingPresenter?.destroy(); } catch { /* a re-mounted shot replaces the presenter */ }
   benchLoadingPresenter = createLoadingPresenter({ document, bus, state });
   // LOADING-02: the launch names its place first, as the game's own game:new / game:load do.
   const kind = (shot && shot.loading) || 'restore';
   // The presenter follows the game's mode: a launch is 'loading' (the bench state otherwise flies).
   const benchPriorMode = state.mode;
-  if (kind !== 'boot') state.mode = 'loading';
+  state.mode = kind === 'boot' ? 'boot' : 'loading';
   if (kind === 'swarm' || kind === 'failed') bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
-  // The live embark's payload (newGame.js onEmbark): the starter id and its hull, so the still carries
-  // the release docket the game prints for that ship.
   else if (kind === 'adventure') bus.emit('game:new', { name: 'Wren', starter: 'starter_hitch', shipId: 'ship_kestrel', difficulty: 'standard' });
   else if (kind === 'restore') bus.emit('game:load', { slot: 'quick' });
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  for (const stage of BENCH_LOADING_STAGES) {
+  const stages = kind === 'boot' || kind === 'startup-failed'
+    ? [{ id: 'boot-menu', progress: .96, ceiling: .997, label: 'Opening the command deck', detail: 'All systems online' }]
+    : kind === 'restore'
+      ? [{ id: 'restoring-save', progress: .17, label: 'Restoring flight state', detail: 'Opening your save', transition: 'continue' }]
+      : BENCH_LOADING_STAGES;
+  for (const stage of stages) {
     bus.emit('game:loadingProgress', { ...stage });
     await sleep(100);
   }
@@ -1329,7 +1308,7 @@ async function mountLoadingShot(shot = {}) {
   }
   if (kind === 'failed') bus.emit('game:startFailed', { code: 'SIM_WORKER_UNAVAILABLE', stage: 'render-pipelines', error: 'bench' });
   state.mode = benchPriorMode;
-  note('— loading mounted (4 stages, ring at 62%)');
+  note('— loading mounted: ' + kind);
 }
 
 function closeTopScreen(next) {

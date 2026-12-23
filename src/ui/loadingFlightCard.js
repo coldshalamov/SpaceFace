@@ -1,12 +1,6 @@
 // The same three controls on every launch. Settings owns the bindings.
-import { NEW_GAME_STARTERS, resolveNewGameStarter } from '../data/newGameDefaults.js';
 import { MOVE_CARD_ACTIONS } from '../data/inputContexts.js';
 import { formatBindingCode, resolveActionCodes, resolveActionLabel } from '../data/inputBindingLabels.js';
-
-export function releaseDocket(opts) {
-  const ship = resolveNewGameStarter(opts) || NEW_GAME_STARTERS.find(s => s.shipId === opts?.shipId);
-  return ship ? `${ship.name} · Ignition key issued` : '';
-}
 
 /** `padGlyph` is set while a pad is in the hands: it names the button on an action. */
 export function flightCardRows(state = { settings: {} }, padGlyph = null) {
