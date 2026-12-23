@@ -1973,7 +1973,7 @@ test('Run Over shows cause, figures and Again at once, then one accent on an ear
   assert.match(text, /Reaver Corsair/, 'the actual killer');
   assert.match(text, /31/);
   assert.match(text, /4:12/);
-  assert.match(text, /Feats earned: First Rope/);
+  assert.match(text, /Feats earned: Hooked one/);
   assert.equal(h.document.activeElement.dataset.action, 'again', 'Again holds the focus');
   assert.equal(h.accents.length, 1);
   assert.ok(h.accents[0].node.classList.contains('sf-runover__feats'), 'the accent belongs to the reward');
@@ -1991,7 +1991,7 @@ for (const reduce of ['sf-reduce-motion', 'sf-reduce-flash']) {
   test(`${reduce} keeps the steady reward rule and skips the spray`, (t) => {
     const h = mountRunOverPlate(t, { feats: ['first_rope'], reduce });
     assert.equal(h.accents.length, 0);
-    assert.match(h.root.textContent, /Feats earned: First Rope/);
+    assert.match(h.root.textContent, /Feats earned: Hooked one/);
     assert.match(RUN_OVER_CSS, /\.sf-runover__feats, \.sf-runover__delta\.is-up\)::after \{ content:""/,
       'the resting rule needs no animation');
   });

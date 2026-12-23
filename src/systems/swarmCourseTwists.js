@@ -380,7 +380,9 @@ function createChoirModule(host) {
       }
     },
     onEntityKilled(payload) {
-      if (payload && payload.id === singerId) singerId = null;
+      if (singerId == null || payload?.id !== singerId) return;
+      singerId = null;
+      host.turn();
     },
     onEntityRetired(payload) {
       if (payload && payload.id === singerId) singerId = null;
@@ -858,6 +860,7 @@ function createQuietModule(host) {
       if (endsAt == null) return;
       if (simTimeOf(host.state) < endsAt) return;
       endsAt = null;
+      host.turn();
       chip(null);
     },
     suspend() { chip(null); },
