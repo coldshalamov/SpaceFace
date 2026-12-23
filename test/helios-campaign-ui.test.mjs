@@ -112,8 +112,17 @@ function setup(sim, bag) {
 const dock = h => { const s = h.sim.state; s.ui.docked = true; s.ui.dockedStationId = HOME; s.player.flags = { ...s.player.flags, docked: true }; };
 const paid = h => { const s = h.sim.state; h.sim.bus.emit('mining:yield', { minerId: s.playerId, commodityId: 'cmdty_ore_iron', qty: 2, pos: { x: 450, z: 0 } });
   assert.equal(h.bag.first.status, 'completed'); h.sim.registry.get('missions').ensureBoard(HOME); dock(h); h.screen.refresh(); };
-const receive = h => { const s = h.sim.state; h.sim.bus.emit('mining:yield', { minerId: s.playerId, commodityId: 'cmdty_ore_iron', qty: 1, pos: { ...h.bag.asteroid.pos } });
-  assert.equal(h.bag.b0.params.sampleRecovered, true); h.sim.bus.emit('dock:docked', { stationId: HOME }); dock(h);
+const receive = h => { const s = h.sim.state;
+  // Recovery is the sample body on the Line now, not a mining yield at the marked rock:
+  // resolve the owner's sample source (the real spawn/bind path), then latch it.
+  const owner = h.sim.registry.get('missions');
+  const sample = owner._contract47aSampleBody(h.bag.b0) || owner._resolveContract47aSampleSource(h.bag.b0);
+  assert.ok(sample && sample.id != null, 'the 47-A sample source resolves to a body');
+  h.sim.bus.emit('tether:latched', { targetId: sample.id, sourceId: s.playerId });
+  assert.equal(h.bag.b0.params.sampleRecovered, true);
+  // The tether mirror the dock skim reads: the sample is still on the Line at the dock.
+  s.player.tether = { active: true, targetId: sample.id };
+  h.sim.bus.emit('dock:docked', { stationId: HOME }); dock(h);
   assert.equal(s.story.beatIndex, 1); h.sim.registry.get('missions').ensureBoard(HOME); h.screen.refresh(); };
 const open = (h, id) => {
   const rail = h.screen.el.querySelector('.sx-bar__rail'), button = h.doc.createElement('button');

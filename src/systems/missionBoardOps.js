@@ -102,11 +102,14 @@ export const missionBoardOps = {
    *  ensureBoard — retained rows, rolled offers and each _sync injector — so this one
    *  prune at the ensureBoard exits is the single seam: a row from a fifth faction is
    *  dropped before the board is published, and its injector re-posts it once the
-   *  window closes. Rows with no factionId (starter episodes) are not faction rows. */
+   *  window closes. Rows with no factionId (starter episodes) are not faction rows.
+   *  Campaign47a story rows are exempt: the book posts its next job (the B1 alloy
+   *  run, faction_mts) the moment its beat opens, inside the first-board window. */
   _pruneFirstHourFactionRows(info, board) {
     if (!info || info.id !== 'station_helios' || !board || !Array.isArray(board.slots)) return false;
     if (!firstBoardActive(this.state)) return false;
     const kept = board.slots.filter((offer) => !offer || !offer.factionId
+      || String(offer.storyTag || '').startsWith('campaign47a:')
       || firstHourFactionAllowed(offer.factionId));
     if (kept.length === board.slots.length) return false;
     board.slots = kept;
