@@ -49,7 +49,7 @@ ${P} .sf-runover__figure:first-child { padding-left:0; border:0; }
 ${P} .sf-runover__fig-head { display:flex; align-items:start; gap:6px; white-space:nowrap; }
 ${P} .sf-runover__n { font:400 min(7.6vh, calc((var(--sheet) - 11vw - 86px) / var(--ro-em, 5)))/.96 var(--dp-face-stencil) !important; letter-spacing:0 !important; }
 ${P} .sf-runover__w, ${P} .sf-runover__label, ${C} .sf-cabinet-board__label {
-  margin:0; font:400 clamp(12px, 1.85vh, 16px)/1.2 var(--dp-face-stencil) !important;
+  margin:0; font:400 clamp(14px, 1.85vh, 16px)/1.2 var(--dp-face-stencil) !important;
   letter-spacing:.025em !important; text-transform:uppercase !important; color:#c8c6be;
 }
 ${P} > .sf-runover__facts {
@@ -79,9 +79,9 @@ ${C}, ${C} .sf-cabinet-board, ${C} label, ${C} .k-words {
 ${C} { position:relative; padding-top:16px; border-top:1px solid #ece6d844 !important; }
 ${C} .sf-cabinet-board { margin-left:auto; gap:1vw; }
 ${C} .sf-cabinet-board__score { font-variant-numeric:tabular-nums; }
-${C} .k-word { padding:0 4px; min-height:36px; color:#ffcf5c !important; background:none !important; box-shadow:none !important; border:0 !important; font:600 clamp(13px, 1.8vh, 17px)/1 var(--dp-face-read), sans-serif !important; }
+${C} .k-word { padding:0 4px; min-height:36px; color:#ffcf5c !important; background:none !important; box-shadow:none !important; border:0 !important; font:600 clamp(14px, 1.8vh, 17px)/1 var(--dp-face-read), sans-serif !important; }
 ${C} .k-word.sf-cabinet-entry__skip { color:#ece6d8 !important; }
-${C} [role="status"]:not(:empty) { position:absolute; top:0; left:0; margin:0; color:#ffcf5c; font-size:13px; }
+${C} [role="status"]:not(:empty) { position:absolute; top:0; left:0; margin:0; color:#ffcf5c; font-size:14px; }
 ${C}.is-pad-entry label { display:none; }
 ${C} .sf-cabinet-entry__cells { flex:none; }
 ${P} > .sf-runover__foot { order:5; display:flex; flex-wrap:wrap; gap:6px 2vw; align-items:center; margin:0; }
@@ -93,7 +93,7 @@ ${P} .sf-runover__again {
 }
 ${P} .sf-runover__again::before { content:""; position:absolute; inset:0 auto 0 0; width:22px; background:repeating-linear-gradient(-45deg,#15120d 0 7px,transparent 7px 14px); }
 ${P} .sf-runover__again-word { grid-column:1; font:400 clamp(24px, 3.4vh, 36px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; }
-${P} .sf-runover__again-readback { grid-column:1; font:650 clamp(12px, 1.72vh, 16px)/1.1 var(--dp-face-read), sans-serif !important; letter-spacing:0 !important; text-transform:none !important; }
+${P} .sf-runover__again-readback { grid-column:1; font:650 clamp(14px, 1.72vh, 16px)/1.1 var(--dp-face-read), sans-serif !important; letter-spacing:0 !important; text-transform:none !important; }
 ${P} .sf-runover__key { grid-column:2; grid-row:1 / span 2; align-self:center; }
 ${P} .sf-runover__again:hover { background:#ffe091 !important; }
 ${P} .sf-runover__again:focus-visible { outline:3px solid white !important; outline-offset:-6px !important; }
@@ -106,15 +106,15 @@ ${P} .sf-runover__quiet:is(:hover,:focus-visible) { color:#ffcf5c; }
   ${P} .sf-mark--death { --sf-mark-size:50px !important; }
   ${P} .sf-runover__kiln { margin:0; }
   ${P} .sf-runover__figure { display:flex; gap:6px; align-items:baseline; }
-  ${P} .sf-runover__w { font-size:12px !important; }
+  ${P} .sf-runover__w { font-size:14px !important; }
   ${P} .sf-runover__n { font-size:clamp(16px, calc((var(--sheet) - 296px) / var(--ro-em, 5)), 6.4vh) !important; }
   ${P} .sf-runover__main { font-size:14px !important; }
-  ${P} .sf-runover__detail, ${P} .sf-runover__next { font-size:13px !important; line-height:1.18 !important; }
+  ${P} .sf-runover__detail, ${P} .sf-runover__next { font-size:14px !important; line-height:1.18 !important; }
   ${P} .sf-runover__again-readback, ${P} .sf-runover__key { display:none !important; }
   ${P} .sf-runover__again { height:46px !important; }
   ${P} .sf-runover__foot { gap:0 2vw; }
-  ${P} .sf-runover__quiet { height:44px; font-size:13px !important; }
-  ${C}, ${C} .k-words, ${C} .sf-cabinet-board { gap:6px; font-size:13px !important; }
+  ${P} .sf-runover__quiet { height:44px; font-size:14px !important; }
+  ${C}, ${C} .k-words, ${C} .sf-cabinet-board { gap:6px; font-size:14px !important; }
   ${C} .k-word { min-height:44px; }
   ${C} { padding-top:4px; }
   ${C}:has([role="status"]:not(:empty)) { padding-top:16px; }
