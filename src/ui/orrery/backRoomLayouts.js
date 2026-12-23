@@ -26,6 +26,22 @@ const TREE = `:is(${PIL}, ${LAB})`;
 const CSS = `
 @media not all and (min-width:1100px) and (min-height:640px) { ${A} > .sf-place { display:none !important; } }
 @layer base {
+  ${MIS} .orr-extent--foot { display:none !important; }
+  ${MIS} .sf-mlog-card:not(.is-empty):has(.sf-job-terms) {
+    display:flex !important; flex-direction:column; gap:16px; align-items:flex-start; height:auto !important;
+    padding:clamp(16px,2.4vw,38px) !important; max-width:680px; border-left:4px solid #f7b83d !important;
+  }
+  ${MIS} .sf-mlog-card:has(.sf-job-terms) > * { margin:0 !important; max-width:100%; }
+  ${MIS} .sf-mlog-card:has(.sf-job-terms) .sf-mlog-side { display:contents !important; }
+  ${MIS} .sf-mlog-card:has(.sf-job-terms) .sf-mlog-next { color:#f6f1e4; font-size:clamp(16px,1.5vw,21px) !important; line-height:1.35; }
+  ${MIS} .sf-mlog-card:has(.sf-job-terms) > .k-hero { display:flex !important; align-items:baseline; gap:8px; }
+  ${MIS} .sf-mlog-card:has(.sf-job-terms) .sf-mlog-btns .k-words { display:flex !important; flex-flow:row wrap !important; gap:10px !important; align-items:center; }
+  ${KEY(`${MIS} .sf-mlog-btns button.k-word--primary`)}
+  ${MIS} .sf-mlog-side .sf-mlog-btns { margin:0 !important; }
+  ${MIS} .sf-mlog-btns button.k-word--primary { min-height:52px !important; font-size:19px !important; color:#110f0a !important; }
+  ${MIS} .sf-job-terms { width:100%; }
+  ${MIS} .sf-job-terms summary { cursor:pointer; padding:12px 0; font:700 16px/1.25 var(--dp-face-read); }
+  ${MIS} .sf-job-terms:not([open]) > :not(summary) { display:none !important; }
 ${WIDE} {
   ${A} { --gut:clamp(32px, 4.4vw, 104px); background:#07090c !important; isolation:isolate !important; }
   /* a grid places its out-of-flow children in a cell unless told otherwise: the room is the whole window */

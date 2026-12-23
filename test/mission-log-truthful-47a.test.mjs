@@ -4,8 +4,7 @@
 // replaces it with the game's own cold-start installer. This test reproduces that fixture under
 // plain Node — `createGameState(4242)` + `missions._installContract47aColdStart()` over a real
 // bus — and proves the log's own presenters carry the authored terms: the Helios destination,
-// the assay sample, the authorization and code, the acceptance/delivery masses, and a pending
-// payment that is never dressed up as a payout. Nothing here may render a development fallback
+// the assay sample, the authorization and code, the acceptance/delivery masses, and the delivery reward. Nothing here may render a development fallback
 // ("close cleanly", "destination", an invented credit figure) or grow a second 47-A row.
 
 import test from 'node:test';
@@ -15,6 +14,7 @@ import { access } from 'node:fs/promises';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { missions } from '../src/systems/missions.js';
+import { CONTRACT_47A_REWARD_CR } from '../src/systems/missionShared.js';
 import { CONTRACT_47A_B0_BODY } from '../src/data/narrative.js';
 import {
   activeMissionContractTerms,
@@ -112,8 +112,7 @@ test('the instance carries the authored contract — not a hand-shaped stand-in'
   assert.equal(m.summary, CONTRACT_47A_B0_BODY.summary);
   assert.equal(m.description, CONTRACT_47A_B0_BODY.fullText);
   assert.equal(m.authorization, CONTRACT_47A_B0_BODY.authorization);
-  // Payment is intentionally pending at acceptance — zero, not an invented figure.
-  assert.equal(m.reward_cr, 0);
+  assert.equal(m.reward_cr, CONTRACT_47A_REWARD_CR);
   assert.equal(m.collateral_cr, 0);
   assert.equal(m.destStationId, 'station_helios');
   assert.equal(m.destSectorId, 'sector_helios_prime');
@@ -135,14 +134,13 @@ test('the objective line names the real destination, not a placeholder', () => {
   assert.doesNotMatch(objective, /undefined|null|NaN/);
 });
 
-test('the contract terms print the paperwork and a pending payment — never a payout', () => {
+test('the contract terms print the paperwork and the delivery reward', () => {
   const { state } = fixture();
   const m = mission47a(state);
   const terms = activeMissionContractTerms(m, state);
   const byLabel = new Map(terms.map((t) => [t.label, t]));
   // The one acceptance the contract makes: money moves on delivery, not on signing.
-  assert.equal(byLabel.get('Pays').text, 'Payment pending — nothing released on acceptance');
-  assert.doesNotMatch(byLabel.get('Pays').text, /\d[\d,]*\s*cr/i, 'no invented credit figure');
+  assert.equal(byLabel.get('Pays').text, `+${CONTRACT_47A_REWARD_CR} cr`);
   assert.match(byLabel.get('Mass').text, /12\.4t on accept/, 'acceptance mass from the contract body');
   assert.match(byLabel.get('Mass').text, /reconciled to log on delivery/, 'delivery mass is reconciled, not guessed');
   assert.equal(byLabel.get('Auth').text, CONTRACT_47A_B0_BODY.authorization);
@@ -164,7 +162,7 @@ test('the command brief and next step describe the sample job, not freight boile
   assert.doesNotMatch(brief.how, /hand over the cargo/i, '47-A is a recovery, not a freight handoff');
   assert.match(brief.why, /sealed sample/);
   assert.match(brief.why, /REF 44-C/);
-  assert.equal(brief.reward, 'Payment pending — nothing released on acceptance');
+  assert.equal(brief.reward, `+${CONTRACT_47A_REWARD_CR} cr`);
 });
 
 test('the map handoff answers LOCAL MAP for a same-sector destination — not a plotted-route fiction', () => {
@@ -185,7 +183,7 @@ test('recommended actions put the tracked contract first with truthful brief fie
   assert.ok(tracked, 'the tracked contract is a recommended action');
   assert.equal(tracked.title, CONTRACT_47A_B0_BODY.title);
   assert.match(tracked.body, /47-A sample/i);
-  assert.equal(tracked.brief.reward, 'Payment pending — nothing released on acceptance');
+  assert.equal(tracked.brief.reward, `+${CONTRACT_47A_REWARD_CR} cr`);
   for (const field of ['title', 'body', 'meta']) {
     assert.ok(String(tracked[field] || '').length > 0, `${field} must not render empty`);
     assert.doesNotMatch(String(tracked[field]), /undefined|null|NaN/);

@@ -1057,7 +1057,7 @@ function destinationHtml(m) {
  * consequence math as the presenter), then the contract, client and destination as entity links.
  */
 function contractTermsHtml(m, state) {
-  const terms = activeMissionContractTerms(m, state).filter((term) => term.label !== 'Clock' && term.label !== 'Risk');
+  const terms = activeMissionContractTerms(m, state).filter((term) => term.label !== 'Clock' && term.label !== 'Risk' && term.text !== 'no payout');
   const fac = m.factionId ? FACTION_BY_ID.get(m.factionId) : null;
   const termRows = terms.map((term) => {
     const kind = ['ok', 'info', 'warn', 'bad'].includes(term.kind) ? term.kind : 'info';
@@ -3351,13 +3351,6 @@ export const missionLogScreen = {
       // focused card reads. When nothing projects, the return-to-chart line stands.
       const nextStep = emptyLogNextStep(state);
       empty.appendChild(el('p', 'sf-mlog-kicker', nextStep ? 'Next step' : 'No contract'));
-      const side = el('div', 'sf-mlog-side');
-      const dial = el('div', 'orr-mdial is-empty');
-      dial.setAttribute('aria-hidden', 'true');
-      dial.innerHTML = missionDialSvg({ progress: 0, time: null })
-        + '<div class="orr-mdial__read"><span class="orr-mdial__pct">—</span><span class="orr-mdial__w">Standing by</span></div>';
-      side.appendChild(dial);
-      empty.appendChild(side);
       const sentence = nextStep
         ? stripNextPrefix(nextStepText(nextStep.mission, state))
         : EMPTY_TEXT;
@@ -3378,9 +3371,6 @@ export const missionLogScreen = {
           '</ul>';
         empty.appendChild(btns);
       }
-      const route = el('div', 'ml-route-host');
-      route.innerHTML = emptyRouteBandHtml(state);
-      empty.appendChild(route);
       stage.appendChild(empty);
       return;
     }
@@ -3391,37 +3381,19 @@ export const missionLogScreen = {
     card.setAttribute('aria-label', (isTracked ? 'Tracked mission: ' : 'Mission: ') + titleText);
     card.dataset.mid = m.id;
 
-    // The kicker: what kind of contract it is.
-    card.appendChild(el('p', 'sf-mlog-kicker', prettyType(m.type)));
-    // The dial: the progress round the inner ring, the clock round the outer, the destination's art
-    // in its heart, the readings over it.
-    const simTime = Number(state && state.simTime) || 0;
-    const clock = missionClockFrac(m, simTime);
-    const remaining = Math.max(0, (Number(m.deadline_s) || 0) - simTime);
-    const frac = missionProgressFrac(m);
-    const dial = el('div', 'orr-mdial');
-    dial.setAttribute('role', 'img');
-    dial.setAttribute('aria-label', missionProgressLabel(m) + (m.objectiveTarget > 0 ? ', ' + missionProgressCount(m) : '') + (clock != null ? ', ' + fmtTime(remaining) + ' left' : ''));
-    dial.innerHTML = missionDialInnerHtml(state, m);
-    this._dialEl = dial;
-    // The dial and the verbs under it (the DOM keeps the verbs after the terms, so keyboard order
-    // reads the contract before acting on it).
+
     const side = el('div', 'sf-mlog-side');
-    side.appendChild(dial);
-
-    const pctEl = dial.querySelector('.orr-mdial__pct');
-    if (pctEl && m.objectiveTarget > 0 && richDom() && (this._rolledFor !== m.id)) {
-      const pctText = pctEl.querySelector('small');
-      const digits = el('span', 'orr-mdial__num');
-      pctEl.textContent = '';
-      pctEl.appendChild(digits);
-      if (pctText) pctEl.appendChild(pctText); else pctEl.appendChild(el('small', '', '%'));
-      rollTo(digits, Math.round(frac * 100));
+    const timed = missionClockFrac(m, Number(state.simTime) || 0) != null;
+    const travel = missionLeavesSector(state, m);
+    if (timed || m.objectiveTarget > 1) {
+      const dial = el('div', 'orr-mdial');
+      dial.innerHTML = missionDialInnerHtml(state, m);
+      side.appendChild(dial);
+      this._dialEl = dial;
     }
+    card.appendChild(el('p', 'sf-mlog-kicker', isStorySpineContract(m) ? 'Story' : prettyType(m.type)));
     card.appendChild(el('h2', 'k-display k-t-title', titleText));
-    if (!isTracked) card.appendChild(el('p', 'k-sentence k-sentence--emph sf-mlog-next', stripNextPrefix(nextStepText(m, state))));
-    else card.appendChild(el('p', 'k-sentence k-sentence--emph sf-mlog-obj', objectiveText(m)));
-
+    card.appendChild(el('p', 'k-sentence k-sentence--emph sf-mlog-next', stripNextPrefix(nextStepText(m, state)).replace(/^[a-z]/, c => c.toUpperCase())));
     const reward = Math.max(0, Number(m.reward_cr) || 0);
     // The hero number is the payout; a contract that pays in a phrase ("close cleanly") has no
     // number to be about, and its Pays row below already says so — no "0" at hero size.
@@ -3433,10 +3405,6 @@ export const missionLogScreen = {
       card.appendChild(payout);
     }
     this._rolledFor = m.id;
-
-    const terms = el('div');
-    terms.innerHTML = contractTermsHtml(m, state);
-    card.appendChild(terms);
 
     // Words: Track/Tracked (aria-pressed), the chart handoff, Abandon (confirm kept). Track is the
     // screen's one primary while the focused mission is not yet tracked.
@@ -3452,26 +3420,26 @@ export const missionLogScreen = {
           (retry ? 'Try again' : isTracked ? 'Tracked' : 'Track') +
         '</button></li>') +
         (mapAction
-          ? '<li><button class="k-word k-word--emph' + (openingMap ? ' k-word--primary' : '') + ' sf-mlog-btn-map" type="button" data-act="openMap"' + mapActionButtonAttrs(mapAction, m.id) + ' aria-label="' + escapeHtml(mapAction.title) + '">Open on the chart</button>' +
-            '<div class="k-word-sub">' + escapeHtml(wordText(mapAction.label)) + '</div></li>'
+          ? '<li><button class="k-word k-word--emph' + (openingMap || (isTracked && !retry) ? ' k-word--primary' : '') + ' sf-mlog-btn-map" type="button" data-act="openMap"' + mapActionButtonAttrs(mapAction, m.id) + ' aria-label="' + escapeHtml(mapAction.title) + '">Open chart</button></li>'
           : '') +
-        abandonSlotHtml(m, titleText) +
+        (isStorySpineContract(m) ? '' : abandonSlotHtml(m, titleText)) +
       '</ul>';
     side.appendChild(btns);
     card.appendChild(side);
-
-    // The route across the foot of the stage: here to the berth, the jumps, the clock, your bead.
-    const route = el('div', 'ml-route-host');
-    const contracts = ((state.missions && state.missions.active) || []).filter((x) => x && x.status === 'active').length;
-    route.innerHTML = missionRouteBandHtml(state, m, { slot: contracts > 1 });
-    this._routeEl = route;
-    card.appendChild(route);
-
+    if (travel) {
+      const route = el('div', 'ml-route-host');
+      route.innerHTML = missionRouteBandHtml(state, m, { slot: state.missions.active.length > 1 });
+      this._routeEl = route;
+      card.appendChild(route);
+    }
+    const terms = el('details', 'sf-job-terms');
+    terms.innerHTML = '<summary>Contract</summary>' + contractTermsHtml(m, state)
+      + (isStorySpineContract(m) ? '<ul>' + abandonSlotHtml(m, titleText) + '</ul>' : '');
+    card.appendChild(terms);
     stage.appendChild(card);
-    // The one Lamp Key: Track, while this contract is not the tracked one.
-    if (!isTracked && richDom()) {
-      const track = btns.querySelector('.sf-mlog-btn-track');
-      if (track) { try { dressLampKey(track); } catch (_) { /* the word stays a word */ } }
+    if (richDom()) {
+      const key = btns.querySelector('.k-word--primary');
+      if (key?.childNodes?.[Symbol.iterator]) dressLampKey(key);
     }
   },
 
@@ -3523,14 +3491,8 @@ export const missionLogScreen = {
           this._storySub.textContent = labelCase(strip.label);
           this._storySub.hidden = false;
         }
-        this._storyEl.hidden = false;
-        this._storyEl.innerHTML =
-          '<div class="k-row k-row--static sf-mlog-section-story" data-journey-act="true">' +
-            '<div class="k-caps">' + escapeHtml(wordText(strip.label)) + '</div>' +
-          '</div>' +
-          '<div class="sf-mlog-story-tile" data-journey-act="true">' +
-            (strip.goal ? '<p class="k-sentence k-62 sf-mlog-story-introduces">' + escapeHtml(strip.goal) + '</p>' : '') +
-          '</div>';
+        this._storyEl.hidden = true;
+        this._storyEl.innerHTML = '';
         return;
       }
       this._storyEl.innerHTML = '';
@@ -3567,19 +3529,13 @@ export const missionLogScreen = {
       actions.splice(0, actions.length, { tone: 'primary', label: 'COMMISSION',
         title: selectedCommission.title, body: selectedCommission.objective, commission: true });
     }
-    if (!actions.length) {
+    const first = actions[0];
+    const mission = first?.missionId || first?.mapAction?.missionId;
+    const onCard = mission && first.action !== 'track' && activeMissions?.some(m => m.id === mission);
+    this._recommendEl.hidden = !first || !!onCard;
+    if (this._recommendHeader) this._recommendHeader.hidden = this._recommendEl.hidden;
+    if (this._recommendEl.hidden) {
       this._recommendEl.innerHTML = '';
-      return;
-    }
-    const a0 = actions[0];
-    const a0Mission = a0.missionId || (a0.mapAction && a0.mapAction.missionId) || null;
-    if (a0Mission && a0.action !== 'track' && (activeMissions || []).some((m) => m && m.id === a0Mission)) {
-      this._recommendEl.innerHTML =
-        '<div class="k-rows"><div class="k-row k-row--static sf-mlog-rec-item sf-mlog-rec-item--' + escapeHtml(a0.tone || 'info') + ' is-now" data-current-action="true" data-mid="' + escapeHtml(a0Mission) + '">' +
-          '<div><span class="sf-mlog-rec-now">Now</span>' +
-            '<span class="k-row__sub sf-mlog-rec-body">' + escapeHtml((a0.brief && a0.brief.how) || a0.body || a0.title || '') + '</span>' +
-          '</div>' +
-        '</div></div>';
       return;
     }
     this._recommendEl.innerHTML = actions.map((a) => (
