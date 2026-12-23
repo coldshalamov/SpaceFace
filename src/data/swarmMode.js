@@ -39,7 +39,7 @@ import { ENEMY_TYPES } from './enemies.js';
 import { CAPITAL_BOSS_ENCOUNTERS } from './encounters/capital-boss.js';
 import { hunterTrickById } from './hunterTricks.js';
 import { arenaBossIdentityFor } from './arenaBossIdentities.js';
-import { swarmCastFor, swarmCastIdsFor, swarmRoundBudget } from './swarmCourseCast.js';
+import { SWARM_CLOSER_AT_OWED, swarmCastFor, swarmCastIdsFor, swarmRoundBudget } from './swarmCourseCast.js';
 import { swarmCourseFor } from './swarmCourse.js';
 import { survivalEndlessTwistsFor } from './survivalWaves.js';
 
@@ -1574,6 +1574,16 @@ export function swarmCastPackages(wave, bossOverride, cast = swarmCastFor(swarmW
         : (solo ? { distance: SWARM_DEBUT_DISTANCE } : {})),
     });
   });
+  const { closer } = cast;
+  if (closer) {
+    packages.push({
+      atTick: 0, gateGroup: 'front', enemyId: closer.enemyId, count: 1, batchSize: 1, batchGapTicks: 0,
+      role: closer.role || (SWARM_ROSTER.find((r) => r.enemyId === closer.enemyId) || {}).role || 'pressure',
+      staged: true, distance: SWARM_DEBUT_DISTANCE,
+      ...(Number.isFinite(closer.weaponDamageMult) ? { weaponDamageMult: closer.weaponDamageMult } : {}),
+      atOwedLeft: SWARM_CLOSER_AT_OWED, closerLine: closer.line,
+    });
+  }
   return packages;
 }
 
@@ -1845,7 +1855,8 @@ export function swarmOpeningCount(packages) {
   if (!Array.isArray(packages)) return 0;
   let total = 0;
   for (const pkg of packages) {
-    if (pkg && Number.isInteger(pkg.count) && pkg.count > 0) total += pkg.count;
+    // A round's closer waits for the end: it is no part of the opening.
+    if (pkg && Number.isInteger(pkg.count) && pkg.count > 0 && !Number.isInteger(pkg.atOwedLeft)) total += pkg.count;
   }
   return total;
 }

@@ -352,7 +352,7 @@ test('the named formations resolve through the gate seam', () => {
   // bearing, then the packs hold the literal side doors behind it.
   {
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 7, ruleset: 'swarm' });
-    const lancers = plan.packages.filter((pkg) => pkg.enemyId === 'lancer_sniper');
+    const lancers = plan.packages.filter((pkg) => pkg.enemyId === 'lancer_sniper' && !pkg.atOwedLeft);
     // SWARM-ONE-ROUND-AUTHORITY-1 — the Lancer debuts on round 2 now, so round 7's solo is a
     // staged body, not a first sighting.
     const packs = lancers.filter((pkg) => pkg.debut !== true && pkg.staged !== true);
@@ -368,8 +368,8 @@ test('the named formations resolve through the gate seam', () => {
   // own gate so the guard link is live from the moment it lands.
   {
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 11, ruleset: 'swarm' });
-    const warden = plan.packages.filter((pkg) => pkg.enemyId === 'warden_escort');
-    assert.equal(warden.length, 1, 'round 11 fields one warden');
+    const warden = plan.packages.filter((pkg) => pkg.enemyId === 'warden_escort' && !pkg.atOwedLeft);
+    assert.equal(warden.length, 1, 'round 11 opens with one warden');
     const firstLancers = plan.packages.filter((pkg) => pkg.enemyId === 'lancer_sniper' && pkg.atTick === 0);
     assert.ok(firstLancers.some((pkg) => pkg.gateGroup === warden[0].gateGroup),
       'round 11 warden lands on the gunner line’s gate');
@@ -426,8 +426,9 @@ test('the Bounce and Strong Mind cards each name their own answer to the next ro
 });
 
 test('rounds 4 and 6 field the bodies those cards describe', () => {
-  const plated = swarmCastFor(4).packages.filter((pkg) => pkg.enemyId === 'bruiser_brawler');
+  const plated = swarmCastPackages(4).filter((pkg) => pkg.enemyId === 'bruiser_brawler');
   assert.equal(plated.length, 1);
+  assert.equal(plated[0].atOwedLeft, 10, 'the heaviest ship comes last');
   assert.ok(plated[0].weaponDamageMult < 1, 'the round-four Bruiser sheds guns on its plate');
   const files = swarmCastFor(6).packages.filter((pkg) => pkg.enemyId === 'bruiser_brawler');
   for (const gate of ['se', 'diagonal_b']) {
@@ -486,7 +487,8 @@ const ACROSS_THE_ROOM = Object.freeze({
 function shapePackages(packages) {
   return packages.map((pkg) => (pkg.afterOpeningBeat === true
     ? { ...pkg, atTick: SWARM_DEBUT_TICKS }
-    : pkg));
+    // The round's closer lands alone, long after everything else.
+    : Number.isInteger(pkg.atOwedLeft) ? { ...pkg, atTick: 100_000 } : pkg));
 }
 
 /** The round's opening arrivals, boss packages included, as the wave owner will field them. */
@@ -585,7 +587,8 @@ function surround(round, packages) {
 
 /** 3. One new enemy kind at a time — a first sighting is a lesson, not a pile of them. */
 function newKindsAtOnce(round) {
-  const fresh = debuts(round);
+  // The closer lands alone at the end of the round, long after the opening's own lesson.
+  const fresh = debuts(round).filter((id) => id !== SWARM_COURSE_CAST[round - 1].closer?.enemyId);
   if (fresh.length > 1) {
     return `round ${round} introduces ${fresh.join(' and ')} together — two new things to learn at once`;
   }

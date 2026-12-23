@@ -446,9 +446,9 @@ test('Foundry round 4 seats both rivers at their partition doors and routes past
     bus.emit('run:wavePlanned', { wave: 4, plan });
     bus.emit('run:waveStarted', { wave: 4 });
     assert.equal(answer, 'Throw rocks at the armored Bruiser, or throw it into the press');
-    // SWARM-ONE-ROUND-AUTHORITY-1 — round 4 is the throw round everywhere: one armored Bruiser
-    // on the front door plus the two Wasp rivers on the diagonals, ten bodies in all.
-    assert.equal(spawned.length, 5, 'tick 0 fields the Bruiser and the first river');
+    // Round 4 is the throw round everywhere: two Wasp rivers on the diagonals, ten bodies in all.
+    // The heaviest ship, the armored Bruiser, comes last.
+    assert.equal(spawned.length, 5, 'tick 0 fields the first river');
     for (let i = 0; i < 80; i++) {
       state.tick += 1;
       state.simTime += 1 / 60;
@@ -456,8 +456,7 @@ test('Foundry round 4 seats both rivers at their partition doors and routes past
     }
     assert.equal(spawned.length, 10);
     assert.deepEqual(batches, [
-      [0, 'front', 'bruiser_brawler', 1],
-      [0, 'diagonal_a', 'wasp_swarmer', 4],
+      [0, 'diagonal_a', 'wasp_swarmer', 5],
       [80, 'diagonal_b', 'wasp_swarmer', 5],
     ]);
 
@@ -467,7 +466,7 @@ test('Foundry round 4 seats both rivers at their partition doors and routes past
     const riverWasps = spawned.filter((ship) => ship.data.swarmGateGroup === 'diagonal_a' || ship.data.swarmGateGroup === 'diagonal_b');
     assert.ok(Math.hypot(left.x - right.x, left.z - right.z) >= 2 * Math.max(...riverWasps.map(ship => ship.radius)),
       'the two approaches leave room for both hulls at the press mouth');
-    for (const [gate, side, packSize] of [['diagonal_a', -1, 4], ['diagonal_b', 1, 5]]) {
+    for (const [gate, side, packSize] of [['diagonal_a', -1, 5], ['diagonal_b', 1, 5]]) {
       const door = hall.doors.find((d) => d.id === routes[gate].doorId);
       const pack = spawned.filter((ship) => ship.data.swarmGateGroup === gate);
       assert.equal(pack.length, packSize, `${gate} fields its river`);

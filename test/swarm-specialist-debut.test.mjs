@@ -52,7 +52,7 @@ test('every first-sighting wave stages exactly one debut package for its newcome
     assert.equal(debut.count, 1, 'the rehearsal is one body — survivable, ignorable once');
     const authored = SWARM_COURSE_CAST.find((cast) => cast.round === w).packages.find((pkg) => pkg.debut);
     assert.equal(debut.atTick, authored.atTick ?? SWARM_DEBUT_TICKS, 'the tell honors its authored arrival tick');
-    assert.equal(debut.distance, SWARM_DEBUT_DISTANCE, 'it approaches from a readable distance');
+    assert.equal(debut.distance, authored.distance ?? SWARM_DEBUT_DISTANCE, 'it approaches from a readable distance');
   }
 });
 
@@ -62,7 +62,7 @@ test('the opening burst never pre-empts the debut: no group fields the newcomer 
     const plan = swarmPlan(w);
     const early = plan.packages.filter(
       (pkg) => pkg.enemyId === newcomer.enemyId && pkg.debut !== true && pkg.champion !== true
-        && pkg.atTick <= SWARM_DEBUT_TICKS,
+        && !Number.isInteger(pkg.atOwedLeft) && pkg.atTick <= SWARM_DEBUT_TICKS,
     );
     assert.equal(early.length, 0,
       `wave ${w}: ${newcomer.enemyId} packs land behind the staged sighting, never ahead of it`);
@@ -103,12 +103,14 @@ test('the debut seat comes out of the opening burst — the pressure math does n
 
 test('Hot Potato opens with the solo Dart before either Wasp river or the later Dart arc', () => {
   const plan = swarmPlan(3);
-  assert.deepEqual(plan.schedule.map(({ atTick, enemyId, count, debut }) => [atTick, enemyId, count, !!debut]), [
+  assert.deepEqual(plan.schedule.filter((row) => !row.atOwedLeft).map(({ atTick, enemyId, count, debut }) => [atTick, enemyId, count, !!debut]), [
     [0, 'detonator_dart', 1, true],
     [90, 'wasp_swarmer', 3, false],
     [170, 'wasp_swarmer', 3, false],
     [252, 'detonator_dart', 3, false],
   ]);
+  assert.deepEqual(plan.schedule.filter((row) => row.atOwedLeft).map((row) => [row.enemyId, row.count, row.atOwedLeft]),
+    [['reaver_pirate', 1, 10]], 'the heaviest ship comes last');
 });
 
 test('non-debut waves never carry a debut package', () => {

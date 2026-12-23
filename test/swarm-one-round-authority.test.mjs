@@ -182,6 +182,14 @@ import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { SHIPS } from '../src/data/ships.js';
 
+function killShip(state, bus, entity) {
+  entity.alive = false;
+  state.entities.delete(entity.id);
+  state.entityList.splice(state.entityList.indexOf(entity), 1);
+  bus.emit('entity:killed', { id: entity.id, type: entity.type, entity, killerId: state.playerId });
+  bus.emit('entity:destroyed', { id: entity.id, type: entity.type, entity });
+}
+
 test("round 4's Bruiser carries weaponDamageMult 0.08 through plan and materialization; Wasps carry none", () => {
   for (const arenaId of [FOUNDRY_ARENA_ID, OPEN_ARENA]) {
     const plan = planWave({ seed: 4242, arenaId, wave: 4, mode: 'swarm' });
@@ -222,10 +230,12 @@ test("round 4's Bruiser carries weaponDamageMult 0.08 through plan and materiali
   try {
     bus.emit('run:wavePlanned', { wave: 4, plan });
     bus.emit('run:waveStarted', { wave: 4 });
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 60 * 60 && !spawned.some((e) => e.data?.weaponDamageMult != null); i++) {
       state.tick += 1;
       state.simTime += 1 / 60;
       waves.update();
+      const wasp = i % 20 === 19 && spawned.find((e) => e.alive && e.type === 'ship');
+      if (wasp) killShip(state, bus, wasp);
     }
     const bruiser = spawned.find((entity) => entity.type !== 'asteroid'
       && entity.data && entity.data.weaponDamageMult != null);

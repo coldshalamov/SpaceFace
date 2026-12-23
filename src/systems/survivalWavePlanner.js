@@ -211,6 +211,7 @@ function expandSchedule(packages) {
       if (pkg.staged === true) entry.staged = true;
       if (pkg.rideFreight === true) entry.rideFreight = true;
       if (pkg.afterOpeningBeat === true) entry.afterOpeningBeat = true;
+      if (Number.isInteger(pkg.atOwedLeft)) { entry.atOwedLeft = pkg.atOwedLeft; entry.closerLine = pkg.closerLine; }
       if (typeof pkg.characterScoreId === 'string') entry.characterScoreId = pkg.characterScoreId;
       if (Number.isFinite(pkg.distance)) entry.distance = pkg.distance;
       if (Number.isFinite(pkg.weaponDamageMult)) entry.weaponDamageMult = pkg.weaponDamageMult;
@@ -560,13 +561,16 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
     // contract. batchSize follows count — in an opening package one batch is one group.
     packages = packages.map((pkg) => (pkg && (pkg.champion === true || pkg.debut === true)
       ? pkg
-      : { ...pkg, count: Math.max(1, Math.round(pkg.count * pressure)), batchSize: Math.max(1, Math.round(pkg.count * pressure)) }));
+      // A round's closer is always one ship. A thinner round holds it back until fewer are left.
+      : pkg && Number.isInteger(pkg.atOwedLeft)
+        ? { ...pkg, atOwedLeft: Math.max(1, Math.round(pkg.atOwedLeft * Math.min(1, pressure))) }
+        : { ...pkg, count: Math.max(1, Math.round(pkg.count * pressure)), batchSize: Math.max(1, Math.round(pkg.count * pressure)) }));
     // The spawn budget stays the hard authority: an over-asked burst trims its tail packages
     // rather than passing the overflow to dispatch, where a refused batch is dropped not owed.
     let burst = swarmOpeningCount(packages);
     for (let i = packages.length - 1; i >= 0 && burst > SPAWN_BUDGET_DEFAULT_MAX; i--) {
       const pkg = packages[i];
-      if (!pkg || pkg.champion === true || pkg.debut === true) continue;
+      if (!pkg || pkg.champion === true || pkg.debut === true || Number.isInteger(pkg.atOwedLeft)) continue;
       const trim = Math.min(pkg.count - 1, burst - SPAWN_BUDGET_DEFAULT_MAX);
       if (trim > 0) { pkg.count -= trim; pkg.batchSize = pkg.count; burst -= trim; }
     }

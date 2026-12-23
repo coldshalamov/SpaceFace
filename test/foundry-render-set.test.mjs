@@ -491,13 +491,13 @@ test('round four prepares the opening Bruiser and Wasps before deepening the Was
   const run = { ruleset: 'swarm', seed: 73311, arenaId: FOUNDRY_ARENA_ID, modifiers: [], telemetry: {} };
   const wave = planOrdinarySwarmRound(run, 4);
   assert.deepEqual(wave.schedule.map(row => [row.enemyId, row.count, row.atTick]), [
-    ['bruiser_brawler', 1, 0], ['wasp_swarmer', 4, 0], ['wasp_swarmer', 5, 12],
+    ['wasp_swarmer', 5, 0], ['bruiser_brawler', 1, 0], ['wasp_swarmer', 5, 12],
   ]);
   const plan = planFoundryVisualReserve(wave, { arenaId: run.arenaId, seed: run.seed });
   const rows = withFoundryStowawayReserve(plan.rows);
   const wasp = rows.find(row => row.enemyId === 'wasp_swarmer');
-  assert.equal(wasp.openingCount, 4);
-  assert.equal(wasp.scheduled, 9);
+  assert.equal(wasp.openingCount, 5);
+  assert.equal(wasp.scheduled, 10);
   const bruiser = rows.find(row => row.enemyId === 'bruiser_brawler');
   assert.equal(bruiser.openingCount, 1);
 

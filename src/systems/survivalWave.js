@@ -1233,6 +1233,10 @@ export const survivalWave = {
         this._pending[write++] = item;
         continue;
       }
+      if (this._closerHeld(entry)) {
+        this._pending[write++] = item;
+        continue;
+      }
       const mawReserve = run?.ruleset === SWARM_RULESET && this._swarm?.bossScoreId === CAPITAL_BOSS_ENCOUNTER_ID
         && entry.staged === true && entry.enemyId === 'detonator_dart';
       const maw = mawReserve ? this.state.capitalBossEncounters?.fights?.[bossFightId('swarm', this._wave)] : null;
@@ -1478,8 +1482,16 @@ export const survivalWave = {
         rejected: receipt.rejected,
         tick: this._cursor,
       });
+      if (entry.closerLine && receipt.admitted > 0) {
+        this._emit('swarm:announce', { kind: 'closer', text: entry.closerLine, count: 1 });
+      }
     }
     this._pending.length = write;
+  },
+
+  /** A round's closer waits until this many ships, itself included, are all the round still owes. */
+  _closerHeld(entry) {
+    return Number.isInteger(entry?.atOwedLeft) && this._plannedBodies - this._resolved > entry.atOwedLeft;
   },
 
   /**
@@ -1830,7 +1842,11 @@ export const survivalWave = {
     const pendingBodyTotal = () => (pendingBodies < 0 ? (pendingBodies = this._pendingBodies()) : pendingBodies);
     // Refill an empty active fight promptly while the quota is still owed. The finite
     // remainder below stops arrivals after the earned clear; the armory owns that breathing room.
-    const roomIsEmpty = this._cohort.size === 0 && pendingBodyTotal() === 0;
+    // A held closer is still owed, but it is not in the room: an empty room must not wait for a ship
+    // that is waiting for the room.
+    let heldClosers = 0;
+    for (const item of this._pending || []) if (this._closerHeld(item?.entry)) heldClosers += item.entry.count;
+    const roomIsEmpty = this._cohort.size === 0 && pendingBodyTotal() === heldClosers;
     if (emergencyOnly && !roomIsEmpty) return;
     let gap = this._reinforceGap;
     if (lesson && Number.isFinite(lesson.holdTicks)) {
@@ -1846,7 +1862,7 @@ export const survivalWave = {
       ? this._resolved / Math.max(1, this._plannedBodies)
       : (durationSeconds > 0 ? Math.max(0, Math.min(1, this._elapsedSeconds() / durationSeconds)) : 1);
     const target = Math.min(this._concurrent, Math.round(swarmPressureAt(this._wave, progress) * this._pressureScale));
-    const alive = this._cohort.size + pendingBodyTotal();
+    const alive = this._cohort.size + pendingBodyTotal() - heldClosers;
     if (alive >= target) {
       // The consult is suppressed by a full ledger — but a standing breath's clock only
       // moves inside the consult itself, so skipping it here would freeze the hold open

@@ -209,7 +209,7 @@ test('one gate per group: opening groups arrive on distinct bearings (waves 1-3)
     // bearing. PRI-11a (559cfa2235) then split round one's ten-Wasp charge into the opening
     // three and the seven owed to the beat, both through the SAME authored gate (`ne`), so
     // round one is still one group on one bearing and rounds 2-3 spread.
-    const opening = plan.packages.filter((p) => Number.isInteger(p.atTick));
+    const opening = plan.packages.filter((p) => Number.isInteger(p.atTick) && !p.atOwedLeft);
     const gates = new Set(opening.map((p) => p.gateGroup).filter(Boolean));
     if (wave === 1) {
       assert.equal(gates.size, 1, `round one is one charge on one bearing (${[...gates]})`);

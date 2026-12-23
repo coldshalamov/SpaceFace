@@ -115,9 +115,25 @@ function spec(entry) {
   return Object.freeze(entry);
 }
 
+// THE ROUND'S CLOSER: its heaviest ship, held back until ten are left, so the pilot meets it with a
+// haul big enough to break it. One of the ships the round already owes, never an extra one.
+// No closer in 1 and 13 (light ships only), 8 and 14 (they end on a clock), 5, 10 and 15 (the boss is
+// the closer), 12 (Delivery has its own ending) or from 16 up.
+export const SWARM_CLOSER_AT_OWED = 10;
+export const SWARM_ROUND_CLOSERS = Object.freeze({
+  2: spec({ enemyId: 'corsair_raider', role: 'pressure', line: 'And a Corsair.' }),
+  3: spec({ enemyId: 'reaver_pirate', role: 'pressure', line: 'And a Reaver.' }),
+  4: spec({ enemyId: 'bruiser_brawler', weaponDamageMult: 0.08, line: 'And a Bruiser.' }),
+  6: spec({ enemyId: 'bruiser_brawler', line: 'One more Bruiser.' }),
+  7: spec({ enemyId: 'lancer_sniper', line: 'One more Lancer.' }),
+  9: spec({ enemyId: 'bruiser_brawler', line: 'One more Bruiser.' }),
+  11: spec({ enemyId: 'warden_escort', line: 'One more Warden.' }),
+});
+
 function castRound(round, stream, packages) {
   return Object.freeze({
     round,
+    closer: SWARM_ROUND_CLOSERS[round] ?? null,
     stream: Object.freeze(stream.map(spec)),
     packages: Object.freeze(packages.map(spec)),
     answerVerb: null,
@@ -134,6 +150,7 @@ function recipeRound(round, stream, recipe, answer = null, lesson = null) {
   const plan = composeEncounter({ id: `swarm:r${round}`, ...recipe });
   return Object.freeze({
     round,
+    closer: SWARM_ROUND_CLOSERS[round] ?? null,
     stream: Object.freeze(stream.map(spec)),
     packages: Object.freeze(plan.packages.map(spec)),
     plan,
@@ -198,12 +215,10 @@ export const SWARM_COURSE_CAST = Object.freeze([
     question: 'Box a Dart and throw it back into the Wasps.',
   }),
   recipeRound(4, [W('wasp_swarmer', 10)], {
-    // One Bruiser with a gun-resistant bow. Wasps on the diagonals are the room's
-    // ammunition. Reinforcements stay Wasps so only the one armored Bruiser ever spawns.
+    // Wasps on the diagonals are the room's ammunition. The one Bruiser, its bow plated against
+    // guns, closes the round (SWARM_ROUND_CLOSERS), when there is a haul to hit it with.
     groups: [
-      { cast: [{ enemyId: 'bruiser_brawler', count: 1, weaponDamageMult: 0.08 }],
-        entrance: { gate: 'front', atTick: 0 }, formation: 'solo' },
-      { cast: [{ enemyId: 'wasp_swarmer', count: 4 }],
+      { cast: [{ enemyId: 'wasp_swarmer', count: 5 }],
         entrance: { gate: 'diagonal_a', atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 5 }],
         entrance: { gate: 'diagonal_b', atTick: 12 }, formation: 'river' },
@@ -564,6 +579,7 @@ export function swarmCastIdsFor(wave) {
   for (const pkg of cast.packages) {
     if (!ids.includes(pkg.enemyId)) ids.push(pkg.enemyId);
   }
+  if (cast.closer && !ids.includes(cast.closer.enemyId)) ids.push(cast.closer.enemyId);
   return ids;
 }
 
@@ -576,6 +592,7 @@ export function swarmCastFirstWaveFor(enemyId) {
     for (const pkg of cast.packages) {
       if (pkg.enemyId === enemyId) return cast.round;
     }
+    if (cast.closer?.enemyId === enemyId) return cast.round;
   }
   return null;
 }
@@ -629,6 +646,9 @@ function castIssuesFor(cast) {
     if (pkg.debut === true && swarmCastFirstWaveFor(pkg.enemyId) !== cast.round) {
       issues.push({ path: `cast[${cast.round}].packages[${i}]`, message: `round ${cast.round} debuts '${pkg.enemyId}' after its first appearance` });
     }
+  }
+  if (cast.closer && !swarmCharacterFor(cast.closer.enemyId)) {
+    issues.push({ path: `cast[${cast.round}].closer`, message: `round ${cast.round} closes on unknown enemy '${cast.closer.enemyId}'` });
   }
   if (cast.answerVerb != null && !ANSWER_VERB_SET.has(cast.answerVerb)) {
     issues.push({ path: `cast[${cast.round}].answerVerb`, message: `round ${cast.round} names unknown answer verb '${cast.answerVerb}'` });

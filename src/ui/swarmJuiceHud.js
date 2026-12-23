@@ -107,7 +107,7 @@ export function storeLearnedLineTechniques(learned, storage) {
 // Higher speaks over lower. Boss beats outrank kill words; counted repeats and small receipts
 // (a close call, a pile-up tick) never talk over a bigger moment.
 const CALL_PRIORITY = Object.freeze({ bossdown: 5, bossact: 4, overdrive: 3, chainstar: 3,
-  firstbeat: 4, multikill: 3, callin: 2, revenge: 2, closecall: 2, pileup: 2, collateral: 1, discharge: 1,
+  firstbeat: 4, closer: 4, multikill: 3, callin: 2, revenge: 2, closecall: 2, pileup: 2, collateral: 1, discharge: 1,
   // A recovery word (SHIELD BACK, HULL PATCHED) is a receipt, never news over a fight word.
   recovery: 1 });
 const CALL_PRIORITY_DEFAULT = 2;
