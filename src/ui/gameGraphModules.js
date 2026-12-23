@@ -1359,6 +1359,8 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/arenaSets/foundryStencils.js",
   "../render/vfx/hazardGravityVfx.js",
   "../render/vfx/hazardHeatVfx.js",
+  "../data/launchTotems.js",
+  "../render/vfx/launchTotemVfx.js",
   "../render/opaqueStateSort.js",
   "../render/arenaSets/cryoIce.js",
   "../render/arenaSets/lagrangeWell.js",
