@@ -9,41 +9,45 @@ import { ensureStyle } from '../kit/style.js';
 import { fitUnits, PLATE, roomScale, WIDE } from './houseParts.js';
 import { placeUrl } from '../placeBackdrop.js';
 
-const S = '.sx-berth[data-place]';
-
-const H = '.sx-berth[data-operation="concourse"]';
+// The painted rooms are for a wide window that is not a touch deck. A tablet is as wide, and both layouts
+// at once cut the door rail short, so it keeps the touch layout (screenRooms.js draws the same line).
+const DESK = ':not([data-sf-mobile="1"] *)';
+const ANY = '.sx-berth[data-place]';
+const S = ANY + DESK;
+const HUB = '.sx-berth[data-operation="concourse"]';
+const H = HUB + DESK;
 // Undock is on the hub and on every desk.
 const KEYS = `
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch-seat { margin-left:auto !important; display:flex !important; align-items:center !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch { height:clamp(42px, 5.4vh, 54px) !important; min-height:0 !important; padding:0 24px !important; display:flex !important; align-items:center !important; gap:12px !important; background:#f3ead6 !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; color:#110f0a !important; clip-path:polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)) !important; transition:background-color 140ms ease-out !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch:is(:hover, :focus-visible) { background:#f7b83d !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch:focus-visible { outline:3px solid #110f0a !important; outline-offset:-6px !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch__label { font:400 clamp(19px, 1.6vw, 26px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:#110f0a !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch__state { font:700 14px/1 var(--dp-face-read, "Instrument Sans"), sans-serif !important; color:rgb(17 15 10 / .8) !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch__copy { display:flex !important; align-items:baseline !important; gap:10px !important; }
-  .sx-berth:is([data-place], [data-operation="concourse"]) .sxb-launch svg { color:#110f0a !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch-seat { margin-left:auto !important; display:flex !important; align-items:center !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch { height:clamp(42px, 5.4vh, 54px) !important; min-height:0 !important; padding:0 24px !important; display:flex !important; align-items:center !important; gap:12px !important; background:#f3ead6 !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; color:#110f0a !important; clip-path:polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)) !important; transition:background-color 140ms ease-out !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch:is(:hover, :focus-visible) { background:#f7b83d !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch:focus-visible { outline:3px solid #110f0a !important; outline-offset:-6px !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch__label { font:400 clamp(19px, 1.6vw, 26px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; letter-spacing:0 !important; color:#110f0a !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch__state { font:700 14px/1 var(--dp-face-read, "Instrument Sans"), sans-serif !important; color:rgb(17 15 10 / .8) !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch__copy { display:flex !important; align-items:baseline !important; gap:10px !important; }
+  .sx-berth:is([data-place], [data-operation="concourse"])${DESK} .sxb-launch svg { color:#110f0a !important; }
 `;
 
 const DOOR_ROOMS = [['contracts', 'dispatch-hall', '28% 12%'], ['market', 'trade-floor', '50% 6%'], ['shipworks', 'dry-dock', '22% 12%'], ['bar', 'bar-room', '30% 14%'], ['industry', 'works-floor', '50% 30%']]
-  .map(([door, room, at]) => `${H} .sx-cc-door[data-cc-door="${door}"] { --room:url("${placeUrl(room)}"); --room-at:${at}; }`).join('\n');
+  .map(([door, room, at]) => `${HUB} .sx-cc-door[data-cc-door="${door}"] { --room:url("${placeUrl(room)}"); --room-at:${at}; }`).join('\n');
 
 const CSS = `
 ${DOOR_ROOMS}
 @layer base {
-${S} .sx-seller { display:flex; align-items:center; gap:16px; font:600 clamp(16px,1.5vw,24px)/1.25 var(--dp-face-read); color:#f6f1e4; }
-${S} .sx-seller img { width:clamp(68px,9vw,154px); aspect-ratio:1; object-fit:cover; border-left:3px solid #f7b83d; }
-${S} .sx-seller b { font:400 15px/1.2 var(--dp-face-stencil); color:#f7b83d; text-transform:uppercase; }
-${S} .sx-seller p { margin:6px 0; }
-${S} .sx-market-history { grid-column:1/-1; }
-${S} .sx-market-history summary { display:list-item; cursor:pointer; padding:10px 0; color:#f3ead6; font:700 15px/1.2 var(--dp-face-read); }
-${S} .sx-market-history:not([open]) > :not(summary) { display:none !important; }
+${ANY} .sx-seller { display:flex; align-items:center; gap:16px; font:600 clamp(16px,1.5vw,24px)/1.25 var(--dp-face-read); color:#f6f1e4; }
+${ANY} .sx-seller img { width:clamp(68px,9vw,154px); aspect-ratio:1; object-fit:cover; border-left:3px solid #f7b83d; }
+${ANY} .sx-seller b { font:400 15px/1.2 var(--dp-face-stencil); color:#f7b83d; text-transform:uppercase; }
+${ANY} .sx-seller p { margin:6px 0; }
+${ANY} .sx-market-history { grid-column:1/-1; }
+${ANY} .sx-market-history summary { display:list-item; cursor:pointer; padding:10px 0; color:#f3ead6; font:700 15px/1.2 var(--dp-face-read); }
+${ANY} .sx-market-history:not([open]) > :not(summary) { display:none !important; }
 @media (pointer:coarse) {
-  ${S} .sx-trade .sx-trade__prices { display:none !important; }
-  ${S} .sx-trade .sx-trade__words { gap:4px !important; flex-wrap:wrap !important; }
-  ${S} .sx-trade .sx-trade__words button { min-width:44px !important; padding-inline:8px !important; }
-  ${S} .sx-trade .so-trade-total { align-items:start !important; }
-  ${S} .sx-trade { padding:4px !important; column-gap:10px !important; }
-  ${S} .sx-mkt__quote > .sx-market-history { grid-row:6; }
+  ${ANY} .sx-trade .sx-trade__prices { display:none !important; }
+  ${ANY} .sx-trade .sx-trade__words { gap:4px !important; flex-wrap:wrap !important; }
+  ${ANY} .sx-trade .sx-trade__words button { min-width:44px !important; padding-inline:8px !important; }
+  ${ANY} .sx-trade .so-trade-total { align-items:start !important; }
+  ${ANY} .sx-trade { padding:4px !important; column-gap:10px !important; }
+  ${ANY} .sx-mkt__quote > .sx-market-history { grid-row:6; }
 }
 ${WIDE} {
   ${S} { --gut:clamp(24px, 2.8vw, 64px); isolation:isolate !important; background:#07090c !important; padding:0 var(--gut) !important; grid-template-rows:auto minmax(0, 1fr) auto !important; row-gap:0 !important; }
