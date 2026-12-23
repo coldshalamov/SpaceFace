@@ -279,3 +279,20 @@ test('a second Swarm press after the door opened does not open the setup twice',
   const opens = bus.events.filter((e) => e.name === 'ui:pushScreen' && e.payload?.id === 'crucible');
   assert.equal(opens.length, 1, 'the second press is a no-op once the setup is shown');
 });
+
+test('a dare taken off Kiln’s slip in the popup rides the launch', async (t) => {
+  const { document, root, bus, ctx, menu, screen } = mountSetupRoute(t);
+  await menu._playSwarm(ctx);
+  screen.mount(root, ctx);
+  root.querySelector('.orr-prep-continue').click();
+  root.querySelector('.sf-swarm-enter-key').click();
+  const fly = await waitFor(() => document.querySelector('#sf-confirm-root .sf-confirm__ok'));
+  const chip = document.querySelector('#sf-confirm-root .sf-swarm-card__dares .sf-swarm-card__threat');
+  assert.ok(chip, 'the popup offers a dare');
+  chip.click();
+  fly.click();
+  const sent = await waitFor(() => bus.events.find((e) => e.name === 'game:new'));
+  assert.ok(sent);
+  assert.deepEqual(lastCrucibleSetup().swarmTerms, { dare: chip.dataset.dare });
+  assert.match(JSON.stringify(sent.payload), new RegExp(`"dare":"${chip.dataset.dare}"`));
+});

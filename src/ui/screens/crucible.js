@@ -8,6 +8,8 @@
 // run's story through its score, consequences and build. The DOM uses `el` + appendChild so
 // the results surface also mounts against the focused test document.
 
+import { dareOffer, eligibleDares } from '../../data/swarmDares.js';
+import { dareIsWatched } from '../../systems/swarmDares.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { COMBAT_LAB_ARENAS, COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
@@ -2409,6 +2411,7 @@ export const crucibleScreen = {
       // (or the player backs out of the wager). onShow unlatches on the next entry.
       launching = true;
       let wagerThreats = null;
+      let dareId = null;
       if (launchRuleset === SWARM_RULESET && !conveyor && !daily && !practiceQueued && !pendingShare) {
         const terms = doorChallengeTerms();
         const sharedTerms = !!(terms.weeklyMutatorId || terms.challengeMutators.length || terms.shareDailyKey);
@@ -2418,17 +2421,22 @@ export const crucibleScreen = {
           let answer = null;
           try {
             const { openSwarmRunCard } = await import('./mainMenu.js');
-            answer = await openSwarmRunCard(SWARM_THREATS, launchThreats || []);
+            // Kiln's three for this room and ship, moving on with every finished run.
+            answer = await openSwarmRunCard(SWARM_THREATS, launchThreats || [], dareOffer(
+              eligibleDares(launchArenaId, setup.value.hullId).filter(dareIsWatched),
+              Number(doorProfile?.records?.lifetime?.runs) || 0));
           } catch { answer = null; }
           wagerPopupOpen = false;
           if (!answer || !answer.play) { launching = false; return; }
           wagerThreats = Array.isArray(answer.threats) ? answer.threats : [];
+          dareId = answer.dareId || null;
         }
       }
       cue('confirm');
       if (launchRuleset === SWARM_RULESET && launchStake) rememberSwarmStake(launchStake);
       const payload = { ...setup.value };
       if (wagerThreats) payload.swarmThreats = wagerThreats;
+      if (dareId) payload.swarmTerms = { dare: dareId };
       if (!conveyor && zeroScrapOpening()) {
         payload.zeroScrapOpening = true;
       }

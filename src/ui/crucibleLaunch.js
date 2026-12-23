@@ -242,6 +242,7 @@ export function crucibleLaunchConfig(setup, ruleset = CRUCIBLE_DEFAULT_RULESET, 
     survivalRuleset: normalizeCrucibleRuleset(ruleset),
     swarmStake: typeof extras.swarmStake === 'string' ? extras.swarmStake : undefined,
     swarmThreats: Array.isArray(extras.swarmThreats) ? extras.swarmThreats : undefined,
+    swarmTerms: extras.swarmTerms,
     openingLesson: extras.openingLesson === true,
     practice: extras.practice === true,
     saucerFlight: extras.saucerFlight === true,
@@ -318,11 +319,14 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   delete launchSetup.ghostHash;
   delete launchSetup.swarmStake;
   delete launchSetup.swarmThreats;
+  delete launchSetup.swarmTerms;
   delete launchSetup.zeroScrapOpening;
   delete launchSetup.resume;
   // The stake travels beside the setup like the ruleset — never inside the closed schema.
   const swarmStake = typeof setup.swarmStake === 'string' ? normalizeSwarmStake(setup.swarmStake) : null;
   const swarmThreats = normalizeThreatIds(setup.swarmThreats);
+  // Kiln's dare, when the pilot took one off the slip. A retry keeps it.
+  const swarmTerms = typeof setup.swarmTerms?.dare === 'string' ? { dare: setup.swarmTerms.dare } : undefined;
   if (weeklyMutatorId === 'weapons_cold') {
     launchSetup.loadout = applyWeaponsColdLoadout(launchSetup.loadout);
   }
@@ -346,6 +350,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   // The wager is part of what a retry replays — a threat-less retry of a wagered run would
   // silently fly an easier room under the same result.
   if (swarmThreats.length) lastSetup.swarmThreats = swarmThreats.slice();
+  if (swarmTerms) lastSetup.swarmTerms = swarmTerms;
   if (zeroScrapOpening) lastSetup.zeroScrapOpening = true;
   // Training is an explicit choice on the Crucible door. A new profile must meet the ordinary
   // opening horde immediately; history is not consent to replace that encounter with a lesson.
@@ -359,6 +364,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
     ghostHash,
     swarmStake,
     swarmThreats: swarmThreats.length ? swarmThreats : undefined,
+    swarmTerms,
     zeroScrapOpening,
     // SAVE-AND-SOAK-1 Part B: the door's Resume word sends the interrupted run's record —
     // it rides beside the setup like the stake and lands on run:beginRequested.

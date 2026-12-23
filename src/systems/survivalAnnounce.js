@@ -39,6 +39,8 @@ import { KILN_LINES, kilnRowMatches } from '../data/kilnLines.js';
 import { pitPaLineAt } from '../data/pitLoudspeaker.js';
 import { kilnSilentFor } from '../data/swarmJuice.js';
 import { playerThrowKind } from '../combat/killCausality.js';
+import { KILN_DARE_LINES } from '../data/swarmDares.js';
+import { createDareWatch } from './swarmDares.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import {
   SURVIVAL_ARENA_INTRO_TICKS,
@@ -528,6 +530,13 @@ export const survivalAnnounce = {
     this._unsubs.push(this.bus.on('survivalArena:installed', (p) => this._onArenaInstalled(p)));
     this._unsubs.push(this.bus.on('survivalArena:plateTheft', (p) => this._onPlateTheft(p)));
     this._unsubs.push(this.bus.on('run:draftOffered', (p) => this._onBreathPa(p)));
+    // The run's dare: watched by its own small owner, its verdict said by Kiln at the next breath.
+    this._dareWatch = createDareWatch({ bus: this.bus, state: this.state });
+    this._unsubs.push(this.bus.on('swarm:dareBroken', (p) => {
+      const lines = KILN_DARE_LINES.broke;
+      this._dareLine = lines[hash32('kiln', 'dare', Number(swarmLuckSeed(this.state.run)) >>> 0, p.dareId) % lines.length];
+    }));
+    this._unsubs.push(this.bus.on('swarm:dareKept', () => { this._dareLine = KILN_DARE_LINES.kept; }));
     for (const event of KILN_ON) {
       this._unsubs.push(this.bus.on(event, (p) => this._kilnReacts(event, p || {})));
     }
@@ -546,6 +555,8 @@ export const survivalAnnounce = {
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
+    this._dareWatch?.destroy();
+    this._dareWatch = null;
     this._firstCourtRock = null;
     this._plateTheftStatus = null;
     this._plateTheftWarned = false;
@@ -572,6 +583,7 @@ export const survivalAnnounce = {
     this._mineGoneAt = null;
     this._lastLockedHostileId = null;
     this._paWave = null;
+    this._dareLine = null;
     this._kilnSaid = new Set();
     this._deedWave = null;
     this._haulHeld = false;
@@ -645,6 +657,11 @@ export const survivalAnnounce = {
     if (this._muted || !this.bus) return;
     const run = liveSwarmRun(this.state);
     const wave = Number(p?.wave);
+    // The dare's verdict waits for the break: nothing about it is said over the fight.
+    if (run && this._dareLine) {
+      this.bus.emit('voice:say', { channel: 'comms', id: 'kiln:dare', text: this._dareLine, ttl: 4 });
+      this._dareLine = null;
+    }
     // A redraw and a Circuit answer re-emit the offer: one announcement a breath.
     if (!run || p.rerolls !== 0 || !(p.offers?.length > 0)
       || !(wave > 0 && wave % 4 === 0) || wave === this._paWave) return;

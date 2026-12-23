@@ -440,6 +440,10 @@ export const runSession = {
     if (request && typeof request.swarmStake === 'string') {
       next.telemetry.swarmStake = normalizeSwarmStake(request.swarmStake);
     }
+    // The dare the pilot took at the door; src/systems/swarmDares.js watches it.
+    if (typeof request?.swarmTerms?.dare === 'string') {
+      next.telemetry.swarmTerms = { dare: request.swarmTerms.dare.slice(0, 32) };
+    }
     // OVH-01a: every run that can level — anything but Adventure — carries its own Pilot Tree
     // record (06 §2). Adventure and inactive envelopes stay pilot-free by contract; nothing
     // earned in a run outlives the run.

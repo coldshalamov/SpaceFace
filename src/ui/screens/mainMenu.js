@@ -3,6 +3,7 @@
 // hardware — logotype, legend rail, selected-row plate, status strip, build light.
 // This file owns no CSS. Continue is enabled iff a save exists, shows the exact latest slot
 // metadata, and loads that displayed slot so players trust resume before committing to a load.
+import { KILN_DARE_LINES } from '../../data/swarmDares.js';
 import { createTitleFrame } from '../views/menuFrames.js';
 import { injectDeckplate } from '../deckplate/index.js';
 import { CREDITS } from '../../data/credits.js';
@@ -472,7 +473,8 @@ function titleTabLadder(r) {
  * shows what is already chosen and can only change it. Resolves `{ play, threats }` or null
  * (Back / Esc / B — stay on the setup screen).
  */
-export function openSwarmRunCard(threatRows, initialPicks = []) {
+export function openSwarmRunCard(threatRows, initialPicks = [], dares = []) {
+  let dareId = null;
   const offeredRows = (threatRows || []).filter((r) => r && r.offered !== false);
   const seeded = new Set(Array.isArray(initialPicks) ? initialPicks : []);
   const picks = new Set(offeredRows.filter((r) => seeded.has(r.id)).map((r) => r.id));
@@ -500,6 +502,7 @@ export function openSwarmRunCard(threatRows, initialPicks = []) {
       row.appendChild(chip);
     }
     wrap.appendChild(row);
+    if (dares.length) wrap.appendChild(dareSlip(dares, (id) => { dareId = id; }));
     return wrap;
   };
   return confirm({
@@ -510,7 +513,39 @@ export function openSwarmRunCard(threatRows, initialPicks = []) {
     cancelValue: null,
     dismissValue: null,
     render,
-  }).then((answer) => (answer === true ? { play: true, threats: Array.from(picks) } : answer || null));
+  }).then((answer) => (answer === true
+    ? { play: true, threats: Array.from(picks), ...(dareId ? { dareId } : {}) }
+    : answer || null));
+}
+
+/** Madame Kiln's dare slip: take one of hers, or none (the second press puts it back). */
+function dareSlip(dares, choose) {
+  const wrap = el('div', 'sf-swarm-card__dares');
+  wrap.append(el('p', 'sf-swarm-card__threat-sub', `Madame Kiln: ${KILN_DARE_LINES.slip}`));
+  const row = el('div', 'sf-swarm-card__threats');
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', 'Kiln’s dares');
+  let picked = null;
+  const chips = dares.map((dare) => {
+    const chip = el('button', 'sf-confirm__key sf-swarm-card__threat');
+    chip.append(el('span', 'sf-swarm-card__threat-head', dare.line),
+      el('span', 'sf-swarm-card__threat-sub', `Kept at round ${dare.wonAt}`));
+    chip.type = 'button';
+    chip.dataset.dare = dare.id;
+    chip.setAttribute('role', 'checkbox');
+    chip.setAttribute('aria-checked', 'false');
+    chip.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      picked = picked === dare.id ? null : dare.id;
+      for (const other of chips) other.setAttribute('aria-checked', other.dataset.dare === picked ? 'true' : 'false');
+      choose(picked);
+      cue('confirm');
+    });
+    row.appendChild(chip);
+    return chip;
+  });
+  wrap.appendChild(row);
+  return wrap;
 }
 
 export const mainMenuScreen = {
