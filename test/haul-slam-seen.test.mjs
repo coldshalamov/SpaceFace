@@ -34,10 +34,11 @@ function body(entity) {
 function filming(tracker = createShipMicroMotionTracker()) {
   const scenery = createInfrastructureMotionTracker(), drawn = new THREE.Quaternion(), last = new THREE.Quaternion();
   let root = null;
-  return (entity, now) => {
+  // `still`: nothing moved, and then the renderer writes no pose.
+  return (entity, now, still = false) => {
     const { pos, rot, quat } = entity, first = !root;
     root ??= body(entity);
-    applySnapshotPoseToMesh(root, { presentedPose: () => ({ x: pos.x, y: pos.y || 0, z: pos.z, rot, bank: 0, pitch: 0,
+    if (!still) applySnapshotPoseToMesh(root, { presentedPose: () => ({ x: pos.x, y: pos.y || 0, z: pos.z, rot, bank: 0, pitch: 0,
       free: !!quat, qx: quat?.x, qy: quat?.y, qz: quat?.z, qw: quat?.w }) }, entity.id, null);
     tracker.updateDeathSpiral(entity, root, now, DT);
     scenery.updateWreckMotion(entity, root, now, DT);
@@ -293,7 +294,7 @@ test('a whole ship aboard goes to the yaw and tilt of its place at its full size
   }
 });
 
-test('a wreck spinning on the hall floor turns smoothly whichever way it faces, and so does the end of its spin', () => {
+test('a wreck spinning on the hall floor turns smoothly whichever way it faces, and comes to rest', () => {
   const tracker = createShipMicroMotionTracker(), draw = filming(tracker);
   tracker.bindEvents({ on: () => () => {}, emit() {} });
   const wreck = { id: 9, type: 'wreck', alive: true, collides: true, pos: { x: 100, y: -12, z: 200 }, rot: 0, radius: 8, data: { parentType: 'ship', killedAt: 5 } };
@@ -308,6 +309,14 @@ test('a wreck spinning on the hall floor turns smoothly whichever way it faces, 
     assert.ok(turn < LOOSE, `picture ${i} turns it ${turn}`);
   }
   assert.ok(round > 360, 'and it did spin');
+  let now = 5 + 150 * DT;
+  for (let i = 0; i < 20; i++) assert.ok(draw(wreck, now += DT, true).turn < 1e-3, 'at rest it keeps the turn its spin ended with');
+  // And from rest it is laid in its place as well, also when its place does not move.
+  Object.assign(wreck, { quat: null, collides: false });
+  assert.ok(draw(wreck, now += DT).turn < 1e-3);
+  let shown = null;
+  for (let i = 0; i < HAUL.seatEaseTicks + 1; i++) assert.ok((shown = draw(wreck, now += DT, true)).turn < LANDING);
+  assert.ok(shown.off < 1e-3, `it lies in its place, not ${shown.off} off`);
 });
 
 test('a mission\'s wreck that nothing can touch still drifts', () => {

@@ -1133,6 +1133,8 @@ export function createShipMicroMotionTracker() {
         spiralPopCd: 0,
         spiralRcsCd: 0,
         spiralRcsSide: 1,
+        poseYaw: 0,        // the yaw the renderer gave the root, and the one last drawn over it (NaN: none)
+        turnedYaw: NaN,
 
         // Landing on the haul: it starts from the last loose picture and ends level in its place.
         drawnTurn: null, // that picture's turn; once it is aboard, the turn it still has to lose
@@ -3173,7 +3175,8 @@ export function createShipMicroMotionTracker() {
       const fp = rec.fracturePose || (rec.fracturePose = { bank: 0, pitch: 0, rx: 0, rz: 0, active: false });
       motion.x = motion.y = motion.z = 0;
       motion.scaleValid = motion.positionValid = false;
-      motion.yawValid = true;
+      // A piece that never rode the haul keeps the yaw its hull was built with.
+      motion.yawValid = seated || rec.splitYaw !== 0;
       if (!seated || rec.seatedAt === null) {
         fp.bank = rec.splitBank;
         fp.pitch = rec.splitPitch;
@@ -3185,7 +3188,7 @@ export function createShipMicroMotionTracker() {
       }
       if (seated) {
         // The slam lays it flat while it travels to its place. Let go, it rolls on from there.
-        if (rec.seatedAt === null && !startLanding(rec, mesh, simTime)) {
+        if (rec.seatedAt === null && !startLanding(rec, mesh.rotation.y, simTime)) {
           rec.drawnTurn = readDrawnTurn(rec.drawnTurn, hull);
           rec.seatedAt = simTime;
         }
@@ -3203,19 +3206,26 @@ export function createShipMicroMotionTracker() {
     const landed = seated && !free;
     if (!landed && dt <= 0) return false;
     motion.positionValid = motion.yawValid = motion.scaleValid = false;
+    // The renderer leaves the root of a wreck that lies still alone, with the turn drawn here still on it.
+    if (mesh.rotation?.y !== rec.turnedYaw) rec.poseYaw = mesh.rotation?.y ?? 0;
     motion.rx = mesh.rotation?.x ?? 0;
-    motion.ry = mesh.rotation?.y ?? 0;
+    motion.ry = rec.poseYaw;
     motion.rz = mesh.rotation?.z ?? 0;
     if (landed) {
       seatWholeWreck(entity, mesh, rec, motion, simTime);
       return false;
     }
     const active = advanceSpiral(entity, mesh, simTime, dt, a11y, rec, motion);
+    turnRoot(rec, mesh, motion);
+    noteLoosePicture(rec, mesh, null, simTime);
+    return active;
+  }
+
+  function turnRoot(rec, mesh, motion) {
     if (motion.yawValid || motion.scaleValid || motion.rx !== mesh.rotation?.x || motion.rz !== mesh.rotation?.z) {
       applyLocalMotionPose(mesh, motion);
     }
-    noteLoosePicture(rec, mesh, null, simTime);
-    return active;
+    rec.turnedYaw = motion.yawValid ? mesh.rotation?.y : NaN;
   }
 
   function noteLoosePicture(rec, mesh, hull, simTime) {
@@ -3225,10 +3235,10 @@ export function createShipMicroMotionTracker() {
   }
 
   /** It has just joined the haul: take the turn it was last seen with. False when nobody has just seen it. */
-  function startLanding(rec, mesh, simTime) {
+  function startLanding(rec, yaw, simTime) {
     const since = simTime - rec.drawnAt;
     if (!(since >= 0 && since <= DT_MAX_S)) return false;
-    turnFromYaw(rec.drawnTurn, mesh.rotation.y);
+    turnFromYaw(rec.drawnTurn, yaw);
     rec.seatedAt = simTime;
     return true;
   }
@@ -3245,15 +3255,13 @@ export function createShipMicroMotionTracker() {
       if (wreckMeshPresenting(mesh)) noteWreckPresented(rec, mesh);
     } else if (rec.materializeT0 >= 0) setWreckScale(rec, motion, 1);
     rec.materializeT0 = -1;
-    if (rec.seatedAt === null && !startLanding(rec, mesh, simTime)) rec.seatedAt = -Infinity;
-    const yaw = motion.ry, left = landingLeft(rec, simTime);
-    writeTurnLeft(motion, rec.drawnTurn, left, yaw);
-    motion.yawValid = left > 0;
-    rec.spiralY = motion.ry - yaw;
+    if (rec.seatedAt === null && !startLanding(rec, rec.poseYaw, simTime)) rec.seatedAt = -Infinity;
+    const left = landingLeft(rec, simTime);
+    writeTurnLeft(motion, rec.drawnTurn, left, rec.poseYaw);
+    motion.yawValid = motion.ry !== mesh.rotation.y;
+    rec.spiralY = motion.ry - rec.poseYaw;
     rec.spiralState = left > 0 ? 2 : 0;
-    if (motion.yawValid || motion.scaleValid || motion.rx !== mesh.rotation?.x || motion.rz !== mesh.rotation?.z) {
-      applyLocalMotionPose(mesh, motion);
-    }
+    turnRoot(rec, mesh, motion);
   }
 
   function keepSpiralYaw(rec, mesh, motion, boundHulk) {
