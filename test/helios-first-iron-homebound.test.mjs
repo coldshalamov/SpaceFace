@@ -71,6 +71,7 @@ async function mountHails(f,{radial=false}={}){
  const doc=fakeDom(),listeners=new Map(),old=globalThis.document;
  const make=tag=>{
   const e=doc._make(tag),keys=new Map();
+  e.tagName=String(tag).toUpperCase(); // real DOM tagNames are uppercase; game code compares 'BUTTON'
   e.querySelector=selector=>{const key=/^\[data-k="([^"]+)"\]$/.exec(selector)?.[1];if(!key)return null;if(!keys.has(key)){const child=make('div');e.appendChild(child);keys.set(key,child);}return keys.get(key);};
   e.removeChild=child=>{const i=e.children.indexOf(child);if(i>=0)e.children.splice(i,1);child.parentNode=null;};
   e.remove=()=>e.parentNode?.removeChild(e);
@@ -149,7 +150,7 @@ test('partial reservations describe only free units, and replaying a sale cannot
   }finally{f.close();}
 });
 
-test('mounted pointer, keyboard and radial gamepad mark the real buyer once with autopilot off', async () => {
+test('mounted pointer, keyboard and radial focus mark the real buyer once with autopilot off', async () => {
   for(const mode of ['pointer','Digit8','radial']){
     const f=fixture();let m,prompt;try{
       complete(f);addCargo(f.state,IRON,2);m=await mountHails(f,{radial:mode==='radial'});
@@ -157,9 +158,13 @@ test('mounted pointer, keyboard and radial gamepad mark the real buyer once with
       if(mode==='radial'){
         const {createContactHailPrompt}=await import('../src/ui/contactHailPrompt.js');
         prompt=createContactHailPrompt({state:f.state,bus:f.bus});
-        m.doc.key('Alt','AltLeft'); m.gamepad.axes.leftY=1;m.ui.tick();m.gamepad.axes.leftY=0;m.ui.tick();
-        m.gamepad.axes.leftY=1;m.ui.tick();m.gamepad.axes.leftY=0;m.ui.tick();
-        assert.equal(m.doc.activeElement.dataset.choice,'route');m.gamepad.actions.accept.pressed=true;m.ui.tick();
+        // The fan no longer polls the pad: the shared input owner moves focus in its
+        // padDialog and clicks the focused wedge on accept. Drive that focus graph
+        // through the fan's keyboard path (ArrowDown moves, Enter clicks).
+        m.doc.key('Alt','AltLeft');
+        m.doc.key('ArrowDown');
+        m.doc.key('ArrowDown');
+        assert.equal(m.doc.activeElement.dataset.choice,'route');m.doc.key('Enter');
       }else{
         f.bus.emit('contactHail:availability',contactHailAvailability(f.state));m.ui.request();
         if(mode==='pointer'){
@@ -294,7 +299,8 @@ test('production cutter marks the actual world-owned Helios buyer through scanne
 test('native first cut, scoop, cutter directions and manual return end in one separate ordinary iron sale',
   { timeout: 120000 }, async () => {
   const {bootRealPath,writeRealPathInput}=await import('../scripts/lib/bench/realPath.mjs');
-  const h=await bootRealPath({seed:73319,systems:[missions,scanner,mining,cargo,economy,dockingCorridor,'flightV3','physics'],
+  // Production order: mining/cargo stamp pickup acceptance before missions reads it.
+  const h=await bootRealPath({seed:73319,systems:[scanner,mining,cargo,economy,missions,dockingCorridor,'flightV3','physics'],
     hulls:[{hullId:'ship_kestrel',isPlayer:true,pos:{x:0,z:0},rot:0}]});
   let mounted;
   try{
@@ -318,7 +324,15 @@ test('native first cut, scoop, cutter directions and manual return end in one se
     choose();const fix={...s.nav.waypoint.pos};
     for(let i=0;i<3600;i++){steer(fix);if(distance(h.player.pos,fix)<4&&Math.hypot(h.player.vel.x,h.player.vel.z)<2)break;}
     assert.ok(distance(h.player.pos,fix)<4);
-    for(let i=0;i<1200&&(!sellableCargoQuantity(s,IRON)||scene.mission.status==='active');i++){
+    // Cut, then scoop: the ticket counts only iron in the hold, so chase each titled
+    // chip with the same steering the return leg uses until the hold carries iron.
+    const nearestIronChip=()=>s.entityList
+      .filter(e=>e.alive&&e.type==='pickup'&&e.data?.kind==='ore'&&e.data?.commodityId===IRON)
+      .sort((a,b)=>distance(a.pos,h.player.pos)-distance(b.pos,h.player.pos))[0];
+    for(let i=0;i<3600&&(!sellableCargoQuantity(s,IRON)||scene.mission.status==='active');i++){
+      const chip=nearestIronChip();
+      if(chip){s.input.fireGroup=0;steer(chip.pos);continue;}
+      if(rock.alive===false||rock.data.oreHP<=0)break;
       writeRealPathInput(s,{brake:true});s.input.fireGroup=2;s.input.aimAngle=Math.atan2(rock.pos.z-h.player.pos.z,rock.pos.x-h.player.pos.x);h.step(1);
     }
     s.input.fireGroup=0;

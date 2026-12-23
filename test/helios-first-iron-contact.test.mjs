@@ -179,6 +179,7 @@ async function mountHails(f,{radial=false}={}){
  const doc=fakeDom(),listeners=new Map(),old=globalThis.document;
  const make=tag=>{
   const e=doc._make(tag),keys=new Map();
+  e.tagName=String(tag).toUpperCase(); // real DOM tagNames are uppercase; game code compares 'BUTTON'
   e.querySelector=selector=>{const key=/^\[data-k="([^"]+)"\]$/.exec(selector)?.[1]||(/^\.([\w-]+)$/.exec(selector)?'.'+/^\.([\w-]+)$/.exec(selector)[1]:null);if(!key)return null;if(!keys.has(key)){const child=make('div');e.appendChild(child);keys.set(key,child);}return keys.get(key);};
   e.removeChild=child=>{const i=e.children.indexOf(child);if(i>=0)e.children.splice(i,1);child.parentNode=null;};
   e.remove=()=>e.parentNode?.removeChild(e);
@@ -275,7 +276,7 @@ test('new course, Close, target replacement, expired offer and load prevent late
   }
 });
 
-test('radial gamepad can choose the existing ROUTE action and the common prompt plots its reply', async () => {
+test('radial focus can choose the existing ROUTE action and the common prompt plots its reply', async () => {
   const f = fixture(); let mounted, prompt; try {
     mounted = await mountHails(f, { radial: true });
     const { createContactHailPrompt } = await import('../src/ui/contactHailPrompt.js');
@@ -285,17 +286,22 @@ test('radial gamepad can choose the existing ROUTE action and the common prompt 
     const wedges = fan.querySelector('[data-k="wedgehost"]').children.filter(e => e.dataset.choice);
     // Exact published parent retains IDENTIFY, so move through its three real choices.
     assert.deepEqual(wedges.map(e => e.dataset.choice), ['status', 'identify', 'route']);
-    mounted.gamepad.axes.leftY = 1; mounted.ui.tick(); mounted.gamepad.axes.leftY = 0; mounted.ui.tick();
-    mounted.gamepad.axes.leftY = 1; mounted.ui.tick(); mounted.gamepad.axes.leftY = 0; mounted.ui.tick();
+    // The fan no longer polls the pad itself: the shared input owner moves focus inside
+    // its padDialog and clicks the focused wedge on accept. Drive that same focus graph
+    // through the fan's keyboard path (ArrowDown moves, Enter clicks the focused wedge).
+    mounted.doc.key('ArrowDown');
+    mounted.doc.key('ArrowDown');
     assert.equal(mounted.doc.activeElement.dataset.choice, 'route');
-    mounted.gamepad.actions.accept.pressed = true; mounted.ui.tick(); assert.equal(courses.length, 1);
+    mounted.doc.key('Enter'); assert.equal(courses.length, 1);
   } finally { prompt?.destroy(); mounted?.close(); f.close(); }
 });
 
 test('native Hitch follows the chosen working fix, brakes and cuts first-ticket iron with the ordinary beam',
   { timeout: 120000 }, async () => {
     const { bootRealPath, writeRealPathInput } = await import('../scripts/lib/bench/realPath.mjs');
-    const h = await bootRealPath({ seed: 73319, systems: [missions, scanner, mining, economy, 'flightV3', 'physics'],
+    // Production order matters here: mining/cargo stamp the pickup acceptance before
+    // missions reads it (workerSystemFactoryTable registers missions last of the three).
+    const h = await bootRealPath({ seed: 73319, systems: [scanner, mining, cargo, economy, missions, 'flightV3', 'physics'],
       hulls: [{ hullId: 'ship_kestrel', isPlayer: true, pos: { x: 0, z: 0 }, rot: 0 }] });
     let mounted;
     try {
@@ -320,7 +326,23 @@ test('native Hitch follows the chosen working fix, brakes and cuts first-ticket 
       }
       assert.ok(distance(h.player.pos, fix) < 4, JSON.stringify({ pos: h.player.pos, fix }));
       assert.ok(distance(before, h.player.pos) > 250); assert.equal(hits.length, 0);
-      for (let i = 0; i < 600 && scene.mission.status === 'active'; i++) {
+      // Cut, then scoop: the starter laser feeds loose chips, and the ticket counts only
+      // iron that reaches the hold. Chase each titled chip home with the same steering.
+      const steerTo = (pos) => {
+        const p = h.player, dx = pos.x - p.pos.x, dz = pos.z - p.pos.z;
+        const scale = Math.min(.5, 30 / Math.max(1, Math.hypot(dx, dz)));
+        const ax = (dx * scale - p.vel.x) * .12, az = (dz * scale - p.vel.z) * .12;
+        const co = Math.cos(p.rot), sn = Math.sin(p.rot);
+        writeRealPathInput(s, { moveZ: ax * co + az * sn, moveX: -ax * sn + az * co });
+        h.step(1);
+      };
+      const nearestIronChip = () => s.entityList
+        .filter(e => e.alive && e.type === 'pickup' && e.data?.kind === 'ore' && e.data?.commodityId === 'cmdty_ore_iron' && e.data?.cutTicket === scene.mission.id)
+        .sort((a, b) => distance(a.pos, h.player.pos) - distance(b.pos, h.player.pos))[0];
+      for (let i = 0; i < 3600 && scene.mission.status === 'active'; i++) {
+        const chip = nearestIronChip();
+        if (chip) { s.input.fireGroup = 0; steerTo(chip.pos); continue; }
+        if (scene.rock.alive === false || scene.rock.data.oreHP <= 0) break;
         writeRealPathInput(s, { brake: true });
         s.input.fireGroup = 2; s.input.aimAngle = Math.atan2(scene.rock.pos.z - h.player.pos.z, scene.rock.pos.x - h.player.pos.x);
         h.step(1);
@@ -402,7 +424,7 @@ test('published fallback cutter offers its actual shared face without stopping i
 test('the existing first ticket and tracked inner claim explain the optional ordinary Hail route', () => {
   const f=fixture();try{
     assert.match(f.mission.brief,/Kessler.*hail the seam cutter \(hold Alt, or tap HAIL\).*Mark first iron/, 'the ticket names both hail routes (holding Alt opens the hail wheel; tapping the HUD HAIL chip is the pointer route) and the wheel option Mark first iron');
-    assert.match(f.mission.brief,/any Helios iron you cut counts.*keeps working if you pass by/);
+    assert.match(f.mission.brief,/Only your own Helios iron counts when it reaches your hold\. Scoop loose chips and switch rocks if a face runs dry/, 'the ticket counts held iron, not cut credit');
   }finally{f.close();}
 });
 
