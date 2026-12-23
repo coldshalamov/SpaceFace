@@ -4682,17 +4682,19 @@ function packagedPartUrl(relativeFile) {
   return `${RELEASE_PART_ROOT}${String(relativeFile || '').replace(/^[\\/]+/, '')}`;
 }
 
-// A half of a broken ship is drawn at the size it had on the ship. A ship with no halves of its own
-// leaves its heavy piece drawn as the whole ship, at the length it flew at (a composed hull is 1.72
-// radii long), whatever smaller body the solver gave the piece.
+// A dead ship is drawn at the length it flew at (a composed hull is 1.72 radii long), so it never
+// swells as it dies. That holds for one killed whole, for a half at the size it had on the ship, and for
+// the heavy piece of a ship with no halves of its own, whatever smaller body the solver gave the piece.
 const FLOWN_HALF_LENGTH = 0.86;
 function wreckFitRadius(entity) {
   const data = entity && entity.data;
   const flown = Number(data && data.fractureVictimRadius);
   const half = flown > 0 && builtHalfForEntity(entity);
   if (half) return flown * FLOWN_HALF_LENGTH * half.share;
-  return data && data.fracturePiece === 'remainder' && flown > 0 && hulkPackagedFileForEntity(entity)
-    ? flown * FLOWN_HALF_LENGTH : entity && entity.radius;
+  const radius = entity && entity.radius;
+  const whole = !data ? 0 : data.fracturePiece === 'remainder' ? flown
+    : data.killedAt != null && !data.fracturePiece ? radius : 0;
+  return whole > 0 && hulkPackagedFileForEntity(entity) ? whole * FLOWN_HALF_LENGTH : radius;
 }
 
 // A kill wreck is the ship you killed, not generic debris (CV-SO): the marker carries the
