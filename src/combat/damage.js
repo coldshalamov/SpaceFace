@@ -1,4 +1,5 @@
 import { isCeresWorkfleetHardware } from '../data/ceresWorkfleetIdentity.js';
+import { haulTakesNoDamage } from '../data/haul.js';
 import { heldBodyGripFactor } from './heldBodyGrip.js';
 import { selectHitSubsystem } from './geometry.js';
 import { ensureCombatant, markCombatEnvironment, syncCombatantBounds } from './runtime.js';
@@ -365,7 +366,8 @@ export function createDamageRouter(context, statusService, options = {}) {
     // Totaled once after incomingScale; the grip grace below reuses it.
     let rawTotal = sumChannels(packet.channels);
     // THROW-01 grip grace: the body on the player's Line is the player's weapon (heldBodyGrip.js).
-    if (target && !packet.flags.structuralHull) {
+    // Wreck damage is sent as structural, and a wreck in a haul takes none of any kind.
+    if (target && (!packet.flags.structuralHull || haulTakesNoDamage(target))) {
       const gripFactor = heldBodyGripFactor(state, target, origin, rawTotal);
       if (gripFactor < 1) {
         for (const channel of catalog.damageModel.channelOrder) packet.channels[channel] = (packet.channels[channel] || 0) * gripFactor;

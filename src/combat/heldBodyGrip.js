@@ -4,6 +4,8 @@
 // hit); for the first GRIP_GRACE_TICKS after a latch nothing at all can drop it below 1 hull. Direct
 // aimed gunfire is otherwise unchanged. Pure and deterministic: ticks and entity fields only.
 
+import { haulTakesNoDamage } from '../data/haul.js';
+
 export const GRIP_GRACE_TICKS = 72;                 // 1.2 s at 60 Hz
 export const GRIP_INCIDENTAL_SCALE = 0.15;
 export const GRIP_INCIDENTAL_MAX_SHARE = 0.2;
@@ -18,6 +20,7 @@ export function isHeldBody(state, target) {
 
 /** Multiplier (0..1) for a damage packet of `rawTotal` aimed at `target`. 1 = untouched. */
 export function heldBodyGripFactor(state, target, origin, rawTotal) {
+  if (target && haulTakesNoDamage(target)) return 0;
   if (!(rawTotal > 0) || !isHeldBody(state, target)) return 1;
   const left = Math.max(0, (Number(target.hull) || 0) + (Number(target.shield) || 0));
   let allowed = rawTotal;

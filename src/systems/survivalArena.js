@@ -2139,8 +2139,9 @@ export const survivalArena = {
         }
         const ramReachSq = ram ? (toy.radius + toy.anvilRadius) ** 2 : 0;
         for (const entity of candidates) {
-          if (ram && (!entity?.pos || entity.alive === false || entity.type === 'projectile'
-              || entity.type === 'fx' || entity.type === 'pickup'
+          // A ship aboard a haul has no body: asking for its spec would give it one.
+          if (ram && (!entity?.pos || entity.alive === false || entity.physicsBody === false
+              || entity.type === 'projectile' || entity.type === 'fx' || entity.type === 'pickup'
               || (entity.pos.x - toy.pos.x) ** 2 + (entity.pos.z - toy.pos.z) ** 2 > ramReachSq)) continue;
           const body = toyBodyOf(entity);
           if (nativePull) {
@@ -2511,6 +2512,18 @@ export const survivalArena = {
    */
   _crushBody(entity, toy, crush, state) {
     if (!entity || entity.alive === false) return false;
+    // A haul is knocked, never crushed (src/systems/haul.js), and the stroke that takes its last ship
+    // spares the bare core for as long as it presses on it.
+    if (crush?.swallow !== true
+      && (entity._haul === 'core' || (toy.sparedId === entity.id && toy.sparedAt === state.tick - 1))) {
+      toy.sparedId = entity.id;
+      toy.sparedAt = state.tick;
+      if (entity._haul === 'core') {
+        const { x, z } = toy.anvil || toy.pos;
+        this._emit('haul:machine', { coreId: entity.id, coreGeneration: entity.occupantGeneration ?? null, x, z });
+      }
+      return false;
+    }
     if (entity.type === 'wreck' && toy.ram && crush?.crushed && this.ctx) {
       return pressWreck(this.ctx, entity, toy, crush.speed);
     }

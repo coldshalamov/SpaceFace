@@ -5,23 +5,30 @@
 // aboard keeps its entity and its picture and has no body of its own: this system writes its pose
 // from the core's after every step.
 //
-// Two ways in, one function (`_stick`): a ship the haul broke, and a loose wreck it touches. One way
-// out: the end of the Rope puts every wreck down where it is.
+// Two ways in, one function (`_stick`): a ship the haul broke, and a loose wreck it touches. Two ways
+// out: the end of the Rope puts every wreck down where it is, and meeting a wall, a machine, a boss or
+// a ship too big to break knocks the outermost off (`_shed`). From round HAUL.lostFromRound a wall or
+// a machine takes those for good.
 //
 // This is the only writer of `state.haul`, which is never saved, hashed or sent to the page, and of
 // the body, collider and clock of everything aboard. Bodies change in `update`, after the solver.
 // The one exception is a ship broken this step: its wreck gives up its body inside `wreck:settled`,
 // or the haul would smash it on the next step.
+import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
 import {
-  canBeHauled, haulMaySeat, haulVelocityAsked, noteHaulLeft, readHaulStamp, stampHaulWreck,
+  canBeHauled, clearHaulStamp, haulMaySeat, haulObstacle, haulVelocityAsked, noteHaulLeft, readHaul, readHaulStamp,
+  stampHaulWreck,
 } from '../combat/haulState.js';
+import { getCombatKernel } from '../combat/kernel.js';
 import { refreshEntityPhysicsIndex } from '../core/coreSystem.js';
 import { consumePhysicsCommand, ensurePhysicsBodySpec, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { isSwarmRun } from '../core/runState.js';
 import { COLLISION_PROXY_SCHEMA_VERSION } from '../data/collisionProxyManifests.js';
-import { HAUL, haulCap, haulFeltMass, haulSeat, haulTouches, haulWordAt } from '../data/haul.js';
+import { HAUL, haulCap, haulFeltMass, haulSeat, haulStrength, haulTouches, haulWordAt } from '../data/haul.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
+import { stampPlayerThrow } from './collisionConsequences.js';
+import { closingSpeedFromImpact } from './hullFracture.js';
 
 const PUBLISHED = Object.freeze({ physicsPublication: true });
 // The core's record is re-made on the step after it is let go. It starts at the ships' height, not
@@ -90,13 +97,16 @@ export const haul = {
 
   init(ctx) {
     this.destroy();
+    this.ctx = ctx;
     this.state = ctx.state;
     this.bus = ctx.bus;
     this._clear();
     const on = (name, fn) => { this._unsubs.push(this.bus.on(name, fn)); };
     on('wreck:settled', p => this._onSettled(p));
     on('tether:rebound', p => this._onRebound(p));
-    for (const name of ['run:ended', 'sector:enter']) on(name, () => this._letGo());
+    on('physics:impact', p => this._onImpact(p));
+    on('haul:machine', p => this._onMachine(p));
+    for (const name of ['run:ended', 'sector:enter']) on(name, () => { this._letGo(); this._lost.length = 0; });
     for (const name of ['run:started', 'game:new']) on(name, () => this.newGame());
   },
 
@@ -116,6 +126,10 @@ export const haul = {
     // Stamped wrecks lying about: the short list a touch looks through.
     this._loose = [];
     this._freed = [];
+    // Ships a wall or a machine took, breaking up a moment later.
+    this._lost = [];
+    this._knock = null;
+    this._knockedAt = this._pressedAt = -Infinity;
     this._rebound = null;
     this._proxies = this._proxies || 0;
     this._built = null;
@@ -169,8 +183,45 @@ export const haul = {
     };
   },
 
+  /** The haul, when `id` and `generation` name the body that carries it and something is aboard. */
+  _loadedCore(id, generation) {
+    const now = this.state.haul;
+    return now.coreId === id && now.coreGen === generation && now.ships.length > 0
+      ? living(this.state, id, generation) : null;
+  },
+
+  /** What the haul has just met, told while the solver's step is still going out: only remember it. */
+  _onImpact(p) {
+    const state = this.state;
+    const { coreId, coreGen } = state.haul;
+    if (coreId == null || (p.aId !== coreId && p.bId !== coreId)) return;
+    if (!(closingSpeedFromImpact(p) >= HAUL.knockSpeed)) return;
+    const core = this._loadedCore(coreId, coreGen);
+    const held = core && readHaul(state, core);
+    if (!held) return;
+    const cause = haulObstacle(state, state.entities.get(p.aId === coreId ? p.bId : p.aId), haulStrength(held));
+    if (cause) this._remember(cause, p.pos.x, p.pos.z);
+  },
+
+  /** A machine's stroke is on the haul. It presses for up to a second, and all of it is one knock. */
+  _onMachine(p) {
+    const { tick } = this.state;
+    if (!this._loadedCore(p.coreId, p.coreGeneration)) return;
+    if (this._pressedAt === tick - 1) this._knockedAt = this._pressedAt = tick;
+    else if (this._remember('machine', p.x, p.z)) this._pressedAt = tick;
+  },
+
+  _remember(cause, x, z) {
+    const { tick } = this.state;
+    if (tick - this._knockedAt < HAUL.knockWaitTicks) return false;
+    this._knockedAt = tick;
+    this._knock = { cause, x, z };
+    return true;
+  },
+
   update(dt, state) {
     this._settleFreed(state);
+    this._breakLost(state);
     if (!isSwarmRun(state.run)) {
       if (state.haul.coreId != null || this._waiting.length) this._letGo();
       return;
@@ -181,6 +232,7 @@ export const haul = {
     const line = state.player && state.player.tether;
     if (state.haul.coreId != null && !(line && line.active && line.targetId === state.haul.coreId)) this._letGo();
     this._writePoses(state);
+    if (this._knock) this._shed(state);
     if (this._touch(dt, state)) this._writePoses(state);
   },
 
@@ -253,13 +305,13 @@ export const haul = {
   },
 
   /** Give the core back the body it had before anything stuck to it. */
-  _freeCore(state, core) {
+  _freeCore(state, core, knocked = false) {
     const now = state.haul;
     this._keepAskedSpeed(state, core, now.coreBody.mass);
     core.physicsBody = ownBody(core, now.coreBody, 1);
     core.mass = now.coreMass;
     startClock(state, core, now.coreDespawnLeft);
-    this._offHaul(state, core);
+    this._offHaul(state, core, knocked);
     core._haulFreed = true;
     this._freed.push({ core, until: state.tick + FREED_TICKS });
     publish(state, core);
@@ -477,6 +529,8 @@ export const haul = {
       this._loose.push(wreck);
     }
     this._waiting.length = 0;
+    // F in the step of the knock: the pilot let go, so nothing was knocked off.
+    this._knock = null;
     if (now.coreId == null) return;
     const core = living(state, now.coreId, now.coreGen);
     if (core) this._writePoses(state, core);
@@ -489,26 +543,92 @@ export const haul = {
     }
     now.ships = [];
     if (core) this._freeCore(state, core);
-    now.coreId = now.coreGen = now.coreBody = now.coreDespawnLeft = null;
-    now.coreMass = 0;
-    this._built = null;
+    this._forgetCore(state);
     this.bus.emit('haul:dropped', { count });
   },
 
-  _letShipGo(state, wreck, ship) {
+  _forgetCore(state) {
+    const now = state.haul;
+    now.coreId = now.coreGen = now.coreBody = now.coreDespawnLeft = null;
+    now.coreMass = 0;
+    this._built = null;
+  },
+
+  /** A knock takes the ships hanging furthest out. The core stays on the Rope with what is left. */
+  _shed(state) {
+    const { cause, x, z } = this._knock;
+    this._knock = null;
+    const now = state.haul;
+    const core = living(state, now.coreId, now.coreGen);
+    if (!core) return;
+    const lost = (cause === 'wall' || cause === 'machine') && state.run.wave >= HAUL.lostFromRound;
+    let count = 0;
+    while (count < HAUL.knockCount && now.ships.length > 0) {
+      let far = 0, reach = 0;
+      for (let i = 0; i < now.ships.length; i++) {
+        const out = Math.hypot(now.ships[i].x, now.ships[i].z);
+        // Of two as far out as each other, the one that came aboard last.
+        if (out >= reach - 1e-6) { far = i; reach = Math.max(reach, out); }
+      }
+      const [ship] = now.ships.splice(far, 1);
+      const wreck = living(state, ship.id, ship.gen);
+      if (!wreck) continue;
+      this._letShipGo(state, wreck, ship, true);
+      stampPlayerThrow(state, wreck);
+      if (lost) {
+        clearHaulStamp(wreck);
+        this._lost.push({ id: wreck.id, gen: ship.gen, x: wreck.pos.x, z: wreck.pos.z, radius: wreck.radius, due: state.tick + HAUL.lostTicks });
+      }
+      count++;
+    }
+    let lumpRadius = core.radius;
+    if (now.ships.length > 0) {
+      this._rebuildCore(state, core);
+      lumpRadius = this._built.reach;
+    } else {
+      this._freeCore(state, core, true);
+      this._forgetCore(state);
+    }
+    this.bus.emit('haul:shed', { count, cause, x, z, lumpRadius });
+  },
+
+  /** What a wall or a machine took breaks up. It pays nobody: nothing names the pilot as its cause. */
+  _breakLost(state) {
+    for (let i = this._lost.length - 1; i >= 0; i--) {
+      const row = this._lost[i];
+      const wreck = living(state, row.id, row.gen);
+      if (wreck) {
+        row.x = wreck.pos.x;
+        row.z = wreck.pos.z;
+        if (state.tick < row.due) continue;
+      }
+      this._lost.splice(i, 1);
+      if (wreck) {
+        const packet = scalarHitToDamagePacket({
+          damage: Math.max(0, wreck.hull || 0) + Math.max(0, wreck.shield || 0) + Math.max(0, wreck.armorHp || 0) + 1,
+          damageType: 'kinetic', pos: { x: row.x, z: row.z }, shieldBypass: 1, subsystemShare: 0, source: { kind: 'haul_lost' },
+        });
+        packet.flags = { allowAnyTarget: true, ignoreFriendlyFire: true, structuralHull: true };
+        getCombatKernel(this.ctx).routeDamage({ attackerId: null, targetId: wreck.id, packet, origin: { kind: 'haul_lost', id: 'haul_lost' } });
+      }
+      this.bus.emit('haul:lost', { x: row.x, z: row.z, radius: row.radius });
+    }
+  },
+
+  _letShipGo(state, wreck, ship, knocked = false) {
     consumePhysicsCommand(wreck);
     wreck.physicsBody = ownBody(wreck, ship.body, ship.ownMass > 0 ? wreck.mass / ship.ownMass : 1);
     wreck.collides = ship.collides;
     startClock(state, wreck, ship.despawnLeft);
-    this._offHaul(state, wreck);
+    this._offHaul(state, wreck, knocked);
     publish(state, wreck);
   },
 
   /** Out of the haul, carrier or carried. A dead ship's wreck may stick again when its wait is over. */
-  _offHaul(state, body) {
+  _offHaul(state, body, knocked) {
     body._haul = null;
+    noteHaulLeft(state, body, knocked);
     if (!readHaulStamp(body)) return;
-    noteHaulLeft(state, body);
     // A core let go on the step it began has not left the list yet.
     if (!this._loose.includes(body)) this._loose.push(body);
   },

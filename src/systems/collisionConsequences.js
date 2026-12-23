@@ -54,7 +54,7 @@ import {
   isPloughing, trackPloughReleases, ploughKill, spendPloughCarry, PLOUGH_MIN_SPEED,
 } from '../combat/ploughFlight.js';
 import {
-  askHaulVelocity, haulVelocityBefore, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
+  askHaulVelocity, haulNoHurt, haulVelocityBefore, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
 } from '../combat/haulState.js';
 import { HAUL, haulBreaks, haulStrength } from '../data/haul.js';
 import { armBlade, bladeContact, rememberBladeVelocity } from '../combat/ramBlade.js';
@@ -527,6 +527,7 @@ export const collisionConsequences = {
   },
 
   _resolveContact(a, b, payload, exchangedMomentum, tick, causalProvenance, suppressCraftDamage, lineHullId = null) {
+    if (haulNoHurt(this.state, a, b)) return;
     // Who is loose is read ONCE, before either side resolves: resolving one side tumbles it, and
     // reading the flag afterwards would let the striker take its own projectile knock whenever it
     // happened to be resolved second (id order), which is neither symmetric nor intended.

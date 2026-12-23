@@ -46,7 +46,7 @@ One world unit is shown to players as one metre.
 
 **Check.** Nobody dies to their own corner.
 
-**Now.** Partly — contact rules and the wall bank are live (SIM-WALL-BANK, 086fe2e33c). Shedding wrecks waits for SIM-HAUL-KNOCKS.
+**Now.** Built — contact rules, the wall bank (SIM-WALL-BANK, 086fe2e33c) and shedding wrecks (SIM-HAUL-KNOCKS).
 
 **Picture.** No
 

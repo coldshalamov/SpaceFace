@@ -12,8 +12,11 @@ import { isClaimed } from '../matter/aggregateEligibility.js';
 import { forEachPloughing, isPloughing } from './ploughFlight.js';
 
 const MEMORY = new WeakMap();
-// The wrecks that may stick: what the ship weighed, when its wreck stood, when it last left a haul.
+// The wrecks that may stick: what the ship weighed and when its wreck stood.
 const STAMPS = new WeakMap();
+// When a body last came off a haul, and whether something knocked it off. Apart from the stamps: a
+// crate that carried a haul never had one, and a ship lost to a wall no longer does.
+const LEFT = new WeakMap();
 const FROM = { x: 0, z: 0 };
 
 function memoryOf(state) {
@@ -159,7 +162,12 @@ export function readHaul(state, body) {
 
 /** Mark a dead ship's wreck as one that may stick to a haul. A wreck with no mark never does. */
 export function stampHaulWreck(state, wreck, { mass, victimId }) {
-  STAMPS.set(wreck, { life: generationOf(wreck), mass, victimId, tick: state.tick, leftTick: null });
+  STAMPS.set(wreck, { life: generationOf(wreck), mass, victimId, tick: state.tick });
+}
+
+/** This wreck never sticks again: a wall or a machine has taken it. */
+export function clearHaulStamp(wreck) {
+  STAMPS.delete(wreck);
 }
 
 /** The mark on this life of the wreck, or null. */
@@ -168,10 +176,43 @@ export function readHaulStamp(wreck) {
   return stamp && stamp.life === generationOf(wreck) ? stamp : null;
 }
 
-/** The wreck has just come off a haul: it stays off for HAUL.returnWaitTicks. */
-export function noteHaulLeft(state, wreck) {
-  const stamp = readHaulStamp(wreck);
-  if (stamp) stamp.leftTick = state.tick;
+/** The body has just come off a haul, carrier or carried. It stays off for HAUL.returnWaitTicks. */
+export function noteHaulLeft(state, body, knocked = false) {
+  LEFT.set(body, { life: generationOf(body), tick: state.tick, knocked });
+}
+
+/** The note that this life of the body came off a haul within the last `ticks`, or null. */
+function leftWithin(state, body, ticks) {
+  const left = LEFT.get(body);
+  return left && left.life === generationOf(body) && state.tick - left.tick < ticks ? left : null;
+}
+
+/**
+ * What stops a haul that can break ships up to `strength`: 'wall' for a hall plate, a shutter or
+ * anything else that is fixed, 'boss', 'ship' for a living one too big to break, or null. A loose
+ * rock, a crate and a wreck stop nothing.
+ */
+export function haulObstacle(state, body, strength) {
+  if (!body || body._haul) return null;
+  if (body.data?.boss != null) return 'boss';
+  if (body.type === 'station' || !isDynamicPhysicsBodyEntity(body)) return 'wall';
+  return (body.type === 'ship' || body.type === 'drone') && body.alive !== false && body.id !== state.playerId
+    && body.mass > strength ? 'ship' : null;
+}
+
+/**
+ * True when this contact is a haul against its own ships, or two of them parting: no harm either way.
+ * A dead ship has one point of hull and still carries the pilot's cause, so any of these would break it.
+ */
+export function haulNoHurt(state, a, b) {
+  if ((a._haul && readHaulStamp(b)) || (b._haul && readHaulStamp(a))) return true;
+  const leftA = leftWithin(state, a, HAUL.partTicks), leftB = leftWithin(state, b, HAUL.partTicks);
+  if (leftA && leftB) return true;
+  // What knocked it off is still in the way, and so is the haul it came off.
+  const knocked = leftA || leftB;
+  if (!knocked || !knocked.knocked) return false;
+  const other = leftA ? b : a;
+  return !!other._haul || haulObstacle(state, other, Infinity) === 'wall';
 }
 
 /**
@@ -182,7 +223,7 @@ export function noteHaulLeft(state, wreck) {
 export function haulMaySeat(state, wreck, minAge) {
   const stamp = wreck && wreck.alive !== false && wreck.type === 'wreck' && !wreck._haul ? readHaulStamp(wreck) : null;
   if (!stamp || state.tick - stamp.tick < minAge) return false;
-  if (stamp.leftTick !== null && state.tick - stamp.leftTick < HAUL.returnWaitTicks) return false;
+  if (leftWithin(state, wreck, HAUL.returnWaitTicks)) return false;
   if (!(wreck.mass >= HAUL.looseMinMass) || !wreck.physicsBody || !isDynamicPhysicsBodyEntity(wreck)) return false;
   const { flags, data } = wreck;
   return !isClaimed(wreck) && !(flags && (flags.persistent || flags.missionPinned))

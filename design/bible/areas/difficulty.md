@@ -8,7 +8,7 @@
 
 **Check.** Beat round 5 on all four. The warnings looked the same.
 
-**Now.** Partly — `src/data/swarmStakes.js`. The knock numbers come with SIM-HAUL-KNOCKS.
+**Now.** Partly — `src/data/swarmStakes.js`. A knock takes three on every stake (SIM-HAUL-KNOCKS) until SIM-STAKES-KNOW-THE-HAUL.
 
 **Picture.** No
 

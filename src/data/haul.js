@@ -44,6 +44,19 @@ export const HAUL = Object.freeze({
   // The solid circle of the core and of each wreck, as a share of its own radius.
   coreCollider: 0.9,
   shipCollider: 0.8,
+
+  // Meeting a wall, a machine, a boss or a ship too big for it knocks ships off the haul: how hard it
+  // has to hit, how many come off, and how long before the next knock counts.
+  knockSpeed: 90,
+  knockCount: 3,
+  knockWaitTicks: 30,
+  // For this long nothing that has just come off hurts what came off beside it, and what was knocked
+  // off cannot be broken by the haul or by the wall it still touches.
+  partTicks: 30,
+  // From this round what a wall or a machine knocks off breaks up, this long after it came off.
+  lostFromRound: 3,
+  lostTicks: 20,
+
   // What the room calls a haul the moment it reaches this many wrecks.
   words: Object.freeze([
     Object.freeze([3, 'LITTERING']), Object.freeze([5, 'LARCENY']),
@@ -60,6 +73,14 @@ export function haulStrength({ coreMass, livingMass = 0, released = false }) {
 /** True when a haul moving at `coreSpeed` breaks the ship it closes on. Pure. */
 export function haulBreaks({ closing, coreSpeed, targetMass, strength }) {
   return closing >= HAUL.breakSpeed && coreSpeed >= HAUL.breakSpeed && targetMass <= strength;
+}
+
+/**
+ * May nothing damage this body? A wreck has one point of hull, so a haul made of them stops shots,
+ * blasts and burns for good. A living ship on the Rope takes them as it always did. Pure.
+ */
+export function haulTakesNoDamage(body) {
+  return body._haul === 'aboard' || (body._haul === 'core' && body.type !== 'ship' && body.type !== 'drone');
 }
 
 /** How many wrecks this haul may carry. The only reader of HAUL.cap. */

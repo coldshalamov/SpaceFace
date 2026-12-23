@@ -152,7 +152,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** The player winces before the wall, not after.
 
-**Now.** Not built — row SIM-HAUL-KNOCKS open. The Dart and Lancer half waits for the owner's yes (row SIM-ENEMIES-CONTEST-THE-HAUL).
+**Now.** Partly — three come off on every stake, and a wall or a machine takes them for good from round 3 (SIM-HAUL-KNOCKS). The other counts come with SIM-STAKES-KNOW-THE-HAUL. The Dart and Lancer half waits for the owner's yes (row SIM-ENEMIES-CONTEST-THE-HAUL).
 
 **Picture.** No
 
@@ -200,7 +200,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Hide from a Lancer behind five aboard, then turn the gap toward it.
 
-**Now.** SIM-HAUL-HITS covers impact. SIM-HAUL-KNOCKS owns the loss of wrecks.
+**Now.** Partly — impact (SIM-HAUL-HITS), shots and all other damage (SIM-HAUL-KNOCKS). A beam stops on the core only and passes through what is stuck to it.
 
 **Picture.** No
 
