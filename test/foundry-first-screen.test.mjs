@@ -33,8 +33,11 @@ test('Helios and the Foundry change the hull finish and scene light together on 
   });
   owner._applySectorLook(sector);
   owner._updateSectorPaletteTransition(1.5);
-  const cloud = resolveBackgroundPaintedSky(sky);
-  assert.ok(cloud.parallax > resolveBackgroundSky(sky).parallax && cloud.saturation < 1);
+  // Helios flies under one painting (the sunward limb): no accent plate rides over it.
+  assert.equal(resolveBackgroundPaintedSky(sky), null);
+  const backdrop = resolveBackgroundSky(sky);
+  assert.equal(backdrop.plate, 'sky-helios-sunward-limb');
+  assert.ok(backdrop.parallax > 0);
   assert.ok(key.color.r > key.color.b && rim.color.b > rim.color.r);
   const edge = LOOK_SURFACE_UNIFORMS.sfLookRimStrength;
   const spaceEdge = edge.value, hallEdge = resolveLookMood('foundry').surface.rimStrength;
