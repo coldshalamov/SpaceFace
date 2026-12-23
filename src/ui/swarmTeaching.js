@@ -53,7 +53,7 @@
 //
 // Ownership: read-only presentation. It never writes state.run and never emits a gameplay intent.
 
-import { loadCrucibleMeta } from '../systems/survivalRecords.js';
+import { bindToolUses, loadCrucibleMeta } from '../systems/survivalRecords.js';
 import { ensureStyle } from './kit/style.js';
 import {
   swarmTeachingVerb,
@@ -92,6 +92,8 @@ import { CHANNEL_PRIORITY } from './voiceArbiter.js';
 import { onUiFrame } from './uiFrameClock.js';
 import { ropeReachWu } from './fightGlass.js';
 import { withinLatchReach } from '../combat/attachments.js';
+import { massSeedStakeReach } from '../systems/massSeed.js';
+import { playerFieldRadius } from '../core/fields/fieldReadModel.js';
 
 /**
  * The lane's box on screen, viewport px; width 0 while no card is on the glass. Written once each
@@ -218,12 +220,17 @@ const LESSON_POWER_SLOT = Object.freeze({
   pull: POWER_SLOT.pull, shove: POWER_SLOT.shove, pin: POWER_SLOT.pin, bomb: POWER_SLOT.bomb, rig: POWER_SLOT.rig,
 });
 
+/** Pressed once and spent. A Bomb and a Plow have a second press to come, so their words see the key go quiet. */
+const ONE_PRESS = new Set(['pull', 'shove', 'pin']);
+
 /** Wasps that fit inside one telekinesis box: the reference box (160 WU square) around any one of them. */
 const BOX_HALF_WU = Math.sqrt(TELEKINESIS_REFERENCE_AREA_WU2) / 2;
 /** A Pull footprint, for "bunch them": three hostiles this close together are one throw. */
 const PACK_RADIUS_WU = 130;
 /** Rocks close enough to the bow for the Plow to gather. */
 const PLOW_REACH_WU = 240;
+/** Three words are read in this many game seconds: a body must be in the tool's reach by then. */
+const LESSON_READ_S = 0.6;
 /** How long a lesson outlives the moment that raised it, so it does not flicker as bodies drift. */
 const LESSON_GRACE_S = 1.2;
 /** The situation is re-read four times a second; the words follow their subject every frame. */
@@ -235,6 +242,8 @@ const LOOSE_STAND_S = 2;
 const LOOSE_SETTLE_S = 1;
 /** The least room, px, the words leave round the middle of the pilot's ship. */
 const SHIP_CLEAR_PX = 16;
+/** The haul may swing past behind the words for this long before they move off it. Game seconds. */
+const BALL_PASS_S = 0.4;
 /** The haul's own word (LITTERING, LARCENY) has the space beside the ball this long, in game seconds. */
 const HAUL_WORD_S = 0.8;
 /** And this long where a haul let go has burst. */
@@ -266,6 +275,15 @@ function dist2(a, b) {
   const dx = a.pos.x - b.pos.x;
   const dz = a.pos.z - b.pos.z;
   return dx * dx + dz * dz;
+}
+
+/** Will this body, coming on as it is, be within `reach` of the ship by the time the words are read? */
+function inReachWhenRead(e, player, reach) {
+  const dx = e.pos.x - player.pos.x;
+  const dz = e.pos.z - player.pos.z;
+  const d = Math.hypot(dx, dz);
+  const closing = -(((e.vel?.x || 0) - (player.vel?.x || 0)) * dx + ((e.vel?.z || 0) - (player.vel?.z || 0)) * dz) / (d || 1);
+  return d - Math.max(0, closing) * LESSON_READ_S <= reach;
 }
 
 function nearest(list, from) {
@@ -322,6 +340,8 @@ export function swarmLessonSubject(state, lesson, coreId = null) {
   if (!player) return null;
   const kind = (id) => hostiles.filter((e) => enemyIdOf(e) === id);
   const one = (e) => (e ? [e.id] : []);
+  // Never ask for a press that cannot reach: it does nothing, and the tool is cooling when the moment comes.
+  const within = (id, reach) => one(nearest(kind(id).filter((e) => inReachWhenRead(e, player, reach)), player));
   switch (lesson.subject) {
     case 'waspPack':
       return bestGroup(kind('wasp_swarmer'), 3,
@@ -333,9 +353,9 @@ export function swarmLessonSubject(state, lesson, coreId = null) {
       const target = sel && sel.status === 'ready' && sel.targetId != null ? state.entities.get(sel.targetId) : null;
       return target && target.alive !== false && target.pos ? [target.id] : [];
     }
-    case 'dart': return one(nearest(kind('detonator_dart'), player));
+    case 'dart': return within('detonator_dart', playerFieldRadius('repulsor', player, state));
     case 'bruiser': return one(nearest(kind('bruiser_brawler'), player));
-    case 'lancer': return one(nearest(kind('lancer_sniper'), player));
+    case 'lancer': return within('lancer_sniper', massSeedStakeReach(player, state));
     case 'hooker': return one(nearest(kind('tether_control_raider'), player) || nearest(kind('bruiser_brawler'), player));
     case 'pack':
       return bestGroup(hostiles, 3, (a, b) => dist2(a, b) <= PACK_RADIUS_WU * PACK_RADIUS_WU);
@@ -383,6 +403,7 @@ const cards = new Map();
  * `liveTeachingVerb` (read by the announcer) sees it; a run boundary drops it.
  *   { wave, lesson, step: 'lines' | 'loose' | 'then', visible, subjectIds, lastSeenS, line,
  *     waitedS, waitedAt: the lead-in counted so far, and the game time it was last counted at,
+ *     onBallS: since when the haul has been under the place these words would stand, or null,
  *     due: it has the glass next, and no card may take it first,
  *     looseId, looseS, pickId, pickS: the loose body it stands by, the Rope's own aim, and since when }
  */
@@ -1071,6 +1092,16 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     return rl.reachWu > 0 ? reach + 30 : Math.max(30, reach + 10);
   }
 
+  /** The haul on the Rope, eight pixels round it, unless the words stand beside that very thing. Or null. */
+  function haulBox(rl) {
+    const hold = state?.lineProgression?.presentationHold;
+    if (!(hold?.lumpRadius > 0) || rl.subjectIds.includes(hold.targetId)) return null;
+    const ball = state.entities?.get?.(hold.targetId);
+    const at = ball?.pos && ball.alive !== false ? project(ball.pos.x, ball.pos.z) : null;
+    const half = at ? drawnReach(ball, at, hold.lumpRadius) + 8 : 0;
+    return at && { left: at.x - half, right: at.x + half, top: at.y - half, foot: at.y + half };
+  }
+
   /** What the words may not cover, each with eight pixels round it: a danger tell and the pilot's ship. */
   function keepClear() {
     const boxes = [];
@@ -1114,8 +1145,17 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     const free = (boxes) => spots.find((at) => at.x === inX(at.x) && at.y === inY(at.y)
       && !boxes.some((box) => covers(at, box)));
     // With no room for both, the ship gives way before the tell does.
-    const { side, x, y } = free(clear) || free(clear.filter((box) => box.danger))
+    let seat = free(clear) || free(clear.filter((box) => box.danger))
       || { ...spots[0], x: inX(spots[0].x) };
+    // A haul swinging past is gone in an instant. One that stays under the words moves them off it.
+    const ball = haulBox(rl);
+    if (!ball || !covers(seat, ball)) rl.onBallS = null;
+    else {
+      const nowS = Number(state?.simTime) || 0;
+      rl.onBallS ??= Number.isFinite(pinAt.x) ? nowS : -Infinity;
+      if (nowS - rl.onBallS >= BALL_PASS_S) seat = free([...clear, ball]) || seat;
+    }
+    const { side, x, y } = seat;
     if (Math.abs(x - pinAt.x) < 0.5 && Math.abs(y - pinAt.y) < 0.5 && side === pinAt.side) return;
     pinAt = { x, y, side };
     el.dataset.side = side;
@@ -1262,7 +1302,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   function lessonRecord(wave, lesson) {
     lessonBeat = LESSON_BEAT_S; // read the floor on the very next frame
     return { wave, lesson, step: 'lines', visible: false, subjectIds: [], lastSeenS: -Infinity, line: '',
-      waitedS: 0, waitedAt: null, readS: 0, readAt: 0, due: false, looseId: null, looseS: 0, pickId: null, pickS: 0 };
+      waitedS: 0, waitedAt: null, onBallS: null, readS: 0, readAt: 0, due: false, looseId: null, looseS: 0, pickId: null, pickS: 0 };
   }
 
   /**
@@ -1328,6 +1368,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
         ids = looseSubject(rl);
         step = 'loose';
       }
+    } else if (ONE_PRESS.has(rl.lesson.action)) {
+      return false; // the key does nothing now: not even the grace
     }
     if (ids.length && subjectPoint(ids)) { rl.subjectIds = ids; rl.lastSeenS = nowS; }
     else if (step === 'loose') step = rl.step; // nothing on the glass: the old words see out their grace
@@ -1565,32 +1607,13 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
         retireMechanics([SWARM_TEACH_MECHANIC.telekinesis, SWARM_TEACH_MECHANIC.power('telekinesis')]);
       }
     }));
-    unsubs.push(bus.on('fields:deployed', (p) => {
-      if (!p || p.npc || p.planted || state?.playerId == null) return;
-      const deployment = state.fields?.deployed?.[p.fieldId];
-      const ownerMatches = p.sourceId === state.playerId
-        || state.entities?.get?.(p.sourceId)?.ownerId === state.playerId;
-      if (!ownerMatches) return;
-      if (p.kind === 'repulsor' && deployment?.powerVerb === 'shove') {
-        retireMechanics([SWARM_TEACH_MECHANIC.power('shove')]);
-        lessonDone('shove');
-      } else if (p.kind === 'well' && deployment?.powerVerb === 'pull') {
-        retireMechanics([SWARM_TEACH_MECHANIC.power('pull')]);
-        lessonDone('pull');
-      }
+    // The same receipts file the verb on the profile, so the line and the memory of it go together. The tool's own
+    // card is left alone: the press that ends the lesson is the one that raises it.
+    unsubs.push(bindToolUses(bus, state, (verb) => {
+      const lesson = roundLesson?.lesson;
+      if (lesson && lesson.verb === verb) lessonDone(lesson.done);
     }));
     const mine = (id) => id == null || state?.playerId == null || id === state.playerId;
-    unsubs.push(bus.on('massSeed:deployed', (p) => { if (mine(p?.ownerId)) lessonDone('pin'); }));
-    // A blast a card set off is not the pilot throwing a bomb.
-    const notABomb = new Set(['sympathetic', 'light_cookoff', 'detonator_dart',
-      'chain_reactor', 'shield_break', 'battering_ram', 'pierce_spent', 'firestorm']);
-    unsubs.push(bus.on('charge:detonated', (p) => {
-      if (p?.ownerId != null && mine(p.ownerId) && !notABomb.has(p.trigger)) {
-        lessonDone('bombBlast');
-      }
-    }));
-    unsubs.push(bus.on('bombs:detonated', (p) => { if (p?.ownerId != null && mine(p.ownerId)) lessonDone('bombBlast'); }));
-    unsubs.push(bus.on('fields:plowLaunched', (p) => { if (!(p?.count <= 0)) lessonDone('plowLaunch'); }));
     // The first Scrap chip the pilot picks up says what Scrap is for — then, never on a setup screen.
     unsubs.push(bus.on('pickup:collected', (p) => {
       if (!p || !isSwarmRun(state) || (p.collectorId != null && !mine(p.collectorId))) return;

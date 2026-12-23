@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { bindFirstHourVerbs, loadCrucibleMeta } from '../src/systems/survivalRecords.js';
+import { powerOutcome } from '../src/systems/powerVerbs.js';
 import { openPlayerProfile } from '../src/save/store/playerProfile.js';
 import { campaignStore } from './helpers/campaignStore.mjs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
@@ -25,7 +26,7 @@ test('a tool used once is saved, and the next Swarm run does not teach it', asyn
     bus.emit('run:waveStarted', { wave: 4 });
     assert.equal(lane.lesson()?.id, 'pull', 'fresh pilot is armed with the Pull lesson');
     resetSwarmTeachingSession();
-    bus.emit('fields:deployed', { kind: 'well', sourceId: 1, fieldId: 'f1' });
+    powerOutcome(bus, state, 'pull', 'hit', { contacts: [{ targetId: 2, targetGeneration: 1, x: 0, z: 0, dx: 1, dz: 0 }] });
     assert.equal(loadCrucibleMeta().verbsDone.pull, 1);
     bus.emit('run:waveStarted', { wave: 4 });
     assert.equal(lane.lesson(), null, 'returning pilot skips the Pull lesson');

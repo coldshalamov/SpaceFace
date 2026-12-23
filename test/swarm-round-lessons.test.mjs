@@ -26,6 +26,8 @@ import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 import { setPromptDevice } from '../src/ui/bindings.js';
 import { bindFirstHourVerbs, loadCrucibleMeta, saveCrucibleMeta, useCrucibleMetaStorage } from '../src/systems/survivalRecords.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { powerOutcome } from '../src/systems/powerVerbs.js';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { bootFoundrySwarm, DT } from './helpers/foundryHallRuntime.mjs';
 
 afterEach(() => setPromptDevice('kbm'));
@@ -337,15 +339,18 @@ test('a pilot who opens the box himself before the line is due is told how to th
 });
 
 /** Each tool of rounds 3 to 9: what the moment looks like, and what the simulation sends when he does it. */
-const field = (kind, powerVerb) => (h) => {
-  h.state.fields.deployed = { f1: { powerVerb } };
-  h.bus.emit('fields:deployed', { kind, sourceId: 1, fieldId: 'f1' });
+const press = (power, result) => (h) => {
+  h.state.tick += 1;
+  const contacts = result === 'hit' || result === 'staked' ? [{ targetId: 30, targetGeneration: 1, x: 200, z: 60, dx: 1, dz: 0 }] : [];
+  powerOutcome(h.bus, h.state, power, result, { contacts });
 };
+/** A Dart on its way in at full speed, 209 from the ship: a Shove reaches 170. */
+const dart = (id, x, z) => ({ ...hostile(id, 'detonator_dart', x, z), vel: { x: -150, z: 0 } });
 const MOMENTS = [
-  [3, [hostile(30, 'detonator_dart', 200, 60)], field('repulsor', 'shove')],
-  [4, [hostile(30, 'wasp_swarmer', 180, 60), hostile(31, 'wasp_swarmer', 220, 60), hostile(32, 'bruiser_brawler', 200, 60)], field('well', 'pull')],
+  [3, [dart(30, 200, 60)], press('shove', 'hit')],
+  [4, [hostile(30, 'wasp_swarmer', 180, 60), hostile(31, 'wasp_swarmer', 220, 60), hostile(32, 'bruiser_brawler', 200, 60)], press('pull', 'hit')],
   [6, [hostile(30, 'bruiser_brawler', 200, 60)], (h) => h.bus.emit('bombs:detonated', { ownerId: 1 })],
-  [7, [hostile(30, 'lancer_sniper', 200, 60)], (h) => h.bus.emit('massSeed:deployed', { ownerId: 1 })],
+  [7, [hostile(30, 'lancer_sniper', 200, 60)], press('pin', 'staked')],
   [8, [rock(30, 200, 60), rock(31, 220, 60)], (h) => h.bus.emit('fields:plowLaunched', { count: 2 })],
   [9, [hostile(30, 'tether_control_raider', 200, 60)], (h) => h.bus.emit('swarm:targetLocked', { targetId: 30, wave: 9 })],
 ];
@@ -1287,9 +1292,7 @@ test('a power lesson never asks for a cooling key, and a lane card waits while t
     assert.equal(words(h.pin()), '2 — send them back.');
     assert.equal(h.lane.offer({ id: 'swarm:teach:test', mechanic: 'line', kicker: 'New contact', line: 'Hook it.' }), 'shown');
     assert.equal(h.lane.visibleId(), null, 'one instruction at a time: the card waits');
-    h.bus.emit('fields:deployed', { kind: 'repulsor', sourceId: 1, fieldId: 'f1' });
-    h.state.fields.deployed = { f1: { powerVerb: 'shove' } };
-    h.bus.emit('fields:deployed', { kind: 'repulsor', sourceId: 1, fieldId: 'f1' });
+    press('shove', 'hit')(h);
     assert.equal(h.pin().hidden, true);
     assert.equal(h.lane.visibleId(), 'swarm:teach:test', 'the card seats once the lesson is done');
   } finally { h.close(); }
@@ -1314,14 +1317,120 @@ test('a tool pressed for the first time still gets its card: the press that rais
   const card = { id: 'swarm:power:shove', mechanic: 'power:shove', kicker: 'Shove', line: 'Blasts.' };
   try {
     h.wave(5);
-    field('repulsor', 'shove')(h);
+    press('shove', 'hit')(h);
     assert.equal(loadCrucibleMeta().verbsDone.shove, 1);
     resetSwarmTeachingSession();
     assert.equal(h.lane.offer(card), 'shown');
     h.lane.retire(card.id);
-    field('repulsor', 'shove')(h);
+    press('shove', 'hit')(h);
     resetSwarmTeachingSession();
     assert.equal(h.lane.offer(card), 'spent', 'the second time he knows it');
+  } finally { h.close(); }
+});
+
+test('round 3: no word about Shove until the Dart is nearly in its reach, and one that reaches nobody teaches nothing', () => {
+  const h = hauled(rig(3, [dart(30, 400, 0)]));
+  try {
+    h.wave(3);
+    frames();
+    assert.ok(quiet(h), 'on the glass, and far out of a Shove’s reach');
+    const body = h.state.entities.get(30);
+    body.pos.x = 220; body.vel.x = 150;
+    frames();
+    assert.ok(quiet(h), 'just out of reach and going away');
+    body.vel.x = -150;
+    frames();
+    assert.equal(said(h), '2 — send them back.', 'by the time that is read it is in reach');
+    press('shove', 'miss')(h);
+    h.state.fields.cooldowns.repulsor = h.state.simTime + 8;
+    frames();
+    assert.ok(quiet(h), 'the key is cooling');
+    assert.equal(loadCrucibleMeta().verbsDone.shove, 0, 'and he has not done it');
+    h.state.fields.cooldowns.repulsor = 0;
+    frames();
+    assert.equal(said(h), '2 — send them back.', 'so it is said again');
+    press('shove', 'hit')(h);
+    frames(40);
+    assert.ok(quiet(h));
+    assert.equal(loadCrucibleMeta().verbsDone.shove, 1);
+  } finally { h.close(); }
+});
+
+test('round 7: a Lancer past the Pin’s reach is not the moment; a post in its place counts as using it', () => {
+  const h = hauled(rig(7, [hostile(30, 'lancer_sniper', 500, 0)]));
+  try {
+    h.wave(7);
+    frames();
+    assert.ok(quiet(h), 'a press now plants a post and stakes nobody');
+    h.state.entities.get(30).pos.x = 300;
+    frames();
+    assert.equal(said(h), '3 — stake one.');
+    press('pin', 'miss')(h);
+    assert.equal(loadCrucibleMeta().verbsDone.pin, 0, 'its mark died first');
+    press('pin', 'post')(h);
+    assert.ok(quiet(h));
+    assert.equal(loadCrucibleMeta().verbsDone.pin, 1);
+  } finally { h.close(); }
+});
+
+test('round 4: the words move off a haul that stays under them, and one swinging past does not make them hop', () => {
+  const h = hauled(rig(4, [crate(20, 300, 60), hostile(30, 'wasp_swarmer', 180, 60), hostile(31, 'wasp_swarmer', 220, 60), hostile(32, 'wasp_swarmer', 200, 60)]));
+  const ball = h.state.entities.get(20).pos;
+  try {
+    h.wave(4);
+    h.rope(20);
+    // What the page is told of it (simReadModel.js).
+    h.state.lineProgression = { presentationHold: { targetId: 20, lumpRadius: 50 } };
+    frames();
+    assert.equal(said(h), '1 — bunch them.');
+    assert.equal(h.pin().dataset.side, 'left', 'the haul is where the words would have stood');
+    assert.equal(over(h.pin(), 640 + 300, 360 + 60, 50), false);
+    for (let turn = 0; turn < 4; turn++) {
+      ball.x = 100; frames(5); // a quarter of a second on them
+      assert.equal(h.pin().dataset.side, 'left', 'the words stay for a haul that is only passing');
+      ball.x = 300; frames(10);
+      assert.equal(h.pin().dataset.side, 'left');
+    }
+    ball.x = 100; frames(12);
+    assert.equal(h.pin().dataset.side, 'right', 'this one has stopped on them');
+    assert.equal(over(h.pin(), 640 + 100, 360 + 60, 50), false);
+  } finally { h.close(); }
+});
+
+test('a drop, a card, a cook-off or somebody else’s tool never takes a line away or files the verb', () => {
+  const h = hauled(rig(6, [hostile(30, 'bruiser_brawler', 200, 0)]));
+  try {
+    h.wave(6);
+    frames();
+    assert.equal(said(h), '4 — stick it. Press again.');
+    // BIG BANG's own Shove, an echo of a Pull: fields with no press behind them.
+    h.bus.emit('fields:deployed', { kind: 'repulsor', sourceId: 1, fieldId: 'f1' });
+    h.bus.emit('fields:deployed', { kind: 'well', sourceId: 1, fieldId: 'f2' });
+    for (const trigger of ['chain_reactor', 'shield_break', 'battering_ram', 'pierce_spent', 'firestorm', 'pilot_combo',
+      'sympathetic', 'light_cookoff', 'detonator_dart']) h.bus.emit('charge:detonated', { ownerId: 1, trigger, hits: [] });
+    h.bus.emit('charge:detonated', { ownerId: 77, trigger: 'proximity', hits: [] });
+    h.bus.emit('presentation:powerOutcome', { ownerId: 77, power: 'pin', accepted: true });
+    frames(1);
+    assert.equal(said(h), '4 — stick it. Press again.');
+    const { bomb, shove, pull, pin } = loadCrucibleMeta().verbsDone;
+    assert.deepEqual({ bomb, shove, pull, pin }, { bomb: 0, shove: 0, pull: 0, pin: 0 });
+    h.bus.emit('charge:detonated', { ownerId: 1, trigger: 'manual', hits: [] });
+    assert.ok(quiet(h));
+    assert.equal(loadCrucibleMeta().verbsDone.bomb, 1);
+  } finally { h.close(); }
+});
+
+test('what ends each power’s line survives the trip from the simulation to the page', () => {
+  const h = hauled(rig(3));
+  try {
+    for (const [power, result] of [['shove', 'hit'], ['pull', 'captured'], ['pull', 'deployed'], ['pin', 'staked'], ['pin', 'post']]) {
+      let sent = null;
+      const off = h.bus.on('presentation:powerOutcome', (p) => { sent = projectBridgeEvent('presentation:powerOutcome', p); });
+      press(power, result)(h);
+      off();
+      assert.equal(sent.dropped, false);
+      assert.deepEqual([sent.flat.power, sent.flat.accepted, sent.flat.ownerId], [power, true, 1]);
+    }
   } finally { h.close(); }
 });
 

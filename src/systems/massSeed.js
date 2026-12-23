@@ -189,6 +189,12 @@ function withinStakeReach(player, body, reach) {
   return Math.hypot(body.pos.x - player.pos.x, body.pos.z - player.pos.z) <= reach + finite(body.radius, 0);
 }
 
+/** How far from the ship a Pin can stake a body. Past it, the press plants a post. */
+export function massSeedStakeReach(player, state) {
+  return MASS_SEED_DEF.travelSpeed * MASS_SEED_DEF.travelTimeS * pilotPowerReachScale(state)
+    + finite(player.radius, 6) + MASS_SEED_DEF.radius + MASS_SEED_DEF.spawnGap;
+}
+
 /** Stake a valid lock or the nearest body under the cursor. A miss plants a post. */
 export function massSeedStakeTarget(player, state) {
   return massSeedPick(player, state)?.target ?? null;
@@ -203,8 +209,7 @@ export function massSeedStakeTarget(player, state) {
 export function massSeedPick(player, state) {
   const aim = state && state.entities ? pinAim(state) : null;
   if (!player || !player.pos || !aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return null;
-  const reach = MASS_SEED_DEF.travelSpeed * MASS_SEED_DEF.travelTimeS * pilotPowerReachScale(state)
-    + finite(player.radius, 6) + MASS_SEED_DEF.radius + MASS_SEED_DEF.spawnGap;
+  const reach = massSeedStakeReach(player, state);
   // resolveAimPoint validates the lock, but its coordinates can lead a moving
   // hull by a gun's whole flight time. The Pin bolt follows the marked body.
   const locked = aim.targetId == null ? null : state.entities.get(aim.targetId);
