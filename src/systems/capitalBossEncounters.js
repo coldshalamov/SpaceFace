@@ -421,7 +421,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
   const launchMawKeelbreaker = (record, command) => {
     const { state } = ctx;
     const boss = state.entities.get(record.bossId);
-    if (!boss?.alive || !(Number(boss.mass) > 0)) return false;
+    if (!boss?.alive) return false;
     const shape = (Array.isArray(command.shapes) ? command.shapes : [])
       .find((s) => s && s.kind === 'lane');
     const heading = shape?.a && shape?.b
@@ -429,9 +429,9 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
       : Number.isFinite(shape?.heading) ? shape.heading : (Number(boss.rot) || 0);
     const speed = mawSpec.keelbreakerLunge.speed;
     const queued = queuePhysicsImpulse(boss, {
-      x: Math.cos(heading) * boss.mass * speed,
-      z: Math.sin(heading) * boss.mass * speed,
-    }, { actorId: record.bossId, tag: 'iron_maw_keelbreaker', tick: state.tick, externalEffect: true });
+      x: Math.cos(heading) * speed,
+      z: Math.sin(heading) * speed,
+    }, { actorId: record.bossId, tag: 'iron_maw_keelbreaker', tick: state.tick, externalEffect: true, launch: mawSpec.keelbreakerLunge });
     if (queued) record.mawLunge = { at: record.clock, heading, until: record.clock + 30 };
     return queued;
   };
