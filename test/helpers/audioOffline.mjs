@@ -179,6 +179,11 @@ function collectLeafVoices(recipe, recipeById, startTime, gainMult, freqMult, ou
   const repeatIntervalS = Math.max(0, Number(recipe.repeatIntervalS) || 0);
   for (let n = 0; n <= repeatCount; n++) {
     const repStart = startTime + n * repeatIntervalS;
+    for (const part of recipe.parts || []) {
+      collectLeafVoices(part, recipeById, repStart + Math.max(0, Number(part.delayS) || 0),
+        gainMult * (recipe.gainMult || 1) * (part.gain == null ? 1 : part.gain),
+        freqMult * (recipe.filterFreqMult || 1), out, depth + 1);
+    }
     if (recipe.type === 'layered') {
       const nextGain = gainMult * (recipe.gainMult || 1);
       const nextFreq = freqMult * (recipe.filterFreqMult || 1);

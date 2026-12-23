@@ -120,14 +120,14 @@ test('sfx_wpn_bank_stream recipe: the ricochet-stream ping, variant-eligible', (
   assert.equal(r.category, 'weapon');
   assert.equal(r.type, 'oscillator');
   assert.equal(r.wave, 'triangle');
-  assert.equal(r.baseFreq, 1180);
-  assert.deepEqual(r.freqSweep, [1180, 640]);
+  assert.equal(r.baseFreq, 2100);
+  assert.deepEqual(r.freqSweep, [2100, 1950]);
   assert.equal(r.filterType, 'bandpass');
-  assert.equal(r.filterFreq, 1650);
+  assert.equal(r.filterFreq, 2600);
   assert.equal(r.distortionCurve, 'tanh', 'distortion obeys the tanh contract');
   assert.equal(r.distortionAmount, 0.18);
-  assert.equal(r.transientClick?.gain, 0.35);
-  assert.deepEqual(r.pitchRange, [0.95, 1.07]);
+  assert.equal(r.transientClick?.gain, 0.5);
+  assert.deepEqual(r.pitchRange, [0.92, 1.08]);
   assert.equal(hasCueVariants('sfx_wpn_bank_stream'), true, 'bank stream joins the varied weapon cues');
 });
 

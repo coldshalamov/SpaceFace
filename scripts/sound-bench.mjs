@@ -20,7 +20,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE_PATH = '__sound-bench__.html';
 // A fresh page every so often hands the renderer's memory back (this laptop has little to spare).
 const PAGE_JOBS = 60;
-export const SCENE_IDS = Object.freeze(['bed_no_shots', 'fight_heavy_kill', 'fight_rope_throw', 'fight_hull_breach']);
+export const SCENE_IDS = Object.freeze(['bed_no_shots', 'bed_calm', 'fight_heavy_kill', 'fight_rope_throw', 'fight_hull_breach']);
 export const SILENT_PEAK_DB = -60;
 
 export function parseArgs(argv) {
