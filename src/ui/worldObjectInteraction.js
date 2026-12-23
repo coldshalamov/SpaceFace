@@ -447,7 +447,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   }
 
   function publishHover() {
-    const subject = hoverEntity && acceptingInput() ? hoverEntity : null;
+    // What you already hold needs no light to say the pointer found it: the tint only washed it pale.
+    const subject = hoverEntity && acceptingInput() && displayedPlayerLine(state)?.targetId !== hoverId ? hoverEntity : null;
     if (subject !== hoverTintPublished) {
       hoverTintPublished = subject;
       if (subject) hoverPresentation.setTint(hoverTint());
