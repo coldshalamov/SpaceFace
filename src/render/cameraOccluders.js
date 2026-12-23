@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { stationSightlineDip } from './cameraClearanceGuard.js';
 
 // Camera-sightline occluder relief (presentation only — never writes sim state).
@@ -23,6 +24,34 @@ import { stationSightlineDip } from './cameraClearanceGuard.js';
 // to move hundreds of WU to clear the ray.
 export const OCCLUDER_MIN_RADIUS = 12;
 export const OCCLUDER_MAX_RADIUS = 160;
+
+// A ducked body is slid below the plane but its physics solid stays on the plane: within a
+// ship length of the player it must keep a footprint on the plane, or the ship stops against
+// nothing it can see (PLAY-NOTHING-INVISIBLE-STOPS-YOU). Default ship length when the caller
+// passes none; the renderer passes the player hull's own length.
+export const OCCLUDER_FOOTPRINT_SHIP_LENGTH_WU = 32;
+const FOOTPRINT_Y_WU = 1.5;
+let _footprintGeometry = null;
+let _footprintMaterial = null;
+function footprintMesh(radius) {
+  if (!_footprintGeometry) {
+    _footprintGeometry = new THREE.RingGeometry(0.82, 1, 48);
+    _footprintGeometry.rotateX(-Math.PI / 2);
+    _footprintMaterial = new THREE.MeshBasicMaterial({
+      color: 0xffb03a, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide,
+    });
+  }
+  const mesh = new THREE.Mesh(_footprintGeometry, _footprintMaterial);
+  mesh.scale.set(radius, 1, radius);
+  mesh.renderOrder = 5;
+  mesh.name = 'occluder-footprint';
+  return mesh;
+}
+function detachFootprint(entry) {
+  const fp = entry && entry.footprint;
+  if (fp && fp.parent) fp.parent.remove(fp);
+  if (entry) entry.footprint = null;
+}
 
 // Clearance kept between the sightline and the body's top once it has ducked.
 const CLEARANCE_WU = 8;
@@ -186,6 +215,9 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
         if (stationDip > 0 && (frameSeen === 1 || dt === 0)) entry.dip = Math.max(entry.dip, stationDip);
         entry.mesh = mesh;
         entry.baseY = centreY;
+        entry.x = record.x;
+        entry.z = record.z;
+        entry.radius = radius;
         entry.target = required;
         entry.seen = frameSeen;
       }
@@ -213,6 +245,7 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
       } else {
         // Entity left the classified set this frame — restore the root once, then forget it.
         restoreOccluderDip(entry);
+        detachFootprint(entry);
         entries.delete(id);
         sinksMoved = true;
         continue;
@@ -235,7 +268,25 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
     } else {
       entry.applied = 0;
     }
-    if (dip === 0 && target === 0) entries.delete(id);
+    // Footprint: a ducked (hidden) solid within a ship length of the player keeps its
+    // outline on the play plane so the thing stopping the ship stays visible.
+    const shipLen = Number.isFinite(opts.shipLengthWU) && opts.shipLengthWU > 0
+      ? opts.shipLengthWU : OCCLUDER_FOOTPRINT_SHIP_LENGTH_WU;
+    const nearPlayer = dip > 0 && Number.isFinite(entry.x) && Number.isFinite(entry.z)
+      && Math.hypot(fx - entry.x, fz - entry.z) - (entry.radius || 0) < shipLen;
+    entry.footprintOn = !!nearPlayer;
+    if (nearPlayer && entry.mesh && entry.mesh.parent) {
+      if (!entry.footprint) entry.footprint = footprintMesh(Math.max(1, entry.radius || 1));
+      const fp = entry.footprint;
+      if (fp.parent !== entry.mesh.parent) {
+        if (fp.parent) fp.parent.remove(fp);
+        entry.mesh.parent.add(fp);
+      }
+      fp.position.set(entry.x, (Number.isFinite(entry.baseY) ? entry.baseY : 0) + FOOTPRINT_Y_WU, entry.z);
+    } else {
+      detachFootprint(entry);
+    }
+    if (dip === 0 && target === 0) { detachFootprint(entry); entries.delete(id); }
   }
   state.sinksDirty = sinksMoved;
   return sinksMoved;
@@ -268,7 +319,7 @@ export function cameraOccluderDiagnostics(state) {
     if (entry.dip <= 0) continue;
     out.active++;
     out.deepest = Math.max(out.deepest, entry.dip);
-    out.entries.push({ id, dip: entry.dip, target: entry.target });
+    out.entries.push({ id, dip: entry.dip, target: entry.target, footprint: !!entry.footprintOn });
   }
   return out;
 }

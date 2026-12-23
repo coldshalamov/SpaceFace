@@ -197,6 +197,40 @@ test('renderer wiring: duck runs after cam.follow and reaches both instanced pat
     'asteroid pool recomposes owner roots — the duck rides root.position');
 });
 
+test('a ducked solid within a ship length keeps a footprint on the plane; farther, it does not', () => {
+  const parent = new THREE.Group();
+  const state = createCameraOccluderState();
+  const mesh = makeRoot();
+  mesh.position.set(0, 0, 15);
+  parent.add(mesh);
+  const rec = { entity: { id: 7, type: 'asteroid', radius: 40, alive: true, pos: { x: 0, y: 0, z: 15 } }, mesh, x: 0, y: 0, z: 15, visible: true, viewCulled: false };
+  for (let i = 0; i < 240; i++) updateCameraOccluders(state, [rec], CAM, FOCUS, 1 / 60, { playerId: 99 });
+  const fp = parent.children.find((c) => c.name === 'occluder-footprint');
+  assert.ok(fp, 'footprint ring is on the plane beside the ducked body');
+  assert.equal(fp.position.x, 0);
+  assert.equal(fp.position.z, 15);
+  assert.ok(fp.position.y > 0, 'footprint rides just above the plane');
+  assert.equal(fp.scale.x, 40, 'footprint spans the body radius');
+  assert.equal(cameraOccluderDiagnostics(state).entries[0].footprint, true);
+  // Entity leaves the set: root restored and footprint detached.
+  updateCameraOccluders(state, [], CAM, FOCUS, 1 / 60, { playerId: 99 });
+  assert.ok(!parent.children.some((c) => c.name === 'occluder-footprint'), 'footprint leaves with the entry');
+  assert.equal(rec.mesh.position.y, 0);
+
+  // Same duck, body edge 35 WU from the player: beyond the default ship length, inside a longer one.
+  const parent2 = new THREE.Group();
+  const state2 = createCameraOccluderState();
+  const mesh2 = makeRoot();
+  mesh2.position.set(0, 0, 65);
+  parent2.add(mesh2);
+  const rec2 = { entity: { id: 8, type: 'asteroid', radius: 30, alive: true, pos: { x: 0, y: 0, z: 65 } }, mesh: mesh2, x: 0, y: 0, z: 65, visible: true, viewCulled: false };
+  for (let i = 0; i < 240; i++) updateCameraOccluders(state2, [rec2], CAM, FOCUS, 1 / 60, { playerId: 99 });
+  assert.equal(cameraOccluderDiagnostics(state2).active, 1, 'the far body still ducks');
+  assert.ok(!parent2.children.some((c) => c.name === 'occluder-footprint'), 'no footprint beyond a ship length');
+  for (let i = 0; i < 10; i++) updateCameraOccluders(state2, [rec2], CAM, FOCUS, 1 / 60, { playerId: 99, shipLengthWU: 40 });
+  assert.ok(parent2.children.some((c) => c.name === 'occluder-footprint'), 'a longer ship length admits the footprint');
+});
+
 test('no per-frame allocations: the corridor test and sink map reuse retained state', () => {
   const src = readFileSync(join(ROOT, 'src/render/cameraOccluders.js'), 'utf8');
   // The per-record loop must not build objects; entries/record hits are reused module scratch.

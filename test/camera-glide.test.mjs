@@ -11,6 +11,8 @@ import {
   requiredGlideScale,
   resetCameraGlide,
   stepCameraGlide,
+  nearbySolidScale,
+  NEARBY_SOLID_SAMPLE_WU,
 } from '../src/render/cameraGlide.js';
 
 const MARGIN = 16;
@@ -305,4 +307,19 @@ test('a roof that pops in for one frame does not fling the camera', () => {
   let s = 0;
   for (let i = 0; i < 60 * 8; i++) s = stepCameraGlide(glide, DT, 0, 0, RX, RY, RZ, field);
   assert.ok(s < 1.05, `settles back to the set framing (s=${s.toFixed(3)})`);
+});
+
+test('nearbySolidScale holds the eye above the tallest roof sampled around the focus', () => {
+  const s = NEARBY_SOLID_SAMPLE_WU;
+  // A tall solid one sample east of the focus (a derelict at the nose): eye must rise over it.
+  const eastTall = (x, z) => (x === s && z === 0 ? 240 : -Infinity);
+  assert.equal(nearbySolidScale(eastTall, 0, 0, 60, 1), 4);
+  // Never below the glide's own scale.
+  assert.equal(nearbySolidScale(eastTall, 0, 0, 60, 6), 6);
+  // Roofs under the eye height change nothing.
+  assert.equal(nearbySolidScale(() => 30, 0, 0, 60, 1.5), 1.5);
+  assert.equal(nearbySolidScale(() => -Infinity, 0, 0, 60, 2), 2);
+  // Degenerate inputs keep the current scale.
+  assert.equal(nearbySolidScale(null, 0, 0, 60, 1.25), 1.25);
+  assert.equal(nearbySolidScale(eastTall, 0, 0, 0, 1.25), 1.25);
 });

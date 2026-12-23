@@ -184,6 +184,32 @@ function smoothDamp(glide, target, smoothS, maxRate, dt) {
   return out;
 }
 
+// PLAY-NOTHING-INVISIBLE-STOPS-YOU: the glide path only samples roofs between the look target
+// and the eye. A tall solid just beyond the ship (a derelict at the nose) can still tower over
+// the closest zoom and hide the contact point. Sampling a small neighbourhood around the look
+// target and holding the eye above the tallest roof found there keeps the closest zoom over
+// the tallest nearby solid.
+export const NEARBY_SOLID_SAMPLE_WU = 128;
+const _nearbyOffsets = Object.freeze([
+  [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1],
+]);
+
+/**
+ * Scale needed so an eye at height `eyeY` clears the tallest roof sampled around the look
+ * target, never below `currentScale`. Pure: `roofAt(x, z, pad)` may return -Infinity.
+ */
+export function nearbySolidScale(roofAt, lookX, lookZ, eyeY, currentScale) {
+  const base = Number.isFinite(currentScale) && currentScale > 0 ? currentScale : 1;
+  if (typeof roofAt !== 'function' || !(eyeY > 1)) return base;
+  let roof = -Infinity;
+  for (const [ox, oz] of _nearbyOffsets) {
+    const f = roofAt(lookX + ox * NEARBY_SOLID_SAMPLE_WU, lookZ + oz * NEARBY_SOLID_SAMPLE_WU, 0);
+    if (Number.isFinite(f) && f > roof) roof = f;
+  }
+  if (!Number.isFinite(roof)) return base;
+  return Math.max(base, roof / eyeY);
+}
+
 /**
  * Advance the glide one rendered frame.
  *
