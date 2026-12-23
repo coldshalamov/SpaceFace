@@ -524,8 +524,8 @@ function nextStepText(m, state) {
   const paperwork = contract47aPaperwork(m);
   if (paperwork) {
     return paperwork.sampleRecovered
-      ? `Next: tow the 47-A sample to ${dest}. Dock with the line attached.`
-      : `Next: latch the marked 47-A sample and tow it to ${dest}.`;
+      ? `Next: tow the 47-A sample to ${dest}. Keep the Rope on till you dock.`
+      : `Next: Rope the marked 47-A sample and tow it to ${dest}.`;
   }
   // SF-246: the shared sim row knows the phase the static type-switch cannot see — a held
   // contract term, a wiped-out hunt, a hold short of the manifest, a berth a sector away.
@@ -894,8 +894,6 @@ function contract47aPaperwork(m) {
     massDeliverT: Number.isFinite(Number(p.massDeliverT))
       ? Number(p.massDeliverT)
       : CONTRACT_47A_B0_BODY.massDeliverT,
-    authorization: p.authorization || (m && m.authorization) || CONTRACT_47A_B0_BODY.authorization,
-    code: p.code || CONTRACT_47A_B0_BODY.code,
     sampleRecovered: p.sampleRecovered === true,
   };
 }
@@ -914,7 +912,7 @@ export function activeMissionContractTerms(m, state) {
     label: 'Pays',
     text: pays.length
       ? pays.join(' / ')
-      : (paperwork ? 'Payment pending — nothing released on acceptance' : 'close cleanly'),
+      : (paperwork ? 'Paid on delivery' : 'close cleanly'),
   });
 
   const pacing = missionTimePacing(m, state);
@@ -933,18 +931,16 @@ export function activeMissionContractTerms(m, state) {
     text: 'R' + risk + ' / ' + missionRouteTermText(state, m),
   });
 
-  // 47-A's own ledger lines: the accepted mass, who authorized the recovery, and the contract code
-  // the player will be asked for. Pending payment is stated above, never dressed up as a payout.
+  // The full reference stays on the original slip.
   if (paperwork) {
     terms.push({
       kind: 'info',
       label: 'Mass',
       text: paperwork.massDeliverT > 0
-        ? `${paperwork.massAcceptT}t on accept / ${paperwork.massDeliverT}t on delivery`
-        : `${paperwork.massAcceptT}t on accept / reconciled to log on delivery`,
+        ? `${paperwork.massAcceptT}t out, ${paperwork.massDeliverT}t back`
+        : `${paperwork.massAcceptT}t. Weigh again at Helios.`,
     });
-    terms.push({ kind: 'info', label: 'Auth', text: paperwork.authorization });
-    terms.push({ kind: 'info', label: 'Code', text: paperwork.code });
+    terms.push({ kind: 'info', label: 'Auth', text: 'Director Vale' });
   }
 
   if (consequences.collateral > 0) {
@@ -1016,9 +1012,8 @@ const TERM_LABELS = Object.freeze({
   Pays: 'Pays',
   Clock: 'Timer',
   Risk: 'Route and risk',
-  Mass: 'Mass on accept',
-  Auth: 'Authorization',
-  Code: 'Contract code',
+  Mass: 'On the scale',
+  Auth: 'Signed by',
   Stake: 'Stake',
   Paid: 'Paid up front',
   Clause: 'Clause',
@@ -1088,8 +1083,8 @@ function serviceReadinessAction(state, activeMissions) {
       label: 'SERVICE',
       title: critical ? 'Refuel before committing' : 'Top off fuel',
       body: critical
-        ? 'Fuel reserves are critical. Dock for Services before trusting a jump route or timed handoff.'
-        : 'Fuel reserves are thin. Refuel at the next station before a contract sends you off-route.',
+        ? 'Running on fumes. Dock and refuel.'
+        : 'Low fuel. Fill up at the next stop.',
       meta: pct(fuel) + ' fuel',
     };
   }
@@ -1916,8 +1911,8 @@ export function storyActionForBeat(beat, state) {
           return {
             tone: 'primary',
             label: 'CONTRACT',
-            title: 'Furnace Detail · the infested hauler',
-            body: 'At Tethys Junction, take Furnace Detail from Missions. Read the brief and prepare for the Ceres refinery.',
+            title: 'Furnace detail',
+            body: 'Take Furnace detail at Tethys. Load the frag charges in Shipworks.',
             meta: 'Tethys board',
             ...(boardFix ? {
               markerLabel: waypoint.label,
@@ -1937,8 +1932,8 @@ export function storyActionForBeat(beat, state) {
       return {
         tone: 'primary',
         label: 'CONTRACT',
-        title: 'Weigh-In · sealed alloy delivery',
-        body: 'At Helios, take Weigh-In from Missions. Deliver the preloaded alloys to Tethys and compare the manifest.',
+        title: 'Sealed crate for Tethys',
+        body: 'Pick up Kessler’s crate at Helios. Dock at Tethys at walking pace.',
         meta: 'Helios board',
       };
     }
@@ -1989,8 +1984,8 @@ export function storyActionForBeat(beat, state) {
       return {
         tone: 'primary',
         label: 'CINDER CONTRACT',
-        title: 'Three clearances, one real hull',
-        body: 'Read Rook’s Cinder posting at Tethys. In Charon, clear Cinder One, Two and Three and tow one actual marked hull to Rook’s 100-m ring at Expanse at 8 m/s or slower. Quiet Line payment is not Rook proof; losing every hull closes clearance for no contract pay.',
+        title: 'Three Wasps, one hull',
+        body: 'Take Rook’s job at Tethys. Clear Cinder One, Two and Three in Charon. Tow one hull to Rook’s ring at Expanse, dead slow.',
         meta: 'Tethys desk → Charon lane → Expanse ring',
         ...(boardFix ? {
           markerLabel: waypoint.label,

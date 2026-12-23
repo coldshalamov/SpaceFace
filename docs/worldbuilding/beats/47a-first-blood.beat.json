@@ -113,14 +113,14 @@
     {
       "id": "comms.47a.b2.primary",
       "speaker": "ROOK",
-      "line": "Cinder board first. Compost, the Nest, the register after.",
+      "line": "Heard the furnace came up short. I pay people like that.",
       "consequence": "Player reads the cinder board first. No menu.",
       "cite": "src/story/campaign47a/embodiedDialogue.js#comms.47a.b2.primary"
     },
     {
       "id": "comms.47a.b2.recovery",
       "speaker": "ROOK",
-      "line": "The board still holds. The book re-posts the next job.",
+      "line": "Still hiring. Same board.",
       "consequence": "Leftover recovery. The next job re-posts on the board.",
       "cite": "src/story/campaign47a/embodiedDialogue.js#comms.47a.b2.recovery"
     }

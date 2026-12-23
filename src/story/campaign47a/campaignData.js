@@ -81,7 +81,7 @@ export const CAMPAIGN_BEATS = Object.freeze([
     id: 'cold_start',
     title: 'Cold Start',
     headlineVerb: 'mine',
-    objective: 'Sample the 47-A mass discrepancy, then dock at Helios.',
+    objective: 'Rope the sample off the marker rock. Tow it to Helios.',
     steps: Object.freeze([
       Object.freeze({
         id: 'mine',
@@ -117,14 +117,14 @@ export const CAMPAIGN_BEATS = Object.freeze([
     next: 1,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'mission:offered']),
-      line: 'Manifest still open. Sample again or re-dock Helios.',
+      line: 'Try the marker again. Bring the sample back to Helios.',
     }),
   },
   {
     beat: 1,
     id: 'honest_work',
     title: 'Honest Work',
-    objective: 'Alloy run to Tethys, weigh the crate on Scale 4, burn the infested hauler.',
+    objective: 'Take the crate to Tethys. Weigh it on Scale 4. Burn the pods at Ceres.',
     headlineVerb: 'weigh',
     setPiece: 'weighing + infested hauler furnace disposal',
     steps: Object.freeze([
@@ -164,14 +164,14 @@ export const CAMPAIGN_BEATS = Object.freeze([
     next: 2,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'mission:failed']),
-      line: 'Honest work still on the board. The book re-posts the next job.',
+      line: 'Still got work for you. Check the board.',
     }),
   },
   {
     beat: 2,
     id: 'first_blood',
     title: 'First Blood',
-    objective: 'Cinder board, Compost Run, the Nest — then the name on the register.',
+    objective: 'Clear the Cinder marks. Feed the garden. Find the Nest, then scan Rook’s last mark.',
     headlineVerb: 'hunt',
     setPiece: 'cinder board + compost run + the nest + elroy',
     steps: Object.freeze([
@@ -221,7 +221,7 @@ export const CAMPAIGN_BEATS = Object.freeze([
     next: 3,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['mission:failed', 'encounter:resolved', 'dock:docked']),
-      line: 'The board still holds. The book re-posts the next job.',
+      line: 'Still hiring. Same board.',
     }),
   },
   {
@@ -233,7 +233,7 @@ export const CAMPAIGN_BEATS = Object.freeze([
     // separate open physical-scene promise; this contract does not transfer a hull.
     // The first Gate Audit (Kepler) welds on the road while the book runs; it is recorded
     // when the world-pressure schedule lands it and never gates the list.
-    objective: 'Tow a slag core to Ceres, feed the Furnace maw, settle the Foreman\u2019s yard feud.',
+    objective: 'Tow Slate’s core. Feed the Maw at Ceres. Take down the Foreman at Vesta Forge.',
     headlineVerb: 'tow',
     setPiece: 'variance adjustment + feed the maw + foreman',
     steps: Object.freeze([
@@ -284,7 +284,7 @@ export const CAMPAIGN_BEATS = Object.freeze([
     next: 4,
     recovery: Object.freeze({
       rearmOn: Object.freeze(['dock:docked', 'mission:failed']),
-      line: 'The yard still holds the book. The next job re-posts.',
+      line: 'Yard’s still open. Pick up the job again.',
     }),
   },
   {

@@ -43,9 +43,9 @@ const SCAR_DELTA = Object.freeze({
 });
 
 const SCAR = Object.freeze({
-  0: 'The first cut went wide. Sample the marked face, then dock Helios.',
-  1: 'The honest work came back short. The board re-posts the next book job.',
-  2: 'The board mark went wrong. The book re-posts the next job.',
+  0: 'Lost the sample. Try the marker again.',
+  1: 'Came up short. Check the board for work.',
+  2: 'Missed the mark. Rook’s still hiring.',
   3: 'The core drifted wide. Tow it in on the line, or sling it the rest of the way.',
   4: 'The introduction you were on failed. The other doors remain.',
   5: 'The proving leg came back short. The next one is heavier.',

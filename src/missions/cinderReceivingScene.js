@@ -49,7 +49,7 @@ export function syncCinderReceivingScene(state, bus, quietStand) {
     kind = `handling_${handling.kind}`; sender = ROOK_BOOTH.sender;
     text = handling.text + (isPlayerWanted(state)
       ? ' My pad still refuses WANTED pilots. Quiet Line buys the hull without my contract proof.'
-      : ' Neither ring buys speed. The hull must be at 8 WU/s or slower; the cockpit speed is not the scale.');
+      : ' I weigh the wreck. Bring that in dead slow.');
   } else if (handling && heard[handlingKey] !== true) {
     text += ' ' + handling.text;
     heard[handlingKey] = true;

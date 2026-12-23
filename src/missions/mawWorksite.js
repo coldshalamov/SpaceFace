@@ -25,7 +25,7 @@ export function mawReceivingLayout() {
 export function mawHandlingRead(state, mass = 40) {
   // R12: the read comes from the hull-to-load relationship (TOW / TUG / ANCHOR), not from line class.
   const word = lineRelationWord({ mass }, linePlayerMassT(state));
-  return word ? `${mass}t load · ${word}. ${lineHandlingAdvice(word)}` : `${mass}t load. Build speed slowly, then release.`;
+  return word ? lineHandlingAdvice(word) : 'Build speed slowly, then release.';
 }
 export function isMawWorksite(m) {
   return m?.storyTag === TAG && m.type === 'tow_recovery' && m.destSectorId === SECTOR
@@ -288,7 +288,7 @@ export function mawWorksiteFocus(m, state, toGlobal) {
   if (hasMawReceiving(m) && stuns >= 3 && (held(0) || m.params.mawHandledAfterStun)) {
     const layout = mawReceivingLayout();
     return { stationId: null, pos: layout.receiver, label: 'Ceres traffic — exterior Maw receiving beacon',
-      reason: `${opposed ? 'Tow against the repo tug or disable it. ' : ''}Settle the 120t Maw within ${layout.radius} WU below ${layout.maxSpeed} WU/s. ${mawHandlingRead(state, 120)} Payment does not stop its drift.` };
+      reason: `${opposed ? 'Tow against the repo tug or disable it. ' : ''}Ease the Maw up to the west beacon. Stay clear. It’ll keep drifting.` };
   }
   if (stuns >= 3 && held(0)) return { stationId: m.destStationId,
     label: 'Ceres yard — stunned Maw receiving berth', reason: 'Tow the stunned Maw to the yard, or sling it into the berth.' };
@@ -301,8 +301,8 @@ export function mawWorksiteFocus(m, state, toGlobal) {
     presentationEntityId: body?.id || null,
     label: slot ? 'Ceres traffic — hot-slag staging' : 'Furnace Maw — refinery approach',
     reason: opposed ? 'The Foreman hooked your catch. Latch the Maw and pull west or disable the repo tug.'
-      : stuns >= 3 ? (hasMawReceiving(m) ? `Three hits logged. Latch the 120t Maw, then move it west to the nearby receiving beacon. ${mawHandlingRead(state, 120)}` : 'The Maw is stunned. Latch its body; Ceres yard will receive it.')
-      : `${stuns}/3 stuns. ${hasMawReceiving(m) ? mawHandlingRead(state) + ' ' : ''}${carryingSlag ? 'Swing or sling the held hot-slag pod into the Maw for a solid hit.' : 'Latch a marked hot-slag pod. Swing or sling each of the three into the Maw; a lost pod voids the detail.'}` };
+      : stuns >= 3 ? (hasMawReceiving(m) ? `Three hits. Rope the Maw and pull west. ${mawHandlingRead(state, 120)}` : 'The Maw is stunned. Latch its body; Ceres yard will receive it.')
+      : `${stuns}/3 stuns. ${hasMawReceiving(m) ? mawHandlingRead(state) + ' ' : ''}${carryingSlag ? 'Swing that pod into the Maw. Hit it hard.' : 'Rope a marked pod. Hit the Maw once with each. Lose one and the job’s off.'}` };
 }
 
 // The exterior receiving detail is opt-in for fresh offers. Accepted older work keeps

@@ -405,8 +405,8 @@ test('recovery keeps the same ask, and finishing the beat archives it', () => {
   assert.equal(kept.instruction, ask.instruction);
   assert.equal(kept.rearmed, true);
   assert.equal(state.story.beatIndex, 1);
-  assert.equal(CAMPAIGN_BEATS[1].recovery.line, 'Honest work still on the board. The book re-posts the next job.');
-  assert.equal(recoveryCommsForBeat(1).text, 'Honest work holds. The book re-posts the next job.');
+  assert.equal(CAMPAIGN_BEATS[1].recovery.line, 'Still got work for you. Check the board.');
+  assert.equal(recoveryCommsForBeat(1).text, 'Still got work for you. Check the board.');
 
   const done = driveBook1(state, 80).burn;
   assert.equal(done.stepsComplete, true);

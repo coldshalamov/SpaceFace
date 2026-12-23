@@ -62,7 +62,7 @@ test('a character interruption fires from the observable fact and takes the free
   tick(state, 1);
   const popups = heard(comms, 'char_kessler_sample_aboard');
   assert.equal(popups.length, 1, 'the fact earns exactly one interruption');
-  assert.equal(popups[0].sender, 'TYCHO RELAY — PRIVATE QUEUE');
+  assert.equal(popups[0].sender, 'KESSLER');
   assert.equal(popups[0].category, 'personal');
   assert.equal(popups[0]._viaVoice, true, 'voiced through the one-voice arbiter');
   assert.equal(s.seenComms.char_kessler_sample_aboard, true);

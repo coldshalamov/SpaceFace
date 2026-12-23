@@ -464,7 +464,7 @@ test('a missed job stays beat 1, the book re-posts, and both contacts remember t
   assert.equal(ask.attempt, 1);
   assert.equal(ask.closedMethod, null);
   assert.ok(ask.instruction, 'a miss still names the open job');
-  assert.equal(CAMPAIGN_BEATS[1].recovery.line, 'Honest work still on the board. The book re-posts the next job.');
+  assert.equal(CAMPAIGN_BEATS[1].recovery.line, 'Still got work for you. Check the board.');
   assert.match(recoveryCommsForBeat(1).text, /book|board/i);
 
   const live = postedB1(h);

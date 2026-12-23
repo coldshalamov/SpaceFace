@@ -5,7 +5,7 @@ import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { entityListPosition, queryLane } from '../core/entityQuery.js';
 import { isSlateCore, snapshotSlateCore, restoreSlateCore, retireSlateCore, parkSlateCore, materializeSlateAftermath, validSlateAftermath } from '../missions/slateCoreWorksite.js';
 import { isWeighingOperation, weighingEvidence, WEIGHING_OPENING } from '../missions/weighingWorksite.js';
-import { isMawWorksite, snapshotMawWorksite, restoreMawWorksite, parkMawWorksite, hasMawReceiving, retireMawWorksite, materializeMawAftermath, validMawAftermath, mawHandlingRead } from '../missions/mawWorksite.js';
+import { isMawWorksite, snapshotMawWorksite, restoreMawWorksite, parkMawWorksite, hasMawReceiving, retireMawWorksite, materializeMawAftermath, validMawAftermath } from '../missions/mawWorksite.js';
 import { authoredCinderRoute, retainCinderRetry } from '../missions/cinderRoute.js';
 import { isTenderRivalHull, isTenderRivalRecord, releaseTenderRivalHull } from '../missions/tenderHaul.js';
 import { isSpineBreakOperation } from '../missions/spineBreakWorksite.js';
@@ -3174,12 +3174,12 @@ export const missionStoryOps = {
       id: `b34_accept_${scene}_${inst.id}`, sender, category: 'story', ttl, persist: true, text,
     });
     if (scene === 'cinder_board' && authoredCinderRoute(inst)) {
-      popup("ROOK'S BOOTH", 'Cinder One, Two and Three hold the Ashfall approach in Charon. Clear all three; tow one of their actual marked hulls to my lit ring at Expanse. Brake the hull inside it. Keep one intact — I do not buy a story about a wreck.', 10);
+      popup('ROOK', 'Clear all three Wasps. Bring one hull to my ring at Expanse. I don’t buy stories about wrecks.', 10);
       return true;
     }
     if (scene === 'variance_delivery' && isSlateCore(inst)) {
       const custody = this.state.story?.flags?.elroy_outcome === 'custody';
-      popup('SLATE', `${custody ? 'Elroy is in custody. ' : ''}Northwest of Ceres Refinery. My core weighs 36 tonnes. The drum weighs ten thousand. Swing wide, brake early and aim for the receiving beacon 320 m east. Get it below 18 m/s.`, 10);
+      popup('SLATE', `${custody ? 'They’ve got Elroy. ' : ''}Core’s northwest of Ceres Refinery. Swing wide of the drum. Brake early for the east beacon.`, 10);
       return true;
     }
     if (scene === 'variance_delivery') {
@@ -3187,18 +3187,18 @@ export const missionStoryOps = {
       return true;
     }
     if (scene === 'feed_the_maw' && hasMawReceiving(inst)) {
-      popup('CERES TRAFFIC', `Three marked 40t hot-slag pods, three solid hits. ${mawHandlingRead(this.state)} Watch for the Foreman’s repo tug. Tow against it or disable it. Bring the 120t Maw west within 80 m, below 18 m/s. Lost pods void this detail.`, 10);
+      popup('CERES TRAFFIC', 'Hit the Maw once with each pod. Lose one and you’re out. Watch for the Foreman’s tug.', 10);
       return;
     }
     if (scene === 'feed_the_maw') {
-      popup('CERES TRAFFIC', 'A Furnace maw blocks the old refinery approach. Three marked hot-slag pods are staged beside it. Latch and swing or sling each pod into the maw hard enough for a solid hit, then tow the stunned body to Ceres yard. Lost pods void the detail.', 7);
+      popup('CERES TRAFFIC', 'Hit the Maw once with each pod. Lose one and you’re out. Tow it stunned to Ceres yard.', 7);
       return true;
     }
     if (scene === 'foreman_feud') {
       const method = this.state.missions?.slateCoreAftermath?.params?.slateReceipt?.method;
-      const call = method === 'sling_in' ? 'Slate saw you drop that core hands-free. Same trick works on a foreman.'
-        : method === 'tow_in' ? 'Slate says you rode the Line all the way in. Make the Foreman chase that turn.' : '';
-      popup('YARD FEED', [call, 'Vesta Forge. Let the charge lock, cross its line, then work the stern. Move before the vent. Forge repairs hulls. Refuel Depot has the pump.'].filter(Boolean).join(' '), 10);
+      const call = method === 'sling_in' ? 'You slung that core. Try it with ballast.'
+        : method === 'tow_in' ? 'Make the Foreman chase that turn you took at Ceres.' : '';
+      popup('YARD FEED', [call, 'Cross the charge. Hit the stern and clear the vent.'].filter(Boolean).join(' '), 10);
       return true;
     }
     if (scene === 'spine_break') {

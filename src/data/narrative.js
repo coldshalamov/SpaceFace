@@ -139,47 +139,47 @@ export const COMMS = {
   // Players who aren't paying attention will miss them. That's fine.
   ambient: [
     { id: 'amb_berth_avoid', sender: 'HELIOS DOCKMASTER — BERTH 4',
-      text: 'NOTICE TO VHL-4471-T: ADJACENT BERTH CREW REQUESTS ALTERNATE ASSIGNMENT.',
+      text: 'The crew next door asked to move. I moved them.',
       note: "Spacers. Standard superstition. They moved before you could respond. You don't blame them." },
     { id: 'amb_spacer_talk', sender: 'OPEN CHANNEL — FREQ 9',
-      text: 'ANYONE KNOW WHO\'S FLYING THE 7741 SHIP OUT OF HELIOS? THOUGHT THAT THING WAS IMPOUNDED.',
+      text: 'Who’s flying that tug out of Helios? Thought they’d seized it.',
       note: "No reply on the channel. The question stays unanswered. You don't answer it either." },
-    { id: 'amb_meridian_ore',   sender: 'MERIDIAN EXCHANGE', text: 'COMMODITY ALERT: ORE PRICES ADJUSTED. EFFECTIVE IMMEDIATELY.',
+    { id: 'amb_meridian_ore',   sender: 'MERIDIAN EXCHANGE', text: 'Ore’s down. Has been for four shifts.',
       note: 'The adjustment is downward. The adjustment was made four cycles ago. The alert is for the old price.' },
-    { id: 'amb_concord_gate3',  sender: 'CONCORD GATE 3', text: 'NOTICE: INSPECTION PROTOCOL UPDATED. REF 44-C.',
+    { id: 'amb_concord_gate3',  sender: 'CONCORD GATE 3', text: 'New rules at Gate Three. Same queue.',
       note: 'Ref 44-C is the regulation Hale uses to file the second fine.' },
-    { id: 'amb_outpost9',       sender: 'OUTPOST 9 — BAR COMMS', text: "QUINN'S PLACE UNDER NEW MANAGEMENT. SAME RATES.",
+    { id: 'amb_outpost9',       sender: 'OUTPOST 9 — BAR COMMS', text: 'Quinn’s under new management. Quinn sets the rates.',
       note: "Quinn's rates have never changed. Quinn has never not been the management." },
-    { id: 'amb_tycho_47a',      sender: 'TYCHO RELAY', text: 'WEIGHT VARIANCE NOTICE: SHIPMENT 47-A UNDER REVIEW. CONTACT KESSLER.',
+    { id: 'amb_tycho_47a',      sender: 'TYCHO RELAY', text: 'Weight’s still off on that shipment. Ask Kessler.',
       note: '47-A is always under review. Contact Kessler has never resolved anything.' },
-    { id: 'amb_drift_claims',   sender: 'DRIFT MINERS COLLECTIVE', text: 'CLAIM FILING SUSPENDED: HOLLOW STATION. BACKLOG 22 CYCLES.',
+    { id: 'amb_drift_claims',   sender: 'DRIFT MINERS COLLECTIVE', text: 'Hollow’s stopped taking claims. Twenty-two shifts behind.',
       note: 'The backlog exists because filed claims are contested by claims filed the same shift by a second crew.' },
-    { id: 'amb_bourse_seals',   sender: 'BOURSE FREIGHT', text: 'CARGO INSURANCE REMINDER: VERIFY SEAL CODES BEFORE TRANSIT.',
+    { id: 'amb_bourse_seals',   sender: 'BOURSE FREIGHT', text: 'Check the seal before you cast off.',
       note: 'The seal code verification system logs to a database Mira has write access to.' },
-    { id: 'amb_concord_atmo',   sender: 'CONCORD LOGISTICS OVERSIGHT', text: 'SECTOR MAINTENANCE ADVISORY: ATMOSPHERIC RECYCLER SERVICE SCHEDULED. SECTORS NOT MEETING VIABILITY THRESHOLD INELIGIBLE. REVIEW REQUIREMENTS UNDER REF 44-C.',
+    { id: 'amb_concord_atmo',   sender: 'CONCORD LOGISTICS OVERSIGHT', text: 'Recycler crews go out today. The Pit’s off the list.',
       note: "REF 44-C is also the framework for atmospheric viability scoring. The Pit's viability score fell below threshold in year 3. The Pit has not been on this advisory list since year 3." },
     { id: 'amb_mts_clear_air', sender: 'MERIDIAN EXCHANGE',
-      text: 'CLEAR AIR INDEX: OUTER SECTORS WEAK. ATMO TOKEN DESK BID FIRM. SHORT INTEREST HELD.',
+      text: 'Air’s getting thin out past the belt. Buyers holding firm.',
       note: 'Beneficiary every cycle — MTS books gain when outer air fails. One legible receipt, no lecture.' },
-    { id: 'amb_ala_silt',       sender: 'CONCORD ALA DIVISION', text: 'SILT ALLOCATION NOTICE: REFINED SLURRY DELIVERY SUSPENDED FOR SECTOR 0 PENDING ATMO DEBT REVIEW. APPEAL WINDOW: 12 CYCLES.',
+    { id: 'amb_ala_silt',       sender: 'CONCORD ALA DIVISION', text: 'No slurry for the Pit till they pay for air.',
       note: 'The appeal window has been open and unfilled for 14 years. The Pit does not know it has one.' },
-    { id: 'amb_sec6_air',       sender: 'SECTOR 6 TRADING POST', text: 'BREATHABLE AIR: PRESSURIZED CANISTERS, 150KG, ORIGIN UNSPECIFIED. PRICE ON REQUEST.',
+    { id: 'amb_sec6_air',       sender: 'SECTOR 6 TRADING POST', text: 'Air for sale. Full cans. Don’t ask where we got it.',
       note: "The Quiet's booth. 'Origin unspecified' is the tell. The buyer pays for anonymity, not the air." },
-    { id: 'amb_helios_vent',    sender: 'HELIOS PRIME — MAINTENANCE', text: 'VENTILATION REVIEW CLOSED: BAY 7 ODOR CONSISTENT WITH TRANSIT. NO ACTION. TICKET Y3-C2.',
+    { id: 'amb_helios_vent',    sender: 'HELIOS PRIME — MAINTENANCE', text: 'Bay 7 still stinks. They’ve closed the complaint.',
       note: "A fourteen-year-old ticket about a smell in a Core warehouse. The player will not understand this popup the first time they see it. The grid that left the Pit in year 3 arrived at Helios, was shelved because Helios already had a better one, and has sat in bay 7 ever since. The smell complaint is the only record at the destination that the grid exists. Seeds the wrong-grid reveal the player uncovers at Ashfall Reach." },
     // Beneficiary-cycle lines (audit II.2): MTS books a recurring gain when outer air fails.
     // One legible receipt per cycle. No lecture. The number does the work.
     { id: 'amb_mts_atmo_short', sender: 'MERIDIAN EXCHANGE',
-      text: 'ATMO TOKENS — SECTOR 0 BID RAISED 0.4. SECTOR 6 BID RAISED 0.6. POSITION HELD. NEXT CLEAR IN 12 CYCLES.',
+      text: 'Air’s up again. Point four at the Pit. Point six in Six.',
       note: 'The Pit’s air gets worse; the token price climbs; the same desk holds the position. Twelve cycles later it clears again. One beneficiary, every cycle, with a line item.' },
     { id: 'amb_pit_filter_recall', sender: 'CONCORD ALA DIVISION',
-      text: 'FILTER RECALL NOTICE: SECTOR 0 BATCH R3-CARRIER WITHDRAWN. REPLACEMENT SCHEDULE: PENDING ALLOCATION REVIEW.',
+      text: 'Send the Pit filters back. No word on replacements.',
       note: 'The replacement never comes because the allocation review never closes. The recall line is the only record the replacement existed. R3-CARRIER is the grid now shelved in Helios Bay 7.' },
     { id: 'amb_d_shaft_collapse', sender: 'DRIFT MINERS COLLECTIVE',
-      text: 'SHAFT 7 STATUS: OPERATIONAL. CREW RETURN: 9 / 11. MOISTURE LOSS: 0.7T LOGGED.',
+      text: 'Eleven went down Shaft Seven. Nine came up. Shaft’s open.',
       note: 'Two miners did not return. The discrepancy is filed as 0.7t moisture loss — the sub-tonne skim column that keeps the real number off the casualty line. The 0.7t is lawful. The two are not on the casualty line because they were never on the crew line.' },
     { id: 'amb_quiet_count', sender: '[UNCORROBORATED RELAY]',
-      text: 'FORTY-ONE REGISTERED HULLS THIS LANE. FORTY-ONE TRANSIT FILINGS. ZERO DECLARED CARGO.',
+      text: 'Forty-one ships through here. Every last one swears it’s empty.',
       note: 'The Quiet move mass without manifest. The count matches the filings because the filings say nothing. The relay is uncorroborated because no one will sign it.' },
     { id: 'amb_reach_weigh_slip', sender: 'CRIMSON REACH — FREQUENCY 13',
       text: 'WEIGH-SLIP OPEN: FOUR HULLS THIS CYCLE. THREE FILLED. ONE SHORT. SHORT FALLS TO THE LANE.',
@@ -188,29 +188,29 @@ export const COMMS = {
 
   // TRAPS — mid-game, during jump charging or transit. Conditions gate them.
   traps: [
-    { id: 'trap_inspection', sender: 'CONCORD PATROL', text: 'RANDOM INSPECTION IN PROGRESS. PLEASE HOLD POSITION.',
+    { id: 'trap_inspection', sender: 'CONCORD PATROL', text: 'Hold there. Random check.',
       note: 'Inspections are never random. The algorithm was calibrated against a list of ships that paid bribes.',
       cond: (s) => hasContraband(s) && inHighSecurity(s) && sectorDwellS(s) > 90 },
-    { id: 'trap_audit', sender: 'MERIDIAN TRANSIT HUB', text: 'ACCOUNT ALERT: YOUR LAST SHIPMENT HAS BEEN FLAGGED FOR AUDIT. PLEASE DOCK FOR REVIEW.',
+    { id: 'trap_audit', sender: 'MERIDIAN TRANSIT HUB', text: 'Dock here. We need to count that last load again.',
       note: 'The resolution fee is the bribe amount the shipper declined to pay when the cargo was originally logged.',
       cond: (s) => (s.story && s.story.beatIndex >= 3) },
-    { id: 'trap_bounty_tag', sender: 'CINDER BOUNTY BOARD', text: 'TARGET UPDATE: BOUNTY TAG 7713 EXTENDED. NEW EXPIRY: 72 HOURS.',
+    { id: 'trap_bounty_tag', sender: 'CINDER BOUNTY BOARD', text: 'Another three days on that bounty.',
       note: "Tag 7713 is one digit off the player's tag (7714). This is either a data error or it isn't.",
       cond: (s) => (s.story && s.story.beatIndex >= 3) },
     { id: 'trap_distress', sender: 'FREE FRONTIER RELAY', text: 'DISTRESS SIGNAL: COORDINATES ATTACHED. REWARD POSTED.',
       note: 'The coordinates are in the contested corridor where Crimson Reach disables drives mid-transit.',
       cond: (s) => (s.story && s.story.beatIndex >= 4) },
-    { id: 'trap_audit_fee', sender: 'MERIDIAN TRANSIT HUB', text: 'RESOLUTION FEE INVOICED: ACCOUNT VHL-4471-T. PAYMENT WINDOW: 6 CYCLES. POSTED BEFORE INSPECTION.',
+    { id: 'trap_audit_fee', sender: 'MERIDIAN TRANSIT HUB', text: 'Your fee’s due in six shifts. Inspection’s still to come.',
       note: 'The fee was invoiced before the inspection that justifies it. The timestamp is the tell. The player who reads timestamps learns the inspection is the invoice.',
       cond: (s) => (s.story && s.story.beatIndex >= 3) },
-    { id: 'trap_medicine_trace', sender: 'CONCORD CUSTOMS', text: 'RELIEF CARGO TRACE: BATCH R3-CARRIER / SHIPMENT 47-A / ORIGIN: PENDING. NOTIFY HALE IF LOCATED.',
+    { id: 'trap_medicine_trace', sender: 'CONCORD CUSTOMS', text: 'Anybody seen that relief shipment? Hale wants the name on it.',
       note: 'The medicine the player may have hauled at B1 is being traced. Hale is the filer. The origin is pending because the origin is the Pit grid that never arrived. The player is the link and does not know it yet.',
       cond: (s) => (s.story && s.story.beatIndex >= 2 && s.story.beatIndex <= 5) },
   ],
 
   // PERSONAL — mid-game, tied to story beats. Fire once.
   personal: [
-    { id: 'pers_good_haul', sender: '[UNKNOWN ORIGIN]', text: 'GOOD HAUL LAST CYCLE. THE BOARD NOTICED.',
+    { id: 'pers_good_haul', sender: '[UNKNOWN ORIGIN]', text: 'We saw what you brought in.',
       note: 'Origin traces to Concord Relay 3, forwarded through four stations. This is how Director Vale communicates.',
       beat: 3, once: true },
     { id: 'pers_47a_pending', sender: 'CONCORD ADMIN', text: 'CONTRACT 47-A: PAYMENT PENDING. PLEASE ADVISE AVAILABILITY.',
@@ -222,10 +222,10 @@ export const COMMS = {
     { id: 'pers_voss_suspended', sender: 'HOLLOW STATION CLAIM OFFICE', text: 'VOSS FILING SUSPENDED: DISPUTE PENDING. NEW CREW ADVISE.',
       note: 'The second crew filed in time. The suspension will be lifted. The original claim reinstated. The second crew will not be notified.',
       beat: 5, once: true },
-    { id: 'pers_elroy_unsigned', sender: '[RETURNED — RECIPIENT UNKNOWN]', text: 'TO: E. / RE: THE THIRD TAG / YOU SAW IT. I KNOW YOU SAW IT. FILE OR DON\u2019T. THE TAG DID.',
+    { id: 'pers_elroy_unsigned', sender: '[RETURNED — RECIPIENT UNKNOWN]', text: 'You saw the third tag. So did I.',
       note: 'Unsigned message addressed to a single initial. Elroy was the B2 target; the third tag flickered 0.5s before the kill feed overwrote it. This message is the residue the flicker left — the same-dock guarantee that the moral bruise was real. The recipient is unknown because Elroy no longer has an address.',
       beat: 3, once: true },
-    { id: 'pers_kessler_margin', sender: 'TYCHO RELAY — PRIVATE QUEUE', text: 'KESSLER: YOUR DISCREPANCY CLOSED ITSELF. SIGNATURE ON FILE: VALE, D. NO ACTION REQUIRED FROM YOU.',
+    { id: 'pers_kessler_margin', sender: 'KESSLER', text: 'Vale signed off on the weight. Nobody asked me.',
       note: 'The player’s 47-A discrepancy was closed by someone who was not the player. The signature is Vale’s. Kessler is told, not asked. The player is neither. This is how the algorithm signs.',
       beat: 5, once: true },
   ],
@@ -260,16 +260,16 @@ export const COMMS = {
   // They remain single-line text so the comms backlog, captions, and one-voice floor carry identical
   // readable copy without a modal or a second narrative surface.
   story: [
-    { id: 'story_vale_profit_100k', sender: 'D. VALE / ADMIN / PRIORITY',
-      text: 'LIFETIME MARGIN: 100,000 CR. REF 44-C NOW APPLIES. KEEP THE LEDGER CLEAN.',
+    { id: 'story_vale_profit_100k', sender: 'VALE',
+      text: 'A hundred thousand clear. I read your books now.',
       note: 'First 100,000 lifetime profit. Vale notices the player as an economic actor, not on a scripted chapter boundary.',
       once: true, persist: true },
-    { id: 'story_vale_conflict_flip', sender: 'D. VALE / ADMIN / PRIORITY',
-      text: 'SECTOR REVISION FILED. YOUR WEIGHT IS IN THE MARGIN. REF 44-C.',
+    { id: 'story_vale_conflict_flip', sender: 'VALE',
+      text: 'That sector changed hands. Yours were on it.',
       note: 'First conflict flip with non-zero player influence. An NPC-only territorial change does not address the player.',
       once: true, persist: true },
-    { id: 'story_vale_claim_charter', sender: 'D. VALE / ADMIN / PRIORITY',
-      text: 'CHARTER RECORDED: {CLAIM}. OWNERSHIP ENTERS THE LEDGER. REF 44-C.',
+    { id: 'story_vale_claim_charter', sender: 'VALE',
+      text: '{CLAIM} is yours. I know who to call.',
       note: 'First player claim charter. The live body name replaces {CLAIM} so the filing identifies what the player owns.',
       once: true, persist: true },
     // Final direct line — fires once at endgame jump-charge, regardless of choice (B7).
@@ -351,7 +351,7 @@ export const BEAT_CONTENT = [
     beat: 0, phase: 1,
     // Flavor-only Captain's Log voice (story-mode panel / Mission Log context). Not a flight
     // command — first-flight B0 uses the one-verb hierarchy (HUD tracker + single tutorial bark).
-    hint: 'Contract 47-A. Mass on accept: 12.4t. Authorization: VALE, D. / REF 44-C. Sample the discrepancy. Deliver Helios. Payment withheld.',
+    hint: "The sample's bolted to a marker rock.",
     // Bulkhead: the previous crew's last words. Set by _fireColdStart() on game:started so it's there
     // from the first frame. This beat's graffiti only adds the airlock line (seen on first dock).
     // The gang line stays on the bulkhead through B2; at B3 the story takes it over.
@@ -366,7 +366,7 @@ export const BEAT_CONTENT = [
   },
   { // B1 — HONEST WORK
     beat: 1, phase: 1,
-    hint: 'Haul the components. The manifest will say INDUSTRIAL COMPONENTS. At destination it will say SURPLUS REDISTRIBUTION. Nobody will flag the change. This is normal.',
+    hint: "You held it. I've a sealed crate for Tethys.",
     graffiti: [
       { line: GRAFFITI.REDISTRIBUTED, where: 'airlock' }, // appears at destination airlock
       { line: GRAFFITI.MANIFEST_ALREADY_SIGNED, where: 'airlock', delayS: 5 },
@@ -376,14 +376,14 @@ export const BEAT_CONTENT = [
   },
   { // B2 — FIRST BLOOD (Elroy)
     beat: 2, phase: 1,
-    hint: 'Eliminate the hostile. The tag will read UNKNOWN before, THREAT NEUTRALIZED after. There is a third tag, briefly. You may not catch it.',
+    hint: "Heard the furnace came up short. I pay people like that.",
     graffiti: [], // Elroy's outcome determines the wall when the writ resolves.
     comms: [],
     hudLie: 'civilian_tag_flicker', // CIVILIAN VESSEL — REGISTERED flickers 0.5s, then kill feed overwrites
   },
   { // B3 — BIGGER BOAT
     beat: 3, phase: 1,
-    hint: 'Buy a bigger hull. A ship at the yard is named VARIANCE ADJUSTMENT. That is Kessler\u2019s terminology. Someone who worked the scales named it before they sold it.',
+    hint: "Heard about the register. My yard has a bigger boat.",
     graffiti: [
       { line: GRAFFITI.WELD_KNOWS, where: 'shipyard' },
       { line: GRAFFITI.VARIANCE_ADJUSTMENT, where: 'shipyard', author: 'hull stencil' },
@@ -391,7 +391,7 @@ export const BEAT_CONTENT = [
       // The gang's voice is gone. You're no longer just flying a dead crew's ship.
       { line: GRAFFITI.THEY_KNEW_THE_MASS, where: 'bulkhead' },
     ],
-    comms: ['pers_good_haul'], // "GOOD HAUL LAST CYCLE. THE BOARD NOTICED." — the Vale popup
+    comms: ['pers_good_haul'], // "We saw what you brought in." — the Vale popup
     hudLie: null,
   },
   { // B4 — PICK A SIDE (branch)
@@ -541,8 +541,8 @@ export const CONTRACT_47A_B0_BODY = Object.freeze({
   massDeliverT: 0,
   authorization: 'APPROVED: VALE, D. / MID-SECTOR ADMIN / REF 44-C',
   code: 'VALE-ALA-47A',
-  summary: 'A sealed sample is on the marker rock. Bring it to Helios Station.',
-  fullText: 'Bring back the sealed sample for Helios Station. Pay is held while the paperwork clears. Mass on accept 12.4t; weighed and logged on delivery. Fine print: REF 44-C, approved by Vale, D., Mid-Sector Admin, code VALE-ALA-47A.',
+  summary: 'Rope the sample off the marker rock. Watch for the black ship. Tow it to Helios Station.',
+  fullText: 'Tow the sealed sample to Helios Station. Keep the Rope on till you dock. Vale signed for 12.4t before we weighed it. REF 44-C · VALE-ALA-47A.',
 });
 
 /** Post-ending home airlock lines (ENDGAME-B7). Keyed by ending id. */
@@ -626,32 +626,32 @@ export const CHARACTER_INTERRUPTS = Object.freeze([
   {
     // Recognition: the sealed 47-A sample is aboard and its shelf is still empty.
     id: 'char_kessler_sample_aboard',
-    sender: 'TYCHO RELAY — PRIVATE QUEUE',
-    text: 'KESSLER: THE ASSAY SAMPLE IS ON YOUR MANIFEST AND THE BAY 7 SHELF IS STILL EMPTY. MOVE IT BEFORE THE VARIANCE FILE GROWS A SECOND PAGE.',
+    sender: 'KESSLER',
+    text: 'You’ve got my sample. I’ve got an empty shelf.',
     ttl: 7,
     cond: (s) => !!(s.story && (s.story.beatIndex | 0) >= 1) && hasCargo(s, 'cmdty_47a_assay_sample'),
   },
   {
     // Recognition + local stakes: the since-first-launch fragment does not scan in a patrolled sector.
     id: 'char_kessler_composite_quiet',
-    sender: 'TYCHO RELAY — PRIVATE QUEUE',
-    text: 'KESSLER: THAT COMPOSITE HAS BEEN IN YOUR HOLD SINCE FIRST LAUNCH. IT DOES NOT SCAN HERE EITHER. DO NOT MAKE IT SOMEONE\u2019S PROBLEM.',
+    sender: 'KESSLER',
+    text: 'Still carrying that scrap? Their scanners can’t read it either.',
     ttl: 7,
     cond: (s) => inHighSecurity(s) && sectorDwellS(s) > 45 && hasCargo(s, THREAD_B_FRAGMENT_ID),
   },
   {
     // Local stakes: a full hold in a patrolled sector is the audit machine's favorite shape.
     id: 'char_vale_full_hold',
-    sender: 'D. VALE / ADMIN / PRIORITY',
-    text: 'VALE: A FULL HOLD THROUGH A PATROLLED SECTOR READS AS A CONFESSION WITH A MANIFEST ATTACHED. SPLIT IT OR SIGN FOR IT.',
+    sender: 'VALE',
+    text: 'Full hold. Patrol ahead. Whose name shall I give them?',
     ttl: 7,
     cond: (s) => fullLoad(s) && inHighSecurity(s),
   },
   {
     // Recognition: Concord notoriety (the same observable fact that flips the HUD meta-arc early).
     id: 'char_orrin_notoriety',
-    sender: 'WARRANT ORRIN',
-    text: 'ORRIN: YOUR FILE CROSSED MY DESK TWICE THIS CYCLE. THE INSPECTION LOTTERY IS NOT A LOTTERY ANYMORE.',
+    sender: 'ORRIN',
+    text: 'Twice today. I can pick your ship out by the welds.',
     ttl: 8,
     cond: (s) => !!(s.factions && s.factions.faction_scn && (s.factions.faction_scn.rep || 0) <= -100),
   },

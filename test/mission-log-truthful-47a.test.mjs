@@ -141,10 +141,10 @@ test('the contract terms print the paperwork and the delivery reward', () => {
   const byLabel = new Map(terms.map((t) => [t.label, t]));
   // The one acceptance the contract makes: money moves on delivery, not on signing.
   assert.equal(byLabel.get('Pays').text, `+${CONTRACT_47A_REWARD_CR} cr`);
-  assert.match(byLabel.get('Mass').text, /12\.4t on accept/, 'acceptance mass from the contract body');
-  assert.match(byLabel.get('Mass').text, /reconciled to log on delivery/, 'delivery mass is reconciled, not guessed');
-  assert.equal(byLabel.get('Auth').text, CONTRACT_47A_B0_BODY.authorization);
-  assert.equal(byLabel.get('Code').text, CONTRACT_47A_B0_BODY.code);
+  assert.match(byLabel.get('Mass').text, /12\.4t/, 'acceptance mass from the contract body');
+  assert.match(byLabel.get('Mass').text, /Weigh again at Helios/, 'delivery mass is reconciled, not guessed');
+  assert.equal(byLabel.get('Auth').text, 'Director Vale');
+  assert.equal(byLabel.has('Code'), false, 'the code belongs on the original slip');
   for (const term of terms) {
     assert.ok(term.text.length > 0, `term ${term.label} must never render empty`);
     assert.doesNotMatch(term.text, /undefined|null|NaN|close cleanly/, `term ${term.label} hit a fallback`);
@@ -157,7 +157,7 @@ test('the command brief and next step describe the sample job, not freight boile
   const brief = missionCommandBrief(m, state);
   assert.match(brief.what, /Helios Station/);
   assert.match(brief.where, /Helios Station/);
-  assert.match(brief.how, /latch the marked/i);
+  assert.match(brief.how, /Rope the marked/i);
   assert.match(brief.how, /47-A sample/i);
   assert.doesNotMatch(brief.how, /hand over the cargo/i, '47-A is a recovery, not a freight handoff');
   assert.match(brief.why, /sealed sample/);
@@ -205,7 +205,7 @@ test('B0 brief follows the actual sample site, then the real recovery owner hand
   assert.match(before.what, /Bring the 47-A sample/i);
   assert.match(before.where, /^(47-A sample|The marked rock)/);
   assert.match(before.where, /Helios Prime/);
-  assert.match(before.how, /latch the marked 47-A sample/i);
+  assert.match(before.how, /Rope the marked 47-A sample/i);
   assert.equal(state.nav.waypoint.missionId, mission.id);
   assert.deepEqual(state.nav.waypoint.pos, source.pos, 'owner waypoint is the real marked source fix');
   const beforeMap = missionMapAction(state, mission, true);

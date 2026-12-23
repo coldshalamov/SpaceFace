@@ -376,7 +376,7 @@ function cinderIntakeReason(state, hull) {
 function cinderDeliveryAdvice(state, hull) {
   const wanted = isPlayerWanted(state);
   const refusal = 'ROOK REFUSES WHILE WANTED. Preserve this hull and resolve your status through the law. Quiet Line payment is not Rook proof.';
-  const instruction = wanted ? refusal : 'Hull inside the 100-WU ring at no more than 8 WU/s. Clearance and tow can finish in either order.';
+  const instruction = wanted ? refusal : 'Bring the hull inside Rook’s ring, dead slow.';
   const pad = rookPadPosition(), check = rookDeliveryCheck(hull, pad);
   const distance = Math.hypot(hull.pos?.x - pad.x, hull.pos?.z - pad.z);
   if ((state.run?.kind && state.run.kind !== 'adventure') || state.mode !== 'flight'
@@ -445,11 +445,11 @@ export function cinderJournalAction(state) {
     ? ' Rook refuses delivery while WANTED. Paying a hull price at Quiet Line does not clear that status or file Rook’s proof.' : '';
   const towing = cinderPlayerTow(m, state);
   const handling = towing ? cinderTowHandling(state, towing) : null;
-  const next = report.delivered ? 'Finish the remaining clearances; the booth payment and contract settlement are separate.'
-    : towing ? 'Keep the original hull on the Line. Rook buys inside his 100-WU ring at Expanse at 8 WU/s or slower.'
-    : report.cleared < 3 ? 'Clear the remaining marked Wasps on the Ashfall approach. Keep one real hull intact for Rook; clearance and delivery can finish in either order.'
-    : report.recorded > 0 ? (['Marked Cinder hull — recovery pending', 'Cinder wreck evidence pending'].includes(focus.label) ? focus.reason : 'Track follows the original marked hull at its recorded position. Reattach after Continue; tow it to Rook’s 100-WU ring at Expanse at 8 WU/s or slower.')
-    : 'Aftermath evidence is pending. Follow the recorded objective; no replacement hull or loss credit is invented.';
+  const next = report.delivered ? 'Rook’s got his hull. Finish the Wasps for the rest.'
+    : towing ? 'Keep the hull on the Rope. Ease it into Rook’s ring at Expanse.'
+    : report.cleared < 3 ? 'Finish the Wasps off Ashfall. Save one hull for Rook.'
+    : report.recorded > 0 ? (['Marked Cinder hull — recovery pending', 'Cinder wreck evidence pending'].includes(focus.label) ? focus.reason : 'Rope the marked wreck. Bring it to Rook’s ring at Expanse, dead slow.')
+    : 'Waiting for a fix on the wreck.';
   return { tone: 'primary', label: 'CINDER FIELD REPORT', title: focus.label, missionId: m.id,
     body: `${report.text} ${next}${handling ? ' ' + handling.text : ''}${law}`,
     meta: `${report.cleared}/3 clearances · ${report.delivered ? 'Rook proof filed' : 'Rook proof outstanding'}` };

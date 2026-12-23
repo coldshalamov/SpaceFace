@@ -59,11 +59,11 @@ export const DEPTH_PROGRAM_CONTACTS = Object.freeze([
 ]);
 
 export const CONTACT_CARDS = Object.freeze([
-  card('contact_kessler', 'Kessler', 'Cargo Registrar', 'station_tethys', 'The variance file never closes.'),
+  card('contact_kessler', 'Kessler', 'Cargo Registrar', 'station_tethys', 'Weigh it again. I’ll wait.'),
   card('contact_mira', 'Mira', 'Freight Seal Clerk', 'station_tethys', 'The seal changes hands, never owners.'),
   card('contact_rook', 'Rook', 'Bounty Broker', 'station_tethys', 'One name. Two payers.'),
-  card('contact_elroy', 'Elroy', 'Pit Maintenance', null, 'Filed the recycler report. Tagged hostile afterward.'),
-  card('contact_slate', 'Slate', 'Shipyard Welder', 'station_tethys', 'The weld remembers both cuts.'),
+  card('contact_elroy', 'Elroy', 'Pit Maintenance', null, 'I reported the fault. Then they put a price on me.'),
+  card('contact_slate', 'Slate', 'Shipyard Welder', 'station_tethys', 'I know that seam. I cut it twice.'),
   card('contact_callum', 'Callum', 'Meridian Broker', 'station_tethys', 'Prosperous, polite, and never punished.'),
   card('contact_vale', 'Director Vale', 'Mid-Sector Admin', null, 'Authorization appears on every sealed line.'),
   card('contact_kurtz', 'the Ashfall Witness', 'Ashfall Witness', 'station_ashcache', 'Eleven years counting the same mass.'),
@@ -80,17 +80,17 @@ const line = (id, beatIndex, variant, contactId, sender, text, choiceId = null) 
 export const BEAT_COMMS = Object.freeze([
   // W-BOOKS-0-2 (§34.7): the comms name the book route — the lane skim, the alloy run,
   // the cinder board, not the old set pieces.
-  line('comms.47a.b0.primary', 0, 'primary', 'contact_kessler', 'KESSLER', 'Sample the variance. Run the lane home. Dock Helios.'),
-  line('comms.47a.b0.recovery', 0, 'failure_recovery', 'contact_kessler', 'KESSLER', 'Manifest remains open. Sample again, then dock.'),
-  line('comms.47a.b1.primary', 1, 'primary', 'contact_kessler', 'KESSLER', 'The book posts the alloy run. Scale 4 and the furnace follow.'),
-  line('comms.47a.b1.recovery', 1, 'failure_recovery', 'contact_kessler', 'KESSLER', 'Honest work holds. The book re-posts the next job.'),
-  line('comms.47a.b1.scale4_handoff', 1, 'step_handoff', 'contact_kessler', 'KESSLER DESK', 'Variance filed. Ceres furnace detail next. Three pods off a dead hauler. That cable on the first one should be cold.'),
+  line('comms.47a.b0.primary', 0, 'primary', 'contact_kessler', 'KESSLER', "The sample's bolted to a marker rock."),
+  line('comms.47a.b0.recovery', 0, 'failure_recovery', 'contact_kessler', 'KESSLER', "Try the marker again. Bring the sample back to Helios."),
+  line('comms.47a.b1.primary', 1, 'primary', 'contact_kessler', 'KESSLER', "You held it. I've a sealed crate for Tethys."),
+  line('comms.47a.b1.recovery', 1, 'failure_recovery', 'contact_kessler', 'KESSLER', "Still got work for you. Check the board."),
+  line('comms.47a.b1.scale4_handoff', 1, 'step_handoff', 'contact_kessler', 'KESSLER', 'Three pods at Ceres. That first cable should be cold.'),
   // Mira's desk kept the delivered crate on the plate; one line points it out.
   line('comms.47a.b1.alloy_handoff', 1, 'step_handoff', 'contact_mira', 'MIRA', 'Your crate is on Scale 4. Watch it.'),
-  line('comms.47a.b2.primary', 2, 'primary', 'contact_rook', 'ROOK', 'Cinder board first. Compost, the Nest, the register after.'),
-  line('comms.47a.b2.recovery', 2, 'failure_recovery', 'contact_rook', 'ROOK', 'The board still holds. The book re-posts the next job.'),
-  line('comms.47a.b3.primary', 3, 'primary', 'contact_slate', 'SLATE', 'Variance Adjustment posts first. Maw and Foreman follow.'),
-  line('comms.47a.b3.recovery', 3, 'failure_recovery', 'contact_slate', 'SLATE', 'The yard list holds. The book re-posts the job.'),
+  line('comms.47a.b2.primary', 2, 'primary', 'contact_rook', 'ROOK', "Heard the furnace came up short. I pay people like that."),
+  line('comms.47a.b2.recovery', 2, 'failure_recovery', 'contact_rook', 'ROOK', "Still hiring. Same board."),
+  line('comms.47a.b3.primary', 3, 'primary', 'contact_slate', 'SLATE', "Heard about the register. My yard has a bigger boat."),
+  line('comms.47a.b3.recovery', 3, 'failure_recovery', 'contact_slate', 'SLATE', "Yard’s still open. Pick up the job again."),
   line('comms.47a.b4.primary', 4, 'primary', 'contact_vale', 'V. DIRECTOR', 'Three doors. Each runs its own operation. Choose.'),
   line('comms.47a.b4.recovery', 4, 'failure_recovery', 'contact_vale', 'V. DIRECTOR', 'All three doors remain available.'),
   line('comms.47a.b5.primary', 5, 'primary', 'contact_callum', 'CALLUM', 'Not on the floor, Wren. The exchange listens.'),

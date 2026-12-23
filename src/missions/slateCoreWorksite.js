@@ -46,7 +46,7 @@ export function slateCoreWorksiteFocus(owner, mission) {
       stationId: null,
       label: 'Slate receiving beacon',
       pos: layout.receiver,
-      reason: `Settle the core within ${layout.radius} u at ${layout.maxSpeed} u/s or less`,
+      reason: `Ease the core up to the beacon, dead slow.`,
     };
   }
 
@@ -57,7 +57,7 @@ export function slateCoreWorksiteFocus(owner, mission) {
     pos: { x: pos.x, z: pos.z },
     presentationEntityId: core?.id ?? null,
     presentationEntityGeneration: core?.occupantGeneration ?? null,
-    reason: `Latch the ${layout.mass}t core and bring it to the receiving beacon`,
+    reason: `Rope the core. Swing wide of the drum.`,
   };
 }
 
@@ -142,7 +142,7 @@ export function syncSlateCore(owner, m) {
   if (!beacon) owner.helpers.spawnEntity?.({ type: 'payload', team: 2, pos: layout.receiver, vel: { x: 0, z: 0 },
     radius: 8, mass: 1, hull: 1, hullMax: 1, collides: false, ttl: Infinity, homeSectorId: SLATE_SECTOR,
     data: { persistenceOwner: OWNER, slateMissionId: m.id, slateSlot: 'receiver', tetherable: false,
-      scanLabel: 'SLATE RECEIVING — within 70 WU, below 18 WU/s' } });
+      scanLabel: 'Slate’s beacon · dead slow' } });
   const pilot = owner.state.entities.get(owner.state.playerId);
   if (!drum && Math.hypot(row.pos.x - layout.gantry.x, row.pos.z - layout.gantry.z) > 50
       && (!pilot?.pos || Math.hypot(pilot.pos.x - layout.gantry.x, pilot.pos.z - layout.gantry.z) > 32 + (pilot.radius || 20))) {
