@@ -70,7 +70,7 @@ import { reservedCargoQuantity } from '../../../systems/cargo.js';
 import { sableVennServiceAvailable } from '../../../data/sableVenn.js';
 import { mountSableDemo, sablePreviewStamp, sablePreviewMatches } from '../../orrery/sableDemo.js';
 import { instanceIdentityText } from '../../../systems/shipLedger.js';
-import { inspectComponentProvenance } from '../../../shipjack/componentProvenance.js';
+import { inspectComponentProvenance, quoteModuleSale } from '../../../shipjack/componentProvenance.js';
 import { registryOwnerLabel } from '../../../shipjack/model.js';
 import { normalizeModuleProvenance } from '../../../data/lineProgression.js';
 import { hullNameForOwnedShip, SHIP_NAME_MAX } from '../../../data/hullIdentity.js';
@@ -1259,7 +1259,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // (a dotted word), never a lamp that cannot light (wave 2 r2 SH2).
       if ((btn.hasAttribute('data-fit-slot') || btn.hasAttribute('data-payload-fit')) && host !== 'flight') dressLampKey(btn);
     }
-    for (const btn of chooserEl.querySelectorAll('[data-payload-buy], [data-payload-sell]')) paintKey(btn, 'small');
+    for (const btn of chooserEl.querySelectorAll('[data-payload-buy], [data-payload-sell], [data-sell-inv]')) paintKey(btn, 'small');
     syncKeys(chooserEl);
   }
 
@@ -4864,7 +4864,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         holdByDef.set(key, row);
       } else {
         // Right size, wrong mount — the buy list refuses these in words; the hold must too.
-        const row = holdRefusedByDef.get(key) || { d, count: 0, instText, provMark };
+        const row = holdRefusedByDef.get(key) || { d, count: 0, instanceId: item.instanceId, instText, provMark };
         row.count += 1;
         holdRefusedByDef.set(key, row);
       }
@@ -4897,6 +4897,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const btn = blocked
         ? `<span class="k-t-fine k-38 sx-modrow__lock">In hold${countTag}</span>`
         : `<button type="button" ${stationControlAttrs('fit-from-hold')} class="k-word k-word--fine k-word--primary sx-modrow__buy" data-fit-inv="${escapeHtml(instanceId)}" data-fit-inv-slot="${slotIndex}" ${availability.outfitEnabled ? '' : `disabled aria-label="${escapeHtml(availability.outfitLabel)}"`}>Fit${countTag}</button>`;
+      const sale = quoteModuleSale(ctx.state, { instanceId });
+      const sellBtn = sale.ok
+        ? `<button type="button" ${stationControlAttrs('sell-from-hold')} class="k-word k-word--fine sx-modrow__buy" data-sell-inv="${escapeHtml(instanceId)}">${stationControlLabel('sell-from-hold')} <small class="k-38">${fmt(sale.quote.amount)} cr</small></button>` : '';
       const thumbHtml = itemThumbHtml({ ...d, defId: d.id, size: d.size || (slot && slot.size) }, { size: 'md', className: 'sx-modrow__thumb' });
       const iconHtml = provMark
         ? `<span class="sx-provmark" data-mark="${escapeHtml(provMark)}" tabindex="0" role="img" aria-label="${escapeHtml(provMark)} rim" data-why="${escapeHtml(provMark)} rim">${thumbHtml}</span>`
@@ -4912,7 +4915,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
               ['note', instText ? `This unit: ${instText}` : ''],
               [blocked ? 'note is-refusal' : 'note', blocked ? blockedText : 'Already paid for — fits this slot.'],
             ])}</span></span>` +
-          `<span class="k-row__num sx-modrow__act">${sableTrialButton(d)}${btn}</span>` +
+          `<span class="k-row__num sx-modrow__act">${sableTrialButton(d)}${btn}${sellBtn}</span>` +
         `</li>`
       );
     };
@@ -5067,7 +5070,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           : '') +
         (availability.outfitEnabled ? '' : `<p class="k-sentence sx-muted">${escapeHtml(availability.outfitLabel)}</p>`) +
         (fittedId ? `<ul class="k-words k-words--row"><li><button type="button" ${stationControlAttrs('remove-module')} class="k-word k-word--emph sx-chooser__unfit" data-unfit="${slotIndex}" ${availability.outfitEnabled ? '' : `disabled aria-label="${escapeHtml(availability.outfitLabel)}"`}>${availability.outfitEnabled ? `Remove ${escapeHtml(fittedName)}` : 'Dock to remove'}</button></li></ul>` : '') +
-        (holdList ? `<p class="k-caps sx-chooser__kicker sx-chooser__hold">In your hold</p><ul class="k-rows sx-chooser__list">${holdList}</ul>` : '') +
+        (holdList ? `<p class="k-caps sx-chooser__kicker sx-chooser__hold">In your hold</p><ul class="k-rows sx-chooser__list sx-chooser__list--hold">${holdList}</ul>` : '') +
         `<ul class="k-rows sx-chooser__list">${(list + refusedList) || '<li class="k-sentence sx-muted">No compatible modules.</li>'}</ul>` +
       `</div>`;
     dressChooser();
@@ -6392,6 +6395,17 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         ctx.bus.emit('audio:cue', { id: UI_SWITCH_DETENT_CUE });
       }
       closeChooser(); setTimeout(refresh, 70); return;
+    }
+    const si = ev.target.closest('[data-sell-inv]');
+    if (si) {
+      if (si.disabled || fitPending || !ctx.bus) return;
+      const instanceId = si.getAttribute('data-sell-inv');
+      const sale = quoteModuleSale(ctx.state, { instanceId });
+      if (!sale.ok) { ctx.bus.emit('toast', { text: sale.reason, kind: 'warn', ttl: 4 }); return; }
+      si.disabled = true; // one press, one part: the row is redrawn once the money lands
+      ctx.bus.emit('ui:sellModule', { instanceId, quote: sale.quote, operationId: `part:${sale.quote.fingerprint}:${instanceId}` });
+      setTimeout(() => { si.disabled = false; refresh(); }, 400);
+      return;
     }
     const uf = ev.target.closest('[data-unfit]');
     if (uf && !uf.disabled && shipworksActionAvailability(ctx.state).outfitEnabled) {

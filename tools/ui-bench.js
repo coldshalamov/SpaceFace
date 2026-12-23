@@ -1598,6 +1598,8 @@ async function finishShot(shot) {
         }
       }
       if (shot.rig === 'adventure') {
+        // One gun in the hold, so the rack shows Fit and Sell beside a stored part.
+        state.player.moduleInventory = [{ instanceId: 'bench-spare', defId: 'wpn_pulse_laser_s' }];
         const socket = screensEl.querySelector('.sx-hardpoint--weapon[data-spatial-slot]')
           || screensEl.querySelector('.orr-sw-node[data-slot="0"]');
         if (socket) socket.click();

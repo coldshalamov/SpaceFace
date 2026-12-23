@@ -752,6 +752,10 @@ ${W} .sx-modrow .sx-modrow__metric i { font-style:normal; }
   ${W} .sx-chooser__list[data-overflow="0"] { -webkit-mask-image:none !important; mask-image:none !important; }
   ${W} .sx-sw__chooser { -webkit-mask-image:none !important; mask-image:none !important; }
 }
+/* What you already own keeps its keys in view; the shop below takes what is left. */
+${W} .sx-chooser__list--hold { flex:0 0 auto !important; max-height:46% !important; }
+${W} .sx-chooser__list--hold .sx-modrow .sx-modrow__act { display:flex !important; flex-direction:row !important; gap:6px; width:100% !important; }
+${W} .sx-chooser__list--hold .sx-modrow .sx-modrow__act .sx-modrow__buy { flex:1 0 auto !important; justify-content:center; width:auto !important; min-width:56px !important; min-height:30px !important; padding:0 6px !important; margin:0 !important; align-items:center !important; white-space:nowrap !important; }
 /* For Sale: the stats stand under the render; at 720 the render fills the stage */
 ${W}.sx-sw--buying.orr-sw--jig .sx-sw__stats, ${W}.sx-sw--buying .sx-sw__stats { left:50% !important; right:auto !important; transform:translateX(-50%); top:auto !important; bottom:4% !important; width:min(520px, 80%) !important; max-height:none !important; }
 @media (max-height:800px) {
