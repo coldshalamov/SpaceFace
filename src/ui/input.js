@@ -37,6 +37,7 @@ import { dedupError } from '../core/warnDedup.js';
 import { createDockIntent } from '../core/dockIntent.js';
 import { dockBiohazardCargo, BIOHAZARD_DECLARATION_FEE, BIOHAZARD_DECLARATION_HOLD_MS } from '../core/dockAccess.js';
 import { laneInputWrite } from '../core/simLaneCommands.js';
+import { sendWheelVerb } from './contextWheel.js';
 import { activeAuthoredRace } from '../systems/racingSteer.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { createPointerLeash, stepPointerLeash, movePointerLeash, resetPointerLeash, leashBreakPx } from './pointerLeash.js';
@@ -1372,13 +1373,21 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (isUiInteractionFenced(state) || screenManager.isOpen() || (state.ui && state.ui.docked) || state.mode !== 'flight') return;
     if (!isPinch && wheelTargetScrolls(ev.target)) return;
 
+    // Chrome turns Shift+wheel sideways, and Shift is Boost: read it as the same roll.
+    const dy = Number(ev.deltaY) || (ev.shiftKey ? Number(ev.deltaX) : 0) || 0;
+    if (dy === 0) return;
+    // With something on the Rope the wheel is the winch. Ctrl+wheel (or a pinch) still zooms.
+    if (!isPinch && state.player?.tether?.active) {
+      const steps = Math.abs(dy) / (ev.deltaMode === 1 ? 3 : ev.deltaMode === 2 ? 1 : 100);
+      if (sendWheelVerb(ctx, { action: dy < 0 ? 'reelIn' : 'reelOut', phase: 'notch', steps })) return;
+    }
+
     let delta = 0;
     if (isPinch) {
       // Proportional smooth zoom for trackpad pinch/expand gestures. Exponential in the
       // wheel delta so the feel matches the per-notch multiplicative step below: equal
       // finger travel always buys the same zoom ratio, and small deltas stay precise.
-      const rawY = Number(ev.deltaY) || 0;
-      const clampedY = Math.max(-100, Math.min(100, rawY));
+      const clampedY = Math.max(-100, Math.min(100, dy));
       const currentPinchZoom = (state.camera && state.camera.zoom) || 144;
       delta = currentPinchZoom * (Math.exp(clampedY * 0.002) - 1);
     } else {
@@ -1387,7 +1396,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       // linear max(16, 8%) step felt stiff far out and jumpy close in, then spent ~1s
       // easing through ZOOM_LERP — that double lag was the molasses.
       const currentZoom = (state.camera && state.camera.zoom) || 144;
-      const factor = ev.deltaY > 0 ? 1.15 : 1 / 1.15;
+      const factor = dy > 0 ? 1.15 : 1 / 1.15;
       delta = currentZoom * (factor - 1);
     }
     if (delta !== 0) {

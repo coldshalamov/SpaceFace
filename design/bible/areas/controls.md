@@ -2,7 +2,7 @@
 
 ### CTRL-01 Keyboard and mouse?
 
-**Decision.** The keyboard flies and the mouse fights. W and S thrust, A and D turn, Shift boost, Space roll, X full stop, left mouse fires, right mouse telekinesis, F Rope, 1 to 5 Pull, Shove, Pin, Bomb, Plow. Tab next enemy, Shift+Tab next object. E use, [ and ] reel, wheel zoom, hold Q for everything else, C scan, G mine, V cloak, I cargo, B Works, M chart, Esc pause. All rebindable. The mouse never turns the ship.
+**Decision.** The keyboard flies and the mouse fights. W and S thrust, A and D turn, Shift boost, Space roll, X full stop, left mouse fires, right mouse telekinesis, F Rope, 1 to 5 Pull, Shove, Pin, Bomb, Plow. Tab next enemy, Shift+Tab next object. E use, [ and ] reel, wheel zoom (while something is on the Rope the wheel reels and Ctrl+wheel zooms), hold Q for everything else, C scan, G mine, V cloak, I cargo, B Works, M chart, Esc pause. All rebindable. The mouse never turns the ship.
 
 **Why.** Owner ruling, 11 December. Two hands, two jobs.
 

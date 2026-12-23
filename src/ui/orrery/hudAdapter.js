@@ -207,7 +207,7 @@ function activeLineControlHint(state, claimedDigits, device) {
     const code = availableCodes(resolveActionCodes(state, action), claimedDigits)[0];
     return code ? formatBindingCode(code) : '';
   };
-  const parts = [`Press ${key} again to let go`];
+  const parts = [`Press ${key} again to let go`, 'ROLL THE WHEEL TO REEL'];
   const reelIn = first('reelIn');
   const reelOut = first('reelOut');
   if (reelIn) parts.push(`${reelIn} REEL IN`);

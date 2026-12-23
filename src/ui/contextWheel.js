@@ -104,6 +104,15 @@ export function contextWheelSlices(state, callinPending = 0) {
   return [...contextual, ...rest].slice(0, WHEEL_MAX_SLICES);
 }
 
+/** Hand the simulation's input owner one wheel verb: directly on the page, as a descriptor on the worker. */
+export function sendWheelVerb(ctx, verb) {
+  const sys = ctx?.registry?.get?.('input');
+  if (typeof sys?.applyWheelVerb === 'function') {
+    try { if (sys.applyWheelVerb(verb) === true) return true; } catch (_) {}
+  }
+  return laneDomEvent({ type: 'wheelVerb', ...verb });
+}
+
 export function createContextWheel(ctx) {
   const { bus, state } = ctx;
   const root = typeof document !== 'undefined' ? document.getElementById('ui-root') : null;
@@ -276,13 +285,7 @@ export function createContextWheel(ctx) {
   }
 
   function applyVerb(slice) {
-    const sys = simInput();
-    const payload = { action: slice.action, phase: slice.phase };
-    if (sys && typeof sys.applyWheelVerb === 'function') {
-      try { if (sys.applyWheelVerb(payload) === true) return true; } catch (_) {}
-    }
-    // Worker lane: the facade ships the same descriptor the sim's ingest handles.
-    return laneDomEvent({ type: 'wheelVerb', action: slice.action, phase: slice.phase });
+    return sendWheelVerb(ctx, { action: slice.action, phase: slice.phase });
   }
 
   function choose(slice, source = 'wheel-release') {

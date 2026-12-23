@@ -463,6 +463,9 @@ function freshGamepadLifecycleQuarantine({ continuous = false } = {}) {
   return q;
 }
 
+// Mouse-wheel winch: how long one notch runs the motor, and the most a fast roll can bank.
+const REEL_NOTCH_S = 0.2;
+const REEL_NOTCH_MAX_S = 0.6;
 // FB-113: hold verbs a player may opt into press-to-toggle latches for. reelIn/reelOut are the
 // dedicated winch keys. The Rope key is not here: it has no hold, every press toggles the line
 // (owner ruling 2026-12-13), so a latch would only swallow every second press. Defaults are all
@@ -1714,7 +1717,24 @@ export const input = {
       else latches[action] = true;
       return true;
     }
+    if (d.phase === 'notch') return this._addReelNotch(action, d.steps);
     return appendFlightEdge(this, { action, pressed: true, source: 'wheel', sector: st && st.world && st.world.currentSectorId });
+  },
+
+  /** One mouse-wheel notch turns the winch for a moment. Rolling back the other way answers at once. */
+  _addReelNotch(action, steps) {
+    const dir = action === 'reelIn' ? -1 : action === 'reelOut' ? 1 : 0;
+    if (!dir || !(steps > 0) || this.state?.player?.tether?.active !== true) return false;
+    const left = this._reelNotchS * dir > 0 ? Math.abs(this._reelNotchS) : 0;
+    this._reelNotchS = dir * Math.min(REEL_NOTCH_MAX_S, left + Math.min(4, steps) * REEL_NOTCH_S);
+    return true;
+  },
+
+  _spendReelNotch(state, dt) {
+    const left = this._reelNotchS || 0;
+    if (!left || state.player?.tether?.active !== true) { this._reelNotchS = 0; return 0; }
+    this._reelNotchS = Math.sign(left) * Math.max(0, Math.abs(left) - dt);
+    return Math.sign(left);
   },
 
   /** Live wheel-latch read for the UI's ON lamps — context-gated the same as the tick merge. */
@@ -1828,6 +1848,7 @@ export const input = {
   },
 
   releaseHeldControls(_reason = 'lifecycle') {
+    this._reelNotchS = 0;
     const keys = this._keys;
     this._edgeBuffer?.clear();
     if (_reason === 'input-context-changed' || _reason === 'graphics-context-lost'
@@ -2350,6 +2371,7 @@ export const input = {
       delete inp.breakStickX; delete inp.breakLeft; delete inp.breakRight;
       inp.fire = false; inp.boost = false; inp.brake = false; inp.fireGroup = null;
       acts.brake = false; acts.cruise = false;
+      this._reelNotchS = 0;
       acts.reelDelta = 0; acts.chargeThrow = false; acts.chargeDetonate = false; acts.scanPulse = false; acts.autopursuit = false;
       acts.deployBeacon = false;
       acts.deployShieldPylon = false;
@@ -2872,7 +2894,8 @@ export const input = {
     const reelOutHeld = applyHoldToggle(holdLatches, holdEdges, 'reelOut',
       this._held(state, 'reelOut') || this._padHeld(gp, 'reelOut'), toggleLive('reelOut')) || wheelOn('reelOut');
     // The Line key never reels: the dedicated reel keys (and the wheel) do.
-    const dedicatedLineLength = (reelOutHeld ? 1 : 0) - (reelInHeld ? 1 : 0);
+    const wheelNotch = this._spendReelNotch(state, dt);
+    const dedicatedLineLength = (reelOutHeld ? 1 : 0) - (reelInHeld ? 1 : 0) || wheelNotch;
     // FB-003: every verb below also listens on its pad binding (stock chords or a player remap)
     // through the same quarantine gate the stock pad verbs already used. `_padEdge`/`_padHeld`
     // read gp.actions.<name>, which the chord layer resolves before this merge runs.

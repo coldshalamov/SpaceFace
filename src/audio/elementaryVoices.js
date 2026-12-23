@@ -35,6 +35,9 @@ export const ELEMENTARY_WORKLET_PATH = 'vendor/elemaudio-deps/elementary-worklet
 /** Must equal pkgVersion in the installed package's dist bundle; the audio-worklet test pins it. */
 export const ELEMENTARY_WORKLET_VERSION = '4.0.3';
 
+/** Line the winch takes per ratchet tick (world units). */
+const REEL_TOOTH_WU = 8;
+
 /** Resolve the static worklet module beside the release (or dev server) like other vendor assets. */
 export function resolveElementaryWorkletUrl(moduleUrl = import.meta.url, options = {}) {
   return runtimeAssetUrl(ELEMENTARY_WORKLET_PATH, moduleUrl, options);
@@ -741,6 +744,15 @@ export function onMasslineInstrument(host, event, payload) {
         host.rt._reelSeatArmed = bout.armed;
         host.rt._reelSeatTravelWU = bout.travelWU;
         host.rt._reelSeatLastTick = tick;
+        // The ratchet: one pawl tick for every tooth of line taken in, lower when it pays out.
+        const taken = Number(payload && payload.before) - Number(payload && payload.after);
+        if (Number.isFinite(taken) && taken !== 0) {
+          const teeth = (host.rt._reelToothWU || 0) + Math.abs(taken);
+          host.rt._reelToothWU = teeth % REEL_TOOTH_WU;
+          if (teeth >= REEL_TOOTH_WU) {
+            host.play('sfx_rope_ratchet', { gain: 0.4, rate: taken > 0 ? 1 : 0.72, captionOwned: true, playerOwned: true });
+          }
+        }
       }
     }
     const last = host.rt && host.rt._masslineReelLastTick;

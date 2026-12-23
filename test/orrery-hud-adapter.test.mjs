@@ -216,14 +216,14 @@ test('the mounted Cluster follows live rebinds, prompt key ownership, and an int
     mounted.update(state, player, true);
     assert.equal(key(), 'P');
     // Owner ruling 2026-12-13: the Rope key only latches and lets go; reeling is the bound reel keys.
-    assert.match(socket().getAttribute('data-why'), /Press P again to let go · I REEL IN · K PAY OUT/);
+    assert.match(socket().getAttribute('data-why'), /Press P again to let go · ROLL THE WHEEL TO REEL · I REEL IN · K PAY OUT/);
     assert.match(socket().getAttribute('aria-label'), /Press P again to let go/);
     assert.equal(socket().getAttribute('tabindex'), '0', 'the contextual controls remain focusable');
     state.settings.controls.bindings.tether = ['KeyU'];
     state.settings.controls.bindings.reelIn = [];
     mounted.update(state, player, true);
     assert.equal(key(), 'U', 'a rebind after mount updates the visible key as well as its tip');
-    assert.match(socket().getAttribute('data-why'), /Press U again to let go · K PAY OUT/);
+    assert.match(socket().getAttribute('data-why'), /Press U again to let go · ROLL THE WHEEL TO REEL · K PAY OUT/);
     assert.doesNotMatch(socket().getAttribute('data-why'), /I REEL|\(Space · F\)/, 'an unbound reel key is never named');
     const settled = socket();
     mounted.update(state, player, false);

@@ -115,11 +115,11 @@ test('active ORRERY line controls name the Line key (never RMB) as the let-go ke
   state.entities = new Map();
   const line = readOrdnanceModel(state, null)[String(POWER_SLOT.line)];
   assert.equal(line.key, 'F', 'the rail reads the binding table: the Line is F, right mouse is telekinesis');
-  assert.match(line.tip, /\nPress F again to let go · \[ REEL IN · \] PAY OUT$/);
+  assert.match(line.tip, /\nPress F again to let go · ROLL THE WHEEL TO REEL · \[ REEL IN · \] PAY OUT$/);
   assert.doesNotMatch(line.tip, /Hold|ORBIT|PUMP|Space|SHIFT|KeyI/);
 
   Object.assign(state.settings.controls.bindings, { reelIn: [], reelOut: [] });
-  assert.match(readOrdnanceModel(state, null)[String(POWER_SLOT.line)].tip, /\nPress F again to let go$/);
+  assert.match(readOrdnanceModel(state, null)[String(POWER_SLOT.line)].tip, /\nPress F again to let go · ROLL THE WHEEL TO REEL$/);
 
   state.settings.controls.bindings.tether = ['KeyG'];
   const remapped = readOrdnanceModel(state, null)[String(POWER_SLOT.line)];

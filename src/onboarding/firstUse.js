@@ -47,7 +47,10 @@ export const FIRST_USE_LINE = Object.freeze({
   masslineJettisonImpulse: 'Dump aft to push.',
   // TEACH-03 — the cadence winch is taught by the first swing that could actually pump,
   // not by a straight tow that would lie about the gesture.
-  masslineCadenceWinch: 'Swing carries — reel under BOOST to pump.',
+  get masslineCadenceWinch() {
+    return getPromptDevice() === 'kbm' ? 'Roll the wheel to reel in — under BOOST it pumps.'
+      : 'Swing carries — reel under BOOST to pump.';
+  },
   // TEACH-05 — the mass seed's first deploy names the warning-then-collapse rule it lives
   // by; the lesson belongs at the deploy, never at the collapse.
   massSeedDeploy: 'Pin planted — swing on it with the Line. It slips before it breaks.',

@@ -48,7 +48,7 @@ export const SWARM_RAIL_SLOTS = Object.freeze([1, 2, 3, 4, 5, 6]);
 export function swarmRailSlotAllowed(state, slotIndex) {
   return !isSwarmControls(state) || SWARM_RAIL_SLOTS.includes(slotIndex);
 }
-export const FLIGHT_ZOOM_HELP = Object.freeze(['Wheel / pinch', 'Zoom in to chase · zoom out to overhead']);
+export const FLIGHT_ZOOM_HELP = Object.freeze(['Wheel / pinch', 'Zoom · roped, the wheel reels and Ctrl+wheel zooms']);
 
 // The whole Swarm Help card. A row's flight action, or pair of them, supplies the live key label.
 export const SWARM_HELP_ROWS = Object.freeze([
