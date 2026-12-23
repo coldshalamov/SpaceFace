@@ -34,10 +34,14 @@ test('public later-round draft launch settles newborn native passives before the
     const arena = lane.host.registry.get('swarmArena');
     const machine = lane.host.registry.get('survivalRun');
     const owner = lane.host.registry.get('physics')._sg02;
-    assert.equal(state.run.phase, 'draft');
-    // Arrange a later-round paused shop. A kill/fracture after the previous physics slot can
-    // leave its newly spawned debris without a native body until the next ordinary solve.
+    assert.equal(state.run.phase, 'active', 'Launch opens round one armed, with no draft before it');
+    // Clear round two through the phase owner to reach the hand after it. A kill/fracture after the
+    // previous physics slot can leave its newly spawned debris without a native body until the next
+    // ordinary solve.
     state.run.wave = 2;
+    lane.host.bus.emit('run:waveCleared', { wave: 2, runToken: state.run.retireToken });
+    for (let i = 0; i < 1200 && state.run.phase !== 'draft'; i++) machine.update(1 / 60, state);
+    assert.equal(state.run.phase, 'draft');
     const player = state.entities.get(state.playerId);
     const entities = [
       arena.helpers.spawnEntity({ type: 'asteroid', radius: 12, mass: 40,
@@ -51,7 +55,8 @@ test('public later-round draft launch settles newborn native passives before the
       assert.ok(Math.hypot(mirror.entities.get(entity.id).vel.x, mirror.entities.get(entity.id).vel.z) > 60);
     }
     await send({ kind: 'mode', mode: 'flight' },
-      { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
+      { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } },
+      { kind: 'busEmit', emit: 'run:breathEndRequested', payload: { wave: 2, runToken: state.run.retireToken } });
     // Drive the actual phase owner and its real intro-completion receipt before a physical
     // solve, matching the public draft -> opening boundary's post-physics ordering.
     machine.update(1 / 60, state);

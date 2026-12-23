@@ -384,7 +384,8 @@ test('Big Bang asks the fields owner for one Shove of arena radius', () => {
   const h = boot({ registryStub: { fields: { deployOneOffShove: (r) => { calls.push(r); return 'f'; } } } });
   scoop(h, forceDrop(h, 'big_bang'));
   assert.deepEqual(calls, [SWARM_DROP_ARENA_RADIUS]);
-  assert.ok(h.emitted.some((e) => e.event === 'camera:shake'));
+  // 9a276345dd: the camera shakes for the pilot's own hull blow and hero beats only.
+  assert.equal(h.emitted.some((e) => e.event === 'camera:shake'), false);
 });
 
 // ---- Double Scrap -----------------------------------------------------------------------------
