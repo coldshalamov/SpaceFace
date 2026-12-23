@@ -3042,7 +3042,7 @@ export const audio = {
     // Rope one-shots with no instrument owner use the verb table.
     // Yield and seam reward stay off this route: presentation already plays them.
     bus.on('tether:latched', (p) => {
-      if (p?.catchDv && this._pilotTrick() === 'Reel') this.play('sfx_trick_catch', { gain: 0.6, playerOwned: true });
+      if (p?.catchDv && this._pilotTrick() === 'Reel') this.play('sfx_trick_catch', { gain: 0.9, playerOwned: true });
       const id = combatVerbRecipe('tether:latched');
       if (!id) return;
       // The attachment service emits tether:attached first on this same tick, and the
