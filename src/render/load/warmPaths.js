@@ -1647,7 +1647,9 @@ export const warmPaths = {
       // Reuse the held warm while the selected starter hull+fit still matches the exemplar it
       // was minted for. A selection change (equipment included) discards it so the re-begin
       // below mints the current signature instead of adopting stale player work.
-      if (!warmPlayerSpecStale(this._menuAdventureOpeningWarm, state)) return;
+      if (!warmPlayerSpecStale(this._menuAdventureOpeningWarm, state)) {
+        return this._menuAdventureOpeningWarm.menuCensusPromise;
+      }
       this._discardMenuAdventureOpeningWarm?.();
       this._menuAdventureOpeningWarm = null;
     }
@@ -1680,6 +1682,7 @@ export const warmPaths = {
         stormWarn('menu-adventure-opening-census-failed', '[render] menu Adventure opening census failed', error);
       }
     })();
+    return warm.menuCensusPromise;
   },
 
   _beginMenuCrucibleRosterWarm() {

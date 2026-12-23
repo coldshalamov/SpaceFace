@@ -218,8 +218,6 @@ import {
   cancelAuthoredUpgradeQueue,
   pumpAuthoredUpgradeQueue,
   releaseOwnerInstances,
-  poolStandInLeaves,
-  unpoolStandInLeaves,
   poolStaticPropLeaves,
   unpoolStaticPropLeaves,
   syncHostileRetroIdleHotPool,
@@ -487,6 +485,7 @@ import {
 } from './look.js';
 import { FOUNDRY_LIGHT } from '../data/lookMoods.js';
 import { releaseFoundryBodyTint } from './arenaSets/foundrySet.js';
+import { joinStandInBatch, leaveStandInBatch, syncStandInBatches } from './standInBatch.js';
 import { arenaStageRunForEntry } from './arenaSets/arenaStageSet.js';
 import { tickLampBus } from './lampBus.js';
 import { SHIPS } from '../data/ships.js';
@@ -509,7 +508,7 @@ import { bootMark } from '../core/bootTimeline.js';
 import { applySectorExitResidency, flightTextureBudgetFactory, getAssetResidency } from './residencyManager.js';
 import { createCrucibleWarmPackageResidency } from './crucibleWarmPackageResidency.js';
 import {
-  ADMISSION_SLICE_TARGET_MS,
+  ADMISSION_SLICE_TARGET_MS, URGENT_ADMISSION_SLICE_MS,
   shouldContinueAdmissionSlice,
   shouldStartHeavyAdmission,
   shouldStartHeavyAdmissionEventually,
@@ -4856,9 +4855,10 @@ export function entityInsideNearSolidDeadlineBand(entity, state, root = null) {
   const dz = (Number(entity.pos.z) || 0) - (Number(player.pos.z) || 0);
   const distance = Math.hypot(dx, dz);
   if (!Number.isFinite(distance)) return false;
+  // Every ship in a Swarm hall is inside this disc: answer before measuring its drawn envelope.
+  if (distance <= STREAM_CENSUS_CONTACT_WU) return true;
   const radius = Math.max(0, Number(entityVisualCullRadius(entity, root || entity.mesh)) || Number(entity.radius) || 0);
-  if (distance <= Math.max(STREAM_CENSUS_CONTACT_WU, radius)) return true;
-  if (distance <= 0) return true;
+  if (distance <= radius) return true;
   const relVx = (Number(player.vel && player.vel.x) || 0) - (Number(entity.vel && entity.vel.x) || 0);
   const relVz = (Number(player.vel && player.vel.z) || 0) - (Number(entity.vel && entity.vel.z) || 0);
   const closingSpeed = (dx * relVx + dz * relVz) / distance;
@@ -5423,17 +5423,8 @@ export function syncResolvingMarker(mesh, state) {
   const marker = mesh.userData.resolvingMarker;
   const standInScene = state && state.render && state.render.scene;
   const syncStandInPool = () => {
-    if (!standInScene || !standInScene.isScene) return;
-    if (marker.visible === true) {
-      if (marker.userData && marker.userData.standInPooled !== true) {
-        try { poolStandInLeaves(standInScene, mesh, marker); } catch (_) { /* fall back to direct stand-in */ }
-      }
-    } else if (marker.userData && marker.userData.standInPooled === true) {
-      // Unpool only when the stand-in itself hides (authored commit / hold), not on live A/B
-      // drawBatchOpt toggles — syncDrawBatchOptPoolBypass switches the resident chunk cleanly
-      // without retiring/re-compiling chunks every segment.
-      unpoolStandInLeaves(standInScene, mesh, marker);
-    }
+    if (marker.visible === true) joinStandInBatch(standInScene, mesh, marker);
+    else leaveStandInBatch(marker);
   };
   if (mesh.userData.presentationConcealed === true) {
     // Riding inside another body: no silhouette of any kind, pooled or direct. The pending
@@ -11190,7 +11181,15 @@ export const render = {
         // presents — pending roots stay latched/hidden during the wait either
         // way, so a big burst trades tail latency for a guaranteed hitch.
         sliceMs: unSliced ? Number.POSITIVE_INFINITY : ADMISSION_SLICE_TARGET_MS,
-        shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
+        // A fight spends the paced wallet every frame, so an on-glass body used to give up a whole
+        // frame for each picture it only had to look at. It may work for a moment first; twice the
+        // wallet is still the end of the frame, however many bodies are arriving.
+        shouldYield: (sliceAgeMs) => {
+          if (state.mode !== 'flight') return false;
+          const spent = pacedFrameSpend();
+          if (spent < PACED_FRAME_BUDGET_MS) return false;
+          return !unSliced || sliceAgeMs >= URGENT_ADMISSION_SLICE_MS || spent >= 2 * PACED_FRAME_BUDGET_MS;
+        },
         debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
       });
       const prepare = () => prepareStartupGpuResidency(renderer, admissionOptions.openingDraws || subject, {
@@ -12148,9 +12147,6 @@ export const render = {
           : { explicit: true, skipSharedBatch: true });
       },
       prepare: (root, options) => state.render.prepareAuthoredGpuResidency(root, options),
-      // The deadline burst pays ONE merged residency pass: a single work list
-      // and chain link instead of N serialized per-root uploads.
-      prepareBatch: (roots, options) => state.render.prepareAuthoredGpuResidency(roots, options),
       yieldToMain: createAmbientAdmissionYield(yieldToNextPresent),
       // Urgency must match the on-glass pending gauge below: same live camera
       // focus origin, same glass extents, same root position. A root that reads
@@ -15716,6 +15712,9 @@ export const render = {
     // so a blind clearAllMeshes(keepPlayer) used to wipe the station/asteroids and leave the player
     // alone in empty space. reconcileMeshes() removes only meshes for entities that are gone.
     onBus('game:new', (opts = {}) => {
+      // A Swarm press retires the title's Adventure sector warm before any Swarm work starts;
+      // an Adventure press keeps it for the launch to adopt.
+      if (opts?.crucibleLaunch === true) this._releaseTitleAdventureSector('title-swarm-chosen');
       state.render.heliosArrival = null;
       this._posePackEpoch = (this._posePackEpoch | 0) + 1;
       clearWreckRetirementBridges(this);
@@ -17338,6 +17337,7 @@ export const render = {
     const run = state && state.run;
     if (!bank || !this.renderer || !this.renderer.domElement) return null;
     if (!run || run.kind !== 'survival' || run.ruleset !== SWARM_RULESET || !run.arenaId) return null;
+    this._releaseTitleAdventureSector('title-swarm-chosen');
     const session = getLoadSession(state);
     const held = session.promises.swarmCastLoad;
     const plan = bank.planOf(run.arenaId);
@@ -18399,7 +18399,7 @@ export const render = {
     return root;
   },
 
-  _prepareAdventureSector(isActive, yieldToMain = yieldToBrowser) {
+  _prepareAdventureSector(isActive, yieldToMain = yieldToBrowser, { sliceMs } = {}) {
     const { state } = this;
     const world = state.world, sectorId = world?.currentSectorId;
     if (state.run?.kind !== 'adventure' || !sectorId || !this._renderGraph) return Promise.resolve(null);
@@ -18423,6 +18423,7 @@ export const render = {
       isActive: () => isActive() && state.world === world && world.currentSectorId === sectorId
         && world.enterSerial === serial && this.renderer?.properties === properties,
       yieldToMain,
+      ...(sliceMs !== undefined ? { sliceMs } : {}),
     });
     // A cancelled attempt can restore the previous cast before its first await.
     if (this._adventureSector?.ready === ready) {
@@ -18443,17 +18444,33 @@ export const render = {
     }
   },
 
-  async _admitAdventureFlightStock(ownerIsActive, yieldToMain, picture) {
+  async _admitAdventureFlightStock(ownerIsActive, yieldToMain, picture, { sliceMs } = {}) {
     const state = this.state;
     if (state.run?.kind !== 'adventure' || !ownerIsActive()) return;
-    const report = await this._prepareAdventureSector(ownerIsActive, yieldToMain);
+    const sectorStarted = performance.now();
+    let report;
+    try {
+      report = await this._prepareAdventureSector(ownerIsActive, yieldToMain, { sliceMs });
+    } catch (error) {
+      recordOpeningCookStep(state.render, picture + '.adventureSector', sectorStarted, 'error', {
+        sectorId: state.world?.currentSectorId,
+      });
+      throw error;
+    }
+    recordOpeningCookStep(state.render, picture + '.adventureSector', sectorStarted,
+      !report ? 'skipped' : report.failed ? 'error'
+        : report.prepared >= report.requested ? 'resolved' : 'incomplete',
+      {
+        sectorId: report?.sectorId, requested: report?.requested, prepared: report?.prepared,
+        carried: report?.carried, ms: report?.ms,
+      });
     if (!ownerIsActive() || report?.superseded || this._adventureSector?.report !== report) return;
     const rows = [
       ...adventureTrafficVisualReserveRows(state.world?.currentSectorId, representativeCombatActorRecipe),
       ...adventureRaidReserveRows(state, representativeCombatActorRecipe),
     ];
     const sector = this._adventureSector;
-    const sliceYield = createSlicedYield(yieldToMain, { sliceMs: 4 });
+    const sliceYield = createSlicedYield(yieldToMain, { sliceMs: sliceMs ?? 4 });
     if (!rows.length) return prepareSectorHulls(this, sector, ownerIsActive, sliceYield);
     const start = performance.now();
     const result = await this._prepareFlightStockReserve(rows, ownerIsActive, null, null, null, {
@@ -18551,8 +18568,20 @@ export const render = {
       holdArmed: true,
     });
     // Adventure's opening waits while Swarm's warm runs, so it does not slow it, unless the player
-    // points at Adventure. The step keeps its arming while it waits.
-    once('title-adventure-opening', 'continue', 2, () => this._beginMenuAdventureOpeningWarm(), {
+    // points at Adventure. The step keeps its arming while it waits. Once the opening warm has
+    // finished, the title keeps going with Adventure's first sector itself (adopted by the
+    // launch); `_beginTitleAdventureSector` rechecks the saved-game and Swarm-running guards.
+    once('title-adventure-opening', 'continue', 2, () => {
+      const opening = this._beginMenuAdventureOpeningWarm();
+      const beginSector = () => {
+        try { this._beginTitleAdventureSector(); }
+        catch (error) {
+          stormWarn('title-adventure-sector-failed', '[render] title Adventure sector failed to start', error);
+        }
+      };
+      if (opening && typeof opening.then === 'function') opening.then(beginSector, beginSector);
+      else beginSector();
+    }, {
       canRun: () => this.state?.render?.titleSwarmWarm?.outcome !== 'running'
         || runner.focusedDoor() === 'continue' || runner.focusedDoor() === 'adventure',
       holdArmed: true,
@@ -18583,6 +18612,52 @@ export const render = {
     const handle = this._titleSwarmLoad;
     this._titleSwarmLoad = null;
     if (handle) { try { handle.cancel(); } catch (_) { /* best effort */ } }
+  },
+
+  /**
+   * The title prepares Adventure's first sector the way a jump approach does: a lease in the
+   * `_nextAdventureSector` slot at 4 ms slices, stopped at once when the title stops being the
+   * menu. An Adventure press keeps that lease and the launch adopts what is ready; a Swarm
+   * press releases it (see `_releaseTitleAdventureSector`). A saved game starts nothing here:
+   * Continue's own envelope warm owns the saved sector (LOAD-33).
+   */
+  _beginTitleAdventureSector() {
+    const { state } = this;
+    if (!state || state.mode !== 'menu') return null;
+    if (state.menuContinueSavePresent === true) return null;
+    if (!this._renderGraph || !this.renderer || this._contextLost) return null;
+    if (state.render?.titleSwarmWarm?.outcome === 'running') return null;
+    const held = this._nextAdventureSector;
+    if (held?.report.sectorId === 'sector_helios_prime' && held.report.pending
+        && held.lease.isActive()) return held.ready;
+    const properties = this.renderer.properties;
+    const ready = prepareAdventureSector(this, 'sector_helios_prime', {
+      approach: true,
+      isActive: () => this.state?.mode === 'menu' && !this._contextLost
+        && this.renderer?.properties === properties && !!this._renderGraph,
+      yieldToMain: () => (this._dwellYield ? this._dwellYield('adventure') : yieldToBrowser()),
+      sliceMs: 4,
+      keepLeaseWhenSuperseded: true,
+    });
+    const sector = this._nextAdventureSector;
+    if (sector && sector.report.sectorId === 'sector_helios_prime') {
+      sector.titleWarm = true;
+      sector.ready = ready;
+    }
+    ready.catch(error => stormWarn('title-adventure-sector-failed',
+      '[render] title Adventure sector preparation failed', error));
+    return ready;
+  },
+
+  /** A Swarm press retires the title's Adventure sector lease, as a jump abort retires its approach. */
+  _releaseTitleAdventureSector(reason = 'title-swarm-chosen') {
+    const sector = this._nextAdventureSector;
+    if (!sector || sector.titleWarm !== true || sector.report.sectorId !== 'sector_helios_prime') {
+      return false;
+    }
+    this._nextAdventureSector = null;
+    sector.lease.release(reason);
+    return true;
   },
 
   /**
@@ -24412,8 +24487,8 @@ export const render = {
     diagnostics.liveGeometryDraining = !!(geoStats && geoStats.draining);
     diagnostics.liveGeometryAdmitted = geoStats ? geoStats.admitted : 0;
     diagnostics.liveGeometrySkipped = geoStats ? geoStats.skipped : 0;
-    diagnostics.liveGeometryUrgentBatches = geoStats ? geoStats.urgentBatches : 0;
-    diagnostics.liveGeometryLastBatchMs = geoStats ? geoStats.lastBatchMs : 0;
+    diagnostics.liveGeometryUrgentInFlight = geoStats ? geoStats.urgentInFlight : 0;
+    diagnostics.liveGeometryUrgentMsMax = geoStats ? geoStats.urgentMsMax : 0;
     diagnostics.liveGeometryPendingIds = geoStats ? geoStats.pendingIds : [];
     diagnostics.liveGeometryPendingTypes = geoStats ? geoStats.pendingTypes : [];
     diagnostics.liveGeometryEnqueued = geoStats ? geoStats.enqueuedTotal : 0;
@@ -25464,6 +25539,7 @@ export const render = {
       Number.isFinite(this._frameShadowCastRadius) ? this._frameShadowCastRadius : SHADOW_ORTHO_EXTENT);
     this._frameShadowCastRadius = openingShadowRadius;
     tryPresentedCall(this, 'foundry-run-reconcile', tailFoundryRunReconcile);
+    syncStandInBatches(this.scene);
     this._advanceFoundrySet(0);
     tryPresentedCall(this, 'floor-marks', () => this._syncFloorMarks(0));
     tryPresentedCall(this, 'authored-instances', () => {
@@ -25670,7 +25746,7 @@ export const render = {
       preparationStage = 'adventure-flight-stock';
       await this._admitAdventureFlightStock(
         () => ownerIsCurrent() && (ownerState.mode === 'loading' || getLoadSession(renderState).veil.holdsSim === true),
-        yieldToBrowser, 'exact',
+        yieldToBrowser, 'exact', { sliceMs: 12 },
       );
       assertOwnerCurrent();
       // Seat maps before capturing program/resource identities. Required work has an outer
@@ -26407,6 +26483,7 @@ export const render = {
       : tryPresentedCall(this, 'shadow-cast-radius', tailShadowCastRadius, SHADOW_ORTHO_EXTENT);
     this._frameShadowCastRadius = shadowRadius;
     tryPresentedCall(this, 'foundry-run-reconcile', tailFoundryRunReconcile);
+    syncStandInBatches(this.scene);
     // Apply room material changes before either draw path sees this frame's source leaves.
     this._advanceFoundrySet(worldDt);
     const pose = this._flightPose;

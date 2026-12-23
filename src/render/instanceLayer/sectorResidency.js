@@ -133,7 +133,7 @@ export async function prepareSectorHulls(owner, sector, isActive, pace, { budget
 // materials they share with live instances, never hundreds of scene nodes.
 async function prepareAdventureSectorRun(owner, sectorId, {
   isActive = () => true, yieldToMain = yieldToBrowser,
-  approach = false, lease = null,
+  approach = false, lease = null, sliceMs = 4, keepLeaseWhenSuperseded = false,
   prepare = admit,
 } = {}) {
   const { state, scene } = owner;
@@ -196,7 +196,9 @@ async function prepareAdventureSectorRun(owner, sectorId, {
   history.push(report);
   const active = () => (owner[slot] === sector || (sector.adopted && owner._adventureSector?.lease === lease))
     && owner.renderer?.properties === sector.properties && !owner._contextLost && isActive() && lease.isActive();
-  const pace = createSlicedYield(yieldToMain, { sliceMs: 4 });
+  const pace = createSlicedYield(yieldToMain, {
+    sliceMs: Number.isFinite(Number(sliceMs)) ? Math.max(0, Number(sliceMs)) : 4,
+  });
   const warm = createOpeningStandInWarmSubject();
   let failed = false;
   try {
@@ -288,7 +290,12 @@ async function prepareAdventureSectorRun(owner, sectorId, {
     // An adopted approach no longer owns release: its adopter retires the
     // shared lease on the same rejection. The wrapper makes any later
     // diversion, prior retirement or teardown a no-op after the first.
-    if (!sector.adopted && (failed || report.superseded)) {
+    // A caller that asks to keep its lease when stopped (the title's sector
+    // warm, stopped by an Adventure door press) keeps the partially prepared
+    // cast for the arrival to adopt; a lease bound to a dead context or a
+    // replaced device still retires here.
+    const contextGone = owner._contextLost === true || owner.renderer?.properties !== sector.properties;
+    if (!sector.adopted && (failed || (report.superseded && (contextGone || !keepLeaseWhenSuperseded)))) {
       lease.release(failed ? 'sector-preparation-failed' : 'sector-superseded');
     }
     prior?.lease.release('sector-departed');
