@@ -36,7 +36,7 @@ test('paid local shift exposes existing 47-A with a real track intent, without r
  assert.equal(heliosCampaignStage(f.s,HOME)?.stage,'sample_outbound');
  const c=generateContacts(HOME,f.s).find(c=>c.canonicalKey==='kessler');assert.ok(c.choices.some(c=>c.id===FILE));
  const before=JSON.stringify([f.s.player,f.s.story,f.s.missions]);
- const r=buildReply(c.role,FILE,{state:f.s,bus:f.sim.bus},HOME,c);short(r);assert.match(r.text,/not another iron quota/);assert.match(r.text,/marked sample in Helios Prime/);
+ const r=buildReply(c.role,FILE,{state:f.s,bus:f.sim.bus},HOME,c);short(r);assert.match(r.text,/Rope the marked sample/);assert.match(r.text,/marked sample in Helios Prime/);
  assert.equal(r.missionOffer,undefined);assert.equal(r.campaignHandoff.missionId,f.b0.id);
  assert.equal(JSON.stringify([f.s.player,f.s.story,f.s.missions]),before);
  const events=[];f.sim.bus.on('ui:pushScreen',p=>events.push(p));
@@ -58,13 +58,13 @@ test('only actual source recovery and Helios settlement expose the next real pre
  f.sim.bus.emit('dock:docked',{stationId:'station_coalition'});assert.equal(f.s.story.beatIndex,0);
  f.sim.bus.emit('dock:docked',{stationId:HOME});f.owner.ensureBoard(HOME);
  assert.equal(f.s.story.beatIndex,1);assert.equal(f.s.player.credits,credits+400,'existing B0 story stipend is separate from withheld freight payment');
- const r=reply(f);assert.match(r.text,/Freight payment withheld/);assert.match(r.text,/6 units.*loaded on acceptance/);
- assert.match(r.text,/delivered crate stays on Scale 4/);assert.doesNotMatch(r.text,/weigh your own freight/i);
+ const r=reply(f);assert.match(r.text,/holding the freight pay/);assert.match(r.text,/Take the job.*load 6 units/);
+ assert.match(r.text,/crate on Scale 4/);assert.doesNotMatch(r.text,/weigh your own freight/i);
  assert.equal(r.missionOffer,f.s.missions.boards[HOME].slots.find(o=>o.storyTag==='campaign47a:b1:alloy_run'));
  assert.equal(r.campaignHandoff.kind,'offer');
  f.sim.bus.emit('ui:acceptMission',{missionId:r.missionOffer.id});
  assert.equal(heliosCampaignStage(f.s,HOME).stage,'alloy_outbound');assert.equal(f.s.player.cargo.items.cmdty_alloys,6);
- const active=reply(f);assert.match(active.text,/do not sell or jettison/);assert.match(active.text,/delivered crate on Scale 4/);assert.doesNotMatch(active.text,/separate pod|own freight/);assert.equal(active.missionOffer,undefined);
+ const active=reply(f);assert.match(active.text,/Don’t sell.*Don’t dump/);assert.match(active.text,/your crate on Scale 4/);assert.doesNotMatch(active.text,/separate pod|own freight/);assert.equal(active.missionOffer,undefined);
  assert.equal(takeHeliosCampaignAction({state:f.s,bus:f.sim.bus},HOME,active.campaignHandoff),true);
  assert.equal(f.s.ui.trackedMissionId,active.campaignHandoff.missionId);
  assert.equal(f.s.player.credits,credits+400);
@@ -79,7 +79,7 @@ test('the original-number choice is remembered by existing contact owner, not a 
  const r=short(heliosCampaignReply(f.s,HOME,ORIGINAL));assert.match(r.text,/note, not a payment/);
  assert.equal(JSON.stringify([f.s.player.credits,f.s.player.cargo,f.s.story,f.s.missions]),before);
  assert.ok(!heliosCampaignChoices(f.s,HOME).some(c=>c.id===ORIGINAL));assert.match(reply(f).text,/asked me to leave it/);
- f.receive();assert.match(reply(f).text,/asked me to leave it/);assert.match(reply(f).text,/Freight payment withheld/);
+ f.receive();assert.match(reply(f).text,/asked me to leave it/);assert.match(reply(f).text,/holding the freight pay/);
  }finally{f.close();}
 });
 
@@ -103,23 +103,23 @@ test('Scale 4 route reads the completed alloy step and actual paired readings, a
  // Focused event-path fixture: the full cross-sector flight belongs to native acceptance.
  f.s.world.currentSectorId='sector_tethys_junction';f.sim.bus.emit('dock:docked',{stationId:'station_tethys'});
  assert.equal(alloys.status,'completed');f.s.world.currentSectorId=SECTOR;f.dock();
- const r=reply(f);assert.equal(heliosCampaignStage(f.s,HOME).stage,'scale_outbound');assert.match(r.text,/delivered crate stays on the plate until the read latches/);
+ const r=reply(f);assert.equal(heliosCampaignStage(f.s,HOME).stage,'scale_outbound');assert.match(r.text,/crate’s still there.*needle to stop/);
  assert.doesNotMatch(r.text,/gone|own fresh jettisoned|do not look for that same crate/);
  assert.equal(f.s.player.cargo.items.cmdty_alloys||0,0);assert.equal(r.campaignHandoff.kind,'course');
  const events=[];assert.equal(takeHeliosCampaignAction({state:f.s,bus:{emit:(...x)=>events.push(x)}},HOME,r.campaignHandoff),true);
  assert.equal(events[0][0],'ui:setCourse');assert.equal(events[0][1].sectorId,'sector_tethys_junction');
  f.sim.bus.emit('kesslerPod:weighed',{variance:true,plateRead:18.8,trueRead:20,count:1});
- assert.equal(heliosCampaignStage(f.s,HOME).stage,'scale_recorded');assert.match(reply(f).text,/will not invent/);
+ assert.equal(heliosCampaignStage(f.s,HOME).stage,'scale_recorded');assert.match(reply(f).text,/won’t guess/);
  f.s.story.flags.kessler_comparison_watch={version:1,first:{plate:18.8,stamp:20,count:1}};
- assert.equal(heliosCampaignStage(f.s,HOME).stage,'scale_return');assert.match(reply(f).text,/20.0 tonnes.*18.8/);
- assert.match(reply(f).text,/does not release/);assert.match(reply(f).text,/Furnace Detail/);
+ assert.equal(heliosCampaignStage(f.s,HOME).stage,'scale_return');assert.match(reply(f).text,/20.0.*18.8/);
+ assert.match(reply(f).text,/holding the freight pay/);assert.match(reply(f).text,/Furnace detail/);
  assert.equal(heliosCampaignActionCurrent(f.s,HOME,r.campaignHandoff),false);
  }finally{f.close();}
 });
 
 test('missing or duplicate B1 postings never fabricate a replacement contract',()=>{
  const f=fixture();try{f.paid();f.receive();const slots=f.s.missions.boards[HOME].slots;const o=slots.find(o=>o.storyTag==='campaign47a:b1:alloy_run');
- slots.push({...o});assert.equal(reply(f).missionOffer,undefined);assert.match(reply(f).text,/no single current posting/);
+ slots.push({...o});assert.equal(reply(f).missionOffer,undefined);assert.match(reply(f).text,/No crate for you yet/);
  f.s.missions.boards[HOME].slots=slots.filter(x=>x.storyTag!=='campaign47a:b1:alloy_run');
  assert.equal(reply(f).missionOffer,undefined);assert.equal(heliosCampaignStage(f.s,HOME).stage,'alloy_wait');
  }finally{f.close();}
@@ -147,7 +147,7 @@ test('all displayed alloy terms are bound into the acceptance snapshot',()=>{
 test('campaign-only pilots never inherit an invented paid iron shift',()=>{
  const f=fixture();try{f.receive();assert.equal(f.first.status,'active');
  const r=reply(f);assert.equal(r.missionOffer?.storyTag,'campaign47a:b1:alloy_run');
- assert.doesNotMatch(r.text,/paid cutting ticket|cutting wages/);assert.match(r.text,/does not settle the old claim/);
+ assert.doesNotMatch(r.text,/paid cutting ticket|cutting wages/);assert.match(r.text,/Old claim’s still open/);
  }finally{f.close();}
 });
 

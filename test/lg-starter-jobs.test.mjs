@@ -192,7 +192,7 @@ function assertWaspWrit(h, mission, step) {
   const who = step.runnerName;
   assert.equal(mission.title, step.title);
   assert.equal(mission.params.markName, who);
-  assert.equal(mission.brief, `${who} is running the gate. The plate closes the writ. A gun does not.`);
+  assert.equal(mission.brief, `${who} is running the Helios gate. Ram them. I don’t pay for bullet holes.`);
   const objective = objectiveText(mission);
   assert.equal(objective, `Ram ${who} — guns do not count`);
   const mark = h.state.entities.get(mission.targetEntityIds[0]);
@@ -205,7 +205,7 @@ function assertWaspWrit(h, mission, step) {
   const command = missionCommandBrief(mission, h.state);
   assert.equal(command.what, objective);
   assert.equal(command.how, `${objective}.`);
-  assert.match(command.why, /The plate closes the writ/);
+  assert.match(command.why, /Ram them.*bullet holes/);
   mark.pos.x = h.player.pos.x;
   mark.pos.z = h.player.pos.z;
   const hails = [];

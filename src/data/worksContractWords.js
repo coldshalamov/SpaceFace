@@ -94,15 +94,15 @@ export function worksNextStep(mission) {
   switch (works.goal && works.goal.kind) {
     case 'cut':
       return `Next: fly up to ${works.rockName ? withArticle(works.rockName) : 'a rock'}, press B to set the rover down, and dig to the ${works.goodName || 'ore'}.`;
-    case 'blast': return 'Next: set the rover down in a rock, press R to arm a bore charge, and step out of the pattern.';
+    case 'blast': return 'Next: land the rover. Arm a bore charge with R and get clear.';
     case 'installSet':
     case 'install': return 'Next: set the rover down in a rock, dig a bay, press B to build, and pick the machine.';
     case 'deliver': return 'Next: on one of your claims, power a Cargo Port and set a good to Ship.';
     case 'link':
     case 'defense': return 'Next: fly to your claims and open Field Build (Shift+B).';
-    case 'skim': return 'Next: fly the marked band of the planet with the scoop open, and climb out before the hull cooks.';
+    case 'skim': return 'Next: open the scoop in the marked band. Climb out before the hull cooks.';
     case 'claims': return 'Next: set the rover down in a rock and install a machine. The first machine anchors the claim.';
-    case 'power': return 'Next: on one claim, seat Gas Taps against sealed gas pockets and add solar sails from Field Build. A power tether from a second claim counts too.';
+    case 'power': return 'Next: fit Gas Taps against sealed pockets. Add solar sails or run power from another claim.';
     default: return 'Next: follow the tracked marker.';
   }
 }

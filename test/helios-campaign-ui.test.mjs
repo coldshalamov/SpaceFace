@@ -140,7 +140,7 @@ test('mounted Kessler hides the 47-A file until the paid shift, then hands off t
     paid(h); openKessler(h);
     const file = choice(h, FILE); assert.ok(file, 'the real receipts put the file on the desk');
     file.click();
-    assert.match(reply(h), /not another iron quota/);
+    assert.match(reply(h), /Rope the marked sample/);
     const handoff = h.stage.querySelector('[data-campaign-handoff]'); assert.ok(handoff, 'the reply carries its action button');
     const tracks = [], pushes = [];
     h.sim.bus.on('ui:trackMission', e => tracks.push(e)); h.sim.bus.on('ui:pushScreen', e => pushes.push(e));
@@ -155,7 +155,7 @@ test('the alloy posting accepts through the mounted offer panel, not through the
   const h = mount(setup); try {
     paid(h); receive(h); openKessler(h);
     choice(h, FILE).click();
-    assert.match(reply(h), /Freight payment withheld/);
+    assert.match(reply(h), /holding the freight pay/);
     const accept = h.stage.querySelector('[data-accept-mission]'); assert.ok(accept, 'the reply exposes the board offer');
     assert.equal(accept.getAttribute('data-accept-mission'),
       h.sim.state.missions.boards[HOME].slots.find(o => o.storyTag === 'campaign47a:b1:alloy_run').id);
@@ -164,7 +164,7 @@ test('the alloy posting accepts through the mounted offer panel, not through the
     assert.equal(intents.length, 1, 'the click emits the real board intent');
     assert.equal(h.sim.state.player.cargo.items.cmdty_alloys, 6, 'the accepted contract loads its freight');
     assert.ok(h.sim.state.missions.active.some(m => m.storyTag === 'campaign47a:b1:alloy_run'));
-    assert.match(reply(h), /Accepted \+ tracked/);
+    assert.match(reply(h), /You’ve got the job/);
   } finally { h.close(); }
 });
 

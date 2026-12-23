@@ -42,7 +42,7 @@ import { buildEndgameBoardOffers, buildMissionBoardContract, getDeepReachOperati
 import { actAdvancingTypes, currentAct, offerAdvancesAct } from '../story/campaign47a/storySpine.js';
 import { hasAshCacheStoryClearance } from '../story/campaign47a/ashCacheAccess.js';
 import { deepReachBriefing } from '../story/campaign47a/deepReachBriefing.js';
-import { activeOwnedShip, firstBoardActive, FIRST_BOARD_TICKETS, nextStarterStep, openingTicketSettled, starterEpisodeOfferIdsReady, starterJobStepsDone } from '../data/starterJobs.js';
+import { activeOwnedShip, firstBoardActive, FIRST_BOARD_TICKETS, nextStarterStep, openingTicketSettled, shipCarriesModule, starterEpisodeOfferIdsReady, starterJobStepsDone } from '../data/starterJobs.js';
 import { capFirstHourFactionIds, firstHourFactionAllowed } from '../data/factionPresence.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../data/adventureEpisodes.js';
 import { episodeRewardQuote } from './adventureEpisodes.js';
@@ -1593,9 +1593,12 @@ export const missionBoardOps = {
     const doneSteps = starterJobStepsDone(this.state, next.job.id);
     for (let i = offers.length - 1; i >= 0; i--) {
       const row = offers[i];
+      // A board saved under an older order can hold this step's number on a different job.
       if (row && row.source === 'starterJob' && row.params
         && row.params.starterJobId === next.job.id
-        && Number.isInteger(row.params.starterStep) && row.params.starterStep <= doneSteps) {
+        && (Number.isInteger(row.params.starterStep) && row.params.starterStep <= doneSteps
+          || row.params.starterStep === next.step.step && (row.type && row.type !== next.step.type
+            || row.params.requiredModule !== next.job.requiredModule))) {
         offers.splice(i, 1);
         changed = true;
       }
@@ -1609,7 +1612,15 @@ export const missionBoardOps = {
     const existing = offers.find((offer) => offer && offer.params
       && offer.params.starterJobId === next.job.id
       && offer.params.starterStep === next.step.step);
+    const withPart = next.step.withPart && shipCarriesModule(ship, next.step.withPart.defId)
+      ? next.step.withPart.line : null;
     if (existing) {
+      // The part can arrive, or be taken off, while the ticket is already posted.
+      if (existing.source === 'starterJob' && next.step.withPart) {
+        const plain = String(existing.brief || '').replace(` ${next.step.withPart.line}`, '');
+        const brief = withPart ? `${plain} ${withPart}` : plain;
+        if (existing.brief !== brief) { existing.brief = existing.summary = brief; changed = true; }
+      }
       // Older boards inherited the random job's expiry. Keep the agreed terms and identity.
       if (existing.source !== 'starterJob' || !Number.isFinite(existing.expiresAtEpoch)) return changed;
       delete existing.expiresAtEpoch;
@@ -1630,14 +1641,20 @@ export const missionBoardOps = {
     offer.params.starterJobId = next.job.id;
     offer.params.starterStep = next.step.step;
     offer.params.requiredModule = next.job.requiredModule;
+    if (next.step.variant) {
+      const variant = physicalMissionVariantFor(next.step.type, next.step.variant);
+      Object.assign(offer.params, { variant: variant.id, escortCount: variant.escortCount ?? 2, podSpreadWu: variant.podSpreadWu });
+      // The authored brief below says the terms in its own words.
+      offer.clauses = this._withVariantClauses({ ...offer, clauses: [] }).clauses;
+    }
     if (next.step.ramCount) offer.params.ramCount = next.step.ramCount;
     if (next.step.hazardLane) offer.params.hazardLane = true;
     if (next.step.runnerName) {
       const who = next.step.runnerName;
       offer.params.markName = who;
       offer.brief = next.step.ramCount
-        ? `${who} and two runners are at the gate. Ram all three with the plate; guns do not count.`
-        : `${who} is running the gate. The plate closes the writ. A gun does not.`;
+        ? `${who} and two more at the Helios gate. Ram all three. I don’t pay for bullet holes.`
+        : `${who} is running the Helios gate. Ram them. I don’t pay for bullet holes.`;
       offer.summary = offer.brief;
       const prior = offer.storyTarget && typeof offer.storyTarget === 'object' ? offer.storyTarget : {};
       offer.storyTarget = {
@@ -1660,7 +1677,7 @@ export const missionBoardOps = {
       offer.params.cmdtyId = next.step.cmdtyId;
       offer.params.qty = next.step.qty;
     }
-    const workSite = starterWorkSite(next.job.id, next.step.step);
+    const workSite = starterWorkSite(next.job.id, next.step.step, next.step.type);
     if (workSite) {
       offer.params.starterWorkdayVersion = STARTER_WORKDAY_VERSION;
       offer.brief = workSite.brief;
@@ -1668,6 +1685,7 @@ export const missionBoardOps = {
       offer.summary = workSite.brief;
       if (workSite.mass) offer.params.massU = workSite.mass;
     }
+    if (withPart) offer.brief = offer.summary = `${offer.brief} ${withPart}`;
     offer.destStationId = info.id;
     offer.destSectorId = info.sectorId;
     offers.unshift(offer);
@@ -1698,7 +1716,7 @@ export const missionBoardOps = {
    * The fixed first board (fh2-content-first-hour-first-board-and-faction-cap; rows and the
    * three-ticket window live in starterJobs.js): while the window is up, the Helios board
    * leads — behind the pinned starter step and any ready episode row — with the three
-   * authored verb tickets (rope, ram, mine), each on an ordinary rolled offer body so
+   * authored verb tickets (rope, ram, run), each on an ordinary rolled offer body so
    * accept/settle/save need no special case. The hour-one faction cap is enforced here at
    * the posting seam: a row whose faction falls outside factionPresence's first-hour set
    * never posts. Deduped by firstBoardId on the board and in the active list, like the
@@ -1712,6 +1730,14 @@ export const missionBoardOps = {
     const headEnd = offers.findIndex((offer) => offer && offer.source !== 'starterJob' && offer.source !== 'starterEpisode');
     let slot = headEnd < 0 ? offers.length : headEnd;
     let posted = false;
+    // A saved board can still hold a row this board no longer posts.
+    for (let i = offers.length - 1; i >= 0; i--) {
+      if (offers[i]?.source !== 'firstBoard'
+        || FIRST_BOARD_TICKETS.some((row) => row.id === offers[i].params?.firstBoardId)) continue;
+      offers.splice(i, 1);
+      if (i < slot) slot -= 1;
+      posted = true;
+    }
     for (const row of FIRST_BOARD_TICKETS) {
       if (!allowedFactions.has(row.factionId)) continue;
       const named = (offer) => offer && offer.params && offer.params.firstBoardId === row.id;
@@ -1735,7 +1761,6 @@ export const missionBoardOps = {
       offer.params.firstBoardId = row.id;
       offer.params.firstBoardVerb = row.verb;
       if (row.requiredModule) offer.params.requiredModule = row.requiredModule;
-      if (row.cmdtyId) { offer.params.cmdtyId = row.cmdtyId; offer.params.qty = row.qty; }
       if (row.runnerName) {
         offer.params.markName = row.runnerName;
         offer.brief = `${row.runnerName} is running the Helios lane. The plate closes the writ. A gun does not.`;
@@ -2540,33 +2565,33 @@ export const missionBoardOps = {
     let line;
     switch (typeId) {
       case 'cargo_delivery':
-        line = `${p.qty} ${cName(p.cmdtyId)} out of ${fromName}. ${destName} signs for it or nobody eats.`;
+        line = `Take ${p.qty} ${cName(p.cmdtyId)} from ${fromName} to ${destName}. Keep the load whole.`;
         break;
       case 'bulk_trade':
-        line = `Move ${p.qty} ${cName(p.cmdtyId)} across ${destName}. Their books, your margin.`;
+        line = `Trade ${p.qty} ${cName(p.cmdtyId)} at ${destName}. Mind the price.`;
         break;
       case 'mining_quota':
-        line = `${p.qty} ${cName(p.cmdtyId)} out of the rock. Nobody asks which rock.`;
+        line = `Cut ${p.qty} ${cName(p.cmdtyId)} near ${destName}. Leave room in the hold.`;
         break;
       case 'salvage_retrieval':
-        line = `${p.qty} ${cName(p.cmdtyId)} off a dead hull on the ${destName} drift. ${destName} wants it back on the books.`;
+        line = `Recover ${p.qty} ${cName(p.cmdtyId)} from the wreck near ${destName}.`;
         break;
       case 'smuggling_run':
-        line = `${p.qty} ${cName(p.cmdtyId)} into ${destName}. Customs is the whole job.`;
+        line = `Slip ${p.qty} ${cName(p.cmdtyId)} past customs into ${destName}.`;
         break;
       case 'bounty_hunt':
         line = p.markName
-          ? `${destName} posted a writ on ${p.markName}${p.markPlace ? `, holding ${p.markPlace}` : ''}. Pay on hull, not on story.`
-          : `Someone working near ${destName} is worth more dead. Paperwork is already filed.`;
+          ? `Hunt ${p.markName} near ${destName}${p.markPlace ? `, ${p.markPlace}` : ''}. Check the tag.`
+          : `Hunt the marked ship near ${destName}. Check the tag.`;
         break;
       case 'escort':
-        line = `Convoy into ${destName} on the final leg. Raiders work this lane — paid on arrivals.`;
+        line = `Get the convoy to ${destName}. Raiders want the load. I pay for arrivals.`;
         break;
       case 'patrol_clear':
         line = `${p.clearCount} hostiles sitting on the lanes near ${destName}. Clear the lane.`;
         break;
       case 'recon_scan':
-        line = `${p.scanTargets} site(s) near ${destName} need a real reading, not a rumor.`;
+        line = `Scan ${p.scanTargets} ${p.scanTargets === 1 ? 'site' : 'sites'} near ${destName}. Get close.`;
         break;
       case 'passenger_transport':
         line = p.passenger
@@ -2575,13 +2600,13 @@ export const missionBoardOps = {
         break;
       case 'tow_recovery':
         line = p.variant === 'drift_hulk'
-          ? `A dead freighter sits off the ${destName} drift — heavier, colder. Tow it or sling it.`
+          ? `Get the dead freighter to ${destName}. Tow or sling it. Brake early.`
           : `Tow the slag core into ${destName}, or sling it in on a clean release.`;
         break;
       case 'demolition':
         line = p.variant === 'guarded_tower'
           ? `The tower near ${destName} has a crew sitting on it. Knock it down anyway.`
-          : `Knock the dead tower down near ${destName}. Swing mass, or cut it.`;
+          : `Bring down the tower near ${destName}. Swing a rock or shoot it.`;
         break;
       case 'rescue_under_fire':
         line = p.variant === 'pocket_pull'
