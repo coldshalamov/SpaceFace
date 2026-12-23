@@ -1,5 +1,5 @@
 {
-  "saveVersion": 37,
+  "saveVersion": 38,
   "sectionVersions": {
     "aceMemory": 1,
     "aftermathWrecks": 1,
@@ -561,6 +561,8 @@
       "player.ownedShips[].defId: string",
       "player.ownedShips[].fittings: array",
       "player.ownedShips[]: object",
+      "player.pointerBond.awake: boolean",
+      "player.pointerBond: object",
       "player.researchPoints: number",
       "player.researchedNodes: array",
       "player.salvageRights: number",

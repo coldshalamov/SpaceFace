@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2063 events · 7945 routing sites.
+> 2066 events · 7950 routing sites.
 
 ## By event (alphabetical)
 
@@ -326,7 +326,7 @@
 | `combat:beamStop` | `systems/swarmFortifyEffects.js`, `systems/weapons.js` ×2 | `audio/audioSystem.js`, `render/asteroidMotionPresentation.js`, `render/vfx.js` |
 | `combat:bounceContinued` | `combat/attackHit.js` | `render/vfx.js`, `systems/presentationOrchestrator.js` |
 | `combat:chainKill` | — | `systems/killReplay.js` |
-| `combat:collisionConsequence` | `systems/collisionConsequences.js` | `render/vfx.js`, `runtime/laneSimulationService.js`, `systems/economy.js`, `systems/fields.js`, `systems/gamepad.js`, `systems/lawSecurity.js`, `systems/ships.js`, `systems/survivalAnnounce.js`, `systems/survivalRecords.js`, `systems/swarmLegendaries.js`, `ui/swarmTeaching.js` |
+| `combat:collisionConsequence` | `systems/collisionConsequences.js` | `render/vfx.js`, `runtime/laneSimulationService.js`, `systems/economy.js`, `systems/fields.js`, `systems/gamepad.js`, `systems/lawSecurity.js`, `systems/ships.js`, `systems/survivalAnnounce.js`, `systems/survivalRecords.js`, `systems/swarmJuice.js`, `systems/swarmLegendaries.js`, `ui/swarmTeaching.js` |
 | `combat:collisionDebris` | `systems/collisionConsequences.js` | `render/vfx.js` |
 | `combat:crushed` | `systems/collisionConsequences.js` | `audio/audioSystem.js`, `render/vfx.js`, `systems/swarmJuice.js` |
 | `combat:damage` | `combat/damage.js` | `audio/audioSystem.js`, `data/encounters/367-the-salvage-tail.js`, `data/encounters/8305-countersign.js`, `render/asteroidMotionPresentation.js`, `render/authoredMotion.js`, `render/camera.js`, `render/feel.js`, `render/shipMicroMotion.js`, `render/vfx.js` ×2, `runtime/laneSimulationService.js`, `systems/achievements.js`, `systems/aiEncounter.js`, `systems/asteroidSites.js`, `systems/cloak.js`, `systems/collisionConsequences.js`, `systems/combatOutcome.js`, `systems/cruise.js`, `systems/difficultyDirector.js`, `systems/encounterDirector.js`, `systems/environmentalMachinery.js`, `systems/factionPresence.js`, `systems/gamepad.js`, `systems/heat.js`, `systems/killReplay.js`, `systems/lawSecurity.js`, `systems/missions.js` ×2, `systems/npcJobsRuntime.js` ×2, `systems/onboarding.js` ×3, `systems/presentationOrchestrator.js`, `systems/routeFollower.js`, `systems/salvageActions.js`, `systems/scenarioRuntime.js`, `systems/ships.js`, `systems/special500HullLog.js`, `systems/stationBroadcast.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/survivalWave.js`, `systems/swarmArena.js`, `systems/swarmElites.js` ×3, `systems/swarmJuice.js`, `systems/titles.js`, `systems/traffic.js`, `systems/volatileExposure.js`, `systems/world.js` ×2, `ui/alerts.js` |
@@ -779,7 +779,7 @@
 | `gyre:thrown` | — | `systems/gamepad.js` |
 | `gyre:windup` | — | `systems/gamepad.js` |
 | `harasser:disengaged` | `systems/encounterDirector.js` | — |
-| `haul:burst` | `systems/haul.js` | `render/camera.js`, `systems/gamepad.js`, `systems/impulseCharges.js`, `systems/survivalAnnounce.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
+| `haul:burst` | `systems/haul.js` | `render/camera.js`, `systems/gamepad.js`, `systems/impulseCharges.js`, `systems/survivalAnnounce.js`, `systems/swarmJuice.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
 | `haul:caught` | `systems/haul.js` | `render/camera.js`, `ui/swarmTeaching.js` |
 | `haul:dropped` | `systems/haul.js` | `render/camera.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
 | `haul:grew` | `systems/haul.js` | `render/camera.js`, `render/vfx.js`, `systems/gamepad.js`, `systems/survivalRecords.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
@@ -1338,7 +1338,7 @@
 | `run:spendRequested` | `systems/swarmCourseTwists.js` | `systems/runSession.js` |
 | `run:spent` | — | `runtime/laneSimulationService.js`, `systems/survivalDraft.js`, `systems/swarmFloor.js` |
 | `run:starRequested` | — | `systems/runSession.js` |
-| `run:started` | — | `audio/audioSystem.js`, `render/camera.js`, `render/feel.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `runtime/laneSimulationService.js`, `save/saveSystem.js`, `sim/killcamTape.js`, `systems/achievements.js`, `systems/combatOutcome.js`, `systems/plants/pl70HadEnough.js`, `systems/survivalAnnounce.js`, `systems/survivalRecords.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/swarmArena.js`, `systems/swarmChain.js`, `systems/swarmDrops.js`, `systems/swarmElites.js`, `systems/swarmEvents.js`, `systems/swarmFortify.js`, `systems/swarmJuice.js`, `systems/swarmLegendaries.js`, `systems/swarmSupply.js`, `systems/travelLanes.js`, `ui/alerts.js`, `ui/contextWheel.js`, `ui/survivalHud.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js`, `ui/uiRoot.js` |
+| `run:started` | — | `audio/audioSystem.js`, `render/camera.js`, `render/feel.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `runtime/laneSimulationService.js`, `save/saveSystem.js`, `sim/killcamTape.js`, `systems/achievements.js`, `systems/combatOutcome.js`, `systems/plants/pl70HadEnough.js`, `systems/survivalAnnounce.js`, `systems/survivalRecords.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/swarmArena.js`, `systems/swarmChain.js`, `systems/swarmDrops.js`, `systems/swarmElites.js`, `systems/swarmEvents.js`, `systems/swarmFortify.js`, `systems/swarmJuice.js`, `systems/swarmLegendaries.js`, `systems/swarmSupply.js`, `systems/travelLanes.js`, `ui/alerts.js`, `ui/contextWheel.js`, `ui/masslineHud.js`, `ui/survivalHud.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js`, `ui/uiRoot.js` |
 | `run:swarmDeepContinued` | — | `systems/survivalResults.js`, `ui/uiRoot.js` |
 | `run:swarmDeepRequested` | `ui/screens/crucible.js` ×2 | `systems/survivalRun.js` |
 | `run:threatRequested` | — | `systems/runSession.js` |
@@ -1707,6 +1707,8 @@
 | `swarm:broodTelegraph` | `systems/swarmBrood.js` | `systems/survivalAnnounce.js` |
 | `swarm:broodTeslaHit` | `systems/swarmBrood.js` | — |
 | `swarm:callinQueued` | — | `ui/contextWheel.js` |
+| `swarm:callinStrike` | — | `render/vfx.js` |
+| `swarm:callinTelegraph` | — | `render/vfx.js` |
 | `swarm:chain` | — | `audio/audioSystem.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/swarmJuice.js`, `ui/survivalHud.js`, `ui/swarmJuiceHud.js` |
 | `swarm:chainBest` | — | `systems/survivalResults.js` |
 | `swarm:chainBroken` | — | `audio/audioSystem.js`, `systems/swarmJuice.js`, `ui/survivalHud.js` |
@@ -1734,6 +1736,7 @@
 | `swarm:roundSlam` | — | `ui/swarmJuiceHud.js` |
 | `swarm:roundTurn` | `systems/swarmCourseTwists.js` | — |
 | `swarm:scoreboardToggle` | `ui/input.js` ×2 | `ui/swarmJuiceHud.js` |
+| `swarm:smartBomb` | — | `render/vfx.js` |
 | `swarm:stallReleased` | — | `systems/survivalAnnounce.js` |
 | `swarm:targetLocked` | `systems/survivalAnnounce.js` | `systems/survivalRecords.js`, `ui/swarmTeaching.js` |
 | `swarm:teach` | `systems/survivalAnnounce.js` | `ui/swarmTeaching.js` |
@@ -1777,21 +1780,21 @@
 | `tether:cutDenied` | `systems/tetherGameplay.js` | — |
 | `tether:detached` | — | `systems/missions.js` |
 | `tether:latchDenied` | `systems/masslineSnares.js`, `systems/tetherGameplay.js` ×8 | `render/authoredMotion.js`, `systems/onboarding.js`, `testing/lab/proofSixtySeconds.js`, `ui/masslineHud.js` |
-| `tether:latched` | `systems/tetherGameplay.js` ×2 | `audio/audioSystem.js`, `render/vfx.js`, `systems/fields.js`, `systems/flightV3.js`, `systems/flybyFocus.js`, `systems/gamepad.js`, `systems/heistFacilities.js`, `systems/lawSecurity.js`, `systems/lineProgression.js`, `systems/longBerth.js`, `systems/missions.js` ×3, `systems/onboarding.js` ×7, `systems/surrenderRecovery.js`, `systems/survivalAnnounce.js`, `systems/survivalRecords.js`, `systems/survivorPod.js`, `systems/swarmArena.js`, `systems/tetherGameplay.js`, `testing/lab/proofSixtySeconds.js`, `ui/masslineHud.js`, `ui/prompts/bulkHaulTag.js`, `ui/stuntCallout.js`, `ui/swarmTeaching.js` |
+| `tether:latched` | `systems/tetherGameplay.js` ×2 | `audio/audioSystem.js`, `render/vfx.js`, `systems/fields.js`, `systems/flightV3.js`, `systems/flybyFocus.js`, `systems/gamepad.js`, `systems/heistFacilities.js`, `systems/lawSecurity.js`, `systems/lineProgression.js`, `systems/longBerth.js`, `systems/missions.js` ×3, `systems/onboarding.js` ×7, `systems/surrenderRecovery.js`, `systems/survivalRecords.js`, `systems/survivorPod.js`, `systems/swarmArena.js`, `systems/tetherGameplay.js`, `testing/lab/proofSixtySeconds.js`, `ui/masslineHud.js`, `ui/prompts/bulkHaulTag.js`, `ui/stuntCallout.js`, `ui/swarmTeaching.js` |
 | `tether:lineControlDenied` | `systems/tetherGameplay.js` | — |
 | `tether:massWeighed` | `systems/masslineTelemetry.js` | `systems/economyContracts.js` |
 | `tether:nearBreak` | `combat/attachments.js` | `audio/audioSystem.js`, `systems/onboarding.js` ×2, `systems/presentationOrchestrator.js` |
 | `tether:rebound` | `combat/attachments.js` | `audio/audioSystem.js`, `systems/impulseCharges.js`, `ui/swarmJuiceHud.js` |
 | `tether:reel` | `combat/attachments.js` | `audio/audioSystem.js`, `systems/missions.js`, `systems/onboarding.js`, `systems/surrenderRecovery.js` |
 | `tether:reelPump` | `systems/masslineTelemetry.js` | `render/authoredMotion.js`, `ui/stuntCallout.js` |
-| `tether:releaseRated` | `systems/tetherGameplay.js` ×4 | `audio/audioSystem.js`, `render/feel.js`, `render/vfx.js`, `systems/economy.js`, `systems/gamepad.js`, `systems/missions.js`, `systems/presentationOrchestrator.js`, `systems/tetherGameplay.js`, `systems/titles.js`, `ui/masslineHud.js` |
+| `tether:releaseRated` | `systems/tetherGameplay.js` ×4 | `audio/audioSystem.js`, `render/feel.js`, `render/vfx.js`, `systems/economy.js`, `systems/gamepad.js`, `systems/missions.js`, `systems/presentationOrchestrator.js`, `systems/swarmJuice.js`, `systems/tetherGameplay.js`, `systems/titles.js`, `ui/masslineHud.js` |
 | `tether:released` | `systems/tetherGameplay.js` ×3 | `render/authoredMotion.js`, `render/camera.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `systems/collisionConsequences.js`, `systems/faction_understory.js`, `systems/lineProgression.js`, `systems/onboarding.js` ×3, `systems/rockCore.js`, `systems/surrenderRecovery.js`, `systems/tumbleStates.js`, `systems/world.js`, `ui/prompts/bulkHaulTag.js` |
 | `tether:snagCleared` | `systems/tetherGameplay.js` | `ui/stuntCallout.js` |
 | `tether:snagged` | `systems/tetherGameplay.js` | `audio/audioSystem.js` |
 | `tether:snapCatch` | `systems/masslineTelemetry.js` | `render/authoredMotion.js`, `systems/plants/otherSide.js`, `systems/plants/towWatch.js`, `ui/stuntCallout.js` |
 | `tether:strain` | `systems/tetherGameplay.js` | `audio/audioSystem.js`, `render/authoredMotion.js`, `systems/missions.js`, `systems/onboarding.js`, `systems/scenarioRuntime.js` |
 | `tether:tractorCapture` | `systems/tetherGameplay.js` | — |
-| `tether:whipImpact` | `systems/masslineImpacts.js` | `render/feel.js`, `render/vfx.js`, `systems/collisionConsequences.js`, `systems/combat.js`, `systems/lineHeads.js` ×2, `systems/masslineImpactDamage.js`, `systems/missions.js`, `systems/onboarding.js` ×3, `systems/presentationOrchestrator.js`, `systems/survivalAnnounce.js`, `systems/survivalArena.js`, `systems/swarmDrops.js`, `systems/tumbleStates.js`, `ui/swarmTeaching.js` |
+| `tether:whipImpact` | `systems/masslineImpacts.js` | `render/feel.js`, `render/vfx.js`, `systems/collisionConsequences.js`, `systems/combat.js`, `systems/lineHeads.js` ×2, `systems/masslineImpactDamage.js`, `systems/missions.js`, `systems/onboarding.js` ×3, `systems/presentationOrchestrator.js`, `systems/survivalArena.js`, `systems/swarmDrops.js`, `systems/tumbleStates.js`, `ui/swarmTeaching.js` |
 | `tether:whipSnap` | `systems/tetherGameplay.js` | `systems/gamepad.js` |
 | `tethysSwitchyard:derailed` | `systems/environmentalMachinery.js` | — |
 | `tethysSwitchyard:rerailed` | `systems/environmentalMachinery.js` | — |
@@ -2258,7 +2261,7 @@
 - `run:spendRejected` — 4 subscriber(s)
 - `run:spent` — 3 subscriber(s)
 - `run:starRequested` — 1 subscriber(s)
-- `run:started` — 31 subscriber(s)
+- `run:started` — 32 subscriber(s)
 - `run:swarmDeepContinued` — 2 subscriber(s)
 - `run:threatRequested` — 1 subscriber(s)
 - `run:transitioned` — 10 subscriber(s)
@@ -2300,6 +2303,8 @@
 - `swarm:bossHp` — 3 subscriber(s)
 - `swarm:bossIntro` — 3 subscriber(s)
 - `swarm:callinQueued` — 1 subscriber(s)
+- `swarm:callinStrike` — 1 subscriber(s)
+- `swarm:callinTelegraph` — 1 subscriber(s)
 - `swarm:chain` — 6 subscriber(s)
 - `swarm:chainBest` — 1 subscriber(s)
 - `swarm:chainBroken` — 3 subscriber(s)
@@ -2318,6 +2323,7 @@
 - `swarm:rankUp` — 1 subscriber(s)
 - `swarm:roundClear` — 3 subscriber(s)
 - `swarm:roundSlam` — 1 subscriber(s)
+- `swarm:smartBomb` — 1 subscriber(s)
 - `swarm:stallReleased` — 1 subscriber(s)
 - `swarm:teachRetired` — 1 subscriber(s)
 - `swarm:teachShown` — 1 subscriber(s)

@@ -10,8 +10,8 @@
    "outputs": "565d4e8b9f8c39665466f98e34d817041dee189333dda97ed56c66d8a6eff313"
   },
   "system-bindings": {
-   "inputs": "5fe0f5db4c876544491cc2c29b053e80a0fb04ff7ba1a01595b1cc9e5390cdf5",
-   "outputs": "4853b55234bfb4eeca5d77bfa4f746ed672e9abacec050dcf5aac580209ab842"
+   "inputs": "fa409c525a5228aa7cc19ab4fbaaecd6ca465bc8f6e11bbe3cb3a9a25c72e44a",
+   "outputs": "cd92618d6193c45bdd97d3b216a7bc69149597c3baf45499def7b4923c284f06"
   },
   "world-site-bindings": {
    "inputs": "02738a11530d37394c5c67e6464c1bd33f1571757b11d5c142f2a5cb6a31ce03",
@@ -22,8 +22,8 @@
    "outputs": "3e56f51e7aa0c8b05afc0aac6380f915e5c2b821ee9e388adac6ed28262ffd54"
   },
   "archetypes": {
-   "inputs": "c2ab4cb3463879e149758065d51ca82f22b23597a63268c990613ac737ab4a73a9c44aaf17328df3fc5838c8d5ede94182f5efce8f3780beba5c9a1a1c6f6444",
-   "outputs": "53ddda13d2782b184bed277b23bcf1be0024b5a8ca63d52d4156fdfda3660b72"
+   "inputs": "bb9b99cfda9f2605a26ef3c008e04d837fa48b990fbdea1e227e305aa376de2597275e1656ad7d62e4db3cc24cdafb5f36b833f2ae3e175daa8339cf50228ea3",
+   "outputs": "0bbda7e2e15e191fcff83fa11eff3b6bfabd6800b195a9e4847d8fbd94decbfb"
   },
   "encounters": {
    "inputs": "7f8687aced02af2a7b776d050f2cfa93bd17546da317b7dd0623899d62e21139",
@@ -50,36 +50,36 @@
    "outputs": "77990e4dc1c3fac596a69c048bb3f67999f18e301d7f7ab6c3429b647f33b3ff"
   },
   "save-schema": {
-   "inputs": "a685365aeb8642fdd450495a6186b809bd15f539dd81f12a3e06083f652c35b8",
-   "outputs": "adc21d75a790aacf8f52cf6fc288b3d13e03779967036707a0c6cc77f7695133"
+   "inputs": "1abd40e3151c9c7b492d58a26dfb565bbe1816e63e8fceab1a00927b4ad58638",
+   "outputs": "331a9a4e075a0f1be08bfd959e7f9f209ef21a8f6d924f8515fd8ed89383e748"
   },
   "landing-profile": {
    "inputs": "7f678568c6c52ddf092d3c0cc661ffe287025e387ac8d590ef2b81a78596f2fa",
    "outputs": "be952f532d9019b5c1920e3dc1a899b2eec36dcb2c1a14cca58614ab11cbc7ea"
   },
   "event-surface": {
-   "inputs": "2a66042903c0b1ae980598d9380412ca00030a8c23d7c209d67edc49a62e37bb",
+   "inputs": "7701e3ca39b5c27c1a6ee2f4b6371e81cc9b50f5f030c6c768c8f65d66909a3a",
    "outputs": "61b1ee454da66d2fe56b92872be55e7d5548afbeecb5ef2973a29760407af298"
   },
   "game-graph": {
-   "inputs": "25a85dbb0f74ba9695b44f40ade37975ede7fc47669bb6bb6fdc332f49b5d522",
-   "outputs": "a6699695d68a13965eaaf9cf283ff7a0bce9bf579ad9889810a4b30827b4e711"
+   "inputs": "a104fba4cb5f8d3d09b6bade6899ccf57a9eb4de6cac61f26587efd873e4f11c",
+   "outputs": "3df7fa7a95f920a91d68d814535b9fb295e4baabc927505a4bea80effae063d6"
   },
   "modulepreload": {
    "inputs": "b94273a714f9051d28fcdc1e335e154a77244a17aa1e7b49451c0451177faed8",
    "outputs": "542dbc28acdc9ead0d2254916ac158d190860b7e706034dc676c519445d1c343"
   },
   "localization": {
-   "inputs": "5070c1b5a284bc271e1abf277620f331d4418cf14343f8c97106d4386c089e6a",
-   "outputs": "49e0a8cbbf79708863c46bc47dab6b71e671fa8cbc24e2c69bdeb3c5115ffc8a"
+   "inputs": "e4ffecd33318ae93c60872127f27570431c247afd546114e97f42206fc367423",
+   "outputs": "2bc7dce0632e11604a1f4fbc07e559c159d2e7dac32e18cee7868c1c0da8c3d1"
   },
   "module-map": {
-   "inputs": "9c68fc594f6f3986478757eb55af7c50cf669f73eb103f7dde9382f1bbe18894",
+   "inputs": "9348df55d53f456f760d2160b023ae0bb71b028719a9cfca05be8e8c610f4d20",
    "outputs": "142cde9be35844da81023a3106b51a504346fbc65646e3a278580471a9b3a6f6"
   },
   "code-index": {
-   "inputs": "bf6b82c4677f6a4fe46cc43ae99bf147b50323c45355fe710e8d779c077c336b",
-   "outputs": "f4b6a85b0bc8f66580c041fb6ca4a599a92a13f7ae330d7b7d7d1b56cc6892b7"
+   "inputs": "e7ec62a4285c61543a4bd0568abd7efaaad515d0f82ab293a29c0d66038093b1",
+   "outputs": "bdc3290e736ff72893db3a0e21cac5ec6ee4ba7c22a50d2b8f8ae3854a40f49b"
   },
   "foundry-light-bake": {
    "inputs": "0c1e7516a3ae2ad2181e5cf00954e677873366936683c56f4ecdc4dd40d0547d",
