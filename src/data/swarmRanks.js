@@ -152,8 +152,8 @@ export const SWARM_RANK_STEPS = Object.freeze({
   ]),
   [SWARM_RANK_RAPID_ID]: Object.freeze([
     'Your guns fire faster.',
-    'Every kill opens your guns up for a moment.',
-    'Hold the trigger and your guns keep speeding up.',
+    "Every kill opens your guns' throttle for a moment.",
+    'Hold the trigger and your guns keep winding faster.',
   ]),
   [SWARM_CHEESE_WIRE_ID]: Object.freeze(['Your Rope cuts whatever you sweep it across.']),
   [SWARM_PULL_CARD_ID]: Object.freeze(['Your Pull swallows enemy shots.']),
