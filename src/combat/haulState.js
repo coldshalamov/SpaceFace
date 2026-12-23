@@ -5,6 +5,7 @@
 // Why it remembers velocities: a contact is published after the solver has answered it, so by then
 // a light body that met a ship has already stopped. The haul is judged by the speed it had going
 // into that step, which is what `rememberHaulVelocity` writes down just before physics runs.
+import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { HAUL } from '../data/haul.js';
 import { forEachPloughing, isPloughing } from './ploughFlight.js';
 
@@ -155,4 +156,30 @@ export function haulJustBroke(state, body) {
       && state.tick - note.tick <= HAUL.hitNoteTicks) return true;
   }
   return false;
+}
+
+/**
+ * What a dead ship leaves behind, for `wreck:settled`. `p` is the entity:killed payload, and this is
+ * read inside that kill: the wreck may come later, when the ship itself is gone. Null without a victim.
+ */
+export function settleFacts(state, p) {
+  const victim = p && p.id != null ? state.entities?.get(p.id) : null;
+  if (!victim) return null;
+  const pilot = state.entities.get(state.playerId);
+  const note = readHaulHit(state, victim.id, victim.occupantGeneration);
+  return {
+    victimId: victim.id,
+    mass: victim.mass,
+    // May this wreck stick to a haul?
+    sticks: victim.type === 'ship' && victim.data?.boss == null && isHostileForAI(state, victim, pilot),
+    coreId: note ? note.coreId : null,
+    coreGen: note ? note.coreGen : null,
+    x: note ? note.x : null,
+    z: note ? note.z : null,
+  };
+}
+
+/** The one event for a dead ship whose wreck now stands in the world, whichever owner made it. */
+export function announceWreckSettled(bus, facts, pieces) {
+  if (facts && bus) bus.emit('wreck:settled', { ...facts, pieceIds: pieces.map(piece => piece.id) });
 }

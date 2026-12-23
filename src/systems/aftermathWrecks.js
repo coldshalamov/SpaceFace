@@ -38,6 +38,7 @@ import {
 } from '../world/encounterCausality.js';
 import { getFarActor, removeFarRecord } from '../world/farActorTable.js';
 import { rememberChainDeath, bindChainWreck, clearChainWreckWitnesses } from '../combat/killCausality.js';
+import { announceWreckSettled, settleFacts } from '../combat/haulState.js';
 import { WARM_FREIGHTER_HOST, warmFreighterCollisionModel, warmFreighterWorldScale } from '../data/warmFreighter.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { wreckHulkBodyUpgrade } from '../data/wreckHulkCollision.js';
@@ -2066,22 +2067,25 @@ export const aftermathWrecks = {
     // wreck must read as a body of the run that killed it, not the next one.
     const run = liveSurvivalRun(this.state);
     const runWave = run && Number.isInteger(run.wave) ? run.wave : null;
+    // The ship is gone by the time a deferred job runs, so what it leaves is read now.
+    const settled = settleFacts(this.state, payload);
     const deferJob = this.helpers && this.helpers.deferEntitySpawnJob;
     if (typeof deferJob === 'function') {
       if (!this._pendingKillWrecks) this._pendingKillWrecks = new Set();
       this._pendingKillWrecks.add(marker.markerId);
       deferJob(() => {
         if (this._pendingKillWrecks) this._pendingKillWrecks.delete(marker.markerId);
-        this._materializeArenaKillWreck(marker, run, runWave);
+        this._materializeArenaKillWreck(marker, run, runWave, settled);
       });
       return null;
     }
-    return this._materializeArenaKillWreck(marker, run, runWave);
+    return this._materializeArenaKillWreck(marker, run, runWave, settled);
   },
 
   // The body mint, whether called inside the kill emit (no defer lane on the host) or from
-  // the deferred queue at sweep time. run/runWave are the enqueue-time cohort snapshot.
-  _materializeArenaKillWreck(marker, run, runWave) {
+  // the deferred queue at sweep time. run/runWave are the enqueue-time cohort snapshot, and
+  // `settled` what the dead ship left (settleFacts).
+  _materializeArenaKillWreck(marker, run, runWave, settled = null) {
     if (!marker || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return null;
     const bound = this._resolveBoundWreck(marker.markerId);
     if (bound && bound.alive !== false) return bound;
@@ -2101,6 +2105,8 @@ export const aftermathWrecks = {
     // Same kill tick, companion body. A slam's seam pieces stay the whole story (the kill
     // never reaches this path); the player's own memorial hull is exempt in the shard call.
     this._spawnArenaKillShard(marker, run, runWave);
+    // Last: the shard takes its mass out of this wreck, and that gives the wreck a new body.
+    announceWreckSettled(this.bus, settled, [entity]);
     return entity;
   },
 

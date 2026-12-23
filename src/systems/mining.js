@@ -59,6 +59,7 @@ import { describeEntity } from './interactionDescriptors.js';
 import { isHostileToPlayer, isWreckLike, wreckScanned } from './scanner.js';
 import { SECTOR_IMPULSE_DANGER_CAP } from './sectorSim.js';
 import { resolveBeamVerb, spawnPayloadEntity, BEAM_CUE_IDS } from '../combat/industrialBeam.js';
+import { announceWreckSettled, settleFacts } from '../combat/haulState.js';
 import { actionForWreck, poolForAction } from '../data/salvageActions.js';
 import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardPhase } from '../data/anvilOrchard.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
@@ -2169,6 +2170,7 @@ export const mining = {
         const main = pieces[pieces.length - 1], seam = pieces.length > 1 ? pieces[0] : null;
         line?.carryWreckSocket?.(victim, main, seam);
         rackOwner?.settleBrokenRack?.(p, victim, main, seam);
+        announceWreckSettled(this.bus, settleFacts(this.state, p), pieces);
         return pieces;
       }
     }
@@ -2235,6 +2237,7 @@ export const mining = {
         victimVisual: victimVisualFor(victim && victim.data),
       });
     }
+    if (wreck) announceWreckSettled(this.bus, settleFacts(this.state, p), [wreck]);
     return wreck;
   },
 
