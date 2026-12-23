@@ -66,7 +66,7 @@ export const SWARM_ROOM_KILL_PAY = 2.5;
 export const SWARM_PHYSICAL_CAUSE_WORDS = Object.freeze({
   // The pilot's ball, on the Rope and let go (HAUL_BALL_TAG, HAUL_THROW_TAG).
   haul_ball: 'Wrecking ball',
-  haul_throw: 'Thrown mass',
+  haul_throw: 'Thrown ball',
   direct_contact: 'Ram',
   environment: 'The environment',
   massline_throw: 'Thrown mass',
@@ -221,7 +221,7 @@ export function swarmRoundTally({ flawless = false, durationS = null, kills = 0,
   }
   const n = Number.isFinite(kills) ? Math.trunc(kills) : 0;
   // A count reads as a count (DEMO-SWARM-UX-2): '×' belongs to multipliers only.
-  if (n > 0) rows.push({ id: 'kills', label: 'Room kills', value: `${n}` });
+  if (n > 0) rows.push({ id: 'kills', label: 'Kills', value: `${n}` });
   const chain = Number.isFinite(bestChain) ? Math.trunc(bestChain) : 0;
   if (chain > 0) rows.push({ id: 'chain', label: 'Best chain', value: `${chain}` });
   return rows;
@@ -230,24 +230,23 @@ export function swarmRoundTally({ flawless = false, durationS = null, kills = 0,
 // --- Weather names (§5.8) ----------------------------------------------------------------
 
 /**
- * Cryo Drift's portable weather, named. The room (`swarm:cryoWeather`) reports the cue id
- * and role; the juice layer speaks these words — COLD FRONT when a tank's pocket leaves its
- * berth, FRONT PASSED when the vented pocket is spent.
+ * Cryo Drift's two loose machines. The room (`swarm:cryoWeather`) reports the cue id and role;
+ * the juice layer says which machine it is and what just happened to it.
  */
 export const SWARM_CRYO_CUES = Object.freeze({
   coolant: Object.freeze({
-    moved: 'COLD FRONT',
-    spent: 'FRONT PASSED',
-    lost: 'TANK LOST',
-    refilled: 'RECHARGED',
-    low: 'CHARGE LOW',
+    moved: 'COLD TANK LOOSE',
+    spent: 'TANK EMPTY',
+    lost: 'TANK BROKEN',
+    refilled: 'TANK FULL',
+    low: 'TANK NEARLY OUT',
   }),
   heat: Object.freeze({
-    moved: 'HEAT FRONT',
-    spent: 'FRONT PASSED',
-    lost: 'MANIFOLD LOST',
-    refilled: 'RECHARGED',
-    low: 'CHARGE LOW',
+    moved: 'HEATER LOOSE',
+    spent: 'HEATER EMPTY',
+    lost: 'HEATER BROKEN',
+    refilled: 'HEATER FULL',
+    low: 'HEATER NEARLY OUT',
   }),
 });
 

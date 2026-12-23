@@ -75,7 +75,7 @@ test('a 20 t billet lands on a pack (every hull under its edge), pays the room k
 });
 
 test('a billet on the Rope is the pilot\'s ball: what it flattens is his wrecking ball or his throw, not the arena', () => {
-  for (const [slung, phrase] of [[false, 'Wrecking ball'], [true, 'Thrown mass']]) {
+  for (const [slung, phrase] of [[false, 'Wrecking ball'], [true, 'Thrown ball']]) {
     const state = createGameState(4);
     state.mode = 'flight';
     state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4 });

@@ -2205,8 +2205,10 @@ export const survivalWave = {
       const dz = entity.pos.z - player.pos.z;
       if (dx * dx + dz * dz <= off2) return; // one is still in frame — the fight is live
     }
-    if (rows.length === 0 || committed === rows.length) return;
-    if (!this._lastThreeAnnounced) {
+    if (rows.length === 0) return;
+    // Few and far off, they come to you whenever it happens. They are the last three only once nobody
+    // else is on the way.
+    if (!this._lastThreeAnnounced && !(this._pending && this._pending.length)) {
       this._lastThreeAnnounced = true;
       this._emit('swarm:lastThree', {
         wave: this._wave,
@@ -2215,6 +2217,7 @@ export const survivalWave = {
         tick: this._cursor,
       });
     }
+    if (committed === rows.length) return;
     for (const [, member, entity] of rows) {
       const data = entity && entity.data;
       if (!data || !data.ai || data.ai.swarmLastStand === true) continue;

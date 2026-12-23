@@ -363,7 +363,7 @@ const HIT_ORIGIN_WORDS = Object.freeze({
 /** A kill by the pilot's own ball is named by it on Run Over, whatever body the ball was. */
 const BALL_KILL_ROW = Object.freeze({
   [HAUL_BALL_TAG]: Object.freeze({ name: 'Wrecking Ball', trickId: 'wrecking_ball', family: 'tether' }),
-  [HAUL_THROW_TAG]: Object.freeze({ name: 'Thrown Mass', trickId: null, family: 'tether' }),
+  [HAUL_THROW_TAG]: Object.freeze({ name: 'Thrown Ball', trickId: null, family: 'tether' }),
 });
 const HIT_CHANNEL_WORDS = Object.freeze({
   kinetic: 'impact', thermal: 'heat', ion: 'ion fire', plasma: 'plasma', phase: 'phase fire',

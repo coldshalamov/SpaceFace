@@ -245,6 +245,10 @@ test('the last three commit to pack_pursuit and are named once for edge pointers
   // opening beat, so the round fields its full pack only after that beat closes. One kill ends
   // the beat and the owed seven follow through the same gate.
   tick(h, 30);
+  for (const e of liveHostiles(h)) { e.pos.x = h.player.pos.x + 400; e.pos.z = h.player.pos.z; }
+  tick(h, 2);
+  assert.ok(liveHostiles(h).every(e => e.data.ai.swarmLastStand), 'three far off with seven to come still close in');
+  assert.equal(h.events.filter((e) => e.event === 'swarm:lastThree').length, 0, 'but nobody calls them the last');
   kill(h, liveHostiles(h)[0]);
   tick(h, 90);
   const hostiles = liveHostiles(h);

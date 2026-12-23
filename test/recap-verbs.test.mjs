@@ -82,7 +82,7 @@ test('the kill feed names the pilot\'s own ball by its tag, and a wall that brea
     presentation: { cause: 'terrain_collision', surface: 'terrain', playerCaused: true } });
   for (const [tag, cause, said] of [
     ['haul_ball', 'Wrecking ball', 'You wrecked the Wasp with the wrecking ball'],
-    ['haul_throw', 'Thrown mass', 'You wrecked the Wasp with a thrown mass'],
+    ['haul_throw', 'Thrown ball', 'You wrecked the Wasp with a thrown ball'],
     [undefined, 'Wall crush', 'You smashed the Wasp into the wall'],
   ]) {
     assert.equal(resolveKillCauseLabel(kill({ tag }), PLAYER), cause);

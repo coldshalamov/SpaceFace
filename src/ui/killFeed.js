@@ -246,6 +246,7 @@ export function killFeedSentence(entry) {
   if (cause === 'Blast') return you ? `You blew up the ${victim}` : `The ${victim} blew up`;
   if (cause === 'Rope') return you ? `You wrecked the ${victim} with the Rope` : `The ${victim} was wrecked by a Rope`;
   if (cause === 'Wrecking ball') return you ? `You wrecked the ${victim} with the wrecking ball` : `The ${victim} was wrecked by a wrecking ball`;
+  if (cause === 'Thrown ball') return you ? `You wrecked the ${victim} with a thrown ball` : `The ${victim} was wrecked by a thrown ball`;
   if (cause === 'Thrown mass') return you ? `You wrecked the ${victim} with a thrown mass` : `The ${victim} was wrecked by a thrown mass`;
   if (cause === 'Telekinesis') return you ? `You wrecked the ${victim} with telekinesis` : `The ${victim} was wrecked by telekinesis`;
   if (cause === 'Thrown' || cause === 'Rock slam') return you ? `You threw the ${victim}` : `The ${victim} was thrown`;

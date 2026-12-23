@@ -154,9 +154,9 @@ test('a ship the pilot\'s own ball broke is named by the ball on Run Over, and a
   const crate = { presentation: { cause: 'generic', surface: null, playerCaused: true } };
   const whip = { cause: 'massline_whip', presentation: { cause: 'ship_collision', surface: null, playerCaused: true } };
   for (const [tag, line, said, points] of [
-    ['haul_ball', /^Wrecking Ball/, rock, 50], ['haul_throw', /^Thrown Mass/, rock, 50], [undefined, /^Rock Discovery/, rock, 50],
-    ['haul_ball', /^Wrecking Ball/, crate, 90], ['haul_throw', /^Thrown Mass/, crate, 90], [undefined, /^$/, crate],
-    ['haul_ball', /^Wrecking Ball/, whip, 90], ['haul_throw', /^Thrown Mass/, whip, 90],
+    ['haul_ball', /^Wrecking Ball/, rock, 50], ['haul_throw', /^Thrown Ball/, rock, 50], [undefined, /^Rock Discovery/, rock, 50],
+    ['haul_ball', /^Wrecking Ball/, crate, 90], ['haul_throw', /^Thrown Ball/, crate, 90], [undefined, /^$/, crate],
+    ['haul_ball', /^Wrecking Ball/, whip, 90], ['haul_throw', /^Thrown Ball/, whip, 90],
   ]) {
     const h = bootRelayRun();
     try {

@@ -73,8 +73,8 @@ export function watchReplayCaptures({ state, registry }, id) {
   // Check the synchronous projection, independently of later I/O and receipts.
   const seal = save._captureSnapshot;
   const rollback = save._captureRollbackSnapshot;
-  save._captureSnapshot = function (slot, ...args) {
-    return checked(slot === 'auto' ? 'autosave' : slot, () => seal.call(this, slot, ...args));
+  save._captureSnapshot = function (job, ...args) {
+    return checked(job.slot === 'auto' ? 'autosave' : job.slot, () => seal.call(this, job, ...args));
   };
   save._captureRollbackSnapshot = function () {
     return checked('rollback', () => rollback.call(this));
