@@ -54,9 +54,9 @@ import {
   isPloughing, trackPloughReleases, ploughKill, spendPloughCarry, PLOUGH_MIN_SPEED,
 } from '../combat/ploughFlight.js';
 import {
-  askHaulVelocity, haulNoHurt, haulVelocityBefore, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
+  askHaulVelocity, haulNoHurt, haulStrengthNow, haulVelocityBefore, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
 } from '../combat/haulState.js';
-import { HAUL, haulBreaks, haulStrength } from '../data/haul.js';
+import { HAUL, haulBreaks } from '../data/haul.js';
 import { armBlade, bladeContact, rememberBladeVelocity } from '../combat/ramBlade.js';
 import { relayBurn } from '../combat/statuses.js';
 import { ensureCombatant } from '../combat/runtime.js';
@@ -1482,10 +1482,9 @@ export const collisionConsequences = {
     const haul = readHaul(state, other);
     if (!haul || !isHostileForAI(state, target, player)) return null;
     const before = haulVelocityBefore(state, other, tick) || other.vel;
-    const strength = pilotHas(state, 'evolution_freight_train') ? Infinity
-      : haulStrength({ coreMass: haul.coreMass, livingMass: haul.livingMass, released: !haul.held });
     if (!haulBreaks({
-      closing, coreSpeed: Math.hypot(finite(before.x), finite(before.z)), targetMass: target.mass, strength,
+      closing, coreSpeed: Math.hypot(finite(before.x), finite(before.z)), targetMass: target.mass,
+      strength: haulStrengthNow(state, haul),
     })) return null;
     noteHaulHit(state, {
       victimId: target.id, victimGen: target.occupantGeneration, coreId: other.id, coreGen: other.occupantGeneration,

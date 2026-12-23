@@ -455,6 +455,7 @@ export const tetherGameplay = {
       && this._pendingCast?.player === player ? this._pendingCast : null;
     this._pendingCast = null;
     const forcedRelease = this._pendingLatchThrow || this._roundBoundaryCut;
+    const roundCut = this._roundBoundaryCut && !this._pendingLatchThrow;
     this._pendingLatchThrow = this._roundBoundaryCut = false;
     if (this._active) {
       this._clearAcquisitionPreview(state);
@@ -475,7 +476,7 @@ export const tetherGameplay = {
         const fields = phase && this._lineActionFields(state, phase);
         if (!forcedRelease && !this._drillApproach && cut && this._handOffSelectedPair(state, kernel, player, boundAttachment, target)) return;
         this._publishTow(attachments, state, player, target, boundAttachment, dt, masslineCommand, 0);
-        this._cutActive(attachments, state, player, now, fields);
+        this._cutActive(attachments, state, player, now, fields, roundCut && !phase);
         return;
       }
       const requestedApproach = this._drillApproach;
@@ -2353,7 +2354,7 @@ export const tetherGameplay = {
     finally { this._insideTetherUpdate = inside; }
   },
 
-  _cutActive(attachments, state, player, now, lineActionFields = null) {
+  _cutActive(attachments, state, player, now, lineActionFields = null, roundCut = false) {
     if (!this._active) return false;
     const targetId = this._active.targetId;
     const attachment = attachments.get(this._active.attachmentId);
@@ -2379,6 +2380,8 @@ export const tetherGameplay = {
     const slackDrop = phase === 'slack' && !isFlungRelease(state, snapshotPayload);
     const releaseRating = rateRelease(state, targetId, { deliberate: true, slackDrop,
       targetGeneration: attachment.targetGeneration ?? null, pair: pairSnapshot.pair });
+    // The new round cut it, not the pilot: nothing he gathered is thrown (src/systems/haul.js).
+    if (roundCut) releaseRating.roundCut = true;
     const result = attachments.cut(attachment.id, player.id, 'tether_cut');
     if (!result || !result.ok) {
       const reason = result && result.reason || 'cut_rejected';

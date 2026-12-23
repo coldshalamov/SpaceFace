@@ -164,7 +164,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Pause at release and draw both paths. The next three pictures agree.
 
-**Now.** Partly — the pilot's launch is live (`_launchOffLine` in `src/systems/tetherGameplay.js`). Row SIM-HAUL-LET-GO is open.
+**Now.** Live — the haul's flight and the catch in `src/systems/haul.js` (`_launch`, `_catch`), the pilot's launch in `src/systems/tetherGameplay.js` (`_launchOffLine`). Only F throws it: a Rope that breaks or a new round puts it down.
 
 **Picture.** No
 
@@ -176,7 +176,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Throw left, right, up, down and diagonally. Every burst lands inside the picture.
 
-**Now.** SIM-HAUL-LET-GO includes the fourth trigger and the slow-miss comparison.
+**Now.** Live — `_fly` and `_burst` in `src/systems/haul.js`, numbers in `src/data/haul.js`. A burst of three or more that has hit a ship also holds the world for a breath (`src/systems/heroBeat.js`).
 
 **Picture.** Yes: P3
 

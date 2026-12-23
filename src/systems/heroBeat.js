@@ -1,12 +1,13 @@
 // The sim names a hero beat once; presentation hangs every layer of the hit off that one name.
-// A hero beat is one of the four hard moves in dossier 06 section 6.3:
+// A hero beat is one of these hard moves (dossier 06 section 6.3, and the haul's burst):
 //
 //   throwKillHeavy - a body the player threw kills a heavy (or capital) hull
 //   ploughKill     - a body the player threw, still carrying, kills anything
 //   razorRelease   - the line is let go at the top of a real swing (classification 'razor')
 //   bossBreak      - a Swarm champion wing is down
+//   haulBurst      - a haul let go bursts, and has hit something
 //
-// One gate for all four: at most one beat per HERO_BEAT_REARM_S of SIM time (0.8 s). The clock is
+// One gate for all: at most one beat per HERO_BEAT_REARM_S of SIM time (0.8 s). The clock is
 // state.simTime, so replays stay exact. The renderer subscribes to hero:beat to request
 // the wall-time stop through timeEffects. The simulation keeps its fixed step.
 // The payload is deliberately free of wall time:
@@ -16,10 +17,11 @@
 // `massClass` is the existing hull class table's answer (hullClassForMass). `impactNormal` is the
 // contact normal for the two collision causes and the zero vector for razor and boss.
 //
-// Event-only by design: the four sources are existing receipts or call sites
-// (tether:releaseRated, swarm:bossDown, and the two collision receipts emitted by
+// Event-only by design: the sources are existing receipts or call sites
+// (tether:releaseRated, swarm:bossDown, haul:burst, and the two collision receipts emitted by
 // collisionConsequences/ploughFlight). The declared table clock keeps the manifest's
 // combat-flight scope; there is no per-tick work.
+import { HAUL } from '../data/haul.js';
 import { hullClassForMass } from '../data/hullFractureSeams.js';
 import { queryLane } from '../core/entityQuery.js';
 
@@ -33,6 +35,7 @@ export const HERO_BEAT_CAUSES = Object.freeze({
   RAZOR_RELEASE: 'razorRelease',
   BOSS_BREAK: 'bossBreak',
   WING_BREAK: 'wingBreak',
+  HAUL_BURST: 'haulBurst',
 });
 
 const ZERO_NORMAL = Object.freeze({ x: 0, z: 0 });
@@ -48,6 +51,11 @@ function xz(value) {
     x: Number.isFinite(value && value.x) ? value.x : 0,
     z: Number.isFinite(value && value.z) ? value.z : 0,
   };
+}
+
+/** Has this haul (state.haul, state.haulFlying) enough aboard for its burst to earn the beat? */
+function haulEarnsBeat(haul) {
+  return !!haul && haul.ships.length >= HAUL.beatFrom;
 }
 
 function entityOf(state, id) {
@@ -99,6 +107,10 @@ export const heroBeat = {
       HERO_BEAT_CAUSES.PLOUGH_KILL, payload));
     this._listen('combat:throwKillHeavy', (payload) => this._onCollisionBeat(
       HERO_BEAT_CAUSES.THROW_KILL_HEAVY, payload));
+    // A throw that hits nothing gets no held breath, or the one that does hit has nothing left to say.
+    this._listen('haul:burst', p => {
+      if (p.count >= HAUL.beatFrom && p.struck >= 1) this._beat(HERO_BEAT_CAUSES.HAUL_BURST, p, ZERO_NORMAL, 200);
+    });
   },
 
   _listen(event, fn) {
@@ -160,6 +172,9 @@ export const heroBeat = {
     const state = this.state;
     const bus = this.bus;
     if (!state || !bus || typeof bus.emit !== 'function') return false;
+    // The gate is one for all, so letting a haul go, or a kill on its way, would take the burst's beat.
+    if (cause === HERO_BEAT_CAUSES.RAZOR_RELEASE && haulEarnsBeat(state.haul)) return false;
+    if (cause !== HERO_BEAT_CAUSES.HAUL_BURST && haulEarnsBeat(state.haulFlying)) return false;
     const now = simTimeOf(state);
     // A new run can reset simTime behind the last beat: forget the old window instead of
     // refusing every beat until the new clock catches up.

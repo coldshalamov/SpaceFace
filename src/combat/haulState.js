@@ -7,7 +7,8 @@
 // into that step, which is what `rememberHaulVelocity` writes down just before physics runs.
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
-import { HAUL } from '../data/haul.js';
+import { HAUL, haulStrength } from '../data/haul.js';
+import { pilotHas } from '../data/pilotTree.js';
 import { isClaimed } from '../matter/aggregateEligibility.js';
 import { forEachPloughing, isPloughing } from './ploughFlight.js';
 
@@ -88,6 +89,10 @@ export function rememberHaulVelocity(state) {
   const held = heldBody(state);
   if (held) rememberBody(held, state);
   forEachPloughing(state, rememberBody);
+  // One in the air is a haul until it bursts, long after a thrown body stops ploughing.
+  const flying = state.haulFlying;
+  const thrown = flying && state.entities.get(flying.coreId);
+  if (thrown && thrown.alive !== false && generationOf(thrown) === flying.coreGen) rememberBody(thrown, state);
   if (notes.size > 0) {
     for (const [victimId, note] of notes) {
       if (state.tick - note.tick > HAUL.hitNoteTicks) notes.delete(victimId);
@@ -128,6 +133,19 @@ export function haulVelocityAsked(state, body) {
   return memory ? rowFor(memory.asked, body) : null;
 }
 
+/** The haul in the air, when this body carries it, or null. */
+function haulInAir(state, id, generation) {
+  const flying = state.haulFlying;
+  return flying && flying.coreId === id && flying.coreGen === generation ? flying : null;
+}
+
+/** The haul this body carries, on the Rope (state.haul) or in the air (state.haulFlying), or null. */
+export function haulCarriedBy(state, id, generation) {
+  const held = state.haul;
+  return held && held.coreId != null && held.coreId === id && held.coreGen === generation ? held
+    : haulInAir(state, id, generation);
+}
+
 /** May this body be a haul at all? Not the pilot, a boss or anything the solver cannot move. */
 export function canBeHauled(state, body) {
   return !!body && body.alive !== false && body.id !== state.playerId
@@ -135,15 +153,16 @@ export function canBeHauled(state, body) {
 }
 
 /**
- * What the haul is, when `body` is it: `held` on the Rope, or let go and still ploughing (isPloughing).
- * Null for every other body. With wrecks aboard the core still counts at its own mass, and
+ * What the haul is, when `body` is it: `held` on the Rope, or let go. A body let go with nothing aboard
+ * is one while it ploughs (isPloughing), and one with ships aboard until it bursts. Null for every
+ * other body. With wrecks aboard the core still counts at its own mass, and
  * `livingMass` is what those ships weighed alive.
  */
 export function readHaul(state, body) {
   if (!canBeHauled(state, body)) return null;
   const line = state.player && state.player.tether;
   const held = !!(line && line.active && line.targetId === body.id);
-  if (!held && !isPloughing(state, body)) {
+  if (!held && !haulInAir(state, body.id, generationOf(body)) && !isPloughing(state, body)) {
     // The ship it just met may have stopped it, and F may have cut the Rope after this very step's
     // contact. Either way it went into the step as the haul.
     const page = MEMORY.get(state)?.now;
@@ -157,15 +176,20 @@ export function readHaul(state, body) {
  * a ship on the Rope is still that haul's contact. `mass` is its own, for when nothing is aboard yet.
  */
 export function weighHaul(state, id, generation, mass, held = true) {
-  const aboard = state.haul;
+  const haul = haulCarriedBy(state, id, generation);
   let coreMass = mass, livingMass = 0, count = 0;
-  if (aboard && aboard.coreId === id && aboard.coreGen === generation) {
-    coreMass = aboard.coreMass;
-    for (const ship of aboard.ships) { livingMass += ship.mass; count++; }
+  if (haul) {
+    coreMass = haul.coreMass;
+    for (const ship of haul.ships) { livingMass += ship.mass; count++; }
   }
   // A ship broken a moment ago in this same step already counts.
-  if (aboard) for (const ship of aboard.waiting) if (ship.coreId === id) { livingMass += ship.mass; count++; }
+  if (state.haul) for (const ship of state.haul.waiting) if (ship.coreId === id) { livingMass += ship.mass; count++; }
   return { held, coreMass, livingMass, count };
+}
+
+/** The heaviest ship that `haul`, as readHaul or weighHaul tells it, breaks right now. */
+export function haulStrengthNow(state, { coreMass, livingMass, held }) {
+  return pilotHas(state, 'evolution_freight_train') ? Infinity : haulStrength({ coreMass, livingMass, released: !held });
 }
 
 /** Mark a dead ship's wreck as one that may stick to a haul. A wreck with no mark never does. */
@@ -200,14 +224,14 @@ function leftWithin(state, body, ticks) {
 
 /**
  * What stops a haul that can break ships up to `strength`: 'wall' for a hall plate, a shutter or
- * anything else that is fixed, 'boss', 'ship' for a living one too big to break, or null. A loose
- * rock, a crate and a wreck stop nothing.
+ * anything else that is fixed, 'boss', 'ship' for one too big to break, or null. A loose rock, a crate
+ * and a wreck stop nothing. The caller answers for a ship that is dead.
  */
 export function haulObstacle(state, body, strength) {
   if (!body || body._haul) return null;
   if (body.data?.boss != null) return 'boss';
   if (body.type === 'station' || !isDynamicPhysicsBodyEntity(body)) return 'wall';
-  return (body.type === 'ship' || body.type === 'drone') && body.alive !== false && body.id !== state.playerId
+  return (body.type === 'ship' || body.type === 'drone') && body.id !== state.playerId
     && body.mass > strength ? 'ship' : null;
 }
 
@@ -286,9 +310,14 @@ export function settleFacts(state, p) {
   if (!victim) return null;
   const pilot = state.entities.get(state.playerId);
   const note = readHaulHit(state, victim.id, victim.occupantGeneration);
+  // A ship that carried a haul through the air weighed as much as all of it. It leaves the wreck of the
+  // one ship it was: `share` is what the pieces are to be cut to (src/systems/haul.js).
+  const flying = haulInAir(state, victim.id, generationOf(victim));
+  const mass = flying ? flying.coreMass : victim.mass;
   return {
     victimId: victim.id,
-    mass: victim.mass,
+    mass,
+    share: flying ? mass / victim.mass : 1,
     // May this wreck stick to a haul?
     sticks: victim.type === 'ship' && victim.data?.boss == null && isHostileForAI(state, victim, pilot),
     coreId: note ? note.coreId : null,

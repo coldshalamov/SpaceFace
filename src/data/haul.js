@@ -57,6 +57,19 @@ export const HAUL = Object.freeze({
   lostFromRound: 3,
   lostTicks: 20,
 
+  // Let go, the whole haul flies as one body and bursts once: past this ellipse round the pilot, which
+  // is the edge of the picture, after this long, or on a wall, a boss or a ship too heavy for it that it
+  // closes on at `burstMinClosing`. One that has broken a ship also bursts when it falls below
+  // `breakSpeed`; one that has met nothing flies on.
+  burstSide: 300,
+  burstAbove: 190,
+  flightTicks: 150,
+  burstMinClosing: 45,
+  // What the burst adds to each ship's speed, out along its seat.
+  burstPush: 90,
+  // From this many ships the burst holds the world for a breath (src/systems/heroBeat.js).
+  beatFrom: 3,
+
   // What the room calls a haul the moment it reaches this many wrecks.
   words: Object.freeze([
     Object.freeze([3, 'LITTERING']), Object.freeze([5, 'LARCENY']),
@@ -98,6 +111,18 @@ export function haulFeltMass(coreMass, pilotMass, count) {
 export function haulWordAt(count) {
   for (const [step, word] of HAUL.words) if (step === count) return word;
   return '';
+}
+
+/** The biggest word a haul of `count` ships has earned, or ''. Pure. */
+export function haulWordFor(count) {
+  let earned = '';
+  for (const [step, word] of HAUL.words) if (count >= step) earned = word;
+  return earned;
+}
+
+/** True when a haul this far from the pilot has reached the edge of the picture. Pure. */
+export function haulOffGlass(dx, dz) {
+  return Math.hypot(dx / HAUL.burstSide, dz / HAUL.burstAbove) >= 1;
 }
 
 /** True when a wreck `gap` away from a hull, closing at `closing`, reaches it within `dt`. Pure. */
