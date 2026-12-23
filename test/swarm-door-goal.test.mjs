@@ -207,7 +207,7 @@ test('the Swarm gun opens the Rig, previews a mounted gun without purchasing it 
   assert.ok(!screen._front.rigOpen, 'fitting closes the Rig');
   assert.ok(root.ownerDocument.activeElement === active(), 'after fitting another gun the gun row holds focus');
   root.querySelector('.sf-play__go').click();
-  assert.equal(lastCrucibleSetup().retryOpeningEquipment.gun.defId, choice.dataset.rigPart);
+  assert.equal(lastCrucibleSetup().loadout[0].defId, choice.dataset.rigPart);
 });
 
 test('the live difficulty picker shows House Rules first and starts the chosen stake once', t => {
@@ -245,7 +245,7 @@ test('Again shows the launch terms and routes an expired opening pick to the cho
   });
   const setup = swarmPlaySetup({ seed: 1188, stake: 'veteran' });
   setup.swarmThreats = ['thick_pack'];
-  setup.retryOpeningEquipment.gun.offerId = 'removed-offer';
+  setup.loadout[0].defId = 'removed-offer';
   assert.equal(requestCrucibleRun(ctx.bus, setup, 'swarm'), true);
   events.length = 0;
   const plate = root.ownerDocument.body.appendChild(root.ownerDocument.createElement('div'));
@@ -267,5 +267,5 @@ test('Again shows the launch terms and routes an expired opening pick to the cho
   root.ownerDocument.activeElement.click();
   root.querySelector('.sf-play__go').click();
   assert.equal(events.filter(name => name === 'game:new').length, 1);
-  assert.notEqual(lastCrucibleSetup().retryOpeningEquipment.gun.offerId, 'removed-offer');
+  assert.notEqual(lastCrucibleSetup().loadout[0].defId, 'removed-offer');
 });

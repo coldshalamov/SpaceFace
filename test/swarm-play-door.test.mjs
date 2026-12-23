@@ -25,9 +25,12 @@ function memoryStorage() {
 }
 
 test('every hull the front offers has the three free starting guns, in one stable order with one line each', () => {
-  for (const choice of crucibleHullChoices().filter((c) => c.earned)) {
+  for (const choice of crucibleHullChoices()) {
+    if (choice.hullId === 'ship_saucer') continue; // built-in emitters
     const guns = swarmOpeningGuns(choice.hullId);
     assert.deepEqual(guns.map((g) => g.defId), Object.keys(SWARM_OPENING_GUN_LINES), choice.hullId);
+    const play = swarmPlaySetup({ hullId: choice.hullId });
+    assert.ok(guns.some(g => g.defId === play.loadout[0]?.defId && g.slotIndex === play.loadout[0].slotIndex));
     for (const gun of guns) {
       assert.ok(gun.offerId && Number.isInteger(gun.slotIndex), `${choice.hullId} ${gun.defId}`);
       assert.ok(gun.line.split(/\s+/).length <= 8, `one short line: ${gun.line}`);
@@ -55,9 +58,9 @@ test('the front remembers room, hull and the gun per hull; unknown ids fall back
     rememberSwarmDoorPick({ arenaId: 'helios_core', hullId: 'ship_mule', gunDefId: 'wpn_pulse_laser_s' });
     const play = swarmPlaySetup({ stake: 'veteran' });
     assert.equal(play.hullId, 'ship_mule');
-    assert.deepEqual(play.loadout, []);
+    assert.equal(play.loadout.length, 1);
     assert.equal(play.zeroScrapOpening, true);
-    assert.equal(play.retryOpeningEquipment.gun.defId, 'wpn_pulse_laser_s');
+    assert.equal(play.loadout[0].defId, 'wpn_pulse_laser_s');
     assert.equal(play.swarmStake, 'veteran');
     assert.equal(play.seed, swarmArcadeSeedFor('helios_core'), 'a ladder room plays its Course');
   } finally { installPageProfile(prior, { clearMemory: true }); }
@@ -86,15 +89,15 @@ test('Again before the result arrives carries the fitted PLAY gun into Round 1',
   try {
     const play = swarmPlaySetup({ arenaId: 'helios_core', hullId: 'ship_hornet', gunDefId: 'wpn_pulse_laser_s' });
     assert.equal(requestCrucibleRun(bus, play, 'swarm'), true);
-    const opening = requests[0].crucibleSetup.retryOpeningEquipment;
-    assert.equal(opening.gun.defId, 'wpn_pulse_laser_s');
+    const opening = requests[0].crucibleSetup.survivalSetup.loadout;
+    assert.equal(opening[0].defId, 'wpn_pulse_laser_s');
 
     // Run Over's first frame has the remembered launch but no result yet.
     const again = buildSwarmAgainRequest(null, lastCrucibleSetup(), 'swarm');
     assert.equal(requestCrucibleRun(bus, again.setup, again.ruleset), true);
     assert.equal(requests[1].crucibleSetup.zeroScrapOpening, true);
-    assert.deepEqual(requests[1].crucibleSetup.retryOpeningEquipment, opening,
-      'the same free gun skips the starting Armory on Again');
+    assert.deepEqual(requests[1].crucibleSetup.survivalSetup.loadout, opening,
+      'Again keeps the gun');
   } finally { clearCrucibleSetup(); }
 });
 

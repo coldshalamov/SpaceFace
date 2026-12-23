@@ -154,7 +154,7 @@ test('live round 1: level 2 at the fifth gun kill, level 3 with the clear, the c
     kind: 'survival', ruleset: 'swarm', seed, arenaId: 'helios_core', zeroScrapOpening: true,
   });
   bus.emit('run:loadoutReady', {});
-  bus.emit('run:openingPrepareRequested', { retryEquipmentReady: true });
+  bus.emit('run:openingPrepareRequested', {});
   state.mode = 'flight';
   assert.equal(state.run.phase, 'active');
   assert.equal(state.run.wave, 1);

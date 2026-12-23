@@ -138,7 +138,7 @@ test('LOAD-2: the title forecast plans exactly the stock a real door launch begi
       bus.emit('run:beginRequested', {
         kind: 'survival', ruleset: SWARM_RULESET, seed: forecast.seed,
         arenaId: forecast.arenaId, swarmStake: forecast.stakeId,
-        zeroScrapOpening: true, openArmoryBeforeRound1: false,
+        zeroScrapOpening: true,
       });
       assert.equal(state.run.kind, 'survival');
       assert.equal(state.run.wave, 0, 'the launch begins before round one is planned');

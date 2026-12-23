@@ -305,14 +305,11 @@ function launchEquipmentSummary(ctx, rows, offers, starterOnly = false) {
     offer.available && !offer.purchased && WEAPON_DEF_BY_ID.has(offer.defId)
       && Number.isFinite(offer.price) ? Math.min(min, offer.price) : min
   ), Infinity);
-  const borrow = offers.some(offer => offer.borrowAvailable);
-  const canChooseStarter = offers.some(offer => offer.startingEquipment && offer.available);
   const credits = ctx.state.run.credits;
   // Swarm has one money word (04_SWARM.md §5): Scrap — on every Bench visit, not only the
   // zero-Scrap opening. Non-swarm Rearm keeps credits.
   const currency = ctx.state.run.ruleset === 'swarm' ? 'Scrap' : 'cr';
-  const available = canChooseStarter ? 'One free starting gun available' : borrow ? 'Free gun loan available'
-    : starterOnly ? '' : Number.isFinite(price) ? `Guns from ${price} Scrap` : 'No gun within budget';
+  const available = starterOnly ? '' : Number.isFinite(price) ? `Guns from ${price} Scrap` : 'No gun within budget';
   const armed = fitted.length ? fitted.join(', ') : mounts.length ? 'No guns fitted' : '';
   const tether = !weapons.length && derived && hasTowRating(derived) && towClassMassFor(derived) > 0
     ? 'Tether and throw debris to fight' : '';
@@ -1946,13 +1943,12 @@ export const crucibleDraftScreen = {
     const starterViewChanged = this._starterOnly !== starterOnly;
     this._starterOnly = starterOnly;
     const generation = owner?.preparationGeneration?.();
-    const openingLoan = shop && wave === 0 && offers.some(offer => offer.borrowAvailable);
     const openingChoice = shop && wave === 0 && offers.some(offer => offer.startingEquipment && offer.available);
     const startingGun = starterOnly ? runNow.modifiers?.find?.(row => row?.startingEquipment === true) : null;
     const loadoutRows = shop ? owner?.refitRows?.() || [] : [];
     if (shop && wave === 0 && (starterViewChanged || this._browseWave !== wave || this._browseGeneration !== generation)) {
       this._browse = true;
-      this._category = openingChoice || openingLoan ? 'Weapons' : 'All';
+      this._category = openingChoice ? 'Weapons' : 'All';
       this._query = '';
       if (this._search) this._search.value = '';
     }
@@ -2004,7 +2000,6 @@ export const crucibleDraftScreen = {
       ? 'Choose one compatible gun for free. You keep it for this run. You can also launch with your current equipment.'
       : starterOnly ? (startingGun ? 'You keep your starting gun for this run. Launch when ready.'
         : 'No free gun fits this ship. Launch with your current equipment.')
-      : openingLoan ? 'Borrow one gun for round 1 at no cost. The loan ends when you return to buy equipment.'
       : firstSwarmIntermission(context.state?.run, offers) ?? (offers.length
       ? (wave === 0
         ? `Before round 1, inspect any item for free. Install spends credits. Launch keeps your current equipment. Powers use their own keys: ${powerKeyLabel(context.state, 'telekinesis')} Telekinesis, ${powerKeyLabel(context.state, 'line')} Rope, ${powerKeyLabel(context.state, 'pull')}-${powerKeyLabel(context.state, 'plow')} the rest.`
@@ -2201,7 +2196,7 @@ export const crucibleDraftScreen = {
       this._reading.el.hidden = !shop || !(showHand || visibleOffers.length || recommended.length);
       const visible = showHand ? dealtOffers : [...recommended, ...visibleOffers];
       const keep = visible.find(offer => offer.id === this._reading.offerId);
-      const first = keep || visible.find(offer => offer.available || offer.borrowAvailable) || visible[0];
+      const first = keep || visible.find(offer => offer.available) || visible[0];
       if (shop && first) this._paintReading(context, first);
     }
 
@@ -2336,7 +2331,7 @@ export const crucibleDraftScreen = {
     if (r.offerId === offer.id && r.credits === context.state?.run?.credits
       && r.demoed === offer.demoed && r.purchased === offer.purchased && r.held === offer.held
       && r.available === offer.available && r.fitKey === fitKey && r.quoteKey === quoteKey
-      && r.price === offer.price && r.borrowAvailable === offer.borrowAvailable
+      && r.price === offer.price
       && r.purchaseStatus === offer.purchaseStatus && r.starterOnly === this._starterOnly
       && r.receiptKey === receiptKey && r.armed === armed) return;
     r.offerId = offer.id;
@@ -2344,7 +2339,6 @@ export const crucibleDraftScreen = {
     r.credits = context.state?.run?.credits;
     r.price = offer.price;
     r.quoteKey = quoteKey;
-    r.borrowAvailable = offer.borrowAvailable;
     r.demoed = offer.demoed;
     r.purchased = offer.purchased;
     r.purchaseStatus = offer.purchaseStatus;
@@ -2408,16 +2402,12 @@ export const crucibleDraftScreen = {
         && offer.kind !== 'hull' && offer.kind !== 'service') {
       const demo = el('button', 'orr-armory-reading__demo-word');
       demo.type = 'button';
-      demo.textContent = offer.demoed ? 'On trial' : offer.borrowAvailable ? 'Borrow for round 1' : 'Demo — fly it one round';
+      demo.textContent = offer.demoed ? 'On trial' : 'Demo — fly it one round';
       demo.disabled = offer.demoed === true;
       demo.addEventListener('click', () => {
-        if (offer.borrowAvailable && !draftOwner(context)?.currentOffers?.().some(item => item.id === offer.id && item.borrowAvailable)) {
-          this.refresh(context);
-          return;
-        }
         this._emitIntentAndRefresh(context, 'run:draftPickRequested', { offerId: offer.id, demo: true });
       });
-      (offer.borrowAvailable ? parts.borrow : parts.demo).appendChild(demo);
+      parts.demo.appendChild(demo);
     }
     // SWARM-05 §7.3 — hold the card for the next armory: the shelf re-deals, this one comes
     // back. The service counter and the flown hull cannot ride a hold (the owner refuses

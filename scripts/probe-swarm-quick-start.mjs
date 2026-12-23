@@ -80,7 +80,6 @@ try {
     `phase journal: ${snap.phases.join(' → ') || '(empty)'} · now ${snap.phase}`);
   // window.SF.state mirrors the worker's run: kind/ruleset/phase project, telemetry fields and
   // arenaId do not. The skipped draft IS the evidence the flag landed — recorded, not asserted.
-  step('telemetry note', true, `mirrored openArmoryBeforeRound1=${snap.telemetry.openArmoryBeforeRound1} (mirror drops it; phase journal is the proof)`);
   step('click to fight under 15 s', report.clickToFightMs < BUDGET_MS,
     `${(report.clickToFightMs / 1000).toFixed(1)} s from press to ${snap.phase}`);
 

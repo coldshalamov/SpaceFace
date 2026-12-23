@@ -2393,27 +2393,6 @@ test('replacing the session drops the old requirement and its late verdict', (t)
   assert.equal(veil.covered(), false);
 });
 
-test('the opening armory uncovers the room without giving up the launch requirement', async (t) => {
-  const requirement = fakeRequirement();
-  const veil = launchVeil(t);
-  veil.bus.emit('game:new', { crucibleLaunch: true });
-  // The press supersedes the previous launch. Its own requirement arrives afterwards.
-  getLoadSession(veil.state.render).requirement = requirement;
-  veil.pump(1);
-  assert.equal(requirement.listeners.size, 1);
-  veil.state.run = { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 };
-  veil.screen.armory = { getClientRects: () => [{}] };
-  const review = veil.presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true });
-  assert.equal(veil.covered(), false, 'the armory is on screen');
-  assert.deepEqual(requirement.cancelled, [], 'the launch still needs its picture');
-  assert.equal(requirement.listeners.size, 0);
-  veil.screen.armory = null;
-  veil.bus.emit('run:draftResolved', { wave: 0, reason: 'skipped' });
-  assert.equal(await review, true);
-  assert.equal(veil.covered(), true);
-  assert.equal(requirement.listeners.size, 1, 'the re-cover joins the same requirement');
-});
-
 test('the session\'s own requirement drives the count, the lift and the failure pane', async (t) => {
   // Unskipped (LOAD-16 integration): LoadSession.beginRequirement is the real surface, so
   // this drives the live presenter with the session's own requirement object.

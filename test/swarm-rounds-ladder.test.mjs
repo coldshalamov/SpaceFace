@@ -79,8 +79,7 @@ test('Foundry from launch through the Maw to round six uses the earned hand, rea
   const phases = watch('ai:doctrinePhase'), results = watch('run:resultsReady');
   const gun = WEAPONS.find(w => w.id === 'wpn_pulse_laser_s');
   state.mode = 'loading';
-  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed, arenaId: FOUNDRY_ARENA_ID,
-    openArmoryBeforeRound1: false });
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed, arenaId: FOUNDRY_ARENA_ID });
   bus.emit('run:loadoutReady', {});
   bus.emit('run:openingPrepareRequested', {});
   state.mode = 'flight';
@@ -189,7 +188,7 @@ test('a pre-room-cut checkpoint keeps its build and seed and seats the Maw in th
   let install;
   bus.on('survivalArena:installed', payload => { install = payload; });
   bus.emit('run:beginRequested', { kind: 'survival', ruleset: resume.ruleset, seed: resume.seed,
-    arenaId: resume.arenaId, resume, openArmoryBeforeRound1: false });
+    arenaId: resume.arenaId, resume });
   bus.emit('run:loadoutReady', {});
   bus.emit('run:openingPrepareRequested', {});
   assert.equal(state.run.wavePlanId, 'swarm:w5:63');

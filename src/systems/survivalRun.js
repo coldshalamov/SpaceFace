@@ -166,7 +166,7 @@ export const survivalRun = {
     this._unsubs.push(this.bus.on('run:transitioned', (payload) => this._onTransitioned(payload)));
     this._unsubs.push(this.bus.on('run:ended', (payload) => this._onRunEnded(payload)));
     this._unsubs.push(this.bus.on('run:loadoutReady', (payload) => this._onLoadoutReady(payload)));
-    this._unsubs.push(this.bus.on('run:openingPrepareRequested', (payload) => this._prepareOpening(payload)));
+    this._unsubs.push(this.bus.on('run:openingPrepareRequested', () => this._prepareOpening()));
     this._unsubs.push(this.bus.on('run:arenaIntroComplete', () => this._onArenaIntroComplete()));
     this._unsubs.push(this.bus.on('run:waveIntroComplete', () => this._onWaveIntroComplete()));
     this._unsubs.push(this.bus.on(WAVE_CLEARED_SEAM, (payload) => this._onWaveCleared(payload)));
@@ -539,27 +539,14 @@ export const survivalRun = {
     this._loadoutReady = true;
   },
 
-  _prepareOpening(payload) {
+  _prepareOpening() {
     const run = liveSurvivalRun(this.state);
     if (this.state?.mode !== 'loading' || !run || run.phase !== 'loadout' || !this._loadoutReady) return;
     // Populate the real first round before GPU preparation. Intro timers are
     // useful between rounds; at launch they would hide the very hulls and rocks
     // the loading screen needs to prepare, leaving invisible pursuers in flight.
-    // The swarm is different: its opening stop is the armory, not the arena. The purse the
-    // stake bought lands in the wallet while the load screen is up, the draft card row opens
-    // on draft entry, and the tick machine carries draft→wave_intro once flight resumes —
-    // so a run can only reach wave one through the shop the way every later wave does.
-    if (isSwarmRuleset(run.ruleset)) {
-      if (!run.telemetry?.saucerFlight) installRunHulls(this.state, run.telemetry?.hangar || loadCrucibleMeta().hangar);
-      // S4 one-press Swarm: a quick-start run carries its no-armory contract on telemetry —
-      // the hangar stamp still applies and the purse still lands, but the opening stop is
-      // round 1 in flight instead of the draft. Later waves draft normally (every swarm wave
-      // does), so the armory is never more than one round away.
-      const approvedRetry = run.telemetry?.zeroScrapOpening === true && payload?.retryEquipmentReady === true;
-      if (!approvedRetry && run.telemetry?.openArmoryBeforeRound1 !== false) {
-        this._requestTransition('loadout', 'draft', REASON_DRAFT_OPEN);
-        return;
-      }
+    if (isSwarmRuleset(run.ruleset) && !run.telemetry?.saucerFlight) {
+      installRunHulls(this.state, run.telemetry?.hangar || loadCrucibleMeta().hangar);
     }
     this._requestTransition('loadout', 'arena_intro', REASON_READY);
     this._requestTransition('arena_intro', 'wave_intro', REASON_INTRO_DONE);
@@ -1033,8 +1020,7 @@ export const survivalRun = {
       return;
     }
     if (tele.kilnOffer) tele.kilnOffer = null; // stale shape or round: drop it, never block on it
-    // A checkpoint start parks run.wave one below its first round, so the opening armory
-    // draft sits under startWave: no bet until this run has actually flown that round.
+    // Only a flown round can earn a bet.
     const startWave = Number.isInteger(tele.startWave) && tele.startWave > 1 ? tele.startWave : 1;
     if (run.wave < startWave) return;
     const forWave = run.wave + 1;

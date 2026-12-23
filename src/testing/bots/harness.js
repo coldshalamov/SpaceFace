@@ -10,7 +10,6 @@ export function swarmLaunchConfig({ seed = 73311, hullId = 'ship_hornet', loadou
   return {
     seed,
     survivalRuleset: 'swarm',
-    openArmoryBeforeRound1: false,
     zeroScrapOpening: true,
     survivalSetup: {
       schema: 'spaceface.combatLabSetup.v1',

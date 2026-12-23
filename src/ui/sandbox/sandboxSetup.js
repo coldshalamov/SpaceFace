@@ -36,7 +36,7 @@ import { getCombatKernel } from '../../combat/kernel.js';
 import { mulberry32 } from '../../core/rng.js';
 import { validateCombatLabSetup } from '../../contracts/combatLabSetupSchema.js';
 import { SWARM_RULESET } from '../../data/swarmMode.js';
-import { crucibleChallengeMutators, newPilotRunNumber, normalizeCrucibleRuleset } from '../crucibleLaunch.js';
+import { swarmOpeningGuns, crucibleChallengeMutators, newPilotRunNumber, normalizeCrucibleRuleset } from '../crucibleLaunch.js';
 import { loadCrucibleMeta } from '../../systems/survivalRecords.js';
 import {
   clearQueuedChallenge, queueGhostPlayback, queuePracticeRun, queueSurvivalChallenge,
@@ -44,7 +44,6 @@ import {
 import { normalizeSwarmStake, swarmStakeFor } from '../../data/swarmStakes.js';
 import { swarmThreatPurseMult } from '../../data/swarmThreats.js';
 import { swarmCheckpointPurseFor, swarmZoneIndexFor } from '../../data/swarmLadder.js';
-import { offerDraft } from '../../data/survivalDraft.js';
 import {
   COMBAT_LAB_ARENAS,
   COMBAT_LAB_ENEMY_PACKAGES,
@@ -104,17 +103,6 @@ const ceresAcceptancePocket = CERES_ACTIVITY_POCKETS_BY_ID[
 ];
 if (!ceresAcceptancePocket?.activityAnchor?.zoneId) {
   throw new Error('Ceres acceptance entry requires a canonical activity-anchor zone');
-}
-
-function retryOpeningEquipmentFor(setup, options, ruleset) {
-  const choice = options.retryOpeningEquipment;
-  if (ruleset !== SWARM_RULESET || options.zeroScrapOpening !== true
-    || setup.wave !== 1 || setup.loadout.length || choice?.hullId !== setup.hullId) return null;
-  if (choice.gun === null) return { hullId: setup.hullId, gun: null };
-  const { offerId, defId, slotIndex } = choice.gun || {};
-  if (typeof offerId !== 'string' || !offerId || typeof defId !== 'string'
-    || !Number.isInteger(slotIndex) || slotIndex < 0) return null;
-  return { hullId: setup.hullId, gun: { offerId, defId, slotIndex } };
 }
 
 /** Merge optional human-test controls into a preset without mutating the frozen preset record. */
@@ -221,13 +209,7 @@ export function buildSandboxLaunchConfig(baseConfig = {}, overrides = {}) {
       }
       if (typeof overrides.challengeRuleset === 'string') out.challengeRuleset = overrides.challengeRuleset;
       if (Number.isInteger(overrides.ghostHash)) out.ghostHash = overrides.ghostHash;
-      // S4 quick-start: when a launch explicitly opts out of the opening armory, the flag
-      // rides beside the setup and reaches run telemetry through the begin request — the
-      // phase machine (not this bridge) decides what the opening does with it.
-      if (overrides.openArmoryBeforeRound1 === false) out.openArmoryBeforeRound1 = false;
       if (overrides.zeroScrapOpening === true) out.zeroScrapOpening = true;
-      const retryEquipment = retryOpeningEquipmentFor(survival.value, overrides, out.survivalRuleset);
-      if (retryEquipment) out.retryOpeningEquipment = retryEquipment;
     }
   }
   return out;
@@ -432,9 +414,7 @@ function gameNewOptionsForSandboxConfig(config) {
       ghostHash: config.ghostHash,
       // S4 quick-start: the worker lane never reads pendingConfig — the opt-out must ride
       // the serialized setup too or a one-press launch silently re-opens the armory.
-      openArmoryBeforeRound1: config.openArmoryBeforeRound1,
       zeroScrapOpening: config.zeroScrapOpening,
-      retryOpeningEquipment: config.retryOpeningEquipment,
       swarmResume: config.swarmResume,
       // The new-pilot stamp: carried so the worker lane reads the same answer
       // the main thread staged.
@@ -1141,33 +1121,6 @@ export function applyCombatLabSetup(ctx, validatedSetup) {
   return receipt;
 }
 
-function restoreRetryOpeningEquipment(ctx, choice, fitted) {
-  const { state } = ctx;
-  const run = state.run;
-  if (!choice || run?.phase !== 'loadout' || run.telemetry?.zeroScrapOpening !== true) return false;
-  const ship = state.player.ownedShips[state.player.activeShipIndex];
-  if (ship?.defId !== choice.hullId || ship.fittings.some(Boolean)) return false;
-  if (choice.gun === null) return true;
-  const { offerId, defId, slotIndex } = choice.gun;
-  const weapon = WEAPONS.find(def => def.id === defId && def.slotType === 'weapon' && def.tier <= 1);
-  if (!weapon || !defId.startsWith('wpn_')) return false;
-  const draft = offerDraft({ seed: run.seed, wave: 0, hullId: ship.defId, fittings: ship.fittings,
-    // The whole eligible pool: a big hull has over 100 eligible cards, and a seeded cut of 100
-    // dropped the chosen free gun on some seeds, so the launch fell back into the armory.
-    ruleset: SWARM_RULESET, count: 1000 });
-  if (!draft.offers.some(offer => offer.id === offerId && offer.defId === defId)) return false;
-  if (sys(ctx, 'ships')?.fitModule?.({ slotIndex, defId }) !== true) return false;
-  const instanceId = ship.fittedInstances?.[slotIndex]?.instanceId;
-  if (instanceId == null || ship.fittings[slotIndex] !== defId) return false;
-  ctx.bus.emit('run:modifierRecordRequested', {
-    record: { kind: 'catalog', offerId, defId, slotIndex, replaced: null, wave: 1, startingEquipment: true, instanceId },
-    draft: { wave: 0, offered: [offerId], picked: offerId },
-    wave: 0,
-  });
-  fitted.fitted.push({ slotIndex, defId });
-  return true;
-}
-
 /** Apply a scored arena preparation only within its native loading transaction. */
 export function applyPreparedCrucibleSetup(ctx, config) {
   if (!ctx?.state || ctx.state.mode !== 'loading'
@@ -1450,10 +1403,7 @@ export function applySandboxSetup(ctx, config) {
           dailyDateKey: cfg.dailyDateKey,
           weeklyMutatorId: cfg.weeklyMutatorId,
           ghostHash: cfg.ghostHash,
-          zeroScrapOpening: cfg.zeroScrapOpening === true && setup.wave === 1 && setup.loadout.length === 0,
-          openArmoryBeforeRound1: launchRuleset === SWARM_RULESET && cfg.openArmoryBeforeRound1 === false
-            ? false
-            : undefined,
+          zeroScrapOpening: cfg.zeroScrapOpening === true && setup.wave === 1,
           swarmStake: launchRuleset === SWARM_RULESET && typeof cfg.swarmStake === 'string'
             ? cfg.swarmStake
             : undefined,
@@ -1473,14 +1423,14 @@ export function applySandboxSetup(ctx, config) {
             : undefined,
         });
         // The purse is the difficulty you bought at the door: it lands in the run wallet
-        // through the wallet's own award seam, BEFORE the opening armory can spend it — and only
+        // through the wallet's own award seam, only
         // if the begin landed. begin() is synchronous, so the accepted run is already visible:
         // kind survival at phase loadout with this seed. A refused begin (a live run in the way)
         // must not credit a foreign wallet. A resume launch carries its wallet inside the
         // record — a stake or checkpoint purse on top would pay the same purse twice.
         if (!cfg.saucerFlight && launchRuleset === SWARM_RULESET && !(cfg.swarmResume && typeof cfg.swarmResume === 'object')) {
           const run = ctx.state && ctx.state.run;
-          // SWARM-06: Thin Purse takes its factor off the stake purse before the armory ever
+          // SWARM-06: Thin Purse takes its factor off the stake purse before the floor ever
           // sees it — the wager's own blurb ("the stake purse halves") is the contract.
           const purse = Math.round(
             swarmStakeFor(cfg.swarmStake).purse * swarmThreatPurseMult(cfg.swarmThreats));
@@ -1492,7 +1442,7 @@ export function applySandboxSetup(ctx, config) {
             });
           }
           // SWARM-04: the checkpoint's purse, "sized to a typical run's purse at that point"
-          // (§6.2). The opening armory needs real money to fit a mid-build — a bought Round 11
+          // (§6.2). The floor sells the build — a bought Round 11
           // with a Round-1 wallet would be a restart in disguise. Same award seam as the stake.
           const startWave = Number.isInteger(setup.wave) ? setup.wave : 1;
           const checkpointPurse = startWave > 1
@@ -1509,11 +1459,29 @@ export function applySandboxSetup(ctx, config) {
         }
       }
       // 3. Hull and fittings through the ships writers.
-      const fitted = applyCombatLabSetup(ctx, setup);
+      // Bare codes, checkpoints and older retries take the hull's first compatible gun.
+      // The Saucer's integral weapons need no fitted module.
+      const bare = swarmArenaOnly && setup.hullId !== 'ship_saucer' && !setup.loadout.length;
+      const starter = bare || (swarmArenaOnly && cfg.zeroScrapOpening && !cfg.swarmResume)
+        ? swarmOpeningGuns(setup.hullId).find(gun => bare || setup.loadout.some(row =>
+          row.defId === gun.defId && row.slotIndex === gun.slotIndex)) : null;
+      if (bare && !starter) return { ok: false, reason: 'crucible-loadout-incomplete' };
+      const kit = bare ? { ...setup, loadout: [{ slotIndex: starter.slotIndex, defId: starter.defId }] } : setup;
+      const fitted = applyCombatLabSetup(ctx, kit);
       if (!fitted.hullApplied || fitted.notFitted.length) {
         return { ok: false, reason: 'crucible-loadout-incomplete', ...fitted };
       }
-      const retryEquipmentReady = restoreRetryOpeningEquipment(ctx, cfg.retryOpeningEquipment, fitted);
+      // The free gun stays unsellable even when moved to spares.
+      if (starter && !cfg.swarmResume) {
+        const { slotIndex, defId, offerId } = starter;
+        const player = ctx.state.player;
+        const instanceId = player.ownedShips[player.activeShipIndex].fittedInstances?.[slotIndex]?.instanceId;
+        ctx.bus.emit('run:modifierRecordRequested', {
+          record: { kind: 'catalog', offerId, defId, slotIndex, replaced: null, wave: setup.wave,
+            startingEquipment: true, instanceId },
+          wave: ctx.state.run.wave,
+        });
+      }
       // 4. Player into the arena, using the picked sector only for its backdrop and coordinates.
       const arena = COMBAT_LAB_ARENAS.find((entry) => entry.id === setup.arenaId);
       const sectorId = cfg.sectorId || (arena && arena.sectorId);
@@ -1534,9 +1502,7 @@ export function applySandboxSetup(ctx, config) {
       //    no wave ever plans.
       if (ctx.bus && typeof ctx.bus.emit === 'function') {
         ctx.bus.emit('run:loadoutReady', { source: 'crucible:launch', arenaId: setup.arenaId });
-        ctx.bus.emit('run:openingPrepareRequested', {
-          source: 'crucible:launch', ...(retryEquipmentReady ? { retryEquipmentReady } : {}),
-        });
+        ctx.bus.emit('run:openingPrepareRequested', { source: 'crucible:launch' });
       }
       return { ok: true, fitted: fitted.fitted };
     }

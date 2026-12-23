@@ -754,7 +754,6 @@ export const survivalResults = {
     this._waveStats = [];
     this._firstKillSimTime = null;
     this._runStartSimTime = null;
-    this._openingEquipment = null;
     this._witnessedRank = null;
     this._heaviestHit = null;
     this._stylePeak = 1;
@@ -834,18 +833,6 @@ export const survivalResults = {
     this._waveStartSimTime = this._simNow();
     this._waveStartWave = Number.isInteger(wave) ? wave : 0;
     if (this._runStartSimTime == null) this._runStartSimTime = this._simNow();
-    if (wave === 1 && this._openingEquipment == null && run.telemetry?.zeroScrapOpening === true) {
-      const player = this.state.player;
-      const ship = player?.ownedShips?.[player.activeShipIndex];
-      const grant = run.modifiers.find(row => row?.startingEquipment === true && row.instanceId != null);
-      const slotIndex = grant && ship?.fittings?.findIndex((defId, index) =>
-        defId === grant.defId && ship.fittedInstances?.[index]?.instanceId === grant.instanceId);
-      if (ship && Number.isInteger(slotIndex) && slotIndex >= 0) {
-        this._openingEquipment = { hullId: ship.defId, gun: { offerId: grant.offerId, defId: grant.defId, slotIndex } };
-      } else if (Array.isArray(ship?.fittings) && !ship.fittings.some(Boolean)) {
-        this._openingEquipment = { hullId: ship.defId, gun: null };
-      }
-    }
   },
 
   // The record stamp for game-speed assistance. Any speed that differs from the one the run was
@@ -1673,13 +1660,12 @@ export const survivalResults = {
     const challenge = challengeFromRun(run);
     if (run.telemetry?.dailyDateKey) result.dailyDateKey = run.telemetry.dailyDateKey;
     result.ruleset = challenge.ruleset;
-    if (this._openingEquipment) result.openingEquipment = this._openingEquipment;
     // Freeze the last hand with the worker's result. A delayed plate can outlive the
     // pilot record. Only known rank ids travel, never the player's profile or save.
     if (challenge.ruleset === SWARM_RULESET) {
       const player = this.state.player;
       const hullId = player?.ownedShips?.[player.activeShipIndex || 0]?.defId
-        || this.state.entities?.get(this.state.playerId)?.data?.defId || this._openingEquipment?.hullId;
+        || this.state.entities?.get(this.state.playerId)?.data?.defId;
       if (hullId) result.swarmBuild = {
         hullId,
         nodes: Array.isArray(run.pilot?.nodes) ? run.pilot.nodes.filter(isSwarmRankCardId) : [],

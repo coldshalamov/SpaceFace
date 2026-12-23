@@ -71,7 +71,7 @@ import {
   swarmLegendaryByOfferId,
 } from '../data/swarmDraft.js';
 
-const GAUNTLET_HANDS_PER_BREAK = 2;
+const HANDS_PER_BREAK = 2;
 
 // fh2-deal-reply — the trajectory pairs the second earned hand's partner slot answers: parallel
 // fire (+1 Shot) takes a bank (Bounce) or penetration (Pierce); a force pick (Knockback or
@@ -273,11 +273,12 @@ export const runSession = {
         const carried = this._pilotRun(this.state);
         this._handsThisBreak = carried && carried.pilot.offer ? 1 : 0;
         // Deal one at a time from the bank the pilot brought to this break.
-        this._openingDraft = this._openingDraft && payload.previousPhase === 'loadout' && !!carried;
+        this._openingDraft = !!carried && isSwarmRuleset(carried.ruleset) && (payload.previousPhase === 'loadout'
+          || (this._checkpointStart != null && carried.wave === this._checkpointStart));
         const firstBreak = carried?.wave === 1 && isSwarmRuleset(carried.ruleset)
           && payload.previousPhase !== 'loadout';
-        this._handLimit = firstBreak ? 1 : carried && isSwarmRuleset(carried.ruleset)
-          ? carried.pilot.banked : GAUNTLET_HANDS_PER_BREAK;
+        this._handLimit = firstBreak ? 1 : this._openingDraft || (carried?.wave === 0 && isSwarmRuleset(carried.ruleset))
+          ? carried.pilot.banked : HANDS_PER_BREAK;
         this._refreshCarriedHandWildSlot(carried);
         this._dealPilotHand();
       } else if (payload && payload.phase !== 'loadout') {
@@ -369,7 +370,7 @@ export const runSession = {
     const startWave = !resume && isSwarmRuleset(ruleset)
       ? Math.min(requestedWave, SWARM_WAVE_MAX) : requestedWave;
     const zeroScrapOpening = kind === 'survival' && isSwarmRuleset(ruleset)
-      && request?.zeroScrapOpening === true && startWave <= 1 && request.openArmoryBeforeRound1 !== false
+      && request?.zeroScrapOpening === true && startWave <= 1
       && !request.practice && !request.dailyDateKey && !request.weeklyMutatorId && request.ghostHash == null;
     if (isSwarmRuleset(ruleset) && startWave > 1) {
       next.wave = startWave - 1;
@@ -439,13 +440,6 @@ export const runSession = {
     if (request && typeof request.swarmStake === 'string') {
       next.telemetry.swarmStake = normalizeSwarmStake(request.swarmStake);
     }
-    // S4 one-press Swarm: the quick-start's opt-out of the opening armory rides the begin
-    // request like the stake — schema-free, run-lifelong. The phase machine reads it once at
-    // the opening and enters round 1 in flight; absent means the armory opens as authored.
-    if (isSwarmRuleset(ruleset) && request && request.openArmoryBeforeRound1 === false) {
-      if (!next.telemetry || typeof next.telemetry !== 'object') next.telemetry = {};
-      next.telemetry.openArmoryBeforeRound1 = false;
-    }
     // OVH-01a: every run that can level — anything but Adventure — carries its own Pilot Tree
     // record (06 §2). Adventure and inactive envelopes stay pilot-free by contract; nothing
     // earned in a run outlives the run.
@@ -454,14 +448,15 @@ export const runSession = {
     // A new run has had no round break yet: the two-hands-per-break count starts at zero, never
     // carrying a previous run's count into this run's opening draft.
     this._handsThisBreak = 0;
-    this._handLimit = GAUNTLET_HANDS_PER_BREAK;
+    this._handLimit = HANDS_PER_BREAK;
     // Scope this to the fresh launch. A saved catchUpHands receipt is historical.
-    this._openingDraft = !resume && next.kind === 'survival' && isSwarmRuleset(ruleset);
+    this._openingDraft = false;
+    this._checkpointStart = !resume && isSwarmRuleset(ruleset) && startWave > 1 ? startWave : null;
     this._bossLegendaryPending = false;
     this._resetComboTracking();
     // fh2 checkpoint catch-up hands: a fresh Swarm run bought at a banked zone (startWave N > 1)
     // opens with the hands the rounds before N would have dealt, banked before the first round
-    // arms. The opening draft is the deal moment (the transitioned listener above deals the
+    // arms. The first breath after that round deals them (the transitioned listener above deals the
     // first hand and each pick deals the next while picks remain), drawn from state.rng by the
     // ordinary hand rules — first hand always carries +1 Shot. Capped at the picks the tree
     // still holds, exactly like a level-up bank, so a deep checkpoint never promises a pick

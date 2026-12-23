@@ -347,7 +347,7 @@ test('the public Swarm Play Hornet and its free opening gun have an exact packet
   const setup = swarmPlaySetup({ seed: 7153, arenaId: 'helios_core' });
   assert.equal(setup.hullId, SWARM_DEFAULT_HULL_ID);
   assert.equal(setup.hullId, 'ship_hornet');
-  const { slotIndex, defId } = setup.retryOpeningEquipment.gun;
+  const { slotIndex, defId } = setup.loadout[0];
   const fittings = [];
   fittings[slotIndex] = defId;
   const player = actor(makeShipEntitySpec(setup.hullId, {

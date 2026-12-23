@@ -190,11 +190,6 @@ export const survivalDraft = {
     this._reset();
   },
 
-  _isOpeningEquipmentDraft(run) {
-    return run?.wave === 0 && this._openingEquipmentLifetime != null
-      && this._openingEquipmentLifetime === runLifetime(run);
-  },
-
   /** Live offers for the draft surface. Empty when no draft is open. */
   currentOffers() {
     const run = liveSurvivalRun(this.state);
@@ -217,9 +212,6 @@ export const survivalDraft = {
     // Hull and service rows have no fitting legality — the extras loop prices and judges them
     // itself. Left through this map they would all read "No compatible slot" at a null price.
     const ships = this._ships();
-    const openingEquipment = this._isOpeningEquipmentDraft(run);
-    const openingChoice = openingEquipment && !run.modifiers.some(row => row?.startingEquipment === true);
-    const openingLoan = run.wave === 0 && !openingEquipment && run.telemetry?.swarmStake === 'ironbound';
     const rows = offers
       .filter((offer) => offer.kind !== SWARM_HULL_OFFER_KIND && offer.kind !== SWARM_SERVICE_OFFER_KIND)
       .map(offer => {
@@ -239,9 +231,7 @@ export const survivalDraft = {
       const slotIndex = (current || offer).slotIndex;
       const trial = this._trials?.get(slotIndex);
       const replacesTrial = !!replaces && trial?.shipIndex === loadout.shipIndex && trial?.defId === replaces;
-      const startingEquipment = openingChoice && legal && !purchased && !demoed && Number.isInteger(slotIndex)
-        && def?.slotType === 'weapon' && def.tier <= 1 && def.id.startsWith('wpn_');
-      const price = startingEquipment ? 0 : swarmPurchasePrice(offer.defId);
+      const price = swarmPurchasePrice(offer.defId);
       let purchaseStatus = null;
       if (purchased && def?.slotType === 'weapon') {
         const instanceId = this._purchasedWeaponInstances?.get(offer.id);
@@ -254,10 +244,7 @@ export const survivalDraft = {
       return { ...offer, ...(current || {}), price, purchased, demoed, replaces,
         replacesName: replaces ? fittingName(replaces) : null,
         replacesTrial,
-        ...(openingEquipment ? { startingEquipment, demoAvailable: false } : {}),
         ...(purchaseStatus ? { purchaseStatus } : {}),
-        borrowAvailable: openingLoan && legal && !purchased && !demoed
-          && def?.slotType === 'weapon' && Number.isInteger(slotIndex),
         held: !!(this._locked && this._locked.id === offer.id),
         lockedIn: !!(this._lockedInto && this._lockedInto.has(offer.id)),
         available: !purchased && legal && price != null && run.credits >= price,
@@ -465,7 +452,6 @@ export const survivalDraft = {
     this._preparationSequence = this._preparationSequence || 0;
     this._preparationPending = null;
     this._preparationReceipt = null;
-    this._openingEquipmentLifetime = null;
     this._offers = null;
     this._wave = 0;
     this._resolved = true;
@@ -530,11 +516,6 @@ export const survivalDraft = {
       return;
     }
     const loadout = this._activeLoadout();
-    if (isSwarmRuleset(run.ruleset) && run.wave === 0 && this.state.player?.combatProfile === 'crucible' && !run.practice
-      && !run.telemetry?.dailyDateKey && run.telemetry?.ghostHash == null && !run.arenaMutators?.length
-      && !loadout.fittings.some(Boolean)) {
-      this._openingEquipmentLifetime = runLifetime(run);
-    }
     // Snapshot every input this draft was drawn from, INCLUDING count. A paid re-roll replays the
     // same inputs with a higher round number; re-deriving them live would let a peek disagree with
     // what the player gets after paying, and that equality is the whole determinism contract.
@@ -883,7 +864,6 @@ export const survivalDraft = {
       }
     }
     if (isSwarmRuleset(run.ruleset) && offerId != null && request && request.demo === true) {
-      if (this._isOpeningEquipmentDraft(run)) return false;
       return this._demoFit(offerId);
     }
     if (isSwarmRuleset(run.ruleset) && offerId != null) return this._purchase(offerId, request?.quote);
@@ -1138,7 +1118,6 @@ export const survivalDraft = {
       }
     }
     if (!this._preparationCurrent(this._preparationPending)) return false;
-    if (offer.startingEquipment) return this._fitStockOffer(offer, this._preparationPending);
     this._pendingPurchase = offer;
     this._emit('run:spendRequested', { credits: offer.price, reason: CRUCIBLE_PURCHASE_SPEND_REASON });
     if (this._pendingPurchase) {
@@ -1150,16 +1129,12 @@ export const survivalDraft = {
   },
 
   _fitStockOffer(offer, preparation) {
-    // Both opening and paid equipment use the real fitting writer. An expiring test copy
-    // must retire before replacement so it cannot be mistaken for an owned spare.
+    // Retire the trial before replacement so it cannot become an owned spare.
     if (Number.isInteger(offer.slotIndex)) this._retireTrial(offer.slotIndex);
     const ship = preparation?.ship ?? this.state.player?.ownedShips?.[this.state.player.activeShipIndex];
     if (!this._ships()?.fitModule({ slotIndex: offer.slotIndex, defId: offer.defId })) {
-      if (!offer.startingEquipment) {
-        this._emit('run:awardRequested', { credits: offer.price, reason: 'crucible:purchaseRefund' });
-      }
-      this._notice = offer.startingEquipment ? `${offer.name} could not be fitted. Choose another gun.`
-        : `${offer.name} could not be fitted. ${offer.price} cr refunded.`;
+      this._emit('run:awardRequested', { credits: offer.price, reason: 'crucible:purchaseRefund' });
+      this._notice = `${offer.name} could not be fitted. ${offer.price} cr refunded.`;
       return false;
     }
     this._purchased.add(offer.id);
@@ -1167,16 +1142,12 @@ export const survivalDraft = {
     if (item?.instanceId != null && item.defId === offer.defId && MODULE_DEF_BY_ID.get(offer.defId)?.slotType === 'weapon') {
       this._purchasedWeaponInstances?.set(offer.id, item.instanceId);
     }
-    this._notice = offer.startingEquipment ? `${offer.name} fitted free for this run.`
-      : `${offer.name} fitted. Buy again or launch the next round.`;
+    this._notice = `${offer.name} fitted. Buy again or launch the next round.`;
     const draft = { wave: this._wave, offered: (this._offers || []).map(o => o.id), picked: offer.id };
     const record = { offerId: offer.id, defId: offer.defId, slotIndex: offer.slotIndex, replaced: offer.replaces ?? null };
-    // Keep the accepted free grant on the existing lifetime ledger, with the exact instance
-    // in case it gets moved to a spare slot or replaced before the next round.
-    if (offer.catalog === true || offer.startingEquipment) {
+    if (offer.catalog === true) {
       this._emit('run:modifierRecordRequested', {
-        record: { kind: 'catalog', ...record, wave: Math.max(1, this._wave),
-          ...(offer.startingEquipment ? { startingEquipment: true, instanceId: item?.instanceId ?? null } : {}) },
+        record: { kind: 'catalog', ...record, wave: Math.max(1, this._wave) },
         draft, wave: this._wave,
       });
     } else {

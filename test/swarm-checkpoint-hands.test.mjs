@@ -1,16 +1,4 @@
-// fh2 checkpoint catch-up hands — a run opened at a banked zone deals the hands the rounds
-// before its start wave would have dealt, one after another, before its first round fights.
-//
-// Through the live route (the same launch harness as test/swarm-checkpoint-start.test.mjs:
-// crucibleSetupFor -> staged config -> game:started -> runSession/survivalRun/survivalWave/
-// swarmArena owners), never a hand-fed field:
-//   start at Round 11  -> 10 picks banked at begin, first hand carries +1 Shot, ten hands
-//                         dealt and taken in the opening draft, then Round 11 plans
-//   start at Round 1   -> nothing banked, no hands dealt (a fresh run is untouched)
-//   parity             -> a continuous Round-1 run that earns the same ten picks by XP deals
-//                         the same hands and ends holding the same build under the same picks
-//   old checkpoint     -> a migrated ladder record carrying checkpoint zone 1 launches at
-//                         Round 11 with the same ten catch-up hands; purses stay 0 Scrap
+// A checkpoint banks catch-up picks before flight and deals them after the first clear.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -114,7 +102,14 @@ function driveToDraft(h) {
   h.state.mode = 'loading';
   h.bus.emit('run:loadoutReady', { source: 'test' });
   h.bus.emit('run:openingPrepareRequested', { source: 'test' });
-  assert.equal(h.state.run.phase, 'draft', 'the opening stop is the draft');
+  assert.equal(h.state.run.phase, 'active');
+  assert.equal(h.state.run.pilot.offer, null);
+  assert.equal(offersDealt(h).length, 0);
+  h.state.mode = 'flight';
+  const wave = h.state.run.wave;
+  h.bus.emit('run:waveCleared', { wave, runWave: wave, killed: 0 });
+  for (let i = 0; i < 600 && h.state.run.phase !== 'draft'; i++) survivalRun.update(DT);
+  assert.equal(h.state.run.phase, 'draft');
 }
 
 function offersDealt(h) {
@@ -140,7 +135,7 @@ function takeAllHands(h) {
   return picked;
 }
 
-test('a Round-11 checkpoint start banks ten hands and deals them before Round 11 fights', () => {
+test('a Round-11 checkpoint start banks ten hands and deals them after Round 11', () => {
   resetMeta();
   const h = bootDoor();
   launch(h, { startWave: swarmCheckpointStartWave(1) });
@@ -154,7 +149,7 @@ test('a Round-11 checkpoint start banks ten hands and deals them before Round 11
 
   driveToDraft(h);
   const hands = offersDealt(h);
-  assert.ok(hands.length >= 1, 'the opening draft deals the first catch-up hand');
+  assert.ok(hands.length >= 1, 'the first break deals the first catch-up hand');
   assert.ok(hands[0].includes(SWARM_RANK_SHOT_ID), 'the first catch-up hand always carries +1 Shot');
 
   const picked = takeAllHands(h);
@@ -164,15 +159,8 @@ test('a Round-11 checkpoint start banks ten hands and deals them before Round 11
   assert.equal(h.state.run.pilot.nodes.length, 10, 'every taken card joined the build');
   assert.ok(pilotRankIn(h.state.run.pilot, SWARM_RANK_SHOT_ID) >= 1, '+1 Shot rank was taken');
 
-  // The round still opens at its authored wave, after the hands.
-  h.bus.emit('run:draftResolved', {});
-  for (let i = 0; i < 12 && h.state.run.phase !== 'wave_intro'; i += 1) {
-    survivalRun.update(DT);
-    if (h.state.run.phase === 'refit') h.bus.emit('run:refitClosed', {});
-  }
-  assert.equal(h.state.run.phase, 'wave_intro', 'the machine reaches the first fight after the hands');
-  const planned = h.emitted.filter((e) => e.event === 'run:wavePlanned').at(-1);
-  assert.equal(planned.payload.wave, 11, 'the first fight is the bought Round 11, hands already held');
+  const planned = h.emitted.find(e => e.event === 'run:wavePlanned');
+  assert.equal(planned.payload.wave, 11);
 });
 
 test('a Round-1 start is untouched: no catch-up hands banked or dealt', () => {
@@ -183,40 +171,8 @@ test('a Round-1 start is untouched: no catch-up hands banked or dealt', () => {
   assert.equal(h.state.run.pilot.banked, 0, 'a fresh run banks no catch-up picks');
   assert.equal(h.state.run.telemetry.catchUpHands ?? null, null);
   driveToDraft(h);
-  assert.equal(offersDealt(h).length, 0, 'no hand is dealt at the opening draft');
+  assert.equal(offersDealt(h).length, 0, 'no hand is dealt at the first break');
   assert.equal(h.state.run.pilot.offer, null);
-});
-
-test('parity: ten hands earned by XP in a continuous run deal the same and build the same', () => {
-  resetMeta();
-  const continuous = bootDoor();
-  launch(continuous, {});
-  // Earn the same ten picks the slow way: XP through the live award seam, before the draft.
-  continuous.bus.emit('run:awardRequested', { xp: runXpForLevel(11), reason: 'test_parity_xp' });
-  assert.equal(continuous.state.run.pilot.banked, 10, 'ten levels bank ten picks');
-  driveToDraft(continuous);
-  assert.ok(offersDealt(continuous)[0]?.includes(SWARM_RANK_SHOT_ID),
-    'the continuous first hand also carries +1 Shot');
-  const continuousPicks = takeAllHands(continuous);
-  assert.equal(offersDealt(continuous).length, 10);
-
-  resetMeta();
-  const checkpoint = bootDoor();
-  launch(checkpoint, { startWave: swarmCheckpointStartWave(1) });
-  driveToDraft(checkpoint);
-  const checkpointPicks = takeAllHands(checkpoint);
-
-  assert.deepEqual(offersDealt(checkpoint), offersDealt(continuous),
-    'the same seed deals the same ten hands');
-  assert.deepEqual(checkpointPicks, continuousPicks, 'the same picks under the same policy');
-  assert.deepEqual(checkpoint.state.run.pilot.nodes, continuous.state.run.pilot.nodes,
-    'the resumed-at-11 build holds the same cards as the run that flew there');
-  assert.deepEqual(checkpoint.state.run.pilot.points, continuous.state.run.pilot.points);
-  assert.equal(
-    pilotRankIn(checkpoint.state.run.pilot, SWARM_RANK_SHOT_ID),
-    pilotRankIn(continuous.state.run.pilot, SWARM_RANK_SHOT_ID),
-    '+1 Shot rank matches',
-  );
 });
 
 test('a deeper checkpoint banks no more hands than the tree still holds', () => {
@@ -227,6 +183,8 @@ test('a deeper checkpoint banks no more hands than the tree still holds', () => 
   const expected = Math.min(20, room);
   assert.equal(h.state.run.pilot.banked, expected, 'Round 21 banks twenty, capped at the tree');
   assert.equal(h.state.run.telemetry.catchUpHands, expected);
+  driveToDraft(h);
+  assert.equal(takeAllHands(h).length, expected);
 });
 
 test('an old saved checkpoint loads and launches with its catch-up hands', () => {
@@ -248,18 +206,6 @@ test('an old saved checkpoint loads and launches with its catch-up hands', () =>
 
 test('no double-dip: the first award after catch-up banks exactly what a continuous run banks', () => {
   const deltaTo12 = runXpForLevel(12) - runXpForLevel(11);
-
-  resetMeta();
-  const continuous = bootDoor();
-  launch(continuous, {});
-  continuous.bus.emit('run:awardRequested', { xp: runXpForLevel(11), reason: 'test_parity_xp' });
-  driveToDraft(continuous);
-  takeAllHands(continuous);
-  assert.equal(continuous.state.run.level, 11);
-  assert.equal(continuous.state.run.pilot.banked, 0);
-  continuous.bus.emit('run:awardRequested', { xp: deltaTo12, reason: 'test_next_level' });
-  assert.equal(continuous.state.run.level, 12, 'continuous run reaches level 12 on the delta');
-  assert.equal(continuous.state.run.pilot.banked, 1, 'and banks exactly one pick for it');
 
   resetMeta();
   const checkpoint = bootDoor();

@@ -161,7 +161,7 @@ test('Launch on the first door flies exactly what the full door flies with its p
   const first = launch();
   assert.deepEqual(first, full);
   assert.equal(first.arenaId, 'helios_core');
-  assert.ok(first.retryOpeningEquipment.gun.defId, 'the default gun is mounted');
+  assert.ok(first.loadout[0].defId, 'the default gun is mounted');
 });
 
 test('one settled run brings the choices back on the same door', (t) => {

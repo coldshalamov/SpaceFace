@@ -6,7 +6,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { runNewGameStartTransition } from '../src/core/newGameStartTransition.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
-import { buildCrucibleRetryRequest, crucibleHullSetupFor, crucibleSetupFor, crucibleLaunchConfig, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
+import { crucibleHullSetupFor, crucibleSetupFor, crucibleLaunchConfig, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
 import { crucibleResultsScreen } from '../src/ui/screens/crucible.js';
 import { applyRunShareCode, doorRunShareCode } from '../src/ui/screens/shareCode.js';
 import { requestSandboxGame, applyPreparedCrucibleSetup } from '../src/ui/sandbox/sandboxSetup.js';
@@ -16,8 +16,6 @@ import { swarmSellPrice } from '../src/data/survivalDraft.js';
 import { emptyCrucibleProfile, saveCrucibleMeta } from '../src/systems/survivalRecords.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { ARENA_ROOM_OWNER } from '../src/systems/survivalArena.js';
-import { SWARM_BREATH_TICKS } from '../src/data/swarmMode.js';
-import { SURVIVAL_WAVE_INTRO_TICKS } from '../src/systems/survivalRun.js';
 import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { mountScreen } from './helpers/fake-dom.mjs';
 
@@ -101,7 +99,7 @@ test('public Swarm preparation settles the selected native hull and kit before b
   } finally { lane.shutdown(); }
 });
 
-test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or a manual bare launch', async () => {
+test('ordinary Swarm and a shared code both open in flight armed, including Again', async () => {
   for (const hullId of ['ship_kestrel', 'ship_hornet']) {
     const bus = createBus(); let opts;
     bus.on('game:new', value => { opts = structuredClone(value); });
@@ -134,10 +132,12 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
         for (const descriptor of descriptors) pushLaneCommand(ring, descriptor);
         return send(steps, structuredClone(ring.drain()));
       }
+      let room;
+      lane.host.bus.on('survivalArena:installed', receipt => { room = receipt; });
       const reply = await send(0, bootCommands('bare-arena', opts, ring));
       const ack = reply.rpcAcks.find(row => row.id === 'bare-arena');
       assert.equal(ack.ok, true, JSON.stringify(ack));
-      assert.equal(state.run.phase, 'draft');
+      assert.equal(state.run.phase, 'active');
       assert.equal(state.run.credits, 0);
       assert.equal(state.run.telemetry.zeroScrapOpening, true);
       assert.deepEqual(state.run.telemetry.hangar.ranks, {}, 'Hangar ranks never reach the run');
@@ -148,52 +148,21 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
         && (event.p.reason === 'hangar_war_chest' || event.p.reason?.startsWith('swarm:stake:'))));
       assert.equal(state.mode, 'loading');
       assert.equal(state.timeScale, 0);
-      assert.equal(state.world.currentSectorId, opts.crucibleSetup.sectorId, 'arena keeps its authored backdrop sector');
-      assert.equal(state.entityList.some(entity => entity.type === 'station' && entity.alive !== false), false,
-        'Swarm does not bootstrap the campaign station and gate bodies');
+      assert.equal(state.world.currentSectorId, opts.crucibleSetup.sectorId);
+      assert.ok(!state.entityList.some(entity => entity.type === 'station' && entity.data?.stationId),
+        'no campaign station in Swarm');
       assert.equal(reply.events.some(event => event.t === 'sector:discovered'), false,
         'using an arena backdrop cannot create a campaign discovery');
       assert.deepEqual(state.player.ownedShips.map(ship => ship.defId), [hullId]);
       const owned = state.player.ownedShips[state.player.activeShipIndex];
-      assert.equal(owned.fittings.some(Boolean), false);
-      assert.deepEqual(state.player.moduleInventory, []);
-      assert.equal(state.entities.get(state.playerId).data.weapons.length, 0);
-      assert.ok(reply.events.some(event => event.t === 'ui:pushScreen' && event.p.id === 'crucibleDraft'));
-      const choices = state.survivalDraftPublic.offers.filter(item => item.startingEquipment && item.available);
-      assert.ok(choices.length >= 2);
-      for (const item of choices) {
-        assert.equal(item.price, 0);
-        assert.equal(item.replaces, null);
-        assert.ok(Number.isInteger(item.slotIndex));
-      }
-      const [offer, stale] = choices;
+      const offer = state.run.modifiers.find(row => row.startingEquipment);
+      assert.ok(offer);
+      const instanceId = owned.fittedInstances[offer.slotIndex].instanceId;
+      assert.equal(offer.instanceId, instanceId);
+      assert.deepEqual(owned.fittings.filter(Boolean), [offer.defId]);
+      assert.equal(state.entities.get(state.playerId).data.weapons.length, 1);
+      assert.ok(!reply.events.some(event => event.t === 'ui:pushScreen' && event.p.id === 'crucibleDraft'));
       const before = state.run.credits;
-      const draftPick = payload => ({ kind: 'busEmit', emit: 'run:draftPickRequested', payload });
-      const select = item => draftPick({ offerId: item.id,
-        quote: { price: item.price, slotIndex: item.slotIndex, replaces: null, replacesTrial: false } });
-      let instanceId = null;
-      if (prepareGun) {
-        const purchase = await command(0, select(offer));
-        assert.ok(purchase.events.some(event => event.t === 'run:shopPurchased' && event.p.price === 0));
-        assert.ok(!purchase.events.some(event => event.t === 'run:spent'));
-        assert.equal(state.survivalDraftPublic.preparation.outcome, 'accepted');
-        assert.equal(state.survivalDraftPublic.preparation.charged, false);
-        assert.equal(owned.fittings[offer.slotIndex], offer.defId);
-        instanceId = owned.fittedInstances[offer.slotIndex].instanceId;
-        assert.ok(instanceId);
-        assert.equal(state.run.modifiers.filter(row => row.startingEquipment && row.instanceId === instanceId).length, 1);
-        assert.ok(!state.survivalDraftPublic.offers.some(item => item.startingEquipment && item.available));
-        const repeat = await command(0, select(stale), draftPick({ offerId: stale.id, demo: true }));
-        assert.ok(!repeat.events.some(event => ['run:spent', 'run:shopPurchased'].includes(event.t)));
-        assert.equal(owned.fittings.filter(Boolean).length, 1);
-      }
-      assert.equal(state.run.credits, before);
-
-      const launch = await command(0, draftPick({ offerId: null }));
-      assert.ok(launch.events.some(event => event.t === 'run:draftResolved'
-        && event.p.reason === (prepareGun ? 'launched' : 'skipped')));
-      assert.ok(!launch.events.some(event => event.t === 'game:started'));
-      assert.equal(state.run.phase, 'draft');
       assert.equal(state.simTime, 0);
 
       const guard = createRunTransitionGuard();
@@ -231,14 +200,10 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
       assert.equal(state.run.credits, before);
       assert.equal(state.player.ownedShips[state.player.activeShipIndex].fittedInstances?.[offer.slotIndex]?.instanceId ?? null, instanceId);
       assert.equal(state.simTime, 0);
-      let room;
-      lane.host.bus.on('survivalArena:installed', receipt => { room = receipt; });
       const flight = await command(1, { kind: 'mode', mode: 'flight' });
       assert.ok(flight.events.some(event => event.t === 'game:started'));
-      assert.equal(state.run.phase, 'wave_intro');
-      assert.equal(state.run.wave, 1);
-      for (let i = 0; i < 4 && state.run.phase !== 'active'; i++) await command(60);
       assert.equal(state.run.phase, 'active');
+      assert.equal(state.run.wave, 1);
       const stations = state.entityList.filter(entity => entity.type === 'station' && entity.alive !== false);
       const hall = activeFoundryHall(state);
       assert.ok(hall && room?.wave === 1, 'the live opening owns a hall and its round fixtures');
@@ -254,16 +219,15 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
       assert.ok(state.entityList.some(entity => entity.data?.swarmArenaDebris === true));
       assert.ok(state.entityList.some(entity => entity.data?.runCohort === 'survival'));
       assert.equal(state.player.ownedShips[state.player.activeShipIndex].fittedInstances?.[offer.slotIndex]?.instanceId ?? null, instanceId);
-      assert.equal(state.entities.get(state.playerId).data.weapons.length, prepareGun ? 1 : 0);
+      assert.equal(state.entities.get(state.playerId).data.weapons.length, 1);
 
       if (prepareGun) {
         const transition = (expectedPhase, nextPhase) => ({ kind: 'busEmit', emit: 'run:transitionRequested',
           payload: { expectedPhase, nextPhase } });
-        await command(0, transition('active', 'cleanup'), transition('cleanup', 'draft'));
-        assert.equal(state.run.phase, 'draft');
+        await command(0, transition('active', 'cleanup'), transition('cleanup', 'draft'), transition('draft', 'refit'));
+        assert.equal(state.run.phase, 'refit');
         assert.equal(state.player.ownedShips[state.player.activeShipIndex].fittedInstances[offer.slotIndex].instanceId,
           instanceId, 'the next Equipment visit must not retire a real starting fit as a trial');
-        assert.ok(!state.survivalDraftPublic.offers.some(item => item.startingEquipment && item.available));
         const ships = lane.host.registry.get('ships');
         const sell = (requestId, target) => ({ kind: 'busEmit', emit: 'run:refitSellRequested',
           payload: { requestId, ...target } });
@@ -276,7 +240,8 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
         assert.ok(state.survivalDraftPublic.refitRows.some(row => row.slotIndex === offer.slotIndex && row.startingEquipment));
         assertFreeSaleRefused(await command(0, sell('mounted-starter', { slotIndex: offer.slotIndex })), 'mounted-starter');
         assert.equal(state.player.ownedShips[state.player.activeShipIndex].fittedInstances[offer.slotIndex].instanceId, instanceId);
-        assert.equal(ships.fitModule({ slotIndex: offer.slotIndex, defId: stale.defId }), true);
+        const replacement = offer.defId === 'wpn_pulse_laser_s' ? 'wpn_autocannon_s' : 'wpn_pulse_laser_s';
+        assert.equal(ships.fitModule({ slotIndex: offer.slotIndex, defId: replacement }), true);
         assert.ok(state.player.moduleInventory.some(item => item.instanceId === instanceId && item.defId === offer.defId),
           'ordinary replacement retains the exact free fit in spares');
         assertFreeSaleRefused(await command(0, sell('spare-starter', { instanceId })), 'spare-starter');
@@ -289,17 +254,10 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
         assert.ok(sale.events.some(event => event.t === 'run:refitChanged' && event.p.requestId === 'ordinary-copy' && event.p.ok));
         assert.equal(state.run.credits, preSalePurse + swarmSellPrice(offer.defId));
         assert.ok(state.player.moduleInventory.some(item => item.instanceId === instanceId));
-        await command(1, draftPick({ offerId: null }));
-        // The first break holds through its breath before Round 2's intro runs.
-        const deadline = SWARM_BREATH_TICKS + SURVIVAL_WAVE_INTRO_TICKS;
-        for (let i = 0; i < deadline && state.run.phase !== 'active'; i += 60) await command(60);
-        assert.equal(state.run.phase, 'active');
-        assert.equal(state.run.wave, 2);
-        assert.equal(state.player.ownedShips[state.player.activeShipIndex].fittings[offer.slotIndex], stale.defId);
+        await command(0, transition('refit', 'wave_intro'), transition('wave_intro', 'active'));
       }
 
-      // A new run from the real recap must remember the approved Round 1 fit, including an
-      // intentional bare launch. The fits and awards earned after that launch belong to the old run.
+      // Again must not import the replacement or its sale proceeds.
       lane.host.registry.get('combat').kill(state.entities.get(state.playerId), null, { context: 'collision_terrain' });
       // The death burst owns the screen until the world-time delay expires.
       // Drive normal worker steps through its four-second maximum.
@@ -323,8 +281,7 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
         assert.equal(requests.length, 1);
         restartOptions = requests[0].payload;
       } finally { results.dispose(); }
-      assert.deepEqual(restartOptions.crucibleSetup.retryOpeningEquipment, { hullId,
-        gun: prepareGun ? { offerId: offer.id, defId: offer.defId, slotIndex: offer.slotIndex } : null });
+      assert.equal(restartOptions.crucibleSetup.survivalSetup.hullId, hullId);
       const retryRun = await send(0, bootCommands('defeat-retry', restartOptions, ring));
       assert.equal(retryRun.rpcAcks.find(row => row.id === 'defeat-retry')?.result.ok, true);
       assert.equal(state.run.seed, restartOptions.crucibleSetup.survivalSetup.seed);
@@ -339,43 +296,16 @@ test('ordinary Swarm, including a shared v2 opening, offers one permanent gun or
       assert.equal(state.run.wave, 1);
       const retryHull = state.player.ownedShips[state.player.activeShipIndex];
       assert.equal(retryHull.defId, hullId);
-      assert.deepEqual(retryHull.fittings.filter(Boolean), prepareGun ? [offer.defId] : []);
+      assert.deepEqual(retryHull.fittings.filter(Boolean), [offer.defId]);
       assert.deepEqual(state.player.moduleInventory, []);
-      assert.equal(state.entities.get(state.playerId).data.weapons.length, prepareGun ? 1 : 0);
+      assert.equal(state.entities.get(state.playerId).data.weapons.length, 1);
       if (prepareGun) {
         const grant = state.run.modifiers.find(row => row.startingEquipment);
         assert.equal(grant.slotIndex, offer.slotIndex);
         assert.equal(grant.instanceId, retryHull.fittedInstances[grant.slotIndex].instanceId);
-        const staleApproval = buildCrucibleRetryRequest(setup, 'swarm', { ...result, seed: result.seed + 1 });
-        assert.equal(staleApproval.setup.retryOpeningEquipment, undefined);
       }
 
       await command(0, { kind: 'busEmit', emit: 'game:exitToMenu', payload: {} }, { kind: 'mode', mode: 'menu' });
-      if (prepareGun) {
-        const fresh = buildCrucibleRetryRequest();
-        assert.deepEqual(fresh.setup.loadout, []);
-        assert.equal(requestCrucibleRun(bus, fresh.setup, fresh.ruleset), true);
-        assert.equal(opts.crucibleSetup.retryOpeningEquipment, undefined);
-        const restart = await send(0, bootCommands('fresh-from-hangar', opts, ring));
-        assert.equal(restart.rpcAcks.find(row => row.id === 'fresh-from-hangar')?.result.ok, true);
-        assert.equal(state.run.credits, 0);
-        const mountChoices = offers => offers.map(item => [item.id, item.slotIndex]).sort();
-        assert.deepEqual(mountChoices(state.survivalDraftPublic.offers.filter(item => item.startingEquipment && item.available)),
-          mountChoices(choices), 'the fresh seed may redeal the same legal starting fits in another order');
-        assert.equal(state.player.ownedShips[state.player.activeShipIndex].fittings.some(Boolean), false);
-        await command(0, { kind: 'busEmit', emit: 'game:exitToMenu', payload: {} }, { kind: 'mode', mode: 'menu' });
-
-        const incompatible = structuredClone(restartOptions);
-        incompatible.crucibleSetup.retryOpeningEquipment.gun.slotIndex = 999;
-        const fallback = await send(0, bootCommands('invalid-retry-gun', incompatible, ring));
-        assert.equal(fallback.rpcAcks.find(row => row.id === 'invalid-retry-gun')?.result.ok, true);
-        assert.equal(state.run.phase, 'draft', 'a refused mount leaves the free choices available');
-        assert.equal(state.run.credits, 0);
-        assert.ok(state.survivalDraftPublic.offers.some(row => row.startingEquipment && row.available));
-        assert.deepEqual(state.run.modifiers, []);
-        assert.deepEqual(state.player.moduleInventory, []);
-        await command(0, { kind: 'busEmit', emit: 'game:exitToMenu', payload: {} }, { kind: 'mode', mode: 'menu' });
-      }
       const adventure = await send(0, bootCommands('adventure-return', { seed: 4242 }, ring));
       assert.equal(adventure.rpcAcks.find(row => row.id === 'adventure-return')?.result.ok, true);
       assert.equal(state.run.phase, 'inactive');

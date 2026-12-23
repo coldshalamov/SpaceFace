@@ -54,7 +54,6 @@ export function buildArenaStartScene(arenaId, seed = 73311, hullId = 'ship_horne
   return {
     seed,
     survivalRuleset: 'swarm',
-    openArmoryBeforeRound1: false,
     zeroScrapOpening: true,
     survivalSetup: {
       schema: 'spaceface.combatLabSetup.v1',

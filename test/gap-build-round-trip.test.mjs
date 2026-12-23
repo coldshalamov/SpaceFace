@@ -379,7 +379,7 @@ test('one shared profile: a Swarm build reaches the Adventure rig screen priced,
   const launch = launchSwarm(SEED + 1);
   const hull = activeShip(state);
   assert.equal(hull.defId, HULL, 'the run flies the hull the door launched');
-  assert.ok(hull.fittings.includes(launch.retryOpeningEquipment.gun.defId), 'the free opening gun is fitted');
+  assert.ok(hull.fittings.includes(launch.loadout[0].defId), 'the free opening gun is fitted');
   assert.equal(hull.fittings.includes(RIG), false, 'the Adventure purchase is not on the Swarm hull');
   assert.deepEqual(attackModifiersFromFit({ data: { fittings: hull.fittings } }, gun), [],
     'the Swarm hull compiles bare: nothing from the hangar crosses');

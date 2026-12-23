@@ -70,7 +70,7 @@ function playRoundOne(t, { credited }) {
     kind: 'survival', ruleset: SWARM_RULESET, seed, arenaId: 'helios_core', zeroScrapOpening: true,
   });
   bus.emit('run:loadoutReady', {});
-  bus.emit('run:openingPrepareRequested', { retryEquipmentReady: true });
+  bus.emit('run:openingPrepareRequested', {});
   state.mode = 'flight';
   assert.equal(state.run.phase, 'active');
   assert.equal(state.run.wave, 1);

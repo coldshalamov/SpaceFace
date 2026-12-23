@@ -90,7 +90,7 @@ function runAtPace(spec, frames, pace) {
     state.mode = 'loading';
     bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed, arenaId: 'helios_core', zeroScrapOpening: true });
     bus.emit('run:loadoutReady', {});
-    bus.emit('run:openingPrepareRequested', { retryEquipmentReady: true });
+    bus.emit('run:openingPrepareRequested', {});
     state.mode = 'flight';
     assert.equal(state.run.wave, spec.boot.wave);
     let bank = 0;

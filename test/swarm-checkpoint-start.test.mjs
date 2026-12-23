@@ -3,7 +3,7 @@
 // A ladder checkpoint launch must land two things together: the wave index the player
 // bought (a Round-11 start fights Round 11, never Round 1 fast-forwarded) AND a wallet the
 // depth calls for — "a typical run's purse at that point" (SWARM_ARCADE §6.2), seeded
-// through the same award seam as the stake before the opening armory can spend it. A
+// through the same award seam as the stake before the round begins. A
 // checkpoint that starts broke and unarmed at a deep wave is a restart in disguise.
 //
 // Covered pieces of the chain, one assertion per seam:
@@ -36,7 +36,6 @@ import {
   swarmLadderZonesCleared,
   swarmZoneIndexFor,
 } from '../src/data/swarmLadder.js';
-import { offerDraft } from '../src/data/survivalDraft.js';
 import { swarmStakeFor } from '../src/data/swarmStakes.js';
 import {
   loadCrucibleMeta,
@@ -48,7 +47,6 @@ import { clearQueuedChallenge } from '../src/systems/survivalMutators.js';
 import { crucibleSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
 
 const LADDER_SEED = swarmArcadeSeedFor('helios_core');
-const DT = 1 / 60;
 
 function memoryStorage() {
   const map = new Map();
@@ -125,26 +123,13 @@ function launch(h, opts) {
   launchBus.emit('game:started');
 }
 
-// Walk the phase machine the way the loading gate walks it: the armory opens on draft
-// entry, resolves, and the tick carries the run to wave_intro — where the planner stamps
-// the first fight. A checkpoint parked on a boss boundary also earns the bench stop.
 function driveToFirstPlan(h) {
   h.state.mode = 'loading';
   h.bus.emit('run:loadoutReady', { source: 'test' });
   h.bus.emit('run:openingPrepareRequested', { source: 'test' });
-  assert.equal(h.state.run.phase, 'draft', 'the opening stop is the armory');
-  const picks = h.state.run.pilot.banked;
-  for (let i = 0; i < picks; i++) {
-    assert.ok(h.state.run.pilot.offer?.cards.length, 'the checkpoint pays its catch-up hand before launch');
-    h.bus.emit('run:pilotCardRequested', { index: 0 });
-  }
-  assert.equal(h.state.run.pilot.banked, 0);
-  h.bus.emit('run:draftResolved', {});
-  for (let i = 0; i < 6 && h.state.run.phase !== 'wave_intro'; i += 1) {
-    survivalRun.update(DT);
-    if (h.state.run.phase === 'refit') h.bus.emit('run:refitClosed', {});
-  }
-  assert.equal(h.state.run.phase, 'wave_intro', 'the machine reaches the first fight');
+  assert.equal(h.state.run.phase, 'active');
+  assert.equal(h.state.run.pilot.offer, null);
+  assert.ok(!h.emitted.some(e => e.event === 'run:transitioned' && e.payload.phase === 'draft'));
 }
 
 test('a Round-1 ladder start is untouched: no checkpoint fact, stake purse only, wave 1 fights first', () => {
@@ -217,34 +202,6 @@ test('the authored checkpoint table: zone index → wave, zone index → purse',
   assert.equal(swarmCheckpointPurseFor(1), 0);
   assert.equal(swarmCheckpointPurseFor(2), 0);
   assert.equal(swarmCheckpointPurseFor(13), 0);
-});
-
-test('the checkpoint armory stocks a deeper shelf than wave 0 — never an empty shop', () => {
-  // The opening armory sits at the parked wave (cleared-waves count): wave-3+ authored
-  // cards are already on the shelf a Round-1 shopper cannot see. The pool only grows.
-  const atZero = offerDraft({
-    seed: LADDER_SEED, wave: 0, hullId: 'ship_hornet', fittings: [], pickCount: 0,
-    count: 100, ruleset: 'swarm',
-  });
-  const atCheckpoint = offerDraft({
-    seed: LADDER_SEED, wave: 10, hullId: 'ship_hornet', fittings: [], pickCount: 0,
-    count: 100, ruleset: 'swarm',
-  });
-  assert.equal(atZero.ok, true);
-  assert.equal(atCheckpoint.ok, true);
-  assert.ok(atCheckpoint.offers.length > 0, 'the checkpoint armory deals');
-  assert.ok(
-    atCheckpoint.eligibleCount > atZero.eligibleCount,
-    `the shelf deepens with the depth bought (${atZero.eligibleCount} → ${atCheckpoint.eligibleCount})`,
-  );
-  assert.ok(
-    atCheckpoint.offers.some((o) => o.fromWave != null && o.fromWave > 1),
-    'wave-gated cards are already stock — the re-entered run sees the grown shelf',
-  );
-  assert.ok(
-    atZero.offers.every((o) => o.fromWave == null || o.fromWave <= 1),
-    'a Round-1 shop never fronts a card it has not earned',
-  );
 });
 
 test('rooms open by their earn law while checkpoints still require a champion clear', () => {
