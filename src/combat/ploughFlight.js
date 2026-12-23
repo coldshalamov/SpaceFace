@@ -262,3 +262,22 @@ export function isPloughing(state, body) {
   const vx = Number(body.vel && body.vel.x) || 0, vz = Number(body.vel && body.vel.z) || 0;
   return Math.hypot(vx, vz) >= PLOUGH_MIN_SPEED;
 }
+
+/** Visit each released body that is still ploughing. `fn` gets (body, state). */
+export function forEachPloughing(state, fn) {
+  const rec = state && state.massline2 && state.massline2.plough;
+  if (!rec) return;
+  for (const id in rec.released) {
+    const body = entityById(state, id);
+    if (isPloughing(state, body)) fn(body, state);
+  }
+}
+
+/**
+ * Another owner has just given this body its speed back, so the hand-back in trackPloughReleases
+ * stands down for the rest of the throw. The recorded speed stays: ploughKill still reads it.
+ */
+export function spendPloughCarry(state, body) {
+  const rec = state && state.massline2 && state.massline2.plough;
+  if (rec && body && rec.released[body.id] != null) rec.spent[body.id] = true;
+}

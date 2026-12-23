@@ -1,0 +1,158 @@
+// Reads and short notes about the haul: the body on the pilot's Rope, or one let go a moment ago.
+// The numbers live in src/data/haul.js. Nothing here is saved, hashed or sent to the page: the
+// memory is one WeakMap keyed by state.
+//
+// Why it remembers velocities: a contact is published after the solver has answered it, so by then
+// a light body that met a ship has already stopped. The haul is judged by the speed it had going
+// into that step, which is what `rememberHaulVelocity` writes down just before physics runs.
+import { HAUL } from '../data/haul.js';
+import { forEachPloughing, isPloughing } from './ploughFlight.js';
+
+const MEMORY = new WeakMap();
+const FROM = { x: 0, z: 0 };
+
+function memoryOf(state) {
+  let memory = MEMORY.get(state);
+  if (!memory) {
+    MEMORY.set(state, memory = {
+      now: { tick: -1, count: 0, rows: [] },
+      before: { tick: -1, count: 0, rows: [] },
+      asked: { count: 0, rows: [] },
+      notes: new Map(),
+    });
+  }
+  return memory;
+}
+
+const generationOf = body => body.occupantGeneration ?? null;
+
+function rowFor(page, body) {
+  const generation = generationOf(body);
+  for (let i = 0; i < page.count; i++) {
+    const row = page.rows[i];
+    if (row.id === body.id && row.generation === generation) return row;
+  }
+  return null;
+}
+
+// Rows are reused, so a swing costs no garbage.
+function write(page, body, x, z) {
+  let row = rowFor(page, body);
+  if (!row) {
+    row = page.rows[page.count] || (page.rows[page.count] = { id: null, generation: null, x: 0, z: 0 });
+    page.count++;
+    row.id = body.id;
+    row.generation = generationOf(body);
+  }
+  row.x = Number(x) || 0;
+  row.z = Number(z) || 0;
+}
+
+function heldBody(state) {
+  const line = state.player && state.player.tether;
+  if (!line || !line.active || line.targetId == null) return null;
+  const body = state.entities.get(line.targetId);
+  return body && body.alive !== false ? body : null;
+}
+
+function rememberBody(body, state) {
+  const page = memoryOf(state).now;
+  if (!rowFor(page, body)) write(page, body, body.vel && body.vel.x, body.vel && body.vel.z);
+}
+
+/** Call once a tick, before physics: the speed the haul and every body just let go go in with. */
+export function rememberHaulVelocity(state) {
+  const memory = memoryOf(state);
+  const page = memory.before;
+  memory.before = memory.now;
+  memory.now = page;
+  page.tick = state.tick;
+  page.count = 0;
+  // A speed asked for since the last step lands inside the next one. It goes on record in place of
+  // the stopped body the last contact left, or a second ship met in that step would not break.
+  const { asked, notes } = memory;
+  for (let i = 0; i < asked.count; i++) {
+    const row = asked.rows[i];
+    const body = state.entities.get(row.id);
+    if (body && body.alive !== false && generationOf(body) === row.generation) write(page, body, row.x, row.z);
+  }
+  asked.count = 0;
+  const held = heldBody(state);
+  if (held) rememberBody(held, state);
+  forEachPloughing(state, rememberBody);
+  if (notes.size > 0) {
+    for (const [victimId, note] of notes) {
+      if (state.tick - note.tick > HAUL.hitNoteTicks) notes.delete(victimId);
+    }
+  }
+}
+
+/** The velocity a haul body went into `tick` with, else its newest earlier one, else null. */
+export function haulVelocityBefore(state, body, tick) {
+  const memory = MEMORY.get(state);
+  if (!memory || !body) return null;
+  if (memory.now.tick <= tick) {
+    const row = rowFor(memory.now, body);
+    if (row) return row;
+  }
+  return memory.before.tick <= tick ? rowFor(memory.before, body) : null;
+}
+
+/**
+ * Record the velocity the haul should have after this step. The slowest ask of a step stands, so a
+ * break counts once however many ships it broke, and counts over the scrap met beside it. Returns
+ * the velocity the body would have had without this ask, or null when an earlier ask stands.
+ */
+export function askHaulVelocity(state, body, x, z) {
+  const { asked } = memoryOf(state);
+  const row = rowFor(asked, body);
+  if (row && !(Math.hypot(x, z) < Math.hypot(row.x, row.z))) return null;
+  const from = row || body.vel;
+  FROM.x = Number(from && from.x) || 0;
+  FROM.z = Number(from && from.z) || 0;
+  write(asked, body, x, z);
+  return FROM;
+}
+
+/**
+ * What the haul is, when `body` is it: `held` on the Rope, or let go less than PLOUGH_FLIGHT_TICKS
+ * ago. Null for every other body, the pilot, a boss and anything the solver cannot move.
+ */
+export function readHaul(state, body) {
+  if (!body || body.alive === false || body.id === state.playerId) return null;
+  const line = state.player && state.player.tether;
+  const held = !!(line && line.active && line.targetId === body.id);
+  if (!held && !isPloughing(state, body)) {
+    // The ship it just met may have stopped it, and F may have cut the Rope after this very step's
+    // contact. Either way it went into the step as the haul.
+    const page = MEMORY.get(state)?.now;
+    if (!page || page.count === 0 || state.tick - page.tick > 1 || !rowFor(page, body)) return null;
+  }
+  if (!body.physicsBody || body.physicsBody.dynamic === false || body.data?.boss != null) return null;
+  return { held, coreMass: body.mass, livingMass: 0 };
+}
+
+/** One note per victim: which body broke it and where. Written before the kill that reads it. */
+export function noteHaulHit(state, { victimId, victimGen, coreId, coreGen, tick, x, z }) {
+  memoryOf(state).notes.set(victimId, {
+    victimGen: victimGen ?? null, coreId, coreGen: coreGen ?? null, tick, x, z,
+  });
+}
+
+/** The note for this life of the victim, or null once HAUL.hitNoteTicks have passed. */
+export function readHaulHit(state, victimId, victimGen) {
+  const note = MEMORY.get(state)?.notes.get(victimId);
+  return note && note.victimGen === (victimGen ?? null) && state.tick - note.tick <= HAUL.hitNoteTicks
+    ? note : null;
+}
+
+/** True while a ship this body broke is still on note: the wreckage it meets now is that ship's. */
+export function haulJustBroke(state, body) {
+  const notes = MEMORY.get(state)?.notes;
+  if (!notes || notes.size === 0) return false;
+  for (const note of notes.values()) {
+    if (note.coreId === body.id && note.coreGen === generationOf(body)
+      && state.tick - note.tick <= HAUL.hitNoteTicks) return true;
+  }
+  return false;
+}

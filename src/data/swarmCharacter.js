@@ -145,7 +145,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
   Object.freeze({
     enemyId: 'bruiser_brawler', name: 'Bruiser Brawler', tier: 'heavy', dodgeTier: 'heavy',
     silhouette: 'wall', scale: 1.6, hue: 0x8f1d22,
-    radius: 34, mass: 160, speed: 75,
+    radius: 34, mass: 150, speed: 75,
     protection: Object.freeze(['hull', 'armor']),
     abilityId: 'ram_wall', tellId: 'charge_line',
     counter: `${BRUISER_COUNTER_STEM}, or lead it into crushers.`,

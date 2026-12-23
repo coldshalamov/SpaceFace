@@ -924,26 +924,28 @@ test('evolution_meteor_shower — a Plow-launched rock kills every enemy it hits
   assert.notEqual(c.alive, false, 'a gun kick is not a Plow rock');
 });
 
-test('evolution_freight_train — what you tow on the Line kills an enemy no heavier than you', () => {
-  const { state, bus, foe } = evolutionScene(['evolution_freight_train']);
-  const towed = makeBody({ id: 'towed', team: 0, type: 'asteroid', hull: 500, hullMax: 500 });
-  state.entities.set(towed.id, towed);
-  state.player.tether = { active: true, targetId: 'towed' };
-  const light = foe('light');
-  emitImpact(bus, towed, light, { closing: 50 });
-  assert.equal(light.alive, false, 'the towed rock smashes it like a ram');
-  const heavy = makeBody({ id: 'heavy', team: 1, hull: 99999, mass: 500, extra: { data: { encounter: { id: 'enc' } } } });
-  heavy.physicsBody.mass = 500;
-  state.entities.set(heavy.id, heavy);
-  emitImpact(bus, towed, heavy, { closing: 50, tick: 12 });
-  assert.notEqual(heavy.alive, false, 'an enemy heavier than you survives the hit');
-  const plain = evolutionScene([]);
-  const t2 = makeBody({ id: 'towed', team: 0, type: 'asteroid', hull: 500 });
-  plain.state.entities.set(t2.id, t2);
-  plain.state.player.tether = { active: true, targetId: 'towed' };
-  const f2 = plain.foe('f2');
-  emitImpact(plain.bus, t2, f2, { closing: 50 });
-  assert.notEqual(f2.alive, false, 'without the evolution a tow is just a tow');
+test('evolution_freight_train — in Swarm your haul breaks a ship of any size', () => {
+  const swing = (nodes, { ruleset = 'swarm', mass = 150, boss = false, hull = 99999 } = {}) => {
+    const { state, bus } = evolutionScene(nodes);
+    if (ruleset !== 'swarm') state.run = { ...state.run, kind: 'adventure', ruleset: null };
+    const towed = makeBody({ id: 'towed', team: 0, type: 'asteroid', hull: 500, hullMax: 500, vel: { x: 60, z: 0 } });
+    state.entities.set(towed.id, towed);
+    state.player.tether = { active: true, targetId: 'towed' };
+    const target = makeBody({ id: 'target', team: 1, hull, mass,
+      extra: { data: { encounter: { id: 'enc' }, ...(boss ? { boss: { id: 'champion' } } : {}) } } });
+    state.entities.set(target.id, target);
+    emitImpact(bus, towed, target, { closing: 60 });
+    return target.alive;
+  };
+  assert.equal(swing(['evolution_freight_train']), false, 'the haul breaks a 150 Bruiser');
+  assert.notEqual(swing(['evolution_freight_train'], { boss: true }), false, 'a boss is not broken');
+  assert.notEqual(swing([]), false, 'without the evolution the Bruiser is too big for the haul');
+  const adventure = { ruleset: null };
+  assert.equal(swing(['evolution_freight_train'], { ...adventure, mass: 10 }), false,
+    'in Adventure a tow still smashes a ship no heavier than you');
+  assert.notEqual(swing(['evolution_freight_train'], { ...adventure, mass: 11 }), false,
+    'and in Adventure a heavier one still survives it');
+  assert.notEqual(swing([], { ...adventure, mass: 10 }), false, 'without the evolution a tow is just a tow');
 });
 
 test('evolution_pile_driver — a ship you ram leaves at your telekinesis throw speed, as your throw and your kick', async () => {
