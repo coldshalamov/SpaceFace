@@ -812,7 +812,7 @@ export function acceptedMissionDossierHtml(m, state, options = {}) {
     `<div class="sx-dossier sx-dossier--taken">` +
       `<p class="k-caps">${options.fly ? 'Your job' : 'Job taken'}</p>` +
       `<h2 class="k-display k-t-title sx-dossier__title">${entitySpanHtml('contract:' + String(mid(m)), escapeHtml(title))}</h2>` +
-      `<p class="k-sentence k-sentence--emph">${clientEntityHtml(m)}</p>` +
+      (options.fly ? '' : `<p class="k-sentence k-sentence--emph">${clientEntityHtml(m)}</p>`) +
       `<div class="k-hero k-hero--hero sx-dossier__reward"><span class="k-hero__n">${reward(m).toLocaleString('en-US')}</span><span class="k-hero__w">cr on completion</span></div>` +
       `<p class="k-sentence sx-dossier__summary">${escapeHtml(objective)}</p>` +
       (options.fly ? '' : `<p class="k-sentence">${escapeHtml(origin)} → ${destEntityHtml(m)} · route marked on your chart</p>`) +
@@ -820,7 +820,7 @@ export function acceptedMissionDossierHtml(m, state, options = {}) {
         (options.fly
           ? (range ? termRow('Sample', escapeHtml(range), 'from this berth') : '')
           : termRow('Status', 'Active', 'already in your log')) +
-        termRow(options.fly ? 'Bring it to' : 'Destination', destEntityHtml(m), escapeHtml(destName(m))) +
+        termRow(options.fly ? 'Bring it to' : 'Destination', destEntityHtml(m), options.fly ? '' : escapeHtml(destName(m))) +
         termRow('Time', escapeHtml(time)) +
       `</ul>` +
       (options.fly
@@ -1566,6 +1566,8 @@ export function createContractsScreen(ctx) {
     } else if (accept) {
       dressLampKey(accept);
     }
+    const flyKey = dossier.querySelector('.sx-ct-commit[data-fly]');
+    if (flyKey) dressLampKey(flyKey);
     // a short screen takes the smaller key
     if (accept && typeof globalThis.matchMedia === 'function' && globalThis.matchMedia('(max-height:800px)').matches) accept.classList.add('orr-lampkey--small');
   }
@@ -1893,6 +1895,8 @@ export function createContractsScreen(ctx) {
     // The board is already leading with the opening's job, so this column does not say it twice.
     const opening = heldOpeningJob(state);
     const jobs = sortFocusFirst(activeJobs(state), focusId()).filter((job) => job !== opening);
+    const heading = el.querySelector('.sx-ct__yours');
+    if (heading) heading.style.setProperty('display', !jobs.length && opening ? 'none' : '', 'important');
     if (!jobs.length && opening) { activeEl.innerHTML = ''; return; }
     const trackedId = state && state.ui && state.ui.trackedMissionId;
     const sid = state && state.ui && state.ui.dockedStationId;
