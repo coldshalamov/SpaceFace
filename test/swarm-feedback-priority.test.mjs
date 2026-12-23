@@ -88,6 +88,7 @@ test('Swarm presenters separate the combat chain from world receipts and danger 
     await page.goto(`${server.baseUrl}/test/recovery-encounter-prompt-fixture.html`);
     await page.addStyleTag({ url: `${server.baseUrl}/styles/ui.css` });
     await page.addStyleTag({ url: `${server.baseUrl}/styles/hud-flight.generated.css` });
+    await page.waitForFunction(() => window.sfRecoveryFixture);
     const outcome = await page.evaluate(async () => {
       const { bus, state } = window.sfRecoveryFixture;
       const { createRunState } = await import('/src/core/runState.js');
