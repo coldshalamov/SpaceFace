@@ -39,19 +39,6 @@ export function valueNoise2D(x, y, seed = 17, gridSize = 16) {
   return a + (b - a) * sy;
 }
 
-/** Soft radial falloff (no hard card edge). u,v in [0,1]. */
-export function sampleSoftRadial(u, v, opts = {}) {
-  const cx = opts.cx ?? 0.5;
-  const cy = opts.cy ?? 0.5;
-  const dx = (u - cx) / (opts.rx ?? 0.48);
-  const dy = (v - cy) / (opts.ry ?? 0.48);
-  const r = Math.sqrt(dx * dx + dy * dy);
-  const core = Math.exp(-r * r * (opts.coreSharp ?? 4.5));
-  const halo = Math.exp(-r * (opts.haloFall ?? 2.8)) * (opts.haloAmp ?? 0.4);
-  const edge = r >= 1 ? 0 : 1;
-  return Math.min(1, (core + halo) * edge);
-}
-
 /** Anisotropic stream / flow — bright along centerline, streaks along u. */
 export function sampleFlowStream(u, v, opts = {}) {
   const seed = opts.seed ?? 19;
@@ -164,11 +151,6 @@ export function sampleDistortionSigned(u, v, opts = {}) {
     b: 0.5,
     a: mask,
   };
-}
-
-/** Scalar distortion magnitude (for metrics). */
-export function sampleDistortion(u, v, opts = {}) {
-  return sampleDistortionSigned(u, v, opts).a;
 }
 
 /**
@@ -633,124 +615,6 @@ export function buildTextureProofs(entry) {
     borderMean: sampleBorderMean(src, w, h),
     centerMean: sampleCenterMean(src, w, h),
     distortChannels,
-  };
-}
-
-/**
- * RCS form proof: combined anisotropic field at game-scale projected sizes
- * on black and mid-gray, with measured aspect / nozzle connectivity.
- * Replaces the old 320x112 three-puff temporal triptych.
- */
-export function buildRcsFormProof(width = 720, height = 400) {
-  const rgba = new Uint8Array(width * height * 4);
-  for (let i = 0; i < rgba.length; i += 4) {
-    rgba[i] = 14;
-    rgba[i + 1] = 16;
-    rgba[i + 2] = 20;
-    rgba[i + 3] = 255;
-  }
-  drawLabel(rgba, width, height, 8, 8, 'RCS FORM PROOF ANISOTROPIC STREAK', 3);
-  drawLabel(rgba, width, height, 8, 28, 'NOZZLE CORE / BODY / ONE-SIDED BREAK / SHORT TAIL', 2);
-
-  const panels = [
-    { name: 'BLACK BG', bg: 0, x0: 20, y0: 60 },
-    { name: 'MIDGRAY BG', bg: 128, x0: 370, y0: 60 },
-  ];
-  const pw = 320;
-  const ph = 160;
-  const metrics = [];
-
-  for (const panel of panels) {
-    // background
-    for (let y = 0; y < ph; y++) {
-      for (let x = 0; x < pw; x++) {
-        const di = ((panel.y0 + y) * width + (panel.x0 + x)) * 4;
-        rgba[di] = panel.bg;
-        rgba[di + 1] = panel.bg;
-        rgba[di + 2] = panel.bg;
-        rgba[di + 3] = 255;
-      }
-    }
-    drawLabel(rgba, width, height, panel.x0 + 4, panel.y0 - 14, panel.name, 2);
-
-    // Projected game-scale streak: ~48x12 px hot core region inside panel
-    const nozX = panel.x0 + 24;
-    const nozY = panel.y0 + ph * 0.5;
-    const len = 96;
-    const halfW = 10;
-    let nozzleEnergy = 0;
-    let tailEnergy = 0;
-    let midEnergy = 0;
-    let widthSum = 0;
-    let widthN = 0;
-    let emitted = 0;
-    for (let t = 0; t < len; t++) {
-      const u = t / Math.max(1, len - 1);
-      let rowMin = halfW;
-      let rowMax = -halfW;
-      for (let s = -halfW; s <= halfW; s++) {
-        const v = 0.5 + s / (2 * halfW);
-        const e = sampleRcsJet(u, v, { seed: 41 }) * 0.85
-          + sampleRcsSheath(u, v, { seed: 53 }) * 0.35
-          + sampleRcsVapor(u, v, { seed: 59 }) * 0.2;
-        if (e < 0.03) continue;
-        const x = nozX + t;
-        const y = nozY + s;
-        const a = Math.min(1, e);
-        const di = (y * width + x) * 4;
-        if (di < 0 || di + 3 >= rgba.length) continue;
-        rgba[di] = Math.min(255, Math.round(rgba[di] * (1 - a) + (120 + e * 120) * a));
-        rgba[di + 1] = Math.min(255, Math.round(rgba[di + 1] * (1 - a) + (190 + e * 40) * a));
-        rgba[di + 2] = Math.min(255, Math.round(rgba[di + 2] * (1 - a) + 255 * a));
-        emitted += 1;
-        if (u < 0.1) nozzleEnergy += e;
-        if (u > 0.35 && u < 0.55) midEnergy += e;
-        if (u > 0.75) tailEnergy += e;
-        rowMin = Math.min(rowMin, s);
-        rowMax = Math.max(rowMax, s);
-      }
-      if (rowMax >= rowMin) {
-        widthSum += rowMax - rowMin + 1;
-        widthN += 1;
-      }
-    }
-    // nozzle marker
-    for (let dy = -3; dy <= 3; dy++) {
-      for (let dx = -3; dx <= 3; dx++) {
-        const di = ((nozY + dy) * width + (nozX + dx)) * 4;
-        rgba[di] = 255;
-        rgba[di + 1] = 160;
-        rgba[di + 2] = 40;
-        rgba[di + 3] = 255;
-      }
-    }
-    const meanW = widthN ? widthSum / widthN : 1;
-    const aspect = len / Math.max(1, meanW);
-    metrics.push({
-      panel: panel.name,
-      projectedLengthPx: len,
-      meanWidthPx: meanW,
-      aspect,
-      nozzleEnergy,
-      midEnergy,
-      tailEnergy,
-      tailFalloff: midEnergy > 0 ? tailEnergy / midEnergy : 0,
-      emittedPixels: emitted,
-      nozzleConnected: nozzleEnergy > 0.5,
-    });
-    drawLabel(rgba, width, height, panel.x0 + 4, panel.y0 + ph + 6, `ASPECT ${aspect.toFixed(1)} NOZ-CONN`, 2);
-  }
-
-  // Legend
-  drawLabel(rgba, width, height, 20, height - 48, 'LEGEND: ORANGE = NOZZLE ROOT', 2);
-  drawLabel(rgba, width, height, 20, height - 28, 'FORM: SHARP CORE + NARROW BODY + +SIDE BREAK + SHORT TAIL', 2);
-
-  return {
-    width,
-    height,
-    rgba,
-    metrics,
-    forbidBallFlash: metrics.every((m) => m.aspect >= 4.0 && m.nozzleConnected),
   };
 }
 

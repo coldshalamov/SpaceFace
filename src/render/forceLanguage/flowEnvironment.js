@@ -4,7 +4,6 @@ import { presentedAnchorFrameEpoch, presentedAnchorXZ } from '../presentedAnchor
 import { worldNowFor } from '../worldFrame.js';
 
 export const FLOW_ENVIRONMENT_CAPACITY = 3;
-export const FLOW_ENVIRONMENT_MATERIAL = Object.freeze({ armor: 0, rock: 1, ice: 2, structure: 3 });
 // Props do not enter the solid-body buckets. The gravity presenter supplies
 // retained frame-local records alongside those slots, without displacing solids.
 const bendsByState = new WeakMap();

@@ -672,16 +672,4 @@ export function updateEnergyMaterial(material, frame = {}) {
   if (u.uColor && frame.color != null) u.uColor.value.set(frame.color);
 }
 
-export function bindEnergyDepth(material, renderTarget, camera, width, height) {
-  if (!material || !material.uniforms) return;
-  const depth = renderTarget && renderTarget.depthTexture;
-  updateEnergyMaterial(material, {
-    depthTexture: depth || null,
-    cameraNear: camera && camera.near,
-    cameraFar: camera && camera.far,
-    width,
-    height,
-  });
-}
-
 function finite(value, fallback) { return Number.isFinite(value) ? value : fallback; }

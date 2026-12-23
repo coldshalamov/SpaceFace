@@ -558,7 +558,6 @@ const ACTIVE_ATTACKER_SAFE_NDC = 0.55;
 // Threat-containment damping: 0.6 s half-life (ln2/λ = 0.6). Exponential damp never overshoots,
 // so the widened frame glides out and settles — no throttle pulsing, no aggressive snapping.
 export const CONTEXT_ZOOM_DAMP_HALF_LIFE_S = 0.6;
-export const CONTEXT_ZOOM_LERP = Math.log(2) / CONTEXT_ZOOM_DAMP_HALF_LIFE_S;
 const SAFE_VIEW_X = 0.52;
 const SAFE_VIEW_Z = 0.46;
 // F4: lead is measured in SECONDS of velocity, not a world-unit cap — a WU cap shrank the lead

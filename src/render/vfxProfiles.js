@@ -1,11 +1,9 @@
 // Elite VFX profile resolver — maps authored part IDs + weapon defs to presentation lanes.
 // Cosmetic only; sim never imports this module.
-import { WEAPONS } from '../data/weapons.js';
 import { SHIPS } from '../data/ships.js';
 import { classifyWeaponFamily, weaponDrawKey, WEAPON_DRAW_VARIANTS } from '../data/vfxProfiles.js';
 import { boltHueFor } from './weapons/boltHue.js';
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 
 const DEFAULT_ENGINE = Object.freeze({
@@ -254,22 +252,6 @@ export function partIdFromSlotUrls(slots, slotName, index = 0) {
   if (!list || !list.length) return null;
   const url = list[Math.min(index, list.length - 1)];
   return partIdFromUrl(url);
-}
-
-export function primaryEnginePartId(meta) {
-  if (!meta) return null;
-  const fromSlot = partIdFromSlotUrls(meta.slots, 'engine', 0);
-  if (fromSlot && ENGINE_PROFILES[fromSlot]) return fromSlot;
-  const defId = meta.defId;
-  if (defId && ENGINE_FILE_BY_DEF_ID[defId]) return ENGINE_FILE_BY_DEF_ID[defId];
-  const shipDef = defId ? SHIP_BY_ID.get(defId) : null;
-  const driveId = meta.driveId || (shipDef && shipDef.driveId) || null;
-  if (driveId && ENGINE_FILE_BY_DRIVE_ID[driveId]) return ENGINE_FILE_BY_DRIVE_ID[driveId];
-  const role = String(shipDef && shipDef.role || '').toLowerCase();
-  if (role.includes('miner') || role.includes('freighter')) return 'engine_industrial';
-  if (role.includes('interceptor') || role.includes('fighter')) return 'engine_vector';
-  if (role.includes('capital') || role.includes('gunship') || role.includes('corvette')) return 'engine_plasma_ring';
-  return 'engine_ion_small';
 }
 
 /**

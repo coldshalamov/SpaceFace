@@ -171,12 +171,6 @@ export function selectPrewarmLodLevel(projectedPx, thresholds = SHIP_LOD_THRESHO
   return selectSpawnLodLevel(px, thresholds);
 }
 
-export function wholeShipFamilyDefIds(familyByDefId = {}) {
-  return Object.keys(familyByDefId).filter((defId) => hasWholeShipLodFamily({
-    lodFamily: familyByDefId[defId],
-  }));
-}
-
 // ---------------------------------------------------------------------------------------------
 // Package-carried ship tiers
 //

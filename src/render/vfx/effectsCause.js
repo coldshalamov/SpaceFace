@@ -685,20 +685,6 @@ export function effectCreate(owner, kind) {
   return slot;
 }
 
-export function effectSustain(slot, dt) {
-  slot.phase = 'sustain';
-  slot.age += Math.max(0, num(dt));
-}
-
-export function effectInterrupt(slot) {
-  slot.phase = 'interrupt';
-}
-
-export function effectDecay(slot, dt) {
-  slot.phase = 'decay';
-  slot.age += Math.max(0, num(dt));
-}
-
 export function effectDispose(owner, slot) {
   slot.phase = 'dispose';
   slot.payload = null;

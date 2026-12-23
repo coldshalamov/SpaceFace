@@ -660,25 +660,6 @@ export function oreIntakeSignatureRecord(payload, state) {
   };
 }
 
-/** Listen once. A repeat of the same collection does not push a second record. */
-export function bindNpcJobOreIntake(bus, records, stateOf) {
-  if (!bus || typeof bus.on !== 'function' || !records) return () => {};
-  const seen = new Set();
-  const onCollected = (payload) => {
-    const state = typeof stateOf === 'function' ? stateOf() : stateOf;
-    const rec = oreIntakeSignatureRecord(payload, state);
-    if (!rec) return;
-    const key = `${rec.carrierId}|${rec.manifestId}|${rec.pickupId}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    records.push(rec);
-  };
-  bus.on('traffic:oreCollected', onCollected);
-  return () => {
-    if (typeof bus.off === 'function') bus.off('traffic:oreCollected', onCollected);
-  };
-}
-
 /**
  * One threatened-miner reaction: the same profile a close player already draws
  * (`go_dark`), not a new marker. Null unless the job is a miner.
@@ -693,24 +674,6 @@ export function threatenedMinerReactionRecord(payload) {
     reactionId: close.id,
     intensity: close.intensity,
     once: true,
-  };
-}
-
-/** One reaction record per miner job. A second `npcjobs:threatened` does not repeat it. */
-export function bindNpcJobThreatReaction(bus, records) {
-  if (!bus || typeof bus.on !== 'function' || !records) return () => {};
-  const seen = new Set();
-  const onThreat = (payload) => {
-    const key = payload && payload.jobId != null ? String(payload.jobId) : '';
-    if (!key || seen.has(key)) return;
-    const rec = threatenedMinerReactionRecord(payload);
-    if (!rec) return;
-    seen.add(key);
-    records.push(rec);
-  };
-  bus.on('npcjobs:threatened', onThreat);
-  return () => {
-    if (typeof bus.off === 'function') bus.off('npcjobs:threatened', onThreat);
   };
 }
 

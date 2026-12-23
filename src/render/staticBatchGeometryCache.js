@@ -164,7 +164,3 @@ export function staticBatchGeometryCacheSize() {
 export function staticBatchGeometryCacheStats() {
   return { ...stats, size: cache.size };
 }
-export function resetStaticBatchGeometryCacheStats() {
-  stats.admissions = 0; stats.hits = 0; stats.misses = 0;
-  stats.concurrentLosers = 0; stats.evictions = 0;
-}

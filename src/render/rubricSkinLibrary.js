@@ -10,7 +10,6 @@ export const RUBRIC_SKIN_ASSETS = Object.freeze({
   atlas: `${ROOT}rubric_skin_atlas.png`,
   wheel: `${ROOT}rubric_stencil_wheel.png`,
 });
-export const RUBRIC_SKIN_ROWS = Object.freeze(['primer', 'witness', 'scarred', 'memorial']);
 
 /** Which row of the atlas the marker wears. History outranks tidiness: a hurt marker keeps its
  * scar even after it has been through the work; a finished one is whitewashed. */
@@ -62,8 +61,6 @@ export function preloadRubricSkinLibrary(renderer, options = {}) {
   });
   return readyPromise;
 }
-
-export function getReadyRubricSkins() { return readySkins; }
 
 /** Called by a freshly built marker: runs `onReady(skins)` now if the sheets are decoded, else
  * starts the (single) load and runs it when they publish. A no-op where there is no DOM. */

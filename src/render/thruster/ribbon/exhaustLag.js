@@ -181,14 +181,4 @@ export function createExhaustLag(opts = {}) {
   };
 }
 
-/** Convenience for probes: the analytic straight-line centerline a cold lag produces. */
-export function straightCenterlineTip(params) {
-  const c = params.count | 0;
-  return {
-    x: (Number(params.x) || 0) + Math.cos(Number(params.heading) || 0) * (Number(params.jetLength) || 0),
-    z: (Number(params.z) || 0) + Math.sin(Number(params.heading) || 0) * (Number(params.jetLength) || 0),
-    stations: c,
-  };
-}
-
 export const __testables = { softClampBend };

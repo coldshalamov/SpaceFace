@@ -30,8 +30,3 @@ export const POST_CHAIN_BY_PRESET = Object.freeze(Object.fromEntries(
 export function planForPreset(presetId) {
   return POST_CHAIN_BY_PRESET[presetId] ?? POST_CHAIN_BY_PRESET.medium;
 }
-
-/** The frozen plan row for a settings.video-shaped object (reads qualityPreset). */
-export function planForVideo(video) {
-  return planForPreset(video && typeof video === 'object' ? video.qualityPreset : undefined);
-}

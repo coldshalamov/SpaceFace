@@ -570,15 +570,6 @@ export function updateTrailStreakMesh(mesh, {
   mesh.material.uniforms.uTrailScroll.value = scroll || 0;
 }
 
-export function hideTrailStreakMesh(mesh) {
-  if (mesh) mesh.visible = false;
-}
-
-export function isProceduralTrailMaterial(mat) {
-  return !!(mat && mat.type === 'ShaderMaterial' && mat.fragmentShader
-    && mat.fragmentShader.includes('trailSampleProcedural'));
-}
-
 /**
  * One ribbon lane's CPU state — bounded equal-spacing history plus the taper strip writer.
  *

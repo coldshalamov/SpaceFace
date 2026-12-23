@@ -47,17 +47,12 @@ const CAM_HEIGHT = 34;
 const CAM_CENTROID_CLAMP = 40;
 const CAM_LERP = 2.2;
 
-const TEAM_BOLT_COLORS = [0xbfd4ff, 0xffc27a, 0x8fc7ff];
-
 const _pos = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
 const _scl = new THREE.Vector3(1, 1, 1);
-const _unit = new THREE.Vector3(1, 1, 1);
-const _eul = new THREE.Euler();
 const _mat = new THREE.Matrix4();
 const _centroid = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();
-const _color = new THREE.Color();
 const ZERO_SCALE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 function markOwned(mesh) {

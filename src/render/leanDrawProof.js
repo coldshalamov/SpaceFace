@@ -137,13 +137,6 @@ export function readLeanPassStats() {
   };
 }
 
-export function resetLeanPassStatsForTests() {
-  stats.proofs = 0; stats.extensions = 0; stats.failures = 0; stats.leanDraws = 0;
-  stats.guardedDraws = 0; stats.stale = 0; stats.passes = 0; stats.passProofs = 0;
-  stats.failuresByReason = Object.create(null);
-  stats.staleByReason = Object.create(null);
-}
-
 if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)
     && typeof globalThis !== 'undefined' && !globalThis.__SF_LEAN_PASSES__) {
   globalThis.__SF_LEAN_PASSES__ = readLeanPassStats;

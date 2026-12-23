@@ -14,21 +14,6 @@ export function isMobileRenderContext(environment = globalThis) {
   }
 }
 
-/** A phone: a coarse pointer on a screen whose short side is phone-sized. Screen size is in CSS
- *  pixels so a HiDPI handset (390x844 at DPR 3) is a phone while a 1024x768 tablet is not. */
-export function isPhoneRenderContext(environment = globalThis) {
-  try {
-    if (typeof environment.matchMedia !== 'function') return false;
-    if (environment.matchMedia('(pointer: coarse)').matches !== true) return false;
-    const width = Number(environment.innerWidth) || 0;
-    const height = Number(environment.innerHeight) || 0;
-    const shortSide = Math.min(width, height);
-    return shortSide > 0 && shortSide <= 600;
-  } catch {
-    return false;
-  }
-}
-
 export function classifyRenderCapabilityProfile(input = {}) {
   const renderer = String(input.renderer || '');
   const vendor = String(input.vendor || '');
@@ -70,30 +55,4 @@ export function shouldAwaitOpeningGpuCook({ gpu, renderer } = {}) {
   } catch {
     return false;
   }
-}
-
-export function detectRenderCapabilityProfile(renderer) {
-  const gl = renderer && typeof renderer.getContext === 'function' ? renderer.getContext() : null;
-  if (!gl) return classifyRenderCapabilityProfile();
-  let rendererName = '';
-  let vendorName = '';
-  try {
-    const debugInfo = gl.getExtension && gl.getExtension('WEBGL_debug_renderer_info');
-    rendererName = debugInfo ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
-    vendorName = debugInfo ? gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
-  } catch {
-    // Privacy-hardened contexts can reject debug parameters; unknown uses the safe scheduler.
-  }
-  return classifyRenderCapabilityProfile({
-    renderer: rendererName,
-    vendor: vendorName,
-    maxTextureSize: safeParameter(gl, gl.MAX_TEXTURE_SIZE),
-    maxSamples: safeParameter(gl, gl.MAX_SAMPLES),
-  });
-}
-
-function safeParameter(gl, parameter) {
-  if (!gl || parameter == null || typeof gl.getParameter !== 'function') return 0;
-  try { return Number(gl.getParameter(parameter)) || 0; }
-  catch { return 0; }
 }

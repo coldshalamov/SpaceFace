@@ -82,11 +82,3 @@ float axialWidthEnvelope(float u) {
   return max(0.12, expand * (0.55 + 0.45 * tailTaper) * mouth);
 }
 `;
-
-/**
- * Sample envelope at fixed test points for parity checks (JS vs GLSL-equivalent).
- */
-export function envelopeSampleTable(p = {}) {
-  const us = [0, 0.05, 0.15, 0.28, 0.4, 0.6, 0.85, 1.0];
-  return us.map((u) => ({ u, w: axialWidthEnvelope(u, p) }));
-}

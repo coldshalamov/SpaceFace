@@ -209,7 +209,6 @@ export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache 
 // (The general camera hold is gone: hero beats bend time through timeBeats.js, and nothing
 // holds the camera alone any more. The death hold below is the one deliberate exception.)
 export const DEATH_CAM_HOLD_S = 1.2;
-export const DEATH_CAM_PUSH_ZOOM = 0.22;
 
 const HERO_KICK_WU = 0.18;
 const HERO_KICK_DURATION_MS = 120;
@@ -396,10 +395,6 @@ function readPlayerEntity(state) {
   const entities = state && state.entities;
   if (!entities || typeof entities.get !== 'function') return null;
   return entities.get(state.playerId) || null;
-}
-
-function clamp01(value) {
-  return Math.max(0, Math.min(1, finiteOr(value, 0)));
 }
 
 export function applyMasslineReleaseCameraCue(cameraController, state, payload = {}) {

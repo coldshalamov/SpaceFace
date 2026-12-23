@@ -61,7 +61,6 @@ import { createStatusMatterPrewarmGroup } from './vfx/statusMatterVfx.js';
 import { createFireHazardPrewarmGroup } from './vfx/hazardFireVfx.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
-const WEAPON_BY_ID = new Map(WEAPONS.map((weapon) => [weapon.id, weapon]));
 const COMPILE_GRID_SPACING = 92;
 export const POINT_LIGHT_BUDGET_STAGING_NAME = 'SF_Precompile_EventLight_Staging';
 const compiledShipKeysByRenderer = new WeakMap();

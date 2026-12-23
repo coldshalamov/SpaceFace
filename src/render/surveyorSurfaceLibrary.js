@@ -158,7 +158,6 @@ export function createSurveyorSurfaceLibrary({
 }
 
 const library = createSurveyorSurfaceLibrary();
-export const getSurveyorFallbackSurface = () => library.getFallback();
 export const preloadSurveyorSurface = (renderer, options) => library.preload(renderer, options);
 export const surveyorSurfaceRendererLifecycle = (renderer, reason) => library.lifecycle(renderer, reason);
 export const attachSurveyorSurface = mesh => library.attach(mesh);

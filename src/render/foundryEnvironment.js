@@ -99,17 +99,6 @@ function canonicalIblHref(path) {
   return new URL(path, globalThis.document?.baseURI ?? globalThis.location?.href ?? import.meta.url).href;
 }
 
-export function reuseVerifiedFoundryIblTexture(THREE, url, manifestUrl) {
-  const record = verifiedCanonicalPixels;
-  const pixels = record?.pixels.deref();
-  if (!pixels || record.owner.deref()?.data !== pixels || record.url !== url || record.manifestUrl !== manifestUrl
-      || !(pixels instanceof Uint16Array)
-      || pixels.byteLength !== record.width * record.height * 4 * Uint16Array.BYTES_PER_ELEMENT) {
-    return null;
-  }
-  return wrapVerifiedIblPixels(THREE, pixels, record.width, record.height, record.sha256);
-}
-
 // Normalize the HDR's mean luminance to the card rig's diffuse band (radiance 4.2/3.0/1.15
 // cards covering a modest fraction of a near-black sky ≈ ~1 mean). The environment therefore
 // lifts surfaces exactly as much as the shipped rig did; only the reflected structure changes.

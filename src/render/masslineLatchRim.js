@@ -15,7 +15,6 @@ import { MASSLINE_LINE_COLOR } from './masslinePresentation.js';
 export const MASSLINE_LATCH_RIM_COLOR = Object.freeze({
   r: MASSLINE_LINE_COLOR.r, g: MASSLINE_LINE_COLOR.g, b: MASSLINE_LINE_COLOR.b,
 });
-export const MASSLINE_LATCH_RIM_RADIUS_PAD = 1.16;   // rim sits just off the hull edge
 export const MASSLINE_LATCH_RIM_BAND_FRAC = 0.16;    // band thickness as a fraction of radius
 const RIM_SEGMENTS = 48;
 const RIM_FADE_PER_S = 7;

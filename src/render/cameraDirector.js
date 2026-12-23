@@ -109,7 +109,6 @@ export const CAMERA_DIRECTOR_GOVERNOR_LOCK_S = 4.0;
 // behind them except boss entrance (and the sticky death/rest beats, which are not fight
 // looks: the player is dead or the cards are open).
 export const CAMERA_LOOK_WAIT_S = 1.5;
-export const CAMERA_LOOK_MAX_RECORDS = 4;
 const LOOK_FOLLOW_SETTLE_S = CAMERA_FRAMING_CONFIG.springs.followSettleS;
 const LOOK_BOSS_BREAK = CAMERA_FRAMING_CONFIG.bossFraming;
 export const CAMERA_LOOK_KINDS = Object.freeze({

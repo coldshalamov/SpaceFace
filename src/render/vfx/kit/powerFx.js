@@ -58,7 +58,6 @@ const BRANCH_HEX = Object.freeze({ gunner: 0xf2b950, bruiser: 0xff6f4a, rigger: 
 // Arena machinery registers its fields with `planted: true`; a power's deploy receipt does not.
 // Reach cards (Wide Bore) grow a power well past any fixed size, so size never decides this.
 export const POWER_FIELD_MAX_RADIUS = 220; // legacy export: the boundary-line weight for unknown fields
-export const SPARK_BUDGET_PER_CAST = 420;
 
 // Shove's pressure front follows the same linear 0.35 s sweep as its simulation punch.
 export const SHOVE_FRONT_S = 0.35;

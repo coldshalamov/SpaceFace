@@ -193,26 +193,6 @@ export function makeGreebleTexture(opts = {}) {
 }
 
 /**
- * Color gradient ramp. type 'linear' (vertical) or 'radial' (center→edge).
- * opts: { size, type, stops:[[t,'#hex'],...], srgb }
- */
-export function makeGradientTexture(opts = {}) {
-  const { size = 256, type = 'linear', stops = [[0, '#ffffff'], [1, '#000000']], srgb = true } = opts;
-  const canvas = makeCanvas(size);
-  const ctx = canvas.getContext('2d');
-  let grad;
-  if (type === 'radial') {
-    grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  } else {
-    grad = ctx.createLinearGradient(0, 0, 0, size);
-  }
-  for (const [t, col] of stops) grad.addColorStop(Math.max(0, Math.min(1, t)), col);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-  return finalize(canvas, { srgb });
-}
-
-/**
  * Paneled metal hull albedo: base hull color, paneling with seams, weld lines, rivets, a few
  * accent-painted panels and a faint procedural wear/dirt pass. Reads great under MeshStandard.
  * opts: { size, seed, hull, accent, panelCount, wear }

@@ -14,7 +14,6 @@
 
 import * as THREE from 'three';
 import { currentResidencyContextGeneration, protectSharedGpuResource } from './residencyManager.js';
-import { NOCTURNE_GPU_POINTS } from './nocturne/bridge.js';
 import { cloneMaterialPreservingUserData } from './userDataClone.js';
 import { openingProgramSubjectKey } from './openingSubmissionPlan.js';
 
@@ -664,29 +663,9 @@ export function canonicalProgramsLinked(root) {
 // a finite list computed here, headless, from the same functions the runtime uses; the loader
 // compiles exactly this list behind the veil, and a test fails the day a new axis appears.
 
-export const PROGRAM_KEY_INPUTS = Object.freeze({
-  lights: Object.freeze({ directional: 2, hemisphere: 1, point: NOCTURNE_GPU_POINTS, spot: 2 }),
-  tone: 'neutral', // renderer.toneMapping, written once at renderer init
-  fog: 'exp2', // scene.fog is one FogExp2; only colour and density change
-  shadowMapEnabled: true,
-});
 /** The producer-side material subject key used by the opening census. */
 export function programKeyFor(material) {
   return openingProgramSubjectKey(material);
-}
-
-let depthSpecimenMaterial = null;
-
-/** The depth-pass program a caster links when shadows are on (its own program, no light terms). */
-export function depthProgramKeyFor(object) {
-  // The signature only reads the material, so one shared depth material serves every
-  // call (and hits the factored material component) instead of allocating per call.
-  if (!depthSpecimenMaterial) {
-    depthSpecimenMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  }
-  const signature = canonicalProgramSpecimenSignature(depthSpecimenMaterial, object);
-  if (signature === null) throw new Error('depthProgramKeyFor: this object has an axis the program signature cannot express');
-  return `depth|${signature}`;
 }
 
 /**

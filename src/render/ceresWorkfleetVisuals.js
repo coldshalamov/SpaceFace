@@ -19,7 +19,6 @@ export function ceresWorkfleetPlaceTransform(data) {
 }
 export const CERES_BREAKER_ASSET=C.assets.breaker.assetId;
 export const CERES_BREAKER_FILE=C.assets.breaker.file;
-export const CERES_WORKFLEET_SOURCE_SCALE=C.sourceScale;
 
 // Ship assembly is radius-normalized; places instead consume sourceScale directly.
 export const CERES_BREAKER_NORMALIZED_SCALE=C.sourceScale/C.assets.breaker.radius;

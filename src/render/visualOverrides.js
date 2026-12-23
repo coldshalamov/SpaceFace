@@ -1335,11 +1335,6 @@ function isLod0Primitive(primitive) {
   return true;
 }
 
-function instantiatePackagedPrimitives(record, parent) {
-  const it = instantiatePackagedPrimitivesSteps(record, parent);
-  for (;;) { const step = it.next(); if (step.done) return step.value; }
-}
-
 // Stepped twin of the mint above — a hulk-scale record's primitive rows pace at
 // strides inside the commit's driveLeg spine instead of minting atomically. The
 // stamp leg runs first so a suspended walk keeps the boundary provenance visible.

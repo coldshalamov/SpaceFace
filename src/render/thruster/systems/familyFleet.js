@@ -28,11 +28,7 @@
 
 import { ContinuousPlumeSystem } from './continuousPlume.js';
 import { RcsImpulseSystem } from './rcsImpulse.js';
-import {
-  listThrusterRecipePacks,
-  resolveThrusterRecipes,
-  LIVE_ENGINE_PROFILE_IDS,
-} from '../recipes/registry.js';
+import { listThrusterRecipePacks, resolveThrusterRecipes } from '../recipes/registry.js';
 
 /**
  * Ship slots allocated up front. Sized so the ordinary encounter (player plus a
@@ -49,10 +45,6 @@ export const FLEET_INITIAL_SHIPS = 10;
 export const FLEET_MAX_SHIPS = 64;
 /** Max trail sockets written per ship into a family batch. */
 export const FLEET_SOCKETS_PER_SHIP = 2;
-/** Instance capacity per family plume layer at construction. */
-export const FLEET_INITIAL_SOCKETS_PER_FAMILY = FLEET_INITIAL_SHIPS * FLEET_SOCKETS_PER_SHIP;
-/** Instance capacity per family plume layer at the ceiling. */
-export const FLEET_MAX_SOCKETS_PER_FAMILY = FLEET_MAX_SHIPS * FLEET_SOCKETS_PER_SHIP;
 
 /**
  * @param {typeof import('three')} THREE
@@ -719,10 +711,6 @@ export class FamilyProductionFleet {
     }
     this._disposed = true;
   }
-}
-
-export function familyFleetProfileIds() {
-  return LIVE_ENGINE_PROFILE_IDS;
 }
 
 export { resolveThrusterRecipes };

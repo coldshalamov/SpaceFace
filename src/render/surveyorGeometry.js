@@ -87,10 +87,6 @@ function cylY(w,r0,r1,y0,y1,sides,cx=0,cz=0,color=0x94aa9d,capBot=color,capTop=c
   const ring=(r,y)=>Array.from({length:sides},(_,i)=>{const a=i*2*Math.PI/sides+phase;return xform([cx+Math.cos(a)*r,y,cz+Math.sin(a)*r]);});
   loft(w,[ring(r0,y0),ring(r1,y1)],xform([cx,(y0+y1)/2,cz]),color,capBot,capTop);
 }
-function cylZ(w,r0,r1,z0,z1,sides,cx=0,cy=0,color=0x94aa9d,cap0=color,cap1=color,phase=Math.PI/8) {
-  const ring=(r,z)=>Array.from({length:sides},(_,i)=>{const a=i*2*Math.PI/sides+phase;return [cx+Math.cos(a)*r,cy+Math.sin(a)*r,z];});
-  loft(w,[ring(r0,z0),ring(r1,z1)],[cx,cy,(z0+z1)/2],color,cap0,cap1);
-}
 function cylX(w,r0,r1,x0,x1,sides,cy=0,cz=0,color=0x94aa9d,cap0=color,cap1=color,phase=Math.PI/8,xform=p=>p) {
   const ring=(r,x)=>Array.from({length:sides},(_,i)=>{const a=i*2*Math.PI/sides+phase;return xform([x,cy+Math.sin(a)*r,cz+Math.cos(a)*r]);});
   loft(w,[ring(r0,x0),ring(r1,x1)],xform([(x0+x1)/2,cy,cz]),color,cap0,cap1);
@@ -589,4 +585,3 @@ function createSurveyorTipGeometry(THREE) {
   w.face(coreTipB,[0,0,1]);
   return w.finish();
 }
-

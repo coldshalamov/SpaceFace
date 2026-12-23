@@ -34,14 +34,11 @@ export const APRON_FLOOD_RIG_SPREAD_DEG = 25;
 
 /** Warm sodium rig; slightly warmer pool wash. */
 export const APRON_FLOOD_RIG_HEX = 0xffd9a0;
-export const APRON_FLOOD_POOL_HEX = 0xffb66b;
 
 /** Geometry fractions, reconstructed from the proxy row (captureOuterRadius = 1.20 x scale,
  *  the same authored-manifest rule dockApproachBeacons uses). */
 export const APRON_FLOOD_RIG_HEIGHT_FRAC = 0.16;
 export const APRON_FLOOD_RIG_HALF_W_FRAC = 0.028;
-export const APRON_FLOOD_RIG_FLANK_FRAC = 0.9;    // flank offset as share of the capture half-width
-export const APRON_FLOOD_DECK_Y = 0.32;
 
 export function apronFloodPhase(stationId) {
   let hash = 2166136261;

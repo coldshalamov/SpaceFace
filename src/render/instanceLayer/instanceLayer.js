@@ -1963,10 +1963,6 @@ export function disposeAsteroidInstancePool(pool) {
   return true;
 }
 
-export function getAsteroidInstancePoolDiagnostics(pool) {
-  return pool ? pool.stats : null;
-}
-
 // A dynamic-buffer owner retires itself (and never un-retires) when it sees an upload it did not
 // ask for, a version it did not write, or a throw inside a publish. The pool used to answer that
 // by setting the variant's count to zero and hiding it — for the rest of the session. Every leaf

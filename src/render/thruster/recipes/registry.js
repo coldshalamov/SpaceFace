@@ -21,7 +21,6 @@ import {
   FIELD_SPRINT_RCS_RECIPE,
   continuumForRecipe,
 } from './familyRecipes.js';
-import { KESTREL_MAIN_PLUME_RECIPE, KESTREL_RCS_RECIPE } from './kestrelRecipes.js';
 
 /** Live engine profile ids from vfxProfiles.ENGINE_PROFILES. */
 export const LIVE_ENGINE_PROFILE_IDS = Object.freeze([
@@ -130,15 +129,6 @@ export function collectThrusterTextureIds(packs = listThrusterRecipePacks()) {
   }
   return ids;
 }
-
-/**
- * Kestrel accepted substrate aliases — preserved for existing tests/checks.
- */
-export const KESTREL_THRUSTER_ALIASES = Object.freeze({
-  main: KESTREL_MAIN_PLUME_RECIPE,
-  rcs: KESTREL_RCS_RECIPE,
-  profileId: 'engine_ion_small',
-});
 
 /**
  * Structural signature used for family-distinction tests (no Three.js).

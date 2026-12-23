@@ -5,8 +5,6 @@ import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { SOLSTICE as C } from '../../data/solstice.js';
 
 const TAU = Math.PI * 2;
-const sat = x => Math.max(0, Math.min(1, x));
-const smooth = x => { x = sat(x); return x * x * (3 - 2 * x); };
 
 function palette() {
   const m = {

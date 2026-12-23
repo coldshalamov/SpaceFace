@@ -169,10 +169,6 @@ export function deadlineDecodeActive() {
   return deadlineDecodeDepth > 0 || visibleDecodeDepth > 0;
 }
 
-export function visibleDecodeActive() {
-  return visibleDecodeDepth > 0;
-}
-
 /** The class any worker-decode post made right now should carry. */
 export function activeDecodeClass() {
   if (recoveryDecodeDepth > 0) return 'recovery';

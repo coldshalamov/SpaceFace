@@ -280,36 +280,6 @@ export function maxBoostTrailLengthWU(entity) {
 }
 
 /**
- * Extract authored GLB thruster empty overrides from a presented hull root (optional, cached on root).
- * Returns null if no authored root is present; otherwise a map of role -> { lx, ly, lz, ex, ey, ez }.
- */
-export function extractAuthoredThrusterEmpties(viewRoot) {
-  if (!viewRoot || typeof viewRoot.getObjectByName !== 'function') return null;
-  const ud = viewRoot.userData || null;
-  const assetState = ud && ud.authoredAssetState;
-  const childCount = viewRoot.children ? viewRoot.children.length : 0;
-  const cached = ud && ud.__cx086ThrusterEmpties;
-  if (cached && cached.assetState === assetState && cached.childCount === childCount) {
-    return cached.sockets;
-  }
-  const sockets = {
-    main: viewRoot.getObjectByName('SOCKET_Engine_Main') || viewRoot.getObjectByName('SOCKET_Trail_Main') || null,
-    mainPort: viewRoot.getObjectByName('SOCKET_Engine_Port') || viewRoot.getObjectByName('SOCKET_Trail_Port') || null,
-    mainStarboard: viewRoot.getObjectByName('SOCKET_Engine_Starboard') || viewRoot.getObjectByName('SOCKET_Trail_Starboard') || null,
-    retroPort: viewRoot.getObjectByName('SOCKET_Retro_Port') || viewRoot.getObjectByName('SOCKET_Retro_Left') || null,
-    retroStarboard: viewRoot.getObjectByName('SOCKET_Retro_Starboard') || viewRoot.getObjectByName('SOCKET_Retro_Right') || null,
-    rcsBowPort: viewRoot.getObjectByName('SOCKET_RCS_Bow_Port') || null,
-    rcsBowStarboard: viewRoot.getObjectByName('SOCKET_RCS_Bow_Starboard') || null,
-    rcsSternPort: viewRoot.getObjectByName('SOCKET_RCS_Stern_Port') || null,
-    rcsSternStarboard: viewRoot.getObjectByName('SOCKET_RCS_Stern_Starboard') || null,
-    rcsPort: viewRoot.getObjectByName('SOCKET_RCS_Port') || null,
-    rcsStarboard: viewRoot.getObjectByName('SOCKET_RCS_Starboard') || null,
-  };
-  if (ud) ud.__cx086ThrusterEmpties = { assetState, childCount, sockets };
-  return sockets;
-}
-
-/**
  * Inspect presentation-readable external pull sources acting on `entity` (read-only; never mutates sim).
  * Detects:
  *   1. Gravity / pull / singularity wells (`state.fields.active`)

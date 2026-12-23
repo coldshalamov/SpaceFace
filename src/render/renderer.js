@@ -372,8 +372,8 @@ import { NEMESIS_KITS } from '../data/nemesisRival.js';
 import { BREAKAWAY_THIRD_SHIFT_VARIANT_ID } from '../data/heistFacilities.js';
 import { BREAKAWAY_PRESSURE } from '../data/heistMission.js';
 import {
-  ASTEROID_FIELD_CELL, fieldRockPresentationLife, PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock,
-  queryAsteroidField, queryAsteroidFieldNearestSteps, queryAsteroidFieldSteps,
+  ASTEROID_FIELD_CELL, fieldRockPresentationLife, promoteAsteroidFieldRock, queryAsteroidField,
+  queryAsteroidFieldNearestSteps, queryAsteroidFieldSteps,
 } from '../world/asteroidField.js';
 import { laneCommandSink } from '../core/simLaneCommands.js';
 import { entityIndexVersion, indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
@@ -820,7 +820,6 @@ import {
   PURSUIT_RESOLVE_S,
   sectorSecurityOf,
 } from '../data/encounters/planning.js';
-import { ENCOUNTER_PRESENTATION_METADATA } from '../data/encounters/presentation.generated.js';
 import {
   DEPOT_PATROL_ANCHOR_FRAC,
   DEPOT_PATROL_ID_PREFIX,
@@ -859,10 +858,6 @@ import {
   SHADOW_DEPTH_PASS_NODE_CAP,
   driveShadowPolicySteps,
 } from './rendererShared.js';
-
-const PRESENTATION_SELF_REGISTERED_ENCOUNTER_IDS = new Set(
-  ENCOUNTER_PRESENTATION_METADATA.selfRegisteredEncounterIds,
-);
 
 // M2 floating-origin scratch for mesh pose projection (no per-entity allocation).
 const _meshLocalXZ = { x: 0, z: 0 };
@@ -1478,39 +1473,6 @@ function canKeepRepresentativeActorMesh(owner, actor, mesh) {
   const data = mesh.userData;
   return (!data?.fieldRockOrigin && data?.presentationOccupantGeneration === actor.occupantGeneration
     && presentationMeshMatchesEntity(actor, mesh, owner.state)) || owner._canKeepPromotedFieldMesh(actor, mesh);
-}
-
-function foundryGeologyReserveOptions(owner) {
-  const { state, _meshes: meshes } = owner;
-  const pos = presentedPlayer(state)?.pos;
-  const fieldCandidates = pos ? queryAsteroidField(state, pos, firstFlightRockCookRadiusWu(state)).filter((row) => {
-    const sourceLife = fieldRockPresentationLife(row);
-    return sourceLife <= 0 || representativeActorForId(state, row.id)?.fieldRockSourceLife !== sourceLife;
-  }) : [];
-  if (pos && fieldCandidates.length > 1) {
-    const distanceSq = ({ pos: rock }) => (rock.x - pos.x) ** 2 + (rock.z - pos.z) ** 2;
-    fieldCandidates.sort((a, b) => distanceSq(a) - distanceSq(b) || a.id - b.id);
-  }
-  // A live rock without a usable root can claim stock before the next fracture.
-  // Kept mounts already have a visual owner, including pending upgrades.
-  const residentCandidates = [];
-  const addOwedRock = (entity) => {
-    if (entity?.type !== 'asteroid' || entity.alive === false) return;
-    const mesh = meshes?.get(entity.id);
-    if (mesh && (representativeActorForId(state, entity.id) !== entity
-        || canKeepRepresentativeActorMesh(owner, entity, mesh))) return;
-    residentCandidates.push(entity);
-  };
-  for (const entity of state.entityList || []) {
-    if (entity?.type === 'asteroid') addOwedRock(resolveWorldPresentationEntity(state, entity.id));
-  }
-  const view = state.render?.combatActors;
-  if (view?.active === true) {
-    for (const actor of view.entities.values()) {
-      if (actor.type === 'asteroid' && view.owns(actor.id, actor.occupantGeneration)) addOwedRock(actor);
-    }
-  }
-  return { fieldCandidates, fieldBudget: PROJECTILE_FIELD_PROMOTION_LIMIT, residentCandidates };
 }
 
 // PL-61 can hide up to two small Wasps inside the freight string. They use the
@@ -5975,20 +5937,6 @@ function warmKillHulkRoster(owner, enemyIds, sectorId = null) {
     warmKillHulkDecode(owner, stub, targetSector);
   }
 }
-
-const GATE_WING_WARM_DIST = 3000;
-const GATE_WING_WARM_DIST_SQ = GATE_WING_WARM_DIST * GATE_WING_WARM_DIST;
-// The live scene buckets days at the director's DAY_SECONDS (600 — the core 10-sim-minute
-// day); the warm MUST replay planGateScene under the same bucket or it predicts a different
-// rng input and its dedupe key re-arms on a foreign cadence.
-const GATE_SCENE_DAY_SECONDS = 600;
-
-const ECOLOGY_WASP_WARM_ENTITY = Object.freeze({
-  id: 'wreck-ecology:wasp',
-  type: 'ship',
-  factionId: 'faction_reach',
-  data: Object.freeze({ defId: 'ship_wasp', role: 'scavenger' }),
-});
 
 /**
  * Files may leave residency at sector turnover, and entity ids can be recycled.
