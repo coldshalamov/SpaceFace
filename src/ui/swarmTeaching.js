@@ -850,7 +850,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
    */
   const offer = (raw) => {
     // The tool this card explains is taught on a later run: the Rope's three lines come first.
-    if (ropeHoldsTheRound() && clean(raw?.mechanic).startsWith('power:')) return 'held';
+    // So does the hazard card: "Rope the Arc Coil" is a second, contrary order beside "rope the crate".
+    if (ropeHoldsTheRound() && /^(power:|hazardTow$)/.test(clean(raw?.mechanic))) return 'held';
     const verb = isSwarmRun(state) && swarmTeachingVerb(clean(raw?.mechanic));
     if (verb && loadCrucibleMeta().verbsDone[verb] >= 3) return 'spent';
     const verdict = offerTeachingCard(raw);

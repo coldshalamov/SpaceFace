@@ -372,6 +372,7 @@ test('until a ship has stuck the Rope holds rounds 2 and 3, and no other tool sp
     frames(48);
     assert.equal(words(h.pin()), 'F — rope it.', 'round 1 was cleared with guns: round 2 still teaches the Rope');
     assert.equal(h.lane.offer({ id: 'swarm:power:shove', mechanic: 'power:shove', kicker: 'Shove', line: 'Blasts.' }), 'held');
+    assert.equal(h.lane.offer({ id: 'swarm:teach:hazard_arc_coil', mechanic: 'hazardTow', kicker: 'Hazard', line: 'Rope the Arc Coil.' }), 'held');
     h.wave(3);
     frames(48);
     assert.equal(words(h.pin()), 'F — rope it.');
