@@ -176,6 +176,7 @@ import { trafficRecoveryOps } from './trafficRecoveryOps.js';
 import { trafficCausalChainOps } from './trafficCausalChainOps.js';
 import { trafficNearMissOps, laneHornEligible, nearestTrafficShell } from './trafficNearMiss.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
+import { towRadioLineFor } from '../data/towRadio.js';
 import { roadRageOps } from './roadRage.js';
 import { tailgaterOps } from './tailgater.js';
 import { rubberneckersOps } from './rubberneckers.js';
@@ -4375,8 +4376,16 @@ export const traffic = {
       // resolver below adds the collision guard: a different ship never
       // answers to a name voiced inside this town's last-12-hails window.
       let pickedCallsign = null;
+      // PLAY-TOW-RADIO: while the Rope holds a body, traffic remarks on the haul in its faction's
+      // voice (a town's bank and callsign wait). Not during the opening, which has one instruction.
+      const rope = state.player && state.player.tether;
+      if (rope && rope.active === true && rope.targetId != null && rope.targetId !== e.id
+        && !openingQuiet(state)) {
+        pickedText = towRadioLineFor(factionId, hash32(seed, 'tow-radio', factionId || '', seq),
+          radioLedgerRecentTexts(state.barkDirectorRuntime && state.barkDirectorRuntime.voiceLedger, now));
+      }
       const townKind = townRadioKindForRole(role);
-      if (townKind) {
+      if (townKind && !pickedText) {
         const townCtx = resolveTownRadioTownNearEntities({
           state,
           pos: e.pos,
