@@ -304,6 +304,9 @@ test('one shared profile: a Swarm build reaches the Adventure rig screen priced,
   assert.ok(cleared(), 'round 1 calls itself cleared');
   for (let i = 0; i < 600 && state.run.phase !== 'draft'; i++) step();
   assert.equal(state.run.phase, 'draft', 'the cleared round returns to the pause');
+  // Round 1's breath deals one card; this build wants the two hands a later breath deals.
+  state.run.wave = 2;
+  runSession._handLimit = state.run.pilot.banked;
   for (let take = 0; take < 2; take++) {
     const index = state.run.pilot.offer.cards.indexOf(SWARM_RANK_SHOT_ID);
     assert.ok(index >= 0, 'the live hand deals +1 Shot');

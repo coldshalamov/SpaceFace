@@ -153,6 +153,7 @@ function beginAtRound(h, target) {
   assert.equal(h.state.run.phase, 'draft', `draft expected before round ${target}`);
   h.state.run.wave = target - 1;
   h.bus.emit('run:draftPickRequested', { offerId: null });
+  h.bus.emit('run:breathEndRequested', {});
   // A pick on a refit gate (the decade marks) benches first — the draft->refit hop lands
   // inside the update ticks, then the armory's close walks it on to the intro.
   step(h, 4);

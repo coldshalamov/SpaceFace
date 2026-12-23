@@ -484,7 +484,12 @@ test('a swarm refit wave gives BOTH the card and the bench, in that order', () =
   // Resolve whatever surface opens so the run keeps moving.
   h.bus.on('run:transitioned', (p) => {
     if (!p) return;
-    if (p.phase === 'draft') h.bus.emit('run:draftResolved', {});
+    if (p.phase === 'draft') {
+      h.bus.emit('run:draftResolved', {});
+      // Put any waiting hand down, then accept the next round.
+      h.bus.emit('run:breathEndRequested', { later: true });
+      h.bus.emit('run:breathEndRequested', {});
+    }
     if (p.phase === 'refit') h.bus.emit('run:refitClosed', {});
   });
   for (let i = 0; i < 60000 && h.state.run.wave < 11; i++) {
