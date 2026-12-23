@@ -3230,10 +3230,16 @@ function buildAsteroid(e, ownedRockSurface) {
   return g;
 }
 
+/** The one steel every loose Foundry load wears, off the hall's worn sheet. */
+const foundryFreightMaterial = () => getMaterial('foundrytoy:freight-steel', () => stampSharedMaterialRole(wearSteelSheet(
+  new THREE.MeshStandardMaterial({
+    color: 0xe0dcd4, roughness: 1, metalness: 0, envMapIntensity: 0, // a closed hall has no sky to shine on its sides
+  })), SHARED_MATERIAL_ROLE.STATION));
+
 /**
  * The Foundry crane's steel billet (src/data/foundryArenaPlan.js FOUNDRY_BILLET): a square-section
  * ingot exactly on its floor collider's box (sg02's rock box, half extents 0.78 x 0.8 x 0.86 of the
- * radius), cold machined steel on the faces and a white-hot rim along the four top edges. The
+ * radius), worn bolted steel with a clamp boss on top and the last heat broken along its top edges. The
  * Foundry set hangs the same build (same shared geometry and materials) on the crane's trolley when a
  * round clear takes the live load off the clamp, so the trolley carries it home without a blink.
  */
@@ -3241,22 +3247,21 @@ export function buildFoundryBillet(e) {
   const R = Math.max(6, Number(e.radius) || 40);
   const g = new THREE.Group();
   const hx = 0.78 * R, hy = 0.8 * R, hz = 0.86 * R;
-  const body = new THREE.Mesh(getGeometry('foundry:kiln', () => machinedBoxGeometry()),
-    getMaterial('foundrytoy:billet-steel', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: 0x6d7178, roughness: 0.52, metalness: 0.72,
-    }), SHARED_MATERIAL_ROLE.STATION)));
-  body.scale.set(2 * hx, 2 * hy, 2 * hz);
+  const body = new THREE.Mesh(getGeometry('foundry:billet:' + R,
+    () => layBoxOnSheet(new THREE.BoxGeometry(2 * hx, 2 * hy, 2 * hz), STEEL.hub, STEEL.tooth)), foundryFreightMaterial());
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
-  const t = Math.max(1, 0.07 * R);
-  // The four strips always move together, including on the returning trolley.
+  // Each edge cools from its corners in: [from, to, width] along the edge, -1 to 1, width in shares of the radius.
   const rim = getGeometry('foundry:billet-rim:' + R, () => mergeCompatibleGeometries([
-    new THREE.BoxGeometry(2 * hx + t, t, 2 * t).translate(0, hy, hz),
-    new THREE.BoxGeometry(2 * hx + t, t, 2 * t).translate(0, hy, -hz),
-    new THREE.BoxGeometry(2 * t, t, 2 * hz + t).translate(hx, hy, 0),
-    new THREE.BoxGeometry(2 * t, t, 2 * hz + t).translate(-hx, hy, 0),
-  ]));
+    [-1.02, -0.52, 0.055], [-0.44, 0.1, 0.03], [0.3, 0.48, 0.022], [0.62, 1.02, 0.045],
+  ].flatMap(([from, to, width]) => [-1, 1].flatMap(side => {
+    const w = width * R, mid = side * (from + to) / 2, long = to - from;
+    return [
+      new THREE.BoxGeometry(long * hx, w, w).translate(mid * hx, hy, side * hz),
+      new THREE.BoxGeometry(w, w, long * hz).translate(-side * hx, hy, mid * hz),
+    ];
+  }))));
   g.add(new THREE.Mesh(rim, foundryEmberMaterial()));
   g.userData.kind = 'prop';
   g.userData.roomToy = 'billet';
@@ -3275,9 +3280,7 @@ export function buildFoundrySpillCrate(e) {
       layBoxOnSheet(new THREE.BoxGeometry(1.6 * R, 1.2 * R, 1.6 * R), STEEL.tooth),
       casting(1, 1), casting(1, -1), casting(-1, 1), casting(-1, -1),
     ]);
-  }), getMaterial('foundrytoy:spill-crate', () => stampSharedMaterialRole(wearSteelSheet(new THREE.MeshStandardMaterial({
-    color: 0xe0dcd4, roughness: 1, metalness: 0, envMapIntensity: 0, // a closed hall has no sky to shine on its sides
-  })), SHARED_MATERIAL_ROLE.STATION)));
+  }), foundryFreightMaterial());
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
