@@ -76,7 +76,7 @@ test('real expiry offers the same first step without claiming paid work or losin
  const f=fixture();try{
  addCargo(f.s,IRON,1);f.mission.deadline_s=f.s.simTime-1;f.owner.update(1/60,f.s);dock(f);f.owner.ensureBoard(STATION);
  assert.equal(f.mission.status,'expired');assert.equal(f.s.missions.starterJobStep?.starter_hitch||0,0);
- const r=reply(f);assert.match(r.text,/ticket is expired\. No ticket pay/);assert.match(r.text,/1 units? of free iron/);
+ const r=reply(f);assert.match(r.text,/Iron run · expired\. No pay/);assert.match(r.text,/1 units? of free iron/);
  assert.equal(r.missionOffer?.params.starterStep,1);assert.ok(r.firstShiftMarket);
  const before=JSON.stringify([f.s.player,f.s.missions]);reply(f);assert.equal(JSON.stringify([f.s.player,f.s.missions]),before);
  }finally{f.close();}
