@@ -294,7 +294,7 @@ export function createBarScreen(ctx) {
     for (const row of leadsEl.querySelectorAll('.sx-lead, .sx-intel')) paintRow(row, false);
     pinKeyrack(leadsEl.querySelector('.sx-bar__foot'));
     pinKeyrack(leadsEl.querySelector('.sx-lead__rows'));
-    for (const btn of leadsEl.querySelectorAll('[data-survey], [data-inspect], [data-log]')) {
+    for (const btn of leadsEl.querySelectorAll('[data-survey], [data-inspect], [data-expedition-sector], [data-log]')) {
       paintKey(btn, btn.hasAttribute('data-log') ? 'legend' : 'small');
     }
     syncKeys(leadsEl);
@@ -428,16 +428,17 @@ export function createBarScreen(ctx) {
     `</section>`;
   }
 
-  function expeditionRumorStripHtml(state) {
-    // W4-7: the five physical expeditions are signposted in bar talk one jump out — every
-    // rumor carries a Chart button that opens the galaxy map on the expedition's sector.
+  // One physical expedition a jump out stands under the jobs, a different one every ten minutes; its key opens the
+  // chart on its sector. The barkeep tells the rest.
+  function expeditionLeadHtml(state) {
     const info = stationInfo(state, sid());
     const rows = expeditionBarRumorRowsForSector(info && info.sectorId, info && info.neighbors, sid());
-    if (!rows.length) return '';
-    const lines = rows.map((row) =>
-      `<li class="k-sentence">${escapeHtml(row.barRumor)} <button type="button" ${stationControlAttrs('expedition-chart')} class="k-word k-word--fine sx-bar-offer__chart" data-expedition-sector="${escapeHtml(row.sectorId)}" aria-label="Chart ${escapeHtml(row.title)}">${stationControlLabel('expedition-chart')}</button></li>`
-    ).join('');
-    return `<section class="sx-bar-offer" aria-label="Expedition talk"><p class="k-sentence sx-bar-offer__state">Talk in the bar:</p><ul>${lines}</ul></section>`;
+    const row = rows[Math.floor((Number(state.simTime) || 0) / 600) % rows.length];
+    return !row ? '' :
+      `<li class="k-row k-row--static sx-lead">` +
+        `<span class="sx-lead__body"><span class="k-row__name sx-lead__t">${escapeHtml(row.title)}</span></span>` +
+        `<button type="button" ${stationControlAttrs('expedition-chart')} class="k-word k-word--fine sx-lead__go" data-expedition-sector="${escapeHtml(row.sectorId)}" aria-label="Chart ${escapeHtml(row.title)}">${stationControlLabel('expedition-chart')}</button>` +
+      `</li>`;
   }
 
   function tethysRumorGuidanceHtml(state) {
@@ -492,26 +493,6 @@ export function createBarScreen(ctx) {
   }
 
   // ---------- rail: who is here tonight ----------
-  function leadsKeysHint() {
-    const rows = leadsEl.querySelector('.sx-lead__rows');
-    if (!rows || leadsEl.querySelector('.sx-bar__leadkeys')) return;
-    const first = rows.querySelector('.sx-lead');
-    if (first) first.classList.add('is-current');
-    const hint = document.createElement('p');
-    hint.className = 'k-caps sx-bar__keys sx-bar__leadkeys';
-    hint.setAttribute('aria-hidden', 'true');
-    hint.textContent = 'Tab lead \u00b7 Enter inspects';
-    rows.insertAdjacentElement('afterend', hint);
-  }
-  function railKeysHint() {
-    const rows = railEl.querySelector('.sx-bar__rows');
-    if (!rows || railEl.querySelector('.sx-bar__keys')) return;
-    const hint = document.createElement('p');
-    hint.className = 'k-caps sx-bar__keys';
-    hint.setAttribute('aria-hidden', 'true');
-    hint.textContent = '\u2191\u2193 Contact';
-    rows.insertAdjacentElement('afterend', hint);
-  }
   function renderRail(state) {
     const list = contacts(state);
     if (!list.length) {
@@ -538,16 +519,16 @@ export function createBarScreen(ctx) {
       `<ul class="k-words sx-bar__rows">` +
       list.map((c) => {
         const on = c.id === selectedId;
+        const met = stationRegularRecognition(state, c);
         return (
           `<li><button type="button" ${stationControlAttrs('contact')} class="k-word k-word--emph sx-bar-row${on ? ' is-active' : ''}" data-contact="${escapeHtml(c.id)}" role="tab" aria-selected="${on}"${on ? ' aria-current="true"' : ''} tabindex="${on ? 0 : -1}">` +
             `${c.memoryGlyph ? `<span aria-label="Contact record">${escapeHtml(c.memoryGlyph)}</span> ` : ''}${escapeHtml(c.name || 'Contact')}` +
-            `<span class="k-word-sub sx-bar-row__role">${escapeHtml(roleLabel(c))} · ${escapeHtml(stationRegularRecognition(state, c).label)}</span>` +
+            `<span class="k-word-sub sx-bar-row__role">${escapeHtml(met.band === 'new' ? roleLabel(c) : `${roleLabel(c)} · ${met.label}`)}</span>` +
           `</button></li>`
         );
       }).join('') +
       `</ul>`;
     dressRail();
-    railKeysHint();
   }
 
   // ---------- stage: the conversation ----------
@@ -597,7 +578,7 @@ export function createBarScreen(ctx) {
           (choices.length
             ? choices.map((ch) => `<li><button type="button" ${stationControlAttrs('choice')} class="k-word k-word--emph sx-choice" data-choice="${escapeHtml(ch.id)}"${ch.disabled ? ` disabled title="${escapeHtml(ch.reason || '')}"` : ''}>${escapeHtml(ch.label)}</button></li>`).join('')
             : `<li class="k-sentence sx-muted">They have nothing to say.</li>`) +
-        `</ul>` + campaignHandoffHtml(state) + firstShiftMarketHtml(state) + missionOfferHtml(state) + frontierRumorOfferHtml() + expeditionRumorStripHtml(state) + barRumourHtml() + tethysRumorGuidanceHtml(state) + dossArchiveMapOfferHtml(state, c) +
+        `</ul>` + campaignHandoffHtml(state) + firstShiftMarketHtml(state) + missionOfferHtml(state) + frontierRumorOfferHtml() + barRumourHtml() + tethysRumorGuidanceHtml(state) + dossArchiveMapOfferHtml(state, c) +
       `</div>`;
 
     appendVonnFreightLossMapOffer(state, c);
@@ -605,8 +586,7 @@ export function createBarScreen(ctx) {
     // The pane has one loud verb. While a usable offer stands under the words with its own primary
     // key (an accept, a buy, a map) that key is the primary and the reply list stays quiet; otherwise
     // the reply the cursor is on is the bar's talk action. A blocked offer verb is not a usable
-    // action, so the replies keep the loud key instead of leaving the pane with none. Rumor strips
-    // carry only quiet Chart keys, so they do not take the reply's place.
+    // action, so the replies keep the loud key instead of leaving the pane with none. 
     const talkEl = stageEl.querySelector('.sx-talk');
     if (talkEl) {
       talkEl.classList.toggle('is-asking',
@@ -692,16 +672,6 @@ export function createBarScreen(ctx) {
     }
     const firstChoice = stageEl.querySelector('.sx-choice');
     if (firstChoice) firstChoice.classList.add('is-current');
-    // the keys, said once at the scale's foot
-    const choices = stageEl.querySelector('.sx-talk__choices');
-    if (choices && firstChoice && !stageEl.querySelector('.sx-talk__keys')) {
-      const hint = document.createElement('p');
-      hint.className = 'k-caps sx-talk__keys';
-      hint.setAttribute('aria-hidden', 'true');
-      const shortcutCount = Math.min(9, stageEl.querySelectorAll('.sx-choice').length);
-      hint.textContent = `${shortcutCount === 1 ? '1' : `1\u2013${shortcutCount}`} \u00b7 Enter answers`;
-      choices.insertAdjacentElement('afterend', hint);
-    }
     const reply = stageEl.querySelector('.sx-talk__reply');
     if (reply && saidText && saidText !== spokenText && !reducedMotion()
       && !firstShiftAnswer && !campaignHandoffAnswer) {
@@ -726,7 +696,7 @@ export function createBarScreen(ctx) {
     try { survey = availableSurveyOffer(state, stationId); } catch (_) { survey = null; }
     let leads = [];
     let boardCount = 0;
-    try { const all = missionBoardSlots(state, stationId) || []; boardCount = all.length; leads = all.slice(0, 3); } catch (_) { leads = []; }
+    try { const all = missionBoardSlots(state, stationId) || []; boardCount = all.length; leads = all.slice(0, 2); } catch (_) { leads = []; }
     const held = openingJob(state);
     const credits = Math.max(0, Math.floor(Number(state && state.player && state.player.credits) || 0));
 
@@ -749,10 +719,11 @@ export function createBarScreen(ctx) {
         `<button type="button" ${stationControlAttrs('inspect-lead')} class="k-word k-word--fine sx-lead__go" data-inspect="${escapeHtml(String(mid(m)))}">${stationControlLabel('inspect-lead')}</button>` +
       `</li>`).join('');
 
+    const expeditionRow = expeditionLeadHtml(state);
     leadsEl.innerHTML =
       `<p class="k-caps">Leads</p>` +
-      (surveyRow || leadRows
-        ? `<ul class="k-rows sx-lead__rows">${surveyRow}${leadRows}</ul>`
+      (surveyRow || leadRows || expeditionRow
+        ? `<ul class="k-rows sx-lead__rows">${leadRows}${surveyRow}${expeditionRow}</ul>`
         : `<p class="k-sentence sx-muted">${held ? `${escapeHtml(playerFacingContractTitle(held))}. It is already yours.`
           : `No leads on the board${survey ? '' : ' and no survey data for sale here'}.`}</p>`) +
       // the board verb carries the board's count; the intel facts live on the Missions tab (the count is
@@ -760,7 +731,7 @@ export function createBarScreen(ctx) {
       `<ul class="k-words k-words--row sx-bar__foot"><li><button type="button" ${stationControlAttrs('open-board')} class="k-word k-word--fine sx-bar__log" data-log>${stationControlLabel('open-board')}${boardCount > 0 ? ` <small class="sx-bar__log-n">· ${boardCount}</small>` : ''}</button></li><li><button type="button" ${stationControlAttrs('play-manifest')} class="k-word k-word--fine" data-play-manifest aria-label="Play cards — Manifest">${stationControlLabel('play-manifest')}</button></li></ul>` +
       `<div class="sx-bar__intel" hidden><p class="k-caps sx-intel__head">Intel</p>${intelHtml}</div>`;
     dressLeads();
-    leadsKeysHint();
+    leadsEl.querySelector('.sx-lead')?.classList.add('is-current');
   }
 
   // the spine runs from the first heading's cap line to twelve px under the board key: never bare past the rail

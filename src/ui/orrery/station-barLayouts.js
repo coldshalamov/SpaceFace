@@ -108,6 +108,11 @@ ${T} .sx-bar__hang[data-overflow="1"] { -webkit-mask-image:linear-gradient(180de
    doubled .orr-station) plus the overflow attribute, so it beats that sheet's 9px/12px padding
    shorthand — the fold must land on empty column at scroll end (RC-49) */
 html:root:root:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-station.orr-station .sx-bar__hang[data-overflow="1"] { padding-bottom:32px !important; }
+/* a short window reads each contact on one line: name left, trade right */
+@media (min-width:901px) and (max-height:800px) {
+  html:root:root:root:root body #screens#screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar-row { box-sizing:border-box !important; padding-block:2px !important; display:flex !important; align-items:center !important; align-content:center !important; flex-wrap:wrap !important; column-gap:8px !important; min-height:38px !important; height:auto !important; }
+  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-bar-row__role { margin:0 0 0 auto !important; }
+}
 ${T} .sx-bar__hang[data-overflow="0"] { -webkit-mask-image:none !important; mask-image:none !important; }
 /* A tall stage carries the scene: the portrait grows with the window and fills its own column (the talk grid
    gives it minmax(240px, .95fr); station.css caps it at 340px). The source is 1024px, the voice arc and the

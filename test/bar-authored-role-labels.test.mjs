@@ -48,7 +48,7 @@ function render(initial) {
     appendVonnFreightLossMapOffer: noop, missionOfferHtml: () => '<section data-offer="preserved">42 cr</section>',
     frontierRumorOfferHtml: () => '', tethysRumorGuidanceHtml: () => '', dossArchiveMapOfferHtml: () => '',
     // the newer offer services the stage composes beside these (campaign handoff, first shift, expedition talk)
-    barRumourHtml: () => '', campaignHandoffHtml: () => '', firstShiftMarketHtml: () => '', expeditionRumorStripHtml: () => '',
+    barRumourHtml: () => '', campaignHandoffHtml: () => '', firstShiftMarketHtml: () => '',
     el: { isConnected: false }, deedSession: {}, sid: () => 'station_test', tellBarDeedOnce: noop,
   };
   const state = Object.freeze({ player: Object.freeze({ credits: 42 }) });
