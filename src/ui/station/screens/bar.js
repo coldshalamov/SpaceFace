@@ -54,7 +54,8 @@ import {
   frontierRumorOwned,
   TETHYS_BLACK_MARKET_DISCOVERY,
 } from '../../../data/frontierRumors.js';
-import { expeditionBarRumorsForSector, expeditionBarRumorRowsForSector } from '../../../data/expeditionSignposts.js';
+import { barRumourFor } from '../../../data/barRumours.js';
+import { expeditionBarRumorRowsForSector } from '../../../data/expeditionSignposts.js';
 import { stationInfo } from '../../../economy/stationMarketProfile.js';
 import { DOSS_ARCHIVE_CONTACT_ID, dossArchiveMapOffer } from '../../../data/dossArchive.js';
 import { CERES_RETURN_CONTACT, CERES_RETURN_STATION } from '../../../story/ceresShiftReturn.js';
@@ -421,10 +422,10 @@ export function createBarScreen(ctx) {
     `</section>`;
   }
 
-  // The room's rumour from the barkeep's "Any rumors?" answer, with the same Chart
+  // Open with the room's rumour. Keep it beside a barkeep's answer, with the same Chart
   // button (and galaxy-map handler) the expedition strip below uses.
-  function barRumourHtml() {
-    const rumour = pendingBarRumour;
+  function barRumourHtml(state) {
+    const rumour = saidText ? pendingBarRumour : barRumourFor(sid(), state?.simTime);
     if (!rumour || !rumour.sectorId) return '';
     const line = saidText === rumour.line ? '' : `${escapeHtml(rumour.line)} `;
     return `<section class="sx-bar-offer" aria-label="Bar rumour">` +
@@ -580,13 +581,14 @@ export function createBarScreen(ctx) {
           `<span class="sx-talk__avatar" data-bigpic aria-hidden="true"></span>` +
         `</header>` +
         `<p class="k-sentence k-sentence--emph sx-talk__reply${saidText ? ' is-said' : ' is-idle'}">` +
-          `${escapeHtml(saidText || c.approach || 'They look up as you approach. Ask them something.')}` +
+          `${escapeHtml(saidText || c.approach || '')}` +
         `</p>` +
+        barRumourHtml(state) +
         `<ul class="k-words sx-talk__choices" aria-label="What you can ask">` +
           (choices.length
             ? choices.map((ch) => `<li><button type="button" ${stationControlAttrs('choice')} class="k-word k-word--emph sx-choice" data-choice="${escapeHtml(ch.id)}"${ch.disabled ? ` disabled title="${escapeHtml(ch.reason || '')}"` : ''}>${escapeHtml(ch.label)}</button></li>`).join('')
             : `<li class="k-sentence sx-muted">They have nothing to say.</li>`) +
-        `</ul>` + campaignHandoffHtml(state) + firstShiftMarketHtml(state) + missionOfferHtml(state) + frontierRumorOfferHtml() + barRumourHtml() + tethysRumorGuidanceHtml(state) + dossArchiveMapOfferHtml(state, c) +
+        `</ul>` + campaignHandoffHtml(state) + firstShiftMarketHtml(state) + missionOfferHtml(state) + frontierRumorOfferHtml() + tethysRumorGuidanceHtml(state) + dossArchiveMapOfferHtml(state, c) +
       `</div>`;
 
     appendVonnFreightLossMapOffer(state, c);
@@ -1027,7 +1029,7 @@ export function createBarScreen(ctx) {
         || !heliosCampaignActionCurrent(ctx.state, sid(), pendingCampaignHandoff))) {
         pendingMissionOffer = null;
         pendingCampaignHandoff = null;
-        saidText = 'The posting changed. Ask Kessler for its current terms before signing.';
+        saidText = 'Job’s changed. Ask Kessler again.';
         renderStage(ctx.state || {});
         return;
       }
@@ -1036,7 +1038,7 @@ export function createBarScreen(ctx) {
       if (cinderAccept && !cinderDepartureOfferCurrent(ctx.state, sid(), selected(ctx.state || {}), pendingCinderOffer)) {
         pendingMissionOffer = null;
         pendingCinderOffer = null;
-        saidText = 'The posting changed. Ask again for its current terms before signing.';
+        saidText = 'Job’s changed. Ask again.';
         renderStage(ctx.state || {});
         return;
       }
@@ -1056,7 +1058,7 @@ export function createBarScreen(ctx) {
       const markAccepted = () => {
         acceptedMissionId = missionId;
         pendingMissionOffer = null;
-        saidText = `Accepted + tracked. Mission Log (${BINDINGS.missionLog.label}) now carries route, timer, and progress. Undock when Departure Check is green.`;
+        saidText = `You’ve got the job. Route’s in your log (${BINDINGS.missionLog.label}).`;
       };
       if (wasAvailable && !missionOfferAvailable(ctx.state || {}, missionId)) {
         markAccepted();
@@ -1134,7 +1136,7 @@ export function createBarScreen(ctx) {
     if (ceresRequest) answerText = ceresResponse?.requestId === ceresRequest.requestId
       ? ceresResponse.text : 'Kessler looks for the current yard slip.';
     if (c.canonicalKey === 'eris_choir_chair' && erisLastReply?.visitId === erisVisitId()) {
-      answerText = erisLastReply.outcome === 'settled' ? 'Your drink for this visit has been served.'
+      answerText = erisLastReply.outcome === 'settled' ? 'There’s your drink.'
         : 'The barkeep cannot pour just now. Try again shortly.';
     }
     if (result?.missionOffer && ctx.bus) ctx.bus.emit('comms:popup', {
@@ -1237,7 +1239,7 @@ export function createBarScreen(ctx) {
     if (event.outcome === 'settled') erisServedVisitId = event.visitId;
     if (!visible) return;
     if (selectedId === 'contact_eris_choir_chair' || selected(ctx.state || {})?.canonicalKey === 'eris_choir_chair') {
-      saidText = event.outcome === 'settled' ? 'Your drink for this visit has been served.'
+      saidText = event.outcome === 'settled' ? 'There’s your drink.'
         : 'The barkeep cannot pour just now. Try again shortly.';
     }
     renderAll(ctx.state || {});
