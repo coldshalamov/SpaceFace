@@ -1123,7 +1123,8 @@ export const SWARM_HUD_LAYER_CSS = `
 
 /* Boss readout keeps the instrument glass and signals danger along its top and armor bar. */
 .sf-swhud__boss {
-  width: 18vw;
+  /* Wide enough to say who it is: at 18vw the name never fitted beside the round and the count. */
+  width: clamp(18vw, 400px, 44vw);
   padding: 7px 14px 9px;
   display: flex;
   flex-direction: column;

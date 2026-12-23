@@ -54,6 +54,7 @@ import { applyTextScaleFromSettings } from '../src/ui/accessibility.js';
 import { startBrowserFrameHost } from '../src/ui/uiFrameClock.js';
 import { installUiFeel, markArrival } from '../src/ui/uiFeel.js';
 import { hangRoom } from '../src/ui/screenRooms.js';
+import { screenShellDisplay } from '../src/ui/screenManager.js';
 import { readFactionDesk } from '../src/systems/factionDesk.js';
 import { pitbornCull } from '../src/systems/faction_pitborn.js';
 
@@ -1845,6 +1846,8 @@ async function goto(rawId) {
         state.player.credits = 200;
       }
       screen.mount(root, ctx);
+      // The game opens every screen with this inline display; a sheet that loses to it must lose here too.
+      root.style.display = screenShellDisplay(root);
       hangRoom(root.dataset.screen, root)?.enter();
       screen.onShow?.(ctx);
       if (id === 'manifest' && Number.isFinite(shot.manifestStake)) {

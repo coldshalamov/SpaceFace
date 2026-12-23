@@ -6,7 +6,8 @@ const bay = placeUrl('refit-bay');
 const root = 'html body #screens > .k-screen.sf-workshop';
 export const REFIT_CSS = `
 ${root} {
-  display:block; padding:0; overflow:hidden; color:#faf6eb;
+  /* The screen manager shows every screen with an inline grid, so only !important keeps the deck its width. */
+  display:block !important; padding:0; overflow:hidden; color:#faf6eb;
   /* The centre of the painted cradle is halfway across the bay, 55% down. */
   --cradle-x:75vw;
   font:650 clamp(16px,1.35vw,24px)/1.15 var(--dp-face-read,"Instrument Sans",sans-serif);
@@ -101,7 +102,7 @@ ${root} .bench-title { margin:0; color:white; font:400 min(5.65vw,10vh)/1 var(--
   .sf-workshop .sf-cru-door__kiln { margin:2vh 0 4vh }
 }
 
-html body #screens > .k-screen.block-hand { display:flex; flex-direction:column; justify-content:center; justify-content:safe center; align-items:center;
+html body #screens > .k-screen.block-hand { display:flex !important; flex-direction:column; justify-content:center; justify-content:safe center; align-items:center;
   gap:3vh; overflow:auto; background:#08121bcc; padding:4vh 5vw; font:600 clamp(16px,1.4vw,24px)/1.25 var(--dp-face-read); color:#fff8e8 }
 .block-hand h1 { margin:0; font:normal clamp(32px,6vw,80px)/1 var(--dp-face-stencil); text-transform:uppercase }
 .block-hand .block-picks { display:grid; grid-template-columns:repeat(3,1fr); gap:2vw; width:min(100%,1200px) }
