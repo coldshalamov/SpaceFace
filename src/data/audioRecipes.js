@@ -1185,15 +1185,22 @@ export const RECIPES = [
     ],
   },
   {
-    // The cards you left run out on their chains: links over a cog, slower to start than to finish.
+    // The two cards you left run out on their chains, one after the other: links over a cog, faster as
+    // they fall, each brought up short by its own weight.
     id: 'sfx_card_chain_rattle',
     category: 'ui', type: 'noise_filtered', noiseColor: 'pink',
-    gainEnvelope: { attack: 0.05, decay: 0.12, sustain: 0.3, release: 0.12 },
+    gainEnvelope: { attack: 0.05, decay: 0.3, sustain: 0.4, release: 0.2 },
     filterType: 'bandpass', filterFreq: 620, filterQ: 0.9,
     parts: [
-      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 3100, filterQ: 5, gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0, release: 0.02 }, delayS: 0.05, repeatCount: 5, repeatIntervalS: 0.041, gain: 2.6 },
-      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 2150, filterQ: 6, gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0, release: 0.025 }, delayS: 0.142, repeatCount: 7, repeatIntervalS: 0.023, gain: 2.2 },
-      { type: 'oscillator', wave: 'triangle', baseFreq: 1723, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0, release: 0.03 }, delayS: 0.06, repeatCount: 4, repeatIntervalS: 0.057, gain: 0.28 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 3100, filterQ: 5, gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0, release: 0.02 }, delayS: 0.05, repeatCount: 5, repeatIntervalS: 0.046, gain: 4 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 2600, filterQ: 5, gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0, release: 0.02 }, delayS: 0.27, repeatCount: 6, repeatIntervalS: 0.027, gain: 4 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 2100, filterQ: 6, gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0, release: 0.025 }, delayS: 0.3, repeatCount: 5, repeatIntervalS: 0.043, gain: 4 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 1700, filterQ: 6, gainEnvelope: { attack: 0.001, decay: 0.016, sustain: 0, release: 0.025 }, delayS: 0.505, repeatCount: 7, repeatIntervalS: 0.025, gain: 4 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 1723, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0, release: 0.03 }, delayS: 0.06, repeatCount: 9, repeatIntervalS: 0.069, gain: 0.3 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 168, freqSweep: [168, 84], sweepTimeS: 0.07, gainEnvelope: { attack: 0.001, decay: 0.06, sustain: 0.2, release: 0.12 }, delayS: 0.44, gain: 1.7 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 531, gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.2, release: 0.16 }, delayS: 0.44, gain: 0.34 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 141, freqSweep: [141, 66], sweepTimeS: 0.08, gainEnvelope: { attack: 0.001, decay: 0.07, sustain: 0.2, release: 0.15 }, delayS: 0.69, gain: 2 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 439, gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.2, release: 0.2 }, delayS: 0.69, gain: 0.36 },
     ],
   },
   {

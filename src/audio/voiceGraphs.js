@@ -53,16 +53,21 @@ function engineGraph(v, hz, gain, duck) {
 }
 
 function ropeGraph(hz, gain, duck) {
-  // A wire under load: the same note tightens from a dull hum into something that saws and shakes.
+  // A cable under load: the note tightens a little, but what grows is the bottom end and the strands
+  // slipping past each other, so it gets heavier before it gets sharper.
   const load = el.max(0, el.div(el.sub(hz, MASSLINE_HUM_BASE_HZ), MASSLINE_HUM_STRAIN_HZ));
   const wire = el.add(
     el.mul(0.9, el.bleptriangle(hz)),
-    el.mul(0.7, load, el.blepsaw(el.mul(hz, 1.006))),
-    el.mul(0.35, load, el.blepsaw(el.mul(hz, 0.5))),
+    el.mul(0.3, load, el.blepsaw(el.mul(hz, 1.006))),
+    el.mul(0.9, load, el.blepsaw(el.mul(hz, 0.5))),
+    el.mul(0.9, load, el.cycle(el.mul(hz, 0.25))),
   );
   const driven = el.tanh(el.mul(wire, el.add(0.9, el.mul(1.8, load))));
   const shake = el.sub(1, el.mul(el.min(0.45, el.mul(0.4, load)), el.add(0.5, el.mul(0.5, el.cycle(el.add(5, el.mul(9, load)))))));
-  return el.mul(el.lowpass(el.min(9000, el.mul(hz, el.add(2.5, el.mul(6, load)))), 0.8, driven), shake, gain, duck);
+  // Two gears that never line up: the groans come unevenly, and faster the more it carries.
+  const slip = (rate, hzAt) => el.mul(strike(el.phasor(el.mul(rate, el.add(0.4, load))), 5), el.bandpass(hzAt, 6, el.blepsaw(el.mul(hz, 0.19))));
+  const groan = el.mul(2.4, load, el.add(slip(1.7, 210), slip(2.63, 330)));
+  return el.mul(el.add(groan, el.lowpass(el.min(9000, el.mul(hz, el.add(2.5, el.mul(3, load)))), 0.8, driven)), shake, gain, duck);
 }
 
 function winchGraph(hz, gain) {

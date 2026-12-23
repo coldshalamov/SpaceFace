@@ -685,7 +685,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (state.run?.ruleset !== 'swarm') emit('audio:cue', { id: 'sfx_card_taken', gain: 0.72 });
     // The others drop away on their chains, unless reduced motion leaves them out of the picture.
     if (pending.cancelStrike && current.faces.length > 1 && !doc.documentElement?.classList?.contains('sf-reduce-motion')) {
-      emit('audio:cue', { id: 'sfx_card_chain_rattle', gain: 0.4 });
+      emit('audio:cue', { id: 'sfx_card_chain_rattle', gain: 0.55 });
     }
     emit(PILOT_CARD_INTENT, { index, ...handIdentity() });
     return true;
