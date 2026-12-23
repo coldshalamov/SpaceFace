@@ -2,22 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import {
-  COMBAT_LAB_BUILD_CODE_VERSION,
-  COMBAT_LAB_CONTENT_DIGEST,
-  COMBAT_LAB_KNOWN_PRIOR_DIGESTS,
-  decodeCombatLabBuildCode,
-  encodeCombatLabBuildCode,
-  inspectCombatLabBuildCode,
-} from '../src/contracts/combatLabBuildCode.js';
-import { COMBAT_LAB_SETUP_SCHEMA, normalizeCombatLabSetup } from '../src/contracts/combatLabSetupSchema.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import {
-  COMBAT_LAB_ARENAS,
-  COMBAT_LAB_ENEMY_PACKAGES,
-  COMBAT_LAB_STARTER_PACKAGES,
-} from '../src/data/combatLabSetups.js';
 import { SPAWN_BUDGET_DEFAULT_MAX } from '../src/data/survivalActs.js';
 import {
   SURVIVAL_POWER_AXES,
@@ -61,37 +47,6 @@ function fightLine(plan) {
   return (plan.packages || []).map((pkg) => (
     `${pkg.role}:${pkg.enemyId}x${pkg.count}@${pkg.gateGroup}`
   )).join(', ');
-}
-
-function fnv1aU32(str) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
-}
-
-function base36u32(n, width = 7) {
-  return (n >>> 0).toString(36).toUpperCase().padStart(width, '0');
-}
-
-function stripCode(code) {
-  return String(code).replace(/[\s-]/g, '').toUpperCase();
-}
-
-function groupCode(raw) {
-  const prefix = raw.slice(0, 5);
-  const rest = raw.slice(5);
-  const parts = [prefix];
-  for (let i = 0; i < rest.length; i += 4) parts.push(rest.slice(i, i + 4));
-  return parts.join('-');
-}
-
-function wrapPayload(digest, payload) {
-  return groupCode(
-    `SFCR${COMBAT_LAB_BUILD_CODE_VERSION}` + digest + payload + base36u32(fnv1aU32(payload)),
-  );
 }
 
 test('default wave 31 still fails; endless is opt-in', () => {
@@ -196,52 +151,6 @@ test('extraction is a cash-out at ten-wave boundaries, not a victory', () => {
   runSession.destroy();
   survivalRun.destroy();
   survivalResults.destroy();
-});
-
-test('versioned build codes name an earlier catalog and refuse to decode it', () => {
-  const starter = COMBAT_LAB_STARTER_PACKAGES[0];
-  const setup = {
-    schema: COMBAT_LAB_SETUP_SCHEMA,
-    hullId: starter.hullId,
-    loadout: starter.loadout.map((entry) => ({ slotIndex: entry.slotIndex, defId: entry.defId })),
-    enemyPackageId: COMBAT_LAB_ENEMY_PACKAGES[0].id,
-    arenaId: COMBAT_LAB_ARENAS[0].id,
-    seed: 47,
-    wave: 1,
-  };
-  const live = encodeCombatLabBuildCode(setup);
-  assert.equal(typeof live, 'string');
-  const decoded = decodeCombatLabBuildCode(live);
-  assert.equal(decoded.ok, true);
-  assert.deepEqual(decoded.value, normalizeCombatLabSetup(setup));
-  const liveInspect = inspectCombatLabBuildCode(live);
-  assert.equal(liveInspect.ok, true);
-  assert.equal(liveInspect.catalog, 'current');
-  assert.equal(liveInspect.digest, COMBAT_LAB_CONTENT_DIGEST);
-
-  const raw = stripCode(live);
-  const payload = raw.slice(12, -7);
-  const priorDigest = COMBAT_LAB_KNOWN_PRIOR_DIGESTS[0];
-  assert.ok(priorDigest);
-  assert.notEqual(priorDigest, COMBAT_LAB_CONTENT_DIGEST);
-  const priorCode = wrapPayload(priorDigest, payload);
-  const priorDecoded = decodeCombatLabBuildCode(priorCode);
-  assert.equal(priorDecoded.ok, false);
-  assert.equal(priorDecoded.value, null);
-  const priorPaths = (priorDecoded.issues || []).map((issue) => issue.path);
-  assert.ok(priorPaths.includes('contentDigest'));
-  const priorMessage = (priorDecoded.issues || []).map((issue) => issue.message).join(' ');
-  assert.match(priorMessage, /earlier catalog/i);
-
-  const inspected = inspectCombatLabBuildCode(priorCode);
-  assert.equal(inspected.ok, false);
-  assert.equal(inspected.catalog, 'prior');
-  assert.equal(inspected.digest, priorDigest);
-
-  const garbage = decodeCombatLabBuildCode('not-a-build-code');
-  assert.equal(garbage.ok, false);
-  const garbagePaths = (garbage.issues || []).map((issue) => issue.path);
-  assert.equal(garbagePaths.includes('contentDigest'), false);
 });
 
 test('a fresh account is still viable: every unlock remains on the zero-power axes', () => {

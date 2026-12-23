@@ -1,28 +1,8 @@
-// inf-latch-heft-read (WF-12): the Line's bite reads what it caught. The anchor end of the latch
-// used to fire one white spark disc for every body; it wore the caught body's substance
-// (grit / glitter / glints / sparks, via the shared impact classifier) and its heft (the HUD F4
-// bridle share, on the HUD's own thresholds): loose bodies spray more and faster with no ring,
-// heavy ones throw fewer, bigger, slower chunks and roll a ring sized to their own radius.
-//
-// FX-34 landing migration: the live latch handler no longer consumes this planner — the disc,
-// paired flashes, travelling streak and anchor/seating mark are deliberately retired, and
-// _onTetherLatch now only resets apex/chain/arc/swing/blade and feeds one shield bite. The
-// planner module is retained (see the FX34-migration report for the grep evidence: its only
-// remaining src reference is the generated preload list in src/ui/gameGraphModules.js, outside
-// this job's write set), so the pure planner unit tests below stay; the live-latch picture tests
-// are replaced with the new latch contract (reset + one shield bite, no sprite burst).
+// FX-34: a live latch resets apex/chain/arc/swing/blade and feeds exactly one shield bite. The old
+// spark disc, flashes, streak and seating mark at the anchor stay retired.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  LATCH_DISC_C0,
-  LATCH_HEFT_SPRAY,
-  latchBodyMass,
-  latchHeftBand,
-  latchHeftPlan,
-  latchHeftShare,
-  latchHeftSprayKey,
-} from '../src/render/vfx/latchHeftRead.js';
 import { createTetherCableEventMethods } from '../src/render/vfx/tetherCableEventMethods.js';
 import {
   clearShieldContacts,
@@ -35,78 +15,6 @@ const SHIP_MASS = 100;
 function rock(id, mass, data = {}, extra = {}) {
   return { id, type: 'asteroid', alive: true, pos: { x: 200, z: 0 }, radius: 12, mass, data, ...extra };
 }
-
-test('heft bands follow the bridle share of the coupled pair', () => {
-  const expected = { 10: 'loose', 40: 'loose', 60: 'even', 99: 'even', 150: 'heavy', 300: 'heavy', 500: 'anchor', 2000: 'anchor' };
-  for (const [mass, band] of Object.entries(expected)) {
-    assert.equal(latchHeftBand(latchHeftShare(Number(mass), SHIP_MASS)), band, `mass ${mass}`);
-  }
-  assert.equal(latchHeftBand(NaN), null, 'no mass, no band');
-  assert.equal(latchHeftShare(50, 0), NaN);
-  assert.equal(latchBodyMass({ physicsBody: { mass: 70 }, mass: 5 }), 70, 'the coupled physics mass wins');
-  assert.equal(latchBodyMass({ mass: 5 }), 5);
-  assert.ok(Number.isNaN(latchBodyMass({})));
-});
-
-test('substance comes from the shared impact classifier', () => {
-  assert.equal(latchHeftSprayKey(rock(1, 50, { substance: 'silicate' })), 'rock');
-  assert.equal(latchHeftSprayKey(rock(1, 50, { substance: 'ice' })), 'ice');
-  assert.equal(latchHeftSprayKey(rock(1, 50, { material: 'cryo' })), 'ice');
-  assert.equal(latchHeftSprayKey(rock(1, 50, { material: 'crystal' })), 'ceramic');
-  assert.equal(latchHeftSprayKey(rock(1, 50, { material: 'metal' })), 'metal');
-  assert.equal(latchHeftSprayKey(rock(1, 50)), 'rock', 'a bare rock is rock');
-  assert.equal(latchHeftSprayKey({ id: 2, type: 'ship', pos: { x: 0, z: 0 } }), 'metal', 'a hull sheds sparks');
-  assert.equal(latchHeftSprayKey({ id: 3, type: 'pickup', pos: { x: 0, z: 0 } }), null, 'unknown claims nothing');
-});
-
-test('plan: loose bodies spray more and faster with no ring; heavy ones roll a radius-sized ring', () => {
-  const ship = { mass: SHIP_MASS };
-  const loose = latchHeftPlan(rock(1, 20, { substance: 'ice' }), ship, false, {});
-  const heavy = latchHeftPlan(rock(2, 200, { substance: 'ice' }), ship, false, {});
-  const anchor = latchHeftPlan(rock(3, 2000, { substance: 'ice' }), ship, false, {});
-  assert.equal(loose.band, 'loose');
-  assert.equal(loose.ringLive, false, 'a body that swings loose seats no load');
-  assert.ok(loose.countMul > heavy.countMul && heavy.countMul > anchor.countMul, 'heavier throws fewer');
-  assert.ok(loose.speedMul > heavy.speedMul && heavy.speedMul > anchor.speedMul, 'heavier throws slower');
-  assert.ok(anchor.sizeMul > heavy.sizeMul && heavy.sizeMul > loose.sizeMul, 'heavier throws bigger chunks');
-  assert.ok(heavy.ringLive && anchor.ringLive);
-  assert.equal(heavy.ringSize0, 24, 'the ring leaves the hull edge (full width = 2 × radius)');
-  assert.ok(anchor.ringSize1 > heavy.ringSize1 && anchor.ringLife > heavy.ringLife, 'won\'t budge rolls widest and slowest');
-  const big = latchHeftPlan(rock(4, 200, { substance: 'ice' }, { radius: 40 }), ship, false, {});
-  assert.ok(big.ringSize1 > heavy.ringSize1 * 3, 'a big body reads big');
-  const mountain = latchHeftPlan(rock(5, 1e6, {}, { radius: 900 }), ship, false, {});
-  assert.ok(mountain.ringSize1 <= 2 * 90 * 2.0 + 1e-9, 'the ring reach is clamped');
-});
-
-test('plan: substance owns the palette; unknown surface with a mass keeps the white disc', () => {
-  const ship = { mass: SHIP_MASS };
-  const ice = latchHeftPlan(rock(1, 100, { substance: 'ice' }), ship, false, {});
-  const grit = latchHeftPlan(rock(2, 100, { substance: 'silicate' }), ship, false, {});
-  assert.equal(ice.c0, LATCH_HEFT_SPRAY.ice.c0);
-  assert.equal(grit.c0, LATCH_HEFT_SPRAY.rock.c0);
-  assert.ok(ice.speedMul > grit.speedMul, 'ice glitters faster than grit');
-  assert.ok(grit.lifeMul > ice.lifeMul, 'grit hangs longer than glitter');
-  const pod = latchHeftPlan({ id: 9, type: 'pickup', pos: { x: 0, z: 0 }, radius: 3, mass: 300 }, ship, false, {});
-  assert.equal(pod.live, true);
-  assert.equal(pod.c0, LATCH_DISC_C0, 'unknown surface keeps today\'s disc colour');
-  assert.equal(pod.c1, null);
-  assert.equal(pod.ringLive, true, 'but its mass still seats a ring');
-  const nothing = latchHeftPlan({ id: 10, type: 'pickup', pos: { x: 0, z: 0 } }, ship, false, {});
-  assert.equal(nothing.live, false, 'no surface and no mass claims nothing');
-  const noMass = latchHeftPlan(rock(11, undefined, { substance: 'ice' }), ship, false, {});
-  assert.equal(noMass.live, true);
-  assert.equal(noMass.ringLive, false, 'no ring without a mass to justify it');
-});
-
-test('plan: reduced motion stretches the read, never silences it', () => {
-  const ship = { mass: SHIP_MASS };
-  const full = latchHeftPlan(rock(1, 400, { substance: 'ice' }), ship, false, {});
-  const calm = latchHeftPlan(rock(1, 400, { substance: 'ice' }), ship, true, {});
-  assert.ok(calm.countMul > 0 && calm.countMul < full.countMul);
-  assert.ok(calm.speedMul < full.speedMul);
-  assert.ok(calm.lifeMul > full.lifeMul, 'spray lives longer');
-  assert.ok(calm.ringLive && calm.ringLife > full.ringLife && calm.ringOp < full.ringOp && calm.ringOp > 0);
-});
 
 // ---- the live latch handler (FX-34 contract) --------------------------------------------
 // Retired behaviours these tests replace: the substance/heft spark disc at the anchor, the

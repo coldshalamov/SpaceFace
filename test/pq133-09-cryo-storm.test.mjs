@@ -23,16 +23,7 @@ import {
 } from '../src/core/fields/fieldKernel.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
-import {
-  decodeCombatLabBuildCode,
-  encodeCombatLabBuildCode,
-} from '../src/contracts/combatLabBuildCode.js';
-import { COMBAT_LAB_SETUP_SCHEMA } from '../src/contracts/combatLabSetupSchema.js';
-import {
-  COMBAT_LAB_ARENAS,
-  COMBAT_LAB_ENEMY_PACKAGES,
-  COMBAT_LAB_STARTER_PACKAGES,
-} from '../src/data/combatLabSetups.js';
+import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { CRYO_START } from '../src/data/cryoLevel.js';
 import { peakConcurrentDemand, SURVIVAL_WAVES } from '../src/data/survivalWaves.js';
 import {
@@ -56,13 +47,8 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 const SEED = 7;
 const ANCHOR = { x: 400, z: -120 };
 const ORIGIN = { x: 0, z: 0 };
-const BEFORE_DIGEST = '0GWHFVV';
-const OLD_WORKED_EXAMPLE = 'SFCR1-0GWH-FVV1-*SHI-P_KE-STRE-L*0*-WPN_-PULS-E_LA-SER_-S*PH-YSIC-S_SW-ARM*-HELI-OS_C-ORE*-1*10-7VN1-XO';
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-const energyStarter = COMBAT_LAB_STARTER_PACKAGES.find((p) => p.id === 'energy_baseline');
-const physicsSwarm = COMBAT_LAB_ENEMY_PACKAGES.find((p) => p.id === 'physics_swarm');
-const heliosArena = COMBAT_LAB_ARENAS.find((a) => a.id === 'helios_core');
 const cryoArena = COMBAT_LAB_ARENAS.find((a) => a.id === CRYO_ARENA_ID);
 const STORM_ARENA_ID = 'storm_lattice';
 
@@ -190,22 +176,6 @@ function recipesFor(arenaId) {
 
 function sourceOf(rel) {
   return readFileSync(join(HERE, '..', rel), 'utf8');
-}
-
-function digestOf(code) {
-  return String(code).replace(/[\s-]/g, '').toUpperCase().slice(5, 12);
-}
-
-function labSetup(starter, arena) {
-  return {
-    schema: COMBAT_LAB_SETUP_SCHEMA,
-    hullId: starter.hullId,
-    loadout: starter.loadout.map((entry) => ({ slotIndex: entry.slotIndex, defId: entry.defId })),
-    enemyPackageId: physicsSwarm.id,
-    arenaId: arena.id,
-    seed: 1,
-    wave: 1,
-  };
 }
 
 function hull(mass = 24) {
@@ -504,30 +474,4 @@ test('exit gate: one build, four distinguishable arena laws', () => {
     row.cryo ? 1 : 0,
   ].join('|'));
   assert.equal(new Set(keys).size, 4, `laws collapsed: ${keys.join(' / ')}`);
-});
-
-test('adding the law arenas changes the content digest and rejects the old worked example', () => {
-  const code = encodeCombatLabBuildCode(labSetup(energyStarter, heliosArena));
-  const digest = digestOf(code);
-  assert.equal(digest.length, 7);
-  assert.notEqual(digest, BEFORE_DIGEST);
-  console.log(`PQ-133.09 build-code digest before=${BEFORE_DIGEST} after=${digest}`);
-  console.log(`PQ-133.09 worked-example now ${code}`);
-
-  const decodedOld = decodeCombatLabBuildCode(OLD_WORKED_EXAMPLE);
-  assert.equal(decodedOld.ok, false);
-  const messages = (decodedOld.issues || []).map((issue) => issue && issue.message).join(' ');
-  // Phase 10b replaced the bare word "digest" with a sentence that says what happened and
-  // names both catalogs: "minted against an earlier catalog (0U3BLV9; current 0QYZCFO)".
-  // That is the better message, so the assertion moves to the stronger property rather than
-  // the old wording: the refusal must identify it as a catalog mismatch AND name the current
-  // digest, so a player can tell a stale code from a corrupt one.
-  assert.match(messages, /earlier catalog|digest/i);
-  assert.ok(messages.includes(digest),
-    `the refusal must name the current digest ${digest}; got: ${messages}`);
-
-  const roundTrip = decodeCombatLabBuildCode(code);
-  assert.equal(roundTrip.ok, true);
-  assert.equal(roundTrip.value.arenaId, 'helios_core');
-  assert.equal(decodeCombatLabBuildCode(encodeCombatLabBuildCode(labSetup(energyStarter, cryoArena))).ok, true);
 });

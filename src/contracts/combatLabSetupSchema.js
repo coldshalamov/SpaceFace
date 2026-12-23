@@ -24,10 +24,7 @@ const FALLBACK_ENEMY = COMBAT_LAB_ENEMY_PACKAGES[0];
 const FALLBACK_ARENA = COMBAT_LAB_ARENAS[0];
 const FALLBACK_SEED = 1;
 const FALLBACK_WAVE = 1;
-// Survival is a thirty-wave run. Cap at 999 so every schema-valid wave is a
-// short decimal integer and therefore encodable by combatLabBuildCode.js
-// (String(1e21) is "1e+21", which the codec rejects as unsafe). Do not raise
-// this without checking that every valid setup still encodes as a build code.
+// Survival is a thirty-wave run; 999 is a generous cap.
 const COMBAT_LAB_WAVE_MAX = 999;
 
 function isPlainObject(value) {
