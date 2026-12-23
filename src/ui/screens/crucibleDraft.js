@@ -1,10 +1,8 @@
 // The Bench reads live ship and wallet receipts. Foundry Block retains the small rearm hand.
 import { MODULES } from '../../data/modules.js';
 import { arsenalIdentity } from '../../data/arsenalIdentity.js';
-import { ENEMY_NAME_BY_ID } from '../../data/enemies.js';
 import { swarmSellPrice } from '../../data/survivalDraft.js';
 import { catalogBlurbFor } from '../../data/swarmCatalog.js';
-import { swarmRoundPreview } from '../../data/swarmLadder.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { formatWeaponShopFigures } from '../../data/gunFamilies.js';
 import {
@@ -13,7 +11,6 @@ import {
   requestSurvivalExtraction,
   securedBountyOf,
 } from '../../systems/survivalExtraction.js';
-import { planOrdinarySwarmRound } from '../../runtime/survivalRoundPlan.js';
 import {
   circuitArenaLine,
   circuitBossFor,
@@ -34,7 +31,6 @@ import { decorateEntityNode, entityLabel } from '../entityResolver.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { injectCrucibleRefitLayouts } from '../orrery/crucible-refitLayouts.js';
 import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from '../bindings.js';
-import { pickWords } from '../controlPrompts.js';
 import { binding as bindingCodes, formatBindingCode } from '../../data/inputBindingLabels.js';
 
 
@@ -463,60 +459,6 @@ export function circuitPanelLines(run) {
       boss: stage.boss ? stage.boss.label : null,
     })),
   };
-}
-
-/**
- * The shared shop next-round model. The zone and event are authored by the ladder; the values that
- * change with a player's choices come from the same pure planner and the same inputs the run
- * owner will use. It consumes only the planner's private, seeded RNG — never state.rng — and
- * writes nothing back to the run. A malformed or unplannable run has no forecast, not a plausible
- * looking base-ladder guess.
- */
-export function swarmForecastForRun(run, nextWave) {
-  try {
-    const plan = planOrdinarySwarmRound(run, nextWave);
-    const swarm = plan && plan.swarm;
-    if (!plan || plan.ok === false || plan.error || !swarm
-      || !Number.isInteger(swarm.killTarget) || swarm.killTarget <= 0
-      || !Number.isInteger(swarm.concurrent) || swarm.concurrent <= 0) return null;
-
-    const authored = swarmRoundPreview({ arenaId: run.arenaId, wave: nextWave, seed: run.seed });
-    if (!authored || !authored.zone || typeof authored.zone.name !== 'string') return null;
-    const roster = [...new Set((Array.isArray(swarm.roster) ? swarm.roster : [])
-      .filter((entry) => entry && (Number(entry.weight) || 0) > 0)
-      .map((entry) => ENEMY_NAME_BY_ID.get(entry.enemyId))
-      .filter((name) => typeof name === 'string' && name.length > 0))];
-    return {
-      ...authored,
-      killTarget: swarm.killTarget,
-      concurrent: swarm.concurrent,
-      roster,
-      newcomer: typeof swarm.newcomer?.name === 'string' ? swarm.newcomer.name : null,
-      boss: swarm.boss === true && typeof swarm.bossLabel === 'string'
-        ? { label: swarm.bossLabel } : null,
-    };
-  } catch {
-    // A bad or stale saved run must not crash a shop to show a fabricated base forecast.
-    return null;
-  }
-}
-
-/** One no-admissions-promised forecast sentence shared by the Armory and Refit surfaces. */
-export function swarmNextLine(next) {
-  if (!next) return '';
-  // Plain words (R18): how many come and how many at once, who is new, and the round's own
-  // question — not the planner's "clear 42 · room cap 23" or the specialist's design brief.
-  const bits = [
-    `Round ${next.wave} — ${next.zone.name}`,
-    `${next.killTarget} to clear, up to ${next.concurrent} at once`,
-  ];
-  if (next.newcomer) bits.push(`new: ${next.newcomer}`);
-  else if (next.roster.length) bits.push(next.roster.join(', '));
-  if (next.boss) bits.push(`boss: ${next.boss.label}`);
-  if (next.event) bits.push(`${next.event.name} — ${next.event.telegraph}`);
-  if (next.specialistBrief?.counter) bits.push(next.specialistBrief.counter);
-  if (next.course?.question) bits.push(pickWords(next.course.question));
-  return `Next: ${bits.join(' · ')}`;
 }
 
 const REFIT_RESULT_REFRESH_EVENTS = Object.freeze([

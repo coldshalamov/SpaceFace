@@ -466,10 +466,10 @@ test('a fast clear never overfills the finite round budget', () => {
   assert.equal(named(h.emitted, 'run:waveCleared').length, 1);
 });
 
-test('the only menu in a run is the Bench every tenth round, boss rounds included', () => {
+test('the only menu in a run is the Bench, after rounds ten and twenty', () => {
   // Rewritten to the new rule — superseded by design/overhaul/04_SWARM.md section 2: level-up cards
-  // are the stop, gear is on the floor, the Bench every tenth round is the one menu.
-  for (let wave = 1; wave <= 40; wave++) assert.equal(swarmWaveEndsInMenu(wave), wave % 10 === 0, `round ${wave}`);
+  // are the stop, gear is on the floor, the Bench after rounds 10 and 20 is the one menu.
+  for (let wave = 1; wave <= 40; wave++) assert.equal(swarmWaveEndsInMenu(wave), wave === 10 || wave === 20, `round ${wave}`);
   assert.equal(SWARM_DRAFT_EVERY, 10);
 });
 

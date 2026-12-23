@@ -4,7 +4,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { planOrdinarySwarmRound, planSurvivalRound } from '../src/runtime/survivalRoundPlan.js';
 import { createCircuitState } from '../src/systems/survivalCircuit.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
-import { swarmForecastForRun } from '../src/ui/screens/crucibleDraft.js';
 
 function ordinaryRun(wave) {
   return {
@@ -26,7 +25,7 @@ function commitRound(run, { teachOpening, playerOrigin } = {}) {
   return receipt;
 }
 
-test('read-only reserve and Armory forecast use the committed ordinary round inputs', () => {
+test('a read-only plan uses the committed ordinary round inputs', () => {
   const run = ordinaryRun(11);
   const before = planOrdinarySwarmRound(run, 12);
   run.modifiers = [{ verb: 'Seek' }];
@@ -34,9 +33,6 @@ test('read-only reserve and Armory forecast use the committed ordinary round inp
   const warm = planOrdinarySwarmRound(run, 12);
   assert.notDeepEqual(warm.swarm.roster, before.swarm.roster);
   assert.deepEqual(run, snapshot);
-  const forecast = swarmForecastForRun(run, 12);
-  assert.equal(forecast.killTarget, warm.swarm.killTarget);
-  assert.equal(forecast.concurrent, warm.swarm.concurrent);
   const receipt = commitRound(run);
   assert.equal(receipt.wave, 12);
   assert.deepEqual(receipt.plan, warm);
@@ -52,7 +48,6 @@ test('the authority still owns the opening lesson and live-position Circuit plan
   const run = ordinaryRun(6);
   run.telemetry.circuit = createCircuitState(run.arenaId);
   assert.equal(planOrdinarySwarmRound(run, 7), null);
-  assert.equal(swarmForecastForRun(run, 7), null);
   const playerOrigin = { x: 2430, z: -600 };
   const originPlan = planSurvivalRound(run, 7, { playerOrigin: { x: 0, z: 0 } }).plan;
   const live = commitRound(run, { playerOrigin, teachOpening: true }).plan;
