@@ -249,16 +249,16 @@ const SCORCH_TRANSFORMS = Object.freeze([
 // A hull's bow is local +X and its starboard side +Z, as the heat scorch above already has it. The spots match
 // LIVING_HULL_SCAR_FACINGS (index 0 dead ahead, then clockwise toward starboard) and stay on a thin delta's own deck.
 const SCAR_FACING_MARK = Object.freeze({
-  bow: Object.freeze([0.42, 0.372, 0]),
-  'starboard bow': Object.freeze([0.24, 0.36, 0.14]),
-  'starboard beam': Object.freeze([-0.05, 0.348, 0.32]),
+  bow: Object.freeze([0.18, 0.372, 0]),
+  'starboard bow': Object.freeze([0.05, 0.36, 0.14]),
+  'starboard beam': Object.freeze([-0.2, 0.348, 0.3]),
   'starboard quarter': Object.freeze([-0.34, 0.348, 0.34]),
   stern: Object.freeze([-0.46, 0.36, 0]),
   'port quarter': Object.freeze([-0.34, 0.348, -0.34]),
-  'port beam': Object.freeze([-0.05, 0.348, -0.32]),
-  'port bow': Object.freeze([0.24, 0.36, -0.14]),
+  'port beam': Object.freeze([-0.2, 0.348, -0.3]),
+  'port bow': Object.freeze([0.05, 0.36, -0.14]),
 });
-const SCAR_BAND_SCALE = Object.freeze({ graze: 0.07, hard: 0.10, heavy: 0.13, crushing: 0.17 });
+const SCAR_BAND_SCALE = Object.freeze({ graze: 0.06, hard: 0.08, heavy: 0.10, crushing: 0.12 });
 
 function scarLayoutKey(scars) {
   if (!Array.isArray(scars) || scars.length === 0) return '';
