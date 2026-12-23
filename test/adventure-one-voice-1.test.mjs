@@ -35,7 +35,6 @@ import { objectiveLines } from '../src/ui/kit/objectiveLines.js';
 import { activeMissionCount } from '../src/ui/station/stationMissionModel.js';
 import { isChoiceDock, stationArrivalDestination } from '../src/presentation/stationBerthStage.js';
 import { paidFirstShift } from '../src/ui/station/heliosCampaignHandoff.js';
-import { freshRescueState } from '../src/onboarding/rescueOpening.js';
 import { missionDossierSummary } from '../src/ui/station/screens/contracts.js';
 
 const HELIOS = 'station_helios';
@@ -57,12 +56,15 @@ function freshOnboarding(currentBeat) {
     burstShots: 0,
     burstPeakHeat: 0,
     burstCooling: false,
-    rescue: freshRescueState(),
+    castStaged: true,
   };
 }
 
-function makeHarness({ beatKey = 'berth', mode = 'station', seed = 47 } = {}) {
+function makeHarness({ beatKey = 'dock', mode = 'station', seed = 47 } = {}) {
   const state = createGameState(seed);
+  // FND-PLAY-ONE-OPENER: the Helios board stays held to the 47-A spine until the
+  // opening ticket is settled; this harness plays past that turn-in.
+  state.story.flags.contract_47a_b0_delivered = true;
   state.mode = mode;
   state.simTime = 720;
   state.world.currentSectorId = 'sector_helios_prime';
@@ -129,7 +131,7 @@ function makeHarness({ beatKey = 'berth', mode = 'station', seed = 47 } = {}) {
 }
 
 test('onboarding plus installed 47-A speaks in one objective voice and keeps the dock light off it', () => {
-  const h = makeHarness({ beatKey: 'tether', mode: 'flight' });
+  const h = makeHarness({ beatKey: 'rope', mode: 'flight' });
   const { state, missions, onboarding } = h;
   state.onboarding.beatAction = 'Rope the loose rock.';
   missions._installContract47aColdStart();
@@ -161,7 +163,7 @@ test('onboarding plus installed 47-A speaks in one objective voice and keeps the
   assert.equal(attention.surface, 'board');
   assert.equal(attention.focusMissionId, 'board-offer', 'the light points at the board, not at unassigned 47-A');
 
-  const accepting = makeHarness({ beatKey: 'berth' });
+  const accepting = makeHarness({ beatKey: 'dock' });
   accepting.missions._installContract47aColdStart();
   const board = accepting.missions.ensureBoard(HELIOS);
   const ordinary = board.slots.find((offer) => offer && !offer.source && !offer.storyTag);
@@ -180,7 +182,7 @@ test('onboarding plus installed 47-A speaks in one objective voice and keeps the
 });
 
 function installAndAccept(firstTrade = false) {
-  const h = makeHarness({ beatKey: 'berth' });
+  const h = makeHarness({ beatKey: 'dock' });
   const { state, missions, onboarding } = h;
   missions._installContract47aColdStart();
   const coldStart = state.missions.active.find((m) => m.storyTag === CONTRACT_47A_B0_TAG);
@@ -305,7 +307,7 @@ test('the recommended first-trade offer also defers at the first berth instead o
   const { state, missions, accepted } = h;
   const ob = state.onboarding;
   assert.equal(accepted.source, FIRST_TRADE_CONTRACT_SOURCE);
-  assert.ok(ob.recommendedMissionId == null, 'the berth beat does not arm the legacy B4 nav exception');
+  assert.equal(ob.recommendedMissionId, accepted.id, 'the dock beat names the first-trade offer as the recommended ticket');
   assert.equal(ob.deferredMissionId, accepted.id);
   assert.equal(ob.finished, false);
   assert.equal(missions._onboardingOwnsOpeningNav(), true);
