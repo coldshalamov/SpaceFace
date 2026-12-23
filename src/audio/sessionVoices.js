@@ -131,6 +131,9 @@ export function createAudioSession() {
     _stuntHushMs: 0,
     _stuntFuseKey: null,
     _swarmChain: 0,
+    // The haul as the ear knows it (feelVerbCues). A won run is left without a word that it was put down.
+    _haul: null,
+    haulCount: 0,
     _heroMusicAt: 0,
     _incomingMassWarnUntil: 0,
     _fuelThin: null,

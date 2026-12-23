@@ -430,6 +430,9 @@ const HAUL_FLING_MIN_SPEED = 25;
 // How long after a launch, in simulation seconds, a throw receipt can still be that launch's own.
 const HAUL_THROW_ECHO_S = 0.25;
 const HAUL_KILLS_KEPT = 64;
+// The haul answers the pilot's own kills, so it is always heard just after one. `primary` is what gets a
+// sound through the moment a kill holds the mixer closed. It still gives up its place to a warning.
+const HAUL_OWN = Object.freeze({ playerOwned: true, primary: true, captionOwned: true });
 
 const shipsOf = (payload) => Math.max(0, Math.floor(Number(payload && payload.count)) || 0);
 
@@ -526,7 +529,7 @@ function onHaulGrew(host, payload) {
   // is some eighty nodes to build in the frame of the hit.
   if (count === 1) for (const recipe of HAUL_AUDIO_RECIPES) host._bakedBufferFor?.(recipe.id, recipe);
   const { recipe, gain, rate } = haulClankVoice(count);
-  host.play(recipe, { gain, rate, lockRate: true, playerOwned: true, captionOwned: true, ...haulPosition(payload) });
+  host.play(recipe, { ...HAUL_OWN, gain, rate, lockRate: true, ...haulPosition(payload) });
   if (book.spoke) return;
   book.spoke = true;
   sayHaul(host, 'Wreck lands.');
@@ -546,7 +549,7 @@ function onHaulLaunched(host, payload) {
   countHaul(host, { held: 0, flying: count, flyingId: coreId, thrownId: coreId, thrownAt: Number(host.state?.simTime) });
   if (typeof host.play !== 'function' || payload?.speed < HAUL_FLING_MIN_SPEED) return;
   const { recipe, gain, rate } = haulWhooshVoice(count);
-  host.play(recipe, { gain, rate, lockRate: true, playerOwned: true, captionOwned: true, ...haulPosition(payload) });
+  host.play(recipe, { ...HAUL_OWN, gain, rate, lockRate: true, ...haulPosition(payload) });
 }
 
 function onHaulBurst(host, payload) {
@@ -559,7 +562,7 @@ function onHaulBurst(host, payload) {
   host.play(recipe, {
     gain, rate: 1, captionOwned: true, ...haulPosition(payload),
     // A burst is as loud across the hall as beside you. The hero class dips the music by itself.
-    ...(loud ? { critical: true, priorityCue: true, noDistanceCull: true } : null),
+    ...(loud ? { critical: true, priorityCue: true, noDistanceCull: true } : HAUL_OWN),
     ...(dips ? { priorityClass: HERO_PRIORITY_CLASS } : null),
   });
   if (caption) sayHaul(host, caption);
@@ -579,9 +582,8 @@ const HAUL_LISTENERS = Object.freeze({
   'haul:burst': onHaulBurst,
   'haul:dropped': onHaulDropped,
   'entity:killed': noteHaulKill,
-  'run:started': (host) => {
-    countHaul(host, { held: 0, flying: 0, flyingId: null, thrownId: null, spoke: false }).kills.clear();
-  },
+  // As createAudioSession has them.
+  'run:started': (host) => { Object.assign(host.rt || (host.rt = {}), { _haul: null, haulCount: 0 }); },
 });
 
 /** Subscribe the telekinesis feel verbs, the wreck-split layer, the hero beats, the boss fall and the haul. One subscriber list, beside the verb table. */

@@ -410,6 +410,110 @@ haulTest('the count follows two hauls at once and never sticks', (h) => {
   assert.equal(count(), 0, 'a burst nobody heard launched leaves nothing');
 });
 
+/** The same page with the real mixer over a silent context: `heard` is what play() really let through. */
+function unlockMixer(h, play) {
+  const param = () => ({ value: 0, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {},
+    exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
+  const node = () => ({ gain: param(), frequency: param(), detune: param(), Q: param(), pan: param(),
+    playbackRate: param(), connect() {}, disconnect() {}, start() {}, stop() {} });
+  const ctx = { currentTime: 1, state: 'running', sampleRate: 1000,
+    createGain: node, createBiquadFilter: node, createStereoPanner: node, createWaveShaper: node,
+    createOscillator: node, createBufferSource: node,
+    createBuffer: (channels, length, sampleRate) => ({ length, sampleRate, getChannelData: () => new Float32Array(length) }) };
+  Object.assign(audio.rt, { ctx, sfxBus: node(), combatBus: node(), uiBus: node(), ambientBus: node(), engineBus: node(),
+    commsBus: node(), _samples: null, _bakeDisabled: true });
+  h.heard = [];
+  audio.play = (recipe, opts) => {
+    const voice = play.call(audio, recipe, opts);
+    if (voice) h.heard.push({ recipe, rate: opts?.rate });
+    return voice;
+  };
+  h.ticks = (count) => {
+    h.now += count * 1000 / 60;
+    ctx.currentTime += count / 60;
+    h.state.simTime += count / 60;
+    audio._gcVoices(ctx.currentTime); // as every frame does: a finished sound gives its place back
+  };
+  h.emit = (name, payload) => h.bus.emit(name, projectBridgeEvent(name, payload).flat);
+  h.killed = (id, kind) => {
+    const kill = { id, killerId: h.player.id, type: 'ship', victimClass: 'pirate', mass: 16, pos: { x: 8, z: 0 },
+      impactorId: null, simTime: h.state.simTime, provenance: { kind, id: kind, actorId: h.player.id } };
+    h.emit('entity:killed', kill);
+    return () => h.emit('audio:cue', { id: 'combat.damage.kill', kill, mass: kill.mass });
+  };
+}
+
+const realPlay = audio.play;
+
+// The pilot's kill closes the mixer to his ordinary sounds for 60 ms, and to everyone else's for longer.
+// All three land inside that.
+haulTest('through the real mixer, every wreck of a pack is heard to land just after the kill before it', (h) => {
+  unlockMixer(h, realPlay);
+  const clanks = [];
+  for (let count = 1; count <= 6; count++) {
+    // One ship every eight ticks breaks and sticks. Its own kill is heard at the sixth.
+    const voice = h.killed('ship' + count, 'collision');
+    assert.equal(audio._isPlayerCriticalSquelchActive(), count > 1);
+    h.emit('haul:grew', { count, coreId: 9, memberId: 100 + count, x: 30, z: 0, lumpRadius: 20 });
+    clanks.push(...h.heard.splice(0).map((heard) => `${heard.recipe} ${heard.rate.toFixed(2)}`));
+    h.ticks(6);
+    voice();
+    assert.equal(h.heard.splice(0).length, 1, 'the kill is heard as well');
+    h.ticks(2);
+  }
+  assert.deepEqual(clanks, ['1.00', '0.94', '0.88', '0.83', '0.78', '0.73'].map((rate) => 'sfx_haul_clank ' + rate));
+});
+
+haulTest('through the real mixer, a haul let go on the heels of a kill is heard to fly', (h) => {
+  unlockMixer(h, realPlay);
+  h.emit('haul:grew', { count: 3, coreId: 9, memberId: 103, x: 30, z: 0, lumpRadius: 20 });
+  h.ticks(30);
+  h.killed('last', 'collision')();
+  h.ticks(2);
+  h.heard.length = 0;
+  assert.equal(audio._isPlayerCriticalSquelchActive(), true);
+  h.emit('haul:launched', { count: 3, coreId: 9, speed: 90, x: 30, z: 0, radius: 20 });
+  assert.deepEqual(h.heard.map((heard) => heard.recipe), ['sfx_haul_whoosh']);
+});
+
+haulTest('through the real mixer, a throw that meets nothing is heard to scatter just after a gun kill', (h) => {
+  unlockMixer(h, realPlay);
+  h.emit('haul:launched', { count: 6, coreId: 9, speed: 90, x: 30, z: 0, radius: 20 });
+  h.ticks(30);
+  h.killed('shot', 'weapon')();
+  h.ticks(8);
+  h.heard.length = 0;
+  assert.equal(audio._isCriticalSquelchActive(), true);
+  h.emit('haul:burst', { count: 6, coreId: 9, x: 60, z: 0, reason: 'glass', struck: 0 });
+  assert.deepEqual(h.heard.map((heard) => heard.recipe), ['sfx_haul_patter']);
+});
+
+haulTest('a haul left up by a won run is forgotten with the run', (h) => {
+  const clean = h.kill('weapon').gain;
+  const cues = () => [
+    ...h.send('massline:throw', { payloadId: 77, payloadSpeed: 90, time: 1 }),
+    ...h.send('audio:cue', { id: 'massline.throw', gain: 0.8, rate: 1 }),
+    ...h.send('audio:cue', { id: 'massline.sling' }),
+  ].map((call) => call.recipe);
+  const bare = cues();
+  assert.equal(bare.length, 3);
+  for (const boundary of ['game:exitToMenu', 'game:new', 'save:loaded', 'sector:enter']) {
+    for (const flying of [false, true]) {
+      h.bus.emit('game:new', {});
+      h.bus.emit('run:started', { kind: 'survival', ruleset: 'swarm' });
+      h.grow(3);
+      if (flying) h.send('haul:launched', { count: 3, coreId: 9, speed: 90 });
+      // Winning says only this: no run:ended, and no haul:dropped.
+      h.bus.emit('run:transitioned', { phase: 'victory', previousPhase: 'cleanup' });
+      assert.equal(audio.rt.haulCount, 3);
+      h.bus.emit(boundary, {});
+      assert.equal(audio.rt.haulCount, 0, boundary);
+      assert.deepEqual(cues(), bare, boundary + ': a crate thrown in Adventure sounds as it did');
+      assert.equal(h.kill('weapon').gain, clean, boundary + ': and a gun kill is at full gain');
+    }
+  }
+});
+
 test('the Rope hums under its breath until the swing is fast enough to break a ship', () => {
   const gainAt = (speed, { run = { kind: 'survival', ruleset: 'swarm' }, ...body } = {}) => {
     const host = Object.create(audio);
