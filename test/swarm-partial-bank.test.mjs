@@ -29,7 +29,7 @@ import {
   settleCrucibleRun,
   useCrucibleMetaClock,
 } from '../src/systems/survivalRecords.js';
-import { extractionPreviewLines, refitFootLines } from '../src/ui/screens/crucibleDraft.js';
+import { refitFootLines } from '../src/ui/screens/crucibleDraft.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 
 const SEED = 4242;
@@ -114,12 +114,6 @@ test('a partial bank secures half the purse and the run keeps flying', () => {
       { credits: 50, secured: 50, remaining: 50 },
     );
     assert.equal(named(h, 'run:ended').length, 0, 'no end was ever asked for');
-
-    // The window's other doors still stand beside it: launch, and the full walk-away.
-    const lines = refitFootLines(h.state.run);
-    assert.equal(lines.primary, 'Launch round 11');
-    assert.equal(lines.extract, 'Cash out');
-    assert.equal(lines.bank, 'Bank 25 Scrap, keep flying', 'the offer re-prices off the live purse');
 
     // Closing the bench launches the next round — the banked salvage is already home.
     h.bus.emit('run:refitClosed', {});
@@ -224,35 +218,6 @@ test('no purse, no offer — and a bank ask off-window or mid-fight moves nothin
   } finally {
     teardown();
   }
-});
-
-test('the foot words and the extract preview price the seat and name the banked salvage', () => {
-  const run = {
-    kind: 'survival', phase: 'refit', ruleset: 'swarm', wave: 10,
-    score: 3040, credits: 212, telemetry: {},
-  };
-  // Swarm's Bench speaks Scrap and rounds only — no points, salvage, hangar bounty or
-  // campaign-credit ledger words (superseded by design/overhaul/04_SWARM.md section 5, R18).
-  const lines = refitFootLines(run);
-  assert.equal(lines.bank, 'Bank 106 Scrap, keep flying');
-  assert.match(lines.bankNote, /106 Scrap is safe even if you die/);
-  assert.match(lines.bankNote, /106 Scrap stays in your purse/);
-  assert.equal(lines.extract, 'Cash out');
-  assert.match(lines.extractNote, /round 10 and banks 212 Scrap/);
-  assert.match(lines.primaryNote, /round 11/);
-  for (const text of [lines.bank, lines.bankNote, lines.extractNote, lines.primaryNote]) {
-    assert.doesNotMatch(text, /\bcr\b|salvage|hangar|campaign credits/i, text);
-  }
-
-  run.telemetry.nonBankableCredits = 100;
-  const restricted = refitFootLines(run);
-  assert.equal(restricted.bank, 'Bank 56 Scrap, keep flying');
-  assert.match(restricted.bankNote, /156 Scrap stays in your purse/);
-
-  // Once Scrap is banked, the preview says so — the confirmed settlement matches it.
-  run.telemetry.securedBounty = 106;
-  const preview = extractionPreviewLines(run);
-  assert.match(preview.amounts, /106 Scrap is already safe/);
 });
 
 /* -------- the settle law, pinned directly on the bank input -------- */

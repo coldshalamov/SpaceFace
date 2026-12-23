@@ -75,6 +75,7 @@ import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { injectCrucibleDoorLayouts } from '../orrery/crucible-doorLayouts.js';
 import { injectCruciblePreparation } from '../orrery/cruciblePreparationLayouts.js';
 import { injectCrucibleRefitLayouts } from '../orrery/crucible-refitLayouts.js';
+import { getPromptDevice } from '../bindings.js';
 import { pickWords } from '../controlPrompts.js';
 import { counted } from '../numberFormat.js';
 import { requestUiFrame } from '../uiFrameClock.js';
@@ -680,20 +681,9 @@ export function extractionPreviewLines(run) {
   const score = Number.isInteger(run.score) && run.score > 0 ? run.score : 0;
   const salvage = bankableRunCredits(run);
   const wave = Number.isInteger(run.wave) && run.wave > 0 ? run.wave : 0;
-  // Swarm counts rounds everywhere else on screen (the armory, the launch key, the results hero).
-  const unit = run.ruleset === 'swarm' ? 'round' : 'wave';
+  if (run.ruleset === 'swarm') return null;
+  const unit = 'wave';
   const banked = securedBountyOf(run);
-  // Swarm's Bench speaks in rounds and Scrap only (04_SWARM.md section 5, R18): no points,
-  // salvage, hangar bounty or campaign-credit ledger words. A cash-out window only opens on a
-  // cleared boss round, so the whole purse banks — the preview names what lands in the hangar.
-  if (run.ruleset === 'swarm') {
-    const payout = banked + salvage;
-    return {
-      secured: `Ends the run at round ${wave} and banks ${payout} Scrap.`,
-      risk: `Fly on to round ${wave + 1}. Death ends the run where it falls.`,
-      amounts: banked > 0 ? `${banked} Scrap is already safe.` : '',
-    };
-  }
   return {
     secured: `Records score ${score} and ${unit} ${wave}. ${salvage} cr of earned salvage can go to the hangar.`,
     risk: `Fly on to ${unit} ${wave + 1}: the shop spends salvage, and death ends the run where it falls.`,
@@ -714,6 +704,22 @@ export function extractionPreviewLines(run) {
  * win with a worse name. Extraction stays legal on the bus; it is just not offered as a third way
  * to stop.
  */
+export function walkOrStayLines(run) {
+  if (run?.ruleset !== 'swarm' || run.phase !== 'refit' || !canExtract(run)
+    || ![10, 20].includes(run.wave) || run.telemetry?.circuit || isLastSurvivalWave(run)) return null;
+  const cleared = run.telemetry?.tally?.rounds ?? run.wave - (run.telemetry?.startWave ?? run.startWave ?? 1) + 1;
+  if (cleared <= 0) return null;
+  const purse = bankableRunCredits(run);
+  const safe = securedBountyOf(run);
+  const amount = n => n.toLocaleString('en-US') + ' Scrap';
+  const practice = run.practice || run.telemetry?.practice || run.recordRules?.mode === 'practice';
+  return {
+    round: run.wave === 10 ? 'Ten rounds.' : 'Twenty rounds.',
+    stay: practice ? 'Practice. Nothing at stake.' : `Die on the floor, keep ${amount(safe + Math.floor(purse / 2))}.`,
+    walk: practice ? 'Practice. Nothing kept.' : `Keep ${amount(safe + purse)}.`,
+  };
+}
+
 export function refitFootLines(run, { holdKey = '' } = {}) {
   const r = run && typeof run === 'object' && !Array.isArray(run) ? run : {};
   const wave = Number.isInteger(r.wave) && r.wave > 0 ? r.wave : 0;
@@ -727,7 +733,7 @@ export function refitFootLines(run, { holdKey = '' } = {}) {
   const finishes = r.phase === 'refit' && isLastSurvivalWave(r);
   const swarm = r.ruleset === 'swarm';
   const unit = swarm ? 'round' : 'wave';
-  const extractOk = !finishes && canExtract(r);
+  const extractOk = !swarm && !finishes && canExtract(r);
   const preview = extractOk ? extractionPreviewLines(r) : null;
   // The window's middle seat (partialBankOffer shares the extraction gate): secure half the
   // earned credits in the hangar chest and fly on with the rest still at risk.
@@ -738,16 +744,11 @@ export function refitFootLines(run, { holdKey = '' } = {}) {
       ? `Ends the run here as a clear — wave ${wave}, score ${Number.isInteger(r.score) ? r.score : 0}.`
       : (preview ? preview.risk : ''),
     finishes,
-    // The key is named in the words ('Hold F to cash out'), read from the live binding by the caller.
-    extract: !extractOk ? ''
-      : holdKey ? (swarm ? `Hold ${holdKey} to cash out` : `Hold ${holdKey} to extract`)
-        : (swarm ? 'Cash out' : 'Extract'),
-    extractNote: preview ? `${preview.secured}${preview.amounts ? ` ${preview.amounts}` : ''}` : '',
-    bank: offer ? (swarm ? `Bank ${offer.amount} Scrap, keep flying` : `Bank ${offer.amount} cr, keep flying`) : '',
-    bankNote: !offer ? ''
-      : swarm ? `${offer.amount} Scrap is safe even if you die. ${offer.remaining} Scrap stays in your purse.`
-        : `${offer.amount} cr is secured for the hangar when this run ends. `
-          + `${offer.remaining} cr stays in the purse for the shop. Defeat banks half of the remaining earned credits.`,
+    extract: !extractOk ? '' : holdKey ? `Hold ${holdKey} to extract` : 'Extract',
+    extractNote: preview ? `${preview.secured} ${preview.amounts}` : '',
+    bank: offer ? `Bank ${offer.amount} cr, keep flying` : '',
+    bankNote: offer ? `${offer.amount} cr is secured for the hangar when this run ends. `
+      + `${offer.remaining} cr stays in the purse for the shop. Defeat banks half of the remaining earned credits.` : '',
   };
 }
 
@@ -2590,14 +2591,25 @@ export const crucibleRefitScreen = {
     this._bank = el('button', 'bench-bank');
     this._bank.addEventListener('click', () => this._emitIntentAndRefresh(this._ctx, 'run:partialBankRequested', {}));
     // Launch is first in tab order. The layout pins it under the moving inventory.
-    this._panel.append(head, this._done, this._rows, this._note, this._extract, this._bank);
+    this._panel.append(head, this._done, this._rows, this._note, this._bank);
+    if (ctx.state.run?.ruleset !== 'swarm') this._panel.appendChild(this._extract);
+    if (ctx.state.run?.ruleset === 'swarm') this._buildDoor();
     rootEl.append(this._ship, this._panel);
     this._bindDoneWord(ctx);
     this._bindExtractWord(ctx);
     rootEl.addEventListener('keydown', ev => {
       if (ev.defaultPrevented || ev.ctrlKey || ev.altKey || ev.metaKey) return;
       const active = document.activeElement;
-      if (ev.key === 'Escape') this._done.focus();
+      if (this._doorShowing) {
+        if (ev.key === 'Escape' || ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') {
+          this._feedEndHold(false);
+          this._stay.focus();
+        } else if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') this._extract.focus();
+        else if (refitEndHoldCodes(this._ctx.state).includes(ev.code)) this._feedEndHold(true);
+        else if ((ev.key === 'Enter' || ev.key === ' ') && active !== this._extract) {
+          if (!ev.repeat) this._stay.click();
+        } else return;
+      } else if (ev.key === 'Escape') this._done.focus();
       else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
         const list = [this._done, ...this._controls, this._extract, this._bank].filter(b => !b.hidden && !b.disabled);
         const i = list.indexOf(active);
@@ -2623,10 +2635,16 @@ export const crucibleRefitScreen = {
     this._ctx = ctx || this._ctx;
     bindScreenResultRefresh(this, this._ctx, REFIT_RESULT_REFRESH_EVENTS);
     this.refresh(this._ctx);
-    this._done?.focus();
+    (this._doorShowing ? this._stay : this._done)?.focus();
+    this._cancelOff?.();
+    this._cancelOff = this._ctx.bus.on('ui:cancel', () => {
+      this._feedEndHold(false);
+      (this._doorShowing ? this._stay : this._done)?.focus();
+    });
   },
 
   onHide() {
+    this._cancelOff?.();
     this._feedEndHold(false);
     unbindScreenResultRefresh(this);
   },
@@ -2663,6 +2681,7 @@ export const crucibleRefitScreen = {
       onFire: () => { this._doneHoldFired = true; if (doneEl) doneEl.click(); },
     });
     const clickHandler = () => {
+      if (this._doorShowing || this._pendingRefit) return;
       const context = this._ctx || ctx;
       const run = context && context.state ? context.state.run : null;
       const bus = context && context.bus;
@@ -2696,7 +2715,7 @@ export const crucibleRefitScreen = {
   _feedEndHold(held, heldForSec) {
     const lines = refitFootLines(this._ctx && this._ctx.state && this._ctx.state.run);
     if (this._doneHold) this._doneHold.feed(held && !!lines.finishes, heldForSec);
-    if (this._extractHold) this._extractHold.feed(held && !lines.finishes && !!lines.extract, heldForSec);
+    if (this._extractHold) this._extractHold.feed(held && !lines.finishes && (!!this._doorShowing || !!lines.extract), heldForSec);
   },
 
   /** D30 pad verb (the shared layer feeds raw X here per frame while this modal owns
@@ -2712,6 +2731,65 @@ export const crucibleRefitScreen = {
     this._ackOff = [];
     for (const control of [this._doneActivation, this._doneHold, this._extractActivation, this._extractHold]) control?.dispose();
     this._pendingRefit = null;
+  },
+
+  onKey(ev) {
+    if (!this._doorShowing || ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey) return false;
+    if (ev.key === 'Escape') {
+      this._feedEndHold(false);
+      this._stay.focus();
+      return true;
+    }
+    if ((ev.key === 'Enter' || ev.key === ' ') && !this._door.contains(document.activeElement)) {
+      if (!ev.repeat) this._stay.click();
+      return true;
+    }
+    return false;
+  },
+
+  _buildDoor() {
+    this._door = el('div', 'sf-cru-door');
+    this._round = el('h2');
+    const kiln = el('p', 'sf-cru-door__kiln');
+    kiln.append(el('b', '', 'Kiln'), el('span', '', "The door's open."));
+    this._stay = el('button', 'door-stay');
+    this._stayNote = el('span');
+    this._walkNote = el('span');
+    this._stay.append(el('strong', '', 'Stay on the floor'), this._stayNote);
+    this._extract.appendChild(this._walkNote);
+    this._stay.addEventListener('click', () => {
+      if (!this._doorShowing) return;
+      this._doorAnswered = this._doorKey;
+      this._feedEndHold(false);
+      this.refresh(this._ctx);
+      this._done.focus();
+    });
+    const plates = el('div', 'door-plates');
+    plates.append(this._stay, this._extract);
+    this._door.append(this._round, kiln, plates);
+    this._root.appendChild(this._door);
+    this._doorAnswered = null;
+    this._doorShowing = false;
+  },
+
+  _syncDoor(run) {
+    const lines = walkOrStayLines(run);
+    this._doorKey = `${run.seed}:${run.wave}`;
+    const show = !!lines && this._doorAnswered !== this._doorKey;
+    const opening = show && !this._doorShowing;
+    this._doorShowing = show;
+    this._door.hidden = !show;
+    this._panel.hidden = show;
+    this._root.classList.toggle('is-door', show);
+    if (!show) return;
+    this._round.textContent = lines.round;
+    this._stayNote.textContent = lines.stay;
+    this._walkNote.textContent = lines.walk;
+    const device = getPromptDevice();
+    const key = device === 'touch' ? '' : device === 'gamepad' ? 'X' : refitEndHoldKey(this._ctx.state);
+    this._extractName.textContent = key ? `Hold ${key} to walk out` : 'Hold to walk out';
+    this._extract.hidden = false;
+    if (opening) this._stay.focus();
   },
 
   _syncFoot(context) {
@@ -2843,7 +2921,11 @@ export const crucibleRefitScreen = {
   },
 
   refresh(ctx) {
-    if (arguments[1]?.periodic || !this._rows) return;
+    if (!this._rows) return;
+    if (arguments[1]?.periodic) {
+      if (this._doorShowing) this._syncDoor(this._ctx.state.run);
+      return;
+    }
     this._ctx = ctx || this._ctx;
     const owner = draftOwner(this._ctx);
     const generation = owner?.preparationGeneration?.();
@@ -2854,6 +2936,8 @@ export const crucibleRefitScreen = {
     }
     const run = this._ctx.state.run;
     this._syncFoot(this._ctx);
+    if (this._door) this._syncDoor(run);
+    if (this._doorShowing) return;
     this._wallet.textContent = run.ruleset === 'swarm' ? `${run.credits.toLocaleString('en-US')} Scrap` : '';
     const focused = document.activeElement?.dataset?.control;
     this._controls = [];

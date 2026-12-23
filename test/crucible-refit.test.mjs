@@ -349,7 +349,7 @@ test('each refit key says what it does: the last Gauntlet refit is a win, not a 
   // Swarm counts rounds.
   const swarm = refitFootLines({ kind: 'survival', phase: 'refit', ruleset: 'swarm', wave: 10, score: 3040, credits: 212 });
   assert.equal(swarm.primary, 'Launch round 11');
-  assert.match(swarm.extractNote, /round 10/);
+  assert.equal(swarm.extractNote, '', 'PLAY-WALK-OR-STAY puts extraction before the Bench');
 
   // Opened from the swarm armory over an open draft, the only key goes back to it.
   const armory = refitFootLines({ kind: 'survival', phase: 'draft', ruleset: 'swarm', wave: 3 });

@@ -815,7 +815,7 @@ function seedCrucibleShot(screenId, shot) {
       spares: ['wpn_railgun_m', 'wpn_autocannon_s', 'mod_engine_fusion_m'],
     };
     seedCrucibleRun(state, ruleset === 'swarm'
-      ? { ruleset: 'swarm', phase: 'refit', wave: 10, credits: 212, score: 3040, ...loadout }
+      ? { ruleset: 'swarm', phase: 'refit', wave: 10, credits: 1240, score: 3040, telemetry: { tally: { rounds: 10 } }, ...loadout }
       : { ruleset: 'scored', phase: 'refit', wave: 30, credits: 240, score: 4820, ...loadout });
   }
 }
@@ -1472,6 +1472,8 @@ const BENCH_CRUCIBLE_EARLY = Object.freeze({
 
 /** The results plate the shot asks for: the death (default), the early end, or the round-30 win. */
 function benchCrucibleResult(shot) {
+  if (shot?.walked) return { ...BENCH_CRUCIBLE_EARLY, outcome: 'extracted', stopReason: 'extracted',
+    wave: 10, roundsCleared: 10, wavesCleared: 10, bankedBounty: 212, cashOut: true };
   if (shot && shot.win) {
     // Exercise the three-action plate with a real encoded clip. The default
     // defeat shot still covers a result with no recorded relay.
@@ -1858,6 +1860,7 @@ async function goto(rawId) {
         const opponent = state.ui.manifestOpponent;
         bus.emit('ui:manifestStart', { stake: shot.manifestStake, opponentId: opponent.id, opponentName: opponent.name });
       }
+      if (shot.bench) screen._stay.click();
       if (shot.rig === 'swarm') root.querySelector('[data-open-rig="swarm"]:not([hidden])').click();
       if (shot.record) screen._focus?.('record:deeds');
       // ...and opens the receipt list the way a player does, through its own Show toggle.

@@ -160,6 +160,7 @@ test('X must start a fresh refit hold after flight, focus loss or a menu change'
   const { document, state, manager, press } = padMenu(t, 'worker');
   let extracted = 0;
   const refit = Object.create(crucibleRefitScreen);
+  refit._doorShowing = true;
   refit._extractHold = attachHoldVerb(document.createElement('button'), { ms: 600, onFire: () => extracted++ });
   manager.getActiveScreenDef = () => manager.top() === refit.id ? refit : { id: manager.top() };
   state.ui.screenStack.pop();

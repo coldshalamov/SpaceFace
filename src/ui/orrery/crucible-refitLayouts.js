@@ -54,6 +54,30 @@ ${root}::before,${root}::after,${root} [hidden]{ display:none!important }
   .sf-workshop .bench-head { margin:0 }
   .sf-workshop .bench-action { padding:4px; min-height:38px }
 }
+.sf-workshop .sf-cru-door { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:#04081099; padding:4vw; box-sizing:border-box; }
+.sf-workshop .sf-cru-door h2 { color:white; margin:0; font:normal clamp(34px,6vw,64px)/1 var(--face); text-transform:uppercase }
+.sf-workshop .sf-cru-door__kiln { display:flex; align-items:baseline; gap:.7em; margin:2vh 0 6vh; font-size:clamp(18px,2vw,28px) }
+.sf-workshop .sf-cru-door__kiln b { color:var(--gold); font:normal .72em var(--face); text-transform:uppercase }
+.sf-workshop .door-plates { display:flex; gap:24px; width:min(100%,984px) }
+.sf-workshop .door-plates button { flex:1; height:min(260px,45vh); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1em;
+  background:#14171b; color:#fff; border:2px solid #6a6c68; box-shadow:0 7px #030608, inset 0 2px #ffffff29; padding:20px; }
+.sf-workshop .door-plates button::before { content:''; position:absolute; inset:9px; pointer-events:none;
+  --stud:radial-gradient(circle,#d9dbc9 1px,#74776d 3px,#0b0b09 4px,transparent 5px);
+  background:var(--stud) left top,var(--stud) right top,var(--stud) left bottom,var(--stud) right bottom;
+  background-size:12px 12px; background-repeat:no-repeat; }
+.sf-workshop .door-plates button>:first-child { font:normal clamp(23px,2.32vw,34px)/1.12 var(--face); text-transform:uppercase; text-wrap:balance }
+.sf-workshop .door-plates button>:nth-child(2) { font-size:18px; color:#b7b4a6 }
+.sf-workshop .door-plates button:focus { background:#ffb000; color:#110f0a; border-color:#ffe8a9; outline:none }
+.sf-workshop .door-plates button:focus>:nth-child(2) { color:#110f0a }
+.sf-workshop .door-plates button:hover:not(:focus) { border-color:var(--gold) }
+.sf-workshop .door-plates .dp-holdring { position:absolute; bottom:8%; right:8%; width:30px; height:30px; }
+@media(max-width:899px) {
+  .sf-workshop .door-plates { flex-direction:column; width:min(100%,480px); gap:clamp(12px,3vh,24px) }
+  .sf-workshop .door-plates button { flex:auto; height:min(200px,30vh); padding:12px 25px; gap:8px }
+  .sf-workshop .sf-cru-door__kiln { margin:2vh 0 4vh }
+}
+
 `;
 
 export function injectCrucibleRefitLayouts(doc = globalThis.document) {

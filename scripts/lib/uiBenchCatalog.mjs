@@ -284,6 +284,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'crucibleResults', screen: 'crucibleResults', backdrop: 'world' },
   // CX-024: the run ended early (End run from pause) — no death, so the right half is the
   // "Your run" panel instead of the Fatal blow; the case the Director's review called thin.
+  { id: 'crucible-results-walked', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', walked: true },
   { id: 'crucible-results-early', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', early: true },
   // C01-03: the round-30 Swarm win (THE PIT IS YOURS / Take the win / Keep going).
   { id: 'crucible-results-win', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', win: true },

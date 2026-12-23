@@ -5494,7 +5494,7 @@ function runOverHallVars() {
 
 /** The plate's one title word per ending (the stylesheet sets the case). */
 export const RUN_OVER_TITLES = Object.freeze({
-  defeat: 'Run over', retired: 'Run ended', extracted: 'Cashed out', win: 'The Pit is yours',
+  defeat: 'Run over', retired: 'Run ended', extracted: 'Leaving the scene.', win: 'The Pit is yours',
 });
 
 function runOverRound(result) {
