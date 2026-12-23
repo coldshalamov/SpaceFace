@@ -701,6 +701,7 @@ function landingFixture(t) {
   for (const dir of ['test', 'build', 'electron', 'src', 'styles', 'design/program/engine/replays', 'vendor/rapier3d-compat',
     'assets/wreck-court', 'assets/cooked', 'assets/ships/render-packages', 'assets/ships/release/render-packages/ship',
     'assets/ships/release/render-packages/_shared/images', 'assets/ui/generated/title', 'assets/ui/brand',
+    'assets/background/env', 'assets/ships/parts', 'tools/blender/forge/pickups',
     'docs', 'scripts/engine']) mkdirSync(join(root, dir), { recursive: true });
   for (const file of ['scripts/fleet/gate.mjs', 'scripts/release-candidate.mjs', 'scripts/lib/landingDeletes.mjs',
     'scripts/lib/playerJourney.mjs', 'scripts/test-kit/ownerCases.mjs', 'scripts/engine/replayFingerprint.mjs']) {
