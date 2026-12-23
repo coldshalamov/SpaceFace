@@ -3298,6 +3298,9 @@ export const vfx = {
     add('cruise:engaged', (p) => this._onCruiseEngaged(p));
     add('cruise:dropped', (p) => this._onCruiseDropped(p));
     add('charge:detonated', (p) => this._onChargeDetonated(p));
+    add('swarm:smartBomb', (p) => this._onCallinStrike('bomb', p));
+    add('swarm:callinTelegraph', (p) => this._onCallinStrike('paint', p));
+    add('swarm:callinStrike', (p) => this._onCallinStrike('strike', p));
     add('fields:contacts', p => showFieldContacts(this._powerFx, this.state, p));
     // The powers drawn with the VFX kit (vfx/kit/powerFx.js): light fronts, sparks, true edges.
     add('presentation:powerOutcome', (p) => this._ensurePowerFx()?.onOutcome(p, this.state));
@@ -4714,9 +4717,10 @@ export const vfx = {
       if (layer !== 'shield' && tgt) {
         // How much of the ship this blow took decides how far along the hull it glows.
         const bite = tgt.hullMax > 0 ? Math.min(1, (p.applied || p.amount || 0) / tgt.hullMax * 3) : .4;
-        _struckSpot.x = onPlate ? pos.x - cx : nx * r * .74;
-        _struckSpot.z = onPlate ? pos.z - cz : nz * r * .74;
-        _struckSpot.r = r * (.55 + .75 * bite);
+        // A slender hull is a third as wide as its radius: far enough in, and wide enough, to reach its plates.
+        _struckSpot.x = onPlate ? pos.x - cx : nx * r * .5;
+        _struckSpot.z = onPlate ? pos.z - cz : nz * r * .5;
+        _struckSpot.r = r * (.7 + .6 * bite);
         _struckSpot.tone = p.attackerId === this.state.playerId ? HIT_TONE_PLAYER
           : layer === 'armor' ? HIT_TONE_ARMOR : HIT_TONE_HULL;
         hullHitFlashBook.noteHit(tgt.id, worldNowFor(this.state), .7 + .3 * bite,
@@ -10413,6 +10417,11 @@ export const vfx = {
     this._ensurePowerFx()?.bomb(p.pos.x, p.pos.z, Math.max(4, Number(p.radius) || 12), p.id ?? p.ownerId, { shoves: p.shoves, hostRadius: p.hostRadius, velocity: p.hostVelocity });
   },
 
+
+  _onCallinStrike(kind, p) {
+    if (kind !== 'paint') this._emitJuiceCue('combat.damage.charge', p, kind === 'bomb' ? 4 : 3);
+    if (this._scene && p?.pos) this._ensurePowerFx()?.callin(kind, p);
+  },
 
   // Drift-bomb detonations (design/ORDNANCE_BOMBS_SPEC.md). One handler, eight payloads, one
   // law: the read is the CONSEQUENCE the payload authored (shove / pull / splat / pulse), never

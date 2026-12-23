@@ -31,19 +31,19 @@ test('thrown-body trail is a bounded actual-velocity plan with strict causal gat
   assert.equal(plan.axisZ, 0);
   assert.equal(plan.sourceVelocityX, 120);
   assert.equal(plan.sourceVelocityZ, 0);
-  assert.equal(plan.residentVelocityX, 42, 'normal residue carries exactly 35% of target velocity');
+  assert.equal(plan.residentVelocityX, 96, 'the streak keeps up with the body, so no gap opens behind it');
   assert.equal(plan.residentVelocityZ, 0);
   assert.equal(plan.admissionPriority, 0.92);
   assert.ok(plan.length >= 14 && plan.length <= 52);
-  assert.ok(plan.width >= 1.6 && plan.width <= 4.8);
-  assert.ok(plan.opacity >= 0.55 && plan.opacity <= 0.85);
+  assert.ok(plan.width >= 1.6 && plan.width <= 11.2);
+  assert.ok(plan.opacity >= 0.7 && plan.opacity <= 1);
   assert.ok(plan.cadenceHz >= 8 && plan.cadenceHz <= 12);
 
   const rotated = resolve({ velocityX: 0, velocityZ: -120, targetRelevant: true });
   assert.equal(rotated.axisX, 0);
   assert.equal(rotated.axisZ, -1, 'axis rotates exactly with live velocity');
   assert.equal(rotated.residentVelocityX, 0);
-  assert.equal(rotated.residentVelocityZ, -42);
+  assert.equal(rotated.residentVelocityZ, -96);
   assert.equal(rotated.admissionPriority, 0.98);
 
   for (const [label, input] of [
@@ -176,7 +176,7 @@ test('VFX emits a cyan-white pooled streak behind the hull with truthful axis an
   assert.ok(Math.abs(streak.z - target.pos.z) < 1e-5);
   assert.equal(streak.ax, 1);
   assert.equal(streak.az, 0);
-  assert.equal(streak.vx, 42);
+  assert.equal(streak.vx, 96);
   assert.equal(streak.vz, 0);
   assert.equal(streak.admissionPriority, 0.98);
   assert.ok(streak.b > streak.r && streak.g > streak.r, 'marker reads cyan-white, not orange spin');
