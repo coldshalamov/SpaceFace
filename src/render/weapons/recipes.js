@@ -1,5 +1,5 @@
 import { SHIPPED_WEAPONS } from '../../data/weapons.js';
-import { PROJECTILE_TRAIL_VARIANTS } from '../vfxProfiles.js';
+import { PROJECTILE_TRAIL_VARIANTS, DISC_RAY_LIGHT, DISC_BOLT_LIGHT } from '../vfxProfiles.js';
 import { WEAPON_IDENTITIES, weaponDrawKey, PLAIN_BOLT_KEY, weaponFlightMode, WEAPON_DRAW_VARIANTS } from '../../data/vfxProfiles.js';
 export { FLIGHT_MODE, projectileSkipsVisualFactoryMesh, weaponDrawKey } from '../../data/vfxProfiles.js';
 import { boltHueForWeapon, boltWeaponHueFamily } from './boltHue.js';
@@ -467,6 +467,23 @@ const BEAM = weaponRecipe({
   }),
 });
 
+const DISC_RAY = weaponRecipe({
+  ...BEAM, variant: 'saucer-ray',
+  muzzle: Object.freeze({ ...BEAM.muzzle, ...DISC_RAY_LIGHT, width: 2.8, height: 0.65,
+    lightPeak: 3.5, lightDistance: 22, haze: 0 }),
+  flight: { ...BEAM.flight, pixelFloor: 12 },
+  hull: Object.freeze({ ...BEAM.hull, sparks: true, sparkScale: 0.8 }),
+});
+
+// Each shot pulls two separated conductors behind a spinning edge.
+const DISC_BOLT = weaponRecipe({
+  ...THERMAL, variant: 'saucer-bolt',
+  muzzle: Object.freeze({ ...THERMAL.muzzle, ...DISC_BOLT_LIGHT, width: 3.6, height: 1.1,
+    lightPeak: 4, lightDistance: 24, bore: false, haze: 0 }),
+  flight: { ...THERMAL.flight, boltVariant: BOLT_VARIANT.DISC, dashLength: 6.4,
+    width: 5.2, intensity: 3, pixelFloor: 26, ribbonProfile: RIBBON_PROFILE.FORK },
+});
+
 const INCINERATOR = weaponRecipe({
   ...BEAM, variant: 'incinerator-beam',
   muzzle: Object.freeze({ ...BEAM.muzzle, width: 1.5, lightPeak: 3.6, lightDistance: 16,
@@ -791,7 +808,7 @@ const TUMBLER_BOLT = weaponRecipe({
 
 const RECIPES_BY_VARIANT = Object.freeze(Object.fromEntries([
   PULSE, THERMAL, AUTOCANNON, FLAK, RAIL, SIEGE,
-  EMP, CONCUSSION, MISSILE, TORPEDO, BEAM, INCINERATOR,
+  EMP, CONCUSSION, MISSILE, TORPEDO, BEAM, INCINERATOR, DISC_RAY, DISC_BOLT,
   MINE, FILAMENT, FIELD_RING, FILAMENT_LATCH, WELL_COLLAR, WEDGE,
   STICKY_CHARGE, PRIMER_ARC, COOKER_SEAM, DRIVER_SLUG, RICOCHET_DISC, RETURN_GLAIVE,
   SINGULARITY_MORTAR, DEBRIS_ORBIT, FLAME_FAN, BANK_STREAM, TUMBLER_BOLT,

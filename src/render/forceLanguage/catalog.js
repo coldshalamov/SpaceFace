@@ -63,6 +63,8 @@ export function fieldSignature(kind) {
 
 /** Classification of existing production recipes, NOT replacement projectile tuning. */
 const WEAPON_SOURCES = {
+  'saucer-ray': { source: 'latched-aperture', beat: 'flat green aperture holds a continuous cut' },
+  'saucer-bolt': { source: 'circuit-fork', beat: 'spinning disc trails two conductors' },
   'pulse-bolt': { source: 'split-aperture', beat: 'short aperture bloom, collimated packet' },
   'thermal-bolt': { source: 'thermal-lobes', beat: 'dense hot extrusion and cooling trail' },
   autocannon: { source: 'machined-burst', beat: 'axial blast; asymmetric vents; brass recoil' },

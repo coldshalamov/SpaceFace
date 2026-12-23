@@ -447,6 +447,14 @@ const IMPACT_PRESENTATION_PROFILES = Object.freeze({
 // kinetic trail and damage identity); only its impact gets its own entry, so the taxonomy is not
 // forked to fix a presentation problem.
 const IMPACT_PRESENTATION_BY_VARIANT = Object.freeze({
+  'saucer-ray': Object.freeze({
+    ...IMPACT_PRESENTATION_PROFILES.beam, life: 0.125, lightPeak: 2.8,
+    coreColor: '#edfff7', accentColor: '#12ffac',
+  }),
+  'saucer-bolt': Object.freeze({
+    ...IMPACT_PRESENTATION_PROFILES.plasma, life: 0.32, fragmentCount: 12, lightPeak: 3.8,
+    coreColor: '#f7ebff', accentColor: '#9950ff',
+  }),
   'incinerator-beam': Object.freeze({
     mode: 'sustained-contact', primaryShape: 'contact-line', life: 0.23, fragmentCount: 6,
     coreColor: '#fff1d8', accentColor: '#ff280d', lightPeak: 3.5,
@@ -479,7 +487,11 @@ export function resolveImpactPresentationProfile(weaponId, weaponData = null) {
   return { ...base, family: presentation.family, variant: presentation.variant, scale };
 }
 
+export const DISC_RAY_LIGHT = Object.freeze({ coreColor: '#edfff7', accentColor: '#12ffac', lightColor: '#30ffc9' });
+export const DISC_BOLT_LIGHT = Object.freeze({ coreColor: '#f7ebff', accentColor: '#9950ff', lightColor: '#b780ff' });
 const VARIANT_MUZZLE_COLORS = Object.freeze({
+  'saucer-ray': DISC_RAY_LIGHT,
+  'saucer-bolt': DISC_BOLT_LIGHT,
   'incinerator-beam': Object.freeze({ coreColor: '#ff9b83', accentColor: '#ff150c', lightColor: '#ff3320' }),
   filament: Object.freeze({ coreColor: '#d7fff4', accentColor: '#3d8f86', lightColor: '#b6ffe8' }),
   'field-ring': Object.freeze({ coreColor: '#7ee7ff', accentColor: '#2450aa', lightColor: '#9af0ff' }),
@@ -544,6 +556,8 @@ export function resolveMuzzleProfile(weaponId, weaponPartId) {
     weaponPartId: weaponPartId || null,
     ...colors,
   };
+  if (presentation.variant === 'saucer-ray') muzzle.beamRadiance = 2.25;
+  if (presentation.variant === 'saucer-bolt') muzzle.sizeMul = 1.55;
   if (presentation.variant === 'cooker-seam') muzzle.sizeMul = 1.85;
   if (presentation.variant === 'incinerator-beam') {
     muzzle.sizeMul = 1.05;
@@ -797,6 +811,8 @@ function validTrail(profile) {
 
 export const PROJECTILE_TRAIL_VARIANTS = Object.freeze(Object.fromEntries([
   trail('pulse-bolt', 'pulse', 0.52, 0.075),
+  trail('saucer-ray', 'pulse'),
+  trail('saucer-bolt', 'emp', 1.9, 0.115),
   trail('thermal-bolt', 'plasma', 0.9, 0.18),
   trail('autocannon', 'kinetic', 0.16, 0.05),
   trail('flak', 'kinetic'),

@@ -16019,6 +16019,34 @@ export const vfx = {
       this._engineFeelNextTurnPuffS = now;
       return;
     }
+    if (player.data?.defId === 'ship_saucer') {
+      const leaving = state.run?.telemetry?.discharge === true;
+      const radius = player.radius || 9;
+      if (!leaving) this._discDeparture = false;
+      if (leaving && !this._discDeparture) {
+        this._discDeparture = true;
+        for (let i = 0; i < 24; i++) {
+          const angle = i * Math.PI / 12;
+          const dx = Math.cos(angle), dz = Math.sin(angle);
+          const speed = i % 2 ? 265 : 475;
+          this._spawnSprite(SPR_FLASH, player.pos.x + dx * radius, 0.25, player.pos.z + dz * radius,
+            0.8, 3.6, 0.3, 0.86, 0, i % 2 ? '#ae73ff' : '#21ffbe', dx * speed, dz * speed, 7, angle);
+        }
+      }
+      const vx = player.vel?.x || 0, vz = player.vel?.z || 0;
+      const speed = Math.hypot(vx, vz);
+      if (speed < 1 || (now >= this._discWakeAt && now - this._discWakeAt < 0.032)) return;
+      this._discWakeAt = now;
+      // Opposite rim marks close on the path after the ship has left it.
+      const angle = Math.atan2(vz, vx);
+      for (let side = -1; side <= 1; side += 2) {
+        const x = -side * vz / speed * radius, z = side * vx / speed * radius;
+        this._spawnSprite(SPR_FLASH, player.pos.x + x, 0.1, player.pos.z + z, 0.21,
+          1.9, 0.25, 0.76, 0, side < 0 ? '#ad71ff' : '#21ffbe', -x * 4.7, -z * 4.7,
+          Math.min(11, 2 + speed * 0.012), angle);
+      }
+      return;
+    }
     const rot = player.rot || 0;
     const cf = Math.cos(rot);
     const sf = Math.sin(rot);

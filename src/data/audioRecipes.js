@@ -258,6 +258,35 @@ export const RECIPES = [
   // weapon lands with weight instead of sounding like a bigger budget for the same laser.
   // Continuous by type so the sustained loop path in _onFire/_startBeam keeps owning the drone.
   {
+    // Two nearly coincident upper partials beat five times a second over the cut.
+    id: 'sfx_wpn_saucer_ray', category: 'weapon', loopPriority: 'beam',
+    type: 'continuous_oscillator', wave: 'triangle', baseFreq: 147, freqMod: 0.015,
+    gainEnvelope: { attack: 0.024, sustain: 1, release: 0.14 },
+    filterType: 'lowpass', filterFreq: 1450, filterQ: 0.7,
+    parts: [
+      { type: 'continuous_oscillator', wave: 'sine', baseFreq: 588, gain: 0.23,
+        gainEnvelope: { attack: 0.06, sustain: 1, release: 0.12 } },
+      { type: 'continuous_oscillator', wave: 'sine', baseFreq: 593, gain: 0.23,
+        gainEnvelope: { attack: 0.06, sustain: 1, release: 0.12 } },
+    ],
+  },
+  {
+    id: 'sfx_wpn_saucer_bolt', category: 'weapon',
+    type: 'oscillator', wave: 'sine', baseFreq: 1250, freqSweep: [1250, 82], sweepTimeS: 0.135,
+    gainEnvelope: { attack: 0.003, decay: 0.13, sustain: 0, release: 0.095 },
+    subBass: { startFreq: 112, endFreq: 44, dur: 0.21, gain: 0.8 },
+    parts: [
+      { type: 'oscillator', wave: 'triangle', baseFreq: 163, freqSweep: [163, 836], sweepTimeS: 0.16,
+        gain: 0.38, gainEnvelope: { attack: 0.015, decay: 0.12, sustain: 0, release: 0.085 } },
+    ],
+  },
+  {
+    id: 'sfx_saucer_departure', category: 'weapon',
+    type: 'oscillator', wave: 'triangle', baseFreq: 80, freqSweep: [80, 1568], sweepTimeS: 0.82,
+    gainEnvelope: { attack: 0.018, decay: 0.65, sustain: 0.24, release: 0.19 },
+    subBass: { startFreq: 136, endFreq: 31, dur: 0.78, gain: 1 },
+  },
+  {
     id: 'sfx_wpn_heavy_beam',
     category: 'weapon',
     loopPriority: 'beam',

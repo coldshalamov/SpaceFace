@@ -373,6 +373,7 @@ const DEFAULT_BEAM_RECIPE_ID = 'sfx_wpn_beam_laser';
 export const SUSTAINED_BEAM_RECIPE_IDS = Object.freeze(new Set([
   'sfx_wpn_beam_laser',
   'sfx_wpn_heavy_beam',
+  'sfx_wpn_saucer_ray',
 ]));
 
 const SILENT_LISTENER_POS = Object.freeze({ x: 0, z: 0 });

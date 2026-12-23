@@ -27,7 +27,7 @@ export const BOLT_WEAPON_HUES = Object.freeze({
 // ordnance. The railgun deliberately carries no weapon hue family — its forged hero forms keep
 // the exact base faction hue — and neither do the kinetic/provenance families.
 const HEAVY_HUE_VARIANTS = Object.freeze(new Set([
-  'thermal-bolt', 'siege-lance', 'concussion-slug', 'missile', 'torpedo',
+  'saucer-bolt', 'thermal-bolt', 'siege-lance', 'concussion-slug', 'missile', 'torpedo',
 ]));
 
 /**
