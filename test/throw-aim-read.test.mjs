@@ -125,6 +125,7 @@ test('a ship lights up only when the throw breaks it, and nothing else ever does
   assert.equal(ahead(foe(120, -90, { vel: { x: 70, z: 0 } })).lit, false, 'one it only nudges');
   assert.equal(ahead(body('asteroid', 120, -90)).lit, false, 'a rock');
   near(end(ahead(body('asteroid', 120, -90)).plan).x, 112, 0.5, 'which ends the path');
+  near(end(ahead(body('prop', 120, -90)).plan).x, 112, 0.5, 'and so does a crate on the floor');
   assert.ok(end(ahead(body('wreck', 120, -90)).plan).x > 200, 'a haul goes through scrap');
   assert.ok(end(ahead(body('wreck', 120, -90), null).plan).x < 120, 'anything else is stopped by it');
 });

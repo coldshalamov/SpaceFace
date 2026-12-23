@@ -21,7 +21,7 @@ import { COLLECTOR_KNOT } from './collectorKnot.js';
 
 export const FORECAST_NOTE = 'Forecast — moving bodies and fields change it';
 const CORRIDOR_PAD_WU = 90;       // how far off the line a body is still swept
-const COLLIDER_TYPES = new Set(['ship', 'drone', 'asteroid', 'wreck', 'station', 'structure', 'payload', 'gate']);
+const COLLIDER_TYPES = new Set(['ship', 'drone', 'asteroid', 'prop', 'wreck', 'station', 'structure', 'payload', 'gate']);
 
 const finite = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const simNow = (state) => (Number.isFinite(state && state.simTime) ? state.simTime : ((state && state.tick) || 0) / 60);
