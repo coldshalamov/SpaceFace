@@ -16,6 +16,11 @@ export const HAUL = Object.freeze({
   freeShare: 1,
   // The share of its speed the haul keeps when it breaks a ship.
   carrySpeed: 0.85,
+  // What the Rope catches winds itself in to this length, when it weighs at most this many pilots.
+  // From further out a light body crawls round and hits nothing.
+  swingLength: 90,
+  swingMassRatio: 2,
+
   // How long the note of which body broke which ship is readable.
   hitNoteTicks: 3,
   // For this long, and until they have parted, the haul passes through what a ship it broke left behind.

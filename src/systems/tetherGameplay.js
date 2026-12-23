@@ -40,7 +40,9 @@ import {
   promoteAsteroidFieldRock,
   queryAsteroidField,
 } from '../world/asteroidField.js';
-import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
+import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { isSwarmRun } from '../core/runState.js';
+import { HAUL } from '../data/haul.js';
 import { isHostileToPlayer } from './scanner.js';
 import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { isMassSeedTetherEligible, massSeedLatchPreview } from './massSeed.js';
@@ -231,6 +233,9 @@ function humanizeReasonSlug(reason) {
   return String(reason).replaceAll('_', ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 }
 const NO_REEL_RESULT = Object.freeze({ changed: false, reason: null, attachment: null });
+// What the line shows and sounds like while the winch winds a catch in by itself: a reel held in.
+const WINDING_IN = Object.freeze({ lineControl: true, lineLength: -1, orbitDirection: 0, pump: false });
+const WOUND_IN_EPSILON_WU = 1e-3;
 
 /** The player's own spool is dead. A hull with no spool subsystem is not blocked. */
 export function playerTetherSpoolOut(state, player) {
@@ -506,7 +511,9 @@ export const tetherGameplay = {
         );
       }
       const approachSpooling = !!approach && effectiveLineLengthCommand !== 0;
-      this._updateReelStrength(approachSpooling || reelHeld, reelResult.changed, dt);
+      const winding = this._windIn(attachments, state, player, target, boundAttachment, dt,
+        lineLengthCommand, !!approach || spoolOut);
+      this._updateReelStrength(approachSpooling || reelHeld || !!winding, reelResult.changed || !!winding?.changed, dt);
       if (approach && approachSpooling && !reelResult.changed) {
         this._cancelDrillApproach(reelResult.reason || 'reel_rejected');
       }
@@ -521,8 +528,9 @@ export const tetherGameplay = {
       }
       this._updateSnag(state, player, target, boundAttachment, effectiveLineLengthCommand);
       this._publishTow(attachments, state, player, target, boundAttachment, dt,
-        approach ? { lineControl: true, lineLength: effectiveLineLengthCommand, orbitDirection: 0, pump: false } : masslineCommand,
-        effectiveLineLengthCommand);
+        approach ? { lineControl: true, lineLength: effectiveLineLengthCommand, orbitDirection: 0, pump: false }
+          : winding && !masslineCommand?.lineControl ? WINDING_IN : masslineCommand,
+        winding ? WINDING_IN.lineLength : effectiveLineLengthCommand);
       return;
     }
 
@@ -1908,6 +1916,29 @@ export const tetherGameplay = {
       attachment: result.attachment || attachment, before, after };
   },
 
+  /**
+   * Swarm: what the pilot catches winds itself in to a length he can swing, at the winch's own rate, and
+   * never pays out. One touch of the reel and the line is his for the rest of that catch. A Rope that
+   * moves from a ship to its wreck is still the same catch. Returns what the winch did this tick, or null
+   * when it is not winding. Nobody asked for this, so a refusal says nothing and is tried again.
+   */
+  _windIn(attachments, state, player, target, attachment, dt, pilotCommand, wait) {
+    let wind = this._autoWind;
+    if (!wind || wind.attachmentId !== attachment.id) {
+      const load = resolvePhysicsBodySpec(target);
+      wind = this._autoWind = { attachmentId: attachment.id, on: isSwarmRun(state.run) && load.dynamic
+        && load.mass <= HAUL.swingMassRatio * resolvePhysicsBodySpec(player).mass };
+    }
+    if (pilotCommand !== 0) wind.on = false;
+    if (!wind.on || wait) return null;
+    const over = attachment.restLength - HAUL.swingLength;
+    if (!(over > WOUND_IN_EPSILON_WU)) {
+      wind.on = false;
+      return null;
+    }
+    return this._reelActive(attachments, -over, dt, state, player, target);
+  },
+
   _emitLineControlDenied(state, reason, lineLengthCommand, attachment) {
     const direction = lineLengthCommand < 0 ? 'reel_in' : 'pay_out';
     const key = `${attachment && attachment.id || 'missing'}:${direction}:${reason}`;
@@ -2041,6 +2072,7 @@ export const tetherGameplay = {
       // must warm-start its estimate from 0 exactly like a cold-restarted load, or the uninterrupted
       // run and the reload disagree on tether.tensionEstimate for ~1 s (the release tau).
       this._tensionEstimate = 0;
+      this._autoWind = null;
     }
     if (initial || scope === 'load' || scope === 'newGame') {
       // A load restores attachment ids but remaps live endpoints, and a new-game boot replaces

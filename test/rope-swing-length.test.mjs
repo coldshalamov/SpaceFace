@@ -1,0 +1,134 @@
+// What the pilot ropes in Swarm winds itself in to a length he can swing. Real F, real keys, real Rapier.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
+import { createRunState } from '../src/core/runState.js';
+import { physics } from '../src/core/physics.js';
+import { input } from '../src/systems/input.js';
+import { actions } from '../src/systems/actions.js';
+import { combat } from '../src/systems/combat.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { haul } from '../src/systems/haul.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { planFoundryHall } from '../src/data/foundryHall.js';
+import { HAUL } from '../src/data/haul.js';
+
+/** The Foundry, a ship nobody steers, and one body `away` from it that F has just put on the Rope. */
+async function rope(t, away, { mass = 10, type = 'payload', dynamic = true, ruleset = 'swarm', flying = null } = {}) {
+  const sim = createSimulation({ seed: 4, systems: [input, actions, physics, combat, tetherGameplay, haul] });
+  const { state, registry, bus } = sim;
+  const system = registry.get('physics');
+  t.after(() => { system._disableSg02DynamicAuthority(); sim.dispose(); });
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  if (ruleset) {
+    state.run = createRunState({ kind: 'survival', ruleset, seed: 4 });
+    Object.assign(state.run, { arenaId: 'helios_core', wave: 1, phase: 'active' });
+  }
+  const { start } = planFoundryHall({ at: { x: 700, z: -650 } });
+  const pilot = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, team: 0, pos: { ...start }, player: state.player }));
+  state.playerId = pilot.id;
+  if (flying) Object.assign(pilot.vel, flying);
+  if (ruleset) ensureFoundryHall(state);
+  const load = sim.spawn({ type, pos: { x: start.x + away, z: start.z }, vel: { x: 0, z: 0 }, radius: 7, mass, hull: 200, hullMax: 200,
+    physicsBody: { schemaVersion: 1, mass, radius: 7, inertiaY: 24.5 * mass, material: 'payload', dynamic, ccd: dynamic, revision: 0 },
+    data: type === 'payload' ? { payloadType: 'freight' } : { typeId: 'ast_common_rock' } });
+  assert.ok(await system.prepareBackend(state, { reset: true }));
+
+  const send = event => registry.get('input').ingestLaneDomEvent(event);
+  const line = state.player.tether;
+  const step = () => sim.step(SIM_DT);
+  const run = (ticks, each = null) => { for (let i = 0; i < ticks; i++) { step(); each?.(i); } };
+  const tap = (code, ticks = 1, point = null) => {
+    send(flightKeyDownDescriptor(state, { code }, () => point));
+    run(ticks);
+    send(flightKeyUpDescriptor({ code }));
+  };
+  const refused = [];
+  for (const name of ['tether:lineControlDenied', 'toast']) bus.on(name, p => refused.push(p));
+  const point = { ...load.pos, active: true, screenX: 750, screenY: 320 };
+  step();
+  send({ type: 'cursorProjection', ...point, tetherPointer: point });
+  tap('KeyF', 1, point);
+  assert.equal(state.player.tether.active && state.player.tether.targetId, load.id, 'F puts it on the Rope');
+  return { state, pilot, load, step, run, tap, refused, rest: () => (state.player.tether || line).restLength,
+    gap: () => Math.hypot(load.pos.x - pilot.pos.x, load.pos.z - pilot.pos.z) };
+}
+
+test('a crate roped far away winds in to swinging length and stays there', async t => {
+  const h = await rope(t, 200);
+  assert.ok(h.rest() > 180, `caught at ${h.rest()}`);
+  const seen = [];
+  let nearest = Infinity;
+  h.run(120, () => seen.push({ rest: h.rest(), reeling: h.state.player.tether.reeling, strength: h.state.player.tether.reelStrength, rate: h.state.player.tether.lineLengthRate }));
+  const done = seen.findIndex(row => Math.abs(row.rest - HAUL.swingLength) < 1e-3);
+  assert.ok(done > 0, `at ${seen.at(-1).rest} after two seconds`);
+  for (let i = 1; i < seen.length; i++) assert.ok(seen[i].rest <= seen[i - 1].rest + 1e-9, 'it never pays out');
+  // The picture and the motor both read the line's own account of itself.
+  const middle = seen[done >> 1];
+  assert.ok(middle.reeling && middle.rate < 0 && middle.strength > 0.5, 'the winch is seen and heard working');
+  assert.ok(!seen.at(-1).reeling && seen.at(-1).rate === 0 && seen.at(-1).strength === 0, 'and rests when it is in');
+  const speed = Math.hypot(h.load.vel.x - h.pilot.vel.x, h.load.vel.z - h.pilot.vel.z);
+  h.run(240, () => { nearest = Math.min(nearest, h.gap()); });
+  t.diagnostic(`in after ${done + 1} ticks; two seconds in it moves at ${speed.toFixed(1)} WU/s to the ship and comes no nearer than ${nearest.toFixed(1)} WU`);
+  assert.ok(Math.abs(h.rest() - HAUL.swingLength) < 1e-3, `still ${h.rest()} four seconds later`);
+  assert.deepEqual(h.refused, [], 'nothing was asked for, so nothing is refused out loud');
+});
+
+test('fly past a crate, rope it, and it comes round you fast on a short line', async t => {
+  const h = await rope(t, 200, { flying: { x: 0, z: 100 } });
+  h.run(120);
+  const gaps = [];
+  h.run(180, () => gaps.push(h.gap()));
+  const round = Math.hypot(h.load.vel.x - h.pilot.vel.x, h.load.vel.z - h.pilot.vel.z);
+  t.diagnostic(`it goes round at ${round.toFixed(1)} WU/s, ${Math.min(...gaps).toFixed(1)} to ${Math.max(...gaps).toFixed(1)} WU out`);
+  assert.ok(Math.min(...gaps) > 85 && Math.max(...gaps) < 100, 'a steady circle');
+  assert.ok(round > 1.5 * 100, 'well over the speed you passed it at');
+});
+
+test('one caught closer than that keeps the length it was caught at', async t => {
+  const h = await rope(t, 60);
+  const caught = h.rest();
+  assert.ok(caught < HAUL.swingLength);
+  h.run(120, () => assert.equal(h.state.player.tether.reeling, false));
+  assert.equal(h.rest(), caught);
+});
+
+test('one touch of the reel and the line is the pilot\'s for the rest of the catch', async t => {
+  const h = await rope(t, 200);
+  while (h.rest() > 150) h.step();
+  const before = h.rest();
+  h.tap('BracketRight');
+  assert.ok(h.rest() > before, 'that tick pays out and does not wind');
+  const left = h.rest();
+  h.run(180);
+  assert.equal(h.rest(), left, 'and the winch does not start again');
+  // Let go and catch it again: a new catch winds in.
+  h.tap('KeyF');
+  assert.equal(h.state.player.tether.active, false);
+  h.run(30);
+  const point = { ...h.load.pos, active: true, screenX: 750, screenY: 320 };
+  h.tap('KeyF', 1, point);
+  assert.equal(h.state.player.tether.active, true, 'caught again');
+  h.run(120);
+  assert.ok(h.rest() <= HAUL.swingLength + 1e-3, `${h.rest()}`);
+});
+
+test('two ships\' weight winds in; anything heavier, a fixed rock and Adventure do not', async t => {
+  for (const [name, options, winds] of [
+    ['36', { mass: 36 }, true],
+    ['37', { mass: 37 }, false],
+    ['a fixed rock', { mass: 30, type: 'asteroid', dynamic: false }, false],
+    ['Adventure', { ruleset: null }, false],
+  ]) {
+    const h = await rope(t, 200, options);
+    assert.equal(resolvePhysicsBodySpec(h.pilot).mass, 18);
+    const caught = h.rest();
+    h.run(150);
+    if (winds) assert.ok(Math.abs(h.rest() - HAUL.swingLength) < 1e-3, `${name}: ${h.rest()}`);
+    else assert.equal(h.rest(), caught, name);
+  }
+});

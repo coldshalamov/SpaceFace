@@ -115,11 +115,15 @@ async function boot(t, spawn, { ruleset = 'swarm', hall = ruleset === 'swarm', w
     send({ type: 'cursorProjection', ...point, tetherPointer: point });
     send(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => point));
   };
+  // One touch of the reel with it: a catch left alone winds itself in (test/rope-swing-length.test.mjs),
+  // and these swings are aimed along the line at the length it was caught at.
   const tap = body => {
     press(body);
     step();
     send(flightKeyUpDescriptor({ code: 'KeyF' }));
+    send(flightKeyDownDescriptor(state, { code: 'BracketRight' }, () => null));
     step();
+    send(flightKeyUpDescriptor({ code: 'BracketRight' }));
   };
   /** The Rope breaks: nobody let go. */
   const snap = () => {
@@ -1560,6 +1564,34 @@ test('caught in flight, everyone is still aboard and swings on', async t => {
   assert.ok(Math.abs(h.core.mass - was) < 1e-9);
   burst(h);
   assert.equal(h.core.mass, 10);
+});
+
+test('left to itself the winch brings in what you catch, through the death of a ship and with a whole haul aboard', async t => {
+  const wound = h => Math.abs(h.state.player.tether.restLength - HAUL.swingLength) < 1e-3;
+  const ship = await boot(t, ({ enemy }) => ({ core: enemy('wasp_swarmer', 330, 0) }));
+  ship.step();
+  ship.press(ship.core);
+  ship.run(GRIP_GRACE_TICKS + 2);
+  const line = ship.state.player.tether.attachmentId;
+  assert.ok(ship.state.player.tether.restLength > 1.5 * HAUL.swingLength, 'still coming in');
+  ship.shootDead(ship.core, 200);
+  ship.run(120);
+  const wreck = ship.body(ship.state.player.tether.targetId);
+  assert.deepEqual([wreck.type, ship.state.player.tether.attachmentId], ['wreck', line], 'the same Rope holds its wreck');
+  assert.ok(wound(ship), `${ship.state.player.tether.restLength}`);
+
+  // In the air it weighs far more than two pilots; caught, it weighs what the pilot can swing.
+  const h = await load(t, 3);
+  letGo(h, 90, 90);
+  h.run(20);
+  assert.ok(h.core.mass > HAUL.swingMassRatio * h.pilot.mass);
+  h.press(h.core);
+  h.step();
+  assert.equal(h.caught.length, 1);
+  assert.ok(h.state.player.tether.restLength > HAUL.swingLength + 20, `caught at ${h.state.player.tether.restLength}`);
+  h.run(120);
+  assert.ok(wound(h), `${h.state.player.tether.restLength}`);
+  assert.equal(h.aboard().length, 3);
 });
 
 test('a second throw bursts the first', async t => {
