@@ -168,6 +168,8 @@ test('a guard stands on the pilot\'s side of its ward and swings round him, neve
   const pair = SWARM_FIGHT_PAIRS.wait, out = {};
   pdGlassPosition({ pos: { x: 300, z: 0 } }, { pos: { x: 120, z: 0 } }, 0, 0, pair, 0.85, out);
   assert.ok(out.x > 0 && out.x < 120 && Math.abs(out.z) < 1e-6, 'in front of the ward');
+  pdGlassPosition({ pos: { x: 100, z: 0 } }, { pos: { x: 75, z: 0 } }, 0, 0, pair, 0.85, out);
+  assert.ok(out.x > 40 && out.x < 60, 'a ward that comes in close still has its guard in front of it');
   pdGlassPosition({ pos: { x: 100, z: 1 } }, { pos: { x: -120, z: 0 } }, 0, 0, pair, 0.85, out);
   assert.ok(out.x > 0 && out.z > 20, 'the ward crossed over: the guard goes round');
 });

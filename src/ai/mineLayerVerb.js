@@ -93,15 +93,19 @@ function liveDriftingDebris(state, id, generation) {
   return isDriftingDebris(mapped) && occupantGenerationOf(mapped) === generation ? mapped : null;
 }
 
-function activeSpecialistMineCount(state, ownerId) {
+/** How many more mines this Jackal may lay: none at its cap, else what is free once those gone by the sim second `by` have gone. */
+function specialistMineRoom(state, ownerId, cap, by = -Infinity) {
   const order = Array.isArray(state.entityList) ? 'list' : 'map';
   const entities = queryLane(state, 'mines', mineCountScratch, order);
-  let count = 0;
+  let laid = 0, leaving = 0;
   for (const item of entities) {
     if (item?.alive === true && item.type === 'mine' && (item.ownerId === ownerId || item.data?.ownerId === ownerId)
-      && item.data?.swarmSpecialistMine === true) count++;
+      && item.data?.swarmSpecialistMine === true) {
+      laid++;
+      if (item.data.expiresAt <= by) leaving++;
+    }
   }
-  return count;
+  return laid < cap ? cap - laid + leaving : 0;
 }
 
 /** The wake point: behind the hull along its motion (nose heading when barely moving). */
@@ -182,10 +186,11 @@ function applySwarmJackalSalvo({ state, entity, doctrinePhase, tick, placeMine }
   if (doctrinePhase === 'wake_cue') {
     // Returning to a new cue after an interrupted drop never resumes the old payload.
     if (view.phase === 'active') endSwarmJackalSalvo(view, tick);
-    if (!view.salvoPoints && tick >= (view.nextSalvoTick || 0)
-      && activeSpecialistMineCount(state, entity.id) < tuning.mineCap) {
-      const planned = anchorSalvoToDriftingDebris(state, entity,
-        swarmMineWakeSalvoLayout(entity, tuning.salvoCount), tuning.salvoCount);
+    // Warn of no more mines than the cap will let fall.
+    const count = view.salvoPoints || tick < (view.nextSalvoTick || 0) ? 0 : Math.min(tuning.salvoCount,
+      specialistMineRoom(state, entity.id, tuning.mineCap, state.simTime + tuning.windupTicks / 60));
+    if (count > 0) {
+      const planned = anchorSalvoToDriftingDebris(state, entity, swarmMineWakeSalvoLayout(entity, count), count);
       view.salvoPoints = planned.points;
       view.salvoAnchors = planned.anchors;
       view.salvoAnchorGenerations = planned.anchorGenerations;
@@ -222,7 +227,7 @@ function applySwarmJackalSalvo({ state, entity, doctrinePhase, tick, placeMine }
   }
   if (view.phase !== 'active') return null;
   if (tick >= view.phaseEndsAt || view.salvoCursor >= view.salvoPoints.length
-    || activeSpecialistMineCount(state, entity.id) >= tuning.mineCap) {
+    || specialistMineRoom(state, entity.id, tuning.mineCap) <= 0) {
     endSwarmJackalSalvo(view, tick);
     return null;
   }

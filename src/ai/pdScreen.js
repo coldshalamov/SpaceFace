@@ -123,14 +123,18 @@ export function pdScreenPosition(charge, threat, screenDistance = 240, out = {})
 
 // A guard swings round the pilot to its ward's side; it never cuts straight through him.
 const GLASS_SWING_RAD = 0.6;
+// It stays this far in front of a ward that comes in close, but never nearer him than this share of the line.
+const GLASS_WARD_GAP_WU = 30, GLASS_NEAREST = 0.45;
 
-/** In a Swarm the guard stands on the pilot's side of its ward, `share` of the way out to the pair's line. */
+/** In a Swarm the guard stands on the pilot's side of its ward, at most `share` of the way out to the pair's line. */
 export function pdGlassPosition(self, charge, tx, tz, pair, share, out = {}) {
   const from = Math.atan2(self.pos.z - tz, self.pos.x - tx);
   let turn = Math.atan2(charge.pos.z - tz, charge.pos.x - tx) - from;
   if (turn > Math.PI) turn -= 2 * Math.PI; else if (turn < -Math.PI) turn += 2 * Math.PI;
   const at = from + Math.max(-GLASS_SWING_RAD, Math.min(GLASS_SWING_RAD, turn));
-  const ux = Math.cos(at), uz = Math.sin(at), stand = share * pairRadius(ux, uz, pair);
+  const ux = Math.cos(at), uz = Math.sin(at), line = pairRadius(ux, uz, pair);
+  const ward = Math.hypot(charge.pos.x - tx, charge.pos.z - tz);
+  const stand = Math.min(share * line, Math.max(GLASS_NEAREST * line, ward - GLASS_WARD_GAP_WU));
   out.x = tx + ux * stand;
   out.z = tz + uz * stand;
   return out;

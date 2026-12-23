@@ -100,6 +100,7 @@ test('a partially occupied specialist cap is rechecked before every mine request
   f.placeMine({ ownerId: f.jackal.id, pos: { x: 0, z: 0 } });
   f.requests.length = 0;
   f.step('wake_cue', 0);
+  assert.equal(f.jackal.data.swarmSpecialist.salvoPoints.length, 1, 'it warns of the one mine it has room for');
   assert.ok(f.step('mine_drop', firstRelease));
   assert.equal(f.step('mine_drop', secondRelease), null);
   assert.equal(f.step('mine_drop', thirdRelease), null);
