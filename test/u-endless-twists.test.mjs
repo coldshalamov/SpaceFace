@@ -19,6 +19,7 @@ import {
   swarmNextBossFor,
   swarmRosterFor,
 } from '../src/data/swarmMode.js';
+import { swarmCourseFor } from '../src/data/swarmCourse.js';
 import { swarmCastFor } from '../src/data/swarmCourseCast.js';
 import {
   SURVIVAL_ENDLESS_TWISTS,
@@ -60,6 +61,7 @@ test('rounds 1-30 carry no twist: the opening, the reinforcements and the champi
       `wave ${wave} opens with its written ships and no others`);
     assert.deepEqual(plan.swarm.roster.map((row) => [row.enemyId, row.weight]),
       cast.stream.map((row) => [row.enemyId, row.weight]), `wave ${wave} reinforcements keep their written shares`);
+    assert.equal(plan.arenaPhase, swarmCourseFor(wave, ARENA).room.phase, `wave ${wave} keeps its written room law`);
   }
 });
 

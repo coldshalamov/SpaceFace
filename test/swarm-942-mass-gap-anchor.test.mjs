@@ -98,8 +98,9 @@ test('the wall batch materializes beyond the wall line from the ROOM anchor, not
     const heavyId = massGap.heavyEnemyId;
     const wallBodies = [];
     // The opener's own spacing can push the owed wall batch past its authored tick —
-    // it is a floor, not a deadline — so the window leaves room for the breath.
-    for (let tick = 0; tick < SWARM_MASS_GAP_CLOSE_TICKS + 120 && wallBodies.length === 0; tick++) {
+    // it is a floor, not a deadline — so the window leaves room for the breath. Past round 30 the
+    // named twist's own ships open the round too, and the wall waits its turn behind them.
+    for (let tick = 0; tick < SWARM_MASS_GAP_CLOSE_TICKS + 240 && wallBodies.length === 0; tick++) {
       h.state.tick++;
       h.state.simTime += 1 / 60;
       // Chaff dies on contact; the wall pair alone survives to be measured.

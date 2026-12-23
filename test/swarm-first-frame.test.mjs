@@ -51,8 +51,11 @@ function opening(seed, set) {
     assert.ok(rock, 'the pilot has loose ammunition at first control');
     assert.ok(crate && distance(crate) <= 150, 'the crate to rope is one swing from the pilot');
     assert.ok(crate.pos.x < pilot.pos.x, 'the crate sits on screen right, on the pack\'s way in');
-    // 01ac4f05ba: the Arc Coil by the start arrives in round six, once a pilot knows the haul.
-    assert.equal(live.some(e => e.data?.[HAZARD_TOTEM_TAG] && distance(e) <= 350), false, 'no coil near the first haul');
+    // 01ac4f05ba: the Arc Coil by the start arrives in round six, once a pilot knows the haul. It stands
+    // some 400 from the pilot, the wing coils 1400 and more.
+    const coils = live.filter(e => e.data?.[HAZARD_TOTEM_TAG]);
+    assert.ok(coils.length > 0, 'the wings have their coils');
+    assert.ok(coils.every(e => distance(e) > 1000), 'no coil near the first haul');
     if (set) {
       const roof = set.root.getObjectByName('Foundry gatehouse roof');
       set.installBanks(live, wave);

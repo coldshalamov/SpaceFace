@@ -420,14 +420,15 @@ test('Standard seed 73311 R32 pressure receipts stay in roster, surge and quota,
   const wave = 32;
   const plan = resolve(wave, { seed, swarmStake: 'contender' });
   const { swarm } = plan;
-  const reserve = planFoundryVisualReserve(plan, { ...options, seed });
+  // Fast Fodder's round sends mostly Wasps and Reavers, so a ghost is ready by the batch floor, not by its share.
+  const reserve = planFoundryVisualReserve(plan, { arenaId, seed });
   assert.equal(plan.schedule.some(entry => entry.debut || entry.champion || entry.characterScoreId), false);
   const scheduled = scheduledTotal(plan);
   const ghost = reserve.rows.find(row => row.enemyId === 'quiet_ghost');
   assert.ok(ghost, 'quiet_ghost is in the unlocked R32 stream');
   assert.equal(ghost.scheduled, scheduledById(plan).get('quiet_ghost') ?? 0);
-  assert.ok(ghost.warmCount >= 1, 'a Quiet Ghost pick finds a ready root');
-  assert.ok(ghost.warmCount <= reserve.worstStreamBatch, 'ready ghost stock stays within one surge');
+  assert.ok(reserve.worstStreamBatch > 0);
+  assert.equal(ghost.warmCount, reserve.worstStreamBatch, 'a Quiet Ghost pick finds a whole group ready, and no more');
   assert.equal(ghost.capacity, ghost.carried + ghost.warmCount);
   // The stream eventually rolls a Quiet Ghost for this seed; its first body is covered.
   let ghostPickIndex = -1;
