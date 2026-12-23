@@ -874,7 +874,7 @@ export const newGameScreen = {
     // The desk stage folds the difficulty under Options, so the note that explains it stands under that key:
     // at the foot it named four presets nothing else on the closed screen shows. The phone page keeps it
     // last in its scroll (mobileScreenLayouts.js orders it there).
-    const insuranceNote = el('div', 'k-fine sf-ng-options-note', 'Casual, Standard and Veteran deaths use insurance. Ironman ends the run.');
+    const insuranceNote = el('div', 'k-fine sf-ng-options-note', 'Insurance covers death. Ironman ends the run.');
     if (phone) rootEl.appendChild(insuranceNote); else options.insertAdjacentElement('afterend', insuranceNote);
 
     if (phone) {
