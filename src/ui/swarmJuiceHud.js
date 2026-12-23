@@ -789,7 +789,9 @@ export const swarmJuiceHud = {
     for (const p of this._popups) {
       _world.x = p.pos.x; _world.z = p.pos.z;
       const screen = project(_world, _screen);
-      const onScreen = screen && screen.onScreen !== false && Number.isFinite(screen.x) && Number.isFinite(screen.y);
+      // The pilot's own big throw may land past the edge: its word stands at the edge nearest to it.
+      const onScreen = screen && (screen.onScreen !== false || (p.kind === 'hero' && !screen.behind))
+        && Number.isFinite(screen.x) && Number.isFinite(screen.y);
       setHidden(p.node, !onScreen);
       if (!onScreen) continue;
       p.entry.x = screen.x; p.entry.y = screen.y;
@@ -920,13 +922,20 @@ export const swarmJuiceHud = {
    * inside the breath after it must beat it. A granted word takes the glass: every other goes. The haul's
    * charge is not praise: it leaves the breath as it was, and the glass is free when it goes.
    */
-  _claimWord(kind, rank, now, ttl) {
+  _wordEarned(kind, rank, now) {
     const last = this._word;
     if (last && now < last.until && rank < last.rank) return false;
-    if (PRAISE.has(kind) && now < last?.quiet?.until && rank <= last.quiet.rank) return false;
+    return !(PRAISE.has(kind) && now < last?.quiet?.until && rank <= last.quiet.rank);
+  },
+
+  _claimWord(kind, rank, now, ttl) {
+    if (!this._wordEarned(kind, rank, now)) return false;
+    const last = this._word;
     this._word = { rank, until: now + ttl, quiet: kind === 'haul' ? last?.quiet : { rank, until: now + ttl + WORD_QUIET_S } };
     for (const call of this._calls) call.node?.remove?.();
     this._calls = [];
+    // A first is struck once ever: cut off before it could be read, it goes back to the front of the queue.
+    if (this._stamp && this._stamp.until - now > SWARM_MASTERY_STAMP_TTL_S / 2) this._stampQueue.unshift(this._stamp);
     this._stamp = null;
     this._dropHaulWord();
     for (const p of this._popups.slice()) if (p.kind !== 'score') this._removeImpactPopup(p);
@@ -943,8 +952,9 @@ export const swarmJuiceHud = {
     this._dropHaulWord();
     if (!text || !isSwarmRuleset(this.state?.run?.ruleset) || arcadeEffectsLevel(this.state.settings) === 'off') return;
     const ttl = burst ? HAUL_BURST_S : HAUL_GROWN_S;
-    if (!claimCalloutVoice('sj:haul', HAUL_VOICE, ttl * 1000)) return;
     const now = worldNowFor(this.state);
+    if (!this._wordEarned('haul', HAUL_WORD_RANK, now)) return;
+    if (!claimCalloutVoice('sj:haul', HAUL_VOICE, ttl * 1000)) return;
     if (!this._claimWord('haul', HAUL_WORD_RANK, now, ttl)) return;
     this._clearImpactPopups();
     this._haul = { text, burst, until: now + ttl, coreId: p.coreId, pos: { x: p.x, z: p.z }, reach: p.lumpRadius,
@@ -983,6 +993,7 @@ export const swarmJuiceHud = {
 
   _showImpactPopup(popup) {
     if (this._haul) return; // the charge stands alone
+    if (popup.kind !== 'score' && popup.kind !== 'hero' && !this._onGlass(popup.pos)) return;
     if (popup.kind !== 'score'
       && !this._claimWord(popup.kind, impactWordRank(popup), popup.atS, IMPACT_POPUP_LIFE_S)) return;
     const priority = popup.kind === 'score' ? FT_PRIORITY.status : FT_PRIORITY.earned;
@@ -998,6 +1009,14 @@ export const swarmJuiceHud = {
     const record = { ...popup, node, entry: adm.entry, halfWidth, x: NaN, y: NaN, opacity: NaN };
     adm.entry.evict = () => this._removeImpactPopup(record);
     this._popups.push(record);
+  },
+
+  /** A word is spent only where the player can see it. */
+  _onGlass(pos) {
+    const project = this.helpers?.worldToScreen;
+    if (!project) return true;
+    _world.x = pos.x; _world.z = pos.z;
+    return project(_world, _screen)?.onScreen !== false;
   },
 
   _removeImpactPopup(popup) {
@@ -1045,6 +1064,9 @@ export const swarmJuiceHud = {
     const displayText = p.text;
     const pri = CALL_PRIORITY[kind] ?? CALL_PRIORITY_DEFAULT;
     const cur = this._calls[0];
+    // The same praise again never holds the glass longer, and a word nobody will see never hushes a person.
+    if (PRAISE.has(kind) && cur?.kind === kind && cur.until > now) { cur.text = displayText; return; }
+    if (!this._wordEarned(kind, pri, now)) return;
     // The stunt lane shares this voice: a first-beat word (LATCHED) holds the centre against a
     // lower kill word, and the reverse.
     if (!claimCalloutVoice(`sj:${kind}`, pri, CALL_TTL_S * 1000)) return;

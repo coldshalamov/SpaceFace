@@ -224,6 +224,8 @@ test('one earned word on the glass: a call, a word at the hit and a stamp never 
   h.emit('swarm:announce', { kind: 'overdrive', text: 'OVERDRIVE' });
   h.tick();
   assert.deepEqual(words(), ['OVERDRIVE'], 'and gives it to something bigger');
+  h.tick(1.5);
+  assert.deepEqual(words(), ['FIRST THROW'], 'a first cut off before it was read comes back when the glass is free');
   swarmJuiceHud.destroy();
 });
 
@@ -291,6 +293,30 @@ function haulBoot({ settings = {}, obstacles = [], glass = GLASS, scale = 1 } = 
       word: haulWordFor(count), onBoss: false, reason: 'ship', struck: 1, ...over }),
   };
 }
+
+test('a word is spent only where it can be seen, praise cannot hold the glass, and a refused word hushes nobody', (t) => {
+  const h = haulBoot();
+  t.after(() => swarmJuiceHud.destroy());
+  const word = (kind, text, x, count) => { h.bus.emit('swarm:word', { kind, word: text, count, pos: { x, z: 0 }, atS: h.state.simTime }); h.tick(); };
+  const calls = () => swarmJuiceHud._calls.map((c) => c.text);
+  word('multi', 'Pile-up 9', 5000, 9);
+  word('multi', 'Pile-up 3', 60, 3);
+  assert.deepEqual(h.pops(), ['Pile-up 3'], 'a pile-up nobody saw does not silence the one in the picture');
+  word('hero', 'RAZOR', 5000);
+  const hero = swarmJuiceHud._popups.find((p) => p.kind === 'hero');
+  assert.ok(!hero.node.hidden && hero.right <= GLASS.innerWidth, 'your own long throw is named at the edge it went over');
+
+  const heard = h.claims.length;
+  h.bus.emit('swarm:announce', { kind: 'revenge', text: 'REVENGE' });
+  h.tick(1.6);
+  h.bus.emit('swarm:announce', { kind: 'revenge', text: 'REVENGE' });
+  assert.deepEqual(calls(), []);
+  assert.equal(h.claims.length, heard, 'a word that never showed took nothing from a person speaking');
+
+  h.tick(5);
+  for (let i = 0; i < 3; i++) { h.bus.emit('swarm:announce', { kind: 'closecall', text: 'CLOSE CALL' }); h.tick(0.6); }
+  assert.deepEqual(calls(), [], 'a kill a beat while nearly dead says it once, not for as long as it lasts');
+});
 
 test('every haul event crosses from the simulation to the page whole', () => {
   const sent = {
