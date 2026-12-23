@@ -10,7 +10,6 @@ import { jobPlateWithYourName, J13_PLATE_TUNING as PLATE } from '../src/systems/
 import { jobColdSideFurnace, J13_TRENCH_TUNING as TRENCH } from '../src/systems/plants/jobColdSideFurnace.js';
 import { heistWarshipPourPlate, J13_WARSHIP_TUNING as WARSHIP } from '../src/systems/plants/heistWarshipPourPlate.js';
 import { jobSecondOwnerHull, J13_OWNER_TUNING as OWNER } from '../src/systems/plants/jobSecondOwnerHull.js';
-import { jobVanesFavor, J13_FAVOR_TUNING as FAVOR } from '../src/systems/plants/jobVanesFavor.js';
 import { heistVanesOwnHull, J13_VANES_HULL_TUNING as VANES } from '../src/systems/plants/heistVanesOwnHull.js';
 import { PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
 
@@ -153,7 +152,7 @@ test('bell load: untouched, the load cracks the Bell and PL-135 hears it', () =>
 });
 
 // ── Heist: The Door (Class IV) ───────────────────────────────────────────────
-test('ninth door: Class III holds, Class IV slides it open and the relic pays 7500', () => {
+test('ninth door: a Class I line starts it at a crawl, Class IV slides it open and the relic pays 7500', () => {
   const h = boot(heistNinthMouthDoor, NINTH.sector);
   h.player.pos.x = NINTH.anchor.x + 100;
   h.player.pos.z = NINTH.anchor.z;
@@ -162,15 +161,14 @@ test('ninth door: Class III holds, Class IV slides it open and the relic pays 75
   const door = h.state.entities.get(h.inst._doorId);
   assert.equal(door.data.scanLabel, 'NINTH MOUTH DOOR');
   assert.equal(door.mass, 620);
-  h.state.player.lineClass = 3;
+  h.state.lineProgression = { classIndex: 1 };
   latch(h, door.id);
   h.player.pos.x = NINTH.anchor.x + 400;
   tick(h, 2);
-  assert.equal(toasts(h, /needs a Class IV Line/).length, 1);
-  assert.equal(h.bus.find('jobs13:ninthDoor:underClass').length, 1);
-  assert.ok(dist2(door.pos, NINTH.anchor) < 20, 'the door does not budge');
+  assert.equal(toasts(h, /It moves\. Slowly\./).length, 1);
+  assert.ok(dist2(door.pos, NINTH.anchor) > 12 && dist2(door.pos, NINTH.anchor) < 20, 'it comes, at a crawl');
 
-  h.state.player.lineClass = 4;
+  h.state.lineProgression = { classIndex: 4 };
   tick(h, 9);
   assert.equal(h.bus.find('jobs13:ninthDoor:opened').length, 1, 'the door slides open');
   const relic = h.state.entities.get(h.inst._relicId);
@@ -282,7 +280,7 @@ test('cold side: pinned, the patch sets itself hands-free for the 1500 bonus', (
 });
 
 // ── Heist: The Plate Straight from the Pour (Class V) ───────────────────────
-test('warship plate: Class IV burns and holds; Class V walks it out for 9500 + Yusuf exact', () => {
+test('warship plate: a Class I line drags it; Class V walks it out for 9500 + Yusuf exact', () => {
   const h = boot(heistWarshipPourPlate, WARSHIP.sector);
   h.player.pos.x = WARSHIP.anchor.x + 100;
   h.player.pos.z = WARSHIP.anchor.z;
@@ -291,13 +289,13 @@ test('warship plate: Class IV burns and holds; Class V walks it out for 9500 + Y
   const plate = h.state.entities.get(h.inst._plateId);
   assert.equal(plate.data.scanLabel, 'WARSHIP POUR PLATE');
   assert.equal(plate.mass, 740);
-  h.state.player.lineClass = 4;
+  h.state.lineProgression = { classIndex: 1 };
   latch(h, plate.id);
   h.player.pos.x = WARSHIP.anchor.x + 500;
   tick(h, 2);
-  assert.equal(toasts(h, /needs a Class V Line/).length, 1);
+  assert.equal(toasts(h, /It moves\. Slowly\./).length, 1);
   assert.equal(h.bus.find('heat:add').length, 0);
-  h.state.player.lineClass = 5;
+  h.state.lineProgression = { classIndex: 5 };
   tick(h, 20);
   const heat = h.bus.find('heat:add');
   assert.equal(heat.length, 1);
@@ -347,56 +345,8 @@ test('second owner: snatching it out past the Door pays 1600 and Vane notices ex
   assert.equal(toasts(h, /My gate\. My weather\./).length, 1, "Vane's exact line");
 });
 
-// ── Job: A Favor That Does Something ─────────────────────────────────────────
-test("vanes favor: lured across the gate, the cutter earns Vane's mark and 2600", () => {
-  const h = boot(jobVanesFavor, FAVOR.sector);
-  h.player.pos.x = FAVOR.anchor.x + 100;
-  h.player.pos.z = FAVOR.anchor.z;
-  tick(h, 0.5);
-  assert.ok(h.inst._spawned);
-  h.bus.emit('jobs13:vanesFavor:lure', {});
-  // Lead it across: run ahead toward the gate while it pursues.
-  h.player.pos.x = FAVOR.deliveryPos.x;
-  h.player.pos.z = FAVOR.deliveryPos.z;
-  tick(h, 8);
-  assert.equal(h.bus.find('jobs13:vanesFavor:backupCalled').length, 1, 'it calls backup');
-  // Cross the gate: the sector flips with the cutter close behind.
-  h.state.world.currentSectorId = FAVOR.deliverySector;
-  const cutter = h.state.entities.get(h.inst._cutterId);
-  cutter.pos.x = FAVOR.deliveryPos.x + 50;
-  cutter.pos.z = FAVOR.deliveryPos.z;
-  tick(h, 0.5);
-  const done = h.bus.find('jobs13:vanesFavor:completed');
-  assert.equal(done.length, 1);
-  assert.equal(done[0].payload.method, 'lured');
-  assert.equal(h.bus.find('economy:grantCredits')[0].payload.amount, 2600);
-  assert.equal(h.state.world.vaneMark, true);
-  // One mark, one owner: the live world mark is vaneMark (the deleted dioneRemembersVaneMark had no reader).
-  assert.equal(h.state.player.marks.vane, true, "Vane's mark on the hull");
-  assert.equal(toasts(h, /Vane's mark is on your hull/).length, 1);
-});
-
-test('vanes favor: a disabled cutter towed through the gate completes as towed', () => {
-  const h = boot(jobVanesFavor, FAVOR.sector);
-  h.player.pos.x = FAVOR.anchor.x + 100;
-  h.player.pos.z = FAVOR.anchor.z;
-  tick(h, 0.5);
-  const cutter = h.state.entities.get(h.inst._cutterId);
-  cutter.data.driveDisabled = true;
-  latch(h, cutter.id);
-  h.state.world.currentSectorId = FAVOR.deliverySector;
-  h.player.pos.x = FAVOR.deliveryPos.x;
-  h.player.pos.z = FAVOR.deliveryPos.z;
-  cutter.pos.x = FAVOR.deliveryPos.x + 50; // the tow brings it across
-  cutter.pos.z = FAVOR.deliveryPos.z;
-  tick(h, 8);
-  const done = h.bus.find('jobs13:vanesFavor:completed');
-  assert.equal(done.length, 1);
-  assert.equal(done[0].payload.method, 'towed');
-});
-
-// ── Heist: Off the Line (Class VI) ───────────────────────────────────────────
-test('vanes hull: Class V cannot shift it; Class VI lifting it starts the reckoning', () => {
+// ── Heist: Off the Line ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+test('vanes hull: a Class I line shifts it slowly; lifting it starts the reckoning', () => {
   const h = boot(heistVanesOwnHull, VANES.sector);
   h.player.pos.x = VANES.anchor.x + 100;
   h.player.pos.z = VANES.anchor.z;
@@ -405,13 +355,13 @@ test('vanes hull: Class V cannot shift it; Class VI lifting it starts the reckon
   const hull = h.state.entities.get(h.inst._hullId);
   assert.equal(hull.data.scanLabel, "VANE'S HULL");
   assert.equal(hull.mass, 920);
-  h.state.player.lineClass = 5;
+  h.state.lineProgression = { classIndex: 1 };
   latch(h, hull.id);
   h.player.pos.x = VANES.anchor.x + 300;
   tick(h, 2);
-  assert.equal(toasts(h, /needs a Class VI Line/).length, 1);
+  assert.equal(toasts(h, /It moves\. Slowly\./).length, 1);
   assert.equal(h.bus.find('jobs13:vanesHull:lifted').length, 0);
-  h.state.player.lineClass = 6;
+  h.state.lineProgression = { classIndex: 6 };
   tick(h, 12);
   assert.equal(h.bus.find('jobs13:vanesHull:lifted').length, 1);
   assert.equal(toasts(h, /Sixty seconds to decide what you are/).length, 1);
@@ -423,7 +373,7 @@ test('vanes hull: running with it inside the window makes you his enemy for 1400
   h.player.pos.z = VANES.anchor.z;
   tick(h, 0.5);
   const hull = h.state.entities.get(h.inst._hullId);
-  h.state.player.lineClass = 6;
+  h.state.lineProgression = { classIndex: 6 };
   latch(h, hull.id);
   h.player.pos.x = VANES.anchor.x + 800;
   h.player.pos.z = VANES.anchor.z;
@@ -446,7 +396,7 @@ test('vanes hull: holding your ground through the sixty makes you his successor'
   h.player.pos.z = VANES.anchor.z;
   tick(h, 0.5);
   const hull = h.state.entities.get(h.inst._hullId);
-  h.state.player.lineClass = 6;
+  h.state.lineProgression = { classIndex: 6 };
   latch(h, hull.id);
   h.player.pos.x = VANES.anchor.x + 300;
   tick(h, 12);

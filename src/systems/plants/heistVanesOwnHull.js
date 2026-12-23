@@ -1,10 +1,12 @@
-// 13_JOBS_AND_HEISTS.md — Sker, Heist: Off the Line (Line Class VI).
-// Boss Vane's own hull hangs on the last hook with Vane watching from the gantry. A Class VI
-// line lifts it; then sixty seconds decide what you are — run with it and be his enemy, or
-// hold your ground and be his successor.
+// 13_JOBS_AND_HEISTS.md — Sker, Heist: Off the Line (wants Line Class VI).
+// Boss Vane's own hull hangs on the last hook with Vane watching from the gantry. Any line
+// lifts it, a Class VI at full pace; then sixty seconds decide what you are: run with it and be
+// his enemy, or stand your ground and be his successor.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits/heat, no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { heavyHaulPace } from '../../data/lineProgression.js';
+import { holdPlantOffer } from './plantOffer.js';
 
 export const J13_VANES_HULL_SETTLED = 'jobs13:vanesHull:settled';
 
@@ -12,7 +14,7 @@ export const J13_VANES_HULL_TUNING = Object.freeze({
   anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -1380, z: 1260 }, 'sector_sker_haven')),
   sector: 'sector_sker_haven',
   activationRadiusWu: 640,
-  requiredLineClass: 6,
+  wantsLineClass: 6,
   liftWu: 180,
   reckoningS: 60,
   runClearWu: 440,
@@ -23,11 +25,6 @@ export const J13_VANES_HULL_TUNING = Object.freeze({
 
 function dist(a, b) {
   return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
-
-function playerLineClass(state) {
-  const lc = state.player && state.player.lineClass;
-  return Number.isFinite(lc) ? lc : 1;
 }
 
 export const heistVanesOwnHull = {
@@ -42,7 +39,7 @@ export const heistVanesOwnHull = {
     this.helpers = ctx.helpers || {};
     this._spawned = false;
     this._hullId = null;
-    this._underClassWarned = false;
+    this._slowNoted = false;
     this._lifted = false;
     this._liftedAt = null;
     this._done = false;
@@ -59,6 +56,7 @@ export const heistVanesOwnHull = {
     if (!state || this._done || !this._lifted) return;
     const T = J13_VANES_HULL_TUNING;
     this._done = true;
+    holdPlantOffer(this, 'vanesHull', false);
     state.world.vaneStance = 'successor';
     if (!state.player) state.player = {};
     if (!state.player.marks) state.player.marks = {};
@@ -104,22 +102,17 @@ export const heistVanesOwnHull = {
 
     if (!this._lifted) {
       if (!latched) return;
-      if (playerLineClass(state) < T.requiredLineClass) {
-        if (!this._underClassWarned) {
-          this._underClassWarned = true;
-          if (this.bus) {
-            this.bus.emit('jobs13:vanesHull:underClass', { lineClass: playerLineClass(state), t: now });
-            this.bus.emit('toast', { text: "Vane's hull won't shift — needs a Class VI Line.", kind: 'warn', ttl: 3.6 });
-          }
-        }
-        return;
+      const pace = heavyHaulPace(state, T.wantsLineClass);
+      if (pace < 1 && !this._slowNoted) {
+        this._slowNoted = true;
+        this.bus?.emit('toast', { text: 'It moves. Slowly.', kind: 'info', ttl: 3 });
       }
-      // Class VI: the hull comes off the hook.
+      // The hull comes off the hook.
       const dx = player.pos.x - hull.pos.x;
       const dz = player.pos.z - hull.pos.z;
       const d = Math.hypot(dx, dz) || 1;
-      hull.vel.x = (dx / d) * 20;
-      hull.vel.z = (dz / d) * 20;
+      hull.vel.x = (dx / d) * 20 * pace;
+      hull.vel.z = (dz / d) * 20 * pace;
       hull.pos.x += hull.vel.x * dt;
       hull.pos.z += hull.vel.z * dt;
       if (dist(hull.pos, T.anchor) >= T.liftWu) {
@@ -133,13 +126,19 @@ export const heistVanesOwnHull = {
       return;
     }
 
+    holdPlantOffer(this, 'vanesHull', now - this._liftedAt < T.reckoningS, {
+      sender: 'VANE', headline: "THAT'S MY HULL", deadlineAt: this._liftedAt + T.reckoningS,
+      choices: [{ id: 'claimSeat', label: 'STAND YOUR GROUND' }, { id: 'run', label: 'RUN WITH IT', cancel: true }],
+    });
+
     // The reckoning window: the hull follows the rope while you decide.
     if (latched) {
       const dx = player.pos.x - hull.pos.x;
       const dz = player.pos.z - hull.pos.z;
       const d = Math.hypot(dx, dz) || 1;
-      hull.vel.x = (dx / d) * 20;
-      hull.vel.z = (dz / d) * 20;
+      const pace = heavyHaulPace(state, T.wantsLineClass);
+      hull.vel.x = (dx / d) * 20 * pace;
+      hull.vel.z = (dz / d) * 20 * pace;
     } else {
       hull.vel.x *= (1 - 0.4 * dt);
       hull.vel.z *= (1 - 0.4 * dt);
@@ -153,6 +152,7 @@ export const heistVanesOwnHull = {
     // Run with it: clear of the yard inside the window, and Sker never forgets.
     if (elapsed < T.reckoningS && clearOfHook >= T.runClearWu) {
       this._done = true;
+      holdPlantOffer(this, 'vanesHull', false);
       state.world.vaneStance = 'enemy';
       if (this.bus) {
         this.bus.emit('heat:add', { delta: 3, reason: 'vanes_hull_stolen' });
@@ -179,7 +179,7 @@ export const heistVanesOwnHull = {
     this.helpers = null;
     this._spawned = false;
     this._hullId = null;
-    this._underClassWarned = false;
+    this._slowNoted = false;
     this._lifted = false;
     this._liftedAt = null;
     this._done = false;

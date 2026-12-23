@@ -34,7 +34,7 @@ function makeState(boss, playerPos = { x: 120, z: 0 }) {
   return {
     playerId: 1,
     simTime: 10,
-    player: { lineHeadId: null, lineClass: 1 },
+    player: { lineHeadId: null },
     entities,
     combat: { attachments: { byId: {
       att1: { ownerId: 1, targetId: boss.id },

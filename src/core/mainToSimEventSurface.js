@@ -84,6 +84,10 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'industrialDisasters:command',
   'industrialDisasters:presentationReady',
   'industrialDisasters:requirePresentation',
+  'jobs13:fiveMinutesLate:hireTug',
+  'jobs13:freeLunch:useSiding',
+  'jobs13:secondOwner:buyParts',
+  'jobs13:vanesHull:claimSeat',
   'kinetic-league:enter',
   'kinetic-league:leave',
   'kinetic-league:retry',
@@ -121,6 +125,7 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'pilot:respecRequested',
   'pirateDisengage:verdict',
   'pirateParley:choose',
+  'plants:pl87:applaud',
   'player:recoveryRequested',
   'race:abort',
   'race:launchFailed',
@@ -378,4 +383,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=242 dynamic=42 legacy=19 excluded=9 total=242 knownUnforwarded=100
+// provenance: census=248 dynamic=42 legacy=19 excluded=9 total=248 knownUnforwarded=99

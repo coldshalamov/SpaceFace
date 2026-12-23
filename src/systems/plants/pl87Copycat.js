@@ -1,6 +1,8 @@
 // PL-87 Copycat — a kid in a skiff sees your slingshot kill and tries it. First they
 // spin right out. Later, somewhere else, they try again — and land it. Applaud.
 
+import { holdPlantOffer } from './plantOffer.js';
+
 export const PL87_TRIED_EVENT = 'plants:pl87:triedAndFailed';
 export const PL87_LANDED_EVENT = 'plants:pl87:landedIt';
 export const PL87_APPLAUD_EVENT = 'plants:pl87:applauded';
@@ -47,6 +49,7 @@ export const pl87Copycat = {
       if (!kid || !player || !kid.pos || !player.pos) return;
       if (Math.hypot(kid.pos.x - player.pos.x, kid.pos.z - player.pos.z) > PL87_TUNING.applaudRangeWu) return;
       this._applauded = true;
+      holdPlantOffer(this, 'copycat', false);
       if (this.bus) {
         this.bus.emit(PL87_APPLAUD_EVENT, {});
         this.bus.emit('toast', { text: 'You flash your lamps. Somewhere, a kid is flying ten feet taller.', kind: 'good', ttl: 4 });
@@ -72,7 +75,6 @@ export const pl87Copycat = {
       this._sawAt = now;
       this._sawSector = (state.world && state.world.currentSectorId) || 'unknown';
     });
-    on('lamps:flash', tryApplaud);
     on('plants:pl87:applaud', tryApplaud);
   },
 
@@ -137,16 +139,14 @@ export const pl87Copycat = {
       return;
     }
 
-    // Input-driven lamp flash applaud path.
-    if (this._phase === 'landed' && !this._applauded && state.input && state.input.flashLamps === true) {
+    // The kid is on the glass, waiting to see whether you saw.
+    if (this._phase === 'landed') {
       const kid = this._kidId != null && state.entities.get(this._kidId);
-      if (kid && kid.pos && Math.hypot(kid.pos.x - player.pos.x, kid.pos.z - player.pos.z) <= T.applaudRangeWu) {
-        this._applauded = true;
-        if (this.bus) {
-          this.bus.emit(PL87_APPLAUD_EVENT, {});
-          this.bus.emit('toast', { text: 'You flash your lamps. Somewhere, a kid is flying ten feet taller.', kind: 'good', ttl: 4 });
-        }
-      }
+      holdPlantOffer(this, 'copycat', !this._applauded && !!(kid && kid.pos)
+        && Math.hypot(kid.pos.x - player.pos.x, kid.pos.z - player.pos.z) <= T.applaudRangeWu, {
+        sender: 'KID IN A SKIFF', headline: 'DID YOU SEE THAT?',
+        choices: [{ id: 'applaud', label: 'FLASH YOUR LAMPS' }, { id: 'leave', label: 'FLY ON', cancel: true }],
+      });
     }
   },
 

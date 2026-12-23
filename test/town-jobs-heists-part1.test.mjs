@@ -298,7 +298,7 @@ test('free lunch: lining it off the moving train pays the 1200 tip', () => {
 });
 
 // ── Heist: The Whole String ──────────────────────────────────────────────────
-test('whole string: a thin line strains and holds; Class III hauls it for 5500 + Kessler exact', () => {
+test('whole string: a thin line drags it at a crawl; Class III hauls it for 5500 + Kessler exact', () => {
   const h = boot(heistWholeString, HEIST.sector);
   h.player.pos.x = HEIST.anchor.x + 100;
   h.player.pos.z = HEIST.anchor.z;
@@ -307,19 +307,17 @@ test('whole string: a thin line strains and holds; Class III hauls it for 5500 +
   const string = h.state.entities.get(h.inst._stringId);
   assert.equal(string.data.scanLabel, 'COUPLED FREIGHT STRING');
   assert.equal(string.mass, 480);
-  // Line Class 1: the coupling holds.
-  h.state.player.lineClass = 1;
+  // Line Class 1: it comes, at a crawl.
+  h.state.lineProgression = { classIndex: 1 };
   latch(h, string.id);
   h.player.pos.x = HEIST.anchor.x + 500;
   tick(h, 3);
-  assert.equal(toasts(h, /needs a Class III Line/).length, 1, 'the under-class warning');
-  assert.equal(h.bus.find('jobs13:wholeString:underClass').length, 1);
-  const beforeX = string.pos.x;
-  assert.ok(Math.abs(string.pos.x - HEIST.anchor.x) < 40, 'the string stays on the track');
+  assert.equal(toasts(h, /It moves\. Slowly\./).length, 1);
+  assert.ok(string.pos.x - HEIST.anchor.x > 20 && string.pos.x - HEIST.anchor.x < 40, 'dragged, not hauled');
   assert.equal(h.bus.find('heat:add').length, 0, 'no heat without the pull');
 
   // Class III: haul it off the track and clear the yard.
-  h.state.player.lineClass = 3;
+  h.state.lineProgression = { classIndex: 3 };
   tick(h, 14);
   const heat = h.bus.find('heat:add');
   assert.equal(heat.length, 1, 'customs heat on the pull');

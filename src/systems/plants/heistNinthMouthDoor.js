@@ -1,9 +1,10 @@
-// 13_JOBS_AND_HEISTS.md — Ceres, Heist: The Door (Line Class IV).
-// The sealed door at the back of the Ninth Mouth. A thin line strains and holds; a Class IV
-// line slides it open on a Weight-thread cache that reads 12.4 heavier than its volume.
+// 13_JOBS_AND_HEISTS.md — Ceres, Heist: The Door (wants Line Class IV).
+// The sealed door at the back of the Ninth Mouth. A thin line drags it open at a crawl, a Class IV
+// line at full pace, on a Weight-thread cache that reads 12.4 heavier than its volume.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { heavyHaulPace } from '../../data/lineProgression.js';
 
 export const J13_NINTH_COMPLETED = 'jobs13:ninthDoor:completed';
 
@@ -12,7 +13,7 @@ export const J13_NINTH_TUNING = Object.freeze({
   sector: 'sector_ceres_belt',
   activationRadiusWu: 600,
   slideWu: 140,
-  requiredLineClass: 4,
+  wantsLineClass: 4,
   payoutCr: 7500,
   relicCollectWu: 70,
   relicTowClearWu: 220,
@@ -20,11 +21,6 @@ export const J13_NINTH_TUNING = Object.freeze({
 
 function dist(a, b) {
   return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0));
-}
-
-function playerLineClass(state) {
-  const lc = state.player && state.player.lineClass;
-  return Number.isFinite(lc) ? lc : 1;
 }
 
 export const heistNinthMouthDoor = {
@@ -40,7 +36,7 @@ export const heistNinthMouthDoor = {
     this._spawned = false;
     this._doorId = null;
     this._relicId = null;
-    this._underClassWarned = false;
+    this._slowNoted = false;
     this._opened = false;
     this._done = false;
   },
@@ -113,23 +109,18 @@ export const heistNinthMouthDoor = {
         && String(att.targetId) === String(door.id) && String(att.ownerId) === String(state.playerId));
     if (!latched) return;
 
-    if (playerLineClass(state) < T.requiredLineClass) {
-      if (!this._underClassWarned) {
-        this._underClassWarned = true;
-        if (this.bus) {
-          this.bus.emit('jobs13:ninthDoor:underClass', { lineClass: playerLineClass(state), t: now });
-          this.bus.emit('toast', { text: 'Ninth Mouth door holds — needs a Class IV Line.', kind: 'warn', ttl: 3.6 });
-        }
-      }
-      return;
+    const pace = heavyHaulPace(state, T.wantsLineClass);
+    if (pace < 1 && !this._slowNoted) {
+      this._slowNoted = true;
+      this.bus?.emit('toast', { text: 'It moves. Slowly.', kind: 'info', ttl: 3 });
     }
 
-    // Class IV: the door slides on its track, grinding open.
+    // The door slides on its track, grinding open.
     const dx = player.pos.x - door.pos.x;
     const dz = player.pos.z - door.pos.z;
     const d = Math.hypot(dx, dz) || 1;
-    door.vel.x = (dx / d) * 20;
-    door.vel.z = (dz / d) * 20;
+    door.vel.x = (dx / d) * 20 * pace;
+    door.vel.z = (dz / d) * 20 * pace;
     door.pos.x += door.vel.x * dt;
     door.pos.z += door.vel.z * dt;
 
@@ -159,7 +150,7 @@ export const heistNinthMouthDoor = {
     this._spawned = false;
     this._doorId = null;
     this._relicId = null;
-    this._underClassWarned = false;
+    this._slowNoted = false;
     this._opened = false;
     this._done = false;
   },

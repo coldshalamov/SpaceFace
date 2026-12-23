@@ -130,7 +130,7 @@ function playerAttachmentToBoss(state, boss) {
 }
 
 function lineClassMultiplier(state) {
-  const cls = state && state.player && Number(state.player.lineClass);
+  const cls = Number(state && state.lineProgression && state.lineProgression.classIndex);
   if (!Number.isFinite(cls) || cls < 1) return 1;
   const TABLE = { 1: 1.0, 2: 1.35, 3: 1.8, 4: 2.4, 5: 3.2, 6: 4.3, 7: 5.8, 8: 8.0 };
   return TABLE[Math.min(8, Math.floor(cls))] || 1;

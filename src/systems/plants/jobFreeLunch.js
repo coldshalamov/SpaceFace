@@ -6,6 +6,7 @@
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { holdPlantOffer, shortOfCredits } from './plantOffer.js';
 
 export const J13_LUNCH_SERVED = 'jobs13:freeLunch:served';
 
@@ -17,6 +18,7 @@ export const J13_LUNCH_TUNING = Object.freeze({
   sidingSwitch: Object.freeze(sectorLocalToGlobalForSector({ x: -1180, z: 1020 }, 'sector_tethys_junction')),
   shutterRadiusWu: 95,
   switchBumpRadiusWu: 42,
+  switchCallRadiusWu: 160,
   sidingFeeCr: 300,
   sidingPayCr: 850,
   livePullPayCr: 1200,
@@ -61,6 +63,7 @@ export const jobFreeLunch = {
   _useSiding() {
     const state = this.state;
     if (!state || this._done || !this._spawned || this._stopped) return;
+    if (shortOfCredits(this, state, J13_LUNCH_TUNING.sidingFeeCr)) return;
     this._stopped = true;
     if (this.bus) {
       this.bus.emit('economy:chargeCredits', { amount: J13_LUNCH_TUNING.sidingFeeCr, reason: 'jobs13_siding_fee', label: 'PITBORN SIDING' });
@@ -136,11 +139,15 @@ export const jobFreeLunch = {
     // Bump the siding switch the physical way.
     if (!this._stopped) {
       const sw = this._switchId != null && state.entities.get(this._switchId);
+      holdPlantOffer(this, 'freeLunch', !!(sw && sw.pos) && dist(player.pos, sw.pos) <= T.switchCallRadiusWu, {
+        sender: 'PITBORN SIDING', headline: 'STOP THE STRING?', detail: "Ansel's crate rides third.",
+        choices: [{ id: 'useSiding', label: `THROW THE SIDING · ${T.sidingFeeCr} CR` }, { id: 'leave', label: 'LET IT ROLL', cancel: true }],
+      });
       if (sw && sw.pos && dist(player.pos, sw.pos) <= T.switchBumpRadiusWu) {
         const playerSpeed = Math.hypot(player.vel ? player.vel.x || 0 : 0, player.vel ? player.vel.z || 0 : 0);
         if (playerSpeed >= 8) this._useSiding();
       }
-    }
+    } else holdPlantOffer(this, 'freeLunch', false);
 
     const latched = state.combat && state.combat.attachments && state.combat.attachments.byId
       && Object.values(state.combat.attachments.byId).some((att) => att
