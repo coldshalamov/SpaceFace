@@ -10,6 +10,7 @@ import { runSession } from '../src/systems/runSession.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
 import { createPromptDeck } from '../src/ui/promptDeck.js';
 import { createEncounterChoicePrompt } from '../src/ui/encounterChoicePrompt.js';
+import { KILN_WAGERS, kilnWagerIdForRound, kilnWagerRow } from '../src/data/swarmCourseCast.js';
 import { promptDeckDocument } from './helpers/prompt-deck.mjs';
 
 function play(t) {
@@ -117,8 +118,30 @@ test('the round-1 breath carries the first card only; the first bet is after rou
   assert.equal(game.state.run.telemetry.kilnWager.paid, 120);
 });
 
+test('the course row picks the bet, and every line Kiln speaks is eight words or fewer', () => {
+  assert.equal(kilnWagerIdForRound(2, false), null, 'no bet before round 3');
+  assert.equal(kilnWagerIdForRound(3, false), 'clean', 'the first bet, after round 2');
+  assert.equal(kilnWagerIdForRound(4, false), 'clean');
+  assert.equal(kilnWagerIdForRound(5, true), 'sigil', 'a boss round takes the lock');
+  assert.equal(kilnWagerIdForRound(6, false), 'clean');
+  assert.equal(kilnWagerIdForRound(7, false), 'chain');
+  assert.equal(kilnWagerIdForRound(9, false), 'chain');
+  assert.equal(kilnWagerIdForRound(10, true), 'sigil');
+  assert.equal(kilnWagerIdForRound(12, false), 'clean');
+  assert.equal(kilnWagerIdForRound(3.5, false), null);
+  assert.deepEqual(KILN_WAGERS.map(row => row.id), ['clean', 'chain', 'sigil']);
+  for (const row of KILN_WAGERS) {
+    assert.equal(kilnWagerRow(row.id), row);
+    assert.ok(row.line.split(/\s+/).length <= 8, `Kiln's line fits eight words: ${row.line}`);
+  }
+  assert.equal(kilnWagerRow('clean').line, 'No hull hits next round. Double Scrap.');
+  assert.equal(kilnWagerRow('missing'), null);
+});
+
 test('a hull hit loses the bet and costs nothing; an explicit pass leaves no bet at all', t => {
   const lost = play(t);
+  const said = [];
+  lost.bus.on('swarm:announce', p => { if (p?.kind === 'kiln') said.push(p.text); });
   lost.breath(); // after round 1: no bet yet
   lost.nextRound();
   lost.breath(); // after round 2: the first bet, for round 3
@@ -130,6 +153,7 @@ test('a hull hit loses the bet and costs nothing; an explicit pass leaves no bet
   assert.equal(lost.state.run.credits - beforeLost, 120, 'the round still pays its own sweep');
   assert.equal(lost.state.run.telemetry.kilnWager.status, 'lost');
   assert.equal(lost.state.run.telemetry.kilnWager.paid, 0);
+  assert.ok(said.includes("That's coming out of your deposit."), 'Kiln names the loss, at no cost');
 
   const passed = play(t);
   passed.breath(); // after round 1: no bet yet
@@ -161,8 +185,6 @@ test('the boss lock is the round-5 bet, and chain is the round-7 bet', t => {
   game.breath(); // after round 1: no bet yet
   game.nextRound();
   game.breath(); // after round 2: clean for 3, let it lapse
-  const said = [];
-  lost.bus.on('swarm:announce', p => { if (p?.kind === 'kiln') said.push(p.text); });
   game.nextRound();
   game.breath(); // after round 3: clean for 4, let it lapse
   game.nextRound();
@@ -174,7 +196,6 @@ test('the boss lock is the round-5 bet, and chain is the round-7 bet', t => {
   assert.equal(game.state.run.wave, 5);
   const boss = { id: 2, alive: true, hull: 100, data: { boss: { kind: 'swarm', wave: 5 } } };
   game.state.entities.set(2, boss);
-  assert.ok(said.includes("That's coming out of your deposit."), 'Kiln names the loss, at no cost');
   game.state.player.targetId = 2;
   game.tick(); // locks the boss
   boss.alive = false;
