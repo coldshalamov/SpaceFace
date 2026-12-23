@@ -96,6 +96,8 @@ test('a lethal native side contact uses closing speed and respects the opening c
       run.bus.on('law:reportIncidentReceipt', report => reports.push(report));
       run.bus.on('law:response', response => responses.push(response));
 
+      const consequences = [];
+      run.bus.on('combat:collisionConsequence', (c) => consequences.push(c));
       run.step(4);
 
       const impact = impacts.find(event => event.aId === player.id && event.bId === patrol.id);
@@ -104,9 +106,22 @@ test('a lethal native side contact uses closing speed and respects the opening c
       assert.equal(Math.abs(impact.normal.z), 0); // Reversing the pair may produce -0.
       assert.ok(impact.preSolveClosingSpeed > 100);
       const kill = kills.find(event => event.id === patrol.id);
-      assert.equal(kill?.presentation.cause, 'ship_collision');
       assert.equal(impact.causalActorId, playerRams ? player.id : patrol.id);
-      assert.equal(kill.killerId === player.id, playerRams);
+      if (playerRams) {
+        // A ram the pilot drove into is caused: the 1-hull patrol dies to it.
+        assert.equal(kill?.presentation.cause, 'ship_collision');
+        assert.equal(kill.killerId === player.id, true);
+      } else {
+        // Fair-bump law (ef8dcdae): a contact the pilot did not drive into is an
+        // uncaused bump — capped at hull-1, so the 1-hull patrol cannot die to it
+        // and the law files no charge. Pin the receipt that says so.
+        assert.equal(kill, undefined, 'a passive bump kills nobody');
+        assert.equal(patrol.alive, true);
+        assert.equal(patrol.hull, 1, 'uncaused damage is capped at hull minus one');
+        const bump = consequences.find((c) => c.targetId === patrol.id);
+        assert.equal(bump?.uncaused, true, 'the patrol-driven contact reads uncaused');
+        assert.ok(!bump?.damageApplied, 'no damage packet was applied for the bump');
+      }
       // W-1: the whole opening (before and after the claim, until the dock beat) is the flying
       // lesson: a collision kill is an accident. Only normal flight prices it.
       const charge = playerRams && !opening;
