@@ -73,7 +73,9 @@ function play(t) {
     return offer;
   }
   function nextRound() {
-    // Accept advances without answering Kiln.
+    assert.ok(untilPhase('draft'));
+    // Later puts a waiting hand down; accept then advances without answering Kiln.
+    bus.emit('run:breathEndRequested', { later: true, wave: state.run.wave, runToken: state.run.retireToken });
     bus.emit('run:breathEndRequested', { wave: state.run.wave, runToken: state.run.retireToken });
     for (let i = 0; i < 2000 && state.run.phase !== 'active'; ++i) tick();
     assert.equal(state.run.phase, 'active', 'next round reaches flight');
