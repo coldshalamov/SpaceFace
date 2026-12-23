@@ -107,6 +107,33 @@ test('the burn ends clean: on release, on brake, on a wall and on death', async 
   assert.equal(dead.player.boost._burnT, 0);
 });
 
+test('the burn stops where the pilot stops it: hands off sheds the speed in half a second, a held throttle keeps it', async (t) => {
+  const after = async (hold) => {
+    const f = await flight(t, 'ship_wasp');
+    f.key('KeyW', true); f.run(1.5);
+    const cruise = speedOf(f.player);
+    f.key('ShiftLeft', true); f.run(1.2);
+    const top = speedOf(f.player);
+    f.key('ShiftLeft', false); if (!hold) f.key('KeyW', false);
+    const from = f.player.pos.x;
+    f.run(0.6);
+    return { cruise, top, left: speedOf(f.player), slid: f.player.pos.x - from, debt: f.player.boost._burnBleed };
+  };
+  const off = await after(false), held = await after(true);
+  t.diagnostic(JSON.stringify({ off, held }));
+  assert.ok(off.top > off.cruise * 2.5, 'the burn was a real one');
+  assert.ok(off.left < off.cruise * 1.1, `back to its own top speed: ${off.left.toFixed(0)}`);
+  assert.ok(off.slid < 500, 'inside a quarter of the Foundry hall');
+  assert.equal(off.debt, undefined, 'and the account is settled');
+  assert.ok(held.left > held.top * 0.8, 'throttle along the burn keeps the speed');
+
+  const roped = await flight(t, 'ship_wasp', { body: { pos: { x: 1250, z: 60 }, mass: 9000, dynamic: false } });
+  roped.key('KeyW', true); roped.key('ShiftLeft', true); roped.run(1.2);
+  roped.state.player.tether = { active: true, targetId: roped.other.id };
+  roped.key('ShiftLeft', false); roped.key('KeyW', false); roped.run(0.03);
+  assert.equal(roped.player.boost._burnBleed, undefined, 'a Rope takes the speed into the swing');
+});
+
 test('the Shiv burns the way the stick points, not only the way the nose points', async (t) => {
   const f = await flight(t, 'ship_wasp', { vel: { x: 0, z: 0 } });
   f.key('Period', true); f.key('ShiftLeft', true); f.run(0.6);

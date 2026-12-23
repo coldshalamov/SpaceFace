@@ -355,6 +355,7 @@ const LET_GO_FULL_REFUND_DV = 40;   // WU/s of launch that earns the whole let-g
 // A locked burn dies on a body the hull cannot shove aside; anything lighter it goes through.
 const BURN_WALL_MASS_RATIO = 4;
 const BURN_WALL_CLOSING_WU_S = 60;
+const BURN_BLEED_S = 0.5; // a finished burn is back at the hull's own top speed this soon
 const NEUTRAL_INPUT = Object.freeze({ moveX: 0, moveZ: 0, turnIntent: 0, boost: false, brake: false });
 const SG02_INPUT_DT = 1 / 60;   // fixed-step fallback for normalizeCraftInput's slew
 
@@ -531,7 +532,7 @@ export const flightV3 = {
       // resource-gated value; re-deriving it from raw input would desync audio/VFX when energy
       // cuts boost mid-hold (same fix as the retired legacy controller).
       const wasBoosting = player._wasBoosting || false;
-      if (player.flags.boosting && !wasBoosting) emitBoostToggle(this.bus, 'ship:boostStart', player.id);
+      if (player.flags.boosting && !wasBoosting) emitBoostToggle(this.bus, 'ship:boostStart', player.id, player.boost?._burnDir);
       else if (!player.flags.boosting && wasBoosting) emitBoostToggle(this.bus, 'ship:boostStop', player.id);
       player._wasBoosting = player.flags.boosting;
     } else if (player) {
@@ -719,6 +720,7 @@ export const flightV3 = {
       // only new consumer and remains player-only.
       const requestedTravelBurn = state && state.input && state.input.travelDrive
         && state.input.travelDrive.state === 'engaged';
+      const wasBurning = Number.isFinite(entity.boost?._burnDir);
       boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
         swing: orbitAssist.active ? orbitAssist.telemetry : null,
         swingRoom: orbitAssist.active && profile.family === DRIVE_FAMILIES.REACTION
@@ -813,6 +815,11 @@ export const flightV3 = {
         && !(autopilot && autopilot.active)
         && !(tether && tether.active === true);
       if (!gridHeld) debitTravelBurn(this, entity, input, dt, state);
+      if (wasBurning && !Number.isFinite(entity.boost._burnDir)) entity.boost._burnBleed = 0;
+      if (entity.boost._burnBleed != null) {
+        stepBurnBleed(entity, body, input, positive(profile.combatSpeed, positive(entity.maxSpeed, 0)),
+          !!(tether && tether.active) || boosting || heroManeuverActive, dt);
+      }
     }
 
     let orbitSwingScale = 1;
@@ -1744,6 +1751,20 @@ function commandedTranslationSpeed(input, profile) {
 }
 
 /** World heading the stick is asking the hull to move along; the nose when it asks for nothing. */
+/** What a locked burn leaves behind drains back to the hull's own top speed in about half a second, so
+ * the burn ends where the pilot ended it. Holding the throttle along the path keeps it. A Rope, a new
+ * boost or an ordinary speed settles the account. */
+function stepBurnBleed(entity, body, input, top, claimed, dt) {
+  const boost = entity.boost, vx = finite(entity.vel?.x), vz = finite(entity.vel?.z);
+  const speed = Math.hypot(vx, vz), over = speed - top;
+  if (claimed || !(top > 0) || !(over > 0)) { delete boost._burnBleed; return; }
+  if (!boost._burnBleed) boost._burnBleed = over / BURN_BLEED_S;
+  if (!input.brake && Math.hypot(input.throttle, input.strafe) > 0.5
+    && Math.cos(commandedHeading(entity, input) - Math.atan2(vz, vx)) > 0.7) return;
+  const m = positive(body?.mass, positive(entity.mass, 1)) * Math.min(over, boost._burnBleed * dt) / speed;
+  queuePhysicsImpulse(entity, { x: -vx * m, y: 0, z: -vz * m });
+}
+
 function commandedHeading(entity, input) {
   const offset = Math.hypot(input.throttle, input.strafe) > 0.025 ? Math.atan2(input.strafe, input.throttle) : 0;
   return wrapAngle(finite(entity.rot) + offset);
@@ -2840,7 +2861,7 @@ function snapshotThrustPayload(p) {
 // Deferred presentation tails get the scalar clone below; re-armed per emit because a
 // bus.clear() wipes the snapshot map where this module cannot observe it.
 function snapshotBoostTogglePayload(p) { return { ...p }; }
-function createBoostTogglePayload() { return { shipId: null }; }
+function createBoostTogglePayload() { return { shipId: null, burnDir: null }; }
 const _boostToggleEmitPool = [createBoostTogglePayload()];
 let _boostToggleEmitDepth = 0;
 function acquireBoostTogglePayload() {
@@ -2849,11 +2870,12 @@ function acquireBoostTogglePayload() {
   _boostToggleEmitDepth += 1;
   return p;
 }
-function emitBoostToggle(bus, event, shipId) {
+function emitBoostToggle(bus, event, shipId, burnDir = null) {
   if (!bus || typeof bus.emit !== 'function') return;
   if (bus.setPayloadSnapshot) bus.setPayloadSnapshot(event, snapshotBoostTogglePayload);
   const p = acquireBoostTogglePayload();
   p.shipId = shipId;
+  p.burnDir = burnDir ?? null;   // world heading of a locked burn; null for an ordinary boost
   try {
     bus.emit(event, p);
   } finally {
