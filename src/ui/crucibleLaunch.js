@@ -14,14 +14,13 @@ import { normalizeSwarmStake, SWARM_DEFAULT_STAKE_ID } from '../data/swarmStakes
 import { offerDraft } from '../data/survivalDraft.js';
 import { swarmRigShelf } from '../data/rigShelves.js';
 import { normalizeThreatIds } from '../data/swarmThreats.js';
-import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned } from '../data/swarmCrossover.js';
+import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned, saucerRevealed, saucerFlightAvailable } from '../data/swarmCrossover.js';
 import { SHIPS } from '../data/ships.js';
 import { buildSlotList } from '../systems/ships.js';
 import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { decodeSwarmCourse } from '../data/swarmQuickStart.js';
-import { saucerFlightAvailable } from '../data/swarmCrossover.js';
 import { loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine, roundProgress } from '../systems/survivalRecords.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
@@ -204,8 +203,8 @@ export function crucibleArenaIdForName(name) {
 }
 
 /** Every player hull the door can field, cheapest first. */
-export function crucibleHullChoices() {
-  return SHIPS.map((ship) => ({
+export function crucibleHullChoices(profile = loadCrucibleMeta()) {
+  return SHIPS.filter(ship => ship.id !== 'ship_saucer' || saucerRevealed(profile?.crossover)).map((ship) => ({
     id: `hull:${ship.id}`,
     hullId: ship.id,
     name: ship.name,
@@ -216,7 +215,7 @@ export function crucibleHullChoices() {
     // and refuses the pick, so a bare-hull launch can never hand the earn away for free.
     swarmEarned: typeof ship.swarmEarned === 'string' && ship.swarmEarned ? ship.swarmEarned : null,
     earned: !(typeof ship.swarmEarned === 'string' && ship.swarmEarned)
-      || swarmCrossoverEarned(ship.swarmEarned),
+      || !!profile?.crossover?.earned?.[ship.swarmEarned],
     earnText: (() => {
       const row = typeof ship.swarmEarned === 'string' && ship.swarmEarned
         ? SWARM_CROSSOVER_CATALOG.find((entry) => entry.id === ship.swarmEarned)
@@ -499,6 +498,7 @@ export const SWARM_DEFAULT_GUN_ID = 'wpn_autocannon_s';
  * seed). Each entry carries the offer id and slot the launch replays before round 1.
  */
 export function swarmOpeningGuns(hullId) {
+  if (hullId === 'ship_saucer') return [];
   if (!SHIPS.some((ship) => ship && ship.id === hullId)) return [];
   const draft = offerDraft({ seed: 1, wave: 0, hullId, fittings: [], ruleset: SWARM_RULESET, count: 1000 });
   return swarmRigShelf(draft?.offers);

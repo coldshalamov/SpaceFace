@@ -111,8 +111,7 @@ test('leaving a run updates the Swarm door resume slot and unlocks a newly earne
   assert.equal(first.querySelector('.sf-play__resume'), null, 'no Resume row before a checkpoint exists');
   const lockedSaucer = first.querySelectorAll('.sf-crd-anyhull-ship')
     .find((node) => node.dataset.starterId === 'hull:ship_saucer');
-  assert.ok(lockedSaucer, 'the any-hull list carries the Saucer');
-  assert.equal(lockedSaucer.dataset.locked, '1', 'an unearned Swarm hull is locked');
+  assert.equal(lockedSaucer, undefined, 'the list keeps the disc secret');
 
   // The run wrote a checkpoint and earned the Saucer, then the player returned to the title.
   assert.equal(writeSwarmResume(resumeRecord(5)), true);
@@ -257,7 +256,7 @@ test('cached re-entry repaints Case Files, Grudge Ledger, Trick Book and the exo
   assert.ok(first, 'the Swarm door mounted');
   const exoticA = first.querySelector('.sf-play-ship__exotic');
   assert.ok(exoticA, 'the exotic plate mounted');
-  assert.equal(exoticA.dataset.earned, '0', 'pilot A has not earned the exotic');
+  assert.equal(exoticA.hidden, true);
   assert.equal(first.querySelector('.sf-crd-grudges'), null, 'no Grudge Ledger on a fresh pilot');
 
   // Back to the title; a different pilot's profile is now authoritative; re-enter cached.
@@ -274,8 +273,8 @@ test('cached re-entry repaints Case Files, Grudge Ledger, Trick Book and the exo
   assert.equal(second, first, 'same cached mount — the entry refresh did the work');
 
   const exoticB = second.querySelector('.sf-play-ship__exotic');
-  assert.equal(exoticB.dataset.earned, '1', 'the exotic plate repainted earned for the loaded pilot');
-  assert.match(exoticB.textContent, /Earned exotic/);
+  assert.equal(exoticB.hidden, true);
+  assert.ok(second.querySelectorAll('.k-word').some(b => b.dataset.starterId === 'door_ship_saucer'));
   const grudges = second.querySelector('.sf-crd-grudges');
   assert.ok(grudges, 'the Grudge Ledger block appears for the loaded pilot');
   assert.match(grudges.textContent, /Kiln Warden/);

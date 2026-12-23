@@ -126,10 +126,9 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
   const dailyReading = make('p', 'k-t-fine orr-prep-daily');
   panels[0].panel.insertBefore(dailyReading, panels[0].list);
   const bare = root.querySelector('.sf-crd-anyhull');
-  let bareDisclosure = null;
   if (bare) {
-    bareDisclosure = make('details', 'orr-prep-disclosure orr-prep-bare');
-    bareDisclosure.appendChild(make('summary', '', 'Start with an empty ship'));
+    const bareDisclosure = make('details', 'orr-prep-disclosure orr-prep-bare');
+    bareDisclosure.appendChild(make('summary', '', 'All hulls'));
     bare.parentNode.insertBefore(bareDisclosure, bare); bareDisclosure.appendChild(bare);
   }
 
@@ -232,7 +231,6 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
   }
   function update() {
     const state = read();
-    if (bareDisclosure) visibility(bareDisclosure, !state.hullFirst);
     panels[1].instruction.textContent = state.hullFirst
       ? 'Choose the ship you want to fly. Pick its equipment on the next screen.'
       : HEADS[1].line;
@@ -443,6 +441,9 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
   yard.appendChild(anchor);
   const row = make('ul', 'k-words k-words--row sf-play-ship__names');
   row.setAttribute('aria-label', 'Ship');
+  row.dataset.count = String(spec.starters.length);
+  row.style.setProperty('--hull-columns', String(spec.starters.length > 6
+    ? Math.ceil(spec.starters.length / 2) : spec.starters.length));
   const buttons = [];
   for (const starter of spec.starters) {
     const li = make('li');
@@ -489,12 +490,11 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
     exotic.textContent = '';
     if (!goal) { exotic.hidden = true; return; }
     exotic.hidden = false;
-    const kicker = make('p', 'sf-play-ship__exotic-head', goal.earned ? 'Earned exotic' : 'Locked exotic');
-    const name = make('p', 'sf-play-ship__exotic-name', goal.name);
-    const line = make('p', 'sf-play-ship__exotic-line',
-      goal.earned ? `Earned. ${goal.name} joins the hull list behind More.` : goal.earnText);
-    exotic.append(kicker, name, line);
-    exotic.dataset.earned = goal.earned ? '1' : '0';
+    const outline = make('img', 'sf-play-ship__outline');
+    outline.alt = '';
+    outline.src = hullPosterUrl(goal.hullId, 'hero');
+    exotic.append(outline, make('p', 'sf-play-ship__exotic-name', goal.name),
+      make('p', 'sf-play-ship__exotic-line', goal.earnText));
   }
 
   function update() {
@@ -817,7 +817,8 @@ export function createSwarmPlayFront({
     if (shipStage) shipStage.el.inert = firstDoor || !!rig;
   }
 
-  if (ship) {
+  function mountShips(starters, exotic) {
+    shipStage?.dispose();
     const view = doc.defaultView || null;
     const mobileFlag = !!(doc.documentElement && doc.documentElement.dataset
       && doc.documentElement.dataset.sfMobile === '1');
@@ -827,8 +828,7 @@ export function createSwarmPlayFront({
       doc,
       inline,
       spec: {
-        starters: ship.starters || [],
-        exotic: ship.exotic || null,
+        starters, exotic,
         chosen: ship.chosen,
         choose: ship.choose,
         rechoose: ship.rechoose,
@@ -841,14 +841,20 @@ export function createSwarmPlayFront({
       else front.insertBefore(shipStage.el, panel);
     }
   }
+  if (ship) mountShips(ship.starters || [], ship.exotic || null);
   paint();
   return {
     el: front,
     play: go,
     update: paint,
-    refreshProfile({ resume, exotic }) {
+    refreshProfile({ resume, exotic, starters }) {
       paintResume(resume);
-      shipStage?.paintExotic(exotic);
+      if (ship && starters && (starters.length !== ship.starters.length
+          || starters.some((row, i) => row.shipId !== ship.starters[i].shipId))) {
+        ship.starters = starters;
+        mountShips(starters, exotic);
+        paint();
+      } else shipStage?.paintExotic(exotic);
     },
     // Launch takes focus on arrival and when More returns, so the first Enter launches round 1;
     // Up reaches the ship and the picks, and each selector keeps its native Enter.

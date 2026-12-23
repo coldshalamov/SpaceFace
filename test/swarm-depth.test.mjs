@@ -589,9 +589,7 @@ test('SWARM-06: the Hangar flies what the ledger proved — without ever selling
 test('SWARM-06: the door\'s hull list gates the saucer until the ledger carries it', () => {
   resetCrucibleMetaForTests();
   let choice = crucibleHullChoices().find((row) => row.hullId === 'ship_saucer');
-  assert.equal(choice.swarmEarned, 'hull:ship_saucer');
-  assert.equal(choice.earned, false);
-  assert.match(choice.earnText, /^Clear Round 10 in Swarm\b/, 'the door names the required clear');
+  assert.equal(choice, undefined);
   saveCrucibleMeta({ crossover: dirtyLedger(), hangar: emptyHangar() });
   choice = crucibleHullChoices().find((row) => row.hullId === 'ship_saucer');
   assert.equal(choice.earned, true);

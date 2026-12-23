@@ -251,6 +251,9 @@ export const UI_BENCH_SHOTS = Object.freeze([
 
   { id: 'crucible', screen: 'crucible', backdrop: 'world' },
   { id: 'crucible-door', screen: 'crucible', backdrop: 'world' },
+  { id: 'crucible-door-all-ships', screen: 'crucible', backdrop: 'world' },
+  { id: 'crucible-door-saucer-outline', screen: 'crucible', backdrop: 'world' },
+  { id: 'crucible-door-saucer-owned', screen: 'crucible', backdrop: 'world' },
   { id: 'swarm-play', screen: 'swarmPlay', backdrop: 'world' },
   { id: 'rig-swarm', screen: 'swarmPlay', rig: 'swarm', backdrop: 'world' },
   { id: 'crucible-draft', screen: 'crucibleDraft', backdrop: 'world' },
@@ -283,6 +286,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // C01-03: the round-30 Swarm win (THE PIT IS YOURS / Take the win / Keep going).
   { id: 'crucible-results-win', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', win: true },
   // fh2-feel-swarm-curve-31: the Run Over plate carrying its held-ranks strip under the build.
+  { id: 'run-over-test-flight', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', heldRanks: true },
   { id: 'run-over', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', heldRanks: true },
 
   { id: 'asteroid-works', screen: 'drill', backdrop: 'world', drill: 'claimed' },

@@ -241,6 +241,8 @@ ${PF} .sf-play-ship__sheet .sfs__pip { height:7px; border-radius:0; background:v
 ${PF} .sf-play-ship__sheet .sfs__pip.is-lit { background:var(--dp-hand, #f2b950); box-shadow:none; }
 ${PF} .sf-play-ship__sheet .sfs__meaning { display:none; }
 ${PF} .sf-play-ship__exotic { margin-top:12px; padding-top:10px; border-top:1px solid rgb(255 255 255 / .12); }
+${PF} .sf-play-ship__exotic:not([hidden]) { display:flex; align-items:center; gap:10px; }
+${PF} .sf-play-ship__outline { width:clamp(48px,7vw,108px); height:clamp(28px,4vw,64px); object-fit:contain; filter:brightness(.04) drop-shadow(0 0 2px #85ffdb); }
 ${PF} .sf-play-ship__exotic[hidden] { display:none; }
 ${PF} .sf-play-ship__exotic-head { margin:0; font:600 12px/1.3 var(--dp-face-label, "Archivo", sans-serif);
   letter-spacing:.16em; text-transform:uppercase; color:#9a9da4; }
@@ -344,9 +346,8 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__sheet { align-self:stretch; padding:10px 12px; margin:0; }
   ${PF} .sf-play-ship:not(.is-inline) .sfs__stats { grid-template-columns:1fr 1fr; column-gap:16px; }
   ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__blurb,
-  ${PF} .sf-play-ship:not(.is-inline) .sfs__line,
-  ${PF} .sf-play-ship:not(.is-inline) .sfs__verdict,
-  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__exotic-line { display:none; }
+  ${PF} .sf-play-ship:not(.is-inline) .sfs__line { display:none; }
+  ${PF} .sf-play-ship:not(.is-inline) .sfs__verdict { font-size:14px; margin:2px 0; }
   ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__exotic { margin-top:4px; padding-top:4px; display:flex; align-items:baseline; gap:8px; }
   ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__exotic[hidden] { display:none; }
   ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__sheet-body > :is(.sf-play-ship__hull,.sf-play-ship__role) { display:inline; margin-right:8px; }
@@ -373,6 +374,17 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
 }
 
 /* A first visit (no finished run): the picture, the title, one line, Launch and Back. */
+@media (max-width:999px), (max-height:599px) {
+  ${PF} .sf-play-ship .sf-play-ship__names[data-count]:has(> li:nth-child(4)) {
+    position:absolute !important; left:0; right:0; bottom:0 !important; display:flex !important; flex-wrap:wrap-reverse !important; justify-content:center; width:100%; gap:3px !important;
+  }
+  ${PF} .sf-play-ship .sf-play-ship__names[data-count]:has(> li:nth-child(4)) > li {
+    position:static !important; transform:none !important; min-width:0; flex:0 0 calc((100% + 3px) / var(--hull-columns) - 3px) !important;
+  }
+  ${PF} .sf-play-ship .sf-play-ship__names[data-count]:has(> li:nth-child(4)) .k-word { width:100%; min-width:0; padding:8px 0; font-size:12px; letter-spacing:0; white-space:nowrap; }
+  ${PF} .sf-play-ship .sf-play-ship__names:has(> li:nth-child(7)) .k-word-sub { display:none; }
+}
+.sf-crd-anyhull-ship[data-locked="1"] .sf-crd-lock { display:inline-flex; margin-inline-start:6px; color:#ffc75e; }
 ${PF}[data-first="true"] :is(.sf-play__picks, .sf-play__room, .sf-play__more, .sf-play-ship) { display:none !important; }
 /* With the picks gone the words need only a corner: beside the picture the plate drops to the foot, and
    the space the picks took is picture. */

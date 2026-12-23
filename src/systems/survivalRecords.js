@@ -53,6 +53,7 @@ import {
   circuitRecordIdentity,
   normalizeCircuitState,
 } from './survivalCircuit.js';
+import { SWARM_HULL_UNLOCKS } from '../data/survivalUnlocks.js';
 import {
   applyCrossoverResult,
   recordSwarmDiscovery,
@@ -1178,6 +1179,14 @@ function migrateProfile(raw) {
     resume: normalizeSwarmResume(src.resume),
   };
   for (const row of history) recoverSaucerProgress(profile.crossover, row);
+  // Older profiles recorded hulls on the manifest, in discoveries or in run builds.
+  const used = new Set([...profile.hangar.ownedHulls, ...Object.keys(profile.crossover.seenHulls)]);
+  for (const row of history) {
+    for (const id of [row.hullId, row.swarmBuild?.hullId, row.openingEquipment?.hullId]) if (id) used.add(id);
+  }
+  for (const entry of SWARM_HULL_UNLOCKS) {
+    if (used.has(entry.grants.hulls[0])) unlocks[entry.id] ??= { condition: 'previously_flown' };
+  }
   // V2 was previously a future version and may already contain fields this build does not own.
   if (version >= 2) {
     for (const key of Object.keys(src)) {
@@ -2494,8 +2503,7 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
       ...pickIds.filter((id) => typeof id === 'string' && id.startsWith('wpn_')),
     ])];
     const hullId = (run && run.telemetry && run.telemetry.hullId)
-      || (result && result.hullId)
-      || null;
+      || result?.swarmBuild?.hullId || result?.hullId || null;
     const discoveryWave = Number.isInteger(compact.deepestWave) && compact.deepestWave > 0 ? compact.deepestWave : 1;
     crossEval.crossover = recordSwarmDiscovery(crossEval.crossover, {
       weaponIds, hullId, wave: discoveryWave, at: recordedAt,

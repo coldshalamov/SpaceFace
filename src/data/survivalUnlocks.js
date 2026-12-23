@@ -111,7 +111,18 @@ export const DOOR_PUBLIC_STARTERS = Object.freeze([
   'mirror_demonstrator',
 ]);
 
+// Positions in the Swarm between-run queue (Part B). Each hull spends the
+// same single grant as a kit or rule, including when catching up an old save.
+export const SWARM_HULL_UNLOCKS = freezeDeep([
+  [2, 'Hornet'], [8, 'Drifter'], [13, 'Hawser'], [18, 'Ironback'],
+  [21, 'Atlas'], [27, 'Pelican'], [32, 'Ranger'],
+].map(([position, label]) => entry({
+  id: 'unlock_hull_' + label.toLowerCase(), label, kind: 'hull',
+  earn: { kind: 'finished_run', position }, grants: { hulls: ['ship_' + label.toLowerCase()] },
+})));
+
 export const SURVIVAL_UNLOCK_CATALOG = freezeDeep([
+  ...SWARM_HULL_UNLOCKS,
   entry({
     id: 'unlock_kit_ricochet',
     kind: 'starter',

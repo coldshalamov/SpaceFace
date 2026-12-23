@@ -89,13 +89,22 @@ ${WIDE} {
   ${F} .sf-play-ship__sheet-body { position:absolute !important; left:calc(var(--bay-gutter) + var(--bay-col) + 4.6cqw) !important; right:clamp(24px, 3cqw, 64px) !important; bottom:var(--bay-foot) !important; }
   ${F} .sf-play-ship__sheet-body > :is(.sf-play-ship__hull, .sf-play-ship__role, .sf-play-ship__blurb) { display:none !important; }
   ${F} .sf-play-ship__sheet .sfs { margin:0 !important; padding:0 !important; }
-  ${F} .sf-play-ship__sheet .sfs > :not(.sfs__stats) { display:none !important; }
+  ${F} .sf-play-ship__sheet .sfs > :not(.sfs__stats, .sfs__verdict) { display:none !important; }
   ${F} .sf-play-ship__sheet .sfs__stats { display:grid !important; grid-template-columns:repeat(6, minmax(0, 1fr)) !important; gap:0 clamp(12px, 1.5cqw, 28px) !important; margin:0 !important; }
   ${F} .sf-play-ship__sheet .sfs__stat { padding:0 !important; border:0 !important; }
   ${F} .sf-play-ship__sheet .sfs__name { font-size:clamp(14px, 0.92cqw, 19px) !important; color:rgb(243 234 214 / .78) !important; }
   ${F} .sf-play-ship__sheet .sfs__num { font:800 20px/1 var(--dp-face-display, "Archivo"), sans-serif !important; color:#f6f1e4 !important; }
   ${F} .sf-play-ship__sheet .sfs__pip { height:8px !important; }
-  ${F} .sf-play-ship__exotic { display:none !important; }
+  ${F} .sf-play-ship__sheet .sfs { display:flex !important; flex-direction:column !important; }
+  ${F} .sf-play-ship__sheet .sfs__verdict { display:block !important; order:-1 !important; margin:0 0 10px !important; white-space:nowrap !important; font-size:16px !important; color:#f3ead6 !important; }
+  ${F} .sf-play-ship__exotic:not([hidden]) { position:absolute !important; right:3cqw !important; top:3cqh !important; border:0 !important; }
+  ${F} .sf-play-ship .orr-turntable__row:has(> li:nth-child(4)) {
+    width:56cqw !important; left:68cqw !important; flex-wrap:wrap-reverse !important; justify-content:center !important; gap:4px !important;
+  }
+  ${F} .sf-play-ship .orr-turntable__row:has(> li:nth-child(4)) > li { flex:0 0 calc((100% + 4px) / var(--hull-columns) - 4px) !important; min-width:0 !important; }
+  ${F} .sf-play-ship .orr-turntable__row:has(> li:nth-child(4)) .k-word { width:100% !important; min-width:0 !important; padding-inline:2px !important; font-size:clamp(14px,1.25cqw,23px) !important; white-space:nowrap !important; }
+  ${F} .sf-play-ship .orr-turntable__row:has(> li:nth-child(7)) { top:auto !important; bottom:max(calc(100cqh - var(--py) - .795 * var(--ph) - 58px), calc(var(--bay-foot) + 106px)) !important; }
+  ${F} .sf-play-ship .orr-turntable__row:has(> li:nth-child(7)) .k-word-sub { display:none !important; }
 
   /* a pick with nothing to choose between is not drawn */
   ${F} .sf-play-pick[hidden] { display:none !important; }
