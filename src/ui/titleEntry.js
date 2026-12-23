@@ -398,7 +398,7 @@ export async function presentTitle({
   if (early.leaving()) return stream();
   // A veil raised for a screen belongs to that press; the screen lowers it when it opens.
   if (!early.pressed()) {
-    loadingPresenter.hide();
+    loadingPresenter.hide({ dissolve: true });
     bootMarkOnce('title-visible');
     bootMarkOnce('title-interactive');
   }

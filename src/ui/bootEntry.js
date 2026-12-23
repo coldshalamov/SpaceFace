@@ -66,6 +66,15 @@ async function awaitBootFonts({ doc, timeoutMs = 1500 } = {}) {
   } catch (_) { /* fonts never block boot */ }
 }
 
+// index.html parks the game's sheets on media="print" so they never hold the start picture back.
+// Each one goes live as it lands (or fails); the title is built once none is parked.
+function lateSheets(doc) {
+  return Promise.all([...doc.querySelectorAll?.('link[rel="stylesheet"][media="print"]') || []].map((link) => new Promise((done) => {
+    link.addEventListener('load', done, { once: true });
+    link.addEventListener('error', done, { once: true });
+  })));
+}
+
 async function start() {
   const overlay = document.getElementById('boot-overlay');
   watchBootVeil(overlay);
@@ -93,11 +102,12 @@ async function start() {
   bootMark('main-import-start');
   const titleModule = import('./titleEntry.js');
   const bootFonts = awaitBootFonts({ doc: document, timeoutMs: 1500 });
+  const sheets = lateSheets(document);
   await afterPresent({ required: true });
   try {
     const { mountTitle } = await titleModule;
     bootMark('title-module-evaluated');
-    await bootFonts;
+    await Promise.all([bootFonts, sheets]);
     bootMark('boot-fonts-settled');
     stopPainting?.();
     const title = await mountTitle({ document, window, workerRestart, frameHost });

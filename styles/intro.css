@@ -5,7 +5,11 @@
   position:fixed; inset:0; z-index:2000; display:flex; align-items:center; justify-content:center;
   background:#05070a; overflow:hidden; contain:layout paint; pointer-events:auto;
 }
+#boot-overlay, #boot-overlay * { box-sizing:border-box; }
 #boot-overlay.hidden { opacity:0; visibility:hidden; pointer-events:none; }
+/* The step to the title: the same hangar stands behind, so only the words and the shade change. */
+#boot-overlay.hidden[data-dissolve] { transition:opacity .22s ease-out, visibility 0s .22s; }
+#boot-overlay.hidden[data-dissolve] > :is(.boot-lockup, .boot-flt) { opacity:0; transition:opacity .08s; }
 #boot-overlay:not([data-loading-scene]) {
   background-image:linear-gradient(0deg,#05070ad9,transparent 23%),
     url('../assets/ui/generated/title/hangar-x3.webp'), var(--hangar-preview);
@@ -71,7 +75,7 @@ html.sf-reduce-motion .boot-berth { animation:none; }
 .boot-flt__list { display:grid; grid-template-columns:auto auto; align-items:baseline;
   gap:.54em 1em; margin:0; padding:0; list-style:none; font-size:clamp(16px, 2.3vw, 42px); }
 .boot-flt__row { display:contents; }
-.boot-flt__verb { font:400 1em/1 var(--dp-face-stencil, "Archivo"), sans-serif; text-transform:uppercase; }
+.boot-flt__verb { font:400 1em/1 var(--dp-face-stencil, "SpaceFace Stencil", "Archivo"), sans-serif; text-transform:uppercase; }
 .boot-flt__keys { color:#ffca59; font:700 1em/1.15 var(--dp-face-read, "Instrument Sans"), sans-serif; }
 .boot-flt__touch { display:none; }
 @media (pointer:coarse) {
@@ -128,7 +132,10 @@ html.sf-reduce-motion .boot-berth { animation:none; }
   background-size:cover;
   background-position:center;
 }
-#boot-overlay:has(> .sf-launch-failed) > :not(.sf-launch-failed) { display:none !important; }
+/* :has() sits on the hidden piece itself. On the overlay with a bare child after it, the browser restyles
+   the whole flight HUD each time a word changes inside anything a :has() rule watches. */
+#boot-overlay > :not(.sf-launch-failed):has(~ .sf-launch-failed),
+#boot-overlay > .sf-launch-failed ~ :not(.sf-launch-failed) { display:none !important; }
 #boot-overlay#boot-overlay > .sf-launch-failed,
 #boot-overlay#boot-overlay[data-startup-failure="failed"] > .boot-lockup {
   --rivet:radial-gradient(circle at 45% 38%, #e9dfc5 0 1px, #736f62 2px, #383833 3px, #090a0c 4px, transparent 5px);

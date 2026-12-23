@@ -669,7 +669,6 @@ export const ARCHETYPE_NAMES = Object.freeze([
   "title-plate|adventure",
   "title-plate|hangar",
   "title-plate|mark",
-  "title-plate|mark-2x",
   "title-plate|swarm",
   "title-prefetch|ship_hornet",
   "title-prefetch|ship_kestrel",

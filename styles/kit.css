@@ -198,6 +198,9 @@ html[data-k-temp="works"]    { /* Asteroid Works keeps its own law; the kit sets
 
 /* A kit screen replaces the legacy screen ground and the screen manager's fade (§11.1). */
 .screen.k-screen { transition: none; transform: none; }
+/* The title's hangar is already on the glass at the cold start: it never fades up from black. Its words
+   have their own arrival (mainMenu _hold / _arrive). */
+.screen.of-title, .screen.of-title.sf-screen--entering { transition: none; opacity: 1; transform: none; }
 /* The bezel engages independently of the controls. One pass per stack edge. */
 @keyframes sf-bezel-seat {
   0% { transform: scaleX(.04); opacity: .3; }

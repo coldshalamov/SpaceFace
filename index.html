@@ -12,6 +12,10 @@
   <meta name="apple-mobile-web-app-title" content="SpaceFace" />
   <title>SpaceFace</title>
   <link rel="preload" as="image" fetchpriority="high" href="./assets/ui/generated/title/hangar-x3.webp" />
+  <link rel="preload" as="image" fetchpriority="high" href="./assets/ui/brand/punk-mark.webp" />
+  <!-- The title's two doors, so it does not open on empty frames. -->
+  <link rel="preload" as="image" fetchpriority="low" href="./assets/ui/generated/title/swarm-x3.webp" />
+  <link rel="preload" as="image" fetchpriority="low" href="./assets/ui/generated/title/adventure-x3.webp" />
   <!-- The boot timeline: minted before any module so parse-time events land in order.
        src/core/bootTimeline.js attaches to the same object; probes and the capture
        tool read it as window.__SF_BOOT_TIMELINE__. Electron's preload stamps the
@@ -55,26 +59,29 @@
   <link rel="icon" type="image/svg+xml" href="assets/ui/app-icon/favicon.svg" />
   <link rel="icon" type="image/png" sizes="32x32" href="assets/ui/app-icon/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/ui/app-icon/apple-touch-icon.png" />
-  <link rel="stylesheet" href="./styles/ui.css" />
+  <!-- fonts, intro and brand-mark hold the first paint: they are all the start picture needs. The
+       game's sheets (about 1 MB) keep their place in the cascade but load without holding it;
+       bootEntry waits for them before it builds the title. -->
+  <link rel="stylesheet" href="./styles/ui.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
   <link rel="stylesheet" href="./styles/fonts.css" />
-  <link rel="stylesheet" href="./styles/menu.css" />
+  <link rel="stylesheet" href="./styles/menu.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
   <link rel="stylesheet" href="./styles/intro.css" />
   <link rel="stylesheet" href="./styles/brand-mark.css" />
-  <link rel="stylesheet" href="./styles/asteroid-ops.css" />
-  <link rel="stylesheet" href="./styles/field-build.css" />
-  <link rel="stylesheet" href="styles/accessibility.css">
+  <link rel="stylesheet" href="./styles/asteroid-ops.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
+  <link rel="stylesheet" href="./styles/field-build.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
+  <link rel="stylesheet" href="styles/accessibility.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
   <!-- hud.css is NOT linked here: styles/ui.css @imports it, which is how every other page
        in this repo gets it -- including build/web/index.html, the packaged build. Linking it
        again loaded a second copy after menu/intro/asteroid-ops/accessibility, so the dev page
        and the shipped page resolved HUD rules in a different order. One copy, one order. -->
   <!-- The frontend kit (design/frontend/direction/KIT_SPEC.md §1): tokens, temperature and the
        k- components. Loaded after the legacy sheets so its rules win on migrated screens. -->
-  <link rel="stylesheet" href="./styles/kit.css" />
-  <link rel="stylesheet" href="./styles/prompt-deck.css" />
-  <link rel="stylesheet" href="./styles/crucible.css" />
+  <link rel="stylesheet" href="./styles/kit.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
+  <link rel="stylesheet" href="./styles/prompt-deck.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
+  <link rel="stylesheet" href="./styles/crucible.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
   <!-- Keep the historical cascade: Deckplate, station's inserted sheet set, then flight HUD. -->
-  <link rel="stylesheet" id="sf-deckplate-style" href="./styles/deckplate.generated.css" />
-  <link rel="stylesheet" id="sf-hud-style" href="./styles/hud-flight.generated.css" />
+  <link rel="stylesheet" id="sf-deckplate-style" href="./styles/deckplate.generated.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
+  <link rel="stylesheet" id="sf-hud-style" href="./styles/hud-flight.generated.css" media="print" fetchpriority="high" onload="this.media='all'" onerror="this.media='all'" />
   <!-- The station sheet set is NOT linked here: it is injected by src/ui/station/stationStyles.js
        (game boot calls ensureStylesheet; station/ship screens call it on mount). Its links are
        inserted after sf-deckplate-style and before sf-hud-style, matching the former style order. -->

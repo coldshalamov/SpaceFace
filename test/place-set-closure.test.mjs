@@ -77,7 +77,7 @@ test('title covers the plate, both doors, spray mark and the actual dwell fetche
   await createTitleContentLeg({ win, doc: { hidden: false } }).start();
   assert.equal(requested.length, 2);
   assert.deepEqual(Object.values(title.packages).map(pkg => pkg.releaseGlb).sort(), requested.sort());
-  for (const id of ['hangar', 'swarm', 'adventure', 'mark', 'mark-2x']) {
+  for (const id of ['hangar', 'swarm', 'adventure', 'mark']) {
     const [ref] = title.records['title-plate|' + id].textures;
     assert.ok(title.textures[ref] > 0);
   }

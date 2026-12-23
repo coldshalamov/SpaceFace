@@ -86,6 +86,8 @@ export const ADMISSION_DRAIN_CAP_MS = 3000;
 export const SWARM_ADMISSION_DRAIN_CAP_MS = 500;
 // Needle settle before the shell starts its fade.
 export const REVEAL_FINISH_MS = 200;
+// Outlasts the .22 s fade on #boot-overlay[data-dissolve] (styles/intro.css).
+const DISSOLVE_MS = 260;
 
 // LAUNCH-4: a resident lift. A later Again often presents a picture that compiled no shader
 // program and admitted nothing: the finished picture then sat under the veil 0.6-0.7 s on fixed
@@ -1280,7 +1282,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     };
     release.raf = requestUiFrame(check);
   }
-  function hide({ completed = true, releaseAfterReveal = false, submitted = false } = {}) {
+  function hide({ completed = true, releaseAfterReveal = false, submitted = false, dissolve = false } = {}) {
     const tStart = now();
     const flipped = visible();
     if (releaseAfterReveal && requirementWatch) endedRequirements.add(requirementWatch.requirement);
@@ -1298,8 +1300,11 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     if (overlay.dataset) delete overlay.dataset.veilScene;
     cancelRevealWait(); clearWork(); accumulator = null; session++;
     if (completed) ring?.finish();
+    // Into the title the same hangar stands behind: the words dissolve off it. Every other lift is a cut.
+    dissolve &&= flipped && !reducedMotion();
+    if (dissolve) overlay.dataset.dissolve = '1';
     overlay.classList.add('hidden'); overlay.setAttribute('aria-busy', 'false');
-    overlay.style.display = 'none';
+    if (dissolve) setTimeout(retireDissolve, DISSOLVE_MS); else retireDissolve();
     const tClass = now();
     stopUpdates();
     resetStall();
@@ -1328,6 +1333,11 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     if (flipped && (state?.mode !== 'flight' || releaseAfterReveal)) {
       bus.emit('ui:loadingHidden', { mode: state?.mode });
     }
+  }
+  /** The faded picture leaves the page, unless a press raised it again meanwhile. */
+  function retireDissolve() {
+    if (overlay.dataset) delete overlay.dataset.dissolve;
+    if (overlay.classList.contains('hidden')) overlay.style.display = 'none';
   }
   const windowFrameNow = () => {
     const count = state?.render?.renderer?.info?.render?.frame;

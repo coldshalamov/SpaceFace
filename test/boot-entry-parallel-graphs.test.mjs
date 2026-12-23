@@ -57,3 +57,23 @@ test('the title chunk imports main.js by literal specifier, and the registry gra
     'the worker lane still awaits the registry inside boot(), where a failed load reaches showBootError');
   assert.match(MAIN, /const registry = createPresentationRegistry\(ctx\)/);
 });
+
+test('only the start picture sheets hold the first paint, and the title waits for the rest', async () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const sheets = [...html.matchAll(/<link rel="stylesheet"[^>]*>/g)].map(([tag]) => tag);
+  const holding = sheets.filter((tag) => !tag.includes('media="print"')).map((tag) => /styles\/([\w.-]+)"/.exec(tag)[1]);
+  assert.deepEqual(holding.sort(), ['brand-mark.css', 'fonts.css', 'intro.css']);
+  for (const tag of sheets.filter((t) => t.includes('media="print"'))) {
+    assert.match(tag, /onload="this\.media='all'" onerror="this\.media='all'"/, tag);
+  }
+
+  const parked = new EventTarget();
+  const boot = bootEntryHarness();
+  boot.document.querySelectorAll = () => [parked];
+  const done = boot.start();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(!boot.events.includes('title-mounted'), 'the title must not be built without its styles');
+  parked.dispatchEvent(new Event('error'));
+  await done;
+  assert.ok(boot.events.includes('title-mounted'), 'a sheet that fails does not strand the start');
+});

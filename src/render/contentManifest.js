@@ -282,12 +282,11 @@ function levelRows(levels, ctx) {
   return levels.flatMap(level => index.levels.get(level) || []);
 }
 
-// The wall and the doors are painted plates. The spray tag ships in two pixel densities.
+// The wall and the doors are painted plates. The spray tag is one file.
 // These are UI textures, so they never enter a level's GLB file list.
 registerManifestSource('title.shell', () => [
   ...['hangar', 'swarm', 'adventure'].map(id => [id, 'assets/ui/generated/title/' + id + '-x3.webp']),
   ['mark', 'assets/ui/brand/punk-mark.webp'],
-  ['mark-2x', 'assets/ui/brand/punk-mark-1024.webp'],
 ].map(([id, texture]) => makeRow({
   tier: 'title', level: LEVEL_TITLE_SHELL, family: 'title-plate', id, texture,
 })));
