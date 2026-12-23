@@ -19,6 +19,8 @@ import { injectOrrery } from './orrery/tokens.js';
 
 
 export const RECEIPT_MAX = 2;
+/** In a fight the receipt lane collapses to one counting row (STRUCT-ONE-VOICE-TALLY). */
+export const RECEIPT_MAX_FIGHT = 1;
 export const HUD_ATTENTION_HULL_HIT_WINDOW_S = 8;
 
 /**

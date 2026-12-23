@@ -411,6 +411,7 @@ export const voiceArbiter = {
     }
     this.state = ctx.state;
     this.queue = new VoiceQueue();
+    this.stats = { longDropped: 0 };
     this._centre = null;                               // live centre claim { key, priority, untilS }
     this._floorSig = null;                             // last emitted voice:floor (dedupe)
     this._passThrough = false;                        // guards against re-arbitrating our own toasts
@@ -427,6 +428,16 @@ export const voiceArbiter = {
       if (!msg || !msg.text) return false;
       const activeBefore = this.queue.active;
       const fight = this.state?.run?.kind === 'survival' && this.state.run.phase === 'active';
+      // STRUCT-ONE-VOICE-TALLY: in a Swarm fight a bark over eight words is dropped unspoken
+      // and counted; story/objective/comms/tutorial/alert lines are never dropped.
+      if (fight && msg.channel === 'bark') {
+        const words = String(msg.text).trim().split(/\s+/).filter(Boolean).length;
+        if (words > 8) {
+          const stats = this.stats || (this.stats = { longDropped: 0 });
+          stats.longDropped = (stats.longDropped || 0) + 1;
+          return false;
+        }
+      }
       const entry = this.queue.enqueue(fight && msg.channel === 'story' && !isDangerVoice(msg)
         ? { ...msg, priority: CHANNEL_PRIORITY.tutorial - 1 } : msg, this._now());
       if (!entry) return false;
