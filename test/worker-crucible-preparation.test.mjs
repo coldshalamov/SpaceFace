@@ -271,7 +271,9 @@ test('ordinary Swarm and a shared code both open in flight armed, including Agai
       const results = { ...crucibleResultsScreen };
       let restartOptions;
       try {
-        const plate = mountScreen(results, { ctx: { state }, registryGet: name => name === 'survivalResults'
+        // The plate is the page's top screen; the worker's own stack is always empty.
+        const page = { ...state, ui: { ...state.ui, screenStack: ['crucibleResults'] } };
+        const plate = mountScreen(results, { ctx: { state: page }, registryGet: name => name === 'survivalResults'
           ? { lastResult: () => result } : null });
         // Play again keeps the opening fit and draws the normal arcade course.
         const again = plate.buttons.find(button => button.dataset.action === 'again');

@@ -253,7 +253,7 @@ test('a resumed run remembers the checkpoint purchase without reopening the enti
   resetMeta();
   const h = bootDoor();
   h.bus.emit('run:beginRequested', {
-    kind: 'survival', ruleset: 'swarm', seed: LADDER_SEED, startWave: 14,
+    kind: 'survival', ruleset: 'swarm', seed: LADDER_SEED, startWave: 14, arenaId: 'helios_core',
     resume: { run: {
       wave: 13, xp: runXpForLevel(14), level: 14, telemetry: { catchUpHands: 10 },
       pilot: { points: {}, nodes: [SWARM_RANK_SHOT_ID], banked: 4 },
