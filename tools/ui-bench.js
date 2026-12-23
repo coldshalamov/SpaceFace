@@ -1325,7 +1325,7 @@ async function mountLoadingShot(shot = {}) {
   await sleep(1500);
   if (kind === 'startup-failed') {
     const { presentStartupFailure } = await import('../src/ui/bootStartupFailure.js');
-    presentStartupFailure({ overlay, error: new Error('A flight system did not load.') });
+    presentStartupFailure({ overlay, error: new Error('A flight system did not load.'), reload() {} });
   }
   if (kind === 'failed') bus.emit('game:startFailed', { code: 'SIM_WORKER_UNAVAILABLE', stage: 'render-pipelines', error: 'bench' });
   state.mode = benchPriorMode;

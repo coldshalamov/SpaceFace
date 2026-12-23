@@ -701,11 +701,19 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
 #boot-overlay#boot-overlay[data-startup-failure="failed"] > :is(.boot-flt,.boot-lockup) {
   position:relative; inset:auto; transform:none; margin:0; flex:0 1 auto;
 }
-#boot-overlay#boot-overlay[data-startup-failure="failed"] .boot-lockup > :not(.boot-detail,.boot-label) { display:none !important; }
+#boot-overlay#boot-overlay[data-startup-failure="failed"] .boot-lockup > :not(.boot-detail,.boot-label,.boot-reload) { display:none !important; }
 #boot-overlay#boot-overlay[data-startup-failure="failed"] .boot-detail {
   display:block !important; width:auto; max-width:none; margin:10px 0 0; color:#ece6d8; white-space:pre-line;
   font:500 17px/1.45 var(--dp-face-read, "Instrument Sans"), sans-serif; overflow-wrap:anywhere;
 }
+
+#boot-overlay .boot-reload {
+  display:block; width:fit-content; min-height:48px; margin:24px 0 0; padding:0 20px; border:2px solid #f7b83d; border-radius:0;
+  background:#f7b83d; color:#0d1013; cursor:pointer; pointer-events:auto;
+  font:700 17px/1 var(--dp-face-display, "Archivo"),sans-serif;
+}
+#boot-overlay .boot-reload:hover { border-color:#ece6d8; }
+#boot-overlay .boot-reload:focus-visible { outline:3px solid #ece6d8; outline-offset:3px; }
 
 /* Launch and runtime failures own the surface until their existing actions run. */
 #boot-overlay#boot-overlay:has(> .sf-launch-failed) {

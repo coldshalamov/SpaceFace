@@ -255,3 +255,18 @@ test('the on-screen reason is one short, whitespace-collapsed line', () => {
   assert.equal(long.length, 140);
   assert.ok(long.endsWith('…'));
 });
+
+test('the dead end carries one Reload button that reloads', () => {
+  const overlay = fakeOverlay();
+  const made = [];
+  overlay.ownerDocument = { createElement: (tag) => ({ tag, on: {}, addEventListener(e, fn) { this.on[e] = fn; }, focus() {} }) };
+  overlay.detail.parentNode = { appendChild(node) { made.push(node); } };
+  let reloads = 0;
+  const outcome = presentStartupFailure({
+    overlay, error: new Error('x'), storage: fakeStorage({ [STARTUP_RETRY_KEY]: '1' }), reload: () => { reloads += 1; },
+  });
+  assert.equal(outcome, 'failed');
+  assert.deepEqual(made.map(b => [b.tag, b.textContent]), [['button', 'Reload']]);
+  made[0].on.click();
+  assert.equal(reloads, 1);
+});

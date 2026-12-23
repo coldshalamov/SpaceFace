@@ -81,12 +81,26 @@ export function presentStartupFailure({
         : `Reload to try again. Your saved games have not been changed.\n(${summary})`;
       if (!canRetry) detail.classList.add('boot-error');
     }
+    // The desktop window has no reload key of its own, so the card that says to reload carries the button.
+    if (!canRetry && typeof reload === 'function') offerReload(overlay, detail, reload);
   }
   if (canRetry) {
     setTimer(() => { try { reload(); } catch { /* a blocked reload leaves the message up */ } }, STARTUP_RETRY_DELAY_MS);
     return 'retrying';
   }
   return 'failed';
+}
+
+function offerReload(overlay, detail, reload) {
+  const doc = overlay.ownerDocument;
+  if (!detail?.parentNode || typeof doc?.createElement !== 'function' || overlay.querySelector('.boot-reload')) return;
+  const button = doc.createElement('button');
+  button.type = 'button';
+  button.className = 'boot-reload';
+  button.textContent = 'Reload';
+  button.addEventListener('click', () => { try { reload(); } catch { /* the message stays up */ } });
+  detail.parentNode.appendChild(button);
+  button.focus?.();
 }
 
 /** The recovery boot and the live worker share one retry budget and one terminal screen. */
