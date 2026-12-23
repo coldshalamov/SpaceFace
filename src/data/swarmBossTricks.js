@@ -93,6 +93,7 @@ export const SWARM_BOSS_TRICKS = Object.freeze({
   corsair_wing: Object.freeze({
     version: SWARM_BOSS_TRICK_VERSION,
     id: 'corsair_wing',
+    phases: Object.freeze([{ at: 1, word: 'Rope one' }, { at: 0.2, word: 'Swing him home' }]),
     wave: 10,
     label: 'Corsair Wing',
     kind: 'formation',

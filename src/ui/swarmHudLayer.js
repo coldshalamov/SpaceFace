@@ -3,7 +3,7 @@
 // Layout (1280x720, middle 60% completely open; shared bottom-left flight cluster, power rail
 // and bottom-right radar untouched):
 //   1. Top edge, full width — 6 px molten Foundry orange XP bar with white-hot leading tip;
-//      `LV N` in the display face at the left end; `LEVEL N` riding centre ~1.2 s on level-up;
+//      `LV N` in the display face at the left end,
 //      `+1 pick` pulsing once at the right end, settling to quiet `1 pick` / `2 picks`.
 //   2. Top centre — the Round Plate: small-caps `ROUND N` over the authored round name in the
 //      display face, plus hostiles left (`12 left`) or `NEXT ROUND` countdown between rounds.
@@ -122,7 +122,6 @@ export function createSwarmHudLayer(onNextShip = null) {
     out[i++] = v.xpFracQ;
     out[i++] = v.xpFlashAt;
     out[i++] = v.xpFlashing;
-    out[i++] = v.levelRideText;
     out[i++] = v.look;
     out[i++] = v.pilotQuip;
     out[i++] = v.banked;
@@ -139,6 +138,7 @@ export function createSwarmHudLayer(onNextShip = null) {
     out[i++] = v.bossAria;
     out[i++] = v.bossPips;
     out[i++] = v.bossTicks;
+    out[i++] = v.bossTickNear;
     out[i++] = v.bossBuildName;
     out[i++] = v.bossInst;
     out[i++] = v.roundKicker;
@@ -245,18 +245,23 @@ export function createSwarmHudLayer(onNextShip = null) {
     }
   }
 
-  function setPhaseTicks(node, ticks) {
+  function setPhaseTicks(node, ticks, near) {
     const value = ticks || '';
     const key = `${node.__swKey}:ticks`;
-    if (cache[key] === value) return;
-    cache[key] = value;
-    while (node.firstChild) node.removeChild(node.firstChild);
-    for (const fraction of value.split(',').map(Number)) {
-      if (!(fraction > 0 && fraction < 1)) continue;
-      const tick = document.createElement('span');
-      tick.className = 'sf-swhud__boss-tick';
-      tick.style.left = `${fraction * 100}%`;
-      node.appendChild(tick);
+    if (cache[key] !== value) {
+      cache[key] = value;
+      while (node.firstChild) node.removeChild(node.firstChild);
+      for (const fraction of value.split(',').map(Number).filter(n => n > 0 && n < 1).sort((a, b) => a - b)) {
+        const tick = document.createElement('span');
+        tick.style.left = `${fraction * 100}%`;
+        tick.style.animationDelay = `${600 + node.children.length * 40}ms`;
+        tick._threshold = fraction;
+        node.appendChild(tick);
+      }
+    }
+    for (const tick of node.children) {
+      const cls = 'sf-swhud__boss-tick' + (tick._threshold === near ? ' is-near' : '');
+      if (tick.className !== cls) tick.className = cls;
     }
   }
 
@@ -407,7 +412,7 @@ export function createSwarmHudLayer(onNextShip = null) {
     const xpFlash = mk('div', 'sf-swhud__xp-flash', xpRail);
     xpFlash.setAttribute('aria-hidden', 'true');
 
-    // XP bar flanks: LV N (left), LEVEL N ride (centre, transient ~1.2 s), +1 pick / N picks (right).
+    // XP bar flanks: LV N (left),  +1 pick / N picks (right).
     const xpFlanks = mk('div', 'sf-swhud__xp-flanks', root);
     const lv = mk('div', 'sf-swhud__lv', xpFlanks);
     const pilotFace = mk('img', 'sf-swhud__face', lv);
@@ -415,6 +420,7 @@ export function createSwarmHudLayer(onNextShip = null) {
     pilotFace.decoding = 'async';
     const lvK = mk('span', 'sf-swhud__lv-k', lv);
     lvK.textContent = 'LV';
+    lv.setAttribute('aria-live', 'polite');
     const lvN = mk('span', 'sf-swhud__lv-n', lv);
     lvN.textContent = '1';
 
@@ -622,12 +628,8 @@ export function createSwarmHudLayer(onNextShip = null) {
         d.pilotFace.src = view.look.portrait;
       }
     }
-    const ride = view.levelRideText || view.pilotQuip;
-    setHidden(d.lvRide, !ride);
-    if (ride) {
-      setData(d.lvRide, 'quip', view.pilotQuip ? '1' : '0');
-      setText(d.lvRide, ride);
-    }
+    setHidden(d.lvRide, !view.pilotQuip);
+    if (view.pilotQuip) setText(d.lvRide, view.pilotQuip);
 
     const showPicks = !!view.pickText;
     setHidden(d.picks, !showPicks);
@@ -676,7 +678,7 @@ export function createSwarmHudLayer(onNextShip = null) {
       setText(d.bossKicker, view.bossKicker);
       setTextSwap(d.bossName, view.bossName, view.reduced, freshMount);
       setPips(d.bossPips, view.bossPips);
-      setPhaseTicks(d.bossSegs, view.bossTicks);
+      setPhaseTicks(d.bossSegs, view.bossTicks, view.bossTickNear);
       setText(d.bossPct, view.bossPctText);
       setScaleX(d.bossFill, view.bossFracQ);
       setScaleX(d.bossBurn, view.bossFracQ);
@@ -960,7 +962,7 @@ export const SWARM_HUD_LAYER_CSS = `
 @keyframes sf-swhud-xpflash-a { 0% { opacity: .92; } 100% { opacity: 0; } }
 @keyframes sf-swhud-xpflash-b { 0% { opacity: .92; } 100% { opacity: 0; } }
 
-/* ── XP bar flanks: LV N left, LEVEL N centre ride, +1 pick / N picks right ── */
+/* ── XP bar flanks: LV N left,  +1 pick / N picks right ── */
 .sf-swhud__xp-flanks {
   position: fixed;
   top: calc(9px + var(--sf-safe-inset-top, 0px));
@@ -980,7 +982,6 @@ export const SWARM_HUD_LAYER_CSS = `
   background:linear-gradient(90deg,rgb(5 12 20 / .72),transparent);
 }
 .sf-swhud__face { width: 23px; height: 23px; object-fit: cover; object-position: 50% 25%; align-self: center; border-radius: 3px; }
-.sf-swhud__lv-ride[data-quip="1"] { max-width: calc(100% - 180px); letter-spacing: .01em; text-align: center; white-space: normal; }
 .sf-swhud__lv-k {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
@@ -998,20 +999,16 @@ export const SWARM_HUD_LAYER_CSS = `
 }
 .sf-swhud__lv-ride {
   position: absolute;
-  left: 50%;
-  top: -3px;
-  transform: translateX(-50%);
-  padding: 1px 16px 2px;
+  left: 0;
+  top: 28px;
+  max-width: 21vw;
+  padding: 2px 5px;
   font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight: 800;
   font-size: 12px;
   line-height: 1.25;
-  letter-spacing: .16em;
   color: #fff4dc;
   background: var(--visor-glass, rgb(8 19 27 / .91));
-  border-bottom: 1px solid var(--dp-lamp, #f2b950);
-  text-shadow: 0 1px 4px rgb(4 6 9 / .95);
-  white-space: nowrap;
 }
 .sf-swhud__lv-ride[hidden] { display: none; }
 
@@ -1294,6 +1291,18 @@ export const SWARM_HUD_LAYER_CSS = `
 }
 .sf-swhud__boss-segs { position: absolute; inset: 0; }
 .sf-swhud__boss-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff2d2; }
+.sf-swhud__boss-tick.is-near { background: white; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-tick {
+    animation: sf-notch-drop 70ms linear backwards;
+  }
+  html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__boss-tick.is-near::after {
+    content: ""; position: absolute; inset: 0 -1px; background: white;
+    animation: sf-notch-near 500ms ease-in-out infinite;
+  }
+}
+@keyframes sf-notch-drop { from { transform:translateY(-5px); } 50%, to { transform:none; } }
+@keyframes sf-notch-near { 0%, 100% { opacity:.5; } 50% { opacity:1; } }
 .sf-swhud__build-plate { padding: 6px 12px; color: #ffd98c; background: rgb(8 10 14 / .9); border: 1px solid #d89c4b; font-weight: 700; text-align: center; }
 .sf-swhud__build-plate[hidden] { display: none; }
 .sf-swhud__boss-inst {

@@ -215,7 +215,7 @@ test('Play Again retires the previous purse and XP before the first new picture'
   });
 });
 
-test('Item 1: top-edge XP bar uses scaleX, LV N left, LEVEL N centre ride ~1.2 s, +1 pick pulse -> quiet N picks', () => {
+test('Item 1: top-edge XP bar uses scaleX, LV N left, centre clear, +1 pick pulse -> quiet N picks', () => {
   withFakeDoc(() => {
     const state = makeSwarmState();
     const bus = createBus();
@@ -239,14 +239,14 @@ test('Item 1: top-edge XP bar uses scaleX, LV N left, LEVEL N centre ride ~1.2 s
     bus.emit('run:levelUp', { level: 5, previousLevel: 4, xp: state.run.xp, banked: 1 });
     present(state);
     assert.equal(d.lvN.textContent, '5');
-    assert.equal(d.lvRide.hidden, false);
-    assert.equal(d.lvRide.textContent, 'LEVEL 5');
+    assert.equal(d.lvRide.hidden, true);
+    assert.equal(d.lvN.textContent, '5');
     assert.equal(d.picks.hidden, false);
     assert.equal(d.picks.textContent, '+1 pick');
     assert.equal(d.picks.dataset.fresh, '1');
     assert.ok(d.xpFlash.dataset.flash === 'a' || d.xpFlash.dataset.flash === 'b');
 
-    // After ~1.2 s, LEVEL 5 clears and banked picks settle to a small quiet count.
+    // After ~1.2 s, banked picks settle to a small quiet count.
     state.run.pilot.banked = 2;
     state.simTime += SWARM_PICK_PULSE_S + 0.1;
     present(state);
@@ -343,7 +343,7 @@ test('Item 2: top-centre Round Plate, between-round countdown, Boss Machine-Plat
   });
 });
 
-test('Item 3: a round-clear summary owns the beat; the level-up card waits for it', () => {
+test('Item 3: a round-clear summary owns the beat; the level stays in its corner', () => {
   withFakeDoc(() => {
     const state = makeSwarmState({ wave: 6 });
     const bus = createBus();
@@ -363,15 +363,13 @@ test('Item 3: a round-clear summary owns the beat; the level-up card waits for i
     present(state);
     assert.equal(d.lvRide.hidden, true, 'no LEVEL card over the round summary');
 
-    // The summary's own hold ends; then the card takes its 1.2 s. One frame expires the record,
-    // the next publishes the empty beat (the HUD updates in that order on the real route).
     state.simTime += 2.5;
     swarmJuiceHud.update(DT, state);
     swarmJuiceHud.update(DT, state);
     present(state);
     assert.equal(swarmChainBridge.clearActive, false);
-    assert.equal(d.lvRide.hidden, false, 'the card follows the summary');
-    assert.equal(d.lvRide.textContent, 'LEVEL 5');
+    assert.equal(d.lvRide.hidden, true);
+    assert.equal(d.lvN.textContent, '5');
   });
 });
 
@@ -542,7 +540,7 @@ test('Item 10 & 11: no per-frame layout reads / querySelector in swarmHudLayer; 
     assert.equal(d.roomMult.dataset.flash, undefined, 'no room-kill flash animation under reduced motion');
     // Words STILL change cleanly under reduced motion:
     assert.equal(d.lvN.textContent, '5');
-    assert.equal(d.lvRide.textContent, 'LEVEL 5');
+    assert.equal(d.lvN.textContent, '5');
     assert.equal(d.picks.textContent, '+1 pick');
     assert.equal(d.roomMult.textContent, '×2.5');
   });
@@ -599,6 +597,30 @@ function bootBossFight() {
     chain: (n) => bus.emit('swarm:chain', { chain: n, best: n, cause: 'direct', step: 1, at: state.simTime }),
     frame() { swarmJuiceHud.update(DT, state); present(state); } };
 }
+
+test('the Maw warns of the next act and the Wing marks the last ace', () => {
+  withFakeDoc(() => {
+    const h = bootBossFight();
+    const boss = { id: 77, type: 'ship', hull: 72, hullMax: 100, data: { boss: { name: 'Iron Maw' } } };
+    h.state.entities.set(77, boss);
+    h.state.capitalBossEncounters = { fights: { maw: { encounterId: 'capital_boss_hulk', bossId: 77 } } };
+    h.frame();
+    const d = route.swarmRunHud.dom;
+    assert.ok(d.round.hidden);
+    assert.equal(survivalHud._swarmView.bossTickNear, .68);
+    boss.hull = 80;
+    h.frame();
+    assert.equal(survivalHud._swarmView.bossTickNear, 0);
+    h.state.entities.delete(77);
+    h.frame();
+    assert.ok(!d.round.hidden);
+    h.state.run.wave = 10;
+    h.bus.emit('run:wavePlanned', { wave: 10, plan: { swarm: { bossId: 'corsair_wing' } } });
+    h.bus.emit('swarm:bossHp', { name: 'Corsair Wing', frac: .8, alive: 4, total: 5 });
+    h.frame();
+    assert.equal(survivalHud._swarmView.bossTicks, '0.2');
+  });
+});
 
 test('one boss bar and one chain stay current in flight, paused, docked, at victory and on the results', () => {
   withFakeDoc(() => {

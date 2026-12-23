@@ -13,6 +13,7 @@
 // threat, --sf-goal objective, --sf-calm chrome, --sf-paper copy) and never as the only channel —
 // every figure carries its own word. No animation at all, so reduced-motion needs no variant.
 
+import { SWARM_BOSS_TRICKS } from '../data/swarmBossTricks.js';
 import { capitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { CAPITAL_BOSS_CHOREOGRAPHY } from '../data/combatDefs.js';
 import { SWARM_BUILD_NAMES } from '../data/swarmRanks.js';
@@ -67,7 +68,7 @@ import { championNameplateFor } from './hudBrackets.js';
 const STYLE_ID = 'sf-crun-css';
 /** How long an earn receipt stays on screen, in sim seconds. */
 export const EARN_RECEIPT_S = 2.6;
-/** OVH-01b: "LEVEL n" rides the bar this long; the bar's one flash is shorter. Sim seconds. */
+/** OVH-01b: the corner trusts the level event this long; the bar's one flash is shorter. Sim seconds. */
 export const LEVEL_RIDE_S = 1.2;
 export const XP_FLASH_S = 0.6;
 /** HUD-2 Item 11: how long the composed cast banner sits on the round card, in sim seconds. */
@@ -612,7 +613,6 @@ export const survivalHud = {
     this._xpFlashAt = -1;
     this._levelRideLevel = 0;
     this._levelRideUntil = -1;
-    this._levelRidePending = 0;
     this._pickPulseUntil = -1;
     this._pickPulseAt = -1;
     this._pickDelta = 1;
@@ -669,7 +669,6 @@ export const survivalHud = {
       this._xpFlashAt = -1;
       this._levelRideLevel = 0;
       this._levelRideUntil = -1;
-      this._levelRidePending = 0;
       this._pickPulseUntil = -1;
       this._pickPulseAt = -1;
       this._pickDelta = 1;
@@ -750,7 +749,6 @@ export const survivalHud = {
     this._xpFlashAt = -1;
     this._levelRideLevel = 0;
     this._levelRideUntil = -1;
-    this._levelRidePending = 0;
     this._pickPulseUntil = -1;
     this._pickPulseAt = -1;
     this._roomMultValue = 0;
@@ -1012,7 +1010,6 @@ export const survivalHud = {
     this._onChainBroken();
     this._clearAward();
     this._stopSwarmTransients();
-    this._levelRidePending = 0;
     this._pilotQuipUntil = -1;
     this._bossBuildUntil = -1;
     this._bossBuildName = '';
@@ -1055,21 +1052,7 @@ export const survivalHud = {
     v.xpFracQ = Math.round(xpFrac * 1000) / 1000;
     v.xpFlashing = simTime <= this._xpFlashUntil;
     v.xpFlashAt = this._xpFlashAt;
-    // DEMO-SWARM-UX-2: the round-clear summary shows alone first; a level-up card that lands in
-    // the same beat waits for the summary to clear, then takes its own 1.2 s. The level number
-    // and gear are never read through the summary.
-    const clearUp = inFlight && !!swarmChainBridge.clearActive;
-    if (clearUp && this._levelRideLevel > 0 && simTime <= this._levelRideUntil) {
-      this._levelRidePending = this._levelRideLevel;
-    } else if (inFlight && !clearUp && this._levelRidePending > 0) {
-      this._levelRideLevel = this._levelRidePending;
-      this._levelRidePending = 0;
-      this._levelRideUntil = simTime + LEVEL_RIDE_S;
-    }
-    v.levelRideText = !clearUp && simTime <= this._levelRideUntil && this._levelRideLevel > 0
-      ? `LEVEL ${this._levelRideLevel}` : '';
-    // One opening line on the existing HUD rail. A level or a clear always takes priority.
-    if (clearUp || v.levelRideText) this._pilotQuipUntil = -1;
+    if (swarmChainBridge.clearActive || v.xpFlashing) this._pilotQuipUntil = -1;
     v.pilotQuip = inFlight && simTime < this._pilotQuipUntil ? v.look.quip : '';
     const banked = run.pilot && Number.isInteger(run.pilot.banked) ? Math.max(0, run.pilot.banked) : 0;
     const pickPulsing = banked > 0 && simTime <= this._pickPulseUntil;
@@ -1143,8 +1126,13 @@ export const survivalHud = {
       // Authored score acts win. A boss flown on its doctrine alone takes its marks from that
       // doctrine's own phase table — the hull fractions the fight really changes act on.
       v.bossTicks = hullPhaseTicks((acts || []).map((act) => act.enter?.hullAtMost))
+        || hullPhaseTicks((SWARM_BOSS_TRICKS[planForWave?.swarm?.bossId]?.phases || []).map(p => p.at))
         || hullPhaseTicks((CAPITAL_BOSS_CHOREOGRAPHY[entityBoss?.doctrineId]?.stages || [])
           .map((stage) => stage.hullAtMost));
+      v.bossTickNear = 0;
+      for (const at of v.bossTicks.split(',').map(Number)) {
+        if (at > v.bossTickNear && frac > at && frac <= at + .05) v.bossTickNear = at;
+      }
       const instruction = swarmChainBridge.bossInstruction;
       v.bossInst = move && instruction ? `${move} · ${instruction}` : move;
       v.roundKicker = kicker;
@@ -1161,6 +1149,7 @@ export const survivalHud = {
       v.bossAria = '';
       v.bossPips = '';
       v.bossTicks = '';
+      v.bossTickNear = 0;
       v.bossInst = '';
 
       // DEMO-SWARM-UX-2: `wave_intro` is the round already starting — the header keeps the
@@ -1572,7 +1561,7 @@ export const survivalHud = {
   _onLevelUp(payload) {
     const level = payload && payload.level;
     if (!Number.isInteger(level)) return;
-    this._pushEarn(`LEVEL ${level}`, LEVEL_RIDE_S);
+    if (!isSwarmGlass(this.state)) this._pushEarn(`LEVEL ${level}`, LEVEL_RIDE_S);
     const simTime = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     this._xpFlashAt = simTime;
     this._xpFlashUntil = simTime + XP_FLASH_S;

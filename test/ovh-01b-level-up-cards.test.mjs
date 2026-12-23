@@ -570,15 +570,15 @@ test('a re-shown breath resets its deadline instead of closing on the first fram
   }
 });
 
-test('level-up: LEVEL n rides the bar for ~1.2 s, the bar flashes once, a chime plays, nothing pauses', () => {
+test('level-up: the corner reads the new level, the bar flashes once, a chime plays, nothing pauses', () => {
   const state = runState();
   state.simTime = 10;
   const bus = fakeBus();
   survivalHud.init({ state, bus });
   bus.emit('run:levelUp', { level: 5, previousLevel: 4, xp: 500, banked: 1 });
-  assert.equal(survivalHud._earn, 'LEVEL 5');
-  assert.ok(Math.abs(survivalHud._earnUntil - 11.2) < 1e-9, 'the line expires 1.2 s later');
-  assert.ok(survivalHud._xpFlashUntil > 10 && survivalHud._xpFlashUntil < survivalHud._earnUntil);
+  assert.equal(survivalHud._earn, '');
+  assert.equal(survivalHud._levelRideLevel, 5);
+  assert.ok(survivalHud._xpFlashUntil > 10 && survivalHud._xpFlashUntil < survivalHud._levelRideUntil);
   // The chime is the promotion chord, not the menu confirm click (a level-up is a reward).
   assert.ok(bus.of('audio:cue').some((c) => c.id === 'sfx_promotion_chord'));
   assert.equal(state.timeScale, 1, 'a level-up never touches the clock');
