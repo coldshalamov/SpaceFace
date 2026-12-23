@@ -5352,6 +5352,7 @@ export function swarmStarAsks({ stars = 0, bestChain = 0, zoneIndex = 0, chainHi
  * Pure and DOM-free; null when the run opened nothing.
  */
 export function runOverNewThingLine(result) {
+  if (result?.crossoverEarned?.includes?.('hull:ship_saucer')) return 'The Saucer is yours.';
   const earned = result && Array.isArray(result.unlocksEarned) ? result.unlocksEarned : [];
   if (!earned.length) return null;
   const row = earned[0];
