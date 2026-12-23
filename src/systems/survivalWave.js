@@ -1215,9 +1215,11 @@ export const survivalWave = {
     const ownerId = waveOwnerId(this._wave);
     if (!this._owners.includes(ownerId)) this._owners.push(ownerId);
 
+    // Read a copy: a row that is both short of ledger and partly refused leaves two debts, and the second one
+    // written over the next unread row made this loop chase its own tail until the array blew up.
+    const due = this._pending.slice();
     let write = 0;
-    for (let i = 0; i < this._pending.length; i++) {
-      const item = this._pending[i];
+    for (const item of due) {
       const entry = item.entry;
       const atTick = Number.isInteger(entry.atTick) ? entry.atTick : 0;
       if (atTick > this._cursor) {
