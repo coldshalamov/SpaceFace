@@ -1173,7 +1173,7 @@ export const RECIPES = [
     // The card you took is stamped TAKEN: the press lets go, then a die comes down on steel plate.
     // The strike lands 60 ms in, with the picture (pilotCardsHang.js pc-strike).
     id: 'sfx_card_taken',
-    category: 'ui', type: 'noise_burst', noiseColor: 'white', gainMult: 0.6,
+    category: 'ui', type: 'noise_burst', noiseColor: 'white', gainMult: 1.25,
     gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0, release: 0.02 },
     filterType: 'bandpass', filterFreq: 2600, filterQ: 3,
     parts: [
