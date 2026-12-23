@@ -285,6 +285,18 @@ Object3D.prototype.updateWorldMatrix = function ( parents, children ) {
 
 };
 
+// One local compose, for owners that walk a body's flat table instead of its tree.
+Object3D.prototype.sfComposeLocal = function () {
+
+	if ( this.matrixWorldNeedsUpdate || ! sfTransformSignatureClean( this ) ) {
+
+		this.updateMatrix();
+		sfTransformSignatureStore( this );
+
+	}
+
+};
+
 Object3D.prototype.updateMatrixWorld = function ( force ) {
 
 	if ( this.matrixAutoUpdate && ( this.matrixWorldNeedsUpdate || !sfTransformSignatureClean( this ) ) ) {
@@ -19148,7 +19160,12 @@ class WebGLRenderer {
 
 			_renderBackground = xr.enabled === false || xr.isPresenting === false || xr.hasDepthSensing() === false;
 
+			// A pass lists one picture. Anything drawn later may have moved or hidden parts since.
+			const bodyPass = Object3D._sfBodyPass;
+			_sfBodySerial = bodyPass?.scene === scene ? bodyPass.serial : 0;
+			if ( _sfBodySerial !== 0 ) bodyPass.scene = null;
 			projectObject( scene, camera, 0, _this.sortObjects, exactTargetDrawables, exactTarget?.admissionPass );
+			_sfBodySerial = 0;
 			currentRenderList.finish();
 
 			if ( _this.sortObjects === true ) {
@@ -19517,6 +19534,8 @@ class WebGLRenderer {
 
 		};
 
+		let _sfBodySerial = 0;
+
 		// The render list only sorts on clip-space z. Keep the original world product
 		// and projection row ordering without calculating unused clip x, y and w.
 		function projectSortZ( projection, x, y, z, w ) {
@@ -19592,9 +19611,69 @@ class WebGLRenderer {
 
 		}
 
+		function projectDrawable( object, camera, groupOrder, sortObjects, covered ) {
+
+			if ( object.isLOD ) {
+
+				if ( object.autoUpdate === true ) object.update( camera );
+
+			} else if ( object.isLightProbeGrid ) {
+
+				currentRenderState.pushLightProbeGrid( object );
+
+			} else if ( object.isLight ) {
+
+				currentRenderState.pushLight( object );
+				if ( object.castShadow ) currentRenderState.pushShadow( object );
+
+			} else if ( object.isSprite ) {
+
+				if ( object.frustumCulled && ! _frustum.intersectsSprite( object ) ) return;
+				if ( sortObjects ) {
+
+					const matrix = object.matrixWorld.elements;
+					_projectedZ = projectSortZ( _projScreenMatrix.elements, matrix[ 12 ], matrix[ 13 ], matrix[ 14 ], matrix[ 15 ] );
+
+				}
+				const geometry = objects.update( object );
+				const material = object.material;
+				if ( material.visible ) currentRenderList.push( object, geometry, material, groupOrder, _projectedZ, null );
+
+			} else if ( object.isMesh || object.isLine || object.isPoints ) {
+
+				projectMesh( object, groupOrder, sortObjects, null, covered );
+
+			}
+
+		}
+
+		// The presented matrix pass left one flat row per part of this body and marked
+		// what is hidden above it. List its own draws from those rows; the parts its
+		// shared carriers draw cost one layer test each and the empty branches nothing.
+		function projectBody( body, camera, groupOrder, sortObjects ) {
+
+			const { nodes, parents, state, draws, orders } = body;
+			for ( let i = 0, l = draws.length; i < l; i ++ ) {
+
+				const at = draws[ i ], object = nodes[ at ];
+				if ( object.visible === false || ! object.layers.test( camera.layers ) || ( at > 0 && ( state[ parents[ at ] ] & 4 ) !== 0 ) ) continue;
+				const group = orders[ i ];
+				projectDrawable( object, camera, group === null ? groupOrder : group.renderOrder, sortObjects, false );
+
+			}
+
+		}
+
 		function projectObject( object, camera, groupOrder, sortObjects, exactTargetDrawables, pruneBranches, covered = false ) {
 
 			if ( object.visible === false ) return;
+			const body = object.sfBody;
+			if ( body && body.lists && exactTargetDrawables === null && _sfBodySerial !== 0 && body.serial === _sfBodySerial ) {
+
+				projectBody( body, camera, groupOrder, sortObjects );
+				return;
+
+			}
 			const rigid = exactTargetDrawables === null && object.sfRigidGroup;
 			if ( rigid && ! covered ) {
 
@@ -19610,59 +19689,10 @@ class WebGLRenderer {
 
 			}
 
-			const visible = object.layers.test( camera.layers );
+			if ( object.layers.test( camera.layers ) ) {
 
-			if ( visible ) {
-
-				if ( object.isGroup ) {
-
-					groupOrder = object.renderOrder;
-
-				} else if ( object.isLOD ) {
-
-					if ( object.autoUpdate === true ) object.update( camera );
-
-				} else if ( object.isLightProbeGrid ) {
-
-					currentRenderState.pushLightProbeGrid( object );
-
-				} else if ( object.isLight ) {
-
-					currentRenderState.pushLight( object );
-
-					if ( object.castShadow ) {
-
-						currentRenderState.pushShadow( object );
-
-					}
-
-				} else if ( object.isSprite ) {
-
-					if ( ! object.frustumCulled || _frustum.intersectsSprite( object ) ) {
-
-						if ( sortObjects ) {
-
-							const matrix = object.matrixWorld.elements;
-							_projectedZ = projectSortZ( _projScreenMatrix.elements, matrix[ 12 ], matrix[ 13 ], matrix[ 14 ], matrix[ 15 ] );
-
-						}
-
-						const geometry = objects.update( object );
-						const material = object.material;
-
-						if ( material.visible ) {
-
-							currentRenderList.push( object, geometry, material, groupOrder, _projectedZ, null );
-
-						}
-
-					}
-
-				} else if ( object.isMesh || object.isLine || object.isPoints ) {
-
-					projectMesh( object, groupOrder, sortObjects, null, covered );
-
-				}
+				if ( object.isGroup ) groupOrder = object.renderOrder;
+				else projectDrawable( object, camera, groupOrder, sortObjects, covered );
 
 			}
 

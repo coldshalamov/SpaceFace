@@ -1,5 +1,5 @@
 import { invalidateVisualBounds } from './visualCullRadius.js';
-import { isStaticPlacement, updatePresentedObjectMatrices } from './staticChildMatrices.js';
+import { bodyPass, isStaticPlacement, updatePresentedObjectMatrices } from './staticChildMatrices.js';
 import { shadowCasterBand } from './shadowCasterPolicy.js';
 
 // Watch only the handful of objects that aimed lights depend on. Adding a
@@ -254,6 +254,8 @@ export function updatePresentedSceneMatrices(scene) {
   // Same root policy as updateMatrixWorld: the renderer owns matrixWorld, and
   // a dirty root propagates force without recomputing that externally held matrix.
   const force = scene.matrixWorldNeedsUpdate === true;
+  bodyPass.serial++;
+  bodyPass.scene = scene;
   scene.matrixWorldNeedsUpdate = false;
   const roster = rosters.get(scene) || createRoster(scene);
   if (force) for (const root of roster.fixed) root.updateMatrixWorld(true);

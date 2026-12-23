@@ -358,6 +358,7 @@ const RCS_OBSERVED_FWD_GAIN = 0.35;     // fallback: observed forward accel -> p
 const GIMBAL_YAW_MAX = 0.13;            // ~7.5 deg bell steer, lateral/yaw demand
 const GIMBAL_PITCH_MAX = 0.09;          // ~5 deg bell nod, main-drive demand
 const GIMBAL_SMOOTH = 9.0;              // critically damped-ish follow rate
+const GIMBAL_STILL = 2e-4;             // rad: under a hundredth of a pixel at the bell's lip
 const BOOST_FLASH_S = 0.38;             // ignition flare window
 const BOOST_IGNITION_KICK = 2.4;        // hull punch on the boost rising edge
 const DEATH_SPIRAL_S = 1.5;             // full spiral before dead drift owns the wreck
@@ -2818,8 +2819,12 @@ export function createShipMicroMotionTracker() {
       const node = b.node;
       if (!node || !node.rotation) continue;
       const ds = b.demandScale == null ? 1 : b.demandScale;
-      node.rotation.y = b.baseY + rec.gimbalYaw * ds;
-      node.rotation.z = b.baseZ + rec.gimbalPitch * ds;
+      const turn = node.rotation, yaw = b.baseY + rec.gimbalYaw * ds, pitch = b.baseZ + rec.gimbalPitch * ds;
+      // A bell that has settled is left alone: each write re-measures the whole hull.
+      if (Math.abs(turn.y - yaw) > GIMBAL_STILL || Math.abs(turn.z - pitch) > GIMBAL_STILL) {
+        if (turn.isEuler) turn.set(turn.x, yaw, pitch);
+        else { turn.y = yaw; turn.z = pitch; }
+      }
       if (b.isPlume && !b.isSocket && node.scale) {
         if (rec.flareApplied !== 1 && rec.flareApplied > 0) {
           node.scale.x /= rec.flareApplied;

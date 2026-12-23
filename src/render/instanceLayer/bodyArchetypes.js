@@ -21,6 +21,7 @@ import {
 } from '../creditChipBatch.js';
 import { SCRAP_FLIGHT_CAP } from '../scrapClearFlight.js';
 import { shadowCasterBand, syncShadowCasterPolicy } from '../shadowCasterPolicy.js';
+import { BODY_HIDDEN, bodyPass, createBodyTable, releaseBodyTable, updateBodyTable } from '../staticChildMatrices.js';
 import { hasBoundRigidMotionNode, motionGroupIdFor } from '../../contracts/motionBank.js';
 
 // A hull reservation is a head start, never a gate. Boot, a wave and a
@@ -410,11 +411,9 @@ function drawable(row) {
   // retain their own draw, including the frame a fracture changes parent.
   row.poseChanged = crowdPoseChanged(row);
   if (row.poseChanged && !(leaf.matrixWorld.determinant() > 0)) return false;
-  if (leaf === actor.root) return true;
-  for (let node = leaf.parent; node !== actor.root; node = node.parent) {
-    if (!node || !node.visible || (node.isGroup && node.renderOrder !== 0)) return false;
-  }
-  return true;
+  // The matrix pass already knows what is hidden above each part.
+  const { parents, state } = actor.root.sfBody;
+  return row.node === 0 || (!row.ordered && (state[parents[row.node]] & BODY_HIDDEN) === 0);
 }
 
 const absent = Symbol('absent');
@@ -615,8 +614,15 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     if (chip) buckets[row.chipIndex] ||= range;
   }
 
+  // A failed rebind leaves the resident actor's own table in place.
+  function dropTable(actor) {
+    if (actor.body && actor.root.sfBody === actor.body) releaseBodyTable(actor.root);
+    actor.body = null;
+  }
+
   function forget(actor, refit = false) {
     if (!refit) detachHullFlash(actor.root);
+    dropTable(actor);
     visibleActors.delete(actor);
     actor.root.removeEventListener('removed', actor.invalidate);
     for (const node of actor.groups) {
@@ -659,11 +665,14 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     const resolveSurface = createSurfaceResolver();
     const hull = actor.category === 'hull';
     const motionAncestors = !demand && hull ? new Set() : null;
-    const visit = (node, moving, blocked, motionGroupId, hidden, animated = false) => {
+    const parents = [];
+    const visit = (node, moving, blocked, motionGroupId, hidden, animated = false, parent = 0, ordered = false) => {
       const nodeHidden = hidden || (node !== root && !node.visible);
+      const at = actor.groups?.length;
       // A formerly bare mesh can itself become a socket parent.
       if (!demand) {
         actor.groups.push(node);
+        parents.push(parent);
         node.addEventListener('childadded', actor.invalidate);
         node.addEventListener('childremoved', actor.invalidate);
       }
@@ -682,7 +691,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
           }
         }
         const chipIndex = actor.chip ? CREDIT_CHIP_PART_NAMES.indexOf(node.name) : -1;
-        const row = { actor, leaf: node, moving, range: null, chipIndex, motionGroup: groupId,
+        const row = { actor, leaf: node, node: at, ordered, moving, range: null, chipIndex, motionGroup: groupId,
           hidden: nodeHidden,
           blocked: nodeBlocked || (hull && hasConflictingMotionWriters(root, node, groupId)),
           index: -1, revision: -1, loan: null, driven: true, poseChanged: true,
@@ -744,7 +753,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       }
       for (const child of node.children) {
         const childBlocked = nodeBlocked || (hull && (data.fan === child || data.turretHead === child));
-        visit(child, moving, childBlocked, groupId, nodeHidden, animated || data.fan === child || data.turretHead === child);
+        visit(child, moving, childBlocked, groupId, nodeHidden, animated || data.fan === child || data.turretHead === child,
+          at, ordered || (node !== root && node.isGroup && node.renderOrder !== 0));
       }
     };
     try {
@@ -784,6 +794,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       if (row.surface) bindSurfaceRow(row.leaf, row);
     }
     if (hit) rebindHullFlash(root, hit);
+    if (!demand) actor.body = root.sfBody = createBodyTable(actor.groups.slice(), parents);
     actor.dirty = false;
   }
 
@@ -970,6 +981,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         // Fractures can reparent a leaf into another actor before the next
         // sync. Return its original layer before the new owner sees it.
         actor.dirty = true;
+        dropTable(actor);
         for (const row of actor.rows) unseat(row);
       },
     };
@@ -1021,8 +1033,15 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     }
     let rebound = actor.dirty;
     if (rebound) compile(actor);
+    let body = null;
     for (let i = 0; i < actor.rows.length; ++i) {
       const row = actor.rows[i];
+      // The matrix pass filled the rows of every moving body already. A parked
+      // body, a fresh fitting and a sync outside a picture fill their own.
+      if (body !== actor.root.sfBody) {
+        body = actor.root.sfBody;
+        if (bodyPass.scene !== scene || body.serial !== bodyPass.serial) updateBodyTable(body, false);
+      }
       if (!checked && bindingChanged(row)) {
         // One rebuild per actor per present. If a driver invalidates the
         // replacement too, leave the original graph live until it settles.

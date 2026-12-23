@@ -87,7 +87,7 @@ function localMatrix(node) {
 }
 
 const _step = new THREE.Matrix4(), _fitted = new THREE.Matrix4(), _part = new THREE.Matrix4();
-const _box = new THREE.Box3(), _partBox = new THREE.Box3(), _sphere = new THREE.Sphere();
+const _box = new THREE.Box3(), _sphere = new THREE.Sphere();
 const _point = new THREE.Vector3();
 
 const localStep = node => node.matrixAutoUpdate
@@ -189,6 +189,24 @@ function updateEnvelope(state, box) {
   state.transformDirty = false;
 }
 
+// Grow _box by a part's box in this pose: its middle moves, its half sizes add along each axis.
+function addPart(box, m) {
+  if (box.isEmpty()) return;
+  const { min, max } = box;
+  const x = (min.x + max.x) / 2, y = (min.y + max.y) / 2, z = (min.z + max.z) / 2;
+  const a = max.x - x, b = max.y - y, c = max.z - z;
+  const lo = _box.min, hi = _box.max;
+  let at = m[0] * x + m[4] * y + m[8] * z + m[12], half = Math.abs(m[0]) * a + Math.abs(m[4]) * b + Math.abs(m[8]) * c;
+  if (at - half < lo.x) lo.x = at - half;
+  if (at + half > hi.x) hi.x = at + half;
+  at = m[1] * x + m[5] * y + m[9] * z + m[13]; half = Math.abs(m[1]) * a + Math.abs(m[5]) * b + Math.abs(m[9]) * c;
+  if (at - half < lo.y) lo.y = at - half;
+  if (at + half > hi.y) hi.y = at + half;
+  at = m[2] * x + m[6] * y + m[10] * z + m[14]; half = Math.abs(m[2]) * a + Math.abs(m[6]) * b + Math.abs(m[10]) * c;
+  if (at - half < lo.z) lo.z = at - half;
+  if (at + half > hi.z) hi.z = at + half;
+}
+
 function recomputeCheap(state) {
   const { root } = state;
   _box.makeEmpty();
@@ -200,7 +218,7 @@ function recomputeCheap(state) {
       if (node.parent !== parent) fitted = fittedMatrix(root, parent = node.parent);
       _part.multiplyMatrices(fitted, localStep(node));
     }
-    _box.union(_partBox.copy(box).applyMatrix4(_part));
+    addPart(box, _part.elements);
   }
   updateEnvelope(state, _box);
   root.userData.visualBounds = state.bounds;
