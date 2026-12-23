@@ -89,7 +89,7 @@ let clock = 1000;
 let live = null;
 function frames(n = 8) { for (let i = 0; i < n; i++) { clock += 50; if (live) live.simTime += 0.05; pumpUiFrame(clock); } }
 
-function rig(wave, bodies = []) {
+function rig(wave, bodies = [], view = helpers) {
   resetSwarmTeachingSession();
   useCrucibleMetaStorage(memoryStorage());
   const env = installDom();
@@ -104,7 +104,7 @@ function rig(wave, bodies = []) {
   };
   // The profile's own writer, as the simulation binds it.
   const unbind = bindFirstHourVerbs(bus, state);
-  const lane = mountSwarmTeaching({ bus, state, helpers, ttlMs: 60000 });
+  const lane = mountSwarmTeaching({ bus, state, helpers: view, ttlMs: 60000 });
   live = state;
   return {
     env, bus, state, lane,
@@ -462,6 +462,22 @@ test('the haul line goes when there is nothing left to let go, and three more br
     frames(24);
     assert.equal(words(h.pin()), 'F lets go.');
     assert.ok(px(h.pin()) > 640 + 200);
+  } finally { h.close(); }
+});
+
+test('zoomed in, the words stand off the ball as it is drawn', () => {
+  const near = { worldToScreen(v, out = {}) {
+    out.x = 640 + v.x * 2; out.y = 360 + v.z * 2; out.onScreen = true; return out;
+  } };
+  const h = rig(1, [crate(20, -95, -12)], near);
+  try {
+    h.wave(1);
+    frames(48);
+    assert.ok(px(h.pin()) >= 640 - 190 + 36, 'clear of the crate, twice the size on the glass');
+    h.grew(1); h.grew(2); h.grew(3);
+    frames(24);
+    assert.equal(words(h.pin()), 'F lets go.');
+    assert.equal(px(h.pin()), 640 - 190 + 80 + 30);
   } finally { h.close(); }
 });
 

@@ -998,12 +998,15 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     pinBox = { w: Number(box?.width) || 0, h: Number(box?.height) || 0 };
   }
 
-  /** How far the lesson's body reaches from `pt` on the glass, px. Only the haul says how wide it is. */
-  function reachPx(rl, pt) {
-    const core = rl.reachWu > 0 ? state?.entities?.get?.(rl.subjectIds[0]) : null;
-    if (!core || !core.pos) return 0;
-    const rim = project(core.pos.x + rl.reachWu, core.pos.z) || project(core.pos.x - rl.reachWu, core.pos.z);
-    return rim ? Math.hypot(rim.x - pt.x, rim.y - pt.y) : 0;
+  /** How far from `pt` the words start, px: thirty, and more where the body is drawn wider than that. */
+  function standOff(rl, pt) {
+    const body = rl.subjectIds.length === 1 ? state?.entities?.get?.(rl.subjectIds[0]) : null;
+    // The haul says how wide it is; any other body has its own radius.
+    const wide = rl.reachWu > 0 ? rl.reachWu : Number(body?.radius) || 0;
+    if (!body?.pos || !(wide > 0)) return 30;
+    const rim = project(body.pos.x + wide, body.pos.z) || project(body.pos.x - wide, body.pos.z);
+    const reach = rim ? Math.hypot(rim.x - pt.x, rim.y - pt.y) : 0;
+    return rl.reachWu > 0 ? reach + 30 : Math.max(30, reach + 10);
   }
 
   /** Stand the words beside the point: right of it, or left when the right edge is too near. */
@@ -1012,7 +1015,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     if (!el) return;
     const vw = Number(doc.defaultView?.innerWidth) || 1280;
     const vh = Number(doc.defaultView?.innerHeight) || 720;
-    const gap = 30 + reachPx(rl, pt);
+    const gap = standOff(rl, pt);
     let side = pt.x + gap + pinBox.w > vw - 12 ? 'left' : 'right';
     const at = (s) => (s === 'right' ? pt.x + gap : pt.x - gap - pinBox.w);
     let x = at(side);
