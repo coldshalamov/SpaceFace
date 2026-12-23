@@ -25,6 +25,7 @@ function prepare(state, owner, spawn, player) {
   state.playerId = player.id;
   state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: ['mod_drill_amp', 'mod_mining_laser_s'] }];
   state.player.activeShipIndex = 0; state.onboarding = { active: false, finished: true };
+  state.missions.starterJobStep = { starter_hitch: 1 }; // the iron is the second job
   const offer = owner.ensureBoard('station_helios').slots.find(m => m.params?.starterJobId === 'starter_hitch');
   assert.ok(offer); assert.equal(owner.acceptMission(offer.id), true);
   const worker = spawn({ type: 'ship', team: 2, pos: { x: 100, z: -100 }, radius: 12, mass: 40,
@@ -63,7 +64,7 @@ test('first-ticket cutter offers a working position without changing job, resour
 });
 
 test('advice rejects wrong ticket, fit, worker, player lifetime and stale context', () => {
-  const changes = [f => f.mission.status = 'completed', f => f.mission.params.starterStep = 2,
+  const changes = [f => f.mission.status = 'completed', f => f.mission.type = 'tow_recovery',
     f => f.mission.params.starterWorkdayVersion = 0, f => f.state.player.ownedShips[0].fittings = [],
     f => f.worker.occupantGeneration++, f => f.player.occupantGeneration++,
     f => f.state.npcJobs.byId[f.worker.data.jobId].control = {}, f => f.state.world.enterSerial = 1,
@@ -348,9 +349,9 @@ test('native Hitch follows the chosen working fix, brakes and cuts first-ticket 
         h.step(1);
       }
       s.input.fireGroup = 0;
-      assert.equal(scene.mission.status, 'completed'); assert.equal(s.missions.starterJobStep.starter_hitch, 1);
+      assert.equal(scene.mission.status, 'completed'); assert.equal(s.missions.starterJobStep.starter_hitch, 2);
       assert.ok(yields.filter(p => p.minerId === h.player.id && p.commodityId === 'cmdty_ore_iron').reduce((n, p) => n + p.qty, 0) >= 2);
-      assert.equal(awards.filter(p => p.amount === 420).length, 1, JSON.stringify(awards));
+      assert.equal(awards.filter(p => p.amount === 560).length, 1, JSON.stringify(awards));
       assert.equal(hits.length, 0); assert.equal(scene.worker.data.jobId, 'job:first-iron-worker');
       console.log('FIRST_IRON_NATIVE', JSON.stringify({ atS: s.simTime, travel: distance(before, h.player.pos),
         fix, contacts: hits.length, starterStep: s.missions.starterJobStep.starter_hitch, awards }));
@@ -366,6 +367,7 @@ test('production first-iron board and actual world-owned cutter provide a real w
     s.mode = 'flight'; s.ui.screenStack = []; ships.newGame();
     const p = r.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, player: s.player, team: 0, pos: { x: 0, z: 0 } }));
     s.playerId = p.id; w.enterSector(SECTOR); s.onboarding = { active: false, finished: true };
+    s.missions.starterJobStep = { starter_hitch: 1 };
     const board = owner.ensureBoard('station_helios').slots.find(m => m.params?.starterJobId === 'starter_hitch');
     assert.equal(owner.acceptMission(board.id), true);
     const worker = s.entityList.find(e => e.alive && e.data?.activityActorSlotId === 'helios_seam_miner'); assert.ok(worker);

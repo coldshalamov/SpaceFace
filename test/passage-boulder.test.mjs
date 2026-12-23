@@ -52,12 +52,11 @@ function boot() {
 }
 
 function acceptRopeStep(h) {
-  h.state.missions.starterJobStep = { starter_hitch: 1 };
   const offer = h.missionsSys.ensureBoard(h.info.id).slots.find((row) => row && row.params
-    && row.params.starterJobId === 'starter_hitch' && row.params.starterStep === 2);
+    && row.params.starterJobId === 'starter_hitch' && row.params.starterStep === 1);
   assert.ok(offer, 'the rope step is on the board');
   assert.equal(h.missionsSys.acceptMission(offer.id), true);
-  const rope = h.state.missions.active.find((row) => row.params && row.params.starterStep === 2);
+  const rope = h.state.missions.active.find((row) => row.params && row.params.starterStep === 1);
   assert.ok(rope, 'the rope mission is active');
   const core = h.state.entities.get(rope.targetEntityIds[0]);
   assert.ok(core, 'the claim boulder spawned');
@@ -82,7 +81,7 @@ function deliverAtHopper(h, rope, core, hopper) {
   assert.equal(stillActive(h, rope), false, 'the rope ticket settled at the hopper');
   assert.equal(h.ropeDelivered.length, 1, 'objective:rope_delivered fired exactly once');
   assert.ok(h.payouts.some((amount) => amount >= 520), `the rope leg paid once (${h.payouts})`);
-  assert.equal(starterJobStepsDone(h.state, 'starter_hitch'), 2);
+  assert.equal(starterJobStepsDone(h.state, 'starter_hitch'), 1);
 }
 
 test('release too early: same boulder, same id, destination follows it, then chase and deliver', () => {
@@ -132,7 +131,7 @@ test('destroyed boulder: ticket survives, old id retired, exactly one replacemen
     h.sim.bus.flush();
 
     assert.equal(stillActive(h, rope), true, 'destruction reissues instead of failing core_lost');
-    assert.equal(starterJobStepsDone(h.state, 'starter_hitch'), 1, 'no progress granted for the lost boulder');
+    assert.equal(starterJobStepsDone(h.state, 'starter_hitch'), 0, 'no progress granted for the lost boulder');
     assert.equal(h.ropeDelivered.length, 0);
     assert.deepEqual(h.payouts, [], 'no credit for a step not done');
     assert.equal(rope.params.latchedTargetId, null, 'the dead latch stamp is retired');

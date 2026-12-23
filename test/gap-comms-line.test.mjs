@@ -371,7 +371,7 @@ test('a new-game boundary empties the radio log history', (t) => {
   assert.doesNotMatch(logText(), /Restored run marker\./);
 });
 
-test('finishing Book 0 puts the mining laser in the hold behind a discovery plate', (t) => {
+test('finishing Book 0 hands over a part behind a discovery plate', (t) => {
   const h = mount(t);
   const plate = createDiscoveryPlate({ state: h.state, bus: h.bus });
   t.after(() => plate.destroy());
@@ -381,19 +381,19 @@ test('finishing Book 0 puts the mining laser in the hold behind a discovery plat
   h.bus.on('story:partGranted', (p) => partEvents.push(p));
   h.state.story = { beatIndex: 0, branch: null, flags: {}, chainProgress: 0 };
   h.missionHost._advanceStory(STORY_BEATS[0]);
-  assert.deepEqual(grants.map((g) => g.defId), ['mod_mining_laser_s'], 'the named part goes through the ships grant seam');
+  assert.deepEqual(grants.map((g) => g.defId), ['mod_swing_drive_s'], 'the named part goes through the ships grant seam');
   assert.equal(partEvents.length, 1);
   assert.equal(partEvents[0].giver, 'KESSLER');
-  assert.equal(h.state.story.flags.part_granted_mod_mining_laser_s, true);
+  assert.equal(h.state.story.flags.story_part_kessler, 'mod_swing_drive_s');
   // the live route can never refire: repeat advance and repeat grant both stay spent
   h.missionHost._advanceStory(STORY_BEATS[0]);
   h.state.story.beatIndex = 0;
-  assert.equal(h.missionHost._grantStoryPart('mod_mining_laser_s', 'KESSLER', 'again', 'test'), false);
+  assert.equal(h.missionHost._grantStoryPart('kessler', 'test'), false);
   assert.equal(grants.length, 1);
   const plateEl = h.doc.querySelector('.sf-discovery-plate');
   assert.ok(plateEl, 'the discovery plate is up');
-  assert.match(plateEl.textContent, /Mining Laser S/, 'the plate names the part');
-  assert.match(plateEl.textContent, /Cutting gear's yours now/, "the plate carries Kessler's line");
+  assert.match(plateEl.textContent, /Swing Drive S/, 'the plate names the part');
+  assert.match(plateEl.textContent, /Hook something heavy, then boost/, "the plate carries Kessler's line");
 });
 
 test("Scale 4 puts Kessler's six frag charges in the hold before the furnace job", (t) => {
@@ -419,7 +419,7 @@ test("Scale 4 puts Kessler's six frag charges in the hold before the furnace job
   assert.equal(h.state.bombs.stock.bomb_frag, 8, 'never handed over twice');
 });
 
-test("the cinder board hands over Rook's pulse laser at the step, once", (t) => {
+test("the cinder board hands over Rook's gun at the step, once", (t) => {
   const h = mount(t);
   const grants = [];
   const partEvents = [];
@@ -432,7 +432,7 @@ test("the cinder board hands over Rook's pulse laser at the step, once", (t) => 
     params: { bookScene: 'cinder_board', physicalVerb: 'hunt', completionMethods: ['clear_and_tow', 'tow_under_fire'] },
   };
   assert.equal(h.missionHost._advanceEmbodiedStoryMission(board), true);
-  assert.deepEqual(grants.map((g) => g.defId), ['wpn_pulse_laser_s'], 'the pulse laser lands at cinder_board');
+  assert.deepEqual(grants.map((g) => g.defId), ['wpn_concussion_cannon_s'], 'the gun lands at cinder_board');
   assert.equal(partEvents[0].giver, 'ROOK');
   // the book's end must not hand it over a second time
   h.missionHost._advanceStory(STORY_BEATS[2]);
@@ -452,14 +452,14 @@ test('a part handed over at the dock waits for the undock before it shows', (t) 
   assert.equal(shown(), '', 'nothing is spent under the station screen');
   h.state.ui.docked = false;
   plate.tick();
-  assert.match(shown(), /Mining Laser S/, 'the reveal shows once the pilot is flying');
+  assert.match(shown(), /Swing Drive S/, 'the reveal shows once the pilot is flying');
   // Covered again before its time is up, it comes back rather than running out unseen.
   h.state.ui.docked = true;
   plate.tick();
   assert.equal(shown(), '');
   h.state.ui.docked = false;
   plate.tick();
-  assert.match(shown(), /Mining Laser S/);
+  assert.match(shown(), /Swing Drive S/);
   // A new run drops a reveal still waiting from the last one.
   h.state.ui.docked = true;
   plate.tick();

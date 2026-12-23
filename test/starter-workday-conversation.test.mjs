@@ -44,6 +44,7 @@ function freshState(job, done = 0) {
 function postFromCurrentBoard(state) {
   const board = state.missions.boards[STATION];
   missionBoardOps._injectStarterJob.call({
+    ...missionBoardOps,
     state,
     _rollOffer: (type) => ({ type, params: {} }),
   }, { id: STATION, sectorId: SECTOR }, board.slots, 9);

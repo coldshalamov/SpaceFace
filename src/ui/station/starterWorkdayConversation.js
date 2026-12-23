@@ -14,7 +14,7 @@ const IRON = 'cmdty_ore_iron';
 const CHOICE = 'helios_local_work';
 const integer = n => Number.isSafeInteger(n) && n >= 0;
 const WORK = Object.freeze({
-  starter_hitch: Object.freeze({ name: 'Hitch', tool: 'Drill Amp' }),
+  starter_hitch: Object.freeze({ name: 'Hitch', tool: 'Mining Laser' }),
   starter_pelican: Object.freeze({ name: 'Pelican', tool: 'Heavy-Duty Winch' }),
   starter_wasp: Object.freeze({ name: 'Shiv', tool: 'Ram Plate' }),
   starter_mule: Object.freeze({ name: 'Mule', tool: 'Ram Plate' }),
@@ -64,29 +64,33 @@ export function firstShiftReceipt(state, stationId) {
     || state.run?.kind && !['adventure', 'campaign'].includes(state.run.kind)
     || !Number.isFinite(state.simTime)) return null;
   const job = starterJobForShip(activeOwnedShip(state)?.defId);
-  const step1 = job?.steps?.[0];
-  if (!job || !step1) return null;
+  if (!job) return null;
+  // The Hitch's iron ticket gets its own reading when it settles, second in the book.
+  const ironStep = job.steps.find(step => step.cmdtyId === IRON)?.step ?? null;
   const done = state.missions?.starterJobStep?.[job.id] ?? 0;
+  const ironOffer = `starter-${job.id}-${ironStep}`;
+  const ticket = done === ironStep || (done === ironStep - 1
+    && state.missions?.receipts?.some?.(r => r?.sourceOfferId === ironOffer)) ? ironStep : 1;
   const active = state.missions?.active;
-  if (![0, 1].includes(done) || !Array.isArray(state.missions?.receipts)
+  if (![0, 1, ironStep].includes(done) || !Array.isArray(state.missions?.receipts)
     || (active != null && !Array.isArray(active))
     || active?.some(m => m?.status === 'active'
-      && m.params?.starterJobId === job.id && m.params.starterStep === 1)) return null;
-  const step1OfferId = `starter-${job.id}-1`;
-  const rows = state.missions.receipts.filter(r => isFirstShiftDeskReceipt(state, r, { paidOnly: done === 1 })
+      && m.params?.starterJobId === job.id && m.params.starterStep === ticket)) return null;
+  const ticketOfferId = `starter-${job.id}-${ticket}`;
+  const rows = state.missions.receipts.filter(r => isFirstShiftDeskReceipt(state, r, { paidOnly: done >= ticket })
     && r.source === 'starterJob'
-    && r.sourceOfferId === step1OfferId && r.type === step1.type
+    && r.sourceOfferId === ticketOfferId
+    // An older save settled the iron before the rope.
+    && (r.type === job.steps[ticket - 1].type || (ironStep && r.type === 'mining_quota'))
     && r.stationId === STATION && r.destStationId === STATION && r.destSectorId === SECTOR);
   rows.sort((a, b) => b.at_s - a.at_s);
   const receipt = rows[0];
   if (!receipt || rows.filter(r => r.at_s === receipt.at_s).length !== 1
-    || (done === 0 && (receipt.outcome === 'completed' || receipt.rewardCr !== 0))) return null;
+    || (done < ticket && (receipt.outcome === 'completed' || receipt.rewardCr !== 0))) return null;
   return receipt;
 }
 
-function isIronFirstShift(state) {
-  return starterJobForShip(activeOwnedShip(state)?.defId)?.steps?.[0]?.cmdtyId === IRON;
-}
+const isIronShift = receipt => receipt?.type === 'mining_quota';
 
 function receiptWorkLabel(receipt) {
   return typeof receipt?.title === 'string' && receipt.title.trim()
@@ -117,7 +121,7 @@ function latestIronSale(state, receipt) {
 }
 
 function marketSlip(state, receipt) {
-  if (!isIronFirstShift(state)) return null;
+  if (!isIronShift(receipt)) return null;
   const free = sellableCargoQuantity(state, IRON);
   return integer(free) && free > 0 ? { receiptId: receipt.id, at_s: receipt.at_s,
     outcome: receipt.outcome, freeIron: free } : null;
@@ -125,8 +129,9 @@ function marketSlip(state, receipt) {
 
 export function kesslerStarterWorkChoice(state, stationId) {
   if (!atDesk(state, stationId)) return null;
-  if (!firstShiftReceipt(state, stationId)) return { id: CHOICE, label: 'Any local work for my ship?' };
-  return { id: CHOICE, label: isIronFirstShift(state) ? 'About my first iron ticket.' : 'About my first ticket.' };
+  const receipt = firstShiftReceipt(state, stationId);
+  if (!receipt) return { id: CHOICE, label: 'Any local work for my ship?' };
+  return { id: CHOICE, label: isIronShift(receipt) ? 'About my first iron ticket.' : 'About my first ticket.' };
 }
 
 // Read-only presentation of the active hull's already-posted Helios ticket. The mission board,
@@ -205,7 +210,7 @@ export function kesslerStarterWorkReply(state, stationId, choiceId) {
       ? 'Your next job’s in the log.'
       : 'Check back for work.';
 
-  if (!isIronFirstShift(state)) {
+  if (!isIronShift(receipt)) {
     const job = starterJobForShip(activeOwnedShip(state)?.defId);
     const handback = receipt.outcome === 'completed' && job ? pelicanBuoyHandback(state, job.id, 1) : '';
     const work = receiptWorkLabel(receipt);

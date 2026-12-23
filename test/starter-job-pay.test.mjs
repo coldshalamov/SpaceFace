@@ -1,6 +1,5 @@
 // fh2-content-first-hour-hull-first-chains: each starter hull's identity job pays best, and
-// the Pelican and Mule have a designed first hour. Pays per step: Hitch mining 420/640/1000
-// (third mining ticket lifted 840 -> 1000), Pelican tow 520/760/960 (kept), Mule ram
+// the Pelican and Mule have a designed first hour. Pays per step: Hitch 520/560/760/1000, Pelican tow 520/760/960 (kept), Mule ram
 // 560/800/1000 (raised from 500/740/940). Pelican step 2 carries the hazard-lane param;
 // Mule step 1 carries ramCount 3. Driven through the live Helios board producer (real
 // missions system, real starter offers), seed 4242 — the lg-starter-jobs harness shape.
@@ -19,7 +18,7 @@ const SEED = 4242;
 
 // The board pays these rows, step by step, in chain order.
 const EXPECTED_BOARD_PAYS = {
-  starter_hitch: [420, 520, 640, 1000],
+  starter_hitch: [520, 560, 760, 1000],
   starter_pelican: [520, 760, 960],
   starter_mule: [560, 800, 1000],
   starter_wasp: [480, 720, 920],
@@ -86,25 +85,22 @@ test('live Helios board pays each starter chain at its hull-first-chains rate', 
   }
 });
 
-test('identity-job pay per step is not lowest: Mule ram >= Pelican tow at every step, mining completes at the top', () => {
-  const mining = starterJobForShip('ship_kestrel').steps
-    .filter((step) => step.type === 'mining_quota').map((step) => step.rewardCr);
+test('identity-job pay per step is not lowest: Mule ram >= Pelican tow at every step, the Hitch completes at the top', () => {
+  const hitch = starterJobForShip('ship_kestrel').steps.map((step) => step.rewardCr);
   const tow = starterJobForShip('ship_pelican').steps.map((step) => step.rewardCr);
   const muleRam = starterJobForShip('ship_mule').steps.map((step) => step.rewardCr);
   const waspRam = starterJobForShip('ship_wasp').steps.map((step) => step.rewardCr);
-  assert.deepEqual(mining, [420, 640, 1000], 'Hitch mining tickets 420/640/1000');
   // The raised Mule ram chain is paid at or above the Pelican tow chain at each step —
   // the ram identity job is no longer the lowest-paid of the two at any step.
   tow.forEach((pay, index) => {
     assert.ok(muleRam[index] >= pay,
       `step ${index + 1}: Mule ram ${muleRam[index]} is not below Pelican tow ${pay}`);
   });
-  // Mining's completing (third) ticket ties the top final-step pay instead of sitting
-  // lowest (it paid 840, below every other chain's final step, before this change).
+  // The rescue under fire ties the top final-step pay.
   const finalPays = [tow.at(-1), muleRam.at(-1), waspRam.at(-1)];
   for (const pay of finalPays) {
-    assert.ok(mining.at(-1) >= pay,
-      `mining third ticket ${mining.at(-1)} is not below a final-step pay of ${pay}`);
+    assert.ok(hitch.at(-1) >= pay,
+      `the Hitch's last job ${hitch.at(-1)} is not below a final-step pay of ${pay}`);
   }
 });
 

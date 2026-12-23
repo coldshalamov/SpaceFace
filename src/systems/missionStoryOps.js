@@ -45,6 +45,8 @@ import { QUIET_BERTH_TUNING, QUIET_BERTH_TYPE, SPLIT_MANIFEST_LOTS, SPLIT_MANIFE
 import { missionIdentityOf } from '../world/worldRecords.js';
 import { passengerBeatLine } from '../data/barks.js';
 import { MISSION_TUNING, STORY_BEATS, STORY_BRANCH_INTRO_TAG } from '../data/missions.js';
+import { activeOwnedShip } from '../data/starterJobs.js';
+import { STORY_PARTS, storyPartRows } from '../data/storyParts.js';
 import { applyFirstHourDefaults, firstHourRowsFor } from '../data/firstHourProfileKeys.js';
 import { journeyActForBeat, journeyActLabel, journeyActsThroughBeat, journeyActStoryClosed, journeyActRecord } from '../data/journeyActs.js';
 import { counterweightRuntime, heistMissionRuntime } from '../missions/heistMissionRuntime.js';
@@ -1915,12 +1917,11 @@ export const missionStoryOps = {
         text: handoff.text,
       });
     }
-    // FND-CONTENT-STORY-PAYS: the cinder board's named reward is Rook's pulse laser —
-    // it lands at the cinder_board step, not at the book's end (the beat-advance grant
-    // in _advanceStory stays flag-guarded so Elroy never hands it over twice).
+    // FND-CONTENT-STORY-PAYS: Rook's part lands at the cinder_board step, not at the book's
+    // end (the beat-advance grant in _advanceStory stays flag-guarded so Elroy never hands
+    // it over twice).
     if (beat.beat === 2 && observed.stepId === 'cinder_board') {
-      const b2 = STORY_BEATS[2].reward;
-      this._grantStoryPart(b2.unlock, b2.giver, b2.line, 'story:first_blood:cinder_board');
+      this._grantStoryPart(STORY_BEATS[2].reward.part, 'story:first_blood:cinder_board');
     }
     // §34.7 B1: the sealed manifest re-categorizes silent — the HUD does not notify, but
     // LOG notes it anyway, flatly. The recode is the visible lie the Scale 4 weigh answers.
@@ -2668,32 +2669,36 @@ export const missionStoryOps = {
   },
 
   /**
-   * Story-beat part grant (FND-CONTENT-STORY-PAYS): a beat unlock that names a real
-   * module/weapon defId puts that part in the player's hold through the ships grant
-   * seam — the same registry pattern grantAlienUnique uses — once per save, then
-   * tells the discovery plate to name the part with one line from the giver.
+   * Story-beat part grant (FND-CONTENT-STORY-PAYS): the set in src/data/storyParts.js picks a
+   * part for the hull in use, ships issues it (and fits it, for a set that says so) once per
+   * save, and the discovery plate names it with one line from the giver.
    */
-  _grantStoryPart(defId, giver, line, reason) {
+  _grantStoryPart(setId, reason) {
     const story = this.state && this.state.story;
-    if (!story || !defId) return false;
+    const set = STORY_PARTS[setId];
+    if (!story || !set) return false;
     story.flags = story.flags || {};
-    const grantFlag = `part_granted_${defId}`;
-    if (story.flags[grantFlag]) return false;
-    let granted = false;
+    const grantFlag = `story_part_${set.id}`;
+    // An older save was paid a fixed part at this beat: it keeps that and is not paid again.
+    if (story.flags[grantFlag] || story.flags[`part_granted_${set.legacyDefId}`]) return false;
     const ships = this.registry && typeof this.registry.get === 'function'
       ? this.registry.get('ships') : null;
-    if (ships && typeof ships.grantModule === 'function') {
-      granted = !!ships.grantModule({ defId, reason });
-    } else if (this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit('ships:grantModule', { defId, reason });
-      granted = true;
+    const ship = activeOwnedShip(this.state);
+    const rows = storyPartRows(set, ship && ship.defId);
+    const part = (ships ? rows.find((row) => ships.canIssuePart(row.defId)) : null) || rows[0];
+    if (!part) return false;
+    let issued = { fitted: false, displacedName: null };
+    if (ships) {
+      issued = ships.issuePart({ defId: part.defId, reason, giver: set.giver,
+        fit: set.fit, replaces: part.replaces });
+      if (!issued) return false;
+    } else {
+      this.bus.emit('ships:grantModule', { defId: part.defId, reason });
     }
-    if (!granted) return false;
-    story.flags[grantFlag] = true;
-    story.flags[`unlock_${defId}`] = true;
-    if (this.bus && typeof this.bus.emit === 'function') {
-      this.bus.emit('story:partGranted', { defId, giver: giver || null, line: line || null, reason });
-    }
+    story.flags[grantFlag] = part.defId;
+    const note = !issued.fitted ? 'In your hold. Fit it in Shipworks.'
+      : issued.displacedName ? `Fitted. ${issued.displacedName} is in your hold.` : 'Fitted.';
+    this.bus.emit('story:partGranted', { defId: part.defId, giver: set.giver, line: part.line, note, reason });
     return true;
   },
 
@@ -2767,12 +2772,7 @@ export const missionStoryOps = {
         }
         // (B4's chosen/opposing handled in _maybeSetBranch so it isn't double-applied here.)
       }
-      if (beat.reward.unlock && beat.reward.unlock !== 'module_unlock' && beat.reward.unlock !== 'trade_tutorial'
-          && beat.reward.unlock !== 'passive_income' && beat.reward.unlock !== 'newgame_plus') {
-        // A named part lands in the hold through the ships seam (once per save); the
-        // generic unlock words above carry no defId and stay flags only.
-        this._grantStoryPart(beat.reward.unlock, beat.reward.giver, beat.reward.line, `story:${beat.id}`);
-      }
+      if (beat.reward.part) this._grantStoryPart(beat.reward.part, `story:${beat.id}`);
     }
     story.flags[`beat_${beat.beat}_done`] = true;
     const toIndex = beat.next != null ? beat.next : story.beatIndex; // null next → stay (sandbox)

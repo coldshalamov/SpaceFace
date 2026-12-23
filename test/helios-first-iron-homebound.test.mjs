@@ -33,6 +33,7 @@ function prepare(state, owner, spawn, player) {
   state.playerId = player.id;
   state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: ['mod_drill_amp', 'mod_mining_laser_s'] }];
   state.player.activeShipIndex = 0; state.onboarding = { active: false, finished: true };
+  state.missions.starterJobStep = { starter_hitch: 1 };
   const job = owner.ensureBoard(STATION).slots.find(m => m.params?.starterJobId === 'starter_hitch');
   assert.ok(job); assert.equal(owner.acceptMission(job.id), true);
   const worker = spawn({ type: 'ship', team: 2, pos: { x: 100, z: -100 }, radius: 12, mass: 40,
@@ -110,17 +111,17 @@ test('first-ticket completion and actually held free iron unlock an optional buy
     assert.deepEqual(r.firstIronCourse.pos,{x:f.station.pos.x,z:f.station.pos.z});
     assert.equal(r.firstIronCourse.autopilot,false);
     assert.match(r.lines.join(' '),/3 units of unsealed iron.*Market.*separate from your ticket pay/);
-    assert.equal(unchanged(),before); assert.equal(grants.length,1); assert.equal(grants[0].amount,420);
+    assert.equal(unchanged(),before); assert.equal(grants.length,1); assert.equal(grants[0].amount,560);
   } finally { f.close(); }
 });
 
 test('buyer advice requires the exact completion, current cargo, live single destination and an unfinished first workday', () => {
   const changes=[f=>f.state.missions.receipts=[], f=>f.state.missions.receipts[0].outcome='failed',
-    f=>f.state.missions.receipts[0].sourceOfferId='starter-starter_hitch-2',
+    f=>f.state.missions.receipts[0].sourceOfferId='starter-starter_hitch-3',
     f=>f.state.missions.receipts[0].source='ordinary', f=>f.state.missions.receipts[0].at_s=1,
     f=>f.state.missions.receipts.push({...f.state.missions.receipts[0]}),
-    f=>f.state.missions.starterJobStep.starter_hitch=2,
-    f=>f.state.missions.active.push({id:'next',status:'active',params:{starterJobId:'starter_hitch',starterStep:2}}),
+    f=>f.state.missions.starterJobStep.starter_hitch=3,
+    f=>f.state.missions.active.push({id:'next',status:'active',params:{starterJobId:'starter_hitch',starterStep:3}}),
     f=>removeCargo(f.state,IRON,3), f=>f.state.fixtureSealed=[IRON],
     f=>f.station.alive=false, f=>f.station.data.stationId='station_ceres',
     f=>f.station.homeSectorId='sector_ceres_belt', f=>f.station.occupantGeneration++,
@@ -270,6 +271,7 @@ test('production cutter marks the actual world-owned Helios buyer through scanne
     state.mode = 'flight'; state.ui.screenStack = []; runtime.getSystem('ships').newGame();
     const player = runtime.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, player: state.player, team: 0, pos: { x: 0, z: 0 } }));
     state.playerId = player.id; worldOwner.enterSector(SECTOR); state.onboarding = { active: false, finished: true };
+    state.missions.starterJobStep = { starter_hitch: 1 };
     const ticket = owner.ensureBoard(STATION).slots.find(m => m.params?.starterJobId === 'starter_hitch');
     assert.equal(owner.acceptMission(ticket.id), true);
     const worker = state.entityList.find(e => e.alive && e.data?.activityActorSlotId === 'helios_seam_miner');
@@ -358,7 +360,7 @@ test('native first cut, scoop, cutter directions and manual return end in one se
     assert.equal(s.player.credits,creditsAfterTicket+result.total);
     assert.equal(econ.execute(STATION,IRON,'sell',qty,{intentId:'homebound-native-sale'}).duplicate,true);
     assert.equal(s.player.credits,creditsAfterTicket+result.total);
-    assert.equal(grants.filter(p=>p.amount===420&&p.reason.startsWith('mission:')).length,1);
+    assert.equal(grants.filter(p=>p.amount===560&&p.reason.startsWith('mission:')).length,1);
     assert.equal(s.player.tradeLedger.filter(r=>r.commodityId===IRON&&r.side==='sell').length,1);
     console.log('FIRST_IRON_HOMEBOUND_NATIVE',JSON.stringify({cutAndScoopAt:earnedAt,homeAt:s.simTime,returnTravel:traveled,
       heldAtDeparture:held,sold:qty,saleCredits:result.total,contacts:hits.length,missionAwards:grants.length,

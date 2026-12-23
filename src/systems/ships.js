@@ -78,7 +78,7 @@ import { SWARM_RULESET } from '../data/swarmMode.js';
 import { captureAndTransfer, admitCapturedVessel } from './shipControlTransfer.js';
 import { reconcileIllegalFittings as reconcileIllegalFittingsPass } from './shipFitRepair.js';
 import { settleOwnedVesselYardOperation } from '../shipjack/ownedOperations.js';
-import { componentAfterRemoval, quoteModuleSale, validateModuleSaleQuote } from '../shipjack/componentProvenance.js';
+import { componentAfterRemoval, holdsIssuedPart, issuedProvenance, quoteModuleSale, validateModuleSaleQuote } from '../shipjack/componentProvenance.js';
 import { counted } from '../core/numberFormat.js';
 import { syncEntityTags } from '../core/entityQuery.js';
 import { addSwarmHullMaxBonus } from './playerModifiers.js';
@@ -2967,6 +2967,47 @@ export const ships = {
     return true;
   },
 
+  /** Whether a giver can usefully hand this part over: the pilot has none of it on any hull or in
+   *  the hold, and the hull in use has a mount and the room for it. */
+  canIssuePart(defId) {
+    const def = defById(defId);
+    const owned = this.ownedShip();
+    const p = this.state.player;
+    if (!def || !owned) return false;
+    if ((p.moduleInventory || []).some((item) => item && item.defId === defId)
+      || (p.ownedShips || []).some((ship) => ship && (ship.fittings || []).includes(defId))) return false;
+    const shipDef = SHIP_BY_ID.get(owned.defId);
+    return buildSlotList(shipDef).some((slot, slotIndex) => {
+      if (!fits(slot, def)) return false;
+      const prospective = (owned.fittings || []).slice();
+      prospective[slotIndex] = defId;
+      return !outfitBudgetBlocker(shipDef, prospective);
+    });
+  },
+
+  /** Hand the pilot a part they keep but cannot sell. With `fit`, it goes on the hull in use at
+   *  once: a free mount first, else the one holding `replaces`, whose part returns to the hold.
+   *  A pilot who has already changed that mount keeps their own fit and finds the part in the hold. */
+  issuePart({ defId, reason, giver, fit = false, replaces = null }) {
+    if (!this.grantModule({ defId, reason, provenance: issuedProvenance(giver) })) return null;
+    const p = this.state.player;
+    const issued = { instanceId: p.moduleInventory[p.moduleInventory.length - 1].instanceId, fitted: false, displacedName: null };
+    const owned = this.ownedShip();
+    if (!fit || !owned) return issued;
+    const def = defById(defId);
+    const shipIndex = p.ownedShips.indexOf(owned);
+    const slots = buildSlotList(SHIP_BY_ID.get(owned.defId));
+    const slotIndex = [...slots.keys()]
+      .filter((i) => fits(slots[i], def) && (!owned.fittings[i] || owned.fittings[i] === replaces))
+      .sort((a, b) => (owned.fittings[a] ? 1 : 0) - (owned.fittings[b] ? 1 : 0))
+      .find((i) => !this.moduleFitBlocker({ shipIndex, slotIndex: i, def }));
+    if (slotIndex === undefined) return issued;
+    const displaced = defById(owned.fittings[slotIndex]);
+    issued.fitted = this.fitModule({ shipIndex, slotIndex, instanceId: issued.instanceId }) === true;
+    if (issued.fitted && displaced) issued.displacedName = displaced.name;
+    return issued;
+  },
+
   flushCargoMassRefresh() {
     if (!this._cargoMassRefreshPending) return null;
     this._cargoMassRefreshPending = false;
@@ -3405,7 +3446,7 @@ export const ships = {
     }
     const saucerRefusal = saucerFittingRefusal(shipDef.id, def);
     if (saucerRefusal) return { reason: 'intrinsic_saucer_drive', text: saucerRefusal };
-    if (!this.isUnlocked(def, { swarmGrant })) {
+    if (!this.isUnlocked(def, { swarmGrant }) && !holdsIssuedPart(this.state.player, def.id)) {
       return { reason: 'research_required', text: defLockReasonText(def) };
     }
     const conflictingDef = findMasslineHeadConflict(owned.fittings, slotIndex, def);
@@ -3751,7 +3792,7 @@ export const ships = {
       moduleInventory: eligibleInventory,
       player: p,
       enforceCargo: owned === this.ownedShip(),
-      isUnlockedFn: (def) => this.isUnlocked(def),
+      isUnlockedFn: (def) => this.isUnlocked(def) || holdsIssuedPart(p, def.id),
     });
     if (!dryRun.ok) {
       if (dryRun.text) this.bus.emit('toast', { text: dryRun.text, kind: 'error', ttl: 3 });

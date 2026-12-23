@@ -24,6 +24,20 @@ export function componentAfterRemoval(state, item) {
     titleAtExtraction: records(state)[sourceId(item)]?.title || provenance.titleAtCapture || 'disputed' } };
 }
 
+/** What a giver's part is stamped with: it is the pilot's to fly, not to sell. */
+export function issuedProvenance(giver) {
+  const name = String(giver || 'the desk');
+  return { source: 'issued', label: `Issued by ${name[0].toUpperCase()}${name.slice(1).toLowerCase()}` };
+}
+
+/** True while the pilot holds an issued unit of this part, in the hold or on any hull. Such a
+ *  part mounts without its research stop; buying another still needs it. */
+export function holdsIssuedPart(player, defId) {
+  const issued = item => item?.defId === defId && item.provenance?.source === 'issued';
+  return (player?.moduleInventory || []).some(issued)
+    || (player?.ownedShips || []).some(ship => Object.values(ship?.fittedInstances || {}).some(issued));
+}
+
 /** Title is independent of WANTED. A returned shell does not adjudicate parts kept by its thief. */
 export function inspectComponentProvenance(state, item) {
   const vesselId = sourceId(item);
@@ -66,6 +80,7 @@ export function quoteModuleSale(state, { instanceId } = {}) {
   if (matches.length !== 1) return bad('That exact spare component is no longer available');
   const item = matches[0], definition = DEFINITIONS.get(item.defId);
   if (!definition || definition.intrinsicHull || !Number.isFinite(definition.price) || definition.price <= 0) return bad('This component has no resale market');
+  if (item.provenance?.source === 'issued') return bad(`${item.provenance.label}. Yours to fly, not to sell`);
   const inspection = inspectComponentProvenance(state, item);
   if (inspection.unresolved && !fence) return bad(inspection.reason);
   if (fence) {

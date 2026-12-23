@@ -87,15 +87,16 @@ export function holdGlassFreight(owner, m, lead, state) {
 // destruction, delivery, payment and durable reattachment.
 export const STARTER_WORKDAY_VERSION = 1;
 export const STARTER_WORK_SITES = Object.freeze({
+  // Rows follow the step order; `type` finds the row for a job taken under an older order.
   starter_hitch: Object.freeze([
-    { label: 'Inner claim — first iron', line: 'Cut and collect 2 iron at the Inner claim', pos: { x: 600, z: -300 }, radius: 260,
-      brief: 'Kessler needs dock plates. Cut 2 iron at Helios. Scoop your own chips. If the rock runs dry, hail the seam cutter and pick Mark first iron.' },
-    { label: 'Claim hopper — heavy boulder', line: 'Rope the claim boulder into the hopper', pos: { ...HITCH_HOPPER_LOCAL }, radius: HITCH_HOPPER_RADIUS_WU,
+    { type: 'tow_recovery', label: 'Claim hopper — heavy boulder', line: 'Rope the claim boulder into the hopper', pos: { ...HITCH_HOPPER_LOCAL }, radius: HITCH_HOPPER_RADIUS_WU,
       brief: 'Rope the boulder into the Helios hopper. Swing wide of the iron tooth or cut it loose.' },
-    { label: 'Claim rim — replacement stock', line: 'Mine 2 iron at the Claim rim', pos: { x: 830, z: -180 }, radius: 300,
-      brief: '2 more iron for replacement rails. Work the claim rim, or find your own Helios face.' },
-    { label: 'Outer seam — yard order', line: 'Mine 2 iron at the Outer seam', pos: { x: -900, z: 640 }, radius: 380,
-      brief: 'The yard needs 2 iron. Outer seam marked; your own Helios cut is equally good.' },
+    { type: 'mining_quota', label: 'Inner claim — first iron', line: 'Cut and collect 2 iron at the Inner claim', pos: { x: 600, z: -300 }, radius: 260,
+      brief: 'Kessler needs dock plates. Cut 2 iron at Helios. Scoop your own chips. If the rock runs dry, hail the seam cutter and pick Mark first iron.' },
+    { type: 'demolition', label: 'Toll tower', line: 'Throw a rock through the toll tower', pos: { x: -1500, z: -300 }, radius: 350,
+      brief: 'Two raiders guard the toll tower off Helios. Knock it down. A solid hit with a rock or a raider pays 40% extra.' },
+    { type: 'rescue_under_fire', label: 'Outer yard — life pods', line: 'Rope a life pod clear of the raiders', pos: { x: -1760, z: -1260 }, radius: 300,
+      brief: 'Yard crew bailed out by the hulk. Two raiders on them. Rope a pod home to Helios.' },
   ]),
   starter_pelican: Object.freeze([
     // All three introductory contracts are available to a fresh Class I Line (20 t ceiling).
@@ -107,14 +108,16 @@ export const STARTER_WORK_SITES = Object.freeze({
       brief: 'Outer yard’s lost its light. Tow the heavy buoy to Helios. Mind the hulk.' },
   ]),
 });
-export function starterWorkSite(jobId, step) {
-  const row = STARTER_WORK_SITES[jobId]?.[Number(step) - 1];
+export function starterWorkSite(jobId, step, type = null) {
+  const rows = STARTER_WORK_SITES[jobId];
+  let row = rows?.[Number(step) - 1];
+  if (type && row?.type && row.type !== type) row = rows.find((other) => other.type === type);
   return row ? JSON.parse(JSON.stringify(row)) : null;
 }
 export function authoredStarterSite(m) {
   if (m?.params?.starterWorkdayVersion !== STARTER_WORKDAY_VERSION
     || m.destSectorId !== 'sector_helios_prime') return null;
-  return starterWorkSite(m.params.starterJobId, m.params.starterStep);
+  return starterWorkSite(m.params.starterJobId, m.params.starterStep, m.type);
 }
 export function starterMiningReceiptMatches(m, receipt, state) {
   if (!authoredStarterSite(m)) return true; // old saves and ordinary work keep their contract

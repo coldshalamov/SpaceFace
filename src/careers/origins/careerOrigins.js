@@ -4,6 +4,7 @@
 // candidate FSMs remain pure implementation modules; their system objects are never registered.
 // Durable state lives only at state.careers.origins.{hauler,hunter,prospector,__meta}.
 
+import { issuedProvenance } from '../../shipjack/componentProvenance.js';
 import { THRESHOLD as WANTED_THRESHOLD, isPlayerWanted } from '../../systems/heat.js';
 import {
   buildOriginContractOffer,
@@ -12,7 +13,7 @@ import {
   createOriginRouteState,
   normalizeOriginRouteState,
   ORIGIN_PHYSICAL_IDENTITIES,
-  ORIGIN_ROLE_KITS,
+  originRoleKitFor,
   ORIGIN_ROUTE_STATUS,
   CAREER_STARTER_DISPLACED_UTILITY,
 } from './careerOriginContracts.js';
@@ -207,11 +208,18 @@ function syncCareerFocus(origins) {
   return focused;
 }
 
+/** What the career paid, once it has; until then, what it would pay this pilot. */
+function paidKitFor(state, careerId) {
+  return state.careers?.origins?.[META_KEY]?.upgradeReceipts?.[careerId]
+    || originRoleKitFor(careerId, state.player);
+}
+
 function recordIdentityReceipt(state, careerId, mission = null) {
   const origins = ensureCareerOriginsState(state);
   const meta = origins && origins[META_KEY];
   const identity = ORIGIN_PHYSICAL_IDENTITIES[careerId];
   if (!meta || !identity) return null;
+  const kit = paidKitFor(state, careerId);
   const prior = meta.identityReceipts[careerId] || null;
   const missionId = mission && mission.missionId || null;
   const offer = mission && mission.offer || null;
@@ -229,8 +237,8 @@ function recordIdentityReceipt(state, careerId, mission = null) {
     markerId: offer && offer.markerId || null,
     cargo: identity.cargo ? { ...identity.cargo } : null,
     loadout: {
-      defId: identity.loadout.defId,
-      label: identity.loadout.label,
+      defId: kit.defId,
+      label: kit.label,
       slotType: 'utility',
       status: prior && prior.loadout && prior.loadout.status || 'earned_on_completion',
     },
@@ -330,7 +338,7 @@ function buildCareerOfferView(state, origins, careerId = null, focusedCareerId =
         })),
         nonBinding: true,
         rewardCredits: HAULER_COMPLETION_REWARD.credits,
-        upgradeKit: ORIGIN_ROLE_KITS.hauler,
+        upgradeKit: paidKitFor(state, 'hauler'),
         lane: ORIGIN_PHYSICAL_IDENTITIES.hauler.lane,
         verb: ORIGIN_PHYSICAL_IDENTITIES.hauler.verb,
       };
@@ -355,7 +363,7 @@ function buildCareerOfferView(state, origins, careerId = null, focusedCareerId =
         nonBinding: true,
         rewardCredits: own.reward.credits,
         contractCount: CAREER_ORIGIN_CONTRACTS.hunter.length,
-        upgradeKit: ORIGIN_ROLE_KITS.hunter,
+        upgradeKit: paidKitFor(state, 'hunter'),
         lane: ORIGIN_PHYSICAL_IDENTITIES.hunter.lane,
         verb: ORIGIN_PHYSICAL_IDENTITIES.hunter.verb,
       };
@@ -375,7 +383,7 @@ function buildCareerOfferView(state, origins, careerId = null, focusedCareerId =
         nonBinding: true,
         rewardCredits: view.rewardPreview && view.rewardPreview.credits,
         contractCount: CAREER_ORIGIN_CONTRACTS.prospector.length,
-        upgradeKit: ORIGIN_ROLE_KITS.prospector,
+        upgradeKit: paidKitFor(state, 'prospector'),
         lane: ORIGIN_PHYSICAL_IDENTITIES.prospector.lane,
         verb: ORIGIN_PHYSICAL_IDENTITIES.prospector.verb,
       };
@@ -1182,7 +1190,7 @@ export function createCareerOriginsSystem() {
         careerId,
         nonBinding: true,
         contractCount: route.completedContractIds.length,
-        upgradeKit: ORIGIN_ROLE_KITS[careerId],
+        upgradeKit: paidKitFor(this.state, careerId),
       });
       this._grantOriginUpgrade(careerId);
       return true;
@@ -1191,7 +1199,7 @@ export function createCareerOriginsSystem() {
     _grantOriginUpgrade(careerId) {
       const origins = ensureCareerOriginsState(this.state);
       const meta = origins && origins[META_KEY];
-      const kit = ORIGIN_ROLE_KITS[careerId];
+      const kit = originRoleKitFor(careerId, this.state.player);
       if (!meta || !kit || meta.upgradeReceipts[careerId]) return false;
       if (careerId === 'hauler') {
         if (ensureHaulerOriginState(this.state).status !== 'completed') return false;
@@ -1205,6 +1213,7 @@ export function createCareerOriginsSystem() {
       const granted = ships.grantModule({
         defId: kit.defId,
         reason: `career_origin:${careerId}:complete`,
+        ...(kit.issuedBy ? { provenance: issuedProvenance(kit.issuedBy) } : {}),
       });
       if (!granted) return false;
       meta.upgradeReceipts[careerId] = {
@@ -1227,7 +1236,7 @@ export function createCareerOriginsSystem() {
     _grantOriginStarterKit(careerId) {
       const origins = ensureCareerOriginsState(this.state);
       const meta = origins && origins[META_KEY];
-      const kit = ORIGIN_ROLE_KITS[careerId];
+      const kit = originRoleKitFor(careerId, this.state.player);
       if (!meta || meta.primaryCareerId !== careerId || !kit || meta.upgradeReceipts[careerId]) {
         return false;
       }
@@ -1237,6 +1246,7 @@ export function createCareerOriginsSystem() {
       const granted = ships.grantModule({
         defId: kit.defId,
         reason: `career_origin:${careerId}:starter`,
+        ...(kit.issuedBy ? { provenance: issuedProvenance(kit.issuedBy) } : {}),
       });
       if (!granted) return false;
       const fitted = this._fitStarterRoleKit(kit.defId);

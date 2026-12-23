@@ -96,7 +96,7 @@ function setup(sim) {
  s.playerId=sim.spawn({type:'ship',isPlayer:true,team:0,pos:{x:0,z:0},radius:10,mass:30,hull:100,data:{}}).id;
  s.player.ownedShips=[{defId:'ship_kestrel',fittings:['mod_drill_amp','mod_mining_laser_s']}];s.player.activeShipIndex=0;
  s.onboarding={active:false,finished:true};
- const owner=sim.registry.get('missions');const board=owner.ensureBoard('station_helios');
+ s.missions.starterJobStep={starter_hitch:1};const owner=sim.registry.get('missions');const board=owner.ensureBoard('station_helios');
  assert.ok(owner.acceptMission(board.slots.find(m=>m.params?.starterJobId==='starter_hitch').id));
  sim.bus.emit('mining:yield',{minerId:s.playerId,commodityId:'cmdty_ore_iron',qty:2,pos:{x:450,z:0}});
  owner.ensureBoard('station_helios');addCargo(s,'cmdty_ore_iron',3);
@@ -110,7 +110,7 @@ function openKessler(h) {
 test('mounted Kessler renders paid return, routes held iron without selling, and rejects stale/hidden slips',()=>{
  const h=mount(setup);try{
  openKessler(h);assert.match(h.stage.innerHTML,/Review iron at Market/);
- assert.match(h.stage.querySelector('.sx-talk__reply').textContent,/420 cr paid/);
+ assert.match(h.stage.querySelector('.sx-talk__reply').textContent,/560 cr paid/);
  assert.match(h.stage.querySelector('.sx-talk__reply').textContent,/3 units of free iron/); // plain-words copy rule (R18 sweep): units are spelled out, never '3u'
  const currentAction=h.stage.querySelector('[data-first-shift-market]');assert.ok(currentAction);
  const nav=[];h.sim.bus.on('station:navigate',e=>nav.push(e));

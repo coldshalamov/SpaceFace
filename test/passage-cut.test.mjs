@@ -5,7 +5,7 @@ import { takeHitchTicket } from './helpers/opening-flight.mjs';
 import { mining } from '../src/systems/mining.js';
 import { addCargo, removeCargo } from '../src/systems/cargo.js';
 
-test('Hitch takes only collected cuts, changes spent faces and opens the hopper job', t => {
+test('Hitch takes only collected cuts, changes spent faces and opens the tower job', t => {
   const h = checkpointFlight(t, [mining]);
   const { state, sim, jobs } = h;
   const miner = sim.registry.get('mining');
@@ -39,6 +39,6 @@ test('Hitch takes only collected cuts, changes spent faces and opens the hopper 
   removeCargo(state, m.params.cmdtyId, extra);
   assert.equal(scoop().accepted, 1);
   assert.equal(m.status, 'completed');
-  const step = jobs.ensureBoard('station_helios').slots.find(s => s?.params?.starterStep === 2);
-  assert.equal(step.type, 'tow_recovery');
+  const step = jobs.ensureBoard('station_helios').slots.find(s => s?.params?.starterStep === 3);
+  assert.equal(step.type, 'demolition');
 });

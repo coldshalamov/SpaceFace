@@ -24,6 +24,13 @@ export const ORIGIN_ROLE_KITS = Object.freeze({
     defId: 'mod_ram_plate',
     label: 'Ram Plate',
     tradeoff: 'Occupies the Hitch utility slot; favors close pursuit over freight or extraction tools.',
+    // The Mule and the Shiv leave the yard with a Ram Plate already bolted on.
+    whenHeld: Object.freeze({
+      defId: 'mod_grip_bumper_s',
+      label: 'Grip Bumper S',
+      issuedBy: 'Helios',
+      tradeoff: 'Occupies the utility slot; Boost catches a light runner on the nose and carries it.',
+    }),
   }),
   prospector: Object.freeze({
     defId: 'mod_winch_hd',
@@ -31,6 +38,15 @@ export const ORIGIN_ROLE_KITS = Object.freeze({
     tradeoff: 'Uses the Hitch utility slot. Pull heavier loads.',
   }),
 });
+
+/** The kit this pilot is paid: the career's own, or its stand-in when they already hold that part. */
+export function originRoleKitFor(careerId, player) {
+  const kit = ORIGIN_ROLE_KITS[careerId];
+  if (!kit?.whenHeld) return kit || null;
+  const held = (player?.moduleInventory || []).some((item) => item?.defId === kit.defId)
+    || (player?.ownedShips || []).some((ship) => (ship?.fittings || []).includes(kit.defId));
+  return held ? kit.whenHeld : kit;
+}
 
 // The Hitch ships with one utility slot, and the generic new-game fit fills it with the
 // drill amp. A career's role kit is that same slot. Requiring the amp AND the kit is a

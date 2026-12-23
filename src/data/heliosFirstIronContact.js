@@ -35,11 +35,13 @@ function workingCutterIdentity(s, e) {
 }
 
 function homeboundReceipt(state) {
-  if (state.missions?.starterJobStep?.starter_hitch !== 1
+  // The iron ticket is the Hitch's second job; older saves settled it first.
+  const done = state.missions?.starterJobStep?.starter_hitch;
+  if (!(done === 1 || done === 2)
     || state.missions?.active?.some(m => m.status === 'active' && m.params?.starterJobId === 'starter_hitch')
     || !(sellableCargoQuantity(state, 'cmdty_ore_iron') > 0)) return null;
   const rows = (state.missions?.receipts || []).filter(r => r.source === 'starterJob'
-    && r.sourceOfferId === 'starter-starter_hitch-1' && r.type === 'mining_quota'
+    && r.sourceOfferId === `starter-starter_hitch-${done}` && r.type === 'mining_quota'
     && r.outcome === 'completed' && r.stationId === 'station_helios' && r.destSectorId === SECTOR
     && typeof r.missionId === 'string' && r.missionId.length > 0
     && Number.isFinite(r.at_s) && r.at_s >= 0 && r.at_s <= state.simTime);
@@ -57,11 +59,10 @@ function ironBuyer(state) {
 export function firstIronContactIdentity(state, worker) {
   const identity = workingCutterIdentity(state, worker), ship = activeOwnedShip(state);
   if (!identity || !Number.isSafeInteger(identity.playerGeneration) || identity.playerGeneration < 1
-    || ship?.defId !== 'ship_kestrel' || !shipCarriesModule(ship, 'mod_drill_amp')
-    || !shipCarriesModule(ship, 'mod_mining_laser_s')) return null;
+    || ship?.defId !== 'ship_kestrel' || !shipCarriesModule(ship, 'mod_mining_laser_s')) return null;
   const missions = (state.missions?.active || []).filter(m => m.status === 'active'
     && m.source === 'starterJob' && m.type === 'mining_quota' && m.destSectorId === SECTOR
-    && m.params?.starterJobId === 'starter_hitch' && m.params.starterStep === 1
+    && m.params?.starterJobId === 'starter_hitch'
     && m.params.starterWorkdayVersion === 1 && m.params.cmdtyId === 'cmdty_ore_iron');
   if (missions.length === 1) return { ...identity, missionId: missions[0].id,
     enterSerial: state.world.enterSerial ?? 0 };

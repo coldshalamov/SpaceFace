@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { STORY_BEATS } from '../src/data/missions.js';
+import { STORY_PARTS } from '../src/data/storyParts.js';
 import { MODULES } from '../src/data/modules.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { CAMPAIGN_BEATS } from '../src/story/campaign47a/campaignData.js';
@@ -393,12 +394,13 @@ check('story objective longform is distinct from the B0 flight verb', () => {
 
 check('story part unlocks name real parts with a giver line', () => {
   const defs = new Map([...MODULES, ...WEAPONS].map((d) => [d.id, d]));
-  for (const [beatIdx, defId] of [[0, 'mod_mining_laser_s'], [2, 'wpn_pulse_laser_s']]) {
-    const reward = STORY_BEATS[beatIdx].reward;
-    assert.equal(reward.unlock, defId, `beat ${beatIdx} unlock names its part`);
-    assert.ok(defs.has(defId), `${defId} is a real module/weapon def`);
-    assert.ok(reward.giver && reward.line, `beat ${beatIdx} names its giver`);
-    assert.ok(reward.line.split(/\s+/).length <= 12, 'giver line is one short line');
+  for (const [beatIdx, id] of [[0, 'kessler'], [2, 'rook']]) {
+    const set = STORY_PARTS[STORY_BEATS[beatIdx].reward.part];
+    assert.equal(set.id, id, `beat ${beatIdx} names its giver's parts`);
+    for (const part of [...Object.values(set.byHull).flat(), ...set.any]) {
+      assert.ok(defs.has(part.defId), `${part.defId} is a real module/weapon def`);
+      assert.ok(part.line.split(/\s+/).length <= 12, 'giver line is one short line');
+    }
   }
 });
 

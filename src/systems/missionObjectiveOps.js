@@ -5,7 +5,7 @@ import { isSlateCore, slateCoreAtReceiver, prepareSlateReceipt } from '../missio
 import { isWeighingOperation, isWeighingCasualty } from '../missions/weighingWorksite.js';
 import { isMawWorksite, acceptMawImpact, loseMawBody, hasMawReceiving, mawAtReceiver, prepareMawReceipt } from '../missions/mawWorksite.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
-import { starterBuoySpec, starterMiningReceiptMatches, isOriginalStarterBuoyTow, playerHoldsStarterBuoy } from '../missions/starterWorkday.js';
+import { authoredStarterSite, starterBuoySpec, starterMiningReceiptMatches, isOriginalStarterBuoyTow, playerHoldsStarterBuoy } from '../missions/starterWorkday.js';
 import { authoredCinderRoute, observeCinderKill, cinderExtrasSatisfied, acceptCinderRookReceipt, driveCinderRoute } from '../missions/cinderRoute.js';
 import { recordFurnaceAftermathFact, prepareFurnaceSettlement } from '../missions/furnaceWorksiteRuntime.js';
 import { resolveClearSpawnPos } from './spawnClearance.js';
@@ -76,10 +76,10 @@ const ROPE_BOULDER_TRANSIENT_REMOVAL_REASONS = new Set([
 // for every mission that is not the Hitch rope leg (checked first, before any data import use).
 function ropeDeliverStageFor(m) {
   if (!m || m.type !== 'tow_recovery' || !m.params) return null;
-  if (m.params.starterJobId !== 'starter_hitch' || Number(m.params.starterStep) !== 2) return null;
+  if (m.params.starterJobId !== 'starter_hitch') return null;
   const job = starterJobForShip('ship_kestrel');
-  const step = job && job.steps.find((row) => row && row.step === 2);
-  if (!step || step.objectiveOp !== 'rope_deliver') return null;
+  const step = job && job.steps.find((row) => row && row.objectiveOp === 'rope_deliver');
+  if (!step) return null;
   if (!HITCH_CLAIM_STAGE || step.claimBodyId !== HITCH_CLAIM_STAGE.claimBodyId) return null;
   return HITCH_CLAIM_STAGE;
 }
@@ -371,13 +371,11 @@ export const missionObjectiveOps = {
       }
       if (m.status !== 'active' || m.type !== 'mining_quota') continue;
       if (m.params.cmdtyId !== p.commodityId) continue;
-      // A starter cut pays only while its tool is fitted. The Hitch contract is a rich-core
-      // hold (Drill Amp) plus the mining laser. Iron mined without that fit does not count.
+      // A starter cut pays only while the mining laser is fitted. The Drill Amp an older ticket
+      // names is not asked for: Kessler's Swing Drive takes that mount.
       if (!starterMiningReceiptMatches(m, p, this.state)) continue;
       if (m.params.starterJobId) {
-        const ship = activeOwnedShip(this.state);
-        if (!shipCarriesModule(ship, m.params.requiredModule)) continue;
-        if (!shipCarriesModule(ship, 'mod_mining_laser_s')) continue;
+        if (!shipCarriesModule(activeOwnedShip(this.state), 'mod_mining_laser_s')) continue;
       }
       const collected = m.params.starterWorkdayVersion && m.params.starterJobId === 'starter_hitch'
         ? (p.acceptedAmount ?? p.qty) : p.qty;
@@ -2054,6 +2052,9 @@ export const missionObjectiveOps = {
     const helpers = this.helpers;
     if (!helpers || !helpers.spawnEntity || !m) return;
     if (m.params?.workingBattlefield) { spawnWorkingBattlefield(this, m); return; }
+    // A starter ticket's bodies stand at its own marked place, not round the berth it was taken at.
+    const starterSite = m.type === 'demolition' || m.type === 'rescue_under_fire' ? authoredStarterSite(m) : null;
+    if (starterSite) ({ x: px, z: pz } = sectorLocalToGlobalForSector(starterSite.pos, m.destSectorId));
     const b2RescueDefinition = isCampaign47aB2Rescue(m) ? authoredDefinitionOf(m) : null;
     const b2Rescue = !!b2RescueDefinition;
     const rescueEncounter = b2Rescue ? authoredEncounterOf(b2RescueDefinition) : null;
@@ -2235,10 +2236,23 @@ export const missionObjectiveOps = {
           missionTag: m.id,
           physicalRole: PHYSICAL_ROLE.TOWER,
           proportions: WRECK_COLLIDER_PROPORTIONS,
-          scanLabel: 'DEAD TOWER',
+          scanLabel: starterSite ? starterSite.label.toUpperCase() : 'DEAD TOWER',
           tetherable: true,
         },
       });
+      // Something to throw. Plain loose rock: nobody's target, and it stays whether or not it is used.
+      for (let i = 0; starterSite && i < 3; i++) {
+        const a = ang + (i + 1) * Math.PI / 2;
+        const rock = {
+          type: 'asteroid', team: 2, radius: 11, mass: 34, hull: 220, hullMax: 220, collides: true,
+          pos: { x: px + Math.cos(ang) * r + Math.cos(a) * 130, z: pz + Math.sin(ang) * r + Math.sin(a) * 130 },
+          vel: { x: 0, z: 0 }, rot: a,
+          physicsBody: { radius: asteroidColliderRadius(null, 11) },
+          data: { scanLabel: 'LOOSE ROCK', tetherable: true },
+        };
+        resolveClearSpawnPos(this.state, rock);
+        helpers.spawnEntity(rock);
+      }
     }
     if (m.type === 'rescue_under_fire') {
       // FB-067 pocket_pull: the variant's podSpreadWu is the pocket's own radius — a tight
@@ -2320,7 +2334,9 @@ export const missionObjectiveOps = {
         const ang = rng() * Math.PI * 2;
         const defaultPos = tower
           ? { x: anchor.x + Math.cos(ang) * (120 + rng() * 60), z: anchor.z + Math.sin(ang) * (120 + rng() * 60) }
-          : (missionHostileSpawnPos(this.state, anchor, rng) || { x: px + 400, z: pz + 200 });
+          : starterSite
+            ? { x: px + Math.cos(ang) * (300 + rng() * 100), z: pz + Math.sin(ang) * (300 + rng() * 100) }
+            : (missionHostileSpawnPos(this.state, anchor, rng) || { x: px + 400, z: pz + 200 });
         const escortActor = rescueEscortActor || {};
         const pos = authoredRescuePos(escortActor, i, defaultPos);
         const spec = makeEnemySpawnSpec(escortActor.archetype || 'wasp_swarmer', Math.round((lvLo + lvHi) / 2), pos, {
@@ -3137,7 +3153,7 @@ export const missionObjectiveOps = {
 
   // fh2-content-first-hour-hitch-iron-then-rope: the `rope_deliver` objective op. The board
   // injection copies only the starter ids onto the offer, so the op derives its stage from the
-  // landed chain row (starter_hitch step 2) against the claim data — one definition, no second
+  // landed chain row (the starter_hitch tow) against the claim data — one definition, no second
   // copy on the mission. Complete when the stamped claim boulder (latched, in the reel/latch/
   // release receipts below) enters the hopper radius; the landed tow dock settle stays as the
   // fallback route home in _tryPhysicalDockComplete.

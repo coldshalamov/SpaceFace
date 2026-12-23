@@ -19,7 +19,7 @@ function fixture() {
  s.onboarding={active:false,finished:true};s.settings.gameplay.tutorialHints=false;
  const owner=sim.registry.get('missions');owner.newGame();
  const b0=s.missions.active.find(m=>m.storyTag==='campaign47a:b0:recovery');assert.ok(b0);
- const posting=owner.ensureBoard(HOME).slots.find(m=>m.params?.starterJobId==='starter_hitch');assert.ok(owner.acceptMission(posting.id));
+ s.missions.starterJobStep={starter_hitch:1};const posting=owner.ensureBoard(HOME).slots.find(m=>m.params?.starterJobId==='starter_hitch');assert.ok(owner.acceptMission(posting.id));
  const first=s.missions.active.find(m=>m.params?.starterJobId==='starter_hitch');
  const dock=()=>{s.ui.docked=true;s.ui.dockedStationId=HOME;s.player.flags={...s.player.flags,docked:true};};
  const paid=()=>{sim.bus.emit('mining:yield',{minerId:s.playerId,commodityId:'cmdty_ore_iron',qty:2,pos:{x:450,z:0}});assert.equal(first.status,'completed');owner.ensureBoard(HOME);dock();};

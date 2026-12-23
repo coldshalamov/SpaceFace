@@ -65,11 +65,10 @@ function stillActive(h, mission) {
 }
 
 function acceptRopeStep(h) {
-  h.state.missions.starterJobStep = { starter_hitch: 1 };
-  const offer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 2);
+  const offer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 1);
   assert.ok(offer, 'the rope step is on the board');
   assert.equal(h.missionsSys.acceptMission(offer.id), true);
-  const rope = h.state.missions.active.find((row) => row.params && row.params.starterStep === 2);
+  const rope = h.state.missions.active.find((row) => row.params && row.params.starterStep === 1);
   assert.ok(rope, 'the rope mission is active');
   const core = h.state.entities.get(rope.targetEntityIds[0]);
   assert.ok(core, 'the claim boulder spawned');

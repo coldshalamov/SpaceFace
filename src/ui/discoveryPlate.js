@@ -245,7 +245,7 @@ export function createDiscoveryPlate(ctx) {
   function onStoryPartGranted(p) {
     if (!p || !p.defId) return;
     const name = PART_NAME_BY_ID.get(p.defId) || humanizeId(p.defId);
-    const lines = p.line ? [String(p.line)] : [];
+    const lines = [p.line, p.note].filter(Boolean).map(String);
     waitingParts.push({ key: `part:${p.defId}`, title: name, lines, ttlS: 6 });
     showWaitingPart();
   }

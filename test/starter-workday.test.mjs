@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { starterWorkSite, authoredStarterSite, starterBuoySpec, starterMiningFocus, starterMiningReceiptMatches, starterBuoyFromRecord, isStarterBuoyRecord, STARTER_WORKDAY_VERSION, registerStarterBuoyTow } from '../src/missions/starterWorkday.js';
-import { activeOwnedShip, nextStarterStep, starterJobStepsDone } from '../src/data/starterJobs.js';
+import { activeOwnedShip, nextStarterStep, shipCarriesModule, starterJobStepsDone } from '../src/data/starterJobs.js';
 import * as cinderRoute from '../src/missions/cinderRoute.js';
 import * as weighingWorksite from '../src/missions/weighingWorksite.js';
 import * as tenderHaul from '../src/missions/tenderHaul.js';
@@ -52,7 +52,7 @@ test('work faces guide to a real live rock; depleted sites retain free mining fa
  state.world.currentSectorId='sector_ceres_belt';assert.equal(starterMiningReceiptMatches(m,{minerId:5,qty:2},state),false);
 });
 test('ordinary board entry authors correct first fit and next step; Wasp unchanged',()=>{
- const ops=loadOps('src/systems/missionBoardOps.js','missionBoardOps',{activeOwnedShip,nextStarterStep,starterJobStepsDone,starterWorkSite,STARTER_WORKDAY_VERSION});
+ const ops=loadOps('src/systems/missionBoardOps.js','missionBoardOps',{activeOwnedShip,nextStarterStep,shipCarriesModule,starterJobStepsDone,starterWorkSite,STARTER_WORKDAY_VERSION});
  for(const [ship,job] of [['ship_kestrel','starter_hitch'],['ship_pelican','starter_pelican'],['ship_wasp','starter_wasp']]){
  const state={player:{ownedShips:[{defId:ship}],activeShipIndex:0},missions:{}};
  const ctx={state,_rollOffer:()=>({params:{},brief:'old'})};const offers=[];

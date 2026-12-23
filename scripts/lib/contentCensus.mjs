@@ -16,6 +16,7 @@ import { SECTOR_ZONES } from '../../src/data/sectorZones.js';
 import { SECTORS } from '../../src/data/sectors.js';
 import { SHIPS } from '../../src/data/ships.js';
 import { SITE_MACHINES, SITE_RECIPES } from '../../src/data/sites.js';
+import { STORY_PARTS } from '../../src/data/storyParts.js';
 import { WEAPONS } from '../../src/data/weapons.js';
 import {
   buildLocalizationInventory,
@@ -548,11 +549,10 @@ function danglingReferenceDiagnostics(recordsByCategory, registries) {
   }
 
   for (const entry of recordsByCategory.storyBeats) {
-    const unlock = entry.value && entry.value.reward && entry.value.reward.unlock;
-    if (typeof unlock === 'string' && unlock.startsWith('mod_')) {
-      check('storyBeats', entry.id || entry.location, 'reward.unlock', 'modules', unlock);
-    } else if (typeof unlock === 'string' && unlock.startsWith('wpn_')) {
-      check('storyBeats', entry.id || entry.location, 'reward.unlock', 'weapons', unlock);
+    const part = STORY_PARTS[entry.value && entry.value.reward && entry.value.reward.part];
+    for (const row of part ? [...Object.values(part.byHull).flat(), ...part.any] : []) {
+      check('storyBeats', entry.id || entry.location, 'reward.part',
+        row.defId.startsWith('wpn_') ? 'weapons' : 'modules', row.defId);
     }
   }
 

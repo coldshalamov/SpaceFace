@@ -42,7 +42,7 @@ import { buildEndgameBoardOffers, buildMissionBoardContract, getDeepReachOperati
 import { actAdvancingTypes, currentAct, offerAdvancesAct } from '../story/campaign47a/storySpine.js';
 import { hasAshCacheStoryClearance } from '../story/campaign47a/ashCacheAccess.js';
 import { deepReachBriefing } from '../story/campaign47a/deepReachBriefing.js';
-import { activeOwnedShip, firstBoardActive, FIRST_BOARD_TICKETS, nextStarterStep, openingTicketSettled, starterEpisodeOfferIdsReady, starterJobStepsDone } from '../data/starterJobs.js';
+import { activeOwnedShip, firstBoardActive, FIRST_BOARD_TICKETS, nextStarterStep, openingTicketSettled, shipCarriesModule, starterEpisodeOfferIdsReady, starterJobStepsDone } from '../data/starterJobs.js';
 import { capFirstHourFactionIds, firstHourFactionAllowed } from '../data/factionPresence.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../data/adventureEpisodes.js';
 import { episodeRewardQuote } from './adventureEpisodes.js';
@@ -1593,9 +1593,12 @@ export const missionBoardOps = {
     const doneSteps = starterJobStepsDone(this.state, next.job.id);
     for (let i = offers.length - 1; i >= 0; i--) {
       const row = offers[i];
+      // A board saved under an older order can hold this step's number on a different job.
       if (row && row.source === 'starterJob' && row.params
         && row.params.starterJobId === next.job.id
-        && Number.isInteger(row.params.starterStep) && row.params.starterStep <= doneSteps) {
+        && (Number.isInteger(row.params.starterStep) && row.params.starterStep <= doneSteps
+          || row.params.starterStep === next.step.step && (row.type && row.type !== next.step.type
+            || row.params.requiredModule !== next.job.requiredModule))) {
         offers.splice(i, 1);
         changed = true;
       }
@@ -1609,7 +1612,15 @@ export const missionBoardOps = {
     const existing = offers.find((offer) => offer && offer.params
       && offer.params.starterJobId === next.job.id
       && offer.params.starterStep === next.step.step);
+    const withPart = next.step.withPart && shipCarriesModule(ship, next.step.withPart.defId)
+      ? next.step.withPart.line : null;
     if (existing) {
+      // The part can arrive, or be taken off, while the ticket is already posted.
+      if (existing.source === 'starterJob' && next.step.withPart) {
+        const plain = String(existing.brief || '').replace(` ${next.step.withPart.line}`, '');
+        const brief = withPart ? `${plain} ${withPart}` : plain;
+        if (existing.brief !== brief) { existing.brief = existing.summary = brief; changed = true; }
+      }
       // Older boards inherited the random job's expiry. Keep the agreed terms and identity.
       if (existing.source !== 'starterJob' || !Number.isFinite(existing.expiresAtEpoch)) return changed;
       delete existing.expiresAtEpoch;
@@ -1630,6 +1641,12 @@ export const missionBoardOps = {
     offer.params.starterJobId = next.job.id;
     offer.params.starterStep = next.step.step;
     offer.params.requiredModule = next.job.requiredModule;
+    if (next.step.variant) {
+      const variant = physicalMissionVariantFor(next.step.type, next.step.variant);
+      Object.assign(offer.params, { variant: variant.id, escortCount: variant.escortCount ?? 2, podSpreadWu: variant.podSpreadWu });
+      // The authored brief below says the terms in its own words.
+      offer.clauses = this._withVariantClauses({ ...offer, clauses: [] }).clauses;
+    }
     if (next.step.ramCount) offer.params.ramCount = next.step.ramCount;
     if (next.step.hazardLane) offer.params.hazardLane = true;
     if (next.step.runnerName) {
@@ -1660,7 +1677,7 @@ export const missionBoardOps = {
       offer.params.cmdtyId = next.step.cmdtyId;
       offer.params.qty = next.step.qty;
     }
-    const workSite = starterWorkSite(next.job.id, next.step.step);
+    const workSite = starterWorkSite(next.job.id, next.step.step, next.step.type);
     if (workSite) {
       offer.params.starterWorkdayVersion = STARTER_WORKDAY_VERSION;
       offer.brief = workSite.brief;
@@ -1668,6 +1685,7 @@ export const missionBoardOps = {
       offer.summary = workSite.brief;
       if (workSite.mass) offer.params.massU = workSite.mass;
     }
+    if (withPart) offer.brief = offer.summary = `${offer.brief} ${withPart}`;
     offer.destStationId = info.id;
     offer.destSectorId = info.sectorId;
     offers.unshift(offer);
@@ -1698,7 +1716,7 @@ export const missionBoardOps = {
    * The fixed first board (fh2-content-first-hour-first-board-and-faction-cap; rows and the
    * three-ticket window live in starterJobs.js): while the window is up, the Helios board
    * leads — behind the pinned starter step and any ready episode row — with the three
-   * authored verb tickets (rope, ram, mine), each on an ordinary rolled offer body so
+   * authored verb tickets (rope, ram, run), each on an ordinary rolled offer body so
    * accept/settle/save need no special case. The hour-one faction cap is enforced here at
    * the posting seam: a row whose faction falls outside factionPresence's first-hour set
    * never posts. Deduped by firstBoardId on the board and in the active list, like the
@@ -1712,6 +1730,14 @@ export const missionBoardOps = {
     const headEnd = offers.findIndex((offer) => offer && offer.source !== 'starterJob' && offer.source !== 'starterEpisode');
     let slot = headEnd < 0 ? offers.length : headEnd;
     let posted = false;
+    // A saved board can still hold a row this board no longer posts.
+    for (let i = offers.length - 1; i >= 0; i--) {
+      if (offers[i]?.source !== 'firstBoard'
+        || FIRST_BOARD_TICKETS.some((row) => row.id === offers[i].params?.firstBoardId)) continue;
+      offers.splice(i, 1);
+      if (i < slot) slot -= 1;
+      posted = true;
+    }
     for (const row of FIRST_BOARD_TICKETS) {
       if (!allowedFactions.has(row.factionId)) continue;
       const named = (offer) => offer && offer.params && offer.params.firstBoardId === row.id;
@@ -1735,7 +1761,6 @@ export const missionBoardOps = {
       offer.params.firstBoardId = row.id;
       offer.params.firstBoardVerb = row.verb;
       if (row.requiredModule) offer.params.requiredModule = row.requiredModule;
-      if (row.cmdtyId) { offer.params.cmdtyId = row.cmdtyId; offer.params.qty = row.qty; }
       if (row.runnerName) {
         offer.params.markName = row.runnerName;
         offer.brief = `${row.runnerName} is running the Helios lane. The plate closes the writ. A gun does not.`;

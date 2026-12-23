@@ -44,6 +44,12 @@ export const FIT_FEEL = Object.freeze([
     line: (key, def) => `${def.name} fitted \u2014 ${key('fire', 'FIRE')} kicks light hulls tumbling; it shoves more than it burns.`,
   }),
   Object.freeze({
+    verbId: 'webcaster',
+    match: (def) => !!def && def.id === 'wpn_snarl_s',
+    live: () => true,
+    line: (key, def) => `${def.name} fitted \u2014 ${key('fire', 'FIRE')} webs a ship to the ones beside it. Shove one and you shove them all.`,
+  }),
+  Object.freeze({
     verbId: 'autocannon',
     match: (def) => !!def && String(def.id || '').startsWith('wpn_autocannon'),
     live: () => true,

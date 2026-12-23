@@ -3374,6 +3374,13 @@ export const missions = {
     }
     if (PHYSICAL_TYPE_SET.has(m.type)) {
       const target = this._firstLivePhysicalTarget(m);
+      const pod = m.type === 'rescue_under_fire' && this.state.player?.tether?.active
+        && this._playerLatchedTo(m, PHYSICAL_ROLE.POD);
+      if (pod && base.stationId) {
+        const berth = this._liveStation(base.stationId);
+        return { ...base, ...(berth ? { pos: { x: berth.pos.x, z: berth.pos.z } } : {}),
+          reason: 'Pod on the Rope. Run it home, or clear the raiders and reel it in' };
+      }
       if (target) {
         const authored = authoredDefinitionOf(m);
         const reason = authored

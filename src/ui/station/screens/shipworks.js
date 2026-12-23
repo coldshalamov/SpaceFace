@@ -70,7 +70,7 @@ import { reservedCargoQuantity } from '../../../systems/cargo.js';
 import { sableVennServiceAvailable } from '../../../data/sableVenn.js';
 import { mountSableDemo, sablePreviewStamp, sablePreviewMatches } from '../../orrery/sableDemo.js';
 import { instanceIdentityText } from '../../../systems/shipLedger.js';
-import { inspectComponentProvenance, quoteModuleSale } from '../../../shipjack/componentProvenance.js';
+import { holdsIssuedPart, inspectComponentProvenance, quoteModuleSale } from '../../../shipjack/componentProvenance.js';
 import { registryOwnerLabel } from '../../../shipjack/model.js';
 import { normalizeModuleProvenance } from '../../../data/lineProgression.js';
 import { hullNameForOwnedShip, SHIP_NAME_MAX } from '../../../data/hullIdentity.js';
@@ -4876,6 +4876,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const standingBlock = d.exclusivity && !exclusivityRepMet(d.exclusivity, ctx.state && ctx.state.factions)
         ? (exclusivityLockLabel(d.exclusivity) || 'Requires Allied standing with its faction') : null;
       const researchBlock = (d.requiresTech && !researched.includes(d.requiresTech) && !stationShopOffer(d, shopStationId, ctx.state)
+        && !holdsIssuedPart(ctx.state && ctx.state.player, d.id)
         ? 'Research required: ' + techDisplayName(d.requiresTech) : null) || standingBlock;
       const blocked = mountBlock || headConflict || budgetBlocker || researchBlock;
       const blockedText = mountBlock

@@ -105,6 +105,7 @@ function setup(sim, bag) {
   s.onboarding = { active: false, finished: true }; s.settings.gameplay.tutorialHints = false;
   const owner = sim.registry.get('missions'); owner.newGame();
   bag.b0 = s.missions.active.find(m => m.storyTag === 'campaign47a:b0:recovery'); assert.ok(bag.b0);
+  s.missions.starterJobStep = { starter_hitch: 1 };
   const posting = owner.ensureBoard(HOME).slots.find(m => m.params?.starterJobId === 'starter_hitch');
   assert.ok(owner.acceptMission(posting.id));
   bag.first = s.missions.active.find(m => m.params?.starterJobId === 'starter_hitch'); assert.ok(bag.first);

@@ -204,7 +204,7 @@ test('opening mission carries zero research points (R1/W5-1)', () => {
   const beat0 = STORY_BEATS[0];
   assert.equal(beat0.reward.rp, undefined, 'no rp on the first mission');
   assert.equal(beat0.reward.credits, 450);
-  assert.equal(beat0.reward.unlock, 'mod_mining_laser_s');
+  assert.equal(beat0.reward.part, 'kessler');
 });
 
 test('tier 1-2 guns are bought, not research-gated (R7)', () => {

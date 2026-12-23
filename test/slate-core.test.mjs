@@ -53,11 +53,11 @@ test('story part and frag grants land once through the seams', async () => {
   const events = [];
   const state = { story: { flags: {} }, bombs: { stock: { bomb_frag: 2 } } };
   const self = { state, bus: { emit(type, p) { events.push({ type, p }); } }, registry: { get: () => null } };
-  assert.equal(missionStoryOps._grantStoryPart.call(self, 'mod_mining_laser_s', 'KESSLER', 'Cutting gear is yours.', 'story:cold_start'), true);
-  assert.equal(missionStoryOps._grantStoryPart.call(self, 'mod_mining_laser_s', 'KESSLER', 'again', 'story:cold_start'), false, 'a part is handed over once per save');
-  assert.deepEqual(events.filter(e => e.type === 'ships:grantModule').map(e => e.p.defId), ['mod_mining_laser_s']);
+  assert.equal(missionStoryOps._grantStoryPart.call(self, 'kessler', 'story:cold_start'), true);
+  assert.equal(missionStoryOps._grantStoryPart.call(self, 'kessler', 'story:cold_start'), false, 'a part is handed over once per save');
+  assert.deepEqual(events.filter(e => e.type === 'ships:grantModule').map(e => e.p.defId), ['mod_swing_drive_s']);
   assert.equal(events.filter(e => e.type === 'story:partGranted').length, 1);
-  assert.equal(state.story.flags.part_granted_mod_mining_laser_s, true);
+  assert.equal(state.story.flags.story_part_kessler, 'mod_swing_drive_s');
   assert.equal(missionStoryOps._grantStoryFragCharges.call(self, 6), true);
   assert.equal(missionStoryOps._grantStoryFragCharges.call(self, 6), false, 'frag charges are handed over once per save');
   assert.equal(state.bombs.stock.bomb_frag, 8);

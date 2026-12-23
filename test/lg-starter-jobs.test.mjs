@@ -63,7 +63,7 @@ function stillActive(h, mission) {
 }
 
 test('Pelican recovery waypoint names and follows the original buoy before delivery', () => {
-  const h = boot(NEW_GAME_STARTERS.find((starter) => starter.id === 'starter_pelican'));
+  const h = boot({ id: 'starter_pelican', shipId: 'ship_pelican', fittedModules: ['mod_winch_hd'] });
   try {
     const offer = starterOffer(h.missionsSys.ensureBoard(h.info.id).slots, 'starter_pelican', 1);
     assert.ok(offer);
@@ -82,17 +82,26 @@ test('Pelican recovery waypoint names and follows the original buoy before deliv
   } finally { h.sim.dispose(); }
 });
 
+function homeStation(h, mission) {
+  return [...h.state.entities.values()].find((entity) => (
+    entity && entity.type === 'station' && entity.data && entity.data.stationId === mission.destStationId
+  )) || h.sim.spawn({
+    type: 'station', pos: { x: 80, z: 40 }, radius: 40,
+    data: { stationId: mission.destStationId, dockRadius: 120 },
+  });
+}
+
 function finish(h, mission) {
   if (mission.type === 'mining_quota') {
     const ship = h.state.player.ownedShips[0];
     const kept = ship.fittings.slice();
-    ship.fittings = kept.filter((id) => id !== 'mod_drill_amp');
+    ship.fittings = kept.filter((id) => id !== 'mod_mining_laser_s');
     h.sim.bus.emit('mining:yield', {
       commodityId: mission.params.cmdtyId,
       qty: mission.objectiveTarget,
       minerId: h.state.playerId,
     });
-    assert.equal(stillActive(h, mission), true, 'iron cut without the drill amp does not pay the hitch job');
+    assert.equal(stillActive(h, mission), true, 'iron cut without the mining laser does not pay the hitch job');
     ship.fittings = kept;
     h.sim.bus.emit('mining:yield', {
       commodityId: mission.params.cmdtyId,
@@ -106,15 +115,7 @@ function finish(h, mission) {
       .map((id) => h.state.entities.get(id))
       .find((entity) => entity && entity.alive !== false);
     assert.ok(core, 'the tow body spawned');
-    let station = [...h.state.entities.values()].find((entity) => (
-      entity && entity.type === 'station' && entity.data && entity.data.stationId === mission.destStationId
-    ));
-    if (!station) {
-      station = h.sim.spawn({
-        type: 'station', pos: { x: 80, z: 40 }, radius: 40,
-        data: { stationId: mission.destStationId, dockRadius: 120 },
-      });
-    }
+    const station = homeStation(h, mission);
     core.pos.x = station.pos.x;
     core.pos.z = station.pos.z;
     h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
@@ -123,11 +124,33 @@ function finish(h, mission) {
     h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
     return;
   }
+  if (mission.type === 'rescue_under_fire') {
+    const pod = mission.targetEntityIds.map((id) => h.state.entities.get(id))
+      .find((entity) => entity?.data?.physicalRole === 'life_pod');
+    assert.ok(pod, 'a pod is out there');
+    h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
+    assert.equal(stillActive(h, mission), true, 'coming home without a pod does not pay');
+    h.sim.bus.emit('tether:latched', { targetId: pod.id });
+    h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
+    assert.equal(stillActive(h, mission), true, 'a pod still out at the hulk does not pay');
+    const station = homeStation(h, mission);
+    pod.pos.x = station.pos.x;
+    pod.pos.z = station.pos.z;
+    h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
+    return;
+  }
   const targetId = mission.targetEntityIds && mission.targetEntityIds[0];
-  assert.ok(targetId, 'the bounty mark spawned');
+  assert.ok(targetId, 'the mark spawned');
+  if (mission.type === 'demolition') {
+    const tower = mission.targetEntityIds.find((id) => h.state.entities.get(id)?.data?.physicalRole === 'demolition_tower');
+    h.sim.bus.emit('entity:killed', { id: tower, killerId: h.state.playerId });
+    return;
+  }
   h.sim.bus.emit('entity:killed', { id: targetId, killerId: h.state.playerId });
   assert.equal(stillActive(h, mission), true, 'a gun kill does not pay the ram job');
-  h.sim.bus.emit('entity:killed', { id: targetId, killerId: h.state.playerId, weaponId: 'mod_ram_plate' });
+  for (const id of [...mission.targetEntityIds]) {
+    h.sim.bus.emit('entity:killed', { id, killerId: h.state.playerId, weaponId: 'mod_ram_plate' });
+  }
 }
 
 test('seed 4242 each starter flies its chain to payout and the other fits are refused', () => {
@@ -151,7 +174,7 @@ test('seed 4242 each starter flies its chain to payout and the other fits are re
       assert.ok(mission, 'the step is active');
       if (starter.id === 'starter_wasp') assertWaspWrit(h, mission, step);
       finish(h, mission);
-      assert.equal(h.state.missions.active.some((row) => row.id === mission.id), false, 'the step settled');
+      assert.equal(h.state.missions.active.some((row) => row.id === mission.id), false, `${starter.id} step ${step.step} settled`);
       paid += step.rewardCr;
     }
     assert.equal(h.payouts.length, job.steps.length, `${starter.id} paid once per step`);

@@ -15,15 +15,15 @@ test('paying a job taken early clears the tutor without swallowing the next job'
   assert.ok(receipts.some(p => p.missionId === active.id && p.rewardCr > 0));
   assert.equal(ob.finished, true);
   assert.equal(ob.active, false);
-  assert.equal(ob.rescue.active, false);
+  assert.ok(!ob.rescue?.active);
   assert.equal(ob.finishedAt, undefined);
   assert.equal(ob.deferredMissionId, null);
   assert.equal(ob.beatAction, '');
   assert.ok(!state.nav.waypoint?.onboarding);
-  const next = jobs.ensureBoard('station_helios').slots.find(s => s?.params?.starterStep === 2);
+  const next = jobs.ensureBoard('station_helios').slots.find(s => s?.params?.starterStep === 3);
   assert.ok(jobs.acceptMission(next.id));
   tick(6);
-  assert.ok(state.missions.active.some(m => m.params?.starterStep === 2));
+  assert.ok(state.missions.active.some(m => m.params?.starterStep === 3));
   assert.equal(ob.active, false);
   assert.ok(!state.nav.waypoint?.onboarding);
 });
