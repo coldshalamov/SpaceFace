@@ -16,6 +16,7 @@
 //   other seats are probed with a one-line request every 15 min (max 6 h). Up to 8 limit retries. Packets tell workers to
 //   commit each step, so a fresh attempt continues from git log and the tree.
 // - Any other ending marks the line done (receipt written) or failed (no receipt, not a limit).
+import { neonAccount } from './seat-accounts.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
@@ -96,7 +97,7 @@ function probeSeat() {
   const ask = 'Reply with the single word OK.';
   let cmd; let args;
   if (backend === 'neon1' || backend === 'neon2') {
-    const acct = backend === 'neon1' ? ['agy1', 'devteamrob.helix@gmail.com'] : ['agy2', '93robingattis@gmail.com'];
+    const acct = neonAccount(backend);
     cmd = cmdExe; args = ['/d', '/s', '/c', join(HOME, 'bin', 'agy-acct.cmd'), acct[0], '--acct', acct[1], '--print', ask, '--model', 'gemini-4-neon-xhigh', '--output-format', 'text'];
   } else if (backend === 'dsx') {
     cmd = cmdExe; args = ['/d', '/s', '/c', join(HOME, 'AppData', 'Local', 'cursor-agent', 'cursor-agent.cmd'), '-p', '--model', 'deepseek-v41-flash-1017-max', ask];

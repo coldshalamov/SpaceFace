@@ -35,6 +35,7 @@
 //   PROMPT.txt  run.log  RECEIPT.md (written by the worker)  EXIT.json  CHANGED.txt
 // Launch it in the background; it exits when the worker exits.
 
+import { neonAccount } from './seat-accounts.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, readFileSync, createWriteStream, readdirSync, unlinkSync } from 'node:fs';
 import { join, resolve, dirname, delimiter } from 'node:path';
@@ -366,9 +367,9 @@ if (devin) {
   cmdArgs = ['run', '-m', 'opencode-go/glm-5.3#max', '--auto', prompt];
 } else if (backend === 'neon1' || backend === 'neon2') {
   // Gemini Neon XHigh via agy under an isolated account profile (owner 2026-11-20): a different mind for
-  // second opinions, frontend and frames. neon1 = devteamrob account, neon2 = the owner's account.
+  // second opinions, frontend and frames. Each has its own account.
   cmd = process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe';
-  const acct = backend === 'neon1' ? ['agy1', 'devteamrob.helix@gmail.com'] : ['agy2', '93robingattis@gmail.com'];
+  const acct = neonAccount(backend);
   cmdArgs = ['/d', '/s', '/c', join(HOME, 'bin', 'agy-acct.cmd'), acct[0], '--acct', acct[1], '--print',
     // Windows command lines mangle a long quoted prompt: hand agy one line that points at the prompt file.
     `Read the file ${join(runDir, 'PROMPT.txt')} and follow it exactly. Work in ${REPO}.`, '--model', 'gemini-4-neon-xhigh', '--dangerously-skip-permissions', '--output-format', 'text'];

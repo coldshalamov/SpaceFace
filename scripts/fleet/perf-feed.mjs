@@ -1,5 +1,6 @@
 // Keeps the build queue supplied with speed and stability jobs. Claiming before queuing keeps queued jobs off each
 // other's files. Stops with .devshots/fleet/land-loop.stop. Start it through scripts/fleet/resume.sh.
+import { NEON_ACCOUNTS } from './seat-accounts.mjs';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { pickLive } from './fnd-next.mjs';
@@ -30,7 +31,7 @@ const LOOKS = /^(?:src\/(?:ui|art|presentation|systems\/mobile)|styles|assets|pu
 // Neon runs on two agy accounts with a five-hour Gemini allowance each. A job can die half-way when the window runs dry, so
 // the feeder reads `agy usage` every cycle and gives an account a job only while it has room for it (measured 12-17: a job costs
 // about 40-45% of a window, two at once emptied one in 42 minutes, so one job per 65%+ of window and a 20% reserve), never assuming a job can finish on what is left.
-const NEON = { neon1: ['agy1', 'devteamrob.helix@gmail.com'], neon2: ['agy2', '93robingattis@gmail.com'] };
+const NEON = NEON_ACCOUNTS;
 const room = { neon1: 0, neon2: 0 };
 let opusQueued = 0; // opus55 jobs handed out in this cycle (reset by refreshRoom)
 export function parseUsage(text) {
