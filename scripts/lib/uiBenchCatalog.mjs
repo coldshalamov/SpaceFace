@@ -253,6 +253,16 @@ export const UI_BENCH_SHOTS = Object.freeze([
 
   { id: 'crucible', screen: 'crucible', backdrop: 'world' },
   { id: 'crucible-door', screen: 'crucible', backdrop: 'world' },
+  { id: 'crucible-door-first', screen: 'crucible', backdrop: 'world', firstDoor: true },
+  { id: 'crucible-door-seven', screen: 'crucible', backdrop: 'world', sevenShips: true },
+  ...[
+    ['hitch', 'ship_kestrel', 1.42, 2.24],
+    ['mule', 'ship_mule', 1.44, 2.42],
+    ['shiv', 'ship_wasp', 1.18, 2.12],
+    ['hornet', 'ship_hornet', 1.52, 1.88],
+  ].flatMap(([name, demoHull, before, after]) => [before, after].map((demoAt, index) => ({
+    id: `crucible-door-demo-${name}-${index + 1}`, screen: 'crucible', backdrop: 'world', demoHull, demoAt,
+  }))),
   { id: 'crucible-door-all-ships', screen: 'crucible', backdrop: 'world' },
   { id: 'crucible-door-saucer-outline', screen: 'crucible', backdrop: 'world' },
   { id: 'crucible-door-saucer-owned', screen: 'crucible', backdrop: 'world' },

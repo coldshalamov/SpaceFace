@@ -683,10 +683,13 @@ function seedCrucibleShot(screenId, shot) {
   if (shot.id.startsWith('crucible-door') || shot.id === 'rig-swarm') {
     try {
       const meta = loadCrucibleMeta();
-      meta.records.lifetime.runs = 1;
-      meta.records.lifetime.deepestWave = 3;
-      if (shot.id === 'crucible-door-all-ships') {
+      if (shot.firstDoor) meta.history = [];
+      meta.records.lifetime.runs = shot.firstDoor ? 0 : 1;
+      meta.records.lifetime.deepestWave = shot.firstDoor ? 0 : 3;
+      if (shot.demoHull === 'ship_hornet') meta.unlocks.unlock_hull_hornet = { condition: 'finished_run' };
+      if (shot.id === 'crucible-door-all-ships' || shot.sevenShips) {
         for (const name of ['hornet', 'drifter', 'hawser', 'ironback', 'atlas', 'pelican', 'ranger']) {
+          if (shot.sevenShips && ['atlas', 'pelican', 'ranger'].includes(name)) continue;
           meta.unlocks['unlock_hull_' + name] = { condition: 'finished_run' };
         }
       }
@@ -1840,6 +1843,10 @@ async function goto(rawId) {
       if (id === 'manifest' && Number.isFinite(shot.manifestStake)) {
         const opponent = state.ui.manifestOpponent;
         bus.emit('ui:manifestStart', { stake: shot.manifestStake, opponentId: opponent.id, opponentName: opponent.name });
+      }
+      if (shot.demoHull) {
+        root.querySelector(`.sf-play-ship [data-hull="${shot.demoHull}"]`).click();
+        screen._front.freezeDemo(shot.demoAt);
       }
       if (shot.bench) screen._stay.click();
       if (shot.rig === 'swarm') root.querySelector('[data-open-rig="swarm"]:not([hidden])').click();
