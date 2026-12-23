@@ -35,7 +35,6 @@ function curveFrame(overrides = {}) {
     px: -0.368, pz: 0.930,
     segments: 24,
     slackBow: 0,
-    whipAmplitude: 0, whipHarmonic: 3, whipPhase: 0, whipFreq: 0,
     shiverAmplitude: 0, shiverPhase: 0, shiverPhaseFast: 0,
     ...overrides,
   };
@@ -47,16 +46,12 @@ function curveFrame(overrides = {}) {
 
 test('both drawn ends stay welded to the attachment poses they were handed', () => {
   const line = createMasslineCenterline();
-  // Deterministic sweep across the whole envelope the live cable can present: deep slack bow, a
-  // full snap whip, the load shiver, and every span count the buffer supports.
+  // Deterministic sweep across the whole envelope the live cable can present: deep slack bow,
+  // the load shiver, and every span count the buffer supports.
   for (let step = 0; step < 64; step += 1) {
     const frame = curveFrame({
       segments: 6 + (step % (MASSLINE_CABLE_SEGMENT_CAPACITY - 5)),
       slackBow: ((step * 7) % 49) - 24,
-      whipAmplitude: (step % 11) * 5.2,
-      whipHarmonic: step % 2 ? 5 : 3,
-      whipPhase: step * 0.137,
-      whipFreq: 46,
       shiverAmplitude: (step % 5) * 0.13,
       shiverPhase: step * 1.7,
       shiverPhaseFast: step * 4.1,
@@ -106,20 +101,19 @@ test('span count follows curvature and running motion, not chord length', () => 
   assert.equal(buffer.capacity, MASSLINE_CABLE_SEGMENT_CAPACITY,
     'the planner clamps to exactly the span count the resident buffer holds');
   assert.equal(
-    resolveMasslineCableProfile({ chord: 120, bowMagnitude: 9999, whipAmplitude: 9999, whipCycles: 999 }).segments,
+    resolveMasslineCableProfile({ chord: 120, bowMagnitude: 9999, shiverAmplitude: 9999, shiverCycles: 999 }).segments,
     MASSLINE_CABLE_SEGMENT_CAPACITY,
     'an extreme curve saturates at the buffer, never past it',
   );
 
   const bowed = resolveMasslineCableProfile({ chord: 120, load: 0, bowMagnitude: 22 });
-  const whipped = resolveMasslineCableProfile({
+  const shaken = resolveMasslineCableProfile({
     chord: 120, load: 0.9, taut: true,
-    bowMagnitude: 3, whipAmplitude: 48, whipCycles: 2.5,
-    shiverAmplitude: 0.5, shiverCycles: 7.5,
+    bowMagnitude: 3, shiverAmplitude: 2, shiverCycles: 7.5,
   });
   assert.ok(bowed.segments > quietShort.segments, 'a slack bow has to be resolved');
-  assert.ok(whipped.segments > bowed.segments, 'a snapping, shivering line asks for the most');
-  assert.ok(whipped.segments <= MASSLINE_CABLE_SEGMENT_CAPACITY,
+  assert.ok(shaken.segments > bowed.segments, 'a shivering line asks for the most');
+  assert.ok(shaken.segments <= MASSLINE_CABLE_SEGMENT_CAPACITY,
     'the resident buffer is never overrun');
 
   // Monotone in deviation: no span count may fall as the curve gets harder.
@@ -133,7 +127,7 @@ test('span count follows curvature and running motion, not chord length', () => 
   // Accessibility pays twice: zeroed amplitudes are both a still line and a cheap one.
   const reduced = resolveMasslineCableProfile({
     chord: 120, load: 0.9, taut: true,
-    bowMagnitude: 0, whipAmplitude: 0, whipCycles: 2.5,
+    bowMagnitude: 0,
     shiverAmplitude: 0, shiverCycles: 7.5,
   });
   assert.equal(reduced.segments, 6,
@@ -141,7 +135,7 @@ test('span count follows curvature and running motion, not chord length', () => 
 });
 
 test('cross-section width is a pure function of the load state', () => {
-  const state = { load: 0.62, taut: true, whip: 0.3, reel: 0.2 };
+  const state = { load: 0.62, taut: true };
   const a = resolveMasslineCableProfile({ ...state, chord: 18, bowMagnitude: 0 });
   const b = resolveMasslineCableProfile({ ...state, chord: 380, bowMagnitude: 31, shiverAmplitude: 0.5, shiverCycles: 7.5 });
   assert.equal(a.coreHalfWidth, b.coreHalfWidth,
@@ -287,38 +281,6 @@ test('the ferrule cut is the load read, with no colour in it', () => {
   });
   assert.ok(fine.segments > coarse.segments, 'precondition: these tessellate differently');
   assert.equal(coarse.collarHalfLength, fine.collarHalfLength);
-});
-
-test('a parting line lets go of its hardware; a clean release does not', () => {
-  // The two events must stay distinct WITHOUT touching either one's timing and without adding a
-  // single particle — the clean release is acceptance-pinned particle-silent, and the continuing
-  // motion of the released body is where its energy goes.
-  const base = { chord: 96, load: 0.9, taut: true, collarCount: MASSLINE_CABLE_COLLAR_COUNT };
-  const gripped = resolveMasslineCableProfile({ ...base, whip: 0.9 });
-  const parting = resolveMasslineCableProfile({ ...base, whip: 0.9, parting: true });
-  const cleanRelease = resolveMasslineCableProfile({ ...base, whip: 0 });
-
-  // Re-derived FX-34 pin. The old >2× pin protected lips opening past twice the gripped width;
-  // the lip formula's exact ratio at load 0.9 / whip 0.9 is 1.96× (0.1459 vs 0.0745 — the core
-  // scale cancels, so FX-34's narrowing moves both lips together and this pin was already <2× at
-  // HEAD, verified). The behaviour protected — lips open back out off the rope while staying
-  // under the crown — is pinned at >1.5× plus lip < crown below.
-  assert.ok(parting.collarLipHalfWidth > gripped.collarLipHalfWidth * 1.5,
-    'FX-34: a parting ring opens its lips back out (>1.5x gripped, measured 1.96x): not clamped any more');
-  assert.ok(parting.collarLipHalfWidth < parting.collarCrownHalfWidth,
-    'FX-34: the parted lips open toward the crown without passing it');
-  assert.ok(parting.collarCrownFraction < gripped.collarCrownFraction * 0.5,
-    'and its hard shoulder softens');
-  assert.equal(parting.collarHalfLength, gripped.collarHalfLength,
-    'hardware does not change size when a rope breaks');
-
-  // A clean release carries no whip envelope, so its ferrules are simply the loaded ones, holding
-  // their shape as the line fades. Nothing about the break grammar leaks into it.
-  assert.equal(cleanRelease.collarLipHalfWidth,
-    resolveMasslineCableProfile({ ...base, whip: 0, parting: true }).collarLipHalfWidth,
-    'with no recoil envelope there is nothing to let go of, break flag or not');
-  assert.ok(cleanRelease.collarCrownFraction > parting.collarCrownFraction,
-    'a clean release keeps the ring the loaded line had');
 });
 
 test('ferrules never merge into one tube, at any chord the line can have', () => {

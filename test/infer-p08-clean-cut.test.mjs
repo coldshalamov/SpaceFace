@@ -25,9 +25,6 @@ function snapHarness() {
   harness.helpers = { player: () => player };
   harness._tetherCable = {
     fade: 1,
-    snapAge: 999,
-    latchAge: 1,
-    fadeRate: 0,
     wasActive: true,
     lastSourceId: player.id,
     lastTargetId: target.id,
@@ -53,21 +50,18 @@ function present(reason) {
     attachmentId: 'att-1',
     reason,
   });
-  return { handled, snapAge: harness._tetherCable.snapAge, cues };
+  return { handled, fade: harness._tetherCable.fade, cues };
 }
 
 test('a clean cut does not play the snap, and an overload does (seed 4242)', () => {
   const clean = present('cut');
   const released = present('release');
   const snap = present('overload');
-  assert.equal(clean.handled, false, 'a deliberate cut is not a snap');
-  assert.equal(clean.snapAge, 999, 'a clean cut must leave the ribbon out of snap fade');
-  assert.equal(clean.cues.includes('presentation.tether.break'), false);
-  assert.equal(released.handled, false, 'a plain release is not a snap');
-  assert.equal(released.snapAge, 999);
-  assert.equal(released.cues.includes('presentation.tether.break'), false);
+  for (const [name, letGo] of [['cut', clean], ['release', released]]) {
+    assert.ok(!letGo.cues.includes('presentation.tether.break'), `a plain ${name} is not a snap`);
+    assert.equal(letGo.fade, 0, `the line leaves with the ${name}`);
+  }
   assert.equal(snap.handled, true, 'an overload still plays the snap');
-  assert.equal(snap.snapAge, 0);
-  assert.equal(snap.cues.includes('presentation.tether.break'), true);
-  console.log(`SEED=${SEED} cut handled=${clean.handled} snapAge=${clean.snapAge} overload snapAge=${snap.snapAge}`);
+  assert.equal(snap.fade, 0);
+  assert.ok(snap.cues.includes('presentation.tether.break'));
 });

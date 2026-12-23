@@ -1241,6 +1241,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../combat/rockCueLine.js",
   "../render/rockCuePresentation.js",
   "../render/masslineCableSurface.js",
+  "../render/masslineRope.js",
   "../render/combat/npcCableFx.js",
   "../render/masslineReleaseArc.js",
   "../render/masslineChainReadout.js",

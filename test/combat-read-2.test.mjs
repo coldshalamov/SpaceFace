@@ -45,12 +45,12 @@ test('COMBAT-READ-2 Item 1: a bowed Line has no straight plasma strand between i
         active: true,
         sourceId: 1,
         targetId: 2,
-        phase: 'loaded',
-        load: 0.85,
+        phase: 'slack',
+        load: 0,
         strain: 0,
         reeling: true,
         reelStrength: 0.7,
-        restLength: 210,
+        restLength: 240,
       },
     },
   });
@@ -61,7 +61,7 @@ test('COMBAT-READ-2 Item 1: a bowed Line has no straight plasma strand between i
   const stubTex = new THREE.Texture();
   sys._spriteBatches = createInstancedSpriteBuckets(
     state.render.scene, 16, stubTex, stubTex, stubTex, stubTex,
-    { fire: stubTex, smoke: stubTex, ring: stubTex, spark: stubTex, wisp: stubTex },
+    { fire: stubTex, smoke: stubTex, ring: stubTex, spark: stubTex, wisp: stubTex, motion: stubTex },
   );
   try {
     const cam = new THREE.PerspectiveCamera(45, 16 / 9, 1, 2000);
@@ -74,10 +74,6 @@ test('COMBAT-READ-2 Item 1: a bowed Line has no straight plasma strand between i
 
     assert.ok(sys._tetherCable.mesh.visible && sys._tetherCable.curveFrame.slackBow !== 0);
     assert.equal(sys._spriteBatches.flip.wisp.mesh.count, 0, 'only the curved ribbon spans the latch');
-    assert.ok(sys._tetherCable.anchorCore.scale.x < 10,
-      `anchorCore scale (${sys._tetherCable.anchorCore.scale.x.toFixed(2)}) stays a crisp welding bite, not a giant disc`);
-    assert.ok(sys._tetherCable.glow.material.uniforms.uOpacity.value < 0.65,
-      'cable sheath opacity stays tight around the white-hot core');
   } finally {
     sys.destroy?.();
   }

@@ -81,14 +81,14 @@ test('the cable owner paints no colour or coverage from an old save\'s winch hea
   owner._initTetherCable();
   const cable = owner._tetherCable;
   Object.assign(cable, { wasActive: true, lastSourceId: 1, lastTargetId: 2, lastAttachmentId: 'held', lastRemote: false,
-    fade: 1, latchAge: 999, snapAge: 999, loadSmooth: .55 });
+    fade: 1, loadSmooth: .55 });
   owner._updateTetherCable(1 / 60);
-  const cold = cable.glow.material.uniforms.uColor.value.clone(), width = cable.profile.sheathHalfWidth;
+  const cold = cable.mesh.material.uniforms.uColor.value.clone(), width = cable.profile.coreHalfWidth;
   f.state.lineProgression.winchHeat = .82; // carried by a save from an older build
   owner._updateTetherCable(1 / 60);
-  assert.deepEqual(cable.glow.material.uniforms.uColor.value.toArray(), cold.toArray(),
+  assert.deepEqual(cable.mesh.material.uniforms.uColor.value.toArray(), cold.toArray(),
     'the cable colour reads the line\'s load, never a stored heat');
-  assert.equal(cable.profile.sheathHalfWidth, width, 'no heat skirt widens the sheath');
+  assert.equal(cable.profile.coreHalfWidth, width, 'no heat skirt widens the line');
 });
 
 test('R12: an old save\'s heat and strain factors load, are dropped, and never resume a mass snap', () => {

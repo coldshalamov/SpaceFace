@@ -92,11 +92,7 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
       owner._updateApexFlare?.(dt);
       if (owner._masslineReleaseArcActive?.()) owner._updateMasslineReleaseArc?.(dt);
       owner._tetherWebFx?.update(privateState);
-      if (scenario === 'massline-snarl' && !released) {
-        for (const key of ['mesh', 'glow', 'band', 'anchorCore']) {
-          if (owner._tetherCable[key]) owner._tetherCable[key].visible = false;
-        }
-      }
+      if (scenario === 'massline-snarl' && !released) owner._tetherCable.mesh.visible = false;
     }
     if (NATIVE_PROPULSION_SCENARIOS.has(scenario)) owner._updateEnergy?.(dt);
     const profile = sync();
@@ -150,9 +146,10 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
     const cable = owner._tetherCable;
     if (cable) {
       Object.assign(cable, { wasActive: false, lastSourceId: null, lastTargetId: null, lastAttachmentId: null,
-        fade: 0, latchAge: 999, snapAge: 999, loadSmooth: 0, strainSmooth: 0, reelGlow: 0, sparkAcc: 0,
-        stressFlashAt: -1, stressFlashEnd: false });
-      for (const key of ['mesh', 'glow', 'band', 'anchorCore']) if (cable[key]) cable[key].visible = false;
+        fade: 0, bow: 0, bowSpeed: 0, nickAge: Infinity, carried: 0, loadSmooth: 0, strainSmooth: 0,
+        reelGlow: 0, windowGlow: 0, sparkAcc: 0 });
+      cable.ropeFrame.drift = cable.ropeFrame.travel = 0;
+      cable.mesh.visible = false;
     }
     owner._resetMasslineReleaseToken();
     owner._resetMasslineReleaseArc?.();
@@ -271,11 +268,7 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
       owner._updateTetherCable(dt);
       // Snarl's braided web is the active presentation. The ordinary cable owner is retained as
       // the break tail only, preventing two unrelated live lines from competing during tension.
-      if (!released) {
-        for (const key of ['mesh', 'glow', 'band', 'anchorCore']) {
-          if (owner._tetherCable[key]) owner._tetherCable[key].visible = false;
-        }
-      }
+      if (!released) owner._tetherCable.mesh.visible = false;
       stage = released ? (owner._tetherCable.fade > 0 ? 'release' : 'dead')
         : age < 0.5 ? 'formation' : 'tension';
       return;

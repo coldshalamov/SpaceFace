@@ -157,9 +157,6 @@ function makeSnapHarness({ targetPresent = true, burstThrows = false } = {}) {
   harness.helpers = { player: () => player };
   harness._tetherCable = {
     fade: 1,
-    snapAge: 999,
-    latchAge: 1,
-    fadeRate: 0,
     wasActive: true,
     lastSourceId: player.id,
     lastTargetId: target.id,
@@ -265,7 +262,7 @@ test('HUD overlay still paints the broken Massline after a VFX throw', (t) => {
   assert.equal(paintedActive, false);
 });
 
-test('a snap still starts the ribbon fade when the asteroid is already gone', () => {
+test('a snap still takes the line off screen when the asteroid is already gone', () => {
   const { harness } = makeSnapHarness({ targetPresent: false });
   const handled = harness._onTetherSnap({
     targetId: 'rock',
@@ -273,13 +270,11 @@ test('a snap still starts the ribbon fade when the asteroid is already gone', ()
     reason: 'entity_destroyed',
   });
   assert.equal(handled, true);
-  assert.equal(harness._tetherCable.snapAge, 0);
   assert.equal(harness._tetherCable.wasActive, false);
-  assert.ok(harness._tetherCable.fadeRate > 1);
-  assert.equal(harness._tetherCable.fade, 1);
+  assert.equal(harness._tetherCable.fade, 0);
 });
 
-test('a throwing snap burst still leaves the ribbon in fade-out', () => {
+test('a throwing snap burst still takes the line off screen', () => {
   const { harness } = makeSnapHarness({ targetPresent: true, burstThrows: true });
   const handled = harness._onTetherSnap({
     targetId: 'rock',
@@ -287,9 +282,8 @@ test('a throwing snap burst still leaves the ribbon in fade-out', () => {
     reason: 'entity_destroyed',
   });
   assert.equal(handled, true);
-  assert.equal(harness._tetherCable.snapAge, 0);
   assert.equal(harness._tetherCable.wasActive, false);
-  assert.ok(harness._tetherCable.fadeRate > 1);
+  assert.equal(harness._tetherCable.fade, 0);
 });
 
 test('invalid particle buffers fail closed instead of throwing every frame', () => {

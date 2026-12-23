@@ -38,6 +38,7 @@ import {
 import { ContinuousPlumeSystem } from '../src/render/thruster/systems/continuousPlume.js';
 import { RcsImpulseSystem } from '../src/render/thruster/systems/rcsImpulse.js';
 import { vfx } from '../src/render/vfx.js';
+import { writeMasslineRope } from '../src/render/masslineRope.js';
 import { masslineChainNoteRelease, masslineChainNoteContact } from '../src/render/masslineChainReadout.js';
 import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import * as partsLibrary from '../src/render/partsLibrary.js';
@@ -1580,31 +1581,13 @@ test('tether topology coordinates stay resident while the rope positions move', 
   fixture._initTetherCable();
 
   const cable = fixture._tetherCable;
-  const sideAttributes = [
-    cable.core.geometry.attributes.aSide,
-    cable.sheath.geometry.attributes.aSide,
-    cable.collars.geometry.attributes.aSide,
-  ];
-  const dynamicAttributes = [
-    cable.core.geometry.attributes.position,
-    cable.core.geometry.attributes.aAlong,
-    cable.sheath.geometry.attributes.position,
-    cable.sheath.geometry.attributes.aAlong,
-    cable.collars.geometry.attributes.position,
-    cable.collars.geometry.attributes.aAlong,
-  ];
-  // aSide is the authored-once topology coordinate: -1/+1 edge pairs on the two ribbon draws and a
-  // -1/0/+1 cross-section on the ferrules, all StaticDrawUsage. aAlong and position are resident
-  // buffers rewritten in place each active frame - the span count follows curvature, so a static
-  // i/SEG gradient would strand the shader's travelling pulse on a fraction of the line.
-  const expectedRibbonSide = [];
-  for (let index = 0; index <= cable.SEG; index++) expectedRibbonSide.push(-1, 1);
-  assert.deepEqual(Array.from(sideAttributes[0].array), expectedRibbonSide);
-  assert.deepEqual(Array.from(sideAttributes[1].array), expectedRibbonSide);
-  const expectedCollarSide = [];
-  for (let row = 0; row < cable.BANDS * 4; row++) expectedCollarSide.push(-1, 0, 1);
-  assert.deepEqual(Array.from(sideAttributes[2].array), expectedCollarSide);
-  for (const attribute of sideAttributes) assert.equal(attribute.usage, THREE.StaticDrawUsage);
+  const sideAttributes = [cable.core.geometry.attributes.aSide];
+  const dynamicAttributes = [cable.core.geometry.attributes.position, cable.core.geometry.attributes.aAlong];
+  // aSide is the authored-once topology coordinate, -1/+1 for every station of every strip. aAlong and
+  // position are resident buffers rewritten in place each active frame.
+  const stations = cable.core.capacity + 1;
+  assert.deepEqual(Array.from(sideAttributes[0].array), Array.from({ length: stations * 2 }, (_, k) => k % 2 ? 1 : -1));
+  assert.equal(sideAttributes[0].usage, THREE.StaticDrawUsage);
   for (const attribute of dynamicAttributes) assert.equal(attribute.usage, THREE.DynamicDrawUsage);
   // Nothing is drawn until the first active frame fills the live tessellation prefix.
   assert.ok(cable.core.along.every((value) => value === 0));
@@ -1658,24 +1641,22 @@ test('tether topology coordinates stay resident while the rope positions move', 
   // The travelling pulse parameter mirrors the centreline's live span count, duplicated across the
   // strip's two edge vertices.
   const segments = cable.centerline.segments;
-  assert.ok(segments >= 1 && segments <= cable.SEG);
+  assert.ok(segments >= 1 && segments <= cable.centerline.capacity);
   const expectedLiveAlong = [];
   for (let index = 0; index <= segments; index++) {
     expectedLiveAlong.push(cable.centerline.along[index], cable.centerline.along[index]);
   }
   assert.deepEqual(Array.from(cable.core.along.slice(0, (segments + 1) * 2)), expectedLiveAlong,
     'aAlong tracks the live tessellation so the pulse spans the whole drawn line');
-  assert.equal(cable.core.geometry.drawRange.count, segments * 6);
-  assert.equal(
-    sideAttributes.reduce((sum, attribute) => sum + attribute.array.byteLength, 0),
-    (2 * (cable.SEG + 1) * 2 + cable.BANDS * 12) * Float32Array.BYTES_PER_ELEMENT,
-    'one active tether frame keeps 1,264 cross-section bytes resident instead of re-uploading',
-  );
+  assert.equal(cable.core.geometry.drawRange.count, (cable.core.vertexCount / 2 - 1) * 6);
 
-  for (const part of [cable.mesh, cable.glow, cable.band, cable.anchorCore]) {
-    part.geometry.dispose();
-    part.material.dispose();
-  }
+  // The fullest rope there is: every span, every grain, every strand. It must fit what was allocated.
+  cable.centerline.segments = cable.centerline.capacity;
+  writeMasslineRope(cable.core, cable.centerline, { halfWidth: 0.5, load: 1, fray: 1, drift: 3, travel: 2 });
+  assert.equal(cable.core.vertexCount, stations * 2, 'the buffer is exactly as long as the fullest rope');
+
+  cable.mesh.geometry.dispose();
+  cable.mesh.material.dispose();
 });
 
 test('authored instance chunks publish only moved, hidden, released, and reused matrix slots', () => {
