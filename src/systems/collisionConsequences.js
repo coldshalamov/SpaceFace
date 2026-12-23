@@ -54,7 +54,7 @@ import {
   isPloughing, trackPloughReleases, ploughKill, spendPloughCarry, PLOUGH_MIN_SPEED,
 } from '../combat/ploughFlight.js';
 import {
-  askHaulVelocity, haulJustBroke, haulVelocityBefore, noteHaulHit, readHaul, rememberHaulVelocity,
+  askHaulVelocity, haulVelocityBefore, isHaulScrap, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
 } from '../combat/haulState.js';
 import { HAUL, haulBreaks, haulStrength } from '../data/haul.js';
 import { relayBurn } from '../combat/statuses.js';
@@ -225,7 +225,20 @@ export const collisionConsequences = {
       this._unsubs.push(this.bus.on('tether:whipImpact', (payload) => this._onWhipImpact(payload || {})));
       this._unsubs.push(this.bus.on(RESOLVE_PENDING_CRAFT_CONTACT_EVENT,
         (payload) => this._resolvePendingCraftContact(payload || {})));
-      this._unsubs.push(this.bus.on('entity:spawned', p => observeFracturePiece(this.state, p.entity)));
+      this._unsubs.push(this.bus.on('entity:spawned', p => {
+        observeFracturePiece(this.state, p.entity);
+        // Born inside a haul break: a half or a frozen shard of that ship, or the charge cell it dropped.
+        if (this._breakingHaul && !DAMAGEABLE_MOTION.has(p.entity.type)) noteHaulScrap(this.state, this._breakingHaul, p.entity);
+      }));
+      // A ship that breaks into no halves gets its one wreck after the kill, and only this names it.
+      this._unsubs.push(this.bus.on('wreck:settled', p => {
+        const core = p.coreId == null ? null : entityById(this.state, p.coreId);
+        if (!core || (core.occupantGeneration ?? null) !== p.coreGen) return;
+        for (const id of p.pieceIds) {
+          const piece = entityById(this.state, id);
+          if (piece) noteHaulScrap(this.state, core, piece);
+        }
+      }));
       this._unsubs.push(this.bus.on('entity:destroyed', p => retireFractureLife(this.state, p.entity)));
       this._unsubs.push(this.bus.on('combat:damage', (payload) => this._onCombatDamage(payload || {})));
       const onRunRestored = () => {
@@ -931,6 +944,8 @@ export const collisionConsequences = {
     // A haul break is this contact's own kill, so it carries the contact's facts and counts as its
     // damage: the pay, the tricks and the words all read a rope kill off them.
     let haulKill = null;
+    // From here to the shard ring below, whatever is born is something this break left behind.
+    this._breakingHaul = pilot.haul ? other : null;
     if (pilot.kill) {
       const pilotKillResult = this._routePilotCollisionKill(
         target, pilot.kill.attackerId, pilot.kill.sourceKind, tick, pilot.kill.structuralCap, shatterWillSpawn,
@@ -977,6 +992,7 @@ export const collisionConsequences = {
       consumeBreakup(target);
       spawnShatterShards(this, { victim: target, plan: shatterPlan, admission: ring });
     } else ring?.cancel();
+    this._breakingHaul = null;
     if (target.alive !== false) clearPendingSlam(state, target);
 
     // fields spread into the trace's own raw record — the arg object is never retained.
@@ -1466,14 +1482,14 @@ export const collisionConsequences = {
   },
 
   /**
-   * A broken ship leaves its halves right in front of the body that broke it, and one step later
-   * they would take back all the speed the break just gave. So for the few ticks the break is on
-   * note the haul goes through loose wreckage at the speed it already had, and gains none.
+   * A broken ship leaves its halves and its charge cell right in front of the body that broke it, and
+   * they would take back all the speed the break just gave. So the haul goes through what came out of
+   * a ship it broke at the speed it already had, and gains none. Any other wreckage still stops it.
    */
   _haulThroughScrap(target, other, tick) {
     const state = this.state;
-    if (target.type !== 'wreck' || !target.physicsBody || target.physicsBody.dynamic === false
-      || !haulJustBroke(state, other) || !readHaul(state, other)) return;
+    if (!isHaulScrap(state, other, target) || !target.physicsBody || target.physicsBody.dynamic === false
+      || !readHaul(state, other)) return;
     const before = haulVelocityBefore(state, other, tick);
     if (before) this._carryHaul(other, before, 1, tick);
   },
@@ -1576,6 +1592,7 @@ export const collisionConsequences = {
   },
 
   _resetTransientState() {
+    this._breakingHaul = null;
     this._lureEngagement = new Map();
     this._pairTicks = new Map();
     this._pendingCraftContacts = new Map();

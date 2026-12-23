@@ -17,6 +17,8 @@ export const HAUL = Object.freeze({
   carrySpeed: 0.85,
   // How long the note of which body broke which ship is readable.
   hitNoteTicks: 3,
+  // For this long the haul loses no speed to what a ship it broke has left behind.
+  scrapTicks: 30,
 });
 
 /** The heaviest ship a haul can break. Pure. */

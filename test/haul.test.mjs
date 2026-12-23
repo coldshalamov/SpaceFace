@@ -21,6 +21,7 @@ import { planFoundryHall } from '../src/data/foundryHall.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { consumeBreakup } from '../src/systems/hullFracture.js';
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
 import { HAUL } from '../src/data/haul.js';
@@ -149,6 +150,39 @@ test('a live Wasp on the Rope breaks the ships it is swung through', async t => 
   assert.ok(speed(h.core) > HAUL.breakSpeed);
 });
 
+test('a live Wasp on the Rope goes through three, and the halves it meets late take none of its speed', async t => {
+  const h = await boot(t, ({ enemy }) => ({
+    core: enemy('wasp_swarmer', 170, -70, { x: 0, z: 120 }),
+    wasps: [0, 32, 64].map(z => enemy('wasp_swarmer', 170, z)),
+  }));
+  const wrecks = new Map(), trace = new Map();
+  swing(h, () => h.wasps.every(w => !w.alive), { each: () => {
+    trace.set(h.state.tick, speed(h.core));
+    for (const e of h.state.entities.values()) if (e.type === 'wreck') wrecks.set(e.id, e);
+  } });
+  // The heavy half of the first ship drifts ahead, so the haul reaches it well after the break.
+  const broke = h.kills.find(k => k.id === h.wasps[0].id).tick;
+  const late = h.hits.find(hit => hit.tick > broke + HAUL.hitNoteTicks && hit.tick <= broke + HAUL.scrapTicks
+    && (wrecks.has(hit.a) || wrecks.has(hit.b)) && (hit.a === h.core.id || hit.b === h.core.id));
+  assert.ok(late, 'it met a half after the note of the break had gone');
+  const [before, after] = [trace.get(late.tick - 1), trace.get(late.tick + 1)];
+  t.diagnostic(`${late.tick - broke} ticks after the break: ${before.toFixed(1)} WU/s in, ${after.toFixed(1)} two steps on`);
+  assert.ok(after > 0.97 * before, `${before} in, ${after} out`);
+});
+
+test('ships that had already lost a plate leave one wreck after the kill, and that does not stop the haul either', async t => {
+  const h = await boot(t, ({ enemy }) => ({
+    core: enemy('wasp_swarmer', 170, -70, { x: 0, z: 120 }),
+    wasps: [0, 32, 64].map(z => enemy('wasp_swarmer', 170, z)),
+  }), { hall: false });
+  h.wasps.forEach(consumeBreakup); // what tearing a plate off does: the hull cannot split again
+  const wrecks = new Set();
+  swing(h, () => h.wasps.every(w => !w.alive), { each: () => {
+    for (const e of h.state.entities.values()) if (e.type === 'wreck' && e.mass > 1) wrecks.add(e);
+  } });
+  assert.ok(wrecks.size > 0 && [...wrecks].every(w => !w.data.fracturePiece), 'none of them split');
+});
+
 test('two Wasps side by side, met one tick apart, both break', async t => {
   const h = await boot(t, ({ enemy, crate }) => ({
     core: crate(170, -70, { x: 0, z: 120 }),
@@ -193,6 +227,18 @@ test('loose wreckage stops a haul that has broken nothing', async t => {
   t.diagnostic(`${h.met(h.core, h.scrap).closing.toFixed(1)} WU/s in, ${speed(h.core).toFixed(1)} out`);
   assert.ok(speed(h.core) <= after + 1, `the crate stays at ${after}, not ${speed(h.core)}`);
   assert.ok(after < 0.7 * h.met(h.core, h.scrap).closing, `the wreck took its share: ${after}`);
+});
+
+test('a haul that has just broken a ship is still stopped by wreckage it did not make', async t => {
+  const h = await boot(t, ({ enemy, crate, wreck }) => ({
+    core: crate(170, -70, { x: 0, z: 120 }), wasp: enemy('wasp_swarmer', 170, 0), scrap: wreck(170, 34) }), { hall: false });
+  swing(h, () => !!h.met(h.core, h.scrap), { limit: 60 });
+  assert.equal(h.wasp.alive, false);
+  const hit = h.met(h.core, h.scrap);
+  assert.ok(hit.tick - h.kills.find(k => k.id === h.wasp.id).tick <= HAUL.scrapTicks, 'and met it soon after');
+  h.step(); h.step();
+  t.diagnostic(`${hit.closing.toFixed(1)} WU/s in, ${speed(h.core).toFixed(1)} out`);
+  assert.ok(speed(h.core) < 0.7 * hit.closing, `the wreck took its share: ${speed(h.core)} of ${hit.closing}`);
 });
 
 test('let go with F it still breaks a Wasp, 30 ticks later and where a full throw lands', async t => {

@@ -20,6 +20,7 @@ function memoryOf(state) {
       before: { tick: -1, count: 0, rows: [] },
       asked: { count: 0, rows: [] },
       notes: new Map(),
+      scrap: { count: 0, rows: [] },
     });
   }
   return memory;
@@ -86,6 +87,13 @@ export function rememberHaulVelocity(state) {
       if (state.tick - note.tick > HAUL.hitNoteTicks) notes.delete(victimId);
     }
   }
+  const { scrap } = memory;
+  for (let i = scrap.count - 1; i >= 0; i--) {
+    const row = scrap.rows[i];
+    if (state.tick - row.tick <= HAUL.scrapTicks) continue;
+    scrap.rows[i] = scrap.rows[--scrap.count];
+    scrap.rows[scrap.count] = row;
+  }
 }
 
 /** The velocity a haul body went into `tick` with, else its newest earlier one, else null. */
@@ -147,13 +155,27 @@ export function readHaulHit(state, victimId, victimGen) {
     ? note : null;
 }
 
-/** True while a ship this body broke is still on note: the wreckage it meets now is that ship's. */
-export function haulJustBroke(state, body) {
-  const notes = MEMORY.get(state)?.notes;
-  if (!notes || notes.size === 0) return false;
-  for (const note of notes.values()) {
-    if (note.coreId === body.id && note.coreGen === generationOf(body)
-      && state.tick - note.tick <= HAUL.hitNoteTicks) return true;
+/** Record `piece` as something left behind by a ship that `core` has just broken. Safe to repeat. */
+export function noteHaulScrap(state, core, piece) {
+  if (isHaulScrap(state, core, piece)) return;
+  const { scrap } = memoryOf(state);
+  const row = scrap.rows[scrap.count] || (scrap.rows[scrap.count] = {});
+  scrap.count++;
+  row.id = piece.id;
+  row.generation = generationOf(piece);
+  row.coreId = core.id;
+  row.coreGen = generationOf(core);
+  row.tick = state.tick;
+}
+
+/** True when `piece` came out of a ship `core` broke in the last HAUL.scrapTicks. */
+export function isHaulScrap(state, core, piece) {
+  const scrap = MEMORY.get(state)?.scrap;
+  if (!scrap) return false;
+  for (let i = 0; i < scrap.count; i++) {
+    const row = scrap.rows[i];
+    if (row.id === piece.id && row.generation === generationOf(piece)
+      && row.coreId === core.id && row.coreGen === generationOf(core)) return state.tick - row.tick <= HAUL.scrapTicks;
   }
   return false;
 }
