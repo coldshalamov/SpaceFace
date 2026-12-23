@@ -44,7 +44,7 @@
 
 **Check.** Three clips, no picture. Which was which?
 
-**Now.** Partly — a death cuts the power mid-note and one plate falls; walking out is quiet. Round thirty has no finish of its own yet.
+**Now.** Built: a death cuts the power mid-note and one plate falls; walk out and the players leave on the bar behind a closing wall; win round thirty and everyone lands together, plays four bars and signs off (`finish()` in `src/audio/band.js`).
 
 **Picture.** No
 

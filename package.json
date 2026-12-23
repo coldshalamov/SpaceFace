@@ -174,7 +174,6 @@
     "check:mass-delta": "node scripts/check-mass-delta.mjs",
     "check:cue-priority-bus": "node scripts/check-cue-priority-bus.mjs",
     "check:audio-identity": "node scripts/check-audio-identity.mjs",
-    "check:first-hour-audio": "node scripts/check-first-hour-audio-identity.mjs",
     "check:mining:2": "node scripts/check-mining-2.mjs",
     "check:mining:bulk-guidance": "node scripts/check-mining-bulk-guidance.mjs",
     "check:presentation": "npm run check:vfx:trail-instancing && node scripts/check-presentation-cues.mjs && node scripts/check-sg08-golden-trace.mjs && node scripts/check-sg08-mix-profile.mjs && node scripts/check-sg08-render-vfx.mjs && npm run check:thruster:propulsion-family",

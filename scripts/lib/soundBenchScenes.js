@@ -119,6 +119,7 @@ function pitRound(arenaId) {
     at(36, (env) => emit(env, 'swarm:chainBroken', { chain: 9 })),
     ...every(50, 62, 1.7, (env, i) => emit(env, 'run:waveProgress', { wave: 2, remaining: 8 - i, total: 24 })),
     at(64, (env) => { emit(env, 'swarm:roundClear', { wave: 2 }); env.bus.emit('audio:cue', { id: 'swarm.clearResolve' }); }),
+    at(71, (env) => emit(env, 'run:transitioned', { phase: 'victory' })),
   ];
 }
 
@@ -126,8 +127,8 @@ function pitRound(arenaId) {
 export function musicScene(place) {
   if (survivalArenaById(place)) {
     return {
-      about: 'One round: nothing aboard, eight wrecks one by one, a big release at 34 s, the end winding up from 50 s, won at 64 s.',
-      seconds: 74,
+      about: 'One round: nothing aboard, eight wrecks one by one, a big release at 34 s, the end winding up from 50 s, won at 64 s, and from 71 s the ending a whole run gets.',
+      seconds: 90,
       events: pitRound(place),
     };
   }

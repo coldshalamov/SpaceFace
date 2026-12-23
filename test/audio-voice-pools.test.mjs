@@ -658,12 +658,18 @@ test('screen and run events conduct one band, with a fixed hero hold and release
   bus.emit('haul:grew', { count: 6 });
   scene();
   assert.ok(band.target.drums && band.target.harmony && band.target.weight > 0.5);
+  bus.emit('haul:shed', { count: 4 });
+  scene();
+  assert.deepEqual([band.target.harmony, band.target.bassHeft], [0, 2], 'a knock that takes four off takes their players too');
+  bus.emit('haul:grew', { count: 6 });
   const clear = { wave: 2, remaining: 3, total: 24 };
   bus.emit('run:waveProgress', clear);
   scene();
   assert.ok(band.target.wind > 0.5, 'the last few wind the works up');
   bus.emit('haul:burst', { count: 6, struck: 4 });
-  assert.equal(rt._pitRound.haul, 0);
+  assert.ok(band.stopping, 'the whole band stops for it');
+  scene();
+  assert.equal(band.facts.haul, 0);
   bus.emit('swarm:bossIntro', { name: 'THE ANVIL', wave: 5 });
   assert.equal(scene(), 'boss');
   bus.emit('swarm:bossDown', { name: 'THE ANVIL', wave: 5 });
@@ -686,6 +692,13 @@ test('screen and run events conduct one band, with a fixed hero hold and release
   bus.emit('run:started', { kind: 'survival', ruleset: 'swarm' });
   audio._refreshMineIntent();
   assert.equal(scene(), 'round');
+  bus.emit('run:transitioned', { phase: 'victory' });
+  top('crucibleResults');
+  assert.equal(scene(), 'encore', 'round thirty is won by a change of phase, and the song is finished');
+  bus.emit('audio:cue', { id: 'swarm.clearResolve' });
+  assert.equal(scene(), 'encore', 'a late sign-off does not cut it short');
+  top('mainMenu');
+  assert.equal(scene(), 'title');
 });
 
 test('a suspicious ship fades on repeat, but a hostile lock reaches the pilot without panning', () => {

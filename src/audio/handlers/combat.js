@@ -140,10 +140,12 @@ export function onFire(host, p) {
       return;
     }
     const playerGun = p.ownerId != null && p.ownerId === host.state.playerId;
+    // The band has stopped dead for a big release. The guns do not fill the hole.
+    const hole = host.rt.band?.stopping ? 0.4 : 1;
     const family = playerGun && (weaponIdentity(p.weaponId)?.picture.family || signature.recipeId);
     const voice = host.play(signature.recipeId, {
       position: cueOrigin,
-      gain: signature.gain,
+      gain: signature.gain * hole,
       rate: Number.isFinite(signature.rate) ? signature.rate * forgedRate : forgedRate,
       detune: signature.detune,
       entity: owner,

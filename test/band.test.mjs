@@ -193,6 +193,38 @@ test('a death in the stop takes the landing back', () => {
   band.destroy();
 });
 
+test('a pause in the stop takes the landing back, so nothing crashes over the menu', () => {
+  const { band, facts, notes, run } = rig();
+  run(2);
+  band.drop();
+  assert.equal(band.stopping, true);
+  const owed = notes.filter((n) => n.voice === 'chain_open');
+  facts.mode = 'silent';
+  run(0.2);
+  assert.ok(owed.length && owed.every((n) => n.src.stopped != null));
+  assert.equal(band.stopping, false);
+  band.destroy();
+});
+
+test('the last round won: everyone lands on the bar, plays the song out, and signs off once', () => {
+  const { band, ctx, facts, notes, run, level } = rig();
+  run(3);
+  band.win();
+  run(0.5);
+  facts.mode = 'over';
+  const from = ctx.currentTime;
+  band.finish();
+  const { barS, beatS } = band.timing;
+  run(barS * 2.5);
+  assert.ok(['clock', 'bass', 'drums', 'harmony', 'lead'].every((part) => level(part) === 1));
+  run(barS * (SLAM_BARS - 0.5));
+  assert.equal(level('drums'), 0);
+  assert.equal(notes.filter((n) => n.voice === 'crash' && n.t > from + barS * SLAM_BARS).length, 1, 'one last chord');
+  run(beatS * 6);
+  assert.deepEqual([level('drums'), level('harmony')], [0, 0.7], 'then the quiet of the results');
+  band.destroy();
+});
+
 test('the boss is announced alone, then everyone comes in', () => {
   const { band, ctx, facts, run, level } = rig();
   run(3);

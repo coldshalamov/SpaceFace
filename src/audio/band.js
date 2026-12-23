@@ -94,6 +94,10 @@ export function arrange(f, out = silent()) {
       out.lead = Number(!!f.chain || bar % 16 >= 8);
       out.weight = 0.8; out.wind = Math.max(0, f.wind || 0) * 0.8;
       return out;
+    case 'encore':
+      // Round thirty is won: the song is played out with everyone in.
+      out.clock = out.bass = out.drums = out.harmony = out.lead = out.weight = 1;
+      return out;
     case 'over':
       out.room = 0.6; out.harmony = 0.7; out.wall = 0.5;
       return out;
@@ -167,6 +171,7 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
   let dropFrom = -Infinity;
   let slamAt = -Infinity;
   let heldUntil = -Infinity;
+  let songEnds = -Infinity;
   let chainBar = -Infinity;
   let chainWas = false;
   // The stroke that ends a stop is already on the clock; a boss or a death takes it back.
@@ -355,7 +360,7 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     scaleMode = mode;
     origin = start;
     next = 0;
-    dropFrom = slamAt = heldUntil = chainBar = -Infinity;
+    dropFrom = slamAt = heldUntil = songEnds = chainBar = -Infinity;
     for (const part of Object.values(desk)) { part.played = -1; part.last.clear(); }
     furnish(score.hall);
     rehearse(id, mode, key);
@@ -400,16 +405,23 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
   }
 
   function follow(now) {
+    if (now < songEnds) {
+      if (facts.mode === 'over') facts.mode = 'encore';
+      else takeBack();
+    }
     if (chainWas && !facts.chain) chainBar = facts.bar;
     chainWas = !!facts.chain;
     facts.barsSinceChain = facts.bar - chainBar;
     facts.slam = now >= slamAt - 0.03 && now < slamAt + SLAM_BARS * timing.barS - 0.03;
     arrange(facts, target);
     if (facts.mode === 'silent') {
+      // A pause in the middle of a stop: the stroke that would have ended it is not played over the menu.
+      takeBack();
       for (const part of Object.values(desk)) if (part.open) shut(part, now, 0.02);
       return;
     }
     if (now < heldUntil) return;
+    if (songEnds - now < 0.25 && now < songEnds) { band.win(songEnds, songEnds - 0.012); return; }
     // Two bars of nothing but the bass, talking to itself.
     if (now < slamAt - 0.03) {
       target.bassHeft = 2;
@@ -438,7 +450,15 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
   function takeBack() {
     if (ctx.currentTime < slamAt) for (const src of owed) { try { src.stop(); } catch (_) { /* never started */ } }
     owed = [];
-    slamAt = -Infinity;
+    slamAt = songEnds = -Infinity;
+  }
+
+  /** Everyone in at once on `step`, on one stroke, for `SLAM_BARS`. */
+  function land(step) {
+    slamAt = timeOf(step);
+    for (const name of ['clock', 'room', 'drums', 'harmony', 'lead']) open(desk[name], name === 'room' ? 0.5 : 1, step);
+    owed = [];
+    band.sting('slam', slamAt, owed);
   }
 
   const glides = new Map();
@@ -549,6 +569,8 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     /** Every instrument asked for has been drawn. */
     get ready() { return !drawing && !wanted.length; },
     get resting() { return timer == null; },
+    /** True in the hole a big release leaves: whoever else is making a noise keeps it down. */
+    get stopping() { return ctx.currentTime < slamAt; },
     setPlace,
     tick,
     rehearse,
@@ -568,14 +590,19 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       const now = ctx.currentTime;
       if (!timing || now - dropFrom < DROP_REST_S || now < heldUntil) return false;
       dropFrom = now;
-      owed = [];
-      const slamStep = line('bar') + DROP_BARS * timing.stepsPerBar;
-      slamAt = timeOf(slamStep);
       for (const part of Object.values(desk)) if (part.name !== 'bass') shut(part, now, 0.004);
       if (desk.bass.filter) glide(desk.bass.filter.frequency, 3400, 0.05, now);
-      for (const name of ['clock', 'room', 'drums', 'harmony', 'lead']) open(desk[name], name === 'room' ? 0.5 : 1, slamStep);
-      band.sting('slam', slamAt, owed);
+      land(line('bar') + DROP_BARS * timing.stepsPerBar);
       return true;
+    },
+
+    /** The last round is won: the bass walks up to the bar, everyone lands on it, and they finish the song. */
+    finish() {
+      if (!timing) return;
+      takeBack();
+      heldUntil = -Infinity;
+      land(line('bar'));
+      songEnds = slamAt + SLAM_BARS * timing.barS;
     },
 
     /** The boss: the band stops, its figure sounds alone on the bar, and everyone comes in under it. */
@@ -619,12 +646,10 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     },
 
     /** The round is won: everyone stops, the band signs off together, and it is let ring. */
-    win() {
+    win(t0 = timing && timeOf(line('beat')), cut = ctx.currentTime) {
       if (!timing) return 0;
-      const now = ctx.currentTime;
-      const t0 = timeOf(line('beat'));
       takeBack();
-      for (const part of Object.values(desk)) if (part.open) shut(part, now, 0.02);
+      for (const part of Object.values(desk)) if (part.open) shut(part, cut, 0.02);
       heldUntil = t0 + 5 * timing.beatS;
       band.sting('won', t0);
       return band.sting(score.hall === 'lagrange' || score.hall === 'cryo' ? `won_${score.hall}` : 'won_foundry', t0);

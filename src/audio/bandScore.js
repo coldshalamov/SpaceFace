@@ -65,7 +65,8 @@ export function conductBand(host, band, facts) {
   if (facts.mode === 'silent' && band.place) return;
   seatBand(host, band, scene);
   const round = rt._pitRound;
-  facts.haul = round ? round.haul : 0;
+  // What is on the line, or in the air until it lands; a knock that takes some off thins the band.
+  facts.haul = round && !round.cleared ? rt.haulCount || 0 : 0;
   facts.chain = rt._swarmChain >= 2;
   facts.wind = round ? round.wind : 0;
   facts.turned = !!round?.turned;
@@ -101,7 +102,7 @@ export function landMusicState(host, desired, nowWall) {
   rt._pendingState = null;
 }
 
-const newRound = (forced = null) => ({ cleared: false, haul: 0, wind: 0, turned: false, forced });
+const newRound = (forced = null) => ({ cleared: false, wind: 0, turned: false, forced });
 
 // The two that are also key sounds keep their captions with every other caption switched off.
 const MOMENT_CAPTIONS = Object.freeze({
@@ -118,7 +119,8 @@ export function playBandMoment(host, name) {
   if (said.key ? keyCaptionOn(host.state?.settings, said.key) : host.state?.settings?.accessibility?.captions !== false) {
     host._emitPresentationCaption(said.text, { channel: 'cue', keyCaption: said.key, assertive: !!said.assertive });
   }
-  if (!rt?.band) return 0;
+  // The last round's own sign-off can come late, and the song is already being finished.
+  if (!rt?.band || (name === 'won' && rt._pitPhase === 'run_over')) return 0;
   if (name === 'boss') return rt.band.announce(rt._bossId);
   return name === 'won' ? rt.band.win() : rt.band.sting(name);
 }
@@ -151,8 +153,6 @@ export function bindBandScore(host, bus) {
     rt._pendingClear = null;
     rt._pitPhase = boss ? 'boss' : 'round';
     rt._pitRound = newRound(swarmCourseFor(wave, host.state?.run?.arenaId)?.music || null);
-    // What is still on the line came with the pilot.
-    rt._pitRound.haul = rt.haulCount || 0;
     if (Number.isFinite(wave)) rt.band?.setTake(wave);
   });
   on('swarm:roundTurn', (rt) => { if (rt._pitRound) rt._pitRound.turned = true; });
@@ -164,7 +164,7 @@ export function bindBandScore(host, bus) {
   });
   on('swarm:roundClear', (rt) => {
     if (!rt._pitRound || rt._pitRound.cleared) return;
-    Object.assign(rt._pitRound, { cleared: true, haul: 0, wind: 0 });
+    Object.assign(rt._pitRound, { cleared: true, wind: 0 });
     rt.band?.clearCount();
   });
   on('swarm:bossIntro', (rt, { bossId }) => {
@@ -182,18 +182,9 @@ export function bindBandScore(host, bus) {
     rt.band?.drop();
     rt.band?.announce(bossId, true);
   });
-  // The haul: every wreck that sticks brings someone in, and they stay until it is let go.
-  on('haul:grew', (rt, { count }) => {
-    if (rt._pitRound) rt._pitRound.haul = Math.max(rt._pitRound.haul, Number(count) || 0);
-  });
-  on('haul:caught', (rt, { count }) => {
-    if (rt._pitRound) rt._pitRound.haul = Math.max(rt._pitRound.haul, Number(count) || 0);
-  });
-  on('haul:dropped', (rt) => { if (rt._pitRound) rt._pitRound.haul = 0; });
   on('haul:burst', (rt, { count, struck }) => {
     const round = rt._pitRound;
     if (!round) return;
-    round.haul = 0;
     const pilot = host.state?.entities?.get?.(host.state.playerId);
     const share = pilot && pilot.hullMax > 0 ? pilot.hull / pilot.hullMax : 1;
     if (!rt._pitLost && !round.cleared && count >= DROP_AT_COUNT && struck > 0 && share >= DROP_HULL_FLOOR) rt.band?.drop();
@@ -205,13 +196,19 @@ export function bindBandScore(host, bus) {
     playBandMoment(host, 'level');
   });
   on('player:death', (rt) => rt.band?.kill());
-  on('run:ended', (rt, { outcome }) => {
-    if (!rt._pitPhase) return;
+  const end = (rt, outcome) => {
+    if (!rt._pitPhase || rt._pitPhase === 'run_over') return;
     rt._pitPhase = 'run_over';
     rt._pitRound = null;
     rt.band?.clearCount();
+    // Walk out and the band goes on behind the door. Win it all and they finish the song.
+    if (outcome === 'victory') rt.band?.finish();
+    if (outcome !== 'defeat') return;
+    // Dying drops one plate in an empty hall.
     rt.band?.kill(2.2);
-    // Walking out is quiet. Dying drops one plate in an empty hall.
-    if (outcome === 'defeat') rt.band?.sting('over', (rt.ctx?.currentTime ?? 0) + 0.7);
-  });
+    rt.band?.sting('over', (rt.ctx?.currentTime ?? 0) + 0.7);
+  };
+  on('run:ended', (rt, { outcome }) => end(rt, outcome));
+  // Round thirty is won by a change of phase; no run:ended follows it.
+  on('run:transitioned', (rt, { phase }) => { if (phase === 'victory') end(rt, phase); });
 }
