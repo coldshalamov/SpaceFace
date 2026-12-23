@@ -810,10 +810,10 @@ test('F below the break speed is a set-down: the crate falls at once', async t =
 });
 
 test('F into the steel: it drops at the foot of it and lies still within two seconds', async t => {
-  const h = await hallRun(t, ({ crate }) => ({ core: crate(130, -130, { x: 0, z: 120 }) }), { walls: true });
+  const h = await hallRun(t, ({ crate }) => ({ core: crate(240, -25, { x: 0, z: 120 }) }), { walls: true });
   const steel = [...h.state.entities.values()].find(e => e.data?.roomToyId === 'foundry_start_ingots_4');
   assert.ok(steel, 'the ingots by the start stand in the way');
-  h.swing(-20);
+  h.swing(-10);
   h.letGo();
   for (let i = 0; i < 120 && !h.met(h.core, steel).length; i++) h.step();
   const [hit] = h.met(h.core, steel);

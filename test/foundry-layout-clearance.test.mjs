@@ -161,7 +161,7 @@ test('the first screen puts loose ammunition beside five pallets around the gate
   const hall = planFoundryHall({ at: { x: 720, z: -980 } });
   const pallets = hall.solids.filter(piece => piece.bay === 'start' && piece.obstacle === 'ingots');
   assert.deepEqual(pallets.map(piece => piece.local), [
-    { x: 250, z: 200 }, { x: 300, z: 290 }, { x: 240, z: 360 }, { x: 130, z: 370 }, { x: -110, z: 150 },
+    { x: 250, z: 200 }, { x: 300, z: 290 }, { x: 290, z: 450 }, { x: 240, z: 360 }, { x: -110, z: 150 },
   ]);
   // R13-2: round one's six rocks stand between the pilot and the gatehouse door (five west of the
   // start, flanking the door lane) with one left on the far side among the pallets.

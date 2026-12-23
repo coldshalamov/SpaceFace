@@ -358,8 +358,10 @@ const START_COURT_OBSTACLES = [
   [FOUNDRY_START_PRESS_ID, 'press', 0, 430, 0],
   ['foundry_start_ingots_1', 'ingots', 250, 200],
   ['foundry_start_ingots_2', 'ingots', 300, 290],
-  ['foundry_start_ingots_3', 'ingots', 240, 360],
-  ['foundry_start_ingots_4', 'ingots', 130, 370],
+  // Nothing stands under the crane's rail (FOUNDRY_CRANE: x 150, z 280 to 500, a load 40 to each side):
+  // a roped billet comes down wherever the pilot takes it.
+  ['foundry_start_ingots_3', 'ingots', 290, 450],
+  ['foundry_start_ingots_4', 'ingots', 240, 360],
   ['foundry_start_ingots_5', 'ingots', -110, 150],
 ];
 // R13-2: round one says "Rope it and throw it", so the ammo stands between the pilot and the
