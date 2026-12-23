@@ -1,6 +1,7 @@
 // fh2-feel-swarm-curve-19 — one level per round: the par-keyed XP table in runState.js.
 // Par is the live gun-only income (killXpFor(1) = 3 per budgeted body + the 64 + 14×round
-// clear purse); the table must land a run at level 3 after round 1, a level at nearly every
+// clear purse). Level 2 lands at round 1's fifth gun kill, so the first level arrives during the
+// first fight; the table must then land a run at level 3 after round 1, a level at nearly every
 // break through round 10 (level 13 = god mode at 12 ranks), 17 by round 15, 20 by round 20
 // and 25 by round 30 — with no level skipped and one hand per banked pick.
 import assert from 'node:assert/strict';
@@ -14,8 +15,11 @@ import {
   swarmParXpForRound,
   swarmParXpThroughRound,
 } from '../src/data/swarmCourseCast.js';
-import { swarmCourseQuota, swarmRewards } from '../src/data/swarmMode.js';
-import { SWARM_ROOM_KILL_PAY, killXpFor } from '../src/systems/survivalRewards.js';
+import { SWARM_CLEANUP_TICKS, swarmCourseQuota, swarmRewards } from '../src/data/swarmMode.js';
+import { makeBudgetApi } from '../src/systems/spawnBudget.js';
+import { SWARM_ROOM_KILL_PAY, killXpFor, survivalRewards } from '../src/systems/survivalRewards.js';
+import { survivalRun } from '../src/systems/survivalRun.js';
+import { survivalWave } from '../src/systems/survivalWave.js';
 import { withPilotLiveNodesForTest } from '../src/data/pilotLive.js';
 import { PILOT_EVOLUTIONS, PILOT_NODES } from '../src/data/pilotTree.js';
 import { choosePilotCard, runSession } from '../src/systems/runSession.js';
@@ -37,6 +41,11 @@ test('par XP reconstructs from the live award sites and lands the stated levels'
   assert.equal(swarmRewards(1).xp, 64 + 14, 'the clear purse is 64 + 14 × round');
   assert.ok(Math.round(killXpFor(1) * SWARM_ROOM_KILL_PAY) > killXpFor(1),
     'a room kill pays 2.5× live, so using the room levels faster than par');
+
+  // PLAY-FIRST-PICK: the fifth gun kill of round 1 is a level; its clear is the next one.
+  assert.equal(runLevelForXp(4 * killXpFor(1)), 1, 'four gun kills are not yet a level');
+  assert.equal(runLevelForXp(5 * killXpFor(1)), 2, 'the fifth gun kill of round 1 is level 2');
+  assert.equal(runLevelForXp(swarmParXpThroughRound(1)), 3, 'round 1 cleared at par is level 3');
 
   // The stated checkpoints at par (brief fh2-feel-swarm-curve-19).
   const checkpoints = [[1, 3], [2, 4], [3, 6], [4, 7], [5, 8], [6, 9], [7, 10], [8, 11], [9, 12],
@@ -94,6 +103,90 @@ function transition(harness, expectedPhase, nextPhase) {
 function offeredCount(harness) {
   return harness.emitted.filter((entry) => entry.event === 'run:pilotOffered').length;
 }
+
+// The real round 1: the wave owner spawns its cohort, combat's death receipt pays each body, and
+// the clear purse lands on its own. No XP, level or wave number is set by hand.
+test('live round 1: level 2 at the fifth gun kill, level 3 with the clear, the card after it', (t) => {
+  const seed = 4242;
+  const state = createGameState(seed);
+  const bus = createBus();
+  const spawnBudget = makeBudgetApi(state);
+  const cohort = [];
+  const ctx = {
+    state,
+    bus,
+    helpers: {
+      spawnBudget,
+      spawnEntity(spec) {
+        const entity = { ...spec, id: state.nextEntityId++, alive: true };
+        state.entities.set(entity.id, entity);
+        state.entityList.push(entity);
+        if (entity.data?.runCohort === 'survival') cohort.push(entity);
+        bus.emit('entity:spawned', { id: entity.id, entity });
+        return entity;
+      },
+    },
+  };
+  const player = ctx.helpers.spawnEntity({ type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  const systems = [runSession, survivalWave, survivalRewards, survivalRun];
+  for (const system of systems) system.init(ctx);
+  t.after(() => { for (const system of systems) system.destroy(); });
+  bus.on('entity:destroyed', ({ id, entity }) => spawnBudget.releaseEntity(id, entity));
+
+  let kills = 0;
+  const levelUps = [];
+  let hands = 0;
+  bus.on('run:levelUp', ({ previousLevel, level, banked }) => {
+    levelUps.push({ kills, previousLevel, level, banked });
+  });
+  bus.on('run:pilotOffered', () => { hands += 1; });
+
+  const tick = () => {
+    state.tick += 1;
+    state.simTime += 1 / 60;
+    survivalWave.update(1 / 60);
+    survivalRun.update(1 / 60);
+  };
+
+  state.mode = 'loading';
+  bus.emit('run:beginRequested', {
+    kind: 'survival', ruleset: 'swarm', seed, arenaId: 'helios_core', zeroScrapOpening: true,
+  });
+  bus.emit('run:loadoutReady', {});
+  bus.emit('run:openingPrepareRequested', { retryEquipmentReady: true });
+  state.mode = 'flight';
+  assert.equal(state.run.phase, 'active');
+  assert.equal(state.run.wave, 1);
+
+  for (let i = 0; i < 4000 && state.run.phase === 'active'; i++) {
+    const victim = cohort[kills];
+    if (victim) {
+      kills += 1;
+      victim.alive = false;
+      bus.emit('entity:killed', {
+        id: victim.id, killerId: player.id, type: victim.type, pos: victim.pos,
+      });
+      state.entities.delete(victim.id);
+      bus.emit('entity:destroyed', { id: victim.id, entity: victim });
+    }
+    tick();
+  }
+
+  assert.equal(state.run.phase, 'cleanup', 'round 1 cleared');
+  assert.equal(kills, swarmCourseQuota(1));
+  assert.deepEqual(levelUps, [
+    { kills: 5, previousLevel: 1, level: 2, banked: 1 },
+    { kills: swarmCourseQuota(1), previousLevel: 2, level: 3, banked: 2 },
+  ], 'one level at the fifth kill, the next with the clear');
+  assert.equal(hands, 0, 'nothing is dealt during the fight');
+  assert.equal(state.run.pilot.offer, null);
+
+  for (let i = 0; i < SWARM_CLEANUP_TICKS; i++) tick();
+  assert.equal(state.run.phase, 'draft');
+  assert.equal(hands, 1, 'the first card is waiting when the round ends');
+  assert.equal(state.run.pilot.offer.cards.length, 3);
+});
 
 test('level-ups driven through runSession bank one pick per level, none skipped', () => {
   const harness = boot(31);

@@ -709,7 +709,7 @@ test('level-ups bank one pick each, and only runs that can level carry a pilot',
   assert.equal(validateRunState(harness.state.run).ok, true);
 
   // fh2-feel-swarm-curve-19: the linear base/step pins (level 2 at 24 XP, level 4 at 138) are
-  // replaced by the par-keyed table — level 2 at 54 XP, level 3 at 108 (round 1's par total).
+  // replaced by the par-keyed table — level 2 at 15 XP (the fifth kill), level 3 at 108 (round 1's par).
   harness.bus.emit('run:awardRequested', { xp: runXpForLevel(2), reason: 'kill' });
   assert.equal(harness.state.run.level, 2);
   assert.equal(harness.state.run.pilot.banked, 1);
@@ -878,8 +878,9 @@ function liveXpAt(events, time) {
 
 test('XP curve holds the fh2-feel-swarm-curve-19 checkpoints against the LIVE award sites', (t) => {
   // fh2-feel-swarm-curve-19 replaces the linear pins (base 24, step 22 — level 2 at 24 XP,
-  // level 14 at the end of round 10) with the par-keyed table: level 2 at 54, level 3 at 108.
-  assert.equal(runXpForLevel(2), 54, 'new table: level 2 costs 54 XP (was 24 under base/step)');
+  // level 14 at the end of round 10) with the par-keyed table. PLAY-FIRST-PICK moved level 2 from
+  // 54 XP to 15, five gun kills, so the first level lands during the first fight.
+  assert.equal(runXpForLevel(2), 15, 'level 2 is five gun kills of round 1, not the clear purse');
   assert.equal(runXpForLevel(3), 108, 'new table: level 3 costs round 1 par income exactly');
 
   // The live income itself, pinned so a later award-site change cannot silently break the curve.
@@ -900,7 +901,7 @@ test('XP curve holds the fh2-feel-swarm-curve-19 checkpoints against the LIVE aw
   const crossing = events.find(([, xp]) => xp >= runXpForLevel(2))[0];
 
   // The arithmetic, printed for the receipt.
-  t.diagnostic(`level 2 crossing: ${crossing.toFixed(2)} s into round 1 (the clear purse moment)`);
+  t.diagnostic(`level 2 crossing: ${crossing.toFixed(2)} s into round 1 (the fifth body)`);
   for (const round of [1, 2, 3, 10, 15, 20, 30]) {
     t.diagnostic(`round ${round}: cumulative ${atRoundEnd(round).toFixed(0)} xp -> level ${levelAt(round)}`
       + ' (targets: 3 by 1, 4 by 2, 6 by 3, 13 by 10, 17 by 15, 20 by 20, 25 by 30)');
@@ -911,9 +912,9 @@ test('XP curve holds the fh2-feel-swarm-curve-19 checkpoints against the LIVE aw
   // The fh2-feel-swarm-curve-19 checkpoints at par, against the live payouts. These replace the
   // old pins ("level 6 at the end of round 3" survives by coincidence of the new table;
   // "level 14 at the end of round 10" does not — god mode, 12 ranks = level − 1, lands at 13).
-  assert.equal(Number(crossing.toFixed(2)), 40,
-    'new table pin: level 2 (54 XP) is crossed by round 1\'s clear purse, so round 1 ends with '
-    + 'two banked picks — replacing the old 25.33 s eighth-body crossing');
+  assert.equal(Number(crossing.toFixed(2)), 15.33,
+    'level 2 (15 XP) is crossed by round 1\'s fifth body, so the first level is earned mid-fight; '
+    + 'the clear still pays level 3, so round 1 ends with two banked picks');
   const checkpoints = [[1, 3], [2, 4], [3, 6], [4, 7], [5, 8], [6, 9], [7, 10], [8, 11], [9, 12],
     [10, 13], [15, 17], [20, 20], [30, 25]];
   for (const [round, level] of checkpoints) {

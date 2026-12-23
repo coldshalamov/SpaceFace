@@ -92,14 +92,16 @@ export const RUN_PHASE_TRANSITIONS = Object.freeze({
 // a flat middle). Par is the live gun-only income: a Swarm kill pays 3 XP (`killXpFor(1)` in
 // survivalRewards) and a round clear pays 64 + 14 × the round (swarmRewards), over the approved
 // round budgets in swarmCourseCast.js (`swarmParXpThroughRound` there reconstructs the same
-// cumulative figures and test/swarm-xp-ramp.test.mjs pins the two together). At par a run ends
-// round 1 at level 3 (two picks banked for the first break), gains a level at nearly every break
-// through round 10 (level 13 — GOD_RANK_TOTAL 12 = level − 1 ranks), then tapers: level 17 at
-// round 15, 20 at round 20, 25 at round 30. Room kills pay 2.5× the gun rate live, so using the
-// room levels a run faster than par. Pure: no state, no RNG.
+// cumulative figures and test/swarm-xp-ramp.test.mjs pins the two together). Level 2 is the one
+// entry keyed to a kill rather than a clear: it lands at round 1's fifth gun kill (5 × 3 XP), so
+// the first level arrives during the first fight. At par a run still ends round 1 at level 3 (two
+// picks banked), gains a level at nearly every break through round 10 (level 13 — GOD_RANK_TOTAL
+// 12 = level − 1 ranks), then tapers: level 17 at round 15, 20 at round 20, 25 at round 30. Room
+// kills pay 2.5× the gun rate live, so using the room levels a run faster than par (and reaches
+// level 2 sooner than the fifth kill). Pure: no state, no RNG.
 export const RUN_XP_TABLE = Object.freeze([
   0, // level 1
-  54, 108, // levels 2–3: both land with round 1's clear (cumulative par 108)
+  15, 108, // level 2 at round 1's fifth kill, level 3 with its clear (cumulative par 108)
   248, // level 4 at round 2
   331, 414, // levels 5–6 at round 3
   606, 794, 1020, 1266, 1532, 1818, 2088, // levels 7–13 at rounds 4–10 (god mode, rank 12, at 13)
