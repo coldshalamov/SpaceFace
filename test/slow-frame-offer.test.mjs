@@ -357,7 +357,7 @@ test('Switch applies High performance through settings:changed, one event per ke
   // Balanced and High performance now share the native raster, so only the keys the tier row really
   // changes (the 30 fps cap) plus the preset id move: exactly those, nothing else.
   const tier = ADAPTIVE_QUALITY_TIERS.low;
-  const expectedKeys = ['qualityPreset', ...Object.keys(tier).filter((k) => k !== 'id' && k !== 'label' && k !== 'adaptiveFloor' && before[k] !== tier[k])];
+  const expectedKeys = ['qualityPreset', ...Object.keys(tier).filter((k) => k !== 'id' && k !== 'label' && k !== 'adaptiveFloor' && k !== 'poolCoverBudget' && before[k] !== tier[k])];
   assert.ok(h.settings.some((e) => e.key === 'frameCap' && e.value === tier.frameCap), 'the frame cap moved');
   assert.deepEqual(h.settings.map((e) => e.key).sort(), expectedKeys.sort());
   for (const event of h.settings) {

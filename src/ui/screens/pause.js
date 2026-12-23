@@ -1021,18 +1021,18 @@ export const pauseScreen = {
     }, { icon: 'shipworks', hint: 'F2', keys: 'F2' });
     if (!inRun) mk('Save and load', () => nav(ctx, 'pushScreen', 'saveLoad'), { icon: 'install' });
     mk(coreText('settings'), () => nav(ctx, 'pushScreen', 'settings'), { icon: 'settings' });
-    mk('More', () => showPage('more'), { icon: 'info' });
-    page = 'more';
-    mk('Back', () => showPage('home'), { icon: 'back' });
-    if (!inRun) mk(coreText('missionLog', { key: BINDINGS.missionLog.label }), () => nav(ctx, 'pushScreen', 'missionLog'), { icon: 'missions', keycap: true });
-    // The Pilot Tree (T): in Adventure where points are spent; in a Swarm run, this run so far (read-only).
-    mk('Pilot Tree', () => nav(ctx, 'pushScreen', 'pilotTree'), { icon: 'spark', hint: BINDINGS.techTree.label, keys: BINDINGS.techTree.key || BINDINGS.techTree.label });
     // A Swarm fight that ran slowly says so here, once, instead of over the fight (slowFrameOffer.js).
     this._slowOfferAtMount = ctx?.state?.render?.slowOffer || null;
     if (this._slowOfferAtMount) mk('Make it run faster', () => {
       runToastAction({ id: this._slowOfferAtMount });
       this.mount(pauseRootEl, ctx);
     }, { icon: 'spark' });
+    mk('More', () => showPage('more'), { icon: 'info' });
+    page = 'more';
+    mk('Back', () => showPage('home'), { icon: 'back' });
+    if (!inRun) mk(coreText('missionLog', { key: BINDINGS.missionLog.label }), () => nav(ctx, 'pushScreen', 'missionLog'), { icon: 'missions', keycap: true });
+    // The Pilot Tree (T): in Adventure where points are spent; in a Swarm run, this run so far (read-only).
+    mk('Pilot Tree', () => nav(ctx, 'pushScreen', 'pilotTree'), { icon: 'spark', hint: BINDINGS.techTree.label, keys: BINDINGS.techTree.key || BINDINGS.techTree.label });
     // On a phone the keyboard reference means nothing: Help opens the touch guide the deck carries instead.
     mk(coreText('helpControls'), () => { if (isPhoneLayout() && ctx.bus && ctx.bus.emit) ctx.bus.emit('touch:guide', {}); else nav(ctx, 'pushScreen', 'help'); }, { icon: 'help' });
     // Hold-Alt has no equivalent on a pad or touchscreen. Offer the same

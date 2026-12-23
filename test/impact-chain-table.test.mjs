@@ -17,7 +17,7 @@ function makeElement() {
     children: [], parentNode: null, className: '', hidden: false, dataset: {}, style: {},
     appendChild(child) { this.children.push(child); child.parentNode = this; return child; },
     removeChild(child) { this.children.splice(this.children.indexOf(child), 1); child.parentNode = null; },
-    setAttribute() {},
+    setAttribute() {}, remove() {},
   };
 }
 

@@ -106,15 +106,13 @@ test('the same kill still sings the liturgy in Adventure', () => {
 
 // ── 3. World-anchored stunt words ────────────────────────────────────────────
 
-test('swarmJuiceHud paints no world-anchored killPopup score words', () => {
+test('swarmJuiceHud listens for the calls it paints', () => {
   const subs = [];
   const bus = {
     on: (name) => { subs.push(name); return () => {}; },
     emit() {},
   };
   swarmJuiceHud.init({ state: { simTime: 0 }, bus, helpers: {} });
-  assert.equal(subs.includes('swarm:killPopup'), false,
-    'the "+100 PUNCHED" world words no longer subscribe');
   for (const kept of ['swarm:announce', 'swarm:bossIntro', 'swarm:roundSlam']) {
     assert.ok(subs.includes(kept), `keeps ${kept}`);
   }

@@ -675,6 +675,7 @@ function seedCrucibleShot(screenId, shot) {
   if (screenId === 'pause' && shot.heldRanks) {
     seedCrucibleRun(state, { ruleset: 'swarm', phase: 'active', wave: 4, credits: 640, score: 1180 });
     seedHeldRanksPilot();
+    if (shot.slowOffer) state.render.slowOffer = 'bench';
     return;
   }
   if (screenId === 'pilotCards') {
