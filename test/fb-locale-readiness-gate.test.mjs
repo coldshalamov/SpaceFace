@@ -19,6 +19,7 @@ import {
 import {
   LANGUAGE_OPTIONS,
   languageOptionsFor,
+  localeIfOffered,
 } from '../src/localization/gameLocalization.js';
 
 test('FB-107: LOCALE_REVIEWED_GATE is set to 0.95', () => {
@@ -63,6 +64,47 @@ test('FB-107: unreviewed machine locales carry the (machine preview) suffix in L
       `Label for ${loc} (${option.label}) must end with "(machine preview)"`
     );
   }
+});
+
+test('STRUCT-LANGUAGES-HONEST: a player build offers English alone today; the developer list keeps all five', () => {
+  const player = languageOptionsFor(false);
+  assert.deepEqual(player.map((row) => row.id), ['en-US'],
+    'every non-English locale is a machine preview today, so the player list is English alone');
+  const dev = languageOptionsFor(true);
+  assert.deepEqual(dev.map((row) => row.id),
+    ['en-US', 'es-ES', 'fr-FR', 'de-DE', 'pt-BR', 'qps-ploc'],
+    'the developer list still shows all five shipped languages plus the layout check');
+});
+
+test('STRUCT-LANGUAGES-HONEST: a fixture readiness table with German reviewed offers English and Deutsch', () => {
+  const fixture = {
+    locales: {
+      'en-US': { preview: false, coverage: 1 },
+      'es-ES': { preview: true, coverage: 0.01 },
+      'fr-FR': { preview: true, coverage: 0.01 },
+      'de-DE': { preview: false, coverage: 0.96 },
+      'pt-BR': { preview: true, coverage: 0.01 },
+    },
+  };
+  const player = languageOptionsFor(false, fixture);
+  assert.deepEqual(player.map((row) => row.id), ['en-US', 'de-DE'],
+    'German passes the gate in the fixture, so it joins the player list by itself');
+  assert.equal(player.find((row) => row.id === 'de-DE').label, 'Deutsch',
+    'a reviewed language carries no machine-preview suffix');
+  // Coverage alone (no preview flag) reads through the same gate.
+  const coverageOnly = { locales: { ...fixture.locales, 'de-DE': { coverage: 0.96 } } };
+  assert.deepEqual(languageOptionsFor(false, coverageOnly).map((row) => row.id), ['en-US', 'de-DE']);
+});
+
+test('STRUCT-LANGUAGES-HONEST: a profile that chose a hidden language opens in English and keeps its choice', () => {
+  const profile = { locale: 'de-DE' };
+  assert.equal(localeIfOffered(profile.locale, languageOptionsFor(false)), 'en-US',
+    'de-DE is not offered to a player today, so the profile opens in English');
+  assert.equal(profile.locale, 'de-DE', 'the saved choice is untouched and returns when German passes the gate');
+  assert.equal(localeIfOffered(profile.locale, languageOptionsFor(true)), 'de-DE',
+    'the developer list still offers de-DE');
+  assert.equal(localeIfOffered('en-US', languageOptionsFor(false)), 'en-US');
+  assert.equal(localeIfOffered('', languageOptionsFor(false)), 'en-US');
 });
 
 test('FB-107: passing the gate drops the preview suffix automatically', () => {

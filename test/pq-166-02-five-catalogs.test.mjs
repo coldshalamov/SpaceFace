@@ -15,6 +15,7 @@ import {
   CATALOGS,
   LANGUAGE_OPTIONS,
   gameLocalization,
+  languageOptionsFor,
   localizeText,
   setGameLocale,
 } from '../src/localization/gameLocalization.js';
@@ -45,7 +46,7 @@ const CATALOG_BY_LOCALE = {
   'pt-BR': ptMessages,
 };
 
-test('five catalogs ship and the picker lists them with English first', () => {
+test('five catalogs ship; the developer picker lists them with English first, a player build offers English alone today', () => {
   assert.equal(SEED, 16602);
   assert.deepEqual(SHIPPED_LOCALES, ['en-US', 'es-ES', 'fr-FR', 'de-DE', 'pt-BR']);
   assert.equal(fiveCatalogsShip(), true);
@@ -56,6 +57,10 @@ test('five catalogs ship and the picker lists them with English first', () => {
     assert.ok(Object.keys(CATALOG_BY_LOCALE[locale]).length > 5000, `${locale} catalog is thin`);
   }
   assert.ok(LANGUAGE_OPTIONS.some((row) => row.id === 'qps-ploc'), 'pseudo-locale stays on the picker');
+  // STRUCT-LANGUAGES-HONEST: catalogs ship in five languages, but a player is
+  // offered only reviewed ones — the other four are machine previews today.
+  assert.deepEqual(languageOptionsFor(false).map((row) => row.id), ['en-US'],
+    'a player build offers English alone while the other catalogs are machine previews');
 });
 
 test('store page copy exists in all five languages', () => {

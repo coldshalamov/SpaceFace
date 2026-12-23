@@ -41,7 +41,7 @@ import { setGamepadCaptureHandler } from '../bindings.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
 import { installCarriedConfirmFence } from '../../core/inputCapture.js';
 import { ironmanChoiceChange } from '../../save/ironmanChoice.js';
-import { LANGUAGE_OPTIONS, currentGameLocale, ensureLocaleReady, localizeText, setGameLocale } from '../../localization/sourceText.js';
+import { LANGUAGE_OPTIONS, currentGameLocale, ensureLocaleReady, localeIfOffered, localizeText, setGameLocale } from '../../localization/sourceText.js';
 import {
   ACCESSIBILITY_STATEMENT_ID,
   evaluateChecklist,
@@ -229,10 +229,13 @@ let currentCtx = null;
 export const STEAM_DECK_HEADER = 'Steam Deck';
 export const STEAM_DECK_NOTE = '1280×800 • Trackpad aim. Click to fire. Scroll or pinch to zoom. Fly with a keyboard or gamepad.';
 
-// The locale the picker shows: the player's choice when set, otherwise the live runtime locale.
+// The locale the picker shows: the player's choice when this build offers it,
+// otherwise the live runtime locale, otherwise English. A saved choice for a
+// language that is not offered yet is left untouched in the profile — opening
+// settings never rewrites it; it simply does not show as the current language.
 function chosenLocale(settings) {
   const chosen = settings && settings.locale;
-  return chosen || currentGameLocale() || 'en-US';
+  return localeIfOffered(chosen || currentGameLocale() || 'en-US');
 }
 
 let refs = null;
@@ -1455,8 +1458,9 @@ export const settingsScreen = {
       refs.calmPreset = build.word(this._calmPresetOn(s) ? 'Calm preset · on' : 'Calm preset', () => { this._applyCalmPreset(ctx); },
         'High contrast, reduced flashing and motion, 115% text, large captions on a solid backing.');
       // Language: the default route is English; choosing here switches the live locale and re-renders
-      // every mounted screen through the shared document bridge (no reload).
-      rowSelect('Language', () => chosenLocale(s), LANGUAGE_OPTIONS.map((option) => [option.id, option.label]),
+      // every mounted screen through the shared document bridge (no reload). With one language on
+      // offer there is nothing to choose, so the row is not drawn at all.
+      if (LANGUAGE_OPTIONS.length > 1) rowSelect('Language', () => chosenLocale(s), LANGUAGE_OPTIONS.map((option) => [option.id, option.label]),
         async (value) => {
           const request = this._localeRequest = (this._localeRequest || 0) + 1;
           const owner = refs;
