@@ -344,11 +344,12 @@ export function haulObstacle(state, body, strength) {
 }
 
 /**
- * True when this contact is a haul against its own ships, or two of them parting: no harm either way.
+ * True when this contact is a haul against its own ships, or two of them parting, or a load on a claim's
+ * hook (yardWinch.js) being reeled in through whatever lies there: no harm either way.
  * A dead ship has one point of hull and still carries the pilot's cause, so any of these would break it.
  */
 export function haulNoHurt(state, a, b) {
-  if ((a._haul && readHaulStamp(b)) || (b._haul && readHaulStamp(a))) return true;
+  if ((a._haul && readHaulStamp(b)) || (b._haul && readHaulStamp(a)) || a.data?.yardReel || b.data?.yardReel) return true;
   const leftA = leftWithin(state, a, HAUL.partTicks), leftB = leftWithin(state, b, HAUL.partTicks);
   if (leftA && leftB) return true;
   // What knocked it off is still in the way, and so is the haul it came off. A hall's wall is many
@@ -453,6 +454,12 @@ export function noteHaulLeavings(state, facts, piece) {
   if (core && generationOf(core) === facts.coreGen) noteHaulScrap(state, core, piece);
 }
 
+/** A ship the haul breaks and keeps: an enemy, also a raider the station's law or his own nerve has turned round. */
+export function isHaulPrey(state, body, pilot) {
+  const ai = body.data?.ai;
+  return isHostileForAI(state, body, pilot) || (ai?.pirateDisengaged === true && ai.fsm !== 'surrender');
+}
+
 /**
  * What a dead ship leaves behind, for `wreck:settled`. `p` is the entity:killed payload, and this is
  * read inside that kill: the wreck may come later, when the ship itself is gone. Null without a victim.
@@ -466,7 +473,7 @@ export function settleFacts(state, p) {
     victimId: victim.id,
     mass: ownMassOf(state, victim),
     // May this wreck stick to a haul?
-    sticks: victim.type === 'ship' && victim.data?.boss == null && isHostileForAI(state, victim, pilot),
+    sticks: victim.type === 'ship' && victim.data?.boss == null && isHaulPrey(state, victim, pilot),
     coreId: note ? note.coreId : null,
     coreGen: note ? note.coreGen : null,
     x: note ? note.x : null,

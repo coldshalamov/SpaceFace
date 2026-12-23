@@ -54,7 +54,7 @@ import {
   isPloughing, trackPloughReleases, ploughKill, spendPloughCarry, PLOUGH_MIN_SPEED,
 } from '../combat/ploughFlight.js';
 import {
-  askHaulVelocity, haulNoHurt, haulStrengthNow, haulVelocityBefore, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
+  askHaulVelocity, haulNoHurt, haulStrengthNow, haulVelocityBefore, isHaulPrey, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
   ownBodyOf,
 } from '../combat/haulState.js';
 import { HAUL, haulBreaks } from '../data/haul.js';
@@ -1582,7 +1582,7 @@ export const collisionConsequences = {
     if (bossTarget || !(closing >= HAUL.breakSpeed) || target.alive === false
       || target.id === state.playerId || (target.type !== 'ship' && target.type !== 'drone')) return null;
     const haul = readHaul(state, other);
-    if (!haul || !isHostileForAI(state, target, player)) return null;
+    if (!haul || !isHaulPrey(state, target, player)) return null;
     const before = haulVelocityBefore(state, other, tick) || other.vel;
     if (!haulBreaks({
       closing, coreSpeed: Math.hypot(finite(before.x), finite(before.z)), targetMass: target.mass,

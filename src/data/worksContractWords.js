@@ -6,7 +6,7 @@
 export function worksObjectiveTarget(goal) {
   if (!goal) return 1;
   if (goal.kind === 'installSet') return goal.defs.length;
-  if (goal.kind === 'install' || goal.kind === 'link' || goal.kind === 'defense' || goal.kind === 'power') return 1;
+  if (goal.kind === 'install' || goal.kind === 'stake' || goal.kind === 'link' || goal.kind === 'defense' || goal.kind === 'power') return 1;
   return Math.max(1, Math.round(Number(goal.qty) || 1));
 }
 
@@ -71,6 +71,7 @@ export function worksObjectiveLine(mission) {
       line = `Install ${withArticle(machineName(works, goal.defId))} touching ${parts.join(' and ') || 'intact rock'}`;
       break;
     }
+    case 'stake': line = works.crate ? 'Tow the crate to your rock' : works.siteId ? 'Your rock sends its first load' : 'Stake the marked rock'; break;
     case 'deliver': line = `Courier ${have}/${want} units from your own works`; break;
     case 'link': line = 'Join two of your claims with a cargo line (Field Build)'; break;
     case 'defense': line = 'Raise a turret pylon over one of your claims (Field Build)'; break;
@@ -97,6 +98,7 @@ export function worksNextStep(mission) {
     case 'blast': return 'Next: land the rover. Arm a bore charge with R and get clear.';
     case 'installSet':
     case 'install': return 'Next: set the rover down in a rock, dig a bay, press B to build, and pick the machine.';
+    case 'stake': return works.crate ? 'Next: rope the crate to your rock and let go gently.' : works.siteId ? 'Next: the first load flies itself to Helios.' : `Next: fly to the marked rock. ${works.goal.feeCr} cr buys it.`;
     case 'deliver': return 'Next: on one of your claims, power a Cargo Port and set a good to Ship.';
     case 'link':
     case 'defense': return 'Next: fly to your claims and open Field Build (Shift+B).';

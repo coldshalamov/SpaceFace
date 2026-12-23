@@ -127,6 +127,9 @@ const CORE_SECTORS = [
             pos: HITCH_TOOTH_LOCAL, radius: 17, oreHP: 700, yieldU: 27 },
           { id: 'helios_boulder_rim', type: 'ast_metallic', material: 'rock',
             pos: { x: 380, z: -160 }, radius: 15, oreHP: 600, yieldU: 25 },
+          // Nobody's Rock (works_helios_first_claim), off the tow lane. Always last: rock recipes go by position.
+          { id: 'helios_claim_rock', type: 'ast_common_rock', material: 'rock',
+            pos: { x: 700, z: 40 }, radius: 24, oreHP: 900, yieldU: 30 },
         ],
       },
       {

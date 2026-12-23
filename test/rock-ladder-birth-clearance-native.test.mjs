@@ -54,7 +54,7 @@ test('seed 4242 ladder keeps every authored rung and clears dormant peers before
   const before = fixture(true), after = fixture(false);
   assert.deepEqual(rungSnapshot(before.ladder), rungSnapshot(after.ladder), 'machine adapter order must not alter bedrock');
   assert.deepEqual([0, 1, 2, 3, 4].map(tier => after.ladder.filter(row => rockTierForRadius(row.radius) === tier).length),
-    [6, 0, 3, 6, 6], '42 scatter bodies and the three existing authored boulders still count toward their bands');
+    [6, 0, 3, 5, 6], '42 scatter bodies and the four authored boulders still count toward their bands');
   for (const rung of after.ladder) {
     assert.equal(rung.radius, ROCK_LADDER_RADII[rockTierForRadius(rung.radius)]);
     assert.deepEqual(rung.vel, { x: 0, z: 0 }); assert.equal(rung.angVel, 0);

@@ -31,12 +31,12 @@ export function spawnKit(host, site) {
   const wish = { x: rock.pos.x + x * CRATE_OUT_WU, z: rock.pos.z + z * CRATE_OUT_WU };
   const seat = findClearSpawnPoint(state, { ...wish, radius: CRATE_RADIUS }) || wish;
   host.ctx.helpers.spawnEntity?.({
-    type: 'pod', name: 'Winch crate', pos: { x: seat.x, z: seat.z }, vel: { x: 0, z: 0 },
+    type: 'payload', name: 'Winch crate', pos: { x: seat.x, z: seat.z }, vel: { x: 0, z: 0 },
     radius: CRATE_RADIUS, mass: CRATE_MASS, collides: true, homeSectorId: site.sectorId,
     physicsBody: { schemaVersion: 1, radius: CRATE_RADIUS, mass: CRATE_MASS, inertiaY: CRATE_MASS * CRATE_RADIUS ** 2 / 2,
       dynamic: true, ccd: true, material: 'payload', revision: 0 },
     data: { machineKit: site.pendingKit, siteId: site.id, sectorId: site.sectorId, homeSectorId: site.sectorId,
-      name: 'Winch crate', tetherable: true, nonHostile: true, scanLabel: 'Winch · yours' },
+      payloadType: 'machine_kit', name: 'Winch crate', tetherable: true, nonHostile: true, scanLabel: 'Winch · yours' },
   });
 }
 

@@ -5,6 +5,7 @@
 // Durable state lives only at state.careers.origins.{hauler,hunter,prospector,__meta}.
 
 import { issuedProvenance } from '../../shipjack/componentProvenance.js';
+import { openDockVoice } from '../../missions/dockVoice.js';
 import { THRESHOLD as WANTED_THRESHOLD, isPlayerWanted } from '../../systems/heat.js';
 import {
   buildOriginContractOffer,
@@ -512,7 +513,8 @@ export function offerCareerOriginsAtDock(state, payload = {}, bus = null, opts =
   // Three people at the bar, one line each — not a menu. Keyed on their own
   // bundle so an earlier in-flight offer (which records lastBundleKey
   // without ever standing at this bar) cannot spend the introductions.
-  if (view.offers.some((offer) => offer.canAccept) && meta.barBundleKey !== key) {
+  // A dock that already has a voice of its own keeps them for the next one.
+  if (!opts.quiet && view.offers.some((offer) => offer.canAccept) && meta.barBundleKey !== key) {
     meta.barBundleKey = key;
     for (const offer of view.offers) {
       const intro = CAREER_BAR_INTRODUCTIONS[offer.careerId];
@@ -641,7 +643,8 @@ export function createCareerOriginsSystem() {
         offerCareerOriginsInFlight(this.state, { source: 'save_loaded' }, this.bus);
       });
       this._listen('dock:docked', (payload) => {
-        offerCareerOriginsAtDock(this.state, payload || {}, this.bus);
+        const voice = openDockVoice(this.state, payload?.stationId, this.registry);
+        offerCareerOriginsAtDock(this.state, payload || {}, this.bus, { quiet: voice === 'haul' || voice === 'claim' });
         this._resumeRoutesAtDock(payload || {});
       });
       this._listen(CAREER_ORIGINS_EVENTS.ACCEPT, (payload) => {
