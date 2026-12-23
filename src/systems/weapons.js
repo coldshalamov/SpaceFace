@@ -2705,7 +2705,8 @@ export const weapons = {
         if (payload.targetId != null) live.runtime.visitedTargets.set(payload.targetId, tick);
         this.bus?.emit('swarm:pair', { id: 'pinball', x: at.x, z: at.z });
       }
-      if (projectile.data && !projectile.data.splitOnce && swarmPairLive(state.run, 'ricochet')) {
+      if (projectile.data && !projectile.data.splitOnce && swarmPairLive(state.run, 'ricochet')
+        && (entityIndexLane(state, 'projectiles')?.length ?? 0) < RICOCHET_FULL_ROOM) {
         // RICOCHET: two leave the wall. Once per round, or a corridor would fill itself.
         projectile.data.splitOnce = true;
         const twin = { runtime: { ...live.runtime, remaining: { ...live.runtime.remaining },
@@ -4032,6 +4033,8 @@ function nudgeSpawnedAlongVelocity(body) {
 
 /** How far apart the two rounds of a RICOCHET leave the wall. */
 const RICOCHET_TWIN_RAD = 0.35;
+/** With this many shots in the air another one adds cost, not sight: the bounce keeps its one round. */
+const RICOCHET_FULL_ROOM = 200;
 
 function unitBetween(from, to) {
   if (!from || !to) return null;
