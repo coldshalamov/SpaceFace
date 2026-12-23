@@ -1060,7 +1060,7 @@ export const RECIPES = [
     category: 'ui',
     type: 'noise_burst', noiseColor: 'white',
     gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0.05, release: 0.018 },
-    filterType: 'bandpass', filterFreq: 2300, filterQ: 2, gainMult: 2.4,
+    filterType: 'bandpass', filterFreq: 2300, filterQ: 2, gainMult: 1.8,
     parts: [
       { type: 'oscillator', wave: 'sine', baseFreq: 230, freqSweep: [230, 130], sweepTimeS: 0.03, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.1, release: 0.03 }, gain: 1 },
       { type: 'oscillator', wave: 'triangle', baseFreq: 713, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.12, release: 0.04 }, gain: 0.35 },
@@ -1095,7 +1095,7 @@ export const RECIPES = [
     category: 'ui',
     type: 'noise_burst', noiseColor: 'white',
     gainEnvelope: { attack: 0.001, decay: 0.01, sustain: 0.05, release: 0.015 },
-    filterType: 'bandpass', filterFreq: 2700, filterQ: 3, gainMult: 3.0,
+    filterType: 'bandpass', filterFreq: 2700, filterQ: 3, gainMult: 1.4,
     parts: [
       { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 1300, filterQ: 1, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.06, release: 0.03 }, delayS: 0.055, gain: 1.6 },
       { type: 'oscillator', wave: 'sine', baseFreq: 170, freqSweep: [170, 78], sweepTimeS: 0.06, gainEnvelope: { attack: 0.001, decay: 0.07, sustain: 0.12, release: 0.07 }, delayS: 0.055, gain: 1.7 },
@@ -1208,7 +1208,7 @@ export const RECIPES = [
     // The card you took is stamped TAKEN: the press lets go, then a die comes down on steel plate.
     // The strike lands 60 ms in, with the picture (pilotCardsHang.js pc-strike).
     id: 'sfx_card_taken',
-    category: 'ui', type: 'noise_burst', noiseColor: 'white', gainMult: 1.25,
+    category: 'ui', type: 'noise_burst', noiseColor: 'white', gainMult: 1.5,
     gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0, release: 0.02 },
     filterType: 'bandpass', filterFreq: 2600, filterQ: 3,
     parts: [
@@ -1445,7 +1445,7 @@ export const RECIPES = [
     // A gearbox refusing: two dull knocks, the second one lower and harder.
     category: 'ui',
     type: 'noise_burst', noiseColor: 'white',
-    gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0.06, release: 0.02 }, gainMult: 2.4,
+    gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0.06, release: 0.02 }, gainMult: 1.3,
     filterType: 'bandpass', filterFreq: 900, filterQ: 1.2,
     parts: [
       { type: 'oscillator', wave: 'triangle', baseFreq: 196, freqSweep: [196, 140], sweepTimeS: 0.03, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.1, release: 0.03 }, gain: 1 },
