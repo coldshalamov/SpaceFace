@@ -14,11 +14,13 @@ import {
   SWARM_FODDER_ROLES,
   SWARM_RULESET,
   swarmBossFor,
+  swarmCastStreamFor,
   swarmConcurrent,
   swarmCourseQuota,
   swarmQuota,
   swarmRosterFor,
 } from '../src/data/swarmMode.js';
+import { SURVIVAL_ENDLESS_TWISTS } from '../src/data/survivalWaves.js';
 
 const SEED = 4242;
 const ARENA = 'helios_core';
@@ -62,13 +64,20 @@ test('the champion rotation walks the thirty-round course — capital rows are t
       );
     }
   }
-  // C01-03 — past the win the deep clock answers with its own rows: 35 is an ordinary
-  // round again and the decade mark re-opens the rotation on its fourth row, no cycle.
-  const deep = swarmPlan(35);
-  assert.equal(deep.swarm.boss, false, 'a deep ≡5-mod-10 round plans an ordinary room');
-  const decade = swarmPlan(40);
-  assert.equal(decade.swarm.bossId, 'corsair_wing', 'the deep decade fields its authored row');
-  assert.equal(decade.swarm.bossCycle, 0, 'the first deep pass wears no numeral');
+  // Past the win every fifth round is still a champion's, walked down the roster in order. The
+  // rounds between are ordinary, nobody comes twice running, and the first pass wears no numeral.
+  const deepExpected = new Map([[35, 'iron_maw'], [40, 'mirrorjaw_foreman'], [45, 'forge_regent']]);
+  let previous = expected.get(30);
+  for (let wave = 31; wave <= 45; wave += 1) {
+    const { swarm } = swarmPlan(wave);
+    const bossId = deepExpected.get(wave) ?? null;
+    assert.equal(swarm.boss, bossId !== null, `wave ${wave} is ${bossId ? 'a champion round' : 'an ordinary room'}`);
+    assert.equal(swarm.bossId, bossId, `wave ${wave}`);
+    if (!bossId) continue;
+    assert.notEqual(bossId, previous, `wave ${wave} repeats the last champion`);
+    assert.equal(swarm.bossCycle, 0, 'the first deep pass wears no numeral');
+    previous = bossId;
+  }
 });
 
 test('the opening chaff is pure ammunition — light pursuer roles only', () => {
@@ -125,13 +134,27 @@ test('the swarm is reduced, not inflated — quota and concurrency shrink, hull 
 });
 
 test('a non-boss wave keeps the plain roster, and heavies_only owns its room outright', () => {
-  const plain = swarmPlan(31); // past the course — the open ladder's generated composition
+  // On the course an ordinary round streams exactly its written cast: nothing doubles a ship.
+  for (let wave = 1; wave <= 30; wave += 1) {
+    const { swarm } = swarmPlan(wave);
+    if (swarm.boss) continue;
+    assert.equal(swarm.endlessTwists, undefined, `wave ${wave} carries no deep twist`);
+    assert.deepEqual(swarm.roster.map((e) => [e.enemyId, e.weight]),
+      swarmCastStreamFor(wave).map((e) => [e.enemyId, e.weight]), `wave ${wave} streams its cast as written`);
+  }
+
+  // Past the course the only thing that bends a share is the twist the round announces.
+  const plain = swarmPlan(31);
   const legal = swarmRosterFor(31);
   assert.equal(plain.swarm.massGap, undefined);
   assert.ok(!plain.swarm.boss);
+  assert.equal(plain.swarm.roster.length, legal.length, 'every unlocked role keeps its seat');
+  assert.ok(plain.swarm.endlessTwists.length > 0, 'a deep round names its twist');
+  const twists = plain.swarm.endlessTwists.map(({ id }) => SURVIVAL_ENDLESS_TWISTS.find((row) => row.id === id));
   for (const entry of plain.swarm.roster) {
     const base = legal.find((e) => e.enemyId === entry.enemyId);
-    assert.equal(entry.weight, base.weight, `${entry.enemyId} unbent on an ordinary wave`);
+    const named = twists.reduce((weight, twist) => weight * (twist.bias[entry.enemyId] ?? 1), base.weight);
+    assert.equal(entry.weight, named, `${entry.enemyId} bends only as the named twist says`);
   }
   assert.equal(plain.swarm.roster.some(
     (e) => !SWARM_FODDER_ROLES.includes(e.role),

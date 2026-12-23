@@ -101,6 +101,11 @@ function createBoot(wave, { twists = false } = {}) {
       spawned.push(entity);
       return entity;
     },
+    spawnEntityBatch(specs, settle) {
+      const group = specs.map((spec) => this.spawnEntity(spec));
+      settle(group);
+      return group;
+    },
   };
   const player = { id: state.nextEntityId++, alive: true, pos: { x: 0, z: 0 }, type: 'ship', team: 0 };
   state.entities.set(player.id, player);

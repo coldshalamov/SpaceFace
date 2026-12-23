@@ -192,7 +192,7 @@ for (const dir of screenDirs) {
 }
 if (unexpectedOwners.length) {
   console.log('FAIL menu screens - a screen grew its own stylesheet: ' + unexpectedOwners.join(', ')
-    + '. Material belongs in src/ui/deckplate/; placement belongs in deckplate/screens.js.');
+    + '. Shared material and placement belong in styles/deckplate.generated.css.');
   fail++;
 } else {
   console.log('ok   menu screens - no screen outside the ' + Object.keys(STILL_OWNS_CSS).length

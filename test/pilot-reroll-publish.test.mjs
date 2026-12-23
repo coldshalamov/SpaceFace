@@ -76,13 +76,14 @@ test('a paid pilot re-roll publishes the new hand and purse in the same paused r
       });
     }
 
-    // Deal the first hand on a paused reply, exactly as the shop-worker harness does.
+    // Deal a hand on a paused reply, exactly as the shop-worker harness does. Round two's: the hand
+    // after round one is the quiet one, with no re-roll on the screen and none in the worker.
     const pickRun = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });
     pickRun.arenaId = 'helios_core';
     pickRun.kind = 'survival';
     pickRun.ruleset = 'swarm';
     pickRun.phase = 'cleanup';
-    pickRun.wave = 1;
+    pickRun.wave = 2;
     pickRun.credits = 500;
     pickRun.pilot = createPilotProgress();
     pickRun.pilot.banked = 1;

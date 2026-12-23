@@ -347,13 +347,13 @@ test('law §3.2: the warm --aw-* chrome tokens exist at the law hexes', () => {
 });
 
 test('law §3.2: no foreign sheet redefines an --aw-* token at runtime', () => {
-  // The deckplate bridge (src/ui/deckplate/screens.js) injects a stylesheet that reaches every
+  // The deckplate sheet (styles/deckplate.generated.css) carries a bridge that reaches every
   // #screens child. A `--aw-x: value` declaration there silently remaps the law palette on the
   // live route while this file's token assertions stay green — it once flattened --aw-mint and
   // --aw-sky to bone and swapped --aw-mono off Spline Sans Mono. The tokens are the screen's own;
   // nothing outside asteroid-ops.css may declare them.
-  const bridge = stripJsComments(
-    readFileSync(new URL('../src/ui/deckplate/screens.js', import.meta.url), 'utf8'));
+  const bridge = stripComments(
+    readFileSync(new URL('../styles/deckplate.generated.css', import.meta.url), 'utf8'));
   const foreign = [...bridge.matchAll(/(--aw-[\w-]+)\s*:/g)].map((m) => m[1]);
   assert.deepEqual(foreign, [],
     `deckplate bridge redefines law tokens: ${foreign.join(', ')}`);
@@ -364,7 +364,9 @@ test('law §3.2: no foreign sheet redefines an --aw-* token at runtime', () => {
   // class sits one level down on the wrap, so excluding the class itself does nothing.
   // Every bare `#screens > :not(...)` child selector must carry the drill exclusion;
   // child selectors qualified by a class (`.k-screen`, `.of-*`) cannot match the mount.
-  for (const m of bridge.matchAll(/#screens\s*>\s*(?::not\([^)]*\))+/g)) {
+  const bare = [...bridge.matchAll(/#screens\s*>\s*(?::not\([^)]*\))+/g)];
+  assert.ok(bare.length, 'the sheet still carries the bridge this law is about');
+  for (const m of bare) {
     assert.ok(m[0].includes('data-screen="drill"'),
       `bridge child selector lacks the drill exclusion: ${m[0]}`);
   }
