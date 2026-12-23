@@ -202,6 +202,9 @@ ${GO} .sf-go-recovery .sf-entity-link:focus-visible {
   ${GO} { grid-template-rows:auto max-content minmax(max-content, 1fr) auto auto !important; }
   ${GO} > .sf-go-foot { align-self:end !important; }
   ${GO} > .sf-place > .sf-place__fit { --at-x:.61 !important; }
+  /* the Black box is for reading: the painting goes dark behind it and the record sits under the keys */
+  ${GO}:has(.sf-go-verb[aria-expanded="true"]) { grid-template-rows:auto max-content max-content auto auto !important; align-content:start; }
+  ${GO}:has(.sf-go-verb[aria-expanded="true"]) > .sf-place { filter:brightness(.3); }
   ${GO} > .k-title .k-t-title { font-size:clamp(22px, 6.6vw, 34px) !important; line-height:1 !important; max-width:100%; min-width:0; text-wrap:pretty; overflow-wrap:normal; word-break:normal; hyphens:none; }
   /* ui-polish-424: the phone band dropped the desktop row's hairline cards, so the three recovery
      facts floated as bare text above the coverage line while every other band boxes them. Same card
