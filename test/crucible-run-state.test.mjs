@@ -19,6 +19,8 @@ import {
 } from '../src/runtime/authoritativeSystemManifest.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { runSession } from '../src/systems/runSession.js';
+import { normalizeSwarmResume, recordRulesFor } from '../src/systems/survivalRecords.js';
+import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { createBus } from '../src/core/eventBus.js';
 
 const EXPECTED_PHASES = Object.freeze([
@@ -491,4 +493,28 @@ test('worker input resets without looking up the main-side assist facade', () =>
   });
   assert.equal(workerGetCalls, 0, 'main-side worker resets do not probe for a missing assist facade');
   assert.equal(workerState.input.autoFire, false);
+});
+
+test('PLAY-PRACTICE-STAYS-PRACTICE: a practice run saved through the live producer resumes as practice; an old save without the flag resumes as a normal run', () => {
+  const practiceSlot = {
+    wave: 3, seed: 1234, arenaId: 'helios_core', ruleset: 'swarm',
+    ship: { defId: 'ship_kestrel', loadout: [] },
+    run: { wave: 2, practice: true },
+  };
+  const resume = normalizeSwarmResume(practiceSlot);
+  assert.ok(resume, 'the practice slot normalizes');
+  assert.equal(resume.practice, true, 'the producer lifts practice to the resume top level');
+  const { state } = bootSession(1234);
+  runSession.begin({ kind: 'survival', ruleset: SWARM_RULESET, seed: 1234, resume });
+  assert.equal(state.run.practice, true, 'the resumed run is still practice');
+  assert.equal(recordRulesFor({}, state.run).mode, 'practice', 'and it records as practice');
+
+  const oldSlot = { ...practiceSlot, run: { wave: 2 } };
+  const oldResume = normalizeSwarmResume(oldSlot);
+  assert.ok(oldResume, 'the old slot normalizes');
+  assert.equal(oldResume.practice, false, 'no flag on an old save');
+  const again = bootSession(1234);
+  runSession.begin({ kind: 'survival', ruleset: SWARM_RULESET, seed: 1234, resume: oldResume });
+  assert.equal(again.state.run.practice, false, 'an old save resumes as a normal run');
+  assert.notEqual(recordRulesFor({}, again.state.run).mode, 'practice');
 });

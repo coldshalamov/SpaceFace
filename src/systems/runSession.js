@@ -442,8 +442,8 @@ export const runSession = {
     }
     if (next.kind === 'survival') {
       // A resume keeps the interrupted run's own practice flag — the door's payload may not name it.
-      next.practice = request?.practice === true
-        || (resume != null && resume.run != null && resume.run.practice === true);
+      // The one place it is written is the resume record's top level (normalizeSwarmResume).
+      next.practice = request?.practice === true || resume?.practice === true;
       next.telemetry ??= {};
       if (request?.hullId === 'ship_saucer') {
         next.telemetry.hullId = request.hullId;
