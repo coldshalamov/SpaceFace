@@ -96,18 +96,16 @@ test('unrelated NPC history is recorded and survives JSON restore without person
   } finally { f.close(); cold?.close(); }
 });
 
-test('a real player-caused kill keeps its canonical personal loss receipt', () => {
+test('a player-caused kill is written to the ledger as his, and no accounting line covers the flight', () => {
   const f = fixture();
   try {
     kill(f, true);
     assert.equal(f.state.lossLedger.entries[0].killedByPlayer, true);
-    assert.match(f.text(), /LOSS RECORDED/);
-    assert.doesNotMatch(f.text(), /WRECK RECORDED/,
-      'a generic wreck marker has no frozen player-cause fact and adds no duplicate accounting line');
+    assert.doesNotMatch(f.text(), RECORD_LINES);
   } finally { f.close(); }
 });
 
-test('canonical own-hull and owned-automation losses retain personal feedback', () => {
+test('own-hull and owned-automation losses are written to the ledger without an accounting line', () => {
   for (const kind of ['hull', 'automation']) {
     const f = fixture();
     try {
@@ -117,7 +115,6 @@ test('canonical own-hull and owned-automation losses retain personal feedback', 
         f.bus.emit('player:death', { killerId: null, pos: f.player.pos, victimVel: { x: 0, z: 0 } });
         assert.equal(f.state.lossLedger.entries[0].source, 'player:death');
         assert.equal(aftermathForSector(f.state, SID)[0].playerWreck, true);
-        assert.match(f.text(), /WRECK RECORDED/);
       } else {
         const owner = Object.assign(Object.create(automation), { state: f.state, bus: f.bus });
         owner.meta();
@@ -127,7 +124,7 @@ test('canonical own-hull and owned-automation losses retain personal feedback', 
         owner._loseAsset('trader', asset, 100, SID);
         assert.equal(f.state.lossLedger.entries[0].source, 'automation:assetLost');
       }
-      assert.match(f.text(), /LOSS RECORDED/, kind);
+      assert.doesNotMatch(f.text(), RECORD_LINES, kind);
     } finally { f.close(); }
   }
 });

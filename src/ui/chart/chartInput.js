@@ -476,6 +476,7 @@ export const MAP_CONTROLS = Object.freeze({
   'vesta-cache': { label: 'Cache' },
   'pallas-cache': { label: 'Cache' },
   frame: { label: 'Frame' },
+  place: { label: 'Place' },
   'open-system': { label: 'Open system' },
   'sweep-sector': { label: 'Sweep sector' },
   bookmark: { label: 'Bookmark' },

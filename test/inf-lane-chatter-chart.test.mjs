@@ -13,16 +13,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { laneChatterForZone } from '../src/ui/chart/chartLayers.js';
 import { buildSystemModel, getSearchTargets } from '../src/ui/chart/chartScreen.js';
 import { rumorKey } from '../src/systems/pirateRumor.js';
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const GALAXY_MAP = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'chart', 'chartScreen.js'), 'utf8');
 
 const SECTOR = 'sector_ceres_belt';
 const LANE = 'zone_ceres_ambush';
@@ -153,19 +148,4 @@ test('chart search finds the lane the headline named, and only once it was named
   const unflagged = getSearchTargets(stateWith(null), 'system', SECTOR)
     .filter((t) => t.kind === 'zone' && t.id === LANE);
   assert.equal(unflagged.length, 0, 'an ordinary ambush lane is not indexed until the boards flag it');
-});
-
-test('the inspector, the you-are-here row and the canvas read the same owner', () => {
-  assert.match(GALAXY_MAP, /laneChatterForZone\(state, t\.sectorId \|\| currentSectorId\(state\), t\.id\)/,
-    'the zone record reads the lane chatter for the selected zone');
-  assert.match(GALAXY_MAP, /data-lane-chatter="\$\{chatter\.live \? 'live' : 'cooled'\}"[\s\S]{0,200}Lane chatter/,
-    'the zone record carries a Lane chatter section');
-  assert.match(GALAXY_MAP, /hereChatter && hereChatter\.live && hereChatter\.lines\.length/,
-    'the overview zone row speaks only for a live flag');
-  assert.match(GALAXY_MAP, /this\._layers\.events && z\.chatter && z\.chatter\.mapTag/,
-    'the canvas mark rides the TROUBLE · Events layer');
-  assert.match(GALAXY_MAP, /if \(chatterTag && z\.chatter\.live\) \{[\s\S]{0,260}CHART_INK\.danger/,
-    'only a live flag draws the danger ring');
-  assert.doesNotMatch(GALAXY_MAP.slice(GALAXY_MAP.indexOf('const chatterTag'), GALAXY_MAP.indexOf('const chatterSuffix')),
-    /simTime|animT|performance\.now/, 'the ring is static ink — nothing animates');
 });

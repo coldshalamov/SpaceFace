@@ -3917,7 +3917,7 @@ export function mapSearchItemHtml(target, index = 0) {
     : t.kind === 'sector' ? 'iff_target' : t.kind === 'gate' ? 'component' : 'info';
   const services = t.services || [];
   return `
-    <button class="gm-search-item k-row ${index === 0 ? 'selected' : ''}" type="button" data-idx="${index}">
+    <button ${mapControlAttrs('place')} class="gm-search-item k-row ${index === 0 ? 'selected' : ''}" type="button" data-idx="${index}">
       <span class="gm-search-symbol" aria-hidden="true">${glyphSvg(symbol, 21)}</span>
       <span class="gm-search-place">
         <strong class="gm-search-item-name k-row__name">${escapeMapHtml(t.name)}</strong>

@@ -437,8 +437,6 @@ export function respawnToastText(payload = {}) {
   const cargoLostQty = Math.max(0, Math.round(Number(payload.cargoLostQty) || 0));
   if (cargoLostQty > 0) parts.push('Lost ' + cargoLostQty + ' cargo.');
   else if (payload.cargoLost) parts.push('Lost cargo.');
-  const invulnS = Math.max(0, Math.round(Number(payload.invulnS) || 0));
-  if (invulnS > 0) parts.push('Shields back in ' + invulnS + (invulnS === 1 ? ' second.' : ' seconds.'));
   return parts.join(' ');
 }
 

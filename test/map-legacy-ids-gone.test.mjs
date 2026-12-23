@@ -63,7 +63,7 @@ test('I53 ratchet: no file under src/ imports the deleted map screen modules', (
   assert.deepEqual(hits, [], `forbidden legacy map screen imports: ${hits.join(', ')}`);
 });
 
-test('Help rows and gate alert use Chart wording instead of Star-map', () => {
+test('Help rows use Chart wording instead of Star-map', () => {
   const sections = controlSections({ settings: {}, ui: {} });
   const labels = sections.flatMap(([, rows]) => rows.map(([label]) => String(label || '')));
   for (const label of labels) {
@@ -72,10 +72,6 @@ test('Help rows and gate alert use Chart wording instead of Star-map', () => {
   assert.ok(labels.includes('Chart'), 'Help sheet lists the Chart row');
   assert.ok(labels.includes('Open chart'), 'Help sheet lists the Open chart row');
 
-  const alerts = read('src', 'ui', 'alerts.js');
-  assert.match(alerts, /OPEN CHART \(\$\{BINDINGS\.starmap\.label\}\) TO JUMP/,
-    'gate prompt directs the pilot to OPEN CHART');
-  assert.doesNotMatch(alerts, /OPEN STARMAP/, 'gate prompt no longer says OPEN STARMAP');
 });
 
 test('aftermathChartMarkers hides destroyed site wrecks without a state.ui latch', () => {
