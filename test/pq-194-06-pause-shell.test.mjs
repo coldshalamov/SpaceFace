@@ -97,10 +97,8 @@ test('pause HUD dims only for the exposed pause and lists every verb in one reac
     const pushes = [];
     pick('Settings');
     pick('Save and load');
-    assert.deepEqual(visible().map(b => b.textContent), ['Back', 'Save', 'Load']);
-    pick('Save');
-    pick('Back');
     pick('More');
+    assert.equal(root.querySelector('.sf-pause-key-verb').textContent, 'Back', 'Esc names the step it takes');
     for (const label of ['Quit Game', 'Help / Controls', 'Photo', 'Find', 'Pilot Tree']) {
       assert.ok(visible().some(b => b.textContent.startsWith(label)), label);
     }

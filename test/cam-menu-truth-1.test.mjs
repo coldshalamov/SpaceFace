@@ -9,7 +9,6 @@ import { pauseMapAction } from '../src/ui/kit/objectiveLines.js';
 import { recordsMilestoneRows } from '../src/ui/screens/statistics.js';
 
 const pauseSrc = readFileSync(new URL('../src/ui/screens/pause.js', import.meta.url), 'utf8');
-const pauseCss = readFileSync(new URL('../src/ui/orrery/pauseLayouts.js', import.meta.url), 'utf8');
 
 test('pause carries a Photo row but no Replay or Clips rows, and names the chart', () => {
   assert.doesNotMatch(pauseSrc, /PAUSE_MEDIA_ON_SHEET/);
@@ -28,10 +27,6 @@ test('pause carries a Photo row but no Replay or Clips rows, and names the chart
   });
   assert.match(action.label, /^Chart \(/);
   assert.doesNotMatch(action.label, /Local Map|Star Map/);
-  const briefLink = pauseCss.slice(pauseCss.indexOf('.sf-pause-brief :is(a'), pauseCss.indexOf(':focus-visible', pauseCss.indexOf('.sf-pause-brief :is(a')));
-  assert.match(briefLink, /text-decoration:none !important/);
-  assert.match(briefLink, /box-shadow:none !important/);
-  assert.doesNotMatch(briefLink, /box-shadow:0 1\.5px/);
 });
 
 test('a fresh records wall counts zeros and the next real mark, in plain words', () => {

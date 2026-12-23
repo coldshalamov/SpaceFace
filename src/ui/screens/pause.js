@@ -191,47 +191,6 @@ function fmtSavedAt(value) {
   return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
-// What the autosave setting really does, in the pause brief's voice. The old line was a fixed list
-// of triggers that ignored the Autosave row: a player on 120 s was told something else, and a
-// player on Off was never warned that quitting loses the run. Off stops only the timer
-// (saveSystem.update): docking, undocking, finishing a job and paying or spending 5,000 cr or more
-// still save, and the Off line says exactly that rather than claiming nothing saves. Missing or
-// corrupt settings read as the shipped default of 300 s (the save loader normalizes them to it).
-const SHIPPED_AUTOSAVE_INTERVAL_S = 300;
-
-function autosaveIntervalOf(state) {
-  const gameplay = state && state.settings && state.settings.gameplay;
-  const value = gameplay ? Number(gameplay.autosaveIntervalS) : NaN;
-  return Number.isFinite(value) && value >= 0 ? value : SHIPPED_AUTOSAVE_INTERVAL_S;
-}
-
-export function saveLine(state) {
-  // No F5 in a run: the save system refuses it. What a Swarm run does keep is its last break, so say
-  // which round a closed window comes back to, and only once that break is really written.
-  const run = state && state.run;
-  if (run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab')) {
-    const kept = run.kind === 'survival' ? swarmResumeFor() : null;
-    return kept && kept.seed === run.seed
-      ? `Close the game and this run waits at Round ${kept.wave}. End run finishes it.`
-      : 'Nothing is kept until you clear this round.';
-  }
-  const slot = state && state.save && state.save.currentSlot;
-  const savedAt = state && state.meta && state.meta.lastSavedAt;
-  const savedWhen = fmtSavedAt(savedAt);
-  if (savedWhen) {
-    return 'Saved ' + savedWhen + (slot ? ' to ' + slotLabel(slot) : '') + '.';
-  }
-  const everyS = autosaveIntervalOf(state);
-  const saveControls = isPhoneLayout() ? 'Save' : 'Save or F5';
-  const autosaveSentence = everyS > 0
-    ? 'Use ' + saveControls + ' before quitting. Autosave runs about every ' + Math.round(everyS) + ' s and when you dock, jump or finish a contract.'
-    : 'Timed autosave is off. It still saves when you dock, jump or finish a contract — use ' + saveControls + ' before quitting.';
-  if (slot) {
-    return 'Loaded ' + slotLabel(slot) + '. Nothing saved this session. ' + autosaveSentence;
-  }
-  return 'Unsaved run. ' + autosaveSentence;
-}
-
 // The combat trace (damage.routed / physics.impulse / collision.consequence) and the hull's
 // scar list are the receipts that already record what hit the player. A gun's impulse row is
 // written after its damage row and must stay a gun — only a later receipt may replace it.
@@ -304,7 +263,7 @@ export function pauseLastImpactLine(state) {
 }
 
 export function pauseStatusLines(state) {
-  return { hit: pauseLastImpactLine(state), ...objectiveLines(state, { titleOnly: true }), save: saveLine(state) };
+  return { hit: pauseLastImpactLine(state), ...objectiveLines(state, { titleOnly: true }) };
 }
 
 // fh2-wayfinding-pause-resume-destination-word: the resume verb names where popping this sheet
@@ -368,7 +327,10 @@ function paintPauseResumeVerb(ctx) {
       btn.removeAttribute('aria-disabled');
     }
   }
-  if (els && els.escResumeVerb && els.escResumeVerb.textContent !== dest.label) els.escResumeVerb.textContent = dest.label;
+  // Esc leaves an inner page before it leaves the menu; its printed verb says which.
+  const page = pauseRootEl?.dataset.pausePage;
+  const escVerb = page && page !== 'home' ? 'Back' : dest.label;
+  if (els?.escResumeVerb && els.escResumeVerb.textContent !== escVerb) els.escResumeVerb.textContent = escVerb;
   return dest;
 }
 
@@ -421,11 +383,15 @@ export function pauseExitConfirmNote(state) {
   return savedWhen ? 'Progress since then will be lost.' : 'All progress this session will be lost.';
 }
 
-export function pauseExitConfirmBody(state, target = 'menu') {
-  const opening = target === 'load'
-    ? 'Opening Load lets you review saves; choosing a slot replaces this session.'
-    : 'Returning to the main menu ends this session.';
-  return opening + '\n' + pauseExitSaveFact(state);
+export function pauseExitConfirmBody(state) {
+  return 'Returning to the main menu ends this session.\n' + pauseExitSaveFact(state);
+}
+
+/** A run with a cleared round behind it can be closed and picked up again; ending it cannot. */
+export function swarmRetireBody(state) {
+  const kept = swarmResumeFor();
+  return 'Only cleared rounds count.' + (kept && kept.seed === state?.run?.seed
+    ? `\nClose the game instead and this run waits at Round ${kept.wave}.` : '');
 }
 
 // PRO-19 — the pause footer names the running session's seed beside the build mark so a bug
@@ -962,10 +928,9 @@ function renderFlightBrief(ctx) {
   const sector = SECTOR_NAME_BY_ID.get(state?.world?.currentSectorId);
   const name = [shipDisplayName(ship), !els.held && sector].filter(Boolean).join(' · ');
   if (els.briefKicker.textContent !== name) els.briefKicker.textContent = name;
-  const lines = objectiveLines(state, { titleOnly: true });
-  els.strip.update(state, { objective: lines.objective.replace(/^NOW · /, ''), next: els.held ? '' : lines.next });
-  const hit = pauseLastImpactLine(state);
-  if (els.briefHit.textContent !== hit) els.briefHit.textContent = hit || '';
+  const { objective, next, hit } = pauseStatusLines(state);
+  els.strip.update(state, { objective: objective.replace(/^NOW · /, ''), next: els.held ? '' : next });
+  if (els.briefHit.textContent !== hit) els.briefHit.textContent = hit;
   els.briefHit.hidden = !hit;
   if (els.held) {
     const ranks = heldRanksLine(state.run);
@@ -1054,31 +1019,11 @@ export const pauseScreen = {
       }
       nav(ctx, 'pushScreen', 'ship');
     }, { icon: 'shipworks', hint: 'F2', keys: 'F2' });
-    if (!inRun) mk('Save and load', () => showPage('files'), { icon: 'install' });
+    if (!inRun) mk('Save and load', () => nav(ctx, 'pushScreen', 'saveLoad'), { icon: 'install' });
     mk(coreText('settings'), () => nav(ctx, 'pushScreen', 'settings'), { icon: 'settings' });
     mk('More', () => showPage('more'), { icon: 'info' });
-    const back = () => showPage('home');
-    if (!inRun) {
-      page = 'files';
-      mk('Back', back, { icon: 'remove' });
-    }
-    if (!inRun) mk(coreText('save'), () => nav(ctx, 'pushScreen', 'saveLoad'), { icon: 'install', hint: 'F5', keys: 'F5' });
-    // Load discards unsaved current progress after a slot is chosen — confirm with the live run context first.
-    if (!inRun) mk(coreText('load'), async () => {
-      const showToken = pauseShowToken;
-      const ok = await confirm({
-        title: 'Open load screen?',
-        body: pauseExitConfirmBody(ctx && ctx.state, 'load'),
-        note: pauseExitConfirmNote(ctx && ctx.state),
-        confirmLabel: 'Open Load', danger: true,
-      });
-      if (ok && showToken === pauseShowToken) {
-        if (pauseRootEl) pauseRootEl.dataset.acceptedOutcome = 'load';
-        nav(ctx, 'pushScreen', 'saveLoad');
-      }
-    }, { icon: 'remove', hint: 'F9', keys: 'F9' });
     page = 'more';
-    mk('Back', back, { icon: 'remove' });
+    mk('Back', () => showPage('home'), { icon: 'back' });
     if (!inRun) mk(coreText('missionLog', { key: BINDINGS.missionLog.label }), () => nav(ctx, 'pushScreen', 'missionLog'), { icon: 'missions', keycap: true });
     // The Pilot Tree (T): in Adventure where points are spent; in a Swarm run, this run so far (read-only).
     mk('Pilot Tree', () => nav(ctx, 'pushScreen', 'pilotTree'), { icon: 'spark', hint: BINDINGS.techTree.label, keys: BINDINGS.techTree.key || BINDINGS.techTree.label });
@@ -1102,7 +1047,7 @@ export const pauseScreen = {
     if (!inRun) {
       mk('Archives', () => showPage('archives'), { icon: 'ledger' });
       page = 'archives';
-      mk('Back', () => showPage('more'), { icon: 'remove' });
+      mk('Back', () => showPage('more'), { icon: 'back' });
     }
     if (!inRun) mk(coreText('codex'), () => nav(ctx, 'pushScreen', 'codex'), { icon: 'info' });
     // Achievements (PQ-033.03): the local ledger — the same screen the title's fine line opens.
@@ -1152,8 +1097,8 @@ export const pauseScreen = {
         const generation = ctx.helpers?.workerReadGeneration?.();
         const ok = await confirm({
           title: 'End this run?',
-          body: 'Retire and see your flight record. Only completed rounds count as cleared.',
-          note: 'Retired runs are unranked. Unbanked salvage does not carry back to the hangar.',
+          body: swarmRetireBody(ctx.state),
+          note: 'Retired runs are unranked. Unbanked salvage is lost.',
           confirmLabel: 'Retire run', danger: true, holdToConfirm: true,
         });
         if (ok && showToken === pauseShowToken && pauseRetireToken(ctx && ctx.state) === token
@@ -1165,7 +1110,7 @@ export const pauseScreen = {
       }
       const ok = await confirm({
         title: 'Return to main menu?',
-        body: pauseExitConfirmBody(ctx && ctx.state, 'menu'),
+        body: pauseExitConfirmBody(ctx && ctx.state),
         note: pauseExitConfirmNote(ctx && ctx.state),
         confirmLabel: 'Main Menu', danger: true,
       });
@@ -1262,6 +1207,7 @@ export const pauseScreen = {
         button.tabIndex = button.hidden ? -1 : 0;
       }
       column.scrollTop = 0;
+      paintPauseResumeVerb(ctx);
       if (focus) pauseVerbButtons(rootEl).find(b => b.getAttribute('aria-disabled') !== 'true')?.focus?.();
     }
     stage.addEventListener('focusin', (event) => {

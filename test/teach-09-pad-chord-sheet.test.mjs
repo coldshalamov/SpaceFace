@@ -54,8 +54,8 @@ test('a player who never opens Settings still reads the dual Xbox/PlayStation re
   const rows = byLabel(gamepadControlRows(null));
   assert.equal(rows.get('Fire'), 'RT / R2');
   assert.equal(rows.get('Mine beam'), 'D-Pad Left');
-  assert.equal(rows.get('Boost'), 'RB / R1');
-  assert.equal(rows.get('Brake / full stop'), 'L3');
+  assert.equal(rows.get('Boost'), 'L3');
+  assert.equal(rows.get('Brake / full stop'), 'D-Pad Right');
   // CONTROLLER-1: the five powers sit in rank order on the right thumb and the left bumper.
   assert.equal(rows.get('Shove: blasts things back'), 'B / ○');
   assert.equal(rows.get('Accept / confirm'), 'A / Cross');

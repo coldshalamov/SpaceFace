@@ -15,7 +15,7 @@ const icons = Object.entries({
   ledger: 'M3 21V10h4v11m3 0V4h4v17m3 0v-8h4v8',
   scan: 'M2 7h5l2-3h6l2 3h5v13H2zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0z',
   install: 'M12 3v12m-6-6 6 6 6-6M3 15v6h18v-6',
-  remove: 'M12 15V3m-6 6 6-6 6 6M3 15v6h18v-6',
+  back: 'M21 12H4m7-7-7 7 7 7',
   missions: 'M6 4H4v17h16V4h-2M9 3h6v4H9zm-1 9h8m-8 4h5',
   shipworks: 'M12 2 3 19l9-3 9 3zM12 11v8',
   route: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16',

@@ -195,7 +195,7 @@ ${WIDE} {
   ${Z} .dp-frame__col.dp-frame__scroll { padding:0 !important; }
   ${Z} .sf-pause-words > li .dp-lit__item { ${STENCIL} font-size:var(--pause-word) !important; line-height:1 !important; letter-spacing:.005em !important; white-space:nowrap !important; padding:0 30px 0 calc(16px + 14px * var(--paint, 0)) !important; }
   ${Z} .sf-pause-words > li .dp-lit__item:not([aria-disabled="true"]) { color:color-mix(in srgb, var(--rest, #f3ead6), #110f0a calc(100% * var(--paint, 0))) !important; text-shadow:none !important; }
-  ${Z} .sf-pause-words > li .dp-lit__item[data-hint]::after { min-width:32px !important; min-height:28px !important; padding:0 8px !important; font:700 15px/1 var(--dp-face-read, "Instrument Sans"), sans-serif !important; }
+  ${Z} .sf-pause-words > li .dp-lit__item[data-hint]::after, ${Z} .sf-pause-words > li .dp-kbd { min-width:32px !important; min-height:28px !important; padding:0 8px !important; font:700 15px/1 var(--dp-face-read, "Instrument Sans"), sans-serif !important; }
   ${Z} .sf-pause-brief > .dp-etch { ${STENCIL} font-size:16px !important; color:#f7b83d !important; }
   ${Z} .sf-journal-strip__now { ${STENCIL} font-size:clamp(24px, 2.2vw, 42px) !important; line-height:1 !important; color:#f6f1e4 !important; }
   ${Z} .sf-journal-strip__next { font-size:17px !important; color:#f7b83d !important; }

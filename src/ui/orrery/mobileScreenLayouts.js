@@ -846,8 +846,11 @@ export const MOBILE_SCREEN_CSS = `
     overflow:auto hidden !important; touch-action:pan-x !important; background:rgb(5 8 10 / .8) !important; }
   ${V} .orr-film__list { display:flex !important; position:static !important; gap:6px; width:max-content !important; padding:4px !important; }
   ${V} .orr-film__list > .k-row { position:relative !important; inset:auto !important; flex:0 0 144px; width:144px !important;
-    height:90px !important; padding:4px !important; gap:2px !important; background:#080c10ce; touch-action:pan-x; }
-  ${V} .sf-slot-frame { height:32px !important; margin:0 !important; }
+    height:92px !important; padding:4px !important; gap:0 !important; background:#080c10ce; touch-action:pan-x; }
+  ${V} .sf-slot-frame { width:100%; height:44px !important; margin:0 !important; transform:none !important; opacity:1; background:url("assets/ui/generated/places/save-bay-open.webp") center / cover; }
+  ${V} .empty .sf-slot-frame { background-image:url("assets/ui/generated/places/save-bay-shut.webp"); }
+  ${V} .sf-slot-frame::before, ${V} .sf-slot-frame::after { display:none !important; }
+  ${V} .sf-slot-frame > img { height:100%; }
   ${V} .sf-slot-name { display:-webkit-box !important; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:13px !important; line-height:1.1 !important; white-space:normal !important; }
   ${V} .k-row__num { display:none !important; }
   ${V} > .k-foot { grid-area:foot !important; position:static !important; display:flex !important; justify-content:space-between; margin:0 !important; padding:0 !important; }

@@ -388,7 +388,7 @@ export function createRigWorkshopSystem() {
     },
     _yieldToHeat() {
       if (this._page === 'intro') this._deferIntro();
-      else if (this.workshop.prompt) this._close();
+      else if (this.workshop.prompt) { this.physics.cancelPreview(this.workshop); this._close(); }
       this._near = this._farPromptOffered = false;
     },
     _show(page, title, detail, options, status = null) {
