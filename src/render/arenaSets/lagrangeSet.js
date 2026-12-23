@@ -38,7 +38,7 @@ export function createLagrangeSet(scene, opts = {}) {
   const set = createSpaceStageSet(scene, 'lagrange_crucible', {
     ...level,
     seed: 1,
-    planet: { ...level.planet, sun: [-1, 0.06, 0.3], atm: [0.34, 0.50, 0.80] },
+    planet: { ...level.planet, sun: [-1, 0.35, 0.2], atm: [0.34, 0.50, 0.80] },
     // The mouth you see is the mouth that swallows.
     vortex: {
       ...level.vortex,
