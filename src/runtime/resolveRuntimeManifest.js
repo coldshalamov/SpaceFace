@@ -69,7 +69,9 @@ export function resolveRuntimeManifest(options = {}) {
       includeCore: false,
     });
     const door = options.systemLookup?.door;
-    if (door && nodeSafeOnly) {
+    // The door filter applies to every lane (worker, browser/deck prompts, HUD,
+    // platform): a row declared for the other door never enters either manifest.
+    if (door) {
       const excluded = new Set(SYSTEM_DECLARATIONS.filter(d => d.door && d.door !== door).map(d => d.id));
       const selected = id => !excluded.has(id);
       authoritativeSystemIds = Object.freeze(authoritativeSystemIds.filter(selected));

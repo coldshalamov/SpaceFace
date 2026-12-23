@@ -96,3 +96,31 @@ test('bark director quiet latch wakes on hostile attack spawn and speaks', () =>
   assert.equal(state.barkDirectorRuntime?.quietLatched, false);
   assert.ok(said.some((p) => p && p.kind === 'barkDirector'));
 });
+
+test('sealed run refuses adventure-tagged bark registers at the gate, open run speaks', () => {
+  // Lab is sealed but runBarkMode reads it as adventure: the sealed gate is what
+  // refuses an adventure-tagged _speak line here, before the voice path.
+  const sealed = boot();
+  sealed.state.run = { kind: 'lab', phase: 'active' };
+  const hull = sealed.ships[1];
+  assert.equal(sealed.system._speak(hull, 'attack', 'test:sealed', null, { mode: 'adventure' }), false,
+    'an adventure-tagged line must not reach the voice in a sealed run');
+  assert.equal(sealed.said.length, 0);
+  assert.ok(sealed.state.barkDirectorRuntime.radioRefusals.some((r) => r.reason === 'sealed-adventure'));
+
+  // A desk register on a both-tagged situation is still adventure radio in a sealed Swarm.
+  sealed.state.run = { kind: 'survival', phase: 'round' };
+  let heard = 0;
+  const admitted = sealed.system._admitBark({
+    channel: 'bark', text: 'lane horn dock line', situation: 'lane-horn-dock',
+    register: 'dock_control', speakerId: 424242,
+  }, { say: () => { heard++; return true; } });
+  assert.equal(admitted, false);
+  assert.equal(heard, 0);
+
+  // The same adventure-tagged line speaks in the open adventure run.
+  const open = boot();
+  open.state.run = { kind: 'adventure', phase: 'active' };
+  assert.equal(open.system._speak(open.ships[1], 'attack', 'test:open', null, { mode: 'adventure' }), true);
+  assert.ok(open.said.some((p) => p && p.kind === 'barkDirector'));
+});
