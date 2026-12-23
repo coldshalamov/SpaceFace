@@ -404,7 +404,7 @@ test('Esc and Later send the breath away and leave the pick banked', () => {
 });
 
 test('reduced motion skips the deal and confirmation animations', () => {
-  assert.match(PILOT_CARDS_CSS, /html:not\(\.sf-reduce-motion\).*animation:pc-lower/);
+  assert.match(PILOT_CARDS_CSS, /html:not\(\.sf-reduce-motion\)[^{}]*\{\s*animation:pc-lower/);
   assert.doesNotMatch(PILOT_CARDS_CSS, /prefers-reduced-motion/);
   const doc = fakeDoc();
   assert.equal(reducedMotionOn(doc), false);

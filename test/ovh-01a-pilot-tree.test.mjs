@@ -977,6 +977,7 @@ test('fh2-x-god-deck: crossing Powers 4 beside Ramming 4 deals Pile Driver, and 
         banked: 2,
         offer: { cards: ['conjurer_strong_mind'], rerolls: 0 },
       };
+      Object.assign(harness.state.run, { phase: 'draft', wave: 2 }); // hands are answered at the break
       harness.bus.emit('run:pilotCardRequested', { index: 0 });
       assert.equal(harness.state.run.pilot.points.conjurer, 4, `seed ${seed}: the pick crosses Powers 4`);
       const cards = harness.state.run.pilot.offer && harness.state.run.pilot.offer.cards;

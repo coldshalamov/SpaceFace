@@ -27,6 +27,7 @@ export const PILOT_CARDS_CSS = fitUnits(`
 .pc__title { margin:0; font-size:clamp(26px,5vh,56px); white-space:nowrap; }
 .pc__kicker { order:1; color:#ffbf44; font:400 clamp(16px,2.4vh,24px)/1 var(--dp-face-stencil); text-transform:uppercase; }
 .pc__sub { order:2; margin:0; color:#d5d1c7; }
+.pc__kicker, .pc__sub { white-space:nowrap; }
 .pc__sub:empty, .pc__status:empty, .pc__kiln[hidden] { display:none; }
 
 .pc .pc__hand {
@@ -60,8 +61,8 @@ button.pc__card { position:relative; min-width:0; min-height:0; padding:0; borde
 .pc__pip[data-next="1"] { background:repeating-linear-gradient(115deg,currentColor 0 2px,transparent 2px 4px); }
 .sx-rig-card .pc__pips { color:var(--pc); }
 .pc__art { display:block; overflow:hidden; min-height:0; background:var(--pc-flood); }
-.pc__poster { display:block; width:100%; height:100%; object-fit:contain; user-select:none; }
-.pc__body { display:flex; flex-direction:column; gap:6px; padding:13px 16px; min-height:122px; box-sizing:border-box; }
+.pc__poster { display:block; width:100%; height:100%; object-fit:cover; user-select:none; }
+.pc__body { display:flex; flex-direction:column; gap:6px; padding:13px 16px; min-height:130px; box-sizing:border-box; }
 .pc__name { color:#f6f1e4; font:400 clamp(24px,2.1vw,33px)/1.05 var(--dp-face-stencil); text-transform:uppercase; }
 .pc__text { text-wrap:pretty; }
 .pc__composes { font-size:15px; line-height:1.2; color:var(--pc); }
@@ -90,6 +91,7 @@ html.sf-gamepad-focus .pc .pc__key2:focus, .pc .pc__key2:focus-visible { outline
   .pc.pc--screen::before, .pc__plate::before, .pc__plate::after { display:none; }
   .pc .pc__head { margin:0; padding:0 10px; height:26px; border:0; background:#0c0f13; gap:12px; }
   .pc__title { font-size:22px; }
+  .pc__kicker { font-size:15px; }
   .pc .pc__hand { --width:31.3%; gap:12px; margin:0 auto; max-height:none; }
   .pc__plate { grid-template-rows:26px minmax(0,1fr) auto 32px; outline-width:2px; }
   .pc__top, .pc__foot { padding:0 10px; font-size:14px; }
@@ -102,16 +104,17 @@ html.sf-gamepad-focus .pc .pc__key2:focus, .pc .pc__key2:focus-visible { outline
 }
 @media (orientation:landscape) and (max-height:520px) {
   .pc .pc__head { align-self:flex-start; }
+  .pc__body { min-height:95px; }
   .pc > .sf-held-ranks { position:absolute; right:12px; top:7px; max-width:55%; flex-wrap:nowrap; overflow:auto; justify-content:start; }
-  .pc__poster { object-fit:cover; }
 }
 @media (max-width:760px) and (orientation:portrait), (max-width:620px) {
   .pc .pc__hand { grid-template-columns:1fr; grid-template-rows:none; grid-auto-rows:minmax(min-content,1fr);
     align-content:start; overflow-y:auto; padding:6px; max-width:540px; }
+  .pc .pc__head { gap:8px; }
   .pc__plate { grid-template-columns:38% minmax(0,1fr); grid-template-rows:30px 1fr 34px; }
   .pc__top, .pc__foot { grid-column:1 / -1; }
   .pc__art { position:relative; }
-  .pc__poster { position:absolute; object-fit:cover; }
+  .pc__poster { position:absolute; }
   .pc__body { padding:10px; font-size:16px; justify-content:center; }
   .pc__name { font-size:22px; }
   .pc__composes { font-size:14px; }

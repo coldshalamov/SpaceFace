@@ -659,8 +659,10 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (closed) return false;
     const pilot = state.run?.pilot;
     const accepted = pending?.kind === 'card' && pilot?.banked < current.banked;
-    // The worker can publish a banked pick before its replacement offer.
-    if (accepted && pilot.banked > 0 && !pilot.offer?.cards?.length) return true;
+    // A Swarm break deals its next hand in the same answer, and may leave a spare pick banked with
+    // no hand: close at once. Elsewhere the next hand can arrive a moment after the pick.
+    if (accepted && pilot.banked > 0 && !pilot.offer?.cards?.length && now() - pending.at < 300
+      && !(run?.ruleset === 'swarm' && run.phase === 'draft')) return true;
     const next = readPilotHand(state, current);
     if (!next) {
       // The hand is finished. Kiln's bet never keeps the screen up: ignoring it is the default.
@@ -710,7 +712,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     current = next;
     kicker.textContent = next.level != null ? `Level ${next.level}` : 'Level up';
     title.textContent = 'Pick one';
-    sub.textContent = next.banked > 1 ? `${next.banked} picks waiting` : '';
+    sub.textContent = !firstSwarmBreak && next.banked > 1 ? `${next.banked} picks waiting` : '';
     rerollPrice.textContent = next.exhausted ? 'No new cards' : scrapWord(next.price);
     rerollPrice.className = 'pc__price';
     reroll.setAttribute('aria-disabled', next.canReroll ? 'false' : 'true');

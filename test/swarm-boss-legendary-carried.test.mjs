@@ -49,11 +49,13 @@ function awardToLevel(harness, level) {
 
 /** The round break: the transition the phase machine emits into `draft`, which deals the hand. */
 function roundBreak(harness) {
+  harness.state.run.phase = 'draft';
   harness.bus.emit('run:transitioned', { previousPhase: 'active', phase: 'draft' });
 }
 
 /** "Use Later": the breath ends, the next round starts, the offer stays open and banked. */
 function useLater(harness) {
+  harness.state.run.phase = 'active';
   harness.bus.emit('run:transitioned', { previousPhase: 'draft', phase: 'active' });
   assert.ok(harness.state.run.pilot.offer, 'Later leaves the hand carried');
   assert.ok(harness.state.run.pilot.banked > 0, 'Later leaves the pick banked');

@@ -167,6 +167,8 @@ test('the two intents route to the owner, and refusals are said in words', () =>
   const harness = boot(25);
   beginSwarm(harness, 25);
   harness.bus.emit('run:awardRequested', { xp: runXpForLevel(2), credits: 1000, reason: 'kill' });
+  // A Swarm hand is answered at the break, and round one's break sells no re-roll.
+  Object.assign(harness.state.run, { phase: 'draft', wave: 2 });
   assert.equal(harness.state.run.pilot.offer.cards.length, 3, 'a hand waits');
 
   // The reroll intent reaches the owner's purse and redraws.
