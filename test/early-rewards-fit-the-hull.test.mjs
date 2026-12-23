@@ -108,6 +108,8 @@ test('the first payment is bolted on at the desk, and it is a different move for
       assert.ok(slot >= 0, `${starter.name} flies out with ${part.defId} fitted`);
       assert.ok(h.state.player.moduleInventory.some((item) => item.defId === stock[slot]), 'the part it replaced is in the hold');
       assert.match(part.note, /^Fitted\. .+ is in your hold\.$/);
+      const spare = h.state.player.moduleInventory.find((item) => item.defId === stock[slot]);
+      assert.match(quoteModuleSale(h.state, spare).reason, /Issued by Helios/, 'the swapped-out yard part is a spare, not a payday');
       assert.ok(h.ship.fittings.includes(starterJobForShip(starter.shipId).requiredModule), 'the hull can still take its own jobs');
 
       // The next job on the board is one it helps with, and says so.
@@ -122,7 +124,7 @@ test('the first payment is bolted on at the desk, and it is a different move for
       // It can come off and go back on with no research, but nobody buys it.
       assert.equal(h.ships.unfitModule({ shipIndex: 0, slotIndex: slot }), true);
       const item = h.state.player.moduleInventory.find((row) => row.defId === part.defId);
-      assert.equal(quoteModuleSale(h.state, item).ok, false);
+      assert.match(quoteModuleSale(h.state, item).reason, /Issued by Kessler/);
       h.missions.ensureBoard('station_helios');
       assert.equal(h.missions.ensureBoard('station_helios').slots.find((offer) => offer.id === next.id).brief.includes(step.withPart.line),
         false, 'the board does not talk about a part that is not on the ship');

@@ -134,13 +134,13 @@ test('adventure first hour in order: rope, raider, Helios ticket, yard raid, slu
   assert.deepEqual(h.seen, ['rope', 'raider', 'dock', 'ticket', 'free'], 'beats arrive in order');
   state.story.beatIndex = 1;
 
-  // Hull ticket on the table at first dock; first board = rope/ram/run within the faction cap.
+  // Hull ticket on the table at first dock; first board = rope/run for a Hitch within the faction cap.
   const slots = h.slots();
   const ticket = slots.find((o) => o.source === 'starterJob');
   assert.ok(ticket, 'the hull ticket is posted at first dock');
   assert.equal(firstBoardActive(state), true);
   const firstBoard = slots.filter((o) => o.source === 'firstBoard');
-  assert.deepEqual(firstBoard.map((o) => o.params.firstBoardVerb), ['rope', 'ram', 'run']);
+  assert.deepEqual(firstBoard.map((o) => o.params.firstBoardVerb), ['rope', 'run']);
   assert.ok(new Set(firstBoard.map((o) => o.factionId)).size <= 4, 'at most four factions');
   for (const o of firstBoard) assert.ok(FIRST_HOUR_FACTION_IDS.includes(o.factionId), `${o.factionId} inside the cap`);
   assert.deepEqual(starterEpisodeOfferIdsReady(state), [], 'no episode before the first ticket settles');

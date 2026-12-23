@@ -36,6 +36,7 @@ import { claimJumperSpec } from '../onboarding/claimJumper.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { activeFieldSnapshot } from './fields.js';
 import { STARTER_TICKET_OFFERED } from '../data/starterJobs.js';
+import { STORY_PARTS, storyPartRows } from '../data/storyParts.js';
 import { dockVoiceNow, openDockVoice } from '../missions/dockVoice.js';
 import { CONTRACT_47A_B0_TAG } from './missionShared.js';
 import { openingJob } from '../onboarding/openingQuiet.js';
@@ -1429,6 +1430,8 @@ export const onboarding = {
       const invId = item && typeof item === 'object' ? item.defId : item;
       if (invId) held.add(invId);
     }
+    // Kessler's first payment is on its way to this hull: never send the pilot to buy it first.
+    if (!(st.story?.beatIndex > 0)) held.add(storyPartRows(STORY_PARTS.kessler, shipDefId)[0].defId);
     const slots = buildSlotList(shipDef);
     const ships = this.registry && this.registry.get && this.registry.get('ships');
     const credits = Number.isFinite(player.credits) ? Math.max(0, player.credits) : 0;

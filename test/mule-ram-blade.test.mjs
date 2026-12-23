@@ -22,6 +22,8 @@ import { makeShipEntitySpec, ships } from '../src/systems/ships.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
+import { starterRamKill } from '../src/data/starterJobs.js';
+import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 
 const speed = body => Math.hypot(body.vel.x, body.vel.z);
 
@@ -64,7 +66,7 @@ async function boot(t, bodies, { hull = 'ship_mule', swarm = true } = {}) {
   bus.on('blade:struck', p => struck.push({ ...p }));
   bus.on('physics:impact', p => hits.push({ tick: state.tick, a: p.aId, b: p.bId, closing: p.preSolveClosingSpeed }));
   // A dead ship's id goes back into use, so only its first death is the ship's.
-  bus.on('entity:killed', p => kills.some(k => k.id === p.id) || kills.push({ id: p.id, tick: state.tick, killerId: p.killerId }));
+  bus.on('entity:killed', p => kills.some(k => k.id === p.id) || kills.push({ id: p.id, tick: state.tick, killerId: p.killerId, payload: p }));
   const send = event => registry.get('input').ingestLaneDomEvent(event);
   const down = code => send(flightKeyDownDescriptor(state, { code }, () => null));
   const up = code => send(flightKeyUpDescriptor({ code }));
@@ -274,4 +276,23 @@ test('the pad, the phone, the ear and the camera all tell a throw from a stop', 
   bus.emit('blade:struck', { stopped: true, count: 1, impactNormal: { x: -1, z: 0 } });
   assert.equal(holds.length, 2, 'reduced motion keeps the world still');
   off();
+});
+
+test('the ram jobs pay for what the bow really does: a ship shot first, and ships the blade threw', async t => {
+  const shiv = await boot(t, [['wasp_swarmer', 260, 0]], { swarm: false, hull: 'ship_wasp' });
+  shiv.pilot.data.derived.ramDamageDealtMult = 1.8;
+  shiv.down('KeyW'); shiv.run(20); shiv.down('ShiftLeft');
+  // The Concussion Cannon's own mark, fresh on him right up to the meeting.
+  shiv.run(100, () => { if (!shiv.hits.length) recordImpulseProvenance(shiv.spawned[0], { actorId: shiv.pilot.id,
+    weaponId: 'wpn_concussion_cannon_s', tag: 'concussion_slug_s', appliedTick: shiv.state.tick, magnitude: 1100 }); });
+  assert.equal(shiv.kills.length, 1);
+  assert.ok(starterRamKill(shiv.kills[0].payload), 'spinning him first does not cost the pilot the ram');
+
+  const mule = await boot(t, pack(260, 8), { swarm: false });
+  mule.pilot.data.derived.ramDamageDealtMult = 1.8;
+  charge(mule); mule.run(240);
+  const ships = mule.kills.filter(k => k.payload.type === 'ship' && k.killerId === mule.pilot.id);
+  assert.ok(ships.length >= 2, `the charge breaks ships: ${ships.length}`);
+  assert.deepEqual(ships.filter(k => !starterRamKill(k.payload, mule.pilot.id))
+    .map(k => k.payload.presentation?.impactLink?.tag), [], 'and every one of them counts');
 });

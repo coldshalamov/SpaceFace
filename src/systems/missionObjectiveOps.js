@@ -538,7 +538,7 @@ export const missionObjectiveOps = {
     }
     if (m.params && m.params.requiredModule === 'mod_ram_plate') {
       if (!shipCarriesModule(activeOwnedShip(this.state), 'mod_ram_plate')) return;
-      if (!isBlindPass(m) && !starterRamKill(p)) return;
+      if (!isBlindPass(m) && !starterRamKill(p, this.state.playerId)) return;
     }
     if (m.storyTag === CONTRACT_47A_B2_TAG) {
       if (!registryWritForce(this.state, m, p)) return;
@@ -725,6 +725,12 @@ export const missionObjectiveOps = {
         // never a fabricated player kill or an extra bounty payment. Missing or
         // merely unloaded bodies do not qualify, and a dead slot never respawns.
         if (isWeighingCasualty(this.state, m, p)) this._settleBountyTargetKill(m, i, p);
+        continue;
+      }
+      // A runner that flies into the pilot's plate is rammed, not lost to somebody else.
+      if (m.params?.requiredModule === 'mod_ram_plate' && p.impactorId === this.state.playerId
+        && m.type === 'bounty_hunt') {
+        this._settleBountyTargetKill(m, i, p);
         continue;
       }
       const gone = (id) => {

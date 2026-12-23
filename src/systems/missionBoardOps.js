@@ -1730,16 +1730,19 @@ export const missionBoardOps = {
     const headEnd = offers.findIndex((offer) => offer && offer.source !== 'starterJob' && offer.source !== 'starterEpisode');
     let slot = headEnd < 0 ? offers.length : headEnd;
     let posted = false;
-    // A saved board can still hold a row this board no longer posts.
+    // Only what this hull can take: nobody's first board leads with a job that refuses them.
+    const ship = activeOwnedShip(this.state);
+    const rows = FIRST_BOARD_TICKETS.filter((row) => allowedFactions.has(row.factionId)
+      && (!row.requiredModule || shipCarriesModule(ship, row.requiredModule)));
+    // The board can still hold a row from an older save, or from before the pilot changed ship.
     for (let i = offers.length - 1; i >= 0; i--) {
       if (offers[i]?.source !== 'firstBoard'
-        || FIRST_BOARD_TICKETS.some((row) => row.id === offers[i].params?.firstBoardId)) continue;
+        || rows.some((row) => row.id === offers[i].params?.firstBoardId)) continue;
       offers.splice(i, 1);
       if (i < slot) slot -= 1;
       posted = true;
     }
-    for (const row of FIRST_BOARD_TICKETS) {
-      if (!allowedFactions.has(row.factionId)) continue;
+    for (const row of rows) {
       const named = (offer) => offer && offer.params && offer.params.firstBoardId === row.id;
       const existing = offers.find(named);
       if (existing?.source === 'firstBoard' && Number.isFinite(existing.expiresAtEpoch)) {

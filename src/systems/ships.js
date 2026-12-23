@@ -3004,7 +3004,12 @@ export const ships = {
     if (slotIndex === undefined) return issued;
     const displaced = defById(owned.fittings[slotIndex]);
     issued.fitted = this.fitModule({ shipIndex, slotIndex, instanceId: issued.instanceId }) === true;
-    if (issued.fitted && displaced) issued.displacedName = displaced.name;
+    if (issued.fitted && displaced) {
+      issued.displacedName = displaced.name;
+      // The yard's own kit, swapped out for him: a spare to refit, not a first-hour payday.
+      const spare = p.moduleInventory[p.moduleInventory.length - 1];
+      if (spare.defId === displaced.id && !spare.provenance) spare.provenance = issuedProvenance('Helios');
+    }
     return issued;
   },
 

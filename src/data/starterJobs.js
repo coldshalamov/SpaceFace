@@ -14,7 +14,7 @@ export const STARTER_JOBS = Object.freeze([
     // `withPart` is the line the board adds while the hull carries that part.
     steps: Object.freeze([
       Object.freeze({ step: 1, type: 'tow_recovery', title: 'Rope the claim boulder into the hopper', objectiveOp: 'rope_deliver', claimBodyId: 'helios_boulder_mass', rewardCr: 520,
-        withPart: Object.freeze({ defId: 'mod_swing_drive_s', line: 'Boost while the Rope is tight and the Swing Drive whips you round the tooth.' }) }),
+        withPart: Object.freeze({ defId: 'mod_swing_drive_s', line: 'Boost on a tight Rope and the Swing Drive whips you round the boulder.' }) }),
       Object.freeze({ step: 2, type: 'mining_quota', title: 'Cut iron for the dock repairs', cmdtyId: 'cmdty_ore_iron', qty: 2, rewardCr: 560 }),
       Object.freeze({ step: 3, type: 'demolition', title: 'Throw a rock through the toll tower', variant: 'guarded_tower', rewardCr: 760 }),
       Object.freeze({ step: 4, type: 'rescue_under_fire', title: 'Rope the yard crew out from under the raiders', variant: 'open_pull', rewardCr: 1000 }),
@@ -39,7 +39,8 @@ export const STARTER_JOBS = Object.freeze([
     requiredModule: 'mod_ram_plate',
     // fh2-content-first-hour-hull-first-chains: raised from 500/740/940 to 560/800/1000 so the
     // Mule's ram chain is no longer paid below the Pelican's tow chain at any step. Step 1 is
-    // the wall-of-drifters opener: it requires 3 rams (ramCount param on the step).
+    // the wall-of-drifters opener: it requires 3 rams (ramCount param on the step), flown as a pack
+    // close enough for one Snarl web to tie together.
     steps: Object.freeze([
       Object.freeze({ step: 1, type: 'bounty_hunt', title: 'Ram the gate dodger', runnerName: 'Orrin Tollhand', rewardCr: 560, ramCount: 3,
         withPart: Object.freeze({ defId: 'wpn_snarl_s', line: 'Web them together first and one run of the bow takes the lot.' }) }),
@@ -134,14 +135,19 @@ export function starterRamHail(params) {
   return 'Come closer. I can’t hear you over those guns.';
 }
 
+// What the pilot's bow leaves on a kill: the plate itself, the Mule's blade on a ship it threw, and
+// a ship broken by one already knocked flying. A tow-flail tag is not among them.
+const RAM_KILL_NAMES = new Set(['mod_ram_plate', 'ram_plate', 'blade_throw', 'chain_impact']);
+
 /**
- * True when a kill receipt is the Ram Plate. The live combat kill publishes the
- * plate on `presentation.impactLink.tag` and drops `weaponId` from that frozen
- * link. A hand-emitted `weaponId` / `tag` still counts so older proofs stay valid.
- * A tow-flail tag does not.
+ * True when a kill receipt is the pilot's ram. The live combat kill publishes its tag on
+ * `presentation.impactLink.tag` and drops `weaponId` from that frozen link. A hand-emitted
+ * `weaponId` / `tag` still counts so older proofs stay valid. A ship that breaks on the pilot's
+ * own hull counts whoever was driving: meeting it nose to nose is the ram.
  */
-export function starterRamKill(payload) {
+export function starterRamKill(payload, playerId = null) {
   if (!payload || typeof payload !== 'object') return false;
+  if (playerId != null && payload.impactorId === playerId) return true;
   const presentation = payload.presentation && typeof payload.presentation === 'object'
     ? payload.presentation
     : null;
@@ -157,10 +163,7 @@ export function starterRamKill(payload) {
     link && link.weaponId,
     link && link.tag,
   ];
-  for (const name of names) {
-    if (name === 'mod_ram_plate' || name === 'ram_plate') return true;
-  }
-  return false;
+  return names.some((name) => RAM_KILL_NAMES.has(name));
 }
 
 
@@ -222,10 +225,10 @@ export function starterEpisodeOfferIdsReady(state) {
 // iron is one step of the Hitch's own chain and never a second ticket here. The board stays authored
 // until three starter tickets are settled (the landed starterJobStep bag — no new save shape);
 // a save at three or more, or with no starter hull active, reads the ordinary rolled board.
-// The ram row follows the landed starter-ram convention: readable by any hull, refused at
-// accept without the plate. The five-beats onboarding sequence lands the ticket offer at the
-// first dock (dock beat completion stamps STARTER_TICKET_OFFERED and builds the board), so
-// "after the ticket" here reads that same landed starter-step state.
+// The ram row posts only while the hull carries the plate, so the Hitch leads with two. The
+// five-beats onboarding sequence lands the ticket offer at the first dock (dock beat completion
+// stamps STARTER_TICKET_OFFERED and builds the board), so "after the ticket" here reads that same
+// landed starter-step state.
 export const FIRST_BOARD_DONE_TICKETS = 3;
 
 export const FIRST_BOARD_TICKETS = Object.freeze([

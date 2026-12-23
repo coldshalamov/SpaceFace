@@ -743,12 +743,13 @@ export const collisionConsequences = {
     // A ram/flail identity check must read the CONTACT's own causal attribution: while towing
     // the rope's freshest provenance would otherwise shadow the direct-contact fact and silently
     // disarm the strike verb. Rope-family records ride a body the tether is already working —
-    // they are not this contact's fresh cause. Any other recorded impulse (a gun hit, a blast,
-    // a well pull) IS the real cause and outranks the plate.
+    // they are not this contact's fresh cause. Nor is the pilot's own shot or shove: he set the
+    // ship up and then drove into it, and that is the ram. Anybody else's recorded impulse (a gun
+    // hit, a blast, a well pull) IS the real cause and outranks the plate.
     const explicitContact = explicitContactProvenance(payload, tick);
     const ramProvenance = explicitContact
       && explicitContact.actorId === state.playerId
-      && causalProvenanceShadowsOnlyRope(causalProvenance)
+      && (causalProvenanceShadowsOnlyRope(causalProvenance) || causalProvenance.actorId === state.playerId)
         ? explicitContact : causalProvenance;
     const ramPlate = playerRamPlateImpact(other, state.playerId, tick, ramProvenance, state);
     _evidenceArg.tick = tick;

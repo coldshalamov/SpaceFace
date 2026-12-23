@@ -33,6 +33,11 @@ test('Mule board writ settles only after three runner ram kills', () => {
     assert.equal(mission.objectiveTarget, 3);
     assert.equal(mission.targetEntityIds.length, 3);
     const ids = [...mission.targetEntityIds];
+    // One Snarl web reaches 120 WU: the three come in close enough to be tied together.
+    const at = ids.map((id) => state.entities.get(id).pos);
+    for (const p of at) {
+      assert.ok(Math.hypot(p.x - at[0].x, p.z - at[0].z) < 120, `the runners fly as a pack ${JSON.stringify(at)}`);
+    }
     const player = state.entities.get(state.playerId);
     player.data = player.data || {};
     player.data.derived = getDerivedStats('ship_mule', ['mod_ram_plate']);
@@ -50,6 +55,21 @@ test('Mule board writ settles only after three runner ram kills', () => {
         packet: { source: { kind: 'collision_craft', weaponId: 'mod_ram_plate',
           impulseProvenance: impact.provenance, collisionPresentation } },
       });
+      // The second flies into your plate by itself: still a ram, and never a lost mark.
+      if (index === 1) {
+        sim.bus.emit('entity:killed', { id, killerId: id, impactorId: state.playerId, type: target.type,
+          pos: { ...target.pos } });
+        assert.equal(mission.objectiveProgress, 2);
+        continue;
+      }
+      // The last one is broken by the ship you rammed, not by your own bow.
+      if (index === 2) {
+        const thrown = { ...presentation, impactLink: { ...presentation.impactLink, tag: 'chain_impact' } };
+        sim.bus.emit('entity:killed', { id, killerId: state.playerId, type: target.type,
+          pos: { ...target.pos }, presentation: thrown });
+        assert.equal(state.missions.active.includes(mission), false);
+        continue;
+      }
       sim.bus.emit('entity:killed', { id, killerId: state.playerId, type: target.type,
         pos: { ...target.pos }, presentation });
       assert.equal(state.missions.active.includes(mission), index < 2);
