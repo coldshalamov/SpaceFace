@@ -683,22 +683,19 @@ export const haul = {
       else if (haulLeavesGlass(core.pos.x - pilot.pos.x, core.pos.z - pilot.pos.z, last.vx - pilot.vel.x, last.vz - pilot.vel.z)) this._burst(state, 'glass');
       else if (state.tick - flying.launchTick >= HAUL.flightTicks) this._burst(state, 'time');
       if (state.haulFlying === flying && flying.broke.size > 0 && into && Math.hypot(into.x, into.z) < this.law.breakSpeed) this._burst(state, 'slow');
-      if (state.haulFlying === flying && this._bestHere(state, flying, pilot)) this._burst(state, 'near');
+      if (state.haulFlying === flying && this._bestHere(state, flying, core, pilot)) this._burst(state, 'near');
     }
   },
 
   /** True where its ships reach the most enemies, with nobody left ahead for the whole of it to run into. */
-  _bestHere(state, flying, pilot) {
-    const { ships, last, shape, launchTick } = flying, flown = state.tick - launchTick;
+  _bestHere(state, flying, core, pilot) {
+    const { ships, last, launchTick } = flying, flown = state.tick - launchTick;
     if (ships.length < this.law.fuseFrom || flown < HAUL.fuseTicks) return false;
     const foes = enemies(state);
     // Still flying, and still in the picture, in `t` seconds.
     const lasts = t => flown + t * 60 < HAUL.flightTicks && !haulOffGlass(
       last.x + last.vx * t - pilot.pos.x - pilot.vel.x * t, last.z + last.vz * t - pilot.pos.z - pilot.vel.z * t);
-    for (const foe of foes) {
-      if (lasts(haulMeets(foe.pos.x - last.x, foe.pos.z - last.z, foe.vel.x - last.vx, foe.vel.z - last.vz,
-        shape.reach + foe.radius))) return false;
-    }
+    if (foes.some(foe => this._runsInto(flying, core, foe, lasts))) return false;
     const here = this._aimBurst(state, flying, foes, 0).worth;
     if (!(here > 0)) return false;
     for (let i = 1; i <= HAUL.fuseLooks; i++) {
@@ -707,6 +704,20 @@ export const haul = {
       if (this._aimBurst(state, flying, foes, t).worth > here) return false;
     }
     return true;
+  },
+
+  /**
+   * Whether this ship is in its way: what it is made of has to touch it, turned as it will be by then. The pile is
+   * no disc, and a ship it would only fly past must not hold back the burst that would have reached it.
+   */
+  _runsInto({ ships, last, shape }, core, foe, lasts) {
+    const x = foe.pos.x - last.x, z = foe.pos.z - last.z, vx = foe.vel.x - last.vx, vz = foe.vel.z - last.vz;
+    const t = haulMeets(x, z, vx, vz, shape.reach + foe.radius);
+    if (!lasts(t)) return false;
+    const rot = last.rot + core.angVel * t, c = Math.cos(rot), s = Math.sin(rot), skin = HAUL.fuseHull * foe.radius;
+    const meets = (sx, sz, radius) => haulMeets(x - sx, z - sz, vx, vz, radius + skin) < Infinity;
+    return meets(0, 0, HAUL.coreCollider * core.radius)
+      || ships.some(ship => meets(ship.x * c - ship.z * s, ship.x * s + ship.z * c, HAUL.shipCollider * ship.radius));
   },
 
   /** The Rope has caught the haul in the air: it is on the Rope again, all of it. */
@@ -873,6 +884,16 @@ export const haul = {
     const flying = state.haulFlying;
     state.haulFlying = null;
     this._putDown(state, flying);
+  },
+
+  /** A claim's hook has caught the haul in the air, so nothing bursts. Everyone it carried, the furthest out first. */
+  landHaul() {
+    const { state } = this, { ships, coreId } = state.haulFlying, core = state.entities.get(coreId);
+    const out = [...ships].sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))
+      .map(ship => living(state, ship.id, ship.gen)).filter(Boolean);
+    this._endFlight(state);
+    for (const wreck of out) { wreck.vel.x = core.vel.x; wreck.vel.z = core.vel.z; wreck.angVel = 0; }
+    return [...out, core];
   },
 
   /** Take the haul off the Rope and put it down. */
