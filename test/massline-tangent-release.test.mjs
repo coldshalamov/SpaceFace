@@ -55,7 +55,7 @@ test('a taut release leaves the hull on ballistics — no impulse, no rewrite, n
     assert.equal(outcome.playerAlive, true);
     assert.equal(outcome.covertEvents.length, 0,
       `seed ${seed}: no physics:impact / combat:damage / entity:killed / tether:whipImpact is emitted in a no-contact run`);
-    assert.deepEqual(outcome.launch, [{ x: 0, z: 560 }]); // 40 kg × 35% of 40 m/s
+    assert.deepEqual(outcome.launch, [{ x: 0, z: 720 }]); // 40 kg × 45% of 40 m/s (82ac1da8b2: a real launch)
     assert.equal(outcome.queuedImpulses, 0,
       `seed ${seed}: only the pilot receives a linear launch impulse`);
     assert.equal(outcome.velTrail.every((v) => v.x === 0 && v.z === 120), true,
