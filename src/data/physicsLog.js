@@ -146,7 +146,7 @@ export const PHYSICS_LOG_EVENTS = Object.freeze([
   'cargo:delivered', 'vael:lienClamped', 'vael:lienPaid', 'vael:lienCut', 'vael:lienThrown',
   'helix:lienFiled', 'helix:lienStuck', 'lossLedger:recorded', 'custody:recorded',
   'aftermathWreck:recorded', 'law:recordAudit', 'mail:delivered', 'survivorPod:delivered',
-  'occupation:delivered', 'swarm:killPopup',
+  'occupation:delivered',
   'line:recordStamped',
 ]);
 
@@ -211,10 +211,6 @@ export function physicsLogLine(eventName, payload = {}) {
     case 'mail:delivered': return pickOf(p, PERSONNEL_LINES)();
     case 'survivorPod:delivered': return PERSONNEL_LINES[1]();
     case 'occupation:delivered': return PERSONNEL_LINES[2]();
-    case 'swarm:killPopup': {
-      const word = String(p.word || '').toUpperCase();
-      return word ? `ARENA: ${word}` : null;
-    }
     default:
       return null;
   }

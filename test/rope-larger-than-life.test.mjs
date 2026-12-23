@@ -215,7 +215,7 @@ test('a fast payload leaving a slack line is still a throw: no launch, no drop, 
   const ratings = [], feedback = [], validations = [];
   sim.bus.on('tether:releaseRated', p => ratings.push(p));
   sim.bus.on('massline:releaseValidated', p => validations.push(p));
-  for (const event of ['massline:throw', 'hero:beat', 'swarm:masteryStamp', 'swarm:lineTechniqueNear']) {
+  for (const event of ['massline:throw', 'hero:beat', 'swarm:masteryStamp']) {
     sim.bus.on(event, () => feedback.push(event));
   }
   sim.step(SIM_DT);

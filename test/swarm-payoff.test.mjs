@@ -58,6 +58,7 @@ function kill(h, { cause = 'direct', surface = null } = {}) {
 
 function advance(h, seconds) {
   h.state.simTime += seconds;
+  h.state.tick += 1;
   swarmJuice.update(DT, h.state);
 }
 
@@ -66,9 +67,9 @@ test('credited kills climb the announce ladder in order', () => {
   kill(h); advance(h, 0.1);
   kill(h); advance(h, 0.1);
   kill(h); advance(h, 0.1);
-  kill(h);
-  const words = named(h, 'swarm:announce').map((e) => e.payload.text);
-  assert.deepEqual(words, ['DOUBLE', 'TRIPLE', 'QUAD']);
+  kill(h); advance(h, 0.1);
+  const words = named(h, 'swarm:word').map((e) => e.payload.word);
+  assert.deepEqual(words, ['TRIPLE', 'QUAD']);
   swarmJuice.destroy();
 });
 
@@ -93,7 +94,7 @@ test('two pile-ups keep their calls without slowing the world', () => {
   kill(h, { cause: 'terrain_collision', surface: 'terrain' });
   advance(h, DT);
   assert.deepEqual(h.effects.describeRequests(), {});
-  const texts = named(h, 'swarm:announce').map((e) => e.payload.text).filter((t) => t.startsWith('Pile-up'));
+  const texts = named(h, 'swarm:word').map((e) => e.payload.word).filter((t) => t.startsWith('Pile-up'));
   assert.ok(texts.length >= 2, 'the count still climbs — presentation, not silence');
   swarmJuice.destroy();
 });

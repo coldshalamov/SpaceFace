@@ -35,7 +35,6 @@ import { bombPrimeLine, statusPayoffLine } from '../data/statusPayoffs.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { physicsLogLine, physicsLogSilent, PHYSICS_LOG_EVENTS } from '../data/physicsLog.js';
 import { onFrame } from './orrery/motion.js';
-import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { isAdventureFlight, plainCallout } from './attentionGlass.js';
 import { getStage } from './stage.js';
@@ -144,33 +143,7 @@ export function handlineSenseLine(eventName, payload) {
     const id = p.targetId != null ? String(p.targetId) : 'shunt';
     return { key: `shunt:${id}`, name: 'SHUNT', detail: dv == null ? '' : String(dv) };
   }
-  return impactGradeLine(eventName, p);
-}
-
-/**
- * A whip or a sweep already rates glance, solid, or crushing and then says
- * only "impact". The callout names the grade. An unrated contact stays quiet.
- * The number is the speed the receipt already carried.
- */
-export function impactGradeLine(eventName, payload) {
-  const sweep = eventName === 'massline:sweepImpact';
-  const whip = eventName === 'tether:whipImpact';
-  if (!sweep && !whip) return null;
-  const p = payload || {};
-  const name = p.rating === 'crushing' ? (sweep ? 'Smashed through pack' : 'Smashed into wall')
-    : p.rating === 'solid' ? (sweep ? 'Solid sweep' : 'Solid hit')
-    : p.rating === 'glance' ? (sweep ? 'Glancing sweep' : 'Glancing hit')
-    : null;
-  if (!name) return null;
-  const raw = sweep ? p.transverseSpeed : p.relSpeed;
-  const spd = Number.isFinite(raw) ? Math.round(raw) : null;
-  const id = p.victimId != null ? String(p.victimId) : 'hit';
-  const tick = p.tick != null ? String(p.tick) : '0';
-  return {
-    key: `${sweep ? 'sweep' : 'whip'}:${id}:${tick}`,
-    name,
-    detail: '',
-  };
+  return null;
 }
 
 function trickBaseName(trick) {
@@ -309,17 +282,6 @@ function mk(doc, tag, className, text) {
   return node;
 }
 
-// SWARM-03 / row 481 — kill causes reach the stunt line (SWARM_EXPANSION §10): every physics kill
-// already carries its cause family and a word on `swarm:killPopup` (swarmJuice reads the kill-
-// presentation receipt and the LIVE ARENA's vocabulary), so SLAMMED/MINED/BANKED/SLUNG stop being
-// invisible payouts in whatever language the room speaks. The gate is the CAUSE, never the word:
-// arena tables rename the words (PRESSED, WELLED, ASHED …) and a word list would drop them.
-// Gun kills (direct) stay quiet — guns never needed teaching. Friendly fire is its own receipt
-// (the announcer already says COLLATERAL), excluded on the payload flag, never by matching a word.
-// Repeats inside the TTL roll the count like a pinball display, keyed so the three-line budget is
-// spent on kinds, not on spam.
-const SWARM_TEACHING_CAUSES = new Set(['terrain', 'collision', 'explosive']);
-
 function collectText(node, acc) {
   if (!node) return acc;
   if (typeof node.textContent === 'string' && node.textContent) acc.push(node.textContent);
@@ -422,7 +384,9 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
   function calloutScope(st) {
     if (!st || st.mode !== 'flight') return null;
     if (st.ui && ((st.ui.screenStack && st.ui.screenStack.length) || st.ui.docked)) return null;
-    const run = st && st.run;
+    // A Swarm fight speaks one earned word, in the centre lane (swarmJuiceHud). The hit says the rest.
+    if (isSwarmGlass(st)) return null;
+    const run = st.run;
     if (run && run.kind === 'survival' && run.phase !== 'inactive') return { run, adventure: false };
     return { run: null, adventure: true };
   }
@@ -653,10 +617,8 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
       }
       return false;
     }
-    // FB-012 / DEMO-SWARM-HUD-1 — the style/chain meter lives in ONE place in Swarm (top centre
-    // in swarmJuiceHud/survivalHud), so stuntCallout's legacy combo meter stays dark during Swarm
-    // and only renders for non-Swarm survival runs. Adventure speaks through the callout lines.
-    const combo = !scope.adventure && !isSwarmGlass(st) && st.stunts && typeof st.stunts === 'object'
+    // The combo meter renders for the named survival trials only. Adventure speaks through the lines.
+    const combo = !scope.adventure && st.stunts && typeof st.stunts === 'object'
       ? st.stunts.combo : null;
     const readout = comboReadout(combo, st.tick);
     pruneLines(Number.isFinite(Number(now)) ? Number(now) : wallNow());
@@ -838,39 +800,6 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
   }
 
   const unsubs = [];
-  // word -> { count, until } — the physics-cause counters that ride the same TTL the
-  // line does, so "SLAMMED ×4" is four kills inside one beat, not a lifetime total.
-  const causeRuns = new Map();
-  function onSwarmKill(p) {
-    if (destroyed) return;
-    const st = getState();
-    const scope = calloutScope(st);
-    // Runs only: the word stream is swarm-authored, and adventure has no swarm bus events.
-    if (!scope || scope.adventure) return;
-    // Swarm glass (S2/S3): in a live Swarm round the juice lane already speaks each kill —
-    // the Adventure-side register never draws it.
-    if (isSwarmGlass(st)) return;
-    if (!p) return;
-    // Friendly fire already has its own announcer beat (COLLATERAL); the teaching lane is the
-    // player's own physics kills. Excluded on the payload flag, never on a word.
-    if (p.friendlyFire === true) return;
-    if (!SWARM_TEACHING_CAUSES.has(p.cause)) return;
-    const word = p.word;
-    if (typeof word !== 'string' || word.length === 0) return;
-    const now = calloutNow();
-    let rec = causeRuns.get(word);
-    if (!rec || rec.until <= now) rec = { count: 0 };
-    // S3 fair credit: the run counts credited BODIES, not receipts — a brood batch
-    // arrives as one receipt carrying its body count.
-    rec.count += Math.max(1, Math.trunc(Number(p.count) || 1));
-    rec.until = now + CALLOUT_TTL_MS;
-    causeRuns.set(word, rec);
-    addLine('log:swarm:killPopup', `ARENA: ${word.toUpperCase()}`,
-      rec.count > 1 ? `×${rec.count}` : '', now, CALLOUT_TTL_MS, false);
-    spoken = rec.count > 1 ? `${word.toLowerCase()}, ${rec.count} in a row` : word.toLowerCase();
-    sr.textContent = spoken;
-    wake();
-  }
   if (bus && typeof bus.on === 'function') {
     unsubs.push(bus.on('hud:layoutChanged', () => {
       if (!root.hidden) scheduleSeatClearOfRatchet(true);
@@ -897,24 +826,9 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     const speak = (line) => {
       if (!line) return;
       if (FIRST_BEAT_NAMES.has(line.name) && firstBeatsSaid.has(line.name)) return;
-      // Swarm glass (S2 task 3) + X3 Adventure glass: a moment draws only when it reads as a
-      // plain ≤3-word callout — LOG registers, snag/ride/strain telemetry and mass figures never
-      // reach the lane in either mode.
-      if ((isSwarmGlass(state) || isAdventureFlight(state)) && !plainCallout(line.name)) return;
-      // Swarm: a first-beat word is spoken in the centre lane by the announcer (it outranks kill
-      // words there, ~1.3 s, then hands back). The column below stays for Adventure.
-      if (FIRST_BEAT_NAMES.has(line.name) && isSwarmGlass(state) && bus) {
-        firstBeatsSaid.add(line.name);
-        bus.emit('swarm:announce', { kind: 'firstbeat', text: line.name, count: 1 });
-        return;
-      }
-      // Swarm: a first-beat word is spoken in the centre lane by the announcer (it outranks kill
-      // words there, ~1.3 s, then hands back). The column below stays for Adventure.
-      if (FIRST_BEAT_NAMES.has(line.name) && isSwarmGlass(state) && bus) {
-        firstBeatsSaid.add(line.name);
-        bus.emit('swarm:announce', { kind: 'firstbeat', text: line.name, count: 1 });
-        return;
-      }
+      // X3 Adventure glass: a moment draws only when it reads as a plain callout of three words or
+      // fewer. LOG registers, snag/ride/strain telemetry and mass figures never reach the lane.
+      if (isAdventureFlight(state) && !plainCallout(line.name)) return;
       // Adventure: the same word in the same upper-centre seat (firstBeatCentre.js), same voice.
       if (FIRST_BEAT_NAMES.has(line.name) && bus) {
         firstBeatsSaid.add(line.name);
@@ -975,12 +889,6 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
           && (record.source === 'automation:assetLost' || record.source === 'automation:outpostRaided');
         if (!playerCause && !ownHull && !ownAutomation) return;
       }
-      // Swarm's cause lane already files this same kill word, including its run count.
-      // The two durable world records need no additional flight-register receipt during
-      // this fast arena: their owners still record them normally.
-      if (eventName === 'swarm:killPopup') return;
-      if (!scope.adventure && isSwarmRuleset(scope.run.ruleset)
-        && (eventName === 'lossLedger:recorded' || eventName === 'aftermathWreck:recorded')) return;
       const line = physicsLogLine(eventName, payload || {});
       if (!line) return;
       speak({ key: `log:${eventName}`, name: line, detail: '' });
@@ -1001,8 +909,8 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
       if (me == null || !payload || (payload.ownerId !== me && payload.controllerId !== me && payload.actorId !== me)) return;
       onHandlineSense('tether:broke')(payload);
     }));
-    // First kill by physics (a thrown body, a rock, a wall): CRUSHED, once per run, Adventure only —
-    // Swarm's own cause lane already names every kill. A gun kill keeps the world-anchored DESTROYED.
+    // First kill by physics (a thrown body, a rock, a wall): CRUSHED, once per run. A gun kill keeps
+    // the world-anchored DESTROYED.
     unsubs.push(bus.on('entity:killed', (payload) => {
       if (destroyed || !payload) return;
       const st = getState();
@@ -1020,8 +928,6 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     }));
     unsubs.push(bus.on('tether:snapCatch', onHandlineSense('tether:snapCatch')));
     unsubs.push(bus.on('tether:reelPump', onHandlineSense('tether:reelPump')));
-    unsubs.push(bus.on('tether:whipImpact', onHandlineSense('tether:whipImpact')));
-    unsubs.push(bus.on('massline:sweepImpact', onHandlineSense('massline:sweepImpact')));
     unsubs.push(bus.on('massline:bridleCut', onHandlineSense('massline:bridleCut')));
     unsubs.push(bus.on('well:fling', onOwnedSense('well:fling', (st, payload) =>
       payload.targetId === st.playerId || payload.victimId === st.playerId)));
@@ -1057,8 +963,6 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     }));
     for (const event of ['game:newGame', 'save:loaded']) unsubs.push(bus.on(event, () => {
       heardStatuses.clear();
-      // The run maps ride the same session — a leftover count must not greet the next run.
-      causeRuns.clear();
       renderMeter(null);
       for (const entry of lineNodes.values()) if (entry.node.parentNode) entry.node.parentNode.removeChild(entry.node);
       lineNodes.clear();
@@ -1074,14 +978,11 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
       if (!calloutScope(st) || !payload || payload.ownerId !== st.playerId) return;
       speak(bombPrimeLine(payload));
     }));
-    // SWARM-03 — the physics cause tag, on the lane that already names tricks.
-    unsubs.push(bus.on('swarm:killPopup', (p) => onSwarmKill(p)));
     unsubs.push(bus.on('run:ended', () => {
       for (const entry of lineNodes.values()) {
         if (entry.node.parentNode) entry.node.parentNode.removeChild(entry.node);
       }
       lineNodes.clear();
-      causeRuns.clear();
       if (!root.hidden) {
         root.hidden = true;
         notifyFlightTextGeometryIfChanged();
@@ -1092,7 +993,6 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
         if (entry.node.parentNode) entry.node.parentNode.removeChild(entry.node);
       }
       lineNodes.clear();
-      causeRuns.clear();
       if (!root.hidden) {
         root.hidden = true;
         notifyFlightTextGeometryIfChanged();

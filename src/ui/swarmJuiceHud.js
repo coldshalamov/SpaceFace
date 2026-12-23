@@ -2,7 +2,7 @@
 //
 // The DOM half of the swarm-only feedback layer. swarmJuice (src/systems/swarmJuice.js)
 // publishes the honest events — kill popups with cause words, the multi-kill announcer,
-// round slam and clear tally, boss card and boss-down word, and the chain shatter — and this
+// round slam and clear tally, boss card and boss-down word — and this
 // layer draws them, top-centre and at the kill point, louder than Adventure is allowed
 // to be (§11 decision 4: the in-flight arcade layer is Swarm's own style).
 // It draws only what comes and goes. The standing boss bar, round, score and chain belong to
@@ -17,7 +17,6 @@
 // intents; the only outbound traffic is its own DOM.
 
 import { ensureStyle } from './kit/style.js';
-import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { bindCalloutVoice, claimCalloutVoice, resetCalloutVoice, unbindCalloutVoice } from './calloutVoice.js';
 import { flightWarningByState, invalidateAvoidRects } from './hudAvoidRects.js';
 import { subjectHullScreenRect } from './masslineHud.js';
@@ -38,8 +37,6 @@ import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { championNameplateCss, liveChampionNameplate } from './hudBrackets.js';
 import { createFreightTalk } from './freightTalk.js';
-import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
-import { readPageProfileItem, writePageProfileItem } from '../save/store/saveFileStore.js';
 
 export { kilnSilentFor };
 
@@ -64,7 +61,6 @@ function impactTop(x, y, half, h, blocks, down, limit) {
 }
 
 const CALL_TTL_S = 1.25;
-const TIER_TTL_S = 1.4;
 const SLAM_LINGER_S = 0.75;
 const SLAM_MAX_S = 1.9;
 /** A round that asks a question holds its card long enough to read the question and find the key. */
@@ -79,53 +75,28 @@ export const SWARM_BOSSDOWN_TTL_S = 1.6;
 const BOSSDOWN_TTL_S = SWARM_BOSSDOWN_TTL_S;
 /** The killing blow's cause only names the boss word when it landed with the fall. */
 export const SWARM_BOSS_DOWN_CAUSE_WINDOW_S = 1;
-const SHATTER_TTL_S = 1.25;
 /** fh2-feel-verbs-mastery-marks — a first's stencil stamp holds top-centre for this long. */
 export const SWARM_MASTERY_STAMP_TTL_S = 0.9;
-/** fh2-u-line-techniques — a near-miss card holds long enough to read its one line. */
-export const SWARM_TECHNIQUE_CARD_TTL_S = 2.4;
-/** Learned Line techniques persist here (the range-licence pattern): once stamped, never carded again. */
-export const SWARM_LINE_TECHNIQUES_KEY = STORAGE_KEYS.pageKeys.lineTechniques;
-
-export function readLearnedLineTechniques(storage) {
-  const out = new Set();
-  try {
-    const raw = JSON.parse(readPageProfileItem(SWARM_LINE_TECHNIQUES_KEY, storage) || 'null');
-    const ids = Array.isArray(raw) ? raw : [];
-    for (const id of ids.slice(0, 16)) {
-      if (typeof id === 'string' && /^[a-z][a-z0-9_]*$/.test(id)) out.add(id);
-    }
-  } catch { /* no storage: learned lasts this session only */ }
-  return out;
+/**
+ * One earned word at a time, wherever it stands: a call, a word at the hit, or a first's stamp.
+ * Higher outranks lower. A pile-up climbs inside its own rung with every body it takes.
+ */
+const CALL_PRIORITY = Object.freeze({ bossdown: 5, bossact: 4, firstbeat: 4, closer: 4, overdrive: 4,
+  chainstar: 3, callin: 2, revenge: 2, closecall: 2 });
+const HERO_WORD_RANK = 3.5;
+const STAMP_RANK = 3;
+const MACHINE_WORD_RANK = 2.1;
+/** Praise repeats only when the next deed beats the last one inside this breath. */
+const WORD_QUIET_S = 3;
+const PRAISE = new Set(['multi', 'hero', 'revenge', 'closecall', 'chainstar']);
+function impactWordRank(p) {
+  if (p.kind === 'hero') return HERO_WORD_RANK;
+  if (p.kind !== 'multi') return STAMP_RANK; // a card taken between rounds
+  return Number.isFinite(p.count) ? 2 + Math.min(p.count, 90) / 100 : MACHINE_WORD_RANK;
 }
-
-export function storeLearnedLineTechniques(learned, storage) {
-  try {
-    writePageProfileItem(
-      SWARM_LINE_TECHNIQUES_KEY, JSON.stringify([...(learned || [])].slice(0, 16)), storage);
-  } catch { /* optional local record */ }
-}
-// Higher speaks over lower. Boss beats outrank kill words; counted repeats and small receipts
-// (a close call, a pile-up tick) never talk over a bigger moment.
-const CALL_PRIORITY = Object.freeze({ bossdown: 5, bossact: 4, overdrive: 3, chainstar: 3,
-  firstbeat: 4, closer: 4, multikill: 3, callin: 2, revenge: 2, closecall: 2, pileup: 2, collateral: 1, discharge: 1,
-  // A recovery word (SHIELD BACK, HULL PATCHED) is a receipt, never news over a fight word.
-  recovery: 1 });
 const CALL_PRIORITY_DEFAULT = 2;
 /** A beat that waited this long behind a higher one is stale news — it is dropped, not shown late. */
 const BEAT_STALE_S = 12;
-
-/** Plain-word sanitation for announcer callouts (never leaks internal words like COLLATERAL). */
-export function swarmAnnounceDisplayText(text, kind = '') {
-  const raw = String(text || '').trim();
-  if (!raw) return '';
-  // An enemy killed by the room or by another enemy: they caught each other, not "friendly fire"
-  // (which reads as the player hurting an ally).
-  const internal = /^(COLLATERAL|FRIENDLY FIRE)(?![A-Z])/i;
-  if (internal.test(raw)) return raw.replace(internal, 'CROSSFIRE');
-  if (kind === 'collateral') return 'CROSSFIRE';
-  return raw;
-}
 
 /** The popup's one line: the money/score figure first, the cause word riding it. */
 export function swarmPopupText({ word = '', score = 0, credits = 0 } = {}) {
@@ -335,8 +306,6 @@ export const swarmJuiceHud = {
     this._unsubs.push(this.bus.on('swarm:killPopup', (p) => this._queueImpactPopup(p, 'score')));
     // fh2-feel-verbs-mastery-marks — the detector's stamp receipt for a once-ever first.
     this._unsubs.push(this.bus.on('swarm:masteryStamp', (p) => this._onMasteryStamp(p)));
-    // fh2-u-line-techniques — the detector's near-miss receipt for its one-line card.
-    this._unsubs.push(this.bus.on('swarm:lineTechniqueNear', (p) => this._onLineTechniqueNear(p)));
     this._unsubs.push(this.bus.on('swarm:announce', (p) => this._onAnnounce(p)));
     this._unsubs.push(this.bus.on('run:objectiveKill', (p) => {
       if (typeof p?.word === 'string' && p.word) {
@@ -356,11 +325,6 @@ export const swarmJuiceHud = {
       this._publishBoss();
     }));
     this._unsubs.push(this.bus.on('swarm:chain', (p) => this._onChain(p)));
-    this._unsubs.push(this.bus.on('swarm:chainBroken', (p) => this._onChainBroken(p)));
-    this._unsubs.push(this.bus.on('swarm:chainTier', (p) => this._onChainTier(p)));
-    this._unsubs.push(this.bus.on('swarm:chainShatter', (p) => this._onShatter(p)));
-    // inf-overdrive-mark: how long the opened window holds. The run plate's chain keeps saying it.
-    this._unsubs.push(this.bus.on('swarm:overdrive', (p) => this._onHeroOverdrive(p)));
     this._unsubs.push(this.bus.on('run:waveStarted', (p) => this._onFight(p)));
     this._unsubs.push(this.bus.on('run:started', () => this._resetModel()));
     // The run plate keeps a standing boss through the results; every event line stops here.
@@ -400,11 +364,8 @@ export const swarmJuiceHud = {
     // The bridge is a singleton: a fresh run must not inherit the previous run's boss, banner or
     // "clear owns the beat" state (a retry would hide the first chain).
     resetSwarmChainBridge({ keepBoss });
-    this._chain = 0;
     this._chainBest = 0;
-    this._overdriveRate = 0;
-    this._tierName = '';
-    this._tierUntil = 0;
+    this._word = null; // the earned word last granted: { rank, until, quietUntil }
     for (const call of this._calls || []) call.node?.remove?.();
     this._calls = [];
     this._clearImpactPopups();
@@ -421,17 +382,8 @@ export const swarmJuiceHud = {
     this._lastKillCause = null;
     this._championPlateText = '';
     this._mawAperture = {};
-    this._shatter = null;
     this._stamp = null;
     this._stampQueue = [];
-    // fh2-u-line-techniques: the card is once per run (this set) and never once learned
-    // (persisted storage, unioned with anything learned this session).
-    this._techCard = null;
-    this._techCardsSeen = new Set();
-    this._learnedTechniques = new Set([
-      ...(this._learnedTechniques || []),
-      ...readLearnedLineTechniques(),
-    ]);
     this._freight?.reset();
     this._boardOn = false;
     this._level = 'full';
@@ -487,17 +439,12 @@ export const swarmJuiceHud = {
       && this._level !== 'off';
     if (!visible) {
       const simNow = Number.isFinite(st.simTime) ? st.simTime : 0;
-      if (this._stamp && simNow >= this._stamp.until) {
-        this._stamp = this._stampQueue.shift() || null;
-        if (this._stamp) this._stamp.until = simNow + SWARM_MASTERY_STAMP_TTL_S;
-      }
-      if (this._techCard && simNow >= this._techCard.until) this._techCard = null;
+      this._advanceStamp(simNow);
       const flight = !!run && st.mode === 'flight' && !st.ui?.docked;
       const showImpact = flight && run.kind === 'adventure'
         && (this._impactPending.length > 0 || this._popups.length > 0);
       const showStamp = flight && this._level !== 'off' && !!this._stamp;
-      const showTech = flight && this._level !== 'off' && !!this._techCard;
-      if (!showImpact && !showStamp && !showTech) {
+      if (!showImpact && !showStamp) {
         this._clearImpactPopups();
         this._hide();
         return;
@@ -506,15 +453,13 @@ export const swarmJuiceHud = {
       if (!dom) return;
       this._show(dom);
       seatChapter(dom, false);
-      seatAdventureInstruction(dom, run.kind === 'adventure' && (showTech || showStamp));
-      for (const item of [dom.calls, dom.shatter, dom.slam, dom.tally, dom.card, dom.bossDown]) {
+      seatAdventureInstruction(dom, run.kind === 'adventure' && showStamp);
+      for (const item of [dom.calls, dom.slam, dom.tally, dom.card, dom.bossDown]) {
         setHidden(item, true);
       }
       if (dom.root.dataset.level !== this._level) dom.root.dataset.level = this._level;
       if (showStamp) this._text(dom.stamp, this._stamp.text);
       setHidden(dom.stamp, !showStamp);
-      if (showTech) this._text(dom.techCard, this._techCard.text);
-      setHidden(dom.techCard, !showTech);
       swarmChainBridge.bannerActive = false;
       swarmChainBridge.subCallActive = false;
       swarmChainBridge.clearActive = false;
@@ -551,7 +496,7 @@ export const swarmJuiceHud = {
 
     // --- ONE single top-center lane coordinated through Stage/attention -----------
     // Priority: BOSS DOWN > round banner / FIGHT > boss intro card > clear tally >
-    // announcer call > chain shatter > Tab scoreboard. A banner takes the Stage banner seat
+    // announcer call > Tab scoreboard. A banner takes the Stage banner seat
     // for <= ~2 s, one row below the run plate, then yields it.
     // fh2-content-first-hour-zone-chapter-plates — a chapter plate is a title, not an
     // instruction: while a teaching card is on the glass it waits hidden (one
@@ -573,7 +518,6 @@ export const swarmJuiceHud = {
     const card = this._card;
     if (card && card.shownAt == null && simNow - card.at > BEAT_STALE_S) this._card = null;
     if (this._clear && this._clear.shownAt == null && simNow - this._clear.at > BEAT_STALE_S) this._clear = null;
-    if (this._shatter && simNow >= this._shatter.until) this._shatter = null;
 
     let beat = '';
     if (this._clear && (firstClear || level === 'off')) beat = 'clear';
@@ -585,14 +529,13 @@ export const swarmJuiceHud = {
     else if (this._card && (this._card.shownAt == null || simNow < this._card.until)) beat = 'card';
     else if (this._clear) beat = 'clear';
     else if (this._calls.length > 0) beat = 'call';
-    else if (this._shatter && simNow < this._shatter.until) beat = 'shatter';
     else if (this._boardOn) beat = 'board';
     this._beat = beat;
     this._syncStageBanner(beat);
 
     const bannerOwnsTop = beat === 'slam' || beat === 'card' || beat === 'bossDown'
       || beat === 'clear' || beat === 'board';
-    const subCallActive = beat === 'call' || beat === 'shatter';
+    const subCallActive = beat === 'call';
 
     // Tell the run plate which event line holds the lane under it.
     swarmChainBridge.bannerActive = bannerOwnsTop;
@@ -719,34 +662,17 @@ export const swarmJuiceHud = {
       if (this._card && this._card.shownAt != null && simNow >= this._card.until) this._card = null;
     }
 
-    // --- the shatter ------------------------------------------------------------------
-    if (beat === 'shatter' && this._shatter && simNow < this._shatter.until) {
-      setHidden(dom.shatter, false);
-      this._text(dom.shatter, this._shatter.text);
-    } else {
-      setHidden(dom.shatter, true);
-    }
-
     // --- the mastery stamp (a once-ever first; top-centre with the other beats) ---
-    if (this._stamp && simNow >= this._stamp.until) {
-      this._stamp = this._stampQueue.shift() || null;
-      if (this._stamp) this._stamp.until = simNow + SWARM_MASTERY_STAMP_TTL_S;
-    }
+    this._advanceStamp(simNow);
     const showStamp = level !== 'off' && !!this._stamp;
     setHidden(dom.stamp, !showStamp);
     if (showStamp) this._text(dom.stamp, this._stamp.text);
-
-    // --- the Line technique card (a near-miss's one line; rides beside the stamp) ---
-    if (this._techCard && simNow >= this._techCard.until) this._techCard = null;
-    const showTech = level !== 'off' && !!this._techCard;
-    setHidden(dom.techCard, !showTech);
-    if (showTech) this._text(dom.techCard, this._techCard.text);
 
     if (arcadeEffectsLevel(st.settings) === 'off') this._clearImpactPopups();
     else this._paintImpactPopups(worldNowFor(st), reduced);
     this._paintChampionPlate(st);
     // A kill word is over in a second and stands elsewhere: the pilots talk through it.
-    this._freight?.update(bannerOwnsTop || !!this._stamp || !!this._techCard, dom.championPlate.parentNode);
+    this._freight?.update(bannerOwnsTop || !!this._stamp, dom.championPlate.parentNode);
   },
 
   /**
@@ -883,34 +809,32 @@ export const swarmJuiceHud = {
   // --- bus receipts -------------------------------------------------------------------
 
   _onChain(p) {
-    this._chain = p && Number.isFinite(p.chain) ? p.chain : 0;
     if (p && Number.isFinite(p.best) && p.best > this._chainBest) this._chainBest = p.best;
-    if (this._chain > 0) this._shatter = null;
   },
 
-  _onChainBroken() {
-    this._chain = 0;
-    // The overdrive window is the chain's gift: the break spends it.
-    this._overdriveRate = 0;
+  /**
+   * One earned word at a time. A lower deed says nothing while a better one is up, and praise
+   * inside the breath after it must beat it. A granted word takes the glass: every other goes.
+   */
+  _claimWord(kind, rank, now, ttl) {
+    const last = this._word;
+    if (last && now < last.until && rank < last.rank) return false;
+    if (last && PRAISE.has(kind) && now < last.quietUntil && rank <= last.rank) return false;
+    this._word = { rank, until: now + ttl, quietUntil: now + ttl + WORD_QUIET_S };
+    for (const call of this._calls) call.node?.remove?.();
+    this._calls = [];
+    this._stamp = null;
+    for (const p of this._popups.slice()) if (p.kind !== 'score') this._removeImpactPopup(p);
+    return true;
   },
 
-  /** inf-overdrive-mark: the open window's gun rate, 0 once the chain breaks. */
-  _onHeroOverdrive(p) {
-    this._overdriveRate = p && p.active ? Math.max(0, Number(p.rate) || 0) : 0;
-  },
-
-  _onChainTier(p) {
-    if (!p || typeof p.name !== 'string') return;
-    this._tierName = p.name;
-    this._tierUntil = (this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0) + TIER_TTL_S;
-  },
-
-  _onShatter(p) {
-    const ended = p && Number.isFinite(p.chain) ? p.chain : 0;
-    if (ended <= 0) return;
-    const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
-    // DEMO-SWARM-UX-2: plain words, not a scoring internal ("CHAIN 44 LOST").
-    this._shatter = { text: `Chain ${ended} — broken`, until: now + SHATTER_TTL_S };
+  /** The stamp's own clock: a finished one gives way to the next first still waiting its turn. */
+  _advanceStamp(now) {
+    if (this._stamp && now >= this._stamp.until) this._stamp = null;
+    if (this._stamp || !this._stampQueue.length) return;
+    if (!this._claimWord('stamp', STAMP_RANK, now, SWARM_MASTERY_STAMP_TTL_S)) return;
+    this._stamp = this._stampQueue.shift();
+    this._stamp.until = now + SWARM_MASTERY_STAMP_TTL_S;
   },
 
   _queueImpactPopup(p, kind) {
@@ -926,17 +850,12 @@ export const swarmJuiceHud = {
     let text = kind === 'score' ? swarmPopupText({ score: p.score, credits: p.wave == null ? p.credits : 0 }) : p.word;
     if (!text) return;
     if (kind !== 'score' && Number.isFinite(p.mult) && p.mult > 0) text += ` x${Math.round(p.mult * 10) / 10}`;
-    this._impactPending.push({ atS: p.atS, pos: p.pos, text, kind, cause: p.cause || '' });
+    this._impactPending.push({ atS: p.atS, pos: p.pos, text, kind, cause: p.cause || '', count: p.count });
   },
 
   _showImpactPopup(popup) {
-    if (popup.kind !== 'score') {
-      const word = this._popups.find((p) => p.kind !== 'score');
-      if (word) {
-        if (popup.atS < word.atS || (word.kind === 'hero' && popup.kind !== 'hero')) return;
-        this._removeImpactPopup(word);
-      }
-    }
+    if (popup.kind !== 'score'
+      && !this._claimWord(popup.kind, impactWordRank(popup), popup.atS, IMPACT_POPUP_LIFE_S)) return;
     const priority = popup.kind === 'score' ? FT_PRIORITY.status : FT_PRIORITY.earned;
     const adm = floatLedger.admit({ text: popup.text, priority, mergeable: false });
     if (adm.action !== 'new') return;
@@ -968,49 +887,16 @@ export const swarmJuiceHud = {
   },
 
   /**
-   * fh2-feel-verbs-mastery-marks — model only: the stamp lands top-centre for
-   * SWARM_MASTERY_STAMP_TTL_S (0.9 s) and never queues behind the announcer; a newer
-   * stamp replaces an older one still up; Adventure skill marks wait their turn. Painting happens in update(), in Swarm and
-   * alone in Adventure flight.
+   * fh2-feel-verbs-mastery-marks — model only: a first's stamp lands top-centre for
+   * SWARM_MASTERY_STAMP_TTL_S (0.9 s). It is earned once ever, so one that meets a bigger word (or
+   * another first) waits its turn instead of being lost. Painted by update(), in Swarm and alone in
+   * Adventure flight.
    */
   _onMasteryStamp(p) {
     if (!p || typeof p.text !== 'string' || !p.text) return;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
-    const stamp = {
-      id: typeof p.id === 'string' ? p.id : '',
-      text: p.text,
-      until: now + SWARM_MASTERY_STAMP_TTL_S,
-    };
-    if (this._stamp && now < this._stamp.until
-        && ['clean_tow', 'hopper_swing', 'tug_won'].includes(stamp.id)) this._stampQueue.push(stamp);
-    else this._stamp = stamp;
-    // fh2-u-line-techniques: a technique stamp is the learned moment — from here its card
-    // never shows again (persisted across runs and sessions), and a card still up retires.
-    if (typeof p.techniqueId === 'string' && p.techniqueId && /^[a-z][a-z0-9_]*$/.test(p.techniqueId)) {
-      if (!this._learnedTechniques) this._learnedTechniques = readLearnedLineTechniques();
-      if (!this._learnedTechniques.has(p.techniqueId)) {
-        this._learnedTechniques.add(p.techniqueId);
-        storeLearnedLineTechniques(this._learnedTechniques);
-      }
-      if (this._techCard && this._techCard.id === p.techniqueId) this._techCard = null;
-    }
-  },
-
-  /**
-   * fh2-u-line-techniques — model only: the near-miss card. At most once per run, and never
-   * once the technique is learned (the stamp persisted it). Painting rides update() in Swarm
-   * and beside the stamp alone in Adventure flight, exactly like the stamp itself.
-   */
-  _onLineTechniqueNear(p) {
-    if (!p || typeof p.id !== 'string' || !p.id || typeof p.text !== 'string' || !p.text) return;
-    // The first lesson has its own words. The card is not spent, so it still teaches later.
-    if (openingQuiet(this.state)) return;
-    if (!this._techCardsSeen) this._techCardsSeen = new Set();
-    if (!this._learnedTechniques) this._learnedTechniques = readLearnedLineTechniques();
-    if (this._learnedTechniques.has(p.id) || this._techCardsSeen.has(p.id)) return;
-    this._techCardsSeen.add(p.id);
-    const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
-    this._techCard = { id: p.id, text: p.text, until: now + SWARM_TECHNIQUE_CARD_TTL_S };
+    this._stampQueue.push({ id: typeof p.id === 'string' ? p.id : '', text: p.text, until: 0 });
+    this._advanceStamp(now);
   },
 
   // One announcer voice at a time (20_THE_FIRST_HOUR rule 2: danger > verb > objective > callout
@@ -1026,8 +912,7 @@ export const swarmJuiceHud = {
       // The stuck-open safety rule is a permanent state, not a moment; let calls speak.
       if (mouth && mouth.stuckOpen !== true) return;
     }
-    const displayText = swarmAnnounceDisplayText(p.text, kind);
-    if (!displayText) return;
+    const displayText = p.text;
     const pri = CALL_PRIORITY[kind] ?? CALL_PRIORITY_DEFAULT;
     const cur = this._calls[0];
     // The stunt lane shares this voice: a first-beat word (LATCHED) holds the centre against a
@@ -1037,14 +922,11 @@ export const swarmJuiceHud = {
       if (cur.kind === kind) {
         cur.text = displayText;
         cur.until = now + CALL_TTL_S;
+        this._word = { rank: pri, until: cur.until, quietUntil: cur.until + WORD_QUIET_S };
         return;
       }
-      if (pri < cur.pri) return;
     }
-    while (this._calls.length) {
-      const dead = this._calls.shift();
-      if (dead.node) dead.node.remove();
-    }
+    if (!this._claimWord(kind, pri, now, CALL_TTL_S)) return;
     const node = makeNode(document, 'div', 'sf-sj__call', this._dom.calls);
     node.textContent = displayText;
     node.dataset.kind = kind;
@@ -1267,14 +1149,9 @@ export const swarmJuiceHud = {
     // The announcer.
     const calls = makeNode(doc, 'div', 'sf-sj__calls', col);
     calls.hidden = true;
-    const shatter = makeNode(doc, 'div', 'sf-sj__shatter', col);
-    shatter.hidden = true;
     // fh2-feel-verbs-mastery-marks — the once-ever first, stamped top-centre in stencil.
     const stamp = makeNode(doc, 'div', 'sf-sj__stamp', col);
     stamp.hidden = true;
-    // fh2-u-line-techniques — the near-miss's one line, under the stamp.
-    const techCard = makeNode(doc, 'div', 'sf-sj__techcard', col);
-    techCard.hidden = true;
 
     // The round slam.
     const slam = makeNode(doc, 'div', 'sf-sj__slam', col);
@@ -1347,7 +1224,7 @@ export const swarmJuiceHud = {
       root,
       roundPlates: doc.getElementsByClassName?.('sf-swhud__round'),
       wideChapter: doc.defaultView?.matchMedia?.('(min-width: 1100px) and (min-height: 580px) and (pointer: fine)'),
-      calls, shatter, stamp, techCard, slam, slamKicker, slamChapter, slamTitle, slamStars, slamSub, slamAnswer, slamKiln,
+      calls, stamp, slam, slamKicker, slamChapter, slamTitle, slamStars, slamSub, slamAnswer, slamKiln,
       tally, tallyTitle, tallyRows, tallyKiln,
       col, card, cardTitle, cardLine, cardKiln, bossDown, bossDownTitle, bossDownCause,
       championPlate,
@@ -1390,10 +1267,8 @@ body.sf-swarm-hud .sf-sj { z-index:16; }
 .sf-sj__col { position:absolute; top:max(calc(28px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); left:50%; transform:translateX(-50%);
   width:max-content; max-width:min(520px, 78vw); display:flex; flex-direction:column; align-items:center; gap:4px; }
 #alerts > .sf-sj__col { position:static; transform:none; order:-2; max-width:min(100%, 48vw); pointer-events:none; }
-#alerts > .sf-sj__col .sf-sj__techcard { order:-1; max-width:100%; box-sizing:border-box; white-space:normal; text-wrap:balance; }
-/* A transient call or shatter seats directly beneath the run plate. */
-body.sf-swarm-hud .sf-sj__col[data-beat="call"],
-body.sf-swarm-hud .sf-sj__col[data-beat="shatter"] { top:max(calc(114px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
+/* A transient call seats directly beneath the run plate. */
+body.sf-swarm-hud .sf-sj__col[data-beat="call"] { top:max(calc(114px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
 /* DEMO-SWARM-UX-2: the round header never leaves its seat, so every event word (round banner,
    FIGHT, clear tally, BOSS DOWN, boss card, calls) is one row BELOW it instead of replacing it.
    CX-138 Fault 1: the centre lane's live foot (published by swarmHudLayer when the chain chip
@@ -1402,8 +1277,7 @@ body.sf-swarm-hud .sf-sj__col[data-beat="shatter"] { top:max(calc(114px + var(--
 body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
 @media (max-width: 760px) {
   body.sf-swarm-hud .sf-sj__col { top:max(calc(118px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
-  body.sf-swarm-hud .sf-sj__col[data-beat="call"],
-  body.sf-swarm-hud .sf-sj__col[data-beat="shatter"] { top:max(calc(118px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
+  body.sf-swarm-hud .sf-sj__col[data-beat="call"] { top:max(calc(118px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
 }
 /* — the announcer — */
 .sf-sj__calls { order:2; display:flex; flex-direction:column; align-items:center; gap:2px; }
@@ -1416,22 +1290,15 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
   box-shadow:var(--dp-fin-plate);
   text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)), 0 1px 4px rgb(3 8 12 / .92);
   animation:sf-sj-pop .22s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
-.sf-sj__call[data-kind="pileup"], .sf-sj__call[data-kind="collateral"] { color:var(--dp-lamp, #f2b950); }
-.sf-sj__call[data-kind="revenge"], .sf-sj__call[data-kind="closecall"] { color:var(--dp-danger-hot, #ff8a70); }
-.sf-sj__call[data-kind="lastone"], .sf-sj__call[data-kind="bossdown"] { color:var(--dp-lamp-hot, #ffd98c); }
-.sf-sj__call[data-kind="chainstar"] { color:var(--dp-lamp-hot, #ffd98c); }
-.sf-sj__shatter { order:2; padding:4px 14px;
-  font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
-  font-weight:750; font-size:15px; letter-spacing:.14em; text-transform:uppercase;
-  color:var(--dp-danger-hot, #ff6c54);
-  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15))); border-radius:5px;
-  background:var(--visor-flight-glass, var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
-  box-shadow:var(--dp-fin-plate);
-  text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
-  animation:sf-sj-drop .42s ease-out both; }
-.sf-sj__shatter[hidden] { display:none; }
+/* The earned word: cut stencil on the open air, never a boxed plate. */
+.sf-sj__call:is([data-kind="revenge"],[data-kind="closecall"],[data-kind="chainstar"],[data-kind="overdrive"],[data-kind="bossdown"]) {
+  padding:0 16px; border:0; background:none; box-shadow:none;
+  font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif); font-size:34px; line-height:1.1;
+  paint-order:stroke fill; -webkit-text-stroke:3px rgb(6 9 14 / .85);
+  color:var(--dp-lamp-hot, #ffd98c); }
+.sf-sj__call:is([data-kind="revenge"],[data-kind="closecall"]) { color:var(--dp-danger-hot, #ff8a70); }
 /* First-use honours share the same axis and type as the flight alerts. */
-.sf-sj__stamp, .sf-sj__techcard {
+.sf-sj__stamp {
   order:2; max-width:90vw; box-sizing:border-box; text-align:center;
   background:linear-gradient(90deg,transparent,rgb(5 12 18 / .92) 20% 80%,transparent);
   text-shadow:0 1px 5px #02080e; color:var(--flight-paper,#f6f4ec);
@@ -1446,8 +1313,7 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
     linear-gradient(115deg,transparent 25%,#ffd58a 26% 47%,transparent 48% 59%,#ffd58a 60% 76%,transparent 77%) right center / 13px 9px no-repeat;
 }
 .sf-sj__stamp::after { transform:scaleX(-1); }
-.sf-sj__techcard { padding:5px 30px; font:500 var(--sf-hud-fs-label,14px)/1.35 var(--visor-font,"Archivo",sans-serif); }
-.sf-sj__stamp[hidden], .sf-sj__techcard[hidden] { display:none; }
+.sf-sj__stamp[hidden] { display:none; }
 @keyframes sf-sj-stampin { from { opacity:0; transform:translateY(-6px); letter-spacing:.24em; }
   to { opacity:1; transform:none; letter-spacing:.12em; } }
 @media (prefers-reduced-motion:reduce) { .sf-sj__stamp { animation:none; } }
@@ -1581,9 +1447,9 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
   color:var(--dp-ink, var(--sf-paper)); text-shadow:var(--dp-etch-shadow, 0 1px 2px rgb(0 0 0 / .8));
   will-change:transform, opacity; white-space:nowrap; }
 .sf-sj__pop[data-kind="multi"], .sf-sj__pop[data-kind="hero"] {
-  font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif); }
+  font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif); font-size:34px; }
 .sf-sj__pop[data-kind="score"] { font-size:21px; line-height:${SCORE_HEIGHT}px; letter-spacing:.06em; }
-.sf-sj__pop[data-kind="hero"] { font-size:34px; color:var(--dp-lamp-hot, #ffd98c); }
+.sf-sj__pop[data-kind="hero"] { color:var(--dp-lamp-hot, #ffd98c); }
 .sf-sj__pop[data-cause="terrain"], .sf-sj__pop[data-cause="collision"],
 .sf-sj__pop[data-cause="explosive"] { color:var(--dp-lamp-hot, #ffd98c); }
 /* — the champion's hull plate: stencilled name + trick, warm lamp ink, no box,
@@ -1599,8 +1465,6 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
 @keyframes sf-sj-rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
 @keyframes sf-sj-slam { from { opacity:0; transform:scale(1.18); }
   60% { opacity:1; transform:scale(.98); } to { opacity:1; transform:scale(1); } }
-@keyframes sf-sj-drop { from { opacity:1; transform:translateY(0) rotate(0deg); }
-  to { opacity:0; transform:translateY(34px) rotate(4deg); } }
 /* Phones: the column is 94vw at most; the big words scale down instead of clipping. */
 @media (max-width: 700px) {
   .sf-sj__slamtitle { font-size:clamp(30px, 11vw, 64px); letter-spacing:.14em; }
@@ -1618,17 +1482,17 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
    through arcadeEffectsLevel, so the class alone governs. */
 .sf-sj[data-level="reduced"] .sf-sj__call, .sf-sj[data-level="reduced"] .sf-sj__slam,
 .sf-sj[data-level="reduced"] .sf-sj__tallyrow, .sf-sj[data-level="reduced"] .sf-sj__card,
-.sf-sj[data-level="reduced"] .sf-sj__shatter, .sf-sj[data-level="reduced"] .sf-sj__bossdown,
-.sf-sj[data-level="reduced"] .sf-sj__stamp, .sf-sj__techcard { animation:none; }
+.sf-sj[data-level="reduced"] .sf-sj__bossdown,
+.sf-sj[data-level="reduced"] .sf-sj__stamp { animation:none; }
 html.sf-reduce-motion .sf-sj__call, html.sf-reduce-motion .sf-sj__slam,
 html.sf-reduce-motion .sf-sj__tallyrow, html.sf-reduce-motion .sf-sj__card,
-html.sf-reduce-motion .sf-sj__shatter, html.sf-reduce-motion .sf-sj__bossdown,
-html.sf-reduce-motion .sf-sj__stamp, .sf-sj__techcard { animation:none; }
+html.sf-reduce-motion .sf-sj__bossdown,
+html.sf-reduce-motion .sf-sj__stamp { animation:none; }
 
-  html.sf-reduce-motion .sf-sj__call, html.sf-reduce-motion .sf-sj__slam, html.sf-reduce-motion .sf-sj__tallyrow, html.sf-reduce-motion .sf-sj__card, html.sf-reduce-motion .sf-sj__shatter, html.sf-reduce-motion .sf-sj__bossdown, html.sf-reduce-motion .sf-sj__pop { animation:none; }
+  html.sf-reduce-motion .sf-sj__call, html.sf-reduce-motion .sf-sj__slam, html.sf-reduce-motion .sf-sj__tallyrow, html.sf-reduce-motion .sf-sj__card, html.sf-reduce-motion .sf-sj__bossdown, html.sf-reduce-motion .sf-sj__pop { animation:none; }
 
 @media (forced-colors: active) {
-  .sf-sj__call, .sf-sj__slamtitle, .sf-sj__slamstars, .sf-sj__bossdowntitle, .sf-sj__bossdowncause, .sf-sj__kilnline, .sf-sj__kilnname, .sf-sj__stamp, .sf-sj__techcard { color:CanvasText; text-shadow:none; }
+  .sf-sj__call, .sf-sj__slamtitle, .sf-sj__slamstars, .sf-sj__bossdowntitle, .sf-sj__bossdowncause, .sf-sj__kilnline, .sf-sj__kilnname, .sf-sj__stamp { color:CanvasText; text-shadow:none; }
 }
 `;
 

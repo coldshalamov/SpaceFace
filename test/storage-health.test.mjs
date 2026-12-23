@@ -35,9 +35,6 @@ import {
 import { installPhysicsVenueHooks, readPhysicsVenueRecords } from '../src/ui/physicsVenues.js';
 import { createLedger, recordScore, scoreRun } from '../src/gallery/orbital/score.js';
 import { awardRangeLicence, readRangeLicence, storeRangeLicence } from '../src/ui/rangeLicence.js';
-import {
-  readLearnedLineTechniques, storeLearnedLineTechniques,
-} from '../src/ui/swarmJuiceHud.js';
 import { createTitleContentLeg } from '../src/ui/titleEntry.js';
 import { saveHeaderLine } from '../src/ui/screens/saveLoad.js';
 import { createSimTestHost } from '../src/testing/simTestHost.js';
@@ -189,7 +186,6 @@ test('title setting, paused edit, page writers and restart persist via profile h
   });
   rememberSwarmStake('veteran');
   storeRangeLicence(awardRangeLicence(null, 'slalom', 22.5));
-  storeLearnedLineTechniques(new Set(['sling', 'whip']));
   writePageProfileItem(STORAGE_KEYS.pageKeys.firstRunIntroSeen, '1');
   writePageProfileItem(STORAGE_KEYS.pageKeys.missionLogTraced, '1');
   const venueBus = createBus();
@@ -251,7 +247,6 @@ test('title setting, paused edit, page writers and restart persist via profile h
   assert.equal(doorSwarmRoundForecast().stakeId, 'veteran');
   assert.equal(rememberedSwarmPilot()?.id, 'rook');
   assert.equal(readRangeLicence().rungs.slalom.medal, 3);
-  assert.deepEqual([...readLearnedLineTechniques()], ['sling', 'whip']);
   assert.equal(readPhysicsVenueRecords().gallery.best['og-a1-straight-cue'].total, galleryScore.total);
 
   // 5. Confirm profile handle ownership and zero mutation of Adventure campaigns or Swarm slots.

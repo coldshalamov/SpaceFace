@@ -7,14 +7,12 @@ import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { runSession } from '../src/systems/runSession.js';
 import {
-  SWARM_CHAIN_MILESTONES,
   SWARM_CHAIN_SCORE_CAP,
   SWARM_CHAIN_STEP,
   SWARM_CHAIN_VARIED_STEP,
   SWARM_CHAIN_WINDOW_S,
   swarmChain,
   swarmChainBonus,
-  swarmChainMilestone,
   swarmChainStep,
 } from '../src/systems/swarmChain.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
@@ -93,16 +91,6 @@ test('the bonus is the chain itself, capped', () => {
   assert.equal(swarmChainBonus(SWARM_CHAIN_SCORE_CAP + 500), SWARM_CHAIN_SCORE_CAP);
   assert.equal(swarmChainBonus(NaN), 0);
   assert.equal(swarmChainBonus(-4), 0);
-});
-
-test('milestones fire once each, in order, and never again', () => {
-  assert.equal(swarmChainMilestone(9, 0), null);
-  assert.equal(swarmChainMilestone(10, 0), 10);
-  assert.equal(swarmChainMilestone(10, 10), null, 'not twice');
-  assert.equal(swarmChainMilestone(30, 10), 25, 'the highest newly crossed');
-  for (let i = 1; i < SWARM_CHAIN_MILESTONES.length; i++) {
-    assert.ok(SWARM_CHAIN_MILESTONES[i] > SWARM_CHAIN_MILESTONES[i - 1], 'ascending');
-  }
 });
 
 test('killing quickly builds a chain; killing differently builds it faster', () => {

@@ -89,17 +89,18 @@ test('the centre presenter shows a first-beat word, claims the one voice, and ha
 const mountSwarm = makeCalloutMount({ createStuntCallout, seed: 4242,
   run: { kind: 'survival', phase: 'wave', ruleset: SWARM_RULESET } });
 
-test('Swarm: the first latch goes to the centre announcer, not the column', () => {
+test('Swarm: the latch, the throw and the hit speak for themselves; no word, no column', () => {
   const { bus, callout } = mountSwarm();
   try {
     const heard = [];
     bus.on('swarm:announce', (p) => heard.push(p));
     bus.emit('tether:latched', { sourceId: 1, targetId: 2 });
+    bus.emit('massline:throw', { releaseId: 1 });
+    bus.emit('tether:whipImpact', { rating: 'crushing', victimId: 3 });
+    bus.emit('stunt:salvageRights', { trickId: 'wrecking_ball', salvageRights: 1, episodeId: 1 });
     callout.update(0);
-    assert.deepEqual(heard.map((p) => [p.kind, p.text]), [['firstbeat', 'ROPED']]);
-    assert.doesNotMatch(calloutTextFor(callout.root), /ROPED/);
-    bus.emit('tether:latched', { sourceId: 1, targetId: 3 });
-    assert.equal(heard.length, 1, 'once per run');
+    assert.deepEqual(heard, []);
+    assert.equal(calloutTextFor(callout.root), '');
   } finally { callout.destroy(); }
 });
 

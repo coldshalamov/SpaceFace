@@ -19,8 +19,6 @@ import { swarmChain } from '../src/systems/swarmChain.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
-import { chainCauseBadge } from '../src/ui/survivalHud.js';
-import { swarmMultiKillWord } from '../src/data/swarmJuice.js';
 import { feel } from '../src/render/feel.js';
 import {
   BODY_IMPACT_COMPRESSION_CAP,
@@ -298,7 +296,7 @@ test('CX-018 Gap 2: gun-killed Wasp leaves a latchable, throwable hulk within 1 
   }
 });
 
-test('CX-018 Gap 3: one thrown body killing two Wasps inside 0.6 s announces Pile-up 2 and chains as Thrown', () => {
+test('CX-018 Gap 3: one thrown body killing two Wasps inside 0.6 s steps the chain for both', () => {
   // R13-1: hull-on-hull whip kills are the collision owner's crumple verdict, so this rig runs
   // the consequence path for real.
   const rig = makeSwarmRig();
@@ -380,27 +378,13 @@ test('CX-018 Gap 3: one thrown body killing two Wasps inside 0.6 s announces Pil
     strike(victim2, 140);
     assert.equal(victim2.alive, false, 'victim 2 killed by the same thrown Wasp');
 
-    const announces = rig.events.filter((e) => e.name === 'swarm:announce');
-    const pileup = announces.find((e) => e.payload?.kind === 'pileup');
-    assert.ok(pileup, `expected a pileup announcement, saw: ${JSON.stringify(announces.map((a) => a.payload))}`);
-    assert.equal(pileup.payload.text, 'Pile-up 2');
-
     const chains = rig.events.filter((e) => e.name === 'swarm:chain');
     assert.equal(chains.length, 2, 'chain stepped for both kills');
     assert.equal(chains[0].payload.chain, 1);
     assert.equal(chains[1].payload.chain, 2, 'second same-family physics kill steps by +1');
-    assert.equal(chainCauseBadge(chains[0].payload.cause, chains[0].payload.step), 'Thrown');
-    assert.equal(chainCauseBadge(chains[1].payload.cause, chains[1].payload.step), 'Thrown');
   } finally {
     rig.destroy();
   }
-});
-
-test('CX-018 Gap 3: ui-bench-overlays reads multi-kill word from swarmJuice.js (no hardcoded DOUBLE KILL)', () => {
-  const src = readFileSync(new URL('../tools/ui-bench-overlays.js', import.meta.url), 'utf8');
-  assert.equal(src.includes('DOUBLE KILL'), false, 'bench fixture must not hardcode DOUBLE KILL');
-  assert.ok(src.includes('swarmMultiKillWord'), 'bench fixture reads multi-kill word from swarmJuice.js');
-  assert.equal(swarmMultiKillWord(2), 'DOUBLE');
 });
 
 function makeMockMesh(rotY = 0, baseScale = 1) {

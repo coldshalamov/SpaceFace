@@ -300,7 +300,7 @@ function meter(el, label, fraction, maximum, raw, available, absent = false) {
 const HULL_WORDS = { stable:'STABLE', damaged:'DAMAGED', critical:'CRITICAL', destroyed:'DESTROYED', unavailable:'NO DATA' };
 const SHIELD_WORDS = { full:'FULL', online:'ONLINE', charging:'RECHARGING', offline:'OFFLINE', absent:'NOT FITTED', unavailable:'NO DATA' };
 /** Shield states the compact flight readout leaves to its bar alone. */
-const COMPACT_SHIELD_QUIET = new Set(['full', 'online']);
+const COMPACT_SHIELD_QUIET = new Set(['full', 'online', 'charging']);
 
 /** Feed from the existing HUD frame. Returns the retained model for diagnostics; no per-frame subtree replacement. */
 export function updateShipCondition(host, entity, dt = 0, reducedMotion = false, reducedFlash = false) {
@@ -355,7 +355,7 @@ export function updateShipCondition(host, entity, dt = 0, reducedMotion = false,
   if (c.hullValue) {
     // The flight glass (compact) is Field Hardware: the bar is the amount, so no percentage prints
     // beside it. The value slot speaks only when the pilot must act: a hull that is hurt, a shield
-    // that is down, recharging or not fitted. A healthy ship reads as two quiet bars.
+    // that is down or not fitted. A shield coming back is its bar climbing. A healthy ship reads as two quiet bars.
     text(c.hullLabel, 'HULL');
     text(c.hullValue, hullWord === HULL_WORDS.stable ? '' : hullWord);
     text(c.shieldValue, COMPACT_SHIELD_QUIET.has(m.shieldState) ? '' : SHIELD_WORDS[m.shieldState]);

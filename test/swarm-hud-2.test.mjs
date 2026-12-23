@@ -397,7 +397,7 @@ test('Item 1: the round-start plate keeps its time and never takes the header or
   });
 });
 
-test('Item 3: Chain under round plate shows multiplier + Kiln voice line only when live, never banned jargon', () => {
+test('Item 3: Chain under round plate shows the multiplier only when live, never banned jargon', () => {
   withFakeDoc(() => {
     const state = makeSwarmState();
     const bus = createBus();
@@ -414,7 +414,7 @@ test('Item 3: Chain under round plate shows multiplier + Kiln voice line only wh
     assert.equal(d.chainPay.hidden, false, 'a paying chain says it pays Scrap');
     assert.equal(d.chainPay.textContent, '· Scrap');
     assert.match(d.chain.getAttribute('aria-label'), /×3 · Scrap/);
-    assert.equal(d.chainLine.textContent, 'Off the wall!');
+    assert.equal(d.chainLine.textContent, '', 'the cause is not read out: the hit showed it');
     assert.match(d.chainFill.style.transform, /^scaleX\(/);
     assert.doesNotMatch(`${d.chainMult.textContent} ${d.chainLine.textContent} ${d.chainPay.textContent}`,
       /\b(IGNITION|FLARE|NOVA|MIXED\s*\+\s*2)\b/i);

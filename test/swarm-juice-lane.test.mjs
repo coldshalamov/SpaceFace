@@ -87,7 +87,7 @@ test('every centre piece is a child of the one column; none is its own layer', (
   const h = boot();
   const col = h.dom.root.children.find((c) => c.className === 'sf-sj__col');
   assert.ok(col, 'the column exists');
-  for (const k of ['calls', 'shatter', 'slam', 'tally', 'card', 'bossDown']) {
+  for (const k of ['calls', 'slam', 'tally', 'card', 'bossDown']) {
     assert.equal(h.dom[k].parentNode, col, `${k} rides the column`);
   }
   for (const k of ['hero', 'boss']) {
@@ -106,7 +106,7 @@ test('Iron Maw’s live opening clears incidental callouts and does not replay t
   const fight = { fightId: 'swarm:w3', mode: 'swarm', wave: 3, encounterId: IRON_MAW.id, bossId, phase: 'windup', clock: 100 };
   h.state.capitalBossEncounters = { fights: { 'swarm:w3': fight } };
   h.emit('swarm:bossHp', { name: 'Iron Maw', hp: 90, maxHp: 100 });
-  h.emit('swarm:announce', { kind: 'collateral', text: 'COLLATERAL' });
+  h.emit('swarm:announce', { kind: 'revenge', text: 'REVENGE' });
   h.tick();
   assert.equal(h.dom.calls.hidden, false);
 
@@ -115,7 +115,7 @@ test('Iron Maw’s live opening clears incidental callouts and does not replay t
   h.tick();
   assert.equal(swarmChainBridge.bossHp?.name, 'Iron Maw', 'the run plate still has the boss to draw');
   assert.equal(h.dom.calls.hidden, true, 'a lingering callout yields to the opening');
-  h.emit('swarm:announce', { kind: 'collateral', text: 'COLLATERAL ×2' });
+  h.emit('swarm:announce', { kind: 'revenge', text: 'REVENGE' });
   h.tick();
   assert.equal(h.dom.calls.children.length, 0, 'new incidental callouts never queue during the opening');
 
@@ -123,15 +123,14 @@ test('Iron Maw’s live opening clears incidental callouts and does not replay t
   fight.clock = fight.recovery.startedAt + IRON_MAW.swarmMouth.openTicks;
   h.tick();
   assert.equal(h.dom.calls.hidden, true, 'stale callouts do not return after the opening');
-  h.emit('swarm:announce', { kind: 'collateral', text: 'COLLATERAL ×3' });
+  h.emit('swarm:announce', { kind: 'chainstar', text: 'Chain 12 — star' });
   h.tick();
-  // HUD-2 item 9: the sim's internal word prints in plain words on the glass.
-  assert.deepEqual(h.dom.calls.children.map((c) => c.textContent), ['CROSSFIRE ×3']);
+  assert.deepEqual(h.dom.calls.children.map((c) => c.textContent), ['Chain 12 — star']);
 });
 
 test('the CSS gives no centre piece a private vh offset', () => {
   const src = readFileSync(new URL('../src/ui/swarmJuiceHud.js', import.meta.url), 'utf8');
-  for (const cls of ['calls', 'shatter', 'slam', 'tally', 'card', 'bossdown']) {
+  for (const cls of ['calls', 'slam', 'tally', 'card', 'bossdown']) {
     const rule = (src.match(new RegExp(`\\.sf-sj__${cls}\\s*\\{[^}]*\\}`)) || [''])[0];
     assert.ok(rule, `${cls} has a rule`);
     assert.doesNotMatch(rule, /position:absolute|top:\d+(\.\d+)?vh/, `${cls} must be a flow child`);
@@ -212,17 +211,40 @@ test('a shorter clear tally never leaves the last round’s rows on the glass', 
 });
 
 test('the announcer speaks one line: higher priority replaces, lower is dropped, repeats update in place', () => {
-  // HUD-2 item 9: a crossfire kill (the room's work, not the pilot's) is the lowest word; the
-  // pilot's own pile-up outranks it.
   const h = boot();
-  h.emit('swarm:announce', { kind: 'pileup', text: 'PILE-UP ×4' });
-  h.emit('swarm:announce', { kind: 'collateral', text: 'COLLATERAL' });      // lower: dropped
+  h.emit('swarm:announce', { kind: 'overdrive', text: 'OVERDRIVE' });
+  h.emit('swarm:announce', { kind: 'revenge', text: 'REVENGE' });      // lower: dropped
   h.tick();
-  assert.deepEqual(h.dom.calls.children.map((c) => c.textContent), ['PILE-UP ×4']);
-  h.emit('swarm:announce', { kind: 'pileup', text: 'PILE-UP ×5' });          // same kind: in place
+  assert.deepEqual(h.dom.calls.children.map((c) => c.textContent), ['OVERDRIVE']);
+  h.emit('swarm:announce', { kind: 'overdrive', text: 'OVERDRIVE' });          // same kind: in place
   h.emit('swarm:announce', { kind: 'bossdown', text: 'BOSS DOWN' });          // higher: replaces
   h.tick();
   assert.deepEqual(h.dom.calls.children.map((c) => c.textContent), ['BOSS DOWN']);
+  swarmJuiceHud.destroy();
+});
+
+test('one earned word on the glass: a call, a word at the hit and a stamp never stand together', () => {
+  const h = boot();
+  const pos = { x: 0, z: 0 };
+  const words = () => [...h.dom.calls.children.map((c) => c.textContent),
+    ...swarmJuiceHud._popups.filter((p) => p.kind !== 'score').map((p) => p.text),
+    ...(swarmJuiceHud._stamp ? [swarmJuiceHud._stamp.text] : [])];
+  const at = () => h.state.simTime;
+  h.emit('swarm:word', { kind: 'multi', word: 'Pile-up 3', count: 3, pos, atS: at() });
+  h.tick();
+  assert.deepEqual(words(), ['Pile-up 3']);
+  h.emit('swarm:word', { kind: 'multi', word: 'Pile-up 5', count: 5, pos, atS: at() });
+  h.tick();
+  assert.deepEqual(words(), ['Pile-up 5'], 'the pile-up climbs in its own place');
+  h.emit('swarm:announce', { kind: 'revenge', text: 'REVENGE' });
+  h.tick();
+  assert.deepEqual(words(), ['Pile-up 5'], 'a smaller deed says nothing over a bigger one');
+  h.emit('swarm:masteryStamp', { id: 'first_throw', text: 'FIRST THROW' });
+  h.tick();
+  assert.deepEqual(words(), ['FIRST THROW'], 'a once-ever first takes the glass alone');
+  h.emit('swarm:announce', { kind: 'overdrive', text: 'OVERDRIVE' });
+  h.tick();
+  assert.deepEqual(words(), ['OVERDRIVE'], 'and gives it to something bigger');
   swarmJuiceHud.destroy();
 });
 

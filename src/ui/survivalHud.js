@@ -28,7 +28,7 @@ import { SURVIVAL_MUTATOR_BY_ID } from '../data/survivalMutators.js';
 import { wavePresentationFor, survivalEndlessTwistsFor } from '../data/survivalWaves.js';
 import { buildCapitalBossRecord, capitalBossMeterFraction } from '../systems/capitalBossRecord.js';
 import { isSwarmBossWave, isSwarmRuleset } from '../systems/survivalSwarm.js';
-import { arcadeEffectsLevel, kilnHostsArena } from '../data/swarmJuice.js';
+import { arcadeEffectsLevel } from '../data/swarmJuice.js';
 import { circuitFor, circuitRoundFor } from '../systems/survivalCircuit.js';
 import {
   deathCauseText,
@@ -36,7 +36,7 @@ import {
 } from '../systems/survivalResults.js';
 import { runXpForLevel } from '../core/runState.js';
 import { styleMultiplier } from '../systems/stuntCombo.js';
-import { SWARM_CHAIN_VARIED_STEP, SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.js';
+import { SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { swarmOwnedTapMods } from '../systems/playerModifiers.js';
 import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
@@ -274,21 +274,6 @@ export function arenaLabel(arenaId) {
 }
 
 /**
- * What the last kill was, said once in Madame Kiln's voice (04_SWARM.md §4) — never a code word
- * and a bonus count ("TERRAIN +2"). A kill of a new kind, the one that grows the chain by two,
- * gets her exclamation.
- */
-const CHAIN_CAUSE_WORDS = Object.freeze({
-  direct: 'Clean shot', kinetic: 'Clean shot', explosive: 'Boom', terrain: 'Off the wall',
-  collision: 'That was his friend', thrown: 'Thrown', field: 'Into the well', hazard: 'The room did that',
-});
-export function chainCauseBadge(cause, step) {
-  if (typeof cause !== 'string' || cause.length === 0) return null;
-  const word = CHAIN_CAUSE_WORDS[cause] || cause.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
-  return step === SWARM_CHAIN_VARIED_STEP ? `${word}!` : word;
-}
-
-/**
  * What the event layer (`swarmJuiceHud.js`) tells the one run plate (`swarmHudLayer.js`): which
  * event line holds the top-centre lane, and the boss facts that arrive as events. The event layer
  * writes it and the view below reads it.
@@ -322,31 +307,23 @@ export function resetSwarmChainBridge({ keepBoss = false } = {}) {
 }
 
 /**
- * Plain-language style / chain readout model (design/overhaul/04_SWARM.md §4):
- * speaks as a multiplier (×1.5, ×2, ×3, ×4, ×5, ×6) and at most one short line in Madame Kiln's
- * voice — never IGNITION / FLARE / NOVA or MIXED +2. Returns null when no chain is active.
+ * The chain as a multiplier (×1.5 to ×6). It names nothing: the hit already said how the kill came,
+ * and Madame Kiln speaks for herself. The one line it carries is the open overdrive window.
  */
-export function swarmStyleReadout(chain, { cause = null, step = 0, overdriveRate = 0, arenaId = null } = {}) {
+export function swarmStyleReadout(chain, { overdriveRate = 0 } = {}) {
   const n = Number.isFinite(chain) ? Math.max(0, Math.trunc(chain)) : 0;
   if (n <= 0) return null;
   let mult = '×1';
   let tier = 1;
   let pips = 1;
-  let kilnTop = null;
-  if (n >= 200) { mult = '×6'; tier = 5; pips = 4; kilnTop = 'Burn it down.'; }
-  // SWARM-FIRST-RUN-1 — "The room's yours" is a host's handover: Kiln hosts the Foundry alone,
-  // so elsewhere the same tier reads without claiming the room.
-  else if (n >= 100) { mult = '×5'; tier = 5; pips = 4; kilnTop = kilnHostsArena(arenaId) ? "The room's yours." : 'Yours. All of it.'; }
-  else if (n >= 50) { mult = '×4'; tier = 4; pips = 4; kilnTop = 'Keep it moving.'; }
+  if (n >= 200) { mult = '×6'; tier = 5; pips = 4; }
+  else if (n >= 100) { mult = '×5'; tier = 5; pips = 4; }
+  else if (n >= 50) { mult = '×4'; tier = 4; pips = 4; }
   else if (n >= 25) { mult = '×3'; tier = 3; pips = 3; }
   else if (n >= 10) { mult = '×2'; tier = 2; pips = 2; }
   else if (n >= 5) { mult = '×1.5'; tier = 1; pips = 1; }
   const overdrive = Number.isFinite(overdriveRate) && overdriveRate > 0;
-  const causeLine = chainCauseBadge(cause, step);
-  const line = overdrive
-    ? `Overdrive · guns ×${overdriveRate}`
-    : (causeLine ? (/[.!]$/.test(causeLine) ? causeLine : `${causeLine}.`) : (kilnTop || ''));
-  return { chain: n, mult, tier, pips, overdrive, line, kilnTop };
+  return { chain: n, mult, tier, pips, overdrive, line: overdrive ? `Overdrive · guns ×${overdriveRate}` : '' };
 }
 
 /**
@@ -599,8 +576,6 @@ export const survivalHud = {
     this._plan = null;
     this._planWave = null;
     this._chain = 0;
-    this._chainCause = null;
-    this._chainStep = 0;
     this._chainAt = null;
     this._overdriveRate = 0;
     this._cast = null;
@@ -684,8 +659,6 @@ export const survivalHud = {
       this._death = null;
       this._lastTells = [];
       this._chain = 0;
-      this._chainCause = null;
-      this._chainStep = 0;
       this._chainAt = null;
       this._overdriveRate = 0;
       this._cast = null;
@@ -1268,9 +1241,7 @@ export const survivalHud = {
     }
 
     // 3. Under the Round/Boss plate — Chain (only while live)
-    const style = swarmChainReadout(this._chain, {
-      cause: this._chainCause, step: this._chainStep, overdriveRate: this._overdriveRate, arenaId: run.arenaId,
-    });
+    const style = swarmChainReadout(this._chain, { overdriveRate: this._overdriveRate });
     if (style) {
       const remaining = chainWindowRemaining(this._chainAt, simTime);
       const deplete = Math.max(0, Math.min(1, remaining / SWARM_CHAIN_WINDOW_S));
@@ -1445,17 +1416,12 @@ export const survivalHud = {
 
   _onChain(payload) {
     this._chain = payload && Number.isFinite(payload.chain) ? payload.chain : 0;
-    // The variety result, exactly as swarmChain scored it — never re-derived here. INF-031.
-    this._chainCause = payload && typeof payload.cause === 'string' ? payload.cause : null;
-    this._chainStep = payload && Number.isFinite(payload.step) ? payload.step : 0;
     // The window anchor for the depletion mark — the same sim clock the lapse runs on. INF-032.
     this._chainAt = payload && Number.isFinite(payload.at) ? payload.at : null;
   },
 
   _onChainBroken() {
     this._chain = 0;
-    this._chainCause = null;
-    this._chainStep = 0;
     this._chainAt = null;
     this._overdriveRate = 0;
   },
@@ -1636,8 +1602,6 @@ export const survivalHud = {
     this._roundBanner = null;
     this._plan = null;
     this._chain = 0;
-    this._chainCause = null;
-    this._chainStep = 0;
     this._chainAt = null;
   },
 

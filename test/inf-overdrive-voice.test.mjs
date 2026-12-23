@@ -81,7 +81,7 @@ test('the cap is not a tier mark: the overdrive needs its own word', () => {
   assert.ok(SWARM_CHAIN_OVERDRIVE_RATE > 1);
 });
 
-test('crossing the score cap names the overdrive once, with the rate the guns read', () => {
+test('crossing the score cap names the overdrive once', () => {
   const h = boot();
   try {
     wipe(h, SWARM_CHAIN_SCORE_CAP - 1);
@@ -92,7 +92,7 @@ test('crossing the score cap names the overdrive once, with the rate the guns re
     assert.equal(swarmChainFireRateScale(), SWARM_CHAIN_OVERDRIVE_RATE, 'the weapons now cycle at the overdrive rate');
     const calls = overdriveCalls(h);
     assert.equal(calls.length, 1, 'the gear change gets one call');
-    assert.equal(calls[0].text, `OVERDRIVE · GUNS ×${SWARM_CHAIN_OVERDRIVE_RATE}`);
+    assert.equal(calls[0].text, 'OVERDRIVE');
     assert.equal(calls[0].count, SWARM_CHAIN_SCORE_CAP);
     const chime = named(h, 'audio:cue').filter((p) => p.id === SWARM_MOMENT_CUES.chainTier
       && p.rate === TOP_CHIME_RATE);
@@ -112,23 +112,20 @@ test('crossing the score cap names the overdrive once, with the rate the guns re
   }
 });
 
-test('the break that takes the overdrive away says so', () => {
+test('the break that takes the overdrive away cracks once and says no second word', () => {
   const h = boot();
   try {
     wipe(h, SWARM_CHAIN_SCORE_CAP + 4);
     assert.equal(overdriveCalls(h).length, 1);
     tick(h, SWARM_CHAIN_WINDOW_S + 0.1);
     assert.equal(swarmChainFireRateScale(), 1, 'the lapse returned the guns to ordinary');
-    const calls = overdriveCalls(h);
-    assert.equal(calls.length, 2, 'the loss of the gear has its own call');
-    assert.equal(calls[1].text, 'OVERDRIVE SPENT');
-    assert.equal(calls[1].count, SWARM_CHAIN_SCORE_CAP + 4);
+    assert.equal(overdriveCalls(h).length, 1);
     assert.ok(named(h, 'swarm:chainShatter').length === 1, 'the chain shatter still plays its own beat');
 
     // A fresh chain earns a fresh window and a fresh call.
     wipe(h, SWARM_CHAIN_SCORE_CAP);
-    assert.equal(overdriveCalls(h).length, 3);
-    assert.equal(overdriveCalls(h)[2].text, `OVERDRIVE · GUNS ×${SWARM_CHAIN_OVERDRIVE_RATE}`);
+    assert.equal(overdriveCalls(h).length, 2);
+    assert.equal(overdriveCalls(h)[1].text, 'OVERDRIVE');
   } finally {
     teardown();
   }

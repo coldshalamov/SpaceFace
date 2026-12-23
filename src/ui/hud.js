@@ -1666,6 +1666,8 @@ export function tellAnswerShowings(settings, tellId) {
   const n = seen && typeof seen === 'object' ? Number(seen[tellId]) : 0;
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
+/** A Swarm fight prints only the answers the Rope gives; every other wind-up is read off the hull. */
+const SWARM_TELL_ANSWERS = new Set(['TETHER', 'INCOMING', 'LOAD']);
 const DOCTRINE_TELL_ICON = Object.freeze({
   // Fallback literals carry \uFE0E (monochrome text presentation) themselves because ⚠/⛔ default
   // to color emoji on platforms that ship an emoji font; the palette's own icons are pre-fixed.
@@ -3789,7 +3791,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       const sameAttack = last && last.entityId === entityId && tick >= last.fromTick && tick <= last.untilTick;
       if (!sameAttack) {
         const shown = tellAnswerShowings(state.settings, tellId);
-        if (shown >= TELL_ANSWER_SHOWINGS || !DOCTRINE_TELL_HINT[tellId]) return;
+        if (shown >= TELL_ANSWER_SHOWINGS || !DOCTRINE_TELL_HINT[tellId]
+          || (isSwarmGlass(state) && !SWARM_TELL_ANSWERS.has(tellId))) return;
         recordTellAnswerShown(tellId, shown + 1);
         tellLastShowing.set(tellId, { entityId, fromTick: tick, untilTick: tick + durationTicks + TELL_SAME_ATTACK_TICKS });
       } else {

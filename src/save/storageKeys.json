@@ -19,7 +19,6 @@
     "missionLogTraced": "spaceface.missionLog.traced",
     "physicsVenues": "sf.physicsVenues.v1",
     "rangeLicence": "spaceface.rangeLicence.v1",
-    "lineTechniques": "spaceface.lineTechniques.v1",
     "telemetry": "sf_telemetry_v1"
   },
   "ephemeralTabKeys": {

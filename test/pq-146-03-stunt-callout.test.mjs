@@ -217,7 +217,7 @@ function fakeBus() {
 
 function calloutState(combo, over = {}) {
   return {
-    run: { kind: 'survival', phase: 'active', ruleset: 'swarm' },
+    run: { kind: 'survival', phase: 'active', ruleset: 'scored' },
     mode: 'flight',
     ui: { screenStack: [] },
     tick: 670,

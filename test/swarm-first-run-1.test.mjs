@@ -136,8 +136,28 @@ class FakeEl {
     this.styleProps = {}; this.hidden = false; this.textContent = '';
     this.attrs = {}; this.focused = false; this.parentNode = null;
   }
+  get classList() { return { add: (...names) => { this.className = [this.className, ...names].join(' ').trim(); }, remove() {}, toggle() {} }; }
   set className(v) { this._className = v; }
   get className() { return this._className || ''; }
+  // The card screen builds its layout through the kit primitives, which add classes
+  // with classList, so the fake element has to speak it (synced with className).
+  get classList() {
+    const el = this;
+    const set = () => new Set((el._className || '').split(/\s+/).filter(Boolean));
+    const save = (s) => { el._className = [...s].join(' '); };
+    return {
+      add: (...cs) => { const s = set(); cs.forEach((c) => s.add(c)); save(s); },
+      remove: (...cs) => { const s = set(); cs.forEach((c) => s.delete(c)); save(s); },
+      contains: (c) => set().has(c),
+      toggle: (c, force) => {
+        const s = set();
+        const on = force === undefined ? !s.has(c) : !!force;
+        if (on) s.add(c); else s.delete(c);
+        save(s);
+        return on;
+      },
+    };
+  }
   appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
   append(...nodes) { for (const n of nodes) if (typeof n !== 'string') this.appendChild(n); }
   removeChild(c) { this.children = this.children.filter((x) => x !== c); return c; }
@@ -295,6 +315,7 @@ import { foundryPressApproachPoint, prepareFoundryPressApproach } from '../src/s
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
+import { SURVIVAL_ARENAS } from '../src/data/survivalArenas.js';
 
 test('round 4 is the one throw round in every room; only the Foundry cast carries the press route', () => {
   // SWARM-ONE-ROUND-AUTHORITY-1 — rounds 1-5 are unified: same question, same twist, same
@@ -310,7 +331,7 @@ test('round 4 is the one throw round in every room; only the Foundry cast carrie
   assert.deepEqual(foundryCast.packages, tethysCast.packages);
   assert.ok(foundryCast.pressApproaches, 'the Foundry cast keeps the press routing');
   assert.equal(tethysCast.pressApproaches, undefined, 'no other room routes through the press');
-  for (const arenaId of ['tethys_hub', 'lagrange_crucible', 'cinder_sluice', 'cryo_drift', 'storm_lattice', 'asteroid_mill', 'the_hive']) {
+  for (const { id: arenaId } of SURVIVAL_ARENAS) {
     const row = swarmCourseFor(4, arenaId);
     assert.equal(row.twist, foundry.twist, `${arenaId} twist is the one throw brief`);
     assert.equal(row.question, foundry.question, `${arenaId} question is the one throw question`);
@@ -429,16 +450,12 @@ test('the slam subtitle is read in the room the player is in', () => {
 // ------------------------------------------------- item 4b: Kiln hosts the room, only ----
 
 import { kilnHostsArena } from '../src/data/swarmJuice.js';
-import { swarmStyleReadout } from '../src/ui/survivalHud.js';
 
 test('Kiln hosts the Foundry alone; "my room" plays nowhere else', () => {
   assert.equal(kilnHostsArena('helios_core'), true);
   for (const arenaId of ['lagrange_crucible', 'cinder_sluice', 'cryo_drift', 'storm_lattice', 'asteroid_mill', 'the_hive', null]) {
     assert.equal(kilnHostsArena(arenaId), false, `${arenaId} is not Kiln's room`);
   }
-  assert.equal(swarmStyleReadout(100, { arenaId: 'helios_core' }).kilnTop, "The room's yours.");
-  assert.equal(swarmStyleReadout(100, { arenaId: 'the_hive' }).kilnTop, 'Yours. All of it.');
-  assert.equal(swarmStyleReadout(150, {}).kilnTop, 'Yours. All of it.', 'no arena, no claim');
 });
 
 // --------------------------------------------------- item 5: Kiln keeps the moments ----
@@ -458,7 +475,7 @@ test('Kiln\'s moment lines are dry, eight words or fewer, and deterministic', ()
   assert.equal(kilnMomentLine('clear', { wave: 1 }), 'Pick a card, darling.');
   assert.ok(kilnMomentLine('clear', { wave: 2 }), 'later rounds keep their clear line');
   assert.equal(kilnMomentLine('start', { wave: 5 }), null, 'a boss round speaks on the boss card');
-  assert.equal(kilnMomentLine('boss', { wave: 5 }), 'Somebody feed it.');
+  assert.equal(kilnMomentLine('boss', { wave: 5 }), 'Feed the Maw its own room.');
 });
 
 // The host plate rides the beat on the glass (headless fake DOM, the juice lane harness).
@@ -523,7 +540,7 @@ test('the host plate rides the round start, the boss and the clear', async (t) =
   h.tick();
   assert.equal(h.dom.card.hidden, false, 'the boss card shows');
   assert.equal(h.dom.cardKiln.root.hidden, false, 'the host plate rides the boss card');
-  assert.equal(h.dom.cardKiln.line.textContent, '"Somebody feed it."');
+  assert.equal(h.dom.cardKiln.line.textContent, '"Feed the Maw its own room."');
   h.tick(2);
 
   // The clear: her line rides the tally.

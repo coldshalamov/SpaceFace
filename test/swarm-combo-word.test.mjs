@@ -45,6 +45,7 @@ function boot() {
   const hud = Object.create(swarmJuiceHud);
   hud.state = state;
   hud._popups = [];
+  hud._calls = [];
   hud._impactPending = [];
   hud._popupPool = [fakeNode(), fakeNode()];
   return { state, bus, emitted, hud };

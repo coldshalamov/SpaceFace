@@ -367,7 +367,7 @@ test('kill receipts speak the kill words and pay one credit a mite', () => {
   assert.equal(receipt.payload.wave, 1);
 });
 
-test('the chain owner consumes brood receipts: steps, varied cause, milestones', () => {
+test('the chain owner consumes brood receipts: steps, varied cause', () => {
   const h = boot({ wave: 3 });
   const ctx = { state: h.state, bus: h.bus, helpers: {} };
   runSession.init(ctx);
@@ -384,12 +384,6 @@ test('the chain owner consumes brood receipts: steps, varied cause, milestones',
   const bonuses = h.emitted.filter((e) => e.event === 'run:awardRequested'
     && e.payload.reason === 'chain');
   assert.ok(bonuses.length >= 1, 'chain bonus paid through the run envelope');
-  // Milestone toasts are queued and spoken one per tick by the chain owner's own update.
-  h.state.simTime += DT;
-  swarmChain.update(DT, h.state);
-  const milestones = h.emitted.filter((e) => e.event === 'toast'
-    && typeof e.payload.text === 'string' && e.payload.text.startsWith('CHAIN'));
-  assert.ok(milestones.length >= 1, 'the 10/25 milestones fired');
 });
 
 test('the juice layer celebrates brood wipes: one popup per receipt, SWARM WIPE, tally', () => {

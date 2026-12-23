@@ -310,11 +310,11 @@ test('receipts binder: a repeated crossing event for the same tier never speaks 
   assert.equal(emitted.length, 1);
 });
 
-test('receipt: pilot level-up speaks for the swarm door but not the self-toasting adventure door', () => {
-  const swarm = progressionReceiptFor('pilot:levelUp', { door: 'swarm', level: 3, banked: 1 }, null);
-  assert.ok(swarm && swarm.text.includes('Level 3'));
-  assert.equal(progressionReceiptFor('pilot:levelUp',
-    { door: 'adventure', level: 3, banked: 1 }, null), null, 'adventure already toasts in runSession');
+test('receipt: a Swarm fight prints no level line and no fitted-part line', () => {
+  const run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
+  assert.equal(progressionReceiptFor('pilot:levelUp', { door: 'swarm', level: 3, banked: 1 }, { run }), null);
+  const defId = MODULES[0] && MODULES[0].id;
+  assert.equal(progressionReceiptFor('module:equipped', { defId, slotIndex: 0 }, { run }), null);
 });
 
 test('receipts binder: destroy() unsubscribes every listener cleanly', () => {

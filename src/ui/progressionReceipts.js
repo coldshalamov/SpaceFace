@@ -6,11 +6,13 @@
 //     inside 0.25 s stays quiet;
 //   - faction rank crossings are already announced through comms:log/news:publish, so a tier
 //     crossing that coincides with a rank crossing does not double up;
-//   - adventure-door pilot:levelUp already toasts in runSession, so only the swarm door speaks here.
+//   - pilot levels say nothing here: Adventure toasts its own in runSession, and a Swarm run shows the
+//     banked picks on its own plate; a part fitted in a Swarm run is seen on the ship.
 import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';
 import { shipDisplayName } from '../data/ships.js';
 import { FACTION_META } from '../data/factions.js';
+import { isSwarmRun } from '../core/runState.js';
 
 // Mirror of the faction ladder in systems/factions.js (9 bands, high→low). Replicated here because
 // the sim-side table is not exported; the wsb test pins the bands against the live arithmetic.
@@ -81,6 +83,7 @@ export function progressionReceiptFor(eventName, payload, state) {
       };
     }
     case 'module:equipped': {
+      if (isSwarmRun(state?.run)) return null;
       const name = moduleDisplayName(payload.defId);
       if (!name) return null;
       return { text: `Equipped ${name}`, kind: 'success', ttl: 3 };
@@ -94,19 +97,6 @@ export function progressionReceiptFor(eventName, payload, state) {
       return {
         text: `${label} now regards you as ${payload.newTier}`,
         kind: 'info',
-        ttl: 4,
-      };
-    }
-    case 'pilot:levelUp': {
-      // The adventure door already toasts its own level-ups in runSession — never twice.
-      if (payload.door !== 'swarm') return null;
-      const level = Number(payload.level);
-      if (!Number.isFinite(level) || level <= 0) return null;
-      const banked = Number(payload.banked);
-      const points = banked === 1 ? 'a point' : (banked > 1 ? `${banked} points` : null);
-      return {
-        text: points ? `Level ${level}: ${points} to spend` : `Pilot level ${level}`,
-        kind: 'good',
         ttl: 4,
       };
     }
@@ -167,11 +157,6 @@ export function bindProgressionReceipts({ bus, state } = {}) {
       const spec = progressionReceiptFor('faction:repChanged', payload, state);
       if (spec) bus.emit('toast', spec);
     }
-  });
-
-  listen('pilot:levelUp', (payload) => {
-    const spec = progressionReceiptFor('pilot:levelUp', payload, state);
-    if (spec) bus.emit('toast', spec);
   });
 
   return {

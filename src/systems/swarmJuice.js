@@ -9,8 +9,8 @@
 //
 // Kill presentation is shared by both flight routes. The round, boss and callouts are Swarm's.
 //   swarm:killPopup    { pos, word, cause, friendlyFire, score, credits, wave, atS }
-//   swarm:word         { pos, word, mult, kind, atS } — one multi, hero or machine per impact tick
-//   swarm:announce     { kind, text, count } — COLLATERAL, REVENGE, CLOSE CALL
+//   swarm:word         { pos, word, mult, kind, count, atS } — one multi, hero or machine per impact tick
+//   swarm:announce     { kind, text, count } — REVENGE, CLOSE CALL, the chain star, OVERDRIVE, BOSS DOWN
 //   swarm:roundSlam    { wave, boss, newcomer } — "ROUND N" with the boss card + debut card
 //   swarm:roundClear   { wave, tally, lastOne } — count-up rows (FLAWLESS / SPEED / KILLS /
 //                      CHAIN) plus the final-kill LAST ONE cue, carried on the tally line
@@ -22,20 +22,13 @@
 //   swarm:masteryStamp { id, text, wave, hero } — fh2-feel-verbs-mastery-marks: the once-ever
 //                      `feat:earned` receipt (achievements store) forwarded for the six verb
 //                      firsts only; chain_25/clean_round earn silently here
-//   swarm:lineTechniqueNear { id, name, text, wave } — fh2-u-line-techniques: a near-miss on a
-//                      named Line technique (Sling, Pendulum dodge, Reel-shot, Hammer, Whip);
-//                      the HUD's one-line card, at most once per run and never once learned
-//   swarm:masteryStamp { technique:true, techniqueId } — the same stamp surface, fired when a
-//                      technique is actually done (once per run here; the HUD marks it learned
-//                      ever and the card never shows again)
 //   swarm:rankUp       { entityId, id, rank, family } — fh2-feel-verbs-rank-up-moment: a power
 //                      card was taken; the render owner flares the hull in the family's colour
 //                      (250 ms, hullHitFlash) and the word path below stencils the card's name
 //   swarm:word         { pos, word, kind: 'rank', cause: 'rank', atS } — the rank-up word at
 //                      the ship ("+1 SHOT", "BOUNCE II"), drawn by the impact word path
 //   swarm:announce     { kind: 'overdrive', text, count } — the chain's score cap opens its one
-//                      overdrive window (guns cycle ×rate while the chain holds); the call names
-//                      the gear change when it opens and when the break takes it away
+//                      overdrive window (guns cycle ×rate while the chain holds)
 //
 // It also gives each big moment its own sound as `audio:cue` (SWARM_MOMENT_CUES): the round slam
 // (boss round heavier), one tick per tally row on the HUD's stagger then a resolve chord, the
@@ -73,9 +66,7 @@ import {
   SWARM_LAST_ONE_WINDOW_S,
   SWARM_MULTI_WINDOW_S,
   SWARM_NEWCOMER_COUNTERS,
-  SWARM_RECOVERY_WORDS,
   SWARM_REVENGE_WINDOW_S,
-  SWARM_SCRAPE_WORDS,
   swarmChainTierCrossed,
   swarmKillCauseWord,
   swarmMachineKillWord,
@@ -158,35 +149,6 @@ export const SWARM_MASTERY_STAMPS = Object.freeze({
     Object.freeze({ text: mark.toUpperCase(), hero: false })])),
 });
 
-/**
- * fh2-u-line-techniques — the five named Line techniques (CX-107 copy). `how` is the one-line
- * card's teaching clause; the card itself reads `<name> · <how>`. Detection rides the existing
- * receipts below and never writes physics: the rope never refuses, and no technique pays a bonus
- * here — a done technique only earns its name (the mastery stamp surface).
- *   sling           deliberate release at the swing's apex (rateRelease's releasedAtApex)
- *   pendulum_dodge  latched under a live ai:telegraph, then a real swing release, undamaged
- *   reel_shot       reeled in hard, released close-in as a swing
- *   hammer          a lighter body orbited a full turn, released fast
- *   whip            a still-latched mass strikes solid (tether:whipImpact, not slung)
- */
-export const SWARM_LINE_TECHNIQUES = Object.freeze({
-  sling: Object.freeze({ name: 'SLING', how: 'Release on the curve to keep the speed.' }),
-  pendulum_dodge: Object.freeze({ name: 'PENDULUM DODGE', how: 'Swing through it.' }),
-  reel_shot: Object.freeze({ name: 'REEL-SHOT', how: 'Reel in, let go late.' }),
-  hammer: Object.freeze({ name: 'HAMMER', how: 'Spin it, then let go.' }),
-  whip: Object.freeze({ name: 'WHIP', how: 'A slack Line bites.' }),
-});
-/** A latch this soon after an `ai:telegraph` tell counts as latched under it (the tell's own window). */
-export const SWARM_LINE_TELEGRAPH_WINDOW_S = 3;
-/** Hammer: a full turn read off per-tick samples (2π minus the first sample's blind arc). */
-const LINE_HAMMER_FULL_TURN_RAD = Math.PI * 2 - 0.5;
-const LINE_HAMMER_NEAR_RAD = Math.PI * 0.9;
-/** Hammer: the released body's relative tangential speed — a spin at walking pace is a tow. */
-const LINE_HAMMER_MIN_TANGENTIAL = 30;
-/** Reel-shot: net reel-in (wu) and close-in release (fraction of the latch length) that count. */
-const LINE_REEL_MIN_WU = 15;
-const LINE_REEL_CLOSE_FRACTION = 0.55;
-
 // The stamp sounds only when a larger hero moment does not own the beat.
 export const SWARM_MASTERY_STAMP_CUE = Object.freeze({ id: 'sfx_feat_stamp', gain: 0.35, rate: 1 });
 
@@ -253,18 +215,6 @@ export const swarmJuice = {
     // closes it on the break; the receipt had no consumer, so the triple-rate guns arrived and
     // left in silence.
     this._unsubs.push(this.bus.on('swarm:overdrive', (p) => this._onOverdrive(p)));
-    // inf-storm-discharge — the lattice firing is a room moment, so it speaks through the
-    // one-voice announcer like every other named beat (the arena emits the receipt; the
-    // juice layer decides whether it is worth a word).
-    this._unsubs.push(this.bus.on('swarm:stormDischarge', (p) => this._onStormDischarge(p)));
-    // PRI-11e — recoveries are named when they happen: the room's own shed hazards ride the
-    // Brood counter receipt, the player's shield/hull recoveries ride the receipts their
-    // owners already emit, and Cryo's portable weather rides the room's cue receipt. All of
-    // them speak through the one-voice announcer, four words or fewer.
-    this._unsubs.push(this.bus.on('swarm:broodCounter', (p) => this._onBroodCounter(p)));
-    this._unsubs.push(this.bus.on('shieldRestored', (p) => this._onShieldRestored(p)));
-    this._unsubs.push(this.bus.on('swarm:supplyCollected', (p) => this._onSupplyCollected(p)));
-    this._unsubs.push(this.bus.on('service:completed', (p) => this._onServiceCompleted(p)));
     this._unsubs.push(this.bus.on('swarm:cryoWeather', (p) => this._onCryoWeather(p)));
     // fh2-feel-verbs-mastery-marks — the achievements store's once-ever receipt, forwarded to
     // the stamp surface. Ungated by ruleset on purpose: a first is a first in Swarm and in
@@ -275,18 +225,6 @@ export const swarmJuice = {
     // curve-32 — a named pair's first combination this run (runSession emits run:comboSeen
     // { id, name } once per combo per run); the word surface below stencils the pair name.
     this._unsubs.push(this.bus.on('run:comboSeen', (p) => this._onComboSeen(p)));
-    // fh2-u-line-techniques — the five named techniques read the Line's own receipts:
-    // latch/attach (mass ratio, rest length), reel (net drawn in), the telegraph tell, the
-    // rated deliberate release, and the whip-impact payoff. Ungated by ruleset like the
-    // mastery stamps: a technique is the same move in Swarm and in Adventure.
-    this._unsubs.push(this.bus.on('tether:attached', (p) => this._onLineAttached(p)));
-    this._unsubs.push(this.bus.on('tether:latched', (p) => this._onLineLatched(p)));
-    this._unsubs.push(this.bus.on('tether:reel', (p) => this._onLineReel(p)));
-    this._unsubs.push(this.bus.on('tether:releaseRated', (p) => this._onLineReleaseRated(p)));
-    this._unsubs.push(this.bus.on('tether:broken', (p) => this._onLineBroken(p)));
-    this._unsubs.push(this.bus.on('tether:broke', (p) => this._onLineBroken(p)));
-    this._unsubs.push(this.bus.on('tether:whipImpact', (p) => this._onLineWhipImpact(p)));
-    this._unsubs.push(this.bus.on('ai:telegraph', () => this._onLineTelegraph()));
     this._unsubs.push(this.bus.on('run:started', () => this._reset()));
     this._unsubs.push(this.bus.on('run:ended', () => this._reset()));
   },
@@ -303,9 +241,6 @@ export const swarmJuice = {
   update(_dt, state) {
     const st = state || this.state;
     this._flushKillWord(st.tick);
-    // The hammer's orbit is read tick-by-tick off the live pair (no bus receipt carries the
-    // swept angle); sampled in both doors, and a no-op unless a player latch is being timed.
-    this._sampleLineSwing(st);
     const run = liveSwarmRun(st);
     if (!run) {
       if (this._cueQueue) this._cueQueue.length = 0; // a tally tick never outlives its run
@@ -352,14 +287,9 @@ export const swarmJuice = {
     this._bossDownSent = false;
     this._cueQueue = [];            // { at, payload } sound cues due on the sim clock
     this._slamCueAt = -Infinity;    // last round-slam cue set, so one arrival is one moment
-    this._recoveryCalls = new Set(); // `${wave}:${text}` — each recovery named once per round
     this._crushPending = new Map();  // entityId -> { toyId, tick } for a kernel-held (deferred) bite only
     this._masteryStampsSeen = new Set(); // feat ids already stamped this run (store dedupes once-ever)
     this._comboWordsSeen = new Set(); // combo ids already stencilled this run (runSession dedupes too)
-    this._lineLatch = null; // fh2-u-line-techniques: the latch being timed (see _onLineAttached)
-    this._lineNearSeen = new Set(); // technique ids already carded this run
-    this._lineStampsSeen = new Set(); // technique ids already stamped this run
-    this._lastTelegraphAt = -Infinity; // sim time of the last ai:telegraph tell
   },
 
   _onKilled(payload) {
@@ -419,7 +349,6 @@ export const swarmJuice = {
         pos: payload.pos || victim.pos || null, word, cause, friendlyFire: true, score: 0,
         credits: 0, wave: run.wave,
       });
-      this._emit('swarm:announce', { kind: 'collateral', text: 'FRIENDLY FIRE', count: 1 });
     }
 
     // A champion may die before any 15-tick sweep collected it — and a LIVE straggler may
@@ -550,7 +479,7 @@ export const swarmJuice = {
     if (kills < 3) return;
     const word = swarmPileUp(this._recent.map((k) => k.cause))
       ? `Pile-up ${kills}` : swarmMultiKillWord(kills);
-    this._queueKillWord({ pos, word, cause, mult, kind: 'multi' }, contact, entityId);
+    this._queueKillWord({ pos, word, cause, mult, kind: 'multi', count: kills }, contact, entityId);
   },
 
   _onPlayerKill(victim, now) {
@@ -576,10 +505,6 @@ export const swarmJuice = {
       this._lastHitterAt = simTimeOf(this.state);
     }
     if (Number(payload.hullDamage) > 0) this._hullLost = true;
-    // A pendulum dodge that took the hit was not a dodge — the latch timer reads it at release.
-    if (this._lineLatch && (Number(payload.hullDamage) > 0 || payload.shieldHit === true)) {
-      this._lineLatch.tookDamage = true;
-    }
   },
 
   /**
@@ -723,76 +648,6 @@ export const swarmJuice = {
     }
   },
 
-  /** inf-storm-discharge — the room's own arc walk bit someone; the moment gets its word. */
-  _onStormDischarge(payload) {
-    if (!payload) return;
-    if (!liveSwarmRun(this.state)) return;
-    const bites = Number.isFinite(payload.bites) ? payload.bites : 0;
-    if (bites <= 0) return;
-    this._emit('swarm:announce', {
-      kind: 'discharge',
-      text: 'GRID LIVE',
-      count: bites,
-    });
-  },
-
-  /**
-   * PRI-11e — a recovery is named when it happens, once per round per name (a shield that
-   * drops twice still got its word). `wave` is the receipt's own wave when it carries one.
-   */
-  _announceRecovery(run, wave, text, kind = 'recovery') {
-    const w = Number.isInteger(wave) ? wave : run.wave;
-    const key = `${w}:${text}`;
-    if (this._recoveryCalls.has(key)) return;
-    this._recoveryCalls.add(key);
-    this._emit('swarm:announce', { kind, text, count: 1 });
-  },
-
-  /**
-   * The Brood's counter receipt: a grip really shed on a wall or a glassback shell really
-   * broken — the changed hazard is named, never the attempt (the engine only emits after
-   * the body died). Gated to the live round so a stale receipt cannot speak over a restart.
-   */
-  _onBroodCounter(payload) {
-    const st = this.state;
-    const run = liveSwarmRun(st);
-    if (!run || !payload || st.mode !== 'flight' || run.phase !== 'active') return;
-    if (payload.wave !== run.wave) return;
-    let text = null;
-    if (payload.kind === 'shell') text = SWARM_RECOVERY_WORDS.shell;
-    else if (payload.kind === 'scrape') {
-      text = SWARM_SCRAPE_WORDS[payload.familyId] || SWARM_SCRAPE_WORDS.default;
-    }
-    if (text) this._announceRecovery(run, payload.wave, text);
-  },
-
-  /** The player's shield came back up — the room names the recovery, not the timer. */
-  _onShieldRestored(payload) {
-    const st = this.state;
-    const run = liveSwarmRun(st);
-    if (!run || !payload || st.mode !== 'flight' || run.phase !== 'active') return;
-    if (payload.combatantId !== st.playerId) return;
-    this._announceRecovery(run, run.wave, SWARM_RECOVERY_WORDS.shield);
-  },
-
-  /** A scooped repair cell patched the hull — the receipt already proved the heal. */
-  _onSupplyCollected(payload) {
-    const st = this.state;
-    const run = liveSwarmRun(st);
-    if (!run || !payload || st.mode !== 'flight') return;
-    if (!(Number(payload.restored) > 0)) return;
-    this._announceRecovery(run, payload.wave, SWARM_RECOVERY_WORDS.hull);
-  },
-
-  /** The yard's patch bought between rounds is the same recovery, named the same way. */
-  _onServiceCompleted(payload) {
-    const st = this.state;
-    const run = liveSwarmRun(st);
-    if (!run || !payload || payload.type !== 'repair') return;
-    if (!(Number(payload.restoredHull) > 0)) return;
-    this._announceRecovery(run, run.wave, SWARM_RECOVERY_WORDS.hull);
-  },
-
   /**
    * Cryo Drift's portable weather: the room's cue receipt names the role and the transition;
    * the announcer speaks the short public word. A cue the room did not author stays silent.
@@ -897,185 +752,6 @@ export const swarmJuice = {
     });
   },
 
-  // --- fh2-u-line-techniques: five named Line techniques, judged off the Line's own receipts --
-  // Nothing here writes physics or pays a bonus: a technique earns its name only. A plain throw
-  // (a tow/radial rated release, a slung impact) names nothing — every detector below needs the
-  // swing, the reel, the full spin, the tell, or the still-latched strike it is named for.
-
-  _lineLive() {
-    return !!this.state && impactFeedbackLive(this.state);
-  },
-
-  _lineWave() {
-    const run = this.state && this.state.run;
-    return run && Number.isFinite(run.wave) ? run.wave : null;
-  },
-
-  _lineIsPlayer(id) {
-    const pid = this.state && this.state.playerId;
-    return pid == null || id == null || id === pid;
-  },
-
-  _newLineLatch(p, massRatio) {
-    const now = simTimeOf(this.state);
-    return {
-      targetId: p.targetId,
-      at: now,
-      massRatio: Number.isFinite(massRatio) ? massRatio : null,
-      initialRestLength: Number.isFinite(p.restLength) && p.restLength > 0 ? p.restLength : null,
-      netReeled: 0,
-      sweptRad: 0,
-      lastAngle: null,
-      telegraphLatch: now - (this._lastTelegraphAt ?? -Infinity) <= SWARM_LINE_TELEGRAPH_WINDOW_S,
-      tookDamage: false,
-    };
-  },
-
-  _onLineTelegraph() {
-    if (!this._lineLive()) return;
-    this._lastTelegraphAt = simTimeOf(this.state);
-  },
-
-  _onLineAttached(p) {
-    if (!p || p.targetId == null || !this._lineLive() || !this._lineIsPlayer(p.actorId)) return;
-    this._lineLatch = this._newLineLatch(p, null);
-  },
-
-  _onLineLatched(p) {
-    if (!p || p.targetId == null || !this._lineLive()) return;
-    // The player's own latch names its source (tetherGameplay); a flail side-catch does not and
-    // is not the timed latch. A source-less receipt only enriches a latch already timed.
-    const timed = this._lineLatch && this._lineLatch.targetId === p.targetId;
-    if (!timed && !this._lineIsPlayer(p.sourceId)) return;
-    if (!timed) {
-      if (p.sourceId == null) return;
-      this._lineLatch = this._newLineLatch(p, p.massRatio);
-      return;
-    }
-    if (Number.isFinite(p.massRatio)) this._lineLatch.massRatio = p.massRatio;
-  },
-
-  _onLineReel(p) {
-    if (!p || !this._lineLatch || p.targetId !== this._lineLatch.targetId
-      || !this._lineIsPlayer(p.actorId)) return;
-    const before = Number(p.before);
-    const after = Number(p.after);
-    if (Number.isFinite(before) && Number.isFinite(after)) this._lineLatch.netReeled += before - after;
-  },
-
-  _onLineBroken(p) {
-    if (!p || !this._lineLatch || p.targetId !== this._lineLatch.targetId) return;
-    if (!this._lineIsPlayer(p.actorId ?? p.ownerId)) return;
-    this._lineLatch = null;
-  },
-
-  /** Accumulate the pair's swept angle while latched (the hammer's full turn). */
-  _sampleLineSwing(st) {
-    const rec = this._lineLatch;
-    if (!rec || !st || !impactFeedbackLive(st)) return;
-    const entities = st.entities;
-    if (!entities || typeof entities.get !== 'function' || st.playerId == null) return;
-    const player = entities.get(st.playerId);
-    const target = entities.get(rec.targetId);
-    if (!player?.pos || !target?.pos) return;
-    const dx = target.pos.x - player.pos.x;
-    const dz = target.pos.z - player.pos.z;
-    if (!(Math.hypot(dx, dz) > 1e-6)) return;
-    const angle = Math.atan2(dz, dx);
-    if (rec.lastAngle != null) {
-      let swept = angle - rec.lastAngle;
-      while (swept > Math.PI) swept -= Math.PI * 2;
-      while (swept < -Math.PI) swept += Math.PI * 2;
-      rec.sweptRad += swept;
-    }
-    rec.lastAngle = angle;
-  },
-
-  _nearLineTechnique(id) {
-    if (!this._lineNearSeen) this._lineNearSeen = new Set();
-    if (this._lineNearSeen.has(id)) return;
-    this._lineNearSeen.add(id);
-    const def = SWARM_LINE_TECHNIQUES[id];
-    this._emit('swarm:lineTechniqueNear', {
-      id, name: def.name, text: `${def.name} · ${def.how}`, wave: this._lineWave(),
-    });
-  },
-
-  _stampLineTechnique(id) {
-    if (!this._lineStampsSeen) this._lineStampsSeen = new Set();
-    if (this._lineStampsSeen.has(id)) return;
-    this._lineStampsSeen.add(id);
-    const def = SWARM_LINE_TECHNIQUES[id];
-    this._emit('swarm:masteryStamp', {
-      id: `line_${id}`,
-      text: def.name,
-      wave: this._lineWave(),
-      hero: false,
-      technique: true,
-      techniqueId: id,
-    });
-    this._emit('audio:cue', { ...SWARM_MASTERY_STAMP_CUE });
-  },
-
-  /**
-   * The rated release judges four of the five. Done takes the most specific move first
-   * (hammer's full spin, then the close-in reel, then the swing through the tell, then the
-   * generic apex sling); a near-miss names the same specific gesture that fell short. One
-   * release names at most one technique. A break or target loss (deliberate === false) is
-   * rated for evidence only and names nothing — it also ends the timed latch.
-   */
-  _onLineReleaseRated(p) {
-    if (!p || p.targetId == null) return;
-    if (!this._lineLive() || !this._lineIsPlayer(p.sourceId)) return;
-    const rec = this._lineLatch && this._lineLatch.targetId === p.targetId ? this._lineLatch : null;
-    if (this._lineLatch && !rec) this._lineLatch = null; // a release for another body ends the timing
-    if (p.deliberate !== true) {
-      this._lineLatch = null;
-      return;
-    }
-    const vt = Math.abs(Number(p.tangentialSpeed) || 0);
-    const score = Number.isFinite(p.releaseScore) ? p.releaseScore : 0;
-    const swingy = p.technique === 'swing' && score >= 0.35;
-    const player = this.state.entities && typeof this.state.entities.get === 'function'
-      && this.state.playerId != null ? this.state.entities.get(this.state.playerId) : null;
-    const playerMass = Number(player?.mass) || Number(player?.physicsBody?.mass) || null;
-    const massRatio = rec && Number.isFinite(rec.massRatio) ? rec.massRatio
-      : (playerMass > 0 && Number.isFinite(p.tonnageU) ? p.tonnageU / playerMass : null);
-    const lighter = massRatio != null && massRatio < 1;
-    const swept = rec ? Math.abs(rec.sweptRad) : 0;
-    const reeledHard = !!rec && rec.netReeled >= LINE_REEL_MIN_WU;
-    const closeIn = !!rec && rec.initialRestLength > 0
-      && Number.isFinite(p.distance) && p.distance <= rec.initialRestLength * LINE_REEL_CLOSE_FRACTION;
-
-    let done = null;
-    let near = null;
-    if (lighter && swept >= LINE_HAMMER_FULL_TURN_RAD && vt >= LINE_HAMMER_MIN_TANGENTIAL) done = 'hammer';
-    else if (reeledHard && closeIn && swingy) done = 'reel_shot';
-    else if (rec && rec.telegraphLatch && !rec.tookDamage && swingy) done = 'pendulum_dodge';
-    else if (p.releasedAtApex === true) done = 'sling';
-
-    if (!done) {
-      if (lighter && swept >= LINE_HAMMER_NEAR_RAD) near = 'hammer';
-      else if (reeledHard && !swingy) near = 'reel_shot';
-      else if (rec && rec.telegraphLatch && !swingy) near = 'pendulum_dodge';
-      else if (swingy && Number(p.maxAngularSpeedSinceLatch) >= 0.45) near = 'sling';
-    }
-
-    this._lineLatch = null;
-    if (done) this._stampLineTechnique(done);
-    else if (near) this._nearLineTechnique(near);
-  },
-
-  /**
-   * Whip: the shipped whip-impact receipt, still on the line. A slung (already released) mass
-   * striking is the plain throw the impact layer already names — it is not a whip.
-   */
-  _onLineWhipImpact(p) {
-    if (!p || !this._lineLive() || p.slung === true) return;
-    if (p.rating === 'solid' || p.rating === 'crushing') this._stampLineTechnique('whip');
-    else if (p.rating === 'glance') this._nearLineTechnique('whip');
-  },
-
   _onChain(payload) {
     if (!payload) return;
     const chain = Number.isFinite(payload.chain) ? payload.chain : 0;
@@ -1140,11 +816,10 @@ export const swarmJuice = {
   /**
    * inf-overdrive-voice — the chain's score cap is where the reward changes kind: the bonus
    * stops climbing and the guns start cycling at the overdrive rate for as long as the chain
-   * holds. That gear change used to happen in silence on both edges. Opening it gets the
-   * announcer's word with the rate the weapons actually read, the climb's top chime (the
-   * octave no tier mark uses, so it never reads as another rung) and the chain's own dip;
-   * the break that takes it away says so, so a sudden slow gun is never a mystery. Only a
-   * window this layer saw open is closed out loud, and a run that ended closes nothing.
+   * holds. Opening it gets the
+   * announcer's word (the run plate carries the gun rate), the climb's top chime (the
+   * octave no tier mark uses, so it never reads as another rung) and the chain's own dip. The
+   * break has its own crack and the run plate drops the mark, so losing it needs no second word.
    */
   _onOverdrive(payload) {
     if (!payload) return;
@@ -1152,11 +827,10 @@ export const swarmJuice = {
     if (payload.active === true) {
       if (!run || this._overdriveLive) return;
       this._overdriveLive = true;
-      const rate = Number.isFinite(payload.rate) && payload.rate > 1 ? payload.rate : null;
       const chain = Number.isFinite(payload.chain) ? payload.chain : this._lastChain;
       this._emit('swarm:announce', {
         kind: 'overdrive',
-        text: rate ? `OVERDRIVE · GUNS ×${rate}` : 'OVERDRIVE',
+        text: 'OVERDRIVE',
         count: chain,
       });
       this._emit('audio:cue', {
@@ -1166,14 +840,7 @@ export const swarmJuice = {
       });
       return;
     }
-    if (payload.active !== false || !this._overdriveLive) return;
-    this._overdriveLive = false;
-    if (!run) return;
-    this._emit('swarm:announce', {
-      kind: 'overdrive',
-      text: 'OVERDRIVE SPENT',
-      count: Number.isFinite(payload.chain) ? payload.chain : 0,
-    });
+    if (payload.active === false) this._overdriveLive = false;
   },
 
   // --- the sound of the moments --------------------------------------------------------

@@ -212,17 +212,13 @@ test('a pure physics burst is a Pile-up count, not a generic word', () => {
   swarmJuice.destroy();
 });
 
-test('COLLATERAL: a cohort body killed by a cohort body is named and popups as FRIENDLY FIRE', () => {
+test('a cohort body killed by a cohort body earns the pilot no word', () => {
   const h = boot();
   const roomKiller = { id: h.state.nextEntityId++, alive: true, type: 'ship', pos: { x: 0, z: 0 },
     data: { runCohort: SURVIVAL_COHORT_TAG } };
   h.state.entities.set(roomKiller.id, roomKiller);
   kill(h, { cause: 'ship_collision', surface: 'craft', killer: roomKiller.id });
-  const calls = named(h, 'swarm:announce').filter((e) => e.payload.kind === 'collateral');
-  assert.equal(calls.length, 1);
-  // The sim's word is FRIENDLY FIRE; the HUD prints it as CROSSFIRE (swarmAnnounceDisplayText,
-  // HUD-2 item 9: no internal or misleading words on screen).
-  assert.equal(calls[0].payload.text, 'FRIENDLY FIRE');
+  assert.equal(named(h, 'swarm:announce').length, 0);
   assert.equal(named(h, 'swarm:killPopup')[0].payload.word, 'FRIENDLY FIRE');
   swarmJuice.destroy();
 });
@@ -695,15 +691,11 @@ test('end to end with the live chain: a milestone is one voice, the tier chord, 
   swarmChain.init(h.ctx);
   const { ear, plays } = listen(h);
   for (let i = 0; i < 8; i++) kill(h, { cause: i % 2 ? 'explosive' : 'direct' });
-  const clicks = () => plays.filter((p) => p.recipeId === 'sfx_ui_click').length;
-  const clicksBefore = clicks(); // the one-time chain-lesson toast clicks like any other toast
-  swarmChain.update(DT, h.state); // flushes the queued CHAIN 10 toast
-  const toasts = named(h, 'toast').filter((e) => e.payload.text === 'CHAIN 10');
-  assert.equal(toasts.length, 1, 'the milestone still says its line on screen');
-  assert.equal(toasts[0].payload.audio, false, 'the toast leaves the sound to the tier cue');
+  swarmChain.update(DT, h.state);
+  assert.equal(named(h, 'toast').length, 0, 'the chain prints no card; the run plate shows it');
   const tierPlays = plays.filter((p) => p.recipeId === 'sfx_promotion_chord');
   assert.equal(tierPlays.length, 1, 'the first tier chords once');
-  assert.equal(clicks(), clicksBefore, 'the milestone toast adds no click under the chord');
+  assert.equal(plays.filter((p) => p.recipeId === 'sfx_ui_click').length, 0, 'no click under the chord');
   assert.equal(plays.filter((p) => p.recipeId === 'sfx_ui_alert').length, 0, 'and no alert beep');
   ear.destroy();
   swarmChain.destroy();

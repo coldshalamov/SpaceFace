@@ -1876,7 +1876,6 @@
 | `swarm:hiveSacKilled` | — | `systems/survivalAnnounce.js` |
 | `swarm:hunt` | — | `ui/threatHalo.js` |
 | `swarm:killPopup` | — | `ui/stuntCallout.js`, `ui/swarmJuiceHud.js` |
-| `swarm:lineTechniqueNear` | — | `ui/swarmJuiceHud.js` |
 | `swarm:masteryStamp` | — | `ui/swarmJuiceHud.js` |
 | `swarm:openingBeatEnded` | — | `systems/swarmArena.js` |
 | `swarm:overdrive` | — | `systems/swarmJuice.js`, `ui/survivalHud.js`, `ui/swarmJuiceHud.js` |
@@ -2503,7 +2502,6 @@
 - `swarm:hiveSacKilled` — 1 subscriber(s)
 - `swarm:hunt` — 1 subscriber(s)
 - `swarm:killPopup` — 2 subscriber(s)
-- `swarm:lineTechniqueNear` — 1 subscriber(s)
 - `swarm:masteryStamp` — 1 subscriber(s)
 - `swarm:openingBeatEnded` — 1 subscriber(s)
 - `swarm:overdrive` — 3 subscriber(s)
