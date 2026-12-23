@@ -45,6 +45,7 @@ import {
   appendProximityHullSupplements, DETONATOR_TAG, queryTagMembers, watchProximityHullSpawns,
 } from '../core/entityQuery.js';
 import { hullPhysicsPartitionEpoch } from '../world/activityRuntime.js';
+import { isSwarmRun } from '../core/runState.js';
 import { collidesFlipEpoch, indexedTypeScan } from '../world/livingWorldViews.js';
 import { MODULES } from '../data/modules.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
@@ -268,6 +269,18 @@ export const impulseCharges = {
         this.bus.on('game:new', () => this._resetChainState()),
         this.bus.on('save:loaded', () => this._onSaveLoaded()),
         this.bus.on('sector:exit', () => this._resetChainState()),
+        // SIM-BOMB-WORTH-A-KEY: a Bomb riding a haul that bursts is fused six ticks out, so
+        // the pieces clear the core before the blast takes what they were thrown at.
+        this.bus.on('haul:burst', () => {
+          const state = this.state;
+          if (!state) return;
+          for (const e of liveChargeList(state)) {
+            if (!e.alive || e.type !== 'charge') continue;
+            const d = e.data;
+            if (!d?.armed || d.ownerId !== state.playerId) continue;
+            if (d.haulTick === state.tick || d.haulTick === state.tick - 1) d.burstAt = state.tick + 6;
+          }
+        }),
       ];
     }
   },
@@ -1121,7 +1134,11 @@ export const impulseCharges = {
       if (victim.type !== 'ship' && victim.type !== 'drone') continue;
 
       const charge = this._armedChargeOn(state, victim.id);
-      if (charge) {
+      // SIM-BOMB-WORTH-A-KEY (Swarm only): a knock never spends a Bomb riding the pilot's
+      // Rope or haul — the first ship swung into would spend it. The cook-off below still runs.
+      const haulProtected = !!charge && isSwarmRun(state.run)
+        && ((state.player?.tether?.active && state.player.tether.targetId === victim.id) || !!victim._haul);
+      if (charge && !haulProtected) {
         this.bus.emit('chain:slam', {
           schemaVersion: 1,
           victimId: victim.id,
@@ -1262,7 +1279,7 @@ export const impulseCharges = {
     }) : null);
     if (baseChain && baseChain.hops >= ASSIST_CHAIN_MAX_HOPS) return null;
     const nextChain = baseChain ? Object.freeze({ ...baseChain, hops: baseChain.hops + 1 }) : null;
-    const def = chargeDef('charge_standard');
+    const def = CHAIN_REACTION.cookoffBase;
     const yieldSpec = CHAIN_REACTION.sympatheticYield;
     const decay = Math.pow(yieldSpec.impulse, link);
     const damageDecay = Math.pow(yieldSpec.damage, link);
@@ -1391,6 +1408,17 @@ export const impulseCharges = {
         continue;
       }
 
+      // SIM-BOMB-WORTH-A-KEY: stamp a Bomb riding a haul each tick, and fire the burst fuse
+      // six ticks after the haul bursts (set in the haul:burst handler in init).
+      if (d.armed && d.ownerId === state.playerId && d.hostId != null) {
+        const host = attachedHost(state, d);
+        if (host && host._haul) d.haulTick = state.tick;
+      }
+      if (d.burstAt != null && state.tick >= d.burstAt) {
+        this._detonateOne(e, d, d.ownerId, state, 'haul_burst');
+        continue;
+      }
+
       if (d.hostId != null) {
         const host = attachedHost(state, d);
         if (!host) {
@@ -1495,7 +1523,24 @@ export const impulseCharges = {
     const candidates = stickCandidatesNear(state, charge.pos, r + (charge.radius || 1), this._stickScratch);
     const last = STICKY_HOSTS.get(d);
     let best = null, bestDist = Infinity;
+    // SIM-BOMB-WORTH-A-KEY: a dead ship aboard a haul has no body of its own, so the near
+    // search never returns it. Test each ship aboard by its own pos and radius first; a hit
+    // sticks the Bomb to the core at that point.
+    for (const haul of [state.haul, state.haulFlying]) {
+      if (best || !haul || haul.coreId == null || !Array.isArray(haul.ships)) continue;
+      const core = state.entities.get(haul.coreId);
+      if (!core || core.alive === false) continue;
+      if (last && core.id === last.id && (core !== last.host || occupantGenerationOf(core) !== last.generation)) continue;
+      for (const ship of haul.ships) {
+        const body = state.entities.get(ship.id);
+        if (!body || body.alive === false || !body.pos) continue;
+        const dx = charge.pos.x - body.pos.x, dz = charge.pos.z - body.pos.z;
+        const surface = (body.radius || 6) + (charge.radius || 1);
+        if (Math.hypot(dx, dz) <= surface + r) { best = core; break; }
+      }
+    }
     for (const host of candidates) {
+      if (best) break;
       if (!host.alive || host.id === charge.id) continue;
       if (last && host.id === last.id && (host !== last.host || occupantGenerationOf(host) !== last.generation)) continue;
       if (!chargeHostEligible(state, host, d.ownerId, state.simTime - (d.spawnedAt || 0))) continue;
@@ -1504,6 +1549,18 @@ export const impulseCharges = {
       const dist = Math.hypot(dx, dz);
       if (dist > surface + r) continue;
       if (dist < bestDist) { bestDist = dist; best = host; }
+    }
+    // A Bomb that found a ship aboard through the near search rides the core, same as one
+    // that found it through the aboard test above.
+    if (best && best._haul === 'aboard') {
+      for (const haul of [state.haul, state.haulFlying]) {
+        if (haul && haul.coreId != null && Array.isArray(haul.ships)
+          && haul.ships.some(ship => ship.id === best.id)) {
+          const core = state.entities.get(haul.coreId);
+          if (core && core.alive !== false) best = core;
+          break;
+        }
+      }
     }
     if (!best) return;
 
@@ -1768,6 +1825,7 @@ export const impulseCharges = {
       pos,
       ownerId,
       radius: blastRadius, contacts,
+      fullRadius: (def.fullDamageRadius || 0) * (Number(d.radiusScale) > 0 ? Number(d.radiusScale) : 1),
       impulse: def.impulse,
       damage: def.damage,
       // OVH-01c2 conjurer_deep_cast / conjurer_echo — the throw stamped the pilot's depth (a held
@@ -1929,8 +1987,15 @@ export const impulseCharges = {
         if (!delivery.accepted && opts.assistChain && ent.id !== state.playerId) {
           stampAssistChain(ent, opts.assistChain);
         }
+        const damageFalloff = opts.fullRadius > 0 && radius > opts.fullRadius
+          ? Math.min(1, falloff * radius / (radius - opts.fullRadius)) : falloff;
+        let packetDamage = damage * damageFalloff * damageMult;
+        // SIM-BOMB-WORTH-A-KEY: your own Bomb can hurt you by at most 10. The push is not reduced.
+        if (ent.id === state.playerId && ownerId === state.playerId && opts.chargeId === 'charge_standard') {
+          packetDamage = Math.min(10, packetDamage);
+        }
         const packet = scalarHitToDamagePacket({
-          damage: damage * falloff * damageMult,
+          damage: packetDamage,
           damageType: 'explosive',
           pos,
           source: { kind: 'impulse_charge', chargeId: opts.chargeId },

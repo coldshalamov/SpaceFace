@@ -86446,7 +86446,8 @@
         "FND:SIM-BOMB-WORTH-A-KEY"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift.",
+        "Landed 23 Dec 2026: the Bomb is a pack-clearer (120 damage full out to 90 WU, then falling to 130; push 2400), cook-offs keep the old 12/84/1600 plate through cookoffBase, your own Bomb costs at most 10 hull, Bombs stick to loose wrecks and props and to ships aboard a haul (riding the core), knocks never spend a Bomb on your Rope or haul in Swarm, and a haul burst fuses a riding Bomb six ticks out. Tests: pro-powers-bomb (drawing 3 + sim 7), chain-reaction, sf-123, sticky-pose, ovh-01c2 all pass; chain-reaction-determinism well-band case fails identically at HEAD (pre-existing)."
       ],
       "outcome": "Stick the Bomb to anything, even the thing you are swinging. Press again and it takes the pack with it, or let the haul burst and it goes off on its own.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
