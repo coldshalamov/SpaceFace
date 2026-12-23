@@ -78,7 +78,7 @@ import { createMasslineInputGrammar } from './masslineInputGrammar.js';
 import { wrapAngle } from '../core/rng.js';
 import { frameInsetNdcRect } from '../core/frameInsets.js';
 import { TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
-import { displayedFlightYaw, resolveSteeringView } from './racingSteer.js';
+import { displayedFlightYaw, flightViewYaw, resolveSteeringView } from './racingSteer.js';
 import { noteSwarmPilotAction, swarmPilotHasActed, swarmPilotIsActing } from './swarmSafety.js';
 import { FLIGHT_CORE_KEYS, isSwarmControls } from '../data/swarmControls.js';
 import { canResumeFlightHold, contextActionAllowed, contextStockBindings } from '../data/inputContexts.js';
@@ -3010,8 +3010,10 @@ export const input = {
         }
       }
     }
+    inp.saucerViewYaw = null;
     if (isPlayerSaucer(p)) {
       Object.assign(inp, projectSaucerControls({
+        viewYaw: flightViewYaw(state, p),
         keys: this._keys, source: this._movementSource,
         left: this._held(state, 'yawLeft') || this._held(state, 'strafeLeft') || wheelOn('strafeLeft'),
         right: this._held(state, 'yawRight') || this._held(state, 'strafeRight') || wheelOn('strafeRight'),
