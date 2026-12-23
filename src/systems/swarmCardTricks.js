@@ -20,6 +20,7 @@
 // under a second.
 import {
   SWARM_CHAIN_REACTOR_ID, SWARM_CHEESE_WIRE_ID, SWARM_PULL_CARD_ID, SWARM_RANK_LONG_REEL_ID,
+  SWARM_RANK_PIN_ID, SWARM_RANK_BOMB_ID,
   SWARM_RANK_PIERCE_ID, SWARM_RANK_SHIELD_ID, SWARM_SHOVE_CARD_ID, swarmPairById, swarmPairLive, swarmRunRank,
 } from '../data/swarmRanks.js';
 import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
@@ -33,6 +34,7 @@ import { readKickStamp } from '../combat/impulseKernel.js';
 import { closingSpeedFromImpact } from './hullFracture.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
+import { isStaked } from './massSeed.js';
 
 /** The numbers a hand feels. Radii in world units, speeds in wu/s, times in seconds or ticks. */
 export const CARD_TRICKS = Object.freeze({
@@ -45,6 +47,9 @@ export const CARD_TRICKS = Object.freeze({
   chain: Object.freeze({ radius: 50, damage: 40, speed: 40 }), chainReach: 260, chainTicks: 15,
   rope: Object.freeze({ width: 5, cut: 26, cutMite: 6, burn: 3, burnMite: 2, sweep: 35, everyTicks: 6, againTicks: 30 }),
   yankSpeed: 150,
+  lasso: Object.freeze({ speed: 260, targets: 8, rearm: 240 }),
+  pin: Object.freeze({ reach: 140, targets: 3, share: 0.5 }),
+  bomb: Object.freeze({ fuse: 36, generations: 3 }),
   shots: Object.freeze({ max: 24, eatAt: 16, turn: 0.22, orbit: 20, orbitSpeed: 90, holdS: 8, speed: 520, batReach: 1.15, damage: 4 }),
   acid: Object.freeze({ radius: 34, damage: 24, speed: 40 }), acidHome: 240, acidBack: 320,
   wordTicks: 600, wordGapTicks: 90,
@@ -101,11 +106,11 @@ export function createSwarmCardTricks(ctx) {
   };
   const pairFired = (id, pos) => bus.emit('swarm:pair', { id, x: pos.x, z: pos.z });
 
-  function hurt(body, damage, damageType, pos, kind) {
+  function hurt(body, damage, damageType, pos, kind, originKind = 'weapon') {
     helpers.routeCombatDamage?.({ attackerId: state.playerId, targetId: body.id,
       targetGeneration: occupantGenerationOf(body),
       packet: scalarHitToDamagePacket({ damage, damageType, pos, source: { kind } }),
-      origin: { kind: 'weapon', id: kind } });
+      origin: { kind: originKind, id: kind } });
   }
 
   function ignite(body, seconds) {
@@ -292,14 +297,99 @@ export function createSwarmCardTricks(ctx) {
 
   function yank(job, ship) {
     const body = state.entities.get(job.id);
-    if (!hostile(body)) return;
-    const dx = ship.pos.x - body.pos.x, dz = ship.pos.z - body.pos.z;
+    if (hostile(body)) sling(body, ship.pos, CARD_TRICKS.yankSpeed);
+  }
+
+  function sling(body, to, speed) {
+    const dx = to.x - body.pos.x, dz = to.z - body.pos.z;
     const d = Math.hypot(dx, dz);
     if (d < 1) return;
-    const push = CARD_TRICKS.yankSpeed * (resolvePhysicsBodySpec(body)?.mass || num(body.mass));
+    const push = speed * (resolvePhysicsBodySpec(body)?.mass || num(body.mass));
     deliverPhysicalImpulse(state, body, { x: dx / d * push, z: dz / d * push },
       { actorId: state.playerId, weaponId: null, tag: 'massline', appliedTick: state.tick }, { port: helpers.combatPhysics });
     stampPlayerThrow(state, body);
+  }
+
+  // Called only on a completed swing or a landed shot. Keep the closest few in lane
+  // order for ties, without sorting or mutating the entire ship list.
+  function closest(center, except, radius, limit) {
+    const picks = [];
+    for (const body of entityIndexLane(state, 'shipLike') || state.entityList) {
+      if (body.id === except || !hostile(body)) continue;
+      const d2 = (body.pos.x - center.x) ** 2 + (body.pos.z - center.z) ** 2;
+      if (d2 > radius * radius) continue;
+      let i = picks.length;
+      while (i && picks[i - 1].d2 > d2) i--;
+      if (i === limit) continue;
+      picks.splice(i, 0, { body, d2 });
+      if (picks.length > limit) picks.pop();
+    }
+    return picks;
+  }
+
+  // Copy the pooled receipt now. A dead ship can leave the world before the
+  // next tick, and a shove by itself is not a Bomb kill.
+  function onDamage(hit) {
+    if (!(hit?.hullDamage > 0) || hit.attackerId !== state.playerId || !hit.targetHostileToPlayer) return;
+    const origin = hit.origin;
+    const gun = origin?.kind === 'weapon';
+    const gen = origin?.kind === 'bomb' || origin?.chargeId === 'charge_standard' ? 1 : origin?.daisyGen;
+    if (gun ? !isStaked(state, hit.targetId) : !gen || gen >= CARD_TRICKS.bomb.generations || hit.after?.hull !== 0) return;
+    const run = live();
+    if (!run || !rank(run, gun ? SWARM_RANK_PIN_ID : SWARM_RANK_BOMB_ID)) return;
+    const body = state.entities.get(hit.targetId);
+    if (body?.type !== 'ship' && body?.type !== 'drone') return;
+    const { x, z } = body.pos;
+    if (gun) {
+      (run.telemetry.pinArcs ??= []).push({ x, z, skip: body.id, damage: hit.hullDamage * CARD_TRICKS.pin.share });
+    } else {
+      (run.telemetry.bombDaisy ??= []).push({ x, z, at: state.tick + CARD_TRICKS.bomb.fuse, gen: gen + 1 });
+    }
+  }
+
+  function afterHits({ pinArcs, bombDaisy }) {
+    if (pinArcs?.length) {
+      const { reach, targets } = CARD_TRICKS.pin;
+      for (const hit of pinArcs) {
+        for (const { body } of closest(hit, hit.skip, reach, targets)) {
+          hurt(body, hit.damage, 'energy', body.pos, 'cardset_pin_arc', 'cardset_pin_arc');
+        }
+      }
+      pinArcs.length = 0;
+    }
+    while (bombDaisy?.length && bombDaisy[0].at <= state.tick) {
+      const bomb = bombDaisy.shift();
+      registry.get('impulseCharges').comboBlast(state, bomb, state.playerId,
+        { trigger: 'daisy_chain', daisyGen: bomb.gen });
+    }
+  }
+
+  function lasso(run, line, ship, load) {
+    const saved = run.telemetry;
+    if (!load?.pos || load.alive === false || (line.phase !== 'loaded' && line.phase !== 'overload')) {
+      if (saved.lasso) saved.lasso.id = null;
+      return;
+    }
+    const swing = saved.lasso ??= { ready: 0 };
+    if (state.tick < swing.ready) return;
+    const angle = Math.atan2(load.pos.z - ship.pos.z, load.pos.x - ship.pos.x);
+    if (swing.id !== load.id || swing.line !== line.attachmentId) {
+      swing.id = load.id; swing.line = line.attachmentId;
+      swing.sum = 0; swing.angle = angle;
+      return;
+    }
+    const delta = angle - swing.angle;
+    swing.angle = angle;
+    const circle = 2 * Math.PI;
+    swing.sum += delta > Math.PI ? delta - circle : delta < -Math.PI ? delta + circle : delta;
+    if (Math.abs(swing.sum) < circle - 1e-9) return;
+    swing.id = null;
+    const { speed, targets, rearm } = CARD_TRICKS.lasso;
+    const caught = closest(ship.pos, load.id, line.restLength, targets);
+    if (!caught.length) return;
+    swing.ready = state.tick + rearm;
+    for (const { body } of caught) sling(body, load.pos, speed);
+    bus.emit('run:comboSeen', { id: 'rigger_lasso', name: 'LASSO', x: load.pos.x, z: load.pos.z });
   }
 
   /** The Rope as an edge: cut with a sweep (Cheese Wire), burn on touch (FUSE). */
@@ -307,6 +397,9 @@ export function createSwarmCardTricks(ctx) {
     const cuts = rank(run, SWARM_CHEESE_WIRE_ID) > 0;
     const burns = swarmPairLive(run, 'fuse');
     const line = state.player?.tether;
+    if ((line?.active || run.telemetry.lasso) && rank(run, 'rigger_lasso')) {
+      lasso(run, line, ship, line?.active && state.entities.get(line.targetId));
+    }
     if ((!cuts && !burns) || !line?.active || line.targetId == null || line.phase === 'slack') return;
     if (state.tick - lastRope < CARD_TRICKS.rope.everyTicks) return;
     const load = state.entities.get(line.targetId);
@@ -477,6 +570,7 @@ export function createSwarmCardTricks(ctx) {
       on('swarm:broodKills', onPackKills);
       on('shieldDown', onShieldDown);
       on('physics:impact', onImpact);
+      on('combat:damage', onDamage);
       on('projectile:pierced', onPierced);
       on('projectile:spent', onSpent);
       on('tether:latched', onLatched);
@@ -499,6 +593,7 @@ export function createSwarmCardTricks(ctx) {
         const job = queue.shift();
         ACTS[job.kind](job, ship, run);
       }
+      afterHits(run.telemetry);
       rope(run, ship);
       if (pull || held.length) pullShots(run, ship);
       for (let i = acid.length - 1; i >= 0; i--) {

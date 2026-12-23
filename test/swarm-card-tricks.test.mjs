@@ -17,6 +17,8 @@ import { SWARM_PAIRS, swarmRankCardIds, swarmRankCapFor, SWARM_RANK_STEPS } from
 import { withBankStone } from '../src/core/surfaceContact.js';
 import { plateTakesIt } from '../src/combat/ramBlade.js';
 import { CARD_TRICKS } from '../src/systems/swarmCardTricks.js';
+import { runPilotCardPool } from '../src/data/pilotTree.js';
+import { pilotPowerCooldownScale } from '../src/systems/powerVerbs.js';
 
 const SHOT = 'gunner_plus_shot', BOUNCE = 'gunner_bounce', PIERCE = 'gunner_pierce', FLAME = 'gunner_flame',
   KNOCK = 'bruiser_knockback', PLATING = 'juggernaut_plating', SHIELD = 'juggernaut_shield', RAPID = 'gunner_rapid_fire',
@@ -104,6 +106,7 @@ async function fastest(body) {
   return best;
 }
 const said = (id) => words.some((row) => row.id === id);
+const PIN = 'conjurer_pin_rank', BOMB = 'conjurer_bomb_rank', LASSO = 'rigger_lasso';
 
 before(async () => {
   const boot = createBus();
@@ -265,6 +268,83 @@ for (const [name, cards, mark, floor] of [
   const plain = await run(), carded = await run(...cards);
   assert.ok(carded >= floor && carded > plain + 25, `${plain} -> ${carded}`);
   if (mark === 'throw') assert.ok(said('strike'));
+});
+
+test('Pin and Bomb appear immediately, Lasso after five Rope picks, all once', async () => {
+  await scene();
+  const offered = (...nodes) => runPilotCardPool(state, { ...state.run,
+    pilot: { ...state.run.pilot, nodes, points: { rigger: nodes.filter(id => id.startsWith('rigger_')).length } },
+  }).map(card => card.id);
+  assert.ok(offered().includes(PIN) && offered().includes(BOMB) && !offered().includes(LASSO));
+  const rope = [REEL, REEL, REEL, 'rigger_crane', WIRE];
+  assert.ok(offered(...rope).includes(LASSO));
+  assert.ok(!offered(...rope, PIN, BOMB, LASSO).some(id => [PIN, BOMB, LASSO].includes(id)));
+});
+
+test('Lasso sweeps ships inside a full orbit into the load, once per cooldown', async () => {
+  await scene(LASSO);
+  const trick = h.registry.get('survivalArena')._cardTricks;
+  const p = pilot(), load = hull(140), inside = hull(45, 35), outside = hull(45, 175);
+  const old = state.player.tether;
+  state.player.tether = { active: true, targetId: load.id, phase: 'loaded', restLength: 140 };
+  try {
+    for (let i = 0; i <= 32; ++i) {
+      const a = Math.PI * i / 8;
+      place(load, p.pos.x + 140 * Math.cos(a), p.pos.z + 140 * Math.sin(a));
+      trick.update();
+      if (i < 16) assert.ok(!said(LASSO));
+    }
+  } finally { state.player.tether = old; }
+  assert.equal(words.filter(row => row.id === LASSO).length, 1);
+  await h.send(2);
+  assert.ok(inside.vel.x > 100 && inside.vel.z < -30, JSON.stringify(inside.vel));
+  assert.ok(speed(outside) < 5 && speed(load) < 5);
+});
+
+test('Pin conducts a gun hit into the nearest three ships without recursing', async () => {
+  await scene(PIN);
+  assert.equal(pilotPowerCooldownScale(state, 'pin'), 0.75);
+  assert.equal(pilotPowerCooldownScale(state, 'bomb'), 1);
+  const anchor = hull(200), far = hull(200, 125);
+  const nearby = [hull(235), hull(200, -55), hull(200, 78)];
+  h.registry.get('massSeed')._beginStake(state, pilot(), anchor, state.simTime, state.player.massSeed ??= {});
+  await until(90, () => state.massSeedStakes.list[0]?.started);
+  const jumps = [];
+  const off = bus.on('combat:damage', hit => {
+    if (hit.origin?.kind === 'cardset_pin_arc') jumps.push([hit.attackerId, hit.targetId]);
+  });
+  helpers.routeCombatDamage({ attackerId: state.playerId, targetId: anchor.id,
+    packet: { channels: { kinetic: 60 }, hit: { pos: anchor.pos } }, origin: { kind: 'weapon', id: 'test' } });
+  assert.equal(jumps.length, 0);
+  await h.send(3);
+  off();
+  assert.deepEqual(jumps, nearby.map(e => [state.playerId, e.id]));
+  assert.ok(nearby.every(e => e.hull < 4000) && far.hull === 4000);
+});
+
+test('Bomb plants a delayed blast at each kill and stops after generation three', async () => {
+  await scene(BOMB);
+  assert.equal(pilotPowerCooldownScale(state, 'charge'), 0.75);
+  assert.equal(pilotPowerCooldownScale(state, 'bomb'), 0.75);
+  const charges = h.registry.get('impulseCharges');
+  const victim = hull(270, 0, 1), pos = { ...victim.pos };
+  let blasts = 0;
+  const off = bus.on('charge:detonated', e => { if (e.trigger === 'daisy_chain') blasts++; });
+  charges._detonateOne({ id: -77, pos: { x: pos.x - 5, z: pos.z } },
+    { chargeId: 'charge_standard', ownerId: state.playerId }, state.playerId, state);
+  await h.send(3);
+  assert.ok(victim.hull === 0 || !victim.alive);
+  for (let i = 1; i <= 2; i++) {
+    const next = hull(270 + i * 10, 0, 1);
+    await h.send(28);
+    assert.equal(blasts, i - 1);
+    await h.send(8);
+    assert.equal(blasts, i);
+    assert.ok(next.hull === 0 || !next.alive);
+  }
+  await h.send(40);
+  off();
+  assert.equal(blasts, 2);
 });
 
 test('FIRESTORM: a burning ship you send flying blows up where it lands', async () => {

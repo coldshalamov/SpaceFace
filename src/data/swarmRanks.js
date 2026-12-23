@@ -63,6 +63,8 @@ export const SWARM_CHAIN_REACTOR_ID = 'chain_reactor';
 export const SWARM_CHEESE_WIRE_ID = 'rigger_cheese_wire';
 export const SWARM_PULL_CARD_ID = 'conjurer_pull_rank';
 export const SWARM_SHOVE_CARD_ID = 'conjurer_shove_rank';
+export const SWARM_RANK_PIN_ID = 'conjurer_pin_rank';
+export const SWARM_RANK_BOMB_ID = 'conjurer_bomb_rank';
 /** Knockback rank at which a ship you shoved knocks the next one flying (collisionConsequences). */
 export const SWARM_KNOCK_ON_RANK = 3;
 /** Plating rank that makes the ship heavier (playerModifiers), and the one that hangs a ram blade on it. */
@@ -79,7 +81,8 @@ export const SWARM_RAPID_SPIN_RANK = 3;
 /** Gun rate each Rapid Fire rank adds, as a fraction of the authored rate. */
 export const SWARM_RANK_RAPID_PER_RANK = 0.12;
 
-const ONE_PICK = new Set([SWARM_CHAIN_REACTOR_ID, SWARM_CHEESE_WIRE_ID, SWARM_PULL_CARD_ID, SWARM_SHOVE_CARD_ID]);
+const ONE_PICK = new Set([SWARM_CHAIN_REACTOR_ID, SWARM_CHEESE_WIRE_ID, SWARM_PULL_CARD_ID,
+  SWARM_SHOVE_CARD_ID, SWARM_RANK_PIN_ID, SWARM_RANK_BOMB_ID]);
 
 /** One card's rank cap: Shot, Wide Mind and Strong Mind stop early (each for its own stated reason), the rest run to SWARM_RANK_MAX. */
 export function swarmRankCapFor(id) {
@@ -163,6 +166,8 @@ export const SWARM_RANK_STEPS = Object.freeze({
   [SWARM_CHEESE_WIRE_ID]: Object.freeze(['Your Rope cuts whatever you sweep it across.']),
   [SWARM_PULL_CARD_ID]: Object.freeze(['Your Pull swallows enemy shots.']),
   [SWARM_SHOVE_CARD_ID]: Object.freeze(['Your Shove bats enemy shots back at them.']),
+  [SWARM_RANK_PIN_ID]: Object.freeze(['Shoot a pinned hull to arc shots into three nearby ships.']),
+  [SWARM_RANK_BOMB_ID]: Object.freeze(['Bomb kills plant new Bombs, up to three blasts deep.']),
 });
 
 const RANKED_IDS = new Set(Object.keys(SWARM_RANK_STEPS));
@@ -256,6 +261,8 @@ export const SWARM_RANK_META = Object.freeze({
   [SWARM_CHEESE_WIRE_ID]: Object.freeze({ family: 'line', branch: 'rigger' }),
   [SWARM_PULL_CARD_ID]: Object.freeze({ family: 'mind', branch: 'conjurer' }),
   [SWARM_SHOVE_CARD_ID]: Object.freeze({ family: 'mind', branch: 'conjurer' }),
+  [SWARM_RANK_PIN_ID]: Object.freeze({ family: 'mind', branch: 'conjurer' }),
+  [SWARM_RANK_BOMB_ID]: Object.freeze({ family: 'mind', branch: 'conjurer' }),
 });
 
 /**

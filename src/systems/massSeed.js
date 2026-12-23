@@ -253,6 +253,11 @@ function stakeBodyMass(e) {
   return Math.max(0.1, finite(spec && spec.mass, finite(e.mass, 1)));
 }
 
+export function isStaked(state, entityId) {
+  return !!state.massSeedStakes?.list?.some(rec =>
+    rec.started && rec.targetId === entityId && stakeBody(state, rec));
+}
+
 function ensureStakes(state) {
   const s = state.massSeedStakes;
   if (s && s.schemaVersion === 1 && Array.isArray(s.list)) return s;

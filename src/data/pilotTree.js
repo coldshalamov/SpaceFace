@@ -29,6 +29,7 @@ import {
   SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_SHIELD_ID, SWARM_RANK_PLATING_ID,
   SWARM_RANK_MIND_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_RAPID_ID,
   SWARM_CHAIN_REACTOR_ID, SWARM_CHEESE_WIRE_ID, SWARM_PULL_CARD_ID, SWARM_SHOVE_CARD_ID, pilotRankIn, swarmShotRank,
+  SWARM_RANK_PIN_ID, SWARM_RANK_BOMB_ID,
 } from './swarmRanks.js';
 
 function snake(name) {
@@ -123,6 +124,7 @@ const RIGGER = branchNodes('rigger', [
   [2, 'Hummingbird', 'Fly and fire faster while your Rope holds.'],
   [2, 'Crane', 'Whatever you swing on your Rope hits harder.'],
   [2, 'Cheese Wire', SWARM_RANK_STEPS[SWARM_CHEESE_WIRE_ID][0], rankedExtra(SWARM_CHEESE_WIRE_ID, 1)],
+  ['capstone', 'Lasso', 'Swing a full circle to yank ships into your load.', { swarmOnly: true }],
   // Sweet Spot, Whip Snap and the Hurricane capstone were cut 2026-12-13: each was a push the Rope
   // added on release, and the Rope only lets go now (owner ruling). The v31->v32 save migration
   // drops their saved ids (and Slingshot's) and gives each paid point back to the bank.
@@ -138,6 +140,8 @@ const CONJURER = branchNodes('conjurer', [
   [1, 'Cold Grip', 'Ships freeze in your grip before the throw.', { needs: 'conjurer_telekinesis', adventureOnly: true }],
   [1, 'Pull', SWARM_RANK_STEPS[SWARM_PULL_CARD_ID][0], rankedExtra(SWARM_PULL_CARD_ID, 1)],
   [1, 'Shove', SWARM_RANK_STEPS[SWARM_SHOVE_CARD_ID][0], rankedExtra(SWARM_SHOVE_CARD_ID, 1)],
+  [1, 'Pin', SWARM_RANK_STEPS[SWARM_RANK_PIN_ID][0], rankedExtra(SWARM_RANK_PIN_ID, 1)],
+  [1, 'Bomb', SWARM_RANK_STEPS[SWARM_RANK_BOMB_ID][0], rankedExtra(SWARM_RANK_BOMB_ID, 1)],
   [1, 'Quick Cast', 'Pull, Shove, Pin and Bomb recharge faster.', { adventureOnly: true }],
   [1, 'Wide Bore', 'Pull, Shove, Pin and Bomb reach farther.', { adventureOnly: true }],
   [2, 'Implode', 'Pull yanks ships into a tight knot.'],

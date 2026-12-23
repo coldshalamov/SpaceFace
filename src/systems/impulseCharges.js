@@ -1359,6 +1359,7 @@ export const impulseCharges = {
       assistChain,
       allowPrime: !!assistChain,
       trigger: opts.trigger || 'pilot_combo',
+      daisyGen: opts.daisyGen,
       link: 1,
     });
     this.bus.emit('charge:detonated', {
@@ -2007,7 +2008,8 @@ export const impulseCharges = {
           packet,
           // The charge id rides the origin too: the combat:damage receipt carries the origin
           // alone, and a Detonator Dart blast must stay named in the hit history.
-          origin: { kind: 'impulse_charge', id: opts.originId != null ? opts.originId : opts.sourceId, chargeId: opts.chargeId },
+          origin: { kind: 'impulse_charge', id: opts.originId != null ? opts.originId : opts.sourceId, chargeId: opts.chargeId,
+            ...(opts.daisyGen ? { daisyGen: opts.daisyGen } : null) },
         });
       }
     };

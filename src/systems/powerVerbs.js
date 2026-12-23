@@ -284,6 +284,10 @@ export function resolveRigTarget() {
 export function pilotPowerCooldownScale(state, power) {
   let scale = pilotHas(state, 'conjurer_quick_cast') ? 0.75 : 1;
   if (power === 'shove' && pilotHas(state, 'conjurer_shove_wave')) scale *= 0.75;
+  if (state.run?.ruleset === 'swarm') {
+    if (power === 'pin' && pilotHas(state, 'conjurer_pin_rank')) scale *= 0.75;
+    if ((power === 'bomb' || power === 'charge') && pilotHas(state, 'conjurer_bomb_rank')) scale *= 0.75;
+  }
   return scale;
 }
 
