@@ -273,12 +273,18 @@ const serverOnlyBench = !windows && cmd[0] === 'node' && cmd[1] === 'scripts/ui-
 const overlay = /(?:^|[\\/])own-tree\.mjs$/.test(cmd[1] || '') && cmd.includes('--');
 const inner = overlay ? cmd.slice(cmd.indexOf('--') + 1) : cmd;
 const testCommand = isHeadlessCommand(inner);
-const focused = windows && testCommand && inner.includes('--test')
-  && inner.some(a => /\.(?:test|spec)\.[cm]?js$/.test(a)) && !cmd.includes('--snapshot-src');
+const focusedTests = testCommand && inner.includes('--test')
+  && inner.some(a => /\.(?:test|spec)\.[cm]?js$/.test(a));
+// Simulation benches and replays are plain Node: no window, no browser, no GPU. They held the one
+// game slot for eight minutes at a time with a dozen real games behind them (23 Dec). They run in the
+// same memory-capped job as named tests.
+const pureSim = /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0])
+  && /(?:^|[\\/])scripts[\\/](?:bench-sim-fight|sf-sim|engine[\\/]behaviour-lock)\.mjs$/.test(inner[1] || '');
+const focused = windows && (focusedTests || pureSim) && !cmd.includes('--snapshot-src');
 const headless = windows ? focused : !serverOnlyBench && testCommand;
 // Node otherwise starts one process per CPU *per agent*. A single gameplay
 // fixture can commit over 1 GiB. Leave room for the runner and overlay.
-if (focused && !inner.some(a => a.startsWith('--test-concurrency') || a.startsWith('--test-isolation'))) {
+if (focused && focusedTests && !inner.some(a => a.startsWith('--test-concurrency') || a.startsWith('--test-isolation'))) {
   cmd.splice(cmd.indexOf('--test') + 1, 0, '--test-concurrency=2');
 }
 // Windows always bounds the command tree. A caller can request a tighter limit.
@@ -383,7 +389,7 @@ if (windows && held) {
     ? [quoteWindowsArg(shell), '/d /s /c', '"' + executionCmd.map(q).join(' ') + '"'].join(' ')
     : [executable, ...executionCmd.slice(1)].map(quoteWindowsArg).join(' ');
   childEnv[WINDOWS_ENV] = JSON.stringify({ path: focused ? null : LOCK, owner: held, stopPath, jobPath, commandLine,
-    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || 2048) : commitLimitMiB });
+    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || (pureSim ? 3072 : 2048)) : commitLimitMiB });
   child = spawn(WINDOWS_HOST, WINDOWS_ARGS, childOptions);
 } else {
   if (windows) childOptions.detached = true;
