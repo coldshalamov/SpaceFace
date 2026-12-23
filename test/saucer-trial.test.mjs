@@ -4,6 +4,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { createBroodEngine } from '../src/systems/swarmBrood.js';
+import { combat } from '../src/systems/combat.js';
 import { loadCrucibleMeta, saveCrucibleMeta, resetCrucibleMetaForTests, recordKey, settleCrucibleRun } from '../src/systems/survivalRecords.js';
 import { saucerFlightAvailable } from '../src/data/swarmCrossover.js';
 import { requestCrucibleRun, buildSwarmAgainRequest, crucibleSetupFor } from '../src/ui/crucibleLaunch.js';
@@ -107,7 +108,7 @@ test('Round 10 earns one Adventure issue. A sale returns no cash and replacement
   assert.notEqual(recordKey({ hullId: id }), recordKey({ hullId: 'ship_kestrel' }));
 });
 
-test('the pack refills through the flight, and leaving bursts what is left', () => {
+function discRoom() {
   const state = createGameState(9), bus = createBus();
   state.mode = 'flight'; state.simTime = 5;
   state.run = Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed: 9 }),
@@ -120,17 +121,41 @@ test('the pack refills through the flight, and leaving bursts what is left', () 
   const engine = createBroodEngine({ getState: () => state, bus, fieldList: () => [] });
   engine.prepareWave(state.run, 1);
   engine.spawnWave(state);
-  const { alive } = engine.census().body;
-  const count = () => alive.reduce((n, v) => n + v, 0);
-  const run = (s) => { for (let i = 0; i < s * 60; i++) { state.simTime += 1 / 60; engine.step(state); } };
-  run(2);
-  assert.ok(count() > 30, 'one dense pack');
-  for (let i = 0, left = count() - 5; i < alive.length && left; i++) {
-    if (alive[i]) { engine._killDirectForTest(i, 'explosive'); left--; }
+  const { alive, px, pz } = engine.census().body;
+  const near = (r = Infinity) => alive.reduce((n, v, i) => n
+    + (v && Math.hypot(px[i] - player.pos.x, pz[i] - player.pos.z) <= r ? 1 : 0), 0);
+  const run = (s) => { for (let i = 0; i < s * 60; i++) {
+    state.simTime += 1 / 60;
+    player.pos.x += player.vel.x / 60; player.pos.z += player.vel.z / 60;
+    engine.step(state);
+  } };
+  return { state, bus, player, engine, near, run, alive, px, pz };
+}
+
+test('one dense pack finds the disc at rest and in flight, and leaving bursts what is left', () => {
+  const { state, player, near, run } = discRoom();
+  run(3);
+  assert.ok(near(165) > 25, `the pack is on the glass at rest: ${near(165)}`);
+  let met = 0;
+  for (const [x, z] of [[340, 0], [0, 340], [-340, 0], [0, -340]]) {
+    player.vel = { x, z };
+    for (let i = 0; i < 20; i++) { run(0.1); met = Math.max(met, near(165)); }
+    assert.ok(met > 20, `flying ${x},${z} meets the pack: ${met}`);
+    met = 0;
   }
-  run(2);
-  assert.ok(count() > 30, 'the next pack is through the gate');
   state.run.telemetry.discharge = true;
+  player.vel = { x: 0, z: 0 };
   run(1);
-  assert.equal(count(), 0);
+  assert.equal(near(), 0);
+});
+
+test('a held beam cuts the mites on its line', () => {
+  const { state, bus, player, engine, near, run, alive, px, pz } = discRoom();
+  run(3);
+  const before = near(), i = alive.findIndex(Boolean);
+  state.combat = { beams: [{ ownerId: player.id, weaponId: 'wpn_saucer_death_ray', dmgType: 'energy',
+    dpsThisTick: 6, from: { x: player.pos.x, z: player.pos.z }, to: { x: px[i] * 3, z: pz[i] * 3 } }] };
+  combat._applyBeamDamage.call({ bus, helpers: {},
+    registry: { get: (id) => (id === 'swarmArena' ? { damageBroodSegment: (r) => engine.damageSegment(r) } : null) } }, state);
+  assert.ok(near() < before, `${before} mites before the ray, ${near()} after`);
 });

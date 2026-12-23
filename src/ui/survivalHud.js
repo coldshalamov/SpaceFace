@@ -1066,7 +1066,8 @@ export const survivalHud = {
     }
 
     const v = this._swarmView;
-    v.visible = true;
+    // The test flight has no round, level, Scrap or score to read.
+    v.visible = !run.telemetry?.saucerFlight;
     const eff = arcadeEffectsLevel(st.settings);
     const htmlReduced = !!(typeof document !== 'undefined' && document.documentElement?.classList
       && (document.documentElement.classList.contains('sf-reduce-motion')

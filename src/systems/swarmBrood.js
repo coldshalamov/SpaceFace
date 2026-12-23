@@ -172,6 +172,9 @@ import {
 const DT = 1 / 60;
 const CAP = SWARM_BROOD_MAX;
 const DISC_WALL_WU_S = 900;
+const DISC_AHEAD_WU = 280; // the pack's centre, just past the edge of the glass
+const DISC_LOST_WU = 430;
+const DISC_DIVE_WU_S = 105;
 // 02_INSPECTION_LEDGER.md B28 / OVH-03: a brood body is not a ship, so survivalRewards never
 // sees its death — the engine's own flush is the only award path, and it paid Scrap and score
 // but no XP. Base run XP per player-credited brood kill; the live chain multiplier scales it.
@@ -546,7 +549,7 @@ export function createBroodEngine(deps = {}) {
   // share, which is the tide the player cut.
   let hiveMode = false;
   let sacBudget = 0;
-  let discGate = 0, discWall = 0; // the test flight: which gate feeds the pack, how far the departure has reached
+  let discGate = 0, discWall = 0; // the test flight: the pack's bearing at rest, how far the departure has reached
   // The tide's heartbeat: simTime of the last successful sacRelease. A live unspent sac
   // births every sac period, so a budget that has been silent for over two full
   // cadences has no sac left to deliver it — the authored strand, not a pending tide.
@@ -1079,7 +1082,7 @@ export function createBroodEngine(deps = {}) {
       let owed = part.count - batch;
       const rad = liveFamilyRadius[famIdx];
       const gateChunk = disc || stagedPacks ? batch : Math.max(1, Math.ceil(batch / GATE_RING.length));
-      const jitter = disc ? 160 : stagedPacks ? BROOD_SPAWN_JITTER_WU : 22;
+      const jitter = disc ? 55 : stagedPacks ? BROOD_SPAWN_JITTER_WU : 22;
       let cx = ax, cz = az, useMeet = false, gate = null;
       for (let i = 0; i < batch; i++) {
         if (i % gateChunk === 0) {
@@ -1090,11 +1093,16 @@ export function createBroodEngine(deps = {}) {
           useMeet = !!meet;
           cx = meet ? meet.x : ax + bearing.x * BROOD_SPAWN_RING_WU;
           cz = meet ? meet.z : az + bearing.z * BROOD_SPAWN_RING_WU;
+          if (disc) {
+            const dvx = finite(player?.vel?.x), dvz = finite(player?.vel?.z), dv = Math.hypot(dvx, dvz);
+            cx = ax + (dv > 1 ? dvx / dv : bearing.x) * DISC_AHEAD_WU;
+            cz = az + (dv > 1 ? dvz / dv : bearing.z) * DISC_AHEAD_WU;
+          }
         }
         // `ingress`: in the Foundry's closed hall the brood comes in through the blast doors too.
         const arrivalOpts = useMeet
           ? { clearance: BROOD_SPAWN_ROCK_CLEARANCE, reserved, ingress: true, gate }
-          : { clearance: BROOD_SPAWN_ROCK_CLEARANCE, reserved, require: minArrivalFloor, ingress: true, gate };
+          : { clearance: BROOD_SPAWN_ROCK_CLEARANCE, reserved, require: minArrivalFloor, ingress: !disc, gate };
         const slot = findFreeSlot();
         if (slot < 0) { owed++; continue; }
         const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * jitter;
@@ -1533,7 +1541,16 @@ export function createBroodEngine(deps = {}) {
     if (debut && (!alive[debut.slot] || serial[debut.slot] !== debut.serial
       || finite(state.simTime) >= debut.until)) endDebut(state);
     const disc = run.telemetry?.saucerFlight === true, leaving = disc && run.telemetry.discharge === true;
-    // The disc cuts a pack in seconds. The next one is already coming through another gate.
+    // The disc outruns a mite many times over. Whatever it leaves behind comes back out of the
+    // dark ahead of it, and a pack cut in half brings the next one in.
+    if (disc && !leaving && spawnRequested) {
+      cachePlayer(state);
+      for (let i = 0; i < CAP; i++) {
+        if (!alive[i] || Math.hypot(px[i] - playerX, pz[i] - playerZ) < DISC_LOST_WU) continue;
+        alive[i] = 0;
+        aliveCount--;
+      }
+    }
     if (disc && !leaving && spawnRequested && !pendingPlan && aliveCount < CAP / 2) {
       pendingPlan = [{ id: 'mite', count: CAP - aliveCount }];
       discGate += 3;
@@ -1755,6 +1772,10 @@ export function createBroodEngine(deps = {}) {
           const seek = ((diveT % 1) < 0.22 ? 26 : 9) * (hot ? cmdAccel : 1);
           ax += (dxp / dp) * seek;
           az += (dzp / dp) * seek;
+        }
+        if (disc && dp > 24) {
+          ax += (dxp / dp) * DISC_DIVE_WU_S * BROOD_DRAG_PER_S;
+          az += (dzp / dp) * DISC_DIVE_WU_S * BROOD_DRAG_PER_S;
         }
         if (machineSteer) {
           machineAccel.ax = ax;
@@ -3577,15 +3598,17 @@ export function createBroodEngine(deps = {}) {
     const radius = Math.max(0, finite(queryRadius));
     setSegmentQueryBounds(from, to, radius);
     const bounds = segmentQueryBounds;
-    for (let gx = bounds.minX; gx <= bounds.maxX; gx++) {
+    // A long ray's box holds more cells than the room holds bodies.
+    const useGrid = gridReady && (bounds.maxX - bounds.minX + 1) * (bounds.maxZ - bounds.minZ + 1) <= CAP;
+    if (useGrid) for (let gx = bounds.minX; gx <= bounds.maxX; gx++) {
       for (let gz = bounds.minZ; gz <= bounds.maxZ; gz++) {
-        for (let slot = gridReady ? gridHead[cellKey(gx, gz)] : -1; slot !== -1; slot = gridNext[slot]) {
+        for (let slot = gridHead[cellKey(gx, gz)]; slot !== -1; slot = gridNext[slot]) {
           if (gridCellX[slot] !== gx || gridCellZ[slot] !== gz || !alive[slot] || !(hp[slot] > 0) || !directDamageAllowed(slot)) continue;
           count = insertDirectCandidate(from, to, radius, limit, count, 0, slot, serial[slot]);
         }
       }
     }
-    if (!gridReady) {
+    if (!useGrid) {
       for (let slot = 0; slot < CAP; slot++) {
         if (!alive[slot] || !(hp[slot] > 0) || !directDamageAllowed(slot)) continue;
         count = insertDirectCandidate(from, to, radius, limit, count, 0, slot, serial[slot]);
