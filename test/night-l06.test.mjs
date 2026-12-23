@@ -346,8 +346,7 @@ test('L06 (g) B-lite differing keys: A entries retained across B, switch-back jo
   // Preload ledger keys differ (plan hull file differs — partsLibrary.js
   // authoredPreloadPlanForEntityUncached:1358-1365; key = sorted assetKeys join,
   // warmShared.js warmShipPreloadRequest:140-148) and hulk keys differ (file path,
-  // warmShared.js:210-214). Fragments are null for both defs (WRECK_FRAGMENT_FILES
-  // holds only ship_wasp, bodyAdmissionFamilies.js:69-82), so each preview posts
+  // warmShared.js:210-214), so each preview posts
   // exactly 2 ledger entries (1 preload + 1 hulk) and A-keys ∩ B-keys = ∅.
   // No settle between emits: in this harness settled entries self-delete (fetch
   // throws; the fixture loader seeds only the kestrel bootstrap library,

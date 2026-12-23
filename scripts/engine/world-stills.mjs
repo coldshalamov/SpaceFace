@@ -65,6 +65,7 @@ export const STILLS = [
   // Wreck pile-up (fh2-engine-sim-49b): two hulls crushed together shedding a 60-chip spray under
   // the live aftermath systems — the capped impact fan-out still has to read as a spray, not a gap.
   { id: 'wreck-pileup-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'wreck-pileup', covers: '60-chip wreck pile-up: two crushed hulls and a spray of tear-off chips ahead of the pilot' },
+  { id: 'haul-swing-foundry', replay: 'swarm-r1', tick: 100, stage: 'haul-swing', covers: 'The haul in mid swing at 15 pictures a second: a rock on the Rope with three broken Wasps jammed on it, its trail behind it, and a live Wasp to compare' },
   { id: 'verb-hull-accretion-foundry', replay: 'swarm-r1', tick: 100, stage: 'hull-accretion', covers: 'Hull Accretion: gathered rubble stuck on the pilot nose, riding the hull as rigid mass' },
   { id: 'verb-bolts-r12', replay: 'boss-iron_maw', tick: 800, stage: 'bolts', covers: 'A bolt storm: 400 player bolts and 60 enemy bolts on screen' },
   // Rank bolt strip (fh2-feel-swarm-curve-08): the same bolt storm at 0, 3 and 12 total held

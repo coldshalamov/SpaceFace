@@ -127,9 +127,8 @@ import {
 } from './packageCpuDetach.js';
 import { attachAuthoredMotionDriver, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
 import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPackagedBodies.js';
-import { WRECK_FRAGMENT_FILES, WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './bodyAdmissionFamilies.js';
+import { WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './bodyAdmissionFamilies.js';
 import { applyFractureStripe } from './illustratedLivery.js';
-export { fractureFragmentFilesForDef } from './bodyAdmissionFamilies.js';
 import { getAssetResidency } from './residencyManager.js';
 import { primeDrawnCullStamps, installVisualBounds, invalidateVisualBounds } from './visualCullRadius.js';
 import {
@@ -4674,33 +4673,14 @@ function packagedPartUrl(relativeFile) {
   return `${RELEASE_PART_ROOT}${String(relativeFile || '').replace(/^[\\/]+/, '')}`;
 }
 
-function fractureFragmentSpecForEntity(e) {
-  const data = e && e.data || {};
-  const piece = data.fracturePiece;
-  if (piece !== 'seam' && piece !== 'remainder') return null;
-  const defId = (data.fractureVisual && data.fractureVisual.defId)
-    || (data.hulkVisual && data.hulkVisual.defId)
-    || data.hulkOfDefId
-    || null;
-  const table = defId && WRECK_FRAGMENT_FILES[defId];
-  const entries = table && table[piece];
-  if (!entries) return null;
-  return entries[data.fractureSeamId] || entries['*'] || null;
-}
-
-export function fractureFragmentFileForEntity(e) {
-  const spec = fractureFragmentSpecForEntity(e);
-  return (spec && spec.file) || null;
-}
-
-// The fragment GLBs are authored in intact-hull coordinates: fit each piece to its authored
-// share of the victim's envelope (victimRadius x share), not the mass-derived collision
-// radius — otherwise a 0.34-mass bow renders ~1.4x its true share of hull.
-function fractureFragmentFitRadius(entity) {
-  const spec = fractureFragmentSpecForEntity(entity);
-  const victimRadius = entity && entity.data && Number(entity.data.fractureVictimRadius);
-  if (!spec || !Number.isFinite(victimRadius) || victimRadius <= 0) return null;
-  return victimRadius * (Number.isFinite(spec.lengthShare) ? spec.lengthShare : 1);
+// The heavy piece of a broken ship is drawn as the whole ship it was, at the length it flew at (a
+// composed hull is 1.72 radii long), whatever smaller body the solver gave the piece.
+const FLOWN_HALF_LENGTH = 0.86;
+function wreckFitRadius(entity) {
+  const data = entity && entity.data;
+  const flown = Number(data && data.fractureVictimRadius);
+  return data && data.fracturePiece === 'remainder' && flown > 0 && hulkPackagedFileForEntity(entity)
+    ? flown * FLOWN_HALF_LENGTH : entity && entity.radius;
 }
 
 // A kill wreck is the ship you killed, not generic debris (CV-SO): the marker carries the
@@ -4710,7 +4690,12 @@ function fractureFragmentFitRadius(entity) {
 // aftermath piece below.
 function hulkPackagedFileForEntity(e) {
   if (ironKrakenWreckProfileFor(e)) return null;
-  return wholeHulkVisualForEntity(e, wholeShipVisualForEntity)?.file || null;
+  const data = e && e.data;
+  const split = data && data.fracturePiece === 'remainder' && !data.hulkVisual && !data.hulkOfDefId
+    && data.fractureVisual && !data.fractureVisual.partId ? data.fractureVisual : null;
+  // A piece drawn before its wreck marker is stamped still knows which ship it came off.
+  const dead = split ? { data: { hulkVisual: split, hulkFactionId: split.factionId } } : e;
+  return wholeHulkVisualForEntity(dead, wholeShipVisualForEntity)?.file || null;
 }
 
 // Mission evidence has a persistent semantic identity. Runtime entity IDs are reallocated
@@ -4723,8 +4708,6 @@ export function wreckPackagedFile(e) {
   if (isOrchardFrame(e)) return ORCHARD_FRAME_FILE;
   if (isCeresWorkfleetPlace(e)) return ceresWorkfleetPlaceFile(e);
   if (isCeresShipbreakSection(e)) return CERES_SHIPBREAK_FILES[e.data.placeId];
-  const fragmentFile = fractureFragmentFileForEntity(e);
-  if (fragmentFile) return fragmentFile;
   // Row 448: a torn capital plate names its authored part (fractureVisual.partId) — it must
   // draw as the armor slab it is, not a hash-picked aftermath piece. Whitelisted part ids only.
   const partId = e && e.data && e.data.fractureVisual && e.data.fractureVisual.partId;
@@ -4840,31 +4823,6 @@ export function hulkExemplarSpecsForShips(shipSpecs, idPrefix = 'crucible-warm:h
         specs.push({ ...spec, id: `${spec.id}:${partId}`, data: {
           wreckClass: 'battlefield', parentType: 'ship', fractureVisual: { partId },
         } });
-      }
-    }
-    // An overkill rupture decodes the authored fragment packages (plus their motion banks)
-    // inside the same kill frame — warm each seam-mapped fragment file alongside the hulk.
-    const fragTable = data.defId && WRECK_FRAGMENT_FILES[data.defId];
-    if (fragTable) {
-      const probes = [
-        ...Object.keys(fragTable.seam || {}).map((seamId) => ({ piece: 'seam', seamId })),
-        ...Object.keys(fragTable.remainder || {}).map((seamId) => ({ piece: 'remainder', seamId })),
-      ];
-      for (const { piece, seamId } of probes) {
-        const fragSpec = {
-          ...spec,
-          id: `${spec.id}:${piece}:${seamId}`,
-          data: {
-            ...spec.data,
-            fracturePiece: piece,
-            fractureSeamId: seamId,
-            fractureVisual: visual,
-          },
-        };
-        const fragFile = fractureFragmentFileForEntity(fragSpec);
-        if (!fragFile || coveredFiles.has(fragFile)) continue;
-        coveredFiles.add(fragFile);
-        specs.push(fragSpec);
       }
     }
   }
@@ -5651,8 +5609,7 @@ function disposeDetachedPackagedGroup(group) {
 }
 
 function packagedBodyTemplateKey(relativeFile, entity) {
-  const dead = relativeFile === hulkPackagedFileForEntity(entity) || relativeFile === fractureFragmentFileForEntity(entity);
-  return `${relativeFile}|${dead ? 'dead' : 'normal'}`;
+  return `${relativeFile}|${relativeFile === hulkPackagedFileForEntity(entity) ? 'dead' : 'normal'}`;
 }
 
 export function weatherWreckPaintMaterial(material) {
@@ -5697,7 +5654,7 @@ function prepareBreak(root, motionBank) {
 export function captureReadyWreck(cache, relativeFile, entity, packaged, record, admissionGeneration) {
   if (!cache) return false;
   return cache.capture(packagedBodyTemplateKey(relativeFile, entity), packaged, {
-    record, fitRadius: fractureFragmentFitRadius(entity) || entity.radius,
+    record, fitRadius: wreckFitRadius(entity),
     motionBank: record.motionBank, gpuAdmitted: true, admissionGeneration,
     prepareBreak: breakAdmissionSpecs.has(entity) ? prepareBreak : null,
   });
@@ -5709,7 +5666,7 @@ function readyPackagedWreck(cache, relativeFile, entity) {
   const ready = cache.acquire(key, {
     prepareBreak,
     warming: breakAdmissionSpecs.has(entity),
-    fitRadius: fractureFragmentFitRadius(entity) || entity.radius,
+    fitRadius: wreckFitRadius(entity),
     patchMaterial: material => {
       if (material.envMap) material.envMap = SHIP_ENV_MAP;
       if (material.userData?.hulkEmberGain != null) material.emissiveIntensity = 0;
@@ -5767,10 +5724,8 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
   }
   const url = packagedPartUrl(relativeFile);
   // The packaged file IS the victim's own hull only when the hulk selector chose it —
-  // a wreck that fell back to a generic aftermath piece must not be dead-stated. ANI-08
-  // fracture fragments are hull pieces of the same kill and deaden identically.
-  const deadHulk = relativeFile === hulkPackagedFileForEntity(entity)
-    || relativeFile === fractureFragmentFileForEntity(entity);
+  // a wreck that fell back to a generic aftermath piece must not be dead-stated.
+  const deadHulk = relativeFile === hulkPackagedFileForEntity(entity);
   // The procedural children are the stand-in a stranger must not see (D192). They stay
   // in the graph, hidden, so a terminal load miss can restore them. The authored commit
   // publishes the packaged body; until then this boundary has no drawable stand-in.
@@ -5780,7 +5735,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
   // void the scenario-prop path already covers with installBoundaryResolvingMarker.
   // Wreck/drone packaged bodies are authored-only while pending, so arm the same marker
   // against the commit's own fit frame: no substitute identity, detaches at commit.
-  const markerFitRadius = fractureFragmentFitRadius(entity) || (entity && entity.radius);
+  const markerFitRadius = wreckFitRadius(entity);
   installBoundaryResolvingMarker(root, entity, {
     standInFile: relativeFile,
     // Commit fits the packaged body's longest axis to 2*fitRadius via
@@ -6024,7 +5979,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
             };
           }
         }
-        if ((await driveLeg(fitPackagedGroupSteps(packaged, fractureFragmentFitRadius(entity) || (entity && entity.radius)))) === COMMIT_ORPHANED) {
+        if ((await driveLeg(fitPackagedGroupSteps(packaged, wreckFitRadius(entity)))) === COMMIT_ORPHANED) {
           disposeDetachedPackagedGroup(packaged);
           return { status: 'orphaned-before-swap' };
         }

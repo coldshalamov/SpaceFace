@@ -450,10 +450,15 @@ export const api = {
       spawn: (spec) => rt.getHelpers().spawnEntity(spec),
       timeEffects: createTimeEffects(rt.state),
       consts: { scale: TELEKINESIS_SCALE, timeSource: TELEKINESIS_TIME_SOURCE, weaponId: 'wpn_autocannon_m' },
+      system: (id) => rt.getSystem(id),
+      step: (ticks = 1) => api.stepTo(S.step + ticks),
+      handsOff: () => { S.spec = { ...S.spec, driver: { ...S.spec.driver, kind: 'idle' } }; },
     });
     S.stageName = name;
     S.stageEvents = out.events || [];
     S.stageHoldFrames = out.holdFrames ?? 0;
+    // Ticks between two held pictures: 4 is what a laptop drawing 15 a second shows.
+    S.stageTicksPerPicture = Math.max(1, out.ticksPerPicture | 0);
     S.stageFocus = out.focus || null;
     S.stageFocusAbsolute = out.focusAbsolute === true;
     S.stageCamPush = Number.isFinite(out.camPush) && out.camPush > 0 ? out.camPush : null;
@@ -754,8 +759,8 @@ export const api = {
         // Step the sim with the frame, as the live loop does: the presented moment only advances when
         // new packs land, and every pool keyed on it (contact seats, structural bursts, sprite ages)
         // would otherwise stay frozen at age zero in the photograph.
-        api.stepTo(S.step + 1);
-        present({ draw: k === hold - 1, beforeDraw() {
+        api.stepTo(S.step + S.stageTicksPerPicture);
+        present({ wallDt: DT * S.stageTicksPerPicture, draw: k === hold - 1, beforeDraw() {
           if (S.stageName === 'slowtime') SLOW_TIME_POST_UNIFORMS.uSlowTime.value = SLOW_TIME_GREY;
           for (const [event, payload] of deferred) {
             try { S.rt.bus.emit(event, payload); } catch (e) { console.log('[ws] staged event ' + event + ' failed ' + String(e).slice(0, 200)); }

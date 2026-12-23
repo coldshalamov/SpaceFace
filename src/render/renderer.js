@@ -167,6 +167,7 @@ import {
   loadFoundryIblTexture,
   resolveIblSource,
 } from './foundryEnvironment.js';
+import { wreckIsHauled } from './haulPresentation.js';
 import { asteroidLeafResources, asteroidPoolWarmResources, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, hulkEmberSpent, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, settleColdHulk, staticMergeGeometryCacheStats, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
 import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, upgradeAdmissionStandIn } from './visualOverrides.js';
 import {
@@ -23810,7 +23811,9 @@ export const render = {
         // right after a show) dwell-defers too, not only rows that once froze.
         userData.sfHiddenFreezeLastShowSeq = this._viewSyncSeq || 0;
         // A fresh kill's hulk cools on sim time — uniform emissive fade on its own clones only.
-        if (userData.hulkEmber) {
+        if (userData.hulkEmber && wreckIsHauled(this.state, entity)) {
+          settleColdHulk(mesh); // jammed on the ball it is a dead ship, not a hot one
+        } else if (userData.hulkEmber) {
           updateHulkEmber(userData.hulkEmber, simNow, _worldSiteA11y.reducedFlash);
           // Spent: the hulk joins the cold material set its kind shares, and its leaves join the
           // shared crowd ranges. reducedFlash holds a steady ember only through the window,

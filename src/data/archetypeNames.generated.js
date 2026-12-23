@@ -30,7 +30,6 @@ export const ARCHETYPE_NAMES = Object.freeze([
   "breakage|place_aftermath_aft_radiator_panel",
   "breakage|place_aftermath_aft_weapon_spar",
   "breakage|place_aftermath_wreck_corvette_turret",
-  "breakage|ship_wasp",
   "breakage|stone",
   "brood-body|ashwisp",
   "brood-body|assembler",

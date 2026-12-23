@@ -12,6 +12,7 @@
 import { nestPosition } from '../../../src/data/nestVisit.js';
 import { hazardTotemSpawnSpec } from '../../../src/systems/hazardTotems.js';
 import { makeEnemySpawnSpec } from '../../../src/systems/enemySpawnSpec.js';
+import { queuePhysicsImpulse } from '../../../src/core/physicsAuthority.js';
 
 const dist2 = (a, b) => (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2;
 
@@ -851,7 +852,48 @@ function shipLineup({ state, spawn }) {
   return { events: [], holdFrames: 3, placed };
 }
 
+/** The haul in mid swing: a rock on the pilot's Rope breaks three real Wasps, one after another, and carries them
+ *  round while the camera draws 15 pictures a second. A live Wasp hangs beside it to compare. Nothing is posed:
+ *  the kills, the wrecks and the swing come out of the simulation. */
+function haulSwing({ state, spawn, system, step, handsOff }) {
+  const pl = state.entities.get(state.playerId);
+  if (!pl) return { events: [], holdFrames: 4 };
+  handsOff();
+  system('tetherGameplay').letGo(state);
+  step(2);
+  const reach = 90, turn = 1, pace = 185;
+  const start = (Number(pl.rot) || 0) - 1.9;
+  const at = (angle, r = reach) => ({ x: pl.pos.x + Math.cos(angle) * r, z: pl.pos.z + Math.sin(angle) * r });
+  const rock = spawn({ type: 'asteroid', pos: at(start), vel: { x: 0, z: 0 }, radius: 12, mass: 34, hull: 400, hullMax: 400,
+    physicsBody: { mass: 34, dynamic: true }, data: { typeId: 'ast_common_rock' } });
+  step(1);
+  const rope = system('combat').kernel.attachments.create({ defId: 'tether_standard', ownerId: pl.id, targetId: rock.id });
+  const angleOf = () => Math.atan2(rock.pos.z - pl.pos.z, rock.pos.x - pl.pos.x);
+  const push = () => {
+    const a = angleOf(), mass = rock.mass;
+    queuePhysicsImpulse(rock, { x: (-Math.sin(a) * turn * pace + (pl.vel?.x || 0) - rock.vel.x) * mass, y: 0,
+      z: (Math.cos(a) * turn * pace + (pl.vel?.z || 0) - rock.vel.z) * mass }, { tick: state.tick, kind: 'still' });
+  };
+  const broken = [];
+  for (let n = 0; n < 3; n++) {
+    push();
+    step(3);
+    const foe = spawn({ ...makeEnemySpawnSpec('wasp_swarmer', 1, at(angleOf() + turn * 0.42)), rot: angleOf() + 0.8 });
+    let ticks = 0;
+    while (foe.alive !== false && ticks++ < 40) step(1);
+    broken.push(foe.alive === false ? ticks : null);
+  }
+  push();
+  step(2);
+  const aboard = state.entityList.filter((e) => e?.type === 'wreck' && e.collides === false);
+  spawn({ ...makeEnemySpawnSpec('wasp_swarmer', 1, at(angleOf() + turn * 3.3, 70)), rot: 0.6 });
+  return { events: [], holdFrames: 14, ticksPerPicture: 4, rope: rope?.ok === true || rope?.reason, broken,
+    aboard: aboard.map((e) => ({ piece: e.data.fracturePiece, of: e.data.hulkVisual?.lootTableId })),
+    pace: Math.round(Math.hypot(rock.vel.x, rock.vel.z)), out: Math.round(Math.hypot(rock.pos.x - pl.pos.x, rock.pos.z - pl.pos.z)) };
+}
+
 export const STAGES = Object.freeze({
+  'haul-swing': haulSwing,
   'ship-lineup': shipLineup,
   'ship-trick': shipTrick,
   'nest-baffle': nestBaffle,

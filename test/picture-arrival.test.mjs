@@ -96,7 +96,7 @@ test('the arrival lease joins the actual restored fragment and intact hulk, then
   const load = () => bank.loadSector(sid, { state, loadItem }).ready;
   await load();
   assert.deepEqual(loaded.sort(), [wreckPackagedFile(aft), wreckPackagedFile(spare)].sort());
-  assert.ok(loaded.includes('places/place_wasp_frag_aft.glb'));
+  assert.ok(loaded.includes('wholeships/wasp_production_v1.glb'), 'the heavy half of a split ship is that ship');
   aft.alive = false;
   bank.noteArchetypeEvicted(wreckPackagedFile(aft).toLowerCase());
   assert.equal((await load()).requested, 0);
