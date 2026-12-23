@@ -12,10 +12,10 @@ import { firstDockHandoffVisible } from '../../presentation/stationBerthStage.js
 import { SHIP } from '../../data/narrative.js';
 
 const RECOGNITION = Object.freeze({
-  new: { label: 'New arrival', reaction: 'They look up from the counter.' },
-  recognized: { label: 'Recognized', reaction: 'They recognize you before you speak.' },
-  trusted: { label: 'Trusted', reaction: 'They kept a place for you.' },
-  wary: { label: 'Guarded', reaction: 'They keep the paperwork between you.' },
+  new: { label: 'New arrival' },
+  recognized: { label: 'Recognized' },
+  trusted: { label: 'Trusted' },
+  wary: { label: 'Guarded' },
 });
 const ARRIVAL_LINES = Object.freeze({
   new: 'New face. Same fees.',

@@ -567,7 +567,6 @@ export function createBarScreen(ctx) {
     } catch (_) { memLine = c.line || ''; }
     // A contact with something to say about the pilot says it first, even if you have met before.
     if (c.deedId || c.trackerId) memLine = c.line;
-    memLine = `${stationRegularRecognition(state, c).reaction} ${memLine}`.trim();
     const choices = (() => { try { return getChoices(c.role, c) || []; } catch (_) { return []; } })();
 
     stageEl.innerHTML =

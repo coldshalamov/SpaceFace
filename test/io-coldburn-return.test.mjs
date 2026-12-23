@@ -44,14 +44,14 @@ test('work keeps choice IDs and delegates the actual Reach board object without 
  const before=JSON.stringify(s), result=reply(s,'settle',c);
  assert.equal(result.missionOffer,offer); assert.ok(result.text.startsWith(lines.free));
  assert.ok(result.text.endsWith(buildReply('pilot','work',{state:s},STATION).text));
- assert.match(result.text,/Accept \+ Track/);
+ assert.match(result.text,/Sealed freight\. 123 cr\./);
  for(let i=0;i<4;i++) assert.equal(reply(s,'settle').missionOffer,offer);
  assert.equal(JSON.stringify(s),before);
 });
 test('empty Reach board never borrows another station offer or promises payout',()=>{
  const s=fresh('patrol'); s.missions.boards.station_helios={slots:[{id:'elsewhere',reward:900}]};
  const result=reply(s,'settle'); assert.equal(result.missionOffer,undefined);
- assert.match(result.text,/Board's empty/); assert.equal(s.player.credits,5000);
+ assert.match(result.text,/Nothing up\. Try the next dock/); assert.equal(s.player.credits,5000);
 });
 test('existing campaign serialization and contact normalization retain return without new state',()=>{
  const s=fresh('traders'), expected=reply(s).text, continued=JSON.parse(JSON.stringify(s));
@@ -60,7 +60,7 @@ test('existing campaign serialization and contact normalization retain return wi
  assert.equal(reply(continued).text,expected); assert.equal(continued.player.stationContactCounters['coldburn.grudge'],2);
 });
 test('other speakers and Coldburn intercept retain original reply paths',()=>{
- const s=fresh('free'); assert.match(buildReply('pilot','work',{state:s},STATION).text,/^Board's empty/);
+ const s=fresh('free'); assert.match(buildReply('pilot','work',{state:s},STATION).text,/^Nothing up\. Try the next dock/);
  const c=cold(s), voice=CONTACT_VOICE_REGISTERS[ID], ix=c.choices.find(c=>c.id==='intercept').lineIndexes;
  assert.ok(ix.map(i=>voice.lines[i]).includes(reply(s,'intercept').text));
  const outsider={...c,id:'contact_other',canonicalKey:'contact_other'};
@@ -73,7 +73,7 @@ function renderOffer(offer,state) {
  const src=readFileSync(new URL('../src/ui/station/screens/bar.js',import.meta.url),'utf8');
  const start=src.indexOf('  function missionOfferAvailable(state, missionId)'), end=src.indexOf('  function frontierRumorOfferHtml()',start);
  assert.ok(start>=0 && end>start);
- return new Function('pendingMissionOffer','acceptedMissionId','missionPreflight','missionConsequenceSummary','escapeHtml','offerWord','state',src.slice(start,end)+'\nreturn missionOfferHtml(state);')(
+ return new Function('pendingMissionOffer','acceptedMissionId','missionPreflight','missionConsequenceSummary','escapeHtml','offerWord','state','const campaignHandoffAnswer = false;\nconst pendingCinderOffer = null;\n'+src.slice(start,end)+'\nreturn missionOfferHtml(state);')(
  offer,null,missionPreflight,missionConsequenceSummary,String,(attrs,label)=>`<button ${attrs}>${label}</button>`,state);
 }
 test('board offer retains actual readiness rejection and vanishes when removed',()=>{

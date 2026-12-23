@@ -91,7 +91,7 @@ for (const [side, method] of [[-1, 'tow_in'], [1, 'sling_in']]) {
     const calls = [];
     const foreman = { id: 'later', params: { bookScene: 'foreman_feud' } };
     missionStoryOps._onBookContractAccepted.call({ state, bus: { emit(_, p) { calls.push(p); } } }, foreman);
-    assert.match(calls[0].text, side < 0 ? /rode the Line/ : /hands-free/);
+    assert.match(calls[0].text, side < 0 ? /turn you took at Ceres/ : /slung that core/);
     assert.deepEqual(state.missions.slateCoreAftermath.params.slateReceipt, receipt);
   });
 }

@@ -127,7 +127,7 @@ test('local survey and hazard advice follow the projected berth rather than Heli
 test('engineer and mining intel use the current carrier profile and local work', () => {
   const h = fixture();
   try {
-    assert.match(h.reply('engineer', 'fix').text, /Trade hubs run hard/);
+    assert.match(h.reply('engineer', 'fix').text, /Half the clamps close crooked/);
     const engineer = barContactIntelTags({ role: 'engineer' }, h.state, C.stationId);
     assert.ok(engineer.some(tag => tag.label === 'Station' && tag.text === 'repair / fuel / market'));
     for (const [leg, stationId] of [[0, 'station_tethys'], [1, 'station_ceres']]) {

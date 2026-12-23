@@ -36,7 +36,7 @@ function render(initial) {
     railEl, stageEl, escapeHtml, selectedId: null, saidText: null,
     contacts: () => current ? [current] : [], selected: () => current,
     stationControlAttrs: (kind) => 'data-control="' + kind + '"',
-    stationRegularRecognition: () => ({ label: 'Known regular', reaction: 'Welcome back.' }),
+    stationRegularRecognition: () => ({ label: 'Known regular' }),
     stationContactMemoryFor: () => ({ talkCount: 2 }),
     stationContactMemoryLine: (_, line) => line,
     barRegularStoryLine: () => null,

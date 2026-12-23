@@ -51,7 +51,7 @@ test('other cases cannot displace or contaminate the audit answer',()=>{
 });
 test('Bay 7 remains the opener and existing merchant replies still work',()=>{
  const s=boot();evidence(s);s.story.flags.helios_bay7_available=true;const c=contact(s);assert.match(c.line,/Bay 7/);assert.equal(c.bay7Rumor,true);assert.ok(choice(s));
- assert.match(buildReply(c.role,'dismiss',{state:s},'station_helios',c).text,/sign the seal/);
+ assert.match(buildReply(c.role,'dismiss',{state:s},'station_helios',c).text,/Leave the seal alone/);
 });
 test('repeated read-only conversations leave frozen evidence unchanged and award nothing',()=>{
  const s=boot();evidence(s,true);const before=JSON.stringify(s.economyContracts),credits=s.player.credits;
