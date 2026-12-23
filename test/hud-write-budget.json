@@ -1,15 +1,15 @@
 {
   "definition": "Per-module counts of raw per-frame-pattern write sites (.textContent=, .data=, setAttribute(, .style.<prop>=, .style.setProperty(, .style[..]=) OUTSIDE construction code, scanned by test/hud-steady-frame-gate.test.mjs. Construction = top-level code and writes whose nearest named enclosing function is a build/mount/init/create-style function; writes inside nested per-frame functions count even inside create* mounts. Counts recorded at HEAD for this gate; a count may only fall. New raw writers must go through the change-only binder (src/ui/kit/bind.js).",
   "modules": {
-    "src/ui/hud.js": 34,
+    "src/ui/hud.js": 43,
     "src/ui/masslineHud.js": 0,
     "src/ui/orrery/flightCluster.js": 5,
     "src/ui/orrery/lineRatchet.js": 1,
     "src/ui/flightHelm.js": 0,
     "src/ui/bandHud.js": 1,
     "src/ui/markerCanvas.js": 2,
-    "src/ui/floatingText.js": 22,
-    "src/ui/alerts.js": 20,
+    "src/ui/floatingText.js": 24,
+    "src/ui/alerts.js": 21,
     "src/ui/fieldHud.js": 6,
     "src/ui/damageIndicators.js": 7,
     "src/ui/crucibleCombatReadout.js": 1

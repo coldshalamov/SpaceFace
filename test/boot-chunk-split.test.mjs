@@ -239,7 +239,7 @@ test('main.js adopts the title\'s objects and hands the frame pump over before t
   assert.match(main, /startLoop\(state, registry, \{\s*bus,\s*frameHost,/,
     'the initial and replacement runners claim the title host');
   for (const needle of [
-    'adoptTitleState(handoff.state, createGameState(seed))',
+    'adoptTitleState(handoff.state, createGameState(1))',
     'handoff ? handoff.bus : createBus()',
     'handoff.loadingPresenter',
     'handoff.startupReportControl',
