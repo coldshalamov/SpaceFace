@@ -155,6 +155,12 @@ export function ownMassOf(state, body) {
   return flying ? flying.coreMass : body.mass;
 }
 
+/** The same for its physics body: its own, not the one that stands for the whole lump. */
+export function ownBodyOf(state, body) {
+  const flying = haulInAir(state, body.id, generationOf(body));
+  return flying ? flying.coreBody : body.physicsBody;
+}
+
 /** May this body be a haul at all? Not the pilot, a boss or anything the solver cannot move. */
 export function canBeHauled(state, body) {
   return !!body && body.alive !== false && body.id !== state.playerId

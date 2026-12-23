@@ -55,6 +55,7 @@ import {
 } from '../combat/ploughFlight.js';
 import {
   askHaulVelocity, haulNoHurt, haulStrengthNow, haulVelocityBefore, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
+  ownBodyOf,
 } from '../combat/haulState.js';
 import { HAUL, haulBreaks } from '../data/haul.js';
 import { armBlade, bladeContact, rememberBladeVelocity } from '../combat/ramBlade.js';
@@ -939,7 +940,7 @@ export const collisionConsequences = {
     let shatterPlan = null, ring = null;
     if (shatterDamageEarly > 0 && this.helpers && typeof this.helpers.spawnEntityBatch === 'function'
       && hasActiveCryoLock(state, target, tick)) {
-      shatterPlan = shatterFrozen(target, shatterDamageEarly);
+      shatterPlan = shatterFrozen(target, shatterDamageEarly, ownBodyOf(state, target));
       if (shatterPlan) {
         ring = reserveFracture(state, shatterPlan.count, { removals: 1 });
         if (ring) clearPendingSlam(state, target);
@@ -1094,7 +1095,7 @@ export const collisionConsequences = {
       normal: receipt.normal,
       vel: target.vel,
       angVel: target.angVel,
-      mass: positiveMass(target),
+      mass: Math.max(0.1, finite(ownBodyOf(this.state, target)?.mass || target.mass, 1)),
       radius: target.radius,
       momentum: receipt.exchangedMomentum,
       closingSpeed: Number.isFinite(receipt.feelDeltaV) ? receipt.feelDeltaV : receipt.deltaV,

@@ -9,7 +9,7 @@ import { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET } from '..
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
-import { ownMassOf } from '../combat/haulState.js';
+import { ownBodyOf, ownMassOf } from '../combat/haulState.js';
 import { holdImpulseProvenance, readAssistChain, readRecentImpulseProvenance, recordImpulseProvenance, stampAssistChain } from '../combat/impulseKernel.js';
 import { readTumbleStatus } from '../combat/tumbleStatus.js';
 import { forEachDressingRow } from '../world/dressingTable.js';
@@ -192,8 +192,9 @@ export function reserveFracture(state, count, { removals = 0, primary = false, p
 
 // Treat the separation velocities and spins as relative motion. Remove net
 // drift, then solve one rigid rotation for the angular momentum left over.
-// Each producer supplies the final masses, including any retained core.
-export function balanceFracture(source, specs) {
+// Each producer supplies the final masses, including any retained core, and `ownBody` when the
+// source spins as part of something heavier than itself.
+export function balanceFracture(source, specs, ownBody = source.physicsBody) {
   let mass = 0, x = 0, z = 0, vx = 0, vz = 0;
   for (const p of specs) {
     mass += p.mass;
@@ -203,7 +204,7 @@ export function balanceFracture(source, specs) {
     vz += p.mass * finite(p.vel?.z);
   }
   let inertia = 0;
-  let angular = finite(source.angVel) * finite(source.physicsBody?.inertiaY, 0.5 * mass * source.radius ** 2);
+  let angular = finite(source.angVel) * finite(ownBody?.inertiaY, 0.5 * mass * source.radius ** 2);
   for (const p of specs) {
     p.pos.x -= x / mass;
     p.pos.z -= z / mass;
@@ -1116,7 +1117,7 @@ export function spawnShatterShards(ctx, { victim, plan, admission } = {}) {
   const specs = plan.shards.map((shard, index) => shatterShardSpec({
     plan, shard, index, sectorId, killedAt,
   }));
-  balanceFracture(victim, specs);
+  balanceFracture(victim, specs, ownBodyOf(state, victim));
   const spawned = ring.commit(helpers, specs, pieces => {
     inheritFractureCredit(state, victim, pieces);
     ctx.registry?.get?.('tetherGameplay')?.carryRadialSockets(victim, pieces);

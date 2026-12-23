@@ -38,6 +38,7 @@ import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { getAuthoritativeUpdateOrder } from '../src/runtime/authoritativeSystemManifest.js';
 import { systemRunsInMode } from '../src/sim/schedule.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
+import { telekinesis } from '../src/systems/telekinesis.js';
 import { LAGRANGE_THROAT_RADIUS, lagrangeInnerThroat } from '../src/systems/lagrangeCrucible.js';
 import { ensureSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
 import { applyProjectilePhysicalContact } from '../src/systems/weapons.js';
@@ -1710,21 +1711,22 @@ test('a living Wasp that carries the throw and dies in flight bursts it, and lea
 });
 
 test('a ship that dies carrying a throw leaves its own weight and no more, counting every piece', async t => {
-  // Shot down it leaves a wreck and a shard, and broken on a wall two halves.
-  for (const end of ['shot', 'splat']) for (const count of [3, 5]) {
+  // Shot down it leaves a wreck and a shard, broken on a wall two halves, and frozen six shards.
+  for (const [end, pieces] of [['shot', 2], ['splat', 2], ['frozen', 6]]) for (const count of [3, 5]) {
     const h = await stillHaul(t, count, { alive: true, ...BY_THE_WALL });
     const own = h.state.haul.coreMass, born = [];
-    if (end === 'splat') { readyToSplat(h); h.step(); }
+    if (end !== 'shot') { readyToSplat(h); h.step(); }
+    if (end === 'frozen') telekinesis._freezeThrown(h.state, h.core, h.ctx.registry.get('combat').kernel);
     letGo(h, 0, 150);
     assert.ok(h.state.haulFlying && h.core.mass > 2 * own);
-    h.bus.on('entity:spawned', p => { if (p.entity.type === 'wreck' && !p.entity.data.collisionTearOff) born.push(p.entity); });
+    h.bus.on('entity:spawned', p => { if (p.entity.type === 'wreck') born.push(p.entity); });
     if (end === 'shot') h.shootDead(h.core);
     else meet(h);
     h.run(3);
     assert.equal(h.core.alive, false);
     const weights = born.map(piece => piece.mass), total = weights.reduce((sum, mass) => sum + mass, 0);
     t.diagnostic(`${count} aboard, ${end}: ${weights.map(mass => mass.toFixed(2)).join(' + ')} of ${own}`);
-    assert.ok(born.length === 2 && Math.abs(total - own) < 1e-6, `${total} of ${own}`);
+    assert.ok(born.length === pieces && Math.abs(total - own) < 1e-6, `${total} of ${own}`);
     assert.ok(born.every(piece => Math.abs(piece.physicsBody.mass - piece.mass) < 1e-9));
   }
 });

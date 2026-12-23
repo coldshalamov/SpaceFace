@@ -228,8 +228,9 @@ export const SHATTER_BURST_SPEED = 26;
  * Returns null unless the impact strictly exceeds hull minus SHATTER_HULL_MARGIN, so a hull
  * at 20 or below shatters on any damaging contact while frozen. The ring is fixed at
  * 60-degree steps from the victim's velocity heading: no rng draw, same impact, same shards.
+ * `physicsBody` is what the shards are weighed from, for a body that weighs in as more than itself.
  */
-export function shatterFrozen(body, impactDamage) {
+export function shatterFrozen(body, impactDamage, physicsBody = body?.physicsBody) {
   const damage = num(impactDamage);
   const hull = num(body && body.hull);
   if (!(damage > 0) || !(damage > hull - SHATTER_HULL_MARGIN)) return null;
@@ -256,7 +257,7 @@ export function shatterFrozen(body, impactDamage) {
   }
   return {
     count: SHATTER_SHARD_COUNT,
-    shardMass: pos(body?.physicsBody?.mass, pos(body?.mass, 1)) / SHATTER_SHARD_COUNT,
+    shardMass: pos(physicsBody?.mass, pos(body?.mass, 1)) / SHATTER_SHARD_COUNT,
     impactDamage: damage,
     damagePerShard: damage * SHATTER_DAMAGE_FRAC,
     ringRadius,
