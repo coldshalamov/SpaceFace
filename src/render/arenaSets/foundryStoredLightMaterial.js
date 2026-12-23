@@ -240,6 +240,12 @@ foundryDeckXZ = foundryHallXZ;`);
 ${transformUniform}
 uniform float foundryFloorLightResponse;
 varying vec2 foundryDeckXZ;
+float foundryGrain(vec2 at) {
+  vec2 cell = floor(at), f = fract(at);
+  f *= f * (3.0 - 2.0 * f);
+  vec4 h = fract(sin(vec4(0.0, 1.0, 57.0, 58.0) + dot(cell, vec2(1.0, 57.0))) * 43758.5453);
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
 ${shader.fragmentShader}`
         .replace('#include <lights_fragment_begin>', ownLightsBegin)
         // No environment: the scene's IBL (deep-space map) is not part of a closed hall.
@@ -251,10 +257,20 @@ ${shader.fragmentShader}`
             vec2 sheenOffset = 40.0 * toEye * inversesqrt(max(dot(toEye, toEye), 1.0));
             vec2 foundryOccHere = foundryOcc(foundryDeckXZ);
             vec4 deckLight = foundrySample(foundryDeckXZ);
-            // On the plate (the one floor that answers above 1) rubbed steel takes the light and soot refuses it, so a
-            // pool reads as lit metal and never as a stain.
-            float wear = foundryFloorLightResponse > 1.0
-              ? mix(0.45, 1.9, smoothstep(0.045, 0.105, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)))) : 1.0;
+            float wear = 1.0;
+            if (foundryFloorLightResponse > 1.0) {
+              // The plate (the one floor that answers above 1): rubbed steel takes the light and soot refuses it. The heat
+              // gathers at its source and its hottest part glints along the brushing, so a pool is lit steel, not a stain.
+              wear = mix(0.45, 1.9, smoothstep(0.045, 0.105, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))));
+              if (deckLight.r > 0.01) {
+                float brush = 0.6 * foundryGrain(foundryDeckXZ * vec2(1.7, 0.1)) + 0.4 * foundryGrain(foundryDeckXZ * vec2(0.45, 0.05) + 37.0);
+                wear *= mix(0.8, 1.2, brush) * (0.6 + 0.8 * deckLight.r) + 2.0 * deckLight.r * smoothstep(0.5, 0.85, brush);
+              }
+            } else if (foundryFloorLightResponse < 0.5) {
+              // Floor paint: boots and hulls have chipped it back to the plate.
+              float chip = 0.55 * foundryGrain(foundryDeckXZ * vec2(1.3, 0.7)) + 0.45 * foundryGrain(foundryDeckXZ * vec2(0.16, 0.07) + 11.0);
+              if (chip > 0.5) discard;
+            }
             vec3 foundryIrradiance = (foundryHemisphere(vec3(0.0, 1.0, 0.0))
               + deckLight.rgb * foundryFloorLightResponse * wear
               + foundryEventLit(foundryDeckXZ, foundryOccHere) * (1.0 - foundryOccHere.r))
@@ -361,7 +377,7 @@ ${shader.fragmentShader}`
         `);
     }
   };
-  material.customProgramCacheKey = () => floor ? 'foundry-stored-floor-lit/wear'
+  material.customProgramCacheKey = () => floor ? 'foundry-stored-floor-lit/brushed'
     : `foundry-stored-structure-lit/${!!wornSteel}${instanceTint ? '/instance-tint-sheet' : ''}/grey-slate`;
   return material;
 }

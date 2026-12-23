@@ -338,9 +338,8 @@ function gatehouseRows(rows, lamps, roof) {
   // Outer walls (the two long sides and the back) and the two jambs either side of the door.
   rows.push([g.x, cy, g.z - g.hz + w / 2, g.hx * 2, h, w, LEVEL_COLORS.wall]);
   rows.push([g.x, cy, g.z + g.hz - w / 2, g.hx * 2, h, w, LEVEL_COLORS.wall]);
-  // The roof cuts away over the waiting pack. Recess the back in dark steel
-  // and let the worn jambs and working lamps frame the opening.
-  rows.push([FOUNDRY_GATE_BACK_X - g.dir * w / 2, cy, g.z, w, h, g.hz * 2 - 2 * w, LEVEL_COLORS.pipe]);
+  // The roof cuts away over the waiting pack, so the back is plain steel: near-black, it read as a hole in the floor.
+  rows.push([FOUNDRY_GATE_BACK_X - g.dir * w / 2, cy, g.z, w, h, g.hz * 2 - 2 * w, LEVEL_COLORS.wallDark]);
   const jamb = g.hz - g.doorHalfWidth;
   for (const s of [-1, 1]) {
     // A hair lower than the walls they butt against (no shared top plane where they meet).
@@ -353,7 +352,7 @@ function gatehouseRows(rows, lamps, roof) {
   for (let t = -g.hz + 20; t <= g.hz - 20; t += 40) roof.push([g.x - out * 6, top + 3.6, g.z + t, g.hx * 2 - 24, 1.2, 6, LEVEL_COLORS.rib]);
   // Buttresses on the back corners and a bolted kick rail round the walls: the cutaway leaves it standing, so it is plate, not a yellow line.
   for (const sz of [-1, 1]) {
-    rows.push([FOUNDRY_GATE_BACK_X + g.dir * 3, FLOOR + (top + 6 - FLOOR) / 2, g.z + sz * (g.hz - 12), 8, top + 6 - FLOOR, 18, LEVEL_COLORS.buttress]);
+    rows.push([FOUNDRY_GATE_BACK_X + g.dir * 3, FLOOR + (top + 6 - FLOOR) / 2, g.z + sz * (g.hz - 12), 8, top + 6 - FLOOR, 18, LEVEL_COLORS.wallDark]);
   }
   rows.push([g.x, FLOOR + 4, g.z - g.hz - 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.wallDark, 0, STEEL.flange, STEEL.rail]);
   rows.push([g.x, FLOOR + 4, g.z + g.hz + 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.wallDark, 0, STEEL.flange, STEEL.rail]);
@@ -470,7 +469,7 @@ const LAYER = Object.freeze({ outline: 0, lane: 0.12, chevron: 0.24, threshold: 
 // The lift's five bands run across the first throw. Ochre wears back to blue-grey
 // steel toward the held ships, instead of alternating with near-black across them. Each is worn most
 // of the way down to the dark plate, so the sill stays a trace under the first fight.
-const GATE_SILL = [0x362e22, 0x282827, 0x342d24, 0x2a2a27, 0x302c25];
+const GATE_SILL = [0x9a8258, 0x847f74, 0x927d5a, 0x7e7a70, 0x86775c];
 
 /** Bay footprints (half extents before the bay's quarter turn), for outlines and light pools. */
 export const FOUNDRY_BAY_EXTENTS = Object.freeze({

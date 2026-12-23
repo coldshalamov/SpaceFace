@@ -538,6 +538,8 @@ function buildPaintMarkGeometry() {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(
     [-0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, -0.5], 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  // The floor's shared program reads a row's pigment only on a surface that declares vertex colour.
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Array(12).fill(1), 3));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
   geometry.computeBoundingBox();
   geometry.boundingBox.min.y = -0.5; // keep the unit box's bounds: visibility cells union the full row box
@@ -1348,7 +1350,7 @@ function* createFoundrySetSteps(scene, {
   // key, its practicals and its pools, so the steel takes none of it.
   if (steel.isMeshStandardMaterial) steel.envMapIntensity = 0;
   // Floor paint is flat worn paint: no sheen, no panel seams, no sky.
-  const paint = own(new THREE.MeshLambertMaterial({ color: 0xffffff }));
+  const paint = own(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }));
   const floor = markWideReceiver(own(steel.clone()));
   // The map replaces its own mean in one material write. Compacted instances
   // keep their exact colours through streaming, a missing map and the light bake.

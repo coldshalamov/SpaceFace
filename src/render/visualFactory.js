@@ -3276,7 +3276,7 @@ export function buildFoundrySpillCrate(e) {
       casting(1, 1), casting(1, -1), casting(-1, 1), casting(-1, -1),
     ]);
   }), getMaterial('foundrytoy:spill-crate', () => stampSharedMaterialRole(wearSteelSheet(new THREE.MeshStandardMaterial({
-    color: 0xb4b0aa, roughness: 0.82, metalness: 0.2,
+    color: 0xe0dcd4, roughness: 1, metalness: 0, envMapIntensity: 0, // a closed hall has no sky to shine on its sides
   })), SHARED_MATERIAL_ROLE.STATION)));
   body.castShadow = true;
   body.receiveShadow = true;
