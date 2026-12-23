@@ -345,12 +345,8 @@ test('dynamic Rapier craft contact death enters the same multi-pickup reward fou
   assert.ok(shardDrop, 'hostile collision death remains reward eligible');
   assert.equal(shardDrop.items.length, 7, 'the accepted kill creates the bounded visible burst');
   const wrecks = run.state.entityList.filter((entity) => entity.type === 'wreck');
-  assert.equal(wrecks.length, 2,
-    'a slam kill takes the authored fracture route: one hull becomes two seam pieces');
-  assert.ok(wrecks.every((entity) => entity.data?.fracturePiece && entity.data?.fractureSeamId),
-    'both wrecks are authored fracture pieces of the killed hull');
-  assert.equal(new Set(wrecks.map((entity) => entity.data.fractureSeamId)).size, 1,
-    'the two pieces come off one catalog seam');
+  assert.equal(wrecks.filter((entity) => !entity.data.hullPlate).length, 1,
+    'a small ship you ram yourself leaves one whole wreck; only a throw parts it');
   run.sim.dispose();
 });
 
