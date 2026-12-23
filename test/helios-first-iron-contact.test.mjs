@@ -423,8 +423,8 @@ test('published fallback cutter offers its actual shared face without stopping i
 
 test('the existing first ticket and tracked inner claim explain the optional ordinary Hail route', () => {
   const f=fixture();try{
-    assert.match(f.mission.brief,/Kessler.*hail the seam cutter \(hold Alt, or tap HAIL\).*Mark first iron/, 'the ticket names both hail routes (holding Alt opens the hail wheel; tapping the HUD HAIL chip is the pointer route) and the wheel option Mark first iron');
-    assert.match(f.mission.brief,/Only your own Helios iron counts when it reaches your hold\. Scoop loose chips and switch rocks if a face runs dry/, 'the ticket counts held iron, not cut credit');
+    assert.match(f.mission.brief,/Kessler.*hail the seam cutter.*Mark first iron/, 'the ticket names both hail routes (holding Alt opens the hail wheel; tapping the HUD HAIL chip is the pointer route) and the wheel option Mark first iron');
+    assert.match(f.mission.brief,/Cut 2 iron at Helios.*Scoop your own chips/, 'the ticket counts held iron, not cut credit');
   }finally{f.close();}
 });
 

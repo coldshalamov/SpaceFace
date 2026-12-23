@@ -43,9 +43,9 @@ export const STARTER_JOBS = Object.freeze([
     // the wall-of-drifters opener: it requires 3 rams (ramCount param on the step).
     steps: Object.freeze([
       Object.freeze({ step: 1, type: 'bounty_hunt', title: 'Ram the gate dodger', runnerName: 'Orrin Tollhand', rewardCr: 560, ramCount: 3 }),
-      Object.freeze({ step: 2, type: 'escort', title: 'Glass freight — be the wall', rewardCr: 800,
+      Object.freeze({ step: 2, type: 'escort', title: 'Bring the glass hauler home', rewardCr: 800,
         encounter: 'glass_freight',
-        brief: 'Meet the glass hauler outside Helios. Slip one Mule length off its port side and take the hit, ram the raider or race the load home. No kill required. Dock after the hauler. 800 cr at full hull, 400 at half.' }),
+        brief: 'Cover the glass hauler back to Helios. Cutter to port. Dock after the hauler. Broken glass and hull damage both come out of your pay.' }),
       Object.freeze({ step: 3, type: 'bounty_hunt', title: 'Ram the claim-rim cutter', runnerName: 'Brask Ender', rewardCr: 1000 }),
     ]),
   }),
@@ -57,8 +57,8 @@ export const STARTER_JOBS = Object.freeze([
       Object.freeze({ step: 1, type: 'bounty_hunt', title: 'Ram the gate runner', runnerName: 'Nim Gatecut', rewardCr: 480 }),
       Object.freeze({ step: 2, type: 'bounty_hunt', title: 'Catch Joss on the blind side', runnerName: 'Joss Wire', rewardCr: 720,
         encounter: 'blind_pass',
-        brief: 'Joss Wire hides behind a civilian hauler. Orbit its stern for a close pass or hang back and fire as it turns clear. Guns and plate both count. Hit the hauler and the witnesses can report you.' }),
-      Object.freeze({ step: 3, type: 'bounty_hunt', title: 'Ram the third runner — she heard about you', runnerName: 'Vex Tollcut', rewardCr: 920 }),
+        brief: 'Joss Wire’s hiding behind a hauler outside Helios. Ram or shoot when he clears the stern. Hit the hauler and somebody’ll talk.' }),
+      Object.freeze({ step: 3, type: 'bounty_hunt', title: 'Ram Vex Tollcut', runnerName: 'Vex Tollcut', rewardCr: 920 }),
     ]),
   }),
 ]);
@@ -126,7 +126,7 @@ export function starterRamSentence(params) {
 export function starterRamHail(params) {
   if (!starterRamSentence(params)) return null;
   if (params.starterEncounter === 'blind_pass') return 'Go on. Tell Traffic how you mistook a freighter for me.';
-  return 'Put the plate on this hull. A gun is just noise.';
+  return 'Come closer. I can’t hear you over those guns.';
 }
 
 /**

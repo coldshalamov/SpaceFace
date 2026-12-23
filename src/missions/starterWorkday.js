@@ -77,7 +77,7 @@ export function holdGlassFreight(owner, m, lead, state) {
   if (raider) {
     launchGlassRaider(raider, lead.id);
     owner.bus.emit('comms:popup', { sender: lead.data.name, category: 'personal', ttl: 6,
-      text: 'Cutter to port! One hull off my flank, Mule. Keep my glass in one piece and you get the whole 800.' });
+      text: 'Cutter to port. Get between us, Mule. I can hear the glass moving.' });
   }
   owner._refreshTrackedMissionNav(m);
   return false;
@@ -89,9 +89,9 @@ export const STARTER_WORKDAY_VERSION = 1;
 export const STARTER_WORK_SITES = Object.freeze({
   starter_hitch: Object.freeze([
     { label: 'Inner claim — first iron', line: 'Cut and collect 2 iron at the Inner claim', pos: { x: 600, z: -300 }, radius: 260,
-      brief: 'Cut 2 iron for Kessler’s repairs. Only your own Helios iron counts when it reaches your hold. Scoop loose chips and switch rocks if a face runs dry. For a working position, hail the seam cutter (hold Alt, or tap HAIL), then pick Mark first iron. Afterward, dock at Helios. The Market buys free iron and Kessler at the Bar reads your receipts.' },
+      brief: 'Kessler needs dock plates. Cut 2 iron at Helios. Scoop your own chips. If the rock runs dry, hail the seam cutter and pick Mark first iron.' },
     { label: 'Claim hopper — heavy boulder', line: 'Rope the claim boulder into the hopper', pos: { ...HITCH_HOPPER_LOCAL }, radius: HITCH_HOPPER_RADIUS_WU,
-      brief: 'Rope the heavy claim boulder. Swing around the iron tooth and reel into the hopper. Want a straight shot? Cut the tooth and sling the loose core clear.' },
+      brief: 'Rope the boulder into the Helios hopper. Swing wide of the iron tooth or cut it loose.' },
     { label: 'Claim rim — replacement stock', line: 'Mine 2 iron at the Claim rim', pos: { x: 830, z: -180 }, radius: 300,
       brief: '2 more iron for replacement rails. Work the claim rim, or find your own Helios face.' },
     { label: 'Outer seam — yard order', line: 'Mine 2 iron at the Outer seam', pos: { x: -900, z: 640 }, radius: 380,
@@ -100,11 +100,11 @@ export const STARTER_WORK_SITES = Object.freeze({
   starter_pelican: Object.freeze([
     // All three introductory contracts are available to a fresh Class I Line (20 t ceiling).
     { label: '44-C loose lane buoy', line: 'Rope the lit buoy and bring it to Helios', pos: { x: 310, z: -35 }, mass: 18, drift: { x: 0, z: 0 },
-      brief: '44-C broke its mooring beside the first lane pin. Rope the lit buoy and reel it in to Helios.' },
+      brief: 'First pin’s gone dark. Winch the loose buoy back to Helios.' },
     { label: 'Claim-rim loose lane buoy', line: 'Rope the claim-rim buoy and bring it to Helios', pos: { x: 1000, z: 30 }, mass: 19, drift: { x: 0, z: 2 },
-      brief: 'A heavier buoy is drifting off the claim rim. Rope it and reel it in to Helios.' },
+      brief: 'Second buoy’s drifting off the claim rim. Heavier than the first. Winch it back to Helios.' },
     { label: 'Outer-yard loose lane buoy', line: 'Rope the heavy buoy and bring it to Helios', pos: { x: -1560, z: -1100 }, mass: 20, drift: { x: 1, z: -1 },
-      brief: 'The outer yard lost its approach light. Bring the heavy buoy back; keep the hulk clear.' },
+      brief: 'Outer yard’s lost its light. Tow the heavy buoy to Helios. Mind the hulk.' },
   ]),
 });
 export function starterWorkSite(jobId, step) {
@@ -150,7 +150,7 @@ export function starterMiningRouteFocus(m, state, toGlobal, asteroidDefs = []) {
   if (!site || m.type !== 'mining_quota' || m.params.starterJobId !== 'starter_hitch') return null;
   const base = { stationId: null, sectorId: m.destSectorId, label: 'Helios iron fields' };
   if (state?.world?.currentSectorId !== m.destSectorId) {
-    return { ...base, reason: 'Return to Helios Prime; this ticket counts only iron you cut there.' };
+    return { ...base, reason: 'Return to Helios Prime. Only iron you cut there counts.' };
   }
   const center = toGlobal(site.pos, m.destSectorId);
   const { face, distance } = nearestMiningResourceFace(state, { sectorId: m.destSectorId,
@@ -162,9 +162,9 @@ export function starterMiningRouteFocus(m, state, toGlobal, asteroidDefs = []) {
     ...(!face.fieldResident ? { targetEntityId: face.id } : {}),
     pos: { x: face.pos.x, z: face.pos.z },
     reason: distance <= site.radius ? (site.line || site.brief)
-      : 'Marked face spent. Cut and collect your own iron at this Helios face.' };
+      : 'That face is spent. Cut here and scoop the chips.' };
   return { ...base, pos: center,
-    reason: 'Search the Helios iron fields. No eligible iron face located; ice and crystal will not fill this ticket.' };
+    reason: 'No iron here. Try another rock in the Helios fields.' };
 }
 
 /** Existing field-owner view: nearest eligible live or dormant resource face, without materializing it. */
@@ -330,7 +330,7 @@ export function starterBuoyRouteFocus(m, state) {
     buoy = e; break;
   }
   if (!buoy) return { ...base,
-    reason: `No live ${site.label} located. Keep this ticket tracked; a missing buoy is not a delivery.` };
+    reason: `Lost sight of ${site.label}. Keep tracking it.` };
   const ship = activeOwnedShip(state);
   const ready = ship?.defId === 'ship_pelican' && shipCarriesModule(ship, 'mod_winch_hd');
   const held = playerHoldsStarterBuoy(state, buoy);
