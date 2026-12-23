@@ -21,7 +21,7 @@ function compileUniforms(material) {
   return shader.uniforms;
 }
 
-test('the Swarm pebble hot-slag variant is charcoal stone with sodium cracks, in one material variant', () => {
+test('the Swarm pebble hot-slag variant is charcoal stone with furnace-orange cracks, in one material variant', () => {
   const material = rockMaterial();
   assert.equal(installSwarmPebbleHotSlag(material), true);
   assert.equal(material.userData.spacefaceSwarmPebbleHotSlag, true);
@@ -29,9 +29,9 @@ test('the Swarm pebble hot-slag variant is charcoal stone with sodium cracks, in
 
   const uniforms = compileUniforms(material);
   assert.ok(uniforms.sfTpEmber.value >= 1, 'the cracks burn');
-  assert.ok(Math.abs(uniforms.sfTpEmberColor.value.x - 1.0) < 1e-6);
-  assert.ok(Math.abs(uniforms.sfTpEmberColor.value.y - 0.69) < 1e-6);
-  assert.ok(Math.abs(uniforms.sfTpEmberColor.value.z - 0.38) < 1e-6);
+  const ember = uniforms.sfTpEmberColor.value;
+  assert.ok(ember.x > 2 * ember.y && ember.y > ember.z, 'the cracks are hot orange, not gold');
+  assert.ok(uniforms.sfTpTile.value > 1 / 16, 'several cracks fit on a pebble, not one stripe');
   const { x, z } = uniforms.sfTpTint.value;
   assert.ok(x < 1 && x / z < 1.6, 'the stone is dark and near neutral, never gold: embers separate it from the deck');
   assert.ok(uniforms.sfTpFloor.value < 0.08);

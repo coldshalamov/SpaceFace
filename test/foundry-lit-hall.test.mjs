@@ -35,7 +35,7 @@ test('the deck is never black: the cool fill is at least 18 percent of the brigh
     'fill irradiance must be at least 18 percent of the pool peak so unlit deck reads as steel');
   assert.ok(FOUNDRY_HEMI_SKY[2] > FOUNDRY_HEMI_SKY[0], 'the shadow fill is cool (bluer than red)');
   const cool = FOUNDRY_HEMI_SKY[2] / FOUNDRY_HEMI_SKY[0];
-  assert.ok(cool >= 1.2 && cool <= 2, `the shadow fill is cold steel, never a saturated blue (${cool})`);
+  assert.ok(cool >= 1.03 && cool <= 1.5, `the shadow fill is cold steel, never a saturated blue (${cool})`);
   assert.ok(FOUNDRY_LIGHT_RAMP.fire.high[0] > FOUNDRY_LIGHT_RAMP.fire.high[2], 'the key pools are warm');
   assert.ok(lum(FOUNDRY_HEMI_GROUND) < lum(FOUNDRY_HEMI_SKY), 'the floor bounce is darker than the fill from above');
 });

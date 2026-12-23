@@ -414,7 +414,7 @@ if (sfTpOn > 0.5) {
 
 /**
  * Swarm pebble ammunition variant: the same instanced rock surface, but with the crack mask
- * lifted into the Foundry sodium family. The stone stays charcoal: the embers and a thin warm rim
+ * lifted to the hearth's orange. The stone stays charcoal: the embers and a thin warm rim
  * separate it from the dark deck, so ships and the Rope stay the brightest things there.
  * The shared material cache decides reuse; this only rewrites the material's compile-time uniform feed.
  */
@@ -429,11 +429,14 @@ export function installSwarmPebbleHotSlag(material) {
 }
 
 function applyHotSlag(shader) {
-  shader.uniforms.sfTpEmber = { value: 1.6 };
-  shader.uniforms.sfTpEmberColor = { value: new THREE.Vector3(1.0, 0.69, 0.38) }; // Foundry sodium #ffb061
-  shader.uniforms.sfTpTint = { value: new THREE.Vector3(0.62, 0.52, 0.46) };
-  shader.uniforms.sfTpFloor = { value: 0.045 };
-  shader.uniforms.sfTpRim = { value: new THREE.Vector3(0.20, 0.09, 0.035) };
+  // A pebble is smaller than one stone tile, so at the field scale the crack pattern drew one straight stripe round it.
+  shader.uniforms.sfTpTile = { value: 1 / 10 };
+  shader.uniforms.sfTpEmber = { value: 2.2 };
+  shader.uniforms.sfTpEmberColor = { value: new THREE.Vector3(1.0, 0.30, 0.06) }; // the hearth's own orange
+  shader.uniforms.sfTpTint = { value: new THREE.Vector3(0.44, 0.37, 0.33) };
+  shader.uniforms.sfTpRough = { value: 0.98 };
+  shader.uniforms.sfTpFloor = { value: 0.065 };
+  shader.uniforms.sfTpRim = { value: new THREE.Vector3(0.40, 0.18, 0.075) };
 }
 
 /**

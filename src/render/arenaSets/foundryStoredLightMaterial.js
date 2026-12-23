@@ -26,11 +26,11 @@ export function retainedFoundryBodyLightOwnerKey(hook) {
 }
 
 // CX-181 §4.1/§4.7 — the three stored layers restore their colour through a two-stop ramp:
-// A the house (sodium floods, `#ff9945` at the pool centre falling to a deep amber rim),
-// B fire (white-orange `#ffd9a0` at the source falling to `#ff7a2a`), C the gatehouse door.
+// A the house (sodium floods, `#ff662b` at the pool centre falling to a deep amber rim),
+// B fire (white-orange `#ff7833` at the source falling to `#ff4d16`), C the gatehouse door.
 export const FOUNDRY_LIGHT_RAMP = Object.freeze({
-  house: Object.freeze({ low: Object.freeze([0.706, 0.330, 0.110]), high: Object.freeze([1.0, 0.600, 0.270]) }),
-  fire: Object.freeze({ low: Object.freeze([1.0, 0.478, 0.165]), high: Object.freeze([1.0, 0.851, 0.627]) }),
+  house: Object.freeze({ low: Object.freeze([0.800, 0.240, 0.070]), high: Object.freeze([1.0, 0.400, 0.170]) }),
+  fire: Object.freeze({ low: Object.freeze([1.0, 0.302, 0.086]), high: Object.freeze([1.0, 0.470, 0.200]) }),
   gate: Object.freeze({ low: Object.freeze([1.0, 0.23, 0.045]), high: Object.freeze([1.0, 0.53, 0.22]) }),
 });
 
@@ -42,8 +42,8 @@ export const FOUNDRY_DECK_FILL_RATIO = 0.18;
 const FOUNDRY_DIAL_CEILING = 1 + 0.08 + 0.60;
 const luminance = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 export const FOUNDRY_POOL_PEAK_IRRADIANCE = luminance(FOUNDRY_LIGHT_RAMP.fire.high) * FOUNDRY_DIAL_CEILING;
-// A little above the ratio so the floor is never a rounding error under the 18 percent line.
-export const FOUNDRY_HEMI_FILL = FOUNDRY_DECK_FILL_RATIO * FOUNDRY_POOL_PEAK_IRRADIANCE * 1.1;
+// Above the 18 percent line: open plate has to read as steel in the dark, not as a hole.
+export const FOUNDRY_HEMI_FILL = FOUNDRY_DECK_FILL_RATIO * FOUNDRY_POOL_PEAK_IRRADIANCE * 2.45;
 // Measured on the still: irradiance x albedo lands about four times brighter on screen than the unlit
 // colour it replaces (display exposure), so one gain brings the lit hall back to the authored scale.
 export const FOUNDRY_IRRADIANCE_GAIN = 0.25;
@@ -54,7 +54,7 @@ const shadeTo = (hex, target) => {
 };
 // Cold grey steel above, warm dark bounce below. The display's toe roughly cubes a colour ratio this far down: this
 // near-grey lands on screen as the blue-black steel of the painting, and a bluer one as a navy floor.
-export const FOUNDRY_HEMI_SKY = shadeTo(0x5a5e65, FOUNDRY_HEMI_FILL);
+export const FOUNDRY_HEMI_SKY = shadeTo(0x605f63, FOUNDRY_HEMI_FILL);
 export const FOUNDRY_HEMI_GROUND = shadeTo(0x6b4a38, FOUNDRY_HEMI_FILL * 0.35);
 
 const glslVec3 = stops => `vec3(${stops.map(channel => channel.toFixed(3).replace(/0+$/, '').replace(/\.$/, '.0')).join(', ')})`;

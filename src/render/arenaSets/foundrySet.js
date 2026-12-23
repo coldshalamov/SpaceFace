@@ -33,7 +33,7 @@ import { loadFoundryLightBake } from './foundryLightBakeClient.js';
 import { createFoundryStoredLightDirection } from './foundryStoredLightDirection.js';
 import { createFoundryEscapementGeometry } from './foundryEscapementGeometry.js';
 import { createFoundryHeatGeometry, heatBox, heatCrust, heatFan, heatLane, heatTears } from './foundryHeatGeometry.js';
-import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, withSteelIslands } from './foundrySteelSheet.js';
+import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, publishSteelSheet, withSteelIslands } from './foundrySteelSheet.js';
 import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
 import { bindFoundryStaticGeometry, createFoundryStaticSectorVisibility, foundryStaticSectorRanges } from './foundryStaticIndexPrefix.js';
@@ -59,7 +59,7 @@ import { markWideReceiver } from '../opaqueStateSort.js';
 import { preloadThemedRocks } from './spaceStageSet.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
-export const FOUNDRY_DECK_LIGHT_RESPONSE = 0.9;
+export const FOUNDRY_DECK_LIGHT_RESPONSE = 1.5;
 // Night Shift: a dark, near-neutral worn plate. The colour in the room belongs to the lamps and the fires, so the
 // open deck stays quiet under the hulls and the heat at the machines has something dark to land on.
 export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.07;
@@ -1390,6 +1390,7 @@ function* createFoundrySetSteps(scene, {
   // The deck plates take the gasketed plate map; the walls, machines and props keep the cold-rolled steel
   // grain (their stored-light program projects it in hall space), loaded beside it.
   let structureSteel = null;
+  let retireSteelSheet = null;
   let steelReady = null;
   const applyDeckTexture = texture => {
     if (texture?.isTexture !== true) throw new Error('Foundry deck texture is unavailable');
@@ -1402,6 +1403,7 @@ function* createFoundrySetSteps(scene, {
     if (texture?.isTexture !== true) throw new Error('Foundry structure steel texture is unavailable');
     if (!active()) return texture.dispose();
     structureSteel = own(prepareDeckTexture(texture));
+    retireSteelSheet = publishSteelSheet(structureSteel);
   };
   if (loadSetTexture) {
     // Through the caller's hook a missing map is an error; the browser's own loader keeps the solid steel finish.
@@ -2343,6 +2345,7 @@ function* createFoundrySetSteps(scene, {
     dispose() {
       if (disposed) return;
       disposed = true;
+      retireSteelSheet?.();
       bossLook.reset();
       staticRows = null;
       publishBankSightlineCutaway = null;

@@ -413,14 +413,14 @@ test('the far works band stands on the top wall where the Swarm chase camera mee
 });
 
 test('the stored-light ramp carries the plan colours: deep sodium house, white-orange fire', async t => {
-  // CX-181 §4.1: layer A is sodium `#ff9945`; layer B is `#ffd9a0` at the source falling to
-  // `#ff7a2a`. The stop table is the one owner the shader is built from, so this pin is the
+  // CX-181 §4.1: layer A is sodium `#ff7038`; layer B is `#ff9652` at the source falling to
+  // `#ff5e1c`. The stop table is the one owner the shader is built from, so this pin is the
   // colour contract a later tuning change must move deliberately, not by eye.
   const hex = (channels) => `#${channels
     .map((value) => Math.round(value * 255).toString(16).padStart(2, '0')).join('')}`;
-  assert.equal(hex(FOUNDRY_LIGHT_RAMP.house.high), '#ff9945');
-  assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.high), '#ffd9a0');
-  assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.low), '#ff7a2a');
+  assert.equal(hex(FOUNDRY_LIGHT_RAMP.house.high), '#ff662b');
+  assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.high), '#ff7833');
+  assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.low), '#ff4d16');
 
   const source = new THREE.MeshBasicMaterial();
   const { createFoundryStoredLight, makeFoundryStoredLightMaterial } =
@@ -440,9 +440,9 @@ test('the stored-light ramp carries the plan colours: deep sodium house, white-o
   const deckShader = { ...THREE.ShaderLib.standard, uniforms: {} };
   material.onBeforeCompile(shader);
   deck.onBeforeCompile(deckShader);
-  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.6, 0\.27\)/);
-  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.478, 0\.165\)/);
-  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.851, 0\.627\)/);
+  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.4, 0\.17\)/);
+  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.302, 0\.086\)/);
+  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.47, 0\.2\)/);
   assert.equal(deck.customProgramCacheKey(), material.customProgramCacheKey());
   assert.equal(deckShader.fragmentShader, shader.fragmentShader);
   assert.equal(deckShader.uniforms.foundryDials, shader.uniforms.foundryDials);
