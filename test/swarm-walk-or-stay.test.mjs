@@ -17,6 +17,7 @@ function door(t, wave = 10) {
   const key = (key, code) => root.listeners.keydown[0]({ key, code, preventDefault() {}, stopPropagation() {} });
   assert.equal(dom.document.activeElement, screen._stay);
   assert.equal(screen._panel.hidden, true);
+  assert.equal(screen._ship.hidden, true);
   return { ...ctx, root, screen, key };
 }
 
@@ -31,6 +32,7 @@ test('Stay owns a lost Enter and disarms Walk until the next door', t => {
   assert.equal(document.activeElement, screen._done);
   screen.refresh();
   assert.equal(screen._door.hidden, true);
+  assert.equal(screen._ship.hidden, false);
   screen._feedEndHold(true, 1);
   screen.onPadButton('x', { held: true, heldFor: 1 });
   assert.equal(state.run.phase, 'refit');

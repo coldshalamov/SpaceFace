@@ -927,6 +927,7 @@ export const crucibleRefitScreen = {
     this._panel.hidden = show;
     this._root.classList.toggle('is-door', show);
     if (!show) return;
+    this._ship.hidden = true;
     this._round.textContent = lines.round;
     this._stayNote.textContent = lines.stay;
     this._walkNote.textContent = lines.walk;
