@@ -52,6 +52,12 @@ function boot() {
       spawned.push(entity);
       return entity;
     },
+    // The plates each act tears off are born together.
+    spawnEntityBatch(specs, settle) {
+      const group = specs.map((spec) => helpers.spawnEntity(spec));
+      settle(group);
+      return group;
+    },
   };
   const player = { id: state.nextEntityId++, alive: true, pos: { x: 0, z: 0 }, type: 'ship', team: 0 };
   state.entities.set(player.id, player);
@@ -306,10 +312,12 @@ test('credit: room-caused collision damage is refused on the Maw, player-caused 
   collisionConsequences.init({ state: h.state, bus: h.bus, helpers: h.helpers, registry: { get: () => ({ kernel }) } });
   const impact = { aId: roomDrift.id, bId: h.boss.id, pos: { x: 0, z: 0 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: 150 };
   const roomCause = { actorId: roomDrift.id, tag: 'direct_contact', appliedTick: h.state.tick };
-  collisionConsequences._resolveTarget(h.boss, roomDrift, impact, 5000, h.state.tick, roomCause, false);
+  // A blow this hull feels, whatever it weighs: a speed change of 12, over the 8 that begins to hurt.
+  const blow = 12 * h.boss.mass;
+  collisionConsequences._resolveTarget(h.boss, roomDrift, impact, blow, h.state.tick, roomCause, false);
   assert.equal(routed.length, 0, 'the room-caused slam never reaches the combat kernel');
   stampAssistChain(roomDrift, { rootActorId: h.state.playerId, rootVerb: 'tether_throw', startedAt: h.state.simTime, startedTick: h.state.tick, hops: 0 });
-  collisionConsequences._resolveTarget(h.boss, roomDrift, impact, 5000, h.state.tick, roomCause, false);
+  collisionConsequences._resolveTarget(h.boss, roomDrift, impact, blow, h.state.tick, roomCause, false);
   assert.equal(routed.length, 1, 'the same slam routes when the player put the hull there');
   collisionConsequences.destroy();
 });

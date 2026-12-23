@@ -78,18 +78,25 @@ async function boot(t, options = {}) {
   return { runtime, state, bus, player, heard, step, fire, rope, push, rock, ships, shoot, gather, nextRound, plan, crate };
 }
 
+/** The pilot swings `core` round himself. Each call is one push. */
+function swinging({ player, push }, core) {
+  let way = 1;
+  return () => {
+    if (speed(core) < 45) way = -way; // a wall in the way: swing it back
+    const x = core.pos.x - player.pos.x, z = core.pos.z - player.pos.z, d = Math.hypot(x, z) / way;
+    push(core, -PACE * z / d, PACE * x / d);
+  };
+}
+
 /** Cross into round two swinging `core`, and hold its speed up against each of the two stops a round makes. */
 function crossSwinging(t, h, core) {
-  const { state, player, heard } = h, speeds = new Map();
-  let way = 1;
+  const { state, heard } = h, speeds = new Map(), swing = swinging(h, core);
   h.nextRound(() => {
     speeds.set(state.tick, speed(core));
     // The pilot goes on swinging it through the break, and leaves it alone as each stop comes.
     const planned = heard['run:wavePlanned'][0]?.tick;
     if (state.run.phase !== 'cleanup' && !(state.tick > planned + 2 && state.tick < planned + 87)) return;
-    if (speed(core) < 45) way = -way; // a wall in the way: swing it back
-    const x = core.pos.x - player.pos.x, z = core.pos.z - player.pos.z, d = Math.hypot(x, z) / way;
-    h.push(core, -PACE * z / d, PACE * x / d);
+    swing();
   });
   h.step();
   speeds.set(state.tick, speed(core));
@@ -152,12 +159,20 @@ test('a rock on the Rope keeps its speed as well, and only the one he threw is a
   assert.ok(heard.alert.some(p => p.key === 'swarm-throw-carried'));
 });
 
-test('a haul in the air as the round ends flies on until it bursts', async t => {
-  const h = await boot(t), { state, player, heard, crate } = h;
-  h.rope(crate);
-  h.gather(crate, 3);
-  const x = crate.pos.x - player.pos.x, z = crate.pos.z - player.pos.z, d = Math.hypot(x, z);
-  h.push(crate, PACE * x / d, PACE * z / d);
+// The room takes its own crates away and stops the loose rocks, so either could end a throw.
+for (const kind of ['crate', 'rock']) test(`a haul on a ${kind}, in the air as the round ends, flies on until it bursts`, async t => {
+  const h = await boot(t), { state, player, heard } = h;
+  const core = kind === 'crate' ? h.crate : h.rock(120, 0, 30);
+  h.step();
+  h.rope(core);
+  h.gather(core, 3);
+  // He lets go down the length of the hall, where no wall ends the throw before the next round is planned.
+  const swing = swinging(h, core);
+  for (let i = 0; i < 600 && core.pos.x - player.pos.x < 60; i++) {
+    if (i % 10 === 0) swing();
+    h.step();
+  }
+  h.push(core, PACE, 0);
   h.step();
   h.fire();
   const [{ count }] = heard['haul:launched'], speeds = new Map();
@@ -166,10 +181,10 @@ test('a haul in the air as the round ends flies on until it bursts', async t => 
   const watch = () => {
     if (!state.haulFlying || heard['run:waveCleared'].length === 0) return;
     flew++;
-    speeds.set(state.tick, speed(crate));
+    speeds.set(state.tick, speed(core));
   };
   h.nextRound(watch);
-  assert.deepEqual([crate.alive, crate.data.roomOwner], [true, undefined]);
+  assert.deepEqual([core.alive, core.data.roomOwner], [true, undefined]);
   // It may still be up as round two starts.
   for (let i = 0; i < HAUL.flightTicks && state.haulFlying; i++) { h.step(); watch(); }
   const { tick } = heard['run:wavePlanned'][0], [before, after] = [tick - 1, tick + 1].map(at => speeds.get(at));
