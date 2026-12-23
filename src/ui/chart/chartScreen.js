@@ -5791,6 +5791,8 @@ export const chartScreen = {
       const rec = sectorId ? sectorRecordById(state, sectorId) : null;
       if (rec && rec.factionId) bits.push(factionNameOf(rec.factionId));
       bits.push(sectorId === curSector ? 'you are here' : 'other sector');
+      const lane = sectorId === curSector && (this._lastNavContext = this._navContext(state)).address?.transit;
+      if (lane) bits.splice(0, bits.length, `Between ${lane.from.name} and ${lane.to.name}`);
     }
     if (identity) bits.push(identity);
     const text = bits.join(' · ');

@@ -1509,7 +1509,7 @@ html body #screens > .sx-berth.orr-station .sx-sw.orr-sw--jig .sx-sw__rail .sx-s
    separate seats, and make the pinned Save Fit band cover readings passing behind it. */
 @media (min-width:1101px) and (max-width:1366px) and (max-height:800px) {
   ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-row { display:grid !important; grid-template-columns:30px minmax(0,1fr) !important; column-gap:8px; position:relative !important; }
-  ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-row > .k-row__num { position:absolute !important; right:0 !important; top:6px !important; grid-column:auto; grid-row:auto; }
+  ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-row > .k-row__num { position:absolute !important; right:10px !important; top:6px !important; grid-column:auto; grid-row:auto; }
   ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-row .sx-sw-row__name { padding-right:60px !important; }
   /* Preserve the independently scrolling readings while reserving a larger gap below the hero. */
   ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw__stats { top:112px !important; bottom:6px !important; min-height:0 !important; max-height:none !important; }

@@ -93,7 +93,6 @@ class Root extends El {
     const canvas = mk('canvas', 'canvas');
     canvas.width = 1200; canvas.height = 820;
     mk('.gm-inspector-details', 'div');
-    mk('#gm-navfoot', 'div');
     mk('#gm-set-course-btn', 'button');
     mk('#gm-engage-route-btn', 'button');
     mk('#gm-engage-reason', 'div');

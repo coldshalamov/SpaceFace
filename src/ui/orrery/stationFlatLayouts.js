@@ -53,7 +53,7 @@ const BOXED = ':is(.fh-key, .sx-dock__back, .sx-tile, .sxb-launch, .sx-sw-verb, 
 // Industry owns the riveted .sx-fab and its desktop stencils. Keep other labels at their usual weight.
 const CAPS = '.k-caps:not(:where(html:not([data-sf-mobile="1"]) .sx-ind :is(.sx-ind-process__head, .sx-fab-head__cat, .sx-fab-col-k)))';
 const PLATE = ':is(.sx-sw__rail, .sx-sw__nameplate, .sx-sw__stats, .sx-sw__side, .sx-sw-verbs, .orr-sw-node, .sx-fac-reading, .orr-fac-orbit,'
-  + ' .sx-talk__id, .st-panel, .orr-ledger-tape, .orr-ledger-purse, .dust-em, .st-ledger-empty, .st-ledger-board-head, .sx-mkt-brief, .sx-mkt__specimen, .sx-trade,'
+  + ' .sx-talk__id, .st-panel, .orr-ledger-tape, .orr-ledger-purse, .dust-em, .st-ledger-empty, .st-ledger-board-head, .sx-mkt__specimen, .sx-trade,'
   + ' .orr-ct-route, .sx-dossier, .sx-cc__service, .sx-cc__purse, .sx-cc__hero, .sx-cc-door)';
 
 const SCROLL_FACE = 'background:transparent !important; border-radius:0 !important; box-shadow:none !important;';

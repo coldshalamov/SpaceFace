@@ -75,7 +75,7 @@ ${WX}:not(.is-choosing) .sx-sw-circuit > :is(.sx-sw-circuit__identity,.sx-sw-cir
 ${WX} .sx-sw-stats-fold summary { padding:12px 0; min-height:44px; font-weight:700; cursor:pointer; }
 @layer base {
 ${KEY(`${WX} .sx-rig-fit__open:first-child`)}
-${WX} .sx-rig-fit__open { margin-bottom:8px; width:100%; min-height:44px !important; }
+${WX} .sx-rig-fit__open { margin-bottom:10px !important; width:100% !important; min-height:44px !important; }
 ${WX} .sx-rig-fit__open:first-child { min-height:50px !important; color:#110f0a !important; font:400 18px/1.1 var(--dp-face-stencil) !important; text-transform:uppercase !important; }
 ${QUIET(`${WX} .sx-sw-preset--save`)}
 ${WX} .sx-sw-preset--save::before { display:none !important; }

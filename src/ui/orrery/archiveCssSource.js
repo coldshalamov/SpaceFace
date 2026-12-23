@@ -731,7 +731,6 @@ ${ML} .sf-mlog-rec-item.k-row::before { content:"" !important; position:absolute
   background:radial-gradient(circle, rgb(223 238 255) 0 2.6px, transparent 3px 5.4px, rgb(${BONE} / .8) 5.6px 6.9px, transparent 7.2px), radial-gradient(circle, rgb(8 10 13) 0 7px, transparent 7.4px) !important; }
 ${ML} .sf-mlog-rec-item.k-row::after { display:none !important; }
 ${ML} .sf-mlog-rec-item.is-now { padding-bottom:2px !important; }
-${ML} .sf-mlog-rec-now { ${LABEL} display:inline-block; margin-right:12px; font-size: 12px !important; letter-spacing:.24em !important; color:rgb(223 238 255) !important; }
 ${ML} .sf-mlog-rec-item.is-now .sf-mlog-rec-body { display:inline !important; margin:0 !important; font-size:13.5px !important; color:${INK} !important; }
 ${ML} .sf-mlog-rec-item .sf-mlog-rec-title { ${BODY} display:block; font-size:15px !important; line-height:1.3 !important; font-weight:560; color:${INK} !important; white-space:normal !important; }
 ${ML} .sf-mlog-rec-item .k-row__sub { ${BODY} display:block; margin-top:4px; font-size:12.5px !important; line-height:1.45 !important; color:rgb(${BONE} / .86) !important; white-space:normal; }

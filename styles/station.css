@@ -2549,26 +2549,6 @@ html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-ber
     align-items: start !important;
   }
 }
-html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-mkt-brief {
-  grid-column: 1 / -1 !important;
-  margin: 14px 0 0 !important;
-  padding: 12px 14px !important;
-  border: 1px solid rgb(154 198 218 / .24) !important;
-  border-radius: 2px !important;
-  background: linear-gradient(160deg, rgb(14 29 42 / .74), rgb(8 18 27 / .86)) !important;
-  box-shadow: inset 0 1px 0 rgb(208 238 250 / .10) !important;
-}
-html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-mkt-brief__grid {
-  display: grid !important;
-  /* four across where the card is wide (370px+, each cell 88px+), two by two where it is narrow: never three
-     and an orphan (plain auto-fit set Buy/Sell/Typical over a lone Demand at 276-369px). The clamp is a
-     switch: (370px - 100%) * 999 is hugely negative on a wide card (min 25%: four) and hugely positive on a
-     narrow one (min 50%: two). */
-  grid-template-columns: repeat(auto-fit, minmax(clamp(calc(25% - 6px), (370px - 100%) * 999, calc(50% - 6px)), 1fr)) !important;
-  gap: 8px 6px !important;
-  margin: 0 !important;
-  padding: 0 !important;
-}
 html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-mkt-brief__cell {
   min-width: 0 !important;
   padding: 10px 14px !important;
@@ -2595,42 +2575,10 @@ html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-ber
   color: #f4f7f5 !important;
   white-space: nowrap !important;
 }
-html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-mkt-brief__lines {
-  display: grid !important;
-  gap: 6px !important;
-  margin: 10px 0 0 !important;
-  padding: 10px 0 0 !important;
-  border-top: 1px solid rgb(154 198 218 / .18) !important;
-}
-html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-mkt-brief__row {
-  display: grid !important;
-  grid-template-columns: 102px minmax(0, 1fr) !important;
-  gap: 10px !important;
-  align-items: baseline !important;
-}
-html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-mkt-brief__row dt {
-  margin: 0 !important;
-  font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif) !important;
-  font-size: 12px !important;
-  font-weight: 700 !important;
-  letter-spacing: .04em !important;
-  text-transform: uppercase !important;
-  color: rgb(158 220 233 / .82) !important;
-}
-html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-mkt-brief__row dd {
-  margin: 0 !important;
-  font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif) !important;
-  font-size: 13px !important;
-  line-height: 1.38 !important;
-  color: rgb(236 230 216 / .90) !important;
-}
 @media (max-width: 600px) {
   html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-mkt .sx-mkt-table .sx-mkt-row > .sx-mkt-row__name:first-child {
     text-indent: 0 !important;
     padding-left: 8px !important;
-  }
-  html:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-mkt .sx-mkt-brief {
-    display: none !important;
   }
 }
 

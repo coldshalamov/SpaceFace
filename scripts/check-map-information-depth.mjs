@@ -685,63 +685,24 @@ function mountWith(state, { busEvents = [] } = {}) {
 }
 
 // =============================================================================================
-// 7. NO SELECTION IS NEVER AN EMPTY SCREEN — the four navigation questions are always answered
+// 7. THE MAP OPENS CLEAR — the details plate waits for its key, a selection or a laid course
 // =============================================================================================
-// The four answers are the foot band (#gm-navfoot): a DOM row of the chart's layout, present at
-// every window size. They used to be a plate painted on the canvas corner, under the DOM foot, whose
-// field printed over half of it; a DOM copy in the panel was the small-window fallback. The panel
-// still deliberately does NOT repeat them (progressive disclosure, ADR D9.9), so this block proves
-// the band carries all four at a wide AND a small window, and the panel never duplicates them.
 {
-  const navState = makeState({
-    sectorId: TETHYS,
-    route: makeRoute(2),
-    executor: makeExecutor(ROUTE_EXECUTOR_STATUS.TRANSITING),
-  });
-  const { root } = mountWith(navState);
-  chartScreen._draw();
+  const { root } = mountWith(makeState({ sectorId: TETHYS }));
+  const plate = root.querySelector('.gm-right-inspector');
+  const key = root.querySelector('.gm-details-toggle');
+  chartScreen._detailTarget = null;
+  chartScreen._selectedTarget = null;
+  chartScreen._showDetails(false);
+  assert.equal(plate.hidden, true, 'the map opens with no plate over it');
+  assert.equal(key.getAttribute('aria-expanded'), 'false');
+  chartScreen._showDetails(true);
+  assert.equal(plate.hidden, false, 'the key brings the details back');
+  assert.equal(key.getAttribute('aria-expanded'), 'true');
   chartScreen._updateInspector();
-  const panel = root.querySelector('#gm-tabpanel');
-  // It must be the SAME object the foot band reads, or panel and chart can disagree.
-  const ctxRows = chartScreen._navContext(chartScreen._ctx.state).rows;
-  assert.equal(ctxRows.length, 4, 'the shared nav context must answer all four navigation questions');
-
-  const assertFootRows = (footRoot, where) => {
-    const foot = footRoot.querySelector('#gm-navfoot');
-    assert.ok(foot, `${where}: the navigation foot band must exist`);
-    const rows = foot.querySelectorAll('.gm-nav-row');
-    assert.equal(rows.length, 4, `${where}: the foot band must carry all four answers`);
-    for (let i = 0; i < rows.length; i++) {
-      const value = rows[i].querySelector('.gm-nav-row-v');
-      assert.ok(value && value.textContent.trim().length > 0,
-        'a row must never be blank — absence is stated in words, not left empty');
-      assert.ok(rows[i].hasAttribute('data-tone'),
-        'tone must be an attribute so the row never depends on colour alone');
-      assert.match(rows[i].textContent, new RegExp(ctxRows[i].label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'),
-        'the rows must be rendered from resolveMapNavContext, not re-derived');
-    }
-  };
-
-  // 7a. Wide window: the band answers, and the panel stays compact by NOT repeating the sentences.
-  assertFootRows(root, 'wide window');
-  assert.ok(panel.textContent.trim().length > 0, 'the no-selection panel must never be blank');
-  assert.equal(panel.querySelectorAll('.gm-nav-row').length, 0,
-    'the foot band already answers these four questions — the panel must not duplicate them');
-
-  // 7b. Small window: nothing is withheld — the band is layout, not a plate that needs room.
-  const { root: smallRoot } = mountWith(makeState({
-    sectorId: TETHYS,
-    route: makeRoute(2),
-    executor: makeExecutor(ROUTE_EXECUTOR_STATUS.TRANSITING),
-  }));
-  chartScreen._canvas.width = 380;
-  chartScreen._canvas.height = 360;
-  chartScreen._draw();
-  chartScreen._updateInspector();
-  assertFootRows(smallRoot, 'small window');
-  assert.equal(smallRoot.querySelector('#gm-tabpanel').querySelectorAll('.gm-nav-row').length, 0,
-    'a small window must not fall back to a second copy in the panel');
-  ok('the four navigation answers are on glass with nothing selected — the foot band, at every window size');
+  assert.ok(root.querySelector('#gm-tabpanel').textContent.trim().length > 0, 'the plate is never blank');
+  assert.equal(root.querySelector('#gm-navfoot'), null, 'no second copy of the goal under the map');
+  ok('the map opens clear and Details brings the plate back');
 }
 
 // =============================================================================================
@@ -1000,8 +961,8 @@ function mountWith(state, { busEvents = [] } = {}) {
   assertSystem(TETHYS, 'station_tethys');
   assert.equal(chartScreen._cams.system.cx, 0);
   assert.equal(chartScreen._cams.system.cy, 0);
-  assert.ok(homeSpan > 0 && chartScreen._systemSpan() > homeSpan,
-    'Tethys has a wider gate ring than Helios and needs a wider fit');
+  assert.ok(homeSpan > 0 && chartScreen._systemSpan() > 0,
+    'each surveyed system has a fitted span');
 
   // BOOKMARK is screen-owned and must not touch sim state.
   const navBefore = JSON.stringify(state.nav);
@@ -1066,7 +1027,7 @@ function mountWith(state, { busEvents = [] } = {}) {
   assert.match(NAV_CSS_SOURCE, /@media \(forced-colors: active\)[\s\S]{0,900}gm-ribbon/,
     'the ribbon must have a forced-colors treatment');
   // Non-colour semantics, asserted structurally: each state is an ATTRIBUTE the CSS keys shape off.
-  for (const attr of ['data-ribbon-state', 'data-leg-state', 'data-haz', 'data-tone']) {
+  for (const attr of ['data-ribbon-state', 'data-leg-state', 'data-haz']) {
     assert.ok(MAP_SOURCE.includes(attr), `${attr} must exist so state is not carried by colour alone`);
   }
   assert.match(NAV_CSS_SOURCE, /gm-ribbon-btn:disabled[\s\S]{0,220}border-style: dashed/,

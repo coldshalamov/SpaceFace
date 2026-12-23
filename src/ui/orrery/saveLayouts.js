@@ -554,18 +554,9 @@ ${GO} > .k-title .k-t-title { ${DISPLAY} display:block !important; margin:0 !imp
   font-size:calc(66px * var(--sv)) !important; line-height:.94 !important; letter-spacing:.005em !important;
   color:rgb(246 241 230) !important; -webkit-text-fill-color:currentColor; background:none !important; text-shadow:0 2px 22px rgb(0 0 0 / .55) !important; }
 ${GO} > .k-title .k-sentence { ${BODY} margin:calc(16px * var(--sv)) 0 0 !important; max-width:64ch; font-size:max(12.5px, calc(15.5px * var(--sv))) !important; line-height:1.45; color:rgb(${BONE} / .86) !important; }
-${GO} > .k-title .sf-go-sub { margin-top:calc(6px * var(--sv)) !important; color:rgb(${BONE} / .74) !important; }
 
 /* the recovery receipt as readings: no panel */
 ${GO} > .k-stage { grid-area:stage; align-self:start; width:auto !important; max-width:min(1040px, 100%) !important; margin:0; padding:0 !important; ${PLAIN} }
-${GO} .sf-go-grid { display:flex !important; flex-wrap:wrap !important; gap:calc(14px * var(--sv)) calc(52px * var(--sv)) !important; margin:0 0 calc(16px * var(--sv)) !important; padding:0 !important; background:none !important; }
-${GO} .sf-go-grid .k-hero { display:flex; flex-direction:column-reverse; gap:calc(6px * var(--sv)); margin:0; padding:0; min-width:0; }
-${GO} .sf-go-grid .k-hero[hidden] { display:none; }
-${GO} .sf-go-grid .k-hero__n { ${BODY} font-weight:600 !important; font-size:calc(21px * var(--sv)) !important; line-height:1.15 !important; letter-spacing:0 !important;
-  color:var(--dp-phos, rgb(223 238 255)) !important; text-shadow:0 0 12px rgb(143 203 255 / .14) !important; }
-${GO} .sf-go-grid .k-hero__n.sf-entity-link { all:unset; ${BODY} font-weight:600; font-size:calc(21px * var(--sv)); line-height:1.15; color:var(--dp-phos, rgb(223 238 255)); cursor:pointer; }
-${GO} .sf-go-grid .k-hero__n.sf-entity-link:is(:hover, :focus-visible) { color:#fff; outline:none; text-decoration:underline 1px rgb(${BONE} / .5); text-underline-offset:4px; }
-${GO} .sf-go-grid .k-hero__w { ${LABEL} font-size:max(12px, calc(10.5px * var(--sv))) !important; letter-spacing:.18em !important; color:rgb(${BONE} / .66) !important; }
 ${GO} > .k-stage > .k-sentence { ${BODY} margin:calc(4px * var(--sv)) 0 0 !important; font-size:max(12.5px, calc(14px * var(--sv))) !important; line-height:1.45; color:rgb(${BONE} / .76) !important; max-width:70ch; }
 ${GO} > .k-stage > .sf-go-recovery { max-width:70ch !important; }
 ${GO} > .k-stage > .sf-go-recovery.is-receipt { position:absolute !important; width:1px !important; height:1px !important; overflow:hidden !important; clip-path:inset(50%) !important; white-space:nowrap !important; margin:0 !important; }

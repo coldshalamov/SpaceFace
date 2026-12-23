@@ -209,6 +209,7 @@ ${WIDE} {
   ${S} .sx-sw-row:is(.is-active, .is-selected) { background:#f7b83d !important; }
   ${S} .sx-sw-row:is(.is-active, .is-selected) :not(svg, svg *) { color:#110f0a !important; }
   ${S} .sx-rig-fit__open, ${S} .sx-sw-rack__verbs button { min-height:40px !important; background:none !important; border:2px solid rgb(243 234 214 / .34) !important; border-radius:0 !important; box-shadow:none !important; font-size:15px !important; font-weight:700 !important; }
+  ${S} .sx-sw-rack__verbs button { height:auto !important; padding:9px 14px !important; }
   ${S} :is(.sx-rig-fit__open, .sx-sw-rack__verbs button):is(:hover, :focus-visible) { background:#f3ead6 !important; color:#110f0a !important; }
   ${S} .orr-hull__pool { background:radial-gradient(46% 50% at 50% 56%, rgb(5 8 12 / .82), rgb(5 8 12 / .62) 55%, transparent) !important; }
   ${S} .sx-sw__rail { ${PLATE} }

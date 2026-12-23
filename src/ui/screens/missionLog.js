@@ -261,18 +261,6 @@ function missionRouteBandHtml(state, m, { slot = false } = {}) {
     + '</div></div>';
 }
 
-/** The band with nothing on it: where you are, a lane that fades out, the clock unlit. */
-function emptyRouteBandHtml(state) {
-  const originSector = (state && state.world && state.world.currentSectorId) || null;
-  const origin = originSector ? SECTOR_BY_ID.get(originSector) : null;
-  return '<div class="ml-route is-empty">'
-    + '<div class="ml-route__ends"><span class="ml-route__from"><small>From</small>' + escapeHtml(origin ? origin.name : 'Your position') + '</span>'
-    + '<span class="ml-route__mid"><span class="ml-route__jumps">Standing by</span>' + clockScaleHtml(null, 0).read + '</span>'
-    + '<span class="ml-route__to"><small>To</small>A station board</span></div>'
-    + '<div class="ml-route__track">' + fromFaceHtml(state, originSector)
-    + '<span class="ml-route__run"><span class="ml-lane"><i class="ml-lane__band"></i></span>' + clockScaleHtml(null, 0).scale + '</span></div></div>';
-}
-
 /** The traced contract's reading under the dial, in ice: how far it has come, its clock. */
 function traceReadHtml(state, m) {
   const simTime = Number(state && state.simTime) || 0;
@@ -2096,7 +2084,7 @@ export function persistentCampaignAction(state, activeMissions = [], trackedMiss
   const beatIndex = state && state.story ? (state.story.beatIndex || 0) : 0;
   const action = attachJourneyAct(storyActionForBeat(STORY_BEATS[beatIndex], state), state);
   const label = String(action && action.label || '');
-  const isEndingLabel = /^ENDING [A-E]$/.test(label);
+  const isEndingLabel = /^ENDING [A-E]\b/.test(label);
   if (!action || (!PERSISTENT_CAMPAIGN_LABELS.has(label) && !isEndingLabel)) return null;
   const active = (activeMissions || []).filter((mission) => mission && mission.status === 'active');
   const tracked = trackedMissionId ? active.find((mission) => mission.id === trackedMissionId) : null;

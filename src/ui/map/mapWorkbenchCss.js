@@ -144,7 +144,7 @@ ${CHART}:not([data-layout="wide"]) .gm-locate-goal:not([hidden]) { display:flex;
 ${CHART} .gm-rail-sec:not([open]) > :not(summary) { display:none !important; }
 ${CHART} .gm-rail-sum.k-caps { letter-spacing:0 !important; text-transform:none !important; color:var(--dp-ink) !important; }
 ${CHART} .gm-left-rail .gm-layer-btn.k-word { text-transform:none; letter-spacing:0; min-height:32px; }
-${CHART}:not([data-scale="local"]) :is([data-layer="traffic"], [data-map-symbol="hostile"]) { display:none !important; }
+${CHART}:not([data-scale="local"]) [data-layer="traffic"] { display:none !important; }
 ${CHART}[data-layout="wide"] { --gm-rail-w:138px; }
 ${CHART}[data-layout="wide"] .gm-left-rail { align-self:start; width:100%; padding:4px 5px !important; max-height:100%; overflow:auto; }
 ${CHART}[data-layout="wide"] .gm-layer-buttons { display:grid; grid-template-columns:minmax(0, 1fr); }

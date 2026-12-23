@@ -1239,7 +1239,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
 
   function clearReceiptStroke() { stopMechanical(receiptStroke); }
 
-  // One stroke from the traded row to the hold count that changed, or to its price when none is left. Drawn only from a settled receipt,
+  // One stroke from the traded row to the hold count that changed, or to its price when none is
+  // left. Drawn only from a settled receipt,
   // after the new numbers are already printed, and it never takes a press.
   function drawReceiptStroke(commodityId) {
     clearReceiptStroke();

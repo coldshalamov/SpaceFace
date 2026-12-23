@@ -16,7 +16,6 @@ ${GO} { font-synthesis:none; font-variant-numeric:tabular-nums; }
 /* report copy: secondary lines up toward bone; the red kicker one step larger */
 ${GO} > .k-title .k-caps { font-size:max(12px, calc(12.5px * var(--sv))) !important; }
 ${GO} > .k-title .k-sentence { color:rgb(${BONE} / .92) !important; }
-${GO} > .k-title .sf-go-sub { color:rgb(${BONE} / .84) !important; }
 ${GO} > .k-stage > .k-sentence { color:rgb(${BONE} / .86) !important; }
 
 /* The stage is the one scrolling stack on this screen: kit-stack children shrink below

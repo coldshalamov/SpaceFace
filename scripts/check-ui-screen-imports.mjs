@@ -519,14 +519,12 @@ if (!(gameOverSrc.includes("if (ctx.state) ctx.state.mode = 'menu';")
       },
     },
   });
-  if (!gameOverSrc.includes("['cause', 'Loss cause']")
-    || !gameOverSrc.includes("['lifespan', 'Last flight']")
-    || !gameOverSrc.includes('ctx.telemetry')
+  if (!gameOverSrc.includes('ctx.telemetry')
     || !mainSrc.includes('ctx.telemetry = telemetry')
     || deathCauseLabel({ cause: 'environmental' }) !== 'Environmental hazard'
     || deathSummary.cause !== 'Destroyed by Capital (The Vael)'
     || deathSummary.lifespan !== '2m 5s') {
-    console.log('FAIL gameOverScreen - run summary must show latest death cause and final sortie duration from telemetry');
+    console.log('FAIL gameOverScreen - run summary must name the latest death cause from telemetry');
     fail++;
   } else {
     console.log('ok   gameOverScreen - run summary shows accountable death telemetry');

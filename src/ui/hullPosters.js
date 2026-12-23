@@ -9,7 +9,7 @@
 //   holo: the plan view as instrument light (its own panel detail tinted phosphor, alpha from its
 //         luminance, a crisp outline) for the flight cluster and the radar (ORRERY §5).
 //   jig:  the plan view as a bone line drawing in the plan view's own frame (so its marks land on
-//         it), for the refit jig (tools/art/jig_glyph.py, src/ui/orrery/hullSchematic.js).
+//         it), for the slot jig and death dial (tools/art/jig_glyph.py).
 //   hud:  the same model's visible edges in a compact, nose-left flight schematic.
 // Provenance, framing and the projected hook positions live in
 // assets/ui/renders/hulls/manifest.json. The live WebGL stage draws over the hero render once the

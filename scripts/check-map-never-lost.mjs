@@ -134,7 +134,7 @@ class Root extends El {
     const canvas = mk('canvas', 'canvas');
     canvas.width = 1200; canvas.height = 820;
     mk('.gm-inspector-details', 'div');
-    mk('#gm-navfoot', 'div');
+    mk('.gm-stamp', 'div');
     mk('#gm-set-course-btn', 'button');
     mk('#gm-engage-route-btn', 'button');
     mk('#gm-engage-reason', 'div');
@@ -311,41 +311,29 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
 }
 
 // ---------------------------------------------------------------------------------------------
-// 2. THE FOUR ANSWERS ARE PRESENT AT EVERY SCALE
+// 2. THE MAP SAYS WHERE YOU ARE AT EVERY SCALE
 // ---------------------------------------------------------------------------------------------
 
 {
   const state = makeState({ sectorId: TETHYS, playerPos: { x: TETHYS_ORIGIN.x + 200, z: TETHYS_ORIGIN.z } });
   mountWith(state);
-  // The answers are the foot band (#gm-navfoot), a DOM row of the layout: the plate they used to be
-  // was painted on the canvas under the DOM foot, and the foot's field printed over half of it.
-  const foot = chartScreen._navFootEl;
-  assert.ok(foot, 'the chart must wire the navigation foot band');
   for (const level of ['galaxy', 'system', 'local']) {
-    chartScreen._lastNavFootKey = null;
-    foot.innerHTML = '';
     drawAt(level, state);
-    const html = String(foot.innerHTML || '');
-    for (const label of ['POSITION', 'TRACKING', 'DESTINATION', 'NEXT LEG']) {
-      assert.ok(html.includes(`>${label}<`), `${level}: the foot band must answer ${label}; got ${html.slice(0, 400)}`);
-    }
-    assert.equal((html.match(/class="gm-nav-row"/g) || []).length, 4, `${level}: exactly four answer rows`);
-    ok(`all four navigation answers are on the glass at ${level.toUpperCase()} scale`);
+    const you = chartScreen._youScreen;
+    assert.ok(you && Number.isFinite(you.x) && Number.isFinite(you.y), `${level}: the map must mark the ship`);
+    ok(`the ship is marked on the map at ${level.toUpperCase()} scale`);
   }
 }
 
 {
-  // Deep space is the case the chart used to fail completely: outside every sector disc there was
-  // nothing to say, so it said nothing.
+  // Deep space: outside every sector disc the heading names the two places you are between.
   const mid = { x: TETHYS_ORIGIN.x / 2, z: TETHYS_ORIGIN.z / 2 };
   const state = makeState({ sectorId: HELIOS, playerPos: mid });
-  mountWith(state);
-  drawAt('system', state);
-  // The address rides the POSITION answer in the foot band (DOM), not a canvas plate.
-  const text = String(chartScreen._navFootEl && chartScreen._navFootEl.innerHTML || '');
-  assert.ok(/TRANSIT/.test(text), `deep space must render a transit address; got ${text.slice(0, 400)}`);
-  assert.ok(/%/.test(text), 'the transit readout must carry progress along the chord');
-  ok('deep space renders a transit address with progress, not a blank chart');
+  const { root } = mountWith(state);
+  drawAt('local', state);
+  chartScreen._syncPublicIdentity(state);
+  assert.match(root.querySelector('.gm-stamp').textContent, /^Between Helios Prime and Tethys Junction$/);
+  ok('deep space names the lane instead of claiming a sector');
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -224,16 +224,9 @@ ${M} .sx-mkt-row .sx-mkt-row__tr.is-up { color:var(--dp-phos, #dfeeff) !importan
 ${M} .sx-mkt-row .sx-mkt-row__tr.is-down { color:var(--dp-danger, #ff5038) !important; }
 /* an unmoved price says nothing: the flat 0% keeps its words for readers, off the glass */
 ${M} .sx-mkt-row .sx-mkt-row__tr:is(.is-flat, [aria-label='History unavailable']) { visibility:hidden; }
-${M} .sx-mkt-row .sx-mkt-row__stock { color:rgb(${BONE} / .48) !important; }
 ${M} .sx-mkt-row .sx-mkt-row__held { color:rgb(${BONE} / .7) !important; }
 ${M} .sx-mkt-row :is(.sx-mkt-row__flag, .sx-mkt-row__profit) { color:rgb(248 244 234) !important; background:none !important; border:0 !important; }
 ${M} .sx-mkt-row .sx-mkt-row__profit { ${LABEL} font-size:12px !important; letter-spacing:.14em !important; margin-left:8px; color:rgb(${BONE} / .8) !important; }
-/* unknown stock prints no column of dashes: the column yields */
-${M} .sx-mkt__list.is-stockless .sx-mkt-table thead th:nth-child(4),
-${M} .sx-mkt__list.is-stockless .sx-mkt-row td:nth-child(4) { display:none !important; }
-/* the held column never adds a reading: held cargo already shows as a tag in the stock cell,
-   and otherwise it prints a dash the header (already hidden) cannot explain. It yields always. */
-${M} .sx-mkt-row td:nth-child(5) { display:none !important; }
 
 
 /* ---- the reading: the good's name as a door, its price a thin numeral on the scale's end ------ */
@@ -358,7 +351,6 @@ ${M} .sx-trade__prices { display:grid; grid-template-columns:repeat(2, minmax(0,
 ${MX} .sx-trade__prices .sx-mkt-brief__cell { padding:12px 13px !important; }
 ${MX} .sx-trade__prices .sx-mkt-brief__cell dd { font-size:14px !important; }
 /* the brief keeps two readings: on a wide card they hold a cell's own measure instead of stretching */
-${MX} .sx-mkt-brief__grid { grid-template-columns:repeat(auto-fit, minmax(clamp(calc(25% - 6px), (370px - 100%) * 999, calc(50% - 6px)), 157px)) !important; }
 ${M} .sx-trade > .sx-qty { grid-area:dial; position:relative; display:block !important; width:212px; height:236px; ${PLAIN} padding:0 !important; }
 ${M} .sx-qty .orr-qdial { position:absolute; left:6px; top:0; width:200px; height:200px; overflow:visible; cursor:grab; touch-action:none; }
 ${M} .sx-qty.is-turning .orr-qdial { cursor:grabbing; }

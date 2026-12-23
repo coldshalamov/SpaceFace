@@ -289,15 +289,6 @@ ${C} .gm-ins-plate .gm-ins-kind { white-space:nowrap; }
 html.sf-reduce-motion ${C} .gm-ins-plate__art { transition:none; transform:none; }
 
 /* Pilot Situational Briefing (Overview default tab) */
-${C} .gm-ov-contract { padding:6px 0 4px; margin-top:4px; border-top:1px solid rgb(${BONE} / .16); }
-${C} .gm-ov-contract-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:2px; }
-${C} .gm-ov-contract-tag { ${LABEL} font-size:12px !important; letter-spacing:.12em !important; color:rgb(${BONE} / .72) !important; }
-${C} .gm-ov-contract-prog { font-family:var(--dp-face-num, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace); font-size:12px; font-weight:600; color:var(--dp-phos, #dfeeff); }
-${C} .gm-ov-contract-title { font-size:14px; font-weight:700; color:rgb(252 249 240); line-height:1.25; margin-bottom:4px; }
-${C} .gm-ov-contract-bar { height:3px; background:rgb(${BONE} / .16); margin:4px 0 6px; overflow:hidden; }
-${C} .gm-ov-contract-bar > span { display:block; height:100%; background:linear-gradient(90deg, var(--dp-hand, #f2b950), var(--dp-hand-hot, #ffd98c)); }
-${C} .gm-ov-contract-brief { font-size:12px; color:rgb(${BONE} / .84); line-height:1.35; margin-bottom:3px; }
-${C} .gm-ov-contract-loc { font-size:12px; color:var(--dp-phos, #dfeeff); line-height:1.3; }
 ${C} .gm-ov-mission-switch { margin-top:6px; padding-top:5px; border-top:1px dashed rgb(${BONE} / .14); }
 ${C} .gm-ov-mission-switch-k { ${LABEL} display:block; font-size:12px !important; letter-spacing:.1em !important; color:rgb(${BONE} / .64) !important; margin-bottom:4px; }
 ${C} .gm-ov-mission-pills { display:flex; flex-direction:column; gap:3px; }
@@ -601,7 +592,7 @@ ${F} .gmh-tools { background:${PANEL} !important; border:1px solid ${LINE} !impo
 /* keys and labels read in sentence case, untracked */
 ${F} :is(.gm-title, .gm-stamp, .gm-scale-btn, .gm-hint-btn, .gm-close, .gm-places-btn, .gm-locate-goal, .gm-frame-btn, .gm-ins-kind, .gm-ins-title,
   .gm-ins-target-name, .gm-ov-marker-row, .gm-ov-marker-k, .gm-ov-marker-d, .gm-ribbon-btn, .gm-place-btn,
-  .gm-ov-wp-kind, .gm-ov-contract-tag, .gm-ov-mission-switch-k, .gm-layer-bank-title, .gm-layer-btn, .gmh-wire__text, #gm-set-course-btn, .gm-plot-btn) {
+  .gm-ov-wp-kind, .gm-ov-mission-switch-k, .gm-layer-bank-title, .gm-layer-btn, .gmh-wire__text, #gm-set-course-btn, .gm-plot-btn) {
   text-transform:none !important; letter-spacing:0 !important; }
 ${F} .gm-rail-commodity :is(label, .sf-select__field, .sf-select__opt) { text-transform:none !important; letter-spacing:0 !important; }
 ${F} .gm-title { font-size:clamp(22px, 1.9vw, 28px) !important; line-height:1.1 !important; font-variation-settings:"wdth" 125, "wght" 800 !important; }
@@ -710,11 +701,8 @@ ${F} .gm-ins-target-name { font-weight:700 !important; font-variation-settings:"
 ${F} .gm-ins-target-name .sf-entity-link { text-decoration:none !important; }
 ${F} .gm-ins-target-name .sf-entity-link:is(:hover, :focus-visible) { text-decoration:underline !important; }
 ${F} .gm-ins-row { color:${MUTE} !important; }
-${F} .gm-ins-row-val, ${F} .gm-ov-wp-dist, ${F} .gm-ov-contract-prog, ${F} .gm-ov-contract-loc { color:${INK} !important; }
+${F} .gm-ins-row-val, ${F} .gm-ov-wp-dist { color:${INK} !important; }
 ${F} .gm-ins-section { background-image:linear-gradient(${LINE_SOFT}, ${LINE_SOFT}) !important; background-size:100% 1px !important; }
-${F} .gm-ov-contract, ${F} .gm-ov-mission-switch { border-top:1px solid ${LINE_SOFT} !important; }
-${F} .gm-ov-contract-bar { background:${LINE_SOFT} !important; border-radius:2px !important; }
-${F} .gm-ov-contract-bar > span { background:${GOLD} !important; border-radius:2px !important; }
 ${F} .gm-ov-mission-pill { border-radius:2px !important; color:${INK} !important; }
 ${F} .gm-ov-mission-pill.is-active { background:${GOLD_TINT} !important; border:0 !important; box-shadow:inset 0 0 0 1px ${GOLD} !important; color:${GOLD_TEXT} !important; }
 ${F} .gm-ov-mission-pill:is(:hover, :focus-visible) { background:${KEY_HOT} !important; }

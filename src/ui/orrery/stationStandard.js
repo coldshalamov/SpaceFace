@@ -850,7 +850,7 @@ ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__name { padding-left:10px !important; fon
   white-space:normal !important; overflow:visible !important; text-overflow:clip !important; color:rgb(${BONE}) !important; }
 ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__price { color:#e8f6fb !important; font-weight:600; }
 ${P} .sx-mkt .sx-mkt-row__tr { display:inline-block; margin-left:6px; font-family:${NUM} !important; font-size:12px !important; letter-spacing:0 !important; }
-${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__stock, ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__sell { color:rgb(${BONE} / .82) !important; overflow:visible !important; text-overflow:clip !important; }
+${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__sell { color:rgb(${BONE} / .82) !important; overflow:visible !important; text-overflow:clip !important; }
 ${P} .sx-mkt .sx-mkt-row:hover td { background:rgb(158 220 233 / .08) !important; }
 
 /* the stage: telemetry readouts & order console */
@@ -1869,7 +1869,6 @@ ${PA} .sx-mkt.orr-market :is(.sx-mkt-chart-key, .orr-mkt-subkey, .orr-mkt-spread
 ${PA} .sx-mkt.orr-market .sx-mkt__quote > p.k-empty { display:none !important; }
 ${PA} .sx-mkt.orr-market .so-route-disclosure:has(> .sx-mkt__pulse) { display:none !important; }
 ${PA} .sx-mkt.orr-market .sx-mkt-cause { font-family:${UI} !important; font-size:13px !important; color:rgb(${BONE} / .78) !important; }
-${PA} .sx-mkt.orr-market .sx-mkt-row__stock { white-space:nowrap !important; }
 /* Phone (<=600 wide): one column. The list takes the screen's height with each good on one line
    (name, buy, sell), and the chosen good's price and the trade sit side by side under it. Two
    squeezed columns (204px list, 150px console) wrapped every row onto two lines. */
@@ -1891,7 +1890,6 @@ ${PA} .sx-mkt.orr-market .sx-mkt-row__stock { white-space:nowrap !important; }
   ${PA} .sx-mkt.orr-market .sx-mkt__list .orr-extent--foot { display:none !important; }
 }
 /* No column of zeros: when no row has stock to show, STOCK yields (its cells would all read a dash). */
-${P} .sx-mkt.orr-market .sx-mkt__list.is-stockless .sx-mkt-table :is(th, td):nth-child(4) { display:none !important; }
 /* 601-719 tall desktops (1366x650) set the quantity beside the total, and the stepper's width
    pushed TOTAL COST off the right of the glass. The slim door head leaves the height, so the
    console stacks as it does at 720+: quantity, total, Buy / Sell. */
@@ -2057,7 +2055,6 @@ ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt.is-live { animation:sf-receipt-in 
 @media (max-width:600px) {
   ${PA} .sxb-ops.sxb-ops .sx-receipt.sx-receipt { left:0 !important; right:0 !important; max-width:none !important; bottom:calc(100% + 8px) !important; }
 }
-.sx-mkt__guide { font-size:12px; line-height:1.35; opacity:0.68; padding:2px 0 6px; letter-spacing:0.01em; }
 
 /* ==== FIRST-DOCK SIZES (fh2-look-screens-sizes-station-first-dock) ==========================
    Bench findings at 1920x1080 / 1536x864 / 1280x720 / 844x390(--phone), grouped by root cause:

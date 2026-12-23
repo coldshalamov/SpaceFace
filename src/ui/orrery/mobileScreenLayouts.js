@@ -653,7 +653,7 @@ export const MOBILE_SCREEN_CSS = `
   ${YARD} .sx-sw__stage { order:-2 !important; height:min(312px, 62dvh) !important; min-height:200px !important; }
   ${YARD} .sx-sw__stage::before, ${YARD} .sx-sw__stage::after { content:none !important; }
   ${YARD} .sx-sw__poster { mask-image:none !important; }
-  ${YARD} > .sx-sw__rail { order:-1 !important; }
+  ${YARD} > .sx-sw__side { order:-1 !important; }
   ${W} .orr-sw-node { gap:0 !important; padding:2px 0 3px !important; }
   ${W} .orr-sw-node__name { font-size:12.5px !important; }
   ${W} .orr-sw-node__state { font-size:12px !important; letter-spacing:.1em !important;

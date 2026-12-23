@@ -568,7 +568,6 @@ html.sf-high-contrast { --of-muted: #e0e7db; --of-dim: #d2decd; --of-line: #91a1
 #screens .sx-dossier__terms .k-row { min-height: 42px; font-size: 14px; }
 #screens .sx-dossier__foot { position: sticky; bottom: 0; margin-top: 20px; background: #18241df5; padding-block: 12px; z-index: 1; }
 #screens .sx-dossier__gate { padding: 10px 14px; background: #3a251e; border-left: 2px solid var(--of-danger); font-size: 14px; }
-#screens [data-screen='gameOver'] .sf-go-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 18px; }
 #screens [data-screen='gameOver'] .k-hero { min-width: 0; }
 #screens [data-screen='gameOver'] .k-hero__n { font-size: clamp(26px,3.5vw,54px); overflow-wrap: anywhere; }
 #screens [data-screen='gameOver'] .sf-go-recovery { max-width: 80ch; font-size: 16px; }
@@ -618,7 +617,6 @@ html.sf-high-contrast { --of-muted: #e0e7db; --of-dim: #d2decd; --of-line: #91a1
   #screens #sf-galaxymap .gm-left-rail { max-height: 160px; }
   #screens #sf-galaxymap .gm-right-inspector { max-height: none; }
   #screens #sf-galaxymap .gm-apron { grid-template-columns: 1fr; max-height: none; }
-  #screens [data-screen='gameOver'] .sf-go-grid { grid-template-columns: 1fr; gap: 12px; }
   #screens [data-screen='gameOver'] .k-hero { padding: 15px; }
   #screens #sf-techtree .tt-node-select { width: 100%; max-width: none; margin: 0; }
   #screens #sf-techtree .k-foot { flex-wrap: wrap; }
@@ -631,7 +629,6 @@ html.sf-high-contrast { --of-muted: #e0e7db; --of-dim: #d2decd; --of-line: #91a1
 #screens #sf-techtree .tt-side [data-sel] { min-height: 0; overflow: auto; flex: 1 1 auto; padding-bottom: 15px; }
 #screens #sf-techtree .tt-side [data-actions] { position: static; flex: 0 0 auto; border-top: 1px solid var(--of-line); }
 #screens #sf-techtree .tt-side .k-caps { margin: 12px 0 6px; }
-#screens [data-screen='gameOver'] .sf-go-grid { align-items: stretch; }
 #screens [data-screen='saveLoad'] .k-stage__foot { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 24px; row-gap: 12px; margin-top: 100px; padding: 20px; }
 #screens [data-screen='saveLoad'] .k-stage__foot > .k-hero { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
 #screens [data-screen='saveLoad'] .k-stage__foot > h2 { grid-column: 1; font-size: 38px; }

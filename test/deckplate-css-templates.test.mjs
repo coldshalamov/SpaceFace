@@ -226,7 +226,7 @@ function mountMarket(t) {
   // The mini page has no layout, so the market's rows are given the boxes a desktop window has.
   const boxes = {
     'sx-mkt-browser__rail': [0, 100, 600, 700], 'sx-mkt-row': [0, 200, 600, 230],
-    'sx-mkt-row__stock': [400, 200, 460, 230],
+    'sx-mkt-row__sell': [400, 200, 460, 230],
   };
   const measured = (node) => {
     if (!node || node.measured) return node;
