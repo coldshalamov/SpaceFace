@@ -46,12 +46,17 @@ test('No Settings or Power Rail text says Shove sets off bombs; Shove is an outw
   for (const line of shoves) assert.equal(line, "shove: 'Shove: tap for an outward blast'");
 });
 
-test('Video: Screen Shake is still the one shake control and the screen mounts without a preview', (t) => {
+test('Video: Hero moments is still the one shake control and the screen mounts without a preview', (t) => {
   const { dom, ctx, root } = mount('Video');
   const pane = () => root.querySelector('#sf-settings-pane');
   t.after(() => dom.restore());
   pane().querySelector('[data-sf-row="video-advanced"]').click();
-  assert.ok(rowKeys(pane()).includes('screen-shake'), 'Screen Shake row exists under Advanced video');
+  assert.ok(pane().textContent.includes('Hero moments'), 'the Hero moments mirror shows under Advanced video');
+  assert.ok(pane().textContent.includes('Set in Access'), 'the mirror points at its Access home');
+  settingsScreen._select(ctx, 'Access');
+  assert.ok(rowKeys(pane()).includes('hero-moments'), 'the one editable Hero moments slider lives on Access');
+  assert.ok(pane().querySelector('[data-sf-row="hero-moments"] input'), 'the Access home is a real slider');
+  assert.ok(!rowKeys(pane()).includes('screen-shake'), 'the old Screen Shake row key is gone');
   assert.doesNotThrow(() => settingsScreen._set(ctx, 'video', 'screenShake', 0.5));
 });
 
