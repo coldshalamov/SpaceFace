@@ -2940,6 +2940,7 @@ function currentFlightTable(info, gl) {
 // turns, and a 6 ms clock restarted only by its own yield tripped on roughly
 // every second hop). Restart the caller's clock when the turn really resumes,
 // so its pacing still fires, but only once `sliceMs` of issue work has run.
+// An issue that answers 'wait' has nothing to submit until the driver finishes a link.
 function issueProgramSlices(gl, issue, pace) {
   return new Promise((resolve, reject) => {
     const queue = () => { scheduleDeviceCheck(gl, resume, 0); };
@@ -2947,7 +2948,9 @@ function issueProgramSlices(gl, issue, pace) {
     const step = (turn, resumed = false) => {
       try {
         if (resumed) pace?.restart?.();
-        if (issue(turn)) resolve();
+        const done = issue(turn);
+        if (done === 'wait') scheduleDeviceCheck(gl, resume);
+        else if (done) resolve();
         else if (pace) Promise.resolve(pace()).then(queue).catch(reject);
         else queue();
       } catch (error) { reject(error); }
@@ -2972,6 +2975,14 @@ function applyPreparedFlightProgram(renderer, program, outcome, options, roots) 
       { program: program?.name || program?.cacheKey || null }, options?.timeoutMs ?? 20000);
   }
   return fallBackFromFailedProgram(renderer, program, roots, error);
+}
+
+// Every link in flight takes a processor thread and compiler memory. The whole table at once held every
+// thread for 11 seconds on a cold driver cache, and the title could not show one new picture. The title
+// keeps most threads for itself; a loading cover spends half, so a player who has pressed Play waits less.
+function linksInFlightLimit(render) {
+  const threads = globalThis.navigator?.hardwareConcurrency || 8;
+  return Math.max(2, Math.floor(threads / (getLoadSession(render)?.veil.opaque === true ? 2 : 4)));
 }
 
 export function flightTablePending(renderer) {
@@ -3012,14 +3023,19 @@ export function precompileFlightTable(renderer, render) {
   const table = (async () => {
     const recipes = renderer.spacefaceProgramFactory.declaredPrograms();
     const programs = [];
-    let first = 0;
+    let first = 0, linking = [];
     if (recipes.length) await issueProgramSlices(gl, turn => {
       if (!isActive()) throw new Error('flight program context changed');
-      const end = Math.min(recipes.length, first + deviceBudgetRemaining(turn));
+      linking = linking.filter(program => deviceBudgetSpent(turn) || programCompletion(gl, program, turn) === 'pending');
+      const room = linksInFlightLimit(render) - linking.length;
+      if (room <= 0) return 'wait';
+      const end = Math.min(recipes.length, first + Math.min(room, deviceBudgetRemaining(turn)));
       if (end === first) return false;
       turn.queries += end - first;
       // Absolute indices keep cache keys unique across issue slices.
-      programs.push(...renderer.compileFlightPrograms(recipes.slice(first, end), first));
+      const issued = renderer.compileFlightPrograms(recipes.slice(first, end), first);
+      programs.push(...issued);
+      linking.push(...issued);
       first = end;
       return first === recipes.length;
     }, yieldToBrowser);
