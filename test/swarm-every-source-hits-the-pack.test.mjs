@@ -76,10 +76,10 @@ async function tick(at, row, ...commands) {
   const body = brood.census().body;
   for (let i = 0; i < body.alive.length; i++) {
     if (!body.alive[i]) continue;
-    const mine = i === slot;
-    if (mine && row.loose) continue;
-    body.px[i] = mine ? at.x : seat.x + 4000 + i * 40;
-    body.pz[i] = mine ? at.z : seat.z + 4000;
+    const spot = i === slot ? at : row.line?.get(i);
+    if (spot && row.loose) continue;
+    body.px[i] = spot ? spot.x : seat.x + 4000 + i * 40;
+    body.pz[i] = spot ? spot.z : seat.z + 4000;
     body.vx[i] = body.vz[i] = 0;
   }
   const p = player();
@@ -268,3 +268,47 @@ for (const row of [...guns, ...rest]) {
     if (!row.noHullDamage) assert.ok(hull > 0, 'a ship in its way loses something');
   });
 }
+
+test('a beam cuts a whole line at once, and is the slower gun on one big ship', async () => {
+  const at = { x: player().pos.x + 45, z: player().pos.z };
+  /** Hold fire on one ship for two seconds; what it lost per second. */
+  const onOneShip = async (id) => {
+    fitGun(id);
+    stage('hull', at);
+    target.shield = 0;
+    await h.send(0, cursor(at), mouse('mousedown'));
+    for (let i = 0; i < 120; i++) await tick(at, {}, cursor(target.pos));
+    await h.send(0, mouse('mouseup'));
+    return (5000 - target.hull) / 2;
+  };
+  const starter = await onOneShip('wpn_pulse_laser_s');
+  const beam = await onOneShip('wpn_beam_laser_m');
+  assert.ok(beam > starter * 0.4 && beam < starter * 0.8, `beam ${beam}/s against the starter gun's ${starter}/s`);
+
+  stage('mite', at);
+  const body = brood.census().body;
+  const line = new Map();
+  for (let i = 0; i < body.alive.length && line.size < 4; i++) {
+    if (!body.alive[i] || i === slot) continue;
+    body.hp[i] = MITE_HP; body.shielded[i] = 0; body.affix[i] = 0; body.family[i] = body.family[slot];
+    line.set(i, { x: at.x, z: at.z + 2000 });
+  }
+  assert.ok(line.size >= 3, 'enough of the pack for a line');
+  const far = { x: at.x + 90, z: at.z };
+  fitGun('wpn_beam_laser_m');
+  await h.send(0, cursor(far), mouse('mousedown'));
+  // The gun sits off the ship's centreline, so the line is laid along the ray it really fires.
+  let ray;
+  for (let i = 0; i < 300 && !ray; i++) {
+    await tick({ x: at.x, z: at.z + 2000 }, { line }, cursor(far));
+    ray = state.combat.beams.find((one) => one.ownerId === state.playerId);
+  }
+  assert.ok(ray, 'the beam fires');
+  const { from } = ray;
+  const along = (share) => ({ x: from.x + (far.x - from.x) * share, z: from.z + (far.z - from.z) * share });
+  Object.assign(at, along(0.3));
+  [...line.values()].forEach((spot, n) => Object.assign(spot, along(0.45 + 0.15 * n)));
+  for (let i = 0; i < 30; i++) await tick(at, { line }, cursor(far));
+  await h.send(0, mouse('mouseup'));
+  for (const i of [slot, ...line.keys()]) assert.ok(body.hp[i] < MITE_HP, 'every mite on the line is cut in the same half second');
+});
