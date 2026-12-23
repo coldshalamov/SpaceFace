@@ -148,6 +148,7 @@ const TETHER_CONTROL_TICKS = 90;
 const TETHER_ESCAPE_TICKS = 90;
 const TETHER_ESCAPE_MAX_TICKS = 240;
 const TETHER_REFORM_TICKS = 45;
+const FIELD_ANCHOR_STOPPED_WU_S = 18;
 const FIELD_ANCHOR_HOLD_TICKS = 180;
 const FIELD_ANCHOR_RECOVER_TICKS = 75;
 const FIELD_ANCHOR_RECOVER_MAX_TICKS = 200;
@@ -487,6 +488,7 @@ export function stepCombatDoctrine(record, {
   // disabled-target and pressure-break hatches that aim a point 960 WU away.
   if (doctrineId === CombatDoctrineId.PACK_PURSUIT) {
     updatePackPursuit(record, tick, self, target, distance, perception);
+    if (record.phase === 'press') holdFireOffTheGlass(record, self, target);
     return record;
   }
   // Production supplies this from aiPorts' live combat-runtime query. The contact fallback keeps
@@ -878,7 +880,9 @@ export function updateFieldAnchor(record, tick, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   const swarm = self?.swarmSpecialistKind === 'anchor';
   const tuning = SWARM_SPECIALIST_TUNING.anchor;
-  if (record.phase === 'approach' && distance <= 540) enter(record, 'field_spool', tick, 'field_spool');
+  // Its own way on would carry a Swarm Anchor out of its field: it stops first.
+  const stopped = !record.swarmTellFloor || Math.hypot(self?.vel?.x || 0, self?.vel?.z || 0) <= FIELD_ANCHOR_STOPPED_WU_S;
+  if (record.phase === 'approach' && stopped && runMayStart(record, self, target, distance, 540)) enter(record, 'field_spool', tick, 'field_spool');
   else if (record.phase === 'field_spool' && age >= (swarm ? Math.max(tuning.windupTicks, doctrineTellTicks(record)) : doctrineTellTicks(record))) enter(record, 'anchor_hold', tick, null);
   else if (record.phase === 'anchor_hold' && (age >= (swarm ? tuning.activeTicks : FIELD_ANCHOR_HOLD_TICKS) || (!swarm && distance < 220))) {
     beginEgress(record, 'recover', tick, self, target, 'field_cycle_complete');
@@ -888,6 +892,7 @@ export function updateFieldAnchor(record, tick, self, target, distance) {
   } else if (record.phase === 'reform' && age >= TETHER_REFORM_TICKS) {
     advanceCycle(record, tick, 'approach');
   }
+  if (record.phase === 'anchor_hold') holdFireOffTheGlass(record, self, target);
 }
 
 /**
@@ -963,11 +968,11 @@ export function updateEscort(record, tick, perception, self, target, distance, f
     const inPosition = record.flightPoint
       ? pointWithin(self, record.flightPoint, ESCORT_APPROACH_RANGE_WU)
       : distance <= 420;
-    if (inPosition || age >= ESCORT_APPROACH_TICKS) enter(record, 'screen_deploy', tick, 'engine_flare');
+    if ((inPosition || age >= ESCORT_APPROACH_TICKS) && runMayStart(record, self, target, distance, Infinity)) enter(record, 'screen_deploy', tick, 'engine_flare');
   } else if (record.phase === 'screen_deploy' && age >= (swarm ? Math.max(tuning.windupTicks, doctrineTellTicks(record)) : doctrineTellTicks(record))) {
     enter(record, 'screen_hold', tick, null);
   } else if (record.phase === 'screen_hold') {
-    if (escortBreached(perception, ward)) {
+    if (escortBreached(record, perception, ward)) {
       enter(record, 'shield_dart', tick, null);
       // The lunge closes on the breacher: drop the floating screen point so the planner honors
       // the dart's ORBIT-150 maneuver instead of committing to the spot we already hold.
@@ -981,11 +986,14 @@ export function updateEscort(record, tick, perception, self, target, distance, f
     const leashed = !!(ward && ward.pos && self && self.pos
       && Math.hypot(self.pos.x - ward.pos.x, self.pos.z - ward.pos.z) > ESCORT_DART_LEASH_WU);
     if (leashed || age >= ESCORT_DART_TICKS || runHasPassed(record, self, target, distance)) {
-      enter(record, 'screen_hold', tick, null);
+      // A Swarm guard announces the next volley too, instead of shoving on for as long as it is pressed.
+      if (record.swarmTellFloor) advanceCycle(record, tick, 'screen_approach');
+      else enter(record, 'screen_hold', tick, null);
     }
   } else if (record.phase === 'regroup' && age >= ESCORT_REGROUP_TICKS) {
     advanceCycle(record, tick, 'screen_approach');
   }
+  if (record.phase === 'screen_hold' || record.phase === 'shield_dart') holdFireOffTheGlass(record, self, target);
 }
 
 /**
@@ -994,7 +1002,7 @@ export function updateEscort(record, tick, perception, self, target, distance, f
  * 200wu deserves). The dart still flies at the doctrine target; selection already favors
  * ward-pressers, so target and breacher agree in the common case.
  */
-function escortBreached(perception, ward) {
+function escortBreached(record, perception, ward) {
   if (!ward || !ward.pos || !perception || !Array.isArray(perception.contacts)) return false;
   return perception.contacts.some((contact) => contact
     && contact.kind === ContactKind.SHIP
@@ -1002,7 +1010,9 @@ function escortBreached(perception, ward) {
     && contact.alive === true
     && contact.visible === true
     && contact.pos
-    && Math.hypot(contact.pos.x - ward.pos.x, contact.pos.z - ward.pos.z) <= ESCORT_BREACH_WU);
+    && (record.swarmTellFloor
+      ? pairReach(contact.pos.x - ward.pos.x, contact.pos.z - ward.pos.z, SWARM_FIGHT_PAIRS.wait) <= RIM_PRESSED
+      : Math.hypot(contact.pos.x - ward.pos.x, contact.pos.z - ward.pos.z) <= ESCORT_BREACH_WU));
 }
 
 /** Point on the ward→threat line, ESCORT_APPROACH_RANGE_WU from the ward — the hull the threat must pass. */
@@ -1700,7 +1710,8 @@ function projectOrder(record, target, directive, factionBehavior, self, order) {
     preferredRange = factionBehavior.preferredRange;
   }
   if (record.swarmTellFloor && phase !== 'retreat' && target?.pos && self?.pos
-    && (doctrineId === CombatDoctrineId.RANGED_DISENGAGER || doctrineId === CombatDoctrineId.RANGED_STALKER)) {
+    && (doctrineId === CombatDoctrineId.RANGED_DISENGAGER || doctrineId === CombatDoctrineId.RANGED_STALKER
+      || doctrineId === CombatDoctrineId.FIELD_ANCHOR_CONTROLLER)) {
     const dx = target.pos.x - self.pos.x, dz = target.pos.z - self.pos.z, length = Math.hypot(dx, dz) || 1;
     preferredRange = RIM_POST * pairRadius(dx / length, dz / length, SWARM_FIGHT_PAIRS.fire);
   }

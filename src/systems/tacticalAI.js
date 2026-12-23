@@ -51,7 +51,7 @@ import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 import { indexedShipLikeScan, entityIndexVersion } from '../world/livingWorldViews.js';
 import { createCombatEffects, applySpecialistTools, applyHeldSpecialistVerb } from '../ai/core/effects.js';
 import { BODY_LAUNCH, bodyLaunchStep, bodyLauncherWeaponId,
-  isBodyLauncherEnemy } from '../ai/specialistPlans.js';
+  isBodyLauncherEnemy, specialistPlanForEntity } from '../ai/specialistPlans.js';
 import {
   noteShoveTumble,
   shovePanicBreakActivity,
@@ -508,8 +508,8 @@ export function createTacticalAISystem({
   // One cue ledger and fire gate for pack and squad decisions.
   function publishDoctrine(decision, entity, state, tick, brainOwner) {
     const doctrine = effects.publish(decision, entity, state, tick, brainOwner ?? brain, ctxRef);
-    // Scripted squads carry arbitrary tools. Only the Jackal carries one on a motor row.
-    if (brainOwner || doctrine?.doctrineId === CombatDoctrineId.MINE_LAYER_WAKE) {
+    // Scripted squads carry arbitrary tools. On a motor row the Jackal, Ghost, Anchor and Warden carry one each.
+    if (brainOwner || doctrine?.doctrineId === CombatDoctrineId.MINE_LAYER_WAKE || specialistPlanForEntity(entity)) {
       applySpecialistTools(entity, state, doctrine, tick, ctxRef);
     }
   }

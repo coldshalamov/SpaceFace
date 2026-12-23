@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { AICoreBrain, PACK_PHASE } from '../src/ai/core/brain.js';
+import { pdGlassPosition } from '../src/ai/pdScreen.js';
 import { captureFighterRows, resumeFighter } from '../src/ai/core/save.js';
 import { PACK_ARCHETYPES, SWARM_FIGHT_PAIRS, SWARM_PACK_ARCHETYPES, packArchetypeFor, pairRadius, pairReach, waitPairFor } from '../src/data/aiBehaviours.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -120,24 +121,56 @@ test('only a Swarm fighter gets the glass rows, and rounds one and two wait insi
 });
 
 // Round seven also flies the harmless Gold Wasp through the room: the Lancers' business is with the pilot.
-for (const [round, kind, runs, shotsAtLeast] of [[6, 'bruiser_brawler', 4, 6], [7, 'lancer_sniper', 8, 8], [8, 'mine_layer_jackal', 4, 8], [13, 'quiet_ghost', 6, 6]]) {
+for (const [round, kind, runs, shotsAtLeast] of [[6, 'bruiser_brawler', 4, 6], [7, 'lancer_sniper', 8, 8], [8, 'mine_layer_jackal', 4, 8], [13, 'quiet_ghost', 6, 6],
+  [11, 'warden_escort', 3, 20], [14, 'field_anchor_controller', 3, 1], [17, 'pd_screen_escort', 8, 60]]) {
   test(`round ${round}, a pilot who sits still: every ${kind} winds up and fires from inside the picture`, { timeout: 300_000 }, async (t) => {
     const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave: round });
     t.after(() => runtime.dispose());
     const reach = (at, pair) => pairReach(at.x - player.pos.x, at.z - player.pos.z, pair);
-    const lit = [], shots = [];
+    const lit = [], shots = [], strangers = [];
     const one = (id) => { const e = state.entities.get(id); return e?.data?.runCohort === 'survival' && kindOf(e) === kind ? e : null; };
-    bus.on('ai:telegraph', (p) => { const e = one(p.entityId); if (e && p.phase !== 'incoming_mass') { lit.push(reach(e.pos, dive)); assert.equal(p.targetId, player.id); } });
+    bus.on('ai:telegraph', (p) => { const e = one(p.entityId); if (e && p.phase !== 'incoming_mass') { lit.push(reach(e.pos, dive)); if (p.targetId != null && p.targetId !== player.id) strangers.push(p.targetId); } });
     bus.on('combat:fire', (p) => { const e = one(p.ownerId); if (e) shots.push(reach(p.origin || p.pos || e.pos, fire)); });
     noteSwarmPilotAction(state);
-    for (let i = 0; i < 40 * 60; i++) { player.hull = player.hullMax; runtime.step(DT); }
+    let linked = false;
+    for (let i = 0; i < 40 * 60; i++) {
+      player.hull = player.hullMax; runtime.step(DT);
+      if (kind === 'warden_escort' && i % 30 === 0) linked ||= state.entityList.some((e) => kindOf(e) === kind && e.data.swarmSpecialist?.linkEnergy > 0);
+    }
+    assert.equal(linked, kind === 'warden_escort', 'a Warden on the pack brain still throws its guard link over a packmate');
     assert.ok(lit.length >= runs && shots.length >= shotsAtLeast, `they wind up and fire (${lit.length} runs, ${shots.length} shots)`);
+    assert.deepEqual(strangers, [], 'every attack is aimed at the pilot');
     assert.ok(Math.max(...lit) <= 1.1, `lit at ${Math.max(...lit).toFixed(2)}`);
     // A Jackal lays its line across the picture and may drop the last mine on the way out.
     const off = shots.filter((r) => r > 1.05).length;
     assert.ok(off <= (kind === 'mine_layer_jackal' ? shots.length * 0.15 : 0), `${off} of ${shots.length} from outside`);
   });
 }
+
+test('an Anchor holds still while it spools, so only a shove breaks its field', { timeout: 300_000 }, async (t) => {
+  const { runtime, state, player } = await bootFoundrySwarm({ startWave: 14 });
+  t.after(() => runtime.dispose());
+  noteSwarmPilotAction(state);
+  const held = new Set(), broken = new Set();
+  for (let i = 0; i < 40 * 60; i++) {
+    player.hull = player.hullMax; runtime.step(DT);
+    for (const e of state.entityList) {
+      const view = kindOf(e) === 'field_anchor_controller' ? e.data.swarmSpecialist : null;
+      if (view?.anchorActive) held.add(`${e.id}:${view.phaseStartedAt}`);
+      if (view?.interrupted) broken.add(`${e.id}:${view.interruptedAt}`);
+    }
+  }
+  assert.ok(held.size >= 3, `the field comes up again and again (${held.size})`);
+  assert.ok(broken.size <= held.size * 0.25, `${broken.size} broke with nobody shoving, ${held.size} held`);
+});
+
+test('a guard stands on the pilot\'s side of its ward and swings round him, never through him', () => {
+  const pair = SWARM_FIGHT_PAIRS.wait, out = {};
+  pdGlassPosition({ pos: { x: 300, z: 0 } }, { pos: { x: 120, z: 0 } }, 0, 0, pair, 0.85, out);
+  assert.ok(out.x > 0 && out.x < 120 && Math.abs(out.z) < 1e-6, 'in front of the ward');
+  pdGlassPosition({ pos: { x: 100, z: 1 } }, { pos: { x: -120, z: 0 } }, 0, 0, pair, 0.85, out);
+  assert.ok(out.x > 0 && out.z > 20, 'the ward crossed over: the guard goes round');
+});
 
 test('the first three Wasps go down and the next seven are diving within six seconds', { timeout: 300_000 }, async (t) => {
   const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave: 1 });

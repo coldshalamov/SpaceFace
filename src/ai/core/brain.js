@@ -45,7 +45,7 @@ import {
 } from './steer.js';
 import { announcePackWindup, announcePackPhase, announceSearch, announceWoundedFallback, packTellTicks } from './effects.js';
 import { capitalBossOrder } from '../capitalBossOrders.js';
-import { pdScreenPosition, resolvePdCharge } from '../pdScreen.js';
+import { pdGlassPosition, pdScreenPosition, resolvePdCharge } from '../pdScreen.js';
 import { corsairWingPass } from '../corsairWing.js';
 import { packArchetypeFor, pairRadius, pairReach, swarmCommandRole, waitPairFor, PACK_FIRE_PHASE_BY_DOCTRINE } from '../../data/aiBehaviours.js';
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
@@ -143,6 +143,7 @@ const SHOT_SPEED_REF = 620;
 const DODGE_WINDUP_TICKS = { light: 6, medium: 18 };
 const DODGE_COOLDOWN_TICKS = { light: 240, medium: 120 };
 
+const PLANT_BRAKE = 3;
 const EMPTY = Object.freeze([]);
 
 function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
@@ -1900,7 +1901,9 @@ export class AICoreBrain {
       if (decide || !rec.ward?.alive || state.entities.get(rec.ward.id) !== rec.ward) {
         rec.ward = resolvePdCharge(e, state, rec.frame);
       }
-      if (rec.ward !== e) screen = pdScreenPosition(rec.ward, player, arch.ringWU, this.screenPoint);
+      if (rec.ward !== e) screen = pairs
+        ? pdGlassPosition(e, rec.ward, px, pz, stand, doctrine?.phase === 'shield_dart' ? 0.45 : 0.85, this.screenPoint)
+        : pdScreenPosition(rec.ward, player, arch.ringWU, this.screenPoint);
     }
     if (screen) {
       const gx = screen.x - ex, gz = screen.z - ez;
@@ -1988,7 +1991,7 @@ export class AICoreBrain {
       goalX = gx / length; goalZ = gz / length;
       writeInterest(interest, goalX, goalZ, w.goal, w.side);
       aim = order.faceTarget;
-    } else if ((holdsPost || arch.attack === 'wake_pass') && !panicked && !fleeing) {
+    } else if ((holdsPost || arch.attack === 'wake_pass' || arch.attack === 'screen') && !panicked && !fleeing) {
       // Slide across the firing band. Closing or opening the range takes priority over
       // the sideways sweep, so a gunner can't park just outside the map.
       const post = (holdsPost && doctrine?.preferredRange)
@@ -1999,7 +2002,9 @@ export class AICoreBrain {
       goalX = (toPx * radial - toPz * tangent) / length;
       goalZ = (toPz * radial + toPx * tangent) / length;
       writeInterest(interest, goalX, goalZ, w.goal, w.side);
-      aim = holdsPost;
+      aim = arch.attack !== 'wake_pass';
+      // A hull that must plant (the Anchor) eases onto its post.
+      if (holdsPost && !arch.strikeSpeedMult) speed *= clamp(Math.abs(dist - post) / 60, 0.15, 1);
     } else if (rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'gun_hold') {
       goalX = rec.strikeX; goalZ = rec.strikeZ;
       writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
@@ -2167,8 +2172,12 @@ export class AICoreBrain {
     // Feed the player's drift into the slot chase so a held ring holds while the player moves.
     let vdx = dx * speed; let vdz = dz * speed;
     if (screen && !routed) {
-      vdx += rec.ward?.vel?.x || 0;
-      vdz += rec.ward?.vel?.z || 0;
+      const glass = pairs && arch.attack === 'screen';
+      vdx += glass ? pvx : rec.ward?.vel?.x || 0;
+      vdz += glass ? pvz : rec.ward?.vel?.z || 0;
+    } else if (holdsPost && !arch.strikeSpeedMult && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
+      // Planted: a heavy hull fires its brakes, it does not coast to a stop.
+      vdx = -PLANT_BRAKE * evx; vdz = -PLANT_BRAKE * evz;
     } else if (holdsPost && doctrine?.aimCommit && !routed && tick >= rec.dodgeUntil) {
       // The muzzle settles on its announced line. A thrown body can still force a dodge.
       vdx = 0; vdz = 0;

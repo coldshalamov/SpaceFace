@@ -10,6 +10,7 @@
 // contacts, when present in the sensor frame, score highest inside the screen.
 
 import { ContactKind, distance2, finite, stableId } from './contracts.js';
+import { pairRadius } from '../data/aiBehaviours.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { isHostileForAI } from './engagementAuthority.js';
 
@@ -49,7 +50,9 @@ export function resolvePdCharge(self, state, perception = null) {
     && !isHostileForAI(state, self, entity);
   const data = (self && self.data) || {};
   const ai = data.ai || {};
-  const explicit = ai.escortTargetId != null ? ai.escortTargetId
+  const guard = data.swarmSpecialist?.kind === 'warden' ? data.swarmSpecialist : null;
+  const linked = guard ? guard.targetId ?? guard.wardCandidateId : null;
+  const explicit = linked != null ? linked : ai.escortTargetId != null ? ai.escortTargetId
     : (ai.activity && ai.activity.targetId != null ? ai.activity.targetId : null);
   if (explicit != null && state && state.entities && state.entities.get) {
     const ent = state.entities.get(explicit);
@@ -115,6 +118,21 @@ export function pdScreenPosition(charge, threat, screenDistance = 240, out = {})
       out.z += (dz / len) * screenDistance;
     }
   }
+  return out;
+}
+
+// A guard swings round the pilot to its ward's side; it never cuts straight through him.
+const GLASS_SWING_RAD = 0.6;
+
+/** In a Swarm the guard stands on the pilot's side of its ward, `share` of the way out to the pair's line. */
+export function pdGlassPosition(self, charge, tx, tz, pair, share, out = {}) {
+  const from = Math.atan2(self.pos.z - tz, self.pos.x - tx);
+  let turn = Math.atan2(charge.pos.z - tz, charge.pos.x - tx) - from;
+  if (turn > Math.PI) turn -= 2 * Math.PI; else if (turn < -Math.PI) turn += 2 * Math.PI;
+  const at = from + Math.max(-GLASS_SWING_RAD, Math.min(GLASS_SWING_RAD, turn));
+  const ux = Math.cos(at), uz = Math.sin(at), stand = share * pairRadius(ux, uz, pair);
+  out.x = tx + ux * stand;
+  out.z = tz + uz * stand;
   return out;
 }
 
