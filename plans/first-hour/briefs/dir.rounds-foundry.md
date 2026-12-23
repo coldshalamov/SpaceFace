@@ -171,7 +171,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 ### 2 · Second Helpings
 - **Cast (16):** Wasp 15 in packs of five, Corsair 1 (last, with ten left). Built.
 - **Idea:** one dead Wasp catches the next.
-- **First two seconds:** five Wasps spill from the front door, five more from behind.
+- **First two seconds:** by the start court, five Wasps pour out of the gatehouse and five more follow a second later.
 - **Law:** shots stop on what you are swinging.
 - **Flourish:** `f => f.gunKills === 0` · "Never fired a shot."
 - **Kiln:** Open "Go back for more. A Corsair is coming." · Turn (`half`) "Bigger. It should be bigger." · Clear "Second helping. Still hungry?"
