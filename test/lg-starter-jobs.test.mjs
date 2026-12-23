@@ -139,6 +139,23 @@ function finish(h, mission) {
     h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
     return;
   }
+  if (mission.type === 'escort') {
+    const hauler = h.state.entities.get(mission._escorteeId);
+    assert.ok(hauler, 'the hauler is out there');
+    h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
+    assert.equal(stillActive(h, mission), true, 'docking ahead of the hauler does not pay');
+    const station = homeStation(h, mission);
+    // Meet it, then let it reach the berth: the escort code itself marks the arrival.
+    h.player.pos.x = hauler.pos.x;
+    h.player.pos.z = hauler.pos.z;
+    h.missionsSys._steerEscortee(mission, h.state, 1 / 60);
+    assert.equal(mission.params.glassUnderway, true, 'the hauler leaves once you join it');
+    hauler.pos.x = station.pos.x;
+    hauler.pos.z = station.pos.z;
+    h.missionsSys._steerEscortee(mission, h.state, 1 / 60);
+    h.sim.bus.emit('dock:docked', { stationId: mission.destStationId });
+    return;
+  }
   const targetId = mission.targetEntityIds && mission.targetEntityIds[0];
   assert.ok(targetId, 'the mark spawned');
   if (mission.type === 'demolition') {
@@ -147,6 +164,7 @@ function finish(h, mission) {
     return;
   }
   h.sim.bus.emit('entity:killed', { id: targetId, killerId: h.state.playerId });
+  if (mission.params.starterEncounter === 'blind_pass') return; // Joss pays for guns or the bow
   assert.equal(stillActive(h, mission), true, 'a gun kill does not pay the ram job');
   for (const id of [...mission.targetEntityIds]) {
     h.sim.bus.emit('entity:killed', { id, killerId: h.state.playerId, weaponId: 'mod_ram_plate' });
@@ -172,7 +190,7 @@ test('seed 4242 each starter flies its chain to payout and the other fits are re
       assert.equal(h.missionsSys.acceptMission(offer.id), true, `${starter.id} accepts step ${step.step}`);
       const mission = h.state.missions.active.find((row) => row.params && row.params.starterStep === step.step);
       assert.ok(mission, 'the step is active');
-      if (starter.id === 'starter_wasp') assertWaspWrit(h, mission, step);
+      if (starter.id === 'starter_wasp' && !step.encounter) assertWaspWrit(h, mission, step);
       finish(h, mission);
       assert.equal(h.state.missions.active.some((row) => row.id === mission.id), false, `${starter.id} step ${step.step} settled`);
       paid += step.rewardCr;
