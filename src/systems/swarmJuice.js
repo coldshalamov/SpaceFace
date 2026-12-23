@@ -9,7 +9,7 @@
 //
 // Kill presentation is shared by both flight routes. The round, boss and callouts are Swarm's.
 //   swarm:killPopup    { pos, word, cause, ball, friendlyFire, score, credits, wave, atS } — ball is haulKillTag
-//   swarm:word         { pos, word, mult, kind, count, deed, ball, atS } — one multi, hero or machine per
+//   swarm:word         { pos, word, kind, count, deed, ball, atS } — one multi, hero or machine per
 //                      impact tick; deed is the hero beat's cause, so a first's stamp can stand in for it
 //   swarm:announce     { kind, text, count } — PAID THEM BACK, KILL AT LOW HULL, the chain star, OVERDRIVE, BOSS DOWN
 //   swarm:roundSlam    { wave, boss, newcomer } — "ROUND N" with the boss card + debut card
@@ -47,7 +47,6 @@ import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { entityIndexFresh } from '../core/entityQuery.js';
 import { styleCauseFromKill } from './survivalStyle.js';
-import { SWARM_ROOM_KILL_PAY, swarmKillClass } from './survivalRewards.js';
 import { capitalBossMeterFraction, capitalBossRecordFor } from './capitalBossRecord.js';
 import { STRUCTURAL_FX_CUE_KIND } from '../presentation/cueArbitration.js';
 import { WAVE_CLEARED_SEAM } from './survivalRun.js';
@@ -365,8 +364,7 @@ export const swarmJuice = {
         atS: contact + IMPACT_CHAIN.scorePopS,
       };
       this._emit('swarm:killPopup', popup);
-      this._noteImpactKill(payload, popup, now, contact, swarmKillClass(payload, victim, st) === 'room'
-        ? SWARM_ROOM_KILL_PAY : null);
+      this._noteImpactKill(payload, popup, now, contact);
       this._onPlayerKill(victim);
     } else if (friendlyFire) {
       // Crossfire remains an arena report and earns no score popup.
@@ -415,11 +413,11 @@ export const swarmJuice = {
     if (payload.type === 'ship') this._noteImpactKill(payload, popup, now, contact);
   },
 
-  _noteImpactKill(payload, popup, now, contact, mult = null) {
+  _noteImpactKill(payload, popup, now, contact) {
     const tick = this.state.tick;
     const pos = payload.presentation?.position || popup.pos;
-    this._lastImpactKill = { tick, pos, word: popup.word, cause: popup.cause, ball: popup.ball, mult, contact };
-    this._recordKillWindow(popup, now, 1, mult, payload.id, contact);
+    this._lastImpactKill = { tick, pos, word: popup.word, cause: popup.cause, ball: popup.ball, contact };
+    this._recordKillWindow(popup, now, 1, payload.id, contact);
     const crush = this._crushPending.get(payload.id);
     // A held bite qualifies only when this kill is the machine's own (combat stamps
     // cause 'crusher' on a crusher_jaws lethal): a gun finisher on the next tick
@@ -440,7 +438,7 @@ export const swarmJuice = {
       && kill.pos?.x === beat.pos?.x && kill.pos?.z === beat.pos?.z;
     this._queueKillWord({
       pos: beat.pos, word: match ? kill.word : HERO_WORDS[beat.cause],
-      mult: match ? kill.mult : null, cause: match ? kill.cause : beat.cause, kind: 'hero', deed: beat.cause,
+      cause: match ? kill.cause : beat.cause, kind: 'hero', deed: beat.cause,
       ...(match && kill.ball ? { ball: kill.ball } : null),
     }, match ? kill.contact : simTimeOf(this.state));
   },
@@ -478,7 +476,7 @@ export const swarmJuice = {
     const kill = this._lastImpactKill?.tick === this.state.tick ? this._lastImpactKill : null;
     const deed = HERO_BEAT_CAUSES.RAZOR_RELEASE;
     this._queueKillWord({
-      pos: { x, z }, word: 'THROW LANDED', mult: null, cause: kill?.cause ?? deed, kind: 'hero', deed,
+      pos: { x, z }, word: 'THROW LANDED', cause: kill?.cause ?? deed, kind: 'hero', deed,
       ...(kill?.ball ? { ball: kill.ball } : null),
     }, now);
   },
@@ -510,7 +508,7 @@ export const swarmJuice = {
     const pending = this._pendingWord;
     if (!word || pending?.entityId !== entityId || pending.tick !== this.state.tick
       || pending.payload.kind !== 'multi') return false;
-    Object.assign(pending.payload, { word, cause: 'machine', machineId, mult: SWARM_ROOM_KILL_PAY });
+    Object.assign(pending.payload, { word, cause: 'machine', machineId });
     return true;
   },
 
@@ -520,7 +518,7 @@ export const swarmJuice = {
     const word = swarmMachineKillWord({ machineId, cause });
     if (!word) return false;
     this._queueKillWord({
-      pos, word, cause: 'machine', machineId, mult: SWARM_ROOM_KILL_PAY, kind: 'multi',
+      pos, word, cause: 'machine', machineId, kind: 'multi',
     }, contact, entityId);
     return true;
   },
@@ -544,7 +542,7 @@ export const swarmJuice = {
     };
   },
 
-  _recordKillWindow(popup, now, count, mult = null, entityId = null, contact = now) {
+  _recordKillWindow(popup, now, count, entityId = null, contact = now) {
     const { cause, pos, ball } = popup;
     for (let i = 0; i < count; i++) this._recent.push({ t: now, cause });
     while (this._recent.length && now - this._recent[0].t > SWARM_MULTI_WINDOW_S + 1e-9) this._recent.shift();
@@ -553,7 +551,7 @@ export const swarmJuice = {
     const word = swarmPileUp(this._recent.map((k) => k.cause))
       ? `Pile-up ${kills}` : swarmMultiKillWord(kills);
     this._queueKillWord({
-      pos, word, cause, mult, kind: 'multi', count: kills, ...(ball ? { ball } : null),
+      pos, word, cause, kind: 'multi', count: kills, ...(ball ? { ball } : null),
     }, contact, entityId);
   },
 

@@ -80,7 +80,7 @@ function enterSurge(state, ram) {
   noteSwarmPilotAction(state);
 }
 
-test('a clean first press kill reads PRESSED x2.5 on the body, no multi needed', (t) => {
+test('a clean first press kill reads PRESSED on the body, no multi needed', (t) => {
   const { state, pilot, room, ram, words, cleanup } = boot();
   t.after(cleanup);
   pilot.pos = { ...ram.anvil };
@@ -94,13 +94,13 @@ test('a clean first press kill reads PRESSED x2.5 on the body, no multi needed',
   state.tick += 1;
   state.simTime += DT;
   swarmJuice.update(DT, state);
-  assert.deepEqual(words.map((w) => [w.word, w.kind, w.mult, w.machineId, w.cause]),
-    [['PRESSED', 'multi', 2.5, 'foundry_start_press_ram', 'machine']]);
+  assert.deepEqual(words.map((w) => [w.word, w.kind, w.machineId, w.cause]),
+    [['PRESSED', 'multi', 'foundry_start_press_ram', 'machine']]);
   assert.equal(words[0].pos.x, ram.anvil.x);
   assert.equal(words[0].pos.z, ram.anvil.z);
   swarmJuiceHud._paintImpactPopups(words[0].atS, false);
   assert.deepEqual(swarmJuiceHud._popups.filter((r) => r.kind !== 'score').map((r) => r.node.textContent),
-    ['PRESSED x2.5']);
+    ['PRESSED']);
 });
 
 test('a heavy hull bitten on one tick and shot dead the next keeps its gun word, not PRESSED', (t) => {

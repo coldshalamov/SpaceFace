@@ -591,7 +591,6 @@ export const swarmJuiceHud = {
       if (this._clean?.wave === this._clear.wave) {
         this._clear.rows = [{ label: this._clean.causePhrase, value: '+' + this._clean.credits + ' Scrap' }];
         this._clear.kiln = null;
-        this._clear.lastOne = false;
         this._clean = null;
       }
       if (this._clear.shownAt == null) this._clear.shownAt = simNow;
@@ -603,7 +602,7 @@ export const swarmJuiceHud = {
         setHidden(dom.tally, true);
       } else {
         setHidden(dom.tally, false);
-        this._text(dom.tallyTitle, `Round ${this._clear.wave} clear${this._clear.lastOne ? ' · LAST ONE' : ''}`);
+        this._text(dom.tallyTitle, `Round ${this._clear.wave} clear`);
         this._clear.rows.forEach((row, i) => {
           const node = dom.tallyRows[i];
           if (!node) return;
@@ -962,9 +961,9 @@ export const swarmJuiceHud = {
       this._lastKillCause = { cause: p.ball ?? p.cause, atS };
     }
     if (!Number.isFinite(p?.atS) || !Number.isFinite(p.pos?.x) || !Number.isFinite(p.pos?.z)) return;
-    let text = kind === 'score' ? swarmPopupText({ score: p.score, credits: p.wave == null ? p.credits : 0 }) : p.word;
+    // The multiplier a word earned flashes beside Scrap, where it is paid.
+    const text = kind === 'score' ? swarmPopupText({ score: p.score, credits: p.wave == null ? p.credits : 0 }) : p.word;
     if (!text) return;
-    if (kind !== 'score' && Number.isFinite(p.mult) && p.mult > 0) text += ` x${Math.round(p.mult * 10) / 10}`;
     this._impactPending.push({ atS: p.atS, pos: p.pos, text, kind, cause: p.cause || '', count: p.count, deed: p.deed });
   },
 
@@ -1121,8 +1120,6 @@ export const swarmJuiceHud = {
     this._clear = {
       wave: p.wave || 0,
       rows: p.tally,
-      // The final kill's LAST ONE rides this tally line (one stencil), never a second call.
-      lastOne: p.lastOne === true,
       at: now,
       shownAt: null,
       // SWARM-FIRST-RUN-1 — the host claps the round from under the tally. PLANT-REWARDS-1:
@@ -1560,13 +1557,6 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
   57% { transform:scale(.95) rotate(0deg); animation-timing-function:ease-out; }
   79% { transform:scale(1.02); animation-timing-function:ease-in-out; }
   to { transform:scale(1); }
-}
-.sf-sj__shatter { animation:sf-sj-drop 420ms linear both; }
-@keyframes sf-sj-drop {
-  from { transform:translateY(0) rotate(0deg); animation-timing-function:cubic-bezier(.55,0,1,.45); }
-  70% { transform:translateY(24px) rotate(3deg); opacity:1; }
-  99.9% { opacity:1; }
-  to { opacity:0; transform:translateY(34px) rotate(4deg); }
 }
 :is(.sf-sj__slam,.sf-sj__card,.sf-sj__bossdown)[data-tear="1"] {
   animation:sf-sj-tear 110ms cubic-bezier(.55,0,1,.45) both; pointer-events:none;

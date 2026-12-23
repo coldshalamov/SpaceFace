@@ -962,7 +962,6 @@ function cancelPauseSettle() {
   stopMechanical(els?.title);
   stopMechanical(els?.stage);
 }
-let sessionNoteSavedUntil = 0;
 
 export const pauseScreen = {
   id: 'pause',
@@ -1102,10 +1101,7 @@ export const pauseScreen = {
     if (!inRun && this._rescue) mk('Rescue tools', () => { nav(ctx, 'popScreen'); ctx.registry?.get('ui')?.physicalJobsPrompt?.mercy(); }, { icon: 'utility' });
     if (!inRun && this._court) mk('Wreck Court notebook', () => { nav(ctx, 'popScreen'); ctx.registry?.get('ui')?.physicalJobsPrompt?.court(); }, { icon: 'utility' });
     if (labOpen && !inRun) mk('Sandbox', () => nav(ctx, 'pushScreen', 'sandbox'), { icon: 'utility' });
-    // Main Menu discards the current session entirely — confirm with the live run context first.
-    this._retireAtMount = inRun;
-    page = 'home';
-    mk(sessionNoteSavedUntil > Date.now() ? 'Saved.' : 'Save session note', async () => {
+    mk('Save session note', async () => {
       ctx.bus.emit('game:sessionNoteSaved', { source: 'pause' });
       const telemetry = typeof window !== 'undefined' ? window.__SF_TELEMETRY__ : null;
       const sessions = telemetry && typeof telemetry.getAllSessions === 'function' ? telemetry.getAllSessions() : [];
@@ -1137,10 +1133,11 @@ export const pauseScreen = {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      sessionNoteSavedUntil = Date.now() + 2000;
-      this.mount(pauseRootEl, ctx);
-      setTimeout(() => { if (pauseRootEl.isConnected) this.mount(pauseRootEl, ctx); }, 2100);
+      ctx.bus.emit('ui:toast', { text: 'Session note saved.', kind: 'info' });
     }, { icon: 'ledger' });
+    // Main Menu discards the current session entirely — confirm with the live run context first.
+    this._retireAtMount = inRun;
+    page = 'home';
     this._resumeRoundAtMount = pauseResumeRound(ctx.state);
     if (inRun) brief.appendChild(el('p', 'dp-copy sf-muted', saveLine(ctx.state, this._resumeRoundAtMount)));
     if (this._resumeRoundAtMount != null) {

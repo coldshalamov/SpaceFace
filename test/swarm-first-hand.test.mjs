@@ -161,6 +161,7 @@ test('the hand opens over the clear and round two resumes as soon as the owner a
       child.parentNode = null;
     };
     element.removeEventListener = () => {};
+    element.remove = () => element.parentNode?.removeChild(element);
     return element;
   };
   doc.body = doc.createElement('body');
@@ -186,7 +187,7 @@ test('the hand opens over the clear and round two resumes as soon as the owner a
   manager.register(pilotCardsScreen);
   juiceHud.update(DT, state);
   const { tally, tallyTitle, tallyKiln } = juiceHud._dom;
-  assert.equal(tallyTitle.textContent, 'Round 1 clear · LAST ONE');
+  assert.equal(tallyTitle.textContent, 'Round 1 clear');
   assert.equal(tallyKiln.root.hidden, true, 'the stencil lands first');
   tick(40);
   juiceHud.update(DT, state);

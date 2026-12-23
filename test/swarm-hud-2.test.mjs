@@ -353,7 +353,7 @@ test('Item 3: a round-clear summary owns the beat; the level stays in its corner
     present(state);
     const d = route.swarmRunHud.dom;
 
-    bus.emit('swarm:roundClear', { wave: 6, tally: [{ label: 'Room kills', value: '40' }] });
+    bus.emit('swarm:roundClear', { wave: 6, tally: [{ label: 'Kills', value: '40' }] });
     swarmJuiceHud.update(DT, state);
     present(state);
     assert.equal(swarmChainBridge.clearActive, true, 'the summary holds the sub-lane');

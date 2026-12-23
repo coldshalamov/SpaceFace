@@ -6,7 +6,7 @@
 //   stunt:styleBanked                          — a settled chain ({ points, multiplier, reason })
 //   stunt:bridge                               — a Close Shave / loaded constraint that bought time
 // Nothing on screen read them in flight. This module is the Crucible-only presentation layer:
-// a short column of named callouts ("RAZOR BOLAS · COLLATERAL ×3", "+460 BANKED · ×2.00") over a
+// a short column of named callouts ("BOLAS · COLLATERAL ×3", "+460 BANKED · ×2.00") over a
 // compact chain readout (the open line's named acts, the raw points, the chain-window scale with
 // its bridge notches, and the banked total).
 //

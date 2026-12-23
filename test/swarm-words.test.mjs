@@ -15,7 +15,6 @@ import { HERO_BEAT_CAUSES, HERO_BEAT_EVENT } from '../src/systems/heroBeat.js';
 import { WAVE_CLEARED_SEAM } from '../src/systems/survivalRun.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
-import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
 
 const DT = 1 / 60;
 let victimN = 0;
@@ -169,7 +168,7 @@ test('the first razor release that lands is struck as its stamp, however late th
   }
 });
 
-test('the final kill rides the clear tally as LAST ONE, with no second announcer stencil', () => {
+test('the final kill is on the clear receipt, with no announcer stencil', () => {
   const h = boot();
   try {
     h.bus.emit('run:waveStarted', { wave: 3 });
@@ -178,14 +177,9 @@ test('the final kill rides the clear tally as LAST ONE, with no second announcer
     h.bus.emit(WAVE_CLEARED_SEAM, { wave: 3 });
     const clear = named(h, 'swarm:roundClear');
     assert.equal(clear.length, 1);
-    assert.equal(clear[0].payload.lastOne, true, 'the final-kill cue is carried into the tally');
+    assert.equal(clear[0].payload.lastOne, true, 'the slow beat and the sound duck read it');
     assert.equal(named(h, 'swarm:announce').filter((e) => e.payload.kind === 'lastone').length, 0,
       'no separate LAST ONE stencil competing with the tally');
-    const hud = Object.create(swarmJuiceHud);
-    hud.state = { simTime: h.state.simTime, run: { arenaId: h.state.run.arenaId } };
-    hud._dom = null;
-    hud._onClear(clear[0].payload);
-    assert.equal(hud._clear.lastOne, true, 'the HUD tally model carries LAST ONE into its line');
   } finally {
     swarmJuice.destroy();
   }

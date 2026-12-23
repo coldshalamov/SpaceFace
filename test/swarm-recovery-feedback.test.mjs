@@ -35,18 +35,18 @@ test('a recovery is seen on the ship and its bar: no word crosses the fight', t 
 test('cryo weather cues speak their short names on cryo drift only', t => {
   const h = boot(t, { arenaId: 'cryo_drift' });
   h.bus.emit('swarm:cryoWeather', { cue: 'moved', role: 'coolant', wave: 11 });
-  assert.equal(h.calls.at(-1).text, 'COLD FRONT');
+  assert.equal(h.calls.at(-1).text, 'COLD TANK LOOSE');
   assert.equal(h.calls.at(-1).kind, 'cryo');
   h.bus.emit('swarm:cryoWeather', { cue: 'moved', role: 'heat', wave: 11 });
-  assert.equal(h.calls.at(-1).text, 'HEAT FRONT');
+  assert.equal(h.calls.at(-1).text, 'HEATER LOOSE');
   h.bus.emit('swarm:cryoWeather', { cue: 'spent', role: 'coolant', wave: 11 });
-  assert.equal(h.calls.at(-1).text, 'FRONT PASSED');
+  assert.equal(h.calls.at(-1).text, 'TANK EMPTY');
   h.bus.emit('swarm:cryoWeather', { cue: 'lost', role: 'coolant', wave: 11 });
-  assert.equal(h.calls.at(-1).text, 'TANK LOST');
+  assert.equal(h.calls.at(-1).text, 'TANK BROKEN');
   h.bus.emit('swarm:cryoWeather', { cue: 'refilled', role: 'heat', wave: 11 });
-  assert.equal(h.calls.at(-1).text, 'RECHARGED');
+  assert.equal(h.calls.at(-1).text, 'HEATER FULL');
   h.bus.emit('swarm:cryoWeather', { cue: 'low', role: 'coolant', wave: 11 });
-  assert.equal(h.calls.at(-1).text, 'CHARGE LOW');
+  assert.equal(h.calls.at(-1).text, 'TANK NEARLY OUT');
   h.bus.emit('swarm:cryoWeather', { cue: 'nonsense', role: 'coolant', wave: 11 });
   h.bus.emit('swarm:cryoWeather', { cue: 'moved', role: 'nonsense', wave: 11 });
   assert.equal(h.calls.length, 6, 'unauthored cues stay silent');

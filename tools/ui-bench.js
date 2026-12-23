@@ -2895,7 +2895,8 @@ async function mountFlightHud(opts = {}) {
     kind: 'news', sourceRef: 'bench:helios-relief', stationId: 'station_helios',
   });
   // A live FLYBY telegraph aimed at the player, from the hostile projected over the command deck.
-  if (!calmBenchMode) {
+  // A Swarm fight never prints it, and the run is not marked Swarm until after this mount.
+  if (!calmBenchMode && opts.adventure !== false) {
     bus.emit('ai:telegraph', {
       kind: 'engine_flare', entityId: 12, targetId: state.playerId, durationTicks: 600,
     });
@@ -3072,7 +3073,6 @@ async function mountCrucibleHud() {
     bus.emit('swarm:overdrive', { active: true });
     bus.emit('swarm:announce', { kind: 'multikill', text: 'SWARM WIPE', count: 5 });
     bus.emit('swarm:announce', { kind: 'collateral', text: 'COLLATERAL' });
-    bus.emit('ai:telegraph', { kind: 'engine_flare', entityId: 13, targetId: state.playerId, durationTicks: 600 });
     swarmJuiceHud.update(1 / 60, state);
     survivalHud._overdrive = true;
   }

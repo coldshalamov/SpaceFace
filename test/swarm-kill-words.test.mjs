@@ -23,8 +23,8 @@ test('a hero replaces a multi word and keeps the score popup on the body', (t) =
   emit('swarm:killPopup', { score: 120, word: 'PUNCHED' }, 10);
   emit('swarm:word', { kind: 'multi', word: 'TRIPLE' }, 10.02);
   assert.deepEqual(visible(), ['+120', 'TRIPLE']);
-  emit('swarm:word', { kind: 'hero', word: 'CRUSHED', mult: 2.5 }, 10.3);
-  assert.deepEqual(visible(), ['+120', 'CRUSHED x2.5']);
+  emit('swarm:word', { kind: 'hero', word: 'CRUSHED' }, 10.3);
+  assert.deepEqual(visible(), ['+120', 'CRUSHED']);
   emit('swarm:word', { kind: 'multi', word: 'QUAD' }, 10.5);
-  assert.deepEqual(visible(), ['+120', 'CRUSHED x2.5']);
+  assert.deepEqual(visible(), ['+120', 'CRUSHED']);
 });

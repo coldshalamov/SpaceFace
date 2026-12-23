@@ -295,7 +295,7 @@ test('the round slam and boss-down sit inside the frame, not clipped at its edge
   assert.match(col, /left:50%/, 'the column anchors at left:50%');
   assert.match(col, /transform:translateX\(-50%\)/, 'the column carries the one centring translate');
   assert.match(col, /width:max-content/, 'the column takes an intrinsic width');
-  const keyframes = src.match(/@keyframes sf-sj-(?:slam|drop)\s*\{[\s\S]*?\}\s*\}/g) || [];
+  const keyframes = src.match(/@keyframes sf-sj-(?:slam|slamheavy)\s*\{[\s\S]*?\}\s*\}/g) || [];
   assert.ok(keyframes.length >= 2);
   for (const k of keyframes) assert.doesNotMatch(k, /translateX/, 'the column centres, not the keyframes');
   const rules = src.match(/\.sf-sj__[a-z]+[^{]*\{[^}]*animation:sf-sj-slam[^}]*\}/g) || [];

@@ -138,21 +138,14 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ff947a;
   ${FLIGHT} .sf-crun.is-open > :not(.sf-crun__brief) { padding-inline:8px; background:var(--dp-glass-flight,rgb(5 7 10 / .88)); }
   ${FLIGHT} .sf-crun.is-open > .sf-crun__row--figs { padding-block:4px; }
   ${FLIGHT} :is(.sf-crun__boss,.sf-crun__death,.sf-crun__guidance) { padding:2px 8px; background:var(--dp-glass-flight,rgb(5 7 10 / .88)); border-radius:4px; }
-  /* The centre column keeps to ONE lane, clear of the vitals, the round line and the radar:
-     callouts, the boss bar (with the move's word folded in) and the round slam. The chain is
-     just its number inside the round line (survivalHud brief), so the hero panel is hidden. */
+  /* The centre column keeps to ONE lane, clear of the vitals, the round line and the radar. */
   ${FLIGHT} .sf-sj__col {
     top:calc(184px + var(--sf-safe-top,0px)); left:50%; transform:translateX(-50%);
     max-width:calc(100vw - 16px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)); align-items:center;
   }
-  ${FLIGHT} .sf-sj__hero { display:none; }
-  ${FLIGHT} .sf-sj__herofig { font-size:34px; }
-  ${FLIGHT} .sf-sj__herotier { font-size:12px; letter-spacing:.06em; max-width:100%; }
   ${FLIGHT} .sf-sj__call { font-size:clamp(15px,4.6vw,22px); letter-spacing:.1em; text-align:center; }
   ${FLIGHT} .sf-sj__slamtitle { font-size:clamp(24px,8vw,40px); letter-spacing:.1em; text-align:left; }
   ${FLIGHT} .sf-sj__slamsub { text-align:left; }
-  ${FLIGHT} .sf-sj__bossdown { font-size:clamp(20px,6.4vw,32px); }
-  ${FLIGHT} .sf-sj__shatter { font-size:17px; letter-spacing:.18em; }
   /* G19-02 hold line on a phone: one compact line under the objective, only while carrying something. */
   ${FLIGHT} #hud .sf-cargo-bar { margin-top:4px; padding:3px 8px!important; font-size:12px!important; line-height:1.3; }
   ${FLIGHT} #hud .sf-mission-tracker::before { display:none!important; }
@@ -315,6 +308,18 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ff947a;
   ${FLIGHT} body .sf-swhud__picks { margin-left:8px; margin-right:auto; }
   ${FLIGHT}[data-sf-mobile-lefty="1"] body .sf-swhud__lv { margin-left:auto; }
   ${FLIGHT}[data-sf-mobile-lefty="1"] body .sf-swhud__picks { margin-right:0; }
+  /* Round cards take the free ground between the vitals and the tools, above the ship. A warning
+     has the row above them. */
+  ${FLIGHT} body.sf-swarm-hud .sf-sj__col {
+    top:calc(42px + var(--sf-safe-top,0px)); left:calc(196px + var(--sf-safe-left,0px)); transform:none;
+    width:max(190px,calc(100vw - 500px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))); max-width:none;
+  }
+  ${FLIGHT}[data-sf-mobile-lefty="1"] body.sf-swarm-hud .sf-sj__col { left:auto; right:calc(196px + var(--sf-safe-right,0px)); }
+  ${FLIGHT} body.sf-swarm-hud .sf-sj__col > * { box-sizing:border-box; max-width:100%; padding:5px 10px; }
+  ${FLIGHT} body.sf-swarm-hud .sf-sj__slamtitle { font-size:22px; letter-spacing:.06em; }
+  ${FLIGHT} body.sf-swarm-hud .sf-sj__bossdowntitle { font-size:24px; }
+  ${FLIGHT} body.sf-swarm-hud .sf-sj__col .sf-sj__kiln { max-width:100%; gap:0 8px; padding:2px 8px; }
+  ${FLIGHT} body.sf-swarm-hud .sf-sj__col .sf-sj__kilnline { font-size:13px; }
   /* Use landscape's width: results at the upper edge, context at the lower edge, with the
      central ship between them. These seats also clear the mirrored left-hand action cluster. */
   ${FLIGHT} body #hud #toasts,
@@ -331,6 +336,9 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ff947a;
     width:calc(100vw - 520px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
     top:calc(46px + var(--sf-safe-top,0px))!important; bottom:auto!important;
     transform:none!important; white-space:normal;
+  }
+  ${FLIGHT} body.sf-swarm-hud #alerts .sf-alert:not(.sf-alert--floor.sf-alert--info) {
+    top:calc(6px + var(--sf-safe-top,0px))!important;
   }
   /* The opening instruction mounts through the Stage's banner frame in production, so the
      card's own injected seat never applies and the frame stayed centred over the objective

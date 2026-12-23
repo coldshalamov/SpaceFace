@@ -176,16 +176,16 @@ test('a shorter clear tally never leaves the last round’s rows on the glass', 
   h.emit('swarm:roundClear', { wave: 5, tally: [
     { label: 'Flawless', value: 'no hull lost' },
     { label: 'Cleared in', value: '12 s' },
-    { label: 'Room kills', value: '31' },
+    { label: 'Kills', value: '31' },
     { label: 'Best chain', value: '44' },
   ] });
   h.tick(0.1);
   h.tick(1.0);
   assert.equal(h.dom.tallyRows.filter((node) => !node.hidden).length, 4);
-  h.emit('swarm:roundClear', { wave: 6, tally: [{ label: 'Room kills', value: '9' }] });
+  h.emit('swarm:roundClear', { wave: 6, tally: [{ label: 'Kills', value: '9' }] });
   h.tick(0.1);
   const visible = h.dom.tallyRows.filter((node) => !node.hidden).map((node) => node.textContent);
-  assert.deepEqual(visible, ['Room kills  9']);
+  assert.deepEqual(visible, ['Kills  9']);
   swarmJuiceHud.destroy();
 });
 
@@ -550,7 +550,7 @@ test('a first\'s stamp and the everyday word for the same deed are never up toge
   ]) for (const wordFirst of [true, false]) {
     const h = haulBoot();
     const dom = swarmJuiceHud._dom;
-    const say = () => h.bus.emit('swarm:word', { kind: 'hero', word, deed, mult: 2.5, pos: { x: 30, z: 30 }, atS: h.state.simTime });
+    const say = () => h.bus.emit('swarm:word', { kind: 'hero', word, deed, pos: { x: 30, z: 30 }, atS: h.state.simTime });
     const strike = () => h.bus.emit('swarm:masteryStamp', { id, text: stamp });
     for (const tell of wordFirst ? [say, strike] : [strike, say]) { tell(); h.tick(); }
     assert.deepEqual([dom.stamp.hidden, dom.stamp.textContent, h.pops()], [false, stamp, []], `${id}, word first: ${wordFirst}`);

@@ -540,7 +540,7 @@ test('the host plate rides the round start and clear only', async (t) => {
   h.tick(2);
 
   // The clear: her line rides the tally.
-  h.emit('swarm:roundClear', { wave: 2, tally: [{ id: 'kills', label: 'Room kills', value: '12' }] });
+  h.emit('swarm:roundClear', { wave: 2, tally: [{ id: 'kills', label: 'Kills', value: '12' }] });
   h.tick();
   assert.equal(h.dom.tally.hidden, false, 'the tally shows');
   assert.equal(h.dom.tallyKiln.root.hidden, false, 'the host plate rides the clear');

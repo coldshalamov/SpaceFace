@@ -12,7 +12,7 @@ import { selfSlingCalloutText } from '../src/ui/stuntCallout.js';
 
 test('the round tally reads as plain counts, never a multiplier or a duplicated row', () => {
   const rows = swarmRoundTally({ flawless: true, durationS: 20, kills: 40, bestChain: 44 });
-  assert.deepEqual(rows.map((r) => r.label), ['Flawless', 'Cleared in', 'Room kills', 'Best chain']);
+  assert.deepEqual(rows.map((r) => r.label), ['Flawless', 'Cleared in', 'Kills', 'Best chain']);
   assert.deepEqual(rows.map((r) => r.value), ['no hull lost', '20 s', '40', '44']);
   assert.equal(new Set(rows.map((r) => r.label)).size, rows.length, 'each line once');
 });

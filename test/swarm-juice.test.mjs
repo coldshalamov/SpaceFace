@@ -151,7 +151,7 @@ test('the tally lists what was earned, in order, and skips what was not', () => 
   assert.deepEqual(rows.map((r) => r.id), ['flawless', 'speed', 'kills', 'chain']);
   // Swarm stranger pass, owner demo 2026-11-23: a count reads as a count, plain words.
   assert.equal(rows[2].value, '31');
-  assert.equal(rows[2].label, 'Room kills');
+  assert.equal(rows[2].label, 'Kills');
   assert.equal(rows[1].label, 'Cleared in');
   assert.equal(rows[3].label, 'Best chain');
   const flat = swarmRoundTally({ flawless: false, durationS: 80, kills: 3, bestChain: 0 });
@@ -314,7 +314,7 @@ test('the real Dart debut carries its own counter and wave five names the cloud 
   swarmJuice.destroy();
 });
 
-test('the clear tally: Flawless and Room kills land on the wave-cleared receipt', () => {
+test('the clear tally: Flawless and Kills land on the wave-cleared receipt', () => {
   const h = boot();
   h.bus.emit('run:waveStarted', { wave: 3 });
   kill(h, { cause: 'direct' });
