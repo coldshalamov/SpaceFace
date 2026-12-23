@@ -4899,13 +4899,7 @@ export const crucibleResultsScreen = {
     // The best chain rides the same quiet line (it left the verdict, which stays four to six words).
     const chain = Number(result && result.bestChain) || 0;
     if (chain >= 2) lead.appendChild(el('span', 'sf-runover__chain', `Best chain ${chain}`));
-    // Read the settled purse and extras. The run's spendable Scrap includes
-    // opening credit and is not the amount that actually reached the hangar.
-    if (result.bankedBounty != null && result.recordRules?.mode !== 'practice') {
-      const paid = result.bankedBounty + (result.threatBountyBonus || 0)
-        + (result.challengeRewards || []).reduce((sum, row) => sum + row.bounty, 0);
-      lead.appendChild(el('span', 'sf-runover__best', `Banked +${paid.toLocaleString()} cr`));
-    }
+
     const bet = result.kilnWager;
     const offer = bet && KILN_WAGERS.find(item => item.id === bet.id);
     if (offer) lead.appendChild(el('span', 'sf-runover__best sf-runover__wager',
