@@ -6028,12 +6028,15 @@ export const vfx = {
     const at = slammed ? now : craft ? now + KILL_HOLD_S : contact + killBeatRecipe(classId).offsetS;
     const count = this._detonationCount ?? 0;
     if ((at <= now && !p?.presentationCommitted) || count === KILL_BEAT_POOL_MAX) {
+      if (craft) globalShipMicroMotion.noteKillStill(p.id, contact, now);
       this._startKillFireball(p, classId, scaledRadius, cause, mass);
       return;
     }
     const list = this._pendingDetonations ??= [];
     const rec = list[count] ??= createKillBeatSlot(count);
     if (craft && !slammed) holdKillPicture(this, rec, p);
+    // The ship can have left the page before its kill is told. Its wreck does not wait for a copy that is not there.
+    if (craft) globalShipMicroMotion.noteKillStill(p.id, contact, rec.first ? at : now);
     this._detonationCount = count + 1;
     rec.at = at;
     rec.p = p;

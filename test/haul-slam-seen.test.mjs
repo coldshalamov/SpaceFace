@@ -64,11 +64,13 @@ function page(t, { foe, wreck }) {
   const fx = Object.assign(Object.create(vfx), { state, bus, _scene: scene, _subs: [],
     _heldShots: [], _freeKillParts: createKillHoldPool(), _pendingDetonations: [], _detonationCount: 0,
     _emitJuiceCue() {}, _spawnSprite() {}, _flashLight() {}, _emitContactLight() {}, _noteKillHandoff() {},
-    _onChainEntityKilled() {}, _leanEffects: { spawnSpark() {} }, _weaponPresenterLocalizer: (x, z, out) => Object.assign(out, { x, z }),
+    _onChainEntityKilled() {}, _onShipRcsPulse() {}, _onShipDeathPop() {}, _leanEffects: { spawnSpark() {} }, _weaponPresenterLocalizer: (x, z, out) => Object.assign(out, { x, z }),
     _queueExplosion() { fireballs++; } });
   motion.bindEvents(bus, id => state.entities.get(id));
   fx._subscribe();
-  bus.emit('run:started', {}); // the ship motion is one for the whole page: it forgets the last stage
+  // The ship motion is one for the whole page: it forgets the last stage, and that this wreck was ever in it.
+  bus.emit('run:started', {});
+  motion.prune(new Set());
   t.after(() => {
     fx._resetPendingDetonations();
     for (const off of fx._subs) off();
@@ -81,6 +83,11 @@ function page(t, { foe, wreck }) {
   scene.updateMatrixWorld();
   return {
     bus, fx, now,
+    /** The newest news has no such ship: its body leaves the page, though its kill may not have been told yet. */
+    leave() {
+      motion.releaseEntityMesh(foe.id);
+      ship.removeFromParent();
+    },
     /** The ship has left the picture and its wreck is in it. */
     picture(at) {
       state.simTime = now + at;
@@ -163,6 +170,28 @@ for (const whole of [false, true]) test(`a Wasp the rock breaks${whole ? ' into 
     h.fx.state.simTime = h.now + late;
     told.lateKill(h);
     for (const at of [late, late + DT, late + 0.3]) assert.deepEqual(h.picture(at), SEEN, `the kill ${late} s late`);
+  }
+});
+
+for (const whole of [false, true]) test(`a Wasp shot dead ${whole ? 'whole' : 'into halves'} is one ship in every picture, however late its kill is told`, async t => {
+  const { heard, foe, aboard } = await breakWithRock(t, 'wasp_swarmer', { hear: ['entity:killed'], whole });
+  const { p: kill } = heard.find(e => e.p.id === foe.id);
+  const half = { fracturePiece: 'remainder', fractureVisual: { ...aboard.data.fractureVisual, sourceId: foe.id } };
+  const wreck = { ...aboard, collides: true, data: { ...aboard.data, ...(whole ? null : half) } };
+  // `late`: how far the picture is past the kill when it is told. `step`: the time from one picture to the next.
+  for (const late of [0, 0.004, 0.012, 0.08, 0.4]) for (const step of [DT, 1 / 12, 0.15]) for (const left of [false, true]) {
+    const h = page(t, { foe, wreck }), why = `told ${late} s late, a picture every ${step} s${left ? ', the ship gone before' : ''}`;
+    // A page that has the news of the wreck before the picture has reached the kill shows the wreck from then on.
+    if (left) {
+      h.leave();
+      assert.deepEqual(h.picture(-DT / 2), { wreck: true, size: 1, stills: 0, fireballs: 0 }, why);
+    }
+    h.fx.state.simTime = h.now + late;
+    h.bus.emitCommittedPresentation('entity:killed', { ...kill, presentationCommitted: true });
+    for (let at = late; at < late + 0.6; at += step) {
+      const held = !left && at - late < KILL_HOLD_S;
+      assert.deepEqual(h.picture(at), { wreck: !held, size: 1, stills: held ? 1 : 0, fireballs: at - late < KILL_HOLD_S ? 0 : 1 }, `${at} s: ${why}`);
+    }
   }
 });
 

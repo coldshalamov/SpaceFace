@@ -9,7 +9,8 @@ import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { notePendingSlam } from '../src/systems/hullFracture.js';
 import { publishHitstunImpulse } from '../src/combat/impulseKernel.js';
 import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation.js';
-import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
+import { createShipMicroMotionTracker, globalShipMicroMotion } from '../src/render/shipMicroMotion.js';
+import { KILL_HOLD_S } from '../src/render/feel.js';
 import { createInfrastructureMotionTracker } from '../src/render/infrastructureMotion.js';
 import { render } from '../src/render/renderer.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
@@ -109,8 +110,8 @@ test('a spinning Wasp splits at the last presented angle, then coasts without re
   assert.equal(restored.fractureVisual.pitchVel, visual.pitchVel);
 });
 
-test('Photo redraw reapplies the rolling fragment tilt after a fresh snapshot write', t => {
-  const { part, sim } = split(t);
+/** The renderer's own pass over one wreck, on a page that has its row. */
+function photo(part, state) {
   const scene = new THREE.Scene(), root = new THREE.Group(), body = new THREE.Group();
   scene.add(root);
   root.add(body);
@@ -120,10 +121,9 @@ test('Photo redraw reapplies the rolling fragment tilt after a fresh snapshot wr
   const handle = world.allocateEntity(part, 1);
   world.bindMesh(handle, root, part, part.radius);
   const fence = createDisplaySample();
-  sim.state.simTime += 0.2;
-  fence.publish(world, sim.state.simTime, 1);
+  fence.publish(world, state.simTime, 1);
   const view = Object.assign(Object.create(render), {
-    scene, state: sim.state, _meshes: new Map([[part.id, root]]),
+    scene, state, _meshes: new Map([[part.id, root]]),
     _frameMembrane: { origin: { x: 0, z: 0 }, toLocal: pose => pose },
     _snapshotFence: fence, _presentationWorld: world, _presentationFrameDt: dt,
     _presentationQueryOptions: {}, _presentationQueries: createPresentationQueries(world),
@@ -131,6 +131,13 @@ test('Photo redraw reapplies the rolling fragment tilt after a fresh snapshot wr
     _entityFrame: createRenderEntityFrame(), _entityViewDiagnostics: {},
     _hlodDiagnostics: {}, _syncShadowCasterPolicyChecked: () => null,
   });
+  return { root, body, view };
+}
+
+test('Photo redraw reapplies the rolling fragment tilt after a fresh snapshot write', t => {
+  const { part, sim } = split(t);
+  sim.state.simTime += 0.2;
+  const { root, body, view } = photo(part, sim.state);
   view.syncEntityViews(1);
   const { x, z } = body.rotation;
   assert.ok(Math.hypot(x, z) > 0.01, 'the revealed fragment is tilted');
@@ -141,6 +148,32 @@ test('Photo redraw reapplies the rolling fragment tilt after a fresh snapshot wr
   assert.ok(Math.abs(root.rotation.y + part.rot) < 1e-5, 'the snapshot actually rewrote the pose');
   assert.equal(body.rotation.x, x);
   assert.equal(body.rotation.z, z);
+});
+
+test('a picture in which no time passes shows a whole wreck as the one before it did', t => {
+  const { part, victim, sim } = split(t);
+  const { state } = sim, killedAt = part.data.killedAt;
+  const wreck = { ...part, id: 902, data: { parentType: 'ship', killedAt, aftermath: { victimId: victim.id } } };
+  globalShipMicroMotion.bindEvents({ on: () => () => {}, emit() {} });
+  t.after(() => { globalShipMicroMotion.unbindEvents(); globalShipMicroMotion.prune(new Set()); });
+  globalShipMicroMotion.onKilled({ id: victim.id, type: 'ship', pos: wreck.pos, radius: victim.radius });
+  const { root, view } = photo(wreck, state);
+  const picture = (age, frameDt) => {
+    state.simTime = killedAt + age;
+    view._presentationFrameDt = frameDt;
+    view.syncEntityViews(1);
+    assert.equal(root.userData.sfRowFaultedEpoch, undefined);
+    return [root.visible, root.rotation.x, root.rotation.y, root.rotation.z];
+  };
+  // The ship itself is still held in the picture.
+  assert.equal(picture(0.03, dt)[0], false);
+  assert.equal(picture(0.03, 0)[0], false, 'no wreck beside the ship');
+  for (let age = KILL_HOLD_S + 0.01; age < 0.6; age += dt) picture(age, dt);
+  const shown = picture(0.6, dt);
+  assert.ok(shown[0] && Math.abs(shown[2] + wreck.rot) > 1, `it is spinning: ${shown}`);
+  root.rotation.y = -wreck.rot;
+  assert.deepEqual(picture(0.6, 0), shown, 'it does not flick round');
+  assert.deepEqual(picture(0.6, 0), shown);
 });
 
 test('the resident torn rim keeps the parent paint after cooling without staining the reserve', async t => {
