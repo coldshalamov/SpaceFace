@@ -263,6 +263,8 @@ function bootHaul() {
     h.state.simTime += 1;
     h.send('entity:killed', kill);
     between();
+    // The painted copy of the same kill comes last, to the picture's own listeners.
+    h.bus.emitCommittedPresentation('entity:killed', { ...kill, presentationCommitted: true });
     const [voice] = h.send('audio:cue', { id: 'combat.damage.kill', kill: { ...kill }, mass });
     return { recipe: voice.recipe, gain: voice.gain, rate: Math.round(voice.rate * 1000) / 1000 };
   };
