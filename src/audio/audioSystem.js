@@ -4228,35 +4228,12 @@ export const audio = {
     invalidateBusGainCache(rt, 'ambient');
     invalidateBusGainCache(rt, 'combat');
     invalidateBusGainCache(rt, 'music');
-    return phrase;
-  },
-
-  /** Release one `_commsDuck` phrase early (a spoken line ended or was cancelled). A later
-   *  phrase keeps the bow when an earlier one ends, exactly as timed expiry behaves. */
-  _commsDuckRelease(phrase) {
-    const rt = this.rt;
-    if (!rt || !phrase) return;
-    const phrases = rt._commsPhrases || [];
-    const index = phrases.indexOf(phrase);
-    if (index >= 0) phrases.splice(index, 1);
-    let maxEnd = 0;
-    let gain = COMMS_DUCK.gain;
-    for (const live of phrases) {
-      if (live.endS >= maxEnd) { maxEnd = live.endS; gain = live.gain; }
-    }
-    rt._commsDuckUntilS = maxEnd;
-    rt._commsDuckGain = gain;
-    invalidateBusGainCache(rt, 'engine');
-    invalidateBusGainCache(rt, 'ambient');
-    invalidateBusGainCache(rt, 'combat');
-    invalidateBusGainCache(rt, 'music');
   },
 
   /**
    * Live comms duck. Each phrase releases once, on the audio clock or the wall clock
    * (a suspended context must not hold the bow after the phrase is over). A later
-   * phrase keeps the bow when an earlier one ends, and the deepest live bow wins, so a
-   * short cue inside a spoken line never lifts the world back over the words.
+   * phrase keeps the bow when an earlier one ends, and the deepest live bow wins.
    */
   _activeCommsDuck(nowS) {
     const rt = this.rt;

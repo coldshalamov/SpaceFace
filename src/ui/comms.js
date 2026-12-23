@@ -422,7 +422,6 @@ export function createComms(ctx, { adventure: startAdventure = true } = {}) {
 
   function clearLine() {
     if (!activeLine) return;
-    activeLine.stopSpeech();
     activeLine = null;
     replayedLine = null;
     speakerCard.clear();
@@ -442,8 +441,8 @@ export function createComms(ctx, { adventure: startAdventure = true } = {}) {
     activeLine = {
       entry,
       until: now + line.holdSec * 1000,
-      stopSpeech: playCommsLine(ctx, line, entry.shown),
     };
+    playCommsLine(ctx, line, entry.shown);
     entry.shown = true;
     return true;
   }

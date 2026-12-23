@@ -57,21 +57,6 @@ function mount(t) {
   const audioHost = Object.create(audio);
   const registry = { get: name => name === 'audio' ? audioHost : null };
   audioHost.init({ state, bus, registry });
-  const speeches = [];
-  const speechDescriptors = ['speechSynthesis', 'SpeechSynthesisUtterance']
-    .map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
-  Object.defineProperty(globalThis, 'speechSynthesis', {
-    configurable: true,
-    value: {
-      getVoices: () => [{ localService: true, lang: 'en-US' }],
-      speak: (line) => speeches.push(line),
-      cancel() {},
-    },
-  });
-  Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', {
-    configurable: true,
-    value: class { constructor(text) { this.text = text; } },
-  });
   const stage = createStage({ document: doc });
   let screen = null;
   const screenManager = { top: () => screen, isOpen: () => screen !== null };
@@ -85,10 +70,6 @@ function mount(t) {
     missionHost.destroy();
     stage.destroy();
     audioHost.destroy();
-    for (const [name, descriptor] of speechDescriptors) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else delete globalThis[name];
-    }
     restore();
   });
   // Space skips a line in a dock only.
@@ -98,7 +79,7 @@ function mount(t) {
     press('Space');
     [state.ui.docked, screen] = was;
   };
-  return { doc, state, bus, comms, cues, speeches, missionHost, advanceTime, press, skip,
+  return { doc, state, bus, comms, cues, missionHost, advanceTime, press, skip,
     setScreen: (name) => { screen = name; },
     line: () => doc.querySelector('.sf-speaker__line')?.textContent || null };
 }
@@ -159,8 +140,8 @@ test('the live episode clear puts Kiln, the payout and one hero stinger on the s
   assert.equal(h.line(), null);
   h.press('KeyR');
   assert.equal(h.line(), row.kilnLine);
-  assert.equal(h.cues.length, 1, 'replay does not play the completion stinger again');
-  assert.deepEqual(h.speeches.map((line) => line.text), [row.kilnLine, row.kilnLine]);
+  assert.deepEqual(h.cues.map(({ id }) => id), ['sfx_mission_complete', 'sfx_squelch_story'],
+    'a replay keys the radio and does not play the completion stinger again');
   h.advanceTime(Math.max(2500, 45 * row.kilnLine.length) - 1);
   h.comms.tickLines();
   assert.equal(h.line(), row.kilnLine);
@@ -196,7 +177,7 @@ test('the queue waits for a lull, puts authored dialogue first and drops chatter
   h.doc.body.setAttribute('data-sf-voice-seat', 'deck');
   h.comms.tickLines();
   assert.equal(h.line(), null);
-  assert.equal(h.speeches.length, 0);
+  assert.equal(h.cues.length, 0);
   h.doc.body.removeAttribute('data-sf-voice-seat');
   h.comms.tickLines();
   assert.equal(h.line(), opening.text);
@@ -255,11 +236,11 @@ test('the active payout returns ahead of later payouts after the map and danger 
   h.doc.body.removeAttribute('data-sf-voice-seat');
   h.comms.tickLines();
   assert.equal(h.line(), first);
-  assert.deepEqual(h.speeches.map(({ text }) => text), [first, first, first]);
-  assert.deepEqual(h.cues.map(({ id }) => id), ['sfx_mission_complete']);
+  const heard = ['sfx_mission_complete', 'sfx_squelch_story', 'sfx_squelch_story'];
+  assert.deepEqual(h.cues.map(({ id }) => id), heard);
   h.skip();
   assert.equal(h.line(), second);
-  assert.deepEqual(h.cues.map(({ id }) => id), ['sfx_mission_complete', 'sfx_mission_complete']);
+  assert.deepEqual(h.cues.map(({ id }) => id), [...heard, 'sfx_mission_complete']);
   h.skip();
   assert.equal(h.line(), null);
 });
@@ -304,8 +285,7 @@ test('a pad tap replays a mission failure in a lull and hands Bomb its edge when
   assert.equal(pressY(false), false);
   assert.equal(h.state.input.actions.dropBomb, false);
   assert.equal(h.line(), outcome);
-  assert.equal(h.cues.length, 1);
-  assert.deepEqual(h.speeches.map((line) => line.text), [outcome, outcome]);
+  assert.deepEqual(h.cues.map(({ id }) => id), ['deny', 'sfx_squelch_story']);
 
   h.skip();
   assert.equal(pressY(true), false);
