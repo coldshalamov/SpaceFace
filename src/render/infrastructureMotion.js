@@ -19,6 +19,7 @@
 import { resolveStationSideEventVfxProfile } from './stationSideEventVfx.js';
 import { applyYardLoaderPose, yardLoaderFor } from './machineVisuals.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
+import { wreckIsSeated } from './haulPresentation.js';
 
 // The packed lamp batch reads the same accepted work as the crane.
 const loadingByRoot = new WeakMap();
@@ -670,7 +671,8 @@ export function createInfrastructureMotionTracker() {
     noteBoundaryRoot(rec, mesh);
     const reducedMotion = typeof options.reducedMotion === 'boolean'
       ? options.reducedMotion : options.motionReduce === true;
-    const boundHulk = isPhysicsBoundWholeHulk(entity);
+    // A ship aboard the haul is as much part of a solid body as a bound hulk is.
+    const boundHulk = isPhysicsBoundWholeHulk(entity) || wreckIsSeated(entity);
     lastSimTime = simTime;
 
     // A qualified full hulk's child must stay in the solver's planar frame.

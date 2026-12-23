@@ -987,6 +987,7 @@ const ROPE_KEEL_TUCK = 0.5;
 const KINETIC_SPALL_VARIANTS = new Set(['autocannon', 'railgun', 'siege-lance', 'concussion-slug', 'flak']);
 
 const KILL_BEAT_POOL_MAX = 256;
+const SLAM_NOTE_S = 0.2; // how long the haul's word that it took a ship waits for that ship's kill
 
 // A departing actor can be returned to flight stock before its first explosion
 // frame. Borrow only the drawn solids and their last matrices. No cloned trees,
@@ -3115,6 +3116,8 @@ export const vfx = {
           { reduced: this._isReduced(), pilot: this._playerPos(), core: this._ent(p.coreId)?.pos });
       });
     }
+    add('haul:grew', (p) => this._onHaulSlam(p));
+    add('run:started', () => this._slamVictims?.clear());
     // The wreck that carries a throw stays dark until it has burst (_isHauled).
     add('haul:launched', (p) => { this._haulThrownId = p.coreId; });
     for (const end of ['haul:burst', 'haul:caught', 'haul:dropped']) {
@@ -6039,6 +6042,34 @@ export const vfx = {
     this._fireKillBeat(p, death.classId, scaledRadius, death.cause, death.mass, live, !!kraken);
   },
 
+  /**
+   * The haul broke this ship and has it already. Its wreck reaches its place in the time a kill is held,
+   * so there is no hold: the still copy goes, the wreck shows, and the fireball starts now.
+   */
+  _onHaulSlam(p) {
+    if (p?.victimId == null) return;
+    const presented = worldNowFor(this.state);
+    const now = Number.isFinite(presented) ? presented : (this._t || 0);
+    globalShipMicroMotion.showSlammedWreck(p.memberId, now);
+    for (let i = 0; i < this._detonationCount; i++) {
+      const rec = this._pendingDetonations[i];
+      if (rec.p.id !== p.victimId) continue;
+      rec.at = 0;
+      return;
+    }
+    // The kill waits for the picture to reach its tick, so this is usually told first.
+    const victims = this._slamVictims ??= new Map();
+    for (const [id, until] of victims) if (until <= now) victims.delete(id);
+    victims.set(p.victimId, now + SLAM_NOTE_S);
+  },
+
+  _takeSlamVictim(id, now) {
+    const until = this._slamVictims?.get(id);
+    if (until === undefined) return false;
+    this._slamVictims.delete(id);
+    return now < until;
+  },
+
   // Start the hold on the displayed frame, even for a late worker receipt.
   _fireKillBeat(p, classId, scaledRadius, cause, mass, live = p?.entity || this.state?.entities?.get(p?.id), krakenPieces) {
     const presented = worldNowFor(this.state);
@@ -6067,7 +6098,8 @@ export const vfx = {
     }
     const contact = Number.isFinite(p?.simTime) ? p.simTime : now;
     const craft = p?.type === 'ship' || p?.type === 'drone' || p?.type === 'freighter' || p?.playerDeath;
-    const at = craft ? now + KILL_HOLD_S : contact + killBeatRecipe(classId).offsetS;
+    const slammed = craft && this._takeSlamVictim(p.id, now);
+    const at = slammed ? now : craft ? now + KILL_HOLD_S : contact + killBeatRecipe(classId).offsetS;
     const count = this._detonationCount ?? 0;
     if ((at <= now && !p?.presentationCommitted) || count === KILL_BEAT_POOL_MAX) {
       this._startKillFireball(p, classId, scaledRadius, cause, mass);
@@ -6075,7 +6107,7 @@ export const vfx = {
     }
     const list = this._pendingDetonations ??= [];
     const rec = list[count] ??= createKillBeatSlot(count);
-    if (craft) holdKillPicture(this, rec, p);
+    if (craft && !slammed) holdKillPicture(this, rec, p);
     this._detonationCount = count + 1;
     rec.at = at;
     rec.p = p;
@@ -6267,6 +6299,7 @@ export const vfx = {
     for (let i = 0; i < this._detonationCount; i++) releaseKillHold(this._pendingDetonations[i], this._freeKillParts);
     if (this._heldShots) this._heldShots.length = 0;
     this._detonationCount = 0;
+    this._slamVictims?.clear();
     if (this._dyingHulls) this._dyingHulls.length = 0;
     this._transitSweepT = -1;
     this._transitSweepSpawned = 0;

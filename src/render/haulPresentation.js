@@ -2,6 +2,15 @@
 // the two things that do: a dead ship aboard has no collider of its own, and the Rope names what it holds.
 import { isSwarmRun } from '../core/runState.js';
 
+/**
+ * Is this a dead ship in its place on a haul? Then that place is its whole pose, and nothing here may move it.
+ * A mission's wreck that nothing can touch was never killed, and drifts on.
+ */
+export function wreckIsSeated(wreck) {
+  const { data } = wreck;
+  return wreck.collides === false && !!data && data.parentType === 'ship' && Number.isFinite(data.killedAt);
+}
+
 /** Is this wreck riding the pilot's haul, or carrying it on the Rope? Then it is cargo, and shows no heat or lamps. */
 export function wreckIsHauled(state, wreck) {
   if (!wreck || !isSwarmRun(state.run)) return false;

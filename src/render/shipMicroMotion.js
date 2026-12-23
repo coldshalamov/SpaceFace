@@ -88,6 +88,8 @@ import {
   targetHullBankRad,
 } from './thruster/hullBanking.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
+import { HAUL } from '../data/haul.js';
+import { wreckIsSeated } from './haulPresentation.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { clampSlideAgainstHulls, deathSlideOffset, DEATH_SLIDE_S } from './deathSlide.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -330,6 +332,8 @@ const DEATH_KILL_MATCH_S = 3.0;         // kills older than this read as cold sa
 const DEATH_SPIN_START = 7.0;           // rad/s at spiral ignition
 const DEATH_SPIN_END = 1.2;             // rad/s handed to dead drift
 const RECENT_KILL_SLOTS = 8;
+const SLAM_NOTE_S = 0.2;                // how long a wreck slammed onto the haul is known by the event alone
+const SEAT_LEVEL_S = HAUL.seatEaseTicks / 60; // it lies level when it reaches its place there
 const MAX_BELL_PIVOTS = 12;
 const MAX_RCS_PIVOTS = 4;
 // Whole authored ships run ~140 nodes; 64 starved the scan before any pivot was reached.
@@ -928,6 +932,8 @@ export function createShipMicroMotionTracker() {
   let killCursor = 0;
   // Wreck ids that already spiraled (consume-once; cleared for recycled ids on spawn).
   const spiralDone = new Map();
+  // Wrecks slammed onto the haul, id to the end of the note. They are seen at once, never held back.
+  const slams = new Map();
 
   // Reused emission payloads. bus.emit is synchronous and every listener copies numbers
   // immediately, so sharing one object per event kind is safe and allocation-free.
@@ -1794,6 +1800,7 @@ export function createShipMicroMotionTracker() {
       recentKills[i].t = -1e9;
     }
     spiralDone.clear();
+    slams.clear();
   }
 
   function clearRunScopedPresentationState() {
@@ -2115,6 +2122,7 @@ export function createShipMicroMotionTracker() {
     busSubscribers.push(bus.on('entity:killed', committedImpact(onKilled), { committedPresentation: true }));
     busSubscribers.push(bus.on('entity:spawned', onSpawned, { presentation: true }));
     busSubscribers.push(bus.on('sector:enter', clearSpiralMemory));
+    busSubscribers.push(bus.on('run:started', () => slams.clear()));
     busSubscribers.push(bus.on('save:loaded', clearRunScopedPresentationState));
     busSubscribers.push(bus.on('game:newGame', clearRunScopedPresentationState));
     busSubscribers.push(bus.on('combat:fire', onFire));
@@ -3070,6 +3078,28 @@ export function createShipMicroMotionTracker() {
     }
   }
 
+  /** The haul broke this ship and its wreck is already on the way to its place: show it from now on. */
+  function showSlammedWreck(id, simTime) {
+    if (id == null) return;
+    for (const [other, until] of slams) if (until <= simTime) slams.delete(other);
+    slams.set(id, simTime + SLAM_NOTE_S);
+    const rec = craftMotion.get(id);
+    if (rec) showHeldWreck(rec);
+  }
+
+  function isSlammed(id, simTime) {
+    const until = slams.get(id);
+    if (until === undefined) return false;
+    if (simTime < until) return true;
+    slams.delete(id);
+    return false;
+  }
+
+  function showHeldWreck(rec) {
+    if (rec.heldWreck) rec.heldWreck.visible = true;
+    rec.heldWreck = null;
+  }
+
   // Death spiral for fresh wrecks near a witnessed kill: uncontrolled spin with runaway
   // attitude thrusters, secondary armor-seam pops, then a core detonation flash. Owns the
   // wreck ROOT transform (updateWreckMotion owns children[0]), so both run every frame with
@@ -3081,9 +3111,11 @@ export function createShipMicroMotionTracker() {
     const rec = getRecord(entity.id, entity.occupantGeneration);
     const motion = rec.localPose;
     const visual = entity.data?.fractureVisual;
+    // The event and the body's own flag can land on different frames; either is enough.
+    const seated = isSlammed(entity.id, simTime) || wreckIsSeated(entity);
     // Keep the successor out of the intact silhouette until the cut. The root
     // continues to receive physics poses, including on a free-attitude floor.
-    if (Number.isFinite(entity.data?.killedAt) && simTime >= entity.data.killedAt
+    if (!seated && Number.isFinite(entity.data?.killedAt) && simTime >= entity.data.killedAt
         && simTime - entity.data.killedAt < KILL_HOLD_S
         && (visual?.sourceId != null || entity.data.arenaShardOf || isPhysicsBoundWholeHulk(entity))) {
       if (mesh.visible) {
@@ -3092,10 +3124,7 @@ export function createShipMicroMotionTracker() {
       }
       return false;
     }
-    if (rec.heldWreck === mesh) {
-      mesh.visible = true;
-      rec.heldWreck = null;
-    }
+    if (rec.heldWreck === mesh) showHeldWreck(rec);
     if (entity.data?.fracturePiece && visual?.sourceId != null) {
       // Keep the solver's yaw, centre and scale. Only the local child carries
       // the parent's last visible tilt. A native free body owns all three axes.
@@ -3107,6 +3136,8 @@ export function createShipMicroMotionTracker() {
       const age = Math.max(0, simTime - (entity.data.killedAt ?? simTime));
       if (!rec.fragmentPose) {
         rec.fragmentPose = true;
+        rec.coastFrom = entity.data.killedAt ?? simTime;
+        rec.seatedAt = null;
         rec.splitBank = visual.bank || 0;
         rec.splitPitch = visual.pitch || 0;
         if (age < DEATH_KILL_MATCH_S && visual.sourceGeneration != null) {
@@ -3132,9 +3163,21 @@ export function createShipMicroMotionTracker() {
       // pitchVel); the latched split tilt above seeds the base angles, so the
       // piece starts at the parent's last presented pose and coasts from it.
       const fp = rec.fracturePose || (rec.fracturePose = { bank: 0, pitch: 0, rx: 0, rz: 0, active: false });
-      fp.bank = rec.splitBank;
-      fp.pitch = rec.splitPitch;
-      resolveFracturePose(visual, age, reduced, fp);
+      if (!seated) rec.seatedAt = null;
+      else if (rec.seatedAt == null) {
+        coastFragment(rec, visual, simTime, reduced, fp);
+        rec.seatedAt = simTime;
+        rec.seatBank = Math.atan2(Math.sin(fp.rx), Math.cos(fp.rx));
+        rec.seatPitch = Math.atan2(Math.sin(fp.rz), Math.cos(fp.rz));
+      }
+      if (seated) {
+        // The slam lays it flat while it travels to its place. Let go, it rolls on from there.
+        const left = 1 - clamp01((simTime - rec.seatedAt) / SEAT_LEVEL_S);
+        rec.splitBank = rec.seatBank * left;
+        rec.splitPitch = rec.seatPitch * left;
+        rec.coastFrom = simTime;
+      }
+      coastFragment(rec, visual, simTime, reduced, fp);
       motion.rx = fp.rx;
       motion.rz = fp.rz;
       motion.ry = motion.x = motion.y = motion.z = 0;
@@ -3143,16 +3186,61 @@ export function createShipMicroMotionTracker() {
       motion.positionValid = true;
       return true;
     }
-    if (dt <= 0) return false;
+    if (!seated && dt <= 0) return false;
     motion.positionValid = motion.yawValid = motion.scaleValid = false;
     motion.rx = mesh.rotation?.x ?? 0;
     motion.ry = mesh.rotation?.y ?? 0;
     motion.rz = mesh.rotation?.z ?? 0;
+    if (seated) {
+      seatWholeWreck(entity, mesh, rec, motion);
+      return false;
+    }
     const active = advanceSpiral(entity, mesh, simTime, dt, a11y, rec, motion);
     if (motion.yawValid || motion.scaleValid || motion.rx !== mesh.rotation?.x || motion.rz !== mesh.rotation?.z) {
       applyLocalMotionPose(mesh, motion);
     }
     return active;
+  }
+
+  function coastFragment(rec, visual, simTime, reduced, fp) {
+    fp.bank = rec.splitBank;
+    fp.pitch = rec.splitPitch;
+    resolveFracturePose(visual, Math.max(0, simTime - rec.coastFrom), reduced, fp);
+  }
+
+  // Aboard the haul a whole ship keeps the yaw of its place, level and at its full size. Whatever the
+  // spiral had begun is over for good, so nothing is left to snap back when the ship is let go.
+  function seatWholeWreck(entity, mesh, rec, motion) {
+    spiralDone.set(entity.id, 1);
+    rec.spiralState = 0;
+    if (rec.wreckPresented !== true) {
+      if (wreckMeshPresenting(mesh)) noteWreckPresented(rec, mesh);
+    } else if (rec.materializeT0 >= 0) setWreckScale(rec, motion, 1);
+    rec.materializeT0 = -1;
+    if (mesh.userData?.freeAttitude !== true) motion.rx = motion.rz = 0;
+    if (rec.spiralY !== 0) {
+      motion.ry = -(Number.isFinite(entity.rot) ? entity.rot : 0);
+      motion.yawValid = true;
+      rec.spiralY = 0;
+    }
+    if (motion.yawValid || motion.scaleValid || motion.rx !== mesh.rotation?.x || motion.rz !== mesh.rotation?.z) {
+      applyLocalMotionPose(mesh, motion);
+    }
+  }
+
+  function noteWreckPresented(rec, mesh) {
+    rec.wreckPresented = true;
+    const base = mesh.scale;
+    rec.wreckScaleBaseX = base && Number.isFinite(base.x) ? base.x : 1;
+    rec.wreckScaleBaseY = base && Number.isFinite(base.y) ? base.y : 1;
+    rec.wreckScaleBaseZ = base && Number.isFinite(base.z) ? base.z : 1;
+  }
+
+  function setWreckScale(rec, motion, share) {
+    motion.scaleValid = true;
+    motion.sx = rec.wreckScaleBaseX * share;
+    motion.sy = rec.wreckScaleBaseY * share;
+    motion.sz = rec.wreckScaleBaseZ * share;
   }
 
   function advanceSpiral(entity, mesh, simTime, dt, a11y, rec, motion) {
@@ -3175,22 +3263,15 @@ export function createShipMicroMotionTracker() {
     // never runs for wrecks. Root scale is set-once-at-build, so this channel owns it
     // multiplicatively off the captured base.
     if (presenting && rec.wreckPresented !== true) {
-      rec.wreckPresented = true;
+      noteWreckPresented(rec, mesh);
       if (!boundHulk && rec.materializeT0 < 0) rec.materializeT0 = simTime;
-      const base = mesh.scale;
-      rec.wreckScaleBaseX = base && Number.isFinite(base.x) ? base.x : 1;
-      rec.wreckScaleBaseY = base && Number.isFinite(base.y) ? base.y : 1;
-      rec.wreckScaleBaseZ = base && Number.isFinite(base.z) ? base.z : 1;
     }
     if (mesh.scale && rec.materializeT0 >= 0 && (!boundHulk || rec.wreckPresented)) {
       const k = (simTime - rec.materializeT0) / MATERIALIZE_S;
       let f = 1;
       if (boundHulk || !Number.isFinite(k) || k < 0 || k >= 1) rec.materializeT0 = -1;
       else f = (0.55 + 0.45 * (1 - Math.pow(1 - k, 3))) * (1 + Math.sin(k * Math.PI) * MATERIALIZE_OVERSHOOT);
-      motion.scaleValid = true;
-      motion.sx = rec.wreckScaleBaseX * f;
-      motion.sy = rec.wreckScaleBaseY * f;
-      motion.sz = rec.wreckScaleBaseZ * f;
+      setWreckScale(rec, motion, f);
     }
 
     if (rec.spiralState === 2) {
@@ -3301,8 +3382,7 @@ export function createShipMicroMotionTracker() {
     rec.mountMesh = null;
     rec.mountHull = null;
     rec.solidParts.length = 0;
-    if (rec.heldWreck) rec.heldWreck.visible = true;
-    rec.heldWreck = null;
+    showHeldWreck(rec);
     rec.bellCount = 0;
     rec.rcsNozzleCount = 0;
     if (rec.bells) rec.bells.length = 0;
@@ -3353,6 +3433,7 @@ export function createShipMicroMotionTracker() {
     unbindEvents,
     updateCraftMicroMotion,
     updateDeathSpiral,
+    showSlammedWreck,
     onFire,
     onVent,
     onDamage,
