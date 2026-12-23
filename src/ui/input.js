@@ -446,6 +446,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
 
   function doFlightInteract() {
     if (isUiInteractionFenced(state) || state.mode !== 'flight' || state.ui?.docked) return false;
+    const quote = swarmFloorPadQuote(nearestSwarmFloorPad(state));
+    if (quote) {
+      bus.emit(SWARM_FLOOR_ARM_REQUEST, quote);
+      return true;
+    }
     if (dockInRange) { doDock(); return true; }
     // Capture-bot finding (2026-11-20): a stranger could not dock by flying at the ring. Near a
     // station, the interact key hands the approach to the autopilot, which flies the corridor
@@ -457,12 +462,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // Mid-run, the interact key does not hand the ship to the autopilot for a station nobody
     // picked: the HUD does not offer it then either (flightHelm.resolveBerthOffer).
     if (offer && (offer.chosen || !activeAuthoredRace(state))) return flyToBerth(offer.station);
-    const quote = swarmFloorPadQuote(nearestSwarmFloorPad(state));
-    if (!quote) return false;
-    const terms = document.querySelector(`#sf-floorpads [data-floor-quote="${quote.entityId}"]`);
-    if (!terms?.getClientRects().length || Number(getComputedStyle(terms).opacity) < 0.5) return false;
-    bus.emit(SWARM_FLOOR_ARM_REQUEST, quote);
-    return true;
+    return false;
   }
 
   // The berth autopilot (2026-11-20): from the station's marker at any distance in the sector.
