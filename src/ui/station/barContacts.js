@@ -739,7 +739,9 @@ function lastShiftLocalReply(state, stationId, contact) {
 function stampUnheardBarRumor(contacts, stationId, state) {
   const rumor = uniqueWreckBarRumor(state, stationId, 'rumors');
   if (!rumor || !rumor.sourceRef) return;
-  const host = contacts.find((contact) => contact && contact.role === 'barkeep') || contacts[0];
+  // A fence's situational line is never a rumor host (the ace-route stamp's rule).
+  const host = contacts.find((contact) => contact && contact.role === 'barkeep')
+    || contacts.find((contact) => contact && !contact.fenceId);
   if (!host || host.rumorSourceRef) return;
   host.rumorSourceRef = rumor.sourceRef;
   const sentence = String(rumor.text || '').split(/(?<=\.)\s/)[0];
@@ -819,7 +821,7 @@ function stampDerelictRumor(contacts, stationId, state) {
     // The barkeep sells directions, but a berth whose barkeep is already telling the
     // silver-draft story hands the line to a generated regular. Authored contacts and
     // existing rumor-stamps are never overwritten.
-    const free = contacts.filter((contact) => contact && !contact.canonicalKey
+    const free = contacts.filter((contact) => contact && !contact.canonicalKey && !contact.fenceId
       && !contact.rumorSourceRef && !contact.bay7Rumor && !contact.derelictRumorRef
       && !contact.choirReliefMemory);
     const host = free.find((contact) => contact.role === 'barkeep') || free[0];
@@ -834,7 +836,8 @@ function stampChoirReliefMemory(contacts, stationId, state) {
   if (stationId !== 'station_helios' && stationId !== 'station_coalition') return;
   const relief = state && state.player && state.player.uniqueWrecks && state.player.uniqueWrecks.choirRelief;
   if (!relief) return;
-  const host = contacts.find((contact) => contact && contact.role === 'barkeep') || contacts[0];
+  const host = contacts.find((contact) => contact && contact.role === 'barkeep')
+    || contacts.find((contact) => contact && !contact.fenceId);
   if (!host) return;
   if (relief.evacuated) {
     host.line = 'Mercy made the medical berth. The Choir paid in person this time.';
