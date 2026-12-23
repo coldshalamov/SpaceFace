@@ -5,6 +5,7 @@ import { LAMP_BUS_VERSION } from '../../data/lampChannels.js';
 import { MATERIAL_ABI_ROLE, materialAbiRoleFromAuthored, normalizeMaterialAbi } from '../materialAbi.js';
 import { sharedMaterialAbiRole, sharedMaterialRoleFromAuthored } from '../sharedMaterialRoles.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
+import { STRIKE_COLORS } from '../vfx/bodyHitRead.js';
 import { prepareCanopyMaterial } from '../canopyMaterialPolicy.js';
 import { shouldUseTransparentSinglePass } from '../transparentSinglePassPolicy.js';
 import {
@@ -495,6 +496,36 @@ const SURFACE_VARYINGS = `
   varying vec4 vBodyFinish;
   varying vec4 vBodyMark;
   varying float vBodyWear;
+  varying vec4 vBodyStrike;
+`;
+
+// Where a shot or a body landed: the plates round that spot flare in the colour of whose hit it was,
+// strongest on the faces turned to it. xy is the distance from the spot in reaches, z its power, w its colour.
+const STRIKE_VERTEX = `
+  vBodyStrike = vec4(0.0);
+  if (strikeRow.z > 0.5) {
+    vec4 strikeAt = vec4(transformed, 1.0);
+    #ifdef USE_BATCHING
+      strikeAt = batchingMatrix * strikeAt;
+    #endif
+    #ifdef USE_INSTANCING
+      strikeAt = instanceMatrix * strikeAt;
+    #endif
+    strikeAt = modelMatrix * strikeAt;
+    float strikeReach = floor(strikeRow.z / 256.0);
+    vBodyStrike.z = (strikeRow.z - strikeReach * 256.0) / 255.0;
+    vBodyStrike.w = floor(strikeReach / 4096.0);
+    strikeReach = (strikeReach - vBodyStrike.w * 4096.0) * 0.25;
+    vBodyStrike.xy = (strikeAt.xz - strikeRow.xy) / strikeReach;
+  }
+`;
+const STRIKE_FRAGMENT = `
+  if (vBodyStrike.z > 0.0) {
+    float strikeFall = 1.0 - smoothstep(0.15, 1.0, length(vBodyStrike.xy));
+    vec3 strikeTone = ${STRIKE_COLORS.map((c) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`)
+    .reduce((out, c, i) => (i ? `(vBodyStrike.w > ${i - 1}.5 ? ${c} : ${out})` : c), '')};
+    totalEmissiveRadiance += strikeTone * (vBodyStrike.z * strikeFall * strikeFall * 2.4);
+  }
 `;
 
 export function createSurfaceMaterial(source, role) {
@@ -519,26 +550,32 @@ export function createSurfaceMaterial(source, role) {
           attribute vec4 sfBodyWear;
         #endif`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
+        vec3 strikeRow;
         #ifdef USE_BATCHING
           int body = int(getIndirectIndex(gl_DrawID));
           vBodyPaint = texelFetch(batchingFinishTexture, ivec2(0, body), 0);
           vBodyLight = texelFetch(batchingFinishTexture, ivec2(1, body), 0);
           vBodyFinish = texelFetch(batchingFinishTexture, ivec2(2, body), 0);
           vBodyMark = texelFetch(batchingFinishTexture, ivec2(3, body), 0);
-          vBodyWear = texelFetch(batchingFinishTexture, ivec2(4, body), 0).x;
+          vec4 wearRow = texelFetch(batchingFinishTexture, ivec2(4, body), 0);
+          vBodyWear = wearRow.x;
+          strikeRow = wearRow.yzw;
         #else
           vBodyPaint = sfBodyPaint;
           vBodyLight = sfBodyLight;
           vBodyFinish = sfBodyFinish;
           vBodyMark = sfBodyMark;
           vBodyWear = sfBodyWear.x;
+          strikeRow = sfBodyWear.yzw;
         #endif`)
+      .replace('#include <project_vertex>', `#include <project_vertex>${STRIKE_VERTEX}`)
       .replace('vPlowRim = sfPlowRim;', 'vPlowRim = vBodyFinish.x;');
     // Packed ORM expands both of these chunks itself. Keep its single fetch
     // and all illustrated/stencil work, replacing only the four input factors.
     shader.fragmentShader = SURFACE_VARYINGS + shader.fragmentShader
       .replace('vec4( diffuse, opacity )', 'vec4( vBodyPaint.rgb, opacity )')
       .replace('totalEmissiveRadiance = emissive;', 'totalEmissiveRadiance = vBodyLight.rgb;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${STRIKE_FRAGMENT}`)
       .replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment)
       .replace('#include <metalnessmap_fragment>', THREE.ShaderChunk.metalnessmap_fragment)
       .replace('roughnessFactor = roughness;', 'roughnessFactor = vBodyPaint.w;')
@@ -557,7 +594,7 @@ export function createSurfaceMaterial(source, role) {
       .replaceAll('sfFrost', 'vBodyFinish.y');
   };
   registerGeometryPreservingShaderHook(material.onBeforeCompile, hook);
-  material.customProgramCacheKey = () => key + '|sf-body-surface-v3|' + (material.envMap ? 'authored' : 'scene');
+  material.customProgramCacheKey = () => key + '|sf-body-surface-v4|' + (material.envMap ? 'authored' : 'scene');
   material.needsUpdate = true;
   return material;
 }

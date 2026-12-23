@@ -20561,6 +20561,17 @@ export function applyAuthoredSurfaceTint(material, hex, role, explicitOverride =
   return material;
 }
 
+/** Write the colour the live ship wore on this authored material into a dead copy of it. */
+export function wearLivePaint(dead, base, palette) {
+  const role = resolveSurfaceDescriptor(base).tintRole;
+  dead.color.copy(base.color);
+  applyAuthoredSurfaceTint({ color: dead.color, userData: { spacefaceFinish: base.userData?.spacefaceFinish } },
+    tintHex(palette, role), role, appearanceOverrideForRole(palette, role));
+  const marks = fittedHullPaint(base.userData, palette.threatPaint);
+  if (marks) dead.userData.spacefaceHullLayout = { ...base.userData.spacefaceHullBounds, ...marks };
+  return dead;
+}
+
 function liftColorFloor(color, floor) {
   const minimum = Number(floor) || 0;
   color.r = Math.max(color.r, minimum);

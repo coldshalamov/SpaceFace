@@ -34,7 +34,8 @@ class El {
 }
 
 function timeRig(t, video = {}) {
-  const state = { settings: { video } };
+  const pilot = { id: 1, alive: true };
+  const state = { settings: { video }, playerId: 1, entities: new Map([[1, pilot]]) };
   const bus = createBus();
   const effects = createTimeEffects(state);
   const off = registerTimeBeats({ state, bus, timeEffects: effects });
@@ -42,7 +43,8 @@ function timeRig(t, video = {}) {
   let now = 1000;
   t.mock.method(performance, 'now', () => now);
   return {
-    effects,
+    effects, pilot,
+    roundClear(p) { bus.emit('swarm:roundClear', p); },
     bossDown() { bus.emit('swarm:bossDown', { name: 'Iron Maw', wave: 5 }); },
     at(elapsed) { now = 1000 + elapsed; return workerRateAt(state, now); },
   };
@@ -65,12 +67,33 @@ test('one boss fall asks once for the boss drag: 0.35 held 600 ms, back by 750 m
   assert.deepEqual(h.effects.describeRequests(), {});
 });
 
-test('reduced effects, off, and motion reduction ask for no boss drag at all', (t) => {
-  for (const video of [{ arcadeEffects: 'reduced' }, { arcadeEffects: 'off' }, { motionReduce: true }]) {
+test('reduced motion gets half the boss drag; reduced effects and off ask for none', (t) => {
+  const half = timeRig(t, { motionReduce: true });
+  half.bossDown();
+  assert.equal(half.effects.describeRequests()[BOSS_TIME_BEAT_SOURCE].holdUntilMs, 1300);
+  for (const video of [{ arcadeEffects: 'reduced' }, { arcadeEffects: 'off' }]) {
     const h = timeRig(t, video);
     h.bossDown();
     assert.deepEqual(h.effects.describeRequests(), {}, `no request under ${JSON.stringify(video)}`);
   }
+});
+
+test('the last kill of a round holds one short beat, unless the same blow already had one', (t) => {
+  const h = timeRig(t);
+  h.roundClear({ lastOne: false });
+  assert.deepEqual(h.effects.describeRequests(), {}, 'a round that ended on the clock has no last kill');
+  h.roundClear({ lastOne: true });
+  assert.ok(h.effects.describeRequests()['beat:hero'].holdUntilMs <= 1060, 'one hero stop, no more');
+  h.at(2000);
+  h.bossDown();
+  h.roundClear({ lastOne: true });
+  assert.deepEqual(Object.keys(h.effects.describeRequests()), [BOSS_TIME_BEAT_SOURCE], 'the boss had it');
+  h.effects.clear(BOSS_TIME_BEAT_SOURCE);
+  h.pilot.alive = false;
+  h.at(4000);
+  h.bossDown();
+  h.roundClear({ lastOne: true });
+  assert.deepEqual(h.effects.describeRequests(), {}, 'and a dead pilot sees Run Over, not a beat');
 });
 
 test('the word names the boss and the killing blow, holds 1.6 s, and the horn speaks once', (t) => {

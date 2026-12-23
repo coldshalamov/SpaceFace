@@ -12,6 +12,7 @@ import {
   applyFlashAccessibility,
   flashScreenCapSize,
   resolveVfxAccessibilityProfile,
+  BIG_FLASH_FRACTION, BIG_FLASHES_PER_SECOND, createFlashBudget,
 } from '../src/render/vfxAccessibility.js';
 import {
   RIBBON_DISCONTINUITY_MAX_WU,
@@ -79,8 +80,8 @@ test('the pooled VFX choke points apply reduced-flash policy to every effect fam
   assert.ok(reduced.op0 < normal.op0);
   assert.ok(reduced.size1 < normal.size1);
   assert.equal(normalCapped.size1, flashScreenCapSize(144));
-  assert.equal(reducedCapped.size1, flashScreenCapSize(144),
-    'both large flashes can reach the same global screen cap');
+  assert.ok(reducedCapped.size1 < 144 * Math.sqrt(BIG_FLASH_FRACTION),
+    'with reduced flashing no flash covers a big part of the picture');
   assert.ok(reducedCapped.size0 < normalCapped.size0);
   assert.ok(reducedCapped.op0 < normalCapped.op0);
   assert.ok(reducedCombustion.op0 <= 0.32,
@@ -684,4 +685,17 @@ test('low detail retains exact warning rails, held junctions and fixed dose band
   coil.removeFromParent();
   cask.removeFromParent();
   tick(3.2);
+});
+
+test('a pile-up of kills shows at most three big flashes in any second', () => {
+  const budget = createFlashBudget();
+  const zoom = 200;
+  const big = zoom * Math.sqrt(BIG_FLASH_FRACTION);
+  let count = 0;
+  for (let i = 0; i < 12; i++) if (budget.take(60, zoom, 5 + i / 30) >= big) count += 1;
+  assert.equal(count, BIG_FLASHES_PER_SECOND);
+  assert.equal(budget.take(10, zoom, 5.4), 10, 'small flashes are never touched');
+  assert.equal(budget.take(60, zoom, 6.4), 60, 'a second later the next is whole again');
+  assert.equal(budget.take(60, zoom, 0.1), 60, 'a new run starts with a full budget');
+  assert.ok(createFlashBudget().take(60, zoom, 1, true) < big, 'reduced flashing has none');
 });

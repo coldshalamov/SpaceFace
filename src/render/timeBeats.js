@@ -16,7 +16,12 @@ const TIME_BEAT_ROWS = Object.freeze({
   // the world drags at 0.35 for 600 ms wall and eases back over 150 ms while the stencilled
   // word and the horn land. Full effects only, like every row here.
   boss: Object.freeze({ scale: 0.35, holdMs: 600, easeOutMs: 150 }),
+  bossReduced: Object.freeze({ scale: 0.35, holdMs: 300, easeOutMs: 150 }),
 });
+// In a fight somebody is always pressing something: only a press after this ends the boss hold.
+const BOSS_HOLD_DEAF_MS = 450;
+// The round's last kill gets the hero stop, unless the same blow just had one.
+const LAST_KILL_GAP_MS = 400;
 export const HERO_TIME_BEAT_SOURCE = 'beat:hero';
 export const DEATH_TIME_BEAT_SOURCE = 'beat:death';
 export const BOSS_TIME_BEAT_SOURCE = 'beat:boss';
@@ -26,10 +31,29 @@ export function beatEffectsAllowed(state) {
     && !motionReducedFromSettings(state.settings);
 }
 
-export function registerTimeBeats({ state, bus, timeEffects = createTimeEffects(state) }) {
+export function registerTimeBeats({ state, bus, timeEffects = createTimeEffects(state), input = globalThis.window }) {
+  let heroAt = -Infinity;
+  let bossAt = -Infinity;
+  let deathAt = -Infinity;
+  const pilotDead = () => {
+    const pilot = state.entities?.get?.(state.playerId);
+    return pilot?.alive === false || performance.now() - deathAt < TIME_BEAT_ROWS.death.holdMs;
+  };
+  const endBossHold = () => {
+    if (!Number.isFinite(bossAt)) return;
+    bossAt = -Infinity;
+    timeEffects.clear(BOSS_TIME_BEAT_SOURCE);
+  };
+  const onPress = (event) => {
+    if (event?.repeat || !(performance.now() - bossAt >= BOSS_HOLD_DEAF_MS)) return;
+    endBossHold();
+  };
+  input?.addEventListener?.('keydown', onPress);
+  input?.addEventListener?.('pointerdown', onPress);
   const offHero = bus.on(HERO_BEAT_EVENT, (beat) => {
     if (!beatEffectsAllowed(state)) return;
     // The hero receipt marks the impact chain's contact (t=0).
+    heroAt = performance.now();
     timeEffects.holdFor(HERO_TIME_BEAT_SOURCE, TIME_BEAT_ROWS.hero);
     state.render?.cameraCtrl?.kickForHeroBeat?.(beat);
   });
@@ -39,7 +63,14 @@ export function registerTimeBeats({ state, bus, timeEffects = createTimeEffects(
     timeEffects.holdFor(HERO_TIME_BEAT_SOURCE, p.stopped ? TIME_BEAT_ROWS.bladeStop : TIME_BEAT_ROWS.bladeBite);
     state.render?.cameraCtrl?.kickForHeroBeat?.({ cause: 'ramBlade', impactNormal: p.impactNormal });
   });
+  const offRoundClear = bus.on('swarm:roundClear', (p) => {
+    if (p?.lastOne !== true || !beatEffectsAllowed(state) || pilotDead()
+      || performance.now() - Math.max(heroAt, bossAt) < LAST_KILL_GAP_MS) return;
+    timeEffects.holdFor(HERO_TIME_BEAT_SOURCE, TIME_BEAT_ROWS.hero);
+  });
   const requestDeathBeat = () => {
+    deathAt = performance.now();
+    endBossHold(); // Run Over wins
     if (!beatEffectsAllowed(state)) return;
     timeEffects.holdFor(DEATH_TIME_BEAT_SOURCE, TIME_BEAT_ROWS.death);
   };
@@ -61,11 +92,18 @@ export function registerTimeBeats({ state, bus, timeEffects = createTimeEffects(
   // census verdict), so this asks once per boss. The hero stop for the same fall
   // still arrives through hero:beat (bossBreak); the lower scale wins while both
   // live, then this row carries the drag on its own. No camera look is requested.
+  // Reduced motion hears of it at half length; reduced or no effects ask for nothing.
   const offBossDown = bus.on('swarm:bossDown', () => {
-    if (!beatEffectsAllowed(state)) return;
-    timeEffects.holdFor(BOSS_TIME_BEAT_SOURCE, TIME_BEAT_ROWS.boss);
+    const video = state.settings?.video;
+    if (arcadeEffectsLevel({ video: { arcadeEffects: video?.arcadeEffects } }) !== 'full' || pilotDead()) return;
+    bossAt = performance.now();
+    timeEffects.holdFor(BOSS_TIME_BEAT_SOURCE,
+      motionReducedFromSettings(state.settings) ? TIME_BEAT_ROWS.bossReduced : TIME_BEAT_ROWS.boss);
   });
   return () => {
+    input?.removeEventListener?.('keydown', onPress);
+    input?.removeEventListener?.('pointerdown', onPress);
+    offRoundClear();
     offHero();
     offBlade();
     offMawIntro();

@@ -90,6 +90,7 @@ import {
   targetHullBankRad,
 } from './thruster/hullBanking.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
+import { hullClassForMass } from '../data/hullFractureSeams.js';
 import { SEAT_LEVEL_S, wreckIsSeated } from './haulPresentation.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { clampSlideAgainstHulls, deathSlideOffset, DEATH_SLIDE_S } from './deathSlide.js';
@@ -136,9 +137,31 @@ const ACCEL_FILTER_RATE = 16;       // smooths sim-step velocity edges across di
 const ACCEL_DEADZONE = 12;          // wu/s^2
 const ACCEL_FULL = 200;
 const ACCEL_SQUAT_PITCH = 0.035;    // speeding up: the tail takes the load
-const BRAKE_DIVE_PITCH = -0.065;    // braking: the nose takes the load
+const BRAKE_DIVE_PITCH = -0.105;    // braking: the nose takes the load
 const LOAD_RATE = 10;
 const LOAD_RETURN_RATE = 5;         // twice as long coming back
+
+// The Rope bites: the hull cocks toward the anchor, catches, and eases back. Lighter turns further.
+const LATCH_COCK_S = 0.07;
+const LATCH_HOLD_S = 0.05;
+const LATCH_EASE_S = 0.26;
+const LATCH_S = LATCH_COCK_S + LATCH_HOLD_S + LATCH_EASE_S;
+const LATCH_YAW = Object.freeze({ light: Math.PI / 20, medium: Math.PI / 30, heavy: Math.PI / 60 });
+
+/** How far a hull is into its latch settle, 0..1, `t` seconds (already paced) after the Rope bit. */
+export function latchSettle(t) {
+  if (!(t >= 0) || t >= LATCH_S) return 0;
+  if (t < LATCH_COCK_S) { const left = 1 - t / LATCH_COCK_S; return 1 - left * left; }
+  if (t < LATCH_COCK_S + LATCH_HOLD_S) return 1;
+  const u = 1 - (t - LATCH_COCK_S - LATCH_HOLD_S) / LATCH_EASE_S;
+  return u * u * u;
+}
+
+// A live ship held by the Rope, a telekinesis box or a mass seed fights the hold: it wrenches in
+// tenths of a second, like an escapement, and burns its thrusters away from you.
+const SQUIRM_YAW = Math.PI / 18;
+const SQUIRM_ROLL = Math.PI / 30;
+const SQUIRM_PUFF_S = 0.18;
 
 // Barrel stroke, in seconds for a medium gun.
 const BARREL_LOAD_S = 0.03;
@@ -226,6 +249,7 @@ function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
   if (rec.deathSlideT >= 0 || rec.dockClampAt > 0) return false;
   if (rec.swingDashT0 >= 0 || rec.rebootT0 >= 0) return false;
   if (rec.breakRollT0 >= 0) return false;
+  if (rec.latchAt >= 0 || rec.squirm) return false;
   if (rec.materializeT0 >= 0 || rec.cloakWaveT0 >= 0 || rec.shieldBreathT0 >= 0) return false;
   if (rec.subTumbleT >= 0 || rec.strike.active) return false;
   if (rec.tumbleReadUntil > (rec.frameSim || 0) && rec.tumbleReadStart <= (rec.frameSim || 0)) return false;
@@ -1162,6 +1186,10 @@ export function createShipMicroMotionTracker() {
         cloakWaveT0: -1,
         swingDashT0: -1,
         breakRollT0: -1,
+        latchAt: -1,
+        latchYaw: 0,
+        squirm: false,
+        squirmPuffAt: 0,
         breakRollDir: 1,
         breakDeniedT0: -1,
         breakDeniedDir: 1,
@@ -1564,6 +1592,7 @@ export function createShipMicroMotionTracker() {
     rec.accelSurge = rec.fwdAccel = 0;
     rec.turnBank = 0;
     rec.breakRollT0 = -1;
+    rec.latchAt = -1;
     rec.breakDeniedT0 = -1;
     rec.hitShare = 1;
     rec.prevRot = null;
@@ -1733,6 +1762,28 @@ export function createShipMicroMotionTracker() {
 
   function onScanPulse() { queuePlayerAction('scanPulse'); }
 
+  // The Rope bit. The hull holding it answers toward the anchor, once.
+  function onTetherAttached(payload) {
+    const rec = payload && craftMotion.get(payload.actorId);
+    if (!rec) return;
+    const toward = Math.atan2(payload.targetZ - payload.sourceZ, payload.targetX - payload.sourceX);
+    if (!Number.isFinite(toward)) return;
+    const off = Math.atan2(Math.sin(toward - rec.rot), Math.cos(toward - rec.rot));
+    const reach = LATCH_YAW[hullClassForMass(rec.mass)];
+    rec.latchYaw = clamp(off, -reach, reach);
+    rec.latchAt = lastSimTime;
+  }
+
+  const staked = new Set();
+  function heldAgainstItsWill(entity, isPlayer, options) {
+    if (isPlayer || entity.type !== 'ship' || entity.alive === false) return false;
+    if (options.tetherActive && options.tetherTargetId === entity.id) return true;
+    if (staked.size && staked.has(entity.id)) return true;
+    const orbit = options.orbit;
+    if (orbit) for (let i = 0; i < orbit.length; i++) if (orbit[i].id === entity.id) return true;
+    return false;
+  }
+
   // The line let go. Collapse the haul on both ends and thump the body along the old pull.
   // released and broke are mutually exclusive per cut, but a stamp guards a double emit.
   function onTetherLetGo(payload) {
@@ -1817,6 +1868,7 @@ export function createShipMicroMotionTracker() {
     pendingPlayerActions.length = 0;
     pendingDeathSlide = null;
     pendingJettisonLoad = 1;
+    staked.clear();
   }
 
   function matchFreshKill(x, z, simTime) {
@@ -1832,6 +1884,7 @@ export function createShipMicroMotionTracker() {
     return false;
   }
 
+  const squirmPuff = { x: 0, z: 0, dirX: 0, dirZ: 0, intensity: 0.75 };
   function emitRcsPulse(entity, firing, runaway) {
     if (!busRef || typeof busRef.emit !== 'function' || !firing) return;
     rcsPulsePayload.x = firing.x;
@@ -2162,6 +2215,9 @@ export function createShipMicroMotionTracker() {
     busSubscribers.push(bus.on('countermeasure:deployed', onCountermeasure));
     busSubscribers.push(bus.on('beacon:deployed', onBeaconDeployed));
     busSubscribers.push(bus.on('scan:pulse', onScanPulse));
+    busSubscribers.push(bus.on('tether:attached', onTetherAttached));
+    busSubscribers.push(bus.on('massSeed:staked', (p) => { if (p?.targetId != null) staked.add(p.targetId); }));
+    busSubscribers.push(bus.on('massSeed:stakeReleased', (p) => { if (p) staked.delete(p.targetId); }));
     busSubscribers.push(bus.on('tether:released', onTetherLetGo));
     busSubscribers.push(bus.on('tether:broke', onTetherLetGo));
   }
@@ -2327,6 +2383,8 @@ export function createShipMicroMotionTracker() {
     // A stationary ship can die before a spring ever wakes. Cache the
     // fittings on first presentation and on authored hull replacement.
     if (rec.mountMesh !== mesh || rec.mountHull !== hull) scanMountPivots(rec, mesh, hull);
+
+    rec.squirm = heldAgainstItsWill(entity, isPlayer, options);
 
     // Quiet settled craft: hold the rest pose, skip RCS/gimbal/bell/haul springs.
     {
@@ -2936,6 +2994,31 @@ export function createShipMicroMotionTracker() {
     motion.rz += (rec.accelSurge + rcsPitchKick) * (reducedMotion ? 0.3 : 1.0);
     motion.rx += hitRoll;
     motion.rz += hitPitch;
+    const ownPose = reducedMotion ? 0.3 : 1;
+    let ownYaw = 0;
+    if (rec.latchAt >= 0) {
+      const t = (simTime - rec.latchAt) * rec.pace;
+      const turn = rec.latchYaw * latchSettle(t) * ownPose;
+      // Your own nose never leaves the pointer, so your ship leans into the bite instead of turning.
+      if (isPlayer) motion.rx += turn; else ownYaw += turn;
+      if (!(t >= 0 && t < LATCH_S)) rec.latchAt = -1;
+    }
+    if (rec.squirm) {
+      const t = Math.floor(simTime * 10) / 10;
+      ownYaw += SQUIRM_YAW * Math.sin(Math.PI * 5 * t) * ownPose;
+      motion.rx += SQUIRM_ROLL * Math.sin(Math.PI * 3.4 * t) * ownPose;
+      if (!(Math.abs(simTime - rec.squirmPuffAt) < SQUIRM_PUFF_S)) {
+        rec.squirmPuffAt = simTime;
+        const you = craftMotion.get(rememberedPlayerId);
+        const dx = rec.px - (you ? you.px : 0), dz = rec.pz - (you ? you.pz : 0);
+        const d = Math.hypot(dx, dz) || 1;
+        squirmPuff.x = rec.px - dx / d * rec.radius * 0.8;
+        squirmPuff.z = rec.pz - dz / d * rec.radius * 0.8;
+        squirmPuff.dirX = -dx / d;
+        squirmPuff.dirZ = -dz / d;
+        emitRcsPulse(entity, squirmPuff, false);
+      }
+    }
     // Impact yaw swing on the hull channel — unowned here (entity sync only resets the root yaw,
     // which is −entity.rot, so sim-frame yaw writes mirrored). Absolute set around the authored
     // base, spring-decays back to it; for the player hull that channel is the heading itself, so
@@ -2946,7 +3029,7 @@ export function createShipMicroMotionTracker() {
       : 0;
     const hullYawOffset = isPlayer
       ? 0
-      : clamp((rec.impactYaw + rec.haulPose.yaw + recoverYawTrim) * (reducedMotion ? 0.3 : 1.0) + rec.subTumbleYaw, -0.62, 0.62);
+      : clamp((rec.impactYaw + rec.haulPose.yaw + recoverYawTrim) * (reducedMotion ? 0.3 : 1.0) + rec.subTumbleYaw + ownYaw, -0.62, 0.62);
     motion.ry = (rec.hullYawBase || 0) - hullYawOffset;
 
     // Hull-scale channels: materialize ramp, cloak ripple, swing stretch, shield breath.

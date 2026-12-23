@@ -13,7 +13,7 @@
 // power card flares the player's hull in the card family's colour for RANK_UP_FLARE_S (250 ms),
 // faded linearly and dimmed under reduced flash. The sim announces the pick (`swarm:rankUp` from
 // swarmJuice); the VFX owner notes it here (`noteRankUpFlash`); this pass paints it.
-import { createHitFlashBook } from './vfx/bodyHitRead.js';
+import { createHitFlashBook, STRIKE_COLORS } from './vfx/bodyHitRead.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY as HULL_FLASH_INTENSITY,
   createAppearance, isInstanceFlashable, setSurfaceFlash, hasSurfaceRow } from './instanceLayer/instanceAppearance.js';
@@ -168,8 +168,11 @@ export function bindHullRupture(group, wreck, trail) {
   rec.heat = trail;
 }
 
-function paint(rec, level, rgb, now, reducedFlash) {
+const struck = { x: 0, z: 0, r: 0, tone: 0, power: 0 };
+
+function paint(rec, level, rgb, now, reducedFlash, spot) {
   const a = rec.appearance;
+  a.spot = spot;
   a.flash = level * HULL_FLASH_INTENSITY;
   a.r = rgb[0]; a.g = rgb[1]; a.b = rgb[2];
   const heat = rec.heat;
@@ -186,6 +189,9 @@ function paintMaterial(paint, base) {
   paint.r = a.r * a.flash + molten;
   paint.g = a.g * a.flash + molten * .21;
   paint.b = a.b * a.flash + molten * .035;
+  const spot = a.spot;
+  paint.power = spot ? spot.power : 0;
+  if (spot) { paint.x = spot.x; paint.z = spot.z; paint.reach = spot.r; paint.tone = spot.tone; }
   if (clone) writePrivateFinish(clone, base, paint);
 }
 
@@ -202,9 +208,12 @@ function privateFinish(base) {
 
 function writePrivateFinish(clone, base, paint) {
   const e = base.emissive, intensity = base.emissiveIntensity;
-  const r = e.r * intensity + paint.r;
-  const g = e.g * intensity + paint.g;
-  const b = e.b * intensity + paint.b;
+  // A part drawn on its own has no spot to light, so the whole part takes some of it.
+  const tone = STRIKE_COLORS[paint.tone] || STRIKE_COLORS[0];
+  const whole = (paint.power || 0) * 0.3;
+  const r = e.r * intensity + paint.r + tone[0] * whole;
+  const g = e.g * intensity + paint.g + tone[1] * whole;
+  const b = e.b * intensity + paint.b + tone[2] * whole;
   // Skip the rewrite only when the clone already holds exactly these values
   // (held frame, saturated heat): an unchanged flash must not repaint colours
   // another driver touched since the last write.
@@ -228,7 +237,8 @@ export function syncHullHitFlash(entityId, group, now, reducedFlash = false, boo
   // paints in the flare's family colour; otherwise the warm combat colour stands.
   const generation = group.userData?.presentationOccupantGeneration;
   const rank = rankFlares.size ? rankUpFlareState(entityId, now, reducedFlash, generation) : null;
-  const level = Math.max(book.level(entityId, now, reducedFlash, generation), rank ? rank.level : 0);
+  const hit = book.level(entityId, now, reducedFlash, generation);
+  const level = Math.max(hit, rank ? rank.level : 0);
   let rec = records.get(group);
   if (rec && rec.generation !== generation) rec = recordFor(group);
   const heat = rec?.heat;
@@ -245,7 +255,9 @@ export function syncHullHitFlash(entityId, group, now, reducedFlash = false, boo
   }
   const current = rec || recordFor(group);
   if (!current.active) prepare(group, current, true);
-  paint(current, level, rank?.rgb || INSTANCE_FLASH_COLOR, now, reducedFlash);
+  const spot = book.strike?.(entityId, hit, reducedFlash, struck) ? struck : null;
+  if (spot) { spot.x += group.position.x; spot.z += group.position.z; }
+  paint(current, level, rank?.rgb || INSTANCE_FLASH_COLOR, now, reducedFlash, spot);
   return level;
 }
 

@@ -13,7 +13,7 @@ import { WeaponRibbonPool } from './ribbonPool.js';
 import { DistortionField, DISTORTION_MODE, POWER_LENS_MAX_PIXELS } from './distortionField.js';
 import { WeaponLightPool } from './weaponLights.js';
 import { HullScorchPool, heatForWeaponVariant, CONTACT_MARK_KINDS, onVisiblePlate } from './contactMarks.js';
-import { createScarHistory, noteHullScorchStrike, resetScarHistory } from './scarHistory.js';
+import { createScarHistory, noteHullScorchStrike, resetScarHistory, SCAR_HISTORY_AFTER_HITS } from './scarHistory.js';
 import { resolveScarSkid, scarSkidSize } from './scarDirection.js';
 import { findScarSeat, reinforceScarSeat } from './scarSeats.js';
 import { weaponEffectSeed } from './energyBoltPool.js';
@@ -1456,6 +1456,34 @@ export class WeaponVfxPresenter {
       opacity: 1,
       heat: 0.8,
     });
+  }
+
+  /** A body slammed into this hull: a burn on the struck plates, as wide as the blow was hard. */
+  slamHull(targetId, worldX, worldZ, nx, nz, size, heat) {
+    if (this._disposed) return -1;
+    const at = this.toLocalXZ(worldX, worldZ, _local);
+    const seat = this._captureTargetLocal(targetId, at.x, 0.35, at.z, nx, 0, nz);
+    if (!seat.attached || !seat.part?.isMesh) return -1;
+    const slots = this.scorches.slots;
+    const near = findScarSeat(slots, targetId, seat.boundKey, seat.x, seat.y, seat.z);
+    if (near >= 0 && slots[near].part === seat.part) {
+      slots[near].heat0 = Math.max(slots[near].heat0, heat);
+      slots[near].width = Math.max(slots[near].width, size);
+      slots[near].height = Math.max(slots[near].height, size * 0.7);
+      reinforceScarSeat(slots[near], seat.x, seat.y, seat.z);
+      return near;
+    }
+    const history = noteHullScorchStrike(this._scarHistory, targetId, worldNowFor(this.state), (grant) => {
+      const s = slots[grant.slot];
+      return !!s && s.alive === 1 && s.targetId === targetId && s.boundKey === seat.boundKey;
+    }, seat.boundKey, SCAR_HISTORY_AFTER_HITS);
+    const slot = this.scorches.spawn({
+      targetId, localX: seat.x, localY: seat.y, localZ: seat.z, nx: seat.nx, ny: seat.ny, nz: seat.nz,
+      attached: true, boundKey: seat.boundKey, part: seat.part, width: size, height: size * 0.7,
+      life: history.life ?? 8, heatLife: 5, persistent: history.persistent, opacity: 1, heat, r: 1, g: 0.42, b: 0.12,
+    });
+    if (slot >= 0 && history.grantRef) history.grantRef.slot = slot;
+    return slot;
   }
 
   releasePooledTransientMarks(entityId) {

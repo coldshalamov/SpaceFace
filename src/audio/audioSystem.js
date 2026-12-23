@@ -2831,6 +2831,7 @@ export const audio = {
     // crusher and furnace throat publish combat:crushed with the crushing toy's id; the billet's
     // footprint verdict (crane job) will publish the same receipt with a billet toy id.
     bus.on('combat:crushed', (p) => this._onMachineCrushed(p));
+    bus.on('combat:wallBank', (p) => worldHandlers.onWallBank(this, p));
     // The bridge crane (fh2-feel-environment-foundry-bridge-crane) warns 2 s before the drop and
     // publishes the drop itself; the siren and the landing thud sit on those two receipts.
     bus.on('foundry:craneWarning', (p) => this._onCraneWarning(p));

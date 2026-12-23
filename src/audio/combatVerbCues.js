@@ -449,7 +449,7 @@ export function combatVerbCueRow(verbId) {
 export function combatVerbRecipe(verbId, payload, trick = null) {
   if (verbId === 'tether:cut') {
     if (payload?.slackDrop) return 'sfx_rope_drop';
-    if (payload?.launchDv > 0) return trick === 'Fling' ? 'sfx_trick_fling' : 'sfx_rope_launch';
+    if (payload?.launchDv > 0) return trick === 'Fling' ? 'sfx_trick_fling' : payload.razor ? 'sfx_rope_launch_razor' : 'sfx_rope_launch';
   }
   const row = combatVerbCueRow(verbId);
   if (!row || row.recipe === 'SILENT') return '';

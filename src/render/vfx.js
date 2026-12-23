@@ -121,7 +121,7 @@ import {
   tableVfxDrawWuFromState,
   projectileOnReadableFrame,
 } from './tabletopPolicy.js';
-import { applyFlashAccessibility, resolveVfxAccessibilityProfile, clampFlashToScreenCap, motionReducedFromSettings } from './vfxAccessibility.js';
+import { applyFlashAccessibility, resolveVfxAccessibilityProfile, clampFlashToScreenCap, createFlashBudget, motionReducedFromSettings } from './vfxAccessibility.js';
 import { EVENT_LIGHT_DECAY, EVENT_LIGHT_GAIN, presetFor, scalePreset } from './vfxColorLightDirector.js';
 import { AMBIENT_FIXTURE_KEYS, makeAmbientFixtureReads, selectAmbientFixtures } from './ambientFixtures.js';
 import { createSceneLight, nocturneForScene, requestSceneLight, sceneLightPool, advanceSceneLights, eventPriorityClass } from './nocturne/bridge.js';
@@ -164,11 +164,14 @@ import {
   WRECK_PING_WINDOW_S,
   WRECK_RESOLVE_PRIORITY,
 } from './vfx/wreckResolveRead.js';
+import { clearThrownBodyTails, createThrownBodyTails, stepThrownBodyTails } from './thrownBodyTails.js';
 import {
   isCrushMoment,
   crushHue,
   crushColorCss,
   crushPlan,
+  blowStrength,
+  wallBankPlan,
   CRUSH_PRIORITY,
 } from './vfx/crushRead.js';
 import {
@@ -524,11 +527,12 @@ import { CauseMarkLayer } from './vfx/causeMarks.js';
 import { StationNightLightLayer } from './vfx/stationNightLights.js';
 import { collectHullWounds, resolveWoundBeat, resolveWoundMetalHeat, woundWorldPoint } from './vfx/woundSmoke.js';
 import { WOUND_METAL_HEAT_S } from './vfx/woundSmoke.js';
-import { DAMAGE_EMIT_CAP, bodyDamageTier, hitFlashLevel, tierEmitRates, seed01, seedSigned, reflectAxis, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
+import { DAMAGE_EMIT_CAP, bodyDamageTier, hitFlashLevel, tierEmitRates, seed01, seedSigned, reflectAxis, BODY_TIER_SPARKS, BODY_TIER_FIRE,
+  HIT_TONE_ARMOR, HIT_TONE_HULL, HIT_TONE_PLAYER } from './vfx/bodyHitRead.js';
 import { bindHullRupture, hullHitFlashBook, HULL_COOLING_S, noteRankUpFlash } from './hullHitFlash.js';
 const _bodyReflectOut = { x: 0, z: 0 };
 const _strike = {};
-const _flankLight = { x: 0, z: 0 };
+const _struckSpot = { x: 0, z: 0, r: 0, tone: 0 };
 import { resolveLineShieldSustain, resolveLatchShieldBite } from './vfx/lineShieldBite.js';
 import { BeaconLampLayer } from './beaconLampLife.js';
 import {
@@ -904,6 +908,7 @@ const SPR_FLASH = 0;   // punch-out flash (muzzle, impact, explosion core): scal
 const SPR_RING = 1;    // expanding shockwave / shield ripple ring: radius eases out, opacity fades
 const SPR_PUFF = 2;    // soft drifting puff (dust, smoke): gentle grow + drift, opacity fades
 const SPR_FRESNEL = 3; // shield-hit fresnel ripple: bright rim ring that snaps to size then fades
+const _bankAway = { x: 0, z: 0 };
 const SPR_COMBUSTION = 4; // asymmetric flame body: irregular edge, directional aspect, fast core-to-sheath fade
 const IMPULSE_SHOVE_RENDER_CAP = 8;
 
@@ -3205,6 +3210,7 @@ export const vfx = {
     // The grace origin is re-stamped on every world (re)materialization so sector population,
     // a fresh run and a restored save never flash as arrivals.
     add('entity:spawned', (p) => this._onShipDropIn(p));
+    add('entity:spawned', (p) => this._onBossPieceTorn(p));
     for (const name of ['sector:enter', 'game:new', 'game:newGame', 'save:loaded']) {
       add(name, () => { this._dropInEnteredAtT = this._causeNow(); });
     }
@@ -3325,6 +3331,7 @@ export const vfx = {
     add('scan:wreckResolved', (p) => this._onWreckResolved(p));
     // inf-crush-read: the crush verdict reads at the anvil — the room's signature death.
     add('combat:crushed', (p) => this._onCrushed(p));
+    add('combat:wallBank', (p) => this._drawWallBank(p.pos, p.normal, p.mass, p.speed, p.entityId));
     // inf-ghost-resolve-read: the deception loop's two ends both read — the contact your
     // pulses harden snaps into a hull, and the one you failed to hold melts away.
     add('scanner:ghostRevealed', (p) => this._onGhostResolved(p));
@@ -3794,8 +3801,10 @@ export const vfx = {
       authored.size1 = size1;
       clampFlashToScreenCap(authored, zoom);
       life = authored.life;
-      size0 = authored.size0;
-      size1 = authored.size1;
+      const largest = Math.max(authored.size0, authored.size1);
+      const allowed = largest > 0 ? this._flashSize(largest) / largest : 1;
+      size0 = authored.size0 * allowed;
+      size1 = authored.size1 * allowed;
     }
     if (kind === SPR_PUFF && this._leanEffects && this._leanEffects.hasPuffFamily()) {
       return this._spawnLeanPuff(x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect, roll,
@@ -3842,6 +3851,13 @@ export const vfx = {
     return st;
   },
 
+  // The picture's one flash budget: what size may this flash have now?
+  _flashSize(size) {
+    const settings = this.state?.settings;
+    return (this._flashBudget ||= createFlashBudget()).take(size, this.state?.camera?.liveZoom, this._t || 0,
+      resolveVfxAccessibilityProfile(settings).flashOpacityScale < 0.5);
+  },
+
   _spawnTrailStreak(x, y, z, life, size0, size1, op0, color, vx, vz, admissionPriority) {
     if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
     if (!richEngineTrailsEnabled(this.state && this.state.settings && this.state.settings.video)) return null;
@@ -3870,6 +3886,7 @@ export const vfx = {
   },
 
   _clearTrailStreaks() {
+    clearThrownBodyTails(this._thrownTails);
     this._leanEffects?.clear(['streak']);
     return true;
   },
@@ -4693,17 +4710,17 @@ export const vfx = {
       // narrower than its bounding radius, so the flank read starts there whenever the receipt
       // carries a real surface point, and falls back to the radius only for a centre-seated tick.
       const onPlate = Math.hypot(pos.x - cx, pos.z - cz) > r * .3;
-      // The shield owns its glass. Solid hits light the actual shaded plates
-      // (including instanced parts), with a range that ends before the midline.
-      if (layer !== 'shield') {
-        _flankLight.x = onPlate ? pos.x + nx * r * .1 : cx + nx * r * .74;
-        _flankLight.z = onPlate ? pos.z + nz * r * .1 : cz + nz * r * .74;
-        const scale = resolveVfxAccessibilityProfile(this.state.settings).flashOpacityScale;
-        this._emitContactLight(contact, _flankLight, 'impact', {
-          color: layer === 'armor' ? '#ffd16b' : '#ff5736', severity: layer,
-          height: r * .32, distance: r * .72, peak: scale * r * r * 1.4 / EVENT_LIGHT_GAIN,
-          decay: 80, ttl: .095,
-        }, p.isPlayer || p.attackerId === this.state.playerId ? 1 : .65);
+      // The shield owns its glass. A solid hit flares the plates round the spot it struck.
+      if (layer !== 'shield' && tgt) {
+        // How much of the ship this blow took decides how far along the hull it glows.
+        const bite = tgt.hullMax > 0 ? Math.min(1, (p.applied || p.amount || 0) / tgt.hullMax * 3) : .4;
+        _struckSpot.x = onPlate ? pos.x - cx : nx * r * .74;
+        _struckSpot.z = onPlate ? pos.z - cz : nz * r * .74;
+        _struckSpot.r = r * (.55 + .75 * bite);
+        _struckSpot.tone = p.attackerId === this.state.playerId ? HIT_TONE_PLAYER
+          : layer === 'armor' ? HIT_TONE_ARMOR : HIT_TONE_HULL;
+        hullHitFlashBook.noteHit(tgt.id, worldNowFor(this.state), .7 + .3 * bite,
+          tgt.occupantGeneration, _struckSpot);
       }
       // A projectile can arrive on either side of its settled damage. Whichever
       // draws the measured fan first consumes this contact's one spark budget.
@@ -5732,18 +5749,24 @@ export const vfx = {
     let generation = null;
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i];
-      if (id == null) continue;
+      if (id == null || ids.indexOf(id) !== i) continue;
       const life = (id === p.targetId ? p.targetGeneration : id === p.otherId ? p.otherGeneration : null)
         ?? (id === p.aId ? p.aGeneration : id === p.bId ? p.bGeneration : null);
       const ent = collisionVisualEntity(this, id, life);
       if (!ent || !ent.pos || ent.alive === false) continue;
-      if (ent.type === 'ship' || ent.type === 'drone' || ent.type === 'wreck' || ent.type === 'station') {
+      // Both ships in a slam keep a burn on the plates where they met. Anything else gets the line mark.
+      if (severity > 0.12 && (ent.type === 'ship' || ent.type === 'drone')) {
+        const ox = p.pos.x - ent.pos.x, oz = p.pos.z - ent.pos.z, off = Math.hypot(ox, oz) || 1;
+        if (this._weaponPresenter?.slamHull?.(ent.id, p.pos.x, p.pos.z, ox / off, oz / off,
+          (ent.radius || 8) * (0.2 + 0.7 * severity), 0.45 + 0.5 * severity) >= 0) continue;
+      }
+      if (!hull && (ent.type === 'ship' || ent.type === 'drone' || ent.type === 'wreck' || ent.type === 'station')) {
         hull = ent;
         generation = life;
-        break;
       }
     }
     if (!hull) return;
+
     const local = hullLocalHit(hull, p.pos.x, p.pos.z, tx, tz);
     layer.noteScar({
       hullId: hull.id,
@@ -6019,6 +6042,7 @@ export const vfx = {
     // publishes only this receipt; ordinary custom contact follows it with legacy `collision`, which
     // the shared pair/tick cooldown consumes rather than drawing twice.
     if (!isProductionPhysicsImpactReceipt(p) || !this._admitLowCollisionContact(p)) return false;
+    this._drawThrownBlow(p);
     return this._emitLowCollisionContact(p);
   },
 
@@ -7619,7 +7643,7 @@ export const vfx = {
     const dx = vx / speed, dz = vz / speed;
     const length = Math.min(62, 18 + p.launchDv * 0.4);
     this._spawnProjectileTrailStreak(x - dx * length * 0.5, stern?.y ?? 0.4, z - dz * length * 0.5,
-      0.30, Math.max(2, back * 0.7), length, policy.opacityScale, '#cbfaff',
+      p.razor ? 0.45 : 0.30, Math.max(2, back * 0.7), length, policy.opacityScale, '#cbfaff',
       dx * (speed + p.launchDv), dz * (speed + p.launchDv), dx, dz, 1);
   },
 
@@ -11179,7 +11203,8 @@ export const vfx = {
   // death. routeDamage precedes the emit, so a dead target IS the crush kill. The victim's
   // entity survives as a record even when dead — its position is the receipt's truth.
   _onCrushed(p) {
-    if (!isCrushMoment(p) || !this._scene) return;
+    // A bank off a wall draws itself where it hit (combat:wallBank).
+    if (!isCrushMoment(p) || p.bounceSpeed > 0 || !this._scene) return;
     const victim = p.entityId != null ? this._ent(p.entityId) : null;
     const pos = victim && victim.pos && Number.isFinite(victim.pos.x) && Number.isFinite(victim.pos.z)
       ? victim.pos
@@ -11214,6 +11239,107 @@ export const vfx = {
     }
     this._eventLight({ x: pos.x, z: pos.z }, plan.light.kind,
       { severity: killed ? 'crush' : null, color: steel, peak: plan.light.peak, distance: plan.light.distance });
+  },
+
+  // A bank reads on the wall, not on the ship: sparks both ways along the face it hit, a glare lying
+  // flat on it and streaks that carry the slide. Size is the energy of the blow.
+  _drawWallBank(pos, normal, mass, speed, seed = 0, wall = true) {
+    if (!this._scene || !normal || !Number.isFinite(pos?.x) || !Number.isFinite(pos.z)
+      || this._tableVfxCulled(pos.x, pos.z)) return false;
+    const reduced = this._isReduced();
+    const plan = wallBankPlan(mass, speed, reduced);
+    const tx = -normal.z;
+    const tz = normal.x;
+    const along = Math.atan2(tz, tx);
+    const lean = Math.atan2(normal.z, normal.x);
+    for (const side of [-1, 1]) {
+      // Leaning a little off the plate, so none of it is drawn into it.
+      const bearing = Math.atan2(tz * side + normal.z * 0.28, tx * side + normal.x * 0.28);
+      this._impactParticleCone(pos.x, pos.z, bearing, 0.5, plan.sparkMin, plan.sparkMax,
+        plan.sparks / 2, `bank:${seed}:${this.state?.tick || 0}:${side}`, 0.4);
+      for (let i = 0; wall && i < plan.streaks; i++) {
+        const reach = plan.streakLength * (0.45 + i * 0.5);
+        const off = 0.5 + i * 1.1;
+        this._spawnProjectileTrailStreak(
+          pos.x + tx * side * reach + normal.x * off, 0.4, pos.z + tz * side * reach + normal.z * off,
+          plan.streakLife, plan.streakWidth / (1 + i * 0.6), plan.streakLength, 0.9 - i * 0.22,
+          i === 0 ? '#ffe2ad' : '#ff9a4a',
+          tx * side * plan.streakSpeed * (1 - i * 0.2), tz * side * plan.streakSpeed * (1 - i * 0.2),
+          tx * side, tz * side, 0.9);
+      }
+    }
+    // Clear of the plate by its own depth: a picture sunk in the wall is a picture nobody sees.
+    const off = 1 + plan.glare * 0.12;
+    this._spawnSprite(SPR_FLASH, pos.x + normal.x * off, 1.2, pos.z + normal.z * off, plan.glareLife,
+      plan.glare * 0.55, plan.glare, 1, 0, '#ffe3b0', 0, 0, 2.4, along, CRUSH_PRIORITY);
+    this._spawnSprite(SPR_PUFF, pos.x + normal.x * off * 1.6, 0.6, pos.z + normal.z * off * 1.6, 0.55,
+      plan.glare * 0.35, plan.glare * 0.95, 0.4, 0, '#a08a72',
+      Math.cos(lean) * 9, Math.sin(lean) * 9, 1.8, along, CRUSH_PRIORITY);
+    return true;
+  },
+
+  // What you threw hits something: the same glare and sparks as a bank, sized by the energy the two shared.
+  _drawThrownBlow(p) {
+    const bodies = this.state?.thrownCarryBodies;
+    if (!bodies?.size || !p?.pos || !p.normal) return;
+    const a = this._ent(p.aId);
+    const b = this._ent(p.bId);
+    const flies = (e) => !!e?.carry && bodies.has(e) && this.state.tick < e.carry.expiresTick;
+    const body = flies(a) ? a : flies(b) ? b : null;
+    if (!body || !(p.preSolveClosingSpeed > 60)) return;
+    const struck = body === a ? b : a;
+    const wall = struck?.physicsBody?.dynamic === false;
+    let mass = body.mass || body.physicsBody?.mass || 20;
+    if (wall) {
+      if (body.type === 'ship' || body.type === 'drone') return; // combat:wallBank draws a thrown ship's.
+    } else {
+      // Only the part of the energy both bodies could have shared: a pebble off a hulk stays a tick.
+      const other = struck?.mass || struck?.physicsBody?.mass || 20;
+      mass = mass * other / (mass + other);
+      if (this._blowTick !== p.tick) { this._blowTick = p.tick; this._blowCount = 0; }
+      if (blowStrength(mass, p.preSolveClosingSpeed) < 0.15 || ++this._blowCount > 3) return;
+    }
+    const sign = body === b ? 1 : -1;
+    const away = _bankAway;
+    away.x = p.normal.x * sign;
+    away.z = p.normal.z * sign;
+    this._drawWallBank(p.pos, away, mass, p.preSolveClosingSpeed, body.id, wall);
+  },
+
+  // The bright tail behind every live throw that is not a ship, through the thrown ship's own streak.
+  // It is the danger sign: when the throw stops counting it snaps off in a puff.
+  _updateThrownBodyTails(dt) {
+    const book = this._thrownTails || (this._thrownTails = createThrownBodyTails());
+    const cam = this.state?.render?.camera?.position;
+    const live = this.state?.mode === 'flight';
+    if (!live || !this._scene) { clearThrownBodyTails(book); return false; }
+    stepThrownBodyTails(this.state, book, dt, this._isReduced(), cam?.x || 0, cam?.z || 0);
+    for (const row of book.live) {
+      const trail = row.plan;
+      const pos = (drawnBody(this.state, row.body.id, _trailDrawnBody) || row.body).pos || row.body.pos;
+      this._spawnProjectileTrailStreak(
+        pos.x - trail.axisX * trail.centerOffset, 0.16, pos.z - trail.axisZ * trail.centerOffset,
+        trail.life, trail.width, trail.length, trail.opacity, trail.color,
+        trail.residentVelocityX, trail.residentVelocityZ, trail.axisX, trail.axisZ,
+        trail.admissionPriority);
+    }
+    for (const row of book.ended) {
+      const pos = row.body.pos;
+      this._impactParticleCone(pos.x, pos.z, 0, Math.PI * 2, 8, 22, 6, `tail:${row.body.id}`, 0.4);
+      this._spawnSprite(SPR_PUFF, pos.x, 0.3, pos.z, 0.26, (row.body.radius || 6) * 0.8,
+        (row.body.radius || 6) * 1.9, 0.3, 0, '#d8fbff', 0, 0);
+      row.body = null;
+    }
+    return book.rows.size > 0;
+  },
+
+  // A boss comes apart in pieces, and each piece is white-hot where it tore for most of a second.
+  _onBossPieceTorn(p) {
+    const piece = this._ent(p?.id ?? p?.entityId);
+    if (!piece?.pos || !(piece.data?.swarmBossChunk === true || piece.data?.mawHalf === true)) return;
+    const size = Math.min(60, (Number(piece.radius) || 12) * 1.2);
+    this._spawnSprite(SPR_COMBUSTION, piece.pos.x, 0.5, piece.pos.z, 0.9, size, size * 0.55,
+      0.7, 0, '#ffb35c', (piece.vel?.x || 0) * 0.9, (piece.vel?.z || 0) * 0.9, 1.6, null, 0.9);
   },
 
   // inf-ghost-resolve-read: the pulse that hardens a ghost contact into a real ship plays at

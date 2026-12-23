@@ -171,6 +171,7 @@ export function buildVfxWakeTable(deps = {}) {
     docking: { kind: 'while', read: dockingProbe },
     hazards: { kind: 'while', read: hazardsProbe },
     brood: { kind: 'while', read: broodProbe },
+    thrown: { kind: 'while', read: (state) => state?.thrownCarryBodies?.size > 0 },
     power: { kind: 'while', read: (state) => !!(state && powerHeld(state)) },
     tumbleEpoch: { kind: 'change', read: () => pitchEpoch() },
     statusSeq: { kind: 'change', read: statusSeqProbe },
@@ -436,6 +437,13 @@ export function buildVfxWakeTable(deps = {}) {
       run: (host, dt) => { host._updateTumbleBodyLanguageVfx(dt); return true; },
       idle: (host) => host._tumbleBodyQuietEmpty === true
         && !(host._tumbleVfxCd && host._tumbleVfxCd.size > 0),
+    },
+    {
+      id: 'thrownTails',
+      wakeWhile: ['thrown'],
+      run: (host, dt) => host._updateThrownBodyTails(dt),
+      // One more frame after the last throw stops counting: that is the frame its tail snaps off.
+      idle: (host) => !(host._thrownTails?.rows.size > 0),
     },
     {
       // Heated-matter sampling has no event or index source (heat lands on live bodies through the

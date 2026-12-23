@@ -44,8 +44,9 @@ export function resetScarHistory(book) {
  * after the pool spawn succeeds, the presenter back-fills `grantRef.slot` with the slot index.
  *
  * Plan: `{ persistent, life, grantRef }` — transient strikes get the caller's own authored life.
+ * `weight` is how many ordinary hits the blow counts for: a body thrown into a hull marks it at once.
  */
-export function noteHullScorchStrike(book, targetId, nowS, isGrantOurs = null, bindingKey = null) {
+export function noteHullScorchStrike(book, targetId, nowS, isGrantOurs = null, bindingKey = null, weight = 1) {
   const plan = { persistent: false, life: null, grantRef: null };
   if (!book || !book.byTarget || targetId == null) return plan;
   let record = book.byTarget.get(targetId);
@@ -84,7 +85,7 @@ export function noteHullScorchStrike(book, targetId, nowS, isGrantOurs = null, b
       }
     }
   }
-  record.hits += 1;
+  record.hits += weight;
   record.lastAt = Number.isFinite(nowS) ? nowS : record.lastAt;
   if (record.hits >= SCAR_HISTORY_AFTER_HITS
     && record.grants.length < SCAR_HISTORY_PER_TARGET

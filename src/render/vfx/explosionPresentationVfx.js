@@ -94,9 +94,11 @@ export function createExplosionPresentationMethods({ SPR_COMBUSTION, SPR_FLASH, 
           this._spawnSprite(SPR_FLASH, x, 0.6, z, 0.1 - age, span * 0.14, span * 0.4,
             0.85 * (direct ? profile.flashOpacityScale : 1), 0, '#fff1cc', vx, vz, 1, angle, entry.priority);
         }
-        // The sprite pool applies flash accessibility to film radiance.
+        // The sprite pool applies flash accessibility to film radiance. A crowd bursting at once
+        // shares the picture's flash budget: the first few are full size, the rest stay local.
+        const lit = this._flashSize ? this._flashSize(span) : span;
         this._spawnSprite(SPR_COMBUSTION, x, 0.75, z, remaining(0.36),
-          span * 0.18, span, 0.96 * fade(0.36), 0, '#fff2d2', vx, vz, 1.14, angle, entry.priority);
+          lit * 0.18, lit, 0.96 * fade(0.36), 0, '#fff2d2', vx, vz, 1.14, angle, entry.priority);
         eject(compact ? 4 : 7);
         if (!direct) contact.lightPool = sceneLightPool(this._scene);
         this._eventLight?.({ x, z }, 'explosion', {

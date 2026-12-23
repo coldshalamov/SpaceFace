@@ -877,8 +877,8 @@ export function createCameraDirector() {
     // A held Tab lock or the Line outranks every fight look (R10): the frame the lock
     // framing owns is never taken by a queued beat.
     if (pl.targetId != null) return true;
-    if (pl.tether && pl.tether.active === true) return true;
-    return false;
+    // A boss is usually killed with the Rope in hand, so the Line alone does not hold back its fall.
+    return pl.tether?.active === true && rec.kind !== 'bossBreak';
   }
 
   function resolveLookSubject(state, rec) {

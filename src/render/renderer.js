@@ -24225,6 +24225,7 @@ export const render = {
               const tetherView = this.state && this.state.player && this.state.player.tether;
               _craftMicroMotionOptions.tetherActive = !!(tetherView && tetherView.active);
               _craftMicroMotionOptions.tetherTargetId = tetherView ? tetherView.targetId : null;
+              _craftMicroMotionOptions.orbit = this.state?.player?.telekinesis?.orbit;
               _craftMicroMotionOptions.tetherLoad = tetherView && Number.isFinite(tetherView.load) ? tetherView.load : 0;
               _craftMicroMotionOptions.tetherPhase = tetherView && tetherView.phase ? tetherView.phase : '';
               _craftMicroMotionOptions.flashReduce = _worldSiteA11y.reducedFlash;

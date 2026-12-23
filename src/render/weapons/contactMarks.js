@@ -551,6 +551,7 @@ export class HullScorchPool {
       && (spec.markKind == null || spec.markKind === CONTACT_MARK_KINDS.scorch)) {
       s.life = Math.max(ENEMY_HULL_SCORCH_MIN_LIFE_S, finiteOr(spec.life, 4));
     }
+    s.heatLife = spec.heatLife || 0;
     s.age = 0;
     s.opacity = Math.max(0, finiteOr(spec.opacity, 1));
     s.heat0 = Math.min(1, Math.max(0, finiteOr(spec.heat, 0.8)));
@@ -649,7 +650,7 @@ export class HullScorchPool {
       alive++;
       const fadeRaw = (s.age < 0.08 ? s.age / 0.08 : Math.max(0, 1 - (s.age - 0.08) / (s.life - 0.08))) * s.opacity;
       const fade = s.persistent ? Math.max(fadeRaw, 0.7 * s.opacity) : fadeRaw;
-      const heat = scorchHeatForAge(s.age, s.life, s.heat0);
+      const heat = scorchHeatForAge(s.age, s.heatLife || s.life, s.heat0);
       this.pos.setXYZ(drawn, x, y, z);
       this.normal.setXYZ(drawn, nx, ny, nz);
       this.size.setXYZW(drawn, s.width, s.height, fade, heat);

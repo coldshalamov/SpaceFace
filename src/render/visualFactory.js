@@ -148,6 +148,8 @@ import {
   waitForOpeningGraphPublicationRelease,
   wholeShipVisualForEntity,
   kestrelWearsPersonalMark,
+  paletteFor,
+  wearLivePaint,
 } from './partsLibrary.js';
 import { interactionProfileForEntity } from '../data/entityInteractionProfiles.js';
 import { resolveCollisionProxyManifest, effectiveCorridorBearingDeg } from '../data/collisionProxyManifests.js';
@@ -5463,7 +5465,35 @@ export function hulkEmberIntensityAt(ageS) {
 // one cold material shared by every spent hulk cloned from the same live material and drops its
 // own clones, so the draw list sorts those leaves together. Same colours, same programs.
 const HULK_DEAD_SOURCE = new WeakMap(); // dead clone -> the live material it was cloned from
-const COLD_HULK_MATERIAL = new WeakMap(); // live material -> the cold dead material its spent hulks share
+const COLD_HULK_MATERIAL = new WeakMap(); // live material -> paint -> the cold dead material its spent hulks share
+
+// The body file is painted at the yard; the ship you killed wore its side's colours, its sheet's accent
+// and its bands. Its wreck keeps them under the soot, whichever wreck of the kind was built first.
+export function paintDeadHulk(materials, entity) {
+  const data = entity?.data;
+  const visual = data?.fractureVisual?.team != null ? data.fractureVisual : data?.hulkVisual;
+  if (!materials) return;
+  if (visual?.team == null) {
+    // No side on record: back to the yard's paint, not the last ship's.
+    for (const material of materials) {
+      const base = material.userData.sfDeadPaint ? coldHulkSourceOf(material) : null;
+      if (!base?.color) continue;
+      material.color.copy(base.color).multiplyScalar(HULK_COLOR_SCALE);
+      delete material.userData.sfDeadPaint;
+    }
+    return;
+  }
+  const hue = visual.hue ?? (visual.stripe ? parseInt(visual.stripe.slice(1), 16) : null);
+  const palette = paletteFor({ type: 'ship', team: visual.team, radius: entity.radius,
+    factionId: data.hulkFactionId ?? visual.factionId ?? null,
+    data: { ...visual, swarmCharacter: hue == null ? undefined : { hue } } });
+  for (const material of materials) {
+    const base = coldHulkSourceOf(material);
+    if (!base?.color || !material.color || material.userData.spacefaceWreckPaint) continue;
+    wearLivePaint(material, base, palette).color.multiplyScalar(HULK_COLOR_SCALE);
+    material.userData.sfDeadPaint = `${material.color.getHexString()}${material.userData.spacefaceHullLayout?.kind ?? ''}`;
+  }
+}
 
 export function hulkEmberSpent(ember, simTime) {
   return !!ember && (Number(simTime) || 0) - (Number(ember.killedAt) || 0) >= HULK_EMBER_SECONDS;
@@ -5499,13 +5529,16 @@ export function settleColdHulk(root) {
     }
     const source = coldHulkSourceOf(material);
     if (!source) continue;
-    let cold = COLD_HULK_MATERIAL.get(source);
+    let paints = COLD_HULK_MATERIAL.get(source);
+    if (!paints) COLD_HULK_MATERIAL.set(source, paints = new Map());
+    const paint = material.userData.sfDeadPaint || '';
+    let cold = paints.get(paint);
     if (!cold) {
       // The first spent clone becomes the shared one; teardown skips shared assets.
       cold = material;
       cold.emissiveIntensity = 0;
       cold.userData.spacefaceSharedAsset = true;
-      COLD_HULK_MATERIAL.set(source, cold);
+      paints.set(paint, cold);
     }
     if (cold !== material) swap.set(material, cold);
   }
@@ -5700,6 +5733,7 @@ function readyPackagedWreck(cache, relativeFile, entity) {
     },
   });
   if (!ready) return null;
+  paintDeadHulk(ready.materials, entity);
   applyFractureStripe(ready.materials, entity);
   const { wrapper: root, controller } = ready.prepared;
   const packaged = ready.root;
@@ -5995,6 +6029,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
           }
           packaged.userData.hulkOfDefId = entity && entity.data && entity.data.hulkOfDefId || null;
           if (emberMats.length) {
+            paintDeadHulk(emberMats, entity);
             root.userData.hulkEmber = {
               mats: emberMats,
               killedAt: Number(entity && entity.data && entity.data.killedAt) || 0,

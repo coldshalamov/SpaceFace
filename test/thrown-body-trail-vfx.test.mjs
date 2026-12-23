@@ -35,7 +35,7 @@ test('thrown-body trail is a bounded actual-velocity plan with strict causal gat
   assert.equal(plan.residentVelocityZ, 0);
   assert.equal(plan.admissionPriority, 0.92);
   assert.ok(plan.length >= 14 && plan.length <= 52);
-  assert.ok(plan.width >= 0.4 && plan.width <= 1.4);
+  assert.ok(plan.width >= 1.6 && plan.width <= 4.8);
   assert.ok(plan.opacity >= 0.55 && plan.opacity <= 0.85);
   assert.ok(plan.cadenceHz >= 8 && plan.cadenceHz <= 12);
 

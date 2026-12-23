@@ -100,6 +100,7 @@ export const BOSS_DOWN_GAIN = 0.9;
 export const BOSS_DOWN_DUCK_S = 0.6;
 export const BOSS_DOWN_DUCK_GAIN = 0.631; // -4 dB
 export const BOSS_DOWN_DUCK_SOURCE = 'bossDown';
+const LAST_KILL_DUCK_S = 0.35;
 // The wallop ducks the music 4 dB for 250 ms through the existing duck contribution
 // (`_duckMusic`, source 'heroWallop') — no new duck path.
 export const HERO_WALLOP_DUCK_S = 0.25;
@@ -173,7 +174,7 @@ export function heroBeatVoice(payload) {
   if (payload.cause === 'razorRelease') {
     return { layers: [], silentReason: HERO_RAZOR_RELEASE_SILENT_REASON };
   }
-  if (payload.cause === 'throwKillHeavy') {
+  if (payload.cause === 'throwKillHeavy' || payload.cause === 'caromKill') {
     const impact = HERO_THROW_IMPACT_BY_CLASS[payload.massClass] || HERO_THROW_IMPACT_BY_CLASS.medium;
     return {
       layers: [
@@ -387,6 +388,12 @@ function playBossDown(host, payload) {
       captionOwned: true,
     });
   }
+}
+
+/** The round's last kill lands in a dip of the music. The hit itself is not dipped. */
+function dipLastKill(host, payload) {
+  if (payload?.lastOne !== true || !host || host.rt?._pitLost || typeof host._duckMusic !== 'function') return;
+  host._duckMusic(LAST_KILL_DUCK_S, { source: 'lastKill', gain: BOSS_DOWN_DUCK_GAIN });
 }
 
 /**
@@ -625,6 +632,7 @@ export function registerFeelVerbCues(bus, host) {
   bus.on('blade:struck', (payload) => playBlade(host, payload));
   bus.on('hull:trick', (payload) => playHullTrick(host, payload));
   bus.on('swarm:bossDown', (payload) => playBossDown(host, payload));
+  bus.on('swarm:roundClear', (payload) => dipLastKill(host, payload));
   for (const [event, listener] of Object.entries(HAUL_LISTENERS)) bus.on(event, (payload) => listener(host, payload));
   return ['telekinesis:cast', 'telekinesis:refused', 'telekinesis:end', 'wreck:split', 'hero:beat', 'blade:struck', 'hull:trick', 'swarm:bossDown',
     ...Object.keys(HAUL_LISTENERS)];

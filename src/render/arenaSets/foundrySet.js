@@ -2282,7 +2282,7 @@ function* createFoundrySetSteps(scene, {
         const clock = foundryMachinePhase(fixture.machine, machineElapsed);
         const active = clock?.phase === 'surge';
         const hearth = fixture.machine.kind === 'hearth';
-        const warning = clock?.phase === 'warning' && (flashReduce || Math.floor(clock.time * 8) % 2 === 0);
+        const warning = clock?.phase === 'warning' && (flashReduce || Math.floor(clock.time * 5) % 2 === 0);
         if (hearth && active) hearthSwell = 1;
         // A furnace spits slag onto the deck the moment it surges: one orange pool at its mouth.
         if (!hearth) {

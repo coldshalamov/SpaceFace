@@ -244,13 +244,13 @@ test('F launch reads the queued kick and exit velocity, while letting go at rest
     f.pressF();
     assert.equal(cuts.length, 1);
     const [cut] = cuts;
-    const launch = streaks.filter(s => s.life === 0.30);
+    const launch = streaks.filter(s => s.life === (cut.razor ? 0.45 : 0.30));
     if (speed) {
       assert.ok(cut.launchDv > 0);
       assert.equal(f.state.masslineReleaseVerdict?.targetId, f.anchor.id);
       assert.equal(launch.length, 1);
       assert.equal(launch[0].axis, Math.atan2(cut.velocity.z, cut.velocity.x));
-      assert.equal(plays.filter(p => p.id === 'sfx_rope_launch').length, 1);
+      assert.equal(plays.filter(p => p.id === (cut.razor ? 'sfx_rope_launch_razor' : 'sfx_rope_launch')).length, 1);
       assert.ok(!plays.some(p => p.id === 'sfx_rope_drop'));
     } else {
       assert.equal(cut.slackDrop, true);

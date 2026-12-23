@@ -21,6 +21,7 @@ const RECEIPT_CAPTIONED = new Set([
 
 const ROPE_CAPTIONS = Object.freeze({
   sfx_rope_launch: 'The Rope flings you clear.',
+  sfx_rope_launch_razor: 'Perfect release. The Rope snaps you loose.',
   sfx_rope_snag_clear: 'The Rope slips free.',
   sfx_rope_ratchet: 'The winch catches.',
   sfx_trick_catch: 'The catch throws you round.',

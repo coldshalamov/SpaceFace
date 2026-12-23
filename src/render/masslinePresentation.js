@@ -178,7 +178,8 @@ export function resolveThrownBodyTrailPlan(input = {}, out = {}) {
   const intensity = clamp01((speed - 48) / 192);
   const reduced = source.reduced === true;
   const fullLength = 14 + intensity * 38;
-  const fullWidth = 0.4 + intensity;
+  // A big body drags a broad tail, so a boulder's throw reads from across the room.
+  const fullWidth = 1.6 + intensity * 1.6 + Math.min(1.6, Math.max(0, finite(source.radius, 0)) * 0.07);
   const fullOpacity = 0.55 + intensity * 0.3;
   const length = reduced ? Math.min(22, fullLength * 0.42) : fullLength;
   const width = reduced ? fullWidth * 0.65 : fullWidth;

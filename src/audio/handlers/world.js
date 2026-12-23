@@ -14,6 +14,7 @@ import { slotUnitsFit, unitsPerSlotForDef } from '../../data/cargoSlots.js';
 import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { ceresActivityActorWorldRecordId } from '../../data/trafficPresentationReads.js';
 import { engineIdleCue } from '../../presentation/throttleAnswer.js';
+import { blowStrength } from '../../render/vfx/crushRead.js';
 import { leftoverMechanicLines } from '../../story/mechanicVoice.js';
 import { heatLevelFor } from '../../systems/heat.js';
 import { indexedWorldRecordEntity } from '../../world/livingWorldViews.js';
@@ -273,8 +274,15 @@ export function onFoundryPress(host, p) {
     return voice;
   }
 
+/** A bank rings the plate it hit: louder and deeper with the blow. */
+export function onWallBank(host, p) {
+    if (!p?.pos) return null;
+    const s = blowStrength(p.mass, p.speed);
+    return host.play('wall_bank_ring', { position: p.pos, gain: 0.45 + 0.5 * s, rate: 1.22 - 0.42 * s });
+  }
+
 export function onMachineCrushed(host, p) {
-    if (!p) return null;
+    if (!p || p.bounceSpeed > 0) return null;
     const recipeId = machineCrushRecipe(p.toyId);
     if (!recipeId) return null;
     const entity = p.entityId != null && host.state && host.state.entities

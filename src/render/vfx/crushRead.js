@@ -121,14 +121,15 @@ export function wallBankPlan(mass, speed, reduced = false) {
   const k = reduced ? 0.6 : 1;
   return {
     strength: s,
-    sparks: Math.round(8 + s * 14),
-    sparkMin: 22 + s * 26,
-    sparkMax: 70 + s * 110,
+    sparks: Math.round(8 + s * 28),
+    sparkMin: 22 + s * 40,
+    sparkMax: 80 + s * 190,
     streaks: s > 0.45 ? 3 : 2,
-    streakLength: (7 + s * 17) * k,
-    streakWidth: 0.35 + s * 0.75,
-    streakSpeed: (26 + s * 60) * k,
-    streakLife: reduced ? 0.3 : 0.2 + s * 0.12,
-    glare: (4 + s * 11) * k,
+    streakLength: (8 + s * 26) * k,
+    streakWidth: 0.9 + s * 3,
+    streakSpeed: (26 + s * 80) * k,
+    streakLife: reduced ? 0.34 : 0.2 + s * 0.18,
+    glare: (6 + s * 26) * k,
+    glareLife: reduced ? 0.24 : 0.12 + s * 0.08,
   };
 }

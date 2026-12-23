@@ -73,6 +73,35 @@ export function clampFlashToScreenCap(authored, liveZoom) {
   return authored;
 }
 
+// One flash is limited above. This limits how many arrive together: no more than three large
+// flashes (3 percent of the glass or more) in any one second, the published rule for flashing
+// pictures. The rest are still drawn, just under that size.
+export const BIG_FLASH_FRACTION = 0.03;
+export const BIG_FLASHES_PER_SECOND = 3;
+
+/** One per picture. `take` answers with the size a flash may have at `nowS`. */
+export function createFlashBudget() {
+  const times = new Float64Array(BIG_FLASHES_PER_SECOND).fill(-Infinity);
+  let latest = -Infinity;
+  return {
+    take(size, liveZoom, nowS, reducedFlash = false) {
+      const zoom = Number.isFinite(liveZoom) && liveZoom > 0 ? liveZoom : FLASH_LIVEZOOM_FALLBACK;
+      const big = zoom * Math.sqrt(BIG_FLASH_FRACTION);
+      if (!(size >= big)) return size;
+      if (nowS < latest) times.fill(-Infinity); // a new run
+      latest = nowS;
+      if (!reducedFlash) {
+        for (let i = 0; i < times.length; i += 1) {
+          if (nowS - times[i] < 1) continue;
+          times[i] = nowS;
+          return size;
+        }
+      }
+      return big * 0.98;
+    },
+  };
+}
+
 /**
  * Convert a brief additive flash to a lower-amplitude, longer readable cue. `out` allows the pooled
  * runtime to reuse one scratch record; tests and tooling can omit it for a plain value result.

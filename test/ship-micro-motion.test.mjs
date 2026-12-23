@@ -705,3 +705,53 @@ test('ship micro-motion: zero world dt does not advance recoil or death spiral s
   assert.equal(wreckRec.spiralT0, spiralT0, 'death spiral clock does not advance while the world is held');
   assert.equal(wreckMesh.rotation.y, yaw, 'death spiral pose is frozen');
 });
+
+test('a hull turns toward the anchor as the Rope bites, eases back, and your own leans instead', () => {
+  const bus = createBus();
+  const tracker = createShipMicroMotionTracker();
+  tracker.bindEvents(bus);
+  const foe = { id: 5, type: 'ship', mass: 14, radius: 6, rot: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, flags: {} };
+  const mesh = createMockMesh();
+  const show = (t, options = {}) => {
+    mesh.userData.hull.rotation.x = mesh.userData.hull.rotation.z = 0;
+    tracker.updateCraftMicroMotion(foe, mesh, t, 0.016, options);
+    return mesh.userData.hull.rotation;
+  };
+  show(1);
+  bus.emit('tether:attached', { actorId: 5, targetId: 9, sourceX: 0, sourceZ: 0, targetX: 0, targetZ: 40 });
+  assert.ok(show(1.07).y < -0.08, `nose swings toward the anchor: ${mesh.userData.hull.rotation.y}`);
+  assert.ok(Math.abs(show(1.9).y) < 0.001, 'and comes back');
+  show(2, { playerId: 5 });
+  bus.emit('tether:attached', { actorId: 5, targetId: 9, sourceX: 0, sourceZ: 0, targetX: 0, targetZ: 40 });
+  const mine = show(2.07, { playerId: 5 });
+  assert.equal(Math.abs(mine.y), 0, 'your nose stays on the pointer');
+  assert.ok(mine.x > 0.08, `your hull leans into the bite: ${mine.x}`);
+});
+
+test('a live ship on your line fights it, and goes still when let go', () => {
+  const bus = createBus();
+  const puffs = [];
+  bus.on('ship:rcsPulse', (p) => puffs.push({ dirX: p.dirX }));
+  const tracker = createShipMicroMotionTracker();
+  tracker.bindEvents(bus);
+  const you = { id: 1, type: 'ship', isPlayer: true, mass: 20, radius: 6, rot: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, flags: {} };
+  const foe = { id: 5, type: 'ship', mass: 14, radius: 6, rot: 0, pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 }, flags: {} };
+  const yours = createMockMesh(), theirs = createMockMesh();
+  const yaws = (from, options) => {
+    const out = [];
+    for (let i = 0; i < 12; i++) {
+      theirs.userData.hull.rotation.x = theirs.userData.hull.rotation.z = 0;
+      tracker.updateCraftMicroMotion(you, yours, from + i / 30, 1 / 30, { playerId: 1, ...options });
+      tracker.updateCraftMicroMotion(foe, theirs, from + i / 30, 1 / 30, { playerId: 1, ...options });
+      out.push(theirs.userData.hull.rotation.y);
+    }
+    return Math.max(...out) - Math.min(...out);
+  };
+  assert.ok(yaws(1, { orbit: [{ id: 5 }] }) > 0.2, 'held in a telekinesis orbit it wrenches');
+  assert.ok(puffs.length >= 2 && puffs.every((p) => p.dirX <= 0), 'its thrusters fire at you, to push it away');
+  assert.ok(yaws(3, {}) < 0.001, 'let go, it flies straight');
+  bus.emit('massSeed:staked', { targetId: 5 });
+  assert.ok(yaws(5, {}) > 0.2, 'staked by a mass seed it wrenches');
+  bus.emit('massSeed:stakeReleased', { targetId: 5 });
+  assert.ok(yaws(7, {}) < 0.001);
+});
