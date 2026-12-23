@@ -127,7 +127,7 @@ test('the one-enemy start leaves checkpoint launches alone and restores the choi
       review.click();
     };
     assert.equal(toggle.disabled, false);
-    assert.equal(thinPurse.hidden, true);
+    assert.equal(thinPurse, undefined, 'Thin Purse is no longer offered in the picker');
     assert.match(summary.textContent, /0 Scrap to start/);
     assert.deepEqual(purseTiles(), ['', '', '', ''], 'a zero-Scrap opening headlines no reward on the tiles (shown only when above 0)');
     assert.equal(toggle.getAttribute('aria-pressed'), 'false');
@@ -135,8 +135,7 @@ test('the one-enemy start leaves checkpoint launches alone and restores the choi
     assert.match(toggle.textContent, /then the wave/);
 
     zone(/Round 11/).click();
-    assert.equal(thinPurse.hidden, false);
-    thinPurse.click();
+    assert.equal(thinPurse, undefined);
     assert.match(summary.textContent, /cr to spend/);
     assert.ok(!purseTiles().some((tile) => /2,400/.test(tile)), 'no stake funds a run: every run starts at zero');
     assert.equal(toggle.disabled, true);
@@ -145,12 +144,12 @@ test('the one-enemy start leaves checkpoint launches alone and restores the choi
     launch();
     assert.equal(launches[0].survivalSetup.wave, 11);
     assert.equal(launches[0].zeroScrapOpening, undefined);
-    assert.deepEqual(launches[0].swarmThreats, ['thin_purse']);
+    assert.equal(launches[0].swarmThreats, undefined);
     assert.notEqual(launches[0].openingLesson, true);
 
     root.querySelector('#sf-prep-tab-0').click();
     zone(/^Round 1\b/).click();
-    assert.equal(thinPurse.hidden, true);
+    assert.equal(thinPurse, undefined);
     assert.match(summary.textContent, /0 Scrap to start/);
     assert.equal(toggle.disabled, false);
     assert.equal(toggle.getAttribute('aria-pressed'), 'true');

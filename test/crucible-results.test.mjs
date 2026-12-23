@@ -883,10 +883,10 @@ const WAVE_6_DEATH = Object.freeze({
   ],
 });
 
-test('a Gauntlet debrief names the settled salvage and the Swarm wallet', () => {
+test('a Gauntlet debrief never names the Swarm hangar wallet', () => {
   const result = { ...WAVE_6_DEATH, ruleset: 'scored', bankedBounty: 44, hangarBounty: 120 };
   const deposit = '44 cr added to the Swarm hangar.';
-  assert.ok(mountResults(result).lines.includes(deposit));
+  assert.ok(!mountResults(result).lines.some(line => line.includes('added to the Swarm hangar')));
   assert.ok(!mountResults({ ...result, bankedBounty: NaN }).lines.some(line => line.includes('added to the Swarm hangar')));
   const practice = mountResults({ ...result, recordRules: { mode: 'practice' } });
   assert.ok(practice.lines.includes('Practice run. It didn’t count.'), 'one plain practice note, no clerk words');

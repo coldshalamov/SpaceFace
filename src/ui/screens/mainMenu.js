@@ -473,26 +473,15 @@ function titleTabLadder(r) {
  * (Back / Esc / B — stay on the setup screen).
  */
 export function openSwarmRunCard(threatRows, initialPicks = []) {
+  const offeredRows = (threatRows || []).filter((r) => r && r.offered !== false);
   const seeded = new Set(Array.isArray(initialPicks) ? initialPicks : []);
-  const picks = new Set((threatRows || []).filter((r) => seeded.has(r.id)).map((r) => r.id));
+  const picks = new Set(offeredRows.filter((r) => seeded.has(r.id)).map((r) => r.id));
   const render = (close) => {
     const wrap = el('div', 'sf-swarm-card__body');
     const row = el('div', 'sf-swarm-card__threats');
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', 'Threats');
-    const byId = new Map((threatRows || []).map((r) => [r.id, r]));
-    const totalLine = el('p', 'sf-confirm__body sf-swarm-card__total', '');
-    totalLine.setAttribute('aria-live', 'polite');
-    const syncTotal = () => {
-      if (!picks.size) {
-        totalLine.textContent = 'Banked Bounty ×1.00 · Normal run';
-        return;
-      }
-      let mult = 1;
-      for (const id of picks) mult *= (1 + (byId.get(id)?.bounty || 0));
-      totalLine.textContent = `Banked Bounty ×${mult.toFixed(2)} · ${Math.round((mult - 1) * 100)}% more hangar credits`;
-    };
-    for (const threat of threatRows) {
+    for (const threat of offeredRows) {
       const chip = el('button', 'sf-confirm__key sf-swarm-card__threat');
       const head = el('span', 'sf-swarm-card__threat-head', `${threat.name} · +${Math.round(threat.bounty * 100)}% Bounty`);
       const sub = el('span', 'sf-swarm-card__threat-sub', threat.blurb);
@@ -506,13 +495,11 @@ export function openSwarmRunCard(threatRows, initialPicks = []) {
         ev.stopPropagation();
         if (picks.has(threat.id)) picks.delete(threat.id); else picks.add(threat.id);
         chip.setAttribute('aria-checked', picks.has(threat.id) ? 'true' : 'false');
-        syncTotal();
         cue('confirm');
       });
       row.appendChild(chip);
     }
-    syncTotal();
-    wrap.append(row, totalLine);
+    wrap.appendChild(row);
     return wrap;
   };
   return confirm({

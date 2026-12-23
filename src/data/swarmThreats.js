@@ -22,7 +22,7 @@ export const SWARM_THREATS = Object.freeze([
     blurb: 'Every round has 35% more enemies.',
   }),
   Object.freeze({
-    id: 'thin_purse', name: 'Thin Purse', bounty: 0.15, purse: 0.5,
+    id: 'thin_purse', name: 'Thin Purse', bounty: 0.15, purse: 0.5, offered: false,
     blurb: 'Halves the Scrap you start the run with.',
   }),
   Object.freeze({

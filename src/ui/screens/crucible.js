@@ -1285,7 +1285,7 @@ export const crucibleScreen = {
     pin(threats, { gap: '10px', 'align-items': 'stretch', 'flex-wrap': 'wrap' });
     const threatButtons = [];
     const threatSentence = el('p', 'k-sentence sf-crd-threat-sub', '');
-    const activeThreatPicks = () => [...threatPicks].filter(id => id !== 'thin_purse' || !zeroScrapOpening());
+    const activeThreatPicks = () => [...threatPicks].filter(id => SWARM_THREAT_BY_ID[id]?.offered !== false && (id !== 'thin_purse' || !zeroScrapOpening()));
     function syncThreat() {
       const on = !daily && ruleset === SWARM_RULESET;
       if (threatLi && threatLi.style) { threatLi.hidden = !on; threatLi.style.display = on ? '' : 'none'; }
@@ -1307,6 +1307,7 @@ export const crucibleScreen = {
       threatSentence.textContent = `${names} on. When the run ends, your banked Bounty is paid at ×${mult.toFixed(2)} — ${extraPct}% more hangar credits (the permanent money that buys bay hulls).`;
     }
     for (const threat of SWARM_THREATS) {
+      if (threat.offered === false) continue;
       const card = word(`${threat.name} · +${Math.round(threat.bounty * 100)}% Bounty`, 'k-word--fine sf-crd-threat');
       paintKey(card, 'small');
       card.dataset.threatId = threat.id;
@@ -4540,8 +4541,6 @@ export const crucibleResultsScreen = {
       title.appendChild(el('p', 'k-sentence', PRACTICE_RUN_NOTE));
     } else if (result?.stopReason === 'player_retired' && result.bankLine) {
       title.appendChild(el('p', 'k-sentence', result.bankLine));
-    } else if (result?.ruleset === 'scored' && Number.isSafeInteger(result.bankedBounty) && result.bankedBounty > 0) {
-      title.appendChild(el('p', 'k-sentence', `${result.bankedBounty.toLocaleString()} cr added to the Swarm hangar.`));
     }
     rootEl.appendChild(title);
 
@@ -5434,18 +5433,7 @@ export function resultCelebration(result) {
     lines.push(`Checkpoint banked — the next run can open at Round ${cp.startWave}`
       + (Number(cp.purse) > 0 ? ` with ${cp.purse} Scrap.` : '.'));
   }
-  const banked = Number.isFinite(result.bankedBounty) ? result.bankedBounty : null;
-  const chest = Number.isFinite(result.hangarBounty) ? result.hangarBounty : null;
-  if (banked != null && chest != null) {
-    lines.push(banked > 0
-      ? `Banked +${banked} cr · ${chest} cr in all.`
-      : `Banked: ${chest} cr.`);
-    if (result.outcome === 'defeat' && result.stopReason !== 'player_retired') {
-      lines.push(result.ruleset === SWARM_RULESET
-        ? 'Defeat banks 50% of your remaining earned credits.'
-        : 'Defeat banks 50% of the remaining run purse.');
-    }
-  }
+
   // One new thing per run, shown as an object (FND-PLAY-BETWEEN-RUNS).
   const newThing = runOverNewThingLine(result);
   if (newThing) lines.push(newThing);

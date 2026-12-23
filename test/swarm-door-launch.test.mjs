@@ -247,7 +247,7 @@ test('the wager popup shows at Launch: seeded with the setup picks, Fly resolves
   assert.equal(seededChip.getAttribute('aria-checked'), 'true', 'the popup starts from the setup screen picks');
   assert.match(seededChip.textContent || '', /Bounty/, 'the chip names the credit it pays more of');
   const total = dom.document.querySelector('.sf-swarm-card__total');
-  assert.ok(total && (total.textContent || '').includes('×1.25'), 'the popup totals the stacked banked Bounty in plain numbers');
+  assert.equal(total, null, 'the popup no longer totals the stacked banked Bounty');
   assert.equal(dom.document.querySelector('.sf-swarm-card__more'), null, 'no button prompts toward a screen the player already visited');
   const { confirmGamepadNav, confirmGamepadAccept } = await import('../src/ui/confirm.js');
   fly.focus();

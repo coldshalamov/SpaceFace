@@ -337,8 +337,8 @@ test('SWARM-05: the celebration band reads the settled run, stars and all', () =
     const lines = textLines(band).join(' | ');
     assert.match(lines, /NEW BEST/);
     assert.match(lines, /★★☆ · 2 new/);
-    assert.match(lines, /Banked \+140 cr/);
-    assert.match(lines, /515 cr/);
+    assert.doesNotMatch(lines, /Banked \+140 cr/);
+    assert.doesNotMatch(lines, /515 cr/);
     assert.match(lines, /New starting kit: Ricochet Runner\./, 'the one new thing shows as an object, its id resolved to its label');
     assert.match(lines, /Round 10/);
     // Rooms are earned by champion kills, not stars (FND-PLAY-BETWEEN-RUNS).

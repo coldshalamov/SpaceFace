@@ -318,7 +318,6 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   delete launchSetup.ghostHash;
   delete launchSetup.swarmStake;
   delete launchSetup.swarmThreats;
-  delete launchSetup.swarmPerks;
   delete launchSetup.openArmoryBeforeRound1;
   delete launchSetup.zeroScrapOpening;
   delete launchSetup.retryOpeningEquipment;
