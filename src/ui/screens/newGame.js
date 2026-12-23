@@ -330,7 +330,7 @@ export const newGameScreen = {
     // flag: a tablet held landscape or a touch laptop gets the desk stage and the desk rules together.
     const phone = phonePage();
     rootEl.classList.toggle(NEW_GAME_PHONE_CLASS, phone);
-    // the desk stage stands in the release yard, gates open
+    // The release yard stays behind the scroll in both layouts.
     this._place = seatPlace(rootEl, 'release-yard');
 
     // Title. `.sf-ng-header` is an inert hook the layout probe measures.
@@ -801,11 +801,7 @@ export const newGameScreen = {
     // SPIN THE YARD: drag the ring; each hull's mass sets how it answers; release settles and picks
     const mass = {};
     for (const s of NEW_GAME_STARTERS) mass['starter:' + s.id] = starterAirCard(s).massT;
-    // Phones show the produced hull portrait and full-width measured dials. Do not mount a
-    // second hidden WebGL model carousel behind the phone's ordinary hull-choice row.
-    // The three hulls are alternatives, so their names stand as ONE row of choices under the hull
-    // (nameRow), apart from the run's rail below: seated round the ring, the two off the front landed on
-    // the rail's stops and read as its milestones.
+    // Touch uses the same selection buttons with portraits instead of a model ring.
     if (phone) {
       starterWords.classList.add('sf-ng-ships');
       pick.appendChild(starterWords);
@@ -1030,7 +1026,7 @@ export const newGameScreen = {
     if (this._paintStats) this._paintStats(starter);
     const ship = shipDefFor(refs.ctx, starter.shipId);
     refs.hullName.textContent = (ship && ship.name) || starter.name;
-    refs.hullBlurb.textContent = starter.blurb;
+    refs.hullBlurb.textContent = refs.phone ? starter.summary : starter.blurb;
     refs.renderLoadout(starter);
     refs.renderWorkPreview(starter);
     // a poster-only stage has no mount but still shows the picked hull
