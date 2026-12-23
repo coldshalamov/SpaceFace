@@ -46,6 +46,8 @@ import { projectNpcJobsById, projectLanternWard, LANTERN_WARD_VITAL_KEYS,
   lanternWardPresentationLife, lanternWardVitalValue } from './npcJobsMirror.js';
 import { latestPlayerImpactFromTrace } from '../../combat/presentationImpact.js';
 import { recoveryOperationId } from '../../combat/recoveryOperation.js';
+import { haulCarriedBy, haulStrengthNow, readHaul } from '../../combat/haulState.js';
+import { isSwarmRun } from '../../core/runState.js';
 import { initializePresentationAdmission } from '../../core/presentationAdmission.js';
 import { ASTEROID_FIELD_CELL } from '../../world/asteroidField.js';
 import '../../render/tabletopPolicy.js';
@@ -1718,10 +1720,17 @@ function projectDomainLeaf(rule, v, state) {
     if (!out) return null;
     const tether = state?.player?.tether;
     const targetId = tether?.active ? tether.targetId ?? null : null;
+    const body = targetId == null ? null : state?.entities?.get?.(targetId) ?? null;
+    // What the page needs to say which ships letting go now would break: the haul is worker-only.
+    const load = body && isSwarmRun(state.run) ? readHaul(state, body) : null;
     out.presentationHold = {
       targetId,
       attachmentId: tether?.active ? tether.attachmentId ?? null : null,
-      occupantGeneration: targetId == null ? null : state?.entities?.get?.(targetId)?.occupantGeneration ?? null,
+      occupantGeneration: body?.occupantGeneration ?? null,
+      // Let go, a haul counts more of what it carries. The Freight Train breaks anything: a finite
+      // number, so it survives the trip.
+      strength: load ? Math.min(Number.MAX_SAFE_INTEGER, haulStrengthNow(state, { ...load, held: false })) : null,
+      lumpRadius: load ? haulCarriedBy(state, body.id, body.occupantGeneration ?? null)?.shape?.reach || body.radius : null,
     };
     return out;
   }

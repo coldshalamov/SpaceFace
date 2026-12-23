@@ -407,7 +407,7 @@ import { PowerFx, createPowerFxPrecompileGroup } from './vfx/kit/powerFx.js';
 import { hasPowerDeck, showFieldContacts } from './vfx/kit/powerVisualShared.js';
 import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
 import { ShipMarkers } from './vfx/kit/shipMarkers.js';
-import { powerHeld, powerPreviewPlan } from '../data/powerPreview.js';
+import { planHeldThrow, powerHeld, powerPreviewPlan, readHeldThrow, throwInHand } from '../data/powerPreview.js';
 import {
   CHAIN_READOUT_WINDOW_S,
   createMasslineChainReadout,
@@ -521,7 +521,7 @@ import { CauseMarkLayer } from './vfx/causeMarks.js';
 import { StationNightLightLayer } from './vfx/stationNightLights.js';
 import { collectHullWounds, resolveWoundBeat, resolveWoundMetalHeat, woundWorldPoint } from './vfx/woundSmoke.js';
 import { WOUND_METAL_HEAT_S } from './vfx/woundSmoke.js';
-import { DAMAGE_EMIT_CAP, bodyDamageTier, tierEmitRates, seed01, seedSigned, reflectAxis, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
+import { DAMAGE_EMIT_CAP, bodyDamageTier, hitFlashLevel, tierEmitRates, seed01, seedSigned, reflectAxis, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
 import { bindHullRupture, hullHitFlashBook, HULL_COOLING_S, noteRankUpFlash } from './hullHitFlash.js';
 const _bodyReflectOut = { x: 0, z: 0 };
 const _strike = {};
@@ -1298,6 +1298,8 @@ export const RIBBON_NPC_OWNER_CAP = 8;
 // Ambient station movers are event-driven, pooled VFX, posed every frame while a side-event is active.
 // Row 493: the held-key preview re-plans this often; between plans its rings follow their bodies.
 const VFX_POWER_PREVIEW_HZ = 15;
+const HELD_THROW_FADE_S = 0.12;
+const HELD_THROW_GLOW = 0.3; // the hull a throw in hand would break, against 1 for a hull that is hit
 // NPC work signatures ("The Working Light"). Same 12 Hz as the station movers: the underlying job
 // phases change on the order of seconds, so a faster pose write would buy nothing, and the shared
 // cadence keeps the two ambient layers from beating against each other. Slept entirely when no live
@@ -2252,7 +2254,9 @@ export const vfx = {
     if (ctx.state && ctx.state.render) {
       ctx.state.render.perfVfxIsolation = this._perfVfxIsolationPort;
     }
-    this._wakeRegistry = createVfxWakeRegistry(buildVfxWakeTable({ powerHeld, pitchPresentationEpoch }));
+    this._wakeRegistry = createVfxWakeRegistry(buildVfxWakeTable({
+      powerHeld: (state) => powerHeld(state) || throwInHand(state), pitchPresentationEpoch,
+    }));
     this._wakeFrozenLast = false;
     this._subscribe();
   },
@@ -8281,7 +8285,9 @@ export const vfx = {
   _powerPreview: null,
   _powerPreviewPlan: null,
   _powerPreviewLocalize: null,
+  _throwSeat: null,
   _initPowerPreview() {
+    this._throwSeat = { x: 0, z: 0, cos: 1, sin: 0, level: 0, fade: 0, stands: false, reducedFlash: false };
     if (!this._scene) return;
     this._powerPreview = createPowerPreview({ THREE, scene: this._scene });
     this._powerPreviewLocalize = (x, z, out) => this._toLocalXZ(x, z, out);
@@ -8346,19 +8352,55 @@ export const vfx = {
     if (!pv) return false;
     const state = this.state;
     const held = state ? powerHeld(state) : null;
-    if (!held) {
-      if (this._powerPreviewPlan || pv.group.visible) {
+    if (!held) return this._updateHeldThrow(pv, state);
+    const replan = this._consumeCadence('_cadencePowerPreview', dt, VFX_POWER_PREVIEW_HZ);
+    if (replan || !this._powerPreviewPlan || this._powerPreviewPlan.power !== held) {
+      this._powerPreviewPlan = powerPreviewPlan(state, held);
+    }
+    return pv.update(this._powerPreviewPlan, this._powerPreviewLocalize, state);
+  },
+
+  // No power key down: a faint dotted path shows where the thing in hand flies if you let go now, and
+  // the ship at the end of it lights up when this throw would break it. Wall time throughout, since a
+  // Telekinesis aim all but stops the world's. The plan is remade at VFX_POWER_PREVIEW_HZ; between plans
+  // the path rides the ball and turns with it. A Rope that blinks slack in a swing only dips the line.
+  _updateHeldThrow(pv, state) {
+    const seat = this._throwSeat;
+    const dt = frameClock().wallDt;
+    const inHand = !!state && throwInHand(state);
+    if (this._powerPreviewPlan && !this._powerPreviewPlan.dotted) {
+      this._powerPreviewPlan = null;
+      this._cadencePowerPreview = 0;
+    }
+    if (!this._powerPreviewPlan) seat.fade = 0;
+    if (inHand && this._consumeCadence('_cadencePowerPreview', dt, VFX_POWER_PREVIEW_HZ)) {
+      const next = planHeldThrow(state);
+      seat.stands = !!next;
+      if (next) this._powerPreviewPlan = next;
+      seat.reducedFlash = resolveVfxAccessibilityProfile(state.settings).flashOpacityScale < 1;
+    }
+    const plan = this._powerPreviewPlan;
+    const live = !!plan && inHand && seat.stands && readHeldThrow(state, plan, seat);
+    seat.fade = Math.max(0, Math.min(1, seat.fade + (live ? dt : -dt) / HELD_THROW_FADE_S));
+    if (!plan || (!live && seat.fade === 0)) {
+      if (plan || pv.group.visible) {
         this._powerPreviewPlan = null;
         this._cadencePowerPreview = 0;
         pv.update(null);
       }
       return false;
     }
-    const replan = this._consumeCadence('_cadencePowerPreview', dt, VFX_POWER_PREVIEW_HZ);
-    if (replan || !this._powerPreviewPlan || this._powerPreviewPlan.power !== held) {
-      this._powerPreviewPlan = powerPreviewPlan(state, held);
+    const ball = this._ent(plan.targetId);
+    if (ball) presentedAnchorXZ(ball, this._renderInterpolationAlpha(), seat, -1, state);
+    if (live && plan.lightId != null) {
+      // A real hit on it is brighter, so that one keeps the hull until it has faded.
+      const now = worldNowFor(state);
+      const shown = hullHitFlashBook.level(plan.lightId, now, seat.reducedFlash, plan.lightGeneration);
+      if (shown <= hitFlashLevel(0, HELD_THROW_GLOW, seat.reducedFlash) + 0.01) {
+        hullHitFlashBook.noteHit(plan.lightId, now, HELD_THROW_GLOW, plan.lightGeneration);
+      }
     }
-    return pv.update(this._powerPreviewPlan, this._powerPreviewLocalize, state);
+    return pv.update(plan, this._powerPreviewLocalize, state, seat);
   },
 
   _resetMasslineSwingTrace() {

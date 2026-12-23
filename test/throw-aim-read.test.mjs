@@ -1,0 +1,292 @@
+// The faint dotted path of the throw in hand: where it goes, what it stops at and which ship lights up.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { createBus } from '../src/core/eventBus.js';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { createRunState } from '../src/core/runState.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { input } from '../src/systems/input.js';
+import { actions } from '../src/systems/actions.js';
+import { physics } from '../src/core/physics.js';
+import { tumbleStates } from '../src/systems/tumbleStates.js';
+import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { combat } from '../src/systems/combat.js';
+import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { masslineImpacts } from '../src/systems/masslineImpacts.js';
+import { masslineThrow } from '../src/systems/masslineThrow.js';
+import { masslineImpactDamage } from '../src/systems/masslineImpactDamage.js';
+import { survivalRewards } from '../src/systems/survivalRewards.js';
+import { mining } from '../src/systems/mining.js';
+import { lineProgression } from '../src/systems/lineProgression.js';
+import { haul } from '../src/systems/haul.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
+import { swarmFeel } from '../src/data/swarmFeelProfile.js';
+import { HAUL, haulStrength } from '../src/data/haul.js';
+import { applyDomainPathUpdate, createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
+import { planHeldThrow, readHeldThrow, throwInHand } from '../src/data/powerPreview.js';
+import { createPowerPreview } from '../src/render/powerPreview.js';
+import { beginWorldFrame, resetWorldFrame, worldNowFor } from '../src/render/worldFrame.js';
+import { hullHitFlashBook } from '../src/render/hullHitFlash.js';
+import { vfx } from '../src/render/vfx.js';
+
+const STILL = { x: 0, z: 0 };
+let nextId = 10;
+const body = (type, x, z, more = {}) => ({ id: nextId++, type, team: 9, alive: true, collides: true, pos: { x, z },
+  vel: { ...STILL }, rot: 0, radius: 8, mass: 20, hull: 40, data: {}, flags: {}, ...more });
+const foe = (x, z, more = {}) => body('ship', x, z, { team: 1, radius: 6, mass: 16, data: { ai: { huntPlayer: true } }, ...more });
+const wall = (x, z, halfWidth, halfDepth, rot = 0) => body('station', x, z, { radius: Math.hypot(halfWidth, halfDepth), rot,
+  fixedBody: true, data: { roomOwner: 'survival-arena', roomKind: 'plate', roomDynamic: false, foundryPlate: { halfWidth, halfDepth, referenceRadius: 26, halfHeight: 4 } } });
+
+/** What the page holds of a world: bodies with no physics body, and the pilot at the origin. */
+function page(bodies, player = {}, hold = null) {
+  const pilot = { ...body('ship', 0, 0), id: 1, team: 0, isPlayer: true };
+  const entityList = [pilot, ...bodies];
+  return { playerId: 1, mode: 'flight', tick: 60, simTime: 1, run: null, world: {}, input: { aimWorld: { ...STILL }, actions: {} },
+    settings: { accessibility: {}, video: {} }, player, entityList, entities: new Map(entityList.map(e => [e.id, e])),
+    ...(hold ? { lineProgression: { presentationHold: { targetId: null, attachmentId: 1, occupantGeneration: null, ...hold } } } : {}) };
+}
+const onRope = (ball, more = {}) => ({ tether: { active: true, phase: 'taut', targetId: ball.id, attachmentId: 1, ...more } });
+const path = plan => plan.areas[0].points;
+const end = plan => ({ x: path(plan).at(-2), z: path(plan).at(-1) });
+const near = (a, b, slack, note) => assert.ok(Math.abs(a - b) <= slack, `${note}: ${a} against ${b}`);
+
+test('a Telekinesis aim shows the heavier of two boxed rocks flying into the ship ahead, and the ship lights up', () => {
+  const heavy = body('asteroid', 60, 0, { mass: 40 }), light = body('asteroid', 85, 0, { mass: 20 });
+  const ship = foe(220, 0);
+  const state = page([light, heavy, ship], { telekinesis: { phase: 'aim', level: 2, orbit: [], vectorFrom: { x: 70, z: 0 },
+    boxes: [{ x0: 40, z0: -30, x1: 110, z1: 30 }] } });
+  state.input.aimWorld = { x: 130, z: 0 };
+  const plan = planHeldThrow(state);
+  assert.equal(plan.dotted, true);
+  assert.equal(plan.tint, 'white');
+  assert.deepEqual(path(plan).slice(0, 2), [60, 0], 'from the heavier rock, straight past the other one');
+  near(end(plan).x, ship.pos.x - ship.radius, 0.5, 'to the near side of the hull');
+  near(end(plan).z, 0, 0.5, 'on its line');
+  assert.equal(plan.lightId, ship.id);
+  assert.deepEqual(plan.moves, []);
+  // The live pointer turns it, not the slowed one the worker sees.
+  state.render = { pointerWorld: { x: 70, z: 60, ok: true } };
+  const seat = {};
+  assert.equal(readHeldThrow(state, plan, seat), true);
+  near(seat.cos, 0, 1e-9, 'a quarter turn'); near(seat.sin, 1, 1e-9, 'towards the pointer');
+  assert.ok(end(planHeldThrow(state)).z > 60);
+  // Before a drag there is still a throw: away from the ship.
+  state.player.telekinesis.vectorFrom = null;
+  state.render.pointerWorld = { x: 200, z: 0, ok: true };
+  assert.equal(planHeldThrow(state).lightId, ship.id);
+  state.player.telekinesis.phase = 'idle';
+  assert.equal(planHeldThrow(state), null);
+});
+
+test('a taut Rope on a moving rock shows a path along its velocity; a slow or slack one and an empty hand show nothing', () => {
+  const rock = body('asteroid', 0, -90, { vel: { x: 100, z: 0 } });
+  const state = page([rock], onRope(rock));
+  const plan = planHeldThrow(state);
+  assert.deepEqual(path(plan).slice(0, 2), [0, -90]);
+  for (let i = 1; i < path(plan).length; i += 2) near(path(plan)[i], -90, 1e-6, 'straight on');
+  assert.ok(end(plan).x > 200);
+  assert.equal(plan.lightId, null);
+  // It stops where a haul let go would burst: off the pilot's glass.
+  rock.vel.x = 400;
+  const { x, z } = end(planHeldThrow(state));
+  near(Math.hypot(x / HAUL.burstSide, z / HAUL.burstAbove), 1, 1e-6, 'the edge of the glass');
+  rock.vel.x = HAUL.breakSpeed - 1;
+  assert.equal(planHeldThrow(state), null, 'too slow to break anything');
+  rock.vel.x = 100;
+  state.player.tether.phase = 'slack';
+  assert.equal(planHeldThrow(state), null);
+  assert.equal(throwInHand(state), true, 'but it is still in hand');
+  state.player.tether.active = false;
+  assert.equal(throwInHand(state), false);
+  assert.equal(planHeldThrow(state), null);
+  assert.equal(planHeldThrow(page([], {})), null);
+});
+
+test('a ship lights up only when the throw breaks it, and nothing else ever does', () => {
+  const rock = body('asteroid', 0, -90, { vel: { x: 100, z: 0 } });
+  const ahead = (thing, strength = 20) => {
+    const state = page([rock, thing], onRope(rock), { targetId: rock.id, strength, lumpRadius: 14 });
+    const plan = planHeldThrow(state);
+    return { plan, lit: plan.lightId === thing.id };
+  };
+  const { plan, lit } = ahead(foe(120, -90, { mass: 20 }));
+  assert.equal(lit, true, 'as heavy as the haul is strong');
+  assert.equal(plan.radius, 14, 'the whole lump flies');
+  near(end(plan).x, 114, 0.5, 'to the hull');
+  assert.equal(ahead(foe(120, -90, { mass: 21 })).lit, false, 'too heavy');
+  near(end(ahead(foe(120, -90, { mass: 21 })).plan).x, 114, 0.5, 'though it stops there');
+  assert.equal(ahead(foe(120, -90), null).lit, false, 'no haul');
+  assert.equal(ahead(foe(120, -90, { data: { boss: {}, ai: { huntPlayer: true } } })).lit, false, 'a boss');
+  assert.equal(ahead(foe(120, -90, { team: 0, data: {} })).lit, false, 'a friend');
+  assert.equal(ahead(foe(120, -90, { vel: { x: 70, z: 0 } })).lit, false, 'one it only nudges');
+  assert.equal(ahead(body('asteroid', 120, -90)).lit, false, 'a rock');
+  near(end(ahead(body('asteroid', 120, -90)).plan).x, 112, 0.5, 'which ends the path');
+  assert.ok(end(ahead(body('wreck', 120, -90)).plan).x > 200, 'a haul goes through scrap');
+  assert.ok(end(ahead(body('wreck', 120, -90), null).plan).x < 120, 'anything else is stopped by it');
+});
+
+test('a wall is the slab you see: the path runs along it and ends at its face', () => {
+  // The disc round this wall reaches far past the rock, which hangs 20 WU off its face.
+  const rock = body('asteroid', 0, -90, { vel: { x: 100, z: 0 } });
+  const along = wall(0, -122, 160, 12);
+  const state = page([rock, along], onRope(rock), { targetId: rock.id, strength: 20, lumpRadius: 14 });
+  assert.ok(end(planHeldThrow(state)).x > 200, 'past the wall beside it');
+  // A lump whose outermost ship rests on the wall still flies along it.
+  state.lineProgression.presentationHold.lumpRadius = 24;
+  assert.ok(end(planHeldThrow(state)).x > 200);
+  const across = wall(150, -90, 160, 12, Math.PI / 2), ship = foe(190, -90);
+  const blocked = planHeldThrow(page([rock, across, ship], onRope(rock), { targetId: rock.id, strength: 20, lumpRadius: 14 }));
+  near(end(blocked).x, 138, 1.5, 'at the face');
+  assert.equal(blocked.lightId, null, 'the ship behind it is safe');
+});
+
+test('the page is told what the haul on the Rope would break and how wide it is, and only in Swarm', async t => {
+  const boot = async ruleset => {
+    const sim = createSimulation({ seed: 4, systems: [input, actions, tumbleStates, collisionConsequences, physics, combat,
+      aftermathWrecks, tetherGameplay, masslineImpacts, masslineThrow, masslineImpactDamage, survivalRewards, mining,
+      lineProgression, haul] });
+    const { state, registry } = sim, system = registry.get('physics');
+    t.after(() => { system._disableSg02DynamicAuthority(); sim.dispose(); });
+    state.mode = 'flight';
+    state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+    if (ruleset) {
+      state.run = createRunState({ kind: 'survival', ruleset, seed: 4 });
+      Object.assign(state.run, { arenaId: 'helios_core', wave: 1, phase: 'active' });
+    }
+    const pilot = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, team: 0, pos: { x: 0, z: 0 }, player: state.player }));
+    state.playerId = pilot.id;
+    const crate = sim.spawn({ type: 'payload', pos: { x: 170, z: -110 }, vel: { x: 0, z: 120 }, radius: 7, mass: 10, hull: 200, hullMax: 200,
+      physicsBody: { schemaVersion: 1, mass: 10, radius: 7, inertiaY: 245, material: 'payload', dynamic: true, ccd: true, revision: 0 },
+      data: { payloadType: 'freight' } });
+    const wasps = [[157, -60], [183, -60], [170, -34]].map(([x, z]) => {
+      const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x, z });
+      Object.assign(spec, { vel: { x: 0, z: 0 }, type: 'ship' });
+      Object.assign(spec.data, { runCohort: 'survival', runWave: 1 });
+      Object.assign(spec.data.ai, { spawnContext: 'encounter', forcePlayerTarget: true, huntPlayer: true });
+      const feel = swarmFeel(state);
+      return sim.spawn(feel ? applySwarmFeelSpec(spec, 'wasp_swarmer', feel) : spec);
+    });
+    assert.ok(await system.prepareBackend(state, { reset: true }));
+    const send = event => registry.get('input').ingestLaneDomEvent(event);
+    const differ = createDomainDiffer(), domains = new Map();
+    const step = () => {
+      sim.step(SIM_DT);
+      for (const update of differ.diff(state, state.tick).updates) applyDomainPathUpdate(domains, structuredClone(update), new Set());
+    };
+    step();
+    const point = { ...crate.pos, active: true, screenX: 750, screenY: 320 };
+    send({ type: 'cursorProjection', ...point, tetherPointer: point });
+    send(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => point));
+    step();
+    send(flightKeyUpDescriptor({ code: 'KeyF' }));
+    // One touch of the reel: this catch stays at the length it was caught at.
+    send(flightKeyDownDescriptor(state, { code: 'BracketRight' }, () => null));
+    step();
+    send(flightKeyUpDescriptor({ code: 'BracketRight' }));
+    step();
+    assert.equal(state.player.tether.targetId, crate.id, 'the crate is on the Rope');
+    return { state, crate, wasps, step, hold: () => domains.get('lineProgression').presentationHold };
+  };
+
+  const h = await boot('swarm');
+  assert.equal(h.hold().targetId, h.crate.id);
+  assert.equal(h.hold().lumpRadius, h.crate.radius, 'nothing aboard yet');
+  assert.equal(h.hold().strength, haulStrength({ coreMass: 10, livingMass: 0, released: true }));
+  for (let i = 0; i < 150 && h.state.haul.ships.length < 3; i++) h.step();
+  assert.equal(h.state.haul.ships.length, 3, 'three real Wasps stuck on');
+  h.step();
+  const { strength, lumpRadius } = h.hold();
+  assert.equal(strength, haulStrength({ coreMass: 10, livingMass: h.wasps.reduce((sum, w) => sum + w.mass, 0), released: true }));
+  assert.equal(lumpRadius, h.state.haul.shape.reach);
+  assert.ok(lumpRadius > h.crate.radius + 6, `as wide as its furthest ship (${lumpRadius})`);
+
+  // The page's own planner on the page's own copy.
+  const ball = { ...body('payload', 0, -90, { vel: { x: 100, z: 0 } }), id: h.crate.id, radius: 7, mass: 10 };
+  const lit = mass => {
+    const ship = foe(150, -90, { mass });
+    const state = page([ball, ship], onRope(ball), { ...h.hold(), occupantGeneration: null });
+    return planHeldThrow(state).lightId === ship.id;
+  };
+  assert.equal(lit(strength), true);
+  assert.equal(lit(strength + 1), false);
+
+  const out = await boot(null);
+  assert.equal(out.hold().targetId, out.crate.id);
+  assert.equal(out.hold().strength, null, 'nothing sticks outside Swarm');
+  assert.equal(out.hold().lumpRadius, null);
+});
+
+test('the path is drawn as quiet four-unit dashes that start clear of the ball and turn with it', () => {
+  const rock = body('asteroid', 0, -90, { vel: { x: 240, z: 0 } });
+  const plan = planHeldThrow(page([rock], onRope(rock)));
+  const scene = new THREE.Scene(), preview = createPowerPreview({ THREE, scene });
+  const drawn = seat => {
+    assert.equal(preview.update(plan, null, null, seat), true);
+    const { geometry } = preview.group.children[0];
+    const quads = geometry.drawRange.count / 6, at = geometry.attributes.position.array, color = geometry.attributes.color.array;
+    const mid = q => ({ x0: (at[q * 12] + at[q * 12 + 9]) / 2, z0: (at[q * 12 + 2] + at[q * 12 + 11]) / 2,
+      x1: (at[q * 12 + 3] + at[q * 12 + 6]) / 2, z1: (at[q * 12 + 5] + at[q * 12 + 8]) / 2 });
+    return { quads, dashes: Array.from({ length: quads }, (_, q) => mid(q)), alpha: color[3] };
+  };
+  const { quads, dashes, alpha } = drawn(null);
+  assert.ok(quads > 20 && quads < 96, `${quads} within one outline's budget`);
+  near(alpha, 0.35, 1e-6, 'quiet');
+  near(dashes[0].x0, rock.radius, 1e-3, 'from the edge of the ball');
+  near(dashes[0].x1 - dashes[0].x0, 4, 1e-3, 'a dash');
+  near(dashes[1].x0 - dashes[0].x1, 4, 1e-3, 'a gap');
+  // Between plans it sits on the ball as drawn and has turned as far as the swing has.
+  const seated = drawn({ x: 30, z: -80, cos: 0, sin: 1, level: 1, fade: 0.5 });
+  near(seated.alpha, 0.175, 1e-6, 'half faded');
+  near(seated.dashes[0].x0, 30, 1e-3, 'moved');
+  near(seated.dashes[0].z0, -80 + rock.radius, 1e-3, 'and turned');
+  assert.equal(preview.group.children.length, 1, 'no ring and no words: the one set of ribbons');
+  preview.dispose();
+});
+
+test('the effects owner wakes for a Rope alone, draws the path, keeps the ship lit and clears it on release', () => {
+  resetWorldFrame();
+  hullHitFlashBook.clear();
+  const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
+  const rock = body('asteroid', 0, -90, { vel: { x: 100, z: 0 } }), ship = foe(120, -90);
+  const state = page([rock, ship], onRope(rock), { targetId: rock.id, strength: 20, lumpRadius: 14 });
+  const scene = new THREE.Scene();
+  state.render = { scene, sectorPalette: { dust: 0x8a7a66, windDir: 0.3, windSpeed: 4 } };
+  state.combat = { statusNextPendingSeq: 0 };
+  state.npcJobs = { revision: 0, byId: {} };
+  state.world = { currentSectorId: 'sx', activeSector: { hazards: [] } };
+  const system = Object.create(vfx);
+  system.init({ state, bus: createBus(), helpers: { player: () => state.entities.get(1) },
+    vfxTextures: { flipbookTextures: { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), wisp: tex(), motion: tex() }, owns: () => true } });
+  const { group } = system._powerPreview;
+  const alpha = () => (group.visible && group.children[0].geometry.drawRange.count ? group.children[0].geometry.attributes.color.array[3] : 0);
+  let wall = 1000;
+  const frame = dt => { beginWorldFrame({ wallNowMs: wall += dt * 1000, wallDt: dt }); system._wakeRegistry.run(system, 0); };
+  try {
+    state.player.tether.active = false;
+    for (let i = 0; i < 5; i++) frame(1 / 60);
+    assert.equal(system._wakeRegistry.isAwake('powerPreview'), false, 'asleep with nothing in hand');
+    state.player.tether.active = true;
+    for (let i = 0; i < 30; i++) frame(1 / 60);
+    near(alpha(), 0.35, 1e-3, 'faded in on wall time, with the world held');
+    const now = worldNowFor(state);
+    assert.ok(hullHitFlashBook.level(ship.id, now, false, null) > 0.29, 'the ship it breaks is lit');
+    hullHitFlashBook.noteHit(ship.id, now, 1, null);
+    frame(1 / 60);
+    assert.equal(hullHitFlashBook.level(ship.id, now, false, null), 1, 'a real hit is not dimmed');
+    state.player.tether.phase = 'slack';
+    frame(1 / 60);
+    assert.ok(alpha() > 0.25, 'one slack frame does not blink it out');
+    state.player.tether.active = false;
+    for (let i = 0; i < 12; i++) frame(1 / 60);
+    assert.equal(group.visible, false);
+    assert.equal(system._powerPreviewPlan, null);
+  } finally {
+    system.destroy?.();
+    hullHitFlashBook.clear();
+    resetWorldFrame();
+  }
+});

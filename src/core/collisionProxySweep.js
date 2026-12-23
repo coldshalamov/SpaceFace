@@ -61,7 +61,8 @@ function frameInto(out, p) {
   out.hx = p.hx; out.hz = p.hz;
   return out;
 }
-function primitiveEntry(p, a, radius, dx, dz) {
+/** How far along the step (dx, dz) from `a`, 0..1, a disc meets one world primitive; Infinity for a miss. */
+export function primitiveEntry(p, a, radius, dx, dz) {
   if (p.kind === 'circle') return circleEntry(a.x, a.z, dx, dz, p.x, p.z, p.r + radius);
   const f = frameInto(FRAME, p), x = a.x - f.x, z = a.z - f.z;
   const sx = x * f.c + z * f.s, sz = -x * f.s + z * f.c;
