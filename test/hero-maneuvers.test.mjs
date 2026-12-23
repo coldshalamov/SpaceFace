@@ -609,8 +609,8 @@ test('one Bomb command makes a physical V3 bank, drops one canonical bomb, and p
 for (const m02Case of [
   // The wasp's pass cycle (shared pack brain, 2026-11-20) decides which law this sortie proves:
   { warmupTicks: 30, outcome: 'commit' },   // still ingressing — the bank flanks it and commits
-  { warmupTicks: 120, outcome: 'refuse' },  // mid extend-leg at ~120 wu/s — the envelope law holds
-]) test(`M02 vs a moving production wave-1 target after ${m02Case.warmupTicks} ticks: ${m02Case.outcome === 'commit' ? 'the sortie commits' : 'the paid return envelope is never exceeded'}`, async () => {
+  { warmupTicks: 120, outcome: 'settled' }, // settled at its post inside the first swing — the range gate holds
+]) test(`M02 vs a moving production wave-1 target after ${m02Case.warmupTicks} ticks: ${m02Case.outcome === 'commit' ? 'the sortie commits' : 'the settled target is refused at the range gate'}`, async () => {
   const tactical = createTacticalAISystem({ config: { enemyMind: { enabled: false } } });
   const sim = createSimulation({ seed: 4242,
     systems: [aiPorts, tactical, heroManeuvers, bombs],
@@ -661,6 +661,23 @@ for (const m02Case of [
     assert.ok(Math.hypot(target.pos.x - initial.x, target.pos.z - initial.z) > 4,
       `the production AI/flight/Rapier path moved the admitted hostile before the command (start=${JSON.stringify(initial)} end=${JSON.stringify(target.pos)} intent=${JSON.stringify(target.data.intent)} ai=${JSON.stringify(target.data.ai)} diagnostics=${JSON.stringify(sim.helpers.inspectAIPorts?.())})`);
     const distance = Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z);
+    if (m02Case.outcome === 'settled') {
+      // SIM-SPILL-CRATE: round one's Wasps settle at their posts round the crate, inside the
+      // first swing, guns cold. At 42~ m the target sits under the module's lock band, so the
+      // readiness gate refuses the sortie before any lease or bomb is spent.
+      assert.ok(distance < BOOMERANG_BOMB_RUN.minTargetRangeWu,
+        `settled first-wave target distance ${distance.toFixed(1)} m sits inside the first swing, ` +
+        `under the module's lock band (${BOOMERANG_BOMB_RUN.minTargetRangeWu}-${BOOMERANG_BOMB_RUN.maxTargetRangeWu} m)`);
+      assert.equal(heroManeuverReadiness(state).status, 'blocked');
+      assert.equal(heroManeuverReadiness(state).reason, 'hostile_out_of_range');
+      command(state);
+      sim.step(1 / 60);
+      assert.equal(liveManeuvers._run, null, 'the refused command accepts no bank');
+      assert.equal(state.bombs.rack.cells[0].count, 4, 'the reserved bomb is never spent on a refused sortie');
+      assert.equal(state.heroManeuverRuntime.heroManeuverIntent, null, 'no physical control lease is taken');
+      assert.equal(state.heroManeuverRuntime.heroManeuverBoost, null, 'no boost request leaks');
+      return;
+    }
     // Arrivals enter at SWARM_SPAWN_DISTANCE and walk in; how fast they close is the shared pack
     // brain's, not this test's, to choose. What M02 needs is the module's own lock band.
     assert.ok(distance >= BOOMERANG_BOMB_RUN.minTargetRangeWu && distance <= BOOMERANG_BOMB_RUN.maxTargetRangeWu,
@@ -724,24 +741,6 @@ for (const m02Case of [
     const bankTargetTravel = Math.hypot(target.pos.x - originalTargetPos.x, target.pos.z - originalTargetPos.z);
     assert.ok(bankTargetTravel > 4,
       `the target continues moving under the real wave AI during the bank (travel=${bankTargetTravel.toFixed(1)}, alive=${target.alive}, hull=${target.hull}, terminal=${state.heroManeuverRuntime.heroManeuverStatus.phase}/${state.heroManeuverRuntime.heroManeuverStatus.reason})`);
-    if (m02Case.outcome === 'refuse') {
-      // Commanded mid extend-leg, the wasp runs ~120 wu/s and the bank follows. The sortie's
-      // contract is the reservation, not the kill: the tick the bank crosses the 520 WU
-      // envelope paid up front, it must abort with the bomb unspent and every lease released.
-      const terminal = state.heroManeuverRuntime.heroManeuverStatus;
-      assert.equal(terminal.phase, 'return_blocked',
-        `a running target ends the sortie through the envelope refusal (reason=${terminal.reason})`);
-      assert.equal(terminal.reason, 'outside_reserved_return_envelope');
-      assert.equal(state.bombs.rack.cells[0].count, 4,
-        'the reserved bomb is never spent on a refused sortie');
-      assert.ok(!releasePose, 'no bomb release is recorded on a refused sortie');
-      assert.ok(maxAnchorDistance <= BOOMERANG_BOMB_RUN.returnMaxDistanceWu + 3,
-        `the abort fires within a tick of crossing the paid envelope (max ${maxAnchorDistance.toFixed(1)} m` +
-          ` vs ${BOOMERANG_BOMB_RUN.returnMaxDistanceWu} paid)`);
-      assert.equal(state.heroManeuverRuntime.heroManeuverIntent, null, 'the physical control lease is cleared on refusal');
-      assert.equal(state.heroManeuverRuntime.heroManeuverBoost, null, 'the refusal leaks no boost request');
-      return;
-    }
     assert.equal(state.bombs.rack.cells[0].count, 3,
       `a normal wave-1 M02 sortie must commit one canonical bomb (terminal=${state.heroManeuverRuntime.heroManeuverStatus.phase}, reason=${state.heroManeuverRuntime.heroManeuverStatus.reason}, player=${JSON.stringify(player.pos)}, target=${JSON.stringify(target.pos)}, targetRot=${target.rot}, targetTravel=${Math.hypot(target.pos.x - originalTargetPos.x, target.pos.z - originalTargetPos.z).toFixed(1)}, maxAnchor=${maxAnchorDistance.toFixed(1)}, samples=${JSON.stringify(bankSamples)})`);
     assert.ok(releasePose && releaseTargetPose, 'bomb release records the live player and target poses');
