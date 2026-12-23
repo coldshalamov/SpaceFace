@@ -295,10 +295,11 @@ test('two Wasps side by side, met one tick apart, both break', async t => {
   assert.ok(h.wasps.every(w => h.kills.find(k => k.id === w.id).note?.coreId === h.core.id));
 });
 
-test('a Lancer breaks on a small haul; a Corsair and a Bruiser are too big for it', async t => {
-  for (const [kind, mass, breaks] of [['lancer_sniper', 24, true], ['corsair_raider', 36, false], ['bruiser_brawler', 150, false]]) {
+test('a Wasp, a Dart and a Lancer break on a small haul; a Corsair and a Bruiser are too big for it', async t => {
+  for (const [kind, mass, breaks] of [['wasp_swarmer', 16, true], ['detonator_dart', 20, true], ['lancer_sniper', 24, true], ['corsair_raider', 36, false], ['bruiser_brawler', 150, false]]) {
     const h = await boot(t, ({ enemy, crate }) => ({ core: crate(170, -70, { x: 0, z: 120 }), ship: enemy(kind, 170, 0) }));
     assert.equal(h.ship.mass, mass, `${kind} carries its Swarm mass`);
+    assert.equal(h.native(h.ship).spec.mass, mass, `${kind} collides at its Swarm mass`);
     swing(h, () => !!h.met(h.core, h.ship), { limit: 60 });
     assert.ok(h.met(h.core, h.ship).closing > HAUL.breakSpeed);
     assert.equal(h.ship.alive, !breaks, `${kind} ${breaks ? 'breaks' : 'survives'}`);

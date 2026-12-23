@@ -63,7 +63,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
   Object.freeze({
     enemyId: 'detonator_dart', name: 'Detonator Dart', tier: 'fodder', dodgeTier: 'fodder',
     silhouette: 'spike', scale: 0.8, hue: 0xfff3e0,
-    radius: 8, mass: 16, speed: 140,
+    radius: 8, mass: 20, speed: 140,
     protection: Object.freeze(['hull']),
     abilityId: 'detonate_ram', tellId: 'fuse_brighten',
     counter: 'Swing it lit into the pack — or shove it home to blow.',
