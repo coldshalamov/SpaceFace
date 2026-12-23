@@ -64645,7 +64645,8 @@
         "FND:SIM-BOSS-SEAMS"
       ],
       "leadNotes": [
-        "Designed by DIRECT-BOSS-SHEETS: plans/first-hour/briefs/dir.bosses.md."
+        "Designed by DIRECT-BOSS-SHEETS: plans/first-hour/briefs/dir.bosses.md.",
+        "Closed 23 Dec 2026 sweep: landed in aad075e049 (Anvil swarmDeath pieces in src/data/encounters/capital-boss/anvil.js, fractureSwarmBoss seams in src/systems/capitalBossRuntime.js, test/boss-seams.test.mjs). Verified: boss-seams, boss-kill-moment and main-event-maw tests pass 15/15."
       ],
       "outcome": "When a boss dies its hull breaks into its real parts (the Yardmaster's cab and girder halves; the Anvil's face and base) instead of the same handful of round chunks every capital leaves, and every part can be roped.",
       "brief": "plans/first-hour/briefs/dir.bosses.md",
