@@ -218,7 +218,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `swarmChain` | `systems/swarmChain.js` | 0 | 5 | — |
 | `killReplay` | `systems/killReplay.js` | 0 | 5 | — |
 | `killcamRecorder` | `sim/killcamTape.js` | 0 | 6 | — |
-| `survivalResults` | `systems/survivalResults.js` | 0 | 28 | — |
+| `survivalResults` | `systems/survivalResults.js` | 0 | 29 | — |
 | `swarmJuice` | `systems/swarmJuice.js` | 0 | 20 | — |
 | `heroBeat` | `systems/heroBeat.js` | 0 | 0 | — |
 | `swarmElites` | `systems/swarmElites.js` | 0 | 8 | — |
@@ -240,7 +240,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `planetHud` | `ui/planetHud.js` | 0 | 0 | — |
 | `miningHud` | `ui/miningHud.js` | 0 | 13 | — |
 | `survivalHud` | `ui/survivalHud.js` | 3 | 16 | `audio:cue`×1, `voice:cancel`×1, `voice:clear`×1 |
-| `swarmJuiceHud` | `ui/swarmJuiceHud.js` | 0 | 22 | — |
+| `swarmJuiceHud` | `ui/swarmJuiceHud.js` | 0 | 23 | — |
 | `crucibleFocus` | `ui/crucibleFocus.js` | 0 | 0 | — |
 | `noFireAdvisory` | `data/stationBubbles.js` | 0 | 1 | — |
 | `moralTrapSystem` | *(not found)* | — | — | — |

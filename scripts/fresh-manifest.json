@@ -58,7 +58,7 @@
    "outputs": "486b61f83a2be2df5103dc46032a6b540d4337b9ca89ec99adacfbe95b300341"
   },
   "event-surface": {
-   "inputs": "7701e3ca39b5c27c1a6ee2f4b6371e81cc9b50f5f030c6c768c8f65d66909a3a",
+   "inputs": "2e954fe0064ab2069b5d4b6a90e1e31de12df131d22efdd8207b9973a8dd51b6",
    "outputs": "61b1ee454da66d2fe56b92872be55e7d5548afbeecb5ef2973a29760407af298"
   },
   "game-graph": {
@@ -70,7 +70,7 @@
    "outputs": "542dbc28acdc9ead0d2254916ac158d190860b7e706034dc676c519445d1c343"
   },
   "localization": {
-   "inputs": "e4ffecd33318ae93c60872127f27570431c247afd546114e97f42206fc367423",
+   "inputs": "94e4678bcfe21040e21b19e4eb90d17e52e5956d8c6fc5654319b938b225ab63",
    "outputs": "2bc7dce0632e11604a1f4fbc07e559c159d2e7dac32e18cee7868c1c0da8c3d1"
   },
   "module-map": {

@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2066 events · 7950 routing sites.
+> 2066 events · 7955 routing sites.
 
 ## By event (alphabetical)
 
@@ -1298,7 +1298,7 @@
 | `rumor:ghostConvoy` | `systems/lossLedger.js` | `ui/station/barContacts.js` |
 | `run:arenaIntroComplete` | — | `systems/survivalRun.js` |
 | `run:awardRequested` | `systems/swarmBrood.js`, `systems/swarmEvents.js` ×2, `ui/sandbox/sandboxSetup.js` ×2 | `systems/runSession.js`, `systems/swarmDrops.js` |
-| `run:awarded` | — | `runtime/laneSimulationService.js`, `systems/survivalRun.js`, `systems/swarmFloor.js`, `ui/survivalHud.js` |
+| `run:awarded` | — | `runtime/laneSimulationService.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/swarmFloor.js`, `ui/survivalHud.js`, `ui/swarmJuiceHud.js` |
 | `run:beginRequested` | `ui/sandbox/sandboxSetup.js` ×2 | `systems/runSession.js` |
 | `run:breathEndRequested` | — | `systems/survivalRun.js` |
 | `run:circuitChoiceApplied` | — | `systems/survivalDraft.js` |
@@ -1707,8 +1707,8 @@
 | `swarm:broodTelegraph` | `systems/swarmBrood.js` | `systems/survivalAnnounce.js` |
 | `swarm:broodTeslaHit` | `systems/swarmBrood.js` | — |
 | `swarm:callinQueued` | — | `ui/contextWheel.js` |
-| `swarm:callinStrike` | — | `render/vfx.js` |
-| `swarm:callinTelegraph` | — | `render/vfx.js` |
+| `swarm:callinStrike` | — | `audio/audioSystem.js`, `render/vfx.js` |
+| `swarm:callinTelegraph` | — | `audio/audioSystem.js`, `render/vfx.js` |
 | `swarm:chain` | — | `audio/audioSystem.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/swarmJuice.js`, `ui/survivalHud.js`, `ui/swarmJuiceHud.js` |
 | `swarm:chainBest` | — | `systems/survivalResults.js` |
 | `swarm:chainBroken` | — | `audio/audioSystem.js`, `systems/swarmJuice.js`, `ui/survivalHud.js` |
@@ -1736,7 +1736,7 @@
 | `swarm:roundSlam` | — | `ui/swarmJuiceHud.js` |
 | `swarm:roundTurn` | `systems/swarmCourseTwists.js` | — |
 | `swarm:scoreboardToggle` | `ui/input.js` ×2 | `ui/swarmJuiceHud.js` |
-| `swarm:smartBomb` | — | `render/vfx.js` |
+| `swarm:smartBomb` | — | `audio/audioSystem.js`, `render/vfx.js` |
 | `swarm:stallReleased` | — | `systems/survivalAnnounce.js` |
 | `swarm:targetLocked` | `systems/survivalAnnounce.js` | `systems/survivalRecords.js`, `ui/swarmTeaching.js` |
 | `swarm:teach` | `systems/survivalAnnounce.js` | `ui/swarmTeaching.js` |
@@ -2232,7 +2232,7 @@
 - `regionalEcology:applied` — 1 subscriber(s)
 - `regionalEcology:changed` — 1 subscriber(s)
 - `run:arenaIntroComplete` — 1 subscriber(s)
-- `run:awarded` — 4 subscriber(s)
+- `run:awarded` — 6 subscriber(s)
 - `run:breathEndRequested` — 1 subscriber(s)
 - `run:circuitChoiceApplied` — 1 subscriber(s)
 - `run:circuitChoiceRequested` — 1 subscriber(s)
@@ -2303,8 +2303,8 @@
 - `swarm:bossHp` — 3 subscriber(s)
 - `swarm:bossIntro` — 3 subscriber(s)
 - `swarm:callinQueued` — 1 subscriber(s)
-- `swarm:callinStrike` — 1 subscriber(s)
-- `swarm:callinTelegraph` — 1 subscriber(s)
+- `swarm:callinStrike` — 2 subscriber(s)
+- `swarm:callinTelegraph` — 2 subscriber(s)
 - `swarm:chain` — 6 subscriber(s)
 - `swarm:chainBest` — 1 subscriber(s)
 - `swarm:chainBroken` — 3 subscriber(s)
@@ -2323,7 +2323,7 @@
 - `swarm:rankUp` — 1 subscriber(s)
 - `swarm:roundClear` — 3 subscriber(s)
 - `swarm:roundSlam` — 1 subscriber(s)
-- `swarm:smartBomb` — 1 subscriber(s)
+- `swarm:smartBomb` — 2 subscriber(s)
 - `swarm:stallReleased` — 1 subscriber(s)
 - `swarm:teachRetired` — 1 subscriber(s)
 - `swarm:teachShown` — 1 subscriber(s)
