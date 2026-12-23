@@ -85,6 +85,16 @@ export const HAUL = Object.freeze({
   burstMinClosing: 45,
   // What the burst adds to each ship's speed, out along its seat.
   burstPush: 90,
+  // A throw of this many or more bursts where the enemy is, not where the picture ends: once it has flown
+  // this many ticks, will run into nobody else, and its ships will reach nobody better from further on.
+  fuseFrom: 2,
+  fuseTicks: 12,
+  fuseLooks: 6, // it looks this many times ahead, fuseTicks apart
+  // Each ship of the burst goes for one enemy, no two for the same, if a push of this much and a turn of no
+  // more than this many degrees off its seat gets it there in this many seconds.
+  burstAimPush: 150,
+  burstAimDegrees: 60,
+  burstAimS: 0.9,
   // From this many ships the burst holds the world for a breath (src/systems/heroBeat.js).
   beatFrom: 3,
 
@@ -154,6 +164,38 @@ export function haulOffGlass(dx, dz) {
  */
 export function haulLeavesGlass(dx, dz, vx, vz) {
   return haulOffGlass(dx, dz) && dx * vx / HAUL.burstSide ** 2 + dz * vz / HAUL.burstAbove ** 2 > 0;
+}
+
+/**
+ * In how many seconds a throw runs into a ship, or Infinity. `x`, `z` is the way to the ship and `vx`, `vz`
+ * its speed, both as the haul sees them, `reach` the two radii together. Pure.
+ */
+export function haulMeets(x, z, vx, vz, reach) {
+  const a = vx * vx + vz * vz, b = x * vx + z * vz, c = x * x + z * z - reach * reach;
+  const root = b * b - a * c;
+  if (!(b < 0) || root < 0) return Infinity; // going apart, or past each other
+  return Math.max(0, (-b - Math.sqrt(root)) / a);
+}
+
+/**
+ * Where a ship of the burst has to go to meet an enemy, or null. `x`, `z` is the way to the enemy and `vx`,
+ * `vz` its speed, both as the haul sees them; `ux`, `uz` is the way its seat points. Pure.
+ */
+export function haulBurstAim(x, z, vx, vz, ux, uz) {
+  const push = HAUL.burstAimPush;
+  const a = vx * vx + vz * vz - push * push, b = x * vx + z * vz, c = x * x + z * z;
+  let t;
+  if (Math.abs(a) < 1e-9) t = b < 0 ? -c / (2 * b) : Infinity;
+  else {
+    const root = b * b - a * c;
+    if (root < 0) return null;
+    const one = (-b - Math.sqrt(root)) / a, two = (-b + Math.sqrt(root)) / a;
+    const [soon, late] = one < two ? [one, two] : [two, one];
+    t = soon > 0 ? soon : late;
+  }
+  if (!(t > 0 && t <= HAUL.burstAimS)) return null;
+  const dx = (x / t + vx) / push, dz = (z / t + vz) / push;
+  return dx * ux + dz * uz >= Math.cos(HAUL.burstAimDegrees * Math.PI / 180) ? { x: dx, z: dz, t } : null;
 }
 
 /** True when a wreck `gap` away from a hull, closing at `closing`, reaches it within `dt`. Pure. */

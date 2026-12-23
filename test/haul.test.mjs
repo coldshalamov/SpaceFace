@@ -28,7 +28,7 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { breakupConsumed, consumeBreakup } from '../src/systems/hullFracture.js';
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
-import { HAUL, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulOffGlass, haulSeat, haulTouches, haulWordAt, haulWordFor } from '../src/data/haul.js';
+import { HAUL, haulBurstAim, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulMeets, haulOffGlass, haulSeat, haulTouches, haulWordAt, haulWordFor } from '../src/data/haul.js';
 import { haulNoHurt, readHaul, readHaulHit } from '../src/combat/haulState.js';
 import { entityLocalPointToWorld } from '../src/combat/geometry.js';
 import { GRIP_GRACE_TICKS } from '../src/combat/heldBodyGrip.js';
@@ -1878,6 +1878,36 @@ test('a new round leaves the haul on the Rope; a new room takes it off and throw
   assert.deepEqual(rated.map(p => p.roundCut), [true]);
   assert.deepEqual([h.dropped.map(p => p.count), h.launched.length], [[3], 0]);
   assert.ok(ships.every(ship => !ship._haul));
+});
+
+test('a throw into a loose pack goes off in the middle of it, and its ships go for them', async t => {
+  // Three Wasps abreast with room between them, and a throw of three straight up through the gap.
+  const pack = ({ enemy }) => ({ pack: [[120, 70], [228, 80], [215, 120]].map(([x, z]) => enemy('wasp_swarmer', x, z)) });
+  const h = await load(t, 3, { hall: false }, pack);
+  drive(h, 170 + h.start.x - h.core.pos.x, 180);
+  h.step();
+  h.tap(h.core);
+  const p = burst(h);
+  assert.deepEqual([p.reason, p.count, p.struck], ['near', 3, 0], 'the lump itself passes between them');
+  assert.ok(p.tick - h.launched[0].tick >= HAUL.fuseTicks, 'it is seen to fly first');
+  assert.ok(p.z - h.start.z < 80, 'before it is past them');
+  h.run(60);
+  t.diagnostic(`burst at ${(p.x - h.start.x).toFixed(0)},${(p.z - h.start.z).toFixed(0)}: ${h.pack.filter(w => !w.alive).length} of 3 broken`);
+  assert.ok(h.pack.filter(w => !w.alive).length >= 2, 'one ship each');
+  for (const wasp of h.pack.filter(w => !w.alive)) assert.equal(h.kills.find(k => k.id === wasp.id).killerId, h.pilot.id);
+});
+
+test('where a ship of the burst goes', () => {
+  assert.equal(haulMeets(100, 0, -50, 0, 20), 1.6);
+  assert.equal(haulMeets(100, 0, 50, 0, 20), Infinity, 'it is going away');
+  assert.equal(haulMeets(100, 30, -50, 0, 20), Infinity, 'it goes by');
+  const straight = haulBurstAim(75, 0, 0, 0, 1, 0);
+  assert.deepEqual(straight, { x: 1, z: 0, t: 0.5 });
+  const lead = haulBurstAim(90, 0, 0, 60, 1, 0);
+  assert.ok(Math.abs(Math.hypot(lead.x, lead.z) - 1) < 1e-9 && lead.z > 0, 'it leads what is moving');
+  assert.ok(Math.abs(lead.x * HAUL.burstAimPush * lead.t - 90) < 1e-9 && Math.abs((lead.z * HAUL.burstAimPush - 60) * lead.t) < 1e-9);
+  assert.equal(haulBurstAim(-75, 0, 0, 0, 1, 0), null, 'never back across the haul');
+  assert.equal(haulBurstAim(150 * HAUL.burstAimS + 10, 0, 0, 0, 1, 0), null, 'nor at what is too far');
 });
 
 test('the numbers of a throw', () => {

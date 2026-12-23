@@ -31,12 +31,15 @@ import { consumePhysicsCommand, ensurePhysicsBodySpec, queuePhysicsImpulse } fro
 import { isSwarmRun } from '../core/runState.js';
 import { COLLISION_PROXY_SCHEMA_VERSION } from '../data/collisionProxyManifests.js';
 import {
-  HAUL, haulCap, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulSeat, haulTouches, haulWordAt, haulWordFor,
+  HAUL, haulBurstAim, haulCap, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulMeets, haulOffGlass, haulSeat,
+  haulTouches, haulWordAt, haulWordFor,
 } from '../data/haul.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
+import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
 import { isLagrangeRide } from './lagrangeCrucible.js';
 import { closingSpeedFromImpact } from './hullFracture.js';
+import { isHostileToPlayer } from './scannerReadModel.js';
 
 const PUBLISHED = Object.freeze({ physicsPublication: true });
 // What comes off a haul gets a body of its own on the next step. It starts at the ships' height and flies
@@ -45,6 +48,7 @@ const FREED_TICKS = 2;
 
 // Asked for every loose wreck against every hull aboard, each step.
 const REACH = { gap: 0, closing: 0, dt: 0, climbRange: 0 };
+const FOES = [];
 
 const lifeOf = entity => entity.occupantGeneration ?? null;
 
@@ -60,6 +64,20 @@ const noHaul = () => ({
 function living(state, id, generation) {
   const entity = id == null ? null : state.entities.get(id);
   return entity && entity.alive !== false && lifeOf(entity) === generation ? entity : null;
+}
+
+/** Every living enemy ship, in the order the world keeps them. Read it before it is asked for again. */
+function enemies(state) {
+  const team = state.entities.get(state.playerId)?.team ?? 0;
+  FOES.length = 0;
+  for (const kind of ['ships', 'drones']) {
+    const list = indexedTypeScan(state, kind);
+    for (let i = 0; i < list.length; i++) {
+      const ship = list[i];
+      if (ship && ship.alive !== false && ship.id !== state.playerId && ship._haul == null && isHostileToPlayer(ship, team, state)) FOES.push(ship);
+    }
+  }
+  return FOES;
 }
 
 /** Tell the solver, the indexes and the activity tiers that this body is not what it was. */
@@ -667,7 +685,30 @@ export const haul = {
       else if (haulLeavesGlass(core.pos.x - pilot.pos.x, core.pos.z - pilot.pos.z, last.vx - pilot.vel.x, last.vz - pilot.vel.z)) this._burst(state, 'glass');
       else if (state.tick - flying.launchTick >= HAUL.flightTicks) this._burst(state, 'time');
       if (state.haulFlying === flying && flying.broke.size > 0 && into && Math.hypot(into.x, into.z) < this.law.breakSpeed) this._burst(state, 'slow');
+      if (state.haulFlying === flying && this._bestHere(state, flying, pilot)) this._burst(state, 'near');
     }
+  },
+
+  /** True where its ships reach the most enemies, with nobody left ahead for the whole of it to run into. */
+  _bestHere(state, flying, pilot) {
+    const { ships, last, shape, launchTick } = flying, flown = state.tick - launchTick;
+    if (ships.length < this.law.fuseFrom || flown < HAUL.fuseTicks) return false;
+    const foes = enemies(state);
+    // Still flying, and still in the picture, in `t` seconds.
+    const lasts = t => flown + t * 60 < HAUL.flightTicks && !haulOffGlass(
+      last.x + last.vx * t - pilot.pos.x - pilot.vel.x * t, last.z + last.vz * t - pilot.pos.z - pilot.vel.z * t);
+    for (const foe of foes) {
+      if (lasts(haulMeets(foe.pos.x - last.x, foe.pos.z - last.z, foe.vel.x - last.vx, foe.vel.z - last.vz,
+        shape.reach + foe.radius))) return false;
+    }
+    const here = this._aimBurst(state, flying, foes, 0).worth;
+    if (!(here > 0)) return false;
+    for (let i = 1; i <= HAUL.fuseLooks; i++) {
+      const t = i * HAUL.fuseTicks / 60;
+      if (!lasts(t)) break;
+      if (this._aimBurst(state, flying, foes, t).worth > here) return false;
+    }
+    return true;
   },
 
   /** The Rope has caught the haul in the air: it is on the Rope again, all of it. */
@@ -695,13 +736,20 @@ export const haul = {
     // A boss or a ship is there to be hit, and gets every one of them.
     const steel = reason === 'wall' || reason === 'machine' ? hit : null;
     state.haulFlying = null;
+    const aims = steel ? null : this._aimBurst(state, flying, enemies(state), 0).aims;
     let count = 0;
     for (const ship of ships) {
       const wreck = living(state, ship.id, ship.gen);
       if (!wreck) continue;
-      const push = HAUL.burstPush / Math.hypot(ship.x, ship.z);
-      wreck.vel.x = vx + (ship.x * c - ship.z * s) * push;
-      wreck.vel.z = vz + (ship.x * s + ship.z * c) * push;
+      const aim = aims?.get(ship);
+      if (aim) {
+        wreck.vel.x = vx + aim.x * HAUL.burstAimPush;
+        wreck.vel.z = vz + aim.z * HAUL.burstAimPush;
+      } else {
+        const push = HAUL.burstPush / Math.hypot(ship.x, ship.z);
+        wreck.vel.x = vx + (ship.x * c - ship.z * s) * push;
+        wreck.vel.z = vz + (ship.x * s + ship.z * c) * push;
+      }
       this._letShipGo(state, flying, wreck, ship, steel);
       this._throw(state, wreck, Math.hypot(wreck.vel.x, wreck.vel.z));
       count++;
@@ -718,6 +766,37 @@ export const haul = {
       count, coreId: flying.coreId, x, z, radius: flying.shape.reach, speed: Math.hypot(vx, vz),
       word: haulWordFor(count), onBoss: reason === 'boss', reason, struck: broke.size + (stopped ? 1 : 0),
     });
+  },
+
+  /**
+   * Which enemy each ship goes for, and which way, if it bursts `later` seconds from now with everybody
+   * going straight on: the soonest meetings first, one each. `worth` is one for each of them, and up to one more
+   * the sooner it meets.
+   */
+  _aimBurst(state, flying, foes, later) {
+    const { ships, last } = flying, { vx, vz } = last, c = Math.cos(last.rot), s = Math.sin(last.rot);
+    const far = HAUL.burstAimS, ways = [];
+    for (const foe of foes) {
+      const rvx = foe.vel.x - vx, rvz = foe.vel.z - vz;
+      const x = foe.pos.x + rvx * later - last.x, z = foe.pos.z + rvz * later - last.z;
+      if (Math.hypot(x, z) > flying.shape.reach + (HAUL.burstAimPush + Math.hypot(rvx, rvz)) * far) continue;
+      for (const ship of ships) {
+        if (!living(state, ship.id, ship.gen)) continue;
+        const sx = ship.x * c - ship.z * s, sz = ship.x * s + ship.z * c, out = Math.hypot(sx, sz);
+        const aim = haulBurstAim(x - sx, z - sz, rvx, rvz, sx / out, sz / out);
+        if (aim) ways.push({ ship, foe, aim });
+      }
+    }
+    ways.sort((a, b) => a.aim.t - b.aim.t); // a stable sort: equal times keep the world's own order
+    const aims = new Map(), taken = new Set();
+    let worth = 0;
+    for (const { ship, foe, aim } of ways) {
+      if (aims.has(ship) || taken.has(foe)) continue;
+      aims.set(ship, aim);
+      taken.add(foe);
+      worth += 2 - aim.t / far;
+    }
+    return { aims, worth };
   },
 
   // ---- letting go -----------------------------------------------------------
