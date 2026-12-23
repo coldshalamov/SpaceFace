@@ -58,12 +58,12 @@ import {
   ownBodyOf,
 } from '../combat/haulState.js';
 import { HAUL, haulBreaks } from '../data/haul.js';
-import { armBlade, bladeContact, rememberBladeVelocity } from '../combat/ramBlade.js';
+import { armBlade, bladeContact, plateTakesIt, rememberBladeVelocity } from '../combat/ramBlade.js';
 import { bracedHeftOf, broadsideShot, hullLetGo, stepHullTricks } from '../combat/hullTricks.js';
 import { relayBurn } from '../combat/statuses.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { swarmRunRank, SWARM_RANK_TRAITS, SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_BOUNCE_ID,
-  SWARM_RANK_PLATING_ID, SWARM_KNOCK_ON_RANK, SWARM_PLATING_THROW_RANK, swarmPairLive } from '../data/swarmRanks.js';
+  SWARM_KNOCK_ON_RANK, swarmPairLive } from '../data/swarmRanks.js';
 import { adventureFittedRank } from '../data/pilotAdventure.js';
 import { collectAttackModifiers } from '../combat/adventureAttackReaders.js';
 import { cryoLockStacksFromRuntime } from '../combat/cryoLock.js';
@@ -132,10 +132,9 @@ function isStationPartTankBody(entity) {
 // and Boom at 150. At 140 the light streams can never stun-lock a hull or feed the Bruiser
 // chain, and Thump/Needle/Boom keep the kick the families promise.
 export const PILOT_KICK_MIN_IMPULSE = 140;
-/** Speeds (wu/s) a struck ship leaves at: Knockback 3, the STRIKE pair, and a Plating 3 ram. */
+/** Speeds (wu/s) a struck ship leaves at: Knockback 3 and the STRIKE pair. */
 const KNOCK_ON_SPEED = 95;
 const STRIKE_SPEED = 160;
-const PLATING_RAM_THROW_SPEED = 150;
 // A boss can be wall-splatted or billiarded but never one-shot: the structural route pays at
 // most this many hull points, so the champion still takes repeated skilled contacts to fall.
 export const PILOT_BOSS_STRUCTURAL_CHUNK = 250;
@@ -627,6 +626,7 @@ export const collisionConsequences = {
     // own pilot — the throw leaves from past the hull, and this is the belt to that brace.
     if (target && target.id === state.playerId && other && other.data
       && Number(other.data.orbitThrownUntil) >= Number(state.simTime || 0)) return;
+    if (target && target.id === state.playerId && other && plateTakesIt(state, other)) return;
     const bladed = other && other.id === state.playerId ? this._strikeWithBlade(target, other, payload, tick) : null;
     // OVH-01c1 — the pilot body-effects seam. Every read inside is a pilotHas/kick-stamp
     // query, so with no pilot record this returns { dealtMult: 1, kill: null } without
@@ -1492,15 +1492,12 @@ export const collisionConsequences = {
         && positiveMass(target) <= positiveMass(other)) {
         out.kill = { attackerId: state.playerId, sourceKind: 'collision_craft' };
       }
-      // Plating 3 does it at one flat speed for any build that rams.
       // evolution_pile_driver (Ramming x Powers): a hostile hull you drive into leaves along the
       // contact normal at your telekinesis throw speed (one reference box, the mind's own mass
       // law, so every Strong Mind rank hurls it harder), as YOUR throw and YOUR kick: the next
       // body it meets is hit by the player, and the Knockback chain reads it like any kick.
       // Only what the mind itself may move: anchored and immovable hulls stay put.
-      const plated = swarmRunRank(state.run, SWARM_RANK_PLATING_ID) >= SWARM_PLATING_THROW_RANK ? PLATING_RAM_THROW_SPEED : 0;
-      const driven = pilotHas(state, 'evolution_pile_driver');
-      if ((plated || driven)
+      if (pilotHas(state, 'evolution_pile_driver')
         && payload.causalActorId === state.playerId
         && closing > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV
         && target.id !== state.playerId
@@ -1508,8 +1505,7 @@ export const collisionConsequences = {
         && telekinesisEligible(target, state.playerId)
         && isHostileForAI(state, target, player)
         && throwSign !== 0 && (nx !== 0 || nz !== 0)) {
-        const speed = Math.max(plated, driven
-          ? telekinesisDeltaV(telekinesisLevelFor(state), TELEKINESIS_ORBIT_THROW_BOXES, target) : 0);
+        const speed = telekinesisDeltaV(telekinesisLevelFor(state), TELEKINESIS_ORBIT_THROW_BOXES, target);
         const momentum = speed * positiveMass(target);
         const impulse = { x: nx * throwSign * momentum, z: nz * throwSign * momentum };
         if (momentum > 0 && queuePhysicsImpulse(target, impulse)) {

@@ -60,6 +60,7 @@
 // registers them on install and applies crusher/current force in update. The Powered Conveyor's
 // cycle is a cheap no-op unless that trial is live.
 
+import { plateTakesIt } from '../combat/ramBlade.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { entityIndexFresh, isFixedRoomWall, queryRoomSolid, queryTypes } from '../core/entityQuery.js';
 import { Masks } from '../core/entity.js';
@@ -2981,7 +2982,7 @@ export const survivalArena = {
     const hit = resolveWallImpact({
       targetClass: 'pilot', speed: closing, hullMax: hullCeiling, stake, capSpeed: combatSpeed,
     });
-    const damage = hit.damage;
+    const damage = plateTakesIt(state) ? 0 : hit.damage;
     const bounce = hit.bounceSpeed;
     if (!(damage > 0) && !(bounce > 0)) return;
     data.arenaSlamAt = tick;

@@ -27,7 +27,7 @@ const pilot = () => state.entities.get(state.playerId);
 const pack = () => brood.census().body;
 const cursor = (p) => ({ kind: 'domEvent', d: { type: 'cursorProjection', x: p.x, z: p.z } });
 const mouse = (type, button = 0) => ({ kind: 'domEvent', d: { type, button } });
-const key = (type, code) => ({ kind: 'domEvent', d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
+const key = (type, code) => ({ kind: 'domEvent', d: type === 'keydown' ? flightKeyDownDescriptor(state, { code }, () => null) : flightKeyUpDescriptor({ code }) });
 const massOf = (body) => resolvePhysicsBodySpec(body).mass;
 const push = (body, x, z) => queuePhysicsImpulse(body, { x: x * massOf(body), y: 0, z: z * massOf(body) }, { tick: state.tick, kind: 'test' });
 const life = (e) => (e.alive === false ? 0 : (e.hull || 0) + (e.armorHp || 0) + (e.shield || 0));
@@ -41,14 +41,19 @@ function place(entity, x, z) {
   if (entity.vel) { entity.vel.x = 0; entity.vel.z = 0; }
 }
 
-/** An empty room, the pilot at his seat with these cards in hand. */
-async function scene(...cards) {
-  const p = pilot();
+/** The round goes on sending ships: everything but these leaves. */
+function emptyRoom(...keep) {
   for (const e of [...state.entityList]) {
-    if (e.id !== state.playerId && ['ship', 'drone', 'projectile', 'payload', 'wreck'].includes(e.type)) e.alive = false;
+    if (e.id !== state.playerId && !keep.includes(e) && ['ship', 'drone', 'projectile', 'payload', 'wreck'].includes(e.type)) e.alive = false;
   }
   const body = pack();
   for (let i = 0; i < body.alive.length; i++) if (body.alive[i]) { body.px[i] = seat.x + 4000 + i * 40; body.pz[i] = seat.z + 4000; body.vx[i] = body.vz[i] = 0; }
+}
+
+/** An empty room, the pilot at his seat with these cards in hand. */
+async function scene(...cards) {
+  const p = pilot();
+  emptyRoom();
   await h.send(0, mouse('mouseup'), mouse('mouseup', 2));
   state.run.pilot.nodes = cards;
   p.flags.invuln = true; p.hull = p.hullMax;
@@ -173,15 +178,49 @@ test('Shield 2: a kill puts shield back, from a ship and from a mite', async () 
   assert.ok(p.shield >= CARD_TRICKS.shieldPerMite, `shield ${p.shield}`);
 });
 
-test('Plating 3: a rammed ship goes flying', async () => {
+test('Plating 3: boosting through a ship throws it, keeps your speed and costs you nothing', async () => {
   const ram = async (...cards) => {
     await scene(...cards);
-    const prey = hull(60);
-    push(pilot(), 80, 0);
-    return fastest(prey);
+    const p = pilot(), x = Math.cos(p.rot), z = Math.sin(p.rot);
+    const prey = hull(x * 70, z * 70);
+    p.flags.invuln = false;
+    const whole = p.hull + p.shield;
+    push(p, x * 150, z * 150);
+    await h.send(0, key('keydown', 'KeyW'), key('keydown', 'ShiftLeft'));
+    let thrown = 0, slowest = Infinity;
+    for (let i = 0; i < 40; i++) {
+      await h.send(1);
+      thrown = Math.max(thrown, speed(prey));
+      if (thrown > 20) slowest = Math.min(slowest, p.vel.x * x + p.vel.z * z);
+    }
+    await h.send(1, key('keyup', 'KeyW'), key('keyup', 'ShiftLeft'));
+    p.flags.invuln = true;
+    return { thrown, slowest, cost: whole - p.hull - p.shield };
   };
-  const plain = await ram(PLATING, PLATING), plated = await ram(PLATING, PLATING, PLATING);
-  assert.ok(plated > plain + 30, `${plain} -> ${plated}`);
+  const plain = await ram(PLATING, PLATING), bladed = await ram(PLATING, PLATING, PLATING);
+  const read = JSON.stringify({ plain, bladed });
+  assert.ok(bladed.thrown > 150 && bladed.thrown > plain.thrown, read);
+  assert.ok(bladed.slowest > plain.slowest && bladed.slowest > 110, read);
+  assert.ok(bladed.cost <= 0, read);
+});
+
+test('Plating 3: a wall costs a boosting pilot nothing, and a coasting one the usual', async () => {
+  const slam = async (boosting, ...cards) => {
+    await scene(...cards);
+    const p = pilot(), arena = h.registry.get('survivalArena');
+    p.flags.invuln = false;
+    p.flags.boosting = boosting;
+    p.data.arenaSlamAt = undefined;
+    const whole = p.hull + p.shield;
+    arena._applyPlayerSlam(state, state.run, p, 'wall', 320, { x: p.pos.x, z: p.pos.z }, { x: 1, z: 0 });
+    const cost = whole - p.hull - p.shield;
+    p.flags.boosting = false;
+    p.flags.invuln = true;
+    return cost;
+  };
+  assert.equal(await slam(true, PLATING, PLATING, PLATING), 0);
+  assert.ok(await slam(false, PLATING, PLATING, PLATING) > 0, 'coasting');
+  assert.ok(await slam(true, PLATING, PLATING) > 0, 'rank 2');
 });
 
 test('Rapid Fire: a kill opens the guns up, and a held trigger winds them up', async () => {
@@ -395,6 +434,8 @@ test('Pull swallows enemy shots; Shove bats them back; SPIT BACK keeps them and 
   assert.equal(tricks.inspect().held, 4, 'kept, not eaten');
   await h.send(40);
   assert.ok(shots.every((s) => s.alive && Math.hypot(s.pos.x - seat.x - 100, s.pos.z - seat.z) < 70), 'still circling');
+  emptyRoom(gun, ...shots);
+  place(gun, seat.x + 230, seat.z);   // short of whatever the crane is carrying across the hall
   await h.send(1, cursor(gun.pos));
   field('repulsor', 60);
   await h.send(2);

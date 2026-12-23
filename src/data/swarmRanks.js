@@ -23,7 +23,7 @@
 
 export const SWARM_RANK_MAX = 3;
 /** Hull each Plating rank adds. */
-export const SWARM_RANK_PLATING_HULL = 14;
+export const SWARM_RANK_PLATING_HULL = 40;
 /** Impulse each Knockback rank adds to a gun's hit, as a fraction of the base. */
 export const SWARM_RANK_KNOCK_PER_RANK = 0.35;
 
@@ -36,7 +36,7 @@ export const SWARM_RANK_BOUNCE_ID = 'gunner_bounce';
 export const SWARM_RANK_PIERCE_ID = 'gunner_pierce';
 export const SWARM_RANK_FLAME_ID = 'gunner_flame';
 /** Shield each Shield rank adds. */
-export const SWARM_RANK_SHIELD_PER_RANK = 12;
+export const SWARM_RANK_SHIELD_PER_RANK = 25;
 export const SWARM_RANK_SHIELD_ID = 'juggernaut_shield';
 export const SWARM_RANK_KNOCK_ID = 'bruiser_knockback';
 export const SWARM_RANK_PLATING_ID = 'juggernaut_plating';
@@ -65,9 +65,14 @@ export const SWARM_PULL_CARD_ID = 'conjurer_pull_rank';
 export const SWARM_SHOVE_CARD_ID = 'conjurer_shove_rank';
 /** Knockback rank at which a ship you shoved knocks the next one flying (collisionConsequences). */
 export const SWARM_KNOCK_ON_RANK = 3;
-/** Plating rank that makes the ship heavier (playerModifiers), and the one whose rams throw. */
+/** Plating rank that makes the ship heavier (playerModifiers), and the one that hangs a ram blade on it. */
 export const SWARM_PLATING_HEAVY_RANK = 2;
-export const SWARM_PLATING_THROW_RANK = 3;
+export const SWARM_PLATING_BLADE_RANK = 3;
+/** Plating 3's blade (combat/ramBlade.js): the Mule's rule on any hull, armed for as long as boost is held. */
+export const SWARM_PLATING_BLADE = Object.freeze({
+  armS: 0.25, minClosing: 90, centreShare: 0.3, cheekDeg: 14, peelDeg: 35, maxMassRatio: 2,
+  throwMult: 1.25, speedCost: 0.08, recoil: 0.1, halfWidth: 0.45,
+});
 /** Rapid Fire rank whose kills open the guns up (swarmElites), and the one that winds up (weapons). */
 export const SWARM_RAPID_KILL_RANK = 2;
 export const SWARM_RAPID_SPIN_RANK = 3;
@@ -129,7 +134,7 @@ export const SWARM_RANK_STEPS = Object.freeze({
   [SWARM_RANK_PLATING_ID]: Object.freeze([
     'Bolt extra plate onto your hull.',
     'More plate, more weight: you win every shove.',
-    'Ram a ship and it goes flying.',
+    'Boost: ships fly off your bow and walls cannot hurt you.',
   ]),
   [SWARM_RANK_SHIELD_ID]: Object.freeze([
     'A shield takes the first hits.',

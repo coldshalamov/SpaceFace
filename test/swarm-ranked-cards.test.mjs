@@ -88,7 +88,7 @@ test('Bounce, Pierce and Flame ranks ride the shared compiler stacks', () => {
 
 test('Plating, Knockback and Strong Mind read the same pick record', () => {
   const run = runWith([...times(SWARM_RANK_PLATING_ID, 3), ...times(SWARM_RANK_KNOCK_ID, 2), ...times('conjurer_strong_mind', 3)]);
-  assert.equal(swarmPassiveHullBonus(run), 3 * 14, 'plated_hull numbers: 14 hull per rank, to rank 3');
+  assert.equal(swarmPassiveHullBonus(run), 3 * 40, 'plated_hull numbers: 40 hull per rank, to rank 3');
   const state = { run, playerId: 1, player: {} };
   const scale = swarmWeaponImpulseScale(state, { id: 1 }, 'wpn_pulse_laser_s');
   assert.ok(scale > 1.6 && scale < 1.8, `two knockback ranks: ${scale}`);
@@ -107,7 +107,7 @@ test('the card face prints rank pips and the next rank\'s one line', () => {
   assert.equal(fresh.tag, 'Rank 1 of 3');
 });
 
-test('Shield ranks weld +12 shield each and survive a refit that rebuilds shieldMax', async () => {
+test('Shield ranks weld +25 shield each and survive a refit that rebuilds shieldMax', async () => {
   const mod = await import('../src/systems/swarmElites.js');
   const sys = mod.swarmElites || mod.default || mod.swarmElitesSystem;
   assert.ok(sys && typeof sys._maintainShieldRanks === 'function', 'the system owns the shield weld');
@@ -118,10 +118,10 @@ test('Shield ranks weld +12 shield each and survive a refit that rebuilds shield
   run.pilot = { points: {}, nodes: times('juggernaut_shield', 3), banked: 0, offer: null };
   const state = { playerId: 1, tick: 0, entities: new Map([[1, player]]), run };
   sys._maintainShieldRanks(state);
-  assert.equal(player.shieldMax, 76, 'three Shield ranks weld +12 each');
+  assert.equal(player.shieldMax, 115, 'three Shield ranks weld +25 each');
   player.shieldMax = 40; // a refit rebuilt it from the hull
   sys._maintainShieldRanks(state);
-  assert.equal(player.shieldMax, 76);
+  assert.equal(player.shieldMax, 115);
 });
 
 test('Plating and Shield are dealt only under the Swarm ruleset, never in Gauntlet (ruleset scored)', async () => {

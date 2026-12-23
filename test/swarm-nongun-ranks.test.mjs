@@ -107,5 +107,5 @@ test('the passive shelf is gone: Plating ranks are the hull bonus, old copies gr
   ]).run;
   run.modifiers = [{ kind: 'swarm_passive', passiveId: 'plated_hull', count: 5 },
     { kind: 'swarm_passive', passiveId: 'gun_cycler', count: 5 }];
-  assert.equal(swarmPassiveHullBonus(run), 28, 'two Plating ranks weld 28 hull; legacy passive copies add nothing');
+  assert.equal(swarmPassiveHullBonus(run), 80, 'two Plating ranks weld 80 hull; legacy passive copies add nothing');
 });
