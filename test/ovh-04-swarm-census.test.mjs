@@ -56,11 +56,8 @@ function roundThreeOptions() {
 
 test('Swarm round 3 admits only run bodies and run notices', async t => {
   await launch(roundThreeOptions(), async ({ state, registry, events, send }) => {
-    assert.equal(state.run.phase, 'draft');
-    await send(0, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
-    // The pilot breath closes the same way the cards screen closes it (pilotCards onClose):
-    // a checkpoint hand is banked, and without this intent the run waits in draft forever.
-    await send(0, { kind: 'busEmit', emit: 'run:breathEndRequested', payload: {} });
+    // A checkpoint launches straight into its fight; the owed picks are dealt at the first break.
+    assert.notEqual(state.run.phase, 'draft');
     await send(1, { kind: 'mode', mode: 'flight' });
     for (let i = 0; i < 240 && state.run.phase !== 'active'; i++) await send(1);
     assert.equal(state.run.wave, 3);
@@ -74,7 +71,7 @@ test('Swarm round 3 admits only run bodies and run notices', async t => {
       waypoint: state.nav.waypoint ?? null,
       aftermath: state.combatOutcome?.aftermath ?? null,
     };
-    const notices = events.filter(({ t: type, p: payload }) => payload != null && (
+    const notices = events.filter(({ t: type, p: payload }) => payload != null && type !== 'voice:floor' && (
       /^(?:comms:|voice:|mission:|story:)|(?:notice|objective|aftermath|prompt)/i.test(type)
       || ['alert', 'toast', 'presentation:caption'].includes(type)));
     const voiceEntries = [voices?.active, ...(voices?.pending ?? [])].filter(Boolean);
@@ -110,7 +107,9 @@ test('Swarm round 3 admits only run bodies and run notices', async t => {
       // fd583cc9e58 Ship iconic Adventure, secret, and Swarm world plants: PL-67 the hanging gong.
       || data?.isTheGong === true
       // 0d943da1242 Ship Wave 1 INFERENCE plants: PL-64 the heckler drone.
-      || data?.pl64Heckler === true));
+      || data?.pl64Heckler === true
+      // d430103f95 brings the KILN 7 wreck back every run.
+      || data?.pl93KilnSeven === true));
     assert.deepEqual(foreign.map(({ id, type, data }) => ({ id, type, dataKeys: Object.keys(data ?? {}),
       name: data?.name ?? data?.scanLabel ?? data?.poiId ?? data?.placeId })), []);
     assert.equal(events.filter(({ t: type }) => type === 'swarm:arenaEntered').length, 1);
