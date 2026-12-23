@@ -664,6 +664,9 @@ export function createThreatHalo(root, bus) {
   const hostileBehind = new Uint8Array(HOSTILE_LIMIT);
   const hostileMines = new Int16Array(HOSTILE_LIMIT);
   let hostileCount = 0;
+  // Count before the marker cap. Each side sends its highest priority shooter.
+  const sideLeader = new Int8Array(4);
+  const sideCount = new Uint32Array(4);
   const telegraphCues = [];
   let incomingCue = false;
   let busUnsub = null;
@@ -713,6 +716,12 @@ export function createThreatHalo(root, bus) {
     let show = !!(e?.pos && p?.pos);
     slot.arrowPx = show ? edgeArrowLengthPx(Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z), gunRangeWu(p)) : 24;
     const edge = placement.edge;
+    if (swarmNow()) {
+      slot.tagKind = '×' + sideCount[edgeToIndex(edge)];
+      slot.tagSide = edgeTagSide(edge, placement.x, placement.y, slot.tagKind.length);
+      slot.tagShow = !!slot.tagSide;
+      return labelled;
+    }
     const along = edge === EDGE_TOP || edge === EDGE_BOTTOM ? placement.x : placement.y;
     if (show) {
       const clear = edge === EDGE_TOP || edge === EDGE_BOTTOM ? TAG_CLEAR_ALONG_H : TAG_CLEAR_ALONG_V;
@@ -1357,32 +1366,20 @@ export function createThreatHalo(root, bus) {
     return String(id) < String(hostileId[i]);
   }
 
-  function pushHostileCandidate(x, y, tier, tele, bucket, band, opacity, role = 'unknown', token = 'token_silhouette_standard', faction = null, id = null, life = null, behind = false, armedMines = 0) {
-    const limit = hostileLimitNow();
-    if (hostileCount < limit) {
-      const i = hostileCount++;
-      hostileX[i] = x;
-      hostileY[i] = y;
-      hostileTier[i] = tier;
-      hostileTele[i] = tele;
-      hostileBucket[i] = bucket;
-      hostileBand[i] = band;
-      hostileOpacity[i] = opacity;
-      hostileRole[i] = role;
-      hostileToken[i] = token;
-      hostileFaction[i] = faction;
-      hostileId[i] = id;
-      hostileLife[i] = life;
-      hostileBehind[i] = behind ? 1 : 0;
-      hostileMines[i] = armedMines;
-      return;
+  function pushHostileCandidate(x, y, tier, tele, bucket, band, opacity, role = 'unknown', token = 'token_silhouette_standard', faction = null, id = null, life = null, behind = false, armedMines = 0, side = null) {
+    let worst = hostileCount;
+    if (side) {
+      const k = edgeToIndex(side);
+      if (sideCount[k]++ === 0) sideLeader[k] = worst;
+      else worst = sideLeader[k];
+    } else if (hostileCount >= hostileLimitNow()) {
+      worst = 0;
+      for (let i = 1; i < hostileCount; i++) {
+        if (candidateOutranks(worst, i)) worst = i;
+      }
     }
-
-    let worst = 0;
-    for (let i = 1; i < limit; i++) {
-      if (candidateOutranks(worst, i)) worst = i;
-    }
-    if (!outranksSlot(worst, tier, tele, bucket, band, id)) return;
+    if (worst === hostileCount) hostileCount++;
+    else if (!outranksSlot(worst, tier, tele, bucket, band, id)) return;
 
     hostileX[worst] = x;
     hostileY[worst] = y;
@@ -1615,6 +1612,9 @@ export function createThreatHalo(root, bus) {
         frameHeight: frameH,
       });
       if (!marker) continue;
+      const side = isSwarmControls(state) ? marker.side : null;
+      if (slot.side !== side) rank = true;
+      slot.side = side;
       rememberTetherCut(entity, cue);
 
       const dist = Math.sqrt(distSq);
@@ -1647,7 +1647,10 @@ export function createThreatHalo(root, bus) {
       const slot = hostileRoster[i];
       if (slot.wasEligible !== slot.eligible) rank = true;
     }
-    if (rank) hostileCount = 0;
+    if (rank) {
+      hostileCount = 0;
+      sideCount.fill(0);
+    }
     for (let i = 0; i < hostileRosterCount; i++) {
       const slot = hostileRoster[i];
       if (!slot.eligible) continue;
@@ -1661,7 +1664,7 @@ export function createThreatHalo(root, bus) {
         const tierBoost = isSwarmControls(state)
           ? (bossOf(entity) ? 200 : 0) + (slot.tele ? 100 : 0) : 0;
         pushHostileCandidate(slot.x, slot.y, slot.tier + tierBoost, slot.tele ? 1 : 0, slot.bucket, slot.band,
-          slot.opacity, slot.role, slot.token, slot.faction, entity.id, slot.life ?? null, slot.behind, mines);
+          slot.opacity, slot.role, slot.token, slot.faction, entity.id, slot.life ?? null, slot.behind, mines, slot.side);
       } else {
         hostileX[winner] = slot.x;
         hostileY[winner] = slot.y;

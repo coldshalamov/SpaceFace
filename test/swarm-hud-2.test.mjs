@@ -505,6 +505,7 @@ test('Item 6 & 7: sf-swarm-hud body class gates Swarm and clears on run end / qu
   const ambient = { data: { role: 'civilian' } };
   assert.equal(contactDisplayName(ambient, 'civilian', { isSwarm: false }), 'Traffic');
   assert.equal(contactDisplayName(ambient, 'civilian', { isSwarm: true }), '');
+  assert.equal(contactDisplayName({ data: { callsign: 'Ace' } }, 'reach', { isSwarm: true }), '');
   assert.equal(contactDisplayName({ data: { name: 'Traffic' } }, 'neutral', { isSwarm: true }), '');
 });
 
