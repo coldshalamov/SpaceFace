@@ -140,8 +140,8 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
     node.appendChild(lineNode);
   }
 
-  /** Under the lump, else over it, else not at all. A lump that is gone is where it last was. */
-  function place(layer) {
+  /** Under the lump, else over it, else not at all: never over the haul's own word. A lump that is gone is where it last was. */
+  function place(layer, word) {
     if (!helpers?.worldToScreen) return hide();
     const pos = state.entities?.get?.(coreId)?.pos || lastPos;
     lastPos.x = pos.x; lastPos.z = pos.z;
@@ -162,6 +162,7 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
     const tell = flightWarningByState.get(state)?.placement;
     const fits = (top) => top >= 12 && top + height <= (view?.innerHeight || Infinity) - 12
       && !(tell && hits(top, tell.x - tell.width / 2, tell.y - tell.height / 2, tell.width, tell.height))
+      && !(word && hits(top, word.x - word.width / 2, word.y, word.width, word.height))
       && !blocks.some((b) => hits(top, b.left, b.top, b.width, b.height));
     let top = cy + r + PLACE_GAP;
     if (!fits(top)) top = cy - r - PLACE_GAP - height;
@@ -243,7 +244,8 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
   on('voice:clear', (p) => { if (p.id === voiceId) voiceId = null; });
 
   return {
-    update(busy, layer) {
+    /** `word`: the haul's stencil while it is up, { x: its middle, y: its top, width, height }. */
+    update(busy, layer, word = null) {
       const t = now();
       if (!inSwarm() || !layer) return hide();
       if (onRope && aboard.length) look(t);
@@ -275,7 +277,7 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
           id: saying.id, name: line.name, text: line.text, x: pos?.x ?? 0, z: pos?.z ?? 0,
         });
       }
-      place(layer);
+      place(layer, word);
     },
     reset,
     destroy() {

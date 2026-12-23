@@ -48,16 +48,46 @@ const WORD_HEIGHT = 41;
 const IMPACT_GAP = 8;
 // Start at the projected contact. Only a blocked label needs a search. Each vertical
 // step clears one more row, including adjacent plates such as the XP rail and round.
-function impactTop(x, y, half, h, blocks, down, limit) {
+function impactTop(x, y, half, h, blocks, down, edge, limit) {
   for (let i = 0; i < blocks.length; i++) {
     const r = blocks[i];
     if (x + half + IMPACT_GAP <= r.left || x - half >= r.right + IMPACT_GAP
       || y + h + IMPACT_GAP <= r.top || y >= r.bottom + IMPACT_GAP) continue;
     y = down ? Math.ceil(r.bottom + IMPACT_GAP) : Math.floor(r.top - h - IMPACT_GAP);
-    if (!Number.isFinite(y) || y < IMPACT_GAP || y > limit) return NaN;
+    if (!Number.isFinite(y) || y < edge || y > limit) return NaN;
     i = -1;
   }
   return y;
+}
+
+/**
+ * The one seat rule for every word at a hit: the free place nearest (atX, atY) for a box `half` either
+ * side and `h` deep, at least `edge` inside the glass. `p.x` and `p.y` remember the seat, and the next one
+ * favours it. `under`: it belongs beneath the point, and goes above only if that saves a full row.
+ */
+function seatWord(p, atX, atY, half, h, blocks, edge, width, height, under) {
+  const inset = half + edge, limit = height - h - edge;
+  atX = Math.max(inset, Math.min(width - inset, Math.round(atX)));
+  atY = Math.max(edge, Math.min(limit, Math.round(atY)));
+  let x = atX, y = atY, best = Infinity;
+  // Prefer staying above/below the hit. At a deep corner panel a small sidestep
+  // can keep the number much closer. Favour the previous seat on a close call.
+  for (let i = -1; i < blocks.length * 2; i++) {
+    const r = blocks[i >> 1];
+    const cx = i < 0 ? atX : (i & 1) ? Math.ceil(r.right + half + IMPACT_GAP) : Math.floor(r.left - half - IMPACT_GAP);
+    const dx = Math.abs(cx - atX);
+    if (cx < inset || cx > width - inset || dx >= best) continue;
+    for (let pass = 0; pass < 2; pass++) {
+      const cy = impactTop(cx, atY, half, h, blocks, pass ? !under : under, edge, limit);
+      if (!Number.isFinite(cy)) continue;
+      const drift = Number.isFinite(p.x) ? Math.min(24, (Math.abs(cx - p.x) + Math.abs(cy - p.y)) / 2) : 0;
+      const cost = dx + Math.abs(cy - atY) + drift + (under && cy < atY ? h : 0);
+      if (cost < best) { x = cx; y = cy; best = cost; }
+      if (cy === atY) break;
+    }
+    if (x === atX && y === atY && best < Infinity) break;
+  }
+  p.x = x; p.y = y;
 }
 
 const CALL_TTL_S = 1.25;
@@ -381,7 +411,7 @@ export const swarmJuiceHud = {
     // "clear owns the beat" state (a retry would hide the first chain).
     resetSwarmChainBridge({ keepBoss });
     this._chainBest = 0;
-    this._word = null; // the earned word last granted: { rank, until, quietUntil }
+    this._word = null; // the earned word last granted: { rank, until, quiet: { rank, until } }
     for (const call of this._calls || []) call.node?.remove?.();
     this._calls = [];
     this._clearImpactPopups();
@@ -688,7 +718,7 @@ export const swarmJuiceHud = {
     else this._paintImpactPopups(worldNowFor(st), reduced);
     this._paintChampionPlate(st);
     // A kill word is over in a second and stands elsewhere: the pilots talk through it.
-    this._freight?.update(bannerOwnsTop || !!this._stamp, dom.championPlate.parentNode);
+    this._freight?.update(bannerOwnsTop || !!this._stamp, dom.championPlate.parentNode, this._haul);
   },
 
   /**
@@ -762,19 +792,7 @@ export const swarmJuiceHud = {
         p.node.style.opacity = String(opacity);
       }
     }
-    // The HUD already measured the round/chain, gauges, radar and other live controls.
-    // Never force a second layout or mutate the shared snapshot from this paint pass.
-    const blocks = this._impactBlocks;
-    blocks.length = 0;
-    const panels = this.registry?.get?.('ui')?.hud?.getFlightTextObstacles?.();
-    if (panels) blocks.push(...panels);
-    const warning = flightWarningByState.get(this.state)?.placement;
-    if (warning) blocks.push({
-      left: warning.x - warning.width / 2, right: warning.x + warning.width / 2,
-      top: warning.y - warning.height / 2, bottom: warning.y + warning.height / 2,
-    });
-    const hull = subjectHullScreenRect(this.state.entities?.get?.(this.state.playerId), project);
-    if (hull) blocks.push({ left: hull.x, right: hull.x + hull.w, top: hull.y, bottom: hull.y + hull.h });
+    const blocks = this._wordBlocks(project);
     const view = this._dom?.root?.ownerDocument?.defaultView;
     const width = view?.innerWidth || Infinity;
     const height = view?.innerHeight || Infinity;
@@ -788,6 +806,24 @@ export const swarmJuiceHud = {
     blocks.length = 0;
   },
 
+  /** What no word at a hit may lie over: the HUD's own panels, a live attack warning, the pilot's ship. */
+  _wordBlocks(project) {
+    // The HUD already measured the round/chain, gauges, radar and other live controls.
+    // Never force a second layout or mutate the shared snapshot from this paint pass.
+    const blocks = this._impactBlocks;
+    blocks.length = 0;
+    const panels = this.registry?.get?.('ui')?.hud?.getFlightTextObstacles?.();
+    if (panels) blocks.push(...panels);
+    const warning = flightWarningByState.get(this.state)?.placement;
+    if (warning) blocks.push({
+      left: warning.x - warning.width / 2, right: warning.x + warning.width / 2,
+      top: warning.y - warning.height / 2, bottom: warning.y + warning.height / 2,
+    });
+    const hull = subjectHullScreenRect(this.state.entities?.get?.(this.state.playerId), project);
+    if (hull) blocks.push({ left: hull.x, right: hull.x + hull.w, top: hull.y, bottom: hull.y + hull.h });
+    return blocks;
+  },
+
   _paintHaulWord(now) {
     if (this._haul && now >= this._haul.until) this._dropHaulWord();
     const word = this._haul;
@@ -795,11 +831,12 @@ export const swarmJuiceHud = {
     const project = this.helpers?.worldToScreen;
     if (!word || !node || !project) return;
     const core = word.burst ? null : this.state.entities?.get?.(word.coreId)?.pos;
-    if (core) { word.x = core.x; word.z = core.z; }
-    _world.x = word.x; _world.z = word.z;
+    if (core) { word.pos.x = core.x; word.pos.z = core.z; }
+    _world.x = word.pos.x; _world.z = word.pos.z;
     const at = project(_world, _screen);
-    // The view goes home while the burst's word is still up, so that one is held at the edge instead.
-    const drawn = at && Number.isFinite(at.x) && Number.isFinite(at.y) && (word.burst || at.onScreen !== false);
+    // Off the glass it is held at the edge: a long Rope carries the lump out there, and the view goes home
+    // while the burst's word is still up.
+    const drawn = at && Number.isFinite(at.x) && Number.isFinite(at.y) && (word.burst || !at.behind);
     setHidden(node, !drawn);
     if (!drawn) return;
     let { x, y, behind } = at;
@@ -813,66 +850,54 @@ export const swarmJuiceHud = {
         node.animate?.([{ scale: '1.14' }, { scale: '1' }], { duration: 90, easing: 'ease-out' });
       }
     }
+    const view = this._dom.root.ownerDocument?.defaultView;
+    const width = view?.innerWidth || Infinity, height = view?.innerHeight || Infinity;
+    const half = word.width / 2, h = word.height;
+    const blocks = this._wordBlocks(project);
     if (word.burst) {
-      const view = this._dom.root.ownerDocument?.defaultView;
-      const width = view?.innerWidth || Infinity, height = view?.innerHeight || Infinity;
       if (behind) { x = width - x; y = height - y; }
-      const inset = word.width / 2 + HAUL_EDGE, lowest = height - HAUL_EDGE - word.height;
-      x = Math.max(inset, Math.min(width - inset, x));
-      const top = Math.max(HAUL_EDGE, Math.min(lowest, y - word.height / 2));
-      // The round plate and the gauges sit at the edge too: the word stops at the inner side of them.
-      const clear = impactTop(x, top, word.width / 2, word.height,
-        this.registry?.get?.('ui')?.hud?.getFlightTextObstacles?.() || [], top < height / 2, lowest);
-      y = (Number.isFinite(clear) ? clear : top) + word.height / 2;
     } else {
-      _world.x = word.x + word.reach;
+      _world.x = word.pos.x + word.reach;
       const rim = project(_world, _screen);
       const reach = Math.hypot(rim.x - x, rim.y - y);
       if (!word.side) {
         const pilot = this.state.entities?.get?.(this.state.playerId)?.pos;
         if (pilot) { _world.x = pilot.x; _world.z = pilot.z; }
-        // Away from the pilot, and it stays on that side until it goes.
-        word.side = pilot && Math.round(x) < Math.round(project(_world, _screen).x) ? -1 : 1;
+        const home = pilot && project(_world, _screen);
+        // Away from the pilot, and it stays on that side until it goes. Toward the open half, if it must slide.
+        word.side = home && Math.round(x) < Math.round(home.x) ? -1 : 1;
+        word.turn = y < height / 2 ? 1 : -1;
       }
-      x += word.side * (1.1 * reach + word.width / 2);
+      const least = half + HAUL_EDGE;
+      const cx = Math.max(least, Math.min(width - least, x + word.side * (1.1 * reach + half)));
+      // Where the glass ends it slides round the rim of the lump instead, over it or under it.
+      const aside = Math.max(0, Math.abs(cx - x) - half);
+      const lift = aside < reach ? 1.1 * Math.sqrt(reach * reach - aside * aside) + h / 2 : 0;
+      const fits = (turn) => y + turn * lift >= HAUL_EDGE + h / 2 && y + turn * lift <= height - HAUL_EDGE - h / 2;
+      if (lift && !fits(word.turn) && fits(-word.turn)) word.turn = -word.turn;
+      // Whatever else it steps aside for, it does not step onto the lump.
+      const body = reach * Math.SQRT1_2 - IMPACT_GAP;
+      if (body > 0) blocks.push({ left: x - body, right: x + body, top: y - body, bottom: y + body });
+      x = cx; y += word.turn * lift;
     }
+    seatWord(word, x, y - h / 2, half, h, blocks, HAUL_EDGE, width, height, false);
+    blocks.length = 0;
     // `translate`, not `transform`: the stamp scales about the word's own middle.
-    node.style.translate = `${Math.round(x - word.width / 2)}px ${Math.round(y - word.height / 2)}px`;
+    node.style.translate = `${Math.round(word.x - half)}px ${word.y}px`;
   },
 
   _placeImpact(p, blocks, width, height) {
     const score = p.kind === 'score';
     const h = score ? SCORE_HEIGHT : WORD_HEIGHT;
     const half = Math.min(Math.ceil(p.halfWidth), width / 2 - IMPACT_GAP);
-    const inset = half + IMPACT_GAP;
-    const limit = height - h - IMPACT_GAP;
-    const atX = Math.max(inset, Math.min(width - inset, Math.round(p.entry.x)));
-    const atY = Math.max(IMPACT_GAP, Math.min(limit, p.lineY + (score ? -h : IMPACT_GAP)));
-    let x = atX, y = atY, best = Infinity;
-    // Prefer staying above/below the hit. At a deep corner panel a small sidestep
-    // can keep the number much closer. Favour the previous seat on a close call.
-    for (let i = -1; i < blocks.length * 2; i++) {
-      const r = blocks[i >> 1];
-      const cx = i < 0 ? atX : (i & 1) ? Math.ceil(r.right + inset) : Math.floor(r.left - inset);
-      const dx = Math.abs(cx - atX);
-      if (cx < inset || cx > width - inset || dx >= best) continue;
-      for (let pass = 0; pass < 2; pass++) {
-        const cy = impactTop(cx, atY, half, h, blocks, pass ? score : !score, limit);
-        if (!Number.isFinite(cy)) continue;
-        const drift = Number.isFinite(p.x) ? Math.min(24, (Math.abs(cx - p.x) + Math.abs(cy - p.y)) / 2) : 0;
-        // A word belongs beneath its scores. Reverse it only if that saves a full row.
-        const cost = dx + Math.abs(cy - atY) + drift + (!score && cy < atY ? h : 0);
-        if (cost < best) { x = cx; y = cy; best = cost; }
-        if (cy === atY) break;
-      }
-      if (x === atX && y === atY && best < Infinity) break;
-    }
-    p.left = x - half; p.right = x + half;
-    p.top = y; p.bottom = y + h;
+    const { x, y } = p;
+    // A word belongs beneath its scores.
+    seatWord(p, p.entry.x, p.lineY + (score ? -h : IMPACT_GAP), half, h, blocks, IMPACT_GAP, width, height, !score);
+    p.left = p.x - half; p.right = p.x + half;
+    p.top = p.y; p.bottom = p.y + h;
     blocks.push(p);
     if (p.x === x && p.y === y) return;
-    p.x = x; p.y = y;
-    p.node.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`;
+    p.node.style.transform = `translate(${p.x}px, ${p.y}px) translateX(-50%)`;
   },
 
   // --- bus receipts -------------------------------------------------------------------
@@ -883,13 +908,14 @@ export const swarmJuiceHud = {
 
   /**
    * One earned word at a time. A lower deed says nothing while a better one is up, and praise
-   * inside the breath after it must beat it. A granted word takes the glass: every other goes.
+   * inside the breath after it must beat it. A granted word takes the glass: every other goes. The haul's
+   * charge is not praise: it leaves the breath as it was, and the glass is free when it goes.
    */
   _claimWord(kind, rank, now, ttl) {
     const last = this._word;
     if (last && now < last.until && rank < last.rank) return false;
-    if (last && PRAISE.has(kind) && now < last.quietUntil && rank <= last.rank) return false;
-    this._word = { rank, until: now + ttl, quietUntil: now + ttl + WORD_QUIET_S };
+    if (PRAISE.has(kind) && now < last?.quiet?.until && rank <= last.quiet.rank) return false;
+    this._word = { rank, until: now + ttl, quiet: kind === 'haul' ? last?.quiet : { rank, until: now + ttl + WORD_QUIET_S } };
     for (const call of this._calls) call.node?.remove?.();
     this._calls = [];
     this._stamp = null;
@@ -912,7 +938,8 @@ export const swarmJuiceHud = {
     const now = worldNowFor(this.state);
     if (!this._claimWord('haul', HAUL_WORD_RANK, now, ttl)) return;
     this._clearImpactPopups();
-    this._haul = { text, burst, until: now + ttl, coreId: p.coreId, x: p.x, z: p.z, reach: p.lumpRadius, side: 0, width: 0, height: 0 };
+    this._haul = { text, burst, until: now + ttl, coreId: p.coreId, pos: { x: p.x, z: p.z }, reach: p.lumpRadius,
+      side: 0, turn: 0, width: 0, height: 0, x: NaN, y: NaN };
   },
 
   _dropHaulWord() {
@@ -1016,7 +1043,7 @@ export const swarmJuiceHud = {
       if (cur.kind === kind) {
         cur.text = displayText;
         cur.until = now + CALL_TTL_S;
-        this._word = { rank: pri, until: cur.until, quietUntil: cur.until + WORD_QUIET_S };
+        this._word = { rank: pri, until: cur.until, quiet: { rank: pri, until: cur.until + WORD_QUIET_S } };
         return;
       }
     }

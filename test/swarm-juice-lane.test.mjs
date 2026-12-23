@@ -253,24 +253,26 @@ const { haulWordAt, haulWordFor } = await import('../src/data/haul.js');
 const { projectBridgeEvent } = await import('../src/sim/runtime/simEventBridge.js');
 const { CENTRE_PRIORITY_BASE } = await import('../src/ui/voiceArbiter.js');
 const { createBus } = await import('../src/core/eventBus.js');
+const { flightWarningByState } = await import('../src/ui/hudAvoidRects.js');
 
 const PILOT = 1, CORE = 9, REACH = 40;
 const GLASS = { innerWidth: 1280, innerHeight: 720 };
 
-/** The layer on a real bus. Every event goes through the worker's own projection first. One WU is one pixel. */
-function haulBoot({ settings = {}, obstacles = [] } = {}) {
+/** The layer on a real bus. Every event goes through the worker's own projection first. One WU is `scale` pixels. */
+function haulBoot({ settings = {}, obstacles = [], glass = GLASS, scale = 1 } = {}) {
   install();
   const bus = createBus();
   const view = { x: 0, z: 0 };
-  const pilot = { id: PILOT, pos: { x: 0, z: 0 } }, core = { id: CORE, pos: { x: 90, z: 20 }, data: {} };
+  const pilot = { id: PILOT, pos: { x: 0, z: 0 }, radius: 10 }, core = { id: CORE, pos: { x: 90, z: 20 }, data: {} };
   const state = {
     simTime: 100, mode: 'flight', settings, ui: {}, playerId: PILOT, entityList: [],
     entities: new Map([[PILOT, pilot], [CORE, core]]),
     run: { kind: 'survival', phase: 'active', ruleset: 'swarm', wave: 3, seed: 11 },
   };
   const helpers = { worldToScreen(v, out) {
-    const x = 640 + v.x - view.x, y = 360 + v.z - view.z;
-    return Object.assign(out || {}, { x, y, onScreen: x >= 0 && x <= 1280 && y >= 0 && y <= 720, behind: false });
+    const { innerWidth: w, innerHeight: h } = glass;
+    const x = w / 2 + (v.x - view.x) * scale, y = h / 2 + (v.z - view.z) * scale;
+    return Object.assign(out || {}, { x, y, onScreen: x >= 0 && x <= w && y >= 0 && y <= h, behind: false });
   } };
   const claims = [];
   bus.on('voice:centre', (p) => claims.push(p));
@@ -280,12 +282,12 @@ function haulBoot({ settings = {}, obstacles = [] } = {}) {
   };
   tick();
   const node = swarmJuiceHud._dom.haulWord;
-  swarmJuiceHud._dom.root.ownerDocument = { defaultView: GLASS };
+  swarmJuiceHud._dom.root.ownerDocument = { defaultView: glass };
   const stamps = [];
   node.animate = (frames, { duration }) => stamps.push([frames[0].scale, frames[1].scale, duration]);
   const emit = (type, p) => bus.emit(type, projectBridgeEvent(type, p).flat);
   return {
-    state, bus, view, core, claims, stamps, tick, node, emit,
+    state, bus, view, pilot, core, claims, stamps, tick, node, emit,
     word: () => (node.hidden ? '' : node.textContent),
     pops: () => swarmJuiceHud._popups.map((p) => p.text),
     // The middle of the word on the glass, from where its left top corner was put.
@@ -293,6 +295,16 @@ function haulBoot({ settings = {}, obstacles = [] } = {}) {
       const [left, top] = node.style.translate.split(' ').map(Number.parseFloat);
       const { width, height } = swarmJuiceHud._haul;
       return { x: left + width / 2, y: top + height / 2, left, top, right: left + width, bottom: top + height, half: width / 2 };
+    },
+    /** How far the word is from a point in the world, in pixels. 0 is on top of it. */
+    off(pos) {
+      const box = this.at(), p = helpers.worldToScreen(pos);
+      return Math.hypot(Math.max(box.left - p.x, 0, p.x - box.right), Math.max(box.top - p.y, 0, p.y - box.bottom));
+    },
+    /** The least room between the word and the side of the glass, in pixels. */
+    margin() {
+      const box = this.at();
+      return Math.min(box.left, box.top, glass.innerWidth - box.right, glass.innerHeight - box.bottom);
     },
     grew: (count, over = {}) => emit('haul:grew', { count, coreId: CORE, memberId: 70 + count, x: 60, z: 20, dirX: 1, dirZ: 0,
       radius: 12, lumpRadius: REACH, word: haulWordAt(count), victimId: null, ...over }),
@@ -401,6 +413,70 @@ test('a stamp held at the edge stops short of the round plate', (t) => {
   assert.ok(h.at().top >= 96 && h.at().top <= 110);
 });
 
+test('the stamp never lies over the pilot\'s own ship, wherever he flies under it', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  const h = haulBoot();
+  for (let side = 0; side < 8; side++) {
+    const x = Math.cos(side * Math.PI / 4), z = Math.sin(side * Math.PI / 4);
+    h.burst(8, { x: 0, z: 0 });
+    let hops = 0, was = null;
+    for (let i = -11; i <= 11; i++) { // straight through the burst at 200 WU/s
+      Object.assign(h.pilot.pos, { x: x * i * 10, z: z * i * 10 });
+      h.tick();
+      assert.equal(h.word(), haulWordFor(8));
+      assert.ok(h.off(h.pilot.pos) >= 10, `from side ${side}, step ${i}`);
+      if (was && Math.hypot(h.at().x - was.x, h.at().y - was.y) > 30) hops++;
+      was = h.at();
+    }
+    assert.ok(hops <= 3, `it steps aside and comes back, it does not flicker: ${hops} from side ${side}`);
+  }
+});
+
+test('the stamp leaves the place at the edge to an attack warning', (t) => {
+  const h = haulBoot();
+  t.after(() => { flightWarningByState.delete(h.state); swarmJuiceHud.destroy(); });
+  const warning = { placement: null };
+  flightWarningByState.set(h.state, warning);
+  for (let i = 0; i < 16; i++) {
+    const x = Math.cos(i * Math.PI / 8), z = Math.sin(i * Math.PI / 8);
+    h.burst(8, { x: x * 900, z: z * 900 });
+    // Where the HUD puts a warning about an attacker out there: at the edge of the glass, that way.
+    const out = Math.min(526 / Math.abs(x), 316 / Math.abs(z));
+    const tell = { x: 640 + x * out, y: 360 + z * out, width: 180, height: 40 };
+    warning.placement = tell;
+    h.tick();
+    const at = h.at();
+    assert.equal(h.word(), haulWordFor(8));
+    assert.ok(at.right <= tell.x - 90 || at.left >= tell.x + 90 || at.bottom <= tell.y - 20 || at.top >= tell.y + 20, `direction ${i}`);
+    assert.ok(h.margin() >= 23.5, `whole, direction ${i}`);
+    warning.placement = null;
+    h.tick(1.3);
+  }
+});
+
+test('the growing word stays whole in the picture on a small glass and a long Rope, off the lump and off the ship', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  const h = haulBoot({ glass: { innerWidth: 667, innerHeight: 375 }, scale: 1.7 });
+  for (const rope of [90, 160, 200]) {
+    for (const [count, reach] of [[3, 30], [5, 38], [8, 48]]) {
+      for (let i = 0; i < 16; i++) {
+        const place = (a) => Object.assign(h.core.pos, { x: Math.cos(a) * rope, z: Math.sin(a) * rope });
+        const say = `${count} aboard, Rope ${rope}, direction ${i}`;
+        place(i * Math.PI / 8);
+        h.grew(count, { lumpRadius: reach });
+        for (let step = 0; step < 15; step++) { // it swings on at 60 WU/s
+          place(i * Math.PI / 8 + step * 3 / rope);
+          h.tick();
+          assert.equal(h.word(), haulWordAt(count), say);
+          assert.ok(h.margin() >= 23.5, `whole: ${say}`);
+          assert.ok(h.off(h.core.pos) >= reach * 1.7 - 1, `off the lump: ${say}`);
+          assert.ok(h.off(h.pilot.pos) >= 17, `off the ship: ${say}`);
+        }
+      }
+    }
+  }
+});
+
 test('no charge for a miss, for two ships, or for a haul put down', (t) => {
   t.after(() => swarmJuiceHud.destroy());
   const h = haulBoot();
@@ -435,6 +511,31 @@ test('a haul word and a kill pop are never up together', (t) => {
   h.bus.emit('swarm:announce', { kind: 'bossdown', text: 'IRON MAW DOWN' });
   h.tick();
   assert.equal(h.word(), '', 'a boss going down is bigger news');
+});
+
+test('the glass is free the moment the charge goes, and praise keeps its own quiet through it', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  const h = haulBoot();
+  const word = (kind, text, count) => {
+    h.bus.emit('swarm:word', { kind, word: text, count, pos: { x: 30, z: 30 }, atS: h.state.simTime });
+    h.tick();
+  };
+  for (const [kind, text, count] of [['multi', 'Pile-up 3', 3], ['hero', 'HEAVY GOES DOWN']]) {
+    h.burst(8);
+    h.tick(1.25);
+    assert.equal(h.word(), '');
+    word(kind, text, count);
+    assert.deepEqual(h.pops(), [text], 'what the spray breaks next is named at once');
+    h.tick(5);
+  }
+  word('multi', 'Pile-up 5', 5);
+  h.grew(3);
+  h.tick(0.85);
+  assert.deepEqual([h.word(), h.pops()], ['', []]);
+  word('multi', 'Pile-up 4', 4);
+  assert.deepEqual(h.pops(), [], 'a smaller pile-up in the same breath still says nothing');
+  word('multi', 'Pile-up 6', 6);
+  assert.deepEqual(h.pops(), ['Pile-up 6']);
 });
 
 test('a warning on the floor keeps the charge off the glass; the round opener nobody sees does not', (t) => {
