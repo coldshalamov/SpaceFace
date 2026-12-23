@@ -1,16 +1,16 @@
-// Player-facing ship preview mount (UX-1). A self-contained mini 3D renderer that builds a ship mesh
-// via the visualFactory and rotates it inside a small <canvas> — used by the Shipyard (on row
-// hover/select) and the New Game screen (static starter pose). The hard part (mesh building) is
-// already solved by visualFactory + shipPreview's framing/texture-warmup; this is a thin, safe,
-// player-facing wrapper with its own WebGLRenderer so it never touches the live game scene/camera.
+// Player-facing ship preview mount (UX-1). Builds a ship mesh via the visualFactory and turns it on
+// a pad — the Shipworks refit stage, and the New Game and Save Load hull (a static pose with a slow
+// drift). The mount owns its scene, camera, lighting, fit and turntable. It owns no renderer.
 //
-// Why a separate renderer: the main renderer/scene/camera are owned by the sim loop and continuously
-// mutated. Rendering a ship turntable through them would fight the game's render. A dedicated
-// offscreen renderer + scene + camera is cheap (one ship, low-res RT) and isolated.
+// Why no renderer (FX-7-MOUNT): a second WebGL context per preview was refused outright on Intel
+// GPUs and TDR'd the live one where it was not. The mount hands its scene to the UI stage's scoped
+// preview view (`src/render/uiStage.js`), which draws it into the host's rectangle with the game's
+// one renderer, after the stage's own picture. Loading, compiling and uploading run against that
+// same renderer, through the surface the stage publishes.
 //
-// Resource discipline: each mount owns its renderer and disposes it on `dispose()`. The mesh's
+// Resource discipline: the preview withdraws its view from the stage on `dispose()`. The mesh's
 // textures/materials are shared with the visualFactory (procedural canvas textures) — we do NOT
-// dispose those (the factory may reuse them); we only dispose our renderer + RT + geometry we add.
+// dispose those (the factory may reuse them); we only dispose the tuning clones and geometry we add.
 import * as THREE from 'three';
 import { releaseStaticBatchGeometryForObject } from '../render/staticBatchGeometryCache.js';
 import { SHIPS } from '../data/ships.js';
@@ -18,7 +18,7 @@ import { normalizeShipAppearance, shipAppearanceSignature } from '../core/shipAp
 import { modelTruthMountFractions } from '../data/modelTruth.js';
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
-import { disposeAuthoredAssetRuntime, loadAuthoredPart } from '../render/assetLoader.js';
+import { loadAuthoredPart } from '../render/assetLoader.js';
 import { compileScenePipelinesSafely } from '../render/compilePipelinesSafely.js';
 import { retireWhenProgramsReady } from './previewContextRetire.js';
 import { preloadAuthoredPartLibrary } from '../render/partsLibrary.js';
@@ -30,7 +30,6 @@ import {
   assertPackageTextureRefillReady,
   detachedGeometryUploadPending,
   detachedTextureUploadPending,
-  dropGeometryGpuResidencyLedger,
   rehydrateDetachedGeometries,
   rehydrateDetachedTextures,
   retainPackageGeometryCpu,
@@ -40,11 +39,16 @@ import { installVisualOverrides } from '../render/visualOverrides.js';
 import { buildKestrelHero } from '../render/ships/kestrelHero.js';
 import { bindInstanceMotion } from '../render/authoredMotion.js';
 import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
+import { releaseUiStagePreview, submitUiStagePreview, uiStagePreviewSurface } from '../render/uiStage.js';
 
 const PART_ROOT = 'assets/ships/parts/';
 const PART_RELEASE_ROOT = 'assets/ships/release/parts/';
 const SHIP_PREVIEW_CACHE_LIMIT = 16;
 const FAST_PREVIEW_MATERIALS = new Map();
+/** The hangar's ground: the one colour a docked preview clears its rectangle to. */
+const DOCK_CLEAR = Object.freeze({ color: 0x0a0908, alpha: 1 });
+/** One view per mount: the stage keys its scoped previews by this. */
+let mountSeq = 0;
 const DEFAULT_DOCK_PREVIEW_MOUNT = Object.freeze({
   floorLocalY: -3.44,
   referenceShipSpan: 24.08,
@@ -63,36 +67,6 @@ const DEFAULT_DOCK_PREVIEW_MOUNT = Object.freeze({
  * preview on the reviewed neutral H-04 bay until a variant earns the same composition gate.
  */
 export const DOCK_INTERIOR_BY_ARCHETYPE = Object.freeze({});
-
-export function secondaryPreviewWebGlBlocked(state, gl = null) {
-  if (!state) return false;
-  const docked = !!(state.ui && state.ui.docked);
-  if (state.mode !== 'flight' && !docked) return false;
-  const context = gl || (
-    state.render && state.render.renderer && typeof state.render.renderer.getContext === 'function'
-      ? state.render.renderer.getContext()
-      : null
-  );
-  if (context && typeof context.isContextLost === 'function' && context.isContextLost()) {
-    return true;
-  }
-  if (!context) return false;
-  try {
-    const debug = typeof context.getExtension === 'function'
-      ? context.getExtension('WEBGL_debug_renderer_info')
-      : null;
-    const gpu = debug && typeof context.getParameter === 'function'
-      ? String(context.getParameter(debug.UNMASKED_RENDERER_WEBGL) || '')
-      : (typeof context.getParameter === 'function'
-        ? String(context.getParameter(context.RENDERER) || '')
-        : '');
-    // A second hangar compile on Intel/ANGLE TDR's the live flight context
-    // (headed dock witness). Discrete GPUs keep the authored berth picture.
-    return /intel/i.test(gpu);
-  } catch {
-    return false;
-  }
-}
 
 export function dockInteriorIdForArchetype(archetypeGlb) {
   if (typeof archetypeGlb === 'string' && DOCK_INTERIOR_BY_ARCHETYPE[archetypeGlb]) {
@@ -488,8 +462,8 @@ export async function preparePreviewDetachedPayloads(geometries, textures, optio
 }
 
 /**
- * Create a ship preview mount attached to a canvas element.
- * @param {HTMLCanvasElement} canvas
+ * Create a ship preview mount on a host element.
+ * @param {HTMLElement} canvas  the host; its box on screen is the rectangle the UI stage draws the preview into
  * @param {object} opts
  * @param {object} [opts.envMap]  - the main scene's PMREM envMap (for chrome); optional
  * @param {string} [opts.dockId]  - place_dock_interior* part id for station hangar backdrop; optional
@@ -511,36 +485,11 @@ export function createShipPreviewMount(canvas, opts) {
   // explicitly opts in (devtools). Outfitting/shipyard/new-game pass allowFastFallback:false.
   const fastPreview = opts.fastPreview === true;
   const allowFastFallback = opts.allowFastFallback === true || fastPreview === true;
-  const liveState = (typeof globalThis !== 'undefined' && globalThis.SF && globalThis.SF.state)
-    || (typeof window !== 'undefined' && window.SF && window.SF.state)
-    || null;
-  if (opts.allowSecondaryWebGl !== true && secondaryPreviewWebGlBlocked(liveState)) {
-    throw new Error('secondary WebGL preview blocked; station renders over the frozen world');
-  }
-
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
-    alpha: !useDock,
-    powerPreference: 'high-performance',
-  });
-  // Three reads getProgramInfoLog + two getShaderInfoLog per program on its first draw when this
-  // flag is on (its default). On ANGLE/D3D11 those reads block the main thread for hundreds of
-  // milliseconds each; profiled at the title, 15 s of a 20 s hull arrival was that read across the
-  // hull's and hangar's programs, and the words could not move. The picture is identical without
-  // it - a program that failed to link still draws nothing - so the preview context leaves it off.
-  renderer.debug.checkShaderErrors = false;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(W, H, false);
-  renderer.setClearColor(useDock ? 0x0a0908 : 0x000000, useDock ? 1 : 0);
-  // Match flight: the one tone curve wherever a hull is drawn is Khronos PBR Neutral (the curve
-  // pipelineReadiness.js's composite runs) at flight's base exposure, so paint keeps its hue into the
-  // highlights and a hull reads the same on this pad as it does in flight.
-  if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
-  if ('toneMapping' in renderer) {
-    renderer.toneMapping = THREE.NeutralToneMapping;
-    renderer.toneMappingExposure = 1.0;
-  }
+  // The shared renderer this preview loads, compiles and uploads against, and the epoch of its GPU
+  // state, both taken from the UI stage (`adoptSurface`). Null until the stage has presented once.
+  let renderer = null;
+  let rendererEpoch = 0;
+  const id = `ship-preview-${++mountSeq}`;
 
   const scene = new THREE.Scene();
   // Hangar rig (frontend program Wave 2, 2026-09-19): the dock is lit like the title — one warm key
@@ -600,7 +549,7 @@ export function createShipPreviewMount(canvas, opts) {
 
   let current = null;     // the displayed THREE.Object3D
   // N2 upload audit: content arrivals arm a one-shot scan so a cpu-detached package texture this
-  // context has not uploaded is re-attached before the next draw instead of re-entering three's
+  // renderer has not uploaded is re-attached before the next draw instead of re-entering three's
   // uploader on emptied payloads (the D150 secondary-context twin).
   let uploadAuditArmed = false;
   let uploadAuditInFlight = false;
@@ -783,7 +732,8 @@ export function createShipPreviewMount(canvas, opts) {
   // the pixel ratio every frame. Measured on the New Game stage hull: 4706x2371 on entering flight,
   // 106963x53862 five seconds later, with 59% of the whole main thread inside
   // WebGLRenderer.setSize. Fall back to the last known CSS size, never to the backing store, and
-  // keep a hard ceiling so no other caller can drive the buffer past a sane preview size.
+  // keep a hard ceiling so no other caller can drive the fit past a sane preview size. The host has
+  // no backing store of its own any more; this is only the camera's aspect.
   const MAX_PREVIEW_CSS_PX = 4096;
 
   function resize() {
@@ -795,7 +745,6 @@ export function createShipPreviewMount(canvas, opts) {
     const nextH = clampCss(canvas.clientHeight, H || 200);
     if (nextW === W && nextH === H) return;
     W = nextW; H = nextH;
-    renderer.setSize(W, H, false);
     cam.aspect = W / H;
     cam.updateProjectionMatrix();
   }
@@ -882,32 +831,23 @@ export function createShipPreviewMount(canvas, opts) {
     if (active && rotating && !rafId) requestLoop();
   }
 
-  // The preview owns its WebGL context — it can die and restore independently of the main one
-  // (W140-G4). preventDefault keeps restoration possible; on restore every attribute record
-  // the uploadedOn ledger described is gone, so drop this renderer's stamps and re-arm the
-  // audit — the next renderNow's gate scan sees detached payloads as pending again (fresh
-  // properties map covers textures; cleared ledger covers geometry) and rehydrates before
-  // drawing instead of binding emptied arrays.
-  const onPreviewContextLost = (event) => { event.preventDefault(); };
-  const onPreviewContextRestored = () => {
-    if (disposed) return;
-    dropGeometryGpuResidencyLedger(renderer);
-    uploadAuditArmed = true;
-    uploadAuditFailed = false;
-    uploadAuditSeq += 1;
-    renderNow();
-  };
-  canvas.addEventListener('webglcontextlost', onPreviewContextLost, false);
-  canvas.addEventListener('webglcontextrestored', onPreviewContextRestored, false);
+  // The hangar cannot load before there is a renderer to load it against, so it waits for the
+  // stage's surface and for every later dock change (`setDockId`).
+  let dockLoadPromise = null;
+  function ensureDockBackdrop() {
+    if (!dockId || dockRoot || dockLoadPromise || !renderer || disposed) return;
+    const pending = loadDockBackdrop(dockId).catch(() => {}).then(() => {
+      if (dockLoadPromise === pending) dockLoadPromise = null;
+    });
+    dockLoadPromise = pending;
+  }
 
-  if (dockId) loadDockBackdrop(dockId).catch(() => {});
-
-  // The preview owns its own WebGL context. The boundary's default admission borrows the live
-  // renderer's pipeline queue (window.SF.state.render.compileObjectPipelines), which compiles
-  // programs this context can never use and is deliberately held until the first playable frame
-  // paints — at the title screen it never flushes, so the authored hull sat in
-  // 'compiling-pipelines' forever and only the hangar drew. Compile here, in this context, and
-  // skip the live GPU residency walk; the first draw of the swapped root then links nothing.
+  // The authored hull's admission is this preview's own schedule, not the flight queue's. The
+  // boundary's default admission borrows the flight renderer's pipeline queue
+  // (window.SF.state.render.compileObjectPipelines), which is deliberately held until the first
+  // playable frame paints — at the title screen it never flushes, so the authored hull sat in
+  // 'compiling-pipelines' forever and only the hangar drew. Compile here and skip the live GPU
+  // residency walk; the first draw of the swapped root then links nothing.
   //
   // One leaf per task, not the whole root at once: without KHR_parallel_shader_compile (software
   // GL, older Intel) every program links synchronously the moment its status is read, and one
@@ -995,13 +935,14 @@ export function createShipPreviewMount(canvas, opts) {
     yieldBetweenGpuStages: false,
   });
   function requestCurrentAuthoredUpgrade() {
-    if (!authoredShips) return;
+    if (!authoredShips || !renderer) return;
     const request = current && current.userData && current.userData.requestAuthoredUpgrade;
     if (typeof request === 'function') request(renderer, scene, previewAdmissionOptions);
   }
 
   function warmAssets() {
-    if (!authoredShips) return Promise.resolve(false);
+    // No surface yet (the stage has not presented): not cached, so a later call still warms.
+    if (!authoredShips || !renderer) return Promise.resolve(false);
     if (!warmupPromise) {
       warmupPromise = preloadAuthoredPartLibrary(renderer, authoredLibraryOptions)
         .then(() => {
@@ -1126,8 +1067,89 @@ export function createShipPreviewMount(canvas, opts) {
     }
   }
 
+  /**
+   * The host's box in window CSS pixels, or null when the host must not get a picture. The shared
+   * canvas fills the window, so the stage maps the box straight onto the buffer.
+   *
+   * The picture no longer lives on the host, so hiding the host hides nothing by itself: a host
+   * hidden with `visibility` (a vacant save slot, a screen waiting for its CSS) answers null.
+   * Opacity is not consulted — a stage keeps its canvas at opacity 0 until the hull is live.
+   */
+  function hostRect() {
+    if (typeof canvas.getBoundingClientRect !== 'function') {
+      return { left: 0, top: 0, width: canvas.clientWidth || W, height: canvas.clientHeight || H };
+    }
+    if (canvas.isConnected && typeof getComputedStyle === 'function'
+        && getComputedStyle(canvas).visibility === 'hidden') return null;
+    const rect = canvas.getBoundingClientRect();
+    return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+  }
+
+  /**
+   * Take the stage's surface: the renderer to load, compile and upload against, and the epoch of its
+   * GPU state. False while there is none (the stage has not presented, or the context is lost).
+   *
+   * A new epoch means everything this preview armed on that GPU is gone: the upload audit runs again
+   * before the next draw. A different renderer also means the hangar was loaded and uploaded against
+   * the old one, so it loads again.
+   */
+  function adoptSurface(surface = uiStagePreviewSurface()) {
+    if (!surface) return false;
+    if (surface.renderer === renderer && surface.epoch === rendererEpoch) return true;
+    const first = renderer === null;
+    const changed = !first && surface.renderer !== renderer;
+    renderer = surface.renderer;
+    rendererEpoch = surface.epoch;
+    if (!first) {
+      uploadAuditArmed = true;
+      uploadAuditFailed = false;
+      uploadAuditSeq += 1;
+    }
+    if (changed) {
+      dropDock();
+      requestCurrentAuthoredUpgrade();
+      if (current) warmAssets();
+    }
+    return true;
+  }
+
+  function submit() {
+    submitUiStagePreview({
+      id,
+      epoch: rendererEpoch,
+      scene,
+      camera: cam,
+      hostRect,
+      // The hangar is an opaque room. Without one the hull stands on whatever the stage painted
+      // beneath its rectangle, as it stood on its screen through the old transparent canvas.
+      clear: dockId ? DOCK_CLEAR : null,
+      onSurface: (surface) => { if (adoptSurface(surface)) renderNow(); },
+      onFrame: afterDraw,
+    });
+  }
+
+  function withdraw() {
+    releaseUiStagePreview(id, rendererEpoch);
+  }
+
+  /** The stage has drawn this preview: give back the CPU payloads the draw borrowed, then report the frame. */
+  function afterDraw() {
+    for (const release of uploadCpuLeases.splice(0)) release();
+    const defId = getDefId();
+    if (defId && defId !== renderedDefId) {
+      renderedDefId = defId;
+      if (onFirstFrame) onFirstFrame({ defId });
+    }
+  }
+
+  /**
+   * Pose the preview and hand it to the stage. Nothing is drawn here: the stage's preview view draws
+   * every live submission into its host rectangle on the frozen frame (`presentUiStage`).
+   */
   function renderNow() {
     if (disposed || !active) return;
+    if (!adoptSurface()) return;
+    ensureDockBackdrop();
     resize();
     if (current && rotating) {
       yaw += 0.012;
@@ -1136,7 +1158,7 @@ export function createShipPreviewMount(canvas, opts) {
     tickExploded();
     if (uploadAuditFailed) return;
     if (uploadAuditArmed) {
-      if (uploadAuditInFlight) return;  // the reattach continuation re-draws
+      if (uploadAuditInFlight) return;  // the reattach continuation submits again
       const armedSeq = uploadAuditSeq;
       const pending = collectStartupTextures(scene)
         .filter((texture) => detachedTextureUploadPending(texture, renderer.properties));
@@ -1145,6 +1167,9 @@ export function createShipPreviewMount(canvas, opts) {
       if (pending.length === 0 && pendingGeometries.length === 0) {
         uploadAuditArmed = false;
       } else {
+        // Nothing may draw this scene while its payloads are detached: withdraw it, and the
+        // continuation submits it again once they are back.
+        withdraw();
         uploadAuditInFlight = true;
         preparePreviewDetachedPayloads(pendingGeometries, pending)
           .then((release) => {
@@ -1165,13 +1190,7 @@ export function createShipPreviewMount(canvas, opts) {
         return; // skip this draw — drawing now would upload the emptied payloads and throw
       }
     }
-    try { renderer.render(scene, cam); }
-    finally { for (const release of uploadCpuLeases.splice(0)) release(); }
-    const defId = current && current.userData && current.userData.previewDefId;
-    if (defId && defId !== renderedDefId) {
-      renderedDefId = defId;
-      if (onFirstFrame) onFirstFrame({ defId });
-    }
+    submit();
   }
 
   function requestLoop() {
@@ -1458,29 +1477,34 @@ export function createShipPreviewMount(canvas, opts) {
     setZoom(zoom + Number(delta));
   }
   function getView() { return { yaw, zoom }; }
+  /** Take the hangar off the stage and forget the load in flight, if any. */
+  function dropDock() {
+    dockLoadGen++;
+    dockLoadPromise = null;
+    pendingDockVerb = null;
+    if (dockRoot) { scene.remove(dockRoot); dockRoot = null; }
+    if (dockInstance && typeof dockInstance.dispose === 'function') dockInstance.dispose();
+    dockInstance = null;
+    dockControllers = [];
+    dockBlueprint = null;
+  }
   function setDockId(id) {
     const next = typeof id === 'string' && id.length > 0 ? id : null;
     if (next === dockId) return;
     dockId = next;
-    renderer.setClearColor(dockId ? 0x0a0908 : 0x000000, dockId ? 1 : 0);
     if (!dockId) {
-      dockLoadGen++;
-      if (dockRoot) { scene.remove(dockRoot); dockRoot = null; }
-      if (dockInstance && typeof dockInstance.dispose === 'function') dockInstance.dispose();
-      dockInstance = null;
-      dockControllers = [];
-      pendingDockVerb = null;
-      dockBlueprint = null;
+      dropDock();
       renderNow();
       return;
     }
-    loadDockBackdrop(dockId).catch(() => {});
+    ensureDockBackdrop();
   }
   function setActive(v) {
     active = !!v;
     if (!active) {
       if (rafId) cancelUiFrame(rafId);
       rafId = 0;
+      withdraw();  // a hidden host must not keep a rectangle of the stage's picture
       return;
     }
     if (current) {
@@ -1489,15 +1513,34 @@ export function createShipPreviewMount(canvas, opts) {
     }
   }
 
-  // GPU teardown of a retired preview. Every draw path checks `disposed`, so the scene can stay
-  // assembled until the context's own shader links have finished.
+  // Programs this preview would delete on teardown: its tuning clones, the box-LOD materials and the
+  // bay glow. Borrowed factory materials keep theirs. Captured before any disposal runs.
+  function ownedPrograms() {
+    const programs = new Set();
+    const take = (material) => {
+      const properties = renderer && renderer.properties && typeof renderer.properties.get === 'function'
+        ? renderer.properties.get(material) : null;
+      for (const program of properties?.programs?.values?.() || []) programs.add(program);
+      if (properties?.currentProgram) programs.add(properties.currentProgram);
+    };
+    // The clone table is a WeakMap keyed by mesh, so it is read off the meshes still held: the cache,
+    // and the displayed hull, which an eviction can have dropped from the cache without disposing it.
+    const meshes = new Set(meshCache.values());
+    if (current) meshes.add(current);
+    for (const mesh of meshes) {
+      for (const material of previewMaterialClones.get(mesh) || []) take(material);
+    }
+    for (const material of FAST_PREVIEW_MATERIALS.values()) take(material);
+    take(explodedGlowMat);
+    return [...programs];
+  }
+
+  // Teardown of a retired preview. Every draw path checks `disposed`, so the scene stays assembled
+  // until the programs below have finished linking. Nothing here touches the shared renderer: its
+  // programs, its asset runtime and its context belong to the game.
   function releaseGpu() {
     try {
-      if (dockRoot) { scene.remove(dockRoot); dockRoot = null; }
-      if (dockInstance && typeof dockInstance.dispose === 'function') dockInstance.dispose();
-      dockInstance = null;
-      dockControllers = [];
-      dockBlueprint = null;
+      dropDock();
       clearExploded();
       if (explodedGlow) {
         explodedGlow.geometry.dispose();
@@ -1510,38 +1553,27 @@ export function createShipPreviewMount(canvas, opts) {
       for (const mesh of meshCache.values()) disposePreviewMesh(mesh);
       meshCache.clear();
       meshCacheOrder.length = 0;
-      disposeAuthoredAssetRuntime(renderer);
-      renderer.dispose();
     } catch (error) {
-      console.warn('[shipPreview] teardown failed; losing the context anyway', error);
+      console.warn('[shipPreview] teardown failed', error);
     }
-    // renderer.dispose() frees three's caches but leaves the WebGL context itself live on the
-    // canvas. A cached screen keeps its element (and so the context) forever, which is how the
-    // New Game stage measured hasGL:true five seconds into flight — exactly the second context
-    // secondaryPreviewWebGlBlocked exists to keep off Intel iGPUs. WEBGL_lose_context is the only
-    // reliable kill; every GPU resource of this context (hangar GLB upload included) dies with it.
-    try { renderer.forceContextLoss(); } catch (_) {}
-    try { canvas.width = 0; canvas.height = 0; } catch (_) {}
   }
 
   function dispose() {
     if (disposed) return;
     disposed = true;
     for (const release of uploadCpuLeases.splice(0)) release();
-    canvas.removeEventListener('webglcontextlost', onPreviewContextLost, false);
-    canvas.removeEventListener('webglcontextrestored', onPreviewContextRestored, false);
+    withdraw();  // the stage stops drawing this preview on its next frame
     if (resizeObserver) resizeObserver.disconnect();
     if (rafId) cancelUiFrame(rafId);
     rafId = 0;
-    dockLoadGen++;
-    // Destroying programs or the context while this context's own links are still running waits for
-    // those links on the main thread (1.9 s on a fresh install's New Game loading screen), so the
-    // teardown runs when they report ready (previewContextRetire.js caps the wait). The programs are
-    // captured before any material disposal, which would destroy them.
+    // Deleting a program while its link is still running waits for that link on the main thread
+    // (1.9 s on a fresh install's New Game loading screen), and this is the game's one context now:
+    // a stall here is a stall in flight. The teardown runs when this preview's own programs report
+    // ready (previewContextRetire.js caps the wait).
     retireWhenProgramsReady({
-      programs: renderer.info && renderer.info.programs,
-      parallelCompile: !!(renderer.extensions && renderer.extensions.has('KHR_parallel_shader_compile')),
-      context: typeof renderer.getContext === 'function' ? renderer.getContext() : null,
+      programs: ownedPrograms(),
+      parallelCompile: !!(renderer && renderer.extensions && renderer.extensions.has('KHR_parallel_shader_compile')),
+      context: renderer && typeof renderer.getContext === 'function' ? renderer.getContext() : null,
       finish: releaseGpu,
     });
   }

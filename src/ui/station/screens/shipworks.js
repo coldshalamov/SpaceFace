@@ -96,7 +96,6 @@ import { createRigShelf } from '../../screens/rig.js';
 import {
   createShipPreviewMount,
   dockInteriorIdForArchetype,
-  secondaryPreviewWebGlBlocked,
 } from '../../shipPreviewMount.js';
 import { createRouteBeam } from '../../effects/index.js';
 import { prefersReducedMotion } from '../../effects/effectRuntime.js';
@@ -1608,11 +1607,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       return mount;
     }
     if (previewMountFailed) return null;
-    if (secondaryPreviewWebGlBlocked(ctx && ctx.state)) {
-      canvas.dataset.previewReady = 'false';
-      canvas.dataset.previewBlocked = 'secondary-webgl';
-      return null;
-    }
     canvas.dataset.authoredRequired = 'true';
     canvas.dataset.fallbackAllowed = 'false';
     canvas.dataset.previewReady = 'false';
@@ -1642,7 +1636,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       canvas.dataset.previewAssetState = 'unavailable';
       stageEl.classList.remove('is-acquiring', 'is-revealing');
       // With a produced render the stage still has its picture: the render is the final image,
-      // the way it is on a device that refuses the second context. No error card over it.
+      // the way it is where WebGL never arrives. No error card over it.
       if (poster.has()) return null;
       stageEl.classList.add('is-preview-unavailable');
       mountDataState(acquiringEl, 'error', {
@@ -1685,17 +1679,18 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   }
 
   /**
-   * The blocked-mount preview. A second WebGL context is refused where it would TDR the live
-   * flight context (Intel/ANGLE — `secondaryPreviewWebGlBlocked`), so the stage window's picture
-   * is the authored berth-bay plate the sheet paints under `data-preview-blocked`: the same
-   * authored-fallback doctrine the screen manager grants every staged screen ("the authored plate
-   * is the final image"), never an empty bay. `previewReady` therefore means what it means there —
-   * the final picture is on screen — and `previewAssetState` says honestly that it is a plate.
+   * The no-mount preview. The pad draws in the UI stage's own context now, so this is only reached
+   * when the mount could not start: the stage window's picture is the authored berth-bay plate the
+   * sheet paints under `data-preview-blocked`, the same authored-fallback doctrine the screen manager
+   * grants every staged screen ("the authored plate is the final image"), never an empty bay.
+   * `previewReady` therefore means what it means there — the final picture is on screen — and
+   * `previewAssetState` says honestly that it is a plate.
    *
    * While docked the shared UI stage still draws the berth behind the panel (veiled); re-requesting
    * `state.ui.stageRequest` with the previewed def — the same seam the berth uses (stationApp's
    * createBerth.show) — seats the selected hull there, so the ghost behind the screen and the
-   * berth itself show the ship being fitted rather than a stale one.
+   * berth itself show the ship being fitted rather than a stale one. The in-flight host has no berth
+   * request: it stands on the held flight frame, and the plate is enough.
    */
   function sharedBerthRequest() {
     const ui = ctx && ctx.state && ctx.state.ui;
@@ -1741,7 +1736,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     expectedPreviewDefId = defId || null;
     if (!mount) {
       canvas.dataset.previewReady = 'false';
-      if (!canvas.dataset.previewBlocked) canvas.dataset.previewBlocked = 'secondary-webgl';
       previewThroughSharedStage(defId, appearance);
       return;
     }
@@ -3939,10 +3933,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     // The live hull pins the systems when it is on the glass: no render for this hull, or the
     // authored hull has drawn over the render. Otherwise the render pins them, on its own marks.
     const livePath = !!mount && !posterOn;
-    // No hull picture at all -- no preview mount (secondaryPreviewWebGlBlocked: a second hangar
-    // compile TDRs Intel/ANGLE, the owner's own laptop) and no render for this hull -- means no
-    // hull to pin the systems to. They lay out as a systems board: the same buttons, the same
-    // copy, as a wrapped row of chips at the foot of the stage.
+    // No hull picture at all -- no preview mount (it could not start) and no render for this hull --
+    // means no hull to pin the systems to. They lay out as a systems board: the same buttons, the
+    // same copy, as a wrapped row of chips at the foot of the stage.
     if (slotfieldEl) slotfieldEl.classList.toggle('is-board', !livePath && !posterOn);
     // The operation plate is bottom-anchored to the panel while the gauges rack lives at the
     // stage's top-right; CSS cannot express "start under the rack" across the two containing

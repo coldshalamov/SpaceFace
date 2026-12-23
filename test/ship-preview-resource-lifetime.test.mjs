@@ -1,35 +1,64 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { registerHooks } from 'node:module';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { SHIPS } from '../src/data/ships.js';
+import { presentUiStage } from '../src/render/uiStage.js';
 import * as THREE from 'three';
 import { rememberStaticBatchGeometry, retainStaticBatchGeometryForObject,
   releaseStaticBatchGeometryForObject, clearStaticBatchGeometryCacheForTests } from '../src/render/staticBatchGeometryCache.js';
 
 // CPU ownership fixture. The constructor, visual factory, caches and disposal events are real;
-// WebGLRenderer and the browser surfaces are substitutes. These are not GPU/device observations.
-const renderers = [];
-class CpuRenderer {
-  constructor({ canvas }) {
-    this.domElement = canvas;
-    this.debug = {};
-    this.info = { programs: [] };
+// the shared renderer and the browser surfaces are substitutes. These are not GPU/device observations.
+// The preview owns no renderer (FX-7-MOUNT): it hands its scene to the UI stage, so the fixture reads
+// the scene back off the stage's draw.
+const state = { mode: 'menu', ui: {}, render: {} };
+class SharedRenderer {
+  constructor() {
+    this.shadowMap = { enabled: false, needsUpdate: false };
+    this.autoClear = true;
+    this.autoClearColor = true;
+    this.target = null;
+    this.viewport = new THREE.Vector4(0, 0, 1280, 720);
+    this.scissor = new THREE.Vector4();
+    this.scissorTest = false;
+    this.clearColor = new THREE.Color(0x060912);
+    this.clearAlpha = 1;
+    this.draws = [];
+    this.disposals = 0;
     this.properties = { get: () => ({}) };
     this.extensions = { has: () => false };
-    this.disposals = 0;
-    this.retirements = 0;
-    renderers.push(this);
+    this.info = { programs: [] };
   }
-  setPixelRatio() {}
-  setSize() {}
-  setClearColor() {}
-  render(scene) { this.scene = scene; }
-  getContext() { return { isContextLost: () => this.retirements > 0 }; }
+  render(scene) { this.draws.push({ scene }); }
+  getSize(target) { return target.set(1280, 720); }
+  getDrawingBufferSize(target) { return target.set(1280, 720); }
+  getPixelRatio() { return 1; }
+  getRenderTarget() { return this.target; }
+  getViewport(v) { return v.copy(this.viewport); }
+  getScissor(v) { return v.copy(this.scissor); }
+  getScissorTest() { return this.scissorTest; }
+  getClearColor(c) { return c.copy(this.clearColor); }
+  getClearAlpha() { return this.clearAlpha; }
+  setRenderTarget(t) { this.target = t; }
+  setViewport(v) { this.viewport.copy(v); }
+  setScissor(v) { this.scissor.copy(v); }
+  setScissorTest(on) { this.scissorTest = on; }
+  setClearColor(color, alpha = 1) { this.clearColor.set(color); this.clearAlpha = alpha; }
   dispose() { this.disposals++; }
-  forceContextLoss() { this.retirements++; }
+  forceContextLoss() { this.disposals += 100; }
 }
-const previous = new Map(['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame', '__previewCpuRenderer']
+function sharedRenderer() {
+  const renderer = new SharedRenderer();
+  presentUiStage({ render: { renderer }, state }); // the stage has presented: that publishes the surface
+  return renderer;
+}
+function drawn(renderer) {
+  renderer.draws.length = 0;
+  presentUiStage({ render: { renderer }, state });
+  return renderer.draws.at(-1)?.scene;
+}
+
+const previous = new Map(['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame']
   .map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
 after(() => {
   for (const [key, descriptor] of previous) {
@@ -37,26 +66,8 @@ after(() => {
     else delete globalThis[key];
   }
 });
-globalThis.__previewCpuRenderer = CpuRenderer;
-const previewUrl = new URL('../src/ui/shipPreviewMount.js', import.meta.url).href;
-const hook = registerHooks({
-  resolve(specifier, context, next) {
-    if (specifier === 'three' && context.parentURL === previewUrl) {
-      return { url: 'fixture:preview-three', shortCircuit: true };
-    }
-    return next(specifier, context);
-  },
-  load(url, context, next) {
-    if (url === 'fixture:preview-three') return { format: 'module', shortCircuit: true,
-      source: `export * from ${JSON.stringify(import.meta.resolve('three'))}; export const WebGLRenderer = globalThis.__previewCpuRenderer;` };
-    return next(url, context);
-  },
-});
-let createShipPreviewMount, createStageHull;
-try {
-  ({ createShipPreviewMount } = await import(previewUrl));
-  ({ createStageHull } = await import('../src/ui/screens/stageHull.js'));
-} finally { hook.deregister(); }
+const { createShipPreviewMount } = await import('../src/ui/shipPreviewMount.js');
+const { createStageHull } = await import('../src/ui/screens/stageHull.js');
 
 const gradient = { addColorStop() {} };
 const context2d = new Proxy({}, { get(target, key) {
@@ -68,8 +79,9 @@ const context2d = new Proxy({}, { get(target, key) {
 function element(tag = 'canvas') {
   const attributes = new Map();
   return {
-    tagName: tag.toUpperCase(), width: 320, height: 200, clientWidth: 320, clientHeight: 200,
+    tagName: tag.toUpperCase(), width: 320, height: 200, clientWidth: 320, clientHeight: 200, isConnected: true,
     style: {}, dataset: {}, children: [], classList: { toggle() {} },
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 320, height: 200 }),
     getContext: () => context2d, addEventListener() {}, removeEventListener() {},
     setAttribute(key, value) { attributes.set(key, String(value)); },
     getAttribute(key) { return attributes.get(key) ?? null; },
@@ -94,8 +106,9 @@ function resources(root) {
   return { geometries, materials };
 }
 function mountPreview() {
+  const renderer = sharedRenderer();
   const mount = createShipPreviewMount(element(), { authoredShips: false, authoredWarmup: false });
-  return { mount, renderer: renderers.at(-1) };
+  return { mount, renderer };
 }
 
 test('real preview teardown releases its cached geometry lease without stealing a live scene borrower', () => {
@@ -103,8 +116,8 @@ test('real preview teardown releases its cached geometry lease without stealing 
   const { mount, renderer } = mountPreview();
   mount.show('ship_pelican', { rotating: false });
   let root;
-  renderer.scene.traverse(object => { if (!root && object.userData?.kind === 'ship') root = object; });
-  assert.ok(root, 'real preview owns a mounted ship');
+  drawn(renderer).traverse(object => { if (!root && object.userData?.kind === 'ship') root = object; });
+  assert.ok(root, 'the stage draws a real preview with a mounted ship');
   const geometry = new THREE.BoxGeometry();
   let disposals = 0;
   geometry.addEventListener('dispose', () => disposals++);
@@ -118,11 +131,14 @@ test('real preview teardown releases its cached geometry lease without stealing 
   rememberStaticBatchGeometry('preview-evictor', new THREE.BoxGeometry(), 1);
   mount.dispose(); mount.dispose();
   assert.equal(residencyReleases, 1);
+  assert.equal(releaseStaticBatchGeometryForObject(previewLeaf), false,
+    'the preview released its own lease exactly once: nothing is left to release');
   assert.equal(disposals, 0, 'separate live scene still owns its lease');
   releaseStaticBatchGeometryForObject(sceneLeaf);
-  assert.equal(disposals, 1, 'the preview released its own lease exactly once');
-  previewLeaf.material.dispose(); sceneLeaf.material.dispose();
+  assert.equal(disposals, 0, 'and the cache still owns its key');
   clearStaticBatchGeometryCacheForTests();
+  assert.equal(disposals, 1, 'with no lease and no key left, the geometry is disposed once');
+  previewLeaf.material.dispose(); sceneLeaf.material.dispose();
 });
 
 test('retirement preserves real factory geometry borrowed by another hull and releases only preview material clones', () => {
@@ -131,7 +147,7 @@ test('retirement preserves real factory geometry borrowed by another hull and re
     radius: def.collisionRadius || 14, data: { defId: def.id, fittings: [], weapons: [] } }));
   const { mount, renderer } = mountPreview();
   mount.show(def.id, { rotating: false });
-  const preview = resources(renderer.scene);
+  const preview = resources(drawn(renderer));
   const shared = [...preview.geometries].filter(g => g.userData.spacefaceSharedAsset);
   assert(shared.some(g => main.geometries.has(g)), 'a second real factory hull borrows the same cache geometry');
   let sharedDisposals = 0, mainMaterialDisposals = 0, cloneDisposals = 0;
@@ -144,7 +160,7 @@ test('retirement preserves real factory geometry borrowed by another hull and re
     material.addEventListener('dispose', () => cloneDisposals++);
   }
   try { mount.dispose(); mount.dispose(); }
-  finally { assert.equal(renderer.retirements, 1); }
+  finally { assert.equal(renderer.disposals, 0, 'the shared renderer and its context belong to the game, not the preview'); }
   assert.equal(sharedDisposals, 0, 'preview retirement must not invalidate cache-owned GPU buffers');
   assert.equal(mainMaterialDisposals, 0);
   assert.equal(cloneDisposals, clones.length, 'each preview-owned material is released once');
@@ -153,7 +169,7 @@ test('retirement preserves real factory geometry borrowed by another hull and re
 test('cache eviction releases the evicted preview clones and leaves shared geometry and the current hull alive', () => {
   const { mount, renderer } = mountPreview();
   mount.show('ship_pelican', { rotating: false, fittings: [] });
-  const first = resources(renderer.scene);
+  const first = resources(drawn(renderer));
   const clones = [...first.materials].filter(m => m.isMeshStandardMaterial || m.isMeshPhysicalMaterial);
   let sharedDisposals = 0, cloneDisposals = 0;
   for (const geometry of first.geometries) {
@@ -166,27 +182,39 @@ test('cache eviction releases the evicted preview clones and leaves shared geome
     }
     assert.equal(cloneDisposals, clones.length, 'the seventeenth cache entry retires the first');
     assert.equal(sharedDisposals, 0);
-    assert.equal(renderer.retirements, 0, 'eviction must not retire the displayed surface');
+    assert.equal(globalThis.__SF_UI_STAGE__().previews, 1, 'eviction must not withdraw the displayed surface');
     assert.equal(mount.getDefId(), 'ship_pelican');
   } finally { mount.dispose(); }
-  assert.equal(cloneDisposals, clones.length, 'later context retirement does not dispose evicted clones again');
+  assert.equal(cloneDisposals, clones.length, 'later teardown does not dispose evicted clones again');
 });
 
-test('real stage release/restore callbacks create one source renderer per live stage and retire each once', () => {
-  const before = renderers.length;
+test('real stage release/restore callbacks keep one hull view per live stage and leave none behind', () => {
+  const renderer = sharedRenderer();
   const stage = createStageHull(element('div'), { rootEl: element('section'), dock: false,
     mountFactory: (canvas, options) => createShipPreviewMount(canvas, { ...options, authoredShips: false, authoredWarmup: false }) });
   const ctx = { state: { settings: { video: { motionReduce: true } } } };
+  const views = () => globalThis.__SF_UI_STAGE__().previews;
   for (let attempt = 0; attempt < 3; attempt++) {
-    stage.show('ship_pelican'); stage.activate(ctx); stage.deactivate();
-    assert.equal(renderers.length - before, attempt + 1);
+    assert.equal(stage.hasMount(), true, 'a live stage has its hull mount');
+    assert.equal(views(), 0, 'a mount that has shown nothing submits nothing');
+    stage.show('ship_pelican');
+    assert.equal(views(), 1, 'one live stage, one hull view');
+    assert.ok(drawn(renderer), 'and the stage draws it');
+    stage.activate(ctx);
+    assert.equal(views(), 1);
+    stage.deactivate();
+    assert.equal(views(), 0, 'a hidden stage withdraws its hull');
+    assert.equal(drawn(renderer), undefined);
     assert.equal(stage.release(), true); assert.equal(stage.release(), false);
-    assert.equal(renderers.at(-1).retirements, 1);
-    if (attempt < 2) { assert.equal(stage.restore(), true); assert.equal(stage.restore(), false); }
+    assert.equal(stage.hasMount(), false);
+    assert.equal(views(), 0, 'a released stage leaves no view on the stage renderer');
+    assert.equal(drawn(renderer), undefined);
+    if (attempt < 2) {
+      assert.equal(stage.restore(), true); assert.equal(stage.restore(), false);
+      assert.equal(stage.hasMount(), true, 'a failed start hands back a stage with a fresh mount');
+    }
   }
   stage.dispose(); stage.dispose();
-  assert.equal(renderers.length - before, 3);
-  for (const renderer of renderers.slice(before)) {
-    assert.equal(renderer.disposals, 1); assert.equal(renderer.retirements, 1);
-  }
+  assert.equal(views(), 0);
+  assert.equal(renderer.disposals, 0, 'no stage ever disposed the shared renderer');
 });

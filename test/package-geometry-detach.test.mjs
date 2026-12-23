@@ -1014,8 +1014,10 @@ test('source pins: every remaining F2 gate/detach/ledger call site exists verbat
   assert.match(preview, /detachedGeometryUploadPending\(geometry, renderer\)/);
   assert.match(preview, /armGeometryGpuResidentLedger\(drawable\);/,
     'post-draw arm replaces the compile-time ledger (W140-D1)');
-  assert.match(preview, /dropGeometryGpuResidencyLedger\(renderer\);/,
-    'context restore clears the stale uploadedOn stamps (W140-G4)');
+  // The preview owns no context (FX-7-MOUNT), so it no longer clears the stamps itself: the game's
+  // own loss handler does, for the one context everything draws in.
+  assert.doesNotMatch(preview, /dropGeometryGpuResidencyLedger\(renderer\);/,
+    'the mount must not clear the shared renderer\'s residency ledger');
   const spanner = read('src/ui/orrery/pipSpannerPreview.js');
   assert.match(spanner, /detachedGeometryUploadPending\(geometry, renderer\)/);
   assert.match(spanner, /armGeometryGpuResidentLedger\(drawable\);/);
