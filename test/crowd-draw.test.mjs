@@ -106,6 +106,12 @@ function fittedLampPhase(node, material) {
   return instanceLampPhase(material, root?.userData.presentationEntityId);
 }
 
+// The row carries its accent in one lane, eight bits a channel, and two lanes of seam place after it.
+function accentLane(accent) {
+  const [r, g, b] = new THREE.Color(accent).toArray().map(v => Math.round(v * 255));
+  return r * 65536 + g * 256 + b;
+}
+
 function submissions(scene, camera) {
   let calls = 0;
   const parts = [];
@@ -135,7 +141,7 @@ function submissions(scene, camera) {
           ...material.color.toArray(), material.roughness,
           ...material.emissive.toArray().map(x => x * material.emissiveIntensity), material.metalness,
           node.userData.powerPlowRim || 0, 0, material.envMapIntensity, fittedLampPhase(node, material) ?? layout?.strength ?? 0,
-          ...new THREE.Color(layout?.accent || '#ffffff').toArray(), layout?.kind || 0,
+          accentLane(layout?.accent || '#ffffff'), 0, 0, layout?.kind || 0,
           material.userData.spacefaceHullWear?.strength || 0, 0, 0, 0,
         ];
         ids.push(material.map?.id, material.aoMap?.id, material.normalMap?.id, material.emissiveMap?.id, ...finish.map(Math.fround));

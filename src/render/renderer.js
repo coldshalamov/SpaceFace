@@ -450,6 +450,7 @@ import { hasBoundRigidMotionNode } from '../contracts/motionBank.js';
 import { createForgeCrownTracker, globalForgeCrown } from './forgeRegentCrown.js';
 import { createLawArenaDressing, globalLawArenaDressing } from './lawArenaDressing.js';
 import { installHazardTotemVisuals, updateHazardTotemVisuals } from './vfx/hazardArcVfx.js';
+import { updateStrangeCargoLook } from './vfx/strangeCargoLook.js';
 import { installLaunchTotemVisuals, spinLaunchedHull, updateLaunchTotemVisuals } from './vfx/launchTotemVfx.js';
 import { createFlightOverheadPresentation } from './flightOverheadPresentation.js';
 import { writeSlipstreamState } from '../presentation/flightOverheadMath.js';
@@ -460,6 +461,7 @@ import { globalProjectileMotion } from './projectileMotionPresentation.js';
 import { createOrdnanceMotionTracker, globalOrdnanceMotion } from './ordnanceMotionPresentation.js';
 import { createLivingHullPresentation } from './livingHullPresentation.js';
 import { syncHullHitFlash, warmHullHitFlash } from './hullHitFlash.js';
+import { readHullSeam } from './hullSeam.js';
 import { hitFlashLevel } from './vfx/bodyHitRead.js';
 import { applyBodyImpactCompression } from './bodyImpactCompression.js';
 import { resolveVfxAccessibilityProfile as resolveHitFlashAccessibility } from './vfxAccessibility.js';
@@ -1101,6 +1103,7 @@ function writeScreenProjection(out, x, y, onScreen, behind = false) {
 }
 const _socketGlobalXZ = { x: 0, z: 0 };
 const _worldSiteA11y = { reducedMotion: false, reducedFlash: false };
+const _hullSeam = { level: 0, charge: 0, dim: false, half: 1 };
 // Reused per frame by syncEntityViews; updateCraftMicroMotion reads it synchronously and never
 // retains it, so one module-level object replaces a per-ship allocation.
 const _craftMicroMotionOptions = {
@@ -23554,6 +23557,7 @@ export const render = {
     globalLawArenaDressing.updateRoom(simNow, presFrameDt, _worldSiteA11y, this._frameMembrane?.origin);
     updateHazardTotemVisuals(this, simNow, presFrameDt, _worldSiteA11y); // HAZARD-TOW-1 coil arcs
     updateLaunchTotemVisuals(this, simNow, presFrameDt, _worldSiteA11y);
+    updateStrangeCargoLook(this, simNow, presFrameDt, _worldSiteA11y);
 
     const world = this._presentationWorld;
     const bounds = this._entityViewCullBounds();
@@ -24176,7 +24180,11 @@ export const render = {
             && userData.updateWorldSitePresentation) {
           userData.updateWorldSitePresentation(entity, simNow, _worldSiteA11y);
         }
-        if (entity && !farSpeck) syncHullHitFlash(entity.id, mesh, simNow, reduceHitFlash);
+        if (entity && !farSpeck) {
+          const seam = typeName === 'ship' || typeName === 'drone' || typeName === 'freighter'
+            ? readHullSeam(entity, globalShipMicroMotion.peekRecord(entity.id), simNow, _worldSiteA11y, _hullSeam) : null;
+          syncHullHitFlash(entity.id, mesh, simNow, reduceHitFlash, undefined, seam);
+        }
         if (entity && runClosures && userData.updateDamageState) {
           // The hull/shield-fraction write (emissive/armor/smoke state) runs on the frame a change
           // is seen; the alive transition is the readable death boundary.

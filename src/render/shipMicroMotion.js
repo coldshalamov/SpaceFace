@@ -91,6 +91,7 @@ import {
 } from './thruster/hullBanking.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { hullClassForMass } from '../data/hullFractureSeams.js';
+import { WINDUP_POSES, WINDUP_TAIL_S, windupCharge, windupPose } from './windupPose.js';
 import { SEAT_LEVEL_S, wreckIsSeated } from './haulPresentation.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { clampSlideAgainstHulls, deathSlideOffset, DEATH_SLIDE_S } from './deathSlide.js';
@@ -162,6 +163,15 @@ export function latchSettle(t) {
 const SQUIRM_YAW = Math.PI / 18;
 const SQUIRM_ROLL = Math.PI / 30;
 const SQUIRM_PUFF_S = 0.18;
+
+// The drawn hull never winds up further back than this from the body the guns really hit.
+const WINDUP_BACK_MAX_WU = 3;
+const windupScratch = { back: 0, pitch: 0, roll: 0, yaw: 0 };
+
+const WEAK_HULL_FRAC = 0.35;
+const STRAIN_SHAKE_S = 0.04;
+const STRAIN_SHAKE_RADII = 0.07;
+const STRAIN_CREAK_S = 0.35;
 
 // Barrel stroke, in seconds for a medium gun.
 const BARREL_LOAD_S = 0.03;
@@ -248,7 +258,7 @@ function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
   if (rec.inHazard || rec.jumpCharging || rec.jumpKick) return false;
   if (rec.deathSlideT >= 0 || rec.dockClampAt > 0) return false;
   if (rec.swingDashT0 >= 0 || rec.rebootT0 >= 0) return false;
-  if (rec.breakRollT0 >= 0) return false;
+  if (rec.breakRollT0 >= 0 || rec.windupT0 >= 0) return false;
   if (rec.latchAt >= 0 || rec.squirm) return false;
   if (rec.materializeT0 >= 0 || rec.cloakWaveT0 >= 0 || rec.shieldBreathT0 >= 0) return false;
   if (rec.subTumbleT >= 0 || rec.strike.active) return false;
@@ -1186,6 +1196,11 @@ export function createShipMicroMotionTracker() {
         cloakWaveT0: -1,
         swingDashT0: -1,
         breakRollT0: -1,
+        windupT0: -1,
+        windupS: 0,
+        windupCharge: 0,
+        weak: false,
+        strainShakeAt: -1,
         latchAt: -1,
         latchYaw: 0,
         squirm: false,
@@ -1286,6 +1301,7 @@ export function createShipMicroMotionTracker() {
       payload.presentedTargetZ ?? live?.pos?.z ?? rec.pz, h);
     const pushX = h.ax, pushZ = h.az;
     const struck = !!(pushX || pushZ);
+    if (rec.weak) rec.strainShakeAt = lastSimTime;
     // The hull answers in its own frame, so a ship that has turned still gives on the struck side.
     const rot = Number.isFinite(rec.rot) ? rec.rot : 0;
     const cf = Math.cos(rot);
@@ -1432,6 +1448,7 @@ export function createShipMicroMotionTracker() {
     rec.flinchX += pushFwd * intensity * 0.30;
     rec.flinchZ += pushLat * intensity * 0.30;
     rec.flinchShudder = Math.min(0.4, rec.flinchShudder + intensity * 0.3);
+    if (rec.weak) rec.strainShakeAt = lastSimTime;
     emitContactSquash(id, pushX, pushZ, dv, mass, cx != null ? { x: cx, z: cz } : null);
   }
 
@@ -1592,6 +1609,9 @@ export function createShipMicroMotionTracker() {
     rec.accelSurge = rec.fwdAccel = 0;
     rec.turnBank = 0;
     rec.breakRollT0 = -1;
+    rec.windupT0 = -1;
+    rec.windupCharge = 0;
+    rec.strainShakeAt = -1;
     rec.latchAt = -1;
     rec.breakDeniedT0 = -1;
     rec.hitShare = 1;
@@ -1680,6 +1700,17 @@ export function createShipMicroMotionTracker() {
     const rec = getRecord(shipId);
     rec.breakRollT0 = lastSimTime;
     rec.breakRollDir = payload.dir < 0 ? -1 : 1;
+  }
+
+  // An enemy's attack is winding up. A pending cue is sent again with the ticks it has left; the
+  // pose already running is the honest one.
+  function onTelegraph(payload) {
+    const id = payload && payload.entityId;
+    if (id == null) return;
+    const rec = getRecord(id);
+    if (rec.windupT0 >= 0 && lastSimTime - rec.windupT0 < rec.windupS) return;
+    rec.windupT0 = lastSimTime;
+    rec.windupS = Math.max(0.1, (Number(payload.durationTicks) || 0) / 60);
   }
 
   // A break refused on cooldown does nothing but sputter: a shudder beat plus corner-jet
@@ -2208,6 +2239,7 @@ export function createShipMicroMotionTracker() {
     busSubscribers.push(bus.on('cloak:dropped', onCloakDropped));
     busSubscribers.push(bus.on('ship:swingDash', onSwingDash));
     busSubscribers.push(bus.on('ship:breakRoll', onBreakRoll));
+    busSubscribers.push(bus.on('ai:telegraph', onTelegraph, { committedPresentation: true }));
     busSubscribers.push(bus.on('ship:breakDenied', onBreakDenied));
     busSubscribers.push(bus.on('combat:subsystemEnabled', onSubsystemEnabled));
     busSubscribers.push(bus.on('charge:stuck', onChargeStuck));
@@ -2904,6 +2936,9 @@ export function createShipMicroMotionTracker() {
     // 9. High frequency shudder synthesis
     const shudderPhase = simTime * 140.0;
     const totalShudder = (rec.recoilShudder + rec.flinchShudder) * (reducedMotion ? 0.2 : 1.0);
+    // A hull about to come apart shakes when it is asked for anything: a hit, a wall, a line gone taut.
+    rec.weak = hullMax > 0 && entity.hull / hullMax < WEAK_HULL_FRAC;
+    if (rec.weak && rec.lineLean > 0.5 && !(simTime - rec.strainShakeAt < STRAIN_CREAK_S)) rec.strainShakeAt = simTime;
     const shudderOffset = totalShudder > 0.002
       ? Math.sin(shudderPhase) * totalShudder * 0.35
       : 0;
@@ -3031,6 +3066,21 @@ export function createShipMicroMotionTracker() {
       ? 0
       : clamp((rec.impactYaw + rec.haulPose.yaw + recoverYawTrim) * (reducedMotion ? 0.3 : 1.0) + rec.subTumbleYaw + ownYaw, -0.62, 0.62);
     motion.ry = (rec.hullYawBase || 0) - hullYawOffset;
+    if (rec.windupT0 >= 0) {
+      const age = simTime - rec.windupT0;
+      rec.windupCharge = 0;
+      if (!Number.isFinite(age) || age < 0 || age >= rec.windupS + WINDUP_TAIL_S) rec.windupT0 = -1;
+      else if (!isPlayer) {
+        const d = entity.data || {};
+        const row = WINDUP_POSES[d.enemyTypeId || d.lootTableId || d.archetypeId] || WINDUP_POSES.default;
+        const p = windupPose(row, age, rec.windupS, reducedMotion, Math.sin(rec.idlePhase) < 0 ? -1 : 1, windupScratch);
+        motion.x -= Math.min(WINDUP_BACK_MAX_WU, p.back * 2 * rec.radius);
+        motion.rz -= p.pitch;
+        motion.rx += p.roll;
+        motion.ry += p.yaw;
+        rec.windupCharge = windupCharge(age, rec.windupS);
+      }
+    }
 
     // Hull-scale channels: materialize ramp, cloak ripple, swing stretch, shield breath.
     // hull.scale is set-once-at-build everywhere, so this tracker owns it multiplicatively
@@ -3073,6 +3123,11 @@ export function createShipMicroMotionTracker() {
       }
     }
     applyStrike(rec, simTime, reducedMotion);
+    // Last, so the frozen beat of a hit trembles too.
+    const strainAge = simTime - rec.strainShakeAt;
+    if (rec.weak && !reducedMotion && rec.strainShakeAt >= 0 && strainAge >= 0 && strainAge < STRAIN_SHAKE_S) {
+      motion.z += (strainAge < STRAIN_SHAKE_S / 2 ? 1 : -1) * STRAIN_SHAKE_RADII * rec.radius;
+    }
     commitHullPose(hull, rec, scaleX, scaleY, scaleZ);
 
     // 9. Weapon thermal dissipation & cooling fin blackbody glow
@@ -3579,6 +3634,7 @@ export function createShipMicroMotionTracker() {
     onCloakDropped,
     onSwingDash,
     onBreakRoll,
+    onTelegraph,
     onBreakDenied,
     onSubsystemEnabled,
     onChargeStuck,

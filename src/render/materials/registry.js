@@ -6,6 +6,7 @@ import { MATERIAL_ABI_ROLE, materialAbiRoleFromAuthored, normalizeMaterialAbi } 
 import { sharedMaterialAbiRole, sharedMaterialRoleFromAuthored } from '../sharedMaterialRoles.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { STRIKE_COLORS } from '../vfx/bodyHitRead.js';
+import { SEAM_FRAGMENT, SEAM_VERTEX } from '../hullSeam.js';
 import { prepareCanopyMaterial } from '../canopyMaterialPolicy.js';
 import { shouldUseTransparentSinglePass } from '../transparentSinglePassPolicy.js';
 import {
@@ -495,7 +496,7 @@ const SURFACE_VARYINGS = `
   varying vec4 vBodyLight;
   varying vec4 vBodyFinish;
   varying vec4 vBodyMark;
-  varying float vBodyWear;
+  varying vec4 vBodyWear;
   varying vec4 vBodyStrike;
 `;
 
@@ -504,19 +505,30 @@ const SURFACE_VARYINGS = `
 const STRIKE_VERTEX = `
   vBodyStrike = vec4(0.0);
   if (strikeRow.z > 0.5) {
-    vec4 strikeAt = vec4(transformed, 1.0);
-    #ifdef USE_BATCHING
-      strikeAt = batchingMatrix * strikeAt;
-    #endif
-    #ifdef USE_INSTANCING
-      strikeAt = instanceMatrix * strikeAt;
-    #endif
-    strikeAt = modelMatrix * strikeAt;
     float strikeReach = floor(strikeRow.z / 256.0);
     vBodyStrike.z = (strikeRow.z - strikeReach * 256.0) / 255.0;
     vBodyStrike.w = floor(strikeReach / 4096.0);
     strikeReach = (strikeReach - vBodyStrike.w * 4096.0) * 0.25;
-    vBodyStrike.xy = (strikeAt.xz - strikeRow.xy) / strikeReach;
+    vBodyStrike.xy = (bodyAt.xz - strikeRow.xy) / strikeReach;
+  }
+`;
+// Where this vertex and its part's own forward are on the table, for the two terms that need a place.
+const BODY_PLACE_VERTEX = `
+  vec4 bodyAt = vec4(0.0);
+  vec4 bodyAxis = vec4(0.0);
+  if (strikeRow.z > 0.5 || seamKind > 15.5) {
+    bodyAt = vec4(transformed, 1.0);
+    bodyAxis = vec4(1.0, 0.0, 0.0, 0.0);
+    #ifdef USE_BATCHING
+      bodyAt = batchingMatrix * bodyAt;
+      bodyAxis = batchingMatrix * bodyAxis;
+    #endif
+    #ifdef USE_INSTANCING
+      bodyAt = instanceMatrix * bodyAt;
+      bodyAxis = instanceMatrix * bodyAxis;
+    #endif
+    bodyAt = modelMatrix * bodyAt;
+    bodyAxis = modelMatrix * bodyAxis;
   }
 `;
 const STRIKE_FRAGMENT = `
@@ -558,24 +570,32 @@ export function createSurfaceMaterial(source, role) {
           vBodyFinish = texelFetch(batchingFinishTexture, ivec2(2, body), 0);
           vBodyMark = texelFetch(batchingFinishTexture, ivec2(3, body), 0);
           vec4 wearRow = texelFetch(batchingFinishTexture, ivec2(4, body), 0);
-          vBodyWear = wearRow.x;
+          vBodyWear = vec4(wearRow.x, 0.0, 0.0, 0.0);
           strikeRow = wearRow.yzw;
         #else
           vBodyPaint = sfBodyPaint;
           vBodyLight = sfBodyLight;
           vBodyFinish = sfBodyFinish;
           vBodyMark = sfBodyMark;
-          vBodyWear = sfBodyWear.x;
+          vBodyWear = vec4(sfBodyWear.x, 0.0, 0.0, 0.0);
           strikeRow = sfBodyWear.yzw;
-        #endif`)
-      .replace('#include <project_vertex>', `#include <project_vertex>${STRIKE_VERTEX}`)
+        #endif
+        // One lane is the accent, two the hull's place, the last the layout kind under its seams.
+        float seamKind = vBodyMark.w;
+        vec2 seamCentre = vBodyMark.yz;
+        float accentBits = vBodyMark.x;
+        vBodyMark = vec4(vec3(floor(accentBits / 65536.0), mod(floor(accentBits / 256.0), 256.0),
+          mod(accentBits, 256.0)) / 255.0, mod(seamKind, 16.0));`)
+      .replace('#include <project_vertex>',
+        `#include <project_vertex>${BODY_PLACE_VERTEX}${STRIKE_VERTEX}${SEAM_VERTEX}
+        vBodyWear.yzw = seam;`)
       .replace('vPlowRim = sfPlowRim;', 'vPlowRim = vBodyFinish.x;');
     // Packed ORM expands both of these chunks itself. Keep its single fetch
     // and all illustrated/stencil work, replacing only the four input factors.
     shader.fragmentShader = SURFACE_VARYINGS + shader.fragmentShader
       .replace('vec4( diffuse, opacity )', 'vec4( vBodyPaint.rgb, opacity )')
       .replace('totalEmissiveRadiance = emissive;', 'totalEmissiveRadiance = vBodyLight.rgb;')
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${STRIKE_FRAGMENT}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${STRIKE_FRAGMENT}${SEAM_FRAGMENT}`)
       .replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment)
       .replace('#include <metalnessmap_fragment>', THREE.ShaderChunk.metalnessmap_fragment)
       .replace('roughnessFactor = roughness;', 'roughnessFactor = vBodyPaint.w;')
@@ -589,12 +609,12 @@ export function createSurfaceMaterial(source, role) {
       .replaceAll('sfLayoutAccent', 'vBodyMark.rgb')
       .replaceAll('sfLayoutStrength', 'vBodyFinish.w')
       .replace('uniform float sfWearStrength;', '')
-      .replaceAll('sfWearStrength', 'vBodyWear')
+      .replaceAll('sfWearStrength', 'vBodyWear.x')
       .replace('uniform float sfFrost;', '')
       .replaceAll('sfFrost', 'vBodyFinish.y');
   };
   registerGeometryPreservingShaderHook(material.onBeforeCompile, hook);
-  material.customProgramCacheKey = () => key + '|sf-body-surface-v4|' + (material.envMap ? 'authored' : 'scene');
+  material.customProgramCacheKey = () => key + '|sf-body-surface-v5|' + (material.envMap ? 'authored' : 'scene');
   material.needsUpdate = true;
   return material;
 }
