@@ -203,8 +203,8 @@ function paintMaterial(paint, base) {
   paint.seamX = a.seamX;
   paint.seamZ = a.seamZ;
   // A part drawn on its own has no seams to light, so the whole part takes a little of them.
-  paint.hurt = paint.seam ? a.seam.level * 0.35 : 0;
-  paint.wound = paint.seam ? a.seam.charge * (a.seam.dim ? 0.25 : 0.55) : 0;
+  paint.hurt = paint.seam ? a.seam.level * 0.15 : 0;
+  paint.wound = paint.seam ? a.seam.charge * (a.seam.dim ? 0.12 : 0.25) : 0;
   if (clone) writePrivateFinish(clone, base, paint);
 }
 

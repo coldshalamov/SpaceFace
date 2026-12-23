@@ -1062,6 +1062,8 @@ export function spawnKillPlates(ctx, note, options = {}) {
       capitalHot,
     });
     spec.ttl = PHYSICAL_BREAKUP_LAW.tearOffLifetimeS;
+    // A chip off a whole wreck, never the bow of one.
+    spec.data.hullPlate = true;
     specs.push(spec);
     const tangent = finite(victim.angVel, finite(note.angVel)) * offsetDist;
     const x = eachMass * (d.x * FRACTURE_SPLIT_SPEED - d.z * tangent);

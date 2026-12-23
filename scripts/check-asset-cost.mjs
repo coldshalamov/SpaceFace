@@ -17,6 +17,8 @@ const RATCHET = Object.freeze({
   "wholeships/ashline_rig.glb:lod1": 0.09387716,
   "wholeships/ashline_rig.glb:lod2": 0.03677832,
   "wholeships/ashline_rig_corsair_blade.glb:lod1": 0.05747402,
+  "wholeships/ashline_rig_hook.glb:lod1": 0.05683084,
+  "wholeships/ashline_rig_hook.glb:lod2": 0.00066381,
   "wholeships/ashline_rig_quiet.glb:lod1": 0.05846789,
   "wholeships/atlas_production_v1.glb:lod1": 0.08510821,
   "wholeships/atlas_production_v1.glb:lod2": 0.01195833,

@@ -20,9 +20,9 @@ export const HULL_HALVES = Object.freeze({
 export const forwardSeam = classId => HULL_FRACTURE_SEAMS[classId][0];
 const FORWARD_SEAMS = new Set(Object.keys(HULL_FRACTURE_SEAMS).map(id => forwardSeam(id).id));
 
-/** The half a fracture piece is, or null for a ship without halves or one that broke along another seam. */
+/** The half a fracture piece is, or null for a plate, a ship without halves or one that broke along another seam. */
 export function hullHalfFor(bodyFile, data) {
-  const pair = Object.hasOwn(HULL_HALVES, bodyFile) && FORWARD_SEAMS.has(data?.fractureSeamId)
+  const pair = Object.hasOwn(HULL_HALVES, bodyFile) && !data?.hullPlate && FORWARD_SEAMS.has(data?.fractureSeamId)
     ? HULL_HALVES[bodyFile] : null;
   if (!pair) return null;
   return data.fracturePiece === 'seam' ? pair.bow : data.fracturePiece === 'remainder' ? pair.aft : null;

@@ -13,6 +13,7 @@ import { nestPosition } from '../../../src/data/nestVisit.js';
 import { hazardTotemSpawnSpec } from '../../../src/systems/hazardTotems.js';
 import { makeEnemySpawnSpec } from '../../../src/systems/enemySpawnSpec.js';
 import { queuePhysicsImpulse } from '../../../src/core/physicsAuthority.js';
+import { stampPlayerThrow } from '../../../src/systems/collisionConsequences.js';
 import { STRANGE_KINDS } from '../../../src/data/strangeCargo.js';
 
 const dist2 = (a, b) => (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2;
@@ -895,6 +896,26 @@ function waspGuns({ state, spawn }) {
 /** The haul in mid swing: a rock on the pilot's Rope breaks three real Wasps, one after another, and carries them
  *  round while the camera draws 15 pictures a second. A live Wasp hangs beside it to compare. Nothing is posed:
  *  the kills, the wrecks and the swing come out of the simulation. */
+// A thrown rock breaks one ship of each hull that parts in two; `after` ticks later the halves are photographed.
+const shipHalves = (after) => ({ state, spawn, step, handsOff }) => {
+  const pl = state.entities.get(state.playerId);
+  handsOff();
+  const kinds = ['wasp_swarmer', 'reaver_pirate', 'bruiser_brawler', 'tether_control_raider'];
+  const ships = kinds.map((id, i) => spawn({ ...makeEnemySpawnSpec(id, 1, { x: pl.pos.x - 105 + i * 70, z: pl.pos.z - 45 }), rot: 0.5 }));
+  step(1);
+  for (const ship of ships) {
+    Object.assign(ship, { hull: 1, shield: 0, armorHp: 0 });
+    const rock = spawn({ type: 'asteroid', pos: { x: ship.pos.x + 4, z: ship.pos.z - 42 }, vel: { x: 0, z: 130 }, radius: 8, mass: 34,
+      hull: 400, hullMax: 400, physicsBody: { mass: 34, dynamic: true }, data: { typeId: 'ast_common_rock' } });
+    stampPlayerThrow(state, rock);
+  }
+  let ticks = 0;
+  while (ships.some((ship) => ship.alive !== false) && ticks++ < 40) step(1);
+  step(after);
+  return { events: [], holdFrames: 2, ticks, focus: { x: pl.pos.x, z: pl.pos.z - 30 },
+    pieces: state.entityList.filter((e) => e?.type === 'wreck' && e.data?.fractureVisual).map((e) => [e.data.fracturePiece, e.data.fractureVisual.lootTableId, Math.round(e.mass)]) };
+};
+
 function haulSwing({ state, spawn, system, step, handsOff }) {
   const pl = state.entities.get(state.playerId);
   if (!pl) return { events: [], holdFrames: 4 };
@@ -977,6 +998,7 @@ export const STAGES = Object.freeze({
   'star-quiet': starRead(0), 'star-half': starRead(30), 'star-brim': starRead(57),
   'star-swell': starRead(60, { swell: true }), 'star-burst': starRead(0, { burst: true }),
   'haul-swing': haulSwing,
+  'ship-halves': shipHalves(6), 'ship-halves-late': shipHalves(90),
   'ship-lineup': shipLineup,
   'enemy-tells': enemyTells,
   'wasp-guns': waspGuns,

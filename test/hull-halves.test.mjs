@@ -15,6 +15,7 @@ import { hulkExemplarSpecsForShips, wreckPackagedFile } from '../src/render/visu
 import { entityInfoBlock } from '../src/runtime/laneSimulationService.js';
 import { applySpawnInfos, createReadModel } from '../src/sim/runtime/simReadModel.js';
 
+const HALF_FILES = Object.values(HULL_HALVES).flatMap(pair => Object.values(pair).map(half => half.file));
 const body = (mass, radius, material) => ({ schemaVersion: 1, mass, radius, inertiaY: mass * radius * radius / 2,
   material, dynamic: true, ccd: true, revision: 0 });
 
@@ -70,9 +71,14 @@ test('a Dart broken by the pilot\'s throw flies on as its own bow and its own st
 test('a small ship stays whole for a gentle throw, a stray rock or a full room', t => {
   for (const options of [{ closing: 45 }, { thrown: false }, { pieces: PHYSICAL_BREAKUP_LAW.livePieceCap - 1 }]) {
     const { drawn } = strike(t, options);
-    const whole = drawn.filter(e => e.data.collisionTearOff !== true);
-    assert.equal(whole.length, 1, JSON.stringify([options, drawn.map(e => e.data)]));
+    const whole = drawn.filter(e => !e.data.hullPlate);
+    assert.equal(whole.length, 1, JSON.stringify(options));
     assert.equal(whole[0].data.fracturePiece, undefined);
+    // Whichever seam the shed plate came off, it never draws as the bow of a second ship.
+    for (const plate of drawn.filter(e => e.data.hullPlate)) {
+      plate.data.fractureSeamId = 'light_forward_canopy';
+      assert.ok(!HALF_FILES.includes(wreckPackagedFile(plate)));
+    }
   }
 });
 

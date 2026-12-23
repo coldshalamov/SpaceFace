@@ -69,6 +69,8 @@ export const STILLS = [
   { id: 'verb-shatter-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'shatter', covers: 'A crystal body shattering into its burst' },
   // Wreck pile-up (fh2-engine-sim-49b): two hulls crushed together shedding a 60-chip spray under
   // the live aftermath systems — the capped impact fan-out still has to read as a spray, not a gap.
+  { id: 'ship-halves', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-halves', covers: 'Dart, Rig, Lode and Rig Hook just parted by a thrown rock: bow, stern and white cuts' },
+  { id: 'ship-halves-late', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-halves-late', covers: 'The same halves a second and a half on, cuts cooling' },
   { id: 'wreck-pileup-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'wreck-pileup', covers: '60-chip wreck pile-up: two crushed hulls and a spray of tear-off chips ahead of the pilot' },
   { id: 'haul-swing-foundry', replay: 'swarm-r1', tick: 100, stage: 'haul-swing', covers: 'The haul in mid swing at 15 pictures a second: a rock on the Rope with three broken Wasps jammed on it, its trail behind it, and a live Wasp to compare' },
   { id: 'verb-hull-accretion-foundry', replay: 'swarm-r1', tick: 100, stage: 'hull-accretion', covers: 'Hull Accretion: gathered rubble stuck on the pilot nose, riding the hull as rigid mass' },
