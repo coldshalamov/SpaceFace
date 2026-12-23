@@ -76,6 +76,12 @@ function lesson(row) {
   });
 }
 
+/**
+ * A lesson takes the round's banner off the glass. The banner goes up a second and a half before the round
+ * starts and stays for three, so no line speaks until it has had its say. Game seconds.
+ */
+const AFTER_BANNER_S = 1.5;
+
 export const SWARM_ROUND_LESSONS = Object.freeze({
   // The game is the Rope, so it comes first, and it is taught when a ship has stuck, not when F was
   // pressed. Until one has, this row stands in for rounds 2 and 3 too (SWARM_ROPE_LESSON_ROUNDS).
@@ -94,26 +100,26 @@ export const SWARM_ROUND_LESSONS = Object.freeze({
     then: { kbm: 'Drag {fire} — throw.', gamepad: 'Hold {fire}, aim, let go — throw.', touch: 'Drag {fire} — throw.' },
     done: 'tkThrow' }),
   // The Darts are coming at him.
-  3: lesson({ id: 'shove', verb: 'shove', subject: 'dart', action: 'shove', touchWord: 'Shove',
+  3: lesson({ id: 'shove', verb: 'shove', subject: 'dart', action: 'shove', touchWord: 'Shove', leadS: AFTER_BANNER_S,
     lines: { kbm: '{key} — send them back.', touch: 'Tap {key} — send them back.' },
     done: 'shove' }),
   // The round asks for eight aboard: Pull bunches the ships the ball goes through.
-  4: lesson({ id: 'pull', verb: 'pull', subject: 'pack', action: 'pull', touchWord: 'Pull',
+  4: lesson({ id: 'pull', verb: 'pull', subject: 'pack', action: 'pull', touchWord: 'Pull', leadS: AFTER_BANNER_S,
     lines: { kbm: '{key} — bunch them.', touch: 'Tap {key} — bunch them.' },
     done: 'pull' }),
   // A Bruiser charges in a straight line.
-  6: lesson({ id: 'bomb', verb: 'bomb', subject: 'bruiser', action: 'bomb', touchWord: 'Bomb',
+  6: lesson({ id: 'bomb', verb: 'bomb', subject: 'bruiser', action: 'bomb', touchWord: 'Bomb', leadS: AFTER_BANNER_S,
     lines: { kbm: '{key} — stick it. Press again.', touch: 'Tap {key} — stick it. Tap again.' },
     done: 'bombBlast' }),
   // A sniper that will not come closer.
-  7: lesson({ id: 'pin', verb: 'pin', subject: 'lancer', action: 'pin', touchWord: 'Pin',
+  7: lesson({ id: 'pin', verb: 'pin', subject: 'lancer', action: 'pin', touchWord: 'Pin', leadS: AFTER_BANNER_S,
     lines: { kbm: '{key} — stake one.', touch: 'Tap {key} — stake one.' },
     done: 'pin' }),
   // Beside rocks, not the round's mines: the Plow cannot gather a mine (src/systems/plow.js).
-  8: lesson({ id: 'plow', verb: 'plow', subject: 'rocks', action: 'rig', touchWord: 'Plow',
+  8: lesson({ id: 'plow', verb: 'plow', subject: 'rocks', action: 'rig', touchWord: 'Plow', leadS: AFTER_BANNER_S,
     lines: { kbm: '{key} — gather. Let it go.', touch: 'Tap {key} — gather. Let it go.' },
     done: 'plowLaunch' }),
-  9: lesson({ id: 'lock', verb: 'tab', subject: 'hooker', action: 'cycleTarget', touchWord: 'Tap one',
+  9: lesson({ id: 'lock', verb: 'tab', subject: 'hooker', action: 'cycleTarget', touchWord: 'Tap one', leadS: AFTER_BANNER_S,
     lines: { kbm: '{key} — your guns lead it.' },
     done: 'lock' }),
 });

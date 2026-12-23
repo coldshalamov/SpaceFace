@@ -103,6 +103,8 @@ let oneLine = null;
 function frames(n = 8) {
   for (let i = 0; i < n; i++) { clock += 50; if (live) live.simTime += 0.05; pumpUiFrame(clock); oneLine?.(); }
 }
+/** From round 3 on, a line waits this many frames for the round's banner to have its say. */
+const BANNER = 38;
 
 function rig(wave, bodies = [], view = helpers) {
   resetSwarmTeachingSession();
@@ -361,7 +363,7 @@ for (const [round, bodies, act] of MOMENTS) {
     try {
       h.wave(round);
       h.rope(20); h.grew(1);
-      frames();
+      frames(BANNER);
       assert.ok(quiet(h), 'its moment is not on the glass');
       for (const b of bodies) h.add(b);
       frames();
@@ -523,9 +525,11 @@ test('with no haul at all round 4 goes on without the Rope', () => {
   const h = rig(4, [crate(20, -95, -12), ...waspPack()]);
   try {
     h.wave(4);
-    frames();
+    frames(BANNER - 12);
     assert.equal(h.lane.lesson().id, 'pull');
-    assert.equal(h.pin().hidden, false);
+    assert.ok(quiet(h), 'the banner is still asking for eight aboard, and a lesson would take it down');
+    frames(12);
+    assert.equal(said(h), '1 — bunch them.');
   } finally { h.close(); }
 });
 
@@ -535,7 +539,7 @@ test('the haul line makes the round’s own line and a lane card step aside, and
     // A swing that hits files a throw on the profile. This pilot has done that, and has never let go.
     const meta = loadCrucibleMeta(); meta.verbsDone.throw = 5; meta.toolsSeen.haul = 1; saveCrucibleMeta(meta);
     h.wave(9);
-    frames();
+    frames(BANNER);
     assert.equal(words(h.pin()), 'Tab — your guns lead it.');
     h.grew(1); h.grew(2); h.grew(3);
     frames(24);
@@ -1270,7 +1274,7 @@ test('round 9: the lock lesson waits for a Tether Raider on screen and clears on
   const h = rig(9, [hostile(30, 'tether_control_raider', 2000, 0)]);
   try {
     h.bus.emit('run:waveStarted', { wave: 9 });
-    frames();
+    frames(BANNER);
     assert.ok(!h.pin() || h.pin().hidden, 'an off-screen Raider is not on screen');
     h.state.entities.get(30).pos.x = 300;
     frames();
@@ -1285,7 +1289,7 @@ test('a power lesson never asks for a cooling key, and a lane card waits while t
   try {
     h.state.fields.cooldowns.repulsor = 99;
     h.bus.emit('run:waveStarted', { wave: 3 });
-    frames();
+    frames(BANNER);
     assert.ok(!h.pin() || h.pin().hidden, 'Shove is recharging: say nothing');
     h.state.fields.cooldowns.repulsor = 0;
     frames();
@@ -1303,7 +1307,7 @@ test('a lane card already on the glass finishes its read before the lesson speak
   try {
     assert.equal(h.lane.offer({ id: 'swarm:teach:test', mechanic: 'line', kicker: 'New contact', line: 'Hook it.' }), 'shown');
     h.bus.emit('run:waveStarted', { wave: 9 });
-    frames();
+    frames(BANNER);
     assert.equal(h.lane.visibleId(), 'swarm:teach:test');
     assert.ok(!h.pin() || h.pin().hidden, 'never two instructions at once');
     h.lane.retire('swarm:teach:test');
@@ -1332,7 +1336,7 @@ test('round 3: no word about Shove until the Dart is nearly in its reach, and on
   const h = hauled(rig(3, [dart(30, 400, 0)]));
   try {
     h.wave(3);
-    frames();
+    frames(BANNER);
     assert.ok(quiet(h), 'on the glass, and far out of a Shove’s reach');
     const body = h.state.entities.get(30);
     body.pos.x = 220; body.vel.x = 150;
@@ -1360,7 +1364,7 @@ test('round 7: a Lancer past the Pin’s reach is not the moment; a post in its 
   const h = hauled(rig(7, [hostile(30, 'lancer_sniper', 500, 0)]));
   try {
     h.wave(7);
-    frames();
+    frames(BANNER);
     assert.ok(quiet(h), 'a press now plants a post and stakes nobody');
     h.state.entities.get(30).pos.x = 300;
     frames();
@@ -1381,7 +1385,7 @@ test('round 4: the words move off a haul that stays under them, and one swinging
     h.rope(20);
     // What the page is told of it (simReadModel.js).
     h.state.lineProgression = { presentationHold: { targetId: 20, lumpRadius: 50 } };
-    frames();
+    frames(BANNER);
     assert.equal(said(h), '1 — bunch them.');
     assert.equal(h.pin().dataset.side, 'left', 'the haul is where the words would have stood');
     assert.equal(over(h.pin(), 640 + 300, 360 + 60, 50), false);
@@ -1401,7 +1405,7 @@ test('a drop, a card, a cook-off or somebody else’s tool never takes a line aw
   const h = hauled(rig(6, [hostile(30, 'bruiser_brawler', 200, 0)]));
   try {
     h.wave(6);
-    frames();
+    frames(BANNER);
     assert.equal(said(h), '4 — stick it. Press again.');
     // BIG BANG's own Shove, an echo of a Pull: fields with no press behind them.
     h.bus.emit('fields:deployed', { kind: 'repulsor', sourceId: 1, fieldId: 'f1' });
