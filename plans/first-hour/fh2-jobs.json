@@ -51590,7 +51590,8 @@
       ],
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
-        "Found on 20 December 2026: src/ui/pilotCards.js:136 says 'Swing wide. Fire down the Line.' and test/pitch-teeth.test.mjs:89 pins it. Say 'Fire down the Rope.' in both."
+        "Found on 20 December 2026: src/ui/pilotCards.js:136 says 'Swing wide. Fire down the Line.' and test/pitch-teeth.test.mjs:89 pins it. Say 'Fire down the Rope.' in both.",
+        "Closed 23 Dec 2026 sweep: already in the game (commit c2b024bb01). Same files, one sentence a rank with no units; mindPreview and dealPayoff gone, the rigger branch is Rope and the kit label Rope Rig. Exact lines later refined by CONTENT-CARDS-DO-TABLE and FX-CARD-FACE. Verified in code against this row."
       ],
       "outcome": "A card is one sentence a player could say aloud: what happens and to what. No speeds, seconds, multipliers or internal names."
     },
@@ -68280,7 +68281,8 @@
         "FND:CONTENT-HULL-RENAME-SHIV"
       ],
       "leadNotes": [
-        "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
+        "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id.",
+        "Closed 23 Dec 2026 sweep: already in the game (commit 618585de03). ship_wasp is named Shiv in src/data/ships.js; enemy Wasps keep their name. Verified in code against this row."
       ],
       "outcome": "The light fighter a pilot buys or starts in is called the Shiv on the shelf, the starting hulls and the death report, so it is never confused with the Wasp packs they fight.",
       "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
@@ -68494,7 +68496,8 @@
         "FND:PLAY-HULL-FLING"
       ],
       "leadNotes": [
-        "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id."
+        "DIRECT-HULL-SHEETS (2026-12-20): read docs/worldbuilding/sheets/ships/hull-sheets.md for the hull's rule, its `signature` value (section 2 table), what shows it and its lines; a rule is the player's only and reads player.data.derived.signature, never a hull id.",
+        "Closed 23 Dec 2026 sweep: already in the game (commit 618585de03). launchMult read through hullRule in src/systems/tetherGameplay.js and the letGoBoost refund on tether:cut in src/systems/flightV3.js. Verified in code against this row."
       ],
       "outcome": "In the Hornet (the Swarm door's default hull) a pilot swings round a rock and lets go: they leave 1.8 times faster than any other hull would and with 40 boost back, so swing, let go, gone is the Hornet's whole game.",
       "brief": "docs/worldbuilding/sheets/ships/hull-sheets.md"
@@ -78818,7 +78821,8 @@
         "FND:CONTENT-HULL-VERBS-REEL"
       ],
       "leadNotes": [
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps.",
+        "Closed 23 Dec 2026 sweep: already in the game (commit 618585de03). The Hitch carries reelRateMult 1.5 and latchKickMult 2 in src/data/ships.js. Verified in code against this row."
       ],
       "outcome": "The Hitch, the free starter, reels its Rope 30 percent faster and the latch kick is a third stronger, so the first ship already feels like a tug that thinks it is a fighter."
     },
@@ -85438,7 +85442,8 @@
         "FND:FX-FOUNDRY-STEEL-NOT-BLUE"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift.",
+        "Closed 23 Dec 2026 sweep: already in the game (FX-FOUNDRY-NIGHT-SHIFT series). The sky fill is a grey steel shadeTo and every F bay carries two warm lamps; test/foundry-lit-hall.test.mjs pins blue over red to cold steel. Values refined past this row by the night-shift work. Verified in code against this row."
       ],
       "outcome": "The floor goes quiet: dark worn steel between warm pools of work-light. Ships are the brightest and the most colourful things in the room.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
@@ -85755,7 +85760,8 @@
         "FND:SIM-RAIDERS-FIGHT-ON-THE-GLASS"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift.",
+        "Closed 23 Dec 2026 sweep: already in the game (src/data/aiBehaviours.js). SWARM_PACK_ARCHETYPES spreads onTheGlass over reaver_pirate, corsair_raider, mine_layer_jackal, patrol_lawman and customs_cutter with SWARM_FIGHT_PAIRS; brain.js and combatDoctrine.js gate on pairReach. Verified in code against this row."
       ],
       "outcome": "Reavers, Raiders, Jackals, Lawmen and Cutters make their runs across the glass, not from somewhere past it.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"
@@ -96628,7 +96634,8 @@
         "FND:PLAY-FLY-TO-FLIES"
       ],
       "leadNotes": [
-        "From the reviewers of the 22 December evening wave."
+        "From the reviewers of the 22 December evening wave.",
+        "Closed 23 Dec 2026 sweep: already in the game (src/systems/missions.js). ui:trackMission with flyOnUndock undocks first, then _flyToUndockJob sets the same ui:setCourse autopilot Fly to berth uses; manual flight takes the helm back. Verified in code against this row."
       ],
       "outcome": "The big key on your first job takes you there. Touch the stick and you have it back."
     },
