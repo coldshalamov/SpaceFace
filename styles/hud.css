@@ -22,7 +22,6 @@
 #hud .sf-objarrow--edge .sf-objarrow__label { max-width: min(360px, calc(100vw - 80px)); }
 
 /* --- Hardware Acceleration & Compositor Layers --- */
-#aim-reticle,
 .sf-lockdiamond,
 .sf-target-arcs,
 .sf-leadpip,
@@ -31,7 +30,6 @@
   will-change: transform;
 }
 
-#aim-reticle > svg,
 .sf-lockdiamond__inner,
 .sf-leadpip__svg,
 .sf-target-arcs svg,
@@ -46,7 +44,6 @@
    the browser reconsider the whole document. Paint containment is deliberately not used on the
    markers: their SVG light and labels legitimately overflow their small anchor boxes, and clipping
    them would change the picture. */
-#aim-reticle,
 .sf-lockdiamond,
 .sf-target-arcs,
 .sf-leadpip,

@@ -45,6 +45,7 @@ export const RETICLE = Object.freeze({
   renderOrder: 46,
   crowd: 12,          // this many ships near the pointer and it makes itself small
   crowdWu: 260,
+  idleWu: 110,        // how far off the bow it waits when no stick is pushed
   lookS: 0.16,        // how often it counts them
   scoutWu: 460,       // the first thing it ever does for you: a broken arc under the nearest enemy
   scoutS: 1.6,
@@ -128,16 +129,26 @@ export function createTargetReticle({
   function stickCursor(state, camera) {
     const input = state.input, aim = input && input.aimWorld;
     cursor.ok = false;
-    if (!camera || state.mode !== 'flight' || !aim || !(input.aimFromStick || input.viewAimHeld || input.autoFire)
+    if (!camera || state.mode !== 'flight' || !aim || !(input.aimFromStick || input.viewAimHeld || input.autoFire || input.aimFromIdleStick)
       || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return;
-    if (input.autoFire) { eye.set(0, 0, 0.5); toLocal(aim.x, aim.z, at); }
-    else {
-      toLocal(aim.x, aim.z, at);
+    // Pushed, it is where the player points and where the Rope will reach, before the guns are helped on to anyone.
+    let { x, z } = input.aimFromStick && input.tetherPointer?.active ? input.tetherPointer : aim;
+    if (input.autoFire) { // the combat stick steers with the mouse, so its sight is the middle of the glass
+      const mid = cursorRay.screenToGround(null, null, F.width, F.height, state);
+      if (mid) { x = mid.x; z = mid.z; }
+      eye.set(0, 0, 0.5);
+    } else {
+      if (input.aimFromIdleStick) { // nobody is pointing: it waits off the bow, on the line the guns are laid
+        if (!F.ship.on || !Number.isFinite(input.aimAngle)) return;
+        x = F.ship.gx + Math.cos(input.aimAngle) * RETICLE.idleWu; z = F.ship.gz + Math.sin(input.aimAngle) * RETICLE.idleWu;
+      }
+      toLocal(x, z, at);
       eye.set(at.x, 0, at.z).applyMatrix4(camera.matrixWorldInverse);
       if (eye.z >= 0) return;
       eye.applyMatrix4(camera.projectionMatrix);
     }
-    cursor.x = aim.x; cursor.z = aim.z; cursor.ok = true;
+    toLocal(x, z, at);
+    cursor.x = x; cursor.z = z; cursor.ok = true;
     cursor.nx = Math.max(-1, Math.min(1, eye.x)); cursor.ny = Math.max(-1, Math.min(1, eye.y));
     cursor.wpp = wppAt(camera, at.x, at.z);
   }
@@ -325,7 +336,7 @@ export function createTargetReticle({
     const run = state.run;
     const before = !isSwarmRun(run) || run.phase === 'inactive' || run.phase === 'loadout' || run.phase === 'ended' || run.phase === 'victory';
     if (before) armed = true;
-    else if (armed && marks === 1 && cursor.ok && F.ship.on && !F.snap) { armed = false; swarm.open(F); }
+    else if (armed && marks === 1 && cursor.ok && F.ship.on) { armed = false; F.snap = F.reduced; swarm.open(F); }
     const b = state.player?.pointerBond;
     // Found just now, not loaded from a save that already had it.
     const now = state.render?.frameRecord?.display?.presentedTimeS;
@@ -427,7 +438,10 @@ export function createTargetReticle({
     F.nest.on = !!(coil && coil.alive !== false && presentedXZ(state, coil, at));
     if (F.nest.on) { toLocal(at.x, at.z, tl); F.nest.x = tl.x; F.nest.z = tl.z; F.nest.r = Number(coil.radius) || 9; }
 
-    if (flightOn) updateCursor(opts?.frame); else stickCursor(state, camera);
+    // A pad or a touch pilot with the stick at rest has no hand on the mouse, wherever it was left.
+    const mouse = flightOn && !state.input?.aimFromIdleStick;
+    if (mouse) updateCursor(opts?.frame); else stickCursor(state, camera);
+    F.tuck = !mouse && !state.input?.aimFromStick && !state.input?.viewAimHeld;
     const c = F.core;
     // Only what is drawn may replace the platform cursor: over the cards or a dead ship it comes back.
     c.on = cursor.ok && marks > 0.003;
@@ -442,11 +456,12 @@ export function createTargetReticle({
       // The world point under the pointer, for the camera's telekinesis framing (global, wall time).
       if (flightOn || render.pointerWorld) {
         const pw = render.pointerWorld || (render.pointerWorld = { x: 0, z: 0, ok: false });
-        pw.ok = flightOn && cursor.ok; if (pw.ok) { pw.x = cursor.x; pw.z = cursor.z; }
+        pw.ok = mouse && cursor.ok; if (pw.ok) { pw.x = cursor.x; pw.z = cursor.z; }
       }
     }
     // Coming back from a menu, the cards or a death shows the current marks at once.
-    const snap = F.snap = F.reduced || unseen || marks < 1 || !c.on;
+    const snap = F.reduced || unseen || marks < 1 || !c.on;
+    F.snap = snap && (F.reduced || !swarm.opening);
     unseen = marks < 1 || !c.on;
 
     // ---- the lock ----
@@ -498,7 +513,10 @@ export function createTargetReticle({
     // leash, because the guns do not. Hit ticks ride the same point, or the free pointer.
     const led = sub ? leadOffset(sub) : null;
     F.glyph.on = !!sub && !toolAim;
-    if (sub) { F.glyph.x = sub.x + (led ? led.dx : 0); F.glyph.z = sub.z + (led ? led.dz : 0); }
+    if (sub) {
+      F.glyph.x = sub.x + (led ? led.dx : 0); F.glyph.z = sub.z + (led ? led.dz : 0);
+      F.glyph.clear = !!led && Math.hypot(led.dx, led.dz) > F.mark.r;
+    }
     const t = F.tick;
     t.alpha = 0;
     if (hitKind) {

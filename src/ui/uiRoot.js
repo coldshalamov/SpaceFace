@@ -1271,7 +1271,7 @@ export const ui = {
     const autoTargetFlightStick = document.createElement('div');
     autoTargetFlightStick.id = 'auto-target-flight-stick';
     autoTargetFlightStick.setAttribute('aria-hidden', 'true');
-    autoTargetFlightStick.innerHTML = '<div class="sf-combat-stick__base"><span class="sf-combat-stick__crosshair"></span><span class="sf-combat-stick__knob"></span></div>';
+    autoTargetFlightStick.innerHTML = '<div class="sf-combat-stick__base"><span class="sf-combat-stick__knob"></span></div>';
     hudRoot.appendChild(autoTargetFlightStick);
     const autoTargetStickKnob = autoTargetFlightStick.querySelector('.sf-combat-stick__knob');
     let lastStickDisplay = null;

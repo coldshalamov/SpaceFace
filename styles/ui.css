@@ -259,7 +259,6 @@ body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) #sf-command-b
 body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) #sf-contact-hail,
 body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) .sf-contact-hail__panel,
 body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) #sf-stage-speaker,
-body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) #aim-reticle,
 body:not([data-game-mode="flight"]):not([data-game-mode="paused"]) #pilot-portrait {
   opacity: 0;
   visibility: hidden;
@@ -350,36 +349,6 @@ button:disabled, .btn:disabled {
   object-fit: cover;
   image-rendering: crisp-edges;
 }
-
-/* The flight target cursor sits above instruments and prompts, independently of HUD effects. */
-#aim-reticle {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 48px;
-  height: 48px;
-  transform: translate3d(50vw, 50vh, 0) translate(-50%, -50%);
-  pointer-events: none;
-  z-index: 1200;
-  opacity: 1;
-  filter: none;
-  will-change: transform;
-}
-#aim-reticle img {
-  width: 100%;
-  height: 100%;
-  image-rendering: pixelated;
-}
-/* Mouse flight's open gunsight is a native custom cursor. The DOM marker keeps its hit
-   ticks without drawing a second cursor that can lag or disappear with presentation. */
-#aim-reticle[data-mode="manual"] .sf-reticle-shape--open,
-#aim-reticle[data-mode="manual"] > svg > circle { display: none; }
-
-/* CONTROLLER-1: pad aim has no native cursor — the DOM marker draws the open gunsight at
-   the projected stick point, and the assist pull tints it hot so the ease reads. */
-#aim-reticle[data-mode="pad"] .sf-reticle-shape--open,
-#aim-reticle[data-mode="pad"] > svg > circle { display: block; }
-#aim-reticle[data-assist] .sf-reticle-shape { stroke: var(--dp-lamp-hot, #ffd27a); }
 
 /* Receipts / telemetry feedback (clean HUD type, restrained lines, no heavy cards) */
 .toast {
@@ -1037,17 +1006,6 @@ input[type="radio"]:checked::before {
     inset 0 0 18px rgba(126, 225, 255, 0.045),
     0 0 10px rgba(126, 225, 255, 0.08);
 }
-.sf-combat-stick__crosshair::before,
-.sf-combat-stick__crosshair::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  background: rgba(126, 225, 255, 0.24);
-  transform: translate(-50%, -50%);
-}
-.sf-combat-stick__crosshair::before { width: 18px; height: 1px; }
-.sf-combat-stick__crosshair::after { width: 1px; height: 18px; }
 .sf-combat-stick__knob {
   position: absolute;
   left: 50%;

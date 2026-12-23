@@ -144,9 +144,9 @@ void main() {
     vec2 p = vQ;
     float dia = abs(abs(p.x) + abs(p.y) - 13.0) * 0.70710678;
     if (vShape < 2.5) {
-      // Where the guns meet it: a thin cross inside a diamond.
+      // Where the guns meet it: a diamond, with a thin cross in it once it stands off the hull it would hide.
       vec2 ap = abs(p);
-      float d = min(dia, min(segPx(ap, vec2(2.0, 0.0), vec2(7.0, 0.0)), segPx(ap, vec2(0.0, 2.0), vec2(0.0, 7.0))));
+      float d = vHeat > 0.5 ? min(dia, min(segPx(ap, vec2(2.0, 0.0), vec2(7.0, 0.0)), segPx(ap, vec2(0.0, 2.0), vec2(0.0, 7.0)))) : dia;
       light = vTint.rgb * (1.0 - smoothstep(0.75 - aa, 0.75 + aa, d));
       cover = (1.0 - smoothstep(1.7 - aa, 1.7 + aa, d)) * 0.7;
     } else {
@@ -185,7 +185,7 @@ const easeOut = (t) => { const u = 1 - clamp01(t); return 1 - u * u * u; };
 /** The record a caller fills each frame. Positions are in the render's own local frame. */
 export function createPointerFrame() {
   return {
-    dt: 0, t: 0, fade: 1, reduced: false, calm: false, asleep: false, snap: false, crowd: false,
+    dt: 0, t: 0, fade: 1, reduced: false, calm: false, asleep: false, snap: false, crowd: false, tuck: false,
     width: 1280, height: 720,
     // The camera's axes: right, up, and into the picture. The default looks straight down.
     right: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, into: { x: 0, y: -1, z: 0 },
@@ -194,7 +194,7 @@ export function createPointerFrame() {
     mark: { on: false, id: null, x: 0, z: 0, r: 6, radius: 12, klass: 'hostile', out: false, letter: false, hail: false,
       ready: false, scout: false, fromX: 0, fromZ: 0, r0: 1, g0: 0, b0: 0, wpp: 0.5 },
     nest: { on: false, x: 0, z: 0, r: 9 }, // the coil it is still inside, before it is found
-    glyph: { on: false, x: 0, z: 0 },
+    glyph: { on: false, x: 0, z: 0, clear: false }, // clear: off the hull
     tick: { alpha: 0, x: 0, z: 0, color: null },
     strand: { on: false, x: 0, z: 0, dx: 0, dz: 0, load: 0 },
     hands: { n: 0, ux: 1, uz: 0, thrown: false, x: new Float32Array(P.handsMax), z: new Float32Array(P.handsMax),
@@ -313,10 +313,10 @@ export function createLivingPointer() {
     rest = speed < 25 ? rest + dt : 0;
     // Left alone the teeth set, tick for a while, and melt, and later they set again somewhere else.
     const beat = rest % 5.4;
-    const setting = rest > 0.8 && beat > 0.8 && beat < 3.7 && !F.crowd && !F.mark.on;
+    const setting = rest > 0.8 && beat > 0.8 && beat < 3.7 && !F.crowd && !F.tuck && !F.mark.on;
     teeth = clamp01(teeth + (setting ? dt / 0.5 : -dt / 0.4));
-    small += ((F.crowd ? 1 : 0) - small) * (1 - Math.exp(-dt * 5));
-    folded += ((F.mark.on ? 1 : 0) - folded) * (1 - Math.exp(-dt * 10));
+    small += ((F.crowd || F.tuck ? 1 : 0) - small) * (F.reduced ? 1 : 1 - Math.exp(-dt * 5));
+    folded += ((F.mark.on ? 1 : 0) - folded) * (F.reduced ? 1 : 1 - Math.exp(-dt * 10));
     for (let s = 0; s < 2; s++) {
       // They twirl round each other: half a turn apart, now closing, now running, each in its own leaning plane.
       const turn = s ? -1 : 1;
@@ -491,7 +491,7 @@ export function createLivingPointer() {
   }
   function placeHand(j) {
     const h = F.hands, b = (j / perHand) | 0, g = j % perHand;
-    const corner = g & 3, n = g >> 2;
+    const corner = perHand < 4 ? g * 2 : g & 3, n = g >> 2; // with few to spare, opposite corners
     const flex = F.reduced || F.asleep ? 0 : 0.07 * Math.sin(F.t * 5 + b * 1.9 + corner * 1.3);
     const heavy = h.heavy[b] === 1, rad = h.r[b] + 2;
     DEEP = false; INK = 7;
@@ -499,15 +499,17 @@ export function createLivingPointer() {
     const joints = Math.max(1, perHand >> 3), finger = n < joints ? 1 : -1, k = n % joints;
     const mid = (corner + 0.5) * TAU / 4;
     knuckle(mid, finger, k / joints, rad, flex); const ax = HX, ay = HY;
-    knuckle(mid, finger, (k + 0.92) / joints, rad, flex);
+    knuckle(mid, finger, (k + 0.66) / joints, rad, flex);
     const bx = HX, by = HY;
     plane(h.x[b], 0, h.z[b], (ax + bx) / 2, (ay + by) / 2, 0);
     lay((bx - ax) / 2, (by - ay) / 2, 0);
-    W = 1.9 - 0.9 * (k + 1) / joints + (joints === 1 ? 0.6 : 0);
+    W = 2.1 - 0.9 * (k + 1) / joints + (joints === 1 ? 0.4 : 0);
     tint(heavy ? GREY : hues[finger > 0 ? 0 : 1], heavy ? 0.6 : 1, heavy ? 0.05 : 0.35 + 0.4 * k / joints);
   }
 
-  let coils = 0;
+  let coils = 0, perFinger = 8;
+  /** Light running home along what it holds, toward the pilot. */
+  const pulse = (u) => (F.reduced || F.calm || F.asleep ? 1 : 0.5 + Math.max(0, Math.sin((u + F.t * 0.9) * TAU)));
   function wind(g, u, turns, crawl, rad) {
     const round = u * turns * TAU + crawl, down = 0.32 + u * 2.15, sd = Math.sin(down), cd = Math.cos(down);
     const across = Math.cos(round) * sd;
@@ -527,30 +529,31 @@ export function createLivingPointer() {
       const crawl = still ? 0 : F.t * 0.35 * (1 - g.load);
       const shake = still ? 0 : heat * 0.35 * Math.sin(F.t * 47 + j * 2.3);
       const rad = g.r * (1.24 - 0.16 * g.load) + shake + 0.6;
-      // Each grain lies between two points of the cord, so the coil has no broken corners.
-      wind(g, (j + 0.06) / coils, turns, crawl, rad); HX = X; HY = Y; HZ = Z;
-      wind(g, (j + 0.94) / coils, turns, crawl, rad);
+      // Each grain lies along the cord with a gap to the next: a string of machines holding hands, not a wire.
+      wind(g, (j + 0.24) / coils, turns, crawl, rad); HX = X; HY = Y; HZ = Z;
+      wind(g, (j + 0.76) / coils, turns, crawl, rad);
       const ex = X, ey = Y, ez = Z;
       X = (ex + HX) / 2; Y = (ey + HY) / 2; Z = (ez + HZ) / 2;
       HX = ex - X; HY = ey - Y; HZ = ez - Z;
-      W = 1.05 + 0.5 * g.load; A = 0.95; HEAT = 0.25 + 0.45 * g.load;
+      W = 1.35 + 0.45 * g.load; A = 0.95; HEAT = (0.3 + 0.35 * g.load) * pulse(j / coils);
       return;
     }
-    // A finger: out from the lump, then most of the way round the wreck it holds.
-    const n = j - coils, f = (n / 8) | 0, k = n % 8;
+    // A finger: out from the lump, then hooked half round the wreck it holds, thinner toward a hot tip.
+    const n = j - coils, f = (n / perFinger) | 0, k = n % perFinger, stem = perFinger > 5 ? 2 : 1;
     const w = F.fingers, dx = w.x[f] - g.x, dz = w.z[f] - g.z, d = Math.hypot(dx, dz) || 1;
-    const ux = dx / d, uz = dz / d, rad = w.r[f] * 1.12 + 0.8;
-    if (k < 2) {
-      const at = Math.max(0, d - rad) * (0.45 + 0.4 * k);
+    const ux = dx / d, uz = dz / d, rad = w.r[f] * 0.95 + 0.8;
+    if (k < stem) {
+      const at = Math.max(0, d - rad) * (stem > 1 ? 0.45 + 0.4 * k : 0.65);
       X = g.x + ux * at; Z = g.z + uz * at; Y = g.r * 0.5;
-      const l = Math.max(1, d - rad) * 0.18; HX = ux * l; HZ = uz * l; HY = 0;
+      const l = Math.max(1, d - rad) * 0.1; HX = ux * l; HZ = uz * l; HY = 0;
     } else {
-      const way = f & 1 ? -1 : 1, ang = Math.PI + way * (0.25 + (k - 2) * 0.72);
+      const way = f & 1 ? -1 : 1, apart = 2.5 / (perFinger - stem - 1), ang = Math.PI + way * (0.35 + (k - stem) * apart);
       const c = Math.cos(ang), s = Math.sin(ang);
       X = w.x[f] + (ux * c - uz * s) * rad; Z = w.z[f] + (uz * c + ux * s) * rad; Y = rad * 0.35;
-      const l = rad * 0.3 * way; HX = (-ux * s - uz * c) * l; HZ = (-uz * s + ux * c) * l; HY = 0;
+      const l = rad * 0.2 * apart * way; HX = (-ux * s - uz * c) * l; HZ = (-uz * s + ux * c) * l; HY = 0;
     }
-    W = k === 7 ? 1.7 : 1.1; A = 0.95; HEAT = k === 7 ? 0.7 : 0.3;
+    const tip = k === perFinger - 1;
+    W = tip ? 1.8 : 1.7 - 0.7 * k / perFinger; A = 0.95; HEAT = tip ? 0.8 : 0.4 * pulse(1 + k / perFinger);
   }
 
   function placeChaser(j) {
@@ -686,23 +689,28 @@ export function createLivingPointer() {
     want.fill(0);
     let free = GRAINS - P.looseMin;
     const take = (r, n) => { want[r] = Math.max(0, Math.min(free, n | 0)); free -= want[r]; };
-    if (pourT >= 0 ? pourT < P.pourS : F.nest.on) take(POUR, pourT >= 0 ? POURING : 40);
     if (m.on) take(MARK, markCount(m));
     if (F.strand.on) take(STRAND, 14);
-    if (h.n > 0) {
-      const each = Math.min(24, free / h.n);
-      perHand = each >= 24 ? 24 : each >= 16 ? 16 : each >= 8 ? 8 : 4;
-      take(HAND, h.n * perHand);
-    }
     coils = 0;
     if (g.on) {
-      coils = Math.min(free, F.asleep ? 10 : 24 + Math.round(20 * g.heavy));
-      take(GRIP, coils + (F.asleep ? 0 : F.fingers.n * 8));
+      // Every wreck in the lump gets its finger, however few there are to go round: they are the count.
+      const lump = F.asleep ? 0 : F.fingers.n, room = h.n > 0 ? free >> 1 : free;
+      perFinger = lump ? Math.max(4, Math.min(8, Math.floor((room - 20) / lump))) : 8;
+      coils = F.asleep ? 10 : Math.min(24 + Math.round(20 * g.heavy), Math.max(16, room - lump * perFinger));
+      take(GRIP, coils + lump * perFinger);
+    }
+    if (h.n > 0) {
+      const each = free / h.n;
+      perHand = each >= 24 ? 24 : each >= 16 ? 16 : each >= 8 ? 8 : each >= 4 ? 4 : each >= 2 ? 2 : 1;
+      take(HAND, h.n * perHand);
     }
     if (chaseOn) take(CHASER, P.chasers);
+    // Waking is everyone not busy, the ones by the hand too: the hand has only its dot until they come.
+    if (pourT >= 0 && pourT < P.pourS) { free += P.looseMin; take(POUR, POURING); }
+    else if (pourT < 0 && F.nest.on) take(POUR, 40);
     if (visitT >= 0) take(VISIT, P.visitors);
     // The number of places per thing changes what each place means.
-    seat[HAND] = perHand; seat[GRIP] = coils;
+    seat[HAND] = perHand; seat[GRIP] = coils * 16 + perFinger;
 
     for (let i = 0; i < GRAINS; i++) if (role[i] !== LOOSE && slot[i] >= want[role[i]]) sendHome(i);
     for (let r = MARK; r < ROLES; r++) {
@@ -823,7 +831,7 @@ export function createLivingPointer() {
       }
       if (layer === 2) {
         const g = F.glyph, t = F.tick;
-        if (g.on) put(SHAPE_GLYPH, g.x, 0, g.z, 0, 0, OVER, 0, 0.9, 0.98, 1, F.fade, 0, 0, 0, 17);
+        if (g.on) put(SHAPE_GLYPH, g.x, 0, g.z, 0, 0, OVER, g.clear ? 1 : 0, 0.9, 0.98, 1, F.fade, 0, 0, 0, 17);
         if (t.alpha > 0) put(SHAPE_TICK, t.x, 0, t.z, 0, 0, OVER, 0, t.color.r, t.color.g, t.color.b, t.alpha * F.fade, 0, 0, 0, 27);
       }
     }
@@ -864,6 +872,7 @@ export function createLivingPointer() {
     /** It was found: out of the thing at (x, z), up the Rope, into the hull. */
     wake(x, z) { settle(); pourT = 0; pourX = x; pourZ = z; hush = false; },
     chase() { chaseOn = true; chaseT = 0; lapT = -1; },
+    get opening() { return openT < P.openS; },
     get waking() { return pourT >= 0; },
     get chasing() { return chaseOn; },
     reproject(dx, dz) {

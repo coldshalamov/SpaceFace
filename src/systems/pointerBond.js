@@ -1,7 +1,7 @@
 // How an Adventure pilot comes by the living pointer (render/targetReticle.js draws it). Until then the
 // cursor is the ship's plain dot. A coil hums in the break of a dead corvette; Rope it, drag it out and
-// it cracks, and what was in it comes up the line. A pilot who never goes there has it by the second
-// job: it is waiting at the berth. Sole writer of the saved `state.player.pointerBond`
+// it cracks, and what was in it comes up the line. Guns do nothing to it, so nobody spends the scene by
+// accident. A pilot who never goes there has it by the second job: it is waiting at the berth. Sole writer of the saved `state.player.pointerBond`
 // {awake, x, z, at, coilId}: x, z, at are where and when it woke, coilId the coil in the world.
 // It says nothing, sets no course and touches no job.
 import { POINTER_FIND as FIND } from '../data/pointerFind.js';
@@ -24,13 +24,13 @@ export function createPointerBond() {
       this.registry = ctx.registry || null;
       this.helpers = ctx.helpers || {};
       this._coil = null;
+      this._held = null; // where the Rope took hold of the coil
       this._dressed = null;
       this._unsubs = [];
       const on = (event, fn) => {
         const off = this.bus?.on?.(event, fn);
         if (typeof off === 'function') this._unsubs.push(off);
       };
-      on('entity:killed', (p) => { if (this._coil && p?.id === this._coil.id) this._crack(this._coil.pos); });
       // Another world is coming: that coil is not ours any more.
       const forget = () => { this._coil = null; this._dressed = null; };
       for (const event of ['sector:enter', 'sector:exit', 'save:restoring', 'game:new', 'game:newGame']) on(event, forget);
@@ -83,9 +83,10 @@ export function createPointerBond() {
       return this.helpers.spawnEntity?.({
         type: 'payload', name: c.name,
         pos: { ...FIND.center }, vel: { x: 0, z: 0 },
-        radius: c.radius, mass: c.mass, hull: c.hull, hullMax: c.hull, collides: true,
+        radius: c.radius, mass: c.mass, hull: 1, hullMax: 1, collides: true,
         homeSectorId: FIND.sectorId,
         physicsBody: { dynamic: true, radius: c.radius, mass: c.mass },
+        flags: { invuln: true },
         data: {
           pointerCoil: true, masslineTetherable: true, physicalCustodyOnly: true,
           packagedPropFile: c.file, packagedPropSlot: 'place', packagedPropRadius: c.radius,
@@ -112,8 +113,10 @@ export function createPointerBond() {
         return;
       }
       const at = this._coil.pos, line = s.player.tether;
-      if (line?.active && line.targetId === this._coil.id
-        && Math.hypot(at.x - FIND.center.x, at.z - FIND.center.z) > FIND.pullOut) this._crack(at);
+      if (!line?.active || line.targetId !== this._coil.id) { this._held = null; return; }
+      if (!this._held) this._held = { x: at.x, z: at.z };
+      if (Math.hypot(at.x - FIND.center.x, at.z - FIND.center.z) > FIND.pullOut
+        && Math.hypot(at.x - this._held.x, at.z - this._held.z) > FIND.pullOut / 2) this._crack(at);
     },
   };
 }

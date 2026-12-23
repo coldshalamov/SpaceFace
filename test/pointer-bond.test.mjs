@@ -37,11 +37,12 @@ test('the ordinary Adventure runs it, and only Adventure', async () => {
   } finally { runtime.dispose(); }
 });
 
-test('roped and dragged out of the hull it wakes; touching it or shoving it does not', () => {
+test('roped and dragged out of the hull it wakes; touching it, shoving it or shooting it does not', () => {
   const { sim, s, step, coil } = flying({ x: FIND.center.x - 90, z: FIND.center.z });
   try {
     step(3);
     const c = coil();
+    assert.equal(c.flags.invuln, true, 'it can never be lost to a stray shot');
     s.player.tether = { active: true, targetId: c.id };
     step(3);
     assert.equal(s.player.pointerBond.awake, false, 'still in the hull');
@@ -51,19 +52,13 @@ test('roped and dragged out of the hull it wakes; touching it or shoving it does
     assert.equal(s.player.pointerBond.awake, false, 'moved, but not on the Rope');
     s.player.tether = { active: true, targetId: c.id };
     step();
+    assert.equal(s.player.pointerBond.awake, false, 'caught outside, but not pulled yet');
+    c.pos.x -= FIND.pullOut;
+    step();
     const b = s.player.pointerBond;
     assert.equal(b.awake, true);
     assert.equal(b.x, c.pos.x); assert.equal(b.at, s.simTime);
     assert.equal(pointerAsleep(s), false);
-  } finally { sim.dispose(); }
-});
-
-test('shooting the coil open wakes it too, so it can never be lost', () => {
-  const { sim, s, step, coil } = flying({ x: FIND.center.x - 90, z: FIND.center.z });
-  try {
-    step(3);
-    sim.bus.emit('entity:killed', { id: coil().id });
-    assert.equal(s.player.pointerBond.awake, true);
   } finally { sim.dispose(); }
 });
 

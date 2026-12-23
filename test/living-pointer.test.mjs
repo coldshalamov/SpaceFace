@@ -56,6 +56,33 @@ test('each wreck stuck to the catch gets fingers of its own', () => {
   p.dispose();
 });
 
+test('a full lump shows a finger for every wreck, with an enemy marked and things in the hands too', () => {
+  const { p, F, run } = rig();
+  Object.assign(F.mark, { on: true, id: 1, x: 30, z: 30, r: 9, radius: 18, klass: 'hostile' });
+  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, r: 14, dx: 1, dz: 0, heavy: 1 });
+  F.fingers.n = 8; for (let i = 0; i < 8; i++) { F.fingers.x[i] = -60 + Math.cos(i * 0.785) * 60; F.fingers.z[i] = Math.sin(i * 0.785) * 60; F.fingers.r[i] = 7; }
+  const held = () => { let n = 0; for (let f = 0; f < 8; f++) { for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); if (g.role === ROLE.GRIP && Math.hypot(g.x - F.fingers.x[f], g.z - F.fingers.z[f]) < 9) { n++; break; } } } return n; };
+  run(1);
+  assert.equal(held(), 8);
+  F.hands.n = 6; for (let i = 0; i < 6; i++) { F.hands.x[i] = i * 20; F.hands.z[i] = 120; F.hands.r[i] = 7; }
+  run(1);
+  assert.equal(held(), 8);
+  assert.ok(p.count(ROLE.HAND) >= 6, 'and nothing lifted is without a hand');
+  p.dispose();
+});
+
+test('waking never takes the grip or the mark away', () => {
+  const { p, F, run } = rig();
+  Object.assign(F.mark, { on: true, id: 2, x: -60, z: 0, r: 9, radius: 14, klass: 'cargo', letter: true });
+  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, r: 9, dx: 1, dz: 0, heavy: 0.5 });
+  run(0.5);
+  const mark = p.count(ROLE.MARK), grip = p.count(ROLE.GRIP);
+  p.wake(-60, 0); run(0.5);
+  assert.equal(p.count(ROLE.MARK), mark); assert.equal(p.count(ROLE.GRIP), grip);
+  assert.ok(p.count(ROLE.POUR) > 60);
+  p.dispose();
+});
+
 test('five run after what was let go, once round it, and come home', () => {
   const { p, F, run, away } = rig();
   Object.assign(F.chase, { on: true, x: 0, z: 40, vx: 200, vz: 0, r: 10 });
@@ -83,8 +110,8 @@ test('left alone, a few pass round your own hull; in a crowd or at rest settings
 });
 
 test('in a crowd it draws in and dims', () => {
-  const size = (crowd) => {
-    const { p, F, run } = rig(); F.crowd = crowd; run(2);
+  const size = (crowd, reduced = false) => {
+    const { p, F, run } = rig(); F.crowd = crowd; F.reduced = reduced; run(2);
     const { aTint, aAt } = p.geometry.attributes; let far = 0, light = 0, n = 0;
     for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); far += Math.hypot(g.x - 80, g.z); }
     for (let i = 0; i < p.geometry.instanceCount; i++) if (aAt.getW(i) === 0) { light += aTint.getW(i); n++; }
@@ -94,6 +121,7 @@ test('in a crowd it draws in and dims', () => {
   const open = size(false), packed = size(true);
   assert.ok(packed.far < open.far * 0.75, `${packed.far} against ${open.far}`);
   assert.ok(packed.light < open.light * 0.85, `${packed.light} against ${open.light}`);
+  assert.ok(size(true, true).far < size(false, true).far * 0.75, 'with motion reduced too');
 });
 
 test('asleep it is a dot and a coil with something going round in it; found, it comes up out of the dot', () => {

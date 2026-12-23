@@ -88,6 +88,26 @@ test('specks in front of the centre are drawn after those behind it', () => {
   reticle.dispose();
 });
 
+test('on a stick it is where the player points; at rest it waits off the bow, never at a parked mouse', () => {
+  flight = false;
+  const { reticle, state, move, run } = rig();
+  const camera = new THREE.OrthographicCamera(-100, 100, 80, -80, 1, 1000);
+  camera.position.set(0, 500, 0); camera.up.set(0, 0, -1); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  state.mode = 'flight'; state.render.camera = camera; state.playerId = 1;
+  state.entities.set(1, { id: 1, alive: true, pos: { x: 0, z: 0 }, radius: 8 });
+  move(900, 700);
+  state.input = { aimWorld: { x: 60, z: 0 }, aimFromStick: true, tetherPointer: { x: 50, z: 30, active: true }, aimAngle: 0 };
+  run(0.1);
+  assert.ok(Math.abs(centre(reticle).nx - 0.5) < 1e-6 && Math.abs(centre(reticle).ny + 0.375) < 1e-6, 'where the Rope will reach, not where the guns were helped to');
+  flight = true; // the stick springs back: the page is in mouse mode again, with the mouse where it was left
+  state.input = { aimWorld: { x: 60, z: 0 }, aimFromIdleStick: true, aimAngle: Math.PI };
+  run(0.1);
+  assert.equal(centre(reticle).nx, -1, 'off the bow, pinned to the glass');
+  assert.ok(Math.abs(centre(reticle).ny) < 1e-6);
+  assert.equal(state.render.worldPointerLive, true, 'the parked platform cursor is not left behind');
+  reticle.dispose();
+});
+
 test('hidden outside flight: no cursor claimed, so the platform cursor stays', () => {
   flight = false;
   const { reticle, state, move, run } = rig();

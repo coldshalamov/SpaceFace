@@ -16,7 +16,7 @@ export const POINTER_FIND = Object.freeze({
     Object.freeze({ id: 'pointer_find_bow', placeId: 'place_aftermath_wreck_corvette_forward', name: 'Dead corvette', radius: 45, rot: LIE, pos: along(68) }),
     Object.freeze({ id: 'pointer_find_stern', placeId: 'place_aftermath_wreck_corvette_engine', name: 'Dead corvette', radius: 37, rot: LIE + 0.2, pos: along(-62) }),
   ]),
-  coil: Object.freeze({ name: 'Humming coil', radius: 9, mass: 70, hull: 200, file: 'hazard-totems/arc-coil.glb' }),
-  // Roped and dragged this far, it cracks.
+  coil: Object.freeze({ name: 'Humming coil', radius: 9, mass: 70, file: 'hazard-totems/arc-coil.glb' }),
+  // Roped and dragged this far from the break, it cracks. Knocked out first, it still takes half that on the Rope.
   pullOut: 34,
 });
