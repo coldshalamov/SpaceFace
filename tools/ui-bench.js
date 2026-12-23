@@ -31,7 +31,7 @@ import {
   bestMomentFor, buildCodeFor, buildNameFor, counterplayFor, deathCauseText, deathSentence, storyMomentsFor,
 } from '../src/systems/survivalResults.js';
 import { crucibleSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
-import { ghostHash, loadCrucibleMeta, saveCrucibleMeta } from '../src/systems/survivalRecords.js';
+import { ghostHash, loadCrucibleMeta, saveCrucibleMeta, writeSwarmResume } from '../src/systems/survivalRecords.js';
 import { createComboState } from '../src/systems/stuntCombo.js';
 import { injectHudCss } from '../src/ui/views/hudStyles.js';
 import { ensureStylesheet as ensureStationStylesheet } from '../src/ui/station/stationStyles.js';
@@ -675,6 +675,10 @@ function seedCrucibleShot(screenId, shot) {
   if (screenId === 'pause' && shot.heldRanks) {
     seedCrucibleRun(state, { ruleset: 'swarm', phase: 'active', wave: 4, credits: 640, score: 1180 });
     seedHeldRanksPilot();
+    const { wave, seed, arenaId, ruleset, credits } = state.run;
+    const starter = COMBAT_LAB_STARTER_PACKAGES.find(entry => entry.id === 'ricochet_runner');
+    writeSwarmResume({ wave, seed, arenaId, ruleset, ship: { defId: starter.hullId, loadout: starter.loadout },
+      run: { wave: wave - 1, credits, telemetry: {} } });
     if (shot.slowOffer) state.render.slowOffer = 'bench';
     return;
   }
@@ -3681,22 +3685,23 @@ function flightHudAudit() {
   // DOM the player sees. Swarm adds its top-centre lane and purse; both modes keep the fight
   // cluster, its power row and the minimap dock.
   const swarm = hud.querySelector('.sf-swhud:not([hidden])');
+  const touch = document.documentElement.getAttribute('data-sf-mobile-flight') === '1';
   const required = [
-    ['line ratchet', '.orr-ratchet'],
-    ['power row', '.orr-cluster__keys'],
+    touch ? ['Rope', '.mf-tether', document] : ['line ratchet', '.orr-ratchet'],
+    touch ? ['Boost', '.mf-boost', document] : ['power row', '.orr-cluster__keys'],
     ['minimap dock', '.sf-rightdock'],
   ];
   if (swarm) {
     required.push(
       ['LV chip', '.sf-swhud__lv'],
       ['round plate', '.sf-swhud__centre'],
-      ['scrap and score', '.sf-swhud__purse'],
+      ['Scrap', '.sf-swhud__purse'],
     );
   } else {
     required.push(['objective card', '.sf-mission-tracker']);
   }
-  for (const [name, selector] of required) {
-    const el = hud.querySelector(selector);
+  for (const [name, selector, scope = hud] of required) {
+    const el = scope.querySelector(selector);
     if (!el || !shownRect(el)) {
       findings.push(`${name} (${selector}) is missing from the ${swarm ? 'Swarm' : 'Adventure'} HUD`);
     }
