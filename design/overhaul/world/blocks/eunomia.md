@@ -117,8 +117,8 @@ Six grey slabs, one gap, one loose slab. **The question:** do you look at the ro
 | Job | What to do with it | Why |
 |---|---|---|
 | CONTENT-QUIET-MOON-NAME | drop | The silent planet north of here can keep the name the Hush. [Nyx](nyx.md) no longer uses it |
-| SIM-EUNOMIA-LINERS | use | The row, the fall, the gaps and standing it up again |
-| CONTENT-EUNOMIA-PULL-PAY | use | Counting one pull, the pay, and the one with people in it |
+| SIM-EUNOMIA-LINERS | new | The row, the fall, the gaps and standing it up again |
+| CONTENT-EUNOMIA-PULL-PAY | new | Counting one pull, the pay, and the one with people in it |
 
 ## Still open
 

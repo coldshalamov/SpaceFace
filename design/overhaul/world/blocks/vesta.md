@@ -122,7 +122,7 @@ The furnace was lit to pour hulls for the war at Io and nobody has given the ord
 
 ## Who's there
 
-- **Rammers,** the crowd: start with eight, aim for twelve and one heavy one. They come in at the top and at the side
+- **Rammers,** the crowd: try eight. Compare twelve and one heavy rammer only if the warning and an escape still read. They come in at the top and at the side
   cut, always behind you, and go straight at you. They can't turn well, so a sidestep over the metal works. They come
   at every bell if you're in the trench. Stay out and they leave you alone.
 - **Welders** mend the gates. They don't fight.
@@ -155,9 +155,9 @@ Then the edge, the glass and the flue, and one more question: when you drop your
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-VESTA-RIVER | use | The trench, the metal, the gates and the vents |
-| CONTENT-VESTA-RAMMERS | use | The crowd that comes on the bell |
-| CONTENT-VESTA-GLASS-FLOOR | use | The grating, the falls, the cave and the flue |
+| SIM-VESTA-RIVER | new | The trench, the metal, the gates and the vents |
+| CONTENT-VESTA-RAMMERS | new | The crowd that comes on the bell |
+| CONTENT-VESTA-GLASS-FLOOR | new | The grating, the falls, the cave and the flue |
 | FX-SECTOR-WONDER-CROWN | use | Built. It becomes the top of the river |
 | FX-SECTOR-WONDER-POUR | replace | Here you get back what you throw in. CONTENT-CORE-VIEW-PAIR uses the river instead |
 | CONTENT-COLD-FLOOR-SHELL | replace | The glass floor moves to the end of the river. Its best trick, going down with the metal, is now what your load does |

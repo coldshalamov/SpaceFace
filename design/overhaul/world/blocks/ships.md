@@ -149,8 +149,8 @@ in, which one do you talk about? If you say how much it costs and not what it do
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-SHIPS-SOONER | use | Prices, and the Mule at Helios |
-| SIM-HAWSER-TWO-ROPES | use | The plan writes the Hawser's rule down as data, and no open job makes it do anything |
+| CONTENT-SHIPS-SOONER | new | Prices, and the Mule at Helios |
+| SIM-HAWSER-TWO-ROPES | new | The plan writes the Hawser's rule down as data, and no open job makes it do anything |
 | CONTENT-HULL-SIGNATURES | use | Write the rules as planned, and let other pilots use them |
 | CONTENT-HULL-VERBS-REEL | use | The Hitch's rule, and the line of data the others hang off |
 | PLAY-HULL-BOWL | use | The Mule |

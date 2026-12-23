@@ -103,8 +103,8 @@ cross about it?
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-LAST-BUOY | use | The buoys, the blink that runs down them, the glide and the parked ship |
-| SIM-ERIS-DRIFT | use | Things that never slow down, the kick you get from throwing one, and remembering which were yours |
+| CONTENT-LAST-BUOY | new | The buoys, the blink that runs down them, the glide and the parked ship |
+| SIM-ERIS-DRIFT | new | Things that never slow down, the kick you get from throwing one, and remembering which were yours |
 
 ## Still open
 

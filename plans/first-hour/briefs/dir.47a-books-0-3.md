@@ -1,7 +1,5 @@
 # Contract 47-A, Books 0 to 3, as scenes a pilot plays
 
-> **22 December 2026.** The [world pages](../../../design/overhaul/world/README.md) win over this sheet wherever they describe the same place. Books 0 to 3 stand. The strange crate at the first dock shows itself by pulling sparks off your pointer, and nobody names its weight ([the city](../../../design/overhaul/world/blocks/helios.md)).
-
 Director brief DIRECT-47A-SCENES, 2026-12-20. Builder jobs: `.devshots/fleet/lead-1220/specs/DIRECT-47A-SCENES.spec.mjs`.
 
 **What the player gets.** The first two hours of Adventure are thirteen scenes the pilot flies, one for each live step of Books 0 to 3. Each scene has a verb, a load and some pressure. Each reveal is something on a body or a wall the pilot sees, never a line that explains. Each Book ends on something the pilot did with the Rope or the guns, and that decides who calls next. The crate on Scale 4 reads heavier with the pilot's own ship beside it. That is the first time the game hints that the pilot's ship is part of the story.

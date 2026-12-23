@@ -34,8 +34,6 @@ appears_in_chapters: [B0, B3, B4, B7]
 - Vale's Logistics Oversight offices are here. The door looks like every other door. The org chart doesn't list Atmospheric Logistics Allocation. It lists Logistics Oversight.
 - The star Helios is never referenced in the game text. Intentional — the star predates everything, will outlast everything, has nothing to say about what happens in its gravity well. The player starts orbiting something they never see.
 
-
-> **22 December 2026.** What is here and what you do is on [the city](../../../../design/overhaul/world/blocks/helios.md) now, and that page wins over this section.
 ## Play · Helios Prime (DIRECT-SECTOR-PLAY-SHEETS, 21 Dec 2026)
 
 *The clean core that files you.* Index and shared calls: [sector-play.md](sector-play.md).

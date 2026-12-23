@@ -97,7 +97,7 @@ If people sit there and get caught, or say "oh, not this again" by the third cha
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-LAW-HARPOONS | use | The skiff, the bolt, the line, the ways out, and every rule under *Keeping it fair* |
+| SIM-LAW-HARPOONS | new | The skiff, the bolt, the line, the ways out, and every rule under *Keeping it fair* |
 | PLAY-WANTED-PRICES | use | What being wanted costs at the counter still stands |
 
 ## Still open

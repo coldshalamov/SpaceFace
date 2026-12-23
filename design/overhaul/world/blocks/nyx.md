@@ -146,9 +146,9 @@ about where it stops, eight seconds of trail is too long.
 | CONTENT-NYX-JOBS | use | Keep Dark Running, trailing a runner by the line and not an exhaust light. Drop the six buoys |
 | CONTENT-QUIET-MOON-NAME | drop | It renamed the silent planet at Eunomia because there were two Hushes. Now there's one |
 | CONTENT-NEXT-SECTOR-RUMORS | use | The lines about the Hush, the station that rolled over and the plate wall are out of date |
-| SIM-NYX-DUST | use | The trail, going dark, burying and the dent |
-| FX-NYX-TRAILS | use | The white curl in both views, in one mesh |
-| CONTENT-NYX-RUNNER | use | The fight in five steps, the search and the cable |
+| SIM-NYX-DUST | new | The trail, going dark, burying and the dent |
+| FX-NYX-TRAILS | new | The white curl in both views, in one mesh |
+| CONTENT-NYX-RUNNER | new | The fight in five steps, the search and the cable |
 
 ## Still open
 

@@ -1,7 +1,5 @@
 # The first ten minutes, beat by beat (DIRECT-FIRST-TEN-MINUTES)
 
-> **22 December 2026.** Two beats changed. Nobody names the weight of the 47-A crate: it pulls sparks off your pointer. And you fly into the dock yourself, and are docked when the clamps close ([the city](../../../design/overhaul/world/blocks/helios.md)).
-
 **What the player gets:** from either door, ten minutes in which every beat hands them the next one. In
 Swarm, a crate, a Rope and ten Wasps make a wrecking ball before the first minute is out. In Adventure, a stranger's
 dropped load, a clerk who has already filed you, and a sample that weighs more than its ticket says.

@@ -194,9 +194,9 @@ people drag the wing to a machine on purpose, or let the nearest one go? If they
 |---|---|---|
 | SIM-HAUL-STICK | use | The first swing. This page touches nothing in it |
 | DIRECT-OWNER-FLIES-THE-HAUL | use | Every new job here waits for it |
-| SIM-FOUNDRY-ROUND-THREE-PLATE | use | One plate, one hole |
-| SIM-FOUNDRY-FLOOR-BREAKS | use | Four machines, the choice, the hole and the picture through it |
-| PLAY-FOUNDRY-FALL | use | The fall and the grey pouring hall |
+| SIM-FOUNDRY-ROUND-THREE-PLATE | new | One plate, one hole |
+| SIM-FOUNDRY-FLOOR-BREAKS | new | Four machines, the choice, the hole and the picture through it |
+| PLAY-FOUNDRY-FALL | new | The fall and the grey pouring hall |
 | CONTENT-ROUNDS-TWO-AND-FOUR-FEED-THE-HAUL | use | Rounds 2 and 4 as they stand |
 | CONTENT-ROUNDS-FOUNDRY-1-15 | use | Rounds 1 to 10 as written |
 | CONTENT-ROUNDS-FOUNDRY-16-30 | use | Same specials, new crowds from 11 |

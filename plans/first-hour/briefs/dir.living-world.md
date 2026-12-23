@@ -1,7 +1,5 @@
 # DIRECT-LIVING-WORLD: the world does things when you are not looking
 
-> **22 December 2026.** The [world pages](../../../design/overhaul/world/README.md) win over this sheet wherever they describe the same place. **The events stand and the announcements go.** A bell, a hooter or stopped ships say that something has started, never a radio line ([between places](../../../design/overhaul/world/blocks/open-space.md)). Rock Rain is built first. The Wake at Io is one of its own two fleets. The Long Change, the Walkout, the Ingot Train and the Scrap Bell come later.
-
 **What the player gets.** Helios, Ceres and Vesta keep their own clock. Twice a game day each sector
 does something big without asking: a candle barge crosses Helios at walking pace and every hull
 holds still; Concord drags a customs line across the corridor; the Ceres Mill goes unwatched for two

@@ -128,8 +128,8 @@ do you let go at a different moment on purpose? If people swing and hope, the po
 | CONTENT-UPSIDE-MARKET-JOB | replace | Same |
 | FX-UPSIDE-MARKET-LOOK | replace | Same |
 | PLAY-SOLD-ONLY-HERE | use | The Rope end you can only buy here |
-| SIM-KEPLER-NO-ENGINE | use | Dead ground, the drift, and being pushed by what you throw |
-| CONTENT-KEPLER-COURSE | use | The walls, posts, drums, net, dock and door |
+| SIM-KEPLER-NO-ENGINE | new | Dead ground, the drift, and being pushed by what you throw |
+| CONTENT-KEPLER-COURSE | new | The walls, posts, drums, net, dock and door |
 
 ## Still open
 

@@ -1,7 +1,5 @@
 # The eight relics: the answer, the ladder and the sites
 
-> **22 December 2026.** The [world pages](../../../design/overhaul/world/README.md) win over this sheet wherever they describe the same place. **The eight pieces stand and so do their verbs.** What changed is where each one sits and what is round it: [the story](../../../design/overhaul/world/blocks/story.md) has the order. Nobody speaks at a site, your pointer leans toward a piece before you see it, and pieces five to eight wake after [Ashfall](../../../design/overhaul/world/blocks/ashfall.md).
-
 **Player gets:** a mystery that pays off one found thing at a time. Eight relics are spread from minute 40 to about hour 40. Each sits at a place with its own look, is found from a clue visible from the lane, is freed with a different verb, and adds a new move to one power. The eighth explains the first.
 
 **Files:** this brief touches no source. Its fifteen new jobs (group `relic-canon`) name their own files. Rows already on the board change as listed at the bottom.

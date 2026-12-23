@@ -26,7 +26,6 @@ quality that anyone would notice".
 | [08 Interface](08_INTERFACE.md) | Boot to title, the four-corner HUD, the banned words, the station as a hangar |
 | [09 Sound](09_SOUND.md) | The last lane; the game reads muted |
 | [10 Engine](10_ENGINE.md) | The active playable-flight spec. Control and motion, backend replacement, agent assignments and player-route acceptance. |
-| [The world, block by block](world/README.md) | Every place, road, Swarm room and thing that runs through them: what is physically there, a map, the jobs each one uses or changes. **This is the plan for places.** Its jobs are in the list. A block says `proposed` until the owner has judged it |
 | Retired (CLEANUP-1 I1) | Docs 12/13/15/16, HANDOFF_PERF_SESSION.md and the root GOAL_PROMPT.txt retired to git history — the open work is `plans/first-hour/fh2-jobs.json` |
 
 Follow the owner's direction and [root AGENTS.md](../../AGENTS.md). Start flight stability and performance work at

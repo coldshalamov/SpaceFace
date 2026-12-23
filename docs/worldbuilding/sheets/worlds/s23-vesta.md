@@ -31,8 +31,6 @@ appears_in_chapters: [B3]
 
 Vesta Forge is the module-craft and ship-manufacture band. B3 (Bigger Boat) contexts it: the player buys a tier-2 hull here, sees the ship named VARIANCE ADJUSTMENT in the shipyard (Kessler's terminology), and the B3 comms popup from Vale arrives. The forge's slag-radiation is the local expression of "the work is hard. The work is also not why."
 
-
-> **22 December 2026.** What is here and what you do is on [the river of metal](../../../../design/overhaul/world/blocks/vesta.md) now, and that page wins over this section.
 ## Play · Vesta Forge (DIRECT-SECTOR-PLAY-SHEETS, 21 Dec 2026)
 
 *A furnace that sells you the parts that break you.* Index: [sector-play.md](sector-play.md).

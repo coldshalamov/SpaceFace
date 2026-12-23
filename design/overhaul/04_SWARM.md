@@ -248,9 +248,7 @@ a round, a boss or an unlock is fight recipes 1 to 11 in [the build recipes](../
 ### 10A.4 Rooms and casts
 
 Each room has its own cast and its own law, so the Foundry, Lagrange and Cryo play differently, and
-rounds 16 to 30 are not rounds 6 to 15 with bigger numbers. Each room shows its own trick in the first ten seconds: the
-Foundry's floor turns and later breaks, you feed Lagrange's core until it throws everybody, and you break holes in Cryo's ice. [The room
-pages](world/README.md#the-three-swarm-rooms) say how. Lagrange and Cryo are flown once like that before their rounds are written. (CONTENT-ROOM-CASTS, `review-late-rounds`,
+rounds 16 to 30 are not rounds 6 to 15 with bigger numbers. (CONTENT-ROOM-CASTS, `review-late-rounds`,
 `review-other-rooms`.) Missiles join the cast, and every tool has an answer to them (`03` section 12).
 
 ### 10A.5 Between runs

@@ -1,7 +1,5 @@
 # Sector wonders and residents — canon (row 537)
 
-> **22 December 2026.** The [world pages](../../../../design/overhaul/world/README.md) say what you see and do in each place now. These wonders are replaced: the Directorate Tower by [the roofs](../../../../design/overhaul/world/blocks/helios.md), the capsized station by [the dead canyon](../../../../design/overhaul/world/blocks/kepler.md), the Trophy Wall by [the hanging ships](../../../../design/overhaul/world/blocks/sker.md), and the Blue Throat by [the long pull](../../../../design/overhaul/world/blocks/haumea.md).
-
 *Canon, adopted 2026-10-26 from `design/expansion/04_SECTORS.md` under the PROPOSED CANON rule of
 `design/expansion/00_README.md` §5. One wonder per sector (build_map row 450); the residents are
 the placed cast — existing machine-people and the new Orphaned Shift are named canon in

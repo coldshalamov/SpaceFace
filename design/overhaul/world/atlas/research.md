@@ -16,7 +16,7 @@ Stop the design at three moments along a route. Look at **arrival**, **the insta
 
 ## Starting ranges
 
-These are **local windows**, including the pilot's intended arena fight rather than every unit alive in the round. Exclude the pilot. Count passersby separately. Higher numbers are for the peak. A count per window is already a density. For example 4–8 useful pieces here means 0.61–1.21 per 10,000 WU². A named set piece can intentionally exceed a band.
+These are **trial ranges for a local encounter already under way**. Never fill a scene to the low end or chase the high end. The [first swing](swarm.md#the-first-swing) is a separate lesson. Count what can affect the pilot here, even when the round or sector contains many more units. Exclude the pilot. Count passersby separately. Higher numbers are for the peak. A count per window is already a density. For example 4–8 useful pieces here means 0.61–1.21 per 10,000 WU². A named set piece can intentionally exceed a band.
 
 | Window | Opponents / bystanders | Useful loose pieces | Demands / useful outcomes | Clear cells | Time to next different choice at cruise |
 |---|---|---|---|---|---|
@@ -64,51 +64,48 @@ Boost adds a lot (60 leaves at 157, 120 at 89) but the test ignored its energy, 
 
 ## The empty road
 
-**The owner said the game feels very empty. It is, and the distances are why.** Between a gate and a dock, 81% of the way has nothing authored in the overhead view. Build every place in these pages and it's still 69%, because the places are off to one side of a very long line. The worst stretch is 21 seconds, or 51 with a load on.
+A pilot can be bored over a city and absorbed over bare ice. Before changing a distance ask what the pilot is waiting to see, decide or finish doing.
 
-So bring the doors to the party. Each gate below moves straight in toward its place until something of that place is 450 away, and stops.
+**A shorter ride can have a longer gap.** Move only the gate facing Tethys in Helios, from (2388, 1592) to (1870, 1180). Over the proposed map, the same move helps one straight approach and hurts the other by this measure.
 
-| | Now | Places built | Gates moved, nothing built | Both |
-|---|---:|---:|---:|---:|
-| Usual leg | 4,586 | 4,586 | 3,189 | 3,189 |
-| Nothing in view | 81% | 69% | 62% | 49% |
-| Longest blank | | 21 s | | 10 s |
-| The same, towing | | 51 s | | 25 s |
+| Arrival from Tethys | Length today → trial, WU | Longest gap between map marks, WU | What to watch |
+|---|---:|---:|---|
+| Helios Station | 2,297 → 1,705 | 959 → 1,408 | Does the shorter angle hide the turn of harbour traffic and leave a pilot hunting for the berth? |
+| Coalition HQ | 3,347 → 2,792 | 717 → 199 | Does the activity help find the lane, or bury the warning under a crossing tow? |
 
-**The third column is the point.** Moving gates is numbers in one file. It does more than building all the places, and it can be done first.
+**Three versions, same shift.** Keep the original. Try the shorter approach. Then keep the distance and let an existing returning tug line up with the berth before the turn. No extra actor or reward. Arrive empty and tow home, overhead and in chase. Lose the convoy once. Can a new pilot find the fork unaided? Can a laden pilot slow down or refuse the encounter? Does a return trip offer a reason to look up? Keep a long approach where anticipation, recovery, a chase or a moving view earns the time. If all three drag, reconsider the trip itself.
+
+**Across the chart.** [The survey](probes/road.mjs) compares 204 straight gate–station and unique gate–gate legs in 25 sectors. [The alternative](probes/gates.mjs) sketches many moves at once to find other places worth a look.
+
+| Measure | Current gates | Inward sketch |
+|---|---:|---:|
+| Typical leg in WU | 4,512 | 3,189 |
+| Distance away from existing map marks | 92.9% | 86.0% |
+| With proposed pieces | 83.9% | 69.3% |
+| Also count field and zone footprints | 70.5% | 41.0% |
+| Median of each sector's longest gap with proposed pieces, at 195 / 80 WU per second | 27.0 / 65.8 s | 12.4 / 30.3 s |
+| Actual longest such gap, same speeds | Ashfall, Charon–Sedna, 45.2 / 110.1 s | Eris, Haumea–Ashfall, 39.0 / 95.0 s |
+
+Counting the envelopes of fields and zones changes the sketch by **28.3 percentage points** without placing a single visible object. Nyx's broad sheet leaves just 1.4% uncovered at today's spacing. Its purpose is to make you feel alone in the dark. **There is no target percentage.**
 
 <details>
-<summary>Where every gate would go</summary>
+<summary>What the survey counts and how to repeat it</summary>
 
-| Sector | Gates |
-|---|---|
-| Helios Prime | Ceres Belt: stays · Tethys Junction: (1960, 1380) · Vesta Forge: stays |
-| Ceres Belt | Helios Prime: (1870, -1230) · Tethys Junction: (2040, -10) · Pallas Drift: (-1020, 1600) · Hyperion Cut: (-1610, -840) |
-| Tethys Junction | Helios Prime: (-1950, -1120) · Ceres Belt: (-2520, 120) · Vesta Forge: (-2310, 1610) · Io Reach: (1390, 2240) · Nereid Shoal: (2230, 530) · Dione Lane: (1820, -940) |
-| Vesta Forge | Helios Prime: (900, -1890) · Tethys Junction: (2710, -410) · Charon Expanse: (1980, 2860) |
-| Pallas Drift | Ceres Belt: **stays** · Io Reach: (2650, 640) · Sker Haven: (80, 2070) · Nyx March: (-1530, 200) |
-| Io Reach | Tethys Junction: (-850, -2110) · Pallas Drift: (-1170, -470) · Charon Expanse: (-1130, 590) · Veil Nebula: (1190, 1200) · Nereid Shoal: (2530, -1400) |
-| Charon Expanse | Vesta Forge: (-1100, -720) · Io Reach: (1720, -430) · Ashfall Reach: (790, 2540) · The Bolus: (-40, 2970) |
-| Sker Haven | Pallas Drift: (1030, -1310) · Veil Nebula: (1770, 830) · Kepler Scar: (-1650, 610) · Rhea Cinder: (60, 2410) |
-| Veil Nebula | Io Reach: (-1040, -2230) · Sker Haven: (-2450, -120) · Ashfall Reach: stays · Proteus Well: (2030, -1370) · Triton Wake: (2380, 520) |
-| Ashfall Reach | Charon Expanse: (1230, -790) · Eris Margin: (850, 1520) · Sedna Dark: (2220, 1900) · The Bolus: (580, -150) |
-| Nyx March | Hyperion Cut: stays · Kepler Scar: stays · Pallas Drift: (3250, 890) |
-| Hyperion Cut | Nyx March: (-760, 2690) · Ceres Belt: (2410, 1630) |
-| Kepler Scar | Nyx March: (1350, -2200) · Orcus Shadow: (370, 990) · Sker Haven: (1370, 0) |
-| Rhea Cinder | Haumea Rift: (1720, 1060) · Sker Haven: (-500, -1520) |
-| Haumea Rift | Rhea Cinder: (-1170, -610) · Eris Margin: (1970, 100) · Phoebe Echo: (990, 970) |
-| Nereid Shoal | Io Reach: (-1890, 1010) · Tethys Junction: stays · Proteus Well: (1200, 2020) |
-| Proteus Well | Nereid Shoal: (-1980, -2680) · Triton Wake: (-370, 1000) · Veil Nebula: (-2000, 250) |
-| Eunomia Gulf | Sedna Dark: (-2190, 1050) |
-| The Bolus | Charon Expanse: stays · Ashfall Reach: stays |
+From the repo root, use a free temporary filename for `moved.json`. To repeat the single-gate comparison, use just `{"sector_helios_prime":{"sector_tethys_junction":{"x":1870,"z":1180}}}` as the last command's input file.
+
+```sh
+node design/overhaul/world/atlas/probes/gates.mjs . design/overhaul/world - moved.json
+node design/overhaul/world/atlas/probes/road.mjs . design/overhaul/world 1 show
+node design/overhaul/world/atlas/probes/road.mjs . design/overhaul/world 1 show moved.json
+```
+
+Test midpoints no more than 20 WU apart using a 239.4 × 142.2 overhead rectangle. Within each sector, use total distance outside the marks divided by total distance sampled and the median leg length. Take medians across sectors. Times divide distance by two example speeds. Turns, acceleration, boost and stops are absent.
+
+Marks include stations, gates, points of interest and block pieces marked built. The proposed pass adds located pieces. Rectangles use bounding radii, paths are sampled and rings approximated. Unplaced objects, spreads, effect areas, people and radii of 2,000 or more are excluded from the block count. The broad pass adds cluster and zone footprints, capping zone radii at 400. A mark behind a wall still counts. Actual traffic, occlusion, contrast, vertical separation and the horizon in chase can dominate what someone sees.
+
+The sketch steps each gate toward the local centre in 2% increments, checking rounded points against rough footprints with a 450 WU buffer. Unmoved endpoints stay exact. Preserve the Pallas end of the Ceres tow and all gates in Triton, Phoebe, Sedna, Eris, Orcus and Dione. Check other gates, traffic, a swept tow, save positions and contract pay separately before adopting a move. [The open road](../blocks/open-space.md) has reasons to stay long.
 
 </details>
-
-- **Bold stays on purpose.** The last tow of the game comes in from Ceres to Pallas and wants its five thousand units.
-- **Roads keep their length:** Triton, Phoebe, Sedna, Eris, Orcus and Dione *are* the journey. Give those something to do on the way, which is what their pages now have.
-- **It shouldn't all go.** 49% is about right. Empty is where you see the planet, hear your engine and [play with your load](../blocks/open-space.md). The trouble was twenty seconds of it at a time.
-- Counted: authored pieces, stations, zones and points of interest, at the ordinary overhead zoom. Not counted: traffic, loose rocks, planets, or anything you'd see from behind the ship. A big flat sheet like Nyx or Haumea counts as something, which flatters those two.
-- Some gates may be used elsewhere by position. The job says to look first.
 
 ## Two hands
 
@@ -234,10 +231,10 @@ for (const [sectorId, fieldId] of [
 
 Start with the build the pilot can actually fly. Keep [the owner's first swing and five-stranger tests](../../../../plans/first-hour/briefs/dir.hit-game.md) uncoached and separate from repeat trials. One real person stopping at the same snag twice is a reason to look. Two strangers stopping there outrank a tidy average.
 
-1. **Fixed question.** In the Foundry opening, how much reachable mass lets a first-timer make a deliberate second throw without losing the ship? Same starter, 10 Wasps, entry, seed family, speed, brightness and total rocks. Compare **2, 5 and 8** useful pieces by moving the others outside the approach. Keep a clear centre and an escape. Use equivalent layouts, swap left and right. Don't label difficulty.
+1. **Fixed question.** After a successful first swing, how much reachable mass supports a deliberate second throw? Use a separate replayable practice encounter for returning pilots. Leave the uncoached opening alone. Keep the starter, cast, seed family, speed, brightness and total rocks fixed. Move the same stock to put **2, 5 or 8** useful pieces within reach. Keep a clear centre and an escape. Mirror layouts to test a preferred turn. Don't label difficulty.
 2. **Order.** First exposure counts once per person. For a first comparative pass use six returning volunteers, one each in ABC, BCA, CAB, ACB, CBA, BAC order. Give each a neutral warm-up, then the same short bout per setting. Rotate layout assignment independently next pass. Keep device constant within person. Include pad, mouse and touch, and record experience. This small pass finds failure modes. It cannot estimate a population optimum or rank devices.
 3. **Watch before asking.** At entry can they locate ship and nearest danger within a second? Record first intended grab, wrong grabs / attempts, time until a second deliberate hit, largest voluntary hold, voluntary release vs forced break, cause of damage, and what they choose to do after the result. Ask “What did you think would happen?”, “What made that work?” and “What would you do on another go?” Offer a neutral choice to stop or continue before asking for a rating. Record enjoyment and feeling in control separately on 1–7 scales.
-4. **Find the edges.** Plot each pilot's results in order, including quits. A low setting is suspect when two pilots spend over 3 s searching twice or keep firing because nothing useful is in reach. A high setting is suspect when two pilots lose the ship, mistake the same threat or grab unintended mass on more than one in five attempts. These are iteration triggers, not universal limits. If both happen at once, regroup the mass and clear sightlines before changing totals.
+4. **Find the edges.** For each miss or quit, reconstruct what the pilot saw and the last point they could still change the outcome. A player scanning an empty arc for ammunition and a player scanning a full one for the right target may both take three seconds. Move stock into the first arc. Separate silhouettes or remove competing grabs in the second. A visible but unreachable exit, aim stolen by scenery or unavoidable damage on spawn warrants repair even once. A long voluntary setup for a bigger throw might be the best part of the fight.
 5. **Choose.** Among settings without repeated problems prefer the interval with deliberate repeat use, understandable losses and voluntary replay. If 2 starves, 8 obscures and 5 works, test 4 and 6 next. If all are fun, keep the broad range and spend it differently. If nobody wants another try even with clean control, change the payoff or the mechanic. If veterans and new pilots disagree, introduce the denser route as a voluntary risk. Don't average away a touch failure.
 6. **Transfer.** Keep mass fixed and test one versus two versus three simultaneous directions of attack. Then vary the number of meaningful routes at a fork. Finally test flat bypass versus underpass, with the same destination and reward, in both directions. Watch for accidental switching, losing the exit, steering reversal, nausea, and whether they seek another entrance unprompted. Stop a motion trial at discomfort. Repeat the winning idea at a different site before making it a house rule.
 

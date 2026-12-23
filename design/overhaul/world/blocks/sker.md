@@ -128,7 +128,7 @@ It was a dry dock, for mending ships. The first one hung here was waiting for it
 
 ## Who's there
 
-- **Fighters for money** on the floor: start with eight, aim for twelve. They come in from three doors and close from all
+- **Fighters for money** on the floor: compare eight and twelve. Keep the cut-down wreck and a way off the floor visible. They come in from three doors and close from all
   round. They get out from under a black shadow if they're idle. If they're chasing you, they don't look down.
 - **One of the good pilots,** the one who always comes from underneath, meets you on the floors between. You're looking
   down at the fight and something comes up past the middle row.
@@ -173,9 +173,9 @@ Next, the pit: one floor above the ring with three ships in it, the lip clamp an
 | FX-SKER-TROPHY-WALL | replace | Nine real ships over a lit floor do its work. Keep the clink as you pass |
 | CONTENT-SKER-RESIDENTS | drop | Two named people with errands. CONTENT-SKER-JOBS spawns what it needs from the fight floor's file |
 | CONTENT-SKER-JOBS | use | Clearing the ring becomes a night on the floor. The plate chase becomes dropping a ship on somebody who owes money |
-| SIM-SKER-HANGING-SHIPS | use | Posts, clamps, the rows and the fall |
-| FX-SKER-SHADOWS | use | Pale shadows always, black when it's coming, and hiding what's above you |
-| CONTENT-SKER-FLOOR-NIGHT | use | Three doors, the crowd, the stake and the cage |
+| SIM-SKER-HANGING-SHIPS | new | Posts, clamps, the rows and the fall |
+| FX-SKER-SHADOWS | new | Pale shadows always, black when it's coming, and hiding what's above you |
+| CONTENT-SKER-FLOOR-NIGHT | new | Three doors, the crowd, the stake and the cage |
 
 ## Still open
 

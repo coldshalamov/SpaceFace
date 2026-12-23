@@ -63,11 +63,7 @@ Numbers are places to start from. Nobody has flown any of this.
 - **Why**: read the whole job first, not only its title. If most of it is good, it's a `change`, and this cell says what stays
   and what goes. If another job waits on this one, name that job here and say what happens to it.
 
-**What the number means.** Lower comes sooner. The [hit-game sheet](../../../plans/first-hour/briefs/dir.hit-game.md),
-section 1, ties the numbers to its milestones: 1 to 9 is the first swing, 10 to 19 five strangers, 20 to 39 the free ten rounds,
-40 to 59 Swarm on sale, 60 to 89 Adventure's first hours, 90 and up everything after. So every Adventure job here sits at 60 or later, and the tests of
-rooms two and three sit at 40. Moving one under that needs the owner's yes. Nothing here goes under 10, apart from drawing the living pointer. 100 means held. When a job moves up, the queue pulls up
-every job it waits on as well.
+**No row on this page dispatches work.** The verbs describe what a designer would keep or change. The numbers are old sequencing suggestions. Only the [current foundation plan](https://github.com/coldshalamov/SpaceFace/blob/master/build_map.md) sets today's work. Keep the reasoning for a new idea in the block. Use [the design index](proposed-jobs/) for implementation detail that would get in the way there.
 
 ## Keeping it in step
 
@@ -81,8 +77,8 @@ node design/overhaul/world/check.mjs --write      # and redraw the maps, the tab
 
 It never changes the job list. What it says comes in three kinds:
 
-- **Broken:** a page with a part missing or a row it can't read, a job that isn't in the list, two blocks that want opposite
-  things from one job, a neighbour that doesn't name this block back, a new job the director's tool would refuse. Fix all of these.
+- **Broken:** a page with a part missing or a row it can't read, a job missing from both the list and the proposals, two blocks that want opposite
+  things from one job, a neighbour that doesn't name this block back, or a proposal with an unknown dependency. Fix all of these.
 - **Out of step:** the job list has moved on. A job has landed, been cut, or been replaced by another. Change the page.
 - **Waiting:** a job waits on one a block wants to drop, replace or hold, or is wanted sooner than something it waits on. Change
   a verdict, or name the other job in the Why cell and say what happens. Then the line goes away.
@@ -112,29 +108,14 @@ wrong. Change the page to match what was built and mark the piece `(built)`.
 **When you have a better idea:** put it in the page and move the old one to *Still open* or delete it. Git keeps the old
 one. Don't start a second document.
 
-**When another page describes a place too,** such as a design bible or a new study, keep the layout, the pieces and the numbers
-here and link to them from there. If the two disagree, change whichever is wrong the same day. A place shouldn't have two homes.
+**One home per decision.** The foundation bible says how the ship, tools and first playable encounters work. This PR says what later places do with them. Replace weak passages here. The old version is in git. Mark a piece built only when the ordinary game route reaches it. The owner can agree to a design while its feel remains untested.
 
-**A new block** is a new page in `blocks/`. Copy the shape of [the stones](blocks/pallas.md), and add it to the neighbours of each
-place it joins.
+## How to review a place again
 
-**The `state` line** says how far a block has got: `proposed` (nobody has agreed to it), `agreed` (the owner said yes),
-`building`, `in the game`. Only the owner's own words move a block from `proposed` to `agreed`. A proposed block is the
-plan, and it's still an idea to argue with. Build its jobs when their number comes up, in plain grey first, and stop if it's dull.
+Start with the trip, without reading the previous verdict. Name what the pilot might want, what they notice and what they could do instead. Walk the approach with a full tow, a bad release and a return journey. Compare the next stop. If swapping the two names changes nothing a pilot would do, change a rule, a relationship or a route before decorating it.
 
-## Putting a change into the job list
+Pick the consequential uncertainty. Compare the present design to a cheaper alternative using the same cast. Try taking something out. Describe what would settle the choice and what would make you reverse it. A chart, a calculation or a playthrough can disprove a claim within its reach. None can vote a place fun. If there is no new problem or evidence, leave the passage alone.
 
-On 22 December the owner asked for the repo's plans to match these pages. Every verdict went into the list that day, and every new
-job with it. Nearly every row says `use` now. `drop` and `replace` stay on the page to say what was retired and why, and `hold` marks a job at 100.
+Change the block and its affected atlas passage or model entry in place. If a mechanism fails everywhere, give the foundation team one reproducible example in the **first sector or an early Swarm round**. For example, a laden ship losing its target while switching views belongs in the controls plan. Which Ceres cave exposes that fault stays here. No sector backlog comes along with the example.
 
-For the next change, new jobs wait in `proposed-jobs/`, in the form `scripts/fleet/fnd-add.mjs` reads (its
-first lines explain the fields, and `+` in front of a file means the job makes it). To put them in:
-
-1. If the owner said yes to the block itself, set `state: agreed`.
-2. Write a spec file with the new rows, and a group that lists them. Try
-   `node scripts/fleet/fnd-add.mjs <spec> --dry` first, then without `--dry`.
-3. Move the existing jobs with `scripts/fleet/fnd-edit.mjs`: the number for `sooner` and `later`, new words for `change`, and
-   `supersededBy` for `replace`. **Take out the old waits in the same edit,** or a job that moves up drags the wrong ones with it.
-   The tools have no way to say hold or drop. For a hold, raise its number to 100 and say why in its notes. For a drop, point
-   `supersededBy` at the nearest job that stays, and say why in its notes.
-4. Take the added rows out of `proposed-jobs/`, turn every verdict you applied into `use` on the page, and run the check with `--write`.
+When a place is actually chosen for production, compare its first playable route to the then-current build. Take only the still-missing work for that route into the normal plan. Never import this index as a queue, copy its old priorities, or retire live work on the strength of a proposal.

@@ -29,7 +29,7 @@ What the second pass on 22 December learned, by measuring some of it and arguing
 
 - **Let it leave home.** A trick that only works in one place is a ride. If it can go on a Rope and work somewhere else, it's worth ten rides, because the next place was built without it in mind. That's [strange cargo](blocks/strange.md).
 - **Give everybody your verbs.** If other people can do to you what you do to them, you get [jokes and frights](blocks/ropes.md) nobody had to write.
-- **Leave them something to do.** Anything that slows a player down has at least three ways out, and two of them are fun. [Harpoons](blocks/harpoons.md) are the test of that.
+- **Leave them something to do.** A slowdown needs a visible way out that works with the tools and room the player actually has. [Harpoons](blocks/harpoons.md) are the test of that.
 - **Check what it weighs.** Look at [what a throw really does](atlas/research.md#what-a-throw-really-does) before writing "swing it". Half the heavy things on these pages couldn't be thrown by the ship you'd have.
 
 ## Eight questions to ask an idea
@@ -37,7 +37,7 @@ What the second pass on 22 December learned, by measuring some of it and arguing
 They're for making it better, and nobody has to approve the answers.
 
 1. Can you say in one sentence what you do here that you can't do anywhere else?
-2. Freeze it at its busiest. Does it want three different answers from you, or fewer?
+2. Pause just before the busiest turn. Which responses conflict? Is any path still open with the tow?
 3. Squint. Can you still tell what hurts, what you can throw and what won't move?
 4. What's the one new thing, and is everything else familiar?
 5. What's the best moment, and is anyone free to look at it?
@@ -47,63 +47,69 @@ They're for making it better, and nobody has to approve the answers.
 
 Miss any of them on purpose. Missing the first or the last is a sign there's a better version of the idea.
 
-## What people can take in
+## How much can happen at once?
 
-Nobody has tested these on SpaceFace. The papers behind them are in [SOURCES.md](SOURCES.md).
+The [reading behind the questions](SOURCES.md) can suggest what to look for. It cannot tell us a universal number of ships, colours or seconds. The [working ranges](atlas/research.md#starting-ranges) are sketches for a local stretch of flight. Start with the smallest cast that could make the intended moment happen.
 
-- Count the different answers, not the ships: the crowd and two more at most. *The crowd is the owner's. Two is our guess.*
-- Movement, size, tilt and colour speak first, and each means one thing everywhere. *Very sure.*
-- Nobody sees a wonder while they're fighting to live. *Fairly sure.*
-- People keep the best moment and the ending, so every run and place needs both. *Sure in general, untested on a game like this.*
-- Keep it in doubt, with more than one good way to win. *Fairly sure.*
-- Answer fast, and only as loudly as it deserves. *Fairly sure.*
-- One new thing at a time, on top of things you know. *The pattern, yes. The dose, nobody knows.*
+| Test in the intended view | Too little | Too much | First change |
+|---|---|---|---|
+| Can I choose my trouble? | Nothing worth breaking course for | Two contacts pin the only exit before either is readable | Move an approach or delay a crossing. Leave an intelligible way past. |
+| Can I do the thing I see? | A full field outside the useful arc | Several loose pieces win the same grab, or one big piece blocks the turn | Move the seam, clear the sweep, test F with the exact pin in both views. |
+| Is somebody at work? | A parade repeating one empty loop | One tug crosses a beginner's release line or hides the buyer | Close one visible transaction. Stagger or move the rest behind the working front. |
+| Can I tell what changed? | The hit lands off camera or leaves no trace | Every warning, prop and reward flashes at once | Keep the contact and aftermath legible. Let the most urgent signal own the moving light. |
+| Do I want the empty interval? | No slack for the tow, the view or a change of mind | After recognising the destination I just keep holding forward | Spend distance on anticipation or recovery, shorten the return, or let me leave early. |
 
-**Timings to start from,** all of them bets. A warning lasts at least 0.6 seconds, and a full second if the thing can kill you. A second
-passes between two new demands. A fight gets a new problem every 20 to 30 seconds. A Swarm room shows its first wow inside ten
-seconds, and takes about eight to break with nobody shooting. A place shows its first wonder within two minutes.
+**Time belongs to the manoeuvre.** Start at the first frame where the pilot can identify the threat, direction and way out. End at the last point where this hull and load can still make the turn. A light behind a roof earns no warning time. A 120 WU opening at 200 WU/s is only 0.6 s before the bow crosses it. If clearing it takes more than that even with immediate input, fix the geometry. A positive margin still needs a human try. A warning that starts earlier offscreen is no fix.
 
-## Is it different enough?
+**One busy port, three different limits.** Four docked traders and two passing tugs can share the picture if only one tug crosses a decision. Put the same six on the approach with tow lines across the throat and it may already be impossible. At the first lesson even one extra grab in the swing can ruin it. An optional pack may have a dozen hulls if a single visible move parts them. Test what happens to the last trailer before allowing a second approach. Judge frame time separately from comprehension.
 
-The owner wants "enough diversity of all forms that it's competitive". The obvious version of this game, one good trick in thirty
-colours, gets monotonous. So lay the places side by side. If two rows match in three columns, change one of them. If a column
-has a gap, that's where the next idea goes.
+**One world in both views.** Overhead at the current height gives the plan of a place. Chase exposes a climb, underside or blind bend. A wall open above cannot be a plot lock. Give an ore-only gate a roof and side walls, or let the clever climb count. Check a release and a view switch halfway through, with pursuit. The same load, aim, warning, momentum and consequences have to be there on the way back. If a branch needs a specific power, show the effect at work in safety, allow a miss and leave a way to retry. Keep ordinary travel useful without that detour.
 
-| Place | Pace | Feels like | Light | Who's against you | What happened here |
-|---|---|---|---|---|---|
-| [The city](blocks/helios.md) | Busy | Mischief | Hard daylight over yellow lamps | A crowd below, police above | It takes things off people and never says what for |
-| [The mountain](blocks/ceres.md) | Careful | Being lost | Your headlights | A crew in the next tunnel | Somebody painted the walls long before the miners |
-| [The river of metal](blocks/vesta.md) | Flat out | Panic | Black with one white line | Rammers behind you | The furnace never went out, and it keeps what it's given |
-| [The free-for-all](blocks/hyperion.md) | Scramble | A brawl at a fair | Noon | Eight rivals, no guns | It's a sport, and there are regulars |
-| [The railway](blocks/tethys.md) | On a clock | Clever | Low sun over mustard cloud | Raiders on the tracks | Families run the trains and live in the storm |
-| [Your rock](blocks/your-rock.md) | Slow | Pride | Amber and furnace | Raids | Whatever you did here |
-| [The stones](blocks/pallas.md) | Heavy | Awe | Lilac dusk | Thieves in a line | They're keeping a place for something |
-| [Between the warships](blocks/io.md) | Stop, count, go | Being small | White sun, black shade | Two fleets who don't care about you | A war nobody has won in forty years |
-| [The breakers' yard](blocks/eunomia.md) | One pull, then watch | Glee | White fog, long shadows | Nobody | Where old liners go, and one has people in it |
-| [The dust](blocks/nyx.md) | Still, then sudden | Dread | None | One pilot you can't see | People live here without lamps, and something else goes by |
-| [The gardens](blocks/charon.md) | Patient | Peace, then fire | Green from below | Burners | Three stations that went green |
-| [The hanging ships](blocks/sker.md) | Greedy | A bad night out | A white floor under black | A crowd on a stage | Your own dead ship is up there with a price on it |
-| [The town under the ice](blocks/nereid.md) | Gentle | Tenderness | Bottle green, warm windows | Almost nobody, and no guns | Everyone lives upside down |
-| [The moon](blocks/ashfall.md) | Down, down, run | Wonder, then alarm | Ash grey and blue | Crews from both ends | Somebody made it into a ship |
-| [The Bolus](blocks/bolus.md) | On a beat | Disgust | Wet red | Blind hunters | It's an animal, and it swallowed a hauler |
-| [The dead canyon](blocks/kepler.md) | All momentum | Nerve | Slate, side light | The net behind you | Engines stop, and nobody's sure why |
-| [The surf](blocks/veil.md) | Waves | Joy | Rose | One very good pilot | A star that hasn't settled down |
+## What gives a place its character?
 
-Each place's page has a few sentences on what happened there. 
+Use the [house voice](../../../docs/worldbuilding/vibe/vibe-CANONICAL.md), [influence notes](../../../docs/worldbuilding/review/author-packets/README.md) and [DUST tone](../../program/dust/TONE_BIBLE.md) when designing a situation. Keep the references backstage. Tired professionals keep machines going after the people who ordered them are gone. A repair, an invoice and the side of a ship someone has bothered to repaint can tell that story.
 
-| New since then | Pace | Feels like | Light | Who's against you | What happened here |
-|---|---|---|---|---|---|
-| [The catchers](blocks/rhea.md) | A beat, then a scramble | Playing catch with strangers | One orange dot crossing black | Whoever wants the wall | The losers became the town |
-| [The post office](blocks/proteus.md) | Let go, then watch | Being cleverer than you are | Violet and gold | Thieves halfway | A station that isn't there any more |
-| [The long pull](blocks/haumea.md) | Long, heavy, sudden | Not wanting to know | Ash, and one window | The other crew, who are the least of it | They sent down a spanner and got two |
-| [The dark road](blocks/sedna.md) | Slow, with your hand on the wheel | Power, then guilt | Orange dots on black | Other people with the same idea | Someone took the lamps |
-| [The chimes](blocks/phoebe.md) | Fast, then four seconds | Mischief with timing | Ice blue | Whoever followed you | An instrument that hits back |
-| [The flock](blocks/orcus.md) | Unhurried | Having a very large dog | Flat grey | Anyone in the way | The shift never ended |
-| [The last buoy](blocks/eris.md) | Never stops | Greed, and then arithmetic | Fog and one yellow lamp | Your own speed | Everything anyone let go of |
+- **Le Carré and Greene.** A perfectly lawful inspection, a quiet favour, someone else paying for it. In Helios the clerk can buy back precisely the cabinet the office just lost. Let the player recognise the dent.
+- **Bacigalupi and Dostoevsky.** Make a necessary resource and a defensible selfish act tangible. At Sedna, every lamp that makes your own tow safer can leave another crew in the dark. Let them slow, regroup or turn home.
+- **McCarthy and Conrad.** Leave physical evidence and time to notice it. A line comes back too heavy at Haumea. Give the crew time to take up the slack, then let the winch stop before anyone sees what came up.
+- **Leonard and Ritchie.** Let competent schemes collide. A thief who can take your prize can also catch the tow that was going to flatten you. Leave the punch line to the ropes.
 
-**What's frightening** is now the dust, the Bolus, the long pull, and any line that weighs more than it should. **What's funny** is [everybody having a Rope](blocks/ropes.md), the flock, and doing it to yourself. All of it's untested, and funny on a page is the least reliable thing there is.
+**The same frontier, several ways of surviving it.** Repeat industrial fittings, neon clockwork and hand-painted repairs. Change who maintains them, who profits and what the player can misuse. Keep the alien sight, danger and valid contacts distinct in silhouette and motion even when the local colour is similar. A sector looks different at a glance and plays differently after you know the way.
 
-**Where it's thin now:** nobody in this world loves you back except the pointer. The people are workers, thieves and lamps in windows. That's half on purpose, since the owner doesn't want talk. The next good idea is probably somebody you'd go out of your way for, who never says a word.
+| Place | Colour and physical evidence | What the pilot can witness, exploit or leave behind |
+|---|---|---|
+| [Helios](blocks/helios.md) | White customs roof, yellow canvas below, weld on a missing fork | A tug yields the lift, then buys time for itself with a crooked reverse. Take the slot or free its snagged cabinet. |
+| [Ceres](blocks/ceres.md) | Chalk in a headlight beam, old paint under fresh drill scars | Armed miners back out of a narrow cut with their lamps low. Follow the retreating lights or risk your own wider cut. |
+| [Your claim](blocks/your-rock.md) | Orange furnace, one clean hook among scorched plates | Yesterday's haul is today's wall. A bomber lines up on your newest machine. Throw it back into the raid. |
+| [Tethys](blocks/tethys.md) | Mustard cloud, cream, green and plum family liveries | A train rocks the waiting tugs. Let the train lend you speed, or leave the last car exposed while you race the boarders. |
+| [Vesta](blocks/vesta.md) | White-hot seam across black, polished gate teeth | The rammers use the bell to time their entry. Give them the next slab instead. Overhead shows the beat, chase the machinery underneath. |
+| [Hyperion](blocks/hyperion.md) | Bleached noon, patched stripe on the rim | The regulars lean early before the horn. All eight want the same rock. Win by borrowing a rival's line. No gunfight. |
+| [Dione](blocks/dione.md) | Blue deck, yellow lamps climbing a scale | Customs keeps weighing a barge while the other end of the deck rises. Choose which weight to move and what comes up. |
+| [Pallas](blocks/pallas.md) | Lilac stone, clean gaps where stones belong | A lone keeper stops work when a missing stone returns. Time that homeward run through a column of thieves. |
+| [Io](blocks/io.md) | Hard sun, moving walls of black with lit windows | Two old fleets keep their firing cycle regardless of you. Read a safe crossing in the shadow or let a pursuer overtake you. |
+| [Charon](blocks/charon.md) | Green light, watering arms, bare metal beneath a burn | A gardener tends the post grown from a dropped rock. Plant the next anchor where you will need it on the way back. |
+| [Nereid](blocks/nereid.md) | Bottle-green ice, table lamps facing down | A family moves a light to mark the missing piece of its ceiling. Fit it without scraping the windows. Leave the silence intact. |
+| [Proteus](blocks/proteus.md) | Violet well, worn gold hoop rims | A postal crew throws cargo into the dark and turns for the next before it arrives. Copy the angle, then beat the thief to its return. |
+| [Triton](blocks/triton.md) | Low silver light on combed ice | Freight barges take the groove without braking. Follow at double speed, then turn across the lines to lose it before the bend. |
+| [Veil](blocks/veil.md) | Rose front, dimming star, clamp under strain | A skilled rider holds the crest and elbows you off. Use the next wave to take it back or break the clamp. |
+| [Sker](blocks/sker.md) | Price hooks in black above a white fight floor | A broker hoists yesterday's wreck while bets are laid below. Cut down a better weapon, possibly your own old ship. |
+| [Rhea](blocks/rhea.md) | Orange bales against soot, cooling seams in the town wall | A loser from the Pit catches a hot bale sideways. Catch a wild one before it lands in the settlement. |
+| [Haumea](blocks/haumea.md) | Ash ice, one hut window, a taut black line | When the pull grows too heavy a hut tug joins yours. Decide when to let go before you see the doubled salvage. |
+| [Phoebe](blocks/phoebe.md) | Ice blue, vibrating teeth | Brush a chime and hear it answer across the shrine. Time the delayed strike for a tail, or leave the instruments still. |
+| [Nyx](blocks/nyx.md) | Starlight cuts off. A white wake gives you away. | One unlit ship crosses the wake and vanishes. Break your line or use the wake as bait. No second swarm to explain the dark. |
+| [Kepler](blocks/kepler.md) | Slate walls, side light on worn posts | A pursuer brakes at the mouth. The engine cuts. Spend your entry speed on a long swing, with no fresh enemy blocking recovery. |
+| [Orcus](blocks/orcus.md) | Grey rows, one mismatched piece | A machine that has outlived its shift corrects a gap. Steal the part or teach it a new arrangement. |
+| [Eris](blocks/eris.md) | Fog, one yellow buoy, scraped hulls still drifting | A rival discards valuable freight to make the turn. Keep yours and risk sailing past the last useful light. |
+| [Sedna](blocks/sedna.md) | Orange lamps ending in black | Move a lamp and see the convoy change its route. The longer dark way should buy something the lit way can't. |
+| [Eunomia](blocks/eunomia.md) | White fog and the sliding shadow of a liner | Four work tugs peel away as the first hull tilts. Stop the cascade when a cabin light moves, or make it worse. |
+| [The Bolus](blocks/bolus.md) | Wet red, swallowed steel, a service patch machine | Watch a seam pulse around a trapped hauler. Ride the contraction or steal a faster swing. No gunfight is needed. |
+| [Ashfall](blocks/ashfall.md) | Grey ash, blue shell light, familiar grooves on an impossible scale | An old freight trick now shifts a moon. Give the shadow time to reach the roofs before the pursuit resumes. |
+
+## Does the whole trip work?
+
+The player learns that a dropped thing has a buyer in Helios, an owner at Ceres, a use at the claim and a cost at Sedna. Let a familiar fitting carry the lesson. Rhea's bales, the hooks at Sker and the Foundry floor should look as if the same people built, lost and repurposed them. The [three rooms](atlas/swarm.md) distil work into sport. The open world lets its consequences stick.
+
+Try the sequence **Helios → Ceres → Tethys → Helios**. A clean delivery, a difficult extraction, a stolen ride and a chance to yield the lift make different demands with the same controls. Then try **Pallas → Nyx → Kepler**. An outgoing stone, a wake that betrays you, an engine that cuts. The first trip is about who else uses a line. The second is about what momentum costs. Keep a stretch of ordinary flying before the canyon. If the same tactic, speed and mood solve both trips, revise the transition before adding a stop.
 
 ## What it has to stand up against
 

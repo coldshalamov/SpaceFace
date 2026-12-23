@@ -85,7 +85,7 @@ Nothing did. It's the only place in the game with no past, and by the end it's g
 
 - **Bombers.** They come over the top in a line, and each one dives on whatever you built last and blows up. The first
   is alone. If you miss it, the hook jams for a minute and nothing's lost. The first raid is four ships, which is built.
-  Aim for twelve, and start by adding four.
+  Keep four unless a trained pilot never has to choose between defending the hook and saving the machine. Try the next wave from a different angle first.
 - **No raid while you're docked,** and at most one every ten minutes. If you're elsewhere you get a warning. If you
   don't come, you lose a fifth of the pile and one machine stops for ten minutes. Nothing you brought home is ever taken
   or broken.
@@ -113,7 +113,7 @@ question:** when the raid's over, do you move a wall? If you do, people will bui
 |---|---|---|
 | CONTENT-FIRST-CLAIM-HELIOS | use | Same offer, same 600. The rock moves to 100, -2100 and grows to r 110 |
 | SIM-CLAIM-GIFT-WINCH | use | You tow the first machine into place, and it's the hook |
-| SIM-YARD-TOW-IN | use | The same for every machine, wall and trophy, and the one bomber that comes for the first |
+| SIM-YARD-TOW-IN | new | The same for every machine, wall and trophy, and the one bomber that comes for the first |
 | SIM-YARD-HAUL-LANDS | use | The hook takes the whole lump |
 | SIM-HAUL-HOME | use | The other choice: sell it at a dock |
 | CONTENT-WORKS-FEED-SHIPS | use | Why you'd have a rock |

@@ -32,8 +32,6 @@ appears_in_chapters: [B5, B6]
 
 Skerris Deep is the pirate-haven sector. The "secondary market in breathable air" (the Quiet's ATMO TOKEN brokerage) is most visible here. The canisters are physical representations of ATMO TOKENS — buying them proves to Vale's allocation system that the sector is solvent. The price on request is always higher than Vale's division charges for the same canister weight. The buyer is paying for anonymity, not the air.
 
-
-> **22 December 2026.** What is here and what you do is on [the hanging ships](../../../../design/overhaul/world/blocks/sker.md) now, and that page wins over this section.
 ## Play · Sker Haven (DIRECT-SECTOR-PLAY-SHEETS, 21 Dec 2026)
 
 *A pirate haven that keeps the score in steel.* Index: [sector-play.md](sector-play.md). Code sector `sector_sker_haven`.

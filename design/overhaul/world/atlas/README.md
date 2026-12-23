@@ -1,10 +1,10 @@
 # SpaceFace · flight atlas
 
-[World chart](../README.md) · [Two hands and two views](flight.md) · [How much fits](research.md) · [Powers and machines](tools.md) · [Model list](models.md) · [All the concept art](art/README.md) · [Build order](../../../../build_map.md#world-design-after-the-first-swing)
+[World chart](../README.md) · [Two hands and two views](flight.md) · [How much fits](research.md) · [Powers and machines](tools.md) · [Model list](models.md) · [All the concept art](art/README.md) · [First things to try](../README.md#what-to-try-when-the-foundation-is-ready)
 
 **You went to prison for moving things. Your first honest job is to move a crate. By the time you're done, you've stolen a moon.**
 
-A tug cuts across the roofs, carrying a refrigerator on a line. An inspection beam swings round. The tug drops the fridge. Three streets down, a stallholder catches it before it lands. On the way home you see the same dented fridge with a new price. Now you know where to drop your next load, where to look for the fence and how to get down there. Nobody had to put a quest marker over the market.
+A clerk lets a cabinet slip off the roof. A yellow tug with a missing fork backs sideways under it, drags it to a price board and sells it back to the clerk. That torn awning is a way down. On the next trip you'll know where to look for your own missing load. Nobody had to put a quest marker over the market.
 
 That's the premise of this pass. **Show somebody using the place. Let the player try it. Let the player abuse it. Leave evidence.**
 
@@ -12,7 +12,7 @@ That's the premise of this pass. **Show somebody using the place. Let the player
 
 ## Pick a place
 
-The first link opens a playable route, its concept sheet and a question to try in play. The second opens the existing plan with coordinates, jobs and a map. Look for the upper or lower row in the painting. A **window** is a local stretch of play with [starting ranges for hulls, usable mass, open space, actions and time between decisions](research.md#starting-ranges).
+The first link opens a proposed route, its concept sheet and a question to try in play. The second opens the existing plan with coordinates, jobs and a map. Look for the upper or lower row in the painting. A **window** is a local stretch of play with [starting ranges for hulls, usable mass, open space, actions and time between decisions](research.md#starting-ranges).
 
 | Adventure sector | What a pilot might tell a friend | Plan |
 |---|---|---|
@@ -60,5 +60,5 @@ The first link opens a playable route, its concept sheet and a question to try i
 
 - **Owner direction.** Two characters in the hands, a literal pointer bonded to the ship, a glass-like Rope, deliberate smooth switching, and an Adventure world with meaningful vertical access. The aim point never trails. Particle movement is presentation.
 - **Design decisions for prototyping.** Independent right-stick aiming in both views. Behind your ship you fly up and down anywhere in Adventure, and from above it's flat (the owner, 22 December). Keep scored crowds planar. The [flight page](flight.md) has the detail. It leaves the old steering preset available.
-- **Production boundary.** The January swing decision, five uncoached strangers, the free ten and the paid rooms retain [their existing order](../../../../plans/first-hour/briefs/dir.hit-game.md). The [jobs](../JOBS.md) are in the work list, each at its own place in that order. The old piece story, exact numbers, room order variants and later career remain proposals. The [build map](../../../../build_map.md#world-design-after-the-first-swing) says which small pieces to try first.
+- **Production boundary.** [Master](https://github.com/coldshalamov/SpaceFace/blob/master/build_map.md) directs foundation work. Keep these launch locations, their [possible jobs](../JOBS.md) and [the first things to try](../README.md#what-to-try-when-the-foundation-is-ready) in this PR until their turn.
 - **Evidence.** A second pass on 22 December [measured throws, climbs, gravity wells and the empty stretches](research.md#what-a-throw-really-does) in the game's own code, and several ideas here changed because of it. The Plow samples used production logic on a synthetic seam and generated Helios and Ceres fields. Other dimensions are layout estimates. The paintings are art direction. These proposals have no live play, frame-time, comfort or balance verdict. For a new iteration change the route and its matching block together, record what the pilot tried, and keep or reject the specific change.

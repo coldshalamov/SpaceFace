@@ -1,6 +1,9 @@
-# Jobs waiting to go in the list
+# World design proposals
 
-There aren't any. On 22 December every job these pages named went into [the job list](../../../../plans/first-hour/fh2-jobs.json).
+[Designs by ID](designs.json) preserves the earlier review of [the work list](https://github.com/coldshalamov/SpaceFace/commit/542dc56a88) as design material in this PR. The job picker reads none of it.
 
-When you think of a new one, write it here as a `.mjs` file in the form [`fnd-add.mjs`](../../../../scripts/fleet/fnd-add.mjs) reads,
-mark it `new` on its page, and take the file away again once the job is in the list. [HOW_TO.md](../HOW_TO.md) has the steps.
+- `ideas` contains new designs. A block marks these `new`. Each describes what the player can do and how someone could try it.
+- `alternatives` contains suggested changes to existing jobs, keyed by their original IDs. Only the changes are recorded. `instead` and `proposedOrder` explain the earlier review. They have no effect on live assignments.
+- `themes` links ideas that make sense together. The [block index](../README.md) is the place to start.
+
+Keep decisions in their blocks and edit this index only where it supplies useful implementation detail. [How to review and adopt one route](../HOW_TO.md#how-to-review-a-place-again).

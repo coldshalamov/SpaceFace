@@ -137,7 +137,7 @@ pick when nobody tells you to?
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-LOAD-BODIES | use | Six bodies with a weight, a shape and one way to go wrong. First three to begin with |
+| SIM-LOAD-BODIES | new | Six bodies with a weight, a shape and one way to go wrong. First three to begin with |
 | SIM-SHOAL-MELT | use | Ice shrinking in the sun is already designed there |
 | CONTENT-HULL-VERBS-DROP | use | The Pelican dropping real pods |
 | FX-LOAD-SHOWS-HEAVY | use | A loaded ship should look it |

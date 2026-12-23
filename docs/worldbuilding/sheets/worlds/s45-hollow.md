@@ -32,8 +32,6 @@ appears_in_chapters: [B1, B6]
 
 Hollow Station is the layer where the graffiti accumulates longest (10-day maintenance). The contested-jurisdiction nature (Concord and Reach both claim Gate 5 in this band) makes it the half-measure sector — "everything is a half-measure that somehow keeps working, the way a bad weld holds until the first pressure spike."
 
-
-> **22 December 2026.** What is here and what you do is on [the stones](../../../../design/overhaul/world/blocks/pallas.md) now, and that page wins over this section.
 ## Play · Pallas Drift (DIRECT-SECTOR-PLAY-SHEETS, 21 Dec 2026)
 
 *A trade hub that floats inside a machine nobody built.* Index: [sector-play.md](sector-play.md). Code sector `sector_pallas_drift`.

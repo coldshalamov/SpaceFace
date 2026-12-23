@@ -134,7 +134,7 @@ when their Rope goes tight, do you let go on purpose? If everybody just shoots, 
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-JUMPED-ON-THE-ROAD | use | The four ships, the tug and the stall |
+| CONTENT-JUMPED-ON-THE-ROAD | new | The four ships, the tug and the stall |
 | SIM-ROPE-ONE-CATCH | use | One thing on the Rope, so letting go means something |
 | PLAY-BREAK-ROLL | use | Space |
 | PLAY-CHASE-SIGHT-GLASS | use | The fixed sight behind the ship |

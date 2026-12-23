@@ -10,7 +10,7 @@ The first cargo should do four jobs. Teach the Rope, make money, give the alien 
 
 ![Helios flight lanes opening into a crane market above, a pilot-built mining claim and the hook below](art/helios-yard.webp)
 
-**Upper row.** The authorities have spent generations collecting anything heavier than its receipt. Below the immaculate Coalition roof, every dropped thing has a buyer. The day shift flies white patrols in pairs. Yellow tugs wait below the awnings. Follow one long enough and it sells the same dented cabinet to the clerk who dropped it.
+**Upper row.** The authorities have spent generations collecting anything heavier than its receipt. Below the immaculate Coalition roof, every dropped thing has a buyer. The day shift flies white patrols in pairs. At the harbour one [yellow tug with a missing fork](../blocks/helios.md#what-you-do) sells the same dented cabinet back to the clerk who dropped it. Remember its crooked reverse. On a return from Ceres you can give up a clean run at the lift to help it, or simply take the space it makes for you.
 
 Leave a clean route out of Helios Station. Six stones lead to a hull split lengthwise. The starter lane has zero ambient enemies. The eight scrappers at the hull are a local opt-in encounter. Show them stripping plates first. Pulling the coil wakes the [alien](flight.md). Show its first red **preview** without changing aim, then let the pilot decide whether to fight or tow it home under escort. A pilot who never goes near the hull still has ordinary guns, F and the marked job home.
 

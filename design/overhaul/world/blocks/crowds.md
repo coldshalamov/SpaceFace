@@ -92,8 +92,7 @@ behind. They don't learn to dodge that.
 
 ## Place by place
 
-Start every one at eight ships and time it. Aim for the second number. The place's own page has the exact spot they come
-in at, and it wins if this table is behind.
+The two counts are alternative casts to try in an opt-in fight. Start with the smallest formation that has a readable front, a flank and a middle worth splitting. The right size depends on approach, speed, cargo and warning. Eight ships on one line might be easy. Two crossing the only exit can already be too many. Never add hulls just to reach the larger number.
 
 | Where | Who, and how many | Where they come in | What they do |
 |---|---|---|---|
@@ -129,16 +128,13 @@ and selling guns at Io sours nearly everyone.
 
 ## First version
 
-One grey floor, eight Wasps that move as one shape, and a crate. Then twelve, then fifteen, with the frame time on screen.
-The scrappers on [the dead hull](helios.md) are the first real one.
-**The question:** after a throw, do you go through the gap? If you stay where you are and throw again, either the gap
-closes too fast or nobody can see it.
+Try the [dead hull](helios.md) with the same scrappers feeding in along one edge, then splitting round it. Keep the nearby through lane safe. Give someone a reason to cross the gap they make, and see whether the tow still fits before it closes. A pilot who sees it and chooses to keep swinging is exercising judgement. A pilot who never saw it or got pinched by a respawn needs a different approach. Try a larger pack only if the first one lacks weight. Check the real frame cost at the same art quality separately.
 
 ## Plan jobs
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-CROWD-ONE-SHAPE | use | The middle, the loose places, the gap that holds, and running at a third |
+| SIM-CROWD-ONE-SHAPE | new | The middle, the loose places, the gap that holds, and running at a third |
 | SIM-SWARM-FIGHTS-ON-THE-GLASS | use | A crowd you can't see isn't one thing |
 | SIM-RAIDERS-FIGHT-ON-THE-GLASS | use | Same |
 | PLAY-ENEMY-TELLS | use | The odd ones have to warn you |
@@ -154,8 +150,7 @@ closes too fast or nobody can see it.
 
 ## Still open
 
-- **Fifteen ships in Adventure has never been timed** on the owner's laptop. If eight is all it takes, places need more
-  help from walls and shadows to feel full.
+- **The hardware limit is unknown.** A clean frame does not tell us whether the pilot could read the fight. A readable fight that stalls still needs engineering work.
 - An owner's ruling says Adventure fights are a handful of ships. That still holds on the road. For these ten it needs a yes.
 - Thin: how a scrapper takes one thing off a lump. The plans make the lump a single body, so it has to be a knock of one.
 - Thin: burners. The Jackal lays mines today and would need a strip of fire.

@@ -224,8 +224,8 @@ right thing on the second?
 | Job | What to do with it | Why |
 |---|---|---|
 | PLAY-RISE-DESCEND | use | Goes with the first cave. Keep its 32 a second for hovering. PLAY-CLIMB-WITH-THE-NOSE does the rest |
-| SIM-HEIGHT-EVERYWHERE | use | Up and down on every road in Adventure and not only in marked places |
-| PLAY-CLIMB-WITH-THE-NOSE | use | Climbing and diving at flying speed. Without it none of the chase routes work as written |
+| SIM-HEIGHT-EVERYWHERE | new | Up and down on every road in Adventure and not only in marked places |
+| PLAY-CLIMB-WITH-THE-NOSE | new | Climbing and diving at flying speed. Without it none of the chase routes work as written |
 | SIM-DEPTH-BANDS | use | Floors and roofs can't exist without it |
 | SIM-DEPTH-PULL | use | This is fall and rise, already designed |
 | SIM-HEIGHT-COMBAT-SHOTS | use | Floors have to stop shots |
@@ -244,8 +244,8 @@ right thing on the second?
 | CONTENT-STATION-FACES-DATA | use | Keep the eight kinds of station, their signs and their lights. Drop the 35 named clerks and the loudspeaker jokes. Nine other jobs read this table |
 | CONTENT-STATION-SALE-RECEIPT | drop | A clerk signs your receipt with a line of their own |
 | STRUCT-ONE-SECTOR-CARD | use | One file for each place, where today it takes six. Do it before the places start changing |
-| FX-FOUR-LOOKS | use | The band, the turn, the crack and the row of lights, once, for every place |
-| SIM-PLACE-SETTINGS | use | One home for the five settings, starting with go home and stay |
+| FX-FOUR-LOOKS | new | The band, the turn, the crack and the row of lights, once, for every place |
+| SIM-PLACE-SETTINGS | new | One home for the five settings, starting with go home and stay |
 
 ## Still open
 

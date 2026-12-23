@@ -44,8 +44,7 @@ The first two are the same mistake: reaching for what's easy to write down over 
 
 ## How to judge your own work
 
-- **Play it before you call it done.** Do the thing ten times. If you wouldn't choose an eleventh, it isn't finished, whatever the
-  checks say.
+- **Watch the hand.** When someone tries again, what do they do differently? Was there a trick they wanted to try, a mistake they understood, or an instruction they thought they had to follow? A replay count can't tell the difference.
 - **Try it in grey first.** If it isn't fun as plain shapes, effects won't save it. More flash on a weak action makes it louder and no
   better.
 - **Let the player be the cause.** The best moments are ones they set up, a little unsure it would work. Don't script the win for them.

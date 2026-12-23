@@ -104,8 +104,8 @@ think about where the machine would have to walk? Then watch what people put in 
 |---|---|---|
 | CONTENT-RELIC-SITE-CROOK | use | No cage below and no caller. The piece sits in the odd spot, wakes after Ashfall, and you leave something in its place |
 | PLAY-RELIC-CROOK | use | Pull sits on a ship and drags rocks onto it. The machine shows you first |
-| SIM-ORCUS-ROWS | use | Four rows, the tug of war, and the swap |
-| SIM-ORCUS-FETCH | use | The spare slot, and going for its thing in a straight line |
+| SIM-ORCUS-ROWS | new | Four rows, the tug of war, and the swap |
+| SIM-ORCUS-FETCH | new | The spare slot, and going for its thing in a straight line |
 
 ## Still open
 

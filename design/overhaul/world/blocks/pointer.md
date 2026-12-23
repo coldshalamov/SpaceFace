@@ -232,12 +232,12 @@ good-looking cursor and not yet a character, and how the two of you move is the 
 
 | Job | What to do with it | Why |
 |---|---|---|
-| FX-POINTER-CLOUD | use | The nanobot swarm itself: loose and working, with depth, the mark made of it, the stream toward a totem, and the lean, which finds your stolen piece from anywhere |
-| FX-POINTER-GRIP | use | The grip, the split, the fingers and the strands |
-| FX-POINTER-PAIR | use | A twist in the strand and a few outer specks parting at the hull, always below the aiming mark |
-| CONTENT-POINTER-BOND | use | You find it in the dead hull and it bonds with your ship |
+| FX-POINTER-CLOUD | new | The nanobot swarm itself: loose and working, with depth, the mark made of it, the stream toward a totem, and the lean, which finds your stolen piece from anywhere |
+| FX-POINTER-GRIP | new | The grip, the split, the fingers and the strands |
+| FX-POINTER-PAIR | new | A twist in the strand and a few outer specks parting at the hull, always below the aiming mark |
+| CONTENT-POINTER-BOND | new | You find it in the dead hull and it bonds with your ship |
 | CONTENT-RELIC-SPINE | use | Only pulling it out on your Rope frees the coil: no rock, no creeping, no discovery plate, no call. The alien runs up the line. In Swarm the card is only the stun, since the alien's already there |
-| FX-POINTER-CHASERS | use | Five lights that follow what you let go of |
+| FX-POINTER-CHASERS | new | Five lights that follow what you let go of |
 | fh2-feel-frame-21-verb-marks-one-draw | use | The pointer and the mark in one draw is what makes this cheap |
 | FX-THROW-READS-AIM | use | The dotted path for a throw. It should look like the same lights |
 | PLAY-PAD-TELEKINESIS | use | One button for telekinesis fits either stick layout |

@@ -23,7 +23,7 @@ The second column names existing **data references** from the [sector cards](../
 
 | Sector | Start with | New work and visible state change |
 |---|---|---|
-| [Helios Prime](home.md#helios-prime) | `place_dead_hulk`, `place_tally_post`, `place_landmark_candle_fleet`, Helios Station | **New** split coil cradle that opens into bare ribs. **Kit** scalloped crane market, white weigh shed, net roofs and price rack. For the claim, animate drill, hook and drive separately. |
+| [Helios Prime](home.md#helios-prime) | `place_dead_hulk`, `place_tally_post`, `place_landmark_candle_fleet`, Helios Station | **New** split coil cradle that opens into bare ribs. **Kit** scalloped crane market, white weigh shed, net roofs and price rack. Reuse a yellow work tug with one fork missing, a bright weld, cabinet and bent/straight piling. Read the asymmetric fork overhead and the sideways recovery in chase. For the claim, animate drill, hook and drive separately. |
 | [Ceres Belt](home.md#ceres-belt) | `place_ceres_grave_shard`, `place_worklight_tower`, Mill | **New** chalk pillar set with fading prints and breakable cross-wall revealing a real bore. **Kit** yellow cage, miners' gun rests, paired headlight shutters. |
 | [Vesta Forge](home.md#vesta-forge) | `place_vesta_furnace_crown`, Morrowglass and cold drill | **New** four-clamp rotor with tow handle. **Kit** modular sluice, six slab gates with moving shadow, crane, cave glass holding cargo silhouettes. |
 | [Tethys Junction](home.md#tethys-junction) | Customs Gate, `place_lane_pin`, switchyard stock | **New** habitable engine and coupler. **Kit** sleeping, market and open freight cars on one 90-long chassis. Three families use horn and roof silhouette as well as paint. |

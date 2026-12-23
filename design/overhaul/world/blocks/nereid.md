@@ -133,8 +133,8 @@ game: did anyone use free height when nothing made them? If not, this place lose
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-NEREID-RISE | use | Things float up and stick, a bar turns a house over, outlines catch them, and the Rope reaches 120 up and down |
-| CONTENT-NEREID-TOWN | use | The sheet, the holes, the two streets and the store |
+| SIM-NEREID-RISE | new | Things float up and stick, a bar turns a house over, outlines catch them, and the Rope reaches 120 up and down |
+| CONTENT-NEREID-TOWN | new | The sheet, the holes, the two streets and the store |
 | SIM-SHOAL-MELT | use | Ice shrinking in the sun, with hills to hide behind. It was the whole place. Now it's the trip out |
 | FX-SHOAL-LOOK | use | Gold sun and glitter on top is right. Make the sheet clear, and add the green underneath |
 | CONTENT-NEREID-RESIDENTS | use | Keep the scale that pays for ice that kept its weight. Drop the three named people |

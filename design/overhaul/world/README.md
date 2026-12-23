@@ -3,13 +3,11 @@
 **"… a fun physics playground vibe with crimsonland/freelancer swarm/dogfight combat."** That's the owner's own line for it, and
 everything here hangs off it.
 
-This is what SpaceFace is made of, as a full game: every place on the chart, every Swarm room, every road, and the things that run
-through all of them. Each block says what is physically there, piece by piece, with a map, what you do with it, and which
-jobs in the plans build it.
+**Design for the rest of the launch game.** The ship, the engine, the first sector and the early Swarm fights get built from [the foundation on master](https://github.com/coldshalamov/SpaceFace/blob/master/build_map.md). Keep working there if that's your job. This PR is where the rest of the world can change while the feel of the game settles.
 
-**All of it is a proposal** unless a block's state says `agreed`. It came out of a night's work with the owner on 22 December
-2026. The owner's own ideas are marked in every block under *Whose idea*. Apart from pieces marked `(built)`, nothing here has
-been flown.
+**Reviewing the world?** Pick a [trip](atlas/README.md). Read the [limits and local character](FRAMEWORK.md), then follow it through a mistake and a return journey. [Improve the route in place](HOW_TO.md#how-to-review-a-place-again). The [design index](proposed-jobs/) keeps the previous review's implementation ideas out of the job picker. Nothing here adds work to a foundation milestone.
+
+The owner's ideas are marked under *Whose idea*. `agreed` records a direction. `(built)` marks an existing piece. Neither means the proposed route around it has been played.
 
 ## Fly the routes
 
@@ -22,8 +20,8 @@ been flown.
 - **Three places that had no page:** [the catchers](blocks/rhea.md) at Rhea, [the post office](blocks/proteus.md) at Proteus, [the long pull](blocks/haumea.md) at Haumea.
 - **Five weak roads rebuilt** round a decision: [Sedna](blocks/sedna.md), [Orcus](blocks/orcus.md), [Phoebe](blocks/phoebe.md), [Eris](blocks/eris.md), [Dione](blocks/dione.md).
 - **[What a throw really does](atlas/research.md#what-a-throw-really-does),** measured. A starter ship can't sling anything over 100, so pages that asked it to were changed, and [climbing](blocks/ground.md) is your nose and not a lift.
-- **[The empty road](atlas/research.md#the-empty-road).** Moving the gates in halves the dead stretches, and it's numbers in one file.
-- **Each Swarm room shows its own trick in ten seconds,** and the [Foundry's](blocks/foundry.md) turning floor is a weapon.
+- **[The empty road](atlas/research.md#the-empty-road).** Where to compare a shorter leg with a better reason to fly the long one.
+- **Three invitations on arrival.** A press casting light under the [Foundry](blocks/foundry.md) floor, a stone curving toward Lagrange's core and a hulk bobbing in Cryo ice. They can all wait for the pilot.
 
 Open the [flight atlas](atlas/README.md) for **all 25 Adventure sectors, the first claim and three Swarm rooms**.
 Pick a sector to see the people who work there, where to throw something, what is under the floor and what changes on the way back.
@@ -35,7 +33,7 @@ a control or a boss order. None of the concept paintings are screenshots.
 - [Two hands, two views](atlas/flight.md) covers the alien sight, glass Rope and flying back to overhead under a bridge.
 - [How much fits](atlas/research.md) gives local density ranges, worked layouts and a play study. [The Plow, bank and launch post](atlas/tools.md) are the first setups.
 - [All 30 rounds in each room](atlas/swarm.md#round-by-round) sit beside [the model list](atlas/models.md) and [the concept art](atlas/art/README.md).
-- [Build order](../../../build_map.md#world-design-after-the-first-swing) keeps the existing milestones. The earlier queue changes below remain proposals.
+- [First things to try](#what-to-try-when-the-foundation-is-ready) pairs each uncertain idea with one small playable test.
 
 ![The chart](maps/world.svg)
 
@@ -141,35 +139,31 @@ the last night you tow it home through the city you started in, with everybody a
 
 <!-- end blocks -->
 
-## What to build and play first
+## What to try when the foundation is ready
 
-**The jobs are in [the list](../../../plans/first-hour/fh2-jobs.json) now,** and the owner's order stands: the first swing, five strangers, the free ten rounds, Swarm on sale, then Adventure. The tests of rooms two and three start at 40, once the free rounds are out. Everything in Adventure starts at 60. Inside that, this is the order. The [build map](../../../build_map.md#world-design-after-the-first-swing) says what to learn from each.
+Each line is a way to find out whether more of that idea is worth making. Choose the piece that answers a live question. These examples carry no scheduling priority.
 
-**Cheapest first.** [Moving the gates](atlas/research.md#the-empty-road) is an afternoon and it's the biggest single change to how full Adventure feels. It's first in line in Adventure. If the owner lets one thing jump the queue, it's that.
+| What needs to work | Smallest useful comparison | What would change the design |
+|---|---|---|
+| [One pack and one swing](atlas/swarm.md) | The same opening played cautiously, boldly and after a miss. Keep the lone crate and the second rush separate. | If the pilot can't act or recover, repair the approach and the warning. If a successful throw seems accidental, make its path and aftermath clearer. |
+| [Two hands](atlas/flight.md) | While towing, move the pin, mark a ship, switch view and release. Try the same move with a stick. | Any drift, stolen steering or lost release takes precedence over particle effects. |
+| [Power as a tool](atlas/tools.md) | In a later fight, use the Plow to sweep a seam into mines, bank a shot off one plate or miss a post and release early. | A tool worth exporting leaves an obvious opportunity a player seeks out again. Change reach or the sightline before raising damage. |
+| [Three rooms](atlas/swarm.md#round-by-round) | Let one machine through the Foundry floor, feed one pulse at Lagrange, recover one bad throw from Cryo. | If the same throw works unchanged in all three, change the consequence. Keep scored play planar. |
+| [Free flight](blocks/ground.md) | Take a loaded shortcut beneath a lip, switch back under cover, drop and recover the load. Repeat in open space. | Keep one world. Fix mismatched aim, occlusion, pursuit or clearance in the shared system before repeating a cave. |
+| [A place you remember](FRAMEWORK.md) | Interrupt a working tug, leave by another gate and come back after a save. | The same crew and load should tell you what became of them. A missing consequence needs better staging before it needs more NPCs. |
+| [A trick worth bringing home](blocks/strange.md) | Take one Pallas heart to a second sector. Compare the same job with ordinary scrap. | If it never changes a choice on the second trip, reconsider the other six cargo types. |
+| [A road worth keeping](atlas/research.md#the-empty-road) | Compare the same arrival at today's spacing, with one shorter leg, and at full length with existing traffic doing visible work. | Keep distance when it gives time for anticipation, navigation, recovery or a decision. A smaller number alone settles nothing. |
 
-Each of these is worth playing by itself, in plain grey shapes. If one isn't fun like that, don't build the rest of it.
-
-1. **The first Swarm room, with wrecks sticking to what you swing.** Already first in the plans. Leave it there. Everything
-   below waits on the owner flying it and wanting another go. ([the lump](blocks/haul.md))
-2. **[The living pointer](blocks/pointer.md),** then one **[launch totem](blocks/totem.md).**
-3. **[Lagrange](blocks/lagrange.md)'s core** that you feed and set off, and one hole in **[Cryo](blocks/cryo.md)'s ice.**
-4. **One stone at [Pallas](blocks/pallas.md)** that flies home through whatever's in the way. **Then take its [heart](blocks/strange.md) somewhere else** and see if it's still fun there. That's the test of the whole second pass.
-5. **[Being jumped](blocks/dogfights.md):** four ships on an empty road while you're towing something.
-6. **One cave at [Ceres](blocks/ceres.md):** a shaft, headlights, a wall that stays broken, people who follow you in. This is the
-   test of flying down.
-7. **Wrecks that stick in Adventure,** then the dead hull outside [Helios](blocks/helios.md) with scrappers all over it.
-8. **[Towing a grey ball the size of the moon](blocks/story.md)** through a crowd. If that isn't great, the ending needs a new idea.
+Commission a unique model when its [silhouette and purpose](atlas/models.md) survive the route. Use the existing kit everywhere it tells the same story.
 
 ## What needs the owner's yes
 
 The owner settled three on 22 December. **Two views:** behind your ship you fly up and down, anywhere in Adventure. **Police:** [harpoons](blocks/harpoons.md), and not a lump of iron. **The ending** doesn't matter
 yet, so [the moon](blocks/story.md) stands, the old second half stays parked, and nobody should spend time on either.
 
-Three more that used to be on this list are settled. **Adventure waits its turn,** because we kept the owner's order. **Rooms two and three
-wait for the free edition,** and then get one small test each before their thirty rounds are written. **Pilots stuck to your lump don't
-complain on the radio,** because on 22 December the owner said "Nobody really cares about these squawk things or pilot names."
+**No compulsory chatter.** On 22 December the owner said "Nobody really cares about these squawk things or pilot names." Show people at work. Keep radio complaints off the haul. Try the other rooms' machines before committing to their round plans.
 
-These are still open. They're also in the [rulings](../00_RULINGS.md#open-questions-from-the-world-pages-22-december), and until there's a yes the old call stands.
+Open design questions for this PR follow. Existing [foundation decisions](https://github.com/coldshalamov/SpaceFace/blob/master/design/bible/README.md) govern the running game until deliberately changed.
 
 - **The store line "They complain the whole way"** has nothing behind it now. It needs a new second line.
 - **The older controller preset turns the ship with the right stick.** The [new design](atlas/flight.md) follows the owner's
@@ -179,18 +173,18 @@ These are still open. They're also in the [rulings](../00_RULINGS.md#open-questi
 - **Whether you and the alien are the concept of the whole game.** The owner is considering it. [The pointer](blocks/pointer.md) says what a yes
   would mean.
 - **A lump with a [strange thing](blocks/strange.md) in the middle doesn't burst in empty air.** The hit sheet says every lump does, after two and a half seconds. This is the one exception we want.
-- **Moving the gates.** [It fills the chart](atlas/research.md#the-empty-road) and it also makes the world smaller. The six roads and the last tow stay long.
+- **Moving a gate.** [Try one arrival](atlas/research.md#the-empty-road) before changing a network. Keep the six open roads and the last tow long.
 - **[The launch totem](blocks/totem.md)** first shows up in round 7. It's in line with the free ten rounds, after the five strangers.
 
-Version 1 stays what it is: Swarm, and Adventure's first few hours. Everything past that is what's being built toward.
+Planning the world separately lets the foundation settle first. The aim is one game at launch. No separate purchase or release calendar is implied.
 
 ## What's weak
 
-- **Nobody has flown any of it.** What a throw does, how fast things fall and how empty the road is have been measured. Whether any of it is *fun* hasn't, and more paper won't tell you.
+- **Nobody has flown any of it.** Throw and fall probes measure motion. The road survey measures gaps between marks on a map. Whether any of it is *fun* hasn't, and more paper won't tell you.
 - **Funny on a page isn't funny.** [Everybody's Ropes](blocks/ropes.md) are the riskiest joke here. One grey thief who won't let go would settle it in an afternoon.
 - **[Harpoons](blocks/harpoons.md) could be miserable.** The owner's worry, and a fair one. The page has rules for how often, and what to take out first.
 - **Strange cargo could be a gimmick.** If people use one once and leave the next, it is, and the whole second pass leans on it.
-- **Nobody in this world cares about you** except the pointer. There's no one you'd go out of your way for.
+- **Does anyone care about the [tug at Helios](blocks/helios.md)?** Its missing fork and the turns it gives up should be enough to recognise it later. If nobody does, change the encounter before adding dialogue.
 - **The size of it.** Built to the full, this is years. Every block has a small first version for that reason.
 - **Hours 6 to 10** rest on ordinary fights and loads being good, and paper can't say whether they are.
 - **A moon over a city** will remind people of another game. What's different is that you tow it.

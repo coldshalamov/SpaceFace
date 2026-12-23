@@ -70,7 +70,6 @@ For a specific gameplay brief use `node plans/first-hour/fh2-status.mjs --find=t
 ## Working references
 
 * [Design decisions and production order](../../build_map.md) and [owner rulings](../../design/overhaul/00_RULINGS.md)
-* [The world pages](../../design/overhaul/world/README.md): what is in every sector, road and Swarm room
 * [Architecture](../../design/program/engine/INVARIANTS.md), [performance](PERFORMANCE-PLAN.md) and [playable flight](../../design/overhaul/10_ENGINE.md)
 * [Module owners](../../docs/MODULE_MAP.md), [fast checks](../../docs/TASK_ROUTER.md) and [small polish](../../design/program/INFERENCE_IDEAS.md)
 

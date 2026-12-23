@@ -1,22 +1,104 @@
-// How near each gate can come while staying 450 clear of everything in its place. Last argument: where to save the answer.
+// Draft alternate endpoints, never writes sector data.
 // node design/overhaul/world/atlas/probes/gates.mjs . design/overhaul/world - moved.json
-import {readFileSync,readdirSync} from 'node:fs';import {pathToFileURL} from 'node:url';
-const [repo,world]=process.argv.slice(2);const {SECTORS}=await import(pathToFileURL(repo+'/src/data/sectors.js'));
-const nums=s=>[...s.matchAll(/(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/g)].map(m=>[+m[1],+m[2]]);
-function pts(w){const n=(w.match(/(\d+) of them/)||[])[1]|0;let m;if(/^anywhere/.test(w))return[];if(m=w.match(/^(ring|spread) (\d+) round (.*)/)){const c=nums(m[3])[0];return [[c[0],c[1],+m[2]]]}
- const p=nums(w);if(/^line/.test(w)&&p.length>1){const k=n||2;return Array.from({length:k},(_,i)=>[p[0][0]+(p[1][0]-p[0][0])*i/(k-1||1),p[0][1]+(p[1][1]-p[0][1])*i/(k-1||1),0])}
- if(/^path/.test(w)){const o=[];for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]),k=Math.ceil(L/60);for(let t=0;t<=k;t++)o.push([a[0]+(b[0]-a[0])*t/k,a[1]+(b[1]-a[1])*t/k,0])}return o}return p.slice(0,1).map(q=>[...q,0])}
-const sz=s=>{let m;if(m=s.match(/r (\d+)/))return +m[1];if(m=s.match(/(\d+) x (\d+)/))return Math.max(+m[1],+m[2])/2;return 10};
-const pages={},kind={};for(const f of readdirSync(world+'/blocks')){const t=readFileSync(world+'/blocks/'+f,'utf8').replace(/\r/g,'');const s=(t.match(/^sector: (\S+)/m)||[])[1];if(!s||s==='none'||/kind: room/.test(t))continue;const k=(t.match(/^kind: (\S+)/m)||[])[1];
- const sec=t.split(/\n(?=## )/).find(x=>x.startsWith("## What it's made of"))||'';const rows=sec.split('\n').filter(l=>/^\|/.test(l)).slice(2).map(l=>l.slice(1).split('|').map(x=>x.trim())).filter(r=>r.length>=6&&!/gate/i.test(r[0]));
- kind[s]=k;(pages[s]??=[]).push(...rows.flatMap(r=>pts(r[1]||'').map(p=>[p[0],p[1],p[2]+sz(r[3]||'')])).filter(p=>p[2]<2000))}
-const OUT={};const KEEP={sector_pallas_drift:['sector_ceres_belt'],sector_helios_prime:[]};
-const HX=119.7,HZ=71.1;const P=o=>o.pos||o.position;const sum=[];
-for(const s of SECTORS){const pg=pages[s.id]||[];const st=(s.stations||[]).map(P).filter(Boolean).map(p=>[p.x,p.z,90]);const ob=[...pg,...st];if(!ob.length||kind[s.id]==='road'){console.log(s.id.slice(7).padEnd(18),'road, gates stay');continue}
- const cx=ob.reduce((a,p)=>a+p[0],0)/ob.length,cz=ob.reduce((a,p)=>a+p[1],0)/ob.length;const line=[];
- for(const g of s.gates||[]){const p=P(g);if(!p)continue;const to=g.to.slice(7);if((KEEP[s.id]||[]).includes(g.to)){line.push(`${to} stays`);sum.push([1,1]);continue}
-  let best=1;for(let k=1;k>=.3;k-=.02){const x=cx+(p.x-cx)*k,z=cz+(p.z-cz)*k;const clear=Math.min(...ob.map(o=>Math.hypot(o[0]-x,o[1]-z)-o[2]));if(clear<450)break;best=k}
-  const x=Math.round((cx+(p.x-cx)*best)/10)*10,z=Math.round((cz+(p.z-cz)*best)/10)*10;const d=(a,b)=>Math.hypot(a-cx,b-cz);(OUT[s.id]??={})[g.to]={x,z};line.push(`${to} ${p.x},${p.z} > ${x},${z} (${Math.round(d(p.x,p.z))}>${Math.round(d(x,z))})`);sum.push([d(p.x,p.z),d(x,z)])}
- console.log(s.id.slice(7).padEnd(18),line.join(' | '))}
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-import {writeFileSync} from 'node:fs';writeFileSync(process.argv[5],JSON.stringify(OUT))
+export const position = o => o.pos ?? o.position ?? o.center ?? (o.x != null ? o : null);
+const coordinates = s => [...s.matchAll(/(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/g)].map(m => [+m[1], +m[2]]);
+const circle = ([x, z], radius) => ({ x, z, radius });
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+function footprints(where, size, reserve) {
+  if (where.startsWith('anywhere')) return [];
+  const points = coordinates(where);
+  if (!points.length) return [];
+  const rect = size.match(/^(\d+(?:\.\d+)?) x (\d+(?:\.\d+)?)/);
+  const radius = rect ? Math.hypot(+rect[1], +rect[2]) / 2 : +(size.match(/^r (\d+(?:\.\d+)?)/)?.[1] ?? 10);
+  const count = +(where.match(/(\d+) of them/)?.[1] ?? 0);
+  const ring = where.match(/^(ring|spread) (\d+(?:\.\d+)?)/);
+  if (ring) {
+    const [x, z] = points[0], r = +ring[2];
+    // Reserve the full disc for placement. A spread does not specify individual positions.
+    if (reserve) return [circle(points[0], radius + r)];
+    if (ring[1] === 'spread') return [];
+    const n = count || 8;
+    return Array.from({ length: n }, (_, i) => {
+      const a = 2 * Math.PI * i / n;
+      return circle([x + r * Math.cos(a), z + r * Math.sin(a)], radius);
+    });
+  }
+  if (/^(line|path) /.test(where)) {
+    const out = [];
+    for (let i = 1; i < points.length; i++) {
+      const [x, z] = points[i - 1], dx = points[i][0] - x, dz = points[i][1] - z;
+      const length = Math.hypot(dx, dz), path = where.startsWith('path');
+      const n = path ? Math.max(1, Math.ceil(length / 60)) : Math.max(1, count - 1);
+      const padding = reserve && path ? length / (2 * n) : 0;
+      for (let j = i === 1 ? 0 : 1; j <= n; j++) out.push(circle([x + dx * j / n, z + dz * j / n], radius + padding));
+    }
+    return out;
+  }
+  return [circle(points[0], radius)];
+}
+
+export function readPlaces(world, reserve = false) {
+  const pages = new Map();
+  for (const file of readdirSync(join(world, 'blocks')).filter(f => f.endsWith('.md'))) {
+    const text = readFileSync(join(world, 'blocks', file), 'utf8').replaceAll('\r', '');
+    const id = text.match(/^sector: (\S+)/m)?.[1], kind = text.match(/^kind: (\S+)/m)?.[1];
+    if (!id || id === 'none' || kind === 'room') continue;
+    const place = pages.get(id) ?? { road: false, pieces: [], built: [] };
+    place.road ||= kind === 'road';
+    pages.set(id, place);
+    const section = text.split(/\n(?=## )/).find(s => s.startsWith("## What it's made of")) ?? '';
+    const table = section.match(/^\| Piece \|[^\n]*\n\|[^\n]*\n((?:\|[^\n]*(?:\n|$))+)/m)?.[1] ?? '';
+    for (const row of table.trim().split('\n')) {
+      const [name, where, , size, type] = row.slice(1).split('|').map(s => s.trim());
+      // The actual travel gates come from sectors.js. Vesta's moving gates are machinery.
+      if (!size || /^Gate to /i.test(name) || type === 'takes it') continue;
+      if (!reserve && type === 'people') continue;
+      const target = !reserve && /\(built\)/i.test(name) ? place.built : place.pieces;
+      for (const p of footprints(where, size, reserve)) {
+        if (p.radius < 2000) target.push(p);
+      }
+    }
+  }
+  return pages;
+}
+
+function candidate(origin, centre, obstacles) {
+  const clear = point => obstacles.every(o => distance(o, point) >= o.radius + 450);
+  if (!clear(origin)) return origin;
+  let best = origin;
+  for (let step = 49; step >= 15; step--) {
+    const snap = key => Math.round((centre[key] + (origin[key] - centre[key]) * step / 50) / 10) * 10;
+    const point = { x: snap('x'), z: snap('z') };
+    if (!clear(point)) break;
+    if (distance(point, centre) < distance(best, centre)) best = point;
+  }
+  return best;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [repo, world, , output] = process.argv.slice(2);
+  const { SECTORS } = await import(pathToFileURL(join(repo, 'src/data/sectors.js')));
+  const pages = readPlaces(world, true), moved = {};
+  for (const sector of SECTORS) {
+    const place = pages.get(sector.id);
+    if (!place || place.road) continue;
+    const stations = (sector.stations ?? []).map(o => ({ ...position(o), radius: Math.max(90, o.radius ?? 0) }));
+    const obstacles = [...place.pieces, ...stations];
+    if (!obstacles.length) continue;
+    const mean = key => obstacles.reduce((sum, p) => sum + p[key], 0) / obstacles.length;
+    const centre = { x: mean('x'), z: mean('z') };
+    for (const gate of sector.gates ?? []) {
+      if (sector.id === 'sector_pallas_drift' && gate.to === 'sector_ceres_belt') continue;
+      const origin = position(gate), point = candidate(origin, centre, obstacles);
+      if (point === origin) continue;
+      (moved[sector.id] ??= {})[gate.to] = point;
+      console.log(sector.name, 'toward', gate.to, origin.x, origin.z, '=>', point.x, point.z);
+    }
+  }
+  writeFileSync(output, JSON.stringify(moved, null, 2) + '\n');
+}

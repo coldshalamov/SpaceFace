@@ -114,7 +114,7 @@ Three stations were supposed to feed everybody out here, and then nobody came to
 ## Who's there
 
 - **Gardeners,** a dozen, in slow little ships with watering arms. They have a grudge and all the time in the world.
-- **Burners,** the crowd: start with eight, aim for ten. The Sker crews want the metal under the leaves. They come in
+- **Burners,** the crowd: try eight, or ten if their burn fronts still leave a route to the garden. The Sker crews want the metal under the leaves. They come in
   through one gap in a line abreast and lay a strip of fire behind each ship. A strip lasts five seconds on a path and
   twelve on a bed. They don't turn round for you until you've dropped two of them, so the first pass is yours.
 - They take one wheel at a time. If you don't come, they burn two beds and leave.
@@ -149,9 +149,9 @@ land well, try six seconds, and then try starting them with an empty wheel and a
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-CHARON-ROOTS | use | Taking root, the limit, what clears them and the saved list |
-| CONTENT-CHARON-GARDENS | use | The three wheels, the shed, the pods |
-| CONTENT-CHARON-BURNERS | use | The crowd with fire |
+| SIM-CHARON-ROOTS | new | Taking root, the limit, what clears them and the saved list |
+| CONTENT-CHARON-GARDENS | new | The three wheels, the shed, the pods |
+| CONTENT-CHARON-BURNERS | new | The crowd with fire |
 | SIM-HAUL-ADVENTURE | use | Wrecks have to stick out here before burying a lump means anything |
 
 The plans have almost nothing at Charon but a refinery with odd things to scan round it. Those stay, away from the wheels.

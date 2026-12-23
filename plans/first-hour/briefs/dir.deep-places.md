@@ -1,7 +1,5 @@
 # Five deep places: what height makes possible
 
-> **22 December 2026.** The [world pages](../../../design/overhaul/world/README.md) win over this sheet wherever they describe the same place. **The shared rules in section 1 stand. The five places do not.** The Choir is now [one cave at Ceres](../../../design/overhaul/world/blocks/ceres.md), and it comes first. The Ledger Core is [the freight lifts at Helios](../../../design/overhaul/world/blocks/helios.md), the Cold Floor is [the glass floor at Vesta](../../../design/overhaul/world/blocks/vesta.md), the Upside Market is [the town under the ice](../../../design/overhaul/world/blocks/nereid.md), and the Blue Throat is [the holes in Cryo](../../../design/overhaul/world/blocks/cryo.md) and [the crack at Haumea](../../../design/overhaul/world/blocks/haumea.md). Climbing means pointing the nose up ([shared rules](../../../design/overhaul/world/blocks/ground.md)).
-
 **Player gets:** five places that can only be reached by flying up or down from the lane. Each one teaches one thing height makes possible, and none of it can be done on the flat:
 
 | # | Place | Sector | Hours | What height makes possible | Verb | Reward (9A.4) |

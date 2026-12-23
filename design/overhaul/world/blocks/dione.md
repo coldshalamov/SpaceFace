@@ -90,7 +90,7 @@ scoop yourself?
 | Job | What to do with it | Why |
 |---|---|---|
 | CONTENT-RELIC-SITE-COUNTERWEIGHT | use | Most of it looks built. Cut the way in down to the hole, or the barge has nothing to lie on, and have the machine show a number, not talk |
-| SIM-DIONE-SEESAW | use | The scoop and the kick |
+| SIM-DIONE-SEESAW | new | The scoop and the kick |
 | PLAY-RELIC-COUNTERWEIGHT | use | In the game. The trick shouldn't count for a paid load |
 | FX-RELIC-CLUES | use | The tilted beam and chain come up with the site, not later. Draw them solid |
 | fh2-d-practice-yard-retire-dione | use | Target practice moves to Helios |

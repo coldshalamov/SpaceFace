@@ -110,8 +110,8 @@ pick a harder one without being told to?
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-PROTEUS-POST-OFFICE | use | Well, deck, six bells, the lost mail |
-| CONTENT-PROTEUS-SKIMMERS | use | The thieves, so it isn't a putting green |
+| CONTENT-PROTEUS-POST-OFFICE | new | Well, deck, six bells, the lost mail |
+| CONTENT-PROTEUS-SKIMMERS | new | The thieves, so it isn't a putting green |
 
 ## Still open
 

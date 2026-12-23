@@ -2,7 +2,7 @@
 
 **What the player gets.** You start with a gun and a Rope. You swing a crate into a ship, the ship breaks and sticks to
 it, and now you are swinging two. Half a minute later you are dragging eight dead ships round your own tail like a
-wrecking ball, the whole crowd is backing away from you, and you have to decide: one more, or let go now. Let go and
+wrecking ball, their pilots are complaining on the radio, and you have to decide: one more, or let go now. Let go and
 it flies across the room, hits the big one and bursts. When you finally lose, Kiln reads out what you did and gives
 you 412 years. You want to do it again, and you want somebody to see it.
 
@@ -45,8 +45,7 @@ way, one of them with a Rope of its own that wants yours, the four starter hulls
 need. The update is the second helping: **Cellmates** (section 12), a bend for every power, the other hulls' rules, the work
 ships, the Nightly.
 A second wave of news sells a small game twice, and a smaller box that is finished beats a bigger one that is not. If the
-first half is late, nothing in the second half may be started. Rooms two and three are flown once as a first version
-(DIRECT-THE-OTHER-TWO-ROOMS) before their rounds are written. What is in them is on [the world pages](../../../design/overhaul/world/README.md).
+first half is late, nothing in the second half may be started.
 
 90 and above: tidying that no player meets. Do it when a builder has nothing else that is free.
 
@@ -254,10 +253,11 @@ start, taller than any ship in the room, with a smiley sprayed on it. It shows w
 | Voice | How much |
 |---|---|
 | **Kiln** | She opens a round with one line and reacts to one deed in it. Never explains, never cheers. Her face, cut to a three-tone stencil, is at the Swarm door and beside her verdict on Run Over. Never during a round |
-| **The freight: gone** | The owner, 22 December: "Nobody really cares about these squawk things or pilot names." Pilots stuck to a haul say nothing, and there is no squawk. What this row used to say: The pilots stuck to your haul. Short, human, put out. One line at a time beside the lump, at most one every 6 s, never over a lesson, a warning or Kiln. They have names. "Is that Dez?" "Hi, Dez." / "That's a press. That's a PRESS." / "I think I live here now." |
+| **The freight** | The pilots stuck to your haul. Short, human, put out. One line at a time beside the lump, at most one every 6 s, never over a lesson, a warning or Kiln. They have names. "Is that Dez?" "Hi, Dez." / "That's a press. That's a PRESS." / "I think I live here now." |
 | Everyone else | Silent in the Pit. No cargo demands, no taunts, no patrol talk |
 
-Nobody dies in the Pit. They are cross, and they will be back. No machine reads anything aloud, and Kiln is silent until a human records her.
+Nobody dies in the Pit. They are cross, and they will be back. No machine reads any of this aloud: the freight is a
+squawk through a bad radio, and Kiln is silent until a human records her.
 
 **The gallery watches.** Lamps along the crane rails are the crowd (`04_SWARM.md` already has them). They lean in as
 the haul grows, stamp in time with the band from five aboard, and throw their light about when it lands.
@@ -348,8 +348,8 @@ looks like a gig poster pasted up in a scrapyard:
 Nothing here is worked on until the owner says the game is good.
 
 - **The line, everywhere, word for word: "Every wreck sticks to your wrecking ball."** Under it, where there is room:
-  a second line that is still to be written. "They complain the whole way" went on 22 December, when the talk did.
-- The line is also the test of the game: if ten minutes of play do not make somebody say it, the game is wrong and not the line.
+  "They complain the whole way." It is also the test of the game: if ten minutes of play do not make somebody say it, the
+  game is wrong and not the line.
 - The store picture is made and waiting (`tools/art/house-prints/refs/store.webp`).
 - The free edition is never called a demo in player-facing words.
 - The dates, prices and store timings worked out on 21 December are in this section's history (commit 474ae54c35). Look
@@ -359,7 +359,7 @@ Nothing here is worked on until the owner says the game is good.
 
 | Waits for | What |
 |---|---|
-| the owner's yes | haul pay, boss pile-in, haul cards, the house ball, the band following the haul |
+| the owner's yes | haul pay, boss pile-in, haul cards, the house ball, the freight's talk, the band following the haul |
 | the owner saying the game is good | everything about selling it (section 11) |
 | five strangers | new work in Adventure, the yard, relics, strangers' scenes. Its door keeps opening, its saves keep loading, its crashes are fixed |
 | the free edition | rooms two and three, bosses after round 10, the round shuffle, four new enemy kinds, the Nightly |

@@ -1,7 +1,5 @@
 # The cast notices what you did
 
-> **22 December 2026.** The owner, 22 December: "Nobody really cares about these squawk things or pilot names." The fixer at Helios is just the fence on screen. The people here still give out the first shift's jobs. Do not add more talk, and keep what is here short. Station clerks have no names ([shared rules](../../../design/overhaul/world/blocks/ground.md)).
-
 **Player gets:** the eleven people a pilot meets in the first shift sound like eleven different people, and each one, the next time they talk to you, says one dry line about the biggest thing you did since they last saw you: a relic found, a first time Wanted, a claim staked, a new hull, a death, a boss dropped in the Pit. Kessler at the scale, KAEL on the radio and Madame Kiln in the Foundry each have twelve lines per deed, so nobody repeats themselves in an evening. The two doors hear about each other: Kiln knows you found a relic, and the Helios dockmaster knows you killed her headliner.
 
 **Files:** this brief touches no source. Its nine builder jobs (group `cast-sheets`, section 5) name their own files. Rows already on the board change as listed in section 6.

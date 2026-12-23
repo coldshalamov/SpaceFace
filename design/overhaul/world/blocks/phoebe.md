@@ -92,8 +92,8 @@ Ten grey posts that hold a hit for four seconds and give it back, three dummies 
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-CHIME-ROAD | use | The two rows, what rings them and what breaks them |
-| SIM-CHIME-GIVES-IT-BACK | use | Holding a blow, letting it go, and passing it on. The [loud crystal](strange.md) you can carry is the same thing |
+| CONTENT-CHIME-ROAD | new | The two rows, what rings them and what breaks them |
+| SIM-CHIME-GIVES-IT-BACK | new | Holding a blow, letting it go, and passing it on. The [loud crystal](strange.md) you can carry is the same thing |
 
 ## Still open
 

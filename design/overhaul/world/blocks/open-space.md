@@ -21,10 +21,7 @@ quick way. Between the gates of two neighbours there's usually 5,000 to 18,000 u
 that's under a minute. Towing, you can't use the drive, and it's one to three. So the road matters most when you're
 carrying something.
 
-There are two skies to build. **From above,** the camera looks down, so everything worth looking at has to be **under** you, in
-layers, and the deeper it is the slower it slides. **Behind your ship** you're looking ahead, so the same things have to stand
-**in front of** you, over you and on both sides. That second one is where *soaring* happens, and it has its own part below. The same planet and ring are placed twice, once for each view. None of the
-far things can be touched, and none of them costs a moving body.
+**One sky, two framings.** From above, the dark limb passes under the ship and a thin band of ice cuts it. From behind, the same band rises across the horizon. Keep the sun, ring, planet and landmarks on the same world bearings, with the same lit side and the same approach. Change the framing, streaks and distant detail as the camera turns. Never move a landmark to meet the lens. A shadow, arch or light that promises a flyable route belongs to real geometry. Distant scenery has no collision.
 
 | Piece | Where | Up or down | Size | Kind | What it's for |
 |---|---|---|---|---|---|
@@ -96,7 +93,7 @@ space", and this is the view for it. Nobody's shooting, nothing needs doing, and
 - **You're not alone.** This is when your [pointer](pointer.md) crosses over and back in front of you and loops round the ship. It's
   the best place in the game to see the two of you together.
 
-**Up and down.** Behind your ship you can climb and dive on any road, [with your nose](ground.md). This is where it pays most. From above you stay flat, so the big sights still come up to your level as well. At 32 a second the ring at 900 down is half a
+**Up and down.** Behind your ship you can climb and dive on any road, [with your nose](ground.md). This is where it pays most. From above you stay at your current height. A plume, long shadow or moving reflection can point to something far below. At 32 a second the ring at 900 down is half a
 minute of falling. At 45 degrees it's six and a half seconds, and that's a dive.
 
 ### Something for your hands
@@ -168,11 +165,11 @@ And one line on the end of it: leave somebody alone with a crate and four thousa
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-GATES-COME-CLOSER | use | The one fix for an empty chart that costs almost nothing. [The table](../atlas/research.md#the-empty-road) says where each goes |
-| PLAY-SPIN-YOUR-LOAD | use | Something for your hands, and it carries through F |
-| FX-BELOW-THE-ROAD | use | Planet, ring and sunrise under one road |
-| PLAY-METEOR-RIDERS | use | The shower, three big ones you can Rope, and the first trip that always has them |
-| FX-SOARING-SKY | use | The same sights from behind the ship: the arch, the sun ahead, the shower all round, and the view that opens as you go |
+| SIM-GATES-COME-CLOSER | new | [Compare two Helios arrivals](../atlas/research.md#the-empty-road). Shortening the same approach can leave a longer stretch between sights. Keep the original unless the trip plays better. |
+| PLAY-SPIN-YOUR-LOAD | new | Something for your hands, and it carries through F |
+| FX-BELOW-THE-ROAD | new | Planet, ring and sunrise under one road |
+| PLAY-METEOR-RIDERS | new | The shower, three big ones you can Rope, and the first trip that always has them |
+| FX-SOARING-SKY | new | The same sights from behind the ship: the arch, the sun ahead, the shower all round, and the view that opens as you go |
 | LOAD-PLANETS-WHEN-SEEN | use | Planets only load when you're going to see them |
 | FX-HELIOS-ONE-SKY-SHADER | use | One sky for every place, with its own colours |
 | PLAY-ROCK-RAIN | use | Keep it all but the announcement, and do it first of the ten |

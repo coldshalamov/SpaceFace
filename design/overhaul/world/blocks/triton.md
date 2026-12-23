@@ -86,8 +86,8 @@ get into it?
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-TRITON-EUNOMIA-GATE | use | Nothing else makes the hours work |
-| SIM-TRITON-GROOVE | use | The speed, the slide and the bend |
+| CONTENT-TRITON-EUNOMIA-GATE | new | Nothing else makes the hours work |
+| SIM-TRITON-GROOVE | new | The speed, the slide and the bend |
 
 ## Still open
 

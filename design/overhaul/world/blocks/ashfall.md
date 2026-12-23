@@ -108,7 +108,7 @@ Somebody bolted a shell round a moon, put wheels in it, and flew it away. You ca
 
 ## Who's there
 
-Nobody lives in it. **The Sker crews** followed you: start with eight, aim for twelve. They don't shoot much. They come down
+Nobody lives in it. **The Sker crews** followed you: Try eight, then twelve only if the shell still has room for a laden escape. They don't shoot much. They come down
 the hole in twos and threes and **Rope the parts out of your ring**, so your weapon gets thinner while they get armed.
 Knock the one holding the Rope and the part comes back to you.
 
@@ -143,8 +143,8 @@ bump into it, the parts are circling too close or too slowly.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-MOON-RING | use | The rule: what you let go of circles you, more of it the deeper you are |
-| CONTENT-MOON-TUNNEL | use | The tunnel, the strut and the crews that come from both ends |
+| SIM-MOON-RING | new | The rule: what you let go of circles you, more of it the deeper you are |
+| CONTENT-MOON-TUNNEL | new | The tunnel, the strut and the crews that come from both ends |
 | FX-VETHARI-KEEL | use | It says the thing under Ashfall can never be reached. Now it's the moon and you go inside. Keep its way of drawing one huge far-off shape under the level you fly on |
 | CONTENT-STOWAGE-SHAFT | use | The pile goes under Helios. Its four clamps that free the heavy thing move here as the four struts |
 | SIM-DEPTH-PULL | use | Loose things need weight inside a marked place before they can be made to circle |

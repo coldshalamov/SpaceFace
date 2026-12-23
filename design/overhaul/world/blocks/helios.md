@@ -70,13 +70,11 @@ and the harbour and stop at the first street down, or the low streets could neve
 
 ## What you do
 
-**The first minute.** The dock gives you a crate for the harbour lift. The straight way there crosses the wide road, and
-on the far side stands a chimney worn bright from being swung on. You've one Rope, so you press F to use it. The crate drops
-straight out of the daylight and through an awning. A little tug Ropes it and drags it down the street. It's going your
-way, so you fly along above it and watch it get to a stall and get a price. After this once, things fly on before they fall.
+**The first minute.** The dock gives you a crate for the harbour lift. A clerk on the next crane lets a dented cabinet drift too far. It sails out into the road, tears through a yellow awning and drops into warm light. The yellow tug below is missing its left fork. It backs under the cabinet sideways, rights it against a piling and takes it to the stall. On the next pass the clerk is down there buying it back.
 
-**You can't lose that job.** The stall sells the crate back for a tenth of what you're being paid, or the dock hands you
-another. If you hang on to it all the way, the trick waits for the next thing you let go of.
+You have a full Rope and a chimney polished bright by other people's turns. Keep the load and deliver cleanly, let go and swing off the chimney, or follow that tear down. Every release carries the velocity you earned, including the first. If your cargo falls too, you have time to get there before the tug. It can tow only one thing. The job pays once for one crate. Buy yours back for a tenth of the fee or surrender the claim at the dock for a replacement. The old piece becomes ordinary stock before another is issued.
+
+**Someone who gives you room.** Watch the forkless tug yield the lift to a beginner by backing into its own narrow berth. On a later return from Ceres with a heavy load, it does that same awkward reverse, this time with a cabinet caught on the piling. Beat it to the lift again or spend your good approach knocking the cabinet free. If you help, next shift it has straightened the piling with a short piece of rail. Two loads can pass at the mouth. Otherwise it still has to back out. Either way you can get home. No portrait, greeting, new quest or reward screen. The test is whether somebody recognises the reverse and stops of their own accord.
 
 **The docking bay.** You fly into it. The mouth's lit, lamps run in along both walls, and it goes from hard daylight to dim
 and echoing as you cross the lip. From above, the station's roof is cut away as you come in. Two clamps take the hull in the last
@@ -85,7 +83,7 @@ quarter's loading bay, down below, is the same thing with worse people in it. Ev
 kind of hole: that's in [the shared rules](ground.md).
 
 **The first lift.** You sit on the plate and the daylight goes up past you. At the bottom it's wet and yellow, and through
-the corner of the bay you see your crate, with a Mule on a hook over it.
+the corner of the bay you see the stall, with a Mule on a hook over the day's recoveries.
 
 **The other way** from the dock is a line of rocks with a dead ship at the end and yellow specks on it. In there something blue is
 going round inside a humming coil. You Rope it, pull it out, and an alien runs up your line and into your ship. From then on
@@ -117,8 +115,7 @@ the road, the yard, an awning or an open shaft, it falls to the low streets in a
 there.
 
 Leave it lying for 60 seconds, or ten at the harbour end, and somebody tows it to the nearest price board. A paid load is
-the same, so you can always buy it back, and your pointer leans to it. In the harbour and round the dead hull it just
-floats.
+eligible while your claim is live. A thin thread from the pointer's outer particles marks the claim without pulling the aim point. If the tug is busy the crate waits. Over the solid dock apron and round the dead hull it just floats.
 
 ## What you see and hear
 
@@ -148,6 +145,7 @@ The port has been taking heavy old things off people for longer than anyone work
 ## What stays changed
 
 - Every shaft you cut open.
+- The harbour piling repair, plus the current holder of each claimed load. Keep the same state after leaving and reloading.
 - The dead hull gets thinner each time you go, until it's ribs.
 - If you leave the moon here, anchored with the weight from the door, it's always evening underneath.
 
@@ -165,9 +163,7 @@ The port has been taking heavy old things off people for longer than anyone work
 
 ## First version
 
-Grey boxes: the harbour end of the road with its awnings, stall and tug, the harbour quarter, one lift, four chimneys,
-eight scrappers underneath. Beside it, the dead hull with eight more. **The question:** after ten minutes, have you
-dropped something on people because you wanted to? If not, the road needs more under it.
+Start with the lift, one awning, the stall, its single tug, a piling and the clerk's crane. Can someone deliver cleanly and still spot how a mistake would be recovered? Miss on purpose, return late, and try declining the detour. Repeat at night. Do the tug and its torn awning still lead you home? The dead hull is a separate invitation. Keep its scrappers and the night crowd out of the beginner's lift.
 
 ## Plan jobs
 
@@ -203,11 +199,11 @@ dropped something on people because you wanted to? If not, the road needs more u
 | CONTENT-STRANGER-SECOND-RINSE | drop | Roadside stranger |
 | CONTENT-STRANGER-QUIET-HYMN | drop | Roadside stranger |
 | CONTENT-LOOP-TUG | hold | Goes with the old endings |
-| CONTENT-POINTER-BOND | use | The scene in the hull, where your cursor comes alive |
+| CONTENT-POINTER-BOND | new | The scene in the hull, where your cursor comes alive |
 | FX-DOCK-APPROACH | use | Keep the clamps, the lamps and the station screens coming up out of the bay. You fly in yourself. So it stops being only drawing: the station needs a real opening, and you're docked when the clamps close, not before |
-| CONTENT-HELIOS-DEAD-HULL-CROWD | use | Eight scrappers who strip a hull whether you're there or not |
-| CONTENT-HELIOS-FIRST-LIFT | use | The crate, the awning, the tug and the price board, one lift, and the harbour quarter |
-| FX-HELIOS-ROOFS | use | The slab of roofs, the shadow of your ship on it, and the cutaway when you're below |
+| CONTENT-HELIOS-DEAD-HULL-CROWD | new | Eight scrappers who strip a hull whether you're there or not |
+| CONTENT-HELIOS-FIRST-LIFT | new | The crate, the awning, the tug and the price board, one lift, and the harbour quarter |
+| FX-HELIOS-ROOFS | new | The slab of roofs, the shadow of your ship on it, and the cutaway when you're below |
 
 ## Still open
 

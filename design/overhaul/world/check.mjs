@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Keeps the world blocks in step with the plan bank. Reads blocks/*.md, proposed-jobs/*.mjs and
+// Keeps the world blocks in step with the plan bank. Reads blocks/*.md, proposed-jobs/designs.json and
 // plans/first-hour/fh2-jobs.json. Never edits the job list. How to read a block: HOW_TO.md.
 //
 //   node design/overhaul/world/check.mjs              what is out of step (exit 1 when a page is broken)
@@ -74,7 +74,7 @@ export function parseSize(s) {
 
 // ---------- the plan bank ----------
 const BANK = join(REPO, 'plans/first-hour/fh2-jobs.json');
-const bankText = read(BANK), bank = JSON.parse(bankText).briefs;
+const bank = JSON.parse(read(BANK)).briefs;
 const byId = new Map(bank.map(b => [b.id, b]));
 const nextOf = r => r.supersededBy || r.absorbedInto;
 const git = (...a) => { try { return execFileSync('git', a, { cwd: REPO, encoding: 'utf8', maxBuffer: 256 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
@@ -95,13 +95,9 @@ async function landedJobs() {
 }
 const landed = await landedJobs();
 const isOpen = r => !nextOf(r) && !r.closed && !landed.has(r.id);
-const fresh = [], freshGroups = [];
-for (const f of readdirSync(join(HERE, 'proposed-jobs')).filter(f => f.endsWith('.mjs')).sort()) {
-  try {
-    const mod = await import(pathToFileURL(join(HERE, 'proposed-jobs', f)).href);
-    fresh.push(...(mod.rows || []).map(r => ({ ...r, from: f }))); freshGroups.push(...(mod.groups || []));
-  } catch (e) { broken.push(`proposed-jobs/${f}: can't be read (${String(e.message).split('\n')[0]})`); }
-}
+// This is a design index. Keep it separate from dispatch inputs, even for a dry run.
+const { ideas, alternatives } = JSON.parse(read(join(HERE, 'proposed-jobs', 'designs.json')));
+const fresh = Object.entries(ideas).map(([id, idea]) => ({ ...idea, id }));
 const freshById = new Map(fresh.map(r => [r.id, r]));
 
 // ---------- the checks ----------
@@ -160,17 +156,9 @@ for (const [id, list] of claims) {
   const said = [...new Set(list.map(c => c.about).filter(Boolean))];
   if (said.length > 1) broken.push(`${id}: blocks want it at different places in the queue (${list.filter(c => c.about).map(c => `${c.block} ${c.about}`).join(', ')})`);
 }
-for (const r of fresh) if (!claims.has(r.id) && !byId.has(r.id)) broken.push(`proposed-jobs/${r.from}: no block names ${r.id}`);
-if (fresh.length) {
-  // The same placing rules the director's tool uses, without writing anything.
-  const FOLDERS = ['src', 'scripts', 'test', 'docs', 'electron', 'design', 'plans', 'styles', 'assets', 'tools', 'index.html', 'package.json'];
-  const tracked = git('ls-files', ...FOLDERS)?.split('\n').filter(Boolean);
-  if (!tracked) notes.push('git gave no list of files, so the files that new jobs name were not checked');
-  else {
-    const { planInsert } = await import(pathToFileURL(join(REPO, 'scripts/fleet/fnd-add.mjs')).href);
-    try { for (const p of planInsert(bankText, { rows: fresh.map(({ from, ...r }) => r), groups: freshGroups, tracked }).problems) broken.push(`proposed-jobs: ${p}`); }
-    catch (e) { broken.push(`proposed-jobs: ${e.message}`); }
-  }
+for (const r of fresh) {
+  if (!claims.has(r.id) && !byId.has(r.id)) broken.push(`proposed-jobs/designs.json: no block names ${r.id}`);
+  for (const dep of r.dependsOn || []) if (!byId.has(dep) && !freshById.has(dep)) broken.push(`${r.id}: unknown dependency ${dep}`);
 }
 
 // ---------- what waits on what ----------
@@ -184,8 +172,8 @@ const wantedAt = id => +(wants(id).find(c => c.about)?.about ?? byId.get(id)?.pr
 const stuck = new Map();
 for (const r of [...bank.filter(isOpen), ...fresh.filter(r => !byId.has(r.id))]) {
   if (gone(r.id).length) continue;
-  const moved = freshById.has(r.id) || wants(r.id).some(c => c.about);
-  for (const dep of r.dependsOn || []) {
+  const moved = wants(r.id).some(c => c.about);
+  for (const dep of alternatives[r.id]?.dependsOn ?? r.dependsOn ?? []) {
     const d = byId.has(dep) && nextOf(byId.get(dep)) || dep;
     if (landed.has(d) || named(r.id, d)) continue;
     if (gone(d).length) stuck.set(d, [...(stuck.get(d) || []), r.id]);
@@ -297,7 +285,13 @@ async function drawWorld() {
   out.push('</svg>');
   return out.join('\n') + '\n';
 }
-const bankLine = id => { const r = byId.get(id), f = freshById.get(id); if (r) { const next = nextOf(r); return next ? `now ${next}` : landed.has(id) ? 'landed' : r.priority != null ? String(r.priority) : 'no number'; } return f ? `new, about ${f.priority}` : '?'; };
+const bankLine = id => {
+  const r = byId.get(id);
+  if (!r) return freshById.has(id) ? 'PR only' : '?';
+  const next = nextOf(r);
+  const status = next ? `now ${next}` : landed.has(id) ? 'landed' : 'existing';
+  return alternatives[id] ? status + ' · proposal' : status;
+};
 function tables() {
   // Lists and not tables: this is the page the owner reads on a phone.
   const rooms = ['foundry', 'lagrange', 'cryo'];
@@ -316,7 +310,7 @@ function tables() {
     }
     out.push('');
   }
-  const jobs = ['| Job | In the plans at | Blocks and what they want |', '|---|---|---|'];
+  const jobs = ['| Job | At this revision | Blocks and what they want |', '|---|---|---|'];
   for (const [id, list] of [...claims].sort((a, b) => a[0].localeCompare(b[0]))) jobs.push(`| ${id} | ${bankLine(id)} | ${list.map(c => `${c.block}: ${c.verb}`).join(' · ')} |`);
   return { blocks: out.join('\n').trim(), jobs: jobs.join('\n') };
 }

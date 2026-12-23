@@ -181,7 +181,7 @@ everything else on this page can wait until that's known.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-MOON-TOW | use | The grey ball. It comes right after the first piece, and before anything else in the story |
+| SIM-MOON-TOW | new | The grey ball. It comes right after the first piece, and before anything else in the story |
 | CONTENT-RELIC-SPINE | use | Piece one, with the dead hull |
 | CONTENT-STORY-PAYS | use | Story steps hand you what they promise |
 | FX-LIVE-WIRE | use | What piece one looks like in use |

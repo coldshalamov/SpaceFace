@@ -9,8 +9,6 @@ canon_refs:
   - sector-wonders.md
 ```
 
-
-> **22 December 2026.** What is here and what you do is on [the dead canyon](../../../../design/overhaul/world/blocks/kepler.md) now, and that page wins over this section.
 ## Play · Kepler Scar (DIRECT-SECTOR-PLAY-SHEETS, 21 Dec 2026)
 
 *A market that turned over and kept the till open.* Index: [sector-play.md](sector-play.md).

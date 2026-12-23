@@ -143,11 +143,11 @@ Those three first because they change three different things: where you can swin
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-STRANGE-FIRST-THREE | use | Heartstone, seed, drum. Bodies that carry a place's setting, after SIM-PLACE-SETTINGS |
-| SIM-STRANGE-LUMP | use | The whole lump does what the middle wants |
-| FX-STRANGE-WANTS | use | What each does on the line before you let go |
-| SIM-STRANGE-SECOND-FOUR | use | Gulper, crystal, shim, sack. Only if the first three get taken home |
-| CONTENT-STRANGE-IN-THE-CRATE | use | One every fifth round of Swarm. After the free edition is out |
+| SIM-STRANGE-FIRST-THREE | new | Heartstone, seed, drum. Bodies that carry a place's setting, after SIM-PLACE-SETTINGS |
+| SIM-STRANGE-LUMP | new | The whole lump does what the middle wants |
+| FX-STRANGE-WANTS | new | What each does on the line before you let go |
+| SIM-STRANGE-SECOND-FOUR | new | Gulper, crystal, shim, sack. Only if the first three get taken home |
+| CONTENT-STRANGE-IN-THE-CRATE | new | One every fifth round of Swarm. After the free edition is out |
 
 ## Still open
 

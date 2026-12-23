@@ -110,7 +110,7 @@ Two fleets met in a narrow place and neither would give way. Everybody behind cl
 
 - **The crews** on both sides have forgotten what it's about. They're not unkind. They wave from windows and shoot at
   anything that moves wrong.
-- **Gunboats,** the crowd: start with eight, aim for ten. They sit in the gaps and in the lane and shoot what you
+- **Gunboats,** the crowd: compare eight and ten with the same fleet crossing. Fewer may be right if the shadow hides a lane. They sit in the gaps and in the lane and shoot what you
   throw. They hold still, so they're easy to throw at, and the guns finish them. Dug in on both sides of one gap,
   they're the hardest crowd in the middle of the game.
 - **Whoever followed you in.** It's a good place to be chased.
@@ -146,9 +146,9 @@ straight at ships, the guns are too slow to turn. Try half a second.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-IO-FLEETS | use | The two rings, how they surge, and the hole |
-| SIM-IO-GUNS-LOOK | use | Turrets that notice what you let go of |
-| CONTENT-IO-GUNBOATS | use | The crowd in the gaps |
+| SIM-IO-FLEETS | new | The two rings, how they surge, and the hole |
+| SIM-IO-GUNS-LOOK | new | Turrets that notice what you let go of |
+| CONTENT-IO-GUNBOATS | new | The crowd in the gaps |
 | CONTENT-RELIC-SITE-EQUATION | use | Right place and right verb. It belongs to hour nine. Cut the machine's speech |
 | PLAY-THE-WAKE | use | No visitor. One of the fleet's own ships moves up a place and drags the loose stuff along behind it |
 

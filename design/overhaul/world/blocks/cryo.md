@@ -63,7 +63,7 @@ other.
 
 ## What you do
 
-**The first ten seconds.** There's a black hole in the ice just off to your right, and while you look at it a block bobs up with a ship in it. The lamp's still on. You Rope that.
+**On arrival.** There's a black hole in the ice just off to your right, and while you look at it a block bobs up with a ship in it. The lamp's still on. You Rope that.
 
 **The first minute.** You rope a lump of ice and swing it, and when you let go it doesn't stop. It slides off across the
 room until it finds somebody. Then your first proper lump bursts, the ice goes with it, and there's a black hole with
@@ -175,8 +175,8 @@ them, let small lumps open bigger holes before changing anything else.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-CRYO-ICE-HOLES | use | The grid, what breaks it, who goes under, coming back up |
-| FX-CRYO-ICE-SHEET | use | White, grey and black, the cracks, the lip, the bubbles, the block |
+| SIM-CRYO-ICE-HOLES | new | The grid, what breaks it, who goes under, coming back up |
+| FX-CRYO-ICE-SHEET | new | White, grey and black, the cracks, the lip, the bubbles, the block |
 | CONTENT-CARDS-DO-ROOM-CRYO | use | Keep the card. A frozen ship that bursts also opens the ice |
 | SIM-SHATTER-LEAVES-A-HULL | use | A ship in a block has to stick to your lump, or the room starves you |
 | CONTENT-ROOM-CASTS-OPENINGS | use | The Foundry's first four rounds will do. CONTENT-ROOM-CASTS-PAST-THIRTY and DIRECT-THE-OTHER-TWO-ROOMS wait on it. Waits for DIRECT-THE-OTHER-TWO-ROOMS |

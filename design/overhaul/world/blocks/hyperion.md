@@ -120,8 +120,8 @@ should count for more.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| CONTENT-HYPERION-BOWL | use | The bowl, the barge, the rock, the plate and the round |
-| SIM-HYPERION-ROPE-TUG | use | Several Ropes on one body, and what makes one come off |
+| CONTENT-HYPERION-BOWL | new | The bowl, the barge, the rock, the plate and the round |
+| SIM-HYPERION-ROPE-TUG | new | Several Ropes on one body, and what makes one come off |
 
 No job in the plan list is about this place today.
 

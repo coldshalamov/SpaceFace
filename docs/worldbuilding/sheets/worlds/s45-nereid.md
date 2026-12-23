@@ -10,8 +10,6 @@ canon_refs:
   - sector-wonders.md
 ```
 
-
-> **22 December 2026.** What is here and what you do is on [the town under the ice](../../../../design/overhaul/world/blocks/nereid.md) now, and that page wins over this section.
 ## Play · Nereid Shoal (DIRECT-SECTOR-PLAY-SHEETS, 21 Dec 2026)
 
 *A shallow sea of ice that the sun eats while you tow it.* Index: [sector-play.md](sector-play.md).

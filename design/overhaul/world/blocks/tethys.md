@@ -124,7 +124,7 @@ The families were driving trains before there was anything out here to take them
 - **Three families,** cream, green and plum. They don't fight. When you
   come alongside a friendly train it drops to 60 for ten seconds and makes the time up later. Rob one and nothing in
   that colour slows down for you, and its shop is shut, until you've done that family a good turn.
-- **Boarders,** the Sker crews' crowd: start with eight, aim for eleven, one of them with a Rope of its own. They come
+- **Boarders,** the Sker crews' crowd: compare eight and eleven with the same train speed, one of them with a Rope of its own. They come
   up out of the cloud in pairs, catch the last car and hop forward, about one car every three seconds. They perch on
   the outside edge with half the ship hanging over, so you can knock them off without hitting the train. If four reach
   the engine they stop it and strip it, and that family has no train tomorrow.
@@ -166,9 +166,9 @@ After that: the other train and the hop, then the boarders, then the dive.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-TETHYS-LONG-TRAINS | use | The two rings, the timetable, the cars, the posts |
-| SIM-TETHYS-SCOOP | use | What the railway does with loose things |
-| CONTENT-TETHYS-BOARDERS | use | The crowd along the roofs |
+| SIM-TETHYS-LONG-TRAINS | new | The two rings, the timetable, the cars, the posts |
+| SIM-TETHYS-SCOOP | new | What the railway does with loose things |
+| CONTENT-TETHYS-BOARDERS | new | The crowd along the roofs |
 | CONTENT-SWITCHYARD-CANS | use | Loose cans onto moving cars, in the yard that's already built. It teaches timing gently |
 | CONTENT-TETHYS-VIEW-JOBS | use | Puts that job and the next on the board |
 | CONTENT-ESCORT-ANN | use | Cross the scale tucked in behind a hauler. Later, do it behind a train |

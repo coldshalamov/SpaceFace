@@ -181,9 +181,9 @@ behind somebody?
 | CONTENT-STRANGER-THE-BIT | drop | Roadside stranger |
 | CONTENT-STRANGER-LAST-SHIFT | drop | Roadside stranger |
 | CONTENT-STRANGER-FLARE-OUT | drop | Roadside stranger |
-| CONTENT-CERES-FIRST-CAVE | use | The mouth, the gallery, the chamber, and walls that stay broken |
-| FX-CERES-HEADLIGHTS | use | Your lights sliding along the inside of the cave with moving shadows, and the roof that fades above you |
-| SIM-CERES-FOLLOW-DOWN | use | Enemies who take the shaft after you, and wait at the top if it's smarter |
+| CONTENT-CERES-FIRST-CAVE | new | The mouth, the gallery, the chamber, and walls that stay broken |
+| FX-CERES-HEADLIGHTS | new | Your lights sliding along the inside of the cave with moving shadows, and the roof that fades above you |
+| SIM-CERES-FOLLOW-DOWN | new | Enemies who take the shaft after you, and wait at the top if it's smarter |
 
 ## Still open
 

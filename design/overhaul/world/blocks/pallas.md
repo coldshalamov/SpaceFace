@@ -97,7 +97,7 @@ There was a moon in the middle and the stones went round it. It was taken in one
 
 - **The keeper**, on their own, very old, always working. Put a stone back and they stop for a moment. This is the
   plans' Ravel with almost all the talking taken out.
-- **Scrappers**, thin and yellow: start with eight, aim for twelve. They come in a column, Rope stones in pairs and drag
+- **Scrappers**, thin and yellow: compare eight and twelve along one returning stone’s path. They come in a column, Rope stones in pairs and drag
   them off south-west in a long line. They leave you alone until you touch what they're towing. A long line of ships is
   exactly what a stone wants.
 - **The last night:** the last bunch waits near the Ceres gate, eight at first and twelve at most. By then the other
@@ -133,8 +133,8 @@ turning the home speed up is the first thing to try.
 | CONTENT-PALLAS-JOBS | use | Keep the two board jobs' shapes and hold them until the ring is fun |
 | CONTENT-RELIC-SITE-EYE | use | The last piece comes together in the empty spot after one lap with the stones, once the moon has left Ashfall. No arch above the ring |
 | PLAY-RELIC-EYE | use | Let go and the line stays strung for a few seconds. It belongs here: two stones, two lines |
-| CONTENT-PALLAS-STANDING-STONES | use | The eight that don't move, the hut and the tug |
-| CONTENT-PALLAS-STONE-THIEVES | use | The column of scrappers and the cutter |
+| CONTENT-PALLAS-STANDING-STONES | new | The eight that don't move, the hut and the tug |
+| CONTENT-PALLAS-STONE-THIEVES | new | The column of scrappers and the cutter |
 
 ## Still open
 

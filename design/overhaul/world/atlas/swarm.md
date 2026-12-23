@@ -4,11 +4,22 @@
 
 **The Foundry turns speed into harm: walls that give it back, machines that finish it, and in the end a floor that's faster than you are. Lagrange takes weight away, so the thing you couldn't lift is the thing you throw. Cryo never wastes a miss.** Learn one and you've the wrong habits for the next. That's the point of three.
 
-Each shows its own trick inside ten seconds of round 1, before anybody's shooting: a crate and a grating with light under it, a container going round like a pebble, a hole with a ship bobbing up in it.
+A room can introduce itself while the player gets their bearings. Light moves beneath the Foundry grate. A loose stone curves off course at Lagrange, with the 400 container saved for round 2. A frozen ship bobs into view at Cryo. The signs persist if the pilot looks away. No attack, explosion, forced wait or deadline is needed for the introduction.
 
 **Foundry remembers where you finished. Lagrange remembers what you fed it. Cryo remembers where you missed.** If the same opening move solves all three, make the consequence of releasing a load more different before adding a fourth enemy.
 
 The upper row in each painting is a persistent Adventure district. The lower row is the Swarm room it supplies. Fly to a freight entrance, see the machinery in peacetime, leave with a paying job. Entering a scored run is a separate, explicit choice. Keep its loaned gear, damage and rewards out of the career. An exterior is a receiving building **over** a larger buried or enclosed arena. Never shrink a visible room, reset physics or load a run because someone changed camera.
+
+## The first swing
+
+Use [the foundation opening](https://github.com/coldshalamov/SpaceFace/blob/master/design/bible/areas/opening.md#open-02-what-is-in-the-first-frame) for exact positions and trigger rules. In round one **ten Wasps is the whole cast**. One pale pilot, one loose crate and the sweep of furnace light read first. Three Wasps fly into reach. The other seven are a later rush. Nothing else competes for the first grab or either direction of swing. The grating is flush, quiet and out of that silhouette.
+
+- **Wait.** A grind and approaching hulls give the pilot a direction. The threat is intelligible before it can hurt. Waiting eventually becomes dangerous. The camera, ship and pointer still belong to the player.
+- **Move or Rope first.** Let someone find the weight and line up either turn. **Fire first.** Accept that choice and give the shot an intelligible consequence. The first shot mustn't trigger an unseen crossfire that closes every exit.
+- **Miss, release early or drop the crate.** Leave an exit and a usable second chance. Preserve it when a new wave arrives. If spontaneous explosions make the decision, remove the chain's cause. Adding armour can hide the failure.
+- **Return confidently.** Let an expert go straight at the pack without sitting through the demonstration. Did the hit feel like theirs? What did they do with the gap they made?
+
+Check the route with a hand on the actual controls. A fast hit, an empty damage log and a large kill tally can all coexist with a terrible opening. The [density experiment](research.md#run-the-first-study) belongs elsewhere.
 
 ## Rhea Cinder and the Foundry
 

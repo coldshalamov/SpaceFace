@@ -176,8 +176,8 @@ the last one? If not, pay more for a full rim and less for a thin one.
 
 | Job | What to do with it | Why |
 |---|---|---|
-| SIM-LAGRANGE-FEED-THE-CORE | use | The count, the shove, the pay at the rim |
-| FX-LAGRANGE-RING-OF-LIGHT | use | Twelve lengths, the rim lamps, the still moment, the wide view |
+| SIM-LAGRANGE-FEED-THE-CORE | new | The count, the shove, the pay at the rim |
+| FX-LAGRANGE-RING-OF-LIGHT | new | Twelve lengths, the rim lamps, the still moment, the wide view |
 | CONTENT-CARDS-DO-ROOM-LAGRANGE | use | The sling for a lump. It belongs with the core |
 | CONTENT-ROOM-CASTS-OPENINGS | use | The Foundry's first four rounds will do. Waits for DIRECT-THE-OTHER-TWO-ROOMS |
 | CONTENT-ROUNDS-LAGRANGE-1-15 | use | Five of its sheets pay you for feeding. Pay for the rim. The room is part of what goes on sale, so this hold ends once the first version is flown. Waits for DIRECT-THE-OTHER-TWO-ROOMS |
@@ -203,7 +203,7 @@ the last one? If not, pay more for a full rim and less for a thin one.
 ## Still open
 
 - Whether 24 ships in a river, eight pieces and the rocks fit in forty moving bodies. If not, the river is sixteen.
-- Twelve things is about a round and a half of play, so the first shove needs eight. This room's trick can't wait for round 3 when the Foundry's crate works in ten seconds.
+- Try eight feeds for the first shove. The bending stone already teaches the pull. A pilot should get to choose the moment of discharge before feeding becomes a chore.
 - Being shoved might make people feel sick with the wide view as well. Try the view first and halve the push on you if so.
 
 ## Whose idea
