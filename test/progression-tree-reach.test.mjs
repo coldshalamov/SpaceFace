@@ -91,5 +91,5 @@ test('the tree screen standing names what a locked node needs, in words', () => 
   assert.equal(pilotNodeStanding(find('gunner_drum'), pilot, 'swarm').state, 'open');
   assert.deepEqual(pilotNodeStanding(find('gunner_ricochet'), pilot, 'swarm'), { state: 'locked', needs: 'Needs 2 more points in Guns' });
   assert.deepEqual(pilotNodeStanding(find('ghost_ambush'), pilot, 'swarm'), { state: 'locked', needs: 'Needs Cloak first' });
-  assert.equal(pilotNodeStanding(find('evolution_orbital_saw'), pilot, 'swarm').needs, 'Needs 4 points in Guns and in Line');
+  assert.equal(pilotNodeStanding(find('evolution_orbital_saw'), pilot, 'swarm').needs, 'Needs 4 points in Guns and in Rope');
 });

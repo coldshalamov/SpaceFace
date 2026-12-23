@@ -8,13 +8,13 @@ import { describeVolley, emitVolley } from '../src/combat/attackPropagation.js';
 import { collectAttackModifiers } from '../src/combat/adventureAttackReaders.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import {
-  getPilotCard, isPilotCardEligible, eligiblePilotCards, pilotPicksRemaining,
+  PILOT_BRANCHES, runPilotCardPool, getPilotCard, isPilotCardEligible, eligiblePilotCards, pilotPicksRemaining,
 } from '../src/data/pilotTree.js';
 import {
-  SWARM_RANK_MAX, SWARM_RANK_MIND_MAX, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_FLAME_ID,
+  partnersOf, SWARM_RANK_MAX, SWARM_RANK_MIND_MAX, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_FLAME_ID,
   SWARM_RANK_PLATING_ID, SWARM_RANK_KNOCK_ID, swarmRankAttackStacks,
 } from '../src/data/swarmRanks.js';
-import { swarmPassiveHullBonus } from '../src/data/swarmDraft.js';
+import { SWARM_ROOM_LEGENDARIES, SWARM_TUMBLER_OFFER, swarmPassiveHullBonus } from '../src/data/swarmDraft.js';
 import { swarmWeaponImpulseScale } from '../src/systems/playerModifiers.js';
 import { telekinesisLevelFor } from '../src/data/telekinesis.js';
 import { pilotCardFace } from '../src/ui/pilotCards.js';
@@ -164,4 +164,31 @@ test('rank 4 clamps to four bolts, and a fitted Twin keeps a capped +1 Shot out 
   };
   assert.ok(deal([]).includes(shot.id), 'rank 3 is offered with no Twin');
   assert.ok(!deal(['mod_twin_mount']).includes(shot.id), 'no dead rank-3 card with a Twin fitted and two ranks held');
+});
+
+test('CONTENT-CARD-WORDS gives every live Swarm offer and rank one short rule', () => {
+  const run = runWith([]);
+  run.pilot.points = Object.fromEntries(PILOT_BRANCHES.map(branch => [branch.id, 8]));
+  const offers = [...runPilotCardPool({ run }), SWARM_TUMBLER_OFFER,
+    ...SWARM_ROOM_LEGENDARIES.map(row => ({ id: row.offerId }))];
+  const check = (line, id) => {
+    assert.match(line, /^[^.!?]+[.]$/, id);
+    assert.ok(line.split(/\s+/).length <= 12, id + ' ' + line);
+    assert.doesNotMatch(line, /\b(?:wu|mass|line)\b|%|→|->|\d+\s*s\b/i, id);
+  };
+  for (const { id, maxRank = 1 } of offers) {
+    let previous;
+    for (let held = 0; held < maxRank; held++) {
+      run.pilot.nodes = times(id, held);
+      const face = pilotCardFace({ run }, id);
+      check(face.text, id);
+      assert.notEqual(face.text, previous, id);
+      previous = face.text;
+      for (const partner of partnersOf(id)) {
+        run.pilot.nodes = [...times(id, held), partner.id];
+        const pair = pilotCardFace({ run }, id).composes;
+        check('With ' + pair.name + ', ' + pair.line, id);
+      }
+    }
+  }
 });

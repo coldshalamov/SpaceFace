@@ -111,15 +111,15 @@ test('rank pips read the cap from the card, and the composes line names the held
   const bounce = pilotCardFace(held, 'gunner_bounce');
   assert.deepEqual(bounce.rank, { held: 0, max: 3 }, 'Bounce ladder is three (dir.card-set.md Part A)');
   assert.match(bounce.text, /bounce once/, 'Bounce delta is rank 1');
-  assert.deepEqual(bounce.composes, { id: 'gunner_plus_shot', name: '+1 Shot', line: 'Every bolt in the spread bounces.' });
+  assert.deepEqual(bounce.composes, { id: 'gunner_plus_shot', name: '+1 Shot', line: 'Every bolt bounces.' });
   const shot2 = pilotCardFace(runState({ nodes: ['gunner_bounce'] }), 'gunner_plus_shot');
-  assert.equal(shot2.composes.line, 'Every bolt in the spread bounces.', 'the pair reads the same from the other card');
+  assert.equal(shot2.composes.line, 'Every bolt bounces.', 'the pair reads the same from the other card');
   const pierce = pilotCardFace(held, 'gunner_pierce');
-  assert.equal(pierce.composes.line, 'Every bolt in the spread pierces.');
+  assert.equal(pierce.composes.line, 'Every bolt pierces.');
 
   // Strong Mind / ranked Wide Mind (curve-06: the ranked card carries its own id) reads the same way.
   const wide = pilotCardFace(runState({ nodes: ['conjurer_strong_mind'] }), 'conjurer_wide_mind_rank');
-  assert.deepEqual(wide.composes, { id: 'conjurer_strong_mind', name: 'Strong Mind', line: 'More boxes, each thrown harder.' });
+  assert.deepEqual(wide.composes, { id: 'conjurer_strong_mind', name: 'Strong Mind', line: 'Grab more and throw harder.' });
 
   assert.ok(PILOT_CARDS_CSS.includes('[data-frame="legendary"]'));
   assert.match(PILOT_CARDS_CSS, /\.pc__composes \{/, 'the composes line is styled');
@@ -135,7 +135,7 @@ test('a legendary resolves by offer id or bare id into the rare frame, once per 
     assert.equal(face.name, 'Domino');
     assert.equal(face.tag, 'Legendary');
     assert.equal(face.rank, null, 'a legendary has no rank ladder');
-    assert.match(face.text, /shoves nearby bodies outward/);
+    assert.match(face.text, /shove nearby ships apart/);
   }
   assert.equal(pilotCardFace(runState(), 'legendary_no_such_room'), null, 'an unknown id deals no face');
 });
@@ -157,10 +157,10 @@ test('the dealt hand prints pips to each cap, one composes line, and the legenda
   assert.equal(pipsOf(dominoCard), undefined, 'a legendary prints no pips');
 
   const composesOf = (card) => card.all((n) => n.className === 'pc__composes').map((n) => n.textContent);
-  assert.deepEqual(composesOf(shotCard), ['With Bounce, every bolt in the spread bounces.']);
-  assert.deepEqual(composesOf(bounceCard), ['With +1 Shot, every bolt in the spread bounces.']);
+  assert.deepEqual(composesOf(shotCard), ['With Bounce, every bolt bounces.']);
+  assert.deepEqual(composesOf(bounceCard), ['With +1 Shot, every bolt bounces.']);
   assert.deepEqual(composesOf(dominoCard), [], 'a legendary has no partner line');
-  assert.match(bounceCard.getAttribute('aria-label'), /With \+1 Shot, every bolt in the spread bounces\./);
+  assert.match(bounceCard.getAttribute('aria-label'), /With \+1 Shot, every bolt bounces\./);
 
   const branchOf = (card) => card.all((n) => n.className === 'pc__branch').map((n) => n.textContent);
   assert.deepEqual(branchOf(dominoCard), ['Legendary'], 'no branch points trail the legendary');

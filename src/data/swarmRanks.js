@@ -82,61 +82,65 @@ export const SWARM_RANK_TRAITS = Object.freeze({
  * Index 0 is rank 1. Kept short on purpose; it is the whole body of the card.
  */
 export const SWARM_RANK_STEPS = Object.freeze({
-  [SWARM_CHAIN_REACTOR_ID]: Object.freeze(['Your kills chain into the nearest hull.']),
-  [SWARM_OVERCLOCK_ID]: Object.freeze(['Each kill: 3 s of faster fire and faster shots.']),
+  [SWARM_CHAIN_REACTOR_ID]: Object.freeze([
+    'Your kills blast the nearest enemy in reach.',
+  ]),
+  [SWARM_OVERCLOCK_ID]: Object.freeze([
+    'Each kill briefly speeds up your guns and bolts.',
+  ]),
   [SWARM_RANK_SHOT_ID]: Object.freeze([
-    'Fire two bolts at once, side by side.',
-    'Fire three bolts at once, side by side.',
-    'Fire four bolts at once, side by side.',
+    'Fire two bolts side by side.',
+    'Fire three bolts side by side.',
+    'Fire four bolts side by side.',
   ]),
   [SWARM_RANK_BOUNCE_ID]: Object.freeze([
-    'Your shots bounce once off rock and walls.',
-    'Your shots bounce twice.',
-    'Your shots bounce three times.',
+    'Shots bounce once off rocks and walls.',
+    'Shots bounce twice off rocks and walls.',
+    'Shots bounce three times off rocks and walls.',
   ]),
   [SWARM_RANK_PIERCE_ID]: Object.freeze([
-    'Your shots pass through one ship.',
-    'Your shots pass through two ships.',
-    'Your shots pass through three ships.',
+    'Shots punch through one ship.',
+    'Shots punch through two ships.',
+    'Shots punch through three ships.',
   ]),
   [SWARM_RANK_FLAME_ID]: Object.freeze([
-    'Your shots set ships alight.',
-    'Burning ships burn twice as hard and light what they touch.',
-    'Burning ships burn three times as hard, light what they touch, and leave a trail of fire.',
+    'Your shots set ships on fire.',
+    'Burning ships spread fire on contact.',
+    'Burning ships leave trails of fire.',
   ]),
   [SWARM_RANK_KNOCK_ID]: Object.freeze([
-    'Your shots knock a third harder.',
-    'Your shots knock two thirds harder.',
-    'Your shots knock twice as hard.',
+    'Your shots shove ships back.',
+    'Your shots shove ships farther.',
+    'Your shots send ships flying.',
   ]),
   [SWARM_RANK_PLATING_ID]: Object.freeze([
-    `+${SWARM_RANK_PLATING_HULL} hull.`,
-    `+${SWARM_RANK_PLATING_HULL} more hull.`,
-    `+${SWARM_RANK_PLATING_HULL} more hull.`,
+    'Bolt extra plate onto your hull.',
+    'Add a second layer of hull plate.',
+    'Weld on the last layer of hull plate.',
   ]),
   [SWARM_RANK_SHIELD_ID]: Object.freeze([
-    `+${SWARM_RANK_SHIELD_PER_RANK} shield.`,
-    `+${SWARM_RANK_SHIELD_PER_RANK} more shield.`,
-    `+${SWARM_RANK_SHIELD_PER_RANK} more shield.`,
+    'A shield takes the first hits.',
+    'A thicker shield takes more hits.',
+    'Your shield takes even more hits.',
   ]),
   [SWARM_RANK_MIND_ID]: Object.freeze([
-    'Throws launch 340 instead of 260. Recharge 7 s, down from 8.',
-    'Throws launch 430 instead of 340. Recharge 6 s, down from 7.',
-    'Throws launch 540 instead of 430. Recharge 5 s, down from 6.',
+    'Throw ships harder and grab again sooner.',
+    'Throw even harder with less time between grabs.',
+    'Your hardest throws leave ships frozen.',
   ]),
   [SWARM_RANK_WIDE_ID]: Object.freeze([
-    'One more box in a cast: five.',
-    'One more box in a cast: six, the most a cast can hold.',
+    'Grab five boxes in one throw.',
+    'Grab six boxes in one throw.',
   ]),
   [SWARM_RANK_LONG_REEL_ID]: Object.freeze([
-    'Your Line reaches a quarter farther.',
-    'Your Line reaches a quarter farther again.',
-    'Your Line reaches a quarter farther again.',
+    'Your Rope catches ships farther out.',
+    'Your Rope reaches even farther.',
+    'Your Rope reaches its full length.',
   ]),
   [SWARM_RANK_RAPID_ID]: Object.freeze([
-    'Your guns fire an eighth faster.',
-    'Your guns fire an eighth faster again.',
-    'Your guns fire an eighth faster again.',
+    'Your guns fire faster.',
+    'Your guns fire faster still.',
+    'Your guns fire flat out.',
   ]),
 });
 
@@ -233,15 +237,15 @@ export const SWARM_RANK_META = Object.freeze({
 
 /** Combinations, each said once and read both ways: [a, b, the plain line for the pair]. */
 export const SWARM_RANK_PAIRS = Object.freeze([
-  [SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, 'Every bolt in the spread bounces.'],
-  [SWARM_RANK_SHOT_ID, SWARM_RANK_PIERCE_ID, 'Every bolt in the spread pierces.'],
-  [SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, 'Knocked ships fly on fire.'],
-  [SWARM_RANK_FLAME_ID, SWARM_RANK_PIERCE_ID, 'One bolt sets a whole line alight.'],
-  [SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID, 'Thrown bodies hit harder and fly further.'],
-  [SWARM_RANK_MIND_ID, SWARM_RANK_WIDE_ID, 'More boxes, each thrown harder.'],
-  [SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, 'Reel far, throw hard.'],
-  [SWARM_RANK_PLATING_ID, SWARM_RANK_SHIELD_ID, 'Shield soaks the first hits; plating keeps you flying.'],
-  [SPIN_UP_ID, SWARM_RANK_SHOT_ID, 'A wound-up gun fires every bolt faster.'],
+  [SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, 'Every bolt bounces.'],
+  [SWARM_RANK_SHOT_ID, SWARM_RANK_PIERCE_ID, 'Every bolt pierces.'],
+  [SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, 'Shots shove burning ships.'],
+  [SWARM_RANK_FLAME_ID, SWARM_RANK_PIERCE_ID, 'One bolt lights two ships.'],
+  [SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID, 'Shove ships, then throw them.'],
+  [SWARM_RANK_MIND_ID, SWARM_RANK_WIDE_ID, 'Grab more and throw harder.'],
+  [SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, 'Reach far and throw hard.'],
+  [SWARM_RANK_PLATING_ID, SWARM_RANK_SHIELD_ID, 'Plate backs up your shield.'],
+  [SPIN_UP_ID, SWARM_RANK_SHOT_ID, 'Rapid guns spit volleys faster.'],
 ]);
 
 const PARTNERS = new Map();

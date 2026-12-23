@@ -99,7 +99,7 @@ export function readPilotTree(state) {
   for (const evo of PILOT_EVOLUTIONS) {
     if (!live.has(evo.id) || !evo.requires.every((b) => shownBranches.has(b))) continue;
     // The bridge: the evolution stands at the rim of its first branch, a beam from the last node
-    // of each branch's deepest tier below the capstone (tier 3; the Line has no tier 3 since the
+    // of each branch's deepest tier below the capstone (tier 3; the Rope has no tier 3 since the
     // 2026-12-13 Rope ruling cut its release perks, so its beam leaves from tier 2).
     const pre = evo.requires.map((b) => {
       for (const tier of [3, 2, 1]) {
@@ -240,7 +240,7 @@ export function pilotNodeReading(view, id) {
   let effect = card.text;
   if (view.door === 'adventure' && promise && st.state === 'open' && effectivePilotRank(view.pilot, promise[0]) === 1) {
     if (id === 'conjurer_wide_mind') effect = 'Catch one more box per cast. Five goes to six.';
-    if (id === 'rigger_long_reel') effect = 'Extend your Line from 125% to 150% reach.';
+    if (id === 'rigger_long_reel') effect = 'Your Rope reaches farther still.';
   }
   return {
     id, name: card.name, text: effect, effect, build: evolution ? card.build : null,

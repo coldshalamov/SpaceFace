@@ -81,7 +81,7 @@ function branchRead(state, branchId) {
 }
 
 // Which power a card bends, so the face can show that power's key and icon. Telekinesis cards
-// (the Powers branch's new nodes) name the right-mouse power; Rigger cards bend the Line; the
+// (the Powers branch's new nodes) name the right-mouse power; Rigger cards bend the Rope; the
 // number-row cards (the tree's own bend groups) say which of 1-5 they reshape; the rest of the
 // Powers branch bends all of them.
 const BEND_POWER_ID = Object.freeze({ pull: 'pull', shove: 'shove', pin: 'pin', bomb: 'bomb', rig: 'plow' });
@@ -225,7 +225,7 @@ export function pilotCardFace(state, id) {
     color2: second ? second.color : null,
     icon: legendary ? EVOLUTION_LOOK.icon : look.icon,
     branches,
-    // "Knockback 3" — or, for an evolution, both parents: "Guns 5 · Line 5".
+    // "Knockback 3" — or, for an evolution, both parents: "Guns 5 · Rope 5".
     branchLine: legendary ? 'Legendary · lasts this run' : branches.map((b) => `${b.name} ${b.points}`).join(' · '),
   };
 }
@@ -577,7 +577,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     hangPoster(doc, art, face);
     const body = make(doc, 'span', 'pc__body');
     const name = make(doc, 'strong', 'pc__name', face.name);
-    const rule = face.bend ? `${face.text} ${face.bend}.` : face.text;
+    const rule = face.bend ? face.text.slice(0, -1) + ' and ' + face.bend[0].toLowerCase() + face.bend.slice(1) + '.' : face.text;
     body.append(name, make(doc, 'span', 'pc__text', rule));
     const join = joiningLine(face);
     if (join) body.appendChild(make(doc, 'span', 'pc__composes', join));

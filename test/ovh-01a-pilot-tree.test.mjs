@@ -131,7 +131,7 @@ test('data shape: six shared combat branches plus three Adventure-only work bran
     'gunner', 'bruiser', 'rigger', 'conjurer', 'juggernaut', 'ghost', 'trader', 'prospector', 'builder',
   ]);
   assert.deepEqual(PILOT_BRANCHES.map((branch) => branch.name), [
-    'Guns', 'Knockback', 'Line', 'Powers', 'Ramming', 'Stealth', 'Trading', 'Mining', 'Building',
+    'Guns', 'Knockback', 'Rope', 'Powers', 'Ramming', 'Stealth', 'Trading', 'Mining', 'Building',
   ]);
   assert.deepEqual(PILOT_BRANCHES.filter((b) => b.adventureOnly).map((b) => b.id), ['trader', 'prospector', 'builder']);
   // Door-flagged nodes: Telekinesis (Swarm owns it from round one), plus Ricochet, Heavy Slugs,
