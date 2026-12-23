@@ -699,7 +699,7 @@ test('the current picture is touched before pool leaves and never reads the prev
     programCompileSubjects: [{ programKey: 'basic', leafId: picture.id }],
     pooledResourceSubjects: [picture, reserve],
   });
-  const finishes = fixture.bindings.filter(mesh => mesh.material.customProgramCacheKey().split('|').includes('sf-body-surface-v2'));
+  const finishes = fixture.bindings.filter(mesh => mesh.material.customProgramCacheKey().split('|').includes('sf-body-surface-v3'));
   assert.ok(finishes.some(mesh => mesh.isBatchedMesh));
   assert.ok(finishes.some(mesh => mesh.isInstancedMesh));
   const wormhole = fixture.bindings.find(mesh => mesh.name === 'SF_Precompile_L5b_Wormhole');
