@@ -444,15 +444,14 @@ test('PQ-140: an authored Swarm round speaks its course question; the open ladde
 });
 
 test('PQ-140: the question beat stays inside the per-wave line budget', () => {
-  // Arc boss wave is the worst authored case: opener + question + arrival + cleared + levelUp = 5.
+  // Arc boss wave is the worst authored case: opener + question + arrival + cleared = 4.
   const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 10 });
   const harness = bootRun();
   harness.state.run.wave = 10;
   survivalAnnounce._onWavePlanned({ wave: 10, plan });
   survivalAnnounce._onWaveStarted({ wave: 10, tick: 1 });
   survivalAnnounce._onWaveMaterialized({ wave: 10, admitted: 1, enemyId: 'mirrorjaw_foreman' });
-  survivalAnnounce._onLevelUp({ level: 2 });
   const lines = harness.emitted.filter((e) => e.event === 'voice:say' || e.event === 'alert');
-  assert.ok(lines.length <= 5, `worst wave spends ${lines.length}/5`);
+  assert.ok(lines.length <= 4, `worst wave spends ${lines.length}/4`);
   survivalAnnounce.destroy();
 });

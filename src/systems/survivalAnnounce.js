@@ -532,7 +532,6 @@ export const survivalAnnounce = {
     this._unsubs.push(this.bus.on('mines:released', (p) => this._onMineFieldReleased(p || {})));
     this._unsubs.push(this.bus.on('run:openingLessonReleased', (p) => this._onOpeningLessonReleased(p)));
     this._unsubs.push(this.bus.on('run:waveCleared', (p) => this._onWaveCleared(p)));
-    this._unsubs.push(this.bus.on('run:levelUp', (p) => this._onLevelUp(p)));
     this._unsubs.push(this.bus.on('run:transitioned', (p) => this._onTransitioned(p)));
     this._unsubs.push(this.bus.on('run:ended', () => { this._muted = true; }));
     this._unsubs.push(this.bus.on('boss:defeated', (p) => this._onBossDefeated(p || {})));
@@ -1462,15 +1461,6 @@ export const survivalAnnounce = {
     const plate = this._plateSuffix();
     this._lastClearLine = { wave, id: `survival:w${wave}:clear`, text, suffixed: !!plate };
     this._say('objective', `survival:w${wave}:clear`, `${text}${plate}`, 4);
-  },
-
-  _onLevelUp(payload) {
-    if (this._muted) return;
-    if (!liveSurvivalRun(this.state)) return;
-    const level = payload && payload.level;
-    if (!Number.isInteger(level) || level < 1) return;
-    // 'info' (10) — good news that must never out-shout a threat. It surfaces when the net is quiet.
-    this._say('info', `survival:level:${level}`, `Level ${level}.`, 3);
   },
 
   _onTransitioned(payload) {

@@ -349,12 +349,12 @@ test('a STARVED wave says so, and never says "clear"', () => {
   survivalAnnounce.destroy();
 });
 
-test('a level-up is marked once', () => {
+test('a level-up is the bar and its chord, never a spoken line over the fight', () => {
   const h = boot();
   openWave(h, 1);
   h.reset();
   h.bus.emit('run:levelUp', { level: 3, previousLevel: 2 });
-  assert.deepEqual(h.texts(), ['Level 3.']);
+  assert.deepEqual(h.texts(), []);
   survivalAnnounce.destroy();
 });
 

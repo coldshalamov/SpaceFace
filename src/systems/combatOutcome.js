@@ -665,6 +665,8 @@ export const combatOutcome = {
   },
 
   _speak(record, thrownVerb) {
+    // In a Swarm run the wreck, the count and the earned word already say it; the voice lane is for people.
+    if (isLiveSurvivalRun(this.state)) return false;
     const voice = this.helpers && this.helpers.voice;
     if (!voice || typeof voice.say !== 'function') return false;
     return voice.say({
