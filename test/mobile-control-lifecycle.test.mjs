@@ -240,6 +240,13 @@ for (const lane of ['local', 'worker']) {
       assert.ok(state.input.aimIntentActive && state.input.aimWorld.z > 0, 'the gun drag aims off the nose');
       assert.equal(step().deployRepulsor, false, 'a second simulation tick cannot replay the tap');
       assert.equal(host.touch.actions.shove.pressed, false, 'the device edge is spent even without another frame');
+      assert.equal(key('.mf-beam').dataset.rope, '0', 'nothing on the Rope: the gun line keeps its dashes');
+      line.active = true;
+      tick();
+      assert.equal(key('.mf-beam').dataset.rope, '1', 'something on the Rope: only the throw line is dashed');
+      line.active = false;
+      tick();
+      assert.equal(key('.mf-beam').dataset.rope, '0', 'let go: the dashes come back');
       finger('cancel', 2, 715, 190);
       assert.equal(tick().deployRepulsor, false);
       assert.equal(state.input.fire, false);

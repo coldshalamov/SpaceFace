@@ -119,10 +119,9 @@ export const FLIGHT_CSS = `
 #sf-touch-overlay .mf-beam { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; z-index:3; }
 #sf-touch-overlay .mf-beam-bloom { stroke:color-mix(in srgb, var(--mf-hand) 24%, transparent); stroke-width:9; stroke-linecap:round; }
 #sf-touch-overlay .mf-beam-core { stroke:var(--mf-hand-hot); stroke-width:1.6; stroke-linecap:round; stroke-dasharray:3 8; }
-#sf-touch-overlay .mf-beam-tip { fill:var(--mf-hand-hot); }
+#sf-touch-overlay .mf-beam[data-rope="1"] .mf-beam-core { stroke-dasharray:none; }
 #sf-touch-overlay .mf-beam[data-mode="mine"] .mf-beam-bloom { stroke:rgb(var(--mf-ice) / .26); }
 #sf-touch-overlay .mf-beam[data-mode="mine"] .mf-beam-core { stroke:rgb(var(--mf-ice)); stroke-dasharray:none; }
-#sf-touch-overlay .mf-beam[data-mode="mine"] .mf-beam-tip { fill:rgb(var(--mf-ice)); }
 /* BOOST: a tap latch above the left stick's landing area (the left thumb must return to the stick) */
 #sf-touch-overlay .mf-boost { position:absolute; z-index:6; left:calc(16px + var(--sf-safe-left,0px)); top:48%; box-sizing:border-box; width:calc(64px * var(--mf-scale)); height:calc(64px * var(--mf-scale)); min-width:44px; min-height:44px; display:grid; place-content:center; justify-items:center; gap:3px; padding:0; border:1px solid rgb(var(--mf-bone) / .4); border-radius:50%; background:color-mix(in srgb, var(--mf-void) 64%, transparent); color:rgb(var(--mf-bone)); pointer-events:auto; touch-action:manipulation; font:600 14px/1 var(--mf-face); font-stretch:100%; letter-spacing:.04em; text-transform:uppercase; }
 #sf-touch-overlay .mf-boost svg { width:calc(22px * var(--mf-scale)); height:calc(22px * var(--mf-scale)); fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
