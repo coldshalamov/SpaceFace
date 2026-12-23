@@ -404,8 +404,6 @@ function createBindFlightProgram(maps) {
         p.uniforms.specular ??= { value: [0, 0, 0] };
         p.uniforms.shininess ??= { value: 1 };
       }
-      const gain = p.fragmentShader.match(/sfWreckSeam\( sfWreckPos \) \* emissive \* ([\d.]+)/);
-      p.uniforms.sfWreckGain = { value: Number(gain?.[1]) || 0 };
       p.uniforms.sfSurfaceMode = { value: mode };
       p.uniforms.sfMaterialFeatures = { value: [
         +p.fragmentShader.includes('sfPackedOrmTexel'), +p.vertexShader.includes('vSfGeologyPbr'),
@@ -504,7 +502,7 @@ const materialBlock = `layout(std140) uniform SfFlightMaterial {
   vec4 sfFlightMaps;
   vec4 sfFlightDetail;
   vec4 sfFlightPass;
-  vec2 sfMaterialFeatures; int sfSurfaceMode; float sfWreckGain;
+  vec2 sfMaterialFeatures; int sfSurfaceMode;
   vec3 sfPaintPigment; float sfPaintStrength;
   vec3 sfLayoutAccent; float sfLayoutKind;
   vec3 sfHullCenter; float sfLayoutStrength;
@@ -568,7 +566,6 @@ function writeMaterialBlock(block, material, u) {
     data[16] = u.sfMaterialFeatures?.value[0] || 0;
     data[17] = u.sfMaterialFeatures?.value[1] || 0;
     block.ints[18] = u.sfSurfaceMode?.value || 0;
-    data[19] = u.sfWreckGain?.value || 0;
     writeVector(data, 20, u.sfPaintPigment);
     data[23] = u.sfPaintStrength?.value || 0;
     writeVector(data, 24, u.sfLayoutAccent);

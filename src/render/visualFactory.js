@@ -5470,22 +5470,16 @@ export const HULK_EMBER_REDUCED_FLASH = 0.8;
 
 export function hulkEmberIntensityAt(ageS) {
   const age = Number(ageS);
-  if (!Number.isFinite(age) || age <= 0) return HULK_EMBER_PEAK;
+  if (!(age > 0)) return HULK_EMBER_PEAK;
   if (age > HULK_EMBER_SECONDS) return 0;
   if (age >= HULK_EMBER_SECONDS) return HULK_EMBER_FLOOR;
   const u = age / HULK_EMBER_SECONDS;
   return HULK_EMBER_PEAK + (HULK_EMBER_FLOOR - HULK_EMBER_PEAK) * u;
 }
 
-// COLD HULKS SHARE ONE DEAD MATERIAL SET. Each hulk clones its hull's materials so its own ember
-// can cool on its own clock. Six seconds after the kill the ember is spent and every hulk of that
-// hull is in the same state for the rest of its life, but each kept its private clones: in a
-// Foundry fight five wasp hulks on screen were 64 draws through 86 distinct materials (referee
-// census 2026-11-22), a material change on every draw. A spent hulk now hands its leaves to the
-// one cold material shared by every spent hulk cloned from the same live material and drops its
-// own clones, so the draw list sorts those leaves together. Same colours, same programs.
+// Each wreck owns its paint and its ember, and the crowd draw reads both from the wreck's own row: every wreck of a
+// hull is one draw a surface, hot or cold. Cooling and joining a haul only change numbers on that row.
 const HULK_DEAD_SOURCE = new WeakMap(); // dead clone -> the live material it was cloned from
-const COLD_HULK_MATERIAL = new WeakMap(); // live material -> paint -> the cold dead material its spent hulks share
 
 // The body file is painted at the yard; the ship you killed wore its side's colours, its sheet's accent
 // and its bands. Its wreck keeps them under the soot, whichever wreck of the kind was built first.
@@ -5515,10 +5509,6 @@ export function paintDeadHulk(materials, entity) {
   }
 }
 
-export function hulkEmberSpent(ember, simTime) {
-  return !!ember && (Number(simTime) || 0) - (Number(ember.killedAt) || 0) >= HULK_EMBER_SECONDS;
-}
-
 // Which live material a dead clone stands for. A hulk built through the ready-body cache (every
 // hulk after the first of its kind) clones the cached blueprint's materials instead of running
 // the stepped deaden pass, so its clones are keyed by that blueprint material: every hulk acquired
@@ -5534,59 +5524,9 @@ function coldHulkSourceOf(material) {
   return HULK_DEAD_SOURCE.get(captured) || captured;
 }
 
-/**
- * Call once the ember is spent. Returns the number of leaves moved onto shared cold materials.
- */
-export function settleColdHulk(root) {
-  const ember = root && root.userData && root.userData.hulkEmber;
-  if (!ember || !Array.isArray(ember.mats)) return 0;
-  const swap = new Map();
-  for (const material of ember.mats) {
-    // The cut rim is the one private surface after the other plates cool.
-    if (material?.userData?.fractureStripe) {
-      material.emissiveIntensity = 0;
-      continue;
-    }
-    const source = coldHulkSourceOf(material);
-    if (!source) continue;
-    let paints = COLD_HULK_MATERIAL.get(source);
-    if (!paints) COLD_HULK_MATERIAL.set(source, paints = new Map());
-    const paint = material.userData.sfDeadPaint || '';
-    let cold = paints.get(paint);
-    if (!cold) {
-      // The first spent clone becomes the shared one; teardown skips shared assets.
-      cold = material;
-      cold.emissiveIntensity = 0;
-      cold.userData.spacefaceSharedAsset = true;
-      paints.set(paint, cold);
-    }
-    if (cold !== material) swap.set(material, cold);
-  }
-  let moved = 0;
-  if (swap.size && typeof root.traverse === 'function') {
-    root.traverse((node) => {
-      if (!node || !node.isMesh || !node.material) return;
-      if (Array.isArray(node.material)) {
-        for (let i = 0; i < node.material.length; i++) {
-          const cold = swap.get(node.material[i]);
-          if (cold) { node.material[i] = cold; moved++; }
-        }
-      } else {
-        const cold = swap.get(node.material);
-        if (cold) { node.material = cold; moved++; }
-      }
-    });
-    for (const material of swap.keys()) {
-      try { material.dispose(); } catch (_) { /* per-material dispose */ }
-    }
-  }
-  root.userData.coldHulk = 'settled';
-  root.userData.hulkEmber = null;
-  return moved;
-}
-
+/** Cool the wreck to `simTime` (Infinity puts it out). True once it is cold for good. */
 export function updateHulkEmber(ember, simTime, reducedFlash = false) {
-  if (!ember || !ember.mats) return;
+  if (!ember || !ember.mats) return true;
   const age = (Number(simTime) || 0) - (Number(ember.killedAt) || 0);
   // reducedFlash: hold one steady ember through the six-second window instead of a brightness
   // ramp, then go cold on the same clock as every other wreck (no indefinite glow).
@@ -5598,6 +5538,7 @@ export function updateHulkEmber(ember, simTime, reducedFlash = false) {
     if (m.userData?.hulkCut) coolCut(m, age, reducedFlash);
     else m.emissiveIntensity = intensity * (m.userData?.hulkEmberGain ?? 1);
   }
+  return intensity === 0;
 }
 
 // Where the ship tore is the hottest thing on it: white at the break, then yellow, then ember, then dark.
@@ -5660,20 +5601,16 @@ export function* deadenPackagedHulkSteps(group) {
               clone.emissive.setHex(HULK_EMBER_COLOR);
             }
             clone.emissiveIntensity = 0;
-            // Heat remains in authored drive/thermal hardware. Heating every hull panel equally
-            // erases the ship's material detail into a solid orange silhouette during the blast.
-            // Uniform-only weights retain the live program identity and add no kill-time shader.
             const heatName = String(m.name || '').toLowerCase();
-            const baseGain = /drivecore|drive_core|reactor/.test(heatName) ? 1
-              : /engine|radiator|heat|coolant/.test(heatName) ? 0.55
-              : /mechanical/.test(heatName) ? 0.18
-              : /glass|rubber|decal|marking|nav|sensor/.test(heatName) ? 0 : 0.04;
-            clone.userData.hulkEmberGain = baseGain;
             clone.userData.hulkCut = heatName.endsWith('_cut');
             // The scorched-plate + ember-seam surface rides only the per-wreck dead clone, never the
             // shared live blueprint (a flying ship draws the same authored material). Installed here,
             // before the hidden admission compile, so its program links while the picture is not shown.
-            if (baseGain > 0 && !clone.userData.hulkCut) installWreckBurntPlate(clone);
+            // Only its seams glow, so a surface that takes no seams (glass, rubber, markings, lamps) takes no heat.
+            const seamless = clone.userData.hulkCut || (/glass|rubber|decal|marking|nav|sensor/.test(heatName)
+              && !/drivecore|drive_core|reactor|engine|radiator|heat|coolant|mechanical/.test(heatName));
+            const burns = !seamless && installWreckBurntPlate(clone);
+            clone.userData.hulkEmberGain = burns ? 1 : 0;
             if ('envMapIntensity' in clone) {
               clone.envMapIntensity = (Number.isFinite(clone.envMapIntensity) ? clone.envMapIntensity : 1) * HULK_ENVMAP_SCALE;
             }

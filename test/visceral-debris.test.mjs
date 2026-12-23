@@ -18,7 +18,7 @@ import { createDisplaySample } from '../src/render/snapshotFence.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { createReadyPackagedBodyCache } from '../src/render/readyPackagedBodies.js';
 import { captureReadyWreck, createVisualFactory, deadenPackagedHulkSteps, hulkExemplarSpecsForShips,
-  settleColdHulk, wreckPackagedFile } from '../src/render/visualFactory.js';
+  updateHulkEmber, wreckPackagedFile } from '../src/render/visualFactory.js';
 import { releaseOwnerInstances } from '../src/render/partsLibrary.js';
 import { fractureTravel, resolveFracturePose } from '../src/render/vfx/wreckAftermathState.js';
 import { applyFractureStripe, fractureStripeColor } from '../src/render/illustratedLivery.js';
@@ -159,8 +159,8 @@ test('the resident torn rim keeps the parent paint after cooling without stainin
   const other = factory.build({ ...part, id: 715,
     data: { ...part.data, fractureVisual: { ...part.data.fractureVisual, stripe: '#139fb7' } } });
   const paint = root => root.userData.hull.children[0].material;
-  settleColdHulk(warm);
-  settleColdHulk(other);
+  updateHulkEmber(warm.userData.hulkEmber, Infinity);
+  updateHulkEmber(other.userData.hulkEmber, Infinity);
   assert.equal(paint(warm).userData.fractureStripe, '#f18c32');
   assert.equal(paint(warm).emissiveIntensity, 0);
   assert.notEqual(paint(warm).color.getHex(), paint(other).color.getHex());

@@ -1,7 +1,7 @@
 // Resolve the immutable part of a fitted draw at admission. The scene owns
 // the resulting carriers. Paint, light and finish stay on the fitted rows.
 import * as THREE from 'three';
-import { LAMP_BUS_VERSION } from '../../data/lampChannels.js';
+import { LAMP_BUS_VERSION, LAMP_CHANNELS } from '../../data/lampChannels.js';
 import { MATERIAL_ABI_ROLE, materialAbiRoleFromAuthored, normalizeMaterialAbi } from '../materialAbi.js';
 import { sharedMaterialAbiRole, sharedMaterialRoleFromAuthored } from '../sharedMaterialRoles.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
@@ -18,6 +18,7 @@ import { isKnownGeometryPreservingShaderHook, registerGeometryPreservingShaderHo
 import { canonicalizeAuthoredProgramState, canonicalProgramSpecimenSignature } from '../programCanon.js';
 
 export const ROCK_TRIPLANAR_TOKEN = 'spaceface-rock-triplanar-v1';
+export const WRECK_BURNT_PLATE_TOKEN = 'spaceface-wreck-burnt-plate-v1';
 const native = THREE.Material.prototype;
 const packedOrm = 'spaceface-packed-orm-single-sample-v1';
 
@@ -173,7 +174,8 @@ function supportsHooks(m, hall) {
     || (token === FOUNDRY_BODY_LIGHT_PROGRAM && hall !== undefined)
     || (token === ROCK_TRIPLANAR_TOKEN && d.spacefaceTriplanarRock && d.sfRockFactors)
     || (token === packedOrm && d.spacefacePackedOrmSingleSample)
-    || (token === LAMP_BUS_VERSION && d.spacefaceLampChannel));
+    || (token === LAMP_BUS_VERSION && d.spacefaceLampChannel)
+    || (token === WRECK_BURNT_PLATE_TOKEN && d.spacefaceWreckBurntPlate));
 }
 
 // A Texture clone can share its image while selecting a different UV channel,
@@ -332,7 +334,10 @@ export function resolveSurfaceDescriptor(m, hints = {}) {
     hotSlag, rescue, industrialFamily, substance, baseline, d.spacefaceFinish, d.forgeFinish]);
   let descriptor = descriptors.get(key)?.deref();
   if (!descriptor) {
-    descriptor = Object.freeze({ key, program, bindings, maps: Object.freeze(maps), role, sharedRole, materialRole,
+    // What the paint is called (its role, tint family and Forge finish) steers how a ship is painted. By the time
+    // it is a row, only a rock or a hot surface still shades by it.
+    const carrier = rock || glass || hotSlag || industrialFamily || substance ? key : program + '|' + bindings + '|' + role;
+    descriptor = Object.freeze({ key, carrier, program, bindings, maps: Object.freeze(maps), role, sharedRole, materialRole,
       tintRole, glass, rock, family, stone, hotSlag, rescue, industrialFamily, substance, baseline });
     const ref = new WeakRef(descriptor);
     descriptors.set(key, ref);
@@ -378,12 +383,18 @@ function drawBindings(m, hall, rock) {
     m.dispersion, m.clearcoat, m.clearcoatRoughness,
     m.clearcoatNormalScale?.x, m.clearcoatNormalScale?.y,
     m.envMap && m.envMapIntensity, m.envMap && m.envMapRotation?.toArray(),
-    d.spacefaceLampChannel, d.sfHostile, d.sfHostileWeight, d.spacefaceIllustratedPigment,
+    lampRhythm(d.spacefaceLampChannel), d.sfHostile, d.sfHostileWeight, d.spacefaceIllustratedPigment,
     d.spacefaceHullLayout?.center, d.spacefaceHullLayout?.size,
     rock,
     stencil?.center, stencil?.size, stencil?.strength, wear?.center, wear?.size,
   ]);
   return bindings;
+}
+
+// The row carries where a lamp is in its cycle, so port and starboard, half a cycle apart, are one rhythm.
+const lampRhythms = new Map(Object.entries(LAMP_CHANNELS).map(([id, { offset, ...shape }]) => [id, JSON.stringify(shape)]));
+function lampRhythm(channel) {
+  return lampRhythms.get(channel) || channel;
 }
 
 function colorKey(color) {
@@ -398,7 +409,7 @@ function colorKey(color) {
 function directBindings(m, tintable = false, coarse = false) {
   const factor = value => coarse && Number.isFinite(value) ? value.toFixed(2) : value;
   return JSON.stringify([
-    m.userData.spacefaceHullWear?.strength, tintable ? null : colorKey(m.color), colorKey(m.emissive),
+    m.userData.spacefaceLampChannel, m.userData.spacefaceHullWear?.strength, tintable ? null : colorKey(m.color), colorKey(m.emissive),
     coarse && m.emissive?.getHex() === 0 ? null : factor(m.emissiveIntensity),
     colorKey(m.specular), m.shininess, factor(m.roughness), factor(m.metalness), m.opacity, m.alphaTest, m.envMapIntensity,
     m.lightMapIntensity, m.bumpScale, m.displacementScale, m.displacementBias,
@@ -454,7 +465,7 @@ function describeMaterial(source, packageCopies, copies) {
   }
   const effective = m === source ? descriptor : resolveSurfaceDescriptor(m);
   return { source: m, descriptor: effective, role: effective.role, hall, direct,
-    program: effective.program, bindings: direct ? authoredBindingKey(m, source, effective) : effective.key };
+    program: effective.program, bindings: direct ? authoredBindingKey(m, source, effective) : effective.carrier };
 }
 
 // Cache only within one synchronous fitting or warm slice. An intervening
@@ -592,10 +603,13 @@ export function createSurfaceMaterial(source, role) {
       .replace('vPlowRim = sfPlowRim;', 'vPlowRim = vBodyFinish.x;');
     // Packed ORM expands both of these chunks itself. Keep its single fetch
     // and all illustrated/stencil work, replacing only the four input factors.
+    // A wreck's seams gate its own ember, and what strikes it lights it after that.
+    const seams = shader.fragmentShader.match(/totalEmissiveRadiance = sfWreckSeam\([^;]*;/)?.[0];
+    const lit = seams || '#include <emissivemap_fragment>';
     shader.fragmentShader = SURFACE_VARYINGS + shader.fragmentShader
       .replace('vec4( diffuse, opacity )', 'vec4( vBodyPaint.rgb, opacity )')
       .replace('totalEmissiveRadiance = emissive;', 'totalEmissiveRadiance = vBodyLight.rgb;')
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${STRIKE_FRAGMENT}${SEAM_FRAGMENT}`)
+      .replace(lit, `${lit.replace(' emissive ', ' vBodyLight.rgb ')}${STRIKE_FRAGMENT}${SEAM_FRAGMENT}`)
       .replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment)
       .replace('#include <metalnessmap_fragment>', THREE.ShaderChunk.metalnessmap_fragment)
       .replace('roughnessFactor = roughness;', 'roughnessFactor = vBodyPaint.w;')

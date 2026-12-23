@@ -11,8 +11,9 @@ import { createBus } from '../src/core/eventBus.js';
 import { vfx } from '../src/render/vfx.js';
 import { SWING_HAUL_EVENTS, createSwingHaul } from '../src/render/masslineSwingTrace.js';
 import { createReadyPackagedBodyCache } from '../src/render/readyPackagedBodies.js';
-import { captureReadyWreck, createVisualFactory, deadenPackagedHulkSteps, hulkExemplarSpecsForShips, settleColdHulk,
+import { captureReadyWreck, createVisualFactory, deadenPackagedHulkSteps, hulkExemplarSpecsForShips, updateHulkEmber,
   wreckPackagedFile } from '../src/render/visualFactory.js';
+import { PLOW_RIM_STRENGTH } from '../src/render/forceLanguage/plowRim.js';
 import { breakWithRock, swingThrough } from './helpers/rockBreak.mjs';
 
 /** The hull's own surfaces, by the names and colours its shipped file gives them. */
@@ -49,8 +50,8 @@ test('a Wasp broken by a rock on the Rope stays a Wasp: same hull, same length, 
   const root = factory.build(aboard);
   const length = root.userData.hull.scale.x * 2 * spec.radius; // the prepared body was fitted two radii long
   assert.ok(Math.abs(length - 1.72 * foe.radius) < 0.5, `it is as long as it flew: ${length.toFixed(1)} WU`);
-  settleColdHulk(root); // what the renderer does with a wreck on the haul
-  assert.equal(root.userData.hulkEmber, null, 'nothing is left to glow');
+  // What the renderer does with a wreck on the haul.
+  assert.equal(updateHulkEmber(root.userData.hulkEmber, Infinity), true, 'nothing is left to glow');
   const paint = (group, name) => group.children.find(node => node.material.name === name).material;
   for (const { material } of flying.children) {
     const dead = paint(root.userData.hull, material.name);
@@ -244,4 +245,45 @@ test('a hit that stops the swing dead lets the trail thin out into it', () => {
 test('a fast screen draws the same trail as a slow one', () => {
   const slow = swungTrail({ speed: 190, aboard: 8 }), fast = swungTrail({ speed: 190, aboard: 8, pictures: [1 / 240] });
   assert.ok(Math.abs(slow.length - fast.length) < 25, `${slow.length.toFixed(0)} WU at 15 pictures, ${fast.length.toFixed(0)} at 240`);
+});
+
+test('every ship on the ball, and the ball under them, wears the lit edge until it is let go of for good', async t => {
+  let fx;
+  const bodies = new Map(), mark = id => bodies.get(id)?.userData.powerPlowRim || 0;
+  const { state, rock } = await swingThrough(t, { ships: 4,
+    before: ({ state: live, bus }) => { fx = pageOver(live, bus); live.render.meshes = bodies; },
+    each: ({ state: live }) => {
+      for (const e of live.entityList) if (!bodies.has(e.id)) {
+        const root = new THREE.Group();
+        root.add(new THREE.Mesh());
+        bodies.set(e.id, root);
+      }
+      if (!live.haul.ships.length) assert.equal(mark(live.player.tether.targetId), 0, 'a bare rock is only a rock');
+      fx._updateHaulRims();
+    } });
+  assert.equal(state.haul.ships.length, 4);
+  const aboard = state.entityList.filter(e => e.type === 'wreck' && e.collides === false).map(e => e.id);
+  assert.equal(aboard.length, 4);
+  for (const id of [...aboard, rock.id]) {
+    assert.equal(mark(id), PLOW_RIM_STRENGTH, 'a body on the haul');
+    assert.equal(bodies.get(id).children[0].userData.powerPlowRim, PLOW_RIM_STRENGTH, 'on the hull it draws');
+  }
+  for (const [id] of bodies) if (id !== rock.id && !aboard.includes(id)) assert.equal(mark(id), 0, 'and nothing else');
+
+  // Its real hull can arrive a few pictures after the wreck does.
+  const late = bodies.get(aboard[0]);
+  late.add(new THREE.Mesh());
+  fx._updateHaulRims();
+  assert.equal(late.children[1].userData.powerPlowRim, PLOW_RIM_STRENGTH, 'a hull that came late wears it too');
+
+  // Let go: it is still one ball until it bursts.
+  state.player.tether = { ...state.player.tether, active: false, targetId: null };
+  fx._haulThrownId = rock.id;
+  fx._updateHaulRims();
+  assert.equal(mark(rock.id), PLOW_RIM_STRENGTH, 'the ball in the air');
+  for (const id of aboard) state.entities.get(id).collides = true;
+  fx._haulThrownId = null;
+  assert.equal(fx._updateHaulRims(), 0, 'burst, nothing is marked');
+  for (const id of [...aboard, rock.id]) assert.equal(mark(id), 0);
+  fx.destroy();
 });

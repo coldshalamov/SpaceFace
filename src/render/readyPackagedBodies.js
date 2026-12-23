@@ -6,10 +6,19 @@ export const READY_BODY_LIMITS = Object.freeze({ templates: 32, nodes: 256, mate
 
 // Live body clone -> the blueprint material it was cloned from. Every live body acquired from one
 // blueprint clones the same baseline materials, so this is the identity that says two bodies' private
-// materials started equal (cold hulks join one shared dead set through it, visualFactory.js).
+// materials started equal (a wreck finds the paint its ship wore through it, visualFactory.js).
 const READY_CLONE_SOURCE = new WeakMap();
 export function readyBodyMaterialSource(material) {
   return (material && READY_CLONE_SOURCE.get(material)) || null;
+}
+
+// The far-distance copies and the collision shell in a ship's file. Nothing switches a ready body to them, so a
+// copy is made without them: they were most of its nodes.
+function neverDrawn(source) {
+  if (!/^(?:COLLISION_|LOD[1-9]_)/.test(source.name)) return false;
+  let needed = false;
+  source.traverse((node) => { needed ||= (node.isMesh && node.visible) || node.name.startsWith('MOTION_'); });
+  return !needed;
 }
 
 function ownedMaterialClone(material) {
@@ -117,7 +126,7 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
       delete userData.renderPackageInstance;
       for (const key of ['spacefaceSharedAsset', 'borrowedGeometryMaterial', 'sharedContactShadow', 'sharedShieldGeo']) delete userData[key];
       // Authored node metadata is plain GLTF data. A live owner/callback in it is not a template.
-      const data = clonePlainUserData(userData);
+      const data = JSON.stringify(clonePlainUserData(userData));
       const index = nodes.length;
       const mats = source.isMesh ? (Array.isArray(source.material) ? source.material : [source.material]) : [];
       for (const material of mats) if (!materials.has(material)) {
@@ -158,7 +167,7 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
         morphTargetDictionary: source.morphTargetDictionary ? { ...source.morphTargetDictionary } : undefined,
         morphTargetInfluences: source.morphTargetInfluences?.slice(),
       });
-      for (const child of source.children) walk(child, index);
+      for (const child of source.children) if (!neverDrawn(child)) walk(child, index);
     };
     try { walk(root); } catch {
       for (const material of materials.values()) material.dispose();
@@ -215,7 +224,7 @@ export function createReadyPackagedBodyCache({ residency, limits = READY_BODY_LI
         });
         const object = node.mesh ? new THREE.Mesh(node.geometry, node.multiMaterial ? mats : mats[0])
           : node.group ? new THREE.Group() : new THREE.Object3D();
-        object.name = node.name; object.userData = clonePlainUserData(node.data);
+        object.name = node.name; object.userData = JSON.parse(node.data);
         object.position.copy(node.position); object.quaternion.copy(node.quaternion); object.scale.copy(node.scale);
         object.matrix.copy(node.matrix); object.matrixAutoUpdate = node.matrixAutoUpdate;
         object.visible = node.visible; object.layers.mask = node.layers; object.renderOrder = node.renderOrder;

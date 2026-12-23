@@ -217,8 +217,7 @@ function surfaceBody(p, stage) {
   return code.replace(/#ifdef USE_NORMALMAP_OBJECTSPACE[^]*?vSfGeologyPbr\.a;[^]*?\n#endif\n/,
     '#include <normal_fragment_maps>\n')
     .replace('if (vColor.g >= -0.5) {\n#include <color_fragment>', 'if (vColor.g >= -0.5) {\n#include <lamp_color_fragment>')
-    .replace(/\b(?:vSf(?:Iron|Spent|OpticStone|Facet)Pos|sfWreckPos)\b/g, 'sfLocalPosition')
-    .replace(/(sfWreckSeam\( sfLocalPosition \) \* emissive \* )[\d.]+;/, '$1sfWreckGain;');
+    .replace(/\b(?:vSf(?:Iron|Spent|OpticStone|Facet)Pos|sfWreckPos)\b/g, 'sfLocalPosition');
 }
 
 function weave(modes, stage) {
@@ -272,7 +271,7 @@ function weave(modes, stage) {
   const declarations = new Set();
   const combined = lines.join('\n');
   // The soot mask is computed with the albedo and used again by roughness.
-  return ('uniform int sfSurfaceMode;\nuniform float sfWreckGain;\n' + combined)
+  return ('uniform int sfSurfaceMode;\n' + combined)
     .replace(/float sfSoot =/g, 'sfSoot =')
     .replace('void main() {', combined.includes('float sfSoot =') ? 'void main() {\nfloat sfSoot = 0.0;' : 'void main() {')
     .replaceAll('<lamp_color_fragment>', '<color_fragment>')
@@ -1395,7 +1394,7 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
     scenarios.push({ material: plainLamp, geometry: null, label: 'fitted:lamp-plain', sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
   } catch { /* optional */ }
 
-  // Wreck burnt-plate hooks (sfWreckSeam / sfWreckGain) on plain, signal-lamp and illustrated hulls.
+  // Wreck burnt-plate hooks (sfWreckSeam) on plain, signal-lamp and illustrated hulls.
   try {
     const plainWreck = new THREE.MeshStandardMaterial({ name: 'SF_WreckPlain' });
     installWreckBurntPlate(plainWreck);

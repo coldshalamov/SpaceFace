@@ -1,13 +1,14 @@
-// Spent hulls share the exact material and the same draw as their cold siblings.
+// Every wreck of a hull rides the same draws, from the moment it breaks: its paint and its heat are its own row.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createReadyPackagedBodyCache } from '../src/render/readyPackagedBodies.js';
-import { deadenPackagedHulkSteps, settleColdHulk, HULK_EMBER_SECONDS } from '../src/render/visualFactory.js';
+import { deadenPackagedHulkSteps, updateHulkEmber, HULK_EMBER_SECONDS } from '../src/render/visualFactory.js';
 import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 
 const liveHull = new THREE.MeshStandardMaterial({ name: 'Material_Hull', color: 0x8899aa, roughness: 0.4 });
-const liveArmor = new THREE.MeshStandardMaterial({ name: 'Material_Armor', color: 0x667788, roughness: 0.5 });
+// Its own plate texture keeps it from sharing the hull's draw.
+const liveArmor = new THREE.MeshStandardMaterial({ name: 'Material_Armor', color: 0x667788, roughness: 0.5, map: new THREE.Texture() });
 const hullGeo = new THREE.BoxGeometry(2, 1, 1);
 const armorGeo = new THREE.BoxGeometry(1, 1, 3);
 
@@ -28,61 +29,76 @@ function deadHulk(killedAt = 0) {
 }
 const leaves = (root) => { const out = []; root.traverse((o) => { if (o.geometry) out.push(o); }); return out; };
 
-test('spent hulks of one hull end on the same cold materials; a fresh one keeps its own until spent', () => {
-  const a = deadHulk(); const b = deadHulk();
-  const before = leaves(a).map((m) => m.material);
-  assert.notEqual(before[0], leaves(b)[0].material, 'each fresh hulk owns its clones (its ember cools alone)');
-  assert.equal(settleColdHulk(a), 0, 'the first spent hulk donates its clones as the shared set');
-  assert.equal(settleColdHulk(b), 2);
-  assert.deepEqual(leaves(b).map((m) => m.material), leaves(a).map((m) => m.material));
-  assert.ok(leaves(a).every((m) => m.material.userData.spacefaceSharedAsset === true), 'teardown never disposes the shared set');
-  assert.equal(a.userData.hulkEmber, null);
-  assert.ok(leaves(a).every((m) => m.material.emissiveIntensity === 0), 'cold is dark');
-});
+const swept = (hulks) => hulks.flatMap(leaves).filter((leaf) => leaf.layers.mask & 1).length;
 
-test('a hulk acquired from the ready-body cache joins the same cold set as a deadened one', () => {
-  const residency = { retain() { return true; }, releaseOwner() {} };
-  const cache = createReadyPackagedBodyCache({ residency });
-  const exemplar = deadHulk();
-  const record = { assetId: 'cold-hulk-fixture', residency: { key: 'fixture' },
-    renderPackage: { released: false, evicted: false, onStale() { return () => {}; } } };
-  assert.equal(cache.capture('hulk', exemplar.children[0], { record, fitRadius: 4, gpuAdmitted: true, admissionGeneration: cache.generation }), true);
-  const ready = cache.acquire('hulk', { fitRadius: 4 });
-  const root = new THREE.Group(); root.add(ready.root);
-  root.userData.hulkEmber = { mats: ready.materials, killedAt: 0 };
-  const deadened = deadHulk();
-  settleColdHulk(deadened);
-  settleColdHulk(root);
-  assert.deepEqual(leaves(root).map((m) => m.material.name), ['Material_Hull', 'Material_Armor']);
-  assert.deepEqual(leaves(root).map((m) => m.material), leaves(deadened).map((m) => m.material),
-    'ready clone -> blueprint -> captured dead clone -> live material: one cold set per live material');
-});
-
-test('settled hulks share one cold material per part; burnt hooks keep them out of the crowd', () => {
-  // Deadened clones carry the wreck burnt-plate shader hook, which the crowd surface
-  // carrier does not admit (supportsSurface): spent hulks draw direct. Settle's win is
-  // that every spent hulk then draws through the SAME cold material per part.
+test('three wrecks are two draws while they burn, on a haul and cold, and nothing about them is rebuilt', () => {
   const scene = new THREE.Scene();
-  const hulks = [deadHulk(), deadHulk(), deadHulk()];
+  const hulks = [deadHulk(0), deadHulk(2), deadHulk(4)];
   const crowd = createCrowdDraw(scene);
   hulks.forEach((root, i) => {
     root.position.x = i * 10;
     scene.add(root);
     crowd.bind(root, null, i, 1, 'wreck', null);
   });
-  assert.equal(crowd.sync(hulks).instances, 0, 'hot burnt clones are private direct surfaces');
-  for (const h of hulks) settleColdHulk(h);
-  const settled = crowd.sync(hulks);
-  assert.equal(settled.instances, 0, 'shared cold materials still carry the burnt hook: no crowd range');
-  assert.equal(settled.drawCalls, 0);
-  const allLeaves = hulks.flatMap((h) => leaves(h));
-  assert.ok(allLeaves.every((m) => m.visible !== false), 'settled leaves stay visible for direct draws');
-  assert.equal(new Set(allLeaves.map((m) => m.material)).size, 2,
-    'one shared cold material per part across every spent hulk');
-  assert.equal(scene.children.filter(m => m.isInstancedMesh).length, 0, 'no crowd batches were minted');
+  const materials = hulks.flatMap(leaves).map((leaf) => leaf.material);
+  const draw = () => { scene.updateMatrixWorld(true); const { drawCalls, instances } = crowd.sync(hulks); return { drawCalls, instances }; };
+  const carriers = () => scene.children.filter((child) => child.isInstancedMesh || child.isBatchedMesh);
+  const lights = () => {
+    const [mesh] = carriers(), row = mesh.geometry.attributes.sfBodyLight;
+    return hulks.map((_, i) => row.getX(i)).sort((a, b) => a - b);
+  };
+
+  for (const h of hulks) assert.equal(updateHulkEmber(h.userData.hulkEmber, 5), false, 'still hot');
+  assert.deepEqual(draw(), { drawCalls: 2, instances: 6 }, 'one draw a surface, however many wrecks');
+  assert.equal(swept(hulks), 0, 'and no wreck draws itself as well');
+  const before = carriers();
+  const [oldest, middle, newest] = lights();
+  assert.ok(oldest < middle && middle < newest, 'each still cools on its own clock');
   crowd.end();
+
+  assert.equal(updateHulkEmber(hulks[1].userData.hulkEmber, Infinity), true, 'jammed on the ball: out for good');
+  assert.deepEqual(draw(), { drawCalls: 2, instances: 6 });
+  assert.equal(lights()[0], 0, 'its own row went dark');
+  assert.ok(lights()[1] > 0, 'the loose ones still burn');
+  crowd.end();
+
+  for (const h of hulks) assert.equal(updateHulkEmber(h.userData.hulkEmber, 4.1 + HULK_EMBER_SECONDS), true, 'spent');
+  assert.deepEqual(draw(), { drawCalls: 2, instances: 6 });
+  assert.deepEqual(lights(), [0, 0, 0], 'cold is dark');
+  assert.deepEqual(carriers(), before, 'the same carriers from the break to the cold wreck');
+  assert.deepEqual(hulks.flatMap(leaves).map((leaf) => leaf.material), materials, 'and the same paint on every leaf');
+  crowd.end();
+
   crowd.release(hulks[1], 1);
   hulks[1].removeFromParent();
-  assert.equal(crowd.sync([hulks[0], hulks[2]]).instances, 0, 'releasing one direct hulk leaves the rest direct');
+  assert.equal(crowd.sync([hulks[0], hulks[2]]).instances, 4, 'one wreck gone leaves the others sharing');
+  crowd.end();
   crowd.dispose();
+});
+
+test('a wreck from the ready-body cache shares the draws of one deadened on the spot, and leaves the far copies behind', () => {
+  const residency = { retain() { return true; }, releaseOwner() {} };
+  const cache = createReadyPackagedBodyCache({ residency });
+  const exemplar = deadHulk();
+  for (const name of ['LOD1_Hull', 'COLLISION_HULL']) {
+    const far = new THREE.Mesh(hullGeo, liveHull);
+    far.name = name;
+    far.visible = false;
+    exemplar.children[0].add(far);
+  }
+  const record = { assetId: 'cold-hulk-fixture', residency: { key: 'fixture' },
+    renderPackage: { released: false, evicted: false, onStale() { return () => {}; } } };
+  assert.equal(cache.capture('hulk', exemplar.children[0], { record, fitRadius: 4, gpuAdmitted: true, admissionGeneration: cache.generation }), true);
+  const ready = cache.acquire('hulk', { fitRadius: 4 });
+  const root = new THREE.Group(); root.add(ready.root);
+  assert.deepEqual(leaves(root).map((leaf) => leaf.material.name), ['Material_Hull', 'Material_Armor']);
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene), hulks = [root, deadHulk()];
+  hulks.forEach((hulk, i) => { hulk.position.x = i * 10; scene.add(hulk); crowd.bind(hulk, null, i, 1, 'wreck', null); });
+  scene.updateMatrixWorld(true);
+  const { drawCalls, instances } = crowd.sync(hulks);
+  assert.deepEqual({ drawCalls, instances }, { drawCalls: 2, instances: 4 });
+  crowd.end();
+  crowd.dispose();
+  ready.release();
+  cache.clear();
 });

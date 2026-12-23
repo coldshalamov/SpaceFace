@@ -247,16 +247,17 @@ test('reducedFlash holds the ember steady through the window, then goes cold wit
   assert.equal(mat.emissiveIntensity, 0, 'the steady ember still settles cold at six seconds');
 });
 
-test('fresh wreck heat follows authored hardware while hull panels retain their dark material', () => {
+test('a fresh wreck burns only along its seams, and its glass and lamps take no heat', () => {
   const group = new THREE.Group();
   for (const name of ['Material_Hull', 'Material_Emissive_DriveCore', 'Material_Glass_Canopy']) {
     group.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ name })));
   }
   const mats = deadenPackagedHulk(group);
   updateHulkEmber({ mats, killedAt: 0 }, 0);
-  assert.ok(mats[0].emissiveIntensity < mats[1].emissiveIntensity * 0.05,
-    'the hull stays visibly charred beside the hot drive');
-  assert.equal(mats[1].emissiveIntensity, HULK_EMBER_PEAK);
+  for (const mat of mats.slice(0, 2)) {
+    assert.equal(mat.emissiveIntensity, HULK_EMBER_PEAK);
+    assert.equal(mat.userData.spacefaceWreckBurntPlate, true, 'the seam mask keeps the plate itself dark');
+  }
   assert.equal(mats[2].emissiveIntensity, 0, 'dead glass does not become an orange light panel');
   updateHulkEmber({ mats, killedAt: 0 }, HULK_EMBER_SECONDS);
   assert.ok(mats.every(mat => Math.abs(
