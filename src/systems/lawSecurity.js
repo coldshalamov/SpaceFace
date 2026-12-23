@@ -15,6 +15,7 @@ import { pilotHas } from '../data/pilotTree.js';
 import { releasableContractUnits, removeCargo } from './cargo.js';
 import { shouldSkipFullTickSystems } from '../core/presentationFreeze.js';
 import { isRunSealed } from '../core/runSeal.js';
+import { isScanDue } from '../core/runReset.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { findClearSpawnPoint, resolveClearSpawnPos, spawnClearanceRadius } from './spawnClearance.js';
@@ -7132,7 +7133,10 @@ export const lawSecurity = {
     const tier = wantedTierFor(state.player && state.player.heat);
     const custody = tier === WANTED_TIER.NETS || tier === WANTED_TIER.IMPOUND;
     if (!custody && !(offer && offer.open)) return;
-    if ((Number(state.tick) || 0) % LAW_SURRENDER_OFFER_POLL_TICKS) return;
+    // This owner has its own beat (schedule.js), so it counts from its last look: no fixed tick is sure to be its.
+    const tick = Number(state.tick) || 0;
+    if (!isScanDue(tick, this._nextSurrenderLookTick, LAW_SURRENDER_OFFER_POLL_TICKS)) return;
+    this._nextSurrenderLookTick = tick + LAW_SURRENDER_OFFER_POLL_TICKS;
     const phase = own.playerSurrender && own.playerSurrender.phase;
     const free = custody && phase !== 'holding' && phase !== 'accepted'
       && (!state.mode || state.mode === 'flight') && !(state.ui && state.ui.docked === true);
