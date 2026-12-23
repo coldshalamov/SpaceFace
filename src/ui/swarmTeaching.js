@@ -388,8 +388,6 @@ export function resetSwarmTeachingSession() {
   stopAllVeilWatches();
   clearTeachLaneRect();
 }
-/** Test seam: compatibility no-op — the veil is read from the overlay itself now. */
-export function markSwarmTeachingVeilLifted() {}
 
 /**
  * Offer a card to the session. Pure policy, no DOM:
@@ -420,10 +418,6 @@ export function markTeachingMechanicUsed(mechanic) {
   if (!key || usedMechanics.has(key)) return false;
   usedMechanics.add(key);
   return true;
-}
-
-export function teachingMechanicUsed(mechanic) {
-  return usedMechanics.has(clean(mechanic));
 }
 
 /** Test/introspection seam: the cards offered and not yet retired, oldest first. */
@@ -1309,17 +1303,4 @@ export function installSwarmTeaching(ctx = {}) {
 export function releaseSwarmTeaching() {
   if (mounted) mounted.destroy();
   mounted = null;
-}
-
-/**
- * The one call site a presenter uses to teach something inside a Swarm run. Answers 'shown' |
- * 'spent' | 'duplicate'; a lane that is not mounted answers 'duplicate' and draws nothing.
- */
-export function teachSwarmCard(card) {
-  return mounted ? mounted.offer(card) : 'duplicate';
-}
-
-/** A mechanic was used: retires its live card and spends the lesson. False when nothing taught it. */
-export function useSwarmMechanic(mechanic) {
-  return mounted ? mounted.used(mechanic) : false;
 }

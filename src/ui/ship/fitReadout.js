@@ -106,20 +106,6 @@ export function sustainedFireForFit(shipId, fittings = [], player = null) {
   });
 }
 
-/** The turn the profile already predicts, as one line. Empty when the profile has no radius. */
-export function turnRadiusSentence(predictions) {
-  const radius = predictions && predictions.turnRadiusWu;
-  if (!(radius > 0)) return '';
-  return `At fight speed the turn radius is ${Math.round(radius)} m.`;
-}
-
-/** The reversal the profile already predicts, as one line. Empty when it was not computed. */
-export function reversalSentence(predictions) {
-  const seconds = predictions && predictions.reversalTimeS;
-  if (!(seconds > 0)) return '';
-  return `A full reversal takes ${rateText(seconds)} s.`;
-}
-
 function composeWeaponLine(def) {
   if (def.emergentPrimitive) return 'Fires without drawing power.';
   if (def.continuous) return 'Hold fire to keep the beam on target.';
@@ -159,16 +145,4 @@ export function airSentenceForId(id) {
   const weaponDef = WEAPON_BY_ID.get(id);
   if (weaponDef) return oneLineSentence(arsenalSentence(weaponDef)) || composeWeaponLine(weaponDef);
   return '';
-}
-
-/** One sentence per fitted id, in fit order, duplicates collapsed. */
-export function moduleSentencesForFittings(fittings = []) {
-  const rows = [];
-  const seen = new Set();
-  for (const id of fittings) {
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    rows.push(Object.freeze({ id, sentence: airSentenceForId(id) }));
-  }
-  return Object.freeze(rows);
 }

@@ -22,19 +22,6 @@ const BURST_VERB = Object.freeze({
   grip: 'Carry what the nose catches',
 });
 
-/**
- * The six derived figures the shipworks gauge rack shows, in rack order. Moved here from the
- * the retired engineering-stage module (Frontend Task D §4.5); the rack itself is kit rows now.
- */
-export const SHIP_ENGINEERING_GAUGE_DEFS = Object.freeze([
-  { key: 'mass', label: 'Mass', kind: 'warn', suffix: 't' },
-  { key: 'capMax', label: 'Energy', kind: 'energy', suffix: '' },
-  { key: 'shieldMax', label: 'Shield', kind: 'shield', suffix: '' },
-  { key: 'cargoCap', label: 'Cargo', kind: 'cargo', suffix: 'u' },
-  { key: 'thrust', label: 'Thrust', kind: 'accent', suffix: '' },
-  { key: 'continuousDrain', label: 'Heat', kind: 'heat', suffix: '' },
-]);
-
 const MASSLINE_BANK = Object.freeze({
   tractor: Object.freeze({ id: 'tractor', verb: 'Tow things that do not want to be towed', sub: 'TRACTOR' }),
   elastic_whip: Object.freeze({ id: 'elastic_whip', verb: 'Store a swing and give it back', sub: 'SPRING' }),

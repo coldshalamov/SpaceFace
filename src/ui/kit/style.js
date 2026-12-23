@@ -28,8 +28,3 @@ export function ensureStyle(doc, id, css) {
   doc.head.appendChild(style);
   return style;
 }
-
-/** True when this document already carries the sheet. Small convenience for callers that branch. */
-export function hasStyle(doc, id) {
-  return Boolean(doc?.getElementById && doc.getElementById(id));
-}

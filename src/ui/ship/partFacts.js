@@ -424,16 +424,6 @@ export function partFacts(id) {
   });
 }
 
-/** Facts for a list of ids, unknown ids dropped, order preserved. */
-export function partFactsForIds(ids = []) {
-  const rows = [];
-  for (const id of ids) {
-    const facts = partFacts(id);
-    if (facts) rows.push(facts);
-  }
-  return Object.freeze(rows);
-}
-
 /**
  * The catalogue's own ordering for one selected list: what you want to DO first, then the ladder
  * (Mk I before Mk III), then name. A part with no intent sorts last rather than disappearing.
@@ -456,12 +446,6 @@ export function sortIdsByIntent(ids = []) {
     .filter((row) => row.facts)
     .sort((a, b) => compareParts(a.facts, b.facts))
     .map((row) => row.id);
-}
-
-/** The intent a part id belongs to, or null. */
-export function intentLabelFor(id) {
-  const facts = partFacts(id);
-  return facts ? facts.intentLabel : null;
 }
 
 /** True when this part's intent is not the one its slot would imply. */

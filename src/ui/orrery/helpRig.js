@@ -48,7 +48,6 @@ const FALLBACK_MARKS = Object.freeze({
 });
 // The plan render's visible hull spans 0.076..0.923 of the frame (ortho 1.18x the long axis).
 const HULL_TOP = 0.076;
-const HULL_SPAN = 0.847;
 
 /**
  * Label tops for a column: each as near its wanted centre as the column allows, in order, never

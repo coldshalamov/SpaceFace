@@ -356,8 +356,6 @@ ${RV} > .pv-foot .orr-extent--foot::before, ${RV} .pv-lane .orr-extent--foot::be
 `;
 
 
-export const PHYSICS_RACE_LAYOUT_CSS = CSS;
-
 export function injectPhysicsRaceLayouts(doc = globalThis.document) {
   if (!doc?.head || doc.getElementById(STYLE_ID)) return;
   injectOrrery(doc);

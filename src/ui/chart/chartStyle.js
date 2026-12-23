@@ -70,7 +70,6 @@ export function mixRgb(a, b, t) {
   ];
 }
 
-export const rgbStr = (c) => `${c[0]},${c[1]},${c[2]}`;
 export const rgbaStr = (c, a) => (Array.isArray(c) ? `rgba(${c[0]},${c[1]},${c[2]},${a})` : `rgba(${c},${a})`);
 
 /** The ground's per-holder colours: `tint` for washes and basins, `lane` (tint over bone) for lanes, `ink` for names. */
@@ -183,49 +182,6 @@ export function drawTickedRings(g, { cx = 0, cy = 0, pxPerWU = 0, spanWU = 0, tu
 }
 
 // ─── Glow sprites, token auras, dominion lanes ────────────────────────────────
-
-const glowSprites = new Map();
-function glowSprite(rgb, radius) {
-  const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
-  const key = `${rgb}|${radius}|${dpr}`;
-  let sprite = glowSprites.get(key);
-  if (sprite !== undefined) return sprite;
-  sprite = null;
-  try {
-    if (typeof document !== 'undefined') {
-      const px = Math.max(4, Math.ceil(radius * 2 * dpr));
-      const c = document.createElement('canvas');
-      c.width = px; c.height = px;
-      const sg = c.getContext('2d');
-      if (sg && typeof sg.createRadialGradient === 'function') {
-        const grad = sg.createRadialGradient(px / 2, px / 2, 0, px / 2, px / 2, px / 2);
-        if (grad && typeof grad.addColorStop === 'function') {
-          grad.addColorStop(0, `rgba(${rgb},0.9)`);
-          grad.addColorStop(0.22, `rgba(${rgb},0.46)`);
-          grad.addColorStop(0.55, `rgba(${rgb},0.13)`);
-          grad.addColorStop(1, `rgba(${rgb},0)`);
-          sg.fillStyle = grad;
-          sg.fillRect(0, 0, px, px);
-          sprite = c;
-        }
-      }
-    }
-  } catch (_) { sprite = null; }
-  glowSprites.set(key, sprite);
-  return sprite;
-}
-
-/** A soft halo under a mark, additive, from a pre-rendered sprite (no shadow, no filter). */
-export function drawGlow(g, x, y, radius, rgb, alpha = 0.5) {
-  if (!(alpha > 0.02) || !g || typeof g.drawImage !== 'function') return;
-  const sprite = glowSprite(rgb, radius);
-  if (!sprite) return;
-  g.save();
-  g.globalCompositeOperation = 'lighter';
-  g.globalAlpha = Math.min(1, alpha);
-  g.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2);
-  g.restore();
-}
 
 /** A token's halo in its holder's hue: a soft glow standing outside the ring, never a coloured ring. */
 export function drawTokenAura(g, x, y, r, colours, ownerId, { a = 1, danger = 0 } = {}) {

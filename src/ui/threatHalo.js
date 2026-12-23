@@ -352,7 +352,6 @@ const TOTAL_LIMIT = HOSTILE_LIMIT + MISSILE_LIMIT;
 const HALO_RANGE = SCANNER_CONTACT_RANGE;
 const HALO_RANGE_SQ = HALO_RANGE * HALO_RANGE;
 
-const EDGE_BAND_PX = 24;
 // Inset: a chevron can sit rotated at any bearing, so its reach from centre is the half diagonal of
 // its 26 px box (13 * sqrt 2), and a clear strip of EDGE_CLEAR_PX must remain past that reach.
 const EDGE_CLEAR_PX = 6;

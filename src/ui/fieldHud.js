@@ -66,8 +66,6 @@ export const FIELD_HUD_CSS = `
 }
 `;
 
-const KIND_LABEL = { well: 'WELL', repulsor: 'REPULSOR', cone: 'CONE' };
-
 // Lane voice for the shared bottom-center contract: the readout's state class maps onto the lane
 // priorities (denial > active > environmental > cooldown) in src/ui/hudLayout.js.
 function fieldLanePriority(cls) {

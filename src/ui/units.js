@@ -50,17 +50,6 @@ export function formatDistance(n) {
 }
 
 /**
- * An acceleration as the bare reading: "4" ("4.2" under ten, where the tenth still matters).
- * The unit — the same world units per second, squared — is the dial's job, never the player's
- * problem, so this returns no unit text. Signed input keeps its sign: braking prints negative.
- */
-export function formatAccel(n) {
-  const v = Number(n);
-  if (!Number.isFinite(v)) return '—';
-  return String(Math.abs(v) < 10 ? Math.round(v * 10) / 10 : Math.round(v));
-}
-
-/**
  * An arrival time in the HUD's short form: "6s" under a minute, then "3m".
  * A non-finite or non-positive time is the em dash — never a fabricated ETA.
  */

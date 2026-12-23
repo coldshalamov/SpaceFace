@@ -29,7 +29,7 @@ import { wantedClearClause } from '../wantedReason.js';
 import { confirm, isConfirmOpen } from '../confirm.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { el, rows, words, hero, settle, cue, stack, grid } from '../kit/index.js';
-import { bindDestructiveHold, DESTRUCTIVE_HOLD_MS } from '../kit/holdVerb.js';
+import { bindDestructiveHold } from '../kit/holdVerb.js';
 import { decorateEntityNode } from '../entityResolver.js';
 import { createStageHull, STAGE_HULL_RELEASE_MS } from './stageHull.js';
 import { injectDeckplate, dpMark } from '../deckplate/index.js';
@@ -71,9 +71,6 @@ const FH_PLATE = {
   edge: { file: 'plate.edge.small.png', width: '16px', slice: '16 fill' },
 };
 
-function fhUrl(rel) {
-  return new URL(`../../../assets/ui/kit/assets/${rel}`, import.meta.url).href;
-}
 function forcedColorsActive() {
   return typeof matchMedia === 'function' && matchMedia('(forced-colors: active)').matches;
 }
@@ -104,19 +101,6 @@ function paintMarking(node) {
     'text-transform': 'uppercase',
     'line-height': '0.9',
     color: 'var(--fh-text)',
-  });
-}
-function paintLegend(node, lit = false) {
-  if (!node) return node;
-  node.classList.add('fh-legend');
-  return pin(node, {
-    'font-family': 'var(--fh-face-display)',
-    'font-variation-settings': "'wght' 600, 'wdth' 62",
-    'letter-spacing': 'var(--fh-track-legend)',
-    'text-transform': 'uppercase',
-    'font-size': 'var(--fh-size-fine)',
-    color: lit ? 'var(--fh-legend-lit)' : 'var(--fh-legend-rest)',
-    margin: '0',
   });
 }
 function paintPlate(node, variant = 'sunk', extra = {}) {
@@ -436,9 +420,6 @@ export function slotBadges(id, meta, currentSlot, latestSlot) {
   return badges;
 }
 
-// Keep the save screen's public gesture names. The same ring protects resets
-// and run retirement, including the duration and interrupted-hold rules.
-export const DELETE_HOLD_MS = DESTRUCTIVE_HOLD_MS;
 export const bindDeleteHold = bindDestructiveHold;
 
 export function slotBadgeRole(badge) {

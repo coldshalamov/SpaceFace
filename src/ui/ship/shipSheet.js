@@ -23,7 +23,7 @@
 // screen reader does not hear the same sentence twice on every focus move. Compact sheets (New
 // Game) are not focus stops at all; they keep the meaning line as static text.
 
-import { SHIP_STAT_DEFS, shipSheetComparedWith, statDetailText } from './shipStats.js';
+import { shipSheetComparedWith, statDetailText } from './shipStats.js';
 
 // Material belongs in deckplate/; this module owns the markup and re-exports the idempotent
 // injector so existing callers keep one entry point.
@@ -245,11 +245,6 @@ export function bindShipSheet(rootEl) {
   };
   rootEl.__sfsBound = dispose;
   return dispose;
-}
-
-/** The six stat definitions, for a surface that wants to lay the rows out its own way. */
-export function shipStatRows() {
-  return SHIP_STAT_DEFS;
 }
 
 export { statDetailText };

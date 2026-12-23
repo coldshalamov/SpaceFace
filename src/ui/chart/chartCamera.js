@@ -225,9 +225,5 @@ export class ChartCamera {
   }
 }
 
-export function createChartCamera(init = {}) {
-  return new ChartCamera(init);
-}
-
 /** Zoom scalar <-> span helpers re-exported for the view (one conversion, mapCamera's). */
 export { zoomForSpan, spanForZoom };

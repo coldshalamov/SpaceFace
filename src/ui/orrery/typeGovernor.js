@@ -62,8 +62,6 @@ export function setHiddenBacklogIntake(fn) { hiddenBacklogIntake = typeof fn ===
 const stats = { roots: 0, elements: 0, changed: 0, slices: 0, ms: 0, maxSliceMs: 0,
   steps: 0, enqueued: 0, queueVisible: 0, queueHidden: 0 };
 
-export function typeGovernorStats() { return { ...stats }; }
-
 /**
  * Pure rule: given the measured style of one uppercase text element, return the declarations to
  * apply (property -> value). A label a sheet forces into capitals always carries the case rule, so

@@ -9,7 +9,6 @@ import { injectOrrery } from './tokens.js';
 const STYLE_ID = 'sf-orrery-gameover-layouts';
 const BONE = '236 230 216';
 const GO = 'html body #screens > .k-screen.sf-gameover.orr-gameover.orr-gameover.orr-gameover';
-const LABEL = 'font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-variation-settings:"wdth" 112, "wght" 650; font-weight:650; text-transform:uppercase;';
 const HALO = 'text-shadow:0 0 2px rgb(4 6 9), 0 0 8px rgb(4 6 9 / .9), 0 0 18px rgb(4 6 9 / .75) !important;';
 
 export const GAME_OVER_LAYOUT_CSS = `

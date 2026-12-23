@@ -62,9 +62,6 @@ export const BAND_BAY = 'BAY';
 export const BAND_RIG = 'RIG';
 export const BAND_LINE = 'ROPE';
 export const BAND_TK = 'TELEKINESIS';
-// Retired band ids (the eight-verb rank). Kept exported so an old import resolves; no slot uses them.
-export const BAND_ORDNANCE = 'ORDNANCE';
-export const BAND_FIELDWORK = 'FIELDS';
 
 // The rank. `action` names an entry in the input binding table; `null` is an authored empty socket
 // (a slot the design reserves but nothing fills yet) — deliberately visible, because a gap the

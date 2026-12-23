@@ -5,7 +5,6 @@
  */
 import { BARKS, BARK_FACTIONS, BARK_SITUATIONS, barkFor } from '../data/barks.js';
 import { enumerateBarkPipeline, resolveBarkVoice } from '../audio/barkVoice.js';
-import { masslineInstrumentCaption, resolveMasslineInstrument } from '../audio/masslineInstrument.js';
 
 export const CAPTIONS_SEED = 16501;
 
@@ -182,14 +181,6 @@ export function audioCueCaption(kind, audioCuesFlag, place) {
   return clock
     ? { text, channel: 'cue', kind: cue.kind, clock }
     : { text, channel: 'cue', kind: cue.kind };
-}
-
-export function captionMasslineEvent(eventName, payload, captionsOn) {
-  const voice = resolveMasslineInstrument({ event: eventName, payload });
-  if (!voice) return null;
-  const text = voice.caption || masslineInstrumentCaption(voice.event);
-  if (captionsOn === false) return { text, hidden: true, channel: 'massline' };
-  return { text, hidden: false, channel: 'massline' };
 }
 
 const UI_BLIP_IDS = new Set([
@@ -369,4 +360,3 @@ export function fieldDeployCaption(kind, flagOrSettings) {
   if (!caption) return null;
   return { text: caption, channel: 'cue', kind };
 }
-

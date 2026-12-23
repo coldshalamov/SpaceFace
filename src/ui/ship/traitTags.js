@@ -18,14 +18,6 @@ function toneFor(delta) {
   return delta > 0 ? 'gain' : (delta < 0 ? 'loss' : 'same');
 }
 
-/** The signed tenths as the words a row prints: `+0.6`, `−0.4`. */
-export function signedTenthsText(delta) {
-  const tenths = Math.round(Number(delta) || 0);
-  if (!tenths) return '';
-  const sign = tenths > 0 ? '+' : '\u2212';
-  return `${sign}${(Math.abs(tenths) / 10).toFixed(1)}`;
-}
-
 /**
  * The one or two strongest moves, said as traits. Sorted by size, so a part that mostly raises
  * Firepower and slightly lowers Handling reads `+Firepower · −Handling`. A wash returns an empty

@@ -154,28 +154,6 @@ export function archiveBladeSvg() {
 }
 
 /**
- * A reading dial for one unlock count: a 270° arc (the whole collection), its filled share in
- * phosphor with a bead at the head, and a graduation per item when there are few enough to count.
- */
-export function archiveGaugeSvg(frac, { count = 0 } = {}) {
-  const C = 32; const r = 25; const from = -135; const to = 135;
-  const v = clamp01(frac);
-  const d = arcD(C, C, r, from, to);
-  const n = count > 1 && count <= 12 ? count : 4;
-  const ticks = ticksD(C, C, r + 3, n, { len: 3, from, to, inward: false });
-  const [hx, hy] = polar(C, C, r, from + (to - from) * v);
-  return `<svg class="orr-svg orr-arc-gauge" viewBox="0 0 64 64" aria-hidden="true" focusable="false" style="--v:${q(v)}">`
-    + `<path class="orr-arc-gauge__trackglow" d="${d}"/><path class="orr-arc-gauge__track" d="${d}"/>`
-    + `<path class="orr-arc-gauge__ticks" d="${ticks}"/>`
-    + (v > 0.004
-      ? `<path class="orr-arc-gauge__bloom" d="${d}" pathLength="1" stroke-dasharray="${q(v)} 1"/>`
-        + `<path class="orr-arc-gauge__fill" d="${d}" pathLength="1" stroke-dasharray="${q(v)} 1"/>`
-        + `<circle class="orr-arc-gauge__bead" cx="${q(hx)}" cy="${q(hy)}" r="2.2"/>`
-      : '')
-    + '</svg>';
-}
-
-/**
  * The tracked contract's dial on the mission log's stage: progress round the inner ring in
  * phosphor, the clock round the outer (red once it is a threat), ticks at every quarter.
  * @param {{progress?: number, time?: number|null, urgent?: boolean}} o time: share of the clock left, null when untimed

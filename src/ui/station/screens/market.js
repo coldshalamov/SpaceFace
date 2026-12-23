@@ -41,7 +41,7 @@ import { MAP_FOCUS, openGalaxyMap } from '../../mapAuthority.js';
 import { focusNamedStationControl } from '../../outfittingSpendConfirm.js';
 import { mountDataState } from '../../uiPrimitives.js';
 import { renderAdBoardNotice } from '../adBoard.js';
-import { lastMoveCause, marketQuoteValue, presentMarketDrivers, reputationFromQuotes } from '../../marketDriverPresenter.js';
+import { lastMoveCause, presentMarketDrivers, reputationFromQuotes } from '../../marketDriverPresenter.js';
 import { latestTradeReceipt } from '../../sim/tradeTruth.js';
 import { clearTradeExpectation, takeRepeatRemainder, MARKET_REPEAT_REMAINDER_KEY, TRADE_EXPECTATION_KEY } from '../tradeReceipt.js';
 import { presentCommodityIntel, presentInspectorRows } from '../../marketIntelPresenter.js';
@@ -704,9 +704,6 @@ export function sellDispositionText(state, commodityId, held) {
   return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
 }
 
-// unit prices — station BUY (what you pay) / SELL (what station pays you)
-function unitBuy(entry, def) { return marketQuoteValue(entry, def, 'buy'); }
-function unitSell(entry, def) { return marketQuoteValue(entry, def, 'sell'); }
 function demandLevel(entry) {
   const multiplier = Number(entry && entry.demandMult) || 1;
   return multiplier > 1.08 ? 3 : multiplier < 0.94 ? 1 : 2;

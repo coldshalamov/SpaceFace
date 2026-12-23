@@ -108,16 +108,6 @@ export function swarmDoorStarterCards() {
   });
 }
 
-/** The door's one card for a hull id, or null. */
-export function swarmDoorCardForHull(hullId, cards = swarmDoorStarterCards()) {
-  return (Array.isArray(cards) ? cards : []).find((card) => card.shipId === hullId) || null;
-}
-
-/** The starter definition behind a door card id, or null. */
-export function swarmDoorStarterById(starterId) {
-  return STARTER_BY_ID.get(starterId) || null;
-}
-
 /** The sheet for a card id at the currently chosen gun; null for an unknown id. */
 export function swarmDoorSheetForStarterId(starterId, gunDefId = SWARM_DEFAULT_GUN_ID) {
   return swarmDoorStarterSheet(STARTER_BY_ID.get(starterId) || null, gunDefId);

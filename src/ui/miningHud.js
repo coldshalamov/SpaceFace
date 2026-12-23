@@ -154,12 +154,6 @@ export function resolveNoiseBar({ beaming = false, noise = 0 } = {}) {
   };
 }
 
-function viewportExtent(primary, fallback, dflt) {
-  if (typeof window === 'undefined') return dflt;
-  const v = window[primary] || (document.documentElement && document.documentElement[fallback]) || dflt;
-  return Number.isFinite(v) ? v : dflt;
-}
-
 export const MINING_HUD_CSS = `
 .sf-mining-root { position: absolute; inset: 0; pointer-events: none; z-index: 7; }
 .sf-mining-haul {

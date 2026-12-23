@@ -19,11 +19,6 @@ const band = (outer, inner) => {
   const circle = (r) => `M${f(12 - r)} 12a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0`;
   return circle(outer) + circle(inner);
 };
-/** A point on the ellipse of half-axes (rx, ry) centred at (x, y), turned `rot` degrees, at parametric angle t. */
-const onOrbit = (x, y, rx, ry, rot, t) => {
-  const a = rot * Math.PI / 180, c = Math.cos(t * Math.PI / 180), s = Math.sin(t * Math.PI / 180);
-  return [x + rx * c * Math.cos(a) - ry * s * Math.sin(a), y + rx * c * Math.sin(a) + ry * s * Math.cos(a)];
-};
 /** A lancet: upright sides from the base up to `spring`, closed by two arcs that meet in a point at `apexY`. */
 const lancet = (x0, x1, baseY, springY, apexY) => {
   const half = (x1 - x0) / 2, rise = springY - apexY;

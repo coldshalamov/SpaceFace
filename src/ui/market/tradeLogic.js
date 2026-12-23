@@ -10,7 +10,6 @@ import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { economyBaseEqForSize, economySpotPriceForRole } from '../../systems/economy.js';
 import { massLoadFactor } from '../../systems/ships.js';
 import { stationSurchargeWaiverActive } from '../../systems/factions.js';
-import { confirm } from '../confirm.js';
 import { escapeHtml } from '../comms.js';
 import { summarizeDemandDrivers } from '../demandDriverSummary.js';
 import { quoteProvenance } from '../marketIntelligence.js';
@@ -19,8 +18,6 @@ import { SECTORS } from '../../data/sectors.js';
 import { effectiveSectorFor } from '../../systems/sectorSim.js';
 import { isUnsellableCargo, sellableCargoQuantity, slotFitFor } from '../../systems/cargo.js';
 import { formatCount } from '../numberFormat.js';
-
-const STEP_PRESETS = [1, 10, 100];
 
 const STATION_SECTOR = new Map();
 for (const sector of SECTORS) {
@@ -119,9 +116,6 @@ function liveStationEntity(state, stationId) {
   return null;
 }
 
-// Stash the last computed list of best trades so it doesn't run every tick if unchanged.
-let lastBestTrades = [];
-
 function stationInfoFrom(record, entity, stationId) {
   if (!record && !entity) return null;
   const data = (entity && entity.data) || {};
@@ -186,20 +180,6 @@ function staticRolePrice(state, stationId, cmdtyId, side) {
   return side === 'buy' ? Math.round(base * 1.04) : Math.round(base * 0.96);
 }
 
-function stationTrades(state, stationId, cmdtyId) {
-  // Any commodity with a live market entry is tradeable here. ensureMarket creates an entry for
-  // every legal commodity at every station (role only drives price), so the player can always sell
-  // what they mined or bought. The role fallback below is a safety net for entries that haven't
-  // been lazily built yet — it deliberately admits 'none'-role goods too, matching ensureMarket.
-  const e = marketEntry(state, stationId, cmdtyId);
-  if (e) return true;
-  const def = COMMODITY_BY_ID.get(cmdtyId);
-  if (!def) return false;
-  const stationType = stationTypeFor(state, stationId);
-  if (!stationType) return false;
-  return true;
-}
-
 function stationInfoFor(state, stationId) {
   const sect = state.world && state.world.activeSector;
   const live = liveStationEntity(state, stationId);
@@ -213,60 +193,11 @@ function stationInfoFor(state, stationId) {
   return stationInfoFrom(stn, live, stationId);
 }
 
-function stationTypeFor(state, stationId) {
-  const stn = stationInfoFor(state, stationId);
-  return (stn && stn.type) || '';
-}
-
 function stationRoleFor(def, stationType) {
   if (!def || !stationType) return 'none';
   if ((def.producedBy || []).includes(stationType)) return 'produce';
   if ((def.consumedBy || []).includes(stationType)) return 'consume';
   return 'none';
-}
-
-/**
- * Stock pressure as a 0..1 scope reading: 0 = glutted (stock far above equilibrium, cheap), 1 = scarce
- * (stock far below equilibrium, dear). Uses the same baseEq pricing reference as the economy. 0.5 is
- * equilibrium. This drives the row mini-gauge and the trade-inspector flooding readout.
- */
-function stockPressure01(entry) {
-  if (!entry || !entry.baseEq || entry.baseEq <= 0) return 0.5;
-  const ratio = (entry.stock || 0) / entry.baseEq;             // 1 at equilibrium
-  // Map the economy's price-mult clamp band [0.40, 2.60] into a 0..1 scarcity gauge. log scale so the
-  // gauge is legible across the wide stock range (baseEq spans 500..2000 across station sizes).
-  // ratio=1 -> 0.5; ratio=2.6 (glut) -> ~0; ratio=0.4 (scarce) -> ~1.
-  const logR = Math.log(ratio) / Math.log(2.6);                // 0 at eq, +1 at 2.6x, negative when scarce
-  return Math.max(0, Math.min(1, 0.5 - logR * 0.5));
-}
-
-/** Compact role glyph + label for the supply/demand column of a row. */
-function roleGlyph(role) {
-  if (role === 'produce') return { glyph: '▲', label: 'SUPPLY', cls: 'st-role--produce' };
-  if (role === 'consume') return { glyph: '▼', label: 'DEMAND', cls: 'st-role--consume' };
-  return { glyph: '—', label: 'NEUTRAL', cls: 'st-role--none' };
-}
-
-/**
- * Build supplyTree nodes for a commodity: its producedBy station-types (producers) and consumedBy
- * station-types (consumers), with the commodity itself as the hub. `flowStationType` (the current
- * station's type) marks the edge that is actively trading this good.
- */
-function supplyTreeNodesFor(def, flowStationType) {
-  if (!def) return [];
-  const nodes = [{ id: 'hub', label: def.name, role: 'hub' }];
-  for (const t of (def.producedBy || [])) {
-    nodes.push({ id: 'p_' + t, label: stationTypeLabel(t), role: 'produce', flow: t === flowStationType });
-  }
-  for (const t of (def.consumedBy || [])) {
-    nodes.push({ id: 'c_' + t, label: stationTypeLabel(t), role: 'consume', flow: t === flowStationType });
-  }
-  return nodes;
-}
-
-function stationTypeLabel(t) {
-  if (!t) return '—';
-  return t.replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
 }
 
 function fmtCr(n) { return (Math.round(n) || 0).toLocaleString('en-US'); }
@@ -318,117 +249,10 @@ export function marketLimitingFactor({ mode, qty, maxAffordable, creditCap, stoc
   return reason('quote', max ? 'Station can quote ' + units + '.' : 'Live quote unavailable.');
 }
 
-function tradeFailureText(reason) {
-  const explained = explainDeniedLoad({ reason });
-  if (explained) return explained;
-  switch (reason) {
-    case 'credits': return 'insufficient credits';
-    case 'no_cargo': return 'nothing to sell';
-    case 'no_stock': return 'station out of stock';
-    case 'not_docked': return 'not docked';
-    default: return 'trade failed';
-  }
-}
-
-function setFooterText(footer, text) {
-  const msg = footer && footer.querySelector && footer.querySelector('.st-foot-msg');
-  if (msg) msg.textContent = text;
-}
-
-function commodityPurpose(c) {
-  const cat = (c && c.category) || '';
-  if (c && c.legality === 'contraband') return 'Risk cargo: high margins at black markets, but scans and trouble matter.';
-  if (c && c.legality === 'restricted') return 'Restricted cargo: profitable where wanted, risky around patrols.';
-  if (/raw|gas|crystal/.test(cat)) return 'Mining output: sell to buyers or feed refineries and fabs.';
-  if (/refined/.test(cat)) return 'Industrial input: useful for manufacturing and station demand.';
-  if (/component|tech/.test(cat)) return 'Upgrade economy: fabs, research, and military buyers want this.';
-  if (/military/.test(cat)) return 'Combat supply: military demand can pay well, but legality varies.';
-  if (/salvage/.test(cat)) return 'Recovered cargo: convert wreck runs into credits or fab inputs.';
-  if (/food|med|consumer|luxury/.test(cat)) return 'Route cargo: move it from producers to high-demand stations for profit.';
-  return 'Trade cargo: buy where cheap, sell where demanded, then spend credits on ship upgrades.';
-}
-
-function stationMarketPurpose(state, stationId) {
-  const type = stationTypeFor(state, stationId);
-  switch (type) {
-    case 'mining':
-      return 'Mining markets buy supplies and move raw ore into the trade loop; sell mined cargo or stock up before asteroid work.';
-    case 'refinery':
-      return 'Refineries want ore, gas, and volatiles, then feed refined materials into manufacturing and ship upgrades.';
-    case 'fab':
-      return 'Fabricators consume refined goods and components; bring materials here when you want modules or hull production.';
-    case 'military':
-      return 'Military stations pay for combat supply chains and keep repair/refuel options close to dangerous work.';
-    case 'blackmarket':
-      return 'Black markets trade risky cargo and covert margins; profits can be high, but legal pressure is part of the cost.';
-    case 'research':
-      return 'Research stations value scans, exotic goods, medical supply, and tech-linked inputs.';
-    case 'trade_hub':
-      return 'Trade hubs compare many routes; buy low here, set nav to a better buyer, then spend profits on hulls and modules.';
-    default:
-      return 'Markets turn cargo space into credits; credits buy hulls, modules, repairs, fuel, and mission readiness.';
-  }
-}
-
 export function stationSurchargeWaiverLabel(state) {
   return stationSurchargeWaiverActive(state)
     ? 'CONCORD AUXILIARY · STATION SURCHARGES WAIVED'
     : '';
-}
-
-const MARKET_MISSION_TYPES = new Set(['bulk_trade', 'cargo_delivery', 'smuggling_run', 'salvage_retrieval']);
-
-function trackedMarketMission(state, stationId) {
-  const trackedId = state && state.ui && state.ui.trackedMissionId;
-  const active = state && state.missions && state.missions.active || [];
-  const mission = trackedId ? active.find((m) => m && m.id === trackedId && m.status === 'active') : null;
-  const cmdtyId = mission && mission.params && mission.params.cmdtyId;
-  if (!mission || !cmdtyId || !MARKET_MISSION_TYPES.has(mission.type)) return null;
-  const def = COMMODITY_BY_ID.get(cmdtyId);
-  const target = Math.max(1, Number(mission.objectiveTarget || mission.params.qty || 1) || 1);
-  const progress = Math.max(0, Number(mission.objectiveProgress) || 0);
-  const remaining = Math.max(0, target - progress);
-  const owned = cargoQty(state, cmdtyId);
-  const atDestination = !!(mission.destStationId && mission.destStationId === stationId);
-  return {
-    mission,
-    cmdtyId,
-    cmdtyName: def ? def.name : cmdtyId,
-    target,
-    progress,
-    remaining,
-    owned,
-    needToLoad: Math.max(0, remaining - owned),
-    atDestination,
-    destination: mission.destStationId ? stationName(state, mission.destStationId) : 'destination',
-  };
-}
-
-function trackedMarketActionText(info) {
-  if (!info) return '';
-  if (info.atDestination) {
-    return 'Tracked contract destination: sell ' + formatCargoUnits(info.remaining) + 'u here to finish the job.';
-  }
-  if (info.needToLoad > 0) {
-    return 'Tracked contract cargo: load ' + formatCargoUnits(info.needToLoad) + 'u more before undocking for ' + info.destination + '.';
-  }
-  return 'Tracked contract cargo is aboard: undock and follow nav guidance to ' + info.destination + '.';
-}
-
-function activeTradeRoute(state, stationId) {
-  const waypoint = state && state.nav && state.nav.waypoint;
-  if (!waypoint || waypoint.kind !== 'trade' || waypoint.stationId !== stationId || !waypoint.commodityId) return null;
-  const cmdtyId = waypoint.commodityId;
-  const def = COMMODITY_BY_ID.get(cmdtyId);
-  const cargo = state.player && state.player.cargo || {};
-  const owned = Math.max(0, Math.floor(Number(cargo.items && cargo.items[cmdtyId]) || 0));
-  return {
-    cmdtyId,
-    cmdtyName: def ? def.name : cmdtyId,
-    owned,
-    destination: stationName(state, stationId),
-    reason: waypoint.reason || (def ? 'Sell ' + def.name : 'Sell cargo'),
-  };
 }
 
 function ageLabel(state, seenAt) {
@@ -488,39 +312,6 @@ export function formatBestKnownSellLine(state, best) {
   const jumpLabel = jumps === 1 ? '1 jump' : jumps + ' jumps';
   return 'Best known sell: ' + fmtCr(best.sell) + ' cr - ' + best.stationName +
     ' (' + ageLabel(state, best.seenAt) + ', ' + jumpLabel + ')';
-}
-
-function selectedQtyFor(qtySetting, maxValue) {
-  if (qtySetting === 'max') return Math.max(0, Math.floor(maxValue || 0));
-  return Math.max(0, Math.floor(Number(qtySetting) || 0));
-}
-
-async function confirmMarketPurchase(ctx, stationId, cmdtyId, qty, opts = {}) {
-  const state = ctx.state;
-  const unit = unitPrice(ctx, stationId, cmdtyId, 'buy') || 0;
-  const total = unit * qty;
-  const credits = Math.max(0, Number(state && state.player && state.player.credits) || 0);
-  const bigShare = credits > 0 && total >= credits * 0.5;
-  const bigAbs = total >= 25000;
-  if (!bigShare && !bigAbs) return true;
-  const name = (COMMODITY_BY_ID.get(cmdtyId) || {}).name || cmdtyId;
-  const routeLine = opts.routeName
-    ? '\n\nThis loads the Best Trades route and sets nav for ' + opts.routeName + '.'
-    : '\n\nCargo pays when you sell it into demand or use it for a contract or manufacturing.';
-  return confirm({
-    title: 'Confirm purchase',
-    body: 'Buy ' + qty + ' ' + name + ' for ' + Math.round(total).toLocaleString() + ' cr?' + routeLine,
-    confirmLabel: 'Buy',
-    danger: bigShare,
-  });
-}
-
-function maxBuyable(ctx, stationId, cmdtyId) {
-  const p = ctx.state.player;
-  const buyP = Math.max(1, unitPrice(ctx, stationId, cmdtyId, 'buy'));
-  const byCredits = Math.floor(p.credits / buyP);
-  const byRoom = slotFitFor(ctx.state, cmdtyId);
-  return Math.max(0, Math.min(byCredits, byRoom));
 }
 
 function stationName(state, stationId) {

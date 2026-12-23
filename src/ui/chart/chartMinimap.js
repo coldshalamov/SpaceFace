@@ -125,7 +125,6 @@ export const COLOR_WALL_STROKE = 'rgba(196, 236, 248, 0.90)';
 export const COLOR_WALL_FILL = 'rgba(116, 178, 202, 0.28)';
 export const COLOR_ROCK_MONOLITH_STROKE = 'rgba(178, 222, 240, 0.68)';
 export const COLOR_ROCK_MONOLITH_FILL = 'rgba(98, 148, 174, 0.24)';
-export const COLOR_ROCK_AMMO_STROKE = 'rgba(172, 220, 238, 0.50)';
 export const COLOR_ROCK_AMMO_FILL = 'rgba(190, 226, 240, 0.78)';
 
 export function isMonolithRock(rock) {

@@ -11,7 +11,7 @@ import { getPromptDevice } from './bindings.js';
 import { controlPrompt } from './controlPrompts.js';
 import { isSwarmGlass, swarmGlassAdmits, swarmCalloutText } from './swarmGlass.js';
 import { attentionAdmits, isAdventureFlight, plainCallout, receiptSource } from './attentionGlass.js';
-import { playerInHostileFight, PLAYER_FIGHT_DEFAULT_WEAPONS_RANGE } from '../systems/playerFight.js';
+import { playerInHostileFight } from '../systems/playerFight.js';
 import { playerImpulseCharges } from '../systems/powerVerbs.js';
 import { counted } from './numberFormat.js';
 import { getStage } from './stage.js';
@@ -20,7 +20,6 @@ import { injectOrrery } from './orrery/tokens.js';
 
 export const RECEIPT_MAX = 2;
 export const HUD_ATTENTION_HULL_HIT_WINDOW_S = 8;
-export const HUD_ATTENTION_DEFAULT_WEAPONS_RANGE = PLAYER_FIGHT_DEFAULT_WEAPONS_RANGE;
 
 /**
  * Resolve the single flight HUD attention state (`teach` | `fight` | `calm`).
