@@ -4235,6 +4235,24 @@ export const vfx = {
     return namedTrailSocketPose(this, e, modelTruthPlumeSocketName(e));
   },
 
+  // A locked burn (the Shiv) keeps pushing along the line it was lit on while the hull turns under
+  // it. The flame leaves whichever side of the hull faces away from the thrust, not the swung stern.
+  _swingToBurn(e, pose) {
+    const heading = e?.boost?._burnDir;
+    if (!pose || !Number.isFinite(heading)) return pose;
+    const swing = heading + Math.PI - Math.atan2(pose.forwardZ, pose.forwardX);
+    const hub = presentedAnchorXZ(e, this._renderInterpolationAlpha(), this._presentedAnchorXZScratch(), -1, this.state);
+    const c = Math.cos(swing), s = Math.sin(swing);
+    const dx = pose.x - hub.x, dz = pose.z - hub.z;
+    const flat = Math.hypot(pose.forwardX, pose.forwardZ);
+    pose.x = hub.x + dx * c - dz * s;
+    pose.z = hub.z + dx * s + dz * c;
+    pose.forwardX = -Math.cos(heading) * flat;
+    pose.forwardZ = -Math.sin(heading) * flat;
+    pose.angle = Math.atan2(pose.forwardZ, pose.forwardX);
+    return pose;
+  },
+
   // The recorded wake anchors at the authored 'vfx' trail stations (SOCKET_Trail_*), not the
   // nozzle mount face: on a hull whose drive mount is not its trailing edge — ship_saucer's
   // ventral field core sits at hull center — a nozzle-anchored ribbon head records history
@@ -15077,6 +15095,8 @@ export const vfx = {
           pilotForward = Math.min(1.15, inp.moveZ);
           throttle = Math.max(throttle, pilotForward);
         }
+        // A locked burn is full forward thrust whatever the stick is doing.
+        if (Number.isFinite(e.boost?._burnDir)) pilotForward = throttle = 1;
       }
       // Prefer actual main force when the drive is producing it (assist/autopilot included).
       // When physics main is zero but the pilot still commands forward, keep pilot throttle so

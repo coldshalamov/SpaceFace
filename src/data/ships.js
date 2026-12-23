@@ -46,7 +46,7 @@ export const SHIPS = [
     // Player-facing name is ALWAYS "Hitch". Internal id ship_kestrel is legacy (saves/assets/CI);
     // never surface "Kestrel" in UI copy — grep player strings for Hitch only.
     id: 'ship_kestrel', name: 'Hitch', role: 'starter', tier: 0,
-    signature: Object.freeze({ verb: 'Reel' }),
+    signature: Object.freeze({ verb: 'Reel', reelRateMult: 1.5, latchKickMult: 2 }),
     hull: 170, shield: 40, baseShieldRegen: 8, cargo: 250, mass: 18, handling: 1.05,
     outfitSpace: 20, weaponCapacity: 4, engineCapacity: 9, designMass: 35,
     bankFactor: 0.55,   // how aggressively the hull rolls into a turn (0..1.2) — lower = less pin-spin
@@ -199,8 +199,9 @@ export const SHIPS = [
   {
     // FIRST HOUR (2026-11-21): the starter fighter is bought with credits alone — a research gate in
     // front of the first combat hull stood between a new pilot and the fight the game is about.
-    id: 'ship_wasp', name: 'Wasp', role: 'fighter', tier: 1,
-    signature: Object.freeze({ verb: 'Burn' }),
+    id: 'ship_wasp', name: 'Shiv', role: 'fighter', tier: 1,
+    // Boost is one short burn whose thrust stays on the line it was lit on while the nose turns free.
+    signature: Object.freeze({ verb: 'Burn', burnDurS: 1.5, burnCdS: 6, burnTopSpeedPct: 0.4, lockThrust: true }),
     hull: 90, shield: 60, baseShieldRegen: 9, cargo: 120, mass: 11, handling: 1.4,
     outfitSpace: 22, weaponCapacity: 7, engineCapacity: 9, designMass: 24,
     bankFactor: 1.00,
@@ -437,7 +438,7 @@ export const SHIPS = [
   },
   {
     id: 'ship_hornet', name: 'Hornet', role: 'interceptor', tier: 2, requiresTech: 'tech_strike_craft',
-    signature: Object.freeze({ verb: 'Fling' }),
+    signature: Object.freeze({ verb: 'Fling', launchMult: 1.8, letGoBoost: 40 }),
     hull: 260, shield: 240, baseShieldRegen: 16, cargo: 150, mass: 24, handling: 1.7,
     outfitSpace: 46, weaponCapacity: 24, engineCapacity: 18, designMass: 56,
     bankFactor: 1.15,

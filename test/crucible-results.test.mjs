@@ -370,7 +370,7 @@ test('the debrief preserves the cause of a heavy arena impact before a later wea
 });
 
 // FOUNDRY-HALL-1: the closed hall's wall line replaced the twelve-plate rim; a wall death names the wall.
-test('the Foundry wall death report uses the hit, while a Wasp gun kill names the Wasp', () => {
+test('the Foundry wall death report uses the hit, while a gun kill names the hull that fired', () => {
   const h = boot(4242);
   beginActive(h, 'swarm');
   h.state.run.wave = 3;
@@ -403,9 +403,9 @@ test('the Foundry wall death report uses the hit, while a Wasp gun kill names th
   assert.equal(result.headline, 'A collision with the Foundry wall destroyed your ship on round 3.');
   assert.match(result.death.counterplay, /room to brake/);
   assert.equal(result.death.closingHullsPerS, null);
-  assert.doesNotMatch(result.death.causeText, /closing|Wasp/);
+  assert.doesNotMatch(result.death.causeText, /closing|Shiv/);
   assert.equal(result.death.telegraphName, null);
-  assert.doesNotMatch(deathLineFor(receipt, tell, h.state.simTime), /missed|Wasp/);
+  assert.doesNotMatch(deathLineFor(receipt, tell, h.state.simTime), /missed|Shiv/);
   const rows = new Map(killChainRows(result.defeat, result.death));
   assert.equal(rows.get('Killed by'), 'Foundry wall');
   assert.equal(rows.get('Damage cause'), 'arena impact');
@@ -440,7 +440,7 @@ test('the Foundry wall death report uses the hit, while a Wasp gun kill names th
   const gunReceipt = named(gun.emitted, 'player:death')[0].payload;
   const gunResult = named(gun.emitted, 'run:resultsReady')[0].payload;
   const gunRows = new Map(killChainRows(gunResult.defeat, gunResult.death));
-  assert.equal(gunRows.get('Killed by'), 'Wasp');
+  assert.equal(gunRows.get('Killed by'), 'Shiv');
   assert.equal(gunRows.get('Its weapon'), 'Pulse Laser S');
   assert.match(deathLineFor(gunReceipt, tell, gun.state.simTime), /missed Burst/);
 });

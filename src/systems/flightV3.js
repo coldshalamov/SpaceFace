@@ -351,6 +351,10 @@ const DEFAULT_BOOST_RESOURCE = Object.freeze({
   burnDurS: 0,
   burnCdS: 0,
 });
+const LET_GO_FULL_REFUND_DV = 40;   // WU/s of launch that earns the whole let-go refund
+// A locked burn dies on a body the hull cannot shove aside; anything lighter it goes through.
+const BURN_WALL_MASS_RATIO = 4;
+const BURN_WALL_CLOSING_WU_S = 60;
 const NEUTRAL_INPUT = Object.freeze({ moveX: 0, moveZ: 0, turnIntent: 0, boost: false, brake: false });
 const SG02_INPUT_DT = 1 / 60;   // fixed-step fallback for normalizeCraftInput's slew
 
@@ -461,10 +465,24 @@ export const flightV3 = {
       });
       this.bus.on('physics:impact', (payload) => {
         if (!payload || payload.playerInvolved !== true) return;
+        this._breakBurnOnWall(payload);
         if (!(payload.preSolveClosingSpeed >= COLLISION_CONSEQUENCE_LIMITS.tumbleDeltaV)) return;
         this._armLaunchEarned(this.state);
       });
-      this.bus.on('player:death', () => { this._clearAngularIntent(); this._clearSwingCommit(); });
+      this.bus.on('player:death', () => {
+        this._clearAngularIntent();
+        this._clearSwingCommit();
+        this._endBurn(this.state.entities.get(this.state.playerId), 0);
+      });
+      // A hull whose signature pays for the let-go (the Hornet): a loaded swing puts boost back in
+      // the tank. A full launch pays in full, a lazy one its share, a slack drop nothing.
+      this.bus.on('tether:cut', (p) => {
+        const player = this.state.entities.get(this.state.playerId);
+        const refund = finite(player?.data?.derived?.signature?.letGoBoost);
+        if (!(refund > 0) || !(p?.launchDv > 0)) return;
+        const boost = normalizeBoostResource(player);
+        boost.energy = Math.min(boost.max, boost.energy + refund * Math.min(1, p.launchDv / LET_GO_FULL_REFUND_DV));
+      });
       this.bus.on('player:respawn', () => { this._clearAngularIntent(); this._clearSwingCommit(); });
       this.bus.on('ship:controlChanging', () => { this._clearAngularIntent(); this._clearSwingCommit(); });
       this.bus.on('tether:latched', () => this._setFlightMode('manual', 'tether'));
@@ -662,11 +680,17 @@ export const flightV3 = {
     let orbitAssist = null;
     let boosting = input.boost;
     if (isPlayer) {
+      // A hull whose signature locks its thrust burns along the line it was lit on. The pilot's own
+      // stick picks that line (dead stick means the nose); brake, autopilot and heroics never do.
+      const thrustHeading = entity.data?.derived?.signature?.lockThrust === true
+        && !saucer && !input.brake && !heroManeuverActive && !autopilot?.active
+        ? commandedHeading(entity, input) : null;
       orbitAssist = stepAnchorRelativeOrbitAssist({
         host: body, anchor: orbitAnchor, tether, input, profile,
         strength: state.settings?.gameplay?.orbitAssistStrength,
         controlsBlocked: gridHeld || saucer || heroManeuverActive || autopilot?.active
-          || !playerFlightControlsActive(state, entity),
+          || !playerFlightControlsActive(state, entity)
+          || (thrustHeading != null && input.boost && !(entity.boost?._burnCdT > 0)),
       });
       if (orbitAssist.active) input = orbitAssist.input;
 
@@ -701,6 +725,7 @@ export const flightV3 = {
           ? orbitDriveHeadroom(orbitAssist.telemetry, profile, true) : Infinity,
         suppressDash: autoBoost || veil || saucer || pinballBoostActive,
         suppressRegen: requestedTravelBurn || veilBusy,
+        thrustHeading,
       });
       if (pinballBoostActive && typeof pinballBoostRequest.dashRequestId === 'string') {
         const accepted = this._triggerDash(entity, normalizeBoostResource(entity), state,
@@ -716,6 +741,12 @@ export const flightV3 = {
         };
       }
       input.boost = boosting;
+      if (Number.isFinite(entity.boost._burnDir)) {
+        input.thrustHeading = entity.boost._burnDir;
+        input.throttle = 1;
+        input.strafe = 0;
+        input.aimSteered = true;   // the nose owes the path nothing while the burn owns it
+      }
       // Boost shaping, coalesced: the four former per-condition profile spreads
       // (up to four fresh profile objects per boosting solve) now compute the same
       // sequential values into scalars — each step still applies
@@ -1072,13 +1103,15 @@ export const flightV3 = {
     const suppressBoost = !!this._suppressBoostUntilRelease;
     const boostHeld = !!rawBoostHeld && !suppressBoost;
     const boostWasHeld = !!this._prevBoost;
+    // The escapement on the glass runs a locked burn down and winds it back up; no words needed.
+    const burnShown = e.data?.derived?.signature?.lockThrust === true;
     let dashSpoken = false;
     if (boostHeld && !boostWasHeld && !opts.suppressDash) {
       // Press edge: fire the dash immediately and arm the acceleration-overshoot window (~0.2 s).
       // Holding past this point is just boost. The pre-kick event carries the 80 ms anticipation
       // beat to presentation (FOV/plume/audio) only when the press can actually produce thrust —
       // an empty capacitor stays silent rather than mimicking the success cue.
-      const dashed = this._triggerDash(e, boost, state, 1, opts.swing, opts.swingRoom);
+      const dashed = this._triggerDash(e, boost, state, 1, opts.swing, opts.swingRoom, opts.thrustHeading);
       if (!dashed && boost.dashImpulse > 0) dashSpoken = true;
       else if (dashed && boost.energy <= 1) {
         // The dash already spent the tank under the sustain floor. Disarm now, or regen
@@ -1107,7 +1140,7 @@ export const flightV3 = {
       this._burnerCoolTold = true;
       // A tank already under the sustain floor has said "Boost spent". The window
       // ending on that same hold must not add a second sentence.
-      if (boost.energy > 1 && this.bus && typeof this.bus.emit === 'function') {
+      if (!burnShown && boost.energy > 1 && this.bus && typeof this.bus.emit === 'function') {
         this.bus.emit('toast', { text: 'Afterburner spent', kind: 'warn', ttl: 1.6 });
       }
     }
@@ -1148,10 +1181,14 @@ export const flightV3 = {
       boost._boostArmed = true;
     }
     boost._burnActive = boosting && burnerFitted && boost._burnT > 0;
+    // Taken once, on the ignition tick, and held until the thrust stops for any reason.
+    if (!boost._burnActive || !Number.isFinite(opts.thrustHeading)) {
+      if (boost._burnDir != null) boost._burnDir = null;
+    } else if (!Number.isFinite(boost._burnDir)) boost._burnDir = opts.thrustHeading;
     const burnerCooling = burnerFitted && boost._burnT <= 0 && boost._burnCdT > 0;
     const dashExcuseOver = !this._dashSpokeThisHold
       || (!(boost.dashCdT > 0) && !this._dashEmptyThisHold);
-    if (burnerCooling && boostHeld && boost.energy > 1 && !this._burnerCoolTold && !dashSpoken && dashExcuseOver) {
+    if (!burnShown && burnerCooling && boostHeld && boost.energy > 1 && !this._burnerCoolTold && !dashSpoken && dashExcuseOver) {
       this._burnerCoolTold = true;
       if (this.bus && typeof this.bus.emit === 'function') {
         const left = Math.max(1, Math.ceil(boost._burnCdT));
@@ -1164,7 +1201,29 @@ export const flightV3 = {
     return boosting;
   },
 
-  _triggerDash(e, boost, state, impulseScale = 1, swing = null, swingRoom = Infinity) {
+  /** Put the burner out now and start its wait. */
+  _endBurn(e, cooldownS) {
+    const boost = e && e.boost;
+    if (!boost || !(boost.burnDurS > 0)) return;
+    boost._burnT = 0;
+    boost._burnCdT = cooldownS;
+    boost._burnActive = false;
+    if (boost._burnDir != null) boost._burnDir = null;
+  },
+
+  _breakBurnOnWall(payload) {
+    const entities = this.state.entities;
+    const player = entities.get(this.state.playerId);
+    if (!Number.isFinite(player?.boost?._burnDir)
+      || !(payload.preSolveClosingSpeed >= BURN_WALL_CLOSING_WU_S)) return;
+    const other = entities.get(payload.aId === player.id ? payload.bId : payload.aId);
+    const massOf = (body) => positive(body.physicsBody?.mass, positive(body.mass, 1));
+    if (other && other.physicsBody?.dynamic !== false
+      && massOf(other) < massOf(player) * BURN_WALL_MASS_RATIO) return;
+    this._endBurn(player, player.boost.burnCdS);
+  },
+
+  _triggerDash(e, boost, state, impulseScale = 1, swing = null, swingRoom = Infinity, heading = null) {
     if (!(boost.dashImpulse > 0)) return false;
     if (boost.dashCdT > 0 || boost.energy < boost.dashCost) {
       // The press already happened. Don't play the success kick; say which gate held.
@@ -1176,7 +1235,7 @@ export const flightV3 = {
       }
       return false;
     }
-    const cf = Math.cos(finite(e.rot)), sf = Math.sin(finite(e.rot));
+    const cf = Math.cos(heading ?? finite(e.rot)), sf = Math.sin(heading ?? finite(e.rot));
     let imp = boost.dashImpulse * clamp(finite(impulseScale, 1), 1, 1.5);
     let dirX = cf, dirZ = sf;
     let swung = false;
@@ -1306,6 +1365,7 @@ export const flightV3 = {
     boost._boostHoldT = 0;
     boost._dashCandidate = false;
     boost._burnActive = false;
+    if (boost._burnDir != null) boost._burnDir = null;
     if (!e.flags) e.flags = {};
     const wasBoosting = !!(e.flags.boosting || e._wasBoosting);
     e.flags.boosting = false;
@@ -1676,6 +1736,12 @@ function commandedTranslationSpeed(input, profile) {
   return fraction * governed * boostMult;
 }
 
+/** World heading the stick is asking the hull to move along; the nose when it asks for nothing. */
+function commandedHeading(entity, input) {
+  const offset = Math.hypot(input.throttle, input.strafe) > 0.025 ? Math.atan2(input.strafe, input.throttle) : 0;
+  return wrapAngle(finite(entity.rot) + offset);
+}
+
 function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG02_INPUT_DT, out = null) {
   const boost = !!raw.boost;
   const previousBoost = !!runtime.previousBoost;
@@ -1722,6 +1788,7 @@ function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG
   // nose-follows-path bound and the coast-helm bonus (mass and size alone set the turn rate).
   o.aimSteered = isPlayer && raw.turnIntentFromAim === true;
   o.orbitYawRate = undefined;
+  o.thrustHeading = undefined;
   o.orbitDrive = null;
   o.poweredBoost = false;
   // Job guidance uses the existing bounded moving-frame controller, never a pose writer.

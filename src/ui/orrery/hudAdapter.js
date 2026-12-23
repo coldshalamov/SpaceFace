@@ -481,7 +481,7 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
     // Field Hardware: progress is the Line Ratchet's teeth, wound from the progression owner's bag
     // (systems/lineProgression.js; the worker view mirrors it). The ratchet reads it, never writes it.
     line: (state && state.lineProgression) || null,
-    boost: p.boost && p.boost.max > 0 ? Math.max(0, Math.min(1, p.boost.energy / p.boost.max)) : 0,
+    boost: boostReady(p.boost),
     boosting: !!(p.flags && p.flags.boosting),
     // burning, not recovering: the ratchet's DRIVE tag belongs to a spooling or engaged drive only
     driveActive: !!(drive && (drive.state === 'spooling' || drive.state === 'engaged')),
@@ -493,6 +493,15 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
     ordnance: ordnance || readOrdnanceModel(state, tracker, bindings),
     tether: tetherModel,
   };
+}
+
+/** The boost still to be had, 0-1. A hull with a burner runs it down while lit and winds it back while it cools. */
+function boostReady(b) {
+  if (!b || !(b.max > 0)) return 0;
+  const tank = Math.max(0, Math.min(1, b.energy / b.max));
+  if (!(b.burnDurS > 0)) return tank;
+  if (b._burnT > 0) return Math.min(tank, b._burnT / b.burnDurS);
+  return b._burnCdT > 0 && b.burnCdS > 0 ? Math.min(tank, 1 - b._burnCdT / b.burnCdS) : tank;
 }
 
 // The measured cluster and radar wrap (including the two chart controls) end

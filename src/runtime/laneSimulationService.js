@@ -396,6 +396,7 @@ function vitalFieldsFromCapture(e, krakenFrame, state, capture) {
   if (capture.boostPresent) {
     if (capture.boostEnergy !== undefined) fields.boostEnergy = capture.boostEnergy;
     if (capture.boostMax !== undefined) fields.boostMax = capture.boostMax;
+    if (capture.boostBurn) fields.boostBurn = capture.boostBurn;
   }
   if (capture.dataPresent) {
     if (capture.machinePresent) {
@@ -614,6 +615,8 @@ function writeColdVitals(e, krakenFrame, state, set, previous = null) {
   if (krakenFrame !== VITAL_SHADOW_MISSING) set('ironKrakenMotionFrame', krakenFrame);
   const shove = externalShoveValue(e, state);
   if (shove !== VITAL_SHADOW_MISSING) set('externalShoveReceipt', shove);
+  const burn = boostBurnValue(e, previous?.boostBurn);
+  if (burn) set('boostBurn', burn);
 }
 
 // The table already visits each live body. Keep just the rare presentation
@@ -801,6 +804,19 @@ function phaseBlinkPublicValue(entity, previous) {
   return aim;
 }
 
+// The burner's clock and locked line: the gauge winds down and back with it, and the flame
+// leaves along it. An unfitted burner keeps publishing zeros so the drawn hull lets go of it.
+function boostBurnValue(entity, previous) {
+  const boost = entity?.boost;
+  if (!boost || (!(boost.burnDurS > 0) && !previous)) return null;
+  const durS = finite(boost.burnDurS), cdS = finite(boost.burnCdS);
+  const t = finite(boost._burnT), cd = finite(boost._burnCdT);
+  const dir = Number.isFinite(boost._burnDir) ? boost._burnDir : null;
+  if (previous && previous.durS === durS && previous.cdS === cdS && previous.t === t
+      && previous.cd === cd && previous.dir === dir) return previous;
+  return { durS, cdS, t, cd, dir };
+}
+
 // Ship discrete rig controls. The render clock supplies the in-between phase and pulse age.
 function ruckusVisualPoseValue(entity, previous) {
   const pose = entity.data?.ruckusPose;
@@ -851,6 +867,12 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired, captur
     record.phaseBlink = blinkPose;
     changed = true;
     if (!blinkPose) retired.phaseBlink = true;
+  }
+  const burn = boostBurnValue(e, record.boostBurn);
+  capture.boostBurn = burn;
+  if (burn && burn !== record.boostBurn) {
+    record.boostBurn = burn;
+    changed = true;
   }
   const faunaLife = type === 'fauna' && data && data.ecology ? faunaVisualLife(e) : null;
   const machineLife = type === 'machine' && data && data.machine ? machineVisualLife(e) : null;

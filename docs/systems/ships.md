@@ -147,9 +147,9 @@ switched to unless it sits at the docked berth.
 
 ## 4. Decided, not yet built
 
-- Each hull carries one signature rule (Hitch reels the Rope 30% faster, Atlas holds a second Rope mount,
-  Ironback's plate deals more outward collision damage, Wasp's dash has a no-collision window, Leviathan
-  widens Pull radius, and so on for all fifteen). None of these exist yet. (CX-047, CX-117)
+- Each hull carries one signature rule (Hitch reels the Rope half again as fast and is thrown twice as hard by the catch, Atlas holds a second Rope mount,
+  Ironback's plate deals more outward collision damage, the Shiv's boost is a 1.5 s burn locked to one line while the nose turns free, the Hornet's let-go throws it 1.8 times harder, Leviathan
+  widens Pull radius, and so on for all fifteen). Hitch, Shiv and Hornet are built (`signature` in `src/data/ships.js`). (CX-047, CX-117)
 - A feel test checks that light hulls orbit a latched rock and heavy hulls tow it; every tow-gated door is
   reachable by at least one buyable hull, and the Warden does not out-tow the Colossus. (CX-047, CX-117)
 - Every hull's top-down silhouette is unique (outline overlap at most 0.7 at 64 px). (CX-047)

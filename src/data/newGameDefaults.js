@@ -103,9 +103,9 @@ export const NEW_GAME_STARTERS = Object.freeze([
     id: 'starter_wasp',
     shipId: 'ship_wasp',
     swarmProfile: SWARM_STARTER_PROFILES.ship_wasp,
-    name: 'Wasp',
+    name: 'Shiv',
     tag: 'Light',
-    blurb: 'Fast light fighter. Quick to accelerate, quick to dash, easy to hurt.',
+    blurb: 'Fast light fighter. Boost locks your course, so you can fly past and shoot backwards. Easy to hurt.',
     summary: 'Fastest, can’t take a hit.',
     line: 'A light strike frame with rapid acceleration, a short dash clock, and very little plating. Built for pilots who win by not being there when the answer arrives.',
     fittedModules: Object.freeze([
@@ -113,7 +113,7 @@ export const NEW_GAME_STARTERS = Object.freeze([
       'wpn_pulse_laser_s',    // second weapon slot S (front) — fragile, but it bites
       'mod_shield_liner_s',   // shield slot M (S def, S fits M) — thin on purpose
       'mod_engine_ion_m',     // engine slot M
-      'mod_ram_plate',        // utility slot S — the Wasp's first job is a ram, so the plate is aboard
+      'mod_ram_plate',        // utility slot S — the Shiv's first job is a ram, so the plate is aboard
     ]),
   }),
 ]);

@@ -1515,7 +1515,9 @@ function computeDerivedStats(defId, fittings = [], player = null) {
   let hullRepairOOC = 0;
   // FB-054 — afterburner burn envelope: top-speed gain, burn length, cooldown. Capability
   // ratings like jumpDriveTier/hullRepairOOC — a valid fitted slot is required, max wins.
-  let boostTopSpeedPct = 0, boostDurS = 0, boostCdS = 0;
+  // A hull can be born with a burner; a fitted one may outdo it, never shorten it.
+  const hullBurn = shipDef.signature || {};
+  let boostTopSpeedPct = hullBurn.burnTopSpeedPct || 0, boostDurS = hullBurn.burnDurS || 0, boostCdS = hullBurn.burnCdS || 0;
   // Every hull has its authored T1 drive. Fitted drive modules can only advance that capability;
   // the world owner resolves the canonical jump_tN key against its supported drive table.
   let jumpDriveTier = 1;
@@ -2615,7 +2617,7 @@ export const ships = {
     // refit doesn't silently refill or reset boost.
     const boostFrac = (e.boost && e.boost.max) ? clamp01(e.boost.energy / e.boost.max) : 1;
     const prevDashCdT = (e.boost && e.boost.dashCdT) || 0;
-    const prevBurnCdT = (e.boost && e.boost._burnCdT) || 0;
+    const { _burnCdT: prevBurnCdT = 0, _burnT: prevBurnT = 0, _burnDir: prevBurnDir = null } = e.boost || {};
     e.boost = {
       energy: derived.boost.max * boostFrac,
       max: derived.boost.max,
@@ -2626,7 +2628,10 @@ export const ships = {
       burnDurS: derived.boost.burnDurS, burnCdS: derived.boost.burnCdS,
       // a refit may not dodge a lit afterburner's cooldown
       _burnCdT: Math.min(prevBurnCdT, derived.boost.burnCdS),
+      _burnT: Math.min(prevBurnT, derived.boost.burnDurS),
     };
+
+    if (prevBurnDir != null) e.boost._burnDir = prevBurnDir;
 
     // snapshot the appearance signature BEFORE we overwrite weapons/fittings so we can detect a
     // visible change (hull def or loadout) and ask the render track to rebuild the mesh.

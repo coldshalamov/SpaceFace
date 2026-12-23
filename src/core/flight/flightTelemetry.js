@@ -20,6 +20,10 @@ export function computeFlightTelemetry({ body, profile, control = null, target =
   const velocityHeading = speed > EPS ? Math.atan2(b.vel.z, b.vel.x) : b.rot;
   const driftAngle = speed > EPS ? wrapAngle(velocityHeading - b.rot) : 0;
   const braking = estimateBrakingSolution(b, p);
+  // A locked burn pushes along its own line, so its nozzles are read there, not on the nose:
+  // full main thrust with the hull turned around is still main thrust, never retro.
+  const thrustHeading = control && control.telemetry && control.telemetry.thrustHeading;
+  const drive = Number.isFinite(thrustHeading) ? localAxes(thrustHeading) : axes;
   const result = {
     speed,
     forwardSpeed,
@@ -34,8 +38,8 @@ export function computeFlightTelemetry({ body, profile, control = null, target =
       : { x: 0, z: 0 },
     actuators: computeActuatorDemand(
       control,
-      axes,
-      { forward: forwardSpeed, lateral: lateralSpeed },
+      drive,
+      { forward: b.vel.x * drive.fx + b.vel.z * drive.fz, lateral: b.vel.x * drive.rx + b.vel.z * drive.rz },
       control && control.authority,
     ),
     braking,

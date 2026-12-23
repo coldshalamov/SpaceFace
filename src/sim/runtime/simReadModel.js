@@ -87,10 +87,18 @@ function creatureVisualVitalsMatch(row, fields, life = row.occupantGeneration) {
 
 // The wire carries scalars; HUD readers use the live entity's nested boost reservoir.
 function foldBoostVitals(row, fields) {
-  if (fields.boostEnergy === undefined && fields.boostMax === undefined) return;
+  const burn = fields.boostBurn;
+  if (fields.boostEnergy === undefined && fields.boostMax === undefined && !burn) return;
   if (!row.boost || typeof row.boost !== 'object') row.boost = {};
   if (fields.boostEnergy !== undefined) row.boost.energy = fields.boostEnergy;
   if (fields.boostMax !== undefined) row.boost.max = fields.boostMax;
+  if (burn) {
+    row.boost.burnDurS = burn.durS;
+    row.boost.burnCdS = burn.cdS;
+    row.boost._burnT = burn.t;
+    row.boost._burnCdT = burn.cd;
+    row.boost._burnDir = burn.dir;
+  }
 }
 
 // Work flags change after spawn; keep the machine data object held by visuals.

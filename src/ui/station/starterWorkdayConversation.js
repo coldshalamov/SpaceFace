@@ -16,7 +16,7 @@ const integer = n => Number.isSafeInteger(n) && n >= 0;
 const WORK = Object.freeze({
   starter_hitch: Object.freeze({ name: 'Hitch', tool: 'Drill Amp' }),
   starter_pelican: Object.freeze({ name: 'Pelican', tool: 'Heavy-Duty Winch' }),
-  starter_wasp: Object.freeze({ name: 'Wasp', tool: 'Ram Plate' }),
+  starter_wasp: Object.freeze({ name: 'Shiv', tool: 'Ram Plate' }),
   starter_mule: Object.freeze({ name: 'Mule', tool: 'Ram Plate' }),
 });
 

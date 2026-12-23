@@ -220,6 +220,7 @@ function readPlumeSockets(host, row, entity) {
         : null;
     }
     if (pose) {
+      host._swingToBurn?.(entity, pose);
       localXZ(host, pose.x, pose.z, local);
       out.x = local.x;
       out.y = pose.y;
@@ -253,6 +254,7 @@ function readWakeSocket(host, row, entity) {
     wake.present = false;
     return;
   }
+  host._swingToBurn?.(entity, pose);
   wake.present = true;
   wake.x = pose.x;
   wake.y = pose.y;

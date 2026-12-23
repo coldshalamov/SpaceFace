@@ -496,7 +496,20 @@ const _trimLocalScratch = { forward: 0, lateral: 0 };
 const _rendezvousLimits = { forward: 0, reverse: 0, strafe: 0 };
 const _idleAccel = { x: 0, z: 0 };
 const _pulseManualInput = {};
-function stepReaction(body, input, profile, runtime, environment, dt) {
+const _thrustFrameArgs = {};
+const _thrustFrame = {};
+/** The same moving hull read along a line its nose has left: a locked burn pushes there. */
+function thrustFrame(hull, heading) {
+  Object.assign(_thrustFrameArgs, hull);
+  _thrustFrameArgs.rot = heading;
+  return normalizeBody(_thrustFrameArgs, _thrustFrame);
+}
+
+function stepReaction(hull, input, profile, runtime, environment, dt) {
+  // A locked thrust line (input.thrustHeading): governor, assists and vectoring all work in the
+  // line's frame, so the ship commits to it while yaw stays the pilot's.
+  const locked = input.thrustHeading != null;
+  const body = locked ? thrustFrame(hull, input.thrustHeading) : hull;
   const axes = body.axes;
   const boostMult = input.boost ? positive(profile.boostAccelMult, 1) : 1;
   const limits = reactionLimits(profile, boostMult);
@@ -553,7 +566,7 @@ function stepReaction(body, input, profile, runtime, environment, dt) {
   // Same branch: with no vectoring opt-in and no unvectored-cruise bound the bound solve
   // can only return null, so it is not run. Yaw below is NOT skipped — targetYawRate,
   // coastHelm and angularAcceleration are observable telemetry (shared dependency).
-  const turnBound = stepManeuverOwned && !input.velocityVectoring && !input.unvectoredCruiseSteering
+  const turnBound = locked || (stepManeuverOwned && !input.velocityVectoring && !input.unvectoredCruiseSteering)
     ? null : assistedTurnBound(body, input, profile, accel, dt);
   const yaw = computeYawControl(body, input, profile, dt, turnBound);
   if (vectoring) {
@@ -577,8 +590,10 @@ function stepReaction(body, input, profile, runtime, environment, dt) {
   // fixture and every NPC result stay byte-identical.
   if (vectoring) telemetry.vectoring = vectoring;
   else if (telemetry.vectoring) delete telemetry.vectoring;
+  if (locked) telemetry.thrustHeading = body.rot;
+  else if (telemetry.thrustHeading !== undefined) delete telemetry.thrustHeading;
 
-  return makeResult(body, profile, input, nextRuntime, accel, yaw.angularAcceleration, null, controlMadeSpeedLimit(governor, profile), demand, transitionEvents(runtime, nextRuntime, input, profile));
+  return makeResult(hull, profile, input, nextRuntime, accel, yaw.angularAcceleration, null, controlMadeSpeedLimit(governor, profile), demand, transitionEvents(runtime, nextRuntime, input, profile));
 }
 
 // Assisted-mode speed governor: any positive translation command is a speed command toward
@@ -1756,6 +1771,8 @@ function normalizeInput(input = {}, out = null, subs = null) {
   o.orbitDrive = input.orbitDrive || null;
   o.poweredBoost = input.poweredBoost === true;
   o.orbitYawRate = Number.isFinite(input.orbitYawRate) ? input.orbitYawRate : null;
+  // World heading the reaction drive pushes along when it is not the nose.
+  o.thrustHeading = Number.isFinite(input.thrustHeading) ? input.thrustHeading : null;
   return o;
 }
 

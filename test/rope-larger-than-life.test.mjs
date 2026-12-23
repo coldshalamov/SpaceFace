@@ -263,8 +263,8 @@ test('F launch reads the queued kick and exit velocity, while letting go at rest
   }
 });
 
-test('F latch on a heavy rock kicks the pilot along the swing tangent (12% clamped [8,30])', async (t) => {
-  for (const [speed, expected] of [[100, 12], [30, 8], [300, 30]]) {
+test('F latch on a heavy rock kicks the pilot along the swing tangent (12% clamped [8,30], twice that for the Hitch)', async (t) => {
+  for (const [speed, expected] of [[100, 24], [30, 16], [300, 60]]) {
     const f = await flightFixture(t, { anchorKind: 'heavy', speed });
     const before = tangentialSpeed(f.player, f.anchor);
     f.pressF();

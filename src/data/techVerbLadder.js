@@ -123,7 +123,7 @@ export const STAT_ONLY_JUSTIFICATIONS = Object.freeze({
 });
 
 const VERBS = Object.freeze({
-  tech_combat_basics: 'Fit a second gun and fly the Wasp',
+  tech_combat_basics: 'Fit a second gun and fly the Shiv',
   tech_beam_focusing: 'Hold a beam on a hull',
   tech_kinetic_drivers: 'Throw a rail slug or a concussion shove',
   tech_guided_ordnance: 'Fire a seeking rack or drop a vector mine',
