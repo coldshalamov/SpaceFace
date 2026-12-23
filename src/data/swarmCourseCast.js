@@ -61,7 +61,6 @@
 import { SURVIVAL_ANSWER_VERBS, SURVIVAL_GATE_GROUPS } from './survivalWaves.js';
 import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 import { swarmCharacterFor } from './swarmCharacter.js';
-import { arenaBossIdentityFor } from './arenaBossIdentities.js';
 import { composeEncounter } from '../systems/encounterComposer.js';
 
 // The approved round budgets (header above) — bodies a course round owes, index 0 = round 1.
@@ -159,7 +158,6 @@ function recipeRound(round, stream, recipe, answer = null, lesson = null) {
     question: lesson && typeof lesson.question === 'string' ? lesson.question : null,
     // What the two early picks each do to this round: `bank` for Bounce, `grip` for Strong Mind.
     // Copy only. It describes the bodies authored above and never changes them.
-    deal: lesson && lesson.deal ? Object.freeze({ ...lesson.deal }) : null,
   });
 }
 
@@ -228,10 +226,6 @@ export const SWARM_COURSE_CAST = Object.freeze([
   }, 'Throw rocks at the armored Bruiser', {
     answerVerb: 'throw',
     question: 'Bruiser’s plated up front. Throw a rock or shoot it in the back.',
-    deal: {
-      bank: 'The Bruiser is only plated in front. Bounce a shot into its back.',
-      grip: 'The Bruiser’s plate stops guns, not rocks. Throw one at it.',
-    },
   }),
   recipeRound(5, [W('detonator_dart', 6), W('wasp_swarmer', 4)], {
     // Iron Maw (boss): four Darts at once, one staged Dart with time for a latch before its fuse.
@@ -243,10 +237,6 @@ export const SWARM_COURSE_CAST = Object.freeze([
   }, 'Throw anything in.', {
     answerVerb: 'throw',
     question: 'After the broadside, throw a Dart into its jaw.',
-    deal: {
-      bank: 'The boss’s nose turns shots away. Bounce one into its side.',
-      grip: 'The boss’s jaw opens after a broadside. Throw a Dart in.',
-    },
   }),
   recipeRound(6, [W('bruiser_brawler', 5), W('wasp_swarmer', 3), W('choir_zealot', 2)], {
     // Two lines of chargers. Leave room for a sidestep before the named Bruiser commits.
@@ -260,12 +250,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
       { cast: [{ enemyId: 'wasp_swarmer', count: 2 }, { enemyId: 'choir_zealot', count: 1 }],
         entrance: { gate: 'se', atTick: 252 }, formation: 'escort' },
     ],
-  }, 'Slip between the two lines. Bank a shot into the trailing Bruiser, or throw the lead into it.', {
-    deal: {
-      bank: 'The lead Bruiser blocks your shots. Bounce one into the Bruiser behind.',
-      grip: 'Bruisers charge in single file. Throw the lead into the one behind.',
-    },
-  }),
+  }, 'Slip between the two lines. Bank a shot into the trailing Bruiser, or throw the lead into it.'),
   recipeRound(7, [W('lancer_sniper', 6), W('wasp_swarmer', 4)], {
     // Reach + Rush: Lancers at the edges, Wasps in the middle keeping you moving.
     groups: [
@@ -549,21 +534,6 @@ export function swarmCastFor(wave, arenaId = null) {
   if (w === 1 && arenaId === FOUNDRY_ARENA_ID) return FOUNDRY_OPENING_PRESS_CAST;
   if (w === 4 && arenaId === FOUNDRY_ARENA_ID) return FOUNDRY_PRESS_CAST;
   return w >= 1 && w <= SWARM_COURSE_CAST.length ? SWARM_COURSE_CAST[w - 1] : null;
-}
-
-/**
- * The next round, from `wave` on, that answers a banked shot and a stronger grip differently:
- * `{ round, bank, grip }`, or null once the last of them has been played.
- */
-export function swarmDealLessonFrom(wave, arenaId = null) {
-  for (let w = Number.isInteger(wave) ? Math.max(1, wave) : 1; w <= SWARM_COURSE_CAST.length; w++) {
-    const deal = swarmCastFor(w, arenaId)?.deal;
-    if (!deal) continue;
-    // The Cryo champion borrows the Iron Maw's score, but its hull has no jaw to throw into.
-    if (w === 5 && arenaBossIdentityFor(arenaId, w)?.dressing === 'manifold_warden') continue;
-    return { round: w, bank: deal.bank, grip: deal.grip };
-  }
-  return null;
 }
 
 /**

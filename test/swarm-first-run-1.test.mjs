@@ -221,7 +221,7 @@ test('a reward screen never leads with a shortfall line', () => {
     mode: 'screen', now: () => 1000, onClose: () => {},
   });
   assert.equal(view.hand.canReroll, false, 'the purse really is short of the re-roll');
-  assert.equal(view.elements.purse.textContent, '32 Scrap in the purse',
+  assert.equal(view.elements.purse.textContent, '32 Scrap',
     'the purse reads the balance, never the shortfall');
   assert.equal(view.elements.purse.className, 'pc__purse', 'no shortfall styling leads the screen');
   // The price still lives on the re-roll word itself.
