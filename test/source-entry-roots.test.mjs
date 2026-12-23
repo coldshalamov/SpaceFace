@@ -19,11 +19,6 @@ test('the URL worker registry reaches the save entry independently of the page',
   assert.ok(!live.closures.player.has(entry));
 });
 
-test('the CSS sidecar builder reaches Deckplate tokens through the stylesheet composition', () => {
-  assert.ok(live.closures.style.has('src/ui/deckplate/tokens.js'));
-  assert.ok(!live.closures.player.has('src/ui/deckplate/tokens.js'));
-});
-
 test('the audio tape loads the worklet by URL in a separate realm', () => {
   assert.ok(live.closures.worklet.has('src/audio/replayAudioWorklet.js'));
   assert.ok(!live.closures.player.has('src/audio/replayAudioWorklet.js'));

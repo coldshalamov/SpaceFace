@@ -2,14 +2,14 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DECKPLATE_CSS } from '../../src/ui/deckplate/css.js';
 import { HUD_CSS } from '../../src/ui/views/hudStyles.js';
 import { ARCHIVE_CSS } from '../../src/ui/orrery/archiveCssSource.js';
 import { CONSTELLATION_CSS } from '../../src/ui/orrery/constellationCssSource.js';
 import { MOBILE_CSS } from '../../src/systems/mobile/mobileCssSource.js';
 
+// styles/deckplate.generated.css is no longer regenerated: its authored JS fragments were
+// retired, and the tracked sheet is now the source of truth the page loads.
 const OUTPUTS = Object.freeze([
-  Object.freeze({ path: 'styles/deckplate.generated.css', content: DECKPLATE_CSS }),
   Object.freeze({ path: 'styles/hud-flight.generated.css', content: HUD_CSS }),
   Object.freeze({ path: 'styles/archive.generated.css', content: ARCHIVE_CSS }),
   Object.freeze({ path: 'styles/constellation.generated.css', content: CONSTELLATION_CSS }),

@@ -5,8 +5,12 @@
 // that keeps its own absolute anchors, at both layout owners.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DECKPLATE_SCREENS_CSS } from '../src/ui/deckplate/screens.js';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { MOBILE_FLIGHT_LAYOUT_CSS } from '../src/ui/orrery/mobileFlightLayouts.js';
+
+const DECKPLATE_SCREENS_CSS = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'styles', 'deckplate.generated.css'), 'utf8');
 
 test('compact race tape flows as the right-dock first row, never fixed over the target card', () => {
   // Inside .sf-rightdock the tape participates in the dock's column flow (it is inserted

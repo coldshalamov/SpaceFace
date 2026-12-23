@@ -15,10 +15,10 @@ import { fileURLToPath } from 'node:url';
 
 import { mainMenuScreen } from '../src/ui/screens/mainMenu.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { DECKPLATE_SCREENS_CSS } from '../src/ui/deckplate/screens.js';
-import { DECKPLATE_LAYOUT_CSS } from '../src/ui/deckplate/layout.js';
-
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const DECKPLATE_CSS = readFileSync(join(ROOT, 'styles', 'deckplate.generated.css'), 'utf8');
+const DECKPLATE_SCREENS_CSS = DECKPLATE_CSS;
+const DECKPLATE_LAYOUT_CSS = DECKPLATE_CSS;
 const frames = readFileSync(join(ROOT, 'src/ui/views/menuFrames.js'), 'utf8');
 const menu = readFileSync(join(ROOT, 'src/ui/screens/mainMenu.js'), 'utf8');
 
@@ -57,7 +57,7 @@ test('title verbs are two doors and a small row over the world, at every size (T
 test('the title keeps its own size and is not restyled into etched words', () => {
   assert.doesNotMatch(DECKPLATE_SCREENS_CSS, /--fht-menu-size:clamp\(15px/);
   assert.doesNotMatch(DECKPLATE_SCREENS_CSS, /#screens \.of-title \.k-word \{/);
-  const screensSrc = readFileSync(join(ROOT, 'src/ui/deckplate/screens.js'), 'utf8');
+  const screensSrc = DECKPLATE_CSS;
   assert.match(screensSrc, /:not\(\.of-title\)/);
 });
 

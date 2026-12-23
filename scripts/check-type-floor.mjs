@@ -40,8 +40,6 @@ const UNDER_14 = Object.freeze([
   'src/ui/cargoBag.js',
   'src/ui/chart/chartHub.js',
   'src/ui/chart/chartSheet.js',
-  'src/ui/deckplate/hardware.js',
-  'src/ui/deckplate/screens.js',
   'src/ui/deckplate/shipSheetStyles.js',
   'src/ui/effects/supplyTree.js',
   'src/ui/flightHelm.js',

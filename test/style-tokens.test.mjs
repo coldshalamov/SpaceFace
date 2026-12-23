@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { DECKPLATE_TOKENS_CSS } from '../src/ui/deckplate/tokens.js';
 import { ORRERY_CSS } from '../src/ui/orrery/tokens.js';
 import { lintSources, movedFailures, HARD_RULES, SPACE_SCALE_PX, MOVED } from '../scripts/check-style-lint.mjs';
 
@@ -18,7 +17,9 @@ function declsOf(css) {
   for (const m of strip(css).matchAll(/(--[\w-]+)\s*:\s*([^;{}]+);/g)) out.set(m[1], m[2].trim());
   return out;
 }
-const tokenSource = strip(DECKPLATE_TOKENS_CSS);
+const deckplateSheet = read('styles/deckplate.generated.css');
+// The token fragment heads the sheet; the materials fragment (.dp-plate) follows it.
+const tokenSource = strip(deckplateSheet.slice(0, deckplateSheet.indexOf('.dp-plate {')));
 const hcStart = tokenSource.indexOf('html.sf-high-contrast');
 const dp = declsOf(tokenSource.slice(0, hcStart));
 const dpHigh = new Map([...dp, ...declsOf(tokenSource.slice(hcStart))]);
@@ -124,7 +125,7 @@ test('T4 one layer order: a single @layer statement, first in ui.css, in the dec
 // ---- T5 one token source -----------------------------------------------------------------------
 test('T5 one token source: ORRERY_CSS declares no --dp- token', () => {
   const orreryDp = [...strip(ORRERY_CSS).matchAll(/(--dp-[\w-]+)\s*:/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(orreryDp)], [], 'every --dp- token is declared in src/ui/deckplate/tokens.js and only there');
+  assert.deepEqual([...new Set(orreryDp)], [], 'every --dp- token is declared in styles/deckplate.generated.css and only there');
 });
 
 // ---- T6 spacing, tones, lamp roles and contrast ---------------------------------------------------
