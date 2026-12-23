@@ -107,3 +107,28 @@ export function crushPlan(speed, damage, killed, along, reduced = false) {
   };
   return plan;
 }
+
+/** How big a blow is drawn, 0..1, by its energy: a light hull at 150 is a scrape, a hulk at 350 fills it. */
+export function blowStrength(mass, speed) {
+  const m = Number.isFinite(mass) && mass > 0 ? mass : 20;
+  const v = Number.isFinite(speed) && speed > 0 ? speed : 0;
+  return clamp01((Math.log10(Math.max(1, m * v * v)) - 5.4) / 2.2);
+}
+
+/** A bank off a wall: sparks both ways along the face, a flat glare on it, streaks that show the slide. */
+export function wallBankPlan(mass, speed, reduced = false) {
+  const s = blowStrength(mass, speed);
+  const k = reduced ? 0.6 : 1;
+  return {
+    strength: s,
+    sparks: Math.round(8 + s * 14),
+    sparkMin: 22 + s * 26,
+    sparkMax: 70 + s * 110,
+    streaks: s > 0.45 ? 3 : 2,
+    streakLength: (7 + s * 17) * k,
+    streakWidth: 0.35 + s * 0.75,
+    streakSpeed: (26 + s * 60) * k,
+    streakLife: reduced ? 0.3 : 0.2 + s * 0.12,
+    glare: (4 + s * 11) * k,
+  };
+}
