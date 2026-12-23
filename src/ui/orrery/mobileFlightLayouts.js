@@ -210,8 +210,9 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ff947a;
   }
   ${FLIGHT} #hud .sf-mt-details-close { flex:none; align-self:flex-end; margin-bottom:8px; padding:6px 12px; }
   /* The fixed details sheet paints outside the tracker card; drop the tracker's one-line
-     overflow clip while the sheet is open so Close is never cut by its ancestor. */
-  ${FLIGHT} #hud > .sf-leftcontext > .sf-mission-tracker:has(.sf-mt-details:not([hidden])) { overflow:visible!important; }
+     overflow clip while the sheet is open so Close is never cut by its ancestor, and its own layer so
+     the sheet stands over the thumb keys instead of under them. */
+  ${FLIGHT} #hud > .sf-leftcontext > .sf-mission-tracker:has(.sf-mt-details:not([hidden])) { overflow:visible!important; isolation:auto!important; }
   /* MOBILE-DECK-4: while the objective details sheet is open it owns the top-left corner and the
      player's focus. The transient doctrine tells yield (still ticking, still readable when the
      sheet closes) instead of painting the FLYBY plate over the sheet and its Close button. */
@@ -287,7 +288,7 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ff947a;
     gap:6px; top:calc(58px + var(--sf-safe-top,0px)); bottom:auto; right:calc(8px + var(--sf-safe-right,0px));
   }
   ${FLIGHT} #sf-touch-overlay .mf-arc .mf-power { transform:none; width:44px; height:44px; }
-  ${FLIGHT} #sf-touch-overlay .mf-arc :is(.mf-edge,.mf-dock) { top:-54px; right:56px; }
+  ${FLIGHT} #sf-touch-overlay .mf-arc :is(.mf-edge,.mf-dock) { top:-54px; right:64px; }
   ${FLIGHT} #sf-touch-overlay .mf-status { max-width:230px; }
   ${FLIGHT} #sf-touch-overlay .mf-row { width:32px; }
   ${FLIGHT} #sf-touch-overlay .mf-speed b { font-size:16px; }
@@ -302,13 +303,13 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ff947a;
   ${FLIGHT} #sf-touch-overlay[data-lefty="1"] .mf-top { flex-direction:row-reverse; }
   ${FLIGHT} #sf-touch-overlay[data-lefty="1"] .mf-pause { margin-left:0; margin-right:auto; }
   ${FLIGHT} #sf-touch-overlay[data-lefty="1"] .mf-arc { right:auto; left:calc(8px + var(--sf-safe-left,0px)); }
-  ${FLIGHT} #sf-touch-overlay[data-lefty="1"] .mf-arc :is(.mf-edge,.mf-dock) { left:56px; right:auto; }
+  ${FLIGHT} #sf-touch-overlay[data-lefty="1"] .mf-arc :is(.mf-edge,.mf-dock) { left:64px; right:auto; }
   /* MORE sits beside MENU here (and lefty moves the vitals to the right), so the Swarm purse
      takes the free ground just inboard of MORE, and the lefty round card drops below the keys. */
   ${FLIGHT} body .sf-swhud__purse {
-    top:calc(4px + var(--sf-safe-top,0px)); right:calc(150px + var(--sf-safe-right,0px)); padding-block:2px;
+    top:calc(4px + var(--sf-safe-top,0px)); right:calc(158px + var(--sf-safe-right,0px)); padding-block:2px;
   }
-  ${FLIGHT}[data-sf-mobile-lefty="1"] body .sf-swhud__purse { right:auto; left:calc(150px + var(--sf-safe-left,0px)); }
+  ${FLIGHT}[data-sf-mobile-lefty="1"] body .sf-swhud__purse { right:auto; left:calc(158px + var(--sf-safe-left,0px)); }
   ${FLIGHT}[data-sf-mobile-lefty="1"] body .sf-swhud__centre { top:calc(108px + var(--sf-safe-top,0px)); }
   /* The power keys share the row with LV and the pick count, so both chips sit at the other end. */
   ${FLIGHT} body .sf-swhud__picks { margin-left:8px; margin-right:auto; }
@@ -322,13 +323,12 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ff947a;
     width:calc(100vw - 504px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
     top:calc(10px + var(--sf-safe-top,0px))!important;
   }
-  /* Danger and warning lines join the same central column under the receipts: centred at the
-     top they printed behind the vitals strip — phone evidence 12-05, the PEEL warning drawn
-     through HULL/SHLD/NRG at 844x390 minute 4.5 of the opening. */
-  ${FLIGHT} #alerts .sf-alert--floor:not(.sf-alert--info) {
+  /* Every banner takes the same central column under the receipts: centred at the top they printed
+     behind the vitals strip, and at the lane's own 13% a standing one lay across the ship. */
+  ${FLIGHT} #alerts .sf-alert:not(.sf-alert--floor.sf-alert--info) {
     position:fixed!important; right:auto!important;
-    left:calc(252px + var(--sf-safe-left,0px))!important;
-    width:calc(100vw - 504px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
+    left:calc(260px + var(--sf-safe-left,0px))!important;
+    width:calc(100vw - 520px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
     top:calc(46px + var(--sf-safe-top,0px))!important; bottom:auto!important;
     transform:none!important; white-space:normal;
   }

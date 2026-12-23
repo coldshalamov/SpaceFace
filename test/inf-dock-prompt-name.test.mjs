@@ -21,7 +21,7 @@ function makeEl(tag = 'div') {
     prepend(c) { c.parentNode = el; el.children.unshift(c); return c; },
     removeChild(c) { const i = el.children.indexOf(c); if (i >= 0) { el.children.splice(i, 1); c.parentNode = null; } return c; },
     remove() { if (el.parentNode) el.parentNode.removeChild(el); },
-    addEventListener() {}, querySelector() { return null; },
+    addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; },
     get textContent() { return el._text; },
     set textContent(v) { el._text = String(v == null ? '' : v); },
   };

@@ -20,6 +20,7 @@ import {
   resolveHailVisual,
 } from './commsRadial.js';
 import { getPromptDeck } from './promptDeck.js';
+import { getPromptDevice } from './bindings.js';
 import { promptAnswerKey, promptAnswerSlot } from '../data/inputContexts.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { hailFallbackAvailability, selectHailTarget } from './hailTarget.js';
@@ -275,8 +276,10 @@ export function createContactHailPrompt(ctx) {
       button.type = 'button';
       button.dataset.choice = action.id;
       const label = hailCaseWord(action.label);
-      button.textContent = `${promptAnswerKey(index) || '·'} · ${label}`;
-      button.setAttribute('aria-label', `${label}. Key ${promptAnswerKey(index)}.`);
+      // On glass the button is the answer; a digit names a key the phone does not have.
+      const key = getPromptDevice() === 'touch' ? '' : promptAnswerKey(index);
+      button.textContent = key ? `${key} · ${label}` : label;
+      button.setAttribute('aria-label', key ? `${label}. Key ${key}.` : label);
       return button;
     }));
     panel.hidden = false;

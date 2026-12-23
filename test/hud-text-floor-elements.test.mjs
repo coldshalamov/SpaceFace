@@ -64,5 +64,5 @@ test('phone mode draws no contact names: a radar box under the width gate shows 
   const src = read('src/ui/chart/chartMinimap.js');
   assert.match(src, /showNames = !measured \|\| rect\.width >= RADAR_NAMES_MIN_BOX_PX/);
   assert.match(src, /if \(showNames && objectiveAnchor && objectiveText\)/);
-  assert.match(src, /const focusContact = showNames \?/);
+  assert.match(src, /if \(showNames && hoverContact\.entity\?\.id !== targetId\)/);
 });

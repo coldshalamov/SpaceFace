@@ -128,6 +128,7 @@ test('phone flight live: the open details sheet covers the deck keys under it, t
     page.setDefaultTimeout(60_000);
     await page.goto(`${server.baseUrl}tools/ui-bench.html?screen=mobile-flight&phone=1&chrome=0${cell.layout}`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.BENCH && window.BENCH.report && window.__benchMobile);
+    await page.waitForTimeout(600); // the chip reseats once the HUD has measured the thumb keys
     const closed = await page.evaluate(() => {
       const R = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
       const tell = document.querySelector('.sf-tell.is-on');

@@ -1735,7 +1735,7 @@ async function goto(rawId) {
         timestop: shot.timestop,
         hudState: shot.overlay === 'speaker' ? 'calm' : null,
       });
-      if (id === 'mobileFlight') await mountMobileDeck(shot);
+      if (PHONE || id === 'mobileFlight') await mountMobileDeck(shot);
       current = id;
       currentScreen = null;
     } else {
@@ -2192,7 +2192,11 @@ async function mountMobileDeck(shot) {
   // the next frame with the flag set, so give the HUD those frames too (phone-only text, seats).
   try {
     const hud = window.__benchHud;
-    if (hud && typeof hud.frame === 'function') for (let i = 0; i < 4; i++) hud.frame(1 / 60);
+    // Real frames between them: warnings seat around the thumb keys only once the page has measured the keys.
+    if (hud && typeof hud.frame === 'function') for (let i = 0; i < 6; i++) {
+      hud.frame(1 / 60);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
   } catch (error) { note(`HUD phone frame: ${error && error.message ? error.message : String(error)}`); }
   note('— phone deck mounted (' + pose + ', ' + cfg.layout + ')');
 }

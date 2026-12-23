@@ -209,6 +209,7 @@ function installAlertDom() {
     // animation-name through it when removeAttribute is absent.
     this.style = {};
   }
+  FakeElement.prototype.querySelectorAll = () => [];
   FakeElement.prototype.appendChild = function appendChild(child) {
     child.parentNode = this;
     this.children.push(child);
