@@ -50,7 +50,6 @@ import {
   acquisitionDisplayTarget,
   drawnBodyForId,
   drawnPlayer,
-  dartLessonIsCurrent,
   latchTargetWithinReach,
   resolveOrbitAssistRing,
   previewStatusCopy,
@@ -71,6 +70,8 @@ import { verbChip, verbChipKey } from './controlPrompts.js';
 import { throwActionCue } from './throwCue.js';
 import { lineRelationWord, lineBodyMassT, lineHandlingAdvice } from './lineRelation.js';
 import { isAdventureFlight } from './attentionGlass.js';
+import { loadCrucibleMeta } from '../systems/survivalRecords.js';
+import { liveTeachVerb } from './powerRail.js';
 import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
 import { masslineMarkRecord, tweenedMarkPoint } from './markerCanvas.js';
 
@@ -88,7 +89,7 @@ const LINE_PRESS_ACK_MS = 150;
 // the grade (razor/clean/good/messy) plus the one cause the cadence law measured, so the next
 // cut is a choice the player understands. Breaks and target loss are not graded aloud.
 const VERDICT_GRADE_COPY = Object.freeze({
-  razor: 'RAZOR',
+  razor: 'WELL TIMED',
   clean: 'CLEAN',
   good: 'GOOD',
   messy: 'MESSY',
@@ -937,6 +938,11 @@ export const masslineHud = {
     this._dom = null;
     this._lineLoad = null;
     this._receiptLifecycleUnsubs = [];
+    const readRope = () => {
+      this._knowsRope = Number(loadCrucibleMeta()?.verbsDone?.rope) > 0;
+    };
+    readRope();
+    if (ctx.bus?.on) this._receiptLifecycleUnsubs.push(ctx.bus.on('run:started', readRope));
     this._receiptPaused = false;
     this._receiptResetting = false;
     this._linePressAck = null;
@@ -983,8 +989,9 @@ export const masslineHud = {
           asked,
         };
       });
-      ctx.bus.on('tether:latched', () => {
+      ctx.bus.on('tether:latched', p => {
         if (!this.state) return;
+        if (p?.targetId != null && (p.sourceId == null || p.sourceId === this.state.playerId)) this._knowsRope = true;
         this.state.masslineDenial = null;
         this.state.masslineReleaseVerdict = null;
       });
@@ -1405,8 +1412,8 @@ export const masslineHud = {
       && Number.isFinite(receipt.validUntil) && state.simTime <= receipt.validUntil
       && state.run?.phase === 'active' && isSwarmGlass(state);
     let dartCaption = '';
-    if (readyDart && liveSwarmIronMaw(state)) dartCaption = 'Rope the Detonator';
-    if (readyDart && state.run.wave === 3 && dartLessonIsCurrent(state, target)) dartCaption = 'Rope';
+    const quiet = isSwarmGlass(state) && (this._knowsRope || liveTeachVerb.mechanic || state.run?.wave === 3);
+    if (!quiet && readyDart && liveSwarmIronMaw(state)) dartCaption = 'Rope the Detonator';
     const read = resolveMasslineBracketRead(selected.status, selected.reason);
     const seedPreview = target.type === 'massSeed' ? massSeedLatchPreview(target) : null;
     const seedText = masslineSeedPreviewText(seedPreview);
@@ -1423,7 +1430,7 @@ export const masslineHud = {
     const playerMass = lineBodyMassT(player);
     const relation = seedPreview ? '' : lineRelationWord(target, playerMass);
     const massText = !seedPreview && ready
-      ? verbChip(state, 'tether', dartCaption || relation || 'ROPE')
+      ? quiet ? relation : verbChip(state, 'tether', dartCaption || relation || 'ROPE')
       : '';
     const text = seedText || massText || bracketReadText(read);
     // A refusal is spoken only after a press (the denial pill below). Merely aiming at something the Rope
@@ -1680,7 +1687,7 @@ export const masslineHud = {
   },
 
   // CV-THROW-1 — the grade verdict: a world-anchored pill on the released body naming the
-  // grade and the measured cause ("RAZOR · AT THE APEX", "MESSY · NEVER SWUNG"). It is a
+  // grade and the measured cause ("WELL TIMED · AT THE APEX", "MESSY · NEVER SWUNG"). It is a
   // result, not a denial — earned grades keep the solid 'can' diamond, weaker ones the
   // broken ring; the copy is the teaching.
   _renderVerdictPill(dom, state, player, w2s, verdict) {

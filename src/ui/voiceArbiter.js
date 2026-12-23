@@ -426,7 +426,9 @@ export const voiceArbiter = {
         : msgOrChannel;
       if (!msg || !msg.text) return false;
       const activeBefore = this.queue.active;
-      const entry = this.queue.enqueue(msg, this._now());
+      const fight = this.state?.run?.kind === 'survival' && this.state.run.phase === 'active';
+      const entry = this.queue.enqueue(fight && msg.channel === 'story' && !isDangerVoice(msg)
+        ? { ...msg, priority: CHANNEL_PRIORITY.tutorial - 1 } : msg, this._now());
       if (!entry) return false;
       if (!VoiceQueue._valid(entry)) {
         this.queue.cancel(entry.id);
@@ -474,6 +476,11 @@ export const voiceArbiter = {
       if (!p || typeof p.key !== 'string' || !p.key) return;
       const priority = Number(p.priority);
       const ttlS = Number(p.ttlS);
+      if (ttlS === 0 && this._centre?.key === p.key) {
+        this._centre = null;
+        this._emitFloor();
+        return;
+      }
       if (!Number.isFinite(priority) || !Number.isFinite(ttlS) || ttlS <= 0) return;
       const nowS = this._now() / 1000;
       const cur = this._centre;

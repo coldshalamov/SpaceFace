@@ -11,7 +11,7 @@ import {
   CENTRE_PRIORITY_BASE, voiceArbiter,
 } from '../src/ui/voiceArbiter.js';
 import {
-  bindCalloutVoice, claimCalloutVoice, unbindCalloutVoice,
+  bindCalloutVoice, claimCalloutVoice, claimVoice, releaseVoice, voiceFloorIsDanger, unbindCalloutVoice,
 } from '../src/ui/calloutVoice.js';
 
 function harness() {
@@ -108,4 +108,27 @@ test('unbound (headless single-module use) every claim is granted and nothing is
     assert.equal(claimCalloutVoice('sj:y', 1, 1000), true);
     assert.equal(h.centreClaims.length, before, 'no voice:centre leaves an unbound lane');
   } finally { h.teardown(); }
+});
+
+test('Swarm lessons hold chatter, yield to an alert and release the floor on completion', t => {
+  const h = harness();
+  t.after(h.teardown);
+  h.state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
+  const claim = () => claimVoice('teach:rope', 70, 6000);
+  assert.ok(claim());
+  h.say({ channel: 'bark', text: 'Kiln', ttl: 8 });
+  h.say({ channel: 'info', text: 'Scrap', ttl: 8 });
+  h.step();
+  assert.deepEqual(h.surfaces, []);
+  h.advance(.1);
+  h.say({ channel: 'alert', text: 'Incoming', ttl: 1 });
+  h.step();
+  assert.ok(voiceFloorIsDanger());
+  assert.equal(claim(), false);
+  h.advance(1.1);
+  h.step();
+  assert.ok(claim());
+  releaseVoice('teach:rope');
+  h.step();
+  assert.deepEqual(h.surfaces.map(p => p.text), ['Incoming', 'Kiln']);
 });

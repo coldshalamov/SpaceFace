@@ -16,7 +16,7 @@ test('ROPE BROKE is a failure, and a razor release stays a grade', () => {
   const grade = releaseVerdictCopy({
     classification: 'razor', technique: 'swing', releasedAtApex: true,
   });
-  assert.equal(grade, 'RAZOR · AT THE APEX');
+  assert.equal(grade, 'WELL TIMED · AT THE APEX');
   assert.doesNotMatch(grade, /BROKE/);
   assert.equal(isLineBreakReason('threshold'), true);
   assert.equal(isLineBreakReason('overload'), true);

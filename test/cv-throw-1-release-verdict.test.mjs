@@ -33,8 +33,8 @@ function initHud(state) {
 }
 
 test('CV-THROW-1 verdict copy names the grade and its measured cause', () => {
-  assert.equal(releaseVerdictCopy({ classification: 'razor', releasedAtApex: true }), 'RAZOR · AT THE APEX');
-  assert.equal(releaseVerdictCopy({ classification: 'razor', technique: 'swing' }), 'RAZOR · AT THE CREST', 'the Line speaks one grammar, director 2026-11-23');
+  assert.equal(releaseVerdictCopy({ classification: 'razor', releasedAtApex: true }), 'WELL TIMED · AT THE APEX');
+  assert.equal(releaseVerdictCopy({ classification: 'razor', technique: 'swing' }), 'WELL TIMED · AT THE CREST', 'the Line speaks one grammar, director 2026-11-23');
   assert.equal(releaseVerdictCopy({ classification: 'clean', technique: 'swing' }), 'CLEAN · AT THE CREST');
   assert.equal(releaseVerdictCopy({ classification: 'good', technique: 'swing' }), 'GOOD · NEEDED MORE SPEED');
   assert.equal(releaseVerdictCopy({ classification: 'messy', technique: 'tow' }), 'MESSY · NEVER SWUNG');
@@ -134,7 +134,7 @@ test('CV-THROW-1 the verdict pill renders the grade, anchors on the body, and ex
     const preview = findByClass(root, 'ml2-preview');
     const mark = findByClass(root, 'ml2-preview-mark');
     assert.equal(preview.style.display, 'block', 'the verdict owns the pill slot while it lives');
-    assert.equal(preview.textContent, 'RAZOR',
+    assert.equal(preview.textContent, 'WELL TIMED',
       'Adventure reads one plain grade word; the cause stays in details copy');
     assert.equal(preview.attributes['data-bracket-state'], 'verdict');
     assert.equal(preview.attributes['data-target-id'], String(rock.id));
@@ -142,7 +142,7 @@ test('CV-THROW-1 the verdict pill renders the grade, anchors on the body, and ex
     assert.equal(preview.classList.contains('ml2-verdict-razor'), true);
     assert.equal(mark.classList.contains('ml2-shape-can'), true,
       'an earned cut keeps the solid diamond — the mark is a result, not a denial');
-    assert.equal(mark.attributes['aria-label'], 'RAZOR');
+    assert.equal(mark.attributes['aria-label'], 'WELL TIMED');
     assert.equal(mark.style.transform, 'translate3d(420px, 260px, 0)', 'the stamped live body anchors the mark');
 
     // A messy cut reads differently — weaker shape, warn grade.

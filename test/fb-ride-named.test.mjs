@@ -170,7 +170,7 @@ test('FB-006: a release out of the ride grades kept speed over anchor speed', ()
     'the verdict pill names the kept share',
   );
   // The generic grammar still answers for non-ride releases.
-  assert.equal(releaseVerdictCopy({ classification: 'razor', releasedAtApex: true }), 'RAZOR · AT THE APEX');
+  assert.equal(releaseVerdictCopy({ classification: 'razor', releasedAtApex: true }), 'WELL TIMED · AT THE APEX');
 });
 
 test('FB-006: a stationary latch never rides and never speaks', () => {

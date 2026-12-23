@@ -390,14 +390,6 @@ export function acquisitionDisplayTarget(state, selected) {
     && (selected.occupantGeneration ?? null) === (target.occupantGeneration ?? null) ? target : null;
 }
 
-export function dartLessonIsCurrent(state, target) {
-  // The accepted actor supplies the visible position. The matching spawn row owns the lesson.
-  const spawn = state.entities?.get?.(target.id);
-  const until = spawn?.data?.dartLessonUntilTick;
-  return spawn?.alive === true && spawn.occupantGeneration === target.occupantGeneration
-    && Number.isSafeInteger(until) && Number.isSafeInteger(state.tick) && state.tick < until;
-}
-
 export const STANDARD_LINE = ATTACHMENT_DEFS.find(def => def.id === 'tether_standard');
 /** Nominal reach for the radar. Rounding is for display only. */
 export function lineReachForEntity(state, entity) {

@@ -10,7 +10,7 @@
 // centre word instead of drawing over it. Unbound (single-module headless tests) every claim is
 // granted and nothing is emitted. The opener of a Swarm round holds the arbiter's floor for six
 // seconds and is never drawn (swarmGlass.js), so it refuses nobody.
-import { CENTRE_PRIORITY_BASE } from './voiceArbiter.js';
+import { CENTRE_PRIORITY_BASE, CHANNEL_PRIORITY } from './voiceArbiter.js';
 import { isSwarmGlass, swarmOpenerId } from './swarmGlass.js';
 
 let boundBus = null;
@@ -54,6 +54,7 @@ export function unbindCalloutVoice() {
     try { floorUnsub(); } catch { /* a dead bus is already gone */ }
     floorUnsub = null;
   }
+  resetCalloutVoice();
   boundBus = null;
   boundState = null;
   floor = { priority: 0, untilS: 0 };
@@ -66,12 +67,28 @@ export function unbindCalloutVoice() {
  * the live claim's. A granted claim goes to the arbiter as `voice:centre` on the sim clock.
  */
 export function claimCalloutVoice(key, priority, ttlMs) {
+  return claimVoice(key, CENTRE_PRIORITY_BASE + (Number.isFinite(priority) ? priority : 0), ttlMs);
+}
+
+export function voiceFloorIsDanger() {
+  return floor.priority >= CHANNEL_PRIORITY.alert && nowMs() < floor.untilS * 1000;
+}
+
+export function releaseVoice(key) {
+  if (liveKey !== key) return;
+  liveUntilMs = 0; livePri = 0; liveKey = '';
+  if (floor.priority === CHANNEL_PRIORITY.tutorial) floor.untilS = 0;
+  boundBus?.emit?.('voice:centre', { key, priority: 0, ttlS: 0 });
+}
+
+export function claimVoice(key, absPri, ttlMs) {
   if (!boundState) return true;
-  const absPri = CENTRE_PRIORITY_BASE + (Number.isFinite(priority) ? priority : 0);
   const now = nowMs();
   if (!unseenOpener && floor.priority > absPri && (now / 1000) < floor.untilS) return false;
   if (now < liveUntilMs && liveKey !== key && absPri < livePri) return false;
   const ttl = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : 0;
+  // A lesson is checked every frame. Refresh its lease only when it needs more time.
+  if (liveKey === key && livePri === absPri && now < liveUntilMs && liveUntilMs - now >= ttl * .5) return true;
   liveKey = key; livePri = absPri; liveUntilMs = now + ttl;
   if (boundBus && typeof boundBus.emit === 'function') {
     boundBus.emit('voice:centre', { key, priority: absPri, ttlS: ttl / 1000 });

@@ -8,7 +8,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
 import { resolveMasslineBracketRead } from '../src/ui/line/model.js';
-import { gamepadGlyphForAction, getPromptDevice, setPromptDevice } from '../src/ui/bindings.js';
+import { getPromptDevice, setPromptDevice } from '../src/ui/bindings.js';
 import { publishMassSeedLatchPreview } from '../src/systems/massSeed.js';
 import { createDomainDiffer, applyDomainPathUpdate, createReadModel, applySpawnInfos } from '../src/sim/runtime/simReadModel.js';
 
@@ -1422,7 +1422,7 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
   }
 });
 
-test('the Round 3 Dart lesson follows its presented life and resolves the current input glyph', t => {
+test('round three leaves the Dart to the Shove lesson on every device', t => {
   allowConsecutiveSubmittedHudDraws(t);
   const previousDocument = globalThis.document, previousWindow = globalThis.window;
   const previousDevice = getPromptDevice();
@@ -1460,18 +1460,12 @@ test('the Round 3 Dart lesson follows its presented life and resolves the curren
 
     spawn(dart.occupantGeneration);
     submit();
-    assert.equal(words.textContent, 'F · Rope', 'the Round 3 lesson names the Line verb ROPE, never Latch');
-    assert.equal(words.attributes['data-target-id'], '20');
     assert.match(mark.style.transform, /310px,\s*280px/, 'the accepted Dart poses the diamond');
-
-    setPromptDevice('gamepad');
-    submit();
-    assert.ok(gamepadGlyphForAction('tether'));
-    assert.equal(words.textContent, `${gamepadGlyphForAction('tether')} · Rope`,
-      'the Line verb stays ROPE on the gamepad glyph, never Latch');
-    setPromptDevice('touch');
-    submit();
-    assert.equal(words.textContent, 'TAP · Rope', 'the Line verb stays ROPE on touch, never Latch');
+    for (const device of ['kbm', 'gamepad', 'touch']) {
+      setPromptDevice(device);
+      submit();
+      assert.doesNotMatch(words.textContent, /rope|detonator/i);
+    }
 
     state.masslineAcquisition.selected.status = 'blocked';
     submit();
