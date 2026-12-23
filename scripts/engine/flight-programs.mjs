@@ -997,7 +997,7 @@ export async function buildSwarmCast(repoRoot = REPO_ROOT, { enemyIds = null, st
   const { makeEnemySpawnSpec } = await import('../../src/systems/enemySpawnSpec.js');
   const { makeShipEntitySpec, fittingsFromDefaultModules } = await import('../../src/systems/ships.js');
   const { NEW_GAME_STARTERS } = await import('../../src/data/newGameDefaults.js');
-  const { createVisualFactory } = await import('../../src/render/visualFactory.js');
+  const { createVisualFactory, deadenPackagedHulkSteps } = await import('../../src/render/visualFactory.js');
   const { createAsteroidInstancePool, registerAsteroidBaseLeaf, disposeAsteroidInstancePool } = await import(
     '../../src/render/instanceLayer/instanceLayer.js');
 
@@ -1044,7 +1044,7 @@ export async function buildSwarmCast(repoRoot = REPO_ROOT, { enemyIds = null, st
   }
 
   const scene = new THREE.Scene();
-  const ships = [];
+  const ships = [], wrecks = [];
   const previousSelf = globalThis.self;
   globalThis.self = previousSelf || globalThis;
   try {
@@ -1058,6 +1058,12 @@ export async function buildSwarmCast(repoRoot = REPO_ROOT, { enemyIds = null, st
       if (!built?.root) throw new Error(`Swarm cast: ${label} built no hull`);
       root.add(built.root);
       ships.push({ label, group: group || 'hull', root });
+      // The same hull broken: it shares the ship's shapes and burns its own paint.
+      const wreck = new THREE.Group();
+      wreck.userData.kind = 'wreck';
+      built.root.traverse(node => { if (node.isMesh) wreck.add(new THREE.Mesh(node.geometry, node.material)); });
+      for (const _ of deadenPackagedHulkSteps(wreck)) { /* paced producer */ }
+      wrecks.push({ label: label + ' wreck', group: 'wreck', root: wreck });
     }
   } finally {
     if (previousSelf === undefined) delete globalThis.self;
@@ -1084,6 +1090,7 @@ export async function buildSwarmCast(repoRoot = REPO_ROOT, { enemyIds = null, st
 
   return {
     ships,
+    wrecks,
     rockPool: pool,
     /** The pool's carriers, as the pool draws them. */
     rockDraws: () => [...pool.variants, ...pool.keyed.values()].map(bucket => bucket.mesh).filter(Boolean),
@@ -1125,12 +1132,13 @@ export async function collectCrowdScenarios(repoRoot, { foundryLighting, disposa
   const { bindEnvironmentToStandardMaterials } = await import('../../src/render/residencyManager.js');
   const cast = givenCast || await buildSwarmCast(repoRoot);
   const hall = createBakeHallTint(makeFoundryBodyLightMaterial, foundryLighting);
-  // The default bake draws every ship in one crowd call. GATE-ROOM-CENSUS passes a
+  // The default bake draws every ship in one crowd call, and every wreck in another. GATE-ROOM-CENSUS passes a
   // prebuilt cast with ship groups (hull/pilot) and gets one layout call per group,
   // so its scenarios carry the group; the bake's own labels and dedupe are unchanged.
   const groups = new Map();
-  for (const ship of cast.ships) {
-    const group = givenCast ? (ship.group || 'hull') : 'hull';
+  const bodies = givenCast ? cast.ships : [...cast.ships, ...cast.wrecks];
+  for (const ship of bodies) {
+    const group = givenCast ? (ship.group || 'hull') : ship.group === 'wreck' ? 'wreck' : 'hull';
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group).push(ship);
   }
@@ -1141,7 +1149,7 @@ export async function collectCrowdScenarios(repoRoot, { foundryLighting, disposa
   const sky = new THREE.Texture();
   sky.mapping = THREE.CubeUVReflectionMapping;
   sky.image = { height: 2048 };
-  for (const ship of cast.ships) bindEnvironmentToStandardMaterials(ship.root, sky);
+  for (const ship of bodies) bindEnvironmentToStandardMaterials(ship.root, sky);
   const reflectiveByGroup = new Map();
   for (const [group, ships] of groups) reflectiveByGroup.set(group, crowdProgramLayouts(ships.map(ship => ship.root), { foundry: hall }));
   const rocks = cast.rockDraws();

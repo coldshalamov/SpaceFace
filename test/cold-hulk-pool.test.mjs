@@ -102,3 +102,25 @@ test('a wreck from the ready-body cache shares the draws of one deadened on the 
   ready.release();
   cache.clear();
 });
+
+test('the cockpits of a pack of wrecks burn black and are one draw between them', () => {
+  const glass = new THREE.MeshPhysicalMaterial({ name: 'Material_Glass_Canopy', color: 0x3388cc, transparent: true, opacity: 0.78 });
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  const wrecks = [0, 1, 2].map((i) => {
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(hullGeo, glass));
+    root.position.x = i * 10;
+    const mats = [...deadenPackagedHulkSteps(root)];
+    assert.equal(mats.length, 0, 'one slice');
+    scene.add(root);
+    crowd.bind(root, null, i, 1, 'wreck', null);
+    return root;
+  });
+  scene.updateMatrixWorld(true);
+  const { drawCalls, instances } = crowd.sync(wrecks);
+  assert.deepEqual({ drawCalls, instances }, { drawCalls: 1, instances: 3 });
+  assert.equal(swept(wrecks), 0);
+  assert.equal(glass.transparent, true, 'the flying ships keep their glass');
+  crowd.end();
+  crowd.dispose();
+});

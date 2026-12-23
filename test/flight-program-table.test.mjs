@@ -1546,7 +1546,7 @@ test('a surface family with no layout row stops the bake and names itself', asyn
 // A launch links a hull's or a rock's program from what it wears in the round. Compile the declared
 // table as the loading screen does, then the real carriers under the real hall's light: nothing may
 // be left to link when the first ship of its kind appears.
-test('every Swarm hull, starter and Foundry rock carrier is already in the declared table', async t => {
+test('every Swarm hull, its wreck, starter and Foundry rock carrier is already in the declared table', async t => {
   const { buildSwarmCast, createHeadlessContext, lightingScene } = await import('../scripts/engine/flight-programs.mjs');
   const { createFoundrySet } = await import('../src/render/arenaSets/foundrySet.js');
   const { FOUNDRY_BODY_LIGHT_PROGRAM } = await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
@@ -1615,7 +1615,7 @@ test('every Swarm hull, starter and Foundry rock carrier is already in the decla
   sky.image = { height: 2048 };
   // Before and after the renderer hangs the sky's reflection on the hull.
   for (const reflective of [false, true]) {
-    for (const ship of cast.ships) {
+    for (const ship of [...cast.ships, ...cast.wrecks]) {
       if (reflective) bindEnvironmentToStandardMaterials(ship.root, sky);
       const crowd = crowdProgramLayouts([ship.root], { foundry: hall });
       assert.ok(crowd.draws.some(tinted), ship.label + ' has no carrier wearing the hall light');

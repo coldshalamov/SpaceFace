@@ -335,8 +335,8 @@ export function resolveSurfaceDescriptor(m, hints = {}) {
   let descriptor = descriptors.get(key)?.deref();
   if (!descriptor) {
     // What the paint is called (its role, tint family and Forge finish) steers how a ship is painted. By the time
-    // it is a row, only a rock or a hot surface still shades by it. The hostile rim lights painted plate alone, so a lamp or an engine is the
-    // same lamp on a light raider and on a heavy one.
+    // it is a row, only a rock or a hot surface still shades by it. The hostile rim lights painted plate alone, so
+    // a lamp or an engine is the same lamp on a light raider and on a heavy one.
     const rim = d.spacefaceIllustratedSurface ? hostileRimParams(d).rim : 0;
     const carrier = rock || glass || hotSlag || industrialFamily || substance ? key
       : program + '|' + bindings + '|' + role + '|' + rim;

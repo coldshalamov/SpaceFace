@@ -52,7 +52,7 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_FRESH_BROKEN_SPEC, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
 import { getReadyRockFamilies, rockFamilyFor, ROCK_FAMILY_TINT_MIX, ROCK_FAMILY_EMISSIVE_LIFT } from './rockFamilyLibrary.js';
-import { proceduralSurfaceKey } from './materials/registry.js';
+import { isGlassMaterial, proceduralSurfaceKey } from './materials/registry.js';
 import { installTriplanarRock, ROCK_TRIPLANAR_FLAT } from './rockTriplanar.js';
 import { getReadyVolatileSurface, preloadVolatileSurface } from './volatileSurfaceLibrary.js';
 import { preloadSurveyorSurface, surveyorSurfaceRendererLifecycle } from './surveyorSurfaceLibrary.js';
@@ -5506,7 +5506,7 @@ export function paintDeadHulk(materials, entity) {
   if (visual?.team == null) {
     // No side on record: back to the yard's paint, not the last ship's.
     for (const material of materials) {
-      const base = material.userData.sfDeadPaint ? coldHulkSourceOf(material) : null;
+      const base = material.userData.sfDeadPaint ? livePaintOf(material) : null;
       if (!base?.color) continue;
       material.color.copy(base.color).multiplyScalar(HULK_COLOR_SCALE);
       delete material.userData.sfDeadPaint;
@@ -5518,18 +5518,17 @@ export function paintDeadHulk(materials, entity) {
     factionId: data.hulkFactionId ?? visual.factionId ?? null,
     data: { ...visual, swarmCharacter: hue == null ? undefined : { hue } } });
   for (const material of materials) {
-    const base = coldHulkSourceOf(material);
+    const base = livePaintOf(material);
     if (!base?.color || !material.color || material.userData.spacefaceWreckPaint) continue;
     wearLivePaint(material, base, palette).color.multiplyScalar(HULK_COLOR_SCALE);
-    material.userData.sfDeadPaint = `${material.color.getHexString()}${material.userData.spacefaceHullLayout?.kind ?? ''}`;
+    material.userData.sfDeadPaint = true;
   }
 }
 
 // Which live material a dead clone stands for. A hulk built through the ready-body cache (every
 // hulk after the first of its kind) clones the cached blueprint's materials instead of running
-// the stepped deaden pass, so its clones are keyed by that blueprint material: every hulk acquired
-// from one blueprint started from the same dead state.
-function coldHulkSourceOf(material) {
+// the stepped deaden pass, so its clones are traced back through that blueprint.
+function livePaintOf(material) {
   if (!material) return null;
   const dead = HULK_DEAD_SOURCE.get(material);
   if (dead) return dead;
@@ -5574,6 +5573,15 @@ function coolCut(material, age, reducedFlash) {
     : (a.glow + (b.glow - a.glow) * k) * (reducedFlash ? 0.5 : 1);
 }
 
+// A burnt cockpit is black and still catches the light. Nothing shows through it, so the canopies of a pack
+// of wrecks are drawn together like the rest of them.
+function burntGlass(glass) {
+  const burnt = new THREE.MeshStandardMaterial({ name: glass.name, color: 0x0b0a0c, roughness: 0.32, metalness: 0,
+    envMap: glass.envMap, envMapIntensity: HULK_ENVMAP_SCALE });
+  Object.assign(burnt.userData, { hulkEmberGain: 0, spacefaceWreckPaint: true });
+  return burnt;
+}
+
 // Collect the subtree's meshes in one DFS, then run the per-node deaden body at slice strides —
 // the clone work and the walk pace inside a commit leg instead of one atomic span at hulk scale.
 export function* deadenPackagedHulkSteps(group) {
@@ -5598,6 +5606,7 @@ export function* deadenPackagedHulkSteps(group) {
         const dead = mats.map((m) => {
           if (!m) return m;
           let clone = clones.get(m);
+          if (!clone && isGlassMaterial(m)) clones.set(m, clone = burntGlass(m));
           if (!clone) {
             clone = cloneMaterialPreservingShaderHooks(m);
             // The value floor and red rim mark a living enemy (hostileRimParams reads this live).
