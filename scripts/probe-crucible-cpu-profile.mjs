@@ -25,12 +25,12 @@ import { fileURLToPath } from 'node:url';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import {
   adventureToFlight,
-  armoryLaunchWord,
+
   bootToMenu,
   clickText,
-  crucibleToArmory,
+  launchCrucible,
   waitBootOverlayGone,
-  waitForPreparationLaunch,
+
 } from './player-truth/routes.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -327,21 +327,11 @@ try {
             }
           });
 
-          const door = await crucibleToArmory(page, {
+          const door = await launchCrucible(page, {
             ruleset: 'swarm', arena: 'Ricochet Foundry', seed: 4242,
           }, step);
           if (door.runSeed !== 4242) throw new Error(`Swarm seed mismatch: requested 4242, launched ${door.runSeed}`);
-          await waitForPreparationLaunch(page, { timeoutMs: STARTUP_PROFILE_CAP_MS });
           await waitBootOverlayGone(page);
-          const launchWord = await armoryLaunchWord(page);
-          if (!launchWord || !/^Launch round 1$/.test(launchWord)) {
-            throw new Error(`public Swarm preparation had no enabled Launch round 1 (screen ${launchWord || 'none'})`);
-          }
-          step('preparation', true, `visible ${launchWord}`);
-          // armoryLaunchWord intentionally strips the visible `Esc` shortcut suffix; match the
-          // validated Launch label as a substring so that suffix cannot make the handoff wait
-          // forever for text that is not actually rendered.
-          await clickText(page, launchWord, { timeout: 30_000 });
           step('launch round 1', true, `seed ${door.runSeed}`);
         }
 
