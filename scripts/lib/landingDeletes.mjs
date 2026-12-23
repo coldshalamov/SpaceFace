@@ -423,13 +423,12 @@ export function createLandingChecker({ root = process.cwd(), ref = 'HEAD', lande
     const key = job?.id ?? job;
     if (statusCache.has(key)) return statusCache.get(key);
     const claimed = jobTagLanded(job, tags);
-    // A reference brief (no domain) may carry the lead's record that nothing is left to build:
-    // `built` names where the work already lives in the game, `closed` names the decision that cut it.
-    // Foundation rows never take this path: they land by commit tag and their deletions.
-    const record = !job?.domain && [job?.built, job?.closed].find(v => typeof v === 'string' && v.trim());
+    // A cut retires either kind of brief. Only reference briefs can substitute a
+    // "built" note for a commit. Tagged work still has to satisfy its deletions.
+    const record = [job?.closed, !job?.domain && job?.built].find(v => typeof v === 'string' && v.trim());
     let result;
     if (!claimed && record) {
-      const state = job.built ? 'built' : 'closed';
+      const state = record === job.closed ? 'closed' : 'built';
       result = {
         state, claimed: false, landed: true,
         survivingDeletes: [], failedRatchets: [], surviving: [],

@@ -47,11 +47,12 @@ export function formatBrief(pick, head) {
     ...(job.builtButOff || []).filter(b => b.remaining).map(b => b.title + ' · ' + b.remaining),
     ...(job.leadNotes || []).map(n => '- ' + n),
     job.references?.length && 'Existing design examples in fh2-jobs.json · ' + job.references.join(', '),
-    '## Check the producer and its consumer\n' + job.check,
+    '## Builder checks\nRun only the focused tests for what changed. The batch verifier owns game boots, screenshots, replay checks, benchmarks and reviews, even when listed below.',
     job.tests?.length && 'Focused tests through own-tree, one process at a time\n' + job.tests.join(' '),
     job.readTests?.length && 'Use these tests unchanged through own-tree\n' + job.readTests.join(' '),
     job.movesReplays && 'This is expected to move replays. Say so in the commit message so the verifier re-records them.',
-    'Run only the focused tests for what you changed, then commit by exact path. Any game boot, replay or simulation check named above belongs to the verifier, once per batch. Do not push or change Play. Report the player result, retired code, tests and what is left.',
+    'Commit by exact path. Put [FND:' + id + '] in the subject only when the whole job is complete. Do not push or change Play.',
+    job.check && '## Acceptance criteria for the batch verifier\n' + job.check,
   ];
   return sections.filter(Boolean).join('\n\n') + '\n';
 }

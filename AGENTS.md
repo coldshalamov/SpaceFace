@@ -23,7 +23,8 @@ ammunition.** **Swarm** is the fast, replayable run; **Adventure** is the persis
 Measured 22 Dec: about 70% of builders' time went on waiting for proof and 20% on building. So:
 
 - **Builders** take a batch of related work, change it end to end so a player meets it on the ordinary route, run only the
-  tests for what they changed, commit, and move on. They don't boot the game, run replay checks or compare
+  tests for what they changed, commit, and move on. Put `[FND:<job-id>]` in the commit subject for each completed
+  foundation job so the picker stops offering it. They don't boot the game, run replay checks or compare
   neighbouring tests.
 - **One verifier** does the game boot, the replay checks and the second-model review, once per batch. If your change is
   meant to alter how the simulation behaves, say so in the commit message so the verifier re-records the replays.
