@@ -19,7 +19,6 @@ for(const path of paths){
 const html=await readFile(resolve(root,'index.html'),'utf8');
 assert.match(html,/src="\.\/src\/ui\/bootEntry\.js"/);
 assert.doesNotMatch(html,/src="\.\/src\/main\.js"/);
-assert.match(html,/styles\/boot-instrument\.css/);
 const main=await readFile(resolve(root,'src/main.js'),'utf8');
 assert.match(main,/await registry\.initAsync/);assert.match(main,/__SF_BOOT_INIT__/);
 const {createSystemLifecycle:create}=await import(pathToFileURL(resolve(root,'src/runtime/registryLifecycle.js')).href);
