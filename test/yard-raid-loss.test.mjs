@@ -27,7 +27,7 @@ import { miningNextStep } from '../src/ui/asteroid/progressionGuide.js';
 const REFINED = 'cmdty_refined_metals';
 const LOSS_LINE = 'Jumpers took 38 Refined Metals. Smelter is off for now.';
 
-function yardLoss({ sectorId = 'sector_io_reach', refined = 190, withDrill = true, withSmelter = true, withWinch = false, withGasTap = false, withMassDriver = false, withRobotFactory = false, withRelay = false, withPort = false, withSecondPort = false, smelterBesideSpike = false, powerCells = [] } = {}) {
+function yardLoss({ sectorId = 'sector_io_reach', refined = 190, withDrill = true, withSmelter = true, withWinch = false, withGasTap = false, withMassDriver = false, withRobotFactory = false, withRelay = false, withPort = false, withSecondPort = false, withShuttleDock = false, smelterBesideSpike = false, powerCells = [] } = {}) {
   const sim = createSimulation({
     seed: 47,
     systems: [combat, spawnBudget, encounterDirector, aftermathWrecks, asteroidSites, claims, save],
@@ -58,6 +58,8 @@ function yardLoss({ sectorId = 'sector_io_reach', refined = 190, withDrill = tru
   if (withRelay) site.machines.push({ id: 'relay', defId: 'sm_relay', col: 15, row: 1 });
   if (withPort) site.machines.push({ id: 'port', defId: 'sm_cargo_port', col: 15, row: 1 });
   if (withSecondPort) site.machines.push({ id: 'port2', defId: 'sm_cargo_port', col: 13, row: 1 });
+  // Beside the Spike like the ports, so the dock shares its power net.
+  if (withShuttleDock) site.machines.push({ id: 'dock', defId: 'sm_shuttle_dock', col: 15, row: 1 });
   if (powerCells.length) {
     site.overlays.power.push(...powerCells.map(([col, row]) => row * DRILL_CONST.COLS + col));
   }
@@ -782,4 +784,140 @@ test('cell-swap preview promises no gain from a raided neighbour until it is bac
   state.simTime = until; // exactly expiry: equality is back on
   const backOn = sites._previewCellSwap(site, rt.field, c, r, solid);
   assert.ok(backOn && backOn.gained.contacts > 0, 'at expiry the gain is promised again');
+});
+
+// --- Astra batch-5: two consumers the raid shutdown had not reached.   ---
+// A generating machine's heat does not follow the served-power ratio, and the
+// Shuttle Pad's replacement purchase ran whatever its shutdown state.
+
+test('a generating Gas Tap makes no heat while switched off, live and projected, and heats again at expiry', (t) => {
+  const h = yardLoss({ withDrill: false, withGasTap: true, powerCells: [[6, 5]] });
+  t.after(() => h.sim.dispose());
+  const { state, sites } = h;
+  const site = h.siteNow();
+  const tap = () => h.machine('sm_gas_tap');
+  assert.ok(tap(), 'the yard has a Gas Tap');
+
+  // Sealed gas ring: the tap generates at full rate and sheds nothing.
+  const rt0 = sites._runtime(site);
+  for (const column of rt0.field) {
+    for (let r = 0; r < column.length; r++) {
+      if (column[r]?.type === 'vein') column[r] = { type: 'rock' };
+    }
+  }
+  for (let dc = -1; dc <= 1; dc++) {
+    for (let dr = -1; dr <= 1; dr++) {
+      if (!dc && !dr) continue;
+      rt0.field[tap().col + dc][tap().row + dr] = { type: 'gas' };
+    }
+  }
+  rt0.netDirty = true;
+  rt0.geoDirty = true;
+
+  const thermalOf = () => sites._runtime(site).thermal.machines.find((r) => r.id === tap().id);
+  const projOf = (now) => solveRadiatorThermal(site, sites._runtime(site), 60, now)
+    .machines.find((r) => r.id === tap().id);
+
+  sites._tickSite(site, 1, state);
+  const before = thermalOf();
+  assert.ok(before.heat > 0, 'the sealed tap makes generation heat before the raid');
+  assert.equal(before.shutdown, false);
+  assert.ok(projOf(state.simTime).heat > 0, 'the radiator projection agrees before the raid');
+  assert.ok(projOf(state.simTime).step.generated > 0, 'the projection generates heat energy before the raid');
+
+  h.sim.bus.emit('yard:raidLost', { siteId: site.id, roundId: 'yard_knock_knock' });
+  const until = tap().raidDownUntil;
+  assert.equal(until, state.simTime + 600, 'the Gas Tap (ladder 6) is the machine switched off');
+
+  tap().storedHeat = 10;
+  sites._tickSite(site, 60, state);
+  const down = thermalOf();
+  assert.equal(down.shutdown, true, 'the live tick carries the shutdown into the kernel');
+  assert.equal(down.heat, 0, 'a switched-off generating tap makes no heat');
+  assert.equal(down.step.generated, 0, 'no generation heat lands while off');
+  assert.equal(down.band, 'nominal', 'no thermal fault is stranded while off');
+  assert.ok(down.step.storedAfter <= 10, 'stored heat never grows while off: nothing is generated');
+
+  const downProj = projOf(state.simTime);
+  assert.equal(downProj.shutdown, true, 'the read model carries the shutdown too');
+  assert.equal(downProj.heat, 0, 'the projected tap makes no heat while off');
+  assert.equal(downProj.step.generated, 0, 'the projection generates no heat energy while off');
+
+  // Stored heat still sheds into solid contact while the machine is off.
+  const rt1 = sites._runtime(site);
+  rt1.field[tap().col + 1][tap().row] = { type: 'rock' };
+  rt1.geoDirty = true;
+  tap().storedHeat = 1000;
+  sites._tickSite(site, 60, state);
+  const shedding = thermalOf();
+  assert.equal(shedding.heat, 0, 'still generating nothing while off');
+  assert.ok(shedding.sink > 0, 'the breached cell gives the ring a sink');
+  assert.ok(shedding.step.storedAfter < 1000, 'stored heat sheds while off instead of stranding');
+
+  state.simTime = until; // exactly expiry: equality is back on
+  assert.ok(projOf(until).heat > 0, 'the projection heats again at expiry');
+  sites._tickSite(site, 1, state);
+  assert.equal('raidDownUntil' in tap(), false, 'the shutdown runs out at expiry');
+  const backOn = thermalOf();
+  assert.equal(backOn.shutdown, false);
+  assert.ok(backOn.heat > 0, 'the tap makes heat again once back on');
+  assert.ok(backOn.step.generated > 0, 'generation heat resumes once back on');
+});
+
+test('a Shuttle Pad switched off by a lost raid buys no replacement hull until it is back on', (t) => {
+  const h = yardLoss({ withDrill: false, withSmelter: false, withShuttleDock: true });
+  t.after(() => h.sim.dispose());
+  const { state, sites } = h;
+  const site = h.siteNow();
+  const dock = () => h.machine('sm_shuttle_dock');
+  const shuttle = () => h.siteNow().shuttle;
+  assert.ok(dock(), 'the yard has a Shuttle Pad');
+
+  state.player.credits = 100000;
+  const charges = [];
+  h.sim.bus.on('economy:chargeCredits', (p) => {
+    charges.push(p);
+    state.player.credits -= Math.max(0, Number(p.amount) || 0);
+  });
+
+  // A full hold in the buffer: the dock launches through the real tick.
+  site.exportBuffer[REFINED] = SITE_BALANCE.shuttleCapacity;
+  sites._tickSite(site, 1, state);
+  assert.ok(shuttle().flight, 'the dock launched a shuttle through the real tick');
+  const flight = shuttle().flight;
+
+  // The lost raid switches the Pad off (ladder 5, the only ladder machine here).
+  h.sim.bus.emit('yard:raidLost', { siteId: site.id, roundId: 'yard_knock_knock' });
+  const until = dock().raidDownUntil;
+  assert.equal(until, state.simTime + 600, 'the Shuttle Pad is the machine switched off');
+
+  // The shuttle is lost while the Pad is off: settlement runs, the purchase does not.
+  flight.shotDown = true;
+  sites._resolveShuttle(site, state);
+  assert.equal(shuttle().flight, null, 'the lost flight is settled');
+  assert.equal(shuttle().lost, 1, 'the loss is counted');
+  assert.equal(shuttle().hullsReady, 0, 'no replacement hull while the Pad is off');
+  assert.equal(shuttle().status, 'needs-replacement');
+  assert.deepEqual(charges, [], 'no replacement charge lands while the Pad is off');
+  assert.equal(state.player.credits, 100000, 'the wallet is untouched while the Pad is off');
+  assert.ok(h.ledgerTexts().some((x) => x.startsWith('Shuttle shot down')), 'the loss still ledgers');
+  const receipts = Object.values(h.siteNow().saleReceipts || {}).map((e) => e.receipt);
+  assert.equal(receipts.length, 1, 'the lost load settles exactly once');
+  assert.equal(receipts[0].credited, 0, 'the lost load banked nothing');
+
+  // The periodic pass while still off still buys nothing.
+  sites._tickSite(site, 1, state);
+  sites._resolveShuttle(site, state);
+  assert.equal(shuttle().hullsReady, 0, 'still no hull while the Pad is off');
+  assert.deepEqual(charges, [], 'still no charge while the Pad is off');
+
+  // At expiry (strict >) the next periodic pass buys the replacement.
+  state.simTime = until;
+  sites._resolveShuttle(site, state);
+  assert.equal(shuttle().hullsReady, 1, 'the replacement is bought on the next pass after expiry');
+  assert.equal(shuttle().status, 'docked');
+  assert.equal(charges.length, 1, 'exactly one replacement charge');
+  assert.equal(charges[0].amount, SITE_BALANCE.shuttleReplacementCostCr);
+  assert.equal(charges[0].reason, 'site:shuttleReplacement');
+  assert.equal(state.player.credits, 100000 - SITE_BALANCE.shuttleReplacementCostCr);
 });

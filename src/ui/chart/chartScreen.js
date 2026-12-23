@@ -1433,6 +1433,32 @@ export function buildClaimOwnershipMarkers(state, sectorId, claimsSystem = null)
       });
     }
   }
+  for (const site of Object.values(state?.sites?.byId || {})) {
+    if (!site || site.sectorId !== sid || !(site.alarmUntil > state.simTime)) continue;
+    const anchor = site.anchor;
+    if (!Number.isFinite(anchor?.x) || !Number.isFinite(anchor?.z)) continue;
+    const number = /(\d+)\s*$/.exec(site.id);
+    markers.push({
+      id: `yard:${site.id}`,
+      claimId: site.id,
+      targetEntityId: site.asteroidId,
+      stable: null,
+      kind: 'yard-alarm',
+      role: 'CLAIM',
+      glyph: '!',
+      color: '#ffb45e',
+      name: number ? `Claim ${Number(number[1])}` : 'Your claim',
+      status: 'RAID',
+      statusLine: 'Raiders',
+      playerVerb: 'Get there and it is a fight.',
+      consequence: 'Stay away and they help themselves.',
+      riskLine: '',
+      named: true,
+      x: anchor.x,
+      z: anchor.z,
+      drawPos: globalToSectorLocalForSector(anchor, sid),
+    });
+  }
   // One emission path for a constructed travel corridor: ring + relay markers and the charted
   // route line. Claim Throughlines and NXB-036 grown-station approach corridors share it — the
   // chart must not invent a second presentation for the same consumed record.

@@ -1849,6 +1849,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../data/newsTemplates.js",
   "playerIdentity.js",
   "../systems/yardRaid.js",
+  "../systems/yardAlarm.js",
   "../data/conflictReactions.js",
   "wreckEcologyMarkers.js",
   "worldNewsBeats.js",

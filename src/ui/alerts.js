@@ -239,12 +239,42 @@ export function createAlerts(ctx) {
     return el;
   }
 
-  function raise({ key, sev = 'info', text = '', ttl = 2 } = {}) {
+  function clearBar(rec) {
+    if (!rec._bar) return;
+    rec._barAnimation?.cancel();
+    rec.el.removeChild(rec._bar);
+    rec._bar = rec._barAnimation = null;
+  }
+
+  function raise({ key, sev = 'info', text = '', ttl = 2, barS } = {}) {
     if (!key) key = 'a' + (raise._n = (raise._n || 0) + 1);
     let rec = map.get(key);
     if (!rec) { rec = { key }; map.set(key, rec); }
     rec.sev = sev; rec.text = text;
     rec.ttl = ttl == null || ttl === Infinity ? Infinity : ttl * 1000;
+    clearBar(rec);
+    if (Number.isFinite(barS) && barS > 0) {
+      const el = ensureEl(rec);
+      // releaseAlertNode strips the inline style, so a recycled pill does not keep this.
+      el.style.position = 'relative';
+      const bar = document.createElement('span');
+      bar.className = 'sf-alert__bar';
+      bar.setAttribute('aria-hidden', 'true');
+      Object.assign(bar.style, {
+        position: 'absolute', bottom: '0', left: '0', right: '0',
+        height: '3px', backgroundColor: '#ffb45e', transformOrigin: 'left',
+      });
+      el.appendChild(bar);
+      rec._bar = bar;
+      if (document.documentElement?.classList?.contains('sf-reduce-motion') || !bar.animate) {
+        rec.text += ` ${barS} seconds.`;
+      } else {
+        rec._barAnimation = bar.animate(
+          [{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)' }],
+          { duration: barS * 1000, easing: 'linear', fill: 'forwards' },
+        );
+      }
+    }
     rec.born = performance.now();
     rec.expiresAt = rec.ttl === Infinity ? Infinity : rec.born + rec.ttl;
     if (rec.el) rec.el.className = alertClass(sev, rec.ttl);
@@ -255,7 +285,10 @@ export function createAlerts(ctx) {
     if (stage) {
       const el = ensureEl(rec);
       if (rec._txt.textContent !== rec.text) rec._txt.textContent = rec.text;
-      rec.stageHandle = stage.show('banner', el, { id: `alert:${rec.key}`, severity: rec.sev, bare: true, persistent: rec.ttl === Infinity });
+      // The strip seats one item. A countdown (barS) takes that seat from standing warnings
+      // and is first back after a danger line: it queues at the dock prompt's rank, under danger.
+      rec.stageHandle = stage.show('banner', el, { id: `alert:${rec.key}`, severity: rec._bar ? 'dock' : rec.sev,
+        bare: true, persistent: rec.ttl === Infinity, takeSeat: !!rec._bar });
     } else {
       render();
     }
@@ -268,6 +301,7 @@ export function createAlerts(ctx) {
     if (!rec) return;
     if (rec.stageHandle) { rec.stageHandle.clear(); rec.stageHandle = null; }
     if (rec.el && rec.el.parentNode) rec.el.parentNode.removeChild(rec.el);
+    clearBar(rec);
     releaseAlertNode(rec._node);
     rec._node = null; rec.el = null; rec._lens = null; rec._txt = null; rec._dockKey = null;
     map.delete(key);
@@ -378,6 +412,7 @@ export function createAlerts(ctx) {
       if (!rec) continue;
       if (rec.stageHandle) { rec.stageHandle.clear(); rec.stageHandle = null; }
       if (rec.el && rec.el.parentNode) rec.el.parentNode.removeChild(rec.el);
+      clearBar(rec);
       releaseAlertNode(rec._node);
       rec._node = null; rec.el = null; rec._lens = null; rec._txt = null; rec._dockKey = null;
       map.delete(rec.key);
@@ -630,6 +665,18 @@ export function createAlerts(ctx) {
     if (rec.ttl === Infinity || rec.ttl == null) raise(rec);
     else announce(rec);
   });
+
+  // A time bar counts the sim's seconds, so it holds while the chart or a menu freezes them.
+  const holdBars = (held) => {
+    for (const rec of map.values()) {
+      const anim = rec._barAnimation;
+      // Only a running or held bar moves: play() on a finished one would refill it.
+      if (held && anim?.playState === 'running') anim.pause();
+      else if (!held && anim?.playState === 'paused') anim.play();
+    }
+  };
+  bus.on('sim:pause', () => holdBars(true));
+  bus.on('sim:resume', () => holdBars(false));
 
   // Present the arbiter's single floor as the top-center one-voice line.
   bus.on('voice:surface', surfaceFloor);

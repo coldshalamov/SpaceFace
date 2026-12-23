@@ -2,8 +2,8 @@
 // Pure builders plus one registrar. Economy and claims stay the writers.
 
 import { starvedIndustryNeedFor } from '../systems/economy.js';
+import { yardClaimNumber } from '../systems/yardAlarm.js';
 import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
-import { rockName } from './asteroid/rockNames.js';
 import { SECTORS } from '../data/sectors.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import {
@@ -307,16 +307,17 @@ export function registerWorldBeats(on, state) {
     const id = payload && (payload.courierId || payload.siteId || payload.id || 'courier');
     return publish(cite('A courier is missing.', 'courier_lost', `site:courierLost:${id}`));
   });
-  // A belt raid that got through, named by the rock it hit and what it cost. It also lands on
-  // the dock card, so a pilot who was elsewhere hears about it on their next landing.
-  on('site:raided', (payload) => {
-    const units = payload && Number(payload.units) > 0 ? Math.round(Number(payload.units)) : 0;
-    if (!units) return null;
-    const rock = payload.asteroidId != null ? rockName(payload.asteroidId) : 'your claim';
+  // A lost yard raid, named by the claim it hit. It also lands on the dock card, so a pilot
+  // who was elsewhere hears about it on their next landing. No fraction: a pilot with the
+  // builder skill loses a tenth, and the claim's ledger has the exact count.
+  on('yard:raidLost', (payload) => {
+    if (!payload || !payload.siteId) return null;
+    const claim = yardClaimNumber(payload.siteId);
+    if (claim == null) return null;
     return publish(cite(
-      `Raiders took ${units} units from ${rock}, your worst-guarded rock.`,
+      `Raiders got to Claim ${claim} and helped themselves.`,
       'claim_raided',
-      `site:raided:${payload.siteId || 'site'}:${units}:${Math.round(Number(state && state.simTime) || 0)}`,
+      `yard:raidLost:${payload.siteId}:${payload.roundId || ''}:${Math.round(Number(state && state.simTime) || 0)}`,
     ));
   });
   on('site:courierDelivered', (payload) => {

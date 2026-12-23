@@ -89,8 +89,8 @@ test('consumers read the helpers: dent, fee, sale xp, mining, drill, drones, upk
   assert.match(sites, /builderAdjacencyMult\(this\.state\)/, 'adjacency wired');
   const automation = fs.readFileSync('src/systems/automation.js', 'utf8');
   assert.match(automation, /builderUpkeepScale\(this\.state\)/, 'upkeep wired');
-  const empire = fs.readFileSync('src/systems/beltEmpireSystem.js', 'utf8');
-  assert.match(empire, /builderRaidWearScale\(sitesSys\?\.state\)/, 'raid wear wired');
+  const yardRaid = fs.readFileSync('src/systems/yardRaid.js', 'utf8');
+  assert.match(yardRaid, /builderRaidWearScale\(state\)/, 'raid wear wired');
   const { buildOfflineReceipt } = await import('../src/systems/automation.js');
   assert.equal(buildOfflineReceipt({ upkeep: 100 }).upkeep, 100, 'buildOfflineReceipt runs cleanly without a bare state reference');
 });

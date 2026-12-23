@@ -1,9 +1,9 @@
 // src/systems/beltEmpireSystem.js — Autonomous Belt Empire Simulation, Drone Fleet,
-// Weather & Raids, Charter Contracts, Supply Matrix, and Network Auto-Balancer.
+// Weather, Charter Contracts, Supply Matrix, and Network Auto-Balancer.
 // Pure, deterministic simulation helper owned by src/systems/asteroidSites.js.
 // Zero wall-clock timers, zero Math.random(), zero Three.js/DOM, and never writes credits directly.
 import { hash32 } from '../core/rng.js';
-import { SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID, SITE_BALANCE, RAID_RULES } from '../data/sites.js';
+import { SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID, SITE_BALANCE } from '../data/sites.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import {
   BELT_ORBITAL_STRUCTURES,
@@ -15,11 +15,13 @@ import {
 } from '../data/beltEmpireData.js';
 import { machineCapability, round3 } from './siteProduction.js';
 import { storeTotal } from './siteLogistics.js';
-import { builderRaidWearScale } from '../data/pilotWork.js';
-import { SECTOR_BY_ID, dangerIndex } from '../data/sectors.js';
 import { queryTypes } from '../core/entityQuery.js';
 
 export const DEFAULT_EMPIRE_WEATHER_ID = 'calm_drift';
+
+// The belt-wide raid check is gone (yardAlarm.js owns raids). The saved shape keeps
+// the key, always blank, so an old save stops quoting a rule that no longer runs.
+const NO_BELT_RAIDS = Object.freeze({ lastCheckT: 0, pressure: 0, mitigated: 0, losses: 0, lastMessage: null });
 export const MAX_ACTIVE_CHARTERS = 3;
 
 const WEATHER_BY_ID = new Map(BELT_WEATHER_TYPES.map((w) => [w.id, w]));
@@ -38,13 +40,7 @@ export function makeDefaultEmpireState(simTime = 0) {
       endsAt: t0 + (baseWeather.durationS || 120),
       cycle: 0,
     },
-    raidStatus: {
-      lastCheckT: t0,
-      pressure: 0,
-      mitigated: 0,
-      losses: 0,
-      lastMessage: null,
-    },
+    raidStatus: { ...NO_BELT_RAIDS },
     stats: {
       droneHarvestedU: 0,
       regocreteCastU: 0,
@@ -109,7 +105,6 @@ export function normalizeEmpireState(raw, simTime = 0) {
     ? Number(wRaw.endsAt)
     : startedAt + (wDef.durationS || 120);
 
-  const rRaw = raw.raidStatus && typeof raw.raidStatus === 'object' ? raw.raidStatus : {};
   const sRaw = raw.stats && typeof raw.stats === 'object' ? raw.stats : {};
 
   return {
@@ -122,13 +117,7 @@ export function normalizeEmpireState(raw, simTime = 0) {
       endsAt,
       cycle: Math.max(0, Math.trunc(Number(wRaw.cycle) || 0)),
     },
-    raidStatus: {
-      lastCheckT: Math.max(0, Number(rRaw.lastCheckT) || 0),
-      pressure: Math.max(0, Number(rRaw.pressure) || 0),
-      mitigated: Math.max(0, Math.trunc(Number(rRaw.mitigated) || 0)),
-      losses: Math.max(0, Math.trunc(Number(rRaw.losses) || 0)),
-      lastMessage: typeof rRaw.lastMessage === 'string' ? rRaw.lastMessage : null,
-    },
+    raidStatus: { ...NO_BELT_RAIDS },
     stats: {
       droneHarvestedU: Math.max(0, Number(sRaw.droneHarvestedU) || 0),
       regocreteCastU: Math.max(0, Number(sRaw.regocreteCastU) || 0),
@@ -665,8 +654,7 @@ function evaluateCharterProgress(tpl, matrix, empire) {
 }
 
 /**
- * Step sector-level belt weather transitions, raid security pressure checks,
- * and active Industrial Charter payouts.
+ * Step sector-level belt weather transitions and active Industrial Charter payouts.
  */
 export function stepBeltEmpireSector(sitesSys, state, dtS) {
   if (!state?.sites) return;
@@ -720,89 +708,6 @@ export function stepBeltEmpireSector(sitesSys, state, dtS) {
     }
     empire.activeCharters = stillActive;
   }
-
-  // 3. Periodic deterministic raid check across dense belts
-  const raidInterval = 180;
-  if (simT - (empire.raidStatus.lastCheckT || 0) >= raidInterval) {
-    empire.raidStatus.lastCheckT = Math.round(simT);
-    const sectorObj = sectorId ? SECTOR_BY_ID.get(sectorId) : null;
-    const danger = sectorObj ? dangerIndex(sectorObj) : 0.2;
-    empire.raidStatus.pressure = matrix.siteCount >= 2 ? Math.round(25 + matrix.siteCount * 15 + danger * 10) : 0;
-    if (matrix.siteCount >= 2) {
-      const guard = `Guard ${matrix.totalDefenseRating} of ${empire.raidStatus.pressure} needed.`;
-      let hit = null;
-      if (matrix.totalDefenseRating >= empire.raidStatus.pressure) {
-        empire.raidStatus.mitigated = (empire.raidStatus.mitigated || 0) + 1;
-        empire.raidStatus.lastMessage = `Raiders looked this belt over and left. ${guard}`;
-      } else {
-        empire.raidStatus.losses = (empire.raidStatus.losses || 0) + 1;
-        const shortfall = 1 - (matrix.totalDefenseRating / Math.max(1, empire.raidStatus.pressure));
-        hit = raidWorstGuardedRock(sitesSys, sectorId, matrix, shortfall);
-        empire.raidStatus.lastMessage = hit
-          ? `Raiders took ${hit.units} units from your worst-guarded rock. ${guard}`
-          : `Raiders came through and found nothing worth taking. ${guard}`;
-      }
-      sitesSys.bus?.emit?.('site:raidChecked', { ...empire.raidStatus });
-      if (hit) sitesSys.bus?.emit?.('site:raided', { ...hit, sectorId });
-    }
-  }
-}
-
-/**
- * A raid the belt's guard rating failed to turn away. Raiders go for the rock that is guarded
- * worst (ties: the one holding most), and carry off up to RAID_RULES.lootShare of each good
- * waiting there (less, the closer the belt's guard came to what was needed), from the dock stage
- * first and then the lane stores. Whole units only. Machines, cables
- * and the rock itself are never touched: a raid costs stock, and a turret or a patrol drone on
- * that rock is how a player answers it. Deterministic: no roll, no clock.
- */
-export function raidWorstGuardedRock(sitesSys, sectorId, matrix, shortfall = 1) {
-  // How far short the belt's guard fell (0..1): part of a guard keeps part of the stock.
-  const share = RAID_RULES.lootShare * Math.max(0, Math.min(1, Number.isFinite(shortfall) ? shortfall : 1)) * builderRaidWearScale(sitesSys?.state);
-  const byId = sitesSys?.state?.sites?.byId;
-  if (!byId || !matrix || !Array.isArray(matrix.sites)) return null;
-  let target = null;
-  for (const row of matrix.sites) {
-    const site = byId[row.siteId];
-    if (!site || !site.anchored) continue;
-    const stores = raidableStores(sitesSys, site);
-    const stock = stores.reduce((s, store) => s + storeTotal(store), 0);
-    if (stock < RAID_RULES.minStockU) continue;
-    const guard = Number(row.defenseRating) || 0;
-    if (!target || guard < target.guard || (guard === target.guard && stock > target.stock)
-      || (guard === target.guard && stock === target.stock && site.id < target.site.id)) {
-      target = { site, stores, stock, guard };
-    }
-  }
-  if (!target) return null;
-  const taken = {};
-  let units = 0;
-  for (const store of target.stores) {
-    for (const goodId of Object.keys(store).sort()) {
-      const loot = Math.floor((Number(store[goodId]) || 0) * share);
-      if (loot <= 0) continue;
-      store[goodId] = (Number(store[goodId]) || 0) - loot;
-      if (store[goodId] <= 1e-9) delete store[goodId];
-      taken[goodId] = (taken[goodId] || 0) + loot;
-      units += loot;
-    }
-  }
-  if (!units) return null;
-  if (!target.site.stats) target.site.stats = {};
-  target.site.stats.raidedU = (Number(target.site.stats.raidedU) || 0) + units;
-  sitesSys._ledger?.(target.site, 'bad',
-    `Raiders took ${units} units. A turret or a patrol drone on this rock turns them away.`);
-  return { siteId: target.site.id, asteroidId: target.site.asteroidId ?? null, taken, units, guard: target.guard };
-}
-
-function raidableStores(sitesSys, site) {
-  const out = [];
-  if (site.exportBuffer && typeof site.exportBuffer === 'object') out.push(site.exportBuffer);
-  if (typeof sitesSys._runtime === 'function') sitesSys._runtime(site);
-  for (const lane of Array.isArray(site.laneStores) ? site.laneStores : []) {
-    if (lane && lane.store && typeof lane.store === 'object') out.push(lane.store);
-  }
-  return out;
 }
 
 /**

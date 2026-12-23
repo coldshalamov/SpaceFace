@@ -279,6 +279,9 @@ KINDS.set('alerts', async (B) => {
   quietVoice(B);
   B.bus.emit('voice:surface', { id: 'alert:taking-fire', channel: 'alert', priority: 2, kind: 'danger', text: 'TAKING FIRE', ttl: Infinity });
   advance(B, 0.2);
+  // Give the raid a distinct arrival time so it wins the newest warning seat.
+  await raf();
+  B.bus.emit('alert', { key: 'yard-alarm', sev: 'warn', text: 'Raiders at Claim 7.', ttl: Infinity, barS: 45 });
   await raf();
   const pills = [...document.querySelectorAll('#alerts .sf-alert')];
   if (pills[0]) B.el(pills[0].parentElement);

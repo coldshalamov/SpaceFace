@@ -3,6 +3,7 @@ import { asteroidSiteReadMethods } from './asteroidSiteReadModel.js';
 import { ensureWinchHook, removeWinchHook, resetYardWinches, stepYardWinches, winchStatus } from './yardWinch.js';
 import { addSlag, initYardSlag, sayStall, stepYardSlag } from './yardSlag.js';
 import { applyYardRaidLoss } from './yardRaid.js';
+import { dropYardAlarm, stepYardAlarm } from './yardAlarm.js';
 export { getAsteroidSiteFromState, findAsteroidSiteFromState, projectAsteroidSiteFromState, canInstallAsteroidSiteFromState, canPackFillAsteroidSiteFromState } from './asteroidSiteReadModel.js';
 import { readOrchardSaveSection } from '../data/anvilOrchard.js';
 import { validateCeresWorkfleetOperation, ceresWorkfleetContactRetained, CERES_WORKFLEET_REQUEST_STREAM, CERES_WORKFLEET_JOB_ID } from './ceresWorkfleet.js';
@@ -937,6 +938,9 @@ export const asteroidSites = {
     });
     initYardSlag(this);
     this.bus.on('yard:raidLost', (p) => applyYardRaidLoss(this, this.state, p || {}));
+    for (const event of ['dock:docked', 'player:death']) {
+      this.bus.on(event, () => dropYardAlarm(this, this.state));
+    }
     for (const event of ['save:restoring', 'game:new', 'game:load', 'sector:exit', 'game:exitToMenu']) {
       this.bus.on(event, () => invalidateWarmHeatOffer(this.state));
     }
@@ -1312,6 +1316,8 @@ export const asteroidSites = {
         else delete site.structure;
       }
       if (site.radiatorFins != null) site.radiatorFins = normalizeRadiatorFins(site.radiatorFins);
+      // A save taken mid-alarm never resumes one: the fight, if any, is gone.
+      if (site.alarmUntil != null) delete site.alarmUntil;
       if (!site.stats) site.stats = { grossCr: 0, creditedCr: 0, exportedU: 0 };
       // PQ-024: the durable survey record rides the EXISTING anchored-site save path. Harden it
       // here (malformed formation drops the record; an unprovable producing demotes to committed)
@@ -3373,6 +3379,7 @@ export const asteroidSites = {
     if (this._worldSyncWanted) this._syncWorldSites();
     reconcileWorldSiteResidency(state, this.ctx && this.ctx.helpers);
     stepYardWinches(this, state, dt);
+    stepYardAlarm(this, state);
     stepYardSlag(this, state, dt);
     this._accum += dt;
     if (this._accum < SITE_BALANCE.tickS) return;
@@ -3673,12 +3680,14 @@ export const asteroidSites = {
     const thermalIn = site.machines.map((m) => {
       const def = SITE_MACHINE_BY_ID.get(m.defId);
       const powerKey = rt.powerCompByMachine[m.id];
-      // Switched off by a lost raid: no served power, so no heat made or shed
-      // on its account this tick (same strict-> expiry as the power pass).
+      // Switched off by a lost raid (same strict-> expiry as the power pass):
+      // no served power, and shutdown stops the generation heat ratio-zeroing
+      // cannot reach (a Gas Tap's output heat). Stored heat still sheds into
+      // the ring while off, so no fault is stranded.
       const raided = Number(m.raidDownUntil) > (state.simTime || 0);
       const baseRatio = raided ? 0 : (powerKey != null ? (rt.compRatio[powerKey] ?? 0) : (def && def.power > 0 ? 1 : 0));
       return {
-        id: m.id, defId: m.defId, profile: rt.geo[m.id], powerRatio: baseRatio,
+        id: m.id, defId: m.defId, profile: rt.geo[m.id], powerRatio: baseRatio, shutdown: raided,
         mode: m.mode, storedHeat: Number(m.storedHeat) || 0,
         // Previous tick's band (persisted on the record): the kernel derates this machine's
         // cooling credit by it — a loop faulted last tick cools nothing this tick.
@@ -5201,10 +5210,22 @@ export const asteroidSites = {
    * Buy the replacement hull at the dock. The wallet is the economy's to write: we only emit
    * the charge intent, and only once the readable balance covers the hull — a dock with no
    * affordable replacement waits in `needs-replacement` instead of minting a free shuttle.
+   *
+   * Automatic purchases (the loss settlement and the periodic _resolveShuttle pass) wait
+   * while every Shuttle Pad is switched off by a lost raid (strict >: equality is back on);
+   * the periodic pass retries on its next tick after expiry, so no charge lands against a
+   * yard that is down. An explicit manual purchase (buyReplacementShuttle, the player's own
+   * click in the drawer) is honoured either way — only the automatic spend is gated.
    */
-  _tryReplaceShuttle(site, state) {
+  _tryReplaceShuttle(site, state, manual = false) {
     const shuttle = this._ensureShuttle(site);
     if (!shuttle || shuttle.flight || (shuttle.hullsReady | 0) >= 1) return false;
+    if (!manual) {
+      const now = (state && Number(state.simTime)) || 0;
+      const docks = (Array.isArray(site.machines) ? site.machines : [])
+        .filter((m) => m && m.defId === 'sm_shuttle_dock');
+      if (docks.length > 0 && docks.every((m) => Number(m.raidDownUntil) > now)) return false;
+    }
     const cost = Math.max(0, Math.trunc(Number(SITE_BALANCE.shuttleReplacementCostCr) || 0));
     const credits = Number(state && state.player && state.player.credits);
     if (!Number.isFinite(credits) || credits < cost) return false;
@@ -5223,7 +5244,7 @@ export const asteroidSites = {
     const shuttle = this._ensureShuttle(site);
     if (!shuttle) return { ok: false, reason: 'no-dock' };
     if (shuttle.flight || (shuttle.hullsReady | 0) >= 1) return { ok: false, reason: 'hull-present' };
-    if (!this._tryReplaceShuttle(site, this.state)) return { ok: false, reason: 'credits' };
+    if (!this._tryReplaceShuttle(site, this.state, true)) return { ok: false, reason: 'credits' };
     return { ok: true, costCr: SITE_BALANCE.shuttleReplacementCostCr };
   },
 

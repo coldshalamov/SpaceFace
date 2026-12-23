@@ -3,6 +3,7 @@ import { ENEMY_BY_ID } from '../data/enemies.js';
 import { deepFreeze } from '../data/encounters/catalog.js';
 import { RAID_RULES, SITE_MACHINE_BY_ID } from '../data/sites.js';
 import { isPlayerWanted } from './heat.js';
+import { builderRaidWearScale } from '../data/pilotWork.js';
 
 // In ascending worth order. The first ship in each roster is the identity anchor.
 export const YARD_RAID_ROUNDS = deepFreeze([
@@ -29,7 +30,8 @@ export const YARD_RAID_RULES = Object.freeze({
 });
 
 // A lost round switches the best machine off for this long (sim seconds). The
-// stock share is RAID_RULES.lootShare — one fifth of every stocked good.
+// stock share is RAID_RULES.lootShare x builderRaidWearScale(state) — one fifth
+// of every stocked good, a tenth for a pilot with the builder skill.
 export const YARD_RAID_DOWN_S = 600;
 
 /**
@@ -46,13 +48,14 @@ export function applyYardRaidLoss(host, state, { siteId, roundId } = {}) {
   const round = YARD_RAID_ROUNDS.find((r) => r.id === roundId);
   const site = state?.sites?.byId?.[siteId];
   if (!round || !site) return null;
+  const share = RAID_RULES.lootShare * builderRaidWearScale(state);
   const takenByGood = new Map();
   const takeFrom = (store) => {
     if (!store || typeof store !== 'object') return;
     for (const goodId of Object.keys(store).sort()) {
       const qty = Number(store[goodId]);
       if (!Number.isFinite(qty) || qty <= 0) continue;
-      const loot = Math.floor(qty * RAID_RULES.lootShare);
+      const loot = Math.floor(qty * share);
       if (loot <= 0) continue;
       const left = qty - loot;
       if (left <= 0) delete store[goodId]; else store[goodId] = left;
@@ -146,7 +149,7 @@ function rockPosition(state, site) {
   return rock?.pos ?? site.anchor;
 }
 
-function crewSize(round) {
+export function crewSize(round) {
   return round.ships.reduce((total, [, count]) => total + count, 0);
 }
 
