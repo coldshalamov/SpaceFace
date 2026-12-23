@@ -6,6 +6,7 @@ import { SF_DEV } from '../core/devMode.js';
 import { authoredCompileOwner, authoredOwnerDrawn } from './partsLibrary.js';
 import { createPropulsionVisibility } from './instanceLayer/propulsionVisibility.js';
 import { submitResidentPicture } from './instanceLayer/residentPicture.js';
+import { standInRowDrawn } from './standInBatch.js';
 import { materializeBoundaryResolvingMarker } from './visualOverrides.js';
 import { representativeActorForId, structuralActorIsSuperseded } from './representativeCombatActors.js';
 
@@ -250,7 +251,8 @@ export function createFlightVisibility(owner, counters) {
     }
   }
   function submitted(mesh) {
-    return !!mesh && (mesh.__sfColourFrame === stamp || authoredOwnerDrawn(owner.scene, mesh, stamp));
+    return !!mesh && (mesh.__sfColourFrame === stamp || standInRowDrawn(mesh, stamp)
+      || authoredOwnerDrawn(owner.scene, mesh, stamp));
   }
   function hasHull(id, life) {
     if (id == null) return false;

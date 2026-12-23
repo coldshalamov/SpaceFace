@@ -146,8 +146,8 @@ try {
           rec.stage[st] = (rec.stage[st] || 0) + 1;
           if (d.pipelineReadinessBatchOpen === true) rec.batchOpenFrames = (rec.batchOpenFrames || 0) + 1;
         }
-        rec.geoBatches = d.liveGeometryUrgentBatches | 0;
-        rec.lastBatchMs = Number(d.liveGeometryLastBatchMs) || 0;
+        rec.geoInFlight = d.liveGeometryUrgentInFlight | 0;
+        rec.geoMsMax = Number(d.liveGeometryUrgentMsMax) || 0;
         if (pending > 0.2 && Array.isArray(d.onGlassPendingIds) && d.onGlassPendingIds.length) {
           rec.stuck = rec.stuck || {};
           for (const tag of d.onGlassPendingIds) {
@@ -268,7 +268,7 @@ try {
       + `  worst on-glass pending=${rec.maxPendingS.toFixed(3)} s`
       + `  pending-on-glass frames=${rec.pendingRootsSeen} (peak roots ${rec.maxPendingCount})`
       + `  geoQueue peak=${rec.maxGeoQueued} urgent=${rec.maxGeoUrgent} drainingFrames=${rec.drainingFrames}`
-      + `  admitted=${rec.geoAdmitted || 0} skipped=${rec.geoSkipped || 0} enq=${rec.geoEnqueued || 0} dedup=${rec.geoDeduped || 0} batches=${rec.geoBatches || 0} lastBatchMs=${(rec.lastBatchMs || 0).toFixed(0)}`
+      + `  admitted=${rec.geoAdmitted || 0} skipped=${rec.geoSkipped || 0} enq=${rec.geoEnqueued || 0} dedup=${rec.geoDeduped || 0} inFlight=${rec.geoInFlight || 0} slowestMs=${(rec.geoMsMax || 0).toFixed(0)}`
       + `  maxRafGap=${(rec.maxRafGapMs || 0)}ms`
       + (rec.rafGapAtPendingMax ? ` rafGapAtPendingMax=${Math.round(rec.rafGapAtPendingMax)}ms` : '')
       + (rec.stuck ? `  stuck>2s=${JSON.stringify(rec.stuck).slice(0, 160)} sample=${JSON.stringify(rec.stuckSample || [])} queue=${JSON.stringify(rec.queueSample || [])} stage=${JSON.stringify(rec.stage || {}).slice(0, 200)} batchOpen=${rec.batchOpenFrames || 0} roots=${JSON.stringify(rec.rootStates || {}).slice(0, 400)}` : '')

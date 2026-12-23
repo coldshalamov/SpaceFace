@@ -6,15 +6,15 @@ import { createOpaqueStateSort, createTransparentStateSort } from '../src/render
 import {
   createOpeningStandInWarmSubject,
   installVisualOverrides,
+  lodStandInFor,
 } from '../src/render/visualOverrides.js';
 import {
-  poolStandInLeaves,
-  unpoolStandInLeaves,
   poolStaticPropLeaves,
   unpoolStaticPropLeaves,
   syncHostileRetroIdleHotPool,
   syncAuthoredInstancePools,
 } from '../src/render/partsLibrary.js';
+import { joinStandInBatch, leaveStandInBatch, syncStandInBatches } from '../src/render/standInBatch.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 
 function rendererWith(programs) {
@@ -111,38 +111,58 @@ test('opening stand-in warm subject warms both direct and instanced stand-in sha
   warm.userData.disposeOpeningWarm();
 });
 
-test('poolStandInLeaves and poolStaticPropLeaves instance repeated owners and unpool cleanly', () => {
+test('every waiting ship of a kind is drawn in one shared batch from its first frame', () => {
   const scene = new THREE.Scene();
-  const geo = new THREE.BoxGeometry(1, 1, 1);
-  const mat = new THREE.MeshStandardMaterial({ color: 0x667788 });
-
-  // Two ship stand-in boundaries sharing the same merged geometry + material.
-  const makeStandInBoundary = (x) => {
-    const boundary = new THREE.Group();
-    boundary.position.set(x, 0, 0);
+  const picture = new THREE.Texture();
+  const part = (name, color, map = null, size = 1) => ({ name, geometry: new THREE.BoxGeometry(size, 1, 1),
+    material: new THREE.MeshStandardMaterial({ color, map }), matrix: new THREE.Matrix4(), tags: { lod: 'lod2' } });
+  // Eight painted parts and one pictured hull used to be nine draws a ship.
+  const record = { assetId: 'SF_TEST_HORNET', bounds: { size: [2, 1, 1] },
+    primitives: [part('Hull', 0xffffff, picture, 3), ...Array.from({ length: 8 }, (_, i) => part('P' + i, 0x101010 * (i + 1)))] };
+  const arrive = (id, x) => {
+    const owner = new THREE.Group();
+    owner.position.x = x;
     const substrate = new THREE.Group();
-    const marker = new THREE.Group();
-    const mergedGroup = new THREE.Group();
-    const mesh = new THREE.Mesh(geo, mat);
-    mergedGroup.add(mesh);
-    marker.add(mergedGroup);
-    marker.userData.standInMergedGroup = mergedGroup;
-    marker.userData.standInAssetId = 'SF_WASP';
+    const marker = lodStandInFor({ id, type: 'ship', radius: 5 }, record);
     substrate.add(marker);
-    boundary.add(substrate);
-    scene.add(boundary);
-    return { boundary, marker, mesh };
+    owner.add(substrate);
+    scene.add(owner);
+    assert.equal(joinStandInBatch(scene, owner, marker), true);
+    return { owner, substrate, marker, leaf: marker.userData.standInMergedGroup.children[0] };
   };
-  const s1 = makeStandInBoundary(0);
-  const s2 = makeStandInBoundary(20);
-  assert.equal(poolStandInLeaves(scene, s1.boundary, s1.marker), 1);
-  assert.equal(poolStandInLeaves(scene, s2.boundary, s2.marker), 1);
-  assert.equal(s1.marker.userData.standInPooled, true);
-  assert.equal(s2.marker.userData.standInPooled, true);
-  assert.equal(unpoolStandInLeaves(scene, s1.boundary, s1.marker), true);
-  assert.equal(unpoolStandInLeaves(scene, s2.boundary, s2.marker), true);
-  assert.equal(s1.mesh.isMesh, true, 'unpool restores direct stand-in mesh');
-  assert.equal(s2.mesh.isMesh, true, 'unpool restores direct stand-in mesh');
+  const drawn = () => { const out = []; scene.traverseVisible((o) => { if (o.isMesh && !(o.isInstancedMesh && !o.count)) out.push(o); }); return out; };
+  const ships = Array.from({ length: 11 }, (_, i) => arrive(i + 1, i * 20));
+  syncStandInBatches(scene);
+  assert.equal(drawn().length, 2, 'eleven ships: one draw for the picture, one for the paint');
+  assert.ok(drawn().every((mesh) => mesh.isInstancedMesh && mesh.count === 11));
+  const seat = new THREE.Matrix4();
+  drawn()[0].getMatrixAt(3, seat);
+  assert.equal(seat.elements[12], 60, 'a row follows its ship');
+
+  // Culled, committed and removed ships leave the batch alone.
+  ships[0].owner.visible = false;
+  leaveStandInBatch(ships[1].marker);
+  ships[1].marker.visible = false;
+  scene.remove(ships[2].owner);
+  syncStandInBatches(scene);
+  assert.ok(drawn().every((mesh) => mesh.count === 8));
+  assert.equal(ships[1].leaf.isMesh, true, 'a released silhouette has its own meshes back');
+  assert.equal(ships[2].leaf.isMesh, true);
+  ships[0].owner.visible = true;
+  ships[3].substrate.userData.admissionStandInRelease();
+  ships[3].marker.visible = false;
+  syncStandInBatches(scene);
+  assert.ok(drawn().every((mesh) => mesh.count === 8));
+
+  // A bigger swarm grows the batch instead of falling back to one draw a part.
+  for (let i = 20; i < 70; i++) arrive(i, i);
+  syncStandInBatches(scene);
+  assert.equal(drawn().length, 2);
+  assert.ok(drawn().every((mesh) => mesh.count === 58));
+});
+
+test('poolStaticPropLeaves instances repeated owners and unpools cleanly', () => {
+  const scene = new THREE.Scene();
 
   // Two static PlaceProp boundaries sharing the same geometry + material.
   const propGeo = new THREE.BoxGeometry(3, 3, 3);

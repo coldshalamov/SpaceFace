@@ -270,7 +270,7 @@ test('the world colour pass submits plasma, mixed fleet layers and ribbon lanes 
 });
 
 test('first sight draws the actual low-detail hull, then the arriving full model, with no empty frame', async () => {
-  const { poolStandInLeaves } = await import('../src/render/partsLibrary.js');
+  const { joinStandInBatch, syncStandInBatches } = await import('../src/render/standInBatch.js');
   const { installBoundaryResolvingMarker, detachBoundaryResolvingMarker, materializeBoundaryResolvingMarker, setBoundaryStandInResolver } = await import('../src/render/visualOverrides.js');
   const { owner, scene, ship, frame, counts } = await flightFixture();
   const body = ship(7);
@@ -298,23 +298,15 @@ test('first sight draws the actual low-detail hull, then the arriving full model
     scene.add(other);
     installBoundaryResolvingMarker(other, body, { standInFile: 'arriving.glb', standInTargetLength: 2 });
     const marker = root.userData.resolvingMarker;
-    const previousWindow = globalThis.window;
-    try {
-      // During sector admission paired leaves publish their proxies immediately.
-      globalThis.window = { SF: { state: { render: { liveSectorGpuAdmission: true } } } };
-      poolStandInLeaves(scene, root, marker);
-      poolStandInLeaves(scene, other, materializeBoundaryResolvingMarker(other));
-    } finally {
-      if (previousWindow === undefined) delete globalThis.window;
-      else globalThis.window = previousWindow;
-    }
+    joinStandInBatch(scene, root, marker);
+    joinStandInBatch(scene, other, materializeBoundaryResolvingMarker(other));
     const leaf = marker.userData.standInMergedGroup.children[0];
     assert.equal(leaf.isMesh, false);
     detachBoundaryResolvingMarker(root);
     root.userData.geometryPending = false;
+    syncStandInBatches(scene);
     frame();
-    assert.equal(counts.standInDraws, 2, 'the detached proxy covers the refused replacement');
-    assert.equal(leaf.isMesh, false, 'the loan does not steal the slot from the batch');
+    assert.equal(counts.standInDraws, 2, 'the detached silhouette covers the refused replacement');
     full.visible = true;
     frame();
     assert.equal(owner.renderer.info.render.calls, 1);

@@ -124,25 +124,17 @@ test('a live-glass entity survives the residency poll even when the activity fra
   assert.equal(isEntityRenderRelevant(offGlass, state), false);
 });
 
-test('on-glass pending roots drain as one deadline batch, not one present each', async () => {
+test('on-glass pending roots upload side by side, and one slow ship holds up nobody', async () => {
   const compileCalls = [];
   const prepareCalls = [];
-  const prepareBatchCalls = [];
   const readied = [];
+  let releaseSlow;
+  const slow = new Promise((resolve) => { releaseSlow = resolve; });
   const queue = createLiveGeometryAdmissionQueue({
-    compile: async (root, options) => {
-      compileCalls.push({
-        id: root.id,
-        urgent: options && options.urgent === true,
-        explicit: options && options.explicit === true,
-      });
-    },
+    compile: async (root, options) => { compileCalls.push({ id: root.id, urgent: options?.urgent === true }); },
     prepare: async (root, options) => {
-      prepareCalls.push({ id: root.id, unSliced: options && options.unSliced === true });
-      return { skipped: false };
-    },
-    prepareBatch: async (roots, options) => {
-      prepareBatchCalls.push({ ids: roots.map((root) => root.id), unSliced: options && options.unSliced === true });
+      prepareCalls.push({ id: root.id, unSliced: options?.unSliced === true });
+      if (root.id === 1) await slow;
       return { skipped: false };
     },
     yieldToMain: async () => {},
@@ -152,43 +144,32 @@ test('on-glass pending roots drain as one deadline batch, not one present each',
     onError: (error) => { throw error; },
     priorityOf: () => 1,
   });
-  // An ambient (off-glass) entry drains first — it was enqueued first — then the
-  // urgent burst must clear through per-root deadline compiles (each root's
-  // pipelinesPending clears on ITS OWN link, never a sibling's, and no staging
-  // detach) + ONE merged residency pass, not N serialized per-present drains.
-  // 0.25 s cannot absorb 16 serialized roots.
-  const ambient = { entity: { id: 9, alive: true, onGlass: false }, root: { id: 9 } };
-  const urgent = [1, 2, 3].map((id) => ({ entity: { id, alive: true, onGlass: true }, root: { id } }));
-  await Promise.all([
-    queue.enqueue(ambient.entity, ambient.root),
-    ...urgent.map((item) => queue.enqueue(item.entity, item.root)),
-  ]);
-  assert.deepEqual(compileCalls.map((call) => call.id).sort((a, b) => a - b), [1, 2, 3, 9],
-    'every urgent root gets its own floated deadline compile — a merged compile '
-    + 'would hold all latches for the slowest link and detach roots into staging');
-  assert.deepEqual(
-    compileCalls.filter((call) => call.id !== 9).map((call) => call.urgent),
-    [true, true, true],
-    'the urgent lane must carry its deadline classification into the compile port',
-  );
-  assert.notEqual(compileCalls.find((call) => call.id === 9).urgent, true,
-    'ambient roots must not be promoted by the urgent batch handoff');
-  assert.deepEqual(prepareBatchCalls, [{ ids: [1, 2, 3], unSliced: true }],
-    'the urgent burst pays one merged residency pass — un-sliced, one chain link');
-  assert.deepEqual(prepareCalls.filter((p) => !p.unSliced).map((p) => p.id), [9]);
+  const ambient = queue.enqueue({ id: 9, alive: true, onGlass: false }, { id: 9 });
+  const urgent = [1, 2, 3].map((id) => queue.enqueue({ id, alive: true, onGlass: true }, { id }));
+  // A round-12 cast once waited 19.4 s behind the first ship. Its neighbours and the ambient lane
+  // finish while it is still uploading.
+  await Promise.all([ambient, urgent[1], urgent[2]]);
+  assert.deepEqual([...readied].sort(), [2, 3, 9]);
+  assert.equal(queue.stats().urgentInFlight, 1);
+  releaseSlow();
+  await urgent[0];
   assert.deepEqual([...readied].sort(), [1, 2, 3, 9]);
+  assert.deepEqual(compileCalls.filter((call) => call.id !== 9).map((call) => call.urgent), [true, true, true],
+    'the urgent lane carries its deadline into the compile port');
+  assert.notEqual(compileCalls.find((call) => call.id === 9).urgent, true);
+  assert.deepEqual(prepareCalls.filter((call) => call.unSliced).map((call) => call.id).sort(), [1, 2, 3]);
+  assert.deepEqual(prepareCalls.filter((call) => !call.unSliced).map((call) => call.id), [9]);
 });
 
 test('a floating program link does not hold the on-glass latch', async () => {
   // The pending latch covers geometry residency; program links are driver-bound
-  // and can take seconds. The urgent batch must ready roots once uploads land —
+  // and can take seconds. The urgent lane must ready roots once uploads land —
   // the compile stays in flight as background warming.
   let releaseCompile;
   const compileGate = new Promise((resolve) => { releaseCompile = resolve; });
   const readied = [];
   const queue = createLiveGeometryAdmissionQueue({
     compile: () => compileGate, // link never settles inside the test window
-    prepareBatch: async () => ({ skipped: false }),
     prepare: async () => ({ skipped: false }),
     yieldToMain: async () => {},
     isActive: () => true,
@@ -239,14 +220,13 @@ test('an ambient entry that lands on-glass mid-link stops waiting for it', async
   await compileGate;
 });
 
-test('an urgent batch member that dies mid-drain is skipped, not readied', async () => {
+test('an urgent root that dies mid-upload is skipped, not readied', async () => {
   const readied = [];
   const compileCalls = [];
   const queue = createLiveGeometryAdmissionQueue({
     compile: async (root) => { compileCalls.push(root.id); },
-    prepare: async () => ({ skipped: false }),
     // The kill lands inside the residency pass — the real mid-drain window.
-    prepareBatch: async () => { dying.entity.alive = false; return { skipped: false }; },
+    prepare: async (root) => { if (root.id === 4) dying.entity.alive = false; return { skipped: false }; },
     yieldToMain: async () => {},
     isActive: (entity) => entity.alive !== false,
     isUrgent: (entity) => entity.onGlass === true,
@@ -264,7 +244,7 @@ test('an urgent batch member that dies mid-drain is skipped, not readied', async
   ];
   await Promise.all(completions);
   assert.deepEqual(compileCalls.filter((id) => id !== 9).sort(), [4, 5],
-    'both urgent entries collect into one deadline pass while alive');
+    'both urgent entries link while alive');
   assert.deepEqual([...readied].sort((a, b) => a - b), [5, 9],
     'only live roots are readied — the evicted one is skipped after uploads land');
 });

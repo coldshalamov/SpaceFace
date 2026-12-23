@@ -2033,27 +2033,23 @@ export function rootTextureFault(root, renderer) {
  * the order reflects where entities are NOW, not when they were noticed.
  *
  * `isUrgent` marks the harder deadline: a pending root already on the live
- * glass. Those drain on a second lane so an ambient entry's program-link wait
- * cannot hold them hostage; each urgent pick pulls every pending urgent root
- * into one pass — per-root deadline compiles (floated) plus one merged
- * un-sliced residency pass — so the whole burst resolves inside a couple of
- * turns. */
+ * glass. Each of those is admitted on its own at once, beside whatever is
+ * already in hand: a ship whose package is slow to arrive holds up only
+ * itself. They share the frame's paced wallet and the device upload queue, so
+ * a burst is still bounded per frame. */
 const EMPTY_PENDING_LIST = Object.freeze([]);
 
 // One reused stats result per queue instance: stats() is called every frame
 // by the render diagnostics block, so it must not allocate in steady state.
 const newStatsResult = () => ({
   queued: 0, draining: false, drainingAmbient: false, drainingUrgent: false,
-  urgentQueued: 0, admitted: 0, skipped: 0, urgentBatches: 0, lastBatchMs: NaN,
+  urgentQueued: 0, urgentInFlight: 0, admitted: 0, skipped: 0, urgentMsMax: 0, lastUrgentMs: NaN,
   enqueuedTotal: 0, dedupedTotal: 0,
   pendingIds: EMPTY_PENDING_LIST, pendingTypes: EMPTY_PENDING_LIST,
   drainStage: 'idle',
 });
 
-// On-glass roots are invisible until residency lands; a larger chunk halves the yields a burst pays.
-const URGENT_PREPARE_CHUNK = 16;
-
-export function createLiveGeometryAdmissionQueue({ compile, prepare, prepareBatch, yieldToMain, isActive, isUrgent, onReady, onError, priorityOf, priorityContext }) {
+export function createLiveGeometryAdmissionQueue({ compile, prepare, yieldToMain, isActive, isUrgent, onReady, onError, priorityOf, priorityContext }) {
   const pending = [];
   // Stats memo: the pending ids/types arrays are queue-membership data, so a
   // per-frame stats() call can serve the last build until the queue mutates.
@@ -2081,19 +2077,15 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, prepareBatc
     typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now()
       : Date.now());
-  // Two drain lanes: the ambient lane keeps its compile-before-show contract
-  // (a real program link can take seconds, and off-glass roots can wait for it),
-  // but that wait must not hold the queue while on-glass roots sit invisible —
-  // the urgent lane batches and drains them independently. GPU work still
-  // serializes at the resource level (compile tail, residency chains), so the
-  // split changes ordering, not pacing.
+  // The ambient lane keeps its compile-before-show contract one root at a time (a real program
+  // link can take seconds, and off-glass roots can wait for it). On-glass roots never queue.
   let drainingAmbient = false;
-  let drainingUrgent = false;
+  let urgentInFlight = 0;
   let sequence = 0;
   let admittedCount = 0;
   let skippedCount = 0;
-  let urgentBatches = 0;
-  let lastBatchMs = NaN;
+  let urgentMsMax = 0;
+  let lastUrgentMs = NaN;
   let enqueuedTotal = 0;
   let dedupedTotal = 0;
   let drainStage = 'idle';
@@ -2235,153 +2227,58 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, prepareBatc
     }
   };
 
-  // One deadline pass for the whole on-glass set. The pending latch covers
-  // geometry residency — an un-uploaded buffer would pay its upload inside the
-  // presented frame — so residency is what the deadline waits on. Program links
-  // are driver-bound work that can take seconds: compiles still run (one
-  // deadline admission per root, floated on the shared tail) but never gate the
-  // latch. Per-root calls matter: a merged compile would detach every root into
-  // a staging group and hold each pipelinesPending latch for the SLOWEST link
-  // in the batch. With separate calls a root whose program is already linked
-  // clears its mark in the same turn, and only a genuinely new program waits on
-  // its own link — it must, since drawing an unlinked program blocks the
-  // presented frame instead.
-  const runUrgentBatch = async (collectBatch) => {
-    const done = new Set();
-    drainStage = 'batch-yield:1';
+  // The pending latch covers geometry residency — an un-uploaded buffer would pay its upload
+  // inside the presented frame — so residency is what an on-glass root waits on. Its program
+  // links are driver-bound work that can take seconds: they float, and never gate the latch.
+  const runUrgentEntry = async (entry) => {
     await yieldToMain();
-    // Sweep after the yield so roots that arrived during the wait ride the
-    // same pass — otherwise every latecomer pays a full extra batch cycle.
-    const batch = collectBatch();
-    const live = batch.filter((entry) => entry.active());
-    if (live.length === 0) return { entries: batch, ready: done };
-    const startedAt = typeof performance !== 'undefined' && performance && typeof performance.now === 'function'
-      ? performance.now()
-      : Date.now();
-    drainStage = `batch-compile:${live.length}`;
-    // The compiles float: failures are reported per-root (Promise.all would
-    // blame the first rejection on the whole burst), and residency below does
-    // not wait on any link.
-    for (const entry of live) {
-      if (!entry.active()) continue;
-      // The queue has already classified this entry as urgent. Preserve that
-      // classification at the renderer boundary; dropping it here sends the
-      // root through the explicit ambient lane and can leave an on-glass body
-      // behind the whole compile cohort while its residency is already ready.
-      void Promise.resolve().then(() => compile(entry.root, { urgent: true })).catch((error) => {
-        try { onError(error, entry.entity); } catch (_) { /* log-only path */ }
-      });
-    }
-    if (typeof prepareBatch === 'function') {
-      // Merged residency, sliced ~16 roots a pass: a large on-glass burst no
-      // longer pays one count-unbounded prepare inside a single task. Each
-      // chunk's onReady still clears its own latch at its own residency.
-      for (let i = 0; i < live.length; i += URGENT_PREPARE_CHUNK) {
-        const chunk = live.slice(i, i + URGENT_PREPARE_CHUNK);
-        drainStage = `batch-prepare:${Math.min(i + URGENT_PREPARE_CHUNK, live.length)}/${live.length}`;
-        const result = await prepareBatch(
-          chunk.map((entry) => entry.root),
-          {
-            isActive: () => live.some((entry) => entry.active()),
-            unSliced: true,
-          },
-        );
-        for (const entry of chunk) {
-          if (!entry.active() || result?.skipped === true) continue;
-          onReady(entry.entity, entry.root);
-          entry.readied = true;
-          done.add(entry);
-        }
-        if (i + URGENT_PREPARE_CHUNK < live.length) await yieldToMain();
-      }
-    } else {
-      for (const entry of live) {
-        if (!entry.active()) continue;
-        drainStage = `batch-prepare:${entry.entity && entry.entity.id}`;
-        const result = await prepare(entry.root, { isActive: entry.active, unSliced: true });
-        if (!entry.active() || result?.skipped === true) continue;
-        onReady(entry.entity, entry.root);
-        entry.readied = true;
-        done.add(entry);
-      }
-    }
-    const endedAt = typeof performance !== 'undefined' && performance && typeof performance.now === 'function'
-      ? performance.now()
-      : Date.now();
-    lastBatchMs = endedAt - startedAt;
-    return { entries: batch, ready: done };
+    if (!entry.active()) return false;
+    const startedAt = nowMsRetry();
+    // The queue has already classified this entry as urgent. Preserve that classification at the
+    // renderer boundary; dropping it would send the root through the explicit ambient lane.
+    void Promise.resolve().then(() => compile(entry.root, { urgent: true })).catch((error) => {
+      try { onError(error, entry.entity); } catch (_) { /* log-only path */ }
+    });
+    const result = await prepare(entry.root, { isActive: entry.active, unSliced: true });
+    if (!entry.active() || result?.skipped === true) return false;
+    onReady(entry.entity, entry.root);
+    lastUrgentMs = nowMsRetry() - startedAt;
+    urgentMsMax = Math.max(urgentMsMax, lastUrgentMs);
+    return true;
   };
 
-  const settleBatch = (batch, done) => {
-    for (const item of batch) {
-      const ready = done.has(item);
-      if (!ready) { admissions.delete(item.root); skippedCount++; }
+  // A pause or opening admission hold may interrupt an admission; the next live frame re-enqueues
+  // the still-pending root. Genuine upload errors stay in the map past the retry budget: retrying
+  // a failed upload every frame is a loop, not a recovery.
+  const settle = async (entry, run) => {
+    try {
+      const ready = await run(entry);
+      if (!ready) { admissions.delete(entry.root); skippedCount++; }
       else admittedCount++;
-      item.resolve(ready);
-    }
-  };
-  const failBatch = (batch, error) => {
-    for (const item of batch) {
-      if (item.readied === true) {
-        // Already admitted before the failure — resolve honestly and leave the
-        // latch in place; the error belongs to a later sibling's work.
-        item.resolve(true);
-        continue;
-      }
-      // A failed admission must not stay deduped while it is still
-      // pending — release it so the next frame can re-enqueue, up to
-      // the retry budget; past that, keep the latch.
-      const retries = (retryCounts.get(item.root) || 0) + 1;
-      retryCounts.set(item.root, retries);
+      entry.resolve(ready);
+    } catch (error) {
+      const retries = (retryCounts.get(entry.root) || 0) + 1;
+      retryCounts.set(entry.root, retries);
       if (retries < MAX_ADMISSION_RETRIES) {
-        admissions.delete(item.root);
+        admissions.delete(entry.root);
       } else {
-        retryCooldownUntil.set(item.root, nowMsRetry() + RETRY_COOLDOWN_MS);
+        retryCooldownUntil.set(entry.root, nowMsRetry() + RETRY_COOLDOWN_MS);
       }
-      // Resolve BEFORE the reporting calls: a throwing isActive/onError must
-      // never strand the rest of the batch un-resolved and still deduped.
-      item.resolve(false);
+      entry.resolve(false);
       try {
-        if (item.active()) onError(error, item.entity);
+        if (entry.active()) onError(error, entry.entity);
       } catch (_) { /* log-only path */ }
     }
   };
 
-  const drainUrgentLane = async () => {
-    if (drainingUrgent) return;
-    drainingUrgent = true;
-    try {
-      for (;;) {
-        const first = pickNextWhere(entryUrgent);
-        if (!first) break;
-        // Every other pending urgent root rides the same deadline pass — the
-        // sweep runs after the batch's yield inside runUrgentBatch so roots
-        // that arrived during the wait are collected too.
-        let batch = [first];
-        const collectBatch = () => {
-          for (let index = 0; index < pending.length;) {
-            if (entryUrgent(pending[index])) {
-              pendingSeq++;
-              batch.push(pending.splice(index, 1)[0]);
-            } else index++;
-          }
-          return batch;
-        };
-        try {
-          urgentBatches++;
-          const result = await runUrgentBatch(collectBatch);
-          settleBatch(result.entries, result.ready);
-        } catch (error) {
-          failBatch(batch, error);
-        }
-      }
-      if (!drainingAmbient) drainStage = 'idle';
-    } finally {
-      drainingUrgent = false;
-      // An urgent root enqueued during the exit window (between the last pick
-      // and this flag clearing) saw the lane busy and only queued — re-check
-      // so it is not stranded until the next enqueue call.
-      if (pending.some(entryUrgent)) void drainUrgentLane();
+  const startUrgentEntries = () => {
+    for (let entry = pickNextWhere(entryUrgent); entry; entry = pickNextWhere(entryUrgent)) {
+      urgentInFlight++;
+      void settle(entry, runUrgentEntry).finally(() => {
+        urgentInFlight--;
+        // One that drifted onto the glass while this ran starts now, not on the next offer.
+        startUrgentEntries();
+      });
     }
   };
 
@@ -2392,30 +2289,9 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, prepareBatc
       for (;;) {
         const entry = pickNextWhere(entryNotUrgent);
         if (!entry) break;
-        try {
-          const ready = await runEntry(entry);
-          // A pause or opening admission hold may interrupt the drain; the next
-          // live frame re-enqueues the still-pending root. Genuine upload errors
-          // stay in the map: retrying a failed upload every frame is a loop, not
-          // a recovery.
-          if (!ready) { admissions.delete(entry.root); skippedCount++; }
-          else admittedCount++;
-          entry.resolve(ready);
-        } catch (error) {
-          const retries = (retryCounts.get(entry.root) || 0) + 1;
-          retryCounts.set(entry.root, retries);
-          if (retries < MAX_ADMISSION_RETRIES) {
-            admissions.delete(entry.root);
-          } else {
-            retryCooldownUntil.set(entry.root, nowMsRetry() + RETRY_COOLDOWN_MS);
-          }
-          entry.resolve(false);
-          try {
-            if (entry.active()) onError(error, entry.entity);
-          } catch (_) { /* log-only path */ }
-        }
+        await settle(entry, runEntry);
       }
-      if (!drainingUrgent) drainStage = 'idle';
+      drainStage = 'idle';
     } finally {
       drainingAmbient = false;
       if (pending.some(entryNotUrgent)) void drainAmbientLane();
@@ -2424,7 +2300,7 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, prepareBatc
 
   const drain = () => {
     if (pending.length === 0) return;
-    if (!drainingUrgent) void drainUrgentLane();
+    startUrgentEntries();
     if (!drainingAmbient) void drainAmbientLane();
   };
 
@@ -2467,7 +2343,7 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, prepareBatc
         inPending: pending.some((entry) => entry.root === root),
         hasAdmission: admissions.has(root),
         retries: retryCounts.get(root) || 0,
-        draining: drainingAmbient || drainingUrgent,
+        draining: drainingAmbient || urgentInFlight > 0,
         drainStage,
       };
     },
@@ -2477,14 +2353,15 @@ export function createLiveGeometryAdmissionQueue({ compile, prepare, prepareBatc
       // exist while the queue holds entries — the empty steady state is
       // alloc-free.
       statsResult.queued = pending.length;
-      statsResult.draining = drainingAmbient || drainingUrgent;
+      statsResult.draining = drainingAmbient || urgentInFlight > 0;
       statsResult.drainingAmbient = drainingAmbient;
-      statsResult.drainingUrgent = drainingUrgent;
+      statsResult.drainingUrgent = urgentInFlight > 0;
+      statsResult.urgentInFlight = urgentInFlight;
       statsResult.urgentQueued = 0;
       statsResult.admitted = admittedCount;
       statsResult.skipped = skippedCount;
-      statsResult.urgentBatches = urgentBatches;
-      statsResult.lastBatchMs = lastBatchMs;
+      statsResult.urgentMsMax = urgentMsMax;
+      statsResult.lastUrgentMs = lastUrgentMs;
       statsResult.enqueuedTotal = enqueuedTotal;
       statsResult.dedupedTotal = dedupedTotal;
       statsResult.pendingIds = EMPTY_PENDING_LIST;
@@ -10517,7 +10394,10 @@ export function textureGpuResident(texture, renderer) {
   return !!current && current.__version === texture.version && !!current.__webglTexture;
 }
 
+// Only the scratch-target fallback has one target to share. A direct buffer upload has nothing to take turns
+// over: the device queue already bounds a frame, so one body waiting for its package never holds another.
 function enqueueGeometryResidencyBatches(renderer, work, options = {}) {
+  if (options.direct) return work();
   const chains = options.urgent === true ? residencyUrgentBatchChains : residencyBatchChains;
   const prior = chains.get(renderer) || Promise.resolve();
   const run = prior.then(work, work);
@@ -11497,7 +11377,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
           }
         }
       }
-    }, { urgent: options.urgent === true });
+    }, { urgent: options.urgent === true, direct });
   } finally {
     // The material is renderer-scoped and shared — disposing it here would release the linked
     // program and force every later admission to relink it. It dies with the GL context.

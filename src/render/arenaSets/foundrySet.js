@@ -57,6 +57,7 @@ import { bossOf } from '../../systems/capitalBossRecord.js';
 import { FOUNDRY_SIGHTLINE_ROW_TEST, foundryRowBlocksSightline, createMovingRowSightlineCutaway } from '../foundrySightlineCutaway.js';
 import { nocturneForScene } from '../nocturne/bridge.js';
 import { disposeSubtree } from '../disposeSubtree.js';
+import { visitStandInBatchMeshes } from '../standInBatch.js';
 import { markWideReceiver } from '../opaqueStateSort.js';
 import { preloadThemedRocks } from './spaceStageSet.js';
 
@@ -2047,8 +2048,9 @@ function* createFoundrySetSteps(scene, {
       }
       return () => { for (const mesh of touched) releaseBodyTint(mesh); };
     },
-    tintBodies(records, asteroidPool) {
+    tintBodies(records, asteroidPool, scene) {
       if (!storedLight) return;
+      if (scene) visitStandInBatchMeshes(scene, tintBody);
       for (const record of records ?? []) {
         if (record.visible !== false && record.viewCulled !== true) record.mesh?.traverse(tintBody);
       }

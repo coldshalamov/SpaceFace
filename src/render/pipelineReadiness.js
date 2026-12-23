@@ -1789,7 +1789,7 @@ export function createSlicedYield(yieldFn, options = {}) {
   let sliceStarted = now();
   const sliced = async (force = false) => {
     const tick = now();
-    if (force !== true && tick - sliceStarted < sliceMs && !(shouldYield && shouldYield())) return false;
+    if (force !== true && tick - sliceStarted < sliceMs && !(shouldYield && shouldYield(tick - sliceStarted))) return false;
     sliced.yields += 1;
     if (debit && debitArmed) debit(tick - sliceStarted);
     await yieldFn();
