@@ -178,11 +178,13 @@ async function retryRetiredScratch() {
 function nativeJobIsIdle(nonce) {
   // Consult the kernel only when a dead owner left a marker for a possibly live job.
   const probe = spawnSync(WINDOWS_HOST, WINDOWS_ARGS, {
-    windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', timeout: 5_000, maxBuffer: 16_384,
+    windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', timeout: 15_000, maxBuffer: 16_384,
     env: { ...process.env, [WINDOWS_ENV]: JSON.stringify({ probe: nonce }) },
   });
   if (probe.status === 0) return true;
   if (probe.status === 2) return false;
+  // A loaded laptop can take seconds to start PowerShell. Unknown means still busy: keep the place in line and ask again.
+  if (probe.error?.code === 'ETIMEDOUT') return false;
   const reason = probe.error?.message || probe.stderr?.trim() || 'exit ' + probe.status;
   throw new Error('Could not check the previous Windows job: ' + reason);
 }

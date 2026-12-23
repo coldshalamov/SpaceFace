@@ -68,6 +68,20 @@ public static class SpaceFaceGameJob
             ulong safeCommit = Math.Min(availableCommit - CommitReserveMiB,
                 ToMiB(memory.PhysicalAvailable, memory.PageSize) - PhysicalReserveMiB);
             requested = Math.Min(requested, 8192UL);
+            // A whole game commits 3.5 to 5 GiB. Started on the scraps the tests left over it dies
+            // halfway and wastes its turn, so wait a while for room. The limits below still decide.
+            var roomWait = System.Diagnostics.Stopwatch.StartNew();
+            while (commitLimitMiB <= 0 && roomWait.ElapsedMilliseconds < 240000 &&
+                Math.Min(safeCommit, RemainingBudget(jobPath,
+                    Math.Max(1024UL, ToMiB(memory.PhysicalTotal, memory.PageSize) / 3))) < Math.Min(5120UL, requested))
+            {
+                if (WaitForSingleObject(owner, 2000) != WaitTimeout || File.Exists(stopPath)) return 1;
+                memory = ReadHostMemory();
+                pressure = HostPressure(memory, volumes);
+                if (pressure != null) return ReportHostPressure(pressure);
+                safeCommit = Math.Min(AvailableCommitMiB(memory) - CommitReserveMiB,
+                    ToMiB(memory.PhysicalAvailable, memory.PageSize) - PhysicalReserveMiB);
+            }
             if (safeCommit < Math.Min(1024UL, requested))
                 return ReportHostPressure("only " + safeCommit + " MiB of job commit above the host reserve");
             ulong jobCommitMiB = Math.Min(safeCommit, requested);
