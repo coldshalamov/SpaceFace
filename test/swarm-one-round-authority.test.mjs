@@ -17,7 +17,7 @@ import { SURVIVAL_ANSWER_VERBS } from '../src/data/survivalWaves.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 
 const OPEN_ARENA = 'the_hive';
-const EXPECTED_VERBS = ['rope', 'rope', 'throw', 'throw', 'throw'];
+const EXPECTED_VERBS = ['rope', 'rope', 'shove', 'throw', 'throw'];
 
 // ------------------------------------------------------------- harness: one round boot ----
 
@@ -380,13 +380,15 @@ test('round 2 is Wasps and one Corsair: no Lancer before round 7', async () => {
   assert.equal(lancerRounds[0], 7);
 });
 
-test('the round 1 lesson is the round\'s answer; later rounds teach a tool and ask their own question', async () => {
+test('the lesson is the round\'s answer in rounds 1 and 3; rounds 2 and 4 teach a tool and ask their own question', async () => {
   const { swarmRoundLesson } = await import('../src/data/swarmTeaching.js');
   const { SWARM_TOOL_ROUNDS } = await import('../src/data/pilotRecord.js');
   assert.equal(swarmRoundLesson(SWARM_TOOL_ROUNDS.tk).verb, 'tk', 'Telekinesis is taught in the round it arrives');
   assert.equal(swarmRoundLesson(5), null, 'the boss round is Kiln only');
   for (const arenaId of [FOUNDRY_ARENA_ID, OPEN_ARENA]) {
-    assert.equal(swarmRoundLesson(1).verb, 'rope');
-    assert.equal(swarmCourseFor(1, arenaId).answerVerb, 'rope', `round 1 in ${arenaId}`);
+    for (const wave of [1, 3]) {
+      assert.equal(swarmCourseFor(wave, arenaId).answerVerb, swarmRoundLesson(wave).verb,
+        `round ${wave} in ${arenaId} teaches its own answer; rounds 2 and 4 teach a tool and ask their own question`);
+    }
   }
 });

@@ -12,7 +12,7 @@ import { BEATS } from '../src/systems/onboarding.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 import { mountSwarmTeaching, resetSwarmTeachingSession } from '../src/ui/swarmTeaching.js';
 
-test('successful throws are saved and the next Swarm run skips their card', async t => {
+test('a tool used once is saved, and the next Swarm run does not teach it', async t => {
   const { store } = await campaignStore(t);
   const profile = openPlayerProfile(store, 'test');
   await profile.ready;
@@ -23,14 +23,12 @@ test('successful throws are saved and the next Swarm run skips their card', asyn
   const lane = mountSwarmTeaching({ state, bus });
   try {
     bus.emit('run:waveStarted', { wave: 4 });
-    assert.equal(lane.lesson()?.id, 'plate', 'fresh pilot is armed with the throw lesson');
+    assert.equal(lane.lesson()?.id, 'pull', 'fresh pilot is armed with the Pull lesson');
     resetSwarmTeachingSession();
-    for (let i = 0; i < 3; i++) bus.emit('combat:collisionConsequence', {
-      targetId: 2, otherId: 3, provenance: { actorId: 1, tag: 'massline_throw', appliedTick: i },
-    });
-    assert.equal(loadCrucibleMeta().verbsDone.throw, 3);
+    bus.emit('fields:deployed', { kind: 'well', sourceId: 1, fieldId: 'f1' });
+    assert.equal(loadCrucibleMeta().verbsDone.pull, 1);
     bus.emit('run:waveStarted', { wave: 4 });
-    assert.equal(lane.lesson(), null, 'returning pilot skips the throw lesson');
+    assert.equal(lane.lesson(), null, 'returning pilot skips the Pull lesson');
     assert.deepEqual(await profile.flush(), { ok: true });
   } finally { lane.destroy(); unbind(); resetSwarmTeachingSession(); delete globalThis.document; }
 });

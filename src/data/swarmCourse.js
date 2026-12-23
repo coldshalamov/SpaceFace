@@ -99,8 +99,8 @@ export const SWARM_COURSE = Object.freeze([
   // The first big haul: Wasps in packs of five, then one Corsair to try it on.
   courseRound(2, 'Second Helpings', 'Go back for more. A Corsair is coming.', null, null,
     roomSpec('idle')),
-  // Catching and returning the dart needs a quiet floor, with the heavy rocks offered as stock.
-  courseRound(3, 'Hot Potato', 'Catch the Dart. Throw it home.', null, null,
+  // Sending a Dart back needs a quiet floor, with the heavy rocks offered as stock.
+  courseRound(3, 'Hot Potato', 'Darts. Shove them back.', null, null,
     roomSpec('idle')),
   // The big one: Wasps to collect, then a Bruiser only a haul of eight, let go, can break. Its bow
   // sheds guns; pilots who slip the charge can still shoot the bare stern.

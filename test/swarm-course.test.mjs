@@ -43,7 +43,7 @@ const LINE_EVENTS = new Set(['voice:say', 'alert']);
 const AUTHORED = [
   [1, 'Ten Wasps', 'Ten Wasps. One crate.'],
   [2, 'Second Helpings', 'Go back for more. A Corsair is coming.'],
-  [3, 'Hot Potato', 'Catch the Dart. Throw it home.'],
+  [3, 'Hot Potato', 'Darts. Shove them back.'],
   [4, 'Mind the Gap', 'One Bruiser. Bring eight.'],
   [5, 'Iron Maw', 'Throw right after its broadside.'],
   [6, 'The Charge', 'They charge straight. Be somewhere else.'],

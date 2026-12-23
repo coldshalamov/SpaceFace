@@ -27,12 +27,12 @@
 //
 // ── The round lesson (PLAY-TEACH-BY-DOING, 2026-12-20) ─────────────────────────────────────────
 //
-// Rounds 1-12 each teach ONE verb, and not from the margin: the lesson (src/data/swarmTeaching.js
-// SWARM_ROUND_LESSONS) is armed when its round starts and shows only while the moment that makes it
-// win is on screen — three Wasps inside one box, a rock in hook reach, a Lancer in view — standing
-// beside that subject through the camera's projection, in eight words that name the live control.
-// It clears the instant the pilot does it, and a profile that has done the verb twice never sees it
-// again. While it speaks, lane cards wait: one instruction on the glass at a time.
+// The first nine rounds each teach ONE tool (none in round 5), and not from the margin: the lesson
+// (src/data/swarmTeaching.js SWARM_ROUND_LESSONS) is armed when its round starts and shows only while
+// the moment that makes it win is on screen — three Wasps inside one box, a Dart, a Lancer in view —
+// standing beside that subject through the camera's projection, in eight words that name the live
+// control. It clears the instant the pilot does it, and a profile that has done the verb once never
+// sees it again. While it speaks, lane cards wait: one instruction on the glass at a time.
 //
 // The Rope is the exception (PLAY-ROPE-FIRST-LESSON). It is learned when a wreck sticks to the haul,
 // not when F is pressed, so its row keeps the first rounds until one has, and the other tools' lines
@@ -222,8 +222,6 @@ const LESSON_POWER_SLOT = Object.freeze({
 const BOX_HALF_WU = Math.sqrt(TELEKINESIS_REFERENCE_AREA_WU2) / 2;
 /** A Pull footprint, for "bunch them": three hostiles this close together are one throw. */
 const PACK_RADIUS_WU = 130;
-/** Close enough that a Shove from here sends one into another. */
-const SHOVE_REACH_WU = 280;
 /** Rocks close enough to the bow for the Plow to gather. */
 const PLOW_REACH_WU = 240;
 /** How long a lesson outlives the moment that raised it, so it does not flicker as bodies drift. */
@@ -338,12 +336,7 @@ export function swarmLessonSubject(state, lesson, coreId = null) {
     case 'dart': return one(nearest(kind('detonator_dart'), player));
     case 'bruiser': return one(nearest(kind('bruiser_brawler'), player));
     case 'lancer': return one(nearest(kind('lancer_sniper'), player));
-    case 'warden': return one(nearest(kind('warden_escort'), player));
     case 'hooker': return one(nearest(kind('tether_control_raider'), player) || nearest(kind('bruiser_brawler'), player));
-    case 'chargers': {
-      const close = hostiles.filter((e) => dist2(e, player) <= SHOVE_REACH_WU * SHOVE_REACH_WU);
-      return close.length >= 2 ? one(nearest(close, player)) : [];
-    }
     case 'pack':
       return bestGroup(hostiles, 3, (a, b) => dist2(a, b) <= PACK_RADIUS_WU * PACK_RADIUS_WU);
     case 'rocks': {
@@ -869,10 +862,12 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     if (visibleRecord()) return;
     if (!cards.size) return;
     // The lesson is the one instruction while it stands beside its subject: lane cards wait. They
-    // also wait out its lead-in, or a card seated there would hold the first line back for its read.
+    // also wait out a short lead-in, or a card seated there would hold the first line back for its read;
+    // a long one (round 2's) has room for a card, and a power's caption cannot wait that long.
     // Only what killed the pilot last run is read before the round's own line.
     if (shownLesson() || sideDue) return;
-    const held = !!roundLesson && (roundLesson.due || !leadOver(roundLesson));
+    const held = !!roundLesson && (roundLesson.due
+      || (roundLesson.lesson.leadS < SWARM_TEACHING_TTL_S && !leadOver(roundLesson)));
     for (const rec of cards.values()) {
       if (rec.status === 'visible') return;
       if (held && !rec.card.first) continue;
@@ -910,7 +905,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     // So does the hazard card: "Rope the Arc Coil" is a second, contrary order beside "rope the crate".
     if (ropeHoldsTheRound() && /^(power:|hazardTow$)/.test(clean(raw?.mechanic))) return 'held';
     const verb = isSwarmRun(state) && swarmTeachingVerb(clean(raw?.mechanic));
-    if (verb && loadCrucibleMeta().verbsDone[verb] >= SWARM_LESSON_DONE_AFTER) return 'spent';
+    // More than once, not once: a tool's card comes with the use that raised it, already on the profile.
+    if (verb && loadCrucibleMeta().verbsDone[verb] > SWARM_LESSON_DONE_AFTER) return 'spent';
     const verdict = offerTeachingCard(raw);
     if (verdict !== 'accept') return verdict;
     const rec = {
@@ -1258,8 +1254,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   }
 
   /**
-   * The lesson round `wave` arms: its own, unless this pilot has already done that verb twice on the
-   * profile. The Rope is learned by a ship sticking, on this run or an earlier one, and until then it
+   * The lesson round `wave` arms: its own, unless this pilot's profile has done that verb already.
+   * The Rope is learned by a ship sticking, on this run or an earlier one, and until then it
    * holds the first rounds.
    */
   function lessonForRound(wave) {
@@ -1306,9 +1302,11 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       const line = displayedPlayerLine(state);
       if (line && line.targetId != null) ids = [line.targetId];
     } else if (step === 'then') {
-      ids = rl.subjectIds; // the cast is open: time almost stops, the boxed pack stays put
-    } else if (!leadOver(rl)) {
-      return false;
+      // The cast is open: time almost stops, the boxed pack stays put. He may have opened it unasked, before the
+      // first line was due, and nothing else on the glass says how to throw.
+      ids = rl.subjectIds.length ? rl.subjectIds : swarmLessonSubject(state, rl.lesson) || [];
+    } else if (!leadOver(rl) || (rl.lesson.ropeFree && ropedId(state) != null)) {
+      return false; // too soon, or he is busy with a haul: not even the grace
     } else if (rl.wave == null) {
       ids = sideSubject(rl);
       if (!ids) return false;
@@ -1540,7 +1538,6 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       if (!p || typeof p !== 'object') return;
       if (!isHostileVictim(p.victimId)) return;
       retireMechanics([SWARM_TEACH_MECHANIC.throwHit, SWARM_TEACH_MECHANIC.throw]);
-      lessonDone('throwHit');
     }));
     unsubs.push(bus.on('combat:collisionConsequence', (p) => {
       if (!p || typeof p !== 'object') return;
@@ -1549,7 +1546,6 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       if (state?.playerId != null && prov.actorId !== state.playerId) return;
       if (!isHostileVictim(p.targetId, p.targetHostile)) return;
       retireMechanics([SWARM_TEACH_MECHANIC.throwHit, SWARM_TEACH_MECHANIC.throw]);
-      lessonDone('throwHit');
       if (prov.tag === 'telekinesis') {
         retireMechanics([SWARM_TEACH_MECHANIC.telekinesis, SWARM_TEACH_MECHANIC.power('telekinesis')]);
       }

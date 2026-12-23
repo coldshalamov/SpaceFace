@@ -1,7 +1,7 @@
-// PLAY-TEACH-BY-DOING — each early Swarm round teaches one verb at the moment it wins: shown only
-// while that moment is on screen, standing beside its subject, in eight words or fewer naming the
-// live control, cleared the instant the pilot does it, and never again once the profile has done
-// the verb twice. The Rope comes first and is learned when a ship sticks to the haul, not when F is
+// PLAY-TEACH-BY-DOING, CONTENT-LESSONS-ONE-A-ROUND — each of the first nine Swarm rounds but the fifth
+// teaches one tool at the moment it wins: shown only while that moment is on screen, standing beside
+// its subject, in eight words or fewer naming the live control, cleared the instant the pilot does it,
+// and never again once the profile has done the verb. The Rope comes first and is learned when a ship sticks to the haul, not when F is
 // pressed. Driven through the real lane mount, the real bus events and the UI frame clock.
 import assert from 'node:assert/strict';
 import { test, afterEach } from 'node:test';
@@ -16,6 +16,7 @@ import {
 import { haulWordAt } from '../src/data/haul.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { flightWarningByState } from '../src/ui/hudAvoidRects.js';
+import { SWARM_TOOL_ROUNDS } from '../src/data/pilotRecord.js';
 import { SWARM_COURSE_CAST, swarmCastFor, swarmRoundBudget } from '../src/data/swarmCourseCast.js';
 import { swarmCourseFor } from '../src/data/swarmCourse.js';
 import {
@@ -180,18 +181,34 @@ const over = (pin, x, y, half) => px(pin) < x + half && px(pin) + PIN.w > x - ha
 
 // ── the table ───────────────────────────────────────────────────────────────────────────────────
 
-test('rounds 1-12 hold one lesson each, bosses none, and every verb on the rail is used by round twelve', () => {
-  assert.equal(SWARM_TEACHING_LADDER_ROUNDS, 12);
-  assert.equal(swarmRoundLesson(5), null, 'Iron Maw: Kiln only');
-  assert.equal(swarmRoundLesson(10), null, 'Corsair Wing: Kiln only');
-  assert.equal(swarmRoundLesson(13), null);
-  const actions = new Set(Object.values(SWARM_ROUND_LESSONS).map((l) => l.action));
-  for (const action of ['telekinesis', 'tether', 'cycleTarget', 'pull', 'shove', 'pin', 'bomb', 'rig']) {
-    assert.ok(actions.has(action), `${action} is taught by round twelve`);
+// Section 4 of plans/first-hour/briefs/dir.hit-game.md, as each device prints it.
+const LINES = {
+  1: ['rope', 'F — rope the crate.', 'LT — rope the crate.', 'Tap Rope — rope the crate.'],
+  2: ['tk', 'Hold RMB — box them.', 'LB + X — box them.', 'Tap Telekinesis — box them.'],
+  3: ['shove', '2 — send them back.', 'B — send them back.', 'Tap Shove — send them back.'],
+  4: ['pull', '1 — bunch them.', 'A — bunch them.', 'Tap Pull — bunch them.'],
+  6: ['bomb', '4 — stick it. Press again.', 'Y — stick it. Press again.', 'Tap Bomb — stick it. Tap again.'],
+  7: ['pin', '3 — stake one.', 'X — stake one.', 'Tap Pin — stake one.'],
+  8: ['plow', '5 — gather. Let it go.', 'LB — gather. Let it go.', 'Tap Plow — gather. Let it go.'],
+  9: ['tab', 'Tab — your guns lead it.', 'LB + R3 — your guns lead it.', 'Tap one — your guns lead it.'],
+};
+
+test('the first nine rounds teach one tool each, word for word, and no other round teaches', () => {
+  const state = { settings: { controls: { bindings: null }, gameplay: {} }, player: {}, entities: new Map() };
+  assert.deepEqual(Object.keys(SWARM_ROUND_LESSONS), Object.keys(LINES));
+  for (const round of [5, 10, 11, 12, 13]) assert.equal(swarmRoundLesson(round), null, `round ${round}`);
+  for (const [round, [verb, ...lines]] of Object.entries(LINES)) {
+    const row = swarmRoundLesson(Number(round));
+    assert.equal(row.verb, verb);
+    ['kbm', 'gamepad', 'touch'].forEach((device, i) => {
+      setPromptDevice(device);
+      assert.equal(swarmLessonLine(state, row, 'lines', device), lines[i], `round ${round} on ${device}`);
+    });
   }
-  assert.equal(swarmRoundLesson(1).verb, 'rope');
-  assert.equal(swarmRoundLesson(2).verb, 'tk');
-  assert.equal(swarmRoundLesson(7).verb, 'tab', 'the lock lesson lives in Long Shots');
+  for (const [tool, round] of Object.entries(SWARM_TOOL_ROUNDS)) {
+    assert.equal(swarmRoundLesson(round)?.id, tool, `${tool} is taught in the round its slot arrives`);
+  }
+  assert.equal(SWARM_TEACHING_LADDER_ROUNDS, 12, 'the tactical card stays off the glass for longer than the lessons');
 });
 
 test('every lesson line is eight words or fewer on every device, names a live control and is never typed', () => {
@@ -217,13 +234,6 @@ test('every lesson line is eight words or fewer on every device, names a live co
     }
   }
   setPromptDevice('kbm');
-  assert.equal(swarmLessonLine(state, swarmRoundLesson(2), 'lines', 'kbm'), 'Hold RMB — box them.');
-  assert.equal(swarmLessonLine(state, swarmRoundLesson(1), 'lines', 'kbm'), 'F — rope the crate.');
-  assert.equal(swarmLessonLine(state, swarmRoundLesson(6), 'lines', 'kbm'), '2 — send them through each other.');
-  setPromptDevice('gamepad');
-  assert.match(swarmLessonLine(state, swarmRoundLesson(2), 'lines', 'gamepad'), /^LB \+ X — box them\.$/);
-  setPromptDevice('touch');
-  assert.equal(swarmLessonLine(state, swarmRoundLesson(8), 'lines', 'touch'), 'Pull — bunch them. One throw.');
 });
 
 test('round 1 is the Rope in course, cast and lesson; round 2 teaches Telekinesis while its course still asks for the Rope', () => {
@@ -240,8 +250,12 @@ test('round 1 is the Rope in course, cast and lesson; round 2 teaches Telekinesi
   assert.equal(swarmCourseFor(2).answerVerb, 'rope');
   assert.equal(swarmCourseFor(2).question, 'Swing one into the rest.', 'round 2 asks for the first big haul');
   assert.equal(swarmCourseFor(4).question, 'Eight aboard, then let go.', 'round 4 asks for a full one, and says to let it go');
-  assert.equal(swarmCourseFor(3).answerVerb, 'throw');
-  assert.doesNotMatch(swarmCourseFor(5).question || '', /\bTab\b/, 'the lock lesson moved to round 7');
+  for (const room of [FOUNDRY_ARENA_ID, 'lagrange_crucible', 'cryo_drift']) {
+    const three = swarmCourseFor(3, room);
+    assert.deepEqual([three.answerVerb, three.question, three.twist], ['shove', 'Shove the Darts back.', 'Darts. Shove them back.'],
+      `round 3 in ${room} asks for the tool it teaches`);
+  }
+  assert.doesNotMatch(swarmCourseFor(5).question || '', /\bTab\b/, 'the lock lesson lives in round 9');
   const row = SWARM_COURSE_CAST[0];
   assert.deepEqual([...new Set(row.packages.map((p) => p.enemyId))], ['wasp_swarmer']);
   assert.equal(row.packages.reduce((n, p) => n + (p.count || 0), 0), swarmRoundBudget(1));
@@ -250,12 +264,15 @@ test('round 1 is the Rope in course, cast and lesson; round 2 teaches Telekinesi
 
 // ── the live route ──────────────────────────────────────────────────────────────────────────────
 
+/** Three Wasps inside one telekinesis box, their middle 220 right of the ship. */
+const waspPack = () => [hostile(10, 'wasp_swarmer', 200, -40), hostile(11, 'wasp_swarmer', 240, 0), hostile(12, 'wasp_swarmer', 220, 40)];
+
 test('round 2: nothing until three Wasps sit in one box, then the box beside them, then the throw, then gone', () => {
-  const h = hauled(rig(2, [hostile(10, 'wasp_swarmer', 200, -40), hostile(11, 'wasp_swarmer', 240, 0)]));
+  const h = hauled(rig(2, waspPack().slice(0, 2)));
   try {
     h.bus.emit('run:waveStarted', { wave: 2 });
-    frames();
-    assert.ok(!h.pin() || h.pin().hidden, 'two Wasps are not the moment');
+    frames(260);
+    assert.ok(quiet(h), 'two Wasps are not the moment');
     h.add(hostile(12, 'wasp_swarmer', 220, 40));
     frames();
     assert.equal(h.pin().hidden, false);
@@ -271,20 +288,92 @@ test('round 2: nothing until three Wasps sit in one box, then the box beside the
   } finally { h.close(); }
 });
 
-test('a pilot who has boxed twice on this profile is not taught again; once is not enough', () => {
-  const h = hauled(rig(2, [hostile(10, 'wasp_swarmer', 200, 0), hostile(11, 'wasp_swarmer', 210, 10), hostile(12, 'wasp_swarmer', 220, 0)]));
+test('round 2: the banner has asked for a swing, so not a word about boxes for twelve seconds; a card may be read', () => {
+  const h = hauled(rig(2, waspPack()));
   try {
-    const meta = loadCrucibleMeta(); meta.verbsDone.tk = 1; saveCrucibleMeta(meta);
-    h.bus.emit('run:waveStarted', { wave: 2 });
-    frames();
-    assert.equal(h.pin().hidden, false, 'one use is not learned yet');
-    const again = loadCrucibleMeta(); again.verbsDone.tk = 2; saveCrucibleMeta(again);
-    h.bus.emit('run:waveStarted', { wave: 2 });
-    frames();
-    assert.equal(h.lane.lesson(), null);
-    assert.ok(h.pin().hidden);
+    h.wave(2);
+    h.lane.offer({ id: 'swarm:teach:test', kicker: 'New contact', line: 'Hook it.' });
+    assert.equal(h.lane.visibleId(), 'swarm:teach:test', 'a power pressed now is explained now');
+    frames(100);
+    h.lane.retire('swarm:teach:test'); // its read is over
+    frames(136);
+    assert.ok(quiet(h), 'nearly twelve seconds');
+    frames(12);
+    assert.equal(said(h), 'Hold RMB — box them.');
   } finally { h.close(); }
 });
+
+test('round 2 with two aboard: the Telekinesis line stays away past twelve seconds, F lets go, and it comes', () => {
+  const h = hauled(rig(2, [crate(20, -95, -12), ...waspPack()]));
+  try {
+    h.wave(2);
+    h.rope(20);
+    h.grew(1); h.grew(2);
+    frames(400);
+    assert.ok(quiet(h), 'he is busy with a haul');
+    h.letGo(2);
+    frames(8);
+    assert.equal(said(h), 'Hold RMB — box them.');
+    h.rope(20);
+    frames(6);
+    assert.equal(h.pin().hidden, true, 'something is on the Rope again');
+  } finally { h.close(); }
+});
+
+test('a pilot who opens the box himself before the line is due is told how to throw', () => {
+  const h = hauled(rig(2, waspPack()));
+  try {
+    h.wave(2);
+    frames(60);
+    assert.ok(quiet(h));
+    h.state.player.telekinesis = { phase: 'aim', boxes: [{}] };
+    frames();
+    assert.equal(said(h), 'Drag LMB — throw.');
+    h.bus.emit('telekinesis:cast', { thrown: 3 });
+    h.state.player.telekinesis = null;
+    frames(300);
+    assert.ok(quiet(h), 'done once, never said');
+  } finally { h.close(); }
+});
+
+/** Each tool of rounds 3 to 9: what the moment looks like, and what the simulation sends when he does it. */
+const field = (kind, powerVerb) => (h) => {
+  h.state.fields.deployed = { f1: { powerVerb } };
+  h.bus.emit('fields:deployed', { kind, sourceId: 1, fieldId: 'f1' });
+};
+const MOMENTS = [
+  [3, [hostile(30, 'detonator_dart', 200, 60)], field('repulsor', 'shove')],
+  [4, [hostile(30, 'wasp_swarmer', 180, 60), hostile(31, 'wasp_swarmer', 220, 60), hostile(32, 'bruiser_brawler', 200, 60)], field('well', 'pull')],
+  [6, [hostile(30, 'bruiser_brawler', 200, 60)], (h) => h.bus.emit('bombs:detonated', { ownerId: 1 })],
+  [7, [hostile(30, 'lancer_sniper', 200, 60)], (h) => h.bus.emit('massSeed:deployed', { ownerId: 1 })],
+  [8, [rock(30, 200, 60), rock(31, 220, 60)], (h) => h.bus.emit('fields:plowLaunched', { count: 2 })],
+  [9, [hostile(30, 'tether_control_raider', 200, 60)], (h) => h.bus.emit('swarm:targetLocked', { targetId: 30, wave: 9 })],
+];
+for (const [round, bodies, act] of MOMENTS) {
+  const [verb, line] = LINES[round];
+  test(`round ${round}: "${line}" beside its subject, a haul aboard or not; gone when he does it, and never said again`, () => {
+    const h = hauled(rig(round, [crate(20, -95, -12), rock(40, -400, 60)]));
+    try {
+      h.wave(round);
+      h.rope(20); h.grew(1);
+      frames();
+      assert.ok(quiet(h), 'its moment is not on the glass');
+      for (const b of bodies) h.add(b);
+      frames();
+      assert.equal(said(h), line);
+      assert.equal(px(h.pin()), 640 + 200 + 30, 'right beside it');
+      assert.equal(py(h.pin()) + PIN.h / 2, 360 + 60);
+      act(h);
+      assert.equal(h.pin().hidden, true, 'gone the instant it is done');
+      assert.equal(h.lane.lesson(), null);
+      assert.equal(loadCrucibleMeta().verbsDone[verb], 1);
+      h.again(round);
+      frames(40);
+      assert.equal(h.lane.lesson(), null, 'once on this profile is enough');
+      assert.ok(quiet(h));
+    } finally { h.close(); }
+  });
+}
 
 // ── the Rope: three lines, each waiting for the world ───────────────────────────────────────────
 
@@ -421,26 +510,26 @@ test('until a ship has stuck the Rope holds rounds 2 and 3, and no other tool sp
     h.lane.retire('swarm:power:shove');
     h.wave(3);
     frames();
-    assert.equal(h.lane.lesson().id, 'dart', 'one haul, and round 3 shows its own line');
+    assert.equal(h.lane.lesson().id, 'shove', 'one haul, and round 3 shows its own line');
   } finally { h.close(); }
 });
 
 test('with no haul at all round 4 goes on without the Rope', () => {
-  const h = rig(4, [crate(20, -95, -12), hostile(30, 'bruiser_brawler', 200, 0)]);
+  const h = rig(4, [crate(20, -95, -12), ...waspPack()]);
   try {
     h.wave(4);
     frames();
-    assert.equal(h.lane.lesson().id, 'plate');
+    assert.equal(h.lane.lesson().id, 'pull');
     assert.equal(h.pin().hidden, false);
   } finally { h.close(); }
 });
 
 test('the haul line makes the round’s own line and a lane card step aside, and both come back', () => {
-  const h = rig(7, [rock(20, -95, -12), hostile(30, 'lancer_sniper', 300, 0)]);
+  const h = rig(9, [rock(20, -95, -12), hostile(30, 'tether_control_raider', 300, 0)]);
   try {
     // A swing that hits files a throw on the profile. This pilot has done that, and has never let go.
     const meta = loadCrucibleMeta(); meta.verbsDone.throw = 5; meta.toolsSeen.haul = 1; saveCrucibleMeta(meta);
-    h.wave(7);
+    h.wave(9);
     frames();
     assert.equal(words(h.pin()), 'Tab — your guns lead it.');
     h.grew(1); h.grew(2); h.grew(3);
@@ -452,7 +541,7 @@ test('the haul line makes the round’s own line and a lane card step aside, and
     h.bus.emit('haul:launched', { count: 3, coreId: 20 });
     assert.equal(words(h.pin()), 'Tab — your guns lead it.', 'the round’s line is back before any card');
     assert.equal(h.pin().hidden, false);
-    h.bus.emit('swarm:targetLocked', { targetId: 30, wave: 7 });
+    h.bus.emit('swarm:targetLocked', { targetId: 30, wave: 9 });
     assert.equal(h.lane.visibleId(), 'swarm:teach:test');
   } finally { h.close(); }
 
@@ -548,7 +637,7 @@ test('"Turn hard" belongs to the rounds that teach the Rope', () => {
     h.wave(4);
     frames(200);
     assert.equal(h.pin().hidden, true);
-    assert.equal(h.lane.lesson()?.id, 'plate');
+    assert.equal(h.lane.lesson()?.id, 'pull');
   } finally { h.close(); }
 });
 
@@ -1084,30 +1173,30 @@ test('the real round 3: five seconds with no hit, then a haul of three meets the
   }
 });
 
-test('round 7: the lock lesson waits for a Lancer on screen and clears on the lock', () => {
-  const h = rig(7, [hostile(30, 'lancer_sniper', 2000, 0)]);
+test('round 9: the lock lesson waits for a Tether Raider on screen and clears on the lock', () => {
+  const h = rig(9, [hostile(30, 'tether_control_raider', 2000, 0)]);
   try {
-    h.bus.emit('run:waveStarted', { wave: 7 });
+    h.bus.emit('run:waveStarted', { wave: 9 });
     frames();
-    assert.ok(!h.pin() || h.pin().hidden, 'an off-screen Lancer is not on screen');
+    assert.ok(!h.pin() || h.pin().hidden, 'an off-screen Raider is not on screen');
     h.state.entities.get(30).pos.x = 300;
     frames();
     assert.equal(words(h.pin()), 'Tab — your guns lead it.');
-    h.bus.emit('swarm:targetLocked', { targetId: 30, wave: 7 });
+    h.bus.emit('swarm:targetLocked', { targetId: 30, wave: 9 });
     assert.equal(h.pin().hidden, true);
   } finally { h.close(); }
 });
 
 test('a power lesson never asks for a cooling key, and a lane card waits while the lesson speaks', () => {
-  const h = rig(6, [hostile(40, 'bruiser_brawler', 120, 0), hostile(41, 'wasp_swarmer', 160, 30)]);
+  const h = hauled(rig(3, [hostile(40, 'detonator_dart', 120, 0)]));
   try {
     h.state.fields.cooldowns.repulsor = 99;
-    h.bus.emit('run:waveStarted', { wave: 6 });
+    h.bus.emit('run:waveStarted', { wave: 3 });
     frames();
     assert.ok(!h.pin() || h.pin().hidden, 'Shove is recharging: say nothing');
     h.state.fields.cooldowns.repulsor = 0;
     frames();
-    assert.equal(words(h.pin()), '2 — send them through each other.');
+    assert.equal(words(h.pin()), '2 — send them back.');
     assert.equal(h.lane.offer({ id: 'swarm:teach:test', mechanic: 'line', kicker: 'New contact', line: 'Hook it.' }), 'shown');
     assert.equal(h.lane.visibleId(), null, 'one instruction at a time: the card waits');
     h.bus.emit('fields:deployed', { kind: 'repulsor', sourceId: 1, fieldId: 'f1' });
@@ -1119,16 +1208,32 @@ test('a power lesson never asks for a cooling key, and a lane card waits while t
 });
 
 test('a lane card already on the glass finishes its read before the lesson speaks', () => {
-  const h = rig(7, [hostile(30, 'lancer_sniper', 300, 0)]);
+  const h = rig(9, [hostile(30, 'tether_control_raider', 300, 0)]);
   try {
     assert.equal(h.lane.offer({ id: 'swarm:teach:test', mechanic: 'line', kicker: 'New contact', line: 'Hook it.' }), 'shown');
-    h.bus.emit('run:waveStarted', { wave: 7 });
+    h.bus.emit('run:waveStarted', { wave: 9 });
     frames();
     assert.equal(h.lane.visibleId(), 'swarm:teach:test');
     assert.ok(!h.pin() || h.pin().hidden, 'never two instructions at once');
     h.lane.retire('swarm:teach:test');
     frames();
     assert.equal(words(h.pin()), 'Tab — your guns lead it.');
+  } finally { h.close(); }
+});
+
+test('a tool pressed for the first time still gets its card: the press that raised it does not count against it', () => {
+  const h = rig(5);
+  const card = { id: 'swarm:power:shove', mechanic: 'power:shove', kicker: 'Shove', line: 'Blasts.' };
+  try {
+    h.wave(5);
+    field('repulsor', 'shove')(h);
+    assert.equal(loadCrucibleMeta().verbsDone.shove, 1);
+    resetSwarmTeachingSession();
+    assert.equal(h.lane.offer(card), 'shown');
+    h.lane.retire(card.id);
+    field('repulsor', 'shove')(h);
+    resetSwarmTeachingSession();
+    assert.equal(h.lane.offer(card), 'spent', 'the second time he knows it');
   } finally { h.close(); }
 });
 

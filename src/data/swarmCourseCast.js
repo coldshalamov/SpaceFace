@@ -206,16 +206,16 @@ export const SWARM_COURSE_CAST = Object.freeze([
     clump: [5, 8],
   }),
   recipeRound(3, [W('detonator_dart', 7), W('wasp_swarmer', 3)], {
-    // One unopposed fuse, then a column on the same bearing to throw it down.
+    // One unopposed fuse, then a column on the same bearing to send it back into.
     groups: [
       { cast: [{ enemyId: 'detonator_dart', count: 1 }], entrance: { debut: true, atTick: 0 }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'same', atTick: 90, distance: 320 }, formation: 'line' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'rear', atTick: 170 }, formation: 'river' },
       { cast: [{ enemyId: 'detonator_dart', count: 3 }], entrance: { gate: 'diagonal_a', atTick: 252 }, formation: 'arc' },
     ],
-  }, 'Box a Dart and throw it back into the Wasps', {
-    answerVerb: 'throw',
-    question: 'Box a Dart and throw it back into the Wasps.',
+  }, 'Shove a Dart back into the Wasps', {
+    answerVerb: 'shove',
+    question: 'Shove the Darts back.',
   }),
   recipeRound(4, [W('wasp_swarmer', 10)], {
     // Wasps on the diagonals are the haul. The one Bruiser, its bow plated against guns, closes the

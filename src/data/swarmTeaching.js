@@ -41,18 +41,18 @@ export function swarmTeachingVerb(mechanic) {
     'power:plow': 'plow' })[mechanic] || null;
 }
 
-/** A lesson is never shown again once the pilot has done its verb this many times on the profile. */
-export const SWARM_LESSON_DONE_AFTER = 2;
+/** A verb this profile has done once, in any run and either mode, is never taught again. */
+export const SWARM_LESSON_DONE_AFTER = 1;
 
 /**
  * THE EARLY ROUNDS TEACH BY DOING (PLAY-TEACH-BY-DOING, director 2026-12-20). One lesson per round,
  * shown only while the situation that makes it win is on screen, standing beside its subject, in
  * eight words or fewer that name the control the pilot is holding. It clears the instant they do
- * it. By round twelve every verb on the rail has been used once. Rounds 5 and 10 are boss rounds:
- * Kiln only, no lesson.
+ * it. By round nine every tool on the rail has had its turn, one a round. Round 5 is the first boss:
+ * it teaches itself. From round 10 on nothing is taught.
  *
  *   verb     the profile verb (survivalRecords verbsDone) that retires the lesson for good once the
- *            pilot has done it SWARM_LESSON_DONE_AFTER times
+ *            pilot has done it (SWARM_LESSON_DONE_AFTER)
  *   subject  what must be on screen, and what the words stand beside (read by src/ui/swarmTeaching.js)
  *   action   the binding whose live glyph fills `{key}` (controlPrompts, never a typed key)
  *   lines    per device; `{key}` is `action`'s glyph, `{fire}` the fire control's
@@ -60,6 +60,7 @@ export const SWARM_LESSON_DONE_AFTER = 2;
  *   done     the receipt that clears it (src/ui/swarmTeaching.js binds each to its bus event)
  *   seen     the profile's `toolsSeen` key that keeps it off for good, on a line that belongs to no round
  *   leadS    game seconds with the picture up before `lines` may show (`then` never waits for it)
+ *   ropeFree `lines` may show only while nothing is on the pilot's Rope
  *   loose    the first line when the subject is gone or off the glass: it stands beside whatever the
  *            Rope would take
  *
@@ -84,37 +85,37 @@ export const SWARM_ROUND_LESSONS = Object.freeze({
     stage: 'lineLoaded',
     then: { kbm: 'Swing it into them.' },
     done: 'haulGrew' }),
-  // Second Helpings: wait for three Wasps inside one box, then teach the throw.
+  // Three Wasps inside one box, then the throw. The banner asks for a swing first: this waits until it has
+  // had its say, and never talks over a haul.
   2: lesson({ id: 'tk', verb: 'tk', subject: 'waspPack', action: 'telekinesis', touchWord: 'Telekinesis',
+    leadS: 12, ropeFree: true,
     lines: { kbm: 'Hold {key} — box them.', gamepad: '{key} — box them.', touch: 'Tap {key} — box them.' },
     stage: 'tkHeld',
     then: { kbm: 'Drag {fire} — throw.', gamepad: 'Hold {fire}, aim, let go — throw.', touch: 'Drag {fire} — throw.' },
     done: 'tkThrow' }),
-  3: lesson({ id: 'dart', verb: 'throw', subject: 'dart', action: 'telekinesis', touchWord: 'Telekinesis',
-    lines: { kbm: '{key} · Box the Dart. Throw it home.' },
-    done: 'tkThrow' }),
-  4: lesson({ id: 'plate', verb: 'throw', subject: 'bruiser', action: 'telekinesis', touchWord: 'Telekinesis',
-    lines: { kbm: '{key} · Plate shrugs guns. Throw a rock.' },
-    done: 'throwHit' }),
-  6: lesson({ id: 'shove', verb: 'shove', subject: 'chargers', action: 'shove', touchWord: 'Shove',
-    lines: { kbm: '{key} — send them through each other.' },
+  // The Darts are coming at him.
+  3: lesson({ id: 'shove', verb: 'shove', subject: 'dart', action: 'shove', touchWord: 'Shove',
+    lines: { kbm: '{key} — send them back.', touch: 'Tap {key} — send them back.' },
     done: 'shove' }),
-  // The lock lesson lives here, where four Lancers make leading the shot matter.
-  7: lesson({ id: 'lock', verb: 'tab', subject: 'lancer', action: 'cycleTarget', touchWord: 'Tap a Lancer',
-    lines: { kbm: '{key} — your guns lead it.', touch: '{key} — your guns lead it.' },
-    done: 'lock' }),
-  8: lesson({ id: 'pull', verb: 'pull', subject: 'pack', action: 'pull', touchWord: 'Pull',
-    lines: { kbm: '{key} — bunch them. One throw.' },
+  // The round asks for eight aboard: Pull bunches the ships the ball goes through.
+  4: lesson({ id: 'pull', verb: 'pull', subject: 'pack', action: 'pull', touchWord: 'Pull',
+    lines: { kbm: '{key} — bunch them.', touch: 'Tap {key} — bunch them.' },
     done: 'pull' }),
-  9: lesson({ id: 'pin', verb: 'pin', subject: 'hooker', action: 'pin', touchWord: 'Pin',
-    lines: { kbm: '{key} — stake one. Rope the stake.' },
-    done: 'pin' }),
-  11: lesson({ id: 'bomb', verb: 'bomb', subject: 'warden', action: 'bomb', touchWord: 'Bomb',
-    lines: { kbm: '{key} — stick it. Press again.', touch: '{key} — stick it. Tap again.' },
+  // A Bruiser charges in a straight line.
+  6: lesson({ id: 'bomb', verb: 'bomb', subject: 'bruiser', action: 'bomb', touchWord: 'Bomb',
+    lines: { kbm: '{key} — stick it. Press again.', touch: 'Tap {key} — stick it. Tap again.' },
     done: 'bombBlast' }),
-  12: lesson({ id: 'plow', verb: 'plow', subject: 'rocks', action: 'rig', touchWord: 'Plow',
-    lines: { kbm: '{key} — gather rock. Let it go.' },
+  // A sniper that will not come closer.
+  7: lesson({ id: 'pin', verb: 'pin', subject: 'lancer', action: 'pin', touchWord: 'Pin',
+    lines: { kbm: '{key} — stake one.', touch: 'Tap {key} — stake one.' },
+    done: 'pin' }),
+  // Beside rocks, not the round's mines: the Plow cannot gather a mine (src/systems/plow.js).
+  8: lesson({ id: 'plow', verb: 'plow', subject: 'rocks', action: 'rig', touchWord: 'Plow',
+    lines: { kbm: '{key} — gather. Let it go.', touch: 'Tap {key} — gather. Let it go.' },
     done: 'plowLaunch' }),
+  9: lesson({ id: 'lock', verb: 'tab', subject: 'hooker', action: 'cycleTarget', touchWord: 'Tap one',
+    lines: { kbm: '{key} — your guns lead it.' },
+    done: 'lock' }),
 });
 
 /** A pilot no ship has ever stuck to gets the Rope row in every round up to this one. */
@@ -142,12 +143,12 @@ export const SWARM_WRECK_LESSON = lesson({ id: 'wreck', verb: 'rope', seen: 'wre
 export const SWARM_BOUNCE_LESSON = lesson({ id: 'throwBack', verb: 'throw', seen: 'throwBack', subject: 'bouncedOff', action: 'tether',
   touchWord: 'Rope', lines: { kbm: '{key} lets go. Hits harder.' }, done: 'haulLaunched' });
 
-/** The lesson Round `wave` teaches, or null (boss rounds, and every round past the ladder). */
+/** The lesson Round `wave` teaches, or null (round 5, and every round past nine). */
 export function swarmRoundLesson(wave) {
   return Number.isInteger(wave) ? SWARM_ROUND_LESSONS[wave] || null : null;
 }
 
-/** Rounds 1-12 are the teaching ladder: the tactical brief card stays off the glass there. */
+/** The tactical brief card stays off the glass through this round. The lessons themselves end at round nine. */
 export const SWARM_TEACHING_LADDER_ROUNDS = 12;
 
 /** First-time facts a run teaches once, at the moment they happen (not on the setup screen). */
