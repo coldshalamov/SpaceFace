@@ -9,8 +9,11 @@ const CSS = `
 @layer base {
 /* Bent tube on bare steel. It catches once when the sheet arrives, then burns. */
 ${P} > .sf-runover__flight {
-  align-self:flex-start; text-align:left; background:none !important; border:0 !important; box-shadow:none !important; padding:4px 0 !important; min-height:44px; cursor:pointer;
-  color:#d9fff3; font:400 min(5.6vh, calc(var(--sheet, 88vw) * .057))/1 var(--dp-face-stencil) !important; letter-spacing:.01em; white-space:nowrap;
+  /* Allow 19em for the stencil line inside both ends of the key, including a focus edge. */
+  --inset:clamp(6px, 1vw, 16px);
+  box-sizing:border-box !important; width:100% !important; min-height:44px; text-align:left; cursor:pointer;
+  background:none !important; border:0 !important; box-shadow:none !important; padding:4px var(--inset) !important;
+  color:#d9fff3; font:400 min(5.6vh, calc((var(--sheet) - 2 * var(--inset)) / 19))/1 var(--dp-face-stencil) !important; letter-spacing:.01em !important; white-space:nowrap;
   text-shadow:0 0 3px #6dffcf, 0 0 14px #31ffc6, 0 0 38px rgb(49 255 198 / .6);
 }
 ${P} > .sf-runover__flight:is(:hover,:focus-visible) { color:#fff; text-shadow:0 0 4px #8fffdc, 0 0 22px #31ffc6, 0 0 62px #31ffc6; }
