@@ -52,7 +52,7 @@
 
 **Decision.** An alien nanobot swarm bonds to the tug's targeting computer. Its bullseye is the pointer, drawn over the scene at the exact aim point. Tiny motes shear off the rim and fall back into shape. No simulated follower, smoothing on the centre, magnetism, steering or lag. At reduced motion keep the pin and contact shape.
 
-**In the hand.** Tab sends a streak to the selected enemy and settles into a broken ring underneath it. Keep the sight free. On a legal grab the rim closes into a grip. F sends a filament to that same target. The Rope looks like the swarm turning to thin blue glass, reddening with strain. If F already holds a load, release immediately, even mid-transition. The picture answers the input and never delays it.
+**In the hand.** Tab sends a streak to the selected enemy and settles into a broken ring underneath it. Keep the sight free. On a legal grab the rim closes into a grip: a small claw on the Rope just short of the load, never wound round it. F sends a filament to that same target. The Rope looks like the swarm turning to thin blue glass, reddening with strain. If F already holds a load, release immediately, even mid-transition. The picture answers the input and never delays it.
 
 **Why.** The pilot should feel a second intelligence at work without having to wrestle it for the mouse.
 

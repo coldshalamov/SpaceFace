@@ -230,13 +230,13 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 ### ROPE-19 How does it read?
 
-**Decision.** The lump is the meter. No bar, number or ring. At 3, 5, 8 and 12 aboard a stencil word stamps beside it for 0.8 s: LITTERING, LARCENY, PIRACY, ACT OF GOD. A burst that hits stamps the biggest word it earned, once. A throw that hits nothing gets no word, no big sound and no stop. No words in Adventure, where those are real crimes.
+**Decision.** The lump is the meter. No bar, number or ring, and nothing is ever drawn over it: the pointer's grip stays on the Rope, just short of the lump. Every hull aboard, and the core once it carries one, wears the Plow's amber edge, so dead dark ships still read on a dark floor. At 3, 5, 8 and 12 aboard a stencil word stamps beside it for 0.8 s: LITTERING, LARCENY, PIRACY, ACT OF GOD. A burst that hits stamps the biggest word it earned, once. A throw that hits nothing gets no word, no big sound and no stop. No words in Adventure, where those are real crimes.
 
 **Why.** Each word is what the pilot would be charged with, and it comes back on the sheet.
 
 **Check.** Freeze at two, three and five aboard. A stranger can say which is biggest without the words.
 
-**Now.** Built: `src/ui/swarmJuiceHud.js` draws the word, `src/systems/survivalAnnounce.js` gives Madame Kiln her line on eight or more. Not judged in play.
+**Now.** Built: `src/ui/swarmJuiceHud.js` draws the word, `src/systems/survivalAnnounce.js` gives Madame Kiln her line on eight or more. The edge is `wearHaulRims` in `src/render/haulPresentation.js`, the claw `placeGrip` in `src/render/livingPointer.js`. Not judged in play.
 
 **Picture.** Yes: P2
 
