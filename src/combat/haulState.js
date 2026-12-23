@@ -146,6 +146,36 @@ export function haulCarriedBy(state, id, generation) {
     : haulInAir(state, id, generation);
 }
 
+/** True when the haul on the Rope has ships aboard and `id` is its core or one of them. */
+export function haulHolds(state, id) {
+  const haul = state && state.haul;
+  if (!haul || haul.coreId == null || !haul.ships || haul.ships.length === 0) return false;
+  if (id === haul.coreId) return true;
+  for (const ship of haul.ships) if (ship.id === id) return true;
+  return false;
+}
+
+function haulCoreTouched(state, haul, test) {
+  if (!haul || haul.coreId == null || !haul.ships || haul.ships.length === 0) return null;
+  const core = state.entities?.get(haul.coreId);
+  if (!core || (haul.coreGen != null && core.occupantGeneration !== haul.coreGen)) return null;
+  if (test(core)) return core;
+  for (const ship of haul.ships) {
+    const body = state.entities?.get(ship.id);
+    if (body && (ship.gen == null || body.occupantGeneration === ship.gen) && test(body)) return core;
+  }
+  return null;
+}
+
+/**
+ * The core of the held haul, or else of the flying one, when `test(body)` is true for that core or
+ * any ship aboard it; otherwise null. A bare body on the Rope carries no haul here.
+ */
+export function haulTouched(state, test) {
+  if (!state || typeof test !== 'function') return null;
+  return haulCoreTouched(state, state.haul, test) || haulCoreTouched(state, state.haulFlying, test);
+}
+
 /**
  * What this body weighs by itself. One that carries a throw through the air weighs in as all of it, so
  * whoever makes the wreck of a ship that dies carrying one asks here.

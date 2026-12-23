@@ -11,6 +11,7 @@ import {
   FOUNDRY_GATEHOUSE, foundryGatehouseBay, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
 } from '../data/foundryHall.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
+import { lagrangeOpeningSeat } from './lagrangeCrucible.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { spaceGateForBearing, spaceGateSeat } from '../data/swarmSpaceLevels.js';
 import { gateBearing } from '../data/swarmArenaLayout.js';
@@ -236,6 +237,9 @@ export function findSpaceGateArrival(state, level, radius, options = {}) {
   if (!preferred) return null;
   const player = state?.entities?.get?.(state.playerId);
   const pilot = player && player.alive !== false && player.pos ? player.pos : null;
+  // Lagrange opens with two of them already riding round the star, where a throw goes round.
+  const orbit = Number.isInteger(options.orbitIndex) ? lagrangeOpeningSeat(level, options.orbitIndex) : null;
+  if (orbit && makeSeatTest(state, radius, options)(orbit)) return orbit;
   // Try the authored side first, then the other gates in bearing order. A pilot camping one
   // ring cannot stall the wave: the pack comes in through another clear runway.
   const ordered = gates.slice().sort((a, b) => {

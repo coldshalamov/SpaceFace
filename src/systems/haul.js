@@ -134,6 +134,7 @@ export const haul = {
     on('tether:releaseRated', p => {
       this._release = p.deliberate === true && p.roundCut !== true ? { id: p.targetId, gen: p.targetGeneration ?? null } : null;
     });
+    on('haul:swallowed', p => this._onSwallowed(p));
     for (const name of ['run:ended', 'sector:enter']) on(name, () => { this._endBoth(); this._lost.length = 0; });
     for (const name of ['run:started', 'game:new']) on(name, () => this.newGame());
   },
@@ -246,6 +247,15 @@ export const haul = {
     if (haul !== state.haul) return;
     if (this._pressedAt === state.tick - 1) this._knockedAt = this._pressedAt = state.tick;
     else if (this._remember('machine', p.x, p.z)) this._pressedAt = state.tick;
+  },
+
+  /** Lagrange's star takes all of it, so there is nothing to burst or put down: only the core, for it to eat. */
+  _onSwallowed(p) {
+    const haul = this._carriedBy(p.coreId, p.coreGeneration);
+    if (!haul) return;
+    haul.ships.length = 0;
+    if (haul === this.state.haulFlying) this._endFlight(this.state);
+    else this._letGo();
   },
 
   /** The first hard thing met in a step is what a haul in the air bursts on, at the speed it came in with. */

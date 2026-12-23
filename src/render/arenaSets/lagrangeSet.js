@@ -39,11 +39,6 @@ export function createLagrangeSet(scene, opts = {}) {
     ...level,
     seed: 1,
     planet: { ...level.planet, sun: [-1, 0.35, 0.2], atm: [0.34, 0.50, 0.80] },
-    // The mouth you see is the mouth that swallows.
-    vortex: {
-      ...level.vortex,
-      throatRadius: level.ambient.core.innerThroat.radius,
-    },
     plume: null,
     lights: level.lights.filter(({ id }) => id === 'core' || id === 'spine'),
   }, { ...opts, approachChevrons: [...WEST_RUNWAY, ...westApproachChevrons, ...coveChevrons] });

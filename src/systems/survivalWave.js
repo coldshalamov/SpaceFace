@@ -2377,7 +2377,8 @@ export const survivalWave = {
       const entity = row.entity;
       if (!entity || !entity.pos) continue;
       const data = entity.data || {};
-      if (data.boss != null) continue;
+      // Lagrange's opening pair is not lost: it is waiting at the star for the pilot to come.
+      if (data.boss != null || data.starOrbit === true) continue;
       // A lone screen with no reinforcements left has nothing to orbit. Wake
       // it immediately, even on camera. Its own guns and engines finish the pass.
       const escort = census.actionable === 1 && row.actionable && this._admittedTotal >= this._plannedBodies

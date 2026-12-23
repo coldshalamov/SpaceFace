@@ -123,6 +123,8 @@ export const STILLS = [
   { id: 'station-fuel-tank-wreck', replay: 'adv-sector-traffic', tick: 500, stage: 'station-fuel-tank-wreck', covers: 'Helios fuel tank wrecked: split blackened drum at 0.9 scale on the station flank, peeled lid, hanging band, ember glints in the split' },
   { id: 'yard-station', place: 'sector_ceres_belt', tick: 60, covers: 'Ceres yard station, camera centred on the station', look: { follow: 'station', apronStationId: 'station_ceres' } },
   { id: 'lagrange-start', arenaStart: 'lagrange_crucible', tick: 100, covers: 'Lagrange Rift start: pilot at the start pocket, scorched planet limb sliver at frame edge' },
+  ...[['quiet', 'unfed'], ['half', 'half full'], ['brim', 'one piece short of full'], ['swell', 'swelling'], ['burst', 'letting go']]
+    .map(([id, what]) => ({ id: `lagrange-star-${id}`, arenaStart: 'lagrange_crucible', tick: 300, stage: `star-${id}`, covers: `Lagrange's star ${what}` })),
   { id: 'totem-radiation-lagrange', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-radiation', covers: 'Lagrange Radiation Source dormant: its field pulsing to the reach' },
   { id: 'totem-radiation-lagrange-charged', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-radiation-charged', covers: 'Lagrange Radiation Source on the Line: wider field dosing the hulls inside it' },
   { id: 'totem-bell-lagrange', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-bell', covers: 'Lagrange Shield Bell: a hostile round stopped as a sheet on its bubble' },

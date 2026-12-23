@@ -458,6 +458,8 @@ export function materializeWaveBatch(ctx, request) {
           clusterCenter: clumped ? { x: clumpX, z: clumpZ } : null,
           clusterRadius: SWARM_CLUMP_RADIUS_WU, require, ingress: true, gate: ingressGroup,
           capital: req.capitalBoss === true, openingBay: req.openingBay === true,
+          // The first of them comes in at the gate, so the flare and its line stay true.
+          orbitIndex: req.openingBay === true ? i - 1 : null,
           fileIndex: req.dartLead ? -1 : req.dartFile ? i : null };
         const route = req.foundryPressRoute;
         let open = null;
@@ -483,7 +485,8 @@ export function materializeWaveBatch(ctx, request) {
           deferred++;
           continue;
         }
-        spec.pos = open;
+        spec.pos = { x: open.x, z: open.z };
+        if (open.starOrbit === true) (spec.data ||= {}).starOrbit = true;
       }
       spec.data = spec.data || {};
       // Initial pose is spawn-owned. The eight-arm rig and the first locked tell share +X

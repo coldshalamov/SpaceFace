@@ -230,6 +230,7 @@ const EXPLICIT_RECIPE_CAPTIONS = Object.freeze({
   sfx_fuel_empty: Object.freeze({ text: 'Fuel empty.', urgency: 'high', event: 'fuel.empty' }),
   sfx_work_motor: Object.freeze({ text: 'Machine working.', urgency: 'normal', event: 'work.running' }),
   sfx_work_jam: Object.freeze({ text: 'Machine jammed.', urgency: 'warn', event: 'work.jam' }),
+  sfx_lagrange_star_burst: Object.freeze({ text: 'The star lets go of everything.', urgency: 'high', event: 'lagrange.starBurst' }),
   sfx_anomaly_swell: Object.freeze({ text: 'Anomaly evidence.', urgency: 'normal', event: 'anomaly.evidence' }),
   sfx_kill_sine: Object.freeze({ text: 'Light kill.', urgency: 'high', event: 'kill.light' }),
   sfx_kill_noise: Object.freeze({ text: 'Heavy kill.', urgency: 'high', event: 'kill.heavy' }),

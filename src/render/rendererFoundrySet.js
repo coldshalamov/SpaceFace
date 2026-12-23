@@ -5,6 +5,7 @@ import { createFoundrySet, isFoundrySetEntry } from './arenaSets/foundrySet.js';
 import { createArenaStageSet, isArenaStageEntry } from './arenaSets/arenaStageSet.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isSpaceLevelArena } from '../data/swarmSpaceLevels.js';
+import { lagrangeStarFill, lagrangeStarSwell } from '../systems/lagrangeCrucible.js';
 import { registerHardAdmissionGate } from './pipelineReadiness.js';
 import { arenaSectorForEntry, stormWarn } from './rendererShared.js';
 
@@ -20,6 +21,8 @@ function arenaStageFrameOptions(owner) {
   options.membrane = owner._frameMembrane;
   options.camera = owner.cam?.obj || null;
   options.entities = owner.state?.entityList;
+  options.starFill = lagrangeStarFill(owner.state);
+  options.starSwell = lagrangeStarSwell(owner.state);
   return options;
 }
 

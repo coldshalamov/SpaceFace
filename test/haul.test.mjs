@@ -609,6 +609,17 @@ test('the throat takes no ship off a haul that stays outside, and takes it once 
   assert.deepEqual(h.swallowed, [h.ship.id], 'the same throat, once the ship is loose');
 });
 
+test('a haul fed to the star goes in whole, pays for all of it at once and leaves nothing half held', async t => {
+  const h = await shipInAnOpenRoom(t, 'lagrange_crucible');
+  const paid = [], at = { x: h.core.pos.x, z: h.core.pos.z };
+  h.bus.on('lagrange:fed', p => paid.push(p.count));
+  h.room._toys = [{ ...lagrangeInnerThroat(), center: at, pos: at, anvil: at }];
+  h.run(30, () => h.room._tickToys(SIM_DT, h.state));
+  assert.deepEqual(h.swallowed.sort(), [h.core.id, h.ship.id].sort());
+  assert.equal(paid[0], 1, 'the ship aboard is paid as part of it');
+  assert.ok(!h.state.haul.ships?.length && h.state.haul.coreId == null, 'the Rope holds no haul');
+});
+
 test('the edge of an open room turns loose wrecks back and leaves the ships aboard to the haul', async t => {
   const h = await shipInAnOpenRoom(t, 'cryo_drift');
   const level = ensureSwarmSpaceLevel(h.state);

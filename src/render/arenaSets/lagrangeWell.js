@@ -2,16 +2,19 @@
 // was lost in the yard goes round it far below the flight plane.
 //
 // Two draws. `space-arena-well` is everything that glows: the dust on the funnel, the throat at flight
-// height, the star, and the wake of a load on its way round. `space-arena-wrecks` is every rock and wreck
+// height, the star, the wake of a load on its way round, and the star's shove. `space-arena-wrecks` is every rock and wreck
 // in one buffer. Both move in the vertex shader from one clock, so a frame writes a few uniforms.
 //
 // The funnel leans along the chase camera's fixed line of sight. Over the throat you look straight down it
 // at the star, and from anywhere else in the room the star stands on the side the pull comes from.
 //
+// The star is its own gauge: it grows and goes from cold blue to furnace pink as it is fed, and the throat, the
+// dust and the room's light go with it.
+//
 // Presentation only. Nothing here is higher than WRECK_CEILING_Y, except the throat, which does swallow.
 
 import * as THREE from 'three';
-import { LAGRANGE_RIDE_RADIUS, lagrangeRidePath } from '../../systems/lagrangeCrucible.js';
+import { LAGRANGE_RIDE_RADIUS, LAGRANGE_STAR, lagrangeRidePath, lagrangeStarThroat } from '../../systems/lagrangeCrucible.js';
 
 const TAU = Math.PI * 2;
 export const WELL_RIM_WU = 1500;
@@ -27,7 +30,7 @@ const STAR_GLOW_WU = 330;
 const WAKE_STEPS = 40;
 const SWALLOW_S = 0.7;
 const SWALLOW_POOL = 6;
-const KIND = Object.freeze({ dust: 0, mouth: 1, star: 2, wake: 3 });
+const KIND = Object.freeze({ dust: 0, mouth: 1, star: 2, wake: 3, shove: 4 });
 
 /**
  * Height of the wall at distance `r` from the axis. A wide bowl, not a pipe: from the launch pocket the
@@ -94,12 +97,15 @@ const WELL_VERT = /* glsl */`
 uniform float uClock;
 uniform vec4 uRide;   // angle, how far round (radians), way round, strength
 uniform vec2 uPath;   // how far out it was let go, how far off the path it is
+uniform vec3 uStar;   // how full, how far into its swell, how far out its shove is (over its reach; 0 is none)
 attribute vec4 aWell; // kind, and three numbers that kind reads
 varying vec4 vWell;
 void main() {
   vec3 p = position;
   vWell = aWell;
-  if (aWell.x > 2.5) {
+  if (aWell.x > 3.5) {
+    p *= step(0.001, uStar.z);
+  } else if (aWell.x > 2.5) {
     // The wake lies on the path the load has come (lagrangeRidePath), back to where it was let go.
     float behind = min(aWell.y * 1.25 + 0.03, uRide.y);
     float a = uRide.x - uRide.z * behind;
@@ -112,10 +118,12 @@ void main() {
     // A steady turn at flight height, the same way round as the wrecks.
     float a = uClock * 0.5;
     p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz;
+  } else if (aWell.x > 1.5) {
+    p = STAR_AT + (p - STAR_AT) * (1.0 + 2.3 * uStar.x + 1.7 * uStar.y * uStar.y);
   }
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
-`;
+`.replaceAll('STAR_AT', `vec3(0.0, ${(-WELL_DEPTH_WU + 60).toFixed(1)}, ${((WELL_DEPTH_WU - 60) * LEAN).toFixed(1)})`);
 
 const WELL_FRAG = /* glsl */`
 uniform sampler2D uDust;
@@ -123,9 +131,13 @@ uniform float uClock;
 uniform float uThroat;
 uniform float uFlare;
 uniform vec4 uRide;
+uniform vec3 uStar;
 varying vec4 vWell;
 void main() {
   vec3 col;
+  // Cold blue, then white, then furnace pink when one more piece will do it.
+  vec3 heat = mix(mix(vec3(0.30, 0.52, 1.0), vec3(1.0, 0.80, 0.52), smoothstep(0.12, 0.62, uStar.x)),
+    vec3(1.0, 0.22, 0.30), smoothstep(0.66, 0.95, uStar.x));
   if (vWell.x < 0.5) {
     // y: turns round the axis, z: ln(r), w: r
     float r = vWell.w;
@@ -142,7 +154,8 @@ void main() {
     float light = (streak * (0.17 + 0.36 * lane) + bank * 0.03) * reach * mix(0.16, 1.0, deep);
     col = mix(vec3(0.045, 0.105, 0.24), vec3(0.50, 0.68, 1.0), clamp(light * 1.5, 0.0, 1.0)) * light;
     // The star lights the last of the wall.
-    col += vec3(0.34, 0.52, 0.95) * 0.5 * pow(1.0 - smoothstep(30.0, 150.0, r), 2.0) * (0.35 + streak);
+    float lit = 150.0 + 900.0 * uStar.x;
+    col += heat * (0.5 + 0.3 * uStar.y) * pow(1.0 - smoothstep(30.0, lit, r), 2.0) * (0.35 * (1.0 - uStar.x) + streak);
   } else if (vWell.x < 1.5) {
     // The throat at flight height. y, z: position over the mouth's radius
     float r = length(vWell.yz);
@@ -151,15 +164,27 @@ void main() {
     float arms = texture2D(uDust, vec2(a / 6.2831853 * 2.0 + log(max(r, 0.05)) * 0.9, r * 0.8)).r;
     float lip = smoothstep(uThroat * 0.80, uThroat, r) * (1.0 - smoothstep(uThroat, uThroat * 1.55, r));
     float skirt = smoothstep(uThroat * 0.86, uThroat * 1.05, r) * pow(1.0 - r, 2.2);
-    col = vec3(0.60, 0.80, 1.0) * lip * arms * (0.25 + arms) * 0.42 + vec3(0.14, 0.30, 0.70) * skirt * arms * 0.40;
+    float loud = 1.0 + uStar.x * 0.7 + uStar.y * 1.2;
+    col = (mix(heat, vec3(1.0), 0.45) * lip * arms * (0.25 + arms) * 0.42 + heat * 0.62 * skirt * arms * 0.40) * loud;
   } else if (vWell.x < 2.5) {
     // y, z: position over the glow's radius
     float r = length(vWell.yz);
     if (r >= 1.0) discard;
     float disc = 1.0 - smoothstep(0.085, 0.105, r);
     float halo = pow(1.0 - r, 5.0);
-    col = vec3(0.86, 0.94, 1.0) * disc * (3.2 + uFlare * 3.0)
-      + vec3(0.30, 0.52, 1.0) * halo * (0.85 + uFlare * 1.6);
+    col = mix(heat, vec3(1.0), 0.82 - 0.35 * uStar.x) * disc * (3.2 + uFlare * 3.0 + uStar.y * 2.0)
+      + heat * halo * (0.85 + uFlare * 1.6 + uStar.x * 0.6 + uStar.y * 1.4);
+  } else if (vWell.x > 3.5) {
+    // The shove, at flight height: dust torn outward, its front as ragged as the dust is. y, z over its reach.
+    float r = length(vWell.yz);
+    if (r >= 1.0) discard;
+    float a = atan(vWell.z, vWell.y) / 6.2831853;
+    float torn = texture2D(uDust, vec2(a * 3.0, 0.31)).g * 0.7 + texture2D(uDust, vec2(a * 2.0, 0.77)).r * 0.3;
+    float behind = uStar.z * (0.72 + 0.5 * torn) - r;
+    float front = smoothstep(0.0, 0.035, behind) * exp(-behind * 7.0);
+    float streaks = texture2D(uDust, vec2(a * 4.0, r * 0.5 - uStar.z * 0.8)).r;
+    float spent = 1.0 - smoothstep(0.55, 1.0, max(uStar.z, r));
+    col = mix(vec3(1.0, 0.30, 0.26), vec3(1.0, 0.90, 0.78), front * streaks) * front * (0.05 + streaks * 1.25) * spent * uFlare;
   } else {
     // y: how far behind, z: across
     float across = 1.0 - vWell.z * vWell.z;
@@ -173,7 +198,7 @@ void main() {
 }
 `;
 
-function wellMaterial(texture, throat = 0.35) {
+function wellMaterial(texture) {
   return new THREE.ShaderMaterial({
     name: 'SF_Lagrange_Well',
     vertexShader: WELL_VERT,
@@ -181,10 +206,11 @@ function wellMaterial(texture, throat = 0.35) {
     uniforms: {
       uDust: { value: texture },
       uClock: { value: 0 },
-      uThroat: { value: throat },
+      uThroat: { value: lagrangeStarThroat(0) / MOUTH_WU },
       uFlare: { value: 0 },
       uRide: { value: new THREE.Vector4(0, 0, 1, 0) },
       uPath: { value: new THREE.Vector2(500, 0) },
+      uStar: { value: new THREE.Vector3() },
     },
     transparent: true,
     blending: THREE.AdditiveBlending,
@@ -220,6 +246,7 @@ function wellGeometry() {
     well.push(kind, x, w, 0);
   });
   quad(KIND.mouth, MOUTH_WU, 0, 0, 0);
+  quad(KIND.shove, LAGRANGE_STAR.reach, -12, 0, 0);
   // The star faces the camera, a little clear of the end of the wall.
   quad(KIND.star, STAR_GLOW_WU, -WELL_DEPTH_WU + 60, (WELL_DEPTH_WU - 60) * LEAN, 0.5);
   grid(1, WAKE_STEPS, (u, v) => { position.push(0, 0, 0); well.push(KIND.wake, v, u * 2 - 1, 0); });
@@ -476,7 +503,7 @@ export function mountLagrangeWell(ctx, opts) {
   group.name = 'space-arena-singularity';
   group.position.set(opts.x, 0, opts.z);
   const dust = ctx.own(dustTexture(256));
-  const well = ctx.own(wellMaterial(dust, opts.throatRadius / MOUTH_WU));
+  const well = ctx.own(wellMaterial(dust));
   const wreck = ctx.own(wreckMaterial(dust));
   const wrecks = new THREE.Mesh(ctx.own(lagrangeWreckGeometry()), wreck);
   wrecks.name = 'space-arena-wrecks';
@@ -496,7 +523,7 @@ export function mountLagrangeWell(ctx, opts) {
   const drops = Array.from({ length: SWALLOW_POOL }, () => ({ t: Infinity, x: 0, z: 0, scale: 0 }));
   const pose = new THREE.Object3D();
   let nextDrop = 0, flare = 0, rider = null, flash = 0;
-  const wake = well.uniforms.uRide.value, path = well.uniforms.uPath.value;
+  const wake = well.uniforms.uRide.value, path = well.uniforms.uPath.value, star = well.uniforms.uStar.value;
 
   const swallow = ({ x, z, scale } = {}) => {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
@@ -547,12 +574,24 @@ export function mountLagrangeWell(ctx, opts) {
     if (wake.w < 0.004) wake.w = 0;
   };
 
-  ctx.addFrame((dt, { motionReduce = false, flashReduce = false, center } = {}) => {
+  // It grows into each meal rather than jumping, and beats faster the fuller it is.
+  let beat = 0;
+  const stepStar = (dt, fill, swell, calm, flashReduce) => {
+    star.x += (fill - star.x) * Math.min(1, dt * (fill < star.x ? 9 : 3));
+    star.y = Math.max(0, swell);
+    if (star.z > 0) star.z = star.z >= 1.25 ? 0 : star.z + dt * LAGRANGE_STAR.frontSpeed / LAGRANGE_STAR.reach;
+    beat += dt * (1 + 5 * star.x);
+    const throb = calm ? 0 : Math.max(0, Math.sin(beat)) ** 6 * star.x * 0.35;
+    well.uniforms.uThroat.value = lagrangeStarThroat(star.x) / MOUTH_WU;
+    well.uniforms.uFlare.value = star.z > 0 ? (flashReduce ? 0.4 : 1.2) * (1.25 - star.z) : flare + flash * 0.4 + throb;
+  };
+
+  ctx.addFrame((dt, { motionReduce = false, flashReduce = false, center, starFill = 0, starSwell = -1 } = {}) => {
     const step = dt * (motionReduce ? 0.25 : 1);
     well.uniforms.uClock.value += step;
     wreck.uniforms.uClock.value += step;
     flare = Math.max(0, flare - dt * 2);
-    well.uniforms.uFlare.value = flare + flash * 0.4;
+    stepStar(dt, starFill, starSwell, motionReduce || flashReduce, flashReduce);
     if (falling.visible) stepDrops(dt, motionReduce, flashReduce);
     if (rider || wake.w > 0 || flash > 0) stepWake(dt, center);
   });
@@ -566,6 +605,10 @@ export function mountLagrangeWell(ctx, opts) {
       path.set(from, 0);
       wake.set(Math.atan2(body.pos.z - center.z - opts.z, body.pos.x - center.x - opts.x), 0, way, 0);
     },
+    /** How full it looks, for the room's light. */
+    glow: () => star.x + Math.max(0, star.y) * 1.2,
+    /** It has let go of everything. */
+    burst() { star.z = 0.02; },
     /** It has been thrown on. */
     slung() { flash = 1; },
   };

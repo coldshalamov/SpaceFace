@@ -910,7 +910,19 @@ function haulSwing({ state, spawn, system, step, handsOff }) {
     pace: Math.round(Math.hypot(rock.vel.x, rock.vel.z)), out: Math.round(Math.hypot(rock.pos.x - pl.pos.x, rock.pos.z - pl.pos.z)) };
 }
 
+/** Lagrange's star `mass` full (of 60), from close by: `swell` half way through it, or its shove going out. */
+const starRead = (mass, { swell = false, burst = false } = {}) => ({ state, system, step }) => {
+  const pl = state.entities.get(state.playerId);
+  Object.assign(pl.pos, { x: pl.pos.x - 1130 + 190, z: pl.pos.z - 220 - 190 });
+  pl.vel.x = pl.vel.z = 0;
+  step(1);
+  system('runSession').setStar({ mass, swellAt: swell ? state.simTime - 1.4 : null });
+  return { events: burst ? [['lagrange:starBurst', {}]] : [], holdFrames: burst ? 24 : 50 };
+};
+
 export const STAGES = Object.freeze({
+  'star-quiet': starRead(0), 'star-half': starRead(30), 'star-brim': starRead(57),
+  'star-swell': starRead(60, { swell: true }), 'star-burst': starRead(0, { burst: true }),
   'haul-swing': haulSwing,
   'ship-lineup': shipLineup,
   'enemy-tells': enemyTells,

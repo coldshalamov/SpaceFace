@@ -18,7 +18,7 @@ import { launchPlan, burstPlan, springAccel } from '../matter/aggregateMass.js';
 import { predictTrajectory, createTrajectoryBuffer, TRAJECTORY_BUDGET } from '../matter/aggregateTrajectory.js';
 import { knotThrowDirection } from '../matter/collectorKnot.js';
 import { COLLECTOR_KNOT } from './collectorKnot.js';
-import { LAGRANGE_RIDE_SPEED, lagrangeCoreField, startLagrangeRide, stepLagrangeRide } from '../systems/lagrangeCrucible.js';
+import { LAGRANGE_RIDE_SPEED, lagrangeCoreField, lagrangeStarAimed, startLagrangeRide, stepLagrangeRide } from '../systems/lagrangeCrucible.js';
 import { SIM_DT } from '../core/clock.js';
 
 export const FORECAST_NOTE = 'Forecast — moving bodies and fields change it';
@@ -126,6 +126,7 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
   if (_cands.length > TRAJECTORY_BUDGET.maxBodies) _cands.length = TRAJECTORY_BUDGET.maxBodies;
 
   // The same field kernel the ball feels in execution, sampled per fixed step.
+  const intoStar = !!core && lagrangeStarAimed(state, core.center);
   let fieldAccel = null, ride = null, rideFrom = Infinity, rideTo = Infinity;
   if (live.length) {
     const profile = fieldBodyProfile(ball, state, _profile);
@@ -140,7 +141,7 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
       if (core && rideTo === Infinity) {
         const dx = x - core.center.x, dz = z - core.center.z;
         if (!ride && (ride = startLagrangeRide(dx, dz, vx, vz))) rideFrom = t;
-        const went = ride && stepLagrangeRide(ride, dx, dz, vx, vz, SIM_DT, _ride);
+        const went = ride && stepLagrangeRide(ride, dx, dz, vx, vz, SIM_DT, _ride, intoStar);
         if (went) { out.ax += (_ride.x - vx) / SIM_DT; out.az += (_ride.z - vz) / SIM_DT; }
         if (ride && went !== 'round') rideTo = t;
       }

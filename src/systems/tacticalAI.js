@@ -17,6 +17,7 @@ import { queryStepCraft } from '../core/spatialQuery.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { spaceLevelRoute } from '../data/swarmSpaceLevels.js';
 import { foundryHallRoute } from '../data/foundryHall.js';
+import { lagrangeOpeningOrbit, lagrangeStarFlee } from './lagrangeCrucible.js';
 import { foundryCapitalSeat, foundryGateHold, foundryParkingLine, foundryPressApproachPoint } from './foundryGate.js';
 import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
 import { kilnbackDecision } from '../ai/kilnback.js';
@@ -408,8 +409,12 @@ export function createTacticalAISystem({
     if (!live) return false;
     // Round four's two rivers cross the start press on their way in, while the pilot is near it.
     if (actor && live.run?.wave === 4 && foundryPressApproachPoint(live, actor, out)) return true;
-    if (searching) return false;
     const space = activeSwarmSpaceLevel(live);
+    // Lagrange opens with two of them riding round its star. Later, everyone who can read the room gets clear
+    // of it while it swells. A dart never could.
+    if (space?.vortex && actor && (lagrangeOpeningOrbit(live, space, actor, out)
+      || (actor.data?.lootTableId !== 'detonator_dart' && lagrangeStarFlee(live, space, fromX, fromZ, out)))) return true;
+    if (searching) return false;
     if (space) return spaceLevelRoute(space, fromX, fromZ, toX, toZ, out);
     const hall = activeFoundryHall(live);
     return hall ? foundryHallRoute(hall, fromX, fromZ, toX, toZ, out) : false;

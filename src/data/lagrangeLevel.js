@@ -229,7 +229,7 @@ export function LAGRANGE_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
     ambient: {
       core: {
         kind: 'well', center: LAGRANGE_CORE, radius: 1050, strength: 185,
-        falloff: 1.15, innerThroat: { radius: 95, strength: 780 },
+        falloff: 1.15,
       },
       planet: {
         kind: 'well', center: LAGRANGE_PLANET, innerRadius: LAGRANGE_PLANET.innerRadius,

@@ -111,7 +111,7 @@ import { SURVIVAL_COHORT_TAG } from './waveMaterialization.js';
 import { compileSwarmOptic } from '../data/swarmOpticArenas.js';
 import { CRYO_ARENA_ID } from './cryoDriftArena.js';
 import {
-  LAGRANGE_ARENA_ID, markLagrangeRide, markLagrangeSlingshot, startLagrangeRide, stepLagrangeRide, stepLagrangeSlingshot,
+  LAGRANGE_ARENA_ID, isLagrangeShoved, lagrangeStarAimed, lagrangeStarThroat, markLagrangeRide, markLagrangeSlingshot, startLagrangeRide, stepLagrangeRide, stepLagrangeSlingshot,
 } from './lagrangeCrucible.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
 import { SIM_DT } from '../core/clock.js';
@@ -765,7 +765,7 @@ function spaceFightSpot(room, pos, radius) {
   const x = pos.x - room.at.x, z = pos.z - room.at.z;
   if (Math.hypot(x / (room.halfX - pad), z / (room.halfZ - pad)) > 1) return false;
   if (room.vortex && Math.hypot(pos.x - room.vortex.x, pos.z - room.vortex.z)
-      <= room.ambient.core.innerThroat.radius + pad) return false;
+      <= lagrangeStarThroat(1) + pad) return false;
   return !room.gates.some(({ pos: gate, dir, runwayWu }) => {
     const dx = pos.x - gate.x, dz = pos.z - gate.z;
     return dx * dir.x + dz * dir.z < runwayWu + pad && Math.abs(dx * dir.z - dz * dir.x) < 60 + pad;
@@ -1171,6 +1171,7 @@ export const swarmArena = {
       if (!body || body.alive === false || !body.pos || !body.vel
         || !ARENA_LAGRANGE_TYPES.includes(body.type)
         || !isDynamicPhysicsBodyEntity(body)) continue;
+      if (isLagrangeShoved(body, now)) { this._slingshotPasses.delete(body); continue; }
       const thrown = body.id !== heldId && Number(body.data?.thrownByPlayerUntil) >= now;
       if (thrown && this._lagrangeRideStep(state, level, body, now)) continue;
       const pass = this._slingshotPasses.get(body);
@@ -1186,9 +1187,10 @@ export const swarmArena = {
     }
   },
 
-  _lagrangeSlung(body, now, heard) {
+  /** `round`: it has been all the way round the star, not only past it. */
+  _lagrangeSlung(body, now, heard, round = false) {
     markLagrangeSlingshot(body, now);
-    this.bus?.emit('lagrange:slingshot', { entityId: body.id, pos: { x: body.pos.x, z: body.pos.z } });
+    this.bus?.emit('lagrange:slingshot', { entityId: body.id, round, pos: { x: body.pos.x, z: body.pos.z } });
     if (heard) this.bus?.emit('audio:cue', { id: 'massline.slingshotApex' });
   },
 
@@ -1205,7 +1207,8 @@ export const swarmArena = {
       pass.ride = ride;
       this.bus?.emit('lagrange:ride', { entityId: body.id, pos: { x: body.pos.x, z: body.pos.z }, from: ride.from, way: ride.way });
     }
-    const went = stepLagrangeRide(pass.ride, dx, dz, body.vel.x, body.vel.z, SIM_DT, _rideVel);
+    const went = stepLagrangeRide(pass.ride, dx, dz, body.vel.x, body.vel.z, SIM_DT, _rideVel,
+      lagrangeStarAimed(state, level.vortex));
     if (went !== 'round') { pass.ride = null; pass.spent = true; }
     if (!went) return false;
     const mass = resolvePhysicsBodySpec(body).mass;
@@ -1213,7 +1216,7 @@ export const swarmArena = {
     markLagrangeRide(body, state.tick);
     // A living ship gets its helm back when the throw runs out; dead weight is thrown until it lands.
     if (body.type !== 'ship' && body.type !== 'drone' && body.data.thrownByPlayerUntil - now < 2) stampPlayerThrow(state, body);
-    if (went === 'slung') this._lagrangeSlung(body, now, true);
+    if (went === 'slung') this._lagrangeSlung(body, now, true, true);
     else markLagrangeSlingshot(body, now);
     return true;
   },

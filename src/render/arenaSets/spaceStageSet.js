@@ -26,6 +26,9 @@ import {
 import { mountCryoIce } from './cryoIce.js';
 import { mountLagrangeWell } from './lagrangeWell.js';
 
+/** What Lagrange's light turns to as its star fills. */
+const FED_STAR = new THREE.Color(0xff6a52);
+
 export function preloadThemedRocks({ arenaId, renderer, isActive, signal, loadPart = loadAuthoredPart, owner = `arena-stage-set:${arenaId}` }) {
   if (!renderer) return Promise.resolve();
   const root = isReleaseAssetMode() ? RELEASE_PROP_ROOT : PROP_ROOT;
@@ -110,6 +113,8 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
       accentHex: level.gates?.[0]?.accentHex ?? (arenaId === 'cryo_drift' ? 0xff9e42 : 0x6ad4ff),
       markedCorridor: arenaId === 'cryo_drift' ? level.corridors?.find(row => row.id === 'cathedral-corridor') : null,
       approachChevrons: opts.approachChevrons,
+      // Cryo's shelter arrows stand beside the start: keep their amber under the pilot.
+      pipGlow: arenaId === 'cryo_drift' ? 0.45 : undefined,
     });
     for (const load of perimeter.loads || []) readyTasks.push(load);
     if (level.setpieces && level.setpieces.length > 0) {
@@ -156,6 +161,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
     /** The core has hold of this live body; `ride` is the event that said so. */
     ride(body, ride) { vortex?.ride(body, ride, center); },
     slung() { vortex?.slung(); },
+    burst() { vortex?.burst(); },
     ice,
     frame(dt, frameOpts = {}) {
       const membrane = frameOpts && typeof frameOpts.toLocal === 'function'
@@ -168,6 +174,8 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
       tick.motionReduce = motionReduce;
       tick.flashReduce = flashReduce;
       tick.clock += safeDt;
+      tick.starFill = frameOpts?.starFill ?? 0;
+      tick.starSwell = frameOpts?.starSwell ?? -1;
       ice?.frame(safeDt, frameOpts);
       for (let i = 0; i < frameHandlers.length; i++) frameHandlers[i](safeDt, tick);
       if (membrane) membrane.toLocal(center, local);
@@ -176,6 +184,11 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
       for (let i = 0; i < lights.length; i++) {
         const { light, def } = lights[i];
         light.position.set((def.x || 0) + local.x, def.y || 40, (def.z || 0) + local.z);
+        if (vortex && def.id === 'core') {
+          const glow = vortex.glow();
+          light.intensity = def.intensity * (1 + 1.5 * glow);
+          light.color.setHex(def.color).lerp(FED_STAR, Math.min(1, glow));
+        }
       }
     },
     dispose() {

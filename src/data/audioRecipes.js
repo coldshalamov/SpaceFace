@@ -24,6 +24,30 @@ import { STATION_LIFE_AUDIO_RECIPES } from './stationLifeAudio.js';
 import { IRON_KRAKEN_AUDIO_RECIPES } from './ironKrakenAudio.js';
 import { HAUL_AUDIO_RECIPES } from './haulAudio.js';
 
+// A cable letting go of its load: the crack, the air it tears, the recoil in the drum and the drum ringing.
+const CABLE_RECOIL = [
+  { type: 'noise_burst', noiseColor: 'white', filterType: 'highpass', filterFreq: 1300, filterQ: 0.7, gainEnvelope: { attack: 0.001, decay: 0.022, sustain: 0.06, release: 0.05 }, gain: 3.4 },
+  { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 900, filterQ: 0.8, gainEnvelope: { attack: 0.002, decay: 0.09, sustain: 0.08, release: 0.12 }, delayS: 0.012, gain: 2.2 },
+  { type: 'oscillator', wave: 'sine', baseFreq: 190, freqSweep: [190, 46], sweepTimeS: 0.12, gainEnvelope: { attack: 0.001, decay: 0.14, sustain: 0.2, release: 0.18 }, gain: 2.6 },
+  { type: 'oscillator', wave: 'triangle', baseFreq: 371, gainEnvelope: { attack: 0.001, decay: 0.06, sustain: 0.2, release: 0.24 }, delayS: 0.012, gain: 0.55 },
+  { type: 'oscillator', wave: 'triangle', baseFreq: 607, gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.15, release: 0.18 }, delayS: 0.012, gain: 0.35 },
+];
+
+/** A card dropping on its chain: steel links over a cog, crowding together as it falls, then stopped dead. */
+const chainRun = (start, stop, links, ring, weight) => [
+  ...Array.from({ length: links }, (_, i) => {
+    const delayS = start + (stop - start) * (i / links) ** 0.62, hz = ring * (1 - 0.45 * i / links) * (i % 2 ? 0.86 : 1);
+    return [
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: hz * 1.7, filterQ: 3, gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0.05, release: 0.02 }, delayS, gain: 2.4 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: hz, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.12, release: 0.06 }, delayS, gain: 0.85 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: hz * 1.483, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.1, release: 0.04 }, delayS, gain: 0.5 },
+    ];
+  }).flat(),
+  { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 1100, filterQ: 0.8, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.1, release: 0.05 }, delayS: stop, gain: 3 },
+  { type: 'oscillator', wave: 'sine', baseFreq: weight, freqSweep: [weight, weight * 0.4], sweepTimeS: 0.09, gainEnvelope: { attack: 0.001, decay: 0.1, sustain: 0.2, release: 0.16 }, delayS: stop, gain: 5 },
+  { type: 'oscillator', wave: 'triangle', baseFreq: weight * 2.9, gainEnvelope: { attack: 0.001, decay: 0.06, sustain: 0.2, release: 0.24 }, delayS: stop, gain: 1.1 },
+];
+
 export const RECIPES = [
   // Material reactions share the combat voice budget and spatial bus.
   {
@@ -1189,19 +1213,9 @@ export const RECIPES = [
     // they fall, each brought up short by its own weight.
     id: 'sfx_card_chain_rattle',
     category: 'ui', type: 'noise_filtered', noiseColor: 'pink',
-    gainEnvelope: { attack: 0.05, decay: 0.3, sustain: 0.4, release: 0.2 },
-    filterType: 'bandpass', filterFreq: 620, filterQ: 0.9,
-    parts: [
-      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 3100, filterQ: 5, gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0, release: 0.02 }, delayS: 0.05, repeatCount: 5, repeatIntervalS: 0.046, gain: 4 },
-      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 2600, filterQ: 5, gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0, release: 0.02 }, delayS: 0.27, repeatCount: 6, repeatIntervalS: 0.027, gain: 4 },
-      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 2100, filterQ: 6, gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0, release: 0.025 }, delayS: 0.3, repeatCount: 5, repeatIntervalS: 0.043, gain: 4 },
-      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 1700, filterQ: 6, gainEnvelope: { attack: 0.001, decay: 0.016, sustain: 0, release: 0.025 }, delayS: 0.505, repeatCount: 7, repeatIntervalS: 0.025, gain: 4 },
-      { type: 'oscillator', wave: 'triangle', baseFreq: 1723, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0, release: 0.03 }, delayS: 0.06, repeatCount: 9, repeatIntervalS: 0.069, gain: 0.3 },
-      { type: 'oscillator', wave: 'triangle', baseFreq: 168, freqSweep: [168, 84], sweepTimeS: 0.07, gainEnvelope: { attack: 0.001, decay: 0.06, sustain: 0.2, release: 0.12 }, delayS: 0.44, gain: 1.7 },
-      { type: 'oscillator', wave: 'triangle', baseFreq: 531, gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.2, release: 0.16 }, delayS: 0.44, gain: 0.34 },
-      { type: 'oscillator', wave: 'triangle', baseFreq: 141, freqSweep: [141, 66], sweepTimeS: 0.08, gainEnvelope: { attack: 0.001, decay: 0.07, sustain: 0.2, release: 0.15 }, delayS: 0.69, gain: 2 },
-      { type: 'oscillator', wave: 'triangle', baseFreq: 439, gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.2, release: 0.2 }, delayS: 0.69, gain: 0.36 },
-    ],
+    gainEnvelope: { attack: 0.05, decay: 0.3, sustain: 0.3, release: 0.2 }, gainMult: 0.8,
+    filterType: 'bandpass', filterFreq: 480, filterQ: 0.9,
+    parts: [...chainRun(0.05, 0.5, 9, 1560, 156), ...chainRun(0.3, 0.92, 11, 1240, 128)],
   },
   {
     id: 'sfx_swarm_volley_body',
@@ -2389,6 +2403,19 @@ export const RECIPES = [
       { type: 'noise_burst', filterType: 'bandpass', filterFreq: 1800, filterQ: 1, gainEnvelope: { attack: 0.002, decay: 0.11, sustain: 0.05, release: 0.06 }, gain: 1.3 },
     ],
   },
+  {
+    // The same cable let go at the very top of the swing: a quarter higher and it rings on.
+    id: 'sfx_rope_launch_razor', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    baseFreq: 862.5, freqSweep: [862.5, 412.5], sweepTimeS: 0.088,
+    gainEnvelope: { attack: 0.002, sustain: 0.065, release: 0.46 },
+    lfoRate: 8, lfoDepth: 0.08, transientClick: { gain: 0.34 },
+    reverbMix: 0.18, reverbDecay: 0.6,
+    parts: [
+      { type: 'noise_burst', filterType: 'highpass', filterFreq: 2600, filterQ: 0.7, gainEnvelope: { attack: 0.001, decay: 0.015, sustain: 0, release: 0.01 }, gain: 1.4 },
+      { type: 'oscillator', wave: 'sine', baseFreq: 150, freqSweep: [150, 55], sweepTimeS: 0.07, gainEnvelope: { attack: 0.002, decay: 0.09, sustain: 0.2, release: 0.08 }, gain: 1.6 },
+      { type: 'noise_burst', filterType: 'bandpass', filterFreq: 2250, filterQ: 1, gainEnvelope: { attack: 0.002, decay: 0.11, sustain: 0.05, release: 0.06 }, gain: 1.3 },
+    ],
+  },
   // Three ships' own voices for the moment their trick pays. Clockwork first, then the machine.
   {
     // Hitch: the drum groans, the winch runs its whole wheel in one go with the teeth crowding
@@ -2448,6 +2475,12 @@ export const RECIPES = [
     id: 'sfx_rope_ratchet', category: 'weapon', type: 'noise_burst', noiseColor: 'pink',
     filterType: 'bandpass', filterFreq: 1550, filterQ: 3.5,
     gainEnvelope: { attack: 0.001, sustain: 0.005, release: 0.038 },
+    // A pawl dropping into a wheel: the tooth, the pawl's own note, the drum it knocks on.
+    parts: [
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 2300, filterQ: 2.2, gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0.05, release: 0.02 }, gain: 2.4 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 640, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.1, release: 0.04 }, gain: 0.7 },
+      { type: 'oscillator', wave: 'sine', baseFreq: 210, freqSweep: [210, 120], sweepTimeS: 0.03, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.1, release: 0.03 }, gain: 1.4 },
+    ],
   },
   {
     // The instrument pitches this reed with load, alongside the sampled scrape.
@@ -4241,6 +4274,36 @@ export const RECIPES = [
     filterType: 'bandpass', filterFreq: 2400, filterQ: 2.0,
     pitchRange: [0.98, 1.02],
   },
+  // Lagrange's star (src/systems/lagrangeStar.js). Its tick is an escapement's: the rate and the gap between
+  // ticks say how full it is. The swell is the two seconds before it lets go, and stops dead on the burst.
+  {
+    id: 'sfx_lagrange_star_tick',
+    category: 'explosion',
+    type: 'oscillator',
+    wave: 'triangle',
+    baseFreq: 460, freqSweep: [460, 250], sweepTimeS: 0.05,
+    gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.2 },
+    subBass: { gain: 0.35 },
+    pitchRange: [1, 1],
+  },
+  {
+    id: 'sfx_lagrange_star_swell',
+    category: 'explosion',
+    type: 'oscillator',
+    wave: 'sawtooth',
+    baseFreq: 48, freqSweep: [48, 390], sweepTimeS: 2,
+    gainEnvelope: { attack: 1.7, sustain: 0.0, release: 0.3 },
+    filterType: 'lowpass', filterFreq: 1300, filterQ: 1.2,
+    reverbMix: 0.15, reverbDecay: 0.6,
+    pitchRange: [1, 1],
+  },
+  {
+    id: 'sfx_lagrange_star_burst',
+    category: 'explosion',
+    type: 'layered',
+    layers: ['sfx_explosion_large', 'sfx_massseed_collapse'],
+    pitchRange: [0.85, 0.9],
+  },
   // Lash release: the beam letting go without a launch — a short descending glass fizzle
   // over a quick sub exhale. Fired at low gain for an empty-beam close and fuller when a
   // clump slips the beam (strain break / forced drop).
@@ -4868,6 +4931,13 @@ export const RECIPES = [
     subBass: { startFreq: 62, endFreq: 28, dur: 0.45, gain: 0.95 },
     transientClick: { gain: 0.75 },
     pitchRange: [0.96, 1.03],
+    // The hit is over in a tenth of a second; the wreck goes on folding.
+    parts: [
+      { type: 'oscillator', wave: 'triangle', baseFreq: 118, freqSweep: [118, 44], sweepTimeS: 0.3, gainEnvelope: { attack: 0.002, decay: 0.3, sustain: 0.2, release: 0.35 }, distortionAmount: 0.5, distortionCurve: 'tanh', gain: 1.8 },
+      { type: 'noise_burst', noiseColor: 'pink', filterType: 'bandpass', filterFreq: 260, filterQ: 0.8, gainEnvelope: { attack: 0.004, decay: 0.32, sustain: 0.22, release: 0.4 }, gain: 3 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 720, filterQ: 1.4, gainEnvelope: { attack: 0.002, decay: 0.05, sustain: 0.1, release: 0.05 }, delayS: 0.13, repeatCount: 3, repeatIntervalS: 0.115, gain: 1.7 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 430, filterQ: 1.6, gainEnvelope: { attack: 0.002, decay: 0.07, sustain: 0.1, release: 0.08 }, delayS: 0.21, repeatCount: 2, repeatIntervalS: 0.19, gain: 2 },
+    ],
   },
   {
     id: 'sfx_rope_release_snap',
@@ -4881,6 +4951,7 @@ export const RECIPES = [
     distortionAmount: 0.25, distortionCurve: 'tanh',
     transientClick: { gain: 0.9 },
     pitchRange: [0.96, 1.05],
+    parts: CABLE_RECOIL,
   },
   {
     // The pull that drags a ship out of a jump: a hawser taking a load too big for it.
@@ -5071,6 +5142,23 @@ export const RECIPES = [
     pitchRange: [0.96, 1.04],
   },
   {
+    // A hull banks off a steel wall: a struck plate, its overtones out of tune with each other, dying away.
+    id: 'wall_bank_ring',
+    twin: 'combat:wallBank',
+    category: 'impact',
+    type: 'oscillator', wave: 'triangle',
+    baseFreq: 318, freqSweep: [330, 312], sweepTimeS: 0.05,
+    gainEnvelope: { attack: 0.001, decay: 0.12, sustain: 0.22, release: 0.5 },
+    subBass: { startFreq: 104, endFreq: 46, dur: 0.12, gain: 0.8 },
+    transientClick: { gain: 0.8 },
+    pitchRange: [0.96, 1.04],
+    parts: [
+      { type: 'oscillator', wave: 'sine', baseFreq: 877, gainEnvelope: { attack: 0.001, decay: 0.1, sustain: 0.2, release: 0.42 }, gain: 0.55 },
+      { type: 'oscillator', wave: 'sine', baseFreq: 1717, gainEnvelope: { attack: 0.001, decay: 0.07, sustain: 0.12, release: 0.26 }, gain: 0.34 },
+      { type: 'noise_burst', filterType: 'bandpass', filterFreq: 3100, filterQ: 1.4, gainEnvelope: { attack: 0.002, decay: 0.09, sustain: 0, release: 0.05 }, delayS: 0.012, gain: 0.5 },
+    ],
+  },
+  {
     // The crusher's jaws close: grind under a crack.
     id: 'crusher_bite',
     twin: 'combat:crushed',
@@ -5258,8 +5346,8 @@ export const SAMPLE_BINDINGS = {
   sfx_hero_wallop: { id: 'sfx_hero_wallop', share: 0.7 },
   sfx_throw_impact_light: { id: 'sfx_throw_impact_light', share: 0.7 },
   sfx_throw_impact_medium: { id: 'sfx_throw_impact_medium', share: 0.7 },
-  sfx_throw_impact_heavy: { id: 'sfx_throw_impact_heavy', share: 0.7 },
-  sfx_rope_release_snap: { id: 'sfx_rope_release_snap', share: 0.7 },
+  sfx_throw_impact_heavy: { id: 'sfx_throw_impact_heavy', share: 0.45 },
+  sfx_rope_release_snap: { id: 'sfx_rope_release_snap', share: 0.3 },
   sfx_rope_throw_whoosh: { id: 'sfx_rope_throw_whoosh', share: 0.75 },
   sfx_tumble_whoosh: { id: 'sfx_tumble_whoosh', share: 0.75, gain: 0.55 },
   sfx_champion_arrive: { id: 'sfx_champion_arrive', share: 0.7 },

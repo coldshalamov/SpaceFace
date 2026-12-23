@@ -53,6 +53,22 @@ export const KILN_LINES = Object.freeze({
       "Tumbling. The crowd's leaning left.",
     ]),
   }),
+  'star:round': Object.freeze({
+    on: 'lagrange:slingshot',
+    when: Object.freeze({ round: true }),
+    perRun: 1,
+    foundryOnly: false,
+    afterS: 0,
+    lines: Object.freeze(['Let go mid-orbit. Comes back faster.']),
+  }),
+  'star:burst': Object.freeze({
+    on: 'lagrange:starBurst',
+    when: null,
+    perRun: 1,
+    foundryOnly: false,
+    afterS: 0,
+    lines: Object.freeze(["Star's full. Yard's empty.", 'You overfed it. Everybody got some.']),
+  }),
   'rope:selfSling': Object.freeze({
     on: 'massline:selfSling',
     when: null,

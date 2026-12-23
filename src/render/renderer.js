@@ -15537,6 +15537,7 @@ export const render = {
     onBus('combat:shattered', p => this._arenaStageSet?.ice?.shatter(p));
     onBus('lagrange:swallowed', (p) => this._arenaStageSet?.swallow?.(p));
     onBus('lagrange:ride', (p) => this._arenaStageSet?.ride?.(this.state.entities.get(p.entityId), p));
+    onBus('lagrange:starBurst', () => this._arenaStageSet?.burst?.());
     onBus('lagrange:slingshot', () => this._arenaStageSet?.slung?.());
     onBus('entity:destroyed', (receipt) => this._onPresentationEntityDestroyed(receipt), { presentation: true });
     // A committed packet owns represented ship fits. This event remains the entry

@@ -926,6 +926,7 @@ export const swarmCourseTwists = {
       this._ledger.onChargeDetonated(p, tick, this.state);
     });
     on('combat:crushed', (p) => { if (this._ledger) this._ledger.onCrushed(p); });
+    on('lagrange:swallowed', (p) => { if (this._ledger) this._ledger.onSwallowed(p); });
     on('swarm:bossHp', (p) => this._onBossHpForTurn(p));
   },
   _onWavePlanned(payload) {

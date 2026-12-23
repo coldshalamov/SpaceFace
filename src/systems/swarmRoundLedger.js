@@ -175,6 +175,12 @@ export function createRoundLedger({ wave, arenaId, budget, turnOn }) {
       }
     },
 
+    /** Lagrange's star took this hull. Its kill is on the record already: the bite that took it was the kill. */
+    onSwallowed(p) {
+      const entry = entryByVictim.get(p?.id);
+      if (entry) entry.swallowed = true;
+    },
+
     /** Twist-module facts (host.fact): riders carried, thefts, pairs together… */
     fact(name, value) {
       if (typeof name === 'string' && name) facts.module[name] = value;
