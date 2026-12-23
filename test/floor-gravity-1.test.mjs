@@ -712,11 +712,21 @@ async function hallRun(t, spawn, { walls = false } = {}) {
       return struck;
     },
     met: (a, b) => h.hits.filter(p => (p.aId === a.id && p.bId === b.id) || (p.aId === b.id && p.bId === a.id)),
-    /** Rope the crate with F and let it swing until it has come this far up the hall. */
-    swing(z) {
+    /**
+     * Rope the crate with F and touch the reel: a catch left alone winds itself in (rope-swing-length.test.mjs),
+     * and these throws are aimed along the hall at the length it was caught at.
+     */
+    rope() {
       h.step();
       h.tap(h.core);
       assert.equal(state.player.tether.active && state.player.tether.targetId, h.core.id, 'F puts the crate on the Rope');
+      send(flightKeyDownDescriptor(state, { code: 'BracketRight' }, () => null));
+      h.step();
+      send(flightKeyUpDescriptor({ code: 'BracketRight' }));
+    },
+    /** Let the crate on the Rope swing until it has come this far up the hall. */
+    swing(z) {
+      h.rope();
       for (let i = 0; i < 150 && h.core.pos.z - start.z < z; i++) h.step();
     },
     /** Let go with F and report the step before the press, the press and the step after. */
@@ -899,14 +909,13 @@ test('F at three Wasps 200 WU away: a crate and a rock break all three, as they 
 test('F on the very step a ship breaks on it: the crate flies on at the next', async t => {
   const swung = () => hallRun(t, ({ crate, enemy }) => ({
     core: crate(170, -130, { x: 0, z: 102 }), wasp: enemy('wasp_swarmer', 170, 0), next: enemy('wasp_swarmer', 170, 130) }));
-  const rope = h => { h.step(); h.tap(h.core); };
   const first = await swung();
   let steps = 0;
-  for (rope(first); steps < 150 && !first.met(first.core, first.wasp).length; steps++) first.step();
+  for (first.rope(); steps < 150 && !first.met(first.core, first.wasp).length; steps++) first.step();
   assert.ok(!first.wasp.alive);
 
   const h = await swung();
-  rope(h);
+  h.rope();
   for (let i = 1; i < steps; i++) h.step();
   assert.ok(h.wasp.alive);
   const { before, cut, after, at } = h.letGo();
