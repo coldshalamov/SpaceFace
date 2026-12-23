@@ -83,7 +83,7 @@ ${S}.sf-run-flight .sf-alert.sf-alert--floor .sf-alert__text { display:-webkit-b
     box-sizing:border-box; max-width:calc(100vw - 520px - var(--sf-safe-inset-x, 0px) - var(--sf-safe-inset-x, 0px));
     white-space:normal;
   }
-  :root:not([data-sf-mobile-flight="1"]) ${S} #alerts .sf-alert__text { min-width:0; overflow-wrap:anywhere; }
+  :root:not([data-sf-mobile-flight="1"]) ${S} #alerts .sf-alert__text { min-width:0; overflow-wrap:anywhere; text-wrap:balance; }
   :root:not([data-sf-mobile-flight="1"]) ${S} #alerts .dp-annunc__lens { flex:none; }
 }
 @media (min-width:761px) and (max-width:1099px) {

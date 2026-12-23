@@ -217,7 +217,7 @@ export const raceBoardScreen={
       if(result.precisionBest>1)receipt.appendChild(el('p','k-sentence',`Best precision chain: ${result.precisionBest} gates.`));
       for(const pilot of result.raceStandings||[])receipt.appendChild(el('p','k-sentence',
         `${pilot.position}. ${pilot.name} · ${pilot.status==='finished'?formatRaceTime(pilot.elapsedS):pilot.status==='dnf'?'Did not finish':'Still on course when you finished'}`));
-      if(result.status==='dnf')receipt.appendChild(el('p','k-sentence','The run ended without a finish. Select the course to retry; your clean best is safe.'));
+      if(result.status==='dnf')receipt.appendChild(el('p','k-sentence','The run ended without a finish. Select the course to try again; your clean best is safe.'));
       const contract=raceContractById(result.racingContractId),level=contract&&raceLevelById(contract.levelId);
       const cupResult = result.raceMode === 'cup';
       const retryableHeat = cupResult && result.status === 'dnf' && cup?.status === 'ready'

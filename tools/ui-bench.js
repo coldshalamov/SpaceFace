@@ -2827,6 +2827,8 @@ async function mountFlightHud(opts = {}) {
   // index.html seats it inside the Stage banner slot, so banner cards (postcard, tutorial card)
   // join the same lane the HUD places; the bench page carries the same slot.
   (document.getElementById('sf-stage-banner') || hudRoot.parentElement || hudRoot).appendChild(alertsRoot);
+  // The game always runs its banners through the Stage: one seat, most urgent first.
+  ctx.stage = (await import('../src/ui/stage.js')).createStage(ctx);
   const alerts = createAlerts(ctx);
   hudRoot.dataset.threat = hudRoot.dataset.threat || 'contact';
   document.body.classList.remove('sf-swarm-flight');

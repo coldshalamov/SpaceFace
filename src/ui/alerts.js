@@ -43,6 +43,13 @@ export const FOUNDRY_RETURN_ALERT = 'foundry-return';
 
 export { VOICE_OWNED_ALERT_TEXTS, normalizeAlertToastText, isVoiceOwnedAlertToast } from '../data/alertVoice.js';
 
+/** What a pill counts as when it asks for the one banner seat. A state that simply goes on (Wanted, hull
+ *  critical) gives way to Dock, which is how you end it; a missile lock does not. */
+function seatRank(rec) {
+  if (rec._bar) return 'countdown';
+  return rec.sev === 'danger' && rec.ttl === Infinity && rec.key !== 'lock' ? 'standing' : rec.sev;
+}
+
 const BLOCKED_OUTPUT_STATES = new Set(['starved', 'no-power', 'backlogged']);
 
 // STORY-02 — short grant names for `research:pointsChanged`. The writer carries `scope`
@@ -286,7 +293,7 @@ export function createAlerts(ctx) {
     if (stage) {
       const el = ensureEl(rec);
       if (rec._txt.textContent !== rec.text) rec._txt.textContent = rec.text;
-      rec.stageHandle = stage.show('banner', el, { id: `alert:${rec.key}`, severity: rec._bar ? 'countdown' : rec.sev,
+      rec.stageHandle = stage.show('banner', el, { id: `alert:${rec.key}`, severity: seatRank(rec),
         bare: true, persistent: rec.ttl === Infinity, takeSeat: !!rec._bar });
     } else {
       render();
@@ -327,7 +334,7 @@ export function createAlerts(ctx) {
     let winner = null;
     let rank = SEV_RANK[floorHandleSev] || 0;
     for (const rec of map.values()) {
-      const level = SEV_RANK[rec._bar ? 'countdown' : rec.sev] ?? SEV_RANK.info;
+      const level = SEV_RANK[seatRank(rec)] ?? SEV_RANK.info;
       if (level > rank) { winner = rec; rank = level; }
     }
     if (floorEl) floorEl.hidden = !!winner || !floorHandleSev;

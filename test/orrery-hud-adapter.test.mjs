@@ -296,8 +296,8 @@ test('D240: the live context strip is a measured obstacle again, for arrows and 
     'the shared geometry observer tracks growth of the live context strip');
   assert.match(src, /function applyMeasuredHudGeometry\(\)\s*\{\s*invalidateObjectiveEdgeBoxes\(\)/s,
     'an observed change refreshes arrow and tell obstacles from the measured boxes');
-  assert.match(src, /const measuredLeft = objectiveEdgeObstacles\(\)\.left;[\s\S]{0,400}?reserved\.push\(measuredLeft\)/,
-    'doctrine tells yield to the same measured strip');
+  assert.match(src, /const plates = objectiveEdgeObstacles\(\);\s*if \(plates\.left\) reserved\.push\(plates\.left\);\s*if \(plates\.rail\) reserved\.push\(plates\.rail\);\s*if \(plates\.right\) reserved\.push\(plates\.right\);/,
+    'doctrine tells yield to the strip, the power rail and the radar');
   // ...and the tells resolve their seat from that reserved pool (74e6020171 replaced the per-frame
   // obstacle array with a reused blocker pool, so the call takes `reserved`, not a spread literal).
   // dbe362bec1 / HUD-2 item 9: on desktop only the most urgent threat gets a chip, anchored at

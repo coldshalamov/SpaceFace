@@ -440,6 +440,22 @@ test('G16-03: the one-voice floor is a banner item — a danger voice preempts a
   } finally { f.restore(); }
 });
 
+test('Dock shows over a state that simply goes on, and waits for a missile lock', () => {
+  const f = alertsFixture();
+  try {
+    f.host.raise({ key: 'wanted', sev: 'danger', text: 'WANTED', ttl: Infinity });
+    f.host.raise({ key: 'low-fuel', sev: 'warn', text: 'FUEL LOW', ttl: Infinity });
+    f.bus.emit('dock:range', { inRange: true, stationId: 'station_helios' });
+    assert.deepEqual(f.stage.visible('banner'), ['alert:dock']);
+    f.host.raise({ key: 'lock', sev: 'danger', text: 'MISSILE LOCK', ttl: Infinity });
+    assert.deepEqual(f.stage.visible('banner'), ['alert:lock']);
+    f.host.clear('lock');
+    assert.deepEqual(f.stage.visible('banner'), ['alert:dock']);
+    f.bus.emit('dock:range', { inRange: false });
+    assert.deepEqual(f.stage.visible('banner'), ['alert:wanted']);
+  } finally { f.restore(); }
+});
+
 function toastsFixture() {
   const dom = installDom();
   const stage = createStage({ document: dom.doc });
