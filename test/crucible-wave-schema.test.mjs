@@ -2,7 +2,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import {
   SURVIVAL_GATE_GROUPS,
@@ -13,13 +12,15 @@ import {
 } from '../src/data/survivalWaves.js';
 
 const ENEMY_IDS = new Set(ENEMY_TYPES.map((enemy) => enemy.id));
-const ARENA_IDS = COMBAT_LAB_ARENAS.map((arena) => arena.id);
+// Swarm is three real rooms now (Foundry, Lagrange Rift, Cryo Graveyard); the four retired
+// lab arenas keep COMBAT_LAB_ARENAS rows but no authored wave blocks.
+const ARENA_IDS = [...new Set(SURVIVAL_WAVES.map((recipe) => recipe.arenaId))];
 const DOCTRINE_BY_ENEMY = new Map(ENEMY_TYPES.map((enemy) => [enemy.id, enemy.combatDoctrineId || null]));
 
 // PQ-133.04 R5 product ruling: Foundry (helios_core) fields the committed ram mirrorjaw_foreman
-// in wave ten; the six other arenas retain the Iron Maw fortress dreadnought_boss. This map is
-// the pinned authored disposition (src/data/survivalWaves.js:817-824), not a restatement of the
-// data — a wave-ten elite that drifts from it must fail these tests.
+// in wave ten; the other two rooms retain the Iron Maw fortress dreadnought_boss. This map is
+// the pinned authored disposition, not a restatement of the data — a wave-ten elite that drifts
+// from it must fail these tests.
 const AUTHORED_WAVE_TEN_BOSS = Object.freeze({
   helios_core: 'mirrorjaw_foreman',
   default: 'dreadnought_boss',
@@ -214,7 +215,8 @@ test('every authored recipe is deeply frozen and names only live enemy ids', () 
   }
 });
 
-test('authored set covers waves 1-10 for every Combat Lab arena with non-decreasing threatBudget', () => {
+test('authored set covers waves 1-10 for every surviving room with non-decreasing threatBudget', () => {
+  assert.deepEqual(ARENA_IDS, ['helios_core', 'lagrange_crucible', 'cryo_drift'], 'the three real rooms, in authored order');
   for (const arenaId of ARENA_IDS) {
     const block = blockFor(arenaId);
     const waves = block.map((recipe) => recipe.wave);
