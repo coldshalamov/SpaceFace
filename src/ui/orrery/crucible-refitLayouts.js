@@ -66,6 +66,7 @@ ${root} .bench-title { margin:0; color:white; font:400 min(5.65vw,10vh)/1 var(--
   .sf-workshop .bench-action span { white-space:normal; text-wrap:balance }
   .sf-workshop .door-plates button>:nth-child(2) { text-wrap:balance }
   .sf-workshop .bench-patch,.sf-workshop .bench-sale { margin:0 44px }
+  .sf-workshop .bench-action strong { font-size:1em }
   .sf-workshop .bench-launch { padding-left:7vw }
 }
 @media (max-height:530px) and (min-aspect-ratio:6/5) {
