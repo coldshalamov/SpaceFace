@@ -7,7 +7,7 @@ import { removeCargo } from './cargo.js';
 import { sellableCargoQuantity } from './cargoReservations.js';
 import { hash32 } from '../core/rng.js';
 import { isSwarmRun } from '../core/runState.js';
-import { haulKeepIds } from '../combat/haulState.js';
+import { haulKeepIds, ownMassOf } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { friendlyFireRefuses, scalarHitToDamagePacket } from '../combat/damage.js';
 import { createVictimRewardRng, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
@@ -1039,8 +1039,9 @@ export const combat = {
     bus.emit('entity:killed', {
       id: t.id, killerId, type: t.type, pos: { x: t.pos.x, z: t.pos.z },
       provenance: lethal?.origin ? { ...lethal.origin, actorId: killerId } : null,
-      // Keep the death footprint when the worker retires the hull before presentation draws it.
-      mass: t.mass, radius: t.radius, capital: !!t.capital,
+      // Keep the death footprint when the worker retires the hull before presentation draws it. A ship that
+      // carried a haul dies as big as it was, not as all that hung on it.
+      mass: ownMassOf(state, t), radius: t.radius, capital: !!t.capital,
       // bountyCr is the CAMPAIGN payout figure and drives the "+N CR" kill toast. A Survival
       // body pays no campaign credits, so publishing its archetype bounty here would promise the
       // player money they never receive; the run chip is what they actually collect. A
