@@ -15,8 +15,8 @@ page, [TARGET](../program/engine/TARGET.md) describes the running engine and the
    prepared twice.
 4. **Grow the owners we already have.** The instance layer becomes the one table of parts, the load session the one
    loading list, and the Foundry's light map the light map of every place. No new core is written beside them.
-5. **Find out what the frame waits for before choosing the order.** That is not known today, and each possible cause
-   needs a different fix.
+5. **The frame waits for our own code.** Trial 1 ran on 23 December (section 4): with every draw call thrown away the
+   picture was no faster. So the table of parts and the end of scene walks come first.
 
 What it is for: a haul with weight, a crowd that parts, and a release the player sees on the picture where it happens.
 
@@ -200,6 +200,18 @@ plus a spare thread burning 5 ms every 1/60 s. Read page draw time, page total, 
 | D raises it by 20% or more: threads fight for the chip | simulation cost, then consider moving drawing to its own thread |
 
 If two are true, take the larger. **Default: pixels**, because that work also improves the picture.
+
+**Result, 23 December: our own code.** Foundry round 12, about 20 ships in view, in a headless browser and not the desktop
+window, with other work on the machine. Three rounds, averages:
+
+| | Frames a second | Page draw | Whole page | Graphics chip | Draws |
+|---|---|---|---|---|---|
+| A ordinary | 26.7 | 23.7 ms | 31.1 ms | 21.0 ms | 145 |
+| B draws swallowed | 27.3 | 23.4 ms | 30.6 ms | 4.2 ms | 155 |
+| C world at 360 lines | 29.1 | 20.7 ms | 27.6 ms | 13.6 ms | 133 |
+
+The page alone fills two display frames. The chip is over one frame too, so pixels are the second job, not no job. D and
+watts were not run. A third of the draws (46 of 145) were unbatched stand-in hulls for two ship types.
 
 ### Trial 2. What does the launch wait for?
 
