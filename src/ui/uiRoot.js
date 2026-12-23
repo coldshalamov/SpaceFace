@@ -652,15 +652,7 @@ export function reconcileGameStartedScreens(owner) {
   invalidateDockedStationPresentation(owner);
   owner._cancelPendingScreenRetry?.();
   const screenManager = owner.screenManager;
-  const run = owner.state?.run;
-  if (run?.kind === 'survival' && run.phase === 'draft'
-      && screenManager?.top?.() === 'crucibleDraft') {
-    // The opening armory is the destination of this launch. Keep the mounted
-    // modal through handoff so an already-paused worker need not reopen it.
-    screenManager.closeAll?.({ keepTopId: 'crucibleDraft' });
-  } else {
-    screenManager?.closeAll?.();
-  }
+  screenManager?.closeAll?.();
   // Launch leaves the menu route for good, but closeAll only hides: the screens stay cached
   // with every WebGL context their mount built. The New Game / Load stage hulls each hold a
   // THREE.WebGLRenderer, its context and its hangar GLB — release them at this boundary.
