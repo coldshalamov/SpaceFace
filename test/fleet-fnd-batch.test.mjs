@@ -7,62 +7,65 @@ import { changeClaims, inheritedPriority, planBatch, validateGraph } from '../sc
 import { formatBrief } from '../scripts/fleet/fnd-packet.mjs';
 import { planEdit } from '../scripts/fleet/fnd-edit.mjs';
 import { readFoundationJobsAt } from '../scripts/lib/landingDeletes.mjs';
-import { assignmentsFor } from '../plans/first-hour/fh2-status.mjs';
+import { assignmentsFor, landingChecker } from '../plans/first-hour/fh2-status.mjs';
 import { STALE_MS, releaseTurn, takeTurn } from '../scripts/fleet/replay-turn.mjs';
 
 const job = (id, files, extra = {}) => ({ id, title: id, design: `Build ${id}`, check: `Check ${id}`, files, ...extra });
 const ids = (result) => result.picks.map(({ id }) => id);
 const blockedRows = (result) => result.blocked.map(({ id, reason }) => [id, reason]);
 
-test('active folder lease holds even when clean; legacy packet extras lease active paths', () => {
+test('a running job’s folder and legacy packet paths are shared notes, never holds', () => {
   const out = planBatch({ running: ['RUN'], dirty: [],
     jobs: [job('RUN', ['src'], { priority: 1 }), job('CAND', ['src/clean.js'], { priority: 2 })] });
-  assert.deepEqual(out.picks, []);
-  assert.deepEqual(out.blocked.find(b => b.id === 'CAND'), { id: 'CAND', reason: 'owned', detail: { id: 'RUN', path: 'src' } });
+  assert.deepEqual(ids(out), ['CAND']);
+  assert.deepEqual(out.picks[0].notes, [{ reason: 'shared', detail: { id: 'RUN', path: 'src' } }]);
+  assert.deepEqual(blockedRows(out), [['RUN', 'active']], 'only the job itself, already running, is held');
   const packet = (j) => j.id === 'RUN' ? ['scripts/legacy-caller.mjs'] : [];
   const legacy = planBatch({ running: ['RUN'], packet,
     jobs: [job('RUN', ['src/own.js'], { priority: 1 }), job('CALLER', ['scripts/legacy-caller.mjs'], { priority: 2 })] });
-  assert.deepEqual(legacy.blocked.find(b => b.id === 'CALLER'), { id: 'CALLER', reason: 'owned', detail: { id: 'RUN', path: 'scripts/legacy-caller.mjs' } });
+  assert.deepEqual(ids(legacy), ['CALLER']);
+  assert.deepEqual(legacy.picks[0].notes, [{ reason: 'shared', detail: { id: 'RUN', path: 'scripts/legacy-caller.mjs' } }]);
 });
 
-test('dirty rename pair is held with case and backslash normalization', () => {
-  const out = planBatch({ dirty: ['SRC\\VALUE.js', 'src/value2.JS'],
+test('unsaved edits are dirty notes (case and backslash normalised); a landing row gets none and a claim holds neither', () => {
+  const pair = planBatch({ dirty: ['SRC\\VALUE.js', 'src/value2.JS'],
     jobs: [job('OLD', ['src/value.js'], { priority: 10 }), job('NEW', ['src/Value2.js'], { priority: 20 })] });
-  assert.deepEqual(out.picks, []);
-  assert.deepEqual(out.blocked, [
-    { id: 'OLD', reason: 'dirty', detail: 'src/value.js' }, { id: 'NEW', reason: 'dirty', detail: 'src/Value2.js' },
+  assert.deepEqual(ids(pair), ['OLD', 'NEW']);
+  assert.deepEqual(pair.picks.map(p => p.notes), [
+    [{ reason: 'dirty', detail: 'src/value.js' }], [{ reason: 'dirty', detail: 'src/Value2.js' }],
   ]);
-});
-
-test('a landing row is dealt although its files are dirty, and still waits for whoever holds them', () => {
+  assert.deepEqual(pair.blocked, []);
   const jobs = [job('LAND', ['src/value.js'], { priority: 10, landsDirty: true }), job('NEXT', ['src/value.js'], { priority: 20 })];
   const out = planBatch({ dirty: ['src/value.js'], jobs });
-  assert.deepEqual(ids(out), ['LAND']);
-  assert.deepEqual(blockedRows(out), [['NEXT', 'dirty']]);
+  assert.deepEqual(ids(out), ['LAND', 'NEXT']);
+  assert.equal(out.picks[0].notes, undefined, 'a landing row exists to commit the dirty files, so it gets no dirty note');
+  assert.deepEqual(out.picks[1].notes.map(n => n.reason), ['dirty', 'shared']);
   const held = planBatch({ dirty: ['src/value.js'], jobs, claims: [{ id: 'OTHER', resources: ['src/value.js'] }] });
-  assert.deepEqual(blockedRows(held), [['LAND', 'owned'], ['NEXT', 'dirty']]);
+  assert.deepEqual(ids(held), ['LAND', 'NEXT']);
+  assert.deepEqual(held.picks.map(p => p.notes.map(n => n.reason)), [['shared'], ['dirty', 'shared']]);
+  assert.deepEqual(held.picks[0].notes[0].detail, { id: 'OTHER', path: 'src/value.js' });
 });
 
-test('two replay-moving jobs cannot share a batch', () => {
+test('two replay-moving jobs share a batch with a shared note; a turns pick carries no replays resource', () => {
   const out = planBatch({ jobs: [
     job('REPLAY-A', ['scripts/a.mjs'], { movesReplays: true, priority: 1 }),
     job('REPLAY-B', ['scripts/b.mjs'], { movesReplays: true, priority: 2 }),
   ] });
-  assert.deepEqual(ids(out), ['REPLAY-A']);
+  assert.deepEqual(ids(out), ['REPLAY-A', 'REPLAY-B']);
   assert.ok(out.picks[0].resources.includes('replays'));
-  assert.deepEqual(out.blocked, [{ id: 'REPLAY-B', reason: 'owned', detail: { id: 'REPLAY-A', path: 'replays' } }]);
-});
-
-test('a job claimed with turns is built beside one that holds the old way, and beside another with turns', () => {
+  assert.deepEqual(out.picks[1].notes, [{ reason: 'shared', detail: { id: 'REPLAY-A', path: 'replays' } }]);
+  assert.deepEqual(out.blocked, []);
   const jobs = [
     job('REPLAY-A', ['scripts/a.mjs'], { movesReplays: true, serialOn: ['replays'], priority: 1 }),
     job('REPLAY-B', ['scripts/b.mjs'], { movesReplays: true, serialOn: ['replays'], priority: 2 }),
   ];
   const old = [{ id: 'REPLAY-A', resources: ['scripts/a.mjs', 'replays'] }];
-  assert.deepEqual(ids(planBatch({ jobs, claims: old, only: ['REPLAY-B'], turns: true })), ['REPLAY-B']);
+  const turnedPick = planBatch({ jobs, claims: old, only: ['REPLAY-B'], turns: true }).picks[0];
+  assert.equal(turnedPick.resources.includes('replays'), false, 'a turns pick leaves landing to replay-turn.mjs');
+  assert.equal(turnedPick.notes, undefined);
   const turned = [{ id: 'REPLAY-A', resources: ['scripts/a.mjs'], turns: true }];
-  assert.deepEqual(ids(planBatch({ jobs, claims: turned, only: ['REPLAY-B'], turns: true })), ['REPLAY-B']);
-  assert.deepEqual(ids(planBatch({ jobs, claims: turned, only: ['REPLAY-B'] })), ['REPLAY-B']);
+  assert.equal(planBatch({ jobs, claims: turned, only: ['REPLAY-B'], turns: true }).picks[0].notes, undefined);
+  assert.ok(planBatch({ jobs, claims: turned, only: ['REPLAY-B'] }).picks[0].resources.includes('replays'));
 });
 
 test('replay-moving changes land one at a time', () => {
@@ -81,16 +84,17 @@ test('replay-moving changes land one at a time', () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('exclusive jobs run alone and exclude disjoint work; exclusive claims do too', () => {
+test('parallelSafe:false marks a pick exclusive but holds nobody back; an exclusive claim does not either', () => {
   const out = planBatch({ width: 3,
     jobs: [job('SOLO', ['src/solo.js'], { parallelSafe: false, priority: 1 }), job('OTHER', ['src/other.js'], { priority: 2 })] });
-  assert.deepEqual(ids(out), ['SOLO']);
+  assert.deepEqual(ids(out), ['SOLO', 'OTHER']);
   assert.equal(out.picks[0].exclusive, true);
-  assert.deepEqual(blockedRows(out), [['OTHER', 'solo']]);
+  assert.equal(out.picks[1].exclusive, false);
+  assert.deepEqual(out.blocked, []);
   const claimed = planBatch({ jobs: [job('CAND', ['src/cand.js'])],
     claims: [{ id: 'LOCK', resources: ['src/lock.js'], exclusive: true }] });
-  assert.deepEqual(claimed.picks, []);
-  assert.deepEqual(blockedRows(claimed), [['CAND', 'solo']]);
+  assert.deepEqual(ids(claimed), ['CAND']);
+  assert.deepEqual(claimed.blocked, []);
 });
 
 test('priority sorting is ascending and stable for ties', () => {
@@ -159,7 +163,7 @@ test('dependencies must be integrated; a batch pick cannot satisfy them', () => 
   assert.deepEqual(blockedRows(planBatch({ jobs, landed: new Set(['BASE']), only: ['BASE'] })), [['BASE', 'integrated']]);
 });
 
-test('capacity counts running, queued and claimed slots', () => {
+test('capacity counts only this batch’s picks, not running, queued or claimed work', () => {
   const jobs = [
     job('RUN', ['src/run.js'], { priority: 1 }), job('QUEUE', ['src/queue.js'], { priority: 2 }),
     job('X', ['src/x.js'], { priority: 3 }), job('Y', ['src/y.js'], { priority: 4 }),
@@ -167,11 +171,13 @@ test('capacity counts running, queued and claimed slots', () => {
   const claims = [{ id: 'CLAIM', resources: ['src/claim.js'], exclusive: false }];
   const full = planBatch({ jobs, running: ['RUN'], queued: ['QUEUE'], claims, width: 3 });
   assert.deepEqual(full.active, ['RUN', 'QUEUE', 'CLAIM']);
-  assert.deepEqual(full.picks, []);
-  assert.deepEqual(blockedRows(full), [['RUN', 'active'], ['QUEUE', 'active'], ['X', 'capacity'], ['Y', 'capacity']]);
+  assert.deepEqual(ids(full), ['X', 'Y']);
+  assert.deepEqual(blockedRows(full), [['RUN', 'active'], ['QUEUE', 'active']]);
   const room = planBatch({ jobs, running: ['RUN'], queued: ['QUEUE'], claims, width: 4 });
-  assert.deepEqual(ids(room), ['X']);
-  assert.deepEqual(blockedRows(room), [['RUN', 'active'], ['QUEUE', 'active'], ['Y', 'capacity']]);
+  assert.deepEqual(ids(room), ['X', 'Y']);
+  const narrow = planBatch({ jobs, running: ['RUN'], queued: ['QUEUE'], claims, width: 1 });
+  assert.deepEqual(ids(narrow), ['X']);
+  assert.deepEqual(blockedRows(narrow), [['RUN', 'active'], ['QUEUE', 'active'], ['Y', 'capacity']]);
 });
 
 test('stale candidate packet paths never add ownership', () => {
@@ -230,30 +236,35 @@ test('an explicit worker filter keeps visual and mobile work with Codex even if 
   assert.deepEqual(ids(planBatch({ jobs, worker: 'codex' })), ['0', '1', '2']);
 });
 
-test('an unsaved edit never hides a job of the milestone being built, and its builder is told about it', () => {
+test('an unsaved edit never hides a job, and its builder is told about it', () => {
   const jobs = [job('CORE', ['src/core.js'], { priority: 3 }), job('FEEDS', ['src/feeds.js'], { priority: 40 }),
     job('TOP', ['src/top.js'], { priority: 9, dependsOn: ['FEEDS'] }), job('LATER', ['src/later.js'], { priority: 10 })];
   const out = planBatch({ jobs, dirty: ['src/core.js', 'src/feeds.js', 'src/later.js'] });
-  assert.deepEqual(ids(out), ['CORE', 'FEEDS']);
-  assert.deepEqual(out.picks.map(p => p.notes.map(n => n.reason)), [['dirty'], ['dirty']]);
-  assert.deepEqual(blockedRows(out), [['TOP', 'needs'], ['LATER', 'dirty']]);
+  assert.deepEqual(ids(out), ['CORE', 'FEEDS', 'LATER']);
+  assert.deepEqual(out.picks.map(p => p.notes.map(n => n.reason)), [['dirty'], ['dirty'], ['dirty']]);
+  assert.deepEqual(blockedRows(out), [['TOP', 'needs']]);
 });
 
-test('a glob cannot bypass an edited folder or take a second writer’s test', () => {
+test('a glob job is told of an edited folder, and a second writer of a test is told who shares it', () => {
   const jobs = [job('A', ['src/systems/*.js']), job('B', ['src/a.js'], { tests: ['test/shared.test.mjs'] }),
     job('C', ['test/shared.test.mjs'])];
   const result = planBatch({ jobs, dirty: ['src/systems/foreign.js'] });
-  assert.deepEqual(ids(result), ['B']);
-  assert.deepEqual(blockedRows(result), [['A', 'dirty'], ['C', 'owned']]);
+  assert.deepEqual(ids(result), ['A', 'B', 'C']);
+  assert.deepEqual(result.picks.map(p => p.notes?.map(n => n.reason)), [['dirty'], undefined, ['shared']]);
+  assert.deepEqual(result.picks[0].notes[0].detail, 'src/systems');
+  assert.deepEqual(result.picks[2].notes[0].detail, { id: 'B', path: 'test/shared.test.mjs' });
+  assert.deepEqual(result.blocked, []);
 });
 
 test('the live foundation resolves every current gameplay group once and each dependency can run', () => {
   const plan = JSON.parse(readFileSync(new URL('../plans/first-hour/fh2-jobs.json', import.meta.url), 'utf8'));
   const jobs = plan.briefs.filter(j => j.domain && !j.absorbedInto && !j.packetId && !j.supersededBy);
   validateGraph(jobs);
-  const groups = assignmentsFor(plan);
+  // Production passes its landed checker (fh2-status.mjs main); with no landed tags a
+  // deferred prerequisite reads as a live edge and a current group appears to need parked work.
+  const groups = assignmentsFor(plan, landingChecker(plan.briefs).isLanded);
   const design = groups.filter(g => g.scope !== 'later' && g.scope !== 'repair'
-    && !g.pending.some(j => j.domain) && !g.id.startsWith('foundation-'));
+    && g.pending.some(j => !j.domain) && !g.pending.some(j => j.domain) && !g.id.startsWith('foundation-'));
   // Every design group that still has open reference briefs belongs to exactly one foundation job.
   // A reference may outlive its group's open work: once the lead records the briefs as built, or
   // makes them pickable rows of their own, the group stops being current and the link is history.
@@ -296,7 +307,9 @@ test('group deferral reaches the picker while preserving graph, claims and named
   assert.deepEqual(ids(ordinary), ['SWING', 'KIT']);
   assert.equal(ordinary.deferred, 2);
   assert.deepEqual(blockedRows(ordinary), [['AFTER', 'needs']]);
-  assert.deepEqual(ids(planBatch({ jobs, claims: [{ id: 'MAP', resources: ['src/c.js'] }], width: 5 })), ['KIT']);
+  const claimed = planBatch({ jobs, claims: [{ id: 'MAP', resources: ['src/c.js'] }], width: 5 });
+  assert.deepEqual(ids(claimed), ['SWING', 'KIT'], 'a claim on SWING’s file is a note, not a hold');
+  assert.deepEqual(claimed.picks[0].notes, [{ reason: 'shared', detail: { id: 'MAP', path: 'src/c.js' } }]);
   const chosen = planBatch({ jobs, only: ['MAP'] });
   assert.deepEqual(ids(chosen), ['MAP']);
   assert.deepEqual(chosen.picks[0].notes.map(n => n.reason), ['deferred', 'needs']);
@@ -304,7 +317,7 @@ test('group deferral reaches the picker while preserving graph, claims and named
   assert.equal(reopened.text, source);
 });
 
-test('board selection shares locks, prerequisites and replay serialization across specialists', () => {
+test('board selection still filters boards and prerequisites; shared locks and replay work are notes across specialists', () => {
   const jobs = [
     job('VIS', ['src/render/light.js'], { board: 'ember' }),
     job('GEN', ['src/sim.js']),
@@ -314,8 +327,15 @@ test('board selection shares locks, prerequisites and replay serialization acros
     job('C', ['src/c.js'], { board: 'ember', dependsOn: ['OWN'] }),
     job('D', ['src/d.js'], { board: 'ember', serialOn: ['world'] }),
   ];
-  assert.deepEqual(ids(planBatch({ jobs, board: 'ember', running: ['OWN'], width: 7 })), ['A']);
-  assert.deepEqual(ids(planBatch({ jobs, board: 'ember', landed: new Set(['OWN']), width: 7 })), ['A','C','D']);
+  const busy = planBatch({ jobs, board: 'ember', running: ['OWN'], width: 7 });
+  assert.deepEqual(ids(busy), ['A', 'B', 'D']);
+  assert.deepEqual(busy.picks.map(p => p.notes?.map(n => n.reason)), [undefined, ['shared'], ['shared']]);
+  assert.deepEqual(busy.picks[1].notes[0].detail, { id: 'A', path: 'replays' });
+  assert.deepEqual(busy.picks[2].notes[0].detail, { id: 'OWN', path: 'world' });
+  assert.deepEqual(blockedRows(busy), [['OWN', 'active'], ['VIS', 'board'], ['GEN', 'board'], ['C', 'needs']]);
+  const landedOwn = planBatch({ jobs, board: 'ember', landed: new Set(['OWN']), width: 7 });
+  assert.deepEqual(ids(landedOwn), ['A', 'B', 'C', 'D']);
+  assert.deepEqual(landedOwn.picks.map(p => p.notes?.map(n => n.reason)), [undefined, ['shared'], undefined, undefined]);
   assert.throws(() => planBatch({ jobs, board: 'typo' }), /Unknown board/);
 });
 
@@ -323,7 +343,8 @@ test('a job asked for by name is dealt past prerequisites, unsaved edits and nei
   const jobs = [job('BASE', ['src/base.js']), job('WANT', ['src/want.js'], { dependsOn: ['BASE'] })];
   const out = planBatch({ jobs, only: ['WANT'], dirty: ['src/want.js'], claims: [{ id: 'OTHER', resources: ['src/want.js'] }] });
   assert.deepEqual(ids(out), ['WANT']);
-  assert.deepEqual(out.picks[0].notes.map((n) => n.reason), ['needs', 'dirty', 'owned']);
+  assert.deepEqual(out.picks[0].notes.map((n) => n.reason), ['needs', 'dirty', 'shared']);
+  assert.deepEqual(out.picks[0].notes[2].detail, { id: 'OTHER', path: 'src/want.js' });
   assert.deepEqual(out.blocked, []);
   assert.deepEqual(blockedRows(planBatch({ jobs, only: ['WANT'], running: ['WANT'] })), [['WANT', 'active']], 'two builders never take the same row');
 });

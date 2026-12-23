@@ -30,12 +30,15 @@ test('inference takes explicit bounded work and keeps legacy Ember previews comp
   const one = out.added[0];
   const jobs = [one, ...[
     { board: 'ember' }, { movesReplays: true }, { landsDirty: true }, { files: ['src/ui/hud.js'] },
-    { files: ['src/systems/world.js'] }, { deletes: ['src/data/barks.js'] }
+    { files: ['src/systems/world.js'] }, { deletes: ['src/data/barks.js'] }, { parallelSafe: false }
   ].map((extra, i) => ({ ...one, id: 'OTHER-' + i, files: ['src/data/' + i + '.js'], tests: [], ...extra }))];
   const result = planBatch({ jobs, board: 'inference', width: 10 });
   assert.deepEqual(result.picks.map(j => j.id), ['CONTENT-NAME']);
   assert.match(formatBrief(result.picks[0], 'abc'), /INFERENCE/);
   assert.deepEqual(planBatch({ jobs, board: 'ember', width: 10 }).picks.map(j => j.id), ['CONTENT-NAME', 'OTHER-0']);
+  const ordinary = planBatch({ jobs, width: 10 });
+  assert.ok(ordinary.picks.some(p => p.id === 'OTHER-6' && p.exclusive),
+    'parallelSafe:false keeps a job off the inference board but only marks its ordinary pick exclusive');
 });
 
 test('a spec row is appended, grouped and filled in, and every old row is untouched', () => {
@@ -61,7 +64,13 @@ test('a landing row keeps its mark from the spec to the picker, and a field the 
   const out = planInsert(LIST, { tracked, groups, rows: [row('STRUCT-LAND-ONE', { landsDirty: true })] });
   assert.deepEqual(out.problems, []);
   const jobs = JSON.parse(out.text).briefs.filter(b => b.id === 'STRUCT-LAND-ONE');
-  assert.deepEqual(planBatch({ jobs, dirty: ['src/data/barks.js'] }).picks.map(p => p.id), ['STRUCT-LAND-ONE']);
+  const landed = planBatch({ jobs, dirty: ['src/data/barks.js'] });
+  assert.deepEqual(landed.picks.map(p => p.id), ['STRUCT-LAND-ONE']);
+  assert.equal(landed.picks[0].notes, undefined, 'a landing row is dealt beside unsaved edits with no dirty note');
+  const ordinaryRow = { ...jobs[0], id: 'STRUCT-ORDINARY-ONE', landsDirty: false };
+  const ordinary = planBatch({ jobs: [ordinaryRow], dirty: ['src/data/barks.js'] });
+  assert.deepEqual(ordinary.picks.map(p => p.id), ['STRUCT-ORDINARY-ONE']);
+  assert.deepEqual(ordinary.picks[0].notes, [{ reason: 'dirty', detail: 'src/data/barks.js' }]);
   const odd = planInsert(LIST, { tracked, groups, rows: [row('STRUCT-LAND-ONE', { landDirty: true })] });
   assert.deepEqual(odd.problems, ['STRUCT-LAND-ONE: the field landDirty would be dropped']);
 });

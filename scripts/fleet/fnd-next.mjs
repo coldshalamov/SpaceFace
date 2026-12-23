@@ -96,9 +96,6 @@ export function deliveryBoard(job, files) {
   return files.some(p => /^(?:src\/(?:ui|render|art|audio|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl|glb)$/i.test(p)) ? 'engine' : board;
 }
 
-// Priorities 1 to 9 are the milestone being built now (plans/first-hour/briefs/dir.hit-game.md, section 1).
-const CURRENT_MILESTONE = 9;
-
 export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], queued = [],
   claims = [], width = 3, only = [], worker, board, packet = () => [], turns = false }) {
   if (!Number.isSafeInteger(width) || width < 1) throw Error('Width must be a positive integer');
@@ -109,17 +106,15 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
   for (const id of only) if (!byId.has(id)) throw Error('Unknown job ' + id);
   const active = list([...running, ...queued, ...claims.map(c => c.id)]);
   const locked = [];
-  let exclusive = false;
-  function hold(id, paths, alone) {
+  function hold(id, paths) {
     for (const path of paths) locked.push({ id, path });
-    if (alone) exclusive = true;
   }
   const turned = new Set(claims.filter(c => c.turns).map(c => c.id));
   for (const id of active) {
     const j = byId.get(id);
-    if (j) hold(id, resources(j, writePaths(j, packet(j)), turned.has(id)), j.parallelSafe === false);
+    if (j) hold(id, resources(j, writePaths(j, packet(j)), turned.has(id)));
   }
-  for (const c of claims) hold(c.id, c.resources, c.exclusive);
+  for (const c of claims) hold(c.id, c.resources);
   const picks = [], blocked = [], decisions = [];
   // Priority is the planner's number and decides the order. A job inherits the best priority of
   // anything waiting on it, so a prerequisite is never dealt after the work that needs it. Between
@@ -158,24 +153,20 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
     const lane = deliveryBoard(job, files);
     if (lane === 'director' && board !== 'director' && !only.includes(id)) { reject('director'); continue; }
     if (board && lane !== board && !(board === 'ember' && lane === 'inference')) { reject('board', lane); continue; }
-    // A landing row (landsDirty) exists to commit work that already lies unfinished in the shared folder, so its
-    // files being dirty is the point. Everything else still holds: running jobs, claims and replay turns.
-    // For the milestone being built now an unsaved edit is a note too: on 22 Dec one unsaved test file hid the first haul
-    // job while the picker dealt work nobody was waiting for.
+    // Unsaved edits, claims and busy neighbours are notes for the builder. They never hold a job back (owner, 22 Dec):
+    // one finished camera job once hid some 500 others here. Only a missing prerequisite changes the order.
     const conflict = job.landsDirty === true ? undefined : files.find(p => dirty.some(d => overlaps(p, d)));
-    if (conflict && urgency.get(id) <= CURRENT_MILESTONE) notes.push({ reason: 'dirty', detail: conflict });
-    else if (conflict && hurdle('dirty', conflict)) continue;
+    if (conflict) notes.push({ reason: 'dirty', detail: conflict });
     const alone = job.parallelSafe === false;
-    if ((exclusive || (alone && (active.length || picks.length))) && hurdle('solo')) continue;
     const keys = resources(job, files, turns);
     const clash = locked.find(l => keys.some(k => overlaps(k, l.path)));
-    if (clash && hurdle('owned', clash)) continue;
-    if (active.length + picks.length >= width && hurdle('capacity')) continue;
+    if (clash) notes.push({ reason: 'shared', detail: clash });
+    if (picks.length >= width && hurdle('capacity')) continue;
     const frontend = files.some(p => /^(?:src\/(?:ui|render|art|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl)$/i.test(p));
     const role = job.seat === 'deepseek' && !frontend ? 'deepseek' : 'codex';
     if (worker && role !== worker) { reject('owner', role); continue; }
     picks.push({ id, files, resources: keys, exclusive: alone, role, board: lane, job, ...(notes.length ? { notes } : {}) });
-    hold(id, keys, alone);
+    hold(id, keys);
   }
   const deferredCount = jobs.filter(j => !landed.has(j.id) && deferred(j)).length;
   return { active, picks, blocked, decisions, deferred: deferredCount };
@@ -219,7 +210,7 @@ export function pickLive({ width, only = [], claim = false, worker, board, turns
   const pick = claims => {
     // A landed job holds no file and no replay turn, even when its run folder was never closed.
     const { running, queued } = activeWork(jobs.filter(j => !landed.has(j.id)));
-    const result = planBatch({ jobs, landed, dirty: dirtyFiles(), running, queued, claims,
+    const result = planBatch({ jobs, landed, dirty: dirtyFiles(), running, queued, claims: claims.filter(c => !landed.has(c.id)),
       width, only, worker, board, turns, packet: packetChangesPaths });
     if (gitHead() !== head) throw Error('HEAD changed during selection. Run the picker again.');
     return { head, integrated: landed.size, open: jobs.length - landed.size, ...result };

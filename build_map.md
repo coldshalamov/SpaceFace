@@ -48,7 +48,7 @@ node plans/first-hour/fh2-status.mjs --find=rope
 node scripts/fleet/fnd-packet.mjs SIM-HAUL-LET-GO --dry-run
 ```
 
-The number is total capacity including active workers. Replace the example ID with a current pick. Add `--explain` to the picker to see a conflict. Respect other people's edits. A named `--only` is a deliberate override and can bypass the normal order.
+The number is this batch's width: it counts only the picks made here, not workers already active, queued or claimed. Unsaved edits, claims and busy neighbours are notes on a pick (`dirty`, `shared`), never reasons to hold a job back; only unfinished prerequisites, scope, board, deferral and width leave a job out. Add `--explain` to see why a job was left out. A named `--only` can also bypass an unfinished prerequisite.
 
 - **INFERENCE** is the small-work view of the same list. Use it to apply settled wording, fill specified data or make another bounded edit with an obvious check. The older `ember` view also contains specialist work. A short diff can still change a save, a replay or how the game feels.
 - **Engine, design, UI, art and sound** take changes requiring judgement or integration. Work through the path a player actually uses. Keep the producer, its ordinary callers and the focused check together.
