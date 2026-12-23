@@ -459,15 +459,6 @@ export function buildVfxWakeTable(deps = {}) {
       idle: () => false,
     },
     {
-      id: 'arcPreview',
-      wakeOn: tetherReleaseEvents,
-      wakeWhile: ['line'],
-      active: (host) => host._arcPreviewActive(),
-      inactive: (host) => { sub(host).arcPreview = 0; },
-      run: (host, dt) => { host._updateArcPreview(dt); sub(host).arcPreview = 1; return true; },
-      idle: () => false,
-    },
-    {
       // Four truth readers behind the owner's identity latch (heat zone, customs weir, nav,
       // autopilot, tether phase, release ghost): mirrored state with no event of its own.
       id: 'overlayQuartet',

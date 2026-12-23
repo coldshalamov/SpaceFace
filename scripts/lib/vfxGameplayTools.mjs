@@ -49,7 +49,7 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
   };
   const owner = Object.create(vfx);
   // Keep real tool/cable and common transient pools. Unrelated live game systems are not mounted.
-  for (const name of ['_ensureOverflowJets', '_initRibbonTrails', '_initArcPreview',
+  for (const name of ['_ensureOverflowJets', '_initRibbonTrails',
     '_initDockingCradle', '_initSeamMarkers',
     '_initCombatBeams', '_initFieldGeometry']) owner[name] = NOOP;
   owner._initWeaponPresenter = NOOP;

@@ -179,7 +179,7 @@ test('VFX destroy retires strip and seam owners before the next scene setup', ()
   try {
     const { system } = makeHarness(scene);
     system._writeWorldSegment('_routeRibbon', 0xffffff, 2, 3, 8, 3, 1);
-    const slots = ['_arcPreview', '_routeRibbon', '_masslineSwingTrace', '_masslineChainReadout', '_seamMarkers'];
+    const slots = ['_routeRibbon', '_masslineSwingTrace', '_masslineChainReadout', '_seamMarkers'];
     const owners = slots.map(slot => system[slot].dynamicBufferOwner);
     const oldLine = system._routeRibbon.mesh;
     system.destroy();

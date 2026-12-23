@@ -1768,24 +1768,6 @@ test('world segment uploads only its moving endpoint and sleeps at zero opacity'
   assert.deepEqual(draw(line, 6), []);
 });
 
-test('arc opacity pulses without uploads and speed changes leave the dash root untouched', t => {
-  const { fx, draw } = lineFixture(t);
-  const arcPreview = { exitAngle: 0, peakSpeed: 50, viable: true };
-  fx.state.player.masslineTelemetry = { arcPreview };
-  fx._initArcPreview();
-  const arc = fx._arcPreview;
-  fx._updateArcPreview(0.2);
-  assert.equal(draw(arc, 54, true).length, 1);
-  fx._updateArcPreview(0.1);
-  assert.deepEqual(draw(arc, 54), []);
-  arcPreview.peakSpeed = 100;
-  fx._updateArcPreview(0.1);
-  assert.deepEqual(draw(arc, 54), [[6, 102]]);
-  fx.state.player.tether.active = false;
-  fx._updateArcPreview(0.2);
-  assert.deepEqual(draw(arc, 0), []);
-});
-
 test('swing preserves a culled head, trims expired indices and releases without a tail', t => {
   const { fx, target, draw } = lineFixture(t);
   target.vel.z = 140; // a swing, not a tow

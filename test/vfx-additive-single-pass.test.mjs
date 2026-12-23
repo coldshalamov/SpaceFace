@@ -7,13 +7,11 @@ const system = Object.create(vfx);
 system._scene = scene;
 system._initMiningBeam();
 system._initTetherCable();
-system._initArcPreview();
 system._initSeamMarkers();
 
 const surfaces = [
   system._miningBeam.mesh,
   system._miningBeam.glow,
-  system._arcPreview.mesh,
   system._seamMarkers.mesh,
 ];
 
@@ -30,7 +28,6 @@ assert.equal(system._miningBeam.mesh.material.opacity, 0.7, 'mining beam authore
 const rope = system._tetherCable.mesh.material;
 assert.ok(rope.transparent && rope.forceSinglePass && !rope.depthWrite && rope.premultipliedAlpha,
   'the Rope lights and covers in one pass, so its dark rim holds over bright plate');
-assert.equal(system._arcPreview.mesh.material.opacity, 0.22, 'arc preview authored intensity is unchanged');
 assert.equal(system._seamMarkers.mesh.material.opacity, 0.9, 'seam marker authored intensity is unchanged');
 
 console.log('vfx-additive-single-pass: PASS');

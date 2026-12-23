@@ -42,7 +42,7 @@ const countSlots = pool => pool?.slots?.reduce((n, slot) => n + Number(!!slot.al
 const frameTime = time => Math.round(time / STEP) * STEP;
 const NOOP = () => {};
 const MINE_UNRELATED_CONSTRUCTORS = ['_ensureOverflowJets', '_initRibbonTrails', '_initMiningBeam',
-  '_initTetherCable', '_initArcPreview', '_initMasslineReleaseArc', '_initMasslineSwingTrace',
+  '_initTetherCable', '_initMasslineReleaseArc', '_initMasslineSwingTrace',
   '_initMonofilamentBlade', '_initDockingCradle', '_initApexFlare',
   '_initSeamMarkers', '_initCombatBeams', '_initArcadeStructural', '_initFieldGeometry', '_initWeaponPresenter'];
 

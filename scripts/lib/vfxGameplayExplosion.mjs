@@ -13,7 +13,7 @@ const NOOP = () => {};
 // layer: native shard/sprite/streak pools, event lights, impact structure, gas and fragments stay live.
 const UNRELATED_CONSTRUCTORS = [
   '_ensureOverflowJets', '_initRibbonTrails', '_initMiningBeam', '_initTetherCable',
-  '_initArcPreview', '_initMasslineReleaseArc', '_initMasslineSwingTrace',
+  '_initMasslineReleaseArc', '_initMasslineSwingTrace',
   '_initMonofilamentBlade', '_initDockingCradle', '_initApexFlare',
   '_initSeamMarkers', '_initCombatBeams', '_initFieldGeometry',
 ];

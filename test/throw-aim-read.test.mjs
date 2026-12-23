@@ -379,6 +379,18 @@ test('the effects owner wakes for a Rope alone, draws the path, keeps the ship l
     state.player.tether.active = true;
     for (let i = 0; i < 30; i++) frame(1 / 60);
     near(alpha(), 0.35, 1e-3, 'faded in on wall time, with the world held');
+    // The pilot's own heading used to be a second dashed line, out of his nose, and the two were taken for one.
+    state.player.masslineTelemetry = { arcPreview: { exitAngle: Math.PI / 2, exitSpeed: 60, peakSpeed: 110, timeToWhip: 0, viable: true } };
+    for (let i = 0; i < 20; i++) { beginWorldFrame({ wallNowMs: wall += 1000 / 60, wallDt: 1 / 60 }); system._wakeRegistry.run(system, 1 / 60); }
+    const ahead = [];
+    scene.traverseVisible(({ geometry, isMesh }) => {
+      const at = isMesh && geometry.attributes.position, count = Math.min(geometry?.drawRange.count ?? 0, geometry?.index?.count ?? 0);
+      for (let i = 0; i < count; i++) {
+        const v = geometry.index.getX(i);
+        if (Math.abs(at.getX(v)) < 4 && at.getZ(v) > 20 && at.getZ(v) < 110) { ahead.push(at.getZ(v)); break; }
+      }
+    });
+    assert.deepEqual(ahead, [], 'nothing is drawn ahead of the pilot: the throw line is the only one');
     const now = worldNowFor(state);
     assert.ok(hullHitFlashBook.level(ship.id, now, false, null) > 0.29, 'the ship it breaks is lit');
     hullHitFlashBook.noteHit(ship.id, now, 1, null);

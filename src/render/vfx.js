@@ -2333,7 +2333,6 @@ export const vfx = {
     // The resident strip owners detach here too, while the scene coordinator still exists;
     // their geometries are disposed by the roots below.
     releaseVfxDynamicBufferOwner(this._tetherCable?.core?.dynamicBufferOwner);
-    releaseVfxDynamicBufferOwner(this._arcPreview && this._arcPreview.dynamicBufferOwner);
     for (const slot of this._worldSegmentSlots || []) {
       releaseVfxDynamicBufferOwner(this[slot] && this[slot].dynamicBufferOwner);
     }
@@ -2423,7 +2422,6 @@ export const vfx = {
     this._lineHardware?.dispose();
     this._lineHardware = null;
     disposeVfxRoot(this._tetherCable?.mesh, disposeState);
-    disposeVfxRoot(this._arcPreview && this._arcPreview.mesh, disposeState);
     for (const slot of this._worldSegmentSlots || []) {
       disposeVfxRoot(this[slot]?.mesh, disposeState);
       this[slot] = null;
@@ -2534,7 +2532,6 @@ export const vfx = {
     this._planetSkim = null;
     this._miningBeam = null;
     this._tetherCable = null;
-    this._arcPreview = null;
     this._masslineReleaseArc = null;
     this._apexFlare = null;
     this._monofilamentBlade = null;
@@ -2614,7 +2611,6 @@ export const vfx = {
     add(this._explosionRupture && this._explosionRupture.mesh);
     if (this._miningBeam) { add(this._miningBeam.mesh); add(this._miningBeam.glow); }
     add(this._tetherCable?.mesh);
-    add(this._arcPreview && this._arcPreview.mesh);
     add(this._masslineReleaseArc && this._masslineReleaseArc.mesh);
     add(this._masslineLatchRim && this._masslineLatchRim.mesh);
     add(this._apexFlare && this._apexFlare.mesh);
@@ -2924,7 +2920,6 @@ export const vfx = {
     if (this._scene && typeof this._scene.add === 'function' && !this._shipMarkers) { this._shipMarkers = new ShipMarkers(this._scene); this._shipMarkers.warm(); }
     this._initTetherCable();
     this._npcCableFx = new NpcCableFx(this._scene, this._combatBeamLocalizer, resolveMasslineAccessibilityPolicy);
-    this._initArcPreview();
     // No ring rides the Line's bodies (owner, 2026-11-23): the release annulus round the aimed or
     // held body and the cyan rim on the latched body are not built. The cable shows what is bound,
     // the release path and the 'RMB · THROW' tag show the throw, the verdict pill grades it.
@@ -7690,103 +7685,6 @@ export const vfx = {
     this._tetherColorWhite = new THREE.Color('#e6fdff');
   },
 
-  // -------------------------------------------------------------------------
-  // Arc preview (massline rung 12): a faint dashed ribbon ahead of the ship showing the PREDICTED
-  // sling exit — direction from telemetry.arcPreview.exitAngle, length scaled to peakSpeed,
-  // shown for the whole hold, brighter while the swing reads viable (masslineTelemetry rung 11 owns the
-  // data; we only read it). Pure cosmetics — never touches sim state; Math.random shimmer is
-  // fine here (VFX is exempt from the determinism rule).
-  // -------------------------------------------------------------------------
-  _arcPreview: null,
-  _initArcPreview() {
-    if (!this._scene) return;
-    const DASHES = 9;
-    const geo = new THREE.BufferGeometry();
-    const pos = new Float32Array(DASHES * 4 * 3);
-    const posAttr = new THREE.BufferAttribute(pos, 3);
-    posAttr.usage = THREE.DynamicDrawUsage;
-    geo.setAttribute('position', posAttr);
-    const idx = [];
-    for (let i = 0; i < DASHES; i++) {
-      const a = i * 4;
-      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-    geo.setIndex(idx);
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#7ce4ff'),
-      transparent: true, opacity: 0.22,
-      depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      forceSinglePass: true,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 8;   // under the cable/bands so the live line stays the hero read
-    mesh.visible = false;
-    this._scene.add(mesh);
-    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
-      id: 'vfx-arc-preview',
-      mesh,
-      attributes: [{ name: 'position', attribute: posAttr }],
-    });
-    this._arcPreview = { mesh, positions: new Float32Array(pos.length), DASHES, fade: 0, t: 0, dynamicBufferOwner };
-  },
-
-  _updateArcPreview(dt) {
-    const arc = this._arcPreview;
-    if (!arc) return;
-    arc.t += dt;
-    const tether = this.state.player && this.state.player.tether;
-    const telemetry = this.state.player && this.state.player.masslineTelemetry;
-    const preview = telemetry && telemetry.arcPreview;
-    const player = this.helpers && this.helpers.player ? this.helpers.player() : this._ent(this.state.playerId);
-    // ONE throw guide, continuous from the moment a body is held until it is thrown: it never
-    // waits for the HUD armed path and never blinks with viability (a viable swing only draws it
-    // brighter). The old 'if cut now' segment is gone; this ribbon is the only in-world guide.
-    const show = !!(tether && tether.active && tether.targetId != null && preview && player && player.alive);
-
-    // Opacity envelope tied to viability: snap in while the sling would convert, quick fade when
-    // it stops reading viable (or the line drops).
-    arc.fade = show ? Math.min(1, arc.fade + dt * 6) : Math.max(0, arc.fade - dt * 6);
-    if (arc.fade <= 0.01 || !player || !preview) {
-      if (arc.mesh.visible) {
-        arc.mesh.visible = false;
-        commitLineStrip(arc, 0);
-      }
-      return;
-    }
-
-    // Ray from just off the hull along the predicted exit vector; length scales with the
-    // convertible speed so a hotter swing draws a longer throw.
-    // Direction is origin-invariant; start point is projected to frame-local for mesh verts.
-    const ux = Math.cos(preview.exitAngle), uz = Math.sin(preview.exitAngle);
-    const px = -uz, pz = ux;   // ray perpendicular
-    const startR = (player.radius || 6) + 2;
-    const sLocal = this._toLocalXZ(player.pos.x + ux * startR, player.pos.z + uz * startR, this._spawnLocalXZ);
-    const sx = sLocal.x, sz = sLocal.z;
-    const len = Math.max(24, Math.min(130, (preview.peakSpeed || 0) * 0.8));
-
-    const DASHES = arc.DASHES;
-    const dashLen = (len / DASHES) * 0.55;      // 55% dash, 45% gap
-    const posArr = arc.positions;
-    for (let i = 0; i < DASHES; i++) {
-      const t0 = (i / DASHES) * len;
-      const tip = 1 - (i / DASHES) * 0.55;      // taper toward the far end
-      const w = 0.55 * tip;
-      const x0 = sx + ux * t0, z0 = sz + uz * t0;
-      const x1 = sx + ux * (t0 + dashLen), z1 = sz + uz * (t0 + dashLen);
-      const o = i * 12;
-      posArr[o] = x0 + px * w; posArr[o + 1] = 1.45; posArr[o + 2] = z0 + pz * w;
-      posArr[o + 3] = x0 - px * w; posArr[o + 4] = 1.45; posArr[o + 5] = z0 - pz * w;
-      posArr[o + 6] = x1 + px * w; posArr[o + 7] = 1.45; posArr[o + 8] = z1 + pz * w;
-      posArr[o + 9] = x1 - px * w; posArr[o + 10] = 1.45; posArr[o + 11] = z1 - pz * w;
-    }
-    commitLineStrip(arc, DASHES * 6);
-    // Faint by design (a hint, not a HUD element): gentle pulse + a whisper of dash shimmer.
-    const strength = preview.viable ? 1 : 0.7;
-    arc.mesh.material.opacity = (0.16 + 0.08 * Math.sin(arc.t * 7) + Math.random() * 0.03) * arc.fade * strength;
-    arc.mesh.visible = true;
-  },
-
   // Ranged commit for the apron/dock/storm family: binding 0 is position and
   // binding 1 is color where the geometry has one — the order every init here registers.
   // Only the live vertex prefix is marked; the coordinator uploads just that range at the
@@ -8068,16 +7966,6 @@ export const vfx = {
     for (const [slot, live] of seen) {
       if (!live && this[slot]) this[slot].mesh.visible = false;
     }
-  },
-
-  _arcPreviewActive() {
-    const arc = this._arcPreview;
-    if (!arc) return false;
-    if (arc.fade > 0.001) return true;
-    const tether = this.state.player && this.state.player.tether;
-    const preview = this.state.player && this.state.player.masslineTelemetry
-      && this.state.player.masslineTelemetry.arcPreview;
-    return !!(tether && tether.active && tether.targetId != null && preview);
   },
 
   _telekinesisVfx: null,
@@ -8418,7 +8306,8 @@ export const vfx = {
     return pv.update(this._powerPreviewPlan, this._powerPreviewLocalize, state);
   },
 
-  // No power key down: a faint dotted path shows where the thing in hand flies if you let go now, and
+  // No power key down: a faint dotted path shows where the thing in hand flies if you let go now, and it is
+  // the only dashed line on the picture (the pilot's own heading is not drawn: two were taken for one), and
   // the ship at the end of it lights up when this throw would break it. Wall time throughout, since a
   // Telekinesis aim all but stops the world's. The plan is remade at VFX_POWER_PREVIEW_HZ; between plans
   // the path rides the ball and turns with it. Its length eases, as things cross it all the time.
