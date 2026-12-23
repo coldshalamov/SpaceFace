@@ -104,7 +104,7 @@ export class WeaponDischargePool {
       age:0,life:0,x:0,y:0,z:0,angle:0,pitch:0,width:0,length:0,halfAngle:0,opacity:1,
       source:null,variant:null,ownerId:null,ownerGeneration:null,targetId:null,attached:false,slant:0,
       approachX:NaN,approachZ:NaN,
-      tr:1,tg:1,tb:1,priority:0,seed:0,beat:0,cadence:Infinity,pxw:0,
+      tr:1,tg:1,tb:1,tinted:false,priority:0,seed:0,beat:0,cadence:Infinity,pxw:0,
       // Retained target-local anchor of an attached impact. x/y/z/angle/pitch hold the DRAWN world pose.
       lx:0,ly:0,lz:0,langle:0,lpitch:0,heatScale:1,
     }));
@@ -116,7 +116,8 @@ export class WeaponDischargePool {
     this.impactTint=new THREE.Color();
     this.style=0;
   }
-  spawn(recipe,pose,ownerId,flash,priority=0.45,ownerGeneration=null,hardpoint=null,useLiveSocket=true,mount=null,coneRange=recipe.coneRange){
+  /** `tint` ({r,g,b} linear) marks a hostile gun: the whole source burns that one colour, and shorter. */
+  spawn(recipe,pose,ownerId,flash,priority=0.45,ownerGeneration=null,hardpoint=null,useLiveSocket=true,mount=null,coneRange=recipe.coneRange,tint=null){
     if(this.disposed)return false;
     const signature=weaponSignature(recipe?.variant);
     // An unregistered variant still gets a designed source beat; the migrated route has no
@@ -164,6 +165,9 @@ export class WeaponDischargePool {
     slot.ownerId=ownerId;slot.ownerGeneration=ownerGeneration;slot.priority=priority;slot.seed=(this.sequence++%17)/17;
     slot.pxw=Number.isFinite(flash.pxw)&&flash.pxw>0?flash.pxw:0;
     slot.heatScale=priority>=0.9?1:BYSTANDER_SOURCE_HEAT_SCALE;
+    slot.tinted=!!tint;
+    // A hostile gun sits on a small hull: at the full floor its tongue is half as long as the ship.
+    if(tint){slot.tr=tint.r;slot.tg=tint.g;slot.tb=tint.b;slot.length*=0.7;}
     return true;
   }
   /**
@@ -210,7 +214,8 @@ export class WeaponDischargePool {
     const ca=Math.cos(s.angle),sa=Math.sin(s.angle);
     d[0]=s.x-sa*offset+ca*axial;d[1]=s.y;d[2]=s.z+ca*offset+sa*axial;d[3]=s.angle;
     d[4]=type;d[5]=a0;d[6]=a1;d[7]=r0;d[8]=r1;d[9]=Math.max(width,s.pxw*(s.role===SURFACE_ROLE.IMPACT?IMPACT_MIN_STRIP_PX:SOURCE_MIN_STRIP_PX));d[10]=lift;d[11]=0;
-    d[12]=c.r;d[13]=c.g;d[14]=c.b;d[15]=this.opacity;
+    const tinted=s.role===SURFACE_ROLE.SOURCE&&s.tinted;
+    d[12]=tinted?s.tr:c.r;d[13]=tinted?s.tg:c.g;d[14]=tinted?s.tb:c.b;d[15]=this.opacity;
     // INF-009: discharge flow is driven from the shot inside the shot envelope. machined-burst
     // (kinetic default-kit guns) and split-aperture (the starter pulse-bolt coherent family) each
     // get their own rhythm; every other family keeps the untouched zero path. The steady family

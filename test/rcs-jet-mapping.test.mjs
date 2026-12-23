@@ -14,6 +14,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
+import { BOLT_HUE_WARM } from '../src/render/weapons/boltHue.js';
 import { vfx } from '../src/render/vfx.js';
 import { computeFlightTelemetry } from '../src/core/flight/flightTelemetry.js';
 import { createPropulsionRuntime, stepPropulsion } from '../src/core/flight/propulsionKernel.js';
@@ -444,6 +445,52 @@ test('a turning NPC fires its family jets and nothing else on the same nozzles',
     // A row copied from the sim worker has no flight frame, so the allocator has nothing to fire.
     npc._flightFrame = undefined;
     assert.ok(puff() > 0, 'a hull the allocator cannot read keeps its only side jet');
+  } finally { system._disposeEnergy(); }
+});
+
+test('a turning Wasp fires short hot jets that stay on the ship, not grey bodies beside it', () => {
+  const { system, npc } = liveShips();
+  try {
+    npc._flightFrame = undefined; // a row copied from the sim worker
+    npc.team = 1;
+    npc.vel = { x: -70, z: 40 };
+    const picture = (accessibility) => {
+      system.state.settings = { ...system.state.settings, accessibility };
+      const seats = [], tongues = [];
+      let particles = 0;
+      system._spawnSprite = (kind, x, y, z, life, size0, size1, op0, op1, color, vx, vz, aspect) => {
+        seats.push({ life, length: size1 * aspect, color, vx, vz });
+      };
+      system._spawnProjectileTrailStreak = (x, y, z, life, width, length, opacity, color, vx, vz) => {
+        tongues.push({ z, life, length, width, opacity, color, vx, vz });
+      };
+      system._spawnParticle = () => { particles++; };
+      // Bow port and stern starboard, the couple a turn fires, at full effort.
+      for (const side of [-1, 1]) {
+        system._onShipRcsPulse({
+          shipId: 2, x: 90 - side * 5.5, z: 30 + side * 2.6, dirX: 0, dirZ: side, intensity: 1, radius: 12, runaway: false,
+        });
+      }
+      assert.equal(particles, 0, 'no white fan of shards round the nozzle');
+      return { seats, tongues };
+    };
+    const { seats, tongues } = picture({});
+    assert.equal(seats.length, 2);
+    assert.equal(tongues.length, 2);
+    for (const jet of [...seats, ...tongues]) {
+      assert.ok(jet.life <= 0.1, 'gone within a tenth of a second');
+      assert.ok(jet.length <= 4, `a tongue, not a second hull (${jet.length} WU beside a 21 WU ship)`);
+      assert.deepEqual([jet.vx, jet.vz], [-70, 40], 'it flies on with the ship');
+      assert.equal(jet.color, BOLT_HUE_WARM.core, 'it burns as hot as the ship’s own guns');
+    }
+    for (const seat of seats) assert.ok(seat.length < 1.5, 'the soft sheet stays a spot at the nozzle');
+    for (const [i, jet] of tongues.entries()) {
+      const side = i ? 1 : -1, out = (jet.z - (30 + side * 2.6)) * side;
+      assert.ok(out - jet.length / 2 > -1 && out + jet.length / 2 > 2, 'it is seated on the plate and points away from the hull');
+      assert.ok(jet.width < 1);
+    }
+    const quiet = picture({ flashReduce: true });
+    assert.ok(quiet.tongues[0].opacity < tongues[0].opacity * 0.7, 'reduced flash dims the tongue too');
   } finally { system._disposeEnergy(); }
 });
 

@@ -194,7 +194,7 @@ test('presenter seats heavy hits with harder light and culls off-table skirmish 
   assert.equal(playerHit.peaks.length, 1, 'player-involved beats always survive the cull');
 });
 
-test('ballistic muzzles breathe bore gas and carbon; energy stays clean', () => {
+test('a heavy bore breathes gas and carbon; a small gun and an energy gun stay clean', () => {
   const runFire = (weaponId, family, variant) => {
     const system = Object.create(vfx);
     system._scene = {};
@@ -214,10 +214,10 @@ test('ballistic muzzles breathe bore gas and carbon; energy stays clean', () => 
     return sprites;
   };
   const auto = runFire('wpn_autocannon_m', 'kinetic', 'autocannon');
-  assert.ok(auto.length >= 3, `autocannon muzzle breathes, got ${auto.length} sprites`);
-  assert.ok(auto.some((args) => args[9] === '#14100d'), 'carbon flecks ride the muzzle');
+  assert.equal(auto.length, 1, 'an autocannon fires hundreds of rounds: one hot slit each, never smoke');
   const rail = runFire('wpn_railgun_m', 'rail', 'railgun');
   assert.ok(rail.length >= 3, `rail muzzle breathes, got ${rail.length} sprites`);
+  assert.ok(rail.some((args) => args[9] === '#14100d'), 'carbon flecks ride the muzzle');
   const pulse = runFire('wpn_pulse_laser_s', 'plasma', 'pulse-bolt');
   assert.equal(pulse.length, 0, 'energy ignition stays fully presenter-owned');
 });

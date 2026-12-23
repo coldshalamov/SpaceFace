@@ -15,7 +15,7 @@ import { resolveImpactPresentationProfile } from '../vfxProfiles.js';
 import { readWeaponContact } from '../combat/impactRead.js';
 import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
 import { presentedAlpha } from '../presentedFrameRecord.js';
-import { recipeUsesSweptMuzzle, resolveWeaponRecipe } from '../weapons/index.js';
+import { boltHueFamily, boltHueFor, recipeUsesSweptMuzzle, resolveWeaponRecipe } from '../weapons/index.js';
 import { gunFamilyOf } from '../../data/gunFamilies.js';
 import { weaponEffect } from '../../data/vfxProfiles.js';
 import { weaponReceiptOwner } from '../../runtime/requiredWeaponOutcomes.js';
@@ -93,7 +93,7 @@ export function createWeaponImpactVfxMethods({
         if (sock && Math.hypot(sock.x - origin.x, sock.z - origin.z) > 1.0) useLiveSocket = false;
       }
       this._weaponPresenter.handleFire(p, origin, base, profile, useLiveSocket, recipe);
-      this._emitBallisticMuzzleExhaust(origin, base, profile, burst);
+      this._emitBallisticMuzzleExhaust(origin, base, profile, burst, owner);
       return;
     }
     if (p.continuous !== true) this._ensurePowerFx()?.gunMuzzle(gunFamilyOf(p.weaponId), origin.x, origin.z, base, p.ownerId === this.state?.playerId);
@@ -162,32 +162,38 @@ export function createWeaponImpactVfxMethods({
     }
   },
 
-  // Ballistic muzzle exhaust for the presenter-live path: a sharp bore-gas punch along
-  // the shot axis plus dark propellant-carbon flecks. Recipes without bore gas return
-  // immediately (their ignition is fully presenter-owned). No 3D casings: at top-down
-  // distance the Mach tracer plus carbon read 100x better with zero mesh overhead.
-  _emitBallisticMuzzleExhaust(origin, base, profile, burst) {
+  // Ballistic muzzle exhaust for the presenter-live path: one hot slit of the gun's own colour along
+  // the shot axis. It keeps the ship's speed, so it stays at the barrel that made it. Only a heavy
+  // bore also breathes smoke, small beside the hull, dark, and gone in a fifth of a second: a small
+  // gun fires hundreds of rounds, and their smoke was fog. Recipes without bore gas return at once.
+  _emitBallisticMuzzleExhaust(origin, base, profile, burst, owner = null) {
     const muzzle = weaponEffect(profile?.variant)?.muzzle;
     if (!muzzle) return;
     const sm = profile.sizeMul || 1;
     const cosBase = Math.cos(base);
     const sinBase = Math.sin(base);
+    const vx = owner?.vel?.x || 0;
+    const vz = owner?.vel?.z || 0;
+    // A sprite is drawn about its centre, so it starts half its length ahead of the bore.
+    const slit = (muzzle.boreSmoke ? 1.7 : 1.2) * sm;
+    const color = boltHueFamily(owner?.team) === 'warm' ? boltHueFor(owner.team).core
+      : (profile.accentColor || '#ffcc88');
+    this._spawnSprite(SPR_FLASH, origin.x + cosBase * slit * 1.5, 0.2, origin.z + sinBase * slit * 1.5,
+      0.08, slit * 0.5, slit, 0.9, 0, color, vx + cosBase * 6, vz + sinBase * 6, 3.0, base);
+    if (!muzzle.boreSmoke) return;
     const mx = origin.x + cosBase * 1.2;
     const mz = origin.z + sinBase * 1.2;
-    // Sharp bore-gas slit along the shot axis (additive glow, not a stacked card).
-    this._spawnSprite(SPR_FLASH, mx, 0.2, mz, 0.08, 0.9 * sm, 2.4 * sm, 0.8, 0,
-      (profile && profile.coreColor) || '#ffffff', cosBase * 6, sinBase * 6, 3.0, base);
     // One breath of bore smoke, then dark carbon flecks (normal-blended smoke bucket:
     // the only substrate that can render dark matter over the void).
-    this._spawnSprite(SPR_PUFF, mx, 0.1, mz, 0.42 * sm, 0.8 * sm, 2.6 * sm, 0.32, 0,
-      '#2a2320', cosBase * 9, sinBase * 9, 2.2, base);
+    this._spawnSprite(SPR_PUFF, mx, 0.1, mz, 0.2, 0.5 * sm, 1.3 * sm, 0.4, 0,
+      '#1a1512', vx + cosBase * 9, vz + sinBase * 9, 2.2, base);
     const flecks = Math.max(1, Math.min(3, Math.round(2 * (burst || 1))));
     for (let k = 0; k < flecks; k++) {
       const a = base + (k - (flecks - 1) * 0.5) * 0.4 + (Math.random() - 0.5) * 0.2;
       const sp = muzzle.gasSpeedWUS + Math.random() * 10;
-      this._spawnSprite(SPR_PUFF, mx, 0.12, mz, 0.3 + Math.random() * 0.2,
-        0.45 * sm, 1.3 * sm, 0.5, 0, '#14100d',
-        Math.cos(a) * sp, Math.sin(a) * sp, 1.6, a);
+      this._spawnSprite(SPR_PUFF, mx, 0.12, mz, 0.14 + Math.random() * 0.08,
+        0.3 * sm, 0.8 * sm, 0.5, 0, '#14100d',
+        vx + Math.cos(a) * sp, vz + Math.sin(a) * sp, 1.6, a);
     }
   },
 

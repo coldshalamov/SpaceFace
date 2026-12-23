@@ -31,6 +31,7 @@ import {
 import {
   FLIGHT_MODE,
   WEAPON_SOCKET_NAME,
+  boltHueFamily,
   flightColorsForEntity,
   recipeUsesSweptMuzzle,
   recipeUsesRibbonWake,
@@ -49,6 +50,7 @@ export function projectileRecipe(entity) {
 }
 
 const _color = new THREE.Color();
+const _tint = new THREE.Color();
 const _local = { x: 0, z: 0 };
 const _headCap = { length: 0, width: 0 };
 const _ribbonWorld = { x: 0, z: 0 };
@@ -377,7 +379,15 @@ export class WeaponVfxPresenter {
       ? boltRankWidthScale(this._rankTotal()) : 1;
     const flash = this._flashSpec(muzzle.life, muzzle.width * rankScale, muzzle.height * rankScale, 1.35);
     flash.pxw = this._pixelWorldAt(pose.x, pose.y, pose.z);
-    hexColor(muzzle.coreColor, _color);
+    // A hostile gun's tongue, light and sparks burn the colour of the bolt it throws: a red shot must
+    // not leave a pale blue flash on the hull. Your guns, and flame cones, keep their authored colours.
+    const owner = ownerId != null ? this.state?.entities?.get(ownerId) : null;
+    const hostile = !coneRange && boltHueFamily(owner?.team) === 'warm';
+    if (hostile) {
+      flightColorsForEntity(recipe, owner, this._flightColors);
+      hexColor(this._flightColors.sheath, _tint).lerp(hexColor(this._flightColors.core, _color), 0.7);
+    }
+    const tint = hostile ? _tint : null;
     // Muzzle and bore are one ignition beat in the source geometry; there is no second
     // stacked card. A missing/dead socket still yields a pose, so the source cannot vanish.
     // A mount displaced from the generic nose socket must stay on that mount
@@ -389,9 +399,12 @@ export class WeaponVfxPresenter {
       : null;
     this.discharges.spawn(recipe, pose, ownerId, flash,
       ownerId === this.state?.playerId ? 1 : 0.45,
-      generation, payload?.beamKey ?? payload?.hardpointIdx ?? null, useLiveSocket, mount, coneRange);
+      generation, payload?.beamKey ?? payload?.hardpointIdx ?? null, useLiveSocket, mount, coneRange, tint);
     const a11y = this._a11y();
-    if (muzzle.haze > 0 && !reducedMotionProfile(a11y)) {
+    // Haze bends whatever is behind it, and it stays where the shot was. Around a small enemy that is
+    // the enemy's own hull, so only your guns and the heavy ones heat the air.
+    const heavy = HEAVY_LIGHT_VARIANTS.has(recipe.variant);
+    if (muzzle.haze > 0 && (!hostile || heavy) && !reducedMotionProfile(a11y)) {
       this.distortion.spawn({
         x: pose.x, y: pose.y, z: pose.z,
         radius: 3.2 + muzzle.haze * 2,
@@ -403,12 +416,12 @@ export class WeaponVfxPresenter {
     // A muzzle is the source, not the hero event. Keep the two-slot weapon pool able to
     // seat the contact that follows; a player contact outranks their own muzzle.
     let priority = ownerId === playerId ? 0.72 : 0.35;
-    if (HEAVY_LIGHT_VARIANTS.has(recipe.variant)) priority = Math.min(0.84, priority + 0.12);
+    if (heavy) priority = Math.min(0.84, priority + 0.12);
     if (muzzle.lightPeak > 0 && a11y.eventLightPeakScale > 0
       && !this._lightCulled(origin && origin.x, origin && origin.z, priority)) {
       this.lights.spawn({
         x: pose.x, y: pose.y, z: pose.z,
-        color: muzzle.lightColor,
+        color: hostile ? this._flightColors.sheath : muzzle.lightColor,
         intensity: muzzle.lightPeak * a11y.eventLightPeakScale,
         distance: muzzle.lightDistance,
         life: Math.max(0.08, muzzle.life),
@@ -421,6 +434,7 @@ export class WeaponVfxPresenter {
         pose.ax, pose.ay, pose.az,
         recipe.flight.boltVariant,
         !!recipe.muzzle.casings,
+        tint, owner?.vel,
       );
     }
     return true;

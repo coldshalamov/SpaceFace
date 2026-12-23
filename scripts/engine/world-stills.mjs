@@ -63,6 +63,9 @@ export const STILLS = [
   { id: 'verb-tumble-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'tumble', covers: 'The nearest enemy hull tumbling end over end' },
   { id: 'verb-gunhit-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'gunhit', covers: 'An ordinary gun hit: the struck hull holds, its flank lights and sparks leave on the reflection' },
   { id: 'verb-herobeat-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'herobeat', covers: 'A thrown-heavy kill: collision consequence and hero beat at the nearest hull' },
+  { id: 'callin-bomb-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'callin-bomb', covers: 'Smart Bomb: the fire at the hull and the front crossing the room' },
+  { id: 'callin-lance-paint-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'callin-lance-paint', covers: 'Orbital Lance painted: the blades closing on the strike' },
+  { id: 'callin-lance-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'callin-lance', covers: 'Orbital Lance landing' },
   { id: 'verb-shatter-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'shatter', covers: 'A crystal body shattering into its burst' },
   // Wreck pile-up (fh2-engine-sim-49b): two hulls crushed together shedding a 60-chip spray under
   // the live aftermath systems — the capped impact fan-out still has to read as a spray, not a gap.
@@ -93,6 +96,7 @@ export const STILLS = [
   { id: 'trick-ranger', replay: 'swarm-r1', hull: { hullId: 'ship_ranger', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Ranger mark: cut corners on the ship it points at' },
   { id: 'ships-read-hornet', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-lineup', covers: 'Hornet, Wasp, Reaver and Bruiser at fight distance' },
   { id: 'enemy-tells', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'enemy-tells', covers: 'Ten kinds of enemy, each two thirds through its own wind-up' },
+  { id: 'wasp-guns', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'wasp-guns', covers: 'Twelve Wasps firing in mid turn: side jets and gun light, no pods' },
   { id: 'ships-read-hornet-chase', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-lineup', look: { steeringView: 'racing' }, covers: 'The same line-up in the chase view' },
   { id: 'ships-read-hitch', replay: 'swarm-r1', hull: { hullId: 'ship_kestrel', loadout: [{ slotIndex: 0, defId: 'wpn_pulse_laser_s' }] }, tick: 1, stage: 'ship-lineup', covers: 'Hitch, Wasp, Reaver and Bruiser at fight distance' },
   { id: 'ships-read-hitch-chase', replay: 'swarm-r1', hull: { hullId: 'ship_kestrel', loadout: [{ slotIndex: 0, defId: 'wpn_pulse_laser_s' }] }, tick: 1, stage: 'ship-lineup', look: { steeringView: 'racing' }, covers: 'The Hitch line-up in the chase view' },
@@ -114,6 +118,8 @@ export const STILLS = [
   { id: 'foundry-night-throw', replay: 'swarm-r1', tick: 300, covers: 'Foundry throw ground at the ordinary flight camera: the Escapement at the left edge, the crossed scrap panel upper right, the hearth grate below', look: { pilotAt: { hall: { x: -40, z: 100 } } } },
   { id: 'foundry-night-open', replay: 'swarm-r1', tick: 300, covers: 'Foundry start court at the ordinary flight camera: open deck under the gate arrow, the start press above', look: { pilotAt: { hall: { x: -45, z: 270 } } } },
   { id: 'foundry-night-wheel', replay: 'swarm-r1', tick: 300, covers: 'Foundry Escapement wheel at the ordinary flight camera, pilot just clear of its teeth', look: { pilotAt: { hall: { x: 245, z: 100 } } } },
+  ...[['lit', 'lit and waiting beside a Wasp pack'], ['spin', 'with the pilot wound up on it: the ring, the arrow, light up the Rope'], ['shot', 'and the pilot fired through the pack']]
+    .map(([id, what]) => ({ id: `foundry-launch-${id}`, replay: 'swarm-r1', tick: 300, stage: `launch-${id}`, covers: `The launch totem ${what}` })),
   { id: 'boss-arena-iron-maw-entry', replay: 'boss-iron_maw', tick: 700, covers: 'Iron Maw boss live in the hall, boss mouth lower-centre (tick 700)', look: { follow: 'boss' } },
   { id: 'helios-arrival', place: 'sector_helios_prime', tick: 90, look: { pilotAt: { x: 1400, z: -520 }, follow: 'station', arrival: true }, covers: 'The arrival look Adventure opens on: the whole Helios station from 390 back, before the camera settles on the pilot' },
   { id: 'helios-opening', place: 'sector_helios_prime', tick: 90, look: { pilotAt: { x: 1400, z: -520 } }, covers: 'The first flying frame of Adventure: the pilot in the opening seat, Helios to port' },

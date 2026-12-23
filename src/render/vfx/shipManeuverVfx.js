@@ -3,6 +3,8 @@ import { sampleHullDisplacement } from '../hullDustWake.js';
 import { BODY_SOCKET_ROLES as RCS } from '../thruster/bodySockets.js';
 import { npcControlJetsAllocated } from '../npcPropulsionOwnership.js';
 import { isCeresWorkfleetPropulsion } from '../ceresWorkfleetVisuals.js';
+import { BOLT_HUE_WARM, boltHueFamily } from '../weapons/boltHue.js';
+import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 // Short-lived propulsion accents. The VFX instance owns the pools, event wiring, and dash latch;
 // this module only emits the existing boost, dash, and RCS pictures through explicit callbacks.
 
@@ -85,6 +87,30 @@ export function presentShipDash(owner, payload, helpers) {
   }
 }
 
+// A side jet is a short hot tongue rooted at its nozzle: a hostile hull's burns the colour of its guns,
+// any other hull's burns its drive colour. It keeps the hull's own speed and is gone in under a tenth of
+// a second. The tongue is a pooled streak; the flash sprite is only the seat where it leaves the plate,
+// because that family draws a soft translucent sheet: at 15 WU long, white, and left standing where the
+// nozzle had been, two of them made a turning 21 WU Wasp look as if it was shedding its wings.
+const JET_LIFE_S = 0.09;
+const JET_ASPECT = 2;
+const JET_COLD = '#c6edff';
+function hullJetColor(owner, helpers, entity) {
+  if (entity && boltHueFamily(entity.team) === 'warm') return BOLT_HUE_WARM.core;
+  return entity && helpers.engineColor ? helpers.engineColor(owner, entity) : JET_COLD;
+}
+function spawnHullJet(owner, helpers, color, vel, x, y, z, dirX, dirZ, length, opacity, tongue = true) {
+  const vx = vel?.x || 0, vz = vel?.z || 0;
+  const seat = length * 0.36;
+  helpers.spawnSprite(owner, helpers.sprites.flash, x, y, z, JET_LIFE_S,
+    seat * 0.3, seat / JET_ASPECT, opacity, 0, color, vx, vz, JET_ASPECT, Math.atan2(dirZ, dirX));
+  if (!tongue) return;
+  const dim = Math.min(1, resolveVfxAccessibilityProfile(owner.state?.settings).flashOpacityScale);
+  // Stations are fractions of the hull's radius, a little off a narrow hull's plate: start inside them.
+  owner._spawnProjectileTrailStreak?.(x + dirX * length * 0.34, y, z + dirZ * length * 0.34,
+    JET_LIFE_S, length * 0.22, length, opacity * dim, color, vx, vz, dirX, dirZ, 0.85);
+}
+
 // Aerospace locomotion receipts (shipMicroMotion, render-side only). Deliberately cue-free:
 // maneuvering puffs never touch the scored juice-cue contract.
 export function presentShipRcsPulse(owner, payload, helpers) {
@@ -93,8 +119,8 @@ export function presentShipRcsPulse(owner, payload, helpers) {
   // One writer per manoeuvring jet. The allocator fires the family jets of the player and of every
   // presented NPC ship whose applied thrust is known. This puff stays for hulls nothing allocates
   // (worker rows, wrecks, drones, work bodies) and for a dying hull's runaway valves.
+  const entity = payload.shipId != null ? helpers.resolveEntity(owner, payload.shipId) : null;
   if (payload.shipId != null) {
-    const entity = helpers.resolveEntity(owner, payload.shipId);
     if (entity && payload.shipId === owner.state.playerId) {
       if (helpers.usesProductionThruster(owner, entity)) return;
     } else if (entity && !payload.runaway && owner._energy?.fleet
@@ -103,25 +129,12 @@ export function presentShipRcsPulse(owner, payload, helpers) {
   const intensity = Math.max(0, Math.min(1, Number(payload.intensity) || 0));
   if (intensity <= 0.01) return;
   const reduced = helpers.isReduced(owner);
-  const burst = owner._burst || 1;
   const dirX = Number.isFinite(payload.dirX) ? payload.dirX : 1;
   const dirZ = Number.isFinite(payload.dirZ) ? payload.dirZ : 0;
-  const roll = Math.atan2(dirZ, dirX);
-  const sm = reduced ? 0.7 : 1;
-  // Razor-sharp white cold-gas slit along the exhaust axis.
-  helpers.spawnSprite(owner, helpers.sprites.flash, payload.x, 0.12, payload.z, 0.10 + intensity * 0.08,
-    (0.9 + intensity * 1.2) * sm, (2.2 + intensity * 2.6) * sm,
-    reduced ? 0.55 : 0.85, 0, '#ffffff',
-    dirX * (10 + intensity * 14), dirZ * (10 + intensity * 14), 3.2, roll);
-  const count = Math.max(2, Math.round((2 + intensity * 4) * burst * (reduced ? 0.6 : 1)));
-  owner._c0.set('#ffffff'); owner._c1.set('#bcd2e8');
-  for (let k = 0; k < count; k++) {
-    const angle = roll + (Math.random() - 0.5) * 0.5;
-    const speed = 26 + intensity * 40 + Math.random() * 18;
-    helpers.spawnParticle(owner, payload.x, payload.z, Math.cos(angle) * speed, Math.sin(angle) * speed,
-      0.22 + intensity * 0.14, 1.1 + intensity * 0.8, 0.05,
-      owner._c0, owner._c1, 3.2, 0.1, 0, angle, 2.4);
-  }
+  const radius = Number.isFinite(payload.radius) && payload.radius > 0 ? payload.radius : 6;
+  const length = Math.min(12, radius * (0.14 + 0.18 * intensity)) * (reduced ? 0.7 : 1);
+  spawnHullJet(owner, helpers, hullJetColor(owner, helpers, entity), entity?.vel,
+    payload.x, 0.12, payload.z, dirX, dirZ, length, reduced ? 0.55 : 0.9);
 }
 
 export const TUMBLE_PLUME_STUTTER_HZ = 14;
@@ -145,6 +158,7 @@ function emitRecoveryPair(owner, entity, body, helpers, tumble, r, scale, local)
     || tumble.flipSign || tumble.yawSign || 1;
   const power = (0.5 + 0.5 * Math.min(1, Math.abs(tumble.visualSpinRate || 0) / 5)) * (reduced ? 0.5 : 1);
   const yaw = body.rot || 0;
+  const color = hullJetColor(owner, helpers, entity);
   for (let end = 1; end >= -1; end -= 2) {
     const side = end * sign;
     const role = end > 0 ? (side > 0 ? RCS.RCS_BOW_STARBOARD : RCS.RCS_BOW_PORT)
@@ -158,15 +172,9 @@ function emitRecoveryPair(owner, entity, body, helpers, tumble, r, scale, local)
       tip.dx = -Math.sin(yaw) * side * Math.cos(tumble.bank || 0);
       tip.dz = Math.cos(yaw) * side * Math.cos(tumble.bank || 0);
     }
-    helpers.spawnSprite(owner, helpers.sprites.flash, tip.x, tip.y, tip.z,
-      0.15, 1.3 * scale, (2.1 + power * 2.2) * scale, power, 0, '#e6faff',
-      tip.dx * 28 + (body.vel?.x || 0) * 0.45, tip.dz * 28 + (body.vel?.z || 0) * 0.45, 2,
-      Math.atan2(tip.dz, tip.dx));
-    if (!reduced && Math.hypot(tip.dx, tip.dz) > 0.15) {
-      const length = (5 + power * 5) * scale;
-      owner._spawnProjectileTrailStreak?.(tip.x + tip.dx * length * 0.5, tip.y, tip.z + tip.dz * length * 0.5,
-        0.14, 0.52 * scale, length, power, '#c6edff', tip.dx * 37, tip.dz * 37, tip.dx, tip.dz, 0.85);
-    }
+    // The catch is the hardest burn a small ship makes: the same tongue, twice as long.
+    spawnHullJet(owner, helpers, color, body.vel, tip.x, tip.y, tip.z, tip.dx, tip.dz,
+      (4 + power * 4) * scale, power, !reduced && Math.hypot(tip.dx, tip.dz) > 0.15);
   }
   return true;
 }

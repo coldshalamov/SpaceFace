@@ -870,6 +870,27 @@ function enemyTells({ state, spawn }) {
   return { events, holdFrames: 24, placed };
 }
 
+/** Twelve Wasps firing in mid turn, caught three frames in: the bow and stern side jets and the gun's own light.
+ *  It must read as twelve clean ships spitting light, with nothing pale beside a hull. */
+function waspGuns({ state, spawn }) {
+  const pl = state.entities.get(state.playerId);
+  const events = [], placed = [];
+  for (let i = 0; i < 12; i++) {
+    const rot = 0.5 + i * 0.52, cos = Math.cos(rot), sin = Math.sin(rot);
+    const pos = { x: pl.pos.x - 105 + (i % 4) * 70, z: pl.pos.z - 62 + Math.floor(i / 4) * 55 };
+    const e = spawn({ ...makeEnemySpawnSpec('wasp_swarmer', 1, pos), rot, vel: { x: cos * 60, z: sin * 60 } });
+    if (!e) continue;
+    placed.push(e.id);
+    const at = (ahead, side) => ({ x: pos.x + cos * ahead - sin * side, z: pos.z + sin * ahead + cos * side });
+    for (const end of [1, -1]) {
+      events.push(['ship:rcsPulse', { shipId: e.id, ...at(end * 5.3, end * 2.6), dirX: -sin * end, dirZ: cos * end,
+        intensity: 1, radius: e.radius, runaway: false }]);
+    }
+    events.push(['combat:fire', { ownerId: e.id, weaponId: 'wpn_pulse_laser_s', origin: at(11, 0), dir: { x: cos, z: sin }, angle: rot }]);
+  }
+  return { events, holdFrames: 3, placed: placed.length };
+}
+
 /** The haul in mid swing: a rock on the pilot's Rope breaks three real Wasps, one after another, and carries them
  *  round while the camera draws 15 pictures a second. A live Wasp hangs beside it to compare. Nothing is posed:
  *  the kills, the wrecks and the swing come out of the simulation. */
@@ -920,12 +941,44 @@ const starRead = (mass, { swell = false, burst = false } = {}) => ({ state, syst
   return { events: burst ? [['lagrange:starBurst', {}]] : [], holdFrames: burst ? 24 : 50 };
 };
 
+/** The Foundry's launch totem in round seven: lit and waiting, a pilot `t` seconds into the spin, or on his way. */
+const launchRead = (t, { fire = false } = {}) => ({ state, system, step, spawn, handsOff }) => {
+  handsOff();
+  const pl = state.entities.get(state.playerId), arena = system('survivalArena');
+  state.run = { ...state.run, wave: 7 };
+  arena.bus.emit('survivalArena:installed', {});
+  const totem = state.entityList.find((e) => e.data?.launchSpot === 'launch_west');
+  const { x, z } = totem.pos;
+  Object.assign(pl.pos, { x: x + 90, z: z + 70 });
+  pl.vel.x = pl.vel.z = 0;
+  step(2);
+  if (t > 0) system('combat').kernel.attachments.create({ defId: 'tether_standard', ownerId: pl.id, targetId: totem.id });
+  for (let i = 0; i < 7; i++) spawn({ ...makeEnemySpawnSpec('wasp_swarmer', 7, { x: x + 170 + i * 44, z: z + 40 + (i % 3) * 34 }), rot: Math.PI });
+  for (let i = 0; i < t * 60; i++) { Object.assign(state.input.aimWorld, { x: x + 400, z: z + 90 }); step(1); }
+  if (fire) { system('tetherGameplay').letGo(state); step(14); }
+  return { events: [], holdFrames: 6, launch: state.player.launchTotem?.phase };
+};
+
+/** A bought strike on the frames it is drawn: the receipts src/systems/swarmCallins.js sends. */
+function callin(events, holdFrames) {
+  return ({ state }) => {
+    const { x, z } = state.entities.get(state.playerId).pos;
+    const lance = { callinId: 'orbital_lance', pos: { x: x + 90, z: z - 40 }, radius: 34, leadS: 0.8 };
+    return { events: events.map((e) => [e, e === 'swarm:smartBomb' ? { pos: { x, z }, radius: 240 } : lance]), holdFrames };
+  };
+}
+
 export const STAGES = Object.freeze({
+  'callin-bomb': callin(['swarm:smartBomb'], 9),
+  'callin-lance-paint': callin(['swarm:callinTelegraph'], 24),
+  'callin-lance': callin(['swarm:callinStrike'], 6),
+  'launch-lit': launchRead(0), 'launch-spin': launchRead(1.3), 'launch-shot': launchRead(1.6, { fire: true }),
   'star-quiet': starRead(0), 'star-half': starRead(30), 'star-brim': starRead(57),
   'star-swell': starRead(60, { swell: true }), 'star-burst': starRead(0, { burst: true }),
   'haul-swing': haulSwing,
   'ship-lineup': shipLineup,
   'enemy-tells': enemyTells,
+  'wasp-guns': waspGuns,
   'ship-trick': shipTrick,
   'nest-baffle': nestBaffle,
   gunhit,
