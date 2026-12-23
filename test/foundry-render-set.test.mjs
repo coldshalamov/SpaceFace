@@ -395,13 +395,13 @@ test('the far works band stands on the top wall where the Swarm chase camera mee
   assert.equal(glow.visible, false);
 });
 
-test('the stored-light ramp carries the plan colours: sodium house, white-orange fire', async t => {
-  // CX-181 §4.1: layer A is sodium `#ffb061`; layer B is `#ffd9a0` at the source falling to
+test('the stored-light ramp carries the plan colours: deep sodium house, white-orange fire', async t => {
+  // CX-181 §4.1: layer A is sodium `#ff9945`; layer B is `#ffd9a0` at the source falling to
   // `#ff7a2a`. The stop table is the one owner the shader is built from, so this pin is the
   // colour contract a later tuning change must move deliberately, not by eye.
   const hex = (channels) => `#${channels
     .map((value) => Math.round(value * 255).toString(16).padStart(2, '0')).join('')}`;
-  assert.equal(hex(FOUNDRY_LIGHT_RAMP.house.high), '#ffb061');
+  assert.equal(hex(FOUNDRY_LIGHT_RAMP.house.high), '#ff9945');
   assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.high), '#ffd9a0');
   assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.low), '#ff7a2a');
 
@@ -423,7 +423,7 @@ test('the stored-light ramp carries the plan colours: sodium house, white-orange
   const deckShader = { ...THREE.ShaderLib.standard, uniforms: {} };
   material.onBeforeCompile(shader);
   deck.onBeforeCompile(deckShader);
-  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.69, 0\.38\)/);
+  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.6, 0\.27\)/);
   assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.478, 0\.165\)/);
   assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.851, 0\.627\)/);
   assert.equal(deck.customProgramCacheKey(), material.customProgramCacheKey());

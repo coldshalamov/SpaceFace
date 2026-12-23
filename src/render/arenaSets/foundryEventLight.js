@@ -209,7 +209,7 @@ export function createFoundryEventLight(renderer) {
         // Only the window around the camera is drawn, so far furnaces spend nothing.
         if (camAt && (Math.abs(fixed.x - camAt.x) > FOUNDRY_EVENT_SPAN_X * 0.5 + fixed.radius
           || Math.abs(fixed.z - camAt.z) > FOUNDRY_EVENT_SPAN_Z * 0.5 + fixed.radius)) continue;
-        fixed.intensity = fixed.base * (fixed.steady ? 1 : sustainedGain);
+        fixed.intensity = fixed.base * sustainedGain;
         frameSplats.push(fixed);
       }
     }
@@ -278,10 +278,10 @@ export function createFoundryEventLight(renderer) {
       if (next) uniforms.grid.value.set(next.minX, next.minZ, 1 / next.cellX, 1 / next.cellZ);
       else uniforms.grid.value.set(0, 0, 0, 0);
     },
-    /** Persistent hall-space sources: [{ x, z, radius, colorHex, intensity, steady? }]. They never age out; `steady` ones ignore the flare dial (floor work pools). */
+    /** Persistent hall-space sources: [{ x, z, radius, colorHex, intensity }]. They never age out. */
     setSustained(list) {
       sustained = list.map(item => ({
-        x: item.x, z: item.z, age: 0, ttl: Infinity, steady: item.steady === true,
+        x: item.x, z: item.z, age: 0, ttl: Infinity,
         radius: clamp(item.radius, 16, 110), base: Math.max(0, item.intensity), intensity: Math.max(0, item.intensity),
         r: channel(item.colorHex, 16), g: channel(item.colorHex, 8), b: channel(item.colorHex, 0),
       }));

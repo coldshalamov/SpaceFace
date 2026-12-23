@@ -48,14 +48,14 @@ test('structure the pilot steers around is authored a step above the deck, hazar
   }
 });
 
-test('deck albedo reads as dark steel: plating 0.10 to 0.14 linear once the worn map multiplies it', () => {
+test('deck albedo reads as night steel: plating 0.055 to 0.085 linear once the worn map multiplies it', () => {
   const finishes = foundryDeckAlbedoFinishes();
   const mean = finishes.reduce((sum, hex) => {
     const c = new THREE.Color(hex);
     return sum + lum([c.r, c.g, c.b]);
   }, 0) / finishes.length;
   const plate = mean * FOUNDRY_WORN_STEEL_MEAN;
-  assert.ok(plate >= 0.10 && plate <= 0.14, `plate luminance ${plate} stays within 0.10 to 0.14 of ${FOUNDRY_DECK_ALBEDO_LINEAR}`);
+  assert.ok(plate >= 0.055 && plate <= 0.085, `plate luminance ${plate} stays within 0.055 to 0.085 of ${FOUNDRY_DECK_ALBEDO_LINEAR}`);
 });
 
 test('Foundry work lights sit below warnings and the crane hands off the same hot-edged billet', async t => {
@@ -166,7 +166,7 @@ test('T6 a source on one side of a wall contributes nothing on the far side, and
   assert.equal(occ.segmentBlocked(-30, 60, 30, 60), false, 'past the wall end the way is open');
   const light = eventPass();
   light.setOccupancy(occ);
-  light.setSustained([{ x: -30, z: 0, radius: 80, colorHex: 0xffffff, intensity: 1, steady: true }]);
+  light.setSustained([{ x: -30, z: 0, radius: 80, colorHex: 0xffffff, intensity: 1 }]);
   light.update(0.016, { sources: [] }, { position: { x: 0, z: 0 } }, null);
   const read = (x, z) => {
     const col = Math.floor((x - light.rect.x) * light.rect.z * 96);
@@ -210,8 +210,8 @@ test('ships near a blast light up: the hull tint reads the splat and its program
   assert.match(tint.customProgramCacheKey(), /spaceface-foundry-body-tint-v3$/);
 });
 
-test('T4 albedo bands: plate 0.10-0.14, grating 0.06, grout 35 percent under plate and never below 0.03', () => {
-  assert.ok(FOUNDRY_DECK_ALBEDO_LINEAR >= 0.10 && FOUNDRY_DECK_ALBEDO_LINEAR <= 0.14);
+test('T4 albedo bands: plate 0.055-0.085, grating 0.06, grout 35 percent under plate and never below 0.03', () => {
+  assert.ok(FOUNDRY_DECK_ALBEDO_LINEAR >= 0.055 && FOUNDRY_DECK_ALBEDO_LINEAR <= 0.085);
   assert.equal(FOUNDRY_GRATING_ALBEDO_LINEAR, 0.06);
   assert.ok(FOUNDRY_GROUT_ALBEDO_LINEAR >= 0.03);
   assert.ok(FOUNDRY_GROUT_ALBEDO_LINEAR <= FOUNDRY_DECK_ALBEDO_LINEAR * 0.65 + 1e-9, 'grout is at least 35 percent darker than plate');

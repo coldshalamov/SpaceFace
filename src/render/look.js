@@ -96,9 +96,6 @@ export function setLookKeyAngle(frame, angle, fillColor, tiltDeg = 60) {
   if (Number.isFinite(fillColor)) frame.colors.fill.setHex(fillColor);
 }
 
-// The hall's own steel ignores the directional lights, so a stronger cool rim reaches only the
-// bodies flying over it: ships and rocks lift off the deck and the room stays put.
-const FOUNDRY_RIG = Object.freeze({ ...FOUNDRY_LIGHT.rig, rim: 1.25 });
 const foundryProfiles = new WeakMap();
 const lagrangeProfiles = new WeakMap();
 const cryoProfiles = new WeakMap();
@@ -108,7 +105,7 @@ export function foundryLookProfile(profile) {
   // the same hall must not restart its lighting transition.
   let hall = foundryProfiles.get(profile);
   if (!hall) {
-    hall = { ...profile, look: 'foundry', lighting: FOUNDRY_RIG };
+    hall = { ...profile, look: 'foundry', lighting: FOUNDRY_LIGHT.rig, post: { ...profile.post, ...FOUNDRY_LIGHT.post } };
     foundryProfiles.set(profile, hall);
   }
   return hall;

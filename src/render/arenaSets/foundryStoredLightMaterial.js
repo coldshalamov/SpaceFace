@@ -12,7 +12,7 @@ export function wornSteelAlbedoGlsl(uvExpr, sampler = 'foundrySteel') {
   return `diffuseColor.rgb *= mix(vec3(0.66), vec3(1.22), texture2D(${sampler}, fract(${uvExpr})).rgb);`;
 }
 
-export const FOUNDRY_BODY_LIGHT_PROGRAM = 'spaceface-foundry-body-tint-v3';
+export const FOUNDRY_BODY_LIGHT_PROGRAM = 'spaceface-foundry-body-tint-v4';
 const lightingOwnerKeys = new WeakMap();
 const retainedHookOwners = new WeakMap();
 const bodyLightHookOwners = new WeakMap();
@@ -23,10 +23,10 @@ export function retainedFoundryBodyLightOwnerKey(hook) {
 }
 
 // CX-181 §4.1/§4.7 — the three stored layers restore their colour through a two-stop ramp:
-// A the house (sodium floods, `#ffb061` at the pool centre falling to a deep amber rim),
+// A the house (sodium floods, `#ff9945` at the pool centre falling to a deep amber rim),
 // B fire (white-orange `#ffd9a0` at the source falling to `#ff7a2a`), C the gatehouse door.
 export const FOUNDRY_LIGHT_RAMP = Object.freeze({
-  house: Object.freeze({ low: Object.freeze([0.706, 0.396, 0.165]), high: Object.freeze([1.0, 0.690, 0.380]) }),
+  house: Object.freeze({ low: Object.freeze([0.706, 0.330, 0.110]), high: Object.freeze([1.0, 0.600, 0.270]) }),
   fire: Object.freeze({ low: Object.freeze([1.0, 0.478, 0.165]), high: Object.freeze([1.0, 0.851, 0.627]) }),
   gate: Object.freeze({ low: Object.freeze([1.0, 0.23, 0.045]), high: Object.freeze([1.0, 0.53, 0.22]) }),
 });
@@ -49,8 +49,8 @@ const shadeTo = (hex, target) => {
   const l = luminance([c.r, c.g, c.b]);
   return Object.freeze([c.r / l * target, c.g / l * target, c.b / l * target]);
 };
-// Deep steel-blue fill above (the shadow side of the hall), warm dark bounce below.
-export const FOUNDRY_HEMI_SKY = shadeTo(0x2f4f86, FOUNDRY_HEMI_FILL);
+// Cold grey steel above, warm dark bounce below. Never a saturated blue: the floor must not compete with a ship.
+export const FOUNDRY_HEMI_SKY = shadeTo(0x4e5866, FOUNDRY_HEMI_FILL);
 export const FOUNDRY_HEMI_GROUND = shadeTo(0x6b4a38, FOUNDRY_HEMI_FILL * 0.35);
 
 const glslVec3 = stops => `vec3(${stops.map(channel => channel.toFixed(3).replace(/0+$/, '').replace(/\.$/, '.0')).join(', ')})`;
@@ -259,7 +259,7 @@ ${shader.fragmentShader}`
             #ifdef STANDARD
               float smoothness = smoothstep(0.05, 0.42, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
               reflectedLight.indirectSpecular += foundryLightAt(foundryDeckXZ + sheenOffset)
-                * smoothness * 0.036 * foundryFloorLightResponse;
+                * smoothness * 0.012 * foundryFloorLightResponse;
             #endif
           }
         `);
@@ -389,7 +389,7 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
       `);
     shader.fragmentShader = `varying vec3 foundryBodyLight;\nvarying vec3 foundryBodyFlare;\n${shader.fragmentShader}`
       .replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb *= mix(vec3(0.58), vec3(1.0), foundryBodyLight);
+        diffuseColor.rgb *= mix(vec3(0.82), vec3(1.0), foundryBodyLight);
         diffuseColor.rgb *= vec3(1.0) + 0.9 * foundryBodyFlare;
       `);
   };

@@ -55,41 +55,21 @@ import { markWideReceiver } from '../opaqueStateSort.js';
 import { preloadThemedRocks } from './spaceStageSet.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
-// The working floor: sodium work-lamp pools on a staggered lattice over the deck (the splat window only
-// draws those near the camera, so far ones cost nothing), plus a stronger one on the pilot's start pad.
-// Local and low, so ships, rocks and the orange-red enemy bolts still stand off a dark deck.
-const WORK_POOL_COLOR = 0xffb061;
-export const FOUNDRY_WORK_POOLS = Object.freeze((() => {
-  const pools = [];
-  const startX = FOUNDRY_HALL_START.x;
-  const startZ = FOUNDRY_HALL_START.z;
-  for (let row = -7; row <= 7; row++) {
-    for (let col = -9; col <= 9; col++) {
-      const x = col * 300 + (row & 1 ? 150 : 0);
-      const z = startZ + row * 250;
-      if (Math.abs(x) > 2300 || Math.abs(z) > 1800) continue;
-      if (Math.hypot(x - startX, z - startZ) < 200) continue;
-      pools.push(Object.freeze({ x, z, radius: 110, colorHex: WORK_POOL_COLOR, intensity: 0.34, steady: true }));
-    }
-  }
-  pools.push(Object.freeze({ x: startX, z: startZ, radius: 110, colorHex: 0xffbe78, intensity: 0.6, steady: true }));
-  return pools;
-})());
-
-// Cool, worn plate below the moving hulls. Keep the warm response in the
-// hall light so a furnace or passing blast still lands on the steel.
-export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.11;
+export const FOUNDRY_DECK_LIGHT_RESPONSE = 0.72;
+// Night Shift: a dark, near-neutral worn plate. The colour in the room belongs to the lamps and the fires, so the
+// open deck stays quiet under the hulls and the heat at the machines has something dark to land on.
+export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.07;
 /** Extra irradiance on standing structure, over the hemisphere fill and its third of the pools. */
-export const FOUNDRY_STRUCTURE_FILL = 0.9;
+export const FOUNDRY_STRUCTURE_FILL = 0.62;
 export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
 /** The deck plate map: ONE scuffed plate per tile, gasket on all four edges (the plate UVs run 0..1). */
 export const FOUNDRY_DECK_TEXTURE = 'assets/background/foundry-deck-x3.webp';
 /** Mean linear luminance of the decoded deck plate tile (foundry-deck-x3.webp). */
-export const FOUNDRY_WORN_STEEL_MEAN = 0.396455;
+export const FOUNDRY_WORN_STEEL_MEAN = 0.261;
 /** Grout seams sit 35 percent darker than plate and never below 0.03 linear, so the seams read as lines, not holes. */
 export const FOUNDRY_GROUT_ALBEDO_LINEAR = Math.max(0.03, FOUNDRY_DECK_ALBEDO_LINEAR * 0.65);
 const foundryGroutColor = () => new THREE.Color(0.9, 0.97, 1).multiplyScalar(FOUNDRY_GROUT_ALBEDO_LINEAR / (0.2126 * 0.9 + 0.7152 * 0.97 + 0.0722));
-const DECK_FINISH_HUES = [0x334354, 0x394553, 0x364253, 0x374557, 0x354453];
+const DECK_FINISH_HUES = [0x43413f, 0x484441, 0x41403e, 0x464442, 0x444241];
 const linearLuminance = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 /** The five plate finishes: the authored hues, scaled so plate x map lands on the albedo constant. */
 export function foundryDeckAlbedoFinishes(target = FOUNDRY_DECK_ALBEDO_LINEAR) {
@@ -223,6 +203,9 @@ export function pressBedGlow(frame, out) {
     : frame.lamp === 'red' ? 0.4 + 0.6 * heat : 0.2 + 0.4 * heat;
   return out.copy(grateCold).lerp(grateWarning, level);
 }
+
+/** Open floor just outside a smelter's glowing face. Any nearer and the light starts inside the furnace and is masked. */
+const smelterMouthZ = machine => machine.z - 6;
 
 /** The glow under one grate's open slat span (between its rails): a heat row, hall-local. */
 function grateGlowRow(grate, hex) {
@@ -1793,17 +1776,16 @@ function* createFoundrySetSteps(scene, {
     storedLight.occupancy.setStatic(foundryOccupancyBoxes());
     // Furnace mouths and the hearth are live splat sources: the stored pools carry their slow authored
     // light, these carry the flare and flicker on top. One splat per fixture, no per-particle light.
-    storedLight.eventLight.setSustained([...heatFixtures.map(({ machine }) => (machine.kind === 'hearth'
-      ? { x: machine.x, z: machine.z, radius: 95, colorHex: FOUNDRY_LIGHT.furnace.color, intensity: 0.45 }
-      : { x: machine.x, z: machine.z - (machine.halfZ ?? 15) - 14, radius: 80, colorHex: FOUNDRY_LIGHT.furnace.color, intensity: 0.35 })),
-      ...FOUNDRY_WORK_POOLS]);
+    storedLight.eventLight.setSustained(heatFixtures.map(({ machine }) => (machine.kind === 'hearth'
+      ? { x: machine.x, z: machine.z, radius: 95, colorHex: FOUNDRY_LIGHT.furnace.color, intensity: 0.24 }
+      : { x: machine.x, z: smelterMouthZ(machine), radius: 80, colorHex: FOUNDRY_LIGHT.furnace.color, intensity: 0.20 })));
     storedLight.eventLight.setMachineWarnings(WARNING_LIGHTS.map(({ x, z, reach }) => ({ x, z, reach })));
     publishBankSolids();
     storedLight.eventLight.warm();
     lightDirectionField = createFoundryStoredLightDirection(bake);
-    // The deck is a lit surface: the stored pools reach it at full strength and the hemisphere fill
+    // The deck is a lit surface: the stored pools reach it and the hemisphere fill
     // keeps it from going black; hazard paint keeps its lower response so hulls stay ahead of it.
-    const deck = markWideReceiver(own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true, floorLightResponse: 1, lambert: cheapMat })));
+    const deck = markWideReceiver(own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true, floorLightResponse: FOUNDRY_DECK_LIGHT_RESPONSE, lambert: cheapMat })));
     const structure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: structureSteel, lambert: cheapMat }));
     const painted = own(makeFoundryStoredLightMaterial(paint, storedLight, { floor: true, floorLightResponse: FOUNDRY_PAINT_LIGHT_RESPONSE, lambert: true }));
     const joint = markWideReceiver(own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true, lambert: true })), { underlay: true });
@@ -2274,7 +2256,7 @@ function* createFoundrySetSteps(scene, {
         // A furnace spits slag onto the deck the moment it surges: one orange pool at its mouth.
         if (!hearth) {
           if (active && !fixture.surging) {
-            const mouthZ = fixture.machine.z - (fixture.machine.halfZ ?? 15) - 14;
+            const mouthZ = smelterMouthZ(fixture.machine);
             storedLight?.eventLight.pulse(fixture.machine.x, mouthZ,
               foundryGroundEventSpec('slagSpit', '', { distance: 100, intensityScale: flashReduce ? 0.5 : 1 }));
             const pool = gpuParticlePoolForScene(scene);
@@ -2284,7 +2266,7 @@ function* createFoundrySetSteps(scene, {
               for (let i = 0; i < count; i++) {
                 const seed = hash32(fixture.machine.id, Math.round(cycleStart * 60), i);
                 pool.spawnEmber(local.x + fixture.machine.x, FOUNDRY_DECK_Y + 3, local.z + mouthZ,
-                  ((seed & 255) / 255 - 0.5) * 20, 16 + ((seed >>> 8) & 15), -12 - ((seed >>> 16) & 15), seed);
+                  ((seed & 255) / 255 - 0.5) * 20, 16 + ((seed >>> 8) & 15), 12 + ((seed >>> 16) & 15), seed);
               }
             }
           }

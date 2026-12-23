@@ -1,6 +1,7 @@
 // Hall-local stored lighting. This module has no renderer, worker, or cache
 // dependency, so the loading worker can hash a spec before paying for the bake.
 import { hash32 } from '../../core/rng.js';
+import { FOUNDRY_SHOP_PRESS_IDS } from '../../data/foundryArenaPlan.js';
 import { FOUNDRY_BAYS, FOUNDRY_OBSTACLE_KINDS, planFoundryHall } from '../../data/foundryHall.js';
 
 const HOUSE = 0;
@@ -13,15 +14,17 @@ const DIRECTION_TEXEL_WU = 20;
 const MAX_PIXELS = 1040 * 800;
 const SHADOW_SOFTNESS = 0.08;
 const DOOR_EDGE_RAD = Math.PI / 90;
-const BAKE_VERSION = 'foundry-light-v4';
-// Spec `feet` (the two presses' column footprints) ride in the layers alpha, which otherwise stays
+const BAKE_VERSION = 'foundry-light-v5';
+// Spec `feet` (the live presses' column footprints) ride in the layers alpha, which otherwise stays
 // 255: alpha is 0.5 at a footprint edge, 1 at 20 WU outside it, 0 at 20 WU inside. The stored-light
 // floor shader reads that one channel as close-in occlusion plus a cool edge peaking at the edge.
 const FOOT_FALLOFF_WU = 40;
+// Taller steel casts no longer shadow than this: past it the lamps have run out of reach.
+const SHADOW_HEIGHT_WU = 58;
 
-export const FOUNDRY_BAY_LAMPS = Object.freeze({ P: [[-150, -100, 115, 0.95], [150, -100, 115, 0.95], [-150, 100, 115, 0.95], [150, 100, 115, 0.95]], F: [], R: [[-150, 0, 120, 0.55], [0, 0, 120, 0.55], [150, 0, 120, 0.55]], C: [[-190, 0, 150, 0.7], [190, 0, 150, 0.7]], G: [[-160, 0, 105, 0.8], [0, 0, 105, 0.8], [160, 0, 105, 0.8]], Y: [[0, 0, 270, 0.5]] }); // [dx, dz, radius, strength] about the bay centre before its quarter turn
+export const FOUNDRY_BAY_LAMPS = Object.freeze({ P: [[-150, -100, 115, 0.95], [150, -100, 115, 0.95], [-150, 100, 115, 0.95], [150, 100, 115, 0.95]], F: [[-190, -120, 90, 0.26], [190, 120, 90, 0.26]], R: [[-150, 0, 120, 0.55], [0, 0, 120, 0.55], [150, 0, 120, 0.55]], C: [[-190, 0, 150, 0.7], [190, 0, 150, 0.7]], G: [[-160, 0, 105, 0.8], [0, 0, 105, 0.8], [160, 0, 105, 0.8]], Y: [[0, 0, 270, 0.5]] }); // [dx, dz, radius, strength] about the bay centre before its quarter turn
 export const FOUNDRY_DOOR_LAMP = Object.freeze({ out: 70, radius: 140, strength: 0.6 });
-export const FOUNDRY_START_COURT_LAMP = Object.freeze({ x: -170, z: 260, radius: 200, strength: 0.75 }); // over the opening rocks and the gate apron; the pilot (0, 260) sits at its rim
+export const FOUNDRY_START_COURT_LAMP = Object.freeze({ x: -244, z: 260, radius: 78, strength: 0.26 }); // the gate's own lamp: a glow on its sill, never a white disc under the first fight
 export function foundryWorkLamps(hall = planFoundryHall()) {
   const out = [];
   for (const bay of FOUNDRY_BAYS) {
@@ -42,29 +45,30 @@ export function foundryWorkLamps(hall = planFoundryHall()) {
 export function buildFoundryLightBakeSpec(hall = planFoundryHall()) {
   const lamps = [];
   for (const lamp of foundryWorkLamps(hall)) lamps.push({ layer: HOUSE, x: lamp.x, z: lamp.z, radius: lamp.radius, strength: lamp.strength });
-  lamps.push({ layer: HOUSE, ...FOUNDRY_START_COURT_LAMP }, { layer: FIRE, x: 0, z: 0, radius: 275, strength: 1 });
+  lamps.push({ layer: HOUSE, ...FOUNDRY_START_COURT_LAMP }, { layer: FIRE, x: 0, z: 0, radius: 148, strength: 0.7 });
   const occluders = [];
   for (const solid of hall.solids) {
     if (!FOUNDRY_OBSTACLE_KINDS[solid.obstacle]) continue;
     const { x, z } = solid.local;
     // The hall already rotates its rectangular footprint into these axes.
-    occluders.push({ x, z, halfX: solid.halfX, halfZ: solid.halfZ, height: solid.top - hall.floorTopY });
+    occluders.push({ x, z, halfX: solid.halfX, halfZ: solid.halfZ, height: Math.min(solid.top - hall.floorTopY, SHADOW_HEIGHT_WU) });
     if (solid.obstacle === 'smelter') {
-      lamps.push({ layer: FIRE, x, z: z + solid.halfZ + 1, radius: 230, strength: 0.91 });
+      lamps.push({ layer: FIRE, x, z: z + solid.halfZ + 1, radius: 112, strength: 0.64 });
     }
   }
-  for (const press of hall.presses.filter(press => press.id === 'foundry_start_press' || press.id === 'foundry_crusher_press')) {
-    lamps.push({ layer: FIRE, ...press.local, radius: 165, strength: 0.44 });
-  }
+  // Every press that can close on a body keeps a low fire and grounded feet. Passive gantries stay cold.
   const feet = [];
-  for (const solid of hall.solids) {
-    if (solid.pressId === 'foundry_start_press' || solid.pressId === 'foundry_crusher_press') {
-      feet.push({ x: solid.local.x, z: solid.local.z, halfX: solid.halfX, halfZ: solid.halfZ });
+  for (const press of hall.presses) {
+    const opening = press.id === 'foundry_start_press' || press.id === 'foundry_crusher_press';
+    if (!opening && !FOUNDRY_SHOP_PRESS_IDS.includes(press.id)) continue;
+    lamps.push({ layer: FIRE, x: press.local.x, z: press.local.z, radius: opening ? 95 : 85, strength: opening ? 0.35 : 0.25 });
+    for (const solid of hall.solids) {
+      if (solid.pressId === press.id) feet.push({ x: solid.local.x, z: solid.local.z, halfX: solid.halfX, halfZ: solid.halfZ });
     }
   }
   const { local, normal, along, halfWidth } = hall.gateDoor;
   lamps.push({
-    layer: DOOR, ...local, radius: 420, strength: 1,
+    layer: DOOR, ...local, radius: 230, strength: 0.46,
     dirX: normal.x, dirZ: normal.z, halfAngle: Math.PI / 12,
   });
   for (const side of [-1, 1]) {
