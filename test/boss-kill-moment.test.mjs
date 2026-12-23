@@ -98,8 +98,8 @@ test('the last kill of a round holds one short beat, unless the same blow alread
 
 test('the word names the boss and the killing blow, holds 1.6 s, and the horn speaks once', (t) => {
   // The word table, pure: thrown mass, plough, guns — anything else names nothing.
-  assert.deepEqual(swarmBossDownWord('Iron Maw', 'collision'), { title: 'IRON MAW DOWN', cause: 'THROWN MASS' });
-  assert.deepEqual(swarmBossDownWord('Iron Maw', 'throwKillHeavy'), { title: 'IRON MAW DOWN', cause: 'THROWN MASS' });
+  assert.deepEqual(swarmBossDownWord('Iron Maw', 'collision'), { title: 'IRON MAW DOWN', cause: 'HIT BY THROW' });
+  assert.deepEqual(swarmBossDownWord('Iron Maw', 'throwKillHeavy'), { title: 'IRON MAW DOWN', cause: 'HIT BY THROW' });
   assert.deepEqual(swarmBossDownWord('The Anvil', 'ploughKill'), { title: 'THE ANVIL DOWN', cause: 'RAN IT OVER' });
   assert.deepEqual(swarmBossDownWord('Iron Maw', 'direct'), { title: 'IRON MAW DOWN', cause: 'GUNS' });
   assert.deepEqual(swarmBossDownWord('Iron Maw', 'terrain'), { title: 'IRON MAW DOWN', cause: '' });

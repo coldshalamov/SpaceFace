@@ -197,14 +197,13 @@ test('Play Again retires the previous purse and XP before the first new picture'
     try {
       present(state);
       const d = route.swarmRunHud.dom;
-      assert.equal(d.scoreNum.textContent, '3,850');
+      assert.notEqual(d.scrapNum.textContent, '0');
       assert.notEqual(d.xpFill.style.transform, 'scaleX(0)');
       state.run = createRunState();
       bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 5 });
       assert.equal(d.root.hidden, true, 'stale readouts leave on run:started');
       present(state);
       assert.equal(d.root.hidden, false);
-      assert.equal(d.scoreNum.textContent, '0');
       assert.equal(d.scrapNum.textContent, '0');
       assert.equal(d.lvN.textContent, '1');
       assert.equal(d.xpFill.style.transform, 'scaleX(0)');
@@ -429,7 +428,7 @@ test('Item 3: Chain under round plate shows the multiplier only when live, never
   });
 });
 
-test('Item 4: Top-right Scrap + Score and room-kill ×2.5 multiplier flash', () => {
+test('Item 4: Top-right Scrap and room-kill ×2.5 multiplier flash', () => {
   withFakeDoc(() => {
     const state = makeSwarmState({ credits: 420, score: 3850 });
     const bus = createBus();
@@ -438,7 +437,6 @@ test('Item 4: Top-right Scrap + Score and room-kill ×2.5 multiplier flash', () 
     const d = route.swarmRunHud.dom;
 
     assert.equal(d.scrapNum.textContent, '420');
-    assert.equal(d.scoreNum.textContent, '3,850');
     assert.equal(d.roomMult.hidden, true);
 
     assert.equal(isRoomKillCausePhrase('Thrown mass'), true);
@@ -647,7 +645,6 @@ test('one boss bar and one chain stay current in flight, paused, docked, at vict
       assert.equal(chains().length, 1, `${name}: one chain`);
       assert.equal(d().bossPct.textContent, `${pct}%`, `${name}: the bar shows the hit that just landed`);
       assert.equal(d().chainCount.textContent, `· ${10 + i}`, `${name}: the chain is current`);
-      assert.equal(d().scoreNum.textContent, `1,00${i}`, `${name}: the score is current`);
     });
   });
 });

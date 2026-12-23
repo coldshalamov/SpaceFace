@@ -576,7 +576,7 @@ test('level-up: the corner reads the new level, the bar flashes once, a chime pl
   const bus = fakeBus();
   survivalHud.init({ state, bus });
   bus.emit('run:levelUp', { level: 5, previousLevel: 4, xp: 500, banked: 1 });
-  assert.equal(survivalHud._earn, '');
+  assert.equal(survivalHud._earn, null);
   assert.equal(survivalHud._levelRideLevel, 5);
   assert.ok(survivalHud._xpFlashUntil > 10 && survivalHud._xpFlashUntil < survivalHud._levelRideUntil);
   // The chime is the promotion chord, not the menu confirm click (a level-up is a reward).

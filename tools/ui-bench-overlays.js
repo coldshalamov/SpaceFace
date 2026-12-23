@@ -99,11 +99,13 @@ const teachKind = ({ body, reach, raise }) => async (B) => {
   ring.style.cssText = `position:fixed;left:${at.x - r}px;top:${at.y - r}px;width:${2 * r}px;height:${2 * r}px;`
     + 'box-sizing:border-box;border:2px dashed rgb(120 220 255 / .8);border-radius:50%;pointer-events:none;z-index:13';
   document.body.appendChild(ring);
+  const plate = await runPlate(B, { wave: 1, level: 1 });
   const lane = mountSwarmTeaching({ bus: B.bus, state: B.state, helpers, ttlMs: 120000 });
   let t = performance.now();
   const seconds = (n) => { for (let i = 0; i < n * 20; i++) { t += 50; B.state.simTime += 0.05; pumpUiFrame(t); } };
   raise(B.bus, thing);
   seconds(3);
+  plate.update(B.state);
   await raf();
   const pin = document.getElementById(LESSON_PIN_ID);
   const up = pin && !pin.hidden;
@@ -137,6 +139,68 @@ KINDS.set('teach-bounce', teachKind({
     threeAboard(bus, ship);
   },
 }));
+
+KINDS.set('swarm-level', async B => {
+  const plate = await runPlate(B, { wave: 4, level: 2 });
+  B.state.run.level = 3;
+  B.bus.emit('run:levelUp', { level: 3, previousLevel: 2, banked: 1, xp: B.state.run.xp });
+  advance(B, .15);
+  plate.update(B.state);
+});
+
+KINDS.set('swarm-edges', async B => {
+  await runPlate(B, { wave: 4 });
+  const { createThreatHalo } = await import('../src/ui/threatHalo.js');
+  const { createMarkerCanvas, paintFlightMarkers } = await import('../src/ui/markerCanvas.js');
+  const { createFloatingText } = await import('../src/ui/floatingText.js');
+  const { SWARM_FLOOR_PAD_KIND, SWARM_FLOOR_REPAIR_PRICE: price } = await import('../src/data/swarmFloor.js');
+  const host = document.getElementById('hud');
+  const me = { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, hull: 25, hullMax: 100, data: {} };
+  const rack = { id: 2, alive: true, pos: { x: 1000, z: 0 },
+    data: { kind: SWARM_FLOOR_PAD_KIND, swarmFloorPad: { kind: 'repair', price, stock: 1 } } };
+  const entityList = [me, rack];
+  for (let i = 0; i < 14; i++) entityList.push({
+    id: i + 3, type: 'ship', team: 1, alive: true, role: 'wasp',
+    pos: { x: i < 10 ? 930 : -950, z: (i - 5) * 8 }, vel: { x: 0, z: 0 },
+    data: { encounter: true, weapons: ['wpn_pulse'], enemyTypeId: i % 2 ? 'reaver_pirate' : 'wasp_swarmer' },
+  });
+  const state = { mode: 'flight', run: B.state.run, playerId: me.id, tick: 1400, simTime: 0, entityList,
+    entities: new Map(entityList.map(e => [e.id, e])) };
+  const worldToScreen = (w, out = {}) => Object.assign(out, { x: innerWidth / 2 + w.x,
+    y: innerHeight / 2 + w.z, onScreen: Math.abs(w.x) <= innerWidth / 2 });
+  const pads = createFloatingText({ state, helpers: { worldToScreen }, bus: B.bus });
+  const halo = createThreatHalo(host);
+  const canvas = createMarkerCanvas(host);
+  B.release(() => { pads.destroy(); halo.destroy(); canvas.destroy(); });
+  state.simTime = 24;
+  pads.update(1 / 60);
+  halo.update(me, state, worldToScreen, B.benchHud?.getFlightTextObstacles?.(), true, null, null, null, pads.floorPadDots.shop);
+  paintFlightMarkers(canvas, { threatHalo: halo.records });
+  B.el(canvas.el);
+});
+
+KINDS.set('swarm-roped-hit', async B => {
+  await runPlate(B, { wave: 4 });
+  const { swarmJuice } = await import('../src/systems/swarmJuice.js');
+  const { HERO_BEAT_EVENT, HERO_BEAT_CAUSES } = await import('../src/systems/heroBeat.js');
+  const hud = await juice(B, 1);
+  const core = { id: 99101, alive: true, type: 'asteroid', pos: { x: -108, y: 0, z: -42 }, radius: 45, data: {} };
+  B.state.entities.set(core.id, core);
+  B.state.render.combatLine = { managed: true, tether: { targetId: core.id } };
+  swarmJuice.init({ state: B.state, bus: B.bus, helpers: {} });
+  B.release(() => swarmJuice.destroy());
+  B.bus.emit('haul:grew', { count: 3, coreId: core.id, lumpRadius: 45 });
+  B.bus.emit(HERO_BEAT_EVENT, { cause: HERO_BEAT_CAUSES.PLOUGH_KILL, pos: core.pos });
+  B.state.tick++;
+  swarmJuice.update(1 / 60, B.state);
+  advance(B, .28);
+  hud.update(.28, B.state);
+  // Mark the projected load on the static backdrop, as the teaching stills do.
+  const ring = document.createElement('div');
+  ring.style.cssText = 'position:fixed;left:calc(50% - 153px);top:calc(62% - 87px);width:90px;height:90px;border:2px dashed #86e6ff;border-radius:50%;z-index:13';
+  document.body.appendChild(ring);
+  B.release(() => ring.remove());
+});
 
 KINDS.set('swarm-combo', async (B) => {
   // fh2-feel-swarm-curve-32b: a pair of cards doing its thing. Fed the way the game
@@ -206,6 +270,7 @@ KINDS.set('swarm-haul-word', haulWordKind(false));
 KINDS.set('swarm-haul-burst', haulWordKind(true));
 
 const slamKind = (wave, zone = null) => async (B) => {
+  const plate = await runPlate(B, { wave });
   const hud = await juice(B);
   // A zone start carries the zone the sim puts on the payload (zone-plate-data)
   // beside the round's planned newcomer — round 11's real debut is the Warden Escort.
@@ -218,6 +283,7 @@ const slamKind = (wave, zone = null) => async (B) => {
   // it, so the shot photographs the card instead of the chain row that follows it.
   advance(B, 0.6);
   hud.update(0.4, B.state);
+  plate.update(B.state);
   const col = document.querySelector('#hud .sf-sj');
   if (col) B.el(col);
   return col ? 'round slam up' : 'announcer column missing';
@@ -227,12 +293,14 @@ KINDS.set('swarm-slam-11', slamKind(11, { index: 1, name: 'The Wing', startWave:
 KINDS.set('swarm-slam', slamKind(5));
 
 KINDS.set('swarm-clear', async (B) => {
+  const plate = await runPlate(B, { wave: 4 });
   const hud = await juice(B);
   B.bus.emit('swarm:roundClear', { wave: 4, tally: [
     { label: 'Kills', value: 31 }, { label: 'Best chain', value: 24 }, { label: 'Scrap', value: 640 }, { label: 'Time', value: '58s' },
   ] });
   advance(B, 0.5);
   hud.update(0.5, B.state);
+  plate.update(B.state);
   const col = document.querySelector('#hud .sf-sj');
   if (col) B.el(col);
   return col ? 'round clear card up' : 'announcer column missing';
@@ -255,9 +323,13 @@ KINDS.set('swarm-floor', async (B) => {
 KINDS.set('swarm-boss', async (B) => {
   const run = await runPlate(B, { phase: 'active', wave: 5 });
   const hud = await juice(B);
+  const boss = { id: 99102, type: 'ship', alive: true, hull: 72, hullMax: 100,
+    data: { boss: { kind: 'swarm', wave: 5, name: 'Iron Maw' } } };
+  B.state.entities.set(boss.id, boss);
+  B.state.capitalBossEncounters = { fights: { bench: { bossId: boss.id, encounterId: 'capital_boss_hulk', plates: [] } } };
   B.bus.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It eats. You cater.', bossId: 'iron_maw', wave: 5 });
   B.bus.emit('run:waveStarted', { wave: 5 });
-  B.bus.emit('swarm:bossHp', { name: 'Iron Maw', frac: 1, alive: 1, total: 1 });
+  B.bus.emit('swarm:bossHp', { name: 'Iron Maw', frac: boss.hull / boss.hullMax, alive: 1, total: 1 });
   advance(B, 0.7);
   hud.update(0.7, B.state);
   run.update(B.state);

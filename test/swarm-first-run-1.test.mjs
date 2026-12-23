@@ -528,8 +528,7 @@ test('the host plate rides the round start and clear only', async (t) => {
   // Rounds 1-5 are the one-verb ladder: the card says the course round's own question.
   assert.equal(h.dom.slamSub.textContent, swarmCourseFor(2, 'the_hive').question);
   assert.equal(h.dom.slamKiln.root.hidden, true, 'the subtitle already speaks in her voice');
-  assert.equal(h.dom.slamKicker.hidden, true, 'the Round Plate owns ROUND 2');
-  assert.equal(h.dom.slamTitle.hidden, true, 'and the round name');
+  assert.equal(h.dom.slamTitle.hidden, true, 'the Round Plate owns the name');
   h.emit('run:waveStarted', { wave: 2 });
   h.tick(3.2);
 

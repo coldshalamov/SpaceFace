@@ -602,7 +602,7 @@ test('five seconds of swinging with nothing hit: "Turn hard. It whips round.", u
     assert.equal(words(h.pin()), 'Swing it into them.', 'four seconds');
     h.state.render = null;
     frames(10);
-    assert.equal(words(h.pin()), 'F — rope the crate.', 'he let go of it');
+    assert.equal(h.pin().hidden, true, 'he let go of it, and knows which key takes it back');
     h.rope(20);
     frames(90);
     assert.equal(words(h.pin()), 'Swing it into them.', 'the count starts again with the next thing he takes');
@@ -611,7 +611,7 @@ test('five seconds of swinging with nothing hit: "Turn hard. It whips round.", u
     assert.equal(px(h.pin()) + PIN.w, 640 - 95 - 30, 'beside the crate, where the line before it stood');
     h.state.render = null;
     frames(10);
-    assert.equal(words(h.pin()), 'F — rope the crate.', 'nothing on the Rope, nothing to turn with');
+    assert.equal(h.pin().hidden, true, 'nothing on the Rope, nothing to turn with');
     h.wave(2);
     h.rope(20);
     frames(8);

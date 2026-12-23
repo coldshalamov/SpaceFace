@@ -1140,11 +1140,11 @@ export const pauseScreen = {
       sessionNoteSavedUntil = Date.now() + 2000;
       this.mount(pauseRootEl, ctx);
       setTimeout(() => { if (pauseRootEl.isConnected) this.mount(pauseRootEl, ctx); }, 2100);
-    });
+    }, { icon: 'ledger' });
     this._resumeRoundAtMount = pauseResumeRound(ctx.state);
     if (inRun) brief.appendChild(el('p', 'dp-copy sf-muted', saveLine(ctx.state, this._resumeRoundAtMount)));
     if (this._resumeRoundAtMount != null) {
-      mk('Leave, keep the run', () => this._toMenu(ctx));
+      mk('Leave, keep the run', () => this._toMenu(ctx), { icon: 'back' });
     }
     mk(this._retireAtMount ? 'End run' : coreText('mainMenu'), async () => {
       const showToken = pauseShowToken;

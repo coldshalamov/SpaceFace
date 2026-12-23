@@ -1128,16 +1128,23 @@ export function createThreatHalo(root, bus) {
   // to move around a toast, even when only the tag reaches into the card.
   let layoutHudSize = 1;
   let layoutObstacles = null;
-  let utilityBottom = 0;
-  function refreshLayout(width, height, hudSize, obstacles) {
+  let utilityBottom = 0, touchLayout = false;
+  function refreshLayout(width, height, hudSize, obstacles, touch) {
     if (width === viewportW && height === viewportH && hudSize === layoutHudSize
-      && obstacles === layoutObstacles) return;
+      && obstacles === layoutObstacles && touchLayout === touch) return;
+    touchLayout = touch;
     viewportW = width;
     viewportH = height;
     layoutHudSize = hudSize;
     layoutObstacles = obstacles;
     utilityBottom = 0;
     layoutThreatHaloZones(width, height, hudSize, reservedRects, clearRect);
+    if (touch) {
+      // The touch deck leaves the left edge open below Boost, not above the desktop gauges.
+      reservedRects[3].height = height * .48 + 72;
+      reservedRects[0].height = 0;
+      reservedRects[0].y = height;
+    }
     if (!obstacles) return;
     const band = reservedRects[4], stack = reservedRects[5];
     let top = height, bottom = 0, left = width;
@@ -1942,7 +1949,7 @@ export function createThreatHalo(root, bus) {
       // geometry, so the size is 1 there.
       const mobileFlight = typeof document !== 'undefined' && !!document.documentElement
         && document.documentElement.getAttribute('data-sf-mobile-flight') === '1';
-      refreshLayout(width, height, flightHudSize(state && state.settings, width, height, mobileFlight), obstacles);
+      refreshLayout(width, height, flightHudSize(state && state.settings, width, height, mobileFlight), obstacles, mobileFlight && swarmNow());
       updateObjectiveReservation(state, projections?.project || worldToScreen, width, height);
       updateTeachReservation();
       resetOccupancy();

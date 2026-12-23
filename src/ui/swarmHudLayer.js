@@ -13,7 +13,7 @@
 //   3. Directly under the Round/Boss plate — the Chain, only while live: a multiplier (`×2`,
 //      `×3`, ...) that climbs visibly, a quiet "· Scrap" once that multiplier pays, and at
 //      most one short line in Madame Kiln's voice.
-//   4. Top right — Scrap (machined chip icon + big tabular numeral), quiet Score beneath it,
+//   4. Top right — Scrap (machined chip icon + big tabular numeral),
 //      and a transient room-kill multiplier (`×2.5`) flash beside Scrap when the room pays.
 //
 // Engineering contracts:
@@ -156,9 +156,7 @@ export function createSwarmHudLayer(onNextShip = null) {
     out[i++] = v.chainDepleteQ;
     out[i++] = v.chainAria;
     out[i++] = v.scrapVal;
-    out[i++] = v.scoreVal;
     out[i++] = v.scrapText;
-    out[i++] = v.scoreText;
     out[i++] = v.roomMultText;
     out[i++] = v.roomFlashAt;
     out[i++] = v.awardText;
@@ -507,16 +505,16 @@ export function createSwarmHudLayer(onNextShip = null) {
     const chainTrack = mk('div', 'sf-swhud__chain-track', chain);
     const chainFill = mk('div', 'sf-swhud__chain-fill', chainTrack);
 
-    // 4. Top-right Scrap + Score.
+    // 4. Top-right Scrap.
     const purse = mk('div', 'sf-swhud__purse', root);
-    purse.setAttribute('aria-label', 'Scrap and score');
+    purse.setAttribute('aria-label', 'Scrap');
     const scrapRow = mk('div', 'sf-swhud__scrap-row', purse);
     const roomMult = mk('span', 'sf-swhud__room-mult', scrapRow);
     roomMult.hidden = true;
     const chipIcon = mk('span', 'sf-swhud__chip-icon', scrapRow);
     chipIcon.setAttribute('aria-hidden', 'true');
     chipIcon.innerHTML = SCRAP_CHIP_SVG;
-    const scrapWord = mk('span', 'sf-swhud__score-label sf-swhud__scrap-word', scrapRow);
+    const scrapWord = mk('span', 'sf-swhud__scrap-word', scrapRow);
     scrapWord.setAttribute('aria-hidden', 'true');
     scrapWord.textContent = 'Scrap';
     const scrapNum = mk('span', 'sf-swhud__scrap-num', scrapRow);
@@ -524,12 +522,6 @@ export function createSwarmHudLayer(onNextShip = null) {
     const award = mk('span', 'sf-swhud__award', scrapRow);
     award.setAttribute('aria-hidden', 'true');
     award.hidden = true;
-
-    const scoreRow = mk('div', 'sf-swhud__score-row', purse);
-    const scoreLabel = mk('span', 'sf-swhud__score-label', scoreRow);
-    scoreLabel.textContent = 'Years';
-    const scoreNum = mk('span', 'sf-swhud__score-num', scoreRow);
-    scoreNum.textContent = '0';
 
     const nextShip = mk('button', 'sf-swhud__next-ship', root);
     nextShip.hidden = true;
@@ -548,7 +540,7 @@ export function createSwarmHudLayer(onNextShip = null) {
       centre, round, roundKicker, roundName, roundSep, roundStat, roundNum, roundUnit,
       boss, bossKicker, bossName, bossPips, bossPct, bossBurn, bossFill, bossSegs, bossInst, buildPlate,
       chain, chainMult, chainPay, chainCount, chainLine, chainFill,
-      purse, roomMult, award, scrapNum, scoreNum,
+      purse, roomMult, award, scrapNum,
     };
     observeCentreFoot(centre);
     return dom;
@@ -724,10 +716,9 @@ export function createSwarmHudLayer(onNextShip = null) {
       lastChainBump = 0;
     }
 
-    // --- 4. Top-right Scrap + Score + room-kill multiplier flash -----------------------
+    // --- 4. Top-right Scrap + room-kill multiplier flash -----------------------
     // The totals are final the moment they are known; only the notch travels.
     setText(d.scrapNum, view.scrapText);
-    setText(d.scoreNum, view.scoreText);
     const showAward = !!view.awardText;
     setHidden(d.award, !showAward);
     if (showAward) {
@@ -1395,7 +1386,7 @@ export const SWARM_HUD_LAYER_CSS = `
 .sf-swhud__chain[data-tier="5"] .sf-swhud__chain-fill { background: var(--fh-hazard, #ff6a2b); }
 .sf-swhud__chain[data-urgency="final"] .sf-swhud__chain-fill { background: var(--dp-danger, #ff5038); }
 
-/* ── 4. Top-right Scrap + Score ── */
+/* ── 4. Top-right Scrap ── */
 .sf-swhud__purse {
   position: fixed;
   top: calc(34px + var(--sf-safe-inset-top, 0px));
@@ -1474,25 +1465,12 @@ export const SWARM_HUD_LAYER_CSS = `
   letter-spacing: -.01em;
   color: var(--dp-lamp-hot, #ffd98c);
 }
-/* the word sits before the numeral so the purse reads Scrap 0 / Score 0 */
-.sf-swhud__scrap-word { align-self: center; }
-.sf-swhud__score-row {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  white-space: nowrap;
-}
-.sf-swhud__score-label {
+.sf-swhud__scrap-word {
+  align-self: center;
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 500;
   font-size: 12px;
   color: var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6));
-}
-.sf-swhud__score-num {
-  font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  font-weight: 600;
-  font-size: 13px;
-  color: var(--visor-copy, var(--dp-ink, #e8e2d4));
 }
 
 /* ── 9. Short laptop (1366x650): slightly tighter top band ── */
@@ -1522,8 +1500,6 @@ export const SWARM_HUD_LAYER_CSS = `
   }
   .sf-swhud__scrap-num { font-size: 20px; }
   .sf-swhud__chip-svg { width: 15px; height: 15px; }
-  .sf-swhud__score-label,
-  .sf-swhud__score-num { font-size: 12px; }
   /* Picks chip moves cleanly beside LV so it never collides with Scrap on narrow screens */
   .sf-swhud__picks {
     margin-left: 8px;

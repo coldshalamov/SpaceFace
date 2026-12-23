@@ -212,23 +212,18 @@ test('a remounted readout repaints instead of trusting the old mount cache', () 
     fx.step(1);
     assert.equal(fx.swarmDom().roundNum.textContent, '10', 'fresh nodes repaint the census');
     assert.equal(fx.swarmDom().chain.hidden, true, 'fresh nodes repaint visibility');
-    assert.equal(fx.swarmDom().scoreNum.textContent, '1,000', 'fresh nodes repaint score');
   } finally {
     fx.done();
   }
 });
 
-test('the Swarm purse readout tracks Scrap and Score cleanly', () => {
-  // Swarm arcade HUD, owner 2026-11-23: replaced the legacy phone brief bar with the compressed
-  // Swarm top bar (LV / Round Plate / Scrap + Score).
+test('the Swarm purse tracks Scrap alone', () => {
   const fx = mount();
   try {
-    assert.equal(fx.swarmDom().scoreNum.textContent, '1,000');
     assert.equal(fx.swarmDom().scrapNum.textContent, '50');
-    fx.state.run.score = 1500;
+    assert.equal(fx.swarmDom().scoreNum, undefined);
     fx.state.run.credits = 175;
     fx.step(1);
-    assert.equal(fx.swarmDom().scoreNum.textContent, '1,500');
     assert.equal(fx.swarmDom().scrapNum.textContent, '175');
   } finally {
     fx.done();

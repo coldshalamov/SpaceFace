@@ -20,6 +20,7 @@ import { loadingShellVisible } from '../localization/idleWarmPolicy.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { swarmTapModById } from '../data/swarmMods.js';
 import { isAdventureFlight } from './attentionGlass.js';
+import { liveTeachVerb } from './powerRail.js';
 import { teachLaneRect } from './threatHalo.js';
 import { nearestSwarmFloorPad, swarmFloorPadCanBuy } from '../data/swarmFloor.js';
 import { getPromptDevice, promptLabel } from './bindings.js';
@@ -615,7 +616,7 @@ export function createFloatingText(ctx, shared = null) {
 
     const run = state.run;
     const guide = run?.ruleset === 'swarm' && run.phase === 'active' && player?.pos
-      && now - roundAt >= 20 && !bossAlive && !teachLaneRect.width && (shopUntil == null || now < shopUntil);
+      && now - roundAt >= 20 && !bossAlive && !liveTeachVerb.mechanic && !teachLaneRect.width && (shopUntil == null || now < shopUntil);
     let bestShop = Infinity;
     for (const e of padScratch) {
       const rec = e && e.data && e.data.swarmFloorPad;

@@ -21,7 +21,6 @@ import {
   SWARM_ZONE_PLATE_S,
 } from '../src/ui/swarmJuiceHud.js';
 import {
-  buildSwarmRoundCard,
   mountSwarmTeaching,
   resetSwarmTeachingSession,
   visibleTeachingCardId,
@@ -228,9 +227,8 @@ test('the chapter plate waits hidden while a teaching card is up, then holds its
   swarmJuiceHud.init({ state, bus, helpers: {} });
   try {
     bus.emit('ui:loadingHidden', { mode: 'flight' });
-    const card = buildSwarmRoundCard(state, 1);
-    assert.ok(card, 'the teaching lane seats a real round card');
-    lane.offer({ ...card, repeat: true });
+    const card = { id: 'swarm:teach:test', mechanic: 'line', kicker: 'New contact', line: 'Hook it.' };
+    lane.offer(card);
     assert.equal(visibleTeachingCardId(), card.id, 'a teaching card is on the glass');
 
     bus.emit('swarm:roundSlam', ZONE_TWO_SLAM);

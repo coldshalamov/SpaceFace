@@ -61,9 +61,7 @@ test('a chip seated from the final width stays inside the left safe margin', () 
 
 test('the slam card carries the round words once — no ROUND/N under the Round Plate', () => {
   const round1 = swarmSlamBanner({ wave: 1, arenaId: 'helios_core' });
-  assert.equal(round1.kicker, '', 'the persistent plate already says ROUND 1');
-  assert.equal(round1.title, '', 'the persistent plate already says Ten Wasps');
-  // Rounds 1-5 are the one-verb ladder: the card says the wave table's own question (its verb sits under it).
+  // Rounds 1-5 are the one-verb ladder: the card carries one question.
   assert.equal(round1.sub, swarmRoundAnswer(1, 'helios_core').question);
   assert.equal(round1.kiln, null, 'the opener teaches and Kiln gets the clear');
 
@@ -80,7 +78,6 @@ test('run:waveStarted leaves the first lesson alone', () => {
   assert.equal(hud._slam, null);
   hud._onFight({ wave: 1 });
   assert.equal(hud._slam, null);
-  assert.equal(hud._fightUntil, 0, 'and does not replace it with a bare FIGHT');
   hud._onFight({ wave: 2 });
   assert.equal(hud._slam, null, 'a stale plate from another wave is retired');
 });

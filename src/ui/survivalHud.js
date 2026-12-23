@@ -13,6 +13,7 @@
 // threat, --sf-goal objective, --sf-calm chrome, --sf-paper copy) and never as the only channel —
 // every figure carries its own word. No animation at all, so reduced-motion needs no variant.
 
+import { liveTeachVerb } from './powerRail.js';
 import { SENTENCE_DIVISOR, yearsFromScore, yearsText } from '../data/swarmSentence.js';
 import { SWARM_BOSS_TRICKS } from '../data/swarmBossTricks.js';
 import { capitalBossEncounter } from '../data/encounters/capital-boss.js';
@@ -1076,7 +1077,7 @@ export const survivalHud = {
 
     v.bossBuildName = simTime < this._bossBuildUntil ? this._bossBuildName : '';
     // Event lines only draw in flight, so outside it none can hold the chain's seat.
-    v.bannerOwnsTop = inFlight && !!swarmChainBridge.bannerActive;
+    v.bannerOwnsTop = inFlight && !!(swarmChainBridge.bannerActive || liveTeachVerb.mechanic);
     v.subCallActive = inFlight && !!swarmChainBridge.subCallActive;
 
     const bridgeBoss = swarmChainBridge.bossHp && simTime >= (swarmChainBridge.bossDownUntil || 0)
@@ -1259,11 +1260,9 @@ export const survivalHud = {
       v.chainAria = '';
     }
 
-    // 4. Top-right Scrap + Score + room-kill multiplier flash
+    // 4. Top-right Scrap + room-kill multiplier flash
     v.scrapVal = Math.max(0, Math.round(Number(run.credits) || 0));
-    v.scoreVal = yearsFromScore(run.score);
     v.scrapText = num(run.credits);
-    v.scoreText = num(yearsFromScore(run.score));
     const roomFlashLive = simTime <= this._roomMultUntil && this._roomMultValue > 1;
     v.roomMultText = roomFlashLive ? formatRoomMultiplier(this._roomMultValue) : '';
     v.roomFlashAt = this._roomMultAt;
@@ -1550,13 +1549,9 @@ export const survivalHud = {
       this._roomMultAt = simTime;
       this._roomMultUntil = simTime + SWARM_ROOM_KILL_FLASH_S;
     }
-    // The chain pays on every kill and has its own large readout two lines up. Letting it also
-    // drive the earn receipt would mean the receipt said "+14 SCORE" continuously and never got a
-    // chance to say the thing it exists for — that something NEW was earned.
-    if (payload && payload.reason === 'chain') return;
+    if (isSwarmGlass(this.state) || payload?.reason === 'chain') return;
     const line = earnLine(payload);
-    if (!line) return;
-    this._pushEarn(line);
+    if (line) this._pushEarn(line);
   },
 
   _onLevelUp(payload) {

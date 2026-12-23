@@ -447,7 +447,7 @@ STEPS (who asks / who decides):
 - promptDeck: any system calls deck.offerDecision({id,kind,sender,…}), e.g. salvageTender/prompts.js:41. The deck owns the ladder, digit keys and gamepad.
 - voiceArbiter: callers use helpers.voice.say({channel,text,id,priority}), e.g. barkDirector.js:1062. The arbiter owns the floor (CHANNEL_PRIORITY at :45).
 - calloutVoice: firstBeatCentre.js:69 calls claimCalloutVoice(key,priority,ttl) before drawing a centre line.
-- swarmTeaching: the Swarm round card, built by buildSwarmRoundCard and queued with offerTeachingCard. It is Swarm-only.
+- swarmTeaching: the Swarm round lessons (src/data/swarmTeaching.js) and first-sighting cards, queued with offerTeachingCard. It claims the voice under danger and over Kiln. Swarm-only.
 A NEW prompt should use: a timed decision with verbs → promptDeck; a spoken or notified line → voiceArbiter; a fact → src/ui/toasts.js receipt; an alarm → src/ui/alerts.js.
 
 **Easy to miss.** it must pass check:player-facing-labels.

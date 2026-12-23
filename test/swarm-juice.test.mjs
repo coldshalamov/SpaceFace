@@ -117,12 +117,12 @@ test('chain tiers: the named marks in order, and crossing is reported once', () 
   assert.equal(swarmChainTier(9), null);
   assert.equal(swarmChainTier(10).name, 'STREAK ×10');
   assert.equal(swarmChainTier(99).name, 'STREAK ×50');
-  assert.equal(swarmChainTier(500).name, 'SINGULARITY');
+  assert.equal(swarmChainTier(500).name, 'STREAK ×200');
   assert.equal(swarmChainNextTier(0).name, 'STREAK ×10');
   assert.equal(swarmChainNextTier(200), null, 'the top has no next mark');
   assert.equal(swarmChainTierCrossed(25, 0).name, 'STREAK ×25');
   assert.equal(swarmChainTierCrossed(30, 25), null, 'between marks says nothing');
-  assert.equal(swarmChainTierCrossed(120, 9).name, 'SUPERNOVA', 'a burst reports the highest');
+  assert.equal(swarmChainTierCrossed(120, 9).name, 'STREAK ×100', 'a burst reports the highest');
 });
 
 test('kill cause words: SLAMMED, BANKED, SLUNG, MINED, SHREDDED, FRIENDLY FIRE', () => {
