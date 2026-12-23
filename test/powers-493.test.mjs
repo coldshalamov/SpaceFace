@@ -11,6 +11,7 @@ import { fields, radialFieldDeployCenter } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
 import { bombs } from '../src/systems/bombs.js';
 import { FIELD_DEFS } from '../src/data/fields.js';
+import { IMPULSE_CHARGES } from '../src/data/impulseCharges.js';
 import { BOMB_DEFS } from '../src/data/bombs.js';
 import { massSeedLaunchPlan } from '../src/systems/massSeed.js';
 import {
@@ -387,7 +388,7 @@ test('R17: Shove previews the repulsor only; Bomb previews armed charge detonati
   // R17: Bomb previews the armed blast and kicks while ordnance is armed out there.
   const detonatePlan = powerPreviewPlan(t.state, 'bomb');
   const blast = detonatePlan.areas.find((a) => a.role === 'blast');
-  assert.deepEqual([blast.x, blast.z, blast.r], [280, 0, 84]);
+  assert.deepEqual([blast.x, blast.z, blast.r], [280, 0, IMPULSE_CHARGES.charge_standard.radius]);
   const pushed = detonatePlan.moves.find((m) => m.id === rock.id);
   assert.ok(pushed && pushed.toX > pushed.x, 'the armed charge throws the rock away from itself');
 
@@ -430,7 +431,7 @@ test('Bomb with a charge aboard draws the throw to the hull it will stick to; pr
   assert.equal(plan.moves.length, 0, 'a throw moves nothing until detonated');
   assert.match(plan.note, /press Bomb again to detonate/i);
   const armed = plan.areas.find((a) => a.role === 'armed');
-  assert.equal(armed.r, 84);
+  assert.equal(armed.r, IMPULSE_CHARGES.charge_standard.radius);
   assert.ok(Math.hypot(armed.x - target.pos.x, armed.z - target.pos.z) <= 8 + 1.2 + 6 + 2.1, 'the blast ring sits at the stick point');
   t.state.player.cargo.items.cmdty_impulse_charge = 0;
   t.state.bombs = { selectedId: null, rack: { cells: [] } };
