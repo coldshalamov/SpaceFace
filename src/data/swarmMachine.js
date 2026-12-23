@@ -308,12 +308,12 @@ export function swarmMachineFamily(id) {
  * The Machine also fills the room's rotating cast seats beside the kinds already seated, so it is
  * never crowded out by the base roster and never crowds it out.
  */
-export function foldMachinePlan(plan, wave) {
+export function foldMachinePlan(plan, wave, bossId = swarmBroodBossFor(wave)) {
   const w = Math.max(1, Math.trunc(Number(wave) || 1));
   const copy = Array.isArray(plan)
     ? plan.map((part) => ({ id: part.id, count: part.count }))
     : [];
-  if (swarmBroodBossFor(w) === SWARM_BROOD_QUEEN_ID) return copy;
+  if (bossId === SWARM_BROOD_QUEEN_ID) return copy;
   const legal = SWARM_MACHINE_FAMILIES.filter((fam) => w >= fam.fromWave);
   if (legal.length === 0) return copy;
   const mite = copy.find((part) => part.id === 'mite');

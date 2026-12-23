@@ -63,6 +63,7 @@ import { swarmRamTakenScale } from './playerModifiers.js';
 import { findSwarmArrival, findSwarmDebutArrival, fortifiedArrivalCentre } from './swarmSafety.js';
 import { SWARM_COURSE } from '../data/swarmCourse.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
+import { runBossFor } from './survivalCircuit.js';
 import { planSwarmBank, swarmBankEligible } from './swarmBank.js';
 import {
   BROOD_CHARGER_DASH_MAX_S,
@@ -128,6 +129,7 @@ import {
   SWARM_BROOD_KILL_CAUSES,
   SWARM_BROOD_MAX,
   SWARM_BROOD_MIN,
+  SWARM_BROOD_QUEEN_ID,
   SWARM_BROOD_STATE_KEY,
   SWARM_BROOD_TENDRIL_ID,
   SWARM_HIVE_SAC_FAMILY,
@@ -144,7 +146,6 @@ import {
   TENDRIL_SEG_SPEED,
   TENDRIL_SEG_WIGGLE_BLEND,
   TENDRIL_SEG_WIGGLE_RAD_S,
-  swarmBroodBossFor,
   swarmBroodDebutFor,
   swarmBroodKillPay,
   swarmBroodPlan,
@@ -847,12 +848,13 @@ export function createBroodEngine(deps = {}) {
     // The Machine folds last — the second faction spends out of what the late fold left.
     discGate = 0;
     discWall = 0;
+    const bossId = runBossFor(run, w)?.id ?? null;
     pendingPlan = run?.telemetry?.saucerFlight
       ? [{ id: 'mite', count: CAP }]
-      : foldMachinePlan(foldBroodLatePlan(swarmBroodPlan(w, rng), w), w);
+      : foldMachinePlan(foldBroodLatePlan(swarmBroodPlan(w, rng, bossId), w, bossId), w, bossId);
     // The Tendril's wave arms the body: the engine waits for the champion hull to materialize
     // (a real entity, stamped by its catalog id) and trails the chain behind it.
-    tendrilMode = swarmBroodBossFor(w) === SWARM_BROOD_TENDRIL_ID;
+    tendrilMode = bossId === SWARM_BROOD_TENDRIL_ID;
     // B4 — the Hive holds a share of its own cohort in the sacs. The reserve is part of
     // the SAME plan total: spawnWave delivers the rest at the wave's open.
     let planned = 0;
@@ -958,7 +960,7 @@ export function createBroodEngine(deps = {}) {
     // their authored read, and a mutator or circuit room owns its own — those get the
     // ordinary arrival instead.
     debutPlan = null;
-    if (!hiveMode && !swarmBroodBossFor(w)
+    if (!hiveMode && bossId !== SWARM_BROOD_QUEEN_ID && !tendrilMode
       && !(run && run.arenaMutators && run.arenaMutators.length)
       && !(run && run.telemetry && run.telemetry.circuit)) {
       const recipe = swarmBroodDebutFor(w);

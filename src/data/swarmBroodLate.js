@@ -406,12 +406,12 @@ export function swarmBroodLateFamily(id) {
  * at the forty-body ceiling each late family arrives at the proportion its author tuned instead
  * of the fold spending the whole room on the first few and leaving a single mite.
  */
-export function foldBroodLatePlan(plan, wave) {
+export function foldBroodLatePlan(plan, wave, bossId = swarmBroodBossFor(wave)) {
   const w = Math.max(1, Math.trunc(Number(wave) || 1));
   const copy = Array.isArray(plan)
     ? plan.map((part) => ({ id: part.id, count: part.count }))
     : [];
-  if (swarmBroodBossFor(w) === SWARM_BROOD_QUEEN_ID) return copy;
+  if (bossId === SWARM_BROOD_QUEEN_ID) return copy;
   const legal = SWARM_BROOD_LATE_FAMILIES.filter((fam) => w >= fam.fromWave);
   if (legal.length === 0) return copy;
   const mite = copy.find((part) => part.id === 'mite');

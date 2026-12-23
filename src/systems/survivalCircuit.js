@@ -9,7 +9,7 @@ import {
   SURVIVAL_LIVE_CIRCUIT_ARENAS,
 } from '../data/survivalWaves.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
-import { SWARM_BOSS_ROTATION } from '../data/swarmMode.js';
+import { SWARM_BOSS_ROTATION, swarmBossFor } from '../data/swarmMode.js';
 import { isRetiredSwarmRoom } from '../data/swarmLadder.js';
 import { promotedPilotIdentity } from '../data/pilotCallsigns.js';
 import { MODULES } from '../data/modules.js';
@@ -368,6 +368,16 @@ export function circuitRoundFor(run, wave, origin = null) {
 export function circuitBossFor(bossId) {
   if (typeof bossId !== 'string') return null;
   return SWARM_BOSS_ROTATION.find((boss) => boss && boss.id === bossId) || null;
+}
+
+/**
+ * The champion this run fields on `wave`: the Circuit's own on a Circuit round (null on its
+ * ordinary rounds), the cadence champion everywhere else. Ask this, not the wave table, for
+ * anything a champion does: The Tendril arrives on round 16 of a Circuit and round 70 of a run.
+ */
+export function runBossFor(run, wave) {
+  const round = circuitRoundFor(run, wave);
+  return round ? circuitBossFor(round.bossId) : swarmBossFor(wave, run?.arenaId ?? null);
 }
 
 /** Reserved choice-id shapes carried over the existing draft-pick intent. */
