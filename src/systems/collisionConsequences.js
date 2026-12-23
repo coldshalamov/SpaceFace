@@ -951,10 +951,19 @@ export const collisionConsequences = {
       ? lineProtectedImpactDamage(state, target, other, receipt,
           scaledImpactForHotDebris(receipt, other, state)) : 0;
     let shatterPlan = null, ring = null;
+    // SIM-SHATTER-LEAVES-A-HULL: a frozen ship the pilot's haul breaks by its strength
+    // rule (pilot.haul, from _haulBreak in a Swarm run) dies by the ordinary haul break
+    // and leaves its ordinary wreck, which sticks to the haul. No shard ring is planned
+    // or reserved; the ice burst still presents (combat:shattered count 0 below) and the
+    // kill still reads shattered, so no warm explosion stacks over it.
+    let haulFrozenBreak = false;
     if (shatterDamageEarly > 0 && this.helpers && typeof this.helpers.spawnEntityBatch === 'function'
       && hasActiveCryoLock(state, target, tick)) {
-      shatterPlan = shatterFrozen(target, shatterDamageEarly, ownBodyOf(state, target));
-      if (shatterPlan) {
+      const plan = shatterFrozen(target, shatterDamageEarly, ownBodyOf(state, target));
+      if (plan && pilot.haul) {
+        haulFrozenBreak = true;
+      } else if (plan) {
+        shatterPlan = plan;
         ring = reserveFracture(state, shatterPlan.count, { removals: 1 });
         if (ring) clearPendingSlam(state, target);
         else shatterPlan = null;
@@ -964,6 +973,9 @@ export const collisionConsequences = {
     // shatter marker rides the packet instead of the renderer pairing two events. It names the
     // ring only when the shared cap admits it now; a refused ring leaves an ordinary death.
     const shatterWillSpawn = !!ring;
+    // The kill receipt reads shattered for a shard ring and for a haul-broken frozen
+    // hull alike: presentation plays the ice burst only, never the warm explosion.
+    const shatterPresentation = shatterWillSpawn || haulFrozenBreak;
     // OVH-01c1 — a pilot kill lands in the ordinary kill slot: after the pending-slam note
     // arms the existing hull-burst fling, before the contact's own damage is routed.
     // A haul break is this contact's own kill, so it carries the contact's facts and counts as its
@@ -973,7 +985,7 @@ export const collisionConsequences = {
     this._breakingHaul = pilot.haul ? other : null;
     if (pilot.kill) {
       const pilotKillResult = this._routePilotCollisionKill(
-        target, pilot.kill.attackerId, pilot.kill.sourceKind, tick, pilot.kill.structuralCap, shatterWillSpawn,
+        target, pilot.kill.attackerId, pilot.kill.sourceKind, tick, pilot.kill.structuralCap, shatterPresentation,
         pilot.haul ? this._contactSourceFacts(target, other, receipt, chainContact) : null);
       if (pilot.haul && pilotKillResult?.ok === true) haulKill = pilotKillResult;
       this._maybeLastStandRepair(
@@ -1000,7 +1012,7 @@ export const collisionConsequences = {
       damage = Math.min(damage, Math.max(0, targetHullBefore + Math.max(0, finite(target.shield)) - BLADE_SPARES * targetHullMax));
     }
     const ownDamage = damage > 0
-      ? this._routeImpactDamage(target, other, receipt, damage, chainContact, shatterWillSpawn, pilot.haul)
+      ? this._routeImpactDamage(target, other, receipt, damage, chainContact, shatterPresentation, pilot.haul)
       : null;
     const damageResult = haulKill || ownDamage;
     // Resistances can still leave a shattered hull standing after the lifted packet; one
@@ -1008,7 +1020,7 @@ export const collisionConsequences = {
     if (shatterPlan && damageResult && damageResult.ok === true && target.alive !== false) {
       const leftNow = Math.max(0, finite(target.hull)) + Math.max(0, finite(target.shield));
       if (leftNow > 0) {
-        this._routeImpactDamage(target, other, receipt, Math.max(damage, leftNow * 2 + 1), chainContact, shatterWillSpawn);
+        this._routeImpactDamage(target, other, receipt, Math.max(damage, leftNow * 2 + 1), chainContact, shatterPresentation);
       }
     }
     // OVH-01c1 juggernaut_last_stand — below 15 % hull, collision damage the player dealt
@@ -1021,7 +1033,17 @@ export const collisionConsequences = {
     if (ring && target.alive === false) {
       consumeBreakup(target);
       spawnShatterShards(this, { victim: target, plan: shatterPlan, admission: ring });
-    } else ring?.cancel();
+    } else {
+      ring?.cancel();
+      // The haul left the wreck (no breakup consumed, no shards spawned); the ice
+      // still bursts for eye and ear as a count-0 shatter at the ship's position.
+      if (haulFrozenBreak && haulKill && target.alive === false) {
+        this.bus?.emit?.('combat:shattered', {
+          pos: { x: finite(target.pos && target.pos.x), z: finite(target.pos && target.pos.z) },
+          count: 0,
+        });
+      }
+    }
     this._breakingHaul = null;
     if (target.alive !== false) clearPendingSlam(state, target);
 

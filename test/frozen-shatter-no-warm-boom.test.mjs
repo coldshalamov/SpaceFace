@@ -155,6 +155,17 @@ test('a frozen shatter kill receipt + its shatter event: ice burst only, no warm
   assert.equal(r.killVoices(), 0, 'the warm kill voice did not play for the shattered hull');
 });
 
+test('a count-0 shatter (haul-broken frozen hull) still bursts: crystals and flash, no warm explosion or voice', (t) => {
+  const r = renderer(t);
+  r.bus.emit('entity:killed', { id: 2, shattered: true, pos: { x: 40, z: -30 } });
+  r.bus.flush?.();
+  r.bus.emit('combat:shattered', { pos: { x: 40, z: -30 }, count: 0 });
+  r.tickTo(3);
+  assert.equal(r.fragments.liveCount('crystal'), 6, 'count 0 still draws the ice burst');
+  assert.equal(r.explosions.length, 0, 'no warm explosion over the count-0 burst');
+  assert.equal(r.killVoices(), 0, 'no warm kill voice over the count-0 burst');
+});
+
 test('an ordinary unfrozen kill from the same throw keeps its explosion and voice', (t) => {
   const { killed, shattered } = produceKill(repeat(SWARM_RANK_MIND_ID, 2));
   assert.equal(killed.length, 1, 'the producer emitted one kill receipt');

@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { createBufferPublisher } from './dynamicBufferRanges.js';
 import { haulBurstMet } from './vfx/combatContactVfx.js';
+import { blowStrength } from './vfx/crushRead.js';
 import { POOL_CAPS, registerPool, unregisterPool } from '../core/poolCaps.js';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import {
@@ -2898,8 +2899,16 @@ export function createFloorMarksSystem(scene, options = {}) {
     }
   }
 
+  // The body dragged along the wall it banked off: a short bright scrape at the foot of the plate.
+  function onWallBank(p) {
+    if (!active || !p?.pos || !p.normal) return;
+    const size = 16 + 44 * blowStrength(p.mass, p.speed);
+    ring.add(FLOOR_MARK_KIND.scrape, p.pos.x + p.normal.x * 2, p.pos.z + p.normal.z * 2, size,
+      Math.atan2(p.normal.x, -p.normal.z), 0.6, FLOOR_MARK_SCRAPE_WIDTH_WU * 1.6);
+  }
+
   function onCrushed(p) {
-    if (!active || !p) return;
+    if (!active || !p || p.bounceSpeed > 0) return;
     const id = p.victimId || p.entityId || p.targetId;
     const pos = p.pos || entityPos(boundState, id);
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
@@ -3050,7 +3059,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     sub('combat:collisionConsequence', onCollisionConsequence);
     sub('combat:shattered', (p) => {
       const pos = p?.pos;
-      if (active && inFoundry() && p.count > 0 && pos && insideHall(pos.x, pos.z)) {
+      if (active && inFoundry() && p.count >= 0 && pos && insideHall(pos.x, pos.z)) {
         ring.add(FLOOR_MARK_KIND.frost, pos.x, pos.z, 46, deterministicAngle(pos.x, pos.z), 0, 38);
       }
     });
@@ -3067,6 +3076,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     // Room kills (the Adventure room killers) and the Foundry's presses.
     sub('stageKiller:kill', onStageKillerKill);
     sub('combat:crushed', onCrushed);
+    sub('combat:wallBank', onWallBank);
     // Which bodies are on fire: a death while Burning is the Foundry's kill by fire.
     sub('combat:statusApplied', onStatusApplied);
     sub('combat:statusExpired', onStatusExpired);
