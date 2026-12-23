@@ -206,7 +206,7 @@ test('from the first wreck to the last the trail is a colour, never the tan betw
   for (let aboard = 0; aboard <= 8; aboard++) {
     const [head] = swungTrail({ speed: 190, aboard, seconds: 2 }).spine;
     const most = Math.max(head.red, head.green, head.blue), least = Math.min(head.red, head.green, head.blue);
-    assert.ok(1 - least / most > 0.38, `${aboard} aboard: ${(1 - least / most).toFixed(2)} of full colour`);
+    assert.ok(1 - least / most > 0.5, `${aboard} aboard: ${(1 - least / most).toFixed(2)} of full colour`);
     assert.ok(head.red > red, `${aboard} aboard is warmer than ${aboard - 1}`);
     red = head.red;
   }

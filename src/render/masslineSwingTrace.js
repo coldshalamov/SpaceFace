@@ -47,10 +47,11 @@ export const SWING_TRACE_GRADE_COLOR = Object.freeze({
   rough: Object.freeze({ r: 0.93, g: 0.42, b: 0.18 }),
 });
 
-const SWING_TRACE_NEUTRAL = Object.freeze({ r: 0.49, g: 0.89, b: 1 });
-// Half laden is violet. A straight mix of the Rope's blue and orange is tan.
-const SWING_TRACE_WARM = Object.freeze({ r: 0.82, g: 0.3, b: 1 });
-const SWING_TRACE_HOT = Object.freeze({ r: 1, g: 0.4, b: 0.13 });
+// Linear light, so a pale value here is paler still on the screen. Half laden is violet: a straight mix of the
+// Rope's blue and orange is tan.
+const SWING_TRACE_NEUTRAL = Object.freeze({ r: 0.2, g: 0.72, b: 1 });
+const SWING_TRACE_WARM = Object.freeze({ r: 0.75, g: 0.2, b: 1 });
+const SWING_TRACE_HOT = Object.freeze({ r: 1, g: 0.24, b: 0.04 });
 
 /** How hot the arc is: the Rope's own blue with nothing aboard, orange with a full haul. */
 export function swingTraceHeat(aboard, cap = HAUL.cap) {
