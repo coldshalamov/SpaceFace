@@ -1731,6 +1731,8 @@ function projectDomainLeaf(rule, v, state) {
       // number, so it survives the trip.
       strength: load ? Math.min(Number.MAX_SAFE_INTEGER, haulStrengthNow(state, { ...load, held: false })) : null,
       lumpRadius: load ? haulCarriedBy(state, body.id, body.occupantGeneration ?? null)?.shape?.reach || body.radius : null,
+      // Only a haul with ships aboard bursts at the edge of the picture.
+      aboard: load ? load.count : 0,
     };
     return out;
   }

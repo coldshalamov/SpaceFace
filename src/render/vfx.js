@@ -1306,6 +1306,7 @@ export const RIBBON_NPC_OWNER_CAP = 8;
 // Row 493: the held-key preview re-plans this often; between plans its rings follow their bodies.
 const VFX_POWER_PREVIEW_HZ = 15;
 const HELD_THROW_FADE_S = 0.12;
+const HELD_THROW_EASE_S = 0.08; // how quickly the path draws out or in when what it meets changes
 const HELD_THROW_GLOW = 0.3; // the hull a throw in hand would break, against 1 for a hull that is hit
 // NPC work signatures ("The Working Light"). Same 12 Hz as the station movers: the underlying job
 // phases change on the order of seconds, so a faster pose write would buy nothing, and the shared
@@ -8344,7 +8345,7 @@ export const vfx = {
   _powerPreviewLocalize: null,
   _throwSeat: null,
   _initPowerPreview() {
-    this._throwSeat = { x: 0, z: 0, cos: 1, sin: 0, level: 0, fade: 0, stands: false, reducedFlash: false };
+    this._throwSeat = { x: 0, z: 0, cos: 1, sin: 0, level: 0, fade: 0, reach: 0, stands: false, reducedFlash: false };
     if (!this._scene) return;
     this._powerPreview = createPowerPreview({ THREE, scene: this._scene });
     this._powerPreviewLocalize = (x, z, out) => this._toLocalXZ(x, z, out);
@@ -8420,7 +8421,7 @@ export const vfx = {
   // No power key down: a faint dotted path shows where the thing in hand flies if you let go now, and
   // the ship at the end of it lights up when this throw would break it. Wall time throughout, since a
   // Telekinesis aim all but stops the world's. The plan is remade at VFX_POWER_PREVIEW_HZ; between plans
-  // the path rides the ball and turns with it. A Rope that blinks slack in a swing only dips the line.
+  // the path rides the ball and turns with it. Its length eases, as things cross it all the time.
   _updateHeldThrow(pv, state) {
     const seat = this._throwSeat;
     const dt = frameClock().wallDt;
@@ -8437,6 +8438,7 @@ export const vfx = {
       seat.reducedFlash = resolveVfxAccessibilityProfile(state.settings).flashOpacityScale < 1;
     }
     const plan = this._powerPreviewPlan;
+    if (plan) seat.reach = seat.fade === 0 ? plan.length : plan.length + (seat.reach - plan.length) * Math.exp(-dt / HELD_THROW_EASE_S);
     const live = !!plan && inHand && seat.stands && readHeldThrow(state, plan, seat);
     seat.fade = Math.max(0, Math.min(1, seat.fade + (live ? dt : -dt) / HELD_THROW_FADE_S));
     if (!plan || (!live && seat.fade === 0)) {

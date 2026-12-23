@@ -33,6 +33,7 @@ const BLOCKED_DIM = 0.35;
 const DASH_WU = 4;
 const DASH_STEP_WU = 8;
 const DASH_OPACITY = 0.35;
+const STUB_WU = 12; // two dashes are left of it when something is right in front of the ball
 const ROLE_OPACITY = Object.freeze({
   field: 0.55, blast: 0.7, armed: 0.38, lock: 0.6, trap: 0.5, fold: 0.3, route: 0.5,
 });
@@ -135,18 +136,24 @@ export function createPowerPreview({ THREE, scene }) {
 
   // The dashes keep their distance from the ball, so they ride along with it. `seat` puts the path at
   // the ball as drawn this frame, turned as far as the throw has turned since the plan.
-  function dashes(pts, clear, seat, hex) {
+  function dashes(plan, pts, seat, hex) {
     rgb.setHex(hex);
     const opacity = DASH_OPACITY * (seat ? seat.level * seat.fade : 1);
     if (!(opacity > 0.002)) return;
     const x = pts[0], z = pts[1], cos = seat ? seat.cos : 1, sin = seat ? seat.sin : 0;
     const ox = seat ? seat.x : x, oz = seat ? seat.z : z;
-    let along = -clear, left = OUTLINE_POINTS - 1;
-    for (let i = 2; i < pts.length && left > 0; i += 2) {
+    const until = Math.max(STUB_WU, (seat ? seat.reach : plan.length) - plan.radius);
+    let along = -plan.radius, left = OUTLINE_POINTS - 1, ux = plan.dirX, uz = plan.dirZ;
+    for (let i = 2; i <= pts.length && along < until && left > 0; i += 2) {
       const ax = pts[i - 2] - x, az = pts[i - 1] - z;
-      const dx = pts[i] - x - ax, dz = pts[i + 1] - z - az, length = Math.hypot(dx, dz);
-      if (!(length > 0)) continue;
-      const end = along + length;
+      // Drawn longer than it is, for the moment it takes to draw in or as a stub, it goes straight on.
+      let length = until - along, dx = ux * length, dz = uz * length;
+      if (i < pts.length) {
+        dx = pts[i] - x - ax; dz = pts[i + 1] - z - az; length = Math.hypot(dx, dz);
+        if (!(length > 0)) continue;
+        ux = dx / length; uz = dz / length;
+      }
+      const end = Math.min(along + length, until);
       for (let k = Math.max(0, Math.floor(along / DASH_STEP_WU)); k * DASH_STEP_WU < end && left > 0; k++) {
         const from = (Math.max(k * DASH_STEP_WU, along) - along) / length;
         const to = (Math.min(k * DASH_STEP_WU + DASH_WU, end) - along) / length;
@@ -156,7 +163,7 @@ export function createPowerPreview({ THREE, scene }) {
           ox + x1 * cos - z1 * sin, oz + x1 * sin + z1 * cos, PATH_HALF_WU, rgb.r, rgb.g, rgb.b, opacity);
         left--;
       }
-      along = end;
+      along += length;
     }
   }
 
@@ -185,8 +192,9 @@ export function createPowerPreview({ THREE, scene }) {
      * @param {ReturnType<import('../data/powerPreview.js').powerPreviewPlan>} plan
      * @param {(x:number, z:number, out:{x:number,z:number}) => {x:number,z:number}} [localize]
      * @param {object} [state] read-only: rings follow each body's live position between plans
-     * @param {{x:number,z:number,cos:number,sin:number,level:number,fade:number}} [seat] where a dotted
-     *   plan's ball is drawn this frame, how far its throw has turned since the plan, how strongly to show it
+     * @param {{x:number,z:number,cos:number,sin:number,level:number,fade:number,reach:number}} [seat] where a
+     *   dotted plan's ball is drawn this frame, how far its throw has turned since the plan, how strongly and
+     *   how far from the ball's middle to show it
      */
     update(plan, localize = null, state = null, seat = null) {
       toLocal = localize;
@@ -228,7 +236,7 @@ export function createPowerPreview({ THREE, scene }) {
         const opacity = (ROLE_OPACITY[a.role] ?? 0.5) * dim;
         if (a.kind !== 'ring') {
           if (oi++ < OUTLINE_POOL) {
-            if (plan.dotted) dashes(a.points, plan.radius, seat, hex);
+            if (plan.dotted) dashes(plan, a.points, seat, hex);
             else areaOutline(a, hex, opacity);
           }
         } else if (a.role === 'casket-risk') {

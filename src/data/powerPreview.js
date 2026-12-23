@@ -51,6 +51,9 @@ import { forecastThrow, planGyreThrow, planCollectorRelease } from './throwForec
 import { primitiveEntry } from '../core/collisionProxySweep.js';
 import { proxyWorldPrimitives, resolveCollisionProxyManifest } from './collisionProxyManifests.js';
 import { steerToward } from '../combat/hullTricks.js';
+import { lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
+import { floorBodyHalfExtents } from '../core/physics/bodyRecord.js';
+import { FLOOR_LAW_LOOSE_TYPES, arenaFloorLawFor } from './arenaFloorLaw.js';
 import { TRAJECTORY_BUDGET } from '../matter/aggregateTrajectory.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { HAUL, haulBreaks, haulLeavesGlass } from './haul.js';
@@ -717,19 +720,56 @@ export function powerPreviewPlan(state, power, opts = {}) {
 
 const SAMPLE_S = TRAJECTORY_BUDGET.sampleEvery * TRAJECTORY_BUDGET.stepS;
 const SPEED_FADE_WU = 15; // from HAUL.breakSpeed the line comes up over this many WU/s, so it never pops
+const FLIES_ON_S = 5;     // what nothing stops is watched for the pilot's own hull this long
 const TOUCHING_WU = 1;    // a wall the haul already lies on is met by its middle, not by its edge
 const NO_MOVES = Object.freeze([]);
 const _skipIds = new Set();
 const _walls = [], _skins = [], _slabs = [];
 const _boxed = [], _boxQuery = { center: { x: 0, z: 0 }, radius: 0 };
 const _from = { x: 0, z: 0 }, _exit = { x: 0, z: 0 }, _aim = { x: 0, z: 0 }, _heading = { x: 0, z: 0 };
+const _hull = { kind: 'circle', x: 0, z: 0, r: 0 }, _away = { x: 0, z: 0 }, _size = { radius: 0 };
 
-/** The body on a taut Rope, or null. */
+/** The body on the Rope, or null. Let go of on a slack line it flies on just the same. */
 function ropeBall(state) {
   const line = state.player?.tether;
-  if (!line || !line.active || line.phase === 'slack' || line.targetId == null) return null;
+  if (!line || !line.active || line.targetId == null) return null;
   const body = state.entities.get(line.targetId);
   return body && body.alive !== false && body.pos && body.vel ? body : null;
+}
+
+/**
+ * How hard the body on the Rope could hit: the slower of its speed over the ground and the speed the pilot
+ * sees it move at. What he merely tows, or the winch brings in behind him, has only the first.
+ */
+function swungSpeed(body, pilot) {
+  return Math.min(Math.hypot(body.vel.x, body.vel.z),
+    Math.hypot(body.vel.x - finite(pilot.vel?.x), body.vel.z - finite(pilot.vel?.z)));
+}
+
+/** The pilot's own speed once he has let go: a loaded Rope throws him on his way. */
+function speedAfterLetGo(state, pilot, ball, out) {
+  out.x = finite(pilot.vel?.x); out.z = finite(pilot.vel?.z);
+  const phase = state.player.tether?.phase;
+  if (phase !== 'loaded' && phase !== 'overload') return;
+  const speed = Math.hypot(out.x, out.z), mult = pilot.data?.derived?.signature?.launchMult;
+  const dv = lineLaunchDv(pilot.pos.x - ball.pos.x, pilot.pos.z - ball.pos.z, out.x, out.z, ball.vel.x, ball.vel.z, mult > 0 ? mult : 1);
+  if (dv > 0) { out.x += out.x / speed * dv; out.z += out.z / speed * dv; }
+}
+
+/**
+ * The share of a step, 0..1, after which a throw `radius` wide meets the pilot's own hull; else Infinity.
+ * The step takes the throw `dx`, `dz` from `_from`, and the hull, at `x`, `z` as it starts, `hx`, `hz`.
+ */
+function pilotShare(pilot, x, z, hx, hz, radius, dx, dz) {
+  if ((x - _from.x) * (hx - dx) + (z - _from.z) * (hz - dz) >= 0) return Infinity; // they are coming apart
+  _hull.x = x; _hull.z = z; _hull.r = finite(pilot.radius, 8);
+  return primitiveEntry(_hull, _from, radius, dx - hx, dz - hz);
+}
+
+/** Would `ball`, flying straight on for `seconds`, run into the pilot going `_away`? */
+function runsIntoPilot(pilot, ball, vx, vz, radius, seconds) {
+  _from.x = ball.pos.x; _from.z = ball.pos.z;
+  return pilotShare(pilot, pilot.pos.x, pilot.pos.z, _away.x * seconds, _away.z * seconds, radius, vx * seconds, vz * seconds) <= 1;
 }
 
 /** Is there anything in hand whose flight could be drawn? Three property reads: asked every frame. */
@@ -793,9 +833,34 @@ function gatherWalls(state, start, reach, radius) {
   }
 }
 
-/** The share of this step, 0..1, after which the throw is off the pilot's glass and bursts; else Infinity. */
-function burstShare(pilot, ax, az, bx, bz, t0, t1) {
-  const vx = finite(pilot.vel?.x), vz = finite(pilot.vel?.z);
+/**
+ * A throw flies level over a hall's floor, so what lies there lower than it flies is not in its way. Boxes,
+ * as the physics has them. `half` is how far the throw itself reaches below the ships' plane.
+ */
+function skipWhatLiesLow(state, half) {
+  const law = arenaFloorLawFor(state.run?.arenaId);
+  if (!law) return;
+  const bodies = state.entityList || [];
+  for (let i = 0; i < bodies.length; i++) {
+    const e = bodies[i];
+    if (!e || !e.pos || !FLOOR_LAW_LOOSE_TYPES.has(e.type)) continue;
+    _size.radius = e.radius;
+    if (Math.abs(finite(e.pos.y) - law.hoverY) >= half + floorBodyHalfExtents(e, _size).hy) _skipIds.add(e.id);
+  }
+}
+
+/** How far a body in flight reaches below the ships' plane: a ship's hull is about half as tall as it is wide. */
+function halfHeight(ball, aboard) {
+  _size.radius = ball.radius;
+  if (aboard > 0) return HAUL.coreCollider * ball.radius;
+  return FLOOR_LAW_LOOSE_TYPES.has(ball.type) ? floorBodyHalfExtents(ball, _size).hy : ball.radius / 2;
+}
+
+/**
+ * The share of this step, 0..1, after which the throw is off the picture; else Infinity. `vx`, `vz` is how
+ * fast the picture moves off with the pilot.
+ */
+function edgeShare(pilot, vx, vz, ax, az, bx, bz, t0, t1) {
   const x = ax - pilot.pos.x - vx * t0, z = az - pilot.pos.z - vz * t0;
   const dx = bx - pilot.pos.x - vx * t1 - x, dz = bz - pilot.pos.z - vz * t1 - z;
   if (!haulLeavesGlass(x + dx, z + dz, dx, dz)) return Infinity;
@@ -805,20 +870,29 @@ function burstShare(pilot, ax, az, bx, bz, t0, t1) {
   return Math.max(0, Math.min(1, (-b + Math.sqrt(Math.max(0, root))) / a));
 }
 
-/** End the path where a wall or the burst does. True when the forecast's own first contact still stands. */
-function endAtWallOrBurst(forecast, pilot, radius) {
+/**
+ * End the path at a wall, at the edge of the picture or at the pilot himself. Returns which, or null when
+ * it runs to the forecast's own end. A haul with ships `aboard` bursts at the edge, which
+ * flies on with the pilot; anything else flies on past it, so its path ends where the edge is now.
+ */
+function endPath(forecast, pilot, radius, aboard) {
   const p = forecast.points, last = p.length / 2 - 1;
+  const ex = aboard > 0 ? _away.x : 0, ez = aboard > 0 ? _away.z : 0;
   for (let i = 1; i <= last; i++) {
     _from.x = p[i * 2 - 2]; _from.z = p[i * 2 - 1];
     const x = p[i * 2], z = p[i * 2 + 1], dx = x - _from.x, dz = z - _from.z;
     // On its way round Lagrange's core a throw does not burst at the edge of the glass.
-    let cut = i * SAMPLE_S > forecast.rideFrom && (i - 1) * SAMPLE_S <= forecast.rideTo ? Infinity
-      : burstShare(pilot, _from.x, _from.z, x, z, (i - 1) * SAMPLE_S, i === last ? forecast.endT : i * SAMPLE_S);
-    let wall = -1;
+    const t0 = (i - 1) * SAMPLE_S, t1 = i === last ? forecast.endT : i * SAMPLE_S;
+    let cut = i * SAMPLE_S > forecast.rideFrom && t0 <= forecast.rideTo ? Infinity
+      : edgeShare(pilot, ex, ez, _from.x, _from.z, x, z, t0, t1);
+    let wall = -1, ends = 'edge';
     for (let k = 0; k < _walls.length; k++) {
       const at = primitiveEntry(_walls[k], _from, _skins[k], dx, dz);
-      if (at < cut) { cut = at; wall = k; }
+      if (at < cut) { cut = at; wall = k; ends = 'wall'; }
     }
+    const own = pilotShare(pilot, pilot.pos.x + _away.x * t0, pilot.pos.z + _away.z * t0,
+      _away.x * (t1 - t0), _away.z * (t1 - t0), radius, dx, dz);
+    if (own < cut) { cut = own; wall = -1; ends = 'pilot'; }
     if (!(cut <= 1)) continue;
     p.length = i * 2;
     _from.x += dx * cut; _from.z += dz * cut;
@@ -828,9 +902,9 @@ function endAtWallOrBurst(forecast, pilot, radius) {
       if (face <= 1) { _from.x += ux * face; _from.z += uz * face; }
     }
     p.push(_from.x, _from.z);
-    return false;
+    return ends;
   }
-  return true;
+  return null;
 }
 
 /** From a hull that marks (the Ranger) the throw turns for its mark on the way: the same turn, step for step. */
@@ -847,13 +921,17 @@ function markSteer(state, player, speed) {
   } };
 }
 
-/** Fly `ball` off at `_exit`. `strength` null means it is no haul: a boxed body hurts any ship it meets. */
-function throwPlan(state, player, ball, radius, dir, strength, rope) {
+/**
+ * Fly `ball` off at `_exit`, with the pilot going `_away`. `strength` null means it is no haul: a boxed body
+ * hurts any ship it meets.
+ */
+function throwPlan(state, player, ball, radius, dir, strength, aboard, rope) {
   const speed = Math.hypot(_exit.x, _exit.z);
   if (!(speed > 1)) return null;
   // Round Lagrange's core even a slow throw covers ground.
   const pace = state.run?.arenaId === LAGRANGE_ARENA_ID ? Math.max(speed, LAGRANGE_RIDE_SPEED) : speed;
   gatherWalls(state, ball.pos, pace * TRAJECTORY_BUDGET.horizonS + radius, radius);
+  skipWhatLiesLow(state, halfHeight(ball, aboard));
   const lump = Object.create(ball, {
     radius: { value: radius },
     physicsBody: { value: { mass: ball.mass, ...(ball.physicsBody || null), radius } },
@@ -862,7 +940,12 @@ function throwPlan(state, player, ball, radius, dir, strength, rope) {
   if (!forecast) return null;
   const { points, hit, hitBody } = forecast;
   let lightId = null, lightGeneration = null;
-  if (endAtWallOrBurst(forecast, player, radius) && hit && hitBody) {
+  const ends = endPath(forecast, player, radius, aboard);
+  const straight = !forecast.fieldAware; // no field and no mark turns it
+  const fliesOn = aboard === 0 && (ends === 'edge' || (!ends && !hit));
+  // Let go now, what is on the Rope would only hit the pilot: that is no throw to show him.
+  if (rope && (ends === 'pilot' || (straight && fliesOn && runsIntoPilot(player, ball, _exit.x, _exit.z, radius, FLIES_ON_S)))) return null;
+  if (!ends && hit && hitBody) {
     // From the ball's middle at the contact on to the near side of what it meets.
     const x = hitBody.x + hitBody.vx * hit.t - hit.x, z = hitBody.z + hitBody.vz * hit.t - hit.z;
     const apart = Math.hypot(x, z) || 1, ux = _exit.x / speed, uz = _exit.z / speed;
@@ -880,13 +963,15 @@ function throwPlan(state, player, ball, radius, dir, strength, rope) {
       lightGeneration = body.occupantGeneration ?? null;
     }
   }
-  const n = points.length;
-  if (n < 4 || Math.hypot(points[n - 2] - points[0], points[n - 1] - points[1]) < 1) return null;
+  let length = 0;
+  for (let i = 2; i < points.length; i += 2) length += Math.hypot(points[i] - points[i - 2], points[i + 1] - points[i - 1]);
   return Object.freeze({
     power: 'throw', dotted: true, rope,
     targetId: ball.id, targetGeneration: ball.occupantGeneration ?? null,
     tint: 'white', center: Object.freeze({ x: ball.pos.x, z: ball.pos.z }), radius,
-    dirX: dir.x, dirZ: dir.z,
+    dirX: dir.x, dirZ: dir.z, length,
+    // How long the pilot has to be out of its way, for the frames between plans.
+    straightS: straight ? (fliesOn ? FLIES_ON_S : length / speed) : 0,
     areas: Object.freeze([Object.freeze({ kind: 'route', role: 'route', points })]),
     moves: NO_MOVES, blocked: null, note: null, host: null, etaS: 0, durationS: null,
     lightId, lightGeneration,
@@ -925,13 +1010,14 @@ export function planHeldThrow(state) {
     push(tk.level, tk.boxes, ball, _aim, _exit, hasRelic(state, 'relic_counterweight'));
     _exit.x = finite(ball.vel?.x) + _exit.x / ball.mass;
     _exit.z = finite(ball.vel?.z) + _exit.z / ball.mass;
-    return throwPlan(state, player, ball, Math.max(1, finite(ball.radius, 8)), _aim, null, false);
+    _away.x = finite(player.vel?.x); _away.z = finite(player.vel?.z);
+    return throwPlan(state, player, ball, Math.max(1, finite(ball.radius, 8)), _aim, null, 0, false);
   }
   const ball = ropeBall(state);
-  if (!ball) return null;
+  if (!ball || !(swungSpeed(ball, player) > HAUL.breakSpeed)) return null;
+  speedAfterLetGo(state, player, ball, _away);
   _exit.x = finite(ball.vel.x); _exit.z = finite(ball.vel.z);
   const speed = Math.hypot(_exit.x, _exit.z);
-  if (!(speed > HAUL.breakSpeed)) return null;
   const hold = state.lineProgression?.presentationHold;
   const mine = hold && hold.targetId === ball.id
     && (hold.occupantGeneration == null || ball.occupantGeneration == null || hold.occupantGeneration === ball.occupantGeneration);
@@ -943,7 +1029,7 @@ export function planHeldThrow(state) {
     for (let i = 0; i < wrecks.length; i++) if (wrecks[i]?.type === 'wreck') _skipIds.add(wrecks[i].id);
   }
   _heading.x = _exit.x / speed; _heading.z = _exit.z / speed;
-  return throwPlan(state, player, ball, radius, _heading, strength, true);
+  return throwPlan(state, player, ball, radius, _heading, strength, mine ? finite(hold.aboard) : 0, true);
 }
 
 /**
@@ -956,11 +1042,16 @@ export function readHeldThrow(state, plan, out) {
   const body = state.entities?.get?.(plan.targetId);
   if (!body || body.alive === false || (body.occupantGeneration ?? null) !== plan.targetGeneration) return false;
   if (plan.rope) {
-    if (ropeBall(state) !== body) return false;
-    const speed = Math.hypot(body.vel.x, body.vel.z);
-    if (!(speed > HAUL.breakSpeed)) return false;
-    _aim.x = body.vel.x / speed; _aim.z = body.vel.z / speed;
-    out.level = Math.min(1, (speed - HAUL.breakSpeed) / SPEED_FADE_WU);
+    const pilot = state.entities.get(state.playerId);
+    if (!pilot || !pilot.pos || ropeBall(state) !== body) return false;
+    const swung = swungSpeed(body, pilot), { x, z } = body.vel, speed = Math.hypot(x, z);
+    if (!(swung > HAUL.breakSpeed)) return false;
+    if (plan.straightS > 0) {
+      speedAfterLetGo(state, pilot, body, _away);
+      if (runsIntoPilot(pilot, body, x, z, plan.radius, plan.straightS)) return false;
+    }
+    _aim.x = x / speed; _aim.z = z / speed;
+    out.level = Math.min(1, (swung - HAUL.breakSpeed) / SPEED_FADE_WU);
   } else {
     const tk = state.player.telekinesis;
     if (!tk || tk.phase !== 'aim' || !mindHeading(state, tk, _aim)) return false;

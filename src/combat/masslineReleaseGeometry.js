@@ -42,6 +42,25 @@ export function sweptDiskContact(px, pz, vx, vz, contactRadius, horizon = 6) {
   return { valid: true, hit: impactTime != null, impactTime, closestTime, distance };
 }
 
+// PLAY-SWING (director 12-20): release adds at most 130 m/s along the flight
+// path, capped at 45% of speed, rising with actual orbital angular speed — a
+// full fast orbit throws clearly further than a lazy half turn.
+const LINE_DETACH_BOOST_DV = 130;
+const LINE_DETACH_SHARE = 0.45;
+const LINE_DETACH_MIN_SPEED = 8;
+
+/**
+ * How much faster the pilot flies on, the way he is going, for letting go of a loaded line. `x`, `z` is
+ * where he is as his load sees it, `vx`, `vz` his own speed, `loadVx`, `loadVz` the load's. Pure.
+ */
+export function lineLaunchDv(x, z, vx, vz, loadVx, loadVz, mult = 1) {
+  const speed = Math.hypot(vx, vz);
+  if (!(speed > LINE_DETACH_MIN_SPEED)) return 0;
+  const cross = x * (vz - loadVz) - z * (vx - loadVx);
+  const omega = Math.abs(cross) / Math.max(1, x * x + z * z);
+  return mult * Math.min(speed * LINE_DETACH_SHARE, LINE_DETACH_BOOST_DV * Math.tanh(omega / 2.8));
+}
+
 /** Current exit vector. Translation/velocity-frame invariant for a moving target. */
 export function solveCadenceRelease(payload, aim, opts = {}) {
   if (!validPoint(payload?.pos) || !validPoint(payload?.vel) || !validPoint(aim?.pos)

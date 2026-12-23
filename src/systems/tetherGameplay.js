@@ -58,6 +58,7 @@ import { firstUseLine } from '../onboarding/firstUse.js';
 import { swarmReelRateScale } from './playerModifiers.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isFlungRelease } from './masslineThrow.js';
+import { lineLaunchDv } from '../combat/masslineReleaseGeometry.js';
 import { behindShutGate } from './foundryGate.js';
 import { entityIsPresented, ledgerAwarePos, resolveWorldPresentationEntity } from '../world/presentationSources.js';
 
@@ -133,12 +134,6 @@ const NPC_ACE_BRIDLE_CUT_PHASES = new Set([
   'engine_flare', 'strike', 'commit', 'control', 'anchor_hold', 'broadside_fire', 'screen_hold', 'fire_window',
 ]);
 const STRAIN_EVENT_INTERVAL_S = 0.2;
-// PLAY-SWING (director 12-20): release adds at most 130 m/s along the flight
-// path, capped at 45% of speed, rising with actual orbital angular speed — a
-// full fast orbit throws clearly further than a lazy half turn.
-const LINE_DETACH_BOOST_DV = 130;
-const LINE_DETACH_SHARE = 0.45;
-const LINE_DETACH_MIN_SPEED = 8;
 // PLAY-SWING contact kick: the latch itself gives the pilot a small push along
 // the swing tangent — 12% of the relative tangential speed, clamped [8, 30]
 // m/s. No kick at relative rest (nothing to swing along), and none when the
@@ -2394,12 +2389,8 @@ export const tetherGameplay = {
     const vx = finite(geometry ? geometry.avx : player.vel?.x);
     const vz = finite(geometry ? geometry.avz : player.vel?.z);
     const speed = Math.hypot(vx, vz);
-    if (!(speed > LINE_DETACH_MIN_SPEED)) return 0;
-    const cross = x * (vz - finite(geometry ? geometry.bvz : anchor.vel?.z))
-      - z * (vx - finite(geometry ? geometry.bvx : anchor.vel?.x));
-    const omega = Math.abs(cross) / Math.max(1, x * x + z * z);
-    const dv = hullRule(this.state, player, 'launchMult')
-      * Math.min(speed * LINE_DETACH_SHARE, LINE_DETACH_BOOST_DV * Math.tanh(omega / 2.8));
+    const dv = lineLaunchDv(x, z, vx, vz, finite(geometry ? geometry.bvx : anchor.vel?.x),
+      finite(geometry ? geometry.bvz : anchor.vel?.z), hullRule(this.state, player, 'launchMult'));
     if (!(dv > 0)) return 0;
     const mass = positive(player.physicsBody?.mass, positive(player.mass, 1));
     queuePhysicsImpulse(player, { x: mass * dv * vx / speed, y: 0, z: mass * dv * vz / speed });

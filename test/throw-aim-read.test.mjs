@@ -26,6 +26,9 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
 import { HAUL, haulStrength } from '../src/data/haul.js';
+import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
+import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
+import { lineLaunchDv } from '../src/combat/masslineReleaseGeometry.js';
 import { applyDomainPathUpdate, createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
 import { planHeldThrow, readHeldThrow, throwInHand } from '../src/data/powerPreview.js';
 import { createPowerPreview } from '../src/render/powerPreview.js';
@@ -82,7 +85,7 @@ test('a Telekinesis aim shows the heavier of two boxed rocks flying into the shi
   assert.equal(planHeldThrow(state), null);
 });
 
-test('a taut Rope on a moving rock shows a path along its velocity; a slow or slack one and an empty hand show nothing', () => {
+test('a rock on the Rope shows a path along its velocity, taut or slack; a slow one and an empty hand show nothing', () => {
   const rock = body('asteroid', 0, -90, { vel: { x: 100, z: 0 } });
   const state = page([rock], onRope(rock));
   const plan = planHeldThrow(state);
@@ -90,7 +93,7 @@ test('a taut Rope on a moving rock shows a path along its velocity; a slow or sl
   for (let i = 1; i < path(plan).length; i += 2) near(path(plan)[i], -90, 1e-6, 'straight on');
   assert.ok(end(plan).x > 200);
   assert.equal(plan.lightId, null);
-  // It stops where a haul let go would burst: off the pilot's glass.
+  // It stops at the edge of the picture.
   rock.vel.x = 400;
   const { x, z } = end(planHeldThrow(state));
   near(Math.hypot(x / HAUL.burstSide, z / HAUL.burstAbove), 1, 1e-6, 'the edge of the glass');
@@ -98,8 +101,8 @@ test('a taut Rope on a moving rock shows a path along its velocity; a slow or sl
   assert.equal(planHeldThrow(state), null, 'too slow to break anything');
   rock.vel.x = 100;
   state.player.tether.phase = 'slack';
-  assert.equal(planHeldThrow(state), null);
-  assert.equal(throwInHand(state), true, 'but it is still in hand');
+  assert.deepEqual(path(planHeldThrow(state)), path(plan), 'let go of on a slack Rope it flies just the same');
+  assert.equal(throwInHand(state), true);
   state.player.tether.active = false;
   assert.equal(throwInHand(state), false);
   assert.equal(planHeldThrow(state), null);
@@ -128,6 +131,79 @@ test('a ship lights up only when the throw breaks it, and nothing else ever does
   near(end(ahead(body('prop', 120, -90)).plan).x, 112, 0.5, 'and so does a crate on the floor');
   assert.ok(end(ahead(body('wreck', 120, -90)).plan).x > 200, 'a haul goes through scrap');
   assert.ok(end(ahead(body('wreck', 120, -90), null).plan).x < 120, 'anything else is stopped by it');
+});
+
+test('what would only hit you, and what you merely tow, is no throw and shows no line', () => {
+  const load = body('payload', 200, 0, { radius: 7, vel: { x: -120, z: 0 } });
+  const state = page([load], onRope(load)), pilot = state.entities.get(1), seat = {};
+  const at = (x, z, vx, vz) => { Object.assign(load.pos, { x, z }); Object.assign(load.vel, { x: vx, z: vz }); return planHeldThrow(state); };
+  assert.equal(at(200, 0, -120, 0), null, 'the winch brings it straight at you');
+  assert.equal(at(200, 14, -120, 0), null, 'or into the edge of your hull');
+  assert.ok(end(at(200, 16, -120, 0)).x < -80, 'and past you it is a throw');
+  // Between plans the same two things put it out.
+  const past = at(0, -90, 120, 0);
+  assert.equal(readHeldThrow(state, past, seat), true);
+  assert.equal(seat.level, 1);
+  Object.assign(load.vel, { x: 0, z: 120 });
+  assert.equal(readHeldThrow(state, past, seat), false, 'it has come round to you');
+  // In tow both of you are fast, and it is not.
+  Object.assign(load.vel, { x: 120, z: 0 });
+  Object.assign(pilot.vel, { x: 120, z: 40 });
+  assert.equal(planHeldThrow(state), null);
+  assert.equal(readHeldThrow(state, past, seat), false);
+  pilot.vel.z = HAUL.breakSpeed + 5;
+  assert.equal(readHeldThrow(state, past, seat), true);
+  near(seat.level, 1 / 3, 1e-9, 'it comes up with the speed you see it move at');
+  // Flying off slowly from what comes up behind you: it takes longer to reach you than the path is long.
+  Object.assign(pilot.vel, { x: -90, z: 0 });
+  assert.equal(at(280, 0, -160, 0), null);
+  // With a wall between it cannot reach you.
+  Object.assign(pilot.vel, { x: 0, z: 0 });
+  const behind = page([load, wall(90, 0, 12, 40)], onRope(load));
+  at(200, 0, -120, 0);
+  near(end(planHeldThrow(behind)).x, 102, 1.5, 'it ends at the wall');
+  // The box is aimed at you on purpose, so its line shows where it ends: at your own hull.
+  const boxed = page([load], { telekinesis: { phase: 'aim', level: 2, orbit: [], vectorFrom: { x: 200, z: 0 }, boxes: [{ x0: 180, z0: -20, x1: 220, z1: 20 }] } });
+  Object.assign(load.vel, STILL);
+  boxed.input.aimWorld = { x: 120, z: 0 };
+  near(end(planHeldThrow(boxed)).x, pilot.radius + load.radius, 1, 'the middle of it as it touches you');
+});
+
+test('a throw goes over what lies low on the hall floor, and into what stands as high as it flies', () => {
+  const rock = body('payload', 0, -90, { radius: 7, vel: { x: 100, z: 0 } }), ship = foe(140, -90);
+  // Heights as the physics leaves them: a box on the deck, its middle 0.8 of its radius up.
+  const lying = (type, radius, more = {}) => body(type, 70, -90, { radius, pos: { x: 70, y: FOUNDRY_FLOOR_LAW.floorTopY + 0.8 * radius, z: -90 }, ...more });
+  const over = (thing, arenaId = 'helios_core') => {
+    const state = page([rock, thing, ship], onRope(rock), { targetId: rock.id, strength: 24, lumpRadius: 7, aboard: 0 });
+    state.run = { arenaId };
+    return planHeldThrow(state).lightId === ship.id;
+  };
+  assert.equal(over(lying('payload', 3, { data: { payloadType: 'charge_cell' } })), true, 'a charge cell');
+  assert.equal(over(lying('asteroid', 10)), true, 'a small rock');
+  assert.equal(over(lying('asteroid', 12)), false, 'a big one');
+  assert.equal(over(lying('payload', 12)), false, 'a billet');
+  assert.equal(over(body('payload', 70, -90, { radius: 3 })), false, 'a cell still at your height');
+  assert.equal(over(lying('payload', 3), 'cryo'), false, 'nothing lies on a floor where there is none');
+});
+
+test('nothing aboard, the path ends at the edge of the picture you see; a haul bursts at the edge that flies with you', () => {
+  const crate = body('payload', 0, -90, { radius: 7, vel: { x: 150, z: 0 } });
+  const state = page([crate], onRope(crate), { targetId: crate.id, strength: 24, lumpRadius: 7, aboard: 0 }), pilot = state.entities.get(1);
+  const edge = ({ x, z }, ship) => Math.hypot((x - ship.x) / HAUL.burstSide, (z - ship.z) / HAUL.burstAbove);
+  Object.assign(pilot.vel, { x: -150, z: 0 });
+  near(edge(end(planHeldThrow(state)), pilot.pos), 1, 1e-6, 'where it is now, however fast you fly');
+  const hold = state.lineProgression.presentationHold;
+  hold.aboard = 3;
+  const flown = ({ x }) => x / 150;
+  const slack = flown(end(planHeldThrow(state)));
+  near(edge(end(planHeldThrow(state)), { x: -150 * slack, z: 0 }), 1, 1e-6, 'the edge as it will be');
+  // A loaded Rope throws you on your way as you let go, and the edge with you.
+  state.player.tether.phase = 'loaded';
+  const thrown = flown(end(planHeldThrow(state)));
+  const kick = lineLaunchDv(0, 90, -150, 0, 150, 0);
+  assert.ok(kick > 40);
+  near(edge(end(planHeldThrow(state)), { x: -(150 + kick) * thrown, z: 0 }), 1, 1e-6, 'sooner');
+  assert.ok(thrown < slack);
 });
 
 test('a wall is the slab you see: the path runs along it and ends at its face', () => {
@@ -190,18 +266,28 @@ test('the page is told what the haul on the Rope would break and how wide it is,
     send(flightKeyUpDescriptor({ code: 'BracketRight' }));
     step();
     assert.equal(state.player.tether.targetId, crate.id, 'the crate is on the Rope');
-    return { state, crate, wasps, step, hold: () => domains.get('lineProgression').presentationHold };
+    // The page's own planner on the live world, told of the haul as the page is told.
+    const seen = Object.create(state, { lineProgression: { get: () => domains.get('lineProgression') } });
+    const letGo = () => {
+      const from = { ...crate.pos, active: true, screenX: 750, screenY: 320 };
+      send(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => from));
+      step();
+      send(flightKeyUpDescriptor({ code: 'KeyF' }));
+    };
+    return { state, bus: sim.bus, pilot, crate, wasps, step, seen, letGo, hold: () => domains.get('lineProgression').presentationHold };
   };
 
   const h = await boot('swarm');
   assert.equal(h.hold().targetId, h.crate.id);
-  assert.equal(h.hold().lumpRadius, h.crate.radius, 'nothing aboard yet');
+  assert.equal(h.hold().lumpRadius, h.crate.radius);
+  assert.equal(h.hold().aboard, 0, 'nothing aboard yet');
   assert.equal(h.hold().strength, haulStrength({ coreMass: 10, livingMass: 0, released: true }));
   for (let i = 0; i < 150 && h.state.haul.ships.length < 3; i++) h.step();
   assert.equal(h.state.haul.ships.length, 3, 'three real Wasps stuck on');
   h.step();
   const { strength, lumpRadius } = h.hold();
   assert.equal(strength, haulStrength({ coreMass: 10, livingMass: h.wasps.reduce((sum, w) => sum + w.mass, 0), released: true }));
+  assert.equal(h.hold().aboard, 3);
   assert.equal(lumpRadius, h.state.haul.shape.reach);
   assert.ok(lumpRadius > h.crate.radius + 6, `as wide as its furthest ship (${lumpRadius})`);
 
@@ -215,10 +301,25 @@ test('the page is told what the haul on the Rope would break and how wide it is,
   assert.equal(lit(strength), true);
   assert.equal(lit(strength + 1), false);
 
+  // Let go, it bursts where the line ended, with the ship flying off the other way.
+  const send = (body, x, z) => queuePhysicsImpulse(body, { x: (x - body.vel.x) * body.physicsBody.mass, y: 0, z: (z - body.vel.z) * body.physicsBody.mass });
+  const bursts = [];
+  h.bus.on('haul:burst', p => bursts.push(p));
+  send(h.crate, 120, 160);
+  send(h.pilot, -100, 80);
+  for (let i = 0; i < 3; i++) h.step();
+  const shown = end(planHeldThrow(h.seen));
+  h.letGo();
+  for (let i = 0; i < HAUL.flightTicks && !bursts.length; i++) h.step();
+  assert.equal(bursts[0]?.reason, 'glass');
+  t.diagnostic(`it burst ${Math.hypot(bursts[0].x - shown.x, bursts[0].z - shown.z).toFixed(1)} from the end of the line`);
+  assert.ok(Math.hypot(bursts[0].x - shown.x, bursts[0].z - shown.z) < 10);
+
   const out = await boot(null);
   assert.equal(out.hold().targetId, out.crate.id);
   assert.equal(out.hold().strength, null, 'nothing sticks outside Swarm');
   assert.equal(out.hold().lumpRadius, null);
+  assert.equal(out.hold().aboard, 0);
 });
 
 test('the path is drawn as quiet four-unit dashes that start clear of the ball and turn with it', () => {
@@ -240,10 +341,15 @@ test('the path is drawn as quiet four-unit dashes that start clear of the ball a
   near(dashes[0].x1 - dashes[0].x0, 4, 1e-3, 'a dash');
   near(dashes[1].x0 - dashes[0].x1, 4, 1e-3, 'a gap');
   // Between plans it sits on the ball as drawn and has turned as far as the swing has.
-  const seated = drawn({ x: 30, z: -80, cos: 0, sin: 1, level: 1, fade: 0.5 });
+  const seated = drawn({ x: 30, z: -80, cos: 0, sin: 1, level: 1, fade: 0.5, reach: plan.length });
   near(seated.alpha, 0.175, 1e-6, 'half faded');
   near(seated.dashes[0].x0, 30, 1e-3, 'moved');
   near(seated.dashes[0].z0, -80 + rock.radius, 1e-3, 'and turned');
+  // It can be drawn shorter or longer than it is, and never shorter than two dashes.
+  const upTo = reach => drawn({ x: 0, z: -90, cos: 1, sin: 0, level: 1, fade: 1, reach }).dashes;
+  near(upTo(50).at(-1).x1, 50, 4.01, 'drawn in');
+  near(upTo(plan.length + 60).at(-1).x1, plan.length + 60, 4.01, 'or straight on past its end');
+  assert.deepEqual(upTo(0).map(dash => [dash.x0, dash.x1].map(Math.round)), [[8, 12], [16, 20]], 'a stub');
   assert.equal(preview.group.children.length, 1, 'no ring and no words: the one set of ribbons');
   preview.dispose();
 });
@@ -279,8 +385,16 @@ test('the effects owner wakes for a Rope alone, draws the path, keeps the ship l
     frame(1 / 60);
     assert.equal(hullHitFlashBook.level(ship.id, now, false, null), 1, 'a real hit is not dimmed');
     state.player.tether.phase = 'slack';
-    frame(1 / 60);
-    assert.ok(alpha() > 0.25, 'one slack frame does not blink it out');
+    for (let i = 0; i < 12; i++) frame(1 / 60);
+    near(alpha(), 0.35, 1e-3, 'a Rope gone slack does not blink it out');
+    // Something flies in between: the path draws in to it instead of jumping, and out again.
+    const reach = () => { const { array } = group.children[0].geometry.attributes.position, q = group.children[0].geometry.drawRange.count / 6 - 1; return (array[q * 12 + 3] + array[q * 12 + 6]) / 2; };
+    const far = reach(), drone = foe(40, -90);
+    state.entityList.push(drone); state.entities.set(drone.id, drone);
+    let was = far, jump = 0;
+    for (let i = 0; i < 30; i++) { frame(1 / 60); jump = Math.max(jump, was - reach()); was = reach(); }
+    assert.ok(far > 90 && was < 50, `from ${far} in to ${was}`);
+    assert.ok(jump > 0 && jump < 25, `${jump} at most in one frame`);
     state.player.tether.active = false;
     for (let i = 0; i < 12; i++) frame(1 / 60);
     assert.equal(group.visible, false);
