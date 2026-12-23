@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import { resolve as resolveLibraryMaterial, _resetForTest } from '../src/render/materialLibrary.js';
 import { SHARED_MATERIAL_ROLE } from '../src/render/sharedMaterialRoles.js';
 import { MATERIAL_ABI_VERSION, MATERIAL_ABI_ROLE } from '../src/render/materialAbi.js';
 import { crowdProgramLayouts } from '../src/render/instanceLayer/bodyArchetypes.js';
-import { BoxGeometry, Mesh } from 'three';
+import { BoxGeometry, Mesh, Texture } from 'three';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { spawn47aScenarioCast } from '../src/data/scenarios/47aLiveScene.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { disposeAuthoredAssetRuntime, loadAuthoredPart } from '../src/render/assetLoader.js';
+import { wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
+import { installVisualOverrides } from '../src/render/visualOverrides.js';
 import { buildKestrelHero } from '../src/render/ships/kestrelHero.js';
 import { buildMeridianTrader } from '../src/render/ships/meridianTrader.js';
 import { buildDriftBarge } from '../src/render/ships/driftBarge.js';
@@ -190,6 +197,47 @@ test('Vael hull stations progress from aft to nose without folding back', () => 
   const positions = root.getObjectByName('Vael_Pressure_Hull').geometry.getAttribute('position');
   const stations = Array.from({ length: 6 }, (_, i) => positions.getX(i * 6));
   assert.ok(stations.every((x, i) => i === 0 || x > stations[i - 1]), `stations: ${stations}`);
+});
+
+test('the pirate and 47-A wing carry asymmetric teeth in the existing hull batches', async (t) => {
+  const pirate = makeEnemySpawnSpec('reaver_pirate', 2, { x: 0, z: 0 });
+  const cast = spawn47aScenarioCast({ spawn: spec => spec, liveColdStartSafe: true });
+  const selection = wholeShipVisualForEntity(pirate);
+  const factory = installVisualOverrides({ build: () => assert.fail('missing faction builder') }, { authoredShips: false });
+  for (const ship of [pirate, cast.interceptor, cast.harasser, cast.thief]) {
+    assert.equal(wholeShipVisualForEntity(ship).file, selection.file);
+    const root = factory.build(ship);
+    root.userData.updateLod('lod2');
+    const hull = root.userData.hull;
+    const dark = hull.children.filter(o => o.material?.name === 'Reaver_Graphite');
+    const red = hull.children.filter(o => o.material?.name === 'Reaver_TagGlow');
+    assert.equal(dark.length, 1, 'dark teeth share the drive housing draw');
+    assert.equal(red.length, 1, 'painted tooth shares the nozzle draw');
+    dark[0].geometry.computeBoundingBox();
+    red[0].geometry.computeBoundingBox();
+    const { min, max } = dark[0].geometry.boundingBox;
+    assert.ok(min.z < -max.z && max.z > 4, 'unequal fins extend past both radiators');
+    assert.ok(red[0].geometry.boundingBox.min.z < -4, 'smaller port tooth survives decal LOD');
+  }
+
+  // Use the live package loader so disconnecting the trim hook fails this test.
+  const renderer = { extensions: { has: () => false } };
+  t.after(() => disposeAuthoredAssetRuntime(renderer));
+  t.mock.method(globalThis, 'fetch', async url =>
+    new Response(await readFile(new URL('../' + url, import.meta.url))));
+  t.mock.method(KTX2Loader.prototype, 'parse', (_, onLoad) => onLoad(new Texture()));
+  const rig = await loadAuthoredPart('assets/ships/release/parts/' + selection.file, {
+    renderer, slot: 'hull', decodeOnly: true,
+  });
+  assert.equal(rig?.assetId, selection.assetId);
+  for (const lod of ['lod0', 'lod1', 'lod2']) {
+    const hull = rig.primitives.find(p => p.tags.lod === lod && p.material.name === 'Material_Hull');
+    const { sfHullPosition: positions, uv, tangent } = hull.geometry.attributes;
+    assert.equal(uv.count, positions.count);
+    assert.equal(tangent.count, positions.count);
+    const z = Array.from(hull.geometry.index.array, i => positions.getZ(i));
+    assert.ok(Math.min(...z) < -5 && Math.max(...z) > 4 && Math.max(...z) < 5, lod + ' keeps the broken silhouette');
+  }
 });
 
 test('Reaver damage changes its nav light without dimming drive accents', () => {

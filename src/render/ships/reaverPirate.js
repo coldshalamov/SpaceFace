@@ -23,6 +23,7 @@
 // Coordinate contract: +X forward, +Y up, +Z starboard, metres. collisionRadius ~16-18 (enemies.js).
 import * as THREE from 'three';
 import * as kit from './shipKit.js';
+import { mergeCompatibleGeometries } from '../geometryMerge.js';
 
 const COLOR = Object.freeze({
   hull: '#5a4a44',          // dirty brown-grey base — a sun-bleached stolen civilian hull
@@ -37,6 +38,69 @@ const COLOR = Object.freeze({
 });
 
 const DESIGN_RADIUS = 16;
+
+// Two cut-down plates on the port rail, only the aft one left on starboard.
+// Sweep the outboard face of each box back to a blunt, chipped tip.
+const TRIM = [
+  { x: -3.1, side: -1, width: 2.3, span: 4.3, sweep: 3.2 },
+  { x: -0.8, side: -1, width: 1.8, span: 3.1, sweep: 1.8, painted: true },
+  { x: -2.5, side: 1, width: 2.5, span: 3.6, sweep: 2.7 },
+];
+
+function cutFin(box, { side, sweep }) {
+  const p = box.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    if (p.getZ(i) * side > 0) p.setX(i, p.getX(i) * 0.22 - sweep);
+  }
+  box.computeVertexNormals();
+  return box;
+}
+
+// The release Rig has an open truss, not the loft below. Its rails sit at ±1.2 m.
+// Bake into the existing painted primitive before hull coordinates, instancing and
+// CPU detach. The same decoder runs on context restore, so its buffers match.
+export function registerReaverTrim(loader, metadata) {
+  if (!/^sf\.render\.ashline-rig(?:-lod[12])?$/.test(metadata?.assetId)) return;
+  loader.register(() => ({
+    name: 'ReaverTrim',
+    afterRoot({ scene }) {
+      for (const row of metadata.runtime?.primitives || []) {
+        if (!/^LOD[012]_MOTION_HULL_CORE_Hull$/.test(row.name) || !row.matrix) continue;
+        const mesh = scene.getObjectByName(row.name);
+        if (mesh?.material?.userData?.forgeShip !== 'ashline_rig') continue;
+        const toLocal = new THREE.Matrix4().fromArray(row.matrix).invert();
+        const fins = TRIM.map(fin => rigFin(fin, toLocal, mesh.geometry.attributes));
+        const merged = mergeCompatibleGeometries([mesh.geometry, ...fins]);
+        if (merged) mesh.geometry = merged;
+      }
+    },
+  }));
+}
+
+function rigFin(fin, toLocal, attributes) {
+  const { x, side, width, span, painted } = fin;
+  const box = cutFin(new THREE.BoxGeometry(width, 0.32, span), fin);
+  box.translate(x, 0.3, side * (0.85 + span / 2)).applyMatrix4(toLocal);
+  // Sample the plain plate patch the Rig's own hull panels use, not the whole 0..1 sheet.
+  const uv = box.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, -0.02 + uv.getX(i) * 0.78, 0.58 + uv.getY(i) * 0.38);
+  box.computeTangents();
+  // Match the package's quantized buffers, including painted vertex colour.
+  const count = box.attributes.position.count;
+  for (const [name, source] of Object.entries(attributes)) {
+    const values = box.attributes[name];
+    if (!values && name !== 'color') continue;
+    const size = source.itemSize;
+    const packed = new THREE.BufferAttribute(new source.array.constructor(count * size), size, source.normalized);
+    packed.gpuType = source.gpuType;
+    for (let i = 0; i < count; i++) {
+      if (name === 'color') packed.setXYZ(i, 1, painted ? 0.16 : 0.82, 0.75);
+      else for (let j = 0; j < size; j++) packed.setComponent(i, j, values.getComponent(i, j));
+    }
+    box.setAttribute(name, packed);
+  }
+  return box;
+}
 
 /**
  * Build the bespoke Reaver Pirate mesh (a converted stolen civilian hull, §8.5).
@@ -75,6 +139,19 @@ export function buildReaverPirate(entity) {
   ];
   const pressureHull = kit.addMesh(baseGroup, kit.loftXGeometry(REAVER_SECTIONS, 10), hullMat, 'Reaver_Pressure_Hull');
   pressureHull.castShadow = true;
+
+  // Bake the loft's pitch into the boxes so the existing hull-level graphite and
+  // crimson batches can absorb them. Leave both damage parts and radiators alone.
+  baseGroup.updateMatrix();
+  for (const fin of TRIM) {
+    const { x, side, width, span, painted } = fin;
+    const seat = kit.sectionAt(REAVER_SECTIONS, x);
+    if (!seat.halfZ) continue;
+    const plate = kit.addBox(hull, painted ? tagGlowMat : graphiteMat, 'Reaver_Trim',
+      [width, 0.32, span], [x, 0.2, side * (seat.halfZ - 0.55 + span / 2)]);
+    cutFin(plate.geometry, fin);
+    plate.applyMatrix4(baseGroup.matrix);
+  }
 
   // ---- mismatched repair panel (strong local damage + replacement, §8.5) ----
   // One quadrant of the hull is a visibly different-color replacement panel — reads as battle damage
