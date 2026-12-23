@@ -401,3 +401,14 @@ test('mirror-shaped state, real resolver, no mouse pointer: a Tab lock still dra
     }
   }
 });
+
+test('the ring follows the mouse in the second run of a sitting, when a new worker brings a new pointer record', async () => {
+  const { liveFlightPointer } = await import('../src/render/vfx.js');
+  const state = { render: { flightPointer: { x: 10, y: 20, has: true } } };
+  const held = liveFlightPointer(state);
+  assert.deepEqual([held.x, held.y, held.has], [10, 20, true]);
+  state.render.flightPointer = { x: 700, y: 300, has: true };
+  assert.deepEqual([held.x, held.y, held.has], [700, 300, true]);
+  delete state.render.flightPointer;
+  assert.equal(held.has, false);
+});

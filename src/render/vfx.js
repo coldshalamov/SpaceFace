@@ -1732,6 +1732,17 @@ function updateStationCards(host, record, apron, gain) {
   return true;
 }
 
+// Every launch brings its own simulation worker and its own pointer record. The ring and the box outlive
+// them, so they read whichever record is current; holding the first one froze the ring in the second run.
+export function liveFlightPointer(state) {
+  if (!state.render?.flightPointer) return undefined;
+  return {
+    get x() { return state.render?.flightPointer?.x; },
+    get y() { return state.render?.flightPointer?.y; },
+    get has() { return state.render?.flightPointer?.has === true; },
+  };
+}
+
 export const vfx = {
   name: 'vfx',
 
@@ -8301,7 +8312,7 @@ export const vfx = {
     this._telekinesisVfx?.dispose();
     const raycast = this.helpers && typeof this.helpers.raycastToPlane === 'function'
       ? (ndc, out) => this.helpers.raycastToPlane(ndc, out) : null;
-    this._verbPointer = { raycast, cursorRay: createPointerRay(raycast), pointerScreen: this.state.render?.flightPointer };
+    this._verbPointer = { raycast, cursorRay: createPointerRay(raycast), pointerScreen: liveFlightPointer(this.state) };
     this._telekinesisVfx = createTelekinesisVfx({ THREE, scene: this._scene, ...this._verbPointer });
     this._telekinesisLocalize = (x, z, out) => this._toLocalXZ(x, z, out);
     this._telekinesisOpts = { reduced: false };
