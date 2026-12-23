@@ -101,7 +101,7 @@ const GUNNER = branchNodes('gunner', [
   [2, 'Spin-Up', 'Hold fire to wind up rapid guns.', { adventureOnly: true }],
   [3, 'Execution', 'One more hit finishes any nearly wrecked ship.'],
   [3, 'Ricochet', 'Your bullets bounce once — off rock, off walls.', { swarmHidden: true, adventureOnly: true }],
-  ['capstone', 'Gold Thread', 'Every shot punches through the first two ships it hits.', { swarmHidden: true }],
+  ['capstone', 'Gold Thread', 'A bolt that kills keeps going.'],
 ]);
 
 const BRUISER = branchNodes('bruiser', [

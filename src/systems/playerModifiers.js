@@ -172,17 +172,11 @@ export function swarmWeaponPierceRank(state, entity, defId) {
   return Math.max(rec ? rec.pierce : 0, pilotPierceRank(state));
 }
 
-// Pilot Tree pierce (progression lead 2026-11-20). gunner_gold_thread — every shot goes through
-// the first two ships it hits; evolution_orbital_saw — while the Line holds the player to
-// something, every shot goes through every ship in its path (the spec's pierce ceiling).
-export const PILOT_GOLD_THREAD_PIERCE = 2;
+// Orbital Saw grants pierce while the Line holds. Gold Thread needs a lethal
+// contact, which only the bolt's settled damage receipt can decide.
 export const PILOT_ORBITAL_SAW_PIERCE = 8;
 function pilotPierceRank(state) {
-  let rank = 0;
-  if (pilotHas(state, 'gunner_gold_thread')) rank = PILOT_GOLD_THREAD_PIERCE;
-  const tether = state.player && state.player.tether;
-  if (tether && tether.active && pilotHas(state, 'evolution_orbital_saw')) rank = PILOT_ORBITAL_SAW_PIERCE;
-  return rank;
+  return state.player?.tether?.active && pilotHas(state, 'evolution_orbital_saw') ? PILOT_ORBITAL_SAW_PIERCE : 0;
 }
 
 // ---- pure read-site scales (player only; 1 outside a live swarm run) ---------

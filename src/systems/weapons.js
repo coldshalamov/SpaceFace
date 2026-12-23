@@ -2601,6 +2601,17 @@ export const weapons = {
     return { keepAlive, pierce: attack?.pierce?.reason === 'pierce' };
   },
 
+  // Retain speed, remaining range, packet, owner and hit history. A kill
+  // never refreshes the bolt's other powers, nor spends a second volley.
+  continueLethalBolt(hit) {
+    const state = this.state;
+    if (hit.ownerId !== state.playerId || hit.bounced || !pilotHas(state, 'gunner_gold_thread')) return false;
+    const bolt = projectileAtContact(state, hit);
+    if (!bolt?.alive || bolt.data?.kind !== 'bullet' || bolt.data.mortar) return false;
+    bolt.data.goldThread = true;
+    return true;
+  },
+
   _onAttackHit(payload) {
     // Some scripted damage shares this event without firing a projectile. A proc belongs
     // only to the exact body that hit, even among several rounds from the same shooter.
@@ -2664,6 +2675,8 @@ export const weapons = {
       const at = payload.pos || projectile.pos;
       this.bus?.emit('projectile:pierced', {
         ownerId: projectile.ownerId, targetId: payload.targetId, x: at.x, z: at.z,
+        targetGeneration: payload.targetGeneration, projectileId: projectile.id,
+        rootAttackId: live.runtime.rootAttackId, damage: payload.damage, damageType: payload.damageType,
         dirX: payload.pierceDir?.x, dirZ: payload.pierceDir?.z,
       });
     }
@@ -2675,19 +2688,18 @@ export const weapons = {
     // do it once the round has punched through all it can.
     if (result.consume && target && projectile.data && (pinball || projectile.data.hullRicochet === true)
       && live.runtime && live.runtime.remaining && live.runtime.remaining.bounces > 0) {
-      const normal = payload.normal || (payload.receipt && payload.receipt.normal)
-        || (pinball ? unitBetween(target.pos, payload.pos || projectile.pos) : null);
+      const back = pinball && result.pierce?.reason === 'consumed';
+      const normal = payload.normal || payload.receipt?.normal;
       const incoming = payload.projectileVelocity || projectile.vel;
-      const bounced = normal && incoming ? tryBounce(live.runtime) : null;
+      const bounced = (back || normal) && incoming ? tryBounce(live.runtime) : null;
       if (bounced && bounced.ok) {
         const point = payload.pos || projectile.pos;
-        const reflected = reflectVelocity({ x: incoming.x, z: incoming.z }, normal);
-        const hostiles = live.spec && live.spec.trajectory && live.spec.trajectory.afterBounceSteer
-          ? near(point, steerRange) : null;
         // The bolt is a Rapier-owned dynamic body: a bare vel mirror dies in the post-step
         // readback. Queue the outgoing leg through the same continuation membrane a surface
         // ricochet uses — the entity mirror updates now, the real body turns next step.
-        const outgoing = steerAfterBounce(reflected, point, live.spec, hostiles, live.runtime.visitedTargets);
+        const outgoing = back ? { x: -incoming.x, z: -incoming.z }
+          : steerAfterBounce(reflectVelocity(incoming, normal), point, live.spec,
+            steer ? near(point, steerRange) : null, live.runtime.visitedTargets);
         queueProjectileContinuation(projectile, {
           velocity: outgoing,
           yaw: Math.atan2(outgoing.z, outgoing.x),
@@ -2698,12 +2710,12 @@ export const weapons = {
           ? state.entities.get(projectile.ownerId) : null;
         refreshFlightAfterBounce(projectile, owner && owner.pos);
         result.consume = false;
-        result.bounce = { ok: true, velocity: { x: projectile.vel.x, z: projectile.vel.z }, hull: true };
+        result.bounce = { ok: true, velocity: { x: projectile.vel.x, z: projectile.vel.z }, hull: true, pinball: back };
       }
     }
     if (mine && result.bounce?.ok) {
       const at = payload.pos || projectile.pos;
-      if (pinball && live.runtime.remaining.pierces < (live.spec.propagation?.pierce || 0)) {
+      if (result.bounce.pinball) {
         // PINBALL: a round that turns comes back through everything it already went through.
         live.runtime.remaining.pierces = live.spec.propagation.pierce;
         live.runtime.visitedTargets.clear();
@@ -2738,6 +2750,7 @@ export const weapons = {
         weaponId: projectile.data?.weaponId ?? payload.weaponId ?? null,
         rank: Math.max(1, (Number(live.spec?.trajectory?.bounces) || 0) - (Number(live.runtime?.remaining?.bounces) || 0)),
         projectileId: projectile.id,
+        ...(result.bounce.pinball ? { reason: 'pinball' } : null),
         ownerId: projectile.ownerId ?? null,
         targetId: payload.targetId,
       });
@@ -4037,12 +4050,6 @@ function nudgeSpawnedAlongVelocity(body) {
 const RICOCHET_TWIN_RAD = 0.35;
 /** With this many shots in the air another one adds cost, not sight: the bounce keeps its one round. */
 const RICOCHET_FULL_ROOM = 200;
-
-function unitBetween(from, to) {
-  if (!from || !to) return null;
-  const x = to.x - from.x, z = to.z - from.z, d = Math.hypot(x, z);
-  return d > 1e-6 ? { x: x / d, y: 0, z: z / d } : null;
-}
 
 function spawnSplitChildren(host, parent, spec, children, payload, turn = 0) {
   const helpers = host && host.helpers;

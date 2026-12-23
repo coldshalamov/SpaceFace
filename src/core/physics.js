@@ -2367,6 +2367,10 @@ export function publishProjectileHit(bus, weapons, proj, target, pos, receipt, s
   }
   if (profile) emitProfiledProjectileHit(bus, payload, profile, receiptStart);
   else bus.emit('projectile:hit', payload);
+  // Combat settles the exact bolt's hull damage synchronously. A lethal shot
+  // can spend the rest of its swept segment without creating a second body.
+  if ((payload.brood ? receipt.killed : payload.hullDamage > 0 && payload.after?.hull === 0)
+    && weapons?.continueLethalBolt?.(payload)) return { keepAlive: true, pierce: true };
   return continuation;
 }
 

@@ -68,8 +68,8 @@ async function scene(...cards) {
   words = [];
 }
 
-function hull(dx, dz = 0, hp = 4000) {
-  const e = helpers.spawnEntity(makeShipEntitySpec('ship_wasp', { team: 1, hostile: true, pos: { x: seat.x + dx, z: seat.z + dz } }));
+function hull(dx, dz = 0, hp = 4000, shipId = 'ship_wasp') {
+  const e = helpers.spawnEntity(makeShipEntitySpec(shipId, { team: 1, hostile: true, pos: { x: seat.x + dx, z: seat.z + dz } }));
   e.hull = e.hullMax = hp; e.shield = e.shieldMax = 0; e.armorHp = 0;
   if (e.data.ai) e.data.ai = null;
   e.data.encounter = 'test';   // an enemy that sits still
@@ -390,11 +390,51 @@ test('Pierce 3: the spent round bursts', async () => {
   assert.ok(bursts > 0 && hurt > 0, `${bursts} bursts, ${hurt} damage beside`);
 });
 
-test('PINBALL: a shot banks off the ship it cannot punch through', async () => {
+test('Gold Thread sends the killing bolt through the next ship and stops on a survivor', async () => {
+  await scene('gunner_gold_thread');
+  const first = hull(85, 0, 1), next = hull(140), behind = hull(195);
+  const kills = new Set();
+  let gold = false;
+  const off = bus.on('projectile:hit', hit => {
+    if (hit.ownerId !== state.playerId) return;
+    if (hit.targetId === first.id) kills.add(hit.projectileId);
+    if (hit.targetId === next.id && kills.has(hit.projectileId)) {
+      gold = state.entities.get(hit.projectileId)?.data?.goldThread === true;
+    }
+  });
+  await fireAt(next.pos, 100, () => gold);
+  await h.send(12, mouse('mouseup'));
+  off();
+  assert.ok(gold && next.hull < 4000, 'the bolt that killed the first ship hits the second in gold');
+  assert.equal(behind.hull, 4000);
+});
+
+test('LANCE WALL: two lanes of one volley land a third impact and tumble the target', async () => {
+  await scene(SHOT, SHOT, PIERCE);
+  const broadside = hull(165, 0, 4000, 'ship_leviathan');
+  let bonus = 0;
+  const off = bus.on('combat:damage', hit => {
+    if (hit.origin?.kind === 'pair_lance_wall' && hit.targetId === broadside.id && hit.attackerId === state.playerId) {
+      bonus += hit.applied;
+    }
+  });
+  await fireAt(broadside.pos, 100, () => bonus > 0);
+  await h.send(2, mouse('mouseup'));
+  off();
+  assert.ok(bonus > 0 && said('lance_wall'));
+  assert.ok(combatantRuntimeForEntity(state, broadside)?.statuses?.status_tumbling);
+});
+
+test('PINBALL: a shot returns along its path through the first ship', async () => {
   await scene(BOUNCE, PIERCE);
   const one = hull(70), two = hull(110);
-  await fireAt(two.pos, 120, () => said('pinball'), () => { place(one, seat.x + 70, seat.z); place(two, seat.x + 110, seat.z); });
-  assert.ok(said('pinball'));
+  let returned = false;
+  const off = bus.on('projectile:hit', hit => {
+    if (hit.targetId === one.id && hit.ownerId === state.playerId && hit.projectileVelocity.x < 0) returned = true;
+  });
+  await fireAt(two.pos, 120, () => returned, () => { place(one, seat.x + 70, seat.z); place(two, seat.x + 110, seat.z); });
+  off();
+  assert.ok(said('pinball') && returned);
 });
 
 test('RICOCHET: a bounce makes two', async () => {

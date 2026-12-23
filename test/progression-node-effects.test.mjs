@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { swarmWeaponPierceRank, PILOT_GOLD_THREAD_PIERCE, PILOT_ORBITAL_SAW_PIERCE } from '../src/systems/playerModifiers.js';
+import { swarmWeaponPierceRank, PILOT_ORBITAL_SAW_PIERCE } from '../src/systems/playerModifiers.js';
 import { playerFieldSpec } from '../src/core/fields/fieldReadModel.js';
 import { FIELD_DEFS } from '../src/data/fields.js';
 import {
@@ -38,11 +38,11 @@ test('the pilot record resolves per door: Swarm reads its run, Adventure the sav
   assert.equal(activePilotRecord({ player: {} }), null);
 });
 
-test('Gold Thread: every player shot pierces two ships; Orbital Saw: every ship while on the Line', () => {
+test('Gold Thread waits for a kill. Orbital Saw pierces every ship while on the Line', () => {
   const player = { id: 1 };
   const base = { playerId: 1, player: { tether: { active: false } } };
   assert.equal(swarmWeaponPierceRank({ ...base, run: runWith([]) }, player, 'wpn_x'), 0);
-  assert.equal(swarmWeaponPierceRank({ ...base, run: runWith(['gunner_gold_thread']) }, player, 'wpn_x'), PILOT_GOLD_THREAD_PIERCE);
+  assert.equal(swarmWeaponPierceRank({ ...base, run: runWith(['gunner_gold_thread']) }, player, 'wpn_x'), 0);
   assert.equal(swarmWeaponPierceRank({ ...base, run: runWith(['evolution_orbital_saw']) }, player, 'wpn_x'), 0, 'off the Line: nothing');
   const onLine = { playerId: 1, player: { tether: { active: true, targetId: 9 } }, run: runWith(['evolution_orbital_saw']) };
   assert.equal(swarmWeaponPierceRank(onLine, player, 'wpn_x'), PILOT_ORBITAL_SAW_PIERCE);

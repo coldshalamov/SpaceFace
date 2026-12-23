@@ -273,7 +273,8 @@ export const SWARM_RANK_META = Object.freeze({
 const pair = (id, name, a, b, line) => Object.freeze({ id, name, needs: Object.freeze([a, b]), line });
 export const SWARM_PAIRS = Object.freeze([
   pair('ricochet', 'RICOCHET', SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, 'A shot that bounces comes off as two.'),
-  pair('pinball', 'PINBALL', SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, 'Shots bank off ships and punch through again.'),
+  pair('pinball', 'PINBALL', SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, 'Your shot goes through, then comes back through.'),
+  pair('lance_wall', 'LANCE WALL', SWARM_RANK_SHOT_ID, SWARM_RANK_PIERCE_ID, 'Two bolts through one ship break its back.'),
   pair('firestorm', 'FIRESTORM', SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, 'Burning ships you send flying blow up where they land.'),
   pair('burn_through', 'BURN THROUGH', SWARM_RANK_FLAME_ID, SWARM_RANK_PIERCE_ID, 'Shots blow fire out the back of what they hit.'),
   pair('fuse', 'FUSE', SWARM_RANK_LONG_REEL_ID, SWARM_RANK_FLAME_ID, 'Your Rope burns whatever it touches.'),

@@ -10,10 +10,10 @@
 //   Chain Reactor    the pack's deaths set it off too (a ship's death: swarmElites)
 //   Cheese Wire      the taut Rope cuts what it is swept across
 //   Pull / Shove     the powers eat enemy shots and mite spit, and bat them back
-//   FIRESTORM, BURN THROUGH, FUSE, BATTERING RAM, SPIT BACK
+//   FIRESTORM, LANCE WALL, BURN THROUGH, FUSE, BATTERING RAM, SPIT BACK
 //
 // RICOCHET and PINBALL live in weapons, STRIKE in collisionConsequences, FLAIL in telekinesis; all
-// nine announce `swarm:pair { id, x, z }`, and the name is stencilled from here.
+// announce `swarm:pair { id, x, z }`, and the name is stencilled from here.
 //
 // Every burst goes out as `charge:detonated`: that one receipt breaks the pack (which are not
 // entities), draws and sounds the blast. Timers a save must keep sit in run.telemetry; the rest lasts
@@ -205,12 +205,45 @@ export function createSwarmCardTricks(ctx) {
 
   function onPierced(payload) {
     const run = live();
-    if (!run || payload?.ownerId !== state.playerId || !Number.isFinite(payload.dirX)
-      || !swarmPairLive(run, 'burn_through')) return;
+    if (!run || payload?.ownerId !== state.playerId) return;
+    if (payload.rootAttackId != null && swarmPairLive(run, 'lance_wall')) lanceHit(run, payload);
+    if (!Number.isFinite(payload.dirX) || !swarmPairLive(run, 'burn_through')) return;
     let waiting = 0;
     for (const job of queue) if (job.kind === 'burn_through') waiting++;
     if (waiting >= CARD_TRICKS.burnThroughPerTick) return;
     put({ kind: 'burn_through', x: payload.x, z: payload.z, dir: { x: payload.dirX, z: payload.dirZ }, skip: payload.targetId });
+  }
+
+  // The second lane of a volley through the same hull earns a third impact.
+  // A ricochet returning through that hull is still the first bolt.
+  function lanceHit(run, hit) {
+    const body = state.entities.get(hit.targetId);
+    if (!hostile(body) || !(hit.damage > 0)) return;
+    const hits = run.telemetry.lanceWallHits ??= [];
+    const generation = occupantGenerationOf(body);
+    while (hits.length && state.tick - hits[0].tick > 6) hits.shift();
+    const first = hits.find(row => row.root === hit.rootAttackId && row.id === body.id && row.generation === generation);
+    if (!first) {
+      if (hits.length === 32) hits.shift();
+      hits.push({ root: hit.rootAttackId, id: body.id, generation, tick: state.tick, bolt: hit.projectileId });
+    } else if (first.bolt != null && first.bolt !== hit.projectileId) {
+      first.bolt = null;
+      put({ kind: 'lance_wall', id: body.id, generation, damage: hit.damage, damageType: hit.damageType, x: hit.x, z: hit.z });
+    }
+  }
+
+  function lanceWall(job) {
+    const body = state.entities.get(job.id);
+    if (!hostile(body) || occupantGenerationOf(body) !== job.generation) return;
+    hurt(body, job.damage, job.damageType, job, 'pair_lance_wall', 'pair_lance_wall');
+    const kernel = registry.get('combat')?.kernel;
+    if (isShip(body) && body.hull > 0 && kernel?.statuses) {
+      kernel.statuses.schedule(body, ensureCombatant(state, body, kernel.catalog), {
+        id: 'status_tumbling', stacks: 1, durationTicks: 60, applyTick: state.tick,
+        data: { kind: 'weapon_tumble', source: 'lance_wall', startedAt: state.simTime, until: state.simTime + 1 },
+      }, { attackerId: state.playerId, actionId: null });
+    }
+    pairFired('lance_wall', job);
   }
 
   function onSpent(payload) {
@@ -551,6 +584,7 @@ export function createSwarmCardTricks(ctx) {
     spent: (job) => burst(job, CARD_TRICKS.pierceBurst, 'pierce_spent'),
     chain: chainFrom,
     burn_through: burnThrough,
+    lance_wall: lanceWall,
     firestorm: (job) => { burst(job, CARD_TRICKS.firestorm, 'firestorm'); pairFired('firestorm', job); },
     yank,
     bat: (job, ship, run) => bat(job, run, ship),

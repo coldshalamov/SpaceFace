@@ -137,7 +137,8 @@ test('Swarm hides the cards it never deals, but Gauntlet lists them and never hi
     run: { kind: 'survival', ruleset, phase: 'active', level: 3, xp: 80, pilot: { points: { gunner: nodes.length }, nodes, banked: 0, offer: null } },
   });
   const swarm = readPilotTree(run('swarm', ['gunner_drum']));
-  assert.ok(!swarm.nodes.some((n) => n.id === 'gunner_ricochet' || n.id === 'gunner_gold_thread'), 'a Swarm run does not list what Swarm never deals');
+  assert.ok(!swarm.nodes.some((n) => n.id === 'gunner_ricochet'));
+  assert.ok(swarm.nodes.some((n) => n.id === 'gunner_gold_thread'), 'Swarm offers the kill-through capstone');
   const five = ['gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum', 'gunner_ricochet', 'gunner_gold_thread'];
   const scored = readPilotTree(run('scored', five));
   assert.ok(scored.nodes.some((n) => n.id === 'gunner_ricochet'), 'a Gauntlet run lists Ricochet');
