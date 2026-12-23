@@ -10,7 +10,7 @@ import { FOUNDRY_FAR_WORKS_STACKS_U, FOUNDRY_FAR_WORKS_TEXTURE_PATH } from '../s
 import { FOUNDRY_HALL_HALF_Z, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y } from '../src/data/foundryHall.js';
 import { SPEED_ZOOM_MAX, SWARM_CHASE_ZOOM, SWARM_ZOOM } from '../src/render/tabletopPolicy.js';
 import { ensureLoadSession } from '../src/core/loadSession.js';
-import { buildFoundryLevelRows, FOUNDRY_LEVEL_PLAN } from '../src/render/arenaSets/foundryLevelArchitecture.js';
+import { buildFoundryLevelRows, FOUNDRY_HEARTH_LANES, FOUNDRY_LEVEL_PLAN } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
 import { disposeObjectNode, render, withFoundryStowawayReserve } from '../src/render/renderer.js';
 import { planFoundryVisualReserve } from './helpers/foundryStockForecast.mjs';
@@ -161,14 +161,20 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const openings = covered.slice(1).map(([x0], k) => x0 - covered[k][1]);
   assert.ok(openings.every(gap => gap > 0.35 * startBed.length / startBed.gaps), 'every gap between the slats is open to the glow under it');
   const heat = set.root.getObjectByName('Foundry live hearth and mouths');
-  const glowUnderBed = [];
   const pose = new THREE.Matrix4();
-  for (let i = 0; i < heat.count; i++) {
-    heat.getMatrixAt(i, pose);
-    if (Math.abs(pose.elements[12] - startBed.x) < 1e-6 && Math.abs(pose.elements[14] - startBed.z) < 2
-      && pose.elements[13] < FOUNDRY_DECK_Y + 0.78) glowUnderBed.push(i);
-  }
-  assert.equal(glowUnderBed.length, 1, 'live heat glows under the start press slats');
+  const glow = heat.geometry.attributes.position;
+  const under = Array.from({ length: glow.count }, (_, i) => i).filter(i => glow.getY(i) < FOUNDRY_DECK_Y + 0.78
+    && Math.abs(glow.getX(i) - startBed.x) <= startBed.length / 2 + 1e-3 && Math.abs(glow.getZ(i) - startBed.z) <= startBed.depth / 2);
+  assert.equal(new Set(under.map(i => glow.getX(i))).size, 2, 'live heat runs the whole length under the start press slats');
+  // The hearth burns below its bars: every fire vertex under the ribs' tops, dimmed where the two crossbeams run.
+  const { count, pitch, width, length, lift } = FOUNDRY_HEARTH_LANES;
+  const lane = Array.from({ length: glow.count }, (_, i) => i).filter(i => Math.abs(glow.getY(i) - FOUNDRY_DECK_Y - lift) < 1e-3
+    && Math.abs(glow.getX(i)) <= count / 2 * pitch && Math.abs(glow.getZ(i)) <= length / 2);
+  assert.equal(lane.length, count * 5 * 25);
+  const seam = heat.geometry.attributes.color;
+  const middle = lane.filter(i => Math.abs(glow.getX(i)) < width / 16);
+  const levels = middle.map(i => seam.getX(i));
+  assert.ok(Math.min(...levels) < 0.25 * Math.max(...levels), 'the crossbeams and the rims leave the fire dark');
   assert.notEqual(tiles.material.customProgramCacheKey(), machines.material.customProgramCacheKey());
   const { blocks, billetRanges, breaches } = buildFoundryLevelRows();
   const billetIndices = new Set();

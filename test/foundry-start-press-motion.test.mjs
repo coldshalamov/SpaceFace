@@ -401,19 +401,17 @@ test('only the press about to fire heats its bed: static beds stay cold, the sta
     const machineEpoch = install.installedAtSim;
     set.installArenaToys(install.toySpecs, install.installedAtSim, machineEpoch);
     const heat = set.root.getObjectByName('Foundry live hearth and mouths');
-    const matrix = new Matrix4();
-    const color = new Color();
-    // The heat row under each press bed: the thin glow slab across the bed's open slats, just over the deck.
+    const { position, color: painted } = heat.geometry.attributes;
+    // The heat under each press bed: the thin glow slab across the bed's open slats, just over the deck.
     const bedRow = new Map();
     for (const press of hall.presses) {
-      for (let i = 0; i < heat.count; i++) {
-        heat.getMatrixAt(i, matrix);
-        if (Math.abs(matrix.elements[12] - press.local.x) < 2 && Math.abs(matrix.elements[14] - press.local.z) < 2
-          && matrix.elements[13] < FOUNDRY_DECK_Y + 0.78) bedRow.set(press.id, i);
+      for (let i = 0; i < position.count; i++) {
+        if (Math.abs(position.getX(i) - press.local.x) < 62 && Math.abs(position.getZ(i) - press.local.z) < 62
+          && position.getY(i) < FOUNDRY_DECK_Y + 0.3) { bedRow.set(press.id, i); break; }
       }
     }
     assert.equal(bedRow.size, 30, 'every one of the 30 press beds has its heat row');
-    const glowOf = id => { heat.getColorAt(bedRow.get(id), color); return color.clone(); };
+    const glowOf = id => new Color().fromBufferAttribute(painted, bedRow.get(id));
     const idle = [...bedRow.keys()].filter(id => id !== 'foundry_start_press');
     const cold = glowOf(idle[0]);
     assert.ok(cold.r < 0.03 && cold.g < 0.01 && cold.b < 0.01, 'a press at rest is cold steel: at most a faint seam in its gaps');

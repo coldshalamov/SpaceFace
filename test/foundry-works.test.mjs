@@ -292,7 +292,7 @@ test('the player sees them: the live billet builds as a glowing steel ingot, and
   assert.deepEqual([wheel.position.x, wheel.position.z], [FOUNDRY_ESCAPEMENT.x, FOUNDRY_ESCAPEMENT.z]);
   assert.deepEqual([pit.position.x, pit.position.z], [toy.x, toy.z], 'the pit sits under the wheel the sim bites with');
   const frameAt = simTime => set.frame(1 / 60, null, { simTime });
-  const pitHex = () => { const c = new Color(); pit.getColorAt(0, c); return c.getHex(); };
+  const pitHex = () => new Color().fromBufferAttribute(pit.geometry.attributes.color, 0).getHex();
   const calmHex = pitHex();
   // The round installs as the live sim sends it (no machine clock yet): the wheel waits, still and calm.
   set.installArenaToys(installed.toySpecs, installed.installedAtSim, installed.foundryMachineStartedAt, installed.fieldSpecs);

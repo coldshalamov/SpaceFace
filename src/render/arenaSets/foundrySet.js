@@ -14,7 +14,8 @@ import { gpuParticlePoolForScene, setSceneParticleFloor } from '../vfx/gpuPartic
 import { createHallShafts } from '../post/hallShafts.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import {
-  FOUNDRY_GRATE_TOP_Y, FOUNDRY_LEVEL_PLAN, FOUNDRY_PRESS_BED_GAPS, LEVEL_COLORS, buildFoundryLevelRows, foundryOccupancyBoxes,
+  FOUNDRY_GRATE_TOP_Y, FOUNDRY_HEARTH_LANES, FOUNDRY_LEVEL_PLAN, FOUNDRY_PRESS_BED_GAPS, LEVEL_COLORS, buildFoundryLevelRows,
+  foundryOccupancyBoxes,
 } from './foundryLevelArchitecture.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { foundryCoreColor } from '../look.js';
@@ -30,6 +31,7 @@ import { createFoundryDoorMotion } from './foundryDoorMotion.js';
 import { loadFoundryProps } from './foundryPropBake.js';
 import { loadFoundryLightBake } from './foundryLightBakeClient.js';
 import { createFoundryStoredLightDirection } from './foundryStoredLightDirection.js';
+import { createFoundryHeatGeometry, heatBox, heatFan, heatLane } from './foundryHeatGeometry.js';
 import { FOUNDRY_WORN_STEEL_TEXTURE, createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
 import { bindFoundryStaticGeometry, createFoundryStaticSectorVisibility, foundryStaticSectorRanges } from './foundryStaticIndexPrefix.js';
@@ -207,13 +209,49 @@ export function pressBedGlow(frame, out) {
 /** Open floor just outside a smelter's glowing face. Any nearer and the light starts inside the furnace and is masked. */
 const smelterMouthZ = machine => machine.z - 6;
 
+// A banked hearth: dull red-orange in the slots, brighter as the round's furnace swells.
+const HEARTH_HEX = Object.freeze({ idle: 0xbf491a, swell: 0xe8762a });
+const SMELTER_IDLE_HEX = 0x6c231b;
+
 /** The glow under one grate's open slat span (between its rails): a heat row, hall-local. */
-function grateGlowRow(grate, hex) {
+function grateGlowRow(grate) {
   const across = grate.depth * (1 - SLAT_TOP_RAIL - SLAT_BOTTOM_RAIL);
   const centre = grate.depth * (SLAT_BOTTOM_RAIL - SLAT_TOP_RAIL) / 2;
   return grate.alongX
-    ? [grate.x, GRATE_GLOW_Y, grate.z + centre, grate.length, 0.2, across, hex]
-    : [grate.x + centre, GRATE_GLOW_Y, grate.z, across, 0.2, grate.length, hex];
+    ? [grate.x, GRATE_GLOW_Y, grate.z + centre, grate.length, 0.2, across]
+    : [grate.x + centre, GRATE_GLOW_Y, grate.z, across, 0.2, grate.length];
+}
+
+/**
+ * Every surface of the hall that burns, as rows of one merged mesh: the hearth's lanes, each smelter's mouth and grate,
+ * and a row under every press bed. `fixtures` are the machines that flare on the hall clock (their span of rows);
+ * `pressRow` is the live presses' own row.
+ */
+function foundryHeatRows() {
+  const rows = [];
+  const fixtures = [];
+  const pressRow = new Map();
+  for (const machine of FOUNDRY_LEVEL_PLAN.machines) {
+    if (machine.kind === 'press') continue;
+    const first = rows.length;
+    if (machine.kind === 'hearth') {
+      const { count, pitch, width, length, lift } = FOUNDRY_HEARTH_LANES;
+      for (let i = 0; i < count; i++) rows.push(heatLane((i - (count - 1) / 2) * pitch, FOUNDRY_DECK_Y + lift, width, length, i));
+    } else {
+      // The mouth's face, and the live heat that shows through the slat grate in front of it.
+      rows.push(heatBox([machine.x, FOUNDRY_DECK_Y + 11, machine.z - 14.25, 44, 12, 1.4]));
+      const grate = LEVEL_ROWS.grates.find(row => row.kind === 'smelter' && row.id === machine.id);
+      if (grate) rows.push(heatBox(grateGlowRow(grate)));
+    }
+    fixtures.push({ machine, first, end: rows.length, last: -1 });
+  }
+  // Every press bed has its heat row under the slats, cold; the live presses' rows follow their stroke.
+  for (const grate of LEVEL_ROWS.grates) {
+    if (grate.kind !== 'press') continue;
+    pressRow.set(grate.id, rows.length);
+    rows.push(heatBox(grateGlowRow(grate)));
+  }
+  return { rows, fixtures, pressRow };
 }
 
 /** Up-facing quads (x0..x1, z0..z1) with per-corner UVs, wound to face up, in one geometry with a colour lane. */
@@ -318,48 +356,51 @@ const ESCAPEMENT_ROWS = (() => {
 })();
 // Banked embers between bites: the warning and the white CLACK keep their full heat.
 const ESCAPEMENT_PIT_HEX = Object.freeze({ calm: 0x6e2a14, warning: 0xff5a1e, surge: GRATE_GLOW_HEX.surge });
-const ESCAPEMENT_PIT_ROWS = Array.from({ length: 6 }, (_, i) => {
-  const a = (i + 0.5) * Math.PI / 3;
+const ESCAPEMENT_PIT_SECTORS = 6;
+function foundryEscapementPitRows() {
   const R = FOUNDRY_ESCAPEMENT.radius;
-  return [Math.sin(a) * 0.38 * R, 0.6, Math.cos(a) * 0.38 * R, 0.34 * R, 1.2, 0.5 * R, ESCAPEMENT_PIT_HEX.calm, a];
-});
+  return Array.from({ length: ESCAPEMENT_PIT_SECTORS }, (_, i) => {
+    const a = (i + 0.5) * Math.PI / 3;
+    return heatBox([Math.sin(a) * 0.38 * R, 0.6, Math.cos(a) * 0.38 * R, 0.34 * R, 1.2, 0.34 * R]);
+  });
+}
 // The wheel's bite clock, hall-local: the same toy the room installs, so the pit flares on the CLACK.
 const ESCAPEMENT_CLOCK = foundryEscapementToy({ x: 0, z: 0 });
 // fh2-x-foundry-works: the bridge crane, in crane-local rows whose origin is the drop (mid-rail).
 // The runway: two rails the length of the run and an amber stop tie at the near end.
 const CRANE_RUN = FOUNDRY_CRANE.railLength;
 const CRANE_RAIL_ROWS = [
-  [-46, 181, 0, 10, 12, CRANE_RUN, 0x586376], [46, 181, 0, 10, 12, CRANE_RUN, 0x586376],
-  [0, 181, -CRANE_RUN / 2 - 5, 106, 14, 10, WORKS_AMBER],
+  [-46, 34, 0, 10, 12, CRANE_RUN, 0x586376], [46, 34, 0, 10, 12, CRANE_RUN, 0x586376],
+  [0, 34, -CRANE_RUN / 2 - 5, 106, 14, 10, WORKS_AMBER],
 ];
 // The hoist house at the far end of the run (`stockZ`): a dark steel box hung off the runway over the
 // flight deck, open toward the drop under an amber lintel. The trolley parks under its roof and takes
 // on each billet there, then rolls out of its mouth with it.
 const CRANE_HOUSE_Z = FOUNDRY_CRANE.stockZ;
 const CRANE_HOUSE_ROWS = [
-  [0, 199, CRANE_HOUSE_Z, 156, 8, 92, 0x39404b],
-  [-75, 113, CRANE_HOUSE_Z, 6, 172, 92, 0x586376], [75, 113, CRANE_HOUSE_Z, 6, 172, 92, 0x586376],
-  [0, 113, CRANE_HOUSE_Z + 46, 156, 172, 6, 0x4a515c],
-  [0, 197, CRANE_HOUSE_Z - 46, 160, 12, 6, WORKS_AMBER],
+  [0, 124, CRANE_HOUSE_Z, 156, 8, 92, 0x39404b],
+  [-75, 76, CRANE_HOUSE_Z, 6, 98, 92, 0x586376], [75, 76, CRANE_HOUSE_Z, 6, 98, 92, 0x586376],
+  [0, 76, CRANE_HOUSE_Z + 46, 156, 98, 6, 0x4a515c],
+  [0, 122, CRANE_HOUSE_Z - 46, 160, 12, 6, WORKS_AMBER],
 ];
-// The trolley: the amber bridge girder with its end trucks on the rails, the carriage and hoist drum,
-// the cable, the spreader and two amber jaws gripping the billet's sides (open after the drop). It
+// The trolley: end trucks on the low rails, legs up to the amber girder and its carriage, and the
+// spreader with two amber jaws gripping the billet's sides (open after the drop). It
 // hangs the billet at the clamp height the physics floor law holds it at (craneClearance).
 const CRANE_BILLET_HALF_Y = 0.8 * FOUNDRY_BILLET.radius;
 const CRANE_BILLET_Y = FOUNDRY_FLOOR_TOP_Y + CRANE_BILLET_HALF_Y + FOUNDRY_CRANE.clearance;
 const CRANE_SPREADER_Y = CRANE_BILLET_Y + CRANE_BILLET_HALF_Y + 6;
 const CRANE_JAW_X = 0.78 * FOUNDRY_BILLET.radius + 3;
 const CRANE_TROLLEY_ROWS = [
-  [0, 178, 0, 106, 13, 34, WORKS_AMBER],
-  [-46, 191, 0, 16, 8, 40, 0x39404b], [46, 191, 0, 16, 8, 40, 0x39404b],
-  [0, 165, 0, 36, 14, 30, 0x39404b],
-  [0, 155, 0, 22, 8, 22, 0x586376],
-  [0, (151 + CRANE_SPREADER_Y + 3) / 2, 0, 3, 151 - (CRANE_SPREADER_Y + 3), 3, 0x1d2128],
+  [0, 112, 0, 106, 13, 34, WORKS_AMBER],
+  [-46, 44, 0, 16, 8, 40, 0x39404b], [46, 44, 0, 16, 8, 40, 0x39404b],
+  [0, 120, 0, 36, 14, 30, 0x39404b],
   [0, CRANE_SPREADER_Y, 0, 80, 6, 16, 0x586376],
   [-CRANE_JAW_X, CRANE_SPREADER_Y - 24, 0, 5, 42, 22, WORKS_AMBER],
   [CRANE_JAW_X, CRANE_SPREADER_Y - 24, 0, 5, 42, 22, WORKS_AMBER],
+  // The legs stand either side of the jaws' swing.
+  ...[-1, 1].flatMap(x => [-1, 1].map(z => [x * 46, 78, z * 15, 10, 60, 6, 0x39404b])),
 ];
-const CRANE_JAW_ROWS = [7, 8];
+const CRANE_JAW_ROWS = [5, 6];
 // How far each jaw swings out when the latch trips.
 const CRANE_JAW_OPEN_WU = 12;
 // A melted billet's sink through the deck, seconds.
@@ -640,16 +681,14 @@ export function foundryProceduralMeshes() {
     ['Foundry crane trolley', simple, CRANE_TROLLEY_ROWS.length],
     ['Foundry billet drop zone', simple, 32 + 2 * 5],
     ['Foundry escapement wheel', simple, ESCAPEMENT_ROWS.length],
-    ['Foundry escapement pit', simple, ESCAPEMENT_PIT_ROWS.length],
+    ['Foundry escapement pit', createFoundryHeatGeometry(foundryEscapementPitRows()).geometry, 1],
     ['Foundry bank foundations (capacity)', machined, BANK_CAPACITY * 9],
     ['Foundry bank marker lenses (capacity)', simple, BANK_CAPACITY * 2],
     ['Foundry blast door leaves', simple, doorCount * 4],
     ['Foundry blast door lamps', simple, doorCount * 2],
     ['Foundry press rams', simple, LIVE_PRESS_LAYOUT.length + 4],
     ['Foundry press lamps', simple, LIVE_PRESS_LAMP_ROWS.length],
-    ['Foundry live hearth and mouths', simple, FOUNDRY_LEVEL_PLAN.machines
-      .filter(machine => machine.kind !== 'press').reduce((n, machine) => n + (machine.kind === 'hearth' ? 11 : 2), 0)
-      + LEVEL_ROWS.grates.filter(grate => grate.kind === 'press').length],
+    ['Foundry live hearth and mouths', createFoundryHeatGeometry(foundryHeatRows().rows).geometry, 1],
     ['Foundry slat grates', buildSlatGrateGeometry(), 1],
     ['Foundry press racks', buildPressRackGeometry(), 1],
   ];
@@ -1447,31 +1486,21 @@ function* createFoundrySetSteps(scene, {
     : Promise.resolve();
   let staticRows = createStaticWorldCells(root, [tiles, paintMesh, cores, lenses]);
   const tallyBoard = createFoundryTallyBoard(root, own);
-  const heatRows = [];
-  const heatFixtures = [];
-  for (const machine of FOUNDRY_LEVEL_PLAN.machines) {
-    if (machine.kind === 'press') continue;
-    const first = heatRows.length;
-    if (machine.kind === 'hearth') {
-      for (let i = -5; i <= 5; i++) heatRows.push([i * 12, FOUNDRY_DECK_Y + 0.8, 0, 5, 1, 128, 0xffffff]);
-    } else {
-      // The mouth's face, and the live heat that shows through the slat grate in front of it.
-      heatRows.push([machine.x, FOUNDRY_DECK_Y + 11, machine.z - 14.25, 44, 12, 1.4, 0xffffff]);
-      const grate = LEVEL_ROWS.grates.find(row => row.kind === 'smelter' && row.id === machine.id);
-      if (grate) heatRows.push(grateGlowRow(grate, 0xffffff));
-    }
-    heatFixtures.push({ machine, first, end: heatRows.length, last: -1 });
+  const { rows: heatRows, fixtures: heatFixtures, pressRow: pressGlowRow } = foundryHeatRows();
+  // The fire keeps its baked falloff in vertex colours; hearth, mouths, beds and the Escapement's pit share the material.
+  const heatMaterial = own(new THREE.MeshBasicMaterial({ toneMapped: false, vertexColors: true }));
+  const heat = createFoundryHeatGeometry(heatRows, 'sf-foundry-heat');
+  const pit = createFoundryHeatGeometry(foundryEscapementPitRows(), 'sf-foundry-escapement-pit');
+  const heatMesh = freezeStaticMatrix(new THREE.Mesh(own(heat.geometry), heatMaterial));
+  heatMesh.name = 'Foundry live hearth and mouths';
+  heatMesh.frustumCulled = false; // it spans the hall
+  root.add(heatMesh);
+  const heatColor = new THREE.Color(GRATE_GLOW_HEX.cold);
+  for (const row of pressGlowRow.values()) heat.setRow(row, heatColor);
+  for (const { machine, first, end } of heatFixtures) {
+    heatColor.setHex(machine.kind === 'hearth' ? HEARTH_HEX.idle : SMELTER_IDLE_HEX);
+    for (let row = first; row < end; row++) heat.setRow(row, heatColor);
   }
-  // Every press bed has its heat row under the slats, cold; the live presses' rows follow their stroke (frame below).
-  const pressGlowRow = new Map();
-  for (const grate of LEVEL_ROWS.grates) {
-    if (grate.kind !== 'press') continue;
-    pressGlowRow.set(grate.id, heatRows.length);
-    heatRows.push(grateGlowRow(grate, GRATE_GLOW_HEX.cold));
-  }
-  const heatMaterial = own(new THREE.MeshBasicMaterial({ toneMapped: false }));
-  const heat = blocks(root, 'Foundry live hearth and mouths', simpleBox, heatMaterial, heatRows, false, false);
-  heat.instanceColor.setUsage(THREE.DynamicDrawUsage);
   // The bridge crane (runway, hoist house, trolley) and one stencilled lamp, all on the hall's
   // existing box programs. The warning unit circle is scaled to the actual load radius.
   const crane = blocks(root, 'Foundry bridge crane', simpleBox, steel, CRANE_RAIL_ROWS, false, false);
@@ -1550,8 +1579,14 @@ function* createFoundrySetSteps(scene, {
   // The crane and the Escapement are hall furniture: drawn on their hall-local seats in every round
   // and between rounds, at rest until the hall's machine clock runs (the presses do the same).
   const escapement = blocks(root, 'Foundry escapement wheel', simpleBox, steel, ESCAPEMENT_ROWS, false, true);
-  const escapementPit = blocks(root, 'Foundry escapement pit', simpleBox, heatMaterial, ESCAPEMENT_PIT_ROWS, false, false);
-  escapementPit.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  const escapementPit = freezeStaticMatrix(new THREE.Mesh(own(pit.geometry), heatMaterial));
+  escapementPit.name = 'Foundry escapement pit';
+  root.add(escapementPit);
+  const paintPit = hex => {
+    heatColor.setHex(hex);
+    for (let i = 0; i < ESCAPEMENT_PIT_SECTORS; i++) pit.setRow(i, heatColor);
+  };
+  paintPit(ESCAPEMENT_PIT_HEX.calm);
   for (const mesh of [escapement, escapementPit]) {
     mesh.position.set(FOUNDRY_ESCAPEMENT.x, FOUNDRY_DECK_Y, FOUNDRY_ESCAPEMENT.z);
     mesh.updateMatrix();
@@ -2190,8 +2225,7 @@ function* createFoundrySetSteps(scene, {
         pressBedGlow(press.frame, color);
         if (!color.equals(press.glow) && press.glowRow != null) {
           press.glow.copy(color);
-          heat.setColorAt(press.glowRow, color);
-          heat.instanceColor.needsUpdate = true;
+          heat.setRow(press.glowRow, color);
         }
       }
       syncPressRacks();
@@ -2242,9 +2276,7 @@ function* createFoundrySetSteps(scene, {
       const pitHex = ESCAPEMENT_PIT_HEX[bite] ?? ESCAPEMENT_PIT_HEX.calm;
       if (pitHex !== escapementHex) {
         escapementHex = pitHex;
-        color.setHex(pitHex);
-        for (let i = 0; i < ESCAPEMENT_PIT_ROWS.length; i++) escapementPit.setColorAt(i, color);
-        escapementPit.instanceColor.needsUpdate = true;
+        paintPit(pitHex);
       }
       let hearthSwell = Math.min(1, furnaceFlare ? Math.max(150 / 231, roundFurnace * 2.2) : roundFurnace);
       for (const fixture of heatFixtures) {
@@ -2272,12 +2304,11 @@ function* createFoundrySetSteps(scene, {
           }
           fixture.surging = active;
         }
-        const hex = active ? GRATE_GLOW_HEX.surge : warning ? GRATE_GLOW_HEX.warning : hearth ? (hearthSwell > 0 ? 0xe07a45 : 0xc4552e) : 0x6c231b;
+        const hex = active ? GRATE_GLOW_HEX.surge : warning ? GRATE_GLOW_HEX.warning : hearth ? (hearthSwell > 0 ? HEARTH_HEX.swell : HEARTH_HEX.idle) : SMELTER_IDLE_HEX;
         if (hex === fixture.last) continue;
         fixture.last = hex;
         color.setHex(hex);
-        for (let i = fixture.first; i < fixture.end; i++) heat.setColorAt(i, color);
-        heat.instanceColor.needsUpdate = true;
+        for (let i = fixture.first; i < fixture.end; i++) heat.setRow(i, color);
       }
       updateCargo();
       updateDoorMotion(dt, elapsed, pose.rotation.y);

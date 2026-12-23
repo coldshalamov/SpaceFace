@@ -46,7 +46,7 @@ export const LEVEL_COLORS = Object.freeze({
   smelterTop: 0x6f6662,
   stack: 0x62686f,
   pillarCap: 0x6a7179,
-  hearthRim: 0x666d75,
+  hearthRim: 0x393633,
   bed: 0x626b74,
   roller: 0x69717a,
   edge: 0x6f767e,
@@ -55,7 +55,7 @@ export const LEVEL_COLORS = Object.freeze({
   tank: 0x272b2f,
   rail: 0x5c6166,
   sleeper: 0x2a2623,
-  grate: 0x1a1d20,
+  grate: 0x2b2a29,
   paint: 0x6b5734,
   paintPale: 0x3f3c35,
 });
@@ -437,16 +437,19 @@ function freightRows(rows) {
   }
 }
 
-/** The furnace hearth at the hall's centre: a pit rim and a glowing grate flush with the floor. */
+/** The hearth's fire slots: eleven lanes along Z on this pitch, dark ribs standing between them. */
+export const FOUNDRY_HEARTH_LANES = Object.freeze({ count: 11, pitch: 12, width: 5.5, length: 124, lift: 0.65 });
+
+/** The furnace hearth at the hall's centre: a heavy flange round a barred pit, the fire set below the bars. */
 function hearthRows(rows) {
   const r = 70;
   rows.push([0, FLOOR + 2, -r, 2 * r + 16, 4, 16, LEVEL_COLORS.hearthRim]);
   rows.push([0, FLOOR + 2, r, 2 * r + 16, 4, 16, LEVEL_COLORS.hearthRim]);
   rows.push([-r, FLOOR + 2, 0, 16, 4, 2 * r, LEVEL_COLORS.hearthRim]);
   rows.push([r, FLOOR + 2, 0, 16, 4, 2 * r, LEVEL_COLORS.hearthRim]);
-  for (let i = -5; i <= 5; i++) {
-    // Keep the nearby ships readable over the furnace. The narrow inner strips carry the heat.
-    rows.push([i * 12 + 6, FLOOR + 1.2, 0, 3, 1.4, 2 * r - 12, LEVEL_COLORS.grate]);
+  const { count, pitch, length } = FOUNDRY_HEARTH_LANES;
+  for (let i = 1; i < count; i++) {
+    rows.push([(i - count / 2) * pitch, FLOOR + 1.7, 0, 6.5, 1.4, length, LEVEL_COLORS.grate]);
   }
 }
 
