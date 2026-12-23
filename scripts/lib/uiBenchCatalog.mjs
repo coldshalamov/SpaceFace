@@ -237,6 +237,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'station-hub-first-dock', screen: 'station', tab: 'concourse', backdrop: 'shell', risk: 'firstDock' },
   { id: 'station-factions', screen: 'station', tab: 'factions', backdrop: 'shell' },
   { id: 'station-bar', screen: 'station', tab: 'bar', backdrop: 'shell' },
+  { id: 'station-bar-noticed', screen: 'station', tab: 'bar', backdrop: 'shell', noticed: 'kessler' },
   { id: 'station-bar-coreborn', screen: 'station', tab: 'bar', backdrop: 'shell', focus: 'Koda Craine' },
   { id: 'station-bar-beltborn', screen: 'station', tab: 'bar', backdrop: 'shell', dock: 'station_ceres' },
   { id: 'manifest', screen: 'manifest', backdrop: 'shell' },

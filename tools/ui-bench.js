@@ -13,6 +13,7 @@ import { createScreenMemory } from '../src/ui/screenMemory.js';
 import { isMapScreenId, openGalaxyMap } from '../src/ui/mapAuthority.js';
 import { BENCH_HELIOS_BOARD } from './ui-bench-board.js';
 import { missions, stationInfoFor } from '../src/systems/missions.js';
+import { CAST } from '../src/data/cast/index.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { buildDefeatReceipt } from '../src/combat/playerDefeat.js';
@@ -1790,6 +1791,10 @@ async function goto(rawId) {
       if (id === 'footprint') seedFootprintShot(state, shot.footprint || 'wanted'); else unseedFootprintShot(state);
       // Story-reward readers: a claimed Lost Ledger (bar buyer) or the Cassandra Treaty (faction link).
       seedStoryRewardShot(state, shot.story || null);
+      // `noticed: <cast key>`: that person has a line waiting about what the pilot did.
+      if (state.missions) {
+        state.missions.castSeen = shot.noticed ? { [shot.noticed]: { pending: CAST[shot.noticed].notices.wanted[0] } } : {};
+      }
       // A `lawFine` station shot docks a wanted pilot over the law owner's own fine on the counter.
       if (shot.lawFine) seedLawFineShot(state, bus); else unseedLawFineShot(state);
       // POLISH-2: a routine-tier offer for the risk-gauge shot. The board snapshot happens to post
