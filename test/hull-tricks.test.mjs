@@ -94,6 +94,20 @@ test('the Hawser tows what outweighs it and its taut line drags the pack along',
   assert.ok(hawser.swept >= 3 && other.swept === 0);
 });
 
+test('a shot and a scrap of loot in the way of the Hawser\'s line are not a catch', async (t) => {
+  const f = await boot(t, 'ship_hawser', [['crate', 0, 150, 20]]);
+  const [load] = f.spawned;
+  f.run(0.05); f.rope(load); f.key('KeyW', true); f.run(1.5);
+  const x = f.pilot.pos.x + 30, z = f.pilot.pos.z + 34;
+  const shot = f.sim.registry.get('weapons').helpers.spawnGunBolt({ type: 'projectile', pos: { x, z }, vel: { x: 0, z: 1 }, rot: 0, radius: 2, mass: 0.1,
+    team: 2, ownerId: null, ttl: 5, collides: true, data: { kind: 'bullet', damage: 0 } });
+  const loot = f.sim.spawn({ type: 'pickup', pos: { x: x + 12, z: z + 10 }, radius: 4, mass: 0.1, collides: true, data: { credits: 1 } });
+  f.run(1);
+  t.diagnostic(JSON.stringify({ caught: f.tricks.map((p) => p.targetId), shot: [shot.id, shot.vel.x], loot: [loot.id, loot.vel.x] }));
+  assert.ok(f.pilot.pos.x > x + 20, 'the line has passed over both');
+  assert.deepEqual(f.tricks, []);
+});
+
 test('the Ironback lets off the throttle and becomes an anchor: it stops dead and the load whips round', async (t) => {
   const fly = async (hull) => {
     const f = await boot(t, hull, [['crate', 0, 90, 24]], { x: 150, z: 0 });
@@ -194,9 +208,16 @@ test('in Swarm a whole haul let go by the Ranger goes for the mark', async (t) =
 });
 
 test('a trick is only its hull\'s, and none of it is saved', async (t) => {
-  const f = await boot(t, 'ship_ranger', [['reaver_pirate', 200, 0]]);
+  const f = await boot(t, 'ship_ranger', [['reaver_pirate', 200, 0], ['reaver_pirate', 200, 60]]);
   f.at(f.spawned[0]); f.run(0.1);
   assert.equal(f.state.player.hullMark.targetId, f.spawned[0].id);
+  // In a pack the mark does not hop about: the pointer has to be plainly on the next ship.
+  const [first, second] = f.spawned, between = (k) => ({ pos: { x: first.pos.x + (second.pos.x - first.pos.x) * k, z: first.pos.z + (second.pos.z - first.pos.z) * k } });
+  f.at(between(0.55)); f.run(0.05);
+  assert.equal(f.state.player.hullMark.targetId, first.id, 'halfway is not a change of mind');
+  f.at(second); f.run(0.05);
+  assert.equal(f.state.player.hullMark.targetId, second.id);
+  f.at(first); f.run(0.05);
   f.at({ pos: { x: -300, z: 300 } }); f.run(0.5);
   assert.equal(f.state.player.hullMark.targetId, f.spawned[0].id, 'the mark stays when the pointer leaves');
   f.pilot.data.derived = { ...f.pilot.data.derived, signature: null }; f.run(0.05);

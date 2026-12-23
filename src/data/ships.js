@@ -841,7 +841,7 @@ export const SHIPS = [
     // Point at a hostile and it is marked. The next thing let go bends its way there.
     signature: Object.freeze({
       verb: 'Mark', line: 'Your throws curve to what you mark',
-      mark: Object.freeze({ reach: 60, forget: 750, tickEvery: 30, turnRate: 2.4, steerS: 2.2, minSpeed: 45 }),
+      mark: Object.freeze({ reach: 60, cling: 12, forget: 750, tickEvery: 30, turnRate: 2.4, steerS: 2.2, minSpeed: 45 }),
     }),
     hull: 480, shield: 380, baseShieldRegen: 16, cargo: 600, mass: 60, handling: 1.3,
     outfitSpace: 116, weaponCapacity: 24, engineCapacity: 18, designMass: 141,

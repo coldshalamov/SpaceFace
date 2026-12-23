@@ -39,7 +39,7 @@ const CSS = `
   ${F} .sf-play-ship__names { display:grid !important; grid-template-columns:repeat(var(--hull-columns),minmax(58px,1fr)) !important; gap:3px !important; list-style:none !important; padding:0 !important; margin:0 !important; overflow-x:auto !important; scrollbar-width:thin !important; pointer-events:auto !important; flex:none !important; }
   ${F} .sf-play-ship .k-word { display:flex !important; align-items:center !important; justify-content:center !important; gap:6px !important; width:100% !important; min-width:0 !important; margin:0 !important; padding:0 !important;
     height:clamp(50px,7.5cqh,86px) !important; border:0 !important; border-radius:0 !important; background:rgb(6 9 12 / .88) !important; color:#f3ead6 !important; box-shadow:inset 0 -3px #f3ead644 !important; cursor:pointer !important; }
-  ${F} .sf-play-ship .k-word img { min-width:0 !important; width:42% !important; height:94% !important; object-fit:contain !important; }
+  ${F} .sf-play-ship .k-word img { min-width:0 !important; width:36% !important; height:94% !important; object-fit:contain !important; }
   ${F} .sf-play-ship .k-word__label { font:400 clamp(14px,1.15cqw,24px)/1 var(--dp-face-stencil) !important; letter-spacing:0 !important; text-transform:uppercase !important; }
   ${F} .sf-play-ship .k-word:is(:hover,:focus-visible) { outline:2px solid #fff !important; outline-offset:-3px !important; }
   ${F} .sf-play-ship .k-word[aria-pressed="true"] { background:#f7b83d !important; color:#110f0a !important; box-shadow:none !important; }
@@ -51,7 +51,7 @@ const CSS = `
   ${F} .sf-play-ship__exotic .sf-play-ship__exotic-line { margin:0 !important; color:#f3ead6 !important; }
   ${F} .sf-play-ship__exotic-name { margin:0 !important; font:400 16px/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; color:#8fffdc !important; }
   ${F} .sf-play-ship__exotic-line { font-size:13px !important; }
-  ${F}[data-first="true"] :is(.sf-play__picks, .sf-play__more, .sf-play-ship__sheet, .sf-play-ship__names) { display:none !important; }
+  ${F}[data-first="true"] :is(.sf-play__picks, .sf-play__more, .sf-play__practice, .sf-play-ship__sheet, .sf-play-ship__names) { display:none !important; }
   .sf-crucible-door[data-door-view="play"]:has(> ${F})::after { display:none !important; }
 
 ${WIDE} {

@@ -439,7 +439,7 @@ export function hullTrickVoice(payload) {
 
 function playHullTrick(host, payload) {
   const voice = host && typeof host.play === 'function' ? hullTrickVoice(payload) : null;
-  if (!voice || !admitFeelLayer(admitBook(host), `trick:${payload.trick}`, wallMs(host))) return;
+  if (!voice || !admitFeelLayer(admitBook(host), `trick:${payload.trick}`, wallMs(host), payload.trick === 'mark' ? 350 : undefined)) return;
   for (const { recipe, gain, rate } of voice.layers) host.play(recipe, { gain, rate, playerOwned: true, captionOwned: true });
   if (voice.caption && typeof host._emitPresentationCaption === 'function') host._emitPresentationCaption(voice.caption, { channel: 'cue' });
 }

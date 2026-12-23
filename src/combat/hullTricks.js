@@ -58,9 +58,9 @@ function push(body, dvx, dvz, tick, player, kind) {
   return queuePhysicsImpulse(body, { x: dvx * mass, y: 0, z: dvz * mass }, { tick, kind, actorId: String(player.id) });
 }
 
-/** What a sweep or a blast may move: loose lumps, and ships that are the pilot's enemies. */
+/** What a sweep or a blast may move: loose lumps, and ships that are the pilot's enemies. Never a shot, nor his loot. */
 function fairGame(state, player, body, maxMass) {
-  if (body === player || !isDynamicPhysicsBodyEntity(body) || massOf(body) > maxMass) return false;
+  if (body === player || body.type === 'projectile' || body.type === 'pickup' || !isDynamicPhysicsBodyEntity(body) || massOf(body) > maxMass) return false;
   const ship = body.type === 'ship' || body.type === 'drone';
   return !ship || isHostileToPlayer(body, player.team, state);
 }
@@ -206,11 +206,13 @@ function pointOut(state, player, rule, tick, helpers) {
   let best = _aim.kind === 'hostile' ? living(state, _aim.targetId, _aim.targetGeneration) : null;
   if (!best) {
     queryPhysicalBodies(state, _aim, rule.reach, helpers, _near, { excludeId: player.id, collisionRadii: true, promote: false });
-    let least = Infinity;
+    // In a pack the mark stays put until the pointer is plainly on another ship.
+    const reachOf = body => Math.hypot(body.pos.x - _aim.x, body.pos.z - _aim.z) - num(body.radius);
+    let least = Math.min(rule.reach, marked ? reachOf(marked) - rule.cling : Infinity);
     for (const body of _near) {
       if ((body.type !== 'ship' && body.type !== 'drone') || body.id === held || !isHostileToPlayer(body, player.team, state)) continue;
-      const far = Math.hypot(body.pos.x - _aim.x, body.pos.z - _aim.z) - num(body.radius);
-      if (far < least && far < rule.reach) { least = far; best = body; }
+      const far = reachOf(body);
+      if (far < least) { least = far; best = body; }
     }
   }
   if (best && best.id !== held) marked = best;
