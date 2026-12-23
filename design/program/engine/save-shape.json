@@ -1,5 +1,5 @@
 {
-  "saveVersion": 36,
+  "saveVersion": 37,
   "sectionVersions": {
     "aceMemory": 1,
     "aftermathWrecks": 1,
@@ -93,7 +93,7 @@
     "scissorwake": 1,
     "secondRinse": 1,
     "sectorSim": 1,
-    "settings": 1,
+    "settings": 2,
     "shipLedger": 1,
     "shipbreakingYard": 1,
     "signalInvestigation": 1,
@@ -719,7 +719,6 @@
       "settings.gameplay.orbitAssistStrength: string",
       "settings.gameplay.pauseOnFocusLoss: boolean",
       "settings.gameplay.physicsBackend: string",
-      "settings.gameplay.pursuitSlotAssist: boolean",
       "settings.gameplay.stuntMoments: string",
       "settings.gameplay.stuntMomentsDefaultVersion: number",
       "settings.gameplay.targetAssistStrength: string",

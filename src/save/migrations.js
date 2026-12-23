@@ -31,6 +31,7 @@ import { migrateV32ToV33 } from './migrations/v32ToV33.js';
 import { migrateV33ToV34 } from './migrations/v33ToV34.js';
 import { migrateV34ToV35 } from './migrations/v34ToV35.js';
 import { migrateV35ToV36 } from './migrations/v35ToV36.js';
+import { migrateV36ToV37 } from './migrations/v36ToV37.js';
 export { CURRENT_VERSION, OLDEST_SUPPORTED_SAVE_VERSION };
 
 export const MIGRATIONS = [
@@ -44,6 +45,7 @@ export const MIGRATIONS = [
   { from: 33, to: 34, fn: migrateV33ToV34 },
   { from: 34, to: 35, fn: migrateV34ToV35 },
   { from: 35, to: 36, fn: migrateV35ToV36 },
+  { from: 36, to: 37, fn: migrateV36ToV37 },
 ];
 
 /**

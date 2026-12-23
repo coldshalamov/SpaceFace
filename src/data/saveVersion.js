@@ -56,4 +56,6 @@
 //      lost core and a partial delivery all survive field unload and Continue
 //      without refilling to the authored roll (FND-LIFE-65).
 // v36: bodies in depth boxes keep height and vertical speed across Continue.
-export const CURRENT_VERSION = 36;
+// v37: the retired pursuit-slot assist setting leaves the save shape — a v36 save's
+// settings.gameplay.pursuitSlotAssist is dropped by the migration (STRUCT-SAVE-SHAPE-MIGRATION).
+export const CURRENT_VERSION = 37;
