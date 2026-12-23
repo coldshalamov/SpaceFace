@@ -1873,7 +1873,9 @@ export const onboarding = {
     const castOwed = ob.castStaged === true && !ob.openingCast
       && (resumeBeatKey === 'rope'
         || (resumeBeatKey === 'raider' && ob.beatDoneAt.raider == null));
-    if (ropeOwed || castOwed) {
+    // Loaded away from the lesson's sector: nothing is staged here, it waits for the return home.
+    const ropeAway = ropeOwed && !tetherLessonIsLocal(st, this);
+    if ((ropeOwed || castOwed) && !ropeAway) {
       ob.active = true;
       if (ropeOwed) ob.tetherReeled = false;
       this._spawnOpeningCast();
