@@ -18,11 +18,7 @@ import {
   buildStepMarketSnapshot,
   stepDefAt,
 } from './haulerOriginOffers.js';
-import {
-  ensureHaulerOriginState,
-  pushHaulerHistory,
-  validateHaulerOriginState,
-} from './haulerOriginSchema.js';
+import { ensureHaulerOriginState, pushHaulerHistory } from './haulerOriginSchema.js';
 
 /**
  * First dock: non-binding origin offer. Idempotent within the same offer epoch unless declined cooldown elapsed.
@@ -550,29 +546,6 @@ export function allowsOtherCareers(state) {
   const own = ensureHaulerOriginState(state);
   if (!own) return true;
   return own.flags.otherCareersAllowed !== false && own.exclusivity.blocksOtherOrigins !== true;
-}
-
-export function getHaulerOriginPublicView(state) {
-  const own = ensureHaulerOriginState(state);
-  if (!own) return null;
-  const validation = validateHaulerOriginState(own);
-  return {
-    careerId: own.careerId,
-    status: own.status,
-    stepIndex: own.stepIndex,
-    stepId: own.stepId,
-    firstDockSeen: own.firstDockSeen,
-    nonBinding: true,
-    allowsOtherCareers: allowsOtherCareers(state),
-    activeContract: own.activeContract,
-    choicesByStep: { ...(own.choicesByStep || {}) },
-    choices: haulerChoicesForStep(own.stepId || stepDefAt(own.stepIndex)?.id)
-      .map((choice) => ({ ...choice })),
-    marketSnapshot: own.marketSnapshot,
-    rewardsGranted: own.rewardsGranted,
-    rewardReceipt: own.rewardReceipt,
-    validation,
-  };
 }
 
 export {

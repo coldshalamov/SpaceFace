@@ -1846,11 +1846,6 @@ function computeDerivedStats(defId, fittings = [], player = null) {
   };
 }
 
-/** Public lattice read for UI/tests — ships remains derived-stat authority. */
-export function getShipRoleIdentity(defId) {
-  return describeHullRole(defId);
-}
-
 /** Resolve equipped weapon modules into the data.weapons[] runtime list (§ shared shape). */
 export function buildWeaponList(shipDef, fittings, isPlayer, derivedStats = null, legacyWeaponFallback = true) {
   const { slots, equipped } = resolveFittings(shipDef, fittings);

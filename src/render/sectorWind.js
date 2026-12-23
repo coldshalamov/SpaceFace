@@ -61,27 +61,6 @@ export function resolveSectorWind(palette) {
 }
 
 /**
- * Where one grain sits after the wind has run. `timeS` is the caller's motion clock — a frozen
- * clock (reduced motion) freezes the sheet. Wraps into the same [-tile/2, tile/2) cell the
- * shader's edge-shrink zone dissolves against, so a grain crossing the boundary pops nowhere.
- */
-export function windWrappedCenterXZ(baseX, baseZ, wind, timeS, phase, tile) {
-  const t = Number.isFinite(timeS) && timeS > 0 ? timeS : 0;
-  const p = Number.isFinite(phase) ? Math.min(1, Math.max(0, phase)) : 0;
-  const cell = Number.isFinite(tile) && tile > 0 ? tile : 1;
-  const speed = Number.isFinite(wind && wind.speedWuPerS) ? wind.speedWuPerS : 0;
-  const dx = Number.isFinite(wind && wind.dirX) ? wind.dirX : 1;
-  const dz = Number.isFinite(wind && wind.dirZ) ? wind.dirZ : 0;
-  const drift = speed * t * (0.6 + 0.8 * p);
-  const half = cell * 0.5;
-  const wrap = (value) => ((value + half) % cell + cell) % cell - half;
-  return {
-    x: wrap((Number.isFinite(baseX) ? baseX : 0) - dx * drift),
-    z: wrap((Number.isFinite(baseZ) ? baseZ : 0) - dz * drift),
-  };
-}
-
-/**
  * The per-frame uniform payload for the drift band: the wind vector in wrap-space wu/s.
  * `t01` is the palette transition share (0 = from, 1 = to); direction is lerped through the
  * SHORT arc so a sector hand-off swings the weather the short way around, not the long way.

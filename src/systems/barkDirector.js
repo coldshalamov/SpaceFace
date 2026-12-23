@@ -587,10 +587,6 @@ export const HULL_RECOGNITION_TTL_S = 3.0;
 /** No witness, no recognition: a hull is only known by somebody who was close enough to see it. */
 export const HULL_RECOGNITION_FALLBACK_RANGE_WU = 900;
 
-// PQ-146.02 stunt recognition: an NPC witness speaks the title of a witnessed trick.
-// Like hull recognition, exempt from post-combat silence.
-export const STUNT_RECOGNITION_GAP_S = 8.0;
-export const STUNT_RECOGNITION_TTL_S = 3.0;
 
 export const STUNT_BARKS = Object.freeze({
   faction_scn: Object.freeze([
@@ -3965,11 +3961,6 @@ function eligibleShip(entity, state) {
   const ai = data.ai || {};
   if (data.barkDirectorSuppressed || ai.barkDirectorSuppressed) return false;
   return !!(data.ai || data.combat || data.intent || data.barkSituation || data.radioSituation);
-}
-
-function humanizeId(value, fallback = 'Stunt') {
-  const s = String(value || fallback).replace(/^(?:trick_|title_)/, '').replace(/_/g, ' ').trim();
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : fallback;
 }
 
 // Custody acks name their berth when the authored geography knows the station id; unlisted or

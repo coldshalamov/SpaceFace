@@ -243,22 +243,3 @@ export function releasePdIntercept(sat, tick) {
   sat.activeIntercepts = Math.max(0, (sat.activeIntercepts || 0) - 1);
   sat.lastReleaseTick = tick;
 }
-
-/**
- * Balanced / non-PD focus: nearest hostile ship (no screen geometry, no projectile priority).
- * Used by suite to prove measurable doctrine distinction under identical inputs.
- */
-export function selectBalancedTarget(contacts, selfPos) {
-  if (!Array.isArray(contacts) || !selfPos) return null;
-  let best = null;
-  let bestD = Infinity;
-  for (const c of contacts) {
-    if (!c || c.kind !== ContactKind.SHIP || c.hostile !== true || c.alive === false) continue;
-    const d = distance2(c.pos, selfPos);
-    if (d < bestD || (d === bestD && best && stableId(c.id) < stableId(best.targetId))) {
-      bestD = d;
-      best = { targetId: c.id, score: -d, inside: false, kind: c.kind };
-    }
-  }
-  return best;
-}

@@ -22,7 +22,6 @@ import { observeSelection } from './targetIdentity.js';
 import { lockedHostileBody, resolveAimPoint } from './aimPoint.js';
 
 export const AUTO_TARGET_REFRESH_S = 0.12;
-const RETICLE_EDGE_MARGIN = 28;
 const AUTO_TARGET_HEADING_SOFT_ANGLE = 0.42;
 
 // VERB-17: the assist has an off and a strength (`settings.gameplay.targetAssistStrength`,
@@ -236,37 +235,4 @@ function applyWorldFlightCommand(inp, player, worldX, worldZ, magnitude, heading
 
 function finite(value, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
-}
-
-export function projectLockedReticle(state, w2s, viewport = {}) {
-  if (!state || !state.input || state.input.targetAssistDisabled === true) return null;
-  // VERB-17: at assist off there is no lead solution to draw — the pip is the assist's voice.
-  if (targetAssistScale(state) <= 0) return null;
-  const lead = computeLockedLeadPoint(state);
-  const target = resolvePlayerGunTarget(state);
-  const point = lead || (target && target.pos) || null;
-  if (!point || !w2s) return null;
-
-  const width = Number.isFinite(viewport.width) ? viewport.width : 0;
-  const height = Number.isFinite(viewport.height) ? viewport.height : 0;
-  const centerX = width * 0.5;
-  const centerY = height * 0.5;
-  const projected = w2s({ x: point.x, y: 0, z: point.z });
-  if (!projected || !Number.isFinite(projected.x) || !Number.isFinite(projected.y)) return null;
-  if (projected.onScreen) return { x: projected.x, y: projected.y };
-
-  const dx = projected.x - centerX;
-  const dy = projected.y - centerY;
-  if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) return { x: centerX, y: centerY };
-  const scales = [];
-  if (Math.abs(dx) > 1e-6) {
-    scales.push(((dx > 0 ? width - RETICLE_EDGE_MARGIN : RETICLE_EDGE_MARGIN) - centerX) / dx);
-  }
-  if (Math.abs(dy) > 1e-6) {
-    scales.push(((dy > 0 ? height - RETICLE_EDGE_MARGIN : RETICLE_EDGE_MARGIN) - centerY) / dy);
-  }
-  const positive = scales.filter((value) => value > 0 && Number.isFinite(value));
-  if (!positive.length) return null;
-  const scale = Math.min(...positive);
-  return { x: centerX + dx * scale, y: centerY + dy * scale };
 }

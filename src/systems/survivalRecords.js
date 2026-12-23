@@ -2583,28 +2583,6 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
   };
 }
 
-/** Restore a pre-packet player blob the way saveSystem._restorePlayer does (shallow-merge bags). */
-export function restorePlayerFromSaveBlob(livePlayer, savedPlayer) {
-  if (!savedPlayer || typeof savedPlayer !== 'object') return livePlayer;
-  const player = livePlayer;
-  const cargo = player.cargo;
-  for (const key of Object.keys(savedPlayer)) {
-    if (key === 'cargo') continue;
-    const incoming = savedPlayer[key];
-    const existing = player[key];
-    if (
-      incoming && typeof incoming === 'object' && !Array.isArray(incoming)
-      && existing && typeof existing === 'object' && !Array.isArray(existing)
-    ) {
-      player[key] = Object.assign({}, existing, incoming);
-      continue;
-    }
-    player[key] = incoming;
-  }
-  player.cargo = cargo;
-  return player;
-}
-
 // SWARM-06: the crossover read port — ships.js sits upstream of this module (survivalMutators
 // imports it), so the shipyard's buy gate cannot import survivalRecords without a cycle. The
 // port hands the gate the bag's own migrated read: no reader, empty ledger, never a guessed earn.

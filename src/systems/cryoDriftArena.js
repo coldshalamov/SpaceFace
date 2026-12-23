@@ -140,39 +140,6 @@ function occupancyField(kind, center, extra = {}) {
   };
 }
 
-/**
- * Legacy compass adapter for existing external callers. It is not the room's thermal map:
- * neither installation nor cryoZoneAt reads these retired quadrant keys.
- */
-export function cryoThermalMap(phase, spin = 0) {
-  const map = { nw: 'cold', ne: 'hot', sw: 'cold', se: 'hot' };
-  switch (phase) {
-    case 'furnace_active':
-      map.nw = 'cold';
-      map.ne = 'hot';
-      map.sw = 'hot';
-      map.se = 'hot';
-      break;
-    case 'shutter_alternating':
-      map.nw = 'cold';
-      map.ne = 'cold';
-      map.sw = 'hot';
-      map.se = 'hot';
-      break;
-    case 'boss': {
-      const hotWestHalf = Math.cos(spin) >= 0;
-      map.nw = 'cold';
-      map.sw = 'cold';
-      map.ne = hotWestHalf ? 'hot' : 'cold';
-      map.se = hotWestHalf ? 'hot' : 'cold';
-      break;
-    }
-    default:
-      break;
-  }
-  return map;
-}
-
 export function cryoQuadrantKey(at, pos) {
   const dx = finite(pos && pos.x) - finite(at && at.x);
   const dz = finite(pos && pos.z) - finite(at && at.z);

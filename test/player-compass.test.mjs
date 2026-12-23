@@ -6,15 +6,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import {
-  cryoThermalSentence,
-  playerBearingHyphen,
-  playerBearingLetter,
-  playerBearingName,
-} from '../src/core/playerCompass.js';
-import { createRunState } from '../src/core/runState.js';
+import { playerBearingHyphen, playerBearingLetter, playerBearingName } from '../src/core/playerCompass.js';
 import {
   SKER_SCRAP_BALER,
   STARTER_FIELD_MACHINE,
@@ -28,8 +21,7 @@ import { SECTOR_ANCHORS } from '../src/data/sectorAnchors.js';
 import { WORLD_ONE_OFFS } from '../src/data/worldOneOffs.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { projectRadarPoint } from '../src/ui/map/tacticalMapGrammar.js';
-import { cryoQuadrantKey, cryoThermalMap, planCryoInstall } from '../src/systems/cryoDriftArena.js';
-import { survivalAnnounce, waveOpeningLine } from '../src/systems/survivalAnnounce.js';
+import { waveOpeningLine } from '../src/systems/survivalAnnounce.js';
 import { GATE_BEARINGS } from '../src/systems/waveMaterialization.js';
 import { world } from '../src/systems/world.js';
 
@@ -67,58 +59,6 @@ test('seed 4242: a wave callout names the gate by the player compass — north u
     CONTENT_FACTORY_STRINGS['recipe.factory_herald_pincer.summary'],
     /mass on the north-east, pressure on the south-west/,
   );
-});
-
-test('seed 4242: cryo alternating halves call +z north, and the combat net says so', () => {
-  const room = planCryoInstall({
-    arenaPhase: 'shutter_alternating',
-    at: { x: 0, z: 0 },
-    lane: { x: 1, z: 0 },
-  });
-  const sentence = cryoThermalSentence(cryoThermalMap('shutter_alternating'));
-  assert.equal(sentence, 'north is cold, south is hot');
-  assert.equal(room.note, `the halves have rotated; ${sentence}`);
-
-  const at = { x: 0, z: 0 };
-  const thermal = cryoThermalMap('shutter_alternating');
-  const northKey = cryoQuadrantKey(at, { x: 12, z: 80 });
-  const southKey = cryoQuadrantKey(at, { x: -12, z: -80 });
-  assert.equal(thermal[northKey], 'cold');
-  assert.equal(thermal[southKey], 'hot');
-  assert.equal(playerBearingName(0, 80), 'north');
-  assert.equal(playerBearingName(0, -80), 'south');
-
-  const idle = planCryoInstall({ arenaPhase: 'idle', at, lane: { x: 1, z: 0 } });
-  assert.match(idle.note, /^east is cold, west is hot/);
-
-  const state = createGameState(SEED);
-  const raw = createBus();
-  const emitted = [];
-  const bus = {
-    on: raw.on.bind(raw),
-    off: raw.off.bind(raw),
-    once: raw.once.bind(raw),
-    emit(event, payload) {
-      emitted.push({ event, payload });
-      raw.emit(event, payload);
-    },
-  };
-  const run = createRunState({ kind: 'survival', seed: SEED });
-  run.arenaId = 'cryo_drift';
-  run.phase = 'active';
-  run.wave = 7;
-  state.run = run;
-  survivalAnnounce.init({ state, bus, helpers: {} });
-  bus.emit('survivalArena:installed', {
-    wave: 7,
-    arenaId: 'cryo_drift',
-    note: room.note,
-  });
-  const spoken = emitted
-    .filter((entry) => entry.event === 'voice:say')
-    .map((entry) => entry.payload.text);
-  assert.ok(spoken.some((text) => text.includes('north is cold') && text.includes('south is hot')), spoken.join(' | '));
-  survivalAnnounce.destroy();
 });
 
 test('seed 4242: kettle tell, winnow banks, and sited machines use the same north — north up, east right', () => {

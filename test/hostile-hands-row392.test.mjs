@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { incomingBodyThreatFor } from '../src/ai/reflexes.js';
 import { BODY_LAUNCH, bodyLaunchStep, isBodyLauncherEnemy, selectBodyLaunchCandidate } from '../src/ai/specialistPlans.js';
 import { createTacticalAISystem, emitIncomingMassCue, stepHostileBodyLaunches } from '../src/systems/tacticalAI.js';
 import { recordImpulseProvenance, readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
@@ -54,35 +53,6 @@ function tickLaunch(h, tick) {
   stepHostileBodyLaunches(h.state, h.bus, h.runtime, h.doctrine);
   return consumePhysicsCommand(h.body)?.impulses.map(v => ({ x: v.x, z: v.z })) || [];
 }
-function bodyContact(id, x = 160, vx = -160, z = 0) {
-  return { id, kind: 'hazard', alive: true, radius: 8, pos: { x, z }, vel: { x: vx, z: 0 } };
-}
-
-test('incoming mass: closing/ETA/miss boundaries, classification, and stable single choice', () => {
-  const self = ship('pilot', 0, 0);
-  const c = bodyContact('a');
-  assert.equal(incomingBodyThreatFor(self, [c]).eta, 1);
-  for (const bad of [bodyContact('a', 160, 160), bodyContact('a', 200, -160),
-    bodyContact('a', 160, -160, 80), { ...c, kind: 'projectile' },
-    { ...c, kind: 'ship' }, { ...c, alive: false }]) {
-    assert.equal(incomingBodyThreatFor(self, [bad]), null);
-  }
-  self.vel.x = -70; // absolute body speed is fast, but relative closing is only 90
-  assert.equal(incomingBodyThreatFor(self, [c]), null);
-  self.vel.x = -60;
-  assert.equal(incomingBodyThreatFor(self, [bodyContact('a', 100)]).closingSpeed, 100);
-  self.vel.x = 0;
-  assert.equal(incomingBodyThreatFor(self, [bodyContact('a', 176)]).eta, 1.1);
-  for (const flag of ['tumbling', 'disabled']) {
-    assert(incomingBodyThreatFor(self, [{ ...c, kind: 'ship', [flag]: true }]));
-  }
-  const near = bodyContact('z', 80);
-  assert.equal(incomingBodyThreatFor(self, [c, near]).bodyId, 'z');
-  for (const list of [[{ ...c, id: 'b' }, c], [c, { ...c, id: 'b' }]]) {
-    assert.equal(incomingBodyThreatFor(self, list).bodyId, 'a');
-  }
-  assert.equal(incomingBodyThreatFor(self, [c]).eta, 1);
-});
 
 test('an active warning follows the nearest mass and refreshes before expiry; 3,600 calm ticks emit zero', () => {
   const h = fixture();

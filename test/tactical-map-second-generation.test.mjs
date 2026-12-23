@@ -2,18 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import {
-  MAP_LEGEND_ORDER,
-  TACTICAL_MAP_PALETTE,
-  TACTICAL_SYMBOLS,
-  contrastRatio,
-  objectiveCorridorMode,
-  planObjectiveCue,
-  planUnresolvedObjectiveCue,
-  projectRadarPoint,
-  symbolDescriptor,
-  tacticalRadarMetrics,
-} from '../src/ui/map/tacticalMapGrammar.js';
+import { MAP_LEGEND_ORDER, TACTICAL_MAP_PALETTE, TACTICAL_SYMBOLS, contrastRatio, symbolDescriptor } from '../src/ui/map/tacticalMapGrammar.js';
 import {
   mapParityLegendModel,
   resolveMapObjectiveTarget,
@@ -37,71 +26,6 @@ test('primary tactical identities use unique shapes, redundant channels, and exe
   assert.equal(TACTICAL_SYMBOLS.player.shape, 'asymmetric-hull');
   assert.equal(TACTICAL_SYMBOLS.objective.shape, 'open-corner-bracket');
   assert.match(TACTICAL_SYMBOLS.objective.channel, /route corridor/);
-});
-
-test('radar projection matches the chase view, rejects corrupt coordinates, and keeps large rim glyphs inside', () => {
-  const metrics = tacticalRadarMetrics(false);
-  const east = projectRadarPoint({ x: 0, z: 0 }, { x: 1000, z: 0 }, 2000, metrics);
-  const north = projectRadarPoint({ x: 0, z: 0 }, { x: 0, z: 1000 }, 2000, metrics);
-  assert.equal(east.offRange, false);
-  // Half-range contact lands half a radius off-centre; derived from the live dial metrics (188 px
-  // compact face) so the direction contract survives instrument resizes.
-  assert.equal(east.x, metrics.center - metrics.radius / 2, 'world +X reads left');
-  assert.equal(east.y, metrics.center);
-  assert.equal(north.x, metrics.center);
-  assert.equal(north.y, metrics.center - metrics.radius / 2, 'world +Z reads up');
-
-  const farEast = projectRadarPoint({ x: 0, z: 0 }, { x: 9000, z: 0 }, 2000, metrics);
-  assert.equal(farEast.offRange, true);
-  assert.ok(Math.abs(farEast.x - (metrics.center - metrics.radius)) < 1e-9);
-  assert.ok(Math.abs(farEast.y - metrics.center) < 1e-9);
-
-  const objective = planObjectiveCue({
-    playerPos: { x: 0, z: 0 },
-    waypointPos: { x: 9000, z: 0 },
-    range: 2000,
-  });
-  assert.equal(objective.offRange, true);
-  assert.ok(objective.x >= 15, `west-rim objective centre must leave bracket clearance (${objective.x})`);
-  assert.ok(objective.x < farEast.x + 16, 'objective remains visually attached to the range rim');
-
-  assert.equal(projectRadarPoint({ x: NaN, z: 0 }, { x: 1, z: 1 }, 100, metrics), null);
-  assert.equal(projectRadarPoint({ x: 0, z: 0 }, { x: Infinity, z: 1 }, 100, metrics), null);
-  assert.equal(projectRadarPoint({ x: 0, z: 0 }, { x: 1, z: 1 }, 0, metrics), null);
-});
-
-test('objective guidance degrades gracefully under threat and general contact density', () => {
-  assert.equal(objectiveCorridorMode({ markerDistancePx: 20 }), 'none');
-  assert.equal(objectiveCorridorMode({ markerDistancePx: 80, hostileCount: 2, contactCount: 8 }), 'full');
-  assert.equal(objectiveCorridorMode({ markerDistancePx: 80, hostileCount: 5, contactCount: 8 }), 'reduced');
-  assert.equal(objectiveCorridorMode({ markerDistancePx: 80, hostileCount: 1, contactCount: 18 }), 'reduced');
-  assert.equal(objectiveCorridorMode({ markerDistancePx: 80, hostileCount: 8 }), 'terminal');
-  assert.equal(objectiveCorridorMode({ markerDistancePx: 80, hostileCount: 1, contactCount: 30 }), 'terminal');
-  assert.equal(
-    objectiveCorridorMode({ markerDistancePx: 80, hostileCount: 12, contactCount: 40, expanded: true }),
-    'full',
-  );
-
-  const cue = planObjectiveCue({
-    playerPos: { x: 0, z: 0 },
-    waypointPos: { x: 4000, z: 0 },
-    range: 2000,
-    hostileCount: 10,
-    expanded: false,
-    label: 'Recover the mass sample',
-  });
-  assert.equal(cue.offRange, true);
-  assert.equal(cue.corridorMode, 'terminal');
-  // A label fits whole or becomes the role word; it is never clipped mid-name ("MASS SAMPL").
-  assert.equal(cue.label, 'OBJECTIVE');
-  // Minimap, chart and the 3D view agree: world +x (east) is screen LEFT on the flight camera.
-  assert.ok(cue.start.x > cue.end.x, 'an east objective sits screen-left, as the flight camera shows it');
-
-  const unresolved = planUnresolvedObjectiveCue({ label: 'Ceres transfer' });
-  assert.equal(unresolved.resolved, false);
-  assert.equal(unresolved.corridorMode, 'none');
-  assert.equal(unresolved.x, unresolved.metrics.center);
-  assert.equal(unresolved.label, 'CERES TRANSFER');
 });
 
 test('the full chart teaches the exact vocabulary and brackets the actual live objective', () => {

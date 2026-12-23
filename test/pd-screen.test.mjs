@@ -10,7 +10,6 @@ import {
   isPdScreenActor,
   resolvePdCharge,
   selectPdInterceptTarget,
-  selectBalancedTarget,
   scorePdThreat,
   ensurePdSaturation,
   pdSaturationAllows,
@@ -21,7 +20,6 @@ import {
 import { applyPdScreenTargetPolicy, applyAIFiringIntent } from '../src/systems/aiFireIntent.js';
 import { authorizeAIEngagement } from '../src/ai/engagementAuthority.js';
 import { createSimulation } from '../src/core/sim.js';
-import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 import { ObjectiveKind } from '../src/ai/contracts.js';
 
 function makeContacts() {
@@ -141,25 +139,6 @@ test('saturation cap is two charges with exact 44/45/46 recovery bounds', () => 
   const huge = { activeIntercepts: 2, lastReleaseTick: Number.MAX_SAFE_INTEGER - 45 };
   recoverPdSaturation(huge, Number.MAX_SAFE_INTEGER);
   assert.equal(huge.activeIntercepts, 1, 'safe-integer extreme ticks preserve the 45-tick boundary');
-});
-
-test('doctrine distinction: PD prioritizes screen interior; balanced prioritizes nearest ship', () => {
-  const contacts = makeContacts();
-  const selfPos = { x: 850, z: 0 }; // near the far hostile
-  const charge = { id: 'ward', pos: { x: 0, z: 0 } };
-  const pd = selectPdInterceptTarget({
-    self: { id: 'pd', pos: selfPos },
-    charge,
-    contacts,
-  });
-  const balanced = selectBalancedTarget(contacts, selfPos);
-  assert.ok(pd);
-  assert.ok(balanced);
-  // Under identical contact set, PD still picks the inside-screen missile (protect the charge),
-  // while balanced picks the nearest hostile ship to self (far_hostile at x=900).
-  assert.equal(pd.targetId, 'inside_missile');
-  assert.equal(balanced.targetId, 'far_hostile');
-  assert.notEqual(pd.targetId, balanced.targetId, 'PD and balanced must diverge under identical inputs');
 });
 
 test('isPdScreenActor detects pd_screen_escort role', () => {

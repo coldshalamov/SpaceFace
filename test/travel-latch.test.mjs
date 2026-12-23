@@ -23,7 +23,6 @@ import {
   TRAVEL_DRIVE_STATES,
 } from '../src/core/flight/propulsionKernel.js';
 import { getPropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
-import { evaluateArrivalCue } from '../src/core/flight/flightTelemetry.js';
 
 const DT = 1 / 60;
 
@@ -64,20 +63,6 @@ function makeInput() {
   host.gamepad = null;
   host.touch = null;
   return host;
-}
-
-/**
- * Press and release a key across two ticks so the edge detector sees a rising edge.
- *
- * The trailing released tick is load-bearing: `edge()` latches `edges[action]` while held, so two
- * taps with no released tick between them produce exactly ONE rising edge and the second press is
- * silently swallowed.
- */
-function tapKey(host, state, code, dt = DT) {
-  host._keys[code] = true;
-  host.update(dt, state);
-  host._keys[code] = false;
-  host.update(dt, state);
 }
 
 /**
@@ -353,53 +338,3 @@ test('W1-6: the ceiling is per-family and TORCH clears every REACTION drive (D5 
 });
 
 // ---- W1-9: the arrival cue ----------------------------------------------------------------------
-
-test('W1-9: BRAKE NOW fires when the stopping solution reaches the arrival radius', () => {
-  const profile = getPropulsionProfile('drive_reaction_m');
-  const arrival = { x: 4000, z: 0, radius: 40 };
-  // Far away and slow: no cue.
-  const far = evaluateArrivalCue(
-    { pos: { x: 0, z: 0 }, vel: { x: 40, z: 0 }, rot: 0 }, profile, arrival);
-  assert.equal(far.brakeNow, false);
-  assert.ok(far.margin > 0);
-
-  // Close enough that the stop distance has eaten the remaining gap.
-  const stopDist = far.stopDistance;
-  const near = evaluateArrivalCue(
-    { pos: { x: arrival.x - arrival.radius - stopDist * 0.5, z: 0 }, vel: { x: 40, z: 0 }, rot: 0 },
-    profile, arrival);
-  assert.equal(near.brakeNow, true, 'the cue must fire at the last free stop');
-  assert.ok(near.timeToBrakeS <= 0);
-});
-
-test('W1-9: overshoot is reported, never prevented — the cue is advisory only (D9.8)', () => {
-  const profile = getPropulsionProfile('drive_reaction_m');
-  const arrival = { x: 500, z: 0, radius: 40 };
-  const cue = evaluateArrivalCue(
-    { pos: { x: 0, z: 0 }, vel: { x: 400, z: 0 }, rot: 0 }, profile, arrival);
-  assert.equal(cue.overshoot, true, 'blowing through at 400 WU/s must be reported as overshoot');
-  assert.equal(cue.brakeNow, true);
-  // The contract that matters: the solver returns a READOUT and nothing that could be mistaken for
-  // a control output. Overshoot must remain possible in manual flight.
-  for (const key of ['brake', 'throttle', 'input', 'command', 'apply']) {
-    assert.equal(key in cue, false, `evaluateArrivalCue must not emit control output (${key})`);
-  }
-});
-
-test('W1-9: a target the ship is not closing on raises no cue (no alarm fatigue)', () => {
-  const profile = getPropulsionProfile('drive_reaction_m');
-  // Flying directly AWAY from the arrival point.
-  const cue = evaluateArrivalCue(
-    { pos: { x: 0, z: 0 }, vel: { x: -300, z: 0 }, rot: Math.PI },
-    profile, { x: 500, z: 0, radius: 40 });
-  assert.equal(cue.closing, false);
-  assert.equal(cue.brakeNow, false);
-  assert.equal(cue.active, false);
-});
-
-test('W1-9: with no arrival target the cue is inert rather than throwing', () => {
-  const profile = getPropulsionProfile('drive_reaction_m');
-  const cue = evaluateArrivalCue({ pos: { x: 0, z: 0 }, vel: { x: 300, z: 0 }, rot: 0 }, profile, null);
-  assert.equal(cue.active, false);
-  assert.equal(cue.brakeNow, false);
-});

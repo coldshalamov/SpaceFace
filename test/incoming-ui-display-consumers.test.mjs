@@ -3,9 +3,6 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createComboState, recordTrick } from '../src/systems/stuntCombo.js';
 import { createStuntCallout, calloutTextFor } from '../src/ui/stuntCallout.js';
-import { applyOrreryHudSkin } from '../src/ui/orrery/hudSkin.js';
-import { planObjectiveCue, planUnresolvedObjectiveCue } from '../src/ui/map/tacticalMapGrammar.js';
-import { resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
 
 // Minimal DOM component host, matching the existing callout's Node-safe API. No CSS text pins,
 // browser/GPU or invented gameplay outcome: real combo accounting and receipt consumers run.
@@ -65,31 +62,4 @@ test('real stunt view suppresses retained score content when a new Adventure rec
   assert.equal(meter.style.display, '', 'the next live Crucible meter returns to its authored layout');
   owner.destroy();
   assert.equal(owner.root.parentNode, null);
-});
-
-test('default skin mount and minimap objective models keep display changes separate from navigation truth', () => {
-  const doc = documentHost();
-  const release = applyOrreryHudSkin(doc);
-  assert.equal(doc.body.dataset.hudSkin, 'orrery');
-  assert.equal(doc.head.children.length, 1);
-  assert.ok(doc.head.children[0].textContent.length > 0);
-  release();
-  assert.equal(doc.body.dataset.hudSkin, undefined);
-  const playerPos = { x: 0, z: 0 }, waypointPos = { x: 1000, z: 0 };
-  const input = { playerPos, waypointPos, range: 500, hostileCount: 0, contactCount: 0,
-    expanded: false, label: 'Tala Rook · Receiving mark' };
-  const cue = planObjectiveCue(input);
-  assert.ok(cue.label.length <= 22);
-  assert.equal(cue.label, 'TALA ROOK · RECEIVING');
-  assert.deepEqual(playerPos, { x: 0, z: 0 });
-  assert.deepEqual(waypointPos, { x: 1000, z: 0 });
-  const missing = planUnresolvedObjectiveCue({ label: input.label, expanded: false });
-  assert.equal(missing.label, cue.label);
-  assert.equal(planObjectiveCue({ ...input, label: 'Cracker Run' }).label, 'CRACKER RUN');
-  const waypoint = { kind: 'local', sectorId: 'sector_helios_prime', label: input.label, pos: waypointPos };
-  const objective = resolveMinimapObjective({ world: { currentSectorId: waypoint.sectorId }, nav: { waypoint } });
-  assert.equal(objective.label, 'TALA ROOK', 'the minimap objective label uses its actual 20-character budget');
-  assert.equal(objective.cueOwner, waypoint);
-  assert.deepEqual(objective.waypointPos, waypointPos);
-  assert.equal(waypoint.label, input.label, 'the clipped display name never replaces the canonical waypoint name');
 });

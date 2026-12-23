@@ -4,7 +4,6 @@ import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { SURVIVAL_ARC_LENGTH } from '../src/data/survivalActs.js';
 import {
   SURVIVAL_FIRST_EIGHT_UNLOCKS,
@@ -73,11 +72,9 @@ import {
   ghostPlaybackContract,
   ghostPoseAt,
   loadCrucibleMeta,
-  parseCrucibleMeta,
   peekGhostTape,
   recordKey,
   resetCrucibleMetaForTests,
-  restorePlayerFromSaveBlob,
   sampleGhostPose,
   saveCrucibleMeta,
   settleCrucibleRun,
@@ -422,59 +419,6 @@ test('one-hull trial locks Hitch and does not change planner rewards or body cou
   const without = planWave({ seed: SEED, arenaId: ARENA, wave: 7, mutators: [] });
   assert.deepEqual(withTrial.rewards, without.rewards);
   assert.deepEqual(withTrial.packages, without.packages);
-});
-
-test('save compatibility: a profile saved without this packet still loads, and our bag is not a save slot', () => {
-  resetMeta();
-  const storage = memoryStorage();
-  useCrucibleMetaStorage(storage);
-
-  const missing = loadCrucibleMeta(storage);
-  assert.deepEqual(missing.unlocks, {});
-  assert.equal(missing.history.length, 0);
-
-  const state = createGameState(11);
-  state.player.credits = 1800;
-  const oldBlob = {
-    credits: 900,
-    heat: 0.2,
-    ownedShips: [{ defId: 'ship_kestrel', fittings: ['wpn_pulse_laser_s'] }],
-    stats: { kills: 3 },
-  };
-  restorePlayerFromSaveBlob(state.player, oldBlob);
-  assert.equal(state.player.credits, 900);
-  assert.equal(state.player.heat, 0.2);
-  assert.ok(state.player.hints);
-  assert.equal(state.player.hints.firstFlight, false);
-  assert.equal(state.player.stats.kills, 3);
-  assert.equal(state.player.stats.missionsDone, 0);
-  assert.equal(Object.prototype.hasOwnProperty.call(state.player, 'crucible'), false);
-  assert.equal(loadCrucibleMeta(storage).history.length, 0);
-
-  const future = {
-    fmt: CRUCIBLE_META_FMT,
-    schemaVersion: 2,
-    savedAt: '2026-08-23T00:00:00.000Z',
-    data: {
-      schemaVersion: 2,
-      unlocks: { unlock_starter_tag: { condition: 'pick_and_waves', seed: 1, wavesCleared: 10, outcome: 'defeat' } },
-      records: { byKey: {}, lifetime: { runs: 1, victories: 0, defeats: 1, aborted: 0, deepestWave: 10, bestScore: 10, bestKills: 2 } },
-      history: [],
-      futureField: { keep: true },
-    },
-  };
-  storage.setItem(CRUCIBLE_META_STORAGE_KEY, JSON.stringify(future));
-  const migrated = loadCrucibleMeta(storage);
-  assert.ok(migrated.unlocks.unlock_starter_tag);
-  assert.equal(migrated.futureField.keep, true);
-
-  const pretendSlot = {
-    fmt: CRUCIBLE_META_FMT,
-    schemaVersion: 1,
-    data: emptyCrucibleProfile(),
-  };
-  assert.notEqual(pretendSlot.fmt, 'spaceface-save');
-  assert.equal(CURRENT_VERSION >= 1, true);
 });
 
 test('settlement writes local history and records without touching campaign credits', () => {

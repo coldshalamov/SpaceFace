@@ -609,56 +609,6 @@ export function recordMotionChoice(settings, choice, target) {
   return choice;
 }
 
-/**
- * Headless-safe one-time prompt driver for the default route. When the gate passes, builds a
- * minimal DOM dialog with the Full/Reduce copy, records the choice once, then removes itself.
- * Returns true when a prompt was shown, false otherwise. Safe to call on every boot.
- */
-export function maybePromptMotionChoice(settings, root, osReduced) {
-  if (!shouldPromptMotionChoice(settings, osReduced)) return false;
-  if (typeof document === 'undefined') return false;
-  const host = root || document.documentElement || document.body;
-  if (!host || typeof document.createElement !== 'function') return false;
-  if (host.querySelector && host.querySelector('[data-sf-motion-choice]')) return false;
-  const dialog = document.createElement('div');
-  dialog.setAttribute('data-sf-motion-choice', 'true');
-  dialog.setAttribute('role', 'dialog');
-  dialog.setAttribute('aria-label', MOTION_CHOICE_COPY.title);
-  dialog.className = 'sf-motion-choice';
-  const title = document.createElement('p');
-  title.className = 'sf-motion-choice__title';
-  title.textContent = MOTION_CHOICE_COPY.title;
-  const body = document.createElement('p');
-  body.className = 'sf-motion-choice__body';
-  body.textContent = MOTION_CHOICE_COPY.body;
-  const row = document.createElement('div');
-  row.className = 'sf-motion-choice__row';
-  const fullBtn = document.createElement('button');
-  fullBtn.type = 'button';
-  fullBtn.textContent = MOTION_CHOICE_COPY.fullLabel;
-  const reduceBtn = document.createElement('button');
-  reduceBtn.type = 'button';
-  reduceBtn.textContent = MOTION_CHOICE_COPY.reduceLabel;
-  const choose = (choice) => {
-    recordMotionChoice(settings, choice);
-    if (dialog.parentNode) dialog.parentNode.removeChild(dialog);
-  };
-  if (typeof fullBtn.addEventListener === 'function') {
-    fullBtn.addEventListener('click', () => choose('full'));
-    reduceBtn.addEventListener('click', () => choose('reduce'));
-  } else {
-    fullBtn.onclick = () => choose('full');
-    reduceBtn.onclick = () => choose('reduce');
-  }
-  row.appendChild(fullBtn);
-  row.appendChild(reduceBtn);
-  dialog.appendChild(title);
-  dialog.appendChild(body);
-  dialog.appendChild(row);
-  host.appendChild(dialog);
-  return true;
-}
-
 // ---------------------------------------------------------------------------------------------------
 // FIRST LIGHT preset — the calm bundle, applied whole from Settings > Access only.
 //
