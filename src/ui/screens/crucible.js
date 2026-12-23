@@ -2012,6 +2012,10 @@ export const crucibleScreen = {
         ...(res.wreck ? { wreck: res.wreck } : {}),
       };
       starterId = res.starterId;
+      // A pasted code is a pick: a kit code marks the kit picked (or the launch below
+      // would fly the previously picked bare hull), a hull code picks that bare hull.
+      kitPicked = !(typeof res.starterId === 'string' && res.starterId.startsWith('hull:'));
+      if (!kitPicked) swarmShipId = res.starterId;
       if (res.zeroScrapOpening) {
         swarmShipId = res.starterId;
         startWave = 1;

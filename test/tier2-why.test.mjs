@@ -28,6 +28,7 @@ class FakeElement {
     this.attributes = new Map();
     this.style = new FakeStyle();
     this.textContent = '';
+    this.dataset = {};
     this._id = '';
     this.offsetWidth = 280;
     this.offsetHeight = 40;
@@ -231,8 +232,8 @@ function carrier(doc, text, tag = 'div') {
   const doc = installDom();
   const handle = mountWhyReveal();
   const types = new Set(doc.listeners.map((l) => l.type));
-  assert.deepEqual([...types].sort(), ['focusin', 'focusout', 'pointermove', 'pointerout'],
-    'the mechanism listens to exactly pointer-movement + focus event pairs — never click');
+  assert.deepEqual([...types].sort(), ['focusin', 'focusout', 'pointercancel', 'pointerdown', 'pointermove', 'pointerout', 'pointerup'],
+    'the mechanism listens to exactly pointer + touch + focus event pairs — never click');
   for (const l of doc.listeners) assert.equal(l.capture, true, 'every listener is document-capture (pointer-shield seat)');
   handle.destroy();
   assert.equal(doc.listeners.length, 0, 'destroy removes every listener');

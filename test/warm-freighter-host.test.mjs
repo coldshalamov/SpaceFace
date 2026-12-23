@@ -191,7 +191,9 @@ test('ordinary collision damage retires the real wreck through combat and surviv
     assert.equal(await h.sim.registry.get('physics').prepareBackend(h.state), true);h.sim.step(1/60);
     // Ordinary wrecks use collision damage, not the ship gun-target catalog. Feed
     // the existing consequence/router boundary; no synthetic entity:killed event.
-    const result = collisionConsequences._routeImpactDamage.call({ registry: h.sim.registry }, host, h.player,
+    const consequences = Object.create(collisionConsequences);
+    Object.assign(consequences, { state: h.state, bus: h.sim.bus, registry: h.sim.registry, helpers: h.sim.helpers });
+    const result = consequences._routeImpactDamage(host, h.player,
       { impactDamage: 10, surface: 'craft', pos: { ...host.pos }, normal: { x: 1, z: 0 },
         provenance: { actorId: h.player.id, weaponId: null, tag: 'native-contact' } });
     assert.equal(marker(h).siteOutcome, 'destroyed', JSON.stringify({ result, alive: host.alive, hull: host.hull }));assert.equal(h.owner.admitSiteWreck(C.siteId), null);

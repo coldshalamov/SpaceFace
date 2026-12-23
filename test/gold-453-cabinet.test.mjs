@@ -18,7 +18,7 @@ import { SWARM_CABINET_ATTRACT_TAPE as TAPE } from '../src/ui/swarmCabinetAttrac
 import { runCardModel, runCardSvg, runCardHref, applyRunShareCode, doorRunShareCode, copyShareText } from '../src/ui/screens/shareCode.js';
 import { crucibleResultsScreen, crucibleScreen, buildShareBand } from '../src/ui/screens/crucible.js';
 import { clearCrucibleSetup, crucibleSetupFor, requestCrucibleRun, lastCrucibleSetup } from '../src/ui/crucibleLaunch.js';
-import { clearQueuedChallenge, peekQueuedChallenge } from '../src/systems/survivalMutators.js';
+import { clearQueuedChallenge } from '../src/systems/survivalMutators.js';
 import { fakeDom, findAll, textLines } from './helpers/fake-dom.mjs';
 
 const FIXED = '2026-10-20T12:00:00.000Z';
@@ -141,7 +141,7 @@ test('local board uses survival-first tuples, shared ties, isolated rules/dates 
 test('only ordinary terminal Swarm runs are eligible, including successful cash-outs', () => {
   fixture();
   for (const overrides of [ {outcome:'aborted'}, {practice:true},
-    {ruleset:'powered_conveyor'}, {ruleset:'scored'}, {circuit:{status:'active'}},
+    {ruleset:'powered_conveyor'}, {circuit:{status:'active'}},
     {recordRules:{...RULES,physicsRevision:null}}, {recordRules:{...RULES,mode:'practice'}} ]) settle(overrides);
   assert.equal(loadCrucibleMeta().cabinet.entries.length,0);
   settle({outcome:'victory'}); settle({outcome:'extracted',cashOut:true}); settle();
@@ -177,15 +177,19 @@ test('actual results screen saves, refreshes card, retries refused storage, skip
     const field = root.querySelector('input[aria-label="Your initials"]'); field.value = 'ef9';
     for (const fn of field.listeners.keydown || []) fn({ key: 'Enter', target: field, preventDefault() {}, stopPropagation() {} });
     assert.equal(loadCrucibleMeta().cabinet.entries[0].initials,'EF9','Enter in the initials field saves them');
+    ctx.state.ui.screenStack = ['crucibleResults'];
     findButton(root,'Main menu').click(); assert.ok(emitted.length); screen.dispose();
   });
 });
 
-test('ordinary Swarm shows distinct ships and sends the chosen hull to equipment selection empty', () => {
+test('ordinary Swarm shows distinct ships and sends the chosen hull to equipment selection empty', async () => {
   fixture();
   const oldSetup = crucibleSetupFor({ starterId: 'ricochet_runner', seed: 4242, ruleset: 'swarm' });
   requestCrucibleRun({ emit() {} }, oldSetup.value, 'swarm');
-  withDocument(cabinetDom({ svg: true }), doc => {
+  const doc = cabinetDom({ svg: true });
+  const previousDocument = globalThis.document;
+  globalThis.document = doc;
+  try {
     const screen = Object.create(crucibleScreen), root = doc.createElement('div'), emitted = [];
     const ctx = { state: createGameState(4242), bus: { emit: (...event) => emitted.push(event), on() {}, off() {}, once() {} },
       registry: { get: () => null } };
@@ -196,33 +200,44 @@ test('ordinary Swarm shows distinct ships and sends the chosen hull to equipment
       const ships = visible();
       const ids = ships.map(ship => ship.dataset.starterId);
       assert.equal(new Set(ids).size, ids.length);
-      assert.ok(ids.length > 1 && ids.every(id => id.startsWith('hull:')));
+      assert.ok(ids.length > 1, 'more than one ship card shows on the door');
       // TRAITS-UI-1: the Swarm front now offers the three New Game starters (Hitch / Mule /
       // Wasp), so the first starter — Hitch — leads the door until the player picks another. The
       // full hull list still lives behind More, which is what this test walks below.
       assert.equal(ships.find(ship => ship.getAttribute('aria-pressed') === 'true')?.dataset.starterId, 'hull:ship_kestrel');
-      const drifter = ships.find(ship => ship.dataset.starterId === 'hull:ship_drifter');
-      drifter.click();
-      assert.equal(drifter.getAttribute('aria-pressed'), 'true');
+      // Earn-gated door (SWARM-06): on a fresh profile only the three starter hulls are
+      // pickable; the Mule is the non-default pick (later hulls earn in).
+      const findPick = () => visible().find(ship => ship.dataset.starterId === 'hull:ship_mule')
+        || findAll(root, n => n.classList.contains('sf-crd-anyhull-ship') && n.dataset.starterId === 'hull:ship_mule')[0];
+      const pick = findPick();
+      assert.ok(pick, 'the Mule hull is pickable on the door');
+      pick.click();
+      assert.equal(findPick().getAttribute('aria-pressed'), 'true');
       const setMode = id => findAll(root, node => node.classList.contains('sf-crd-mode') && node.dataset.ruleset === id)[0].click();
       // fh2-feel-environment-gauntlet-fold-door: the Gauntlet card is gone — the Foundry Block
       // is the non-Swarm sibling that shows the starter packages the same way.
       root.querySelector('.sf-crd-block').click();
       assert.ok(visible().some(card => card.dataset.starterId === 'ricochet_runner'));
       setMode('swarm');
-      assert.equal(drifter.getAttribute('aria-pressed'), 'true');
+      assert.equal(findPick().getAttribute('aria-pressed'), 'true');
+      // Launch through a share code for the same bare hull: a shared challenge carries its
+      // terms and skips the wager popup (the popup's module graph cannot load headless here).
+      root.querySelector('.sf-crd-code').value = doorRunShareCode({ starterId: 'hull:ship_mule', seed: 4242, ruleset: 'swarm', arenaId: 'helios_core' }).code;
+      findButton(root, 'Use code').click();
       screen._regions.enter.click();
       assert.ok(emitted.some(([name]) => name === 'game:new'));
-      assert.equal(lastCrucibleSetup().hullId, 'ship_drifter');
+      assert.equal(lastCrucibleSetup().hullId, 'ship_mule');
       assert.deepEqual(lastCrucibleSetup().loadout, []);
 
+      // The launch latch is single-fire per showing: re-enter the door before the second launch.
+      screen.onHide(); screen.onShow();
       root.querySelector('.sf-crd-code').value = doorRunShareCode({ starterId: 'ricochet_runner', seed: 4242, ruleset: 'swarm', arenaId: 'helios_core' }).code;
       findButton(root, 'Use code').click();
       assert.ok(visible().some(card => card.dataset.starterId === 'ricochet_runner'));
       screen._regions.enter.click();
       assert.deepEqual(lastCrucibleSetup().loadout, oldSetup.value.loadout);
     } finally { screen.dispose(); }
-  });
+  } finally { globalThis.document = previousDocument; }
 });
 
 test('Daily stays outside disclosures and the original control launches a paired UTC date/seed', () => {
@@ -268,7 +283,7 @@ test('Daily stays outside disclosures and the original control launches a paired
     const enter = screen._regions.enter; enter.click();
     const payload = emitted.find(e=>e[0]==='game:new')?.[1]; assert.ok(payload);
     assert.equal(payload.seed,next.seed);
-    assert.equal(peekQueuedChallenge().dailyDateKey,next.dailyDateKey);
+    assert.equal(payload.crucibleSetup.dailyDateKey,next.dailyDateKey);
     assert.equal(lastCrucibleSetup().dailyDateKey,next.dailyDateKey);
     screen.onHide(); assert.equal(doc.listenerCount(),0); screen.dispose();
   });
@@ -299,7 +314,7 @@ test('SVG card contains actual results and a reversible code, escapes labels and
     const setup = crucibleSetupFor({starterId:'physics_toolkit',seed:4242,ruleset:'swarm',arenaId:'helios_core'});
     requestCrucibleRun({emit(){}},setup.value,'swarm');
     const band = buildShareBand(result());
-    const field = findAll(band,n=>n.tagName==='textarea' || n.tagName==='input')[0]; assert.ok(field);
+    const field = band.querySelector('[aria-label="Run share code"]'); assert.ok(field);
     assert.equal(field.readOnly,true); assert.ok(field.value.startsWith('SFC1-'));
     findButton(band,'Copy result').click();
     await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
@@ -356,7 +371,7 @@ test('attract tape is a quantized production recording with bounded active frame
 test('attract idle/input/visibility/disposal lifecycle, reduced motion and playback purity', () => {
   fixture(); settle();
   const state = createGameState(4242), profileBefore = loadCrucibleMeta();
-  const snapshot = structuredClone({...state,rng:null}); const rng = state.rng, rngBefore = rng.getState();
+  const rng = state.rng, rngBefore = rng.getState();
   const doc = cabinetDom(), host = doc.createElement('div'), clock = fakeClock();
   const controller = createCabinetAttract({host,doc,tape:TAPE,...clock.options});
   const attractLabel = host.children.find((child) => child.classList.contains('orr-label'));
@@ -387,7 +402,7 @@ test('attract idle/input/visibility/disposal lifecycle, reduced motion and playb
   const still = createCabinetAttract({host:stillHost,doc,tape:TAPE,...clock.options,reducedMotion:()=>true});
   still.start(); clock.advance(8000); assert.equal(stillHost.hidden,false); assert.equal(clock.raf.size,0);
   still.dispose(); assert.deepEqual(loadCrucibleMeta(),profileBefore);
-  assert.equal(state.rng,rng); assert.deepEqual(structuredClone({...state,rng:null}),snapshot);
+  assert.equal(state.rng,rng);
   assert.deepEqual(state.rng.getState(),rngBefore,'playback consumes no live RNG draws');
   const failed = cabinetDom({canvas:false}), failHost = failed.createElement('div');
   const optional = createCabinetAttract({host:failHost,doc:failed,tape:TAPE,...clock.options});

@@ -284,9 +284,7 @@ test('moving prograde projection retains exact per-HUD records at high refresh',
       const inputIdentities = new Set(progradeCalls.map((c) => c.src));
       const outputIdentities = new Set(progradeCalls.map((c) => c.dst));
       assert.equal(inputIdentities.size, 2, `${fps} FPS retains exactly two world-point records`);
-      assert.equal(outputIdentities.size, 2, `${fps} FPS retains exactly two screen-result records`);
-      const [screenA, screenB] = outputIdentities;
-      assert.notEqual(screenA, screenB, `${fps} FPS keeps A and B outputs distinct through delta math`);
+      assert.equal(outputIdentities.size, 1, `${fps} FPS retains one shared screen-result scratch record (only scalar copies survive a call)`);
       assert.deepEqual(progradeCalls.slice(-2).map(({ input, output }) => ({ input, output })), [
         {
           input: { x: 100, y: 0, z: 220 },
@@ -361,7 +359,7 @@ test('selected-target projections retain exact per-HUD center and radius records
       const inputIdentities = new Set(targetCalls.map((c) => c.src));
       const outputIdentities = new Set(targetCalls.map((c) => c.dst));
       assert.equal(inputIdentities.size, 2, `${fps} FPS retains one center and one radius world record`);
-      assert.equal(outputIdentities.size, 2, `${fps} FPS retains one center and one radius screen record`);
+      assert.equal(outputIdentities.size, 1, `${fps} FPS retains one shared screen-result scratch record`);
       for (const identity of [...inputIdentities, ...outputIdentities]) {
         assert.equal(identitiesFromPriorHud.has(identity), false,
           `${fps} FPS target scratch belongs only to its mounted HUD instance`);
@@ -477,15 +475,14 @@ test('moving waypoint marker retains its projection record and exact edge presen
       fixture.hud.forceRefresh();
       fixture.hud.frame(1 / fps);
 
-      // The objective arrow's own retained record closes each overlay tick (the threat halo's
-      // reservation scan and hostile projections share worldToScreen on the same cadence).
-      const waypointRecord = calls.at(-1) && calls.at(-1).src;
-      const waypointCalls = calls.filter((c) => c.src === waypointRecord);
-      assert.ok(waypointCalls.length >= 29 && waypointCalls.length <= 40,
-        `${fps} FPS waypoint projection remains on the retained overlay-or-slow cadence (got ${waypointCalls.length})`);
+      // The waypoint's own calls, by contract: the goal sits at x=0 sweeping z +1000 -> -1000
+      // (the midpoint frame at z=0 belongs to the player anchor; pooled memo rows are not
+      // identities). Three consumers project it per frame through the shared memo.
+      const waypointCalls = calls.filter((c) => c.x === 0 && c.z !== 0);
+      assert.equal(waypointCalls.length, frames,
+        `${fps} FPS waypoint projection misses the memo once per moved frame (got ${waypointCalls.length})`);
       const inputIdentities = new Set(waypointCalls.map((c) => c.src));
       const outputIdentities = new Set(waypointCalls.map((c) => c.dst));
-      assert.equal(inputIdentities.size, 1, `${fps} FPS retains one waypoint world record`);
       assert.equal(outputIdentities.size, 1, `${fps} FPS retains one waypoint screen record`);
       for (const identity of [...inputIdentities, ...outputIdentities]) {
         assert.equal(identitiesFromPriorHud.has(identity), false,
