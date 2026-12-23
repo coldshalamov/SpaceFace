@@ -116,6 +116,17 @@ export const WORKS_CONTRACTS = Object.freeze([
     bonus: [{ kind: 'unhurt', pct: 0.3 }],
   }),
 
+  // ── Your first claim ───────────────────────────────────────────────────────────────────────────
+  // Paid for with the dead ships you dragged in. The stake is taken at the rock, not at the desk.
+  job({
+    id: 'works_helios_first_claim', rung: 'build', stationId: 'station_helios', reward_cr: 100, repeat: false,
+    title: 'Nobody’s Rock', client: 'Helios Dockmaster',
+    brief: 'Nobody wants it. That makes it yours.',
+    summary: 'Fly to the marked rock. The stake is 600 cr when you get there. 100 cr back when its first load lands.',
+    goal: { kind: 'stake', rockId: 'helios_claim_rock', mark: { x: 700, z: 40 }, feeCr: 600 },
+    opensOn: { flag: 'haulSold', creditsCr: 600 },
+  }),
+
   // ── Building inside the rock: the layout puzzle ───────────────────────────────────────────────
   job({
     id: 'works_beltout_first_claim', rung: 'build', stationId: 'station_beltout', reward_cr: 800, repeat: false,
@@ -374,9 +385,15 @@ export function worksRockTypesFor(sectorId, ore) {
 
 const completedCount = (state, id) => Number(state?.story?.flags?.worksContracts?.[id]) || 0;
 
+/** Has the pilot what a job with an `opensOn` waits for? Once it has opened it stays open (flags.claimOffered). */
+export function worksContractEarned(state, row) {
+  const { flags = {} } = state?.story || {};
+  return !!row.opensOn && flags[row.opensOn.flag] === true && state.player.credits >= row.opensOn.creditsCr;
+}
+
 /** Open when every job it builds on has been done at least once, and a one-off has not been done. */
 export function worksContractOpen(state, row) {
-  if (!row) return false;
+  if (!row || (row.opensOn && state?.story?.flags?.claimOffered !== true)) return false;
   if (row.repeat === false && completedCount(state, row.id) > 0) return false;
   return row.requires.every((id) => completedCount(state, id) > 0);
 }

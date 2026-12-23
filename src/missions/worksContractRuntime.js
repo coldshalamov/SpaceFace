@@ -5,13 +5,16 @@
 import { ROWS } from '../systems/drillFieldModel.js';
 import {
   WORKS_CONTRACT_SOURCE, WORKS_CONTRACT_TYPE, WORKS_CONTRACTS,
-  worksBonusCr, worksBonusName, worksBonusState, worksBonusTotal, worksContractOpen,
+  worksBonusCr, worksBonusName, worksBonusState, worksBonusTotal, worksContractEarned, worksContractOpen,
   worksGoodName, worksMachineName, worksObjectiveTarget, worksOfferFor,
 } from '../data/worksContracts.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { ZONE_TETHYS_ANVIL } from '../data/authoredPlaces.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { resolveBoreFamily } from '../systems/drillFieldModel.js';
+import { forEachFieldRock } from '../world/livingWorldViews.js';
+import { looseKit } from '../systems/siteKit.js';
+import { promoteAsteroidFieldRock } from '../world/asteroidField.js';
 
 export { WORKS_CONTRACT_TYPE, WORKS_CONTRACT_SOURCE };
 
@@ -24,6 +27,31 @@ const flagsOf = (state) => {
   return flags.worksContracts || (flags.worksContracts = {});
 };
 
+const FIRST_CLAIM = WORKS_CONTRACTS.find((row) => row.goal.kind === 'stake');
+const holdsContract = (state, id) => (state.missions?.active || []).some((m) => m && m.status === 'active'
+  && isWorksContract(m) && m.params.works.id === id);
+
+/** Is the rock on offer at this dock, with nobody having told the pilot yet? */
+export function claimOfferUnspoken(state, stationId) {
+  const { flags = {} } = state.story || {};
+  return stationId === FIRST_CLAIM.stationId && flags.claimSpoken !== true && !holdsContract(state, FIRST_CLAIM.id)
+    && (worksContractOpen(state, FIRST_CLAIM) || (flags.claimOffered !== true && worksContractEarned(state, FIRST_CLAIM)));
+}
+
+/** The dockmaster offers the rock, once. */
+export function speakClaimOffer(owner) {
+  owner.state.story.flags.claimSpoken = true;
+  owner.bus.emit('comms:popup', { id: 'claim_offer', sender: 'HELIOS DOCKMASTER',
+    text: 'Rock off the Hitch lane. Nobody wants it. That makes it yours. Six hundred.', category: 'personal', ttl: 10 });
+}
+
+/** A dock bought dead ships. What it paid may buy the rock, and then the board shows it on this same visit. */
+export function onWorksHaulSold(owner, p) {
+  const story = owner.state.story || (owner.state.story = {});
+  (story.flags || (story.flags = {})).haulSold = true;
+  if (p?.stationId === FIRST_CLAIM.stationId) owner.ensureBoard(p.stationId);
+}
+
 /** Keep a station's board in step with what is open: post what is missing, pull what has closed. */
 export function syncWorksContractOffers(owner, info, board) {
   if (!info || !board || !Array.isArray(board.slots)) return false;
@@ -33,6 +61,7 @@ export function syncWorksContractOffers(owner, info, board) {
   let changed = false;
   for (const row of WORKS_CONTRACTS) {
     if (row.stationId !== info.id) continue;
+    if (worksContractEarned(state, row)) state.story.flags.claimOffered = true;
     const index = board.slots.findIndex((offer) => offer && offer.params && offer.params.works
       && offer.params.works.id === row.id);
     const want = worksContractOpen(state, row) && !active.some((m) => m.params.works.id === row.id);
@@ -233,6 +262,7 @@ export function onWorksCourierDelivered(owner, p) {
   if (!units) return;
   eachActive(owner, (mission, index, works) => {
     if (works.goal.kind === 'deliver') advance(owner, mission, index, units);
+    else if (works.goal.kind === 'stake' && works.siteId && works.siteId === p.siteId) advance(owner, mission, index, 1);
   });
 }
 
@@ -282,8 +312,52 @@ function anchoredClaims(owner, sectorId) {
   return out;
 }
 
+const STAKE_RANGE_WU = 300;
+const STAKE_SHORT_WAIT_TICKS = 3600;
+
 /**
- * Per-tick drive for one works contract. Only the two yard goals do anything, on a beat kept as a
+ * The pilot has flown up to the rock he was sold: the claim is built round him and the stake is taken there, so a
+ * job dropped on the way has cost nothing. A rock nobody has touched is only a row of its field until it is woken.
+ */
+function stakeRock(owner, mission) {
+  const { state } = owner, { goal } = mission.params.works;
+  const pilot = state.entities.get(state.playerId);
+  if (!pilot?.pos || state.ui?.docked || state.world?.currentSectorId !== mission.destSectorId) return;
+  let rock = null;
+  forEachFieldRock(state, (row) => { if (row.data?.authoredBoulderId === goal.rockId) rock = row; });
+  if (!rock || Math.hypot(rock.pos.x - pilot.pos.x, rock.pos.z - pilot.pos.z) > STAKE_RANGE_WU) return;
+  if (state.player.credits < goal.feeCr) {
+    const tick = state.tick | 0, last = owner._claimShortTick;
+    if (last != null && tick >= last && tick < last + STAKE_SHORT_WAIT_TICKS) return;
+    owner._claimShortTick = tick;
+    owner.bus.emit('alert', { key: 'claim-short', sev: 'info', text: 'Six hundred, then it’s yours.', ttl: 4 });
+    return;
+  }
+  const body = state.entities.get(rock.id) || promoteAsteroidFieldRock(state, rock.id, owner.helpers, 'claim');
+  const sites = owner.registry?.get('asteroidSites');
+  if (!body || !sites) return;
+  const claim = sites.commissionFieldAsteroid(body.id, 'extractor', FIRST_CLAIM_BUILD);
+  if (!claim.ok && claim.reason !== 'already-commissioned') return;
+  const { works } = mission.params;
+  works.siteId = claim.siteId;
+  works.crate = !!looseKit(state, claim.siteId);
+  if (claim.ok) {
+    owner.bus.emit('economy:chargeCredits', { amount: goal.feeCr, reason: 'claim:stake' });
+    owner.bus.emit('alert', { key: 'claim-staked', sev: 'info', text: 'It’s yours. The crate behind you comes with it.', ttl: 6 });
+  }
+  touch(owner, mission);
+}
+
+// It sells what it digs. Of what a Smelter wants it keeps a little and sells the rest, because a store full of iron
+// stops the Drill and the Winch.
+const FIRST_CLAIM_BUILD = Object.freeze({
+  prepaid: true, podDestinationId: FIRST_CLAIM.stationId, giftKit: 'sm_winch',
+  exportGoods: ['cmdty_silicate', 'cmdty_ore_iron', 'cmdty_scrap_metal'],
+  reserves: { cmdty_ore_iron: 24, cmdty_scrap_metal: 36 },
+});
+
+/**
+ * Per-tick drive for one works contract. Only the two yard goals and the first claim do anything, on a beat kept as a
  * last-polled tick so a mission system that is not stepped on every tick still polls. Claims are
  * counted off the records. Power asks the site system for one claim at a time, never the
  * sector-wide summary (supply matrix, weather, empire), and only while the yard is changing.
@@ -291,14 +365,21 @@ function anchoredClaims(owner, sectorId) {
 export function driveWorksContract(owner, mission, index) {
   const works = mission.params.works;
   const goal = works.goal;
-  if (goal.kind !== 'claims' && goal.kind !== 'power') return;
+  const staking = goal.kind === 'stake';
+  if (goal.kind !== 'claims' && goal.kind !== 'power' && !staking) return;
   const tick = owner.state.tick | 0;
   const due = owner._worksSitePollDue || (owner._worksSitePollDue = new Map());
   const last = due.get(mission.id);
-  const beat = goal.kind === 'claims' || tick < (owner._worksYardHotUntil | 0)
+  const beat = staking || goal.kind === 'claims' || tick < (owner._worksYardHotUntil | 0)
     ? WORKS_SITE_POLL_TICKS : WORKS_POWER_IDLE_POLL_TICKS;
   if (last != null && tick >= last && tick < last + beat) return;
   due.set(mission.id, tick);
+  if (staking && !works.siteId) { stakeRock(owner, mission); return; }
+  if (staking) {
+    const crate = !!looseKit(owner.state, works.siteId);
+    if (crate !== !!works.crate) { works.crate = crate; touch(owner, mission); }
+    return;
+  }
   const claims = anchoredClaims(owner, mission.destSectorId);
   if (goal.kind === 'claims') {
     const held = Math.min(mission.objectiveTarget, claims.length);
@@ -361,6 +442,13 @@ export function worksContractWaypoint(owner, mission) {
         ? 'Scoop in the storm band, below the skim. Climb out to cool.'
         : 'Fly the skim band with the scoop open.' };
   }
+  if (goal.kind === 'stake') {
+    const crate = works.siteId && looseKit(state, works.siteId);
+    if (crate) return { ...out, label: 'Your Winch', targetEntityId: crate.id, pos: { x: crate.pos.x, z: crate.pos.z }, reason: 'Your Winch. Rope it to the rock.' };
+    if (works.siteId) return { ...out, reason: 'The first load flies itself to Helios.' };
+    const mark = sectorLocalToGlobalForSector(goal.mark, mission.destSectorId);
+    return { ...out, label: mission.title, pos: { x: mark.x, z: mark.z }, reason: `Fly to this rock. ${goal.feeCr} cr buys it.` };
+  }
   if (goal.kind === 'deliver') return { ...out, reason: 'Set goods to Ship at a powered Cargo Port on one of your claims.' };
   if (goal.kind === 'power') return { ...out, reason: 'Build power on one of your claims here: gas taps inside, solar sails outside, a tether from a second claim.' };
   if (!here) return { ...out, reason: 'The work is in this sector.' };
@@ -401,6 +489,7 @@ export function worksContractDebrief(mission) {
     case 'blast': return `The hall is open and the survey has measured it.${tail}`;
     case 'installSet': return 'The claim is registered in your name. What it earns from here is yours.';
     case 'install': return `The inspector read the ring around your ${worksMachineName(goal.defId)} and signed it off.`;
+    case 'stake': return 'First load’s in. It’ll do.';
     case 'deliver': return 'Receiving counted every pod in. Your works can ship without you.';
     case 'link': return 'Two rocks, one supply. The claims desk has the line on its chart.';
     case 'defense': return 'The pylon is on the outpost’s watch list. Raiders can read that too.';
