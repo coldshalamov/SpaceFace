@@ -1788,6 +1788,7 @@ test('arc opacity pulses without uploads and speed changes leave the dash root u
 
 test('swing preserves a culled head, trims expired indices and releases without a tail', t => {
   const { fx, target, draw } = lineFixture(t);
+  target.vel.z = 140; // a swing, not a tow
   fx._initMasslineSwingTrace();
   const swing = fx._masslineSwingTrace;
   function step(time, z) {
@@ -1806,7 +1807,7 @@ test('swing preserves a culled head, trims expired indices and releases without 
   step(0.6, 9);
   assert.ok(draw(swing, 24).length > 0);
   assert.equal(swing.mesh.geometry.attributes.position.getZ(0), 9);
-  step(1.4, 9);
+  step(0.95, 9);
   draw(swing, 12);
   fx.state.player.tether.active = false;
   fx._updateMasslineSwingTrace(1);

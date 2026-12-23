@@ -118,6 +118,7 @@ test('swing-trace boundary reset clears quiet latch', () => {
 
 test('a delayed release grade paints only its own presented trail and clears on relatch', () => {
   const { system, state, bus, target } = makeHarness();
+  target.vel.z = 140; // a swing, not a tow
   state.player.tether = { active: true, targetId: target.id, phase: 'loaded', restLength: 30 };
   system._updateTetherCable(DT);
   system._updateMasslineSwingTrace(DT);
@@ -142,7 +143,7 @@ test('at 20 pictures a second a swung body leaves one joined, tapering curve tha
   const radius = 90, turn = 0.2;
   for (let i = 0; i <= 14; i++) {
     pushMasslineSwingSample(trace, Math.cos(i * turn) * radius, Math.sin(i * turn) * radius, i / 20,
-      swingTraceHeat(i < 7 ? 0.2 : 0.9));
+      swingTraceHeat(i < 7 ? 0.2 : 0.9), 1, -Math.sin(i * turn) * 360, Math.cos(i * turn) * 360);
   }
   const out = writeMasslineSwingTraceGeometry(createMasslineSwingTraceGeometry(), trace,
     { nowS: 0.7, lifeS: 0.95, fade: 1, width: 5, brightness: 1 });

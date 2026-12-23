@@ -10,17 +10,23 @@
 // BufferGeometry once at init. Simulation, physics, and tether ownership stay with their modules.
 
 const MAX_INDEXED_QUADS = 16383; // 4 vertices each, the Uint16 index ceiling.
-/** Longest straight piece of the drawn arc. A body sampled 20 times a second still leaves a curve. */
-const CURVE_STEP_WU = 5;
-const CURVE_STEPS_MAX = 8;
+/** Longest straight piece of the drawn arc, and the most it may turn in one. */
+const CURVE_STEP_WU = 6;
+const CURVE_STEP_RAD = 0.05;
+const CURVE_STEPS_MAX = 16;
 
 export const MASSLINE_SWING_TRACE_CAPACITY = 96;
 /** Two quads (left and right of the spine) for each drawn piece of the arc. */
 export const MASSLINE_SWING_TRACE_QUADS = 512;
 export const MASSLINE_SWING_TRACE_LIFE_S = 1.35;   // how long a swept point stays luminous
 export const MASSLINE_SWING_TRACE_MIN_STEP_WU = 0.9; // ignore micro-samples; the trail is a sweep
-// Below this tangential read the body is being towed, not swung — no arc to show.
-export const MASSLINE_SWING_TRACE_MIN_TANGENTIAL = 12;
+/** How far apart the kept places are. The newest one rides on the body until it is this far from the last. */
+export const MASSLINE_SWING_TRACE_KEEP_STEP_WU = 4;
+/** The trail is gone after half a turn, whatever its age. */
+export const MASSLINE_SWING_TRACE_REACH_RAD = Math.PI;
+// Speed around the pilot: a slow tow leaves nothing, a real swing leaves the whole trail.
+const SWING_FROM_WU_S = 45;
+const SWING_FULL_WU_S = 120;
 
 // PIC-29 — the fade after tether:releaseRated takes the grade the cadence law already named.
 // The swing itself is the Line's cyan and heats to orange with the Line's load. 'messy' is that
@@ -43,6 +49,12 @@ export function swingTraceHeat(load) {
   return t * t * (3 - 2 * t);
 }
 
+/** How much of the trail a body leaves at this speed around the pilot: 0 on a tow, 1 in a swing. */
+export function swingTraceStrength(speed) {
+  const t = clamp01((finite(speed, 0) - SWING_FROM_WU_S) / (SWING_FULL_WU_S - SWING_FROM_WU_S));
+  return t * t * (3 - 2 * t);
+}
+
 export function swingTraceGradeColor(classification) {
   if (classification === 'razor' || classification === 'clean' || classification === 'good') {
     return SWING_TRACE_GRADE_COLOR[classification];
@@ -61,11 +73,16 @@ export function createMasslineSwingTrace(sampleCapacity = MASSLINE_SWING_TRACE_C
     zs: new Float32Array(capacity),
     times: new Float32Array(capacity),
     heats: new Float32Array(capacity), // the Line's heat when that point was swept
+    strengths: new Float32Array(capacity), // how much of a swing it was there (swingTraceStrength)
+    dirX: new Float32Array(capacity), // unit heading of the body there, 0,0 when it had none
+    dirZ: new Float32Array(capacity),
     head: 0,        // next write slot (oldest sample once full)
     count: 0,
     targetId: null,
     releaseColor: null,
     fade: 0,        // 1 while sampling; decays after release so the arc dissolves, not pops
+    heat: 0,        // the Line's heat now, eased
+    strength: 0,
   };
 }
 
@@ -77,34 +94,50 @@ export function resetMasslineSwingTrace(trace) {
   trace.targetId = null;
   trace.releaseColor = null;
   trace.fade = 0;
+  trace.heat = 0;
+  trace.strength = 0;
   return trace;
 }
 
 /**
- * Record the attached body's presented world position for this frame. Purely a ring-buffer
- * write; the caller decides when sampling is on (tether active + body swinging).
+ * Record the attached body's presented world position for this picture, and which way it was going
+ * (`vx`, `vz`), so the arc between two pictures can be laid along its real path. The newest record
+ * stays on the body and is only kept once it is a step away from the one before it, so a fast
+ * screen does not fill the ring with a shorter trail than a slow one.
  */
-export function pushMasslineSwingSample(trace, x, z, timeS, heat = 0) {
+export function pushMasslineSwingSample(trace, x, z, timeS, heat = 0, strength = 1, vx = 0, vz = 0) {
   if (!trace || !Number.isFinite(x) || !Number.isFinite(z)) return trace;
-  const n = trace.count;
-  if (n > 0) {
-    const last = (trace.head + trace.capacity - 1) % trace.capacity;
-    const dx = x - trace.xs[last];
-    const dz = z - trace.zs[last];
-    if (dx * dx + dz * dz < MASSLINE_SWING_TRACE_MIN_STEP_WU * MASSLINE_SWING_TRACE_MIN_STEP_WU) {
-      // Body barely moved — refresh the newest sample's age instead of spending a slot, so a
-      // nearly-stationary hold does not stack the whole buffer on one dot.
-      trace.times[last] = finite(timeS, 0);
+  const { capacity } = trace;
+  let slot = trace.head;
+  if (trace.count > 0) {
+    const last = (trace.head + capacity - 1) % capacity;
+    if (trace.count > 1) {
+      const kept = (last + capacity - 1) % capacity;
+      if (squareDistance(trace, kept, trace.xs[last], trace.zs[last])
+        < MASSLINE_SWING_TRACE_KEEP_STEP_WU * MASSLINE_SWING_TRACE_KEEP_STEP_WU) slot = last;
+    } else if (squareDistance(trace, last, x, z) < MASSLINE_SWING_TRACE_MIN_STEP_WU * MASSLINE_SWING_TRACE_MIN_STEP_WU) {
+      trace.times[last] = finite(timeS, 0); // it has not left the first place yet
       return trace;
     }
   }
-  trace.xs[trace.head] = x;
-  trace.zs[trace.head] = z;
-  trace.times[trace.head] = finite(timeS, 0);
-  trace.heats[trace.head] = clamp01(heat);
-  trace.head = (trace.head + 1) % trace.capacity;
-  if (trace.count < trace.capacity) trace.count += 1;
+  const speed = Math.hypot(finite(vx), finite(vz));
+  trace.xs[slot] = x;
+  trace.zs[slot] = z;
+  trace.times[slot] = finite(timeS, 0);
+  trace.heats[slot] = clamp01(heat);
+  trace.strengths[slot] = clamp01(strength);
+  trace.dirX[slot] = speed > 1 ? vx / speed : 0;
+  trace.dirZ[slot] = speed > 1 ? vz / speed : 0;
+  if (slot === trace.head) {
+    trace.head = (trace.head + 1) % capacity;
+    if (trace.count < capacity) trace.count += 1;
+  }
   return trace;
+}
+
+function squareDistance(trace, slot, x, z) {
+  const dx = x - trace.xs[slot], dz = z - trace.zs[slot];
+  return dx * dx + dz * dz;
 }
 
 /** Allocate the indexed quad pool. Indices are fixed; only positions/colors/draw count move. */
@@ -126,81 +159,115 @@ export function createMasslineSwingTraceGeometry(segmentCapacity = MASSLINE_SWIN
   return { segmentCapacity: capacity, positions, colors, indices, indexCount: 0 };
 }
 
-const _p = [{}, {}, {}, {}];
-const _near = { x: 0, z: 0, nx: 0, nz: 0, half: 0, r: 0, g: 0, b: 0 };
-const _far = { x: 0, z: 0, nx: 0, nz: 0, half: 0, r: 0, g: 0, b: 0 };
+const place = () => ({ x: 0, z: 0, time: 0, heat: 0, strength: 0, dirX: 0, dirZ: 0 });
+const _new = place(), _old = place();
+const station = () => ({ x: 0, z: 0, nx: 0, nz: 0, half: 0, r: 0, g: 0, b: 0 });
+let _near = station(), _far = station();
+// The piece being drawn: its two ends' Hermite tangents, newest end first, and the look it is drawn with.
+const _curve = { m1x: 0, m1z: 0, m2x: 0, m2z: 0, turn: 0 };
+const _look = { nowS: 0, lifeS: 1, reach: 1, width: 1, gain: 0, cool: SWING_TRACE_NEUTRAL, hot: 1 };
 
 function readSample(trace, k, out) {
   const i = (trace.head - 1 - k + trace.capacity * 2) % trace.capacity;
   out.x = trace.xs[i]; out.z = trace.zs[i];
-  out.time = trace.times[i]; out.heat = trace.heats[i];
+  out.time = trace.times[i]; out.heat = trace.heats[i]; out.strength = trace.strengths[i];
+  out.dirX = trace.dirX[i]; out.dirZ = trace.dirZ[i];
   return out;
 }
 
+/** The unit way back along the path at a place, or along the straight line where the body's own heading says nothing. */
+function backTangent(at, backX, backZ, out, first) {
+  // A heading that points away from the next place is a hit or a jump: that corner is real, so draw it.
+  const along = -(at.dirX * backX + at.dirZ * backZ);
+  const x = along > 0.2 ? -at.dirX : backX, z = along > 0.2 ? -at.dirZ : backZ;
+  if (first) { out.m1x = x; out.m1z = z; } else { out.m2x = x; out.m2z = z; }
+}
+
 /**
- * Write the fading sweep as ONE ribbon: a curve through the samples, joined edge to edge, bright
- * along its spine, dark at both edges, and narrowing to nothing as it ages. World-space XZ writes;
- * the caller shifts them into the render frame.
+ * Lay the path between two places on the body's real motion: it leaves one and reaches the other along the way it
+ * was going, and the tangents are as long as those of the circle that turns by that much, so a steady swing is exact
+ * however few pictures a second it was seen in.
+ */
+function layCurve(a, b, chord) {
+  const backX = (b.x - a.x) / chord, backZ = (b.z - a.z) / chord;
+  backTangent(a, backX, backZ, _curve, true);
+  backTangent(b, backX, backZ, _curve, false);
+  const dot = Math.max(-1, Math.min(1, _curve.m1x * _curve.m2x + _curve.m1z * _curve.m2z));
+  _curve.turn = Math.acos(dot);
+  const length = chord * 2 / (1 + Math.sqrt((1 + dot) / 2));
+  _curve.m1x *= length; _curve.m1z *= length;
+  _curve.m2x *= length; _curve.m2z *= length;
+}
+
+/** One station on that curve, `t` from its newer end to its older one. Returns how much of the trail is left there. */
+function writeStation(a, b, t, swept, to) {
+  const { m1x, m1z, m2x, m2z, turn } = _curve;
+  const t2 = t * t, t3 = t2 * t;
+  const h1 = 2 * t3 - 3 * t2 + 1, h2 = t3 - 2 * t2 + t, h3 = 3 * t2 - 2 * t3, h4 = t3 - t2;
+  to.x = h1 * a.x + h2 * m1x + h3 * b.x + h4 * m2x;
+  to.z = h1 * a.z + h2 * m1z + h3 * b.z + h4 * m2z;
+  const d1 = 6 * t2 - 6 * t, d2 = 3 * t2 - 4 * t + 1, d4 = 3 * t2 - 2 * t;
+  const dx = d1 * (a.x - b.x) + d2 * m1x + d4 * m2x;
+  const dz = d1 * (a.z - b.z) + d2 * m1z + d4 * m2z;
+  const len = Math.hypot(dx, dz) || 1;
+  to.nx = -dz / len; to.nz = dx / len;
+  const age = (_look.nowS - (a.time + (b.time - a.time) * t)) / _look.lifeS;
+  const left = clamp01(1 - Math.max(age, (swept + turn * t) / _look.reach));
+  to.half = _look.width * 0.5 * Math.sqrt(left);
+  const { cool } = _look;
+  const heat = (a.heat + (b.heat - a.heat) * t) * _look.hot;
+  const g = left * left * _look.gain * (a.strength + (b.strength - a.strength) * t) * (1 + heat);
+  to.r = (cool.r + (SWING_TRACE_HOT.r - cool.r) * heat) * g;
+  to.g = (cool.g + (SWING_TRACE_HOT.g - cool.g) * heat) * g;
+  to.b = (cool.b + (SWING_TRACE_HOT.b - cool.b) * heat) * g;
+  return left;
+}
+
+/**
+ * Write the fading sweep as ONE ribbon: the body's own path, joined edge to edge, widest and
+ * brightest at the body, dark at both edges, and narrowing to nothing with age or half a turn
+ * behind it, whichever comes first. World-space XZ writes; the caller shifts them into the render frame.
  */
 export function writeMasslineSwingTraceGeometry(out, trace, opts) {
   if (!out) return out;
   out.indexCount = 0;
   if (!out.segmentCapacity || !trace || trace.count < 2) return out;
-  const nowS = finite(opts && opts.nowS, 0);
-  const lifeS = Math.max(0.05, finite(opts && opts.lifeS, MASSLINE_SWING_TRACE_LIFE_S));
   const fade = clamp01(opts && opts.fade);
   if (!(fade > 0)) return out;
-  const y = finite(opts && opts.y, 1.35);
-  const width = Math.max(0.2, finite(opts && opts.width, 2.6));
-  const gain = clamp01(opts && opts.brightness != null ? opts.brightness : 0.4);
+  const y = finite(opts.y, 1.35);
   const released = trace.releaseColor;
-
-  // One station on the curve through p0..p3 (newest first), t from p1 to p2.
-  const station = (t, to) => {
-    const [p0, p1, p2, p3] = _p;
-    const t2 = t * t, t3 = t2 * t;
-    const m1x = (p2.x - p0.x) * 0.5, m1z = (p2.z - p0.z) * 0.5;
-    const m2x = (p3.x - p1.x) * 0.5, m2z = (p3.z - p1.z) * 0.5;
-    const h1 = 2 * t3 - 3 * t2 + 1, h2 = t3 - 2 * t2 + t, h3 = 3 * t2 - 2 * t3, h4 = t3 - t2;
-    to.x = h1 * p1.x + h2 * m1x + h3 * p2.x + h4 * m2x;
-    to.z = h1 * p1.z + h2 * m1z + h3 * p2.z + h4 * m2z;
-    const d1 = 6 * t2 - 6 * t, d2 = 3 * t2 - 4 * t + 1, d4 = 3 * t2 - 2 * t;
-    let dx = d1 * (p1.x - p2.x) + d2 * m1x + d4 * m2x;
-    let dz = d1 * (p1.z - p2.z) + d2 * m1z + d4 * m2z;
-    let len = Math.hypot(dx, dz);
-    if (len < 1e-5) { dx = p2.x - p1.x; dz = p2.z - p1.z; len = Math.hypot(dx, dz) || 1; }
-    to.nx = -dz / len; to.nz = dx / len;
-    const a = clamp01(1 - (nowS - (p1.time + (p2.time - p1.time) * t)) / lifeS);
-    to.half = width * 0.5 * Math.sqrt(a);
-    const heat = released ? 0 : p1.heat + (p2.heat - p1.heat) * t;
-    const cool = released || SWING_TRACE_NEUTRAL;
-    const g = a * a * fade * gain * (1 + heat);
-    to.r = (cool.r + (SWING_TRACE_HOT.r - cool.r) * heat) * g;
-    to.g = (cool.g + (SWING_TRACE_HOT.g - cool.g) * heat) * g;
-    to.b = (cool.b + (SWING_TRACE_HOT.b - cool.b) * heat) * g;
-    return a;
-  };
+  _look.nowS = finite(opts.nowS, 0);
+  _look.lifeS = Math.max(0.05, finite(opts.lifeS, MASSLINE_SWING_TRACE_LIFE_S));
+  _look.reach = Math.max(0.1, finite(opts.reachRad, MASSLINE_SWING_TRACE_REACH_RAD));
+  _look.width = Math.max(0.2, finite(opts.width, 2.6));
+  _look.gain = fade * clamp01(opts.brightness != null ? opts.brightness : 0.4);
+  // Let go, and the heat runs out of it into the colour of the grade.
+  _look.cool = released || SWING_TRACE_NEUTRAL;
+  _look.hot = released ? fade : 1;
 
   // Newest to oldest, so a full buffer keeps the freshest arc when capacity clips.
-  let quads = 0;
+  let quads = 0, swept = 0;
   for (let k = 0; k < trace.count - 1; k += 1) {
-    readSample(trace, Math.max(0, k - 1), _p[0]);
-    readSample(trace, k, _p[1]);
-    readSample(trace, k + 1, _p[2]);
-    readSample(trace, Math.min(trace.count - 1, k + 2), _p[3]);
-    const chord = Math.hypot(_p[2].x - _p[1].x, _p[2].z - _p[1].z);
+    const a = readSample(trace, k, _new), b = readSample(trace, k + 1, _old);
+    const chord = Math.hypot(b.x - a.x, b.z - a.z);
     if (chord < 1e-4) continue;
-    const steps = Math.max(1, Math.min(CURVE_STEPS_MAX, Math.ceil(chord / CURVE_STEP_WU)));
-    let alive = station(0, _near);
-    for (let step = 1; step <= steps && alive > 0; step += 1) {
-      if (quads + 2 > out.segmentCapacity) break;
-      alive = station(step / steps, _far);
-      writeHalf(out, quads, _near, _far, y, 1);
-      writeHalf(out, quads + 1, _near, _far, y, -1);
-      quads += 2;
-      Object.assign(_near, _far);
+    layCurve(a, b, chord);
+    const { turn } = _curve;
+    // A tow leaves nothing; what was swung before it still fades on behind.
+    if (a.strength > 0 || b.strength > 0) {
+      const steps = Math.max(1, Math.min(CURVE_STEPS_MAX, Math.ceil(Math.max(chord / CURVE_STEP_WU, turn / CURVE_STEP_RAD))));
+      let left = writeStation(a, b, 0, swept, _near);
+      for (let step = 1; step <= steps && left > 0; step += 1) {
+        if (quads + 2 > out.segmentCapacity) break;
+        left = writeStation(a, b, step / steps, swept, _far);
+        writeHalf(out, quads, _near, _far, y, 1);
+        writeHalf(out, quads + 1, _near, _far, y, -1);
+        quads += 2;
+        const next = _near; _near = _far; _far = next;
+      }
+      if (!(left > 0) || quads + 2 > out.segmentCapacity) break;
     }
-    if (!(alive > 0) || quads + 2 > out.segmentCapacity) break;
+    swept += turn;
   }
   out.indexCount = quads * 6;
   return out;

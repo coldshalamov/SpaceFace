@@ -29,6 +29,7 @@ import { createPresentedSockets, buildPresentedSockets } from './vfx/presentedSo
 import { StatusMatterVfx, collectHeatedMaterialBodies } from './vfx/statusMatterVfx.js';
 import { hash32 } from '../core/rng.js';
 import { isSwarmRun } from '../core/runState.js';
+import { wreckIsHauled } from './haulPresentation.js';
 import { poolCoverBudgetForPreset } from '../core/videoSettingsDefaults.js';
 import {
   CombatContactVfx, emitCombatShatter, emitHaulBurst, emitHaulGrew, emitHaulLost, emitHaulShed, spawnCollisionSparks,
@@ -384,13 +385,13 @@ export {
 import { MasslineReleaseMatter } from './vfx/masslineReleaseMatter.js';
 import {
   MASSLINE_SWING_TRACE_CAPACITY,
-  MASSLINE_SWING_TRACE_LIFE_S,
-  MASSLINE_SWING_TRACE_MIN_TANGENTIAL,
+  MASSLINE_SWING_TRACE_REACH_RAD,
   createMasslineSwingTrace,
   createMasslineSwingTraceGeometry,
   pushMasslineSwingSample,
   resetMasslineSwingTrace,
   swingTraceHeat,
+  swingTraceStrength,
   writeMasslineSwingTraceGeometry,
 } from './masslineSwingTrace.js';
 import {
@@ -8185,7 +8186,8 @@ export const vfx = {
         { name: 'color', attribute: color },
       ],
     });
-    this._masslineSwingTrace = { mesh, trace, scratch, samplePos: { x: 0, z: 0 }, dynamicBufferOwner };
+    this._masslineSwingTrace = { mesh, trace, scratch, samplePos: { x: 0, z: 0 }, dynamicBufferOwner,
+      look: { nowS: 0, lifeS: 1, reachRad: MASSLINE_SWING_TRACE_REACH_RAD, fade: 0, y: 1.35, width: 6, brightness: 0.42 } };
     this._swingTraceQuietIdle = false;
   },
 
@@ -8379,8 +8381,9 @@ export const vfx = {
         resetMasslineSwingTrace(trace);
         trace.targetId = target.id;
       }
-      // Only a real swing draws the arc. A straight tow leaves the swept ribbon off so the cue
-      // keeps meaning "this body is orbiting you", not "a line exists".
+      // Only a real swing draws the arc, and a slow or straight tow leaves nothing: the cue keeps
+      // meaning "this body is orbiting you, hard", not "a line exists". The body is followed all the
+      // same, so an arc never joins two swings with a straight line across the tow between them.
       const sv = source.vel || { x: 0, z: 0 };
       const rx = target.pos.x - source.pos.x;
       const rz = target.pos.z - source.pos.z;
@@ -8388,11 +8391,14 @@ export const vfx = {
       const tangential = dist > 1e-6
         ? Math.abs(rx * (target.vel.z - sv.z) - rz * (target.vel.x - sv.x)) / dist
         : 0;
-      if (tangential >= MASSLINE_SWING_TRACE_MIN_TANGENTIAL) {
-        presentedAnchorXZ(target, this._renderInterpolationAlpha(), st.samplePos, -1, this.state);
-        trace.heat = swingTraceHeat(tether.load);
-        pushMasslineSwingSample(trace, st.samplePos.x, st.samplePos.z, this._t, trace.heat);
-      }
+      presentedAnchorXZ(target, this._renderInterpolationAlpha(), st.samplePos, -1, this.state);
+      // The Line's load jumps from tick to tick; the trail's length and width follow it smoothly.
+      trace.heat += (swingTraceHeat(tether.load) - trace.heat) * Math.min(1, dt * 6);
+      trace.strength = swingTraceStrength(tangential);
+      pushMasslineSwingSample(trace, st.samplePos.x, st.samplePos.z, this._t, trace.heat, trace.strength,
+        target.vel.x, target.vel.z);
+      // As wide as most of the body that leaves it, and wider with the weight on the Line.
+      st.look.width = Math.max(5, Math.min(16, (Number(target.radius) || 8) * 0.75)) * (0.7 + 0.3 * trace.heat);
       trace.fade = Math.min(1, trace.fade + dt * 8);
     } else {
       // Let go, and the arc runs on into the throw while it dissolves: the ribbon shows the release.
@@ -8400,20 +8406,21 @@ export const vfx = {
       const flung = trace.fade > 0 && trace.count > 0 ? this._ent(trace.targetId) : null;
       if (flung && flung.alive !== false && flung.pos) {
         presentedAnchorXZ(flung, this._renderInterpolationAlpha(), st.samplePos, -1, this.state);
-        pushMasslineSwingSample(trace, st.samplePos.x, st.samplePos.z, this._t, trace.heat);
+        pushMasslineSwingSample(trace, st.samplePos.x, st.samplePos.z, this._t, trace.heat, trace.strength,
+          flung.vel?.x, flung.vel?.z);
       }
       if (trace.fade <= 0 && trace.count > 0) resetMasslineSwingTrace(trace);
     }
 
     const accessibility = resolveVfxAccessibilityProfile(state && state.settings);
-    const geometry = writeMasslineSwingTraceGeometry(st.scratch, trace, {
-      nowS: this._t,
-      lifeS: Math.min(MASSLINE_SWING_TRACE_LIFE_S, 0.95),
-      fade: trace.fade * accessibility.flashOpacityScale,
-      y: 1.35,
-      width: 5.2,
-      brightness: 0.42,
-    });
+    const { look } = st;
+    // Longer with weight; speed lengthens it by itself, and half a turn is always the end of it.
+    const calm = this._isReduced() ? 0.5 : 1;
+    look.nowS = this._t;
+    look.lifeS = (0.5 + 0.45 * trace.heat) * calm;
+    look.reachRad = MASSLINE_SWING_TRACE_REACH_RAD * calm;
+    look.fade = trace.fade * accessibility.flashOpacityScale;
+    const geometry = writeMasslineSwingTraceGeometry(st.scratch, trace, look);
     if (!(geometry.indexCount > 0)) {
       st.mesh.visible = false;
       st.mesh.material.opacity = 0;
@@ -9595,11 +9602,7 @@ export const vfx = {
    * collider belongs to a mission, and its lamp warns of its reactor.
    */
   _isHauled(wreck) {
-    const { run, player } = this.state;
-    if (!isSwarmRun(run)) return false;
-    const line = player && player.tether;
-    return wreck.collides === false || wreck.id === this._haulThrownId
-      || !!(line && line.active && line.targetId === wreck.id);
+    return wreckIsHauled(this.state, wreck) || (wreck.id === this._haulThrownId && isSwarmRun(this.state.run));
   },
 
   _initSalvageLamp() {
