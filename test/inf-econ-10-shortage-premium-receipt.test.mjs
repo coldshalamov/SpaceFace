@@ -10,7 +10,11 @@ test('ECON-10 seed 4242: a shortage sale pays its posted quote and names the inc
   try {
     for (const entry of Object.values(h.market)) entry.stock = entry.baseEq;
     const ordinary = h.econ.quote(STATION, GOOD, 'sell', 10);
+    // The shelf rests at eq plus decayed dents (quote reads it); the starvation read
+    // without a simTime reads entry.stock. Starve both readings.
     h.market[GOOD].stock = 1;
+    h.market[GOOD].dents = [];
+    h.market[GOOD].eq = 1;
     assert.equal(starvedIndustryNeedFor('refinery', 1, h.market).inputId, GOOD);
     addCargo(h.state, GOOD, 10);
     const posted = h.econ.quote(STATION, GOOD, 'sell', 10);
@@ -26,6 +30,7 @@ test('ECON-10 seed 4242: a shortage sale pays its posted quote and names the inc
     assert.equal((receipt.detail.match(/shortage premium/g) || []).length, 1);
 
     h.market[GOOD].stock = h.market[GOOD].baseEq;
+    h.market[GOOD].eq = h.market[GOOD].baseEq;
     addCargo(h.state, GOOD, 10);
     const normal = h.econ.quote(STATION, GOOD, 'sell', 10);
     assert.notEqual(normal.shortagePremium, true);
