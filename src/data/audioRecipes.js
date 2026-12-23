@@ -1170,11 +1170,31 @@ export const RECIPES = [
     reverbMix: 0.18, reverbDecay: 0.9,
   },
   {
-    id: 'sfx_swarm_rank_pick',
-    category: 'ui', type: 'oscillator', wave: 'triangle',
-    baseFreq: 392, freqSweep: [392, 588], sweepTimeS: 0.07,
-    gainEnvelope: { attack: 0.003, decay: 0.06, sustain: 0.24, release: 0.17 },
-    filterType: 'lowpass', filterFreq: 2450, filterQ: 0.7,
+    // The card you took is stamped TAKEN: the press lets go, then a die comes down on steel plate.
+    // The strike lands 60 ms in, with the picture (pilotCardsHang.js pc-strike).
+    id: 'sfx_card_taken',
+    category: 'ui', type: 'noise_burst', noiseColor: 'white', gainMult: 0.6,
+    gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0, release: 0.02 },
+    filterType: 'bandpass', filterFreq: 2600, filterQ: 3,
+    parts: [
+      { type: 'oscillator', wave: 'sine', baseFreq: 150, freqSweep: [150, 58], sweepTimeS: 0.11, gainEnvelope: { attack: 0.001, decay: 0.1, sustain: 0.2, release: 0.16 }, delayS: 0.055, gain: 2.6 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 1500, filterQ: 0.8, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.1, release: 0.05 }, delayS: 0.055, gain: 3 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 287, gainEnvelope: { attack: 0.001, decay: 0.09, sustain: 0.3, release: 0.34 }, delayS: 0.056, gain: 0.75 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 463, gainEnvelope: { attack: 0.001, decay: 0.07, sustain: 0.25, release: 0.26 }, delayS: 0.056, gain: 0.5 },
+      { type: 'oscillator', wave: 'sine', baseFreq: 1181, gainEnvelope: { attack: 0.001, decay: 0.04, sustain: 0.2, release: 0.18 }, delayS: 0.056, gain: 0.26 },
+    ],
+  },
+  {
+    // The cards you left run out on their chains: links over a cog, slower to start than to finish.
+    id: 'sfx_card_chain_rattle',
+    category: 'ui', type: 'noise_filtered', noiseColor: 'pink',
+    gainEnvelope: { attack: 0.05, decay: 0.12, sustain: 0.3, release: 0.12 },
+    filterType: 'bandpass', filterFreq: 620, filterQ: 0.9,
+    parts: [
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 3100, filterQ: 5, gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0, release: 0.02 }, delayS: 0.05, repeatCount: 5, repeatIntervalS: 0.041, gain: 2.6 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 2150, filterQ: 6, gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0, release: 0.025 }, delayS: 0.142, repeatCount: 7, repeatIntervalS: 0.023, gain: 2.2 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 1723, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0, release: 0.03 }, delayS: 0.06, repeatCount: 4, repeatIntervalS: 0.057, gain: 0.28 },
+    ],
   },
   {
     id: 'sfx_swarm_volley_body',

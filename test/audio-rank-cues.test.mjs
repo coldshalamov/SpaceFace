@@ -53,8 +53,10 @@ function startSwarm(t) {
       else main.emit(name, packet.flat);
     });
   }
+  // The owner's own choose: the screen's intent is only taken in the draft phase, and the gun must stay live.
+  const pick = (index) => registry.get('runSession').choosePilotCard(state, index);
   return {
-    sim, ear, calls,
+    sim, ear, calls, pick,
     picks: registry.get('runSession'),
     fire() {
       const before = state.entityIndex.projectiles.length;
@@ -65,7 +67,7 @@ function startSwarm(t) {
     },
     take(id) {
       state.run.pilot = { ...state.run.pilot, banked: 1, offer: { cards: [id], rerolls: 0 } };
-      bus.emit('run:pilotCardRequested', { index: 0 });
+      pick(0);
       assert.equal(state.run.pilot.offer, null, `accepted ${id}`);
     },
   };
@@ -77,13 +79,13 @@ test('the first pick chimes, rank raises its pitch, and the threshold stings onc
     else assert.ok(AUDIO_RECIPE_BY_ID[row.recipe], row.id);
   }
   withPilotLiveNodesForTest([...PILOT_LIVE_NODE_IDS], () => {
-    const { sim, ear, calls, picks, take } = startSwarm(t);
+    const { sim, ear, calls, picks, pick: choose, take } = startSwarm(t);
     const { state, bus } = sim;
     state.run.pilot.banked = 1;
     assert.ok(picks._dealPilotHand());
     const index = state.run.pilot.offer.cards.indexOf(SWARM_RANK_SHOT_ID);
     assert.ok(index >= 0);
-    bus.emit('run:pilotCardRequested', { index });
+    choose(index);
     const pick = combatVerbRecipe('pick:rank');
     const god = combatVerbRecipe('god:stinger');
     assert.deepEqual(calls.map((v) => v.recipe), [pick]);

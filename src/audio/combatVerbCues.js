@@ -58,7 +58,7 @@ const REFUSAL_ROW = Object.freeze({
 });
 
 const SWARM_RANK_CUES = Object.freeze({
-  'pick:rank': 'sfx_swarm_rank_pick',
+  'pick:rank': 'sfx_card_taken',
   'volley:layer': 'sfx_swarm_volley_body',
   'bolt:bounce': 'sfx_swarm_bolt_bounce',
   'bolt:pierce': 'sfx_swarm_bolt_pierce',
@@ -673,7 +673,8 @@ function playRankPick(host, total, ranked) {
     cueId: 'pick:rank',
     importance: SWARM_CUE_IMPORTANCE['pick:rank'],
     gain: 0.72,
-    rate: 2 ** (Math.max(0, total - 1) / 24),
+    // A quarter-tone up for each rank, for an octave: past that the die would ring like a teaspoon.
+    rate: 2 ** (Math.min(24, Math.max(0, total - 1)) / 24),
   });
   // runSession commits one rank per pick, so only the threshold pick earns the stinger.
   if (ranked && total === GOD_RANK_TOTAL) {

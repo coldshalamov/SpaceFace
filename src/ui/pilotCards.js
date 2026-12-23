@@ -99,7 +99,7 @@ function opensEvolution(pilot, card, door) {
 
 function joiningLine(face) {
   const pair = face.composes;
-  if (pair) return `With ${pair.name}, ${pair.line[0].toLowerCase()}${pair.line.slice(1)}`;
+  if (pair) return `${pair.pair} with ${pair.name}: ${pair.line}`;
   return face.bend ? `${face.bend}.` : face.prospect || '';
 }
 
@@ -160,7 +160,7 @@ export function pilotCardFace(state, id) {
   // player already holds in the record, said in the pair's own plain line. Null when none held.
   const partner = legendary ? null : partnersOf(card.id).find((row) => pilotRankIn(record, row.id) > 0);
   const composes = partner
-    ? { id: partner.id, name: (getPilotCard(partner.id) || {}).name || partner.id, line: partner.composes }
+    ? { id: partner.id, pair: partner.pair, name: (getPilotCard(partner.id) || {}).name || partner.id, line: partner.composes }
     : null;
   return {
     id: card.id,
@@ -173,7 +173,7 @@ export function pilotCardFace(state, id) {
     kind: legendary ? 'legendary' : evolution ? 'evolution' : 'node',
     frame: legendary ? 'legendary' : evolution ? 'evolution' : (card.tier === 'capstone' ? 'capstone' : 'standard'),
     tag: legendary ? 'Legendary' : evolution ? 'Evolution' : rank ? `Rank ${rank.held + 1} of ${rank.max}` : '',
-    bend: pilotBendWarning(card.id) || null,
+    bend: pilotBendWarning(card.id, pilotDoorForRun(state?.run)) || null,
     color: legendary ? EVOLUTION_LOOK.color : evolution ? (BRANCH_LOOK[card.requires[0]] || look).color : look.color,
     branches,
     // "Knockback 3" — or, for an evolution, both parents: "Guns 5 · Rope 5".
@@ -221,11 +221,15 @@ const HELD_RANK_LABELS = Object.freeze({
   gunner_bounce: 'Bounce',
   gunner_pierce: 'Pierce',
   gunner_flame: 'Flame',
+  chain_reactor: 'Chain Reactor',
   bruiser_knockback: 'Knockback',
   gunner_rapid_fire: 'Rapid Fire',
   rigger_long_reel_rank: 'Long Reel',
   conjurer_strong_mind: 'Strong Mind',
   conjurer_wide_mind_rank: 'Wide Mind',
+  rigger_cheese_wire: 'Cheese Wire',
+  conjurer_pull_rank: 'Pull',
+  conjurer_shove_rank: 'Shove',
   juggernaut_plating: 'Plating',
   juggernaut_shield: 'Shield',
 });
@@ -677,8 +681,12 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     cardTakes[index].textContent = 'Taken';
     pending.cancelStrike = sendHandAway(cards, doc);
     if (pending.cancelStrike) hand.dataset.struck = '1';
-    // Swarm's committed rank / node receipt already plays the pick sound.
-    if (state.run?.ruleset !== 'swarm') cue('confirm');
+    // The stamp comes down on the one you took. Swarm's rank receipt strikes it, higher for each rank held.
+    if (state.run?.ruleset !== 'swarm') emit('audio:cue', { id: 'sfx_card_taken', gain: 0.72 });
+    // The others drop away on their chains, unless reduced motion leaves them out of the picture.
+    if (pending.cancelStrike && current.faces.length > 1 && !doc.documentElement?.classList?.contains('sf-reduce-motion')) {
+      emit('audio:cue', { id: 'sfx_card_chain_rattle', gain: 0.4 });
+    }
     emit(PILOT_CARD_INTENT, { index, ...handIdentity() });
     return true;
   }
