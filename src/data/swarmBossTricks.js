@@ -38,14 +38,10 @@ export const CORSAIR_WING_SCATTER_SPEED_WU_S = 80;
 
 // ---- round 15 · Mirrorjaw Foreman -----------------------------------------------------------
 
-/** The score beat that fires the copied gun back. */
-export const MIRROR_ECHO_BEAT_ID = 'mirror_echo';
 /** The "1-s gun burst" the physical answer is measured against. */
 export const MIRROR_ECHO_BURST_SECONDS = 1;
 /** A thrown body hurts the Foreman this many times more than a collision ordinarily would. */
 export const MIRRORJAW_COLLISION_MULT = 3;
-/** Fallback when nothing has been copied yet — a plain kinetic knock, never a silent beat. */
-export const MIRROR_ECHO_FALLBACK = Object.freeze({ damage: 10, damageType: 'kinetic' });
 
 // ---- round 20 · The Yardmaster --------------------------------------------------------------
 

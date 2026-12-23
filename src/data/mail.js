@@ -70,10 +70,7 @@ const REP = (faction, gte) => ({ type: 'rep', faction, gte });
 const HEAT = (gte) => ({ type: 'heat', gte });
 const FLAG = (flag) => ({ type: 'flag', flag });
 const CARGO = (commodity, gte) => ({ type: 'cargo', commodity, ...(gte ? { gte } : {}) });
-const DOCKED = (station) => ({ type: 'docked', station });
-const SHIP = (ship) => ({ type: 'ship', ship });
 const OWNSHIPS = (gte) => ({ type: 'ownedShips', gte });
-const CREDITS = (gte) => ({ type: 'credits', gte });
 
 export const MAIL_LETTERS = Object.freeze([
   {

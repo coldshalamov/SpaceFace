@@ -107,10 +107,6 @@ export function lineTrialById(id) {
   return TRIAL_BY_ID.get(id) || null;
 }
 
-export function lineTrialForLevel(levelId) {
-  return LINE_TRIALS.find((trial) => trial.levelId === levelId) || null;
-}
-
 /**
  * Best medal a Line Trial time earns, under the same strict-beat rule as the
  * circuit medal record: strictly under gold is Gold, strictly under silver

@@ -7,12 +7,8 @@
 //
 // Pure frozen data. No bus, no storage, no RNG.
 
-import { SURVIVAL_ARC_LENGTH } from './survivalActs.js';
 
-export const SURVIVAL_UNLOCK_SCHEMA_VERSION = 1;
-export const SURVIVAL_DEFAULT_STARTER_ID = 'starter_hitch_pulse';
 export const SURVIVAL_DEFAULT_HULL_ID = 'ship_kestrel';
-export const SURVIVAL_DEFAULT_WEAPON_ID = 'wpn_pulse_laser_s';
 
 /** Axes a returning account is forbidden to raise over a fresh one. */
 export const SURVIVAL_POWER_AXES = Object.freeze([
@@ -327,5 +323,3 @@ export const SURVIVAL_FIRST_EIGHT_UNLOCKS = Object.freeze([
   'unlock_mutator_shutter',
   'unlock_trial_one_hull',
 ]);
-
-export const SURVIVAL_AUTHORED_VICTORY_WAVES = SURVIVAL_ARC_LENGTH;

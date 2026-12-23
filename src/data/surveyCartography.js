@@ -56,22 +56,3 @@ export function legacySurveyMemory(data) {
   }
   return normalizeSurveyMemory(memory);
 }
-
-// Establish durable payment custody without changing the wallet. Existing scanner-sidecar
-// receipts are stronger evidence than a historical hull cache and retain chart-tier knowledge.
-export function migrateSurveyCustody(data) {
-  if (!object(data)) return;
-  const scanner = object(data.signalInvestigation) ? data.signalInvestigation : {};
-  const prior = scanner.wreckSurvey;
-  const hasShelf = object(prior) && object(prior.investigated) && object(prior.milestones);
-  const memory = hasShelf ? normalizeSurveyMemory(prior) : legacySurveyMemory(data);
-  if (!hasShelf) memory.legacyChartBonusesUnknown = true;
-  scanner.wreckSurvey = memory;
-  data.signalInvestigation = scanner;
-  for (const loss of Array.isArray(data.lossLedger?.entries) ? data.lossLedger.entries : []) {
-    if (!object(loss) || Number.isFinite(loss.surveyedAt)) continue;
-    const receipt = memory.investigated[loss.lossId];
-    if (receipt && receipt.credited !== false) loss.surveyedAt = receipt.at;
-    else loss.surveyRewardUnknown = true;
-  }
-}

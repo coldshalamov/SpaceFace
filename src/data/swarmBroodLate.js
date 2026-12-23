@@ -646,13 +646,6 @@ export function swarmBroodStrainDebutFor(wave) {
   return null;
 }
 
-/** The strain row for an id, or null. Pure. */
-export function swarmBroodStrainById(id) {
-  if (typeof id !== 'string') return null;
-  for (const strain of SWARM_BROOD_STRAINS) if (strain.id === id) return strain;
-  return null;
-}
-
 /** The mark byte a strain writes into the per-slot affix buffer (1-based; 0 = unmarked). */
 export function swarmBroodStrainMark(id) {
   const idx = SWARM_BROOD_STRAINS.findIndex((strain) => strain.id === id);

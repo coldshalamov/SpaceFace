@@ -243,15 +243,6 @@ export function adventureLevelForXp(xp) {
   return level;
 }
 
-/** Points held across every branch (evolutions hold none). */
-export function adventurePointsSpent(pilot) {
-  let total = 0;
-  for (const value of Object.values((pilot && pilot.points) || {})) {
-    if (Number.isInteger(value) && value > 0) total += value;
-  }
-  return total;
-}
-
 /** What a respec costs this pilot right now (credits). */
 export function adventureRespecFee(pilot, returned = (pilot?.nodes?.length || 0) - (pilot?.granted?.length || 0)) {
   return ADVENTURE_RESPEC_BASE_CR + ADVENTURE_RESPEC_PER_POINT_CR * Math.max(0, returned);

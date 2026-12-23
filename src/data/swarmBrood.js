@@ -46,8 +46,6 @@ import {
   BLOOM_THRASH_SWEEP,
 } from './bloomLadder.js';
 
-export const SWARM_BROOD_SCHEMA_VERSION = 1;
-
 /** Population law. Every active population holds inside this band — the cap never moves.
  *  SWARM-RAMP-1: the ceiling is DOZENS, not hundreds (R19 — the owner withdrew the full-horde
  *  target; the laptop cannot draw hundreds, and a fight is a composed episode). Past the ramp
@@ -682,8 +680,6 @@ export const BROOD_PLASMA_TYPE = 'thermal';
 
 /** Entity `data.lootTableId` the Tendril head carries (the enemy catalog id verbatim). */
 export const TENDRIL_HEAD_LOOT_ID = 'brood_tendril';
-/** Segment chain law: at most this many live chains (initial + splits), this many bodies. */
-export const TENDRIL_CHAIN_MAX = 4;
 export const TENDRIL_SEG_MAX = 48;
 /** Segments trailing the head when the worm lands. */
 export const TENDRIL_SEG_PER_WORM = 14;
@@ -691,7 +687,6 @@ export const TENDRIL_SEG_PER_WORM = 14;
 export const TENDRIL_SEG_SPACING = 9;
 /** Segment body. Bigger than a mite, lighter than the head — a link, not a ship. */
 export const TENDRIL_SEG_RADIUS = 4.2;
-export const TENDRIL_SEG_MASS = 18;
 export const TENDRIL_SEG_HULL = 30;
 /** Free-chain lead speed: a split body still hunts, at a fraction of the head's weave. */
 export const TENDRIL_SEG_SPEED = 62;
@@ -726,12 +721,6 @@ export const TENDRIL_SEG_PAY_FAMILY = 'mite';
 /** Entity `data.lootTableId` the Brood Queen champion carries — the cascade's relay node. */
 export const BROOD_QUEEN_LOOT_ID = 'brood_queen';
 
-/**
- * Linked members within this radius draw coupling filaments (the flock's link radius). This one
- * stays arena-local on purpose: bloomLadder's BLOOM_FILAMENT_RADIUS is the tide-scale reach,
- * and the arena's tight flocks read at their own link radius.
- */
-export const BROOD_FILAMENT_RADIUS = BROOD_LINK_RADIUS;
 /** Filaments flare this long after a linked node dies — the pack's visible flinch. */
 export const BROOD_FILAMENT_FLARE_S = BLOOM_FILAMENT_FLARE_S;
 /** The flinch: a node's death pushes linked members outward this hard (wu/s of Δv). */
@@ -770,9 +759,6 @@ export const BROOD_CASCADE_PANIC = 1;
 export const BROOD_CASCADE_AGGRESSION = 2;
 export const BROOD_CASCADE_GRIEF = 3;
 
-/** Events the arena wires to the engine's cascade seams (queen hits, node deaths). */
-export const BROOD_CASCADE_EVENTS = Object.freeze(['entity:killed', 'swarm:hiveSacKilled']);
-
 // --- W-PATHOLOGY pain loop (row 504): a cut long body thrashes a fixed arc ---------------
 //
 // Killing a middle Tendril link frees the chain behind it; the freed lead is the stump and
@@ -785,25 +771,11 @@ export const BROOD_CASCADE_EVENTS = Object.freeze(['entity:killed', 'swarm:hiveS
 export const TENDRIL_THRASH_S = BLOOM_THRASH_S;
 /** The arc's radius around the cut point (wu). */
 export const TENDRIL_THRASH_RADIUS = BLOOM_THRASH_RADIUS;
-/** Fixed angular speed of the arc (rad/s), seeded direction per segment. */
-export const TENDRIL_THRASH_OMEGA = 4.2;
 /** A thrashing stump sweeps pack bodies in its path — kills them on contact. */
 export const TENDRIL_THRASH_SWEEP = BLOOM_THRASH_SWEEP;
 
 // --- W-BLOOM-LOW family tuning (row 507), kept beside the families that feel them ---------
 
-/** Lantern cyst: prime range/seconds, burst radius and shove (the spore burst). */
-export const BROOD_CYST_PRIME_DAMAGE = 8;
-export const BROOD_CYST_BURST_DAMAGE = 16;
-
-/** Glassback: the shatter — glass shards splash this far and this hard on its death. */
-export const BROOD_GLASS_SHARD_DAMAGE = 14;
-
-/** Spore drift: the sticky cloud's brake on a slow hull inside its reach. */
-export const BROOD_SPORE_SLOW_BUDGET_MULT = 1.0;
-
-/** Bellows: the swell's burst damages the hull it lands on, not just shoves it. */
-export const BROOD_BELLOWS_BURST_DAMAGE = 18;
 
 /** The state subtree the engine publishes its live buffers under (never saved, never snapshotted). */
 export const SWARM_BROOD_STATE_KEY = 'swarmBrood';

@@ -14,8 +14,7 @@
 
 import { SWARM_RULESET } from './swarmMode.js';
 import { survivalArenaById } from './survivalArenas.js';
-import { SWARM_STAKE_BY_ID, SWARM_DEFAULT_STAKE_ID } from './swarmStakes.js';
-import { COMBAT_LAB_STARTER_PACKAGES } from './combatLabSetups.js';
+import { SWARM_DEFAULT_STAKE_ID } from './swarmStakes.js';
 
 export const SWARM_QUICK_START = Object.freeze({
   ruleset: SWARM_RULESET,
@@ -24,33 +23,6 @@ export const SWARM_QUICK_START = Object.freeze({
   starterPackageId: 'ricochet_runner',
   openArmoryBeforeRound1: false,
 });
-
-/** True when every id the record names resolves against its catalog. Pure lookup — no side
- *  effects, safe to call from a test or a boot-time assert. */
-export function swarmQuickStartValid(record = SWARM_QUICK_START) {
-  if (!record || typeof record !== 'object') return false;
-  if (record.ruleset !== SWARM_RULESET) return false;
-  if (!survivalArenaById(record.arenaId)) return false;
-  if (!SWARM_STAKE_BY_ID[record.stakeId]) return false;
-  if (!COMBAT_LAB_STARTER_PACKAGES.some((pkg) => pkg.id === record.starterPackageId)) return false;
-  if (record.openArmoryBeforeRound1 !== false) return false;
-  return true;
-}
-
-/** The launch extras the title passes to `crucibleSetupFor` — the same fields the door's own
- *  setup carries, plus the armory flag that rides the begin request into run telemetry.
- *  Returns null rather than a half-valid record: a broken catalog entry must fail loudly on
- *  the title, not mid-boot. */
-export function swarmQuickStartExtras() {
-  if (!swarmQuickStartValid(SWARM_QUICK_START)) return null;
-  return {
-    arenaId: SWARM_QUICK_START.arenaId,
-    ruleset: SWARM_QUICK_START.ruleset,
-    starterId: SWARM_QUICK_START.starterPackageId,
-    swarmStake: SWARM_QUICK_START.stakeId,
-    openArmoryBeforeRound1: SWARM_QUICK_START.openArmoryBeforeRound1,
-  };
-}
 
 /** Short rematch code `ROOM1-<ARENA>-<SEED>`; null for an unsupported arena or a seed
  *  outside positive uint32. Pure: validates via the survival arena catalog. */

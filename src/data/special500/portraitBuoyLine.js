@@ -129,7 +129,6 @@ export const PORTRAIT_DEED_FRAME_CAP = 4;
 const WEATHER_WORDS = Object.freeze([
   'still bright', 'holding color', 'faded one shade', 'streaked at the eye', 'flaking at the edge',
 ]);
-export const PORTRAIT_WEATHER_CYCLE_DAYS = WEATHER_WORDS.length;
 
 /** The weather a shroud shows on a given world day. Pure, deterministic, shared by every frame. */
 export function shroudWeather(dayIndex) {

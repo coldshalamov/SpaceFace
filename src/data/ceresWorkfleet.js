@@ -242,8 +242,6 @@ export function ceresWorkfleetPoint(at, p) {
 export function ceresWorkfleetPose(at, local) {
   return {...ceresWorkfleetPoint(at,local),rot:(at.rot||0)+(local.rot||0)};
 }
-/** Existing normalized compound format consumed by physics; independent of render LOD. */
-export const CERES_CRADLE_LAYOUTS = Object.freeze(['open-v1','keepers-v2']);
 export function ceresWorkfleetCradleLayout(entity) {
   return entity?.data?.ceresWorkfleetCradleLayout==='open-v1'?'open-v1':'keepers-v2';
 }

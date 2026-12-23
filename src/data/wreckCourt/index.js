@@ -11,19 +11,6 @@ export {
 
 export { WRECK_COURT_VARIANTS, WRECK_COURT_VARIANT_IDS, wreckCourtVariant } from './variants.js';
 
-export const WRECK_COURT_VERBS = Object.freeze([
-  'scan',
-  'position',
-  'grapple',
-  'release',
-  'tow',
-  'compare',
-  'moveObstruction',
-  'bringPod',
-  'reconstruct',
-  'file',
-]);
-
 export const WRECK_COURT_EVIDENCE = Object.freeze([
   { id: 'visual', kind: 'measurement', reads: 'shape, damage, heading, turrets, hostile code, sealed plate' },
   { id: 'spectro', kind: 'measurement', reads: 'scar material', destroys: 'volatile seals' },

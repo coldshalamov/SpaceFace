@@ -46,12 +46,6 @@ export function swarmChainTierCrossed(chain, previous) {
   return hit;
 }
 
-/** Index of a tier row in SWARM_CHAIN_TIERS, or -1. Used to scale punch by tier. */
-export function swarmChainTierIndex(tier) {
-  if (!tier || typeof tier !== 'object') return -1;
-  return SWARM_CHAIN_TIERS.indexOf(tier);
-}
-
 // --- Kill cause words (§5.2) -----------------------------------------------------
 
 /**

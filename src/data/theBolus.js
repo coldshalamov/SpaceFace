@@ -24,7 +24,6 @@ export const BOLUS_CONE_COS = Math.cos((18 * Math.PI) / 180);
 export const BOLUS_IRIS_PERIOD = 20;
 export const BOLUS_IRIS_OPEN_AT = 2;
 export const BOLUS_IRIS_WINDOW = 6;
-export const BOLUS_IRIS_Z = 400;
 export const BOLUS_ACID_X0 = 200;
 export const BOLUS_ACID_X1 = 700;
 export const BOLUS_WALL_X = -700;
@@ -90,10 +89,6 @@ const LABELS = Object.freeze({
   bolus_pearl: 'Gall Pearl',
   bolus_mote: 'Lumen Mote',
 });
-
-export function bolusLabel(speciesId) {
-  return LABELS[speciesId] || 'Tissue';
-}
 
 export function bolusInCone(px, pz, rot, tx, tz, range = BOLUS_CONE_RANGE, cosMin = BOLUS_CONE_COS) {
   const dx = tx - px;

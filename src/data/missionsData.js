@@ -1802,11 +1802,6 @@ export function physicalMissionVariantFor(typeId, variantId) {
   return rows[0];
 }
 
-// FB-066 — the race archetype's course vocabulary (gate radius, gate count, pay bands, course
-// derivation) lives in src/data/raceCourses.js: courses are derived from frozen lane/sector
-// data, which this file deliberately does not import.
-export const RACE_MISSION_TYPE = 'race';
-
 // PQ-152.03 — mid-run twist clauses. Catalog ids live in missionConditions.js.
 // This map is the board-facing type each clause is allowed to stamp onto.
 export const TWIST_CLAUSE_LIVE_TYPES = Object.freeze({

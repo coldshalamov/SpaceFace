@@ -91,8 +91,6 @@ export const QUIET_BERTH_TUNING = {
 // The tow assist hire: a working tug's quoted fee. Below the yard's 150cr drive-weld
 // call-out on purpose — the assist only drags; it does not repair.
 export const TOW_ASSIST_FEE_CR = 140;
-export const TOW_ASSIST_RANGE = 2600;   // how far off the tug the target may sit when hired
-export const TOW_ASSIST_APPROACH = 140; // approach ring on the target for the attach
 export const TOW_ASSIST_TIMEOUT_S = 240;
 
 // --- Cue copy (station dialog reads these; no runtime control flow lives here) ---

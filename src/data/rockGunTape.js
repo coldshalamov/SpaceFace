@@ -89,11 +89,6 @@ export function tapeWaveClearSeconds(wave, mode) {
   return TAPE_FIRST_THROW_FLIGHT_S + throwsNeeded * TAPE_THROW_PERIOD_S;
 }
 
-/** Slowdown factor of a guns-only tape vs the rock tape for wave `wave`. */
-export function tapeGunsOnlySlowdown(wave) {
-  return tapeWaveClearSeconds(wave, 'guns') / Math.max(0.001, tapeWaveClearSeconds(wave, 'rocks'));
-}
-
 /** Slowdown of the guns-only tape across waves 1–10 (total clear time). */
 export function tapeGunsOnlySlowdownAll() {
   let guns = 0, rocks = 0;
@@ -102,16 +97,4 @@ export function tapeGunsOnlySlowdownAll() {
     rocks += tapeWaveClearSeconds(w, 'rocks');
   }
   return guns / Math.max(0.001, rocks);
-}
-
-/** Impact-kill share when the player runs the rock tape as their primary weapon — every
- * thrown kill is an impact tag; incidental gun chip is bounded by the multi-hit rate. */
-export function tapeImpactShare(mode = 'rocks') {
-  if (mode === 'guns') return 0;
-  // The rock tape kills by throw (impact). A fraction of hulls die to secondary physics
-  // (terrain_collision on the fling) — still impact. The residual is chip damage.
-  const killsPerThrow = tapeHitsPerThrow();
-  const impact = killsPerThrow;
-  const chip = 0.35; // stray gun chip per thrown kill, bounded
-  return impact / (impact + chip);
 }

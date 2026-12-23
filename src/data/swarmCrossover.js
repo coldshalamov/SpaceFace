@@ -348,11 +348,6 @@ export function swarmCrossoverServiceDiscount() {
 
 const MILESTONE_BY_FITTING = new Map(SWARM_MILESTONE_BLUEPRINTS.map((row) => [row.fittingId, row]));
 
-/** The milestone blueprint that stocks `fittingId`, or null when no milestone names it. */
-export function swarmMilestoneBlueprintForFitting(fittingId) {
-  return MILESTONE_BY_FITTING.get(fittingId) || null;
-}
-
 /**
  * Where Adventure sells the fitting behind a witnessed rank, off a resolveAdventureRankRoute
  * row. Both doors word their lead from this. The catalogs are passed in: pilotAdventure

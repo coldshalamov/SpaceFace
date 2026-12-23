@@ -42,12 +42,6 @@ function placeIdOf(ref) {
   return raw.replace(/\\/g, '/').replace(/^.*places\//, '').replace(/\.glb$/i, '') || null;
 }
 
-/** Index of a cooked record key, or 0 when the union does not carry it. */
-export function archetypeIndexOfKey(key) {
-  const index = INDEX_BY_KEY.get(key);
-  return index == null ? ARCHETYPE_INDEX_UNNAMED : index;
-}
-
 /** The cooked record key an archetype index names, or null for the unnamed sentinel / out of range. */
 export function archetypeNameForIndex(index) {
   if (!Number.isSafeInteger(index) || index < 1 || index >= ARCHETYPE_NAMES.length) return null;

@@ -269,25 +269,6 @@ export const COHORT_PHASE = Object.freeze({
   REFORM: 'reform',
 });
 
-export const COHORT_SHAPE_RIVER = Object.freeze({
-  id: 'cohort_river',
-  family: 'river',
-  spacingRule: 'dynamic_hull_clearance',
-});
-
-export const COHORT_SHAPE_CRESCENT = Object.freeze({
-  id: 'cohort_crescent',
-  family: 'crescent',
-  spacingRule: 'dynamic_hull_clearance',
-});
-
-export const COHORT_SHAPES = Object.freeze({
-  [COHORT_SHAPE_RIVER.id]: COHORT_SHAPE_RIVER,
-  [COHORT_SHAPE_CRESCENT.id]: COHORT_SHAPE_CRESCENT,
-  river: COHORT_SHAPE_RIVER,
-  crescent: COHORT_SHAPE_CRESCENT,
-});
-
 const FODDER_COAST = Object.freeze({
   coastMinS: 0.82,
   coastMaxS: 1.35,
@@ -350,10 +331,6 @@ export function getCohortRecipe(id) {
 
 export function getFormationShape(id) {
   return FORMATION_SHAPES[id] || null;
-}
-
-export function getCohortShape(id) {
-  return COHORT_SHAPES[id] || null;
 }
 
 export function hullClearanceSpacing(radii, scale = 1) {

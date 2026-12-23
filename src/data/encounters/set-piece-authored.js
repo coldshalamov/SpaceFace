@@ -407,10 +407,6 @@ export const AUTHORED_SET_PIECE_ENCOUNTERS = Object.freeze({
   }),
 });
 
-export function authoredSetPieceEncounter(id) {
-  return AUTHORED_SET_PIECE_ENCOUNTERS[id] || null;
-}
-
 /**
  * The encounter half of the catalog check: every piece has its encounter, the encounter's shape
  * is in the grammar's vocabulary, the primary role and every role a method hook (or its clear

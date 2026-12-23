@@ -24,10 +24,6 @@ export const SWARM_ARENA_MASS = Object.freeze({
  * classes it is cast in.
  */
 export const FOUNDRY_MASS_MAX_RADIUS = 26;
-export const FOUNDRY_MASS_BODIES = Object.freeze([
-  Object.freeze({ substance: 'slag', sizeClasses: Object.freeze(['pebble', 'boulder']), maxRadius: FOUNDRY_MASS_MAX_RADIUS }),
-  Object.freeze({ substance: 'metallic_ore', sizeClasses: Object.freeze(['pebble', 'boulder']), maxRadius: FOUNDRY_MASS_MAX_RADIUS }),
-]);
 
 export function swarmArenaMassFor(arenaId) {
   return SWARM_ARENA_MASS[arenaId] || null;

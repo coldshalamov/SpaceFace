@@ -1486,8 +1486,6 @@ function tenderServiceHailStatus(truth) {
 // missing/corrupt job, externally controlled or unmaterialized body) reports STATUS UNAVAILABLE —
 // never invented progress and never a completed job that did not happen.
 
-const ORDINARY_JOB_KINDS = new Set(['miner', 'hauler', 'patrol']);
-
 // npcJobs kernel phase vocabulary (npcJobs.js NPC_JOB_PHASE), player-language. Kept separate from
 // CAUSAL_PHASE_LABEL on purpose: those keys name Ceres event phases, and looking up a bare jobPhase
 // in that map mislabels an ordinary transit as UNDER ESCORT.

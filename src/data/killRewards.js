@@ -17,8 +17,6 @@ export const KILL_BURST_VEL_INHERIT = 0.4;
 export const KILL_BURST_EJECT_SPEED_MIN = 16;
 export const KILL_BURST_EJECT_SPEED_MAX = 38;
 
-export const KILL_REWARD_TIER_IDS = Object.freeze(['light', 'medium', 'heavy', 'ace']);
-
 const TOKEN_SETS = Object.freeze({
   ace: Object.freeze([
     'ace', 'named', 'named_ace', 'namedace', 'elite_ace', 'ace_pilot',

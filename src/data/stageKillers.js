@@ -65,7 +65,3 @@ export const STAGE_KILLERS = deepFreeze([
     playerHeatDps: 18,
   },
 ]);
-
-export function stageKillersForSector(sectorId) {
-  return STAGE_KILLERS.filter((killer) => killer.sectorId === sectorId);
-}

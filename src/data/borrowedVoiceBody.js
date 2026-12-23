@@ -3,7 +3,6 @@
 import { BORROWED_VOICE } from './borrowedVoice.js';
 export const borrowedVoiceRingRadius = 18;
 export const borrowedVoiceRingVisualRadius = 19.7;
-export const BORROWED_VOICE_RECORDER_MASS = 8;
 const SOURCE = {
   "ring": {
     "radius": 18,

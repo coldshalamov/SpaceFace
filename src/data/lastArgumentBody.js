@@ -10,10 +10,6 @@ export const LAST_ARGUMENT_FOOTPRINTS = Object.freeze([
   { id: 'port_battery', points: [[-82,-87],[37,-63],[36,-47],[-90,-68]] },
   { id: 'starboard_battery', points: [[-82,87],[-90,68],[36,47],[37,63]] },
 ]);
-export const LAST_ARGUMENT_SOCKETS = Object.freeze({
-  spine: [174, 5, 0], port: [-22, 6, -75], starboard: [-22, 6, 75],
-  aft: [-162, 4, 0], tether: [153, 0, 0],
-});
 function convexEnvelope(points) {
   const sorted = points.map(p => ({x:p.x,z:p.z})).sort((a,b)=>a.x-b.x||a.z-b.z);
   const cross=(a,b,c)=>(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);

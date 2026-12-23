@@ -26,7 +26,6 @@ export const RACE_GATE_COUNT = 6;
 export const RACE_RECORD_SPEED_WU_S = 120;
 /** Time-band multipliers on elapsed vs the posted record. */
 export const RACE_BAND_MULT = Object.freeze({ razor: 1.5, standard: 1.0, finish: 0.55 });
-export const RACE_BAND_IDS = Object.freeze(['razor', 'standard', 'finish']);
 /** razor pays only at-or-under this fraction of the record; standard at-or-under this. */
 const RAZOR_CAP_MULT = 1.15;
 const STANDARD_CAP_MULT = 1.9;

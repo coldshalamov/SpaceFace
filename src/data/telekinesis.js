@@ -39,7 +39,6 @@ export const TELEKINESIS_RECHARGE_S = Object.freeze([8, 7, 6, 5, 4]);
 export const TELEKINESIS_BASE_BOXES = 4;
 export const TELEKINESIS_MAX_BOXES = 6;
 export const STRONG_MIND_NODE_ID = SWARM_RANK_MIND_ID;
-export const WIDE_MIND_NODE_ID = 'conjurer_wide_mind';
 export const COLD_GRIP_NODE_ID = 'conjurer_cold_grip';
 /** Cold Grip: seconds a boxed body is held (stopped, no control) before the throw. */
 export const TELEKINESIS_COLD_GRIP_S = 2;
@@ -380,17 +379,6 @@ export function telekinesisOrbitRadiusFor(body, meanMass) {
   const mean = Math.max(finite(meanMass), 0.001);
   const ratio = Math.max(-0.6, Math.min(1.2, finite(body?.mass) / mean - 1));
   return TELEKINESIS_ORBIT_RADIUS_WU * (1 + 0.12 * ratio);
-}
-
-/**
- * Is this body a plate HELD IN ORBIT right now (D1/D2)? The orbit system stamps
- * `data.orbitHeld` at capture and clears it on throw/release/death; only a stamped plate is
- * a projectile-blocking, damageable shield body. Loose plates stay ordinary wreckage.
- */
-export function telekinesisOrbitHeldPlate(body) {
-  if (!body || body.alive === false) return false;
-  if (body.type !== 'wreck' && body.type !== 'debris') return false;
-  return !!(body.data && body.data.orbitHeld === true);
 }
 
 /**

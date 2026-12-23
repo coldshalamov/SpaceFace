@@ -288,11 +288,9 @@ export const VARIETY_ACE_IDS = Object.freeze(VARIETY_ROSTER.map((ace) => ace.id)
 export const VARIETY_ACES = Object.freeze(Object.fromEntries(
   VARIETY_ROSTER.map((ace) => [ace.id, ace]),
 ));
-export const RIVAL_ACE_IDS = Object.freeze(RIVAL_ROSTER.map((ace) => ace.id));
 export const RIVAL_ACES = Object.freeze(Object.fromEntries(
   RIVAL_ROSTER.map((ace) => [ace.id, ace]),
 ));
-export const MECHANIC_ACE_IDS = Object.freeze(MECHANIC_ROSTER.map((ace) => ace.id));
 export const MECHANIC_ACES = Object.freeze(Object.fromEntries(
   MECHANIC_ROSTER.map((ace) => [ace.id, ace]),
 ));

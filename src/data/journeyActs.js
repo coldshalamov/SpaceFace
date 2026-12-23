@@ -57,10 +57,6 @@ export function journeyActForBeat(beatIndex) {
   return JOURNEY_ACTS.find((act) => act.beats.includes(b)) || null;
 }
 
-export function journeyActByNum(num) {
-  return JOURNEY_ACTS.find((act) => act.num === num) || null;
-}
-
 /** Every act that starts at or before `beatIndex` (including the current one). */
 export function journeyActsThroughBeat(beatIndex) {
   if (beatIndex == null || beatIndex === '' || typeof beatIndex === 'boolean') return [];

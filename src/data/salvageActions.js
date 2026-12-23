@@ -44,7 +44,6 @@ export const SALVAGE_ACTIONS = Object.freeze({
   }),
 });
 
-export const SALVAGE_ACTION_IDS = Object.freeze(Object.keys(SALVAGE_ACTIONS));
 const LOAD_RECOVERY_ACTION = Object.freeze({
   ...SALVAGE_ACTIONS.cut_panel,
   verb: 'recover ore', label: 'Recover Ore',

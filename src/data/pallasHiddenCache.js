@@ -239,7 +239,3 @@ export function pallasHiddenCacheChoice(choiceId) {
 export function pallasHiddenCacheLot(choiceId) {
   return lotForChoice(choiceId);
 }
-
-export function isPallasHiddenCacheTerminal(phase) {
-  return TERMINAL_PHASES.has(phase);
-}

@@ -64,7 +64,6 @@ export const VETTING = Object.freeze({
 const STATION_ID = 'station_sker';
 const DOOR_FLOOR_REP = 1;         // station_sker is repGated — its dock floor is positive standing
 const MARK_REP = -30;             // factions.js dockAccess/repGated vocabulary: below this is a Mark
-const NEUTRAL_FLOOR = -29;        // bribeStanding lifts a buyable mark to exactly this floor
 
 const dist2 = (ax, az, bx, bz) => {
   const dx = ax - bx, dz = az - bz;

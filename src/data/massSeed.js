@@ -77,17 +77,6 @@ export const MASS_SEED_DEF = Object.freeze({
   }),
 });
 
-// Canonical lifecycle phases (bounded state machine; transitions only forward, plus collapse
-// from any live phase and idle from any phase via lifecycle clears).
-export const MASS_SEED_PHASES = Object.freeze([
-  'idle',
-  'travel',
-  'locking',
-  'active',
-  'warning',
-  'collapsing',
-]);
-
 // Exact attachment-cut reasons. tetherGameplay surfaces these through tether:broke so the
 // player always learns WHY the line went away.
 export const MASS_SEED_CUT_REASONS = Object.freeze({

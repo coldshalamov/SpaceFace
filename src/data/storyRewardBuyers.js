@@ -102,10 +102,6 @@ export const STORY_REWARD_BUYERS = Object.freeze({
   }),
 });
 
-export function stationForStoryBuyer(stationId) {
-  return STATION_BY_ID.get(stationId) || null;
-}
-
 /** The buyer row for `rewardId` + `choiceId`, or null. */
 export function storyBuyerRow(rewardId, choiceId) {
   const item = STORY_REWARD_BUYERS[rewardId];

@@ -64,7 +64,3 @@ export const SPECTRUM_PROP_KINDS = Object.freeze([
     footprint: Object.freeze([[-4, -28], [4, -28], [6, -8], [6, 24], [-6, 24], [-6, -8]]),
   }),
 ]);
-
-export function spectrumPropKind(id) {
-  return SPECTRUM_PROP_KINDS.find((kind) => kind.id === id) || null;
-}

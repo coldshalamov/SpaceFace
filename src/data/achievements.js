@@ -490,10 +490,6 @@ export function masteryFeatById(id) {
   return typeof id === 'string' ? MASTERY_FEAT_BY_ID.get(id) || null : null;
 }
 
-export function isKnownMasteryFeatId(id) {
-  return typeof id === 'string' && MASTERY_FEAT_BY_ID.has(id);
-}
-
 const BY_ID = new Map(ACHIEVEMENTS.map((def) => [def.id, def]));
 
 export function achievementById(id) {

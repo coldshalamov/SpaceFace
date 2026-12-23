@@ -45,10 +45,6 @@ export const OCCUPATIONAL_YARD_PLACE_IDS = Object.freeze([
   'place_worklight_tower',
 ]);
 
-export const ADMITTED_UNUSED_PLACE_IDS = Object.freeze([
-  ...ADMITTED_LANE_FURNITURE_PLACE_IDS,
-]);
-
 /** Visual radii for world dressing / POI markers. Sized from the production envelopes. */
 export const OCCUPATIONAL_PLACE_RADIUS = Object.freeze({
   place_lane_pin: 6,

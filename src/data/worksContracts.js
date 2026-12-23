@@ -360,7 +360,6 @@ export const WORKS_CONTRACTS = Object.freeze([
 ]);
 
 const BY_ID = new Map(WORKS_CONTRACTS.map((row) => [row.id, row]));
-export const worksContractById = (id) => BY_ID.get(id) || null;
 
 /** Rock types in a sector whose interior carries this ore. Empty means the job cannot be done there. */
 export function worksRockTypesFor(sectorId, ore) {
@@ -442,5 +441,3 @@ export function validateWorksContracts() {
   }
   return errors;
 }
-
-export const worksStationName = (stationId) => STATION_NAME.get(stationId) || 'the station';

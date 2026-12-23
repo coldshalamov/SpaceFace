@@ -29,8 +29,6 @@
 import { SWARM_WAVE_MAX, isSwarmBossWave, swarmWaveOf } from './swarmMode.js';
 import { swarmCourseFor } from './swarmCourse.js';
 
-export const SWARM_EVENT_SCHEMA_VERSION = 1;
-
 /** Event rounds land on waves 5, 15, 25… — the odd multiples of five the boss round skips. */
 export const SWARM_EVENT_EVERY = 5;
 

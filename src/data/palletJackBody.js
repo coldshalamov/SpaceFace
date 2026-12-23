@@ -1,7 +1,5 @@
 // Original Forge source projected into XZ. Three fixed solids preserve the open fork gap.
 export const PALLET_JACK_RADIUS = 20;
-export const PALLET_JACK_VISUAL_RADIUS = 20;
-export const PALLET_JACK_SOURCE_SCALE = 1;
 export const PALLET_JACK_MASS = 100;
 const PROXY = {
   "schemaVersion": 1,

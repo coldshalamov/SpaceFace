@@ -22,10 +22,8 @@ import { GYRE_SNARE } from './gyreSnare.js';
 import { BOMB_DEFS, bombDef } from './bombs.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
 import { WEAPONS } from './weapons.js';
-import { MODULES } from './modules.js';
 import { armedOrdnanceCounts, resolveImpulseChargeCapacity, arsenalTimeS as simNow } from './impulseChargeReadModel.js';
 import { swarmCallinById, swarmCallinCount } from './swarmDraft.js';
-import { ATTACK_TRAIT_BY_ID } from './attackTraits.js';
 import {
   bombWords, cloakWords, detonationText, finite, gyreWords, lineWords, payloadShortName, pinWords, plural, pullWords,
   rigWords, shoveWords, travelWords, wu,
@@ -157,7 +155,6 @@ export function readCloakState(state) {
 // ── fitted weapons ──────────────────────────────────────────────────────────────────────────────
 
 const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
-const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 
 function fittedIds(state) {
   const p = state && state.player;
@@ -431,9 +428,4 @@ export function createArsenalPresentation() {
 /** One-shot convenience for callers that do not keep a reader (tests, Help). */
 export function resolveArsenalPresentation(state, options = {}) {
   return createArsenalPresentation().read(state, options);
-}
-
-/** Display id → the trait name a fitted module carries (kept for armory text). */
-export function isAttackModifier(id) {
-  return !!ATTACK_TRAIT_BY_ID[id];
 }

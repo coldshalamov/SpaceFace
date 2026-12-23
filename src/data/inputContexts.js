@@ -36,12 +36,9 @@ export const CHART_KEYS = Object.freeze({
   '[': 'previousMark', ']': 'nextMark', enter: 'select', escape: 'close',
 });
 
-export const INPUT_CONTEXTS = Object.freeze(['swarm', 'station', 'map', 'combat', 'flight']);
-
 // R17 (2026-11-20): "Nothing may steal keys 1–5 in flight." Decision cards, the hail panel and
 // the comms / wingman radials answer on the five digits the powers never use: 6, 7, 8, 9, 0.
 export const PROMPT_ANSWER_KEYS = Object.freeze(['6', '7', '8', '9', '0']);
-export const PROMPT_ANSWER_SLOTS = PROMPT_ANSWER_KEYS.length;
 /** Slot index (0-based) a key answers, or -1. Accepts KeyboardEvent.code or .key. */
 export function promptAnswerSlot(key) {
   const m = /^(?:Digit|Numpad)?([0-9])$/.exec(String(key || ''));

@@ -29,8 +29,6 @@
 //   counterLead — optional {stem, foundryHazard}: the counter's closing clause names a Foundry-only
 //                 machine; off the Foundry the retry card swaps in the room's own hazard
 
-export const SWARM_CHARACTER_VERSION = 'swarm_character_v1';
-
 export const SWARM_PROTECTION_LAYERS = Object.freeze(['hull', 'armor', 'shield']);
 
 // The Bruiser's counter ends on a Foundry machine. Its stem is kept apart so a room without that

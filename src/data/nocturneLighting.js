@@ -7,7 +7,6 @@ function freeze(value) {
   return Object.freeze(value);
 }
 
-export const NOCTURNE_AUTHORING_VERSION = 1;
 // Existing visualFactory asteroid definitions with authored bright mineral/ice emission.
 export const NOCTURNE_LUMINOUS_ASTEROID_TYPES = freeze(['ast_metallic', 'ast_icy', 'ast_crystalline', 'ast_rare_exotic']);
 export const NOCTURNE_CONTENT_LIMITS = freeze({

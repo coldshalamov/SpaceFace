@@ -41,32 +41,6 @@
 
 import { faunaFamilyId } from './discoveryPresentation.js';
 
-export const FAUNA_DRIVES = Object.freeze([
-  'idle', 'drift', 'forage', 'investigate', 'shadow', 'defend',
-  'swarm', 'attach', 'feed', 'flee', 'return', 'migrate',
-  // Phase 5+ additions:
-  'dormant',   // casket worm — waits on vibration
-  'charge',    // bristle ram / furnace maw — high-speed approach posture
-  'trail',     // wake eel — follows a moving target's wake
-  'anchored',  // anchor beast — sessile, posture only
-  'captured',  // massline-latched (AE-059) — organism immobilized in the cradle
-  // Phase 16 additions:
-  'repair',    // suture mite — slow seam orbit knitting the colony's breaches
-  // fh2-u-food-web:
-  'hunt',      // a hunter closing on the prey body it picked — never the player
-]);
-
-// Stimulus vocabulary (AE-051). The drive engine resolves these against species.stimuli.
-export const FAUNA_STIMULI = Object.freeze([
-  'heat',           // sustained reactor/drive output nearby (furnace maw, lantern drift)
-  'vibration',      // impulse shocks, mining beam noise (casket worm wake trigger)
-  'scan',           // active scanner illumination (veil rays notice being observed)
-  'mass',           // proximity of a large hull (generic proximity)
-  'weapon',         // weapons discharge nearby (most fauna scatter)
-  'precursor_tone', // suppression fields from machine pylons — overrides everything
-  'spore_density',  // rupture blooms — nearby fauna switch to feed
-]);
-
 // Per-species grammar. Angles/ranges in WU; times in sim seconds.
 function bolusFauna(id, name, radius, speed, role, note) {
   return Object.freeze({
@@ -624,14 +598,6 @@ export function faunaOutruns(prey, hunter) {
 export const FAUNA_TAXONOMY = Object.freeze(Object.fromEntries(
   Object.keys(FAUNA_SPECIES).map(id => [id, `tax_${faunaFamilyId(id)}`]),
 ));
-
-// AE-053 — cosmetic microfauna aggregation: very small organisms exist only as dressing,
-// never as entities. A bloom state emits these as cheap motes (they carry no drive state).
-export const COSMETIC_MICROFAUNA = Object.freeze({
-  id: 'spore_mote_swarm',
-  placeId: 'alien_growth_spore_motes',
-  note: 'Distant cyst-shed particulate and juvenile glitter — visual only, zero sim cost.',
-});
 
 /** Species ids that rupture into bloom + juveniles (AE-054 carrier primitive). */
 export function carrierSpecies(speciesId) {

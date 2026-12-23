@@ -224,9 +224,6 @@ export const PILOT_EVOLUTIONS = Object.freeze([
   Object.freeze({ id: 'evolution_pile_driver', kind: 'evolution', name: 'Pile Driver', build: 'a ram that throws what it hits', text: 'Ram a ship and your mind throws it: it leaves at telekinesis speed and smashes the next.', requires: Object.freeze(['juggernaut', 'conjurer']) }),
 ]);
 
-/** Slingshot: each telekinesis level adds this fraction of a Line throw's speed (level 5 doubles it). */
-export const PILOT_SLINGSHOT_PER_TK_LEVEL = 0.2;
-
 // CX-144 rule 2 — the different-branch partner of every combat branch, read straight off the
 // named evolutions above (CX-022's build table in code): Orbital Saw pairs Gunner with Line,
 // Wrecking Ball pairs Knockback with Line, Freight Train pairs Ramming with Line, Meteor Shower
