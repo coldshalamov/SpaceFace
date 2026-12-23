@@ -171,6 +171,9 @@ function watch(el) {
   const raf = globalThis.requestAnimationFrame;
   const tick = () => {
     binding.watchFrame = 0;
+    // A screen put away or built ahead of time is not displayed: each look would lay the page out for
+    // nothing, five seconds long, over the fight. Showing it resizes the scroller, which seats it again.
+    if (typeof el.checkVisibility === 'function' && !el.checkVisibility()) return;
     const foot = el.nextElementSibling;
     if (!el.isConnected || binding.watchLeft <= 0 || binding.calm >= CALM_FRAMES || !foot || !foot.classList.contains(`${MARK}--foot`)) return;
     binding.watchLeft -= 1;
