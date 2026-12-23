@@ -136,6 +136,25 @@ test('prewarm disposal removes only old-context listeners from stage and shadow 
   assert.equal(uiStageReport().prewarm, null);
 });
 
+test('a requested screen asks for its set at once and draws nothing until the whole set is prepared', async (t) => {
+  reset(); t.after(reset);
+  const log = [];
+  setUiStagePartLoaderForTest(stubPartLoader(log));
+  const renderer = { ...stubRenderer(log),
+    compile(scene) { log.push({ op: 'issue', scene: scene.name }); }, clear() { log.push({ op: 'clear' }); } };
+  const state = flightState(log);
+  state.mode = 'menu';
+  state.ui.stageRequest = { scene: 'arena-foundry' };
+  assert.equal(presentUiStage({ render: { renderer }, state }), true);
+  assert.equal(ops(log, 'issue').length, 1, 'the sky and floor are building while the parts load');
+  assert.equal(ops(log, 'clear').length, 1);
+  assert.equal(ops(log, 'render').length, 0, 'the door never waits on a shader inside a draw');
+  await settle(() => uiStageReport().phase === 'live', 'the door to prepare');
+  presentUiStage({ render: { renderer }, state });
+  assert.ok(ops(log, 'render').length > 0);
+  assert.equal(ops(log, 'clear').length, 1);
+});
+
 test('releasing a stage during prop admission does not start its hull load afterward', async (t) => {
   t.after(reset);
   const calls = [];

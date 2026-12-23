@@ -641,7 +641,8 @@ function presentStageWorld({ render, state, frameDt = 0 } = {}) {
 
   try {
     if (stage.warmupPending === true && stage.id !== BERTH_SCENE) warmupStage(stage, renderer);
-    drawStage(stage, renderer, state, dt);
+    if (contentSettled(stage)) drawStage(stage, renderer, state, dt);
+    else clearToGround(stage, renderer);
   } catch (error) {
     dedupWarn('uiStage.stage-draw', '[uiStage] stage draw failed', error);
     publishStatus(request, 'unavailable');
@@ -1039,6 +1040,43 @@ function canvasIsVisible(renderer, stage) {
   return stage.canvasVisible;
 }
 
+/** The set is whole (or will never be): everything it draws has been through prepareForFirstDraw. */
+const contentSettled = built => built.phase === 'live' || built.phase === 'no-hull';
+
+/**
+ * Until then the screen's own plate is the picture, so the canvas only has to be blank. Drawing the
+ * sky and floor of a set still being prepared built their shaders inside that draw: opening the Swarm
+ * door stood still for one and a half to three seconds.
+ */
+function clearToGround(built, renderer) {
+  const previousTarget = renderer.getRenderTarget();
+  const previousClear = renderer.getClearColor(_stageClear);
+  const previousClearAlpha = renderer.getClearAlpha();
+  try {
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(built.spec.sky.ground, 1);
+    renderer.clear?.();
+  } finally {
+    renderer.setRenderTarget(previousTarget);
+    renderer.setClearColor(previousClear, previousClearAlpha);
+  }
+}
+
+/** Ask for the set's own shaders now, so the driver builds them while the authored parts load. */
+function issueSetPrograms({ renderer, rig, scene, camera, captureOnly, prewarm }) {
+  if (captureOnly || prewarm || typeof renderer?.compile !== 'function') return;
+  const previousTarget = renderer.getRenderTarget();
+  const previousShadows = renderer.shadowMap.enabled;
+  try {
+    renderer.setRenderTarget(null);
+    renderer.shadowMap.enabled = rig.shadows;
+    renderer.compile(scene, camera);
+  } finally {
+    renderer.setRenderTarget(previousTarget);
+    renderer.shadowMap.enabled = previousShadows;
+  }
+}
+
 function motionAllowed(state) {
   const video = state && state.settings && state.settings.video;
   if (video && video.motionReduce) return false;
@@ -1128,6 +1166,7 @@ function buildStage(id, renderer, request, hullFile, options = {}) {
   };
 
   applyCamera(built, 0);
+  issueSetPrograms(built);
   // The painted backdrop is admitted with the rest of the set: the first frame that shows the
   // hull also shows the painting, never a gradient that pops to a picture.
   if (spec.sky.plate) built.skyPlateLoad = loadSkyPlate(built, sky, spec);
