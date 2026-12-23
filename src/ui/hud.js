@@ -4545,7 +4545,9 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     let tagShown = false;
     let gunsTagSeat = null;
     const lineDivergent = truth.divergent && truth.reason === TARGET_REASON.LINE_TARGET;
-    if (lineDivergent && helpers.worldToScreen) {
+    // In a Swarm the word is a lesson: it rides the pilot's first real run, then the gear alone says it.
+    const gunsTaught = isSwarmGlass(state) && state.run?.telemetry?.newPilot !== 1;
+    if (lineDivergent && !gunsTaught && helpers.worldToScreen) {
       const effId = truth.effectiveGunTargetId;
       const effEnt = effId === tid ? tgt : resolveWorldPresentationEntity(state, effId);
       const effAnchor = effEnt && effEnt.alive ? presentedEntityAnchor(effEnt) : null;
