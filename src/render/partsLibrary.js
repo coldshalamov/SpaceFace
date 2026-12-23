@@ -16253,7 +16253,7 @@ const VISIBLE_MODULE_BUDGET_FRACTION = 0.15;
 // hardpoints. Keyed on `mods` capability keys so trophy/unique variants ride free.
 const VERB_MODULE_MOD_KEYS = new Set([
   'masslineHeadId', 'towFlail', 'tetherReelRateMult', 'tetherSpoolMult',
-  'hullBurst', 'ramDamageDealtMult', 'swingDrive', 'boostTopSpeedPct', 'phaseBlink',
+  'hullBurst', 'ramDamageDealtMult', 'swingDrive', 'boostTopSpeedPct', 'phaseBlink', 'heroManeuver',
   'droneBay', 'jumpDriveTier', 'countermeasure', 'pointDefense', 'repulsionTrap',
   'impulseChargeCapacity', 'cloakBaseRadius', 'heatLure', 'captureSurvivalMult',
   'lootMagnetRange', 'magnetRange', 'scannerRadiusMult',
