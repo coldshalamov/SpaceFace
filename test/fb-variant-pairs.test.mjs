@@ -38,9 +38,12 @@ test('FB-017: the zealot is a guardian — escort_screen on the row plus a prow 
   const spec = makeEnemySpawnSpec('choir_zealot', 4, { x: 0, z: 0 });
   assert.equal(spec.data.ai.combatDoctrineId, CombatDoctrineId.ESCORT_SCREEN,
     'spawn path stamps the guardian doctrine');
-  // Swarm mode still packs it — the stamp table owns the battle type, the row owns the default.
-  assert.equal(swarmDoctrineStamp('choir_zealot', { swarm: true }), 'pack_pursuit',
-    'inside a swarm wave the zealot still joins the pack rush');
+  // Swarm mode does not pack it either: the stamp table is wasp-only mass, and the choir
+  // keeps its authored escort_screen in a pack (its ward is the nearest packmate).
+  assert.equal(swarmDoctrineStamp('choir_zealot', { swarm: true }), null,
+    'inside a swarm wave the zealot keeps its guardian doctrine, not the pack rush');
+  assert.equal(swarmDoctrineStamp('wasp_swarmer', { swarm: true }), 'pack_pursuit',
+    'only the wasp mass rushes packed in swarm mode');
   assert.equal(swarmDoctrineStamp('choir_zealot', { swarm: false }), null,
     'outside a swarm wave the zealot keeps its own guardian doctrine');
 });
