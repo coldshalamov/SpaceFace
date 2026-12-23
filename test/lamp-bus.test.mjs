@@ -483,7 +483,7 @@ test('two lamp phases on one shared opaque trim keep independent pulse and reduc
 test('lamps are signal-role only: no illustrated-surface hook, no ILLUSTRATED_SURFACE_KEY bump', () => {
   // The paint-shader key is versioned and bumps when the generated shader changes.
   // The tripwire stands — a bump lands only by consciously updating this literal.
-  assert.equal(ILLUSTRATED_SURFACE_KEY, 'spaceface-illustrated-surface-v22-nocturne');
+  assert.equal(ILLUSTRATED_SURFACE_KEY, 'spaceface-illustrated-surface-v23-nocturne');
   const red = forgeLamp('Material_Emissive_NavRed', 'glow_red');
   applyAuthoredMaterialProfile(red, 'signal', { assetId: 'SF_TEST', slot: 'hull' });
   assert.equal(red.userData.spacefaceIllustratedSurface, undefined, 'a lamp never wears the paint shader');

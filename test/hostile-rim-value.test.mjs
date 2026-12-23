@@ -112,7 +112,7 @@ test('the shader hook reads the hostile flag live and leaves other materials at 
   assert.equal(b.uniforms.sfAlbedoFloor.value, 0.28);
   assert.ok(Math.abs(b.uniforms.sfHostileRim.value.w - 0.85) < 1e-9);
   assert.ok(b.fragmentShader.includes('sfHostileRim') && b.fragmentShader.includes('sfAlbedoFloor'));
-  assert.ok(b.fragmentShader.includes('diffuseColor.rgb *= clamp(mix(sfFloorY, sfAlbedoFloor'), 'the floor scales the paint');
+  assert.ok(b.fragmentShader.includes('diffuseColor.rgb *= min(sqrt(sfAlbedoFloor / max(sfFloorY'), 'the floor scales the paint');
   assert.ok(!b.fragmentShader.includes('+= vec3(max(sfAlbedoFloor'), 'and never adds grey');
   assert.ok(b.fragmentShader.includes('sfHostileKey * sfSideOn'), 'the rim is for edges: a flat deck seen from behind keeps its paint');
   friendly.userData.sfHostile = true;

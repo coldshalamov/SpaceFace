@@ -19,7 +19,7 @@ import { PLOW_RIM_COLOR_UNIFORM, PLOW_RIM_GAIN, PLOW_RIM_POWER } from './forceLa
 // fresnel rim on the key side. The hull builder flags the hostile clone (userData.sfHostile =
 // true, plus sfHostileWeight 'light' | 'medium' | 'heavy' | 'boss'); every other material gets
 // zero strength and an untouched surface. Read live, so a flag set after first compile lands.
-// The floor scales the paint, never adds grey: a dark red hull becomes a lighter red, not a pink one; the rim carries the heat and the facing.
+// The floor scales the paint, never adds grey: a dark red hull becomes a lighter red, not a pink one. The square root keeps half the contrast between panels; the rim carries the heat and the facing.
 export const HOSTILE_ALBEDO_FLOOR = 0.28;
 export const HOSTILE_RIM_COLOR = 0xff6a2a;
 export const HOSTILE_RIM_STRENGTH = Object.freeze({ light: 0.85, medium: 0.72, heavy: 0.54, boss: 0.54 });
@@ -28,7 +28,7 @@ export function hostileRimParams(userData) {
   return { floor: HOSTILE_ALBEDO_FLOOR, rim: HOSTILE_RIM_STRENGTH[userData.sfHostileWeight] ?? HOSTILE_RIM_STRENGTH.medium };
 }
 
-export const ILLUSTRATED_SURFACE_KEY = 'spaceface-illustrated-surface-v22-nocturne';
+export const ILLUSTRATED_SURFACE_KEY = 'spaceface-illustrated-surface-v23-nocturne';
 const TAG = 'spacefaceIllustratedSurfaceHook';
 const LIGHT_NEEDLE = '#include <lights_fragment_end>';
 const OUTPUT_NEEDLE = 'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';
@@ -621,7 +621,7 @@ export function installIllustratedSurface(material) {
           diffuseColor.rgb, sfLookAlbedoSaturation), vec3(0.0));
         if (sfAlbedoFloor > 0.0) {
           float sfFloorY = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-          if (sfFloorY < sfAlbedoFloor) diffuseColor.rgb *= clamp(mix(sfFloorY, sfAlbedoFloor, 0.7) / max(sfFloorY, 0.02), 1.0, 3.0);
+          if (sfFloorY < sfAlbedoFloor) diffuseColor.rgb *= min(sqrt(sfAlbedoFloor / max(sfFloorY, 0.02)), 3.0);
         }
         metalnessFactor = clamp(metalnessFactor * sfSurfaceMetalnessScale, 0.0, 1.0);
         metalnessFactor = mix(metalnessFactor, metalnessFactor * 0.80, 1.0 - metalnessFactor);
