@@ -59,11 +59,11 @@ const FRAGMENT = /* glsl */`
       // not a beam. Too fine for the pixels it averages out instead of crawling.
       float turn = vAlong * uRopeSpan / 2.2 + vSide * 0.55;
       float groove = mix(smoothstep(0.1, 0.9, abs(fract(turn) - 0.5) * 2.0), 0.5,
-        smoothstep(0.3, 0.6, fwidth(turn))) * mix(0.55, 0.42, uTension);
+        smoothstep(0.5, 0.9, fwidth(turn))) * mix(0.9, 0.75, uTension);
       float away = (vAlong - uRopeNick) / 0.022;
       float nick = uRopeNick < 0.0 ? 0.0 : exp(-away * away);
       light = mix(uColor * edge, mix(uRopeCore, uColor, groove), core)
-        * uIntensity * (1.0 - groove * 0.5)
+        * uIntensity * (1.0 - groove * 0.55)
         + vec3(1.0) * nick * edge * 2.6;
       cover = mix(rim * 0.62, 1.0, edge);
       // The rim itself: near-black navy, never pure black.
