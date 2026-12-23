@@ -7,6 +7,8 @@ import { SECTORS } from '../src/data/sectors.js';
 import { SWARM_DROP_DEFS } from '../src/data/swarmDrops.js';
 import { SWARM_ARENA_LADDER } from '../src/data/swarmArenaLadder.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
+import { arenaBossIdentityFor } from '../src/data/arenaBossIdentities.js';
+import { BOSS_HULL_BY_DRESSING_KIND } from '../src/data/wholeShipVisualIdentity.js';
 import {
   swarmContentManifest, adventureSectorManifest, swarmRunEnemyIds, adventureEnemyPoolForSector,
   adventureTrafficShipIds, WRECK_FAMILY_CLASSES,
@@ -51,7 +53,14 @@ function oSwarm({ maxWave = 150, arenaId = null, playerShipId = null } = {}) {
     for (const id of tier.placeIds || []) entries.push({ family: 'arena-prop', id, key: `arena-prop|${id}` });
   }
   const arenas = arenaId ? [arenaId] : COMBAT_LAB_ARENAS.map((arena) => arena.id);
-  for (const id of arenas) entries.push({ family: 'arena-set', id, key: `arena-set|${id}` });
+  for (const id of arenas) {
+    entries.push({ family: 'arena-set', id, key: `arena-set|${id}` });
+    // Arena boss skins with their own whole-ship hull ride the manifest as enemy-hull rows.
+    const dressing = arenaBossIdentityFor(id)?.dressing;
+    if (dressing && Object.hasOwn(BOSS_HULL_BY_DRESSING_KIND, dressing)) {
+      entries.push({ family: 'enemy-hull', id: dressing, key: `enemy-hull|${dressing}` });
+    }
+  }
   if (playerShipId) entries.push({ family: 'player-hull', id: playerShipId, key: `player-hull|${playerShipId}` });
   return oSort(entries);
 }
