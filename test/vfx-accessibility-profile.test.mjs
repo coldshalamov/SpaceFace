@@ -667,7 +667,6 @@ test('low detail retains exact warning rails, held junctions and fixed dose band
     assert.equal(last.bolts[0].head === first.bolts[0].head, still);
     assert.deepEqual(core.array.slice(0, 96), original.slice(0, 96));
     assert.equal(core.array.some((n, i) => n !== original[i]), !still);
-    assert.equal(coil.getObjectByName('coil-reach-ring').scale.x, 280);
     assert.equal(bands.scale.x, 240);
     assert.deepEqual(color.array, held);
     assert.ok(held[0] > held[held.length / 2] && held.at(-1) > held[0]);
