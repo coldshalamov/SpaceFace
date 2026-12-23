@@ -215,6 +215,15 @@ export default defineEncounter(trigger, {
     "actor": "faction_dmc"
   },
   "livedVignette": true,
+  "stranger": {
+    "sectorId": "sector_vesta_forge",
+    "at": {
+      "x": -60,
+      "z": 60
+    },
+    "noticeR": 700,
+    "minSimS": 0
+  },
   "motive": "lane_courtesy",
   "engagementTrigger": "hailed",
   "title": "RELIEF LAMP",

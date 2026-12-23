@@ -16,6 +16,7 @@ import { hasFittedModule } from '../core/fittedModules.js';
 import { occupantGenerationOf } from '../core/entity.js';
 
 const HOP_CAP = 12;
+const STRANGER_LEFT_R = 1500;
 const MOTIONS = new Set(['hold', 'orbit', 'creep', 'ring', 'weave', 'depart', 'face', 'chase', 'tow', 'column', 'vulture']);
 const AWAIT_KINDS = new Set([
   'latched', 'strained', 'displaced', 'near', 'released', 'settled', 'parked',
@@ -790,6 +791,9 @@ export function compileVignette(spec) {
         return;
       }
       if (phase.verb === 'offer' && now >= (live.deadlineAt || 0)) {
+        // Flying past a stranger is not an answer: they go, and are there on a later pass.
+        const pilot = live.data?.stranger && live.anchor && playerOf(d, state);
+        if (pilot && distBetween(pilot.pos, live.anchor) > STRANGER_LEFT_R) return d.abort(live, 'walked_away');
         this.choose(d, live, state, spec.timeoutChoice);
         return;
       }

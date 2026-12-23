@@ -20,6 +20,7 @@ const SCAN_S = 6;
 const STRANGER_RETRY_S = 600;
 const STRANGER_SCAN_S = 1;
 const STRANGER_INNER_R = 400;
+const STRANGER_HOLD_R = 1500;
 const GAP_S = 90;
 const AMBIENT_GAP_S = 15;
 
@@ -37,6 +38,11 @@ function strangerRetryMap(dir) {
 }
 export function __setStrangersForTest(list) { STRANGERS = list; }
 export function pickStranger(dir, sectorId, player, now, list = strangerList()) {
+  return nearestStranger(dir, sectorId, player, now, list, STRANGER_INNER_R);
+}
+
+/** The nearest stranger still waiting between `innerR` and `outerR` (default: their own notice ring). */
+function nearestStranger(dir, sectorId, player, now, list, innerR, outerR = null) {
   const seen = (dir.stats && dir.stats.livedSeen) || {};
   const retry = (dir.stats && dir.stats.strangerRetryAt) || {};
   let best = null;
@@ -48,7 +54,7 @@ export function pickStranger(dir, sectorId, player, now, list = strangerList()) 
     if (now < (Number(enc.stranger.minSimS) || 0)) continue;
     const mark = sectorLocalToGlobalForSector(enc.stranger.at, sectorId);
     const dist = Math.hypot(player.pos.x - mark.x, player.pos.z - mark.z);
-    if (dist < STRANGER_INNER_R || dist > (Number(enc.stranger.noticeR) || 700)) continue;
+    if (dist < innerR || dist > (outerR || Number(enc.stranger.noticeR) || 700)) continue;
     if (dist < bestDist) {
       bestDist = dist;
       best = { enc, mark };
@@ -255,6 +261,9 @@ export function tickLivedVignettes(runtime) {
   const overlay = livedOverlayFor(sectorId);
   const player = state.playerId != null && state.entities ? state.entities.get(state.playerId) : null;
   if (!sectorId || !player || player.alive === false || !player.pos) return;
+  // One visitor at a time, and a person at their place comes before a rolled scene: without this the
+  // rotation takes the slot the moment the pilot enters the zone and the stranger is never met.
+  if (nearestStranger(dir, sectorId, player, now, strangerList(), 0, STRANGER_HOLD_R)) return;
   const local = globalToSectorLocalForSector(player.pos, sectorId);
   if (!local) return;
   const authoredZone = zoneAt(sectorId, local.x, local.z);

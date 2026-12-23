@@ -3,6 +3,9 @@ import test from 'node:test';
 import { __setStrangersForTest, pickStranger, tickLivedVignettes } from '../src/systems/livedWorldDirector.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { isDustLaneEncounter } from '../src/data/dustLane.js';
+import { createSimulation } from '../src/core/sim.js';
+import { ENCOUNTERS } from '../src/data/encounters.js';
+import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { isOpeningSettling } from '../src/onboarding/opportunityAdmission.js';
 
 const SECTOR = 'sector_ceres_belt';
@@ -120,4 +123,88 @@ test('(g) dust lane excludes strangers', () => {
   };
   assert.equal(isDustLaneEncounter({ ...base, stranger: { sectorId: SECTOR, at: { x: 0, z: 0 } } }), false);
   assert.equal(isDustLaneEncounter({ ...base }), true);
+});
+
+// The people who are really out there, through the real director: a pilot flies the line from a gate
+// or a dock towards the next place and somebody hails.
+const ROUTES = {
+  tin_hymn: ['sector_helios_prime', { x: 1280, z: -420 }, { x: -2388, z: 1592 }],
+  dark_cones: ['sector_ceres_belt', { x: 2866, z: -1910 }, { x: -1100, z: 620 }],
+  relief_lamp: ['sector_vesta_forge', { x: 0, z: -3526 }, { x: -480, z: 720 }],
+  cold_kettle: ['sector_tethys_junction', { x: 1050, z: 380 }, { x: -3280, z: 0 }],
+  skiff_saturday: ['sector_tethys_junction', { x: 1050, z: 380 }, { x: -2729, z: 1819 }],
+};
+
+function realFlight(id) {
+  const [sectorId, from, to] = ROUTES[id];
+  const sim = createSimulation({ seed: 4242, systems: [encounterDirector] });
+  const { state, bus } = sim;
+  state.mode = 'flight';
+  state.simTime = 1000;
+  state.world.currentSectorId = sectorId;
+  const director = sim.registry.get('encounterDirector');
+  let nextId = 9e5;
+  director.helpers = { ...director.helpers, spawnEntity: (opts) => {
+    const e = { id: nextId++, type: opts.type || 'ship', alive: true, pos: { ...opts.pos }, vel: { x: 0, z: 0 },
+      rot: 0, radius: 10, mass: 100, data: opts.data || {} };
+    state.entities.set(e.id, e);
+    return e;
+  } };
+  const a = sectorLocalToGlobalForSector(from, sectorId);
+  const b = sectorLocalToGlobalForSector(to, sectorId);
+  const length = Math.hypot(b.x - a.x, b.z - a.z);
+  const player = { id: 1, type: 'ship', alive: true, pos: { ...a }, vel: { x: 0, z: 0 }, rot: 0, radius: 10, mass: 100, data: {} };
+  state.playerId = player.id;
+  state.entities.set(player.id, player);
+  const done = [];
+  bus.on('encounter:resolved', (p) => done.push(p));
+  const dir = () => state.encounterDirector;
+  /** Move `distance` along the line in one-second steps, asking the lane each second. */
+  const fly = (distance, stop) => {
+    for (let d = 0; d < distance; d += 100) {
+      player.pos.x += (b.x - a.x) / length * 100;
+      player.pos.z += (b.z - a.z) / length * 100;
+      state.simTime += 1;
+      tickLivedVignettes({ state, registry: sim.registry });
+      if (stop?.()) return true;
+    }
+    return false;
+  };
+  const wait = (seconds) => {
+    for (let i = 0; i < seconds && dir().live[`lived:${id}`]; i++) {
+      state.simTime += 1;
+      director.update(1, state);
+    }
+  };
+  return { sim, state, bus, player, done, dir, fly, wait, length };
+}
+
+for (const id of Object.keys(ROUTES)) {
+  test(`${id}: hails a pilot on the ordinary route, and an answer settles it for good`, () => {
+    const t = realFlight(id);
+    try {
+      const live = () => t.dir().live[`lived:${id}`];
+      assert.ok(t.fly(t.length, () => !!live()), 'the scene starts on the way');
+      assert.equal(live().data.stranger, true);
+      t.wait(12);
+      const enc = ENCOUNTERS[id];
+      t.bus.emit('encounter:choose', { encounterId: `lived:${id}`, choiceId: enc.choices[0].id });
+      t.wait(5);
+      assert.equal(t.done.at(-1).outcome, enc.choices[0].id);
+      assert.equal(t.dir().stats.livedSeen[id], enc.choices[0].id);
+      assert.equal(pickStranger(t.dir(), ROUTES[id][0], t.player, 1e6, [enc]), null);
+    } finally { t.sim.dispose?.(); }
+  });
+}
+
+test('flying past is not an answer: no grudge, and they are there on a later pass', () => {
+  const t = realFlight('dark_cones');
+  try {
+    t.fly(t.length, () => !!t.dir().live['lived:dark_cones']);
+    t.player.pos.x += 5000;
+    t.wait(90);
+    assert.equal(t.done.at(-1).outcome, 'aborted:walked_away');
+    assert.equal(t.dir().stats.livedSeen?.dark_cones, undefined);
+    assert.ok(t.dir().stats.strangerRetryAt.dark_cones > 1000, 'back after the retry');
+  } finally { t.sim.dispose?.(); }
 });
