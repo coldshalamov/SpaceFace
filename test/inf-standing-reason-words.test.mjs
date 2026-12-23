@@ -90,7 +90,7 @@ test('compound families speak their tails as words', () => {
   assert.equal(repReasonLabel('gate3:contest_won'), 'gate three (contest won)');
   assert.equal(repReasonLabel('special500:guilt_filed'), 'the five hundred (guilt filed)');
   assert.equal(repReasonLabel('occupation_switch:bonded_hauler'), 'occupation changed (bonded hauler)');
-  assert.equal(repReasonLabel('spillover:war_won'), 'ally/rival spillover (war outcome support)');
+  assert.equal(repReasonLabel('spillover:war_won'), 'ally/rival spillover (backed the winners)');
   for (const sample of DYNAMIC_FAMILY_SAMPLES) {
     assert.ok(!MACHINE_RESIDUE.test(repReasonLabel(sample)), `${sample} reads as words`);
   }
@@ -100,8 +100,8 @@ test('border crossings and the war outcomes read as the deeds they are', () => {
   assert.equal(repReasonLabel('verge:clean_transit'), 'clean border transit');
   assert.equal(repReasonLabel('verge:border_flight'), 'fled the border');
   assert.equal(repReasonLabel('verge:unauthorized_crossing'), 'crossed the border unwelcome');
-  assert.equal(repReasonLabel('war_won'), 'war outcome support');
-  assert.equal(repReasonLabel('war_lost'), 'war outcome loss');
+  assert.equal(repReasonLabel('war_won'), 'backed the winners');
+  assert.equal(repReasonLabel('war_lost'), 'backed the losers');
 });
 
 test('a future unphrased id falls back to words, never code', () => {

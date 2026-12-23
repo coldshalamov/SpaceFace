@@ -182,7 +182,7 @@ test('beam head: expired tracked job names the lapsed window; stale pin reads th
     [delivery()], 'm_old',
   );
   const head = recommendedActions(state, state.missions.active, state.ui.trackedMissionId)[0];
-  assert.match(head.body, /Old ore run is no longer tracked — the window lapsed\./);
+  assert.match(head.body, /Old ore run is no longer tracked — you ran out of time\./);
   assert.equal(head.missionId, 'm_next');
 });
 

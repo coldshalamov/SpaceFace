@@ -23,7 +23,7 @@ test('every known failure reason reads as the toast words, sentence-cased, never
 
 test('race DNF and expired receipts use the shared words', () => {
   assert.match(row({ reason: 'race_left_course' }).meta, /Reason: You left the course/);
-  assert.match(row({ outcome: 'expired', reason: 'deadline' }).meta, /Reason: The window lapsed/);
+  assert.match(row({ outcome: 'expired', reason: 'deadline' }).meta, /Reason: You ran out of time/);
 });
 
 test('a broken contract term names the term, matching the toast', () => {
@@ -44,7 +44,7 @@ test('a voided failure shows the returned deposit; a forfeit still shows the los
   const voided = row({ reason: 'failed_external', collateralRefundCr: 120 });
   assert.match(voided.body, /No payout · 120 cr stake returned/);
   assert.doesNotMatch(voided.body, /forfeited/);
-  assert.match(voided.meta, /Reason: The objective went down to someone else/);
+  assert.match(voided.meta, /Reason: The target’s already gone/);
 
   const forfeit = row({ reason: 'abandoned', collateralLostCr: 300, repDelta: -3 });
   assert.match(forfeit.body, /No payout · -3 contract standing · 300 cr stake forfeited/);

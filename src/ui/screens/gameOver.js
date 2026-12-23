@@ -286,7 +286,7 @@ export function capitalBossRetryOffer(ctx = {}) {
     fightId,
     bossName,
     actTitle,
-    caption: `Back to ${bossName} — ${actTitle}. Same costs as the dock.`,
+    caption: `Back to ${bossName} for ${actTitle}. Same costs as the dock.`,
   };
 }
 
@@ -430,7 +430,7 @@ export const gameOverScreen = {
     rangeOffer.hidden = true;
     this._summaryEls.rangeOffer = rangeOffer;
     stage.appendChild(rangeOffer);
-    const recovery = el('p', 'k-sentence sf-go-recovery', 'Recovery receipt pending.');
+    const recovery = el('p', 'k-sentence sf-go-recovery', 'Checking the tow cost.');
     this._recoveryEl = recovery;
     stage.appendChild(recovery);
     // SP2-188 — the results sheet gains one line on the defeat where the channel noticed a
@@ -957,15 +957,14 @@ export const gameOverScreen = {
         const dock = recovery.stationId ? entitySpanHtml('station:' + recovery.stationId, name) : name;
         this._recoveryEl.innerHTML = [dock, recovery.costCr != null && escapeHtml(costText), escapeHtml(cargoText)].filter(Boolean).join(' · ');
       } else {
-        this._recoveryEl.textContent = ironman ? 'Ironman. Save sealed.' : 'No recovery available.';
+        this._recoveryEl.textContent = ironman ? 'Ironman. Save sealed.' : 'No tow back to dock.';
       }
     }
     if (this._channelEl) {
       const ui = ctx && ctx.state && ctx.state.ui;
       const fired = !!(ui && ui.readEverythingFired);
       this._channelEl.textContent = fired
-        ? 'One last popup arrives as the sheet renders and dismisses itself: YOU READ '
-          + 'EVERYTHING. THE CHANNEL NOTICED.'
+        ? 'You read everything. The channel noticed.'
         : '';
       this._channelEl.hidden = !fired;
     }
