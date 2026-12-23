@@ -43,6 +43,10 @@ for (const wave of [5, 10]) test('boss beside round ' + wave, t => {
   at(1.9);
   assert.ok(!card.hidden);
   at(2);
+  // The two seconds are up: the plate is cut at once on a beat, or tears away over
+  // SWARM_PLATE_TEAR_S (0.11 s) when no beat owns the glass.
+  assert.ok(card.hidden || card.dataset?.tear === '1', 'cut, or tearing away');
+  at(2.12);
   assert.ok(card.hidden);
   assert.deepEqual(cues, [.6]);
 });
