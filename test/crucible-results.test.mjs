@@ -65,7 +65,6 @@ import { injectCruciblePreparation } from '../src/ui/orrery/cruciblePreparationL
 import { governTree } from '../src/ui/orrery/typeGovernor.js';
 import { createCabinetEntryBand } from '../src/ui/swarmCabinet.js';
 import { fakeDom as cabinetDom } from './helpers/fake-dom.mjs';
-import { DECKPLATE_TOKENS_CSS } from '../src/ui/deckplate/tokens.js';
 import { renderResultsSheet, resultsSheetModel } from '../src/ui/screens/resultsSheet.js';
 import { comboSummary } from '../src/systems/stuntCombo.js';
 import { swarmArcadeSeedFor } from '../src/data/swarmLadder.js';
@@ -912,23 +911,21 @@ test('a Gauntlet debrief never names the Swarm hangar wallet', () => {
   assert.ok(!practice.lines.includes(deposit));
 });
 
-test('the first Swarm results describe the free gun as starting equipment', () => {
+test('a round-one death names the gun the door fitted, read off the ship', () => {
   const h = boot();
   try {
     beginActive(h, 'swarm');
     h.state.run.telemetry.zeroScrapOpening = true;
-    const defId = 'wpn_autocannon_s';
-    h.state.player.ownedShips = [{ defId: 'ship_hornet', fittings: [defId],
-      fittedInstances: [{ defId, instanceId: 'starter-1' }] }];
-    h.state.run.modifiers.push({ defId, offerId: 'sidearm', instanceId: 'starter-1', wave: 1, startingEquipment: true });
+    // The door's gun is an ordinary fitted gun: no grant is recorded on the run for it.
+    h.state.player.ownedShips = [{ defId: 'ship_hornet', fittings: ['wpn_autocannon_s'] }];
     h.bus.emit('run:waveStarted', { wave: 1 });
     h.bus.emit('player:death', DEFEAT_RECEIPT);
 
     const result = survivalResults.lastResult();
-    assert.equal(result.openingEquipment?.gun?.defId, defId);
+    assert.equal(result.swarmBuild?.hullId, 'ship_hornet');
     // Rewritten to Run Over (04_SWARM.md §8): the build is one line — hull, free starting gun,
     // the Pilot Tree branches. The between-round armory's draft ledger is retired (§2).
-    const { lines } = mountResults(result);
+    const { lines } = mountResultsWithState(result, h.state);
     assert.ok(lines.includes('Your build'));
     // The hull and its fit, said once: the starting gun's bare draft name never rides ahead of it
     // (it read 'Autocannon S · Hornet + Autocannon S').
@@ -2181,10 +2178,12 @@ test('FX-RESULTS-PLATE-SKIN: results + industry sheets are square riveted plate,
   }
 
   // Pass the winning family through the real governor; an Archivo label is the positive control.
+  const deckplateCss = readFileSync(new URL('../styles/deckplate.generated.css', import.meta.url), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
   function governedWrites(body) {
     const token = body.match(/font-family:\s*var\((--dp-face-[\w-]+),[^;]*\)\s*!important/)?.[1];
     assert.ok(token, 'the heading must win against an important font-family');
-    const fontFamily = DECKPLATE_TOKENS_CSS.match(new RegExp(`${token}:\\s*([^;]+)`))?.[1];
+    const fontFamily = deckplateCss.match(new RegExp(`${token}:\\s*([^;]+)`))?.[1];
     assert.ok(fontFamily, token);
     const writes = {};
     const el = { nodeType: 1, tagName: 'P', childNodes: [{ nodeType: 3, nodeValue: 'Heading' }],
