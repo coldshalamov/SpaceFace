@@ -272,10 +272,9 @@ export const runSession = {
         const carried = this._pilotRun(this.state);
         this._handsThisBreak = carried && carried.pilot.offer ? 1 : 0;
         // Deal one at a time from the bank the pilot brought to this break.
-        this._openingDraft = !!carried && isSwarmRuleset(carried.ruleset) && (payload.previousPhase === 'loadout'
-          || (this._checkpointStart != null && carried.wave === this._checkpointStart));
-        const firstBreak = carried?.wave === 1 && isSwarmRuleset(carried.ruleset)
-          && payload.previousPhase !== 'loadout';
+        this._openingDraft = !!carried && isSwarmRuleset(carried.ruleset)
+          && this._checkpointStart != null && carried.wave === this._checkpointStart;
+        const firstBreak = carried?.wave === 1 && isSwarmRuleset(carried.ruleset);
         this._handLimit = firstBreak ? 1 : this._openingDraft || (carried?.wave === 0 && isSwarmRuleset(carried.ruleset))
           ? carried.pilot.banked : HANDS_PER_BREAK;
         this._refreshCarriedHandWildSlot(carried);

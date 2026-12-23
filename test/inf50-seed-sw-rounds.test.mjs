@@ -4,7 +4,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { waveOpeningLine } from '../src/systems/survivalAnnounce.js';
-import { circuitPanelLines } from '../src/ui/screens/crucibleDraft.js';
 import { OBJECTIVE_WORDS, survivalHud } from '../src/ui/survivalHud.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { VoiceQueue } from '../src/ui/voiceArbiter.js';
@@ -58,16 +57,10 @@ test('seed 4242: later cohort slots name a different contract, and stage one def
   }
   const commander = circuitRoundFor(runAt(11), 11);
   assert.equal(commander.commanderName, CIRCUIT_COMMANDER_NAME);
-  const panel = circuitPanelLines(runAt(10));
-  assert.match(panel.next, new RegExp(`assassinate ${CIRCUIT_COMMANDER_NAME}`));
   assert.equal(OBJECTIVE_WORDS.collect, 'CORES');
   assert.equal(OBJECTIVE_WORDS.nodes, 'NODES');
   assert.equal(OBJECTIVE_WORDS.defend, 'BEACON');
   assert.equal(OBJECTIVE_WORDS.escort, 'ESCORT');
-  const escortPanel = circuitPanelLines(runAt(14));
-  assert.match(escortPanel.next, /escort the freighter/);
-  const defendPanel = circuitPanelLines(runAt(2));
-  assert.match(defendPanel.next, /defend the beacon/);
 });
 
 test('seed 4242: elite and challenge raise pressure and purse, and the ordinary room remains', () => {

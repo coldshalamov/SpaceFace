@@ -60,6 +60,11 @@ export function swarmFloorOpen(run) {
   return swarmFloorBreath(run) && (!run.pilot?.offer || run.telemetry?.deferredHandWave === run.wave);
 }
 
+/** The run is waiting on its cards, not on a pilot who is flying the cleared floor. */
+export function runHandUp(run) {
+  return run?.phase === 'draft' && !swarmFloorOpen(run);
+}
+
 export function swarmFloorPadCanBuy(run, offer) {
   return run?.phase === 'active' || swarmFloorOpen(run) || (foundryGunIntro(run) && offer?.installation === 'kinetic_turret');
 }

@@ -7,6 +7,7 @@ import { pilotInterruptsHeliosArrival } from '../runtime/adventureArrival.js';
 import { readFrameOrigin } from './frameCoordinates.js';
 import { CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CAMERA_ZOOM_MAX, CAMERA_ZOOM_MIN, DEFAULT_ZOOM } from './tabletopPolicy.js';
 import { CAMERA_FRAMING_CONFIG } from '../data/cameraFraming.js';
+import { runHandUp } from '../data/swarmFloor.js';
 import { ORCHARD_GEOMETRY } from '../data/anvilOrchardBody.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
@@ -916,10 +917,10 @@ export function createCameraDirector() {
   // promotion, so a look completing this tick hands the frame to its waiter instead of
   // the waiter's expiry racing it (mutual-kill death). Returns true when an active look
   // may render this frame. The rest kind is raised/cleared by the one live signal —
-  // the hand of 3 open is state.run.phase === 'draft' — through the same records.
+  // the hand of 3 is up (runHandUp) — through the same records.
   function advanceLookQueue(frameDt, wallDt, state, pairModeOwns) {
     const now = clockS;
-    const restWanted = !!(state && state.run && state.run.phase === 'draft');
+    const restWanted = runHandUp(state?.run);
     let restIdx = findLookRecord('rest');
     if (restWanted && restIdx < 0) {
       const slot = allocLookSlot();

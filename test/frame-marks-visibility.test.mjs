@@ -49,6 +49,9 @@ test('pure predicate: draft and a dead player hide the marks, live play keeps th
   assert.equal(marksVisibility({ run: { phase: 'combat' }, player: { alive: true } }), 1);
   assert.equal(marksVisibility({ run: { phase: 'draft' }, player: { alive: true } }), 0);
   assert.equal(marksVisibility({ run: { phase: 'combat' }, player: { alive: false } }), 0);
+  // The cards are taken and the pilot is flying the cleared floor, waiting to call the next round.
+  assert.equal(marksVisibility({ run: { ruleset: 'swarm', phase: 'draft', wave: 3, pilot: { offer: null } },
+    player: { alive: true } }), 1);
 });
 
 test('fade scalar steps 1 -> 0 over exactly 0.2 s and snaps back clean', () => {

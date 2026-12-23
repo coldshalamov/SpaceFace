@@ -20,7 +20,6 @@ import {
   circuitRoundFor,
   circuitTreasurePick,
 } from '../src/systems/survivalCircuit.js';
-import { circuitPanelLines } from '../src/ui/screens/crucibleDraft.js';
 
 const DT = 1 / 60;
 const SEED = 4242;
@@ -237,10 +236,8 @@ test('seed 4242: the armory opens the bench, and leaving it skips the stage', ()
   assert.equal(named(h, 'run:wavePlanned').length, planned);
   const bench = circuitChoicesFor(h.state.run);
   assert.deepEqual(bench.map((entry) => entry.kind), ['service_done']);
-  const panel = circuitPanelLines(h.state.run);
-  assert.equal(panel.status, CIRCUIT_SERVICES.find((svc) => svc.id === 'armory').line);
   const stock = named(h, 'run:draftOffered').at(-1).payload;
-  assert.equal(stock.notice, 'The bench is open. Buy, then leave the bench to skip this stage.');
+  assert.equal(stock.notice, 'Bench stop.');
   assert.ok(Array.isArray(stock.offers) && stock.offers.length > 0, 'the bench still has rows to buy');
 
   const left = pick(h, bench[0].id);
@@ -292,7 +289,7 @@ test('seed 4242: repair tops a damaged hull for run credits and skips the stage'
     && entry.payload.reason === 'circuit_repair').length, 1);
   assert.equal(named(h, 'run:awarded').filter((entry) => entry.payload
     && entry.payload.reason === 'circuit_repair_refund').length, 0);
-  assert.equal(named(h, 'run:draftOffered').at(-1).payload.notice, 'Hull topped. This stage is skipped.');
+  assert.equal(named(h, 'run:draftOffered').at(-1).payload.notice, 'Hull restored.');
   skipped(h, 'repair');
   assert.equal(named(h, 'run:wavePlanned').length, planned);
 });

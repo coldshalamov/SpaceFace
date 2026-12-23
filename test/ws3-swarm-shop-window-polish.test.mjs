@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import { swarmShopWindowEntries, adventureSourceClueForWeapon } from '../src/data/swarmCrossover.js';
 import { formatWeaponShopFigures } from '../src/data/gunFamilies.js';
-import { offerCardLines, refitRowLines } from '../src/ui/screens/crucibleDraft.js';
+import { offerCardLines } from '../src/ui/screens/crucibleDraft.js';
 import { WEAPONS } from '../src/data/weapons.js';
 const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def && def.id, def]));
 import { pilotBendGroupFor, pilotNodeStanding, PILOT_BEND_GROUPS, PILOT_NODES } from '../src/data/pilotTree.js';
@@ -34,7 +34,7 @@ test('formatWeaponShopFigures produces the five-part comparison line', () => {
   assert.equal(parts.length, 5, `five parts: ${figs.summary}`);
 });
 
-test('weapon offer cards and refit rows carry the figures line', () => {
+test('weapon offer cards carry the figures line', () => {
   const state = { entities: new Map(), playerId: 1 };
   const offer = {
     id: 'offer1', defId: 'wpn_autocannon_m', kind: 'weapon', verb: 'Fit',
@@ -43,10 +43,6 @@ test('weapon offer cards and refit rows carry the figures line', () => {
   const card = offerCardLines(offer, state);
   if (WEAPON_BY_ID.has('wpn_autocannon_m')) {
     assert.ok(card.figures === null || /·/.test(card.figures), 'figures line present or cleanly null');
-  }
-  const row = refitRowLines({ slotIndex: 0, slotType: 'weapon', defId: 'wpn_autocannon_m', name: 'Autocannon M' });
-  if (WEAPON_BY_ID.has('wpn_autocannon_m')) {
-    assert.ok(row.figures === null || /·/.test(row.figures));
   }
 });
 

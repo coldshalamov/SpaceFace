@@ -600,7 +600,11 @@ export const survivalResults = {
     // because the comparison it exists to make is between two runs of the same sea.
     if (!this._rematchByKey) this._rematchByKey = new Map();
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    this._unsubs.push(this.bus.on('run:started', () => this._reset()));
+    this._unsubs.push(this.bus.on('run:started', p => {
+      this._reset();
+      // A resumed run already cleared the rounds behind it; it may walk out before flying another.
+      if (p?.swarmResumed) this._deepestWave = this.state.run?.wave || 0;
+    }));
     // A card in a deal (even one picked) is not a demonstration. Listen to landed effects.
     const witness = (id, owner) => {
       const run = this.state.run;
@@ -1684,7 +1688,7 @@ export const survivalResults = {
       ? challenge.ruleset
       : 'arc';
     result.unlocksEarned = [];
-    result.highestRoundEntered=this._highestEntered;
+    result.highestRoundEntered=Math.max(this._highestEntered,this._deepestWave);
     result.lastRoundCleared=this._deepestWave;
     if (this._endlessTwistsBeaten && this._endlessTwistsBeaten.length > 0) {
       result.endlessTwistsBeaten = this._endlessTwistsBeaten.map((row) => ({ ...row }));

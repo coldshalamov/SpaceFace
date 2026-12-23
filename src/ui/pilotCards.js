@@ -1186,10 +1186,13 @@ export function createPilotBreathController({ state, bus }) {
     const deck = getPromptDeck();
     if (!deck) return;
     advanceWave = signature;
-    const choices = [{ id: 'next', label: `Round ${wave + 1}`, accept: true }];
-    if (bet) choices.push({ id: 'bet', label: kilnBreathLine(bet) });
+    const nextName = swarmCourseFor(wave + 1, run.arenaId)?.name;
+    // On a pad A is Pull and B is Shove, and the floor is still in play. Neither may start a round.
+    // Swarm leaves D-pad right and left free.
+    const choices = [{ id: 'next', label: `Round ${wave + 1}`, accept: true, pad: 'cargo' }];
+    if (bet) choices.push({ id: 'bet', label: kilnBreathLine(bet), pad: 'mine' });
     deck.offerDecision({
-      id: advanceId, sender: 'ROUND CLEAR', headline: swarmCourseFor(wave + 1, run.arenaId)?.name || '',
+      id: advanceId, sender: 'ROUND CLEAR', headline: nextName ? `Next: ${nextName}` : '',
       choices,
       onChoose(id) {
         if (id === 'bet') {

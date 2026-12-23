@@ -28,6 +28,7 @@ import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { addEnvironmentHeat } from '../systems/environmentMaterials.js';
 import { GRAVITY_MARK_STATUS_ID } from '../data/combatDefs.js';
 import { swarmFortifyDevice, SWARM_FORTIFY_SCHEMA_VERSION } from '../data/swarmFortify.js';
+import { swarmFloorBreath } from '../data/swarmFloor.js';
 import { isSwarmRoomTooth, swarmPilotHasActed } from '../systems/swarmSafety.js';
 import { capitalPlateUnderLine, REGENT_CROWN_PLATE } from './capitalPlates.js';
 import { resolveBossPlateDamageMod } from './bossArmorPlates.js';
@@ -402,9 +403,9 @@ export function createDamageRouter(context, statusService, options = {}) {
     // first real input, exactly like the cohort's own admission above. The room's own teeth
     // (rim slam, crusher jaws) are NOT held: an idle body parked in the crusher is still
     // caught by the room, which is the "room is friend AND foe" law.
-    const openingOriginKind = origin && typeof origin.kind === 'string' ? origin.kind : '';
-    if (playerIsDamageTarget(state, target) && !swarmPilotHasActed(state)
-      && openingOriginKind !== 'arena_slam' && openingOriginKind !== 'crusher_jaws') {
+    // Between rounds nothing hurts the pilot, teeth included: that wait has no clock.
+    if (playerIsDamageTarget(state, target) && (swarmFloorBreath(state.run)
+      || (!swarmPilotHasActed(state) && !isSwarmRoomTooth(origin)))) {
       const rejectedResult = rejected('swarm_waiting_for_player', input, packet);
       rejectedResult.impulseApplied = impulseResult.applied;
       return rejectedResult;

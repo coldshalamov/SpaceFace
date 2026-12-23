@@ -275,7 +275,14 @@ for (const device of ['keyboard', 'pad', 'pointer']) test(`the floor waits for $
   tick();
   assert.equal(state.run.phase, 'draft');
   if (device === 'keyboard') document.dispatch('keydown', { key: 'Enter', code: 'Enter' });
-  else if (device === 'pad') assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
+  else if (device === 'pad') {
+    // A is Pull and B is Shove out here. The floor is still in play, so they stay the ship's.
+    assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), false);
+    assert.equal(deck.gamepadCapture({ cancel: { pressed: true } }), false);
+    tick(2);
+    assert.equal(state.run.phase, 'draft');
+    assert.equal(deck.gamepadCapture({ cargo: { pressed: true } }), true);
+  }
   else assert.equal(deck.choose('swarm:next-round', 'next'), true);
   tick(2);
   ctl.tick();

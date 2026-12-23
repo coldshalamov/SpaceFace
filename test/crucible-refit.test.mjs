@@ -14,7 +14,7 @@ import { ships } from '../src/systems/ships.js';
 import { economy } from '../src/systems/economy.js';
 import { save } from '../src/save/saveSystem.js';
 import { survivalDraft } from '../src/systems/survivalDraft.js';
-import { refitFootLines, refitRowLines } from '../src/ui/screens/crucibleDraft.js';
+import { refitFootLines } from '../src/ui/screens/crucibleDraft.js';
 
 const ARENA = 'helios_core';
 const SEED = 7;
@@ -223,13 +223,6 @@ test('the refit reaches a spare that is not the newest', () => {
     'including the OLDEST — the whole run inventory, not just the last card drafted',
   );
 
-  // And the screen renders every one of them as a choice.
-  const lines = refitRowLines(empty);
-  assert.equal(lines.action, 'Fit');
-  assert.equal(lines.disabled, false);
-  assert.equal(lines.options.length, empty.spares.length);
-  assert.ok(lines.options.some((option) => option.instanceId === oldest.instanceId));
-
   // Fitting the one that is NOT newest actually lands.
   harness.bus.emit('run:refitFitRequested', { slotIndex: empty.slotIndex, instanceId: oldest.instanceId });
   assert.equal(activeShip(harness).fittings[empty.slotIndex], 'wpn_railgun_m');
@@ -278,22 +271,6 @@ test('a refused strip is reported too', () => {
   assert.equal(changed.payload.ok, false);
   assert.match(changed.payload.reason, /already empty/);
   assert.equal(survivalDraft.lastNotice(), changed.payload.reason);
-});
-
-test('an empty slot with nothing to put in it says so', () => {
-  const lines = refitRowLines({ slotIndex: 2, defId: null, name: null, spares: [] });
-  assert.equal(lines.label, 'Slot 3');
-  // The plain words the packet asked for: weapon slots read Gun N, shield slots read Shield N.
-  assert.equal(refitRowLines({ slotIndex: 0, slotType: 'weapon', defId: null, name: null, spares: [] }).label, 'Gun 1');
-  assert.equal(refitRowLines({ slotIndex: 1, slotType: 'shield', defId: null, name: null, spares: [] }).label, 'Shield 2');
-  assert.equal(lines.disabled, true);
-  assert.match(lines.value, /no spare/i);
-  assert.deepEqual(lines.options, []);
-
-  const filled = refitRowLines({ slotIndex: 0, defId: 'wpn_railgun_m', name: 'Railgun M', spares: [] });
-  assert.equal(filled.action, 'Strip');
-  assert.equal(filled.value, 'Railgun M');
-  assert.equal(refitRowLines(null), null);
 });
 
 test('the refit surface asks the owner for spares and never reaches for the newest one', () => {

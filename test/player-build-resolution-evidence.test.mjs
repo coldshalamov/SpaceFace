@@ -275,11 +275,8 @@ test('the DOM predicate records only the first source reveal and leaves lean fli
   assert.equal(waitForPlayerBuildFlightDom(name), false, 'an active retry keeps waiting');
   loadingHidden = true;
   screens.style.display = 'block';
-  screens.querySelector = selector => selector.includes('crucibleDraft')
-    ? { getClientRects: () => [1], style: { visibility: 'visible' } } : null;
-  assert.deepEqual(waitForPlayerBuildFlightDom({ allowArmory: true, mark: name }), { openingArmory: true });
   assert.equal(waitForPlayerBuildFlightDom(name), false);
-  assert.equal(attempts().length, 0, 'equipment selection is not a ready flight');
+  assert.equal(attempts().length, 0, 'an open screen is not a ready flight');
   screens.style.display = 'none';
   assert.equal(waitForPlayerBuildFlightDom(null), true);
   assert.equal(attempts().length, 0);

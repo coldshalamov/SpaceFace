@@ -96,15 +96,6 @@ export function waitForPlayerBuildFlightDom(domReadyMark) {
       qualityPreset: failure.getAttribute('data-quality-preset'),
     } };
   }
-  // A fresh Swarm slot may open the starting shelf before the first flight.
-  // Return control to the driver once. Never stamp the shelf as a flight frame.
-  if (domReadyMark?.allowArmory && loadingHidden && !screensClosed) {
-    const draft = screens?.querySelector?.('[data-screen="crucibleDraft"][aria-modal="true"]');
-    if (draft?.getClientRects().length && window.getComputedStyle(draft).visibility !== 'hidden') {
-      return { openingArmory: true };
-    }
-  }
-  if (domReadyMark?.allowArmory) domReadyMark = domReadyMark.mark;
   if (!(hudReady && screensClosed && canvasReady && loadingHidden)) return false;
   if (domReadyMark) {
     try {

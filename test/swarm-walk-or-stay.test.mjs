@@ -3,6 +3,7 @@ import test from 'node:test';
 import { gamepadGlyphForAction, getPromptDevice, setPromptDevice } from '../src/ui/bindings.js';
 import { benchStop } from './helpers/bench-stop.mjs';
 import { installDom } from './helpers/mini-dom.mjs';
+import { loadCrucibleMeta, swarmResumeFor, useCrucibleMetaStorage } from '../src/systems/survivalRecords.js';
 import { crucibleRefitScreen, walkOrStayLines } from '../src/ui/screens/crucibleDraft.js';
 
 function door(t, wave = 10) {
@@ -14,7 +15,11 @@ function door(t, wave = 10) {
   screen.mount(root, ctx);
   screen.onShow(ctx);
   t.after(() => { screen.dispose(); dom.restore(); });
-  const key = (key, code) => root.listeners.keydown[0]({ key, code, preventDefault() {}, stopPropagation() {} });
+  const key = (key, code, repeat = false) => {
+    let taken = false;
+    root.listeners.keydown[0]({ key, code, repeat, preventDefault() { taken = true; }, stopPropagation() {} });
+    return taken;
+  };
   assert.equal(dom.document.activeElement, screen._stay);
   assert.equal(screen._panel.hidden, true);
   assert.equal(screen._ship.hidden, true);
@@ -30,6 +35,8 @@ test('Stay owns a lost Enter and disarms Walk until the next door', t => {
   document.activeElement = null;
   key('Enter');
   assert.equal(document.activeElement, screen._done);
+  assert.equal(key('Enter', 'Enter', true), true, 'the Enter that said Stay, still held, never launches');
+  assert.equal(state.run.phase, 'refit');
   screen.refresh();
   assert.equal(screen._door.hidden, true);
   assert.equal(screen._ship.hidden, false);
@@ -94,8 +101,35 @@ test('door counts earned Scrap and legacy secured Scrap, never checkpoint money'
   assert.match(lines.stay, /639 Scrap/);
   assert.match(walkOrStayLines({ ...run, practice: true }).walk, /Nothing kept/);
   for (const wave of [11, 30, 40]) assert.equal(walkOrStayLines({ ...run, wave }), null);
-  run.telemetry.tally = { rounds: 0 };
-  assert.equal(walkOrStayLines(run), null);
   run.telemetry = { circuit: {} };
   assert.equal(walkOrStayLines(run), null);
+});
+
+test('a run quit at the door comes back to the door, then launches the next round', t => {
+  const bag = new Map();
+  const storage = { getItem: k => bag.get(k) ?? null, setItem: (k, v) => bag.set(k, String(v)), removeItem: k => bag.delete(k) };
+  useCrucibleMetaStorage(storage);
+  t.after(() => useCrucibleMetaStorage(null));
+  const { state, bus, tick, opened } = benchStop(t, 10);
+  assert.ok(walkOrStayLines(state.run));
+  bus.emit('game:exitToMenu', { source: 'exit_to_menu' });
+  assert.equal(state.run.phase, 'inactive');
+  const resume = swarmResumeFor(loadCrucibleMeta(storage));
+  assert.equal(resume.wave, 11);
+
+  state.mode = 'loading';
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: resume.seed,
+    arenaId: resume.arenaId, startWave: resume.wave, resume });
+  bus.emit('run:loadoutReady', {});
+  bus.emit('run:openingPrepareRequested', {});
+  state.mode = 'flight';
+  opened.length = 0;
+  for (let i = 0; i < 5 && state.run.phase !== 'refit'; i++) tick();
+  assert.equal(state.run.phase, 'refit');
+  assert.deepEqual(opened, ['crucibleRefit']);
+  assert.ok(walkOrStayLines(state.run), 'the way out is still open');
+  bus.emit('run:refitCloseRequested', {});
+  tick();
+  assert.equal(state.run.wave, 11);
+  assert.equal(swarmResumeFor(loadCrucibleMeta(storage)).run.telemetry.resumeAtStop, undefined, 'past the door, the fight is the saved place');
 });

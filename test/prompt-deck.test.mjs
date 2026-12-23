@@ -394,13 +394,11 @@ test('disabled choices never claim a digit — the key routes to the next visibl
   assert.equal(routeDigit(entries, 'law', '7'), null);
 });
 
-test('countdown grammar counts whole seconds and stands down to the flight-active line', () => {
+test('countdown grammar counts whole seconds and says nothing on an untimed card', () => {
   assert.equal(deadlineText(30, 18.4), 'Choose a response · 12 seconds');
   assert.equal(deadlineText(30, 29.2), 'Choose a response · 1 second');
   assert.equal(deadlineText(30, 40), 'Choose a response · 0 seconds');
-  assert.equal(deadlineText(null, 10), 'Choose a response. Flight remains active.');
-  assert.equal(deadlineText(30, 18, 'SCAN AUTHORIZED'), 'SCAN AUTHORIZED',
-    'an explicit status flag replaces the countdown line (the flag slot repeats it)');
+  assert.equal(deadlineText(null, 10), '');
 });
 
 test('slot claim mirrors the digit walk — borrowed rail sockets show the printed answers', () => {

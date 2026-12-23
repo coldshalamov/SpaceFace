@@ -4,8 +4,7 @@
 // accident. What the refit itself lacked: every refresh() wiped the rows (destroying focus and
 // resetting every spare picker to its first option — acting on hardpoint 1 silently reset
 // hardpoint 2's pick), nothing scrolled a focused row into the scroll column, and only Escape
-// worked from the keyboard. These tests pin the spare-choice guard as a pure contract and the
-// wiring — focus capture/restore across the row rebuild, scroll-to-focused, the keyboard row
+// worked from the keyboard. These tests pin the wiring — focus capture/restore across the row rebuild, scroll-to-focused, the keyboard row
 // walk, and the modal gating that keeps input away from flight.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,27 +13,12 @@ import { readFileSync } from 'node:fs';
 import {
   crucibleRefitScreen,
   crucibleDraftScreen,
-  rememberedSpareChoice,
 } from '../src/ui/screens/crucibleDraft.js';
 import { swarmOpeningGuns } from '../src/ui/crucibleLaunch.js';
 import { playMechanical } from '../src/ui/deckplate/transition.js';
 import { openSwarmRig } from '../src/ui/screens/rig.js';
 import { swarmDoorStarterCards, swarmDoorSheetForStarterId } from '../src/ui/swarmDoorTraits.js';
 import { dispatch, installDom } from './helpers/mini-dom.mjs';
-
-const OPTIONS = [
-  { instanceId: 11, label: 'Pulse Laser S' },
-  { instanceId: 22, label: 'Scattergun' },
-  { instanceId: 33, label: 'Salvage Rig' },
-];
-
-test('the remembered spare is honored while it fits and pruned when it does not', () => {
-  assert.equal(rememberedSpareChoice(OPTIONS, 22), '22', 'the player\u2019s pick survives a rebuild');
-  assert.equal(rememberedSpareChoice(OPTIONS, '33'), '33', 'string ids match by value');
-  assert.equal(rememberedSpareChoice(OPTIONS, 99), null, 'a consumed/unfittable pick is pruned, not reset to option 1');
-  assert.equal(rememberedSpareChoice(OPTIONS, null), null);
-  assert.equal(rememberedSpareChoice([], 22), null);
-});
 
 test('neither footer offers the deleted Fortify key', () => {
   const source = readFileSync(new URL('../src/ui/screens/crucibleDraft.js', import.meta.url), 'utf8');
@@ -60,7 +44,8 @@ test('Bench keeps the focused picker and the selected spare over owner refreshes
   const screen = Object.create(crucibleRefitScreen);
   const root = document.createElement('section');
   document.body.append(root);
-  const spares = OPTIONS.map(o => ({ ...o, name: o.label }));
+  const spares = [[11, 'Pulse Laser S'], [22, 'Scattergun'], [33, 'Salvage Rig']]
+    .map(([instanceId, name]) => ({ instanceId, name, label: name }));
   const ctx = {
     bus: { on: () => () => {}, emit() {} },
     state: { run: { ruleset: 'swarm', phase: 'refit', wave: 10, credits: 25 } },

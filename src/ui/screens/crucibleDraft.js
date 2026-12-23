@@ -13,21 +13,15 @@ import {
 } from '../../systems/survivalExtraction.js';
 import {
   circuitArenaLine,
-  circuitBossFor,
   circuitChoicesFor,
-  circuitFor,
-  circuitRoundFor,
-  circuitRouteView,
-  circuitStateError,
   CIRCUIT_EVENT,
   CIRCUIT_SERVICES,
-  CIRCUIT_STAGE_COUNT,
 } from '../../systems/survivalCircuit.js';
 import { isLastSurvivalWave } from '../../systems/survivalRun.js';
 import { el, cue, attachHoldVerb, bindHoldActivation } from '../kit/index.js';
 export { bindHoldActivation } from '../kit/holdVerb.js';
 import { crucibleFittingDescription } from '../crucibleCombatReadout.js';
-import { decorateEntityNode, entityLabel } from '../entityResolver.js';
+import { decorateEntityNode } from '../entityResolver.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { injectCrucibleRefitLayouts } from '../orrery/crucible-refitLayouts.js';
 import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from '../bindings.js';
@@ -76,10 +70,6 @@ function fittingName(defId) {
   if (!defId) return 'empty';
   return DEF_NAME_BY_ID.get(defId) || prettyDefId(defId);
 }
-
-const SLOT_WORD = Object.freeze({
-  weapon: 'Weapon', shield: 'Shield', engine: 'Engine', utility: 'Utility', thruster: 'Thruster',
-});
 
 /** Card text for one offer. Exported so a check can assert the wording without a DOM. */
 export function offerCardLines(offer, state) {
@@ -140,181 +130,13 @@ export function rerollControlLines(state, notice = null) {
   };
 }
 
-/**
- * INF-060: the remembered spare choice for a hardpoint, honored only while it still fits. The
- * refit keeps the player's per-hardpoint pick across refreshes; a choice whose instance was
- * consumed (fitted elsewhere) or that no longer fits is pruned rather than silently re-applied.
- * Pure so a check can pin the guard without a DOM.
- */
-export function rememberedSpareChoice(options, remembered) {
-  if (remembered == null) return null;
-  const match = (Array.isArray(options) ? options : [])
-    .find((o) => String(o.instanceId) === String(remembered));
-  return match ? String(match.instanceId) : null;
-}
-
 const WEAPON_DEF_BY_ID = new Map(WEAPONS.map((def) => [def && def.id, def]));
-
-function finiteNum(value) {
-  return Number.isFinite(value) ? value : null;
-}
-
-function shortNum(value) {
-  return String(Math.round(value * 10) / 10);
-}
-
-/** A spare's option label. Weapon spares carry their authored figures in the scales' own plain
- * words — fire and impact — never dps/impulse jargon; anything else stays bare. */
-function spareOptionLabel(spare) {
-  const base = spare.name || prettyDefId(spare.defId);
-  const def = spare && WEAPON_DEF_BY_ID.get(spare.defId);
-  const dps = finiteNum(def && def.dps);
-  const impulse = finiteNum(def && def.impulsePerHit);
-  if (dps == null && impulse == null) return base;
-  const parts = [];
-  if (dps != null) parts.push(`fire ${shortNum(dps)}`);
-  if (impulse != null) parts.push(`impact ${shortNum(impulse)}`);
-  return `${base} — ${parts.join(' · ')}`;
-}
-
-/**
- * One honest fitting comparison (INF-036): weapon spares for the same empty hardpoint,
- * contrasted on the two authored axes combat actually pays — sustained fire (dps) and
- * shove (impulsePerHit, the physics-kill currency). Both spares take the SAME slot, so
- * mount scaling applies equally and the leaders hold in the next encounter. The numbers
- * are the defs' own; no range, homing, heat, or other capability is ever claimed, so the
- * screen cannot imply a fitting can do what it cannot. Null unless two or more spares
- * resolve to weapon defs carrying both figures — one comparison, everywhere else untouched.
- */
-export function weaponSpareContrast(spares) {
-  const entries = [];
-  for (const spare of Array.isArray(spares) ? spares : []) {
-    const def = spare && WEAPON_DEF_BY_ID.get(spare.defId);
-    const dps = finiteNum(def && def.dps);
-    const impulse = finiteNum(def && def.impulsePerHit);
-    if (dps == null || impulse == null) continue;
-    entries.push({ name: spare.name || prettyDefId(spare.defId), dps, impulse });
-  }
-  if (entries.length < 2) return null;
-  if (entries.every((e) => e.dps === entries[0].dps && e.impulse === entries[0].impulse)) return null;
-  let fire = entries[0];
-  let shove = entries[0];
-  for (const entry of entries) {
-    if (entry.dps > fire.dps) fire = entry;
-    if (entry.impulse > shove.impulse) shove = entry;
-  }
-  if (fire === shove) {
-    return `${fire.name} hits hardest (fire ${shortNum(fire.dps)}) and pushes hardest (impact ${shortNum(fire.impulse)}).`;
-  }
-  return `${fire.name} hits hardest (fire ${shortNum(fire.dps)}). `
-    + `${shove.name} pushes hardest (impact ${shortNum(shove.impulse)}).`;
-}
-
-/**
- * Plain-English weapon comparison for the Swarm Bench inspector: compares a chosen weapon spare
- * against either its strongest sibling spare for the same slot or a currently fitted gun on the
- * ship, using only the defs' real fire (dps) and impact (impulsePerHit) values.
- */
-export function plainWeaponComparison(spareDefId, siblingSpares = [], fittedRows = []) {
-  const mineDef = spareDefId ? WEAPON_DEF_BY_ID.get(spareDefId) : null;
-  const myDps = finiteNum(mineDef && mineDef.dps);
-  const myImp = finiteNum(mineDef && mineDef.impulsePerHit);
-  if (myDps == null || myImp == null) return null;
-  const toEntry = (defId, fallbackName) => {
-    const def = defId ? WEAPON_DEF_BY_ID.get(defId) : null;
-    const dps = finiteNum(def && def.dps);
-    const impulse = finiteNum(def && def.impulsePerHit);
-    if (dps == null || impulse == null) return null;
-    return { defId, name: fallbackName || def.name || fittingName(defId), dps, impulse };
-  };
-  const mine = { defId: spareDefId, name: mineDef.name || fittingName(spareDefId), dps: myDps, impulse: myImp };
-  const siblings = (Array.isArray(siblingSpares) ? siblingSpares : [])
-    .filter((s) => s && s.defId && s.defId !== spareDefId)
-    .map((s) => toEntry(s.defId, s.name))
-    .filter(Boolean);
-  let ref = null;
-  if (siblings.length) {
-    siblings.sort((a, b) => (b.dps - a.dps) || (b.impulse - a.impulse));
-    ref = siblings[0];
-  } else {
-    const fitted = (Array.isArray(fittedRows) ? fittedRows : [])
-      .filter((r) => r && r.defId && r.defId !== spareDefId)
-      .map((r) => toEntry(r.defId, r.name))
-      .filter(Boolean);
-    // Prefer a fitted gun that shows a real trade-off (one axis higher, the other lower).
-    ref = fitted.find((f) => (mine.dps > f.dps && mine.impulse < f.impulse) || (mine.dps < f.dps && mine.impulse > f.impulse))
-      || fitted.find((f) => mine.dps !== f.dps || mine.impulse !== f.impulse)
-      || null;
-  }
-  if (!ref) return null;
-  const dFire = mine.dps - ref.dps;
-  const dPush = mine.impulse - ref.impulse;
-  let phrase;
-  if (dFire > 0 && dPush < 0) phrase = `Hits harder, pushes less than ${ref.name}.`;
-  else if (dFire < 0 && dPush > 0) phrase = `Hits softer, pushes harder than ${ref.name}.`;
-  else if (dFire > 0 && dPush > 0) phrase = `Hits harder and pushes harder than ${ref.name}.`;
-  else if (dFire < 0 && dPush < 0) phrase = `Lighter fire, pushes less than ${ref.name}.`;
-  else if (dFire > 0) phrase = `Hits harder, same push as ${ref.name}.`;
-  else if (dFire < 0) phrase = `Lighter fire, same push as ${ref.name}.`;
-  else if (dPush > 0) phrase = `Same fire, pushes harder than ${ref.name}.`;
-  else if (dPush < 0) phrase = `Same fire, pushes less than ${ref.name}.`;
-  else return null;
-  return { sentence: phrase, spare: mine, ref };
-}
 
 const SLOT_LABEL_WORD = Object.freeze({
   weapon: 'Gun', shield: 'Shield', engine: 'Engine', utility: 'Utility', thruster: 'Thruster',
 });
 function slotLabel(row, slotIndex) {
   return `${SLOT_LABEL_WORD[row && row.slotType] || 'Slot'} ${slotIndex + 1}`;
-}
-
-/** One refit row, in words. `options` is every spare that legally fits this slot. */
-export function refitRowLines(row) {
-  if (!row) return null;
-  const slotIndex = Number.isInteger(row.slotIndex) ? row.slotIndex : 0;
-  const label = slotLabel(row, slotIndex);
-  // What kind of hardpoint it is: the reason a spare does or does not go in it.
-  const slotWord = SLOT_WORD[row.slotType] || null;
-  const slotTag = slotWord ? `${slotWord}${row.slotSize ? ' ' + row.slotSize : ''}` : '';
-  if (row.defId) {
-    return {
-      label,
-      slotTag,
-      defId: row.defId,
-      slotSize: row.slotSize,
-      value: row.name || fittingName(row.defId),
-      valueRef: String(row.defId).startsWith('mod_') ? 'module:' + row.defId : null,
-      action: 'Strip',
-      disabled: false,
-      options: [],
-      contrast: null,
-      description: arsenalIdentity(row.defId)?.sentence
-        || catalogBlurbFor(WEAPON_DEF_BY_ID.get(row.defId) || MODULES.find(def => def.id === row.defId)),
-      figures: (() => {
-        const fig = formatWeaponShopFigures(WEAPON_DEF_BY_ID.get(row.defId));
-        return fig ? fig.summary : null;
-      })(),
-    };
-  }
-  const spares = Array.isArray(row.spares) ? row.spares : [];
-  const options = spares.map((spare) => ({
-    instanceId: spare.instanceId,
-    defId: spare.defId,
-    label: spareOptionLabel(spare),
-  }));
-  return {
-    label,
-    slotTag,
-    intrinsicDefId: row.intrinsicDefId,
-    slotSize: row.slotSize,
-    value: row.intrinsicDefId ? `${row.intrinsicName || fittingName(row.intrinsicDefId)} — built in; fitting a spare replaces it`
-      : options.length ? '' : 'Empty — no spare in the run inventory fits it',
-    action: 'Fit',
-    disabled: options.length === 0,
-    options,
-    contrast: weaponSpareContrast(spares),
-  };
 }
 
 /**
@@ -354,8 +176,6 @@ export function extractionPreviewLines(run) {
 export function walkOrStayLines(run) {
   if (run?.ruleset !== 'swarm' || run.phase !== 'refit' || !canExtract(run)
     || ![10, 20].includes(run.wave) || run.telemetry?.circuit || isLastSurvivalWave(run)) return null;
-  const cleared = run.telemetry?.tally?.rounds ?? run.wave - (run.telemetry?.startWave ?? run.startWave ?? 1) + 1;
-  if (cleared <= 0) return null;
   const purse = bankableRunCredits(run);
   const safe = securedBountyOf(run);
   const amount = n => n.toLocaleString('en-US') + ' Scrap';
@@ -383,81 +203,6 @@ export function refitFootLines(run, { holdKey = '' } = {}) {
     finishes,
     extract: !extractOk ? '' : holdKey ? `Hold ${holdKey} to extract` : 'Extract',
     extractNote: preview ? `${preview.secured} ${preview.amounts}` : '',
-  };
-}
-
-/**
- * SWARM-08 B5 — the Circuit panel's words. DOM-free so a check can pin the route diagram and the
- * finale wording without mounting a screen. Ordinary Swarm exposes entry only at its opening.
- */
-export function circuitPanelLines(run) {
-  const error = circuitStateError(run);
-  const choices = circuitChoicesFor(run);
-  const route = circuitRouteView(run);
-  if (!route) return error || choices.length ? {
-    heading: 'The Circuit',
-    status: error || 'A 16-round challenge across four stages. Each stage ends with a champion.',
-    next: null, choices, stages: [],
-  } : null;
-  const circuit = circuitFor(run);
-  const wave = run && Number.isInteger(run.wave) ? run.wave : 0;
-  const round = circuitRoundFor(run, wave + 1);
-  const boss = round && round.bossId ? circuitBossFor(round.bossId) : null;
-  let next = null;
-  if (circuit.status === 'overtime') {
-    next = `Overtime — round ${wave + 1} and on. The Circuit is already yours.`;
-  } else if (round && circuit.status !== 'route' && circuit.status !== 'finale') {
-    const objectiveLine = round.kind === 'survive'
-      ? 'survive sixty seconds'
-      : round.kind === 'defend'
-        ? 'defend the beacon'
-      : round.kind === 'escort'
-        ? 'escort the freighter'
-      : round.kind === 'boss'
-        ? (boss ? boss.label : 'a champion')
-        : round.kind === 'nodes'
-          ? 'destroy the hive nodes'
-          : round.kind === 'hold'
-            ? 'hold the zone'
-            : round.kind === 'collect'
-              ? 'collect the cores'
-              : round.kind === 'commander'
-                ? `assassinate ${round.commanderName || 'the commander'}`
-                : round.kind === 'reach'
-                  ? 'reach the gate'
-                  : 'break the pack';
-    next = `Next — stage ${round.stage}, round ${round.localRound}: ${objectiveLine}.`;
-  }
-  const openService = circuit.service
-    ? CIRCUIT_SERVICES.find((svc) => svc.id === circuit.service.id)
-    : null;
-  const status = circuit.card
-    ? CIRCUIT_EVENT.line
-    : openService
-      ? openService.line
-    : circuit.status === 'route'
-    ? `Stage ${circuit.clearedStages} cleared. Choose where stage ${circuit.clearedStages + 1} fights.`
-    : circuit.status === 'finale'
-      ? 'Four stages cleared. Finish the Circuit, or keep the build and fly into Overtime.'
-      : circuit.status === 'overtime'
-        ? 'Overtime — endless rounds from here.'
-        : circuit.status === 'completed'
-          ? 'Circuit complete.'
-          : `Stage ${Math.min(CIRCUIT_STAGE_COUNT, circuit.clearedStages + 1)} of ${CIRCUIT_STAGE_COUNT}. Four rounds a stage; the fourth is its champion.`;
-  return {
-    heading: 'The Circuit',
-    status,
-    next,
-    choices: choices.map((choice) => ({
-      id: choice.id, kind: choice.kind, label: choice.label, line: choice.line,
-      fight: choice.fight || null, node: choice.node || null,
-    })),
-    stages: route.stages.map((stage) => ({
-      stage: stage.stage,
-      label: stage.label,
-      status: stage.status,
-      boss: stage.boss ? stage.boss.label : null,
-    })),
   };
 }
 
@@ -688,6 +433,8 @@ export const crucibleRefitScreen = {
     rootEl.addEventListener('keydown', ev => {
       if (ev.defaultPrevented || ev.ctrlKey || ev.altKey || ev.metaKey) return;
       const active = document.activeElement;
+      // The key that answered the door is often still down. It must not launch from the Bench too.
+      if (ev.repeat && ev.key === 'Enter' && !this._doorShowing) { ev.preventDefault(); ev.stopPropagation(); return; }
       if (this._doorShowing) {
         if (ev.key === 'Escape' || ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') {
           this._feedEndHold(false);
@@ -926,7 +673,7 @@ export const crucibleRefitScreen = {
     const row = el('div', 'bench-line');
     row.appendChild(el('div', 'bench-label', label));
     const main = draw(current);
-    main.setAttribute('aria-label', label + ' ' + main.textContent);
+    main.setAttribute('aria-label', [label, ...Array.from(main.children, n => n.textContent)].join(' '));
     const step = delta => {
       if (this._pendingRefit || entries.length < 2) return;
       const i = entries.indexOf(current);
@@ -999,12 +746,12 @@ export const crucibleRefitScreen = {
     const { slotIndex, spares, defId } = mount;
     const control = this._controls.find(b => b.dataset.control === 'mount');
     if (control) {
-      const lines = refitRowLines(mount);
-      control.title = lines.description || lines.value;
-      const valueEl = control.lastElementChild;
-      if (valueEl && lines.valueRef) decorateEntityNode(valueEl, lines.valueRef);
+      control.title = arsenalIdentity(defId)?.sentence
+        || catalogBlurbFor(WEAPON_DEF_BY_ID.get(defId) || MODULES.find(def => def.id === defId)) || '';
+      if (defId?.startsWith('mod_')) decorateEntityNode(control.lastElementChild, 'module:' + defId);
     }
-    this._mountIndex = slotIndex;
+    // Stay on this mount once it is stripped: the next press fits it, not the next gun along.
+    this._selection.mount = this._mountIndex = slotIndex;
     const parts = defId ? [mount] : spares.map(s => ({ ...s, id: s.instanceId }));
     const part = this._picker('part', defId ? 'Fitted' : 'Spares', parts, null, item =>
       this._action('part', defId ? 'Strip' : 'Fit', item.name, () => {
