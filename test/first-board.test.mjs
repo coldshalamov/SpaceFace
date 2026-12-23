@@ -38,6 +38,7 @@ function boot(starterId = 'starter_hitch') {
   const { state } = sim;
   state.mode = 'flight';
   state.player.credits = 5000;
+  state.story.beatIndex = 1; // the board opens behind Kessler's turn-in
   const player = sim.spawn({
     type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 200, hullMax: 200, radius: 8,
   });
@@ -188,6 +189,7 @@ test('the first board retires at three settled starter tickets; the episode gate
 
 test('previous-shape saves load: missing and partial starter bags read the board window honestly', () => {
   const stateWithBag = (bag) => ({
+    story: { beatIndex: 1 },
     player: { ownedShips: [{ defId: 'ship_kestrel', fittings: [] }], activeShipIndex: 0 },
     missions: { starterJobStep: bag == null ? {} : { starter_hitch: bag }, episodes: {}, active: [] },
   });

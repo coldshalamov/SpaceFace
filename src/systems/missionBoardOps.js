@@ -85,10 +85,10 @@ export const missionBoardOps = {
     return Math.floor((deferredEnterNow(this.state) || 0) / (cfg.refreshSec || 600));
   },
 
-  /** FND-PLAY-ONE-OPENER: at the Helios first dock exactly one offer is live
-   *  — Kessler's story-installed 47-A ticket, already in hand. While the
-   *  opening rail runs and that ticket is unturned-in, ensureBoard holds the
-   *  Helios board to the story spine. Held boards carry openingGated so the
+  /** The Helios first dock leads with one job, Kessler's story-installed 47-A
+   *  ticket, already in hand. While the opening rail runs and that ticket is
+   *  unturned-in, ensureBoard holds the Helios board to the story spine and
+   *  the starter hull's own ticket. Held boards carry openingGated so the
    *  turn-in refresh rebuilds them once the gate lifts. */
   _heliosOpeningGated(info) {
     if (!info || info.id !== 'station_helios') return false;
@@ -118,7 +118,7 @@ export const missionBoardOps = {
       this._creditExpiredJobsToJuno(stationId);
     }
     // FND-PLAY-ONE-OPENER: while Kessler's 47-A ticket is the opening's one live job, the
-    // Helios board is held: only the story spine posts on it, no rolled, authored, race, rank,
+    // Helios board is held: only the story spine and the starter ticket post, no rolled, authored, race, rank,
     // works or set-piece row. The turn-in refresh (_refreshEmbodiedStoryBoards) rebuilds it.
     if (this._heliosOpeningGated(info)) {
       if (!board || board.openingGated !== true || board.refreshEpoch !== epoch) {
@@ -127,7 +127,9 @@ export const missionBoardOps = {
       }
       const storyChanged = this._syncEmbodiedStoryOffer(info, board, epoch);
       const trailChanged = this._syncBlackLineRecovery(info, board);
-      if (storyChanged || trailChanged) this.bus.emit('mission:updated', { missionId: null, stationId });
+      // The hull's own easy ticket hangs beside it, so a pilot who would rather work than tow can.
+      const starterChanged = this._syncStarterJobOffer(info, board);
+      if (storyChanged || trailChanged || starterChanged) this.bus.emit('mission:updated', { missionId: null, stationId });
       return board;
     }
     if (board && board.refreshEpoch === epoch && board.slots && !this._boardNeedsStoryBranchIntro(info, board)

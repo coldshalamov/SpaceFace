@@ -77,6 +77,8 @@ import {
 } from './fhChrome.js';
 import { markStationControl, stationControlAttrs, stationControlLabel } from '../stationBindingMap.js';
 import { requestUiFrame } from '../../uiFrameClock.js';
+import { openingJob } from '../../../onboarding/openingQuiet.js';
+import { playerFacingContractTitle } from '../../../data/contractTitle.js';
 
 const STYLE_ID = 'sf-station-bar-fh';
 function ensureBarStyle() {
@@ -716,6 +718,7 @@ export function createBarScreen(ctx) {
     let leads = [];
     let boardCount = 0;
     try { const all = missionBoardSlots(state, stationId) || []; boardCount = all.length; leads = all.slice(0, 3); } catch (_) { leads = []; }
+    const held = openingJob(state);
     const credits = Math.max(0, Math.floor(Number(state && state.player && state.player.credits) || 0));
 
     const intelHtml = tags.length
@@ -741,7 +744,8 @@ export function createBarScreen(ctx) {
       `<p class="k-caps">Leads</p>` +
       (surveyRow || leadRows
         ? `<ul class="k-rows sx-lead__rows">${surveyRow}${leadRows}</ul>`
-        : `<p class="k-sentence sx-muted">No leads on the board${survey ? '' : ' and no survey data for sale here'}.</p>`) +
+        : `<p class="k-sentence sx-muted">${held ? `${escapeHtml(playerFacingContractTitle(held))}. It is already yours.`
+          : `No leads on the board${survey ? '' : ' and no survey data for sale here'}.`}</p>`) +
       // the board verb carries the board's count; the intel facts live on the Missions tab (the count is
       // the one that matters here, so it rides the verb instead of a block of its own)
       `<ul class="k-words k-words--row sx-bar__foot"><li><button type="button" ${stationControlAttrs('open-board')} class="k-word k-word--fine sx-bar__log" data-log>${stationControlLabel('open-board')}${boardCount > 0 ? ` <small class="sx-bar__log-n">· ${boardCount}</small>` : ''}</button></li><li><button type="button" ${stationControlAttrs('play-manifest')} class="k-word k-word--fine" data-play-manifest aria-label="Play cards — Manifest">${stationControlLabel('play-manifest')}</button></li></ul>` +

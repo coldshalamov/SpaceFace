@@ -113,7 +113,7 @@ test('a raider latch ends the beat with one instruction and the wing withdraws',
   assert.equal(h.beat(), 'dock');
 });
 
-test('the first Helios dock offers only Kessler\'s job; turning it in pays, ends the rail and opens the second ticket', (t) => {
+test('the first Helios dock holds Kessler\'s job and the hull ticket; turning Kessler\'s in pays, ends the rail and opens the board', (t) => {
   const h = harness(t);
   const ticket = h.install47a();
   assert.equal(ticket.reward_cr, CONTRACT_47A_REWARD_CR, 'the first ticket pays the story figure');
@@ -131,11 +131,11 @@ test('the first Helios dock offers only Kessler\'s job; turning it in pays, ends
   h.dock(HELIOS);
   assert.equal(h.ob.beatDoneAt.dock, h.state.simTime);
   assert.equal(h.beat(), 'ticket');
-  assert.equal(h.starterOffer(), undefined, 'the hull ticket waits behind Kessler\'s job');
+  assert.ok(h.starterOffer(), 'the hull ticket hangs under Kessler\'s job');
   const board = h.state.missions.boards[HELIOS];
   assert.equal(board.openingGated, true, 'the Helios board rolls no work while the opening ticket is live');
-  assert.equal(board.slots.filter((offer) => offer && offer.source !== 'storyInstalled').length, 0,
-    'exactly one offer is live at the first dock: Kessler\'s ' + JSON.stringify(board.slots.map((o) => [o.id, o.source, o.type, o.title])));
+  assert.deepEqual(board.slots.filter((offer) => offer && offer.source !== 'storyInstalled').map((offer) => offer.source), ['starterJob'],
+    'nothing else is posted: ' + JSON.stringify(board.slots.map((o) => [o.id, o.source, o.type, o.title])));
 
   // The live completion notification carries the ticket's source (missions.js completedPayload).
   h.bus.emit('mission:completed', { missionId: ticket.id, source: 'storyInstalled', stationId: HELIOS });
@@ -144,15 +144,15 @@ test('the first Helios dock offers only Kessler\'s job; turning it in pays, ends
   assert.equal(h.finished.length, 1);
   // Story beat 0 advances on the same dock; the hull ticket is the second job.
   h.state.story.beatIndex = 1;
-  assert.ok(h.starterOffer(), 'the hull ticket posts once Kessler\'s job is turned in');
+  assert.ok(h.starterOffer(), 'the hull ticket is still there after Kessler\'s job is turned in');
 });
 
-test('an early Helios visit during the rope lesson posts no hull ticket and keeps the rail on the rope', (t) => {
+test('an early Helios visit during the rope lesson finds the hull ticket and keeps the rail on the rope', (t) => {
   const h = harness(t);
   h.install47a();
   h.start();
   h.dock(HELIOS);
-  assert.equal(h.starterOffer(), undefined);
+  assert.ok(h.starterOffer());
   h.undock();
   assert.equal(h.beat(), 'rope');
   h.latch(h.reachRaider());
@@ -190,7 +190,7 @@ for (const settled of [false, true]) {
       assert.ok(h.lines.some((line) => line.startsWith('Dock at Helios Station.')));
       h.dock(HELIOS);
       assert.equal(h.beat(), 'ticket');
-      assert.equal(h.starterOffer(), undefined);
+      assert.ok(h.starterOffer());
     }
   });
 }

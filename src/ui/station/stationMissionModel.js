@@ -6,6 +6,7 @@
 import { STATION_BY_ID, SECTOR_BY_ID } from '../../data/sectors.js';
 import { STORY_BEATS } from '../../data/missions.js';
 import { STARTER_JOBS, activeOwnedShip, shipCarriesModule, starterJobStepsDone } from '../../data/starterJobs.js';
+import { openingJob } from '../../onboarding/openingQuiet.js';
 import { activeJobs } from '../trackedJob.js';
 import { isUnassignedContract47a } from '../../missions/missionAttention.js';
 import { missionPreflight, missionConsequenceSummary } from '../missionPreflight.js';
@@ -437,4 +438,14 @@ export function resolveMissionCardKeyboardSelection(ev) {
   const mid = card.getAttribute('data-mid');
   if (mid == null || mid === '') return null;
   return { missionId: String(mid) };
+}
+
+/**
+ * The opening's one job, already in the pilot's hands, while the desk holds everything else back for
+ * it. The board leads with it and its key flies there. Null once the sample is aboard or the board opens.
+ */
+export function heldOpeningJob(state, stationId = state?.ui?.dockedStationId) {
+  const board = state?.missions?.boards?.[stationId];
+  const job = board && board.openingGated === true ? openingJob(state) : null;
+  return job && job.params?.sampleRecovered !== true ? job : null;
 }

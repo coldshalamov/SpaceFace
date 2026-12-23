@@ -87,6 +87,7 @@ import {
   STORY_REWARD_BUYERS, storyBuyerOffersAt, storyBuyerRepDeltas, storyBuyerRow,
 } from '../../data/storyRewardBuyers.js';
 import { pluralWord } from '../numberFormat.js';
+import { openingJob } from '../../onboarding/openingQuiet.js';
 
 
 /* ── lookup tables ──────────────────────────────────────────────────── */
@@ -1720,7 +1721,9 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
             missionOffer: offer,
           };
         }
-        return { text: 'Board\'s empty right now. Try a bigger station or come back later — jobs cycle regularly.' };
+        return { text: openingJob(state)
+          ? 'You already have one. Kessler\'s rock. Rope it, bring it back, and the desk opens up.'
+          : 'Board\'s empty right now. Try a bigger station or come back later — jobs cycle regularly.' };
       }
       if (choiceId === 'outside') {
         const danger = dangerousSector(stationId, state);

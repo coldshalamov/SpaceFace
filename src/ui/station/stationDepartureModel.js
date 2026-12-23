@@ -369,7 +369,7 @@ export function firstDockHandoffSteps(state = {}) {
             ? 'One job active and already on your nav.'
             : activeJobs + ' jobs active. Track the one you want next.')
         : openingPending
-          ? 'Turn in the 47-A sample. Your next job posts after that.'
+          ? 'Rope the 47-A sample and bring it back to this berth.'
           : 'Accept a low-risk contract. Track puts it on your nav.',
       kind: missionDone ? 'ok' : 'warn',
       done: missionDone,

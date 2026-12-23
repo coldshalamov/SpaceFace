@@ -273,24 +273,24 @@ function unseedEpisodeBoard(state) {
 }
 
 /** FIRST-DOCK-BOARD-1: a New Game Hitch's first Helios dock. The onboarding is live, the hull wears
- *  the opening fit, and the board carries what the game's own owner posts there on a first dock:
- *  the speed race, the Ice Volatiles run and the pilot's own starter job (the real sync methods). */
+ *  the opening fit, and the game's own owner builds the board a pilot meets who docks before roping
+ *  the rock: Kessler's 47-A leads and the hull's starter ticket hangs under it. */
 let benchFirstDockSaved = null;
 function seedFirstDockBoard(state, board) {
-  if (!benchFirstDockSaved) benchFirstDockSaved = { onboarding: structuredClone(state.onboarding ?? null) };
+  if (!benchFirstDockSaved) benchFirstDockSaved = { onboarding: structuredClone(state.onboarding ?? null), board };
   state.onboarding = { ...(state.onboarding || {}), active: true, finished: false, choiceOfferIds: [] };
   // restoreBaseline() owns ownedShips: every shot after this one starts from the bench's own hull
   state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: [...NEW_GAME.fittedModules] }];
   const owner = benchMissionOwner;
   const info = owner && stationInfoFor(state, 'station_helios');
   if (!owner || !info) return;
-  owner._syncAdventureSpeedOffers(info, board);
-  owner._syncWarmCargoOffer(info, board);
-  owner._syncStarterJobOffer(info, board);
+  delete state.missions.boards.station_helios;
+  owner.ensureBoard('station_helios');
 }
 function unseedFirstDockBoard(state) {
   if (!benchFirstDockSaved) return;
   state.onboarding = benchFirstDockSaved.onboarding;
+  state.missions.boards.station_helios = benchFirstDockSaved.board;
   benchFirstDockSaved = null;
 }
 

@@ -89,18 +89,9 @@ export function openingTicketSettled(state) {
     || flags.contract_47a_b0_delivered === true;
 }
 
-function starterChainAlreadyOpen(state, job) {
-  if (starterJobStepsDone(state, job.id) >= 1) return true;
-  const active = state && state.missions && state.missions.active;
-  return Array.isArray(active) && active.some((jobRow) => jobRow
-    && jobRow.source === 'starterJob' && jobRow.params?.starterJobId === job.id
-    && jobRow.status === 'active');
-}
-
 export function nextStarterStep(state, shipId) {
   const job = starterJobForShip(shipId);
   if (!job) return null;
-  if (!openingTicketSettled(state) && !starterChainAlreadyOpen(state, job)) return null;
   const step = job.steps[starterJobStepsDone(state, job.id)];
   return step ? { job, step } : null;
 }
