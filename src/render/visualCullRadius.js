@@ -24,28 +24,11 @@ const watched = new WeakSet();
 let collectCount = 0;
 export function visualBoundsCollectCount() { return collectCount; }
 
-export function invalidateVisualBounds(node, kind = 'structural') {
-  if (kind === 'transform') return invalidateTransform(node, false);
+export function invalidateVisualBounds(node) {
   for (; node; node = node.parent) {
     const state = installed.get(node);
     if (state) state.dirty = true;
     if (node.userData?.packageBounds) modifiedPackages.add(node);
-  }
-}
-
-function invalidateTransform(node, rigidPose) {
-  // A root's rigid pose only matters to enclosing installations.
-  let sealedAncestor = null;
-  for (let cursor = rigidPose ? node.parent : node; cursor; cursor = cursor.parent) {
-    if (cursor !== node && cursor.userData?.packageBounds && !modifiedPackages.has(cursor)
-        && !cursor.userData.mirroredPackage) sealedAncestor = cursor;
-    const state = installed.get(cursor);
-    if (!state) continue;
-    if (sealedAncestor && state.covered.has(sealedAncestor)) {
-      // Motion inside a sealed box requires the individual leaves.
-      return invalidateVisualBounds(node.parent);
-    }
-    state.transformDirty = true;
   }
 }
 
@@ -58,26 +41,40 @@ function watch(node) {
   watched.add(node);
   node.addEventListener('childadded', changed);
   node.addEventListener('childremoved', changed);
-  watchComponents(node, node.scale, ['x', 'y', 'z']);
-  watchComponents(node, node.position, ['x', 'y', 'z']);
-  // Public setters, set/copy and Euler sync all write these backing fields.
-  // Leave Three's quaternion change callback intact.
-  watchComponents(node, node.quaternion, ['_x', '_y', '_z', '_w']);
 }
 
-function watchComponents(node, vector, keys) {
-  for (const key of keys) {
-    let value = vector[key];
-    Object.defineProperty(vector, key, {
-      configurable: true, enumerable: true,
-      get() { return value; },
-      set(next) {
-        if (next === value) return;
-        value = next;
-        invalidateTransform(node, vector !== node.scale);
-      },
-    });
+// Where every part stood when the hull was last measured. A consult compares the parts with this list, so moving
+// a part stays an ordinary write: setters on each node made posing a ship cost two to three times as much.
+const POSE_NUMBERS = 10;
+
+function partsMoved(state) {
+  const { nodes, sealed, poses } = state;
+  let moved = false;
+  for (let i = 0, at = 0; i < nodes.length; i++, at += POSE_NUMBERS) {
+    const node = nodes[i], s = node.scale;
+    let same = poses[at] === s.x && poses[at + 1] === s.y && poses[at + 2] === s.z;
+    // Bounds are kept about the root, so its own rigid pose does not touch them.
+    if (i > 0) {
+      const p = node.position, q = node.quaternion;
+      same = same && poses[at + 3] === p.x && poses[at + 4] === p.y && poses[at + 5] === p.z
+        && poses[at + 6] === q._x && poses[at + 7] === q._y && poses[at + 8] === q._z && poses[at + 9] === q._w;
+    }
+    if (same) continue;
+    moved = true;
+    // Motion inside a sealed box requires the individual leaves.
+    if (sealed[i]) {
+      invalidateVisualBounds(node.parent);
+      return true;
+    }
+    writePose(node, poses, at);
   }
+  return moved;
+}
+
+function writePose({ scale: s, position: p, quaternion: q }, poses, at) {
+  poses[at] = s.x; poses[at + 1] = s.y; poses[at + 2] = s.z;
+  poses[at + 3] = p.x; poses[at + 4] = p.y; poses[at + 5] = p.z;
+  poses[at + 6] = q._x; poses[at + 7] = q._y; poses[at + 8] = q._z; poses[at + 9] = q._w;
 }
 
 function localMatrix(node) {
@@ -121,12 +118,13 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
   const box = new THREE.Box3();
   const scratch = new THREE.Box3();
   collectCount++;
-  const parts = [], packages = new Set();
+  const parts = [];
   const specs = new Set();
-  const live = [], nodes = [];
+  const live = [], nodes = [], sealed = [];
   let found = false, missing = false;
   function visit(node, matrix, covered, level) {
     nodes.push(node);
+    sealed.push(covered);
     const data = node.userData;
     if (data.authoredMotionPadSpec) specs.add(data.authoredMotionPadSpec);
     if (data.authoredLod) {
@@ -149,7 +147,6 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
         parts.push({ node, box: scratch.clone() });
         box.union(scratch.applyMatrix4(matrix));
         covered = !modifiedPackages.has(node) && !data.mirroredPackage;
-        if (covered) packages.add(node);
       }
     }
     if (!covered && !dynamic && node.geometry) {
@@ -175,7 +172,9 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
   // replacement. Keep its root subscribed even if a consult lands in the gap.
   if (box.isEmpty() && !live.length && !procedural) return null;
   for (const node of nodes) watch(node);
-  const state = { root, parts, specs, covered: packages, live, procedural, tier, dirty: false };
+  const poses = new Float64Array(nodes.length * POSE_NUMBERS);
+  for (let i = 0; i < nodes.length; i++) writePose(nodes[i], poses, i * POSE_NUMBERS);
+  const state = { root, parts, specs, nodes, sealed, poses, live, procedural, tier, dirty: false };
   updateEnvelope(state, box);
   return state;
 }
@@ -186,7 +185,6 @@ function updateEnvelope(state, box) {
   state.radius = Math.hypot(center[0], center[2]) + Math.hypot(size[0], size[2]) / 2;
   state.bounds = { center, size };
   state.pad = state.specs.size && !box.isEmpty() ? envelopePad(state.root, box, state.specs) : 0;
-  state.transformDirty = false;
 }
 
 // Grow _box by a part's box in this pose: its middle moves, its half sizes add along each axis.
@@ -277,10 +275,11 @@ function currentEnvelope(root) {
   const state = installed.get(root);
   if (!state || handoffs.has(root)) return state;
   const tier = root.userData.wholeShipLodActiveLevel || state.tier;
+  const moved = !state.dirty && partsMoved(state);
   if (state.dirty || root.userData.wholeShipLodActiveLevel !== state.familyLevel
       || root.userData.convertedBounds !== state.mark) {
     installVisualBounds(root, state.procedural, tier);
-  } else if (state.transformDirty) recomputeCheap(state);
+  } else if (moved) recomputeCheap(state);
   return installed.get(root);
 }
 
