@@ -7,6 +7,7 @@
 // whole level is a handful of draws on programs the loading shell has already compiled. Rows are
 // hall-local: [x, y, z, width, height, depth, hex, yaw]. No state, no allocation after build.
 
+import { STEEL } from './foundrySteelSheet.js';
 import {
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_FREIGHT_LANE_Z, FOUNDRY_FREIGHT_STRIP_HALF, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
   FOUNDRY_BAYS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_PARTITION_GAPS, FOUNDRY_PARTITION_X,
@@ -171,20 +172,21 @@ function patchedSteelRows(o, rows) {
   const length = Math.max(o.halfX, o.halfZ);
   const depth = Math.min(o.halfX, o.halfZ);
   const h = o.top - FLOOR;
-  function add(t, across, y, w, height, d, color, angle = 0) {
+  function add(t, across, y, w, height, d, color, angle = 0, top = 0, side = 0) {
     rows.push([o.local.x + (alongX ? t : across), y, o.local.z + (alongX ? across : t),
-      w, height, d, color, angle + (alongX ? 0 : -Math.PI * 0.5)]);
+      w, height, d, color, angle + (alongX ? 0 : -Math.PI * 0.5), top, side]);
   }
   for (const s of [-1, 1]) {
-    add(s * offset, 0, FLOOR + h / 2, r * 1.96, h, r * 1.72, s < 0 ? 0x7d4a38 : 0x8f5a43);
-    add(s * offset, s * r * 0.32, o.top + 0.85, r * 1.98, 1.7, 5, 0x321f1c);
+    // Seen from the fight camera +x runs left, so the -1 cheek is the right-hand one. It carries the crew's grin.
+    add(s * offset, 0, FLOOR + h / 2, r * 1.96, h, r * 1.72, 0x803829, 0, s < 0 ? STEEL.cheekTagged : STEEL.cheek, STEEL.cheekSide);
+    add(s * offset, s * r * 0.32, o.top + 0.85, r * 1.98, 1.7, 5, 0x2c2b2b, 0, STEEL.strap);
   }
   const mid = offset - r;
   for (const s of [-1, 1]) {
     const end = length - offset - r;
-    add(s * (length - end / 2), 0, FLOOR + h * 0.46, end - 0.5, h * 0.92, depth * 1.85, 0x573531);
-    add(0, s * depth * 0.47, FLOOR + h * 0.46, mid * 2 - 0.5, h * 0.92, depth * 0.87, 0x6b3b2b);
-    add(0, 0, o.top + (s + 1) * 0.72 + 1, Math.min(length * 1.23, 54), 1.3, 5.6, 0x7a7461, s * 0.71);
+    add(s * (length - end / 2), 0, FLOOR + h * 0.46, end - 0.5, h * 0.92, depth * 1.85, 0x3a211c);
+    add(0, s * depth * 0.47, FLOOR + h * 0.46, mid * 2 - 0.5, h * 0.92, depth * 0.87, 0x64291d);
+    add(0, 0, o.top + (s + 1) * 0.72 + 1, Math.min(length * 1.23, 54), 1.3, 5.6, 0x3d3f41, s * 0.71, STEEL.strap);
   }
 }
 
@@ -200,8 +202,8 @@ function obstacleRows(o, rows, hot, lamps, props) {
   }
   switch (o.obstacle) {
     case 'press': {
-      rows.push([x, FLOOR + (h - 10) / 2, z, hx * 2, h - 10, hz * 2, LEVEL_COLORS.pressBase]);
-      rows.push([x, top - 5, z, hx * 2 - 2, 10, hz * 2 - 2, LEVEL_COLORS.pressTop]);
+      rows.push([x, FLOOR + (h - 10) / 2, z, hx * 2, h - 10, hz * 2, LEVEL_COLORS.pressBase, 0, STEEL.flange, STEEL.column]);
+      rows.push([x, top - 5, z, hx * 2 - 2, 10, hz * 2 - 2, LEVEL_COLORS.pressTop, 0, STEEL.flange, STEEL.rail]);
       edgeRim(rows, x, top - 10, z, hx, hz);
       const alongX = hx > hz;
       for (const sign of [-1, 1]) {
@@ -223,7 +225,7 @@ function obstacleRows(o, rows, hot, lamps, props) {
       break;
     }
     case 'smelter': {
-      rows.push([x, FLOOR + (h - 6) / 2, z, hx * 2, h - 6, hz * 2, LEVEL_COLORS.rust]);
+      rows.push([x, FLOOR + (h - 6) / 2, z, hx * 2, h - 6, hz * 2, LEVEL_COLORS.rust, 0, 0, STEEL.column]);
       rows.push([x, top - 3, z, hx * 2 - 6, 6, hz * 2 - 6, LEVEL_COLORS.smelterTop]);
       edgeRim(rows, x, top - 6, z, hx, hz);
       rows.push([x + hx * 0.45, top + 12, z - hz * 0.4, 16, 30, 16, LEVEL_COLORS.stack]);
@@ -232,7 +234,7 @@ function obstacleRows(o, rows, hot, lamps, props) {
       break;
     }
     case 'bed': {
-      rows.push([x, FLOOR + h / 2, z, hx * 2, h, hz * 2, LEVEL_COLORS.bed]);
+      rows.push([x, FLOOR + h / 2, z, hx * 2, h, hz * 2, LEVEL_COLORS.bed, 0, 0, STEEL.column]);
       const alongX = hx >= hz;
       // Worn rails along the bed's long edges, outside the rollers.
       for (const s of [-1, 1]) {
@@ -443,13 +445,14 @@ export const FOUNDRY_HEARTH_LANES = Object.freeze({ count: 11, pitch: 12, width:
 /** The furnace hearth at the hall's centre: a heavy flange round a barred pit, the fire set below the bars. */
 function hearthRows(rows) {
   const r = 70;
-  rows.push([0, FLOOR + 2, -r, 2 * r + 16, 4, 16, LEVEL_COLORS.hearthRim]);
-  rows.push([0, FLOOR + 2, r, 2 * r + 16, 4, 16, LEVEL_COLORS.hearthRim]);
-  rows.push([-r, FLOOR + 2, 0, 16, 4, 2 * r, LEVEL_COLORS.hearthRim]);
-  rows.push([r, FLOOR + 2, 0, 16, 4, 2 * r, LEVEL_COLORS.hearthRim]);
+  const { hearthRim } = LEVEL_COLORS;
+  rows.push([0, FLOOR + 2, -r, 2 * r + 16, 4, 16, hearthRim, 0, STEEL.flange, STEEL.rail]);
+  rows.push([0, FLOOR + 2, r, 2 * r + 16, 4, 16, hearthRim, 0, STEEL.flange, STEEL.rail]);
+  rows.push([-r, FLOOR + 2, 0, 16, 4, 2 * r, hearthRim, 0, STEEL.flange, STEEL.rail]);
+  rows.push([r, FLOOR + 2, 0, 16, 4, 2 * r, hearthRim, 0, STEEL.flange, STEEL.rail]);
   const { count, pitch, length } = FOUNDRY_HEARTH_LANES;
   for (let i = 1; i < count; i++) {
-    rows.push([(i - count / 2) * pitch, FLOOR + 1.7, 0, 6.5, 1.4, length, LEVEL_COLORS.grate]);
+    rows.push([(i - count / 2) * pitch, FLOOR + 1.7, 0, 6.5, 1.4, length, LEVEL_COLORS.grate, 0, STEEL.flange]);
   }
 }
 

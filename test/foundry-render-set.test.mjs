@@ -20,7 +20,8 @@ import { planFoundryHall } from '../src/data/foundryHall.js';
 import { FOUNDRY_SHOP_PRESS_IDS } from '../src/data/foundryArenaPlan.js';
 import { foundryPlateShape } from '../src/data/foundryPlate.js';
 import { bakeFoundryLight } from '../src/render/arenaSets/foundryLightBake.js';
-import { FOUNDRY_LIGHT_RAMP, FOUNDRY_WORN_STEEL_TEXTURE, makeFoundryBodyLightMaterial } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
+import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL } from '../src/render/arenaSets/foundrySteelSheet.js';
+import { FOUNDRY_LIGHT_RAMP, makeFoundryBodyLightMaterial } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
 import { updatePresentedSceneMatrices } from '../src/render/presentedSceneMatrices.js';
@@ -57,13 +58,13 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const scene = new THREE.Scene();
   const warmed = [];
   const deck = new THREE.Texture();
-  const coldRolled = new THREE.Texture();
+  const steelSheet = new THREE.Texture();
   const farWorks = new THREE.Texture();
   const slats = new THREE.Texture();
   const slider = new THREE.Texture();
-  // Each image the hall asks for by its own path: the deck plates, the structure's cold-rolled grain, the far works,
+  // Each image the hall asks for by its own path: the deck plates, the machines' steel sheet, the far works,
   // the press slats and the ram's toothed rack.
-  const images = new Map([[FOUNDRY_DECK_TEXTURE, deck], [FOUNDRY_WORN_STEEL_TEXTURE, coldRolled], [FOUNDRY_FAR_WORKS_TEXTURE_PATH, farWorks],
+  const images = new Map([[FOUNDRY_DECK_TEXTURE, deck], [FOUNDRY_NIGHT_STEEL_TEXTURE, steelSheet], [FOUNDRY_FAR_WORKS_TEXTURE_PATH, farWorks],
     [FOUNDRY_PRESS_SLATS_TEXTURE, slats], [FOUNDRY_PRESS_SLIDER_TEXTURE, slider]]);
   for (const path of images.keys()) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `${path} ships`);
   const propGeometry = new THREE.BoxGeometry(1, 0.6, 0.5);
@@ -195,13 +196,20 @@ test('the Foundry admits stored room light without additive pools or practical-l
   }
   const machineryShader = { ...THREE.ShaderLib.basic, uniforms: {} };
   machines.material.onBeforeCompile(machineryShader);
-  assert.equal(machineryShader.uniforms.foundrySteel.value, coldRolled, 'walls and machines keep the cold-rolled steel grain');
+  assert.equal(machineryShader.uniforms.foundrySteel.value, steelSheet, 'walls and machines wear the steel sheet');
   // Stock three defines USE_COLOR for instanced colour, so a tint lane gated on !USE_COLOR compiled out (gate 18);
   // the instance-tint program now owns the colour chunk and applies the tint once, unconditionally.
   assert.match(machineryShader.fragmentShader, /diffuseColor\.rgb \*= foundryInstanceTint;/);
   assert.doesNotMatch(machineryShader.fragmentShader, /#include <color_fragment>/);
   assert.equal(machineryShader.uniforms.foundryStructureFill.value, FOUNDRY_STRUCTURE_FILL,
     'standing structure takes the shop fill that stands it off the deck');
+  // Each row's islands ride with it: the right-hand cheek alone carries the grin, plain rows stay on rolled plate.
+  const islands = machines.geometry.attributes.foundryIsland;
+  for (let index = 0; index < blocks.length; index++) {
+    assert.equal(Math.round(islands.getX(index) * 255), blocks[index][8] ?? STEEL.rolled);
+    assert.equal(Math.round(islands.getY(index) * 255), blocks[index][9] ?? STEEL.rolled);
+  }
+  for (const { start } of breaches) assert.deepEqual([blocks[start][8], blocks[start + 2][8]], [STEEL.cheekTagged, STEEL.cheek]);
   for (const name of ['blast door leaves', 'press rams', 'bridge crane', 'escapement wheel']) {
     assert.equal(set.root.getObjectByName('Foundry ' + name).material, machines.material, `${name} is lit as the machines are`);
   }

@@ -30,7 +30,7 @@ test('every instanced mesh the set mounts has a row in foundryProceduralMeshes',
   const { foundryProceduralMeshes } = await import('../src/render/arenaSets/foundrySet.js');
   const counted = new Set(foundryProceduralMeshes().map(row => row.name.replace(/ \(capacity\)$/, '')));
   const source = readFileSync(new URL('../src/render/arenaSets/foundrySet.js', import.meta.url), 'utf8');
-  const mounted = [...source.matchAll(/blocks\(root, '([^']+)'/g)].map(match => match[1]);
+  const mounted = [...source.matchAll(/(?:steelB|b)locks\(root, '([^']+)'/g)].map(match => match[1]);
   assert.ok(mounted.length >= 10, 'found the blocks() mounts');
   for (const name of mounted) assert.ok(counted.has(name), `"${name}" is mounted by foundrySet.js but not counted in the triangle budget`);
 });

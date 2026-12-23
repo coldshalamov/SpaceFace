@@ -1,0 +1,133 @@
+// The Foundry's steel sheet: one 1024 map (tools/art/foundry_night.py) holding every worn face the hall's machines
+// wear. A box row names an island for its top and one for its sides; plain rows stay on island 0, the seamless rolled
+// plate, laid in hall space. One material, one texture lookup, whatever the row wears.
+import * as THREE from 'three';
+
+export const FOUNDRY_NIGHT_STEEL_TEXTURE = 'assets/background/foundry-night-steel.webp';
+const SHEET_PX = 1024;
+// Duplicated texels inside every rectangle, so trilinear mips never pull in a neighbour.
+const GUTTER_PX = 8;
+
+/** Island ids, as rows carry them. */
+export const STEEL = Object.freeze({
+  rolled: 0, cheek: 1, cheekTagged: 2, cheekSide: 3, column: 4, strap: 5, flange: 6, rail: 7, foot: 8,
+  tooth: 9, toothOchre: 10, hub: 11, ring: 12, spoke: 13,
+});
+
+// [x, y, w, h] in px from the top left, then the face's own width : height, and whether it repeats along its length.
+const ISLANDS = Object.freeze([
+  [768, 768, 256, 256, 1, true],
+  [0, 0, 256, 512, 1, false],
+  [256, 0, 256, 512, 1, false],
+  [512, 0, 256, 512, 1, false],
+  [768, 0, 256, 512, 0.5, true],
+  [0, 512, 512, 128, 9.6, false],
+  [0, 640, 512, 128, 4, true],
+  [0, 768, 512, 128, 4, true],
+  [0, 896, 512, 128, 4, true],
+  [512, 512, 128, 256, 1, false],
+  [640, 512, 128, 256, 1, false],
+  [768, 512, 256, 256, 1, false],
+  [512, 768, 256, 128, 2.4, false],
+  [512, 896, 256, 128, 4.3, false],
+]);
+
+/** The WU one repeat of the rolled plate covers, laid in hall space on every plain face. */
+export const ROLLED_STEEL_PERIOD_WU = 60;
+
+/** The island's inside, as texture [u, v, width, height] with v measured up from the bottom (Three flips the image). */
+function insetRect([x, y, w, h]) {
+  return [(x + GUTTER_PX) / SHEET_PX, 1 - (y + h - GUTTER_PX) / SHEET_PX,
+    (w - 2 * GUTTER_PX) / SHEET_PX, (h - 2 * GUTTER_PX) / SHEET_PX];
+}
+
+/** Sheet UV of a point on an island: `u` runs right and `down` runs down the face, both 0..1. */
+export function steelSheetUv(island, u, down) {
+  const [x, y, w, h] = insetRect(ISLANDS[island]);
+  return [x + u * w, y + (1 - down) * h];
+}
+
+const f = value => value.toFixed(6);
+const vec = values => `vec${values.length}(${values.map(f).join(', ')})`;
+
+/**
+ * Vertex stage. `foundryIsland` is per instance on a box batch (top id, side id; w = 1) and per vertex on a mesh that
+ * brings its own UVs (u, v, occlusion; w = 0). A geometry without the attribute reads (0, 0, 0, 1): plain rolled plate.
+ */
+export const steelSheetVertexPars = /* glsl */`
+attribute vec4 foundryIsland;
+varying vec2 foundryTrimUv;
+varying vec4 foundryTrimRect;
+varying vec2 foundryTrim; // x: 1 on a painted island, 0 on rolled plate; y: baked vertex occlusion
+const vec4 foundryIslandRect[${ISLANDS.length}] = vec4[${ISLANDS.length}](${ISLANDS.map(row => vec(insetRect(row))).join(', ')});
+const vec2 foundryIslandFit[${ISLANDS.length}] = vec2[${ISLANDS.length}](${ISLANDS.map(row => vec([row[4], row[5] ? 1 : 0])).join(', ')});
+`;
+
+/** Needs `foundrySteelUv` (hall space, in rolled periods) in scope. */
+export const steelSheetVertex = /* glsl */`
+  if (foundryIsland.w < 0.5) {
+    foundryTrimRect = vec4(0.0, 0.0, 1.0, 1.0);
+    foundryTrimUv = foundryIsland.xy;
+    foundryTrim = vec2(1.0, foundryIsland.z);
+  } else {
+    bool topFace = abs(normal.y) > 0.5;
+    int island = int((topFace ? foundryIsland.x : foundryIsland.y) * 255.0 + 0.5);
+    foundryTrimRect = foundryIslandRect[island];
+    foundryTrim = vec2(island == 0 ? 0.0 : 1.0, 1.0);
+    if (island == 0) {
+      foundryTrimUv = foundrySteelUv;
+    } else {
+      vec3 size = vec3(1.0);
+      #ifdef USE_INSTANCING
+        size = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+      #endif
+      // Hall +X is screen left and +Z is screen up, so both run backwards across the picture.
+      vec2 at = 0.5 - (topFace ? position.xz : abs(normal.x) > 0.5 ? position.zy : position.xy);
+      vec2 extent = topFace ? size.xz : abs(normal.x) > 0.5 ? size.zy : size.xy;
+      vec2 fit = foundryIslandFit[island];
+      if (fit.x > 1.5 && extent.y > extent.x) { at = at.yx; extent = extent.yx; }
+      float repeats = fit.y > 0.5 ? max(1.0, floor(extent.x / max(extent.y * fit.x, 0.001) + 0.5)) : 1.0;
+      at = mix(vec2(0.0005), vec2(0.9995), at);
+      foundryTrimUv = vec2(at.x * repeats, 1.0 - at.y);
+    }
+  }
+`;
+
+export const steelSheetFragmentPars = /* glsl */`
+varying vec2 foundryTrimUv;
+varying vec4 foundryTrimRect;
+varying vec2 foundryTrim;
+`;
+
+const texel = (uv, rect) => `textureGrad(foundrySteel, ${rect}.xy + fract(${uv}) * ${rect}.zw, dFdx(${uv}) * ${rect}.zw, dFdy(${uv}) * ${rect}.zw).rgb`;
+const ROLLED = 'mix(vec3(0.66), vec3(1.22), foundryTexel)';
+
+/** One lookup: islands carry their own paint; rolled plate lifts and dirties the row's own colour. */
+export const steelSheetAlbedo = /* glsl */`
+  vec3 foundryTexel = ${texel('foundryTrimUv', 'foundryTrimRect')};
+  diffuseColor.rgb = mix(diffuseColor.rgb * ${ROLLED}, foundryTexel * foundryTrim.y, foundryTrim.x);
+`;
+
+/** The same rolled plate for the hall's props and roof, which wear no islands. */
+export const rolledSteelAlbedo = /* glsl */`
+  const vec4 foundryRolledRect = ${vec(insetRect(ISLANDS[0]))};
+  vec3 foundryTexel = ${texel('foundrySteelUv', 'foundryRolledRect')};
+  diffuseColor.rgb *= ${ROLLED};
+`;
+
+/**
+ * A view of `geometry` for one batch: the same position, normal and index buffers, plus the batch's own island table.
+ * A row names its islands in slots 8 (top) and 9 (sides).
+ */
+export function withSteelIslands(geometry, rows) {
+  const view = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(geometry.attributes)) view.setAttribute(name, attribute);
+  view.setIndex(geometry.index);
+  const ids = new Uint8Array(rows.length * 4);
+  rows.forEach((row, i) => ids.set([row[8] ?? 0, row[9] ?? 0, 0, 255], i * 4));
+  view.setAttribute('foundryIsland', new THREE.InstancedBufferAttribute(ids, 4, true));
+  view.boundingBox = geometry.boundingBox;
+  view.boundingSphere = geometry.boundingSphere;
+  view.name = geometry.name;
+  return view;
+}

@@ -32,7 +32,8 @@ import { loadFoundryProps } from './foundryPropBake.js';
 import { loadFoundryLightBake } from './foundryLightBakeClient.js';
 import { createFoundryStoredLightDirection } from './foundryStoredLightDirection.js';
 import { createFoundryHeatGeometry, heatBox, heatFan, heatLane } from './foundryHeatGeometry.js';
-import { FOUNDRY_WORN_STEEL_TEXTURE, createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
+import { FOUNDRY_NIGHT_STEEL_TEXTURE, withSteelIslands } from './foundrySteelSheet.js';
+import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
 import { bindFoundryStaticGeometry, createFoundryStaticSectorVisibility, foundryStaticSectorRanges } from './foundryStaticIndexPrefix.js';
 import { lookupAsset } from '../assetIndex.js';
@@ -582,6 +583,11 @@ function blocks(root, name, geometry, material, rows, receives = true, casts = f
   return batch;
 }
 
+/** A batch of the hall's own steel: each row's islands (slots 8 and 9) ride beside its matrix. */
+function steelBlocks(root, name, geometry, material, rows, receives = true, casts = false) {
+  return blocks(root, name, withSteelIslands(geometry, rows), material, rows, receives, casts);
+}
+
 function deckExtent() {
   return {
     minX: -(FOUNDRY_HALL_HALF_X + FLOOR_APRON_X),
@@ -791,7 +797,7 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
     rows.push([belt.x, y - 6, belt.z, 25, 12, BELT_LENGTH + 30, 0x1d2124]);
     for (const edge of [-1, 1]) rows.push([belt.x + edge * 14, y + 0.6, belt.z, 3, 1.2, BELT_LENGTH + 30, LEVEL_COLORS.hazard]);
   }
-  const machinery = blocks(root, 'Foundry machinery and trusses', simpleBox, steel, rows, true, false);
+  const machinery = steelBlocks(root, 'Foundry machinery and trusses', simpleBox, steel, rows, true, false);
   // Floor zones: bay outlines, lanes, door chevrons, gap thresholds, smelter grates (flat paint).
   const cores = blocks(root, 'Foundry furnace cores', simpleBox, fixtures.hot, hot, false, false);
   const lenses = blocks(root, 'Foundry work-lamp lenses', simpleBox, fixtures.lamp,
@@ -1407,14 +1413,13 @@ function* createFoundrySetSteps(scene, {
   const applySteelTexture = texture => {
     if (texture?.isTexture !== true) throw new Error('Foundry structure steel texture is unavailable');
     if (!active()) return texture.dispose();
-    texture.colorSpace = THREE.SRGBColorSpace;
-    structureSteel = own(texture);
+    structureSteel = own(prepareDeckTexture(texture));
   };
   if (loadSetTexture) {
     // Through the caller's hook a missing map is an error; the browser's own loader keeps the solid steel finish.
     const keepSolid = loadDeckTexture ? undefined : () => {};
     deckReady = loadSetTexture(FOUNDRY_DECK_TEXTURE).then(applyDeckTexture, keepSolid);
-    steelReady = loadSetTexture(FOUNDRY_WORN_STEEL_TEXTURE).then(applySteelTexture, keepSolid);
+    steelReady = loadSetTexture(FOUNDRY_NIGHT_STEEL_TEXTURE).then(applySteelTexture, keepSolid);
   }
   fixtures.paint = paint;
   yield 'materials';
@@ -1503,9 +1508,9 @@ function* createFoundrySetSteps(scene, {
   }
   // The bridge crane (runway, hoist house, trolley) and one stencilled lamp, all on the hall's
   // existing box programs. The warning unit circle is scaled to the actual load radius.
-  const crane = blocks(root, 'Foundry bridge crane', simpleBox, steel, CRANE_RAIL_ROWS, false, false);
-  const craneHouse = blocks(root, 'Foundry crane hoist house', simpleBox, steel, CRANE_HOUSE_ROWS, false, false);
-  const craneTrolley = blocks(root, 'Foundry crane trolley', simpleBox, steel, CRANE_TROLLEY_ROWS, false, false);
+  const crane = steelBlocks(root, 'Foundry bridge crane', simpleBox, steel, CRANE_RAIL_ROWS, false, false);
+  const craneHouse = steelBlocks(root, 'Foundry crane hoist house', simpleBox, steel, CRANE_HOUSE_ROWS, false, false);
+  const craneTrolley = steelBlocks(root, 'Foundry crane trolley', simpleBox, steel, CRANE_TROLLEY_ROWS, false, false);
   craneTrolley.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   for (const mesh of [crane, craneHouse, craneTrolley]) {
     mesh.position.set(FOUNDRY_CRANE.x, 0, FOUNDRY_CRANE.z + (mesh === craneTrolley ? FOUNDRY_CRANE.stockZ : 0));
@@ -1578,7 +1583,7 @@ function* createFoundrySetSteps(scene, {
   let litBillet = null;
   // The crane and the Escapement are hall furniture: drawn on their hall-local seats in every round
   // and between rounds, at rest until the hall's machine clock runs (the presses do the same).
-  const escapement = blocks(root, 'Foundry escapement wheel', simpleBox, steel, ESCAPEMENT_ROWS, false, true);
+  const escapement = steelBlocks(root, 'Foundry escapement wheel', simpleBox, steel, ESCAPEMENT_ROWS, false, true);
   const escapementPit = freezeStaticMatrix(new THREE.Mesh(own(pit.geometry), heatMaterial));
   escapementPit.name = 'Foundry escapement pit';
   root.add(escapementPit);
@@ -1603,7 +1608,7 @@ function* createFoundrySetSteps(scene, {
 
   const blank = [0, 0, 0, 1, 1, 1, 0xffffff];
   const blankUncolored = [0, 0, 0, 1, 1, 1];
-  const walls = own(blocks(root, 'Foundry bank foundations', box, steel,
+  const walls = own(steelBlocks(root, 'Foundry bank foundations', box, steel,
     Array(BANK_CAPACITY * 9).fill(blank), true, true));
   let publishBankSightlineCutaway = null;
   const bankLenses = own(blocks(root, 'Foundry bank marker lenses', simpleBox, fixtures.lamp,
@@ -1638,7 +1643,7 @@ function* createFoundrySetSteps(scene, {
     door, open: 0, target: 0, closeAt: 0, lampsAt: 0, top: doorTop(door),
   }));
   const gateDoor = doors.find(d => d.door.opening === true) || null;
-  const leaves = own(blocks(root, 'Foundry blast door leaves', simpleBox, steel,
+  const leaves = own(steelBlocks(root, 'Foundry blast door leaves', simpleBox, steel,
     Array(doors.length * 4).fill(blank), true, false));
   const doorLamps = own(blocks(root, 'Foundry blast door lamps', simpleBox, warningLens,
     Array(doors.length * 2).fill(blankUncolored), false, false));
@@ -1667,7 +1672,7 @@ function* createFoundrySetSteps(scene, {
     [ramX, ramY, ramZ - offsetZ, ramWidth - rim * 2, ramHeight, rim, ramColor],
     [ramX, ramY, ramZ + offsetZ, ramWidth - rim * 2, ramHeight, rim, ramColor],
   );
-  const ramMesh = own(blocks(root, 'Foundry press rams', simpleBox, steel, ramRows, true, false));
+  const ramMesh = own(steelBlocks(root, 'Foundry press rams', simpleBox, steel, ramRows, true, false));
   ramMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   ramMesh.frustumCulled = false;
   const publishRamCutaway = createMovingRowSightlineCutaway(ramMesh, ramRows.length);

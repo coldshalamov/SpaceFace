@@ -1,3 +1,6 @@
+import {
+  ROLLED_STEEL_PERIOD_WU, rolledSteelAlbedo, steelSheetAlbedo, steelSheetFragmentPars, steelSheetVertex, steelSheetVertexPars,
+} from './foundrySteelSheet.js';
 import * as THREE from 'three';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
@@ -265,18 +268,17 @@ ${shader.fragmentShader}`
         `);
     } else {
       // The shape fallback can omit Three.js fragment color for instanced meshes.
-      const tintVarying = instanceTint ? 'varying vec3 foundryInstanceTint; varying vec2 foundryFaceCoord;\n' : '';
-      // A rubbed lip and a recessed seam, at pixel scale even on a narrow
-      // strap. Box-local coordinates follow a loose cheek as it tumbles.
+      const tintVarying = instanceTint ? `varying vec3 foundryInstanceTint; varying vec2 foundryFaceCoord;\n` : '';
+      // A rubbed lip and a recessed seam for the plain rolled boxes, at pixel scale even on a narrow strap.
+      // Box-local coordinates follow a loose piece as it tumbles. The sheet's own islands carry their wear painted in.
       const rolledEdge = instanceTint ? /* glsl */`
         vec2 span = 1.0 / max(fwidth(foundryFaceCoord), vec2(0.0001));
         vec2 toRim = (0.5 - abs(foundryFaceCoord)) * span;
         float inset = min(toRim.x, toRim.y);
-        float resolve = smoothstep(2.0, 9.0, min(span.x, span.y));
+        float resolve = smoothstep(2.0, 9.0, min(span.x, span.y)) * (1.0 - foundryTrim.x);
         float lip = 1.0 - smoothstep(0.3, 1.7, inset);
         float groove = 1.0 - smoothstep(0.0, 1.15, abs(inset - 2.1));
-        diffuseColor.rgb *= 1.0 + resolve * (0.84 * lip - 0.44 * groove);
-        diffuseColor.rgb += resolve * lip * vec3(0.14, 0.16, 0.17);
+        diffuseColor.rgb *= 1.0 + resolve * (0.38 * lip - 0.40 * groove);
       ` : '';
       shader.vertexShader = `${storedLightUniforms}
 ${transformUniform}
@@ -286,7 +288,7 @@ varying vec3 foundrySurfaceLight;
 varying vec2 foundryEventXZ;
 varying vec3 foundryFaceN;
 varying float foundryHeight;
-${tintVarying}${shader.vertexShader}`
+${tintVarying}${instanceTint ? steelSheetVertexPars : ''}${shader.vertexShader}`
         .replace('#include <project_vertex>', /* glsl */`${vertexPosition}
           vec3 face = normal;
           #ifdef USE_INSTANCING
@@ -298,8 +300,9 @@ ${tintVarying}${shader.vertexShader}`
           foundryHeight = height;
           foundrySurfaceLight = 0.34 * foundryLightAt(foundryHallXZ) * mix(0.72, 1.0, faceUp) * height;
           foundrySteelUv = (abs(face.y) > 0.5 ? foundryHallXZ
-            : vec2(abs(face.x) > 0.5 ? foundryHallXZ.y : foundryHallXZ.x, foundryHallPosition.y)) / 130.0;
+            : vec2(abs(face.x) > 0.5 ? foundryHallXZ.y : foundryHallXZ.x, foundryHallPosition.y)) / ${ROLLED_STEEL_PERIOD_WU.toFixed(1)};
           foundryEventXZ = foundryHallXZ;${instanceTint ? /* glsl */`
+            ${steelSheetVertex}
             foundryFaceCoord = abs(normal.y) > 0.5 ? position.xz
               : (abs(normal.x) > 0.5 ? position.zy : position.xy);
             #ifdef USE_INSTANCING_COLOR
@@ -320,13 +323,13 @@ ${occupancyGlsl}
 ${eventLosGlsl}
         varying vec3 foundrySurfaceLight; varying vec2 foundrySteelUv; varying vec2 foundryEventXZ;
         varying vec3 foundryFaceN; varying float foundryHeight;
-        ${tintVarying}${wornSteel ? 'uniform sampler2D foundrySteel;' : ''}
+        ${tintVarying}${instanceTint ? steelSheetFragmentPars : ''}${wornSteel ? 'uniform sampler2D foundrySteel;' : ''}
 ${shader.fragmentShader}`
         // Three defines USE_COLOR for any InstancedMesh with instanceColor and its own color_fragment multiplies
         // vColor, so a tint lane gated on !USE_COLOR compiled out. An instance-tint structure takes over that
         // chunk: the instance colour (vColor carries only it here) multiplies the diffuse exactly once.
         .replace('#include <color_fragment>', `${instanceTint ? 'diffuseColor.rgb *= foundryInstanceTint;' : '#include <color_fragment>'}
-          ${wornSteel ? wornSteelAlbedoGlsl('foundrySteelUv') : ''}
+          ${!wornSteel ? '' : instanceTint ? steelSheetAlbedo : rolledSteelAlbedo}
           ${rolledEdge}
         `)
         .replace('#include <lights_fragment_begin>', ownLightsBegin)
@@ -351,7 +354,7 @@ ${shader.fragmentShader}`
     }
   };
   material.customProgramCacheKey = () => floor ? 'foundry-stored-floor-lit/foot-v1'
-    : `foundry-stored-structure-lit/${!!wornSteel}${instanceTint ? '/instance-tint-lip' : ''}`;
+    : `foundry-stored-structure-lit/${!!wornSteel}${instanceTint ? '/instance-tint-sheet' : ''}`;
   return material;
 }
 
