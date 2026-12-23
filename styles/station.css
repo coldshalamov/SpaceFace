@@ -349,9 +349,8 @@ button.sx-ind-row { width: 100%; background: none; border-left: 0; border-right:
 .sx-hardpoint:focus-visible { outline: none; }
 .sx-sw__slotfield.is-focusing .sx-hardpoint:not(.is-selected) { opacity: 0.38; }
 /* The systems board: the same hardpoint buttons laid out as chips when there is no hull preview to
-   pin them to (secondaryPreviewWebGlBlocked on Intel/ANGLE — a second hangar compile TDRs the
-   flight context there). Without this the pins piled on one point above the name and no system
-   could be chosen on the owner's own laptop. The field is capped at its containing block: a wrap
+   pin them to (its model failed to load, or the graphics context is lost). Without this the pins piled on one point above the name and no system
+   could be chosen. The field is capped at its containing block: a wrap
    taller than the stage used to overflow upward, and the first chip row slid under the opaque berth
    header where no click could reach it. `safe` keeps the bottom anchor when the board fits and
    falls back to top-packing — scrollable, never clipped — when it does not. */

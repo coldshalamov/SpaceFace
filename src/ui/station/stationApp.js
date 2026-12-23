@@ -143,10 +143,7 @@ export { ensureStylesheet };
 // (src/render/uiStage.js, packet P20) on the world canvas behind this screen, not by a second
 // WebGLRenderer inside the panel.
 //
-// The mount this used to open was refused outright on Intel GPUs while docked
-// (`secondaryPreviewWebGlBlocked`), which is the owner's own hardware: the berth simply did not
-// exist there, and where it did exist it compiled a second hangar against the live context. The
-// ScreenManager now asks for the `berth` scene while the station is the top screen and the game's
+// The ScreenManager now asks for the `berth` scene while the station is the top screen and the game's
 // own renderer draws it, so there is exactly one GL context on the default route.
 //
 // This keeps the old object's shape — `show`, `setActive`, `dispose` — because the app calls all
