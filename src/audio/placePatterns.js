@@ -2,8 +2,9 @@
 // is a bar line and is thrown away. A pitched track gives `notes`, one per hit, or `roots`, one
 // per bar; `climb` then walks scale steps up from that root, hit by hit. Numbers are semitones
 // above the place's own A. `len` is a length in steps; `legato` holds each note until the next.
-// Each place has six parts: clock, room, bass, drums, harmony and lead. `turn` is the second
-// eight bars some parts play instead, so a long round has somewhere to go.
+// `/` is a hard one slid into from the note before. Each place has six parts: clock, room, bass,
+// drums, harmony and lead. `turn` is the second eight bars some parts play instead, so a long round
+// has somewhere to go. A track that `wants` a number waits for that many wrecks on the line.
 
 import { MODES } from './scoreDirector.js';
 import { PLACE_SCORES } from '../data/scoreSheet.js';
@@ -18,29 +19,36 @@ const watch = (steps, vel) => [{ voice: 'tick', vel, steps }];
 export const PLACE_PATTERNS = {
   // Downstroke punk in a working hall. The half-step A to B-flat clanks like a press.
   helios_core: {
-    clock: watch('X.x.x.x.X.x.x.x.', 0.9),
+    clock: watch('X.x.x.x.X.x.x.x.|X.x.x.x.X...x.x.|X.x.x.x.X.x.x.xx|X...x.x.X.x...x.', 0.9),
     room: [
       { voice: 'hammer', vel: 1, steps: 'X...............|................|........x.......|................' },
       { voice: 'plate', vel: 0.5, octave: 3, len: 14, steps: '................|........X.......|................|........X...X...', notes: [7, 1, 0] },
     ],
     drums: [
       { voice: 'anvil', vel: 1, steps: 'X.......X.x.....|X.......X.....x.' },
-      { voice: 'brake', vel: 0.9, steps: '....X.......X...|....X.......X..X' },
-      { voice: 'chain', vel: 0.8, steps: 'x.x.x.x.x.x.x.x.|x.x.x.x.x.x.X.x.' },
+      { voice: 'brake', vel: 0.85, wants: 4, steps: '....X.......X...|....X.......X..X|....X.......X...|....X.....x.X.x.' },
+      { voice: 'girder', vel: 0.9, wants: 4, steps: '....X...........|............X...' },
+      { voice: 'chain', vel: 0.8, wants: 7, steps: 'x.x.x.x.x.x.x.x.|x.x.x.x.x.x.X.x.' },
+      { voice: 'rail_clack', vel: 0.7, wants: 7, steps: '...x..x....x..x.|...x..x..x...x..' },
     ],
-    bass: [{ voice: 'fuzz_bass', vel: 0.9, octave: 2, len: 2, steps: 'x.x.x.x.x.x.x.x.|x.x.x.x.x.x.x.x.|x.x.x.x.x.x.x.x.|x.x.x.x.x.x.X.X.',
-      notes: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 0, 1, 0, 8, 8, 7, 7, 5, 3, 1, 1] }],
-    harmony: [{ voice: 'radio_guitar', vel: 0.8, octave: 3, len: 2, steps: 'X..x..x.X..x..x.|X..x..x.X..x..x.|X..x..x.X..x..x.|X..x..x.X..x..x.|X..x..x.X..x..x.|X..x..x.X..x..x.|X..x..x.X..x..x.|X..x..x.X..x..x.',
+    bass: [
+      { voice: 'fuzz_bass', vel: 0.9, octave: 2, len: 2, steps: 'X.x.x.x.X.x.x.x.|X.x.x.x.X.x...x.|X.x.x.x.X.x.x.x.|/.x.x.x./.x.X.X.',
+        notes: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 8, 8, 7, 7, 5, 3, 1, 1] },
+      { voice: 'dead_string', vel: 0.8, wants: 2, steps: '.......x.....x.x|...x.........x..|.......x...x...x|...x...x.....x.x' },
+    ],
+    harmony: [{ voice: 'radio_guitar', vel: 0.85, octave: 3, len: 3, wants: 6, steps: 'X..x..x.X..x..x.|X..x..x.X.....xX|X..x..x.X..x..x.|X..x..x.X...x.xX|X..x..x.X..x..x.|X..x..x.X.....xX|X..x..x.X..x..x.|X..x..x.X.X.X.X.',
       roots: [0, 0, 1, 0, 8, 10, 1, 0] }],
     lead: [{ voice: 'plate', vel: 0.9, octave: 4, legato: true, steps: 'X...x.x.X.......|x.x.x.x.X.......|X...x.x.X.......|X.......x.x.x.x.|X...x.x.X.......|x.x.x.x.X.......|X.x.X.x.X.x.X.x.|X.......X.......',
       notes: [7, 8, 7, 0, 3, 1, 0, 1, 0, 7, 8, 10, 12, 13, 12, 10, 8, 7, 7, 8, 7, 0, 3, 1, 0, 1, 0, 12, 12, 10, 10, 8, 8, 7, 7, 1, 0] }],
     turn: {
       drums: [
         { voice: 'anvil', vel: 1, steps: 'X.....X.........|X..x......X.....' },
-        { voice: 'brake', vel: 0.95, steps: '........X.......|........X.....x.' },
-        { voice: 'chain', vel: 0.8, steps: 'X...x...x...x...|X...x...x...X...' },
+        { voice: 'brake', vel: 0.95, wants: 4, steps: '........X.......|........X.....x.' },
+        { voice: 'girder', vel: 1, wants: 4, steps: '........X.......' },
+        { voice: 'chain', vel: 0.8, wants: 7, steps: 'X...x...x...x...|X...x...x...X...' },
+        { voice: 'rail_clack', vel: 0.7, wants: 7, steps: '..x...x...x.xx..' },
       ],
-      bass: [{ voice: 'fuzz_bass', vel: 0.95, octave: 2, len: 3, steps: 'X.....X...x.x...|X.....X...x.x...|X.....X...x.x...|X.....X...x.x...|X.....X...x.x...|X.....X...x.x...|x.x.x.x.x.x.x.x.|x.x.x.x.X.X.X.X.',
+      bass: [{ voice: 'dead_string', vel: 0.8, wants: 2, steps: '...x....x.....x.|...x....x.....xx' }, { voice: 'fuzz_bass', vel: 0.95, octave: 2, len: 3, steps: 'X...../...x.x...|X...../...x.x...|X...../...x.x...|X...../...x.x...|X...../...x.x...|X...../...x.x...|x.x.x.x.x.x.x.x.|x.x.x.x.X.X.X.X.',
         notes: [5, 5, 3, 5, 5, 5, 7, 8, 3, 3, 1, 3, 3, 3, 5, 7, 8, 8, 7, 8, 10, 10, 8, 10, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1] }],
       harmony: [{ voice: 'radio_guitar', vel: 0.85, octave: 3, len: 5, steps: 'X.....X.........|X.....X...X.....|X.....X.........|X.....X...X.....|X.....X.........|X.....X.........|X...X...X...X...|X...X...X.X.X.X.',
         roots: [5, 5, 3, 3, 8, 10, 1, 1] }],
@@ -50,56 +58,75 @@ export const PLACE_PATTERNS = {
   },
   // A slow swing in orbit. The saw bends between long notes the way a slung body bends round the well.
   lagrange_crucible: {
-    clock: watch('X..x..x..x..', 0.9),
+    clock: watch('X..x..x..x..|X..x..x..x.x|X..x..x..x..|X..x.....x..', 0.9),
     room: [
       { voice: 'orbit', vel: 1, steps: 'X...........|............' },
       { voice: 'cable_bass', vel: 0.4, octave: 3, len: 11, steps: '............|......X.....|............|...X.....X..', notes: [7, 10, 4] },
     ],
     drums: [
       { voice: 'anvil', vel: 1, steps: 'X.....x.....|X....xx.....' },
-      { voice: 'brake', vel: 0.85, steps: '...X.....X..|...X.....X..' },
-      { voice: 'chain', vel: 0.75, steps: 'x.xx.xx.xx.x|x.xx.xx.xX.x' },
+      { voice: 'girder', vel: 1, wants: 4, steps: '...X.....X..|...X.....X..|...X.....X..|...X..x..X.x' },
+      { voice: 'brake', vel: 0.35, wants: 4, steps: '.........X..|...X........' },
+      // Somebody up there cannot stand the waiting.
+      { voice: 'rail_clack', vel: 0.8, wants: 7, steps: '..x.xx.x..xx|.xx..x.xx.x.|..x.xx.x..xx|xx.xx.xx.xxx' },
+      { voice: 'chain', vel: 0.65, wants: 7, steps: 'x.xx.xx.xx.x|x.xx.xx.xX.x' },
     ],
-    bass: [{ voice: 'fuzz_bass', vel: 0.85, octave: 2, legato: true, steps: 'X..x..X..x..|X..x..X..x..|X..x..X..x..|X..x..X..x..',
-      notes: [0, 4, 7, 9, 10, 9, 7, 4, 5, 9, 12, 9, 7, 5, 4, 2] }],
-    harmony: [{ voice: 'radio_guitar', vel: 0.7, octave: 3, len: 5, steps: 'X.....X.....|X.....X.....|X.....X.....|X.....X.....', roots: [0, 10, 5, 0] }],
+    bass: [
+      { voice: 'fuzz_bass', vel: 1, octave: 2, legato: true, steps: 'X..x../..x..|X..x../..x..|X..x../..x..|X..x../..x.x',
+        notes: [0, 4, 7, 9, 10, 9, 7, 4, 5, 9, 12, 9, 7, 5, 4, 2, 10] },
+      { voice: 'dead_string', vel: 0.8, wants: 2, steps: '.....x..x..x|..x..x.....x|.....x.xx..x|..x..x..x.xx' },
+    ],
+    harmony: [
+      { voice: 'lap_steel', vel: 0.75, octave: 3, legato: true, wants: 6, steps: 'X.....x.....|X.....x.....|X.....x.....|X.....x.....', notes: [7, 9, 5, 7, 9, 12, 7, 4] },
+      { voice: 'radio_guitar', vel: 0.7, octave: 3, len: 5, wants: 6, steps: 'X..x........|X.....X.x...|X..x........|X.....X.x.x.', roots: [0, 10, 5, 0] },
+    ],
     lead: [{ voice: 'saw_bow', vel: 0.9, octave: 3, legato: true, steps: 'X...........|X.....X.....|X...........|X.....X.....|X...........|X.....X.....|X...........|X...........',
       notes: [16, 14, 12, 9, 7, 10, 16, 19, 17, 14, 12] }],
     turn: {
       bass: [{ voice: 'fuzz_bass', vel: 0.9, octave: 2, legato: true, steps: 'X.....x..x..|X.....x..x..|X.....x..x..|X.....x..x..|X.....x..x..|X.....x..x..|X..x..x..x..|X..x..x..x..',
         notes: [7, 14, 12, 5, 12, 9, 10, 17, 14, 0, 7, 4, 7, 14, 12, 5, 12, 9, 10, 9, 7, 5, 4, 5, 7, 9] }],
-      harmony: [{ voice: 'radio_guitar', vel: 0.7, octave: 3, len: 8, steps: 'X........x..|X........x..|X........x..|X........x..', roots: [7, 5, 10, 0] }],
+      harmony: [
+        { voice: 'radio_guitar', vel: 0.7, octave: 3, len: 8, wants: 6, steps: 'X........x..|X........x..|X........x..|X........x..', roots: [7, 5, 10, 0] },
+        { voice: 'lap_steel', vel: 0.75, octave: 3, legato: true, wants: 6, steps: 'X...........|X.....x.....|X...........|X.....x.....', notes: [14, 12, 9, 14, 7, 4] },
+      ],
       lead: [{ voice: 'saw_bow', vel: 0.95, octave: 3, legato: true, steps: 'X...........|X...........|X.....X.....|X...........|X...........|X.....X.....|X...........|X...........',
         notes: [19, 17, 14, 10, 16, 14, 12, 9, 10, 7] }],
     },
   },
   // A broken skating-rink waltz, the raised fourth hanging in the cold.
   cryo_drift: {
-    clock: watch('X...x...x...', 0.9),
+    clock: watch('X...x...x...|X...x...x.x.|X...x...x...|X.....x.x...', 0.9),
     room: [
-      { voice: 'breath', vel: 1, steps: 'X...........|............|............|............' },
-      { voice: 'glass', vel: 0.5, octave: 4, len: 16, steps: '............|............|X...........|............|............|............|X...........|............', notes: [18, 11] },
+      { voice: 'breath', vel: 1, steps: 'X...........|............|............|............|....x.......|............|............|............' },
+      { voice: 'glass', vel: 0.5, octave: 3, len: 16, steps: '............|............|X...........|............|............|............|X...........|............', notes: [18, 11] },
     ],
     drums: [
       { voice: 'anvil', vel: 0.9, steps: 'X...........|X.........x.' },
-      { voice: 'brush', vel: 0.9, steps: '....X...x...|....X...X...' },
-      { voice: 'chain', vel: 0.7, steps: '..x...x...x.|..x...x...X.' },
+      { voice: 'brush', vel: 0.9, wants: 4, steps: '....X...x...|....X...X...' },
+      { voice: 'brake', vel: 0.55, wants: 4, steps: '....X.......|........X...' },
+      { voice: 'chain', vel: 0.6, wants: 7, steps: '..x...x...x.|..x...x...X.' },
+      { voice: 'rail_clack', vel: 0.55, wants: 7, steps: '......x..x..|...x......x.' },
     ],
-    bass: [{ voice: 'cable_bass', vel: 0.95, octave: 2, legato: true, steps: 'X.......x...|X.......x...|X.......x...|X.......x...|X.......x...|X.......x...|X.......x...|X.......x...',
-      notes: [0, 7, 0, 7, -1, 6, -1, 6, -3, 4, -3, 4, 2, 9, 6, 2] }],
-    harmony: [{ voice: 'music_box', vel: 0.8, octave: 5, len: 6, climb: [0, 2, 4, 6, 4], steps: '..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.',
+    bass: [
+      { voice: 'fuzz_bass', vel: 1, octave: 2, legato: true, steps: 'X.......x...|X.......x...|X.......x...|X.......x...|/.......x...|X.......x...|/.......x...|X.......x...',
+        notes: [0, 7, 0, 7, -1, 6, -1, 6, -3, 4, -3, 4, 2, 9, 6, 2] },
+      { voice: 'dead_string', vel: 0.75, wants: 2, steps: '....x.x.....|....x.....x.|......x...x.|....x.x...xx' },
+    ],
+    harmony: [{ voice: 'radio_guitar', vel: 0.6, octave: 3, len: 4, wants: 6, steps: 'X...x...x...|X.......x.x.|X...x...x...|X.......x.xX|X...x...x...|X.......x.x.|X...x...x...|X...X...X.X.',
+      roots: [0, 0, -1, -1, -3, -3, 2, 6] }, { voice: 'music_box', vel: 0.75, wants: 8, octave: 5, len: 6, climb: [0, 2, 4, 6, 4], steps: '..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.',
       roots: [0, 0, -1, -1, -3, -3, 2, 6] }],
     lead: [{ voice: 'glass', vel: 0.85, octave: 4, legato: true, steps: 'X...x...x...|X...........|X...x...x...|X...........|X...x...x...|X...........|X...x...x...|X...........|X...x...x...|X...........|X...x...x...|X...........|X...x...x...|X...........|X...x...x...|X...........',
       notes: [4, 6, 7, 9, 7, 6, 4, 2, 4, 6, 11, 9, 7, 6, 2, 0, 16, 18, 19, 21, 19, 18, 16, 14, 16, 18, 23, 21, 18, 16, 14, 12] }],
     turn: {
       drums: [
         { voice: 'anvil', vel: 0.95, steps: 'X.....x.....|....X...x...' },
-        { voice: 'brush', vel: 0.9, steps: '....x...x...|X.......x...' },
-        { voice: 'chain', vel: 0.7, steps: 'x.x.x.x.x.x.|x.x.x.x.x.X.' },
+        { voice: 'brush', vel: 0.9, wants: 4, steps: '....x...x...|X.......x...' },
+        { voice: 'brake', vel: 0.6, wants: 4, steps: '....X.......|X...........' },
+        { voice: 'chain', vel: 0.6, wants: 7, steps: 'x.x.x.x.x.x.|x.x.x.x.x.X.' },
       ],
-      bass: [{ voice: 'cable_bass', vel: 0.95, octave: 2, legato: true, steps: 'X.....x.....|....X...x...|X.....x.....|....X...x...|X.....x.....|....X...x...|X.....x.....|X...x...x...',
+      bass: [{ voice: 'dead_string', vel: 0.75, wants: 2, steps: '...x....x.x.|.x....x...x.' }, { voice: 'fuzz_bass', vel: 1, octave: 2, legato: true, steps: 'X.....x.....|....X...x...|X.....x.....|....X...x...|X.....x.....|....X...x...|X.....x.....|X...x...x...',
         notes: [7, 14, 11, 7, -3, 4, 9, 4, 2, 9, 6, 2, 7, 14, -1, 2, 6] }],
-      harmony: [{ voice: 'music_box', vel: 0.85, octave: 5, len: 6, climb: [0, 4, 2, 6, 4, 2], steps: 'x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.',
+      harmony: [{ voice: 'radio_guitar', vel: 0.6, octave: 3, len: 5, wants: 6, steps: 'X.....X.....|....X...x...', roots: [-5, -3] }, { voice: 'music_box', vel: 0.7, wants: 6, octave: 4, len: 6, climb: [0, 4, 2, 6, 4, 2], steps: 'x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.',
         roots: [-5, -5, -3, -3, 2, 2, -5, -1] }],
       lead: [{ voice: 'glass', vel: 0.9, octave: 4, legato: true, steps: 'X.......x...|X...........|X.......x...|X...........|X.......x...|X...........|X.......x...|X...........',
         notes: [14, 11, 9, 16, 12, 9, 18, 14, 21, 19, 16, 11] }],
@@ -175,7 +202,7 @@ function compileTrack(track, stepsPerBar, home, mode) {
   for (let at = 0; at < steps.length; at += 1) {
     if (at % stepsPerBar === 0) barHit = 0;
     if (steps[at] === '.') continue;
-    const hard = steps[at] === 'X';
+    const hard = steps[at] !== 'x';
     const root = track.roots?.[Math.floor(at / stepsPerBar)];
     let semis = track.notes ? track.notes[hits.length] : root ?? 0;
     if (track.climb) semis = scaleStep(home, root, track.climb[barHit % track.climb.length]);
@@ -184,7 +211,7 @@ function compileTrack(track, stepsPerBar, home, mode) {
     if (voice === 'chain' && hard) voice = 'chain_open';
     if (voice === 'tick' && hits.length % 2) voice = 'tock';
     if (voice === 'radio_guitar' && !hard && track.len <= 2) voice = 'radio_guitar_mute';
-    hits.push({ at, voice, semis, octave: track.octave ?? 4, vel: track.vel * (hard ? 1 : 0.7), len: track.len ?? 0, from: null });
+    hits.push({ at, voice, semis, octave: track.octave ?? 4, vel: track.vel * (hard ? 1 : 0.7), len: track.len ?? 0, from: null, slid: steps[at] === '/' });
     barHit += 1;
   }
   hits.forEach((hit, i) => {
@@ -193,9 +220,15 @@ function compileTrack(track, stepsPerBar, home, mode) {
       hit.len = next - hit.at;
       hit.from = hits[(i + hits.length - 1) % hits.length].semis;
     }
+    // A slide has to travel: the same note again is come at from a fourth below.
+    if (hit.slid) {
+      const last = hits[(i + hits.length - 1) % hits.length].semis;
+      hit.from = last === hit.semis ? hit.semis - 5 : last;
+    }
   });
   const byStep = new Array(steps.length).fill(null);
   for (const hit of hits) byStep[hit.at] = Object.freeze(hit);
+  byStep.wants = track.wants || 0;
   return byStep;
 }
 

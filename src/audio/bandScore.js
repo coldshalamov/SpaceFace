@@ -119,7 +119,8 @@ export function playBandMoment(host, name) {
     host._emitPresentationCaption(said.text, { channel: 'cue', keyCaption: said.key, assertive: !!said.assertive });
   }
   if (!rt?.band) return 0;
-  return name === 'boss' ? rt.band.announce(rt._bossId) : rt.band.sting(name);
+  if (name === 'boss') return rt.band.announce(rt._bossId);
+  return name === 'won' ? rt.band.win() : rt.band.sting(name);
 }
 
 /** The pit is its own place: its key, its book, and a round waiting for its slam. */

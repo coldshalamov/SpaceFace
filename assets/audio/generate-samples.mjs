@@ -247,10 +247,10 @@ function wavBytes(pcm) {
 
 const SAMPLES = [
   // ---- weapons ----
-  { id: 'wpn_pulse', family: 'wpn', tier: 0, dur: 0.34, drive: 2.2,
-    modals: [{ base: 560, count: 5, stretch: 1.9, decay: 0.16, amp: 0.5, shape: 'down' }],
-    tone: [{ f0: 620, f1: 96, decay: 0.2, amp: 0.55, sweepDur: 0.13 }],
-    noise: [{ f0: 2600, f1: 700, decay: 0.1, amp: 0.3, q: 0.9 }] },
+  { id: 'wpn_pulse', family: 'wpn', tier: 0, dur: 0.24, drive: 2.2,
+    modals: [{ base: 430, count: 5, stretch: 1.9, decay: 0.07, amp: 0.4, shape: 'down' }],
+    tone: [{ f0: 480, f1: 82, decay: 0.12, amp: 0.55, sweepDur: 0.07 }],
+    noise: [{ f0: 2000, f1: 600, decay: 0.07, amp: 0.36, q: 0.9 }] },
   { id: 'wpn_cannon', family: 'wpn', tier: 0, dur: 0.5, drive: 3.2,
     modals: [{ base: 210, count: 6, stretch: 2.1, decay: 0.22, amp: 0.55, shape: 'down' }],
     tone: [{ f0: 150, f1: 44, decay: 0.3, amp: 0.8, sweepDur: 0.14 }],

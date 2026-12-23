@@ -60,6 +60,8 @@ test('FB-071: every catalog id resolves to the same family in render and audio',
     if (shared.family === 'beam' && (def.impulsePerHit || 0) >= HEAVY_BEAM_IMPULSE_MIN) {
       recipe = 'sfx_wpn_heavy_beam';
     }
+    // The saucer's twin rays have a voice of their own.
+    if (def.id === 'wpn_saucer_death_ray') recipe = 'sfx_wpn_saucer_ray';
     assert.equal(recipeForWeapon(def.id), recipe,
       `${def.id}: family ${shared.family} must land on ${recipe}`);
     assert.notEqual(recipeForWeapon(def.id), 'sfx_wpn_unclassified',

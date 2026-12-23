@@ -27,21 +27,30 @@ const LOUD = 1.25;
 const LEAN = 0.6;
 
 const PARTS = [...BAND_PARTS, 'wind'];
-const silent = () => ({ clock: 0, room: 0, bass: 0, drums: 0, harmony: 0, lead: 0, wind: 0, weight: 0, wall: 0 });
+/** The part of the band that grows with the haul, and where `arrange` says how far each has got. */
+const HEFT = Object.freeze({ bass: 'bassHeft', drums: 'drumsHeft', harmony: 'harmonyHeft' });
+export const FULL_BAND = 8;
+const silent = () => ({
+  clock: 0, room: 0, bass: 0, drums: 0, harmony: 0, lead: 0, wind: 0, weight: 0, wall: 0,
+  bassHeft: 0, drumsHeft: 0, harmonyHeft: 0,
+});
 
 /**
- * Who plays. `f.mode` is the scene; in a round the haul decides: nothing aboard is the clock and
- * the room, one wreck is the bass, three the drums, five the guitar. A live kill chain has the
- * lead. As the round runs out the works wind up.
+ * Who plays. `f.mode` is the scene; in a round the haul decides, and all eight wrecks are heard:
+ * the bass, its answer, the kick, the backbeat, the fuzz opening up, the guitar, a second pattern
+ * in metal, and at eight the full riff with an octave under it. A live kill chain has the lead. As
+ * the round runs out the works wind up. `heft` is how many wrecks a part plays as if it had: each
+ * track in placePatterns.js says from which wreck it `wants` in.
  */
 export function arrange(f, out = silent()) {
   for (const part in out) out[part] = 0;
+  out.bassHeft = out.drumsHeft = out.harmonyHeft = FULL_BAND;
   const bar = f.bar || 0;
   switch (f.mode) {
     case 'title':
     case 'door':
-      out.clock = 0.5; out.harmony = 0.6; out.wall = 0.72;
-      if (f.mode === 'title') out.lead = 0.6;
+      out.clock = 0.6; out.harmony = 1; out.wall = 0.72;
+      if (f.mode === 'title') out.lead = 1;
       return out;
     case 'round': {
       const haul = f.haul || 0;
@@ -51,18 +60,27 @@ export function arrange(f, out = silent()) {
       out.room = haul >= 3 ? 0.5 : 1;
       out.bass = Number(haul >= 1 || chain);
       out.drums = haul >= 3 ? 1 : wind > 0.4 ? 0.8 : 0;
-      out.harmony = Number(haul >= 5);
+      out.harmony = haul >= 6 ? 1 : wind > 0.75 ? 0.8 : 0;
+      out.bassHeft = Math.max(haul, chain ? 2 : 0);
+      out.drumsHeft = Math.max(haul, wind > 0.75 ? 7 : 4 * (wind > 0.4));
+      out.harmonyHeft = Math.max(haul, 6);
       out.lead = Number(chain);
       out.wind = wind;
       out.weight = Math.min(1, Math.max(0, haul - 1) / 7);
-      if (f.slam) { out.bass = 1; out.drums = 1; out.harmony = 1; out.lead = 1; out.weight = 1; }
+      if (f.slam) {
+        out.bass = out.drums = out.harmony = out.lead = out.weight = 1;
+        out.bassHeft = out.drumsHeft = out.harmonyHeft = FULL_BAND;
+      }
       const forced = f.forced;
       if (forced) {
         const quiet = forced.open?.length === 0 && !f.turned;
         for (const part of ['drums', 'bass', 'harmony', 'lead']) {
           const name = part === 'drums' ? 'pulse' : part;
           if (forced.mute?.includes(name) || quiet || (forced.cut === name && f.turned)) out[part] = 0;
-          else if (forced.open?.includes(name) || (f.turned && forced.turn?.includes(name))) out[part] = 1;
+          else if (forced.open?.includes(name) || (f.turned && forced.turn?.includes(name))) {
+            out[part] = 1;
+            if (HEFT[part]) out[HEFT[part]] = FULL_BAND;
+          }
         }
         if (quiet) { out.clock = 0; out.room = 0; out.wind = 0; }
       }
@@ -81,11 +99,11 @@ export function arrange(f, out = silent()) {
       return out;
     case 'travel':
       // A radio left on in the cabin: a tune, then a while without one.
-      out.harmony = bar % RADIO_CYCLE_BARS < RADIO_CYCLE_BARS - 4 ? 0.8 : 0;
-      out.lead = bar % RADIO_CYCLE_BARS < RADIO_ON_BARS ? 0.85 : 0;
+      out.harmony = bar % RADIO_CYCLE_BARS < RADIO_CYCLE_BARS - 4 ? 1.2 : 0;
+      out.lead = bar % RADIO_CYCLE_BARS < RADIO_ON_BARS ? 1.4 : 0;
       return out;
     case 'aftermath':
-      out.harmony = 0.6;
+      out.harmony = 0.9;
       return out;
     case 'threat':
       out.clock = 1; out.bass = 0.9; out.drums = 0.8; out.harmony = 0.5; out.weight = 0.3;
@@ -95,7 +113,7 @@ export function arrange(f, out = silent()) {
       out.weight = 0.8;
       return out;
     case 'dock':
-      out.lead = 0.8; out.wall = 0.6;
+      out.lead = 1.3; out.wall = 0.6;
       return out;
     default:
       return out;
@@ -142,6 +160,8 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
   let origin = 0;
   let next = 0;
   let take = 0;
+  // Counts every stroke, so nothing that is hit sounds the same twice running.
+  let strikes = 0;
   let stopped = false;
   // The big stop: silent until `slamAt`, then everyone for four bars.
   let dropFrom = -Infinity;
@@ -195,7 +215,7 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       dry.connect(filter);
       filter.connect(front);
     } else dry.connect(front);
-    return { name, dry, wet, filter, strips: new Map(), level: 0, open: false, from: 0, until: 0, played: -1 };
+    return { name, dry, wet, filter, strips: new Map(), last: new Map(), heft: 0, level: 0, open: false, from: 0, until: 0, played: -1 };
   }
   const desk = Object.fromEntries(PARTS.map((name) => [name, createPart(name)]));
   const stings = { dry: said, wet: stingHall, strips: new Map() };
@@ -229,8 +249,13 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
   const has = (voice, drawn) => !!samples.get(voice)?.has(drawn);
 
   function ask(voice, semis = 0, octave = 4, first = false) {
-    bandNote(note, voice, semis, octave);
-    const { drawn } = note;
+    for (let strike = 0; strike < (BAND_VOICES[voice].takes || 1); strike += 1) {
+      bandNote(note, voice, semis, octave, strike);
+      want(voice, note.drawn, first);
+    }
+  }
+
+  function want(voice, drawn, first) {
     if (has(voice, drawn) || wanted.some((w) => w.voice === voice && w.drawn === drawn)) return;
     if (first) wanted.unshift({ voice, drawn }); else wanted.push({ voice, drawn });
   }
@@ -288,11 +313,15 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     for (const name of BAND_PARTS) {
       for (const section of book[name]) {
         for (const track of section) {
-          for (const hit of track) if (hit) ask(hit.voice, hit.semis + key, hit.octave);
+          for (const hit of track) {
+            if (!hit) continue;
+            ask(hit.voice, hit.semis + key, hit.octave);
+            if (name === 'bass' && hit.len) ask(hit.voice, hit.semis + key, hit.octave - 1);
+          }
         }
       }
     }
-    ask('ratchet');
+    for (const voice of ['ratchet', 'girder', 'crash', 'hammer']) ask(voice);
     // The plate speaks for every sting and set piece, so all of it is ready.
     for (let up = -24; up <= 24; up += BAND_VOICES.plate.every) ask('plate', up);
     for (const sting of Object.values(BAND_STINGS)) {
@@ -327,7 +356,7 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     origin = start;
     next = 0;
     dropFrom = slamAt = heldUntil = chainBar = -Infinity;
-    for (const part of Object.values(desk)) part.played = -1;
+    for (const part of Object.values(desk)) { part.played = -1; part.last.clear(); }
     furnish(score.hall);
     rehearse(id, mode, key);
   }
@@ -381,16 +410,29 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       return;
     }
     if (now < heldUntil) return;
-    // Two bars of nothing but the bass.
+    // Two bars of nothing but the bass, talking to itself.
     if (now < slamAt - 0.03) {
+      target.bassHeft = 2;
       seat(desk.bass, 0.8, now);
       glide(master.gain, LOUD, 0.05, now);
       return;
     }
     for (const name of PARTS) seat(desk[name], name === 'wind' ? Number(target.wind > 0) : target[name], now);
-    if (desk.bass.filter) glide(desk.bass.filter.frequency, 420 * 9 ** target.weight, 0.3, now);
+    for (const name in HEFT) grow(desk[name], target[HEFT[name]]);
+    // The fifth wreck opens the fuzz.
+    if (desk.bass.filter) glide(desk.bass.filter.frequency, target.weight < 0.55 ? 1000 : 1800 * 2.2 ** ((target.weight - 0.55) / 0.45), 0.2, now);
     glide(master.gain, LOUD * (1 + LEAN * Math.max(target.weight, target.wind)), 0.4, now);
     if (wall) glide(wall.frequency, 18000 * 0.05 ** target.wall, 0.4, now);
+  }
+
+  /** Another wreck, another player: what it brings starts on the next beat, not when the queue runs dry. */
+  function grow(part, heft) {
+    const more = heft > part.heft;
+    const full = heft >= FULL_BAND && part.heft < FULL_BAND;
+    part.heft = heft;
+    if (!more || !part.open) return;
+    for (let step = Math.max(line('beat'), part.from); step <= part.played; step += 1) playStep(part, step);
+    if (full && part.name === 'drums' && facts.mode === 'round' && !facts.slam) band.fill();
   }
 
   function takeBack() {
@@ -408,7 +450,8 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
 
   // ---- notes ---------------------------------------------------------------------------------
   function sound(part, voice, semis, octave, vel, t, lenS, fromSemis, rate = 1) {
-    bandNote(note, voice, semis, octave);
+    bandNote(note, voice, semis, octave, strikes);
+    strikes += 1;
     const buffer = samples.get(voice)?.get(note.drawn);
     if (!buffer) { ask(voice, semis, octave, true); return null; }
     const row = BAND_VOICES[voice];
@@ -442,19 +485,29 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       const every = target.wind > 0.75 ? 1 : target.wind > 0.4 ? 2 : timing.stepsPerBeat;
       if (step % every) return;
       const up = scaleStep(scaleMode, 0, Math.floor(target.wind * 7.99));
-      sound(part, 'ratchet', 0, 4, (step % timing.stepsPerBeat ? 0.55 : 0.9) * (0.5 + target.wind * 0.5), t, 0, null, 2 ** (up / 12));
+      sound(part, 'ratchet', 0, 4, step % timing.stepsPerBeat ? 0.4 : 0.8, t, 0, null, 2 ** (up / 12));
+      // And under it the press, a stroke a bar, then two, then one on every beat.
+      const press = target.wind > 0.75 ? timing.stepsPerBeat : target.wind > 0.4 ? timing.stepsPerBar / 2 : timing.stepsPerBar;
+      if (step % press === 0) sound(part, 'girder', 0, 4, 0.4 + target.wind * 0.4, t, 0, null);
       return;
     }
     // No two bars are struck quite alike, and no bar is struck differently twice.
     const human = 1 + 0.12 * Math.sin((bar * 37 + step) * 12.9898);
+    // The strings drag a hair behind the metal, some notes more than others.
+    const late = part.name === 'clock' || part.name === 'drums' ? 0 : 0.004 + 0.004 * Math.sin((bar * 13 + step) * 7.77);
+    const slam = t >= slamAt - 0.03 && t < slamAt + SLAM_BARS * timing.barS - 0.03;
+    const heft = !HEFT[part.name] || slam ? FULL_BAND : target[HEFT[part.name]];
     for (const track of tracksAt(parts, part.name, bar, take)) {
       const hit = track[step % track.length];
-      if (!hit) continue;
-      sound(part, hit.voice, hit.semis + tonic, hit.octave, hit.vel * human, t, hit.len * timing.stepS * 0.98,
-        hit.from == null ? null : hit.from + tonic);
-      // From the fifth wreck the bass has something under it.
-      if (part.name === 'bass' && target.weight > 0.55 && hit.octave > 1) {
-        sound(part, hit.voice, hit.semis + tonic, hit.octave - 1, hit.vel * 0.55, t, hit.len * timing.stepS * 0.98, null);
+      if (!hit || track.wants > heft || part.last.get(track) >= step) continue;
+      part.last.set(track, step);
+      // Short of a full line the guitar only chops; the riff rings when the haul is whole.
+      const len = part.name === 'harmony' && heft < FULL_BAND ? Math.min(hit.len, 2) : hit.len;
+      const from = hit.from == null ? null : hit.from + tonic;
+      sound(part, hit.voice, hit.semis + tonic, hit.octave, hit.vel * human, t + late, len * timing.stepS * 0.98, from);
+      // At eight the bass has something under it.
+      if (part.name === 'bass' && heft >= FULL_BAND && hit.octave > 1 && hit.len) {
+        sound(part, hit.voice, hit.semis + tonic, hit.octave - 1, hit.vel * 0.55, t + late, len * timing.stepS * 0.98, from);
       }
     }
   }
@@ -557,6 +610,24 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
         if (src) keep?.push(src);
       }
       return t0;
+    },
+
+    /** The eighth wreck: the drummer goes round the kit into the next bar. */
+    fill() {
+      const at = timeOf(line('bar', ctx.currentTime + 0.03 + timing.beatS));
+      for (const hit of BAND_STINGS.fill) sound(desk.drums, hit.voice, 0, 4, hit.vel, at + hit.at * timing.beatS, 0, null);
+    },
+
+    /** The round is won: everyone stops, the band signs off together, and it is let ring. */
+    win() {
+      if (!timing) return 0;
+      const now = ctx.currentTime;
+      const t0 = timeOf(line('beat'));
+      takeBack();
+      for (const part of Object.values(desk)) if (part.open) shut(part, now, 0.02);
+      heldUntil = t0 + 5 * timing.beatS;
+      band.sting('won', t0);
+      return band.sting(score.hall === 'lagrange' || score.hall === 'cryo' ? `won_${score.hall}` : 'won_foundry', t0);
     },
 
     /** A tune from outside the book, in the place's key: [note of A minor, octave, beat, beats held]. */

@@ -47,7 +47,8 @@ function rig(place = 'helios_core') {
   };
   let mark = null;
   const make = ctx.createBuffer;
-  ctx.createBuffer = (...args) => Object.assign(make(...args), { voice: mark });
+  let drawn = 0;
+  ctx.createBuffer = (...args) => Object.assign(make(...args), { voice: mark, id: drawn += 1 });
   // Draws at once, so every instrument is in hand before the first bar.
   const client = {
     requestBandPcm: (voice) => ({ then(fn) { mark = voice; fn([new Float32Array(8)]); mark = null; } }),
@@ -70,8 +71,8 @@ test('the haul brings the band in one part at a time, and heavier under a bigger
   assert.deepEqual(heard(round(0)), ['clock']);
   assert.deepEqual(heard(round(1)), ['clock', 'bass']);
   assert.deepEqual(heard(round(3)), ['clock', 'bass', 'drums']);
-  assert.deepEqual(heard(round(5)), ['clock', 'bass', 'drums', 'harmony']);
-  assert.deepEqual(heard(round(5, { chain: true })), ['clock', 'bass', 'drums', 'harmony', 'lead']);
+  assert.deepEqual(heard(round(6)), ['clock', 'bass', 'drums', 'harmony']);
+  assert.deepEqual(heard(round(6, { chain: true })), ['clock', 'bass', 'drums', 'harmony', 'lead']);
   assert.ok(round(8).weight > round(4).weight && round(4).weight > round(1).weight);
   assert.ok(round(0, { wind: 0.8 }).drums > 0, 'the end of a round is played even with nothing aboard');
 });
@@ -79,7 +80,7 @@ test('the haul brings the band in one part at a time, and heavier under a bigger
 test('a round that asks for quiet is quiet until its turn', () => {
   const forced = { open: [], turn: ['pulse', 'bass', 'lead'] };
   const before = arrange({ mode: 'round', haul: 6, wind: 1, forced });
-  assert.ok(Object.entries(before).every(([part, v]) => v === 0 || part === 'weight'));
+  assert.ok([...BAND_PARTS, 'wind'].every((part) => before[part] === 0));
   const after = arrange({ mode: 'round', haul: 0, forced, turned: true });
   assert.ok(after.drums && after.bass && after.lead && after.clock);
 });
@@ -103,11 +104,58 @@ test('a part comes in on its line, leaves on the bar, and no step is ever played
   assert.equal(level('drums'), 0);
   const strikes = new Set();
   for (const n of notes) {
-    const key = `${n.voice}:${n.t.toFixed(4)}:${n.src.playbackRate.value}`;
+    const key = `${n.voice}:${n.src.buffer.id}:${n.t.toFixed(4)}:${n.src.playbackRate.value}`;
     assert.ok(!strikes.has(key), `${key} struck twice`);
     strikes.add(key);
   }
   assert.ok(notes.every((n) => n.t <= ctx.currentTime + BAND_AHEAD_S + 0.2));
+  band.destroy();
+});
+
+test('every one of eight wrecks brings something new, and it is there within two beats', () => {
+  for (const place of ['helios_core', 'lagrange_crucible', 'cryo_drift']) {
+    const { band, ctx, facts, notes, run } = rig(place);
+    const seen = [];
+    for (let haul = 1; haul <= 8; haul += 1) {
+      facts.haul = haul;
+      const asked = ctx.currentTime;
+      run(band.timing.barS * 4);
+      const voices = new Set(notes.filter((n) => n.t > asked).map((n) => n.voice));
+      seen.push(voices);
+      if (haul === 2) {
+        const first = notes.find((n) => n.voice === 'dead_string' && n.t > asked).t;
+        assert.ok(first - asked < band.timing.barS + band.timing.beatS, `${place}: the answer took ${first - asked} s`);
+      }
+    }
+    const has = (haul, voice) => seen[haul - 1].has(voice);
+    assert.ok(!has(1, 'dead_string') && has(2, 'dead_string'));
+    assert.ok(!has(2, 'anvil') && has(3, 'anvil'));
+    assert.ok(!has(3, 'brake') && has(4, 'brake'));
+    assert.ok(!has(5, 'radio_guitar') && has(6, 'radio_guitar'));
+    assert.ok(!has(6, 'rail_clack') && has(7, 'rail_clack'));
+    assert.ok(!has(7, 'crash') && has(8, 'crash'), 'the eighth goes round the kit');
+    const strikes = new Set();
+    for (const n of notes) {
+      const key = `${n.voice}:${n.src.buffer.id}:${n.t.toFixed(4)}:${n.src.playbackRate.value}`;
+      assert.ok(!strikes.has(key), `${place}: ${key} struck twice`);
+      strikes.add(key);
+    }
+    band.destroy();
+  }
+});
+
+test('a won round stops the band and signs off in the room\'s own voice', () => {
+  const { band, ctx, facts, notes, run, level } = rig('cryo_drift');
+  facts.haul = 6;
+  run(6);
+  const at = band.win();
+  facts.haul = 0;
+  assert.equal(level('drums', ctx.currentTime + 0.05), 0);
+  assert.ok(notes.some((n) => n.voice === 'glass' && n.t > at) && notes.some((n) => n.voice === 'crash'));
+  run(band.timing.beatS * 3);
+  assert.equal(level('clock'), 0, 'the clock waits for the chord');
+  run(band.timing.beatS * 4);
+  assert.equal(level('clock'), 1);
   band.destroy();
 });
 
@@ -186,7 +234,7 @@ test('every place keeps to its own scale and can play all its parts', () => {
 });
 
 test('the instruments are drawn whole: no silence, no overload, no gap at the end', () => {
-  for (const voice of ['tick', 'anvil', 'hammer', 'ratchet', 'plate']) {
+  for (const voice of ['tick', 'anvil', 'girder', 'crash', 'dead_string', 'hammer', 'ratchet', 'plate', 'fuzz_bass', 'radio_guitar']) {
     const [left] = drawBandSample(voice, 0);
     const peak = left.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
     assert.ok(peak > 0.05 && peak <= 1.5 && left.every(Number.isFinite), `${voice} peaks at ${peak}`);

@@ -5,14 +5,29 @@ const hit = (at, voice, vel, climb = null, octave = 4, len = 0) => ({ at, voice,
 
 export const BAND_STINGS = Object.freeze({
   // Everyone back in on one stroke after a big release.
-  slam: [hit(0, 'hammer', 1), hit(0, 'anvil', 1), hit(0, 'brake', 0.9), hit(0, 'chain_open', 1.4)],
-  // Round won: a roll into one long chord, and the clockwork running down over it.
+  slam: [
+    hit(-0.5, 'dead_string', 1.2), hit(-0.25, 'dead_string', 1.4),
+    hit(0, 'crash', 1), hit(0, 'hammer', 1), hit(0, 'anvil', 1.1), hit(0, 'girder', 1), hit(0, 'chain_open', 1.4),
+  ],
+  // Once round the kit and into the bar.
+  fill: [
+    hit(-1, 'girder', 0.8), hit(-0.75, 'anvil', 0.7), hit(-0.5, 'brake', 0.9), hit(-0.25, 'girder', 0.9), hit(-0.125, 'anvil', 0.7),
+    hit(0, 'crash', 0.6),
+  ],
+  // Round won: a roll, then the whole band says it in three, bom, bom, BAAAM, home. Each room
+  // finishes in its own voice, and the clockwork runs down over it.
   won: [
     hit(0, 'anvil', 0.8), hit(0.25, 'anvil', 0.8), hit(0.5, 'brake', 0.9), hit(0.75, 'brake', 1),
-    hit(1, 'anvil', 1), hit(1, 'hammer', 0.9), hit(1, 'chain_open', 1.4),
-    hit(1, 'radio_guitar', 1.1, 0, 3, 5),
-    hit(1, 'plate', 0.8, 0, 4, 2), hit(1.5, 'plate', 0.8, 4, 4, 2), hit(2, 'plate', 0.85, 7, 4, 2), hit(2.5, 'plate', 1, 9, 4, 4),
-    hit(4, 'tick', 0.8), hit(5, 'tock', 0.6), hit(6.5, 'tick', 0.4),
+    hit(1, 'anvil', 1), hit(1, 'girder', 0.8), hit(1, 'radio_guitar', 1, 3, 3, 0.45), hit(1, 'fuzz_bass', 0.9, 3, 2, 0.45),
+    hit(1.5, 'anvil', 1), hit(1.5, 'girder', 0.8), hit(1.5, 'radio_guitar', 1, 4, 3, 0.45), hit(1.5, 'fuzz_bass', 0.9, 4, 2, 0.45),
+    hit(2, 'crash', 0.8), hit(2, 'anvil', 1.1), hit(2, 'radio_guitar', 1.2, 0, 3, 4), hit(2, 'fuzz_bass', 1, 0, 2, 4),
+    hit(4.5, 'tick', 0.9), hit(5.25, 'tock', 0.7), hit(6.5, 'tick', 0.45),
+  ],
+  won_foundry: [hit(2, 'hammer', 1.3), hit(2, 'girder', 1), hit(1, 'plate', 0.9, 7, 4, 1), hit(1.5, 'plate', 0.9, 9, 4, 1), hit(2, 'plate', 1, 7, 4, 4), hit(2, 'plate', 0.8, 11, 4, 4)],
+  won_lagrange: [hit(2, 'hammer', 0.9), hit(1, 'saw_bow', 1.4, 4, 3, 1), hit(2, 'saw_bow', 1.5, 7, 3, 4), hit(2, 'saw_bow', 1.2, 2, 4, 4), hit(2, 'plate', 0.9, 0, 2, 5)],
+  won_cryo: [
+    hit(1, 'glass', 1.6, 4, 4, 1), hit(1.5, 'glass', 1.6, 6, 4, 1), hit(2, 'glass', 1.7, 7, 4, 4), hit(2.25, 'music_box', 1, 7, 4, 3), hit(2.5, 'music_box', 1, 9, 4, 3),
+    hit(2.75, 'music_box', 1, 11, 4, 3), hit(3, 'music_box', 0.9, 14, 4, 3),
   ],
   // Level up: the run's clock moves a tooth. Tick, tock, CLACK.
   level: [hit(0, 'tick', 1.1), hit(0.25, 'tock', 1.1), hit(0.5, 'ratchet', 1.1), hit(0.5, 'plate', 0.7, 4, 4, 1.5)],

@@ -145,23 +145,55 @@ function finish(buf, peak = 0.9, tailS = 0.02) {
 
 // ---- the clockwork: struck metal and escapement --------------------------------------------
 
-function anvil() {
+// Nobody hits the same spot twice. Each take leans on some of the metal's modes and not others.
+const lean = (take, i) => 1 + 0.45 * Math.sin(take * 2.4 + i * 1.7);
+
+function anvil(take) {
   const out = blank(0.5);
-  thud(out, 210, 49, 0.022, 1.0, 0.42);
+  thud(out, 210 + take * 14, 49, 0.022, 1.0, 0.42);
   drive(out, 1.7);
-  noiseBurst(out, { seed: 11, amp: 0.5, decayS: 0.012, type: 'highpass', hz: 1800 });
-  for (const [hz, amp, ring] of [[587, 0.12, 0.16], [1187, 0.13, 0.13], [2380, 0.12, 0.11], [3170, 0.09, 0.09], [4710, 0.05, 0.06]]) mode(out, hz, amp, ring);
+  noiseBurst(out, { seed: 11 + take * 100, amp: 0.5, decayS: 0.012, type: 'highpass', hz: 1800 });
+  [[587, 0.12, 0.16], [1187, 0.13, 0.13], [2380, 0.12, 0.11], [3170, 0.09, 0.09], [4710, 0.05, 0.06]]
+    .forEach(([hz, amp, ring], i) => mode(out, hz, amp * lean(take, i), ring));
   return [finish(out)];
 }
 
-function brake() {
-  const out = blank(0.42);
-  thud(out, 330, 185, 0.012, 0.55, 0.12);
-  for (const [hz, amp, ring] of [[331, 0.26, 0.3], [497, 0.2, 0.34], [742, 0.2, 0.3], [1263, 0.16, 0.24], [1907, 0.13, 0.18], [2711, 0.1, 0.13], [4330, 0.07, 0.09]]) mode(out, hz, amp, ring);
-  noiseBurst(out, { seed: 23, amp: 1.1, decayS: 0.16, hz: 2600, q: 0.5 });
-  noiseBurst(out, { seed: 24, amp: 0.5, decayS: 0.02, type: 'highpass', hz: 3000 });
+/** A brake drum off a truck, hit with a spanner: more iron than spray, and it keeps ringing. */
+function brake(take) {
+  const out = blank(0.7);
+  thud(out, 330, 185, 0.012, 0.6, 0.14);
+  [[331, 0.3, 0.6], [497, 0.24, 0.66], [742, 0.24, 0.5], [1263, 0.18, 0.36], [1907, 0.12, 0.24], [2711, 0.08, 0.16], [4330, 0.04, 0.09]]
+    .forEach(([hz, amp, ring], i) => mode(out, hz * (1 + take * 0.004), amp * lean(take, i), ring));
+  noiseBurst(out, { seed: 23 + take * 100, amp: 0.7, decayS: 0.1 + take * 0.02, hz: 2000, q: 0.5 });
+  noiseBurst(out, { seed: 24 + take * 100, amp: 0.4, decayS: 0.012, type: 'highpass', hz: 3000 });
   drive(out, 1.5);
   return [finish(out)];
+}
+
+/** A length of girder hung from the crane and swung at: the heavy one. */
+function girder(take) {
+  const out = blank(1.5);
+  thud(out, 150, 58, 0.03, 0.9, 0.34);
+  drive(out, 1.5);
+  [[92, 0.3, 1.2], [173, 0.34, 1.4], [251, 0.26, 1.1], [398, 0.22, 0.9], [611, 0.16, 0.6], [987, 0.13, 0.4], [1623, 0.08, 0.22]]
+    .forEach(([hz, amp, ring], i) => mode(out, hz * (1 - take * 0.006), amp * lean(take, i), ring));
+  noiseBurst(out, { seed: 26 + take * 100, amp: 0.9, decayS: 0.05, hz: 900, q: 0.5 });
+  drive(out, 1.6);
+  return [finish(out)];
+}
+
+/** The whole rack goes over: the one stroke that says everybody is back. */
+function crash() {
+  return [0, 1].map((side) => {
+    const out = blank(2.4);
+    thud(out, 120, 44, 0.04, 0.8, 0.5);
+    [143, 219, 347, 463, 701, 938, 1321, 1907, 2683, 3541, 4877].forEach((hz, i) => {
+      mode(out, hz * (1 + side * 0.007), 0.15 * 0.93 ** i, 2.1 * 0.86 ** i, (i % 3) * 0.013);
+    });
+    noiseBurst(out, { seed: 27 + side, amp: 0.6, decayS: 0.7, hz: 2400, q: 0.4 });
+    noiseBurst(out, { seed: 29 + side, amp: 0.4, decayS: 0.18, atS: 0.07, hz: 1200, q: 0.6 });
+    return finish(drive(out, 1.6), 0.9, 0.3);
+  });
 }
 
 function chain(open) {
@@ -177,11 +209,12 @@ function chain(open) {
 }
 
 /** The escapement: a tooth dropping on the pallet. Tick is the entry stone, tock the exit. */
-function tick(tock) {
-  const out = blank(0.08);
-  const k = tock ? 0.82 : 1;
-  noiseBurst(out, { seed: tock ? 42 : 41, amp: 0.5, decayS: 0.003, type: 'highpass', hz: 2500 });
-  for (const [hz, amp, ring] of [[1240, 0.22, 0.03], [2210, 0.24, 0.026], [3900, 0.4, 0.022], [6100, 0.16, 0.014]]) mode(out, hz * k, amp, ring);
+function tick(tock, take) {
+  const out = blank(0.16);
+  const k = (tock ? 0.82 : 1) * (1 + (take - 1.5) * 0.012);
+  noiseBurst(out, { seed: (tock ? 42 : 41) + take * 100, amp: 0.4, decayS: 0.003, type: 'highpass', hz: 2500 });
+  [[487, 0.2, 0.12], [1240, 0.26, 0.05 + take * 0.012], [2210, 0.22, 0.034], [3900, 0.24, 0.022], [6100, 0.08, 0.014]]
+    .forEach(([hz, amp, ring], i) => mode(out, hz * k, amp * lean(take, i), ring));
   return [finish(out)];
 }
 
@@ -244,21 +277,23 @@ function orbit() {
 }
 
 /** Cryo: breath fogging a window, with the rim of a glass somewhere inside it. */
-function breath() {
-  const seconds = 2.1;
-  return [91, 92].map((seed) => {
+function breath(take) {
+  const seconds = 2.1 - take * 0.22;
+  return [91, 92].map((side) => {
+    const seed = side + take * 100;
     const out = blank(seconds);
     const next = noiseSource(seed);
     for (let i = 0; i < out.length; i += 1) {
       const u = i / out.length;
-      const inOut = u < 0.42 ? Math.sin(Math.PI * u / 0.42) ** 1.6 : 0.62 * Math.sin(Math.PI * (u - 0.42) / 0.58) ** 1.3;
+      const turn = 0.42 - take * 0.06;
+      const inOut = u < turn ? Math.sin(Math.PI * u / turn) ** 1.6 : (0.62 + take * 0.14) * Math.sin(Math.PI * (u - turn) / (1 - turn)) ** 1.3;
       out[i] = next() * inOut;
     }
     const low = biquad(Float32Array.from(out), 'bandpass', 1150, 1.6);
     const high = biquad(out, 'bandpass', 3100, 2.2);
     for (let i = 0; i < out.length; i += 1) {
       const u = i / out.length;
-      out[i] = low[i] * 0.9 + high[i] * 0.55 + 0.012 * Math.sin(TAU * (1760 + (seed - 91.5) * 2) * i / BAND_RATE) * Math.sin(Math.PI * u) ** 2;
+      out[i] = low[i] * 0.9 + high[i] * 0.55 + 0.004 * Math.sin(TAU * (880 + (side - 91.5) * 2) * i / BAND_RATE) * Math.sin(Math.PI * u) ** 2;
     }
     return finish(out, 0.8, 0.15);
   });
@@ -287,13 +322,16 @@ function guitar(hz, { muted = false, gain = 9, seconds = 2.2 } = {}) {
       const late = Math.floor(i * (0.0015 + take * 0.0012) * BAND_RATE);
       for (let n = late; n < mix.length; n += 1) mix[n] += s[n - late] * amp;
     });
-    biquad(mix, 'highpass', 130);
+    const abused = gain > 4;
+    biquad(mix, 'highpass', abused ? 240 : 130);
     drive(mix, gain);
-    biquad(mix, 'highpass', 170);
-    const mid = biquad(Float32Array.from(mix), 'bandpass', 1500, 0.6);
+    // Off centre, so one half of every wave folds sooner than the other: that is the rasp.
+    if (abused) for (let n = 0; n < mix.length; n += 1) mix[n] = Math.tanh((mix[n] + 0.35) * 2.6) - Math.tanh(0.91);
+    biquad(mix, 'highpass', abused ? 260 : 170);
+    const mid = biquad(Float32Array.from(mix), 'bandpass', abused ? 1250 : 1500, abused ? 1.1 : 0.6);
     biquad(mix, 'lowpass', 3600, 0.8);
-    for (let n = 0; n < mix.length; n += 1) mix[n] = mix[n] * 0.6 + mid[n] * 0.8;
-    biquad(mix, 'lowpass', 5200);
+    for (let n = 0; n < mix.length; n += 1) mix[n] = mix[n] * (abused ? 0.42 : 0.6) + mid[n] * (abused ? 1.2 : 0.8);
+    biquad(mix, 'lowpass', abused ? 4300 : 5200);
     return finish(mix, 0.85, muted ? 0.05 : 0.2);
   });
 }
@@ -312,14 +350,36 @@ function cleanString(hz) {
 
 /** A steel bass string driven hard, over a plain sub so it stays under the metal. */
 function fuzzBass(hz) {
-  const out = string(hz, 2.6, { seed: 401, damp: 0.5, ringS: 2.6, pick: 0.11, bright: 2600 });
-  drive(out, 4.2);
-  biquad(out, 'lowpass', 2400, 0.8);
+  const out = string(hz, 2.6, { seed: 401, damp: 0.34, ringS: 2.6, pick: 0.09, bright: 4200 });
+  const loose = string(hz, 2.6, { seed: 402, damp: 0.3, ringS: 1.7, pick: 0.31, cents: 9, bright: 5200 });
+  const grit = noiseSource(403);
+  let wobble = 0;
+  // The fuzz box starves as the note dies: it spits, then splutters, and never the same way twice.
+  for (let i = 0; i < out.length; i += 1) {
+    wobble += (grit() - wobble) * 0.004;
+    const t = i / BAND_RATE;
+    const x = (out[i] + loose[i] * 0.6) * 7;
+    const starve = 0.08 + Math.min(0.3, t * 0.16) + wobble * 1.6;
+    out[i] = Math.tanh(x + 0.4) - Math.tanh(0.4) - starve * Math.tanh(x * 0.5);
+  }
+  biquad(out, 'highpass', 150);
+  const nose = biquad(Float32Array.from(out), 'bandpass', 900, 0.9);
+  for (let i = 0; i < out.length; i += 1) out[i] += nose[i];
+  biquad(out, 'lowpass', 3400, 0.8);
+  // The pick dragging up the winding before it lets go.
+  noiseBurst(out, { seed: 404, amp: 0.5, decayS: 0.03, attackS: 0.004, hz: 1900, q: 1.4 });
   for (let i = 0; i < out.length; i += 1) {
     const t = i / BAND_RATE;
-    out[i] = out[i] * 0.55 + 0.62 * sine(hz * t) * Math.min(1, t / 0.004) * Math.exp(-t * 0.8);
+    out[i] = out[i] * 0.6 + 0.62 * sine(hz * t) * Math.min(1, t / 0.004) * Math.exp(-t * 0.8);
   }
   return [finish(out, 0.9, 0.2)];
+}
+
+/** A bass string choked with the left hand: a thump and a scrape, no note. */
+function deadString(take) {
+  const out = string(98 - take * 9, 0.17, { seed: 421 + take, damp: 0.9, ringS: 0.09, pick: 0.2, bright: 2200 });
+  noiseBurst(out, { seed: 431 + take, amp: 0.7, decayS: 0.05, attackS: 0.006, hz: 1300 + take * 500, q: 1.8 });
+  return [finish(drive(out, 3), 0.9, 0.03)];
 }
 
 /** Cable strung across a gap and plucked. */
@@ -404,39 +464,43 @@ function lapSteel(hz) {
  * The voices the player can ask for. `level` seats each in the mix, `every` is how many semitones
  * apart its samples are drawn (a note between two is the nearest one played a little faster or
  * slower), `release` lets a held note go, `room` sends some of it into the hall and `pan` seats it.
+ * `takes` is for things that are hit rather than tuned: how many strikes are drawn, played in turn.
  */
 export const BAND_VOICES = Object.freeze({
-  anvil: { draw: anvil, level: 0.6, room: 0.1 },
-  brake: { draw: brake, level: 0.42, room: 0.24 },
+  anvil: { draw: anvil, takes: 3, level: 0.6, room: 0.1 },
+  brake: { draw: brake, takes: 3, level: 0.36, room: 0.24 },
+  girder: { draw: girder, takes: 3, level: 0.46, room: 0.34, pan: 0.08 },
+  crash: { draw: crash, level: 0.5, room: 0.3 },
   chain: { draw: () => chain(false), level: 0.12, pan: 0.3 },
   chain_open: { draw: () => chain(true), level: 0.13, pan: 0.3, room: 0.1 },
-  tick: { draw: () => tick(false), level: 0.5, pan: -0.22, room: 0.16 },
-  tock: { draw: () => tick(true), level: 0.5, pan: 0.12, room: 0.16 },
-  ratchet: { draw: ratchet, level: 0.42, pan: -0.1, room: 0.2 },
+  tick: { draw: (take) => tick(false, take), takes: 4, level: 0.34, pan: -0.22, room: 0.2 },
+  tock: { draw: (take) => tick(true, take), takes: 4, level: 0.34, pan: 0.12, room: 0.2 },
+  ratchet: { draw: ratchet, level: 0.4, pan: -0.1, room: 0.2 },
   brush: { draw: brush, level: 0.2, pan: 0.18, room: 0.2 },
   rail_clack: { draw: railClack, level: 0.36, pan: -0.12, room: 0.2 },
   hammer: { draw: hammer, level: 0.34, room: 0.5 },
   orbit: { draw: orbit, level: 0.085, room: 0.3 },
-  breath: { draw: breath, level: 0.12, room: 0.5 },
+  breath: { draw: breath, takes: 3, level: 0.11, room: 0.5 },
   plate: { draw: plate, level: 0.24, every: 4, release: 0.25, room: 0.34, pan: 0.1 },
-  radio_guitar: { draw: guitar, level: 0.36, every: 3, release: 0.05, room: 0.12 },
-  radio_guitar_mute: { draw: (hz) => guitar(hz, { muted: true }), level: 0.3, every: 3, release: 0.03, room: 0.06 },
+  radio_guitar: { draw: (hz) => guitar(hz), level: 0.44, every: 3, release: 0.05, room: 0.12 },
+  radio_guitar_mute: { draw: (hz) => guitar(hz, { muted: true }), level: 0.38, every: 3, release: 0.03, room: 0.06 },
   radio_clean: { draw: cleanGuitar, level: 0.5, every: 3, release: 0.1, room: 0.26 },
   clean_string: { draw: cleanString, level: 0.66, every: 4, release: 0.2, room: 0.34 },
-  fuzz_bass: { draw: fuzzBass, level: 0.38, every: 4, release: 0.05 },
+  fuzz_bass: { draw: fuzzBass, level: 0.4, every: 4, release: 0.05, glide: 0.07 },
+  dead_string: { draw: deadString, takes: 3, level: 0.3 },
   cable_bass: { draw: cableBass, level: 0.4, every: 4, release: 0.12, room: 0.08 },
   saw_bow: { draw: sawBow, level: 0.105, every: 4, release: 0.2, room: 0.5, glide: 0.16, pan: -0.12 },
-  glass: { draw: glass, level: 0.135, every: 4, release: 0.4, room: 0.5, pan: 0.12 },
-  music_box: { draw: musicBox, level: 0.22, every: 5, release: 0.3, room: 0.4, pan: -0.28 },
+  glass: { draw: glass, level: 0.08, every: 4, release: 0.4, room: 0.5, pan: 0.12 },
+  music_box: { draw: musicBox, level: 0.19, every: 5, release: 0.3, room: 0.4, pan: -0.28 },
   harmonica_horn: { draw: harmonicaHorn, level: 0.17, every: 4, release: 0.1, room: 0.4, glide: 0.06 },
   lap_steel: { draw: lapSteel, level: 0.48, every: 4, release: 0.15, room: 0.36, glide: 0.1 },
 });
 
 /** Which drawn sample answers for a note, and how fast to play it. Written into `out`. */
-export function bandNote(out, voice, semis, octave) {
-  const every = BAND_VOICES[voice].every || 0;
+export function bandNote(out, voice, semis, octave, strike = 0) {
+  const { every = 0, takes = 1 } = BAND_VOICES[voice];
   const from = semis + (octave - 4) * 12;
-  const drawn = every ? Math.round(from / every) * every : 0;
+  const drawn = every ? Math.round(from / every) * every : strike % takes;
   out.drawn = drawn;
   out.rate = every ? 2 ** ((from - drawn) / 12) : 1;
   return out;
@@ -444,14 +508,15 @@ export function bandNote(out, voice, semis, octave) {
 
 /** One sample, as one Float32Array per ear. */
 export function drawBandSample(voice, drawn = 0) {
-  return BAND_VOICES[voice].draw(semisHz(drawn));
+  const row = BAND_VOICES[voice];
+  return row.draw(row.every ? semisHz(drawn) : drawn);
 }
 
 /** The hall the band stands in: early slap off the walls, then a tail with the room's own colour. */
 export const BAND_HALLS = Object.freeze({
   foundry: { seconds: 1.1, slaps: [0.011, 0.019, 0.031, 0.043], lowpass: 3800, ring: [[220, 0.5], [329.6, 0.4], [466, 0.25]] },
   lagrange: { seconds: 3.0, slaps: [0.06, 0.11], lowpass: 1900, ring: [[110, 0.7], [164.8, 0.5]] },
-  cryo: { seconds: 2.3, slaps: [0.023, 0.052, 0.09], lowpass: 7000, ring: [[1318.5, 0.18], [1760, 0.12], [2489, 0.08]] },
+  cryo: { seconds: 2.3, slaps: [0.023, 0.052, 0.09], lowpass: 5200, ring: [[440, 0.2], [659.3, 0.16], [1318.5, 0.06]] },
   road: { seconds: 1.3, slaps: [0.017, 0.037], lowpass: 3000, ring: [] },
 });
 

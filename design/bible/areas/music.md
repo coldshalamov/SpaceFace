@@ -14,7 +14,7 @@
 
 ### MUS-02 What does the haul do to it?
 
-**Decision.** Nothing aboard: the clock and the room. One: bass. Three: drums. Five: guitar. Each comes in on the next beat and leaves on the bar. On a burst that hits, everything stops but the bass for two bars (3.4 s at 140). On a miss nothing stops. Boss and warning cues outrank it.
+**Decision.** Nothing aboard: the clock and the room. One: bass. Two: its answer. Three: the kick. Four: the backbeat, on a hung girder. Five: the fuzz opens. Six: guitar. Seven: a second pattern in metal. Eight: the full riff an octave deep, after a fill. Each comes in on the next beat and leaves on the bar. On a burst that hits, everything stops but the bass for two bars (3.4 s at 140). On a miss nothing stops. Boss and warning cues outrank it.
 
 **Why.** Greed, in your ears. You start the band.
 

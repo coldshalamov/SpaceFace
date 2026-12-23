@@ -43,11 +43,10 @@ export async function loadSamples() {
 }
 
 /** A game state and bus in flight, with the real audio system wired to them. */
-function mount(off, { music, engine, musicOnly }) {
+function mount(off, { music, engine }) {
   const state = createGameState(47);
   state.mode = 'flight';
   if (!music) state.settings.audio.music = 0;
-  if (musicOnly) state.settings.audio.sfx = 0;
   const bus = createBus();
   window.AudioContext = function SoundBenchContext() { return off; };
   window.webkitAudioContext = window.AudioContext;
@@ -114,6 +113,8 @@ async function renderPlan(plan) {
   const ownPlay = Object.prototype.hasOwnProperty.call(audio, 'play') ? audio.play : null;
   const livePlay = audio.play;
   audio.play = function benchPlay(recipeId, opts) {
+    // The band's own strokes never come through here: only the effects do.
+    if (plan.musicOnly) return null;
     const voice = livePlay.call(this, recipeId, opts);
     cues.push({ at: Math.round(off.currentTime * 1000) / 1000, id: recipeId, heard: !!voice });
     return voice;
