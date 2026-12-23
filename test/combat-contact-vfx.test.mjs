@@ -6,6 +6,7 @@ import { createAsteroidMotionTracker } from './helpers/asteroidMotionHarness.mjs
 import { createGameplayExplosion } from '../scripts/lib/vfxGameplayExplosion.mjs';
 import { createGameplayWorldEvents } from '../scripts/lib/vfxGameplayWorldEvents.mjs';
 import { createRenderFrameMembrane } from '../src/render/frameCoordinates.js';
+import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import { vfx } from '../src/render/vfx.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 
@@ -161,7 +162,7 @@ const HAUL_EVENTS = {
 };
 
 /** The shipping subscriptions on a stub bus: every spark, flash and light request they make. */
-function haulStage(settings = { video: {} }) {
+function haulStage(settings = { video: {} }, pool = null) {
   const system = Object.create(vfx), handlers = new Map(), sparks = [], flashes = [], lights = [], sent = [], fireballs = [];
   const pilot = { id: 1, type: 'ship', pos: { x: 1000, z: 2000 } };
   const state = { playerId: 1, simTime: 2, entities: new Map([[1, pilot]]), settings, render: {},
@@ -169,10 +170,10 @@ function haulStage(settings = { video: {} }) {
   Object.assign(system, {
     state, _scene: new THREE.Scene(), _t: 2, _subs: [], helpers: {}, _spawnLocalXZ: { x: 0, z: 0 },
     _frameMembrane: createRenderFrameMembrane().reset(state),
-    _leanEffects: { spawnSpark: (x, y, z, vx, vy, vz, seed, intensity) => sparks.push({ x, z, vx, vz, seed, intensity }) },
+    _leanEffects: pool ?? { spawnSpark: (x, y, z, vx, vy, vz, seed, intensity) => sparks.push({ x, z, vx, vz, seed, intensity }) },
     _spawnSprite: (kind, x, y, z, life, size0, size1, op0, op1, color) => flashes.push({ x, y, z, life, size: size1, color }),
     _requestEffect: (request) => { const source = { ...request }; lights.push(source); return source; },
-    _explode: p => fireballs.push(p), _fireKillBeat: p => fireballs.push(p),
+    _queueExplosion: p => fireballs.push(p),
     _forgetMomentumSinkEntity() {}, _markEntityCacheDirty() {}, _markEntityCacheDirtyIfTrailType() {}, _onChainEntityKilled() {},
     bus: {
       on(name, fn, options) { (handlers.get(name) ?? handlers.set(name, []).get(name)).push({ fn, options }); return () => {}; },
@@ -182,7 +183,9 @@ function haulStage(settings = { video: {} }) {
   system._weaponPresenterLocalizer = (x, z, out) => system._toLocalXZ(x, z, out);
   system._subscribe();
   const take = list => list.splice(0);
-  return { state, sent, fireballs, emit(name, over = {}) {
+  /** The explosions a death ends in, once its held beat is over. */
+  const settle = () => { state.simTime += 1; system._updatePendingDetonations(); return take(fireballs).length; };
+  return { state, settle, emit(name, over = {}) {
     const p = { ...HAUL_EVENTS[name], ...over };
     for (const { fn } of handlers.get(name)) fn(p);
     return { sparks: take(sparks), flashes: take(flashes), lights: take(lights), sent: take(sent), fireballs: take(fireballs) };
@@ -198,6 +201,12 @@ test('every haul event crosses from the simulation worker to the page whole', ()
     assert.equal(wire.dropped, false, name);
     assert.deepEqual(wire.flat, payload, name);
   }
+  // The two that tell of the lost ship's death, by the fields the picture reads.
+  const dead = { id: 31, type: 'wreck', mass: 16, radius: 12, pos: { x: 1050, z: 2010 } };
+  const killed = projectBridgeEvent('entity:killed', { ...dead, provenance: { kind: 'haul_lost', id: 'haul_lost', actorId: null } });
+  assert.deepEqual([killed.dropped, killed.flat?.provenance?.kind, killed.flat?.mass], [false, 'haul_lost', 16]);
+  const gone = projectBridgeEvent('entity:destroyed', { ...dead, reason: 'combat_killed' });
+  assert.deepEqual([gone.dropped, gone.flat?.type, gone.flat?.reason], [false, 'wreck', 'combat_killed']);
 });
 
 test('a wreck slams on with one white weld, eight sparks away from the core and one light on the deck', () => {
@@ -234,8 +243,17 @@ test('ships knocked off throw sparks back at the pilot, and one that is gone for
   for (const seen of [killed, gone]) {
     assert.deepEqual([seen.fireballs.length, seen.flashes.length, seen.lights.length, seen.sparks.length], [0, 0, 0, 0]);
   }
-  assert.equal(h.emit('entity:killed', { ...kill, provenance: { kind: 'weapon' } }).fireballs.length, 1, 'any other wreck still blows up');
-  assert.equal(h.emit('entity:destroyed', { ...kill, reason: undefined }).fireballs.length, 1);
+  assert.equal(h.settle(), 0, 'and none comes late');
+});
+
+test('any other wreck still blows up, once', () => {
+  const h = haulStage(), wreck = { id: 31, type: 'wreck', mass: 16, radius: 12, pos: { x: 1050, z: 2010 } };
+  h.state.entities.set(31, { ...wreck, alive: false, data: {} });
+  const now = seen => seen.fireballs.length;
+  const shot = now(h.emit('entity:killed', { ...wreck, provenance: { kind: 'weapon', actorId: 1 } }))
+    + now(h.emit('entity:destroyed', { ...wreck, reason: 'combat_killed' })) + h.settle();
+  assert.equal(shot, 1, 'shot apart: told twice, drawn once');
+  assert.equal(now(h.emit('entity:destroyed', wreck)) + h.settle(), 1, 'gone any other way');
 });
 
 test('a throw that hits lights the room and sprays sparks all round; one that hits nothing only comes apart', () => {
@@ -284,6 +302,13 @@ test('nothing of the haul is drawn while the picture is frozen', () => {
     const seen = h.emit(name);
     assert.deepEqual([seen.sparks.length, seen.flashes.length, seen.lights.length], [0, 0, 0], name);
   }
+});
+
+test('the shipping particle pool seats every spark of a burst', () => {
+  const pool = createGpuParticlePool(new THREE.Scene());
+  haulStage(undefined, pool).emit('haul:burst');
+  assert.equal(pool.liveCount('spark'), 48);
+  pool.dispose();
 });
 
 test('twenty bursts build no pool or material, and the camera stays put', () => {
