@@ -105,15 +105,16 @@ test("Run Over's stage, hero row and verb row are kit roots over a real defeat r
   assert.ok(stage, 'the stage exists');
   assert.equal(stage.getAttribute('data-k-layout'), 'stack', 'the stage is a kit stack');
   assert.notEqual(stage.getAttribute('data-k-scroll'), null, 'the stage is the one scrolling stack, so hero cards keep natural height on a phone');
-  const heroes = root.querySelector('.sf-go-grid');
-  assert.ok(heroes, 'the hero row exists');
-  assert.equal(heroes.getAttribute('data-k-layout'), 'row', 'the hero blocks sit in a kit row that wraps');
-  assert.ok(heroes.querySelectorAll('.k-hero').length >= 3, 'dock, cost and cargo heroes mount');
+  assert.ok(stage.querySelector('.sf-go-recovery'), 'the recovery receipt mounts');
+  const log = [...root.querySelectorAll('button')].find(b => b.textContent === 'Black box');
+  assert.ok(root.querySelector('.sf-go-recap').hidden);
+  log.click();
+  assert.equal(root.querySelector('.sf-go-recap').hidden, false);
   const footList = root.querySelector('.sf-go-foot .k-words');
   assert.ok(footList, 'the verb row exists');
   assert.equal(footList.getAttribute('data-k-layout'), 'row', 'the verbs sit in a kit row that wraps');
   const retry = [...root.querySelectorAll('button')]
-    .find((b) => String(b.textContent || '').includes('Continue from the recovery dock'));
+    .find((b) => String(b.textContent || '').includes('Return to dock'));
   assert.ok(retry, 'the recovery verb mounts through the live route');
   retry.click();
   assert.ok(events.some((e) => e.name === 'player:recoveryRequested'), 'the recovery intent still emits');

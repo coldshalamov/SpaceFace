@@ -17,7 +17,6 @@ ${GO} { font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${GO} > .k-title .k-caps { font-size:max(12px, calc(12.5px * var(--sv))) !important; }
 ${GO} > .k-title .k-sentence { color:rgb(${BONE} / .92) !important; }
 ${GO} > .k-title .sf-go-sub { color:rgb(${BONE} / .84) !important; }
-${GO} .sf-go-grid .k-hero__w { color:rgb(${BONE} / .84) !important; font-size:max(12px, calc(11px * var(--sv))) !important; }
 ${GO} > .k-stage > .k-sentence { color:rgb(${BONE} / .86) !important; }
 
 /* The stage is the one scrolling stack on this screen: kit-stack children shrink below
@@ -27,8 +26,6 @@ ${GO} > .k-stage > .k-sentence { color:rgb(${BONE} / .86) !important; }
    grid row below the stage — never painted over the cards. */
 ${GO} > .k-stage { min-height:0 !important; max-height:none !important; overflow-y:auto !important; scrollbar-width:thin; scrollbar-color:rgb(${BONE} / .35) transparent; }
 ${GO} > .k-stage > * { flex:none !important; }
-${GO} .sf-go-grid { flex:none !important; max-height:none !important; height:max-content !important; }
-${GO} .sf-go-grid .k-hero__n { color:rgb(246 241 230) !important; }
 
 /* secondary verbs: outdented tactile keys with hover lift and press depress */
 ${GO} .sf-go-foot > .k-words { column-gap:calc(14px * var(--sv)) !important; align-items:center; }
@@ -93,31 +90,20 @@ ${GO} > .sf-go-tape .orr-tape__legend { fill:rgb(${BONE} / .88); }
 ${GO} > .sf-go-tape .orr-tape__legend--sub { fill:rgb(${BONE} / .72); }
 ${GO} > .sf-go-tape .orr-tape__empty { fill:rgb(${BONE} / .8); }
 
-/* On desktop, recovery dock, cost, and cargo consequence share one readable row of cards. */
-@media (min-width:641px) {
-  ${GO} .sf-go-grid { flex-wrap:nowrap !important; align-items:stretch !important; gap:clamp(6px, .6vw, 10px) !important; max-width:min(100%, 640px); }
-  ${GO} .sf-go-grid .k-hero { flex:1 1 0; box-sizing:border-box; justify-content:space-between; gap:6px;
-    padding:12px 14px !important; border:1px solid rgb(255 255 255 / .12); border-radius:2px;
-    background:var(--dp-fin-sheen), var(--dp-metal-1, #12151a); box-shadow:var(--dp-fin-plate); }
-  ${GO} .sf-go-grid .k-hero__w { letter-spacing:.08em !important; line-height:1.25; }
-  ${GO} .sf-go-grid .k-hero__n { overflow-wrap:break-word; }
-}
 /* Entity links on the receipt (Helios Station) keep a reachable 24px vertical target and clear ring. */
-${GO} .sf-go-grid .sf-entity-link, ${GO} .sf-go-recovery .sf-entity-link {
+${GO} .sf-go-recovery .sf-entity-link {
   display:inline-flex; align-items:center; min-height:24px; }
-${GO} .sf-go-grid .sf-entity-link:focus-visible, ${GO} .sf-go-recovery .sf-entity-link:focus-visible {
+${GO} .sf-go-recovery .sf-entity-link:focus-visible {
   outline:2px solid var(--dp-lamp, #f2b950) !important; outline-offset:2px !important; border-radius:4px; }
 /* desktop cards size to their label, so Cargo consequence keeps one line while the row still fits;
    a row too long for the column shrinks and wraps as before */
 @media (min-width:1101px) {
-  ${GO} .sf-go-grid .k-hero { flex:1 1 auto; }
 }
 /* Compact desktop: keep a long loss cause inside its report column, clear of the dial's labels.
    Allow unusually long ship names to wrap instead of painting across the column boundary. */
 @media (min-width:1101px) and (max-width:1500px) and (min-height:641px) {
   ${GO} > .k-title { min-width:0; }
   ${GO} > .k-title .k-t-title { font-size:calc(52px * var(--sv)) !important; max-width:min(17ch, 100%) !important; overflow-wrap:anywhere; }
-  ${GO} .sf-go-grid .k-hero__w { letter-spacing:.1em !important; }
 }
 /* ...and with the headline a line shorter the one-line verb rail, already wider than the 538px column at
    1280, rose into Lifetime profit at the ring's lower left. Up to 1400w the primary keeps its own line
@@ -144,7 +130,6 @@ ${GO} .sf-go-grid .sf-entity-link:focus-visible, ${GO} .sf-go-recovery .sf-entit
   ${GO} > .k-title .k-caps { margin-bottom:calc(8px * var(--sv)) !important; }
   ${GO} > .k-title .k-t-title { font-size:calc(40px * var(--sv)) !important; max-width:24ch; }
   ${GO} > .k-title .k-sentence { margin-top:calc(8px * var(--sv)) !important; }
-  ${GO} .sf-go-grid { gap:calc(8px * var(--sv)) calc(40px * var(--sv)) !important; margin-bottom:calc(8px * var(--sv)) !important; }
   ${GO} .sf-go-st--hub .sf-go-recap__v, ${GO} .sf-go-hubscrub__t { font-size:calc(34px * var(--sv)) !important; }
   ${GO} > .sf-go-recap { height:calc(var(--r) * 2 + 110px * var(--sv)); }
   ${GO} > .sf-go-tape { height:112px; }
@@ -224,14 +209,6 @@ ${GO} .sf-go-grid .sf-entity-link:focus-visible, ${GO} .sf-go-recovery .sf-entit
   /* ui-polish-424: the phone band dropped the desktop row's hairline cards, so the three recovery
      facts floated as bare text above the coverage line while every other band boxes them. Same card
      chrome as desktop, two-up, with the third card spanning the row. */
-  ${GO} .sf-go-grid { display:grid !important; grid-template-columns:repeat(2, minmax(0, 1fr)); align-items:stretch !important; gap:8px !important; }
-  ${GO} .sf-go-grid .k-hero { box-sizing:border-box; justify-content:flex-end; gap:6px; padding:10px 12px !important;
-    flex:none !important; min-height:calc(var(--k-touch, 2.75rem) * 1.75);
-    border:1px solid rgb(255 255 255 / .12); border-radius:2px; background:var(--dp-fin-sheen), #14161b;
-    box-shadow:var(--dp-fin-plate); }
-  ${GO} .sf-go-grid:not(:has(> .k-hero[hidden])) > .k-hero:nth-child(3):last-child { grid-column:1 / -1; }
-  ${GO} .sf-go-grid .k-hero__w { letter-spacing:.12em !important; line-height:1.25; }
-  ${GO} .sf-go-grid .k-hero__n { overflow-wrap:break-word; }
   ${GO} .sf-go-foot, ${GO} .sf-go-foot > .k-words { width:100%; }
   ${GO} .sf-go-foot > .k-words { flex-wrap:wrap !important; column-gap:28px !important; row-gap:4px !important; }
   ${GO} .sf-go-foot > .k-words > li:first-child { flex:1 0 100%; min-width:0; max-width:100%; }

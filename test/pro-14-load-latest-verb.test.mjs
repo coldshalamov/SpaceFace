@@ -106,7 +106,7 @@ test('PRO-14: the death screen has one load verb', () => {
   const src = readFileSync(new URL('../src/ui/screens/gameOver.js', import.meta.url), 'utf8');
   assert.ok(src.includes("wordItem(list, 'Load earlier save')"), 'the one load verb');
   assert.ok(!src.includes("wordItem(list, 'Load latest')") && !src.includes("wordItem(list, 'Load save')"), 'no second load verb');
-  const retry = src.indexOf("wordItem(list, 'Continue from the recovery dock'");
+  const retry = src.indexOf("wordItem(list, 'Return to dock'");
   assert.ok(retry > 0 && src.indexOf("wordItem(list, 'Load earlier save'") > retry, 'it sits after the recovery key');
 });
 

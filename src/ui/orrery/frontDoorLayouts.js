@@ -78,19 +78,14 @@ ${WIDE} {
   ${G} { padding:clamp(30px, 5.4vh, 72px) var(--gut) clamp(16px, 2.6vh, 34px) !important; display:grid !important; grid-template-columns:minmax(0, 1fr) !important; align-content:stretch !important; row-gap:0 !important;
     grid-template-rows:auto auto auto minmax(0, 1fr) auto auto !important; grid-template-areas:"title" "stage" "foot" "." "recap" "tape" !important; }
   ${G} > .orr-go-rays { display:none !important; }
-  ${G} > .k-title { grid-area:title !important; position:relative !important; inset:auto !important; width:auto !important; max-width:min(64vw, 1180px) !important; padding:0 !important; margin:0 !important; border:0 !important; }
+  ${G} > .k-title { grid-area:title !important; position:relative !important; inset:auto !important; width:auto !important; max-width:min(48vw, 940px) !important; padding:0 !important; margin:0 !important; border:0 !important; }
   ${G} > .k-title > .k-caps { ${STENCIL} font-size:clamp(17px, 1.5vw, 26px) !important; line-height:1 !important; color:#ff5a43 !important; gap:12px !important; }
   ${G} > .k-title > .k-caps::before { background:#ff5a43 !important; height:4px !important; box-shadow:none !important; }
-  ${G} #sf-gameover-title { ${STENCIL} font-size:clamp(44px, 5vw, 98px) !important; line-height:.86 !important; color:#f6f1e4 !important; margin:clamp(8px, 1.5vh, 18px) 0 clamp(10px, 1.7vh, 20px) !important; max-width:none !important; text-wrap:balance !important; text-shadow:0 3px 34px rgb(4 6 9 / .8) !important; }
+  ${G} #sf-gameover-title { ${STENCIL} font-size:clamp(42px, 4.25vw, 84px) !important; line-height:.86 !important; color:#f6f1e4 !important; margin:clamp(8px, 1.5vh, 18px) 0 clamp(10px, 1.7vh, 20px) !important; max-width:none !important; text-wrap:balance !important; text-shadow:0 3px 34px rgb(4 6 9 / .8) !important; }
   ${G} #sf-gameover-title .sf-entity-link { font:inherit !important; color:inherit !important; text-transform:inherit !important; }
   ${G} > .k-title > .k-sentence { font-size:clamp(15px, 1.15vw, 19px) !important; line-height:1.45 !important; max-width:56ch !important; color:rgb(243 234 214 / .88) !important; }
   ${G} > .k-stage { grid-area:stage !important; position:relative !important; inset:auto !important; width:fit-content !important; max-width:min(60vw, 1100px) !important; min-height:0 !important; height:auto !important; padding:0 !important; margin:clamp(12px, 2.2vh, 26px) 0 0 !important; gap:clamp(8px, 1.3vh, 14px) !important; background:none !important; border:0 !important; }
-  ${G} .sf-go-grid { gap:clamp(20px, 2.4vw, 44px) !important; width:auto !important; }
-  ${G} .sf-go-grid > .k-hero * { white-space:nowrap !important; }
-  ${G} .sf-go-grid > .k-hero { flex:none !important; width:auto !important; min-width:0 !important; padding:0 0 0 14px !important; background:none !important; border:0 !important; border-left:5px solid #f7b83d !important; border-radius:0 !important; box-shadow:none !important; }
-  ${G} .sf-go-grid .k-hero__w { font-size:15px !important; text-transform:none !important; letter-spacing:0 !important; color:rgb(243 234 214 / .78) !important; }
-  ${G} .sf-go-grid .k-hero__w::first-letter { text-transform:uppercase !important; }
-  ${G} .sf-go-grid .k-hero__n { ${STENCIL} font-size:clamp(20px, 1.8vw, 32px) !important; line-height:1.1 !important; color:#f6f1e4 !important; padding:0 !important; }
+  ${G} .sf-go-recovery { font:700 clamp(17px,1.45vw,26px)/1.4 var(--dp-face-read) !important; color:#f6f1e4 !important; }
   ${G} > .k-stage > .k-sentence:not(.sf-go-recovery) { font-size:15px !important; color:rgb(243 234 214 / .76) !important; }
   ${G} > .sf-go-foot { grid-area:foot !important; position:relative !important; inset:auto !important; padding:0 !important; margin:clamp(12px, 2.2vh, 26px) 0 0 !important; height:auto !important; }
   ${G} .sf-go-foot .k-words { gap:12px !important; align-items:stretch !important; flex-wrap:nowrap !important; width:auto !important; }

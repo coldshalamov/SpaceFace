@@ -1,12 +1,6 @@
 // Ship-loss after-action screen. Standard runs pause over the wreck until the player confirms a
 // deterministic lawful-dock recovery; Ironman keeps its final-run contract. Combat owns all state
 // mutation and consequences. This DOM surface only explains the receipt and emits intents.
-// The sheet's line (design/frontend/direction/DIRECTION_SHEET.md, game over, amended by Task B §1.5):
-// a still — the wreck or the last frame, cooled with the wanted-blue scrim; what killed you at
-// screen-title size; the final sortie and the final damage as the second line; the recovery dock,
-// recovery cost and cargo consequence as three hero blocks; coverage as one sentence; the actions as
-// words. Built on the frontend kit (styles/kit.css, src/ui/kit/); this file owns no CSS. The DOM is
-// built from `el` + appendChild only so the after-action unit test's minimal fake document runs it.
 
 //
 // ORRERY (design/frontend/ORRERY.md §6 Meta, "Game over"): light rays cooled to red stand behind the
@@ -29,7 +23,7 @@ import { injectEndCardLayouts } from '../orrery/game-overLayouts.js';
 import { svg, arcD, polar, ticksD } from '../orrery/svg.js';
 import { decrypt, rollTo } from '../orrery/text.js';
 import { createSortieTape, fmtSortieTime } from '../orrery/saveSortieTape.js';
-import { entitySpanHtml, decorateEntityNode, entityLabel } from '../entityResolver.js';
+import { entitySpanHtml, entityLabel } from '../entityResolver.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { NEW_GAME, DEFAULT_STARTER_ID, starterById } from '../../data/newGameDefaults.js';
 import { escapeHtml } from '../comms.js';
@@ -62,30 +56,6 @@ function parseDurationS(text) {
   const m = /^(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?$/.exec(String(text || '').trim());
   if (!m || !(m[1] || m[2] || m[3])) return null;
   return (Number(m[1]) || 0) * 3600 + (Number(m[2]) || 0) * 60 + (Number(m[3]) || 0);
-}
-
-/** The receipt's fields and their labels. The kicker, the second line, the hero words and the
- *  coverage sentence are all spelled from this table (the screen-import check reads the pairs). */
-const FIELD_LABELS = [
-  ['cause', 'Loss cause'],
-  ['lifespan', 'Last flight'],
-  ['damage', 'Final damage'],
-  ['dock', 'Recovery dock'],
-  ['cost', 'Recovery cost'],
-  ['cargo', 'Cargo consequence'],
-  ['insurance', 'Insurance'],
-];
-const LABEL = Object.fromEntries(FIELD_LABELS);
-const lower = (s) => String(s).toLowerCase();
-
-/** A kit hero block (`.k-hero`): the number and its word. Returns the number element for updates. */
-function heroBlock(parent, word) {
-  const block = el('div', 'k-hero');
-  const n = el('span', 'k-hero__n', '-');
-  block.appendChild(n);
-  block.appendChild(el('span', 'k-hero__w', word));
-  parent.appendChild(block);
-  return n;
 }
 
 /** A kit word in a `.k-words` list. Returns the button; the caller hides its `li` with it. */
@@ -437,45 +407,23 @@ export const gameOverScreen = {
 
     // .k-title — what killed you, at screen-title size; the sortie and the damage as the second line.
     const title = el('header', 'k-title');
-    // The verdict as a caps kicker over the cause ("Ship lost · loss cause"); the public-route check
-    // reads both phrases from the surface, and the cause itself is the display line.
-    const kicker = el('span', 'k-caps', 'Ship lost · ' + lower(LABEL.cause));
+    const kicker = el('span', 'k-caps', 'Ship lost');
     this._kickerEl = kicker;
     title.appendChild(kicker);
     const h = el('h1', 'k-display k-t-title', 'Ship lost');
     h.id = 'sf-gameover-title';
     this._titleEl = h;
     title.appendChild(h);
-    const line = el('p', 'k-sentence k-sentence--emph');
-    this._lineEl = line;
-    title.appendChild(line);
-    const sub = el('p', 'k-sentence sf-go-sub', 'Flight controls locked. Review the loss, then recover.');
-    this._subEl = sub;
-    title.appendChild(sub);
     rootEl.appendChild(title);
 
-    // .k-stage — three hero blocks, the coverage sentence, the recovery sentence.
-    // Kit layout (fh2-d-layout-kit-move-swarm-screens): the stage is a Stack and the hero
-    // row a wrapping Row, so at narrow widths the blocks take lines instead of spilling;
-    // the orrery sheet's `.sf-go-grid` rules still govern the row's paint above them.
-    // The stage is the one scrolling stack (fh2-d-layout-kit-move-swarm-screens fix):
-    // its children keep natural height (gameOverLayouts `.k-stage > *` flex:none) and
-    // the stage scrolls, so a phone never compresses the hero cards under the verb rail.
     const stage = stack([], { gap: 'sm', scroll: true });
     stage.classList.add('k-stage');
-    const heroes = row([], { gap: 'sm' });
-    heroes.classList.add('k-words', 'k-words--row', 'sf-go-grid');
     this._summaryEls = Object.create(null);
-    // `.sf-go-grid .v` is what the public-route check reads; the hero numbers carry the class.
-    // The sheet's words are "recovery dock", "recovery cost", "cargo"; the public-route check reads
-    // "Cargo consequence", so the third word is the nearest phrase that satisfies both.
-    for (const key of ['dock', 'cost', 'cargo']) {
-      const n = heroBlock(heroes, lower(LABEL[key]));
-      n.className += ' v';
-      this._summaryEls[key] = n;
-    }
-    stage.appendChild(heroes);
+    const situation = el('p', 'k-sentence');
+    this._summaryEls.situation = situation;
+    stage.appendChild(situation);
     const insurance = el('p', 'k-sentence');
+    insurance.hidden = true;
     this._summaryEls.insurance = insurance;
     stage.appendChild(insurance);
     const rangeOffer = el('p', 'k-sentence');
@@ -511,10 +459,7 @@ export const gameOverScreen = {
     // _refreshSummary the fresh tree is already right.
     this._summarySig = null;
     rootEl.appendChild(recap);
-    // Cause, sortie and damage read in the title; they are kept as summary keys for the refresh.
     this._summaryEls.cause = h;
-    this._summaryEls.lifespan = el('span');
-    this._summaryEls.damage = el('span');
 
     // .k-foot — the actions as words. A kit Row (wraps by construction); the sheet's
     // `.sf-go-foot > .k-words` rules key on the classes, not the old ul tag.
@@ -528,9 +473,7 @@ export const gameOverScreen = {
     // a new admission while the screen is waiting for its next refresh.
     const reportCurrent = () => this._reportAdmission === (ctx.state.render?.admissionRunGeneration ?? 0)
       && this._recoveryOperation === afterActionOperationId(ctx);
-    const bRetry = wordItem(list, 'Continue from the recovery dock', 'k-word--primary sf-go-retry');
-    bRetry.title = 'Apply the shown recovery receipt and continue beside the named dock';
-    bRetry.setAttribute('aria-label', 'Continue from the recovery dock with the shown consequences');
+    const bRetry = wordItem(list, 'Return to dock', 'k-word--primary sf-go-retry');
     if (bRetry.childNodes) dressLampKey(bRetry);
     else bRetry.classList.add('orr-lampkey');
     bRetry.addEventListener('click', () => {
@@ -631,6 +574,14 @@ export const gameOverScreen = {
     const tapeHost = el('section', 'sf-go-tape');
     tapeHost.setAttribute('aria-label', 'Last flight');
     rootEl.appendChild(tapeHost);
+    const log = wordItem(list, 'Black box', 'sf-go-verb');
+    const showLog = open => {
+      log.setAttribute('aria-expanded', String(open));
+      recap.hidden = tapeHost.hidden = insurance.hidden = !open;
+    };
+    log.addEventListener('click', () => showLog(recap.hidden));
+    this._closeLog = () => showLog(false);
+    this._closeLog();
     this._tapeHost = tapeHost;
     this._tape = createSortieTape({ host: tapeHost, onScrub: (t, ev, atEnd) => this._onSortieScrub(t, ev, atEnd) });
     this._tapeSig = null;
@@ -642,6 +593,7 @@ export const gameOverScreen = {
 
   onShow(ctx) {
     this._place?.show();
+    this._closeLog?.();
     this._refreshSummary(ctx);
     const refresh = () => this._refreshSaveHint(ctx);
     this._saveListeners = ['save:completed', 'save:deleted'].map(event => ctx.bus.on(event, refresh));
@@ -969,36 +921,23 @@ export const gameOverScreen = {
       : fmtCr(charged);
     const values = {
       cause: afterActionCause(receipt, death.cause),
-      lifespan: death.lifespan,
-      // "aft hull, main drive · shield 0% · armour 0% · hull 0%": where it struck, then what was left
-      damage: receipt ? [
-        [
-          [receipt.direction, String(receipt.dominantLayer || 'hull').toUpperCase()].filter(Boolean).join(' '),
-          receipt.subsystemId && String(receipt.subsystemId).replace(/_/g, ' ').toUpperCase(),
-        ].filter(Boolean).join(', '),
-        receipt.vitalsPct && `shield ${receipt.vitalsPct.shield}% · armor ${receipt.vitalsPct.armor}% · hull ${receipt.vitalsPct.hull}%`,
-      ].filter(Boolean).join(' · ') : 'Unresolved',
-      dock: recovery.stationName || 'No recovery route',
-      cost: recovery.costCr != null ? costText : '-',
-      cargo: cargoText,
       // a table's note arrives in its own capitals ("STARTER RECOVERY · 500 CR DEDUCTIBLE · hull insurance"): shown as written
       insurance: labelCaseChain(recovery.coverageNote || recovery.insuranceStatus || 'No recovery coverage').replace(/\bCR\b/g, 'cr'),
     };
     for (const key in values) {
       if (key === 'cause') continue; // the title carries the cause (below)
-      const text = key === 'insurance' ? LABEL.insurance + ': ' + values[key] : values[key];
+      const text = key === 'insurance' ? 'Insurance: ' + values[key] : values[key];
       if (els[key] && els[key].textContent !== text) els[key].textContent = text;
+    }
+    if (els.situation) {
+      els.situation.textContent = deathSituationClause(state) || '';
+      els.situation.hidden = !els.situation.textContent;
     }
     if (els.rangeOffer) {
       const offerText = deathRangeOfferText(receipt);
       if (els.rangeOffer.textContent !== offerText) els.rangeOffer.textContent = offerText;
       els.rangeOffer.hidden = !offerText;
     }
-    // The named recovery berth is a station door, not just a caption.
-    if (els.dock && recovery.stationId) decorateEntityNode(els.dock, 'station:' + recovery.stationId);
-    // No recovery cost to report: the readout leaves the report instead of showing a lone dash.
-    const costHero = els.cost && typeof els.cost.closest === 'function' ? els.cost.closest('.k-hero') : null;
-    if (costHero) costHero.hidden = values.cost === '-';
     // The display line is the cause itself; the caps kicker above it carries the verdict.
     const verdict = ironman ? 'Run over' : 'Ship lost';
     if (this._titleEl) {
@@ -1006,73 +945,19 @@ export const gameOverScreen = {
       // With no recorded cause the title says so (the kicker above already carries the verdict).
       // Pinned verbatim by test/zc-rc-50 — a real cause names itself; only a missing one falls back.
       const text = cause && !/^(unknown loss|hull lost)$/i.test(cause) ? cause : 'Hull lost';
-      // A named faction rides in a trailing parenthetical; its inner spaces become no-break so
-      // the headline's measure never strands "(Crimson" alone on its own line.
-      const display = text === 'Hull lost'
-        ? text
-        : text.replace(/\(([^()]*)\)$/, (m, inner) => '(' + inner.replace(/ /g, '\u00A0') + ')');
+      const display = text.replace(/\s+\([^()]*\)$/, '');
       // A running decrypt would land its old word after this one: retire it first.
       if (this._stopTitleDecrypt) { this._stopTitleDecrypt(); this._stopTitleDecrypt = null; }
       if (this._titleEl.textContent !== display) this._titleEl.textContent = display;
     }
-    if (this._kickerEl) {
-      // Over the honest fallback headline ("Cause unrecorded") the kicker's field tail would
-      // echo the headline word for word, so the verdict rides alone; a named cause keeps its
-      // field named ("SHIP LOST · LOSS CAUSE", which the public-route check reads).
-      const kicker = this._titleEl && this._titleEl.textContent === 'Hull lost'
-        ? verdict
-        : verdict + ' · ' + lower(LABEL.cause);
-      if (this._kickerEl.textContent !== kicker) this._kickerEl.textContent = kicker;
-    }
-    if (this._lineEl) {
-      // A missing value drops its pair; an empty line hides, never prints a dash as data.
-      const pairs = [];
-      if (values.lifespan && values.lifespan !== '-') pairs.push(LABEL.lifespan + ' ' + values.lifespan);
-      if (values.damage && values.damage !== 'Unresolved') pairs.push(lower(LABEL.damage) + ' ' + lower(values.damage));
-      // inf-defeat-situation — the situation the hull died in rides the same line: the live
-      // hunt, its escape clock, and (only on a real receipt) what the sheet traced to.
-      const situation = deathSituationClause(state);
-      if (situation) pairs.push(lower(situation));
-      const text = pairs.join(' · ');
-      if (this._lineEl.textContent !== text) this._lineEl.textContent = text;
-      this._lineEl.hidden = !text;
-    }
-    if (this._subEl) {
-      this._subEl.textContent = ironman
-        ? 'Your ship was lost. In Ironman, death is final.'
-        : recoverable
-        ? 'Flight controls locked. Review the loss, then continue from the recovery dock.'
-        // one sentence carries both the fact and the way out; the stage line under the receipt
-        // heroes stays silent rather than repeating it (no duplicate copy on the sheet)
-        : 'No recovery consequences were applied. Load a save or start a new run.';
-    }
+    if (this._kickerEl) this._kickerEl.textContent = verdict;
     if (this._recoveryEl) {
       if (recoverable) {
-        const dockHtml = recovery.stationId
-          ? entitySpanHtml('station:' + recovery.stationId, escapeHtml(recovery.stationName || 'the dock'))
-          : escapeHtml(recovery.stationName || 'the dock');
-        this._recoveryEl.innerHTML = `Recovery dock · ${dockHtml} · ${escapeHtml(costText)} · ${escapeHtml(cargoText)}`;
-        this._recoveryEl.hidden = false;
-      } else if (ironman) {
-        this._recoveryEl.textContent = 'This is Ironman mode: Casual, Standard, and Veteran deaths use insurance, but this save is sealed. New Game starts fresh; Main Menu lets you Continue or Load another save.';
-        this._recoveryEl.hidden = false;
+        const name = escapeHtml(recovery.stationName || 'Recovery dock');
+        const dock = recovery.stationId ? entitySpanHtml('station:' + recovery.stationId, name) : name;
+        this._recoveryEl.innerHTML = [dock, recovery.costCr != null && escapeHtml(costText), escapeHtml(cargoText)].filter(Boolean).join(' · ');
       } else {
-        // The sub sentence already says it; an empty element drops out of the sheet entirely.
-        this._recoveryEl.textContent = '';
-        this._recoveryEl.hidden = true;
-      }
-      // The receipt line repeats the figures above it: it leaves the view and stays their description.
-      // Any entity link inside the clipped receipt would be an invisible duplicate Tab stop (els.dock
-      // above is the visible link), so drop it from tab order while hidden.
-      if (this._recoveryEl.classList) {
-        if (recoverable) {
-          this._recoveryEl.classList.add('is-receipt');
-          if (typeof this._recoveryEl.querySelectorAll === 'function') {
-            for (const node of this._recoveryEl.querySelectorAll('[tabindex]')) node.setAttribute('tabindex', '-1');
-          }
-        } else {
-          this._recoveryEl.classList.remove('is-receipt');
-        }
+        this._recoveryEl.textContent = ironman ? 'Ironman. Save sealed.' : 'No recovery available.';
       }
     }
     if (this._channelEl) {
