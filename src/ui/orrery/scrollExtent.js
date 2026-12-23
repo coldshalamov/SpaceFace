@@ -210,7 +210,7 @@ export function syncScrollExtent(el) {
     el.insertAdjacentElement('afterend', foot);
   }
   const host = el.parentElement;
-  if (host && getComputedStyle(host).position === 'static') host.style.position = 'relative';
+  if (host && (typeof getComputedStyle !== 'function' || getComputedStyle(host).position === 'static')) host.style.position = 'relative';
   let binding = bound.get(el);
   if (!binding) {
     const onScroll = () => seat(el);

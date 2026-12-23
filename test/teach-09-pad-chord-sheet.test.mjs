@@ -172,5 +172,5 @@ test('the static rows are keyed by label, so inserting a row cannot mis-target o
   // with X) — it is an action row, so the static 'keyboard verb' text is gone and only the
   // mission log stays pad-less.
   assert.equal(rows.get('Pin (anchor)'), 'X / □');
-  assert.equal(rows.get('Open mission log'), 'Start / Options → Pause → Mission Log');
+  assert.equal(rows.get('Open mission log'), 'Start / Options → More → Mission Log');
 });

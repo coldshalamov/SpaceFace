@@ -59,11 +59,11 @@ test('Controls: one sentence says which steering scheme is active, and follows t
   const { dom, ctx, root } = mount('Controls');
   t.after(() => dom.restore());
   const read = () => root.querySelector('#sf-settings-pane').querySelectorAll('p')
-    .map((n) => String(n.textContent || '').trim()).filter((x) => x.startsWith('Steering:'));
-  assert.deepEqual(read(), ['Steering: Standard. The ship faces your cursor; A and D strafe.']);
-  settingsScreen._set(ctx, 'gameplay', 'controlScheme', 'pilot');
+    .map((n) => String(n.textContent || '').trim()).filter((x) => /A and D/.test(x));
+  assert.deepEqual(read(), ['A and D turn the ship; the mouse aims the guns.']);
+  settingsScreen._set(ctx, 'gameplay', 'controlScheme', 'classic');
   settingsScreen._render(ctx);
-  assert.deepEqual(read(), ['Steering: Pilot. A and D turn the ship; the mouse aims the guns.']);
+  assert.deepEqual(read(), ['W and S thrust forward and back; A and D turn the ship.']);
 });
 
 test('Audio has no instrument: the preview panel hides and the screen is marked for the wide list', (t) => {

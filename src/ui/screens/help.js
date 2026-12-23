@@ -190,7 +190,7 @@ const GAMEPAD_ROW_ORDER = Object.freeze([
 const GAMEPAD_STATIC_TEXT = Object.freeze({
   'Fly (yaw + throttle)': 'Left stick',
   'Aim weapons': 'Right stick',
-  'Open mission log': 'Start / Options → Pause → Mission Log',
+  'Open mission log': 'Start / Options → More → Mission Log',
 });
 
 // Two different reasons a row can name no button. A player who cleared a binding chose that; a

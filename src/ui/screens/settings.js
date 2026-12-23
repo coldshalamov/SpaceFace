@@ -535,7 +535,7 @@ export function settingsWorkshopSyncedNote(count) {
 
 export const CONTROL_SHORTCUTS = Object.freeze([
   { label: 'Dock / interact', key: BINDINGS.dock.label, note: 'when prompted' },
-  { label: 'Mission log', key: BINDINGS.missionLog.label, note: 'active + completed contracts; gamepad: Start → Pause → Mission Log' },
+  { label: 'Mission log', key: BINDINGS.missionLog.label, note: 'active + completed contracts; gamepad: Start → More → Mission Log' },
   { label: 'Local map', key: BINDINGS.localmap.label, note: 'same-system contacts/objectives' },
   { label: 'Star map', key: BINDINGS.starmap.label, note: 'jump routes and system objectives' },
   { label: 'Codex', key: BINDINGS.codex.label, note: 'reference and unlocked journal' },
@@ -1176,9 +1176,9 @@ export const settingsScreen = {
             build.note(settingsQualityKeepsNote(chosen.stays.join(', '), chosen.substitutes.join(', ')));
           }
         } else if (matched) {
-          build.note('Hardware preset in effect — pick a quality mode to return to the three pictures.');
+          build.note('Hardware preset active.');
         } else {
-          build.note('Modified — the video rows differ from every preset. Pick a quality mode to re-pin them.');
+          build.note('Custom video settings.');
         }
         if (ctx.state && ctx.state.render && ctx.state.render.gpu && ctx.state.render.gpu.tier === 'integrated') {
           build.note('On integrated graphics, the first launch uses Balanced at 60 fps. If motion stutters, try a 45 fps cap or High performance.');
@@ -1318,9 +1318,9 @@ export const settingsScreen = {
       ], (v) => this._set(ctx, 'gameplay', 'targetAssistStrength', v));
       // Only aimed powers use this preference. Pulse/toggle gestures stay immediate.
       rowToggle('Powers: aim first', () => g.powerFire === 'aim', (v) => this._set(ctx, 'gameplay', 'powerFire', v ? 'aim' : 'press'));
-      build.note('Off: every power acts the moment you press its key, at the cursor. On: hold Pull, Pin or Bomb to see what it will move, and let go to use it. Shove and Plow always act on the press.');
+      build.note('Hold Pull, Pin or Bomb to aim. Release to fire. Shove and Plow fire immediately.');
       rowToggle('Velocity vectoring assist', () => g.velocityVectoring !== false, (v) => this._set(ctx, 'gameplay', 'velocityVectoring', v));
-      build.note('Turn your drift toward the nose while thrusting. Off leaves momentum unassisted.');
+      build.note('Thrust bends your drift toward the nose.');
       rowSelect('Autosave', () => String(g.autosaveIntervalS), [['0', 'Off'], ['60', '60s'], ['120', '120s'], ['300', '300s']], (v) => this._set(ctx, 'gameplay', 'autosaveIntervalS', parseInt(v, 10)));
       rowToggle('Tutorial hints', () => g.tutorialHints, (v) => this._set(ctx, 'gameplay', 'tutorialHints', v));
       // Damage numbers are on by default; floatingText suppresses on `=== false`.
@@ -1560,16 +1560,14 @@ export const settingsScreen = {
           this._render(ctx);
         });
       const steering = STEERING_SCHEMES.find((x) => x.id === (s.gameplay.controlScheme || 'pilot')) || STEERING_SCHEMES[0];
-      build.note('Steering: ' + steering.name + '. ' + steering.line);
+      build.note(steering.line);
       // NXI-003: which family actually owns the flight controls right now — the input owner's
       // accepted source, displayed once per deliberate switch. refresh() retexts this row in
       // place; it is not a control and carries no write path.
-      const familyRow = build.shortcut('Active input', controlFamilyLabel(activeControlFamily(ctx)),
-        'Whichever device you used last.');
+      const familyRow = build.shortcut('Active input', controlFamilyLabel(activeControlFamily(ctx)));
       refs.familyValue = (familyRow && typeof familyRow.querySelector === 'function'
         ? familyRow.querySelector('.k-t-emph')
         : null) || (familyRow && familyRow.lastElementChild) || null;
-      build.note('Click a key, then press its new key. A key already in use swaps places. Fixed shortcuts are listed below.');
       // Each section builds its own lists in order; the pane is one column.
       this._renderControlsRebind(ctx, pane);
       this._renderFixedShortcuts(pane);
@@ -1649,7 +1647,7 @@ export const settingsScreen = {
     // Matches src/systems/gamepad.js GAMEPAD_DEFAULT_BINDINGS + UI route: Start/menu → pause
     // only; Mission Log is chosen from the Pause menu (no direct gamepad missionLog action).
     // LB is the shift bumper — every row below shows the live seat, 'LB + X' chords included.
-    build.note('Default layout: left stick drives, right stick aims, RT fire, LT the Rope, RB rolls, click the left stick to boost (it stays on until the stick centres or you click again), R3 the chase camera. Powers in rank order — A Pull, B Shove, X Pin, Y Bomb (press again to detonate), LB the Plow — with LB+A countermeasure, LB+B scanner, LB+D-pad up auto-target LB+R3 cycle target and LB+Y the gather beam on the shift layer. D-pad up interacts (dock, pads, the depot), D-pad left runs the mining beam, D-pad right is full stop, hold D-pad down for More (the cargo bag is there), View opens the map, Start → Pause → Mission Log.');
+    build.note('Left stick drives. Right stick aims. Start → More → Mission Log.');
 
     // PQ-164.01 pad remap: capture-on-press rows, same grammar as the flight keys above — press
     // a word, then press the pad button. Conflict detection honours the designed context shares
@@ -1670,8 +1668,8 @@ export const settingsScreen = {
       if (!ok || (this._hideToken || 0) !== hideToken) return;
       this._set(ctx, 'controls', 'gamepad', { ...gp(), bindings: null });
       this._render(ctx);
-    }, 'Press a row to rebind; Backspace restores one row.'));
-    if (gp().bindings) build.note('Custom pad layout active — the rows above are your live map, not the defaults.');
+    }, 'Backspace restores one binding.'));
+    if (gp().bindings) build.note('Custom pad layout.');
 
     // Touch (P1-12): virtual dual-stick + buttons for touchscreens. Auto-detects on touch devices;
     // this tri-state lets the player force-enable (e.g. a touchscreen laptop), force-disable, or
@@ -1716,7 +1714,7 @@ export const settingsScreen = {
       () => readTouchOverlayConfig(s).layout,
       (mode) => commitTouchOverlay({ layout: normalizeTouchLayout(mode) }));
     // The phone deck is a floating stick plus gun, tether, and the powers wheel.
-    build.note('Touch empty space and drag to fly. Gun and Line sit on the right by default. Left hand mirrors the controls, and Compact uses smaller pads farther from the edges. Swipe the powers handle for more actions. Auto-enabled on touch devices.');
+    build.note('Drag to fly. Swipe for powers.');
     const deckHeader = build.header(STEAM_DECK_HEADER);
     if (deckHeader && typeof deckHeader.setAttribute === 'function') {
       deckHeader.setAttribute('data-sf-deck', 'header');
@@ -1734,7 +1732,6 @@ export const settingsScreen = {
     CONTROL_SHORTCUTS.forEach((shortcut) => {
       build.shortcut(shortcut.label, shortcut.key, shortcut.note);
     });
-    build.note('Flight keys above can be rebound here. These interface shortcuts are for reference.');
   },
 
   // Live rebind UI for flight actions. Reads defaults from input.js + any saved overrides in

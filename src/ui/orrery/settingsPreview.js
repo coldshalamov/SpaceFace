@@ -789,7 +789,7 @@ export function createSettingsPreview(doc = globalThis.document) {
     if (!parts || !parts.label) return;
     name.textContent = parts.label;
     const effect = settingEffect(parts.label, parts.val, settingsNow) || (parts.sub ? parts.sub : '')
-      || (parts.bind ? 'Press the row, then the new key. Backspace puts the default back.' : '');
+      || (parts.bind ? 'Backspace restores the default.' : '');
     line.textContent = effect;
     if (flash && !reducedMotion()) {
       clearTimeout(flashTimer);
