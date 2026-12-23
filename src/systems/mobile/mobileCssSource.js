@@ -497,13 +497,6 @@ export const SCREEN_CSS = `
  html:root[data-sf-mobile="1"] body #screens#screens > .sx-berth.orr-station .of-facility-rail .sx-dock { width:100%!important; flex-wrap:wrap!important; position:relative!important; }
  html:root[data-sf-mobile="1"] body #screens#screens > .sx-berth.orr-station .sx-comms { order:2; margin-left:0!important; }
  html:root[data-sf-mobile="1"] body #screens#screens > .sx-berth.orr-station .sxb-launch-seat { order:3; margin-left:auto; }
- /* Save/Load: a two-column grid with a fixed-height slot strip overran the footer in one column; it is a page here */
- html:root[data-sf-mobile="1"] body #screens#screens > .screen[data-screen="saveLoad"] { display:flex!important; flex-direction:column; gap:18px; overflow-y:auto!important; overflow-x:hidden; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen[data-screen="saveLoad"] > * { grid-area:auto!important; flex:none; width:100%!important; max-width:100%!important; min-width:0; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen[data-screen="saveLoad"] > .sf-save-stage { display:none!important; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen[data-screen="saveLoad"] .sf-save-ledger { order:1; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen[data-screen="saveLoad"] .orr-film { order:2; min-height:210px!important; height:210px!important; }
- html:root[data-sf-mobile="1"] body #screens#screens > .screen[data-screen="saveLoad"] > footer.k-foot { order:3; }
  /* keyboard legends mean nothing under a thumb */
  :root[data-sf-mobile="1"] .screen :is(.dp-kbd,.sf-pause-foot__keys,.sf-pause-key,.sf-pause-key-verb,.of-title-fs__key) { display:none!important; }
  :root[data-sf-mobile="1"] .screen kbd { display:none!important; }

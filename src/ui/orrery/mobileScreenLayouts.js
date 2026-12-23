@@ -53,16 +53,16 @@ export const MOBILE_SCREEN_CSS = `
   ${N} .sf-slot-card-title { font-size:36px !important; line-height:1 !important; }
   ${N} .orr-ng-caption > p { font-size:15px !important; line-height:1.3 !important; margin:0 !important; text-shadow:0 1px 4px #000; }
   ${N} .k-stage > .k-stage__poster { position:absolute !important; inset:88px 0 0 !important; width:100% !important;
-    height:calc(100% - 88px) !important; min-height:0; filter:drop-shadow(0 8px 5px #0009) !important; transform:scale(1.25) !important; opacity:1 !important; object-fit:contain; }
+    height:calc(100% - 88px) !important; min-height:0; filter:drop-shadow(0 8px 5px #0009) !important; transform:translateY(-8%) !important; opacity:1 !important; object-fit:contain; }
   ${N} .orr-ng-pick { grid-area:3/1; display:block !important; height:auto !important; pointer-events:auto !important; }
-  ${N} .sf-ng-ships { display:flex !important; gap:6px !important; padding:0 !important; }
+  ${N} .sf-ng-ships { width:100% !important; display:flex !important; gap:6px !important; padding:0 !important; }
   ${N} .sf-ng-ships li { flex:1; min-width:0; width:100% !important; }
-  ${N} .sf-ng-ships .k-word { width:100%; display:flex !important; flex-direction:column; align-items:center; padding:4px !important;
+  ${N} .sf-ng-ships .k-word { width:100% !important; max-width:none !important; display:flex !important; flex-direction:column; align-items:center; padding:4px !important;
     font-size:16px !important; background:rgb(5 8 10 / .84) !important; color:var(--dp-bone) !important; }
   ${N} .sf-ng-ships .k-word::before { content:""; display:block; position:static !important; width:84px; height:50px;
     background:var(--ship) center / 115% auto no-repeat !important; opacity:1 !important; }
   ${N} .sf-ng-ships .k-word[aria-pressed=true] { background:var(--dp-hand) !important; color:#100d08 !important; }
-  ${N} > .sf-ng-footer { position:relative !important; inset:auto !important; flex:none; display:flex !important; justify-content:space-between; padding:0 !important; }
+  ${N} > .sf-ng-footer { width:100% !important; position:relative !important; inset:auto !important; flex:none; display:flex !important; justify-content:space-between; padding:0 !important; }
   ${N} .sf-ng-difficulty-choices { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:6px !important; }
   ${N} .sf-ng-difficulty-choices > li { grid-column:auto !important; grid-row:auto !important; width:auto !important; }
   ${N} .sf-ng-difficulty-choices .k-word { width:100%; font-size:13px !important; padding:4px 0 !important; white-space:normal; }
@@ -73,7 +73,10 @@ export const MOBILE_SCREEN_CSS = `
     ${N} .sf-ng-body { grid-area:3/1; }
     ${N} .sf-ng-ships { flex-direction:column; }
     ${N} .sf-ng-ships .k-word { flex-direction:row; gap:14px; justify-content:flex-start !important; padding-inline:12px !important; }
-    ${N} .sf-ng-options[open] { position:absolute; bottom:0; left:0; width:100%; max-height:75dvh; overflow:auto; background:#090e12; z-index:10; }
+    ${N} .sf-ng-scroll:has(.sf-ng-options[open]) > :is(.sf-ng-header,.orr-ng-pick) { display:none !important; }
+    ${N} .sf-ng-body:has(.sf-ng-options[open]) { grid-area:1/1/4; min-height:0; overflow:auto !important; align-self:stretch !important; }
+    ${N} .sf-ng-options[open] { width:100%; background:#090e12; }
+    ${N} .sf-ng-options .orr-ng-label { font-size:14px !important; line-height:1.3 !important; }
   }
 
   /* The navigation bar has its own space. It stays reachable while scrolling
@@ -815,24 +818,42 @@ export const MOBILE_SCREEN_CSS = `
   ${H} .orr-help-factions__orbit { width:100% !important; height:250px !important; }
   ${H} .orr-help-factions__orbit .orr-crest:not(.is-chosen, :hover, :focus-visible) .orr-crest__name { visibility:hidden; }
 
-  /* ui-polish-453: saveFilmstrip.js lays the stations out on an arc, setting each row's left and width from
-     the strip's pitch (~59px for five on a 390 phone). The old flex-rail rule forced every station to 150px,
-     so five 150px stations sat 59px apart and their names, run lines and credits printed over each other.
-     Stations keep the strip's own width; the strip runs out to 12px gutters (~70px pitch, 60px stations); a
-     filed station reads name + credits, its run line and badges already being in the ledger card above (as on
-     the narrow desktop page). The name sets on Archivo's 75 width and the credits on its 88, so RECOVERY,
-     SLOT 1 and "42,150 CR" each stay whole instead of breaking mid-word. */
-  ${V} .orr-film { height:auto !important; min-height:280px !important; overflow:hidden !important;
-    width:calc(100% + 56px) !important; max-width:none !important; margin-inline:-28px !important; }
-  ${V} .orr-film__list .k-row:not(.empty) :is(.sf-slot-badges, .k-row__sub.sf-slot-sub) { display:none !important; }
-  ${V} .orr-film__list .k-row__name.sf-slot-name { font-size:12px !important; letter-spacing:0 !important; font-stretch:75%; font-variation-settings:"wdth" 75, "wght" 650; }
-  ${V} .orr-film__list .k-row__num { font-size:12px !important; font-variation-settings:"wght" 520, "wdth" 88; }
-  /* ui-polish-420 kept: a pilot-authored long title clamps to two lines instead of stacking a word per line. */
-  ${V} .orr-film__list .k-row__name.sf-slot-name {
-    display:-webkit-box !important; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2;
-    overflow:hidden !important; text-overflow:ellipsis !important; white-space:normal !important;
-    overflow-wrap:anywhere !important; max-width:100% !important; 
-    line-height:1.25 !important; }
+  /* A native horizontal slot list leaves the selected ship and verbs in place. */
+  ${V} { display:grid !important; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) !important;
+    grid-template-rows:minmax(0,1fr) 100px 44px !important; grid-template-areas:"page ship" "slots slots" "foot foot" !important;
+    gap:8px !important; padding:12px 20px !important; overflow:hidden !important; }
+  ${V} > .k-title, ${V} :is(.sf-save-portrait,.sf-slot-detail,.sf-slot-badges,.sf-slot-sub,.sf-slot-berth) { display:none !important; }
+  ${V} > .sf-save-stage { grid-area:ship !important; position:relative !important; inset:auto !important; display:block !important;
+    width:100% !important; height:100% !important; min-height:0 !important; }
+  ${V} .sf-save-stage .k-stage__poster:not([hidden]) { display:block !important; opacity:1 !important; visibility:visible !important; z-index:1; inset:0 !important; width:100% !important; height:100% !important; transform:none !important; object-fit:contain; }
+  ${V} > .sf-save-ledger { grid-area:page !important; margin:0 !important; width:100% !important; max-width:none !important;
+    align-self:stretch !important; height:auto !important; min-height:0 !important; overflow:auto !important; padding:6px !important; }
+  ${V} .sf-save-ledger > div { gap:4px !important; }
+  ${V} .sf-slot-card-title { font-size:30px !important; }
+  ${V} .sf-ledger-facts { display:flex !important; align-items:center; gap:18px; margin:0 !important; padding:0 !important; }
+  ${V} .sf-ledger-fact:not(.sf-ledger-fact--figure,.sf-ledger-fact--sector), ${V} .sf-ledger-fact dt, ${V} .sf-slot-label span { display:none !important; }
+  ${V} .sf-slot-label { height:44px; }
+  ${V} .sf-slot-label input { width:100%; padding:2px !important; font-size:16px !important; }
+  ${V} .sf-fact-n { font-size:23px !important; }
+  ${V} .sf-fact-u { padding:0 !important; }
+  ${V} .sf-ledger-fact dd { margin:0 !important; }
+  ${V} .sf-slot-context { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  ${V} .sf-save-actions { margin:4px 0 0 !important; }
+  ${V} .sf-save-actions > .k-words { gap:12px !important; }
+  ${V} .sf-save-actions .orr-lampkey { font-size:20px !important; padding-inline:20px !important; }
+  ${V} > .orr-film { grid-area:slots !important; position:relative !important; height:100% !important; min-height:0 !important;
+    overflow:auto hidden !important; touch-action:pan-x !important; }
+  ${V} .orr-film__list { display:flex !important; position:static !important; gap:6px; width:max-content !important; padding:4px !important; }
+  ${V} .orr-film__list > .k-row { position:relative !important; inset:auto !important; flex:0 0 144px; width:144px !important;
+    height:90px !important; padding:4px !important; gap:2px !important; background:#080c10ce; touch-action:pan-x; }
+  ${V} .sf-slot-frame { height:32px !important; margin:0 !important; }
+  ${V} .sf-slot-name { display:-webkit-box !important; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:13px !important; line-height:1.1 !important; white-space:normal !important; }
+  ${V} .k-row__num { display:none !important; }
+  ${V} > .k-foot { grid-area:foot !important; position:static !important; display:flex !important; justify-content:space-between; margin:0 !important; padding:0 !important; }
+  @media (orientation:portrait) {
+    ${V} { grid-template-columns:minmax(0,1fr) !important; grid-template-areas:"ship" "page" "slots" "foot" !important;
+      grid-template-rows:minmax(0,1fr) minmax(250px,auto) 120px 44px !important; }
+  }
 
   /* Operations keeps all four tabs, purchasing prerequisites and flow instruments readable. */
   ${A} { width:100% !important; height:100% !important; min-width:0 !important; max-width:100% !important;
@@ -865,19 +886,6 @@ export const MOBILE_SCREEN_CSS = `
   ${P} .aw-key { display:none; }
   ${P} .aw-guide { max-width:calc(100% - 20px) !important; }
 
-  /* ui-polish-454: the Save/Load reading grows out past the page by its face inset (saveLayouts'
-     margin:0 -var(--sv-face-x)), but the phone page sets every child to width:100%, so the card kept
-     the page's width and slid 12px left: 28px of gutter on the left, 52px on the right. It takes the
-     page plus both insets, so both gutters match and the text keeps the title's left edge. On a
-     portrait phone Sector and Played share a row and Saved gets its own, so the stamp (Sep 22, 2026,
-     03:41 PM) reads on one line instead of breaking into two or three with PM on its own. On its side
-     the three readings already fit on one row, so they keep it. */
-  ${V} > .k-stage__foot.sf-save-ledger { width:calc(100% + 2 * var(--sv-face-x, 12px)) !important; max-width:none !important; }
-  @media (max-width:560px) {
-    ${V} .sf-save-ledger .sf-ledger-facts { grid-template-columns:repeat(2, minmax(0, max-content)); }
-    ${V} .sf-save-ledger .sf-ledger-fact:nth-child(4):last-child { grid-column:1 / -1; }
-    ${V} .sf-save-ledger .sf-ledger-fact:nth-child(4):last-child > dd { white-space:nowrap; overflow-wrap:normal; }
-  }
 }
 /* TITLE ON A PHONE (short side up to 600, the line isPhoneLayout draws; 750x340 and 915x412 are typical).
    The wordmark is one short line with the strap and the spray tag beside it, the two bay doors take all the room
@@ -1089,17 +1097,6 @@ ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-foot .con-back.sf-back.k-
   ${P}.con-achievements > .con-medal-read { grid-area:read !important; align-self:start !important; }
   ${P}.con-achievements > .k-foot.con-foot { grid-area:foot !important; flex-wrap:wrap !important; row-gap:2px !important; column-gap:14px !important; }
   ${P}.con-achievements .k-hang.con-filters { margin:0 !important; }
-}
-/* Save / Load on a short landscape phone: Export, Import and Back are pinned in the header, top right (44px keys),
-   and the slot's own Load / Save here / Delete row sits at the top of its card, above the facts, never below the fold. */
-@media (orientation:landscape) and (max-height:520px) {
-  ${V} > .k-foot { order:-1 !important; position:sticky !important; top:0 !important; align-self:flex-end !important;
-    margin:0 0 -56px auto !important; padding:0 !important; z-index:20 !important; background:transparent !important;
-    display:flex !important; justify-content:flex-end !important; gap:8px !important; width:auto !important; }
-  ${V} > .k-foot .k-word { min-height:44px !important; min-width:72px !important; background:rgb(5 7 10 / .92) !important; border-radius:2px !important; }
-  ${V} .sf-save-ledger { display:flex !important; flex-direction:column !important; }
-  ${V} .sf-save-actions { order:-1 !important; margin:4px 0 8px !important; padding:0 !important; }
-  ${V} .sf-save-actions .k-word { min-height:44px !important; }
 }
 /* Animatable edge-fade widths for the phone station signs strip (registered so the scroll timeline can tween them). */
 @property --sxb-signs-fade { syntax:"<length>"; inherits:false; initial-value:40px; }
