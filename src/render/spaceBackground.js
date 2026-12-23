@@ -2007,15 +2007,21 @@ export class SpaceBackground {
     if (!this._prevClearColor) this._prevClearColor = new THREE.Color();
     renderer.getClearColor(this._prevClearColor);
     const prevAlpha = renderer.getClearAlpha();
-    material.blending = THREE.NoBlending;
-    material.depthTest = false;
-    material.depthWrite = false;
-    this.bakePlane.material = material;
+    this._mountBakeMaterial(material);
     renderer.setClearColor(0x000000, 0);
     renderer.setRenderTarget(rt);
     renderer.render(this.bakeScene, this.bakeCam);
     renderer.setRenderTarget(prev);
     renderer.setClearColor(this._prevClearColor, prevAlpha);
+  }
+
+  // Blending is part of what three builds a program for. Asking with the material's own blending and
+  // drawing without it is two programs, and the draw waits for the second.
+  _mountBakeMaterial(material) {
+    material.blending = THREE.NoBlending;
+    material.depthTest = false;
+    material.depthWrite = false;
+    this.bakePlane.material = material;
   }
 
   // Every bake draws with the one program all sky effects share, and the driver needs up to ten
@@ -2048,7 +2054,7 @@ export class SpaceBackground {
     let program = renderer.properties?.get(material)?.currentProgram;
     if (!program) {
       const prev = renderer.getRenderTarget();
-      this.bakePlane.material = material;
+      this._mountBakeMaterial(material);
       renderer.setRenderTarget(rt);
       try { renderer.compile(this.bakeScene, this.bakeCam); }
       finally { renderer.setRenderTarget(prev); }

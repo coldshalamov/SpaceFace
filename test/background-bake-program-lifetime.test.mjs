@@ -160,12 +160,13 @@ test('the deep-field tile is asked for at once and drawn only when its program i
     renderer: {
       properties: { get: () => ({ currentProgram: current }) },
       getRenderTarget: () => target, setRenderTarget(next) { target = next; },
-      compile() { asked.push([background.bakePlane.material, target]); current = { isReady: () => linked }; },
+      compile() { asked.push([background.bakePlane.material, target, material.blending]); current = { isReady: () => linked }; },
     },
     _bakeLayer: (...bake) => drawn.push(bake),
   });
   background._bakeWhenLinked(rt, () => material);
-  assert.deepEqual(asked, [[material, rt]], 'the program is built for the tile it will draw into');
+  assert.deepEqual(asked, [[material, rt, THREE.NoBlending]],
+    'the program is built for the tile and the blending it will be drawn with; any other is a second program');
   assert.equal(target, 'canvas');
   assert.equal(background._drainWaitingBakes(), false);
   assert.deepEqual(drawn, [], 'nothing waits on the driver');
