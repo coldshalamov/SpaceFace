@@ -9,6 +9,8 @@
 // adapter supplies presented anchor positions each frame and binds the returned typed arrays to a
 // BufferGeometry once at init. Simulation, physics, and tether ownership stay with their modules.
 
+import { HAUL } from '../data/haul.js';
+
 const MAX_INDEXED_QUADS = 16383; // 4 vertices each, the Uint16 index ceiling.
 /** Longest straight piece of the drawn arc, and the most it may turn in one. */
 const CURVE_STEP_WU = 6;
@@ -24,12 +26,17 @@ export const MASSLINE_SWING_TRACE_MIN_STEP_WU = 0.9; // ignore micro-samples; th
 export const MASSLINE_SWING_TRACE_KEEP_STEP_WU = 4;
 /** The trail is gone after half a turn, whatever its age. */
 export const MASSLINE_SWING_TRACE_REACH_RAD = Math.PI;
-// Speed around the pilot: a slow tow leaves nothing, a real swing leaves the whole trail.
-const SWING_FROM_WU_S = 45;
+// Speed around the pilot. Too slow to break a ship leaves nothing; a real swing leaves the whole trail,
+// and the more there is aboard the less speed that takes, because a full haul is slower.
+const SWING_FROM_WU_S = HAUL.breakSpeed;
 const SWING_FULL_WU_S = 120;
+const SWING_FULL_LADEN_WU_S = 68;
+// How fast the trail follows a change, a second: the light in a tenth, the weight in a third.
+const LIGHT_RATE = 20;
+const WEIGHT_RATE = 6;
 
 // PIC-29 — the fade after tether:releaseRated takes the grade the cadence law already named.
-// The swing itself is the Line's cyan and heats to orange with the Line's load. 'messy' is that
+// The swing itself is the Line's cyan and heats to orange with the wrecks aboard. 'messy' is that
 // law's bottom band; 'rough' is the same fade so a payload that says rough matches it.
 // No particles, and the rating thresholds are not touched here.
 export const SWING_TRACE_GRADE_COLOR = Object.freeze({
@@ -41,18 +48,71 @@ export const SWING_TRACE_GRADE_COLOR = Object.freeze({
 });
 
 const SWING_TRACE_NEUTRAL = Object.freeze({ r: 0.49, g: 0.89, b: 1 });
+// Half laden is violet. A straight mix of the Rope's blue and orange is tan.
+const SWING_TRACE_WARM = Object.freeze({ r: 0.82, g: 0.3, b: 1 });
 const SWING_TRACE_HOT = Object.freeze({ r: 1, g: 0.4, b: 0.13 });
 
-/** How hot the arc is for a Line load: the Line itself turns amber at 0.55. */
-export function swingTraceHeat(load) {
-  const t = clamp01((finite(load, 0) - 0.35) / 0.4);
-  return t * t * (3 - 2 * t);
+/** How hot the arc is: the Rope's own blue with nothing aboard, orange with a full haul. */
+export function swingTraceHeat(aboard, cap = HAUL.cap) {
+  return clamp01(finite(aboard) / cap);
 }
 
 /** How much of the trail a body leaves at this speed around the pilot: 0 on a tow, 1 in a swing. */
-export function swingTraceStrength(speed) {
-  const t = clamp01((finite(speed, 0) - SWING_FROM_WU_S) / (SWING_FULL_WU_S - SWING_FROM_WU_S));
+export function swingTraceStrength(speed, heat = 0) {
+  const full = SWING_FULL_WU_S + (SWING_FULL_LADEN_WU_S - SWING_FULL_WU_S) * clamp01(heat);
+  const t = clamp01((finite(speed, 0) - SWING_FROM_WU_S) / (full - SWING_FROM_WU_S));
   return t * t * (3 - 2 * t);
+}
+
+/** How wide it is at the body: half of a bare one, and wider with every wreck on it. */
+export function swingTraceWidth(radius, heat) {
+  return clamp(finite(radius) * 0.45, 5, 10) + 9 * clamp01(heat);
+}
+
+/**
+ * Seconds a swept point stays lit. A full haul swings at a third of a bare rock's speed and still leaves a longer
+ * trail, but one stopped by a hit does not leave it hanging there: the time runs out with the swing.
+ */
+export function swingTraceLife(heat, strength = 1) {
+  return 0.5 + 1.7 * clamp01(heat) * clamp01(strength);
+}
+
+/**
+ * Which body on the pilot's Rope carries how many wrecks, as the page has heard it. The body's own weight cannot
+ * tell: the haul only makes a light one heavier (haulFeltMass), so a rock of 30 still weighs 30 with eight aboard.
+ */
+export function createSwingHaul() {
+  return { coreId: null, count: 0 };
+}
+
+export function clearSwingHaul(haul) {
+  haul.coreId = null;
+  haul.count = 0;
+}
+
+const heldNow = (haul, p) => { haul.coreId = p.coreId; haul.count = p.count; };
+const endedNow = (haul, p) => { if (p.coreId === haul.coreId) clearSwingHaul(haul); };
+
+/** Keeps that note up to date from the haul's own events. */
+export const SWING_HAUL_EVENTS = Object.freeze({
+  'haul:grew': heldNow,
+  'haul:caught': heldNow,
+  // Says how many came off, and only the haul on the Rope sheds.
+  'haul:shed': (haul, p) => { haul.count = Math.max(0, haul.count - p.count); },
+  'haul:burst': endedNow,
+  'haul:dropped': endedNow,
+  // The ship that carried it broke, and the Rope kept hold of its wreck.
+  'tether:rebound': (haul, p, pilotId) => {
+    if (p.ownerId === pilotId && haul.coreId != null && p.previousTargetId === haul.coreId) haul.coreId = p.targetId;
+  },
+});
+
+/** One picture of the swing: ease the trail's weight and light toward what the body on the Rope is now. */
+export function followSwing(trace, dt, haul, targetId, speed) {
+  const heat = swingTraceHeat(haul.coreId === targetId ? haul.count : 0);
+  trace.heat += (heat - trace.heat) * (1 - Math.exp(-WEIGHT_RATE * dt));
+  // A hit can stop the swing dead: the trail thins out into it and is not cut off.
+  trace.strength += (swingTraceStrength(speed, trace.heat) - trace.strength) * (1 - Math.exp(-LIGHT_RATE * dt));
 }
 
 export function swingTraceGradeColor(classification) {
@@ -72,7 +132,7 @@ export function createMasslineSwingTrace(sampleCapacity = MASSLINE_SWING_TRACE_C
     xs: new Float32Array(capacity),
     zs: new Float32Array(capacity),
     times: new Float32Array(capacity),
-    heats: new Float32Array(capacity), // the Line's heat when that point was swept
+    heats: new Float32Array(capacity), // how laden it was when that point was swept (swingTraceHeat)
     strengths: new Float32Array(capacity), // how much of a swing it was there (swingTraceStrength)
     dirX: new Float32Array(capacity), // unit heading of the body there, 0,0 when it had none
     dirZ: new Float32Array(capacity),
@@ -81,7 +141,7 @@ export function createMasslineSwingTrace(sampleCapacity = MASSLINE_SWING_TRACE_C
     targetId: null,
     releaseColor: null,
     fade: 0,        // 1 while sampling; decays after release so the arc dissolves, not pops
-    heat: 0,        // the Line's heat now, eased
+    heat: 0,        // how laden and how lit it is now, eased (followSwing)
     strength: 0,
   };
 }
@@ -165,7 +225,7 @@ const station = () => ({ x: 0, z: 0, nx: 0, nz: 0, half: 0, r: 0, g: 0, b: 0 });
 let _near = station(), _far = station();
 // The piece being drawn: its two ends' Hermite tangents, newest end first, and the look it is drawn with.
 const _curve = { m1x: 0, m1z: 0, m2x: 0, m2z: 0, turn: 0 };
-const _look = { nowS: 0, lifeS: 1, reach: 1, width: 1, gain: 0, cool: SWING_TRACE_NEUTRAL, hot: 1 };
+const _look = { nowS: 0, lifeS: 1, reach: 1, width: 1, gain: 0, grade: null, hot: 1 };
 
 function readSample(trace, k, out) {
   const i = (trace.head - 1 - k + trace.capacity * 2) % trace.capacity;
@@ -214,12 +274,21 @@ function writeStation(a, b, t, swept, to) {
   const age = (_look.nowS - (a.time + (b.time - a.time) * t)) / _look.lifeS;
   const left = clamp01(1 - Math.max(age, (swept + turn * t) / _look.reach));
   to.half = _look.width * 0.5 * Math.sqrt(left);
-  const { cool } = _look;
-  const heat = (a.heat + (b.heat - a.heat) * t) * _look.hot;
-  const g = left * left * _look.gain * (a.strength + (b.strength - a.strength) * t) * (1 + heat);
-  to.r = (cool.r + (SWING_TRACE_HOT.r - cool.r) * heat) * g;
-  to.g = (cool.g + (SWING_TRACE_HOT.g - cool.g) * heat) * g;
-  to.b = (cool.b + (SWING_TRACE_HOT.b - cool.b) * heat) * g;
+  const heat = a.heat + (b.heat - a.heat) * t;
+  const g = left * left * _look.gain * (a.strength + (b.strength - a.strength) * t) * (1 + 0.8 * heat);
+  const from = heat < 0.5 ? SWING_TRACE_NEUTRAL : SWING_TRACE_WARM, into = heat < 0.5 ? SWING_TRACE_WARM : SWING_TRACE_HOT;
+  const u = heat < 0.5 ? heat * 2 : heat * 2 - 1;
+  to.r = from.r + (into.r - from.r) * u;
+  to.g = from.g + (into.g - from.g) * u;
+  to.b = from.b + (into.b - from.b) * u;
+  const { grade } = _look;
+  if (grade) {
+    const keep = heat * _look.hot;
+    to.r = grade.r + (to.r - grade.r) * keep;
+    to.g = grade.g + (to.g - grade.g) * keep;
+    to.b = grade.b + (to.b - grade.b) * keep;
+  }
+  to.r *= g; to.g *= g; to.b *= g;
   return left;
 }
 
@@ -242,8 +311,8 @@ export function writeMasslineSwingTraceGeometry(out, trace, opts) {
   _look.width = Math.max(0.2, finite(opts.width, 2.6));
   _look.gain = fade * clamp01(opts.brightness != null ? opts.brightness : 0.4);
   // Let go, and the heat runs out of it into the colour of the grade.
-  _look.cool = released || SWING_TRACE_NEUTRAL;
-  _look.hot = released ? fade : 1;
+  _look.grade = released;
+  _look.hot = fade;
 
   // Newest to oldest, so a full buffer keeps the freshest arc when capacity clips.
   let quads = 0, swept = 0;

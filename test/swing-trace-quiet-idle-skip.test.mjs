@@ -138,12 +138,12 @@ test('a delayed release grade paints only its own presented trail and clears on 
   system.destroy();
 });
 
-test('at 20 pictures a second a swung body leaves one joined, tapering curve that heats with the Line', () => {
+test('at 20 pictures a second a swung body leaves one joined, tapering curve that heats with what is aboard', () => {
   const trace = createMasslineSwingTrace();
   const radius = 90, turn = 0.2;
   for (let i = 0; i <= 14; i++) {
     pushMasslineSwingSample(trace, Math.cos(i * turn) * radius, Math.sin(i * turn) * radius, i / 20,
-      swingTraceHeat(i < 7 ? 0.2 : 0.9), 1, -Math.sin(i * turn) * 360, Math.cos(i * turn) * 360);
+      swingTraceHeat(i < 7 ? 0 : 8), 1, -Math.sin(i * turn) * 360, Math.cos(i * turn) * 360);
   }
   const out = writeMasslineSwingTraceGeometry(createMasslineSwingTraceGeometry(), trace,
     { nowS: 0.7, lifeS: 0.95, fade: 1, width: 5, brightness: 1 });
@@ -168,9 +168,9 @@ test('at 20 pictures a second a swung body leaves one joined, tapering curve tha
     assert.equal(c[o] + c[o + 1] + c[o + 2], 0, 'the edges are dark, so the ribbon has no hard side');
   }
   assert.ok(last < widest * 0.6, 'the tail is thin');
-  assert.ok(c[3] > c[5] * 3, 'a loaded swing is orange');
+  assert.ok(c[3] > c[5] * 3, 'a full haul is orange');
   const cold = (quads - 2) * 12;
-  assert.ok(c[cold + 5] > c[cold + 3], 'the part swept on a slack Line is still its cyan');
+  assert.ok(c[cold + 5] > c[cold + 3], 'the part swept before anything was aboard is still the blue of the Rope');
 });
 
 test('VFX destroy retires strip and seam owners before the next scene setup', () => {

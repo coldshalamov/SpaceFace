@@ -387,12 +387,16 @@ import { MasslineReleaseMatter } from './vfx/masslineReleaseMatter.js';
 import {
   MASSLINE_SWING_TRACE_CAPACITY,
   MASSLINE_SWING_TRACE_REACH_RAD,
+  SWING_HAUL_EVENTS,
+  clearSwingHaul,
   createMasslineSwingTrace,
   createMasslineSwingTraceGeometry,
+  createSwingHaul,
+  followSwing,
   pushMasslineSwingSample,
   resetMasslineSwingTrace,
-  swingTraceHeat,
-  swingTraceStrength,
+  swingTraceLife,
+  swingTraceWidth,
   writeMasslineSwingTraceGeometry,
 } from './masslineSwingTrace.js';
 import {
@@ -3133,6 +3137,15 @@ export const vfx = {
       });
     }
     add('haul:grew', (p) => this._onHaulSlam(p));
+    // The trail behind the haul knows how much is aboard, whatever else is on the screen.
+    for (const event of Object.keys(SWING_HAUL_EVENTS)) {
+      add(event, (p) => {
+        if (this._masslineSwingTrace) SWING_HAUL_EVENTS[event](this._masslineSwingTrace.haul, p, this.state.playerId);
+      });
+    }
+    for (const event of ['run:started', 'sector:enter', 'game:newGame', 'save:loaded']) {
+      add(event, () => { if (this._masslineSwingTrace) clearSwingHaul(this._masslineSwingTrace.haul); });
+    }
     add('run:started', () => this._slamVictims?.clear());
     // The wreck that carries a throw stays dark until it has burst (_isHauled).
     add('haul:launched', (p) => { this._haulThrownId = p.coreId; });
@@ -8241,8 +8254,8 @@ export const vfx = {
         { name: 'color', attribute: color },
       ],
     });
-    this._masslineSwingTrace = { mesh, trace, scratch, samplePos: { x: 0, z: 0 }, dynamicBufferOwner,
-      look: { nowS: 0, lifeS: 1, reachRad: MASSLINE_SWING_TRACE_REACH_RAD, fade: 0, y: 1.35, width: 6, brightness: 0.42 } };
+    this._masslineSwingTrace = { mesh, trace, scratch, haul: createSwingHaul(), samplePos: { x: 0, z: 0 }, dynamicBufferOwner,
+      look: { nowS: 0, lifeS: 1, reachRad: MASSLINE_SWING_TRACE_REACH_RAD, fade: 0, y: 1.35, width: 6, brightness: 0.3 } };
     this._swingTraceQuietIdle = false;
   },
 
@@ -8485,13 +8498,11 @@ export const vfx = {
         ? Math.abs(rx * (target.vel.z - sv.z) - rz * (target.vel.x - sv.x)) / dist
         : 0;
       presentedAnchorXZ(target, this._renderInterpolationAlpha(), st.samplePos, -1, this.state);
-      // The Line's load jumps from tick to tick; the trail's length and width follow it smoothly.
-      trace.heat += (swingTraceHeat(tether.load) - trace.heat) * Math.min(1, dt * 6);
-      trace.strength = swingTraceStrength(tangential);
+      // Its colour, length, width and light all come from what is on the Rope and how fast it goes round.
+      followSwing(trace, dt, st.haul, target.id, tangential);
       pushMasslineSwingSample(trace, st.samplePos.x, st.samplePos.z, this._t, trace.heat, trace.strength,
         target.vel.x, target.vel.z);
-      // As wide as most of the body that leaves it, and wider with the weight on the Line.
-      st.look.width = Math.max(5, Math.min(16, (Number(target.radius) || 8) * 0.75)) * (0.7 + 0.3 * trace.heat);
+      st.look.width = swingTraceWidth(Number(target.radius) || 8, trace.heat);
       trace.fade = Math.min(1, trace.fade + dt * 8);
     } else {
       // Let go, and the arc runs on into the throw while it dissolves: the ribbon shows the release.
@@ -8510,7 +8521,7 @@ export const vfx = {
     // Longer with weight; speed lengthens it by itself, and half a turn is always the end of it.
     const calm = this._isReduced() ? 0.5 : 1;
     look.nowS = this._t;
-    look.lifeS = (0.5 + 0.45 * trace.heat) * calm;
+    look.lifeS = swingTraceLife(trace.heat, trace.strength) * calm;
     look.reachRad = MASSLINE_SWING_TRACE_REACH_RAD * calm;
     look.fade = trace.fade * accessibility.flashOpacityScale;
     const geometry = writeMasslineSwingTraceGeometry(st.scratch, trace, look);
