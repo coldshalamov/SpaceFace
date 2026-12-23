@@ -206,13 +206,13 @@ export function firstIronContactReply(state, worker, offer) {
   }
   const fix = firstIronWorkingPosition(state, worker);
   if (!fix) return { lines: ['SEAM CUTTER · No clear position right now.',
-    'Any Helios iron counts for your ticket.'] };
+    'Scoop the iron you cut at Helios.'] };
   const bearing = playerBearingHyphen(fix.facePos.x - fix.pos.x, fix.facePos.z - fix.pos.z);
   const mission = state.missions.active.find(row => row.id === identity.missionId);
   const target = Number(mission?.objectiveTarget), progress = Number(mission?.objectiveProgress);
   const tally = Number.isFinite(target) && target > 0 && Number.isFinite(progress) && progress >= 0
-    ? ` Ticket: ${Math.min(target, progress)}/${target} iron cut. A small face may run out; track the ticket for another Helios iron face.` : '';
-  const reason = `Brake there; aim ${bearing}. Hold the beam; collect loose ore.${tally}`;
+    ? ` Ticket: ${Math.min(target, progress)}/${target} iron cut. A small face may run out. Track the ticket for another.` : '';
+  const reason = `Brake there. Aim ${bearing}. Hold the beam and scoop your chips.${tally}`;
   return { lines: [fix.sharedFace
       ? 'SEAM CUTTER · My side yields. Take the iron.'
       : 'SEAM CUTTER · Iron close. Here is a position.', reason],
