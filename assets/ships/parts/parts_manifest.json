@@ -5533,9 +5533,9 @@
       "category": "places",
       "priority": "P0",
       "file": "places/place_station_trade_hub.glb",
-      "tris": 133818,
+      "tris": 115634,
       "budgetClass": "landmark",
-      "bytes": 10790128,
+      "bytes": 8992812,
       "textureSize": 1024,
       "note": "HELIOS-GOLDEN-PRODUCTION-V1 2026-07-19 — engineered STATION-GOLDEN-02 body; functional armor, hull, machinery, service, docking, radiator, window and marking roles; outward-face material lift; supported service-truss bays; 30 KTX2 PBR textures; deterministic Blender production scripts and promotion receipt. Runtime gameplay capture remains the final visual acceptance gate. | PRO Full Finish 2026-07-06 — Meridian gold trade hub foundation. | M4-HELIOS-HUB-ENV promoted 2026-07-11 through 2026-07-12.",
       "factionAccentVariants": {
@@ -5567,7 +5567,7 @@
         "min": [
           -63.70133972167969,
           -5.880000114440918,
-          -55.65086364746094
+          -55.64828109741211
         ],
         "max": [
           61.10000228881836,
@@ -5577,7 +5577,7 @@
         "dimensionsM": [
           124.80134201049805,
           54.75500011444092,
-          111.29914474487305
+          111.29656219482422
         ]
       },
       "tintable": {
@@ -5667,8 +5667,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_trade_hub_scn_overlay_v01.glb",
-      "tris": 42218,
-      "bytes": 3655228,
+      "tris": 41730,
+      "bytes": 3604372,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",

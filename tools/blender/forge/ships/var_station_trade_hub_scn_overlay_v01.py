@@ -1,11 +1,11 @@
 """SCN overlay for the Helios trade hub: the tally wheel.
 
 Idea: "a clock that counts freight". The Concord does not guard Helios, it meters it. A toothed rim
-in worn ochre plate is bolted round the market ring's shoulder, a pawl rides its teeth, and four
+in worn bronze plate is bolted round the market ring's shoulder, a pawl rides its teeth, and four
 oxide-red crane arms stand off the diagonals, each with its berth number on the head and a box on the
 hook. The twin booms at -X are the counting gate every freighter passes through.
-Three values: ochre plate, oxide arms, graphite machinery. The Concord's blue is one thin rail and the
-running lights; amber lamps mark the teeth.
+Three values: dark bronze plate, oxide arms, graphite machinery. The Concord's blue is one thin rail and
+the running lights; an amber lamp stands at every fourth tooth.
 The overlay hangs on the hub's frame (hub_overlay_kit): ring wall r 54, roofs at z ~28.2, mouth at +X
 kept open. The arms stand over the hub's mooring arms, inside the plan the pilots already steer round.
 """
@@ -20,13 +20,13 @@ import stencil  # noqa: E402
 
 SHIP_ID = 'var_station_trade_hub_scn_overlay_v01'
 COLORS = {
-    'paint': '#85602f',            # worn ochre plate: the wheel
-    'paint.tooth': '#6b4c26',
-    'paint2': '#6e2c1e',           # oxide red: everything that lifts
+    'paint': '#3a2f22',            # worn bronze plate: the wheel, a dark mass against the giant
+    'paint.tooth': '#4d3a22',      # a shade up, so the teeth still cut the edge
+    'paint2': '#55241a',           # oxide red: everything that lifts
     'paint.graphite': '#23272c',
     'paint.box': '#2b5552',        # hung freight
     'paint.box2': '#7a6a4c',
-    'stripe': '#1f56a8',           # Concord blue #3A78FF, authored dark: one rail
+    'stripe': '#1b3f73',           # Concord blue #3A78FF, authored dark: one rail
     'hazard': '#a8861c',
     'dark': '#15181c',
     'paint2.stencil': '#d1cbb8',
@@ -57,7 +57,8 @@ def build_rim(s):
         if not any(K.near(a, d, 3.0) for d in DIAGONALS):
             teeth.append(K.tangent_box(a, 56.2, 27.6, 3.0, 4.0, 5.2))
         roots.append(K.tangent_box(a, 55.5, 22.6, 0.9, 1.4, 5.4))
-        lamps.append(K.tangent_box(a, 53.0, 30.6, 0.8, 1.5, 0.5))
+        if i % 4 == 1:
+            lamps.append(K.tangent_box(a, 53.0, 30.6, 0.8, 1.5, 0.5))
         joints.append(K.tangent_box(a + 180.0 / TEETH, 51.9, 30.42, 5.6, 0.26, 0.12))
         for r in (50.4, 54.2):
             rivets.append(K.tangent_box(a + 2.4, r, 30.5, 0.42, 0.42, 0.24))

@@ -33,8 +33,8 @@
     "metadataUrl": "assets/ships/release/render-packages/helios-trade-hub/render-package.json",
     "outputDir": "assets/ships/release/render-packages/helios-trade-hub",
     "releaseAssetId": "place_station_trade_hub",
-    "releaseBytes": 2997456,
-    "releaseSha256": "2de2f1e9e4b4615a57bb53adacf2ef0e75544bb6260c76f7a9cd29fc619b95e2",
+    "releaseBytes": 2564276,
+    "releaseSha256": "9145520681b7d1d9db6c5b1c3d2e76e2ea133092ef7e6307814239295434fdc8",
     "runtimeAssetId": "SF_PLACE_STATION_TRADE_HUB",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -55,11 +55,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 308,
     "release": "assets/ships/release/parts/places/place_station_trade_hub.glb",
-    "releaseBytes": 2997456,
-    "releaseSha256": "2de2f1e9e4b4615a57bb53adacf2ef0e75544bb6260c76f7a9cd29fc619b95e2",
+    "releaseBytes": 2564276,
+    "releaseSha256": "9145520681b7d1d9db6c5b1c3d2e76e2ea133092ef7e6307814239295434fdc8",
     "source": "assets/ships/parts/places/place_station_trade_hub.glb",
-    "sourceBytes": 10790128,
-    "sourceSha256": "7a5b2856c3ace82c7575d5d39a6d5f5a8984861d2bea0d05a868fb3d07fcf821",
+    "sourceBytes": 8992812,
+    "sourceSha256": "3d4ee40b8eaf69d343a45356a164c72c21ff81a5ad00bd1c13b717c7a342074e",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -1304,8 +1304,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 2997456,
-    "sha256": "2de2f1e9e4b4615a57bb53adacf2ef0e75544bb6260c76f7a9cd29fc619b95e2",
+    "bytes": 2564276,
+    "sha256": "9145520681b7d1d9db6c5b1c3d2e76e2ea133092ef7e6307814239295434fdc8",
     "uri": "assets/ships/release/parts/places/place_station_trade_hub.glb"
   }
 }

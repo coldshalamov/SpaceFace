@@ -81,11 +81,12 @@ const CORE_SECTORS = [
     openingSeat: { x: 1400, z: -520, heading: Math.PI / 2 },
     // Loose freight off the yard cranes, one Rope's reach from the seat: the first things a pilot
     // can haul, sell or throw. Ordinary cargo pods, spawned once, on a new game only. They
-    // leave the straight first burn and the swing lesson's side of the nose clear.
+    // leave the straight first burn and the swing lesson's side of the nose clear, and none starts
+    // under the ship's own instruments.
     openingFreight: [
       { name: 'Loose provisions box', placeId: 'place_cargo_pod_standard', commodityId: 'cmdty_food', amount: 5, unitMass: 18, radius: 9, pos: { x: 1346, z: -494 } },
       { name: 'Loose medical pod', placeId: 'place_cargo_pod_hazmat', commodityId: 'cmdty_medical', amount: 2, unitMass: 28, radius: 9, pos: { x: 1352, z: -566 } },
-      { name: 'Loose scrap cage', placeId: 'place_scrap_cage', commodityId: 'cmdty_scrap_metal', amount: 24, unitMass: 8, radius: 10, pos: { x: 1448, z: -556 } },
+      { name: 'Loose scrap cage', placeId: 'place_scrap_cage', commodityId: 'cmdty_scrap_metal', amount: 24, unitMass: 8, radius: 10, pos: { x: 1418, z: -574 } },
     ],
     neighbors: ['sector_ceres_belt', 'sector_tethys_junction', 'sector_vesta_forge'],
     stations: [

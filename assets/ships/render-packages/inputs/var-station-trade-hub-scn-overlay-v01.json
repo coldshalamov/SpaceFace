@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/var-station-trade-hub-scn-overlay-v01/render-package.json",
     "outputDir": "assets/ships/release/render-packages/var-station-trade-hub-scn-overlay-v01",
     "releaseAssetId": "var_station_trade_hub_scn_overlay_v01",
-    "releaseBytes": 1109320,
-    "releaseSha256": "3d20fc85ccbea84cd3bd74419ed57e11b0471ec1c6147f00200d59e70de77e78",
+    "releaseBytes": 1096484,
+    "releaseSha256": "db5eb4fdf13bc994f175c159c6b825861e53d33241595daa835c4188229c1206",
     "runtimeAssetId": "SF_PLACE_STATION_TRADE_HUB_SCN_OVERLAY",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 172,
     "release": "assets/ships/release/parts/places/var_station_trade_hub_scn_overlay_v01.glb",
-    "releaseBytes": 1109320,
-    "releaseSha256": "3d20fc85ccbea84cd3bd74419ed57e11b0471ec1c6147f00200d59e70de77e78",
+    "releaseBytes": 1096484,
+    "releaseSha256": "db5eb4fdf13bc994f175c159c6b825861e53d33241595daa835c4188229c1206",
     "source": "assets/ships/parts/places/var_station_trade_hub_scn_overlay_v01.glb",
-    "sourceBytes": 3655228,
-    "sourceSha256": "4c5ed9292a81fd10eae5c49d91b9035cb7d0cdd4b5734943241d9c2676c6f5dc",
+    "sourceBytes": 3604372,
+    "sourceSha256": "8a3469271f77a8c5a0c9dece4a962d3ec01cd1809ecd7140b1fd1a0adbcf80d0",
     "textureProfiles": {
       "baseColorTexture": "ETC1S quality=224 compression=4, mipmapped, sRGB transfer",
       "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data",
@@ -695,8 +695,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 1109320,
-    "sha256": "3d20fc85ccbea84cd3bd74419ed57e11b0471ec1c6147f00200d59e70de77e78",
+    "bytes": 1096484,
+    "sha256": "db5eb4fdf13bc994f175c159c6b825861e53d33241595daa835c4188229c1206",
     "uri": "assets/ships/release/parts/places/var_station_trade_hub_scn_overlay_v01.glb"
   }
 }
