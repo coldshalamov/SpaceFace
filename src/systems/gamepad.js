@@ -102,8 +102,7 @@ export function isGamepadButtonName(name) {
 // This is the default map; Settings may overlay player remaps (PQ-164.01) stored at
 // settings.controls.gamepad.bindings — resolved per tick by resolveGamepadBindings().
 export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
-  // CONTROLLER-1 — the pad a shipped game expects. Twin-stick is the default scheme
-  // (left stick drives in screen space, right stick aims the reticle and the nose).
+  // Independent twin-stick is the default. The left stick flies, the right aims.
   // The five powers sit in rank order under the right thumb and the left bumper.
   fire: Object.freeze(['r2']),
   massline: Object.freeze(['l2']),     // LT is the Line — tap latch, tap again to let go
@@ -1736,7 +1735,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
           gpSettings.schemeSuggested = true;
           if (bus && bus.emit) {
             bus.emit('toast', {
-              text: 'Controller connected — twin-stick flight (left stick drives, right stick aims) is the default in Settings › Controls › Gamepad.',
+              text: 'For independent twin-stick aim, choose Independent in Settings › Controls › Gamepad.',
               kind: 'info',
               ttl: 6,
             });

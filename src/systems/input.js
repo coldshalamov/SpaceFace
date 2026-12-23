@@ -101,11 +101,12 @@ export function inPureFlightForLock(state) {
 // R17: S held above this forward speed (wu/s) is a brake; below it, S reverses.
 const S_BRAKE_MIN_FORWARD_SPEED = 25;
 
-// Pad twin-stick aim steering (below): turnIntent saturates at ±1 beyond this much
-// nose-to-aim error (rad), so the ship's own yaw controller (rate caps, banking, class
-// tuning) shapes the actual turn. The mouse pointer never steers the nose.
+// Both stick presets use the same yaw response for their chosen heading.
 const HELM_SOFT_ANGLE = 0.55;
-const HELM_DEADBAND = 0.012;   // rad — below this the nose is "on" the aim; stops micro-jitter
+const HELM_DEADBAND = 0.012;
+function stickTurn(error) {
+  return Math.abs(error) < HELM_DEADBAND ? 0 : Math.max(-1, Math.min(1, error / HELM_SOFT_ANGLE));
+}
 const BRAKE_SOFT_SPEED = 24;   // wu/s — counter-thrust ramps down below this for a smooth settle
 
 // CONTROLLER-1 pad aim: the reticle rides stick deflection between these distances (wu), and
@@ -2565,11 +2566,9 @@ export const input = {
     const p = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId)
       : null;
-    // PQ-164.04 / CONTROLLER-1: pad flight scheme is its own axis — 'twinstick' is the
-    // shipping default (left stick drives in screen space, right stick aims and steers
-    // the nose); 'drive' keeps the legacy wheel map (left stick yaw + throttle).
     const padCfg = (state.settings && state.settings.controls && state.settings.controls.gamepad) || {};
-    const padScheme = padCfg.scheme === 'drive' ? 'drive' : 'twinstick';
+    const screenDrive = padCfg.scheme !== 'drive';
+    const linkedAim = padCfg.scheme === 'twinstick';
     // FB-004: response shaping applies to derived intents only — gp.axes keep the raw deadzoned
     // truth. 'linear' with sensitivity 1 reproduces the shipped numbers exactly.
     const padCurve = normalizePadCurve(padCfg.curve);
@@ -2599,7 +2598,7 @@ export const input = {
       gpBreakRight = this._gamepadLifecycleActionAllowed('breakRight')
         && contextActionAllowed(state, 'breakRight')
         && gp.actions.breakRight && gp.actions.breakRight.held;
-      if (leftStickAllowed && padScheme === 'twinstick' && p && p.pos) {
+      if (leftStickAllowed && screenDrive && p && p.pos) {
         // The stick points where the ship pushes on screen — decomposed into the hull's
         // forward/strafe axes the same way a brake-to-stop decomposes a brake vector. The curve
         // reshapes the magnitude so the pushed direction survives untouched.
@@ -2611,6 +2610,9 @@ export const input = {
         const sf = Math.sin(p.rot || 0);
         gpMoveZ = wx * cf + wz * sf;
         gpMoveX = wx * -sf + wz * cf;
+        // Face the drive direction. The hull-frame components already include
+        // the displayed camera rotation, so the sight never enters this turn.
+        if (!linkedAim && (gpMoveX || gpMoveZ)) gpTurn = stickTurn(Math.atan2(gpMoveX, gpMoveZ));
         // Break gesture axis: the stick points on screen, so "sideways" means across the HULL.
         // A full flick within 60 degrees of abeam reads at full raw travel on the hull's side
         // (a 45-degree flick still crosses 0.9); a flick along the nose never reads.
@@ -2709,7 +2711,7 @@ export const input = {
     // Twin-stick keeps the authored drive vector under the brake — LB decomposes counter-
     // velocity below rather than forcing a flat reverse, and hard stick-down is a legit
     // drive direction, not the drive scheme's brake gesture.
-    inp.moveZ = kbdMoveZ || (gpBrake && padScheme !== 'twinstick' ? -1 : gpMoveZ) || tpMoveZ;
+    inp.moveZ = kbdMoveZ || (gpBrake && !screenDrive ? -1 : gpMoveZ) || tpMoveZ;
     // FB-113: opt-in press-to-toggle latches for the hold verbs. The raw samples above are
     // untouched — the latch only adds an alternative "held" after a fresh press edge, until the
     // next press or a context change (the neutralize branch drops every latch outright).
@@ -2819,7 +2821,7 @@ export const input = {
       // CONTROLLER-1 soft aim assist: one combat owner shapes the stick/touch
       // reticle toward the intercept point. It is magnetism, never a lock.
       if ((aimIsPad || tpAimActive)
-        && (!aimIsPad || (padScheme === 'twinstick' && padCfg.stickAimAssist !== false))) {
+        && (!aimIsPad || (screenDrive && padCfg.stickAimAssist !== false))) {
         const assistTarget = coneAimAssistTarget(state, p, angle);
         const assisted = assistTarget && applyAimAssist({
           state,
@@ -3040,18 +3042,10 @@ export const input = {
     // Travel reads the same ordinary flight intent after the Massline adds its independent verbs.
     stepTravelLatch(this, state, inp, dt);
 
-    // --- Twin-stick steering (PQ-164.04): in the pad's twin-stick scheme the right stick is
-    // facing too — the nose chases the aim at the soft-band gain so forward thrust and
-    // visuals follow the fight, while the left stick's world-frame drive vector (already
-    // written into moveX/moveZ above) keeps translation free. The brake decomposes
-    // counter-velocity through the same ship axes stepTranslation uses. Pad only: the
-    // pointerAim gate below keeps a mouse hand from ever being steered by this block.
-    if (padScheme === 'twinstick' && p && p.pos && gp && gp.isConnected()) {
-      if (gpAimActive && !tpAimActive && !pointerAim && Number.isFinite(inp.aimAngle)) {
-        const err = wrapAngle(inp.aimAngle - (p.rot || 0));
-        inp.turnIntent = Math.abs(err) < HELM_DEADBAND
-          ? 0
-          : Math.max(-1, Math.min(1, err / HELM_SOFT_ANGLE));
+    // Both screen-relative schemes brake against velocity. Only Linked lets the sight steer.
+    if (screenDrive && p && p.pos && gp && gp.isConnected()) {
+      if (linkedAim && gpAimActive && Number.isFinite(inp.aimAngle)) {
+        inp.turnIntent = stickTurn(wrapAngle(inp.aimAngle - (p.rot || 0)));
         inp.turnIntentFromAim = true;
       }
       if (inp.brake && p.vel) {

@@ -146,6 +146,41 @@ test('left stick moves and right stick aims', () => {
   });
 });
 
+test('Independent flies away while firing back, even across a camera turn and trigger swap', () => {
+  withPad((pad, gp, state) => {
+    state.settings.controls.gamepad.bindings = { fire: ['l2'], massline: ['r2'] };
+    state.player.targetId = 3;
+    state.camera = null;
+    pad.axes = [0, 1, 0, -0.55];
+    press(pad, BTN.l2);
+    press(pad, BTN.r2);
+  }, (state, gp, host, pad) => {
+    const inp = state.input;
+    assert.ok(inp.turnIntent < 0 && inp.moveX < 0 && inp.aimWorld.z > 0);
+    assert.equal(inp.turnIntentFromAim, false);
+    assert.equal(inp.fire, true);
+    assert.equal(inp.actions.tetherFire, true);
+    assert.equal(inp.tetherPointer.z, inp.aimWorld.z);
+    const close = inp.aimWorld.z;
+    state.camera = { quatX: 0, quatY: -Math.SQRT1_2, quatZ: 0, quatW: Math.SQRT1_2 };
+    pad.axes[3] = -1;
+    press(pad, BTN.r2, false);
+    state.tick++;
+    host.update(1 / 60, state);
+    assert.ok(inp.moveZ < -0.9 && inp.aimWorld.x > close);
+    assert.equal(inp.tetherPointer.x, inp.aimWorld.x);
+    assert.equal(state.player.targetId, 3);
+    Object.assign(state.player.tether, { active: true, targetId: 2 });
+    press(pad, BTN.r2);
+    pad.axes = [0, 0, 1, 0];
+    state.tick++;
+    host.update(1 / 60, state);
+    assert.equal(inp.actions.tetherCut, true, 'the same rebound trigger releases the line');
+    assert.ok(inp.aimWorld.z > 0);
+    assert.equal(inp.turnIntent, 0, 'right stick alone never turns the hull');
+  });
+});
+
 test('RT fires', () => {
   withPad((pad) => press(pad, BTN.r2), (state) => {
     assert.equal(state.input.fire, true, 'RT is the trigger');

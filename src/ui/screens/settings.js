@@ -1606,10 +1606,10 @@ export const settingsScreen = {
     // CONTROLLER-1: flight assists own the scheme choice and the aim aid — everything here
     // shapes what the sticks mean, not what the buttons do.
     build.header('Flight assists');
-    // PQ-164.04: the twin-stick scheme — left stick drives in screen space, right stick aims
-    // and steers the nose. 'Drive' keeps the wheel map (left stick yaw + throttle).
-    build.select('Flight scheme', () => gp().scheme === 'twinstick' ? 'twinstick' : 'drive',
-      [['drive', 'Drive — left stick steers and throttles'], ['twinstick', 'Twin-stick — left stick drives, right stick aims']],
+    build.select('Flight scheme', () => gp().scheme ?? 'independent',
+      [['independent', 'Independent — left flies, right aims'],
+       ['twinstick', 'Linked — turn toward the sight'],
+       ['drive', 'Drive — left stick steers and throttles']],
       (v) => this._set(ctx, 'controls', 'gamepad', { ...gp(), scheme: v }));
     // CONTROLLER-1: the soft pull toward a hostile inside the aim cone — a near-miss aid,
     // never a lock. Twin-stick only.

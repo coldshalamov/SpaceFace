@@ -188,15 +188,13 @@ test('PQ-164.04 the scheme survives save/profile settings normalization', () => 
   save._restoreSettings({ controls: { gamepad: { scheme: 'twinstick' } } });
   assert.equal(state.settings.controls.gamepad.scheme, 'twinstick', 'a saved twin-stick choice restores');
 
-  // CONTROLLER-1: twin-stick is the shipping default — a new profile boots it, a save that
-  // never named a scheme inherits it, and garbage resolves to it. Only an explicit stored
-  // 'drive' keeps the legacy seat (and the connect toast points that profile forward).
+  // Explicit old schemes survive. Missing and invalid values use the new default.
   const fresh = createGameState(16405);
-  assert.equal(fresh.settings.controls.gamepad.scheme, 'twinstick', 'a new profile ships twin-stick');
+  assert.equal(fresh.settings.controls.gamepad.scheme, 'independent');
   const legacy = createGameState(16406);
   save.init({ state: legacy, bus: createBus(), helpers: {}, registry: { get: () => null } });
   save._restoreSettings({ controls: {} });
-  assert.equal(legacy.settings.controls.gamepad.scheme, 'twinstick',
+  assert.equal(legacy.settings.controls.gamepad.scheme, 'independent',
     'a save with no scheme inherits the shipping default');
   assert.equal(legacy.settings.controls.gamepad.schemeSuggested, false);
 
@@ -208,7 +206,7 @@ test('PQ-164.04 the scheme survives save/profile settings normalization', () => 
   const bogus = createGameState(16408);
   save.init({ state: bogus, bus: createBus(), helpers: {}, registry: { get: () => null } });
   save._restoreSettings({ controls: { gamepad: { scheme: 'sideways' } } });
-  assert.equal(bogus.settings.controls.gamepad.scheme, 'twinstick', 'an unknown scheme resolves to the default');
+  assert.equal(bogus.settings.controls.gamepad.scheme, 'independent', 'an unknown scheme resolves to the default');
 });
 
 // The PQ-141 60-second scenario on twin-stick alone. Env-gated like the keyboard suite:

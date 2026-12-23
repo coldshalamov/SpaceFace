@@ -6383,9 +6383,8 @@ function sanitizeRestoredSettings(settings) {
   if (typeof gp.enabled !== 'boolean') gp.enabled = true;
   if (typeof gp.deadzone !== 'number' || !(gp.deadzone >= 0 && gp.deadzone <= 1)) gp.deadzone = 0.12;
   if (typeof gp.invertY !== 'boolean') gp.invertY = false;
-  // CONTROLLER-1: 'twinstick' is the shipping pad scheme; 'drive' survives only as an explicit
-  // stored choice — a missing or garbage value normalizes to the default.
-  if (gp.scheme !== 'twinstick' && gp.scheme !== 'drive') gp.scheme = 'twinstick';
+  // Preserve both older control schemes, including the original aim-linked twin-stick.
+  if (gp.scheme !== 'twinstick' && gp.scheme !== 'drive') gp.scheme = 'independent';
   if (typeof gp.schemeSuggested !== 'boolean') gp.schemeSuggested = false;
   // FB-004: pad response tuning. 'linear' is the shipped curve; deadzoneRight absent/invalid
   // inherits the shared deadzone at tick time rather than pinning a stale number here; the

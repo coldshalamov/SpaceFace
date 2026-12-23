@@ -12,10 +12,14 @@ arrow.
 
 ## Flight
 
+New profiles start on **Independent**. To turn the nose toward the sight, select **Linked**
+under Settings → Controls → Gamepad → Flight scheme. **Drive** puts yaw and throttle on the
+left stick. Existing profiles keep their chosen scheme.
+
 | Pad | Does | Notes |
 |---|---|---|
-| Left stick | Move | Twin-stick: the stick is a drive direction in screen space |
-| Right stick | Aim | The reticle rides the stick; the nose chases it |
+| Left stick | Fly | Push toward the direction you want to face and travel on screen |
+| Right stick | Aim | Push farther to reach farther. Aim back over the tow while flying away |
 | **RT** | Fire | Analog trigger; hold to keep firing |
 | **LT** | The Line | Tap to latch / throw; hold to reel in (hold + reverse pays out). Same grammar as RMB |
 | **RB** | Roll | One press, one dodge: the way the left stick is pushed, otherwise away from the sight. A quick double flick of the left stick rolls too |
