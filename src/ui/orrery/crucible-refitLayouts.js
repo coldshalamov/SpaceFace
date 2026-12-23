@@ -1,19 +1,22 @@
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
+import { placeUrl } from '../placeBackdrop.js';
 
 const lift = runtimeAssetUrl('assets/ui/generated/run-over/service-lift-x3.webp', import.meta.url);
+const bay = placeUrl('refit-bay');
 const root = 'html body #screens > .k-screen.sf-workshop';
 export const REFIT_CSS = `
 ${root} {
   display:block; padding:0; overflow:hidden; color:#faf6eb;
-  /* The centre of the painted lift is halfway across the room, 55% down. */
+  /* The centre of the painted cradle is halfway across the bay, 55% down. */
   --cradle-x:75vw;
-  background:linear-gradient(90deg,#070e14 25%,transparent 55%),
-    #070e14 url("${lift}") calc(var(--cradle-x) - 50vw) 50% / 100vw 100% no-repeat;
   font:650 clamp(16px,1.35vw,24px)/1.15 var(--dp-face-read,"Instrument Sans",sans-serif);
   --face:var(--dp-face-stencil,"SpaceFace Stencil",sans-serif);
   --gold:#ffbf37;
 }
-${root}.is-door { background:#070e14 url("${lift}") center / cover no-repeat }
+/* A window too small to hang the room keeps its picture. The game's own screen wash would black it out. */
+${root}:not(:has(.sf-place)) { background:linear-gradient(90deg,#070e14 40%,#070e14bf 52%,transparent 66%),
+    #070e14 url("${bay}") calc(var(--cradle-x) - 50vw) 50% / 100vw auto no-repeat !important }
+${root}.is-door { background:#070e14 url("${lift}") center / cover no-repeat !important }
 /* screenRooms.js hangs the refit bay: slide it until its cradle sits under the ship, clear of the choices. */
 ${root}[data-room]:not(.is-door) .sf-place__fit { transform:translateX(calc(var(--cradle-x) - 50vw)) }
 ${root}[data-room]:not(.is-door) .sf-place__shade { background:linear-gradient(90deg,#07090c 26%,rgb(7 9 12 / .82) 40%,transparent 60%) !important }
@@ -50,7 +53,9 @@ ${root} .bench-title { margin:0; color:white; font:400 min(5.65vw,10vh)/1 var(--
 .sf-workshop .bench-key::before { content:attr(data-keycap) }
 .sf-workshop .bench-launch:disabled { opacity:.65 }
 @media (max-aspect-ratio: 6/5) {
-  ${root} { background:url("${lift}") center / cover no-repeat #070e14; font-size:17px }
+  ${root}:not(:has(.sf-place)) { font-size:17px; background:linear-gradient(0deg,#070e14 72%,transparent 84%),
+    linear-gradient(90deg,#070e14 calc(79vw - 38vh),transparent calc(79vw - 14vh)),
+    #070e14 url("${bay}") calc(79vw - 39vh) -14vh / auto 44vh no-repeat !important }
   .sf-workshop .bench-deck { width:100%; padding:4vh 5vw; background:none; gap:1vh }
   .sf-workshop .bench-head { flex-direction:column; height:15vh; justify-content:center; gap:1vh }
   ${root} .bench-title { font-size:10vw !important }
@@ -64,9 +69,12 @@ ${root} .bench-title { margin:0; color:white; font:400 min(5.65vw,10vh)/1 var(--
   .sf-workshop .bench-launch { padding-left:7vw }
 }
 @media (max-height:530px) and (min-aspect-ratio:6/5) {
-  .sf-workshop .bench-deck { padding:2vh 3vw; width:62%; gap:1vh }
+  ${root} { font-size:14px }
+  .sf-workshop .bench-deck { padding:0 3vw; width:62%; gap:1vh }
+  ${root} .bench-title { font-size:8vh !important }
   .sf-workshop .bench-head { margin:0 }
-  .sf-workshop .bench-action { padding:4px; min-height:38px }
+  .sf-workshop .bench-action { padding:2px 4px; min-height:38px }
+  .sf-workshop .bench-launch { height:44px; min-height:44px }
 }
 .sf-workshop .sf-cru-door { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
   background:#04081099; padding:4vw; box-sizing:border-box; }
@@ -81,7 +89,7 @@ ${root} .bench-title { margin:0; color:white; font:400 min(5.65vw,10vh)/1 var(--
   background:var(--stud) left top,var(--stud) right top,var(--stud) left bottom,var(--stud) right bottom;
   background-size:12px 12px; background-repeat:no-repeat; }
 .sf-workshop .door-plates button>:first-child { font:normal clamp(23px,2.32vw,34px)/1.12 var(--face); text-transform:uppercase; text-wrap:balance }
-.sf-workshop .door-plates button>:nth-child(2) { font-size:18px; color:#b7b4a6 }
+.sf-workshop .door-plates button>:nth-child(2) { font-size:18px; line-height:1.3; color:#b7b4a6 }
 .sf-workshop .door-plates button:focus { background:#ffb000; color:#110f0a; border-color:#ffe8a9; outline:none }
 .sf-workshop .door-plates button:focus>:nth-child(2) { color:#110f0a }
 .sf-workshop .door-plates button:hover:not(:focus) { border-color:var(--gold) }

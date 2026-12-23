@@ -55,6 +55,7 @@ const CSS = `
   .sf-crucible-door[data-door-view="play"]:has(> ${F})::after { display:none !important; }
 
 ${WIDE} {
+  ${F} .sf-play-ship__names:has(> li:nth-child(5)) .k-word { justify-content:flex-start !important; padding-left:5% !important; }
   ${F} > .sf-play__panel { left:0 !important; top:0 !important; bottom:0 !important; box-sizing:border-box !important;
     width:calc(var(--bay-gutter) + var(--bay-col)) !important; padding:clamp(20px, 5cqh, 64px) 0 clamp(20px, 4cqh, 48px) var(--bay-gutter) !important;
     background:none !important; border:0 !important; box-shadow:none !important;  z-index:4 !important; }
