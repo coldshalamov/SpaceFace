@@ -37,6 +37,7 @@ import { physicsLogLine, physicsLogSilent, PHYSICS_LOG_EVENTS } from '../data/ph
 import { onFrame } from './orrery/motion.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { isAdventureFlight, plainCallout } from './attentionGlass.js';
+import { openingThrowLessonCurrent } from '../onboarding/openingQuiet.js';
 import { getStage } from './stage.js';
 import { styleCauseFromKill } from '../systems/survivalStyle.js';
 import { wallNowMs as wallNow } from '../core/wallNow.js';
@@ -915,6 +916,8 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
       if (!scope || !scope.adventure || payload.killerId == null || payload.killerId !== st.playerId) return;
       const cause = styleCauseFromKill(payload);
       if (cause !== 'collision' && cause !== 'terrain') return;
+      // The word is for something the pilot did: traffic running into a new ship at its first seat is not.
+      if (openingThrowLessonCurrent(st) && !firstBeatsSaid.has('ROPED')) return;
       speak({ key: 'first-crushed', name: 'CRUSHED', detail: '' });
     }));
     // Only the pilot's own latch speaks (an NPC line is not the player's first success).

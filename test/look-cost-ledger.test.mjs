@@ -6,7 +6,6 @@ import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
 import { LOOK_COST_BUDGET, BASE_POST_PASS_COUNT, reservedAdditions } from '../scripts/lib/lookCostLedger.mjs';
 import { createDockingCradleGeometry } from '../src/render/dockingCradle.js';
-import { createApronFloodGeometry } from '../src/render/apronFloodlights.js';
 import { countScene } from './helpers/sceneCost.mjs';
 
 const overMessage = (sceneId, what, got, max) => `${sceneId} ${what} ${got} exceeds the ledger ${max}; declared look additions: `
@@ -52,8 +51,8 @@ function mountHelios(t) {
   const scene = new THREE.Scene();
   const pool = new DynamicLightPool(scene);
   t.after(() => { for (const l of pool.lights) scene.remove(l); });
-  // The two shared additive station dressings vfx.js mounts for a Helios sector: one mesh, one draw each.
-  for (const make of [createDockingCradleGeometry, createApronFloodGeometry]) {
+  // The shared additive station dressing vfx.js mounts for a Helios sector: one mesh, one draw.
+  for (const make of [createDockingCradleGeometry]) {
     const s = make();
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(s.positions, 3));

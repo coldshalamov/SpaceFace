@@ -24,6 +24,7 @@ import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { queryLane } from '../../core/entityQuery.js';
+import { firstMinuteQuiet } from '../../onboarding/openingQuiet.js';
 import { plantOwnsBody, plantStationById } from '../plantEntityViews.js';
 
 export const PL_178_HOUR_EVENT = 'plants:pl178:hour';
@@ -212,7 +213,13 @@ export function createPl178SlingshotHour() {
       const step = Math.max(0, Number(dt) || 0);
 
       const station = this._station(s);
-      if (!station) { this._accum = 0; return; }
+      // The first shift change is time zero, and a new pilot starts inside the harbour: no Slipway until
+      // the opening is over. It used to sweep that ship off its seat and pitch pods into the traffic.
+      if (!station || firstMinuteQuiet(s)) {
+        if (this._hour) this._closeHour();
+        this._accum = 0;
+        return;
+      }
       const shiftIndex = Math.floor(now / t.shiftLengthS);
 
       // The hour opens at shift change.

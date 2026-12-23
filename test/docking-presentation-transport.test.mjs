@@ -3,10 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
-import { buildDockApproachLayout } from '../src/render/dockApproachBeacons.js';
 import { vfx } from '../src/render/vfx.js';
 import { dockingCorridor } from '../src/systems/dockingCorridor.js';
-import { DOCK_APPROACH_MAX_RANGE_WU, DOCK_APPROACH_STATION_CAP } from '../src/render/dockApproachBeacons.js';
 import * as THREE from '../vendor/three.module.js';
 
 test('canonical docking owner reaches default worker view and clears across replacement and sector exit', async () => {
@@ -38,21 +36,6 @@ test('canonical docking owner reaches default worker view and clears across repl
     assert.ok(Number.isFinite(view.readout.distToBerth) && view.readout.distToBerth > 0);
     const row=view.rows.find(r=>r.stationId==='dock-projection-test');
     assert.equal('primitives' in row,false);
-    assert.equal(buildDockApproachLayout(row,{}).live,true);
-    const scene = new THREE.Scene(), reader = Object.create(vfx);
-    const main = { dockingPresentation:view, playerId:player.id, entities:new Map([[player.id,player],[station.id,station]]),
-      world:{currentSectorId:view.sectorId}, settings:{}, simTime:state.simTime };
-    Object.assign(reader,{state:main,_scene:scene,_spawnLocalXZ:{},_toLocalXZ(x,z,out){out.x=x;out.z=z;return out;}});
-    reader._initDockApproach();
-    assert.equal(reader._updateDockApproach(),true);
-    const firstGate=reader._dockApproach.layouts.get(row.stationId).data.gateX[0];
-    row.pos.x += 25; row.berth.x += 25;
-    assert.equal(reader._updateDockApproach(),true);
-    assert.equal(reader._dockApproach.layouts.get(row.stationId).data.gateX[0],firstGate+25,
-      'in-place worker mirror changes invalidate the cached layout');
-    main.world.currentSectorId='other-sector';
-    assert.equal(reader._updateDockApproach(),false);
-    main.world.currentSectorId=view.sectorId;
     station.alive=false;
     owner.update(1/60,state);
     view=await transport();
@@ -72,8 +55,7 @@ test('bounded projection retains the engaged station when it follows four nearby
   const owner=Object.create(dockingCorridor); owner.init({state});
   try {
     owner._publishProxyDiagnostics(state);
-    assert.equal(DOCK_APPROACH_MAX_RANGE_WU,1400);
-    assert.equal(state.dockingPresentation.rows.length,DOCK_APPROACH_STATION_CAP);
+    assert.equal(state.dockingPresentation.rows.length,4);
     assert.ok(state.dockingPresentation.rows.some(row=>row.stationId==='station-4'));
   } finally {owner.destroy();}
 });
@@ -118,7 +100,6 @@ test('real wash adapter requires a visible same-life NPC and refuses docked hull
   assert.equal(emissions,1);
 });
 
-import { resolveDockApproachPlan } from '../src/render/dockApproachBeacons.js';
 import { createDockingCradle, updateDockingCradle, releaseDockingCradle, resetDockingCradle,
   createDockingCradleGeometry, writeDockingCradleGeometry } from '../src/render/dockingCradle.js';
 import { resolveCollisionProxyManifest, corridorStateFor, resolveBerthWorld, resolveCorridorAxisWorld }
@@ -136,7 +117,6 @@ test('FX-46 Helios declines a hot outbound hull, captures inbound and opens on d
   updateDockingCradle(c,1,hot,row);
   assert.equal(c.phase,'approach');assert.equal(c.headingOk,false);
   assert.ok(c.hot01>0&&c.visible01>.6&&!c.engaged);
-  assert.equal(resolveDockApproachPlan(row,hot,1).mode,'caution');
   writeDockingCradleGeometry(g,c);const open=g.positions.slice(0,48);
   const accepted=read(-(profile.docking.capture.speedGate+profile.docking.berth.speedGate)/2);
   updateDockingCradle(c,1,accepted,row);

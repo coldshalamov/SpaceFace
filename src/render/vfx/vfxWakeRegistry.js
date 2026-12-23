@@ -325,16 +325,6 @@ export function buildVfxWakeTable(deps = {}) {
       idle: (host, live) => !live && (!host._dockingCradle || host._dockingCradleQuietHidden === true),
     },
     {
-      id: 'dockApproachBeacons',
-      wakeWhile: ['docking'],
-      run: (host) => {
-        const live = host._updateDockApproach() ? 1 : 0;
-        sub(host).dockApproachBeacons = live;
-        return live;
-      },
-      idle: (_host, live) => !live,
-    },
-    {
       id: 'freightLane',
       wakeOn: ['freight:warning', 'freight:clear'],
       run: (host) => {
@@ -366,12 +356,12 @@ export function buildVfxWakeTable(deps = {}) {
       idle: (host, live) => !live && !(host._stormZones && host._stormZones.mesh.visible),
     },
     {
-      id: 'apronFlood',
+      id: 'berthLights',
       // Model fixtures also exist on station roots without a corridor row.
       wakeWhile: ['docking', 'lane:stations'],
       run: (host) => {
-        const live = host._updateApronFlood() ? 1 : 0;
-        sub(host).apronFlood = live;
+        const live = host._updateBerthLights() ? 1 : 0;
+        sub(host).berthLights = live;
         return live;
       },
       idle: (_host, live) => !live,

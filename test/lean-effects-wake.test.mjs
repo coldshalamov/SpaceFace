@@ -241,11 +241,10 @@ const UPDATER_METHODS = {
   masslineChainReadout: '_updateMasslineChainReadout',
   monofilamentBlade: '_updateMonofilamentBlade',
   dockingCradle: '_updateDockingCradle',
-  dockApproachBeacons: '_updateDockApproach',
   freightLane: '_updateFreightLane',
   stormRead: '_updateStormRead',
   stormZones: '_updateStormZones',
-  apronFlood: '_updateApronFlood',
+  berthLights: '_updateBerthLights',
   haulRims: '_updateHaulRims',
   salvageLamp: '_updateSalvageLamp',
   engineWash: '_updateEngineWash',
@@ -459,7 +458,7 @@ test('lean: idle open flight runs only a handful of updaters per frame', () => {
 // Every wake source, one row each, on the real lean owner: the updater is asleep, the source flips
 // (state only, or one bus event), and the updater is awake / runs on the very next frame.
 const WAKE_ROWS = [
-  { id: 'dockingCradle', also: ['dockApproachBeacons', 'apronFlood'], apply: (o) => {
+  { id: 'dockingCradle', also: ['berthLights'], apply: (o) => {
     o.state.dockingPresentation = { sectorId: 'sx', rows: [{ stationId: 50, proxyId: 1 }], readout: null };
   }, undo: (o) => { delete o.state.dockingPresentation; } },
   { id: 'stormZones', apply: (o) => {
@@ -494,7 +493,7 @@ const WAKE_ROWS = [
   { id: 'miningBeam', awakeOnly: ['miningBeam'], event: ['mining:start', { targetId: 1, verb: 'extract' }] },
   { id: 'tumbleBodyLanguage', event: ['combat:tumbled', { id: 1 }] },
   { id: 'beaconLamps', apply: (o) => { o.index.classifiableVersion++; } },
-  { id: 'stationNightLights', also: ['apronFlood'], apply: (o) => { o.index.stations.push(stationEntity(51)); },
+  { id: 'stationNightLights', also: ['berthLights'], apply: (o) => { o.index.stations.push(stationEntity(51)); },
     undo: (o) => { o.index.stations.length = 0; } },
 ];
 

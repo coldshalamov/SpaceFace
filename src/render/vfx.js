@@ -436,15 +436,6 @@ import {
   writeDockingCradleGeometry,
 } from './dockingCradle.js';
 import {
-  buildDockApproachLayout,
-  DOCK_APPROACH_FLOOR,
-  createDockApproachGeometry,
-  DOCK_APPROACH_MAX_RANGE_WU,
-  DOCK_APPROACH_STATION_CAP,
-  resolveDockApproachPlan,
-  writeDockApproachGeometry,
-} from './dockApproachBeacons.js';
-import {
   createSalvageLampGeometry,
   SALVAGE_LAMP_CAP,
   SALVAGE_LAMP_MAX_RANGE_WU,
@@ -471,15 +462,6 @@ import {
   resolveStormZonePlans,
   writeStormZoneGeometry,
 } from './stormZoneField.js';
-import {
-  APRON_FLOOD_MAX_RANGE_WU,
-  APRON_FLOOD_STATION_CAP,
-  buildApronFloodLayout,
-  APRON_FLOOD_VERTICES_PER_QUAD,
-  createApronFloodGeometry,
-  resolveApronFloodPlan,
-  writeApronFloodGeometry,
-} from './apronFloodlights.js';
 import {
   BERTH_FLOOD_MAX_LIVE,
   berthFloodEnvelope,
@@ -1487,8 +1469,7 @@ function emptyVfxSubsystemDiag() {
     masslineChainReadout: 0, // thrown mass's accepted release→contact→kill ancestry trace
     monofilamentBlade: 0, // taut monofilament chord: one world-XZ segment, gone the tick it slacks
     dockingCradle: 0,   // holo berth pad on the bay floor while a corridor engagement is live
-    dockApproachBeacons: 0, // station approach beacons: gate pair + inbound lane, pre-approach dressing
-    apronFlood: 0,      // apron work lights: rig pair + deck pools at the dock mouth
+    berthLights: 0,     // modelled berth floodlights and the pool each lays on its deck
     salvageLamp: 0,     // a paying wreck's amber work-lamp — which hulk is worth a stop
     engineWash: 0,      // a burning drive stirring dust off the surface it hangs over
     apexFlare: 0,       // chromatic apex-release flare around the ship
@@ -1577,7 +1558,6 @@ function hideCue(record) {
   if (!record) return;
   clearCueParts(record);
   record.key = record.tint = record.plans = record.hazardInputs = record.zonePlans = null;
-  record.layouts?.clear();
   record.scratch.indexCount = 0;
   record.mesh.visible = false;
   record.mesh.material.opacity = 0;
@@ -1632,116 +1612,6 @@ function publishCue(record, vertices, dirty, opacity) {
 function scaleTint(record, start, end, level) {
   const colors = record.scratch.colors;
   for (let i = start; i < end; i++) colors[i] = record.tint[i] * level;
-}
-
-// Capture is a breathing trapezoid. Its two triangles share the diagonal.
-// Scale about the post and shear along height so the top and foot can
-// expand independently without uploading four new positions per blink.
-function flareGate(record, entry, glow, gain) {
-  const flare = Math.max(0, Math.min(1, (glow - (DOCK_APPROACH_FLOOR + .2)) / (.8 - DOCK_APPROACH_FLOOR)));
-  const width = (.96 + .14 * flare) / 1.10;
-  const tip = width * (.86 + .04 * flare) / .90;
-  const height = (1.12 + .26 * flare) / 1.38;
-  const light = gain * glow * (.36 + .56 * flare) / .92;
-  for (const post of entry.posts) {
-    const { x, z, dx, dz, h, offset, lower, upper } = post;
-    const shear = (tip - width) / h;
-    lower.matrix.set(width, dx * .90 * shear, 0, x * (1 - width),
-      0, height, 0, 0, 0, dz * .90 * shear, width, z * (1 - width), 0, 0, 0, 1);
-    upper.matrix.set(tip, -dx * shear, 0, x * (1 - tip) + dx * (tip - width),
-      0, height, 0, 0, 0, -dz * shear, tip, z * (1 - tip) + dz * (tip - width), 0, 0, 0, 1);
-    lower.matrixWorldNeedsUpdate = upper.matrixWorldNeedsUpdate = true;
-    scaleTint(record, offset, offset + 6, glow * gain);
-    scaleTint(record, offset + 6, offset + 12, light);
-  }
-}
-
-function updateStationCards(host, record, apron, gain) {
-  const state = host.state;
-  const projected = Object.hasOwn(state, 'dockingPresentation');
-  const projection = state.dockingPresentation;
-  const rows = projected ? projection?.rows : state.physicsRuntime?.collisionProxies;
-  const readout = projected ? projection?.readout : state.dockingCorridor;
-  const pos = state.entities?.get(state.playerId)?.pos;
-  const range = apron ? APRON_FLOOD_MAX_RANGE_WU : DOCK_APPROACH_MAX_RANGE_WU;
-  const cap = apron ? APRON_FLOOD_STATION_CAP : DOCK_APPROACH_STATION_CAP;
-  const build = apron ? buildApronFloodLayout : buildDockApproachLayout;
-  const now = worldNowFor(state);
-  const reduced = !!state.settings?.video?.motionReduce;
-  const cards = [];
-  const fields = [readout?.stationId, readout?.proxyId, readout?.lockId, readout?.berthId];
-  if (Array.isArray(rows) && Number.isFinite(pos?.x) && Number.isFinite(pos.z)
-      && (projection?.sectorId == null || projection.sectorId === state.world?.currentSectorId)) {
-    let live = 0;
-    for (const row of rows) {
-      if (live >= cap) break;
-      if (row?.stationId == null || !row.berth || !row.corridor || !row.pos) continue;
-      const dx = pos.x - row.pos.x, dz = pos.z - row.pos.z;
-      if (dx * dx + dz * dz > range * range) continue;
-      const station = state.entities?.get(row.entityId);
-      if (row.entityId != null && (!station || station.alive === false
-          || (row.generation != null && station.occupantGeneration !== row.generation))) continue;
-      const key = [row.stationId, row.entityId, row.generation, row.proxyId, row.berthId, row.berth.id,
-        row.pos.x, row.pos.z, row.rot, row.corridorBearingDeg, row.berth.x, row.berth.z,
-        row.corridor.captureOuterRadius, row.corridor.captureHalfWidth];
-      let entry = record.layouts.get(row.stationId);
-      if (!entry || key.some((v, i) => v !== entry.key[i])) {
-        entry = { key, x: row.pos.x, z: row.pos.z, data: build(row, {}), plan: {} };
-        record.layouts.set(row.stationId, entry);
-      }
-      if (!entry.data.live) continue;
-      live++;
-      const plan = apron ? resolveApronFloodPlan(row, readout, now, reduced, entry.plan)
-        : resolveDockApproachPlan(row, readout, now, reduced, entry.plan);
-      const fixtures = apron && !!host._berthLayer?.hasBerthFixtures(row.stationId);
-      fields.push(...key, fixtures, apron ? null : plan.mode);
-      entry.level = gain * (apron ? plan.rigGlow01 : plan.gateGlow01 * .62);
-      if (plan.live && !fixtures && entry.level > .01) cards.push(entry);
-    }
-  }
-  if (!cards.length) { hideCue(record); return false; }
-  // Leave the static prefix in the original draw. Only capture posts need transforms.
-  if (!apron) cards.sort((a, b) => Number(a.plan.mode === 'acquire') - Number(b.plan.mode === 'acquire'));
-  const x = cards[0].x, z = cards[0].z;
-  const dirty = cueChanged(host, record, fields, x, z);
-  const { scratch, mesh } = record;
-  const stride = apron ? APRON_FLOOD_VERTICES_PER_QUAD * 6 : 24;
-  if (dirty) {
-    record.layouts.clear();
-    let staticCount = 0;
-    for (let i = 0; i < cards.length; i++) {
-      const card = cards[i], data = card.data;
-      record.layouts.set(card.key[0], card);
-      const base = i * 2;
-      if (apron) {
-        writeApronFloodGeometry(scratch, { ...data, rigX: data.rigX.map(v => v - x),
-          rigZ: data.rigZ.map(v => v - z) }, { ...card.plan, rigGlow01: 1 }, { base });
-      } else {
-        writeDockApproachGeometry(scratch, { ...data, gateX: data.gateX.map(v => v - x),
-          gateZ: data.gateZ.map(v => v - z) }, { ...card.plan, gateGlow01: 1 }, { base });
-      }
-      card.posts = null;
-      if (!apron && card.plan.mode === 'acquire') {
-        card.posts = [];
-        for (let q = base; q < base + 2; q++) {
-          const lower = cuePart(record, q * 6, 3), upper = cuePart(record, q * 6 + 3, 3);
-          lower.matrixAutoUpdate = upper.matrixAutoUpdate = false;
-          const p = scratch.positions, o = q * 12;
-          card.posts.push({ lower, upper, offset: o, x: (p[o] + p[o+3]) / 2, z: (p[o+2] + p[o+5]) / 2,
-            dx: (p[o] - p[o+3]) / 2, dz: (p[o+2] - p[o+5]) / 2, h: p[o+7] });
-        }
-      } else staticCount = scratch.indexCount;
-    }
-    mesh.geometry.setDrawRange(0, staticCount);
-    record.tint = scratch.colors.slice(0, cards.length * stride);
-  }
-  for (let i = 0; i < cards.length; i++) {
-    const card = cards[i];
-    if (card.posts) flareGate(record, card, card.plan.gateGlow01, gain * .62);
-    else scaleTint(record, i * stride, (i + 1) * stride, card.level);
-  }
-  publishCue(record, cards.length * stride / 3, dirty, Math.min(apron ? .85 : .8, gain));
-  return true;
 }
 
 // Every launch brings its own simulation worker and its own pointer record. The ring and the box outlive
@@ -2344,9 +2214,7 @@ export const vfx = {
     releaseVfxDynamicBufferOwner(this._masslineChainReadout && this._masslineChainReadout.dynamicBufferOwner);
     releaseVfxDynamicBufferOwner(this._dockingCradle && this._dockingCradle.dynamicBufferOwner);
     releaseVfxDynamicBufferOwner(this._stormZones && this._stormZones.dynamicBufferOwner);
-    releaseVfxDynamicBufferOwner(this._dockApproach && this._dockApproach.dynamicBufferOwner);
     releaseVfxDynamicBufferOwner(this._freightLane && this._freightLane.dynamicBufferOwner);
-    releaseVfxDynamicBufferOwner(this._apronFlood && this._apronFlood.dynamicBufferOwner);
     releaseVfxDynamicBufferOwner(this._berthSplat && this._berthSplat.dynamicBufferOwner);
     releaseVfxDynamicBufferOwner(this._salvageLamp && this._salvageLamp.dynamicBufferOwner);
     // The lean pool's families (vfx-gpu-pool-shard/streak/puff) are dynamic upload owners too.
@@ -2451,9 +2319,7 @@ export const vfx = {
     disposeVfxRoot(this._masslineChainReadout && this._masslineChainReadout.mesh, disposeState);
     disposeVfxRoot(this._dockingCradle && this._dockingCradle.mesh, disposeState);
     disposeVfxRoot(this._stormZones && this._stormZones.mesh, disposeState);
-    disposeVfxRoot(this._dockApproach && this._dockApproach.mesh, disposeState);
     disposeVfxRoot(this._freightLane && this._freightLane.mesh, disposeState);
-    disposeVfxRoot(this._apronFlood && this._apronFlood.mesh, disposeState);
     disposeVfxRoot(this._berthSplat && this._berthSplat.mesh, disposeState);
     this._berthSplat = null;
     this._berthLayer?.dispose?.();
@@ -2542,10 +2408,8 @@ export const vfx = {
     this._masslineSwingTrace = null;
     this._masslineChainReadout = null;
     this._dockingCradle = null;
-    this._dockApproach = null;
     this._freightLane = null;
     this._freightLaneState = null;
-    this._apronFlood = null;
     this._salvageLamp = null;
     this._haulThrownId = null;
     this._haulRims = null;
@@ -2934,7 +2798,6 @@ export const vfx = {
     this._initMasslineChainReadout();
     this._initMonofilamentBlade();
     this._initDockingCradle();
-    this._initDockApproach();
     this._initFreightLane();
     this._initStormZones();
     this._initApexFlare();
@@ -3431,8 +3294,7 @@ export const vfx = {
     const ox = Number.isFinite(dx) ? dx : 0;
     const oz = Number.isFinite(dz) ? dz : 0;
     if (ox !== 0 || oz !== 0) {
-      for (const cue of [this._dockApproach, this._apronFlood, this._berthSplat,
-        this._dockingCradle, this._stormZones, this._freightLane]) {
+      for (const cue of [this._berthSplat, this._dockingCradle, this._stormZones, this._freightLane]) {
         if (!cue?.key) continue;
         cue.mesh.position.x += ox;
         cue.mesh.position.z += oz;
@@ -9128,14 +8990,6 @@ export const vfx = {
   },
 
   // -------------------------------------------------------------------------
-  // Docking approach beacons (inf-dock-approach-beacons): the station's own answer to "where is
-  // the dock and is it open", readable from two rings out. One strip with articulated capture posts;
-  // the plan is the same dockingCorridor truth the cradle consumes, so the picture never
-  // disagrees with the hologram. Deterministic off simTime; no lights are created or toggled.
-  // -------------------------------------------------------------------------
-  _dockApproach: null,
-
-  // -------------------------------------------------------------------------
   // Freight lane lights (A01-02): the Foundry's hauler lane gets amber runway
   // dashes from `freight:warning` until `freight:clear` — one additive mesh,
   // deterministic 2 Hz blink off simTime, reduced-motion settles to a steady burn.
@@ -9143,57 +8997,9 @@ export const vfx = {
   _freightLane: null,
   _freightLaneState: null,
 
-  _initDockApproach() {
-    if (!this._scene) return;
-    const scratch = createDockApproachGeometry();
-    const geo = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(scratch.positions, 3);
-    const color = new THREE.BufferAttribute(scratch.colors, 3);
-    position.usage = THREE.DynamicDrawUsage;
-    color.usage = THREE.DynamicDrawUsage;
-    geo.setAttribute('position', position);
-    geo.setAttribute('color', color);
-    geo.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
-    geo.setDrawRange(0, 0);
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.1, 1.1, 1.1),
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
-      toneMapped: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = 'sf-dock-approach';
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 6;
-    mesh.visible = false;
-    this._scene.add(mesh);
-    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
-      id: 'vfx-dock-approach',
-      mesh,
-      attributes: [
-        { name: 'position', attribute: position },
-        { name: 'color', attribute: color },
-      ],
-    });
-    this._dockApproach = { mesh, scratch, layouts: new Map(), dynamicBufferOwner };
-  },
-
-  _updateDockApproach() {
-    const da = this._dockApproach;
-    if (!da) return false;
-    const state = this.state;
-    return updateStationCards(this, da, false, resolveVfxAccessibilityProfile(state.settings).flashOpacityScale);
-  },
-
   _initFreightLane() {
     if (!this._scene) return;
-    const scratch = createDockApproachGeometry(FREIGHT_LANE_QUADS);
+    const scratch = createDockingCradleGeometry(FREIGHT_LANE_QUADS);
     const geo = new THREE.BufferGeometry();
     const position = new THREE.BufferAttribute(scratch.positions, 3);
     const color = new THREE.BufferAttribute(scratch.colors, 3);
@@ -9310,75 +9116,17 @@ export const vfx = {
   },
 
   // -------------------------------------------------------------------------
-  // Apron floodlights (inf-apron-flood): the station's physical work lights over the dock
-  // apron — a rig pair at the berth mouth, taxi pools on the deck, a lit pad diamond over the
-  // berth. The holo-green approach lane is the dock's signage; these are its working lights,
-  // in the dock-sodium tint instead of green. The state read is the same docking proxy rows
-  // the cradle and beacons consume; the apron steps up while a corridor works and holds while
-  // berthed. One additive mesh, one draw call; deterministic off simTime; no lights created.
-  // -------------------------------------------------------------------------
-  _apronFlood: null,
-
-  _initApronFlood() {
-    if (!this._scene) return;
-    const scratch = createApronFloodGeometry();
-    const geo = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(scratch.positions, 3);
-    const color = new THREE.BufferAttribute(scratch.colors, 3);
-    position.usage = THREE.DynamicDrawUsage;
-    color.usage = THREE.DynamicDrawUsage;
-    geo.setAttribute('position', position);
-    geo.setAttribute('color', color);
-    geo.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
-    geo.setDrawRange(0, 0);
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.1, 1.1, 1.1),
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
-      toneMapped: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = 'sf-apron-flood';
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 6;
-    mesh.visible = false;
-    this._scene.add(mesh);
-    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
-      id: 'vfx-apron-flood',
-      mesh,
-      attributes: [
-        { name: 'position', attribute: position },
-        { name: 'color', attribute: color },
-      ],
-    });
-    this._apronFlood = { mesh, scratch, layouts: new Map(), dynamicBufferOwner };
-  },
-
-  _updateApronFlood() {
-    const af = this._apronFlood || (this._initApronFlood(), this._apronFlood);
-    if (!af) return false;
-    const state = this.state;
-    const gain = resolveVfxAccessibilityProfile(state && state.settings).flashOpacityScale;
-    // Berth floodlights ride the apron wake: the modelled fixtures light their stations
-    // (and suppress the rig cards there) on exactly the frames the apron runs.
-    // Steady work lamps can come up while the pose is held at a berth.
-    const berthsLive = this._syncStationBerthLights(frameClock(state).wallT, gain);
-    return updateStationCards(this, af, true, gain) || berthsLive;
-  },
-
-  // -------------------------------------------------------------------------
   // Each live berth fixture owns one logical lamp outside the transient effect budget.
   // The nearest BERTH_FLOOD_MAX_LIVE fixtures share the civil and sodium presets and the
   // single shared splat mesh. Ramps in over 0.4 s, out over 0.25 s; steady light, so
-  // reduced motion needs nothing special. Runs inside the apron wake (called from
-  // _updateApronFlood, which also suppresses the rig cards at fixture stations).
+  // reduced motion needs nothing special. Steady work lamps can come up while the pose
+  // is held at a berth.
   // -------------------------------------------------------------------------
+  _updateBerthLights() {
+    return this._syncStationBerthLights(frameClock(this.state).wallT,
+      resolveVfxAccessibilityProfile(this.state?.settings).flashOpacityScale);
+  },
+
   _berthSplat: null,
   _berthLayer: null,
   _berthEnvelopes: null,
