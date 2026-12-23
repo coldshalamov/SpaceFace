@@ -43,7 +43,7 @@ import { createPointerLeash, stepPointerLeash, movePointerLeash, resetPointerLea
 import { contextUiAllowed, inputContextFor, topScreenId } from '../data/inputContexts.js';
 import { shouldFreezeFlightSubmit } from '../core/presentationFreeze.js';
 import { nearestSwarmFloorPad, swarmFloorPadQuote, SWARM_FLOOR_ARM_REQUEST } from '../data/swarmFloor.js';
-import { berthOfferStation, berthAnchorFor, isDockableStation, stationDisplayName } from './berthOffer.js';
+import { berthAutopilotStation, berthOfferStation, berthAnchorFor, isDockableStation, stationDisplayName } from './berthOffer.js';
 
 const DRILL_MASSLINE_DEF_IDS = new Set(['tether_standard', 'attachment_massline']);
 
@@ -467,7 +467,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
 
   // The berth autopilot (2026-11-20): from the station's marker at any distance in the sector.
   // The flight computer cruises there (it owns the boost while it flies), slows for the corridor
-  // mouth, rides the lane and parks at the berth; any steering or the brake takes the helm back.
+  // mouth, rides the lane and docks (finishBerthRun); any steering or the brake takes the helm back.
   function flyToBerth(berth) {
     if (!isDockableStation(berth) || state.mode !== 'flight' || state.ui?.docked) return false;
     // DEMO-ADV-2: the course carries its own provenance. The opening rail retires only the berth
@@ -489,7 +489,18 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     bus.emit('audio:cue', { id: 'ui_confirm' });
     state.ui = state.ui || {};
     state.ui.berthAutopilotStationId = berth.id;
+    berthRunAsked = false;
     return true;
+  }
+  // One press is the whole trip: the run asks for the berth the moment the dock gate opens. It asks
+  // once, so a refusal speaks once and leaves E on the glass; taking the helm back ends the run.
+  let berthRunAsked = false;
+  function finishBerthRun() {
+    if (berthRunAsked || !dockInRange || isUiInteractionFenced(state)) return;
+    const berth = berthAutopilotStation(state);
+    if (!berth || ((berth.data && berth.data.stationId) || berth.id) !== dockStationId) return;
+    berthRunAsked = true;
+    doDock();
   }
   // The berth run's marker is retired when the autopilot lets go (steer, brake, arrival) or the
   // ship docks, so nothing downstream can read a finished run as live.
@@ -2121,6 +2132,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     _seenPadSeq = padSeq;
     _seenTouchSeq = touchSeq;
     syncPromptDevice();
+    finishBerthRun();
     // The host samples through loading, including the callback that attempts
     // reveal. Consume edges without opening a menu behind the opaque shell.
     if (pads.blurred || state.render?.loadSession?.veil?.opaque) {
