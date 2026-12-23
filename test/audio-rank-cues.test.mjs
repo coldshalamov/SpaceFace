@@ -73,7 +73,7 @@ function startSwarm(t) {
   };
 }
 
-test('the first pick chimes, rank raises its pitch, and the threshold stings once', (t) => {
+test('the first pick is stamped, every rank stamps heavier, and the threshold stings once', (t) => {
   for (const row of verbCueCoverage()) {
     if (row.recipe === 'SILENT') assert.ok(row.owner, row.id);
     else assert.ok(AUDIO_RECIPE_BY_ID[row.recipe], row.id);
@@ -91,7 +91,7 @@ test('the first pick chimes, rank raises its pitch, and the threshold stings onc
     assert.deepEqual(calls.map((v) => v.recipe), [pick]);
     assert.ok(ear.rt._priorityBus.gainFor('weaponLoop', ear.now) < 1);
     take(SWARM_RANK_SHOT_ID);
-    assert.ok(calls[1].opts.rate > calls[0].opts.rate);
+    assert.ok(calls[1].opts.rate < calls[0].opts.rate);
 
     const ranks = [SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_FLAME_ID];
     const build = ranks.flatMap((id) => [id, id, id]);
@@ -103,7 +103,7 @@ test('the first pick chimes, rank raises its pitch, and the threshold stings onc
     take(SWARM_RANK_PLATING_ID);
     take('bruiser_stagger');
     assert.deepEqual(calls.map((v) => v.recipe), [pick, pick, pick, god, pick, pick]);
-    assert.ok(calls[4].opts.rate > calls[2].opts.rate);
+    assert.ok(calls[4].opts.rate < calls[2].opts.rate);
     assert.equal(calls[5].opts.rate, calls[4].opts.rate);
   });
 });

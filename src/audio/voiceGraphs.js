@@ -33,12 +33,13 @@ function engineGraph(v, hz, gain, duck) {
   const open = el.min(12000, el.mul(swayed, v.bright, el.add(0.45, el.mul(0.8, gain))));
   let body = el.lowpass(open, 0.9, tone);
   if (v.subMult) body = el.add(body, el.mul(0.5 * v.subMult, el.cycle(el.mul(swayed, 0.5))));
-  if (v.noiseMult) body = el.add(body, el.mul(1.1 * v.noiseMult, el.bandpass(v.noiseHz, 0.7, EXHAUST)));
+  if (v.noiseMult) body = el.add(body, el.mul(1.1 * v.noiseMult, el.bandpass(el.mul(hz, v.noiseHz / (THRUST_HZ * v.register)), 0.7, EXHAUST)));
 
   // Tick, then tock: one phasor over the pair, so the second beat can land weaker and lower.
   const pair = el.phasor(el.mul(hz, v.beat / (2 * THRUST_HZ * v.register)));
-  const tock = el.ge(pair, 0.5);
-  const turn = el.sub(el.mul(2, pair), tock);
+  // `gait` is where the tock falls: 0.5 is a clock, less is clack-clack and a gap.
+  const tock = el.ge(pair, v.gait);
+  const turn = el.select(tock, el.div(el.sub(pair, v.gait), 1 - v.gait), el.div(pair, v.gait));
   if (v.chug) {
     const beat = el.mul(strike(turn, 2.6), el.sub(1, el.mul(v.uneven, tock)));
     body = el.mul(body, el.add(1 - v.chug, el.mul(v.chug * 1.9, beat)));
@@ -62,11 +63,16 @@ function ropeGraph(hz, gain, duck) {
     el.mul(0.9, load, el.blepsaw(el.mul(hz, 0.5))),
     el.mul(0.9, load, el.cycle(el.mul(hz, 0.25))),
   );
-  const driven = el.tanh(el.mul(wire, el.add(0.9, el.mul(1.8, load))));
+  // Strands rub: without the roughness a loaded wire is a synthesiser going up.
+  const driven = el.tanh(el.mul(wire, el.add(0.9, el.mul(1.8, load)), el.add(1, el.mul(3.5, load, EXHAUST))));
   const shake = el.sub(1, el.mul(el.min(0.45, el.mul(0.4, load)), el.add(0.5, el.mul(0.5, el.cycle(el.add(5, el.mul(9, load)))))));
-  // Two gears that never line up: the groans come unevenly, and faster the more it carries.
-  const slip = (rate, hzAt) => el.mul(strike(el.phasor(el.mul(rate, el.add(0.4, load))), 5), el.bandpass(hzAt, 6, el.blepsaw(el.mul(hz, 0.19))));
-  const groan = el.mul(2.4, load, el.add(slip(1.7, 210), slip(2.63, 330)));
+  // Two gears that never line up: the creaks come unevenly, and faster the more it carries. Each is a
+  // strand sticking and slipping some thirty times a second, which is a rasp and not a note.
+  const slip = (rate, stick, hzAt) => el.mul(
+    strike(el.phasor(el.mul(rate, el.add(0.4, load))), 5), strike(el.phasor(el.mul(stick, el.add(0.7, el.mul(0.5, load)))), 6),
+    el.add(el.bandpass(hzAt, 1.6, HISS), el.mul(0.4, el.cycle(hzAt)), el.mul(0.3, el.cycle(hzAt * 1.483))),
+  );
+  const groan = el.mul(2.2, load, el.add(slip(1.7, 31, 290), slip(2.63, 43, 610)));
   return el.mul(el.add(groan, el.lowpass(el.min(9000, el.mul(hz, el.add(2.5, el.mul(3, load)))), 0.8, driven)), shake, gain, duck);
 }
 
@@ -75,7 +81,7 @@ function winchGraph(hz, gain) {
   const teeth = el.phasor(el.div(hz, 18));
   return el.mul(gain, el.add(
     el.mul(6.3, strike(teeth, 7), el.bandpass(el.mul(hz, 4), 3, HISS)),
-    el.mul(1, el.lowpass(700, 0.8, el.blepsaw(el.div(hz, 4)))),
+    el.mul(1.1, el.lowpass(700, 0.8, el.add(el.blepsaw(el.div(hz, 4)), el.blepsaw(el.div(hz, 5.93))))),
   ));
 }
 
@@ -90,8 +96,10 @@ export function createVoiceGraph(drive = ENGINE_FAMILY_AUDIO[DRIVE_FAMILIES.REAC
     ropeHz: keyed('ropeHz'), ropeGain: keyed('ropeGain'), ropeDuck: keyed('ropeDuck'),
     winchGain: keyed('winchGain'), winchHz: keyed('winchHz'),
   };
+  // A thousandth is under what an ear can tell. Without the gate an envelope's long tail redraws the whole
+  // graph every frame of a steady burn.
   const write = (node, value) => {
-    if (node.props.value === value) return false;
+    if (node.props.value === value || Math.abs(node.props.value - value) < 1e-3 * Math.abs(value)) return false;
     node.props.value = value;
     return true;
   };

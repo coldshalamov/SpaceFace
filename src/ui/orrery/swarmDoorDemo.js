@@ -96,10 +96,10 @@ const contacts = move => [...new Set(move.wasps.map(w => w[2]).filter(Boolean))]
 export function doorSounds(move) {
   const hits = contacts(move);
   const at = t => t + HIT_STOP * hits.filter(hit => hit < t).length;
-  const rows = hits.map((hit, i) => [at(hit), 'sfx_throw_impact_medium', .3 + .05 * i, 1.08 - .1 * i]);
+  const rows = hits.map((hit, i) => [at(hit), 'sfx_throw_impact_medium', .32 + .04 * i, 1.08 - .1 * i]);
   if (move.rope) {
     const [start, release] = move.rope;
-    rows.push([at(lerp(start, release, .46)), 'sfx_tether_strain_creak', .16, .85], [at(release), 'sfx_rope_release_snap', .26, 1]);
+    rows.push([at(lerp(start, release, .46)), 'sfx_tether_strain_creak', .16, .85], [at(release), 'sfx_rope_release_snap', .12, 1]);
   }
   for (const shot of move.shots || []) rows.push([at(shot[0] ?? shot), 'sfx_wpn_autocannon', .1, 1]);
   return rows.sort((a, b) => a[0] - b[0]);

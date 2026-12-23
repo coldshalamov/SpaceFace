@@ -33,19 +33,21 @@ const CABLE_RECOIL = [
   { type: 'oscillator', wave: 'triangle', baseFreq: 607, gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.15, release: 0.18 }, delayS: 0.012, gain: 0.35 },
 ];
 
-/** A card dropping on its chain: steel links over a cog, crowding together as it falls, then stopped dead. */
-const chainRun = (start, stop, links, ring, weight) => [
+/** A card dropping on its chain: steel links clattering over a cog, crowding together as it falls, then stopped dead. */
+const chainRun = (start, stop, links, weight) => [
   ...Array.from({ length: links }, (_, i) => {
-    const delayS = start + (stop - start) * (i / links) ** 0.62, hz = ring * (1 - 0.45 * i / links) * (i % 2 ? 0.86 : 1);
+    // No two links land alike: a steady row of them is a zip, and a tuned one is a xylophone.
+    const uneven = (i * 7 % 5) / 5, delayS = start + (stop - start) * ((i + 0.55 * uneven) / links) ** 0.62, hard = 0.7 + 0.5 * uneven;
     return [
-      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: hz * 1.7, filterQ: 3, gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0.05, release: 0.02 }, delayS, gain: 2.4 },
-      { type: 'oscillator', wave: 'triangle', baseFreq: hz, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.12, release: 0.06 }, delayS, gain: 0.85 },
-      { type: 'oscillator', wave: 'triangle', baseFreq: hz * 1.483, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.1, release: 0.04 }, delayS, gain: 0.5 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 1500 + 900 * uneven, filterQ: 3.5, gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0.12, release: 0.03 }, delayS, gain: 4 * hard },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 3900 - 700 * uneven, filterQ: 9, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.2, release: 0.05 }, delayS, gain: 4 * hard },
+      { type: 'oscillator', wave: 'sine', baseFreq: 190, freqSweep: [190, 110], sweepTimeS: 0.02, gainEnvelope: { attack: 0.001, decay: 0.018, sustain: 0, release: 0.01 }, delayS, gain: 1.1 * hard },
     ];
   }).flat(),
-  { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 1100, filterQ: 0.8, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.1, release: 0.05 }, delayS: stop, gain: 3 },
-  { type: 'oscillator', wave: 'sine', baseFreq: weight, freqSweep: [weight, weight * 0.4], sweepTimeS: 0.09, gainEnvelope: { attack: 0.001, decay: 0.1, sustain: 0.2, release: 0.16 }, delayS: stop, gain: 5 },
-  { type: 'oscillator', wave: 'triangle', baseFreq: weight * 2.9, gainEnvelope: { attack: 0.001, decay: 0.06, sustain: 0.2, release: 0.24 }, delayS: stop, gain: 1.1 },
+  { type: 'noise_burst', noiseColor: 'white', filterType: 'lowpass', filterFreq: 900, filterQ: 0.7, gainEnvelope: { attack: 0.001, decay: 0.045, sustain: 0.08, release: 0.04 }, delayS: stop, gain: 8 },
+  { type: 'oscillator', wave: 'sine', baseFreq: weight, freqSweep: [weight, weight * 0.4], sweepTimeS: 0.07, gainEnvelope: { attack: 0.001, decay: 0.1, sustain: 0.12, release: 0.1 }, delayS: stop, gain: 8.5 },
+  { type: 'oscillator', wave: 'triangle', baseFreq: weight * 2.17, gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.1, release: 0.06 }, delayS: stop, gain: 1.2 },
+  { type: 'oscillator', wave: 'triangle', baseFreq: weight * 3.41, gainEnvelope: { attack: 0.001, decay: 0.04, sustain: 0.1, release: 0.05 }, delayS: stop, gain: 0.7 },
 ];
 
 export const RECIPES = [
@@ -1054,11 +1056,15 @@ export const RECIPES = [
   // --- UI SFX ---
   {
     id: 'sfx_ui_click',
+    // A key seating in a steel plate: the tooth, the plate and the knock under it.
     category: 'ui',
-    type: 'oscillator',
-    baseFreq: 880, freqSweep: [880, 660], sweepTimeS: 0.06,
-    gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.06 },
-    filterType: 'highpass', filterFreq: 440,
+    type: 'noise_burst', noiseColor: 'white',
+    gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0.05, release: 0.018 },
+    filterType: 'bandpass', filterFreq: 2300, filterQ: 2, gainMult: 2.4,
+    parts: [
+      { type: 'oscillator', wave: 'sine', baseFreq: 230, freqSweep: [230, 130], sweepTimeS: 0.03, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.1, release: 0.03 }, gain: 1 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 713, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.12, release: 0.04 }, gain: 0.35 },
+    ],
   },
   // --- Switch detent: short mechanical notch for slot presses/fit toggles. ---
   {
@@ -1069,7 +1075,7 @@ export const RECIPES = [
     baseFreq: 760, freqSweep: [760, 520], sweepTimeS: 0.035,
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.05 },
     filterType: 'bandpass', filterFreq: 980, filterQ: 1.8,
-    gainMult: 0.62,
+    gainMult: 2.79,
   },
   // --- Drawer latch: muted close thump when the module drawer parks shut. ---
   {
@@ -1079,25 +1085,30 @@ export const RECIPES = [
     noiseColor: 'white',
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.07 },
     filterType: 'bandpass', filterFreq: 340, filterQ: 1.5,
-    gainMult: 0.58,
+    gainMult: 2.61,
   },
   {
     // Kit "confirm" (design/frontend/direction/DIRECTION_SHEET.md §8): one clear tone, no sweep,
     // ≤ 300 ms (attack 5 + decay 40 + release 200).
     id: 'sfx_ui_confirm',
+    // A latch: the pawl lifts, then the bolt goes home.
     category: 'ui',
-    type: 'oscillator',
-    wave: 'sine',
-    baseFreq: 440, freqSweep: [440, 440], sweepTimeS: 0.01,
-    gainEnvelope: { attack: 0.005, sustain: 0.0, release: 0.2 },
-    filterType: 'lowpass', filterFreq: 3000,
+    type: 'noise_burst', noiseColor: 'white',
+    gainEnvelope: { attack: 0.001, decay: 0.01, sustain: 0.05, release: 0.015 },
+    filterType: 'bandpass', filterFreq: 2700, filterQ: 3, gainMult: 3.0,
+    parts: [
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 1300, filterQ: 1, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.06, release: 0.03 }, delayS: 0.055, gain: 1.6 },
+      { type: 'oscillator', wave: 'sine', baseFreq: 170, freqSweep: [170, 78], sweepTimeS: 0.06, gainEnvelope: { attack: 0.001, decay: 0.07, sustain: 0.12, release: 0.07 }, delayS: 0.055, gain: 1.7 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 392, gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.15, release: 0.12 }, delayS: 0.056, gain: 0.4 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 641, gainEnvelope: { attack: 0.001, decay: 0.04, sustain: 0.12, release: 0.08 }, delayS: 0.056, gain: 0.25 },
+    ],
   },
   {
     id: 'sfx_ui_alert',
     category: 'ui',
     type: 'oscillator',
     baseFreq: 440, freqMod: 0.5,
-    gainEnvelope: { attack: 0.01, sustain: 0.3, release: 0.1 },
+    gainEnvelope: { attack: 0.01, sustain: 0.3, release: 0.1 }, gainMult: 4,
     filterType: 'bandpass', filterFreq: 440, filterQ: 3.0,
     repeatCount: 2, repeatIntervalS: 0.4,
   },
@@ -1215,7 +1226,7 @@ export const RECIPES = [
     category: 'ui', type: 'noise_filtered', noiseColor: 'pink',
     gainEnvelope: { attack: 0.05, decay: 0.3, sustain: 0.3, release: 0.2 }, gainMult: 0.8,
     filterType: 'bandpass', filterFreq: 480, filterQ: 0.9,
-    parts: [...chainRun(0.05, 0.5, 9, 1560, 156), ...chainRun(0.3, 0.92, 11, 1240, 128)],
+    parts: [...chainRun(0.05, 0.44, 12, 132), ...chainRun(0.54, 1, 15, 108)],
   },
   {
     id: 'sfx_swarm_volley_body',
@@ -1387,11 +1398,11 @@ export const RECIPES = [
   // --- UI hover (soft tick, higher than click) ---
   {
     id: 'sfx_ui_hover',
+    // A detent passing under the thumb.
     category: 'ui',
-    type: 'oscillator',
-    baseFreq: 1200, freqSweep: [1200, 1000], sweepTimeS: 0.03,
-    gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.03 },
-    filterType: 'highpass', filterFreq: 800,
+    type: 'noise_burst', noiseColor: 'white',
+    gainEnvelope: { attack: 0.001, decay: 0.008, sustain: 0.05, release: 0.012 },
+    filterType: 'bandpass', filterFreq: 1900, filterQ: 3, gainMult: 4.16,
   },
 
   // --- Panel open: soft rising two-tone (a surface appears). Quieter than confirm. ---
@@ -1405,7 +1416,7 @@ export const RECIPES = [
     baseFreq: 110, freqSweep: [110, 100], sweepTimeS: 0.12,
     gainEnvelope: { attack: 0.004, sustain: 0.0, release: 0.18 },
     filterType: 'lowpass', filterFreq: 500,
-    gainMult: 0.75,
+    gainMult: 1.95,
   },
   // --- Kit "close": the same thud, lower. ≤ 250 ms. ---
   {
@@ -1416,7 +1427,7 @@ export const RECIPES = [
     baseFreq: 82, freqSweep: [82, 74], sweepTimeS: 0.12,
     gainEnvelope: { attack: 0.004, sustain: 0.0, release: 0.18 },
     filterType: 'lowpass', filterFreq: 420,
-    gainMult: 0.7,
+    gainMult: 1.82,
   },
   // --- Kit "move" (focus): a barely-there tick, ≤ 60 ms (attack 1 + decay 40 + release 15). ---
   {
@@ -1427,18 +1438,20 @@ export const RECIPES = [
     baseFreq: 660, freqSweep: [660, 640], sweepTimeS: 0.02,
     gainEnvelope: { attack: 0.001, sustain: 0.0, release: 0.015 },
     filterType: 'lowpass', filterFreq: 2400,
-    gainMult: 0.55,
+    gainMult: 1.32,
   },
-  // --- Kit "deny": a dull two-note fall over 120 ms, ≤ 300 ms (attack 3 + decay 40 + release 200). ---
   {
     id: 'sfx_ui_error',
+    // A gearbox refusing: two dull knocks, the second one lower and harder.
     category: 'ui',
-    type: 'oscillator',
-    wave: 'sine',
-    baseFreq: 330, freqSweep: [330, 247], sweepTimeS: 0.12,
-    gainEnvelope: { attack: 0.003, sustain: 0.04, release: 0.2 },
-    filterType: 'lowpass', filterFreq: 900,
-    gainMult: 0.85,
+    type: 'noise_burst', noiseColor: 'white',
+    gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0.06, release: 0.02 }, gainMult: 2.4,
+    filterType: 'bandpass', filterFreq: 900, filterQ: 1.2,
+    parts: [
+      { type: 'oscillator', wave: 'triangle', baseFreq: 196, freqSweep: [196, 140], sweepTimeS: 0.03, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.1, release: 0.03 }, gain: 1 },
+      { type: 'noise_burst', noiseColor: 'white', filterType: 'bandpass', filterFreq: 620, filterQ: 1.2, gainEnvelope: { attack: 0.001, decay: 0.02, sustain: 0.08, release: 0.03 }, delayS: 0.085, gain: 1.6 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 147, freqSweep: [147, 88], sweepTimeS: 0.05, gainEnvelope: { attack: 0.001, decay: 0.05, sustain: 0.12, release: 0.05 }, delayS: 0.085, gain: 1.7 },
+    ],
   },
   // G2: Massline refusal. A short dull tick, not the menu fall and not the cable snap.
   {
@@ -5450,8 +5463,8 @@ export const SAMPLE_BINDINGS = {
   sfx_ui_tab: { id: 'ui_tab', share: 0.5 },
   sfx_ui_switch_detent: { id: 'ui_detent', share: 0.6 },
   sfx_ui_drawer_latch: { id: 'ui_detent', share: 0.5, rate: 0.7 },
-  sfx_ui_confirm: { id: 'ui_confirm', share: 0.6 },
-  sfx_ui_error: { id: 'ui_deny', share: 0.6 },
+  sfx_ui_confirm: { id: 'ui_confirm', share: 0.12 },
+  sfx_ui_error: { id: 'ui_deny', share: 0.12 },
   // TOOL-01: a denied latch is a short mechanical tick (Kenney tick_001 promoted to
   // assets/audio/massline/massline_deny.wav), not the menu error — the successful latch keeps
   // its own tether_latch body.

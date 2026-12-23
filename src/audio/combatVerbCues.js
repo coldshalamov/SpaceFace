@@ -670,14 +670,16 @@ export function throwWhooshVoice(speed) {
 
 const INTERDICTION_EAR_WU = 300;
 
+export const rankStampRate = (total) => 1 - Math.min(24, Math.max(0, total - 1)) / 72;
+
 function playRankPick(host, total, ranked) {
   const played = host._onCue({
     id: combatVerbRecipe('pick:rank'),
     cueId: 'pick:rank',
     importance: SWARM_CUE_IMPORTANCE['pick:rank'],
     gain: 0.72,
-    // A quarter-tone up for each rank, for an octave: past that the die would ring like a teaspoon.
-    rate: 2 ** (Math.min(24, Math.max(0, total - 1)) / 24),
+    // Every rank drops the die a little lower, down to two-thirds pitch: the build you hold gets heavier.
+    rate: rankStampRate(total),
   });
   // runSession commits one rank per pick, so only the threshold pick earns the stinger.
   if (ranked && total === GOD_RANK_TOTAL) {

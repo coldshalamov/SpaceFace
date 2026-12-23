@@ -5128,7 +5128,9 @@ export const audio = {
     if (cur) {
       const curState = hushGainAt(cur, nowMs);
       if (!curState.done) {
-        const deeper = env.depth < curState.gain - 0.001;
+        // Still falling or holding, a hush is as deep as where it is going, not where the fade has got to.
+        const floor = nowMs < cur.startMs + cur.attackMs + cur.holdMs ? cur.depth : curState.gain;
+        const deeper = env.depth < floor - 0.001;
         const extendsAtDepth = env.depth <= cur.depth + 0.001 && env.endMs > (cur.endMs || 0);
         if (!deeper && !extendsAtDepth) return;
       }

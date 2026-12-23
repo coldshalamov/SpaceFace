@@ -205,9 +205,8 @@ assert(maxPeak <= MIX_BUS_LEVELS.master, 'Master peak headroom limit of -6dBFS e
 console.log('Check 2 PASSED: live scheduler enforces headroom and voice budget.');
 
 // ==========================================
-// CHECK 3: Tether Hum Monotonicity
+// Mock runtime for the checks below. The Rope's own sound is measured in test/hull-engine-notes.test.mjs.
 // ==========================================
-console.log('\nRunning Check 3: Tether Hum Monotonicity...');
 // Mock the system state and context
 const mockState = {
   playerId: 'p1',
@@ -237,25 +236,6 @@ audio.rt = {
   _caches: {},
   _paused: false,
 };
-
-audio._ensureTetherHum();
-assert(audio.rt.tetherOsc, 'Tether oscillator must be initialized');
-assert(audio.rt.tetherHum, 'Tether gain node must be initialized');
-
-const strains = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
-const gains = [];
-
-for (const s of strains) {
-  mockState.player.tether.strain = s;
-  audio._updateTetherHum();
-  gains.push(audio.rt.tetherHum.gainValue);
-}
-
-// Verify monotonicity
-for (let i = 1; i < gains.length; i++) {
-  assert(gains[i] > gains[i - 1], `Gain must strictly increase with strain: gain at strain ${strains[i]} (${gains[i]}) is not greater than gain at ${strains[i - 1]} (${gains[i - 1]})`);
-}
-console.log('Check 3 PASSED: Tether hum gain tracks strain monotonically.');
 
 // ==========================================
 // CHECK 4: Sector identity stays finite
@@ -541,8 +521,10 @@ for (const file of walkJs(SRC_DIR)) {
     if (CUE_ID_SHAPE.test(m[1])) discovered.add(m[1]);
   }
 }
-// presentation.* lane cues are resolved by the presentation adapter, not the semantic map — exclude.
-const unlisted = [...discovered].filter((id) => !EMITTED_CUES[id] && !id.startsWith('presentation.'));
+// A cue that names its own recipe cannot collapse. presentation.* lane cues are resolved by the presentation
+// adapter, and a kill by its mass (audioSystem _onKilled), so neither is the semantic map's.
+const unlisted = [...discovered].filter((id) => !EMITTED_CUES[id] && !AUDIO_RECIPE_BY_ID[id]
+  && !id.startsWith('presentation.') && id !== 'combat.damage.kill');
 assert(unlisted.length === 0,
   `Found emitted audio:cue id(s) not covered by Check 6's EMITTED_CUES contract: ${unlisted.join(', ')}. ` +
   `Add each to EMITTED_CUES with an intended resolution so it can't silently collapse to a click.`);

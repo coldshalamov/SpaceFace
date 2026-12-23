@@ -72,10 +72,21 @@ test('sound cues emit the mapped ids through audio:cue and nothing before bindin
   assert.deepEqual(Object.keys(CUE_IDS), ['open', 'close', 'move', 'confirm', 'deny']);
 });
 
-test('the eight UI recipes carry the sheet character: one sine, low-pass, bounded length', () => {
+test('a confirm, a press and a refusal are struck metal, never a beep, and over in a third of a second', () => {
+  for (const id of ['sfx_ui_confirm', 'sfx_ui_click', 'sfx_ui_hover', 'sfx_ui_error']) {
+    const recipe = RECIPES.find((r) => r.id === id);
+    assert.equal(recipe.type, 'noise_burst', id);
+    for (const part of [recipe, ...(recipe.parts || [])]) {
+      const { attack = 0.005, decay = 0.04, release = 0.05 } = part.gainEnvelope;
+      assert.ok((part.delayS || 0) + attack + decay + release <= 0.3, id);
+    }
+  }
+});
+
+test('the other UI recipes carry the sheet character: one sine, low-pass, bounded length', () => {
   const bounds = {
     sfx_ui_open: [110, 100, 500, 0.25], sfx_ui_back: [82, 74, 420, 0.25], sfx_ui_tab: [660, 640, 2400, 0.06],
-    sfx_ui_confirm: [440, 440, 3000, 0.3], sfx_ui_error: [330, 247, 900, 0.3], sfx_dock_clunk: [48, 62, 600, 0.9],
+    sfx_dock_clunk: [48, 62, 600, 0.9],
     sfx_undock_release: [62, 48, 500, 0.6], sfx_wanted_alert: [196, 196, 800, 1.2],
   };
   for (const [id, [from, to, cutoff, maxS]] of Object.entries(bounds)) {

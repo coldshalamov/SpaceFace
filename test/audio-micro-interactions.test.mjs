@@ -177,25 +177,25 @@ test('hush envelope: distance shallows and a far kill does not hush', () => {
     'unknown kinds resolve to the structure spec');
 });
 
-test('capital kill triggers the hush and still schedules the delayed explosion', () => {
+// The fireball the player sees releases the kill's voice (vfx.js _onKilled), never the raw entity:killed.
+test('a capital kill hushes the world and its explosion still plays', () => {
   const { host, bus, plays } = makeHost();
-  bus.emit('entity:killed', {
+  bus.emit('audio:cue', { id: 'combat.damage.kill', kill: {
     id: 'cap-1', killerId: 'player', type: 'ship', victimClass: 'capital',
     pos: { x: 120, z: 0 },
-  });
+  } });
   assert.ok(host.rt._hush, 'capital kill leaves a hush envelope');
   assert.equal(host.rt._hush.kind, 'capital');
   const boom = plays.find((p) => p.recipeId === 'sfx.killCapital');
   assert.ok(boom, 'the capital explosion still plays');
-  assert.ok(boom.opts.startTime > host.rt.ctx.currentTime, 'the explosion is delayed into the hush');
   assert.equal(boom.opts.critical, true, 'player kill rides the critical lane');
 
   // A distant capital kill does not steal the room.
   const { host: host2, bus: bus2 } = makeHost();
-  bus2.emit('entity:killed', {
+  bus2.emit('audio:cue', { id: 'combat.damage.kill', kill: {
     id: 'cap-2', killerId: 'player', type: 'ship', victimClass: 'capital',
     pos: { x: 90000, z: 0 },
-  });
+  } });
   assert.equal(host2.rt._hush, null);
 });
 

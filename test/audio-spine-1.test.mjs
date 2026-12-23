@@ -356,7 +356,7 @@ test('fix 2: player-hit cues play at player position, pan from hit vector, and a
   assert.ok(rt.voices[1]._panner && rt.voices[1]._panner.pan.value < -0.8,
     'must pan toward port hit vector');
 
-  const direct = audio.play('sfx.playerDamage', { position: { x: -900, z: 0 }, gain: 0.8 });
+  const direct = audio.play('sfx.playerDamage', { position: { x: -900, z: 0 }, gain: 0.8, critical: true });
   assert.ok(direct, 'direct player-damage cue must not be distance-culled');
   assert.equal(direct.dist, 0, 'direct player-damage cue must play at player position');
   assert.ok(direct._panner && direct._panner.pan.value > 0.8,

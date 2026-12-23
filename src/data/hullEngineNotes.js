@@ -5,17 +5,18 @@
 //   harmonic     osc2's pitch over osc1's        detune   osc2's drift from that, in cents
 //   register     the whole engine's pitch over its tier (idle 55, cruise 65, thrust 78, boost 110 Hz)
 //   bright       where the tone closes, in multiples of the pitch: low is a hum, high a snarl
-//   subMult      a sine an octave down           noiseMult, noiseHz   exhaust and air
+//   subMult      a sine an octave down           noiseMult, noiseHz   exhaust and air at thrust
 //   beat         turns of the clockwork per second at thrust; it speeds up with the engine
 //   chug         how far the engine drops between beats (0 steady, 1 to nothing)
 //   uneven       how much weaker every second beat lands
+//   gait         where in the pair the second beat falls (0.5 a clock, 0.25 clack-clack and a gap)
 //   tick, tickHz a struck bit of metal on each beat, tick then tock
 //   sway         slow drift in pitch, in cents   level    trims every hull to one loudness
 import { DRIVE_FAMILIES } from '../core/flight/propulsionCatalog.js';
 
 const voice = (family, fields) => Object.freeze({
   family, osc1: 'sawtooth', osc2: 'sine', harmonic: 1, detune: 6, register: 1, bright: 6,
-  subMult: 0.5, noiseMult: 0.3, noiseHz: 900, beat: 9, chug: 0.2, uneven: 0, tick: 0, tickHz: 1600, sway: 0, level: 1,
+  subMult: 0.5, noiseMult: 0.3, noiseHz: 900, beat: 9, chug: 0.2, uneven: 0, gait: 0.5, tick: 0, tickHz: 1600, sway: 0, level: 1,
   ...fields,
 });
 
@@ -43,33 +44,33 @@ export const HULL_ENGINE_NOTES = Object.freeze({
   // Hitch: a rattling drum with a loose bearing under it.
   ship_kestrel: { detune: 10, beat: 11, chug: 0.45, noiseMult: 0.35, tick: 0.22, tickHz: 2100, uneven: 0.35, level: 1.34 },
   // Pelican: low and chugging, two drives a hair out of step.
-  ship_pelican: { osc2: 'square', detune: 32, register: 0.72, bright: 10, subMult: 0.8, beat: 5, chug: 0.6, noiseMult: 0.2, level: 1.41 },
+  ship_pelican: { osc2: 'square', detune: 32, register: 0.72, bright: 7, subMult: 1, beat: 5, chug: 0.8, noiseMult: 0.2, level: 1.88 },
   // Shiv: a thin hot whine.
-  ship_wasp: { osc2: 'sawtooth', harmonic: 2, detune: 22, register: 4.4, bright: 7, subMult: 0, noiseMult: 2, noiseHz: 3600, beat: 41, chug: 0.6, level: 0.29 },
+  ship_wasp: { osc2: 'sawtooth', harmonic: 2, detune: 22, register: 4.4, bright: 7, subMult: 0, noiseMult: 4, noiseHz: 3000, beat: 41, chug: 0.6, level: 0.2 },
   // Mule: a diesel bark, low and lame in one leg.
-  ship_mule: { osc1: 'square', osc2: 'sawtooth', harmonic: 0.5, register: 0.8, bright: 15, beat: 7, chug: 0.85, uneven: 0.55, noiseMult: 0.35, noiseHz: 700, level: 1.6 },
+  ship_mule: { osc1: 'square', osc2: 'sawtooth', harmonic: 0.5, register: 0.8, bright: 15, beat: 9, chug: 0.92, uneven: 0.8, gait: 0.38, noiseMult: 0.35, noiseHz: 700, level: 1.88 },
   // Drifter: two drives in different keys, and a cough.
-  ship_drifter: { osc2: 'triangle', harmonic: 1.189, detune: 19, register: 1.15, bright: 9, beat: 1.6, chug: 0.5, uneven: 1, noiseMult: 0.15, level: 1.48 },
+  ship_drifter: { osc2: 'triangle', harmonic: 1.4, detune: 19, register: 1.25, bright: 9, beat: 1.5, chug: 0.9, uneven: 1, gait: 0.84, noiseMult: 0.15, level: 1.43 },
   // Hornet: the grip of a gravity drive, tight and high.
-  ship_hornet: { osc2: 'triangle', harmonic: 3, register: 1.9, bright: 7, subMult: 0.2, beat: 22, chug: 0.4, level: 0.78 },
+  ship_hornet: { osc2: 'triangle', harmonic: 3, register: 1.9, bright: 7, subMult: 0.2, noiseMult: 1.1, noiseHz: 1900, beat: 26, chug: 0.65, level: 0.59 },
   // Ironback: one plate going off behind you, again and again.
-  ship_ironback: { register: 0.62, bright: 16, beat: 1.8, chug: 0.97, subMult: 1.1, noiseMult: 0.5, noiseHz: 300, tick: 1.4, tickHz: 420, level: 2.39 },
+  ship_ironback: { register: 0.62, bright: 16, beat: 1.8, chug: 0.97, subMult: 1.1, uneven: 0.35, noiseMult: 0.5, noiseHz: 300, tick: 1.4, tickHz: 420, level: 2.43 },
   // Hawser: a torch with a winch pawl running over it.
   ship_hawser: { register: 0.72, noiseMult: 0.9, beat: 6.5, chug: 0.12, tick: 0.6, tickHz: 950, level: 0.95 },
   // Bastion: a drone you could lean on.
-  ship_bastion: { osc1: 'sawtooth', osc2: 'sawtooth', harmonic: 1, detune: 9, register: 0.85, bright: 8, subMult: 0.9, sway: 0, beat: 0.9, chug: 0.4, level: 1.41 },
+  ship_bastion: { osc1: 'sawtooth', osc2: 'sawtooth', harmonic: 0.5, detune: 0, register: 0.8, bright: 9, subMult: 0.8, sway: 0, noiseMult: 1.4, noiseHz: 210, beat: 17, chug: 0.15, tick: 0.5, tickHz: 260, level: 0.69 },
   // Atlas: a freight train, wheels over a rail joint.
-  ship_atlas: { osc2: 'sawtooth', harmonic: 0.5, register: 0.6, bright: 14, subMult: 1, noiseMult: 0.3, noiseHz: 260, beat: 2.4, chug: 0.35, uneven: 0.2, tick: 1, tickHz: 330, level: 1.48 },
+  ship_atlas: { osc2: 'sawtooth', harmonic: 0.5, register: 0.6, bright: 14, subMult: 1, noiseMult: 0.3, noiseHz: 260, beat: 3.4, chug: 0.3, uneven: 0.2, gait: 0.2, tick: 1.9, tickHz: 330, level: 1.18 },
   // Ranger: a glider. Wind over a wing that comes and goes; the note is almost not there.
   ship_ranger: { osc1: 'sine', osc2: 'sine', register: 0.8, bright: 3, noiseMult: 9, noiseHz: 1500, beat: 0.8, chug: 0.35, sway: 0, level: 0.07 },
   // Bailiff: two notes a fourth apart, held like a verdict.
-  ship_warden: { osc1: 'square', osc2: 'square', harmonic: 4 / 3, detune: 0, register: 1.6, bright: 14, subMult: 0, noiseMult: 0.3, sway: 0, level: 0.47 },
+  ship_warden: { osc1: 'square', osc2: 'sawtooth', harmonic: 4 / 3, detune: 0, register: 2, bright: 9, subMult: 0, noiseMult: 1, sway: 0, beat: 31, chug: 0.2, level: 0.41 },
   // Colossus: a torch under a bank of capacitors that never stops charging.
   ship_colossus: { harmonic: 16, detune: 15, register: 0.55, bright: 18, subMult: 1.2, noiseMult: 1, noiseHz: 380, beat: 0.8, chug: 0.3, level: 0.95 },
   // Leviathan: a pipe organ two octaves deep, with the bellows turning over under it.
-  ship_leviathan: { osc1: 'sine', osc2: 'sawtooth', harmonic: 4, detune: 0, register: 0.62, bright: 9, subMult: 1.4, noiseMult: 0.8, noiseHz: 170, beat: 0.55, chug: 0.45, uneven: 0.4, level: 2 },
-  // Saucer: a field going round and round. No drive at all.
-  ship_saucer: { osc1: 'triangle', osc2: 'triangle', harmonic: 2.76, detune: 0, register: 1.4, bright: 9, subMult: 0.6, noiseMult: 0, sway: 12, beat: 5, chug: 0.62, uneven: 0.25, level: 2.2 },
+  ship_leviathan: { osc1: 'triangle', osc2: 'triangle', harmonic: 4, detune: 0, register: 0.95, bright: 12, subMult: 1.2, noiseMult: 1.8, noiseHz: 480, beat: 0.55, chug: 0.45, uneven: 0.4, level: 0.59 },
+  // Saucer: a rotor of torn air and metal going round and round. No drive at all.
+  ship_saucer: { osc1: 'triangle', osc2: 'sawtooth', harmonic: 2.76, detune: 0, register: 1.5, bright: 9, subMult: 0.5, noiseMult: 2, noiseHz: 1300, sway: 9, beat: 5.5, chug: 0.6, uneven: 0.3, level: 0.45 },
 });
 
 const _voices = new Map();
