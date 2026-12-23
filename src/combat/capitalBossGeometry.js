@@ -89,6 +89,22 @@ export function isSwarmIronMawFight(record) {
     && record.mode === 'swarm';
 }
 
+/**
+ * SIM-MAW-THIRDS: the Swarm Maw part the hull is in, read from the hull (never the act, which
+ * also opens on a stall). Ends are whole hull points: at 680 the parts end at 462, 204 and 0.
+ */
+export function ironMawPart(boss) {
+  const parts = IRON_MAW.swarmMouth.parts || [];
+  const hullMax = Number(boss?.hullMax) || 0;
+  const hull = Number(boss?.hull) || 0;
+  for (let i = 0; i < parts.length; i++) {
+    const end = Math.floor(hullMax * parts[i].endsAt);
+    if (end < hull) return { index: i, end };
+  }
+  const last = parts.length - 1;
+  return { index: last, end: last >= 0 ? Math.floor(hullMax * parts[last].endsAt) : 0 };
+}
+
 /** The Cryo champion borrows the Maw's score but its hull has no intake. */
 export function hasSwarmIronMawMouth(record, boss) {
   const dressing = boss?.data?.bossDressing;

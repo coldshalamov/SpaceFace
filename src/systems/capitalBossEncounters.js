@@ -9,7 +9,7 @@ import { carryFractureSocket } from './attachmentWorlds.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, shouldSyncPhysicsBodyEntity, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { capitalPlatePull, capitalPlateUnderLine } from '../combat/capitalPlates.js';
-import { hasSwarmIronMawMouth, ironMawRecoveryInstruction, isSwarmIronMawFight, liveSwarmIronMaw, pointSegmentDistanceSquared, readIronMawMouth } from '../combat/capitalBossGeometry.js';
+import { hasSwarmIronMawMouth, ironMawPart, ironMawRecoveryInstruction, isSwarmIronMawFight, liveSwarmIronMaw, pointSegmentDistanceSquared, readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { spawnSwarmCapitalBallast } from '../missions/capitalBossSpawn.js';
 import { createCapitalBossFight,restoreCapitalBossFight,rebindCapitalBossFight,
   requestCapitalBossWing,bindCapitalBossWing,stepCapitalBossFight,validFightId,jamMawBroadside } from '../combat/capitalBossScore.js';
@@ -497,7 +497,9 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
   };
   const openingMaw = (r, beatId) => beatId === 'sounding_shot' && r?.wave === 5
     && ctx.state.run?.arenaId === FOUNDRY_ARENA_ID && isSwarmIronMawFight(r);
-  const canAdmitWing = wing => (ctx.helpers.spawnBudget?.available?.() ?? Infinity) >= wing.members.length;
+  // SIM-MAW-THIRDS: in Swarm the Maw comes alone — its screen stayed in Adventure.
+  const canAdmitWing = wing => wing.id !== 'maw_screen'
+    && (ctx.helpers.spawnBudget?.available?.() ?? Infinity) >= wing.members.length;
   // Screen wings are static encounter data: resolve each encounter's act-1 wing
   // once per system instance. Fight liveness is still read live on every call, so
   // a cached wing can never resurrect a dead boss's screen.
@@ -1012,6 +1014,11 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
           // Exactly one active dt elapsed: consume only that one score step, retaining
           // the cast/phase clock. No attack executes for any frozen counter tick.
           r.lastTick=state.tick-1;
+        }
+        // SIM-MAW-THIRDS: stamp the Swarm Maw's part end and gun fraction before this tick's damage.
+        if (boss?.alive !== false && boss?.data && hasSwarmIronMawMouth(r, boss)) {
+          boss.data.hullPartEnd = ironMawPart(boss).end;
+          boss.data.weaponDamageMult = mawSpec.gunDamage;
         }
         for(const c of stepCapitalBossFight(r,{...o,
           canAdmitWing: r.mode === 'swarm' ? canAdmitWing : undefined,

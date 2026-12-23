@@ -86897,7 +86897,8 @@
         "FND:SIM-MAW-THIRDS"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
+        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift.",
+        "Landed 23 Dec 2026: in Swarm the Iron Maw breaks in three hull parts (462/204/0 at 680 hull), guns land at half strength, no screen wing is called at any act, and its halves drift apart at 140; Adventure unchanged. Tests: test/maw-three-parts.test.mjs 3/3 and the combined rc-02 screen case pass; boss-iron_maw replay moves (record refused because its promised reinforcement events are gone by design; lead re-records)."
       ],
       "outcome": "However hard you hit it, the Maw loses one part at a time. A pilot who only shoots can still win, slowly.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"

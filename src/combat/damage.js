@@ -633,6 +633,14 @@ export function createDamageRouter(context, statusService, options = {}) {
         hullDamage = Math.max(0, target.hull || 0);
       }
     }
+    // SIM-MAW-THIRDS — a stamped part end finishes the part and wastes the rest of the blow.
+    const hullPartEnd = target.data?.hullPartEnd;
+    if (Number.isFinite(hullPartEnd) && hullDamage > 0) {
+      const capped = Math.min(hullDamage, Math.max(0, (target.hull || 0) - hullPartEnd));
+      const scale = capped / hullDamage;
+      for (const channel of model.channelOrder) hullByChannel[channel] *= scale;
+      hullDamage = capped;
+    }
     target.hull = Math.max(0, (target.hull || 0) - hullDamage);
     target.lastDamageT = input?.hitSimTime ?? (Number.isFinite(state.simTime) ? state.simTime : (state.tick || 0) / 60);
     // PIC-31: a hull carried into the damaged band by this hit starts venting where it was

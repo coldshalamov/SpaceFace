@@ -789,87 +789,27 @@ function swallowBites(swallows, bodies) {
   return swallows.filter(event => bodies.some(body => body.id === event.bodyId)).map(event => event.damage);
 }
 
-test('the act structure is the authored one: act II calls the maw screen wing', () => {
+test('in Swarm the Maw comes alone at every act: no screen wing is ever called', () => {
   const h = boot(5);
   startWave(h, 5);
   const boss = capitalBody(h);
   tick(h, 400);
   const fight = fightStore(h).fights[MAW_FIGHT_ID];
   assert.equal(fight.started, true);
-
-  // Push the hull under act II's authored threshold — II · THE BROKEN RUDDER requests the
-  // warden screen the score wrote for itself.
-  const plannedBeforeScreen = survivalWave._plannedBodies;
   boss.hull = Math.floor(boss.hullMax * 0.5);
   tick(h, 40);
   assert.equal(fight.actIndex, 1, 'act II entered on the hull threshold');
-  const wings = named(h, 'capitalBoss:wingRequested');
-  assert.ok(wings.length > 0, 'the score requested its screen');
-  assert.equal(wings[0].payload.wing.id, 'maw_screen');
-
-  // The wing materializes through the survival port as real run-cohort bodies.
+  boss.hull = Math.floor(boss.hullMax * 0.2);
+  tick(h, 40);
+  assert.equal(fight.actIndex, 2, 'act III entered on the hull threshold');
+  const wings = named(h, 'capitalBoss:wingRequested').filter((e) => e.payload.wing?.id === 'maw_screen');
+  assert.equal(wings.length, 0, 'Swarm never calls the Maw screen');
+  assert.equal(fight.wings.maw_screen, undefined, 'no screen wing is admitted at any act');
   const joins = named(h, 'survivalWave:cohortJoined');
-  assert.ok(joins.length > 0, 'wing members were registered into the wave cohort');
-  const memberIds = joins.flatMap((e) => e.payload.ids);
-  assert.equal(memberIds.length, 2, 'the maw screen is the authored two-ship wedge');
-  assert.equal(survivalWave._plannedBodies, plannedBeforeScreen + 2,
-    'the screen joins the visible round count instead of holding the round open at zero left');
+  assert.equal(joins.flatMap((e) => e.payload.ids).length, 0, 'no screen ships join the round');
 });
 
-test('pressure calls one whole Maw screen, gated until ingress and counted through wave clear', () => {
-  const h = boot(5);
-  const { helpers } = h.ctx;
-  aiPorts.init(h.ctx);
-  aiEncounter.init(h.ctx);
-  startWave(h, 5);
-  tick(h, 300);
-  const boss = capitalBody(h);
-  const fight = fightStore(h).fights[MAW_FIGHT_ID];
-  assert.equal(fight.actIndex, 0);
-  const budget = helpers.spawnBudget;
-  const maximum = budget.max();
-  const owner = 'survival-wave:5';
-  const occupied = budget.request(budget.available() - 1, owner);
-  assert.equal(helpers.capitalScreen().available, false);
-  assert.equal(helpers.callCapitalScreen('maw_screen', () => assert.fail('short reserve')), null);
-  assert.equal(fight.wings.maw_screen, undefined);
-  budget.releaseSome(owner, occupied);
-  const screen = helpers.capitalScreen();
-  assert.equal(screen.available, true);
-  assert.equal(budget.max(), maximum);
-  const calledAt = fight.clock;
-  helpers.aiEncounter.issue({ type: 'request_reinforcement', tick: h.state.tick, packageId: screen.packageId });
-  aiEncounter.update(DT, h.state);
-  const wing = fight.wings.maw_screen;
-  assert.equal(wing.readyAt, calledAt + 180);
-  assert.equal(named(h, 'ai:reinforcementScheduled')[0].payload.reserved, 2);
-  assert.deepEqual(named(h, 'ai:reinforcementSpawned').map(e => e.payload.typeId), ['pd_screen_escort', 'reaver_pirate']);
-  assert.deepEqual(named(h, 'survivalWave:cohortJoined').flatMap(e => e.payload.ids), wing.ids);
-  assert.ok(wing.ids.every(id => budget.ownerForEntity(id) === owner));
-  const armed = () => wing.ids.filter(id => !fightStore(h).orders[capitalOrderKey(id)].suppressStockFire);
-  boss.hull = Math.floor(boss.hullMax * 0.5);
-  for (let i = 0; i < 180; i++) {
-    assert.equal(armed().length, 0);
-    assert.equal(helpers.capitalScreen().inbound, 2);
-    tick(h);
-  }
-  assert.equal(helpers.capitalScreen().inbound, 0);
-  assert.equal(fight.actIndex, 1);
-  assert.equal(named(h, 'capitalBoss:wingRequested').length, 1, 'act II cannot call the pressure screen twice');
-  for (let i = 0; i < 600 && !armed().length; i++) tick(h);
-  assert.equal(fight.phase, 'recovery');
-  assert.equal(armed().length, 1, 'one recovery token belongs to the wing');
-  for (const entity of h.spawned) {
-    if (entity.data?.runCohort !== SURVIVAL_COHORT_TAG || !entity.alive) continue;
-    entity.hull = 0;
-    entity.alive = false;
-    h.bus.emit('entity:killed', { id: entity.id, killerId: h.state.playerId });
-    h.bus.emit('entity:destroyed', { id: entity.id });
-  }
-  tick(h, 6);
-  assert.equal(named(h, 'run:waveCleared').length, 1);
-  assert.equal(named(h, 'run:waveCleared')[0].payload.survivors, 0);
-});
+
 
 test('killing the champion resolves the score as a victory, not a disappearance', () => {
   const h = boot(5);

@@ -383,6 +383,14 @@ function fractureSwarmBoss(ctx, record, boss) {
     admission.cancel();
     return empty;
   }
+  // SIM-MAW-THIRDS: the seated halves drift apart at 70 (12 planned + 58 here), so the seat
+  // search above still tests the slow path near a wall.
+  for (let i = 0; i < halves.length; i++) {
+    const half = specs[i];
+    const dx = half.vel.x - (boss.vel?.x || 0), dz = half.vel.z - (boss.vel?.z || 0);
+    const len = Math.hypot(dx, dz);
+    if (len > 0) { half.vel.x += dx / len * 58; half.vel.z += dz / len * 58; }
+  }
   const pieces = admission.commit(ctx.helpers, specs, group => {
     inheritFractureCredit(ctx.state, boss, group);
     if (halves.length) {

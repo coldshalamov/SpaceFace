@@ -25,6 +25,10 @@ export const IRON_MAW = freezeDeep({
     // nose at the bigger hull's radius.
     centerAhead: 96,
     radius: 40,
+    // SIM-MAW-THIRDS (Swarm only): the hull breaks in three parts ending at these fractions,
+    // and guns land at half strength. Parts and acts agree (0.68 / 0.30 below).
+    parts: [{ endsAt: 0.68 }, { endsAt: 0.30 }, { endsAt: 0 }],
+    gunDamage: 0.5,
     // The drift floor: a body with no player Line or assist chain must move faster than this to
     // be swallowed. The player's own payloads have no floor.
     speedAbove: 80,
