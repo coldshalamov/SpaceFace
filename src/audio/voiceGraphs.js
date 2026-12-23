@@ -1,0 +1,108 @@
+// The two sounds that never stop while you fly: the engine (left channel) and the Rope with its winch
+// (right). Both are built once per hull; a frame only writes numbers into the keyed constants.
+import { el } from '@elemaudio/core';
+import { ENGINE_FAMILY_AUDIO } from '../data/hullEngineNotes.js';
+import { DRIVE_FAMILIES } from '../core/flight/propulsionCatalog.js';
+import { MASSLINE_HUM_BASE_HZ, MASSLINE_HUM_STRAIN_HZ } from './masslineInstrument.js';
+
+const THRUST_HZ = 78;
+const OSC = { sawtooth: el.blepsaw, square: el.blepsquare, triangle: el.bleptriangle, sine: el.cycle };
+const OSC_LEVEL = { sawtooth: 0.55, square: 0.42, triangle: 0.95, sine: 0.8 };
+
+/** One noise source for everything here. The exhaust is the same noise, tilted dark. */
+const HISS = el.noise({ seed: 7 });
+const EXHAUST = el.mul(0.12, el.pole(0.93, HISS));
+
+/** One turn of an escapement: a 4 ms strike, then a fall `rate` turns steep. */
+const strike = (turn, rate) => el.mul(el.min(1, el.mul(turn, 40)), el.exp(el.mul(-rate, turn)));
+
+/** Metal, not a beep: three partials that share no fundamental, over a scrape. */
+const metal = (hz, env) => el.mul(env, el.add(
+  el.mul(0.3, el.cycle(hz)), el.mul(0.22, el.cycle(el.mul(hz, 1.483))), el.mul(0.16, el.cycle(el.mul(hz, 2.317))),
+  el.mul(1.1, el.bandpass(el.mul(hz, 1.9), 2, HISS)),
+));
+
+function engineGraph(v, hz, gain, duck) {
+  const swayed = v.sway ? el.mul(hz, el.add(1, el.mul(v.sway / 1200 * Math.LN2, el.cycle(5.3)))) : hz;
+  const osc = (kind, f, level) => el.mul(OSC_LEVEL[kind] * level, OSC[kind](f));
+  const tone = el.add(
+    osc(v.osc1, swayed, 0.6),
+    osc(v.osc2, el.mul(swayed, v.harmonic * 2 ** (v.detune / 1200)), v.harmonic > 2.5 ? 0.22 : 0.45),
+  );
+  // The throttle opens the tone as well as raising it, so half a stick is a duller engine.
+  const open = el.min(12000, el.mul(swayed, v.bright, el.add(0.45, el.mul(0.8, gain))));
+  let body = el.lowpass(open, 0.9, tone);
+  if (v.subMult) body = el.add(body, el.mul(0.5 * v.subMult, el.cycle(el.mul(swayed, 0.5))));
+  if (v.noiseMult) body = el.add(body, el.mul(1.1 * v.noiseMult, el.bandpass(v.noiseHz, 0.7, EXHAUST)));
+
+  // Tick, then tock: one phasor over the pair, so the second beat can land weaker and lower.
+  const pair = el.phasor(el.mul(hz, v.beat / (2 * THRUST_HZ * v.register)));
+  const tock = el.ge(pair, 0.5);
+  const turn = el.sub(el.mul(2, pair), tock);
+  if (v.chug) {
+    const beat = el.mul(strike(turn, 2.6), el.sub(1, el.mul(v.uneven, tock)));
+    body = el.mul(body, el.add(1 - v.chug, el.mul(v.chug * 1.9, beat)));
+  }
+  if (v.tick) {
+    const hit = strike(turn, Math.min(30, 81 / v.beat));
+    body = el.add(body, el.mul(v.tick, metal(
+      el.mul(v.tickHz, el.sub(1, el.mul(0.24, tock))), el.mul(hit, el.sub(1, el.mul(0.2, tock))),
+    )));
+  }
+  return el.mul(el.tanh(el.mul(v.level, body)), gain, duck);
+}
+
+function ropeGraph(hz, gain, duck) {
+  // A wire under load: the same note tightens from a dull hum into something that saws and shakes.
+  const load = el.max(0, el.div(el.sub(hz, MASSLINE_HUM_BASE_HZ), MASSLINE_HUM_STRAIN_HZ));
+  const wire = el.add(
+    el.mul(0.9, el.bleptriangle(hz)),
+    el.mul(0.7, load, el.blepsaw(el.mul(hz, 1.006))),
+    el.mul(0.35, load, el.blepsaw(el.mul(hz, 0.5))),
+  );
+  const driven = el.tanh(el.mul(wire, el.add(0.9, el.mul(1.8, load))));
+  const shake = el.sub(1, el.mul(el.min(0.45, el.mul(0.4, load)), el.add(0.5, el.mul(0.5, el.cycle(el.add(5, el.mul(9, load)))))));
+  return el.mul(el.lowpass(el.min(9000, el.mul(hz, el.add(2.5, el.mul(6, load)))), 0.8, driven), shake, gain, duck);
+}
+
+function winchGraph(hz, gain) {
+  // A gear train, not a tone: teeth going past, and the drum they turn.
+  const teeth = el.phasor(el.div(hz, 18));
+  return el.mul(gain, el.add(
+    el.mul(6.3, strike(teeth, 7), el.bandpass(el.mul(hz, 4), 3, HISS)),
+    el.mul(1, el.lowpass(700, 0.8, el.blepsaw(el.div(hz, 4)))),
+  ));
+}
+
+/**
+ * `left` and `right` are the two roots; `set` writes one frame's numbers and says whether any moved.
+ * The engine and Rope each own a duck constant because two rendered roots cannot share a node.
+ */
+export function createVoiceGraph(drive = ENGINE_FAMILY_AUDIO[DRIVE_FAMILIES.REACTION]) {
+  const keyed = (key) => el.const({ key, value: 0 });
+  const k = {
+    engHz: keyed('engHz'), engGain: keyed('engGain'), engDuck: keyed('engDuck'),
+    ropeHz: keyed('ropeHz'), ropeGain: keyed('ropeGain'), ropeDuck: keyed('ropeDuck'),
+    winchGain: keyed('winchGain'), winchHz: keyed('winchHz'),
+  };
+  const write = (node, value) => {
+    if (node.props.value === value) return false;
+    node.props.value = value;
+    return true;
+  };
+  return {
+    drive,
+    left: engineGraph(drive, el.sm(k.engHz), k.engGain, k.engDuck),
+    right: el.add(ropeGraph(el.sm(k.ropeHz), k.ropeGain, k.ropeDuck), winchGraph(el.sm(k.winchHz), el.sm(k.winchGain))),
+    set(voice) {
+      let moved = write(k.engHz, voice.engineHz);
+      moved = write(k.engGain, voice.engineGain) || moved;
+      moved = write(k.engDuck, voice.duck) || moved;
+      moved = write(k.ropeHz, voice.ropeHz) || moved;
+      moved = write(k.ropeGain, voice.ropeGain) || moved;
+      moved = write(k.ropeDuck, voice.duck) || moved;
+      moved = write(k.winchHz, voice.winchHz) || moved;
+      return write(k.winchGain, voice.winchGain) || moved;
+    },
+  };
+}

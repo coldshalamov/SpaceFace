@@ -1,10 +1,9 @@
 // CV-EAR-1 / AQ-VOICE — one continuous Elementary voice for the rope, one for the engine.
 //
-// Pitch and gain are decided here, on numbers the sim already published. The graph is a
-// stable keyed const so a later frame updates the running voice instead of restarting it.
+// Pitch and gain are decided here, on numbers the sim already published. voiceGraphs.js holds what
+// they sound like, and src/data/hullEngineNotes.js how each ship differs.
 // WebRenderer mounts on the AudioContext the game already owns (see audioSystem).
 
-import { el } from '@elemaudio/core';
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import {
   DRIVE_FAMILIES,
@@ -13,6 +12,7 @@ import {
 } from '../core/flight/propulsionCatalog.js';
 import { isSwarmRun } from '../core/runState.js';
 import { HAUL } from '../data/haul.js';
+import { ENGINE_FAMILY_AUDIO, hullEngineVoice } from '../data/hullEngineNotes.js';
 import { DISC_BLACKOUT_S } from '../data/saucer.js';
 import { THROTTLE_WINDOWS } from '../presentation/throttleAnswer.js';
 import {
@@ -31,6 +31,7 @@ import {
   resolveTetherLineLoad,
 } from './masslineInstrument.js';
 import { readLineReleaseSpeed } from './massAwareSound.js';
+import { createVoiceGraph } from './voiceGraphs.js';
 
 // Same-origin worklet module generated from @elemaudio/web-renderer (scripts/gen-audio-worklet.mjs).
 // The desktop CSP refuses blob: scripts, so WebRenderer's own Blob addModule route cannot run there.
@@ -202,7 +203,6 @@ export function stepElementaryVoices(state, input = {}) {
   });
   let engineTarget = THROTTLE_WINDOWS.loudGain * command;
   if (effort.kind === 'brake') engineTarget = THROTTLE_WINDOWS.loudGain * effort.gain;
-  if (input.drive) engineTarget *= input.drive.humMult;
   out.engineGain = approach(
     out.engineGain, engineTarget, dt,
     THROTTLE_WINDOWS.cueRiseTau, THROTTLE_WINDOWS.cueFallTau,
@@ -232,11 +232,8 @@ export function stepElementaryVoices(state, input = {}) {
   const pitch = finiteOr(input.pitch, 1);
   // Keep the drive's own register through slow motion without mounting a second synth.
   const hz = tier === 'idle' && command === 0 && !input.braking ? ENGINE_TIER_HZ.idle : effort.hz;
-  out.engineHz = hz * pitch * (input.drive ? Math.pow(input.drive.harmonic, 0.25) : 1);
-  if (input.drive === DISC_VOICE) {
-    out.fieldPhase = ((out.fieldPhase || 0) + dt * (15 + 23 * command)) % (2 * Math.PI);
-    out.engineHz *= 1.48 + 0.047 * Math.sin(out.fieldPhase);
-  }
+  out.drive = input.drive || null;
+  out.engineHz = hz * pitch * (input.drive ? input.drive.register : 1);
   out.ropeHz = ropePitchHz(load) * pitch;
   const reel = input.reel;
   const moving = reel?.active && reel.reeling && (reel.lineLengthRate || 0) !== 0;
@@ -254,35 +251,11 @@ function finiteOr(v, fallback) {
   return Number.isFinite(v) ? v : fallback;
 }
 
-function keyedVoice(hzKey, hz, gainKey, gain, duckKey, duck) {
-  // Pitch de-zips across a tier change. Gain and duck are already enveloped upstream;
-  // smoothing them again would push the voice past the 120 ms / 250 ms windows.
-  return el.mul(
-    el.cycle(el.sm(el.const({ key: hzKey, value: hz }))),
-    el.const({ key: gainKey, value: gain }),
-    el.const({ key: duckKey, value: duck }),
-  );
-}
-
-/**
- * Left = engine, right = rope. Keys are stable across calls so the renderer updates props.
- * Each channel owns its duck key (`engDuck` / `ropeDuck`) at the same value — one duck,
- * two buses, no shared node across the two rendered roots.
- */
+/** One voice as a graph, for a caller that wants the picture and not the running mount. */
 export function buildElementaryVoiceGraph(voice = {}) {
-  const duck = finiteOr(voice.duck, 1);
-  const left = keyedVoice(
-    'engHz', finiteOr(voice.engineHz, ENGINE_TIER_HZ.thrust),
-    'engGain', finiteOr(voice.engineGain, 0),
-    'engDuck', duck,
-  );
-  const right = el.add(
-    keyedVoice('ropeHz', finiteOr(voice.ropeHz, MASSLINE_HUM_BASE_HZ),
-      'ropeGain', finiteOr(voice.ropeGain, 0), 'ropeDuck', duck),
-    el.mul(el.cycle(el.sm(el.const({ key: 'winchHz', value: finiteOr(voice.winchHz, 260) }))),
-      el.sm(el.const({ key: 'winchGain', value: finiteOr(voice.winchGain, 0) }))),
-  );
-  return { left, right };
+  const graph = createVoiceGraph(voice.drive || undefined);
+  graph.set({ ...SILENT_ELEMENTARY_VOICE, duck: 1, ...voice });
+  return graph;
 }
 
 /** Walk a rendered Elementary node for keyed constants. Cons cells are `{hd, tl}`; empty is 0. */
@@ -307,37 +280,7 @@ export function collectElementaryConsts(node, out = [], seen = new Set()) {
 // voices. Steps a caller may override are reached through `host`.
 // ---------------------------------------------------------------------------
 
-// Propulsion is a gameplay contract, but its *voice* is presentation-only. Each family keeps the
-// spec's tier fundamentals (55/78/110/65 Hz) while changing harmonic weight, air and sub response.
-// That makes a gravimetric interceptor, a pulse-plate barge and a torch capital identifiable even
-// before their silhouette is read. The values stay inside the existing engine-bus budget.
-export const ENGINE_FAMILY_AUDIO = Object.freeze({
-  [DRIVE_FAMILIES.REACTION]: Object.freeze({
-    family: DRIVE_FAMILIES.REACTION, osc1: 'sawtooth', osc2: 'sine', harmonic: 1,
-    detune: 6, noiseMult: 1, noiseHzMult: 1, subMult: 1, humMult: 1,
-  }),
-  [DRIVE_FAMILIES.GRAVIMETRIC]: Object.freeze({
-    family: DRIVE_FAMILIES.GRAVIMETRIC, osc1: 'triangle', osc2: 'sine', harmonic: 2,
-    detune: -7, noiseMult: 0.18, noiseHzMult: 1.9, subMult: 0.55, humMult: 0.82,
-  }),
-  [DRIVE_FAMILIES.PULSE_PLATE]: Object.freeze({
-    family: DRIVE_FAMILIES.PULSE_PLATE, osc1: 'square', osc2: 'triangle', harmonic: 0.5,
-    detune: 3, noiseMult: 0.65, noiseHzMult: 0.72, subMult: 1.65, humMult: 0.74,
-  }),
-  [DRIVE_FAMILIES.TORCH]: Object.freeze({
-    family: DRIVE_FAMILIES.TORCH, osc1: 'sawtooth', osc2: 'sawtooth', harmonic: 0.5,
-    detune: 11, noiseMult: 1.8, noiseHzMult: 0.78, subMult: 1.9, humMult: 0.88,
-  }),
-  [DRIVE_FAMILIES.SAIL]: Object.freeze({
-    family: DRIVE_FAMILIES.SAIL, osc1: 'triangle', osc2: 'sine', harmonic: 1.5,
-    detune: 0, noiseMult: 0.1, noiseHzMult: 2.2, subMult: 0.35, humMult: 0.62,
-  }),
-});
-
-const DISC_VOICE = Object.freeze({
-  family: 'saucer', osc1: 'sine', osc2: 'triangle', harmonic: 3.02,
-  detune: -9, noiseMult: 0, noiseHzMult: 1, subMult: 0.75, humMult: 0.92,
-});
+export { ENGINE_FAMILY_AUDIO };
 
 export function resolveEngineAudioIdentity(entity) {
   let profile = null;
@@ -345,7 +288,7 @@ export function resolveEngineAudioIdentity(entity) {
   const family = profile && ENGINE_FAMILY_AUDIO[profile.family]
     ? profile.family
     : DRIVE_FAMILIES.REACTION;
-  const voice = entity?.data?.defId === 'ship_saucer' ? DISC_VOICE : ENGINE_FAMILY_AUDIO[family];
+  const voice = hullEngineVoice(entity?.data?.defId, family);
   const derived = entity && entity.data && entity.data.derived;
   const mass = Math.max(1, Number(entity && entity.mass) || Number(derived && derived.mass) || 1);
   const massClass = mass >= 110 ? 'heavy' : mass <= 32 ? 'light' : 'medium';
@@ -420,7 +363,7 @@ export function retireElementaryMount(host) {
   rt._elemStarting = false;
   rt._elemFailed = false;
   rt._elemToken = null;
-  rt._elemSig = null;
+  rt._elemGraph = null;
   rt._elemCtx = null;
   rt._elemVoice = null;
 }
@@ -511,12 +454,13 @@ export function renderElementaryGraph(host, voice) {
   const rt = host.rt;
   const core = rt._elemCore;
   if (!core) return;
-  const sig = rt._elemSig || (rt._elemSig = {});
-  if (sig.engineHz === voice.engineHz && sig.engineGain === voice.engineGain
-    && sig.ropeHz === voice.ropeHz && sig.ropeGain === voice.ropeGain && sig.duck === voice.duck
-    && sig.winchHz === voice.winchHz && sig.winchGain === voice.winchGain) return;
   try {
-    const graph = buildElementaryVoiceGraph(voice);
+    // Silence keeps the hull it is silencing. A new hull is a new graph under the same keys.
+    let graph = rt._elemGraph;
+    const drive = voice.drive || graph?.drive;
+    const mounted = graph && graph.drive === drive;
+    if (!mounted) graph = rt._elemGraph = createVoiceGraph(drive);
+    if (!graph.set(voice) && mounted) return;
     const token = rt._elemToken;
     const rendered = core.render(graph.left, graph.right);
     rendered?.catch?.(() => {
@@ -524,13 +468,6 @@ export function renderElementaryGraph(host, voice) {
         host._failElementaryVoices();
       }
     });
-    sig.engineHz = voice.engineHz;
-    sig.engineGain = voice.engineGain;
-    sig.ropeHz = voice.ropeHz;
-    sig.ropeGain = voice.ropeGain;
-    sig.winchHz = voice.winchHz;
-    sig.winchGain = voice.winchGain;
-    sig.duck = voice.duck;
   } catch (_) {
     host._failElementaryVoices();
   }
@@ -585,7 +522,8 @@ export function pushElementaryVoices(host, dt) {
   host._updateEngineTier(tier);
   const flight = host.state.run?.telemetry, now = host.state.simTime || 0;
   rt._discAt = flight?.saucerFlight && host.state.mode === 'flight' ? rt._discAt ?? now : null;
-  const kicks = rt._discAt == null ? 0 : DISC_BLACKOUT_S.filter((s) => now - rt._discAt > s).length;
+  let kicks = 0;
+  if (rt._discAt != null) for (const s of DISC_BLACKOUT_S) if (now - rt._discAt > s) kicks++;
   if (kicks > (rt._discKicks || 0)) host.play('sfx_foundry_gate_seat', { gain: 0.8 });
   rt._discKicks = kicks;
   const leaving = flight?.discharge === true;
@@ -774,7 +712,11 @@ export function onMasslineInstrument(host, event, payload) {
           const teeth = (host.rt._reelToothWU || 0) + Math.abs(taken);
           host.rt._reelToothWU = teeth % REEL_TOOTH_WU;
           if (teeth >= REEL_TOOTH_WU) {
-            host.play('sfx_rope_ratchet', { gain: 0.4, rate: taken > 0 ? 1 : 0.72, captionOwned: true, playerOwned: true });
+            // Tick, then tock: the pawl drops on one side of the wheel, then the other.
+            const tock = host.rt._reelTock = !host.rt._reelTock;
+            host.play('sfx_rope_ratchet', {
+              gain: tock ? 0.4 : 0.34, rate: (taken > 0 ? 1 : 0.72) * (tock ? 1 : 0.8), captionOwned: true, playerOwned: true,
+            });
           }
         }
       }

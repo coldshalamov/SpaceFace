@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { audio } from '../src/audio/audioSystem.js';
+import { collectElementaryConsts } from '../src/audio/elementaryVoices.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createScreenManager } from '../src/ui/screenManager.js';
 
@@ -72,7 +73,9 @@ function boot() {
   host._ensureContinuousSources = () => {};
   host._playAccessibilityCue = () => {};
   rt._elemNode = {};
-  rt._elemCore = { render(_left, right) { rt.lastRope = right; } };
+  rt._elemCore = { render(_left, right) {
+    rt.lastRope = Object.fromEntries(collectElementaryConsts(right).map((row) => [row.key, row.value]));
+  } };
   const screens = screenManager(state, bus);
   return { host, rt, ctx, state, bus, player, target, screens };
 }
@@ -83,18 +86,16 @@ test('Massline load and moving spool go quiet on covered pause, recover once, an
   const live = rt._elemVoice;
   const gain = live.heardRope;
   assert.ok(gain > 0.0001 && live.winchGain > 0);
-  const sound = rt.lastRope;
   ctx.currentTime = 2;
   screens.pushScreen('pause');
-  assert.notEqual(rt.lastRope, sound);
-  assert.equal(rt._elemSig.ropeGain, 0);
-  assert.equal(rt._elemSig.winchGain ?? 0, 0);
+  assert.equal(rt.lastRope.ropeGain, 0);
+  assert.equal(rt.lastRope.winchGain, 0);
   ctx.currentTime = 3;
   screens.closeAll();
   host._pushElementaryVoices(0);
   assert.equal(rt._elemVoice, live);
-  assert.equal(rt._elemSig.ropeGain, gain);
-  assert.ok(rt._elemSig.winchGain > 0);
+  assert.equal(rt.lastRope.ropeGain, gain);
+  assert.ok(rt.lastRope.winchGain > 0);
   state.player.tether.reeling = false;
   host._pushElementaryVoices(1 / 60);
   assert.equal(live.winchGain, 0);
