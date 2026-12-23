@@ -27,10 +27,11 @@ import {
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { spendPloughCarry } from '../combat/ploughFlight.js';
+import { sweepCollisionProxyInto } from '../core/collisionProxySweep.js';
 import { refreshEntityPhysicsIndex } from '../core/coreSystem.js';
 import { consumePhysicsCommand, ensurePhysicsBodySpec, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { isSwarmRun } from '../core/runState.js';
-import { COLLISION_PROXY_SCHEMA_VERSION } from '../data/collisionProxyManifests.js';
+import { COLLISION_PROXY_SCHEMA_VERSION, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import {
   HAUL, haulBurstAim, haulCap, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulMeets, haulOffGlass, haulSale,
   haulSaleLine, haulSeat, haulTouches, haulWordAt, haulWordFor,
@@ -53,6 +54,11 @@ const FREED_TICKS = 2;
 // Asked for every loose wreck against every hull aboard, each step.
 const REACH = { gap: 0, closing: 0, dt: 0, climbRange: 0 };
 const FOES = [];
+// A piece of the way of one circle of a throw past one enemy, and where it meets his hull.
+const FROM = { x: 0, z: 0 }, TO = { x: 0, z: 0 }, MET = { hit: false, t: 0, x: 0, z: 0, nx: 0, nz: 0 };
+const LOOK_S = HAUL.fuseTicks / 60;
+// A ship with no measured hull is as round as its radius.
+const ROUND = Object.freeze({ id: 'haul:round', primitives: Object.freeze([Object.freeze({ kind: 'circle', id: 'hull', x: 0, z: 0, r: 1 })]) });
 
 const lifeOf = entity => entity.occupantGeneration ?? null;
 
@@ -707,17 +713,27 @@ export const haul = {
   },
 
   /**
-   * Whether this ship is in its way: what it is made of has to touch it, turned as it will be by then. The pile is
-   * no disc, and a ship it would only fly past must not hold back the burst that would have reached it.
+   * Whether it will run into this ship: what the haul is made of, against the hull the solver has for him. Hulls are
+   * long and narrow. One it would hit must not make it go off early beside him, and one it would only fly past must
+   * not hold back the burst that would reach him.
    */
-  _runsInto({ ships, last, shape }, core, foe, lasts) {
-    const x = foe.pos.x - last.x, z = foe.pos.z - last.z, vx = foe.vel.x - last.vx, vz = foe.vel.z - last.vz;
-    const t = haulMeets(x, z, vx, vz, shape.reach + foe.radius);
-    if (!lasts(t)) return false;
-    const rot = last.rot + core.angVel * t, c = Math.cos(rot), s = Math.sin(rot), skin = HAUL.fuseHull * foe.radius;
-    const meets = (sx, sz, radius) => haulMeets(x - sx, z - sz, vx, vz, radius + skin) < Infinity;
-    return meets(0, 0, HAUL.coreCollider * core.radius)
-      || ships.some(ship => meets(ship.x * c - ship.z * s, ship.x * s + ship.z * c, HAUL.shipCollider * ship.radius));
+  _runsInto({ last, shape }, core, foe, lasts) {
+    const vx = last.vx - foe.vel.x, vz = last.vz - foe.vel.z, near = shape.reach + foe.radius;
+    const from = haulMeets(foe.pos.x - last.x, foe.pos.z - last.z, -vx, -vz, near), past = from + 2 * near / Math.hypot(vx, vz);
+    const hull = resolveCollisionProxyManifest(foe) || ROUND;
+    const place = (out, { x, z }, t) => {
+      const rot = last.rot + core.angVel * t, c = Math.cos(rot) * core.radius, s = Math.sin(rot) * core.radius;
+      out.x = last.x + vx * t + x * c - z * s;
+      out.z = last.z + vz * t + x * s + z * c;
+      return out;
+    };
+    // It turns as it goes, so follow it by a fifth of a second at a time until it is past him.
+    for (let t = from; t < past && lasts(t); t += LOOK_S) {
+      for (const part of shape.manifest.primitives) {
+        if (sweepCollisionProxyInto(MET, foe, hull, place(FROM, part, t), place(TO, part, t + LOOK_S), part.r * core.radius)) return true;
+      }
+    }
+    return false;
   },
 
   /** The Rope has caught the haul in the air: it is on the Rope again, all of it. */

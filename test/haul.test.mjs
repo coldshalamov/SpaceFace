@@ -72,10 +72,11 @@ async function boot(t, spawn, { ruleset = 'swarm', hall = ruleset === 'swarm', w
     Object.assign(pilot.prevPos, start);
   }
   if (walls) registry.get('survivalArena')._materializeHall(plan);
-  const enemy = (kind, x, z, vel = { x: 0, z: 0 }, { type = 'ship', data = {} } = {}) => {
+  const enemy = (kind, x, z, vel = { x: 0, z: 0 }, { type = 'ship', rot = 0, data = {} } = {}) => {
     const spec = makeEnemySpawnSpec(kind, 1, { x: start.x + x, z: start.z + z });
     spec.vel = vel;
     spec.type = type;
+    spec.rot = rot;
     Object.assign(spec.data, { runCohort: 'survival', runWave: 1 }, data);
     // What a real round stamps on every body it sends in (waveMaterialization): it hunts the pilot.
     Object.assign(spec.data.ai, { spawnContext: 'encounter', forcePlayerTarget: true, huntPlayer: true });
@@ -110,7 +111,7 @@ async function boot(t, spawn, { ruleset = 'swarm', hall = ruleset === 'swarm', w
   bus.on('physics:impact', p => hits.push({ tick: p.tick, a: p.aId, b: p.bId, closing: p.preSolveClosingSpeed }));
   bus.on('entity:killed', p => {
     const generation = state.entities.get(p.id)?.occupantGeneration;
-    kills.push({ id: p.id, tick: state.tick, killerId: p.killerId, generation, note: readHaulHit(state, p.id, generation) });
+    kills.push({ id: p.id, tick: state.tick, killerId: p.killerId, mass: p.mass, generation, note: readHaulHit(state, p.id, generation) });
   });
   bus.on('run:awardRequested', p => { if (p.reason === 'kill') pays.push(p); });
   const met = (a, b) => hits.find(h => (h.a === a.id && h.b === b.id) || (h.a === b.id && h.b === a.id));
@@ -1865,6 +1866,7 @@ test('a ship that dies carrying a throw leaves its own weight and no more, count
     t.diagnostic(`${count} aboard, ${end}: ${weights.map(mass => mass.toFixed(2)).join(' + ')} of ${own}`);
     assert.ok(born.length === pieces && Math.abs(total - own) < 1e-6, `${total} of ${own}`);
     assert.ok(born.every(piece => Math.abs(piece.physicsBody.mass - piece.mass) < 1e-9));
+    assert.equal(h.kills.find(k => k.id === h.core.id).mass, own, 'and it is told as big as it was');
   }
 });
 
@@ -1892,6 +1894,7 @@ test('a ship killed on the Rope leaves its own weight and no more, whatever the 
     const fastest = Math.max(...born.map(speed));
     t.diagnostic(`${ship}, ${end}: ${weights.map(mass => mass.toFixed(2)).join(' + ')} of ${own}, felt ${felt.toFixed(1)}, up to ${fastest.toFixed(0)} WU/s`);
     if (end === 'blown in two' && born.length === 2) halved++; // one whole wreck when the pilot is in the way
+    assert.equal(h.kills.find(k => k.id === h.core.id).mass, own, `${ship}, ${end}: told as big as it was`);
     // The halves turn with the spin of the ship they were, not of everything that hung on it.
     if ((end === 'blown in two' && fastest > 40) || Math.abs(total - own) > 1e-6 || told.some((mass, i) => mass !== weights[i])) wrong.push([ship, end, told, weights, fastest]);
   }
@@ -2054,6 +2057,40 @@ test('a throw that would go by somebody bursts for him, however close it would p
     assert.deepEqual([p.reason, p.struck], [reason, reason === 'near' ? 0 : 1], `${off} off its line`);
     h.run(60);
     assert.equal(h.kills.find(k => k.id === h.foe.id)?.killerId, h.pilot.id, `${off} off its line, and it still dies`);
+  }
+});
+
+test('a throw that would run into somebody never goes off early beside him, whichever way he faces', async t => {
+  const boss = { boss: 'dreadnought_boss' }, turned = Math.PI / 2;
+  // A hull is long and narrow: from the side these throws hit it, and end on they go by. The last two throws spin.
+  for (const [kind, off, hits, { rot = 0, z = 70, spin = 0, data } = {}] of [
+    ['bruiser_brawler', -44, true], ['bruiser_brawler', 44, true], ['bruiser_brawler', -44, false, { rot: turned }], ['bruiser_brawler', 44, false, { rot: turned }],
+    ['reaver_pirate', -32, true], ['reaver_pirate', 32, true], ['reaver_pirate', -32, false, { rot: turned }], ['reaver_pirate', 32, false, { rot: turned }],
+    ['corsair_raider', -32, true], ['corsair_raider', 32, true],
+    ['dreadnought_boss', -60, true, { z: 110, data: boss }], ['dreadnought_boss', 60, true, { z: 110, data: boss }],
+    ['dreadnought_boss', -60, false, { z: 110, data: boss, rot: turned }], ['dreadnought_boss', 60, false, { z: 110, data: boss, rot: turned }],
+    ['reaver_pirate', 28, false, { spin: 1.3 }], ['reaver_pirate', -32, false, { spin: -1.3 }],
+  ]) {
+    // The same throw twice: as it is, and with that looking ahead switched off, which is what the solver makes of it.
+    const fly = async law => {
+      const h = await load(t, 3, { hall: false }, ({ enemy }) => ({ foe: enemy(kind, 170 + off, z, undefined, { rot, data }) }));
+      const left = () => (h.foe.alive ? h.foe.hull + (h.foe.shield || 0) + (h.foe.armorHp || 0) : 0);
+      h.haul.law = law;
+      drive(h, 170 + h.start.x - h.core.pos.x, 180);
+      h.step();
+      h.tap(h.core);
+      if (spin) h.native(h.core).body.setAngvel({ x: 0, y: -spin, z: 0 }, true);
+      const was = left(), { reason, tick } = burst(h);
+      const touched = h.hits.some(c => c.tick > h.launched[0].tick && c.tick <= tick && [c.a, c.b].includes(h.core.id) && [c.a, c.b].includes(h.foe.id));
+      h.run(90);
+      return { reason, touched, cost: was - left() };
+    };
+    const now = await fly(HAUL), blind = await fly({ ...HAUL, fuseFrom: Infinity });
+    const what = `${kind} ${off} off its line, facing ${rot.toFixed(1)}, spin ${spin}`;
+    t.diagnostic(`${what}: ${now.reason}, ${now.cost.toFixed(1)} off him; blind ${blind.reason}, ${blind.cost.toFixed(1)}`);
+    assert.equal(blind.touched, hits, what);
+    assert.deepEqual([now.touched, now.reason === 'near'], [hits, !hits], what);
+    assert.ok(now.cost >= blind.cost, what);
   }
 });
 

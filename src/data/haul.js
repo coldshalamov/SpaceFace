@@ -90,9 +90,6 @@ export const HAUL = Object.freeze({
   fuseFrom: 2,
   fuseTicks: 12,
   fuseLooks: 6, // it looks this many times ahead, fuseTicks apart
-  // The share of an enemy's radius it counts on running into. Hulls are narrower than their radius, and one
-  // it would only have clipped gets a ship of the burst instead.
-  fuseHull: 0.5,
   // Each ship of the burst goes for one enemy, no two for the same, if a push of this much and a turn of no
   // more than this many degrees off its seat gets it there in this many seconds.
   burstAimPush: 150,
