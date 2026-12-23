@@ -743,6 +743,7 @@ export const worldHandlers = {
   _onFoundryGate: onFoundryGate,
   _onFoundryPress: onFoundryPress,
   _onMachineCrushed: onMachineCrushed,
+  _onWallBank: onWallBank,
   _onCraneWarning: onCraneWarning,
   _onCraneDrop: onCraneDrop,
   _onCraneLoad: onCraneLoad,

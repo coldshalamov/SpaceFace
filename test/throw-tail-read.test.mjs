@@ -1,6 +1,7 @@
 // Everything thrown reads alike: a rock carries the thrown ship's tail for as long as the throw counts,
 // then it snaps off once, and every wall bank draws on the wall (FX-THROW-READS-TAIL, FX-WALL-BANK-SEEN-AND-HEARD).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createThrownBodyTails, stepThrownBodyTails, THROWN_TAIL_CAP, wasThrown } from '../src/render/thrownBodyTails.js';
 import { blowStrength, wallBankPlan } from '../src/render/vfx/crushRead.js';
@@ -148,4 +149,16 @@ test('bank sparks run both ways along the wall from the contact point', () => {
   assert.ok(Math.sin(cones[0][2]) * Math.sin(cones[1][2]) < 0, 'one each way');
   assert.ok(cones.every((c) => Math.cos(c[2]) > 0), 'and off the plate, never into it');
   assert.ok(streaks.every((s) => s[0] >= 50 && Math.abs(s[8]) < 1e-6));
+});
+
+test('every sound handler the audio system calls by name is there to call', async () => {
+  const code = readFileSync(new URL('../src/audio/audioSystem.js', import.meta.url), 'utf8');
+  const tables = {};
+  for (const [, name, file] of code.matchAll(/import \{ (\w+Handlers) \} from '(\.\/handlers\/\w+\.js)'/g)) {
+    tables[name] = (await import(new URL(`../src/audio/${file}`, import.meta.url)))[name];
+  }
+  assert.ok(Object.keys(tables).length >= 6);
+  const missing = [...code.matchAll(/\b(\w+Handlers)\.(\w+)\(/g)]
+    .filter(([, table, name]) => tables[table] && typeof tables[table][name] !== 'function').map(([call]) => call);
+  assert.deepEqual(missing, []);
 });
