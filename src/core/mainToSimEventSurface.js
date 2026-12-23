@@ -304,6 +304,7 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'game:loadingProgress',
   'game:over:dismissed',
   'game:retryStart',
+  'game:sessionNoteSaved',
   'game:startFailed',
   'hud:recallObjective',
   'hud:receiptGeometryChanged',
@@ -362,6 +363,7 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'ui:loadingHidden',
   'ui:loadingHoldReleased',
   'ui:navigate',
+  'ui:nextPracticeShip',
   'ui:popScreen',
   'ui:pushScreen',
   'ui:restockBombRack',
@@ -383,4 +385,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=248 dynamic=42 legacy=19 excluded=9 total=248 knownUnforwarded=99
+// provenance: census=248 dynamic=42 legacy=19 excluded=9 total=248 knownUnforwarded=101

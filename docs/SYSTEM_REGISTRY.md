@@ -26,7 +26,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `input` | `systems/input.js` | 1 | 6 | `drill:beginRejected`×1 |
 | `autoTargetAssist` | `systems/autoTargetAssist.js` | 0 | 4 | — |
 | `flybyFocus` | `systems/flybyFocus.js` | 4 | 2 | `audio:cue`×1, `flybyFocus:cancel`×1, `flybyFocus:end`×1 |
-| `telekinesis` | `systems/telekinesis.js` | 13 | 1 | `telekinesis:refused`×3, `audio:cue`×2, `bulletTime:end`×2 |
+| `telekinesis` | `systems/telekinesis.js` | 15 | 1 | `telekinesis:refused`×3, `audio:cue`×2, `bulletTime:end`×2 |
 | `cloak` | `systems/cloak.js` | 7 | 11 | `audio:cue`×2, `cloak:ambush`×1, `cloak:burned`×1 |
 | `lawSecurity` | `systems/lawSecurity.js` | 0 | 34 | — |
 | `scanner` | `systems/scanner.js` | 38 | 17 | `contactHail:clear`×6, `ui:setCourse`×4, `contactHail:offer`×3 |
@@ -60,14 +60,14 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `ilexArk` | `systems/ilexArk.js` | 6 | 0 | `ilexArk:accepted`×1, `ilexArk:finished`×1, `ilexArk:offer`×1 |
 | `aiPorts` | `systems/aiPorts.js` | 2 | 0 | `ai:encounterCommand`×1, `cloak:faded`×1 |
 | `tumbleStates` | `systems/tumbleStates.js` | 11 | 8 | `audio:cue`×2, `presentation:vfxCue`×2, `combat:routeDamage`×1 |
-| `collisionConsequences` | `systems/collisionConsequences.js` | 3 | 11 | `combat:collisionConsequence`×1, `combat:collisionDebris`×1, `combat:crushed`×1 |
+| `collisionConsequences` | `systems/collisionConsequences.js` | 3 | 13 | `combat:collisionConsequence`×1, `combat:collisionDebris`×1, `combat:crushed`×1 |
 | `stuntGrammar` | `systems/stuntGrammar.js` | 9 | 0 | `faction:repDelta`×2, `loot:drop`×1, `stunt:arenaLawBounty`×1 |
-| `weapons` | `systems/weapons.js` | 27 | 0 | `combat:fire`×4, `presentation:vfxCue`×4, `audio:cue`×2 |
+| `weapons` | `systems/weapons.js` | 30 | 0 | `combat:fire`×4, `presentation:vfxCue`×4, `audio:cue`×2 |
 | `countermeasures` | `systems/countermeasures.js` | 5 | 3 | `audio:cue`×2, `countermeasure:denied`×1, `countermeasure:deployed`×1 |
 | `bombs` | `systems/bombs.js` | 33 | 14 | `bombs:denied`×8, `economy:chargeCredits`×4, `bombs:cycle`×3 |
 | `emergentPrimitives` | `systems/emergentPrimitives.js` | 2 | 0 | `emergent:audio`×1, `emergent:contact`×1 |
 | `environmentMaterials` | `systems/environmentMaterials.js` | 2 | 1 | `asteroid:chunked`×1, `emergent:audio`×1 |
-| `impulseCharges` | `systems/impulseCharges.js` | 28 | 9 | `audio:cue`×6, `charge:detonated`×5, `chain:slam`×2 |
+| `impulseCharges` | `systems/impulseCharges.js` | 28 | 10 | `audio:cue`×6, `charge:detonated`×5, `chain:slam`×2 |
 | `hullBurst` | `systems/hullBurst.js` | 17 | 0 | `audio:cue`×5, `presentation:vfxCue`×5, `hullBurst:hit`×3 |
 | `mines` | `systems/mines.js` | 18 | 9 | `voice:say`×4, `mines:armed`×3, `mines:released`×2 |
 | `massSeed` | `systems/massSeed.js` | 26 | 7 | `massSeed:collapsed`×4, `massSeed:collapsing`×4, `presentation:vfxCue`×4 |
@@ -209,7 +209,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `liveCareerLadderBranches` | `careers/ladders/liveCareerLadderBranches.js` | 0 | 0 | — |
 | `story` | `systems/story.js` | 52 | 54 | `graffiti:show`×8, `endgame:ineligible`×4, `hud:phase`×4 |
 | `scenarioRuntime` | `systems/scenarioRuntime.js` | 9 | 7 | `comms:popup`×1, `scenario:actorBindings`×1, `scenario:beatEntered`×1 |
-| `swarmArena` | `systems/swarmArena.js` | 1 | 12 | `lagrange:slingshot`×1 |
+| `swarmArena` | `systems/swarmArena.js` | 3 | 12 | `audio:cue`×1, `lagrange:ride`×1, `lagrange:slingshot`×1 |
 | `survivalWave` | `systems/survivalWave.js` | 0 | 9 | — |
 | `swarmCourseTwists` | `systems/swarmCourseTwists.js` | 11 | 0 | `swarm:announce`×2, `freight:reverseRequested`×1, `freight:rushRequested`×1 |
 | `survivalRun` | `systems/survivalRun.js` | 1 | 20 | `run:transitionRequested`×1 |
@@ -218,9 +218,9 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `killReplay` | `systems/killReplay.js` | 0 | 5 | — |
 | `killcamRecorder` | `sim/killcamTape.js` | 0 | 6 | — |
 | `survivalResults` | `systems/survivalResults.js` | 0 | 28 | — |
-| `swarmJuice` | `systems/swarmJuice.js` | 0 | 16 | — |
+| `swarmJuice` | `systems/swarmJuice.js` | 0 | 17 | — |
 | `heroBeat` | `systems/heroBeat.js` | 0 | 0 | — |
-| `swarmElites` | `systems/swarmElites.js` | 0 | 7 | — |
+| `swarmElites` | `systems/swarmElites.js` | 0 | 8 | — |
 | `swarmDrops` | `systems/swarmDrops.js` | 0 | 13 | — |
 | `heat` | `systems/heat.js` | 8 | 19 | `comms:popup`×2, `band:lostWantedSearch`×1, `bounty:cooled`×1 |
 | `traffic` | `systems/traffic.js` | 5 | 60 | `barkDirector:voice`×1, `comms:popup`×1, `economy:chargeCredits`×1 |

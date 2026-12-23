@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2053 events · 7918 routing sites.
+> 2063 events · 7945 routing sites.
 
 ## By event (alphabetical)
 
@@ -84,7 +84,7 @@
 | `asset:deployed` | `systems/automation.js` ×4, `systems/claims.js` | `systems/missions.js`, `systems/onboarding.js`, `systems/story.js` |
 | `asteroid:chunked` | `systems/environmentMaterials.js`, `systems/mining.js` | `audio/audioSystem.js`, `render/asteroidMotionPresentation.js`, `render/authoredMotion.js`, `render/vfx.js`, `systems/presentationOrchestrator.js` |
 | `asteroid:destroyed` | `systems/automation.js`, `systems/mining.js` | `audio/audioSystem.js`, `render/authoredMotion.js`, `render/vfx.js`, `systems/asteroidFormations.js`, `systems/environmentalMachinery.js`, `systems/fieldDepletion.js`, `ui/prompts/bulkHaulTag.js` |
-| `audio:cue` | `combat/kernel.js`, `features/breakwaterSpur/presentation.js`, `features/industrialDisasters/presentation.js`, `features/salvageTender/presentation.js`, `features/shipbreakingYard/audio.js`, `features/towjaw/presentation.js`, `matter/collectorKnot.js` ×4, `render/feel.js`, `render/scrapClearFlight.js`, `render/trailerStaging.js`, `render/vfx.js` ×7, `render/vfx/tetherCableEventMethods.js`, `systems/alienEcology.js`, `systems/asteroidSites.js`, `systems/barkDirector.js` ×3, `systems/beacons.js` ×3, `systems/bellhop.js`, `systems/blindWelderRuntime.js`, `systems/bombs.js`, `systems/bracket.js`, `systems/cargo.js` ×2, `systems/claims.js` ×6, `systems/cloak.js` ×2, `systems/combat.js`, `systems/countermeasures.js` ×2, `systems/crafting.js` ×3, `systems/discoverySound.js`, `systems/docket.js`, `systems/eighthBellRuntime.js` ×2, `systems/environmentalMachinery.js`, `systems/fields.js` ×3, `systems/flybyFocus.js`, `systems/glueMeetMassRuntime.js`, `systems/gyreSnare.js` ×25, `systems/heroManeuvers.js` ×4, `systems/hullBurst.js` ×5, `systems/hullFracture.js` ×2, `systems/impulseCharges.js` ×6, `systems/jettisonImpulse.js`, `systems/lineHeads.js`, `systems/machineWork.js` ×5, `systems/massSeed.js` ×2, `systems/masslineThrow.js` ×2, `systems/mining.js` ×2, `systems/momentDetector.js`, `systems/morrow.js`, `systems/phaseBlink.js` ×2, `systems/plants/afterHoursCoach.js`, `systems/plants/anselsDish.js`, `systems/plants/badMagnetPlant.js`, `systems/plants/borrowedBoost.js`, `systems/plants/borrowedLadder.js`, `systems/plants/brokenTollPlant.js`, `systems/plants/broodShortcutPlant.js`, `systems/plants/busDoesntMove.js`, `systems/plants/carriedWord.js`, `systems/plants/chalkSeat.js`, `systems/plants/chasedThiefPlant.js`, `systems/plants/coatRack.js`, `systems/plants/coffeeHatch.js`, `systems/plants/convoyGodmother.js`, `systems/plants/coveredWindow.js`, `systems/plants/crowdCoinPlant.js` ×4, `systems/plants/darkStretchPlant.js`, `systems/plants/deadLane.js`, `systems/plants/deadStickPlant.js`, `systems/plants/dingPlant.js`, `systems/plants/doorstop.js` ×2, `systems/plants/dutchAfterYou.js` ×2, `systems/plants/emptyBerthPlant.js`, `systems/plants/farBerth.js`, `systems/plants/farePool.js`, `systems/plants/figureheadPlant.js`, `systems/plants/firstLight.js`, `systems/plants/freeForgePlant.js` ×2, `systems/plants/gateGawkerPlant.js`, `systems/plants/glassPays.js` ×3, `systems/plants/goodPatch.js` ×2, `systems/plants/goodWord.js`, `systems/plants/gullDrone.js`, `systems/plants/kidMechanic.js`, `systems/plants/lanternLoan.js`, `systems/plants/litter.js`, `systems/plants/loanerGunPlant.js`, `systems/plants/looseBolts.js`, `systems/plants/magpieReads.js`, `systems/plants/mascotPlant.js`, `systems/plants/medicMulePlant.js` ×2, `systems/plants/mercies/pl269KindnessLocker.js`, `systems/plants/mercies/pl270StashedMedal.js` ×2, `systems/plants/mercies/pl271MapInTheLid.js` ×2, `systems/plants/mercies/pl272ForwardBeacon.js` ×2, `systems/plants/mercies/pl364KindnessLedger.js`, `systems/plants/mercies/pl365LampGarden.js` ×2, `systems/plants/mercies/pl366RegistryHatch.js` ×2, `systems/plants/mercies/pl367LingeringLift.js`, `systems/plants/mercies/pl368ThankYouSlate.js` ×2, `systems/plants/mercies/pl369LastAllowance.js` ×3, `systems/plants/mercies/pl370HousewarmingPart.js` ×2, `systems/plants/mercies/pl371LaneTithe.js`, `systems/plants/mercies/pl372WreckersCourtesy.js` ×2, `systems/plants/mercies/pl373HearthLamp.js`, `systems/plants/mistaken.js`, `systems/plants/mooringAlarms.js`, `systems/plants/movingHousePlant.js`, `systems/plants/nightBell.js`, `systems/plants/nightlyGhostPlant.js`, `systems/plants/onTheCallPlant.js`, `systems/plants/oneShotShortPlant.js`, `systems/plants/oneYank.js` ×4, `systems/plants/openDoorPlant.js`, `systems/plants/openHatch.js`, `systems/plants/orphanWreck.js`, `systems/plants/otherSide.js` ×2, `systems/plants/outriderPlant.js`, `systems/plants/overtimeMug.js`, `systems/plants/ownFaultPlant.js`, `systems/plants/paperTrail.js`, `systems/plants/perspective.js`, `systems/plants/pipsCounts.js`, `systems/plants/pl02FenderBender.js`, `systems/plants/pl08Applause.js`, `systems/plants/pl104Inventory.js` ×2, `systems/plants/pl105Standoff.js`, `systems/plants/pl106PartsSled.js`, `systems/plants/pl107EmptySlot.js`, `systems/plants/pl11TheFridge.js`, `systems/plants/pl124ParkedLight.js`, `systems/plants/pl125UnderPaint.js`, `systems/plants/pl126KeepingIt.js`, `systems/plants/pl128TheSurge.js`, `systems/plants/pl129SomebodysCrate.js`, `systems/plants/pl12TheSofa.js`, `systems/plants/pl130TheStamp.js`, `systems/plants/pl146FirstCaller.js` ×2, `systems/plants/pl148TheCount.js` ×2, `systems/plants/pl149SeedlingLean.js`, `systems/plants/pl151NoPapers.js` ×2, `systems/plants/pl152TheTally.js`, `systems/plants/pl153TheMinute.js` ×3, `systems/plants/pl155FairTrade.js`, `systems/plants/pl15BoxSeat.js`, `systems/plants/pl171RattleInB.js` ×2, `systems/plants/pl172ShadeMarket.js`, `systems/plants/pl173HesperLight.js` ×2, `systems/plants/pl175First.js`, `systems/plants/pl178SlingshotHour.js`, `systems/plants/pl180ChalkThief.js`, `systems/plants/pl181HotCargo.js`, `systems/plants/pl182FlagTruce.js`, `systems/plants/pl183TheWeather.js`, `systems/plants/pl190DroneRange.js` ×2, `systems/plants/pl191StormLamps.js` ×2, `systems/plants/pl193OneShort.js`, `systems/plants/pl196MirrorRock.js`, `systems/plants/pl199TheJug.js`, `systems/plants/pl200TwoTaps.js` ×3, `systems/plants/pl201OddQueue.js` ×2, `systems/plants/pl202KeptBerth.js` ×2, `systems/plants/pl203TheTour.js` ×3, `systems/plants/pl204TheHook.js` ×2, `systems/plants/pl205TheLitHull.js` ×3, `systems/plants/pl214PyrrhaBox.js`, `systems/plants/pl215SomebodysStall.js` ×2, `systems/plants/pl216BlueMinute.js`, `systems/plants/pl230VennsWindow.js`, `systems/plants/pl231MarshsLine.js` ×2, `systems/plants/pl232TheValidInstruction.js` ×4, `systems/plants/pl233TheFreshMark.js` ×2, `systems/plants/pl234TheMiddleSeat.js` ×2, `systems/plants/pl235CleanWeld.js`, `systems/plants/pl236IvesMinute.js`, `systems/plants/pl237HonkAtHeat.js`, `systems/plants/pl238SeeHim.js`, `systems/plants/pl239RowansTap.js`, `systems/plants/pl245TheBellsHush.js` ×3, `systems/plants/pl246WallTime.js` ×4, `systems/plants/pl247TheScandal.js` ×2, `systems/plants/pl252RegularsHour.js` ×2, `systems/plants/pl253WallDent.js`, `systems/plants/pl257GutterRun.js`, `systems/plants/pl258TowAlong.js`, `systems/plants/pl259SpareAndShare.js` ×3, `systems/plants/pl260FiftiethVisit.js` ×2, `systems/plants/pl261OpenTank.js` ×2, `systems/plants/pl262GatheredPile.js`, `systems/plants/pl263LessonAlongside.js` ×2, `systems/plants/pl264LaneLight.js`, `systems/plants/pl266SomebodysSpare.js` ×2, `systems/plants/pl267QueuePass.js` ×2, `systems/plants/pl268WakeGift.js`, `systems/plants/pl333NoQuestionsShelf.js` ×2, `systems/plants/pl334WindBreakChain.js` ×3, `systems/plants/pl335DawnLine.js` ×4, `systems/plants/pl336LampKeeper.js` ×2, `systems/plants/pl337HonorUrn.js` ×3, `systems/plants/pl338TowPost.js` ×3, `systems/plants/pl339SignalMirror.js` ×3, `systems/plants/pl340EchoCount.js` ×3, `systems/plants/pl341RestringBuoys.js` ×2, `systems/plants/pl342BleedVent.js` ×3, `systems/plants/pl343LiftBell.js` ×4, `systems/plants/pl344NeedsList.js` ×3, `systems/plants/pl345KettleWindow.js` ×4, `systems/plants/pl346FixedRope.js` ×2, `systems/plants/pl347SmallHullDrum.js` ×4, `systems/plants/pl348SeamKitchen.js` ×4, `systems/plants/pl349MercyTug.js` ×3, `systems/plants/pl350KeyWall.js` ×4, `systems/plants/pl351SamplePad.js` ×2, `systems/plants/pl352ChalkedName.js` ×2, `systems/plants/pl353CleanStamp.js` ×3, `systems/plants/pl354GoodHullRate.js`, `systems/plants/pl355TheUnit.js` ×2, `systems/plants/pl356ParadeBerth.js`, `systems/plants/pl357WarmGrid.js` ×2, `systems/plants/pl358ApprenticesReturn.js` ×2, `systems/plants/pl359EscortsGift.js` ×2, `systems/plants/pl360RainCheck.js` ×2, `systems/plants/pl361SecondStart.js`, `systems/plants/pl362NameOnPlate.js` ×2, `systems/plants/pl363FamilyRate.js`, `systems/plants/pl63CrowdPleaser.js`, `systems/plants/pl66RedBarrels.js`, `systems/plants/pl67TheGong.js`, `systems/plants/pl69KilnsTip.js`, `systems/plants/ratRun.js` ×2, `systems/plants/redAtHome.js`, `systems/plants/redMinute.js` ×2, `systems/plants/reversedRobberyPlant.js`, `systems/plants/rungPlant.js`, `systems/plants/ruthsKnock.js` ×3, `systems/plants/sameTimeTomorrowPlant.js`, `systems/plants/secondChair.js`, `systems/plants/seen.js`, `systems/plants/sennaReads.js`, `systems/plants/shadowPilotPlant.js`, `systems/plants/snaggedPod.js`, `systems/plants/someonesCourse.js`, `systems/plants/spareBed.js`, `systems/plants/sponsorshipPlant.js`, `systems/plants/stalledStringPlant.js`, `systems/plants/stillEvenPlant.js`, `systems/plants/surrenderDoorPlant.js` ×2, `systems/plants/sweepingLine.js`, `systems/plants/tapCheerPlant.js` ×2, `systems/plants/theArch.js` ×2, `systems/plants/theBrightOne.js` ×3, `systems/plants/theOldTrail.js`, `systems/plants/theSampler.js`, `systems/plants/theShelf.js` ×2, `systems/plants/theWindowThatDoesnt.js` ×2, `systems/plants/threeCount.js` ×3, `systems/plants/tickingCratePlant.js`, `systems/plants/tipJar.js`, `systems/plants/tipLine.js`, `systems/plants/twice.js` ×3, `systems/plants/twoRopes.js` ×4, `systems/plants/umbrellaCrane.js`, `systems/plants/veteranSeatPlant.js` ×2, `systems/plants/veteranTapPlant.js` ×2, `systems/plants/waitingLinePlant.js`, `systems/plants/walkingLunch.js`, `systems/plants/waveBackPlant.js`, `systems/plants/weldersSparksPlant.js`, `systems/plants/windowWarmer.js`, `systems/plants/wrongWay.js`, `systems/powerVerbs.js`, `systems/precursorMachines.js` ×5, `systems/presentationAdapters.js` ×2, `systems/presentationOrchestrator.js`, `systems/ravel.js`, `systems/rubric.js`, `systems/ruckus.js`, `systems/runawayKilnRuntime.js` ×2, `systems/ruud.js` ×2, `systems/salvage.js` ×3, `systems/shieldPylons.js` ×3, `systems/shipjack.js`, `systems/solstice.js`, `systems/special500DeathBell.js`, `systems/special500ForgeKaraoke.js`, `systems/special500Spectacle.js`, `systems/stationServices.js` ×2, `systems/survivalAnnounce.js`, `systems/survivorPod.js`, `systems/tacticalAI.js`, `systems/tailgater.js` ×2, `systems/telekinesis.js` ×2, `systems/theBolus.js`, `systems/tumbleStates.js` ×2, `systems/twoShipsOneMistakeRuntime.js`, `systems/vesper.js`, `systems/volatileExposure.js` ×2, `systems/weapons.js` ×2, `systems/worldClock.js`, `systems/worldEvents/kit.js`, `ui/calloutVoice.js` ×2, `ui/cargoBag.js` ×2, `ui/commsRadial.js` ×4, `ui/contextWheel.js` ×3, `ui/hud.js` ×2, `ui/input.js` ×31, `ui/kit/sound.js`, `ui/lineClassMoment.js`, `ui/market/tradeLogic.js`, `ui/screens/base.js` ×2, `ui/screens/missionLog.js` ×16, `ui/shipLedgerPanel.js` ×3, `ui/station/screens/bar.js` ×11, `ui/station/screens/contracts.js` ×4, `ui/station/screens/factions.js`, `ui/station/screens/industry.js` ×7, `ui/station/screens/market.js` ×8, `ui/station/screens/shipworks.js` ×40, `ui/station/stationApp.js` ×6, `ui/station/stationArrival.js`, `ui/station/stationLife.js`, `ui/survivalHud.js`, `ui/toasts.js`, `ui/uiRoot.js`, `ui/wingmanRadial.js` ×5, `world/motionFossil.js` | `audio/audioSystem.js` |
+| `audio:cue` | `combat/kernel.js`, `features/breakwaterSpur/presentation.js`, `features/industrialDisasters/presentation.js`, `features/salvageTender/presentation.js`, `features/shipbreakingYard/audio.js`, `features/towjaw/presentation.js`, `matter/collectorKnot.js` ×4, `render/feel.js`, `render/scrapClearFlight.js`, `render/trailerStaging.js`, `render/vfx.js` ×7, `render/vfx/tetherCableEventMethods.js`, `systems/alienEcology.js`, `systems/asteroidSites.js`, `systems/barkDirector.js` ×3, `systems/beacons.js` ×3, `systems/bellhop.js`, `systems/blindWelderRuntime.js`, `systems/bombs.js`, `systems/bracket.js`, `systems/cargo.js` ×2, `systems/claims.js` ×6, `systems/cloak.js` ×2, `systems/combat.js`, `systems/countermeasures.js` ×2, `systems/crafting.js` ×3, `systems/discoverySound.js`, `systems/docket.js`, `systems/eighthBellRuntime.js` ×2, `systems/environmentalMachinery.js`, `systems/fields.js` ×3, `systems/flybyFocus.js`, `systems/glueMeetMassRuntime.js`, `systems/gyreSnare.js` ×25, `systems/heroManeuvers.js` ×4, `systems/hullBurst.js` ×5, `systems/hullFracture.js` ×2, `systems/impulseCharges.js` ×6, `systems/jettisonImpulse.js`, `systems/lineHeads.js`, `systems/machineWork.js` ×5, `systems/massSeed.js` ×2, `systems/masslineThrow.js` ×2, `systems/mining.js` ×2, `systems/momentDetector.js`, `systems/morrow.js`, `systems/phaseBlink.js` ×2, `systems/plants/afterHoursCoach.js`, `systems/plants/anselsDish.js`, `systems/plants/badMagnetPlant.js`, `systems/plants/borrowedBoost.js`, `systems/plants/borrowedLadder.js`, `systems/plants/brokenTollPlant.js`, `systems/plants/broodShortcutPlant.js`, `systems/plants/busDoesntMove.js`, `systems/plants/carriedWord.js`, `systems/plants/chalkSeat.js`, `systems/plants/chasedThiefPlant.js`, `systems/plants/coatRack.js`, `systems/plants/coffeeHatch.js`, `systems/plants/convoyGodmother.js`, `systems/plants/coveredWindow.js`, `systems/plants/crowdCoinPlant.js` ×4, `systems/plants/darkStretchPlant.js`, `systems/plants/deadLane.js`, `systems/plants/deadStickPlant.js`, `systems/plants/dingPlant.js`, `systems/plants/doorstop.js` ×2, `systems/plants/dutchAfterYou.js` ×2, `systems/plants/emptyBerthPlant.js`, `systems/plants/farBerth.js`, `systems/plants/farePool.js`, `systems/plants/figureheadPlant.js`, `systems/plants/firstLight.js`, `systems/plants/freeForgePlant.js` ×2, `systems/plants/gateGawkerPlant.js`, `systems/plants/glassPays.js` ×3, `systems/plants/goodPatch.js` ×2, `systems/plants/goodWord.js`, `systems/plants/gullDrone.js`, `systems/plants/kidMechanic.js`, `systems/plants/lanternLoan.js`, `systems/plants/litter.js`, `systems/plants/loanerGunPlant.js`, `systems/plants/looseBolts.js`, `systems/plants/magpieReads.js`, `systems/plants/mascotPlant.js`, `systems/plants/medicMulePlant.js` ×2, `systems/plants/mercies/pl269KindnessLocker.js`, `systems/plants/mercies/pl270StashedMedal.js` ×2, `systems/plants/mercies/pl271MapInTheLid.js` ×2, `systems/plants/mercies/pl272ForwardBeacon.js` ×2, `systems/plants/mercies/pl364KindnessLedger.js`, `systems/plants/mercies/pl365LampGarden.js` ×2, `systems/plants/mercies/pl366RegistryHatch.js` ×2, `systems/plants/mercies/pl367LingeringLift.js`, `systems/plants/mercies/pl368ThankYouSlate.js` ×2, `systems/plants/mercies/pl369LastAllowance.js` ×3, `systems/plants/mercies/pl370HousewarmingPart.js` ×2, `systems/plants/mercies/pl371LaneTithe.js`, `systems/plants/mercies/pl372WreckersCourtesy.js` ×2, `systems/plants/mercies/pl373HearthLamp.js`, `systems/plants/mistaken.js`, `systems/plants/mooringAlarms.js`, `systems/plants/movingHousePlant.js`, `systems/plants/nightBell.js`, `systems/plants/nightlyGhostPlant.js`, `systems/plants/onTheCallPlant.js`, `systems/plants/oneShotShortPlant.js`, `systems/plants/oneYank.js` ×4, `systems/plants/openDoorPlant.js`, `systems/plants/openHatch.js`, `systems/plants/orphanWreck.js`, `systems/plants/otherSide.js` ×2, `systems/plants/outriderPlant.js`, `systems/plants/overtimeMug.js`, `systems/plants/ownFaultPlant.js`, `systems/plants/paperTrail.js`, `systems/plants/perspective.js`, `systems/plants/pipsCounts.js`, `systems/plants/pl02FenderBender.js`, `systems/plants/pl08Applause.js`, `systems/plants/pl104Inventory.js` ×2, `systems/plants/pl105Standoff.js`, `systems/plants/pl106PartsSled.js`, `systems/plants/pl107EmptySlot.js`, `systems/plants/pl11TheFridge.js`, `systems/plants/pl124ParkedLight.js`, `systems/plants/pl125UnderPaint.js`, `systems/plants/pl126KeepingIt.js`, `systems/plants/pl128TheSurge.js`, `systems/plants/pl129SomebodysCrate.js`, `systems/plants/pl12TheSofa.js`, `systems/plants/pl130TheStamp.js`, `systems/plants/pl146FirstCaller.js` ×2, `systems/plants/pl148TheCount.js` ×2, `systems/plants/pl149SeedlingLean.js`, `systems/plants/pl151NoPapers.js` ×2, `systems/plants/pl152TheTally.js`, `systems/plants/pl153TheMinute.js` ×3, `systems/plants/pl155FairTrade.js`, `systems/plants/pl15BoxSeat.js`, `systems/plants/pl171RattleInB.js` ×2, `systems/plants/pl172ShadeMarket.js`, `systems/plants/pl173HesperLight.js` ×2, `systems/plants/pl175First.js`, `systems/plants/pl178SlingshotHour.js`, `systems/plants/pl180ChalkThief.js`, `systems/plants/pl181HotCargo.js`, `systems/plants/pl182FlagTruce.js`, `systems/plants/pl183TheWeather.js`, `systems/plants/pl190DroneRange.js` ×2, `systems/plants/pl191StormLamps.js` ×2, `systems/plants/pl193OneShort.js`, `systems/plants/pl196MirrorRock.js`, `systems/plants/pl199TheJug.js`, `systems/plants/pl200TwoTaps.js` ×3, `systems/plants/pl201OddQueue.js` ×2, `systems/plants/pl202KeptBerth.js` ×2, `systems/plants/pl203TheTour.js` ×3, `systems/plants/pl204TheHook.js` ×2, `systems/plants/pl205TheLitHull.js` ×3, `systems/plants/pl214PyrrhaBox.js`, `systems/plants/pl215SomebodysStall.js` ×2, `systems/plants/pl216BlueMinute.js`, `systems/plants/pl230VennsWindow.js`, `systems/plants/pl231MarshsLine.js` ×2, `systems/plants/pl232TheValidInstruction.js` ×4, `systems/plants/pl233TheFreshMark.js` ×2, `systems/plants/pl234TheMiddleSeat.js` ×2, `systems/plants/pl235CleanWeld.js`, `systems/plants/pl236IvesMinute.js`, `systems/plants/pl237HonkAtHeat.js`, `systems/plants/pl238SeeHim.js`, `systems/plants/pl239RowansTap.js`, `systems/plants/pl245TheBellsHush.js` ×3, `systems/plants/pl246WallTime.js` ×4, `systems/plants/pl247TheScandal.js` ×2, `systems/plants/pl252RegularsHour.js` ×2, `systems/plants/pl253WallDent.js`, `systems/plants/pl257GutterRun.js`, `systems/plants/pl258TowAlong.js`, `systems/plants/pl259SpareAndShare.js` ×3, `systems/plants/pl260FiftiethVisit.js` ×2, `systems/plants/pl261OpenTank.js` ×2, `systems/plants/pl262GatheredPile.js`, `systems/plants/pl263LessonAlongside.js` ×2, `systems/plants/pl264LaneLight.js`, `systems/plants/pl266SomebodysSpare.js` ×2, `systems/plants/pl267QueuePass.js` ×2, `systems/plants/pl268WakeGift.js`, `systems/plants/pl333NoQuestionsShelf.js` ×2, `systems/plants/pl334WindBreakChain.js` ×3, `systems/plants/pl335DawnLine.js` ×4, `systems/plants/pl336LampKeeper.js` ×2, `systems/plants/pl337HonorUrn.js` ×3, `systems/plants/pl338TowPost.js` ×3, `systems/plants/pl339SignalMirror.js` ×3, `systems/plants/pl340EchoCount.js` ×3, `systems/plants/pl341RestringBuoys.js` ×2, `systems/plants/pl342BleedVent.js` ×3, `systems/plants/pl343LiftBell.js` ×4, `systems/plants/pl344NeedsList.js` ×3, `systems/plants/pl345KettleWindow.js` ×4, `systems/plants/pl346FixedRope.js` ×2, `systems/plants/pl347SmallHullDrum.js` ×4, `systems/plants/pl348SeamKitchen.js` ×4, `systems/plants/pl349MercyTug.js` ×3, `systems/plants/pl350KeyWall.js` ×4, `systems/plants/pl351SamplePad.js` ×2, `systems/plants/pl352ChalkedName.js` ×2, `systems/plants/pl353CleanStamp.js` ×3, `systems/plants/pl354GoodHullRate.js`, `systems/plants/pl355TheUnit.js` ×2, `systems/plants/pl356ParadeBerth.js`, `systems/plants/pl357WarmGrid.js` ×2, `systems/plants/pl358ApprenticesReturn.js` ×2, `systems/plants/pl359EscortsGift.js` ×2, `systems/plants/pl360RainCheck.js` ×2, `systems/plants/pl361SecondStart.js`, `systems/plants/pl362NameOnPlate.js` ×2, `systems/plants/pl363FamilyRate.js`, `systems/plants/pl63CrowdPleaser.js`, `systems/plants/pl66RedBarrels.js`, `systems/plants/pl67TheGong.js`, `systems/plants/pl69KilnsTip.js`, `systems/plants/ratRun.js` ×2, `systems/plants/redAtHome.js`, `systems/plants/redMinute.js` ×2, `systems/plants/reversedRobberyPlant.js`, `systems/plants/rungPlant.js`, `systems/plants/ruthsKnock.js` ×3, `systems/plants/sameTimeTomorrowPlant.js`, `systems/plants/secondChair.js`, `systems/plants/seen.js`, `systems/plants/sennaReads.js`, `systems/plants/shadowPilotPlant.js`, `systems/plants/snaggedPod.js`, `systems/plants/someonesCourse.js`, `systems/plants/spareBed.js`, `systems/plants/sponsorshipPlant.js`, `systems/plants/stalledStringPlant.js`, `systems/plants/stillEvenPlant.js`, `systems/plants/surrenderDoorPlant.js` ×2, `systems/plants/sweepingLine.js`, `systems/plants/tapCheerPlant.js` ×2, `systems/plants/theArch.js` ×2, `systems/plants/theBrightOne.js` ×3, `systems/plants/theOldTrail.js`, `systems/plants/theSampler.js`, `systems/plants/theShelf.js` ×2, `systems/plants/theWindowThatDoesnt.js` ×2, `systems/plants/threeCount.js` ×3, `systems/plants/tickingCratePlant.js`, `systems/plants/tipJar.js`, `systems/plants/tipLine.js`, `systems/plants/twice.js` ×3, `systems/plants/twoRopes.js` ×4, `systems/plants/umbrellaCrane.js`, `systems/plants/veteranSeatPlant.js` ×2, `systems/plants/veteranTapPlant.js` ×2, `systems/plants/waitingLinePlant.js`, `systems/plants/walkingLunch.js`, `systems/plants/waveBackPlant.js`, `systems/plants/weldersSparksPlant.js`, `systems/plants/windowWarmer.js`, `systems/plants/wrongWay.js`, `systems/powerVerbs.js`, `systems/precursorMachines.js` ×5, `systems/presentationAdapters.js` ×2, `systems/presentationOrchestrator.js`, `systems/ravel.js`, `systems/rubric.js`, `systems/ruckus.js`, `systems/runawayKilnRuntime.js` ×2, `systems/ruud.js` ×2, `systems/salvage.js` ×3, `systems/shieldPylons.js` ×3, `systems/shipjack.js`, `systems/solstice.js`, `systems/special500DeathBell.js`, `systems/special500ForgeKaraoke.js`, `systems/special500Spectacle.js`, `systems/stationServices.js` ×2, `systems/survivalAnnounce.js`, `systems/survivorPod.js`, `systems/swarmArena.js`, `systems/tacticalAI.js`, `systems/tailgater.js` ×2, `systems/telekinesis.js` ×2, `systems/theBolus.js`, `systems/tumbleStates.js` ×2, `systems/twoShipsOneMistakeRuntime.js`, `systems/vesper.js`, `systems/volatileExposure.js` ×2, `systems/weapons.js` ×2, `systems/worldClock.js`, `systems/worldEvents/kit.js`, `ui/calloutVoice.js` ×2, `ui/cargoBag.js` ×2, `ui/commsRadial.js` ×4, `ui/contextWheel.js` ×3, `ui/hud.js` ×2, `ui/input.js` ×31, `ui/kit/sound.js` ×2, `ui/lineClassMoment.js`, `ui/market/tradeLogic.js`, `ui/screens/base.js` ×2, `ui/screens/crucible.js`, `ui/screens/missionLog.js` ×16, `ui/shipLedgerPanel.js` ×3, `ui/station/screens/bar.js` ×11, `ui/station/screens/contracts.js` ×4, `ui/station/screens/factions.js`, `ui/station/screens/industry.js` ×7, `ui/station/screens/market.js` ×8, `ui/station/screens/shipworks.js` ×40, `ui/station/stationApp.js` ×6, `ui/station/stationArrival.js`, `ui/station/stationLife.js`, `ui/survivalHud.js`, `ui/toasts.js`, `ui/uiRoot.js`, `ui/wingmanRadial.js` ×5, `world/motionFossil.js` | `audio/audioSystem.js` |
 | `audio:foundryPress` | — | `audio/audioSystem.js` |
 | `audio:outputDeviceChanged` | `audio/audioSystem.js` | — |
 | `audio:sfx` | `systems/capitalBossRuntime.js`, `systems/plants/pl14DoNotTilt.js` ×2, `systems/plants/pl19BellsTwin.js`, `systems/plants/pl23AnselsQueue.js`, `systems/plants/pl35PhoebeQuiet.js`, `systems/plants/pl47HotContainer.js`, `systems/plants/pl49WeddingConvoy.js`, `systems/plants/pl64TheHeckler.js`, `systems/plants/pl65LooseContainer.js`, `systems/plants/pl68Leftovers.js`, `systems/plants/pl96SomethingBig.js`, `systems/plants/tumblerVaultHeist.js`, `systems/stageKillers.js` | — |
@@ -256,7 +256,7 @@
 | `charge:aftDropped` | `systems/impulseCharges.js` | `systems/onboarding.js` |
 | `charge:armed` | `systems/impulseCharges.js` | — |
 | `charge:combo` | `systems/impulseCharges.js` ×2 | `systems/tetherGameplay.js` |
-| `charge:detonated` | `systems/impulseCharges.js` ×5 | `audio/audioSystem.js`, `render/vfx.js`, `systems/fields.js` ×2, `systems/flightV3.js`, `systems/gamepad.js`, `systems/survivalRecords.js`, `ui/swarmTeaching.js` |
+| `charge:detonated` | `systems/impulseCharges.js` ×5, `systems/swarmCardTricks.js` | `audio/audioSystem.js`, `render/vfx.js`, `systems/fields.js` ×2, `systems/flightV3.js`, `systems/gamepad.js`, `systems/survivalRecords.js`, `ui/swarmTeaching.js` |
 | `charge:stuck` | `systems/impulseCharges.js` | `render/ordnanceMotionPresentation.js`, `render/shipMicroMotion.js` |
 | `charge:thrown` | `systems/impulseCharges.js` ×2 | `render/ordnanceMotionPresentation.js` |
 | `choir:bellHeadRing` | `systems/faction_choir.js` | — |
@@ -331,7 +331,7 @@
 | `combat:crushed` | `systems/collisionConsequences.js` | `audio/audioSystem.js`, `render/vfx.js`, `systems/swarmJuice.js` |
 | `combat:damage` | `combat/damage.js` | `audio/audioSystem.js`, `data/encounters/367-the-salvage-tail.js`, `data/encounters/8305-countersign.js`, `render/asteroidMotionPresentation.js`, `render/authoredMotion.js`, `render/camera.js`, `render/feel.js`, `render/shipMicroMotion.js`, `render/vfx.js` ×2, `runtime/laneSimulationService.js`, `systems/achievements.js`, `systems/aiEncounter.js`, `systems/asteroidSites.js`, `systems/cloak.js`, `systems/collisionConsequences.js`, `systems/combatOutcome.js`, `systems/cruise.js`, `systems/difficultyDirector.js`, `systems/encounterDirector.js`, `systems/environmentalMachinery.js`, `systems/factionPresence.js`, `systems/gamepad.js`, `systems/heat.js`, `systems/killReplay.js`, `systems/lawSecurity.js`, `systems/missions.js` ×2, `systems/npcJobsRuntime.js` ×2, `systems/onboarding.js` ×3, `systems/presentationOrchestrator.js`, `systems/routeFollower.js`, `systems/salvageActions.js`, `systems/scenarioRuntime.js`, `systems/ships.js`, `systems/special500HullLog.js`, `systems/stationBroadcast.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/survivalWave.js`, `systems/swarmArena.js`, `systems/swarmElites.js` ×3, `systems/swarmJuice.js`, `systems/titles.js`, `systems/traffic.js`, `systems/volatileExposure.js`, `systems/world.js` ×2, `ui/alerts.js` |
 | `combat:emp` | `combat/damage.js` | — |
-| `combat:fire` | `data/encounters/8305-countersign.js`, `systems/combat.js`, `systems/impulseCharges.js`, `systems/swarmFortifyEffects.js` ×2, `systems/weapons.js` ×4 | `audio/audioSystem.js`, `data/stationBubbles.js`, `render/farPlaneLife.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `runtime/laneSimulationService.js`, `systems/asteroidSites.js`, `systems/cloak.js`, `systems/cruise.js`, `systems/gamepad.js`, `systems/lawSecurity.js`, `systems/missions.js`, `systems/presentationOrchestrator.js`, `systems/story.js`, `systems/survivalResults.js`, `systems/traffic.js`, `systems/world.js` |
+| `combat:fire` | `data/encounters/8305-countersign.js`, `systems/combat.js`, `systems/impulseCharges.js`, `systems/swarmFortifyEffects.js` ×2, `systems/weapons.js` ×4 | `audio/audioSystem.js`, `data/stationBubbles.js`, `render/farPlaneLife.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `runtime/laneSimulationService.js`, `systems/asteroidSites.js`, `systems/cloak.js`, `systems/collisionConsequences.js`, `systems/cruise.js`, `systems/gamepad.js`, `systems/lawSecurity.js`, `systems/missions.js`, `systems/presentationOrchestrator.js`, `systems/story.js`, `systems/survivalResults.js`, `systems/traffic.js`, `systems/world.js` |
 | `combat:hit` | `systems/salvageActions.js` ×2 | `render/farPlaneLife.js`, `systems/routeFollower.js`, `systems/story.js` |
 | `combat:hitAsset` | `systems/wingmen.js` | `systems/automation.js` |
 | `combat:hitstunImpulse` | — | `systems/rubberneckers.js`, `systems/scramblePlant.js` |
@@ -351,7 +351,7 @@
 | `combat:shipjackShutdown` | `combat/kernel.js` | — |
 | `combat:shockwavePass` | — | `render/asteroidMotionPresentation.js`, `render/vfx.js` |
 | `combat:shove` | — | `audio/audioSystem.js` |
-| `combat:statusApplied` | `combat/statuses.js` | `audio/bombAudio.js`, `render/feel.js`, `render/vfx.js`, `systems/runSession.js`, `systems/survivalResults.js`, `ui/stuntCallout.js` |
+| `combat:statusApplied` | `combat/statuses.js` | `audio/bombAudio.js`, `render/feel.js`, `render/vfx.js`, `systems/survivalResults.js`, `ui/stuntCallout.js` |
 | `combat:statusExpired` | `combat/statuses.js`, `systems/bombs.js` | `audio/bombAudio.js`, `render/feel.js`, `systems/tumbleStates.js`, `ui/stuntCallout.js` |
 | `combat:subsystemDisabled` | — | `systems/combatOutcome.js`, `systems/encounterDirector.js`, `systems/factionPresence.js`, `systems/npcJobsRuntime.js`, `systems/presentationOrchestrator.js`, `systems/surrenderRecovery.js`, `systems/tumbleStates.js`, `systems/wingMorale.js`, `ui/alerts.js` |
 | `combat:subsystemEnabled` | `combat/latchRepair.js` | `render/shipMicroMotion.js`, `systems/factionPresence.js`, `systems/npcJobsRuntime.js`, `systems/presentationOrchestrator.js`, `systems/surrenderRecovery.js`, `ui/alerts.js` |
@@ -359,6 +359,7 @@
 | `combat:thrownWreck` | `systems/deedRecord.js` | — |
 | `combat:tumbleRake` | `systems/tumbleStates.js` | — |
 | `combat:tumbled` | `systems/tumbleStates.js` | `render/shipMicroMotion.js`, `render/vfx.js`, `systems/fields.js`, `systems/missions.js`, `systems/tetherGameplay.js` |
+| `combat:wallBank` | — | `audio/audioSystem.js`, `render/vfx.js` |
 | `combat:warded` | `combat/damage.js` | `audio/audioSystem.js` |
 | `combat:weakPointHit` | `combat/damage.js`, `systems/combat.js` | `render/vfx.js` |
 | `comms:log` | `data/boundaryField.js`, `data/curlField.js`, `data/encounters/344-opening-hauler-raid.js` ×3, `data/encounters/350-the-long-tail.js` ×3, `data/encounters/351-the-chord.js` ×2, `data/encounters/352-the-slot.js` ×2, `data/encounters/353-the-wake.js` ×3, `data/encounters/354-the-sweep.js` ×3, `data/encounters/355-the-winnow-throw.js` ×4, `data/encounters/356-the-surge-line.js` ×4, `data/encounters/357-the-handoff.js` ×6, `data/encounters/358-the-press-camp.js` ×6, `data/encounters/362-the-salvage-watch.js`, `data/encounters/367-the-salvage-tail.js`, `data/encounters/700-the-weighing.js` ×2, `data/encounters/701-spine-break.js` ×4, `data/encounters/702-the-swap.js` ×3, `data/encounters/703-too-perfect-pack.js` ×2, `data/encounters/704-claim-jump.js` ×2, `data/encounters/705-the-nest.js` ×5, `data/laneField.js` ×2, `data/velocityPlane.js`, `features/derelictExpedition/runtime.js`, `features/industrialDisasters/presentation.js`, `features/salvageOutfits/index.js`, `systems/aftermathWrecks.js`, `systems/alienEcology.js` ×31, `systems/alphabet.js`, `systems/asteroidSites.js`, `systems/automation.js`, `systems/borrowedSun.js`, `systems/contractClauses.js`, `systems/docket.js` ×2, `systems/economy.js`, `systems/encounterDirector.js`, `systems/encounterScripts.js` ×3, `systems/faction_archive.js` ×5, `systems/faction_choir.js` ×24, `systems/faction_concord.js`, `systems/faction_frontier.js` ×10, `systems/faction_fulfillment.js` ×8, `systems/faction_helix.js` ×3, `systems/faction_meridian.js` ×2, `systems/faction_pitborn.js`, `systems/faction_understory.js` ×7, `systems/faction_vael.js` ×7, `systems/faction_verge.js` ×2, `systems/factions.js`, `systems/foldAberrant.js`, `systems/impoundGrudge.js`, `systems/lamplighter.js`, `systems/lineHeads.js`, `systems/lineProgression.js`, `systems/machineWork.js`, `systems/massSignature.js` ×3, `systems/missionObjectiveOps.js`, `systems/morrow.js`, `systems/nestVisit.js` ×2, `systems/patrolBait.js`, `systems/plants/pl216BlueMinute.js`, `systems/precursorMachines.js` ×32, `systems/quill.js`, `systems/rubric.js`, `systems/salvage.js` ×5, `systems/shipjack.js`, `systems/special500CollectiveHours.js`, `systems/special500Confessional.js` ×2, `systems/special500DeathBell.js`, `systems/special500Director.js`, `systems/special500DockLedger.js` ×5, `systems/special500ForgeKaraoke.js`, `systems/special500HullLog.js` ×2, `systems/special500Invoice.js` ×3, `systems/special500PortraitBuoys.js`, `systems/special500Question.js`, `systems/special500Sommelier.js` ×3, `systems/stationContacts.js`, `systems/towlineTable.js`, `systems/uniqueWrecks.js`, `systems/vesper.js`, `systems/wingmen.js` ×3, `systems/worldClock.js`, `systems/worldPressure.js` ×2, `world/motionFossil.js`, `world/playerHullEcho.js` ×3, `world/vestaWinnowRecovery.js` ×3 | `ui/floatingText.js` |
@@ -574,7 +575,7 @@
 | `entity:killed` | `combat/damage.js`, `combat/kernel.js`, `systems/combat.js`, `systems/tallyho.js` | `audio/audioSystem.js`, `combat/chainKills.js`, `features/breakwaterSpur/runtime.js`, `features/towjaw/runtime.js`, `render/authoredMotion.js`, `render/shipMicroMotion.js`, `render/timeBeats.js`, `render/vfx.js` ×3, `systems/aftermathWrecks.js`, `systems/asteroidSites.js`, `systems/cloak.js`, `systems/combatOutcome.js`, `systems/crew.js`, `systems/dyingHull.js`, `systems/economy.js` ×2, `systems/encounterDirector.js`, `systems/environmentalMachinery.js`, `systems/faction_archive.js`, `systems/faction_choir.js`, `systems/faction_frontier.js`, `systems/faction_helix.js`, `systems/faction_meridian.js`, `systems/faction_pitborn.js`, `systems/faction_understory.js`, `systems/faction_vael.js`, `systems/factions.js` ×3, `systems/gamepad.js`, `systems/impoundGrudge.js`, `systems/impulseCharges.js`, `systems/killReplay.js`, `systems/lawSecurity.js` ×3, `systems/lootShards.js`, `systems/lossLedger.js`, `systems/mining.js`, `systems/missions.js` ×3, `systems/npcJobsRuntime.js`, `systems/onboarding.js` ×2, `systems/pirateDisguise.js`, `systems/plants/theOtherName.js`, `systems/plants/twoNames.js`, `systems/presentationOrchestrator.js`, `systems/rockCore.js`, `systems/rubberneckers.js`, `systems/scramblePlant.js`, `systems/sectorSim.js`, `systems/surrenderRecovery.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/survivalWave.js`, `systems/survivorPod.js`, `systems/swarmChain.js`, `systems/swarmDrops.js`, `systems/swarmElites.js`, `systems/swarmJuice.js`, `systems/swarmLegendaries.js`, `systems/swarmSupply.js`, `systems/titles.js`, `systems/traffic.js` ×2, `systems/wingMorale.js`, `systems/wingmen.js`, `systems/world.js`, `testing/playerTruth/reader.js`, `ui/killFeed.js`, `ui/stuntCallout.js`, `ui/survivalHud.js`, `ui/swarmTeaching.js`, `world/adventureXp.js` |
 | `entity:retired` | `systems/plants/pl100TheSeedling.js`, `systems/plants/pl13NumberStation.js`, `systems/plants/pl19BellsTwin.js`, `systems/plants/pl24LeakingContainer.js`, `systems/plants/pl27RejectedPlates.js`, `systems/plants/pl32MailbagChutes.js`, `systems/plants/pl36EscapePod.js` ×2, `systems/plants/pl39HoldThis.js` ×3, `systems/plants/pl44HeavyTrapPod.js`, `systems/plants/pl46WreckArgument.js`, `systems/plants/pl50LostDrone.js`, `systems/plants/pl62TheJanitor.js`, `systems/plants/pl64TheHeckler.js`, `systems/plants/pl66RedBarrels.js`, `systems/plants/pl70HadEnough.js`, `systems/plants/pl73RibStreetBall.js`, `systems/plants/pl74PaintPod.js`, `systems/plants/pl82VigilLight.js` | — |
 | `entity:spawnRequest` | `data/scanReveal.js`, `systems/salvageActions.js` ×2 | `core/coreSystem.js` |
-| `entity:spawned` | `core/coreSystem.js` ×2 | `audio/audioSystem.js`, `combat/kernel.js`, `core/entityQuery.js`, `render/asteroidMotionPresentation.js`, `render/ordnanceMotionPresentation.js`, `render/pickupMotionPresentation.js`, `render/shipMicroMotion.js`, `render/vfx.js` ×2, `runtime/laneSimulationService.js` ×4, `systems/ceresAnchorWinching.js`, `systems/ceresNinthMouth.js`, `systems/collisionConsequences.js`, `systems/combatOutcome.js`, `systems/factionPresence.js`, `systems/faction_understory.js`, `systems/fields.js`, `systems/flybyFocus.js`, `systems/foundryPlateTheft.js`, `systems/lawSecurity.js`, `systems/lootShards.js`, `systems/lossLedger.js`, `systems/npcJobsRuntime.js`, `systems/plants/litter.js`, `systems/salvageActions.js`, `systems/scanReveal.js`, `systems/survivalSwarm.js`, `systems/swarmDrops.js`, `systems/swarmElites.js`, `systems/swarmFortify.js`, `systems/swarmSupply.js`, `systems/titles.js`, `systems/uniqueLootAbilities.js`, `testing/playerTruth/impulseObserver.js` |
+| `entity:spawned` | `core/coreSystem.js` ×2 | `audio/audioSystem.js`, `combat/kernel.js`, `core/entityQuery.js`, `render/asteroidMotionPresentation.js`, `render/ordnanceMotionPresentation.js`, `render/pickupMotionPresentation.js`, `render/shipMicroMotion.js`, `render/vfx.js` ×3, `runtime/laneSimulationService.js` ×4, `systems/ceresAnchorWinching.js`, `systems/ceresNinthMouth.js`, `systems/collisionConsequences.js`, `systems/combatOutcome.js`, `systems/factionPresence.js`, `systems/faction_understory.js`, `systems/fields.js`, `systems/flybyFocus.js`, `systems/foundryPlateTheft.js`, `systems/lawSecurity.js`, `systems/lootShards.js`, `systems/lossLedger.js`, `systems/npcJobsRuntime.js`, `systems/plants/litter.js`, `systems/salvageActions.js`, `systems/scanReveal.js`, `systems/survivalSwarm.js`, `systems/swarmDrops.js`, `systems/swarmElites.js`, `systems/swarmFortify.js`, `systems/swarmSupply.js`, `systems/titles.js`, `systems/uniqueLootAbilities.js`, `testing/playerTruth/impulseObserver.js` |
 | `entity:spawnedBatch` | — | `core/hitchRecorder.js`, `systems/aiEncounter.js` |
 | `environment:detonated` | `systems/missionStoryOps.js` | `render/vfx.js` |
 | `environment:fractured` | — | `systems/sectorSim.js` |
@@ -729,6 +730,7 @@
 | `game:retryStart` | `main.js`, `ui/loadingPresenter.js` | `core/gameStartRecovery.js`, `core/hitchRecorder.js`, `ui/uiDoors.js` |
 | `game:save` | `ui/input.js` ×2, `ui/saveFeedback.js`, `ui/screens/saveLoad.js` | `save/saveSystem.js` |
 | `game:scenePrepared` | `core/newGameBoot.js` | `systems/missions.js`, `systems/onboarding.js`, `ui/loadingPresenter.js`, `ui/sandbox/sandboxSetup.js` |
+| `game:sessionNoteSaved` | `ui/screens/pause.js` | — |
 | `game:startFailed` | `core/gameStartRecovery.js` ×2, `main.js`, `ui/loadingPresenter.js` ×2 | `core/gameStartRecovery.js`, `core/hitchRecorder.js`, `main.js` ×3, `ui/loadingPresenter.js`, `ui/sandbox/sandboxSetup.js` ×2, `ui/screens/crucibleLabControls.js`, `ui/screens/newGame.js`, `ui/screens/saveLoad.js`, `ui/swarmTeaching.js`, `ui/uiDoors.js` |
 | `game:started` | `main.js`, `runtime/laneSimulationService.js`, `testing/bots/harness.js` | `audio/audioSystem.js`, `core/coreSystem.js`, `features/towjaw/runtime.js`, `main.js`, `render/vfx/hazardArcVfx.js`, `render/vfx/hazardFireVfx.js`, `render/vfx/hazardRadiationVfx.js`, `render/vfx/hazardShieldBellVfx.js`, `save/saveSystem.js` ×2, `sim/killcamTape.js`, `systems/achievements.js`, `systems/automation.js`, `systems/collisionConsequences.js`, `systems/combat.js`, `systems/economyContracts.js`, `systems/factionPresence.js`, `systems/faction_helix.js`, `systems/factions.js`, `systems/flightV3.js`, `systems/heat.js`, `systems/masslineSnares.js`, `systems/missions.js`, `systems/onboarding.js`, `systems/presentationAdapters.js`, `systems/presentationOrchestrator.js`, `systems/sectorSim.js`, `systems/ships.js`, `systems/story.js`, `systems/surrenderRecovery.js`, `systems/survivalRecords.js`, `systems/tetherGameplay.js`, `systems/wingmen.js`, `ui/alerts.js`, `ui/miningHud.js`, `ui/sandbox/sandboxSetup.js` ×2, `ui/screens/crucibleLabControls.js`, `ui/uiDoors.js`, `ui/uiRoot.js` ×4 |
 | `gamepad:connected` | `systems/gamepad.js` | — |
@@ -777,19 +779,19 @@
 | `gyre:thrown` | — | `systems/gamepad.js` |
 | `gyre:windup` | — | `systems/gamepad.js` |
 | `harasser:disengaged` | `systems/encounterDirector.js` | — |
-| `haul:burst` | `systems/haul.js` | `render/camera.js`, `systems/survivalAnnounce.js`, `ui/swarmJuiceHud.js` |
+| `haul:burst` | `systems/haul.js` | `render/camera.js`, `systems/gamepad.js`, `systems/impulseCharges.js`, `systems/survivalAnnounce.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
 | `haul:caught` | `systems/haul.js` | `render/camera.js`, `ui/swarmTeaching.js` |
 | `haul:dropped` | `systems/haul.js` | `render/camera.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
-| `haul:grew` | `systems/haul.js` | `render/camera.js`, `render/vfx.js`, `systems/survivalRecords.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
+| `haul:grew` | `systems/haul.js` | `render/camera.js`, `render/vfx.js`, `systems/gamepad.js`, `systems/survivalRecords.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
 | `haul:launched` | `systems/haul.js` | `render/camera.js`, `render/vfx.js`, `systems/survivalRecords.js`, `ui/swarmTeaching.js` |
 | `haul:lost` | `systems/haul.js` | — |
-| `haul:shed` | `systems/haul.js` | `render/camera.js`, `ui/swarmTeaching.js` |
+| `haul:shed` | `systems/haul.js` | `render/camera.js`, `systems/gamepad.js`, `systems/survivalRecords.js`, `ui/swarmTeaching.js` |
 | `hazard:arcDischarge` | — | `audio/audioSystem.js`, `render/vfx/hazardArcVfx.js` |
-| `hazard:changed` | `systems/world.js` ×2 | `ui/alerts.js` |
+| `hazard:changed` | `systems/world.js` ×2 | — |
 | `hazard:doseTick` | — | `render/vfx/hazardRadiationVfx.js`, `render/vfx/hazardShieldBellVfx.js` |
 | `hazard:enter` | `systems/environmentalMachinery.js`, `systems/world.js` | `data/hazardLanguage.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `ui/alerts.js` |
 | `hazard:exit` | `systems/environmentalMachinery.js`, `systems/world.js` | `data/hazardLanguage.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `ui/alerts.js` |
-| `hazard:fireWake` | `combat/statuses.js` | `render/vfx/hazardFireVfx.js` |
+| `hazard:fireWake` | `combat/statuses.js`, `systems/swarmCardTricks.js` ×2 | `render/vfx/hazardFireVfx.js` |
 | `hazard:totemHum` | — | `audio/audioSystem.js` |
 | `hazard:totemMode` | — | `render/vfx/hazardArcVfx.js`, `render/vfx/hazardFireVfx.js`, `render/vfx/hazardRadiationVfx.js`, `render/vfx/hazardShieldBellVfx.js` |
 | `heat:add` | `systems/plants/heistVanesOwnHull.js`, `systems/plants/heistWarshipPourPlate.js`, `systems/plants/heistWholeString.js`, `systems/plants/jobBorrowedAccordingToYou.js`, `systems/worldEvents/kit.js` | `systems/heat.js` |
@@ -832,6 +834,7 @@
 | `hud:tagFlicker` | `systems/story.js` | — |
 | `hull:fractured` | `systems/hullFracture.js` | `audio/audioSystem.js`, `render/authoredMotion.js` |
 | `hull:plateDropped` | `systems/hullFracture.js` | — |
+| `hull:trick` | — | `audio/feelVerbCues.js`, `render/vfx.js`, `systems/gamepad.js` |
 | `hullBurst:activated` | `systems/hullBurst.js` | — |
 | `hullBurst:ended` | `systems/hullBurst.js` | — |
 | `hullBurst:hit` | `systems/hullBurst.js` ×3 | `render/authoredMotion.js` |
@@ -882,6 +885,8 @@
 | `kilnback:caskSalvaged` | `systems/kilnback.js` | — |
 | `kilnback:coolantReleased` | `systems/kilnback.js` | — |
 | `kilnback:phase` | `systems/kilnback.js` | — |
+| `lagrange:fed` | — | `systems/swarmJuice.js` |
+| `lagrange:ride` | `systems/swarmArena.js` | — |
 | `lagrange:slingshot` | `systems/swarmArena.js` | — |
 | `landmark:artifactRecovered` | `systems/missionObjectiveOps.js` | `systems/world.js` |
 | `lane:disrupted` | — | `testing/bots/adventureRoute.js` |
@@ -977,8 +982,8 @@
 | `massSeed:locked` | `systems/massSeed.js` | `audio/audioSystem.js`, `render/authoredMotion.js`, `render/vfx.js` |
 | `massSeed:locking` | `systems/massSeed.js` | `audio/audioSystem.js`, `render/vfx.js` |
 | `massSeed:stakeCast` | `systems/massSeed.js` | `render/vfx.js` |
-| `massSeed:stakeReleased` | `systems/massSeed.js` ×2 | `render/vfx.js` |
-| `massSeed:staked` | `systems/massSeed.js` | `render/vfx.js` |
+| `massSeed:stakeReleased` | `systems/massSeed.js` ×2 | `render/shipMicroMotion.js`, `render/vfx.js` |
+| `massSeed:staked` | `systems/massSeed.js` | `render/shipMicroMotion.js`, `render/vfx.js` |
 | `massSeed:tetherCut` | `systems/massSeed.js` | `audio/audioSystem.js`, `render/authoredMotion.js` |
 | `massSeed:warning` | `systems/massSeed.js` | `audio/audioSystem.js` |
 | `massline:bridleCut` | `systems/tetherGameplay.js` | `ui/stuntCallout.js` |
@@ -1173,7 +1178,7 @@
 | `physics:authorityStalled` | — | `ui/toasts.js` |
 | `physics:contactsCompleted` | — | `systems/collisionConsequences.js`, `systems/survivalArena.js` |
 | `physics:floorLanding` | `core/physics.js` | `audio/audioSystem.js`, `render/vfx.js`, `systems/survivalArena.js` |
-| `physics:impact` | `core/physics.js` ×2 | `audio/audioSystem.js`, `combat/kernel.js`, `features/breakwaterSpur/runtime.js`, `features/industrialDisasters/physicalSite.js`, `features/rigWorkshop/cargoImpact.js`, `missions/racingOpponents.js`, `render/asteroidMotionPresentation.js`, `render/feel.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `systems/aftermathWrecks.js`, `systems/asteroidSites.js`, `systems/collisionConsequences.js`, `systems/encounterDirector.js`, `systems/environmentMaterials.js`, `systems/environmentalMachinery.js`, `systems/fields.js`, `systems/flightV3.js`, `systems/fragileCargo.js`, `systems/gamepad.js`, `systems/heistFacilities.js`, `systems/impulseCharges.js`, `systems/lootShards.js`, `systems/masslineImpactDamage.js`, `systems/masslineImpacts.js`, `systems/missions.js`, `systems/npcJobsRuntime.js`, `systems/plants/busDoesntMove.js`, `systems/plants/doorstop.js`, `systems/plants/ducklings.js`, `systems/plants/oneYank.js`, `systems/plants/otherSide.js`, `systems/plants/snaggedPod.js`, `systems/plants/sweepingLine.js`, `systems/reactiveMatter.js`, `systems/roadRage.js` ×2, `systems/runSession.js`, `systems/ships.js`, `systems/survivalArena.js`, `systems/survivalResults.js`, `systems/swarmArena.js`, `systems/swarmDrops.js`, `systems/volatileExposure.js`, `systems/yardSlag.js`, `testing/motionScenarios.js` |
+| `physics:impact` | `core/physics.js` ×2 | `audio/audioSystem.js`, `combat/kernel.js`, `features/breakwaterSpur/runtime.js`, `features/industrialDisasters/physicalSite.js`, `features/rigWorkshop/cargoImpact.js`, `missions/racingOpponents.js`, `render/asteroidMotionPresentation.js`, `render/feel.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `systems/aftermathWrecks.js`, `systems/asteroidSites.js`, `systems/collisionConsequences.js`, `systems/encounterDirector.js`, `systems/environmentMaterials.js`, `systems/environmentalMachinery.js`, `systems/fields.js`, `systems/flightV3.js`, `systems/fragileCargo.js`, `systems/gamepad.js`, `systems/heistFacilities.js`, `systems/impulseCharges.js`, `systems/lootShards.js`, `systems/masslineImpactDamage.js`, `systems/masslineImpacts.js`, `systems/missions.js`, `systems/npcJobsRuntime.js`, `systems/plants/busDoesntMove.js`, `systems/plants/doorstop.js`, `systems/plants/ducklings.js`, `systems/plants/oneYank.js`, `systems/plants/otherSide.js`, `systems/plants/snaggedPod.js`, `systems/plants/sweepingLine.js`, `systems/reactiveMatter.js`, `systems/roadRage.js` ×2, `systems/ships.js`, `systems/survivalArena.js`, `systems/survivalResults.js`, `systems/swarmArena.js`, `systems/swarmDrops.js`, `systems/volatileExposure.js`, `systems/yardSlag.js`, `testing/motionScenarios.js` |
 | `pickup:collected` | `core/physics.js`, `systems/combat.js`, `systems/mining.js` ×2, `systems/uniqueWrecks.js` | `audio/audioSystem.js`, `render/vfx.js`, `systems/economy.js`, `systems/encounterDirector.js`, `systems/faction_meridian.js`, `systems/lawSecurity.js`, `systems/mining.js`, `systems/missions.js`, `systems/onboarding.js`, `systems/plants/busDoesntMove.js`, `systems/plants/litter.js`, `systems/plants/snaggedPod.js`, `systems/presentationOrchestrator.js`, `systems/scramblePlant.js`, `systems/swarmDrops.js`, `systems/swarmEvents.js`, `systems/swarmFloor.js`, `systems/swarmSupply.js`, `systems/tetherGameplay.js`, `systems/traffic.js` ×6, `systems/world.js` ×5, `ui/swarmTeaching.js` |
 | `pilot:comboDetonated` | `systems/fields.js` | — |
 | `pilot:levelUp` | — | `render/vfx.js` |
@@ -1219,11 +1224,12 @@
 | `presentation:uiCue` | `systems/presentationAdapters.js` ×2 | — |
 | `presentation:vfxCue` | `combat/kernel.js`, `data/encounters/1322-the-shadow-ring.js`, `features/towjaw/presentation.js`, `render/feel.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `systems/bombs.js`, `systems/fields.js` ×4, `systems/hullBurst.js` ×5, `systems/massSeed.js` ×4, `systems/masslineThrow.js`, `systems/missions.js` ×2, `systems/planetRuntime.js`, `systems/presentationAdapters.js`, `systems/special500DockLedger.js`, `systems/special500Spectacle.js` ×2, `systems/tumbleStates.js` ×2, `systems/volatileExposure.js` ×2, `systems/weapons.js` ×4 | `render/vfx.js` |
 | `projectile:bank` | — | `render/vfx.js` |
-| `projectile:bounced` | `systems/weapons.js` | `render/vfx.js`, `systems/runSession.js`, `systems/survivalResults.js` |
-| `projectile:hit` | `core/physics.js` ×2, `data/encounters/705-the-nest.js`, `systems/sectorSim.js` | `audio/audioSystem.js`, `combat/tetherWebs.js`, `render/vfx.js`, `runtime/laneSimulationService.js`, `systems/bombs.js`, `systems/combat.js`, `systems/gamepad.js`, `systems/missions.js`, `systems/runSession.js` |
+| `projectile:bounced` | `systems/weapons.js` | `render/vfx.js`, `systems/survivalResults.js` |
+| `projectile:hit` | `core/physics.js` ×2, `data/encounters/705-the-nest.js`, `systems/sectorSim.js` | `audio/audioSystem.js`, `combat/tetherWebs.js`, `render/vfx.js`, `runtime/laneSimulationService.js`, `systems/bombs.js`, `systems/combat.js`, `systems/gamepad.js`, `systems/missions.js` |
 | `projectile:nearMiss` | `core/physics.js` | `audio/audioSystem.js`, `systems/presentationOrchestrator.js` |
-| `projectile:pierced` | `systems/weapons.js` | `systems/runSession.js`, `systems/survivalResults.js` |
+| `projectile:pierced` | `systems/weapons.js` | `systems/survivalResults.js` |
 | `projectile:ricochet` | — | `render/vfx.js` |
+| `projectile:spent` | `systems/weapons.js` | — |
 | `quiet:routeSold` | `data/encounters/702-the-swap.js` | — |
 | `quill:archiveRebound` | `systems/quill.js` | — |
 | `quill:errandAnswered` | `systems/quill.js` | — |
@@ -1297,7 +1303,7 @@
 | `run:breathEndRequested` | — | `systems/survivalRun.js` |
 | `run:circuitChoiceApplied` | — | `systems/survivalDraft.js` |
 | `run:circuitChoiceRequested` | — | `systems/survivalRun.js` |
-| `run:comboSeen` | — | `systems/swarmJuice.js` |
+| `run:comboSeen` | `systems/swarmCardTricks.js` | `systems/swarmJuice.js` |
 | `run:draftPickRejected` | — | `ui/screens/crucibleDraft.js` |
 | `run:draftPickRequested` | `ui/screens/crucibleDraft.js` | `systems/survivalDraft.js` |
 | `run:draftRerollRequested` | — | `systems/survivalDraft.js` |
@@ -1317,7 +1323,7 @@
 | `run:pilotCardRequested` | — | `systems/runSession.js` |
 | `run:pilotOffered` | — | `audio/audioSystem.js` |
 | `run:pilotRerollRequested` | — | `systems/runSession.js` |
-| `run:primitiveRanked` | — | `audio/audioSystem.js`, `systems/swarmJuice.js` |
+| `run:primitiveRanked` | — | `systems/swarmJuice.js` |
 | `run:refitChanged` | — | `ui/screens/crucibleDraft.js` |
 | `run:refitCloseRequested` | `ui/screens/crucibleDraft.js` ×2 | `systems/survivalDraft.js` |
 | `run:refitClosed` | — | `systems/survivalRun.js` |
@@ -1331,6 +1337,7 @@
 | `run:spendRejected` | — | `runtime/laneSimulationService.js`, `systems/survivalDraft.js`, `systems/swarmFloor.js`, `ui/screens/crucibleDraft.js` |
 | `run:spendRequested` | `systems/swarmCourseTwists.js` | `systems/runSession.js` |
 | `run:spent` | — | `runtime/laneSimulationService.js`, `systems/survivalDraft.js`, `systems/swarmFloor.js` |
+| `run:starRequested` | — | `systems/runSession.js` |
 | `run:started` | — | `audio/audioSystem.js`, `render/camera.js`, `render/feel.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `runtime/laneSimulationService.js`, `save/saveSystem.js`, `sim/killcamTape.js`, `systems/achievements.js`, `systems/combatOutcome.js`, `systems/plants/pl70HadEnough.js`, `systems/survivalAnnounce.js`, `systems/survivalRecords.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/swarmArena.js`, `systems/swarmChain.js`, `systems/swarmDrops.js`, `systems/swarmElites.js`, `systems/swarmEvents.js`, `systems/swarmFortify.js`, `systems/swarmJuice.js`, `systems/swarmLegendaries.js`, `systems/swarmSupply.js`, `systems/travelLanes.js`, `ui/alerts.js`, `ui/contextWheel.js`, `ui/survivalHud.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js`, `ui/uiRoot.js` |
 | `run:swarmDeepContinued` | — | `systems/survivalResults.js`, `ui/uiRoot.js` |
 | `run:swarmDeepRequested` | `ui/screens/crucible.js` ×2 | `systems/survivalRun.js` |
@@ -1685,13 +1692,13 @@
 | `swarm:bonusChip` | `systems/swarmCourseTwists.js` | — |
 | `swarm:bossDown` | — | `audio/audioSystem.js`, `audio/feelVerbCues.js`, `render/feel.js`, `render/timeBeats.js`, `systems/runSession.js`, `systems/survivalResults.js`, `ui/swarmJuiceHud.js` |
 | `swarm:bossHp` | — | `systems/survivalAnnounce.js`, `systems/survivalResults.js`, `ui/swarmJuiceHud.js` |
-| `swarm:bossIntro` | — | `audio/audioSystem.js`, `render/feel.js`, `render/timeBeats.js`, `ui/swarmJuiceHud.js` |
+| `swarm:bossIntro` | — | `render/feel.js`, `render/timeBeats.js`, `ui/swarmJuiceHud.js` |
 | `swarm:bossMove` | `ui/capitalBossOverlayMount.js` ×2, `ui/toasts.js` | `ui/swarmJuiceHud.js` |
 | `swarm:broodAggression` | `systems/swarmBrood.js` | — |
 | `swarm:broodBurst` | `systems/swarmBrood.js` ×2 | `render/vfx.js` |
 | `swarm:broodCounter` | `systems/swarmBrood.js` ×3 | — |
 | `swarm:broodDeathPositions` | `systems/swarmBrood.js` | `systems/swarmLegendaries.js` |
-| `swarm:broodKills` | `systems/swarmBrood.js` | `render/vfx.js`, `systems/survivalResults.js`, `systems/swarmChain.js`, `systems/swarmDrops.js`, `systems/swarmJuice.js`, `systems/swarmSupply.js` |
+| `swarm:broodKills` | `systems/swarmBrood.js` | `render/vfx.js`, `systems/survivalResults.js`, `systems/swarmChain.js`, `systems/swarmDrops.js`, `systems/swarmElites.js`, `systems/swarmJuice.js`, `systems/swarmSupply.js` |
 | `swarm:broodProjectileHit` | `systems/swarmBrood.js` | — |
 | `swarm:broodRemains` | `systems/swarmBrood.js` | — |
 | `swarm:broodRemainsSpent` | `systems/swarmBrood.js` | — |
@@ -1718,12 +1725,13 @@
 | `swarm:masteryStamp` | — | `ui/swarmJuiceHud.js` |
 | `swarm:openingBeatEnded` | — | `systems/swarmArena.js` |
 | `swarm:overdrive` | — | `systems/swarmJuice.js`, `ui/survivalHud.js` |
+| `swarm:pair` | `systems/swarmCardTricks.js`, `systems/telekinesis.js`, `systems/weapons.js` ×2 | — |
 | `swarm:pressureSpend` | — | `systems/survivalResults.js` |
 | `swarm:pressureTelegraph` | — | `systems/survivalAnnounce.js` |
 | `swarm:rankUp` | — | `render/vfx.js` |
-| `swarm:roundClear` | — | `audio/audioSystem.js`, `ui/swarmJuiceHud.js` |
+| `swarm:roundClear` | — | `audio/feelVerbCues.js`, `render/timeBeats.js`, `ui/swarmJuiceHud.js` |
 | `swarm:roundFacts` | `systems/swarmCourseTwists.js` | — |
-| `swarm:roundSlam` | — | `audio/audioSystem.js`, `ui/swarmJuiceHud.js` |
+| `swarm:roundSlam` | — | `ui/swarmJuiceHud.js` |
 | `swarm:roundTurn` | `systems/swarmCourseTwists.js` | — |
 | `swarm:scoreboardToggle` | `ui/input.js` ×2 | `ui/swarmJuiceHud.js` |
 | `swarm:stallReleased` | — | `systems/survivalAnnounce.js` |
@@ -1758,11 +1766,12 @@
 | `telekinesis:cast` | `systems/telekinesis.js` ×2 | `audio/feelVerbCues.js`, `render/camera.js`, `systems/gamepad.js`, `systems/survivalRecords.js`, `ui/swarmTeaching.js` |
 | `telekinesis:end` | `systems/telekinesis.js` ×2 | `audio/feelVerbCues.js` |
 | `telekinesis:enter` | `systems/telekinesis.js` | `render/feel.js`, `systems/survivalRecords.js` |
+| `telekinesis:haulThrown` | `systems/telekinesis.js` | — |
 | `telekinesis:refused` | `systems/telekinesis.js` ×3 | `audio/feelVerbCues.js` |
 | `terrainAnchors:replenished` | `systems/terrainAnchors.js` ×2 | — |
-| `tether:attached` | `combat/attachments.js` | `audio/audioSystem.js`, `render/authoredMotion.js`, `render/vfx.js`, `systems/encounterDirector.js`, `systems/impulseCharges.js`, `systems/presentationOrchestrator.js`, `systems/scenarioRuntime.js`, `systems/surrenderRecovery.js`, `ui/masslineHud.js`, `ui/prompts/bulkHaulTag.js` |
+| `tether:attached` | `combat/attachments.js` | `audio/audioSystem.js`, `render/authoredMotion.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `systems/encounterDirector.js`, `systems/impulseCharges.js`, `systems/presentationOrchestrator.js`, `systems/scenarioRuntime.js`, `systems/surrenderRecovery.js`, `ui/masslineHud.js`, `ui/prompts/bulkHaulTag.js` |
 | `tether:broke` | `systems/tetherGameplay.js` ×3 | `audio/audioSystem.js`, `render/shipMicroMotion.js`, `systems/faction_understory.js`, `systems/lineProgression.js`, `systems/onboarding.js`, `systems/surrenderRecovery.js`, `ui/stuntCallout.js` |
-| `tether:broken` | `combat/attachments.js` | `audio/audioSystem.js`, `combat/kernel.js`, `render/vfx.js`, `systems/encounterDirector.js`, `systems/impulseCharges.js`, `systems/missions.js`, `systems/presentationOrchestrator.js`, `systems/runSession.js`, `systems/scenarioRuntime.js`, `systems/surrenderRecovery.js`, `systems/tetherGameplay.js`, `systems/volatileExposure.js`, `ui/masslineHud.js`, `ui/swarmTeaching.js` |
+| `tether:broken` | `combat/attachments.js` | `audio/audioSystem.js`, `combat/kernel.js`, `render/vfx.js`, `systems/encounterDirector.js`, `systems/impulseCharges.js`, `systems/missions.js`, `systems/presentationOrchestrator.js`, `systems/scenarioRuntime.js`, `systems/surrenderRecovery.js`, `systems/tetherGameplay.js`, `systems/volatileExposure.js`, `ui/masslineHud.js`, `ui/swarmTeaching.js` |
 | `tether:couplerLock` | `systems/tetherGameplay.js` | — |
 | `tether:cut` | `systems/tetherGameplay.js` | `audio/audioSystem.js`, `render/vfx.js`, `systems/flightV3.js`, `systems/gamepad.js`, `systems/masslineThrow.js`, `systems/mining.js`, `systems/onboarding.js` ×2, `ui/stuntCallout.js` |
 | `tether:cutDenied` | `systems/tetherGameplay.js` | — |
@@ -1776,7 +1785,7 @@
 | `tether:reel` | `combat/attachments.js` | `audio/audioSystem.js`, `systems/missions.js`, `systems/onboarding.js`, `systems/surrenderRecovery.js` |
 | `tether:reelPump` | `systems/masslineTelemetry.js` | `render/authoredMotion.js`, `ui/stuntCallout.js` |
 | `tether:releaseRated` | `systems/tetherGameplay.js` ×4 | `audio/audioSystem.js`, `render/feel.js`, `render/vfx.js`, `systems/economy.js`, `systems/gamepad.js`, `systems/missions.js`, `systems/presentationOrchestrator.js`, `systems/tetherGameplay.js`, `systems/titles.js`, `ui/masslineHud.js` |
-| `tether:released` | `systems/tetherGameplay.js` ×3 | `render/authoredMotion.js`, `render/camera.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `systems/faction_understory.js`, `systems/lineProgression.js`, `systems/onboarding.js` ×3, `systems/rockCore.js`, `systems/surrenderRecovery.js`, `systems/tumbleStates.js`, `systems/world.js`, `ui/prompts/bulkHaulTag.js` |
+| `tether:released` | `systems/tetherGameplay.js` ×3 | `render/authoredMotion.js`, `render/camera.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `systems/collisionConsequences.js`, `systems/faction_understory.js`, `systems/lineProgression.js`, `systems/onboarding.js` ×3, `systems/rockCore.js`, `systems/surrenderRecovery.js`, `systems/tumbleStates.js`, `systems/world.js`, `ui/prompts/bulkHaulTag.js` |
 | `tether:snagCleared` | `systems/tetherGameplay.js` | `ui/stuntCallout.js` |
 | `tether:snagged` | `systems/tetherGameplay.js` | `audio/audioSystem.js` |
 | `tether:snapCatch` | `systems/masslineTelemetry.js` | `render/authoredMotion.js`, `systems/plants/otherSide.js`, `systems/plants/towWatch.js`, `ui/stuntCallout.js` |
@@ -1858,6 +1867,7 @@
 | `ui:manifestOpen` | `ui/screens/manifest.js` | — |
 | `ui:manifestStart` | `ui/screens/manifest.js` | — |
 | `ui:navigate` | `ui/input.js` ×7 | — |
+| `ui:nextPracticeShip` | `ui/input.js` ×2 | — |
 | `ui:popScreen` | `ui/chart/chartScreen.js`, `ui/screens/achievements.js`, `ui/screens/automationPanel.js`, `ui/screens/credits.js`, `ui/screens/crucible.js` ×4, `ui/screens/manifest.js`, `ui/screens/pilotTree.js`, `ui/screens/sandbox.js`, `ui/screens/statistics.js`, `ui/screens/techTree.js` | `ui/uiRoot.js` |
 | `ui:prepareBombRack` | `systems/ships.js`, `ui/station/screens/shipworks.js` | `systems/bombs.js` |
 | `ui:previewBombRackPreparation` | `systems/ships.js`, `ui/station/screens/shipworks.js` ×2 | `systems/bombs.js` |
@@ -2104,6 +2114,7 @@
 - `combat:shove` — 1 subscriber(s)
 - `combat:subsystemDisabled` — 9 subscriber(s)
 - `combat:surrendered` — 2 subscriber(s)
+- `combat:wallBank` — 2 subscriber(s)
 - `custody:aftermathChanged` — 1 subscriber(s)
 - `custody:aftermathSettled` — 1 subscriber(s)
 - `customs:massSlipFiled` — 1 subscriber(s)
@@ -2150,7 +2161,9 @@
 - `heat:clear` — 1 subscriber(s)
 - `heist:requestLaunchSchedule` — 1 subscriber(s)
 - `hero:beat` — 2 subscriber(s)
+- `hull:trick` — 3 subscriber(s)
 - `impoundLot:deskAnswered` — 2 subscriber(s)
+- `lagrange:fed` — 1 subscriber(s)
 - `lane:disrupted` — 1 subscriber(s)
 - `lanternWard:serviceCommitted` — 1 subscriber(s)
 - `law:audit` — 1 subscriber(s)
@@ -2220,7 +2233,6 @@
 - `run:breathEndRequested` — 1 subscriber(s)
 - `run:circuitChoiceApplied` — 1 subscriber(s)
 - `run:circuitChoiceRequested` — 1 subscriber(s)
-- `run:comboSeen` — 1 subscriber(s)
 - `run:draftPickRejected` — 1 subscriber(s)
 - `run:draftRerollRequested` — 1 subscriber(s)
 - `run:draftResolved` — 3 subscriber(s)
@@ -2234,7 +2246,7 @@
 - `run:pilotCardRequested` — 1 subscriber(s)
 - `run:pilotOffered` — 1 subscriber(s)
 - `run:pilotRerollRequested` — 1 subscriber(s)
-- `run:primitiveRanked` — 2 subscriber(s)
+- `run:primitiveRanked` — 1 subscriber(s)
 - `run:refitChanged` — 1 subscriber(s)
 - `run:refitClosed` — 1 subscriber(s)
 - `run:refitFitRequested` — 1 subscriber(s)
@@ -2245,6 +2257,7 @@
 - `run:shopPurchased` — 1 subscriber(s)
 - `run:spendRejected` — 4 subscriber(s)
 - `run:spent` — 3 subscriber(s)
+- `run:starRequested` — 1 subscriber(s)
 - `run:started` — 31 subscriber(s)
 - `run:swarmDeepContinued` — 2 subscriber(s)
 - `run:threatRequested` — 1 subscriber(s)
@@ -2285,7 +2298,7 @@
 - `swarm:affix` — 2 subscriber(s)
 - `swarm:bossDown` — 7 subscriber(s)
 - `swarm:bossHp` — 3 subscriber(s)
-- `swarm:bossIntro` — 4 subscriber(s)
+- `swarm:bossIntro` — 3 subscriber(s)
 - `swarm:callinQueued` — 1 subscriber(s)
 - `swarm:chain` — 6 subscriber(s)
 - `swarm:chainBest` — 1 subscriber(s)
@@ -2303,8 +2316,8 @@
 - `swarm:pressureSpend` — 1 subscriber(s)
 - `swarm:pressureTelegraph` — 1 subscriber(s)
 - `swarm:rankUp` — 1 subscriber(s)
-- `swarm:roundClear` — 2 subscriber(s)
-- `swarm:roundSlam` — 2 subscriber(s)
+- `swarm:roundClear` — 3 subscriber(s)
+- `swarm:roundSlam` — 1 subscriber(s)
 - `swarm:stallReleased` — 1 subscriber(s)
 - `swarm:teachRetired` — 1 subscriber(s)
 - `swarm:teachShown` — 1 subscriber(s)
@@ -2667,6 +2680,7 @@
 - `fulfillment:rerailed` — 1 emitter(s)
 - `fulfillment:trainSpawned` — 1 emitter(s)
 - `game:embarkSpeculation` — 3 emitter(s)
+- `game:sessionNoteSaved` — 1 emitter(s)
 - `gamepad:connected` — 1 emitter(s)
 - `gateThree:bondLapsed` — 1 emitter(s)
 - `gateThree:bonded` — 1 emitter(s)
@@ -2699,6 +2713,7 @@
 - `gravedigger:vigilPosted` — 1 emitter(s)
 - `harasser:disengaged` — 1 emitter(s)
 - `haul:lost` — 1 emitter(s)
+- `hazard:changed` — 2 emitter(s)
 - `heat:escaped` — 1 emitter(s)
 - `heat:searchLost` — 1 emitter(s)
 - `heist:capsuleResumed` — 1 emitter(s)
@@ -2755,6 +2770,7 @@
 - `kilnback:caskSalvaged` — 1 emitter(s)
 - `kilnback:coolantReleased` — 1 emitter(s)
 - `kilnback:phase` — 1 emitter(s)
+- `lagrange:ride` — 1 emitter(s)
 - `lagrange:slingshot` — 1 emitter(s)
 - `lane:facadeMiss` — 1 emitter(s)
 - `lastShift:archive` — 2 emitter(s)
@@ -2882,6 +2898,7 @@
 - `presentation:caption` — 14 emitter(s)
 - `presentation:cueApplied` — 1 emitter(s)
 - `presentation:uiCue` — 2 emitter(s)
+- `projectile:spent` — 1 emitter(s)
 - `quiet:routeSold` — 1 emitter(s)
 - `quill:archiveRebound` — 1 emitter(s)
 - `quill:errandAnswered` — 1 emitter(s)
@@ -3108,6 +3125,7 @@
 - `swarm:broodRemainsSpent` — 1 emitter(s)
 - `swarm:broodShielded` — 1 emitter(s)
 - `swarm:broodTeslaHit` — 1 emitter(s)
+- `swarm:pair` — 4 emitter(s)
 - `swarm:roundFacts` — 1 emitter(s)
 - `swarm:roundTurn` — 1 emitter(s)
 - `tallyho:betLost` — 4 emitter(s)
@@ -3128,6 +3146,7 @@
 - `tallyho:rivalPosted` — 1 emitter(s)
 - `tallyho:sightingFiled` — 1 emitter(s)
 - `tallyho:standing` — 1 emitter(s)
+- `telekinesis:haulThrown` — 1 emitter(s)
 - `terrainAnchors:replenished` — 2 emitter(s)
 - `tether:couplerLock` — 1 emitter(s)
 - `tether:cutDenied` — 1 emitter(s)
@@ -3160,6 +3179,7 @@
 - `ui:manifestOpen` — 1 emitter(s)
 - `ui:manifestStart` — 1 emitter(s)
 - `ui:navigate` — 7 emitter(s)
+- `ui:nextPracticeShip` — 2 emitter(s)
 - `ui:shipjack` — 8 emitter(s)
 - `ui:titleContinueSave` — 1 emitter(s)
 - `ui:toast` — 4 emitter(s)

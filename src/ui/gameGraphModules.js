@@ -1187,6 +1187,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/vfx/broodBurstRead.js",
   "../render/vfx/mineStrikeRead.js",
   "../render/vfx/wreckResolveRead.js",
+  "../render/thrownBodyTails.js",
   "../render/vfx/crushRead.js",
   "../render/vfx/ghostResolveRead.js",
   "../presentation/causalVfxGrammar.js",
