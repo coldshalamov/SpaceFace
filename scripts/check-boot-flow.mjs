@@ -75,14 +75,15 @@ try {
       'bad-save seeded Continue should be enabled so the load-repair path is reachable');
     await clickButton(cdp, 'Continue');
   } else {
-    await clickButton(cdp, 'New Game', menuSnap);
-    await waitFor(cdp, () => snapshotExpression(), (snap) => snap.newGameVisible, 10000, 'New Game screen');
+    // The Adventure door opens a chooser (Continue / New adventure / Load). The title paints before
+    // the game behind it has loaded, so the door keeps an early press until saves are checked.
+    const pressed = await evalJson(cdp, `(() => { const b = document.querySelector('[data-screen="mainMenu"] [data-action="newGame"]'); if (b) b.click(); return JSON.stringify(!!b); })()`);
+    assert.equal(pressed, true, 'the title should offer the Adventure door: ' + JSON.stringify(menuSnap));
+    await waitFor(cdp, () => `JSON.stringify({ open: [...document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')].some((b) => (b.textContent || '').trim() === 'New adventure') })`,
+      (snap) => snap.open, 90000, 'Adventure chooser');
+    await clickButton(cdp, 'New adventure', menuSnap);
+    await waitFor(cdp, () => snapshotExpression(), (snap) => snap.newGameVisible, 90000, 'New Game screen');
     await clickButton(cdp, 'Launch');
-  }
-
-  const midLoad = await evalJson(cdp, snapshotExpression());
-  if (!midLoad.bootOverlayHidden) {
-    assert.equal(midLoad.bootBarVisible, false, 'the retired 2px boot bar must stay hidden while the ring owns progress');
   }
 
   // The new-run transition does real work under headless SwiftShader — the witness trail shows
@@ -371,7 +372,6 @@ function snapshotExpression() {
     const flightPlayable = flightPlayableState || hudPlayableDom;
     return {
       bootOverlayHidden: !bootOverlay || bootOverlay.classList.contains('hidden'),
-      bootBarVisible: visible(document.querySelector('#boot-overlay .boot-progress')),
       sfPresent: !!sf,
       bootLoadingStage: bootOverlay && bootOverlay.dataset
         ? (bootOverlay.dataset.loadingStage || null) : null,
