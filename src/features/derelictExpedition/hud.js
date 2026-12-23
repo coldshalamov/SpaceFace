@@ -2,6 +2,7 @@
 // owned here. The host calls update at 4–10 Hz while ordinary flight is visible.
 import { arcD, ticksD, SVGNS } from '../../ui/orrery/svg.js';
 import { injectOrrery } from '../../ui/orrery/tokens.js';
+import { takeSeat } from '../../ui/hudSeat.js';
 
 const MAX_MARKERS = 3;
 const MAX_ROUTE_POINTS = 12;
@@ -125,6 +126,7 @@ export function createDerelictExpeditionHud({ root, system, helpers, document: s
   const routePath = svgNode(doc, 'path', { class: 'sf-blackbox-hud__route' }); overlay.appendChild(routePath);
   host.appendChild(overlay);
   const instrument = doc.createElement('section'); instrument.className = 'sf-blackbox-hud__instrument';
+  takeSeat('--sf-leftcontext-bottom', instrument);
   instrument.setAttribute('aria-label', 'Blackbox expedition');
   const heading = doc.createElement('div'); heading.className = 'sf-blackbox-hud__heading';
   const words = doc.createElement('div'); words.className = 'sf-blackbox-hud__words';

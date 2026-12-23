@@ -168,6 +168,7 @@ import {
   resolveVoiceSeat,
   HUD_ATTENTION_HULL_HIT_WINDOW_S,
 } from './hudAttention.js';
+import { publishSeat } from './hudSeat.js';
 import { getStage } from './stage.js';
 import { counted, pluralWord } from './numberFormat.js';
 import { verbChipKey } from './controlPrompts.js';
@@ -2282,7 +2283,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     const rect = geometry.rect(occupant);
     if (!rect) return; // the geometry owner re-publishes once the cluster has been laid out
     const h = Math.max(0, (typeof window !== 'undefined' ? window.innerHeight : 0) - rect.top);
-    setCssVar(root, '--sf-cluster-h', `${Math.ceil(h)}px`);
+    setCssVar(leftContext, '--sf-cluster-h', `${Math.ceil(h)}px`);
   };
   if (typeof window !== 'undefined' && window.addEventListener) {
     hudUnsubscribers.push(ownListener(window, 'resize', publishClusterReserve));
@@ -2293,13 +2294,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   // below it in the authored gap instead of drawing over the tracker. Published on a real geometry
   // change only; removed when the column is empty, which returns such a panel to its authored top.
   const publishLeftReserve = () => {
-    if (typeof document === 'undefined' || !document.documentElement) return;
     const rect = geometry.rect(leftContext);
-    const style = document.documentElement.style;
-    const value = rect?.height > 1 ? `${Math.ceil(rect.bottom)}px` : '';
-    if (style.getPropertyValue?.('--sf-leftcontext-bottom') === value) return;
-    if (value) style.setProperty('--sf-leftcontext-bottom', value);
-    else style.removeProperty('--sf-leftcontext-bottom');
+    publishSeat('--sf-leftcontext-bottom', rect?.height > 1 ? `${Math.ceil(rect.bottom)}px` : '');
   };
   if (typeof window !== 'undefined' && window.addEventListener) {
     hudUnsubscribers.push(ownListener(window, 'resize', publishLeftReserve));
@@ -2434,14 +2430,14 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     '<div class="sf-mt-time mono"></div>';
   // ORRERY: the objective's bearing as a small dial beside its words -- a ring, its quarter ticks,
   // and the amber needle toward the objective (the skin shows it; the old face never does)
-  const mtDial = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  mtDial.setAttribute('class', 'sf-mt-dial');
-  mtDial.setAttribute('viewBox', '0 0 34 34');
+  // The needle is a drawing of its own: turning a part inside one lays the page out every frame.
+  const mtDial = document.createElement('span');
+  mtDial.className = 'sf-mt-dial';
   mtDial.setAttribute('aria-hidden', 'true');
   mtDial.style.display = 'none';
-  mtDial.innerHTML = '<circle cx="17" cy="17" r="13" class="sf-mt-dial__ring"/>'
-    + '<path d="M17 2.5 L17 6.5 M31.5 17 L27.5 17 M17 31.5 L17 27.5 M2.5 17 L6.5 17" class="sf-mt-dial__ticks"/>'
-    + '<g class="sf-mt-dial__needle"><path d="M14.4 17 L17 3.8 L19.6 17 Z"/><circle cx="17" cy="17" r="2.8"/></g>';
+  mtDial.innerHTML = '<svg viewBox="0 0 34 34"><circle cx="17" cy="17" r="13" class="sf-mt-dial__ring"/>'
+    + '<path d="M17 2.5 L17 6.5 M31.5 17 L27.5 17 M17 31.5 L17 27.5 M2.5 17 L6.5 17" class="sf-mt-dial__ticks"/></svg>'
+    + '<svg viewBox="0 0 34 34" class="sf-mt-dial__needle"><path d="M14.4 17 L17 3.8 L19.6 17 Z"/><circle cx="17" cy="17" r="2.8"/></svg>';
   missionTracker.prepend(mtDial);
   const mtNeedle = mtDial.querySelector('.sf-mt-dial__needle');
   let mtNeedleDeg = null;
@@ -6442,7 +6438,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     invalidateObjectiveEdgeBoxes();
     invalidateReceiptLane(true, { layout: true });
   }
-  let lastRightDockLeft = '';
   function objectiveEdgeObstacles() {
     if (!objectiveEdgeBoxes.stale) return objectiveEdgeBoxes;
     objectiveEdgeBoxes.stale = false;
@@ -6485,20 +6480,11 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       addPanel('cluster', objectiveEdgeBoxes.rail);
     }
     objectiveEdgeBoxes.panels = panels;
-    // Finish the read batch before publishing a CSS variable that can dirty the HUD subtree.
+    // Finish the read batch before publishing the seat: its write dirties the deck.
     // The prompt deck anchors its right edge to this var (styles/prompt-deck.css): measured here so
     // decisions sit left of the dock column instead of growing over the target card. The dock's
     // left edge only moves with the layout step, which is exactly this box's stale lifecycle.
-    if (objectiveEdgeBoxes.right && typeof document !== 'undefined'
-      && document.documentElement && document.documentElement.style
-      && typeof document.documentElement.style.setProperty === 'function') {
-      const value = `${Math.round(objectiveEdgeBoxes.right.left)}px`;
-      const style = document.documentElement.style;
-      if (lastRightDockLeft !== value) {
-        lastRightDockLeft = value;
-        style.setProperty('--sf-rightdock-left', value);
-      }
-    }
+    if (objectiveEdgeBoxes.right) publishSeat('--sf-rightdock-left', `${Math.round(objectiveEdgeBoxes.right.left)}px`);
     return objectiveEdgeBoxes;
   }
   // Other persistent UI owners may register a short-lived flight caption. Keep those captions in
@@ -7686,8 +7672,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   function publishSwarmReceiptTop() {
     if (typeof document === 'undefined') return;
     const body = document.body;
-    const rootEl = document.documentElement;
-    if (!body || !rootEl?.style) return;
+    if (!body) return;
     if (!body.classList.contains('sf-swarm-flight') && !body.classList.contains('sf-swarm-hud')) return;
     const lane = (typeof alertsEl !== 'undefined' && alertsEl) || document.getElementById?.('alerts') || null;
     const mayShare = receiptGeometryRects && alertLanePlacementStale;
@@ -7705,11 +7690,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       }
       if (bottom > 0) top = Math.round(bottom + 8);
     }
-    const key = String(top);
-    if (rootEl.dataset.sfSwarmReceiptTop !== key) {
-      rootEl.dataset.sfSwarmReceiptTop = key;
-      rootEl.style.setProperty('--sf-swarm-receipt-top', `${top}px`);
-    }
+    publishSeat('--sf-swarm-receipt-top', `${top}px`);
     return measuredAlerts;
   }
   function placeReceiptLane(resolvedLayout = null) {

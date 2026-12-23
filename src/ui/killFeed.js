@@ -4,6 +4,7 @@
 
 import { ensureStyle } from './kit/style.js';
 import { boxOf, rightOf } from './hudSeat.js';
+import { afterLayout } from './hudAvoidRects.js';
 import { ENEMY_KIND_WORD_BY_ID, ENEMY_NAME_BY_ID } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
 import { SWARM_PHYSICAL_CAUSE_WORDS } from '../data/swarmJuice.js';
@@ -328,9 +329,8 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
   function scheduleFeedSeat() {
     if (seatQueued) return;
     seatQueued = true;
-    const view = doc.defaultView;
-    if (view && typeof view.requestAnimationFrame === 'function') view.requestAnimationFrame(seatFeed);
-    else setTimeout(seatFeed, 0);
+    // Top of the next frame, while the page is still laid out (see alerts.js's lane seat).
+    if (!afterLayout(doc, seatFeed)) setTimeout(seatFeed, 0);
   }
   function watchFeedSeat() {
     if (seatWatched || !doc.defaultView) return;

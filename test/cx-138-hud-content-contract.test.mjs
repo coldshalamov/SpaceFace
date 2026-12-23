@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { SWARM_HUD_LAYER_CSS, createSwarmHudLayer } from '../src/ui/swarmHudLayer.js';
+import { takeSeat } from '../src/ui/hudSeat.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 
 const JUICE_SRC = readFileSync(new URL('../src/ui/swarmJuiceHud.js', import.meta.url), 'utf8');
@@ -41,11 +42,7 @@ function mountLayer() {
   doc.getElementById = (id) => (id === 'hud' ? hud : getById(id));
   globalThis.document = doc;
   const writes = [];
-  const setProperty = doc.documentElement.style.setProperty.bind(doc.documentElement.style);
-  doc.documentElement.style.setProperty = (name, value) => {
-    if (name === '--sf-swhud-centre-foot') writes.push(String(value));
-    setProperty(name, value);
-  };
+  takeSeat('--sf-swhud-centre-foot', { style: { setProperty: (name, value) => writes.push(value), removeProperty() {} } });
   const layer = createSwarmHudLayer();
   return {
     layer, writes, observers,

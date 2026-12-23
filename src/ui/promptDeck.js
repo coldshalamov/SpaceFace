@@ -37,6 +37,7 @@
 // DOM-free at module scope (every document/window read is inside the exported functions), so the
 // static import keeps that contract while closing the async-import window below.
 
+import { takeSeat } from './hudSeat.js';
 import { settle, reducedMotion } from './kit/motion.js';
 import { confirm } from './confirm.js';
 import { arcGauge } from './orrery/instruments.js';
@@ -397,6 +398,7 @@ export function createPromptDeck(ctx = {}) {
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', 'Flight decisions');
   root.hidden = true;
+  takeSeat('--sf-rightdock-left', root);
 
   const live = doc.createElement('div');
   live.id = 'sf-prompt-deck-live';

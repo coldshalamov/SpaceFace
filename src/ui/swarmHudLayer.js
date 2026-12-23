@@ -33,6 +33,7 @@ import { isSwarmDeepRun } from '../systems/survivalSwarm.js';
 import { CIRCUIT_ROUNDS_PER_STAGE, CIRCUIT_STAGE_COUNT } from '../systems/survivalCircuit.js';
 import { createHudLeanSlice } from './hudLeanInputs.js';
 import { requestUiFrame } from './uiFrameClock.js';
+import { publishSeat } from './hudSeat.js';
 
 export const SWARM_HUD_STYLE_ID = 'sf-swhud-css';
 export const SWARM_HUD_BODY_CLASS = 'sf-swarm-hud';
@@ -317,37 +318,20 @@ export function createSwarmHudLayer(onNextShip = null) {
   // grows when the chain chip is live. Publish its measured foot on <html> so the plate's CSS can
   // seat below whatever is actually there. The foot is viewport-space, so a chain chip that wraps
   // pushes the plate rather than being written over. Written only when the rounded value changes,
-  // the way hud.js publishes --sf-swarm-receipt-top.
-  let centreFoot = -1;
+  // the way hud.js publishes --sf-swarm-receipt-top (hudSeat.js).
   let centreFootObserver = null;
   // While a Swarm event line owns the top centre, its seat is frozen: a chip that appears under a
   // live plate must not shove that plate across the glass. The next beat seats on the new foot.
   let centreFootHeld = false;
   function publishCentreFoot() {
-    if (typeof document === 'undefined') return;
-    const rootEl = document.documentElement;
     const el = dom && dom.centre;
-    if (!rootEl || !rootEl.style || typeof rootEl.style.setProperty !== 'function') return;
     if (centreFootHeld) return;
     let foot = 0;
     if (el && dom.root && !dom.root.hidden && typeof el.getBoundingClientRect === 'function') {
       const r = el.getBoundingClientRect();
       if (r && r.height > 1) foot = Math.round(r.bottom);
     }
-    if (foot === centreFoot) return;
-    centreFoot = foot;
-    if (rootEl.dataset) rootEl.dataset.sfSwhudCentreFoot = String(foot);
-    rootEl.style.setProperty('--sf-swhud-centre-foot', `${foot}px`);
-  }
-  function clearCentreFoot() {
-    if (typeof document === 'undefined') return;
-    const rootEl = document.documentElement;
-    if (!rootEl || !rootEl.style || typeof rootEl.style.setProperty !== 'function') return;
-    if (centreFoot === 0) return;
-    centreFoot = 0;
-    if (rootEl.dataset) delete rootEl.dataset.sfSwhudCentreFoot;
-    if (typeof rootEl.style.removeProperty === 'function') rootEl.style.removeProperty('--sf-swhud-centre-foot');
-    else rootEl.style.setProperty('--sf-swhud-centre-foot', '0px');
+    publishSeat('--sf-swhud-centre-foot', `${foot}px`);
   }
   function observeCentreFoot(el) {
     if (typeof ResizeObserver === 'undefined' || !el) return;
@@ -549,7 +533,7 @@ export function createSwarmHudLayer(onNextShip = null) {
   function hide() {
     centreFootHeld = false;
     if (dom && dom.root) setHidden(dom.root, true);
-    clearCentreFoot();
+    publishSeat('--sf-swhud-centre-foot', '');
   }
 
   function destroy() {
@@ -564,7 +548,7 @@ export function createSwarmHudLayer(onNextShip = null) {
     dom = null;
     lastStateRef = null;
     resetCache();
-    clearCentreFoot();
+    publishSeat('--sf-swhud-centre-foot', '');
   }
 
   /**

@@ -286,8 +286,8 @@ test('flight cluster + Line Ratchet write nothing on steady nudged frames, and a
       'no extra heat or capacitor numerals');
     const hull = root.querySelector('.sf-integrity__bar-fill--hull');
     const shield = root.querySelector('.sf-integrity__bar-fill--shield');
-    assert.equal(hull.style.transform, 'translateX(-20.0%)');
-    assert.equal(shield.style.transform, 'translateX(-60.0%)');
+    assert.equal(hull.style.transform, 'translateX(-20%)');
+    assert.equal(shield.style.transform, 'translateX(-60%)');
     const keys = findByClass(root, 'orr-cluster__key');
     assert.equal(keys.length, 2, 'both power sockets mounted');
     const wipe = keys[1].querySelector('.orr-cluster__cdwipe');
@@ -309,8 +309,8 @@ test('flight cluster + Line Ratchet write nothing on steady nudged frames, and a
     assert.ok(writes.length > 0, 'a changed frame writes');
     for (let i = 0; i < 140; i++) changedFrame(i);
     assert.equal(findByClass(root, 'orr-ratchet__numeral')[0].textContent, 'III', 'the class-up seated a new wheel');
-    assert.equal(hull.style.transform, 'translateX(-10.0%)');
-    assert.equal(shield.style.transform, 'translateX(-75.0%)');
+    assert.equal(hull.style.transform, 'translateX(-10%)');
+    assert.equal(shield.style.transform, 'translateX(-75%)');
     assert.equal(wipe.style['--cd-rem'], '0.750', 'cooldown wipe followed the change');
     steady120('cluster+ratchet after change', changedFrame);
 
@@ -323,8 +323,8 @@ test('flight cluster + Line Ratchet write nothing on steady nudged frames, and a
     lock(0.01);
     assert.doesNotMatch(root.textContent, /Overheated|0\.1s/);
     frame(0);
-    assert.equal(hull.style.transform, 'translateX(-10.0%)');
-    assert.equal(shield.style.transform, 'translateX(-75.0%)');
+    assert.equal(hull.style.transform, 'translateX(-10%)');
+    assert.equal(shield.style.transform, 'translateX(-75%)');
   } finally {
     cluster?.dispose();
     restore();

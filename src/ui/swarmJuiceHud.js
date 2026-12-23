@@ -29,6 +29,7 @@ import { swarmCourseFor } from '../data/swarmCourse.js';
 import { pickWords } from './controlPrompts.js';
 import { resetSwarmChainBridge, swarmChainBridge } from './survivalHud.js';
 import { getStage } from './stage.js';
+import { takeSeat } from './hudSeat.js';
 import { floatLedger, FT_PRIORITY } from './floatingTextRules.js';
 import { arcadeEffectsLevel, kilnMomentLine, kilnSilentFor } from '../data/swarmJuice.js';
 import { KILN_ZONE_BARKS } from '../data/barks.js';
@@ -1243,6 +1244,7 @@ export const swarmJuiceHud = {
     // ONE centre column: every top-centre piece is a flow child of it, so nothing is positioned
     // by a private vh offset and two pieces can never draw on top of each other.
     const col = makeNode(doc, 'div', 'sf-sj__col', root);
+    takeSeat('--sf-swhud-centre-foot', col);
 
     // The announcer.
     const calls = makeNode(doc, 'div', 'sf-sj__calls', col);

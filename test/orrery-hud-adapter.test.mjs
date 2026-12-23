@@ -383,7 +383,7 @@ test('shield loss shows its real value at once while the lost band leaves from t
       hud.noteShieldHit(side);
       player.shield = 30;
       frame(1 / 64);
-      assert.equal(fill.style.transform, 'translateX(-50.0%)', 'the value is the value on the same frame');
+      assert.equal(fill.style.transform, 'translateX(-50%)', 'the value is the value on the same frame');
       assert.deepEqual(band(), { from: 50, to: 100 });
       assert.equal(condition.getAttribute('data-struck'), name);
 
@@ -406,7 +406,7 @@ test('shield loss shows its real value at once while the lost band leaves from t
       player.shield = 45;
       frame(1 / 64);
       const seam = hud.host.querySelectorAll('.orr-visor__meter-seam')[1];
-      assert.equal(fill.style.transform, 'translateX(-25.0%)');
+      assert.equal(fill.style.transform, 'translateX(-25%)');
       assert.equal(seam.style.opacity, '0.80', 'an actual restoration opens the closing seam');
       for (let i = 0; i < 5; i++) frame(.2);
       assert.equal(seam.style.opacity, '0.00');
@@ -424,7 +424,7 @@ test('reduced motion snaps the lost band to the value', () => {
     player.shield = 15;
     state.simTime += 1 / 64;
     hud.update(state, player, false, 1 / 64, true, false);
-    assert.equal(hud.host.querySelector('.sf-integrity__bar-fill--shield').style.transform, 'translateX(-75.0%)');
+    assert.equal(hud.host.querySelector('.sf-integrity__bar-fill--shield').style.transform, 'translateX(-75%)');
     assert.equal(hud.host.querySelectorAll('.orr-visor__meter-ghost')[1].style.opacity, '0.00');
     assert.equal(hud.host.querySelector('.orr-visor__integrity').getAttribute('data-struck'), null);
   } finally { hud.dispose(); dom.restore(); }

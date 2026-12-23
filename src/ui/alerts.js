@@ -18,6 +18,7 @@ import { targetDisplayName } from './targetPanel.js';
 import { SEV_RANK } from './stageSeverity.js';
 import { BINDINGS, promptLabel } from './bindings.js';
 import { boxOf, laneDrop } from './hudSeat.js';
+import { afterLayout } from './hudAvoidRects.js';
 import { stationName } from './sectorLawPresenter.js';
 import { SECTORS } from '../data/sectors.js';
 import { hazardLanguageFor } from '../data/hazardLanguage.js';
@@ -466,9 +467,9 @@ export function createAlerts(ctx) {
   function scheduleLaneSeat() {
     if (laneSeatQueued) return;
     laneSeatQueued = true;
-    const view = typeof window !== 'undefined' ? window : null;
-    if (view && typeof view.requestAnimationFrame === 'function') view.requestAnimationFrame(seatLane);
-    else setTimeout(seatLane, 0);
+    // Read at the top of the next frame. A frame callback of its own ran after that frame's HUD
+    // writes, so each lamp and kill laid the page out a second time (5 ms a second in a fight).
+    if (typeof document === 'undefined' || !afterLayout(document, seatLane)) setTimeout(seatLane, 0);
   }
 
   // Route a transient one-shot alert through the voiceArbiter so it takes the single top-center

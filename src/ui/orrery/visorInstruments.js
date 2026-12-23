@@ -391,10 +391,10 @@ function createMeterTrack(fill) {
 }
 
 function paintBand(node, from, to, opacity) {
-  const left = Math.round(from * 1000);
-  const width = Math.round(to * 1000) - left;
+  const left = Math.round(from * 400) * 2.5; // the fill's own quarter-percent grid (hullIntegrity)
+  const width = Math.round(to * 400) * 2.5 - left;
   if (!(width > 0)) { setOpacity(node, 0); return; }
-  setStyle(node, 'transform', `translateX(${(left / 10).toFixed(1)}%) scaleX(${(width / 1000).toFixed(3)})`);
+  setStyle(node, 'transform', `translateX(${left / 10}%) scaleX(${width / 1000})`);
   setOpacity(node, opacity);
 }
 

@@ -17,6 +17,7 @@
 // dismissed or expires, focus moves to the nearest remaining toast, else a valid previous
 // control / active-screen fallback — never silently to body when a restorable target exists.
 
+import { takeSeat } from './hudSeat.js';
 import { setReceiptPresenter } from '../core/receiptPresenter.js';
 import { validCharonApproachReceipt } from '../world/charonSupplyReadout.js';
 import { isVoiceOwnedAlertToast } from './alerts.js';
@@ -67,6 +68,7 @@ function bindProgressSavedReceipt(bus, getState) {
 export function createToasts(ctx) {
   const { bus } = ctx;
   const root = document.getElementById('toasts');
+  takeSeat('--sf-swarm-receipt-top', root);
   const hud = typeof document !== 'undefined' ? document.getElementById('hud') : null;
   // G16-01 the Stage: the feed slot owns the receipt lane's mount point. It lives inside #hud
   // (index.html), so the mobile seats' `#hud #toasts` rules keep binding; #hud stays the

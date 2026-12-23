@@ -129,7 +129,8 @@ ${S} #hud .sf-mission-tracker .sf-mt-dial { display:block !important; position:a
 ${S} #hud .sf-mission-tracker.sf-mt--nobearing .sf-mt-dial { display:none !important; }
 ${S} #hud .sf-mt-dial__ring { fill:rgb(4 6 9 / .65); stroke:rgb(232 226 212 / .42); stroke-width:1; }
 ${S} #hud .sf-mt-dial__ticks { stroke:rgb(232 226 212 / .48); stroke-width:1; fill:none; }
-${S} #hud .sf-mt-dial__needle { transform-box:view-box; transform-origin:17px 17px; transition:transform .45s cubic-bezier(.3, 1.3, .5, 1); }
+${S} #hud .sf-mt-dial > svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+${S} #hud .sf-mt-dial__needle { transition:transform .45s cubic-bezier(.3, 1.3, .5, 1); }
 ${S} #hud .sf-mt-dial__needle path { fill:var(--dp-hand, #f2b950); }
 ${S} #hud .sf-mt-dial__needle circle { fill:rgb(4 6 9); stroke:var(--dp-hand-hot, #ffd98c); stroke-width:1.2; }
 html.sf-reduce-motion ${S} #hud .sf-mt-dial__needle { transition:none; }
