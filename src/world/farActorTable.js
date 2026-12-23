@@ -8,6 +8,8 @@ import { BORROWED_SUN } from '../data/borrowedSun.js';
 import { WORLD_SITE_MANIFESTS } from '../data/worldSiteManifests.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { makeShipEntitySpec } from '../systems/ships.js';
+import { convoyPhaseIntent } from '../systems/npcJobs.js';
+import { isRoutineConvoy } from './convoyResidency.js';
 // Far ships and wrecks beyond the combat table. They stay as compact records and
 // rematerialize when the player approaches, or when a projectile's flight reaches
 // them. They are not GameState combat entities while shelved.
@@ -25,7 +27,7 @@ import {
 } from './activityRuntime.js';
 import { getAsteroidFieldRock } from './asteroidField.js';
 import { getDressingRow } from './dressingTable.js';
-import { advanceWorldRecordInto, itineraryPositionInto, normalizeIntent } from './worldCatchup.js';
+import { advanceWorldRecordInto, itineraryPositionInto, itineraryVelocityInto, normalizeIntent } from './worldCatchup.js';
 import { normalizeRecord, recordShouldRematerialize, RECORD_KIND } from './worldRecords.js';
 import { resolveFarEncounters } from './farEncounterOutcomes.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
@@ -190,6 +192,10 @@ export function ensureFarActorTable(state) {
   let table = world.farActors;
   if (table && table.schema === FAR_ACTOR_SCHEMA && Array.isArray(table.rows)) {
     if (!(table.byId instanceof Map)) table.byId = new Map(table.rows.map((row) => [row.id, row]));
+    if (!table.byJobId) {
+      table.byJobId = new Map();
+      for (const row of table.rows) if (row.jobId) table.byJobId.set(row.jobId, row);
+    }
     if (!(table.grid instanceof Map)) rebuildGrid(table);
     return table;
   }
@@ -198,6 +204,7 @@ export function ensureFarActorTable(state) {
     version: 0,
     rows: [],
     byId: new Map(),
+    byJobId: new Map(),
     grid: new Map(),
   };
   world.farActors = table;
@@ -463,7 +470,10 @@ export function shouldVirtualizeFarActor(entity, state) {
   // Keep the parts resident under their owner; distant activity/physics tiers still sleep them.
   if (data.persistenceOwner === BORROWED_SUN.owner) return false;
   if (isWorldSiteStaticAnatomy(entity)) return false;
-  if (flags.persistent || flags.missionPinned || data.missionPinned || data.missionId) return false;
+  if (flags.missionPinned || data.missionPinned || data.missionId) return false;
+  // A job-owned persistence mark protects a worker through Continue. Its saved
+  // far row now carries that contract until the ordinary live-worker sweep resumes.
+  if (flags.persistent && !isRoutineConvoy(entity, state)) return false;
   if (data.boss || data.namedAceId || data.uniqueWreckId || data.uniqueWreck) return false;
   // A hand-built story character (Solstice, Ravel, Vesper, Bracket) is owned by its system's own
   // census, which adopts bodies by a part stamp and mints any missing one every second. The lean far
@@ -778,7 +788,18 @@ export function insertFarActor(state, entity, simTime = 0, helpers = null) {
     rec.data.abstractIntent = cloneTree(rec.intent);
   }
 
-  if (isAnvilWorker(entity)) {
+  const job = state.npcJobs?.byId?.[rec.jobId]?.job;
+  const convoy = job && isRoutineConvoy(entity, state);
+  if (convoy) {
+    rec.intent = convoyPhaseIntent(job, simTime, rec.pos);
+    rec.lastExactT = simTime;
+    for (const key of ['cargoManifest', 'freightDockSeq', 'trafficLabel', 'scanLabel',
+      'homeStationId', 'captainId', 'captainName', 'pilotPersonality', 'durable',
+      'jobKind', 'jobPhase', 'jobProgress', 'propulsionRuntime', 'fittings', 'appearance']) {
+      if (Object.hasOwn(entity.data, key)) rec.data[key] = cloneTree(entity.data[key]);
+    }
+  }
+  if (convoy || isAnvilWorker(entity)) {
     rec.physicsBody = cloneTree(entity.physicsBody);
     for (const key of ['armorHp', 'armorMax', 'armorFlat', 'cap', 'capMax', 'lastDamageT']) {
       if (Number.isFinite(entity[key])) rec[key] = entity[key];
@@ -809,6 +830,7 @@ export function insertFarActor(state, entity, simTime = 0, helpers = null) {
   }
   if (table.byId.has(rec.id)) {
     const existing = table.byId.get(rec.id);
+    if (table.byJobId.get(existing.jobId) === existing) table.byJobId.delete(existing.jobId);
     const idx = table.rows.indexOf(existing);
     if (idx >= 0) table.rows.splice(idx, 1);
     gridRemove(table, existing);
@@ -816,6 +838,7 @@ export function insertFarActor(state, entity, simTime = 0, helpers = null) {
   }
   table.rows.push(rec);
   table.byId.set(rec.id, rec);
+  if (rec.jobId) table.byJobId.set(rec.jobId, rec);
   gridAdd(table, rec);
   table.version++;
   markAuxRowDirty(table, rec.id);
@@ -925,6 +948,7 @@ export function removeFarRecord(table, rec) {
   const idx = table.rows.indexOf(rec);
   if (idx >= 0) table.rows.splice(idx, 1);
   table.byId.delete(rec.id);
+  if (table.byJobId?.get(rec.jobId) === rec) table.byJobId.delete(rec.jobId);
   gridRemove(table, rec);
   table.version++;
   rec.alive = false;
@@ -1203,7 +1227,8 @@ export function promoteFarActor(state, id, helpers, expectedIdentity = null) {
   // leanIdentityData can shelve a hull whose only identity was shipDefId/typeId; promotion must
   // re-canonicalize it onto defId or the ship returns without a whole-ship selector (D29).
   if (rec.type === 'ship' && data.defId == null && data.hullDefId) data.defId = data.hullDefId;
-  if (rec.intent) data.intent = rec.intent;
+  const convoy = rec.jobId && rec.intent?.routeId === rec.jobId;
+  if (rec.intent && !convoy) data.intent = rec.intent;
   if (rec.route) data.route = rec.route;
   if (rec.jobId != null) data.jobId = rec.jobId;
   if (rec.trafficRole != null) data.trafficRole = rec.trafficRole;
@@ -1229,9 +1254,15 @@ export function promoteFarActor(state, id, helpers, expectedIdentity = null) {
     data,
   };
   if (rec.physicsBody != null) spec.physicsBody = cloneTree(rec.physicsBody);
-  if (isAnvilWorker({ ...rec, data })) {
-    const hardware = makeShipEntitySpec('ship_mule', {
+  if (convoy && itineraryVelocityInto(rec.intent, simTime, spec.vel)
+      && (spec.vel.x || spec.vel.z)) {
+    spec.rot = Math.atan2(spec.vel.z, spec.vel.x);
+    spec.angVel = 0;
+  }
+  if ((convoy && rec.hullDefId) || isAnvilWorker({ ...rec, data })) {
+    const hardware = makeShipEntitySpec(rec.hullDefId, {
       team: spec.team, factionId: spec.factionId, pos: spec.pos, rot: spec.rot,
+      fittings: data.fittings || [], appearance: data.appearance,
     });
     // The lean shell's saved motion and damage override fresh hardware. The canonical
     // drive/fittings keep this promotion equivalent to the worker's world-record restore.

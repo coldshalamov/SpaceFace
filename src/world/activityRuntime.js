@@ -6,6 +6,7 @@ import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/
 import { entityIndexFresh, isFixedRoomWall } from '../core/entityQuery.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { isRedKiteEntity } from '../data/redKiteBody.js';
+import { isRoutineConvoy } from './convoyResidency.js';
 import { pendingTallyClearanceBody } from './tethysTallyResidency.js';
 import {
   TABLE_REFERENCE_SPEED_WU,
@@ -199,6 +200,7 @@ function ensureRuntime(state) {
   let runtime = RUNTIMES.get(state);
   if (!runtime) {
     runtime = {
+      state,
       classifiedTick: -1,
       classifiedMembership: null,
       // Classifier-domain membership at the last classify — the entity-index
@@ -1082,7 +1084,7 @@ if (CLASSIFY_VERIFY && typeof process.on === 'function') {
 // Shared local pins. Both the worker and the presentation mirror watch in-place edits.
 const NAMED_SLOT = /[a-z]/i;
 function bodyMissionCritical(entity, data, runtime) {
-  return !!(data.jobId || data.missionId || data.missionTag || data.missionPinned
+  return !!((data.jobId && !isRoutineConvoy(entity, runtime.state)) || data.missionId || data.missionTag || data.missionPinned
     || entity === runtime.tallyClearanceBody
     || data.activityActorSlotId
     || (typeof data.activityObjectSlotId === 'string' && NAMED_SLOT.test(data.activityObjectSlotId))

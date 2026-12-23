@@ -23,7 +23,7 @@ import {
   noteLanternWardInteraction,
 } from './lanternWardWork.js';
 import { isTowlineCleanupTarget } from '../data/towlineTable.js';
-import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
+import { jobPersistenceAnchorReason } from '../world/convoyResidency.js';
 import { isScrapSweeperJob, resolveSweeperPickup } from './scrapSweeperOps.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { localizeText } from '../localization/sourceText.js';
@@ -65,6 +65,7 @@ import { localizeText } from '../localization/sourceText.js';
 
 import {
   createJob,
+  convoyPhaseIntent,
   advance,
   isTruncated,
   interrupt,
@@ -849,50 +850,6 @@ function unpinOccupationalLatch(entity) {
     delete next.tethered;
     entity.flags = next;
   }
-}
-
-// `flags.persistent` on a traffic/durable worker exists to carry mid-job state across
-// save/Continue. Once the job is gone the mark is dead weight: the hull's durable record
-// already preserves it across rematerialize, and an un-marked hull may demote to a far
-// row instead of serializing forever (PQ-033.02: jobless stamped hulls grew the save
-// ~1 hull / 10 cycles at ~8 KB each). Only the job's own release may clear it, and only
-// while no independent owner still needs the hull serialized.
-function jobPersistenceAnchorReason(entity) {
-  const d = (entity && entity.data) || {};
-  const f = (entity && entity.flags) || {};
-  const ai = d.ai || {};
-  // The finite Orchard owner needs the authored source/lot body in the save.
-  // A durable record alone reconstructs a generic wreck, not its native compound.
-  if (isOrchardFrame(entity) || isOrchardPod(entity)) return 'orchard';
-  if (d.persistent) return 'data.persistent';
-  if (d.persistenceOwner) return 'persistence-owner';
-  if (f.missionPinned || d.missionPinned || d.missionId || d.missionTag
-    || d.missionTargetSlot || d.contractId) return 'mission';
-  if (d.itinerary || d.claimDepotId || d.claimTravelTrafficHookId) return 'itinerary';
-  if (d.freightCustodyPersistence || d.surrenderRecovery || d.freightCustody
-    || d.freightCustodyPod) return 'custody';
-  if (d.ceresActivityCast || d.ceresActivityJobOwned || d.activityActorSlotId
-    || d.activityObjectSlotId) return 'activity';
-  if (d.worldSiteTrafficHookId || d.worldRecordSlotId) return 'site';
-  if (d.namedLaneContactId || d.scenarioActorId || d.scenarioRole
-    || d.namedAceId || d.uniqueWreckId || d.uniqueWreck) return 'scripted';
-  if (d.boss?.kind === 'sector' || d.encounterBoss) return 'boss';
-  if (d.npcTowedByJobId != null) return 'tow';
-  if (f.tethered || d.tethered) return 'tethered';
-  if (d.wingman || d.role === 'wingman') return 'wingman';
-  // Terminal statuses ('cleared', 'cargo_escape', 'cargo_recovery', 'cargo_respilled') are
-  // cleanup residue the director never deletes — only live predation binds the hull.
-  if (d.predationRole || d.predationIdentityKey || ai.predationRole
-    || ai.predationStatus === 'standby' || ai.predationStatus === 'telegraph'
-    || ai.predationStatus === 'active') return 'predation';
-  if (ai.securityTargetId || ai.witnessRole) return 'security';
-  if (d.lotId || d.lotSource || d.custody) return 'lot';
-  if (d.manifestId || d.payloadType) return 'manifest-payload';
-  const manifest = d.cargoManifest;
-  if (manifest && (manifest.active === true || manifest.custody || manifest.lotId
-    || manifest.lotSource || manifest.special === true || manifest.protected === true
-    || manifest.reservedBy)) return 'manifest';
-  return null;
 }
 
 function dropPersistentMark(entity) {
@@ -4783,8 +4740,18 @@ export const npcJobsRuntime = {
       if (!entry || !entry.job) { delete byId[jobId]; this._invalidateJobIds(); continue; }
 
       if (entry.entityId == null) {
-        // Virtualized: try to re-link if its hull has rematerialized in the current sector.
-        if (entry.sectorId === currentSector) this._tryRelink(entry, simT);
+        if (entry.sectorId !== currentSector) continue;
+        // The table owns this body until promotion, including across Continue.
+        // Only touch its clock at a phase boundary. No live identity search,
+        // steering, historical event replay or duplicate deliveries between legs.
+        const row = this.state.world?.farActors?.byJobId?.get(jobId);
+        if (row && row.intent?.routeId === jobId && row.data?.worldRecordId === entry.worldRecordId) {
+          if (simT >= row.intent.endT && entry.job.phase !== NPC_JOB_PHASE.COMPLETE) {
+            this._advanceAwayJob(entry, simT);
+            const from = row.intent.parameters.to;
+            row.intent = convoyPhaseIntent(entry.job, simT, from);
+          }
+        } else this._tryRelink(entry, simT);
         continue;
       }
 
@@ -7420,6 +7387,26 @@ export const npcJobsRuntime = {
     }
   },
 
+  _advanceAwayJob(entry, simT) {
+    // Advance the whole offscreen interval in ONE aggregated call, resuming across the (never-hit-in-
+    // practice) transition cap so a pathological dt cannot silently drop transitions. NO sink here:
+    // offscreen catch-up is historical — replaying thousands of past-phase intents on the live bus
+    // would be both wrong (they didn't happen on-screen) and, under a pathological dt, unbounded.
+    // The job STATE advances truthfully; only the current on-screen materialization is surfaced.
+    const elapsed = Math.min(MAX_CATCHUP_S, Math.max(0, simT - finite(entry.lastAdvanceSimT, simT)));
+    if (elapsed > 0 && entry.job.payload?.role !== 'sweeper' && !entry.job.payload?.prospectorField
+        && !isTallyPassageJob(entry.job) && !entry.job.payload?.salvageIntakeWait && !entry.job.payload?.requirePhysicalArrival
+        && entry.job.phase !== NPC_JOB_PHASE.COMPLETE) {
+      let out = advance(entry.job, elapsed);
+      let guard = 0;
+      while (out.length && isTruncated(out[out.length - 1]) && guard++ < 100000) {
+        const t = out[out.length - 1];
+        out = advance(entry.job, finite(t.remainingDt, 0));
+      }
+    }
+    entry.lastAdvanceSimT = simT;
+  },
+
   /** Find the rematerialized hull for a virtual job (by worldRecordId), advance the away time, materialize. */
   _tryRelink(entry, simT) {
     const entity = this._findEntityByRecordId(entry.worldRecordId);
@@ -7438,23 +7425,7 @@ export const npcJobsRuntime = {
           || (binding.routeRef && binding.routeRef !== entry.job.route)) return false;
       }
     }
-    // Advance the whole offscreen interval in ONE aggregated call, resuming across the (never-hit-in-
-    // practice) transition cap so a pathological dt cannot silently drop transitions. NO sink here:
-    // offscreen catch-up is historical — replaying thousands of past-phase intents on the live bus
-    // would be both wrong (they didn't happen on-screen) and, under a pathological dt, unbounded.
-    // The job STATE advances truthfully; only the current on-screen materialization is surfaced.
-    const elapsed = Math.min(MAX_CATCHUP_S, Math.max(0, simT - finite(entry.lastAdvanceSimT, simT)));
-    if (elapsed > 0 && entry.job.payload?.role !== 'sweeper' && !entry.job.payload?.prospectorField
-        && !isTallyPassageJob(entry.job) && !entry.job.payload?.salvageIntakeWait && !entry.job.payload?.requirePhysicalArrival
-        && entry.job.phase !== NPC_JOB_PHASE.COMPLETE) {
-      let out = advance(entry.job, elapsed);
-      let guard = 0;
-      while (out.length && isTruncated(out[out.length - 1]) && guard++ < 100000) {
-        const t = out[out.length - 1];
-        out = advance(entry.job, finite(t.remainingDt, 0));
-      }
-    }
-    entry.lastAdvanceSimT = simT;
+    this._advanceAwayJob(entry, simT);
     if (entry.job.phase === NPC_JOB_PHASE.COMPLETE) {
       // A hauler that finished its run while away: no live job to resume; hand the hull back.
       clearRouteBrake(entity);
