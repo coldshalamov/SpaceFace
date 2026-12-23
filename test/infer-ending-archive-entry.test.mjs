@@ -192,7 +192,7 @@ function installMiniDom() {
     addEventListener(type, listener) { if (!this.listeners.has(type)) this.listeners.set(type, []); this.listeners.get(type).push(listener); }
     removeEventListener() {}
     dispatch(type) { for (const listener of this.listeners.get(type) || []) listener({ target: this, type, preventDefault() {} }); }
-    focus() { globalThis.document.activeElement = this; }
+    focus() { if (globalThis.document) globalThis.document.activeElement = this; }
     querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
     querySelectorAll(selector) {
       const matches = (node) => {

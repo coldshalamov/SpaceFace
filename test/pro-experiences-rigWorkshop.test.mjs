@@ -667,7 +667,7 @@ test('a live freight contract defers the workshop invitation and leaves its rout
     h.state.world.currentSectorId = freight.destSectorId;
     system.update(DT);
     const offered = system.workshop.prompt;
-    assert.equal(offered.options.find(option => option.id === 'visit')?.label, 'Plot route to the workshop');
+    assert.equal(offered.options.find(option => option.id === 'visit')?.label, 'Plot course');
     assert.deepEqual(courses, []);
     assert.equal(system.choose({ promptId: offered.id, revision: offered.revision, choiceId: 'visit' }), true);
     assert.deepEqual(courses[0], { sectorId: bench.sectorId }, 'the world must take the inter-sector route branch');
@@ -681,7 +681,7 @@ test('a live freight contract defers the workshop invitation and leaves its rout
     h.bus.emit('sector:enter', { sectorId: bench.sectorId });
     system.update(DT);
     const returned = system.workshop.prompt;
-    assert.equal(returned.options.find(option => option.id === 'visit')?.label, 'Mark the nearby bench');
+    assert.equal(returned.options.find(option => option.id === 'visit')?.label, 'Mark bench');
     assert.equal(system.choose({ promptId: returned.id, revision: returned.revision, choiceId: 'visit' }), true);
     assert.deepEqual(courses[1].pos, bench.pos, 'the local choice marks the actual returned workshop');
     assert.deepEqual(h.state.nav.waypoint.pos, bench.pos);
