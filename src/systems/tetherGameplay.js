@@ -218,6 +218,7 @@ const LINE_CONTROL_DENIAL_COPY = Object.freeze({
   reel_unavailable: 'winch unavailable',
   attachment_missing: 'line no longer attached',
   spool_out: 'the spool is out',
+  drill_approach: 'the drill has the rock',
 });
 const CUT_DENIAL_COPY = Object.freeze({
   attachment_missing: 'line already gone',
@@ -492,6 +493,9 @@ export const tetherGameplay = {
         : lineLengthCommand;
       const lineCommandIsAxis = !Number.isFinite(approachReelDelta);
       const spoolOut = playerTetherSpoolOut(state, player);
+      if (requestedApproach && lineLengthCommand !== 0) {
+        this._emitLineControlDenied(state, 'drill_approach', lineLengthCommand, boundAttachment);
+      }
       let reelResult = NO_REEL_RESULT;
       if (spoolOut && effectiveLineLengthCommand !== 0) {
         this._emitLineControlDenied(state, 'spool_out', effectiveLineLengthCommand, boundAttachment);
@@ -518,7 +522,10 @@ export const tetherGameplay = {
       }
       if (!approach && effectiveLineLengthCommand !== 0 && !reelResult.changed && reelResult.reason) {
         this._emitLineControlDenied(state, reelResult.reason, effectiveLineLengthCommand, reelResult.attachment);
-      } else if (effectiveLineLengthCommand === 0 || reelResult.changed) {
+      } else if ((effectiveLineLengthCommand === 0 || reelResult.changed)
+          && !(requestedApproach && lineLengthCommand !== 0)) {
+        // A drill approach's own successful reel must not clear the pilot's denial key:
+        // the drill words speak once per held command, however long it is held.
         this._lastLineControlDenial = null;
       }
       if (approach && this._drillApproach) {

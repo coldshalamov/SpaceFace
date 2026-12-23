@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "b73a4975c747034a17c67e6b08553ec1e9b14a7a629caee46b50271074bf22d0",
+  "inventoryDigest": "1ea99f93e22c1e8758f9d95dcddd8cf9a3ef5c5aae4671d00a82f33fba7c0c0e",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -11610,7 +11610,6 @@
     "loc.src.story.campaign47a.embodiedmissions.field.title.6db50288e55b": "The Foreman",
     "loc.src.story.campaign47a.embodiedmissions.field.title.9266cd5fe9c4": "Registry writ",
     "loc.src.story.campaign47a.embodiedmissions.field.title.a856d162ef18": "Spine Break — Meridian cargo spine",
-    "loc.src.story.campaign47a.embodiedmissions.field.title.b718b76c03da": "The Foreman — yard feud",
     "loc.src.story.campaign47a.embodiedmissions.field.title.cef58135430e": "Feed the Maw",
     "loc.src.story.campaign47a.embodiedmissions.field.title.f323cd63116c": "Furnace detail",
     "loc.src.story.campaign47a.embodiedmissions.field.title.f8a92e6f6d9f": "Barn Raising — homestead frame",

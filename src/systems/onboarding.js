@@ -36,6 +36,7 @@ import { claimJumperSpec } from '../onboarding/claimJumper.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { activeFieldSnapshot } from './fields.js';
 import { STARTER_TICKET_OFFERED } from '../data/starterJobs.js';
+import { dockVoiceNow, openDockVoice } from '../missions/dockVoice.js';
 import { CONTRACT_47A_B0_TAG } from './missionShared.js';
 import { openingJob } from '../onboarding/openingQuiet.js';
 import { isThrowableRock } from './masslineThrow.js';
@@ -646,6 +647,7 @@ export const onboarding = {
 
     // Objective completion hooks (real events verified against the systems).
     this._unsubs.push(bus.on('dock:docked', (p) => {
+      openDockVoice(this.state, p?.stationId, this.registry);
       this._dockControlInRange = false;
       // A pilot who has docked knows how: the approach tip ("Dock.") is spent, and a tip held from
       // the flight before this berth belongs to that flight (see _drainHintQueue).
@@ -660,7 +662,7 @@ export const onboarding = {
       this._onBeatEvent('dock:docked', p);
       // A berth arrival after the rail still earns the rack pointer — during the rail the B5
       // line owns this same floor, so the sale/payout triggers below carry it there instead.
-      if (!this._tutorialRailOwnsVoice() && !this.registry?.get?.('haul')?.willSell?.()) this._maybeSpeakFitOffer(p && p.stationId);
+      if (!this._tutorialRailOwnsVoice()) this._maybeSpeakFitOffer(p && p.stationId);
     }));
     // The dock that buys a haul may name the first part it pays for: that is this pointer, said by someone else.
     this._unsubs.push(bus.on('haul:sold', (p) => {
@@ -679,7 +681,7 @@ export const onboarding = {
       this._maybeSpeakFitOffer(p.stationId);
       this._onBeatEvent('sold', p);
     }));
-    this._unsubs.push(bus.on('economy:grantCredits', (p) => { if (p?.reason !== 'haul:sold') this._maybeSpeakFitOffer(); }));
+    this._unsubs.push(bus.on('economy:grantCredits', () => this._maybeSpeakFitOffer()));
     this._unsubs.push(bus.on('mining:start', (p) => this._onBeatEvent('mining:start', p || {})));
     this._unsubs.push(bus.on('mission:accepted', (p) => this._onMissionAccepted(p || {})));
     // Taking the 47-A job from the board or the chart makes the sample the thing to rope: the goal
@@ -1475,6 +1477,8 @@ export const onboarding = {
     if (st.physicsVenueSession || st.physicsVenue?.active) return '';
     if (st.run?.kind === 'survival' && st.run.phase !== 'inactive') return '';
     if (player.hints && player.hints.fitOffer) return '';
+    // Somebody else has the floor for the whole of this visit. The pointer keeps for the next.
+    if (['haul', 'claim'].includes(dockVoiceNow(st))) return '';
     const def = this._fitOfferCandidate(berth);
     if (!def) return '';
     if (!player.hints) player.hints = {};

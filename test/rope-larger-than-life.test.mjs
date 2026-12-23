@@ -31,6 +31,7 @@ import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { masslineTelemetry } from '../src/systems/masslineTelemetry.js';
 import { heroBeat } from '../src/systems/heroBeat.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
+import { onboarding } from '../src/systems/onboarding.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const speedOf = (e) => Math.hypot(e.vel.x, e.vel.z);
@@ -407,6 +408,77 @@ test('F detaches at once mid-reel, in slow time, and after a pause', async (t) =
   assert.equal(paused.state.player.tether.active, false, 'F detaches at once after the pause');
 });
 
+
+// PLAY-ROPE-NO-SILENT-NO-WORDS: every Rope refusal says what to do next, through the live
+// onboarding latch-denial streak. Presentation (_showHint) is stubbed; the streak counting and
+// the line choice are the real handler's.
+test('each latch denial reason gives its exact hint line; Swarm says wreck, Adventure rock', async t => {
+  const fixture = (runKind) => {
+    const sim = createSimulation({ seed: 47, systems: [onboarding], updateOrder: [] });
+    const { state } = sim;
+    const player = sim.spawn(makeShipEntitySpec('ship_kestrel', {
+      team: 0, isPlayer: true, player: state.player, pos: { x: 0, z: 0 }, rot: 0,
+    }));
+    state.playerId = player.id;
+    state.run = { kind: runKind };
+    const shown = [];
+    sim.registry.get('onboarding')._showHint = (key, text) => { shown.push([key, text]); };
+    t.after(() => sim.dispose());
+    const deny = (reason) => {
+      for (let i = 0; i < 3; i++) sim.bus.emit('tether:latchDenied', { reason });
+      assert.equal(shown.length, 1, `${reason} speaks once`);
+      const [key, text] = shown.pop();
+      assert.equal(key, 'masslineLatchDenied');
+      sim.bus.emit('tether:latched', {});
+      return text;
+    };
+    return deny;
+  };
+  const adventure = fixture('adventure');
+  assert.equal(adventure('no-target'), 'Aim at a rock.');
+  assert.equal(adventure('no_target'), 'Aim at a rock.');
+  assert.equal(adventure('out-of-range'), 'Fly closer, then rope.');
+  assert.equal(adventure('out_of_range'), 'Fly closer, then rope.');
+  assert.equal(adventure('some_unlisted_cause'), 'Fly closer, then rope.');
+  assert.equal(adventure('spool_out'), 'Spool repairing. Hold on.');
+  assert.equal(adventure('target_socket_unavailable'), 'Rope a rock instead.');
+
+  const swarm = fixture('survival');
+  assert.equal(swarm('no-target'), 'Aim at a wreck.');
+  assert.equal(swarm('target_socket_unavailable'), 'Rope a wreck instead.');
+});
+
+test('reeling during a drill approach says the drill has the rock, once however long held', async t => {
+  const f = await flightFixture(t, { speed: 0 });
+  const { sim, state, player } = f;
+  const rock = sim.spawn({
+    type: 'asteroid', pos: { x: 240, z: 0 }, radius: 40, mass: 6000, collides: true, data: {},
+    physicsBody: {
+      schemaVersion: 1, radius: 40, mass: 6000, inertiaY: 400000, dynamic: true, ccd: false,
+      material: 'payload', revision: 0,
+    },
+  });
+  // The rock spawns after the fixture's backend prep, so its body joins on a second prep.
+  assert.equal(await sim.registry.get('physics').prepareBackend(state, {}), true);
+  const created = sim.registry.get('actions').kernel.attachments.create({
+    defId: 'tether_standard', ownerId: player.id, targetId: rock.id,
+    sourceWorld: { ...player.pos, y: 0 }, targetWorld: { x: 200, z: 0 },
+  });
+  assert.equal(created.ok, true, `the line is on the rock (${created.reason})`);
+  const { attachment } = created;
+  const denials = [], toasts = [];
+  sim.bus.on('tether:lineControlDenied', p => denials.push(p));
+  sim.bus.on('toast', p => toasts.push(p));
+  sim.bus.emit('drill:approachRequested', { asteroidId: rock.id, attachmentId: attachment.id });
+  sim.step(SIM_DT);
+  sim.registry.get('input').ingestLaneDomEvent({ type: 'wheelVerb', action: 'reelIn', phase: 'toggle' });
+  for (let n = 0; n < 30; n++) sim.step(SIM_DT);
+  const drill = denials.filter(p => p.reason === 'drill_approach');
+  assert.equal(drill.length, 1,
+    `one drill denial however long held (${denials.map(p => p.reason).join(',')})`);
+  assert.ok(toasts.some(p => p.text === 'Line reel-in blocked: the drill has the rock'),
+    `the words reach the pilot (${toasts.map(p => p.text).join(' | ')})`);
+});
 
 // FX-SHIP-RELEASES: a hull's trick has its own voice, words and mark on the frame it really happens.
 for (const [hull, voice, words] of [
