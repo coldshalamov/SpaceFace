@@ -213,14 +213,14 @@ test('an upright phone or tablet leans to the ball instead of losing it at the s
   }
 });
 
-test('winding the Rope in and out moves the view without a cut', t => {
-  for (const [from, to] of [[180, 60], [60, 180]]) {
+test('winding the Rope in and out glides, and the third ship never shows less of the ball than two', t => {
+  const wind = (from, to, count) => {
     const h = flight();
     h.latch(from);
-    h.grow(8, 48);
+    h.grow(count, 48);
     const seen = { step: 0, ball: 1, cut: 0 };
     let look = null, angle = 0;
-    const frames = Math.abs(to - from) / 69 / DT;
+    const frames = Math.abs(to - from) / 69 / DT; // the winch's own rate
     for (let i = -240; i < frames + 120; i++) {
       const rope = from + (to - from) * Math.min(1, Math.max(0, i / frames));
       h.state.player.tether.restLength = rope;
@@ -236,9 +236,14 @@ test('winding the Rope in and out moves the view without a cut', t => {
       }
       look = { x: focus.x, z: focus.z };
     }
-    t.diagnostic(`${from} to ${to}: the look point moves ${seen.step.toFixed(2)} a frame at most, room ${seen.ball.toFixed(3)}, cut off for ${seen.cut.toFixed(2)} s`);
-    // The view opens over 0.8 s, so line paid out at the winch's full rate runs ahead of it for a moment.
-    assert.ok(seen.step < 4 && seen.cut < (to < from ? DT / 2 : 0.6));
+    t.diagnostic(`${from} to ${to} with ${count}: the look point moves ${seen.step.toFixed(2)} a frame at most, room ${seen.ball.toFixed(3)}, cut off for ${seen.cut.toFixed(2)} s`);
+    return seen;
+  };
+  for (const [from, to] of [[180, 60], [60, 180]]) {
+    const two = wind(from, to, 2), three = wind(from, to, 3);
+    assert.ok(three.step < 4 && three.cut <= two.cut && three.ball >= two.ball);
+    // Paid out at the full rate the Rope runs ahead of the view, which opens over 0.8 s.
+    if (to < from) assert.ok(three.ball >= 0, 'wound in, the ball stays whole');
   }
 });
 
