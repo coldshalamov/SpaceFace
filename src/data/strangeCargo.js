@@ -15,7 +15,7 @@ export const STRANGE_KINDS = Object.freeze({
     buyer: 'station_ceres', payCr: 420,
     // Pull on the line, pull when free, and the speed it settles at on its way (wu/s², wu/s).
     linePull: 60, freePull: 120, homeSpeed: 120, waitsFrom: 110,
-    line: 'Heartstone: pulls toward the next gate to Pallas. Ceres Refinery buys them.', sold: 'One for the bow',
+    line: 'Heartstone. It wants to go home to Pallas. Cut it loose at Ceres Refinery: 420 cr.', sold: 'One for the bow',
   }),
   seed: Object.freeze({
     name: 'Post seed', radius: 7, mass: 10, file: 'places/place_ash_pin.glb',
@@ -23,13 +23,13 @@ export const STRANGE_KINDS = Object.freeze({
     // It has stopped below stillSpeed for rootAfterS, then holds for holdS. It grips a big hull it is
     // resting on. It never takes hold within clearOf of a gate or a dock.
     stillSpeed: 14, rootAfterS: 3, holdS: 60, clearOf: 260, gripGap: 7, gripSpeed: 70, hostRadius: 22,
-    line: 'Post seed: stops, digs in, holds for a minute. Forge Foundry buys them.', sold: 'That’ll hold a barge',
+    line: 'Post seed. Digs in where it stops. Cut it loose at Forge Foundry: 560 cr.', sold: 'That’ll hold a barge',
   }),
   drum: Object.freeze({
     name: 'Flare drum', radius: 8, mass: 12, file: 'places/place_cargo_pod_hazmat.glb',
     buyer: 'station_tethys', payCr: 640,
     litS: 4, deafS: 8, reach: 700,
-    line: 'Flare drum: cut loose, draws every nearby gun for four seconds. Tethys Trade Hub buys them.', sold: 'That’s one checkpoint sorted',
+    line: 'Flare drum. Cut it loose and every gun looks at it. Tethys Trade Hub pays 640 cr.', sold: 'That’s one checkpoint sorted',
   }),
 });
 
@@ -44,15 +44,16 @@ const spot = (id, kind, sectorId, x, z, host) => Object.freeze({ id, kind, secto
   host: host ? Object.freeze({ ...host, pos: place(sectorId, x + host.dx, z + host.dz) }) : null });
 
 export const STRANGE_SPOTS = Object.freeze([
+  // Each lies a little to one side of the road, with what it came off behind it, so the pilot has a clear line to it.
   // The first road anybody flies: a dead barge whose stone is still trying to get to Pallas.
-  spot('strange_helios_road', 'heartstone', 'sector_helios_prime', -240, 455,
-    { placeId: 'place_aftermath_wreck_ore_freighter_bow', name: 'Dead ore barge', radius: 34, rot: 2.64, dx: 48, dz: -26 }),
+  spot('strange_helios_road', 'heartstone', 'sector_helios_prime', -1500, 1052,
+    { placeId: 'place_aftermath_wreck_ore_freighter_hopper_authored_down', name: 'Dead ore barge', radius: 34, rot: 2.64, dx: -28, dz: -50 }),
   // By the flare rack, on the way in to Ceres.
   spot('strange_ceres_rack', 'drum', 'sector_ceres_belt', 1300, -900,
-    { placeId: 'place_scrap_cage', name: 'Broken flare cage', radius: 14, rot: 0.4, dx: 26, dz: -16 }),
-  // Left behind by a docker on the long way in to Meridian.
-  spot('strange_tethys_road', 'seed', 'sector_tethys_junction', -980, -430,
-    { placeId: 'place_salvage_clamp', name: 'Docker clamp', radius: 13, rot: 1.1, dx: 24, dz: 14 }),
+    { placeId: 'place_scrap_cage', name: 'Broken flare cage', radius: 14, rot: 0.4, dx: -16, dz: -26 }),
+  // Left behind by a docker on the way in to Meridian.
+  spot('strange_tethys_road', 'seed', 'sector_tethys_junction', -380, -490,
+    { placeId: 'place_salvage_clamp', name: 'Docker clamp', radius: 13, rot: 1.1, dx: 14, dz: -24 }),
   // Their own ground.
   spot('strange_pallas', 'heartstone', 'sector_pallas_drift', 1600, 330),
   spot('strange_charon', 'seed', 'sector_charon_expanse', 700, 1300),

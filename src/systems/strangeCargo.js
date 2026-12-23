@@ -82,6 +82,20 @@ export function createStrangeCargo() {
       this._list();
       return live;
     },
+    /** A piece that was on the line when the game was saved comes back as a body of its own: take it up again. */
+    _adopt(entityList) {
+      for (const entity of entityList || []) {
+        const spotId = entity?.data?.strangeSpot, k = STRANGE_KINDS[entity?.data?.strangeKind];
+        if (!spotId || !k || entity.alive === false || this._body(spotId)) continue;
+        if (entity.data.strangeRooted) {
+          unballastStakedBody(entity, { mass: k.mass, entityMass: k.mass, inertiaY: 0.5 * k.mass * k.radius * k.radius });
+          entity.data.strangeRooted = false;
+        }
+        entity.data.strangeLit = false;
+        this._live.set(spotId, { entity, still: 0, root: null, grip: null, keep: null, catchAt: null });
+      }
+      this._list();
+    },
     _remove(spot) {
       const live = this._body(spot.id);
       this._live.delete(spot.id);
@@ -133,11 +147,16 @@ export function createStrangeCargo() {
       const s = state || this.state;
       if (s.mode !== 'flight' || s.ui?.docked || s.jump?.state === 'JUMPING') { this._away = true; return; }
       const ship = s.entities?.get?.(s.playerId), sectorId = s.world?.currentSectorId;
-      if (!ship || ship.alive === false || !ship.pos || !sectorId) return;
+      if (!ship || !ship.pos || !sectorId) return;
       const strange = this._strange(), now = s.simTime, line = s.player.tether;
+      if (ship.alive === false) { strange.held = null; return; } // it stays where the pilot died
       const back = this._away; // out of a dock, a gate or a menu: the line is let go of only by the pilot
       this._away = false;
-      if (this._sector !== sectorId) { this._sector = sectorId; this._dressed.clear(); }
+      if (this._sector !== sectorId) {
+        if (this._sector === null) this._adopt(s.entityList);
+        this._sector = sectorId;
+        this._dressed.clear();
+      }
       for (const spot of STRANGE_SPOTS) this._tickSpot(spot, strange, s, ship, line, sectorId, now, dt, back);
       if (strange.lit && !(now < strange.lit.until)) this._burnOut(strange, s, now);
     },
@@ -242,11 +261,11 @@ export function createStrangeCargo() {
       this._push(e, ex / err * a, ez / err * a, dt, s, 'strange_pull');
     },
     _light(live, k, strange, s, now) {
+      if (now < strange.deafUntil) return; // nobody falls for the next one yet, so it stays dark and stays a drum
       const e = live.entity;
       e.data.strangeLit = true;
       strange.lit = { id: e.id, until: now + k.litS };
       this.bus?.emit?.('audio:cue', { id: 'sfx_bomb_thermite_ignite', position: { x: e.pos.x, z: e.pos.z }, gain: 0.9 });
-      if (now < strange.deafUntil) { e.data.strangeLit = false; return; } // nobody falls for the next one yet
       strange.deafUntil = now + k.litS + k.deafS;
       tickTowedLurePursuits(s, s.player.tether);
     },

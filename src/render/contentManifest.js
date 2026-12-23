@@ -56,6 +56,7 @@ import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST } from '../data/trafficPresentationR
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { WRECK_AFTERMATH_PLACE_FILE_BY_ID, wreckAftermathPoolForSector } from '../data/wreckAftermathDressing.js';
 import { LAST_SHIFT } from '../data/lastShift.js';
+import { STRANGE_KINDS, STRANGE_SPOTS } from '../data/strangeCargo.js';
 import { STATION_KIT_OVERLAY_FILE_BY_FACTION, TRADE_HUB_OVERLAY_FILE_BY_FACTION } from '../data/stationKitOverlays.js';
 
 export const CONTENT_MANIFEST_SCHEMA = 1;
@@ -557,6 +558,12 @@ registerManifestSource('adventure.lastShift', () => [
     files: ['wholeships/thimble_recorder.glb'],
   }),
 ]);
+
+// Strange cargo and the wreck or rack it lies beside, in the sector it is found in.
+registerManifestSource('adventure.strangeCargo', () => STRANGE_SPOTS.map((spot) => makeRow({
+  family: 'sector-place', id: `strange:${spot.id}`, tier: 'sector', level: sectorLevelId(spot.sectorId),
+  files: [STRANGE_KINDS[spot.kind].file, ...(spot.host ? placeFiles(spot.host.placeId) : [])],
+})));
 
 // Ceres' authored activity pockets field their own work hulls (CERES_ACTIVITY_CAST).
 registerManifestSource('adventure.activity', () => {

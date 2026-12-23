@@ -8,6 +8,8 @@ import {
   STRANGE_KINDS as K, STRANGE_SPOTS, STRANGE_SPOT_BY_ID, STRANGE_REGROW_S, heartstoneHome, strangeBuyerPos, strangeMouths,
 } from '../src/data/strangeCargo.js';
 import { SECTORS } from '../src/data/sectors.js';
+import { captureDisplayedLineIdentity } from '../src/core/inputCapture.js';
+import { campaignHost } from './helpers/campaignStore.mjs';
 
 const DT = 1 / 60;
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -147,22 +149,76 @@ test('let go at the dock that wants it, it is paid for once', async () => {
   } finally { h.runtime.dispose(); }
 });
 
-test('it comes through a gate and out of a dock on the line, and a drum does not light on the way', async () => {
+test('it comes out of a dock on the line, and a drum does not light on the way; a pilot who dies leaves it there', async () => {
   const h = await flight('strange_ceres_rack');
   try {
     h.rope();
     h.state.ui.docked = true; h.step(30); h.state.ui.docked = false; h.step(1); h.step(60);
     assert.equal(h.state.player.tether.targetId, h.body().id, 'out of the dock with it');
-    h.state.jump = { ...(h.state.jump || {}), state: 'JUMPING' };
-    h.state.world.currentSectorId = 'sector_tethys_junction';
-    h.ship.pos.x += 9000; h.step(5);
-    h.state.jump.state = 'IDLE'; h.step(1); h.step(1); h.step(2); h.step(56);
-    const drum = h.body();
-    assert.ok(far(drum.pos, h.ship.pos) < 200, 'it came with the ship');
-    assert.equal(h.state.player.tether.targetId, drum.id);
     assert.equal(h.state.player.strange.lit, null);
-    assert.equal(h.state.player.strange.rows[h.spot.id].sectorId, 'sector_tethys_junction');
+    assert.equal(h.state.player.strange.held, h.spot.id);
+    h.ship.alive = false; h.step(2);
+    assert.equal(h.state.player.strange.held, null, 'it does not follow the pilot to the respawn dock');
   } finally { h.runtime.dispose(); }
+});
+
+// The whole trip as a player makes it, on the production host: F at the stone beside a very large wreck's
+// road, the real gate, a save with the stone still on the line, Continue, and F again.
+test('roped with F, taken through the gate to Ceres, saved and continued: one stone, still on the line', async (t) => {
+  const dom = (d) => ({ kind: 'domEvent', d });
+  const press = async (host, at) => {
+    const pointer = [dom({ type: 'mousemove', clientX: 700, clientY: 300, movementX: 1, movementY: 0, overFlightCanvas: true }),
+      dom({ type: 'cursorProjection', x: at.x, z: at.z })];
+    await host.step(1, ...pointer);
+    for (let i = 0; i < 6; i++) await host.step(2, pointer[1]);
+    await host.step(1, dom({ type: 'keydown', code: 'KeyF', pressed: true, repeat: false, shiftKey: false, blocked: false,
+      tetherAttachment: captureDisplayedLineIdentity(host.state) }));
+    await host.step(1, dom({ type: 'keyup', code: 'KeyF', pressed: false }));
+    await host.step(20);
+  };
+  const stones = (s) => s.entityList.filter((e) => e.alive !== false && e.data?.strangeKind === 'heartstone');
+  const roped = (s, why) => {
+    assert.equal(stones(s).length, 1, `one stone ${why}`);
+    assert.equal(s.player.tether.active && s.player.tether.targetId, stones(s)[0].id, `it is on the line ${why}`);
+  };
+  const { h: host } = await campaignHost(t, { seed: 4242 });
+  const s = host.state, spot = STRANGE_SPOT_BY_ID.get('strange_helios_road'), ship = s.entities.get(s.playerId);
+  Object.assign(s.onboarding, { active: false, finished: true }); // past the first lesson, which keeps F for its own rock
+  Object.assign(ship.pos, { x: spot.pos.x + 80, z: spot.pos.z });
+  Object.assign(ship.vel, { x: 0, z: 0 });
+  host.registry.get('physics').seatRelocatedPlayerBody();
+  await host.step(20);
+  await press(host, stones(s)[0].pos);
+  roped(s, 'after F');
+  const from = far(ship.pos, heartstoneHome(spot.sectorId));
+  await host.step(300);
+  assert.ok(from - far(ship.pos, heartstoneHome(spot.sectorId)) > 60, 'and it draws a parked ship along');
+  host.bus.emit('world:requestJump', { targetSectorId: 'sector_ceres_belt', via: 'gate' });
+  for (let i = 0; i < 300 && !(s.world.currentSectorId === 'sector_ceres_belt' && s.jump.state === 'IDLE'); i++) await host.step(3);
+  assert.equal(s.world.currentSectorId, 'sector_ceres_belt');
+  await host.step(90);
+  roped(s, 'in Ceres');
+  const envelope = JSON.parse(JSON.stringify(host.registry.get('save').serialize('auto')));
+  host.dispose();
+
+  const { h: next, seed } = await campaignHost(t, { seed: 4242, boot: null });
+  await seed('copy', 'auto', envelope);
+  const seen = [];
+  for (const name of ['save:loaded', 'save:restoreCommitted', 'save:error']) next.bus.on(name, () => seen.push(name));
+  const until = async (done) => { for (let i = 0; i < 6000 && !done(); i++) { await next.send(0); await new Promise((r) => setTimeout(r, 5)); } };
+  await next.send(0, { kind: 'mode', mode: 'loading' },
+    { kind: 'busEmit', emit: 'game:load', payload: { slot: 'copy:auto', savedAt: envelope.savedAt } });
+  await until(() => seen.includes('save:restoreCommitted') || seen.includes('save:error'));
+  assert.deepEqual(seen, ['save:loaded', 'save:restoreCommitted']);
+  let ack = await next.send(0, { kind: 'rpc', id: 'prep', op: 'physicsPrep', args: { backend: 'rapier-dynamic' } });
+  for (let i = 0; i < 3000 && !(ack?.rpcAcks || []).some((a) => a.id === 'prep'); i++) { await new Promise((r) => setTimeout(r, 10)); ack = await next.send(0); }
+  await next.send(0, { kind: 'mode', mode: 'flight' });
+  await next.step(120);
+  roped(next.state, 'after Continue');
+  assert.equal(next.state.player.strange.held, spot.id);
+  await press(next, stones(next.state)[0].pos);
+  assert.equal(next.state.player.strange.held, null, 'F lets it go');
+  assert.equal(stones(next.state).length, 1);
 });
 
 test('an older save has touched none of it, and a newer one is left alone', () => {
