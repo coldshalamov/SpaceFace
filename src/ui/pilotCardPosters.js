@@ -18,11 +18,19 @@ export const PRINTS = new Set([
   'ghost_cloak', 'ghost_cold_drift', 'ghost_ambush', 'ghost_deep_shroud', 'ghost_vanish', 'ghost_phantom',
   'legendary_domino', 'legendary_graviton_heart', 'legendary_volatile_hulls', 'legendary_bumper_walls', 'legendary_second_sun', 'legendary_chain_feeder',
   'legendary_echo', 'evolution_black_hole',
+  'gunner_gold_thread', 'gunner_ricochet',
+  'conjurer_telekinesis',
+  'trader_long_memory', 'trader_market_sense', 'trader_soft_hands', 'trader_quick_turn',
+  'trader_broker_margin', 'trader_bulk_ledger', 'trader_golden_route',
+  'prospector_deep_bite', 'prospector_ore_magnet', 'prospector_quick_rover', 'prospector_clean_cut',
+  'prospector_deep_assay', 'prospector_seam_sense', 'prospector_motherlode',
+  'builder_foundations', 'builder_tight_packing', 'builder_yard_hand', 'builder_field_kit',
+  'builder_hardened_pads', 'builder_drone_wing', 'builder_foreman',
 ]);
 
 const SAME_PRINT = Object.freeze({
-  gunner_ricochet: 'gunner_bounce', gunner_gold_thread: 'gunner_pierce',
-  rigger_long_reel: 'rigger_long_reel_rank', conjurer_wide_mind: 'conjurer_wide_mind_rank', conjurer_telekinesis: 'conjurer_strong_mind',
+  trader_best_buyer: 'ph_trade', prospector_steady_beam: 'ph_mine', builder_tight_seams: 'ph_build',
+  rigger_long_reel: 'rigger_long_reel_rank', conjurer_wide_mind: 'conjurer_wide_mind_rank',
 });
 
 export const BRANCH_PRINT = Object.freeze({
@@ -46,6 +54,7 @@ export function pilotCardPosterUrl(face) {
 const INK = Object.freeze({
   tumbler: '#fa9810', gunner: '#fa9810', chain: '#fa9810', bruiser: '#f94c2e', rigger: '#1dcee9', conjurer: '#ad6ff8',
   juggernaut: '#7cd440', ghost: '#80a4da', legendary: '#fd6f03', ph: '#fd7202', evolution: '#f94c2e',
+  trader: '#fd7202', prospector: '#fd7202', builder: '#fd7202',
   evolution_black_hole: '#fd7302', evolution_meteor_shower: '#7cd440',
 });
 

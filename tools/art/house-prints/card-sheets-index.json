@@ -93,7 +93,7 @@
   "ph_trade",
   "ph_mine",
   "ph_build",
-  "ph_bend"
+  "-"
  ],
  "cards-13": [
   "gunner_plus_shot",
@@ -110,5 +110,37 @@
   "-",
   "conjurer_shove_rank",
   "-"
+ ],
+ "cards-15": [
+  "gunner_gold_thread",
+  "gunner_ricochet",
+  "conjurer_telekinesis",
+  "prospector_deep_bite",
+  "prospector_ore_magnet",
+  "prospector_quick_rover"
+ ],
+ "cards-16": [
+  "trader_long_memory",
+  "trader_market_sense",
+  "trader_soft_hands",
+  "trader_quick_turn",
+  "trader_broker_margin",
+  "trader_bulk_ledger"
+ ],
+ "cards-17": [
+  "trader_golden_route",
+  "prospector_clean_cut",
+  "prospector_deep_assay",
+  "prospector_seam_sense",
+  "prospector_motherlode",
+  "builder_foundations"
+ ],
+ "cards-18": [
+  "builder_tight_packing",
+  "builder_yard_hand",
+  "builder_field_kit",
+  "builder_hardened_pads",
+  "builder_drone_wing",
+  "builder_foreman"
  ]
 }

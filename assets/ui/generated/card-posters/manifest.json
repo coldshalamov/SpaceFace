@@ -98,8 +98,7 @@
       "evolution_black_hole",
       "ph_trade",
       "ph_mine",
-      "ph_build",
-      "ph_bend"
+      "ph_build"
     ],
     "cards-13": [
       "gunner_plus_shot",
@@ -113,6 +112,38 @@
       "rigger_cheese_wire",
       "conjurer_pull_rank",
       "conjurer_shove_rank"
+    ],
+    "cards-15": [
+      "gunner_gold_thread",
+      "gunner_ricochet",
+      "conjurer_telekinesis",
+      "prospector_deep_bite",
+      "prospector_ore_magnet",
+      "prospector_quick_rover"
+    ],
+    "cards-16": [
+      "trader_long_memory",
+      "trader_market_sense",
+      "trader_soft_hands",
+      "trader_quick_turn",
+      "trader_broker_margin",
+      "trader_bulk_ledger"
+    ],
+    "cards-17": [
+      "trader_golden_route",
+      "prospector_clean_cut",
+      "prospector_deep_assay",
+      "prospector_seam_sense",
+      "prospector_motherlode",
+      "builder_foundations"
+    ],
+    "cards-18": [
+      "builder_tight_packing",
+      "builder_yard_hand",
+      "builder_field_kit",
+      "builder_hardened_pads",
+      "builder_drone_wing",
+      "builder_foreman"
     ]
   },
   "reprints": {
@@ -139,6 +170,92 @@
         "rigger",
         "conjurer",
         "conjurer"
+      ]
+    }
+  },
+  "selections": {
+    "cards-15": {
+      "date": "2026-12-23",
+      "prompt": "tools/art/house-prints/card-sheets.json#cards-15",
+      "variants": [
+        1,
+        2,
+        1,
+        2,
+        3,
+        1
+      ],
+      "selection": "Kept the straight stitch, clear return arrow, centred pinch, full jaws, horizontal magnet and three-wheel silhouette.",
+      "inks": [
+        "gunner",
+        "gunner",
+        "conjurer",
+        "ph",
+        "ph",
+        "ph"
+      ]
+    },
+    "cards-16": {
+      "date": "2026-12-23",
+      "prompt": "tools/art/house-prints/card-sheets.json#cards-16",
+      "variants": [
+        1,
+        2,
+        2,
+        3,
+        3,
+        2
+      ],
+      "selection": "Kept the longest tape, rising wind, intact egg, locked nozzle, cut coin and leaning load.",
+      "inks": [
+        "ph",
+        "ph",
+        "ph",
+        "ph",
+        "ph",
+        "ph"
+      ]
+    },
+    "cards-17": {
+      "date": "2026-12-23",
+      "prompt": "tools/art/house-prints/card-sheets.json#cards-17",
+      "variants": [
+        2,
+        1,
+        2,
+        3,
+        2,
+        1
+      ],
+      "selection": "Kept the coin stacks, clean split, dark rim, bright vein, airborne cart and square footing.",
+      "inks": [
+        "ph",
+        "ph",
+        "ph",
+        "ph",
+        "ph",
+        "ph"
+      ]
+    },
+    "cards-18": {
+      "date": "2026-12-23",
+      "prompt": "tools/art/house-prints/card-sheets.json#cards-18",
+      "variants": [
+        3,
+        3,
+        1,
+        3,
+        2,
+        3
+      ],
+      "selection": "Kept the large ear, open hand, crossed tools, shield, separated drones and striking bolts.",
+      "inks": [
+        "ph",
+        "ph",
+        "ph",
+        "ph",
+        "ph",
+        "ph"
       ]
     }
   }

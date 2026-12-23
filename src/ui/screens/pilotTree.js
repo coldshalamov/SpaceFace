@@ -25,6 +25,7 @@ import { el, settle, cue } from '../kit/index.js';
 import { escapeMarkup as escapeHtml } from '../views/identity.js';
 import { wrapCanvasLines } from '../../localization/layout.js';
 import { injectDeckplate, dpIcon } from '../deckplate/index.js';
+import { pilotCardPosterUrl } from '../pilotCardPosters.js';
 import { BRANCH_LOOK, EVOLUTION_LOOK } from '../pilotCards.js';
 import { pilotLiveNodeIds } from '../../data/pilotLive.js';
 import {
@@ -566,7 +567,9 @@ export const pilotTreeScreen = {
     const hadFocus = !!(active && els.actions.contains && els.actions.contains(active));
     const skyState = r.state === 'taken' ? 'researched' : r.state === 'open' ? 'available' : 'locked';
     const reason = [r.stateLabel, r.effect, r.cost, r.prerequisite].filter(Boolean).join('. ');
+    const poster = pilotCardPosterUrl(r);
     els.selected.innerHTML = `
+      ${poster ? `<img class="con-dossier__poster" alt="" src="${escapeHtml(poster)}">` : ''}
       <p class="con-dossier__kicker">${escapeHtml(r.kicker)}</p>
       <h2 class="con-dossier__name">${escapeHtml(r.name)}</h2>
       <p class="con-sentence">${escapeHtml(r.doorLine)}.</p>
