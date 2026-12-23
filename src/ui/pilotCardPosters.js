@@ -303,6 +303,69 @@ function sheet(ink, seed) {
 // The subjects: what each pressed card shows. One thing, big, that needs no name under it.
 
 export const SUBJECTS = Object.freeze({
+  rigger_lasso: (s) => {
+    s.field('ne');
+    s.speckle();
+    // A steel hawser cutting a loop around the wrecking ball. A second pass
+    // over the bottom of the ball makes the line cross in front.
+    const loop = Array.from({ length: 33 }, (_, i) => {
+      const a = 1.2 + i * Math.PI / 16;
+      return [238 + 181 * Math.cos(a) + 64 * Math.sin(a), 231 - 129 * Math.sin(a)];
+    });
+    s.line([[503, 48], ...loop], 13, { outline: 8, bridges: [0.17, 0.21, 0.35, 0.39, 0.73] });
+    s.line([[314, 100], [255, 193]], 21, { bridges: [0.34, 0.7] });
+    s.disc(240, 185, 33);
+    s.gear(224, 253, 114, { teeth: 10, depth: 0.17 });
+    s.disc(224, 253, 76, { fill: s.navy });
+    s.line([[183, 245], [190, 224]], 15, { outline: 0 });
+    s.line([[240, 224], [246, 201]], 15, { outline: 0 });
+    s.line([[188, 280], [212, 288], [242, 281], [263, 260], [270, 243]], 14, { outline: 0 });
+    s.line(loop.slice(14, 24), 13, { outline: 8, bridges: [0.5, 0.67] });
+    s.poly([[303, 97], [324, 137], [368, 117], [345, 79]]);
+    s.line([[352, 88], [487, 33]], 13, { outline: 8 });
+    s.star(113, 170, 47, { tips: 4, inner: 0.19 });
+    s.ticks(218, 236, { from: 2.55, to: 3.05, count: 4, r0: 177, r1: 199 });
+  },
+  conjurer_pin_rank: (s) => {
+    s.field('sw');
+    s.speckle();
+    // A rivet driven through a target. Three forks leave its point.
+    s.disc(202, 302, 94, { fill: s.navy });
+    s.ring(202, 302, 75, 11);
+    s.ring(202, 302, 45, 19, s.ink);
+    for (const fork of [
+      [[193, 295], [98, 239], [127, 233], [71, 168]],
+      [[208, 305], [322, 269], [308, 298], [401, 251]],
+      [[207, 313], [263, 369], [269, 341], [332, 411]],
+    ]) {
+      s.line(fork, 11, { outline: 6 });
+      s.star(...fork[3], 38, { tips: 6, inner: 0.28, turn: 0.16 });
+    }
+    s.star(202, 302, 67, { tips: 9, inner: 0.29, uneven: 0.5 });
+    s.poly([[189, 315], [235, 159], [306, 196]]);
+    s.poly([[210, 102], [247, 69], [365, 126], [357, 178], [312, 216], [199, 160]]);
+    s.line([[212, 104], [323, 159], [354, 133]], 11, { colour: s.navy });
+    s.line([[323, 160], [312, 207]], 10, { colour: s.navy });
+    s.rivets([[232, 141], [287, 168]], 9);
+    s.ticks(262, 168, { from: -2.88, to: -2.11, count: 4, r0: 93, r1: 138 });
+  },
+  conjurer_bomb_rank: (s) => {
+    s.field('nw');
+    s.speckle();
+    s.star(241, 259, 232, { tips: 14, inner: 0.52, uneven: 0.36, turn: 0.09, colour: s.navy });
+    s.star(241, 259, 194, { tips: 14, inner: 0.42, uneven: 0.36, turn: 0.09, colour: s.ink });
+    for (const [x, y, r] of [[115, 161, 38], [366, 321, 40], [222, 267, 101]]) {
+      const at = (a, b) => [x + a * r, y + b * r];
+      s.line([at(0.37, -1), at(0.44, -1.35), at(0.95, -1.4), at(1.09, -1.77)], r * 0.12, { outline: 6 });
+      s.poly([at(-0.13, -0.88), at(0.03, -1.28), at(0.71, -1.02), at(0.56, -0.62)], { width: 7 });
+      s.disc(x, y, r, { width: 8 });
+      s.disc(x, y, r * 0.75, { fill: s.navy });
+      s.line([at(-0.35, -0.19), at(0.24, 0.36)], r * 0.18, { outline: 0 });
+      s.line([at(-0.29, 0.35), at(0.27, -0.27)], r * 0.18, { outline: 0 });
+      s.star(...at(1.09, -1.77), r * 0.66, { tips: 8, inner: 0.4, uneven: 0.28, colour: s.navy });
+      s.star(...at(1.09, -1.77), r * 0.46, { tips: 8, inner: 0.38, uneven: 0.28 });
+    }
+  },
   // The hold points at the money: a crate with its tag on, a sign's arrow out of it, and a stack of coins where it points.
   trader_best_buyer: (s) => {
     s.field('ne');

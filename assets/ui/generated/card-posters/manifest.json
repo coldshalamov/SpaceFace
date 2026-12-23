@@ -265,6 +265,9 @@
     "set": "the same four inks as the sheets (the flood, its deeper shade, near-black navy, warm bone). Nothing is written to this folder: the page hangs an SVG data URL from pilotCardPosterUrl.",
     "used by": "src/ui/pilotCardPosters.js SUBJECTS",
     "prints": {
+      "rigger_lasso": "A grinning wrecking ball caught in a loop of steel hawser.",
+      "conjurer_pin_rank": "A rivet through a target with three forks of electricity.",
+      "conjurer_bomb_rank": "A live bomb throwing two smaller bombs clear of the blast.",
       "trader_best_buyer": "A crate with its tag on, a sign's arrow out of it, and a stack of coins where it points.",
       "prospector_steady_beam": "A beam that widens as it goes, cut ore riding it, and the slag dropping off underneath.",
       "builder_tight_seams": "A machine's plate, its tongue seated in a rock's notch, and the ore showing at the joint."
