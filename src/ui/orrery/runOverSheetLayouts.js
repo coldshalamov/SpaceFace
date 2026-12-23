@@ -7,13 +7,15 @@ const C = `${P} .sf-cabinet-entry`;
 
 const CSS = `
 @layer base {
+/* Bent tube on bare steel. It catches once when the sheet arrives, then burns. */
 ${P} > .sf-runover__flight {
-  align-self:flex-start; background:#091c1cde; border:1px solid #70ffcf; border-inline-width:5px;
-  padding:7px 17px; min-height:38px; color:#8fffdc; cursor:pointer; letter-spacing:.06em;
-  font:400 clamp(15px,2.45vh,24px)/1.1 var(--dp-face-stencil) !important;
-  box-shadow:inset 0 0 15px #33efaf25, 0 0 14px #31ffc61c;
+  align-self:flex-start; text-align:left; background:none !important; border:0 !important; box-shadow:none !important; padding:4px 0 !important; min-height:44px; cursor:pointer;
+  color:#d9fff3; font:400 min(5.6vh, calc(var(--sheet, 88vw) * .057))/1 var(--dp-face-stencil) !important; letter-spacing:.01em; white-space:nowrap;
+  text-shadow:0 0 3px #6dffcf, 0 0 14px #31ffc6, 0 0 38px rgb(49 255 198 / .6);
 }
-${P} > .sf-runover__flight:is(:hover,:focus-visible) { color:#041616; background:#8fffdc; }
+${P} > .sf-runover__flight:is(:hover,:focus-visible) { color:#fff; text-shadow:0 0 4px #8fffdc, 0 0 22px #31ffc6, 0 0 62px #31ffc6; }
+html:not(.sf-reduce-motion) ${P} > .sf-runover__flight { animation:sf-tube-catch 1.15s linear 1 backwards; }
+@keyframes sf-tube-catch { 0%,38%,46%,63%,68% { opacity:.12; } 40%,44%,65% { opacity:.9; } 74%,100% { opacity:1; } }
 
 .sf-runover.is-replaying[data-k-stage="live"] > .sf-place { display:none !important; }
 ${P} {
@@ -62,7 +64,8 @@ ${P} .sf-runover__detail, ${P} .sf-runover__next { margin:3px 0 0; font:500 clam
   ${P} .sf-runover__main { font-size:16px !important; }
   ${P} :is(.sf-runover__detail,.sf-runover__next,.sf-runover__feats) { font-size:14px !important; line-height:1.17 !important; }
 }
-${P} .sf-runover__bridge { white-space:normal; color:#ffcf5c; }
+${P} .sf-runover__bridge { white-space:normal; }
+${P} :is(.sf-runover__bridge, .sf-runover__new) { color:#ffcf5c; }
 ${P}.is-sharing > :is(.sf-cabinet-entry,.sf-runover__facts,.sf-runover__figures) { display:none !important; }
 ${P} > .sf-runover__share { flex:1; }
 ${C}, ${C} .sf-cabinet-board, ${C} label, ${C} .k-words {
@@ -121,7 +124,7 @@ ${P} .sf-runover__quiet:is(:hover,:focus-visible) { color:#ffcf5c; }
 /* The lift already shows where the last hit landed. */
 @media (max-height:640px) and (min-width:761px) {
   ${P} .sf-runover__row:first-child .sf-runover__detail:not(.sf-runover__answer) { display:none !important; }
-  ${P} .sf-runover__row:has(.sf-runover__new) .sf-runover__label { display:none !important; }
+  ${P}:has(> .sf-runover__flight) .sf-runover__row:nth-child(n+2) { display:none; }
 }
 @media (max-width:760px) {
   ${P} { --sheet:92vw; left:4vw; text-shadow:0 1px 4px black; }
