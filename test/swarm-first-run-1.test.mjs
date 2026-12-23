@@ -87,7 +87,7 @@ test('the title and visible Swarm front use Kiln’s billing before More opens',
   const pitch = panel.querySelector('.sf-play__pitch');
   assert.ok(!pitch.closest('[hidden]'), 'the pitch is visible on arrival');
   assert.equal(panel.querySelector('.sf-play__kicker').textContent, 'Madame Kiln presents');
-  assert.equal(pitch.textContent, 'Thirty rounds. One Rope. No refunds.');
+  assert.equal(pitch.textContent, 'Every wreck sticks to your wrecking ball.');
   assert.doesNotMatch(Object.values(TITLE_DOORS.swarm).join(' '), /wave/i);
   assert.doesNotMatch(front.el.textContent, /wave/i);
 });

@@ -3,6 +3,7 @@
 // hardware — logotype, legend rail, selected-row plate, status strip, build light.
 // This file owns no CSS. Continue is enabled iff a save exists, shows the exact latest slot
 // metadata, and loads that displayed slot so players trust resume before committing to a load.
+import { PITCH_LINE } from '../../data/swarmSentence.js';
 import { KILN_DARE_LINES } from '../../data/swarmDares.js';
 import { createTitleFrame } from '../views/menuFrames.js';
 import { injectDeckplate } from '../deckplate/index.js';
@@ -346,12 +347,12 @@ function showTitleLoad(r, show) {
  * probe and screen reader that looks for those words still finds them.
  */
 export const TITLE_DOORS = Object.freeze({
-  swarm: Object.freeze({ kicker: 'Arcade runs', name: 'Swarm', line: 'Rope it, throw it, make time almost stop.', go: 'Play Swarm' }),
+  swarm: Object.freeze({ kicker: 'Madame Kiln presents', name: 'Swarm', line: "You're out on bail. Kiln holds the deposit.", go: 'Play Swarm' }),
   adventure: Object.freeze({ kicker: 'Open world', name: 'Adventure', line: 'Work, build and fight in a living system.', go: 'New adventure', goSaved: 'Continue' }),
 });
 
 /** The one line under the name. */
-export const TITLE_STRAPLINE = 'Rope it, throw it, fight.';
+export const TITLE_STRAPLINE = PITCH_LINE;
 
 /** Continue names the newest saved slot, including a newly saved adventure. */
 export function latestContinueSave(slots) {

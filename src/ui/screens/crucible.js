@@ -8,7 +8,7 @@
 // run's story through its score, consequences and build. The DOM uses `el` + appendChild so
 // the results surface also mounts against the focused test document.
 
-import { yearsFromScore, yearsWords } from '../../data/swarmSentence.js';
+import { PITCH_LINE, yearsFromScore, yearsWords } from '../../data/swarmSentence.js';
 import { dareOffer, eligibleDares } from '../../data/swarmDares.js';
 import { dareIsWatched } from '../../systems/swarmDares.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
@@ -748,7 +748,7 @@ export const GHOST_CARD = Object.freeze({
 });
 
 /** What a run is, in the front's own words (04_SWARM.md §1-2). */
-export const SWARM_FRONT_PITCH = 'Thirty rounds. One Rope. No refunds.';
+export const SWARM_FRONT_PITCH = PITCH_LINE;
 
 function weeklyDoorCard() {
   const id = weeklyMutatorForNow();
