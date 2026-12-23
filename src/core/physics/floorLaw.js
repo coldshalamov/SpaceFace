@@ -668,6 +668,14 @@ export function buildFloorBodyColliderDesc(R, entity, spec, material, law, captu
   return desc;
 }
 
+function bladeKeelDesc(R, hl, halfHeight, hw, cheekX, cheekZ) {
+  const points = [];
+  for (const y of [-halfHeight, halfHeight]) for (const side of [-1, 1]) {
+    points.push(hl, y, hw * side, cheekX, y, cheekZ * side, -hl, y, hw * side);
+  }
+  return R.ColliderDesc.convexHull(new Float32Array(points));
+}
+
 /** Loose-body contacts use the craft's footprint and height. Craft-craft contacts keep the hull. */
 export function buildKeelColliderDesc(R, entity, spec, material, law, captureContactImpacts = true) {
   const proportions = resolveCraftProportions(entity, spec);
@@ -678,7 +686,10 @@ export function buildKeelColliderDesc(R, entity, spec, material, law, captureCon
   const cx = finite(com.x, 0);
   const cz = finite(com.z, 0);
   const halfHeight = Math.max(KEEL_MIN_HALF_HEIGHT, positive(proportions && proportions.height, 0.35) * R_ref);
-  const desc = R.ColliderDesc.cuboid(hl, halfHeight, hw)
+  // The pilot's ram blade is wider than the truck behind it: drums meet its cheeks, not a box inside them.
+  const blade = entity?.isPlayer === true ? entity.data?.derived?.signature?.blade : null;
+  const desc = (blade ? bladeKeelDesc(R, hl, halfHeight, hw, blade.cheekX * R_ref, blade.halfWidth * R_ref)
+    : R.ColliderDesc.cuboid(hl, halfHeight, hw))
     .setTranslation(cx, law.hoverY, cz)
     .setDensity(0)
     .setFriction(0)

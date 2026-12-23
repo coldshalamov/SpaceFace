@@ -288,7 +288,7 @@ export const SHIPS = [
       blade: Object.freeze({
         armS: 0.65, minClosing: 120, centreShare: 0.3, cheekDeg: 14, peelDeg: 35, maxMassRatio: 1.5,
         throwMult: 1.25, speedCost: 0.12, recoil: 0.1,
-        halfWidth: 0.517,   // cheek tip off the centre line, in hull radii: 5.2 m on the model
+        halfWidth: 0.517, cheekX: 0.67,   // the cheek tip, in hull radii off the centre line and ahead of it
       }),
     }),
     hull: 560, shield: 55, baseShieldRegen: 9, cargo: 800, mass: 33, handling: 0.6,

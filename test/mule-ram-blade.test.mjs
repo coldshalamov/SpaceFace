@@ -176,6 +176,12 @@ test('a loose drum is thrown, not a wall', async t => {
   assert.deepEqual(h.struck.map(p => p.stopped), [false]);
 });
 
+test('a tall loose drum on the Foundry deck meets the cheek tip, not the narrower truck behind it', async t => {
+  const h = await boot(t, [['prop', 260, 27.5, { radius: 20, mass: 9 }]]);
+  charge(h);
+  assert.equal(h.struck[0]?.targetId, h.spawned[0].id);
+});
+
 test('Snowplow does not kill the ship the blade is throwing', async t => {
   const h = await boot(t, [['wasp_swarmer', 260, 0]]);
   h.state.run.pilot = { ...h.state.run.pilot, nodes: [...(h.state.run.pilot?.nodes || []), 'juggernaut_snowplough'] };
