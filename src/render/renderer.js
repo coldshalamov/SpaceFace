@@ -15535,8 +15535,8 @@ export const render = {
       }
     });
     onBus('lagrange:swallowed', (p) => this._arenaStageSet?.swallow?.(p));
-    onBus('lagrange:ride', (p) => this._arenaStageSet?.ride?.(this.state.entities.get(p.entityId), false));
-    onBus('lagrange:slingshot', (p) => this._arenaStageSet?.ride?.(this.state.entities.get(p.entityId), true));
+    onBus('lagrange:ride', (p) => this._arenaStageSet?.ride?.(this.state.entities.get(p.entityId), p));
+    onBus('lagrange:slingshot', () => this._arenaStageSet?.slung?.());
     onBus('entity:destroyed', (receipt) => this._onPresentationEntityDestroyed(receipt), { presentation: true });
     // A committed packet owns represented ship fits. This event remains the entry
     // point for structural hull and loadout changes.

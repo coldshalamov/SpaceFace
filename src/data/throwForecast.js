@@ -18,7 +18,7 @@ import { launchPlan, burstPlan, springAccel } from '../matter/aggregateMass.js';
 import { predictTrajectory, createTrajectoryBuffer, TRAJECTORY_BUDGET } from '../matter/aggregateTrajectory.js';
 import { knotThrowDirection } from '../matter/collectorKnot.js';
 import { COLLECTOR_KNOT } from './collectorKnot.js';
-import { lagrangeCoreField, lagrangeRides, turnLagrangeRide } from '../systems/lagrangeCrucible.js';
+import { LAGRANGE_RIDE_SPEED, lagrangeCoreField, startLagrangeRide, stepLagrangeRide } from '../systems/lagrangeCrucible.js';
 import { SIM_DT } from '../core/clock.js';
 
 export const FORECAST_NOTE = 'Forecast — moving bodies and fields change it';
@@ -94,7 +94,7 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
   const core = lagrangeCoreField(state, live);
 
   // Candidate corridor along the straight line, widened for the ball and the pad.
-  const reach = speed * horizonS;
+  const reach = (core ? Math.max(speed, LAGRANGE_RIDE_SPEED) : speed) * horizonS;
   const ux = exit.x / speed, uz = exit.z / speed;
   const mid = core ? start : { x: start.x + ux * reach * 0.5, z: start.z + uz * reach * 0.5 };
   queryPhysicalBodies(state, mid, (core ? reach : reach * 0.5) + radius + CORRIDOR_PAD_WU, null, _query, { readOnly: true });
@@ -123,23 +123,23 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
   if (_cands.length > TRAJECTORY_BUDGET.maxBodies) _cands.length = TRAJECTORY_BUDGET.maxBodies;
 
   // The same field kernel the ball feels in execution, sampled per fixed step.
-  let fieldAccel = null;
+  let fieldAccel = null, ride = null, rideFrom = Infinity, rideTo = Infinity;
   if (live.length) {
     const profile = fieldBodyProfile(ball, state, _profile);
     const gated = fieldVelocityTermApplies(ball, profile);
     const now = simNow(state);
-    let rideRadius = null;
     fieldAccel = (x, z, vx, vz, t, out) => {
       _inside.length = 0;
       for (let j = 0; j < live.length; j++) if (fieldContainsPoint(live[j], x, z)) _inside.push(live[j]);
       if (!_inside.length) { out.ax = 0; out.az = 0; return out; }
       _P.x = x; _P.z = z; _V.x = vx; _V.z = vz;
       sampleFieldAcceleration(_P, gated ? _V : null, _inside, now + t, profile, out);
-      if (core && lagrangeRides(x - core.center.x, z - core.center.z, vx, vz)) {
-        rideRadius ??= Math.hypot(x - core.center.x, z - core.center.z);
-        turnLagrangeRide(x - core.center.x, z - core.center.z, vx, vz, rideRadius, SIM_DT, _ride);
-        out.ax += (_ride.x - vx) / SIM_DT;
-        out.az += (_ride.z - vz) / SIM_DT;
+      if (core && rideTo === Infinity) {
+        const dx = x - core.center.x, dz = z - core.center.z;
+        if (!ride && (ride = startLagrangeRide(dx, dz, vx, vz))) rideFrom = t;
+        const went = ride && stepLagrangeRide(ride, dx, dz, vx, vz, SIM_DT, _ride);
+        if (went) { out.ax += (_ride.x - vx) / SIM_DT; out.az += (_ride.z - vz) / SIM_DT; }
+        if (ride && went !== 'round') rideTo = t;
       }
       return out;
     };
@@ -155,7 +155,8 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
     points,
     hit: im.hit ? { id: im.id, t: im.t, x: im.x, z: im.z, relSpeed: im.relSpeed } : null,
     hitBody: im.hit && im.index >= 0 ? _cands[im.index] : null,
-    endT: _buf.endT, fieldAware: _buf.fieldAware, conditional: true, radius, core: core && core.center,
+    endT: _buf.endT, fieldAware: _buf.fieldAware, conditional: true, radius,
+    rideFrom, rideTo, // when it is on its way round Lagrange's core
   };
 }
 

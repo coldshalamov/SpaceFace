@@ -28,6 +28,7 @@ import {
 import {
   lagrangeInnerThroat,
   lagrangeInnerThroatRead,
+  lagrangeRidePath,
   lagrangeSlingshotRead,
   planLagrangeSpaceInstall,
 } from '../src/systems/lagrangeCrucible.js';
@@ -507,13 +508,18 @@ test('the shared stage mounts the shelf, vortex, rim, gate approaches and the co
     near(wrecks.material.uniforms.uClock.value, 1 / 240, 'reduced motion still turns the well, slower', 1e-7);
     assert.deepEqual([well, wrecks].map(mesh => mesh.geometry.getAttribute('position').version), versions,
       'the orbits need no upload');
-    // A load on its way round, 500 from the core: its wake comes up behind it and goes when it is lost.
-    const load = { alive: true, pos: { x: 90 - 1050 + 500, z: -140 }, vel: { x: 0, z: 240 } };
-    stage.ride(load, false);
-    for (let i = 0; i < 60; i++) stage.frame(1 / 60, {});
+    // A load on its way round, let go 500 from the core: its wake comes up behind it and goes when it is lost.
+    const load = { alive: true, pos: { x: 90 - 1050 + 500, z: -140 } };
+    stage.ride(load, { from: 500, way: 1 });
+    for (let i = 1; i <= 60; i++) {
+      const lap = i / 60, r = lagrangeRidePath(500, lap);
+      load.pos.x = 90 - 1050 + Math.cos(lap) * r; load.pos.z = -140 + Math.sin(lap) * r;
+      stage.frame(1 / 60, {});
+    }
     const wake = well.material.uniforms.uRide.value;
-    near(wake.x, 0, 'the wake starts at the load', 1e-6);
-    near(wake.y, 500, 'on the circle it is riding', 1e-6);
+    near(wake.x, 1, 'the wake starts at the load', 1e-6);
+    near(wake.y, 1, 'and reaches back to where it was let go', 1e-6);
+    near(well.material.uniforms.uPath.value.y, 0, 'on the path it is riding', 1e-6);
     assert.ok(wake.w > 0.9);
     load.alive = false;
     for (let i = 0; i < 120; i++) stage.frame(1 / 60, {});

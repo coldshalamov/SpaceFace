@@ -53,7 +53,7 @@ import { proxyWorldPrimitives, resolveCollisionProxyManifest } from './collision
 import { TRAJECTORY_BUDGET } from '../matter/aggregateTrajectory.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { HAUL, haulBreaks, haulLeavesGlass } from './haul.js';
-import { lagrangeRides } from '../systems/lagrangeCrucible.js';
+import { LAGRANGE_ARENA_ID, LAGRANGE_RIDE_SPEED } from '../systems/lagrangeCrucible.js';
 import { hasRelic } from './relics.js';
 import {
   TELEKINESIS_MIN_EDGE_WU, salvoImpulse, telekinesisBoxCatches, telekinesisBoxQuery,
@@ -811,8 +811,7 @@ function endAtWallOrBurst(forecast, pilot, radius) {
     _from.x = p[i * 2 - 2]; _from.z = p[i * 2 - 1];
     const x = p[i * 2], z = p[i * 2 + 1], dx = x - _from.x, dz = z - _from.z;
     // On its way round Lagrange's core a throw does not burst at the edge of the glass.
-    const core = forecast.core;
-    let cut = core && lagrangeRides(_from.x - core.x, _from.z - core.z, dx / SAMPLE_S, dz / SAMPLE_S) ? Infinity
+    let cut = i * SAMPLE_S > forecast.rideFrom && (i - 1) * SAMPLE_S <= forecast.rideTo ? Infinity
       : burstShare(pilot, _from.x, _from.z, x, z, (i - 1) * SAMPLE_S, i === last ? forecast.endT : i * SAMPLE_S);
     let wall = -1;
     for (let k = 0; k < _walls.length; k++) {
@@ -837,7 +836,9 @@ function endAtWallOrBurst(forecast, pilot, radius) {
 function throwPlan(state, player, ball, radius, dir, strength, rope) {
   const speed = Math.hypot(_exit.x, _exit.z);
   if (!(speed > 1)) return null;
-  gatherWalls(state, ball.pos, speed * TRAJECTORY_BUDGET.horizonS + radius, radius);
+  // Round Lagrange's core even a slow throw covers ground.
+  const pace = state.run?.arenaId === LAGRANGE_ARENA_ID ? Math.max(speed, LAGRANGE_RIDE_SPEED) : speed;
+  gatherWalls(state, ball.pos, pace * TRAJECTORY_BUDGET.horizonS + radius, radius);
   const lump = Object.create(ball, {
     radius: { value: radius },
     physicsBody: { value: { mass: ball.mass, ...(ball.physicsBody || null), radius } },

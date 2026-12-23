@@ -151,8 +151,9 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
       const cz = level.vortex.z;
       return vortex.swallow({ x: info.x - center.x - cx, z: info.z - center.z - cz, scale: info.scale });
     },
-    /** The core has hold of this live body, or (`slung`) has just thrown it on. */
-    ride(body, slung) { vortex?.ride(body, slung); },
+    /** The core has hold of this live body; `ride` is the event that said so. */
+    ride(body, ride) { vortex?.ride(body, ride, center); },
+    slung() { vortex?.slung(); },
     frame(dt, frameOpts = {}) {
       const membrane = frameOpts && typeof frameOpts.toLocal === 'function'
         ? frameOpts

@@ -111,10 +111,11 @@ import { SURVIVAL_COHORT_TAG } from './waveMaterialization.js';
 import { compileSwarmOptic } from '../data/swarmOpticArenas.js';
 import { CRYO_ARENA_ID } from './cryoDriftArena.js';
 import {
-  LAGRANGE_ARENA_ID, endLagrangeRide, isLagrangeRide, markLagrangeSlingshot, stepLagrangeRide, stepLagrangeSlingshot,
+  LAGRANGE_ARENA_ID, markLagrangeRide, markLagrangeSlingshot, startLagrangeRide, stepLagrangeRide, stepLagrangeSlingshot,
 } from './lagrangeCrucible.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
 import { SIM_DT } from '../core/clock.js';
+import { LAGRANGE_CORE } from '../data/lagrangeLevel.js';
 import { crusherPhase, shutterPhase } from '../data/arenaModuleLibrary.js';
 
 /** Marker on every rock this system creates, so teardown and census never touch sector terrain. */
@@ -142,6 +143,7 @@ const WELL_SOLID_TYPES = new Set(['asteroid', 'wreck', 'station']);
 const ARENA_SOLID_TYPES = Object.freeze(['asteroid', 'station', 'wreck']);
 const ARENA_HULL_TYPES = Object.freeze(['ship', 'drone']);
 const ARENA_OPTIC_TYPES = Object.freeze(['asteroid', 'wreck', 'station', 'ship', 'drone']);
+const _rideVel = { x: 0, z: 0 };
 const ARENA_LAGRANGE_TYPES = Object.freeze(['ship', 'drone', 'asteroid', 'wreck', 'debris', 'payload', 'prop']);
 const _arenaTypeScratch = [];
 const _arenaMapScratch = [];
@@ -1154,33 +1156,51 @@ export const swarmArena = {
       if (!body || body.alive === false || !body.pos || !body.vel
         || !ARENA_LAGRANGE_TYPES.includes(body.type)
         || !isDynamicPhysicsBodyEntity(body)) continue;
-      const cap = body.id === state.playerId ? 900 : 1400;
-      const dv = stepLagrangeSlingshot(this._slingshotPasses, body, level.at, cap);
       const thrown = body.id !== heldId && Number(body.data?.thrownByPlayerUntil) >= now;
-      if (!dv) {
-        if (thrown) this._lagrangeRideStep(state, level, body, now);
-        else if (body.id === heldId) endLagrangeRide(this._slingshotPasses, body);
-        continue;
-      }
+      if (thrown && this._lagrangeRideStep(state, level, body, now)) continue;
+      const pass = this._slingshotPasses.get(body);
+      // Back on the Rope: letting go once more is a new ride.
+      if (pass && body.id === heldId) { pass.ride = null; pass.spent = false; }
+      // One lap a throw, wherever it goes from there.
+      if (pass?.spent && thrown) continue;
+      const dv = stepLagrangeSlingshot(this._slingshotPasses, body, level.at, body.id === state.playerId ? 900 : 1400);
+      if (!dv) continue;
       const mass = resolvePhysicsBodySpec(body).mass;
       if (!queuePhysicsImpulse(body, { x: dv.x * mass, z: dv.z * mass }, { tick: state.tick })) continue;
-      markLagrangeSlingshot(body, now);
-      this.bus?.emit('lagrange:slingshot', { entityId: body.id, pos: { x: body.pos.x, z: body.pos.z } });
-      if (thrown || body.id === state.playerId) this.bus?.emit('audio:cue', { id: 'massline.slingshotApex' });
+      this._lagrangeSlung(body, now, thrown || body.id === state.playerId);
     }
+  },
+
+  _lagrangeSlung(body, now, heard) {
+    markLagrangeSlingshot(body, now);
+    this.bus?.emit('lagrange:slingshot', { entityId: body.id, pos: { x: body.pos.x, z: body.pos.z } });
+    if (heard) this.bus?.emit('audio:cue', { id: 'massline.slingshotApex' });
   },
 
   /** What the pilot let go in the band goes once round the core, and stays his throw all the way. */
   _lagrangeRideStep(state, level, body, now) {
-    const riding = isLagrangeRide(body, state.tick);
-    const turn = stepLagrangeRide(this._slingshotPasses, body, level.at, state.tick, SIM_DT);
-    if (!turn) return;
+    const passes = this._slingshotPasses;
+    const dx = body.pos.x - level.at.x - LAGRANGE_CORE.x, dz = body.pos.z - level.at.z - LAGRANGE_CORE.z;
+    let pass = passes.get(body);
+    if (pass?.spent) return false;
+    if (!pass?.ride) {
+      const ride = startLagrangeRide(dx, dz, body.vel.x, body.vel.z);
+      if (!ride) return false;
+      if (!pass) passes.set(body, pass = { angle: ride.angle, travel: 0, ride: null, spent: false });
+      pass.ride = ride;
+      this.bus?.emit('lagrange:ride', { entityId: body.id, pos: { x: body.pos.x, z: body.pos.z }, from: ride.from, way: ride.way });
+    }
+    const went = stepLagrangeRide(pass.ride, dx, dz, body.vel.x, body.vel.z, SIM_DT, _rideVel);
+    if (went !== 'round') { pass.ride = null; pass.spent = true; }
+    if (!went) return false;
     const mass = resolvePhysicsBodySpec(body).mass;
-    if (!queuePhysicsImpulse(body, { x: turn.x * mass, z: turn.z * mass }, { tick: state.tick })) return;
-    markLagrangeSlingshot(body, now);
+    queuePhysicsImpulse(body, { x: (_rideVel.x - body.vel.x) * mass, z: (_rideVel.z - body.vel.z) * mass }, { tick: state.tick });
+    markLagrangeRide(body, state.tick);
     // A living ship gets its helm back when the throw runs out; dead weight is thrown until it lands.
     if (body.type !== 'ship' && body.type !== 'drone' && body.data.thrownByPlayerUntil - now < 2) stampPlayerThrow(state, body);
-    if (!riding) this.bus?.emit('lagrange:ride', { entityId: body.id, pos: { x: body.pos.x, z: body.pos.z } });
+    if (went === 'slung') this._lagrangeSlung(body, now, true);
+    else markLagrangeSlingshot(body, now);
+    return true;
   },
 
   /**

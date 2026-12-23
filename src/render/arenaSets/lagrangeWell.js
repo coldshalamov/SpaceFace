@@ -11,6 +11,7 @@
 // Presentation only. Nothing here is higher than WRECK_CEILING_Y, except the throat, which does swallow.
 
 import * as THREE from 'three';
+import { LAGRANGE_RIDE_RADIUS, lagrangeRidePath } from '../../systems/lagrangeCrucible.js';
 
 const TAU = Math.PI * 2;
 export const WELL_RIM_WU = 1500;
@@ -24,7 +25,6 @@ const LEAN = 0.577;
 const MOUTH_WU = 270;
 const STAR_GLOW_WU = 330;
 const WAKE_STEPS = 40;
-const WAKE_MAX_S = 14;
 const SWALLOW_S = 0.7;
 const SWALLOW_POOL = 6;
 const KIND = Object.freeze({ dust: 0, mouth: 1, star: 2, wake: 3 });
@@ -92,18 +92,21 @@ function dustTexture(size) {
 
 const WELL_VERT = /* glsl */`
 uniform float uClock;
-uniform vec4 uRide;   // angle, radius, way round, strength
+uniform vec4 uRide;   // angle, how far round (radians), way round, strength
+uniform vec2 uPath;   // how far out it was let go, how far off the path it is
 attribute vec4 aWell; // kind, and three numbers that kind reads
 varying vec4 vWell;
 void main() {
   vec3 p = position;
   vWell = aWell;
   if (aWell.x > 2.5) {
-    // The wake lies on the circle the load is riding, behind it.
-    float behind = aWell.y * 1.15 + 0.03;
+    // The wake lies on the path the load has come (lagrangeRidePath), back to where it was let go.
+    float behind = min(aWell.y * 1.25 + 0.03, uRide.y);
     float a = uRide.x - uRide.z * behind;
     // Which side is which turns over with the way round, so the strip always faces up.
-    float r = uRide.y - aWell.z * uRide.z * (1.5 + 7.0 * (1.0 - aWell.y)) * step(0.001, uRide.w);
+    float inner = min(uPath.x, ${LAGRANGE_RIDE_RADIUS.toFixed(1)});
+    float r = inner + (uPath.x - inner) * pow(abs(cos((uRide.y - behind) * 0.5)), 16.0) + uPath.y * (1.0 - aWell.y);
+    r -= aWell.z * uRide.z * (1.5 + 7.0 * (1.0 - aWell.y)) * step(0.001, uRide.w);
     p = vec3(cos(a) * r, 0.0, sin(a) * r);
   } else if (aWell.x > 0.5 && aWell.x < 1.5) {
     // A steady turn at flight height, the same way round as the wrecks.
@@ -180,7 +183,8 @@ function wellMaterial(texture, throat = 0.35) {
       uClock: { value: 0 },
       uThroat: { value: throat },
       uFlare: { value: 0 },
-      uRide: { value: new THREE.Vector4(0, 500, 1, 0) },
+      uRide: { value: new THREE.Vector4(0, 0, 1, 0) },
+      uPath: { value: new THREE.Vector2(500, 0) },
     },
     transparent: true,
     blending: THREE.AdditiveBlending,
@@ -382,11 +386,12 @@ function wreckPlaces(rand) {
     ['gear', 980, 3.1, 4.0, 0], ['hulk', 700, 3.7, 2.4, -0.2], ['hulk', 1080, 4.6, 3.2, 0.1], ['gear', 860, 5.2, 3.2, 0],
   );
   // Angle 0 is east of the core, where the round opens, and the wrecks go clockwise on the screen from there.
-  string('crate', 24, -0.35, 0.95, 1230, 640, 2.2, 34, false);
-  string('crate', 20, 2.4, 4.4, 900, 420, 2.2, 34, false);
-  string('plate', 30, -0.6, 5.6, 1300, 380, 2.0, 260, true);
-  string('rock', 64, -0.7, 5.5, 1380, 420, 16, 340, true);
-  string('rock', 36, 0, 6.2, 560, 200, 11, 160, true);
+  // All of it is far bigger than what you can throw, so none of it is worth a Rope. Stone and plate gather
+  // round the far side, clear of the launch pocket, where the throwable ones lie.
+  string('crate', 16, -0.35, 0.95, 1230, 640, 2.8, 34, false);
+  string('crate', 13, 2.4, 4.4, 900, 480, 2.8, 34, false);
+  string('plate', 9, 0.9, 5.7, 820, 440, 3.6, 120, true);
+  string('rock', 8, 0.7, 5.5, 820, 470, 42, 140, true);
   return places;
 }
 
@@ -489,8 +494,8 @@ export function mountLagrangeWell(ctx, opts) {
 
   const drops = Array.from({ length: SWALLOW_POOL }, () => ({ t: Infinity, x: 0, z: 0, scale: 0 }));
   const pose = new THREE.Object3D();
-  let nextDrop = 0, flare = 0, rider = null, rideS = 0, flash = 0;
-  const wake = well.uniforms.uRide.value;
+  let nextDrop = 0, flare = 0, rider = null, flash = 0;
+  const wake = well.uniforms.uRide.value, path = well.uniforms.uPath.value;
 
   const swallow = ({ x, z, scale } = {}) => {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
@@ -528,21 +533,16 @@ export function mountLagrangeWell(ctx, opts) {
   };
 
   const stepWake = (dt, center) => {
-    rideS += dt;
     flash = Math.max(0, flash - dt * 2.5);
-    let want = 0;
-    if (rider && rider.alive !== false && rideS < WAKE_MAX_S) {
-      const x = rider.pos.x - center.x - opts.x, z = rider.pos.z - center.z - opts.z, r = Math.hypot(x, z);
-      const way = x * rider.vel.z - z * rider.vel.x;
-      if (r > 300 && r < 830 && Math.abs(way) > Math.abs(x * rider.vel.x + z * rider.vel.z)) {
-        wake.x = Math.atan2(z, x);
-        wake.y = r;
-        wake.z = way < 0 ? -1 : 1;
-        want = 1;
-      }
+    if (rider) {
+      const x = rider.pos.x - center.x - opts.x, z = rider.pos.z - center.z - opts.z;
+      const angle = Math.atan2(z, x), step = Math.atan2(Math.sin(angle - wake.x), Math.cos(angle - wake.x)) * wake.z;
+      const off = Math.hypot(x, z) - lagrangeRidePath(path.x, wake.y + step);
+      // Dead, turned back, or knocked off the path: the wake goes out where it lies.
+      if (rider.alive === false || step < -0.02 || Math.abs(off) > 90 || wake.y + step >= TAU) rider = null;
+      else { wake.x = angle; wake.y += step; path.y = off; }
     }
-    if (!want) rider = null;
-    wake.w += (want - wake.w) * Math.min(1, dt * 6);
+    wake.w += ((rider ? 1 : 0) - wake.w) * Math.min(1, dt * 6);
     if (wake.w < 0.004) wake.w = 0;
   };
 
@@ -553,17 +553,20 @@ export function mountLagrangeWell(ctx, opts) {
     flare = Math.max(0, flare - dt * 2);
     well.uniforms.uFlare.value = flare + flash * 0.4;
     if (falling.visible) stepDrops(dt, motionReduce, flashReduce);
-    if (rider || wake.w > 0) stepWake(dt, center);
+    if (rider || wake.w > 0 || flash > 0) stepWake(dt, center);
   });
 
   return {
     group, swallow,
-    /** `slung`: it has just come off the curve and been thrown on. */
-    ride(body, slung = false) {
-      if (!body?.pos || !body.vel) return;
-      if (rider !== body) { rider = body; rideS = 0; }
-      if (slung) flash = 1;
+    /** The core has hold of this live body, let go `from` out and going round `way`. */
+    ride(body, { from, way }, center) {
+      if (!body?.pos) return;
+      rider = body;
+      path.set(from, 0);
+      wake.set(Math.atan2(body.pos.z - center.z - opts.z, body.pos.x - center.x - opts.x), 0, way, 0);
     },
+    /** It has been thrown on. */
+    slung() { flash = 1; },
   };
 }
 
