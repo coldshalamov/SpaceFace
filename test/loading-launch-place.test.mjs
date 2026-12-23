@@ -185,22 +185,22 @@ test('a percent held 1.5 s becomes a moving bar; the next numeral change gives t
   try {
     const stage = { id: 'authored-visuals', progress: 0.9, label: 'Building the opening scene' };
     bus.emit('game:loadingProgress', stage);
-    assert.equal(pct.textContent, '90%');
+    assert.equal(pct.textContent, '29%', 'the stages fill the first third of a launch');
     assert.equal('stalled' in row.dataset, false, 'a fresh numeral is not stalled');
 
     clock += 1500;
     bus.emit('game:loadingProgress', stage);
     assert.equal('stalled' in row.dataset, true, '1.5 s on one numeral marks the row stalled');
 
-    clock += 1700;  // 3.2 s on 90%
+    clock += 1700;  // 3.2 s on one numeral
     bus.emit('game:loadingProgress', stage);
-    assert.equal(pct.textContent, '90%');
+    assert.equal(pct.textContent, '29%');
     assert.equal('stalled' in row.dataset, true, 'the same numeral held longer keeps the row stalled');
     assert.equal(label.textContent.length > 0, true, 'the stage word stays');
 
     clock += 100;
     bus.emit('game:loadingProgress', { ...stage, progress: 0.95 });
-    assert.equal(pct.textContent, '95%');
+    assert.equal(pct.textContent, '31%');
     assert.equal('stalled' in row.dataset, false, 'the next numeral change clears the stall');
   } finally {
     presenter.destroy();

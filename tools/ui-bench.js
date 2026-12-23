@@ -1277,7 +1277,10 @@ async function mountLoadingShot(shot = {}) {
   state.mode = kind === 'boot' ? 'boot' : 'loading';
   if (kind === 'swarm' || kind === 'failed') bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
   else if (kind === 'adventure') bus.emit('game:new', { name: 'Wren', starter: 'starter_hitch', shipId: 'ship_kestrel', difficulty: 'standard' });
-  else if (kind === 'restore') bus.emit('game:load', { slot: 'quick' });
+  else if (kind === 'restore') {
+    bus.emit('game:load', { slot: 'quick' });
+    bus.emit('save:envelopePrepared', { slot: 'quick', data: { player: { activeShipIndex: 0, ownedShips: [{ defId: 'ship_kestrel' }] } } });
+  }
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const stages = kind === 'boot' || kind === 'startup-failed'
     ? [{ id: 'boot-menu', progress: .96, ceiling: .997, label: 'Opening the command deck', detail: 'All systems online' }]

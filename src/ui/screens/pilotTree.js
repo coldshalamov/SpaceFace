@@ -366,7 +366,9 @@ export const pilotTreeScreen = {
     const wrap = (text, maxW, px) => {
       if (!this._g) return [String(text)];
       this._g.font = kitFont(500, px);
-      return wrapCanvasLines((value) => this._g.measureText(value).width, text, maxW);
+      const width = (value) => this._g.measureText(value).width;
+      // A skill's name breaks between words, never inside one.
+      return wrapCanvasLines(width, text, Math.max(maxW, ...String(text).split(/\s+/).map(width)));
     };
     this._sky = createConstellation(skyHost, {
       measure,

@@ -565,6 +565,11 @@ html.sf-reduce-motion .boot-ring__emblem { animation:none; }
 @media (prefers-reduced-motion:reduce) {
   #boot-overlay[data-loading-scene] .sf-place * { animation:none !important; }
 }
+/* Continue: your ship on the plinth, in the painting's own coordinates. */
+.boot-berth { position:absolute; left:54.5%; top:28%; width:40%; height:40%; object-fit:contain;
+  filter:brightness(.82) sepia(.18) drop-shadow(0 .5vw .5vw rgb(0 0 0 / .8)); animation:boot-berth-in .3s ease-out; }
+@keyframes boot-berth-in { from { opacity:0; } }
+html.sf-reduce-motion .boot-berth { animation:none; }
 @keyframes launch-approach { to { transform:scale(var(--approach, 1.045)); } }
 #boot-overlay[data-loading-scene] .boot-lockup {
   inset:auto auto 4% 4.4vw; transform:none; z-index:2; width:min(34vw, 490px);
@@ -619,7 +624,7 @@ html.sf-reduce-motion .boot-ring__emblem { animation:none; }
 @media (max-aspect-ratio:1/1) {
   #boot-overlay[data-loading-scene] .sf-place { --place-height:min(64vh, 118vw); }
   #boot-overlay[data-loading-scene] .sf-place__fit { --at-x:.84 !important; }
-  #boot-overlay[data-launch-room="cell-door"] .sf-place__fit { --at-x:.965 !important; }
+  #boot-overlay:is([data-launch-room="cell-door"], [data-launch-room="save-hall"]) .sf-place__fit { --at-x:.965 !important; }
   #boot-overlay[data-loading-scene] .sf-place__shade { background:linear-gradient(transparent 76%, #05070a) !important; }
   #boot-overlay[data-loading-scene] { background:#05070a; }
   #boot-overlay[data-loading-scene] .boot-flt { inset:73% auto auto 6vw; }

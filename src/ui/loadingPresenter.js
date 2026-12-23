@@ -1,5 +1,6 @@
 import { getBootVisualizer } from './bootVisualizer.js';
 import { matchesLaunchGeneration } from '../core/gameStartRecovery.js';
+import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import { cancelUiFrame, requestUiFrame, supportsUiFrames } from './uiFrameClock.js';
 import { getSharedLoadingDriver } from './loadingProgressDriver.js';
 import { observeBootWork, createBootWorkAccumulator } from '../core/bootWork.js';
@@ -529,6 +530,19 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     ship.addEventListener('animationend', () => ship.remove());
     launchRoom.el.appendChild(ship);
   }
+  /** Continue: the ship in the save stands on the plinth from the moment the save is read. */
+  function seatSavedShip(payload) {
+    const player = (payload.data || payload.envelope?.data)?.player;
+    const id = (player?.ownedShips?.[player.activeShipIndex] || player?.ownedShips?.[0])?.defId;
+    const fit = scene === 'restore' && launchRoom?.el.querySelector('[data-place="save-hall"]');
+    if (!fit || !/^ship_[a-z_]+$/.test(id || '')) return;
+    fit.querySelector('.boot-berth')?.remove();
+    const ship = make('img', 'boot-berth');
+    ship.alt = '';
+    ship.addEventListener('error', () => ship.remove());
+    ship.src = runtimeAssetUrl(`assets/ui/renders/hulls/${id}.hero.webp`, import.meta.url);
+    fit.appendChild(ship);
+  }
   function applyScene(on) {
     const room = on && LAUNCH_ROOMS[scene];
     if (room) {
@@ -685,6 +699,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     const slot = payload && payload.slot != null ? String(payload.slot) : null;
     if (loadingSlot != null && slot != null && slot !== loadingSlot) return;
     loadPending = false;
+    seatSavedShip(payload);
     const name = sectorNameFromEnvelope(payload);
     setDestination('restore', name ? name : RESTORE_DESTINATION);
     restoredNamed = true;

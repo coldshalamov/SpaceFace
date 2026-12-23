@@ -2402,10 +2402,10 @@ test('the session\'s own requirement drives the count, the lift and the failure 
     const veil = launchVeil(t);
     const requirement = getLoadSession(veil.state.render).beginRequirement(spec);
     veil.pump(1);
-    assert.equal(veil.detail.textContent, 'Loading ships — 0 of 2');
+    assert.equal(veil.detail.textContent, '0 of 2');
     requirement.completeUnit('ship:1');
     veil.pump(1);
-    assert.equal(veil.detail.textContent, 'Loading ships — 1 of 2');
+    assert.equal(veil.detail.textContent, '1 of 2');
     requirement.completeUnit('leaf:a', { contextEpoch: 0 });
     requirement.markAttached({ contextEpoch: 0 });
     requirement.noteGpuReceipt({ contextEpoch: 0 });
@@ -2432,12 +2432,12 @@ test('the session\'s own requirement drives the count, the lift and the failure 
 test('the detail line counts unique required units and never counts backwards', (t) => {
   const requirement = fakeRequirement({ completed: 10, total: 40 });
   const veil = launchVeil(t, { requirement });
-  assert.equal(veil.detail.textContent, 'Hanging the floodlights — 10 of 40');
+  assert.equal(veil.detail.textContent, '10 of 40');
   requirement.publish({ completed: 24 });
-  assert.equal(veil.detail.textContent, 'Hanging the floodlights — 24 of 40');
+  assert.equal(veil.detail.textContent, '24 of 40');
   requirement.publish({ completed: 8 });
-  assert.equal(veil.detail.textContent, 'Hanging the floodlights', 'a lower count drops the number');
+  assert.equal(veil.detail.textContent, '', 'a lower count drops the number');
   requirement.publish({ completed: 40 });
-  assert.equal(veil.detail.textContent, 'Hanging the floodlights', 'a finished count is words, not 40 of 40');
+  assert.equal(veil.detail.textContent, '', 'a finished count is not 40 of 40');
   assert.equal(veil.covered(), true);
 });

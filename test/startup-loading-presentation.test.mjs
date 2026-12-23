@@ -64,7 +64,7 @@ test('loading presenter replaces a frozen route with stage progress and keeps it
   // tells the player which piece of the phase is running instead of sitting blank.
   assert.equal(label.textContent, 'Setting the stage');
   assert.equal(detail.textContent, 'Loading only assets visible at launch');
-  assert.equal(progress.style.transform, 'scaleX(0.5)');
+  assert.equal(progress.style.transform, 'scaleX(0.165)', 'the stages fill the first third of a launch');
 
   bus.emit('mode:changed', { mode: 'loading', previousMode: 'menu' });
   assert.equal(label.textContent, 'Setting the stage',
@@ -204,7 +204,8 @@ test('loading bar eases into each stage and keeps creeping while a stage runs', 
     overlay.style.display = 'none';
 
     const presenter = createLoadingPresenter({ document, bus });
-    const width = () => 100 * (parseFloat(progress.style.transform?.slice(7)) || 0);
+    // The stages fill the first third of a launch; read their own 0-100.
+    const width = () => Math.round(1e4 * (parseFloat(progress.style.transform?.slice(7)) || 0) / .33) / 100;
     // Drain one queued frame per pump step, handing the loop a deterministic clock.
     let clock = 0;
     const pump = (frames, stepMs = 16.7) => {
@@ -1801,7 +1802,7 @@ test('real unit steps paint immediately and a stalled actor replaces the waiting
     assert.equal(f.parts['[data-loading-label]'].textContent, 'Compiling shaders');
     assert.equal(detail.textContent, '');
     assert.deepEqual(steps, ['0', '1', '2', '3']);
-    assert.equal(track.getAttribute('aria-valuenow'), '100');
+    assert.equal(track.getAttribute('aria-valuenow'), '97', 'never full while the player still waits');
     assert.equal(f.overlay.getAttribute('aria-busy'), 'true', 'count alone cannot lift');
     pumpUiFrame(time += 5000);
     assert.equal(row.dataset.stalled, '');
