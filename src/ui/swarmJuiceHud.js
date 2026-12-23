@@ -362,6 +362,9 @@ export const swarmJuiceHud = {
       }
     }));
     this._unsubs.push(this.bus.on('swarm:roundSlam', (p) => this._onSlam(p)));
+    this._unsubs.push(this.bus.on('run:awarded', p => {
+      if (p?.reason === 'swarm:flourish') this._clean = p;
+    }));
     this._unsubs.push(this.bus.on('swarm:roundClear', (p) => this._onClear(p)));
     this._unsubs.push(this.bus.on('swarm:bossIntro', (p) => this._onBossIntro(p)));
     this._unsubs.push(this.bus.on('swarm:bossHp', (p) => this._onBossHp(p)));
@@ -422,6 +425,7 @@ export const swarmJuiceHud = {
     this._slam = null;
     this._fightUntil = 0;
     this._clear = null;
+    this._clean = null;
     this._card = null;
     this._bossHp = null;
     this._bossMove = '';
@@ -648,6 +652,12 @@ export const swarmJuiceHud = {
 
     // --- the clear tally ------------------------------------------------------------
     if (beat === 'clear') {
+      if (this._clean?.wave === this._clear.wave) {
+        this._clear.rows = [{ label: this._clean.causePhrase, value: '+' + this._clean.credits + ' Scrap' }];
+        this._clear.kiln = null;
+        this._clear.lastOne = false;
+        this._clean = null;
+      }
       if (this._clear.shownAt == null) this._clear.shownAt = simNow;
       const age = simNow - this._clear.shownAt;
       const hold = Math.min(2.0, this._clear.rows.length * TALLY_ROW_STAGGER_S + TALLY_HOLD_S);
