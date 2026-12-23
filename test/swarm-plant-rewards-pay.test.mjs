@@ -247,7 +247,7 @@ test('PL-93 → Kiln voice: the delivered wreck mutes every Kiln line for the pr
 
     // The boss card still arrives with its own words; only her line is missing.
     hudBus.emit('swarm:bossIntro', { name: 'IRON MAW', line: 'The room is the weapon.', wave: 12 });
-    assert.equal(swarmJuiceHud._card.kiln, null, 'no host quote on the boss card');
+    assert.ok(!('kiln' in swarmJuiceHud._card), 'no host quote on the boss card');
     assert.equal(swarmJuiceHud._card.title, 'IRON MAW', 'the boss still names itself');
     assert.equal(swarmJuiceHud._card.line, 'The room is the weapon.', 'the boss keeps its line');
 

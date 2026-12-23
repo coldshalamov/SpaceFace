@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { installDom } from './helpers/hud-fake-dom.mjs';
+import { createRunState } from '../src/core/runState.js';
+import { createBus } from '../src/core/eventBus.js';
+import { swarmBossFor, swarmPlanBlock } from '../src/data/swarmMode.js';
+import { swarmJuice } from '../src/systems/swarmJuice.js';
+import { swarmJuiceHud as hud } from '../src/ui/swarmJuiceHud.js';
+
+for (const wave of [5, 10]) test('boss beside round ' + wave, t => {
+  const env = installDom();
+  const arenaId = 'the_hive';
+  const state = { simTime: 0, settings: {}, ui: {}, mode: 'flight',
+    tick: 0, run: createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242, arenaId }) };
+  Object.assign(state.run, { wave, phase: 'wave_intro' });
+  const bus = createBus();
+  const ctx = { bus, state, helpers: {} };
+  swarmJuice.init(ctx);
+  hud.init(ctx);
+  t.after(() => { hud.destroy(); swarmJuice.destroy(); env.restore(); });
+  const cues = [];
+  bus.on('audio:cue', p => { if (p.id === 'sfx_ui_drawer_latch') cues.push(p.gain); });
+  let intro;
+  bus.on('swarm:bossIntro', p => { intro = p; });
+  bus.emit('run:wavePlanned', { wave, plan: { swarm: swarmPlanBlock(wave, undefined, undefined, arenaId) } });
+  assert.equal(intro.bossId, swarmBossFor(wave, arenaId).id);
+  const at = time => { state.simTime = time; hud.update(0, state); };
+  at(.1);
+  const { dim, root, card, cardLine, slam } = hud._dom;
+  assert.ok(card.parentNode === root);
+  assert.equal(Number(dim.style.opacity), .18);
+  assert.ok(card.hidden);
+  at(.2);
+  assert.ok(!card.hidden && !slam.hidden);
+  assert.equal(cardLine.style.visibility, 'hidden');
+  at(.32);
+  assert.equal(cardLine.style.visibility, 'visible');
+  at(1.8);
+  assert.equal(Number(dim.style.opacity), 0);
+  at(1.9);
+  assert.ok(!card.hidden);
+  at(2);
+  assert.ok(card.hidden);
+  assert.deepEqual(cues, [.6]);
+});

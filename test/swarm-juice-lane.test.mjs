@@ -1,5 +1,5 @@
 // G16-01 review: the Swarm arcade layer's centre callouts live in ONE flow column and only one
-// big beat shows at a time (BOSS DOWN > round slam > boss card > clear tally > scoreboard).
+// big beat shows at a time (BOSS DOWN > round slam > clear tally > scoreboard).
 // A beat that loses the lane waits and starts its clock when it first shows. Headless fake DOM.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -87,7 +87,7 @@ test('every centre piece is a child of the one column; none is its own layer', (
   const h = boot();
   const col = h.dom.root.children.find((c) => c.className === 'sf-sj__col');
   assert.ok(col, 'the column exists');
-  for (const k of ['calls', 'slam', 'tally', 'card', 'bossDown']) {
+  for (const k of ['calls', 'slam', 'tally', 'bossDown']) {
     assert.equal(h.dom[k].parentNode, col, `${k} rides the column`);
   }
   for (const k of ['hero', 'boss']) {
@@ -130,14 +130,14 @@ test('Iron Maw’s live opening clears incidental callouts and does not replay t
 
 test('the CSS gives no centre piece a private vh offset', () => {
   const src = readFileSync(new URL('../src/ui/swarmJuiceHud.js', import.meta.url), 'utf8');
-  for (const cls of ['calls', 'slam', 'tally', 'card', 'bossdown']) {
+  for (const cls of ['calls', 'slam', 'tally', 'bossdown']) {
     const rule = (src.match(new RegExp(`\\.sf-sj__${cls}\\s*\\{[^}]*\\}`)) || [''])[0];
     assert.ok(rule, `${cls} has a rule`);
     assert.doesNotMatch(rule, /position:absolute|top:\d+(\.\d+)?vh/, `${cls} must be a flow child`);
   }
 });
 
-test('round slam, boss card, clear tally, scoreboard and boss-down never show together', () => {
+test('round slam, clear tally, scoreboard and boss-down never show together', () => {
   const h = boot();
   h.emit('swarm:roundSlam', { wave: 3 });
   h.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It eats ships.' });
@@ -149,28 +149,7 @@ test('round slam, boss card, clear tally, scoreboard and boss-down never show to
   h.tick();
   assert.deepEqual(h.shown(), ['bossDown'], 'BOSS DOWN outranks the slam');
   h.tick(3);
-  // HUD-2 item 9: a headline lives at most ~1.5 s; a round slam that waited behind BOSS DOWN is
-  // stale news by then and is dropped — the waiting boss card (never yet shown) takes the lane.
-  assert.deepEqual(h.shown(), ['card'], 'the stale slam is dropped; the waiting card takes the lane');
-  swarmJuiceHud.destroy();
-});
-
-test('a round plate holds its authored beat, then the waiting boss card takes the lane', () => {
-  const h = boot();
-  h.emit('swarm:roundSlam', { wave: 5 });
-  h.emit('swarm:bossIntro', { name: 'Iron Maw', line: '' });
-  h.tick();
-  h.emit('run:waveStarted', { wave: 5 });
-  h.tick(0.1);
-  assert.deepEqual(h.shown(), ['slam'], 'the round plate keeps its time — no bare FIGHT wipe');
-  h.tick(1.2);
-  assert.deepEqual(h.shown(), ['slam'], 'still inside the plate’s own time (a round that asks a question holds ~3 s so the key can be read; one with no question ~1.9 s)');
-  h.tick(1.8);
-  assert.deepEqual(h.shown(), ['card'], 'the card shows once the slam clears');
-  h.tick(1.2);
-  assert.deepEqual(h.shown(), ['card'], 'still inside its own ~1.5 s (HUD-2 item 9: one short headline)');
-  h.tick(0.6);
-  assert.deepEqual(h.shown(), [], 'then it ends');
+  assert.equal(h.dom.card.hidden, true, 'a dead boss cannot take the lane');
   swarmJuiceHud.destroy();
 });
 

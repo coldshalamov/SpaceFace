@@ -14,9 +14,9 @@
 //   swarm:roundSlam    { wave, boss, newcomer } — "ROUND N" with the boss card + debut card
 //   swarm:roundClear   { wave, tally, lastOne } — count-up rows (FLAWLESS / SPEED / KILLS /
 //                      CHAIN) plus the final-kill LAST ONE cue, carried on the tally line
-//   swarm:bossIntro    { name, line, wave } — the versus card
+//   swarm:bossIntro    { name, line, wave, bossId } — the versus card
 //   swarm:bossHp       { frac, alive, total, name } — the boss bar
-//   swarm:bossDown     { name, wave } — champion defeat confirmation
+//   swarm:bossDown     { name, wave, bossId } — champion defeat confirmation
 //   swarm:chainTier    { name, at, chain } — IGNITION/FLARE/NOVA/SUPERNOVA/SINGULARITY
 //   swarm:chainShatter { chain, best } — a broken chain is loud, never silent
 //   swarm:masteryStamp { id, text, wave, hero } — fh2-feel-verbs-mastery-marks: the once-ever
@@ -222,8 +222,7 @@ export const swarmJuice = {
     this._unsubs.push(this.bus.on('feat:earned', (p) => this._onMasteryFeat(p)));
     // fh2-feel-verbs-rank-up-moment — a taken power card flares the ship and stencils its name.
     this._unsubs.push(this.bus.on('run:primitiveRanked', (p) => this._onPrimitiveRanked(p)));
-    // curve-32 — a named pair's first combination this run (runSession emits run:comboSeen
-    // { id, name } once per combo per run); the word surface below stencils the pair name.
+    // A pair of cards just did its thing (swarmCardTricks spaces these out): stencil its name.
     this._unsubs.push(this.bus.on('run:comboSeen', (p) => this._onComboSeen(p)));
     this._unsubs.push(this.bus.on('run:started', () => this._reset()));
     this._unsubs.push(this.bus.on('run:ended', () => this._reset()));
@@ -280,6 +279,7 @@ export const swarmJuice = {
     this._boss = new Map();         // entity ref -> { dead } — identity, never ids
     this._bossAlive = 0;
     this._bossName = null;
+    this._bossId = null;
     this._bossScanIn = 0;
     this._bossFrac = -1;
     this._bossHpAlive = -1;         // last published census — a count change is an emit
@@ -289,7 +289,6 @@ export const swarmJuice = {
     this._slamCueAt = -Infinity;    // last round-slam cue set, so one arrival is one moment
     this._crushPending = new Map();  // entityId -> { toyId, tick } for a kernel-held (deferred) bite only
     this._masteryStampsSeen = new Set(); // feat ids already stamped this run (store dedupes once-ever)
-    this._comboWordsSeen = new Set(); // combo ids already stencilled this run (runSession dedupes too)
   },
 
   _onKilled(payload) {
@@ -584,7 +583,8 @@ export const swarmJuice = {
     }
     this._emit('swarm:roundSlam', slam);
     if (bossCard) {
-      this._emit('swarm:bossIntro', { name: bossCard.name, line: bossCard.line, wave });
+      this._bossId = planned?.bossId ?? swarmBossFor(wave, run.arenaId)?.id ?? null;
+      this._emit('swarm:bossIntro', { ...bossCard, wave, bossId: this._bossId });
       this._bossWave = wave;
       this._bossName = bossCard.name;
       this._boss.clear();
@@ -642,7 +642,8 @@ export const swarmJuice = {
       this._bossWave = run.wave;
       this._bossName = card.name;
       this._bossDownSent = false;
-      this._emit('swarm:bossIntro', { name: card.name, line: card.line, wave: run.wave });
+      this._bossId = swarmBossFor(run.wave, run.arenaId)?.id ?? null;
+      this._emit('swarm:bossIntro', { name: card.name, line: card.line, wave: run.wave, bossId: this._bossId });
       // A capital that arrives without a planned boss card is still a boss arriving.
       this._slamCues(true);
     }
@@ -725,23 +726,18 @@ export const swarmJuice = {
   },
 
   /**
-   * curve-32 — a ranked pair combined for the first time this run (`run:comboSeen
-   * { id, name }` from runSession, emitted once per combo per run). The pair's name is
-   * stencilled at the ship through the same swarm:word surface as a rank-up word, once
-   * per combo per run here as well, so a repeated receipt can never re-stencil it.
+   * A pair of cards did what only the pair does (`run:comboSeen { id, name, x, z }`): its name goes
+   * up where it happened, on the same swarm:word surface as a rank-up word.
    */
   _onComboSeen(payload) {
     if (!payload || typeof payload.id !== 'string' || !payload.id
       || typeof payload.name !== 'string' || !payload.name.trim()) return;
-    if (!this._comboWordsSeen) this._comboWordsSeen = new Set();
-    if (this._comboWordsSeen.has(payload.id)) return;
-    this._comboWordsSeen.add(payload.id);
     const st = this.state;
     if (!st) return;
     const player = st.playerId != null && st.entities && typeof st.entities.get === 'function'
       ? st.entities.get(st.playerId)
       : null;
-    const pos = player && player.pos;
+    const pos = Number.isFinite(payload.x) && Number.isFinite(payload.z) ? payload : player && player.pos;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
     this._emit('swarm:word', {
       pos: { x: pos.x, z: pos.z },
@@ -975,7 +971,7 @@ export const swarmJuice = {
     if (alive === 0 && this._boss.size > 0 && !this._bossDownSent) {
       this._bossDownSent = true;
       const name = this._bossName || 'CHAMPION';
-      this._emit('swarm:bossDown', { name, wave });
+      this._emit('swarm:bossDown', { name, wave, bossId: this._bossId ?? swarmBossFor(wave, state.run.arenaId)?.id ?? null });
       this._emit('swarm:announce', { kind: 'bossdown', text: 'BOSS DOWN', count: 1 });
       // No audio:cue here: feelVerbCues owns the fall's one voice (swarm:bossDown ->
       // sfx_boss_down with its 600 ms duck), so the horn speaks exactly once.

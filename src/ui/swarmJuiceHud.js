@@ -99,7 +99,15 @@ const SLAM_ANSWER_S = 3.0;
 export const SWARM_ZONE_PLATE_S = 2.2;
 export const TALLY_ROW_STAGGER_S = 0.16;
 const TALLY_HOLD_S = 1.7;
-const CARD_TTL_S = 1.55;
+export const CARD_TTL_S = 1.55;
+const BOSS_INTRO_S = 2;
+// These plans lead with instructions. Leave tactics on the bar.
+const BOSS_BILLING = {
+  iron_maw: 'No survivors on record.',
+  mirrorjaw_foreman: 'Double shift.',
+  forge_regent: 'All plate. No brakes.',
+  quiet_choir: 'Dead air.',
+};
 /** fh2-feel-verbs-boss-kill-moment — the stencilled boss-down word holds 1.6 s. */
 export const SWARM_BOSSDOWN_TTL_S = 1.6;
 const BOSSDOWN_TTL_S = SWARM_BOSSDOWN_TTL_S;
@@ -392,6 +400,7 @@ export const swarmJuiceHud = {
     if (this._dom && this._dom.root && this._dom.root.parentNode) {
       this._dom.root.parentNode.removeChild(this._dom.root);
     }
+    this._dom?.dim.remove();
     this._dom = null;
     this._freight?.destroy();
     this._freight = null;
@@ -437,7 +446,7 @@ export const swarmJuiceHud = {
   },
 
   _syncStageBanner(beat) {
-    const wantsBanner = beat === 'slam' || beat === 'card' || beat === 'bossDown' || beat === 'tally';
+    const wantsBanner = beat === 'slam' || beat === 'bossDown' || beat === 'tally';
     const nextKey = wantsBanner ? beat : '';
     if (nextKey === this._stageBannerBeat) return;
     this._stageBannerBeat = nextKey;
@@ -498,6 +507,7 @@ export const swarmJuiceHud = {
       const dom = this._ensureDom();
       if (!dom) return;
       this._show(dom);
+      dom.dim.style.opacity = '0';
       seatChapter(dom, false);
       seatAdventureInstruction(dom, run.kind === 'adventure' && showStamp);
       for (const item of [dom.calls, dom.slam, dom.tally, dom.card, dom.bossDown]) {
@@ -541,7 +551,7 @@ export const swarmJuiceHud = {
     }
 
     // --- ONE single top-center lane coordinated through Stage/attention -----------
-    // Priority: BOSS DOWN > round banner / FIGHT > boss intro card > clear tally >
+    // Priority: BOSS DOWN > round banner / FIGHT > clear tally >
     // announcer call > Tab scoreboard. A banner takes the Stage banner seat
     // for <= ~2 s, one row below the run plate, then yields it.
     // fh2-content-first-hour-zone-chapter-plates — a chapter plate is a title, not an
@@ -561,8 +571,6 @@ export const swarmJuiceHud = {
     if (this._slam && Number.isFinite(this._slam.until) && simNow >= this._slam.until) {
       this._slam = null;
     }
-    const card = this._card;
-    if (card && card.shownAt == null && simNow - card.at > BEAT_STALE_S) this._card = null;
     if (this._clear && this._clear.shownAt == null && simNow - this._clear.at > BEAT_STALE_S) this._clear = null;
 
     let beat = '';
@@ -572,14 +580,13 @@ export const swarmJuiceHud = {
     // tally would outlast the name if it took the lane first.
     else if (this._calls[0]?.kind === 'bossdown') beat = 'call';
     else if (!zonePlateHeld && (this._slam || (simNow < this._fightUntil && this._fightWord))) beat = 'slam';
-    else if (this._card && (this._card.shownAt == null || simNow < this._card.until)) beat = 'card';
     else if (this._clear) beat = 'clear';
     else if (this._calls.length > 0) beat = 'call';
     else if (this._boardOn) beat = 'board';
     this._beat = beat;
     this._syncStageBanner(beat);
 
-    const bannerOwnsTop = beat === 'slam' || beat === 'card' || beat === 'bossDown'
+    const bannerOwnsTop = beat === 'slam' || beat === 'bossDown'
       || beat === 'clear' || beat === 'board';
     const subCallActive = beat === 'call';
 
@@ -692,20 +699,22 @@ export const swarmJuiceHud = {
     }
     void step; void reduced;
 
-    // --- the boss card (strictly one at a time with round banners) -------------------
-    if (beat === 'card') {
-      const liveCard = this._card;
-      if (liveCard.shownAt == null) { liveCard.shownAt = simNow; liveCard.until = simNow + CARD_TTL_S; }
-      setHidden(dom.card, false);
-      this._text(dom.cardTitle, liveCard.title);
-      this._text(dom.cardLine, liveCard.line || '');
-      setHidden(dom.cardLine, !liveCard.line);
-      const kiln = liveCard.kiln || '';
-      this._text(dom.cardKiln.line, kiln ? `"${kiln}"` : '');
-      setHidden(dom.cardKiln.root, !kiln);
-    } else {
-      setHidden(dom.card, true);
-      if (this._card && this._card.shownAt != null && simNow >= this._card.until) this._card = null;
+    // Scrub paused CSS stamps on the simulation clock, including hit-stop.
+    const card = this._card;
+    if (card && simNow >= card.at + BOSS_INTRO_S) this._card = null;
+    const age = this._card ? simNow - card.at : BOSS_INTRO_S;
+    const strength = reduced ? Number(age < 1.7) : Math.max(0, Math.min(1, age / .06, (1.76 - age) / .06));
+    const opacity = String(.18 * strength);
+    if (dom.dim.style.opacity !== opacity) dom.dim.style.opacity = opacity;
+    setHidden(dom.card, !this._card || card.phone || simNow < card.at + .2);
+    if (!dom.card.hidden) {
+      this._text(dom.cardTitle, card.title);
+      this._text(dom.cardLine, card.line);
+      dom.cardLine.style.visibility = card.line && simNow >= card.at + .32 ? 'visible' : 'hidden';
+      for (const [node, start] of [[dom.cardTitle, .2], [dom.cardLine, .32]]) {
+        const delay = -Math.min(90, Math.max(0, Math.round((age - start) * 1000))) + 'ms';
+        if (node.style.animationDelay !== delay) node.style.animationDelay = delay;
+      }
     }
 
     // --- the mastery stamp (a once-ever first; top-centre with the other beats) ---
@@ -1129,29 +1138,18 @@ export const swarmJuiceHud = {
   _onBossIntro(p) {
     if (!p || typeof p.name !== 'string' || !p.name) return;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
-    // PLANT-REWARDS-1 — KILN 7 at the Forge mutes the host, never the boss's arrival: the card
-    // keeps its title and line, and the phone clause falls back to the intro's own words.
-    const silent = kilnSilentFor(this.state, p.wave);
-    // Phone: no separate boss card. The intro line becomes one compact clause on the boss bar for
-    // the card's duration (the bar already names the boss). The DOM probe is guarded — a
-    // DOM-less lane (the sim worker, a headless Node runtime) must never read `document`.
-    if (typeof document !== 'undefined'
-        && document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1') {
-      const kiln = silent ? null : kilnMomentLine('boss', { wave: Number.isInteger(p.wave) ? p.wave : 0 });
-      const clause = kiln || String(p.line || '').split(/[.—–:]/)[0].trim();
-      this._card = null;
-      this._bossMove = clause.length > 34 ? `${clause.slice(0, 33).trim()}…` : clause;
-      this._bossMoveUntil = now + CARD_TTL_S;
-    } else {
-      this._card = {
-        title: p.name,
-        line: p.line || '',
-        at: now,
-        shownAt: null,
-        until: now + CARD_TTL_S,
-        // SWARM-FIRST-RUN-1 — the boss's host line rides the boss card.
-        kiln: silent ? null : kilnMomentLine('boss', { wave: Number.isInteger(p.wave) ? p.wave : 0 }),
-      };
+    const phone = typeof document !== 'undefined'
+      && document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1';
+    const line = BOSS_BILLING[p.bossId] || String(p.line || '').split(/(?<=[.!?])\s/)[0];
+    this._card = { title: p.name, line, at: now, phone };
+    if (arcadeEffectsLevel(this.state?.settings) !== 'off') {
+      this.bus.emit?.('audio:cue', { id: 'sfx_ui_drawer_latch', gain: .6 });
+    }
+    if (phone) {
+      const kiln = kilnSilentFor(this.state, p.wave) ? null : kilnMomentLine('boss', { wave: p.wave });
+      const clause = kiln || line;
+      this._bossMove = clause.length > 34 ? clause.slice(0, 33).trim() + '…' : clause;
+      this._bossMoveUntil = now + BOSS_INTRO_S;
     }
     this._bossHp = { name: p.name, frac: 1, alive: 1, total: 1 };
     this._bossDownUntil = 0;
@@ -1194,6 +1192,7 @@ export const swarmJuiceHud = {
    * land with the fall. Painting happens in update() on the bossDown beat.
    */
   _onBossDown(p) {
+    this._card = null;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     const recorded = this._lastKillCause;
     const age = recorded ? now - recorded.atS : Infinity;
@@ -1210,6 +1209,7 @@ export const swarmJuiceHud = {
   // --- DOM ----------------------------------------------------------------------------
 
   _hide() {
+    if (this._dom) this._dom.dim.style.opacity = '0';
     seatChapter(this._dom, false);
     seatAdventureInstruction(this._dom, false);
     if (this._dom && this._dom.root) this._dom.root.hidden = true;
@@ -1249,7 +1249,7 @@ export const swarmJuiceHud = {
   _injectCss() {
     const doc = document;
     try { injectOrrery(doc); } catch (_) { /* shim documents stay safe */ }
-    ensureStyle(doc, STYLE_ID, CSS);
+    ensureStyle(doc, STYLE_ID, SWARM_JUICE_CSS);
   },
 
   _ensureDom() {
@@ -1314,10 +1314,10 @@ export const swarmJuiceHud = {
     tally.hidden = true;
 
     // The boss's arrival card and its falling word. The standing bar is the run plate's.
-    const card = makeNode(doc, 'div', 'sf-sj__card', col);
+    const dim = makeNode(doc, 'div', 'sf-sj__dim', host);
+    const card = makeNode(doc, 'div', 'sf-sj__card', root);
     const cardTitle = makeNode(doc, 'div', 'sf-sj__cardtitle', card);
     const cardLine = makeNode(doc, 'div', 'sf-sj__cardline', card);
-    const cardKiln = makeKiln(card);
     card.hidden = true;
     const bossDown = makeNode(doc, 'div', 'sf-sj__bossdown', col);
     const bossDownTitle = makeNode(doc, 'div', 'sf-sj__bossdowntitle', bossDown);
@@ -1350,7 +1350,7 @@ export const swarmJuiceHud = {
       wideChapter: doc.defaultView?.matchMedia?.('(min-width: 1100px) and (min-height: 580px) and (pointer: fine)'),
       calls, stamp, slam, slamKicker, slamChapter, slamTitle, slamStars, slamSub, slamAnswer, slamKiln,
       tally, tallyTitle, tallyRows, tallyKiln,
-      col, card, cardTitle, cardLine, cardKiln, bossDown, bossDownTitle, bossDownCause,
+      col, card, cardTitle, cardLine, dim, bossDown, bossDownTitle, bossDownCause,
       championPlate, haulWord,
     };
     return this._dom;
@@ -1364,7 +1364,7 @@ const _screen = { x: 0, y: 0, onScreen: false };
 // brighter, with motion that collapses to still type under Reduced (or the global
 // reduce-motion flag). No backdrop-filter, no second palette — tier colours ride the
 // role tokens, and words are never the only channel for a beat (each carries its text).
-const CSS = `
+export const SWARM_JUICE_CSS = `
 .sf-sj { position:fixed; inset:0; z-index:14; pointer-events:none; overflow:hidden;
   font-family:var(--dp-face-etch, var(--sf-subhead-face)); font-synthesis:none; font-variant-numeric:tabular-nums; }
 .sf-sj[hidden] { display:none; }
@@ -1394,9 +1394,9 @@ body.sf-swarm-hud .sf-sj { z-index:16; }
 /* A transient call seats directly beneath the run plate. */
 body.sf-swarm-hud .sf-sj__col[data-beat="call"] { top:max(calc(114px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
 /* DEMO-SWARM-UX-2: the round header never leaves its seat, so every event word (round banner,
-   FIGHT, clear tally, BOSS DOWN, boss card, calls) is one row BELOW it instead of replacing it.
+   FIGHT, clear tally, BOSS DOWN, calls) is one row BELOW it instead of replacing it.
    CX-138 Fault 1: the centre lane's live foot (published by swarmHudLayer when the chain chip
-   shows, hides or resizes) seats that row below the chip too, so a clear tally or boss card never
+   shows, hides or resizes) seats that row below the chip too, so a clear tally never
    lands on "×2 · Scrap · 18". */
 body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
 @media (max-width: 760px) {
@@ -1413,7 +1413,7 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
   background:var(--visor-flight-glass, var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
   box-shadow:var(--dp-fin-plate);
   text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)), 0 1px 4px rgb(3 8 12 / .92);
-  animation:sf-sj-pop .22s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
+  animation:sf-sj-pop 70ms linear both; }
 /* The earned word: cut stencil on the open air, never a boxed plate. */
 .sf-sj__call:is([data-kind="revenge"],[data-kind="closecall"],[data-kind="chainstar"],[data-kind="overdrive"],[data-kind="bossdown"]) {
   padding:0 16px; border:0; background:none; box-shadow:none;
@@ -1429,7 +1429,7 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
 }
 .sf-sj__stamp { display:flex; align-items:center; gap:12px; padding:8px 14px;
   font:600 clamp(17px,1.25vw,23px)/1.2 var(--visor-font,"Archivo",sans-serif);
-  letter-spacing:.12em; text-transform:uppercase; animation:sf-sj-stampin .32s cubic-bezier(.16,1,.3,1) both;
+  letter-spacing:.12em; text-transform:uppercase; animation:sf-sj-stampin 90ms linear both;
 }
 .sf-sj__stamp::before, .sf-sj__stamp::after {
   content:""; width:clamp(30px,4vw,72px); height:9px;
@@ -1438,8 +1438,12 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
 }
 .sf-sj__stamp::after { transform:scaleX(-1); }
 .sf-sj__stamp[hidden] { display:none; }
-@keyframes sf-sj-stampin { from { opacity:0; transform:translateY(-6px); letter-spacing:.24em; }
-  to { opacity:1; transform:none; letter-spacing:.12em; } }
+@keyframes sf-sj-stampin {
+  from { transform:scale(1.14); letter-spacing:.24em; animation-timing-function:cubic-bezier(.55,0,1,.45); }
+  55.6% { transform:scale(.97); letter-spacing:.12em; animation-timing-function:ease-out; }
+  77.8% { transform:scale(1.015); }
+  to { transform:scale(1); letter-spacing:.12em; }
+}
 @media (prefers-reduced-motion:reduce) { .sf-sj__stamp { animation:none; } }
 /* — the round banner (name + one line, clears <= ~2 s) — */
 .sf-sj__slam { order:2; max-width:94vw; padding:7px 22px 8px; display:flex; flex-direction:column;
@@ -1447,7 +1451,7 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
   border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15))); border-radius:6px;
   background:var(--visor-flight-glass, var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(14 19 26 / .92), rgb(8 12 18 / .94))));
   box-shadow:var(--dp-fin-plate);
-  animation:sf-sj-slam .22s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
+  animation:sf-sj-slam 90ms linear both; }
 .sf-sj__slam[hidden] { display:none; }
 .sf-sj__slamkicker { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight:600; font-size:12px; letter-spacing:.12em; text-transform:uppercase;
@@ -1527,31 +1531,30 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
 .sf-sj__tallyrow { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight:600; font-size:13px; letter-spacing:.04em;
   font-variant-numeric:tabular-nums; color:var(--dp-ink, var(--sf-paper));
-  animation:sf-sj-rise .24s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
+  animation:sf-sj-rise 70ms linear both; }
 .sf-sj__tallyrow[hidden] { display:none; }
-/* The boss's red edge and armor mark danger on the shared flight glass. */
-.sf-sj__card {
-  background:var(--visor-glass, linear-gradient(145deg, rgb(23 51 73 / .94), rgb(13 32 50 / .94)));
-  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
-  border-top:2px solid var(--dp-danger, #ff5038);
-  border-radius:6px;
-  box-shadow:var(--dp-fin-plate);
-}
-.sf-sj__card { order:2; display:flex; flex-direction:column; align-items:center; gap:3px; padding:8px 22px;
-  text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
-  animation:sf-sj-slam .22s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
+.sf-sj__dim { position:fixed; inset:0; z-index:-1; background:black; opacity:0; pointer-events:none; }
+.sf-sj__card { position:absolute; left:4%; bottom:max(24%, 220px); max-width:34%; box-sizing:border-box;
+  padding:9px 16px; border-left:5px solid #f7b83d;
+  background:linear-gradient(90deg, #080b0ff5, #080b0fc9 88%, transparent);
+  text-shadow:0 2px 3px #050609; }
+#hud:has(.orr-visor__caption:not([hidden])) .sf-sj__card { bottom:max(24%, 360px); }
 .sf-sj__card[hidden] { display:none; }
-.sf-sj__cardtitle { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
-  font-weight:800; font-size:20px; letter-spacing:-.01em; color:var(--visor-copy, var(--dp-ink, var(--sf-paper))); }
-.sf-sj__cardline { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  font-weight:500; font-size:13px; color:var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6)); }
+.sf-sj__cardtitle, .sf-sj__cardline { transform-origin:left center;
+  animation:sf-sj-slam 90ms linear both; animation-play-state:paused; }
+.sf-sj__cardtitle { font:800 clamp(26px,3.15vw,56px)/.98 var(--dp-face-stencil, "Archivo", sans-serif);
+  text-transform:uppercase; color:#fff7e4; text-wrap:balance; }
+.sf-sj__cardline { margin-top:6px; font:700 clamp(15px,1.25vw,22px)/1.15 var(--dp-face-read, sans-serif);
+  color:#f7b83d; }
+.sf-sj[data-level="reduced"] .sf-sj__card > *, html.sf-reduce-motion .sf-sj__card > * { animation:none; }
+@media (prefers-reduced-motion:reduce) { .sf-sj__card > * { animation:none; } }
 .sf-sj__bossdown { order:2; max-width:94vw; padding:10px 26px 12px; text-align:center;
   display:flex; flex-direction:column; align-items:center; gap:4px;
   border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
   border-top:2px solid var(--dp-lamp, #f2b950); border-radius:6px;
   background:var(--visor-flight-glass, var(--dp-fin-sheen), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(14 19 26 / .92), rgb(8 12 18 / .94))));
   box-shadow:var(--dp-fin-plate);
-  animation:sf-sj-slam .24s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
+  animation:sf-sj-slamheavy 140ms linear both; }
 .sf-sj__bossdown[hidden] { display:none; }
 /* The boss word: stencil face, twice the 26px kill-pop word, so it out-shouts every
    heavy kill word under it. Long boss names wrap centred inside the one column. */
@@ -1586,10 +1589,37 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
   color:var(--dp-lamp-hot, #ffd98c); white-space:nowrap; will-change:transform; }
 .sf-sj__champion[hidden] { display:none; }
 /* — beats — */
-@keyframes sf-sj-pop { from { opacity:0; transform:scale(.72); } to { opacity:1; transform:scale(1); } }
-@keyframes sf-sj-rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
-@keyframes sf-sj-slam { from { opacity:0; transform:scale(1.18); }
-  60% { opacity:1; transform:scale(.98); } to { opacity:1; transform:scale(1); } }
+@keyframes sf-sj-pop {
+  from { transform:translateY(-5px); animation-timing-function:cubic-bezier(.55,0,1,.45); }
+  50% { transform:translateY(0); animation-timing-function:ease-out; }
+  75% { transform:translateY(-1px); }
+  to { transform:none; }
+}
+@keyframes sf-sj-rise {
+  from { transform:translateY(-5px); animation-timing-function:cubic-bezier(.55,0,1,.45); }
+  50% { transform:translateY(0); animation-timing-function:ease-out; }
+  75% { transform:translateY(-1px); }
+  to { transform:none; }
+}
+@keyframes sf-sj-slam {
+  from { transform:scale(1.14); animation-timing-function:cubic-bezier(.55,0,1,.45); }
+  55.6% { transform:scale(.97); animation-timing-function:ease-out; }
+  77.8% { transform:scale(1.015); animation-timing-function:ease-in-out; }
+  to { transform:scale(1); }
+}
+@keyframes sf-sj-slamheavy {
+  from { transform:scale(1.22) rotate(-1.5deg); animation-timing-function:cubic-bezier(.55,0,1,.45); }
+  57% { transform:scale(.95) rotate(0deg); animation-timing-function:ease-out; }
+  79% { transform:scale(1.02); animation-timing-function:ease-in-out; }
+  to { transform:scale(1); }
+}
+.sf-sj__shatter { animation:sf-sj-drop 420ms linear both; }
+@keyframes sf-sj-drop {
+  from { transform:translateY(0) rotate(0deg); animation-timing-function:cubic-bezier(.55,0,1,.45); }
+  70% { transform:translateY(24px) rotate(3deg); opacity:1; }
+  99.9% { opacity:1; }
+  to { opacity:0; transform:translateY(34px) rotate(4deg); }
+}
 /* Phones: the column is 94vw at most; the big words scale down instead of clipping. */
 @media (max-width: 700px) {
   .sf-sj__slamtitle { font-size:clamp(30px, 11vw, 64px); letter-spacing:.14em; }

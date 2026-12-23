@@ -515,7 +515,7 @@ function juiceBoot({ arenaId = 'the_hive', wave = 2 } = {}) {
   });
 }
 
-test('the host plate rides the round start, the boss and the clear', async (t) => {
+test('the host plate rides the round start and clear only', async (t) => {
   const h = await juiceBoot({ wave: 2 });
   t.after(() => h.swarmJuiceHud.destroy());
 
@@ -534,12 +534,11 @@ test('the host plate rides the round start, the boss and the clear', async (t) =
   h.emit('run:waveStarted', { wave: 2 });
   h.tick(3.2);
 
-  // The boss: her line rides the boss card.
+  // The boss: the billing stands alone.
   h.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It swallows your throws.', wave: 5 });
-  h.tick();
-  assert.equal(h.dom.card.hidden, false, 'the boss card shows');
-  assert.equal(h.dom.cardKiln.root.hidden, false, 'the host plate rides the boss card');
-  assert.equal(h.dom.cardKiln.line.textContent, '"Feed the Maw its own room."');
+  h.tick(.4);
+  assert.equal(h.dom.card.hidden, false);
+  assert.deepEqual(h.dom.card.children.map(c => c.textContent), ['Iron Maw', 'It swallows your throws.']);
   h.tick(2);
 
   // The clear: her line rides the tally.
