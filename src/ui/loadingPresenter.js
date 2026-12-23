@@ -11,13 +11,9 @@ import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { createVeilPreroll } from './veilPreroll.js';
 import { playLaunchWave } from './launchWave.js';
 import { bootLedger, getLoadSession, noteLoadTimerExpired, watchOpeningHandles } from '../core/loadSession.js';
+import { mountPlace } from './placeBackdrop.js';
 import {
-  FLIGHT_CARD_FOOTER,
-  FLIGHT_CARD_TITLE,
-  FLIGHT_CARD_TOUCH_FOOTER,
-  FLIGHT_CARD_TOUCH_TITLE,
   flightCardRows,
-  flightCardRowText,
   flightCardTouchRows,
   releaseDocket,
 } from './loadingFlightCard.js';
@@ -73,14 +69,9 @@ const ROUTE_DISPLAY_NAMES = Object.freeze({ Crucible: 'Swarm' });
 // two different runs, so the slate names the one launching. 'scored' is the Gauntlet's internal id
 // and stays internal exactly the way "Crucible" does.
 const CRUCIBLE_RULESET_DISPLAY_NAMES = Object.freeze({ [SWARM_RULESET]: 'Swarm', scored: 'Gauntlet' });
-// LOADING-02 (design/overhaul/08_INTERFACE.md §3, ledger A6): a launch shows a progress line and one
-// controls card, never the boot film's wireframe sweep on top of nothing. The film itself is the
-// screen: the owner's boot movie plays full-screen behind the card from the moment the veil rises
-// (owner, 2026-12-14: the video belongs on every loading screen, not only the cold boot).
+// Swarm stays in the bay. The other launches keep the owner's film.
 export const LOADING_SCENE_LINE = Object.freeze({
-  // The launch's own words (setScene) win over these kind defaults; the swarm entry is the
-  // fallback for a launch that names no room (the caption falls back to the Foundry with it).
-  swarm: 'Round 1 · Madame Kiln’s Foundry',
+  swarm: 'Kiln · I charge by the dent.',
   adventure: 'The Helios harbor',
   restore: 'Back where you left off',
   space: '',
@@ -97,14 +88,6 @@ export function swarmSceneLine(ruleset, arenaId, startWave = 1) {
   const round = Number.isInteger(startWave) && startWave > 1 ? startWave : 1;
   return `Round ${round} · ${named || SWARM_ARENA_LINE_NAMES.helios_core}`;
 }
-/** The one controls card the loading screen teaches with. Its words live in
- *  `loadingFlightCard.js`; the presenter paints the rows from the live binding map. */
-export {
-  FLIGHT_CARD_FOOTER,
-  FLIGHT_CARD_TITLE,
-  flightCardRows,
-  flightCardRowText,
-} from './loadingFlightCard.js';
 export const FIRST_DRAW_STAGE_LABEL_MS = 3000;
 // UI-VEIL-1: how long one printed percent may stand before the row trades it for a moving light.
 export const PCT_STALL_MS = 1500;
@@ -466,8 +449,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     veil.pollCost = null;
   }
 
-  /** The launch's own caption, in the lockup under the destination title. The place picture that
-   *  used to sit behind it is gone: the boot film is the launch backdrop now (owner, 2026-12-14). */
+  let pitBay = null;
   function ensureSceneNodes() {
     if (sceneNodes) return sceneNodes;
     if (!document || typeof document.createElement !== 'function') return null;
@@ -490,73 +472,29 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     return node;
   };
   const add = (parent, ...kids) => { for (const kid of kids) parent.appendChild(kid); return parent; };
-  // --- the one teaching card (WEB-FIRST-RUN-1) -------------------------------------------------
-  // It belongs to every loading screen — the cold boot a stranger sees first and each launch
-  // afterwards. The rows are resolved from the live binding map, so a rebind is taught honestly.
+  // Adopt the three parse-time keys, or build them for a shell without index.html.
   let flightCard = null, flightCardList = null, flightCardPainted = null;
-  function ensureFlightCard() {
-    if (flightCard) return flightCard;
-    if (!document || typeof document.createElement !== 'function') return null;
-    try {
-      // index.html ships the card from parse time; adopt its nodes and repaint the rows with the
-      // live map. Only a shell without the markup creates its own.
-      const shipped = overlay.querySelector?.('[data-boot-teach]');
-      const shippedList = shipped && shipped.querySelector?.('.boot-flt__list');
-      if (shipped && shippedList) {
-        flightCard = shipped; flightCardList = shippedList; flightCardPainted = null;
-        return shipped;
-      }
-      const card = make('aside', 'boot-flt');
-      card.setAttribute('data-boot-teach', '');
-      card.setAttribute('aria-label', FLIGHT_CARD_TITLE);
-      const title = make('p', 'boot-flt__title', FLIGHT_CARD_TITLE);
-      const list = make('ul', 'boot-flt__list');
-      const foot = make('p', 'boot-flt__foot', FLIGHT_CARD_FOOTER);
-      add(card, title, list, foot);
-      overlay.appendChild(card);
-      flightCard = card; flightCardList = list;
-      return card;
-    } catch (_) { return null; }
-  }
   function paintFlightCard() {
-    const card = ensureFlightCard();
-    if (!card || !flightCardList) return;
-    let rows;
-    // A touch phone is taught with its thumbs: the same card space, touch words (data-sf-mobile="1").
-    let touch = false;
-    try { touch = document.documentElement.getAttribute('data-sf-mobile') === '1'; } catch (_) { touch = false; }
-    if (touch) rows = flightCardTouchRows();
-    else {
-      try { rows = flightCardRows(state || { settings: {} }, { scene }); }
-      catch (_) { rows = flightCardRows({ settings: {} }, { scene }); }
+    if (!document?.createElement || typeof overlay.appendChild !== 'function') return;
+    if (!flightCard) {
+      flightCard = overlay.querySelector?.('[data-boot-teach]') || make('aside', 'boot-flt');
+      flightCard.setAttribute('data-boot-teach', '');
+      flightCard.setAttribute('aria-label', 'Flight controls');
+      flightCardList = flightCard.querySelector?.('.boot-flt__list') || make('ul', 'boot-flt__list');
+      if (!flightCardList.parentNode) flightCard.appendChild(flightCardList);
+      if (!flightCard.parentNode) overlay.appendChild(flightCard);
     }
-    const painted = `${touch ? 'touch:' : ''}${rows.map(flightCardRowText).join('|')}`;
+    const touch = document.documentElement?.getAttribute?.('data-sf-mobile') === '1';
+    const rows = touch ? flightCardTouchRows() : flightCardRows(state || undefined);
+    const painted = rows.map(row => row.keys).join('|');
     if (flightCardPainted === painted) return;
     flightCardPainted = painted;
-    try {
-      const title = card.querySelector?.('.boot-flt__title'), foot = card.querySelector?.('.boot-flt__foot');
-      if (title) title.textContent = touch ? FLIGHT_CARD_TOUCH_TITLE : FLIGHT_CARD_TITLE;
-      if (foot) foot.textContent = touch ? FLIGHT_CARD_TOUCH_FOOTER : FLIGHT_CARD_FOOTER;
-    } catch (_) { /* the rows still paint */ }
     while (flightCardList.firstChild) flightCardList.removeChild(flightCardList.firstChild);
     for (const row of rows) {
-      if (row.lead) {
-        // UI-VEIL-1: the Line leads the card as one sentence; the live key stays its own span.
-        const lead = make('li', 'boot-flt__row boot-flt__row--lead');
-        lead.appendChild(make('span', 'boot-flt__keys', row.keys));
-        lead.appendChild(make('span', 'boot-flt__lead-words', `: ${row.note}`));
-        flightCardList.appendChild(lead);
-        continue;
-      }
-      const li = make('li', 'boot-flt__row');
-      li.appendChild(make('span', 'boot-flt__verb', row.verb));
-      li.appendChild(make('span', 'boot-flt__dash', '—'));
-      li.appendChild(make('span', 'boot-flt__keys', row.note ? `${row.keys} · ${row.note}` : row.keys));
-      flightCardList.appendChild(li);
+      flightCardList.appendChild(add(make('li', 'boot-flt__row'),
+        make('span', 'boot-flt__verb', row.verb), make('span', 'boot-flt__keys', row.keys)));
     }
   }
-  /** Latch where this launch is going; `line` is this launch's own caption and overrides the kind's
-   *  default words. The backdrop itself is the owner's boot film (see show()). */
   function setScene(kind, line) {
     scene = kind || null;
     sceneLine = scene && typeof line === 'string' && line ? line : '';
@@ -565,7 +503,10 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   function paintScene() {
     const nodes = ensureSceneNodes();
     if (!nodes) return;
-    const words = sceneLine || LOADING_SCENE_LINE[scene] || '';
+    const words = inPitBay() ? LOADING_SCENE_LINE.swarm : sceneLine || LOADING_SCENE_LINE[scene] || '';
+    // Keep the room and checkpoint in the accessible name without a second printed caption.
+    if (inPitBay() && sceneLine) nodes.line.setAttribute('aria-label', sceneLine + '. ' + words);
+    else nodes.line.removeAttribute?.('aria-label');
     if (nodes.caption !== words) {
       nodes.caption = words;
       nodes.line.textContent = '';
@@ -583,8 +524,24 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     }
     paintFlightCard();
   }
-  /** Mark the overlay as a launch (the film is its backdrop) or give it back to the cold boot. */
+  // The door and Again share the same painted room. No entrance flash or fade through black.
+  function inPitBay() {
+    return scene === 'swarm' && sceneLine !== CRUCIBLE_RULESET_DISPLAY_NAMES.scored;
+  }
   function applyScene(on) {
+    if (on && inPitBay()) {
+      if (!overlay.dataset.pitBay) {
+        overlay.dataset.pitBay = '1';
+        pitBay = mountPlace(overlay, null, { drift: false });
+        pitBay?.set('pit-bay');
+        terminalArt?.stop();
+        detachPointer();
+      }
+    } else if (overlay.dataset?.pitBay) {
+      delete overlay.dataset.pitBay;
+      pitBay?.dispose();
+      pitBay = null;
+    }
     if (on && scene) {
       paintScene();
       if (overlay.dataset.loadingScene !== scene) overlay.dataset.loadingScene = scene;
@@ -1070,7 +1027,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     // The bar is the instrument. Step to the actual unit index, without
     // queuing intermediate animation frames or chasing the shell clock.
     if (progressRow?.dataset) progressRow.dataset.step = String(done);
-    artwork().updateProgress({ id: view.stage, progress: fraction, step: done, total });
+    if (!overlay.dataset?.pitBay) artwork().updateProgress({ id: view.stage, progress: fraction, step: done, total });
   }
   /** Follow the active session's requirement. False when its verdict just ended this launch. */
   function syncRequirement(source, snapshot) {
@@ -1274,8 +1231,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       setDestination(null, openingScreenStage ? (stage.destination || '') : BOOT_DESTINATION);
       scene = null; sceneLine = '';
     }
-    // LOADING-02 / UI-VEIL-1 (08_INTERFACE section 2): a launch names its place and keeps its card;
-    // the backdrop under both the cold boot and every launch is the owner's boot film.
     const placeShown = !bootStage && !openingScreenStage && !!scene;
     applyScene(placeShown);
     ring?.report(stage, { reset: fresh });
@@ -1286,8 +1241,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       const amount = Math.max(0, Math.min(.997, Number(stage.progress) || 0));
       paint(amount, `${Math.min(99, Math.floor(amount * 100))}%`);
     }
-    // The film plays under the card on every screen. A launch resumes the retained player where the
-    // last one left it (no seek, no reload) instead of jumping to a new part of the loop.
+    if (placeShown && inPitBay()) return;
     const needsStart = fresh || !terminalArt || source === 'mode-changed';
     const art = artwork(); if (needsStart) art.start({ resume: placeShown }); attachPointer();
     if (!requirementWatch?.total && changed) art.updateProgress(stage);
@@ -1980,6 +1934,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     document.removeEventListener?.('visibilitychange', onVisibility);
     resetStall(); stopUpdates(); stallWatch.stop(); readinessWaiters.delete(onReadinessInstalled); foregroundGauge?.dispose(); cancelRevealWait(); clearWork();
     detachPointer(); removeFailurePane(); removeWorkerEscape(); (terminalArt || NO_ART).destroy();
+    applyScene(false);
     try { if (flightCard && flightCard.parentNode) flightCard.parentNode.removeChild(flightCard); } catch (_) { /* overlay owns the card */ }
     flightCard = null; flightCardList = null; flightCardPainted = null;
     terminalArt = null; retainedCanvas = null; ring?.destroy(); disposed = true;

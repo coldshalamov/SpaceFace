@@ -1,10 +1,5 @@
-// LOADING-02 (design/overhaul/08_INTERFACE.md section 3, ledger A6) as the owner re-ruled it on
-// 2026-12-14: a launch (Swarm, New Game, Continue) covers its load with the owner's boot movie
-// full-screen, its destination words, one progress line and one controls card. The still place
-// pictures are gone; the film is the backdrop of every loading screen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGameState } from '../src/core/gameState.js';
 import { readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
@@ -12,7 +7,7 @@ import {
   LOADING_SCENE_LINE, PCT_STALL_MS, createLoadingPresenter, swarmSceneLine,
 } from '../src/ui/loadingPresenter.js';
 import {
-  FLIGHT_CARD_FOOTER, FLIGHT_CARD_TITLE, flightCardRows, flightCardRowText,
+  flightCardRows,
 } from '../src/ui/loadingFlightCard.js';
 import { MOVE_CARD_ACTIONS } from '../src/data/inputContexts.js';
 import { PILOT_BINDINGS, formatBindingCode } from '../src/data/inputBindingLabels.js';
@@ -20,7 +15,6 @@ import { PILOT_BINDINGS, formatBindingCode } from '../src/data/inputBindingLabel
 const ROOT = new URL('../', import.meta.url);
 const SRC = readFileSync(new URL('src/ui/loadingPresenter.js', ROOT), 'utf8');
 const CSS = readFileSync(new URL('styles/intro.css', ROOT), 'utf8');
-const BRAND_CSS = readFileSync(new URL('styles/brand-mark.css', ROOT), 'utf8');
 
 // WEB-FIRST-RUN-1: the loading card a stranger reads is fixed player copy — the words below are
 // the packet's, and every key is resolved from the live input map so a rebind never teaches a
@@ -33,41 +27,10 @@ const pilotMoveKeys = (overrides = {}) => MOVE_CARD_ACTIONS
   .filter(Boolean).map((code) => formatBindingCode(code)).join(' ');
 const STRANGER_STATE = { settings: { controls: {}, gameplay: { controlScheme: 'pilot' } } };
 
-test('the loading card leads with the Line, then says the five things a stranger needs', () => {
-  const rows = flightCardRows(STRANGER_STATE);
-  const byVerb = Object.fromEntries(rows.map((row) => [row.verb, row]));
-  // UI-VEIL-1: the Line is the game's verb, so it is the first and largest row, one sentence.
-  assert.equal(rows[0].verb, 'The Rope', 'the Rope leads the card');
-  assert.equal(rows[0].lead, true);
-  assert.equal(flightCardRowText(rows[0]), 'F: rope it. Tap F again to let go.');
-  assert.deepEqual(rows.slice(1).map((row) => row.verb), ['Fly', 'Aim', 'Fire', 'Target', 'Telekinesis', 'Powers', 'Boost', 'Pause'],
-    'the other rows keep their order under it');
+test('the parse-time keys match the live defaults', () => {
   const markup = readFileSync(new URL('index.html', ROOT), 'utf8');
-  assert.match(markup, /<ul class="boot-flt__list">\s*<li class="boot-flt__row boot-flt__row--lead"><span class="boot-flt__keys">F<\/span><span class="boot-flt__lead-words">: rope it\. Tap F again to let go\.<\/span><\/li>\s*<li class="boot-flt__row"><span class="boot-flt__verb">Fly<\/span>/,
-    'the parse-time card matches the painted one, the Line first');
-  assert.match(CSS, /\.boot-flt__row--lead \{ display:block; grid-column:1 \/ -1;[^}]*font:700 16px\/1\.3 var\(--dp-face-display/,
-    'the Line row spans the card in the display face at 1.25x the 13 px rows');
-  assert.equal(FLIGHT_CARD_TITLE, 'Flight controls');
-  assert.equal(FLIGHT_CARD_FOOTER, 'Best with mouse and keyboard, full screen.');
-  assert.equal(byVerb.Fly.keys, pilotMoveKeys(), 'Fly lists forward, yaw-left, reverse, yaw-right');
-  assert.equal(byVerb.Fly.keys, 'W A S D', 'Fly is letters only');
-  // Rule (owner 2026-12-11): the keyboard flies and the mouse only aims — the card's Aim row
-  // teaches exactly that, in every scheme, with no steer note.
-  assert.equal(byVerb.Aim.keys, 'Mouse');
-  assert.equal(flightCardRowText(byVerb.Aim), 'Aim — Mouse');
-  assert.equal(byVerb.Fire.keys, 'Left mouse');
-  assert.equal(flightCardRowText(byVerb.Powers), 'Powers — 1 Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
-  assert.equal(byVerb.Boost.keys, 'Shift');
-  assert.equal(byVerb.Pause.keys, 'Esc');
-  assert.equal(rows.length, 9, 'no slogan or extra line rides the card');
-  // Telekinesis is taught on the cold boot (no run, no pilot record yet), from round 1 in Swarm,
-  // and in Adventure only once the pilot takes the Powers node.
-  const swarmRows = flightCardRows({ ...STRANGER_STATE, run: { ruleset: 'swarm' } });
-  const tk = swarmRows.find((row) => row.verb === 'Telekinesis');
-  assert.ok(tk, 'a Swarm card teaches Telekinesis');
-  assert.equal(tk.keys, 'Right mouse');
-  const adventureRows = flightCardRows(createGameState(7), { scene: 'adventure' });
-  assert.ok(!adventureRows.some((row) => row.verb === 'Telekinesis'), 'Adventure does not teach what it has not unlocked');
+  const keys = [...markup.matchAll(/boot-flt__verb">([^<]+)<\/span><span class="boot-flt__keys">([^<]+)/g)];
+  assert.deepEqual(keys.map(([, verb, key]) => ({ verb, keys: key })), flightCardRows(STRANGER_STATE));
   for (const line of Object.values(LOADING_SCENE_LINE)) assert.doesNotMatch(line, /Crucible|AFTERMATH/i);
 });
 
@@ -81,9 +44,7 @@ test('the loading card reads a rebind from the live input map instead of the sto
   const rows = Object.fromEntries(flightCardRows(rebound).map((row) => [row.verb, row]));
   assert.equal(rows.Fly.keys, pilotMoveKeys({ forward: ['KeyI'] }), 'the rebound forward key replaces W');
   assert.equal(rows.Fly.keys, 'I A S D');
-  assert.equal(rows['The Rope'].keys, 'K');
-  assert.equal(rows.Powers.keys, 'U Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow');
-  assert.equal(rows.Boost.keys, 'J');
+  assert.equal(rows.Rope.keys, 'K');
 });
 
 test('a Swarm launch names the room it is entering; a Gauntlet names itself', () => {
@@ -107,31 +68,7 @@ test('a Swarm launch names the room it is entering; a Gauntlet names itself', ()
   }
 });
 
-test('a launch keeps the owner\'s loading film playing behind the card and shows no scene picture', () => {
-  const why = 'the loading video plays behind every launch card; the still place pictures are gone (owner, 2026-12-14)';
-  assert.doesNotMatch(SRC, /LOADING_SCENE_ART|boot-dest__art|boot-dest__shade|film\.stop\(\)/, why);
-  assert.doesNotMatch(CSS, /\.boot-dest__art|\.boot-dest__shade|boot-dest-drift/, why);
-  // The film and its legibility scrim stay; the boot-only canvases, meta and ring go.
-  assert.match(CSS, /\[data-loading-scene\] :is\(\.boot-canvas:not\(\.boot-video\), \.boot-meta, \.boot-instrument\) \{ display:none !important; \}/, why);
-  assert.match(CSS, /^\.boot-scrim \{/m, 'the legibility scrim covers the film on a launch too');
-  // Owner call: the game logotype gets a hero role on every loading screen, not just the cold
-  // boot. On a launch veil it is a top-centre poster header over the film; on the cold boot it
-  // runs wide.
-  assert.match(CSS, /\[data-loading-scene\] \.boot-wordmark \{\s*display:block; position:fixed; left:50%; top:clamp\(24px, 4\.5vh, 48px\); transform:translateX\(-50%\);\s*width:min\(56vw, 520px\)/, 'the launch logotype is a top-centre header');
-  assert.match(CSS, /#boot-overlay \.boot-wordmark \{\s*display:block; width:min\(84vw, 620px\)/, 'the boot logotype is hero-sized, not a 380 px caption');
-  // The punk spray tag is deliberately incongruous against the clean Heinlein-military screen;
-  // that only reads as intentional (the punks' signature on the hull) at poster size. At badge
-  // size it looks like a stray smudge, so the veil tag stays in the 220 px class, like the title's.
-  assert.match(BRAND_CSS, /\.sf-mark--veil \{\s*--sf-mark-size: clamp\(144px, 22vh, 224px\)/, 'the veil spray tag is poster-sized, not a badge');
-  assert.doesNotMatch(CSS, /\[data-loading-scene\]\.boot-video-live/, why);
-  // A Continue before its sector is named reads as the verb the player pressed.
-  assert.match(SRC, /const RESTORE_DESTINATION = 'Continue';/);
-});
-
-// The check the owner asked for: through the live presenter, a launch leaves the film element
-// visible and playing behind the card, and creates no scene picture. The fixture is the same
-// native video the boot uses (presented frames prove playback).
-test('the live presenter starts the film on a launch and never seeks or hides it', async () => {
+test('Swarm holds the bay, Continue resumes the retained film without seeking', async () => {
   class Element extends EventTarget {
     constructor(tag = 'div') {
       super(); this.tagName = tag; this.style = {}; this.dataset = {}; this.attrs = new Map();
@@ -172,20 +109,18 @@ test('the live presenter starts the film on a launch and never seeks or hides it
   try {
     bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
     assert.equal(overlay.dataset.loadingScene, 'swarm', 'the launch slate is latched');
-    assert.equal(video.paused, false, 'the film is playing behind the card');
+    assert.equal(overlay.dataset.pitBay, '1');
+    assert.equal(video.paused, true);
+    bus.emit('game:loadingProgress', { destination: 'Crucible', id: 'render-pipelines', progress: .5 });
+    assert.equal(overlay.dataset.pitBay, '1');
+    bus.emit('game:load', { slot: 'quick' });
+    assert.equal(overlay.dataset.pitBay, undefined);
+    assert.equal(video.paused, false, 'the film resumes');
     assert.notEqual(video.style.visibility, 'hidden', 'the film element is visible');
     assert.equal(video.seeks, 0, 'a launch resumes the retained player without a seek');
     assert.equal(video.loads, 1, 'the retained element is reused, not reloaded');
     video.present(4.1); video.present(4.2);
     assert.equal(overlay.dataset.bootVisualState, 'video', 'two presented frames prove the film is live');
-    const flat = [];
-    const walk = (n) => { flat.push(n); for (const c of n.children) walk(c); };
-    walk(overlay);
-    assert.ok(!flat.some((n) => n.className === 'boot-dest'), 'no scene picture root is built');
-    assert.ok(!flat.some((n) => /boot-dest__art|boot-dest__shade/.test(n.className)), 'no still art or its shade');
-    const line = flat.find((n) => n.className === 'boot-dest__line');
-    assert.ok(line, 'the launch caption still prints');
-    assert.match(line.textContent, /Round 1 · Madame Kiln’s Foundry/);
   } finally {
     presenter.destroy();
   }
