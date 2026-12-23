@@ -837,11 +837,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
    *  the hide receipt, which fire in either order on the menu and Again routes. */
   function veilIsUp() {
     const overlay = doc.getElementById('boot-overlay');
-    if (overlay) {
-      const style = typeof getComputedStyle === 'function' ? getComputedStyle(overlay) : null;
-      const overlayHidden = (style && style.display === 'none') || (overlay.style && overlay.style.display === 'none');
-      if (!overlayHidden) return true;
-    }
+    // The loading presenter hides it with an inline style. Its computed style would lay the page out mid-fight.
+    if (overlay && overlay.style?.display !== 'none') return true;
     // The between-round draft ("Pick one") owns the player's reading while it is open: a card
     // seated under it burns its read clock unseen, and a sticky round card bleeds through the
     // hand. Its truth is the element too — the view destroys its root on close.

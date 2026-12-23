@@ -161,7 +161,7 @@ test('authored station and place commits merge static plates before freeze', asy
 });
 
 test('default video settings still request full picture quality', async () => {
-  const source = await readFile(new URL('../src/core/gameState.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/core/defaultSettings.js', import.meta.url), 'utf8');
   assert.match(source, /renderScale:\s*1(?:\.0)?/);
   assert.match(source, /bloom:\s*true/);
   // Sun shadow-maps default OFF (the realtime sun pass produced the crawling miscolored clumps);

@@ -167,7 +167,7 @@ test('hudGeometry resolves the avoid plate set once and hudAvoidRects reads its 
       documentElement: { clientWidth: 1280, clientHeight: 864 },
       querySelectorAll(selector) {
         stats.queries += 1;
-        if (selector === '.card,.missing') return list.slice();
+        if (selector === '.card') return list.slice();
         return [];
       },
     };
@@ -178,7 +178,7 @@ test('hudGeometry resolves the avoid plate set once and hudAvoidRects reads its 
     setHudGeometry(doc, g);
 
     // Mount: the selector set is resolved once and handed to the observer; no rect is read yet.
-    assert.equal(stats.queries, 1, 'one selector resolution on mount');
+    assert.equal(stats.queries, 2, 'one query for each selector on mount');
     assert.equal(stats.reads, 0, 'resolving the plate set reads no geometry');
     assert.deepEqual(Array.from(ro.observed), [banner, column], 'every resolved plate is observed');
     const avoid = createAvoidRects(doc);
@@ -232,7 +232,7 @@ test('hudGeometry resolves the avoid plate set once and hudAvoidRects reads its 
     assert.ok(queue.length >= 1);
     const runDeferred = queue.splice(0);
     for (const fn of runDeferred) fn();
-    assert.equal(stats.queries, queriesBeforeInvalidate + 1, 'one re-resolution on the invalidation edge');
+    assert.equal(stats.queries, queriesBeforeInvalidate + 2, 'one re-resolution on the invalidation edge: a query for each selector');
     assert.equal(stats.reads, readsBeforeInvalidate + 3, 'one batched re-read of the avoid plates');
     rows = avoid.get();
     assert.deepEqual(rows.map((r) => r.x), [440, 540, 20], 'the new plate is in document order');
@@ -274,7 +274,8 @@ test('selector-driven extra and custom sets share the geometry cache and documen
   const doc = {
     defaultView: { performance: { now: () => 0 }, addEventListener() {}, setTimeout(fn) { queue.push(fn); return 1; } },
     querySelectorAll(selector) {
-      if (selector === '.a,.b') return [a, b];
+      if (selector === '.a') return [a];
+      if (selector === '.b') return [b];
       if (selector === '.c') return [c];
       return [];
     },

@@ -86,10 +86,18 @@ function localMatrix(node) {
     : node.matrix.clone();
 }
 
+const _step = new THREE.Matrix4(), _fitted = new THREE.Matrix4(), _part = new THREE.Matrix4();
+const _box = new THREE.Box3(), _partBox = new THREE.Box3(), _sphere = new THREE.Sphere();
+const _point = new THREE.Vector3();
+
+const localStep = node => node.matrixAutoUpdate
+  ? _step.compose(node.position, node.quaternion, node.scale) : node.matrix;
+
+// Every ship that sways asks for this each frame, so it writes a shared matrix. Read it before the next call.
 function fittedMatrix(root, node) {
-  const matrix = new THREE.Matrix4();
-  for (; node && node !== root; node = node.parent) matrix.premultiply(localMatrix(node));
-  return matrix.premultiply(new THREE.Matrix4().makeScale(root.scale.x, root.scale.y, root.scale.z));
+  _fitted.identity();
+  for (; node && node !== root; node = node.parent) _fitted.premultiply(localStep(node));
+  return _fitted.premultiply(_step.makeScale(root.scale.x, root.scale.y, root.scale.z));
 }
 
 function envelopePad(root, box, specs) {
@@ -99,7 +107,7 @@ function envelopePad(root, box, specs) {
     for (const node of entry.nodes || []) {
       if (!node?.isObject3D) continue;
       const matrix = fittedMatrix(root, node);
-      const p = new THREE.Vector3().setFromMatrixPosition(matrix);
+      const p = _point.setFromMatrixPosition(matrix);
       const far = axis => Math.max(Math.abs(box.min[axis] - p[axis]), Math.abs(box.max[axis] - p[axis]));
       reach = Math.max(reach, Math.hypot(far('x'), far('y'), far('z')));
       scale = Math.max(scale, matrix.getMaxScaleOnAxis());
@@ -173,8 +181,8 @@ function collectEnvelope(root, tier, procedural, incoming = null) {
 }
 
 function updateEnvelope(state, box) {
-  const center = box.getCenter(new THREE.Vector3()).toArray();
-  const size = box.getSize(new THREE.Vector3()).toArray();
+  const center = box.getCenter(_point).toArray();
+  const size = box.getSize(_point).toArray();
   state.radius = Math.hypot(center[0], center[2]) + Math.hypot(size[0], size[2]) / 2;
   state.bounds = { center, size };
   state.pad = state.specs.size && !box.isEmpty() ? envelopePad(state.root, box, state.specs) : 0;
@@ -183,13 +191,19 @@ function updateEnvelope(state, box) {
 
 function recomputeCheap(state) {
   const { root } = state;
-  const box = new THREE.Box3(), scratch = new THREE.Box3();
-  for (const part of state.parts) {
-    box.union(scratch.copy(part.box).applyMatrix4(fittedMatrix(root, part.node)));
+  _box.makeEmpty();
+  // A hull's parts sit side by side under one swaying group: walk up from that group once.
+  let parent, fitted;
+  for (const { node, box } of state.parts) {
+    if (node === root) _part.copy(fittedMatrix(root, node));
+    else {
+      if (node.parent !== parent) fitted = fittedMatrix(root, parent = node.parent);
+      _part.multiplyMatrices(fitted, localStep(node));
+    }
+    _box.union(_partBox.copy(box).applyMatrix4(_part));
   }
-  updateEnvelope(state, box);
+  updateEnvelope(state, _box);
   root.userData.visualBounds = state.bounds;
-  state.mark.scaleKey = root.scale.toArray().concat(state.bounds.size).join(',');
   state.mark.motionPad = state.pad;
 }
 
@@ -198,7 +212,7 @@ function liveRadius(root, state) {
   for (const node of state.live) {
     const geometry = node.geometry;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-    const sphere = geometry.boundingSphere.clone().applyMatrix4(fittedMatrix(root, node));
+    const sphere = _sphere.copy(geometry.boundingSphere).applyMatrix4(fittedMatrix(root, node));
     radius = Math.max(radius, Math.hypot(sphere.center.x, sphere.center.z) + sphere.radius + state.pad);
   }
   return radius;
@@ -232,7 +246,7 @@ export function installVisualBounds(root, procedural = false, tier = root.userDa
   data.visualBounds = state.bounds;
   state.familyLevel = data.wholeShipLodActiveLevel;
   state.mark = data.convertedBounds = {
-    tier: state.tier, scaleKey: root.scale.toArray().concat(state.bounds.size).join(','), motionPad: state.pad,
+    tier: state.tier, motionPad: state.pad,
   };
   delete data.drawnCullRadius;
   delete data.drawnCullRadiusLru;
