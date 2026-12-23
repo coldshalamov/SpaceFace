@@ -213,6 +213,12 @@ window, with other work on the machine. Three rounds, averages:
 The page alone fills two display frames. The chip is over one frame too, so pixels are the second job, not no job. D and
 watts were not run. A third of the draws (46 of 145) were unbatched stand-in hulls for two ship types.
 
+**What our own code spends it on, same day.** Ending the scene walks alone wins nothing you can measure: a picture lists about
+930 nodes and poses about 770, some 5 ms of a 35 ms page. The largest share is the draw pass (12 ms, half of it setting up
+materials), then ship sync and effects (6 to 7 ms each). So the order is: fewer draws with their own material (engine jets were 13
+of 99, now one), then fewer numbers set per draw. Page time moves four-fold with other work on this machine, so compare old and
+new in turns in one run.
+
 ### Trial 2. What does the launch wait for?
 
 **A** cold start with a new profile. **B** the same with the profile kept. **C** a blank page that compiles and draws only the
@@ -287,7 +293,7 @@ Each row lands whole, on at both doors, with the old part deleted when its last 
 | Separate full-screen passes | one 720p resolve and one sharpening upscale |
 | Page measurements in flight, about 36 a frame in a headless HUD tape | drawn marks. Text sizes are measured only on resize |
 
-`renderer.js` is 28,889 lines. It gains nothing new and loses code with each row above. No line-count target is set for the game.
+`renderer.js` is about 28,000 lines. It gains nothing new and loses code with each row above. No line-count target is set for the game.
 
 **Order:** the reservation fix, then trials 1 to 4, then the step trial 1 names, the light map everywhere, the one list, and the rest
 of the table and shaders. Simulation work already on the board carries on throughout, because no trial can make it wrong.
