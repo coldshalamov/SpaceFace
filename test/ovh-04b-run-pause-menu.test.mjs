@@ -31,7 +31,7 @@ async function pauseView(page, base, run) {
   }, run);
   await page.waitForTimeout(600);
   return page.evaluate(() => ({
-    labels: [...document.querySelectorAll('[data-screen=pause] button')].map((b) => b.textContent.trim()),
+    labels: [...document.querySelectorAll('[data-screen=pause] button:not([hidden])')].map((b) => b.textContent.trim()),
     keys: [...document.querySelectorAll('.sf-pause-key')].map((k) => k.textContent.trim()),
   }));
 }
@@ -46,7 +46,7 @@ test('Swarm pause lists exactly the run entries; Adventure pause keeps Save, Loa
     page.setDefaultTimeout(150_000);
     const swarm = await pauseView(page, server.baseUrl, { kind: 'survival', ruleset: 'swarm', phase: 'active', seed: 4242, wave: 3, retireToken: 7 });
     assert.deepEqual(swarm.labels, RUN);
-    const verbs = page.locator('.sf-pause-words button');
+    const verbs = page.locator('.sf-pause-words button:visible');
     assert.equal(await verbs.first().evaluate((el) => el === document.activeElement), true);
     for (const label of RUN.slice(1)) {
       await page.keyboard.press('ArrowDown');
@@ -72,13 +72,7 @@ test('Swarm pause lists exactly the run entries; Adventure pause keeps Save, Loa
     }
 
     const adv = await pauseView(page, server.baseUrl, null);
-    for (const want of ['Resume', 'Settings', 'Save', 'Load', 'Mission Log', 'My Ship', 'Help / Controls', 'Codex', 'Records Wall']) {
-      assert.ok(adv.labels.some((l) => l.startsWith(want)), `Adventure still offers ${want}`);
-    }
-    for (const gone of ['Operations', 'Replay', 'Clips']) {
-      assert.ok(!adv.labels.some((l) => l.startsWith(gone)), `Adventure does not offer ${gone}`);
-    }
-    assert.ok(adv.labels.some((l) => l.startsWith('Photo')), 'Adventure offers Photo');
+    assert.deepEqual(adv.labels, ['Resume flight', 'Chart', 'My Ship', 'Save and load', 'Settings', 'More', 'Main Menu']);
     assert.ok(adv.keys.includes('F5') && adv.keys.includes('F9'));
 
     // A resize used to replace the list with a dial and lose the selected action.
@@ -87,7 +81,7 @@ test('Swarm pause lists exactly the run entries; Adventure pause keeps Save, Loa
     const focused = () => page.evaluate(() => document.activeElement.textContent.trim());
     for (const width of [700, 1280]) {
       await page.setViewportSize({ width, height: 720 });
-      assert.equal(await focused(), 'Settings');
+      assert.equal(await focused(), 'Chart');
       assert.equal(await verbs.count(), adv.labels.length);
     }
     for (const label of adv.labels.slice(2)) {

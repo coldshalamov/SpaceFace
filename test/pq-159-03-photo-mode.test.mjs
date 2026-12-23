@@ -292,12 +292,6 @@ test('live route: pause -> P -> photo (chrome Look, HUD hidden, capture) -> P/re
     const { INTERFACE_KEY_OWNERS } = await import('../src/ui/screens/settings.js');
     assert.equal(INTERFACE_KEY_OWNERS.get('KeyP'), 'Photo (in Pause)');
 
-    // The pause bar lists Photo as an ordinary verb with a real Tab/pad stop.
-    const photoBtn = root.querySelectorAll('button').find((b) => b.textContent.startsWith('Photo'));
-    assert.ok(photoBtn, 'the pause bar lists Photo');
-    assert.ok(pauseTabStops(root).includes(photoBtn), 'Photo is a tab stop on the pause bar');
-    assert.equal(photoBtn.tabIndex, 0, 'Photo takes keyboard focus like every verb');
-
     dom.pressKey('p', 'KeyP');
     assert.equal(isPhotoModeActive(state), false, 'P does nothing before pause is shown');
 
@@ -372,6 +366,12 @@ test('live route: pause -> P -> photo (chrome Look, HUD hidden, capture) -> P/re
     assert.ok(gap < 5, `follow camera reclaims the frame with no residual offset (gap=${gap})`);
 
     // Re-enter through the verb, then leave through resume: photo must end off.
+    pauseTabStops(root).find(b => b.textContent === 'More').dispatch('click');
+    const photoBtn = root.querySelectorAll('button').find((b) => b.textContent.startsWith('Photo'));
+    assert.ok(photoBtn, 'the pause bar lists Photo');
+    assert.ok(pauseTabStops(root).includes(photoBtn), 'Photo is a tab stop on the pause bar');
+    assert.equal(photoBtn.tabIndex, 0, 'Photo takes keyboard focus like every verb');
+
     photoBtn.dispatch('click');
     assert.equal(isPhotoModeActive(state), true, 'the Photo verb enters photo mode');
     pauseScreen._resume(ctx);

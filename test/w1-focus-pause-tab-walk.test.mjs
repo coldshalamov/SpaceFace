@@ -59,7 +59,7 @@ function installMiniDom({ width = 1280 } = {}) {
 }
 
 const makeCtx = () => ({ state: { mode: 'paused', missions: { active: [] }, nav: {}, save: {}, meta: {}, ui: {}, run: { phase: 'inactive' } }, bus: { emit() {}, on() { return () => {}; } }, screenManager: { pushScreen() {}, popScreen() {}, hasScreen() { return true; } } });
-const verbs = (root) => root.querySelectorAll('button').filter((b) => b.getAttribute('data-action') != null);
+const verbs = (root) => root.querySelectorAll('button').filter((b) => !b.hidden && b.getAttribute('data-action') != null);
 const label = (node) => node.textContent.trim();
 
 /** Fire a key at every listener on `target`, like the browser would, and say whether it was prevented. */
@@ -87,7 +87,7 @@ for (const width of [1280, 700]) {
     const { dom, root, pin } = mountWithPin(width);
     try {
       const all = verbs(root);
-      assert.ok(all.length >= 8, 'the sheet carries its whole verb list');
+      assert.equal(all.length, 7);
       assert.equal(label(all[0]).startsWith('Resume'), true);
       assert.equal(globalThis.document.activeElement, all[0], 'focus lands on Resume when the sheet opens');
       assert.ok(all.every((b) => b.tabIndex === 0), 'no verb is parked out of the Tab order');
