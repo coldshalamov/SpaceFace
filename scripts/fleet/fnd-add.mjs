@@ -20,7 +20,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const BOARDS = ['ember', 'engine', 'art', 'ui', 'design', 'sound', 'director'];
+const BOARDS = ['inference', 'ember', 'engine', 'art', 'ui', 'design', 'sound', 'director'];
 const FIELDS = ['id', 'board', 'seat', 'priority', 'budgetMin', 'movesReplays', 'dependsOn', 'files', 'tests', 'deletes', 'title', 'player', 'design', 'check', 'firmness'];
 const KNOWN = new Set([...FIELDS, 'brief', 'landsDirty']);
 const asRow = r => Array.isArray(r) ? Object.fromEntries(FIELDS.map((k, i) => [k, r[i]])) : r;

@@ -488,6 +488,11 @@ export function parallelBatches(open, dirty, width = 4) {
   return { batches, blocked };
 }
 
+// Selling is parked at 97. Holds start at 100. Priority 99 is still engine work.
+export function deferredJob(job) {
+  return job.scope === 'later' || job.priority === 97 || job.priority >= 100;
+}
+
 // The assignment owns the decision. Each part remains an independently
 // revertible receipt. Once a part lands, it no longer reserves files or tests.
 // Historical receipts become individual repair jobs if reverted.
@@ -520,9 +525,17 @@ export function assignmentsFor(plan, tags = new Set()) {
   for (const g of plan.assignments || []) {
     if (!g.direction || !['foundation', 'first-hour', 'later'].includes(g.scope)) throw Error('Missing direction or scope for ' + g.id);
     if (byId.has(g.id) || byId.has('fh2-' + g.id)) throw Error('Ambiguous assignment ' + g.id);
-    add(g.id, g.scope, g.direction, g.parts);
+    // A mixed assignment can contain one current mechanic and its future showcases.
+    // Keep the latter reachable by name without giving them active files or dependency edges.
+    const parked = g.parts.filter(id => g.scope === 'later' || deferredJob(byId.get(id) || {}));
+    const current = g.parts.filter(id => !parked.includes(id));
+    if (!parked.length || current.length) {
+      const title = parked.length ? byId.get(current[0])?.title || g.direction : g.direction;
+      add(g.id, g.scope, title, current);
+    }
+    if (parked.length) add(current.length ? g.id + '-parked' : g.id, 'later', g.direction, parked);
   }
-  for (const p of parts) if (!owners.has(p.id)) add(p.id, 'repair', p.title, [p.id]);
+  for (const p of parts) if (!owners.has(p.id)) add(p.id, deferredJob(p) ? 'later' : 'repair', p.title, [p.id]);
   for (const g of work) {
     // A prerequisite is fulfilled by its actual part, even when its group
     // has unrelated work left. Order internal readers after their producers.
@@ -535,7 +548,7 @@ export function assignmentsFor(plan, tags = new Set()) {
       ordered.push(next);
     }
     g.pending = ordered;
-    g.dependsOn = unique(ordered.flatMap(p => p.dependsOn || [])
+    g.dependsOn = unique(ordered.filter(p => !p.supersededBy).flatMap(p => p.dependsOn || [])
       .filter(id => byId.has(id) && !landed(byId.get(id)))
       .map(id => owners.get(id)).filter(id => id !== g.id));
   }
@@ -653,11 +666,11 @@ async function main() {
 
   const outstanding = jobs.filter((j) => !j.absorbedInto && !landed(j));
 
-  // Include authored follow-through alongside foundation work without treating
-  // a design reference as a dispatchable job or re-opening its replacement.
+  // As with --open, use --all to include parked work.
   if (argv.has('--boards')) {
+    const later = new Set((plan.assignments || []).filter(g => g.scope === 'later').flatMap(g => g.parts));
     for (const j of outstanding) {
-      if (j.supersededBy) continue;
+      if (j.supersededBy || (!argv.has('--all') && (later.has(j.id) || deferredJob(j)))) continue;
       console.log([j.board || 'unassigned', j.domain ? 'foundation' : 'reference', j.id, j.title].join('\t'));
     }
     return;

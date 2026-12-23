@@ -23,6 +23,21 @@ const tracked = ['src/ui/hud.js', 'src/data/barks.js', 'test/hud.test.mjs'];
 const row = (id, extra = {}) => ({ id, board: 'design', priority: 20, files: ['src/data/barks.js'], tests: ['test/hud.test.mjs'],
   title: 'A title', player: 'What the player gets', design: 'The call', check: 'The check', ...extra });
 
+test('inference takes explicit bounded work and keeps legacy Ember previews compatible', () => {
+  const out = planInsert(LIST, { tracked, rows: [row('CONTENT-NAME', { board: 'inference' })],
+    groups: [{ id: 'names', direction: 'A spelling fix', parts: ['CONTENT-NAME'] }] });
+  assert.deepEqual(out.problems, []);
+  const one = out.added[0];
+  const jobs = [one, ...[
+    { board: 'ember' }, { movesReplays: true }, { landsDirty: true }, { files: ['src/ui/hud.js'] },
+    { files: ['src/systems/world.js'] }, { deletes: ['src/data/barks.js'] }
+  ].map((extra, i) => ({ ...one, id: 'OTHER-' + i, files: ['src/data/' + i + '.js'], tests: [], ...extra }))];
+  const result = planBatch({ jobs, board: 'inference', width: 10 });
+  assert.deepEqual(result.picks.map(j => j.id), ['CONTENT-NAME']);
+  assert.match(formatBrief(result.picks[0], 'abc'), /INFERENCE/);
+  assert.deepEqual(planBatch({ jobs, board: 'ember', width: 10 }).picks.map(j => j.id), ['CONTENT-NAME', 'OTHER-0']);
+});
+
 test('a spec row is appended, grouped and filled in, and every old row is untouched', () => {
   const out = planInsert(LIST, { tracked, note: 'Seeded by the director.',
     rows: [row('CONTENT-NEW'), row('OLD-1')],

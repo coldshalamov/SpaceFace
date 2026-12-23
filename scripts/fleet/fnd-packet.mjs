@@ -34,7 +34,7 @@ export function formatBrief(pick, head) {
   const { id, job, files, role } = pick;
   const sections = [
     '# FND-' + id + ' · ' + job.title,
-    'Base ' + head + ' · ' + (pick.board === 'director' ? 'Director only · for the largest creative models. The output is finished design detail and the builder jobs that follow from it' : pick.board === 'ember' ? 'Ember · bounded implementation' : job.board ? job.board + ' · specialist owner' : role === 'deepseek' ? 'OpenCode Go DeepSeek Flash max, bounded backend task' : 'Codex owner'),
+    'Base ' + head + ' · ' + (pick.board === 'director' ? 'Director only · for the largest creative models. The output is finished design detail and the builder jobs that follow from it' : pick.board === 'inference' ? 'INFERENCE · apply only the specified edit. Leave design choices and shared systems to their owner.' : pick.board === 'ember' ? 'Ember · bounded implementation' : job.board ? job.board + ' · specialist owner' : role === 'deepseek' ? 'OpenCode Go DeepSeek Flash max, bounded backend task' : 'Codex owner'),
     'Changes: ' + files.join(', '),
     // scripts/fleet/run.mjs refuses a packet without these two lines.
     'Number: ' + String(job.outcome || job.player || job.title).replace(/\s+/g, ' '),

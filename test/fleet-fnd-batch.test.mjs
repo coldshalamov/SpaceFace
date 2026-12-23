@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { changeClaims, inheritedPriority, planBatch, validateGraph } from '../scripts/fleet/fnd-next.mjs';
 import { formatBrief } from '../scripts/fleet/fnd-packet.mjs';
 import { planEdit } from '../scripts/fleet/fnd-edit.mjs';
+import { readFoundationJobsAt } from '../scripts/lib/landingDeletes.mjs';
 import { assignmentsFor } from '../plans/first-hour/fh2-status.mjs';
 import { STALE_MS, releaseTurn, takeTurn } from '../scripts/fleet/replay-turn.mjs';
 
@@ -268,6 +269,39 @@ test('the live foundation resolves every current gameplay group once and each de
       assert.ok(existsSync(new URL('../' + file, import.meta.url)), j.id + ' missing check ' + file);
     }
   }
+});
+
+test('group deferral reaches the picker while preserving graph, claims and named overrides', t => {
+  const base = mkdtempSync(join(tmpdir(), 'fnd-scope-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  mkdirSync(join(base, 'plans/first-hour'), { recursive: true });
+  const rows = [
+    job('MAP', ['src/a.js'], { priority: 1, dependsOn: ['KIT'] }),
+    job('KIT', ['src/b.js'], { priority: 20 }),
+    job('SWING', ['src/c.js'], { priority: 5 }),
+    job('SHOP', ['src/d.js'], { priority: 97 }),
+    job('AFTER', ['src/e.js'], { priority: 9, dependsOn: ['MAP'] }),
+  ].map(j => ({ ...j, domain: 'CONTENT' }));
+  const group = { id: 'places', scope: 'foundation', parts: ['MAP'] };
+  const source = JSON.stringify({ assignments: [group], briefs: rows }, null, 2);
+  const scopes = { places: 'later' };
+  assert.match(planEdit(source, {}, new Set(['MAP']), scopes).problems[0], /holds/);
+  assert.match(planEdit(source, {}, new Set(), { places: 'typo' }).problems[0], /scope/);
+  const change = planEdit(source, {}, new Set(), scopes);
+  assert.deepEqual(change.problems, []);
+  assert.deepEqual(JSON.parse(change.text).briefs, rows);
+  writeFileSync(join(base, 'plans/first-hour/fh2-jobs.json'), change.text);
+  const jobs = readFoundationJobsAt(base);
+  const ordinary = planBatch({ jobs, width: 7 });
+  assert.deepEqual(ids(ordinary), ['SWING', 'KIT']);
+  assert.equal(ordinary.deferred, 2);
+  assert.deepEqual(blockedRows(ordinary), [['AFTER', 'needs']]);
+  assert.deepEqual(ids(planBatch({ jobs, claims: [{ id: 'MAP', resources: ['src/c.js'] }], width: 5 })), ['KIT']);
+  const chosen = planBatch({ jobs, only: ['MAP'] });
+  assert.deepEqual(ids(chosen), ['MAP']);
+  assert.deepEqual(chosen.picks[0].notes.map(n => n.reason), ['deferred', 'needs']);
+  const reopened = planEdit(change.text, {}, new Set(), { places: 'foundation' });
+  assert.equal(reopened.text, source);
 });
 
 test('board selection shares locks, prerequisites and replay serialization across specialists', () => {

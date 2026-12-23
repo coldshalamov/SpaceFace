@@ -34,6 +34,26 @@ test('a group shares one check, orders producers and releases completed files wi
   assert.throws(() => assignmentsFor(plan), /cycle/);
 });
 
+test('mixed assignments keep parked work searchable without giving it a say in foundation dispatch', () => {
+  const row = (id, priority, dependsOn = []) => ({ id, title: id, priority, files: [id + '.js'], dependsOn });
+  const plan = {
+    briefs: [row('engine', 99), row('sale', 97), row('round35', 100, ['station']), row('station', 1)],
+    assignments: [
+      { id: 'swing', scope: 'foundation', direction: 'engine and round35', parts: ['engine', 'sale', 'round35'] },
+      { id: 'world', scope: 'later', direction: 'more places', parts: ['station'] },
+    ],
+  };
+  const groups = assignmentsFor(plan);
+  const active = groups.filter(g => g.scope !== 'later');
+  assert.deepEqual(active.map(g => g.id), ['swing']);
+  assert.deepEqual(active[0].files, ['engine.js']);
+  assert.deepEqual(active[0].dependsOn, []);
+  assert.doesNotMatch(active[0].title, /round35/);
+  assert.deepEqual(groups.filter(g => g.scope === 'later').flatMap(g => g.members), ['sale', 'round35', 'station']);
+  plan.briefs[0].dependsOn = ['round35'];
+  assert.throws(() => assignmentsFor(plan), /needs deferred work/);
+});
+
 test('parallel work respects predecessors, Windows path aliases, directory ownership and dirty dependencies', () => {
   const job = (id, files, dependsOn = []) => ({ id, files, dependsOn });
   const open = [
