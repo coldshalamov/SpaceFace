@@ -1,6 +1,10 @@
 // What the page can tell about the pilot's haul. The simulation's own list never leaves it, so this reads
 // the two things that do: a dead ship aboard has no collider of its own, and the Rope names what it holds.
 import { isSwarmRun } from '../core/runState.js';
+import { HAUL } from '../data/haul.js';
+
+/** A ship that joins the haul lies level when it reaches its place there. */
+export const SEAT_LEVEL_S = HAUL.seatEaseTicks / 60;
 
 /**
  * Is this a dead ship in its place on a haul? Then that place is its whole pose, and nothing here may move it.

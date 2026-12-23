@@ -13,6 +13,7 @@ const position = new THREE.Vector3();
 const scale = new THREE.Vector3();
 const rotation = new THREE.Euler();
 const quaternion = new THREE.Quaternion();
+const part = new THREE.Quaternion();
 const priorAutoUpdate = new WeakMap();
 
 // Physics sockets use local +X forward, +Z starboard. The visual hull is
@@ -72,6 +73,35 @@ export function releasePoseOffset(body, pose) {
   priorAutoUpdate.delete(body);
   if (body.matrixAutoUpdate) body.updateMatrix();
   body.matrixWorldNeedsUpdate = true;
+}
+
+/** How a root is drawn turned, with the hull in it when one is given, as a quaternion. Reuses `out`. */
+export function readDrawnTurn(out, root, hull = null) {
+  const turn = out || new THREE.Quaternion();
+  rotation.set(root.rotation.x, root.rotation.y, root.rotation.z, 'XYZ');
+  turn.setFromEuler(rotation);
+  if (hull) {
+    rotation.set(hull.rotation.x, hull.rotation.y, hull.rotation.z, 'XYZ');
+    turn.multiply(quaternion.setFromEuler(rotation));
+  }
+  return turn;
+}
+
+/** Make `turn` the turn from a level body at `yaw` instead of from the world's axes. */
+export function turnFromYaw(turn, yaw) {
+  rotation.set(0, -yaw, 0, 'XYZ');
+  turn.premultiply(quaternion.setFromEuler(rotation));
+}
+
+/** Turn `pose` so that `share` of `turn` is left between it and level at `yaw`, by the shortest way round. */
+export function writeTurnLeft(pose, turn, share, yaw = 0) {
+  pose.rx = pose.rz = 0;
+  pose.ry = yaw;
+  if (!(share > 0)) return;
+  rotation.set(0, yaw, 0, 'XYZ');
+  quaternion.setFromEuler(rotation).multiply(part.identity().slerp(turn, share));
+  rotation.setFromQuaternion(quaternion, 'XYZ');
+  pose.rx = rotation.x; pose.ry = rotation.y; pose.rz = rotation.z;
 }
 
 // Per-entity draws retain snapshot position and yaw unless the record owns those channels.

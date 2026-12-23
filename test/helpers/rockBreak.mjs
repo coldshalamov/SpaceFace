@@ -1,5 +1,6 @@
 // Real breaks: F on the Rope, Rapier contacts, the wreck owners' own order.
 import assert from 'node:assert/strict';
+import { scalarHitToDamagePacket } from '../../src/combat/damage.js';
 import { createSimulation, SIM_DT } from '../../src/core/sim.js';
 import { createRunState } from '../../src/core/runState.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../../src/core/inputCapture.js';
@@ -107,4 +108,33 @@ export async function breakWithRock(t, kind, { mass = 30, speed = 120, hear = []
   for (let i = 0; i < 3; i++) sim.step(SIM_DT);
   const wrecks = state.entityList.filter(e => e.type === 'wreck' && e.alive !== false);
   return { state, heard, foe, live, wrecks, aboard: wrecks.find(e => e.collides === false) || null };
+}
+
+/**
+ * The pilot's guns kill the ship his roped rock is flying at, and the rock sweeps its loose wreck up. He carries
+ * it for `carry` ticks and lets go. `watch(sim)` is called before the ship dies, and what it returns after every
+ * step. `floor: false` is an arena in open space.
+ */
+export async function sweepUp(t, kind, { floor = true, carry = 40, ticks = 160, watch }) {
+  const start = { ...planFoundryHall({ at: { x: 700, z: -650 } }).start };
+  const sim = swarmRoom(t, start), { state, registry } = sim;
+  if (floor) ensureFoundryHall(state);
+  else state.run.arenaId = 'open_space';
+  const foe = spawnFoe(sim, kind, { x: start.x + 170, z: start.z });
+  const rock = spawnRock(sim, { x: start.x + 170, z: start.z - foe.radius - 58 }, 30);
+  await ropeRock(sim, rock, 120);
+  const each = watch(sim);
+  const packet = scalarHitToDamagePacket({ damage: 5000, damageType: 'kinetic', pos: { ...foe.pos }, shieldBypass: 1,
+    subsystemShare: 0, source: { kind: 'weapon' } });
+  registry.get('combat').kernel.routeDamage({ attackerId: state.playerId, targetId: foe.id, packet, origin: { kind: 'weapon', id: 'test' } });
+  assert.equal(foe.alive, false, 'his guns kill it');
+  for (let i = 0, aboard = 0; i < ticks; i++) {
+    if (state.haul.ships.length && ++aboard === carry) {
+      const send = event => registry.get('input').ingestLaneDomEvent(event);
+      send(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => null));
+      sim.step(SIM_DT);
+      send(flightKeyUpDescriptor({ code: 'KeyF' }));
+    } else sim.step(SIM_DT);
+    each();
+  }
 }

@@ -990,7 +990,9 @@ const ROPE_KEEL_TUCK = 0.5;
 const KINETIC_SPALL_VARIANTS = new Set(['autocannon', 'railgun', 'siege-lance', 'concussion-slug', 'flak']);
 
 const KILL_BEAT_POOL_MAX = 256;
-const SLAM_NOTE_S = 0.2; // how long the haul's word that it took a ship waits for that ship's kill
+// How long the haul's word that it took a ship waits for that ship's kill. Long enough for a page that stalled,
+// and it ends because a dead ship's id is used again.
+const SLAM_NOTE_S = 2;
 
 // A departing actor can be returned to flight stock before its first explosion
 // frame. Borrow only the drawn solids and their last matrices. No cloned trees,

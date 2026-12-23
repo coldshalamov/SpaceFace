@@ -78,7 +78,9 @@
 
 import { resolveRcsFirings, resolveActuatorScale } from './rcsJets.js';
 import { hullSettlePace, massYieldScale } from './bodyImpactCompression.js';
-import { applyLocalMotionPose, createPoseOffsetRecord } from './instanceLayer/poseOffsets.js';
+import {
+  applyLocalMotionPose, createPoseOffsetRecord, readDrawnTurn, turnFromYaw, writeTurnLeft,
+} from './instanceLayer/poseOffsets.js';
 import { resolveFracturePose } from './vfx/wreckAftermathState.js';
 import { damageLayer, KILL_HOLD_S, resolveGunHullNudge, strikeAxes } from './feel.js';
 export { massYieldScale } from './bodyImpactCompression.js';
@@ -88,8 +90,7 @@ import {
   targetHullBankRad,
 } from './thruster/hullBanking.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
-import { HAUL } from '../data/haul.js';
-import { wreckIsSeated } from './haulPresentation.js';
+import { SEAT_LEVEL_S, wreckIsSeated } from './haulPresentation.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { clampSlideAgainstHulls, deathSlideOffset, DEATH_SLIDE_S } from './deathSlide.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -333,7 +334,6 @@ const DEATH_SPIN_START = 7.0;           // rad/s at spiral ignition
 const DEATH_SPIN_END = 1.2;             // rad/s handed to dead drift
 const RECENT_KILL_SLOTS = 8;
 const SLAM_NOTE_S = 0.2;                // how long a wreck slammed onto the haul is known by the event alone
-const SEAT_LEVEL_S = HAUL.seatEaseTicks / 60; // it lies level when it reaches its place there
 const MAX_BELL_PIVOTS = 12;
 const MAX_RCS_PIVOTS = 4;
 // Whole authored ships run ~140 nodes; 64 starved the scan before any pivot was reached.
@@ -1134,6 +1134,11 @@ export function createShipMicroMotionTracker() {
         spiralRcsCd: 0,
         spiralRcsSide: 1,
 
+        // Landing on the haul: it starts from the last loose picture and ends level in its place.
+        drawnTurn: null, // that picture's turn; once it is aboard, the turn it still has to lose
+        drawnAt: -1,
+        seatedAt: null,
+
         // Materialize ramp + hull-scale capture (base scale restored multiplicatively)
         materializeT0: -1,
         hullScaleX: 1,
@@ -1783,6 +1788,8 @@ export function createShipMicroMotionTracker() {
     if (existing) {
       existing.strike.active = false;
       existing.fragmentPose = false;
+      existing.drawnAt = -1;
+      existing.seatedAt = null;
       existing.subTumbleT = -1;
       existing.subTumbleSpool = 0;
       existing.subTumbleRcs = 0;
@@ -3110,7 +3117,7 @@ export function createShipMicroMotionTracker() {
     const dt = Math.min(0.05, Math.max(0, Number.isFinite(frameDt) ? frameDt : 0));
     const rec = getRecord(entity.id, entity.occupantGeneration);
     const motion = rec.localPose;
-    const visual = entity.data?.fractureVisual;
+    const visual = entity.data?.fractureVisual, free = mesh.userData?.freeAttitude === true;
     // The event and the body's own flag can land on different frames; either is enough.
     const seated = isSlammed(entity.id, simTime) || wreckIsSeated(entity);
     // Keep the successor out of the intact silhouette until the cut. The root
@@ -3129,16 +3136,17 @@ export function createShipMicroMotionTracker() {
       // Keep the solver's yaw, centre and scale. Only the local child carries
       // the parent's last visible tilt. A native free body owns all three axes.
       const hull = mesh.userData?.hull || mesh.children?.[0];
-      if (!hull?.rotation || hull === mesh || mesh.userData?.freeAttitude === true) {
+      if (!hull?.rotation || hull === mesh || free) {
         rec.fragmentPose = false;
+        if (free) noteLoosePicture(rec, mesh, hull === mesh ? null : hull, simTime);
         return false;
       }
       const age = Math.max(0, simTime - (entity.data.killedAt ?? simTime));
       if (!rec.fragmentPose) {
         rec.fragmentPose = true;
         rec.coastFrom = entity.data.killedAt ?? simTime;
-        rec.seatedAt = null;
         rec.splitBank = visual.bank || 0;
+        rec.splitYaw = 0;
         rec.splitPitch = visual.pitch || 0;
         if (age < DEATH_KILL_MATCH_S && visual.sourceGeneration != null) {
           // A committed picture may arrive ahead of the kill receipt. Take
@@ -3163,69 +3171,98 @@ export function createShipMicroMotionTracker() {
       // pitchVel); the latched split tilt above seeds the base angles, so the
       // piece starts at the parent's last presented pose and coasts from it.
       const fp = rec.fracturePose || (rec.fracturePose = { bank: 0, pitch: 0, rx: 0, rz: 0, active: false });
-      if (!seated) rec.seatedAt = null;
-      else if (rec.seatedAt == null) {
-        coastFragment(rec, visual, simTime, reduced, fp);
-        rec.seatedAt = simTime;
-        rec.seatBank = Math.atan2(Math.sin(fp.rx), Math.cos(fp.rx));
-        rec.seatPitch = Math.atan2(Math.sin(fp.rz), Math.cos(fp.rz));
+      motion.x = motion.y = motion.z = 0;
+      motion.scaleValid = motion.positionValid = false;
+      motion.yawValid = true;
+      if (!seated || rec.seatedAt === null) {
+        fp.bank = rec.splitBank;
+        fp.pitch = rec.splitPitch;
+        resolveFracturePose(visual, Math.max(0, simTime - rec.coastFrom), reduced, fp);
+        motion.rx = fp.rx;
+        motion.ry = rec.splitYaw;
+        motion.rz = fp.rz;
+        applyLocalMotionPose(hull, motion);
       }
       if (seated) {
         // The slam lays it flat while it travels to its place. Let go, it rolls on from there.
-        const left = 1 - clamp01((simTime - rec.seatedAt) / SEAT_LEVEL_S);
-        rec.splitBank = rec.seatBank * left;
-        rec.splitPitch = rec.seatPitch * left;
+        if (rec.seatedAt === null && !startLanding(rec, mesh, simTime)) {
+          rec.drawnTurn = readDrawnTurn(rec.drawnTurn, hull);
+          rec.seatedAt = simTime;
+        }
+        writeTurnLeft(motion, rec.drawnTurn, landingLeft(rec, simTime));
+        applyLocalMotionPose(hull, motion);
+        rec.splitBank = motion.rx;
+        rec.splitYaw = motion.ry;
+        rec.splitPitch = motion.rz;
         rec.coastFrom = simTime;
-      }
-      coastFragment(rec, visual, simTime, reduced, fp);
-      motion.rx = fp.rx;
-      motion.rz = fp.rz;
-      motion.ry = motion.x = motion.y = motion.z = 0;
-      motion.yawValid = motion.scaleValid = motion.positionValid = false;
-      applyLocalMotionPose(hull, motion);
+      } else noteLoosePicture(rec, mesh, hull, simTime);
       motion.positionValid = true;
       return true;
     }
-    if (!seated && dt <= 0) return false;
+    // The row can say that it is aboard while the picture still shows it loose on the arena floor.
+    const landed = seated && !free;
+    if (!landed && dt <= 0) return false;
     motion.positionValid = motion.yawValid = motion.scaleValid = false;
     motion.rx = mesh.rotation?.x ?? 0;
     motion.ry = mesh.rotation?.y ?? 0;
     motion.rz = mesh.rotation?.z ?? 0;
-    if (seated) {
-      seatWholeWreck(entity, mesh, rec, motion);
+    if (landed) {
+      seatWholeWreck(entity, mesh, rec, motion, simTime);
       return false;
     }
     const active = advanceSpiral(entity, mesh, simTime, dt, a11y, rec, motion);
     if (motion.yawValid || motion.scaleValid || motion.rx !== mesh.rotation?.x || motion.rz !== mesh.rotation?.z) {
       applyLocalMotionPose(mesh, motion);
     }
+    noteLoosePicture(rec, mesh, null, simTime);
     return active;
   }
 
-  function coastFragment(rec, visual, simTime, reduced, fp) {
-    fp.bank = rec.splitBank;
-    fp.pitch = rec.splitPitch;
-    resolveFracturePose(visual, Math.max(0, simTime - rec.coastFrom), reduced, fp);
+  function noteLoosePicture(rec, mesh, hull, simTime) {
+    rec.drawnTurn = readDrawnTurn(rec.drawnTurn, mesh, hull);
+    rec.drawnAt = simTime;
+    rec.seatedAt = null;
   }
 
-  // Aboard the haul a whole ship keeps the yaw of its place, level and at its full size. Whatever the
-  // spiral had begun is over for good, so nothing is left to snap back when the ship is let go.
-  function seatWholeWreck(entity, mesh, rec, motion) {
+  /** It has just joined the haul: take the turn it was last seen with. False when nobody has just seen it. */
+  function startLanding(rec, mesh, simTime) {
+    const since = simTime - rec.drawnAt;
+    if (!(since >= 0 && since <= DT_MAX_S)) return false;
+    turnFromYaw(rec.drawnTurn, mesh.rotation.y);
+    rec.seatedAt = simTime;
+    return true;
+  }
+
+  function landingLeft(rec, simTime) {
+    return 1 - clamp01((simTime - rec.seatedAt) / SEAT_LEVEL_S);
+  }
+
+  // Aboard the haul a whole ship goes to the yaw of its place, level and at its full size, and stays so. The
+  // spiral is over for good, and what is left of its turn when the ship is let go early stays as it is.
+  function seatWholeWreck(entity, mesh, rec, motion, simTime) {
     spiralDone.set(entity.id, 1);
-    rec.spiralState = 0;
     if (rec.wreckPresented !== true) {
       if (wreckMeshPresenting(mesh)) noteWreckPresented(rec, mesh);
     } else if (rec.materializeT0 >= 0) setWreckScale(rec, motion, 1);
     rec.materializeT0 = -1;
-    if (mesh.userData?.freeAttitude !== true) motion.rx = motion.rz = 0;
-    if (rec.spiralY !== 0) {
-      motion.ry = -(Number.isFinite(entity.rot) ? entity.rot : 0);
-      motion.yawValid = true;
-      rec.spiralY = 0;
-    }
+    if (rec.seatedAt === null && !startLanding(rec, mesh, simTime)) rec.seatedAt = -Infinity;
+    const yaw = motion.ry, left = landingLeft(rec, simTime);
+    writeTurnLeft(motion, rec.drawnTurn, left, yaw);
+    motion.yawValid = left > 0;
+    rec.spiralY = motion.ry - yaw;
+    rec.spiralState = left > 0 ? 2 : 0;
     if (motion.yawValid || motion.scaleValid || motion.rx !== mesh.rotation?.x || motion.rz !== mesh.rotation?.z) {
       applyLocalMotionPose(mesh, motion);
     }
+  }
+
+  function keepSpiralYaw(rec, mesh, motion, boundHulk) {
+    if (boundHulk || rec.spiralY === 0 || !mesh.rotation) return;
+    // The angles of a wreck on the arena floor come from the solver's quaternion. Past a quarter turn they
+    // read as rolled over, where a yaw counts the other way.
+    const over = mesh.userData?.freeAttitude === true && Math.abs(motion.rx) > Math.PI / 2;
+    motion.ry += over ? -rec.spiralY : rec.spiralY;
+    motion.yawValid = true;
   }
 
   function noteWreckPresented(rec, mesh) {
@@ -3275,10 +3312,7 @@ export function createShipMicroMotionTracker() {
     }
 
     if (rec.spiralState === 2) {
-      if (!boundHulk && rec.spiralY !== 0 && mesh.rotation) {
-        motion.ry += rec.spiralY;
-        motion.yawValid = true;
-      }
+      keepSpiralYaw(rec, mesh, motion, boundHulk);
       return true;
     }
     if (rec.spiralState === 0) {
@@ -3313,6 +3347,7 @@ export function createShipMicroMotionTracker() {
     // a frozen start-rate spin forever. Treat retrograde as finished.
     if (!Number.isFinite(age) || age < 0 || age >= DEATH_SPIRAL_S) {
       rec.spiralState = 2;
+      keepSpiralYaw(rec, mesh, motion, boundHulk);
       return true;
     }
     const k = clamp01(age / DEATH_SPIRAL_S);
@@ -3324,8 +3359,7 @@ export function createShipMicroMotionTracker() {
     if (!boundHulk && mesh.rotation) {
       // Root yaw is pose-owned (absolute every synced frame): add the running TOTAL so the
       // spin survives the reset. Root pitch/roll persist, so they accumulate directly.
-      motion.yawValid = true;
-      motion.ry += rec.spiralY;
+      keepSpiralYaw(rec, mesh, motion, boundHulk);
       motion.rx += dy * 0.45;
       motion.rz += dy * 0.3;
     }

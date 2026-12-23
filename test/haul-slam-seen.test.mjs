@@ -5,13 +5,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
+import { HAUL } from '../src/data/haul.js';
 import { KILL_HOLD_S } from '../src/render/feel.js';
 import { createInfrastructureMotionTracker } from '../src/render/infrastructureMotion.js';
 import { createShipMicroMotionTracker, globalShipMicroMotion as motion } from '../src/render/shipMicroMotion.js';
+import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
 import { createKillHoldPool, vfx } from '../src/render/vfx.js';
-import { breakWithRock } from './helpers/rockBreak.mjs';
+import { breakWithRock, sweepUp } from './helpers/rockBreak.mjs';
 
 const DT = 1 / 60;
+// The most a wreck may turn in one picture, in degrees: half a turn in the time it takes to land, or a loose spin.
+const LANDING = 180 / HAUL.seatEaseTicks + 2, LOOSE = 10;
 const level = (angle, message) => assert.ok(Math.abs(angle) < 1e-9, `${message}: ${angle}`);
 
 /** A drawn body: a root the pose is written to and a hull inside it, as the renderer builds them. */
@@ -21,6 +25,29 @@ function body(entity) {
   root.add(hull);
   root.rotation.y = -entity.rot;
   return root;
+}
+
+/**
+ * Draws a wreck as the renderer does, from its own row, and says in degrees how far its hull turned since the last
+ * picture and how far it lies from its place.
+ */
+function filming(tracker = createShipMicroMotionTracker()) {
+  const scenery = createInfrastructureMotionTracker(), drawn = new THREE.Quaternion(), last = new THREE.Quaternion();
+  let root = null;
+  return (entity, now) => {
+    const { pos, rot, quat } = entity, first = !root;
+    root ??= body(entity);
+    applySnapshotPoseToMesh(root, { presentedPose: () => ({ x: pos.x, y: pos.y || 0, z: pos.z, rot, bank: 0, pitch: 0,
+      free: !!quat, qx: quat?.x, qy: quat?.y, qz: quat?.z, qw: quat?.w }) }, entity.id, null);
+    tracker.updateDeathSpiral(entity, root, now, DT);
+    scenery.updateWreckMotion(entity, root, now, DT);
+    root.updateMatrixWorld(true);
+    root.userData.hull.getWorldQuaternion(drawn);
+    const turn = first ? 0 : THREE.MathUtils.radToDeg(last.angleTo(drawn));
+    last.copy(drawn);
+    const off = THREE.MathUtils.radToDeg(drawn.angleTo(new THREE.Quaternion().setFromAxisAngle(root.up, -rot)));
+    return { turn, off, aboard: entity.collides === false };
+  };
 }
 
 /** The shipping subscriptions of the effects and the ship motion on one bus, and a picture in the renderer's order. */
@@ -121,9 +148,18 @@ test('a Wasp the rock breaks is on its way to the ball in the very next picture,
   h.bus.emit('run:started', {});
   held(0, 'a new run remembers nothing');
   h = stage();
-  h.fx.state.simTime = h.now - 0.21;
+  h.fx.state.simTime = h.now - 2.1;
   told.grew(h);
-  held(0, 'the word is gone after a fifth of a second');
+  held(0, 'ids are used again: an old word is not about this ship');
+
+  // However late a page that stalled gets to the kill, the wreck on the ball has no still copy beside it.
+  for (const late of [0.19, 0.21, 0.5, 1.5]) {
+    h = stage(true);
+    told.grew(h);
+    h.fx.state.simTime = h.now + late;
+    told.lateKill(h);
+    for (const at of [late, late + DT, late + 0.3]) assert.deepEqual(h.picture(at), SEEN, `the kill ${late} s late`);
+  }
 });
 
 test('the Wasp is laid flat as it lands, lies still for as long as it rides, and rolls on from there when it is let go', async t => {
@@ -157,9 +193,61 @@ test('the Wasp is laid flat as it lands, lies still for as long as it rides, and
   }
 });
 
-test('a whole ship aboard keeps the yaw and tilt of its place at its full size, and its thrusters are dead', () => {
+for (const [kind, floor] of [['wasp_swarmer', false], ['bruiser_brawler', true], ['tether_control_raider', true]]) {
+  test(`a ${kind} shot down ${floor ? 'over the hall floor' : 'in open space'} and swept up is laid in its place, and let go, with no jump`, async t => {
+    const films = new Map();
+    let id = null;
+    await sweepUp(t, kind, { floor, watch: ({ bus, state }) => {
+      const tracker = createShipMicroMotionTracker();
+      tracker.bindEvents(bus, one => state.entities.get(one));
+      bus.on('haul:grew', p => { id ??= p.memberId; });
+      return () => {
+        for (const wreck of state.entityList) {
+          if (wreck.type !== 'wreck') continue;
+          if (!films.has(wreck.id)) films.set(wreck.id, { draw: filming(tracker), pictures: [] });
+          const { draw, pictures } = films.get(wreck.id);
+          pictures.push(draw(wreck, state.simTime));
+        }
+      };
+    } });
+    const { pictures } = films.get(id), on = pictures.findIndex(p => p.aboard), off = pictures.findIndex((p, i) => i > on && !p.aboard);
+    assert.ok(pictures[on - 1].off > 90 && off > on + HAUL.seatEaseTicks && pictures.length > off + 30, 'it was spinning, it rode, and it came off');
+    for (const [i, { turn, off: tilt }] of pictures.entries()) {
+      const landing = i >= on && i <= on + HAUL.seatEaseTicks;
+      assert.ok(turn < (landing ? LANDING : LOOSE), `picture ${i - on} of the ride turns it ${turn}`);
+      if (i > on + HAUL.seatEaseTicks && i < off) assert.ok(tilt < 1e-3, `picture ${i - on}: in its place, ${tilt} off`);
+    }
+    assert.ok(pictures.slice(off).every(p => p.turn < 3), 'let go, it drifts off from there');
+  });
+}
+
+test('a wreck that lay tilted on the hall floor is laid flat from there, and one let go halfway stays as it was', async t => {
+  const { aboard } = await breakWithRock(t, 'wasp_swarmer');
+  const visual = { ...aboard.data.fractureVisual, bank: 0.6, pitch: 2, rollVel: 1.4, pitchVel: -3 };
+  const attitude = new THREE.Quaternion().setFromEuler(new THREE.Euler(2.4, 1.2, -0.4));
+  const lying = { x: attitude.x, y: attitude.y, z: attitude.z, w: attitude.w };
+  for (const ship of [{ ...aboard.data, fractureVisual: visual }, { parentType: 'ship', killedAt: aboard.data.killedAt }]) {
+    for (const ride of [2, HAUL.seatEaseTicks / 2]) {
+      const wreck = { ...aboard, data: ship, collides: true, quat: lying }, draw = filming();
+      let now = ship.killedAt + 5;
+      for (let i = 0; i < 5; i++, now += DT) assert.ok(draw(wreck, now).turn < 1e-3, 'it lies still');
+      Object.assign(wreck, { collides: false, quat: null });
+      let shown = draw(wreck, now);
+      assert.ok(shown.turn < 1e-3, `picked up as it lay, not turned ${shown.turn}`);
+      for (let i = 1, last = shown.off; i <= ride * (ride === 2 ? 60 : 1); i++, last = shown.off) {
+        shown = draw(wreck, now += DT);
+        assert.ok(shown.turn < LANDING && (shown.off < last || last < 1e-3), 'one movement down');
+      }
+      if (ride === 2) assert.ok(shown.off < 1e-3, 'flat in its place');
+      wreck.collides = true;
+      for (let i = 0; i < 30; i++) assert.ok((shown = draw(wreck, now += DT)).turn < LOOSE, `let go, it turned ${shown.turn}`);
+    }
+  }
+});
+
+test('a whole ship aboard goes to the yaw and tilt of its place at its full size, and its thrusters are dead', () => {
   const file = { hulkCollisionFile: 'wholeships/mule_production_v1.glb', hulkCollisionProfile: 'warm-freighter:mule:packaged-fit-v1' };
-  for (const profile of [file, {}]) for (const loose of [0, 0.05, 0.3]) {
+  for (const profile of [file, {}]) for (const loose of [0, 0.05, 0.3, 2]) {
     const tracker = createShipMicroMotionTracker(), scenery = createInfrastructureMotionTracker(), sent = [];
     tracker.bindEvents({ on: () => () => {}, emit: name => sent.push(name) });
     const wreck = { id: 9, type: 'wreck', alive: true, collides: loose === 0 ? false : true, pos: { x: 100, z: 200 }, rot: 0.5, radius: 8,
@@ -172,16 +260,25 @@ test('a whole ship aboard keeps the yaw and tilt of its place at its full size, 
       root.rotation.y = -wreck.rot; // the pose writer's part
       tracker.updateDeathSpiral(wreck, root, 5 + age, DT);
       scenery.updateWreckMotion(wreck, root, 5 + age, DT);
+      const turn = THREE.MathUtils.radToDeg(last.angleTo(root.quaternion));
+      last.copy(root.quaternion);
+      return turn;
     };
+    const last = root.quaternion.clone();
     let age = 0;
-    for (; age < loose; age += DT) draw(age);
+    for (; age < loose; age += DT) assert.ok(draw(age) < LOOSE, 'a loose wreck turns smoothly from the first to the last of its spin');
     wreck.collides = false;
     sent.length = 0;
+    const landed = loose === 0 ? age : age + HAUL.seatEaseTicks / 60 + DT / 2;
     for (const end = age + 2; age < end; age += DT) {
       wreck.rot += 0.1;
-      draw(age);
+      const turn = draw(age);
       assert.equal(root.visible, true);
       assert.deepEqual(root.scale.toArray(), [2, 2, 2]);
+      if (age < landed) {
+        assert.ok(loose === 0 || turn < LANDING + 6, `it lands in one movement, not a jump of ${turn}`);
+        continue;
+      }
       assert.deepEqual([root.rotation.x, root.rotation.y, root.rotation.z], [0, -wreck.rot, 0]);
       assert.deepEqual([child.rotation.x, child.rotation.y, child.rotation.z], [0, 0, 0]);
     }
@@ -194,6 +291,23 @@ test('a whole ship aboard keeps the yaw and tilt of its place at its full size, 
     assert.equal(child.rotation.y !== 0, profile !== file);
     assert.ok(!sent.includes('ship:rcsPulse'));
   }
+});
+
+test('a wreck spinning on the hall floor turns smoothly whichever way it faces, and so does the end of its spin', () => {
+  const tracker = createShipMicroMotionTracker(), draw = filming(tracker);
+  tracker.bindEvents({ on: () => () => {}, emit() {} });
+  const wreck = { id: 9, type: 'wreck', alive: true, collides: true, pos: { x: 100, y: -12, z: 200 }, rot: 0, radius: 8, data: { parentType: 'ship', killedAt: 5 } };
+  tracker.updateCraftMicroMotion({ id: 7, type: 'ship', pos: wreck.pos, vel: { x: 0, z: 0 }, rot: 0, radius: 8, data: {} }, body(wreck), 5, DT, {});
+  tracker.onKilled({ id: 7, type: 'ship', pos: wreck.pos, radius: 8 });
+  let round = 0;
+  for (let i = 0; i < 150; i++) {
+    wreck.rot = 0.7 + i * 0.01;
+    wreck.quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.05, -wreck.rot, 0.03));
+    const { turn } = draw(wreck, 5 + i * DT);
+    round += turn;
+    assert.ok(turn < LOOSE, `picture ${i} turns it ${turn}`);
+  }
+  assert.ok(round > 360, 'and it did spin');
 });
 
 test('a mission\'s wreck that nothing can touch still drifts', () => {
