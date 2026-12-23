@@ -1468,7 +1468,7 @@ export class LoadSession {
   // Called instead of a presentation. The opening cook already posed the
   // scene. Submit that picture once for the renderer's real paint receipt.
   // A refused draw or a missing restored pilot still owes the submission.
-  serviceFrame(state, render) {
+  serviceFrame(state, render, ui = null) {
     if (this.aborted || state.render?.loadSession !== this || !render || render._contextLost) return;
     if (state.mode !== 'flight' || !this.veil.holdsSim) return;
     if (this.veil.openingSubmitted && Number.isFinite(this.paint.firstPlayableFrameAt)
@@ -1476,7 +1476,13 @@ export class LoadSession {
     if (render.submitOpeningPicture?.(this) !== true) return;
     const restore = state.render.continueAdmission;
     if (restore && restore.admission === state.render.admissionRunGeneration && !restore.submittedFrame) return;
+    const laid = this.veil.openingSubmitted;
     this.veil.openingSubmitted = true;
+    if (laid) return;
+    // Lay the instruments out while the cover still hides them and the picture is with the GPU. Their
+    // first frame builds and measures the whole HUD; after the reveal it was the first stutter played.
+    try { ui?.frame?.(0, state); }
+    catch (error) { console.warn('[startup] instruments could not be laid out under the cover', error); }
   }
 
   // A tow can be outside the camera census but already connected to the pilot

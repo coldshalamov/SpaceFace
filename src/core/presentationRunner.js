@@ -1764,7 +1764,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         presentationFrame.worldSubmitted = false;
         presentationFrame.pictureReceipt = null;
         lastPresentedMoment = NaN;
-        state.render.loadSession.serviceFrame(state, registry.get?.('render'), frameDt);
+        state.render.loadSession.serviceFrame(state, registry.get?.('render'), registry.get?.('ui'));
         completedPresentation = true;
       }
       // Player frame-cap (Settings → Video). Sim keeps its own deadlines. Only the GPU present
