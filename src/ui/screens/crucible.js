@@ -206,6 +206,33 @@ export function doorHullChoices(choices, profile) {
     ? choice : { ...choice, earned: false, earnText: 'Opens after more finished runs.' });
 }
 
+const PRACTICE_HULLS = [
+  'ship_kestrel', 'ship_mule', 'ship_wasp', 'ship_pelican', 'ship_hornet', 'ship_drifter', 'ship_saucer',
+];
+
+// Go back through the ordinary seeded launch. The worker rebuilds the room from
+// its original anchor and seed, with a fresh pack, crate and empty score ledger.
+export function nextPracticeSetup(previous = lastCrucibleSetup(), profile = loadCrucibleMeta()) {
+  if (!previous?.practice || previous.ruleset !== SWARM_RULESET || previous.saucerFlight) return null;
+  const choices = doorHullChoices(crucibleHullChoices(profile), profile);
+  const current = PRACTICE_HULLS.indexOf(previous.hullId);
+  for (let i = 1; i <= PRACTICE_HULLS.length; i++) {
+    const hullId = PRACTICE_HULLS[(current + i) % PRACTICE_HULLS.length];
+    if (hullId === previous.hullId || !choices.some(c => c.hullId === hullId && c.earned)) continue;
+    const next = swarmPlaySetup({ seed: previous.seed, arenaId: previous.arenaId,
+      hullId, gunDefId: previous.loadout?.[0]?.defId, stake: previous.swarmStake });
+    if (next?.arenaId === previous.arenaId) return { ...previous, hullId, loadout: next.loadout };
+  }
+  return null;
+}
+
+export function tryAnotherShip(bus, run) {
+  const previous = lastCrucibleSetup();
+  if (!run?.practice || !previous || run.seed !== previous.seed || run.arenaId !== previous.arenaId) return false;
+  const setup = nextPracticeSetup(previous);
+  return !!setup && requestSharedCrucibleRun(bus, setup, SWARM_RULESET);
+}
+
 export function doorHullRefusal(choice) {
   return choice?.earned === false ? `${choice.name} is earned, not picked. ${choice.earnText}` : null;
 }
@@ -1873,7 +1900,7 @@ export const crucibleScreen = {
       for (const row of hangarHullRackView(hangar)) {
         const button = word(row.owned
           ? `${row.name} · in the bay`
-          : `${row.name} · ${row.price} cr`, 'k-word--fine');
+          : `${row.name} · ${row.price} Scrap`, 'k-word--fine');
         paintKey(button, 'small');
         button.disabled = !row.buyable;
         button.setAttribute('aria-disabled', String(!row.buyable));
@@ -2631,7 +2658,7 @@ export const crucibleScreen = {
         swarmShipId = `hull:${(remembered || doorStarters[0]).shipId}`;
       }
       playGun = swarmDoorGunFor(playHullId(), doorPick)?.defId || null;
-      const playSwarm = () => {
+      const playSwarm = (practice = false) => {
         if (launching) return;
         const hullId = playHullId();
         const choice = readChoices(loadCrucibleMeta()).find(row => row.hullId === hullId);
@@ -2650,6 +2677,10 @@ export const crucibleScreen = {
         }
         launching = true;
         cue('confirm');
+        if (practice) {
+          launchFromBay({ ...setup, practice: true });
+          return;
+        }
         rememberSwarmStake(stake);
         rememberSwarmDoorPick({ arenaId: setup.arenaId, hullId, gunDefId: setup.loadout?.[0]?.defId || null });
         launchFromBay(setup);
@@ -2703,7 +2734,8 @@ export const crucibleScreen = {
             choose: (id) => { stake = id; cue('confirm'); syncStake(); syncGhost(); },
           },
         ],
-        onPlay: playSwarm,
+        onPlay: () => playSwarm(),
+        onPractice: () => playSwarm(true),
         onMore: () => { cue('open'); door._showMore?.(); },
         onBack: () => { cue('close'); ctx.bus.emit('ui:popScreen', {}); },
         resume: resumeOffer(),

@@ -831,6 +831,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // C scoreboard (Tab is the target pick), the shared interact key (E). Every Adventure instrument key (maps, comms,
     // codex, find, fleet, photo, debug overlays) is inert while the run is live.
     if (isSwarmControls(state)) {
+      if (state.run.practice && ev.code === 'KeyN') {
+        ev.preventDefault();
+        if (!ev.repeat) bus.emit('ui:nextPracticeShip', {});
+        return;
+      }
       if (key === 'Escape' || key === 'p' || key === 'P') {
         if (ev.repeat) return;
         ev.preventDefault();
@@ -2050,6 +2055,12 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         && !state.ui?.docked && !state.input?.blocked && !state.render?.photoMode?.active
         && state.entities?.get?.(state.playerId)?.alive !== false) {
         bus.emit('race:toggleView', { source: 'gamepad' });
+      }
+      // The mine binding is free in Swarm. The pad owner still resolves
+      // remaps and the LB + D-pad reel chord before this edge arrives.
+      if (isSwarmControls(state) && state.run.practice && gp.actions.mine?.pressed) {
+        bus.emit('ui:nextPracticeShip', {});
+        return;
       }
       if (gp.actions.dock && gp.actions.dock.pressed) doFlightInteract();
       if (gp.actions.pause && gp.actions.pause.pressed) {

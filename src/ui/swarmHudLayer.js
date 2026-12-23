@@ -24,6 +24,8 @@
 //   - Reduced motion (sf-reduce-motion, sf-reduce-flash, prefers-reduced-motion, arcadeEffects=reduced):
 //     no flash, pulse, or climb pop; all words still update immediately.
 
+import { SHIPS } from '../data/ships.js';
+import { gamepadGlyphForAction, getPromptDevice } from './bindings.js';
 import { ensureStyle } from './kit/style.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { SWARM_ROOM_KILL_PAY, swarmRoomPayForPhrase } from '../data/swarmJuice.js';
@@ -109,7 +111,7 @@ const SCRAP_CHIP_SVG = '<svg class="sf-swhud__chip-svg" viewBox="0 0 20 20" widt
   + '<rect x="8.1" y="8.1" width="3.8" height="3.8" fill="#120b07"/>'
   + '</svg>';
 
-export function createSwarmHudLayer() {
+export function createSwarmHudLayer(onNextShip = null) {
   let dom = null;
   const cache = Object.create(null);
   let lastStateRef = null;
@@ -523,11 +525,17 @@ export function createSwarmHudLayer() {
     const scoreNum = mk('span', 'sf-swhud__score-num', scoreRow);
     scoreNum.textContent = '0';
 
+    const nextShip = mk('button', 'sf-swhud__next-ship', root);
+    nextShip.hidden = true;
+    nextShip.type = 'button';
+    if (onNextShip) nextShip.addEventListener?.('click', onNextShip);
+    const shipStamp = mk('strong', 'sf-swhud__ship-stamp', root);
+    shipStamp.hidden = true;
     host.appendChild(root);
     resetCache();
     root._sfObstacles = [xpRail, lv, lvRide, picks, notes, centre, purse];
     dom = {
-      root,
+      root, nextShip, shipStamp,
       xpRail, xpFill, xpTipRail, xpFlash,
       lv, lvN, lvRide, pilotFace, picks,
       notes, cast, castGlyphs, castLine, castAnswer, guidance, twist, heroCue, mods, death,
@@ -807,11 +815,51 @@ export function createSwarmHudLayer() {
  * the plate leaves. A new run, an exit or a restore retires the old picture at once.
  */
 export function createSwarmRunHud({ bus = null, readView }) {
-  const layer = createSwarmHudLayer();
+  let active = null;
+  let loading = false;
+  let stampUntil = null;
+  async function cycle() {
+    const state = active;
+    if (!state || loading || state.mode !== 'flight' || state.ui?.screenStack?.length) return;
+    loading = true;
+    try {
+      const { tryAnotherShip } = await import('./screens/crucible.js');
+      if (state === active && tryAnotherShip(bus, state.run)) active = null;
+    } finally {
+      loading = false;
+    }
+  }
+  const layer = createSwarmHudLayer(cycle);
   const unsubs = ['run:started', 'game:exitToMenu', 'save:restoring']
-    .map((event) => bus?.on?.(event, () => layer.hide()));
+    .map((event) => bus?.on?.(event, () => { active = null; stampUntil = null; layer.hide(); }));
+  unsubs.push(bus?.on?.('ui:nextPracticeShip', cycle));
   return {
-    update(state) { layer.update(state, readView(state)); },
+    update(state) {
+      const view = readView(state);
+      layer.update(state, view);
+      const d = layer.dom;
+      const run = state.run;
+      active = view?.visible && run?.practice && !run.telemetry?.saucerFlight
+        && (run.phase === 'active' || run.phase === 'wave_intro') ? state : null;
+      if (!d) return;
+      if (d.nextShip.hidden === !!active) d.nextShip.hidden = !active;
+      if (active) {
+        const device = getPromptDevice();
+        const key = device === 'touch' ? '' : device === 'gamepad' ? gamepadGlyphForAction('mine') : 'N';
+        const label = key ? 'Next ship  ' + key : 'Next ship';
+        if (d.nextShip.textContent !== label) d.nextShip.textContent = label;
+        if (stampUntil == null) {
+          const id = state.entities?.get(state.playerId)?.data?.defId || state.player?.ownedShips?.[state.player.activeShipIndex]?.defId;
+          const hull = SHIPS.find(s => s.id === id);
+          if (hull) {
+            d.shipStamp.textContent = hull.name;
+            stampUntil = state.simTime + 1;
+          }
+        }
+      }
+      const showStamp = !!active && stampUntil != null && state.simTime < stampUntil;
+      if (d.shipStamp.hidden === showStamp) d.shipStamp.hidden = !showStamp;
+    },
     hide: layer.hide,
     destroy() {
       for (const off of unsubs.splice(0)) if (typeof off === 'function') off();
@@ -837,6 +885,19 @@ export const SWARM_HUD_LAYER_CSS = `
   font-variant-numeric: tabular-nums lining-nums;
 }
 .sf-swhud[hidden] { display: none; }
+.sf-swhud__next-ship, .sf-swhud__ship-stamp {
+  position:absolute; bottom:calc(16px + var(--sf-safe-inset-bottom, 0px)); left:50%;
+  translate:-50% 0; background:#090d10e8; color:#f7b83d;
+  border:1px solid #f7b83d; padding:8px 16px; text-transform:uppercase;
+  font:800 15px/1 var(--dp-face-stencil, sans-serif); }
+.sf-swhud__next-ship { min-height:44px; pointer-events:auto; touch-action:manipulation; cursor:pointer; }
+.sf-swhud__next-ship:is(:hover,:focus-visible) { background:#f7b83d; color:#080a0d; }
+.sf-swhud__ship-stamp { bottom:calc(68px + var(--sf-safe-inset-bottom, 0px));
+  font-size:clamp(24px,3vw,44px); background:#f7b83d; color:#080a0d; }
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.sf-reduce-motion) .sf-swhud:not([data-reduced="1"]) .sf-swhud__ship-stamp { animation:sf-hull-hit 90ms both; }
+}
+@keyframes sf-hull-hit { from { transform:scale(1.14); } 56% { transform:scale(.97); } to { transform:none; } }
 
 /* ── 1. Top edge, full-width molten Foundry XP bar ── */
 .sf-swhud__xp-rail {
