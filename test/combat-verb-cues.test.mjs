@@ -88,12 +88,16 @@ const VERB_EMIT = Object.freeze({
   // masslineImpacts.js emits tether:whipImpact — a snapped line slamming a hull; verb-table
   // dispatch plays the decompress voice.
   slam: (h) => h.bus.emit('tether:whipImpact', { pos: { x: 10, z: 0 } }),
-  // combat/damage.js + combat/kernel.js emit entity:killed; a player-killed hull answers
-  // with resolveKillMassVoice.confirmRecipeId = the kill confirm under the body voice.
-  // Production payloads carry type/victimClass, never a bare `mass`.
-  kill: (h) => h.bus.emit('entity:killed', {
-    id: 'c5-victim', killerId: h.player.id, type: 'ship', victimClass: 'pirate',
-    pos: { x: 8, z: 0 },
+  // combat/damage.js + combat/kernel.js emit entity:killed; the presented kill beat in
+  // vfx.js forwards it as the audio:cue 'combat.damage.kill', and audio's _onKilled answers
+  // a mid-band player kill with the kill confirm (sfx.killConfirmed). Drive that real cue.
+  kill: (h) => h.bus.emit('audio:cue', {
+    id: 'combat.damage.kill',
+    kill: {
+      id: 'c5-victim', killerId: h.player.id, type: 'ship', victimClass: 'pirate',
+      pos: { x: 8, z: 0 },
+    },
+    mass: 48,
   }),
   // dock:docked -> _onDocked plays the clunk; dock:undocked -> _onUndocked the release.
   dock: (h) => h.bus.emit('dock:docked', { stationId: 'st_c5' }),
