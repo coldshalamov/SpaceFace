@@ -58,7 +58,10 @@ test('a hulk acquired from the ready-body cache joins the same cold set as a dea
     'ready clone -> blueprint -> captured dead clone -> live material: one cold set per live material');
 });
 
-test('cooling changes the fitted material in place and admits thrown hulks to the crowd', () => {
+test('settled hulks share one cold material per part; burnt hooks keep them out of the crowd', () => {
+  // Deadened clones carry the wreck burnt-plate shader hook, which the crowd surface
+  // carrier does not admit (supportsSurface): spent hulks draw direct. Settle's win is
+  // that every spent hulk then draws through the SAME cold material per part.
   const scene = new THREE.Scene();
   const hulks = [deadHulk(), deadHulk(), deadHulk()];
   const crowd = createCrowdDraw(scene);
@@ -67,24 +70,19 @@ test('cooling changes the fitted material in place and admits thrown hulks to th
     scene.add(root);
     crowd.bind(root, null, i, 1, 'wreck', null);
   });
-  assert.equal(crowd.sync(hulks).drawCalls, 0, 'hot materials remain independent');
+  assert.equal(crowd.sync(hulks).instances, 0, 'hot burnt clones are private direct surfaces');
   for (const h of hulks) settleColdHulk(h);
-  assert.equal(crowd.sync(hulks).drawCalls, 2);
-  const batches = scene.children.filter(m => m.isInstancedMesh);
-  assert.equal(batches.length, 2);
-  assert.ok(batches.every(m => m.count === 3));
-  const matrix = new THREE.Matrix4();
-  hulks[1].position.x = -25;
-  crowd.sync(hulks);
-  for (const m of batches) {
-    m.getMatrixAt(1, matrix);
-    assert.equal(matrix.elements[12], -25);
-  }
+  const settled = crowd.sync(hulks);
+  assert.equal(settled.instances, 0, 'shared cold materials still carry the burnt hook: no crowd range');
+  assert.equal(settled.drawCalls, 0);
+  const allLeaves = hulks.flatMap((h) => leaves(h));
+  assert.ok(allLeaves.every((m) => m.visible !== false), 'settled leaves stay visible for direct draws');
+  assert.equal(new Set(allLeaves.map((m) => m.material)).size, 2,
+    'one shared cold material per part across every spent hulk');
+  assert.equal(scene.children.filter(m => m.isInstancedMesh).length, 0, 'no crowd batches were minted');
   crowd.end();
   crowd.release(hulks[1], 1);
   hulks[1].removeFromParent();
-  crowd.sync([hulks[0], hulks[2]]);
-  assert.ok(batches.every(m => m.count === 2));
+  assert.equal(crowd.sync([hulks[0], hulks[2]]).instances, 0, 'releasing one direct hulk leaves the rest direct');
   crowd.dispose();
-  assert.ok(batches.every(m => !m.parent));
 });
