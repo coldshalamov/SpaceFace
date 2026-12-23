@@ -992,6 +992,12 @@ export const MOBILE_SCREEN_CSS = `
   ${TS} > .dp-frame__foot .dp-menu__item--fine { min-width:44px !important; min-height:44px !important; margin:0 !important; padding:0 6px !important;
     pointer-events:auto !important; }
   ${TS} .of-title-fs__key { display:none !important; }
+  /* the crash note stands in the foot row, between Help and Full screen */
+  ${TS} > .of-title-stopped { left:calc(var(--ts-l) + 214px) !important; right:auto !important; bottom:var(--ts-b) !important;
+    gap:0 4px !important; flex-wrap:nowrap !important; font-size:14px !important; white-space:nowrap; }
+  ${TS} > .of-title-stopped button { min-width:44px !important; min-height:44px !important; font-size:14px !important; }
+  /* a small phone on its side has room for one of them: the fine links wait until the note is dismissed */
+  @media (max-width:839px) and (orientation:landscape) { ${TS}:has(> .of-title-stopped) > .dp-frame__foot { visibility:hidden; } }
   /* iPhone Safari has no full-screen call, so the word there was a button that did nothing */
   @supports (-webkit-touch-callout:none) {
     ${TS} [data-action="fullscreen"], ${TS} [data-action="fullscreen"] + .of-title-foot__dot { display:none !important; }
@@ -1009,6 +1015,7 @@ export const MOBILE_SCREEN_CSS = `
   ${TS} .dp-logotype { width:min(76vw, 340px) !important; }
   ${TS} .dp-title__eyebrow:not(:empty) { flex-basis:100%; }
   ${TS} .of-title-strap { flex:0 0 100%; }
+  ${TS} > .of-title-stopped { position:relative !important; left:auto !important; bottom:auto !important; align-self:center !important; flex:none; }
   ${TS} .sf-title-plate { top:calc(var(--ts-t) + 29px); left:var(--ts-l); right:calc(var(--ts-r) + 52px); }
   ${TS_LIST} > li.of-title-door { flex:0 0 100% !important; height:calc((100% - 52px) / 2) !important; }
   ${TS} > .dp-frame__foot { position:relative !important; right:auto !important; bottom:auto !important;
