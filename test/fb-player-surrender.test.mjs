@@ -21,6 +21,7 @@ import assert from 'node:assert/strict';
 
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { quoteImpoundBill } from '../src/systems/custodyConsequences.js';
+import { isHostileForAI } from '../src/ai/engagementAuthority.js';
 
 const SEED = 4242;
 const HOLD_S = 4;
@@ -226,4 +227,54 @@ test('a second ask after acceptance is idempotent — one bill, one surrender', 
   assert.equal(events(bus, 'law:surrenderAccepted').length, 1);
   assert.equal(events(bus, 'combat:surrendered').length, 1);
   assert.equal(law.composedDisposition().filter((row) => row.label === 'surrender').length, 1);
+});
+
+test('the hail offers it, GIVE UP is honoured at speed and out of the cone, and the guns hold while you stop', () => {
+  const { run, player, patrol } = custodyScene({ withRaider: false });
+  const { law, bus, state } = run;
+  player.pos = { x: 300, z: 5200 };
+  player.vel = { x: 60, z: 0 };
+  player.team = 0;
+  patrol.team = 1;
+  patrol.data.ai.securityTargetId = 'player';
+  state.tick = 90;
+  law.update(1 / 60, state);
+  const offers = events(bus, 'law:surrenderOffer');
+  assert.equal(offers.length, 1);
+  assert.equal(offers[0].payload.priceCr, quoteImpoundBill(state.player));
+  law.update(1 / 60, state);
+  assert.equal(events(bus, 'law:surrenderOffer').length, 1, 'one hail, not one a tick');
+  assert.equal(isHostileForAI(state, patrol, player), true);
+
+  bus.emit('law:playerSurrender', {});
+  assert.equal(state.lawSecurity.playerSurrender.phase, 'holding');
+  assert.equal(isHostileForAI(state, patrol, player), false, 'nobody shoots a pilot who is stopping');
+  for (let i = 0; i < 300; i++) law.update(1 / 60, state);
+  assert.equal(state.lawSecurity.playerSurrender.phase, 'holding', 'five seconds of braking is allowed');
+  player.vel = { x: 3, z: 0 };
+  for (let i = 0; i < 260; i++) law.update(1 / 60, state);
+  assert.equal(state.lawSecurity.playerSurrender.phase, 'accepted');
+  assert.equal(events(bus, 'law:surrenderAccepted').length, 1);
+  assert.ok(events(bus, 'law:surrenderOfferClosed').length >= 1);
+
+  // A fresh crime is a fresh stop, with its own way out.
+  state.player.heat = 0.8;
+  state.simTime += 60;
+  state.tick = 105;
+  law.update(1 / 60, state);
+  assert.equal(events(bus, 'law:surrenderOffer').length, 2);
+});
+
+test('giving up and running anyway spends the hail for a while', () => {
+  const { run, player } = custodyScene({ withRaider: false });
+  const { law, bus, state } = run;
+  player.vel = { x: 60, z: 0 };
+  bus.emit('law:playerSurrender', {});
+  for (let i = 0; i < 16 * 60; i++) law.update(1 / 60, state);
+  assert.equal(state.lawSecurity.playerSurrender.phase, 'cancelled');
+  bus.emit('law:playerSurrender', {});
+  assert.equal(events(bus, 'law:surrenderRefused').pop().payload.reason, 'cooling');
+  state.simTime += 46;
+  bus.emit('law:playerSurrender', {});
+  assert.equal(state.lawSecurity.playerSurrender.phase, 'holding');
 });
