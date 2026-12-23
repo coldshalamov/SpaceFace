@@ -12,6 +12,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { ships as shipsProto, buildSlotList } from '../src/systems/ships.js';
 import { SHIPS } from '../src/data/ships.js';
+import { quoteModuleSale } from '../src/shipjack/componentProvenance.js';
+import { MAIN_TO_SIM_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 
@@ -174,4 +176,20 @@ test('an accepted unfit emits exactly one success outcome and never a refusal', 
   assert.equal(refusals.length, 0, 'an accepted fit carries no refusal');
   assert.equal(state.player.ownedShips[0].fittings[KESTREL_UTILITY_SLOT], null);
   assert.equal(state.player.moduleInventory.length, 1);
+});
+
+test('Sell on a stored part takes that part and pays its quote, once', () => {
+  const { state, bus } = boot();
+  state.player.moduleInventory.push({ instanceId: 'mi_spare', defId: UTILITY_DEF }, { instanceId: 'mi_keep', defId: UTILITY_DEF });
+  const paid = [];
+  bus.on('economy:grantCredits', (p) => paid.push(p.amount));
+  const { quote } = quoteModuleSale(state, { instanceId: 'mi_spare' });
+  const sale = { instanceId: 'mi_spare', quote, operationId: `part:${quote.fingerprint}:mi_spare` };
+  bus.emit('ui:sellModule', sale);
+  bus.emit('ui:sellModule', sale);
+  assert.deepEqual(state.player.moduleInventory.map((item) => item.instanceId), ['mi_keep']);
+  assert.deepEqual(paid, [quote.amount]);
+  assert.ok(MAIN_TO_SIM_BUS_EVENTS.has('ui:sellModule'), 'the press reaches the worker');
+  const src = readFileSync(join(HERE, '../src/ui/station/screens/shipworks.js'), 'utf8');
+  assert.ok(/emit\('ui:sellModule'/.test(src));
 });
