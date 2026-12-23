@@ -234,6 +234,20 @@ KINDS.set('swarm-clear', async (B) => {
   return col ? 'round clear card up' : 'announcer column missing';
 });
 
+KINDS.set('swarm-floor', async (B) => {
+  // The cards are taken and the cleared floor waits: the live controller raises its own prompt.
+  const { createPromptDeck } = await import('../src/ui/promptDeck.js');
+  const { createPilotBreathController } = await import('../src/ui/pilotCards.js');
+  const run = B.state.run;
+  Object.assign(run, { phase: 'draft', pilot: { ...run.pilot, offer: null } });
+  run.telemetry = { ...run.telemetry, kilnOffer: { id: 'clean', forWave: run.wave + 1 } };
+  createPromptDeck(B);
+  createPilotBreathController(B).tick();
+  const deck = document.querySelector('#sf-prompt-deck');
+  if (deck) B.el(deck);
+  return deck?.querySelector('[data-choice-id]') ? 'next-round prompt up' : 'next-round prompt missing';
+});
+
 KINDS.set('swarm-boss', async (B) => {
   const hud = await juice(B);
   B.bus.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It opens its mouth to charge. Feed it a rock.', wave: 5 });

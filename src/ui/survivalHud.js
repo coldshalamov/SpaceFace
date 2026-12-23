@@ -60,6 +60,7 @@ import {
   formatSwarmRoundName,
 } from './swarmHudLayer.js';
 import { getSwarmTeaching, SWARM_TEACH_MECHANIC, repeatsLiveTeachingVerb } from './swarmTeaching.js';
+import { runHandUp } from '../data/swarmFloor.js';
 import { SWARM_TEACHING_LADDER_ROUNDS } from '../data/swarmTeaching.js';
 import { championNameplateFor } from './hudBrackets.js';
 
@@ -1218,7 +1219,7 @@ export const survivalHud = {
           v.roundUnit = '';
         } else {
           v.roundNum = '';
-          v.roundUnit = run.phase === 'refit' ? 'Bench' : (banked > 0 ? 'Pick a card' : '');
+          v.roundUnit = run.phase === 'refit' ? 'Bench' : (banked > 0 && runHandUp(run) ? 'Pick a card' : '');
         }
       } else {
         v.roundMode = 'fight';

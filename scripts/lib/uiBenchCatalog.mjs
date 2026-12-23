@@ -153,6 +153,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // stencil with its banked stars, the debut line and Kiln's chapter line on the slam.
   { id: 'swarm-slam-11', screen: 'crucibleHud', overlay: 'swarm-slam-11', backdrop: 'foundry' },
   { id: 'swarm-clear', screen: 'crucibleHud', overlay: 'swarm-clear', backdrop: 'foundry' },
+  { id: 'swarm-floor', screen: 'crucibleHud', overlay: 'swarm-floor', backdrop: 'foundry' },
   { id: 'swarm-boss', screen: 'crucibleHud', overlay: 'swarm-boss', backdrop: 'foundry' },
   // fh2-feel-swarm-curve-17: the round's affixed champion wearing its stencilled
   // name + trick over its hull (and on the boss plate), fed through the live
