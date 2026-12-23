@@ -3,7 +3,7 @@
 // Visibility never equals death; pins and physics-reach decide fidelity.
 
 import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
-import { entityIndexFresh } from '../core/entityQuery.js';
+import { entityIndexFresh, isFixedRoomWall } from '../core/entityQuery.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { isRedKiteEntity } from '../data/redKiteBody.js';
 import { pendingTallyClearanceBody } from './tethysTallyResidency.js';
@@ -1240,6 +1240,7 @@ function readClassifyInputs(state, runtime, player, simTime) {
     runtime.runwayHalfX = submit.halfX;
     runtime.runwayHalfZ = submit.halfZ;
   }
+  if (inputs.changed) inputs.geometry = (inputs.geometry | 0) + 1;
   // A settled body already passed the same local checks as a freshly
   // classified one. Only a new frame of reference reopens the whole set.
   inputs.changed ||= inputs.time !== simTime || inputs.x !== player?.pos?.x || inputs.z !== player?.pos?.z;
@@ -1604,6 +1605,7 @@ function newActivityOwner() {
     sourceEpoch: null,
     lastListLength: -1,
     lastTick: -1,
+    quiet: { travel: 0, reach: 0, x: 0, z: 0, geometry: -1 },
     // Counter semantics (honest scope): evaluated = full classifications in the
     // incremental sweep; recordVisits = records examined by that sweep (full
     // walk roster-wide, clean journal passes candidate-only — seed not counted,
@@ -1624,7 +1626,7 @@ function newActivityOwner() {
     // after consecutive-duplicate collapse; fullReconciles = passes whose
     // discovery ran because a journal cause was uncovered, occupancy/roster
     // accounting mismatched, or a live shotOnly eviction needed rediscovery.
-    stats: { evaluated: 0, settled: 0, spawns: 0, despawns: 0, journalEntries: 0, fullReconciles: 0, recordVisits: 0, totalVisits: 0 },
+    stats: { evaluated: 0, settled: 0, spawns: 0, despawns: 0, journalEntries: 0, fullReconciles: 0, recordVisits: 0, quiet: 0, totalVisits: 0 },
   };
 }
 
@@ -1872,6 +1874,7 @@ function ownerEnsureRec(runtime, owner, entity) {
     partition: 0, s3Mobile: false, settled: false, bands: 0, t: 0,
     untilT: Infinity, wakeAtT: Infinity, visual: 0, radius: 0, localBits: 0,
     seen: null, listed: false,
+    wall: null, quietUntil: -1, quietReach: -1,
     forcePartition: false, _aiTick: -999999, _trafficTick: -999999,
   };
   listOwnerRecord(owner, rec);
@@ -2025,6 +2028,47 @@ function verifyOwnerSettled(runtime, pass, entity, stamp) {
   if (!same) verifyFail(entity, 'pins', a, Array.from(b));
 }
 
+/**
+ * A settled wall of the room cannot move, think or fall due, so only the pilot can change its
+ * class. After a check, note how far he must travel before a band edge or his collision lookahead
+ * can reach it, and leave it alone until he has. The journal still wakes it by id, and a camera
+ * change wakes every wall at once.
+ */
+const QUIET_MIN_WU = 1, QUIET_WAKE_ALL_WU = 1e6;
+function advanceQuietWalls(owner, pass, inputs) {
+  const quiet = owner.quiet;
+  if (quiet.geometry !== inputs.geometry) {
+    quiet.geometry = inputs.geometry;
+    quiet.travel += QUIET_WAKE_ALL_WU;
+  }
+  quiet.travel += Math.hypot(pass.origin.x - quiet.x, pass.origin.z - quiet.z);
+  quiet.x = pass.origin.x;
+  quiet.z = pass.origin.z;
+  quiet.reach = quiet.travel + Math.hypot(pass.playerVx, pass.playerVz) * COLLISION_LOOKAHEAD_S;
+}
+
+/** Reads the offset the shared check just measured. */
+function quietWall(owner, pass, rec) {
+  const x = Math.abs(pass.dx), z = Math.abs(pass.dz), visual = pass.visual;
+  const d = Math.sqrt(pass.d2);
+  const { glass, submit } = pass;
+  const travel = owner.quiet.travel - QUIET_MIN_WU;
+  rec.quietUntil = travel + Math.min(
+    Math.abs(Math.max(x - glass.halfX - visual, z - glass.halfZ - visual)),
+    Math.abs(Math.max(x - submit.halfX - visual, z - submit.halfZ - visual)),
+    Math.abs(d - pass.prefetchR - visual),
+    Math.abs(d - Math.sqrt(pass.enter2)),
+    Math.abs(d - Math.sqrt(pass.exit2)),
+  );
+  rec.quietReach = travel + d - Math.max(0, finite(rec.radius)) - pass.playerRadius;
+}
+
+function wallIsQuiet(owner, rec) {
+  const quiet = owner.quiet;
+  return rec.quietUntil > quiet.travel && rec.quietReach > quiet.reach
+    && rec.entity.alive !== false && rec.entity.physicsBody === rec.bodyRef;
+}
+
 function ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick) {
   const data = entity.data || EMPTY_FACT_BAG;
   const ai = ownerAiRecord(entity);
@@ -2067,6 +2111,8 @@ function ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWo
   rec.type = entityType;
   rec.data = entity.data || null;
   rec.bodyRef = entity.physicsBody;
+  rec.wall = null;
+  rec.quietUntil = -1;
   armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue);
   return scheduledWakeDue;
 }
@@ -2087,6 +2133,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     beginActivityOutputs(runtime);
     runtime.classifyVisits = 0;
   }
+  advanceQuietWalls(owner, pass, inputs);
   const ctx = prepareClassifyContext(runtime, player, simTime, origin, inputs.reach, inputs.facts);
   const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
 
@@ -2095,7 +2142,12 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   // sweep consults it first, then the clock deadlines, then the shared inputs.
   const journal = runtime._ownerJournal || (runtime._ownerJournal = new Map());
   journal.clear();
-  const journalAdd = (id) => { if (id != null && !journal.has(id)) journal.set(id, 1); };
+  const journalAdd = (id) => {
+    if (id == null || journal.has(id)) return;
+    journal.set(id, 1);
+    const named = owner.owners.get(id);
+    if (named) named.quietUntil = -1;
+  };
   const journalSink = { add: journalAdd };
 
   // Pin facts naming bodies: only ids whose fact entry moved need a fresh evaluation.
@@ -2130,7 +2182,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const idHasOccupant = (id) => !(state.entities && typeof state.entities.get === 'function')
     || state.entities.get(id) != null;
   if (runtime.forcePartitionIds?.size) {
-    for (const id of runtime.forcePartitionIds) if (idHasOccupant(id)) forcePartIds.add(id);
+    for (const id of runtime.forcePartitionIds) if (idHasOccupant(id)) { forcePartIds.add(id); journalAdd(id); }
     runtime.forcePartitionIds.clear();
   }
   if (runtime.requestedReclassifyIds.size) {
@@ -2408,7 +2460,9 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
           stamp.lastObservedT = simTime;
           if (isExactTier(stamp.simTier)) stamp.lastExactT = simTime;
         }
-        ownerSyncActive(state, runtime, rec, entity, false, tick);
+        rec.wall ??= entity.physicsBody?.dynamic === false && isFixedRoomWall(entity);
+        if (rec.wall && rec.settled) quietWall(owner, pass, rec);
+        else ownerSyncActive(state, runtime, rec, entity, false, tick);
       }
     }
   };
@@ -2427,7 +2481,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.records.size;
     for (let i = 0; i < owner.order.length; i++) {
       const rec = owner.order[i];
-      if (!rec.listed) continue;
+      if (!rec.listed || wallIsQuiet(owner, rec)) continue;
       const entity = rec.entity;
       if (!entity || entity.alive === false || entity.id !== rec.id) continue;
       if (entities && entities.get(rec.id) !== entity) continue;
@@ -2456,6 +2510,11 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     for (let i = 0; i < owner.order.length; i++) {
       const rec = owner.order[i];
       if (!rec.listed) continue;
+      if (wallIsQuiet(owner, rec)) {
+        owner.stats.quiet++;
+        if (CLASSIFY_VERIFY && boundary) verifyOwnerSettled(runtime, pass, rec.entity, rec.entity.activity);
+        continue;
+      }
       owner.stats.recordVisits++;
       owner.stats.totalVisits = (owner.stats.totalVisits | 0) + 1;
       visitRecord(rec, false);
