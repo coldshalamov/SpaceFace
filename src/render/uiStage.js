@@ -49,7 +49,7 @@ import { yieldToBrowser } from './residencyManager.js';
 import { buildKillcamStage } from './killcamStage.js';
 import { takeKillcamTape } from '../sim/killcamTape.js';
 import { wallNowMs as stageNow } from '../core/wallNow.js';
-import { SECTOR_VISUAL_PROFILES, resolveBackgroundPaintedSky } from '../data/sectorVisualProfiles.js';
+import { SECTOR_VISUAL_PROFILES, resolveBackgroundSky } from '../data/sectorVisualProfiles.js';
 import { DEEP_SKY_PLATES } from './deepSkyPlates.js';
 
 const PART_ROOT = 'assets/ships/parts/';
@@ -197,7 +197,7 @@ const SCENES = Object.freeze({
  *   keyColor / keyScale:                                          warm key colour and intensity factor
  *   fogScale:                                                     multiplies the berth fog density
  */
-const HELIOS_HARBOUR_PLATE = resolveBackgroundPaintedSky(SECTOR_VISUAL_PROFILES.helios_core);
+const HELIOS_HARBOUR_PLATE = resolveBackgroundSky(SECTOR_VISUAL_PROFILES.helios_core);
 const BERTH_STATION_LOOKS = Object.freeze({
   station_helios: Object.freeze({
     skyPlate: Object.freeze({

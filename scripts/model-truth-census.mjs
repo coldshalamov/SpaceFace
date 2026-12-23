@@ -9,7 +9,7 @@ import { authoredWorldSiteMeasurement, measureWorldSiteAssetChain } from './lib/
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { NodeIO } from '@gltf-transform/core';
@@ -917,9 +917,10 @@ if (CHECK) {
 } else {
   writeFileSync(OUT, text);
   // The page refuses a census whose bytes are not the pinned ones, so the pin moves with the file.
-  const pin = new URL('../src/data/modelTruth.js', import.meta.url);
-  const source = readFileSync(pin, 'utf8');
-  const pinned = source.replace(/(CENSUS_SHA256 = ')[0-9a-f]{64}/, `$1${createHash('sha256').update(text).digest('hex')}`);
+  const pin = join(dirname(OUT), 'modelTruth.js');
+  const source = existsSync(pin) ? readFileSync(pin, 'utf8') : '';
+  const digest = createHash('sha256').update(text).digest('hex');
+  const pinned = source.replace(/(CENSUS_SHA256 = ')[0-9a-f]{64}/, (_, head) => head + digest);
   if (pinned !== source) writeFileSync(pin, pinned);
   console.log(`[model-truth] wrote ${census.counts.rows} rows, ${census.counts.red} red, ${census.counts.green} green`);
 }

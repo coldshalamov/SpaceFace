@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -20,10 +21,11 @@ test('append-selected measures exactly one new row and preserves every existing 
   writeFileSync(json,text);
  };
  seedFixture(before);
+ const pin=join(tmp,'modelTruth.js');writeFileSync(pin,`const CENSUS_SHA256 = '${'0'.repeat(64)}';`);
  const shim=join(tmp,'redirect.mjs');
  writeFileSync(shim,`import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';import {fileURLToPath} from 'node:url';
  const read=fs.readFileSync.bind(fs),write=fs.writeFileSync.bind(fs),exists=fs.existsSync.bind(fs);
- function target(p){const s=(p instanceof URL?fileURLToPath(p):String(p)).replaceAll(String.fromCharCode(92),'/');return process.env.CENSUS_TEST_MISSING==='1' && s.endsWith('/places/${ID}.glb')?${JSON.stringify(join(tmp,'missing.glb'))}:s.endsWith('/src/data/modelTruthCensus.json')?${JSON.stringify(json)}:p;}
+ function target(p){const s=(p instanceof URL?fileURLToPath(p):String(p)).replaceAll(String.fromCharCode(92),'/');return process.env.CENSUS_TEST_MISSING==='1' && s.endsWith('/places/${ID}.glb')?${JSON.stringify(join(tmp,'missing.glb'))}:s.endsWith('/src/data/modelTruthCensus.json')?${JSON.stringify(json)}:s.endsWith('/src/data/modelTruth.js')?${JSON.stringify(pin)}:p;}
  fs.readFileSync=(p,o)=>read(target(p),o);fs.writeFileSync=(p,b,o)=>write(target(p),b,o);fs.existsSync=p=>exists(target(p));syncBuiltinESMExports();`);
  const inherited=[];for(let i=0;i<process.execArgv.length;i++){const a=process.execArgv[i];if(['--import','--loader','--experimental-loader'].includes(a)){inherited.push(a,process.execArgv[++i]);}else if(a.startsWith('--import=')||a.startsWith('--loader='))inherited.push(a);}
  const run=(args,env={})=>spawnSync(process.execPath,[...inherited,'--import',pathToFileURL(shim).href,script,...args],{encoding:'utf8',timeout:120000,maxBuffer:4e6,env:{...process.env,...env}});
@@ -31,6 +33,7 @@ test('append-selected measures exactly one new row and preserves every existing 
   const result=run([`--only=${ID}`,'--append-selected']);assert.equal(result.status,0,result.stderr+result.stdout);
   const after=JSON.parse(readFileSync(json,'utf8'));assert.deepEqual(after.rows.slice(0,-1),before.rows);assert.equal(after.rows.at(-1).id,ID);assert.equal(after.rows.at(-1).status,'green');assert.equal(after.rows.length,before.rows.length+1);
   assert.deepEqual(JSON.parse(readFileSync(json,'utf8')),after,'the canonical JSON output must match appended census');
+  assert.ok(readFileSync(pin,'utf8').includes(createHash('sha256').update(readFileSync(json)).digest('hex')),'the pinned digest moves with the file');
   const rejectedCases=[
    [[`--only=${ID}`,'--append-selected'],/refuses an existing census row/],
    [['--only=place','--append-selected'],/rejects unknown, ambiguous or family selection/],
