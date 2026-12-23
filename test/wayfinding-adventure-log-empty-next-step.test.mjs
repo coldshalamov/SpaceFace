@@ -222,7 +222,7 @@ test('an untracked focused contract keeps its next-step sentence and gains the c
   const html = nodes.map((n) => n.innerHTML || '').join('\n');
   const nextLine = nodes.find((n) => String(n.className || '').includes('sf-mlog-next'));
   assert.ok(nextLine, 'the untracked card carries its next-step sentence');
-  assert.match(nextLine.textContent, /follow tracked nav to Helios Station/);
+  assert.match(nextLine.textContent, /Follow tracked nav to Helios Station/);
   assert.match(html, /sf-mlog-btn-map/, 'the untracked card now carries the chart verb');
   assert.match(html, /data-act="openMap"/);
   assert.match(html, /data-mid="m_next"/);

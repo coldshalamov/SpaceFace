@@ -3370,6 +3370,9 @@ export const missionLogScreen = {
     const travel = missionLeavesSector(state, m);
     if (timed || m.objectiveTarget > 1) {
       const dial = el('div', 'orr-mdial');
+      dial.setAttribute('role', 'img');
+      dial.setAttribute('aria-label', missionProgressLabel(m) + (m.objectiveTarget > 0 ? ', ' + missionProgressCount(m) : '')
+        + (timed ? ', ' + fmtTime(tenderWindowClock(m, state.simTime)?.remainingS ?? Math.max(0, m.deadline_s - state.simTime)) + ' left' : ''));
       dial.innerHTML = missionDialInnerHtml(state, m);
       side.appendChild(dial);
       this._dialEl = dial;
@@ -3465,24 +3468,14 @@ export const missionLogScreen = {
     const tracked = state.ui && state.ui.trackedMissionId;
     const action = persistentCampaignAction(state, active, tracked, commissionSelected);
     if (!action) {
-      // W1 Journey: a tracked job or a deliberately quiet board must not erase the act. This
-      // persistent strip is derived from state.story (not from a popup), so it survives a
-      // save/load and stays visible while the book is live; it disappears once the book closes.
+      // The act stays on the line under the title beside any job, read from state.story so it
+      // survives a save, and goes once the book closes.
       const strip = journalJourneyActStrip(state);
-      if (strip) {
-        if (this._storySub) {
-          this._storySub.textContent = labelCase(strip.label);
-          this._storySub.hidden = false;
-        }
-        this._storyEl.hidden = true;
-        this._storyEl.innerHTML = '';
-        return;
-      }
       this._storyEl.innerHTML = '';
       this._storyEl.hidden = true;
       if (this._storySub) {
-        this._storySub.textContent = '';
-        this._storySub.hidden = true;
+        this._storySub.textContent = strip ? labelCase(strip.label) : '';
+        this._storySub.hidden = !strip;
       }
       return;
     }

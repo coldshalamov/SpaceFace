@@ -32,18 +32,14 @@ test('the Journal renders the act beside a tracked job and suppresses it after t
       s.onboarding = { active: false, finished: true };
       window.__benchRefresh();
     });
-    const strip = page.locator('[data-journey-act="true"]');
-    assert.ok(await strip.count() > 0, 'the act strip is a persistent Journal surface');
-    assert.match(await page.locator('.sf-mlog-story-line').innerText(), /ACT III/);
-    assert.match(await strip.first().innerText(), /ACT III · THREE DOORS, ONE ADMINISTRATOR/);
-    assert.match(await strip.last().innerText(), /Pick a side/);
+    const act = page.locator('.sf-mlog-story-line');
+    assert.match(await act.innerText(), /Act III.*three doors, one administrator/i, 'the act stands under the title');
 
     await page.evaluate(() => {
       window.__BENCH_STATE.story.flags.endgame = true;
       window.__benchRefresh();
     });
-    assert.equal(await page.locator('[data-journey-act="true"]').count(), 0,
-      'a closed book leaves no live act strip in the Journal');
+    assert.equal(await act.isVisible(), false, 'a closed book leaves no live act in the Journal');
     await page.close();
   } finally { await browser.close(); await server.close(); }
 });
