@@ -43,7 +43,6 @@ import { createPropulsionRuntime, stepPropulsion } from '../core/flight/propulsi
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
 import { orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
-import { createPursuitSlot, stepPursuitSlotAssist } from '../core/flight/pursuitSlotAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
 import { consumePrecisionBoostIntent } from './racingPrecision.js';
@@ -154,27 +153,24 @@ export const MASSLINE_FLIGHT_TUNING = Object.freeze({
 });
 export const FLIGHT_V3_TRAVEL_TUNING = Object.freeze({ TRAVEL_BURN_DRAIN_MULT });
 
-// BREAK ROLL (FND-PLAY-BREAK-ROLL, ruling R7: flight's base evasive verb, from minute one).
-// Double-tap a strafe key inside 0.25 s — or, on a pad/touch, flick the move stick past 0.9
-// twice the same way — and the ship snaps a full roll one hull-width sideways: over 0.45 s a
-// lateral velocity profile carries it 1.2 hull widths (never less than 14, never more than 30
-// world units) at right angles to the heading, forward speed untouched. During the middle
-// 0.25 s every homing lock on the hull breaks through countermeasures.breakHomingLocks (that
-// owner decides lock loss; flight only asks). It is a dodge, not a shield: unguided shots
-// still hit. Cooldown 1.2 s, no gauge, no cost; a refused press sputters (ship:breakDenied).
-// A roped ship may break — the impulse never touches the Rope. The gesture reads only the
-// pilot's own device travel the input owner publishes (breakStickX: strafe keys, raw move-stick
-// sideways travel, touch thumb) — never the blended turnIntent that aim-steering, assists and
+// THE ROLL (FND-PLAY-BREAK-ROLL): flight's one dodge, from minute one. One press (Space, RB), or on a
+// pad or touch the move stick flicked past 0.9 twice the same way, snaps the ship a full roll one
+// hull-width sideways: over 0.45 s a lateral velocity profile carries it 1.2 hull widths (never less
+// than 14, never more than 30 world units) at right angles to the heading, forward speed untouched.
+// Through the middle 0.25 s every homing lock on the hull breaks (countermeasures.breakHomingLocks
+// owns lock loss; flight only asks) and nothing hurts the pilot (combat.js owns that window and reads
+// the same two times below). Cooldown 1.2 s, no gauge, no cost; a press too early sputters
+// (ship:breakDenied). A roped ship may roll: the impulse never touches the Rope.
+// input.js names the side of a press and raises breakLeft or breakRight for one tick. The flick reads
+// breakStickX, the pad's or thumb's raw sideways travel, never the blended turnIntent that assists and
 // bots also write, and never hull-frame moveX, which shrinks a 45-degree flick below threshold.
-// Keyboard double-tap, pad double-flick and touch sideways swipe therefore arrive on one producer;
-// explicit breakLeft/breakRight held buttons (rebindable pad actions) trigger it directly too.
 export const BREAK_ROLL_TUNING = Object.freeze({
   doubleTapWindowS: 0.25,
   // A second press sooner than a finger can manage is key chatter or a bang-bang controller,
   // never a deliberate double-tap: it restarts the tap instead of completing it.
   minTapGapS: 0.07,
   durationS: 0.45,
-  lockWindowStartS: 0.10,   // the middle 0.25 s of the 0.45 s roll: [0.10, 0.35]
+  lockWindowStartS: 0.10,   // the middle 0.25 s of the 0.45 s roll: locks break and the pilot is safe
   lockWindowEndS: 0.35,
   cooldownS: 1.2,
   distanceHullWidths: 1.2,
@@ -184,7 +180,7 @@ export const BREAK_ROLL_TUNING = Object.freeze({
   rearmThreshold: 0.5,
   velocityGain: 0.6,
 });
-// Runtime bag on the craft (like _pursuitSlot): derived gesture/roll state, never serialized.
+// Runtime bag on the craft (like _flightFrame): derived gesture/roll state, never serialized.
 function ensureBreakRoll(entity) {
   let bag = entity._breakRoll;
   if (!bag) {
@@ -224,8 +220,7 @@ export function stepBreakRoll(entity, rawInput, dt, state, opts = {}) {
     bag.prevBreakLeft = rawInput.breakLeft === true;
     bag.prevBreakRight = rawInput.breakRight === true;
     // The pilot's own device only: breakStickX is the sideways travel input.js publishes for
-    // the helm's owning device (the strafe keys, the move stick's raw sideways travel, or the
-    // touch thumb), so a full sideways flick crosses 0.9 whatever the hull angle. Never the
+    // the helm's owning device (the move stick's raw sideways travel or the touch thumb), so a full sideways flick crosses 0.9 whatever the hull angle. Never the
     // blended turnIntent: aim-steering, autopilots, assists and bots write that, and a
     // controller flickering across the threshold would roll the ship by accident.
     const side = clamp(finite(rawInput.breakStickX, 0), -1, 1);
@@ -234,7 +229,10 @@ export function stepBreakRoll(entity, rawInput, dt, state, opts = {}) {
       bag.armed = true;
       const sign = Math.sign(side);
       const gap = now - bag.tapAt;
-      if (bag.tapSign === sign && gap >= BREAK_ROLL_TUNING.minTapGapS
+      // A button press made mid-flick is one roll: the flick under it neither rolls nor sputters.
+      if (triggerDir !== 0) {
+        bag.tapSign = 0;
+      } else if (bag.tapSign === sign && gap >= BREAK_ROLL_TUNING.minTapGapS
         && gap <= BREAK_ROLL_TUNING.doubleTapWindowS) {
         triggerDir = sign;
         bag.tapSign = 0;
@@ -256,6 +254,7 @@ export function stepBreakRoll(entity, rawInput, dt, state, opts = {}) {
       }
     } else {
       bag.active = true;
+      bag.tapSign = 0;
       bag.t0 = now;
       bag.dir = triggerDir;
       bag.distance = breakRollDistance(entity);
@@ -828,7 +827,6 @@ export const flightV3 = {
     }
 
     let orbitSwingScale = 1;
-    let pursuitSlot = null;
     if (isPlayer) {
       this._liveSwingCommit(entity, state, rawInput, input);
       if (orbitAssist.active) {
@@ -840,21 +838,9 @@ export const flightV3 = {
         if (profile.family === DRIVE_FAMILIES.REACTION) input.orbitDrive = orbitAssist.telemetry;
         else input.throttle *= orbitSwingScale;
       }
-      // Only a held moving lock in manual flight qualifies for the opt-in chase assist.
-      // The module returns ONE bounded additive impulse from thrust the hull already has —
-      // it never writes velocity and never clamps earned speed.
-      const pursuitSlotStep = this._stepPursuitSlot(entity, body, input, profile, dt, state, {
-        controlsBlocked: gridHeld || heroManeuverActive || !playerFlightControlsActive(state, entity),
-        tetherLive: !!(tether && tether.active === true),
-        autopilotActive: !!(autopilot && autopilot.active),
-      });
-      pursuitSlot = pursuitSlotStep;
-      if (pursuitSlot.active && pursuitSlot.impulse) {
-        queuePhysicsImpulse(entity, pursuitSlot.impulse);
-      }
     }
     // BREAK ROLL (player): double-tap/flick gesture on the pilot's own breakStickX channel; the lateral
-    // profile rides the same physics-authority impulse queue as the dash/pursuit slot, and
+    // profile rides the same physics-authority impulse queue as the dash, and
     // lock loss during the middle window belongs to countermeasures (one owner). A roped
     // ship breaks too — nothing here touches the tether. Saucer/grid rows keep their own law.
     if (isPlayer && !saucer && !gridHeld) {
@@ -1003,11 +989,6 @@ export const flightV3 = {
         ? { active: orbitAssist.active, ...orbitAssist.telemetry, swingThrottleScale: orbitSwingScale }
         : { active: false, reason: 'unavailable' };
       frame.swingCommit = publishSwingCommit(this._swingCommit, state);
-      // FB-001: published-state telemetry for the opt-in pursuit-slot assist (instrument and
-      // tests read this; nothing consumes it to steer). Mirrors the orbitAssist row above.
-      frame.pursuitSlot = pursuitSlot
-        ? { active: pursuitSlot.active, ...(pursuitSlot.telemetry || {}) }
-        : { active: false, reason: 'unavailable' };
       // Break-roll telemetry (published state only): the roll the renderer is drawing and
       // the cooldown the gesture read is gating on, for the instrument and tests.
       const breakBag = entity._breakRoll;
@@ -1029,49 +1010,6 @@ export const flightV3 = {
       emitThrustCue(this.bus, state, entity, input, result.telemetry);
     }
     emitPropulsionEvents(this.bus, entity, result.events);
-  },
-
-  // FB-001 pursuit-slot assist. Opt-in via gameplay.pursuitSlotAssist (strict === true, default
-  // off — goldens and default-route feel are untouched). While the pilot holds a lock on a moving
-  // ship and flies by hand, the slot forms once per lock at the pilot's current bearing/range from
-  // the target and the pure module then holds that slot with bounded thrust the hull already has.
-  // Returns { active, impulse, telemetry }; the caller queues the impulse through the same
-  // physics-authority membrane as the dash. The slot lives on entity._pursuitSlot, a runtime
-  // field like _flightFrame — never serialized, recreated on the next lock.
-  _stepPursuitSlot(entity, body, input, profile, dt, state, flags) {
-    const inactive = (reason) => ({ active: false, impulse: null, telemetry: { active: false, reason } });
-    const gameplay = state && state.settings && state.settings.gameplay;
-    if (!gameplay || gameplay.pursuitSlotAssist !== true) {
-      delete entity._pursuitSlot;
-      return inactive('assist-off');
-    }
-    if (flags.controlsBlocked || flags.tetherLive || flags.autopilotActive || input.brake) {
-      return inactive('manual-override');
-    }
-    const targetId = state.player && state.player.targetId;
-    const target = targetId != null && state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(targetId)
-      : null;
-    const usableTarget = target && target !== entity
-      && target.alive !== false
-      && (target.type === 'ship' || target.type === 'drone')
-      && target.vel
-      && Math.hypot(finite(target.vel.x), finite(target.vel.z)) > 0.5
-      ? target
-      : null;
-    if (!usableTarget) {
-      delete entity._pursuitSlot;
-      return inactive('target-lost');
-    }
-    let slot = entity._pursuitSlot;
-    if (!slot || slot.targetId !== usableTarget.id) {
-      slot = createPursuitSlot({ host: body, target: usableTarget, source: 'g' });
-      if (slot.active) entity._pursuitSlot = slot;
-      else delete entity._pursuitSlot;
-    }
-    const result = stepPursuitSlotAssist({ dt, host: body, target: usableTarget, slot, profile });
-    if (!result.active) delete entity._pursuitSlot;
-    return result;
   },
 
   _armLaunchEarned(state) {

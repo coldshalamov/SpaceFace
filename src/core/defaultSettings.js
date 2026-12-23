@@ -64,8 +64,6 @@ export function defaultSettings() {
       controlSchemeV2: true,
       controlSchemeV3: true,
       orbitAssistStrength: 'standard',
-      // Flight reads a strict opt-in, including on saves made before this setting.
-      pursuitSlotAssist: false,
       // VERB-17: auto-target aim correction. Full is the authored solution (the behaviour
       // everything shipped with); off is zero correction. Persisted like the orbit assist.
       targetAssistStrength: 'full',

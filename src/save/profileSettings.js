@@ -73,7 +73,6 @@ export const PROFILE_GAMEPLAY_PICKERS = Object.freeze({
   // (powersFireOnPress). The old stored default 'hold' normalises to 'press' (ruling 2026-11-20).
   powerFire: (g) => (g.powerFire === 'aim' ? 'aim' : 'press'),
   // FB-001 opt-in chase assist; flightV3 gates on strict `=== true`.
-  pursuitSlotAssist: (g) => g.pursuitSlotAssist === true,
   // FB-019 hit pips: on unless explicitly turned off.
   hitPips: (g) => g.hitPips !== false,
   // Race board: the personal ghost is on unless explicitly turned off.

@@ -469,7 +469,6 @@ test('a new-game boot resets combat input and calls the auto-target owner public
     await host.send(0, { kind: 'mode', mode: 'loading' });
     resetCalls = 0;
     state.input.autoFire = true;
-    state.input.pursuitSlot = { active: true };
     const reply = await host.send(0,
       { kind: 'rpc', id: 'crucible-input-reset-new-game', op: 'newGameBoot', args: { opts: { seed: 47 } } });
     const ack = reply.rpcAcks?.find(row => row.id === 'crucible-input-reset-new-game');
@@ -477,23 +476,13 @@ test('a new-game boot resets combat input and calls the auto-target owner public
     await host.send(0, { kind: 'mode', mode: 'flight' });
     assert.equal(resetCalls, 1, 'exactly one assist reset per new-game boot');
     assert.equal(state.input.autoFire, false);
-    // Public boot replaces state.input wholesale (fresh
-    // input, which has no pursuitSlot key) before resetCombatInputMode runs,
-    // so its guarded inactive/'runtime-reset' write never materializes on
-    // this route: the slot is absent, not an inactive object. Accept exactly
-    // that absent shape, or an inactive runtime-reset slot if one is ever
-    // materialized — never an active one.
-    assert.ok(
-      state.input.pursuitSlot === undefined
-        || (state.input.pursuitSlot.active === false && state.input.pursuitSlot.reason === 'runtime-reset'),
-      'pursuit slot cleared by new-game boot');
   } finally { host.dispose(); }
 });
 
 test('worker input resets without looking up the main-side assist facade', () => {
   const workerState = {
     tick: 13,
-    input: { autoFire: true, pursuitSlot: { active: true } },
+    input: { autoFire: true },
   };
   let workerGetCalls = 0;
   resetCombatInputMode(workerState, {
@@ -502,5 +491,4 @@ test('worker input resets without looking up the main-side assist facade', () =>
   });
   assert.equal(workerGetCalls, 0, 'main-side worker resets do not probe for a missing assist facade');
   assert.equal(workerState.input.autoFire, false);
-  assert.equal(workerState.input.pursuitSlot.active, false);
 });

@@ -173,7 +173,7 @@ test('Screen shake survives Reset this page in Video and returns to default in A
   settingsScreen.mount(root, { ...ctx, registry: { get: () => null }, helpers: {} });
   const access = root.querySelector('#sf-settings-tab-access');
   const reset = () => root.querySelector('[data-sf-row="reset-this-page"]').click();
-  const slider = () => root.querySelector('[data-sf-row="screen-shake"] input');
+  const slider = () => root.querySelector('[data-sf-row="hero-moments"] input');
   access.click();
   slider().value = '25';
   dispatch(slider(), 'change');
@@ -198,7 +198,6 @@ test('Gameplay: assists, autosave and cameras return; difficulty, scheme and bin
   settings.gameplay.autosaveIntervalS = 0;
   settings.gameplay.tutorialHints = false;
   settings.gameplay.targetAssistStrength = 'off';
-  settings.gameplay.pursuitSlotAssist = true;
   settings.gameplay.racingDistance = 100;
   settings.gameplay.racingHeight = 40;
   settings.gameplay.racingLookAhead = 50;
@@ -213,7 +212,6 @@ test('Gameplay: assists, autosave and cameras return; difficulty, scheme and bin
   assert.equal(settings.gameplay.autosaveIntervalS, DEFAULTS.gameplay.autosaveIntervalS);
   assert.equal(settings.gameplay.tutorialHints, DEFAULTS.gameplay.tutorialHints);
   assert.equal(settings.gameplay.targetAssistStrength, DEFAULTS.gameplay.targetAssistStrength);
-  assert.equal(settings.gameplay.pursuitSlotAssist, false);
   assert.equal(settings.gameplay.difficulty, 'standard', 'a non-Ironman difficulty returns to Standard');
   assert.equal(settings.gameplay.racingDistance, 45);
   assert.equal(settings.gameplay.racingHeight, 18);

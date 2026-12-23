@@ -279,7 +279,7 @@ function publishFrameCap(ctx) {
 // saved custom keys so "reset to defaults" means the defaults for the selected scheme.
 const DEFAULT_BINDINGS = INPUT_DEFAULTS.BINDINGS;
 // Flight actions the player may rebind. The Line defaults to F and overflow verbs use the wheel.
-export const REBINDABLE = ['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'boost',
+export const REBINDABLE = ['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'breakRoll', 'boost',
   'brake', 'siteBeam', 'mine', 'tether', 'contextWheel',
   // The five powers (owner 2026-10-22, src/systems/powerVerbs.js), in number-row order.
   'pull', 'shove', 'pin', 'bomb', 'rig', 'cycleBomb',
@@ -295,6 +295,7 @@ export const REBIND_LABELS = {
   yawRight: 'Steer right (turn)',
   strafeLeft: 'Lateral thrust left',
   strafeRight: 'Lateral thrust right',
+  breakRoll: 'Roll',
   boost: 'Boost / dash',
   brake: 'Brake / full stop',
   siteBeam: 'World Site beam (selected target)',
@@ -335,7 +336,7 @@ export const GAMEPAD_REBINDABLE = [
   'map', 'codex', 'pause', 'countermeasure', 'travelBurn', 'bomb', 'cycleBomb', 'tabPrev', 'tabNext',
   'scanPulse', 'cruise', 'cloak', 'siteBeam', 'pin', 'pull',
   'rig', 'deployBeacon', 'jettisonLot', 'gyreSnare', 'steeringView', 'deployShieldPylon', 'cargo', 'telekinesis', 'cycleObject',
-  'breakLeft', 'breakRight', 'reelIn', 'reelOut',
+  'breakRoll', 'breakLeft', 'breakRight', 'reelIn', 'reelOut',
 ];
 export const GAMEPAD_REBIND_LABELS = {
   accept: 'Accept',
@@ -374,8 +375,9 @@ export const GAMEPAD_REBIND_LABELS = {
   jettisonLot: 'Cargo: jettison lot',
   gyreSnare: 'Gather: hold to gather, release to throw',
   deployShieldPylon: 'Shield pylons: place, link, or recall',
-  breakLeft: 'Break roll left (or flick the move stick left twice)',
-  breakRight: 'Break roll right (or flick the move stick right twice)',
+  breakRoll: 'Roll',
+  breakLeft: 'Roll left (or flick the move stick left twice)',
+  breakRight: 'Roll right (or flick the move stick right twice)',
   reelIn: 'Reel the Rope in',
   reelOut: 'Reel the Rope out',
 };
@@ -1285,10 +1287,6 @@ export const settingsScreen = {
         ['light', 'Light'],
         ['off', 'Off'],
       ], (v) => this._set(ctx, 'gameplay', 'orbitAssistStrength', v));
-      // FB-001: the pursuit-slot chase assist. Off by default — an opt-in flight option that
-      // holds a bearing/range slot off a locked moving target; it composes with, and sits
-      // beside, the orbit-assist row above.
-      rowToggle('Pursuit slot assist', () => g.pursuitSlotAssist === true, (v) => this._set(ctx, 'gameplay', 'pursuitSlotAssist', v));
       rowSelect('Camera view', () => preferredSteeringView({ gameplay: g }), [
         ['auto', 'Auto · third person in races'],
         ['overhead', 'Overhead always'],
@@ -1651,11 +1649,11 @@ export const settingsScreen = {
     // Matches src/systems/gamepad.js GAMEPAD_DEFAULT_BINDINGS + UI route: Start/menu → pause
     // only; Mission Log is chosen from the Pause menu (no direct gamepad missionLog action).
     // LB is the shift bumper — every row below shows the live seat, 'LB + X' chords included.
-    build.note('Default layout: left stick drives, right stick aims, RT fire, LT the Line, RB boost (tap + a direction dashes), L3 brake, R3 the chase camera. Powers in rank order — A Pull, B Shove, X Pin, Y Bomb (press again to detonate), LB the Plow — with LB+A countermeasure, LB+B scanner, LB+D-pad up auto-target and LB+R3 cycle target on the shift layer, and RB+Y the snare shot. D-pad up interacts (dock, pads, the depot), D-pad left runs the mining beam, D-pad right opens the cargo bag, hold D-pad down for More, View opens the map, Start → Pause → Mission Log.');
+    build.note('Default layout: left stick drives, right stick aims, RT fire, LT the Rope, RB rolls, click the left stick to boost (it stays on until the stick centres or you click again), R3 the chase camera. Powers in rank order — A Pull, B Shove, X Pin, Y Bomb (press again to detonate), LB the Plow — with LB+A countermeasure, LB+B scanner, LB+D-pad up auto-target LB+R3 cycle target and LB+Y the gather beam on the shift layer. D-pad up interacts (dock, pads, the depot), D-pad left runs the mining beam, D-pad right is full stop, hold D-pad down for More (the cargo bag is there), View opens the map, Start → Pause → Mission Log.');
 
     // PQ-164.01 pad remap: capture-on-press rows, same grammar as the flight keys above — press
     // a word, then press the pad button. Conflict detection honours the designed context shares
-    // (A/Cross accept+Shove, B cancel+Bomb, LB tabPrev+chord modifier, RB boost+tabNext);
+    // (A/Cross accept+Shove, B cancel+Bomb, LB tabPrev+chord modifier, RB roll+tabNext);
     // same-context doubles are denied.
     build.header('Gamepad buttons');
     const padMap = resolveGamepadBindings(s);

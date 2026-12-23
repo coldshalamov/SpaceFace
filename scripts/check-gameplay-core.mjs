@@ -885,7 +885,6 @@ function checkAutoTargetPublishesLeadWithoutPursuit() {
     assert.equal(aim.targetId, hostile.id);
     assert(aim.lead && aim.z > hostile.pos.z, 'the weapon must lead a crossing hostile');
     assert.equal(state.input.autoFire, true);
-    assert.equal(state.input.pursuitSlot?.active || false, false);
     assert.equal(state.input.moveX, 0, 'auto-target without a drawn path must not synthesize strafe');
     assert.equal(state.input.moveZ, 0, 'auto-target without a drawn path must not synthesize throttle');
     assert.equal(state.input.turnIntent, 0, 'auto-target without a drawn path must not synthesize yaw');
@@ -968,7 +967,6 @@ function checkAutoTargetGToggle() {
 
   toggleAutoTarget(state, bus, createAutoTargetRuntime());
   assert.equal(state.input.autoFire, true, 'G must enable auto-target');
-  assert.equal(state.input.pursuitSlot?.active || false, false, 'G must not enable pursuit steering');
   // Receipt note — bar re-pinned to landed copy: 98dcd2e68 renamed G's toggle to the dynamic
   // combat stick ('Combat stick ON'), retiring the 'Draw-to-fly ON' toast this pinned.
   assert(toasts.some((t) => /Combat stick ON/.test(t.text)),
@@ -1017,7 +1015,6 @@ function checkAutoTargetRefreshPreservesPlayerSelectedLock() {
     for (let i = 0; i < 5; i++) runShippedAutoTargetTick(state, 0.13, ctx);
     assert.equal(state.player.targetId, farHostile.id,
       'quiet auto-target refreshes must preserve a live Tab-selected hostile');
-    assert.equal(state.input.pursuitSlot?.active || false, false);
     const aim = resolveAimPoint(state);
     assert.equal(aim.targetId, farHostile.id);
     assert.equal(aim.x, farHostile.pos.x, 'weapon aim must follow the selected hostile lead point');

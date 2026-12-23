@@ -264,11 +264,11 @@ function checkResaved(env, resaved, name) {
 // Modules the v26 migration deliberately swaps for their successor (the M triad row was deleted;
 // Twin Mount rank 2 carries the same bolts), so the successor is what must be aboard.
 const RETIRED_MODULE_SWAPS = { mod_triad_mount: 'mod_twin_mount' };
-const RETIRED_GAMEPLAY_KEYS = new Set(['flightBackend']);
+const RETIRED_GAMEPLAY_KEYS = new Set(['flightBackend', 'pursuitSlotAssist']);
 const PROFILE_GAMEPLAY_KEYS = new Set(['autosaveIntervalS', 'tutorialHints', 'controlScheme',
   'controlSchemeV2', 'masslineReleaseAssist', 'orbitAssistStrength', 'targetAssistStrength',
   'damageNumbers', 'stuntMoments', 'gameSpeed', 'velocityVectoring', 'pauseOnFocusLoss',
-  'powerFire', 'pursuitSlotAssist', 'hitPips', 'racingGhost',
+  'powerFire', 'hitPips', 'racingGhost',
   'steeringView', 'racingDistance', 'racingHeight', 'racingLookAhead']);
 
 function pick(obj, keys) {

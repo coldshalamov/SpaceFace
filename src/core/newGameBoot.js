@@ -170,14 +170,6 @@ export async function resolveNewGamePlusOverlay(registry, opts = {}) {
 export function resetCombatInputMode(state, registry) {
   if (!state || !state.input) return;
   laneInputWrite(state, 'input.autoFire', false);
-  if (state.input.pursuitSlot) {
-    laneInputWrite(state, 'input.pursuitSlot', {
-      ...state.input.pursuitSlot,
-      active: false,
-      reason: 'runtime-reset',
-      releasedTick: Number.isFinite(state.tick) ? state.tick : null,
-    });
-  }
   // The worker owns this system during the worker lane and its new-game boot already resets the
   // native owner. Do not ask the presentation registry for a missing facade (which would emit a
   // facade-miss warning); main-lane/test registries still use the real public seam when present.

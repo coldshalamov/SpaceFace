@@ -1,6 +1,6 @@
 // W2-A / O15 — Settings the player changed must survive a relaunch and New Game.
 //
-// The profile (sf.settings.profile.v1) used to omit the glass preset, the pursuit-slot assist, the
+// The profile (sf.settings.profile.v1) used to omit the glass preset, the
 // hit pips and the racing-camera settings, so each silently reverted on the next launch although
 // Settings showed them as saved. The snapshot now iterates one list (src/save/profileSettings.js);
 // this file pins (1) that every control the UI exposes is classified in that list, and (2) a real
@@ -85,7 +85,7 @@ test('every control the UI exposes is classified: carried by the profile or deli
     'a Settings control that is not in src/save/profileSettings.js is forgotten on the next launch');
   // The keys that used to be forgotten are exposed AND carried now.
   const ids = new Set(exposed.map((e) => `${e.section}.${e.key}`));
-  for (const key of ['pursuitSlotAssist', 'steeringView', 'racingDistance', 'racingHeight', 'racingLookAhead', 'racingGhost']) {
+  for (const key of ['steeringView', 'racingDistance', 'racingHeight', 'racingLookAhead', 'racingGhost']) {
     assert.ok(ids.has(`gameplay.${key}`), `${key} is exposed in the UI`);
     assert.ok(PROFILE_GAMEPLAY_KEYS.includes(key), `${key} is carried by the profile`);
   }
@@ -126,7 +126,6 @@ const CHANGES = {
     velocityVectoring: false,
     pauseOnFocusLoss: false,
     powerFire: 'press',
-    pursuitSlotAssist: true,
     hitPips: false,
     steeringView: 'racing',
     steeringViewChosen: true,
@@ -198,7 +197,7 @@ test('out-of-domain values are normalised on the way in, not pinned', async t =>
     settings: {
       glassPreset: 'wide-open',
       gameplay: {
-        pursuitSlotAssist: 'yes',
+        pursuitSlotAssist: true,
         hitPips: 'no',
         steeringView: 'sideways',
         racingDistance: 'far',
@@ -210,7 +209,7 @@ test('out-of-domain values are normalised on the way in, not pinned', async t =>
   const sim = createSimulation({ seed: 9, systems: [save] });
   const s = sim.state.settings;
   assert.equal(s.glassPreset, 'clean');
-  assert.equal(s.gameplay.pursuitSlotAssist, false, 'only a real true enables the assist');
+  assert.equal('pursuitSlotAssist' in s.gameplay, false, 'the deleted pursuit assist never comes back from an old profile');
   assert.equal(s.gameplay.hitPips, true, 'pips stay on unless explicitly off');
   assert.equal('steeringView' in s.gameplay, false, 'an unknown view falls back to the reader default');
   assert.equal('racingDistance' in s.gameplay, false, 'a non-numeric distance is dropped, not pinned');
@@ -232,7 +231,6 @@ test('a profile that never carried the new keys leaves the shipped defaults alon
   assert.equal(sim.state.settings.gameplay.autosaveIntervalS, 90);
   assert.equal(sim.state.settings.gameplay.powerFire, 'press');
   assert.equal(sim.state.settings.glassPreset, defaults.glassPreset);
-  assert.equal(sim.state.settings.gameplay.pursuitSlotAssist, false);
   assert.equal(sim.state.settings.gameplay.hitPips, true);
   sim.dispose?.();
   assert.ok((await storage.flush()).ok);

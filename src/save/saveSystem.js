@@ -6284,6 +6284,7 @@ function sanitizeRestoredSettings(settings) {
   s.gameplay.aiBackend = DEFAULT_AI_BACKEND;
   // Saves written before the legacy flight system was deleted carry a backend name; it is ignored.
   delete s.gameplay.flightBackend;
+  delete s.gameplay.pursuitSlotAssist;
   // Converge-deleted flags never resurrect from an old save.
   delete s.gameplay.simCore;
   if (s.video && typeof s.video === 'object' && !Array.isArray(s.video)) delete s.video.photoFilters;
@@ -6326,7 +6327,6 @@ function sanitizeRestoredSettings(settings) {
   // camera keys are absent from them on purpose (their readers fall back), so an invalid value
   // is dropped rather than pinned.
   s.glassPreset = normalizeGlassPreset(s.glassPreset);
-  s.gameplay.pursuitSlotAssist = s.gameplay.pursuitSlotAssist === true;
   s.gameplay.hitPips = s.gameplay.hitPips !== false;
   if (normalizeSteeringViewSetting(s.gameplay.steeringView) === undefined) delete s.gameplay.steeringView;
   for (const key of ['racingDistance', 'racingHeight', 'racingLookAhead']) {
