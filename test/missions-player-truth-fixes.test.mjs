@@ -177,7 +177,7 @@ test('story tracker lines name programs and branches, and the beat hints match t
   assert.doesNotMatch(b6.reason, /patrol guard|mine to depot|_/);
   assert.match(b6.reason, /Drone program/);
   assert.doesNotMatch(BEAT_HINT[0], /mine ore|sell/);
-  assert.match(BEAT_HINT[0], /47-A/);
+  assert.match(BEAT_HINT[0], /Rope the sample.*Helios/);
   assert.doesNotMatch(BEAT_HINT[7], /wormhole/);
   assert.match(BEAT_HINT[7], /Ash Cache/);
 });

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Focused diagnostic: boot → accept the Yard Perimeter Writ → wait for Rook Nine → dump, per poll,
+// Focused diagnostic: boot → accept the Rook Nine at the yard → wait for Rook Nine → dump, per poll,
 // the exact cycleTarget gate verdict for the live mark (type membership, hostility, presentation
 // admission, distance) plus a few real Tab presses. Names which gate a warranted quarry fails
 // without replaying the ~10 min public-route preamble. It performs ONE deliberate sim write —

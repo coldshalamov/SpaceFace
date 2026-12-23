@@ -64,7 +64,7 @@ export const FIRST_USE_LINE = Object.freeze({
   bombPropulsion: 'Drop aft, then detonate.',
   firstBombDrop: 'Bomb away. Clear the blast.',
   firstWellDrop: 'Pull’s on. Mind the loose rock.',
-  firstRepulsorDrop: 'Repulsor fired. Watch where they land.',
+  firstRepulsorDrop: 'Shove’s out. Watch where they land.',
   firstConeOn: 'Plow on. The lane ahead is yours.',
 });
 

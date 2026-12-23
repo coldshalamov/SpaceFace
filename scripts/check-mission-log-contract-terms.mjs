@@ -118,14 +118,14 @@ terms = activeMissionContractTerms({
   },
 }, baseState);
 assert.equal(terms.find((term) => term.label === 'Pays').text,
-  'Payment pending — nothing released on acceptance',
-  '47-A must name its pending payment, not the generic close-cleanly fallback');
-assert.equal(terms.some((term) => term.text.includes('12.4t on accept')), true,
-  '47-A must show its mass-on-accept term');
-assert.equal(terms.some((term) => term.text.includes('VALE-ALA-47A')), true,
-  '47-A must show its contract code');
-assert.equal(terms.some((term) => term.text.includes('REF 44-C')), true,
-  '47-A must show its authorization');
+  'Paid on delivery',
+  '47-A says when it pays, not the generic close-cleanly fallback');
+assert.equal(terms.some((term) => term.text.includes('12.4t')), true,
+  '47-A shows the weight on the slip');
+assert.equal(terms.some((term) => /VALE-ALA|REF 44-C/.test(term.text)), false,
+  'reference numbers stay on the slip, never in the terms');
+assert.equal(terms.some((term) => term.text === 'Director Vale'), true,
+  '47-A says who signed for it');
 assert.equal(terms.find((term) => term.label === 'Miss').text, 'no payout',
   '47-A keeps an honest no-payout miss term');
 assert.equal(terms.some((term) => term.label === 'Clock'), false,

@@ -38,7 +38,7 @@ function checkAggroEscapeMath() {
 
   assert.equal(tierFor(-151).name, 'Hostile');
   assert.equal(guidance.next, '2 rep to Disliked (-149)');
-  assert.equal(guidance.last, '-25 rep from faction ship kill');
+  assert.equal(guidance.last, '-25 rep from destroyed their ship');
   assert.match(guidance.plan, /repair standing with low-risk Reach contracts/i);
   assert.match(guidance.risk, /aggro active; earn 2 rep/i);
 }

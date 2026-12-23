@@ -294,9 +294,9 @@ export const EMBODIED_MISSIONS = Object.freeze([
       B({
         stepId: 'foreman',
         type: 'capital_boss', storyTag: 'campaign47a:b3:foreman',
-        title: 'The Foreman — yard feud',
         title: 'The Foreman',
         brief: "The Foreman runs Vesta Forge's yard. Guns slide off its prow. Cross its charge and work the stern. Pull the yard's ballast slow and let go early.",
+        factionId: 'faction_dmc',
         stationId: 'station_tethys', destStationId: 'station_forge', destSectorId: 'sector_vesta_forge',
         reward_cr: 2200, collateral_cr: 0, riskTier: 3, minRep: -149, time_limit_s: 0,
         params: B({
