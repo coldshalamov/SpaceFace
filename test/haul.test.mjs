@@ -119,6 +119,23 @@ test('one pass goes through three Wasps in a line and the crate keeps flying', a
   assert.ok(h.pays.every(p => p.roomPay > 1));
 });
 
+test('with no hall floor one pass still breaks three, and nothing unseen slows the crate', async t => {
+  // Lagrange Rift and Cryo Graveyard have no floor. There a dead wreck half's body goes back to the
+  // physics owner's pool, and it used to go on pushing the crate with no contact to show for it.
+  const h = await boot(t, ({ enemy, crate }) => ({
+    core: crate(170, -70, { x: 0, z: 120 }),
+    wasps: [0, 32, 64].map(z => enemy('wasp_swarmer', 170, z)),
+  }), { hall: false });
+  let last = 0;
+  swing(h, () => h.wasps.every(w => !w.alive), { each: () => {
+    const now = speed(h.core);
+    const touched = h.hits.some(hit => hit.tick === h.state.tick && (hit.a === h.core.id || hit.b === h.core.id));
+    if (!touched) assert.ok(now > last - 2, `tick ${h.state.tick}: ${last.toFixed(1)} to ${now.toFixed(1)} WU/s with nothing touching it`);
+    last = now;
+  } });
+  for (const wasp of h.wasps) assert.equal(h.kills.find(k => k.id === wasp.id).note?.coreId, h.core.id);
+});
+
 test('a live Wasp on the Rope breaks the ships it is swung through', async t => {
   const h = await boot(t, ({ enemy }) => ({
     core: enemy('wasp_swarmer', 170, -70, { x: 0, z: 120 }),

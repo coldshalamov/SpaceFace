@@ -61,6 +61,69 @@ test('a retired debris body is disabled, pooled, and reused by a same-contract m
   } finally { owner.dispose(); }
 });
 
+// Rapier keeps solving a disabled body's contacts, and still starts new ones where it lay, so
+// switching a dead body off left an invisible wall. These two fly a live body through it.
+const mover = (id, z, vz) => {
+  const body = debris(id, { mass: 10, z });
+  body.vel.z = vz;
+  return body;
+};
+
+test('a body that dies against a moving one takes no more of its speed', async () => {
+  for (const layered of [false, true]) {
+    const owner = await createSg02DynamicBodyOwner({ fixedDt: DT });
+    try {
+      const wreck = debris(1), live = mover(2, -14, 100);
+      owner.syncFromEntities([wreck, live]);
+      for (let i = 0; i < 10 && live.vel.z > 95; i++) owner.step(DT);
+      assert.ok(live.vel.z < 60, `they met (${live.vel.z})`);
+      wreck.alive = false;
+      // The wave path retires at the death itself; a plain sync finds the body gone.
+      if (layered) assert.equal(owner.retireEntity(wreck), true);
+      owner.syncFromEntities([live]);
+      const given = live.vel.z + 60;
+      assert.equal(owner.applyImpulse({ entityId: 2, impulse: { x: 0, z: 60 * 10 } }), true);
+      for (let i = 0; i < 6; i++) {
+        owner.step(DT);
+        assert.ok(live.vel.z > given - 1, `step ${i + 1} after the death: ${live.vel.z} of ${given}`);
+      }
+    } finally { owner.dispose(); }
+  }
+});
+
+test('nothing is left to hit where pooled bodies died, and a reused one is solid at its new place', async () => {
+  const owner = await createSg02DynamicBodyOwner({ fixedDt: DT });
+  try {
+    // Two that touch as they die, so parking them cannot leave them solving against each other.
+    const pair = [debris(1), debris(2, { z: 9.9 })];
+    owner.syncFromEntities(pair);
+    owner.step(DT);
+    const bodies = pair.map(e => owner.records.get(e.id).body);
+    for (const e of pair) e.alive = false;
+    owner.syncFromEntities([]);
+    assert.equal(pooledCount(owner), 2);
+    for (let i = 0; i < 10; i++) owner.step(DT);
+
+    const live = mover(3, -60, 200);
+    live.physicsBody.radius = live.radius = 9; // another bucket, so it takes neither pooled body
+    owner.syncFromEntities([live]);
+    for (let i = 0; i < 30; i++) owner.step(DT);
+    assert.ok(live.pos.z > 35, `it flew past where they died (${live.pos.z})`);
+    assert.ok(live.vel.z > 199, `and lost nothing to them (${live.vel.z})`);
+
+    const next = debris(4, { z: live.pos.z + 30 });
+    const authored = next.pos.z;
+    owner.syncFromEntities([live, next]);
+    const reused = owner.records.get(4).body;
+    assert.ok(bodies.includes(reused), 'the new wreck took a pooled body');
+    assert.deepEqual([next.pos.x, next.pos.z], [0, authored]);
+    const at = reused.translation();
+    assert.deepEqual([at.x, at.y, Math.fround(authored)], [0, 0, at.z], 'at its own place, in the plane');
+    for (let i = 0; i < 10; i++) owner.step(DT);
+    assert.ok(next.vel.z > 40 && live.vel.z < 150, `and is hit like any other (${next.vel.z}, ${live.vel.z})`);
+  } finally { owner.dispose(); }
+});
+
 test('a different collider contract never reuses a pooled body', async () => {
   const owner = await createSg02DynamicBodyOwner({ fixedDt: DT });
   try {

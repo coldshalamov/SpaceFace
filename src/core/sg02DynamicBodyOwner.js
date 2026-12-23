@@ -143,6 +143,11 @@ const BODY_POOL_RADIUS_QUANTUM = 0.5;        // WU
 // either ceiling use normal budgeted disposal.
 const SG02_BODY_POOL_PER_KEY = 32;
 const SG02_BODY_POOL_CAPACITY = 256;
+// Where a retired body waits: far above the flight plane, which no live body leaves by more than a
+// room's height, each at a height of its own so that two of them never touch.
+const PARKED_BASE_Y = 1e5;
+const PARKED_SPACING = 4096;                 // WU
+const PARKED_PLACES = 4096;
 // Sentinel returned by _createRecord when the per-sync mint budget is exhausted and the
 // caller opted into deferral. The entity stays logically alive and retries next sync.
 const BODY_MINT_DEFERRED = Symbol('sg02.bodyMintDeferred');
@@ -232,6 +237,7 @@ export class Sg02DynamicBodyOwner {
     this._worldPoseDrained = 0;
     this._worldPoseResynced = 0;
     this._posePendingRows = [];
+    this._parkedPlace = 0;
   }
 
   _initializeWorld(RAPIER, options) {
@@ -2343,9 +2349,9 @@ export class Sg02DynamicBodyOwner {
       return true;
     }
     if (this._poolRetirable(rec) && this.world.getRigidBody(rec.body.handle) === rec.body && typeof rec.body.setEnabled === 'function') {
-      // Retire, don't free: disabled bodies/colliders leave the broad phase and the solver.
+      // Retire, don't free.
       this._normalizePooledRetirement(rec);
-      rec.body.setEnabled(false);
+      this._parkBody(rec.body);
       let bucket = this._retiredBodyPool.get(rec.poolKey);
       if (!bucket) {
         bucket = [];
@@ -2362,7 +2368,7 @@ export class Sg02DynamicBodyOwner {
     }
     if ((options.deferDisposal || this._removeBudget === 0)
       && this.world.getRigidBody(rec.body.handle) === rec.body && typeof rec.body.setEnabled === 'function') {
-      rec.body.setEnabled(false);
+      this._parkBody(rec.body);
       this._retiredBodiesPendingDisposal.add(rec);
     } else {
       if (this._removeBudget > 0) this._removeBudget--;
@@ -2370,6 +2376,18 @@ export class Sg02DynamicBodyOwner {
     }
     if (this.records.get(id) === rec) this.records.delete(id);
     return true;
+  }
+
+  // Take a dead body out of the solve. Disabling alone does not: Rapier 0.19 keeps solving the
+  // contacts a disabled body already has and starts new ones where it lay, so whatever touches it or
+  // later flies through that spot is stopped by something nobody can see and no contact reports.
+  _parkBody(body) {
+    this._parkedPlace = (this._parkedPlace + 1) % PARKED_PLACES;
+    _vecWriteScratch.x = 0;
+    _vecWriteScratch.y = PARKED_BASE_Y + PARKED_SPACING * this._parkedPlace;
+    _vecWriteScratch.z = 0;
+    setBodyTranslation(body, _vecWriteScratch, false);
+    body.setEnabled(false);
   }
 
   _disposeRetiredBody(rec) {
