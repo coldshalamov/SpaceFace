@@ -47,7 +47,7 @@ import { announcePackWindup, announcePackPhase, announceSearch, announceWoundedF
 import { capitalBossOrder } from '../capitalBossOrders.js';
 import { pdScreenPosition, resolvePdCharge } from '../pdScreen.js';
 import { corsairWingPass } from '../corsairWing.js';
-import { packArchetypeFor, swarmCommandRole, PACK_FIRE_PHASE_BY_DOCTRINE } from '../../data/aiBehaviours.js';
+import { packArchetypeFor, pairRadius, pairReach, swarmCommandRole, waitPairFor, PACK_FIRE_PHASE_BY_DOCTRINE } from '../../data/aiBehaviours.js';
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
 import { playerFixFor, AWARENESS_SEARCH_S } from '../playerAwareness.js';
 import { cloakRuntimeFor } from '../../systems/cloak.js';
@@ -124,6 +124,8 @@ const HAZARD_CLEARANCE = 22;
 // multiplier is only the desired-velocity line the controller tracks.
 const HUNT_SPEED_MULT = 1.75;
 const HUNT_APPROACH_PAD_WU = 80;
+// A Swarm ship outside its leash this long stops drifting and flies back in at hunt speed.
+const FAR_RETURN_TICKS = 180;
 // A box obstacle's nearest surface point is steered round as a small disc of this radius.
 const BOX_SURFACE_RADIUS = 4;
 const TTC_BRAKE_S = 1.5;
@@ -149,7 +151,7 @@ export function isCorePackCandidate(entity, state) {
   if (d.runCohort === 'survival' && swarmCommandRole(d, kind)) {
     return entity.type === 'ship' && entity.alive !== false && entity.id !== state.playerId;
   }
-  if (!eligibleRole(kind, d.ai)) return false;
+  if (!eligibleRole(kind, d.ai, d.swarmFeel === true)) return false;
   if (d.runCohort === 'survival') return packAvailable(state, entity) && !playerGripsFighter(state, entity);
   const link = pilotGrip(state);
   return state.run?.kind === 'adventure' && packArchetypeFor(kind)?.adventure === true
@@ -208,9 +210,9 @@ export function autoSquadKeyFor(ai) {
   return ai.squadId || ai.wingId || ai.encounterId || null;
 }
 
-function eligibleRole(kind, ai) {
+function eligibleRole(kind, ai, swarm) {
   if (enemyJobFor(kind)?.brain !== 'pack') return null;
-  const role = packArchetypeFor(kind);
+  const role = packArchetypeFor(kind, swarm);
   // Scripted wings and an alternate doctrine keep their assigned planner.
   if (role?.useDoctrine && ((ai.combatDoctrineId && ai.combatDoctrineId !== role.doctrineId)
     || (ai.squadRecipe && !ai.autoSquadRecipe))) return null;
@@ -381,7 +383,7 @@ export class FighterCast {
     const command = this.allowPack && this.allowDoctrine && swarm && e.type === 'ship'
       && e.alive !== false && e.id !== state.playerId ? swarmCommandRole(d, kind) : null;
     const eligible = !held && !controlled && this.allowPack && ai && (command || sector || packAvailable(state, e));
-    const arch = eligible ? command || eligibleRole(kind, ai) : null;
+    const arch = eligible ? command || eligibleRole(kind, ai, d.swarmFeel === true) : null;
     const role = arch?.useDoctrine && !this.allowDoctrine ? null : arch;
     const cohort = !!(ai?.cohortRecipe || ai?.fodderRecipe);
     const passive = !!(ai?.passive && !ai.allowPassiveManeuver);
@@ -473,7 +475,7 @@ function takeHelm(row, tick, seed) {
     thinkSlot: returning ? row.thinkSlot : undefined, pendingThink: returning && row.pendingThink,
     target: null, targetGeneration: null, frame: null, wing: null, recipe: null,
     mind: returning ? row.mind : null, ward: null, peel: undefined, searching: false, screenPost: null,
-    strikeX: 0, strikeZ: 0, closest: Infinity,
+    strikeX: 0, strikeZ: 0, closest: Infinity, farTick: -1,
     pass: arch.combSpacing ? { slot: -1, axisX: 0, axisZ: 0, exitSide: 0 } : null,
     // motor
     lastRot: finite(entity.rot), lastRotTick: tick, lastTick: undefined,
@@ -1637,7 +1639,7 @@ export class AICoreBrain {
     // role script's orbit/recover geometry and flies the pilot down at boost speed; inside the
     // ring it resumes the ordinary approach -> tell -> strike cycle. A hunted hull never buys
     // the wounded fallback retreat.
-    const hunting = ai.swarmHunt === true;
+    let hunting = ai.swarmHunt === true;
     const lastStand = hunting || ai.swarmLastStand === true;
     const mind = rec.mind;
     if (mind && !lastStand && !orderedExit && !searching && !holdFire && tick >= mind.nextTick
@@ -1668,13 +1670,21 @@ export class AICoreBrain {
       announceWoundedFallback(ctx.bus, rec, tick);
     }
     const fleeing = orderedExit || tick < rec.woundedFallbackUntil;
-    const huntRangeWU = Math.max(80, finite(arch.ringWU, 210));
+    // Swarm rows keep their distances as side/vertical pairs; `reach` 1 is on the pair's line.
+    const { pairs } = arch;
+    const stand = pairs ? waitPairFor(state.run?.wave) : null;
+    const huntRangeWU = pairs ? pairRadius(toPx / dist, toPz / dist, stand) : Math.max(80, finite(arch.ringWU, 210));
     // Pursuit may close distance during recovery but never rewind the attack
     // clock. A Wasp can already signal at 330 WU while pursuit holds to 290.
     // A closed level's hold (the Foundry gatehouse, until its door stands open): ctx.levelHold is
     // null elsewhere. A held hull keeps its approach phase and its guns cold.
     const held = !fleeing && typeof ctx.levelHold === 'function' && ctx.levelHold(e, this.holdPoint) === true;
-    const huntingApproach = hunting && !held && !fleeing && dist > huntRangeWU + HUNT_APPROACH_PAD_WU
+    if (pairs) {
+      if (held || fleeing || searching || pairReach(toPx, toPz, pairs.leash) <= 1) rec.farTick = -1;
+      else if (rec.farTick < 0) rec.farTick = tick;
+      if (rec.farTick >= 0 && tick - rec.farTick >= FAR_RETURN_TICKS) hunting = true;
+    }
+    const huntingApproach = hunting && !held && !fleeing && dist > huntRangeWU + (arch.huntPadWU ?? HUNT_APPROACH_PAD_WU)
       && (arch.useDoctrine || (rec.phase !== PACK_PHASE.WINDUP && rec.phase !== PACK_PHASE.STRIKE));
     // Lead pursuit: where the player will be when we get there.
     const leadT = clamp(dist / Math.max(60, cruise), 0, 1.6);
@@ -1753,7 +1763,8 @@ export class AICoreBrain {
     const waiting = formation?.second === rec && formation.wait;
     if (decide && !arch.useDoctrine) switch (rec.phase) {
       case PACK_PHASE.APPROACH: {
-        const armed = !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil && dist <= arch.ingressWU;
+        const armed = !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil
+          && (pairs ? pairReach(toPx, toPz, pairs.dive) <= (inComb ? 1.2 : 1) : dist <= arch.ingressWU);
         // Retry is deferred ONLY when an authorization attempt was actually made and denied:
         // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
         // every think, so a wasp denied once inside its no-fire response window never attacks.
@@ -1784,7 +1795,7 @@ export class AICoreBrain {
         rec.closest = Math.min(rec.closest, dist);
         const passed = rec.closest < 140 && dist > rec.closest + 45;
         const done = arch.attack === 'gun_hold'
-          ? age >= arch.strikeMaxTicks || dist > arch.ingressWU * 1.4
+          ? age >= arch.strikeMaxTicks || (pairs ? pairReach(toPx, toPz, pairs.dive) > 1.4 : dist > arch.ingressWU * 1.4)
           : (age >= arch.strikeMinTicks && passed) || age >= arch.strikeMaxTicks;
         if (done) {
           this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
@@ -1814,7 +1825,8 @@ export class AICoreBrain {
         const ip = intercept(ex, ez, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed);
         const gx = ip.x - ex; const gz = ip.z - ez;
         const gl = Math.sqrt(gx * gx + gz * gz) || 1;
-        this._motor(rec, tick, e, rot, evx, evz, gx / gl * cruise * 0.55, gz / gl * cruise * 0.55,
+        const pace = cruise * (arch.windupSpeedMult ?? 0.55);
+        this._motor(rec, tick, e, rot, evx, evz, gx / gl * pace, gz / gl * pace,
           Math.atan2(gz, gx), false, cruise);
       } else {
         // Engine only. Neither local avoidance nor the motor may cancel a sideways hit.
@@ -1921,7 +1933,8 @@ export class AICoreBrain {
       speed = cruise * (sl > 160 ? 0.85 : 0.6);
     } else if (inComb && rec.phase === PACK_PHASE.APPROACH && !panicked) {
       const rank = Math.floor(pass.slot / arch.combWidth);
-      const range = arch.ringWU + Math.min(rank, 1) * arch.separationWU;
+      const range = pairs ? pairRadius(pass.axisX, pass.axisZ, stand) * (rank ? arch.rankStep : 1)
+        : arch.ringWU + Math.min(rank, 1) * arch.separationWU;
       const gx = predX - pass.axisX * range + laneX - ex, gz = predZ - pass.axisZ * range + laneZ - ez;
       const length = Math.hypot(gx, gz) || 1;
       goalX = gx / length; goalZ = gz / length;
@@ -1958,7 +1971,7 @@ export class AICoreBrain {
       const gx = ip.x + laneX - ex; const gz = ip.z + laneZ - ez; const gl = Math.sqrt(gx * gx + gz * gz) || 1;
       goalX = gx / gl; goalZ = gz / gl;
       writeInterest(interest, goalX, goalZ, w.goal, 0.2);
-      speed = cruise * (arch.attack === 'gun_hold' ? 0.4 : 0.95);
+      speed = cruise * (arch.windupSpeedMult ?? (arch.attack === 'gun_hold' ? 0.4 : 0.95));
       aim = true;
     } else if (rec.phase === PACK_PHASE.RECOVER) {
       // Break off along the run, then swing back to the ring on the far side.
@@ -1973,7 +1986,7 @@ export class AICoreBrain {
         speed = strikeSpeed;
       } else if (age < arch.recoverTicks * 0.5) { goalX = rx; goalZ = rz; }
       else {
-        const s = this._ringSlot(rec, predX, predZ, ex, ez, arch.ringWU * 1.15, hasFlight ? f : -1);
+        const s = this._ringSlot(rec, predX, predZ, ex, ez, arch.ringWU * 1.15, hasFlight ? f : -1, stand);
         goalX = s.x; goalZ = s.z;
       }
       writeInterest(interest, goalX, goalZ, w.goal, 0.25);
@@ -1988,11 +2001,11 @@ export class AICoreBrain {
           const cx = c.x + (px - c.x) * 0.15; const cz = c.z + (pz - c.z) * 0.15;
           gx = cx - ex; gz = cz - ez;
           const cd = Math.hypot(cx - px, cz - pz);
-          if (cd < arch.ringWU * 0.8) { gx = ex - px; gz = ez - pz; }
+          if (cd < 0.8 * (pairs ? pairRadius((cx - px) / (cd || 1), (cz - pz) / (cd || 1), stand) : arch.ringWU)) { gx = ex - px; gz = ez - pz; }
         }
       }
       if (gx === undefined) {
-        const s = this._ringSlot(rec, predX, predZ, ex, ez, arch.ringWU, hasFlight ? f : -1);
+        const s = this._ringSlot(rec, predX, predZ, ex, ez, arch.ringWU, hasFlight ? f : -1, stand);
         gx = s.x; gz = s.z;
       }
       const gl = Math.sqrt(gx * gx + gz * gz);
@@ -2153,7 +2166,9 @@ export class AICoreBrain {
     // an id-hashed phase; in between the verdict stands (a 0.1 s sight-line refresh), and a
     // dead or vanished target closes the gun at once.
     if (arch.useDoctrine) return; // publishDoctrine handles cue, gate and intent together.
-    if (rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'ram_fuse' && !panicked && !fleeing && !holdFire && !cover && !held) {
+    if (rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'ram_fuse' && !panicked && !fleeing && !holdFire && !cover && !held
+        // Nobody is shot by a small ship they cannot see.
+        && (!pairs || pairReach(toPx, toPz, pairs.fire) <= 1)) {
       const due = tick === rec.phaseTick || rec.fireCheckedTick < 0
         || tick - rec.fireCheckedTick >= FIRE_RECHECK_TICKS
         || ((tick + Math.floor(rec.hash * FIRE_RECHECK_TICKS)) % FIRE_RECHECK_TICKS) === 0;
@@ -2322,7 +2337,7 @@ export class AICoreBrain {
   _holdFire(e) { holdFire(e); }
 
   /** A slot on a ring around the predicted player: the unit's own bearing, spread by flight. */
-  _ringSlot(rec, cx, cz, ex, ez, ring, flight) {
+  _ringSlot(rec, cx, cz, ex, ez, ring, flight, stand = null) {
     let bx = ex - cx; let bz = ez - cz;
     const bl = Math.sqrt(bx * bx + bz * bz) || 1;
     bx /= bl; bz /= bl;
@@ -2335,6 +2350,8 @@ export class AICoreBrain {
       const spread = (rec.hash - 0.5) * 1.1;
       ang = fb + spread;
     }
+    // A Swarm ring is as wide and as tall as the glass, not round.
+    if (stand) ring = ring / rec.arch.ringWU * pairRadius(Math.cos(ang), Math.sin(ang), stand);
     const tx = cx + Math.cos(ang) * ring; const tz = cz + Math.sin(ang) * ring;
     const out = this._slot || (this._slot = { x: 0, z: 0 });
     out.x = tx - ex; out.z = tz - ez;

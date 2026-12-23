@@ -21,6 +21,7 @@ export function captureFighterRows(brain, state, pending) {
     };
     if (r.arch.useDoctrine) row.thinkSlot = r.thinkSlot;
     else {
+      row.farTick = r.farTick;
       row.strikeX = r.strikeX;
       row.strikeZ = r.strikeZ;
       row.closest = Number.isFinite(r.closest) ? r.closest : null;
@@ -90,6 +91,7 @@ export function resumeFighter(r, saved, state, doctrines) {
     // decision from the held doctrine, then resume its previous stagger.
     r.pendingThink = !!order;
   } else {
+    r.farTick = Number.isInteger(saved.farTick) && saved.farTick >= 0 && saved.farTick <= state.tick ? saved.farTick : -1;
     r.strikeX = saved.strikeX;
     r.strikeZ = saved.strikeZ;
     r.closest = saved.closest ?? Infinity;
