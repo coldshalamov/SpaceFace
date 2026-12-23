@@ -478,7 +478,7 @@ export function releaseFailedDock(owner, token, stationId) {
   if (owner.screenManager?.top?.() === 'station') return false;
   console.error('[ui] station failed to open; releasing dock', stationId);
   owner.bus?.emit?.('dock:undocked', { committed: true, intent: 'explicit', source: 'station-open-failed', stationId });
-  owner.bus?.emit?.('toast', { text: 'The station did not open. Dock again to retry.', kind: 'warn', ttl: 5 });
+  owner.bus?.emit?.('toast', { text: 'The station did not open. Try again.', kind: 'warn', ttl: 5 });
   return true;
 }
 
@@ -2097,7 +2097,7 @@ export const ui = {
       } catch (error) {
         console.error('[ui] open ship', error);
       }
-      this.bus?.emit?.('toast', { text: 'Shipworks could not open. Press F2 to retry.', kind: 'warn', ttl: 4200 });
+      this.bus?.emit?.('toast', { text: 'Shipworks could not open. Press F2 to try again.', kind: 'warn', ttl: 4200 });
       return 'failed';
     }
 
@@ -2120,7 +2120,7 @@ export const ui = {
       if (!this._isCurrentShipScreenOpenRequest(request)) return;
       this._shipScreenOpenRequest = null;
       console.warn('[ui] Shipworks request failed', error);
-      this.bus?.emit?.('toast', { text: 'Shipworks could not open. Press F2 to retry.', kind: 'warn', ttl: 4200 });
+      this.bus?.emit?.('toast', { text: 'Shipworks could not open. Press F2 to try again.', kind: 'warn', ttl: 4200 });
     });
     return 'requested';
   },

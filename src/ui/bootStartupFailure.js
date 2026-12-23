@@ -78,7 +78,7 @@ export function presentStartupFailure({
     if (detail) {
       detail.textContent = canRetry
         ? 'A flight system did not load. Trying once more.'
-        : `Reload to retry. Your saved games have not been changed. (${summary})`;
+        : `Reload to try again. Your saved games have not been changed. (${summary})`;
       if (!canRetry) detail.classList.add('boot-error');
     }
   }
@@ -190,7 +190,7 @@ export function annotateStartupFailure({ overlay, culprits, summary } = {}) {
   if (!detail) return false;
   const first = culprits[0];
   const more = culprits.length > 1 ? ` (+${culprits.length - 1} more)` : '';
-  detail.textContent = 'Reload to retry. Your saved games have not been changed. '
+  detail.textContent = 'Reload to try again. Your saved games have not been changed. '
     + `(${first.href}: ${first.message || summary || 'syntax error'}${more})`;
   return true;
 }

@@ -223,22 +223,22 @@ export function describeGameStartFailure(error) {
   const code = typeof error?.code === 'string' ? error.code : 'GAME_START_FAILED';
   const stage = typeof error?.stage === 'string' ? error.stage : 'startup';
   const retryable = error?.retryable !== false;
-  let text = 'The game could not start. Retry Launch; saved games are unchanged.';
+  let text = 'The game could not start. Try again. Your saves are unchanged.';
   if (code === 'LAUNCH_PILOT_MISSING') {
-    text = 'Your ship did not reach the launch bay. Retry Launch or go back. Your saves are unchanged.';
+    text = 'Your ship did not reach the launch bay. Try again or go back. Your saves are unchanged.';
   } else if (code === 'AUTHORED_LIBRARY_UNAVAILABLE') {
-    text = 'The authored starter ship could not be loaded. Retry Launch; saved games are unchanged.';
+    text = 'The authored starter ship could not be loaded. Try again. Your saves are unchanged.';
   } else if (code === 'AUTHORED_VISUALS_UNAVAILABLE') {
-    text = 'The starter ship did not finish preparing. Retry Launch; saved games are unchanged.';
+    text = 'The starter ship did not finish preparing. Try again. Your saves are unchanged.';
   } else if (code === 'RENDER_PIPELINE_UNAVAILABLE') {
-    text = 'The flight renderer did not finish preparing. Retry Launch; saved games are unchanged.';
+    text = 'The flight renderer did not finish preparing. Try again. Your saves are unchanged.';
   } else if (code === 'GPU_RESIDENCY_UNAVAILABLE') {
-    text = 'The opening flight materials did not finish preparing. Retry Launch; saved games are unchanged.';
+    text = 'The opening flight materials did not finish preparing. Try again. Your saves are unchanged.';
     // The package id and machine reason are for the console, never the retry sentence on the pane.
     const reason = typeof error?.message === 'string' ? error.message.trim() : '';
     if (reason) console.warn('[startup] opening flight materials failed:', reason);
   } else if (code === 'PHYSICS_BACKEND_UNAVAILABLE') {
-    text = 'The flight physics systems did not finish preparing. Retry Launch; saved games are unchanged.';
+    text = 'The flight physics systems did not finish preparing. Try again. Your saves are unchanged.';
   } else if (code === 'NEW_GAME_PLUS_UNAVAILABLE') {
     text = 'That New Run+ legacy could not be restored. Choose it again or launch a fresh run; saved games are unchanged.';
   }

@@ -4980,7 +4980,7 @@ export const crucibleResultsScreen = {
       pin.addEventListener('click', () => {
         const next = pin.getAttribute('aria-pressed') !== 'true';
         if (pinSwarmRank(next ? rigLead.id : null)) paint(next);
-        else pin.textContent = 'Couldn’t save · Retry';
+        else pin.textContent = 'Couldn’t save · Try again';
       });
       const seller = el('p', 'sf-runover__detail sf-runover__rig-lead', [
         sold.rig.name + (sold.seller ? ' at ' + sold.seller : ''),

@@ -791,7 +791,7 @@ test('a stalled model census gives the boot Retry pane its own diagnosis', () =>
   const spec = describeBootFailure(new Error(message));
   assert.equal(spec.code, 'BOOT_MODEL_DATA_UNAVAILABLE');
   assert.equal(spec.headline, 'Model data could not load');
-  assert.equal(spec.verbLabel, 'Retry');
+  assert.equal(spec.verbLabel, 'Try again');
   assert.equal(spec.message, message);
 });
 

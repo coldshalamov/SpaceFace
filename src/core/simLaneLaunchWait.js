@@ -1,6 +1,6 @@
 // Only the lane supervisor decides when startup has failed.
 export const SIM_WORKER_UNAVAILABLE_CODE = 'SIM_WORKER_UNAVAILABLE';
-export const SIM_WORKER_UNAVAILABLE_TEXT = 'The simulation stopped. Retry to load this flight again.';
+export const SIM_WORKER_UNAVAILABLE_TEXT = 'The simulation stopped. Try again.';
 
 // A press subscribes to the existing boot result. Back or a replacement
 // intent cancels only that subscription, never the worker's starting state.

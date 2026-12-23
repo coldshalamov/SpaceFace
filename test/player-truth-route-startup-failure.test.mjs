@@ -1,6 +1,6 @@
 // The player-truth route must read the terminal startup pane, not wait out its timeout over it.
 // The captured Swarm active failure presented "The first world picture could not be presented.
-// Retry Launch." while routes.mjs polled for 600 s and reported a generic "flight did not become
+// Try again." while routes.mjs polled for 600 s and reported a generic "flight did not become
 // active" timeout, hiding the cause the running game had already shown. No browser is started here:
 // the pane's recorded fields and the reader's decision are exercised directly.
 import test from 'node:test';
@@ -16,19 +16,19 @@ const capturedPane = () => ({
   stage: 'opening-flight-paint',
   code: 'OPENING_PAINT_DEADLINE',
   headline: 'Startup could not finish',
-  detail: 'The first world picture could not be presented. Retry Launch.',
-  text: 'STOPPED DURING OPENING FLIGHT PAINT Startup could not finish The launch stopped during opening-flight-paint. The first world picture could not be presented. Retry Launch. Retry Back to menu',
+  detail: 'The first world picture could not be presented. Try again.',
+  text: 'STOPPED DURING OPENING FLIGHT PAINT Startup could not finish The launch stopped during opening-flight-paint. The first world picture could not be presented. Try again. Try again Back to menu',
 });
 
 test('the terminal startup pane quotes its own stage and cause', () => {
   assert.equal(startupFailureQuote(capturedPane()),
-    'startup failed during opening-flight-paint (OPENING_PAINT_DEADLINE): The first world picture could not be presented. Retry Launch.');
+    'startup failed during opening-flight-paint (OPENING_PAINT_DEADLINE): The first world picture could not be presented. Try again.');
 });
 
 test('a terminal pane is quoted even when its detail alone would read as a known load sentence', () => {
   // This is why the thrown error carries a marker: run.mjs must not whitelist a pane the game
   // itself presented as terminal. The reader still names the stage.
-  const sentence = 'The game could not start. Retry Launch; saved games are unchanged.';
+  const sentence = 'The game could not start. Try again. Your saves are unchanged.';
   assert.notEqual(quoteLoadError(sentence), null, 'fixture: the sentence is on the environment whitelist');
   assert.equal(startupFailureQuote({ ...capturedPane(), detail: sentence }),
     `startup failed during opening-flight-paint (OPENING_PAINT_DEADLINE): ${sentence}`);
@@ -66,12 +66,12 @@ test("the boot shell's failed import is quoted with the module cause, and a sche
     found: true, overlayVisible: true, paneVisible: true,
     stage: 'boot import', code: 'BOOT_IMPORT',
     headline: 'Startup could not finish',
-    detail: 'Reload to retry. Your saved games have not been changed. (The requested module '
+    detail: 'Reload to try again. Your saved games have not been changed. (The requested module '
       + "'./masslinePresentation.js' does not provide an export named 'resolveMasslineCableRadiance')",
     text: '',
   };
   assert.equal(startupFailureQuote(shell),
-    'startup failed during boot import (BOOT_IMPORT): Reload to retry. Your saved games have not been changed. '
+    'startup failed during boot import (BOOT_IMPORT): Reload to try again. Your saved games have not been changed. '
     + "(The requested module './masslinePresentation.js' does not provide an export named 'resolveMasslineCableRadiance')");
   // A hidden shell (already reloading/back) is not a live failure.
   assert.equal(startupFailureQuote({ ...shell, overlayVisible: false }), null);

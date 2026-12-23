@@ -331,7 +331,7 @@ test('recovering countdown from simTime; ready unlocks recover', () => {
   assert.equal(hauler.recovery.secondsLeft, 30);
   assert.equal(hauler.recovery.readyAtS, 130);
   assert.equal(hauler.canRecover, false);
-  assert.equal(hauler.nextAction, 'Wait 30s, then retry.');
+  assert.equal(hauler.nextAction, 'Wait 30s, then try again.');
   assert.equal(hauler.attemptMultLabel, 'Pay reduced (×0.85)');
   assert.ok(hauler.failureLine);
 
@@ -342,7 +342,7 @@ test('recovering countdown from simTime; ready unlocks recover', () => {
   assert.equal(hauler.recovery.ready, true);
   assert.equal(hauler.recovery.secondsLeft, 0);
   assert.equal(hauler.canRecover, true);
-  assert.equal(hauler.nextAction, 'Retry the step.');
+  assert.equal(hauler.nextAction, 'Try again.');
 });
 
 test('step_failed status supported for recover/abandon gates', () => {

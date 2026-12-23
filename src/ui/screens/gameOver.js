@@ -545,8 +545,8 @@ export const gameOverScreen = {
     // Row 463: an active authored capital fight earns a second recovery verb beside the berth —
     // the same consequences, a staging point back at the boss. The offer re-settles in
     // _refreshSummary so a settled mission or a lost receipt removes it without a stale click.
-    const bBossRetry = wordItem(list, 'Retry act', 'sf-go-boss-retry');
-    bBossRetry.setAttribute('aria-label', 'Retry the boss act from a staging point with the shown consequences');
+    const bBossRetry = wordItem(list, 'Try again', 'sf-go-boss-retry');
+    bBossRetry.setAttribute('aria-label', 'Try again from the boss checkpoint');
     bBossRetry.addEventListener('click', () => {
       const offer = capitalBossRetryOffer(ctx);
       if (!offer || !reportCurrent()) { this._refreshSummary(ctx); return; }

@@ -3400,7 +3400,7 @@ export const missionObjectiveOps = {
     this.bus.emit('mission:updated', { missionId: m.id, reason });
     this.bus.emit('comms:popup', {
       id: 'tow_retry', sender: 'YARD', category: 'story', ttl: 8, persist: true,
-      text: `${reason} · Hook it here for 120 s, then back at pickup. Jobs → Retry tow · ${m.reward_cr} cr${misses > 1 ? ' (−10%)' : ''}.`,
+      text: `${reason} · Hook it here for 120 s, then back at pickup. Jobs → Try again · ${m.reward_cr} cr${misses > 1 ? ' (−10%)' : ''}.`,
     });
     return true;
   },

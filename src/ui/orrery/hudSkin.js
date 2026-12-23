@@ -173,8 +173,10 @@ ${S} #hud .sf-news-ticker { font-family:var(--dp-face-read, "Instrument Sans", s
   flex:0 1 auto; min-height:0; overflow-y:auto !important; overflow-x:hidden !important;
   scrollbar-width:thin; scrollbar-color:rgb(175 208 212 / .45) transparent;
 }
+@media (min-height:600px) and (min-width:960px) {
 :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock:has(.sf-radar-wrap--chart):has(> :is(#sf-sector-law,.sf-overview):not([hidden]):not(:empty)) {
   width:max(var(--visor-chart-width),min(22rem,29vw)); box-sizing:border-box;
+}
 }
 :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock > .sf-target {
   max-height:calc(35dvh / (var(--sf-hud-edge-fit, 1) * var(--sf-hud-size, 1))); overflow-y:auto;

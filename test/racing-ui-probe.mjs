@@ -121,7 +121,7 @@ if(!process.argv.includes('--bundle-only')){
     await page.screenshot({path:path.join(out,'next-cup-heat-compact.png')});
     await page.evaluate(()=>probe.endSecondCupHeat());
     await format.selectOption('race');
-    assert.ok(await page.getByRole('button',{name:'Retry this heat',exact:true}).isEnabled(),
+    assert.ok(await page.getByRole('button',{name:'Try again',exact:true}).isEnabled(),
       'an unfinished Cup heat still offers its retry after a format change');
     await page.evaluate(()=>{probe.resetCup();probe.state.mode='menu';});
     await page.setViewportSize({width:1440,height:1050});
@@ -222,13 +222,13 @@ if(!process.argv.includes('--bundle-only')){
     await page.getByRole('button',{name:'Apply to adventure ship',exact:true}).click();
     const applied=await page.evaluate(()=>probe.events.filter(e=>e[0]==='ui:setShipAppearance').at(-1)?.[1]);
     assert.equal(applied.appearance.hullColor,'#d3c6a0');
-    assert.ok(await page.getByRole('button',{name:'Retry in this flight',exact:true}).isEnabled());
+    assert.ok(await page.getByRole('button',{name:'Try again',exact:true}).isEnabled());
     await format.selectOption('time-trial');
     await page.evaluate(()=>{
       probe.ctx.registry.get=name=>name==='missions'?{postAndAcceptAuthoredOffer:offer=>{probe.events.push(['retry',offer.params.racingContractId]);probe.state.missions.active=[{...offer,status:'active'}];return {ok:true,missionId:offer.id};}}:name==='world'?{relocatePlayerInSector:()=>true}:null;
     });
     const games=await page.evaluate(()=>probe.events.filter(e=>e[0]==='game:new').length);
-    await page.getByRole('button',{name:'Retry in this flight',exact:true}).click();
+    await page.getByRole('button',{name:'Try again',exact:true}).click();
     assert.ok(await page.evaluate(()=>probe.events.some(e=>e[0]==='retry'&&e[1]==='contract_textile_qual')));
     assert.equal(await page.evaluate(()=>probe.events.filter(e=>e[0]==='game:new').length),games);
     await page.evaluate(()=>{probe.state.missions.active=[];probe.reopen();});
@@ -237,7 +237,7 @@ if(!process.argv.includes('--bundle-only')){
     assert.equal(await page.evaluate(()=>probe.state.settings.gameplay.steeringView),before);
     // Fresh launch must carry the save guard and double-click protection, through the real confirm.
     await page.evaluate(()=>{probe.state.mode='menu';probe.reopen();});
-    assert.ok(await page.getByRole('button',{name:'Retry in this flight',exact:true}).isDisabled());
+    assert.ok(await page.getByRole('button',{name:'Try again',exact:true}).isDisabled());
     await page.evaluate(()=>{probe.state.mode='flight';probe.reopen();});
     await format.selectOption('race');
     await selectEvent('contract_textile_qual');

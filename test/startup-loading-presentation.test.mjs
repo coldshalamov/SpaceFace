@@ -1698,7 +1698,7 @@ test('the worker-unavailable pane speaks plainly, keeps engine words off the gla
     f.state.mode = 'menu';
     f.bus.emit('game:startFailed', {
       code: 'SIM_WORKER_UNAVAILABLE', stage: 'sim-worker-ready', error: 'The sim worker did not answer (timeout).',
-      text: 'The simulation stopped. Retry to load this flight again.',
+      text: 'The simulation stopped. Try again.',
     });
     const pane = f.overlay.querySelector('[data-startup-failure]');
     assert.ok(pane);

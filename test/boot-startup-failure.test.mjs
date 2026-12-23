@@ -225,7 +225,7 @@ test('the probe skips files it cannot fetch and stops when the clock is spent', 
 
 test('the annotated dead end puts the broken file on screen', () => {
   const overlay = fakeOverlay();
-  overlay.detail.textContent = 'Reload to retry. Your saved games have not been changed. (Unexpected token)';
+  overlay.detail.textContent = 'Reload to try again. Your saved games have not been changed. (Unexpected token)';
   assert.equal(annotateStartupFailure({
     overlay,
     culprits: [{ href: './src/render/vfx.js', message: "Unexpected token '...'" }],

@@ -1167,7 +1167,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
         if (required && requirementWatch.requirement?.noteStall?.(stage) === true) return;
         const words = drawing ? plainStageLabel({ id: stage }) : required ? requirementWords(required)
           : bootLedger.label() || (activeStage ? plainStageLabel(activeStage) : '');
-        raiseLoadFailure('LOADING_STALLED', stage, problem + ' Retry the launch or go back to the menu.',
+        raiseLoadFailure('LOADING_STALLED', stage, problem + ' Try again or go back to the menu.',
           [words, actor?.id, actor?.leg].filter(Boolean).join(' / '));
       },
     });
@@ -1720,7 +1720,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       b.addEventListener('click', () => { try { fn?.(); } catch (_) { /* the shell owns its failure */ } });
       return b;
     };
-    row.appendChild(button('loading-retry', 'Retry', handlers.onRetry));
+    row.appendChild(button('loading-retry', 'Try again', handlers.onRetry));
     if (typeof handlers.onQuit === 'function') row.appendChild(button('loading-quit', 'Quit', handlers.onQuit));
     overlay.appendChild(row);
     workerEscape = row;

@@ -202,7 +202,7 @@ test('a proven browser loss is an environment route, and a bare close stays FAIL
   });
   assert.equal(fail.status, 'FAIL');
   assert.equal(overall([env, { status: 'FAIL', id: 'player_ship' }]), 'FAIL');
-  const quote = checkRoute({ meta: { environmentQuote: 'The game could not start. Retry Launch; saved games are unchanged.' }, route: { steps: [] } });
+  const quote = checkRoute({ meta: { environmentQuote: 'The game could not start. Try again. Your saves are unchanged.' }, route: { steps: [] } });
   assert.equal(quote.status, 'ENVIRONMENT');
   assert.match(quote.detail, /route load failed/);
 });

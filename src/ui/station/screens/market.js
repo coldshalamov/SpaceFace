@@ -2503,9 +2503,9 @@ export function createMarketScreen(ctx) {
     const shortLine = mode === 'buy' && total > cr
       ? counterLine(stationId(state), 'short', { short: total - cr, item: def.name }, r.id) : '';
     const note = pendingTrade && pendingTrade.status === 'pending' ? 'Trade sent. Waiting for the station to confirm what settled.'
-      : retryPending ? 'The result is unknown. Retry the original confirmed order with the same terms and ID. If it already committed, the station returns its saved result without another charge.'
-      : pendingTrade && !pendingAtOriginalStation ? 'The original order is still unresolved. Return to the original station to retry these same confirmed terms; do not place a fresh order.'
-      : pendingTrade ? 'A trade result is still unknown. Its original lot and quantity stay selected so you can safely retry the same order.'
+      : retryPending ? 'The result is unknown. Try again with the same order. You won’t be charged twice.'
+      : pendingTrade && !pendingAtOriginalStation ? 'The original order is still unresolved. Return to the original station and try again.'
+      : pendingTrade ? 'A trade result is still unknown. Try again with the same order.'
       : sealedHold ? 'Sealed contract cargo cannot be sold'
       : sealedWithoutMarket ? `${sealedUnits} units sealed on contract. This station does not trade ${def.name}.`
       : mode === 'sell' && quote?.reason === 'contamination_refusal'
@@ -2519,7 +2519,7 @@ export function createMarketScreen(ctx) {
       : !quoteReady ? (quote && quote.partial ? 'The board cannot fill this quantity. Lower it before confirming.' : 'Live quote unavailable.')
       : mode === 'buy' && quote && quote.total > cr ? shortLine || 'Not enough credits for this quantity.'
       : '';
-    const goLabel = (side) => retryPending ? 'Retry order'
+    const goLabel = (side) => retryPending ? 'Try again'
       : pendingTrade ? (pendingTrade.status === 'pending' ? 'Waiting for result' : 'Return to original station')
         : `${side === 'buy' ? 'Buy' : 'Sell'} ${fmt(qty)}`;
     if (receiptOnly && tradeEl.querySelector('[data-market-intel]')) {

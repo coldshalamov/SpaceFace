@@ -733,7 +733,6 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.repeat) return false;
     const t = ev.target;
     if (isTextEntryTarget(t)) return false;
-    if (activeId === 'bar') return false; // Bar owns 1–3 for dialogue choices
     const m = /^(?:Digit|Numpad)([1-5])$/.exec(ev.code || '') || /^([1-5])$/.exec(ev.key || '');
     if (!m) return false;
     const n = Number(m[1]);
@@ -1036,6 +1035,10 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   function ensureDestinationFocus(screenEl) {
     if (!shown || popOpen || isConfirmOpen()) return;
     const active = typeof document !== 'undefined' ? document.activeElement : null;
+    if (active?.matches?.('[data-nav][aria-selected="false"]') && dock.el.contains(active)) {
+      dock.el.querySelector('.sx-tile.is-active')?.focus({ preventScroll: true });
+      return;
+    }
     if (active && active !== document.body && active !== document.documentElement && app.contains(active) && isFocusableControl(active)) return;
     const target = (screenEl && screenEl.querySelector && screenEl.querySelector('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), [tabindex="0"]'))
       || (dock.el && dock.el.querySelector('.sx-tile.is-active'))

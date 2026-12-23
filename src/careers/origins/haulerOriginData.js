@@ -129,7 +129,7 @@ export const HAULER_STEPS = Object.freeze([
     acceptLine: 'Load provisions. Short hop to Coalition HQ.',
     successLine: 'Manifest closed. Numbers matched the dock board.',
     failLine: 'Manifest voided. Rebook when the hold is free.',
-    recoveryLine: 'Retry the yard trial. Same route, thinner pay.',
+    recoveryLine: 'Try again. Same route, thinner pay.',
   }),
   Object.freeze({
     index: 1,

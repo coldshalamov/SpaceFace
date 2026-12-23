@@ -113,7 +113,7 @@ test('the capability failure names graphics or shared memory, offers Quit, and h
   assert.doesNotMatch(graphics.fills, /shared memory/);
   assert.match(graphics.detail, /saved games are unaffected/i);
   assert.match(graphics.detail, /desktop app|Chrome, Edge or Firefox/);
-  assert.equal(graphics.verbLabel, 'Retry');
+  assert.equal(graphics.verbLabel, 'Try again');
   assert.equal(graphics.hideVerb, true);
   assert.equal(graphics.offerQuit, true);
   assert.equal(graphics.message, 'boot capability: webgl2');

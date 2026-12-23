@@ -894,7 +894,7 @@ export function transitionFailStep(own, def, simTime, opts = {}) {
 
   const recoveryLine = (stepDef.recovery && stepDef.recovery.hint)
     || opts.recoveryLine
-    || 'Retry when ready.';
+    || 'Try again when ready.';
 
   pushHistory(own, {
     kind: 'step_failed',

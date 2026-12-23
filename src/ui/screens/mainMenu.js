@@ -998,6 +998,11 @@ export const mainMenuScreen = {
       case 'adventure': {
         this._render(ctx);
         const latest = this._latestSave;
+        if (!latest && !this._hasUnavailableSave) {
+          accept('newGame');
+          pushWhenReady(ctx, 'newGame', 'New game');
+          return;
+        }
         const choices = [];
         if (latest) choices.push({ label: 'Continue — ' + slotLabel(latest.slot) + ' · ' + (latest.meta.reason === 'newer_version' ? saveSummaryText(latest.slot, latest.meta) : continueDoorLine(latest.meta)), value: 'continue', disabled: latest.meta.reason === 'newer_version' });
         choices.push({ label: 'New adventure', value: 'newGame' }, { label: 'Load', value: 'load' });

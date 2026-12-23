@@ -751,13 +751,8 @@ export const newGameScreen = {
     caption.appendChild(sheetHost);
     this._paintStarterSheet = (starter) => {
       const card = starterAirCard(starter);
-      // TRAITS-UI-1 continue #2: Adventure's door compares the same trio, so the six bars span
-      // the offered set (the same `shipStatSheet()` readings; only the presentation scale
-      // moves) and the starter's one-line strength/weakness sits under them.
-      const comparison = NEW_GAME_STARTERS.map((entry) => starterAirCard(entry).sheet).filter(Boolean);
       sheetHost.innerHTML = shipSheetHtml(card.sheet, {
         compact: true,
-        comparison,
         verdict: starter.summary || '',
       });
       const rootSheet = sheetHost.querySelector('[data-sfs]');
@@ -926,11 +921,9 @@ export const newGameScreen = {
       cancelHullRelease();
       setLaunching(false);
       if (wasLaunching) {
-        // The start-failure texts already end with "Retry Launch" (core/newGameStartTransition.js,
-        // simLaneLaunchWait.js). One retry sentence is enough; append only when the text has none.
         const failureText = failure?.text || 'The game could not finish loading.';
-        const saysRetry = /\bretry\b|\btry launch again\b/i.test(failureText);
-        launchError.textContent = saysRetry ? failureText : `${failureText} Try Launch again.`;
+        const saysRetry = /\btry again\b/i.test(failureText);
+        launchError.textContent = saysRetry ? failureText : `${failureText} Try again.`;
         launchError.hidden = false;
       }
       const hull = this.hull;

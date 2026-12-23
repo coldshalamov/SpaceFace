@@ -8,7 +8,7 @@ import { pressNewGame, pressTitleAction } from '../scripts/lib/titleRoute.mjs';
 const MENU = readFileSync(new URL('../src/ui/screens/mainMenu.js', import.meta.url), 'utf8');
 const CSS = readFileSync(new URL('../src/ui/orrery/titleDoorsLayouts.js', import.meta.url), 'utf8');
 
-function fakePage({ labVisible = false } = {}) {
+function fakePage({ labVisible = false, saved = false } = {}) {
   const log = [];
   const loc = (sel) => ({
     first: () => loc(sel),
@@ -17,7 +17,7 @@ function fakePage({ labVisible = false } = {}) {
       assert.equal(exact, true);
       return loc(sel + ' ' + name);
     },
-    isVisible: async () => (sel.includes('[data-action="circuits"]') ? labVisible : true),
+    isVisible: async () => sel.includes('[data-action="circuits"]') ? labVisible : saved,
     click: async () => { log.push(['click', sel]); },
     evaluate: async () => { log.push(['dom-click', sel]); },
   });
@@ -28,13 +28,12 @@ test('pressNewGame presses the New Game hook and waits for the New Game screen',
   const page = fakePage();
   await pressNewGame(page);
   assert.deepEqual(page.log[0], ['click', '[data-screen="mainMenu"] [data-action="newGame"]']);
-  assert.deepEqual(page.log[1], ['click', '#sf-confirm-root New adventure']);
-  assert.equal(page.log[2][0], 'wait');
-  assert.deepEqual(page.log[page.log.length - 1], ['wait', '[data-screen="newGame"]', 'visible']);
+  assert.equal(page.log.filter(([action]) => action === 'click').length, 1);
+  assert.deepEqual(page.log.at(-1), ['wait', '.sf-ng-launch', 'visible']);
 });
 
 test('pressNewGame reaches the save confirmation even when a prewarmed New Game screen comes first in the DOM', async () => {
-  const page = fakePage();
+  const page = fakePage({ saved: true });
   const base = page.locator;
   page.locator = (sel) => (sel.includes('sf-confirm__ok')
     ? { first: () => ({ isVisible: async () => true, click: async () => { page.log.push(['click', sel]); } }) }
@@ -42,7 +41,7 @@ test('pressNewGame reaches the save confirmation even when a prewarmed New Game 
   const waitForSelector = page.waitForSelector;
   page.waitForSelector = async (selector, options) => {
     if (selector.includes('sf-confirm__ok')) {
-      assert.ok(selector.startsWith('[data-screen="newGame"]:visible,'),
+      assert.ok(selector.startsWith('.sf-ng-launch:visible,'),
         'the hidden screen must be excluded before Playwright picks the first matching element');
     }
     await waitForSelector(selector, options);
@@ -229,7 +228,8 @@ test('Tab, pointer and quick back light only the latest real door and the first 
   dispatch(adventure, 'pointerover');
   adventure.click();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(prompts[0].choices.map(c => c.value), ['newGame', 'load']);
+  assert.equal(prompts.length, 0);
+  assert.equal(pushes.at(-1), 'newGame');
   pumpUiFrame(10);
   pumpUiFrame(26);
   visibility(true);

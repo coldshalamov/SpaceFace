@@ -1644,7 +1644,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         headline: 'Ship preview unavailable.',
         fills: 'The graphics context could not start. Your fleet, fittings and ship statistics remain available.',
         verb: {
-          label: 'Retry ship preview',
+          label: 'Try again',
           onActivate: () => {
             previewMountFailed = false;
             stageEl.classList.remove('is-preview-unavailable');

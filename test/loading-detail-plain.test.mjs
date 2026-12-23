@@ -169,7 +169,7 @@ test('a startup failure sentence on the detail line is not rewritten', async (t)
   const w = world();
   const viz = getBootVisualizer(w.document);
   t.after(() => viz.destroy());
-  const sentence = 'Reload to retry. Your saved games have not been changed. (Unexpected token)';
+  const sentence = 'Reload to try again. Your saved games have not been changed. (Unexpected token)';
   w.detail.classList.add('boot-error');
   w.detail.textContent = sentence;
   await flush();

@@ -414,7 +414,7 @@ export function commissionEntries(state) {
       ['Status', [attempt.practice ? 'Practice' : '', attempt.phase || circuit.phase].filter(Boolean).join(' · ')]];
     if (Number.isFinite(attempt.conditionFrac)) details.push(['Condition', Math.round(attempt.conditionFrac * 100) + '%']);
     for (const item of attempt.legs || []) {
-      details.push(['Leg', [item.label, item.status, item.retries ? item.retries + (item.retries === 1 ? ' retry' : ' retries') : ''].filter(Boolean).join(' · ')]);
+      details.push(['Leg', [item.label, item.status, item.retries ? item.retries + (item.retries === 1 ? ' repeat' : ' repeats') : ''].filter(Boolean).join(' · ')]);
     }
     const record = circuit.records?.find((item) => item.id === circuit.eventId);
     if (record && (record.bestTimeS != null || record.bestMedal)) details.push(['Personal best', [record.bestMedal, Number.isFinite(record.bestTimeS) ? record.bestTimeS.toFixed(1) + 's' : ''].filter(Boolean).join(' · ')]);
@@ -1176,7 +1176,7 @@ export function abandonSlotHtml(m, titleText) {
   }
   const park = m.params?.towHome && m.params.latchedTargetId == null && m.params.towRetry?.phase !== 'retryable'
     ? '<li><button class="k-word k-word--emph" type="button" data-act="leaveTow" data-mid="' + escapeHtml(m.id)
-      + '">Leave tow</button><div class="k-word-sub">Keep ticket · ' + (m.params.towRetry ? '−10% total' : 'first retry free') + '</div></li>' : '';
+      + '">Leave tow</button><div class="k-word-sub">Keep ticket · ' + (m.params.towRetry ? '−10% total' : 'first repeat free') + '</div></li>' : '';
   return park + '<li><button class="k-word k-word--emph k-word--danger sf-mlog-btn-abandon" type="button" data-act="abandon" data-mid="'
     + escapeHtml(m.id) + '" aria-label="' + escapeHtml('Abandon ' + titleText) + '">Abandon</button></li>';
 }
@@ -1283,7 +1283,7 @@ function careerConsequencePreview(chip, state) {
     && Number.isFinite(recovery.secondsLeft)
     && recovery.secondsLeft > 0
   ) {
-    return 'Retry in ' + Math.ceil(recovery.secondsLeft) + 's';
+    return 'Try again in ' + Math.ceil(recovery.secondsLeft) + 's';
   }
   return null;
 }
@@ -1363,7 +1363,7 @@ function careerChipHtml(chip, state) {
       mapTitle, mapLabel);
   }
   if (chip.canRecover) {
-    actions += careerWordHtml('recover', ' data-career-act="recover"' + idAttr, 'Retry ' + (stepTitle || title), 'RETRY');
+    actions += careerWordHtml('recover', ' data-career-act="recover"' + idAttr, 'Try again · ' + (stepTitle || title), 'Try again');
   }
   if (linkedId) {
     actions += careerWordHtml('track', ' data-career-act="track"' + idAttr + ' data-mid="' + escapeHtml(linkedId) + '"',
@@ -3448,8 +3448,8 @@ export const missionLogScreen = {
     const btns = el('div', 'sf-mlog-btns');
     btns.innerHTML =
       '<ul class="k-words k-words--row" aria-label="Mission actions">' +
-        (openingMap ? '' : '<li><button class="k-word k-word--emph' + (isTracked ? '' : ' k-word--primary') + ' sf-mlog-btn-track" type="button" data-act="track" data-mid="' + escapeHtml(m.id) + '" aria-pressed="' + (isTracked ? 'true' : 'false') + '" aria-label="' + escapeHtml(retry ? 'Retry tow ' + titleText : isTracked ? 'Tracking ' + titleText : 'Track navigation for ' + titleText) + '">' +
-          (retry ? 'Retry tow' : isTracked ? 'Tracked' : 'Track') +
+        (openingMap ? '' : '<li><button class="k-word k-word--emph' + (isTracked ? '' : ' k-word--primary') + ' sf-mlog-btn-track" type="button" data-act="track" data-mid="' + escapeHtml(m.id) + '" aria-pressed="' + (isTracked ? 'true' : 'false') + '" aria-label="' + escapeHtml(retry ? 'Try again · ' + titleText : isTracked ? 'Tracking ' + titleText : 'Track navigation for ' + titleText) + '">' +
+          (retry ? 'Try again' : isTracked ? 'Tracked' : 'Track') +
         '</button></li>') +
         (mapAction
           ? '<li><button class="k-word k-word--emph' + (openingMap ? ' k-word--primary' : '') + ' sf-mlog-btn-map" type="button" data-act="openMap"' + mapActionButtonAttrs(mapAction, m.id) + ' aria-label="' + escapeHtml(mapAction.title) + '">Open on the chart</button>' +

@@ -13,7 +13,7 @@ test('a simulation worker that fails is named as such, and Retry restarts instea
     assert.doesNotMatch(`${spec.fills} ${spec.detail}`, /network|connection|scenario|main thread/i,
       'a worker failure is not blamed on the network, and the page thread is never offered');
     assert.equal('retrySimLane' in spec, false, 'there is no in-process lane to retry onto');
-    assert.equal(spec.verbLabel, 'Retry');
+    assert.equal(spec.verbLabel, 'Try again');
   }
   const slow = describeBootFailure(new Error('sim worker took too long to start'));
   assert.equal(slow.code, 'BOOT_SIM_WORKER_TIMEOUT');
@@ -65,7 +65,7 @@ test('a worker error fails the lane at once and reaches the worker failure pane,
   const spec = describeBootFailure(outcome);
   assert.equal(spec.code, 'BOOT_SIM_WORKER_UNAVAILABLE');
   assert.equal(spec.headline, 'The flight simulation could not start');
-  assert.equal(spec.verbLabel, 'Retry');
+  assert.equal(spec.verbLabel, 'Try again');
   assert.equal('retrySimLane' in spec, false, 'there is no in-process lane to retry onto');
   assert.equal(lane.getDiagnostics().closed, true, 'the failed lane closes');
 });

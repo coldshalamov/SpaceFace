@@ -94,7 +94,7 @@ test('the observed WebGL context-creation failure names graphics and offers a ne
     assert.match(spec.fills, /browser could not create a WebGL graphics context/);
     assert.match(spec.detail, /saved games are unaffected/i);
     assert.match(spec.detail, /restart your browser|another WebGL-capable browser/);
-    assert.equal(spec.verbLabel, 'Retry');
+    assert.equal(spec.verbLabel, 'Try again');
   }
 });
 
@@ -111,7 +111,7 @@ test('unrelated graphics, shader and unknown errors retain the existing fallback
     assert.equal(spec.code, 'BOOT_FAILED', message);
     assert.equal(spec.headline, 'SpaceFace could not finish starting');
     assert.equal(spec.fills, 'An error stopped startup before the main menu appeared.');
-    assert.equal(spec.detail, 'Your saved games are unaffected. Retry the launch; the technical detail is in the console log.');
+    assert.equal(spec.detail, 'Your saved games are unaffected. Try again. Details are in the console.');
     assert.equal(spec.message, message);
   }
   assert.equal(describeBootFailure(null).code, 'BOOT_FAILED');
@@ -143,7 +143,7 @@ test('graphics recovery preserves Retry, focus trapping, inert background and cl
     assert.equal(pane.getAttribute('aria-modal'), 'true');
     assert.equal(pane.getAttribute('aria-labelledby'), pane.querySelector('.sf-state__head').id);
     assert.equal(pane.getAttribute('aria-describedby'), pane.querySelector('.sf-state__detail').id);
-    assert.equal(verb.children[0].textContent, 'Retry');
+    assert.equal(verb.children[0].textContent, 'Try again');
     assert.equal(fixture.focused[0], verb);
     assert.equal(fixture.host.listeners.length, 1);
     assert.equal(restarts, 0, 'no automatic retry');

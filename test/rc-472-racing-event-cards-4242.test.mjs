@@ -510,7 +510,7 @@ test('seed 4242: Retry keeps the Time Trial format and restores focus after a re
   installSimCommandSink((descriptor) => { descriptors.push(descriptor); return deferred ? deferred.promise : null; });
   const b = mountBoard(h.ctx, { fit: { ...FIT, raceMode: 'race' }, storage: memoryStorage() });
   trackFocus(b);
-  const retryButton = (root) => findButtons(root).find((btn) => btn.textContent === 'Retry in this flight');
+  const retryButton = (root) => findButtons(root).find((btn) => btn.textContent === 'Try again');
   try {
     const oldRetry = retryButton(b.root);
     assert.ok(oldRetry, 'the last-result receipt offers Retry');

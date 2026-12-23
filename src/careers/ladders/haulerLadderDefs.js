@@ -65,7 +65,7 @@ export const HAULER_STEP_PARAMS = Object.freeze({
     deadlineSlackS: 300,
     factionId: 'faction_mts',
     recoveryCooldownS: 20,
-    recoveryHint: 'Retry the desk. Same route, thinner pay.',
+    recoveryHint: 'Try again. Same route, thinner pay.',
     acceptLine: 'Desk wants real tickets. Buy cheap, sell true.',
     successLine: 'Broker stamp filed. Numbers held.',
     failLine: 'Desk voided. Rebook when hold is free.',

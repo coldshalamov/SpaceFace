@@ -77,7 +77,7 @@ test('a rejected package stays rejected when the live cook fulfills and New Game
       assert.equal(error.code, 'GPU_RESIDENCY_UNAVAILABLE');
       assert.equal(error.retryable, true);
       const failure = describeGameStartFailure(error);
-      assert.match(failure.text, /Retry Launch/);
+      assert.match(failure.text, /Try again/);
       assert.match(failure.text, /ship_kestrel/);
       assert.match(failure.text, /content-hash mismatch/);
       return true;

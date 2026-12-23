@@ -379,7 +379,7 @@ test('success parity: literals, payloads and timer-free timing unchanged', async
   await flush();
   assert.deepEqual(failed, ['failed']);
   assert.equal(SIM_WORKER_UNAVAILABLE_CODE, 'SIM_WORKER_UNAVAILABLE');
-  assert.equal(SIM_WORKER_UNAVAILABLE_TEXT, 'The simulation stopped. Retry to load this flight again.');
+  assert.equal(SIM_WORKER_UNAVAILABLE_TEXT, 'The simulation stopped. Try again.');
 
   const bus = createBus();
   const dispose = installGameStartRecovery(bus);
@@ -398,7 +398,7 @@ test('success parity: literals, payloads and timer-free timing unchanged', async
   failures.length = 0;
   bus.emit('sim:laneFailed', { error: 'died in flight', site: 'flight' });
   assert.equal(failures.length, 1, 'real in-flight lane death still reports');
-  assert.equal(failures[0].text, 'The flight simulation stopped. Retry to reconnect or return to the menu.');
+  assert.equal(failures[0].text, 'The flight simulation stopped. Try again or return to the menu.');
   assert.equal(failures[0].retryable, true);
   dispose();
 });
@@ -1799,7 +1799,7 @@ test('pre-entry lane failure reports the exact pre-entry text the presenter show
   assert.equal(failures[0].stage, 'sim-worker-ready');
   assert.equal(failures[0].retryable, true);
   assert.equal(failures[0].text, SIM_WORKER_UNAVAILABLE_TEXT, 'pre-entry report carries SIM_WORKER_UNAVAILABLE_TEXT (lines 58-59); always-flight-text mutant overwrites it with the in-flight sentence');
-  assert.equal(failures[0].text, 'The simulation stopped. Retry to load this flight again.', 'exact pre-entry literal shown verbatim by the presenter (loadingPresenter.js:1376); (vi) pins only the in-flight literal');
+  assert.equal(failures[0].text, 'The simulation stopped. Try again.', 'exact pre-entry literal shown verbatim by the presenter (loadingPresenter.js:1376); (vi) pins only the in-flight literal');
   dispose();
 });
 

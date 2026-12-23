@@ -1,5 +1,4 @@
-// The Adventure door opens a chooser. Select by name because an existing save
-// inserts Continue before New adventure. A second confirmation protects that save.
+// A first visit opens setup directly. A saved game adds a chooser and confirmation.
 //
 //   await pressNewGame(page);                      // Playwright page
 //   await pressTitleAction(page, 'circuits');      // a lab verb (hidden on a player's title)
@@ -26,12 +25,16 @@ export async function pressTitleAction(page, action, { timeout = 60000 } = {}) {
  */
 export async function pressNewGame(page, { timeout = 60000 } = {}) {
   await pressTitleAction(page, 'newGame', { timeout });
-  await page.locator('#sf-confirm-root').getByRole('button', { name: 'New adventure', exact: true }).click({ timeout });
+  const choices = '#sf-confirm-root.sf-confirm--in .sf-confirm__keys--choices';
+  await page.waitForSelector(`.sf-ng-launch:visible, ${choices}`, { state: 'visible', timeout });
+  if (await page.locator(choices).isVisible()) {
+    await page.locator(choices).getByRole('button', { name: 'New adventure', exact: true }).click({ timeout });
+  }
   const confirmOk = '#sf-confirm-root.sf-confirm--in .sf-confirm__ok';
   // The setup is found by its Launch button (newGame.js keeps .sf-ng-launch as its stable hook). Waits go
   // through page.waitForSelector, which the probes route through timer polling: menus are event-rendered,
   // so a native locator wait (rAF-polled) can starve while the screen sits idle.
-  await page.waitForSelector(`.sf-ng-launch, ${confirmOk}`, { state: 'visible', timeout });
+  await page.waitForSelector(`.sf-ng-launch:visible, ${confirmOk}`, { state: 'visible', timeout });
   const ask = page.locator(confirmOk).first();
   if (await ask.isVisible().catch(() => false)) await ask.click({ timeout });
   await page.waitForSelector('.sf-ng-launch', { state: 'visible', timeout });

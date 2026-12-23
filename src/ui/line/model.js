@@ -67,7 +67,7 @@ export const DENIAL_NEXT_ACTION = Object.freeze({
   'LINE BLOCKED': 'REPOSITION FOR A CLEAR LINE',
   'OUT OF RANGE': 'CLOSE IN',
   'PROTECTED': 'PICK ANOTHER TARGET',
-  'COOLDOWN': 'RELEASE AND RETRY',
+  'COOLDOWN': 'RELEASE AND TRY AGAIN',
   'ENDPOINT LOST': 'REACQUIRE',
   'REACQUIRE': 'REACQUIRE',
   'PAIR OUT OF RANGE': 'CLOSE IN',
@@ -75,15 +75,15 @@ export const DENIAL_NEXT_ACTION = Object.freeze({
   'WOULD FORM LOOP': 'CUT THE ACTIVE LINE FIRST',
   'CUT ACTIVE LINE': 'CUT THE ACTIVE LINE FIRST',
   'Nothing to rope': 'AIM AT A BODY',
-  'LINE FAILED': 'CHECK THE FIT AND RETRY',
+  'LINE FAILED': 'CHECK THE FIT AND TRY AGAIN',
   'MACHINE, NOT CARGO': 'HAUL THE LOOSE FREIGHT INSTEAD',
   'SCRIPTED MOTION': 'PICK A PHYSICAL BODY',
   "CAN'T ROPE THIS": 'PICK ANOTHER TARGET',
-  'UNAVAILABLE': 'REPOSITION AND RETRY',
+  'UNAVAILABLE': 'REPOSITION AND TRY AGAIN',
   'SPOOL OUT': 'REPAIR THE SPOOL',
 });
 export function denialNextAction(status, reason) {
-  return DENIAL_NEXT_ACTION[previewStatusCopy(status, reason)] ?? 'REPOSITION AND RETRY';
+  return DENIAL_NEXT_ACTION[previewStatusCopy(status, reason)] ?? 'REPOSITION AND TRY AGAIN';
 }
 
 // Wave G1 — the bracket says one state. A denial rides one short line: what is wrong ·

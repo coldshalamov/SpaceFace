@@ -893,20 +893,11 @@ export function createBarScreen(ctx) {
     setCurrentChoice(b);
     if (dial) dial.focus(choiceBtns().indexOf(b));
   });
-  // a reply's numeral turns the dial first (the cursor swings, the reply previews); a second press says it
   stageEl.addEventListener('keydown', (ev) => {
     if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
     const t = ev.target;
     if (isTextEntryTarget(t)) return;
     const btns = choiceBtns();
-    if (/^[1-9]$/.test(ev.key)) {
-      const btn = btns[Number(ev.key) - 1];
-      if (!btn || btn.disabled) return;
-      ev.preventDefault();
-      if (btn.classList.contains('is-current') && document.activeElement === btn) btn.click();
-      else previewChoice(Number(ev.key) - 1);
-      return;
-    }
     // arrows walk the dial (it wraps: dials turn round); Home/End jump its ends; Enter says it natively
     if (t && t.closest && t.closest('.sx-choice')) {
       const cur = btns.indexOf(t.closest('.sx-choice'));

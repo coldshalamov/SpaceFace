@@ -43,7 +43,7 @@ export function saveRetryNotice(bus, root) {
     }
     const full = reason === 'quota' || reason === 'backup_quota';
     button.textContent = (full ? 'Unsaved · Free storage' : 'Unsaved · Check storage')
-      + ' · Retry ' + saveSlotLabel(slot);
+      + ' · Try again · ' + saveSlotLabel(slot);
     return true;
   };
 }
@@ -84,7 +84,7 @@ function saveErrorReasonText(payload = {}) {
     case 'stringify_failed':
       return 'Could not prepare ' + slot + ' for saving';
     case 'no_storage': return 'Browser storage is unavailable';
-    case 'local_storage_write_failed': return 'Could not confirm ' + slot + '. Retry after checking storage.';
+    case 'local_storage_write_failed': return 'Could not confirm ' + slot + '. Check storage and try again.';
     case 'quota':
     case 'backup_quota':
     case 'write_failed':
