@@ -425,7 +425,8 @@ export const save = {
       if ((Number(p && p.total) || 0) >= AUTOSAVE_PAYMENT_MIN_CR) this.requestAutosave('payment');
     });
     bus.on('ship:purchased', (p) => {
-      if ((Number(p && p.price) || 0) >= AUTOSAVE_PAYMENT_MIN_CR) this.requestAutosave('payment');
+      // The free Saucer is issued once per pilot, so the hull must reach the save with the claim.
+      if (p?.free || (Number(p && p.price) || 0) >= AUTOSAVE_PAYMENT_MIN_CR) this.requestAutosave('payment');
     });
     bus.on('module:purchased', (p) => {
       if ((Number(p && p.price) || 0) >= AUTOSAVE_PAYMENT_MIN_CR) this.requestAutosave('payment');

@@ -171,6 +171,7 @@ import {
 
 const DT = 1 / 60;
 const CAP = SWARM_BROOD_MAX;
+const DISC_WALL_WU_S = 900;
 // 02_INSPECTION_LEDGER.md B28 / OVH-03: a brood body is not a ship, so survivalRewards never
 // sees its death — the engine's own flush is the only award path, and it paid Scrap and score
 // but no XP. Base run XP per player-credited brood kill; the live chain multiplier scales it.
@@ -545,6 +546,7 @@ export function createBroodEngine(deps = {}) {
   // share, which is the tide the player cut.
   let hiveMode = false;
   let sacBudget = 0;
+  let discGate = 0, discWall = 0; // the test flight: which gate feeds the pack, how far the departure has reached
   // The tide's heartbeat: simTime of the last successful sacRelease. A live unspent sac
   // births every sac period, so a budget that has been silent for over two full
   // cadences has no sac left to deliver it — the authored strand, not a pending tide.
@@ -837,8 +839,10 @@ export function createBroodEngine(deps = {}) {
     rng = mulberry32(broodStreamSeed(seed, w));
     // Late families replace mites. They do not add a second population on top of the plan.
     // The Machine folds last — the second faction spends out of what the late fold left.
+    discGate = 0;
+    discWall = 0;
     pendingPlan = run?.telemetry?.saucerFlight
-      ? [{ id: 'mite', count: 128 }]
+      ? [{ id: 'mite', count: CAP }]
       : foldMachinePlan(foldBroodLatePlan(swarmBroodPlan(w, rng), w), w);
     // The Tendril's wave arms the body: the engine waits for the champion hull to materialize
     // (a real entity, stamped by its catalog id) and trails the chain behind it.
@@ -1079,7 +1083,7 @@ export function createBroodEngine(deps = {}) {
       let cx = ax, cz = az, useMeet = false, gate = null;
       for (let i = 0; i < batch; i++) {
         if (i % gateChunk === 0) {
-          gate = GATE_RING[disc ? 0 : gateRingCursor % GATE_RING.length];
+          gate = GATE_RING[(disc ? discGate : gateRingCursor) % GATE_RING.length];
           const bearing = gateBearing(gate);
           const meet = fortify ? fortifiedArrivalCentre(fortify, gateRingCursor) : null;
           gateRingCursor++;
@@ -1528,7 +1532,14 @@ export function createBroodEngine(deps = {}) {
     // plan either way; the retry gate below admits it on this same tick.
     if (debut && (!alive[debut.slot] || serial[debut.slot] !== debut.serial
       || finite(state.simTime) >= debut.until)) endDebut(state);
-    if (spawnRequested && pendingPlan?.length && finite(state.simTime) >= nextSpawnAttemptAt) spawnWave(state);
+    const disc = run.telemetry?.saucerFlight === true, leaving = disc && run.telemetry.discharge === true;
+    // The disc cuts a pack in seconds. The next one is already coming through another gate.
+    if (disc && !leaving && spawnRequested && !pendingPlan && aliveCount < CAP / 2) {
+      pendingPlan = [{ id: 'mite', count: CAP - aliveCount }];
+      discGate += 3;
+    }
+    if (!leaving && spawnRequested && pendingPlan?.length && finite(state.simTime) >= nextSpawnAttemptAt) spawnWave(state);
+    if (leaving) discWall += DISC_WALL_WU_S * DT;
     // The Tendril wave keeps stepping while the body may still exist — the champion hull can
     // materialize after the flock dies, and the chain outlives it by exactly one collapse.
     const tendrilWatching = tendrilMode && !tendrilDone;
@@ -1908,10 +1919,10 @@ export function createBroodEngine(deps = {}) {
           az = (dzp / dp) * walk;
         }
 
-        // At departure the pilot's field throws the whole surviving pack outward.
-        if (run.telemetry?.discharge && dp > 0) {
-          ax = -dxp / dp * 5000;
-          az = -dzp / dp * 5000;
+        // Departure: the field goes out as a wall and every body it crosses bursts.
+        if (leaving && dp < discWall) {
+          kill(i, 'explosive', playerX, playerZ);
+          continue;
         }
         // -- integrate (semi-implicit Euler, the sim's shape)
         vx[i] = (vx[i] + ax * dt) * dragKeep;

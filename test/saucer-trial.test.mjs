@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { createRunState } from '../src/core/runState.js';
+import { createBroodEngine } from '../src/systems/swarmBrood.js';
 import { loadCrucibleMeta, saveCrucibleMeta, resetCrucibleMetaForTests, recordKey, settleCrucibleRun } from '../src/systems/survivalRecords.js';
 import { saucerFlightAvailable } from '../src/data/swarmCrossover.js';
 import { requestCrucibleRun, buildSwarmAgainRequest, crucibleSetupFor } from '../src/ui/crucibleLaunch.js';
@@ -103,4 +105,32 @@ test('Round 10 earns one Adventure issue. A sale returns no cash and replacement
   assert.ok(writer.buyShip({ defId: id }));
   assert.deepEqual(cash, [-1500000]);
   assert.notEqual(recordKey({ hullId: id }), recordKey({ hullId: 'ship_kestrel' }));
+});
+
+test('the pack refills through the flight, and leaving bursts what is left', () => {
+  const state = createGameState(9), bus = createBus();
+  state.mode = 'flight'; state.simTime = 5;
+  state.run = Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed: 9 }),
+    { wave: 1, phase: 'active', telemetry: { saucerFlight: true } });
+  const player = { id: state.nextEntityId++, type: 'ship', isPlayer: true, alive: true, hull: 900, hullMax: 900,
+    radius: 11, mass: 520, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {} };
+  state.playerId = player.id;
+  state.entities.set(player.id, player); state.entityList.push(player);
+  state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true, shipLike: [player], asteroids: [] };
+  const engine = createBroodEngine({ getState: () => state, bus, fieldList: () => [] });
+  engine.prepareWave(state.run, 1);
+  engine.spawnWave(state);
+  const { alive } = engine.census().body;
+  const count = () => alive.reduce((n, v) => n + v, 0);
+  const run = (s) => { for (let i = 0; i < s * 60; i++) { state.simTime += 1 / 60; engine.step(state); } };
+  run(2);
+  assert.ok(count() > 30, 'one dense pack');
+  for (let i = 0, left = count() - 5; i < alive.length && left; i++) {
+    if (alive[i]) { engine._killDirectForTest(i, 'explosive'); left--; }
+  }
+  run(2);
+  assert.ok(count() > 30, 'the next pack is through the gate');
+  state.run.telemetry.discharge = true;
+  run(1);
+  assert.equal(count(), 0);
 });

@@ -3073,7 +3073,7 @@ export const ships = {
       livingHull: defaultLivingHull(this.state.simTime || 0),
     });
     const newIndex = p.ownedShips.length - 1;
-    this.bus.emit('ship:purchased', { defId, ...purchasedHullNameField(def), price: grant ? 0 : price });
+    this.bus.emit('ship:purchased', { defId, ...purchasedHullNameField(def), price: grant ? 0 : price, free: offer?.free === true });
     if (setActive) this.setActiveShip(newIndex);
     return true;
   },
