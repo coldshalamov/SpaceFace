@@ -129,7 +129,7 @@ test('the pocket spawns at its authored positions (seed 4242) and the tally post
   assert.ok(plate, 'authored tally post row carries its discovery plate');
   assert.match(plate.title, /WT-TETH/);
   const dressedIds = new Set(dressing.rows.map((r) => r.data?.poiId));
-  for (const id of TALLY_POI_IDS.filter((x) => x !== 'poi_tethys_tally_post')) {
+  for (const id of TALLY_POI_IDS.filter((x) => !poiById(x).discoveryPlate)) {
     assert.ok(dressedIds.has(id), `${id} parked as a dressing row (no live-entity cost)`);
   }
 });
