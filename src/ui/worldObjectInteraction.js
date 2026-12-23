@@ -19,6 +19,7 @@ import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargeti
 import { initialMouseToolLane, isHeldPointerTarget } from './pointerToolLane.js';
 import { interactionClassLine, interactionDisplayName, presentationStatusWord } from '../data/entityInteractionProfiles.js';
 import { isHostileToPlayer } from '../systems/scanner.js';
+import { loadCrucibleMeta } from '../systems/survivalRecords.js';
 import { DENIAL, intentDenial } from '../combat/contactClassifier.js';
 import { isConfirmOpen } from './confirm.js';
 import { targetDisplayName } from './targetPanel.js';
@@ -768,6 +769,18 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     };
   }
 
+  // Asked once a catch: has this pilot let a load go before?
+  let letGoCatch = null, letGoKnown = false;
+  function knowsLetGo() {
+    const { attachmentId = null, targetId } = displayedPlayerLine(state);
+    const caught = attachmentId ?? targetId;
+    if (letGoCatch !== caught) {
+      letGoCatch = caught;
+      letGoKnown = Number(loadCrucibleMeta().toolsSeen?.letGo) > 0;
+    }
+    return letGoKnown;
+  }
+
   function previewFor(entity, hostileContext) {
     if (!tag || !entity) return;
     const player = state.entities && typeof state.entities.get === 'function'
@@ -779,6 +792,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     // The centre callout and the held body's throw tag each own the moment while visible.
     const fight = isSwarmGlass(state);
     if (fight && calloutVoiceLive()) return hidePreview();
+    // `F · LET GO` lies across the ball he is aiming, so it goes for good once he has done it.
+    if (fight && isHeldPointerTarget(state, entity) && knowsLetGo()) return hidePreview();
     const adventure = isAdventureFlight(state);
     const heldHere = adventure && isHeldPointerTarget(state, entity);
     const throwCue = heldHere ? ml2ThrowCueElement() : null;
