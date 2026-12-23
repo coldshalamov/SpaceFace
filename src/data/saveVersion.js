@@ -58,4 +58,6 @@
 // v36: bodies in depth boxes keep height and vertical speed across Continue.
 // v37: the retired pursuit-slot assist setting leaves the save shape — a v36 save's
 // settings.gameplay.pursuitSlotAssist is dropped by the migration (STRUCT-SAVE-SHAPE-MIGRATION).
-export const CURRENT_VERSION = 37;
+// v38: player.pointerBond says whether the pilot has the living pointer yet. A pilot from before it
+//      existed already has it; only a New Game goes and finds it.
+export const CURRENT_VERSION = 38;

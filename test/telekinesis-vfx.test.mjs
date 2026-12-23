@@ -1,6 +1,6 @@
 // Telekinesis presentation (src/render/telekinesisVfx.js), driven with a hand-built state: the
-// spray-painted boxes clipped to the frame-inset rectangle, the brackets on the box corners and on
-// exactly the bodies the sim's own catch test selects, the throw vector and predicted paths, the
+// spray-painted boxes clipped to the frame-inset rectangle, the brackets on the box corners, the hands told
+// to hold exactly the bodies the sim's own catch test selects, the throw vector and predicted paths, the
 // slow-time grey-out uniform, and the release flash. Nothing here boots a game.
 import test from 'node:test';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import {
-  SLOW_TIME_POST_UNIFORMS, SLOW_TIME_GREY, BOX_ENTRY_S, BOX_RELEASE_S, BODY_FLASH_S,
+  SLOW_TIME_POST_UNIFORMS, SLOW_TIME_GREY, BOX_ENTRY_S, BOX_RELEASE_S,
   createTelekinesisVfx, slowTimeDepth,
 } from '../src/render/telekinesisVfx.js';
 import { frameInsetNdcRect, getFrameInsets, setFrameInsets } from '../src/core/frameInsets.js';
@@ -111,7 +111,7 @@ test('a box is a 6 percent cream fill under segmented spray strokes over a dark 
   r.vfx.dispose();
 });
 
-test('opposed pads land on exactly the bodies the shared catch test selects, never the player', () => {
+test('the hands take hold of exactly the bodies the shared catch test selects, never the player', () => {
   const r = rig();
   const tk = r.state.player.telekinesis;
   tk.phase = 'aim';
@@ -124,8 +124,10 @@ test('opposed pads land on exactly the bodies the shared catch test selects, nev
     .filter((b) => telekinesisEligible(b, PLAYER_ID) && telekinesisCatches(tk.boxes, b)).length;
   assert.equal(expected, 2);
   assert.equal(r.vfx._debug.bodies.n, expected);
-  // Body brackets (8 each) plus the box's own corner brackets (8): L corners, never a ring.
-  assert.equal(r.quads(r.mesh(MARKS)), expected * 8 + 8, 'body brackets plus box corner brackets, no ring');
+  const held = r.vfx.held(); // what the living pointer's hands grip (targetReticle.js)
+  assert.equal(held.n, expected);
+  assert.deepEqual([...held.x].slice(0, 2).sort((a, b) => a - b), [50, 108]);
+  assert.equal(r.quads(r.mesh(MARKS)), 8, 'the box draws only its own corner brackets');
   r.vfx.dispose();
 });
 
@@ -176,12 +178,9 @@ test('the left drag draws the vector and one path per caught body; a heavy that 
   r.entities.clear();
   r.entities.set(3, ent(3, 50, 50, 5000, 40));
   r.tick(60);
-  const arrowAlpha = r.mesh(MARKS).geometry.attributes.color.array;
   const n = r.quads(r.mesh(MARKS));
-  assert.ok(n >= 16, 'box corner brackets plus body brackets still drawn');
-  // The first body bracket follows the box's eight corner-bracket quads in the marks batch.
-  const bracketAlpha = arrowAlpha[8 * 16 + 3];
-  assert.ok(bracketAlpha < 0.6, 'a heavy that barely moves is muted');
+  assert.ok(n >= 8, 'box corner brackets still drawn');
+  assert.equal(r.vfx.held().heavy(0), true, 'and grey hands');
   r.vfx.dispose();
 });
 
@@ -350,8 +349,8 @@ test('nothing draws under the HUD panels: the box is clipped to the frame-inset 
   assert.ok(maxZ < 810, `no spray runs deep under the panel (max z ${maxZ})`);
   assert.equal(below, 0, 'a box wholly under the bottom panel draws nothing');
   assert.equal(bracketBodies, 1, 'the straddling body is caught');
-  // 2 inside box corners + 2 inside body corners, two arms each; every outside corner gated off.
-  assert.equal(bracketQuads, 8, 'no bracket arms from corners under the panel');
+  // 2 inside box corners, two arms each; every outside corner gated off.
+  assert.equal(bracketQuads, 4, 'no bracket arms from corners under the panel');
   assert.ok(bracketMaxZ < 800, `no bracket vertex under the panel (max z ${bracketMaxZ})`);
   assert.ok(collapseQuads > 5, 'the crossing collapse still draws its clipped fill and strokes');
   assert.ok(collapseFillAlpha > 0.3, `the crossing collapse fill still flashes (${collapseFillAlpha})`);
@@ -374,8 +373,8 @@ test('a cast flashes and collapses the panels in about 120 ms and streaks the th
   assert.equal(r.tick(16), true);
   assert.equal(r.vfx._debug.collapse.n, 1);
   assert.ok(r.quads(r.mesh(GLOW)) > 5, 'the collapsing sprayed panel and its strokes');
-  // Two four-piece jaws and the accepted exit edge.
-  assert.equal(r.quads(r.mesh(MARKS)), 9, 'the opened pads plus one streak on the thrown body');
+  assert.equal(r.quads(r.mesh(MARKS)), 1, 'one streak on the thrown body');
+  assert.equal(r.vfx.held().n, 0, 'the hands let go');
   for (let i = 0; i < 4; i++) r.tick(60);
   assert.equal(r.vfx._debug.collapse.n, 0);
   for (let i = 0; i < 12; i++) r.tick(60);
@@ -480,7 +479,7 @@ test('entry beat: a settled box whose coords shift slightly at the same slot (si
   r.vfx.dispose();
 });
 
-test('release beat: the box collapses onto its caught body bracket square, hides at 120 ms, and the pads open for 60 ms', () => {
+test('release beat: the box collapses onto its caught body bracket square, and hides at 120 ms', () => {
   const r = rig();
   const tk = r.state.player.telekinesis;
   tk.phase = 'aim';
@@ -492,12 +491,7 @@ test('release beat: the box collapses onto its caught body bracket square, hides
   r.tick(16);
   const tgt = r.vfx._debug.collapse.box[0];
   assert.ok(tgt.has && (tgt.tx0 + tgt.tx1) / 2 === 80 && (tgt.tz0 + tgt.tz1) / 2 === 50, 'release target is the caught body bracket square');
-  const mpos = r.mesh(MARKS).geometry.attributes.position.array;
-  const top = (mpos[2] + mpos[11]) / 2;
-  const bottom = (mpos[50] + mpos[59]) / 2;
-  assert.ok(top < 39 && bottom > 61, 'both pads opened away from the surface');
-  r.tick(44); // 60 ms since the cast: the flash is over, the streak carries on
-  assert.equal(r.quads(r.mesh(MARKS)), 1, 'only the streak remains after the 60 ms flash');
+  r.tick(44);
   const gpos = r.mesh(GLOW).geometry.attributes.position.array;
   const gn = r.quads(r.mesh(GLOW));
   let minX = Infinity; let maxX = -Infinity;
@@ -581,9 +575,7 @@ test('real orbit springs leave separate occupied tracks and retire a removed lif
     step({ kind: 'cancel', pressed: true, x: 0, z: 0 });
     assert.equal(state.player.telekinesis.lastCast, null);
     assert.ok(view._debug.streaks.every(s => s.id == null));
-    const opening = view._debug.interruptions.find(f => f.id === boxed.id);
-    assert.ok(opening && opening.age < BODY_FLASH_S, 'cancel opens the boxed pads without a throw');
-    assert.equal(opening.x, boxed.pos.x);
+    assert.equal(view.held().n, 0, 'cancel lets the boxed rock go without a throw');
     for (let i = 0; i < 24; i++) step();
     assert.ok(track(a.id).n > 2 && track(b.id).n > 2);
     assert.equal(track(a.id).x[0], a.pos.x);

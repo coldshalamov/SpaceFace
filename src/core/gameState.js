@@ -51,6 +51,8 @@ export function defaultPlayer() {
     // cannot launder it; the seed ENTITY itself is temporary and never serializes (normalize-away
     // policy in src/systems/massSeed.js). Old saves merge over this default (0 = ready).
     massSeed: { cooldownUntil: 0 },
+    // The living pointer: a New Game starts with a plain dot (systems/pointerBond.js wakes it).
+    pointerBond: { awake: false },
   };
 }
 

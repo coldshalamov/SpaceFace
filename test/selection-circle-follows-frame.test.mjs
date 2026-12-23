@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { createTargetReticle } from '../src/render/targetReticle.js';
-import { resolveSelectionSigil, sigilLayerHeights, SIGIL_CLASS } from '../src/render/selectionSigil.js';
+import { resolveSelectionSigil, SIGIL_CLASS } from '../src/render/selectionSigil.js';
 import { scanner } from '../src/systems/scanner.js';
 
 globalThis.window = globalThis.window || { innerWidth: 1000, innerHeight: 800, devicePixelRatio: 1 };
@@ -41,23 +41,23 @@ function rig() {
 test('the circle sits at the drawn pose, not the sim position', () => {
   const { reticle, run, drawn } = rig();
   run(3);
-  const at = reticle.sigil.inspect();
+  const at = reticle.mark.inspect();
   assert.ok(at.visible, 'circle is up');
   assert.equal(at.x, 103); assert.equal(at.z, 47);
   drawn.x = 110; drawn.z = 40; // the hull is drawn elsewhere next frame
   run(1);
-  assert.equal(reticle.sigil.inspect().x, 110);
-  assert.equal(reticle.sigil.inspect().z, 40);
+  assert.equal(reticle.mark.inspect().x, 110);
+  assert.equal(reticle.mark.inspect().z, 40);
   reticle.dispose();
 });
 
 test('the circle drops this frame when the body is no longer drawn', () => {
   const { reticle, run, drawn } = rig();
   run(3);
-  assert.ok(reticle.sigil.inspect().visible);
+  assert.ok(reticle.mark.inspect().visible);
   drawn.on = false;
   run(1);
-  assert.equal(reticle.sigil.inspect().visible, false, 'no fold, no linger');
+  assert.equal(reticle.mark.inspect().visible, false, 'no fold, no linger');
   reticle.dispose();
 });
 
@@ -65,23 +65,22 @@ test('the circle drops this frame when the target is removed or dies', () => {
   for (const kill of [(e, s) => s.entities.delete(9), (e) => { e.alive = false; }]) {
     const { reticle, run, state, enemy } = rig();
     run(3);
-    assert.ok(reticle.sigil.inspect().visible);
+    assert.ok(reticle.mark.inspect().visible);
     kill(enemy, state);
     run(1);
-    assert.equal(reticle.sigil.inspect().visible, false);
+    assert.equal(reticle.mark.inspect().visible, false);
     reticle.dispose();
   }
 });
 
-test('a lock the player lets go of still folds away over a few frames', () => {
+test('with no pointer on the glass a dropped lock leaves nothing behind', () => {
   const { reticle, run, state } = rig();
   run(3);
   state.player.targetId = null;
   state.player.targetKind = null;
   run(1);
-  assert.equal(reticle.sigil.inspect().visible, true, 'folds, not a pop');
-  run(40);
-  assert.equal(reticle.sigil.inspect().visible, false);
+  assert.equal(reticle.mark.inspect().visible, false);
+  assert.equal(reticle.mesh.visible, false);
   reticle.dispose();
 });
 
@@ -182,7 +181,7 @@ test('hail unlocked: the hailed ship wears the blue circle with the hail glyph a
   assert.equal(subject.x, 163);
   assert.equal(subject.z, -2);
 
-  // Through the live reticle route into the shader uniforms.
+  // Through the live reticle route into what is drawn.
   const reticle = createTargetReticle({ scene: new THREE.Scene(), eventTarget: new EventTarget() });
   let wallT = 0;
   for (let i = 0; i < 4; i++) {
@@ -190,10 +189,9 @@ test('hail unlocked: the hailed ship wears the blue circle with the hail glyph a
     wallT += STEP;
     reticle.update(rig.state, localize, { wallDt: STEP, wallT, reduced: false });
   }
-  assert.equal(reticle.sigil._u.uKlass.value, 1, 'friendly (blue) class code reaches the shader');
-  assert.equal(reticle.sigil._u.uHail.value, 1, 'the hail glyph lights with no lock held');
-  assert.equal(reticle.sigil.inspect().hailGlyph, true);
-  assert.equal(reticle.sigil.inspect().x, 163);
+  assert.equal(reticle.mark.inspect().klass, SIGIL_CLASS.FRIENDLY, 'friendly (blue) reaches the mark');
+  assert.equal(reticle.mark.inspect().hailGlyph, true, 'the hail glyph lights with no lock held');
+  assert.equal(reticle.mark.inspect().x, 163);
   reticle.dispose();
 });
 
@@ -216,13 +214,13 @@ test('hail unlocked: clearing the hail drops the circle', () => {
     }
   };
   runFrames(3);
-  assert.ok(reticle.sigil.inspect().visible, 'circle up under the live hail');
+  assert.ok(reticle.mark.inspect().visible, 'circle up under the live hail');
 
   rig.bus.emit('contactHail:cancel', { requestId: offer.requestId, targetId: 7 });
   assert.equal(rig.state.player.hailTargetId, null, 'cancel clears the mirror');
   assert.equal(resolveSelectionSigil(rig.state), null, 'no circle once the hail clears');
   runFrames(40);
-  assert.equal(reticle.sigil.inspect().visible, false, 'the circle folds away');
+  assert.equal(reticle.mark.inspect().visible, false, 'the circle folds away');
   reticle.dispose();
 });
 
@@ -246,17 +244,4 @@ test('hail unlocked: a hostile hailed hull never wears the blue glyph', () => {
   const subject = resolveSelectionSigil(rig.state);
   assert.ok(!subject || (subject.klass !== SIGIL_CLASS.FRIENDLY && subject.hailGlyph !== true),
     'no blue glyph over a hostile hull');
-});
-
-test('the circle lies under the hull: rune ring 0.4 to 1.2 WU below the hull base, deck layer lower still', () => {
-  for (const body of [2, 6, 10, 44, 200]) {
-    const h = sigilLayerHeights(body);
-    const base = -0.24 * body;
-    assert.ok(h.rune <= base - 0.4 + 1e-9 && h.rune >= base - 1.2 - 1e-9, `rune ring hangs 0.4..1.2 below the base of a ${body} hull`);
-    assert.ok(h.deck < h.rune, 'the hexagram deck lies under the rune ring');
-  }
-  const { reticle, run } = rig();
-  run(3);
-  assert.ok(reticle.sigil.mesh.position.y < -0.24 * 10, 'the drawn deck layer is below a radius-10 hull base');
-  reticle.dispose();
 });

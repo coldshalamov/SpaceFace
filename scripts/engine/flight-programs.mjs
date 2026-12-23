@@ -1558,12 +1558,6 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
   await use('forceSurface', async () => (await R('forceLanguage/sweptSurfaceBatch.js')).createForceSurfacePrecompileMesh());
   await use('plowRim', async () => (await R('forceLanguage/plowRim.js')).createPlowRimPrecompileMesh());
   await use('targetReticle', async () => (await R('targetReticle.js')).createTargetReticlePrecompile());
-  await use('selectionSigil', async () => {
-    const scene = new THREE.Scene();
-    const { SelectionSigil } = await R('selectionSigil.js');
-    new SelectionSigil(scene);
-    return scene;
-  });
   await use('beaconLamp', async () => (await R('beaconLampLife.js')).createBeaconLampPrecompileMesh());
   await use('bombPresentation', async () => (await R('bombPresentation.js')).createBombPresentationPrecompileMesh());
   await use('phaseBlink', async () => (await R('phaseBlinkPresentation.js')).createPhaseBlinkWarmSubject());
@@ -1732,6 +1726,8 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
       const lambert = (vertexColors = false) => new THREE.MeshLambertMaterial({ map: new THREE.Texture(), vertexColors });
       return [
         m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { floor: true, floorLightResponse: 1, lambert: true }),
+        m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { floor: true, lambert: true, plates: true }),
+        m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { floor: true, lambert: true, underfloor: true }),
         m.makeFoundryStoredLightMaterial(lambert(true), foundryLighting, { wornSteel: steelTexture, lambert: true }),
         m.makeFoundryStoredLightMaterial(lambert(true), foundryLighting, { wornSteel: steelTexture, lambert: true, instanceTint: true }),
         m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { lambert: true }),

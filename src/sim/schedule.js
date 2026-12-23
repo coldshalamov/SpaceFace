@@ -283,6 +283,7 @@ const declarations = [
   system(1870, 'holdfast', calendar(ADVENTURE, 70), { events: ADVENTURE }),
   system(1880, 'bellhop', calendar(ADVENTURE, 71), { events: ADVENTURE }),
   system(1890, 'practiceYard', table(ADVENTURE), { events: ADVENTURE }),
+  system(1892, 'pointerBond', table(ADVENTURE), { events: ADVENTURE }),
   system(1895, 'castNotices', calendar(ALL, 83), { events: ALL }),
   system(1900, 'gravedigger', calendar(ADVENTURE, 72), { events: ADVENTURE }),
   system(1910, 'recoveryEncounter', calendar(ADVENTURE, 30), { events: ADVENTURE }),

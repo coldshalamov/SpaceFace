@@ -75,6 +75,7 @@ import { shepherd12 } from '../systems/shepherd12.js';
 import { holdfast } from '../systems/holdfast.js';
 import { bellhop } from '../systems/bellhop.js';
 import { practiceYard } from '../systems/practiceYard.js';
+import { pointerBond } from '../systems/pointerBond.js';
 import { gravedigger } from '../systems/gravedigger.js';
 import { recoveryEncounter } from '../systems/recoveryEncounter.js';
 import { factionConcord } from '../systems/faction_concord.js';
@@ -174,6 +175,7 @@ export function getNodeSystemFactoryTable(options = {}) {
     holdfast: holdfast,
     bellhop: bellhop,
     practiceYard: practiceYard,
+    pointerBond: pointerBond,
     gravedigger: gravedigger,
     recoveryEncounter: recoveryEncounter,
     faction_concord: factionConcord,

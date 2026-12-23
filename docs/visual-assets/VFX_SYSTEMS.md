@@ -88,9 +88,9 @@ Follow `salvage:cutComplete` to `_onSalvageCutComplete`. Resolve the released pa
 
 ## Flight pointer and selection
 
-`targetReticle.js` keeps the free clock, sweep, lead and leash in one instanced draw. A negative opacity in the eight-float sight record selects two world endpoints for a filament. Project both endpoints before extruding its screen-space width. Adjacent spans meet at the same position and the leash ends on the displayed lead. `freePointer.js` stops evaluating the history stroke once the mouse settles.
+`livingPointer.js` is one instanced draw of 160 grains plus the centre, the lead glyph and the hit tick. Every grain has one job at a time: loose round the hand, the mark under a target, a hand on a caught body, the grip on a towed one, a chaser, a visit to the hull. A job is a place per slot, and a grain flies to its place and back, so nothing appears or folds. `targetReticle.js` fills the frame record from the game and decides nothing about looks. `selectionSigil.js` says who is marked and how.
 
-`selectionSigil.js` lays down ink before trails and draws depth-tested light above it. Distances to each gear crown, flank and root keep the lit contour connected while four banks engage. A short reach draws a dashed perimeter. Only the live latch verdict permits the F, and hail belongs to a responding friendly. Keep the player’s aim clear through engagement and release. Never scatter acquisition light across neighbouring targets. The frame clock drives both mechanisms. Reduced motion seats the lock immediately and reduced flash removes the travelling highlights.
+The centre is written from the pointer in the same frame and drawn last. Nothing eases it. The mark is a hoop leaning through the hull with the depth test on, so its far side is behind the ship. Only the live latch verdict permits the F, and hail belongs to a responding friendly. Reduced motion puts every grain in its place at once and holds the swarm still; reduced flash lowers its heat. In Adventure it is a plain dot until `systems/pointerBond.js` says it was found.
 
 ## Cost, accessibility and inspection
 

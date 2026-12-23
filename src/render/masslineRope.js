@@ -1,6 +1,7 @@
 // Every Rope in the game: a hair-thin cord with a coloured edge and a dark rim, the bite at the
 // catch, and the strands that lift off it when it is about to part. The pilot's own also has loose
-// particles of the same stuff drifting round it. An enemy's is two hot wires with thorns down them,
+// particles of the living pointer drifting round it, once there is one, and the pointer itself winds
+// round the catch in place of a bite (livingPointer.js). An enemy's is two hot wires with thorns down them,
 // and a working ship's is banded like hazard tape, so whose line it is shows without its colour.
 //
 // One surface holds up to ROPE_LINES of them and draws them all at once. Everything is a strip of
@@ -27,7 +28,7 @@ const STRAND_SPANS = 5;
 const THORNS = 14;
 const THORN_GAP_WU = 14;
 // Each loose piece costs its own spans plus the ones that carry the strip over to it unseen.
-const SPANS = MASSLINE_CABLE_SEGMENT_CAPACITY + 1 + (GRAINS + 1) * 4 + STRANDS * (STRAND_SPANS + 3);
+const SPANS = MASSLINE_CABLE_SEGMENT_CAPACITY + 1 + GRAINS * 4 + STRANDS * (STRAND_SPANS + 3);
 
 const VERTEX = /* glsl */`
   attribute float aAlong;
@@ -259,12 +260,13 @@ export function beginRopes(surface, cameraWorld = null) {
  *
  * `frame`: halfWidth of the cord strip, load 0..1, fray 0..1, the `drift` clock and the `travel` the
  * grains have made along the cord. With motion reduced both stand still and the grains just hang.
- * `of` is whose it is: only the pilot's has grains and only an enemy's has thorns.
+ * `of` is whose it is: only the pilot's has grains and only an enemy's has thorns. `plain` is the pilot's
+ * before the living pointer is found: the bare cord.
  */
 export function addRope(line, frame, index = 0) {
   const segments = Math.min(line.segments, MASSLINE_CABLE_SEGMENT_CAPACITY);
   row = index * LINE_STRIDE;
-  const { halfWidth, load, fray, drift, travel, of = ROPE_OF.PILOT } = frame;
+  const { halfWidth, load, fray, drift, travel, of = ROPE_OF.PILOT, plain = false } = frame;
   // In Chase the near end can be a tenth as far as the far one. Hold the width on screen most of
   // the way, leaving the near end a little stouter.
   const middle = segments >> 1;
@@ -286,7 +288,7 @@ export function addRope(line, frame, index = 0) {
 
   // Loose stuff wanders wide of a slack rope. Load draws it in against the cord and along to the catch.
   const wide = 5.2 - 4.4 * Math.min(1, load * 1.6);
-  for (let i = 0; of === ROPE_OF.PILOT && i < GRAINS; i++) {
+  for (let i = 0; of === ROPE_OF.PILOT && !plain && i < GRAINS; i++) {
     const a = scatter(i, 1), b = scatter(i, 2);
     const u = (a + travel * (0.6 + b * 0.8)) % 1;
     const sway = Math.sin(drift * (0.5 + b) + a * 40);
@@ -296,7 +298,7 @@ export function addRope(line, frame, index = 0) {
     grain(line, u, out, halfWidth * (0.34 + 0.4 * scatter(i, 4)) * life, 2);
   }
   // The bite: where the cord takes hold of the body.
-  grain(line, 1, 0, half * (2 + load * 0.9), 6);
+  if (of !== ROPE_OF.PILOT) grain(line, 1, 0, half * (2 + load * 0.9), 6);
   if (of === ROPE_OF.ENEMY) thorns(line, halfWidth);
 
   if (fray > 0) {

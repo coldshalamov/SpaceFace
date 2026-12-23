@@ -55,9 +55,11 @@ function makeRig() {
       },
     },
   };
+  const mouse = new EventTarget();
   const reticle = createTargetReticle({
     scene: new THREE.Scene(),
-    eventTarget: new EventTarget(),
+    eventTarget: mouse,
+    raycast: (ndc, out) => { out.x = ndc.x * 100; out.z = -ndc.y * 80; return out; },
     onLockCue: (phase, info) => cues.push({ phase, id: info && info.id }),
   });
   let wallT = 0;
@@ -69,6 +71,11 @@ function makeRig() {
   };
   const lockOn = (id) => { state.player.targetId = id; state.player.targetKind = 'hostile'; };
   const dropLock = () => { state.player.targetId = null; state.player.targetKind = null; };
+  // The hand is already on the mouse, with nothing marked.
+  dropLock();
+  const move = new Event('mousemove'); move.clientX = 500; move.clientY = 400; mouse.dispatchEvent(move);
+  run(2);
+  lockOn(9);
   return { cues, state, reticle, run, lockOn, dropLock };
 }
 

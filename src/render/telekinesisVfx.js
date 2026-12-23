@@ -10,7 +10,8 @@
 //     clipped segment by segment to the frame-inset rectangle (`getFrameInsets()`), so the box never
 //     runs under the HUD panels, and both batches draw depth-test-off over the crates and the world.
 //   - a dimmer panel follows the cursor from the right-press point while right mouse is held.
-//   - the box corners wear cream brackets and caught bodies wear opposed surface pads.
+//   - the box corners wear cream brackets, and the living pointer's hands take hold of the caught bodies
+//     (targetReticle.js draws them from `held()`). A plate in orbit still wears opposed surface pads.
 //     The catch test is the sim's own (`telekinesisCatches` + `telekinesisEligible`), so what lights
 //     up is what flies.
 //   - during the left drag: a stick with an arrowhead from the press point to the cursor, and each
@@ -22,7 +23,7 @@
 //     nothing, ease-out, to full), so a press reads as a breath in instead of a pop.
 //   - on release each panel flashes and collapses over 120 ms (ease-in) along the throw and onto
 //     the bracket square of the bodies it caught (the pointer, when it caught none), then vanishes;
-//     accepted bodies open their pads for 60 ms and carry a short exit edge.
+//     accepted bodies carry a short exit edge.
 //
 // Every stroke is a flat quad of constant world width (a GL line is always one pixel). Both batches
 // are built once; nothing allocates per frame and nothing runs while telekinesis is idle.
@@ -89,8 +90,6 @@ const MUTED_PATH_FLOOR_WU = 12;
 export const BOX_ENTRY_S = 0.08;
 /** Box release beat: the collapse onto the caught bodies hides the box after this long. */
 export const BOX_RELEASE_S = 0.12;
-/** Pad opening duration in wall seconds. */
-export const BODY_FLASH_S = 0.06;
 const ENTRY_BRACKET_SCALE = 1.6;
 const COLLAPSE_S = BOX_RELEASE_S;
 const STREAK_S = 0.35;
@@ -306,7 +305,7 @@ export function createTelekinesisVfx({
   for (let i = 0; i < TELEKINESIS_MAX_BOXES + 1; i++) boxPool.push({ x0: 0, z0: 0, x1: 0, z1: 0 });
   const boxes = []; // the boxes drawn and caught this frame (pool members)
   const bodies = {
-    n: 0, ux: 1, uz: 0,
+    n: 0,
     x: new Float64Array(MAX_BODIES), z: new Float64Array(MAX_BODIES), r: new Float64Array(MAX_BODIES),
     mass: new Float64Array(MAX_BODIES), life: new Array(MAX_BODIES),
     dv: new Float64Array(MAX_BODIES),
@@ -428,15 +427,12 @@ export function createTelekinesisVfx({
   };
   const streaks = [];
   for (let i = 0; i < MAX_STREAKS; i++) streaks.push({ id: null, age: STREAK_S, dirX: 1, dirZ: 0 });
-  const flashes = [];
-  for (let i = 0; i < MAX_STREAKS; i++) flashes.push({ id: null, age: BODY_FLASH_S });
   let seenCast = undefined; // lastCast.tick last seen (undefined = first sight: never flash on load)
   const tracks = createTransportTracks(TELEKINESIS_ORBIT_MAX_PLATES * 2);
   const plates = [];
   const plateIds = new Set();
   let fadingOrbit = false;
   let hadOrbit = false;
-  const interruptions = Array.from({ length: MAX_BODIES }, () => ({ age: BODY_FLASH_S }));
   let easedDepth = 0;
   let easedPaceDepth = 0;
   let drew = false;
@@ -483,7 +479,7 @@ export function createTelekinesisVfx({
           const body = entities?.get(s.id);
           s.life = body?.occupantGeneration ?? body;
           if (selectionLives.has(s.id) && selectionLives.get(s.id) !== s.life) {
-            s.age = STREAK_S; flashes[i].age = BODY_FLASH_S;
+            s.age = STREAK_S;
             continue;
           }
           s.orbit = plateIds.has(s.id);
@@ -492,11 +488,7 @@ export function createTelekinesisVfx({
           s.dirX = speed > 0.01 ? body.vel.x / speed : dir.x;
           s.dirZ = speed > 0.01 ? body.vel.z / speed : dir.z;
         } else s.age = STREAK_S;
-        const f = flashes[i];
-        if (i < ids.length) { f.id = ids[i]; f.age = 0; f.life = s.life; f.dirX = s.dirX; f.dirZ = s.dirZ; } else f.age = BODY_FLASH_S;
       }
-    } else {
-      for (let i = 0; i < MAX_STREAKS; i++) flashes[i].age = BODY_FLASH_S;
     }
   }
 
@@ -713,12 +705,12 @@ export function createTelekinesisVfx({
 
   // Two opposed shoes, with folded ends and a raised spine. The only
   // physical target in the plate picture is its spring slot.
-  function pads(x,z,r,mass,ux,uz,rgb,a,open = 0,tx = x,tz = z) {
+  function pads(x,z,r,mass,ux,uz,rgb,a,tx,tz) {
     const error = Math.hypot(tx-x,tz-z);
     const weight = mass / (mass + 48);
     const load = clamp01(weight * 0.65 + error / (r + 16) * 0.35);
     const arm = Math.min(10, r * (0.46 + weight * 0.24));
-    const offset = r + 1 + open * (r * 0.4 + 3);
+    const offset = r + 1;
     for (let side = -1; side <= 1; side += 2) {
       const nx = -uz * side, nz = ux * side;
       const px = x+nx*offset, pz = z+nz*offset;
@@ -762,7 +754,7 @@ export function createTelekinesisVfx({
       const tx = pilot.pos.x + Math.cos(entry.angle)*radius;
       const tz = pilot.pos.z + Math.sin(entry.angle)*radius;
       const d = Math.hypot(tx-x,tz-z);
-      pads(x,z,b.radius || 6,b.mass,d ? (tx-x)/d : 1,d ? (tz-z)/d : 0,CREAM,0.88,0,tx,tz);
+      pads(x,z,b.radius || 6,b.mass,d ? (tx-x)/d : 1,d ? (tz-z)/d : 0,CREAM,0.88,tx,tz);
       tracks.sample(b.id,entry.generation,x,z,b.radius,(b.vel?.x || 0)-(pilot.vel?.x || 0),
         (b.vel?.z || 0)-(pilot.vel?.z || 0),pilot.pos,reduced,arcLine);
     }
@@ -783,20 +775,17 @@ export function createTelekinesisVfx({
     hadOrbit = plates.length > 0;
   }
 
-  function drawFlash(entities, f, wallDt) {
-    f.age += wallDt;
-    if (f.age >= BODY_FLASH_S || f.id == null || !entities) return;
-    const body = entities.get(f.id);
-    if (!body?.pos || (body.occupantGeneration ?? body) !== f.life || body.alive === false) {
-      f.age = BODY_FLASH_S; return;
-    }
-    pads(f.x ?? body.pos.x,f.z ?? body.pos.z,body.radius || 6,body.mass,f.dirX,f.dirZ,CREAM,0.95,
-      0.3 + 0.7*f.age/BODY_FLASH_S);
-  }
-
   function mutedBody(i) {
     return bodies.dv[i] * PATH_SECONDS < bodies.r[i] * MUTED_PATH_RADII + MUTED_PATH_FLOOR_WU;
   }
+
+  // What the pointer's hands take hold of, read once a frame. Plates in orbit are not in them.
+  let pulling = false;
+  const grasp = {
+    get n() { return bodies.n; }, x: bodies.x, z: bodies.z, r: bodies.r, cast: null,
+    heavy: i => pulling && mutedBody(i),
+    free: i => bodies.ids[i] != null && !plateIds.has(bodies.ids[i]),
+  };
 
   const mutedColor = MUTED;
   const stickColor = CREAM;
@@ -826,6 +815,7 @@ export function createTelekinesisVfx({
   return {
     group,
     slowTimeMaskInputs: () => masking ? maskInputs : null,
+    held() { grasp.cast = stateRef?.player?.telekinesis?.lastCast || null; return grasp; },
     /**
      * @param {object} state read-only main-thread mirror
      * @param {(x:number,z:number,out:{x:number,z:number})=>any} [localize] world -> render-local (floating origin)
@@ -839,10 +829,9 @@ export function createTelekinesisVfx({
       const aiming = !!tk && tk.phase === 'aim';
       const cast = tk && tk.lastCast;
       // First sight of a cast only records it, so loading a save or reconnecting never flashes.
-      let released = false;
       if (cast) {
         if (seenCast === undefined) seenCast = cast.tick;
-        else if (cast.tick !== seenCast) { seenCast = cast.tick; released = true; startRelease(cast, state.entities); }
+        else if (cast.tick !== seenCast) { seenCast = cast.tick; startRelease(cast, state.entities); }
       } else if (seenCast === undefined && tk) seenCast = null;
 
       const paceTarget = state?.mode === 'flight'
@@ -887,13 +876,6 @@ export function createTelekinesisVfx({
 
       if (tk?.orbit?.length || hadOrbit || fadingOrbit) orbit(tk,entities,state?.playerId,reduced);
       if (bodies.n && (!aiming || ((tk.boxes?.length || 0) <= pending.hidden && !pending.n && !right.held))) {
-        if (!released) for (let i = 0; i < bodies.n; i++) {
-          if (plateIds.has(bodies.ids[i])) continue;
-          const f = interruptions[i];
-          f.id = bodies.ids[i]; f.life = bodies.life[i]; f.age = 0;
-          f.x = bodies.x[i]; f.z = bodies.z[i];
-          f.dirX = bodies.ux; f.dirZ = bodies.uz;
-        }
         bodies.n = 0;
         queryClock = 1;
       }
@@ -993,14 +975,7 @@ export function createTelekinesisVfx({
         }
         const vf = left.held ? left : (tk.vectorFrom || null);
         const dir = vf && cursor.ok ? telekinesisDirection(vf, cursor, null) : null;
-        bodies.ux = dir?.x ?? 1; bodies.uz = dir?.z ?? 0;
-        for (let i = 0; i < bodies.n; i++) {
-          const muted = dir && mutedBody(i);
-          const id = bodies.ids[i];
-          if (id == null || plateIds.has(id)) continue;
-          pads(bodies.x[i], bodies.z[i], bodies.r[i], bodies.mass[i], dir?.x ?? 1, dir?.z ?? 0,
-            muted ? mutedColor : CREAM, muted ? 0.5 : tk.coldHeld?.includes(id) ? 1 : 0.9);
-        }
+        pulling = !!dir;
         if (dir) {
           // the vector, press point to cursor, then every body's straight path
           const tipX = cursor.x; const tipZ = cursor.z;
@@ -1035,8 +1010,6 @@ export function createTelekinesisVfx({
         if (k >= 1) collapse.n = 0;
         else for (let i = 0; i < collapse.n; i++) drawCollapsing(collapse.box[i], k, reduced);
       }
-      for (const f of interruptions) if (f.age < BODY_FLASH_S) drawFlash(entities,f,wallDt);
-      for (let i = 0; i < MAX_STREAKS; i++) if (flashes[i].age < BODY_FLASH_S) drawFlash(entities, flashes[i], wallDt);
       for (let i = 0; i < MAX_STREAKS; i++) if (streaks[i].age < STREAK_S) drawStreak(entities, streaks[i], wallDt, reduced);
 
       const n = glow.flush() + marks.flush();
@@ -1055,7 +1028,7 @@ export function createTelekinesisVfx({
       SLOW_TIME_POST_UNIFORMS.uSlowTime.value = 0;
     },
     /** Test seam: the live pointer state. */
-    _debug: { right, left, cursor, screen, pending, collapse, bodies, boxes, flashes, streaks, tracks, interruptions, entryAge: entryCurAge },
+    _debug: { right, left, cursor, screen, pending, collapse, bodies, boxes, streaks, tracks, entryAge: entryCurAge },
   };
 
   function streakLive() {

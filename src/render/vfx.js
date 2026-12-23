@@ -408,7 +408,7 @@ import {
 import { createPowerPreview } from './powerPreview.js';
 import { createTelekinesisVfx } from './telekinesisVfx.js';
 import { createPointerRay } from '../core/pointerRay.js';
-import { createTargetReticle, createTargetReticlePrecompile } from './targetReticle.js';
+import { createTargetReticle, createTargetReticlePrecompile, pointerAsleep } from './targetReticle.js';
 import { PowerFx, createPowerFxPrecompileGroup } from './vfx/kit/powerFx.js';
 import { hasPowerDeck, showFieldContacts } from './vfx/kit/powerVisualShared.js';
 import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
@@ -2622,7 +2622,6 @@ export const vfx = {
     add(this._monofilamentBlade && this._monofilamentBlade.mesh);
     add(this._telekinesisVfx && this._telekinesisVfx.group);
     add(this._targetReticle && this._targetReticle.group);
-    add(this._targetReticle && this._targetReticle.sigil && this._targetReticle.sigil.mesh);
     add(this._seamMarkers && this._seamMarkers.mesh);
     add(this._combatBeams && this._combatBeams.group);
     add(this._fieldGeom && this._fieldGeom.mesh);
@@ -8280,7 +8279,7 @@ export const vfx = {
     this._telekinesisLocalize = (x, z, out) => this._toLocalXZ(x, z, out);
     this._telekinesisOpts = { reduced: false };
   },
-  // The pointer: the cursor in flight and, on a lock, the selection circle (sel.targeting S4).
+  // The living pointer: the cursor in flight, and the mark, the hands and the grip it turns into.
   // Read-only; hides the platform cursor only while it is drawing (`state.render.worldPointerLive`).
   _initTargetReticle() {
     if (!this._scene) return;
@@ -8295,7 +8294,7 @@ export const vfx = {
         this.bus.emit('audio:cue', { id: recipe, gain: lockCueGain(phase) });
       },
     });
-    // Debug handle for the live-page probe (a console snippet reads the sigil through it).
+    // Debug handle for the live-page probe.
     try { globalThis.__sfReticle = this._targetReticle; } catch (_) { /* frozen global */ }
   },
   _targetReticle: null,
@@ -8314,6 +8313,8 @@ export const vfx = {
     opts.frame = clk.frame;
     opts.rate = clk.rate;
     if (this._telekinesisVfx) this._telekinesisVfx.update(this.state, this._telekinesisLocalize, opts);
+    opts.held = this._telekinesisVfx?.held() || null;
+    opts.cable = this._tetherCable;
     if (this._targetReticle) this._targetReticle.update(this.state, this._telekinesisLocalize, opts);
   },
 
@@ -10232,6 +10233,7 @@ export const vfx = {
     rope.halfWidth = profile.coreHalfWidth;
     rope.load = l;
     rope.fray = fray;
+    rope.plain = pointerAsleep(this.state);
     if (masslineA11y.animateMotion) {
       rope.drift += step;
       rope.travel += step * (0.02 + 0.16 * l);
