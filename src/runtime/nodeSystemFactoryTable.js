@@ -76,6 +76,7 @@ import { holdfast } from '../systems/holdfast.js';
 import { bellhop } from '../systems/bellhop.js';
 import { practiceYard } from '../systems/practiceYard.js';
 import { pointerBond } from '../systems/pointerBond.js';
+import { strangeCargo } from '../systems/strangeCargo.js';
 import { gravedigger } from '../systems/gravedigger.js';
 import { recoveryEncounter } from '../systems/recoveryEncounter.js';
 import { factionConcord } from '../systems/faction_concord.js';
@@ -176,6 +177,7 @@ export function getNodeSystemFactoryTable(options = {}) {
     bellhop: bellhop,
     practiceYard: practiceYard,
     pointerBond: pointerBond,
+    strangeCargo: strangeCargo,
     gravedigger: gravedigger,
     recoveryEncounter: recoveryEncounter,
     faction_concord: factionConcord,
