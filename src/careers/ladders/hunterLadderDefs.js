@@ -140,7 +140,7 @@ export const HUNTER_LADDER_DEF = Object.freeze({
     Object.freeze({
       id: 'warrant_desk',
       index: 0,
-      title: 'Warrant Desk',
+      title: 'Pick a bounty',
       theme: 'lawful_bounty_intelligence',
       // Framework evaluatePrerequisites requires an array (bare objects pass as empty).
       prerequisites: Object.freeze([unlockPrereq]),
@@ -154,18 +154,18 @@ export const HUNTER_LADDER_DEF = Object.freeze({
         HUNTER_LADDER_LIVE_EVENTS.ENTITY_KILLED,
       ]),
       objective: Object.freeze({
-        playerVisible: 'Pull a clean warrant. Mark HOSTILE only.',
-        teach: 'PATROL and TRADER are never legal bags.',
+        playerVisible: 'Lock a hostile ship.',
+        teach: 'Leave traders and patrols alone.',
       }),
       dialogue: Object.freeze({
-        acceptLine: 'Warrant is clean. Mark HOSTILE only.',
-        successLine: 'Mark confirmed. Bag stays legal.',
-        failLine: 'Wrong hull. Warrant voids.',
-        recoveryLine: 'Pulse contacts. Lock a HOSTILE.',
+        acceptLine: 'I pay for hostiles. Check the tag.',
+        successLine: 'That’s the one.',
+        failLine: 'Wrong ship. No bounty.',
+        recoveryLine: 'Scan again. Find a hostile.',
       }),
       recovery: Object.freeze({
         cooldownS: 15,
-        hint: 'Pulse contacts. Lock a HOSTILE.',
+        hint: 'Scan again. Find a hostile.',
       }),
       rewards: Object.freeze({
         credits: 120,
@@ -184,7 +184,7 @@ export const HUNTER_LADDER_DEF = Object.freeze({
     Object.freeze({
       id: 'doctrine_pursuit',
       index: 1,
-      title: 'Doctrine Pursuit',
+      title: 'Stay on their tail',
       theme: 'pursuit_escalation_doctrine',
       prerequisites: Object.freeze([
         Object.freeze({
@@ -201,18 +201,18 @@ export const HUNTER_LADDER_DEF = Object.freeze({
         HUNTER_LADDER_LIVE_EVENTS.ENTITY_KILLED,
       ]),
       objective: Object.freeze({
-        playerVisible: 'Hold pursuit through the doctrine telegraph.',
-        teach: 'Read the tell. Do not splash clean hulls.',
+        playerVisible: 'Stay close till the mark makes a move.',
+        teach: 'Watch the mark. Mind the traffic.',
       }),
       dialogue: Object.freeze({
-        acceptLine: 'Hold the line through its doctrine.',
-        successLine: 'Doctrine read. Window open.',
-        failLine: 'Mark broke contact or heat rose.',
-        recoveryLine: 'Reacquire. Stay on the HOSTILE.',
+        acceptLine: 'Keep up. They’ll show their hand.',
+        successLine: 'There. Now.',
+        failLine: 'Lost them or picked up heat.',
+        recoveryLine: 'Find your mark. Stick close.',
       }),
       recovery: Object.freeze({
         cooldownS: 20,
-        hint: 'Reacquire. Stay on the HOSTILE.',
+        hint: 'Find your mark. Stick close.',
       }),
       rewards: Object.freeze({
         credits: 180,
@@ -239,7 +239,7 @@ export const HUNTER_LADDER_DEF = Object.freeze({
     Object.freeze({
       id: 'escalation_package',
       index: 2,
-      title: 'Escalation Package',
+      title: 'Survive the counterattack',
       theme: 'pursuit_escalation',
       prerequisites: Object.freeze([
         Object.freeze({
@@ -256,18 +256,18 @@ export const HUNTER_LADDER_DEF = Object.freeze({
         HUNTER_LADDER_LIVE_EVENTS.AI_FLEE,
       ]),
       objective: Object.freeze({
-        playerVisible: 'Survive the package. Keep the bag clean.',
-        teach: 'Civilian splash voids the warrant.',
+        playerVisible: 'Ride out the counterattack. Keep civilians clear.',
+        teach: 'Hit a civilian and the job’s off.',
       }),
       dialogue: Object.freeze({
-        acceptLine: 'Package inbound. Keep the bag clean.',
-        successLine: 'Escalation down. Warrant still legal.',
-        failLine: 'Splash fire burned the warrant.',
-        recoveryLine: 'Reset. Hostiles only.',
+        acceptLine: 'Here it comes. Watch your fire.',
+        successLine: 'Still in one piece. So’s the bounty.',
+        failLine: 'You hit the wrong ship.',
+        recoveryLine: 'Try again. Hostiles only.',
       }),
       recovery: Object.freeze({
         cooldownS: 30,
-        hint: 'Reset. Hostiles only.',
+        hint: 'Try again. Hostiles only.',
       }),
       rewards: Object.freeze({
         credits: 320,
@@ -287,7 +287,7 @@ export const HUNTER_LADDER_DEF = Object.freeze({
     Object.freeze({
       id: 'capture_window',
       index: 3,
-      title: 'Capture Window',
+      title: 'Take them alive',
       theme: 'capture_choice_consequence',
       prerequisites: Object.freeze([
         Object.freeze({
@@ -306,19 +306,19 @@ export const HUNTER_LADDER_DEF = Object.freeze({
       // Step rewards empty — capture/execute choice consequences pay once.
       rewards: Object.freeze({}),
       objective: Object.freeze({
-        playerVisible: 'Disable the mark. Capture or finish clean.',
-        teach: 'No boarding sim — disable, declare, custody.',
+        playerVisible: 'Disable the mark. Bring them in or finish them.',
+        teach: 'Decide once their engines quit.',
       }),
       dialogue: Object.freeze({
-        acceptLine: 'Disable the mark. Capture or finish clean.',
-        successLineCapture: 'Custody sealed. Warrant closed soft.',
-        successLineExecute: 'Clean kill. Bag paid.',
-        failLine: 'Warrant burned. Heat or wrong hull.',
-        recoveryLine: 'Clear heat. Pull a fresh mark.',
+        acceptLine: 'Take out the drive. Then decide.',
+        successLineCapture: 'Alive. I’ll take it from here.',
+        successLineExecute: 'Dead. Here’s your cut.',
+        failLine: 'No bounty. Check your record.',
+        recoveryLine: 'Clear your name. Pick another mark.',
       }),
       recovery: Object.freeze({
         cooldownS: 35,
-        hint: 'Clear heat. Pull a fresh mark.',
+        hint: 'Clear your name. Pick another mark.',
       }),
       choices: Object.freeze([
         Object.freeze({
@@ -352,7 +352,7 @@ export const HUNTER_LADDER_DEF = Object.freeze({
         }),
         Object.freeze({
           id: 'execute',
-          label: 'Finish clean',
+          label: 'Kill the mark',
           consequences: Object.freeze([
             Object.freeze({
               event: LADDER_REWARD_EVENTS.GRANT_CREDITS,
@@ -385,7 +385,7 @@ export const HUNTER_LADDER_DEF = Object.freeze({
     Object.freeze({
       id: 'ledger_choice',
       index: 4,
-      title: 'Ledger Choice',
+      title: 'Pick a buyer',
       theme: 'capture_choice_intelligence',
       prerequisites: Object.freeze([
         Object.freeze({
@@ -400,19 +400,19 @@ export const HUNTER_LADDER_DEF = Object.freeze({
       ]),
       rewards: Object.freeze({}),
       objective: Object.freeze({
-        playerVisible: 'File the bag with law, or sell it dark.',
-        teach: 'One stamp only. Dark pays more; law pays clean.',
+        playerVisible: 'Hand the bounty to the law or sell it off the books.',
+        teach: 'The back room pays more. Word gets out.',
       }),
       dialogue: Object.freeze({
-        acceptLine: 'File the bag or sell it dark.',
-        successLineLaw: 'Ledger sealed with the law.',
-        successLineDark: 'Dark desk paid. Watch your heat.',
-        failLine: 'Desk refused. Clear your name.',
-        recoveryLine: 'Pick a desk. One stamp only.',
+        acceptLine: 'Who gets the bounty?',
+        successLineLaw: 'Law’s got it.',
+        successLineDark: 'Back room paid. Watch your tail.',
+        failLine: 'Come back with a clean record.',
+        recoveryLine: 'One bounty. Pick one buyer.',
       }),
       recovery: Object.freeze({
         cooldownS: 20,
-        hint: 'Pick a desk. One stamp only.',
+        hint: 'One bounty. Pick one buyer.',
       }),
       choices: Object.freeze([
         Object.freeze({
@@ -447,7 +447,7 @@ export const HUNTER_LADDER_DEF = Object.freeze({
         }),
         Object.freeze({
           id: 'sell_dark',
-          label: 'Sell dark',
+          label: 'Sell off the books',
           requires: Object.freeze(['blackmarket_dock']),
           // Dark path is rep-only for heat — never emit heat:delta.
           consequences: Object.freeze([
@@ -484,7 +484,7 @@ export const HUNTER_LADDER_DEF = Object.freeze({
     Object.freeze({
       id: 'role_hull_capstone',
       index: 5,
-      title: 'Shiv Command',
+      title: 'Buy a Shiv',
       theme: 'physical_role_hull_ownership',
       prerequisites: Object.freeze([
         Object.freeze({
@@ -495,18 +495,18 @@ export const HUNTER_LADDER_DEF = Object.freeze({
       ]),
       eventsConsumed: Object.freeze([HUNTER_LADDER_LIVE_EVENTS.SHIP_PURCHASED]),
       objective: Object.freeze({
-        playerVisible: 'Own a Shiv. Carry the next warrant in it.',
-        teach: 'A career becomes physical when the right hull is yours.',
+        playerVisible: 'Own a Shiv for the next hunt.',
+        teach: 'Look in the Shipyard.',
       }),
       dialogue: Object.freeze({
-        acceptLine: 'Own a Shiv. Carry the next warrant in it.',
-        successLine: 'Shiv registered. Warrant work is yours.',
-        failLine: 'No Shiv on the ownership ledger.',
-        recoveryLine: 'Register a Shiv. Warrants wait.',
+        acceptLine: 'Get a Shiv. You’ll need the speed.',
+        successLine: 'That Shiv’ll do.',
+        failLine: 'You still need a Shiv.',
+        recoveryLine: 'Come back with a Shiv.',
       }),
       recovery: Object.freeze({
         cooldownS: 0,
-        hint: 'Register a Shiv. Warrants wait.',
+        hint: 'Come back with a Shiv.',
       }),
       rewards: Object.freeze({}),
       params: Object.freeze({ roleHullDefId: HUNTER_ROLE_HULL_DEF_ID }),

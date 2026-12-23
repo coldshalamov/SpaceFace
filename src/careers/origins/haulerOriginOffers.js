@@ -208,8 +208,8 @@ export function buildHaulerSideLotOffer(state, contract) {
   const seed = (state && state.meta && state.meta.seed) || 1;
   const commodityId = 'cmdty_stolen_goods';
   const cargoValue = COMMODITY_BY_ID.get(commodityId).basePrice;
-  const copy = 'One stolen crate back to Helios. Catch a gap between patrols for 480 cr. '
-    + 'Hand it over at inspection and lose the bonus. Get caught and pay a fine. Your freight wage is already paid.';
+  const copy = 'Slip one stolen crate past patrols to Helios. 480 cr. '
+    + 'Surrender it and lose the bonus. Get caught and pay a fine. You keep your freight pay.';
 
   return {
     id: haulerMissionId(seed, 'side_lot', 0, hash32(seed, contract.missionId)),

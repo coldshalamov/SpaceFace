@@ -308,7 +308,7 @@ function buildCareerOfferView(state, origins, careerId = null, focusedCareerId =
       return {
         careerId: HAULER_CAREER_ID,
         title: 'Hauler',
-        line: step && step.acceptLine || 'Real bid and ask. The bond can burn.',
+        line: step && step.acceptLine || 'Check the price they’ll actually pay.',
         acceptLabel: own.stepIndex > 0 ? 'START FREIGHT CONTRACT' : HAULER_ORIGIN_OFFER_COPY.acceptLabel,
         declineLabel: 'Decline',
         status: own.status,
@@ -342,7 +342,7 @@ function buildCareerOfferView(state, origins, careerId = null, focusedCareerId =
       return {
         careerId: HUNTER_ORIGIN_ID,
         title: 'Hunter',
-        line: routes.hunter.contractIndex > 0 ? 'Legal HOSTILE marks only. Heat voids the bag.'
+        line: routes.hunter.contractIndex > 0 ? 'Stick to hostiles. Get wanted and I can’t pay you.'
           : `Rook Nine · ${fee} cr dead, ${yardAliveFee(fee)} alive. Ease off for 1 s below 40% hull.`,
         acceptLabel: 'Take hunter path',
         declineLabel: 'Decline',
@@ -365,7 +365,7 @@ function buildCareerOfferView(state, origins, careerId = null, focusedCareerId =
       return {
         careerId: PROSPECTOR_ORIGIN_ID,
         title: 'Prospector',
-        line: 'Scan, crack, sell. A full hold jams you.',
+        line: 'Scan the rock. Cut the seam. Leave room for ore.',
         acceptLabel: view.acceptLabel || 'Take the kit',
         declineLabel: 'Decline',
         status: routes.prospector.status === ORIGIN_ROUTE_STATUS.IDLE
@@ -438,9 +438,9 @@ export function getCareerProgress(state, careerId = null) {
 // register (build_map voice): a person with a stamp or a scale, one concrete
 // object, under ten words, no instruction. The Mission Log keeps the offer.
 const CAREER_BAR_INTRODUCTIONS = Object.freeze({
-  [HAULER_CAREER_ID]: { sender: 'BOND BROKER — HELIOS BAR', text: 'Bonded freight. Lose the crate, the bond is yours.' },
-  [HUNTER_ORIGIN_ID]: { sender: 'BOUNTY CLERK — HELIOS BAR', text: 'Legal marks only. A Wanted pilot collects nothing.' },
-  [PROSPECTOR_ORIGIN_ID]: { sender: 'ASSAYER — HELIOS BAR', text: 'I pay for cracked rock. By weight, never by story.' },
+  [HAULER_CAREER_ID]: { sender: 'Freight broker', text: 'First load’s food. Coalition’s a short haul from Helios.' },
+  [HUNTER_ORIGIN_ID]: { sender: 'Bounty clerk', text: 'I pay for the mark. Leave the traders alone.' },
+  [PROSPECTOR_ORIGIN_ID]: { sender: 'Assayer', text: 'Bring me ore. I’ve got scales.' },
 });
 
 /**
@@ -817,7 +817,7 @@ export function createCareerOriginsSystem() {
       if (route && route.status === ORIGIN_ROUTE_STATUS.RECOVERING && !route.activeMissionId) {
         const posted = this._postRouteContract(id);
         if (posted.ok) return posted;
-        emit(this.bus, 'toast', { text: 'Contract reissue unavailable. Try again shortly.', kind: 'info', ttl: 3 });
+        emit(this.bus, 'toast', { text: 'No fresh job yet. Try again shortly.', kind: 'info', ttl: 3 });
         return posted;
       }
 
@@ -840,7 +840,7 @@ export function createCareerOriginsSystem() {
         return { ok: true, offer: view };
       }
       const reason = result && result.reason || 'reoffer_cooldown';
-      emit(this.bus, 'toast', { text: 'That path is cooling down. Keep flying, then retry.', kind: 'info', ttl: 3 });
+      emit(this.bus, 'toast', { text: 'Give it a minute. They’re still hiring.', kind: 'info', ttl: 3 });
       return { ok: false, reason };
     },
 
@@ -1057,7 +1057,7 @@ export function createCareerOriginsSystem() {
         this._stampMissionMarker('hauler', hauler.activeContract.missionId, {
           markerId: `origin:hauler:${hauler.activeContract.stepId}`,
           originStepId: hauler.activeContract.stepId,
-          mapLabel: 'Complete the active freight contract',
+          mapLabel: 'Finish the freight run',
         });
       }
       for (const careerId of Object.keys(CAREER_ORIGIN_CONTRACTS)) {
@@ -1116,7 +1116,7 @@ export function createCareerOriginsSystem() {
           recovering: true,
           contractIndex: route.contractIndex,
           attempt: route.attempt,
-          recovery: 'Dock to reissue the writ.',
+          recovery: 'Dock for another shot at the mark.',
         });
         return true;
       }
@@ -1219,7 +1219,7 @@ export function createCareerOriginsSystem() {
       }
       if (meta.routes[careerId]) meta.routes[careerId].upgradeGranted = true;
       emit(this.bus, 'toast', {
-        text: `${kit.label} issued. Fit it at Outfitting.`, kind: 'success', ttl: 5,
+        text: `${kit.label} is yours. Fit it in Shipworks.`, kind: 'success', ttl: 5,
       });
       return true;
     },
@@ -1255,7 +1255,7 @@ export function createCareerOriginsSystem() {
       emit(this.bus, 'toast', {
         text: fitted
           ? `${kit.label} is on the hitch. The drill amp is in the hold.`
-          : `${kit.label} starter kit issued. Fit it when ready.`,
+          : `${kit.label} is yours. Fit it in Shipworks.`,
         kind: 'success',
         ttl: 5,
       });

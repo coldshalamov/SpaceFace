@@ -72,8 +72,8 @@ export const PROSPECTOR_STEPS = Object.freeze({
   extract: Object.freeze({
     id: 'extract',
     index: 1,
-    title: 'Extract under load',
-    objective: 'Cut ore. At the Helios hopper, crack the iron tooth and tow its core clear to open a shortcut.',
+    title: 'Cut the seam',
+    objective: 'Cut ore. At Helios, break the iron tooth and tow its core clear.',
     teach: 'extraction_risk',
     authorities: Object.freeze(['mining', 'tether', 'cargo', 'mass']),
     listen: Object.freeze([
@@ -113,7 +113,7 @@ export const PROSPECTOR_OFFER = Object.freeze({
   originId: PROSPECTOR_ORIGIN_ID,
   binding: false,
   title: 'Prospector path',
-  blurb: 'Scan, crack, sell. No contract binds you.',
+  blurb: 'Scan a rock. Cut it. Sell what you can carry.',
   acceptLabel: 'Take the kit',
   declineLabel: 'Not now',
   stepsPreview: PROSPECTOR_STEP_IDS.map((id) => PROSPECTOR_STEPS[id].title),

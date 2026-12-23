@@ -16,13 +16,13 @@ export function yardAliveFee(deadFee) {
 }
 
 export function yardWritTerms(deadFee) {
-  return `Rook Nine. ${deadFee} cr dead, ${yardAliveFee(deadFee)} cr alive. Below 40% hull, ease off for one second and he’ll yield. Reel him inside 60 m and tow him to Helios. No pay for shooting a prisoner.`;
+  return `Rook Nine, outer yard. ${deadFee} cr dead, ${yardAliveFee(deadFee)} cr alive. Below 40% hull, hold fire one second. Reel him close and tow him to Helios. No pay for shooting a prisoner.`;
 }
 
 export function yardWritObjective(m) {
   if (m?.storyTag !== YARD_WRIT.storyTag) return null;
   if (m.params?.yardCustody === 'secured') return `Tow Rook Nine to Helios · ${m.reward_cr} cr`;
-  if (m.params?.yardCustody) return 'Rook yielded · reel inside 60 m, then tow to Helios';
+  if (m.params?.yardCustody) return 'He’s given up. Reel him close and tow him to Helios.';
   return 'Rook Nine · pause fire for 1 s below 40% hull to take him alive';
 }
 
@@ -44,22 +44,22 @@ export const HUNTER_ORIGIN_STEPS = Object.freeze([
   Object.freeze({
     id: 'identify',
     index: 0,
-    title: 'Mark the Mark',
+    title: 'Pick the mark',
     verb: 'Identify',
-    line: 'Lock a HOSTILE. Leave patrols clean.',
+    line: 'Lock a hostile. Leave patrols alone.',
     teach: 'target_identification',
-    objective: 'Confirm a legal hostile mark (HOSTILE), not PATROL or TRADER.',
+    objective: 'Check the tag. A trader or patrol won’t pay.',
     successEvent: 'hunterOrigin:identified',
     failCodes: Object.freeze(['marked_lawful', 'marked_civilian', 'no_mark']),
   }),
   Object.freeze({
     id: 'pursuit',
     index: 1,
-    title: 'Hold the Line',
+    title: 'Stay on the tail',
     verb: 'Pursue',
-    line: 'Stay on the mark through its doctrine.',
+    line: 'Stick with them till they make their move.',
     teach: 'pursuit_under_doctrine',
-    objective: 'Maintain pursuit contact until the doctrine telegraph window opens.',
+    objective: 'Stay close. Watch for the turn.',
     // Fixed-timestep: 60 Hz × 4.5 s ≈ 270 ticks of sustained pursuit contact.
     pursuitContactTicks: 270,
     successEvent: 'hunterOrigin:pursuitHeld',
@@ -68,11 +68,11 @@ export const HUNTER_ORIGIN_STEPS = Object.freeze([
   Object.freeze({
     id: 'counterplay',
     index: 2,
-    title: 'Answer Clean',
+    title: 'Finish the hunt',
     verb: 'Counter',
-    line: 'Read the telegraph. Finish the bag clean.',
+    line: 'Watch their guns. Keep yours off the traffic.',
     teach: 'counterplay_and_clean_finish',
-    objective: 'Survive the counter window or clean-kill the hostile mark without raising WANTED heat.',
+    objective: 'Ride out the attack or kill the mark. Stay off the wanted list.',
     successEvent: 'hunterOrigin:counterplayDone',
     failCodes: Object.freeze(['illegal_kill', 'heat_spiked', 'counter_failed']),
   }),
@@ -143,14 +143,14 @@ export const HUNTER_ORIGIN_EVENTS = Object.freeze({
  * Recovery copy for lawful failure paths. One voice, actionable, and safe for the inline hint UI.
  */
 export const HUNTER_RECOVERY_HINTS = Object.freeze({
-  marked_lawful: 'Lawful marks void the bag. Re-mark a HOSTILE.',
-  marked_civilian: 'Traders are not quarry. Re-mark a HOSTILE.',
+  marked_lawful: 'That hull’s clean. Find a hostile.',
+  marked_civilian: 'That’s a trader. Find a hostile.',
   no_mark: 'No mark locked. Pulse and try again.',
-  mark_lost: 'Mark broke contact. Reacquire and hold.',
-  illegal_fire: 'Hold fire on clean hulls. Reset the mark.',
-  illegal_kill: 'Piracy voids the bag. Clear heat, re-mark.',
-  heat_spiked: 'WANTED heat burns the contract. Slip the zone.',
-  counter_failed: 'Missed the telegraph. Wait the next window.',
+  mark_lost: 'Lost them. Get back on their tail.',
+  illegal_fire: 'That hull’s clean. Hold fire.',
+  illegal_kill: 'That’s piracy. Clear your name first.',
+  heat_spiked: 'You’re wanted. No pay till that’s clear.',
+  counter_failed: 'Missed it. Watch for the next move.',
 });
 
 export function stepDefAt(index) {
