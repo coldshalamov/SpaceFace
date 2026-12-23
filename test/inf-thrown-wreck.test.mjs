@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
+import { createRunState } from '../src/core/runState.js';
 import { deedRecord, DEED_KINDS, peekDeedRecord } from '../src/systems/deedRecord.js';
 import { thrownWreckBarkFor } from '../src/data/barks.js';
 
@@ -101,4 +102,12 @@ test('the witness bank speaks the physics, in one register', () => {
   assert.ok(lines.size >= 1 && [ ...lines ].every((l) => typeof l === 'string' && l.length > 8));
   assert.ok([ ...lines ].some((l) => /threw|sent in|collision|moving/.test(l)),
     'the lines name the physics, not a grudge');
+});
+
+test('in a Swarm run the thrown wreck is still called out, but no bar in Adventure hears of it', () => {
+  const { sys, state, events } = system();
+  state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 7 }), phase: 'active' };
+  sys._onKilled(killPayload());
+  assert.equal(events.length, 1);
+  assert.equal(peekDeedRecord(state)?.deeds?.length || 0, 0);
 });
