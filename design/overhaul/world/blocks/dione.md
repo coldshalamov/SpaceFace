@@ -45,7 +45,7 @@ since you came near. You sink a little way, touch it, and it's yours.
 twice the speed you can fly. Miss, and you've thrown a barge at a customs house.
 
 **Then you put other people in it.** Whoever's chasing you follows you over the scoop. Customs parks its cutter there, because it's flat, and it's always parked there. Anything at all on that end goes down the road like a shell: a rock, a bag of
-ore for the Exchange, a [boot](boot.md) with somebody attached.
+ore for the Exchange, a [harpoon skiff](harpoons.md) with somebody in it.
 
 **The rate.** What lands decides how far it goes, so it's a game about finding the biggest thing you can get moving. There's a row of scratches down the road with the names of ships beside them, and yours goes on it where you stopped.
 

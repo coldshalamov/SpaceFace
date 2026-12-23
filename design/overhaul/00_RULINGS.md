@@ -741,7 +741,7 @@ Each is easy to flip. They set the order of work. None removes anything from the
 7. **The break roll and the two views.** The owner suggested a rail-shooter roll for the chase view on 20 December. The
    director's numbers: double-tap a turn key, 0.45 s, 1.2 hull widths, a missile's lock breaks in the middle 0.25 s,
    1.2 s between rolls. It works in both views and the game never switches view ([Combat](03_COMBAT.md), 12).
-8. **Height exists only inside marked places.** The lane stays flat, so no existing fight or replay changes.
+8. ~~**Height exists only inside marked places.**~~ **Ended by the owner, 22 December:** behind your ship you fly up and down anywhere in Adventure. From above, and in Swarm, it stays flat.
 9. **The first hour holds an outlaw's door and a builder's door:** a fence at the Helios bar and a first claim for 600 cr
    from the Helios dockmaster. Today both are a sector away.
 10. **Kiln's bet moves out of round one** to the breath between rounds, as one line with one key.
@@ -857,18 +857,23 @@ The owner asked for the repo's plans to match [the world pages](world/README.md)
   on the charge sheet. Nobody dies in the Pit, and no machine reads anything aloud.
 - **Rooms two and three are flown once before their rounds are written.** Lagrange with the core you feed, and Cryo with holes in the ice.
 
+- **There are two views, and both are just how you fly.** The owner: "you can just switch views to third person camera view behind you, which allows you to fly up and down which
+  normally you can't, it shouldn't turn into some stupid occasional event thing". So: no prompt, no animation, no marked spot. Anywhere in Adventure. Some things can only be
+  found that way ([shared rules](world/blocks/ground.md)). This ends call 8 of 20 December.
+- **The police use harpoons and not the energy Rope.** One line slows you, two really slow you, three has to be dealt with. A boost, a push or killing the ship gets rid of them,
+  and the ships are light. The owner is nervous about it being frustrating: "being able to get away or do SOMETHING is what matters". The [harpoon page](world/blocks/harpoons.md) turns that
+  into rules on how often, and says what to cut first.
+- **The ending can wait.** The owner doesn't mind which it is, since nobody will see it for a long time. The [moon](world/blocks/story.md) stands and the old second half stays held at 100.
+
 ### Open questions from the world pages, 22 December
 
 The older call stands on each of these until the owner says otherwise.
 
 | The call today | What the pages would like |
 |---|---|
-| Height only inside marked places (call 8, 20 December) | Free climbing and diving in the chase view across Adventure, once one cave and one open climb are fun ([shared rules](world/blocks/ground.md)) |
 | An Adventure fight is a handful of ships | A crowd of eight to fifteen in ten places you choose to go to. Still a handful on the road ([crowds](world/blocks/crowds.md)) |
 | A haul bursts in empty air after two and a half seconds | A haul with a [strange thing](world/blocks/strange.md) in the middle does not |
 | On a pad the right stick brings the nose round | Aiming with the right stick on its own, with today's way kept as a choice ([flight](world/atlas/flight.md)) |
-| Contract 47-A keeps its second half and five endings | You tow [the moon](world/blocks/story.md) home. The old second half is held at 100 until there is an answer |
-| Being caught costs money | The police bolt [a lump of iron](world/blocks/boot.md) to your ship |
 | Gates stay where they are | They [move in](world/atlas/research.md#the-empty-road). The chart feels fuller and the world gets smaller |
 | The store's second line is "They complain the whole way." | A new one, since nobody complains now |
 

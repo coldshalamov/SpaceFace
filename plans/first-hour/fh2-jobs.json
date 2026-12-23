@@ -17,9 +17,9 @@
     {"id":"world-warships","scope":"foundation","direction":"Between the warships: every gun looks at what you throw, so you choose where it lands.","parts":["SIM-IO-FLEETS","SIM-IO-GUNS-LOOK","CONTENT-IO-GUNBOATS"]},
     {"id":"world-outer-places","scope":"foundation","direction":"First versions of the seven outer places: Sker, Nyx, Kepler, Orcus, Veil, Triton and Eunomia, each its one rule in grey shapes before anything else.","parts":["SIM-SKER-HANGING-SHIPS","FX-SKER-SHADOWS","CONTENT-SKER-FLOOR-NIGHT","SIM-NYX-DUST","FX-NYX-TRAILS","CONTENT-NYX-RUNNER","SIM-KEPLER-NO-ENGINE","CONTENT-KEPLER-COURSE","SIM-ORCUS-ROWS","SIM-VEIL-WAVE","CONTENT-VEIL-SURFER","CONTENT-TRITON-EUNOMIA-GATE","SIM-TRITON-GROOVE","SIM-EUNOMIA-LINERS","CONTENT-EUNOMIA-PULL-PAY"]},
     {"id":"world-pallas","scope":"foundation","direction":"The stones at Pallas are the whole place: eight stand, twenty-four fly home, and somebody is always stealing them.","parts":["CONTENT-PALLAS-STANDING-STONES","CONTENT-PALLAS-STONE-THIEVES"]},
-    {"id":"world-fuller-chart","scope":"foundation","direction":"The chart feels full because the long blanks are gone, going up means pointing up, and there is something to do with your hands on the quiet bits.","parts":["SIM-GATES-COME-CLOSER","PLAY-SPIN-YOUR-LOAD","PLAY-CLIMB-WITH-THE-NOSE"]},
+    {"id":"world-fuller-chart","scope":"foundation","direction":"The chart feels full because the long blanks are gone, going up means pointing up, and there is something to do with your hands on the quiet bits.","parts":["SIM-GATES-COME-CLOSER","PLAY-SPIN-YOUR-LOAD","SIM-HEIGHT-EVERYWHERE", "PLAY-CLIMB-WITH-THE-NOSE"]},
     {"id":"world-strange-cargo","scope":"foundation","direction":"Seven things keep their home's trick wherever you tow them, so every place is new again once you have one.","parts":["SIM-STRANGE-FIRST-THREE","FX-STRANGE-WANTS","SIM-STRANGE-LUMP","SIM-STRANGE-SECOND-FOUR","CONTENT-STRANGE-IN-THE-CRATE"]},
-    {"id":"world-everybodys-ropes","scope":"foundation","direction":"Other people can do to you what you do to them, which is where the jokes and the frights come from.","parts":["SIM-ROPES-FOR-EVERYONE","SIM-DOCK-MOUTH-JAMS","CONTENT-DARK-LINES","SIM-LAW-BOOT"]},
+    {"id":"world-everybodys-ropes","scope":"foundation","direction":"Other people can do to you what you do to them, which is where the jokes and the frights come from.","parts":["SIM-ROPES-FOR-EVERYONE","SIM-DOCK-MOUTH-JAMS","CONTENT-DARK-LINES","SIM-LAW-HARPOONS"]},
     {"id":"world-three-hosts","scope":"foundation","direction":"The three sectors that only had an arena in them get a reason to go: catching, posting and pulling.","parts":["CONTENT-PROTEUS-POST-OFFICE","CONTENT-PROTEUS-SKIMMERS","CONTENT-RHEA-CATCHERS","CONTENT-RHEA-KNOCKERS","CONTENT-HAUMEA-LONG-PULL","CONTENT-HAUMEA-DOWN"]},
     {"id":"world-roads-with-a-choice","scope":"foundation","direction":"Each long road gives you one thing to decide on the way.","parts":["SIM-ORCUS-FETCH","SIM-SEDNA-CONVOYS","SIM-CHIME-GIVES-IT-BACK","SIM-ERIS-DRIFT"]},
     {"id":"world-moon","scope":"foundation","direction":"You wake a stolen moon and tow it home, and the tow is proved first with a grey ball.","parts":["SIM-MOON-TOW","SIM-MOON-RING","CONTENT-MOON-TUNNEL"]},
@@ -53213,7 +53213,7 @@
     {
       "id": "PLAY-RISE-DESCEND",
       "board": "engine",
-      "title": "Rise and descend: two keys that move the ship up and down inside a deep place",
+      "title": "Two keys fly you up and down whenever you are behind your ship",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
@@ -53242,8 +53242,8 @@
         "test/demo-hud-3.test.mjs",
         "test/b0-one-verb.test.mjs"
       ],
-      "player": "Inside a deep place, Page Up and Page Down (and the pad and touch equivalents) lift and sink the ship. Let go and it holds its height. Outside such a place the keys do nothing and say why.",
-      "design": "World pages, 22 December 2026 (design/overhaul/world/blocks/ceres.md, design/overhaul/world/blocks/ground.md). Read this first. Where the text or the brief below differs, this wins: This cave is the test of going down. (blocks/ceres.md) Goes with the first cave. Keep its 32 a second for hovering. PLAY-CLIMB-WITH-THE-NOSE does the rest. (blocks/ground.md)\n\nStep two of vertical flight. SIM-HEIGHT-STATE (79eea40a47) is in: `state.depthBoxes` rows `{ id, at: { x, z }, halfX, halfZ, floorY, ceilingY }` and `depthBoxAt(state.depthBoxes, x, z, y)` (src/core/physics/floorLaw.js :31) answer whether a point is inside a box; bodies inside are already free in height. 1. src/data/inputBindingLabels.js: add `rise: ['PageUp'],` and `descend: ['PageDown'],` after `brake` in both `DEFAULT_BINDINGS` (:62) and `PILOT_BINDINGS` (~:84). They rebind like every other flight action. Pad and touch arrive with PLAY-FLY-TO-SIGHT. 2. src/systems/input.js `projectPilotFlightControls` (:311): add params `rise = false, descend = false` and `projected.vertical = (rise ? 1 : 0) - (descend ? 1 : 0);`. Its live caller passes the held state of the `rise` and `descend` bindings exactly as it passes `brakeHeld`. 3. src/systems/flightV3.js, the player's flight step: `const box = depthBoxAt(state.depthBoxes, p.pos.x, p.pos.z, p.pos.y || 0)`. Inside a box: target vertical speed `vyT = 32 * vertical`; within 12 units of `ceilingY` (climbing) or `floorY` (sinking) scale `vyT` by `distance / 12` so it reaches 0 at the wall. Move `vy = p.vel.y || 0` toward `vyT` at 64 wu/s² while a key is held and 80 wu/s² when none is (release holds altitude; assisted flight stays level), and apply the change as `queuePhysicsImpulse(p, { x: 0, y: (vyNext - vy) * p.mass, z: 0 })` (already imported at :26). Write `p.data.climb01 = clamp(vyNext / 32, -1, 1)` for the renderer. Outside a box: on the tick `vertical` goes from 0 to non-zero, `bus.emit('ui:toast', { text: 'Nothing above or below here.', duration: 2 })`, at most once per 3 s of simTime. 4. src/render/shipMicroMotion.js: add `0.419 * (entity.data.climb01 || 0)` (24 degrees, nose up on a climb) to the drawn pitch target beside the throttle-load pitch (:2478), times `poseScale`. Rope, powers and guns keep working while climbing; their aim in depth is SIM-HEIGHT-COMBAT. This moves replays only for routes that enter a box (none recorded today).",
+      "player": "Behind your ship, two keys under your left hand take you up and down. Let go and you hold your height. From above you fly flat.",
+      "design": "World pages, 22 December 2026 (design/overhaul/world/blocks/ground.md, \"Two views, all the time\"). Read this first. Where the text below differs, this wins: height is not only for marked places. Behind the ship the pilot flies up and down anywhere in Adventure (SIM-HEIGHT-EVERYWHERE makes each sector one big depth box), so \"inside a depth box\" below means \"everywhere in Adventure\", and never in Swarm. Also: the keys do something only in the chase view. Drop the \"Nothing above or below here.\" message altogether, and never show a prompt for them. Page Up and Page Down are too far from WASD to fly with: pick two free keys the left hand reaches (R and Z look free) and keep the Page keys as spares. Test it in the first cave and on one open road.\n\nWorld pages, 22 December 2026 (design/overhaul/world/blocks/ceres.md, design/overhaul/world/blocks/ground.md). Read this first. Where the text or the brief below differs, this wins: This cave is the test of going down. (blocks/ceres.md) Goes with the first cave. Keep its 32 a second for hovering. PLAY-CLIMB-WITH-THE-NOSE does the rest. (blocks/ground.md)\n\nStep two of vertical flight. SIM-HEIGHT-STATE (79eea40a47) is in: `state.depthBoxes` rows `{ id, at: { x, z }, halfX, halfZ, floorY, ceilingY }` and `depthBoxAt(state.depthBoxes, x, z, y)` (src/core/physics/floorLaw.js :31) answer whether a point is inside a box; bodies inside are already free in height. 1. src/data/inputBindingLabels.js: add `rise: ['PageUp'],` and `descend: ['PageDown'],` after `brake` in both `DEFAULT_BINDINGS` (:62) and `PILOT_BINDINGS` (~:84). They rebind like every other flight action. Pad and touch arrive with PLAY-FLY-TO-SIGHT. 2. src/systems/input.js `projectPilotFlightControls` (:311): add params `rise = false, descend = false` and `projected.vertical = (rise ? 1 : 0) - (descend ? 1 : 0);`. Its live caller passes the held state of the `rise` and `descend` bindings exactly as it passes `brakeHeld`. 3. src/systems/flightV3.js, the player's flight step: `const box = depthBoxAt(state.depthBoxes, p.pos.x, p.pos.z, p.pos.y || 0)`. Inside a box: target vertical speed `vyT = 32 * vertical`; within 12 units of `ceilingY` (climbing) or `floorY` (sinking) scale `vyT` by `distance / 12` so it reaches 0 at the wall. Move `vy = p.vel.y || 0` toward `vyT` at 64 wu/s² while a key is held and 80 wu/s² when none is (release holds altitude; assisted flight stays level), and apply the change as `queuePhysicsImpulse(p, { x: 0, y: (vyNext - vy) * p.mass, z: 0 })` (already imported at :26). Write `p.data.climb01 = clamp(vyNext / 32, -1, 1)` for the renderer. Outside a box: on the tick `vertical` goes from 0 to non-zero, `bus.emit('ui:toast', { text: 'Nothing above or below here.', duration: 2 })`, at most once per 3 s of simTime. 4. src/render/shipMicroMotion.js: add `0.419 * (entity.data.climb01 || 0)` (24 degrees, nose up on a climb) to the drawn pitch target beside the throttle-load pitch (:2478), times `poseScale`. Rope, powers and guns keep working while climbing; their aim in depth is SIM-HEIGHT-COMBAT. This moves replays only for routes that enter a box (none recorded today).",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/flightV3.js,src/data/inputBindingLabels.js,src/systems/input.js,src/render/shipMicroMotion.js,test/flight-rise-descend.test.mjs -- node --test test/flight-rise-descend.test.mjs test/ilex-ark.test.mjs test/night-p08.test.mjs test/demo-hud-3.test.mjs test/b0-one-verb.test.mjs. The new test, through projectPilotFlightControls and the live flight step with one depth box: holding rise reaches 32 wu/s (not more), releasing brakes to 0 within 0.5 s, vertical speed is 0 at the ceiling, and outside the box a press emits exactly one ui:toast 'Nothing above or below here.'. npm run -s check:sim:quick.",
       "deletes": [],
       "firmness": "vision",
@@ -53254,7 +53254,7 @@
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section.",
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Player text promises pad and touch, but the design defers them to PLAY-FLY-TO-SIGHT; until it lands, vertical flight is keyboard-only (AGENTS input-reach rule)."
       ],
-      "outcome": "Inside a deep place, Page Up and Page Down (and the pad and touch equivalents) lift and sink the ship. Let go and it holds its height. Outside such a place the keys do nothing and say why."
+      "outcome": "Behind your ship, two keys under your left hand take you up and down. Let go and you hold your height. From above you fly flat."
     },
     {
       "id": "SIM-HEIGHT-COMBAT",
@@ -59941,7 +59941,7 @@
         "test/audio-mix-direction.test.mjs"
       ],
       "player": "When the pilot sinks through Morrowglass's hatch the open lane drops away to a muffle and the hull rings like a room, and the hatch itself grinds open.",
-      "design": "SIM-HEIGHT-STATE keeps a body's height on `entity.pos.y` (wu, negative below the lane), which already rides the render table (src/runtime/laneSimulationService.js, src/sim/runtime/simReadModel.js), so the main thread reads it in the worker build. There is no `entity.alt` and no `data.depthBoxId`: a body is only ever below the lane inside a depth box (src/core/physics/floorLaw.js clamps everything else back to 0), so height alone says the pilot is under the deck; CONTENT-UNDERDECK-SHELL emits `underdeck:hatchOpened { siteId, pos }` once when the hatch opens for the pilot (both per the ten-moments brief).\n1. src/audio/musicHandoffUpdates.js `updatePlaceContext(host, now)` (:89; audioSystem.js `_updatePlaceContext` at ~:7060 only forwards to it): directly after `const rt = host.rt, ctx = rt.ctx;` and BEFORE the `if (!ctx || rt._paused || host._motionReduced()) return;` line at :91 (every later line returns early in combat, when docked, under reduced motion and outside Helios, and the room must change in all of those) add: `const pl = host.state && host.state.entities && host.state.entities.get(host.state.playerId); const below = !!(pl && Number(pl.pos && pl.pos.y) < -20); if (below !== (rt._belowLane === true)) { rt._belowLane = below; host._syncEnvironmentMix(!!rt._docked); }`. FX-DEEP-PLACE-AIR builds on this check.\n2. src/audio/audioSystem.js `_syncEnvironmentMix(docked)` (:6248): add `class: (!docked && rt._belowLane === true) ? 'hangar' : undefined,` to the object passed to `resolveEnvironmentClass` (src/audio/environmentMix.js :76 returns `input.class` first when it names a room), so below the lane gets the hangar room reverb and the hangar occlusion lowpass already wired below it; once `_belowLane` is false the next call resolves void again. Every other caller of `_syncEnvironmentMix` (docking, undocking) keeps the below-lane room for free because the read is inside it.\n3. src/data/audioRecipes.js, three recipes directly after the `sfx_tether_latch_wave` recipe (~:2185): `{ id: 'sfx_hatch_grind_body', category: 'impact', type: 'noise_filtered', noiseColor: 'brown', baseFreq: 380, filterType: 'lowpass', filterFreq: 380, filterQ: 0.8, gainMult: 0.8, gainEnvelope: { attack: 0.05, decay: 0.6, sustain: 0.6, release: 0.5 } }`, `{ id: 'sfx_hatch_grind_tone', category: 'impact', type: 'oscillator', wave: 'sawtooth', baseFreq: 55, freqSweep: [55, 41], sweepTimeS: 1.1, gainMult: 0.35, filterType: 'lowpass', filterFreq: 600, gainEnvelope: { attack: 0.05, decay: 0.6, sustain: 0.5, release: 0.5 } }`, and `{ id: 'sfx_hatch_grind', twin: 'underdeck:hatchOpened', category: 'impact', type: 'layered', layers: ['sfx_hatch_grind_body', 'sfx_hatch_grind_tone'], gainMult: 1.0 }` (the layered shape `sfx.tetherLatch` ~:2199 uses).\n4. src/audio/combatVerbCues.js `PLAYER_ACTION_CUES` (:88; the event-keyed rows, beside `'tether:latched'` ~:216): add `'underdeck:hatchOpened': 'sfx_hatch_grind',`. Not `COMBAT_VERB_CUES` (:68): test/combat-verb-cues.test.mjs pins that table to its verbs. Do not add it to `VERB_CUE_OWNED_BY`: the table dispatcher (`installCombatVerbCueDispatch`) subscribes it and `playAuthoredVerbCue` plays it at the payload `pos`.\n5. src/audio/recipeCaptions.js `HERO_RECIPE_CAPTIONS` (:30): add `sfx_hatch_grind: Object.freeze({ text: 'A heavy hatch grinds open.', urgency: 'normal', event: 'underdeck:hatchOpened' }),`.",
+      "design": "World pages, 22 December 2026 (design/overhaul/world/blocks/ground.md, \"Two views, all the time\"). Read this first. Where the text below differs, this wins: height is not only for marked places. Behind the ship the pilot flies up and down anywhere in Adventure (SIM-HEIGHT-EVERYWHERE makes each sector one big depth box), so \"inside a depth box\" below means \"everywhere in Adventure\", and never in Swarm. So being below the lane no longer means being under a roof. Use the box of the place itself for the muffled room sound. Under an open road it stays open and gets quieter and wider.\n\nSIM-HEIGHT-STATE keeps a body's height on `entity.pos.y` (wu, negative below the lane), which already rides the render table (src/runtime/laneSimulationService.js, src/sim/runtime/simReadModel.js), so the main thread reads it in the worker build. There is no `entity.alt` and no `data.depthBoxId`: a body is only ever below the lane inside a depth box (src/core/physics/floorLaw.js clamps everything else back to 0), so height alone says the pilot is under the deck; CONTENT-UNDERDECK-SHELL emits `underdeck:hatchOpened { siteId, pos }` once when the hatch opens for the pilot (both per the ten-moments brief).\n1. src/audio/musicHandoffUpdates.js `updatePlaceContext(host, now)` (:89; audioSystem.js `_updatePlaceContext` at ~:7060 only forwards to it): directly after `const rt = host.rt, ctx = rt.ctx;` and BEFORE the `if (!ctx || rt._paused || host._motionReduced()) return;` line at :91 (every later line returns early in combat, when docked, under reduced motion and outside Helios, and the room must change in all of those) add: `const pl = host.state && host.state.entities && host.state.entities.get(host.state.playerId); const below = !!(pl && Number(pl.pos && pl.pos.y) < -20); if (below !== (rt._belowLane === true)) { rt._belowLane = below; host._syncEnvironmentMix(!!rt._docked); }`. FX-DEEP-PLACE-AIR builds on this check.\n2. src/audio/audioSystem.js `_syncEnvironmentMix(docked)` (:6248): add `class: (!docked && rt._belowLane === true) ? 'hangar' : undefined,` to the object passed to `resolveEnvironmentClass` (src/audio/environmentMix.js :76 returns `input.class` first when it names a room), so below the lane gets the hangar room reverb and the hangar occlusion lowpass already wired below it; once `_belowLane` is false the next call resolves void again. Every other caller of `_syncEnvironmentMix` (docking, undocking) keeps the below-lane room for free because the read is inside it.\n3. src/data/audioRecipes.js, three recipes directly after the `sfx_tether_latch_wave` recipe (~:2185): `{ id: 'sfx_hatch_grind_body', category: 'impact', type: 'noise_filtered', noiseColor: 'brown', baseFreq: 380, filterType: 'lowpass', filterFreq: 380, filterQ: 0.8, gainMult: 0.8, gainEnvelope: { attack: 0.05, decay: 0.6, sustain: 0.6, release: 0.5 } }`, `{ id: 'sfx_hatch_grind_tone', category: 'impact', type: 'oscillator', wave: 'sawtooth', baseFreq: 55, freqSweep: [55, 41], sweepTimeS: 1.1, gainMult: 0.35, filterType: 'lowpass', filterFreq: 600, gainEnvelope: { attack: 0.05, decay: 0.6, sustain: 0.5, release: 0.5 } }`, and `{ id: 'sfx_hatch_grind', twin: 'underdeck:hatchOpened', category: 'impact', type: 'layered', layers: ['sfx_hatch_grind_body', 'sfx_hatch_grind_tone'], gainMult: 1.0 }` (the layered shape `sfx.tetherLatch` ~:2199 uses).\n4. src/audio/combatVerbCues.js `PLAYER_ACTION_CUES` (:88; the event-keyed rows, beside `'tether:latched'` ~:216): add `'underdeck:hatchOpened': 'sfx_hatch_grind',`. Not `COMBAT_VERB_CUES` (:68): test/combat-verb-cues.test.mjs pins that table to its verbs. Do not add it to `VERB_CUE_OWNED_BY`: the table dispatcher (`installCombatVerbCueDispatch`) subscribes it and `playAuthoredVerbCue` plays it at the payload `pos`.\n5. src/audio/recipeCaptions.js `HERO_RECIPE_CAPTIONS` (:30): add `sfx_hatch_grind: Object.freeze({ text: 'A heavy hatch grinds open.', urgency: 'normal', event: 'underdeck:hatchOpened' }),`.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/audio/musicHandoffUpdates.js,src/audio/audioSystem.js,src/data/audioRecipes.js,src/audio/recipeCaptions.js,src/audio/combatVerbCues.js,test/audio-mix-direction.test.mjs -- node --test test/combat-verb-cues.test.mjs test/audio-recipe-integrity.test.mjs test/fb-every-cue-captioned.test.mjs test/audio-mix-direction.test.mjs. Add one test to test/audio-mix-direction.test.mjs using its `boot()` and `frame(h, 6)` (its `makeState` player is entity id 1): `audio._syncEnvironmentMix(false)` reads 'void'; set `h.state.entities.get(1).pos.y = -40`, call `audio._updatePlaceContext(1)`: `h.rt._environmentClass` is 'hangar' and `h.rt._occlusionFilters.combat.frequency.value` equals `environmentOcclusion('hangar').cutoffHz`; set `pos.y = 0`, call `audio._updatePlaceContext(2)`: the class is 'void' again. Also assert `combatVerbRecipe('underdeck:hatchOpened')` is 'sfx_hatch_grind' (import it from src/audio/combatVerbCues.js).",
       "deletes": [],
       "firmness": "direct",
@@ -82528,7 +82528,7 @@
     {
       "id": "SIM-HEIGHT-COMBAT-SHOTS",
       "board": "engine",
-      "title": "In a deep place a shot goes where the sight points, and floors stop it",
+      "title": "Behind your ship a shot goes where the sight points, up or down, and floors stop it",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
@@ -82556,8 +82556,8 @@
         "test/r2-air-02.test.mjs",
         "test/kilnback-route.test.mjs"
       ],
-      "player": "Inside a deep place a shot climbs or dives along the sight line, and a floor, roof or closed hatch leaf stops it.",
-      "design": "Inside a depth box only: the box test is `depthBoxAt(owner, x, z, y)` (src/core/physics/floorLaw.js:31) on the body height read by `bodyHeight(rec)` (src/core/physics/floorLaw.js:39; SIM-HEIGHT-STATE puts height on entity.pos.y). Outside a box every change keeps today's planar math exactly: gate on the box test, never on the camera. 1. src/systems/weapons.js `_spawnProjectile` (:2389): when the shooter is in a box, the projectile carries y (the muzzle at the shooter's height) and vy from the three-dimensional aim (the chase sight, PLAY-CHASE-SIGHT; in overhead the aim is level at the ship's own height, so overhead stays a level fight) and advances y with vy; it dies when y leaves the box's floorY..ceilingY. 2. src/combat/lineOfSight.js: `segmentHitsProxy` (:64) and `witnessLineOfSight` (:297) take endpoint heights when both ends are in a box and treat the box floor and ceiling as blocking. Hatch leaves do not exist at HEAD (CONTENT-UNDERDECK-SHELL adds them); when they land, a closed leaf blocks the same way. Name the moved replays (box routes only).",
+      "player": "Behind your ship a shot climbs or dives along the sight line, and a floor, roof or closed hatch stops it.",
+      "design": "World pages, 22 December 2026 (design/overhaul/world/blocks/ground.md, \"Two views, all the time\"). Read this first. Where the text below differs, this wins: height is not only for marked places. Behind the ship the pilot flies up and down anywhere in Adventure (SIM-HEIGHT-EVERYWHERE makes each sector one big depth box), so \"inside a depth box\" below means \"everywhere in Adventure\", and never in Swarm. \n\nInside a depth box only: the box test is `depthBoxAt(owner, x, z, y)` (src/core/physics/floorLaw.js:31) on the body height read by `bodyHeight(rec)` (src/core/physics/floorLaw.js:39; SIM-HEIGHT-STATE puts height on entity.pos.y). Outside a box every change keeps today's planar math exactly: gate on the box test, never on the camera. 1. src/systems/weapons.js `_spawnProjectile` (:2389): when the shooter is in a box, the projectile carries y (the muzzle at the shooter's height) and vy from the three-dimensional aim (the chase sight, PLAY-CHASE-SIGHT; in overhead the aim is level at the ship's own height, so overhead stays a level fight) and advances y with vy; it dies when y leaves the box's floorY..ceilingY. 2. src/combat/lineOfSight.js: `segmentHitsProxy` (:64) and `witnessLineOfSight` (:297) take endpoint heights when both ends are in a box and treat the box floor and ceiling as blocking. Hatch leaves do not exist at HEAD (CONTENT-UNDERDECK-SHELL adds them); when they land, a closed leaf blocks the same way. Name the moved replays (box routes only).",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js,src/combat/lineOfSight.js,test/height-combat-shots.test.mjs -- node --test test/height-combat-shots.test.mjs test/r2-rw-02.test.mjs test/mothlight.test.mjs (new: a shot aimed 20 degrees up inside a box gains height; the same shot outside a box stays at y 0 with today's path; a segment through the box floor is blocked). Same own-tree prefix -- npm run -s check:sim:quick; behaviour-lock in a private folder; name any moved replay.",
       "deletes": [],
       "firmness": "direct",
@@ -82567,12 +82567,12 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Inside a deep place a shot climbs or dives along the sight line, and a floor, roof or closed hatch leaf stops it."
+      "outcome": "Behind your ship a shot climbs or dives along the sight line, and a floor, roof or closed hatch stops it."
     },
     {
       "id": "SIM-HEIGHT-COMBAT-BLASTS",
       "board": "engine",
-      "title": "In a deep place a blast is a ball, not a disc",
+      "title": "A blast is a ball, not a disc",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
@@ -82599,8 +82599,8 @@
         "test/r2-rw-02.test.mjs",
         "test/mothlight.test.mjs"
       ],
-      "player": "Inside a deep place a blast or a field reaches a body by its true distance, so a ship above or below the blast is hit less or not at all.",
-      "design": "Inside a depth box only: the box test is `depthBoxAt(owner, x, z, y)` (src/core/physics/floorLaw.js:31) on the body height read by `bodyHeight(rec)` (src/core/physics/floorLaw.js:39; SIM-HEIGHT-STATE puts height on entity.pos.y). Outside a box every change keeps today's planar math exactly: gate on the box test, never on the camera. 1. src/systems/weapons.js blast falloff (:2894-2903, `falloff = 1 - (dist - body.radius) / blastR`) and the gravity-well pull (:2867-2872): when blast and body are both in a box, dist includes the height difference. 2. src/systems/fields.js: the distance read of the field kernel (the `this._kernel` it registers fields with) and `_applyPressureFront` (:2606, `r = Math.hypot(dx, dz)` :2618) use the same true distance inside a box. Name the moved replays (box routes only).",
+      "player": "A blast or a field reaches a ship by its true distance, so one above or below it is hit less or not at all.",
+      "design": "World pages, 22 December 2026 (design/overhaul/world/blocks/ground.md, \"Two views, all the time\"). Read this first. Where the text below differs, this wins: height is not only for marked places. Behind the ship the pilot flies up and down anywhere in Adventure (SIM-HEIGHT-EVERYWHERE makes each sector one big depth box), so \"inside a depth box\" below means \"everywhere in Adventure\", and never in Swarm. \n\nInside a depth box only: the box test is `depthBoxAt(owner, x, z, y)` (src/core/physics/floorLaw.js:31) on the body height read by `bodyHeight(rec)` (src/core/physics/floorLaw.js:39; SIM-HEIGHT-STATE puts height on entity.pos.y). Outside a box every change keeps today's planar math exactly: gate on the box test, never on the camera. 1. src/systems/weapons.js blast falloff (:2894-2903, `falloff = 1 - (dist - body.radius) / blastR`) and the gravity-well pull (:2867-2872): when blast and body are both in a box, dist includes the height difference. 2. src/systems/fields.js: the distance read of the field kernel (the `this._kernel` it registers fields with) and `_applyPressureFront` (:2606, `r = Math.hypot(dx, dz)` :2618) use the same true distance inside a box. Name the moved replays (box routes only).",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js,src/systems/fields.js,test/height-combat-blasts.test.mjs -- node --test test/height-combat-blasts.test.mjs test/ruud.test.mjs test/rubric.test.mjs (new: a body 30 WU above a blast inside a box takes less impulse than one level with it at the same planar distance; outside a box both take today's value). Same prefix -- npm run -s check:sim:quick; behaviour-lock in a private folder.",
       "deletes": [],
       "firmness": "direct",
@@ -82610,12 +82610,12 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Inside a deep place a blast or a field reaches a body by its true distance, so a ship above or below the blast is hit less or not at all."
+      "outcome": "A blast or a field reaches a ship by its true distance, so one above or below it is hit less or not at all."
     },
     {
       "id": "SIM-HEIGHT-COMBAT-ROPE",
       "board": "engine",
-      "title": "In a deep place the Rope and telekinesis reach up and down",
+      "title": "The Rope and telekinesis reach up and down",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
@@ -82642,8 +82642,8 @@
         "test/ruud.test.mjs",
         "test/rubric.test.mjs"
       ],
-      "player": "Inside a deep place the Rope latches the nearest body above or below inside its reach, its cable is solved in three dimensions so a swing can carry the ship up and over, and telekinesis takes the body under the sight and throws it along the sight line.",
-      "design": "Inside a depth box only: the box test is `depthBoxAt(owner, x, z, y)` (src/core/physics/floorLaw.js:31) on the body height read by `bodyHeight(rec)` (src/core/physics/floorLaw.js:39; SIM-HEIGHT-STATE puts height on entity.pos.y). Outside a box every change keeps today's planar math exactly: gate on the box test, never on the camera. 1. src/systems/tetherGameplay.js `_acquireCommandTarget` (:598): inside a box the nearest valid body is measured in three dimensions within the same reach; the cable length and tension use the 3D separation, so the pull has a vertical part. 2. src/systems/telekinesis.js: inside a box `_coldGrip` (:321) takes the single body under the chase sight and `_fire` (:432) throws along the sight line including its vertical part. Name the moved replays (box routes only).",
+      "player": "Your Rope catches the nearest thing above or below inside its reach, a swing can carry you up and over, and telekinesis throws along the sight line.",
+      "design": "World pages, 22 December 2026 (design/overhaul/world/blocks/ground.md, \"Two views, all the time\"). Read this first. Where the text below differs, this wins: height is not only for marked places. Behind the ship the pilot flies up and down anywhere in Adventure (SIM-HEIGHT-EVERYWHERE makes each sector one big depth box), so \"inside a depth box\" below means \"everywhere in Adventure\", and never in Swarm. \n\nInside a depth box only: the box test is `depthBoxAt(owner, x, z, y)` (src/core/physics/floorLaw.js:31) on the body height read by `bodyHeight(rec)` (src/core/physics/floorLaw.js:39; SIM-HEIGHT-STATE puts height on entity.pos.y). Outside a box every change keeps today's planar math exactly: gate on the box test, never on the camera. 1. src/systems/tetherGameplay.js `_acquireCommandTarget` (:598): inside a box the nearest valid body is measured in three dimensions within the same reach; the cable length and tension use the 3D separation, so the pull has a vertical part. 2. src/systems/telekinesis.js: inside a box `_coldGrip` (:321) takes the single body under the chase sight and `_fire` (:432) throws along the sight line including its vertical part. Name the moved replays (box routes only).",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/tetherGameplay.js,src/systems/telekinesis.js,test/height-combat-rope.test.mjs -- node --test test/height-combat-rope.test.mjs test/r2-rw-02.test.mjs test/mothlight.test.mjs (new: inside a box the Rope latches a body 40 WU above over a nearer-in-plan body 80 WU away in 3D; a latch across the box floor is refused; outside a box the pick is today's). Same prefix -- npm run -s check:sim:quick; behaviour-lock in a private folder.",
       "deletes": [],
       "firmness": "direct",
@@ -82653,7 +82653,7 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Inside a deep place the Rope latches the nearest body above or below inside its reach, its cable is solved in three dimensions so a swing can carry the ship up and over, and telekinesis takes the body under the sight and throws it along the sight line."
+      "outcome": "Your Rope catches the nearest thing above or below inside its reach, a swing can carry you up and over, and telekinesis throws along the sight line."
     },
     {
       "id": "FX-MUSIC-ARRANGEMENT-ROUND",
@@ -82883,7 +82883,7 @@
     {
       "id": "PLAY-FLY-TO-SIGHT-INPUT",
       "board": "ui",
-      "title": "Fly to sight: hold one button and the ship climbs or dives toward the sight",
+      "title": "Another way to go up and down: hold a button and fly where the sight points",
       "domain": "PLAY",
       "lane": "play",
       "phase": "checkpoint",
@@ -82912,8 +82912,8 @@
         "test/gap-touch-verbs-and-phone-preset.test.mjs",
         "test/travel-latch.test.mjs"
       ],
-      "player": "From behind the ship inside a deep place, hold the side mouse button, both bumpers, or the lift strip on a phone, and the ship climbs or dives toward where the sight points; let go and it holds its height.",
-      "design": "Step four of vertical flight, the hold. It feeds the same vertical axis PLAY-RISE-DESCEND writes for Page Up and Page Down (input.js), so flightV3.js and its 32 wu/s climb, 64 wu/s2 rise, 80 wu/s2 brake and 24 degree pitch need no change. Active only in the chase view and only inside a depth box (`depthBoxAt(boxes, x, z, y)`, src/core/physics/floorLaw.js:31); elsewhere the hold does nothing and PLAY-RISE-DESCEND's 'Nothing above or below here.' line covers the explanation.\n1. The value while held: vertical = clamp(sin(sightPitch) / sin(24 deg), -1, 1), where sightPitch is the elevation of the chase sight ray from the ship (the one projection PLAY-CHASE-SIGHT keeps in src/ui/flightViewProjection.js; read it, do not add a second). Released: vertical 0, which holds altitude. Page Up/Page Down still win when pressed.\n2. Mouse: in `domMouseDownEvent`/`domMouseUpEvent` (input.js:1249/:1323) DOM button 3 (the back side button, 'Mouse 4') sets and clears `host._flyToSightHeld`, the way button 1 sets `host._m1` (:1288/:1338); `cancelMouseGesture` (:1316) clears it.\n3. Keyboard, rebindable: add `flyToSight: []` to VERB_BINDINGS in src/data/inputBindingLabels.js (:14), unbound by default like `siteBeam` (keyboard pilots climb with Page Up/Page Down); in src/ui/screens/settings.js add 'flyToSight' to REBINDABLE (:282) and `flyToSight: 'Fly to sight (hold)'` to REBIND_LABELS.\n4. Pad: in GAMEPAD_DEFAULT_BINDINGS (src/systems/gamepad.js:103) add `flyToSight: Object.freeze(['l1+r1'])` (both bumpers held) and give it the 'flight' context in the context table beside `gyreSnare: 'flight'` (~:393). RB alone still boosts; LB alone still toggles the Plow on release; LB+R3 still cycles the target.\n5. Touch: in src/systems/touch.js, a lift strip 48 px wide and 40% of the viewport tall, centred on the right edge, shown only inside a depth box and only in the chase view. Drag up from the touch point to climb, down to dive: vertical = clamp(dy / (stripHeight / 2), -1, 1); lift the finger and it returns to 0. It sits inside the existing touch layout (TOUCH_LAYOUTS standard, lefty mirrors it to the left edge, compact keeps 48 px).\n6. New test test/fly-to-sight.test.mjs: mouse button 3 down/up sets and clears the hold; with a sight pitched up 24 degrees the vertical axis is 1, 12 degrees about 0.51, level 0; outside a box the hold writes 0; the pad chord 'l1+r1' resolves flyToSight while 'l1+r3' still resolves cycleTarget and 'r1' alone still resolves boost; 'flyToSight' is in REBINDABLE with a label.",
+      "player": "Behind your ship, hold the side mouse button, both bumpers, or the lift strip on a phone, and you climb or dive toward where the sight points. Let go and you hold your height.",
+      "design": "World pages, 22 December 2026 (design/overhaul/world/blocks/ground.md, \"Two views, all the time\"). Read this first. Where the text below differs, this wins: height is not only for marked places. Behind the ship the pilot flies up and down anywhere in Adventure (SIM-HEIGHT-EVERYWHERE makes each sector one big depth box), so \"inside a depth box\" below means \"everywhere in Adventure\", and never in Swarm. It works on every road, the touch strip shows whenever the pilot is behind the ship in Adventure, and there is no message.\n\nStep four of vertical flight, the hold. It feeds the same vertical axis PLAY-RISE-DESCEND writes for Page Up and Page Down (input.js), so flightV3.js and its 32 wu/s climb, 64 wu/s2 rise, 80 wu/s2 brake and 24 degree pitch need no change. Active only in the chase view and only inside a depth box (`depthBoxAt(boxes, x, z, y)`, src/core/physics/floorLaw.js:31); elsewhere the hold does nothing and PLAY-RISE-DESCEND's 'Nothing above or below here.' line covers the explanation.\n1. The value while held: vertical = clamp(sin(sightPitch) / sin(24 deg), -1, 1), where sightPitch is the elevation of the chase sight ray from the ship (the one projection PLAY-CHASE-SIGHT keeps in src/ui/flightViewProjection.js; read it, do not add a second). Released: vertical 0, which holds altitude. Page Up/Page Down still win when pressed.\n2. Mouse: in `domMouseDownEvent`/`domMouseUpEvent` (input.js:1249/:1323) DOM button 3 (the back side button, 'Mouse 4') sets and clears `host._flyToSightHeld`, the way button 1 sets `host._m1` (:1288/:1338); `cancelMouseGesture` (:1316) clears it.\n3. Keyboard, rebindable: add `flyToSight: []` to VERB_BINDINGS in src/data/inputBindingLabels.js (:14), unbound by default like `siteBeam` (keyboard pilots climb with Page Up/Page Down); in src/ui/screens/settings.js add 'flyToSight' to REBINDABLE (:282) and `flyToSight: 'Fly to sight (hold)'` to REBIND_LABELS.\n4. Pad: in GAMEPAD_DEFAULT_BINDINGS (src/systems/gamepad.js:103) add `flyToSight: Object.freeze(['l1+r1'])` (both bumpers held) and give it the 'flight' context in the context table beside `gyreSnare: 'flight'` (~:393). RB alone still boosts; LB alone still toggles the Plow on release; LB+R3 still cycles the target.\n5. Touch: in src/systems/touch.js, a lift strip 48 px wide and 40% of the viewport tall, centred on the right edge, shown only inside a depth box and only in the chase view. Drag up from the touch point to climb, down to dive: vertical = clamp(dy / (stripHeight / 2), -1, 1); lift the finger and it returns to 0. It sits inside the existing touch layout (TOUCH_LAYOUTS standard, lefty mirrors it to the left edge, compact keeps 48 px).\n6. New test test/fly-to-sight.test.mjs: mouse button 3 down/up sets and clears the hold; with a sight pitched up 24 degrees the vertical axis is 1, 12 degrees about 0.51, level 0; outside a box the hold writes 0; the pad chord 'l1+r1' resolves flyToSight while 'l1+r3' still resolves cycleTarget and 'r1' alone still resolves boost; 'flyToSight' is in REBINDABLE with a label.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/data/inputBindingLabels.js,src/systems/input.js,src/systems/gamepad.js,src/systems/touch.js,src/ui/screens/settings.js,test/fly-to-sight.test.mjs -- node --test --test-concurrency=1 test/fly-to-sight.test.mjs test/b0-one-verb.test.mjs test/night-x26.test.mjs test/gap-touch-verbs-and-phone-preset.test.mjs; node scripts/ui-bench.mjs --shot=settings-controls, open the PNG (the 'Fly to sight (hold)' row is there and nothing overlaps), then node scripts/ui-bench.mjs --shot=settings-controls --walk.",
       "deletes": [],
       "firmness": "direct",
@@ -82923,7 +82923,7 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "From behind the ship inside a deep place, hold the side mouse button, both bumpers, or the lift strip on a phone, and the ship climbs or dives toward where the sight points; let go and it holds its height."
+      "outcome": "Behind your ship, hold the side mouse button, both bumpers, or the lift strip on a phone, and you climb or dive toward where the sight points. Let go and you hold your height."
     },
     {
       "id": "PLAY-FLY-TO-SIGHT-TICKS",
@@ -82952,8 +82952,8 @@
         "test/hud-g-lag.test.mjs",
         "test/check-arch.test.mjs"
       ],
-      "player": "Inside a deep place, a short row of ticks beside the sight shows where the ship sits between floor and roof and where the lane is; when a roof or floor is close, its end tick turns red and a soft tick sounds once.",
-      "design": "src/ui/hud.js, chase view only and only while the player is inside a depth box (`depthBoxAt(state.depthBoxes, p.pos.x, p.pos.z, p.pos.y)`, src/core/physics/floorLaw.js:31, returns the box with floorY and ceilingY; if the page's read model does not carry state.depthBoxes, read the box the way PLAY-RISE-DESCEND's 'Nothing above or below here.' check finds it and name the field in the receipt). It replaces nothing on the fight glass: it is part of the sight (FX-HUD-FIGHT-TIER's five-things rule).\n1. A vertical column of 9 ticks, 14 px right of the chase sight's centre, each 4 px wide and 2 px tall, 6 px apart, in the sight's own colour at 40% opacity. The ship's tick is lit at full opacity: index = round(8 * (y - floorY) / (ceilingY - floorY)). The lane level (y = 0) gets a 10 px wide notch when 0 is inside [floorY, ceilingY]; otherwise none. No numbers, no metres, no rings.\n2. Clearance: when ceilingY - y < 20 the top tick turns red ('#FF4A3A'); when y - floorY < 20 the bottom tick turns red. On entering either band emit `bus.emit('audio:cue', { id: 'sfx_swarm_alert_tick' })` once (an edge: it sounds again only after the ship has been out of that band for 1 s). 20 wu is under PLAY-RISE-DESCEND's 12 wu brake zone plus one second of 8 wu/s.\n3. Hidden in overhead, outside a box, and in Swarm.\n4. New test test/fly-to-sight-ticks.test.mjs through the hud's own update with a stub box { floorY: -80, ceilingY: -24 }: at y -52 the lit index is 4 and no tick is red; at y -30 the top tick is red and one audio:cue fired; staying there fires no second cue; at y 0 outside the box the column is hidden; in overhead it is hidden.",
+      "player": "Behind your ship, a short row of ticks beside the sight shows how far you are above or below the road. When a roof or floor is close its end tick turns red and a soft tick sounds once.",
+      "design": "World pages, 22 December 2026 (design/overhaul/world/blocks/ground.md, \"Two views, all the time\"). Read this first. Where the text below differs, this wins: height is not only for marked places. Behind the ship the pilot flies up and down anywhere in Adventure (SIM-HEIGHT-EVERYWHERE makes each sector one big depth box), so \"inside a depth box\" below means \"everywhere in Adventure\", and never in Swarm. On an open road the row shows only your height against the lane.\n\nsrc/ui/hud.js, chase view only and only while the player is inside a depth box (`depthBoxAt(state.depthBoxes, p.pos.x, p.pos.z, p.pos.y)`, src/core/physics/floorLaw.js:31, returns the box with floorY and ceilingY; if the page's read model does not carry state.depthBoxes, read the box the way PLAY-RISE-DESCEND's 'Nothing above or below here.' check finds it and name the field in the receipt). It replaces nothing on the fight glass: it is part of the sight (FX-HUD-FIGHT-TIER's five-things rule).\n1. A vertical column of 9 ticks, 14 px right of the chase sight's centre, each 4 px wide and 2 px tall, 6 px apart, in the sight's own colour at 40% opacity. The ship's tick is lit at full opacity: index = round(8 * (y - floorY) / (ceilingY - floorY)). The lane level (y = 0) gets a 10 px wide notch when 0 is inside [floorY, ceilingY]; otherwise none. No numbers, no metres, no rings.\n2. Clearance: when ceilingY - y < 20 the top tick turns red ('#FF4A3A'); when y - floorY < 20 the bottom tick turns red. On entering either band emit `bus.emit('audio:cue', { id: 'sfx_swarm_alert_tick' })` once (an edge: it sounds again only after the ship has been out of that band for 1 s). 20 wu is under PLAY-RISE-DESCEND's 12 wu brake zone plus one second of 8 wu/s.\n3. Hidden in overhead, outside a box, and in Swarm.\n4. New test test/fly-to-sight-ticks.test.mjs through the hud's own update with a stub box { floorY: -80, ceilingY: -24 }: at y -52 the lit index is 4 and no tick is red; at y -30 the top tick is red and one audio:cue fired; staying there fires no second cue; at y 0 outside the box the column is hidden; in overhead it is hidden.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/ui/hud.js,test/fly-to-sight-ticks.test.mjs -- node --test --test-concurrency=1 test/fly-to-sight-ticks.test.mjs test/demo-hud-3.test.mjs test/shots-hit.test.mjs; node scripts/ui-bench.mjs --shot=flight and open the PNG: outside a box the flight glass is unchanged (no tick column).",
       "deletes": [],
       "firmness": "direct",
@@ -82963,7 +82963,7 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Inside a deep place, a short row of ticks beside the sight shows where the ship sits between floor and roof and where the lane is; when a roof or floor is close, its end tick turns red and a soft tick sounds once."
+      "outcome": "Behind your ship, a short row of ticks beside the sight shows how far you are above or below the road. When a roof or floor is close its end tick turns red and a soft tick sounds once."
     },
     {
       "id": "FX-UNDERDECK-LOOK-DECK",
@@ -97735,7 +97735,8 @@
       ],
       "dependsOn": [
         "PLAY-RISE-DESCEND",
-        "PLAY-FLY-TO-SIGHT-INPUT"
+        "PLAY-FLY-TO-SIGHT-INPUT",
+        "SIM-HEIGHT-EVERYWHERE"
       ],
       "files": [
         "src/systems/flightV3.js",
@@ -97749,7 +97750,7 @@
         "test/shots-hit.test.mjs"
       ],
       "player": "Hold up and the nose comes up and you go where it points, as fast as you were going. A dive is a dive.",
-      "design": "Page: blocks/ground.md, the climbing part. PLAY-RISE-DESCEND gives 32 a second, which at a cruise of 195 is nine degrees. That stays for hovering.\n1. Above 60 forward speed the rise and dive input asks for a pitch, not a lift: up to 45 degrees in half a second, level again when let go. Vertical speed is speed times the sine of the pitch, so total speed does not change.\n2. Between 30 and 60 blend the two.\n3. In the overhead view the ship holds its layer, as the atlas says. Changing view mid-climb finishes levelling first.\n4. A load on the Rope follows through the same line and keeps its weight. The boundary boxes in PLAY-RISE-DESCEND still win.\n5. Raiders with a Rope use it too. A crowd does not. See blocks/dogfights.md.",
+      "design": "Page: blocks/ground.md, the climbing part. PLAY-RISE-DESCEND gives 32 a second, which at a cruise of 195 is nine degrees. That stays for hovering.\n1. Above 60 forward speed the rise and dive input asks for a pitch, not a lift: up to 45 degrees in half a second, level again when let go. Vertical speed is speed times the sine of the pitch, so total speed does not change.\n2. Between 30 and 60 blend the two.\n3. Only in the chase view. Wheel out mid-climb and the ship levels first, then follows SIM-HEIGHT-EVERYWHERE: back to the lane in open space, or stay on the floor it is on under a roof.\n4. A load on the Rope follows through the same line and keeps its weight. Floors, roofs and the soft top and bottom of a sector still win. This works on every road in Adventure.\n5. Raiders with a Rope use it too. A crowd does not. See blocks/dogfights.md.",
       "check": "One hole in one floor, at full speed, with a crate on. Did you go through it, and did you go back to do it again? Then ask about feeling sick, and stop if yes.",
       "deletes": [],
       "firmness": "vision",
@@ -97997,7 +97998,7 @@
       ],
       "tests": [],
       "player": "A thief Ropes your crate and will not let go. So you swing him through his friends.",
-      "design": "Page: blocks/ropes.md. SIM-LOAD-TUG in CONTENT-JUMPED-ON-THE-ROAD already gives a raider one. This makes it something any ship's job can use.\n1. The same Rope body rules as the pilot's: line 90, real mass at both ends. No pointer and no powers.\n2. Four habits: tow for a job, hold on while the thing is worth more than the danger, swing off the nearest body of three times your mass, let go 30 ticks after you should.\n3. A pilot's boost always shakes one off the pilot's own ship. F always frees the pilot's end at once.\n4. No more than one on the pilot outside a fight in any trip. None in the first hour.\n5. At most eight held in a sector at once. Measure it at Hyperion.\n6. Cut the towing end with a shot and the load is loose.",
+      "design": "Page: blocks/ropes.md. SIM-LOAD-TUG in CONTENT-JUMPED-ON-THE-ROAD already gives a raider one. This makes it something any ship's job can use.\n1. The same Rope body rules as the pilot's: line 90, real mass at both ends. No pointer and no powers.\n2. Four habits: tow for a job, hold on while the thing is worth more than the danger, swing off the nearest body of three times your mass, let go 30 ticks after you should.\n3. A pilot's boost always shakes one off the pilot's own ship. F always frees the pilot's end at once.\n4. No more than one on the pilot outside a fight in any trip. None in the first hour.\n5. At most eight held in a sector at once. Measure it at Hyperion.\n6. Cut the towing end with a shot and the load is loose.\n7. Not the police. They have harpoons (SIM-LAW-HARPOONS), which are a different line with different rules.",
       "check": "One road, one crate, one thief who holds on. Did anybody laugh, and did they do it again on purpose?",
       "deletes": [],
       "firmness": "vision",
@@ -98100,9 +98101,9 @@
       "brief": "design/overhaul/world/blocks/ropes.md"
     },
     {
-      "id": "SIM-LAW-BOOT",
+      "id": "SIM-LAW-HARPOONS",
       "board": "engine",
-      "title": "Get caught and the police chain a lump of iron to your ship, and it is the best thing you ever hit anyone with",
+      "title": "The police fire steel lines into you, and each one makes you slower until you snap it",
       "domain": "SIM",
       "lane": "sim",
       "phase": "checkpoint",
@@ -98116,14 +98117,15 @@
         "replays"
       ],
       "dependsOn": [
-        "DIRECT-OWNER-FLIES-THE-HAUL",
-        "SIM-LOAD-BODIES"
+        "DIRECT-OWNER-FLIES-THE-HAUL"
       ],
       "files": [
-        "src/systems/lawBoot.js",
+        "src/systems/lawHarpoons.js",
         "src/systems/lawSecurity.js",
+        "src/data/enemies.js",
+        "src/data/combatDefs.js",
         "src/sim/schedule.js",
-        "test/law-boot.test.mjs"
+        "test/law-harpoons.test.mjs"
       ],
       "tests": [
         "test/night-x52.test.mjs",
@@ -98131,19 +98133,19 @@
         "test/ruud.test.mjs",
         "test/rubric.test.mjs"
       ],
-      "player": "They stop you, clamp sixty of yellow iron to your tail, and leave. You turn round quickly, by accident, and it goes through a police ship.",
-      "design": "Page: blocks/boot.md.\n1. A body r 14 mass 60 on a chain of 40 fixed to the tail. The Rope stays free. Damage follows the ordinary impact rules, so 45 or faster hurts.\n2. It goes on instead of the fine when the pilot is stopped for a small thing in Helios or Tethys. Never in the first hour, never two at once.\n3. Three ways out: pay at a police dock, hit it on things five times at 60 or faster, or have a yard cut it.\n4. After the fifth knock it is a loose lump of iron and belongs to the pilot. A police yard buys it back.\n5. Docks, gates and boost work with it on, slower by its weight. Saved, with a migration.",
-      "check": "One grey tug, four cutters, no reason given. Did you try to get it off, or did you look for something to hit?",
+      "player": "A bolt thuds in and you feel heavier. A second, and you are really slow. You boost and one snaps, you shove, and the other ship goes tumbling.",
+      "design": "Page: blocks/harpoons.md. The owner's idea and the owner's worry: \"being able to get away or do SOMETHING is what matters\".\n1. A harpoon skiff: a small police hull, mass 11, r 11. The heavy interceptor (mass 70) never hooks anyone, because it would stop a starter ship dead.\n2. The line is its own attachment in src/data/combatDefs.js, never tether_standard, which is built so that a boost cannot break it. Length 120, plain steel, never blue. Each line pulls back with a force of 10 times the pilot's speed. In the engine's own code that takes a Hitch from 195 to 170, 103 and 69 with one, two and three on. It never touches turning, guns, powers, the pilot's Rope or any input.\n3. Strain: while boosting, the extra push is shared between the lines, and a line parts at 3000 of push times seconds. For a Hitch that is about 1.4 s for one, 2.8 s for two and 4.1 s for three, out of a 5.3 s tank. Strain stays on the line after the boost ends.\n4. A line also parts at once when the skiff dies, when the pilot Ropes it, or when any shove or blast changes its speed by 60 or more. F stays the pilot's own Rope only.\n5. Pacing, all of it required: one bolt in the air at a time across every skiff; four seconds after a hit or miss before the next shot; a full second of lamp and winch first; a bolt at 320 a second that a turn or a roll dodges; at most one skiff at Wanted 1 and 2, two at 3, three at 4 and 5; eight seconds for a skiff to reload after its line parts; six seconds with no shots after the last line parts; ten minutes between chases with harpoons in them.\n6. Never in the first hour, never in Swarm, never near a dock mouth. No arrest scene. Nothing on screen says which key to press. Nothing is saved: a load starts with no lines on.",
+      "check": "An empty road, two grey skiffs, one heavy ship behind. When the second line went in, did you do something, and did it work the first time? If people get stuck, or groan by the third chase, take out the third skiff first, and then all of it.",
       "deletes": [],
       "firmness": "vision",
       "tagAliases": [
-        "FND:SIM-LAW-BOOT"
+        "FND:SIM-LAW-HARPOONS"
       ],
       "leadNotes": [
         "From the world pages, 22 December 2026 (design/overhaul/world). Play it in plain grey shapes first. If it is dull like that, stop and say so."
       ],
-      "outcome": "They stop you, clamp sixty of yellow iron to your tail, and leave. You turn round quickly, by accident, and it goes through a police ship.",
-      "brief": "design/overhaul/world/blocks/boot.md"
+      "outcome": "A bolt thuds in and you feel heavier. A second, and you are really slow. You boost and one snaps, you shove, and the other ship goes tumbling.",
+      "brief": "design/overhaul/world/blocks/harpoons.md"
     },
     {
       "id": "CONTENT-PROTEUS-POST-OFFICE",
@@ -99265,6 +99267,47 @@
       ],
       "outcome": "You can tell at a glance which ice will hold, which will break and where the water is, and you hear a crack run away across the room.",
       "brief": "design/overhaul/world/blocks/cryo.md"
+    },
+    {
+      "id": "SIM-HEIGHT-EVERYWHERE",
+      "board": "engine",
+      "title": "Behind your ship you can fly up and down anywhere in Adventure",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 63,
+      "seat": "astra-high",
+      "budgetMin": 180,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [
+        "PLAY-RISE-DESCEND",
+        "SIM-HEIGHT-COMBAT-ROPE"
+      ],
+      "files": [
+        "src/core/physics/floorLaw.js",
+        "src/systems/flightV3.js",
+        "src/data/sectorHeights.js",
+        "test/height-everywhere.test.mjs"
+      ],
+      "tests": [],
+      "player": "Wheel in behind your ship on any road and you can fly up and down as well. Nothing tells you to. Some things are only up there or down there.",
+      "design": "Page: blocks/ground.md, \"Two views, all the time\". The owner, 22 December: \"there's 2 views, and they both make sense, sometimes things you can only find in third person because you can fly up and down\". And it must not become \"some stupid occasional event thing\": no prompt, no animation, no marked spot.\n1. Every Adventure sector is one depth box, floor -1000 and ceiling 600, in a new table src/data/sectorHeights.js. A place's own box is listed before it, so its floors and roofs win. Swarm has no box.\n2. Only bodies that use height are freed: the pilot, what is on the pilot's Rope, a ship chasing the pilot, and anything one of those hits or throws. Traffic, loose rocks and crowds stay on the lane until then, and settle back to it when left alone. This is also what keeps the cost down.\n3. From above in open space the ship eases back to the lane's height over about two seconds, along a clear path only, and waits if the way is blocked. Under a roof it holds its floor. Never a jump.\n4. The top and bottom of the sector slow you softly. No wall, no message.\n5. Raiders and police follow up and down. If climbing gets you out of every fight, teach them to follow; do not take the height away.\n6. Say in the commit message that replays move.",
+      "check": "One empty road and one raider, no instructions. Did you go up or down without being told, and did you find the wreck that was parked under the road? Then wheel out in the middle of a dive: did you ever wonder where you were?",
+      "deletes": [],
+      "firmness": "vision",
+      "tagAliases": [
+        "FND:SIM-HEIGHT-EVERYWHERE"
+      ],
+      "leadNotes": [
+        "From the world pages, 22 December 2026 (design/overhaul/world). Play it in plain grey shapes first. If it is dull like that, stop and say so."
+      ],
+      "outcome": "Wheel in behind your ship on any road and you can fly up and down as well. Nothing tells you to. Some things are only up there or down there.",
+      "brief": "design/overhaul/world/blocks/ground.md"
     }
   ]
 }

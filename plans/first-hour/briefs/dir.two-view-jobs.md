@@ -137,7 +137,7 @@ springs (two variants).
 **Disagreements, built on anyway.**
 - The packet asks for six jobs per view; with the sector sheets there are already seven of each. This set adds two and
   reshapes two instead of adding six more of the same shapes.
-- The seed "fly close under a freighter's belly" needs height, which exists only inside marked places (ruling 12-20 #8).
+- The seed "fly close under a freighter's belly" needed height, which used to exist only inside marked places. Since 22 December it works anywhere behind the ship, so the seed is open again.
   The Escort keeps the closeness in the plane: dead astern in the hauler's mass shadow.
 
 **Changes to existing rows.**

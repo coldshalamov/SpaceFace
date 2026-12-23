@@ -153,7 +153,7 @@ The port has been taking heavy old things off people for longer than anyone work
 
 ## What it joins
 
-- **[The boot](boot.md):** what the police here do instead of taking your money. **[The cork](ropes.md):** what happens at this dock when you come home greedy.
+- **[Harpoons](harpoons.md):** what the police here do when you won't stop. **[The cork](ropes.md):** what happens at this dock when you come home greedy.
 
 - **[Ceres](ceres.md):** gate at the west end of the road. **[Tethys](tethys.md):** to the east.
   **[Vesta](vesta.md):** off the south edge.

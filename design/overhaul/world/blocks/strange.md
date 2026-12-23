@@ -130,7 +130,6 @@ the same way, across every sky you fly through. You put some of those there.
 
 - **[The shared rules](ground.md):** the settings that places put on bodies are the same ones these carry. This is mostly that, let out of its box.
 - **[Being jumped](dogfights.md)** and **[everybody's Ropes](ropes.md):** thieves want these more than ore.
-- **[The boot](boot.md):** Helios weighs you. A heartstone leaning on the scale is hard to explain.
 
 ## First version
 

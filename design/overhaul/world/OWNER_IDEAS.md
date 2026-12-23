@@ -55,7 +55,8 @@ gets a row here the same day, and [HOW_TO.md](HOW_TO.md) says how.
 | What they said | Where it lives | Kept, changed or open |
 |---|---|---|
 | The environment "set up for Birds Eye and third person view for different things" | [The shared rules](blocks/ground.md), *What each view is for*, and a part on every place, road and room | Kept. It had been one line each |
-| "full 3d flight that's now part of the game … Which opens up parts of the game" | [The shared rules](blocks/ground.md), *How much of space has an up and a down* | **Open.** The pages are written for going up and down only in marked places. The owner hasn't said if that's right |
+| "full 3d flight that's now part of the game … Which opens up parts of the game" | [The shared rules](blocks/ground.md), *Two views, all the time* | **Settled 22 December.** "There's 2 views, and they both make sense, sometimes things you can only find in third person because you can fly up and down." Anywhere in Adventure, never a prompt or a special event |
+| "harpoon bolts that kind of encumber you", one slows you, two really slow you, three has to be dealt with, a strong boost or a push snaps them | [Harpoons](blocks/harpoons.md) | Written to that, with the owner's worry about frustration turned into rules |
 | "you drop a little lower, so you're normally flying above or something" | [The shared rules](blocks/ground.md), *Levels* | Kept |
 | "down into caves with your headlights shining against the inside of the cave" | [The mountain](blocks/ceres.md), first line | Kept |
 | "fly into some docking bay" | [The city](blocks/helios.md), *The docking bay*, and a piece in [the shared rules](blocks/ground.md) for every big station | Kept. There wasn't one you flew into |

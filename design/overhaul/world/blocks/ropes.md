@@ -5,7 +5,7 @@ kind: through
 size: all
 state: proposed
 hours: from the first dock to the end
-neighbours: ground, dogfights, crowds, strange, boot, loads, nyx, tethys, dione
+neighbours: ground, dogfights, crowds, strange, harpoons, loads, nyx, tethys, dione
 ---
 
 # Everybody has a Rope
@@ -16,7 +16,7 @@ Nobody else out here has a different set of rules, so what you do to them, soone
 
 ## What it's made of
 
-Your Rope is a machine anybody can buy the ordinary version of. Haulers, thieves, police and miners all have one. It attaches, it stretches, it
+Your Rope is a machine anybody can buy the ordinary version of. Haulers, thieves and miners all have one. The police don't: they have [harpoons](harpoons.md). It attaches, it stretches, it
 breaks at the same strain and it lets go of the same way. That one decision is where this game's jokes come from, and most of its nasty
 moments, without anybody writing a line.
 
@@ -46,7 +46,7 @@ Nobody scripts these. They're listed so whoever builds the parts knows what they
 
 - **The cork.** You come home with a magnificent ball of ten wrecks. You fit through the dock door. It doesn't. It jams, the door's shut, and there's a
   queue. F lets you go and doesn't help them. Now you have to shove it out from the inside, with everybody's lamps on you.
-- **The last car.** You Rope a train to steal the end wagon and the train doesn't notice. A thief Ropes you. A cop Ropes the thief. The three of you go through the
+- **The last car.** You Rope a train to steal the end wagon and the train doesn't notice. A thief Ropes you. A second thief Ropes the first. The three of you go through the
   station on time. Press F at the bend and you decide where the other two go.
 - **It came with a pilot.** You grab a crate that's already being stolen.
 - **The scale.** At [Dione](dione.md) your barge is holding one end of the beam down, and a customs cutter is sitting on the other. A thief takes the barge.

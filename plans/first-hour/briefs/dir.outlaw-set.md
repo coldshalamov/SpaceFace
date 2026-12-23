@@ -1,6 +1,6 @@
 # The outlaw career as set pieces: six Runner jobs, three heists, four hunters, and what Wanted looks like
 
-> **22 December 2026.** The [world pages](../../../design/overhaul/world/README.md) win over this sheet wherever they describe the same place. **The four hunters keep how they fly and lose their names and lines** ([being jumped](../../../design/overhaul/world/blocks/dogfights.md)). Pek's two deals are gone. Heist 3, the Drawer, is gone, so the Runner ends on the Strongbox. The Post Lift is gone: you lose the law by going down through the roofs or dropping a lift behind you ([the city](../../../design/overhaul/world/blocks/helios.md)). What happens when you are caught is [the boot](../../../design/overhaul/world/blocks/boot.md), if the owner says yes.
+> **22 December 2026.** The [world pages](../../../design/overhaul/world/README.md) win over this sheet wherever they describe the same place. **The four hunters keep how they fly and lose their names and lines** ([being jumped](../../../design/overhaul/world/blocks/dogfights.md)). Pek's two deals are gone. Heist 3, the Drawer, is gone, so the Runner ends on the Strongbox. The Post Lift is gone: you lose the law by going down through the roofs or dropping a lift behind you ([the city](../../../design/overhaul/world/blocks/helios.md)). When you run, the police slow you down with [harpoons](../../../design/overhaul/world/blocks/harpoons.md).
 
 Director brief DIRECT-OUTLAW-SET, 2026-12-21. Builder jobs: `.devshots/fleet/lead-1220/specs/DIRECT-OUTLAW-SET.spec.mjs` (group `outlaw-set`).
 

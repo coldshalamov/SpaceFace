@@ -94,8 +94,8 @@ Where an older page says “hold sink”, it means this. A lift is still worth c
 Let the pilot shorten the line before entering. Test the whole load against the mouth and leave room to back out.
 No change of view winds in a Rope, spends a power or grants clearance. Enemies use the same holes and lifts.
 
-**What each view is for.** You can wheel between them whenever you like, and the world is laid out for both. A place that's only good
-from one is allowed, and its page says so.
+**What each view is for.** You can wheel between them whenever you like, and the world is laid out for both. Not everything has to be
+good from both.
 
 | From above | Behind your ship |
 |---|---|
@@ -105,21 +105,30 @@ from one is allowed, and its page says so.
 | Mostly what you do with your Rope | [Soaring](open-space.md) |
 
 So each place, road and room has a part called *From above, and behind your ship*. If a place is only a nicer picture from behind, give it
-something to fly **into**, or say plainly that it's an overhead place.
+something to fly **into**, over or under, or say plainly that it's an overhead place.
 
-### How much of space has an up and a down
+### Two views, all the time
 
-**Target for the [flight atlas](../atlas/flight.md).** Start with a bounded dive under Morrowglass. The second row is the
-Adventure design to work toward. Keep scored crowds on their plane and give open roads a climb worth making.
+There are two views, and both of them are just how you fly. You wheel in and out whenever you feel like it.
 
-| Answer | What it's like | What it changes |
+| | From above | Behind your ship |
 |---|---|---|
-| **Only where there's a way in** (first build) | You fly at cruise height. Enter a marked volume through a hole, a bay or a lift. | Seven places have planned floors. [Soaring](open-space.md) has to bring the sights up to your level. Fights on roads stay flat. |
-| **Almost anywhere, behind your ship** (our pick) | On any road you can climb over the shower, dive to the ring and come up under somebody. Wheel out and you keep your height until you press to level off | [Dogfights](dogfights.md) turn into the full thing. You can dive to the planet's ring anywhere along it, and not only where it comes up to you. The jobs that make guns, blasts and the Rope work in depth are needed on every road and not only in seven places. Enemies must climb and dive. Something has to be up there to find |
-| **Everywhere, Swarm too** | The same, in the rooms | Crowds stop reading as one thing, and what you throw misses over their heads. We'd say no |
+| **How you move** | Flat. No up, no down | **Up and down as well.** That's the difference |
+| **Where** | Everywhere | Everywhere in Adventure: on any road, over any place, in any fight |
+| **What it's best at** | Crowds, throwing, reading a place | Chasing, soaring, going into things |
 
-Our lean is the second, with [crowds](crowds.md), Swarm and the city roofs kept on one level. It's where soaring and dogfighting get most
-of their feeling. It also costs the most, so fly one road that way before deciding.
+**It's never an event.** No prompt, no "press this to dive", no little film, no special spot where height switches on. If you're behind your ship you can go up and down,
+the same as you can always turn left. Nothing in the game may ask you to change view, and nothing changes it for you.
+
+**Some things you'll only ever find behind your ship,** because they're above or below where the flat view goes: a cave mouth under a rock, the belly of a wreck, a
+whole street, somebody's stash on top of a station. Nobody tells you. You see a light down there from above, or a shadow that's in the wrong place, and you go and look.
+Each place has at least one, and there's something out on the roads too.
+
+**Wheel back out in open space** and the ship drifts back to the road's own height over a couple of seconds, as long as the way's clear. From above the game is flat, so it has to put you
+where everything else is, or you'd be missing every shot and not know why. **Under a roof** you stay on the floor you're on, and the roof is cut away.
+
+**Everybody else can do it too.** Raiders and police follow you up and down. Traffic, loose rocks and [crowds](crowds.md) keep to their own height unless something knocks them off it.
+**Swarm stays flat.** One throw has to be able to hit the whole row. You can still look at it from behind your ship.
 
 **The five settings.** Each is built once, as something a place can put on a body. A new place is mostly a choice of these.
 
@@ -178,8 +187,8 @@ back: at Sker, or in the market at Helios or Kepler if that's where you lost it.
 ## What you see and hear
 
 **From above** you see a disc round your ship and one floor. **Behind your ship** you can see well past 1,000 on open
-approaches and very little round the bend of a shaft. Wheel out and you keep your current layer. A level action may
-guide you toward a visible floor by a clear path. The game never changes view for you. Changing view never moves your ship.
+approaches and very little round the bend of a shaft. The game never changes view for you. Wheeling out under a roof leaves you where you are. In open
+space it eases you back to the road's height.
 
 **Nobody talks at you.** No radio chatter, no pilots with names, no jokes from the loudspeaker. A ship gets its character from how it
 moves, what it wants and how it goes down. The owner: "Nobody really cares about these squawk things or pilot names".
@@ -215,6 +224,7 @@ right thing on the second?
 | Job | What to do with it | Why |
 |---|---|---|
 | PLAY-RISE-DESCEND | use | Goes with the first cave. Keep its 32 a second for hovering. PLAY-CLIMB-WITH-THE-NOSE does the rest |
+| SIM-HEIGHT-EVERYWHERE | use | Up and down on every road in Adventure and not only in marked places |
 | PLAY-CLIMB-WITH-THE-NOSE | use | Climbing and diving at flying speed. Without it none of the chase routes work as written |
 | SIM-DEPTH-BANDS | use | Floors and roofs can't exist without it |
 | SIM-DEPTH-PULL | use | This is fall and rise, already designed |
@@ -224,7 +234,7 @@ right thing on the second?
 | PLAY-CHASE-SIGHT-GLASS | use | Behind the ship you need somewhere to aim |
 | PLAY-CHASE-SIGHT-AIM | use | Same |
 | PLAY-CHASE-SIGHT-GRAB | use | Same |
-| PLAY-FLY-TO-SIGHT-INPUT | use | Free height behind the ship. If it isn't fun, floors and lifts still work |
+| PLAY-FLY-TO-SIGHT-INPUT | use | A second way to do the same thing: hold a button and go where the sight points |
 | FX-BELOW-THE-LANE | use | Sinking through a hole sounds like going into a metal room |
 | PLAY-R-CONTENT-FIRST-HOUR-DEATH-MAKES-A-JOB | use | Keep waking at the dock. The wreck becomes a thing you tow, not a job on a board |
 | PLAY-R-GAP-MISSION-FAIL-RETRY | use | The job stays open. It already says what we want |
@@ -253,4 +263,4 @@ off of) or most small objects that you can throw etc". F always letting go, weig
 start, built places having gravity, and the smooth change of view are rulings of theirs. **Proposed around it:** the exact
 tells, the gap above 500, the five settings, the floors, the weight table, climbing with the nose, and how dying works. Also theirs: "the environment was set up for Birds Eye
 and third person view for different things", "maybe the idea is you drop a little lower, so you're normally flying above or something", and
-the docking bay. The two views table, saying it as the hard part and the fun choice, and the three answers about height are ours.
+the docking bay. On 22 December the owner settled height: "there's 2 views, and they both make sense, sometimes things you can only find in third person because you can fly up and down", and it mustn't turn into "some stupid occasional event thing". Drifting back to the road when you wheel out, and Swarm staying flat, are ours.

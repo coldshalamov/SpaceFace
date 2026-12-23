@@ -45,7 +45,7 @@ it's at [Sker](sker.md) with a price on it, about a third of what it was worth.
 **How it plays behind your ship.** The gunsight is fixed and your guns meet there. You aim with the ship, so it's about
 speed and getting on a tail. Space rolls you, a quarter of a second safe, and your Rope stays on. Powers go where the
 sight points. You see far ahead and almost nothing behind, so the edges of the screen tick when somebody's there. You
-also climb and dive [with your nose](ground.md), in marked places first and on every road if the owner says yes to that. This is what gains most from it.
+also climb and dive [with your nose](ground.md), on any road. This is what gains most from it.
 
 **Going up isn't a way out.** If you could just climb away from every fight, everybody would. So these pilots climb too, they're good at it, and the first thing they do is Rope your load. You can leave whenever you like. *It's* staying. A [crowd](crowds.md) doesn't climb. It keeps to its level, and
 if you go over the top of it you've left a fight you were winning.
@@ -63,7 +63,7 @@ picked a fight of your own.
 | Who | Ships | What they want | How you answer |
 |---|---|---|---|
 | **The Sker crews,** acid green | One Tether Raider, two Reavers, sometimes a Corsair. Three to five | Your load, whole | Give them the weight |
-| **The police,** white with big lamps | Two police ships and a Cutter | You, stopped. They light you up, box you in, and one gets a clamp on you | Go through traffic, or go down a level. Shove the Cutter round so its cone faces its friends |
+| **The police,** white with big lamps | Two police ships and a Cutter | You, slowed down. [Harpoons](harpoons.md) in your hull, one after another, while the heavy ones catch up | Boost, shove them or swing them. Go through traffic, or dive. Shove the Cutter round so its cone faces its friends |
 | **The dust people,** no lamps | One Ghost, or two | You gone. One hard hit from the dark, then nothing for ten seconds, then another from the other side | Turn your lamp off and follow the trail |
 | **Scrappers,** thin and yellow | Eight Wasps or more | Whatever's on your line | It's a [crowd](crowds.md). Treat it like one |
 

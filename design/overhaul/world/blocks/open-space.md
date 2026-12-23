@@ -34,6 +34,7 @@ far things can be touched, and none of them costs a moving body.
 | Small meteors | anywhere, during a shower | -300 to -120 | r 4 | scenery | Three hundred at once, with their shadows on the ice below. Behind your ship more are drawn over you and to the sides |
 | Riders | anywhere, three to a shower | 0 | r 50 | carries you | Meteors that cross your level at 300. Rope one and it takes you and your load with it. |
 | One thing to grab | anywhere, always one in reach | 0 | r 12 | throw it | A rock, a lost crate, a dead ship. Never just decoration |
+| Something off the road | anywhere, one road in three | -400 to 300 | r 40 | breaks | Only reachable behind your ship: a wreck with its hold open, a parked miner, a rock with a hole in it. From above you see its light or its shadow and can't get to it |
 | A dead ship on the road | anywhere, one road in four | 0 | r 40 | won't move | Something to swing off or hide behind |
 | Road lamps | anywhere, along the busy roads | -20 | r 3 | scenery | Station lights far off, then these. Two on a quiet road, twenty near Helios |
 | Rock stream (built) | anywhere, crossing Vesta's haul road | 0 | r 14 | throw it | Twelve rocks every two minutes |
@@ -95,7 +96,7 @@ space", and this is the view for it. Nobody's shooting, nothing needs doing, and
 - **You're not alone.** This is when your [pointer](pointer.md) crosses over and back in front of you and loops round the ship. It's
   the best place in the game to see the two of you together.
 
-**Up and down.** Today you can't climb or dive on a road, so the sights come to your level. We'd say you should, [with your nose](ground.md) and not in a lift. This is where it pays most. At 32 a second the ring at 900 down is half a
+**Up and down.** Behind your ship you can climb and dive on any road, [with your nose](ground.md). This is where it pays most. From above you stay flat, so the big sights still come up to your level as well. At 32 a second the ring at 900 down is half a
 minute of falling. At 45 degrees it's six and a half seconds, and that's a dive.
 
 ### Something for your hands
@@ -200,7 +201,6 @@ And one line on the end of it: leave somebody alone with a crate and four thousa
 - Whether you can use the travel drive while towing. I've assumed not. If you can, roads are too short to be jumped on.
 - Every place needs its own planet and there are painted ones for only some. Two or three regions sharing one is fine.
 - The big riders are r 50. Anything r 60 or more knocks your travel drive out when you pass it, so they mustn't grow.
-- Whether you can climb and dive out here. The owner's to say.
 - Thin: the feel of soaring. It's in the camera, the sound and the turn of the ship, and only flying it will find it.
 - Thin: what weather is for. Nothing here makes you plan a trip round it.
 

@@ -63,7 +63,7 @@ Seven small models, and they're the best value on this page: each is used in eve
 | Dead shim | r 7 | A flat black wedge with a notch, and nothing on it | None. Everybody *else's* lamps flicker |
 | Dust sack | r 10 | A tied cloth sack, leaking | Bursts into the dust effect Nyx already needs |
 
-**[The boot](../blocks/boot.md)** is an eighth: a yellow iron clamp with a tail light, r 12, that goes on any hull. Five damage steps, and at the fifth it's a loose lump of iron. **[Everybody's Ropes](../blocks/ropes.md)** need no models, only the thin plain line.
+**[A harpoon skiff](../blocks/harpoons.md)** is an eighth: small, white, r 11, a winch on its nose and big brake flaps that open when it's hooked on. Its line is dull steel with orange flags, never glowing. **[Everybody's Ropes](../blocks/ropes.md)** need no models, only the thin plain line.
 
 ## The arena kit
 

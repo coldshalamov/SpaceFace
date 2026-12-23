@@ -52,17 +52,6 @@ Or from behind:
 
 </details>
 
-### [The boot](boot.webp)
-
-**Look at:** Comedy timing: the tug never meant to. **Ignore:** The iron is painted far too big. It is 28 across, a bit bigger than the tug.
-
-<details>
-<summary>Prompt, camera from behind</summary>
-
-> Comedy. The tug has a great ugly yellow iron police clamp the size of itself locked on its tail by a short thick steel chain, dragging. The tug is in the middle of a hard spin, and the yellow iron has swung round on its chain and is smashing straight through the side of a smart white-and-blue police cutter, whose panels burst off. Another police cutter backs away. Hard daylight above dense city roofs with laundry and billboards without lettering. Physical, slapstick, weighty.
-
-</details>
-
 ### [The cork](cork.webp)
 
 **Look at:** Everybody waiting, and you. **Ignore:** People stand on the deck. In play they are lit windows and lamps.

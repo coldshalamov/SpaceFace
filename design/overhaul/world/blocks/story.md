@@ -217,6 +217,7 @@ everything else on this page can wait until that's known.
 
 ## Still open
 
+- **None of this is urgent.** The owner, 22 December: the ending is "so far from ever being experienced by anyone I'm not too concerned about it". It stands as written and waits its turn. Don't polish it.
 - Whether a 6,000 weight moving with a ship of 18 looks wrong. The moon helps you along the Rope, and you should see it lean.
 - "A moon over a city" will remind people of another game. Towing it is the answer, so the tow has to be great.
 - Which built jobs in chapters 0 to 3 send you somewhere this moves. Nobody has checked them against the new places.

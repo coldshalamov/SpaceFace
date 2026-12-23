@@ -319,7 +319,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | PLAY-SPINE-GRAB | 77 | helios: use · loads: use · open-space: use |
 | PLAY-THE-WAKE | 82 | io: use · open-space: use |
 | PLAY-WALK-OR-STAY | 28 | foundry: use |
-| PLAY-WANTED-PRICES | 75 | boot: use · loads: use |
+| PLAY-WANTED-PRICES | 75 | harpoons: use · loads: use |
 | PLAY-WEIGH-CUTTER | 100 | story: hold |
 | PLAY-WORKS-SAIL-TURRET-LINE | 75 | your-rock: use |
 | PLAY-YARD-ALARM | 76 | your-rock: use |
@@ -362,6 +362,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | SIM-HEIGHT-COMBAT-BLASTS | 63 | ceres: use · ground: use |
 | SIM-HEIGHT-COMBAT-ROPE | 63 | ceres: use · ground: use |
 | SIM-HEIGHT-COMBAT-SHOTS | 63 | ceres: use · ground: use |
+| SIM-HEIGHT-EVERYWHERE | 63 | ground: use |
 | SIM-HOUSE-BALL | 24 | foundry: use |
 | SIM-HYPERION-ROPE-TUG | 92 | hyperion: use |
 | SIM-IMPOUND-HOOK | 76 | helios: use · ropes: use |
@@ -370,7 +371,7 @@ Jobs marked new wait in [`proposed-jobs/`](proposed-jobs/) and aren't in the wor
 | SIM-KEPLER-NO-ENGINE | 93 | kepler: use |
 | SIM-LAGRANGE-FEED-THE-CORE | 40 | lagrange: use |
 | SIM-LAUNCH-TOTEM | 20 | totem: use |
-| SIM-LAW-BOOT | 65 | boot: use |
+| SIM-LAW-HARPOONS | 65 | harpoons: use |
 | SIM-LOAD-BODIES | 61 | loads: use |
 | SIM-LOOM-STONES | 60 | pallas: use |
 | SIM-MOON-RING | 94 | ashfall: use |

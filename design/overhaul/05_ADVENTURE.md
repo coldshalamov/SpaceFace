@@ -274,19 +274,19 @@ Jobs: PLAY-OUTLAW-HOUR, CONTENT-OUTLAW-LADDER.
 
 ### 9A.5 Two views, and places above and below
 
-The owner's pillar: the smooth zoom into third person means parts of the world are reached only by
-flying down or up into them. The two views are a pair. Overhead, the cursor is a hand over the whole
+The owner's pillar: there are two views, and behind the ship you can fly up and down, which from above you
+can't. So parts of the world are found only that way. It is ordinary flying and never a prompt or an event. The two views are a pair. Overhead, the cursor is a hand over the whole
 room. Behind the ship, it is one opponent, guns forward, speed and the roll (`03` section 12). The
 game never changes the view for the pilot (R23). A place or a job can make one view the smart choice.
 
-- **Height exists only inside a marked place.** A place declares a depth box. Inside it, bodies keep
-  an altitude. Outside it, everything stays on the lane exactly as today, so no existing fight or
-  replay changes.
-- **Two keys move the ship up and down** inside a deep place: up to 32 units a second, reached at 64
+- **Height is everywhere in Adventure, behind the ship** (the owner, 22 December). Each sector is one big volume, and a
+  place with floors and roofs is a smaller one inside it. From above the game stays flat, and so does Swarm
+  ([two views](world/blocks/ground.md)). Traffic and loose things keep to the lane until something moves them off it.
+- **Two keys move the ship up and down** behind the ship, under the left hand: up to 32 units a second, reached at 64
   and braked at 80, with the hull pitching up to 24 degrees. Releasing holds altitude. **To climb fast you point the nose
   up** (PLAY-CLIMB-WITH-THE-NOSE): 32 a second is for hovering. Then **fly to
   sight**: hold one button and the ship goes where the sight looks.
-- **Guns, blasts, powers and the Rope work in depth** inside the box. Overhead stays a level fight at
+- **Guns, blasts, powers and the Rope work in depth** everywhere height does. Overhead stays a level fight at
   the ship's own height. A swing may carry the ship up and over.
 - **The first deep place is under the Morrowglass.** Two hatch leaves, a lower deck, a rotor held by
   four clamps and a handle. Break the clamps with guns or a thrown body, rope the handle and fly away
@@ -298,7 +298,7 @@ game never changes the view for the pilot (R23). A place or a job can make one v
   slag trench, gates drop behind you, and the way out is a gap under a crane. It
   is a chase, and the roll is the answer.
 
-Jobs, in order: SIM-HEIGHT-STATE, PLAY-RISE-DESCEND, SIM-HEIGHT-COMBAT, PLAY-FLY-TO-SIGHT,
+Jobs, in order: SIM-HEIGHT-STATE, PLAY-RISE-DESCEND, SIM-HEIGHT-COMBAT, SIM-HEIGHT-EVERYWHERE, PLAY-FLY-TO-SIGHT,
 CONTENT-UNDERDECK-SHELL, CONTENT-UNDERDECK-JOB, FX-UNDERDECK-LOOK, CONTENT-RELIC-BELOW,
 CONTENT-TWO-VIEW-JOBS.
 

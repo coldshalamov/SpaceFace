@@ -18,7 +18,7 @@ been flown.
 **What changed in the second pass, 22 December evening:**
 
 - **[Strange cargo](blocks/strange.md).** Seven things keep their home's trick wherever you tow them. It's the answer to a chart of twenty-five separate rides.
-- **[Everybody has a Rope](blocks/ropes.md)** and **[the boot](blocks/boot.md).** Where the jokes and the frights come from.
+- **[Everybody has a Rope](blocks/ropes.md)** and **[harpoons](blocks/harpoons.md).** Where the jokes, the frights and the trouble come from.
 - **Three places that had no page:** [the catchers](blocks/rhea.md) at Rhea, [the post office](blocks/proteus.md) at Proteus, [the long pull](blocks/haumea.md) at Haumea.
 - **Five weak roads rebuilt** round a decision: [Sedna](blocks/sedna.md), [Orcus](blocks/orcus.md), [Phoebe](blocks/phoebe.md), [Eris](blocks/eris.md), [Dione](blocks/dione.md).
 - **[What a throw really does](atlas/research.md#what-a-throw-really-does),** measured. A starter ship can't sling anything over 100, so pages that asked it to were changed, and [climbing](blocks/ground.md) is your nose and not a lift.
@@ -129,10 +129,10 @@ the last night you tow it home through the city you started in, with everybody a
 - **[Between places](blocks/open-space.md):** Wheel in behind your ship and soar, with a planet turning under you and, if you're lucky, a meteor shower pouring past on every side. *2 parts not worked out.*
 - **[Crowds](blocks/crowds.md):** A swarm is one thing: you wear a hole in it, split it, bunch it or punch through it, and never count it. *2 parts not worked out.*
 - **[Everybody has a Rope](blocks/ropes.md):** Nobody else out here has a different set of rules, so what you do to them, sooner or later, somebody does to you.
+- **[Harpoons](blocks/harpoons.md):** The police fire steel lines into your hull and lean back on their engines, and you get heavier and heavier until you do something about it.
 - **[Loads](blocks/loads.md):** What you carry is on your Rope where everyone can see it, and each kind flies differently. *One part not worked out.*
 - **[Ships, pieces and guns](blocks/ships.md):** Everything you get changes what you do with your hands, and nothing you get is only a bigger number. *One part not worked out.*
 - **[Strange cargo](blocks/strange.md):** A few things keep behaving the way home taught them, wherever you take them, so you leave each place with a new trick on the end of your Rope.
-- **[The boot](blocks/boot.md):** When the police catch you they don't take your money, they bolt a great lump of yellow iron to the back of your ship.
 - **[The launch totem](blocks/totem.md):** Rope it, spin until you're a blur nobody can touch, point, and get fired through the crowd like a cannonball. *2 parts not worked out.*
 - **[The living pointer](blocks/pointer.md):** Your cursor is a neon alien nanobot swarm that bonded with your ship's computer, and the two of you fly as a pair. *2 parts not worked out.*
 - **[The lump](blocks/haul.md):** Dead ships stick to whatever you're swinging, and you choose when to let the whole thing go. *One part not worked out.*
@@ -162,7 +162,10 @@ Each of these is worth playing by itself, in plain grey shapes. If one isn't fun
 
 ## What needs the owner's yes
 
-Three things that used to be on this list are settled. **Adventure waits its turn,** because we kept the owner's order. **Rooms two and three
+The owner settled three on 22 December. **Two views:** behind your ship you fly up and down, anywhere in Adventure. **Police:** [harpoons](blocks/harpoons.md), and not a lump of iron. **The ending** doesn't matter
+yet, so [the moon](blocks/story.md) stands, the old second half stays parked, and nobody should spend time on either.
+
+Three more that used to be on this list are settled. **Adventure waits its turn,** because we kept the owner's order. **Rooms two and three
 wait for the free edition,** and then get one small test each before their thirty rounds are written. **Pilots stuck to your lump don't
 complain on the radio,** because on 22 December the owner said "Nobody really cares about these squawk things or pilot names."
 
@@ -173,13 +176,9 @@ These are still open. They're also in the [rulings](../00_RULINGS.md#open-questi
   22 December brief for independent right-stick aim in both views. Preserve existing players' bindings.
 - **An Adventure fight is a handful of ships.** Still true on the road. In ten places you choose to go to, there's a
   [crowd](blocks/crowds.md) of eight to fifteen.
-- **Where to enable open flight.** [The shared rules](blocks/ground.md) compare the options. The atlas aims for free
-  climbing and diving in Adventure chase flight. Prove one bounded underdeck and one open approach before extending it to every road.
 - **Whether you and the alien are the concept of the whole game.** The owner is considering it. [The pointer](blocks/pointer.md) says what a yes
   would mean.
-- **The old story's second half and its five endings** are held until the owner says yes or no to [the moon](blocks/story.md).
 - **A lump with a [strange thing](blocks/strange.md) in the middle doesn't burst in empty air.** The hit sheet says every lump does, after two and a half seconds. This is the one exception we want.
-- **[The boot](blocks/boot.md)** is a punishment that's more fun than behaving. We think that's right for a game about somebody who went to prison for this.
 - **Moving the gates.** [It fills the chart](atlas/research.md#the-empty-road) and it also makes the world smaller. The six roads and the last tow stay long.
 - **[The launch totem](blocks/totem.md)** first shows up in round 7. It's in line with the free ten rounds, after the five strangers.
 
@@ -188,7 +187,8 @@ Version 1 stays what it is: Swarm, and Adventure's first few hours. Everything p
 ## What's weak
 
 - **Nobody has flown any of it.** What a throw does, how fast things fall and how empty the road is have been measured. Whether any of it is *fun* hasn't, and more paper won't tell you.
-- **Funny on a page isn't funny.** [Everybody's Ropes](blocks/ropes.md) and [the boot](blocks/boot.md) are the riskiest things here. One grey thief who won't let go would settle it in an afternoon.
+- **Funny on a page isn't funny.** [Everybody's Ropes](blocks/ropes.md) are the riskiest joke here. One grey thief who won't let go would settle it in an afternoon.
+- **[Harpoons](blocks/harpoons.md) could be miserable.** The owner's worry, and a fair one. The page has rules for how often, and what to take out first.
 - **Strange cargo could be a gimmick.** If people use one once and leave the next, it is, and the whole second pass leans on it.
 - **Nobody in this world cares about you** except the pointer. There's no one you'd go out of your way for.
 - **The size of it.** Built to the full, this is years. Every block has a small first version for that reason.
