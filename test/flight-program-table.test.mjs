@@ -44,21 +44,25 @@ test("the Lagrange well and Cryo shelf are ready when the room opens", async () 
   }
 });
 
-test('instanced trails, contact marks and arena effects each fit the WebGL2 vertex input layout', async () => {
+test('every shared effect fits the WebGL2 vertex input layout', async () => {
+  // One shader over the limit fails to link and no run starts (the launch totem, 23 December).
   const { collection, effects } = await import('../src/render/flightPrograms.generated.js');
-  const sources = collection.map(p => p.vertexShader ?? effects.find(e => e.name === p.effect)?.vertexShader);
-  for (const field of ['aTrailColor', 'aSkid', 'aWell']) {
-    const source = sources.find(v => v?.includes(field));
-    assert.ok(source, field + ' must ship in the flight table');
-    // Count the Three.js inputs actually used by these layouts. Each matrix
-    // column consumes a location. WebGL2 guarantees 16 locations.
-    let slots = Number(/\buv\b/.test(source)) + Number(/\bposition\b/.test(source))
-      + 4 * Number(/\binstanceMatrix\b/.test(source))
-      + Number(/\bnormal\b/.test(source)) + Number(/\binstanceColor\b/.test(source));
-    for (const [, type] of source.matchAll(/\battribute\s+(\w+)\s+\w+/g)) {
+  const sources = new Map(effects.map(effect => [effect.name, effect.vertexShader]));
+  for (const p of collection) if (p.vertexShader) sources.set(p.name ?? p.surface ?? p.vertexShader.slice(0, 40), p.vertexShader);
+  for (const field of ['aTrailColor', 'aSkid', 'aWell', 'aRib']) {
+    assert.ok([...sources.values()].some(v => v?.includes(field)), field + ' must ship in the flight table');
+  }
+  for (const [name, source] of sources) {
+    if (!source) continue;
+    // Count the Three.js inputs these layouts use. Each matrix column consumes a location.
+    // WebGL2 guarantees 16 locations.
+    let slots = 0;
+    for (const input of ['uv', 'position', 'normal', 'instanceColor']) slots += Number(new RegExp('\\b' + input + '\\b').test(source));
+    slots += 4 * Number(/\binstanceMatrix\b/.test(source));
+    for (const [, type] of source.matchAll(/\battribute\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+\w+/g)) {
       slots += Number(/^mat([234])/.exec(type)?.[1] ?? 1);
     }
-    assert.ok(slots <= 16, field + ' overflows the instanced layout');
+    assert.ok(slots <= 16, name + ' needs ' + slots + ' of 16 vertex inputs');
   }
 });
 
