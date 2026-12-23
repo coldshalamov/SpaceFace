@@ -24,6 +24,7 @@ export function fakeDom() {
         if (i < 0) this.children.push(child); else this.children.splice(i, 0, child);
         return child;
       },
+      replaceChildren(...kids) { this.textContent = ''; this.append(...kids); },
       append(...kids) { for (const k of kids) this.appendChild(k); },
       // real-Element API the scroll-extent cue uses (a foot marker inserted after the scroller)
       get parentElement() { return this.parentNode; },

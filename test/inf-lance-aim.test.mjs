@@ -1,4 +1,4 @@
-// inf-lance-aim — the armory call-ins answer to the crosshair. The Orbital Lance's blurb
+// inf-lance-aim — the Bench call-ins answer to the crosshair. The Orbital Lance's blurb
 // promises "Paints the aim point"; the decoy is "a thrown lure". Both read the input owner's
 // aimAngle — minted as atan2(dz, dx) and aimed by every gun consumer with cos→x, sin→z — so
 // the paint and the drop sit ON the aim line. They had been reading the pairing swapped, which
@@ -93,10 +93,12 @@ function makeHarness() {
   return { state, bus, emitted, helpers, player };
 }
 
-function openArmory(h, wave = 2, credits = 500) {
+function openBench(h, credits = 500) {
   h.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: ARENA });
   h.bus.emit('run:transitionRequested', { expectedPhase: 'loadout', nextPhase: 'draft', reason: 't', tick: 0 });
-  h.state.run.wave = wave;
+  h.state.run.wave = 10;
+  h.state.run.phase = 'refit';
+  h.bus.emit('run:transitioned', { phase: 'refit', wave: 10 });
   h.state.run.credits = credits;
   survivalDraft.currentOffers();
 }
@@ -116,7 +118,7 @@ function aimAlong(h, angle) {
 
 test('the lance paints ON the aim line: the diagonal aim lands the column on the diagonal', t => {
   const h = makeHarness();
-  openArmory(h, 2, 500);
+  openBench(h);
   survivalDraft.currentOffers();
   h.bus.emit('run:draftPickRequested', { offerId: 'callin_orbital_lance' });
   h.state.run.phase = 'active';
@@ -158,13 +160,15 @@ test('the lance paints ON the aim line: the diagonal aim lands the column on the
 
 test('the decoy drops ahead of the aim line, not a quarter-turn off the nose', t => {
   const h = makeHarness();
-  openArmory(h, 1, 500);
+  openBench(h);
   survivalDraft.currentOffers();
   h.bus.emit('run:draftPickRequested', { offerId: 'callin_decoy' });
   h.state.run.phase = 'active';
   h.state.mode = 'flight';
   aimAlong(h, 0); // aiming straight along +x
-  pressBomb(h);
+  h.state.input.actions = { callIn: true };
+  survivalArena.update(1 / 60, h.state);
+  h.state.input.actions.callIn = false;
   const deployed = h.emitted.find((e) => e.event === 'swarm:callinDeployed' && e.payload.callinId === 'decoy');
   assert.ok(deployed, 'the decoy deploys on the press');
   const decoy = h.helpers.spawned

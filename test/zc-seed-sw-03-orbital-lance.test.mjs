@@ -84,10 +84,12 @@ function makeHarness() {
   return { state, bus, emitted, helpers, systems, player };
 }
 
-function openArmory(h, wave = 2, credits = 500) {
+function openBench(h, wave = 2, credits = 500) {
   h.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: ARENA });
   h.bus.emit('run:transitionRequested', { expectedPhase: 'loadout', nextPhase: 'draft', reason: 't', tick: 0 });
-  h.state.run.wave = wave;
+  h.state.run.wave = 10;
+  h.state.run.phase = 'refit';
+  h.bus.emit('run:transitioned', { phase: 'refit', wave: 10 });
   h.state.run.credits = credits;
   survivalDraft.currentOffers();
 }
@@ -101,7 +103,7 @@ function pressBomb(h) {
 
 test('a bought lance paints, then the column lands after the telegraph, not before', () => {
   const h = makeHarness();
-  const run = openArmory(h, 2, 500);
+  const run = openBench(h, 2, 500);
   const row = survivalDraft.currentOffers().find((r) => r.id === 'callin_orbital_lance');
   assert.ok(row, 'the lance is on the shelf from the second cleared wave');
   h.bus.emit('run:draftPickRequested', { offerId: 'callin_orbital_lance' });
@@ -136,7 +138,7 @@ test('a bought lance paints, then the column lands after the telegraph, not befo
 
 test('a latched target takes the strike instead of the aim point', () => {
   const h = makeHarness();
-  openArmory(h, 2, 500);
+  openBench(h, 2, 500);
   survivalDraft.currentOffers();
   h.bus.emit('run:draftPickRequested', { offerId: 'callin_orbital_lance' });
   h.state.run.phase = 'active';
@@ -157,7 +159,7 @@ test('a latched target takes the strike instead of the aim point', () => {
 
 test('the player hull is never a lance target, even standing in the column', () => {
   const h = makeHarness();
-  openArmory(h, 2, 500);
+  openBench(h, 2, 500);
   survivalDraft.currentOffers();
   h.bus.emit('run:draftPickRequested', { offerId: 'callin_orbital_lance' });
   h.state.run.phase = 'active';

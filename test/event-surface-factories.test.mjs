@@ -105,7 +105,7 @@ test('candidate allow-set preserves live inputs in the real forwarder and refuse
     receive({ kind: 'ready', seq: init.seq, leanTransport: lean.ready });
     await lane.readyPromise;
     const live = ['cinderglassJob:presentationReady', 'breakwaterSpur:action', 'counterweightCircuit:action',
-      'run:draftLockRequested', 'run:draftRerollRequested', 'run:refitFitRequested',
+      'run:draftRerollRequested', 'run:refitFitRequested',
       'run:refitSellRequested', 'run:refitStripRequested', 'ui:unfitModule', 'run:partialBankRequested'];
     for (const type of live) {
       assert.equal(rows.find(row => row.type === type)?.needsForward, true, type);

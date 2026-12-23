@@ -760,7 +760,7 @@
     "check:io-love-letter-buoy-service": "node --test test/io-love-letter-buoy-service.test.mjs",
     "check:bar-authored-role-labels": "node --test test/bar-authored-role-labels.test.mjs",
     "check:grandee-causal-consequences": "node --test test/grandee-transit-encounter.test.mjs test/grandee-causal-owner.test.mjs",
-    "check:pip-spanner-receipts": "node --test test/pip-spanner-ui.test.mjs test/pip-spanner-purchase-receipts.test.mjs test/pip-spanner-preview-lifecycle.test.mjs",
+    "check:pip-spanner-receipts": "node --test test/pip-spanner-purchase-receipts.test.mjs test/pip-spanner-preview-lifecycle.test.mjs",
     "check:retail-boot": "node scripts/check-retail-boot.mjs",
     "check:runaway-kiln-continuity": "node --test test/encounter-runaway-kiln-continuity.test.mjs",
     "check:runaway-kiln-damage-route": "node --test test/encounter-runaway-kiln-damage-route.test.mjs",

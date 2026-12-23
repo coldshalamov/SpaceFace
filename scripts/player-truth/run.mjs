@@ -45,7 +45,7 @@ import { analyzeReadability } from './readability.mjs';
 import { buildContactSheet } from './contactSheet.mjs';
 import { renderVerdict, printSummary } from './verdict.mjs';
 import { verifyHarnessEnvironment, ENVIRONMENT_EXIT, renderEnvironmentAbort, quoteLoadError } from './environment.mjs';
-import { bootToMenu, crucibleToArmory, readLoadError, waitUntilFlight, readArmoryShelf, classifyOfferRead, fitFreeStartingGun, readFittedRows, auditItems, swapProbe, armoryLaunchWord, waitForPreparationLaunch, clickText, waitBootOverlayGone, adventureToFlight, racingToFlight, listDoorArenas, listHulls, readLaunchedRunSeed, T } from './routes.mjs';
+import { bootToMenu, launchCrucible, readLoadError, waitUntilFlight, clickText, waitBootOverlayGone, adventureToFlight, racingToFlight, listDoorArenas, listHulls, readLaunchedRunSeed, T } from './routes.mjs';
 import { waitSim, simNow, wallNow, controlProbes, fightBeat, cruiseBeat, readPlaySample, drainPlayerTruth, noteKey, foldTargetRejections } from './driver.mjs';
 import { createPlayWatch, formatPlayStop } from './playWatch.mjs';
 import { createFreezeWatch, readHostPressure } from './freezeWatch.mjs';
@@ -109,41 +109,6 @@ export async function readStalledThrustDiagnostic() {
   } catch (error) {
     return { main, error: String(error?.message || error).slice(0, 200), endT: performance.now() };
   } finally { clearTimeout(timer); }
-}
-
-/** Observe the preparation the public door actually produced, including its enabled Rearm choice. */
-export function preparationSnapshot({ ruleset, includeButton = true }) {
-  const state = window.SF?.state; const run = state?.run;
-  if (!run || !['draft', 'refit', 'active', 'ended', 'victory'].includes(run.phase)) return null;
-  if (run.kind !== 'survival' || run.ruleset !== ruleset) {
-    return { kind: 'mode-mismatch', actualKind: run.kind, ruleset: run.ruleset, phase: run.phase };
-  }
-  if (run.phase === 'ended' || run.phase === 'victory') return { kind: 'terminal', phase: run.phase };
-  if (state.mode === 'flight' && run.phase === 'active') {
-    return { kind: 'active', ruleset: run.ruleset, wave: run.wave, sim: state.simTime, t: performance.now() };
-  }
-  if (!includeButton || !['draft', 'refit'].includes(run.phase)) return null;
-  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-  const button = [...document.querySelectorAll('#screens button')].find((b) => b.offsetParent && !b.disabled
-    && /^(Launch round \d+|Keep current loadout|Continue)/.test(norm(b.textContent)));
-  return button ? { kind: 'launch', word: norm(button.textContent).replace(/Esc$/, '').trim(),
-    ruleset: run.ruleset, phase: run.phase } : null;
-}
-
-export async function awaitPreparationChoice(page, { ruleset, includeButton = true, timeoutMs = 600000 }) {
-  const handle = await page.waitForFunction(preparationSnapshot, { ruleset, includeButton }, { timeout: T(timeoutMs) });
-  let next;
-  try { next = await handle.jsonValue(); } finally { await handle.dispose?.(); }
-  if (next.kind === 'mode-mismatch') {
-    throw new Error(`preparation expected survival/${ruleset}, saw ${next.actualKind || 'none'}/${next.ruleset || 'none'} in ${next.phase}`);
-  }
-  if (next.kind === 'terminal') throw new Error(`preparation ended in ${next.phase} before active play`);
-  return next;
-}
-
-export async function launchPreparationChoice(page, { ruleset, word }) {
-  await clickText(page, word);
-  return awaitPreparationChoice(page, { ruleset, includeButton: false });
 }
 
 function packedEntityRows(rows) {
@@ -261,6 +226,13 @@ export function roundHandoffSnapshot({ previousWave, simLimit = null, includeBut
     return { kind: 'active', wave: run.wave, sim: state.simTime, t: performance.now() };
   }
   if (!includeButton || !['draft', 'cleanup', 'refit'].includes(run.phase)) return null;
+  for (const selector of ['.pc__card', '.door-stay', '.bench-launch', '.block-pick']) {
+    const control = document.querySelector?.(selector);
+    if (control?.offsetParent && !control.disabled) return { kind: 'control', selector };
+  }
+  if (run.ruleset === 'swarm' && run.phase === 'draft' && run.wave > 1
+      && !run.telemetry?.circuit && ![10, 20].includes(run.wave)
+      && (!run.pilot?.offer || run.telemetry?.deferredHandWave === run.wave)) return { kind: 'floor' };
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
   const button = [...document.querySelectorAll('#screens button')].find((b) => b.offsetParent && !b.disabled
     && /^(Launch round \d+|Keep current loadout|Continue)/.test(norm(b.textContent)));
@@ -287,7 +259,17 @@ export async function awaitRoundHandoff(page, {
       { previousWave, simLimit, includeButton }, { timeout: remaining });
   };
   while (Date.now() < deadline) {
-    const next = await observe(true); if (!next || next.kind !== 'launch') return next;
+    const next = await observe(true);
+    if (next?.kind === 'control' || next?.kind === 'floor') {
+      if (next.kind === 'floor' || next.selector === '.bench-launch' || previousWave === 1) {
+        await beforeLaunch(next.selector || 'Enter');
+      }
+      if (next.kind === 'floor') await page.keyboard.press('Enter');
+      else await page.locator(next.selector + ':visible').first().click({ timeout: 4000 });
+      await page.waitForTimeout(250);
+      continue;
+    }
+    if (!next || next.kind !== 'launch') return next;
     await beforeLaunch(next.word);
     // A public screen can disappear while its screenshot settles; observe native progress
     // again instead of parking clickText on a launch word that no longer exists.
@@ -843,7 +825,7 @@ async function runOne(args, arena, extra = {}) {
   try {
     if (startRound != null) {
       // --start-round: open the game on the dev swarm route (?swarmRound=N) — the title and
-      // door are skipped by the page itself; the armory of the round-N run appears on its own.
+      // door are skipped by the page itself; the run begins in flight.
       const launchUrl = new URL(server.baseUrl);
       launchUrl.searchParams.set('swarmRound', String(startRound));
       if (arena) launchUrl.searchParams.set('swarmArena', String(arena));
@@ -878,70 +860,23 @@ async function runOne(args, arena, extra = {}) {
         doorInfo = { arenas: null, seedSet: false, seed: null,
           runSeed: await readLaunchedRunSeed(page).catch(() => null), hull: null, hulls: null, doorPrep: null };
       } else {
-      doorInfo = await crucibleToArmory(page, { ruleset: RULESET[args.mode] || args.mode, arena, seed: args.seed, hull: extra.hull || null }, step, {
+      doorInfo = await launchCrucible(page, { ruleset: RULESET[args.mode] || args.mode, arena, seed: args.seed, hull: extra.hull || null }, step, {
         onShip: async () => { await shoot('ship step', false); },
       });
       }
-      if (args.mode === 'gauntlet') {
-        // Enter Gauntlet launches directly. Arm at the returned live run, retaining any exact
-        // field deliveries that landed between launch and this first route observation.
         const opening = await page.evaluate(() => ({ tick: window.SF.state.tick,
           wave: window.SF.state.run?.wave ?? null }));
         await beginImpulseObserver(opening.tick, opening.wave);
-      }
-      if (args.mode === 'swarm') {
-        await waitForPreparationLaunch(page, { round: startRound ?? 1 });
-        await waitBootOverlayGone(page);
-        await shoot('armory', false);
-        const shelf = await readArmoryShelf(page);
-        const classified = classifyOfferRead(shelf);
-        const doorClaim = doorInfo && doorInfo.doorPrep ? doorInfo.doorPrep.fittedClaimed : 0;
-        let fitted = []; let fittedRead = true; let fittedError = null;
-        let starterFit = null;
-        try {
-          starterFit = await fitFreeStartingGun(page);
-          const fit = await readFittedRows(page);
-          fitted = fit.rows || [];
-          if (starterFit && !fitted.some(row => row.visible && row.name === starterFit.name
-            && row.slotLabel === `Hardpoint ${starterFit.slotIndex + 1}`)) {
-            throw new Error(`The fitted ${starterFit.name} was not visible at its recorded hardpoint.`);
-          }
-        } catch (err) {
-          fittedRead = false;
-          fittedError = String(err && err.message || err).split('\n')[0].slice(0, 160);
-        }
-        const audit = auditItems(args.mode, [...shelf.cards, ...fitted]);
-        let probe = { silentSwaps: [], announcedSwaps: 0, buys: 0, swapProbe: shelf.cards.length ? 'not-run' : 'no install possible' };
-        if (starterFit && fittedRead) probe.swapProbe = `${starterFit.name} fitted free · Hardpoint ${starterFit.slotIndex + 1}`;
-        else if (shelf.cards.length && fittedRead) probe = await swapProbe(page, 3);
-        trace.loadout = {
-          items: shelf.cards, fitted, ...audit, ...probe, ...classified,
-          ...(starterFit ? { starterFit } : {}),
-          fittedClaimed: Math.max(doorClaim || 0, shelf.fittedClaimed || 0),
-          fittedRead, fittedError, doorQuote: doorInfo && doorInfo.doorPrep ? doorInfo.doorPrep.quote : null,
-          shotT: shots[shots.length - 1] ? shots[shots.length - 1].t : null,
-        };
-        await shoot('armory after installs', false);
-        const source = classified.offerSource === 'game-empty' ? `game offered nothing ("${(classified.offerQuote || '').slice(0, 80)}")`
-          : classified.offerSource === 'harness-miss' ? `harness failed to read the screen ("${(classified.offerQuote || '').slice(0, 80)}")`
-            : `${shelf.cards.length} armory offers read`;
-        step('preparation', true, `hull ${doorInfo.hull || 'default'} · ${source} · ${fitted.length} fitted${fittedRead ? '' : ' (fit list not read)'} · ${probe.swapProbe}`);
-        const word = await armoryLaunchWord(page);
-        // The opening well acts during the intro, before the active phase is observable.
-        // Begin after run:started but before the public launch button starts that intro.
-        await beginImpulseObserver(await page.evaluate(() => window.SF.state.tick),
-          startRound != null ? startRound : 1);
-        await clickText(page, word || `Launch round ${startRound != null ? startRound : 1}`);
-      } else if (doorInfo && doorInfo.doorPrep) {
+      if (doorInfo?.doorPrep) {
         const door = doorInfo.doorPrep;
         const claimed = door.fittedClaimed || 0;
         trace.loadout = {
           items: [], fitted: [], irrelevant: [], undescribed: [], silentSwaps: [],
-          swapProbe: 'gauntlet preparation has no armory shelf',
+          swapProbe: 'direct launch',
           offerSource: 'door-only', offerQuote: door.quote || door.sub || door.face || '',
           fittedClaimed: claimed, fittedRead: null, shotT: shots[shots.length - 1] ? shots[shots.length - 1].t : null,
         };
-        step('preparation', true, `hull ${doorInfo.hull || 'default'} · ${door.quote || 'no hull sentence'} · no armory shelf`);
+        step('preparation', true, `hull ${doorInfo.hull || 'default'} · ${door.quote || 'no hull sentence'}`);
       }
       await waitUntilFlight(page, { timeout: T(600000), active: true });
       // Freeze the bounded opening window at the first active frame. Later round motion is a

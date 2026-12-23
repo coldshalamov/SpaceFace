@@ -5,9 +5,7 @@ import { COMBAT_LAB_STARTER_PACKAGES } from '../src/data/combatLabSetups.js';
 import { SHIPS } from '../src/data/ships.js';
 import { buildSlotList } from '../src/systems/ships.js';
 import { preparationLoadout, createCruciblePreparation } from '../src/ui/orrery/cruciblePreparation.js';
-import { createVisualArmory } from '../src/ui/orrery/crucibleArmory.js';
 import { EQUIPMENT_GLYPHS, equipmentKind, equipmentSvg } from '../src/ui/orrery/equipmentGlyphs.js';
-import { crucibleDraftScreen } from '../src/ui/screens/crucibleDraft.js';
 
 test('every starter preview uses canonical hull slots and actual installed definitions', () => {
   const before = structuredClone(COMBAT_LAB_STARTER_PACKAGES);
@@ -76,35 +74,4 @@ test('decorative SVG never steals a focus stop or replaces the surrounding acces
   assert.ok(svg.children.length > 0);
   assert.equal(equipmentSvg({}, {}), null);
   assert.equal(createCruciblePreparation({ root:{} }), null);
-  assert.equal(createVisualArmory({ root:{} }), null);
-});
-
-function purchaseFixture(offers, phase = 'draft') {
-  const events = []; let refreshes = 0;
-  const owner = { currentOffers: () => offers, lastNotice: () => null };
-  const ctx = { state:{run:{phase, credits:64}}, registry:{get:()=>owner},
-    bus:{emit:(name,payload)=>events.push([name,payload])} };
-  const screen = Object.create(crucibleDraftScreen);
-  screen._reading = {offerId:'chosen', price:offers[0]?.price, quoteKey:'null'};
-  screen._note = {textContent:''};
-  screen.refresh = () => refreshes++;
-  return { ctx, screen, events, refreshes:()=>refreshes };
-}
-for (const [reason, offers, phase] of [
-  ['removed', [], 'draft'], ['unaffordable', [{id:'chosen',available:false}], 'draft'],
-  ['already purchased', [{id:'chosen',available:true,purchased:true}], 'draft'],
-  ['phase changed', [{id:'chosen',available:true}], 'active'],
-]) test(`explicit purchase rejects a ${reason} offer using the current owner snapshot`, () => {
-  const f = purchaseFixture(offers, phase); f.screen._purchaseSelected(f.ctx);
-  assert.equal(f.events.length, 0); assert.equal(f.refreshes(), 1);
-  assert.equal(f.ctx.state.run.credits, 64);
-});
-
-test('explicit purchase only emits the existing intent; wallet/fittings remain owner-controlled', () => {
-  const f = purchaseFixture([{id:'chosen',available:true,kind:'service',name:'Ordnance top-up'}]);
-  f.screen._purchaseSelected(f.ctx);
-  assert.deepEqual(f.events, [['run:draftPickRequested',{offerId:'chosen'}]]);
-  assert.equal(f.ctx.state.run.credits, 64);
-  assert.equal(f.screen._flash, undefined, 'an intent without a receipt cannot invent success');
-  assert.equal(f.refreshes(), 1);
 });

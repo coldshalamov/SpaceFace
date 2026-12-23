@@ -133,7 +133,6 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'run:awardRequested',
   'run:beginRequested',
   'run:breathEndRequested',
-  'run:draftLockRequested',
   'run:draftPickRequested',
   'run:draftRerollRequested',
   'run:extractionRequested',
@@ -293,6 +292,7 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'dust',
   'encounter:choiceOffered',
   'entity:killed',
+  'freight:said',
   'game:embarkSpeculation',
   'game:loadingProgress',
   'game:over:dismissed',
@@ -314,7 +314,6 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'presentation:vfxCue',
   'race:armed',
   'race:toggleView',
-  'relic:fitted',
   'render:canvas-replaced',
   'save:deleted',
   'session:started',
@@ -377,4 +376,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=242 dynamic=42 legacy=19 excluded=9 total=242 knownUnforwarded=99
+// provenance: census=241 dynamic=42 legacy=19 excluded=9 total=241 knownUnforwarded=99

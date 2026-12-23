@@ -2077,12 +2077,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       host.draftReadRun = null;
       return;
     }
-    if (host.draftReadBus !== host.bus) {
-      host.draftReadUnsubscribe?.();
-      host.draftReadBus = host.bus;
-      host.draftReadUnsubscribe = host.bus.on('run:draftLockChanged', () => { host.draftReadDirty = true; });
-      host.draftReadDirty = true;
-    }
     const owned = state.player.ownedShips?.[state.player.activeShipIndex];
     const preparation = owner.preparationReceipt();
     const notice = owner.lastNotice();
@@ -2091,15 +2085,14 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const key = JSON.stringify([run.phase, run.wave, run.credits, owner.preparationGeneration(),
       owner.rerollCount(), notice, preparation, owned?.defId, owned?.fittings,
       (state.player.moduleInventory || []).map(row => [row.instanceId, row.defId])]);
-    if (host.draftReadRun === run && host.draftReadKey === key && !host.draftReadDirty) return;
+    if (host.draftReadRun === run && host.draftReadKey === key) return;
     state.survivalDraftPublic = structuredClone({
       offers: owner.currentOffers(), wave: owner.currentWave(), notice,
-      reroll: owner.rerollState(), recommended: owner.recommendedOffers(),
+      reroll: owner.rerollState(),
       preparation, generation: owner.preparationGeneration(), refitRows: owner.refitRows(),
     });
     host.draftReadRun = run;
     host.draftReadKey = key;
-    host.draftReadDirty = false;
   }
 
   function refreshResultsReadView(state) {
@@ -2319,7 +2312,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // the complete current run snapshot urgent before that reply's domain diff.
     // Generic run awards are intentionally excluded: combat emits those often.
     const runShopResultEvents = [
-      'run:draftOffered',       // opening shop / reroll stock snapshot
+      'run:draftOffered',       // Block hand
       'run:refitOffered',       // opening refit screen
       'run:shopPurchased',      // successful armory purchase
       'run:draftRerolled',      // paid or Hangar/Gambler re-deal
@@ -3894,8 +3887,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     host.missionBoardMirrorUnsubscribe = null;
     host.runShopMirrorUnsubscribe?.();
     host.runShopMirrorUnsubscribe = null;
-    host.draftReadUnsubscribe?.();
-    host.draftReadUnsubscribe = null;
     host.playerTruthImpulseObserver.dispose();
     // Quit drains the active run before its channel is released. Teardown never writes.
     host.playerPort?.close();

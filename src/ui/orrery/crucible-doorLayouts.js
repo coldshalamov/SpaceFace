@@ -1,10 +1,7 @@
 /* Voice (2026-11-23): the Swarm front's — bone text, gold for the one primary or chosen thing, neutral
    hairlines on flat dark plates. No bevels, top gradient rules, ice borders or clipped corners; a rule that
    adds one back is a regression, not a flourish. */
-// Crucible door + plain-rearm composition sheet (bench ids `crucible`, `crucible-door`,
-// `crucible-rearm`). The base compositions live in screenLayouts.js and
-// cruciblePreparationLayouts.js; this sheet carries the door unit's findings from the bench:
-//
+// Crucible door
 // - The Encounter panel must fit its scroll viewport at both bench widths. At 1920x1080 the
 //   arena row's words sat below the fold (nothing above them said more was there); at
 //   1366x768 they were cut mid-glyph behind the foot. The four mode faces (Swarm, Gauntlet,
@@ -15,9 +12,6 @@
 // - The arena strip reads by its words: the thumbs stay quiet textures, the chosen room's
 //   name stands bright, exactly as the base sheet's comment intends ("the words carry the
 //   choice, the hero carries the art").
-// - The plain rearm (the Gauntlet's three-offer sheet — the swarm armory keeps its rail
-//   composition under `.orr-armory`) balanced its offers vertically instead of stacking them
-//   over a void, and its readings (wallet) stopped out-shouting the foot verbs.
 // - The foot keycaps lose their boxed chips: the ORRERY foot voice is bare glyphs (pause, and
 //   the refit's `.sf-cru-kbd` strip, already set that grammar).
 // - Round two (this sitting): the arena strip still wrapped 5+2 at 1366x768 (99px floors to
@@ -41,10 +35,7 @@ const STYLE_ID = 'orr-crucible-door-style';
 const BONE = '236 230 216';
 // The prep sheet's door selector, with its door class doubled for the specificity bump.
 const D = 'html body #screens > .k-screen.orr-crucible.sf-crucible-door.sf-crucible-door.orr-preparation[data-prep-step]';
-// The plain draft: scored/block/circuit rearm and the degraded (no-SVG) armory. The visual
-// armory keeps its rail composition (`.orr-armory` + `.orr-visual-armory`).
-const RA = 'html body #screens > .k-screen.orr-crucible.sf-crucible-draft.sf-crucible-draft:not(.orr-armory)';
-const FOOT = 'html body #screens .k-screen.orr-crucible:is(.sf-crucible-door, .sf-crucible-draft)';
+const FOOT = 'html body #screens .k-screen.orr-crucible.sf-crucible-door';
 
 // THE SWARM FRONT (04_SWARM.md §7, cruciblePreparation.createSwarmPlayFront): the key art full
 // bleed, one gold PLAY, three remembered picks. While the front shows, every other child of the
@@ -524,14 +515,6 @@ ${D} .sf-crd-arenas .fh-tile-legend { font-size:12px !important; letter-spacing:
 ${D} .sf-crd-arenas .orr-tile:is(:hover, :focus-visible) .fh-tile-legend { color:#f0f9fc !important; }
 ${D} .sf-crd-arenas .orr-tile[aria-pressed="true"] .fh-tile-legend { color:#ffd98c !important;
   text-shadow:0 0 1px rgb(255 226 178 / .4); }
-/* --- the plain rearm: one balanced sheet --------------------------------------------------- */
-${RA} > .k-stage { display:flex; flex-direction:column; }
-${RA} .sf-cru-stage > .sf-cru-cards { margin-top:auto; margin-bottom:auto; width:min(1480px, 100%); align-self:center;
-  align-items:stretch; }
-${RA} .sf-cru-stage > .sf-cru-note { width:min(1480px, 100%); align-self:center; }
-${RA} .sf-cru-wallet { font-family:var(--dp-face-read, "Instrument Sans") !important; font-variation-settings:normal;
-  font-weight:600 !important; font-size:13px !important; font-variant-numeric:tabular-nums; letter-spacing:0;
-  color:#f2b950 !important; }
 /* --- the foot keycaps ---------------------------------------------------------------------- */
 ${FOOT} :is(.k-kbd, .dp-kbd, .sf-cru-kbd) { background:rgb(20 20 21 / .85) !important; border:1px solid rgb(255 255 255 / .38) !important; box-shadow:none !important;
   border-radius:2px !important; padding:2px 6px !important; margin-left:8px !important; color:rgb(255 255 255 / .66) !important;
@@ -593,37 +576,6 @@ ${D} .sf-crd-foot .k-words > li > button.k-word.orr-key[aria-pressed="true"]:not
 /* reduced motion: the one transition this sheet adds follows the game's own setting */
 html.sf-reduce-motion ${D} .sf-crd-arenas .fh-tile-art img { transition:none !important; }
 
-/* ── Rearm and the equipment catalog: one gutter, plain tabs, cards that read (2026-11-23) ────── */
-/* the tab rail (a rule, tick marks, a marker blade and a glow) said nothing a tab row needs; the tabs
-   keep their own gold underline on the chosen one, with room between neighbours */
-html body #screens > .k-screen.orr-crucible .sf-cru-filters .orr-stationrow__rule { display:none !important; }
-html body #screens > .k-screen.orr-crucible .sf-cru-filters { gap:6px clamp(14px, 1.5vw, 28px) !important; }
-/* the three offers stand on the same left and right edges as the title and the footer above and below */
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory .sf-cru-stage > .sf-cru-cards { width:100% !important; margin:0 !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory .sf-cru-stage > .sf-cru-cards > .sf-cru-card {
-  flex:1 1 0 !important; min-width:0 !important; max-width:none !important; padding:16px 18px !important;
-  border:1px solid rgb(255 255 255 / .12) !important; border-radius:2px !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory .sf-cru-stage > .sf-cru-cards > .sf-cru-card:is(:hover, :focus-visible) { border-color:rgb(255 255 255 / .32) !important; }
-/* the card's name is its title: the brightest words on it */
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory .sf-cru-name { color:#ffffff !important; }
-/* the thumbnail is a plain picture: no blue rim, no glow, and none of the 2px pips and 8px crest that
-   could not be read at this size */
-html body #screens > .k-screen.orr-crucible.orr-visual-armory .orr-rearm-card-thumb { border:1px solid rgb(255 255 255 / .14) !important; border-radius:2px !important;
-  background:#1a1a1d !important; background-image:none !important; }
-html body #screens > .k-screen.orr-crucible.orr-visual-armory .orr-rearm-card-thumb .sf-thumb__pips { display:none !important; }
-/* the catalog's words start where the header's and the footer's do (the plates inset their text 18px), and
-   its tabs get the same room between neighbours. The equipment screen carries the same classes as Rearm, so
-   it is told apart by the one thing only it has (the search field); its stage and tab row are styled by the
-   Deckplate module at a higher weight, so these carry the doubled classes to outrank it. */
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.sf-crucible-draft.orr-armory.orr-armory.orr-visual-armory.orr-visual-armory .sf-cru-filters.sf-cru-filters { gap:8px clamp(14px, 1.5vw, 28px) !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.sf-crucible-draft.orr-armory.orr-armory.orr-visual-armory.orr-visual-armory .sf-cru-stage.sf-cru-stage:has(.sf-cru-search) { padding-left:0 !important; padding-right:0 !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.sf-crucible-draft.orr-armory.orr-armory.orr-visual-armory.orr-visual-armory .orr-armory-clear.orr-armory-clear {
-  min-height:36px !important; padding:0 14px !important; border-radius:2px !important; border:1px solid rgb(255 255 255 / .14) !important;
-  background:#1a1a1d !important; color:#f4f5f7 !important; font:600 14px/1 var(--dp-face-read, "Instrument Sans") !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.sf-crucible-draft.orr-armory.orr-armory.orr-visual-armory.orr-visual-armory .orr-armory-clear.orr-armory-clear:hover { background:#242428 !important; border-color:rgb(255 255 255 / .3) !important; }
-/* the purse is a plain card like the others: one hairline all round, the figure in gold */
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.sf-crucible-draft.orr-armory.orr-armory.orr-visual-armory.orr-visual-armory .orr-armory-wallet.orr-armory-wallet {
-  border:1px solid rgb(255 255 255 / .14) !important; border-radius:2px !important; background:#1a1a1d !important; background-image:none !important; box-shadow:none !important; }
 ${SWARM_FRONT_CSS}`;
 
 export function injectCrucibleDoorLayouts(doc = globalThis.document) {

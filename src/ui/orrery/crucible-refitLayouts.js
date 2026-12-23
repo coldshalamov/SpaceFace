@@ -78,6 +78,19 @@ ${root}::before,${root}::after,${root} [hidden]{ display:none!important }
   .sf-workshop .sf-cru-door__kiln { margin:2vh 0 4vh }
 }
 
+html body #screens > .k-screen.block-hand { display:flex; flex-direction:column; justify-content:center; justify-content:safe center; align-items:center;
+  gap:3vh; overflow:auto; background:#08121bcc; padding:4vh 5vw; font:600 clamp(16px,1.4vw,24px)/1.25 var(--dp-face-read); color:#fff8e8 }
+.block-hand h1 { margin:0; font:normal clamp(32px,6vw,80px)/1 var(--dp-face-stencil); text-transform:uppercase }
+.block-hand .block-picks { display:grid; grid-template-columns:repeat(3,1fr); gap:2vw; width:min(100%,1200px) }
+.block-hand button { border:1px solid #aea597; border-radius:0; color:inherit; font:inherit; background:#13191d; padding:1em; cursor:pointer }
+.block-hand .block-pick { display:flex; align-items:start; flex-direction:column; gap:1em; text-align:left; border-top:7px solid #ffb000 }
+.block-hand .block-pick strong { font:normal 1.3em var(--dp-face-stencil); text-transform:uppercase }
+.block-hand .block-pick small { font-size:.9em; margin-top:auto }
+.block-hand button:is(:focus,:hover):enabled { outline:3px solid white; background:#ffbd30; color:#14120e }
+.block-hand button:disabled { opacity:.65 }
+.block-hand .block-actions { display:flex; flex-wrap:wrap; align-items:center; gap:1em }
+@media (max-width:720px) { .block-hand .block-picks { grid-template-columns:1fr } .block-hand .block-pick { gap:6px } }
+
 `;
 
 export function injectCrucibleRefitLayouts(doc = globalThis.document) {

@@ -182,8 +182,7 @@ function armHull(h) {
   ships.init({ state: h.state, bus: h.bus, helpers: {} });
   assert.equal(ships.buyShip({ defId: 'ship_kestrel', setActive: true, grant: true }), true);
   survivalDraft.init({ state: h.state, bus: h.bus, helpers: {}, registry });
-  // Init resets the armory to "already resolved". The route draft is already open, so say so.
-  h.bus.emit('run:transitioned', { phase: 'draft', wave: h.state.run.wave });
+  assert.ok(tickUntil(h, () => h.state.run.phase === 'refit'));
 }
 
 function pick(h, offerId) {
@@ -215,15 +214,15 @@ test('seed 4242: the box sells one seeded hull-legal fitting and the stage still
   assert.equal(stop.nodeId, CIRCUIT_MYSTERY.id, 'the stop is recorded on the route');
   assert.equal(stop.arenaId, ARENA, 'the stage fights where the run already stands');
   assert.equal(h.state.run.arenaId, ARENA, 'no relocation');
-  assert.equal(h.state.run.phase, 'draft');
+  assert.equal(h.state.run.phase, 'refit');
 
-  // The sealed card sits on the service counter for this armory only.
+  // The sealed card sits on the service counter for this stop only.
   const row = survivalDraft.currentOffers().find((entry) => entry.id === 'svc_mystery_box');
   assert.ok(row, 'the sealed card is on the counter');
   assert.equal(row.price, CIRCUIT_MYSTERY.cost);
   assert.equal(row.service, 'mystery');
   assert.equal(row.available, false, 'an empty purse cannot buy the crate');
-  assert.match(row.unavailableReason, /Save \d+ more cr/);
+  assert.match(row.unavailableReason, /Short \d+ Scrap/);
 
   const expected = circuitMysteryOffer(h.state, SEED, 2);
   assert.ok(expected && expected.defId, 'seed 4242 has a legal pull for the kestrel');
@@ -243,7 +242,7 @@ test('seed 4242: the box sells one seeded hull-legal fitting and the stage still
   const rebought = survivalDraft.currentOffers().find((entry) => entry.id === 'svc_mystery_box');
   assert.equal(rebought.available, false, 'one crate per stop');
 
-  h.bus.emit('run:draftResolved', {});
+  assert.ok(survivalDraft.closeRefit());
   assert.ok(tickUntil(h, () => h.state.run.phase === 'wave_intro', 800), 'the stage still plans');
   assert.equal(circuitRoundFor(h.state.run, 5).stage, 2);
 });
@@ -258,7 +257,7 @@ test('seed 4242: refusing the box leaves the stage as a plain fight', () => {
   const spentBefore = named(h, 'run:spent').length;
   const fittings = JSON.stringify(h.state.player.ownedShips[0].fittings);
   // Never touch the crate — launch straight into the stage.
-  h.bus.emit('run:draftResolved', {});
+  assert.ok(survivalDraft.closeRefit());
   assert.equal(named(h, 'run:spent').length, spentBefore, 'a refused box charges nothing');
   assert.equal(JSON.stringify(h.state.player.ownedShips[0].fittings), fittings, 'nothing was fitted');
   assert.ok(tickUntil(h, () => h.state.run.phase === 'wave_intro', 800), 'the stage plans');

@@ -76,9 +76,13 @@ function beginSwarm(h, { credits = 0 } = {}) {
   if (credits > 0) {
     h.bus.emit('run:awardRequested', { credits, reason: 'test:purse' });
   }
-  h.bus.emit('run:transitionRequested', {
-    expectedPhase: 'loadout', nextPhase: 'draft', reason: 't', tick: 0,
-  });
+  transition(h, 'loadout', 'arena_intro');
+  transition(h, 'arena_intro', 'wave_intro');
+  transition(h, 'wave_intro', 'active');
+  h.state.run.wave = 10;
+  transition(h, 'active', 'cleanup');
+  transition(h, 'cleanup', 'draft');
+  transition(h, 'draft', 'refit');
   return h.state.run;
 }
 
@@ -86,12 +90,6 @@ function transition(h, from, to) {
   h.bus.emit('run:transitionRequested', { expectedPhase: from, nextPhase: to, reason: 't', tick: 0 });
 }
 
-function reopenDraft(h) {
-  transition(h, 'draft', 'wave_intro');
-  transition(h, 'wave_intro', 'active');
-  transition(h, 'active', 'cleanup');
-  transition(h, 'cleanup', 'draft');
-}
 
 function named(emitted, event) {
   return emitted.filter((entry) => entry.event === event);
@@ -168,12 +166,10 @@ test('SWARM-05: the ships authority consumes a spare by its own instanceId only'
 test('SWARM-05: selling a fitted swarm module pays half and empties the slot', () => {
   const h = boot();
   beginSwarm(h, { credits: 500 });
-  // Buy a real card so a fitted module exists at a known slot.
-  const offer = survivalDraft.currentOffers().find((o) => o.defId && o.available
-    && o.kind !== 'hull' && o.kind !== 'service' && Number.isInteger(o.slotIndex));
-  assert.ok(offer, 'a buyable fitting exists on the opening shelf');
-  h.bus.emit('run:draftPickRequested', { offerId: offer.id });
-  assert.equal(activeFittings(h)[offer.slotIndex], offer.defId, 'the buy is bolted on');
+  const offer = { defId: 'wpn_pulse_laser_s', slotIndex: 0 };
+  h.state.player.moduleInventory = [{ defId: offer.defId, instanceId: 'test-sale', count: 1 }];
+  h.bus.emit('run:refitFitRequested', { slotIndex: offer.slotIndex, instanceId: 'test-sale' });
+  assert.equal(activeFittings(h)[offer.slotIndex], offer.defId);
   // runSession commits REPLACE state.run — read the live run, never a held reference.
   const creditsAfterBuy = h.state.run.credits;
 
@@ -236,80 +232,6 @@ test('SWARM-05: a gauntlet run has no sell-back — there is no shop to sell to'
   assert.equal(named(h.emitted, 'run:refitChanged').length, 0, 'no receipt at all');
 });
 
-/* ---- the card lock --------------------------------------------------------- */
-
-test('SWARM-05: a held card travels into the next armory marked as such', () => {
-  const h = boot();
-  beginSwarm(h);
-  const offers = survivalDraft.currentOffers();
-  const keep = offers.find((o) => o.defId && !o.purchased
-    && o.kind !== 'hull' && o.kind !== 'service');
-  assert.ok(keep, 'a card to hold exists');
-  h.bus.emit('run:draftLockRequested', { offerId: keep.id });
-  const held = named(h.emitted, 'run:draftLockChanged').pop();
-  assert.equal(held.payload.locked, true);
-  assert.equal(held.payload.offerId, keep.id);
-  // While the armory is still open the card reads as held.
-  assert.equal(survivalDraft.currentOffers().find((o) => o.id === keep.id).held, true);
-
-  h.bus.emit('run:draftPickRequested', { offerId: null });
-  reopenDraft(h);
-  const next = survivalDraft.currentOffers();
-  const carried = next.filter((o) => o.lockedIn);
-  assert.equal(carried.length, 1, 'exactly one card rode in on the hold');
-  assert.equal(carried[0].id, keep.id);
-  // And it is not duplicated: the same id appears once.
-  assert.equal(next.filter((o) => o.id === keep.id).length, 1);
-});
-
-test('SWARM-05: the hold toggles off, and refuses services, hulls and ghosts', () => {
-  const h = boot();
-  beginSwarm(h);
-  const offers = survivalDraft.currentOffers();
-  const keep = offers.find((o) => o.defId && o.kind !== 'hull' && o.kind !== 'service');
-  h.bus.emit('run:draftLockRequested', { offerId: keep.id });
-  h.bus.emit('run:draftLockRequested', { offerId: keep.id });
-  const released = named(h.emitted, 'run:draftLockChanged').pop();
-  assert.equal(released.payload.locked, false, 'asking again lets the card go');
-
-  const service = offers.find((o) => o.kind === 'service');
-  assert.ok(service, 'the service counter is on the shelf');
-  // The receipt log is cumulative — a refusal is no NEW event, so measure the delta.
-  const beforeDeny = named(h.emitted, 'run:draftLockChanged').length;
-  h.bus.emit('run:draftLockRequested', { offerId: service.id });
-  assert.equal(named(h.emitted, 'run:draftLockChanged').length, beforeDeny,
-    'a service row cannot ride a hold — no receipt at all');
-
-  h.bus.emit('run:draftLockRequested', { offerId: 'bogus_card' });
-  assert.equal(named(h.emitted, 'run:draftLockChanged').length, beforeDeny);
-});
-
-/* ---- recommended for your build ------------------------------------------- */
-
-test('SWARM-05: the shelf is empty until the run has a build', () => {
-  const h = boot();
-  beginSwarm(h);
-  assert.deepEqual(survivalDraft.recommendedOffers(), []);
-});
-
-test('SWARM-05: once the run leans into a family the shelf stocks it', () => {
-  const h = boot();
-  beginSwarm(h, { credits: 1000 });
-  const offers = survivalDraft.currentOffers();
-  // 'snarl' is the Web card — chain family by the build summary's own table.
-  const snarl = offers.find((o) => o.verb === 'Web' && o.available);
-  assert.ok(snarl, 'the Web card is on the shelf');
-  h.bus.emit('run:draftPickRequested', { offerId: snarl.id });
-  const build = summarizeRunBuild(h.state.run.modifiers);
-  assert.equal(build.dominant, 'chain');
-  const shelf = survivalDraft.recommendedOffers();
-  assert.ok(shelf.length > 0 && shelf.length <= 3, 'three picks at most');
-  assert.ok(shelf.every((o) => verbBuildFamily(o.verb) === 'chain'),
-    'every recommendation feeds the run\'s dominant family');
-  assert.ok(shelf.every((o) => !o.purchased), 'sold rows do not headline');
-});
-
-/* ---- the take on the results plate ----------------------------------------- */
 
 test('SWARM-05: the celebration band reads the settled run, stars and all', () => {
   resetCrucibleMetaForTests();

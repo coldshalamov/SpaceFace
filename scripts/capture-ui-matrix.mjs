@@ -1642,10 +1642,10 @@ export async function applyFixture(page, name) {
       case 'crucible-door':
         sf.bus.emit('ui:pushScreen', { id: 'crucible', source: 'ui-grammar-matrix-fixture' });
         return { ok: true };
-      case 'crucible-draft':
+      case 'crucible-rearm':
         sf.bus.emit('ui:pushScreen', { id: 'crucibleDraft', source: 'ui-grammar-matrix-fixture' });
         return { ok: true };
-      case 'crucible-refit':
+      case 'crucible-refit-swarm-bench':
         sf.bus.emit('ui:pushScreen', { id: 'crucibleRefit', source: 'ui-grammar-matrix-fixture' });
         return { ok: true };
       case 'crucible-results':

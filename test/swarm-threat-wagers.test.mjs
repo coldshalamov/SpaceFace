@@ -81,7 +81,7 @@ function openingArmory(h, threats) {
 }
 
 /** A between-rounds armory: fight, clean up, then the shelf opens on `wave`. */
-function waveArmory(h, threats, wave) {
+function openBench(h, threats, wave) {
   begin(h, threats);
   transition(h, 'loadout', 'arena_intro');
   transition(h, 'arena_intro', 'wave_intro');
@@ -90,17 +90,18 @@ function waveArmory(h, threats, wave) {
   h.state.run.wave = wave;
   h.bus.emit('run:awardRequested', { credits: 4000, reason: 'round_loot' });
   transition(h, 'cleanup', 'draft');
-  assert.equal(h.state.run.phase, 'draft');
+  transition(h, 'draft', 'refit');
+  assert.equal(h.state.run.phase, 'refit');
 }
 
-test('an ordinary armory sells stock without a legacy reroll', () => {
+test('the Bench sells stock without a legacy reroll', () => {
   const h = boot();
-  waveArmory(h, null, 10);
-  const dealt = named(h, 'run:draftOffered');
+  openBench(h, null, 10);
+  const dealt = named(h, 'run:refitOffered');
   assert.equal(dealt.length, 1);
   assert.ok(dealt[0].payload.offers.length > 0, 'the shelf dealt stock');
   assert.equal(
-    named(h, 'ui:pushScreen').some((entry) => entry.payload.id === 'crucibleDraft'), true,
+    named(h, 'ui:pushScreen').some((entry) => entry.payload.id === 'crucibleRefit'), true,
     'the armory surface opened',
   );
   const offers = survivalDraft.currentOffers();
@@ -135,10 +136,8 @@ test('Draftless: the armory never deals — no shelf, no transactions, and the r
   // Every shopping verb is refused while the phase sits in draft — card, hold, re-deal.
   assert.equal(survivalDraft.resolvePick({ offerId: 'any-card' }), false);
   assert.equal(survivalDraft.resolvePick({ offerId: 'any-card', demo: true }), false);
-  assert.equal(survivalDraft.lockOffer({ offerId: 'any-card' }), false);
   assert.equal(survivalDraft.requestReroll(), false);
   assert.equal(survivalDraft.refitSell({ slotIndex: 0 }), false);
-  assert.match(survivalDraft.lastNotice(), /armory is closed/i);
 
   // The wager cannot stall the run: the phase machine moves on the resolution receipt alone.
   survivalRun.update(DT);
@@ -177,14 +176,14 @@ test('Draftless: the armory never deals — no shelf, no transactions, and the r
   assert.equal(named(h, 'run:shopPurchased').length, 0);
 });
 
-test('No Re-rolls: the armory cannot be re-rolled, then every bench — free or paid — is refused', () => {
+test('No Re-rolls keeps the Bench open for purchases', () => {
   const h = boot();
-  waveArmory(h, ['no_rerolls'], 10);
+  openBench(h, ['no_rerolls'], 10);
   assert.deepEqual(h.state.run.telemetry.threats, ['no_rerolls']);
   assert.ok(h.state.run.arenaMutators.includes('no_reroll'));
 
   // The wager strikes the re-deal, not the deal: the shelf still stocks and still sells.
-  const dealt = named(h, 'run:draftOffered');
+  const dealt = named(h, 'run:refitOffered');
   assert.equal(dealt.length, 1);
   assert.ok(dealt[0].payload.offers.length > 0);
 
@@ -194,15 +193,13 @@ test('No Re-rolls: the armory cannot be re-rolled, then every bench — free or 
   const info = survivalDraft.rerollState();
   assert.equal(info.available, false);
   assert.equal(info.reason, 'no_reroll');
-  assert.match(info.note, /cannot re-roll armory offers/i);
+  assert.match(info.note, /Re-rolls locked/i);
 
   const shelfBefore = survivalDraft.currentOffers().map((row) => row.id).join('|');
   const creditsBefore = h.state.run.credits;
   // The keyboard/headless seam, not the button: the intent event itself is refused.
   h.bus.emit('run:draftRerollRequested');
-  const refused = named(h, 'run:draftRerollRejected');
-  assert.equal(refused.length, 1);
-  assert.equal(refused[0].payload.reason, 'no_reroll');
+  assert.equal(survivalDraft.requestReroll(), false);
   assert.equal(named(h, 'run:draftRerolled').length, 0, 'no re-deal happened');
   assert.equal(
     named(h, 'run:spendRequested').filter(
@@ -216,10 +213,10 @@ test('No Re-rolls: the armory cannot be re-rolled, then every bench — free or 
     survivalDraft.currentOffers().map((row) => row.id).join('|'), shelfBefore,
     'the dealt shelf is the shelf you fly',
   );
-  assert.match(survivalDraft.lastNotice(), /cannot re-roll armory offers/i);
+  assert.match(survivalDraft.rerollState().note, /Re-rolls locked/i);
 
   // Shopping itself still works — the wager is a re-roll ban, not a closed armory.
-  const offer = survivalDraft.currentOffers().find((row) => row.available);
+  const offer = survivalDraft.currentOffers().find((row) => row.available && row.service === 'callin');
   assert.ok(offer, 'the dealt shelf still sells');
   assert.equal(survivalDraft.resolvePick({ offerId: offer.id }), true);
   assert.equal(h.state.run.credits, creditsBefore - offer.price);

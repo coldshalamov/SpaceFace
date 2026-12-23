@@ -38,59 +38,6 @@ const FOUR = [
 ];
 const CARD_BY_ID = new Map(SWARM_DRAFT_OFFERS.map((card) => [card.id, card]));
 
-function boot(hullId = 'ship_hornet') {
-  const state = createGameState(SEED);
-  const raw = createBus();
-  const emitted = [];
-  const bus = {
-    on: raw.on.bind(raw),
-    off: raw.off.bind(raw),
-    once: raw.once.bind(raw),
-    emit(event, payload) {
-      emitted.push({ event, payload });
-      raw.emit(event, payload);
-    },
-  };
-  const registry = {
-    get(name) {
-      if (name === 'ships') return ships;
-      if (name === 'economy') return economy;
-      if (name === 'survivalDraft') return survivalDraft;
-      return null;
-    },
-  };
-  const ctx = { state, bus, helpers: {}, registry };
-  economy.init(ctx);
-  ships.init(ctx);
-  if (economy.newGame) economy.newGame();
-  if (ships.newGame) ships.newGame();
-  runSession.init(ctx);
-  survivalDraft.init(ctx);
-  // The Crucible launch unlocks the run's arsenal; mirror that so the fit gate is the thing
-  // under test, not research.
-  state.player.researchPoints += TECH_NODES.reduce((s, n) => s + ((n.cost && n.cost.rp) || 0), 0) + 1000;
-  economy.grantCredits(TECH_NODES.reduce((s, n) => s + ((n.cost && n.cost.credits) || 0), 0) + 5000, 'test:tech');
-  for (let pass = 0; pass < TECH_NODES.length + 1; pass++) {
-    let progressed = false;
-    for (const node of TECH_NODES) {
-      if (!state.player.researchedNodes.includes(node.id) && ships.unlockTech(node.id)) progressed = true;
-    }
-    if (!progressed) break;
-  }
-  ships.buyShip({ defId: hullId, setActive: true, grant: true });
-  return { state, bus, emitted, registry };
-}
-
-/** The real Crucible route: a swarm run standing at `wave`, dropped into the draft phase. */
-function openSwarmDraft(h, wave) {
-  h.state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED });
-  h.state.run.phase = 'draft';
-  h.state.run.wave = wave;
-  h.state.run.credits = 500;
-  h.bus.emit('run:transitioned', { phase: 'draft' });
-  return survivalDraft.currentOffers();
-}
-
 test('FB-021: the four emergent weapons have authored verb cards naming their primitives', () => {
   for (const [offerId, defId, verb, primitiveWord, fromWave] of FOUR) {
     const card = CARD_BY_ID.get(offerId);
@@ -189,19 +136,4 @@ test('FB-021: each card resolves a distinct presentation family and audio recipe
   }
   assert.equal(families.size, FOUR.length, 'four cards, four distinct presentation families');
   assert.equal(recipes.size, FOUR.length, 'four cards, four distinct voices');
-});
-
-test('FB-021: the seed-4242 Crucible offers at least one emergent card by the wave-10 Bench', () => {
-  const h = boot();
-  const offers = openSwarmDraft(h, 10);
-  const emergentIds = new Set(FOUR.map((f) => f[1]));
-  const emergent = offers.filter((offer) => emergentIds.has(offer.defId) && offer.kind === 'verb');
-  assert.ok(emergent.length >= 1, 'at least one authored emergent card is on the wave-10 Bench shelf (the Bench is the only Swarm armory stop, SWARM_DRAFT_EVERY = 10; no shop after non-Bench rounds, commit d4db73990f7)');
-  for (const offer of emergent) {
-    const card = CARD_BY_ID.get(offer.id);
-    assert.ok(card, `${offer.id} is an authored card, not a generated shelf row`);
-    assert.ok(offer.available === true || offer.unavailableReason == null
-      || typeof offer.unavailableReason === 'string',
-      `${offer.id} is a real offer row`);
-  }
 });

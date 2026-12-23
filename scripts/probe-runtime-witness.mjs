@@ -24,7 +24,7 @@ import { observePlayerLineResponse, readLineAimPoints } from './lib/playerLineRe
 import { consumePageConditionValue, installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
 import { pressTitleAction } from './lib/titleRoute.mjs';
 import { digestSourcePaths, listSrcJsSourcePaths } from './lib/validationFingerprint.mjs';
-import { armoryLaunchWord, clickText, crucibleToArmory, waitForPreparationLaunch } from './player-truth/routes.mjs';
+import { launchCrucible } from './player-truth/routes.mjs';
 import {
   formatRuntimeWitnessProductionMatrix,
   productionRouteById,
@@ -2727,14 +2727,10 @@ async function launchSeededProductionCrucible(targetPage) {
   // roster warm is supposed to spend that time decoding/linking, so a fast click vs a 10 s
   // dwell bracket how much launch time the dwell actually buys.
   const dwellMs = Number(process.env.SPACEFACE_CRUCIBLE_DWELL_MS || 0);
-  const preparation = await crucibleToArmory(targetPage, { ruleset: 'swarm', seed: FIXED_SEED }, () => {}, {
+  const preparation = await launchCrucible(targetPage, { ruleset: 'swarm', seed: FIXED_SEED }, () => {}, {
     onShip: async () => { if (dwellMs > 0) await targetPage.waitForTimeout(dwellMs); },
   });
   if (!preparation.seedSet) throw new Error(`Crucible witness could not set public seed ${FIXED_SEED}`);
-  await waitForPreparationLaunch(targetPage, { timeoutMs: 300_000 });
-  const launch = await armoryLaunchWord(targetPage);
-  if (!launch) throw new Error('Crucible witness has no public armory launch control');
-  await clickText(targetPage, launch);
 }
 
 async function armRuntimeLineResponse(targetPage) {

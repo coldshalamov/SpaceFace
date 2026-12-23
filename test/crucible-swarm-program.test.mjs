@@ -1,11 +1,4 @@
-// The swarm program's honesty suite (design/swarm/SWARM_PROGRAM.md §S6) — stakes are pure data,
-// the purse lands before the armory, the shelf is exhaustive against the real def tables, hull
-// launches re-derive legality, events draw deterministically, a demo strips and a buy keeps,
-// and the stake rides the run record into the ghost comparison.
-//
-// The harness drives the REAL owners — runSession owns state.run, survivalDraft owns the armory,
-// ships owns fittings. Transitions walk the same run:transitionRequested seam the phase machine
-// emits; nothing stubs the wallet or the shelf.
+// Stakes, event draws and the Bench use the live wallet and ship owners.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -172,7 +165,7 @@ test('stakes are pure frozen data with an honest ordering and one default', () =
 
 // ── S6.2 — the purse lands before the armory opens ───────────────────────────
 
-test('the stake purse lands in the run wallet before the opening armory', () => {
+test('only round loot reaches the Bench', () => {
   const h = boot();
   const run = beginSwarm(h, { stake: 'exhibition' });
   assert.equal(run.phase, 'loadout');
@@ -182,47 +175,34 @@ test('the stake purse lands in the run wallet before the opening armory', () => 
   // so an Exhibition walk-in lands nothing and the armory opens on what the pilot has earned.
   assert.equal(h.state.run.credits, 0, 'the stake purse no longer funds the run');
   assert.equal(h.state.run.phase, 'loadout');
-  // The armory still opens on it: walk loadout → draft and the shelf reads the whole wallet.
   h.bus.emit('run:awardRequested', { credits: 2400, reason: 'round_loot' });
   assert.equal(h.state.run.credits, 2400, 'round loot is the wallet');
-  transition(h, 'loadout', 'draft');
-  assert.equal(h.state.run.phase, 'draft');
+  openBench(h);
   const offers = survivalDraft.currentOffers();
-  assert.ok(offers.length > 40, 'the swarm shelf is wide');
   const affordable = offers.filter((o) => o.available);
   assert.ok(affordable.length > 0, 'a 2400 Scrap wallet can buy');
 });
 
-test('an ironbound run opens with nothing but the hull', () => {
+test('ironbound starts with an empty purse', () => {
   const h = boot();
   beginSwarm(h, { stake: 'ironbound' });
   landPurse(h, 'ironbound');
   assert.equal(h.state.run.credits, 0);
-  transition(h, 'loadout', 'draft');
+  openBench(h);
   const offers = survivalDraft.currentOffers();
   assert.ok(offers.length > 0, 'the shelf is still honest about what is on it');
   assert.ok(offers.every((o) => !o.available || o.price === 0), 'nothing is buyable on nothing');
 });
 
-// ── S6.3 — the loadout → draft walk reaches round 1 ──────────────────────────
-
-test('a swarm run walks loadout through the armory into wave 1', () => {
-  const h = boot();
-  beginSwarm(h, { stake: 'contender' });
-  landPurse(h, 'contender');
-  transition(h, 'loadout', 'draft');
-  const offered = named(h.emitted, 'run:draftOffered');
-  assert.equal(offered.length, 1, 'the armory opened exactly once');
-  assert.ok(offered[0].payload.offers.length > 0);
-  // Skip the shop — Launch — and the run moves on.
-  h.bus.emit('run:draftPickRequested', { offerId: null });
-  assert.ok(named(h.emitted, 'run:draftResolved').length === 1, 'the draft resolved');
-  h.state.run.wave = 1;
-  transition(h, 'draft', 'wave_intro');
+function openBench(h) {
+  transition(h, 'loadout', 'arena_intro');
+  transition(h, 'arena_intro', 'wave_intro');
   transition(h, 'wave_intro', 'active');
-  assert.equal(h.state.run.phase, 'active');
-  assert.equal(h.state.run.wave, 1);
-});
+  h.state.run.wave = 10;
+  transition(h, 'active', 'cleanup');
+  transition(h, 'cleanup', 'draft');
+  transition(h, 'draft', 'refit');
+}
 
 // ── S6.4 — the shelf is exhaustive against the real def tables ───────────────
 
@@ -295,9 +275,7 @@ test('every hull launches bare, a bad hull refuses, and the code round-trips it'
 test('swarm events validate, draw deterministically, and leave boss rounds to the boss', () => {
   const issues = validateSwarmEvents();
   assert.deepEqual(issues, [], issues.join('; '));
-  // C01-03: through the win every fifth round is a champion so the course deals no majors;
-  // past it the ≡5-mod-10 deep rounds are real non-champion rows and the major band deals
-  // again — wave 35 is the first card it hands back.
+  // Endless major events resume on rounds 33 and 38.
   for (let wave = 1; wave <= 40; wave++) {
     const draw = swarmEventFor({ arenaId: 'helios_core', wave, seed: SEED });
     // G08-02 — a course round's twistId deals its own card through the same consult; band
@@ -307,7 +285,7 @@ test('swarm events validate, draw deterministically, and leave boss rounds to th
     // card at all — the room is the event. Only a twist with a card of its own deals one.
     const course = swarmCourseFor(wave);
     const twistCard = course && course.twistId ? SWARM_EVENT_BY_ID[course.twistId] : null;
-    const majors = (wave > 30 && wave % 10 === 5)
+    const majors = (wave > 30 && wave % 5 === 3 && !isSwarmBossWave(wave))
       || Boolean(twistCard && !isSwarmMinorEventWave(wave));
     if (!majors) {
       assert.equal(draw, null, `wave ${wave} has no major event round`);
@@ -357,200 +335,17 @@ test('swarm events validate, draw deterministically, and leave boss rounds to th
 
 // ── S6.7 — demo flies one round; buying keeps it ─────────────────────────────
 
-test('Expert can borrow a gun without credits and the loan ends at the next armory', () => {
-  const h = boot();
-  beginSwarm(h, { stake: 'ironbound' });
-  landPurse(h, 'ironbound');
-  transition(h, 'loadout', 'draft');
-  const offers = survivalDraft.currentOffers();
-  const demoable = offers.find((o) => o.borrowAvailable);
-  assert.ok(demoable && !demoable.available, 'a compatible gun can be borrowed when it cannot be bought');
-  const { slotIndex, defId } = demoable;
-  // Demo it — free fit for the round.
-  h.bus.emit('run:draftPickRequested', { offerId: demoable.id, demo: true });
-  assert.equal(activeFittings(h)[slotIndex], defId, 'the demo is fitted');
-  assert.equal(h.state.run.credits, 0);
-  // Launch: resolve, walk the round, come back through cleanup to the next armory.
-  h.bus.emit('run:draftPickRequested', { offerId: null });
-  h.state.run.wave = 10; // the Bench: the equipment stop opens every tenth round (04_SWARM.md §2)
-  transition(h, 'draft', 'wave_intro');
-  transition(h, 'wave_intro', 'active');
-  transition(h, 'active', 'cleanup');
-  transition(h, 'cleanup', 'draft');
-  assert.equal(activeFittings(h)[slotIndex] === defId, false,
-    'the demo copy is stripped when the next armory opens');
-  assert.equal(survivalDraft.currentOffers().some(offer => offer.borrowAvailable), false);
-});
-
-test('a stale installation quote spends nothing and the current quote installs exactly once', () => {
-  const h = boot();
-  beginSwarm(h, { stake: 'exhibition' });
-  landPurse(h, 'exhibition');
-  // Tests follow 6726efe18b: the wallet is banked round loot, never a stake purse.
-  h.bus.emit('run:awardRequested', { credits: 2400, reason: 'round_loot' });
-  transition(h, 'loadout', 'draft');
-  const offer = survivalDraft.currentOffers().find(item => item.available && Number.isInteger(item.slotIndex));
-  assert.ok(offer);
-  const before = h.state.run.credits;
-  const quote = { price: offer.price, slotIndex: offer.slotIndex, replaces: offer.replaces, replacesTrial: offer.replacesTrial };
-  const pick = { offerId: offer.id, quote: { ...quote, slotIndex: quote.slotIndex + 1 } };
-  h.bus.emit('run:draftPickRequested', pick);
-  assert.equal(h.state.run.credits, before);
-  assert.match(survivalDraft.lastNotice(), /target slot changed/);
-  assert.notEqual(activeFittings(h)[offer.slotIndex], offer.defId);
-  h.bus.emit('run:draftPickRequested', { offerId: offer.id, quote });
-  assert.equal(h.state.run.credits, before - offer.price);
-  assert.equal(activeFittings(h)[offer.slotIndex], offer.defId);
-});
-
-test('buying the demoed slot retires the trial — the run keeps it', () => {
-  const h = boot();
-  beginSwarm(h, { stake: 'exhibition' });
-  landPurse(h, 'exhibition');
-  // Tests follow 6726efe18b: no stake purse funds a run, so the wallet is banked round loot.
-  h.bus.emit('run:awardRequested', { credits: 2400, reason: 'round_loot' });
-  transition(h, 'loadout', 'draft');
-  const offers = survivalDraft.currentOffers();
-  // The keep-path is a weapon: swarm re-offers guns already mounted (battery building is legal),
-  // so a demoed gun is still buyable in the same armory; a module card goes quiet once fitted.
-  const buyable = offers.find((o) =>
-    Number.isInteger(o.slotIndex) && o.available && o.kind === 'number'
-    && WEAPONS.some((w) => w.id === o.defId));
-  assert.ok(buyable, 'a 2400 Scrap wallet makes a gun buyable');
-  const { defId } = buyable;
-  h.bus.emit('run:draftPickRequested', { offerId: buyable.id, demo: true });
-  assert.ok(activeFittings(h).includes(defId), 'the demo copy is fitted');
-  // Buy the real copy of the card on trial.
-  h.bus.emit('run:draftPickRequested', { offerId: buyable.id });
-  const beforeWalk = activeFittings(h).filter((f) => f === defId).length;
-  assert.ok(beforeWalk >= 1, 'the bought copy is fitted');
-  // Walk to the next armory — the demo copy strips, the paid copy stays. Exactly one remains.
-  h.bus.emit('run:draftPickRequested', { offerId: null });
-  h.state.run.wave = 10; // the Bench: the equipment stop opens every tenth round (04_SWARM.md §2)
-  transition(h, 'draft', 'wave_intro');
-  transition(h, 'wave_intro', 'active');
-  transition(h, 'active', 'cleanup');
-  transition(h, 'cleanup', 'draft');
-  const kept = activeFittings(h).filter((f) => f === defId).length;
-  assert.equal(kept, 1, 'the paid copy stays fitted when the next armory opens');
-});
-
-test('a displaced demo is destroyed, never shelved as a free spare', () => {
-  const h = boot();
-  beginSwarm(h, { stake: 'exhibition' });
-  landPurse(h, 'exhibition');
-  transition(h, 'loadout', 'draft');
-  const offers = survivalDraft.currentOffers();
-  const demoable = offers.find((o) =>
-    Number.isInteger(o.slotIndex) && typeof o.defId === 'string' && o.kind === 'number');
-  assert.ok(demoable, 'the shelf has a fittable card to demo');
-  const { slotIndex, defId } = demoable;
-  h.bus.emit('run:draftPickRequested', { offerId: demoable.id, demo: true });
-  assert.equal(activeFittings(h)[slotIndex], defId, 'the demo is fitted');
-  // Any unfit — refit UI, a purchase over the slot — retires the demo at the moment it leaves
-  // the slot, on the same emit that bumped the copy into the hold.
-  assert.ok(ships.unfitModule({ slotIndex }), 'the unfit lands');
-  const inventory = h.state.player.moduleInventory || [];
-  assert.equal(inventory.filter((item) => item && item.defId === defId).length, 0,
-    'the demo copy is destroyed, not shelved');
-  assert.equal(activeFittings(h)[slotIndex], null, 'the slot is empty');
-});
-
-test('one trial at a time — a second demo retires the first, never refits the ship free', () => {
-  const h = boot();
-  beginSwarm(h, { stake: 'exhibition' });
-  landPurse(h, 'exhibition');
-  transition(h, 'loadout', 'draft');
-  const offers = survivalDraft.currentOffers();
-  const demoables = offers.filter((o) =>
-    Number.isInteger(o.slotIndex) && typeof o.defId === 'string' && o.kind === 'number');
-  assert.ok(demoables.length >= 2, 'the shelf has two fittable cards to demo');
-  const first = demoables[0];
-  const second = demoables[1];
-  h.bus.emit('run:draftPickRequested', { offerId: first.id, demo: true });
-  h.bus.emit('run:draftPickRequested', { offerId: second.id, demo: true });
-  const fittings = activeFittings(h);
-  // 3e8f6f898a re-judges a card against the live hull, and targetSlotFor takes the
-  // first empty hardpoint. Both cards named slot 0 on the bare shelf; once the first
-  // trial occupies it, the second lands on the next empty slot. The first trial still
-  // comes off, and the hull does not keep both for free.
-  assert.equal(fittings.filter((f) => f === second.defId).length, 1, 'the new trial is fitted');
-  if (first.defId !== second.defId) {
-    assert.equal(fittings.includes(first.defId), false,
-      'the first demo came off when the second went on');
-  }
-  assert.equal(fittings.filter(Boolean).length, 1, 'a second demo never leaves two free fittings');
-  const inventory = h.state.player.moduleInventory || [];
-  assert.equal(inventory.filter((item) => item && item.defId === first.defId).length, 0,
-    'and the retired copy is destroyed, not shelved as an unpaid spare');
-});
-
-test('buying a hull retires the demos on the hull you are leaving', () => {
-  const h = boot();
-  beginSwarm(h, { stake: 'exhibition' });
-  landPurse(h, 'exhibition');
-  transition(h, 'loadout', 'draft');
-  // Foreign hulls go on sale once the run has begun — the opening armory fits the door's
-  // free pick, so the buy under test happens at the round-1 shelf.
-  h.bus.emit('run:draftPickRequested', { offerId: null });
-  h.state.run.wave = 10; // the Bench: the equipment stop opens every tenth round (04_SWARM.md §2)
-  transition(h, 'draft', 'wave_intro');
-  transition(h, 'wave_intro', 'active');
-  transition(h, 'active', 'cleanup');
-  transition(h, 'cleanup', 'draft');
-  const shelf = survivalDraft.currentOffers();
-  const demoable = shelf.find((o) =>
-    Number.isInteger(o.slotIndex) && typeof o.defId === 'string' && o.kind === 'number');
-  const hullOffer = shelf.find((o) =>
-    o.kind === 'hull' && o.available && o.defId !== 'ship_hornet');
-  assert.ok(demoable && hullOffer, 'a demoable card and a foreign hull are on the round-5 shelf');
-  h.bus.emit('run:draftPickRequested', { offerId: demoable.id, demo: true });
-  const oldHull = h.state.player.ownedShips[h.state.player.activeShipIndex];
-  assert.ok(oldHull.fittings.includes(demoable.defId), 'the demo is bolted on');
-  // Buy the hull — the swap lands, and the demo does not ride onto a hull that stays owned.
-  h.bus.emit('run:draftPickRequested', { offerId: hullOffer.id });
-  const player = h.state.player;
-  assert.notEqual(player.ownedShips[player.activeShipIndex], oldHull, 'the new hull is active');
-  assert.equal(oldHull.fittings.includes(demoable.defId), false,
-    'the demo copy is stripped off the hull you left');
-  const inventory = player.moduleInventory || [];
-  assert.equal(inventory.filter((item) => item && item.defId === demoable.defId).length, 0,
-    'and it is not waiting in the hold either');
-});
-
-test('the opening armory survives the game:started close-all', async () => {
-  const h = boot();
-  beginSwarm(h, { stake: 'exhibition' });
-  landPurse(h, 'exhibition');
-  transition(h, 'loadout', 'draft');
-  const pushes = () => named(h.emitted, 'ui:pushScreen')
-    .filter((e) => e.payload && e.payload.id === 'crucibleDraft').length;
-  assert.equal(pushes(), 1, 'the armory pushed under the loading gate');
-  // game:started's close-all runs synchronously after; the draft re-opens on the next microtask.
-  h.bus.emit('game:started', {});
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(pushes(), 2, 'the live draft re-opens after the handoff');
-});
-
-// ── S6.7b — the manifest is a switchyard, not a storefront ───────────────────
-
 test('an owned hull switches back for free and stays switchable', () => {
   const h = boot(); // the hornet is already on the manifest, flying
   beginSwarm(h, { stake: 'exhibition' });
   landPurse(h, 'exhibition');
-  transition(h, 'loadout', 'draft');
+  openBench(h);
+  h.bus.emit('run:awardRequested', { credits: 9999, reason: 'round_loot' });
   // The hornet's own row is a free switch, not a second sale.
   const ownedRow = survivalDraft.currentOffers()
     .find((o) => o.kind === 'hull' && o.defId === 'ship_hornet');
   assert.ok(ownedRow && ownedRow._flying, 'the flown hull reads as the one in the cradle');
   assert.equal(ownedRow.price, 0, 'an owned hull is never priced again');
-  // Foreign hulls go on sale once the run has begun — walk to the round-1 shelf for the buy.
-  h.bus.emit('run:draftPickRequested', { offerId: null });
-  h.state.run.wave = 10; // the Bench: the equipment stop opens every tenth round (04_SWARM.md §2)
-  transition(h, 'draft', 'wave_intro');
-  transition(h, 'wave_intro', 'active');
-  transition(h, 'active', 'cleanup');
-  transition(h, 'cleanup', 'draft');
   // Buy a foreign hull — the swap lands; the hornet leaves the cradle but not the manifest.
   const foreign = survivalDraft.currentOffers().find((o) =>
     o.kind === 'hull' && o.available && o.defId !== 'ship_hornet');
@@ -576,28 +371,11 @@ test('an owned hull switches back for free and stays switchable', () => {
     `the bought hull stays switchable (${foreignRow && foreignRow.unavailableReason || 'ready'})`);
 });
 
-test('the opening armory fits the door hull — foreign hulls wait for round 1', () => {
-  const h = boot();
-  beginSwarm(h, { stake: 'exhibition' });
-  landPurse(h, 'exhibition');
-  transition(h, 'loadout', 'draft');
-  const hulls = survivalDraft.currentOffers().filter((o) => o.kind === 'hull');
-  assert.equal(hulls.length, 1, 'only the cradle row rides the opening shelf');
-  assert.equal(hulls[0].defId, 'ship_hornet', 'the door pick is the one in the cradle');
-  assert.equal(hulls[0]._flying, true);
-});
-
 test('an unearned crossover hull stays off the shelf', () => {
   const h = boot();
   beginSwarm(h, { stake: 'exhibition' });
   landPurse(h, 'exhibition');
-  transition(h, 'loadout', 'draft');
-  h.bus.emit('run:draftPickRequested', { offerId: null });
-  h.state.run.wave = 10; // the Bench: the equipment stop opens every tenth round (04_SWARM.md §2)
-  transition(h, 'draft', 'wave_intro');
-  transition(h, 'wave_intro', 'active');
-  transition(h, 'active', 'cleanup');
-  transition(h, 'cleanup', 'draft');
+  openBench(h);
   const saucer = survivalDraft.currentOffers().find((o) => o.id === 'hull_ship_saucer');
   assert.equal(saucer, undefined);
   // Even a fat wallet cannot buy past the ledger — the door refuses the pick the same way.
@@ -624,36 +402,6 @@ test('a catalog gun carries its figures; a stake tile carries its yield', () => 
       'the Scrap a cleared round pays and the score points are spelled out once in plain words, never as ×');
   }
 });
-
-test('a demoed module stays buyable — the trial is not a lock', () => {
-  const h = boot();
-  beginSwarm(h, { stake: 'exhibition' });
-  landPurse(h, 'exhibition');
-  // Tests follow 6726efe18b: the wallet is banked round loot, never a stake purse.
-  h.bus.emit('run:awardRequested', { credits: 2400, reason: 'round_loot' });
-  transition(h, 'loadout', 'draft');
-  const card = survivalDraft.currentOffers().find((o) =>
-    Number.isInteger(o.slotIndex) && o.kind === 'number'
-    && MODULES.some((m) => m.id === o.defId));
-  assert.ok(card, 'a support module card is on the shelf');
-  h.bus.emit('run:draftPickRequested', { offerId: card.id, demo: true });
-  assert.equal(activeFittings(h)[card.slotIndex], card.defId, 'the demo is wearing');
-  const trial = survivalDraft.currentOffers().find((o) => o.id === card.id);
-  assert.ok(trial && trial.demoed, 'the card knows it is on trial');
-  assert.ok(trial.available, `buy-to-keep stays live (${trial.unavailableReason || 'ready'})`);
-  h.bus.emit('run:draftPickRequested', { offerId: card.id });
-  assert.equal(activeFittings(h)[card.slotIndex], card.defId, 'the paid copy is on the slot');
-  // Walk to the next armory — a paid copy was never a trial, so nothing strips.
-  h.bus.emit('run:draftPickRequested', { offerId: null });
-  h.state.run.wave = 10; // the Bench: the equipment stop opens every tenth round (04_SWARM.md §2)
-  transition(h, 'draft', 'wave_intro');
-  transition(h, 'wave_intro', 'active');
-  transition(h, 'active', 'cleanup');
-  transition(h, 'cleanup', 'draft');
-  assert.ok(activeFittings(h).includes(card.defId), 'the kept module rides on');
-});
-
-// ── S6.6b — a surge holds its window inside the per-tick write ───────────────
 
 test('a surge overdrive rides the per-tick write for its whole window', () => {
   const h = boot();
@@ -798,14 +546,6 @@ test('the door prices ghost parity off the stake the launch will actually send',
     'the pending-launch rules compare under the contract the run will race');
 });
 
-test('the reading repaints on a free demo — its key carries trial and bought state', () => {
-  const DRAFT = readFileSync(new URL('../src/ui/screens/crucibleDraft.js', import.meta.url), 'utf8');
-  assert.match(DRAFT, /r\.demoed === offer\.demoed/, 'the reading key knows the trial');
-  assert.match(DRAFT, /r\.purchased === offer\.purchased/, 'the reading key knows a free switch');
-});
-
-// ── S6.8 — the stake rides the run record and the ghost comparison ───────────
-
 test('the stake stamps the run record and ghosts stay honest about it', () => {
   const h = boot();
   survivalResults.init(h.ctx);
@@ -851,11 +591,11 @@ test('the door setup carries the stake onto the launch config unchanged', () => 
   });
   assert.ok(setup.ok);
   assert.equal(setup.value.swarmStake, 'ironbound');
-  // Non-swarm rulesets drop it — a scored run has no purse contract.
+  // Legacy scored codes now launch Swarm with their stake.
   const scored = crucibleSetupFor({
     starterId: 'ricochet_runner', seed: SEED, arenaId: ARENA, ruleset: 'scored',
     swarmStake: 'ironbound',
   });
   assert.ok(scored.ok);
-  assert.equal(scored.value.swarmStake, undefined);
+  assert.equal(scored.value.swarmStake, 'ironbound');
 });

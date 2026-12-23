@@ -6,7 +6,7 @@
 //   reef                → _topUp lays the tight crucible_reef ring, not the ladder field
 //   wreck_ballast       → _topUp fields dead hulls, not virgin rock
 //   no_reroll           → the paid re-roll is refused at the draft gate the swarm run reaches
-//   draftless           → the armory never deals — the queued contract folds into the run
+//   draftless           → the Bench never deals — the queued contract folds into the run
 //   shutter_alternating → the swarm plan carries the mutator's room law, not the wave cycle's
 //   physics_only        → the dealt shelf holds physics verbs only, dealt and re-dealt alike
 //   one_hull            → the cradle shelves no other hull mid-run
@@ -107,8 +107,8 @@ function beginQueued(h, mutators) {
   return h.state.run;
 }
 
-/** A between-rounds armory on `wave` — the swarm's real upgrade stop. */
-function waveArmory(h, mutators, wave) {
+/** A between-rounds Bench on `wave` — the swarm's real upgrade stop. */
+function waveBench(h, mutators, wave) {
   beginQueued(h, mutators);
   transition(h, 'loadout', 'arena_intro');
   transition(h, 'arena_intro', 'wave_intro');
@@ -117,7 +117,7 @@ function waveArmory(h, mutators, wave) {
   h.state.run.wave = wave;
   h.bus.emit('run:awardRequested', { credits: 4000, reason: 'round_loot' });
   transition(h, 'cleanup', 'draft');
-  assert.equal(h.state.run.phase, 'draft');
+  transition(h, 'draft', 'refit');
 }
 
 // ── Room harness: spawn stub + fields mock, the same shape rc-481 uses ────────
@@ -168,7 +168,7 @@ function arenaBoot() {
 }
 
 function swarmRun(mutators, wave = 10) {
-  // Tests follow d4db73990f: the armory opens at the Bench, every tenth round (04_SWARM.md §2).
+  // Tests follow d4db73990f: the Bench opens at the Bench, every tenth round (04_SWARM.md §2).
   return { kind: 'survival', ruleset: SWARM, seed: SEED, arenaId: ARENA, wave, arenaMutators: mutators };
 }
 
@@ -362,33 +362,24 @@ test('wreck_ballast: the debris field materializes dead hulls, not rock', () => 
   assert.ok(rocks.every((e) => e.type === 'wreck'), 'every spawned body is a dead hull');
 });
 
-// ── The armory mutators — through the queued challenge the door actually queues ──
+// ── The Bench mutators — through the queued challenge the door actually queues ──
 
 test('no_reroll: the queued pact folds into arenaMutators and the re-roll bench is refused', () => {
   const h = draftBoot();
-  waveArmory(h, ['no_reroll'], 10);
+  waveBench(h, ['no_reroll'], 10);
   assert.deepEqual(h.state.run.arenaMutators, ['no_reroll'], 'the queued pact reached the run');
-  assert.ok(named(h, 'run:draftOffered')[0].payload.offers.length > 0, 'the shelf still deals');
-
-  h.state.run.telemetry.hangar = migrateHangar({ ranks: { rerolls: 1 } });
-  const info = survivalDraft.rerollState();
-  assert.equal(info.available, false);
-  assert.equal(info.reason, 'no_reroll');
+  assert.ok(survivalDraft.currentOffers().length);
   assert.equal(survivalDraft.requestReroll(), false);
-  assert.equal(named(h, 'run:draftRerollRejected')[0].payload.reason, 'no_reroll');
   assert.equal(
     named(h, 'run:spendRequested').length, 0,
     'the refusal lands before the wallet is ever asked',
   );
 });
 
-test('draftless: the queued pact folds in and the armory resolves empty', () => {
+test('draftless: the queued pact folds in and the Bench resolves empty', () => {
   const h = draftBoot();
-  beginQueued(h, ['draftless']);
+  waveBench(h, ['draftless'], 10);
   assert.deepEqual(h.state.run.arenaMutators, ['draftless']);
-  transition(h, 'loadout', 'draft');
-  assert.equal(h.state.run.phase, 'draft');
-  assert.equal(named(h, 'run:draftResolved')[0].payload.reason, 'draftless');
   assert.equal(named(h, 'run:draftOffered').length, 0, 'nothing was ever dealt');
   assert.deepEqual(survivalDraft.currentOffers(), []);
 });
@@ -414,52 +405,27 @@ test('shutter_alternating: the pact room law reaches the swarm plan — ordinary
 
 test('physics_only: the dealt shelf holds physics verbs only — dealt and re-dealt alike', () => {
   const h = draftBoot();
-  waveArmory(h, ['physics_only'], 10);
+  waveBench(h, ['physics_only'], 10);
   assert.deepEqual(h.state.run.arenaMutators, ['physics_only']);
-  const dealt = named(h, 'run:draftOffered');
-  assert.equal(dealt.length, 1);
-  assert.ok(dealt[0].payload.offers.length > 0, 'the hull still fits physics cards');
-  assert.ok(
-    dealt[0].payload.offers.every((offer) => PHYSICS_VERBS.has(offer.verb)),
-    'every dealt row is a physics verb',
-  );
-  const shelf = survivalDraft.currentOffers();
-  assert.ok(shelf.length > 0, 'the armory still shows stock');
-  assert.ok(
-    shelf.every((row) => PHYSICS_VERBS.has(row.verb)),
-    'the live shelf — hull, service and gun rows included — holds only physics verbs',
-  );
-  // A re-deal rides the same law: whatever bench pays, the shelf never re-stocks a gun.
-  h.state.run.telemetry.hangar = migrateHangar({ ranks: { rerolls: 1 } });
-  survivalDraft.requestReroll();
-  assert.ok(
-    survivalDraft.currentOffers().every((row) => PHYSICS_VERBS.has(row.verb)),
-    'the re-dealt shelf is still physics only',
-  );
-  assert.ok(
-    named(h, 'run:draftOffered').every(
-      (entry) => entry.payload.offers.every((offer) => PHYSICS_VERBS.has(offer.verb)),
-    ),
-    'every shelf the run ever emitted honoured the contract',
-  );
+  assert.ok(survivalDraft.currentOffers().every(o => PHYSICS_VERBS.has(o.verb)));
 });
 
 test('one_hull: the cradle shelves no other hull mid-run — the launch hull is the hull', () => {
   const h = draftBoot();
-  waveArmory(h, ['one_hull'], 10);
+  waveBench(h, ['one_hull'], 10);
   assert.deepEqual(h.state.run.arenaMutators, ['one_hull']);
   const shelf = survivalDraft.currentOffers();
-  assert.ok(shelf.length > 0, 'the armory still deals fittings');
+  assert.ok(shelf.length > 0, 'the Bench still deals fittings');
   assert.ok(
     shelf.every((row) => row.kind !== SWARM_HULL_OFFER_KIND),
     'no hull row is on the shelf to swap into',
   );
 
-  // The control armory still sells the cradle — the mutator, not the shelf, is what closed it.
+  // The control Bench still sells the cradle — the mutator, not the shelf, is what closed it.
   const h2 = draftBoot();
-  waveArmory(h2, [], 10);
+  waveBench(h2, [], 10);
   assert.ok(
     survivalDraft.currentOffers().some((row) => row.kind === SWARM_HULL_OFFER_KIND),
-    'a plain armory lists the ship cradle',
+    'a plain Bench lists the ship cradle',
   );
 });

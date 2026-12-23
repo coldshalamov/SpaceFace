@@ -21,8 +21,8 @@ import { loadPlaywright } from './lib/load-playwright.mjs';
 import { launchChromium, keepHeadedWindowNormal, installSessionSignalGuard } from './player-truth/browser.mjs';
 import { quietLaunchOptions } from './lib/quietLaunch.mjs';
 import { startBenchServer } from './lib/benchServer.mjs';
-import { bootToMenu, adventureToFlight, crucibleToArmory, waitForPreparationLaunch,
-  armoryLaunchWord, clickText, waitBootOverlayGone, waitUntilFlight, readLaunchedRunSeed, T } from './player-truth/routes.mjs';
+import { bootToMenu, adventureToFlight, launchCrucible,
+   clickText, waitBootOverlayGone, waitUntilFlight, readLaunchedRunSeed, T } from './player-truth/routes.mjs';
 import { simNow, fightBeat, cruiseBeat, noteKey } from './player-truth/driver.mjs';
 import { awaitRoundHandoff } from './player-truth/run.mjs';
 
@@ -1161,10 +1161,7 @@ async function swarmSession(deadline) {
   await shoot('title');
   const pressesStart = await readPresses();
   if (SWARM_ROUTE === 'door') {
-    await crucibleToArmory(page, { ruleset: 'swarm', seed: SEED }, () => {});
-    await waitForPreparationLaunch(page, {});
-    const word = await armoryLaunchWord(page);
-    await clickText(page, word || 'Launch round 1');
+    await launchCrucible(page, { ruleset: 'swarm', seed: SEED }, () => {});
   } else {
     await page.locator('[data-screen="mainMenu"] [data-action="swarm"]').first().click({ timeout: T(60000) });
   }

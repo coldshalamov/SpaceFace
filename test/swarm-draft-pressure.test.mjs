@@ -85,15 +85,6 @@ function resetRun(h) {
 }
 
 // The Bench is the equipment stop, every tenth round (04_SWARM.md §2).
-function openSwarmDraft(h, wave = 10) {
-  resetRun(h);
-  h.state.run.phase = 'draft';
-  h.state.run.wave = wave;
-  h.state.run.credits = 500;
-  h.bus.emit('run:transitioned', { phase: 'draft' });
-  return survivalDraft.currentOffers();
-}
-
 function recordPick(h, { verb, defId = 'wpn_pulse_laser_s', kind = 'weapon', wave = 4, offerId = 'test' }) {
   const record = runModifierRecord({ kind, offerId, verb, defId, wave });
   h.bus.emit('run:modifierRecordRequested', { record, wave });
@@ -113,44 +104,6 @@ function planFor(h, wave = WAVE) {
     buildSummary: summarizeRunBuild(h.state.run.modifiers),
   });
 }
-
-test('a swarm armory shelf buy lands in the run memory — catalog records were silently dropped', () => {
-  const h = boot();
-  const rows = openSwarmDraft(h);
-  const shelf = rows.find((row) => row.catalog === true && row.available);
-  assert.ok(shelf, 'an affordable shelf row exists');
-  const before = h.state.run.modifiers.length;
-  h.bus.emit('run:draftPickRequested', { offerId: shelf.id });
-  const recorded = h.emitted.filter((e) => e.event === 'run:modifierRecorded');
-  assert.equal(recorded.length, 1, 'a shelf purchase must be recorded');
-  assert.equal(recorded[0].payload.record.kind, 'catalog');
-  assert.equal(recorded[0].payload.record.defId, shelf.defId);
-  assert.equal(h.state.run.modifiers.length, before + 1, 'run.modifiers grew');
-  assert.ok(
-    h.emitted.some((e) => e.event === 'run:shopPurchased'),
-    'the purchase receipt still lands',
-  );
-});
-
-test('the armory presents distinct physical intentions across all three build families', () => {
-  const result = offerDraft({
-    seed: SEED, wave: 5, hullId: 'ship_hornet', fittings: [], ruleset: SWARM_RULESET, count: 100,
-  });
-  assert.equal(result.ok, true);
-  const families = new Set();
-  const verbs = new Set();
-  for (const offer of result.offers) {
-    const family = verbBuildFamily(offer.verb);
-    if (family) families.add(family);
-    verbs.add(offer.verb);
-  }
-  assert.deepEqual(
-    [...families].sort(),
-    ['chain', 'collision', 'orbit'],
-    'the shelf offers verbs from every intention family — not three stat skins',
-  );
-  assert.ok(verbs.size >= 10, `many distinct verbs on the shelf (${verbs.size})`);
-});
 
 test('drafted picks feed the next wave — build pressure bends roster share, not the budget', () => {
   const h = boot();

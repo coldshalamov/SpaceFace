@@ -167,7 +167,6 @@ export function createLaneSystemFacade(ctx) {
           currentWave: () => read('wave', 0),
           lastNotice: () => read('notice', null),
           rerollState: () => read('reroll', null),
-          recommendedOffers: () => read('recommended', []),
           preparationReceipt: () => read('preparation', null),
           preparationGeneration: () => read('generation', 0),
           refitRows: () => read('refitRows', []),

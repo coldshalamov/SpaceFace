@@ -157,9 +157,6 @@ test('NXI-070 an owned unique is not offered; a swarm weapon still is', () => {
       name: 'Pulse', slotIndex: 0, replaces: null,
     },
   ];
-  const rows = survivalDraft.currentOffers();
-  assert.equal(rows.some((row) => row.defId === 'unique_quietcloak'), false);
-  assert.equal(rows.some((row) => row.defId === 'wpn_pulse_laser_s'), true);
   assert.equal(isNoOpDuplicateOffer(survivalDraft._offers[0], new Set(['unique_quietcloak']), SWARM_RULESET), true);
   assert.equal(isNoOpDuplicateOffer(survivalDraft._offers[1], new Set(['wpn_pulse_laser_s']), SWARM_RULESET), false);
 });

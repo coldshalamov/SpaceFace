@@ -30,7 +30,7 @@
 // serves the repo exactly like server.js with a disposable player store, so saves exercise
 // the real path without touching the owner's saves), launchChromium /
 // keepHeadedWindowNormal / installSessionSignalGuard (player-truth/browser.mjs),
-// bootToMenu / adventureToFlight / crucibleToArmory / waitForPreparationLaunch /
+// bootToMenu / adventureToFlight / launchCrucible / waitForPreparationLaunch /
 // armoryLaunchWord / clickText / waitBootOverlayGone / waitUntilFlight /
 // readLaunchedRunSeed / T (player-truth/routes.mjs), fightBeat / cruiseBeat / noteKey
 // (player-truth/driver.mjs), awaitRoundHandoff (player-truth/run.mjs — clicks the armory's
@@ -59,8 +59,8 @@ import { clickSwarmAgain, launchSwarmRoundOne, leaveAdventure, leaveSwarmRunOver
   readSwarmRunOverDom, settleSwarmRunOver, swarmRunOverDomVerdict } from './lib/soakRunover.mjs';
 import { launchChromium, keepHeadedWindowNormal, installSessionSignalGuard } from './player-truth/browser.mjs';
 import { startBenchServer } from './lib/benchServer.mjs';
-import { bootToMenu, adventureToFlight, crucibleToArmory, waitForPreparationLaunch,
-  armoryLaunchWord, clickText, waitBootOverlayGone, waitUntilFlight, readLaunchedRunSeed, T } from './player-truth/routes.mjs';
+import { bootToMenu, adventureToFlight, launchCrucible,
+   clickText, waitBootOverlayGone, waitUntilFlight, readLaunchedRunSeed, T } from './player-truth/routes.mjs';
 import { fightBeat, cruiseBeat, noteKey } from './player-truth/driver.mjs';
 import { awaitRoundHandoff } from './player-truth/run.mjs';
 
@@ -1005,10 +1005,7 @@ async function restartSwarm(deadline) {
   if (!onMenu && !clicked) return 'no restart control found — waiting';
   if (onMenu) {
     if (SWARM_ROUTE === 'door') {
-      await crucibleToArmory(page, { ruleset: 'swarm', seed: SEED }, () => {});
-      await waitForPreparationLaunch(page, {});
-      const word = await armoryLaunchWord(page);
-      await clickText(page, word || 'Launch round 1');
+      await launchCrucible(page, { ruleset: 'swarm', seed: SEED }, () => {});
     } else {
       await launchSwarmRoundOne(page);
     }
@@ -1249,10 +1246,7 @@ async function main() {
       event('launched', `adventure seed ${info.runSeed}`);
     } else {
       if (SWARM_ROUTE === 'door') {
-        await crucibleToArmory(page, { ruleset: 'swarm', seed: SEED }, stepLog);
-        await waitForPreparationLaunch(page, {});
-        const word = await armoryLaunchWord(page);
-        await clickText(page, word || 'Launch round 1');
+        await launchCrucible(page, { ruleset: 'swarm', seed: SEED }, stepLog);
       } else {
         await launchSwarmRoundOne(page);
       }

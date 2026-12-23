@@ -457,29 +457,20 @@ function benchOwnerBus(gameState) {
  * A Crucible run the in-run surfaces can read: the door's default starter (Ricochet Runner on the
  * Hornet), a run envelope that passes validateRunState, and the REAL survivalDraft owner. The
  * owner draws the offers, prices the re-roll and lists the hardpoints exactly as it does in a run,
- * so the rearm, the armory and the refit are the screens a player sees. It fits through the real
- * ships owner and charges a bench wallet (benchOwnerBus), and it hears the screen's intents on the
- * bench bus, so --walk strips, fits, buys and re-rolls the way a run does.
- *
- * Shots: crucible-draft is the Swarm armory on a bench round (round 10; a shop
- * only opens every tenth round, so round 3 is an empty shelf); crucible-rearm is the Gauntlet's
- * three-card rearm after wave 3; crucible-refit is the Gauntlet's wave-30 refit (Continue and the
- * win both live); crucible-refit-swarm is the Swarm refit after round 10 (Extract live).
- * `?ruleset=` on the page URL still overrides the shot's ruleset.
+ * for the Block hand, walk-out and Bench.
  */
-function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fittings = null, spares = [], telemetry = null, bareHull = null }) {
+function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fittings = null, spares = [], telemetry = null }) {
   const starter = COMBAT_LAB_STARTER_PACKAGES.find((entry) => entry.id === 'ricochet_runner');
   const fitted = [];
   for (const slot of starter.loadout) fitted[slot.slotIndex] = slot.defId;
   for (const [slotIndex, defId] of Object.entries(fittings || {})) fitted[Number(slotIndex)] = defId;
   for (let i = 0; i < fitted.length; i++) if (!fitted[i]) fitted[i] = null;
-  gameState.player.ownedShips = [bareHull ? { defId: bareHull, fittings: [] } : { defId: starter.hullId, fittings: fitted }];
+  gameState.player.ownedShips = [{ defId: starter.hullId, fittings: fitted }];
   gameState.player.activeShipIndex = 0;
-  if (bareHull) gameState.player.combatProfile = 'crucible'; // what the free opening gun is offered to
-  // Crucible launch grants the ephemeral run its arsenal before the armory opens.
+  // Crucible launch grants the ephemeral run its arsenal before a stop.
   gameState.player.researchedNodes = TECH_NODES.map(node => node.id);
   gameState.player.moduleInventory = spares.map((defId, index) => ({ instanceId: 9100 + index, defId }));
-  // Mint the same process-local lifetime the live run owner gives every armory action.
+  // Mint the same process-local lifetime the live run owner gives each transaction.
   // A bare schema record intentionally cannot authorize a preparation receipt.
   gameState.run = createRunState();
   const runOwner = Object.create(runSession);
@@ -798,13 +789,7 @@ function seedCrucibleShot(screenId, shot) {
   }
   const ruleset = params.get('ruleset') || shot.ruleset || null;
   if (screenId === 'crucibleDraft') {
-    seedCrucibleRun(state, shot.opening
-      ? { ruleset: 'swarm', phase: 'draft', wave: 0, credits: 0, score: 0, telemetry: { zeroScrapOpening: true }, bareHull: 'ship_kestrel' }
-      : ruleset === 'scored'
-      ? { ruleset: 'scored', phase: 'draft', wave: 3, credits: 64, score: 1180 }
-      : { ruleset: 'swarm', phase: 'draft', wave: 10, credits: 64, score: 1180 });
-    // FX-R-GAP-BETWEEN-ROUND-PLATE: the armory carries Kiln's standing bet for the next round.
-    if (shot.kiln && state.run) state.run.telemetry = { ...(state.run.telemetry || {}), kilnOffer: { id: 'chain', forWave: state.run.wave + 1 } };
+    seedCrucibleRun(state, { ruleset: 'block', phase: 'draft', wave: 3, credits: 64, score: 1180 });
     return;
   }
   if (screenId === 'crucibleRefit') {
@@ -1788,13 +1773,8 @@ async function goto(rawId) {
         if (entry) entry.stock = 0;
       }
       screensEl.appendChild(root);
-      // The armory's "Rearrange loadout" opens the refit over the SAME open draft; keep that run.
-      const sameRun = id === 'crucibleRefit' && current === 'crucibleDraft' && !!benchDraftOwner
-        && state.run?.phase === 'draft';
-      if (!sameRun) {
-        restoreBaseline();
-        seedCrucibleShot(id, shot);
-      }
+      restoreBaseline();
+      seedCrucibleShot(id, shot);
       // Restore a previous gameOver fixture before the seeds below snapshot state it dirtied
       // (cargo, career stats, save slots, the killer entity, telemetry, the receipt itself).
       unseedGameOverShot(state);
