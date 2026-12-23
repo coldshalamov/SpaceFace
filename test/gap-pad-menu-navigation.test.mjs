@@ -199,7 +199,7 @@ test('a controller walks Reset, cancels with B, then commits only a fresh full h
   async function choose(cancel) {
     const result = settingsScreen._askBindingReset('pad layout');
     const ok = document.querySelector('.sf-confirm__ok');
-    assert.match(ok.textContent, /Hold 1.2s/);
+    assert.match(ok.textContent, /^Hold · /);
     assert.ok(ok.querySelector('.dp-holdring'));
     assert.notEqual(document.activeElement, ok);
     press(-1);

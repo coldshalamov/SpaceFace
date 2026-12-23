@@ -692,13 +692,12 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
   #boot-overlay#boot-overlay[data-pit-bay][data-loading-scene] .boot-lockup { width:86vw; }
 }
 
-/* Failed before a presenter mounted. The flight card shares the row in flow,
-   and moves below the sentence if there isn't room for both. */
+/* Failed before a presenter mounted. No flight to teach, so the key list stands down. */
 #boot-overlay#boot-overlay[data-startup-failure="failed"] {
-  flex-flow:row wrap; align-items:center; justify-content:center; align-content:safe center;
-  gap:32px; overflow:auto; padding:24px; box-sizing:border-box;
+  align-items:center; justify-content:center; overflow:auto; padding:24px; box-sizing:border-box;
 }
-#boot-overlay#boot-overlay[data-startup-failure="failed"] > :is(.boot-flt,.boot-lockup) {
+#boot-overlay#boot-overlay[data-startup-failure="failed"] > .boot-flt { display:none; }
+#boot-overlay#boot-overlay[data-startup-failure="failed"] > .boot-lockup {
   position:relative; inset:auto; transform:none; margin:0; flex:0 1 auto;
 }
 #boot-overlay#boot-overlay[data-startup-failure="failed"] .boot-lockup > :not(.boot-detail,.boot-label,.boot-reload) { display:none !important; }
@@ -744,7 +743,7 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
 #boot-overlay .sf-launch-failed .sf-state__head,
 #boot-overlay#boot-overlay[data-startup-failure="failed"] .boot-label {
   display:block !important; font:400 clamp(26px,3vw,36px)/1.05 var(--dp-face-stencil,"Archivo"),sans-serif;
-  letter-spacing:0; margin:0; color:#ffca59; text-transform:uppercase;
+  letter-spacing:0; margin:0; color:#ffca59; text-transform:uppercase; text-wrap:balance;
 }
 #boot-overlay .sf-launch-failed :is(.sf-state__fills,.sf-state__detail) { font-size:18px; line-height:1.4; color:#ece6d8; margin:0; }
 .sf-launch-failed .sf-state__actions { gap:12px; margin-top:14px; }

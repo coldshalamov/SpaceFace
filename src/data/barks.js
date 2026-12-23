@@ -46,6 +46,23 @@ export const KILN_ZONE_BARKS = Object.freeze({
   2: Object.freeze({ speaker: 'Kiln', text: 'Zone three. The Anvil does not move. Feed it.' }),
 });
 
+// CONTENT-BOSS-WORDS: the one line under a boss's name as it walks in. Never advice.
+const SWARM_BOSS_BILLING = Object.freeze({
+  iron_maw: 'It eats. You cater.',
+  tidal_engine: 'The tide comes in. So do you.',
+  manifold_warden: 'Collects heat. Doesn’t give change.',
+  corsair_wing: 'Five aces. One brain between them.',
+  mirrorjaw_foreman: 'Everything you send comes back.',
+  yardmaster: 'He’s union. Mind the hook.',
+  the_anvil: 'Two thousand four hundred tonnes of no.',
+  forge_regent: 'Thirty rounds of practice. Now the exam.',
+  quiet_choir: 'Dead air.',
+});
+/** A boss's billing line, or null. */
+export function swarmBossBillingFor(bossId) {
+  return Object.hasOwn(SWARM_BOSS_BILLING, bossId) ? SWARM_BOSS_BILLING[bossId] : null;
+}
+
 // CONTENT-BOSS-QUIET: Kiln's once-per-fight boss lines, keyed by boss then moment. Authored
 // lines; the bank's six-lines-per-event rule does not apply to them.
 export const KILN_BOSS_EVENT_LINES = Object.freeze({

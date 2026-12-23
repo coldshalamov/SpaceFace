@@ -229,7 +229,8 @@ export function nextPracticeSetup(previous = lastCrucibleSetup(), profile = load
 export function tryAnotherShip(bus, run) {
   const previous = lastCrucibleSetup();
   if (!run?.practice || !previous || run.seed !== previous.seed || run.arenaId !== previous.arenaId) return false;
-  const setup = nextPracticeSetup(previous);
+  // A resumed run knows it is Practice even when the door's setup does not.
+  const setup = nextPracticeSetup({ ...previous, practice: true });
   return !!setup && requestSharedCrucibleRun(bus, setup, SWARM_RULESET);
 }
 

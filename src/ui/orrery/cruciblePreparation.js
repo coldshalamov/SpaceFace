@@ -639,11 +639,6 @@ export function createSwarmPlayFront({
   more.setAttribute('aria-label', 'More: Foundry Block, Daily, challenges, seeds and records');
   more.addEventListener('click', () => onMore());
   alt.appendChild(more);
-  const leave = make('button', 'sf-play__quiet sf-play__back');
-  const backKey = make('span', 'sf-play__key sf-play__key--quiet', 'Esc');
-  leave.append(make('span', 'sf-play__quiet-word', 'Back'), backKey);
-  leave.addEventListener('click', () => onBack());
-  alt.appendChild(leave);
   const afterFirstRun = [list, more];
   if (onPractice) {
     const practice = make('button', 'sf-play__quiet sf-play__practice');
@@ -652,6 +647,11 @@ export function createSwarmPlayFront({
     alt.appendChild(practice);
     afterFirstRun.push(practice);
   }
+  const leave = make('button', 'sf-play__quiet sf-play__back');
+  const backKey = make('span', 'sf-play__key sf-play__key--quiet', 'Esc');
+  leave.append(make('span', 'sf-play__quiet-word', 'Back'), backKey);
+  leave.addEventListener('click', () => onBack());
+  alt.appendChild(leave);
   const resumeButton = make('button', 'sf-play__quiet sf-play__resume');
   const resumeLabel = make('span', 'sf-play__quiet-word');
   resumeButton.appendChild(resumeLabel);
@@ -666,7 +666,7 @@ export function createSwarmPlayFront({
     }
     resumeLabel.textContent = offer.label;
     resumeButton.title = offer.title || '';
-    if (!resumeButton.parentNode) alt.insertBefore(resumeButton, leave);
+    if (!resumeButton.parentNode) alt.insertBefore(resumeButton, more.nextSibling);
   }
   paintResume(resume);
   panel.append(go, alt);

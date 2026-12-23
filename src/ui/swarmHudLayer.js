@@ -1585,6 +1585,10 @@ export const SWARM_HUD_LAYER_CSS = `
   border:0; box-shadow:none; text-shadow:0 1px 4px #000;
   background:radial-gradient(ellipse 52% 80% at center,rgb(3 9 15 / .91) 30%,transparent);
 }
+/* A boss line takes the row the chain stands on; below that is the BOOST key. */
+:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__boss:has(.sf-swhud__boss-inst:not([hidden])) ~ .sf-swhud__chain {
+  visibility: hidden;
+}
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__notes {
   top: calc(176px + var(--sf-safe-top, 0px));
   left: calc(10px + var(--sf-safe-left, 0px));

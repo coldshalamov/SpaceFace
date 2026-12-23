@@ -302,13 +302,12 @@ test('a named boss round does not repeat its own name — the boss line carries 
   }
 });
 
-test('the Iron Maw keeps its hull name — the round name is not the ship', () => {
+test('the Iron Maw is named once on arrival', () => {
   const h = boot();
   openWave(h, 5);
   const texts = h.texts();
   assert.ok(texts[0].startsWith('ROUND 5 — Iron Maw.'));
-  assert.ok(texts[0].includes("Dreadnought 'Iron Maw'."),
-    'the dreadnought still names itself on arrival');
+  assert.equal(texts[0].split('Iron Maw').length, 2);
   // The data's own committed wording is the truth: "Cross its bow before it fires."
   // (a stale pin on "before the guns fire" went red when the data line was reworded).
   assert.match(texts[0], /Cross its bow before it fires\./);

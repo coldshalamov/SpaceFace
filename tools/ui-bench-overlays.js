@@ -59,15 +59,19 @@ async function juice(B, scale = 0.4) {
 
 // ── Swarm ─────────────────────────────────────────────────────────────────────────────────────
 
-/** Practice: the ship's name on its plate and the button that brings the next one. */
-KINDS.set('practice', async (B) => {
+/** The run plate over the flight HUD, through the layer the game mounts. */
+async function runPlate(B, run) {
   const [{ createSwarmRunHud }, { survivalHud }] = await Promise.all([
     import('../src/ui/swarmHudLayer.js'), import('../src/ui/survivalHud.js')]);
   Object.assign(B.state, { mode: 'flight' });
-  Object.assign(B.state.run, { practice: true, phase: 'active', wave: 1 });
+  Object.assign(B.state.run, run);
   const hud = createSwarmRunHud({ bus: B.bus, readView: (st) => survivalHud.swarmRunView(st) });
   hud.update(B.state);
-});
+  return hud;
+}
+
+/** Practice: the ship's name on its plate and the button that brings the next one. */
+KINDS.set('practice', async (B) => { await runPlate(B, { practice: true, phase: 'active', wave: 1 }); });
 
 /**
  * PLAY-ROPE-FIRST-LESSON: a Rope line the way the game raises it. The lane mounts with the projection
@@ -249,13 +253,14 @@ KINDS.set('swarm-floor', async (B) => {
 });
 
 KINDS.set('swarm-boss', async (B) => {
+  const run = await runPlate(B, { phase: 'active', wave: 5 });
   const hud = await juice(B);
-  B.bus.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It opens its mouth to charge. Feed it a rock.', wave: 5 });
-  advance(B, 0.6);
-  hud.update(0.6, B.state);
-  B.bus.emit('swarm:bossHp', { name: 'Iron Maw', frac: 0.62, alive: true, total: 1 });
-  advance(B, 0.1);
-  hud.update(0.1, B.state);
+  B.bus.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It eats. You cater.', bossId: 'iron_maw', wave: 5 });
+  B.bus.emit('run:waveStarted', { wave: 5 });
+  B.bus.emit('swarm:bossHp', { name: 'Iron Maw', frac: 1, alive: 1, total: 1 });
+  advance(B, 0.7);
+  hud.update(0.7, B.state);
+  run.update(B.state);
   const col = document.querySelector('#hud .sf-sj');
   if (col) B.el(col);
   return col ? 'boss card up' : 'announcer column missing';
@@ -282,7 +287,7 @@ KINDS.set('swarm-champion', async (B) => {
   if (!B.state.entityList.some((entity) => entity && entity.id === champion.id)) {
     B.state.entityList.push(champion);
   }
-  B.bus.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It opens its mouth to charge. Feed it a rock.', wave: 6 });
+  B.bus.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It eats. You cater.', wave: 6 });
   advance(B, 0.6);
   hud.update(0.6, B.state);
   B.bus.emit('swarm:bossHp', { name: 'Iron Maw', frac: 0.62, alive: true, total: 1 });

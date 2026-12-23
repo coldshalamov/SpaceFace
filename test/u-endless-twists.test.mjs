@@ -163,7 +163,7 @@ test('every fifth endless round is a boss round; decade champions keep their aut
   assert.equal(swarmBossFor(65).id, 'brood_queen');
   assert.equal(swarmBossFor(65).label, 'Brood Queen');
   assert.equal(swarmBossFor(80).id, 'casket_worm');
-  assert.equal(swarmBossFor(105).label, "Dreadnought 'Iron Maw' II", 'cycle 1 opens at the 15th endless boss');
+  assert.equal(swarmBossFor(105).label, 'Iron Maw II', 'cycle 1 opens at the 15th endless boss');
   assert.equal(swarmBossFor(150).id, 'casket_worm');
   assert.equal(swarmBossFor(150).cycle, 1);
   // The forward call lands on the next fifth round past the win.

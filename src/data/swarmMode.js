@@ -466,7 +466,7 @@ export function swarmDoctrineStamp(enemyId, { swarm = false, champion = false } 
 export const SWARM_BOSS_ROTATION = Object.freeze([
   {
     id: 'iron_maw',
-    label: "Dreadnought 'Iron Maw'",
+    label: 'Iron Maw',
     line: 'Cross its bow before it fires.',
     room: 'flank_berm',
     // RC-02 — the round-5 champion is the FIRST capital row: the same dreadnought_boss hull it

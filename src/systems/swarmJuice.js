@@ -53,6 +53,8 @@ import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { HERO_BEAT_CAUSES, HERO_BEAT_EVENT } from './heroBeat.js';
 import { SWARM_DARES } from '../data/swarmDares.js';
 import { swarmBossFor, swarmNewcomerFor, SWARM_BOSS_ROTATION } from '../data/swarmMode.js';
+import { swarmBossBillingFor } from '../data/barks.js';
+import { arenaBossIdentityFor } from '../data/arenaBossIdentities.js';
 import { isSwarmLadderRun, swarmZoneChainTarget, swarmZoneFor, swarmZoneIndexFor } from '../data/swarmLadder.js';
 import { loadCrucibleMeta } from './survivalRecords.js';
 import { swarmBroodNewcomerFor } from '../data/swarmBrood.js';
@@ -179,6 +181,14 @@ function hullFracOf(entity) {
   const max = Number(entity.hullMax);
   if (!(max > 0)) return 1;
   return Math.max(0, Math.min(1, (Number(entity.hull) || 0) / max));
+}
+
+/** The line under a boss's name: its authored billing, else the first sentence of its own row. */
+function bossBilling(name, line, bossId, run, wave) {
+  // Away from the Foundry the Maw's hull wears the room's own champion, so it wears that billing too.
+  const local = arenaBossIdentityFor(run.arenaId, wave);
+  return swarmBossBillingFor(local && name.startsWith(local.label) ? local.dressing : bossId)
+    ?? String(line || '').split(/(?<=[.!?])\s/)[0];
 }
 
 /** The boss card for a capital score id — matched back to the authored rotation row. */
@@ -594,7 +604,8 @@ export const swarmJuice = {
     this._emit('swarm:roundSlam', slam);
     if (bossCard) {
       this._bossId = planned?.bossId ?? swarmBossFor(wave, run.arenaId)?.id ?? null;
-      this._emit('swarm:bossIntro', { ...bossCard, wave, bossId: this._bossId });
+      this._emit('swarm:bossIntro', { name: bossCard.name, wave, bossId: this._bossId,
+        line: bossBilling(bossCard.name, bossCard.line, this._bossId, run, wave) });
       this._bossWave = wave;
       this._bossName = bossCard.name;
       this._boss.clear();
@@ -653,7 +664,8 @@ export const swarmJuice = {
       this._bossName = card.name;
       this._bossDownSent = false;
       this._bossId = swarmBossFor(run.wave, run.arenaId)?.id ?? null;
-      this._emit('swarm:bossIntro', { name: card.name, line: card.line, wave: run.wave, bossId: this._bossId });
+      this._emit('swarm:bossIntro', { name: card.name, wave: run.wave, bossId: this._bossId,
+        line: bossBilling(card.name, card.line, this._bossId, run, run.wave) });
       // A capital that arrives without a planned boss card is still a boss arriving.
       this._slamCues(true);
     }

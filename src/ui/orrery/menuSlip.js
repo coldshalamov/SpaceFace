@@ -118,7 +118,7 @@ body ${C} .sf-confirm__keys { flex:none; }
   body ${C} .sf-confirm__head { padding:6px 24px; }
   body ${C} :is(.sf-confirm__title, .sf-confirm__body, .sf-swarm-card__body, .sf-confirm__note) { margin-inline:16px; }
   body ${C} .sf-confirm__title { margin-top:14px; }
-  body ${C} .sf-confirm__keys { margin-top:16px; padding:14px 16px; }
+  body ${C} .sf-confirm__keys { margin-top:16px; padding:14px 24px 18px 16px; }
   body ${C} .sf-confirm__keys::before { left:16px; right:16px; }
 }
 body ${C} :is(.sf-confirm__key--lamp, .sf-confirm__key--hazard, .sf-confirm__keys--choices .sf-confirm__key) { padding-inline:30px; }

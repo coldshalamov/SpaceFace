@@ -462,7 +462,7 @@ test('Kiln hosts the Foundry alone; "my room" plays nowhere else', () => {
 import { kilnMomentLine } from '../src/data/swarmJuice.js';
 
 test('Kiln\'s moment lines are dry, eight words or fewer, and deterministic', () => {
-  for (const kind of ['start', 'boss', 'clear']) {
+  for (const kind of ['start', 'clear']) {
     for (let wave = 1; wave <= 30; wave++) {
       const line = kilnMomentLine(kind, { wave });
       if (line == null) continue;
@@ -473,8 +473,7 @@ test('Kiln\'s moment lines are dry, eight words or fewer, and deterministic', ()
   assert.equal(kilnMomentLine('start', { wave: 1 }), null, 'Kiln saves her round-one line for the clear');
   assert.equal(kilnMomentLine('clear', { wave: 1 }), 'Pick a card, darling.');
   assert.ok(kilnMomentLine('clear', { wave: 2 }), 'later rounds keep their clear line');
-  assert.equal(kilnMomentLine('start', { wave: 5 }), null, 'a boss round speaks on the boss card');
-  assert.equal(kilnMomentLine('boss', { wave: 5 }), 'Feed the Maw its own room.');
+  assert.equal(kilnMomentLine('start', { wave: 5 }), null, 'a boss round has its own billing');
 });
 
 // The host plate rides the beat on the glass (headless fake DOM, the juice lane harness).

@@ -99,15 +99,7 @@ const SLAM_ANSWER_S = 3.0;
 export const SWARM_ZONE_PLATE_S = 2.2;
 export const TALLY_ROW_STAGGER_S = 0.16;
 const TALLY_HOLD_S = 1.7;
-export const CARD_TTL_S = 1.55;
 const BOSS_INTRO_S = 2;
-// These plans lead with instructions. Leave tactics on the bar.
-const BOSS_BILLING = {
-  iron_maw: 'No survivors on record.',
-  mirrorjaw_foreman: 'Double shift.',
-  forge_regent: 'All plate. No brakes.',
-  quiet_choir: 'Dead air.',
-};
 /** fh2-feel-verbs-boss-kill-moment — the stencilled boss-down word holds 1.6 s. */
 export const SWARM_BOSSDOWN_TTL_S = 1.6;
 const BOSSDOWN_TTL_S = SWARM_BOSSDOWN_TTL_S;
@@ -1119,6 +1111,11 @@ export const swarmJuiceHud = {
   _onFight(p) {
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     const wave = p && Number.isInteger(p.wave) ? p.wave : null;
+    // A phone reads the billing on the boss bar, and the bar only goes up now.
+    if (this._card?.phone) {
+      this._bossMoveUntil = now + BOSS_INTRO_S;
+      this._publishBoss();
+    }
     // `run:waveStarted` lands on the same beat as the round's intro. It must not wipe the plate:
     // round one used to show Madame Kiln's plate for a single frame, then a bare FIGHT. A plate
     // for THIS wave keeps its authored time; a stale plate from another wave is retired.
@@ -1162,15 +1159,13 @@ export const swarmJuiceHud = {
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     const phone = typeof document !== 'undefined'
       && document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1';
-    const line = BOSS_BILLING[p.bossId] || String(p.line || '').split(/(?<=[.!?])\s/)[0];
-    this._card = { title: p.name, line, at: now, phone };
+    this._card = { title: p.name, line: p.line || '', at: now, phone };
     if (arcadeEffectsLevel(this.state?.settings) !== 'off') {
       this.bus.emit?.('audio:cue', { id: 'sfx_ui_drawer_latch', gain: .6 });
     }
     if (phone) {
-      const kiln = kilnSilentFor(this.state, p.wave) ? null : kilnMomentLine('boss', { wave: p.wave });
-      const clause = kiln || line;
-      this._bossMove = clause.length > 34 ? clause.slice(0, 33).trim() + '…' : clause;
+      this._bossMove = p.line || '';
+      this._bossInstruction = '';
       this._bossMoveUntil = now + BOSS_INTRO_S;
     }
     this._bossHp = { name: p.name, frac: 1, alive: 1, total: 1 };

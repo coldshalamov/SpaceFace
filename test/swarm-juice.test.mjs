@@ -263,7 +263,7 @@ test('the round slam fires at plan time with the boss card and the debut card', 
   assert.ok(slam[0].payload.boss && slam[0].payload.boss.name, 'a boss round names its boss');
   const intro = named(h, 'swarm:bossIntro');
   assert.equal(intro.length, 1);
-  assert.equal(intro[0].payload.name, "Dreadnought 'Iron Maw'");
+  assert.equal(intro[0].payload.name, 'Iron Maw');
   swarmJuice.destroy();
 });
 
@@ -334,7 +334,7 @@ test('the boss bar: a champion wave reports hp, and the last champion down says 
   });
   const down = named(h, 'swarm:bossDown');
   assert.equal(down.length, 1);
-  assert.equal(down[0].payload.name, "Dreadnought 'Iron Maw'");
+  assert.equal(down[0].payload.name, 'Iron Maw');
   assert.ok(named(h, 'swarm:announce').some((e) => e.payload.text === 'BOSS DOWN'));
   assert.equal(named(h, 'audio:cue').filter((e) => e.payload.id === 'swarm.bossDown').length, 0,
     'the horn is owned by feelVerbCues on swarm:bossDown, so this census verdict never doubles it');

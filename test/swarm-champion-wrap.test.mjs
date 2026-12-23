@@ -47,7 +47,7 @@ test('every course champion is the authored first-pass row — no cycle, no nume
   assert.equal(wrap.id, 'casket_worm', 'wave 150 is the 24th endless boss, ninth row of the second pass');
   assert.equal(wrap.cycle, 1, 'wave 150 wears the first wrap');
   assert.equal(wrap.label, 'Casket Worm II');
-  assert.equal(swarmBossFor(105).label, "Dreadnought 'Iron Maw' II", 'the second pass opens where the rotation began');
+  assert.equal(swarmBossFor(105).label, 'Iron Maw II', 'the second pass opens where the rotation began');
 });
 
 test('the numeral ladder reads the pass — II on the second, VIII at the ceiling', () => {

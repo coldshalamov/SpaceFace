@@ -835,7 +835,6 @@ test('killing the champion resolves the score as a victory, not a disappearance'
 import { IRON_MAW, IRON_MAW_THROW_WINDOW, IRON_MAW_JAW_BEATS } from '../src/data/encounters/capital-boss/iron-maw.js';
 import { SWARM_MAW_OFFCUT_TAG } from '../src/data/swarmMawOffcut.js';
 import { KILN_BOSS_EVENT_LINES } from '../src/data/barks.js';
-import { KILN_BOSS_LINES } from '../src/data/swarmJuice.js';
 import { createBodyImpactCompressionBook } from '../src/render/bodyImpactCompression.js';
 import { MAW_SEAM_FIRE_TICKS, MAW_DEATH_SEAM_TICKS } from '../src/presentation/capitalBossPresentation.js';
 import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
@@ -1123,7 +1122,6 @@ test('CX-113 Kiln has her fight lines in the bank and the round-five answer is t
   assert.deepEqual({ ...KILN_BOSS_EVENT_LINES.iron_maw }, {
     firstSwallow: 'Seconds?', liveDartSwallow: 'Spicy.',
   }, "the Maw's Kiln lines live in the line bank; Indigestion retired");
-  assert.ok(KILN_BOSS_LINES.includes('Somebody feed it.'), 'the shipped intro line stays');
   assert.equal(swarmCastFor(5).answer, 'Throw anything in.');
 });
 

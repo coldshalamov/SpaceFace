@@ -347,6 +347,8 @@ html.sf-gamepad-focus ${T} > .dp-frame__foot .dp-menu__item--fine:focus { outlin
 /* a short window: the doors give height before anything overlaps */
 @media (max-height:620px) and (min-width:701px) {
   ${T} .of-title-actions { bottom:56px !important; }
+  /* no row to spare: the note stands beside Settings and Help */
+  ${T} > .of-title-stopped { left:calc(${GUTTER} + 270px); bottom:62px; }
   ${LIFT} { margin-bottom:max(0px, calc(50vh - 112px - ${WALL_Y - 540} * ${PLATE_PX})) !important; }
   ${DOOR} { height:clamp(230px, min(46vh, calc(${WALL_FOOT} - ${HEAD_CLEAR})), 280px) !important; }
   ${DOOR} > .of-door__art { margin-bottom:10px; }

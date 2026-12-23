@@ -15,7 +15,7 @@
 // danger line (the loss statement) when a call site wants it out of the reading flow.
 
 import { planConfirmCopy } from './kit/motion.js';
-import { bindDestructiveHold, DESTRUCTIVE_HOLD_MS } from './kit/holdVerb.js';
+import { bindDestructiveHold } from './kit/holdVerb.js';
 import { injectMenuSlip } from './orrery/menuSlip.js';
 import { getStage } from './stage.js';
 import { requestUiFrame } from './uiFrameClock.js';
@@ -172,7 +172,7 @@ export function confirm(opts) {
   // same whitespace discipline as the plan, with Cancel as the safe default label
   cancelBtn.textContent = String(opts.cancelLabel == null ? '' : opts.cancelLabel).replace(/\s+/g, ' ').trim() || 'Cancel';
   const needsHold = opts.holdToConfirm === true;
-  okBtn.textContent = needsHold ? `Hold ${DESTRUCTIVE_HOLD_MS / 1000}s · ${copy.confirmLabel}` : copy.confirmLabel;
+  okBtn.textContent = needsHold ? `Hold · ${copy.confirmLabel}` : copy.confirmLabel;
   // the destructive verb keeps a red rule at rest and only floods red on intent (hover/focus);
   // a non-danger affirmative is the screen's one lamp key
   okBtn.className = 'sf-confirm__key sf-confirm__ok ' + (opts.danger ? 'sf-confirm__key--hazard' : 'sf-confirm__key--lamp');

@@ -107,19 +107,19 @@ test('wave 5: the versus card names the Iron Maw and the slam names the Detonato
   assert.ok(r.plan.packages.some((p) => p.champion === true && p.enemyId === 'dreadnought_boss'));
   // The juice owner deals both cards on one slam.
   assert.equal(r.slam.length, 1);
-  assert.equal(r.slam[0].payload.boss.name, "Dreadnought 'Iron Maw'");
+  assert.equal(r.slam[0].payload.boss.name, 'Iron Maw');
   assert.ok(r.slam[0].payload.newcomer, 'the slam names the round newcomer');
   assert.equal(r.intro.length, 1, 'the versus card fires');
   // The HUD model: the champion holds the versus card and the bar; the slam names the debut.
-  assert.equal(r.hudCard.title, "Dreadnought 'Iron Maw'");
-  assert.equal(r.hudBar.name, "Dreadnought 'Iron Maw'");
+  assert.equal(r.hudCard.title, 'Iron Maw');
+  assert.equal(r.hudBar.name, 'Iron Maw');
   assert.equal(r.hudSlam.title, '', 'the Boss Machine-Plate already names the round and the champion');
   // SWARM-ONE-ROUND-AUTHORITY-1 — rounds 1-5 ALWAYS show their authored verb-ladder question
   // on the round slam, even beside the boss card; the boss card and bar still name the Iron Maw.
   assert.equal(r.hudSlam.sub, swarmCourseFor(5, 'helios_core').question,
     'round 5 shows its authored verb-ladder question on the round slam');
   // The intro readout and voice: the champion speaks first, then the namecheck.
-  assert.match(r.line, /Dreadnought 'Iron Maw'\. Cross its bow before it fires\./);
+  assert.match(r.line, /Iron Maw\b.*Cross its bow before it fires\./);
   assert.match(r.line, /Break the pack\.$/);
 });
 
