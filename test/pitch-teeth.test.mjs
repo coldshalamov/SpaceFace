@@ -49,7 +49,7 @@ test('the cast preview uses the granted row, the tight-box drone speed and the r
   take(run, line);
   // The hands are seeded; take each Mind card as it is offered (a filler pick otherwise) until
   // Strong Mind and Wide Mind are both at their caps, checking every face on the way.
-  const want = { [mind]: 4, [wide]: 2 };
+  const want = { [mind]: 3, [wide]: 2 };
   for (let guard = 0; guard < 14 && (want[mind] || want[wide]); guard++) {
     const faces = readPilotHand(state).faces;
     const face = faces.find(f => want[f.id] > 0);
@@ -76,10 +76,11 @@ test('the cast preview uses the granted row, the tight-box drone speed and the r
 test('the Line pilot sees the remaining Guns cost, then gets offered Orbital Saw as its own pick', t => {
   const run = firstBreak(t, { level: 26 });
   const { state } = run;
-  // Four Line points first (a filler outside Guns when Long Reel is not dealt).
-  for (let guard = 0; guard < 8 && state.run.pilot.points.rigger !== 4; guard++) {
+  // Four Line points first (a filler outside Guns when no Line card is dealt). Long Reel stops
+  // at rank 3, so the fourth point comes from another Line card when one is offered.
+  for (let guard = 0; guard < 16 && state.run.pilot.points.rigger !== 4; guard++) {
     const faces = readPilotHand(state).faces;
-    take(run, (faces.find(f => f.id === line) || faces.find(f => f.branches[0].id !== 'gunner' && f.kind === 'node')).id);
+    take(run, (faces.find(f => f.id === line) || faces.find(f => f.branches[0].id === 'rigger') || faces.find(f => f.branches[0].id !== 'gunner' && f.kind === 'node')).id);
   }
   assert.equal(state.run.pilot.points.rigger, 4);
   for (let remaining = 3; remaining >= 0;) {

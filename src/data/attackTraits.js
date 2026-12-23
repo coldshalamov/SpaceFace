@@ -129,7 +129,7 @@ export const ATTACK_TRAITS = freezeDeep([
     name: 'Piercing Core',
     tier: 'foundation',
     family: 'propagation',
-    maxRank: 5, // = SWARM_RANK_MAX: Swarm's ranked Pierce climbs to five (fh2-feel-swarm-curve-26)
+    maxRank: 3, // = SWARM_RANK_MAX (3)
     compatibility: {
       emitters: ['bolt', 'missile', 'debris'],
       trajectories: ['straight', 'inherited_velocity', 'gravity_curved'],
@@ -183,7 +183,7 @@ export const ATTACK_TRAITS = freezeDeep([
     name: 'Bank Shot',
     tier: 'foundation',
     family: 'ricochet',
-    maxRank: 5, // = SWARM_RANK_MAX: Swarm's ranked Bounce climbs to five (fh2-feel-swarm-curve-26)
+    maxRank: 3, // = SWARM_RANK_MAX (3)
     compatibility: {
       emitters: ['bolt', 'missile', 'debris'],
       trajectories: ['straight', 'inherited_velocity', 'gravity_curved'],
@@ -262,7 +262,7 @@ export const ATTACK_TRAITS = freezeDeep([
     name: 'Incendiary Payload',
     tier: 'foundation',
     family: 'payload',
-    maxRank: 5, // = SWARM_RANK_MAX: Swarm's ranked Flame climbs to five (fh2-feel-swarm-curve-26)
+    maxRank: 3, // = SWARM_RANK_MAX (3)
     compatibility: {
       emitters: ['bolt', 'missile', 'debris'],
       trajectories: ['straight', 'inherited_velocity', 'gravity_curved'],

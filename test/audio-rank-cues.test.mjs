@@ -99,7 +99,7 @@ test('the first pick chimes, rank raises its pitch, and the threshold stings onc
     assert.deepEqual(calls.map((v) => v.recipe), [pick, pick, pick, god]);
     assert.equal(ear.rt._priorityBus.activeEnvelope(ear.now).cueId, 'god:stinger');
     take(SWARM_RANK_PLATING_ID);
-    take('gunner_steady_hands');
+    take('bruiser_stagger');
     assert.deepEqual(calls.map((v) => v.recipe), [pick, pick, pick, god, pick, pick]);
     assert.ok(calls[4].opts.rate > calls[2].opts.rate);
     assert.equal(calls[5].opts.rate, calls[4].opts.rate);

@@ -176,7 +176,7 @@ test('a ranked pick through runSession: one hull flare, no legacy nodeTaken burs
       assert.equal(fx.stats.particles, sparksBefore, 'no legacy branch burst for a ranked card');
 
       assert.equal(rankUpFlareState(playerId, 2.26, false), null, 'the flare has expired');
-      assert.equal(pick('gunner_steady_hands'), true);
+      assert.equal(pick('bruiser_stagger'), true);
       assert.equal(h.named('pilot:nodeTaken').length, 2);
       assert.equal(h.named('swarm:rankUp').length, 1, 'an unranked card announces no flare');
       assert.equal(rankUpFlareState(playerId, 2, false), null);

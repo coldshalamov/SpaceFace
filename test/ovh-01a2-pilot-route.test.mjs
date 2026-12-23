@@ -134,7 +134,7 @@ test('a level-up never promises a pick the tree cannot give', () => {
 });
 
 test('Swarm deals only live cards and a reroll includes the remaining fresh card', () => {
-  const live = ['gunner_steady_hands', 'gunner_hollow_point', 'bruiser_stagger', 'rigger_long_reel_rank'];
+  const live = ['rigger_quick_latch', 'conjurer_cold_grip', 'bruiser_stagger', 'rigger_long_reel_rank'];
   withPilotLiveNodesForTest(live, () => {
     const harness = boot(24);
     beginSwarm(harness, 24);

@@ -95,8 +95,8 @@ const GUNNER = branchNodes('gunner', [
   [1, 'Pierce', SWARM_RANK_STEPS[SWARM_RANK_PIERCE_ID][0], rankedExtra(SWARM_RANK_PIERCE_ID)],
   [1, 'Flame', SWARM_RANK_STEPS[SWARM_RANK_FLAME_ID][0], rankedExtra(SWARM_RANK_FLAME_ID)],
   [1, 'Rapid Fire', SWARM_RANK_STEPS[SWARM_RANK_RAPID_ID][0], rankedExtra(SWARM_RANK_RAPID_ID)],
-  [1, 'Steady Hands', 'Moving? Your shots still fly dead straight.'],
-  [1, 'Hollow Point', 'Shield down? Your shots tear hull half again as fast.'],
+  [1, 'Steady Hands', 'Moving? Your shots still fly dead straight.', { adventureOnly: true }],
+  [1, 'Hollow Point', 'Shield down? Your shots tear hull half again as fast.', { adventureOnly: true }],
   [2, 'Drum', 'Every fifth shot from a direct projectile gun fires one extra round. Beams and flame deal 20% more. Direct guns only.'],
   [2, 'Spin-Up', 'Hold the trigger: rapid guns wind up near double in two seconds.'],
   [3, 'Execution', 'Last fifth of hull? Your next hit finishes it, in chunks.'],
@@ -108,7 +108,7 @@ const BRUISER = branchNodes('bruiser', [
   [1, 'Knockback', SWARM_RANK_STEPS[SWARM_RANK_KNOCK_ID][0], rankedExtra(SWARM_RANK_KNOCK_ID)],
   [1, 'Heavy Slugs', 'Heavy guns knock what they hit about a third further.', { adventureOnly: true }],
   [1, 'Stagger', 'A hard knock stops them firing for a second.'],
-  [1, 'Cue Sight', 'Your Impact gun\'s aim line previews the second bounce and hits rocks harder.'],
+  [1, 'Cue Sight', 'Your Impact gun\'s aim line previews the second bounce and hits rocks harder.', { adventureOnly: true }],
   [2, 'Billiards', 'Knock one flying: it kills the first enemy it meets, whatever its hull.'],
   [3, 'Pass It On', 'Your flying body knocks the next one flying too.'],
   [3, 'Wall Splat', 'Anything you knock into a wall or station dies.'],
@@ -142,7 +142,7 @@ const CONJURER = branchNodes('conjurer', [
   [2, 'Heavy Shove', 'Shove throws with twice the force.'],
   [2, 'Vortex', 'Pull becomes a wide swirling maelstrom — half again as wide, twice as long.'],
   [2, 'Shockwave', 'Shove sweeps nearly twice as wide and recharges a quarter faster.', { id: 'conjurer_shove_wave' }],
-  [3, 'Echo', 'Pull, Shove and Bomb echo: half strength, half a second later.'],
+  [3, 'Aftershock', 'Pull, Shove and Bomb echo: half strength, half a second later.', { id: 'conjurer_echo' }],
   [3, 'Combo', 'Two powers on one body in two seconds? It blows up.'],
   [3, 'Deep Scoop', 'Your Plow catches half again as many rocks and holds them tighter.', { id: 'conjurer_plow_scoop' }],
   [3, 'High Sluice', 'Your Plow fires its captured load half again as fast and handles heavier rock.', { id: 'conjurer_plow_sluice' }],
@@ -152,11 +152,11 @@ const CONJURER = branchNodes('conjurer', [
 const JUGGERNAUT = branchNodes('juggernaut', [
   [1, 'Plating', SWARM_RANK_STEPS[SWARM_RANK_PLATING_ID][0], rankedExtra(SWARM_RANK_PLATING_ID)],
   [1, 'Shield', SWARM_RANK_STEPS[SWARM_RANK_SHIELD_ID][0], rankedExtra(SWARM_RANK_SHIELD_ID)],
-  [1, 'Ram Plate', 'Slow, nose-on bumps never hurt you.'],
-  [1, 'Ballast', 'Your ship is a third heavier: you win every shoving match.'],
-  [1, 'Thick Skin', 'Four quiet seconds and your armour grows back.'],
+  [1, 'Ram Plate', 'Slow, nose-on bumps never hurt you.', { adventureOnly: true }],
+  [1, 'Ballast', 'Your ship is a third heavier: you win every shoving match.', { adventureOnly: true }],
+  [1, 'Thick Skin', 'Four quiet seconds and your armour grows back.', { adventureOnly: true }],
   [2, 'Snowplow', 'Ram any enemy no heavier than you at speed — it dies, pieces flying ahead.', { id: 'juggernaut_snowplough' }],
-  [2, 'Run-Up', 'Hold boost: your top speed climbs to double.'],
+  [2, 'Run-Up', 'Hold boost: your top speed climbs to double.', { adventureOnly: true }],
   [2, 'Shoulder Check', 'Boost into them: knocked away like a Thump hit.'],
   [3, 'Last Stand', 'Hull nearly gone? Every ram you land repairs you.'],
   [3, 'Dozer Blade', 'While boosting, your Plow wedge rides your bow automatically.'],
@@ -165,12 +165,12 @@ const JUGGERNAUT = branchNodes('juggernaut', [
 
 // Stealth's root is the cloak itself: taking it gives the ship a cloak on V (no module needed).
 const GHOST = branchNodes('ghost', [
-  [1, 'Cloak', 'Go dark (V): they lose you and hunt your wake. A shot or hull hit drops it.'],
-  [1, 'Cold Drift', 'Coast dark and your ring halves — slip past them.', { needs: 'ghost_cloak' }],
-  [2, 'Ambush', 'First shots from the dark hit three times as hard.', { needs: 'ghost_cloak' }],
-  [2, 'Deep Shroud', 'Your cloak drains half as fast and charges twice as fast.', { needs: 'ghost_cloak' }],
-  [3, 'Vanish', 'Kill within a second of firing and you\'re dark again.', { needs: 'ghost_cloak' }],
-  ['capstone', 'Phantom', 'Firing keeps you dark — each shot only flashes you.', { needs: 'ghost_cloak' }],
+  [1, 'Cloak', 'Go dark (V): they lose you and hunt your wake. A shot or hull hit drops it.', { swarmHidden: true }],
+  [1, 'Cold Drift', 'Coast dark and your ring halves — slip past them.', { needs: 'ghost_cloak', swarmHidden: true }],
+  [2, 'Ambush', 'First shots from the dark hit three times as hard.', { needs: 'ghost_cloak', swarmHidden: true }],
+  [2, 'Deep Shroud', 'Your cloak drains half as fast and charges twice as fast.', { needs: 'ghost_cloak', swarmHidden: true }],
+  [3, 'Vanish', 'Kill within a second of firing and you\'re dark again.', { needs: 'ghost_cloak', swarmHidden: true }],
+  ['capstone', 'Phantom', 'Firing keeps you dark — each shot only flashes you.', { needs: 'ghost_cloak', swarmHidden: true }],
 ]);
 
 // The work branches: Adventure only (ruling R21 — each rung of the ladder is its own game).
