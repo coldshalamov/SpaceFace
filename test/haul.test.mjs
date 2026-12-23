@@ -1428,6 +1428,36 @@ test('the ships of a burst fly on level, and come down when they are slow', asyn
   assert.ok(ships.every(ship => lies(ship) && ship.pos.y < -5), 'and they do come down');
 });
 
+test('a ship of the burst that comes back at the pilot breaks on him and costs him nothing', async t => {
+  const h = await load(t, 3);
+  const ships = letGo(h, 0, 0);
+  const { tick } = burst(h);
+  const whole = h.pilot.hull + h.pilot.shield;
+  let low = whole;
+  h.run(200, () => { low = Math.min(low, h.pilot.hull + h.pilot.shield); });
+  const hit = h.hits.find(c => c.tick > tick && [c.a, c.b].includes(h.pilot.id) && ships.some(ship => [c.a, c.b].includes(ship.id)));
+  t.diagnostic(`met at ${hit?.closing.toFixed(1)} WU/s`);
+  assert.ok(hit?.closing > HAUL.breakSpeed);
+  assert.equal(low, whole);
+});
+
+test('a throw flies on through what a broken ship dropped', async t => {
+  const h = await load(t, 3, { hall: false }, ({ enemy }) => ({ mark: enemy('wasp_swarmer', 230, 70) }));
+  h.shootDead(h.mark);
+  h.run(3);
+  const drop = h.state.entityList.find(e => e.alive && e.type === 'pickup' && Math.hypot(e.pos.x - h.mark.pos.x, e.pos.z - h.mark.pos.z) < 60);
+  assert.ok(drop, 'it left a pickup');
+  driveAt(h, drop, 200);
+  h.step();
+  h.tap(h.core);
+  const hit = meet(h, drop), before = h.launched[0].speed;
+  h.run(4);
+  t.diagnostic(`crossed at ${hit.closing.toFixed(1)} WU/s, ${before.toFixed(1)} before and ${speed(h.core).toFixed(1)} after`);
+  assert.ok(hit.closing > HAUL.burstMinClosing);
+  assert.equal(h.bursts.length, 0);
+  assert.ok(speed(h.core) > 0.98 * before);
+});
+
 test('under the start press it bursts on the stroke, and what carried it is spared', async t => {
   const h = await stillHaul(t, 3, { wave: 2, from: { x: -170, z: 200 } });
   const { ram, stroke } = startPress(h);

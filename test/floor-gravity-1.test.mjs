@@ -845,7 +845,10 @@ test('F with a broken ship aboard: the crate under it flies on level too', async
   for (let i = 0; i < 90; i++) { h.step(); furthest = Math.max(furthest, Math.abs(h.core.pos.y)); }
   t.diagnostic(`let go at ${cut.toFixed(1)} WU/s with one aboard, ${travelled(h.core, at).toFixed(0)} WU later it has strayed ${furthest.toFixed(2)} WU from ship height`);
   assert.ok(furthest < 2);
-  for (let i = 0; i < 150; i++) h.step();
+  // It stays up until the haul bursts, and the crate has a flight of its own after that.
+  for (let i = 90; i < HAUL.flightTicks; i++) h.step();
+  assert.equal(h.state.haulFlying, null, 'it has burst');
+  for (let i = 0; i < 200; i++) h.step();
   assert.ok(onDeck(h.core));
 });
 
