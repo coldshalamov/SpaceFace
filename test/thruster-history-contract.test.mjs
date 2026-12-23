@@ -296,3 +296,27 @@ test('at 20 pictures a second the wake is the curve the bell flew, not chords be
   assert.ok(bend < 0.09, `sharpest joint ${bend.toFixed(3)} rad`);
   trail.dispose();
 });
+
+test('a yank on the Rope lifts the brush: two strokes that close at the corner, never one bent wire', () => {
+  for (const fps of [15, 60]) {
+    const trail = new ContrailTrail(THREE, {});
+    const step = 200 / fps;
+    let x = 0;
+    let z = 0;
+    for (let i = 0; i < fps * 0.8; i++) {
+      const heading = i < fps * 0.4 ? 0 : 2.6;
+      x += Math.cos(heading) * step;
+      z += Math.sin(heading) * step;
+      trail.update(1 / fps, { x, y: 0, z, aftX: -1, aftY: 0, aftZ: 0 }, BURN);
+    }
+    const line = trail.samplePositions();
+    const cut = line.findIndex((p, i) => i > 0 && p.segment !== line[i - 1].segment);
+    assert.ok(cut > 1 && cut < line.length - 2, `${fps}: the yank starts a new stroke`);
+    assert.deepEqual([line[cut].x, line[cut].z], [line[cut - 1].x, line[cut - 1].z], 'both strokes meet at the corner');
+    assert.equal(line[cut].drive, 0, 'the old stroke closes cold');
+    assert.equal(line[cut - 1].drive, 0, 'the new one opens cold');
+    assert.equal(line[0].drive, 1, 'and is back at full heat');
+    assert.equal(new Set(line.map((p) => p.segment)).size, 2, 'one yank, one break');
+    trail.dispose();
+  }
+});

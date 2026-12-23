@@ -70,6 +70,17 @@ const CURVE_FILL_MIN_TURN = 0.02;
 const CURVE_FILL_CARRY = 0.7;
 
 /**
+ * A YANK. The Rope, a wall or a dash can turn the ship further than this between two pictures. Drawn as
+ * one line that is a bent wire; a hand would lift the brush. So the old stroke closes to a point at the
+ * corner, a new one opens out of the same place, and both cool towards it over YANK_TAPER_WU.
+ */
+export const YANK_TURN = 1.0;
+const YANK_MIN_STEP_WU = 1.5;
+export const YANK_TAPER_WU = 14;
+/** Heat of a stroke `wu` away from the yank that ended or opened it. */
+const yankHeat = (wu) => Math.min(1, Math.max(0, wu / YANK_TAPER_WU)) ** 2;
+
+/**
  * TUMBLING SHIPS CORKSCREW (PQ-139.04, design/VISION.md "he becomes a projectile").
  *
  * A spun hull's nozzle traces a circle of a few units as the hull yaws, which the recorded history
@@ -707,6 +718,8 @@ export class ContrailTrail {
     this._hasDir = false;
     // Heading of the drawn line where it currently ends (radians), for the curved fill.
     this._lineHeading = NaN;
+    // Length still to fly before the stroke opened by a yank burns at full heat.
+    this._taperLeft = 0;
     // E5: the handoff's flow registration, latched on the frames a fact is actually recorded. The
     // recorder deliberately has no clock of its own, so the seam's motif advances with EMISSION,
     // never with time: a parked ship's seam is perfectly still.
@@ -733,6 +746,7 @@ export class ContrailTrail {
     this._seamPhase = 0;
     this._recorded = false;
     this._dirX = 0; this._dirZ = 0; this._hasDir = false; this._lineHeading = NaN;
+    this._taperLeft = 0;
     this.material.uniforms.uLive.value = 0;
     this.material.uniforms.uHead.value = 0;
     this.material.uniforms.uSeamAge.value = 0;
@@ -793,6 +807,24 @@ export class ContrailTrail {
     return true;
   }
 
+  /** The bell was yanked round between two pictures: close this stroke here and open the next. */
+  _breakStroke() {
+    const h = this._head * 4;
+    const corner = this._distance[this._head];
+    const segment = this._state[h + 3];
+    for (let i = 0; i < this._live; i++) {
+      const slot = this._slot(i), s = slot * 4;
+      const back = corner - this._distance[slot];
+      if (back >= YANK_TAPER_WU || this._state[s + 3] !== segment) break;
+      for (let c = 0; c < 3; c++) this._state[s + c] *= yankHeat(back);
+    }
+    this._dirty = true;
+    this._lineHeading = NaN;
+    this._taperLeft = YANK_TAPER_WU;
+    if (this._push(this._path[h], this._path[h + 1], this._path[h + 2], 0, 0, 0,
+      this._segmentId + 1, this._path[h + 3])) this._segmentId++;
+  }
+
   /** Lay the curve between the newest recorded point and (x, z), and note how the line ends. */
   _fillCurve(dt, x, y, z, drive, boost, dash) {
     const h = this._head * 4;
@@ -805,11 +837,14 @@ export class ContrailTrail {
     const along = Math.atan2(dz, dx);
     let turn = Number.isFinite(this._lineHeading) ? along - this._lineHeading : 0;
     turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-    // Past a right angle the pilot has reversed: that corner is real, so draw it.
-    if (Math.abs(turn) > Math.PI / 2) turn = 0;
+    if (Math.abs(turn) > YANK_TURN) {
+      if (chord > YANK_MIN_STEP_WU) this._breakStroke();
+      turn = 0;
+    }
     const start = along - turn, end = along + turn * CURVE_FILL_CARRY;
     this._lineHeading = end;
     if (dt < CURVE_FILL_MIN_DT || Math.abs(turn) < CURVE_FILL_MIN_TURN) return;
+    const heat = yankHeat(YANK_TAPER_WU - this._taperLeft + chord);
     const m1x = Math.cos(start) * chord, m1z = Math.sin(start) * chord;
     const m2x = Math.cos(end) * chord, m2z = Math.sin(end) * chord;
     const steps = Math.min(CURVE_FILL_MAX + 1, Math.round(dt * CURVE_FILL_RATE_HZ));
@@ -817,8 +852,8 @@ export class ContrailTrail {
       const t = i / steps, t2 = t * t, t3 = t2 * t;
       const h2 = t3 - 2 * t2 + t, h3 = 3 * t2 - 2 * t3, h4 = t3 - t2;
       if (!this._push(px + h3 * dx + h2 * m1x + h4 * m2x, py + (y - py) * t,
-        pz + h3 * dz + h2 * m1z + h4 * m2z, drive0 + (drive - drive0) * t, boost0 + (boost - boost0) * t,
-        dash0 + (dash - dash0) * t, this._segmentId, from + (this._now - from) * t)) return;
+        pz + h3 * dz + h2 * m1z + h4 * m2z, drive0 + (drive * heat - drive0) * t, boost0 + (boost * heat - boost0) * t,
+        dash0 + (dash * heat - dash0) * t, this._segmentId, from + (this._now - from) * t)) return;
     }
   }
 
@@ -1053,7 +1088,9 @@ export class ContrailTrail {
       }
 
       const record = (segment, stepX, stepZ, stepLen) => {
-        if (this._push(rx, y, rz, drive, boost, dash, segment)) {
+        this._taperLeft = Math.max(0, this._taperLeft - stepLen);
+        const heat = yankHeat(YANK_TAPER_WU - this._taperLeft);
+        if (this._push(rx, y, rz, drive * heat, boost * heat, dash * heat, segment)) {
           this._gateX = x; this._gateY = y; this._gateZ = z;
           // Heading of the step just committed, on the RAW bell track. Used only to decide where
           // the next sample is worth taking; it never moves a recorded point.
@@ -1071,13 +1108,13 @@ export class ContrailTrail {
       };
 
       if (this._live === 0) {
-        this._hasDir = false; this._lineHeading = NaN;
+        this._hasDir = false; this._lineHeading = NaN; this._taperLeft = 0;
         record(this._segmentId, 0, 0, 0);
       } else if (!wasEmitting) {
         // A period with no burn is not part of the burn history, even when the ship barely moved.
         // Start a disconnected segment rather than drawing a false bridge through that interval.
         const nextSegment = this._segmentId + 1;
-        this._hasDir = false; this._lineHeading = NaN;
+        this._hasDir = false; this._lineHeading = NaN; this._taperLeft = 0;
         if (record(nextSegment, 0, 0, 0)) this._segmentId = nextSegment;
       } else {
         const dx = x - this._gateX;
@@ -1088,7 +1125,7 @@ export class ContrailTrail {
         if (dist > DISCONTINUITY_WU) {
           // Keep old history in place and begin another segment at the new world position.
           const nextSegment = this._segmentId + 1;
-          this._hasDir = false; this._lineHeading = NaN;
+          this._hasDir = false; this._lineHeading = NaN; this._taperLeft = 0;
           if (record(nextSegment, 0, 0, 0)) this._segmentId = nextSegment;
         } else {
           // CURVATURE-AWARE SAMPLING. The step gate exists so a ship holding station cannot grind
