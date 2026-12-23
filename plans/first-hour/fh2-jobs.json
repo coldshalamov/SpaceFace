@@ -70115,7 +70115,8 @@
       ],
       "leadNotes": [
         "Lead director (21 Dec): one source of stake words; every screen reads it.",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Regenerate en-US.generated.json (node scripts/generated.mjs --write) when landing: it still carries the old Easy/Expert stake labels."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Regenerate en-US.generated.json (node scripts/generated.mjs --write) when landing: it still carries the old Easy/Expert stake labels.",
+        "Closed 23 Dec 2026: already in the game at HEAD. Every Swarm stake screen reads src/data/swarmStakes.js and no old stake name remains in src/ui; the preparation wave-size line already reads Fewer/More ships after round one / The house mix (newer committed copy of the row wording). Verified: git grep for Fewer enemies/More enemies/Standard waves prints nothing; crucible-visual-preparation, rig-no-old-screens and swarm-front-launch-focus pass. English catalog regeneration left to the lead as the row directs; ui-bench shot not taken (no-boot rule)."
       ],
       "outcome": "The door, the preparation screen, More and Run Over all say Matinee, House Rules, Late Show or No Refunds with the same one-line blurb, and the wave line says \"rounds\", so a pilot never sees Easy/Normal/Hard/Expert or \"Standard waves\" again."
     },
