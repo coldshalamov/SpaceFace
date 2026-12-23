@@ -310,7 +310,7 @@ function plate(hz) {
 }
 
 /** Root, fifth and octave through one overdriven tube, played twice, once for each ear. */
-function guitar(hz, { muted = false, gain = 9, seconds = 2.2 } = {}) {
+function guitar(hz, { muted = false, gain = 6, seconds = 2.2 } = {}) {
   return [0, 1].map((take) => {
     const length = muted ? 0.4 : seconds;
     const mix = blank(length);
@@ -326,12 +326,12 @@ function guitar(hz, { muted = false, gain = 9, seconds = 2.2 } = {}) {
     biquad(mix, 'highpass', abused ? 240 : 130);
     drive(mix, gain);
     // Off centre, so one half of every wave folds sooner than the other: that is the rasp.
-    if (abused) for (let n = 0; n < mix.length; n += 1) mix[n] = Math.tanh((mix[n] + 0.35) * 2.6) - Math.tanh(0.91);
+    if (abused) for (let n = 0; n < mix.length; n += 1) mix[n] = Math.tanh((mix[n] + 0.35) * 1.8) - Math.tanh(0.63);
     biquad(mix, 'highpass', abused ? 150 : 170);
     const mid = biquad(Float32Array.from(mix), 'bandpass', abused ? 900 : 1500, abused ? 0.8 : 0.6);
     biquad(mix, 'lowpass', 3600, 0.8);
     for (let n = 0; n < mix.length; n += 1) mix[n] = mix[n] * (abused ? 0.5 : 0.6) + mid[n] * (abused ? 0.9 : 0.8);
-    biquad(mix, 'lowpass', abused ? 4300 : 5200);
+    biquad(mix, 'lowpass', abused ? 3000 : 5200);
     return finish(mix, 0.85, muted ? 0.05 : 0.2);
   });
 }

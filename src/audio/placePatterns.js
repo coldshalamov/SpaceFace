@@ -36,9 +36,14 @@ export const PLACE_PATTERNS = {
         notes: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 8, 8, 7, 7, 5, 3, 1, 1] },
       { voice: 'dead_string', vel: 0.8, wants: 2, steps: '.......x.....x.x|...x.........x..|.......x...x...x|...x...x.....x.x' },
     ],
-    // Short, and more rest than note, so the iron is heard through it.
-    harmony: [{ voice: 'radio_guitar', vel: 0.95, octave: 2, len: 2, wants: 6, steps: 'X..x....X.......|X..x....X...x.X.|X..x....X.......|....X..X....x.X.|X..x....X.......|X..x....X...x.X.|X..x....X.......|X.X.X.X.........',
-      roots: [0, 0, 1, 0, 8, 10, 1, 0] }],
+    // One short chord a bar, so the iron is heard. The sixth wreck is a struck plate as much as a
+    // guitar, and the eighth hammers the bass's own tune out on it.
+    harmony: [
+      { voice: 'radio_guitar', vel: 0.85, octave: 2, len: 2, wants: 6, steps: 'X...............|X.............x.|X...............|X...........x.x.|X...............|X.............x.|X...............|X...X...X.......',
+        roots: [0, 0, 1, 0, 8, 10, 1, 0] },
+      { voice: 'plate', vel: 0.7, octave: 3, len: 3, wants: 6, steps: '......X.....X...|......X...X.....|......X.....X...|..X...X.........', notes: [0, 7, 0, 3, 1, 7, 0, 7] },
+      { voice: 'plate', vel: 0.85, octave: 4, len: 3, wants: 8, steps: '............x...|............x...|..........x.x...|X...x...X...x.X.', notes: [0, 0, 1, 0, 8, 7, 5, 1, 0] },
+    ],
     lead: [{ voice: 'plate', vel: 0.9, octave: 4, legato: true, steps: 'X...x.x.X.......|x.x.x.x.X.......|X...x.x.X.......|X.......x.x.x.x.|X...x.x.X.......|x.x.x.x.X.......|X.x.X.x.X.x.X.x.|X.......X.......',
       notes: [7, 8, 7, 0, 3, 1, 0, 1, 0, 7, 8, 10, 12, 13, 12, 10, 8, 7, 7, 8, 7, 0, 3, 1, 0, 1, 0, 12, 12, 10, 10, 8, 8, 7, 7, 1, 0] }],
     turn: {
@@ -104,7 +109,7 @@ export const PLACE_PATTERNS = {
     drums: [
       { voice: 'anvil', vel: 0.9, steps: 'X...........|X.........x.' },
       { voice: 'brush', vel: 0.9, wants: 4, steps: '....X...x...|....X...X...' },
-      { voice: 'brake', vel: 0.55, wants: 4, steps: '....X.......|........X...' },
+      { voice: 'brake', vel: 0.4, wants: 4, steps: '....X.......|........X...' },
       { voice: 'chain', vel: 0.6, wants: 7, steps: '..x...x...x.|..x...x...X.' },
       { voice: 'rail_clack', vel: 0.55, wants: 7, steps: '......x..x..|...x......x.' },
     ],

@@ -554,6 +554,10 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       const len = part.name === 'harmony' && heft < FULL_BAND ? Math.min(hit.len, 2) : hit.len;
       const from = hit.from == null ? null : hit.from + tonic;
       sound(part, hit.voice, hit.semis + tonic, hit.octave, hit.vel * human, t + late, len * timing.stepS * 0.98, from);
+      // The song played out: the tune is taken up an octave as well.
+      if (part.name === 'lead' && facts.mode === 'encore' && hit.octave < 5) {
+        sound(part, hit.voice, hit.semis + tonic, hit.octave + 1, hit.vel * 0.7, t + late, len * timing.stepS * 0.98, from);
+      }
       // At eight the bass has something under it.
       if (part.name === 'bass' && heft >= FULL_BAND && hit.octave > 1 && hit.len) {
         sound(part, hit.voice, hit.semis + tonic, hit.octave - 1, hit.vel * 0.55, t + late, len * timing.stepS * 0.98, from);

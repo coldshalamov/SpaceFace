@@ -15,12 +15,12 @@ export const BAND_STINGS = Object.freeze({
     hit(0, 'crash', 0.6),
   ],
   // Round won: a roll, then the whole band says it in three, bom, bom, BAAAM, home. Each room
-  // finishes in its own voice, and the clockwork runs down over it.
+  // finishes in its own voice, and the clockwork runs down over it. The rack going over is kept for a won run.
   won: [
     hit(0, 'anvil', 0.8), hit(0.25, 'anvil', 0.8), hit(0.5, 'brake', 0.9), hit(0.75, 'brake', 1),
     hit(1, 'anvil', 1), hit(1, 'girder', 0.8), hit(1, 'radio_guitar', 1, 3, 3, 0.45), hit(1, 'fuzz_bass', 0.9, 3, 2, 0.45),
     hit(1.5, 'anvil', 1), hit(1.5, 'girder', 0.8), hit(1.5, 'radio_guitar', 1, 4, 3, 0.45), hit(1.5, 'fuzz_bass', 0.9, 4, 2, 0.45),
-    hit(2, 'crash', 0.8), hit(2, 'anvil', 1.1), hit(2, 'radio_guitar', 1.2, 0, 3, 4), hit(2, 'fuzz_bass', 1, 0, 2, 4),
+    hit(2, 'anvil', 1.1), hit(2, 'radio_guitar', 1, 0, 3, 1.5), hit(2, 'fuzz_bass', 1, 0, 2, 4),
     hit(4.5, 'tick', 0.9), hit(5.25, 'tock', 0.7), hit(6.5, 'tick', 0.45),
   ],
   won_foundry: [hit(2, 'hammer', 1.3), hit(2, 'girder', 1), hit(1, 'plate', 0.9, 7, 4, 1), hit(1.5, 'plate', 0.9, 9, 4, 1), hit(2, 'plate', 1, 7, 4, 4), hit(2, 'plate', 0.8, 11, 4, 4)],
@@ -39,7 +39,7 @@ export const BAND_STINGS = Object.freeze({
     hit(6, 'crash', 1), hit(6, 'hammer', 1), hit(6, 'anvil', 1.1), hit(6, 'fuzz_bass', 1.1, 0, 2, 5),
     hit(6, 'radio_guitar', 1, 0, 2, 5), hit(6, 'radio_guitar', 0.7, 0, 3, 5),
     ...[9, 9.5, 10, 10.5, 11, 11.25, 11.5, 11.75].map((at, i) => hit(at, i % 3 ? 'anvil' : 'brake', 0.45 + i * 0.08)),
-    hit(12, 'crash', 1), hit(12, 'hammer', 1.3), hit(12, 'anvil', 1.2), hit(12, 'girder', 1.1),
+    hit(12, 'crash', 1.2), hit(12, 'plate', 1, 0, 2, 8), hit(12, 'plate', 0.8, 0, 3, 8), hit(12, 'hammer', 1.3), hit(12, 'anvil', 1.2), hit(12, 'girder', 1.1),
     hit(12, 'fuzz_bass', 1.2, 0, 2, 7), hit(12, 'radio_guitar', 1.1, 0, 2, 7), hit(12, 'radio_guitar', 0.7, 0, 3, 7),
     hit(14, 'tick', 1.2), hit(14.75, 'tock', 1.1), hit(15.75, 'tick', 0.9), hit(17, 'tock', 0.75), hit(18.75, 'tick', 0.55),
   ],

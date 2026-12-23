@@ -152,7 +152,7 @@ test('a won round stops the band and signs off in the room\'s own voice', () => 
   const at = band.win();
   facts.haul = 0;
   assert.equal(level('drums', ctx.currentTime + 0.05), 0);
-  assert.ok(notes.some((n) => n.voice === 'glass' && n.t > at) && notes.some((n) => n.voice === 'crash'));
+  assert.ok(notes.some((n) => n.voice === 'glass' && n.t > at) && notes.some((n) => n.voice === 'music_box' && n.t > at));
   run(band.timing.beatS * 3);
   assert.equal(level('clock'), 0, 'the clock waits for the chord');
   run(band.timing.beatS * 4);
