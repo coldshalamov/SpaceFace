@@ -31,9 +31,7 @@ const LANTERN_GLINTS = Object.freeze([
   [102, 242], [-66, 308], [-162, 222], [-148, 48], [38, 396], [-150, 408], [-236, 128], [196, -96], [-150, -80],
 ]);
 // Each is three overlapping spots up the screen, the smear a lantern leaves in brushed steel: [dz, radius, strength].
-const LANTERN_SMEAR = Object.freeze([[-26, 40, 0.5], [0, 50, 0.9], [28, 42, 0.55]]);
-// The red scrap presses carry a caged lamp at each end; the plate under them says where the breakable steel is.
-const SCRAP_LAMP = Object.freeze({ radius: 62, strength: 0.85, standoff: 8 });
+const LANTERN_SMEAR = Object.freeze([[-19, 24, 0.55], [0, 31, 1], [21, 26, 0.6]]);
 // The fires throw well past their own rims: light that dies under the lip leaves the plate beside a furnace cold.
 const FIRE_SPILL = Object.freeze({
   hearth: { radius: 165, strength: 1.05 }, escapement: { radius: 128, strength: 1.2 }, smelter: { radius: 135, strength: 0.9 },
@@ -72,14 +70,6 @@ export function buildFoundryLightBakeSpec(hall = planFoundryHall()) {
     occluders.push({ x, z, halfX: solid.halfX, halfZ: solid.halfZ, height: Math.min(solid.top - hall.floorTopY, SHADOW_HEIGHT_WU) });
     if (solid.obstacle === 'smelter') {
       lamps.push({ layer: FIRE, x, z: z + solid.halfZ + 1, ...FIRE_SPILL.smelter });
-    }
-    if (solid.breach) {
-      const { radius, strength, standoff } = SCRAP_LAMP;
-      const { alongX } = solid.breach;
-      const reach = (alongX ? solid.halfX : solid.halfZ) + standoff;
-      for (const end of [-reach, reach]) {
-        lamps.push({ layer: HOUSE, x: x + (alongX ? end : 0), z: z + (alongX ? 0 : end), radius, strength });
-      }
     }
   }
   // Every press that can close on a body keeps a low fire and grounded feet. Passive gantries stay cold.

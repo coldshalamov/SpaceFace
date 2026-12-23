@@ -251,8 +251,12 @@ ${shader.fragmentShader}`
             vec2 sheenOffset = 40.0 * toEye * inversesqrt(max(dot(toEye, toEye), 1.0));
             vec2 foundryOccHere = foundryOcc(foundryDeckXZ);
             vec4 deckLight = foundrySample(foundryDeckXZ);
+            // On the plate (the one floor that answers above 1) rubbed steel takes the light and soot refuses it, so a
+            // pool reads as lit metal and never as a stain.
+            float wear = foundryFloorLightResponse > 1.0
+              ? mix(0.45, 1.9, smoothstep(0.045, 0.105, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)))) : 1.0;
             vec3 foundryIrradiance = (foundryHemisphere(vec3(0.0, 1.0, 0.0))
-              + deckLight.rgb * foundryFloorLightResponse
+              + deckLight.rgb * foundryFloorLightResponse * wear
               + foundryEventLit(foundryDeckXZ, foundryOccHere) * (1.0 - foundryOccHere.r))
               * (1.0 - ${FOUNDRY_CONTACT_SHADOW.toFixed(2)} * foundryOccHere.g);
             // Contact shadow under each column, a thin grey lip just outside it.
@@ -357,7 +361,7 @@ ${shader.fragmentShader}`
         `);
     }
   };
-  material.customProgramCacheKey = () => floor ? 'foundry-stored-floor-lit/foot-v1'
+  material.customProgramCacheKey = () => floor ? 'foundry-stored-floor-lit/wear'
     : `foundry-stored-structure-lit/${!!wornSteel}${instanceTint ? '/instance-tint-sheet' : ''}/grey-slate`;
   return material;
 }

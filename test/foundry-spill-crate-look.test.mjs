@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { SRGBColorSpace } from 'three';
+import { SRGBColorSpace, Texture } from 'three';
 import { planFoundryFurniture } from '../src/data/foundryArenaPlan.js';
 import { foundryHallFieldSpot, planFoundryHall } from '../src/data/foundryHall.js';
 import { SHIPS } from '../src/data/ships.js';
+import { STEEL, publishSteelSheet, steelSheetUv } from '../src/render/arenaSets/foundrySteelSheet.js';
 import { FOUNDRY_OPENING_LANES } from '../src/systems/foundryGate.js';
 import { lineBodyMassT, linePlayerMassT, lineWeightWord } from '../src/ui/lineRelation.js';
 import { bootFoundrySwarm, DT } from './helpers/foundryHallRuntime.mjs';
@@ -42,24 +43,40 @@ globalThis.document = {
 const { buildFoundryBillet, buildFoundrySpillCrate, createVisualFactory } =
   await import('../src/render/visualFactory.js');
 
-test('Kiln freight shares its plate, merged straps and three faces of paint across crates', () => {
+test('Kiln freight wears the Foundry worn-steel sheet in one draw and shares three faces of paint across crates', () => {
   const crate = buildFoundrySpillCrate({ radius: 18 });
   const other = buildFoundrySpillCrate({ radius: 18 });
   assert.ok(crate.isGroup);
   assert.equal(crate.userData.kind, 'prop');
   assert.equal(crate.userData.roomToy, 'spill_crate');
-  assert.equal(crate.children.length, 5);
+  assert.equal(crate.children.length, 4);
   assert.ok(crate.children.every(child => child.isMesh));
-  const [body, straps, lid, front, back] = crate.children;
+  const [body, lid, front, back] = crate.children;
   assert.ok(body.castShadow && body.receiveShadow);
-  assert.equal(body.material.color.getHex(), 0x3f4a3a);
-  assert.equal(straps.material.color.getHex(), 0xd9a23a);
   assert.ok(body.geometry === other.children[0].geometry, 'plate geometry should be shared');
   assert.ok(body.material === other.children[0].material, 'plate material should be shared');
-  assert.ok(straps.geometry === other.children[1].geometry, 'merged straps should be shared');
+  const waiting = body.material.map;
+  assert.ok(waiting?.isTexture, 'grey plate until the hall sheet lands: the program never changes');
+  const sheet = new Texture();
+  const retire = publishSteelSheet(sheet);
+  assert.equal(body.material.map, sheet, 'the hall sheet reaches a crate built before it landed');
+  retire();
+  assert.equal(body.material.map, waiting, 'a hall that has gone takes its sheet with it');
+  const inside = (island, u, v) => {
+    const [left, top] = steelSheetUv(island, 0, 0), [right, bottom] = steelSheetUv(island, 1, 1);
+    return u >= left - 1e-6 && u <= right + 1e-6 && v >= bottom - 1e-6 && v <= top + 1e-6;
+  };
+  const uv = body.geometry.attributes.uv;
+  const on = { tooth: 0, toothOchre: 0 };
+  for (let i = 0; i < uv.count; i++) {
+    const island = ['tooth', 'toothOchre'].find(name => inside(STEEL[name], uv.getX(i), uv.getY(i)));
+    assert.ok(island, 'every corner lands inside a painted plate');
+    on[island] += 1;
+  }
+  assert.ok(on.tooth && on.toothOchre, 'bolted steel plate with worn ochre corners');
   assert.ok([lid, front, back].every(face => face.geometry.type === 'PlaneGeometry'));
   assert.ok(front.geometry === back.geometry, 'sides should share one plane');
-  assert.ok([front, back, other.children[2]].every(face => face.material === lid.material),
+  assert.ok([front, back, other.children[1]].every(face => face.material === lid.material),
     'all faces and crates should share one decal material');
   assert.ok(lid.material.map === lid.material.emissiveMap, 'one texture supplies paint and emission');
   assert.equal(lid.material.map.colorSpace, SRGBColorSpace);
@@ -67,7 +84,6 @@ test('Kiln freight shares its plate, merged straps and three faces of paint acro
 
   const billet = buildFoundryBillet({ radius: 40 });
   assert.equal(billet.userData.roomToy, 'billet');
-  assert.ok(body.geometry === billet.children[0].geometry, 'reuse the machined billet box');
 });
 
 test('the prop factory builds arena crates and billets and keeps unrelated props on fallback', () => {

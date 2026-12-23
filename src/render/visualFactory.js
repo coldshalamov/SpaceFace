@@ -36,6 +36,7 @@ import { resolveTetherCableView } from './masslinePresentation.js';
 //   Asteroids use a small pool of seeded displacement variants per type (deterministic, bounded)
 //   rather than a unique geometry per rock.
 import * as THREE from 'three';
+import { STEEL, layBoxOnSheet, wearSteelSheet } from './arenaSets/foundrySteelSheet.js';
 import { addWorkLamp, foundryThreeValuePost, machinedBoxGeometry, arenaMaterials } from './arenaFinish.js';
 import { linkObjectProgramsWhileHidden } from './shaderLinkReporter.js';
 import { buildMorrowVisual } from './characters/morrowModel.js';
@@ -3267,24 +3268,20 @@ export function buildFoundryBillet(e) {
 export function buildFoundrySpillCrate(e) {
   const R = Math.max(6, Number(e.radius) || 18);
   const g = new THREE.Group();
-  const body = new THREE.Mesh(getGeometry('foundry:kiln', () => machinedBoxGeometry()),
-    getMaterial('foundrytoy:spill-crate-plate', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: 0x3f4a3a, roughness: 0.7, metalness: 0.45,
-    }), SHARED_MATERIAL_ROLE.STATION)));
-  body.scale.set(1.6 * R, 1.2 * R, 1.6 * R);
+  // Bolted plate with ochre corner castings, all off the hall's worn-steel sheet in one draw.
+  const body = new THREE.Mesh(getGeometry('foundry:spill-crate:' + R, () => {
+    const casting = (x, z) => layBoxOnSheet(new THREE.BoxGeometry(0.26 * R, 1.22 * R, 0.26 * R), STEEL.toothOchre)
+      .translate(x * 0.69 * R, 0, z * 0.69 * R);
+    return mergeCompatibleGeometries([
+      layBoxOnSheet(new THREE.BoxGeometry(1.6 * R, 1.2 * R, 1.6 * R), STEEL.tooth),
+      casting(1, 1), casting(1, -1), casting(-1, 1), casting(-1, -1),
+    ]);
+  }), getMaterial('foundrytoy:spill-crate', () => stampSharedMaterialRole(wearSteelSheet(new THREE.MeshStandardMaterial({
+    color: 0xb4b0aa, roughness: 0.82, metalness: 0.2,
+  })), SHARED_MATERIAL_ROLE.STATION)));
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
-
-  const straps = getGeometry('foundry:spill-crate-straps:' + R, () => {
-    const corner = (x, z) => new THREE.BoxGeometry(0.12 * R, 1.22 * R, 0.12 * R).translate(x, 0, z);
-    const h = 0.8 * R;
-    return mergeCompatibleGeometries([corner(h, h), corner(h, -h), corner(-h, h), corner(-h, -h)]);
-  });
-  g.add(new THREE.Mesh(straps,
-    getMaterial('foundrytoy:spill-crate-strap', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: 0xd9a23a, roughness: 0.5, metalness: 0.6,
-    }), SHARED_MATERIAL_ROLE.STATION))));
 
   const decal = getMaterial('foundrytoy:spill-crate-decal', () => {
     const tex = getTexture('foundrytoy:spill-crate-decal', buildSpillCrateDecal);
@@ -3297,8 +3294,9 @@ export function buildFoundrySpillCrate(e) {
   });
   const lid = new THREE.Mesh(getGeometry('foundry:spill-crate-lid:' + R,
     () => new THREE.PlaneGeometry(1.4 * R, 1.4 * R)), decal);
-  lid.rotation.x = -Math.PI / 2;
-  lid.position.y = 0.61 * R;
+  // Hall +X is screen left and +Z is up the screen: turned to be read from the pilot's side.
+  lid.rotation.set(-Math.PI / 2, 0, Math.PI);
+  lid.position.y = 0.62 * R;
   const side = getGeometry('foundry:spill-crate-side:' + R, () => new THREE.PlaneGeometry(1.4 * R, R));
   const front = new THREE.Mesh(side, decal);
   front.position.z = 0.81 * R;

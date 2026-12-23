@@ -66,7 +66,7 @@ test('the shared instancing material reuses one hot-slag variant without adoptin
 });
 
 test('only Swarm debris pebbles select the variant; boulders, ballast and Adventure rocks do not', () => {
-  assert.equal(usesSwarmPebbleHotSlag({ data: { swarmArenaDebris: true, placeId: 'place_rock_silicate_pebble' } }), true);
+  assert.equal(usesSwarmPebbleHotSlag({ data: { swarmArenaDebris: true, placeId: 'place_rock_ice_pebble' } }), false, 'ice stays ice');
   assert.equal(usesSwarmPebbleHotSlag({ data: { swarmArenaDebris: true, placeId: 'place_rock_slag_pebble' } }), true);
   assert.equal(usesSwarmPebbleHotSlag({ data: { swarmArenaDebris: true, placeId: 'place_rock_slag_boulder' } }), false);
   assert.equal(usesSwarmPebbleHotSlag({ data: { swarmArenaDebris: true } }), false, 'wreck ballast keeps its look');
