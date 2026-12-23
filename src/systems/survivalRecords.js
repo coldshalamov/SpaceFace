@@ -1417,6 +1417,17 @@ export function readPilotDeeds(storage = liveStorage()) {
   return loadCrucibleMeta(storage).pilotDeeds;
 }
 
+/** What Madame Kiln has already mentioned. Hers is one record on the profile, in both doors. */
+export function readKilnSeen(storage = liveStorage()) {
+  return loadCrucibleMeta(storage).kilnSeen;
+}
+
+export function writeKilnSeen(seen, storage = liveStorage()) {
+  const profile = loadCrucibleMeta(storage);
+  profile.kilnSeen = seen;
+  return saveCrucibleMeta(profile, storage);
+}
+
 /** Same receipts on both buses: the page reveals immediately, only the sim persists. */
 export function bindToolDiscoveries(bus, state, meet) {
   const offs = [

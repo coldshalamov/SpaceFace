@@ -253,3 +253,24 @@ test('the bar line reaches the page in the reply after the dock, with the simula
     assert.equal(castPendingLine({ missions: page.get('missions') }, { canonicalKey: 'kessler' }), "Scale's fine. Scale's always fine.");
   } finally { host.dispose(); resetCrucibleMetaForTests(); }
 });
+
+test('Kiln mentions an Adventure deed once, at the first breath of a Foundry run', () => {
+  freshProfile();
+  const sim = createSimulation({ seed: 47, systems: [castNotices] });
+  const said = [];
+  sim.bus.on('voice:say', (p) => said.push(p.text));
+  const clear = (wave, arenaId = 'helios_core', telemetry = {}) => {
+    sim.state.run = { kind: 'survival', arenaId, telemetry };
+    sim.bus.emit('swarm:roundClear', { wave });
+  };
+  clear(1);
+  assert.deepEqual(said, [], 'nothing done, nothing said');
+  recordPilotDeed('relics');
+  clear(2);
+  clear(1, 'cryo_drift');
+  clear(1, 'helios_core', { kilnSilentUntilWave: 3 });
+  assert.deepEqual(said, []);
+  clear(1);
+  clear(1);
+  assert.deepEqual(said, ['New toy. Does it bleed?']);
+});

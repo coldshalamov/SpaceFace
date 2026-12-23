@@ -4,11 +4,13 @@
 // src/data/cast keeps a snapshot of those counts from the last time they spoke to this pilot and
 // says one written line about the biggest thing that changed since. Bar people have their line
 // waiting when the ship docks; radio people speak after the undock or a weir crossing.
+// Kiln speaks at the first breath of a Foundry run, about what the pilot did in Adventure.
 // The line is presentation: no rng, no gameplay state, and `castSeen` stays out of the replay hash.
 
 import { hash32 } from '../core/rng.js';
 import { CAST, CAST_BY_FENCE, CAST_DEED_KEYS, CAST_NOTICE_PRIORITY } from '../data/cast/index.js';
-import { readPilotDeeds, recordPilotDeed } from './survivalRecords.js';
+import { readKilnSeen, readPilotDeeds, recordPilotDeed, writeKilnSeen } from './survivalRecords.js';
+import { kilnHostsArena, kilnSilentFor } from '../data/swarmJuice.js';
 
 const DOUBLE_DEATH_S = 2;
 const WEIR_FILED = new Set(['clean', 'waived', 'fined']);
@@ -80,6 +82,18 @@ export function createCastNotices() {
           if (person.yieldsTo && this._queue.some((entry) => entry.key === person.yieldsTo)) continue;
           this._say(person);
         }
+      });
+      // Kiln: the first breath in her own room. Her record starts at nothing, so even a first
+      // Swarm run notices an Adventure relic. Said through the one voice, not the radio feed.
+      on('swarm:roundClear', (p) => {
+        const run = this.state.run;
+        if (p.wave !== 1 || !kilnHostsArena(run?.arenaId) || kilnSilentFor(this.state, 1)) return;
+        const { text, nextSeen } = pickCastNotice(CAST.kiln, readPilotDeeds(), readKilnSeen());
+        if (!text) return;
+        writeKilnSeen({ deeds: nextSeen.deeds, used: nextSeen.used });
+        this.bus.emit('voice:say', {
+          channel: 'comms', id: 'cast:kiln', text, ttl: 5, speakerName: 'MADAME KILN',
+        });
       });
       on('gateThree:logged', ({ row }) => {
         const route = row?.inspected === true ? 'weir-held' : WEIR_FILED.has(row?.outcome) ? 'weir-clean' : null;
