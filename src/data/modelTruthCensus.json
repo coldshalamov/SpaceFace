@@ -66144,27 +66144,27 @@
     {
       "bounds": {
         "center": [
-          -15.654751,
-          34.411387,
-          -0.020643
+          -15.379353,
+          34.662416,
+          0
         ],
         "max": [
-          57.809929,
-          53.124539,
-          57.766078
+          58.466476,
+          53.127529,
+          57.67997
         ],
         "min": [
-          -89.119431,
-          15.698236,
-          -57.807364
+          -89.225182,
+          16.197302,
+          -57.67997
         ],
         "size": [
-          146.929359,
-          37.426303,
-          115.573442
+          147.691658,
+          36.930227,
+          115.35994
         ]
       },
-      "bytes": 909464,
+      "bytes": 1109320,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
@@ -66173,39 +66173,39 @@
         "outline": [
           0,
           0,
-          49.686393,
-          54.400465,
-          58.331497,
-          42.498631,
-          0,
-          0,
-          71.199847,
-          80.27106,
-          83.957733,
-          0,
-          0,
-          83.31208,
-          80.772901,
+          49.926254,
+          46.756216,
+          47.834822,
           0,
           0,
           0,
-          52.880612,
-          58.372858,
-          54.431317,
-          49.708318,
+          0,
+          72.919597,
+          0,
+          0,
+          0,
+          0,
+          72.919597,
+          0,
+          0,
+          0,
+          0,
+          47.834822,
+          46.756216,
+          49.926254,
           0,
           0
         ],
         "overTolerance": false,
         "stickWu": 0,
         "throatSealed": false,
-        "toleranceWu": 10.074928,
+        "toleranceWu": 8.750352,
         "worstSize": null
       },
       "drawOffset": [
-        15.654751,
+        15.379353,
         0,
-        0.020643
+        0
       ],
       "drawScale": 1,
       "family": "place",
@@ -66227,7 +66227,7 @@
         "lod2": true,
         "outlineDeltaWu": {},
         "overTolerance": false,
-        "toleranceWu": 6.716619
+        "toleranceWu": 5.833568
       },
       "materials": [
         {
@@ -66245,6 +66245,22 @@
           "doubleSided": false,
           "name": "Material_Armor",
           "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Armor_stencil",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_Amber",
+          "role": "emissive"
         },
         {
           "additive": false,
@@ -66273,14 +66289,6 @@
         {
           "additive": false,
           "alphaMode": "OPAQUE",
-          "depthWrite": false,
-          "doubleSided": false,
-          "name": "Material_Emissive_Warm",
-          "role": "emissive"
-        },
-        {
-          "additive": false,
-          "alphaMode": "OPAQUE",
           "depthWrite": true,
           "doubleSided": false,
           "name": "Material_Hull",
@@ -66291,7 +66299,31 @@
           "alphaMode": "OPAQUE",
           "depthWrite": true,
           "doubleSided": false,
+          "name": "Material_Hull_box",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Hull_box2",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
           "name": "Material_Hull_graphite",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Hull_tooth",
           "role": "opaqueHull"
         },
         {
@@ -66313,6 +66345,14 @@
         {
           "additive": false,
           "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Warning",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
           "depthWrite": false,
           "doubleSided": false,
           "name": "other",
@@ -66321,28 +66361,28 @@
       ],
       "measuredProportions": null,
       "meshHash": null,
-      "meshes": 31,
-      "nodes": 32,
+      "meshes": 46,
+      "nodes": 47,
       "note": null,
       "opening": null,
       "pivot": [
-        -15.654751,
-        34.411387,
-        -0.020643
+        -15.379353,
+        34.662416,
+        0
       ],
       "proposedSkin": {
         "adopted": true,
         "capped": false,
-        "cellWu": 10.074928,
+        "cellWu": 8.750352,
         "gapWu": 0,
         "mouthBearingDeg": null,
-        "primitiveCount": 13,
+        "primitiveCount": 8,
         "primitives": [
           {
             "ax": 0,
             "az": 0,
-            "bx": -3.271683,
-            "bz": -2.510451,
+            "bx": -3.287541,
+            "bz": -2.522619,
             "id": "arm-2",
             "kind": "capsule",
             "r": 0.0375
@@ -66350,44 +66390,26 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -2.412206,
-            "bz": -3.143648,
+            "bx": -2.07503,
+            "bz": -2.704231,
             "id": "arm-3",
             "kind": "capsule",
-            "r": 0.591724
+            "r": 0.508576
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -1.625375,
-            "bz": -3.924002,
+            "bx": -1.334325,
+            "bz": -3.221347,
             "id": "arm-4",
             "kind": "capsule",
-            "r": 0.634482
+            "r": 0.520308
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.404647,
-            "bz": -3.073599,
-            "id": "arm-5",
-            "kind": "capsule",
-            "r": 0.462265
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 3.601831,
-            "bz": -4.693997,
-            "id": "arm-8",
-            "kind": "capsule",
-            "r": 0.0375
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 5.29372,
-            "bz": -4.062014,
+            "bx": 4.807695,
+            "bz": -3.689074,
             "id": "arm-9",
             "kind": "capsule",
             "r": 0.0375
@@ -66395,26 +66417,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 5.639442,
-            "bz": -2.335933,
-            "id": "arm-10",
-            "kind": "capsule",
-            "r": 0.913224
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 5.596221,
-            "bz": 2.318031,
-            "id": "arm-13",
-            "kind": "capsule",
-            "r": 0.906201
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": 5.326898,
-            "bz": 4.087473,
+            "bx": 4.807695,
+            "bz": 3.689074,
             "id": "arm-14",
             "kind": "capsule",
             "r": 0.0375
@@ -66422,64 +66426,55 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.502834,
-            "bz": 3.819401,
-            "id": "arm-18",
-            "kind": "capsule",
-            "r": 0.575192
-          },
-          {
-            "ax": 0,
-            "az": 0,
-            "bx": -1.626522,
-            "bz": 3.926771,
+            "bx": -1.334325,
+            "bz": 3.221347,
             "id": "arm-19",
             "kind": "capsule",
-            "r": 0.634932
+            "r": 0.520308
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -2.751161,
-            "bz": 3.585383,
+            "bx": -2.07503,
+            "bz": 2.704231,
             "id": "arm-20",
             "kind": "capsule",
-            "r": 0.0375
+            "r": 0.508576
           },
           {
             "ax": 0,
             "az": 0,
-            "bx": -3.273132,
-            "bz": 2.511563,
+            "bx": -3.287541,
+            "bz": 2.522619,
             "id": "arm-21",
             "kind": "capsule",
             "r": 0.0375
           }
         ],
-        "silhouetteRadius": 83.957733,
-        "toleranceWu": 10.074928
+        "silhouetteRadius": 72.919597,
+        "toleranceWu": 8.750352
       },
       "reasons": [
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 1663,
-        "inwardFaceFraction": 0.436,
-        "silhouetteRadius": 83.957733,
-        "sliceY": 15.698236
+        "boundaryEdges": 1718,
+        "inwardFaceFraction": 0.44,
+        "silhouetteRadius": 72.919597,
+        "sliceY": 16.197302
       },
       "sockets": [],
       "solid": true,
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 39294,
+      "triangles": 42218,
       "unmeasuredHitVolumes": [],
       "url": "assets/ships/release/parts/places/var_station_trade_hub_scn_overlay_v01.glb",
       "worldSize": [
-        146.929359,
-        37.426303,
-        115.573442
+        147.691658,
+        36.930227,
+        115.35994
       ]
     },
     {
@@ -100809,7 +100804,7 @@
           111.305145
         ]
       },
-      "bytes": 2997184,
+      "bytes": 2997456,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,

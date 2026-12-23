@@ -15,6 +15,7 @@ const DEFAULT_BACKGROUND_COMPOSITION = deepFreeze({
   ringChance: 0.45,
   cometInterval: [25, 70],
   signatureHero: null,
+  keyAngle: null, // screen-space direction of a painted star; a signature hero carries its own lightAngle
   planetTypes: null, // null = the classic gas/rocky/ice roll; else the allowed procedural types
 });
 
@@ -49,16 +50,11 @@ const SECTOR_FAMILY_PROFILES = Object.freeze({
     // mechanical recesses. The rim describes the silhouette against the dark stellar field.
     lighting: { ambient: 0.16, key: 3.6, rim: 1.8, fill: 0.76, keyColor: 0xffca86, rimColor: 0x86cfff },
     background: {
-      // The estuary drifts over the deeper star plate, well behind the ringed
-      // planet. Keep its luminance and reserve the strongest amber for the port.
-      paintedSky: { plate: 'helios-amber-estuary', strength: 0.35, parallax: 0.006, saturation: 0.94 },
-      // §22.5 C6 — the sector's baked sky backdrop (vm-drop/sector-skies). It substitutes the
-      // procedural composite base under everything: the paintedSky accent plate, the star
-      // associations and the bodies still draw over it. `sky` is the deep-field mood named by
-      // background.structure.recipeId; resolveBackgroundSky clamps the fields.
-      sky: { plate: 'sky-helios-orbital-void', strength: 1.0, parallax: 0.002 },
+      // One painting is the whole sky: the giant's limb, the star's glow and the dark between.
+      // Stars, traffic and hulls draw over it; no accent plate, haze or second planet does.
+      sky: { plate: 'sky-helios-sunward-limb', strength: 1.0, parallax: 0.006 },
       intensity: 0.57,
-      nebulaOpacity: 0.0, // One painted estuary. No second procedural cloud bake on arrival.
+      nebulaOpacity: 0.0,
       structure: {
         ...DEFAULT_STRUCTURE,
         recipeId: 'helios_orbital_void',
@@ -80,21 +76,13 @@ const SECTOR_FAMILY_PROFILES = Object.freeze({
         landmarkBias: 'planet',
       },
       composition: {
-        // The signature ringed giant is the ONLY sky body Helios shows — no procedural planets
-        // dilute it, and no second body can drift into the trade-hub opening frame.
+        // The painted giant is the only planet Helios shows; nothing else may drift into it.
         planetChance: 0.0,
         wormholeChance: 0.0,
         ringChance: 0.0,
         cometInterval: [32, 68],
-        // Open space uses the right limb. The arrival camera frames this same body
-        // above the left-hand station, keeping the same sun and cloud motion.
-        signatureHero: {
-          kind: 'planet', type: 'gas', ring: true, frac: 0.378,
-          offset: [0.18, 0.16],
-          screenNdc: [0.68, 0.59],
-          lightAngle: 2.96, ringTilt: 0.16,
-          bandSpeed: 0.16,
-        },
+        signatureHero: null,
+        keyAngle: 0.6, // the painted star: every hull is lit from the upper right
       },
     },
     // Exposure a touch under 1.0 (owner 2026-10-27): the backdrop-heavy frame sits slightly
@@ -842,6 +830,7 @@ export function resolveBackgroundComposition(profile) {
     cometInterval: deepFreeze([Math.min(a, b), Math.max(a, b)]),
     signatureHero: signature,
     planetTypes: planetTypes && planetTypes.length ? deepFreeze(planetTypes) : null,
+    keyAngle: Number.isFinite(source.keyAngle) ? finiteClamped(source.keyAngle, 0, -Math.PI, Math.PI) : null,
   });
 }
 

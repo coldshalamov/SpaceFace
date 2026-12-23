@@ -12,7 +12,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "57d8ea000d843ca2c88c9cc741f3470ccb1796e16c2ecbf1e5860aec925f5586",
+  "contentHash": "8c4860d8f4ff84183db4f721ebb90e79dcaa8ead2e75d374125ecfeef6fd4731",
   "dynamicGroups": [
     {
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hook-nav-port.dynamic",
@@ -49,18 +49,18 @@
     {
       "bounds": {
         "max": [
-          57.479923248291016,
-          53.12453826723033,
-          57.76607867853356
+          58.46647644042969,
+          53.12609577330299,
+          57.67958203264889
         ],
         "min": [
-          -88.9000015258789,
-          15.701990281964008,
-          -57.80736514703942
+          -89.01016235351562,
+          16.19730090943626,
+          -57.67958203264889
         ]
       },
       "drawMode": 4,
-      "geometryHash": "56f547b45967e02d41904306c56c2289f699c6f74ddad6e4c4e057cdcf4afbc3",
+      "geometryHash": "af1f445175b514ec684f83dfbe601b4b54a5a13f4173dd4b705e166514834c5b",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.collision-hull.primitive.0",
       "indexCount": 900,
       "indexed": true,
@@ -69,48 +69,98 @@
       "meshName": "COLLISION_HULL",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.collision-hull",
       "primitiveIndex": 0,
-      "vertexCount": 748
+      "vertexCount": 782
     },
     {
       "bounds": {
         "max": [
-          57.479923248291016,
-          32.39635516483434,
-          57.76231602551092
+          54.036837396642944,
+          33.628213899268815,
+          52.136043548583984
         ],
         "min": [
-          -88.80000305175781,
-          16.003646361044567,
-          -57.80360249401678
+          -48.03144341470935,
+          33.5517940353015,
+          -52.19935989379883
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8d4d26c5e2b5e3294cbf2845849fdf7b6fa8e3929ada9b6d229b13343804c1d9",
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-armor.primitive.0",
-      "indexCount": 33564,
+      "geometryHash": "ffb155f393a9ef58e9732ac6baad2c92efa8add3d948b679d3b7940332c8c1d7",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-armor-stencil.primitive.0",
+      "indexCount": 1347,
       "indexed": true,
-      "materialHash": "832143c9f92c1f4eda2d19b61d0f2e97cb8ad8aa9f0e931f489977ccaa6b5435",
+      "materialHash": "a51a0a0c120ecc0cd259da6c4e7434c5e5b4bd504895e163d63934a555193549",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Armor_stencil",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-armor-stencil",
+      "primitiveIndex": 0,
+      "vertexCount": 905
+    },
+    {
+      "bounds": {
+        "max": [
+          58.46647644042969,
+          34.00109460192539,
+          55.46707600555062
+        ],
+        "min": [
+          -88.18214416503906,
+          25.998905398074616,
+          -55.46707600555062
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "e9f8820fdd013c97770498317ad58692669046777c081bb906270206bc776a0e",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-armor.primitive.0",
+      "indexCount": 20640,
+      "indexed": true,
+      "materialHash": "465a4e1c03e5c6aee8a1e6c4cdeda04a2ce2b086fff46f556842cf4588fe2a62",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Armor",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-armor",
       "primitiveIndex": 0,
-      "vertexCount": 11408
+      "vertexCount": 10034
     },
     {
       "bounds": {
         "max": [
-          -87.75,
-          24.075008011120378,
-          -23.75
+          58.053916931152344,
+          33.8825308042468,
+          55.053916931152344
         ],
         "min": [
-          -88.25,
-          23.72499122594017,
-          -24.25
+          -52.053916931152344,
+          30.347466830640897,
+          -55.053916931152344
         ]
       },
       "drawMode": 4,
-      "geometryHash": "911e30f12ccd47f26a6007da9c90d28bed14effe37a1e55eac5fb74cd6c5e7f7",
+      "geometryHash": "40b7a7827ecade96b4122226fbce7f36bf8abeb566117c8bf654d76fd44efd70",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-beacon-amber.primitive.0",
+      "indexCount": 1656,
+      "indexed": true,
+      "materialHash": "04ec7967f381cdd407446840884c406198824c0c3dea1c767ce35558328a75e3",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Beacon_Amber",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-beacon-amber",
+      "primitiveIndex": 0,
+      "vertexCount": 1104
+    },
+    {
+      "bounds": {
+        "max": [
+          -87.64999961853027,
+          24.145011635198035,
+          -23.649999618530273
+        ],
+        "min": [
+          -88.35000038146973,
+          23.654987601862512,
+          -24.350000381469727
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "afd37bc0335717e95e8efdbb71884b5c10c302cf354e258788ee8a3a9414a9f8",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hook-nav-port.primitive.0",
       "indexCount": 36,
       "indexed": true,
@@ -124,18 +174,18 @@
     {
       "bounds": {
         "max": [
-          -87.75,
-          24.075008011120378,
-          24.25
+          -87.64999961853027,
+          24.145011635198035,
+          24.350000381469727
         ],
         "min": [
-          -88.25,
-          23.72499122594017,
-          23.75
+          -88.35000038146973,
+          23.654987601862512,
+          23.649999618530273
         ]
       },
       "drawMode": 4,
-      "geometryHash": "d6eb7e40e93d95a2ed52b06dcb0413cf874d55f8a1b587fc8b017fccea0b2d3b",
+      "geometryHash": "aa5791b942158ea1a7e51a4ae0426a80ef88966fa6c175a87af23accdd86455d",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hook-nav-starboard.primitive.0",
       "indexCount": 36,
       "indexed": true,
@@ -149,218 +199,343 @@
     {
       "bounds": {
         "max": [
-          53.15972900390625,
-          33.09707931694115,
-          50.15834864253953
+          54.82818603515625,
+          27.1019292481524,
+          43.57793980085421
         ],
         "min": [
-          -68.46224975585938,
-          18.636212309035418,
-          -50.15834864253953
+          -48.82818603515625,
+          23.69806998890815,
+          -43.57793980085421
         ]
       },
       "drawMode": 4,
-      "geometryHash": "089a13d17d4dea77161aed49d11cba7c5c10b6ab8bbff82ce623b9d04279eea8",
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-graphite.primitive.0",
-      "indexCount": 2328,
+      "geometryHash": "3681a439e945ed91f3653167e33235089c8df6e5437cda7353a1317aaa0525b6",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-box.primitive.0",
+      "indexCount": 1128,
       "indexed": true,
-      "materialHash": "3421ac12207caab1d711c856ba8677a658c556301efbc78c2067989545651f78",
+      "materialHash": "20fb7fe91c45a3b61c7218a55b26e4ae69a9f204fd9efaeb90db46af132017a2",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Hull_box",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-box",
+      "primitiveIndex": 0,
+      "vertexCount": 352
+    },
+    {
+      "bounds": {
+        "max": [
+          54.82818603515625,
+          27.1019292481524,
+          43.57793980085421
+        ],
+        "min": [
+          -48.82818603515625,
+          23.69806998890815,
+          -43.57793980085421
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "15730b83204a88f19c5a415a69758e93def481360cd8ec43dc24f6abcadcdc24",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-box2.primitive.0",
+      "indexCount": 1128,
+      "indexed": true,
+      "materialHash": "f44efbb4a649a41bcb53cebfb12cd92e31ed79306f7d9eff7a8c015226b3491a",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Hull_box2",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-box2",
+      "primitiveIndex": 0,
+      "vertexCount": 352
+    },
+    {
+      "bounds": {
+        "max": [
+          55.580318450927734,
+          35.796965782361575,
+          55.405360901778124
+        ],
+        "min": [
+          -88.9000015258789,
+          16.201929862780027,
+          -55.405360901778124
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "7f07c432db3c40e15009737f6bb48c7dc445b3762fdfe44f28deba735c2f80bb",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-graphite.primitive.0",
+      "indexCount": 14970,
+      "indexed": true,
+      "materialHash": "8046b1c8cdd865df7ea27e4fce6f2235a0bedca3d9b08d95b94b8dfac29f69ba",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull_graphite",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-graphite",
       "primitiveIndex": 0,
-      "vertexCount": 752
+      "vertexCount": 7640
     },
     {
       "bounds": {
         "max": [
-          57.16282272338867,
-          34.59734244196293,
-          56.600625962250895
+          54.52396463913451,
+          30.607408578800325,
+          57.679969787597656
         ],
         "min": [
-          -88.9000015258789,
-          19.10265641362789,
-          -56.600625962250895
+          -54.68194269699584,
+          25.002592031551238,
+          -57.679969787597656
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fba99cab2f9579558b738391fc034db10507b41c3f62d732b6bed53706e1b10a",
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull.primitive.0",
-      "indexCount": 6582,
+      "geometryHash": "d0ae706f3ea4e15c8316a22b12f345854d41fd008a84df8a3d933b23120bd78f",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-tooth.primitive.0",
+      "indexCount": 23688,
       "indexed": true,
-      "materialHash": "6122b67cf6f9ab9be660dfaae29cd9f1ed11143fdff8d7a0d173e55dc8682cf3",
+      "materialHash": "61d19a417887a822b7bdce9d7b8c0925f488ef8c178cb7f2d9f10ddfe7389db5",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Hull_tooth",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-tooth",
+      "primitiveIndex": 0,
+      "vertexCount": 7392
+    },
+    {
+      "bounds": {
+        "max": [
+          55.46918487548828,
+          34.79808486569196,
+          56.00071265895609
+        ],
+        "min": [
+          -89,
+          19.40191208255023,
+          -56.00071265895609
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "10a24d17b3867b2077ea0890555472fcc89b92036565da088372f8e9bc726991",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull.primitive.0",
+      "indexCount": 7512,
+      "indexed": true,
+      "materialHash": "44c34c6faae9520abcf1adf8222350a22028935517669c91dbf6a3657594af11",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Hull",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull",
       "primitiveIndex": 0,
-      "vertexCount": 2563
+      "vertexCount": 3384
     },
     {
       "bounds": {
         "max": [
-          53.88798522949219,
-          53.124209087361464,
-          50.88798522949219
+          54.685951232910156,
+          53.12752876976759,
+          51.68945655097464
         ],
         "min": [
-          -47.88798522949219,
-          33.8915417976483,
-          -50.88798522949219
+          -88.4000015258789,
+          29.54697074195116,
+          -51.68945655097464
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ea7117f3f2f685fa6347f8758bb43a75c8b7e2e5962f82efdde83343747dfe57",
+      "geometryHash": "f8464d726d5b106d6683574c4ca2abe25cbeccaa88a5636fde34436f565b30c6",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-lights-cyan-scn.primitive.0",
-      "indexCount": 864,
+      "indexCount": 504,
       "indexed": true,
-      "materialHash": "ce668603e1a62bc18f4db1e88c3f68028f85837058cfe3f1816b955f5c4eee42",
+      "materialHash": "67c86f7e94215cc18802bc7043f40a985e423d34c38b1bf994b04c70141c4ec3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Lights_Cyan_scn",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-lights-cyan-scn",
       "primitiveIndex": 0,
-      "vertexCount": 576
+      "vertexCount": 336
     },
     {
       "bounds": {
         "max": [
-          54.25542068481445,
-          40.10039433971092,
-          51.25329449221391
+          49.286800920630405,
+          31.001522692201497,
+          49.400001525878906
         ],
         "min": [
-          -88.2249984741211,
-          29.647105126231466,
-          -51.25329449221391
+          -46.401485979224155,
+          30.398476926328776,
+          -49.400001525878906
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ee00522711cf897836396eb981b971f87ac0f837fd251cacdc26cc91d3049524",
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-lights-warm.primitive.0",
-      "indexCount": 1044,
-      "indexed": true,
-      "materialHash": "935effa788e2e47cba8a2bfc79a973d344da892c4694f492551cb156683b7c64",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD0_Lights_Warm",
-      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-lights-warm",
-      "primitiveIndex": 0,
-      "vertexCount": 696
-    },
-    {
-      "bounds": {
-        "max": [
-          57.44990539550781,
-          31.59948535967736,
-          56.90429445418592
-        ],
-        "min": [
-          -88.5,
-          28.000513114443734,
-          -56.90429445418592
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "8abd341a94d73a4b4be2dff3e33636cf966772d9ce0714ef6e82552bcbbb1b4d",
+      "geometryHash": "b7aa7594ccae294b64b86cc82ee4e7e870e8b84c53f7e1f8f1ba79d36484665e",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-livery.primitive.0",
-      "indexCount": 5778,
+      "indexCount": 2346,
       "indexed": true,
-      "materialHash": "f48d9ebad0d47261d9dca837852d4e115b93f9dfa2fe7167119e2670dfc27da8",
+      "materialHash": "a773beceab1da745cba30e4044afb3a4bd3a1f7b97d72bb4066bac26d45189bd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Livery",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-livery",
       "primitiveIndex": 0,
-      "vertexCount": 2369
+      "vertexCount": 1256
     },
     {
       "bounds": {
         "max": [
-          46.2169189453125,
-          53.10031093621045,
-          43.21746648470105
+          -3.1298045117334024,
+          53.10258753568131,
+          41.36711502075195
         ],
         "min": [
-          -88.15130615234375,
-          27.380607948066892,
-          -43.21746648470105
+          -5.109346012406002,
+          28.961775943932945,
+          -41.36711502075195
         ]
       },
       "drawMode": 4,
-      "geometryHash": "98fe3de1485a75feb225187d9fbc113f0200aabdeec659739eb069d74d071656",
+      "geometryHash": "130e67223b6a6f4029aa6d9c7476f1dc0f11021c6bb4e548899f2b21b718a160",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-mechanical.primitive.0",
-      "indexCount": 14436,
+      "indexCount": 3216,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_Mechanical",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 8184
+      "vertexCount": 1792
     },
     {
       "bounds": {
         "max": [
-          57.40460410004449,
-          27.30176333728867,
-          56.849998474121094
+          52.810874938964844,
+          34.59921679664263,
+          55.85709186358022
         ],
         "min": [
-          -53.8525449264605,
-          15.698235709037016,
-          -56.849998474121094
+          -89.01000213623047,
+          19.900779388660105,
+          -55.85709186358022
         ]
       },
       "drawMode": 4,
-      "geometryHash": "8c62c4125531fbf3d8087e090e97de0a75de4a09655148a9b024a24476075fe8",
+      "geometryHash": "4e0202791ebde3f66652870711fe89ea8474ad97103375153ffbee7b877224d0",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-mechanicaldark.primitive.0",
-      "indexCount": 8802,
+      "indexCount": 3456,
       "indexed": true,
       "materialHash": "a2edd2c6dd4227b8e54aa0470f6c1a0ec2cea04edc77f1b6e3064a1441b05a6d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MechanicalDark",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 3240
+      "vertexCount": 2304
     },
     {
       "bounds": {
         "max": [
-          57.47423553466797,
-          32.3955464686015,
-          57.74868196830921
+          44.61323547363281,
+          34.12111777664377,
+          41.61323547363281
         ],
         "min": [
-          -88.79127502441406,
-          16.00445314992877,
-          -57.78799242363147
+          -38.61323547363281,
+          33.97888069747732,
+          -41.61323547363281
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7d62ed99b1695315a79b2a589164d5a2d1bf0f2394405a530eb6c0b307e7210f",
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-armor.primitive.0",
-      "indexCount": 9792,
+      "geometryHash": "f0e23fcfb6cfc4db037ceadb52f73aabd017f3d7362032b5d3d93ecdeecf47b9",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-warning.primitive.0",
+      "indexCount": 144,
       "indexed": true,
-      "materialHash": "832143c9f92c1f4eda2d19b61d0f2e97cb8ad8aa9f0e931f489977ccaa6b5435",
+      "materialHash": "56a414e34264e3840ab1532317b845dbed4b737fcf36c9f2335954b6214c489b",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Warning",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-warning",
+      "primitiveIndex": 0,
+      "vertexCount": 96
+    },
+    {
+      "bounds": {
+        "max": [
+          53.92958293780564,
+          33.62814989589694,
+          52.080318450927734
+        ],
+        "min": [
+          -47.92958293780564,
+          33.55185803867337,
+          -52.080318450927734
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "51b5607e0445d2c72fd5ddd24e058f0bcd3a24ea4428176e50477edac7c2f116",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-armor-stencil.primitive.0",
+      "indexCount": 129,
+      "indexed": true,
+      "materialHash": "a51a0a0c120ecc0cd259da6c4e7434c5e5b4bd504895e163d63934a555193549",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Armor_stencil",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-armor-stencil",
+      "primitiveIndex": 0,
+      "vertexCount": 67
+    },
+    {
+      "bounds": {
+        "max": [
+          58.45799255371094,
+          33.97626555221003,
+          55.46166270320626
+        ],
+        "min": [
+          -88.17549896240234,
+          26.046502468419853,
+          -55.46104472224923
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "9cf3ba39d4ca351fd3c0730bb93cb5e5dd8210b3a9e7f2fbf34ab6701de4c1ed",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-armor.primitive.0",
+      "indexCount": 8808,
+      "indexed": true,
+      "materialHash": "465a4e1c03e5c6aee8a1e6c4cdeda04a2ce2b086fff46f556842cf4588fe2a62",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Armor",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-armor",
       "primitiveIndex": 0,
-      "vertexCount": 4584
+      "vertexCount": 6461
     },
     {
       "bounds": {
         "max": [
-          -87.75,
-          24.075008011120378,
-          -23.75
+          58.053916931152344,
+          33.8825308042468,
+          55.053916931152344
         ],
         "min": [
-          -88.25,
-          23.72499122594017,
-          -24.25
+          -52.053916931152344,
+          30.347466830640897,
+          -55.053916931152344
         ]
       },
       "drawMode": 4,
-      "geometryHash": "318e4af47aa6c7852a3551d1c48c009a70b3ac8b62ebd36ac78ab0d2dbdb68f4",
+      "geometryHash": "49fc21f345fc6d811543b6faef2afb19d8f3abc218eb7b4f276c74f64209a708",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-beacon-amber.primitive.0",
+      "indexCount": 1656,
+      "indexed": true,
+      "materialHash": "04ec7967f381cdd407446840884c406198824c0c3dea1c767ce35558328a75e3",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Beacon_Amber",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-beacon-amber",
+      "primitiveIndex": 0,
+      "vertexCount": 1104
+    },
+    {
+      "bounds": {
+        "max": [
+          -87.64999961853027,
+          24.145011635198035,
+          -23.649999618530273
+        ],
+        "min": [
+          -88.35000038146973,
+          23.654987601862512,
+          -24.350000381469727
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "0cd140397e686a7e26ed42ac80c8f73f2d091bd5bc4b4ab7c5ed5c7dc5088f90",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hook-nav-port.primitive.0",
       "indexCount": 36,
       "indexed": true,
@@ -374,18 +549,18 @@
     {
       "bounds": {
         "max": [
-          -87.75,
-          24.075008011120378,
-          24.25
+          -87.64999961853027,
+          24.145011635198035,
+          24.350000381469727
         ],
         "min": [
-          -88.25,
-          23.72499122594017,
-          23.75
+          -88.35000038146973,
+          23.654987601862512,
+          23.649999618530273
         ]
       },
       "drawMode": 4,
-      "geometryHash": "14fae1a2b11e8b2eb62b16042af2dab30d3e0491a1c9ebe65186af9313b24d3a",
+      "geometryHash": "69aaadef284eda48b218dee3121040358136fda269e734672124a5b820f4eeb9",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hook-nav-starboard.primitive.0",
       "indexCount": 36,
       "indexed": true,
@@ -399,218 +574,343 @@
     {
       "bounds": {
         "max": [
-          53.15305709838867,
-          33.0922919552287,
-          50.155324318602005
+          54.82619857788086,
+          27.070232724897497,
+          43.57574991723363
         ],
         "min": [
-          -68.46224975585938,
-          18.632218237642395,
-          -50.15586982031099
+          -48.82619857788086,
+          23.729770326860315,
+          -43.57678751488988
         ]
       },
       "drawMode": 4,
-      "geometryHash": "aece66e963662b7eb598fbee80df17e20ff83f4abb0c0fa65f004fc008d43c71",
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-graphite.primitive.0",
-      "indexCount": 600,
+      "geometryHash": "d46f426abc70db2bab0068b6ccf7533e0044057d4593577e5512b4017075473d",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-box.primitive.0",
+      "indexCount": 72,
       "indexed": true,
-      "materialHash": "3421ac12207caab1d711c856ba8677a658c556301efbc78c2067989545651f78",
+      "materialHash": "20fb7fe91c45a3b61c7218a55b26e4ae69a9f204fd9efaeb90db46af132017a2",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Hull_box",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-box",
+      "primitiveIndex": 0,
+      "vertexCount": 44
+    },
+    {
+      "bounds": {
+        "max": [
+          54.82619857788086,
+          27.07023463224613,
+          43.576268716061755
+        ],
+        "min": [
+          -48.82619857788086,
+          23.729772234208948,
+          -43.576268716061755
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "12b64c06b19aaeb2c62b3b8a11bd478ae7474c325116cc91ed25379ffc249e83",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-box2.primitive.0",
+      "indexCount": 72,
+      "indexed": true,
+      "materialHash": "f44efbb4a649a41bcb53cebfb12cd92e31ed79306f7d9eff7a8c015226b3491a",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Hull_box2",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-box2",
+      "primitiveIndex": 0,
+      "vertexCount": 40
+    },
+    {
+      "bounds": {
+        "max": [
+          55.56447982788086,
+          35.76916403620121,
+          55.39838691093474
+        ],
+        "min": [
+          -88.87466430664062,
+          16.197344829155234,
+          -55.39838691093474
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "20b6ab045f2229ebcd67f23fc0f0f848b967ea0b9f2dd1cf4e3873eaacdff78a",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-graphite.primitive.0",
+      "indexCount": 7992,
+      "indexed": true,
+      "materialHash": "8046b1c8cdd865df7ea27e4fce6f2235a0bedca3d9b08d95b94b8dfac29f69ba",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull_graphite",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-graphite",
       "primitiveIndex": 0,
-      "vertexCount": 260
+      "vertexCount": 5436
     },
     {
       "bounds": {
         "max": [
-          57.16282272338867,
-          34.599387644222546,
-          56.60557301096052
+          54.524720824430204,
+          30.597423652713886,
+          57.66273880004883
         ],
         "min": [
-          -88.88976287841797,
-          19.10578775555773,
-          -56.60557301096052
+          -54.662641204068876,
+          25.022437950069317,
+          -57.66273880004883
         ]
       },
       "drawMode": 4,
-      "geometryHash": "4e70114298180846ade516ea39747c2ca327bfe08a5c86c9d2b5f94cd79d7a61",
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull.primitive.0",
-      "indexCount": 2634,
+      "geometryHash": "ad4eabb5ec45ae9ddff886af6a1f728f7bd74c301cad99ba8aca4dc7c3a85135",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-tooth.primitive.0",
+      "indexCount": 3144,
       "indexed": true,
-      "materialHash": "6122b67cf6f9ab9be660dfaae29cd9f1ed11143fdff8d7a0d173e55dc8682cf3",
+      "materialHash": "61d19a417887a822b7bdce9d7b8c0925f488ef8c178cb7f2d9f10ddfe7389db5",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Hull_tooth",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-tooth",
+      "primitiveIndex": 0,
+      "vertexCount": 1549
+    },
+    {
+      "bounds": {
+        "max": [
+          55.46918487548828,
+          34.754473967748204,
+          55.99724370036886
+        ],
+        "min": [
+          -88.96830749511719,
+          19.39694281081625,
+          -55.99724370036886
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "d500685296e1e285433e56e1f36d06624bda14ba8cec64c6be6919401640965c",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull.primitive.0",
+      "indexCount": 4872,
+      "indexed": true,
+      "materialHash": "44c34c6faae9520abcf1adf8222350a22028935517669c91dbf6a3657594af11",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Hull",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull",
       "primitiveIndex": 0,
-      "vertexCount": 1430
+      "vertexCount": 2632
     },
     {
       "bounds": {
         "max": [
-          53.88798522949219,
-          53.10983162602663,
-          50.88798522949219
+          54.685951232910156,
+          53.11062987026022,
+          51.68945655097464
         ],
         "min": [
-          -47.88798522949219,
-          33.88958853998899,
-          -50.88798522949219
+          -88.4000015258789,
+          29.54753892246439,
+          -51.68945655097464
         ]
       },
       "drawMode": 4,
-      "geometryHash": "00db61565f7376c0263cfaa2edf2f918da6e69e5cd91989446c4b88ab24e5ce0",
+      "geometryHash": "d621b56cd4c8286cc62e286efc1645e4c7ac31bdc39aad918d34deea7f021790",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-lights-cyan-scn.primitive.0",
-      "indexCount": 720,
+      "indexCount": 438,
       "indexed": true,
-      "materialHash": "ce668603e1a62bc18f4db1e88c3f68028f85837058cfe3f1816b955f5c4eee42",
+      "materialHash": "67c86f7e94215cc18802bc7043f40a985e423d34c38b1bf994b04c70141c4ec3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Lights_Cyan_scn",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-lights-cyan-scn",
       "primitiveIndex": 0,
-      "vertexCount": 480
+      "vertexCount": 294
     },
     {
       "bounds": {
         "max": [
-          54.25542068481445,
-          40.10039433971092,
-          51.25329449221391
+          49.286800920630405,
+          31.001522692201497,
+          49.400001525878906
         ],
         "min": [
-          -88.2249984741211,
-          29.647105126231466,
-          -51.25329449221391
+          -46.401485979224155,
+          30.398476926328776,
+          -49.400001525878906
         ]
       },
       "drawMode": 4,
-      "geometryHash": "0d59c4ea19ea842fd4ad88af01b8d0e8043c30bac5d62d19308038df85fcd389",
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-lights-warm.primitive.0",
-      "indexCount": 1044,
-      "indexed": true,
-      "materialHash": "935effa788e2e47cba8a2bfc79a973d344da892c4694f492551cb156683b7c64",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD1_Lights_Warm",
-      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-lights-warm",
-      "primitiveIndex": 0,
-      "vertexCount": 696
-    },
-    {
-      "bounds": {
-        "max": [
-          57.452455182724094,
-          30.59847770149221,
-          56.900001525878906
-        ],
-        "min": [
-          -53.90255131309519,
-          28.153481145553688,
-          -56.900001525878906
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "1e5df4aefededd93f2990531e85b499edfc779e1215688f059abfe867668efec",
+      "geometryHash": "e07e36458237ba43b9c75fd004175578ffad1fa707162d238303029241a28d5d",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-livery.primitive.0",
-      "indexCount": 2496,
+      "indexCount": 2346,
       "indexed": true,
-      "materialHash": "f48d9ebad0d47261d9dca837852d4e115b93f9dfa2fe7167119e2670dfc27da8",
+      "materialHash": "a773beceab1da745cba30e4044afb3a4bd3a1f7b97d72bb4066bac26d45189bd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Livery",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-livery",
       "primitiveIndex": 0,
-      "vertexCount": 1319
+      "vertexCount": 1256
     },
     {
       "bounds": {
         "max": [
-          46.2169189453125,
-          53.10033477806836,
-          43.21746648470105
+          -3.1298045117334024,
+          53.10263426572281,
+          41.36711502075195
         ],
         "min": [
-          -88.15130615234375,
-          27.380631789924802,
-          -43.21746648470105
+          -5.109346012406002,
+          28.96182267397445,
+          -41.36711502075195
         ]
       },
       "drawMode": 4,
-      "geometryHash": "94625c526417f61aa637c9ad8ce16d5be99f8a11a2645637f895f78cf3e87d00",
+      "geometryHash": "45923db548e3d29a50f175299a8174547201d2968a317542ae9039e0c8573f0f",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-mechanical.primitive.0",
-      "indexCount": 10596,
+      "indexCount": 942,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_Mechanical",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 6862
+      "vertexCount": 646
     },
     {
       "bounds": {
         "max": [
-          57.40460410004449,
-          27.291585704115896,
-          56.849998474121094
+          52.810874938964844,
+          34.59921679664263,
+          55.85709186358022
         ],
         "min": [
-          -53.8525449264605,
-          15.70193789360139,
-          -56.849998474121094
+          -89.01000213623047,
+          19.900779388660105,
+          -55.85709186358022
         ]
       },
       "drawMode": 4,
-      "geometryHash": "486c0194ab205117ec9375dc38b5b42b68d6120b3661aad717fd6ade0738cd60",
+      "geometryHash": "46eb467edc10d99d643a055935839eaea0f008c853d1e73dae2ff64e1f2bf2cc",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-mechanicaldark.primitive.0",
-      "indexCount": 2466,
+      "indexCount": 2232,
       "indexed": true,
       "materialHash": "a2edd2c6dd4227b8e54aa0470f6c1a0ec2cea04edc77f1b6e3064a1441b05a6d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD1_MechanicalDark",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 1400
+      "vertexCount": 1548
     },
     {
       "bounds": {
         "max": [
-          57.80992889404297,
-          32.397677489034564,
-          56.90085971133879
+          44.613243103027344,
+          34.12111778316323,
+          41.61323928833008
         ],
         "min": [
-          -88.01702117919922,
-          16.002325944192975,
-          -56.90085971133879
+          -38.61323547363281,
+          33.978880690957865,
+          -41.61323928833008
         ]
       },
       "drawMode": 4,
-      "geometryHash": "5a777161ce046cd79449a07e6dfd5c57b0d7c2469fb5db499735f4b00e54d1b5",
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-armor.primitive.0",
-      "indexCount": 4038,
+      "geometryHash": "e9357cfcf4a719be17adc8ede31c5894c69bb22562b2aa86ef922ca6865c0772",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-warning.primitive.0",
+      "indexCount": 60,
       "indexed": true,
-      "materialHash": "832143c9f92c1f4eda2d19b61d0f2e97cb8ad8aa9f0e931f489977ccaa6b5435",
+      "materialHash": "56a414e34264e3840ab1532317b845dbed4b737fcf36c9f2335954b6214c489b",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_Warning",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-warning",
+      "primitiveIndex": 0,
+      "vertexCount": 44
+    },
+    {
+      "bounds": {
+        "max": [
+          -47.19780177943754,
+          33.55170541905861,
+          49.87232208251953
+        ],
+        "min": [
+          -47.930280495953085,
+          33.5504559884121,
+          47.8253173828125
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "486af72cb1ad13a0bad02bd216f9a490bd1437ce443eb44d0a5aa169b796c69e",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-armor-stencil.primitive.0",
+      "indexCount": 3,
+      "indexed": true,
+      "materialHash": "a51a0a0c120ecc0cd259da6c4e7434c5e5b4bd504895e163d63934a555193549",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Armor_stencil",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-armor-stencil",
+      "primitiveIndex": 0,
+      "vertexCount": 3
+    },
+    {
+      "bounds": {
+        "max": [
+          57.81676483154297,
+          34.60173881103039,
+          56.04318453634241
+        ],
+        "min": [
+          -88.14095306396484,
+          27.189597248539926,
+          -56.04318453634241
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "f98cbcf0a025bb9c8294436e1cb6d2a23b9184a8d07890e7f7d7b942ecd2624d",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-armor.primitive.0",
+      "indexCount": 894,
+      "indexed": true,
+      "materialHash": "465a4e1c03e5c6aee8a1e6c4cdeda04a2ce2b086fff46f556842cf4588fe2a62",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Armor",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-armor",
       "primitiveIndex": 0,
-      "vertexCount": 2218
+      "vertexCount": 894
     },
     {
       "bounds": {
         "max": [
-          -87.75,
-          23.958322397487535,
-          -23.75
+          58.053916931152344,
+          33.69408762931212,
+          55.053916931152344
         ],
         "min": [
-          -88.25,
-          23.841680654270277,
-          -24.25
+          -52.053916931152344,
+          33.505909318930065,
+          -55.053916931152344
         ]
       },
       "drawMode": 4,
-      "geometryHash": "927acdd0cc789a59e787c044fd471d319a03058c7dd6e7bc04c18b850bc53443",
+      "geometryHash": "79d32e25a00e746207b1e99ce9e10eec220784945215b851cbde55bf82b32e39",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-beacon-amber.primitive.0",
+      "indexCount": 24,
+      "indexed": true,
+      "materialHash": "04ec7967f381cdd407446840884c406198824c0c3dea1c767ce35558328a75e3",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Beacon_Amber",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-beacon-amber",
+      "primitiveIndex": 0,
+      "vertexCount": 24
+    },
+    {
+      "bounds": {
+        "max": [
+          -87.65000247955322,
+          23.981649150249414,
+          -23.649999618530273
+        ],
+        "min": [
+          -88.35000514984131,
+          23.818350086811133,
+          -24.35000228881836
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "a56f6f87cb12b549f72a317f172ef02fe46247ca2e1baccb1665e066f5f0fbf3",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hook-nav-port.primitive.0",
       "indexCount": 3,
       "indexed": true,
@@ -624,18 +924,18 @@
     {
       "bounds": {
         "max": [
-          -87.75,
-          23.958322397487535,
-          24.25
+          -87.65000247955322,
+          23.981649150249414,
+          24.35000228881836
         ],
         "min": [
-          -88.25,
-          23.841680654270277,
-          23.75
+          -88.35000514984131,
+          23.818350086811133,
+          23.649999618530273
         ]
       },
       "drawMode": 4,
-      "geometryHash": "04d8beaf5b76e2c00a72477a6f0d788f7dcf95d7e85d20e7545749e6c68f92ce",
+      "geometryHash": "54e6f97a371bb8621fc6c8610e135b9e1e3d48340c27e143b90e8950169c0275",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hook-nav-starboard.primitive.0",
       "indexCount": 3,
       "indexed": true,
@@ -649,177 +949,252 @@
     {
       "bounds": {
         "max": [
-          51.189449310302734,
-          32.31879858714957,
-          48.188581337100594
+          55.18452835083008,
+          27.065534240846524,
+          43.57228213785318
         ],
         "min": [
-          -68.32727813720703,
-          18.998229458504724,
-          -48.188581337100594
+          -48.84748458862305,
+          24.665308349485507,
+          -43.594651522618804
         ]
       },
       "drawMode": 4,
-      "geometryHash": "a1d89c19efdd609fdb169749f9a1143bc0a9746de280dc010a69dc9aaa1369c9",
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-graphite.primitive.0",
-      "indexCount": 18,
+      "geometryHash": "41c37d3862ee00613e788c9638a6b387d37ba81ccd356420d5a5e4dc1fbb6e45",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-box.primitive.0",
+      "indexCount": 6,
       "indexed": true,
-      "materialHash": "3421ac12207caab1d711c856ba8677a658c556301efbc78c2067989545651f78",
+      "materialHash": "20fb7fe91c45a3b61c7218a55b26e4ae69a9f204fd9efaeb90db46af132017a2",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Hull_box",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-box",
+      "primitiveIndex": 0,
+      "vertexCount": 6
+    },
+    {
+      "bounds": {
+        "max": [
+          54.84748077392578,
+          25.43799217406433,
+          43.59416471913179
+        ],
+        "min": [
+          -48.84748458862305,
+          25.362041395271607,
+          -43.59416471913179
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "9a6a8727687393e9ac3d53677455329da1b54bc40592855f8d2473a5ba3390a9",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-box2.primitive.0",
+      "indexCount": 6,
+      "indexed": true,
+      "materialHash": "f44efbb4a649a41bcb53cebfb12cd92e31ed79306f7d9eff7a8c015226b3491a",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Hull_box2",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-box2",
+      "primitiveIndex": 0,
+      "vertexCount": 6
+    },
+    {
+      "bounds": {
+        "max": [
+          55.60855484008789,
+          35.214134029368985,
+          55.40401623129507
+        ],
+        "min": [
+          -89.1678237915039,
+          16.197515674610507,
+          -55.40401623129507
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "f269b8a2b02c675f4e03f663ef586d6efcd1dae33eb338722a8a957d7127fdf3",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-graphite.primitive.0",
+      "indexCount": 2406,
+      "indexed": true,
+      "materialHash": "8046b1c8cdd865df7ea27e4fce6f2235a0bedca3d9b08d95b94b8dfac29f69ba",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull_graphite",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-graphite",
       "primitiveIndex": 0,
-      "vertexCount": 18
+      "vertexCount": 1344
     },
     {
       "bounds": {
         "max": [
-          56.014495849609375,
-          34.59747720487234,
-          56.603870123034525
+          53.50512676900855,
+          31.832715581682677,
+          56.196746826171875
         ],
         "min": [
-          -89.11943054199219,
-          19.502521269248753,
-          -56.603870123034525
+          -53.19442730611792,
+          23.36727373716498,
+          -56.19674301147461
         ]
       },
       "drawMode": 4,
-      "geometryHash": "dd2f33523051a3d5fda19f2ad743cd9c67cdc7a7f098417c27b37ba9d85666a7",
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull.primitive.0",
-      "indexCount": 1761,
+      "geometryHash": "7abaa3f98346dcc79a3fe1815cf10379442bba575aee850fa485928c2fee0b72",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-tooth.primitive.0",
+      "indexCount": 102,
       "indexed": true,
-      "materialHash": "6122b67cf6f9ab9be660dfaae29cd9f1ed11143fdff8d7a0d173e55dc8682cf3",
+      "materialHash": "61d19a417887a822b7bdce9d7b8c0925f488ef8c178cb7f2d9f10ddfe7389db5",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Hull_tooth",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-tooth",
+      "primitiveIndex": 0,
+      "vertexCount": 102
+    },
+    {
+      "bounds": {
+        "max": [
+          55.00071334838867,
+          34.75202597271378,
+          56.003240275769365
+        ],
+        "min": [
+          -89.22518157958984,
+          19.399386991153403,
+          -56.003240275769365
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "6ec8e9699052f0c49c5068734c81a0dde5c21f424eed60f516eaae9daaa5286c",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull.primitive.0",
+      "indexCount": 4635,
+      "indexed": true,
+      "materialHash": "44c34c6faae9520abcf1adf8222350a22028935517669c91dbf6a3657594af11",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Hull",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull",
       "primitiveIndex": 0,
-      "vertexCount": 979
+      "vertexCount": 2511
     },
     {
       "bounds": {
         "max": [
-          53.88798522949219,
-          53.10896129429452,
-          50.88798522949219
+          54.68595504760742,
+          53.10662842090832,
+          51.689460685125304
         ],
         "min": [
-          -47.88798522949219,
-          34.012960245012124,
-          -50.88798522949219
+          -88.40000915527344,
+          29.718206402700073,
+          -51.689460685125304
         ]
       },
       "drawMode": 4,
-      "geometryHash": "fe7aa160b3294b2dcd2d28ae154067c688bfcac5aca3b8b8839c3e3b4ebfef2e",
+      "geometryHash": "e1f14d51b630c2b8f14b077658c5e813c6c44ab1746ec4ae4076c1e25892786d",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-lights-cyan-scn.primitive.0",
-      "indexCount": 72,
+      "indexCount": 42,
       "indexed": true,
-      "materialHash": "ce668603e1a62bc18f4db1e88c3f68028f85837058cfe3f1816b955f5c4eee42",
+      "materialHash": "67c86f7e94215cc18802bc7043f40a985e423d34c38b1bf994b04c70141c4ec3",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Lights_Cyan_scn",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-lights-cyan-scn",
       "primitiveIndex": 0,
-      "vertexCount": 72
+      "vertexCount": 42
     },
     {
       "bounds": {
         "max": [
-          35.45844268798828,
-          40.032303441304634,
-          40.52824816912041
+          48.91246735943056,
+          31.001522692201497,
+          49.400001525878906
         ],
         "min": [
-          -88.2249984741211,
-          29.750199686747123,
-          -40.52824816912041
+          -46.4019311655829,
+          30.398476926328776,
+          -49.400001525878906
         ]
       },
       "drawMode": 4,
-      "geometryHash": "b16033293d16a77b55237abb3d5571393922585676b9ff11bddde3509a9dde0e",
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-lights-warm.primitive.0",
-      "indexCount": 27,
-      "indexed": true,
-      "materialHash": "935effa788e2e47cba8a2bfc79a973d344da892c4694f492551cb156683b7c64",
-      "materialPipelineKey": "opaque",
-      "meshName": "LOD2_Lights_Warm",
-      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-lights-warm",
-      "primitiveIndex": 0,
-      "vertexCount": 27
-    },
-    {
-      "bounds": {
-        "max": [
-          57.02181773107584,
-          34.256450993776006,
-          56.900001525878906
-        ],
-        "min": [
-          -53.902535962277014,
-          26.61583675646813,
-          -56.900001525878906
-        ]
-      },
-      "drawMode": 4,
-      "geometryHash": "4b43abfe39c1361cda4acd869ead150a9ded1d0ffae6451a3b30edadd6345a5c",
+      "geometryHash": "79143e7bddf1e990bb71beaa4e85971f725ebe41ad098e873d59b05dd8ff1324",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-livery.primitive.0",
-      "indexCount": 1815,
+      "indexCount": 2310,
       "indexed": true,
-      "materialHash": "f48d9ebad0d47261d9dca837852d4e115b93f9dfa2fe7167119e2670dfc27da8",
+      "materialHash": "a773beceab1da745cba30e4044afb3a4bd3a1f7b97d72bb4066bac26d45189bd",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Livery",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-livery",
       "primitiveIndex": 0,
-      "vertexCount": 976
+      "vertexCount": 1248
     },
     {
       "bounds": {
         "max": [
-          45.58760452270508,
-          53.10132940621649,
-          42.8381291669249
+          -3.131240071941711,
+          53.100257377969115,
+          41.30712127685547
         ],
         "min": [
-          -88.10865020751953,
-          27.37968293814386,
-          -42.8381291669249
+          -5.107910690616273,
+          28.964201469076784,
+          -41.30712127685547
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c141f8ed86dc6c53877060be83432c922ae034c552612ce7cd30f2bf07b82708",
+      "geometryHash": "e677cd64ce52dda8bd878e07220c7b3d621b730d57774d98966938eceb7dd28e",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-mechanical.primitive.0",
-      "indexCount": 846,
+      "indexCount": 180,
       "indexed": true,
       "materialHash": "f543c846d70e4889bb87a4e1ab0515033b15d13c109c84ad4dee2fda6734e0b7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_Mechanical",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 846
+      "vertexCount": 180
     },
     {
       "bounds": {
         "max": [
-          56.826045255445344,
-          24.998481775489235,
-          56.849998474121094
+          52.178314208984375,
+          34.60090903762597,
+          55.55624734632488
         ],
         "min": [
-          -53.84815142609964,
-          16.10151860598049,
-          -56.849998474121094
+          -89.01000213623047,
+          19.899089055025396,
+          -55.55624734632488
         ]
       },
       "drawMode": 4,
-      "geometryHash": "eeeffd3294ff6aefd68829eeb6fd38de4747b47d7d517c7f71e8b7b54762d983",
+      "geometryHash": "438200d375a4458284fb1861376c9ff1e38b52dcddbb160c767185d62b75deee",
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-mechanicaldark.primitive.0",
-      "indexCount": 1734,
+      "indexCount": 174,
       "indexed": true,
       "materialHash": "a2edd2c6dd4227b8e54aa0470f6c1a0ec2cea04edc77f1b6e3064a1441b05a6d",
       "materialPipelineKey": "opaque",
       "meshName": "LOD2_MechanicalDark",
       "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-mechanicaldark",
       "primitiveIndex": 0,
-      "vertexCount": 952
+      "vertexCount": 174
+    },
+    {
+      "bounds": {
+        "max": [
+          44.61323928833008,
+          34.08330017754828,
+          41.22208350592509
+        ],
+        "min": [
+          -38.61323165893555,
+          33.98170226385797,
+          -41.22208350592509
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "01dc9a24ff6ec2cc97791580a917e7859c711d07cc68eb67f3b34f1ed496d5f6",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-warning.primitive.0",
+      "indexCount": 12,
+      "indexed": true,
+      "materialHash": "56a414e34264e3840ab1532317b845dbed4b737fcf36c9f2335954b6214c489b",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_Warning",
+      "nodeId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-warning",
+      "primitiveIndex": 0,
+      "vertexCount": 12
     }
   ],
   "hlods": [],
@@ -827,9 +1202,16 @@
   "lods": [],
   "materials": [
     {
-      "hash": "3421ac12207caab1d711c856ba8677a658c556301efbc78c2067989545651f78",
-      "id": "material:3421ac12207caab1d711c856",
-      "name": "Material_Hull_graphite",
+      "hash": "04ec7967f381cdd407446840884c406198824c0c3dea1c767ce35558328a75e3",
+      "id": "material:04ec7967f381cdd407446840",
+      "name": "Material_Emissive_Amber",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "20fb7fe91c45a3b61c7218a55b26e4ae69a9f204fd9efaeb90db46af132017a2",
+      "id": "material:20fb7fe91c45a3b61c7218a5",
+      "name": "Material_Hull_box",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -859,8 +1241,8 @@
       ]
     },
     {
-      "hash": "6122b67cf6f9ab9be660dfaae29cd9f1ed11143fdff8d7a0d173e55dc8682cf3",
-      "id": "material:6122b67cf6f9ab9be660dfaa",
+      "hash": "44c34c6faae9520abcf1adf8222350a22028935517669c91dbf6a3657594af11",
+      "id": "material:44c34c6faae9520abcf1adf8",
       "name": "Material_Hull",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -891,15 +1273,8 @@
       ]
     },
     {
-      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
-      "id": "material:6a5417b004bdbc8e05e1f1ee",
-      "name": "Material_Emissive_NavRed",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "832143c9f92c1f4eda2d19b61d0f2e97cb8ad8aa9f0e931f489977ccaa6b5435",
-      "id": "material:832143c9f92c1f4eda2d19b6",
+      "hash": "465a4e1c03e5c6aee8a1e6c4cdeda04a2ce2b086fff46f556842cf4588fe2a62",
+      "id": "material:465a4e1c03e5c6aee8a1e6c4",
       "name": "Material_Armor",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -930,11 +1305,114 @@
       ]
     },
     {
-      "hash": "935effa788e2e47cba8a2bfc79a973d344da892c4694f492551cb156683b7c64",
-      "id": "material:935effa788e2e47cba8a2bfc",
-      "name": "Material_Emissive_Warm",
+      "hash": "56a414e34264e3840ab1532317b845dbed4b737fcf36c9f2335954b6214c489b",
+      "id": "material:56a414e34264e3840ab15323",
+      "name": "Material_Warning",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "61d19a417887a822b7bdce9d7b8c0925f488ef8c178cb7f2d9f10ddfe7389db5",
+      "id": "material:61d19a417887a822b7bdce9d",
+      "name": "Material_Hull_tooth",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "67c86f7e94215cc18802bc7043f40a985e423d34c38b1bf994b04c70141c4ec3",
+      "id": "material:67c86f7e94215cc18802bc70",
+      "name": "Material_Emissive_Cyan_scn",
       "pipelineKey": "opaque:front",
       "textures": []
+    },
+    {
+      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "id": "material:6a5417b004bdbc8e05e1f1ee",
+      "name": "Material_Emissive_NavRed",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "8046b1c8cdd865df7ea27e4fce6f2235a0bedca3d9b08d95b94b8dfac29f69ba",
+      "id": "material:8046b1c8cdd865df7ea27e4f",
+      "name": "Material_Hull_graphite",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "a2edd2c6dd4227b8e54aa0470f6c1a0ec2cea04edc77f1b6e3064a1441b05a6d",
@@ -969,11 +1447,68 @@
       ]
     },
     {
-      "hash": "ce668603e1a62bc18f4db1e88c3f68028f85837058cfe3f1816b955f5c4eee42",
-      "id": "material:ce668603e1a62bc18f4db1e8",
-      "name": "Material_Emissive_Cyan_scn",
+      "hash": "a51a0a0c120ecc0cd259da6c4e7434c5e5b4bd504895e163d63934a555193549",
+      "id": "material:a51a0a0c120ecc0cd259da6c",
+      "name": "Material_Armor_stencil",
       "pipelineKey": "opaque:front",
-      "textures": []
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "a773beceab1da745cba30e4044afb3a4bd3a1f7b97d72bb4066bac26d45189bd",
+      "id": "material:a773beceab1da745cba30e40",
+      "name": "Material_Accent",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
     },
     {
       "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -983,9 +1518,9 @@
       "textures": []
     },
     {
-      "hash": "f48d9ebad0d47261d9dca837852d4e115b93f9dfa2fe7167119e2670dfc27da8",
-      "id": "material:f48d9ebad0d47261d9dca837",
-      "name": "Material_Accent",
+      "hash": "f44efbb4a649a41bcb53cebfb12cd92e31ed79306f7d9eff7a8c015226b3491a",
+      "id": "material:f44efbb4a649a41bcb53cebf",
+      "name": "Material_Hull_box2",
       "pipelineKey": "opaque:front",
       "textures": [
         {
@@ -1051,21 +1586,21 @@
     {
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.collision-hull",
       "localTransform": [
-        73.18996238708496,
+        73.73831939697266,
         0,
         0,
         0,
         0,
-        73.18996238708496,
+        73.73831939697266,
         0,
         0,
         0,
         0,
-        73.18996238708496,
+        73.73831939697266,
         0,
-        -15.710039138793945,
-        34.41326427459717,
-        -0.020643234252929688,
+        -15.271842956542969,
+        34.66169834136963,
+        0,
         1
       ],
       "materialPipelineKey": "non-render",
@@ -1079,42 +1614,42 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        73.18996238708496,
+        73.73831939697266,
         0,
         0,
         0,
         0,
-        73.18996238708496,
+        73.73831939697266,
         0,
         0,
         0,
         0,
-        73.18996238708496,
+        73.73831939697266,
         0,
-        -15.710039138793945,
-        34.41326427459717,
-        -0.020643234252929688,
+        -15.271842956542969,
+        34.66169834136963,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-armor",
       "localTransform": [
-        73.13996315002441,
+        73.32431030273438,
         0,
         0,
         0,
         0,
-        73.13996315002441,
+        73.32431030273438,
         0,
         0,
         0,
         0,
-        73.13996315002441,
+        73.32431030273438,
         0,
-        -15.660039901733398,
-        24.200000762939453,
-        -0.020643234252929688,
+        -14.857833862304688,
+        30,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
@@ -1128,38 +1663,136 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        73.13996315002441,
+        73.32431030273438,
         0,
         0,
         0,
         0,
-        73.13996315002441,
+        73.32431030273438,
         0,
         0,
         0,
         0,
-        73.13996315002441,
+        73.32431030273438,
         0,
-        -15.660039901733398,
-        24.200000762939453,
-        -0.020643234252929688,
+        -14.857833862304688,
+        30,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-armor-stencil",
+      "localTransform": [
+        52.167701721191406,
+        0,
+        0,
+        0,
+        0,
+        52.167701721191406,
+        0,
+        0,
+        0,
+        0,
+        52.167701721191406,
+        0,
+        3.002696990966797,
+        33.590003967285156,
+        -0.031658172607421875,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Armor_stencil",
+      "nodeName": "LOD0_Armor_stencil",
+      "nodePath": [
+        0,
+        2
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        52.167701721191406,
+        0,
+        0,
+        0,
+        0,
+        52.167701721191406,
+        0,
+        0,
+        0,
+        0,
+        52.167701721191406,
+        0,
+        3.002696990966797,
+        33.590003967285156,
+        -0.031658172607421875,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-beacon-amber",
+      "localTransform": [
+        55.053916931152344,
+        0,
+        0,
+        0,
+        0,
+        55.053916931152344,
+        0,
+        0,
+        0,
+        0,
+        55.053916931152344,
+        0,
+        3,
+        32.11499881744385,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Beacon_Amber",
+      "nodeName": "LOD0_Beacon_Amber",
+      "nodePath": [
+        0,
+        3
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        55.053916931152344,
+        0,
+        0,
+        0,
+        0,
+        55.053916931152344,
+        0,
+        0,
+        0,
+        0,
+        55.053916931152344,
+        0,
+        3,
+        32.11499881744385,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hook-nav-port",
       "localTransform": [
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         -88,
         23.899999618530273,
@@ -1171,23 +1804,23 @@
       "nodeName": "LOD0_HOOK_NAV_PORT",
       "nodePath": [
         0,
-        2
+        4
       ],
       "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
       "role": "dynamic",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         -88,
         23.899999618530273,
@@ -1198,17 +1831,17 @@
     {
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hook-nav-starboard",
       "localTransform": [
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         -88,
         23.899999618530273,
@@ -1220,23 +1853,23 @@
       "nodeName": "LOD0_HOOK_NAV_STARBOARD",
       "nodePath": [
         0,
-        3
+        5
       ],
       "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
       "role": "dynamic",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         -88,
         23.899999618530273,
@@ -1247,20 +1880,20 @@
     {
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull",
       "localTransform": [
-        73.03141212463379,
+        72.23459243774414,
         0,
         0,
         0,
         0,
-        73.03141212463379,
+        72.23459243774414,
         0,
         0,
         0,
         0,
-        73.03141212463379,
+        72.23459243774414,
         0,
-        -15.868589401245117,
-        26.84999942779541,
+        -16.76540756225586,
+        27.099998474121094,
         0,
         1
       ],
@@ -1269,151 +1902,53 @@
       "nodeName": "LOD0_Hull",
       "nodePath": [
         0,
-        4
-      ],
-      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
-      "worldTransform": [
-        73.03141212463379,
-        0,
-        0,
-        0,
-        0,
-        73.03141212463379,
-        0,
-        0,
-        0,
-        0,
-        73.03141212463379,
-        0,
-        -15.868589401245117,
-        26.84999942779541,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-graphite",
-      "localTransform": [
-        60.81098937988281,
-        0,
-        0,
-        0,
-        0,
-        60.81098937988281,
-        0,
-        0,
-        0,
-        0,
-        60.81098937988281,
-        0,
-        -7.6512603759765625,
-        25.86664581298828,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Hull_graphite",
-      "nodeName": "LOD0_Hull_graphite",
-      "nodePath": [
-        0,
-        5
-      ],
-      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
-      "worldTransform": [
-        60.81098937988281,
-        0,
-        0,
-        0,
-        0,
-        60.81098937988281,
-        0,
-        0,
-        0,
-        0,
-        60.81098937988281,
-        0,
-        -7.6512603759765625,
-        25.86664581298828,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-lights-cyan-scn",
-      "localTransform": [
-        50.88798522949219,
-        0,
-        0,
-        0,
-        0,
-        50.88798522949219,
-        0,
-        0,
-        0,
-        0,
-        50.88798522949219,
-        0,
-        3,
-        43.50787544250488,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Lights_Cyan_scn",
-      "nodeName": "LOD0_Lights_Cyan_scn",
-      "nodePath": [
-        0,
         6
       ],
       "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        50.88798522949219,
+        72.23459243774414,
         0,
         0,
         0,
         0,
-        50.88798522949219,
+        72.23459243774414,
         0,
         0,
         0,
         0,
-        50.88798522949219,
+        72.23459243774414,
         0,
-        3,
-        43.50787544250488,
+        -16.76540756225586,
+        27.099998474121094,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-lights-warm",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-box",
       "localTransform": [
-        71.24020957946777,
+        51.82818603515625,
         0,
         0,
         0,
         0,
-        71.24020957946777,
+        51.82818603515625,
         0,
         0,
         0,
         0,
-        71.24020957946777,
+        51.82818603515625,
         0,
-        -16.98478889465332,
-        34.87374973297119,
+        3,
+        25.399999618530273,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Lights_Warm",
-      "nodeName": "LOD0_Lights_Warm",
+      "mergeBoundary": "LOD0_Hull_box",
+      "nodeName": "LOD0_Hull_box",
       "nodePath": [
         0,
         7
@@ -1422,47 +1957,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        71.24020957946777,
+        51.82818603515625,
         0,
         0,
         0,
         0,
-        71.24020957946777,
+        51.82818603515625,
         0,
         0,
         0,
         0,
-        71.24020957946777,
+        51.82818603515625,
         0,
-        -16.98478889465332,
-        34.87374973297119,
+        3,
+        25.399999618530273,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-livery",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-box2",
       "localTransform": [
-        72.9749526977539,
+        51.82818603515625,
         0,
         0,
         0,
         0,
-        72.9749526977539,
+        51.82818603515625,
         0,
         0,
         0,
         0,
-        72.9749526977539,
+        51.82818603515625,
         0,
-        -15.525047302246094,
-        29.799999237060547,
+        3,
+        25.399999618530273,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Livery",
-      "nodeName": "LOD0_Livery",
+      "mergeBoundary": "LOD0_Hull_box2",
+      "nodeName": "LOD0_Hull_box2",
       "nodePath": [
         0,
         8
@@ -1471,47 +2006,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        72.9749526977539,
+        51.82818603515625,
         0,
         0,
         0,
         0,
-        72.9749526977539,
+        51.82818603515625,
         0,
         0,
         0,
         0,
-        72.9749526977539,
+        51.82818603515625,
         0,
-        -15.525047302246094,
-        29.799999237060547,
+        3,
+        25.399999618530273,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-mechanical",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-graphite",
       "localTransform": [
-        67.18411254882812,
+        72.24015998840332,
         0,
         0,
         0,
         0,
-        67.18411254882812,
+        72.24015998840332,
         0,
         0,
         0,
         0,
-        67.18411254882812,
+        72.24015998840332,
         0,
-        -20.967193603515625,
-        40.24045944213867,
+        -16.659841537475586,
+        25.9994478225708,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_Mechanical",
-      "nodeName": "LOD0_Mechanical",
+      "mergeBoundary": "LOD0_Hull_graphite",
+      "nodeName": "LOD0_Hull_graphite",
       "nodePath": [
         0,
         9
@@ -1520,47 +2055,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        67.18411254882812,
+        72.24015998840332,
         0,
         0,
         0,
         0,
-        67.18411254882812,
+        72.24015998840332,
         0,
         0,
         0,
         0,
-        67.18411254882812,
+        72.24015998840332,
         0,
-        -20.967193603515625,
-        40.24045944213867,
+        -16.659841537475586,
+        25.9994478225708,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-mechanicaldark",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-tooth",
       "localTransform": [
-        56.849998474121094,
+        57.679969787597656,
         0,
         0,
         0,
         0,
-        56.849998474121094,
+        57.679969787597656,
         0,
         0,
         0,
         0,
-        56.849998474121094,
+        57.679969787597656,
         0,
-        1.7760295867919922,
-        21.499999523162842,
+        -0.07898902893066406,
+        27.80500030517578,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD0_MechanicalDark",
-      "nodeName": "LOD0_MechanicalDark",
+      "mergeBoundary": "LOD0_Hull_tooth",
+      "nodeName": "LOD0_Hull_tooth",
       "nodePath": [
         0,
         10
@@ -1569,47 +2104,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        56.849998474121094,
+        57.679969787597656,
         0,
         0,
         0,
         0,
-        56.849998474121094,
+        57.679969787597656,
         0,
         0,
         0,
         0,
-        56.849998474121094,
+        57.679969787597656,
         0,
-        1.7760295867919922,
-        21.499999523162842,
+        -0.07898902893066406,
+        27.80500030517578,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-armor",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-lights-cyan-scn",
       "localTransform": [
-        73.13275527954102,
+        71.54297637939453,
         0,
         0,
         0,
         0,
-        73.13275527954102,
+        71.54297637939453,
         0,
         0,
         0,
         0,
-        73.13275527954102,
+        71.54297637939453,
         0,
-        -15.658519744873047,
-        24.199999809265137,
-        -0.019655227661132812,
+        -16.857025146484375,
+        41.337249755859375,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Armor",
-      "nodeName": "LOD1_Armor",
+      "mergeBoundary": "LOD0_Lights_Cyan_scn",
+      "nodeName": "LOD0_Lights_Cyan_scn",
       "nodePath": [
         0,
         11
@@ -1618,38 +2153,381 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        73.13275527954102,
+        71.54297637939453,
         0,
         0,
         0,
         0,
-        73.13275527954102,
+        71.54297637939453,
         0,
         0,
         0,
         0,
-        73.13275527954102,
+        71.54297637939453,
         0,
-        -15.658519744873047,
-        24.199999809265137,
-        -0.019655227661132812,
+        -16.857025146484375,
+        41.337249755859375,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-livery",
+      "localTransform": [
+        49.400001525878906,
+        0,
+        0,
+        0,
+        0,
+        49.400001525878906,
+        0,
+        0,
+        0,
+        0,
+        49.400001525878906,
+        0,
+        1.442657470703125,
+        30.699999809265137,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Livery",
+      "nodeName": "LOD0_Livery",
+      "nodePath": [
+        0,
+        12
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        49.400001525878906,
+        0,
+        0,
+        0,
+        0,
+        49.400001525878906,
+        0,
+        0,
+        0,
+        0,
+        49.400001525878906,
+        0,
+        1.442657470703125,
+        30.699999809265137,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-mechanical",
+      "localTransform": [
+        41.36711502075195,
+        0,
+        0,
+        0,
+        0,
+        41.36711502075195,
+        0,
+        0,
+        0,
+        0,
+        41.36711502075195,
+        0,
+        -4.119575262069702,
+        41.03218173980713,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Mechanical",
+      "nodeName": "LOD0_Mechanical",
+      "nodePath": [
+        0,
+        13
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        41.36711502075195,
+        0,
+        0,
+        0,
+        0,
+        41.36711502075195,
+        0,
+        0,
+        0,
+        0,
+        41.36711502075195,
+        0,
+        -4.119575262069702,
+        41.03218173980713,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-mechanicaldark",
+      "localTransform": [
+        70.91043853759766,
+        0,
+        0,
+        0,
+        0,
+        70.91043853759766,
+        0,
+        0,
+        0,
+        0,
+        70.91043853759766,
+        0,
+        -18.099563598632812,
+        27.249998092651367,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_MechanicalDark",
+      "nodeName": "LOD0_MechanicalDark",
+      "nodePath": [
+        0,
+        14
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        70.91043853759766,
+        0,
+        0,
+        0,
+        0,
+        70.91043853759766,
+        0,
+        0,
+        0,
+        0,
+        70.91043853759766,
+        0,
+        -18.099563598632812,
+        27.249998092651367,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-warning",
+      "localTransform": [
+        41.61323547363281,
+        0,
+        0,
+        0,
+        0,
+        41.61323547363281,
+        0,
+        0,
+        0,
+        0,
+        41.61323547363281,
+        0,
+        3,
+        34.04999923706055,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Warning",
+      "nodeName": "LOD0_Warning",
+      "nodePath": [
+        0,
+        15
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        41.61323547363281,
+        0,
+        0,
+        0,
+        0,
+        41.61323547363281,
+        0,
+        0,
+        0,
+        0,
+        41.61323547363281,
+        0,
+        3,
+        34.04999923706055,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-armor",
+      "localTransform": [
+        73.31674575805664,
+        0,
+        0,
+        0,
+        0,
+        73.31674575805664,
+        0,
+        0,
+        0,
+        0,
+        73.31674575805664,
+        0,
+        -14.858753204345703,
+        30.01138401031494,
+        0.000308990478515625,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Armor",
+      "nodeName": "LOD1_Armor",
+      "nodePath": [
+        0,
+        16
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        73.31674575805664,
+        0,
+        0,
+        0,
+        0,
+        73.31674575805664,
+        0,
+        0,
+        0,
+        0,
+        73.31674575805664,
+        0,
+        -14.858753204345703,
+        30.01138401031494,
+        0.000308990478515625,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-armor-stencil",
+      "localTransform": [
+        52.080318450927734,
+        0,
+        0,
+        0,
+        0,
+        52.080318450927734,
+        0,
+        0,
+        0,
+        0,
+        52.080318450927734,
+        0,
+        3,
+        33.590003967285156,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Armor_stencil",
+      "nodeName": "LOD1_Armor_stencil",
+      "nodePath": [
+        0,
+        17
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        52.080318450927734,
+        0,
+        0,
+        0,
+        0,
+        52.080318450927734,
+        0,
+        0,
+        0,
+        0,
+        52.080318450927734,
+        0,
+        3,
+        33.590003967285156,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-beacon-amber",
+      "localTransform": [
+        55.053916931152344,
+        0,
+        0,
+        0,
+        0,
+        55.053916931152344,
+        0,
+        0,
+        0,
+        0,
+        55.053916931152344,
+        0,
+        3,
+        32.11499881744385,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Beacon_Amber",
+      "nodeName": "LOD1_Beacon_Amber",
+      "nodePath": [
+        0,
+        18
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        55.053916931152344,
+        0,
+        0,
+        0,
+        0,
+        55.053916931152344,
+        0,
+        0,
+        0,
+        0,
+        55.053916931152344,
+        0,
+        3,
+        32.11499881744385,
+        0,
         1
       ]
     },
     {
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hook-nav-port",
       "localTransform": [
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         -88,
         23.899999618530273,
@@ -1661,23 +2539,23 @@
       "nodeName": "LOD1_HOOK_NAV_PORT",
       "nodePath": [
         0,
-        12
+        19
       ],
       "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
       "role": "dynamic",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         -88,
         23.899999618530273,
@@ -1688,17 +2566,17 @@
     {
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hook-nav-starboard",
       "localTransform": [
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         -88,
         23.899999618530273,
@@ -1710,23 +2588,23 @@
       "nodeName": "LOD1_HOOK_NAV_STARBOARD",
       "nodePath": [
         0,
-        13
+        20
       ],
       "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
       "role": "dynamic",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         0,
         0,
         0,
-        0.25,
+        0.35000038146972656,
         0,
         -88,
         23.899999618530273,
@@ -1737,20 +2615,20 @@
     {
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull",
       "localTransform": [
-        73.02629280090332,
+        72.21874618530273,
         0,
         0,
         0,
         0,
-        73.02629280090332,
+        72.21874618530273,
         0,
         0,
         0,
         0,
-        73.02629280090332,
+        72.21874618530273,
         0,
-        -15.863470077514648,
-        26.852587699890137,
+        -16.749561309814453,
+        27.075708389282227,
         0,
         1
       ],
@@ -1759,26 +2637,124 @@
       "nodeName": "LOD1_Hull",
       "nodePath": [
         0,
-        14
+        21
       ],
       "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        73.02629280090332,
+        72.21874618530273,
         0,
         0,
         0,
         0,
-        73.02629280090332,
+        72.21874618530273,
         0,
         0,
         0,
         0,
-        73.02629280090332,
+        72.21874618530273,
         0,
-        -15.863470077514648,
-        26.852587699890137,
+        -16.749561309814453,
+        27.075708389282227,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-box",
+      "localTransform": [
+        51.82619857788086,
+        0,
+        0,
+        0,
+        0,
+        51.82619857788086,
+        0,
+        0,
+        0,
+        0,
+        51.82619857788086,
+        0,
+        3,
+        25.400001525878906,
+        -0.000518798828125,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Hull_box",
+      "nodeName": "LOD1_Hull_box",
+      "nodePath": [
+        0,
+        22
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        51.82619857788086,
+        0,
+        0,
+        0,
+        0,
+        51.82619857788086,
+        0,
+        0,
+        0,
+        0,
+        51.82619857788086,
+        0,
+        3,
+        25.400001525878906,
+        -0.000518798828125,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-box2",
+      "localTransform": [
+        51.82619857788086,
+        0,
+        0,
+        0,
+        0,
+        51.82619857788086,
+        0,
+        0,
+        0,
+        0,
+        51.82619857788086,
+        0,
+        3,
+        25.40000343322754,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_Hull_box2",
+      "nodeName": "LOD1_Hull_box2",
+      "nodePath": [
+        0,
+        23
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        51.82619857788086,
+        0,
+        0,
+        0,
+        0,
+        51.82619857788086,
+        0,
+        0,
+        0,
+        0,
+        51.82619857788086,
+        0,
+        3,
+        25.40000343322754,
         0,
         1
       ]
@@ -1786,467 +2762,26 @@
     {
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-graphite",
       "localTransform": [
-        60.80765342712402,
+        72.21957206726074,
         0,
         0,
         0,
         0,
-        60.80765342712402,
+        72.21957206726074,
         0,
         0,
         0,
         0,
-        60.80765342712402,
+        72.21957206726074,
         0,
-        -7.654596328735352,
-        25.862255096435547,
-        -0.0002727508544921875,
+        -16.655092239379883,
+        25.983254432678223,
+        0,
         1
       ],
       "materialPipelineKey": "opaque",
       "mergeBoundary": "LOD1_Hull_graphite",
       "nodeName": "LOD1_Hull_graphite",
-      "nodePath": [
-        0,
-        15
-      ],
-      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
-      "worldTransform": [
-        60.80765342712402,
-        0,
-        0,
-        0,
-        0,
-        60.80765342712402,
-        0,
-        0,
-        0,
-        0,
-        60.80765342712402,
-        0,
-        -7.654596328735352,
-        25.862255096435547,
-        -0.0002727508544921875,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-lights-cyan-scn",
-      "localTransform": [
-        50.88798522949219,
-        0,
-        0,
-        0,
-        0,
-        50.88798522949219,
-        0,
-        0,
-        0,
-        0,
-        50.88798522949219,
-        0,
-        3,
-        43.49971008300781,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Lights_Cyan_scn",
-      "nodeName": "LOD1_Lights_Cyan_scn",
-      "nodePath": [
-        0,
-        16
-      ],
-      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
-      "worldTransform": [
-        50.88798522949219,
-        0,
-        0,
-        0,
-        0,
-        50.88798522949219,
-        0,
-        0,
-        0,
-        0,
-        50.88798522949219,
-        0,
-        3,
-        43.49971008300781,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-lights-warm",
-      "localTransform": [
-        71.24020957946777,
-        0,
-        0,
-        0,
-        0,
-        71.24020957946777,
-        0,
-        0,
-        0,
-        0,
-        71.24020957946777,
-        0,
-        -16.98478889465332,
-        34.87374973297119,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Lights_Warm",
-      "nodeName": "LOD1_Lights_Warm",
-      "nodePath": [
-        0,
-        17
-      ],
-      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
-      "worldTransform": [
-        71.24020957946777,
-        0,
-        0,
-        0,
-        0,
-        71.24020957946777,
-        0,
-        0,
-        0,
-        0,
-        71.24020957946777,
-        0,
-        -16.98478889465332,
-        34.87374973297119,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-livery",
-      "localTransform": [
-        56.900001525878906,
-        0,
-        0,
-        0,
-        0,
-        56.900001525878906,
-        0,
-        0,
-        0,
-        0,
-        56.900001525878906,
-        0,
-        1.7749519348144531,
-        29.37597942352295,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Livery",
-      "nodeName": "LOD1_Livery",
-      "nodePath": [
-        0,
-        18
-      ],
-      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
-      "worldTransform": [
-        56.900001525878906,
-        0,
-        0,
-        0,
-        0,
-        56.900001525878906,
-        0,
-        0,
-        0,
-        0,
-        56.900001525878906,
-        0,
-        1.7749519348144531,
-        29.37597942352295,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-mechanical",
-      "localTransform": [
-        67.18411254882812,
-        0,
-        0,
-        0,
-        0,
-        67.18411254882812,
-        0,
-        0,
-        0,
-        0,
-        67.18411254882812,
-        0,
-        -20.967193603515625,
-        40.24048328399658,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_Mechanical",
-      "nodeName": "LOD1_Mechanical",
-      "nodePath": [
-        0,
-        19
-      ],
-      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
-      "worldTransform": [
-        67.18411254882812,
-        0,
-        0,
-        0,
-        0,
-        67.18411254882812,
-        0,
-        0,
-        0,
-        0,
-        67.18411254882812,
-        0,
-        -20.967193603515625,
-        40.24048328399658,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-mechanicaldark",
-      "localTransform": [
-        56.849998474121094,
-        0,
-        0,
-        0,
-        0,
-        56.849998474121094,
-        0,
-        0,
-        0,
-        0,
-        56.849998474121094,
-        0,
-        1.7760295867919922,
-        21.496761798858643,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD1_MechanicalDark",
-      "nodeName": "LOD1_MechanicalDark",
-      "nodePath": [
-        0,
-        20
-      ],
-      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
-      "worldTransform": [
-        56.849998474121094,
-        0,
-        0,
-        0,
-        0,
-        56.849998474121094,
-        0,
-        0,
-        0,
-        0,
-        56.849998474121094,
-        0,
-        1.7760295867919922,
-        21.496761798858643,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-armor",
-      "localTransform": [
-        72.9134750366211,
-        0,
-        0,
-        0,
-        0,
-        72.9134750366211,
-        0,
-        0,
-        0,
-        0,
-        72.9134750366211,
-        0,
-        -15.103546142578125,
-        24.20000171661377,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_Armor",
-      "nodeName": "LOD2_Armor",
-      "nodePath": [
-        0,
-        21
-      ],
-      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
-      "role": "immutable",
-      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
-      "worldTransform": [
-        72.9134750366211,
-        0,
-        0,
-        0,
-        0,
-        72.9134750366211,
-        0,
-        0,
-        0,
-        0,
-        72.9134750366211,
-        0,
-        -15.103546142578125,
-        24.20000171661377,
-        0,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hook-nav-port",
-      "localTransform": [
-        0.25,
-        0,
-        0,
-        0,
-        0,
-        0.25,
-        0,
-        0,
-        0,
-        0,
-        0.25,
-        0,
-        -88,
-        23.900001525878906,
-        -24,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_HOOK_NAV_PORT",
-      "nodeName": "LOD2_HOOK_NAV_PORT",
-      "nodePath": [
-        0,
-        22
-      ],
-      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
-      "role": "dynamic",
-      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
-      "worldTransform": [
-        0.25,
-        0,
-        0,
-        0,
-        0,
-        0.25,
-        0,
-        0,
-        0,
-        0,
-        0.25,
-        0,
-        -88,
-        23.900001525878906,
-        -24,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hook-nav-starboard",
-      "localTransform": [
-        0.25,
-        0,
-        0,
-        0,
-        0,
-        0.25,
-        0,
-        0,
-        0,
-        0,
-        0.25,
-        0,
-        -88,
-        23.900001525878906,
-        24,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
-      "nodeName": "LOD2_HOOK_NAV_STARBOARD",
-      "nodePath": [
-        0,
-        23
-      ],
-      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
-      "role": "dynamic",
-      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
-      "worldTransform": [
-        0.25,
-        0,
-        0,
-        0,
-        0,
-        0.25,
-        0,
-        0,
-        0,
-        0,
-        0.25,
-        0,
-        -88,
-        23.900001525878906,
-        24,
-        1
-      ]
-    },
-    {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull",
-      "localTransform": [
-        72.56696319580078,
-        0,
-        0,
-        0,
-        0,
-        72.56696319580078,
-        0,
-        0,
-        0,
-        0,
-        72.56696319580078,
-        0,
-        -16.552467346191406,
-        27.049999237060547,
-        0,
-        1
-      ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_Hull",
-      "nodeName": "LOD2_Hull",
       "nodePath": [
         0,
         24
@@ -2255,47 +2790,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        72.56696319580078,
+        72.21957206726074,
         0,
         0,
         0,
         0,
-        72.56696319580078,
+        72.21957206726074,
         0,
         0,
         0,
         0,
-        72.56696319580078,
+        72.21957206726074,
         0,
-        -16.552467346191406,
-        27.049999237060547,
+        -16.655092239379883,
+        25.983254432678223,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-graphite",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-tooth",
       "localTransform": [
-        59.75836372375488,
+        57.66273880004883,
         0,
         0,
         0,
         0,
-        59.75836372375488,
+        57.66273880004883,
         0,
         0,
         0,
         0,
-        59.75836372375488,
+        57.66273880004883,
         0,
-        -8.568914413452148,
-        25.65851402282715,
+        -0.06896018981933594,
+        27.8099308013916,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_Hull_graphite",
-      "nodeName": "LOD2_Hull_graphite",
+      "mergeBoundary": "LOD1_Hull_tooth",
+      "nodeName": "LOD1_Hull_tooth",
       "nodePath": [
         0,
         25
@@ -2304,47 +2839,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        59.75836372375488,
+        57.66273880004883,
         0,
         0,
         0,
         0,
-        59.75836372375488,
+        57.66273880004883,
         0,
         0,
         0,
         0,
-        59.75836372375488,
+        57.66273880004883,
         0,
-        -8.568914413452148,
-        25.65851402282715,
+        -0.06896018981933594,
+        27.8099308013916,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-lights-cyan-scn",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-lights-cyan-scn",
       "localTransform": [
-        50.88798522949219,
+        71.54297637939453,
         0,
         0,
         0,
         0,
-        50.88798522949219,
+        71.54297637939453,
         0,
         0,
         0,
         0,
-        50.88798522949219,
+        71.54297637939453,
         0,
-        3,
-        43.56096076965332,
+        -16.857025146484375,
+        41.329084396362305,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_Lights_Cyan_scn",
-      "nodeName": "LOD2_Lights_Cyan_scn",
+      "mergeBoundary": "LOD1_Lights_Cyan_scn",
+      "nodeName": "LOD1_Lights_Cyan_scn",
       "nodePath": [
         0,
         26
@@ -2353,47 +2888,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        50.88798522949219,
+        71.54297637939453,
         0,
         0,
         0,
         0,
-        50.88798522949219,
+        71.54297637939453,
         0,
         0,
         0,
         0,
-        50.88798522949219,
+        71.54297637939453,
         0,
-        3,
-        43.56096076965332,
+        -16.857025146484375,
+        41.329084396362305,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-lights-warm",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-livery",
       "localTransform": [
-        61.84172058105469,
+        49.400001525878906,
         0,
         0,
         0,
         0,
-        61.84172058105469,
+        49.400001525878906,
         0,
         0,
         0,
         0,
-        61.84172058105469,
+        49.400001525878906,
         0,
-        -26.383277893066406,
-        34.89125156402588,
+        1.442657470703125,
+        30.699999809265137,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_Lights_Warm",
-      "nodeName": "LOD2_Lights_Warm",
+      "mergeBoundary": "LOD1_Livery",
+      "nodeName": "LOD1_Livery",
       "nodePath": [
         0,
         27
@@ -2402,47 +2937,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        61.84172058105469,
+        49.400001525878906,
         0,
         0,
         0,
         0,
-        61.84172058105469,
+        49.400001525878906,
         0,
         0,
         0,
         0,
-        61.84172058105469,
+        49.400001525878906,
         0,
-        -26.383277893066406,
-        34.89125156402588,
+        1.442657470703125,
+        30.699999809265137,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-livery",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-mechanical",
       "localTransform": [
-        56.900001525878906,
+        41.36711502075195,
         0,
         0,
         0,
         0,
-        56.900001525878906,
+        41.36711502075195,
         0,
         0,
         0,
         0,
-        56.900001525878906,
+        41.36711502075195,
         0,
-        1.559640884399414,
-        30.43614387512207,
+        -4.119575262069702,
+        41.03222846984863,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_Livery",
-      "nodeName": "LOD2_Livery",
+      "mergeBoundary": "LOD1_Mechanical",
+      "nodeName": "LOD1_Mechanical",
       "nodePath": [
         0,
         28
@@ -2451,47 +2986,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        56.900001525878906,
+        41.36711502075195,
         0,
         0,
         0,
         0,
-        56.900001525878906,
+        41.36711502075195,
         0,
         0,
         0,
         0,
-        56.900001525878906,
+        41.36711502075195,
         0,
-        1.559640884399414,
-        30.43614387512207,
+        -4.119575262069702,
+        41.03222846984863,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-mechanical",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-mechanicaldark",
       "localTransform": [
-        66.8481273651123,
+        70.91043853759766,
         0,
         0,
         0,
         0,
-        66.8481273651123,
+        70.91043853759766,
         0,
         0,
         0,
         0,
-        66.8481273651123,
+        70.91043853759766,
         0,
-        -21.260522842407227,
-        40.240506172180176,
+        -18.099563598632812,
+        27.249998092651367,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_Mechanical",
-      "nodeName": "LOD2_Mechanical",
+      "mergeBoundary": "LOD1_MechanicalDark",
+      "nodeName": "LOD1_MechanicalDark",
       "nodePath": [
         0,
         29
@@ -2500,47 +3035,47 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        66.8481273651123,
+        70.91043853759766,
         0,
         0,
         0,
         0,
-        66.8481273651123,
+        70.91043853759766,
         0,
         0,
         0,
         0,
-        66.8481273651123,
+        70.91043853759766,
         0,
-        -21.260522842407227,
-        40.240506172180176,
+        -18.099563598632812,
+        27.249998092651367,
         0,
         1
       ]
     },
     {
-      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-mechanicaldark",
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-warning",
       "localTransform": [
-        56.849998474121094,
+        41.61323928833008,
         0,
         0,
         0,
         0,
-        56.849998474121094,
+        41.61323928833008,
         0,
         0,
         0,
         0,
-        56.849998474121094,
+        41.61323928833008,
         0,
-        1.4889469146728516,
-        20.550000190734863,
+        3.0000038146972656,
+        34.04999923706055,
         0,
         1
       ],
       "materialPipelineKey": "opaque",
-      "mergeBoundary": "LOD2_MechanicalDark",
-      "nodeName": "LOD2_MechanicalDark",
+      "mergeBoundary": "LOD1_Warning",
+      "nodeName": "LOD1_Warning",
       "nodePath": [
         0,
         30
@@ -2549,20 +3084,755 @@
       "role": "immutable",
       "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "worldTransform": [
-        56.849998474121094,
+        41.61323928833008,
         0,
         0,
         0,
         0,
-        56.849998474121094,
+        41.61323928833008,
         0,
         0,
         0,
         0,
-        56.849998474121094,
+        41.61323928833008,
         0,
-        1.4889469146728516,
-        20.550000190734863,
+        3.0000038146972656,
+        34.04999923706055,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-armor",
+      "localTransform": [
+        72.9788589477539,
+        0,
+        0,
+        0,
+        0,
+        72.9788589477539,
+        0,
+        0,
+        0,
+        0,
+        72.9788589477539,
+        0,
+        -15.162094116210938,
+        30.895668029785156,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Armor",
+      "nodeName": "LOD2_Armor",
+      "nodePath": [
+        0,
+        31
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        72.9788589477539,
+        0,
+        0,
+        0,
+        0,
+        72.9788589477539,
+        0,
+        0,
+        0,
+        0,
+        72.9788589477539,
+        0,
+        -15.162094116210938,
+        30.895668029785156,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-armor-stencil",
+      "localTransform": [
+        1.0235023498535156,
+        0,
+        0,
+        0,
+        0,
+        1.0235023498535156,
+        0,
+        0,
+        0,
+        0,
+        1.0235023498535156,
+        0,
+        -47.56404113769531,
+        33.55108070373535,
+        48.848819732666016,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Armor_stencil",
+      "nodeName": "LOD2_Armor_stencil",
+      "nodePath": [
+        0,
+        32
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        1.0235023498535156,
+        0,
+        0,
+        0,
+        0,
+        1.0235023498535156,
+        0,
+        0,
+        0,
+        0,
+        1.0235023498535156,
+        0,
+        -47.56404113769531,
+        33.55108070373535,
+        48.848819732666016,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-beacon-amber",
+      "localTransform": [
+        55.053916931152344,
+        0,
+        0,
+        0,
+        0,
+        55.053916931152344,
+        0,
+        0,
+        0,
+        0,
+        55.053916931152344,
+        0,
+        3,
+        33.599998474121094,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Beacon_Amber",
+      "nodeName": "LOD2_Beacon_Amber",
+      "nodePath": [
+        0,
+        33
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        55.053916931152344,
+        0,
+        0,
+        0,
+        0,
+        55.053916931152344,
+        0,
+        0,
+        0,
+        0,
+        55.053916931152344,
+        0,
+        3,
+        33.599998474121094,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hook-nav-port",
+      "localTransform": [
+        0.35000133514404297,
+        0,
+        0,
+        0,
+        0,
+        0.35000133514404297,
+        0,
+        0,
+        0,
+        0,
+        0.35000133514404297,
+        0,
+        -88.00000381469727,
+        23.899999618530273,
+        -24.000000953674316,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_HOOK_NAV_PORT",
+      "nodeName": "LOD2_HOOK_NAV_PORT",
+      "nodePath": [
+        0,
+        34
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        0.35000133514404297,
+        0,
+        0,
+        0,
+        0,
+        0.35000133514404297,
+        0,
+        0,
+        0,
+        0,
+        0.35000133514404297,
+        0,
+        -88.00000381469727,
+        23.899999618530273,
+        -24.000000953674316,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hook-nav-starboard",
+      "localTransform": [
+        0.35000133514404297,
+        0,
+        0,
+        0,
+        0,
+        0.35000133514404297,
+        0,
+        0,
+        0,
+        0,
+        0.35000133514404297,
+        0,
+        -88.00000381469727,
+        23.899999618530273,
+        24.000000953674316,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_HOOK_NAV_STARBOARD",
+      "nodeName": "LOD2_HOOK_NAV_STARBOARD",
+      "nodePath": [
+        0,
+        35
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        0.35000133514404297,
+        0,
+        0,
+        0,
+        0,
+        0.35000133514404297,
+        0,
+        0,
+        0,
+        0,
+        0.35000133514404297,
+        0,
+        -88.00000381469727,
+        23.899999618530273,
+        24.000000953674316,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull",
+      "localTransform": [
+        72.11294746398926,
+        0,
+        0,
+        0,
+        0,
+        72.11294746398926,
+        0,
+        0,
+        0,
+        0,
+        72.11294746398926,
+        0,
+        -17.112234115600586,
+        27.075706481933594,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Hull",
+      "nodeName": "LOD2_Hull",
+      "nodePath": [
+        0,
+        36
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        72.11294746398926,
+        0,
+        0,
+        0,
+        0,
+        72.11294746398926,
+        0,
+        0,
+        0,
+        0,
+        72.11294746398926,
+        0,
+        -17.112234115600586,
+        27.075706481933594,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-box",
+      "localTransform": [
+        52.01600646972656,
+        0,
+        0,
+        0,
+        0,
+        52.01600646972656,
+        0,
+        0,
+        0,
+        0,
+        52.01600646972656,
+        0,
+        3.1685218811035156,
+        25.865421295166016,
+        -0.0111846923828125,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Hull_box",
+      "nodeName": "LOD2_Hull_box",
+      "nodePath": [
+        0,
+        37
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        52.01600646972656,
+        0,
+        0,
+        0,
+        0,
+        52.01600646972656,
+        0,
+        0,
+        0,
+        0,
+        52.01600646972656,
+        0,
+        3.1685218811035156,
+        25.865421295166016,
+        -0.0111846923828125,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-box2",
+      "localTransform": [
+        51.847482681274414,
+        0,
+        0,
+        0,
+        0,
+        51.847482681274414,
+        0,
+        0,
+        0,
+        0,
+        51.847482681274414,
+        0,
+        2.999998092651367,
+        25.40001678466797,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Hull_box2",
+      "nodeName": "LOD2_Hull_box2",
+      "nodePath": [
+        0,
+        38
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        51.847482681274414,
+        0,
+        0,
+        0,
+        0,
+        51.847482681274414,
+        0,
+        0,
+        0,
+        0,
+        51.847482681274414,
+        0,
+        2.999998092651367,
+        25.40001678466797,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-graphite",
+      "localTransform": [
+        72.3881893157959,
+        0,
+        0,
+        0,
+        0,
+        72.3881893157959,
+        0,
+        0,
+        0,
+        0,
+        72.3881893157959,
+        0,
+        -16.779634475708008,
+        25.705824851989746,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Hull_graphite",
+      "nodeName": "LOD2_Hull_graphite",
+      "nodePath": [
+        0,
+        39
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        72.3881893157959,
+        0,
+        0,
+        0,
+        0,
+        72.3881893157959,
+        0,
+        0,
+        0,
+        0,
+        72.3881893157959,
+        0,
+        -16.779634475708008,
+        25.705824851989746,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-tooth",
+      "localTransform": [
+        56.19674491882324,
+        0,
+        0,
+        0,
+        0,
+        56.19674491882324,
+        0,
+        0,
+        0,
+        0,
+        56.19674491882324,
+        0,
+        0.1553497314453125,
+        27.599994659423828,
+        0.0000019073486328125,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Hull_tooth",
+      "nodeName": "LOD2_Hull_tooth",
+      "nodePath": [
+        0,
+        40
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        56.19674491882324,
+        0,
+        0,
+        0,
+        0,
+        56.19674491882324,
+        0,
+        0,
+        0,
+        0,
+        56.19674491882324,
+        0,
+        0.1553497314453125,
+        27.599994659423828,
+        0.0000019073486328125,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-lights-cyan-scn",
+      "localTransform": [
+        71.54298210144043,
+        0,
+        0,
+        0,
+        0,
+        71.54298210144043,
+        0,
+        0,
+        0,
+        0,
+        71.54298210144043,
+        0,
+        -16.857027053833008,
+        41.4124174118042,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Lights_Cyan_scn",
+      "nodeName": "LOD2_Lights_Cyan_scn",
+      "nodePath": [
+        0,
+        41
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        71.54298210144043,
+        0,
+        0,
+        0,
+        0,
+        71.54298210144043,
+        0,
+        0,
+        0,
+        0,
+        71.54298210144043,
+        0,
+        -16.857027053833008,
+        41.4124174118042,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-livery",
+      "localTransform": [
+        49.400001525878906,
+        0,
+        0,
+        0,
+        0,
+        49.400001525878906,
+        0,
+        0,
+        0,
+        0,
+        49.400001525878906,
+        0,
+        1.2552680969238281,
+        30.699999809265137,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Livery",
+      "nodeName": "LOD2_Livery",
+      "nodePath": [
+        0,
+        42
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        49.400001525878906,
+        0,
+        0,
+        0,
+        0,
+        49.400001525878906,
+        0,
+        0,
+        0,
+        0,
+        49.400001525878906,
+        0,
+        1.2552680969238281,
+        30.699999809265137,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-mechanical",
+      "localTransform": [
+        41.30712127685547,
+        0,
+        0,
+        0,
+        0,
+        41.30712127685547,
+        0,
+        0,
+        0,
+        0,
+        41.30712127685547,
+        0,
+        -4.119575381278992,
+        41.03222942352295,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Mechanical",
+      "nodeName": "LOD2_Mechanical",
+      "nodePath": [
+        0,
+        43
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        41.30712127685547,
+        0,
+        0,
+        0,
+        0,
+        41.30712127685547,
+        0,
+        0,
+        0,
+        0,
+        41.30712127685547,
+        0,
+        -4.119575381278992,
+        41.03222942352295,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-mechanicaldark",
+      "localTransform": [
+        70.59415817260742,
+        0,
+        0,
+        0,
+        0,
+        70.59415817260742,
+        0,
+        0,
+        0,
+        0,
+        70.59415817260742,
+        0,
+        -18.415843963623047,
+        27.249999046325684,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_MechanicalDark",
+      "nodeName": "LOD2_MechanicalDark",
+      "nodePath": [
+        0,
+        44
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        70.59415817260742,
+        0,
+        0,
+        0,
+        0,
+        70.59415817260742,
+        0,
+        0,
+        0,
+        0,
+        70.59415817260742,
+        0,
+        -18.415843963623047,
+        27.249999046325684,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-warning",
+      "localTransform": [
+        41.61323547363281,
+        0,
+        0,
+        0,
+        0,
+        41.61323547363281,
+        0,
+        0,
+        0,
+        0,
+        41.61323547363281,
+        0,
+        3.0000038146972656,
+        34.032501220703125,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_Warning",
+      "nodeName": "LOD2_Warning",
+      "nodePath": [
+        0,
+        45
+      ],
+      "parentId": "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
+      "worldTransform": [
+        41.61323547363281,
+        0,
+        0,
+        0,
+        0,
+        41.61323547363281,
+        0,
+        0,
+        0,
+        0,
+        41.61323547363281,
+        0,
+        3.0000038146972656,
+        34.032501220703125,
         0,
         1
       ]
@@ -2618,21 +3888,21 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "3b368385b9021c8f23f6f93947c297a031738c92ae5a3b43262d9c328a3f26d0"
+      "sha256": "7e053b6a839db7d207c91ab9820997cecaa7ee20e70dad53dd9f57d59521b661"
     },
     "sourceGlb": {
-      "bytes": 909464,
-      "sha256": "d329b3ee3f4ed1de0d5ceacb40cfd70b0f44637de9e51742b0d1384fd40cefe1",
+      "bytes": 1109320,
+      "sha256": "3d20fc85ccbea84cd3bd74419ed57e11b0471ec1c6147f00200d59e70de77e78",
       "uri": "var_station_trade_hub_scn_overlay_v01.glb"
     },
     "sourceManifest": {
-      "bytes": 23081,
-      "sha256": "72a8e9a0416b154e46ef3a8b0c1510c0707e4e3eb8bdd1fc5f00b2b494afb4db",
+      "bytes": 31136,
+      "sha256": "5b03a6839bee7f7bcdb6f36369a64cdef75df3d8f7e9f42c317e009dd11ed1fc",
       "uri": "assets/ships/render-packages/inputs/var-station-trade-hub-scn-overlay-v01.json"
     }
   },
   "render": {
-    "bytes": 790620,
+    "bytes": 993424,
     "resources": [
       {
         "bytes": 10835,
@@ -2671,30 +3941,30 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "3df8ed250f1ba09b7d00707e96e65297daf63b70c6e679f82e86bcd93290f610",
+    "sha256": "0a3bc3841a09734bd4f916f26d8badd99490593deec7850561bed5c3f2fbb57f",
     "uri": "render.glb"
   },
   "runtime": {
     "bounds": {
       "center": [
-        -15.65475082397461,
-        34.41138698813367,
-        -0.020643234252929688
+        -15.379352569580078,
+        34.66241483960193,
+        0
       ],
       "max": [
-        57.80992889404297,
-        53.12453826723033,
-        57.76607867853356
+        58.46647644042969,
+        53.12752876976759,
+        57.679969787597656
       ],
       "min": [
-        -89.11943054199219,
-        15.698235709037016,
-        -57.80736514703942
+        -89.22518157958984,
+        16.19730090943626,
+        -57.679969787597656
       ],
       "size": [
-        146.92935943603516,
-        37.42630255819331,
-        115.57344382557298
+        147.69165802001953,
+        36.93022786033133,
+        115.35993957519531
       ]
     },
     "hidden": [
@@ -2704,17 +3974,17 @@
     "markers": [
       {
         "matrix": [
-          0.25,
+          0.35000038146972656,
           0,
           0,
           0,
           0,
-          0.25,
+          0.35000038146972656,
           0,
           0,
           0,
           0,
-          0.25,
+          0.35000038146972656,
           0,
           -88,
           23.899999618530273,
@@ -2722,7 +3992,7 @@
           1
         ],
         "name": "LOD0_HOOK_NAV_PORT",
-        "planIndex": 4,
+        "planIndex": 6,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod0"
@@ -2740,17 +4010,17 @@
       },
       {
         "matrix": [
-          0.25,
+          0.35000038146972656,
           0,
           0,
           0,
           0,
-          0.25,
+          0.35000038146972656,
           0,
           0,
           0,
           0,
-          0.25,
+          0.35000038146972656,
           0,
           -88,
           23.899999618530273,
@@ -2758,7 +4028,7 @@
           1
         ],
         "name": "LOD0_HOOK_NAV_STARBOARD",
-        "planIndex": 6,
+        "planIndex": 8,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod0"
@@ -2776,17 +4046,17 @@
       },
       {
         "matrix": [
-          0.25,
+          0.35000038146972656,
           0,
           0,
           0,
           0,
-          0.25,
+          0.35000038146972656,
           0,
           0,
           0,
           0,
-          0.25,
+          0.35000038146972656,
           0,
           -88,
           23.899999618530273,
@@ -2794,7 +4064,7 @@
           1
         ],
         "name": "LOD1_HOOK_NAV_PORT",
-        "planIndex": 16,
+        "planIndex": 23,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod1"
@@ -2812,17 +4082,17 @@
       },
       {
         "matrix": [
-          0.25,
+          0.35000038146972656,
           0,
           0,
           0,
           0,
-          0.25,
+          0.35000038146972656,
           0,
           0,
           0,
           0,
-          0.25,
+          0.35000038146972656,
           0,
           -88,
           23.899999618530273,
@@ -2830,7 +4100,7 @@
           1
         ],
         "name": "LOD1_HOOK_NAV_STARBOARD",
-        "planIndex": 18,
+        "planIndex": 25,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod1"
@@ -2848,25 +4118,25 @@
       },
       {
         "matrix": [
-          0.25,
+          0.35000133514404297,
           0,
           0,
           0,
           0,
-          0.25,
+          0.35000133514404297,
           0,
           0,
           0,
           0,
-          0.25,
+          0.35000133514404297,
           0,
-          -88,
-          23.900001525878906,
-          -24,
+          -88.00000381469727,
+          23.899999618530273,
+          -24.000000953674316,
           1
         ],
         "name": "LOD2_HOOK_NAV_PORT",
-        "planIndex": 28,
+        "planIndex": 40,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod2"
@@ -2884,25 +4154,25 @@
       },
       {
         "matrix": [
-          0.25,
+          0.35000133514404297,
           0,
           0,
           0,
           0,
-          0.25,
+          0.35000133514404297,
           0,
           0,
           0,
           0,
-          0.25,
+          0.35000133514404297,
           0,
-          -88,
-          23.900001525878906,
-          24,
+          -88.00000381469727,
+          23.899999618530273,
+          24.000000953674316,
           1
         ],
         "name": "LOD2_HOOK_NAV_STARBOARD",
-        "planIndex": 30,
+        "planIndex": 42,
         "tags": {
           "damageRole": "navLight",
           "lod": "lod2"
@@ -2921,9 +4191,10 @@
     ],
     "materialProfileRoles": {
       "accent": 3,
-      "hull": 10,
+      "hull": 22,
       "mechanical": 6,
-      "signal": 12
+      "signal": 12,
+      "warning": 3
     },
     "materialProfiles": [
       {
@@ -2938,6 +4209,11 @@
       },
       {
         "allowTextures": true,
+        "planIndex": 4,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
         "planIndex": 5,
         "role": "signal"
       },
@@ -2948,53 +4224,58 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 8,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 9,
-        "role": "hull"
+        "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 10,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 11,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 12,
-        "role": "accent"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 13,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 14,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 15,
         "role": "hull"
       },
       {
         "allowTextures": true,
-        "planIndex": 17,
+        "planIndex": 11,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 12,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 13,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 14,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 15,
         "role": "signal"
       },
       {
         "allowTextures": true,
+        "planIndex": 16,
+        "role": "accent"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 17,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 18,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
         "planIndex": 19,
-        "role": "signal"
+        "role": "warning"
       },
       {
         "allowTextures": true,
@@ -3013,23 +4294,13 @@
       },
       {
         "allowTextures": true,
-        "planIndex": 23,
+        "planIndex": 24,
         "role": "signal"
       },
       {
         "allowTextures": true,
-        "planIndex": 24,
-        "role": "accent"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 25,
-        "role": "mechanical"
-      },
-      {
-        "allowTextures": true,
         "planIndex": 26,
-        "role": "mechanical"
+        "role": "signal"
       },
       {
         "allowTextures": true,
@@ -3038,70 +4309,145 @@
       },
       {
         "allowTextures": true,
+        "planIndex": 28,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
         "planIndex": 29,
-        "role": "signal"
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 30,
+        "role": "hull"
       },
       {
         "allowTextures": true,
         "planIndex": 31,
-        "role": "signal"
+        "role": "hull"
       },
       {
         "allowTextures": true,
         "planIndex": 32,
-        "role": "hull"
+        "role": "signal"
       },
       {
         "allowTextures": true,
         "planIndex": 33,
-        "role": "hull"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 34,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 35,
-        "role": "signal"
-      },
-      {
-        "allowTextures": true,
-        "planIndex": 36,
         "role": "accent"
       },
       {
         "allowTextures": true,
-        "planIndex": 37,
+        "planIndex": 34,
         "role": "mechanical"
       },
       {
         "allowTextures": true,
-        "planIndex": 38,
+        "planIndex": 35,
         "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 36,
+        "role": "warning"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 37,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 38,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 39,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 41,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 43,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 44,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 45,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 46,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 47,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 48,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 49,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 50,
+        "role": "accent"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 51,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 52,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 53,
+        "role": "warning"
       }
     ],
-    "nodeCount": 39,
+    "nodeCount": 54,
     "primitives": [
       {
         "canopy": false,
         "matrix": [
-          73.13996315002441,
+          73.32431030273438,
           0,
           0,
           0,
           0,
-          73.13996315002441,
+          73.32431030273438,
           0,
           0,
           0,
           0,
-          73.13996315002441,
+          73.32431030273438,
           0,
-          -15.660039901733398,
-          24.200000762939453,
-          -0.020643234252929688,
+          -14.857833862304688,
+          30,
+          0,
           1
         ],
         "name": "LOD0_Armor",
@@ -3114,17 +4460,71 @@
       {
         "canopy": false,
         "matrix": [
-          0.25,
+          52.167701721191406,
           0,
           0,
           0,
           0,
-          0.25,
+          52.167701721191406,
           0,
           0,
           0,
           0,
-          0.25,
+          52.167701721191406,
+          0,
+          3.002696990966797,
+          33.590003967285156,
+          -0.031658172607421875,
+          1
+        ],
+        "name": "LOD0_Armor_stencil",
+        "planIndex": 4,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          55.053916931152344,
+          0,
+          0,
+          0,
+          0,
+          55.053916931152344,
+          0,
+          0,
+          0,
+          0,
+          55.053916931152344,
+          0,
+          3,
+          32.11499881744385,
+          0,
+          1
+        ],
+        "name": "LOD0_Beacon_Amber",
+        "planIndex": 5,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.35000038146972656,
+          0,
+          0,
+          0,
+          0,
+          0.35000038146972656,
+          0,
+          0,
+          0,
+          0,
+          0.35000038146972656,
           0,
           -88,
           23.899999618530273,
@@ -3132,34 +4532,6 @@
           1
         ],
         "name": "LOD0_HOOK_NAV_PORT_1",
-        "planIndex": 5,
-        "tags": {
-          "canopy": false,
-          "damageRole": "navLight",
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.25,
-          0,
-          0,
-          0,
-          0,
-          0.25,
-          0,
-          0,
-          0,
-          0,
-          0.25,
-          0,
-          -88,
-          23.899999618530273,
-          24,
-          1
-        ],
-        "name": "LOD0_HOOK_NAV_STARBOARD_1",
         "planIndex": 7,
         "tags": {
           "canopy": false,
@@ -3170,78 +4542,52 @@
       {
         "canopy": false,
         "matrix": [
-          73.03141212463379,
+          0.35000038146972656,
           0,
           0,
           0,
           0,
-          73.03141212463379,
+          0.35000038146972656,
           0,
           0,
           0,
           0,
-          73.03141212463379,
+          0.35000038146972656,
           0,
-          -15.868589401245117,
-          26.84999942779541,
+          -88,
+          23.899999618530273,
+          24,
+          1
+        ],
+        "name": "LOD0_HOOK_NAV_STARBOARD_1",
+        "planIndex": 9,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          72.23459243774414,
+          0,
+          0,
+          0,
+          0,
+          72.23459243774414,
+          0,
+          0,
+          0,
+          0,
+          72.23459243774414,
+          0,
+          -16.76540756225586,
+          27.099998474121094,
           0,
           1
         ],
         "name": "LOD0_Hull",
-        "planIndex": 8,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          60.81098937988281,
-          0,
-          0,
-          0,
-          0,
-          60.81098937988281,
-          0,
-          0,
-          0,
-          0,
-          60.81098937988281,
-          0,
-          -7.6512603759765625,
-          25.86664581298828,
-          0,
-          1
-        ],
-        "name": "LOD0_Hull_graphite",
-        "planIndex": 9,
-        "tags": {
-          "canopy": false,
-          "lod": "lod0"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          50.88798522949219,
-          0,
-          0,
-          0,
-          0,
-          50.88798522949219,
-          0,
-          0,
-          0,
-          0,
-          50.88798522949219,
-          0,
-          3,
-          43.50787544250488,
-          0,
-          1
-        ],
-        "name": "LOD0_Lights_Cyan_scn",
         "planIndex": 10,
         "tags": {
           "canopy": false,
@@ -3251,24 +4597,24 @@
       {
         "canopy": false,
         "matrix": [
-          71.24020957946777,
+          51.82818603515625,
           0,
           0,
           0,
           0,
-          71.24020957946777,
+          51.82818603515625,
           0,
           0,
           0,
           0,
-          71.24020957946777,
+          51.82818603515625,
           0,
-          -16.98478889465332,
-          34.87374973297119,
+          3,
+          25.399999618530273,
           0,
           1
         ],
-        "name": "LOD0_Lights_Warm",
+        "name": "LOD0_Hull_box",
         "planIndex": 11,
         "tags": {
           "canopy": false,
@@ -3278,24 +4624,24 @@
       {
         "canopy": false,
         "matrix": [
-          72.9749526977539,
+          51.82818603515625,
           0,
           0,
           0,
           0,
-          72.9749526977539,
+          51.82818603515625,
           0,
           0,
           0,
           0,
-          72.9749526977539,
+          51.82818603515625,
           0,
-          -15.525047302246094,
-          29.799999237060547,
+          3,
+          25.399999618530273,
           0,
           1
         ],
-        "name": "LOD0_Livery",
+        "name": "LOD0_Hull_box2",
         "planIndex": 12,
         "tags": {
           "canopy": false,
@@ -3305,24 +4651,24 @@
       {
         "canopy": false,
         "matrix": [
-          67.18411254882812,
+          72.24015998840332,
           0,
           0,
           0,
           0,
-          67.18411254882812,
+          72.24015998840332,
           0,
           0,
           0,
           0,
-          67.18411254882812,
+          72.24015998840332,
           0,
-          -20.967193603515625,
-          40.24045944213867,
+          -16.659841537475586,
+          25.9994478225708,
           0,
           1
         ],
-        "name": "LOD0_Mechanical",
+        "name": "LOD0_Hull_graphite",
         "planIndex": 13,
         "tags": {
           "canopy": false,
@@ -3332,24 +4678,24 @@
       {
         "canopy": false,
         "matrix": [
-          56.849998474121094,
+          57.679969787597656,
           0,
           0,
           0,
           0,
-          56.849998474121094,
+          57.679969787597656,
           0,
           0,
           0,
           0,
-          56.849998474121094,
+          57.679969787597656,
           0,
-          1.7760295867919922,
-          21.499999523162842,
+          -0.07898902893066406,
+          27.80500030517578,
           0,
           1
         ],
-        "name": "LOD0_MechanicalDark",
+        "name": "LOD0_Hull_tooth",
         "planIndex": 14,
         "tags": {
           "canopy": false,
@@ -3359,107 +4705,159 @@
       {
         "canopy": false,
         "matrix": [
-          73.13275527954102,
+          71.54297637939453,
           0,
           0,
           0,
           0,
-          73.13275527954102,
+          71.54297637939453,
           0,
           0,
           0,
           0,
-          73.13275527954102,
+          71.54297637939453,
           0,
-          -15.658519744873047,
-          24.199999809265137,
-          -0.019655227661132812,
+          -16.857025146484375,
+          41.337249755859375,
+          0,
           1
         ],
-        "name": "LOD1_Armor",
+        "name": "LOD0_Lights_Cyan_scn",
         "planIndex": 15,
         "tags": {
           "canopy": false,
-          "lod": "lod1"
+          "lod": "lod0"
         }
       },
       {
         "canopy": false,
         "matrix": [
-          0.25,
+          49.400001525878906,
           0,
           0,
           0,
           0,
-          0.25,
+          49.400001525878906,
           0,
           0,
           0,
           0,
-          0.25,
+          49.400001525878906,
           0,
-          -88,
-          23.899999618530273,
-          -24,
+          1.442657470703125,
+          30.699999809265137,
+          0,
           1
         ],
-        "name": "LOD1_HOOK_NAV_PORT_1",
+        "name": "LOD0_Livery",
+        "planIndex": 16,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          41.36711502075195,
+          0,
+          0,
+          0,
+          0,
+          41.36711502075195,
+          0,
+          0,
+          0,
+          0,
+          41.36711502075195,
+          0,
+          -4.119575262069702,
+          41.03218173980713,
+          0,
+          1
+        ],
+        "name": "LOD0_Mechanical",
         "planIndex": 17,
         "tags": {
           "canopy": false,
-          "damageRole": "navLight",
-          "lod": "lod1"
+          "lod": "lod0"
         }
       },
       {
         "canopy": false,
         "matrix": [
-          0.25,
+          70.91043853759766,
           0,
           0,
           0,
           0,
-          0.25,
+          70.91043853759766,
           0,
           0,
           0,
           0,
-          0.25,
+          70.91043853759766,
           0,
-          -88,
-          23.899999618530273,
-          24,
+          -18.099563598632812,
+          27.249998092651367,
+          0,
           1
         ],
-        "name": "LOD1_HOOK_NAV_STARBOARD_1",
+        "name": "LOD0_MechanicalDark",
+        "planIndex": 18,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          41.61323547363281,
+          0,
+          0,
+          0,
+          0,
+          41.61323547363281,
+          0,
+          0,
+          0,
+          0,
+          41.61323547363281,
+          0,
+          3,
+          34.04999923706055,
+          0,
+          1
+        ],
+        "name": "LOD0_Warning",
         "planIndex": 19,
         "tags": {
           "canopy": false,
-          "damageRole": "navLight",
-          "lod": "lod1"
+          "lod": "lod0"
         }
       },
       {
         "canopy": false,
         "matrix": [
-          73.02629280090332,
+          73.31674575805664,
           0,
           0,
           0,
           0,
-          73.02629280090332,
+          73.31674575805664,
           0,
           0,
           0,
           0,
-          73.02629280090332,
+          73.31674575805664,
           0,
-          -15.863470077514648,
-          26.852587699890137,
-          0,
+          -14.858753204345703,
+          30.01138401031494,
+          0.000308990478515625,
           1
         ],
-        "name": "LOD1_Hull",
+        "name": "LOD1_Armor",
         "planIndex": 20,
         "tags": {
           "canopy": false,
@@ -3469,24 +4867,24 @@
       {
         "canopy": false,
         "matrix": [
-          60.80765342712402,
+          52.080318450927734,
           0,
           0,
           0,
           0,
-          60.80765342712402,
+          52.080318450927734,
           0,
           0,
           0,
           0,
-          60.80765342712402,
+          52.080318450927734,
           0,
-          -7.654596328735352,
-          25.862255096435547,
-          -0.0002727508544921875,
+          3,
+          33.590003967285156,
+          0,
           1
         ],
-        "name": "LOD1_Hull_graphite",
+        "name": "LOD1_Armor_stencil",
         "planIndex": 21,
         "tags": {
           "canopy": false,
@@ -3496,24 +4894,24 @@
       {
         "canopy": false,
         "matrix": [
-          50.88798522949219,
+          55.053916931152344,
           0,
           0,
           0,
           0,
-          50.88798522949219,
+          55.053916931152344,
           0,
           0,
           0,
           0,
-          50.88798522949219,
+          55.053916931152344,
           0,
           3,
-          43.49971008300781,
+          32.11499881744385,
           0,
           1
         ],
-        "name": "LOD1_Lights_Cyan_scn",
+        "name": "LOD1_Beacon_Amber",
         "planIndex": 22,
         "tags": {
           "canopy": false,
@@ -3523,25 +4921,81 @@
       {
         "canopy": false,
         "matrix": [
-          71.24020957946777,
+          0.35000038146972656,
           0,
           0,
           0,
           0,
-          71.24020957946777,
+          0.35000038146972656,
           0,
           0,
           0,
           0,
-          71.24020957946777,
+          0.35000038146972656,
           0,
-          -16.98478889465332,
-          34.87374973297119,
+          -88,
+          23.899999618530273,
+          -24,
+          1
+        ],
+        "name": "LOD1_HOOK_NAV_PORT_1",
+        "planIndex": 24,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.35000038146972656,
+          0,
+          0,
+          0,
+          0,
+          0.35000038146972656,
+          0,
+          0,
+          0,
+          0,
+          0.35000038146972656,
+          0,
+          -88,
+          23.899999618530273,
+          24,
+          1
+        ],
+        "name": "LOD1_HOOK_NAV_STARBOARD_1",
+        "planIndex": 26,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          72.21874618530273,
+          0,
+          0,
+          0,
+          0,
+          72.21874618530273,
+          0,
+          0,
+          0,
+          0,
+          72.21874618530273,
+          0,
+          -16.749561309814453,
+          27.075708389282227,
           0,
           1
         ],
-        "name": "LOD1_Lights_Warm",
-        "planIndex": 23,
+        "name": "LOD1_Hull",
+        "planIndex": 27,
         "tags": {
           "canopy": false,
           "lod": "lod1"
@@ -3550,25 +5004,160 @@
       {
         "canopy": false,
         "matrix": [
-          56.900001525878906,
+          51.82619857788086,
           0,
           0,
           0,
           0,
-          56.900001525878906,
+          51.82619857788086,
           0,
           0,
           0,
           0,
-          56.900001525878906,
+          51.82619857788086,
           0,
-          1.7749519348144531,
-          29.37597942352295,
+          3,
+          25.400001525878906,
+          -0.000518798828125,
+          1
+        ],
+        "name": "LOD1_Hull_box",
+        "planIndex": 28,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          51.82619857788086,
+          0,
+          0,
+          0,
+          0,
+          51.82619857788086,
+          0,
+          0,
+          0,
+          0,
+          51.82619857788086,
+          0,
+          3,
+          25.40000343322754,
+          0,
+          1
+        ],
+        "name": "LOD1_Hull_box2",
+        "planIndex": 29,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          72.21957206726074,
+          0,
+          0,
+          0,
+          0,
+          72.21957206726074,
+          0,
+          0,
+          0,
+          0,
+          72.21957206726074,
+          0,
+          -16.655092239379883,
+          25.983254432678223,
+          0,
+          1
+        ],
+        "name": "LOD1_Hull_graphite",
+        "planIndex": 30,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          57.66273880004883,
+          0,
+          0,
+          0,
+          0,
+          57.66273880004883,
+          0,
+          0,
+          0,
+          0,
+          57.66273880004883,
+          0,
+          -0.06896018981933594,
+          27.8099308013916,
+          0,
+          1
+        ],
+        "name": "LOD1_Hull_tooth",
+        "planIndex": 31,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          71.54297637939453,
+          0,
+          0,
+          0,
+          0,
+          71.54297637939453,
+          0,
+          0,
+          0,
+          0,
+          71.54297637939453,
+          0,
+          -16.857025146484375,
+          41.329084396362305,
+          0,
+          1
+        ],
+        "name": "LOD1_Lights_Cyan_scn",
+        "planIndex": 32,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          49.400001525878906,
+          0,
+          0,
+          0,
+          0,
+          49.400001525878906,
+          0,
+          0,
+          0,
+          0,
+          49.400001525878906,
+          0,
+          1.442657470703125,
+          30.699999809265137,
           0,
           1
         ],
         "name": "LOD1_Livery",
-        "planIndex": 24,
+        "planIndex": 33,
         "tags": {
           "canopy": false,
           "lod": "lod1"
@@ -3577,25 +5166,25 @@
       {
         "canopy": false,
         "matrix": [
-          67.18411254882812,
+          41.36711502075195,
           0,
           0,
           0,
           0,
-          67.18411254882812,
+          41.36711502075195,
           0,
           0,
           0,
           0,
-          67.18411254882812,
+          41.36711502075195,
           0,
-          -20.967193603515625,
-          40.24048328399658,
+          -4.119575262069702,
+          41.03222846984863,
           0,
           1
         ],
         "name": "LOD1_Mechanical",
-        "planIndex": 25,
+        "planIndex": 34,
         "tags": {
           "canopy": false,
           "lod": "lod1"
@@ -3604,25 +5193,25 @@
       {
         "canopy": false,
         "matrix": [
-          56.849998474121094,
+          70.91043853759766,
           0,
           0,
           0,
           0,
-          56.849998474121094,
+          70.91043853759766,
           0,
           0,
           0,
           0,
-          56.849998474121094,
+          70.91043853759766,
           0,
-          1.7760295867919922,
-          21.496761798858643,
+          -18.099563598632812,
+          27.249998092651367,
           0,
           1
         ],
         "name": "LOD1_MechanicalDark",
-        "planIndex": 26,
+        "planIndex": 35,
         "tags": {
           "canopy": false,
           "lod": "lod1"
@@ -3631,242 +5220,51 @@
       {
         "canopy": false,
         "matrix": [
-          72.9134750366211,
+          41.61323928833008,
           0,
           0,
           0,
           0,
-          72.9134750366211,
+          41.61323928833008,
           0,
           0,
           0,
           0,
-          72.9134750366211,
+          41.61323928833008,
           0,
-          -15.103546142578125,
-          24.20000171661377,
+          3.0000038146972656,
+          34.04999923706055,
+          0,
+          1
+        ],
+        "name": "LOD1_Warning",
+        "planIndex": 36,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          72.9788589477539,
+          0,
+          0,
+          0,
+          0,
+          72.9788589477539,
+          0,
+          0,
+          0,
+          0,
+          72.9788589477539,
+          0,
+          -15.162094116210938,
+          30.895668029785156,
           0,
           1
         ],
         "name": "LOD2_Armor",
-        "planIndex": 27,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.25,
-          0,
-          0,
-          0,
-          0,
-          0.25,
-          0,
-          0,
-          0,
-          0,
-          0.25,
-          0,
-          -88,
-          23.900001525878906,
-          -24,
-          1
-        ],
-        "name": "LOD2_HOOK_NAV_PORT_1",
-        "planIndex": 29,
-        "tags": {
-          "canopy": false,
-          "damageRole": "navLight",
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          0.25,
-          0,
-          0,
-          0,
-          0,
-          0.25,
-          0,
-          0,
-          0,
-          0,
-          0.25,
-          0,
-          -88,
-          23.900001525878906,
-          24,
-          1
-        ],
-        "name": "LOD2_HOOK_NAV_STARBOARD_1",
-        "planIndex": 31,
-        "tags": {
-          "canopy": false,
-          "damageRole": "navLight",
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          72.56696319580078,
-          0,
-          0,
-          0,
-          0,
-          72.56696319580078,
-          0,
-          0,
-          0,
-          0,
-          72.56696319580078,
-          0,
-          -16.552467346191406,
-          27.049999237060547,
-          0,
-          1
-        ],
-        "name": "LOD2_Hull",
-        "planIndex": 32,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          59.75836372375488,
-          0,
-          0,
-          0,
-          0,
-          59.75836372375488,
-          0,
-          0,
-          0,
-          0,
-          59.75836372375488,
-          0,
-          -8.568914413452148,
-          25.65851402282715,
-          0,
-          1
-        ],
-        "name": "LOD2_Hull_graphite",
-        "planIndex": 33,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          50.88798522949219,
-          0,
-          0,
-          0,
-          0,
-          50.88798522949219,
-          0,
-          0,
-          0,
-          0,
-          50.88798522949219,
-          0,
-          3,
-          43.56096076965332,
-          0,
-          1
-        ],
-        "name": "LOD2_Lights_Cyan_scn",
-        "planIndex": 34,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          61.84172058105469,
-          0,
-          0,
-          0,
-          0,
-          61.84172058105469,
-          0,
-          0,
-          0,
-          0,
-          61.84172058105469,
-          0,
-          -26.383277893066406,
-          34.89125156402588,
-          0,
-          1
-        ],
-        "name": "LOD2_Lights_Warm",
-        "planIndex": 35,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          56.900001525878906,
-          0,
-          0,
-          0,
-          0,
-          56.900001525878906,
-          0,
-          0,
-          0,
-          0,
-          56.900001525878906,
-          0,
-          1.559640884399414,
-          30.43614387512207,
-          0,
-          1
-        ],
-        "name": "LOD2_Livery",
-        "planIndex": 36,
-        "tags": {
-          "canopy": false,
-          "lod": "lod2"
-        }
-      },
-      {
-        "canopy": false,
-        "matrix": [
-          66.8481273651123,
-          0,
-          0,
-          0,
-          0,
-          66.8481273651123,
-          0,
-          0,
-          0,
-          0,
-          66.8481273651123,
-          0,
-          -21.260522842407227,
-          40.240506172180176,
-          0,
-          1
-        ],
-        "name": "LOD2_Mechanical",
         "planIndex": 37,
         "tags": {
           "canopy": false,
@@ -3876,25 +5274,378 @@
       {
         "canopy": false,
         "matrix": [
-          56.849998474121094,
+          1.0235023498535156,
           0,
           0,
           0,
           0,
-          56.849998474121094,
+          1.0235023498535156,
           0,
           0,
           0,
           0,
-          56.849998474121094,
+          1.0235023498535156,
           0,
-          1.4889469146728516,
-          20.550000190734863,
+          -47.56404113769531,
+          33.55108070373535,
+          48.848819732666016,
+          1
+        ],
+        "name": "LOD2_Armor_stencil",
+        "planIndex": 38,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          55.053916931152344,
+          0,
+          0,
+          0,
+          0,
+          55.053916931152344,
+          0,
+          0,
+          0,
+          0,
+          55.053916931152344,
+          0,
+          3,
+          33.599998474121094,
+          0,
+          1
+        ],
+        "name": "LOD2_Beacon_Amber",
+        "planIndex": 39,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.35000133514404297,
+          0,
+          0,
+          0,
+          0,
+          0.35000133514404297,
+          0,
+          0,
+          0,
+          0,
+          0.35000133514404297,
+          0,
+          -88.00000381469727,
+          23.899999618530273,
+          -24.000000953674316,
+          1
+        ],
+        "name": "LOD2_HOOK_NAV_PORT_1",
+        "planIndex": 41,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.35000133514404297,
+          0,
+          0,
+          0,
+          0,
+          0.35000133514404297,
+          0,
+          0,
+          0,
+          0,
+          0.35000133514404297,
+          0,
+          -88.00000381469727,
+          23.899999618530273,
+          24.000000953674316,
+          1
+        ],
+        "name": "LOD2_HOOK_NAV_STARBOARD_1",
+        "planIndex": 43,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          72.11294746398926,
+          0,
+          0,
+          0,
+          0,
+          72.11294746398926,
+          0,
+          0,
+          0,
+          0,
+          72.11294746398926,
+          0,
+          -17.112234115600586,
+          27.075706481933594,
+          0,
+          1
+        ],
+        "name": "LOD2_Hull",
+        "planIndex": 44,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          52.01600646972656,
+          0,
+          0,
+          0,
+          0,
+          52.01600646972656,
+          0,
+          0,
+          0,
+          0,
+          52.01600646972656,
+          0,
+          3.1685218811035156,
+          25.865421295166016,
+          -0.0111846923828125,
+          1
+        ],
+        "name": "LOD2_Hull_box",
+        "planIndex": 45,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          51.847482681274414,
+          0,
+          0,
+          0,
+          0,
+          51.847482681274414,
+          0,
+          0,
+          0,
+          0,
+          51.847482681274414,
+          0,
+          2.999998092651367,
+          25.40001678466797,
+          0,
+          1
+        ],
+        "name": "LOD2_Hull_box2",
+        "planIndex": 46,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          72.3881893157959,
+          0,
+          0,
+          0,
+          0,
+          72.3881893157959,
+          0,
+          0,
+          0,
+          0,
+          72.3881893157959,
+          0,
+          -16.779634475708008,
+          25.705824851989746,
+          0,
+          1
+        ],
+        "name": "LOD2_Hull_graphite",
+        "planIndex": 47,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          56.19674491882324,
+          0,
+          0,
+          0,
+          0,
+          56.19674491882324,
+          0,
+          0,
+          0,
+          0,
+          56.19674491882324,
+          0,
+          0.1553497314453125,
+          27.599994659423828,
+          0.0000019073486328125,
+          1
+        ],
+        "name": "LOD2_Hull_tooth",
+        "planIndex": 48,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          71.54298210144043,
+          0,
+          0,
+          0,
+          0,
+          71.54298210144043,
+          0,
+          0,
+          0,
+          0,
+          71.54298210144043,
+          0,
+          -16.857027053833008,
+          41.4124174118042,
+          0,
+          1
+        ],
+        "name": "LOD2_Lights_Cyan_scn",
+        "planIndex": 49,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          49.400001525878906,
+          0,
+          0,
+          0,
+          0,
+          49.400001525878906,
+          0,
+          0,
+          0,
+          0,
+          49.400001525878906,
+          0,
+          1.2552680969238281,
+          30.699999809265137,
+          0,
+          1
+        ],
+        "name": "LOD2_Livery",
+        "planIndex": 50,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          41.30712127685547,
+          0,
+          0,
+          0,
+          0,
+          41.30712127685547,
+          0,
+          0,
+          0,
+          0,
+          41.30712127685547,
+          0,
+          -4.119575381278992,
+          41.03222942352295,
+          0,
+          1
+        ],
+        "name": "LOD2_Mechanical",
+        "planIndex": 51,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          70.59415817260742,
+          0,
+          0,
+          0,
+          0,
+          70.59415817260742,
+          0,
+          0,
+          0,
+          0,
+          70.59415817260742,
+          0,
+          -18.415843963623047,
+          27.249999046325684,
           0,
           1
         ],
         "name": "LOD2_MechanicalDark",
-        "planIndex": 38,
+        "planIndex": 52,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          41.61323547363281,
+          0,
+          0,
+          0,
+          0,
+          41.61323547363281,
+          0,
+          0,
+          0,
+          0,
+          41.61323547363281,
+          0,
+          3.0000038146972656,
+          34.032501220703125,
+          0,
+          1
+        ],
+        "name": "LOD2_Warning",
+        "planIndex": 53,
         "tags": {
           "canopy": false,
           "lod": "lod2"
@@ -3905,55 +5656,70 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/var_station_trade_hub_scn_overlay_v01.glb"
   },
-  "runtimeHash": "8afdced54e22451300326764078d6459fb8353a6d5e6bb1256b22789eafa707f",
+  "runtimeHash": "82b23fe458074d5f8c13bf4ca707e25f9f4272f196ab2aac212fa74588fbbc23",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
       "bounds": {
         "max": [
-          57.80992889404297,
-          53.12453826723033,
-          57.76607867853356
+          58.46647644042969,
+          53.12752876976759,
+          57.679969787597656
         ],
         "min": [
-          -89.11943054199219,
-          15.698235709037016,
-          -57.80736514703942
+          -89.22518157958984,
+          16.19730090943626,
+          -57.679969787597656
         ]
       },
       "id": "sf.render.var-station-trade-hub-scn-overlay-v01.body",
       "nodeIds": [
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.collision-hull",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-armor",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-armor-stencil",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-beacon-amber",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hook-nav-port",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hook-nav-starboard",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-box",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-box2",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-graphite",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-hull-tooth",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-lights-cyan-scn",
-        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-lights-warm",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-livery",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-mechanical",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-mechanicaldark",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod0-warning",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-armor",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-armor-stencil",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-beacon-amber",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hook-nav-port",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hook-nav-starboard",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-box",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-box2",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-graphite",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-hull-tooth",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-lights-cyan-scn",
-        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-lights-warm",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-livery",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-mechanical",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-mechanicaldark",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod1-warning",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-armor",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-armor-stencil",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-beacon-amber",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hook-nav-port",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hook-nav-starboard",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-box",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-box2",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-graphite",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-hull-tooth",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-lights-cyan-scn",
-        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-lights-warm",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-livery",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-mechanical",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-mechanicaldark",
+        "sf.render.var-station-trade-hub-scn-overlay-v01.node.lod2-warning",
         "sf.render.var-station-trade-hub-scn-overlay-v01.node.sf-trade-hub-scn-overlay-root"
       ]
     }

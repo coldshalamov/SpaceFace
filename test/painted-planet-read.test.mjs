@@ -7,7 +7,7 @@ import { resolveSectorVisualProfile } from '../src/data/sectorVisualProfiles.js'
 import { SpaceBackground } from '../src/render/spaceBackground.js';
 import { PAINTED_RING_URL, PAINTED_RING_URL_2 } from '../src/render/paintedPlanets.js';
 
-test('Helios sector entry admits the painted planet under its authored sun after decode', async (t) => {
+test('A ringed sector entry admits the painted planet under its authored sun after decode', async (t) => {
   const decodes = new Map();
   const loading = Promise.withResolvers();
   t.mock.method(KTX2Loader.prototype, 'load', (url, onLoad) => {
@@ -39,7 +39,7 @@ test('Helios sector entry admits the painted planet under its authored sun after
     { camera });
   t.after(() => sky.dispose());
 
-  const sector = { id: 'sector_helios_prime' };
+  const sector = { id: 'sector_haumea_rift' };
   const profile = resolveSectorVisualProfile(sector);
   sky.onSectorEnter(sector, profile);
 
@@ -63,9 +63,8 @@ test('Helios sector entry admits the painted planet under its authored sun after
   assert.deepEqual(style.uPLightDir.value.toArray(), [Math.cos(lightAngle), Math.sin(lightAngle)]);
   assert.ok(style.uPRingShape.value.x > 0, 'the painted ring gives the shader its opening ratio');
   const diameter = sprite.scale.x * mat.map.userData.paintedPlanetDiameter;
-  const oldDiameter = 0.28 * sky.H * Math.max(1.15, sky.heroSizeK) * 0.58;
-  assert.equal(frac, 0.378);
-  assert.ok(Math.abs(diameter / oldDiameter - 1.35) < 1e-9);
+  const authored = frac * sky.H * Math.max(1.15, sky.heroSizeK) * 0.58;
+  assert.ok(Math.abs(diameter / authored - 1) < 1e-9);
 });
 
 test('the painted sprite defines one disc shading helper and retains planet parallax', () => {

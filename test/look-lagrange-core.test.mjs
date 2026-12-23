@@ -54,7 +54,7 @@ test('the mounted Lagrange stage aims the rig at the authored core and releases 
   const run = arenaStageRunForEntry('swarm:arenaEntered', 'lagrange_crucible', null);
   assert.equal(render._syncArenaStageSet.call(owner, 'swarm:arenaEntered', run), true);
   t.after(() => render._syncArenaStageSet.call(owner, 'sector:enter', null));
-  await owner._arenaStageSet.ready;
+  await owner._arenaStageSet?.ready; // Tethys stands no stage of its own
 
   const core = { x: at.x + LAGRANGE_CORE.x, z: at.z + LAGRANGE_CORE.z };
   const viewpoints = [
@@ -115,13 +115,12 @@ test('a Swarm room change retargets the look even when both rooms share Helios',
   for (const arenaId of ['lagrange_crucible', 'cryo_drift', 'tethys_hub']) {
     owner.state.run = { kind: 'survival', ...arenaStageRunForEntry('swarm:arenaEntered', arenaId, null) };
     assert.equal(render._reconcileFoundrySetWithRun.call(owner), true);
-    await owner._arenaStageSet.ready;
+    await owner._arenaStageSet?.ready; // Tethys stands no stage of its own
   }
-  // Cryo owns its sky too: the split ice shelf replaces Helios's base and its amber accent is
-  // cleared, and leaving Cryo for an ordinary room hands Helios's own sky back.
+  // Cryo owns its sky too: the split ice shelf replaces Helios's painting, and leaving Cryo for an ordinary room hands Helios's own sky back.
   assert.deepEqual(looks, [
     ['lagrange_crucible', 'lagrange_core', null, null],
     ['cryo_drift', 'cryo_graveyard', 'sky-cryo-ice-shelf', null],
-    [sectorId, 'arcade', 'sky-helios-orbital-void', 'helios-amber-estuary'],
+    [sectorId, 'arcade', 'sky-helios-sunward-limb', null],
   ]);
 });

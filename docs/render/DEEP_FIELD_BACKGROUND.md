@@ -51,7 +51,7 @@ empty sky. The second iteration adds a remote stellar scale in `deepFieldStars.j
 
 | Existing recipe ID | Stellar composition |
 | --- | --- |
-| `helios_orbital_void` | Restrained edge-on spiral opposite the ringed planet |
+| `helios_orbital_void` | Restrained edge-on spiral opposite the sunlit limb |
 | `belt_broken_dust_lane` | Amber stellar river |
 | `fringe_tidal_filament` | More open blue spiral |
 | `anomaly_electromagnetic_scar` | Divided blue stellar stream |

@@ -100,6 +100,27 @@
         "heading": { "type": "number" }
       }
     },
+    "openingFreight": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "placeId", "commodityId", "amount", "unitMass", "radius", "pos"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "placeId": { "type": "string" },
+          "commodityId": { "type": "string" },
+          "amount": { "type": "integer", "minimum": 1 },
+          "unitMass": { "type": "number", "exclusiveMinimum": 0 },
+          "radius": { "type": "number", "minimum": 3, "maximum": 25 },
+          "pos": {
+            "type": "object",
+            "required": ["x", "z"],
+            "properties": { "x": { "type": "number" }, "z": { "type": "number" } }
+          }
+        }
+      }
+    },
     "interiorHost": { "type": "boolean" },
     "planetStates": { "type": "array", "items": { "type": "object" } },
 

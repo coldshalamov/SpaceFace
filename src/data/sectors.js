@@ -79,6 +79,14 @@ const CORE_SECTORS = [
     // Helios is to port. A straight first burn clears the 90 m ring by 30 m.
     // Keep the working harbour in the corner of the chase frame and the tow to starboard.
     openingSeat: { x: 1400, z: -520, heading: Math.PI / 2 },
+    // Loose freight off the yard cranes, one Rope's reach from the seat: the first things a pilot
+    // can haul, sell or throw. Ordinary cargo pods, spawned once, on a new game only. They
+    // leave the straight first burn and the swing lesson's side of the nose clear.
+    openingFreight: [
+      { name: 'Loose provisions box', placeId: 'place_cargo_pod_standard', commodityId: 'cmdty_food', amount: 5, unitMass: 18, radius: 9, pos: { x: 1350, z: -512 } },
+      { name: 'Loose hydrogen drum', placeId: 'place_slurry_tank', commodityId: 'cmdty_gas_hydrogen', amount: 8, unitMass: 7, radius: 9, pos: { x: 1346, z: -556 } },
+      { name: 'Loose scrap cage', placeId: 'place_scrap_cage', commodityId: 'cmdty_scrap_metal', amount: 24, unitMass: 8, radius: 10, pos: { x: 1448, z: -556 } },
+    ],
     neighbors: ['sector_ceres_belt', 'sector_tethys_junction', 'sector_vesta_forge'],
     stations: [
       { id: 'station_helios',     name: 'Helios Station',  type: 'trade_hub', factionId: 'faction_scn', size: 'L', services: ['trade','shipyard','refuel','repair','missions'],

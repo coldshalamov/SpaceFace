@@ -1,6 +1,5 @@
 export const HELIOS_SECTOR_ID = 'sector_helios_prime';
 export const HELIOS_STATION_ID = 'station_helios';
-export const HELIOS_ARRIVAL_PLANET_SCREEN_X = 0.29;
 
 /** The renderer calls this after snapping to the pilot on a live sector entry. */
 export function heliosArrivalFraming(state, { sectorId, enterEpoch }, camera) {
@@ -24,7 +23,7 @@ export function heliosArrivalFraming(state, { sectorId, enterEpoch }, camera) {
     },
   })) return false;
 
-  render.heliosArrival = { enterEpoch, lightStartS: null, planetPlaced: false };
+  render.heliosArrival = { enterEpoch, lightStartS: null };
   return true;
 }
 

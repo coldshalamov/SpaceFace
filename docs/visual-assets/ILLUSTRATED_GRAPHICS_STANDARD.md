@@ -126,15 +126,9 @@ stay fixed. Material roles, root-space coordinates, LOD ownership and both packa
 paths are the integration seams. Models elsewhere in the universe inherit the global style; their
 individual construction review remains future work.
 
-`assets/background/helios-amber-estuary.png` is an original 1672×941 runtime painting generated
-with the built-in image generation tool on 2026-09-19, then used unchanged. No external reference
-image was supplied. Direction/prompt: a wide 16:9 gouache/rotoscope interstellar estuary, only
-distant dust and gas against midnight navy; layered graphic silhouettes with Prussian blue,
-petrol teal, ivory and ochre lit edges. A sinuous diagonal arch crosses the upper field and
-branches toward the lower right. Keep the center and lower left quiet for combat, brightest
-areas sparse, edges dark. Exclude planets, ships, text, UI, large stars, lens flares, symmetric
-spirals, generic purple nebulae, photographic noise and soft airbrush blobs. Existing live stars,
-planet art and 3D structures supply the other depths.
+Helios's sky is one 2048x1152 painting, `assets/background/deep-sky/sky-helios-sunward-limb.png`: a
+gas giant's sunlit limb with the star's warm glow at the upper right, and true darks where the ship
+flies. Nothing is mixed over it. The other regions keep a base sky with an accent plate above it.
 
 ## Verification
 

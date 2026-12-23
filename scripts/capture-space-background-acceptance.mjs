@@ -104,7 +104,7 @@ try {
   await page.waitForTimeout(500);
 
   const scenarios = [
-    ['helios-orbital-void', 'sector_helios_prime'],
+    ['helios-sunward-limb', 'sector_helios_prime'],
     ['ceres-broken-dust-lane', 'sector_ceres_belt'],
     ['pallas-tidal-filament', 'sector_pallas_drift'],
     ['veil-electromagnetic-scar', 'sector_veil_nebula'],

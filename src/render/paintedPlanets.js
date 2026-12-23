@@ -44,8 +44,6 @@ export class PaintedPlanets {
     this.extraTexture = null;
     this.ringTexture = null;
     this.ringTexture2 = null;
-    this.fixedRingedPlanet = !!loader && options.fixedRingedPlanet === true;
-    this.fixedRingVariant = null;
     const rasterLoader = loader || new THREE.TextureLoader();
     // KTX2-first applies only on the default load path: injected loaders (tests) keep their
     // synchronous TextureLoader-shaped contract untouched.
@@ -125,10 +123,6 @@ export class PaintedPlanets {
         atlas.userData.paintedRing = PAINTED_RING_LAYOUTS[variant];
       }, done);
     };
-    if (this.fixedRingedPlanet) {
-      this.loadFixedRing = variant => loadRing(variant, () => { this.ready = true; });
-      return;
-    }
     loadAtlas(PAINTED_PLANET_URL, (atlas) => {
       this.texture = atlas;
       atlas.colorSpace = THREE.SRGBColorSpace;
@@ -153,15 +147,6 @@ export class PaintedPlanets {
     if (this.failed || this.disposed) return null;
     // Seed bit 1 picks between the two painted ringed giants.
     const ringVariant = (spec.seed >>> 1) & 1;
-    if (this.fixedRingedPlanet) {
-      if (!spec.ring || (this.fixedRingVariant !== null && ringVariant !== this.fixedRingVariant)) {
-        throw new Error('Fixed Adventure planet selection changed');
-      }
-      if (this.fixedRingVariant === null) {
-        this.fixedRingVariant = ringVariant;
-        this.loadFixedRing(ringVariant);
-      }
-    }
     if (spec.ring) return ringVariant ? this.ringTexture2 : this.ringTexture;
     const base = spec.type === 'gas' ? 1 : spec.type === 'ice' ? 2 : (spec.seed & 1) ? 3 : 0;
     const extras = EXTRA_CELLS[spec.type] || EXTRA_CELLS.rocky;

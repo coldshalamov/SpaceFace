@@ -916,5 +916,10 @@ if (CHECK) {
   console.log(`[model-truth] census matches (${census.counts.rows} rows, ${census.counts.red} red)`);
 } else {
   writeFileSync(OUT, text);
+  // The page refuses a census whose bytes are not the pinned ones, so the pin moves with the file.
+  const pin = new URL('../src/data/modelTruth.js', import.meta.url);
+  const source = readFileSync(pin, 'utf8');
+  const pinned = source.replace(/(CENSUS_SHA256 = ')[0-9a-f]{64}/, `$1${createHash('sha256').update(text).digest('hex')}`);
+  if (pinned !== source) writeFileSync(pin, pinned);
   console.log(`[model-truth] wrote ${census.counts.rows} rows, ${census.counts.red} red, ${census.counts.green} green`);
 }

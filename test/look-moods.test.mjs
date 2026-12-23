@@ -23,6 +23,7 @@ import {
   LOOK_FIELDS,
   LOOK_POST_UNIFORMS,
   LOOK_SURFACE_UNIFORMS,
+  resolveLookSkyAngle,
   tuneLook,
   updateLook,
 } from '../src/render/look.js';
@@ -31,13 +32,8 @@ import { SPACE_POST_PRESENTATION_GLSL } from '../src/render/post/postPresentatio
 import { SECTOR_BY_ID } from '../src/data/sectors.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import { SpaceBackground } from '../src/render/spaceBackground.js';
-import { bindNocturneScene, unbindNocturneScene } from '../src/render/nocturne/bridge.js';
-import { NocturneContent } from '../src/render/nocturne/content.js';
-import { NocturneRegistry } from '../src/render/nocturne/registry.js';
-import { sampleNocturneDiffuseProbe } from '../src/render/nocturne/probes.js';
-import { heliosArrivalFraming, HELIOS_ARRIVAL_PLANET_SCREEN_X, HELIOS_SECTOR_ID } from '../src/runtime/adventureArrival.js';
+import { heliosArrivalFraming, HELIOS_SECTOR_ID } from '../src/runtime/adventureArrival.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { world } from '../src/systems/world.js';
@@ -56,7 +52,7 @@ class ArrivalSky extends SpaceBackground {
 }
 
 for (const [innerWidth, innerHeight] of [[1280, 720], [844, 390]]) {
-  test(`Helios first control frame at ${innerWidth}x${innerHeight} holds the giant, Tower and traffic`, t => {
+  test(`Helios first control frame at ${innerWidth}x${innerHeight} holds the station, the freight line and its light`, t => {
     const runtime = createAuthoritativeRuntime({ seed: 73311, systems: [input, world, flightV3] });
     const { state, bus } = runtime;
     state.mode = 'loading';
@@ -64,21 +60,14 @@ for (const [innerWidth, innerHeight] of [[1280, 720], [844, 390]]) {
     state.playerId = player.id;
     const camera = createChaseCamera(state, { innerWidth, innerHeight });
     const scene = new THREE.Scene();
-    const owner = { content: new NocturneContent(new NocturneRegistry()) };
-    bindNocturneScene(scene, owner);
-    const textures = [];
+    const textures = [], urls = [];
     const sky = new ArrivalSky(scene, state, { camera: camera.obj,
       textureLoader: { load(url, ready) {
         const texture = new THREE.Texture();
-        textures.push(() => ready(texture));
+        urls.push(url); textures.push(() => ready(texture));
         return texture;
       } } });
-    t.after(() => {
-      sky.dispose();
-      unbindNocturneScene(scene, owner);
-      owner.content.dispose();
-      runtime.dispose();
-    });
+    t.after(() => { sky.dispose(); runtime.dispose(); });
     bus.on('sector:enter', event => {
       camera.snapToPlayer();
       heliosArrivalFraming(state, event, camera);
@@ -88,102 +77,54 @@ for (const [innerWidth, innerHeight] of [[1280, 720], [844, 390]]) {
     runtime.getSystem('world').enterSector(HELIOS_SECTOR_ID, { opening: true });
     camera.follow({ gameDt: 0, steerDt: 0, wallDt: 0 });
     assert.equal(camera.lookState().active?.kind, 'framing');
-    assert.ok(sky.placeSignaturePlanet(camera.obj, HELIOS_ARRIVAL_PLANET_SCREEN_X));
+    assert.deepEqual(urls.filter(url => url.includes('sky')), ['/assets/background/deep-sky/sky-helios-sunward-limb.png'],
+      'one painting is the whole sky');
     for (const ready of textures) ready();
-    sky.deepSkyPlates.pump({ beforeFlight: true });
     sky.deepSkyBases.pump({ beforeFlight: true });
     assert.equal(sky.completeOpeningSky(), 'ready');
-    const uniforms = sky.layerMaterial.uniforms;
-    const lift = uniforms.uSkyBaseLift.value;
-    assert.ok(lift.z > lift.y && lift.y > 0);
-    assert.ok(uniforms.uPaintedSkyStrength.value > 0);
-    const frame = { gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60, lifecycleGeneration: 1 };
+    assert.equal(sky.layerMaterial.uniforms.uSkyBaseStrength.value, 1);
     state.mode = 'flight';
-    const harbour = sky._harbourUnderlay;
-    const { mesh, rows, traffic, mirror, field } = harbour.details;
-    const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
-    mesh.material.onBeforeCompile(shader);
-    assert.ok(shader.uniforms.sfNocturneProbeCenter === owner.content.probes.uniforms.sfNocturneProbeCenter,
-      'the Tower glass receives the same probe as the illustrated solids');
-    const project = i => new THREE.Vector3().setFromMatrixPosition(
-      new THREE.Matrix4().fromArray(mesh.instanceMatrix.array, i * 16)).add(harbour.group.position).project(camera.obj);
-    for (const time of [0, 1]) {
-      if (time) for (let i = 0; i < 60; i++) camera.follow(frame);
+    const frame = { gameDt: 1 / 60, wallDt: 1 / 60, steerDt: 1 / 60, lifecycleGeneration: 1 };
+    const yard = sky._harbourUnderlay;
+    const inFrame = ({ first, end }, mesh) => {
+      const p = new THREE.Vector3(), m = new THREE.Matrix4();
+      for (let i = first; i < end; i++) {
+        mesh.getMatrixAt(i, m);
+        p.setFromMatrixPosition(m).add(yard.group.position).project(camera.obj);
+        if (Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95) return true;
+      }
+      return false;
+    };
+    const check = (time, label) => {
       sky.update(frame.wallDt, time, camera.obj.position);
       scene.updateMatrixWorld(true);
-      const { sprite, mat } = sky.planets[0];
-      const planet = sprite.getWorldPosition(new THREE.Vector3()).project(camera.obj);
-      assert.ok(planet.x < -0.32 && planet.x > -0.55 && planet.y > 0.45 && planet.y < 0.7,
-        `giant at ${planet.x}, ${planet.y}`);
-      const depth = -sprite.getWorldPosition(new THREE.Vector3()).applyMatrix4(camera.obj.matrixWorldInverse).z;
-      const diameter = sprite.scale.x * mat.map.userData.paintedBodyDiameter * camera.obj.projectionMatrix.elements[5] / (2 * depth);
-      assert.ok(diameter > 0.32 && diameter < 0.41, `body height ${diameter}`);
-      assert.equal(mat.userData.sfPlanetStyle.uPBandPhase.value > 0, time > 0);
-      for (const part of [rows[0], rows.at(-1), mirror, ...traffic]) {
-        const p = project(part.first);
-        assert.ok(Math.abs(p.x) < 0.94 && Math.abs(p.y) < 0.90, `part ${part.first} projects to ${p.x}, ${p.y}`);
-      }
+      const { ring, trains, cranes, barges } = yard.bodies;
+      assert.ok(inFrame(ring, yard.live), `${label}: the counting wheel`);
+      const others = [...trains, ...barges, ...cranes.map(c => c.frame)].filter(body => inFrame(body, yard.live));
+      assert.ok(others.length >= 2, `${label}: ${others.length} other moving bodies in view`);
+    };
+    check(0, 'first frame');
+    const station = new THREE.Vector3(1280 - state.world.frameOrigin.x, 0, -420 - state.world.frameOrigin.z).project(camera.obj);
+    assert.ok(Math.abs(station.x) < 0.8 && Math.abs(station.y) < 0.8, 'the arrival look holds the station');
+    // The painted star is upper right, so the key light comes from there too.
+    const angle = resolveLookSkyAngle(resolveSectorVisualProfile(SECTOR_BY_ID.get(HELIOS_SECTOR_ID)));
+    assert.ok(Math.cos(angle) > 0.4 && Math.sin(angle) > 0.4, `key from ${angle}`);
+    // Loose freight stands beside the seat: real bodies, one Rope's reach away, on a new game only.
+    const freight = state.entityList.filter(e => e.data?.jettisonedCargo && /^Loose /.test(e.data.name));
+    assert.equal(freight.length, 3);
+    for (const pod of freight) {
+      const gap = Math.hypot(pod.pos.x - player.pos.x, pod.pos.z - player.pos.z);
+      assert.ok(gap > 40 && gap < 90, `${pod.data.name} is ${gap} away`);
+      assert.ok(pod.pos.z < player.pos.z + 20 && Math.abs(pod.pos.x - player.pos.x) > 25, `${pod.data.name} blocks the first burn`);
+      assert.ok(pod.collides !== false && pod.mass > 0 && pod.data.packagedPropFile);
     }
-    const row = rows[6];
-    const desk = new THREE.Vector3().setFromMatrixPosition(
-      new THREE.Matrix4().fromArray(mesh.instanceMatrix.array, row.first * 16)).add(harbour.group.position);
-    const brightness = () => mesh.instanceColor.getX(row.first);
-    assert.ok(brightness() > 0.5);
-    const offShift = rows.find(r => mesh.instanceColor.getX(r.first) === 0);
-    assert.ok(offShift);
-    const lit = () => sampleNocturneDiffuseProbe(desk, mesh.up, field.center, field.radii, field.profile, new THREE.Color()).r;
-    owner.content.update(state, 0, null, { camera: camera.obj });
-    assert.ok(owner.content.probes.count > 0);
-    assert.ok(Math.abs(owner.content.probes.uniforms.sfNocturneProbeCenter.value[0] - field.center.x) < 0.01);
-    assert.ok(lit() > 1);
-    // Pass alongside the glass, clear of even the widest fins and the Hawser's
-    // full collision radius. Use the actual projected row at the flight plane.
-    const lastDesk = new THREE.Vector3().setFromMatrixPosition(
-      new THREE.Matrix4().fromArray(mesh.instanceMatrix.array, (row.first + row.desks - 1) * 16));
-    const axis = (desk.x + harbour.group.position.x + lastDesk.x) * 0.5;
-    const visitor = runtime.spawn(makeShipEntitySpec('ship_hawser', { pos: {
-      x: axis - 42 + state.world.frameOrigin.x, z: desk.z + state.world.frameOrigin.z,
-    } }));
-    assert.ok(42 > 17.75 + visitor.radius, 'the ship clears the spire');
-    assert.ok(Math.abs(row.z + harbour.group.position.z - desk.z) < 1e-4, 'ledger follows the pitched glass');
-    sky.update(0.1, 1.2, camera.obj.position);
-    assert.equal(brightness(), 0, 'a passing ship darkens the nearest occupied desks');
-    assert.ok(mesh.instanceColor.getX(rows[12].first) > 0, 'other floors keep working');
-    sky.update(0.1, 10, camera.obj.position);
-    assert.equal(lit(), 0, 'the soft band has passed');
-    assert.ok(mesh.instanceColor.getX(offShift.first) > 0, 'a new shift occupies the dark floor');
-    sky.update(0.1, 91, camera.obj.position);
-    assert.ok(lit() > 1, 'the mirror returns once per 90 seconds');
-    const planet = sky.planets[0];
-    const arrival = planet.spec.arrival;
-    const controls = runtime.getSystem('input');
-    const boost = innerWidth === 1280;
-    if (boost) {
-      for (const code of ['KeyW', 'ShiftLeft']) controls.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code }));
-    } else {
-      camera.applyZoomCommand({ delta: 250 - state.camera.zoom });
-    }
-    for (let i = 1; i <= 180; i++) {
-      if (boost) {
-        controls.update(frame.gameDt, state);
-        runtime.getSystem('flight').update(frame.gameDt, state);
-      }
+    for (let i = 1; i <= 300; i++) {
       camera.follow(frame);
-      sky.update(frame.wallDt, 91 + i / 60, camera.obj.position);
+      sky.update(frame.wallDt, i / 60, camera.obj.position);
     }
-    assert.equal(camera.lookState().active, null);
-    if (boost) {
-      assert.ok(player.flags.boosting && state.camera.displayedZoom > state.camera.zoom + 5, 'boost still widens chase');
-    } else {
-      assert.equal(state.camera.zoom, 250);
-      assert.ok(state.camera.displayedZoom >= 249, 'manual zoom stays wide');
-    }
-    assert.ok(sky.planets[0] === planet && !planet.spec.arrival, 'the giant completes its dolly while zoomed out');
-    assert.equal(planet.spec.bx, arrival.bx - arrival.dx);
-    assert.equal(planet.spec.bz, arrival.bz - arrival.dz);
-    assert.equal(planet.sprite.scale.x, arrival.chase / planet.mat.map.userData.paintedPlanetDiameter);
+    assert.equal(camera.lookState().active, null, 'the look settles on the pilot');
     runtime.getSystem('world').enterSector('sector_ceres_belt');
-    assert.equal(owner.content.sectorProbe, null);
+    assert.equal(sky._harbourUnderlay, null);
   });
 }
 

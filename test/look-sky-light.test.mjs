@@ -5,6 +5,7 @@ import { resolveLookLighting } from '../src/data/lookMoods.js';
 import { SECTOR_BY_ID } from '../src/data/sectors.js';
 import { resolveBackgroundComposition, resolveSectorVisualProfile } from '../src/data/sectorVisualProfiles.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
+import { resolveLookSkyAngle } from '../src/render/look.js';
 import { createSectorPaletteRig, render } from '../src/render/renderer.js';
 
 const helios = SECTOR_BY_ID.get('sector_helios_prime');
@@ -60,7 +61,7 @@ function colorDistanceSquared(a, b) {
 test('Adventure sector entry aims from the sky and eases the key and nebula fill in 1.5 seconds', () => {
   const owner = rendererForSectorLook();
   owner._applySectorLook(helios);
-  assertAngle(screenAngle(owner), skyHero(helios).lightAngle);
+  assertAngle(screenAngle(owner), resolveLookSkyAngle(resolveSectorVisualProfile(helios)));
   assert.equal(fillColor(owner).getHex(), helios.palette.nebulaTint);
 
   const arrival = rendererForSectorLook();
@@ -76,13 +77,13 @@ test('Adventure sector entry aims from the sky and eases the key and nebula fill
   assert.deepEqual(keyDirection(owner), previousKey);
   assert.ok(fillColor(owner).equals(previousFill));
 
-  let previousAngle = screenAngle(owner);
+  const turn = () => Math.abs(screenAngle(owner) - targetAngle);
+  let previousTurn = turn();
   let fillDistance = colorDistanceSquared(previousFill, targetFill);
   for (let frame = 0; frame < 3; frame++) {
     owner._updateSectorPaletteTransition(0.375);
-    const angle = screenAngle(owner);
-    assert.ok(angle < previousAngle && angle > targetAngle);
-    previousAngle = angle;
+    assert.ok(turn() < previousTurn && turn() > 0);
+    previousTurn = turn();
     const distance = colorDistanceSquared(fillColor(owner), targetFill);
     assert.ok(distance > 0 && distance < fillDistance);
     fillDistance = distance;

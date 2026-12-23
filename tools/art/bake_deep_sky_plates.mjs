@@ -12,7 +12,7 @@
 // full-field wash, and four of the five sector profiles still carry the comment. A plate is only
 // legitimate when it is a small number of LARGE authored forms with real negative space around
 // them, so every source is built from shape primitives and every bake is measured against a
-// composition budget calibrated on the one reviewed plate (helios-amber-estuary):
+// composition budget calibrated on one reviewed painting:
 //
 //     median 0.039 | coverage>0.10 0.250 | coverage>0.25 ~0.09 | lower-left corridor 0.0000
 //
@@ -65,17 +65,6 @@ export const REPO_ROOT = resolve(HERE, '..', '..');
 export const PLATE_DIR = resolve(REPO_ROOT, 'assets', 'background', 'deep-sky');
 export const SOURCE_DIR = resolve(PLATE_DIR, 'sources');
 export const MANIFEST_PATH = resolve(PLATE_DIR, 'manifest.json');
-
-/** Plates that pre-date this pipeline: reviewed art with no editable source, measured not re-baked. */
-export const IMPORTED_PLATES = Object.freeze([
-  Object.freeze({
-    id: 'helios-amber-estuary',
-    file: 'assets/background/helios-amber-estuary-x3.png',
-    title: 'Helios amber estuary',
-    imported: true,
-    note: 'Gold-green estuary repaint (2026-12-13, master art/masters/helios). No editable source; measured and budget-checked, never re-baked.',
-  }),
-]);
 
 // ---------------------------------------------------------------------------------------------
 // Deterministic value noise. Integer hash, smoothstep interpolation, optional domain warp.
@@ -867,38 +856,6 @@ function main(argv) {
     log(`${changed ? 'baked ' : 'stable'} ${source.id}  ${width}x${height}  `
       + `${(png.length / 1048576).toFixed(2)} MB file  ${(plateResidentBytes(width, height) / 1048576).toFixed(2)} MB resident  `
       + `cov10 ${stats.coverage10}  corridor ${stats.corridorCoverage05}  ${Date.now() - started} ms`);
-  }
-
-  for (const imported of IMPORTED_PLATES) {
-    const target = resolve(REPO_ROOT, imported.file);
-    if (!existsSync(target)) { console.error(`FAIL imported plate missing: ${imported.file}`); failed++; continue; }
-    const bytes = readFileSync(target);
-    const { rgb8, width, height } = decodePng(bytes);
-    const stats = measurePlate(rgb8, width, height);
-    const violations = checkPlateBudget(stats);
-    if (violations.length) {
-      console.error(`FAIL ${imported.id}: composition budget exceeded`);
-      for (const v of violations) console.error(`     ${v}`);
-      failed++;
-    }
-    entries.push({
-      id: imported.id,
-      title: imported.title,
-      file: imported.file,
-      source: null,
-      imported: true,
-      note: imported.note,
-      width,
-      height,
-      sha256: sha256(bytes),
-      fileBytes: bytes.length,
-      residentBytes: plateResidentBytes(width, height),
-      stats,
-      budgets: { ...DEFAULT_BUDGETS },
-    });
-    log(`import ${imported.id}  ${width}x${height}  `
-      + `${(bytes.length / 1048576).toFixed(2)} MB file  ${(plateResidentBytes(width, height) / 1048576).toFixed(2)} MB resident  `
-      + `cov10 ${stats.coverage10}  corridor ${stats.corridorCoverage05}`);
   }
 
   if (failed) {

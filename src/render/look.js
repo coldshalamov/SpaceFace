@@ -78,9 +78,11 @@ export function foundryCoreColor() {
 }
 
 export function resolveLookSkyAngle(profile, moodId) {
-  const hero = profile?.background?.composition?.signatureHero;
-  if (!Number.isFinite(hero?.lightAngle) || resolveLookMood(moodId).keyAngle === 'authored') return null;
-  return resolveBackgroundComposition(profile).signatureHero?.lightAngle ?? null;
+  const authored = profile?.background?.composition;
+  if (!Number.isFinite(authored?.keyAngle ?? authored?.signatureHero?.lightAngle)
+    || resolveLookMood(moodId).keyAngle === 'authored') return null;
+  const composition = resolveBackgroundComposition(profile);
+  return composition.keyAngle ?? composition.signatureHero?.lightAngle ?? null;
 }
 
 /** Re-aim the sector rig's target in the sky shader's screen space, retaining its key height. */

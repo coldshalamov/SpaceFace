@@ -178,20 +178,14 @@ test('sector profiles own a stable background composition instead of only a colo
     palette: { ...SECTOR_PALETTE_CLASSES.anomaly },
   }));
 
-  assert.equal(helios.signatureHero.kind, 'planet');
-  assert.equal(helios.signatureHero.type, 'gas');
-  assert.equal(helios.signatureHero.ring, true);
-  assert.equal(helios.signatureHero.frac, 0.378, 'Helios resolves to 1.35 times its original 0.28 diameter');
-  assert.ok(helios.signatureHero.screenNdc[0] >= 0.5,
-    'the Helios landmark stays in the right-side background rather than covering the player ship');
-  assert.equal(helios.planetChance, 0,
-    'Helios shows exactly one sky body — its signature ringed giant; procedural planets would dilute it');
+  assert.equal(helios.signatureHero, null, 'the giant is in the Helios painting, not a second body over it');
+  assert.equal(helios.keyAngle, 0.6, 'hulls are lit from the painted star');
+  assert.equal(helios.planetChance, 0, 'and no procedural planet drifts across it');
   assert.ok(anomaly.planetChance > helios.planetChance,
-    'the scar rolls its own cold bodies; Helios owns exactly its hero');
+    'the scar rolls its own cold bodies; Helios owns exactly its painted giant');
   assert.ok(anomaly.wormholeChance > helios.wormholeChance,
     'anomaly space has its own recognizable hero-object grammar');
   assert.equal(Object.isFrozen(helios), true);
-  assert.equal(Object.isFrozen(helios.signatureHero), true);
 });
 
 test('background composition resolution clamps malformed optional profile data', () => {

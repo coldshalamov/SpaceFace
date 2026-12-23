@@ -1,6 +1,6 @@
 """Helios Trade Hub — the market harbour every pilot starts at. Forge rebuild.
 
-Idea: "the market wheel, a harbour of lights". Plan read from the chase camera: a broad ivory
+Idea: "the market wheel, a harbour of lights". Plan read from the chase camera: a broad tan
 market ring (segmented hall roofs, a teal inlay band, charcoal fender ribs) held on three enclosed
 spoke corridors round a stepped concourse drum crowned by the harbour-master's dome. At +X the ring
 is broken by the harbour mouth: two breakwater heads (red port, green starboard) joined high up by
@@ -8,7 +8,7 @@ an open lattice gate bridge, and under it the lit approach pier runs from the co
 docking collar (the dock approach socket). The courtyard between drum and ring is the harbour
 floor: a charcoal apron carrying teal-ringed berth pads with parked Helios freighters and shuttles,
 container yards and gantry cranes, all under a glow of hundreds of warm windows.
-Three values: ivory ring halls, drum and ships; market teal carried in bands, pads and freight;
+Three values: tan and umber ring halls, drum and ships; market teal carried in bands, pads and freight;
 charcoal apron, deck, fenders and machinery.
 Overlay contract: the faction overlays (free / mts / scn) hang round and above this body at the
 same origin, so the upper deck plane (ring roofs, spoke roofs, drum crown) sits at z ~28, the ring
@@ -30,16 +30,16 @@ import stencil  # noqa: E402
 
 SHIP_ID = 'place_station_trade_hub'
 COLORS = {
-    'paint': '#a8a496',           # Helios ivory painted plate (main plate)
-    'paint.cap': '#b4b0a2',       # pale cap plate: tower, spire, lantern
+    'paint': '#7d6a4e',           # sun-side tan plate: warm, and never brighter than a pilot's hull
+    'paint.cap': '#968a72',       # pale cap plate: tower, spire, lantern
     'stripe.livery': '#3a78ff',   # owner (SCN) livery band, FACTION_PALETTES.faction_scn.primary
     'paint2': '#1a4f4b',          # Helios market teal (#23706a), authored dark: the key light lifts it
     'stripe': '#23706a',
     'hazard': '#a8861c',
     'paint.graphite': '#4a4e56',  # dark structure and greebles
     'paint.primer': '#4a4f4a',    # weathered freight grey
-    'paint.hall': '#9a9688',
-    'paint.apron': '#131518',     # harbour floor, darker than the charcoal so hulls and lights pop      # hall roofs: ivory a step down so the wide ring does not glare in plan
+    'paint.hall': '#5f4c34',      # hall roofs: weathered umber under the lit windows
+    'paint.apron': '#131518',     # harbour floor, darker than the charcoal so hulls and lights pop
     'dark': '#15181c',
     'paint2.stencil': '#d1cbb8',  # berth numerals and the station name: bone 0xe8e2cc at 0.9
     'glow_amber.floodlamp': '#ffc890',  # berth floodlight lamp head

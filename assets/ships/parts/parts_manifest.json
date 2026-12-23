@@ -5535,7 +5535,7 @@
       "file": "places/place_station_trade_hub.glb",
       "tris": 133818,
       "budgetClass": "landmark",
-      "bytes": 10789548,
+      "bytes": 10790128,
       "textureSize": 1024,
       "note": "HELIOS-GOLDEN-PRODUCTION-V1 2026-07-19 — engineered STATION-GOLDEN-02 body; functional armor, hull, machinery, service, docking, radiator, window and marking roles; outward-face material lift; supported service-truss bays; 30 KTX2 PBR textures; deterministic Blender production scripts and promotion receipt. Runtime gameplay capture remains the final visual acceptance gate. | PRO Full Finish 2026-07-06 — Meridian gold trade hub foundation. | M4-HELIOS-HUB-ENV promoted 2026-07-11 through 2026-07-12.",
       "factionAccentVariants": {
@@ -5667,8 +5667,8 @@
       "category": "places",
       "priority": "P1",
       "file": "places/var_station_trade_hub_scn_overlay_v01.glb",
-      "tris": 39345,
-      "bytes": 3078212,
+      "tris": 42218,
+      "bytes": 3655228,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -5681,19 +5681,19 @@
       "mount": "origin",
       "bounds": {
         "min": [
-          -89.11943054199219,
-          15.699999809265137,
-          -57.803890228271484
+          -89.22518157958984,
+          16.198896408081055,
+          -57.679969787597656
         ],
         "max": [
-          57.80992889404297,
-          53.126529693603516,
-          57.762603759765625
+          58.46647644042969,
+          53.1245002746582,
+          57.679969787597656
         ],
         "dimensionsM": [
-          146.92935943603516,
-          37.42652988433838,
-          115.56649398803711
+          147.69165802001953,
+          36.92560386657715,
+          115.35993957519531
         ]
       },
       "note": "Forge rebuild of the Concord claim on the Helios hub: armoured cladding band with a blue rail, four diagonal bastion keeps, six masts, terminal docking-boom gate."

@@ -116,7 +116,7 @@ export {
 };
 import { createLiveGeometryAdmissionQueue } from './residencyManager.js';
 import { applyMasslineReleaseCameraCue, createChaseCamera, PHOTO_EXPOSURE_MIN, PHOTO_EXPOSURE_MAX } from './camera.js';
-import { HELIOS_ARRIVAL_PLANET_SCREEN_X, heliosArrivalFraming, vestaCrownArrivalFraming } from '../runtime/adventureArrival.js';
+import { heliosArrivalFraming, vestaCrownArrivalFraming } from '../runtime/adventureArrival.js';
 import { createCameraGate } from './shakeAdmission.js';
 import { registerTimeBeats } from './timeBeats.js';
 import {
@@ -2495,18 +2495,8 @@ function tailCameraFollow(worldFrame, frameAlpha, presented) {
   // World-attached camera motion takes the world frame; the steered framing (and Photo's
   // free camera, while the world is paused) takes the wall present step (camera.js).
   this.cam.follow(worldFrame, frameAlpha, presented, this._cameraClearanceAt, this._foundrySet?.center, this._foundrySet?.gateOpen);
-  placeHeliosArrivalPlanet(this);
 }
 function tailCameraOccluders(worldDt) { this._updateCameraOccluders(worldDt); }
-function placeHeliosArrivalPlanet(owner) {
-  const arrival = owner.state.render.heliosArrival;
-  if (!arrival || arrival.planetPlaced || arrival.enterEpoch !== owner.state.world?.enterSerial
-    || owner.cam.lookState()?.active?.kind !== 'framing') return;
-  arrival.planetPlaced = owner.spaceBg?.placeSignaturePlanet(owner.cam.obj, HELIOS_ARRIVAL_PLANET_SCREEN_X) === true;
-  if (arrival.planetPlaced && owner.state.mode === 'loading') {
-    owner.spaceBg.update(0, owner._bgTime, owner.cam.obj.position);
-  }
-}
 function tailContactShadowPool() {
   // CX-182: arena floors use laid outline shadows owned by floorMarks, never round blob discs.
   if (this._contactShadowPool) this._contactShadowPool.floorY = this._floorMarks ? null : (this._foundrySet ? arenaFloorShadowY(this.state) : null);
@@ -25412,8 +25402,7 @@ export const render = {
     tryPresentedCall(this, 'camera-follow', () => {
       if (this.cam && typeof this.cam.follow === 'function') {
         this.cam.follow(getWorldFrame(), 1, undefined, this._cameraClearanceAt, this._foundrySet?.center, this._foundrySet?.gateOpen);
-        placeHeliosArrivalPlanet(this);
-      }
+            }
     });
     // This is the same pose/visibility seam as prepareFrame(), intentionally without residency
     // service, background clocks, or any simulation advance. The loading DOM remains the only
@@ -25688,7 +25677,6 @@ export const render = {
         this._foundrySet?.applyStaticSectorVisibility?.(null);
       }
       this._arenaStageSet?.applyStaticSectorVisibility?.(null);
-      this.spaceBg?.applyStaticSectorVisibility?.(null);
       // A replacement requested by the prior flight may already be between its post-paint yield and
       // activation when Continue enters loading. Let that finite job settle (it aborts when loading
       // owns the picture) before the exact opening census can capture a pool root. Bound the first
@@ -27583,7 +27571,6 @@ export const render = {
       const sectorCamera = pickingLiveSectors ? camera : null;
       this._foundrySet?.applyStaticSectorVisibility?.(sectorCamera, sightlineFocus);
       this._arenaStageSet?.applyStaticSectorVisibility?.(sectorCamera);
-      this.spaceBg?.applyStaticSectorVisibility?.(sectorCamera);
     }
     // Pending mounts and detached uploads keep the transition gate. Settled
     // packages submit through Three directly during the whole world pass.

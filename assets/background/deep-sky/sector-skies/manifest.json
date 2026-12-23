@@ -1,18 +1,10 @@
 {
   "schema": "spaceface.sectorSkySet.v1",
   "provenance": "design/program/vm-drop/sector-skies (build-report.json schema spaceface.vmDrop.sectorSkies.v1)",
-  "note": "Six baked 2048x1024 equirect-style sector skies, one per deep-field structure recipe mood. These are the sector's base sky image bound through profile background.sky (resolveBackgroundSky) and sampled under the paintedSky accent plate. They are NOT bake_deep_sky_plates.mjs accent plates: they answer the action-brighter-than-sky budget (mean luminance ~0.013-0.017), not the accent-plate composition budget in ../manifest.json. Single galaxy allowance: sky_galactic_spur.png only (tethys).",
+  "note": "Five baked 2048x1024 equirect-style sector skies, one per deep-field structure recipe mood. These are the sector's base sky image bound through profile background.sky (resolveBackgroundSky) and sampled under the paintedSky accent plate. They are NOT bake_deep_sky_plates.mjs accent plates: they answer the action-brighter-than-sky budget (mean luminance ~0.013-0.017), not the accent-plate composition budget in ../manifest.json. Single galaxy allowance: sky_galactic_spur.png only (tethys).",
   "width": 2048,
   "height": 1024,
   "plates": [
-    {
-      "id": "sky-helios-orbital-void",
-      "moodId": "helios_orbital_void",
-      "file": "assets/background/deep-sky/sector-skies/sky_helios_orbital_void.png",
-      "sha256": "a23209ad8608b2ea37add0789abe1453e60774155068b9c45355db653ff64d92",
-      "meanLuminance": 0.0149,
-      "allowGalaxy": false
-    },
     {
       "id": "sky-core-trade-constellation",
       "moodId": "core_trade_constellation",

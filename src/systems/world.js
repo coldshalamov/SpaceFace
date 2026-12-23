@@ -1539,6 +1539,7 @@ export const world = {
       return superseded() ? null : active;
     }
     this._flushPendingSpawns(sectorId, sector);
+    if (opts.opening === true) this._spawnOpeningFreight(sector);
 
     // Boot and restore can still paint between spawning and the event tail.
     if (!staged) {
@@ -4615,6 +4616,22 @@ export const world = {
       pod.flags = Object.assign({}, pod.flags, { persistent: false });
       this._stampHomeSector(pod, sector.id);
       active.cachePayoffIds[poi.id] = pod.id;
+    }
+  },
+
+  /** The loose cargo a new pilot finds beside the opening seat (sectors.js openingFreight). */
+  _spawnOpeningFreight(sector) {
+    for (const row of sector.openingFreight || []) {
+      const pod = spawnJettisonedCargoPod(this.state, {
+        ...row, pos: this._toGlobal(row.pos, sector.id), vel: { x: 0, z: 0 },
+        originId: sector.id, factionId: sector.factionId,
+      }, this.helpers);
+      if (!pod) continue;
+      pod.data.name = row.name;
+      pod.data.placeId = row.placeId;
+      pod.data.packagedPropFile = `places/${row.placeId}.glb`;
+      pod.data.packagedPropSlot = 'place';
+      this._stampHomeSector(pod, sector.id);
     }
   },
 

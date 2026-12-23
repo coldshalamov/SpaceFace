@@ -790,15 +790,6 @@ export const HELIOS_ACTIVITY_SECTOR_ID = 'sector_helios_prime';
 /** Four pocket actors across two pockets: the work, and the movement. */
 export const HELIOS_AUTHORED_ACTIVITY_CAPACITY = 4;
 
-// Unpiloted traffic below the flight plane. Offsets from the station, in WU.
-// Two opposing approach lanes and the much shorter tug circuit at the apron.
-// These silhouettes never enter the economic cast or acquire target IDs.
-export const HELIOS_HARBOUR_ROUTES = Object.freeze([
-  Object.freeze({ x: -112, z: -126, y: -68, rx: 146, rz: 21, slope: 0.25, speed: 14, count: 4, phase: 0.48 }),
-  Object.freeze({ x: -102, z: -92, y: -89, rx: 136, rz: 19, slope: -0.19, speed: -12, count: 4, phase: 0.64 }),
-  Object.freeze({ x: -114, z: -57, y: -44, rx: 32, rz: 15, slope: -0.55, speed: 6, count: 2, phase: 0.86, tug: true }),
-]);
-
 const heliosAnchors = requireRecord(SECTOR_ANCHORS[HELIOS_ACTIVITY_SECTOR_ID], 'Helios sector anchors');
 const heliosZones = requireArray(SECTOR_ZONES[HELIOS_ACTIVITY_SECTOR_ID], 'Helios sector zones');
 const heliosClaimZone = findById(heliosZones, 'zone_helios_claim', 'Helios claim zone');
