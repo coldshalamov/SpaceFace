@@ -43,6 +43,7 @@ public static class SpaceFaceGameJob
     {
         IntPtr owner = OpenProcess(SynchronizeAndQuery, false, ownerPid);
         if (owner == IntPtr.Zero) throw LastError("open the lock owner");
+        FileStream waiting = null;
         try
         {
             long created, exited, kernel, user;
@@ -71,11 +72,15 @@ public static class SpaceFaceGameJob
             // A Swarm fight commits 4.5 to 5.5 GiB. Started on the scraps the tests left over it dies
             // halfway and wastes its turn, so wait a while for room; a run of tests waits for its
             // share the same way instead of failing. The limits below still decide.
-            ulong wanted = Math.Min(commitLimitMiB > 0 ? 1024UL : 5632UL, requested);
+            ulong wanted = Math.Min(commitLimitMiB > 0 ? 1024UL : GameShareMiB, requested);
+            // While a full game waits here, its share counts as taken: without that every new run of
+            // tests takes what the last one gave back, and the game starts on scraps or is turned away
+            // after an hour in the queue (23 Dec). The marker goes with this process, however it ends.
+            waiting = commitLimitMiB > 0 ? null : HoldRoom(jobPath, nonce);
             var roomWait = System.Diagnostics.Stopwatch.StartNew();
             while (roomWait.ElapsedMilliseconds < roomWaitMs &&
                 Math.Min(safeCommit, RemainingBudget(jobPath,
-                    Math.Max(1024UL, ToMiB(memory.PhysicalTotal, memory.PageSize) / 3))) < wanted)
+                    Math.Max(1024UL, ToMiB(memory.PhysicalTotal, memory.PageSize) / 3), waiting != null)) < wanted)
             {
                 if (WaitForSingleObject(owner, 2000) != WaitTimeout || File.Exists(stopPath)) return 1;
                 memory = ReadHostMemory();
@@ -103,7 +108,7 @@ public static class SpaceFaceGameJob
                     try
                     {
                         ulong hostMiB = ToMiB(memory.PhysicalTotal, memory.PageSize);
-                        ulong remaining = RemainingBudget(jobPath, Math.Max(1024UL, hostMiB / 3));
+                        ulong remaining = RemainingBudget(jobPath, Math.Max(1024UL, hostMiB / 3), waiting != null);
                         if (remaining < Math.Min(1024UL, requested))
                             return ReportHostPressure("only " + remaining + " MiB left in the shared job budget");
                         jobCommitMiB = Math.Min(jobCommitMiB, remaining);
@@ -113,6 +118,8 @@ public static class SpaceFaceGameJob
                         Check(SetInformationJobObject(job, ExtendedLimitInformation, ref limits, Marshal.SizeOf(limits)),
                             "set Windows job limits");
                         File.WriteAllText(jobPath, "");
+                        // The job's own limit counts from here on.
+                        if (waiting != null) waiting.Dispose();
                     }
                     finally { gate.ReleaseMutex(); }
                 }
@@ -143,6 +150,7 @@ public static class SpaceFaceGameJob
         }
         finally
         {
+            if (waiting != null) waiting.Dispose();
             CloseHandle(owner);
         }
     }
@@ -170,8 +178,29 @@ public static class SpaceFaceGameJob
         return "Local\\SpaceFaceGameJob-" + nonce;
     }
 
-    private static ulong RemainingBudget(string jobPath, ulong remaining)
+    private const ulong GameShareMiB = 5632;
+    private const string RoomPrefix = "game-room-";
+
+    private static FileStream HoldRoom(string jobPath, string nonce)
     {
+        return new FileStream(Path.Combine(Path.GetDirectoryName(jobPath), RoomPrefix + nonce),
+            FileMode.Create, FileAccess.Write, FileShare.Read, 1, FileOptions.DeleteOnClose);
+    }
+
+    private static ulong RemainingBudget(string jobPath, ulong remaining, bool isWaitingGame)
+    {
+        if (!isWaitingGame)
+        {
+            foreach (string room in Directory.EnumerateFiles(Path.GetDirectoryName(jobPath), RoomPrefix + "*"))
+            {
+                // Its holder keeps it open; one left by a power cut deletes cleanly and counts for nothing.
+                try { File.Delete(room); continue; }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { continue; }
+                if (GameShareMiB >= remaining) return 0;
+                remaining -= GameShareMiB;
+            }
+        }
         const string prefix = "game-job-";
         foreach (string marker in Directory.EnumerateFiles(Path.GetDirectoryName(jobPath), prefix + "*"))
         {

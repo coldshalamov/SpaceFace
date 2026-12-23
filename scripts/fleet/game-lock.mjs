@@ -285,6 +285,8 @@ const focusedTests = testCommand && inner.includes('--test')
 // same memory-capped job as named tests.
 const pureSim = /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0])
   && /(?:^|[\\/])scripts[\\/](?:bench-sim-fight|sf-sim|engine[\\/]behaviour-lock)\.mjs$/.test(inner[1] || '');
+// One replay at a time peaks under 1 GB (27 recorded 23 Dec, 580 to 927 MiB); it need not hold three.
+const oneReplay = pureSim && /behaviour-lock\.mjs$/.test(inner[1]) && inner.includes('--jobs=1');
 // A bench still or a sound render is one headless page: no game boot. Two at a time, capped, beside the game.
 const still = /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0]) && /(?:^|[\\/])scripts[\\/](?:ui-bench|sound-bench)\.mjs$/.test(inner[1] || '');
 const focused = windows && (focusedTests || pureSim || still) && !cmd.includes('--snapshot-src');
@@ -398,7 +400,7 @@ if (windows && held) {
     ? [quoteWindowsArg(shell), '/d /s /c', '"' + executionCmd.map(q).join(' ') + '"'].join(' ')
     : [executable, ...executionCmd.slice(1)].map(quoteWindowsArg).join(' ');
   childEnv[WINDOWS_ENV] = JSON.stringify({ path: focused ? null : LOCK, owner: held, stopPath, jobPath, commandLine,
-    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || (pureSim ? 3072 : 2048)) : commitLimitMiB,
+    commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || (oneReplay ? 1536 : pureSim ? 3072 : 2048)) : commitLimitMiB,
     // How long a run waits for enough memory before it takes what there is.
     roomWaitMs: Math.max(0, Number(process.env.SF_LOCK_ROOM_WAIT_S ?? 240) || 0) * 1000 });
   child = spawn(WINDOWS_HOST, WINDOWS_ARGS, childOptions);
