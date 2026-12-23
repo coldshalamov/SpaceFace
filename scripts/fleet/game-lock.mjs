@@ -35,8 +35,11 @@ const WINDOWS_HOST = join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'powershell.exe
 const WINDOWS_ARGS = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
   '-File', fileURLToPath(new URL('./game-lock-win.ps1', import.meta.url))];
 const WINDOWS_ENV = 'SPACEFACE_GAME_LOCK_WINDOWS';
-// FIFO bounds a wait by the queue ahead of you, so a long queue is not a reason to give up.
 const WAIT_MAX_MIN = 240;
+// A builder that sits in the game queue builds nothing: on 23 Dec four lanes spent the night there. After
+// this long a run gives up and its lane finishes without the picture; the batch verifier looks instead.
+// The verifier's own runs and the two measuring lanes set SF_GAME_WAIT_MIN (or carry their folder's name).
+const GAME_WAIT_MIN = Number(process.env.SF_GAME_WAIT_MIN) || 30;
 // The owner playing the game outranks any test: a launch waits while his window is focused
 // (scripts/lib/playerPresence.cjs), up to this many minutes, then goes ahead.
 const OWNER_PLAY_WAIT_MAX_MIN = Number.isFinite(Number(process.env.SPACEFACE_OWNER_PLAY_WAIT_MAX_MIN))
@@ -282,8 +285,8 @@ const focusedTests = testCommand && inner.includes('--test')
 // same memory-capped job as named tests.
 const pureSim = /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0])
   && /(?:^|[\\/])scripts[\\/](?:bench-sim-fight|sf-sim|engine[\\/]behaviour-lock)\.mjs$/.test(inner[1] || '');
-// A bench still is one menu in one headless page: no game boot. Two at a time, capped, beside the game.
-const still = /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0]) && /(?:^|[\\/])scripts[\\/]ui-bench\.mjs$/.test(inner[1] || '');
+// A bench still or a sound render is one headless page: no game boot. Two at a time, capped, beside the game.
+const still = /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0]) && /(?:^|[\\/])scripts[\\/](?:ui-bench|sound-bench)\.mjs$/.test(inner[1] || '');
 const focused = windows && (focusedTests || pureSim || still) && !cmd.includes('--snapshot-src');
 const headless = windows ? focused : !serverOnlyBench && testCommand;
 // Node otherwise starts one process per CPU *per agent*. A single gameplay
@@ -322,9 +325,10 @@ if (headless) {
   enqueue(label);
   process.on('exit', dequeue);
   let lastNote = 0;
+  const patience = /verify-|launch-1222|memory-census/.test(label) ? WAIT_MAX_MIN : GAME_WAIT_MIN;
   while (!(headOfQueue() === process.pid && tryTake(label))) {
-    if (Date.now() - t0 > WAIT_MAX_MIN * 60_000) {
-      console.error(`[game-lock] waited ${WAIT_MAX_MIN} min; another game is still running (${readLock()?.label}). Giving up.`);
+    if (Date.now() - t0 > patience * 60_000) {
+      console.error(`[game-lock] waited ${patience} min behind other games. Do not queue again: commit, say what nobody has seen yet, and finish. The batch verifier plays the real game and looks.`);
       dequeue();
       process.exit(3);
     }
