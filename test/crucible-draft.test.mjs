@@ -407,7 +407,7 @@ test('a re-roll the wallet cannot cover is refused BEFORE any charge, and the dr
   assert.equal(rejected[0].payload.reason, 'insufficient_credits');
   assert.deepEqual(offerIds(survivalDraft.currentOffers()), offerIds(before), 'the offers stand');
   assert.equal(survivalDraft.rerollCount(), 0);
-  assert.match(survivalDraft.lastNotice(), /run wallet holds 5 cr/);
+  assert.match(survivalDraft.lastNotice(), /run wallet holds 5 Scrap/);
 
   // And the draft is still answerable — a refused purchase can never strand the phase machine.
   harness.bus.emit('run:draftPickRequested', { offerId: before[0].id });
@@ -530,7 +530,7 @@ test('the re-roll control reads as unavailable rather than looking live and doin
 
   const short = rerollControlLines({
     open: true, wave: 2, rerolls: 0, price: 12, credits: 5, available: false,
-    reason: 'insufficient_credits', note: 'A re-roll costs 12 cr. The run wallet holds 5 cr.',
+    reason: 'insufficient_credits', note: 'A re-roll costs 12 Scrap. The run wallet holds 5 Scrap.',
   });
   assert.equal(short.disabled, true, 'unaffordable is drawn dead');
   assert.match(short.notice, /12 cr/);

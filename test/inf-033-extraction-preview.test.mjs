@@ -74,9 +74,9 @@ test('INF-033: the preview names the secured figures, the risk, and run-only amo
   assert.match(lines.secured, /wave 10/);
   assert.match(lines.secured, /hangar/i);
   assert.match(lines.risk, /wave 11/);
-  assert.match(lines.risk, /shop spends salvage/i);
+  assert.match(lines.risk, /shop spends Scrap/i);
   assert.match(lines.risk, /death ends the run/i);
-  assert.match(lines.amounts, /earned credits count toward hangar bounty/i);
+  assert.match(lines.amounts, /earned Scrap counts toward hangar bounty/i);
   assert.match(lines.amounts, /never become Adventure credits/i);
 });
 

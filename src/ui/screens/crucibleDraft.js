@@ -154,10 +154,10 @@ export function extractionPreviewLines(run) {
   const unit = 'wave';
   const banked = securedBountyOf(run);
   return {
-    secured: `Records score ${score} and ${unit} ${wave}. ${salvage} cr of earned salvage can go to the hangar.`,
-    risk: `Fly on to ${unit} ${wave + 1}: the shop spends salvage, and death ends the run where it falls.`,
-    amounts: 'Only earned credits count toward hangar bounty. Run credits never become Adventure credits.'
-      + (banked > 0 ? ` ${banked} cr is already secured for the hangar.` : ''),
+    secured: `Records score ${score} and ${unit} ${wave}. ${salvage} earned Scrap can go to the hangar.`,
+    risk: `Fly on to ${unit} ${wave + 1}: the shop spends Scrap, and death ends the run where it falls.`,
+    amounts: 'Only earned Scrap counts toward hangar bounty. Scrap never becomes Adventure credits.'
+      + (banked > 0 ? ` ${banked} Scrap is already secured for the hangar.` : ''),
   };
 }
 

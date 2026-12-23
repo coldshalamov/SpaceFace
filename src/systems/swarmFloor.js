@@ -929,7 +929,7 @@ export function createSwarmFloorDirector(ctx) {
       }
       emit('run:awardRequested', { credits: job.price, reason: REFUND_REASON });
       emit('toast', {
-        text: `${weaponName(job.defId)} could not be fitted — ${job.price} cr refunded`,
+        text: `${weaponName(job.defId)} could not be fitted — ${job.price} Scrap refunded`,
         kind: 'warn', ttl: 3,
       });
       return;
