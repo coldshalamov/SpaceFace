@@ -433,7 +433,7 @@ export function createTacticalAISystem({
     levelBoxScratch.hz = box.hz;
     return levelBoxScratch;
   }
-  // Round one's gatehouse hold in a closed level (src/systems/foundryGate.js).
+  // The gatehouse hold in a closed level (src/systems/foundryGate.js).
   function levelHold(entity, out) {
     const live = ctxRef && ctxRef.state;
     return live ? foundryGateHold(live, entity, out, ctxRef.bus) : false;

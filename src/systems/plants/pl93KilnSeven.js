@@ -8,8 +8,9 @@ export const PL93_SILENCED_EVENT = 'plants:pl93:kilnSilenced';
 
 export const PL93_TUNING = Object.freeze({
   plId: 'pl93',
-  // One unit east and south of the original mark clears the north gatehouse wall.
-  wreckOffset: { x: -279, z: 241 },
+  // On open floor north of the start court, off the pack's way in: at its old mark it lay in the
+  // gatehouse door and corked it, so round one's Wasps never came out.
+  wreckOffset: { x: -230, z: 60 },
   forgeRangeWu: 110,
 });
 

@@ -94,18 +94,37 @@ export function emitFoundryPressCues(toy, phase, bus) {
 const GOLDEN = 0.6180339887498949;
 
 /**
- * Where a round-one gatehouse hull should be while the room waits for the pilot. Writes `out`
- * and returns true while it holds (in the bay until the door stands open, then just inside the
- * room); returns false once it is free, or if it never came through the gate.
+ * When the shut door's clock started for a hull just lifted into the bay: now, or with the mates
+ * already waiting there, so a pack fed in over two groups still bursts out as one. Null while
+ * round three's lone Dart lives: it opens the door itself and its file follows it straight in.
+ */
+function gateClockFor(state, now) {
+  let from = now;
+  for (const e of state.entityList || []) {
+    const data = e && e.alive !== false ? e.data : null;
+    if (!data) continue;
+    if (state.run.wave === 3 && data.dartLessonUntilTick > state.tick) return null;
+    if (data.foundryGateDone !== true && now - data.foundryGateFrom < FOUNDRY_GATE_OPEN_S) {
+      from = Math.min(from, data.foundryGateFrom);
+    }
+  }
+  return from;
+}
+
+/**
+ * Where a gatehouse hull should be while its door is shut. Writes `out` and returns true while it
+ * holds; returns false once it is free, or if it never came through the gate. In every round the
+ * pack stands at its seats until the door is open, then bursts out together. Round one also waits
+ * just inside the room for the pilot.
  *
- * `bus` is optional and only presentation hears it: the door's phase receipts (CX-181 §6) are
- * emitted here at the same clock the hold already runs, once per phase per run.
+ * `bus` is optional and only presentation hears it: round one's door phase receipts (CX-181 §6)
+ * are emitted here at the same clock the hold already runs, once per phase per run.
  */
 export function foundryGateHold(state, entity, out, bus = null) {
   const data = entity && entity.data;
   if (!data || data.foundryGateDone === true || !entity.pos || !out) return false;
   const run = state && state.run;
-  if (!run || run.wave !== 1 || run.phase !== 'active') {
+  if (!run || run.kind !== 'survival' || run.phase !== 'active') {
     if (data.foundryGateFrom != null) data.foundryGateDone = true;
     return false;
   }
@@ -114,24 +133,26 @@ export function foundryGateHold(state, entity, out, bus = null) {
   if (!door) return false;
   const now = Number.isFinite(state.simTime) ? state.simTime : 0;
   if (data.foundryGateFrom == null) {
-    if (!foundryGatehouseBay(hall, entity.pos.x, entity.pos.z, 0)) {
+    const from = foundryGatehouseBay(hall, entity.pos.x, entity.pos.z, 0) ? gateClockFor(state, now) : null;
+    if (from == null) {
       data.foundryGateDone = true;
       return false;
     }
-    data.foundryGateFrom = now;
+    data.foundryGateFrom = from;
     data.foundryGateSeatX = entity.pos.x;
     data.foundryGateSeatZ = entity.pos.z;
   }
   const held = now - data.foundryGateFrom;
-  emitFoundryGateCues(run, door, held, bus);
-  if (held >= FOUNDRY_GATE_HOLD_MAX_S || (held >= FOUNDRY_GATE_OPEN_S && swarmPilotHasActed(state))) {
-    data.foundryGateDone = true;
-    return false;
-  }
+  const opening = run.wave === 1;
+  if (opening) emitFoundryGateCues(run, door, held, bus);
   if (held < FOUNDRY_GATE_OPEN_S) {
     out.x = data.foundryGateSeatX;
     out.z = data.foundryGateSeatZ;
     return true;
+  }
+  if (!opening || data.ai?.swarmHunt === true || held >= FOUNDRY_GATE_HOLD_MAX_S || swarmPilotHasActed(state)) {
+    data.foundryGateDone = true;
+    return false;
   }
   const lane = ((((Number(entity.id) || 0) * GOLDEN) % 1) * 2 - 1) * (door.halfWidth + 40);
   out.x = door.pos.x + door.normal.x * FOUNDRY_GATE_HOLD_WU + door.along.x * lane;
