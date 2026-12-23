@@ -414,7 +414,8 @@ if (sfTpOn > 0.5) {
 
 /**
  * Swarm pebble ammunition variant: the same instanced rock surface, but with the crack mask
- * lifted into the Foundry sodium family and the stone brightened enough to separate from the deck.
+ * lifted into the Foundry sodium family. The stone stays charcoal: the embers and a thin warm rim
+ * separate it from the dark deck, so ships and the Rope stay the brightest things there.
  * The shared material cache decides reuse; this only rewrites the material's compile-time uniform feed.
  */
 export function installSwarmPebbleHotSlag(material) {
@@ -428,11 +429,11 @@ export function installSwarmPebbleHotSlag(material) {
 }
 
 function applyHotSlag(shader) {
-  shader.uniforms.sfTpEmber = { value: 0.6 };
+  shader.uniforms.sfTpEmber = { value: 1.6 };
   shader.uniforms.sfTpEmberColor = { value: new THREE.Vector3(1.0, 0.69, 0.38) }; // Foundry sodium #ffb061
-  shader.uniforms.sfTpTint = { value: new THREE.Vector3(2.0, 1.05, 0.45) };
-  shader.uniforms.sfTpFloor = { value: 0.14 };
-  shader.uniforms.sfTpRim = { value: new THREE.Vector3(0.45, 0.16, 0.035) };
+  shader.uniforms.sfTpTint = { value: new THREE.Vector3(0.62, 0.52, 0.46) };
+  shader.uniforms.sfTpFloor = { value: 0.045 };
+  shader.uniforms.sfTpRim = { value: new THREE.Vector3(0.20, 0.09, 0.035) };
 }
 
 /**

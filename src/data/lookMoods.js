@@ -234,8 +234,6 @@ export const LOOK_MOODS = deepFreeze({
       // Over the lit Foundry deck, rocks already separate by form and cast shadow; keeping rockRim
       // and rockFill tight stops boulders from wearing a pale fuzzy halo over the steel floor.
       rockFill: 0.12,
-      // The hall's rocks are slag: charcoal with their own embers. The shared pigment floor drew them mustard.
-      rockFloor: 0.035,
       rockRim: 0.08,
     },
     post: {
@@ -262,7 +260,6 @@ export const LOOK_MOODS = deepFreeze({
       rim: [0.34, 0.72, 1.00],
       rimStrength: 0.58,
       rockFill: 0.12,
-      rockFloor: 0.035,
       rockRim: 0.08,
     },
     post: {

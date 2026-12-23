@@ -122,7 +122,7 @@ test('one fitting reuses the geology copy and separates hot slag from plain ston
     material.onBeforeCompile(shader, {});
     return shader.uniforms;
   };
-  assert.equal(compile(hot).sfTpEmber.value, 0.6);
+  assert.ok(compile(hot).sfTpEmber.value > 0);
   assert.equal(compile(plain).sfTpEmber.value, 0);
 });
 
