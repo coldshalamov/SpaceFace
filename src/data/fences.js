@@ -207,7 +207,7 @@ const FENCE_LIST = [
     // and only once the scale has lied to you: she appears after the first 47-A manifest job is
     // turned in (see fenceAppearsAt). Her signature job is one sealed crate to Ceres.
     id: 'fence_maren_vell',
-    name: 'Ilsa Dunne',
+    name: 'Maren Vell',
     stationId: 'station_helios',
     factionId: 'faction_quiet',
     title: 'Fixer',
