@@ -33,17 +33,17 @@ import { LEAN_RECORD, restoreLeanPayload } from './simGameplayFactChannel.js';
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import { applyFacadeHotFields } from '../sim/runtime/simReadModel.js';
 
-/** Wall budget per presented frame for the ring drain (ms) while the ring keeps up. */
+/** Wall budget per presented frame for the ring drain (ms) when no tick is waiting to be heard. */
 export const LEAN_FRAME_BUDGET_MS = 0.3;
 /**
- * Catch-up: from LEAN_CATCHUP_START_TICKS behind the newest table tick the budget grows with the
- * lag, reaching LEAN_CATCHUP_BUDGET_MS (the legacy reply budget) at LEAN_CATCHUP_FULL_TICKS. A
- * fight whose listeners cost more than the base budget therefore settles a tick or two behind
- * instead of drifting a quarter second back (kill feed, hit sounds, explosions, new bodies).
+ * A picture is drawn only once everything that happened in it has been heard, and the page keeps the
+ * four newest: fall further behind and the world stands still on the glass. So every tick still to be
+ * heard earns a third of the time it took to play, up to LEAN_PICTURE_BUDGET_MS in one frame. A slow
+ * frame (four ticks at 15 a second) or a big hit is then heard within a frame or two; the drain ends
+ * the moment it is caught up, so a quiet frame costs nothing.
  */
-export const LEAN_CATCHUP_BUDGET_MS = 6;
-export const LEAN_CATCHUP_START_TICKS = 2;
-export const LEAN_CATCHUP_FULL_TICKS = 10;
+export const LEAN_TICK_BUDGET_MS = 6;
+export const LEAN_PICTURE_BUDGET_MS = 24;
 /**
  * A turn holding a journal rebuild is not closed on a caught-up read while its last record is
  * structural and younger than this: the producer publishes record by record, so the read may have
@@ -796,13 +796,11 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       return Number.isFinite(behind) && behind > 0 ? behind : 0;
     },
 
-    /** The budget for this frame: small while caught up, growing with the lag up to the legacy 6 ms. */
+    /** The budget for this frame: small while caught up, and never so small that the picture has to wait. */
     frameBudgetMs() {
       const lag = this.lagTicks();
-      if (lag < LEAN_CATCHUP_START_TICKS) return LEAN_FRAME_BUDGET_MS;
-      stats.catchUpFrames++;
-      const t = Math.min(1, (lag - LEAN_CATCHUP_START_TICKS + 1) / (LEAN_CATCHUP_FULL_TICKS - LEAN_CATCHUP_START_TICKS + 1));
-      return LEAN_FRAME_BUDGET_MS + (LEAN_CATCHUP_BUDGET_MS - LEAN_FRAME_BUDGET_MS) * t;
+      if (lag > 1) stats.catchUpFrames++;
+      return Math.min(LEAN_PICTURE_BUDGET_MS, Math.max(LEAN_FRAME_BUDGET_MS, lag * LEAN_TICK_BUDGET_MS));
     },
 
     /**
