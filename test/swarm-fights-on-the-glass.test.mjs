@@ -149,7 +149,7 @@ test('nobody parks for free: a pilot who stops between machines is found and sho
         if (last != null) quiet = Math.max(quiet, i - last);
         player.hull = player.hullMax;
       }
-      assert.ok(hits >= 6, `parked at ${x},${z}: hit ${hits} times in half a minute`);
+      assert.ok(hits >= 20, `parked at ${x},${z}: hit ${hits} times in half a minute`);
       assert.ok(quiet <= 12 * 60, `parked at ${x},${z}: left alone for ${(quiet / 60).toFixed(1)} s`);
     } finally { runtime.dispose(); }
   }

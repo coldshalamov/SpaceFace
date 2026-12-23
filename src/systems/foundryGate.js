@@ -373,13 +373,17 @@ export function foundryParkingLine(state, entity, pilot, ready, out) {
   return best < Infinity;
 }
 
+/** A hull pressed this far into a face is still only touching it. */
+const SOLID_SKIN_WU = 4;
+
 function segmentClearOfSolids(ax, az, bx, bz, radius, boxes) {
   for (const b of boxes) {
     const nx = Math.max(b.x - b.hx, Math.min(b.x + b.hx, ax));
     const nz = Math.max(b.z - b.hz, Math.min(b.z + b.hz, az));
-    if (Math.hypot(ax - nx, az - nz) <= radius + CAPITAL_CONTACT_PAD) continue;
+    // Touching a solid does not block a run along or away from it; a run through its body is blocked.
+    const grow = Math.hypot(ax - nx, az - nz) <= radius + CAPITAL_CONTACT_PAD ? -SOLID_SKIN_WU : radius;
     if (segmentHitsBox(ax, az, bx, bz,
-      b.x - b.hx - radius, b.x + b.hx + radius, b.z - b.hz - radius, b.z + b.hz + radius)) return false;
+      b.x - b.hx - grow, b.x + b.hx + grow, b.z - b.hz - grow, b.z + b.hz + grow)) return false;
   }
   return true;
 }
