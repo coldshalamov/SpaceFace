@@ -67,7 +67,7 @@ playground for the Rope ("mass decides who moves"), which is hook one.
    - Cost per scene is at most three bodies, and only one scene runs at a time (the lane needs `dir.live` empty).
 5. **Props are their objects (FX-STRANGER-PROP-BODIES).**
    - One table, `storyPropKind → release GLB`, replaces the two hard-coded kinds (kiln, bell) in the two render files.
-   - Payload story props reach the glass the way the runaway kiln (also a payload) already does: the compact pictures skip them, and `isWorldPlaceProp` admits them to the place builder. `adventurePlacePicture.ownsPlaceVisual` names the kiln too, but it only admits fx/prop rows, so it is left alone.
+   - Payload story props reach the glass the way the runaway kiln (also a payload) already does: the compact pictures skip them, and `isWorldPlaceProp` admits them to the place builder.
    - Each body is fitted to the physics radius the Rope pulls on, through `declaredPlaceTargetRadius`, for `stranger_` kinds only.
    - The play-route frames (`.devshots/play-route/dir-2door-6d0a22e80e/05`, `06`) show the lane black and nearly empty. Props therefore get an emissive accent in their own place's palette (call C2): Helios Concord yellow, Ceres flare orange, Vesta slag red or cooling teal, Tethys glass cyan.
 6. **Voice.**
