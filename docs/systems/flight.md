@@ -147,7 +147,6 @@ Input:
   never reels. `MASSLINE_INTENT_WINDOW_S` 0.22 remembers a reel or orbit axis briefly.
 - Orbit assist: `ORBIT_ASSIST_STRENGTH` full 1, standard 1, light 0.5, off 0.
   `ORBIT_ASSIST_TUNING_V1.tangentAlignTimeS` 0.55; engage dwell `chordDwellS` 0.4.
-- Pursuit slot assist is off unless `settings.gameplay.pursuitSlotAssist === true`.
 
 Default keys (pilot): W/Up forward, S/Down reverse, A/D and Left/Right arrows turn the nose, ,/. strafe,
 X brake, Shift boost, F Rope (tap to latch, tap again to let go), Q context wheel, 1 Pull, 2 Shove, 3 Pin, 4 Bomb, 5 Plow (the `rig` verb), C scanner,
