@@ -125,7 +125,7 @@ test('WORLD-45 seed 4242 weapon fire inside the memorial scatters the sightseer 
     assert.equal(lines.length, 0);
 
     // Inside the array, but farther than the ordinary 300-unit civilian bubble.
-    const shotX = MEMORIAL.x + 330;
+    const shotX = MEMORIAL.x - 330;
     const shotZ = MEMORIAL.z;
     assert.equal(memorialZoneHolds(shotX, shotZ), true);
     assert.ok(Math.hypot(shotX - tourist.pos.x, shotZ - tourist.pos.z) > 300);

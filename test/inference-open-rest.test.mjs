@@ -83,6 +83,7 @@ test('WORLD-20 seed 4242 can place a living tourist inside the Helios memorial',
       },
     },
     _active: [],
+    _resolveSpawnClearance: traffic._resolveSpawnClearance,
     _stampTrafficDurableIdentity: traffic._stampTrafficDurableIdentity,
     _ensureHeliosMemorialTourist: traffic._ensureHeliosMemorialTourist,
     _indexWorldRecordId: traffic._indexWorldRecordId,
@@ -93,6 +94,8 @@ test('WORLD-20 seed 4242 can place a living tourist inside the Helios memorial',
   assert.equal(list[0].role, 'tourist');
   const dist = Math.hypot(spawned[0].pos.x - zone.center.x, spawned[0].pos.z - zone.center.z);
   assert.ok(dist <= zone.radius);
+  // The Candle Fleet's solid spokes reach 113 out; a sightseer placed inside them is wedged in the wheel.
+  assert.ok(dist > 113 + 18, `the sightseer starts outside the memorial, got ${dist}`);
 });
 
 test('WORLD-15 the Sker Throne scan does not claim a body that cannot be claimed', () => {
