@@ -64,6 +64,7 @@ import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
+import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
 import { LANE_HELIOS_TETHYS, LANE_HELIOS_CERES, buildLaneGeometry, laneDisruptionHeadline } from '../data/travelLaneRoutes.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
@@ -113,7 +114,7 @@ function finite(v, fallback = 0) {
 // player.pos and does not multiply the Helios–Tethys lane.
 
 const STATION_CERES_LOCAL = Object.freeze({ x: -1100, z: 620 });
-const CERES_HELIOS_GATE_LOCAL = Object.freeze({ x: 2866, z: -1910 });
+const CERES_HELIOS_GATE_LOCAL = SECTOR_ANCHORS.sector_ceres_belt.gates.find((gate) => gate.to === 'sector_helios_prime').pos;
 const SLING_RING_STANDOFF_WU = 320;
 const SLING_RING_LENGTH_WU = 96;
 const SLING_RING_RADIUS_WU = 48;

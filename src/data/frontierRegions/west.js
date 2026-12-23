@@ -154,7 +154,7 @@ const REGION_NYX = freezeRegion({
     gates: [
       { to: 'sector_hyperion_cut', pos: { x: 1834, z: -3667 } },
       { to: 'sector_kepler_scar', pos: { x: -2274, z: 3411 } },
-      { to: 'sector_pallas_drift', pos: { x: 3978, z: 994 }, bridge: true },
+      { to: 'sector_pallas_drift', pos: { x: 3250, z: 890 }, bridge: true },
     ],
     fields: [
       { id: 'f_nyx_1', center: { x: 420, z: -780 }, clusterRadius: 440 },
@@ -329,8 +329,8 @@ const REGION_HYPERION = freezeRegion({
       },
     ],
     gates: [
-      { to: 'sector_nyx_march', pos: { x: -1760, z: 3520 } },
-      { to: 'sector_ceres_belt', pos: { x: 3520, z: 1760 }, bridge: true },
+      { to: 'sector_nyx_march', pos: { x: -760, z: 2690 } },
+      { to: 'sector_ceres_belt', pos: { x: 2410, z: 1630 }, bridge: true },
     ],
     fields: [
       { id: 'f_hyperion_1', center: { x: 380, z: -640 }, clusterRadius: 460 },
@@ -490,9 +490,9 @@ const REGION_KEPLER = freezeRegion({
       },
     ],
     gates: [
-      { to: 'sector_nyx_march', pos: { x: 2365, z: -3548 } },
-      { to: 'sector_orcus_shadow', pos: { x: 1034, z: 4137 } },
-      { to: 'sector_sker_haven', pos: { x: 4137, z: 1034 }, bridge: true },
+      { to: 'sector_nyx_march', pos: { x: 1350, z: -2200 } },
+      { to: 'sector_orcus_shadow', pos: { x: 490, z: 1530 } },
+      { to: 'sector_sker_haven', pos: { x: 1370, z: 0 }, bridge: true },
     ],
     fields: [
       { id: 'f_kepler_1', center: { x: 680, z: -420 }, clusterRadius: 420 },

@@ -358,6 +358,9 @@ function applySameSectorPlayerRelocation(state, entryPoint) {
 
 // ---- global tuning constants (design 05 "GLOBAL TUNING CONSTANTS" + "Formulas") -------------
 const DEFAULT_WORLD_RADIUS = 4000;
+// How far inside its gate a jumping ship comes out, and how widely that spot varies.
+const GATE_ARRIVAL_WU = 240;
+const GATE_ARRIVAL_SPREAD_RAD = 0.6;
 const EMPTY_ONE_OFF_PARTS = []; // no-cluster one-offs iterate this (no allocation per spawn)
 // Sealed cache payoffs (_spawnCachePayoffs): fixed sector-local offset from the opened cache
 // marker, sized like the Kettle strongbox's authored offset so the pod reads beside the cache.
@@ -5727,10 +5730,19 @@ export const world = {
     }
     const wr = sector.worldRadius || DEFAULT_WORLD_RADIUS;
     if (fromSectorId && (sector.neighbors || []).includes(fromSectorId)) {
-      // arrive near the gate back to where we came from, facing inward
-      const ang = this._bearingTo(sector, safeSector(this.state, fromSectorId), rng);
-      const r = wr * 0.78;
-      const lx = Math.cos(ang) * r, lz = Math.sin(ang) * r;
+      // Come out of the gate back to where we came from, facing inward. Every authored sector has
+      // that gate; the rim bearing only covers a sector whose gate is missing.
+      const gate = (sector.gates || []).find((g) => g && g.to === fromSectorId && g.pos);
+      let lx, lz;
+      if (gate) {
+        const ang = Math.atan2(-gate.pos.z, -gate.pos.x) + (rng() - 0.5) * GATE_ARRIVAL_SPREAD_RAD;
+        lx = gate.pos.x + Math.cos(ang) * GATE_ARRIVAL_WU;
+        lz = gate.pos.z + Math.sin(ang) * GATE_ARRIVAL_WU;
+      } else {
+        const ang = this._bearingTo(sector, safeSector(this.state, fromSectorId), rng);
+        lx = Math.cos(ang) * wr * 0.78;
+        lz = Math.sin(ang) * wr * 0.78;
+      }
       const heading = Math.atan2(-lz, -lx); // face sector origin
       const global = this._toGlobal({ x: lx, z: lz }, sector.id);
       return { x: global.x, z: global.z, heading };

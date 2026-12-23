@@ -29,7 +29,7 @@ const TALLY_POI_IDS = [
   'poi_tethys_tally_light',
 ];
 
-const HELIOS_GATE = { x: -2729, z: -1819 };
+const HELIOS_GATE = { x: -1577, z: -1149 };
 const MERIDIAN = { x: 1050, z: 380 };
 const CUSTOMS = { x: -640, z: -1180 };
 

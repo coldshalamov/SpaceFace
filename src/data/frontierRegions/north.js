@@ -449,11 +449,11 @@ export const NORTH_ANCHORS = Object.freeze({
       }),
     ]),
     gates: Object.freeze([
-      Object.freeze({ to: 'sector_haumea_rift', pos: Object.freeze({ x: 3411, z: 2274 }) }),
+      Object.freeze({ to: 'sector_haumea_rift', pos: Object.freeze({ x: 1720, z: 1060 }) }),
       // Integration descriptor: reciprocal core gate lands in a later shared merge.
       Object.freeze({
         to: 'sector_sker_haven',
-        pos: Object.freeze({ x: -994, z: -3978 }),
+        pos: Object.freeze({ x: -350, z: -1100 }),
         integration: true,
       }),
     ]),
@@ -505,9 +505,9 @@ export const NORTH_ANCHORS = Object.freeze({
       }),
     ]),
     gates: Object.freeze([
-      Object.freeze({ to: 'sector_rhea_cinder', pos: Object.freeze({ x: -3480, z: -2320 }) }),
-      Object.freeze({ to: 'sector_eris_margin', pos: Object.freeze({ x: 4182, z: 0 }) }),
-      Object.freeze({ to: 'sector_phoebe_echo', pos: Object.freeze({ x: 3266, z: 2612 }) }),
+      Object.freeze({ to: 'sector_rhea_cinder', pos: Object.freeze({ x: -1080, z: -700 }) }),
+      Object.freeze({ to: 'sector_eris_margin', pos: Object.freeze({ x: 1970, z: 100 }) }),
+      Object.freeze({ to: 'sector_phoebe_echo', pos: Object.freeze({ x: 990, z: 970 }) }),
     ]),
     fields: Object.freeze([
       Object.freeze({ id: 'f_haumea_1', center: Object.freeze({ x: -380, z: 520 }), clusterRadius: 460 }),

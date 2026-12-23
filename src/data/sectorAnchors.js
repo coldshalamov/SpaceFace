@@ -31,7 +31,7 @@ const CORE_SECTOR_ANCHORS = {
     ],
     gates: [
       { to: 'sector_ceres_belt', pos: { x: -2388, z: 1592 } },
-      { to: 'sector_tethys_junction', pos: { x: 2388, z: 1592 } },
+      { to: 'sector_tethys_junction', pos: { x: 1960, z: 1380 } },
       { to: 'sector_vesta_forge', pos: { x: 0, z: 2870 } },
     ],
     fields: [
@@ -99,9 +99,9 @@ const CORE_SECTOR_ANCHORS = {
       { id: 'station_beltout', pos: { x: 780, z: -940 }, archetypeGlb: 'place_station_mining' },
     ],
     gates: [
-      { to: 'sector_helios_prime', pos: { x: 2866, z: -1910 } },
-      { to: 'sector_tethys_junction', pos: { x: 3444, z: 0 } },
-      { to: 'sector_pallas_drift', pos: { x: -1910, z: 2866 } },
+      { to: 'sector_helios_prime', pos: { x: 1870, z: -1230 } },
+      { to: 'sector_tethys_junction', pos: { x: 2040, z: -10 } },
+      { to: 'sector_pallas_drift', pos: { x: -1470, z: 1630 } },
     ],
     fields: [
       { id: 'f_ceres_1', center: { x: 420, z: -720 }, clusterRadius: 480 },
@@ -112,7 +112,7 @@ const CORE_SECTOR_ANCHORS = {
       { id: 'poi_driller', pos: { x: -840, z: -1180 }, landmarkGlb: 'place_dead_hulk', landmark: true },
       { id: 'poi_survey', pos: { x: -1240, z: -320 }, landmarkGlb: 'place_debris_chunk' },
       {
-        // Refinery Flare Rack — first light on the ~4,700 wu inbound leg from the Helios
+        // Refinery Flare Rack — first light on the ~3,500 wu inbound leg from the Helios
         // gate: the corridor every new player crosses after their first jump had nothing
         // authored on it.
         id: 'poi_ceres_flare_rack',
@@ -148,10 +148,10 @@ const CORE_SECTOR_ANCHORS = {
       { id: 'station_customs', pos: { x: -640, z: -1180 }, archetypeGlb: 'place_station_military' },
     ],
     gates: [
-      { to: 'sector_helios_prime', pos: { x: -2729, z: -1819 } },
-      { to: 'sector_ceres_belt', pos: { x: -3280, z: 0 } },
-      { to: 'sector_vesta_forge', pos: { x: -2729, z: 1819 } },
-      { to: 'sector_io_reach', pos: { x: 1819, z: 2729 } },
+      { to: 'sector_helios_prime', pos: { x: -1577, z: -1149 } },
+      { to: 'sector_ceres_belt', pos: { x: -2520, z: 120 } },
+      { to: 'sector_vesta_forge', pos: { x: -2310, z: 1610 } },
+      { to: 'sector_io_reach', pos: { x: 1390, z: 2240 } },
     ],
     fields: [
       { id: 'f_tethys_1', center: { x: -520, z: 680 }, clusterRadius: 400 },
@@ -170,9 +170,9 @@ const CORE_SECTOR_ANCHORS = {
       { id: 'station_depot3', pos: { x: 1120, z: -560 }, archetypeGlb: 'place_station_mining' },
     ],
     gates: [
-      { to: 'sector_helios_prime', pos: { x: 0, z: -3526 } },
-      { to: 'sector_tethys_junction', pos: { x: 2934, z: -1956 } },
-      { to: 'sector_charon_expanse', pos: { x: 1956, z: 2934 } },
+      { to: 'sector_helios_prime', pos: { x: 900, z: -1890 } },
+      { to: 'sector_tethys_junction', pos: { x: 2710, z: -410 } },
+      { to: 'sector_charon_expanse', pos: { x: 1980, z: 2860 } },
     ],
     fields: [
       { id: 'f_vesta_1', center: { x: -540, z: -480 }, clusterRadius: 450 },
@@ -197,8 +197,8 @@ const CORE_SECTOR_ANCHORS = {
     ],
     gates: [
       { to: 'sector_ceres_belt', pos: { x: 2047, z: -3070 } },
-      { to: 'sector_io_reach', pos: { x: 3690, z: 0 } },
-      { to: 'sector_sker_haven', pos: { x: -2047, z: 3070 } },
+      { to: 'sector_io_reach', pos: { x: 2650, z: 640 } },
+      { to: 'sector_sker_haven', pos: { x: 80, z: 2070 } },
     ],
     fields: [
       { id: 'f_pallas_1', center: { x: -320, z: -620 }, clusterRadius: 460 },
@@ -222,10 +222,10 @@ const CORE_SECTOR_ANCHORS = {
       { id: 'station_io_merc', pos: { x: 1280, z: 620 }, archetypeGlb: 'place_station_blackmarket', landmark: true },
     ],
     gates: [
-      { to: 'sector_tethys_junction', pos: { x: -2092, z: -3138 } },
-      { to: 'sector_pallas_drift', pos: { x: -3772, z: 0 } },
-      { to: 'sector_charon_expanse', pos: { x: -3138, z: 2092 } },
-      { to: 'sector_veil_nebula', pos: { x: 1687, z: 3374 } },
+      { to: 'sector_tethys_junction', pos: { x: -850, z: -2110 } },
+      { to: 'sector_pallas_drift', pos: { x: -1650, z: -290 } },
+      { to: 'sector_charon_expanse', pos: { x: -1730, z: 560 } },
+      { to: 'sector_veil_nebula', pos: { x: 1100, z: 1320 } },
     ],
     fields: [
       { id: 'f_io_1', center: { x: 540, z: -480 }, clusterRadius: 440 },
@@ -243,9 +243,9 @@ const CORE_SECTOR_ANCHORS = {
       { id: 'station_expanse', pos: { x: 880, z: -640 }, archetypeGlb: 'place_station_refinery', landmark: true },
     ],
     gates: [
-      { to: 'sector_vesta_forge', pos: { x: -2183, z: -3275 } },
-      { to: 'sector_io_reach', pos: { x: 3275, z: -2183 } },
-      { to: 'sector_ashfall_reach', pos: { x: 1760, z: 3520 } },
+      { to: 'sector_vesta_forge', pos: { x: -1160, z: -1320 } },
+      { to: 'sector_io_reach', pos: { x: 1720, z: -430 } },
+      { to: 'sector_ashfall_reach', pos: { x: 1030, z: 3170 } },
     ],
     fields: [
       { id: 'f_charon_1', center: { x: -420, z: 820 }, clusterRadius: 420 },
@@ -266,8 +266,8 @@ const CORE_SECTOR_ANCHORS = {
       { id: 'station_sker', pos: { x: -540, z: 680 }, archetypeGlb: 'place_station_blackmarket', landmark: true },
     ],
     gates: [
-      { to: 'sector_pallas_drift', pos: { x: 2274, z: -3411 } },
-      { to: 'sector_veil_nebula', pos: { x: 4090, z: 292 } },
+      { to: 'sector_pallas_drift', pos: { x: 640, z: -950 } },
+      { to: 'sector_veil_nebula', pos: { x: 1770, z: 830 } },
     ],
     fields: [
       { id: 'f_sker_1', center: { x: 720, z: -420 }, clusterRadius: 380 },
@@ -282,8 +282,8 @@ const CORE_SECTOR_ANCHORS = {
       { id: 'station_veil', pos: { x: 420, z: -1120 }, archetypeGlb: 'place_station_research', landmark: true },
     ],
     gates: [
-      { to: 'sector_io_reach', pos: { x: -1907, z: -3814 } },
-      { to: 'sector_sker_haven', pos: { x: -4253, z: -304 } },
+      { to: 'sector_io_reach', pos: { x: -1280, z: -2830 } },
+      { to: 'sector_sker_haven', pos: { x: -3080, z: -360 } },
       { to: 'sector_ashfall_reach', pos: { x: 680, z: 4120 }, wormhole: true },
     ],
     fields: [
