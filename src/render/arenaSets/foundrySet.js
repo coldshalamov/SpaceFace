@@ -5,10 +5,10 @@ import { foundryPlateShape } from '../../data/foundryPlate.js';
 import {
   FOUNDRY_CRUSHER_PRESS,
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
-  FOUNDRY_HALL_SIDES, FOUNDRY_WALL_TOP_Y,
+  FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_WALL_TOP_Y,
 } from '../../data/foundryHall.js';
 import { setBackdropSuppressed } from '../backdropSuppression.js';
-import { FOUNDRY_GATE_FACE_X, FOUNDRY_GATE_LAMP_S, FOUNDRY_HALL_START } from '../../data/foundryHall.js';
+import { FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_FACE_X, FOUNDRY_GATE_LAMP_S, FOUNDRY_HALL_START } from '../../data/foundryHall.js';
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
 import { hash32 } from '../../core/rng.js';
 import { gpuParticlePoolForScene, setSceneParticleFloor } from '../vfx/gpuParticlePool.js';
@@ -19,7 +19,6 @@ import {
   foundryOccupancyBoxes,
 } from './foundryLevelArchitecture.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
-import { foundryCoreColor } from '../look.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
 import { machinedBoxGeometry } from '../arenaFinish.js';
 import { loadAuthoredPart } from '../assetLoader.js';
@@ -33,7 +32,7 @@ import { loadFoundryProps } from './foundryPropBake.js';
 import { loadFoundryLightBake } from './foundryLightBakeClient.js';
 import { createFoundryStoredLightDirection } from './foundryStoredLightDirection.js';
 import { createFoundryEscapementGeometry } from './foundryEscapementGeometry.js';
-import { createFoundryHeatGeometry, heatBox, heatFan, heatLane } from './foundryHeatGeometry.js';
+import { createFoundryHeatGeometry, heatBox, heatCrust, heatFan, heatLane, heatTears } from './foundryHeatGeometry.js';
 import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, withSteelIslands } from './foundrySteelSheet.js';
 import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
@@ -60,7 +59,7 @@ import { markWideReceiver } from '../opaqueStateSort.js';
 import { preloadThemedRocks } from './spaceStageSet.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
-export const FOUNDRY_DECK_LIGHT_RESPONSE = 0.72;
+export const FOUNDRY_DECK_LIGHT_RESPONSE = 0.9;
 // Night Shift: a dark, near-neutral worn plate. The colour in the room belongs to the lamps and the fires, so the
 // open deck stays quiet under the hulls and the heat at the machines has something dark to land on.
 export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.07;
@@ -226,8 +225,8 @@ function grateGlowRow(grate) {
 }
 
 /**
- * Every surface of the hall that burns, as rows of one merged mesh: the hearth's lanes, each smelter's mouth and grate,
- * and a row under every press bed. `fixtures` are the machines that flare on the hall clock (their span of rows);
+ * Every surface of the hall that burns, as rows of one merged mesh: the hearth's lanes, each smelter's mouth, crown and
+ * grate, the lift shaft behind the gate, and a row under every press bed. `fixtures` are the machines that flare on the hall clock (their span of rows);
  * `pressRow` is the live presses' own row.
  */
 function foundryHeatRows() {
@@ -243,6 +242,8 @@ function foundryHeatRows() {
     } else {
       // The mouth's face, and the live heat that shows through the slat grate in front of it.
       rows.push(heatBox([machine.x, FOUNDRY_DECK_Y + 11, machine.z - 14.25, 44, 12, 1.4]));
+      const { hz, top } = FOUNDRY_OBSTACLE_KINDS.smelter;
+      rows.push(heatCrust(machine.x, top + 0.5, machine.z - hz - 15, 46, 46, rows.length));
       const grate = LEVEL_ROWS.grates.find(row => row.kind === 'smelter' && row.id === machine.id);
       if (grate) rows.push(heatBox(grateGlowRow(grate)));
     }
@@ -254,7 +255,11 @@ function foundryHeatRows() {
     pressRow.set(grate.id, rows.length);
     rows.push(heatBox(grateGlowRow(grate)));
   }
-  return { rows, fixtures, pressRow };
+  // The lift shaft's fire, through the torn back wall of the gatehouse: seen when the door stands open.
+  const gate = FOUNDRY_GATEHOUSE;
+  const shaftRow = rows.push(heatTears(FOUNDRY_GATE_BACK_X - gate.dir * (gate.wall + 0.6), FOUNDRY_DECK_Y + 0.5, gate.z,
+    gate.doorHalfWidth * 1.8, 26, -gate.dir)) - 1;
+  return { rows, fixtures, pressRow, shaftRow };
 }
 
 /** Up-facing quads (x0..x1, z0..z1) with per-corner UVs, wound to face up, in one geometry with a colour lane. */
@@ -656,14 +661,13 @@ export function foundryProceduralMeshes() {
   const machined = machinedBoxGeometry();
   let plates = 0;
   forEachDeckPlate(() => { plates++; });
-  const { hot, lamps, roof, blocks: levelBlocks, openings, paint: paintRows } = LEVEL_ROWS;
+  const { lamps, roof, blocks: levelBlocks, openings, paint: paintRows } = LEVEL_ROWS;
   const belts = CONVEYORS.length * 3;
   const doorCount = FOUNDRY_LEVEL_PLAN.doors.length;
   const rows = [
     ['Foundry deck foundation', new THREE.PlaneGeometry(1, 1), 1],
     ['Foundry steel plating', plate, plates],
     ['Foundry machinery and trusses', machine, levelBlocks.length + openings.length + belts],
-    ['Foundry furnace cores', simple, hot.length],
     ['Foundry work-lamp lenses', simple, lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)).length],
     ['Foundry gatehouse roof', simple, roof.length],
     ['Foundry floor paint', paintMark, paintRows.length],
@@ -776,7 +780,7 @@ export function wallTagRowIndex(rows, tag) {
 
 function buildMachinery(root, steel, simpleBox, fixtures) {
   const rows = [...LEVEL_ROWS.blocks, ...LEVEL_ROWS.openings];
-  const { hot, lamps } = LEVEL_ROWS;
+  const { lamps } = LEVEL_ROWS;
   const y = FOUNDRY_DECK_Y;
   // The recessed conveyor beds in the wings (belts flush with the floor).
   for (const belt of CONVEYORS) {
@@ -785,11 +789,10 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
   }
   const machinery = steelBlocks(root, 'Foundry machinery and trusses', simpleBox, steel, rows, true, false);
   // Floor zones: bay outlines, lanes, door chevrons, gap thresholds, smelter grates (flat paint).
-  const cores = blocks(root, 'Foundry furnace cores', simpleBox, fixtures.hot, hot, false, false);
   const lenses = blocks(root, 'Foundry work-lamp lenses', simpleBox, fixtures.lamp,
     lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)), false, false);
   const gateRoof = blocks(root, 'Foundry gatehouse roof', simpleBox, steel, LEVEL_ROWS.roof, true, false);
-  return { machinery, gateRoof, cores, lenses, rows };
+  return { machinery, gateRoof, lenses, rows };
 }
 
 // The arena camera never brings these set pieces close: a cargo pod is ~40-100 px on screen, a
@@ -1367,7 +1370,6 @@ function* createFoundrySetSteps(scene, {
     && (path => loadSetTexture(path).then(texture => (active() ? texture : (texture?.dispose?.(), null)))));
   backdrop.set(foundryBackdropForRound(runRound));
   const fixtures = {
-    hot: own(new THREE.MeshBasicMaterial({ color: foundryCoreColor() })),
     lamp: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(0.55) })),
   };
   // Repeated housing lenses stay below bloom. Door and crane warnings keep
@@ -1409,7 +1411,7 @@ function* createFoundrySetSteps(scene, {
   }
   fixtures.paint = paint;
   yield 'materials';
-  const { machinery, gateRoof, cores, lenses, rows: machineryRows } = buildMachinery(root, steel, machineBox, fixtures);
+  const { machinery, gateRoof, lenses, rows: machineryRows } = buildMachinery(root, steel, machineBox, fixtures);
   const breaches = createFoundryBreaches(machinery, machineryRows, LEVEL_ROWS.breaches);
   const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows);
   yield 'machinery';
@@ -1475,9 +1477,9 @@ function* createFoundrySetSteps(scene, {
   const stencilReady = loadSetTexture
     ? loadSetTexture(FOUNDRY_STENCIL_TEXTURE_PATH).then(applyStencilTexture, () => {})
     : Promise.resolve();
-  let staticRows = createStaticWorldCells(root, [tiles, paintMesh, cores, lenses]);
+  let staticRows = createStaticWorldCells(root, [tiles, paintMesh, lenses]);
   const tallyBoard = createFoundryTallyBoard(root, own);
-  const { rows: heatRows, fixtures: heatFixtures, pressRow: pressGlowRow } = foundryHeatRows();
+  const { rows: heatRows, fixtures: heatFixtures, pressRow: pressGlowRow, shaftRow } = foundryHeatRows();
   // The fire keeps its baked falloff in vertex colours; hearth, mouths, beds and the Escapement's pit share the material.
   const heatMaterial = own(new THREE.MeshBasicMaterial({ toneMapped: false, vertexColors: true }));
   const heat = createFoundryHeatGeometry(heatRows, 'sf-foundry-heat');
@@ -1488,6 +1490,7 @@ function* createFoundrySetSteps(scene, {
   root.add(heatMesh);
   const heatColor = new THREE.Color(GRATE_GLOW_HEX.cold);
   for (const row of pressGlowRow.values()) heat.setRow(row, heatColor);
+  heat.setRow(shaftRow, heatColor.setHex(HEARTH_HEX.swell));
   for (const { machine, first, end } of heatFixtures) {
     heatColor.setHex(machine.kind === 'hearth' ? HEARTH_HEX.idle : SMELTER_IDLE_HEX);
     for (let row = first; row < end; row++) heat.setRow(row, heatColor);

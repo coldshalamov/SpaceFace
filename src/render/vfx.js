@@ -9564,8 +9564,8 @@ export const vfx = {
   },
 
   // -------------------------------------------------------------------------
-  // Salvage work-lamp (inf-salvage-lamp): a wreck whose salvagePool still pays wears a slow
-  // amber work-lamp — the salvage crews' "worth a stop" convention — and a stripped husk goes
+  // Salvage work-lamp (inf-salvage-lamp): a wreck whose salvagePool still pays glows and sparks
+  // along its torn plate — the salvage crews' "worth a stop" — and a stripped husk goes
   // dark. The truth read is `data.salvagePool`, the same live predicate aftermathWrecks and the
   // beam consume. One additive mesh, one draw call; deterministic off simTime; no lights are
   // created or toggled; the plan is pure (salvageLamp.js, headless-tested).
@@ -9649,7 +9649,7 @@ export const vfx = {
       if (dx * dx + dz * dz > range2) continue;
       writeSalvageLampQuads(scratch, e.pos.x, e.pos.z,
         salvageLampHalfWidthWu(e.radius),
-        salvageLampGlow01(e.id, simTime, reduced, (e.data && e.data.unstableReactor) || null) * gain, baseQuads);
+        salvageLampGlow01(e.id, simTime, reduced, (e.data && e.data.unstableReactor) || null) * gain, baseQuads, e.id, simTime, reduced);
       baseQuads = scratch.indexCount / 6;
       live += 1;
     }

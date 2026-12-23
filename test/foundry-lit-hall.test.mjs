@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { FOUNDRY_BILLET } from '../src/data/foundryArenaPlan.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
+import { foundryCoreColor } from '../src/render/look.js';
 import {
   FOUNDRY_GRATE_TOP_Y, FOUNDRY_LEVEL_PLAN, FOUNDRY_WALL_EDGE_H, FOUNDRY_WALL_FOOT_H, LEVEL_COLORS, buildFoundryLevelRows,
   foundryOccupancyBoxes,
@@ -66,7 +67,7 @@ test('Foundry work lights sit below warnings and the crane hands off the same ho
   const find = name => set.root.getObjectByName('Foundry ' + name);
   const work = find('work-lamp lenses').material.color;
   const warning = find('blast door lamps').material.color;
-  const core = find('furnace cores').material.color;
+  const core = foundryCoreColor();
   assert.ok(work.r < 1 && warning.r > 1 && core.r > warning.r);
   assert.equal(find('billet drop zone').material, find('blast door lamps').material);
   const factory = createVisualFactory();

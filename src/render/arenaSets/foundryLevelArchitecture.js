@@ -3,7 +3,7 @@
 // The sim's solids (src/data/foundryHall.js) carry no per-entity meshes (`_noMesh`): a level of a
 // few hundred wall pieces and machines drawn one mesh each would cost a draw call per piece and a
 // pipeline admission per piece. Instead this module turns the SAME pure plan into instance rows
-// for the set's existing shared instanced meshes (steel blocks, hot cores, lamp lenses), so the
+// for the set's existing shared instanced meshes (steel blocks, lamp lenses), so the
 // whole level is a handful of draws on programs the loading shell has already compiled. Rows are
 // hall-local: [x, y, z, width, height, depth, hex, yaw]. No state, no allocation after build.
 
@@ -101,7 +101,7 @@ function wallTop(piece) {
   return FOUNDRY_WALL_TOP_Y[side ? side.top : 'north'] ?? 44;
 }
 
-/** Box rows for one wall-line piece: body, cap lip, hazard kick band and ribs on its room faces. */
+/** Box rows for one wall-line piece: body, cap lip, bolted kick rail and ribs on its room faces. */
 function wallRows(piece, rows) {
   const top = wallTop(piece);
   const alongX = Math.abs(piece.normal.z) > 0.5; // the piece runs along x
@@ -110,8 +110,9 @@ function wallRows(piece, rows) {
   const h = top - FLOOR + 6 - 0.35; // the cap stands proud of the body top (no shared plane)
   const cy = FLOOR - 6 + h / 2;
   const { x, z } = piece.local;
-  const box = (dx, y, dz, along, height, across, hex) => {
-    rows.push(alongX ? [x + dx, y, z + dz, along, height, across, hex] : [x + dz, y, z + dx, across, height, along, hex]);
+  const box = (dx, y, dz, along, height, across, hex, topSteel = 0, sideSteel = 0) => {
+    rows.push(alongX ? [x + dx, y, z + dz, along, height, across, hex, 0, topSteel, sideSteel]
+      : [x + dz, y, z + dx, across, height, along, hex, 0, topSteel, sideSteel]);
   };
   const partition = piece.side === 'partition_w' || piece.side === 'partition_e';
   box(0, cy, 0, len, h, thick, partition ? LEVEL_COLORS.wallDark : LEVEL_COLORS.wall);
@@ -121,7 +122,7 @@ function wallRows(piece, rows) {
   const faces = partition ? [1, -1] : [Math.sign(n) || 1];
   for (const f of faces) {
     const face = f * (piece.halfDepth + 1.5);
-    box(0, FLOOR + 4, face, len, 8, 3, LEVEL_COLORS.hazard);
+    box(0, FLOOR + 4, face, len, 8, 3, LEVEL_COLORS.wallDark, STEEL.flange, STEEL.rail);
     box(0, FLOOR + 9.5, face, len, 3, 3.2, LEVEL_COLORS.hazardDark);
     // A worn edge where the face meets the flight plane (y 0): walls keep their heights, and the plane
     // the ships fly in reads as a quiet step along every wall, never a stroke brighter than a hull.
@@ -190,7 +191,7 @@ function patchedSteelRows(o, rows) {
   }
 }
 
-function obstacleRows(o, rows, hot, lamps, props) {
+function obstacleRows(o, rows, lamps, props) {
   const { x, z } = o.local;
   const hx = o.halfX;
   const hz = o.halfZ;
@@ -232,8 +233,6 @@ function obstacleRows(o, rows, hot, lamps, props) {
       rows.push([x, top - 3, z, hx * 2 - 6, 6, hz * 2 - 6, LEVEL_COLORS.smelterTop]);
       edgeRim(rows, x, top - 6, z, hx, hz);
       rows.push([x + hx * 0.45, top + 12, z - hz * 0.4, 16, 30, 16, LEVEL_COLORS.stack]);
-      // The camera-facing (south) mouth glows: this is the light the room is lit by.
-      hot.push([x, top + 0.4, z, hx * 0.8, 0.8, hz * 0.8]);
       break;
     }
     case 'bed': {
@@ -327,10 +326,9 @@ function obstacleRows(o, rows, hot, lamps, props) {
 }
 
 /**
- * The gatehouse: a roofed lift house with its walls, a striped roof edge, a lit sign over the door
- * and a hot lift shaft glow at the back (seen only when the door stands open).
+ * The gatehouse: a roofed lift house with its walls, a striped roof edge and a lit sign over the door.
  */
-function gatehouseRows(rows, lamps, hot, roof) {
+function gatehouseRows(rows, lamps, roof) {
   const g = FOUNDRY_GATEHOUSE;
   const top = g.top;
   const h = top - FLOOR - 0.35;
@@ -353,16 +351,14 @@ function gatehouseRows(rows, lamps, hot, roof) {
   roof.push([g.x, top + 1.6, g.z, g.hx * 2 + 6, 3, g.hz * 2 + 6, LEVEL_COLORS.wallDark]);
   roof.push([FOUNDRY_GATE_FACE_X + out * 1.5, top + 1.9, g.z, 4, 3.2, g.hz * 2 + 8, LEVEL_COLORS.wornOchre]);
   for (let t = -g.hz + 20; t <= g.hz - 20; t += 40) roof.push([g.x - out * 6, top + 3.6, g.z + t, g.hx * 2 - 24, 1.2, 6, LEVEL_COLORS.rib]);
-  // Buttresses on the back corners and a hazard kick band round the walls.
+  // Buttresses on the back corners and a bolted kick rail round the walls: the cutaway leaves it standing, so it is plate, not a yellow line.
   for (const sz of [-1, 1]) {
     rows.push([FOUNDRY_GATE_BACK_X + g.dir * 3, FLOOR + (top + 6 - FLOOR) / 2, g.z + sz * (g.hz - 12), 8, top + 6 - FLOOR, 18, LEVEL_COLORS.buttress]);
   }
-  rows.push([g.x, FLOOR + 4, g.z - g.hz - 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.hazard]);
-  rows.push([g.x, FLOOR + 4, g.z + g.hz + 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.hazard]);
+  rows.push([g.x, FLOOR + 4, g.z - g.hz - 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.wallDark, 0, STEEL.flange, STEEL.rail]);
+  rows.push([g.x, FLOOR + 4, g.z + g.hz + 1.5, g.hx * 2, 8, 3, LEVEL_COLORS.wallDark, 0, STEEL.flange, STEEL.rail]);
   // Lamps along the roof edge frame the tally board.
   for (const sz of [-1, 1]) lamps.push([FOUNDRY_GATE_FACE_X + out * 2, top + 2.2, g.z + sz * (g.hz - 6), 5, 2, 5]);
-  // The lift shaft's glow at the back of the bay (under the roof; seen through the open door).
-  hot.push([FOUNDRY_GATE_BACK_X - g.dir * (w + 1), FLOOR + 10, g.z, 1.2, 18, g.doorHalfWidth * 1.4]);
 }
 
 /** Door rows: posts and a striped lintel (static); the dark opening; leaf and lamp seats (dynamic). */
@@ -618,7 +614,6 @@ function floorZoneRows(plan) {
  */
 export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
   const blocks = [];
-  const hot = [];
   const lamps = [];
   const openings = [];
   const billetRanges = [];
@@ -630,12 +625,12 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
       if (piece.breach) {
         patchedSteelRows(piece, blocks);
         breaches.push({ piece, start, end: blocks.length });
-      } else obstacleRows(piece, blocks, hot, lamps, props);
+      } else obstacleRows(piece, blocks, lamps, props);
       if (piece.obstacle === 'ingots' || piece.breach) billetRanges.push([start, blocks.length]);
     } else if (piece.hallPiece !== 'gatehouse') wallRows(piece, blocks);
   }
   const roof = [];
-  gatehouseRows(blocks, lamps, hot, roof);
+  gatehouseRows(blocks, lamps, roof);
   for (const door of plan.doors) doorRows(door, blocks, openings);
   outsideRows(blocks, lamps);
   freightRows(blocks);
@@ -653,5 +648,5 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
   for (const [x, y, z, w, h, d] of lamps) {
     blocks.push([x, y - h / 2 - 1.1, z, w + 3.2, 2.4, d + 3.2, LEVEL_COLORS.wallDark]);
   }
-  return { blocks, hot, lamps, openings, props, paint, grates, roof, billetRanges, breaches };
+  return { blocks, lamps, openings, props, paint, grates, roof, billetRanges, breaches };
 }

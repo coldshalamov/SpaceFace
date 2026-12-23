@@ -63,6 +63,54 @@ export function heatFan(angle, sweep, inner, outer, y, steps = 5) {
   return { positions, index, gains };
 }
 
+/** A crusted melt seen from above: sooty at the rim, veined through the middle, never one flat card. */
+export function heatCrust(x, y, z, width, depth, seed, steps = 6) {
+  const positions = [], gains = [], index = [];
+  for (let j = 0; j <= steps; j++) {
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps, v = j / steps;
+      const rim = Math.min(1, 6 * Math.min(u, 1 - u, v, 1 - v));
+      const vein = Math.abs(Math.sin(u * 7.3 + 2.1 * Math.sin(v * 5.7 + seed) + seed * 1.7));
+      positions.push(x + (u - 0.5) * width, y, z + (v - 0.5) * depth);
+      gains.push((0.1 + 0.9 * rim) * (0.2 + 0.8 * (1 - vein) ** 1.6));
+      if (i && j) {
+        const c = j * (steps + 1) + i;
+        index.push(c - steps - 2, c - 1, c, c - steps - 2, c, c - steps - 1);
+      }
+    }
+  }
+  return { positions, index, gains };
+}
+
+/**
+ * Fire behind a torn shutter standing in the YZ plane at `x`, seen from the side `face` points to: ragged slits, each
+ * hottest at its foot and dying to a point, with the dark wall left showing between them.
+ */
+export function heatTears(x, y, z, width, height, face, count = 13) {
+  const positions = [], gains = [], index = [];
+  for (let k = 0; k < count; k++) {
+    const roll = Math.abs(Math.sin(k * 12.9898 + 4.1) * 43758.5453) % 1;
+    const foot = z + ((k + 0.5) / count - 0.5) * width;
+    const half = width / count * (0.16 + 0.24 * roll);
+    const tall = height * (0.35 + 0.65 * ((roll * 7.13) % 1));
+    const lean = (roll - 0.5) * width / count;
+    const c = positions.length / 3;
+    // Foot: lip, seam, lip. Waist: lip, seam, lip. Then the point.
+    for (const [up, spread, lip, seam] of [[0, 1, 0.25, 1], [0.45, 0.8, 0.12, 0.72]]) {
+      for (const [side, gain] of [[-1, lip], [0.15, seam], [1, lip]]) {
+        positions.push(x, y + tall * up, foot + lean * up + side * half * spread);
+        gains.push(gain * (0.55 + 0.45 * roll));
+      }
+    }
+    positions.push(x, y + tall, foot + lean);
+    gains.push(0.05);
+    for (const [a, b, d] of [[0, 1, 4], [0, 4, 3], [1, 2, 5], [1, 5, 4], [3, 4, 6], [4, 5, 6]]) {
+      index.push(c + a, c + (face > 0 ? d : b), c + (face > 0 ? b : d));
+    }
+  }
+  return { positions, index, gains };
+}
+
 /** Joins the rows. `setRow(row, color)` repaints one row through its baked gains and uploads only that span. */
 export function createFoundryHeatGeometry(rows, name) {
   const positions = [], index = [], gains = [], spans = [];
