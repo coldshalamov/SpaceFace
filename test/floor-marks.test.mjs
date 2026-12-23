@@ -16,8 +16,6 @@ import {
   FLOOR_MARK_DENT_MAX_SIZE_WU,
   FLOOR_MARK_DENT_MIN_MOMENTUM,
   FLOOR_MARK_DENT_MIN_SIZE_WU,
-  FLOOR_MARK_GLOW_MIN_LOAD,
-  FLOOR_MARK_GLOW_TRAIL_S,
   FLOOR_MARK_KIND,
   FLOOR_MARK_KIND_COUNT,
   FLOOR_MARKS_FRAGMENT_SHADER,
@@ -209,7 +207,7 @@ test('the floor-mark atlas bakes deterministically, and each kind reads as what 
 
   // Scorch: a filled burn, never an asterisk and never a stamped star. Dense and dark in its
   // heart, ragged and asymmetric at the edge, as wide on the deck as the table says, and cold:
-  // nothing it lays may outshine the lamp pool (only slag, the glow trail and the press rim may).
+  // nothing it lays may outshine the lamp pool (only slag and the press rim may).
   for (let variant = 0; variant < FLOOR_MARK_SHAPES_PER_KIND; variant++) {
     let heartAlpha = 0;
     let heartR = 0;
@@ -301,10 +299,6 @@ test('the floor-mark atlas bakes deterministically, and each kind reads as what 
   assert.ok(dentToward[0] > 0.35 && dentToward[1] < 0.2, 'dent is shaded toward the light');
   assert.ok(dentToward[0] > dentAcross[0] + 0.2, 'the dish is darker on the light-facing side');
   assert.ok(dentAway[1] > 0.45, 'dent keeps a bright lip away from the light');
-
-  // Glow trail: a hot core that is narrow across its path.
-  assert.ok(tilePixel(d, FLOOR_MARK_KIND.glowTrail, 0, 0, 0)[2] > 0.85, 'glow trail core is hot');
-  assert.ok(tilePixel(d, FLOOR_MARK_KIND.glowTrail, 0, 0, 0.88)[2] < 0.05, 'the trail has a faint fringe at its nominal edge');
 
   // Slag: a wide splash, hottest at the heart.
   const slagCentre = tilePixel(d, FLOOR_MARK_KIND.slagSplash, 0, 0, 0);
@@ -408,21 +402,6 @@ test('mark cooling timelines and the dent momentum scale match the CX-182 and CX
   const ring = new FloorMarkRing(32);
   const vis = {};
 
-  // Glow trail: 1.2 s orange-white -> dull red, then stays alive as a faint bare-metal scrape.
-  const gSlot = ring.add('glowTrail', 0, 0, 20, 0, 1.0, 10);
-  ring.computeSlotVisual(gSlot, vis);
-  assert.equal(vis.heat, 1.0);
-  ring.step(FLOOR_MARK_GLOW_TRAIL_S * 0.5);
-  ring.computeSlotVisual(gSlot, vis);
-  assert.ok(vis.heat > 0.1 && vis.heat < 0.8, 'glow trail cools mid-life');
-  const alphaHot = vis.alpha;
-  ring.step(FLOOR_MARK_GLOW_TRAIL_S);
-  ring.computeSlotVisual(gSlot, vis);
-  assert.equal(vis.active, true, 'glow trail remains alive as a faint scrape');
-  assert.equal(vis.heat, 0, 'glow trail heat reaches 0 after 1.2 s');
-  assert.ok(vis.steelMix > 0.2 && vis.alpha > 0.3, 'cooled glow trail reads as a faint scrape');
-  assert.ok(alphaHot - vis.alpha < 0.5, 'the change from hot smear to faint scrape is a fade, not a pop');
-
   // Slag splash: cools over 4.0 s, remains as a black stain for the run.
   const sSlot = ring.add('slagSplash', 40, 40, 60, 0, 1.0);
   ring.step(2.0);
@@ -445,7 +424,7 @@ test('mark cooling timelines and the dent momentum scale match the CX-182 and CX
   assert.equal(vis.heat, 0, 'press print glow finishes by 2 s');
 
   // Scorch: soot from the first frame. However hot the event that laid it, it never glows: only
-  // slag, the glow trail and the press rim may outshine a lamp pool.
+  // slag and the press rim may outshine a lamp pool.
   const cSlot = ring.add('scorch', -40, -40, 40, 0, 1.0);
   ring.computeSlotVisual(cSlot, vis);
   assert.equal(vis.heat, 0, 'a scorch carries no heat when laid');
@@ -1487,41 +1466,22 @@ test('event wiring lays real marks at real positions and clears on run start', (
   assert.ok(Math.abs(fm.ring.sizeX[giantsBurn] * FLOOR_MARK_SCORCH_FILL - 30 * 1.55 * 0.8 * 2) < 1e-3, 'a 30 WU body scorch spans its own blast radius x 0.8');
   assert.ok(Math.abs(fm.ring.worldX[giantsBurn] + 60) < 1e-6, 'laid at the death, not where the husk drifted');
 
-  // 8) A tumbling body over 60 WU/s lays a scrape every 40 WU; a loaded swing lays a glow trail.
+  // 8) A tumbling body over 60 WU/s lays a scrape every 40 WU.
   fm.update(1 / 60, { active: true, state, lamps: [] });
   wasp.pos.x += 45;
   fm.update(1 / 60, { active: true, state, lamps: [] });
-  let sawGlow = false;
   let scrapeCount = 0;
   for (let i = 0; i < fm.ring.capacity; i++) {
     if (fm.ring.active[i] === 0) continue;
-    if (fm.ring.kind[i] === FLOOR_MARK_KIND.glowTrail) sawGlow = true;
     if (fm.ring.kind[i] === FLOOR_MARK_KIND.scrape) scrapeCount += 1;
   }
-  assert.equal(sawGlow, true, 'a loaded swing (load at the Line\u2019s amber, 0.55 or more) lays a glow trail');
   assert.ok(scrapeCount >= 2, 'a tumbling fast body lays a scrape segment every 40 WU');
 
-  // 8b) The glow trail begins exactly where the Line turns amber. Just under it, a towed body
-  //     moving the same way lays nothing hot.
   const countKind = (kind) => {
     let n = 0;
     for (let i = 0; i < fm.ring.capacity; i++) if (fm.ring.active[i] === 1 && fm.ring.kind[i] === kind) n += 1;
     return n;
   };
-  assert.equal(FLOOR_MARK_GLOW_MIN_LOAD, 0.55);
-  state.player.tether.load = 0.54;
-  const glowUnderAmber = countKind(FLOOR_MARK_KIND.glowTrail);
-  wasp.pos.x += 40;
-  fm.update(1 / 60, { active: true, state, lamps: [] });
-  wasp.pos.x += 40;
-  fm.update(1 / 60, { active: true, state, lamps: [] });
-  assert.equal(countKind(FLOOR_MARK_KIND.glowTrail), glowUnderAmber, 'under the Line\u2019s amber the towed body lays no glow trail');
-  state.player.tether.load = 0.55;
-  wasp.pos.x += 40;
-  fm.update(1 / 60, { active: true, state, lamps: [] });
-  wasp.pos.x += 40;
-  fm.update(1 / 60, { active: true, state, lamps: [] });
-  assert.ok(countKind(FLOOR_MARK_KIND.glowTrail) > glowUnderAmber, 'at load 0.55 the glow trail begins');
 
   // 10) A body the jaws close on is crushed, not burned: it leaves the press print and no scorch.
   state.run = { arenaId: 'helios_core' };
@@ -1617,10 +1577,10 @@ test('40 shadow casters and 512 marks reuse their buffers through a sustained wo
   assert.equal(baker.baked.length, 2);
 
   // Warm up: buckets exist, V8 has compiled the hot loops.
-  const towed = ships[4];
+  const tumbling = ships[2];
   function step(frame) {
     ships[frame % ships.length].position.x += 0.6;
-    towed.position.z = frame % 2 === 0 ? 20 : 42;
+    tumbling.position.z = frame % 2 === 0 ? 0 : 45;
     fm.update(1 / 60, ctx);
   }
   for (let i = 0; i < 150; i++) step(i);
@@ -1645,7 +1605,7 @@ test('40 shadow casters and 512 marks reuse their buffers through a sustained wo
   assert.equal(fm.stats.shadowDraws, 1);
   assert.equal(fm.stats.marksDraws, 1);
   assert.equal(fm.stats.marksActive, FLOOR_MARK_CAPACITY, 'the ring stays full while marks keep coming');
-  assert.equal(markAttributes[2].version - markStateVersion, frames, 'the hot trail refreshes the marks every measured frame');
+  assert.ok(markAttributes[2].version > markStateVersion, 'the scraping body keeps the marks changing');
   markAttributes.forEach((attribute, i) => assert.equal(attribute.array, markBuffers[i], 'mark buffers are retained'));
   assert.equal(fm.shadowMesh.instanceMatrix.array, shadowBuffer, 'the shadow buffer is retained');
   t.diagnostic(`Local wall mean ${avgMs.toFixed(4)} ms for ${frames} frames against the 0.3 ms target`);
@@ -1671,8 +1631,7 @@ test('cooling constants are the decided ones', () => {
   assert.equal(FLOOR_MARK_SLAG_COOL_S, 4.0);
   assert.equal(SLAG_COOL, 4.0);
   assert.equal(FLOOR_MARK_PRESS_GLOW_S, 2.0);
-  assert.equal(FLOOR_MARK_GLOW_TRAIL_S, 1.2);
   assert.equal(FLOOR_MARK_RETIRE_FADE_S, 2.0);
   assert.equal(FLOOR_MARK_CAPACITY, 120);
-  assert.equal(FLOOR_MARK_KIND_COUNT, 7);
+  assert.equal(FLOOR_MARK_KIND_COUNT, 6);
 });

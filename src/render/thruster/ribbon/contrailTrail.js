@@ -57,6 +57,19 @@ export const CURVE_GATE_REF = 0.25;
 export const CURVE_GATE_MIN_FRACTION = 0.3;
 
 /**
+ * A slow picture. At 20 pictures a second a turning ship is seen 10 to 20 WU apart, and joining
+ * those places with straight lines drew the wake as a bent wire. When a step is this long in time
+ * and the path is turning, the places between are laid on the curve the bell flew: leaving along
+ * the last tangent and arriving along the mirrored one, which is exact on a steady turn.
+ * CURVE_FILL_CARRY under 1 keeps a jerked stick from ringing down the line.
+ */
+export const CURVE_FILL_MIN_DT = 1 / 45;
+export const CURVE_FILL_RATE_HZ = 100;
+const CURVE_FILL_MAX = 7;
+const CURVE_FILL_MIN_TURN = 0.02;
+const CURVE_FILL_CARRY = 0.7;
+
+/**
  * TUMBLING SHIPS CORKSCREW (PQ-139.04, design/VISION.md "he becomes a projectile").
  *
  * A spun hull's nozzle traces a circle of a few units as the hull yaws, which the recorded history
@@ -692,6 +705,8 @@ export class ContrailTrail {
     this._dirX = 0;
     this._dirZ = 0;
     this._hasDir = false;
+    // Heading of the drawn line where it currently ends (radians), for the curved fill.
+    this._lineHeading = NaN;
     // E5: the handoff's flow registration, latched on the frames a fact is actually recorded. The
     // recorder deliberately has no clock of its own, so the seam's motif advances with EMISSION,
     // never with time: a parked ship's seam is perfectly still.
@@ -717,7 +732,7 @@ export class ContrailTrail {
     this._capacitySkips = 0;
     this._seamPhase = 0;
     this._recorded = false;
-    this._dirX = 0; this._dirZ = 0; this._hasDir = false;
+    this._dirX = 0; this._dirZ = 0; this._hasDir = false; this._lineHeading = NaN;
     this.material.uniforms.uLive.value = 0;
     this.material.uniforms.uHead.value = 0;
     this.material.uniforms.uSeamAge.value = 0;
@@ -753,7 +768,7 @@ export class ContrailTrail {
    * space and never move; in the pathological full-buffer case the new fact is skipped until age
    * frees a slot, because evicting a young fact to fit a younger one is not time-only retirement.
    */
-  _push(x, y, z, drive, boost, dash, segment) {
+  _push(x, y, z, drive, boost, dash, segment, birth = this._now) {
     if (this._live >= this.samples) {
       this._capacitySkips++;
       return false;
@@ -768,7 +783,7 @@ export class ContrailTrail {
     this._path[s] = x;
     this._path[s + 1] = y;
     this._path[s + 2] = z;
-    this._path[s + 3] = this._now;
+    this._path[s + 3] = birth;
     this._state[s] = drive;
     this._state[s + 1] = boost;
     this._state[s + 2] = dash;
@@ -776,6 +791,35 @@ export class ContrailTrail {
     this._live++;
     this._dirty = true;
     return true;
+  }
+
+  /** Lay the curve between the newest recorded point and (x, z), and note how the line ends. */
+  _fillCurve(dt, x, y, z, drive, boost, dash) {
+    const h = this._head * 4;
+    const px = this._path[h], py = this._path[h + 1], pz = this._path[h + 2];
+    const from = this._path[h + 3];
+    const drive0 = this._state[h], boost0 = this._state[h + 1], dash0 = this._state[h + 2];
+    const dx = x - px, dz = z - pz;
+    const chord = Math.hypot(dx, dz);
+    if (chord < 1e-4) return;
+    const along = Math.atan2(dz, dx);
+    let turn = Number.isFinite(this._lineHeading) ? along - this._lineHeading : 0;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    // Past a right angle the pilot has reversed: that corner is real, so draw it.
+    if (Math.abs(turn) > Math.PI / 2) turn = 0;
+    const start = along - turn, end = along + turn * CURVE_FILL_CARRY;
+    this._lineHeading = end;
+    if (dt < CURVE_FILL_MIN_DT || Math.abs(turn) < CURVE_FILL_MIN_TURN) return;
+    const m1x = Math.cos(start) * chord, m1z = Math.sin(start) * chord;
+    const m2x = Math.cos(end) * chord, m2z = Math.sin(end) * chord;
+    const steps = Math.min(CURVE_FILL_MAX + 1, Math.round(dt * CURVE_FILL_RATE_HZ));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps, t2 = t * t, t3 = t2 * t;
+      const h2 = t3 - 2 * t2 + t, h3 = 3 * t2 - 2 * t3, h4 = t3 - t2;
+      if (!this._push(px + h3 * dx + h2 * m1x + h4 * m2x, py + (y - py) * t,
+        pz + h3 * dz + h2 * m1z + h4 * m2z, drive0 + (drive - drive0) * t, boost0 + (boost - boost0) * t,
+        dash0 + (dash - dash0) * t, this._segmentId, from + (this._now - from) * t)) return;
+    }
   }
 
   /**
@@ -1027,13 +1071,13 @@ export class ContrailTrail {
       };
 
       if (this._live === 0) {
-        this._hasDir = false;
+        this._hasDir = false; this._lineHeading = NaN;
         record(this._segmentId, 0, 0, 0);
       } else if (!wasEmitting) {
         // A period with no burn is not part of the burn history, even when the ship barely moved.
         // Start a disconnected segment rather than drawing a false bridge through that interval.
         const nextSegment = this._segmentId + 1;
-        this._hasDir = false;
+        this._hasDir = false; this._lineHeading = NaN;
         if (record(nextSegment, 0, 0, 0)) this._segmentId = nextSegment;
       } else {
         const dx = x - this._gateX;
@@ -1044,7 +1088,7 @@ export class ContrailTrail {
         if (dist > DISCONTINUITY_WU) {
           // Keep old history in place and begin another segment at the new world position.
           const nextSegment = this._segmentId + 1;
-          this._hasDir = false;
+          this._hasDir = false; this._lineHeading = NaN;
           if (record(nextSegment, 0, 0, 0)) this._segmentId = nextSegment;
         } else {
           // CURVATURE-AWARE SAMPLING. The step gate exists so a ship holding station cannot grind
@@ -1055,9 +1099,8 @@ export class ContrailTrail {
           // The gate now shortens with how far the bell's heading has swung since the last recorded
           // step, so detail lands where the line actually bends. Three properties keep this honest:
           // the turn is read off the RAW bell track (never the helix-offset recorded point, so a
-          // spun hull samples exactly where an unspun one does), it can only ever ADD a sample that
-          // the bell genuinely occupied, and the one-sample-per-update ceiling is unchanged — so
-          // this buys detail on bends without raising the peak cost by a single vertex.
+          // spun hull samples exactly where an unspun one does), it can only ever ADD a sample, and
+          // the bell occupied it. _fillCurve adds the places a slow picture never saw.
           let gate = MIN_STEP_WU;
           if (this._hasDir && dist > 1e-9) {
             const turn = 1 - Math.max(-1, Math.min(1,
@@ -1065,7 +1108,10 @@ export class ContrailTrail {
             const bend = Math.max(0, Math.min(1, turn / CURVE_GATE_REF));
             gate = MIN_STEP_WU * (1 - bend * (1 - CURVE_GATE_MIN_FRACTION));
           }
-          if (dist >= gate) record(this._segmentId, dx, dz, dist);
+          if (dist >= gate) {
+            this._fillCurve(d, rx, y, rz, drive, boost, dash);
+            record(this._segmentId, dx, dz, dist);
+          }
           // Below the gate: do nothing. In particular, never move or rejuvenate sample 0.
         }
       }

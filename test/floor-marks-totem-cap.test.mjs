@@ -166,9 +166,9 @@ test('a full floor never takes the fade a queued mark waits on, and never pops a
   fm.dispose();
 });
 
-// A busy full floor: kills land every second, the crucible tows, and (optionally) a taut rope lays a glow mark every
+// A busy full floor: kills land every second, the crucible tows, and (optionally) a fast body scrapes the deck every
 // 18 WU. Returns what a player sees: chars laid, the longest a kill mark waited, the queue peak, and full-alpha pops.
-function busyTow({ glow, charsFirst, seconds = 40 }) {
+function busyTow({ scrape, charsFirst, seconds = 40 }) {
   const fm = makeSystem();
   if (charsFirst) for (let i = 0; i < 100; i++) fm.addWakeChar(i * 20, 5, 0.2);
   while (fm.ring.activeCount < fm.ring.capacity) fm.add(FLOOR_MARK_KIND.scorch, 4000 + fm.ring.activeCount * 31, 600, 20);
@@ -183,14 +183,14 @@ function busyTow({ glow, charsFirst, seconds = 40 }) {
   let prevRetiring = null;
   for (let tick = 0; tick < seconds * 60; tick++) {
     if (tick % 18 === 0) { attempts++; if (fm.addWakeChar(tick * 1.3, 200, 0.2, 24) >= 0) landed++; }
-    if (glow && tick % 18 === 9) fm.add(FLOOR_MARK_KIND.glowTrail, tick * 1.3, 210, 20);
+    if (scrape && tick % 18 === 9) fm.add(FLOOR_MARK_KIND.scrape, tick * 1.3, 210, 20);
     if (tick % 60 === 30) { fm.add(FLOOR_MARK_KIND.scorch, 9000 + tick, -900, 24); waiting.push(tick); }
     if (prevActive) for (let k = 0; k < fm.ring.capacity; k++) if (prevActive[k] === 1 && fm.ring.active[k] === 0 && prevRetiring[k] === 0) pops++;
     prevActive = Uint8Array.from(fm.ring.active);
     prevRetiring = Uint8Array.from(fm.ring.retiring);
     fm.ring.step(1 / 60);
     // Queued marks leave the queue in order: the oldest waiting kill is the one that just landed.
-    while (waiting.length > 0 && fm.ring._pendCount < waiting.length + (glow ? 99 : 0) && !glow) {
+    while (waiting.length > 0 && fm.ring._pendCount < waiting.length + (scrape ? 99 : 0) && !scrape) {
       maxDelay = Math.max(maxDelay, (tick - waiting.shift()) / 60);
     }
     peak = Math.max(peak, fm.ring._pendCount);
@@ -199,8 +199,8 @@ function busyTow({ glow, charsFirst, seconds = 40 }) {
   return { landed, attempts, maxDelay, peak, pops };
 }
 
-test('a taut rope laying a glow mark every 18 WU on a full floor still lets the crucible trail draw, with no pops', () => {
-  const r = busyTow({ glow: true, charsFirst: false, seconds: 30 });
+test('a fast body scraping the deck every 18 WU on a full floor still lets the crucible trail draw, with no pops', () => {
+  const r = busyTow({ scrape: true, charsFirst: false, seconds: 30 });
   console.log('taut tow on a full floor:', JSON.stringify(r));
   assert.ok(r.landed >= 40, `only ${r.landed} of ${r.attempts} chars landed`);
   assert.equal(r.pops, 0, 'no mark vanished at full alpha');
@@ -209,7 +209,7 @@ test('a taut rope laying a glow mark every 18 WU on a full floor still lets the 
 
 test('kill marks land within 2 s while towing, even when the chars are the oldest marks on the floor', () => {
   for (const charsFirst of [false, true]) {
-    const r = busyTow({ glow: false, charsFirst, seconds: 40 });
+    const r = busyTow({ scrape: false, charsFirst, seconds: 40 });
     console.log(`kill delay (chars oldest: ${charsFirst}):`, JSON.stringify(r));
     assert.ok(r.maxDelay <= 2.0 + 1 / 60, `a kill mark waited ${r.maxDelay} s`);
     assert.equal(r.pops, 0, 'no mark vanished at full alpha');

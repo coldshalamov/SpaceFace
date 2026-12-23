@@ -9,6 +9,10 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { createDynamicBufferCoordinator, disposeDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 import { vfx } from '../src/render/vfx.js';
+import {
+  createMasslineSwingTrace, createMasslineSwingTraceGeometry, pushMasslineSwingSample, swingTraceHeat,
+  writeMasslineSwingTraceGeometry,
+} from '../src/render/masslineSwingTrace.js';
 
 const DT = 1 / 60;
 const PLAYER_ID = 1;
@@ -131,6 +135,41 @@ test('a delayed release grade paints only its own presented trail and clears on 
   bus.emit('tether:attached', { actorId: PLAYER_ID, targetId: target.id });
   assert.equal(trace.releaseColor, null);
   system.destroy();
+});
+
+test('at 20 pictures a second a swung body leaves one joined, tapering curve that heats with the Line', () => {
+  const trace = createMasslineSwingTrace();
+  const radius = 90, turn = 0.2;
+  for (let i = 0; i <= 14; i++) {
+    pushMasslineSwingSample(trace, Math.cos(i * turn) * radius, Math.sin(i * turn) * radius, i / 20,
+      swingTraceHeat(i < 7 ? 0.2 : 0.9));
+  }
+  const out = writeMasslineSwingTraceGeometry(createMasslineSwingTraceGeometry(), trace,
+    { nowS: 0.7, lifeS: 0.95, fade: 1, width: 5, brightness: 1 });
+  const { positions: p, colors: c } = out;
+  const quads = out.indexCount / 6;
+  assert.ok(quads >= 40, `${quads} quads`);
+  let widest = 0, last = Infinity;
+  for (let q = 0; q < quads; q += 2) {
+    const o = q * 12;
+    // Vertex 1 is the spine at the newer end, vertex 3 at the older end.
+    assert.ok(Math.abs(Math.hypot(p[o + 3], p[o + 5]) - radius) < 0.8, 'the spine lies on the swept circle');
+    if (q + 2 < quads) {
+      const n = o + 24;
+      for (const [older, newer] of [[6, 0], [9, 3]]) {
+        assert.ok(Math.hypot(p[o + older] - p[n + newer], p[o + older + 2] - p[n + newer + 2]) < 0.15, 'no gap and no notch at a joint');
+      }
+    }
+    const width = Math.hypot(p[o] - p[o + 3], p[o + 2] - p[o + 5]);
+    widest = Math.max(widest, width);
+    assert.ok(width <= last + 1e-6, 'it only narrows toward its tail');
+    last = width;
+    assert.equal(c[o] + c[o + 1] + c[o + 2], 0, 'the edges are dark, so the ribbon has no hard side');
+  }
+  assert.ok(last < widest * 0.6, 'the tail is thin');
+  assert.ok(c[3] > c[5] * 3, 'a loaded swing is orange');
+  const cold = (quads - 2) * 12;
+  assert.ok(c[cold + 5] > c[cold + 3], 'the part swept on a slack Line is still its cyan');
 });
 
 test('VFX destroy retires strip and seam owners before the next scene setup', () => {

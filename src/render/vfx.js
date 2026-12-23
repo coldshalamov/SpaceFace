@@ -390,6 +390,7 @@ import {
   createMasslineSwingTraceGeometry,
   pushMasslineSwingSample,
   resetMasslineSwingTrace,
+  swingTraceHeat,
   writeMasslineSwingTraceGeometry,
 } from './masslineSwingTrace.js';
 import {
@@ -8148,7 +8149,7 @@ export const vfx = {
   _initMasslineSwingTrace() {
     if (!this._scene) return;
     const trace = createMasslineSwingTrace(MASSLINE_SWING_TRACE_CAPACITY);
-    const scratch = createMasslineSwingTraceGeometry(MASSLINE_SWING_TRACE_CAPACITY - 1);
+    const scratch = createMasslineSwingTraceGeometry();
     const geo = new THREE.BufferGeometry();
     const position = new THREE.BufferAttribute(new Float32Array(scratch.positions.length), 3);
     const color = new THREE.BufferAttribute(new Float32Array(scratch.colors.length), 3);
@@ -8389,12 +8390,18 @@ export const vfx = {
         : 0;
       if (tangential >= MASSLINE_SWING_TRACE_MIN_TANGENTIAL) {
         presentedAnchorXZ(target, this._renderInterpolationAlpha(), st.samplePos, -1, this.state);
-        pushMasslineSwingSample(trace, st.samplePos.x, st.samplePos.z, this._t);
+        trace.heat = swingTraceHeat(tether.load);
+        pushMasslineSwingSample(trace, st.samplePos.x, st.samplePos.z, this._t, trace.heat);
       }
       trace.fade = Math.min(1, trace.fade + dt * 8);
     } else {
-      // Release/break/target-loss: let the arc dissolve where it was instead of popping away.
-      trace.fade = Math.max(0, trace.fade - dt * 3.5);
+      // Let go, and the arc runs on into the throw while it dissolves: the ribbon shows the release.
+      trace.fade = Math.max(0, trace.fade - dt * 2);
+      const flung = trace.fade > 0 && trace.count > 0 ? this._ent(trace.targetId) : null;
+      if (flung && flung.alive !== false && flung.pos) {
+        presentedAnchorXZ(flung, this._renderInterpolationAlpha(), st.samplePos, -1, this.state);
+        pushMasslineSwingSample(trace, st.samplePos.x, st.samplePos.z, this._t, trace.heat);
+      }
       if (trace.fade <= 0 && trace.count > 0) resetMasslineSwingTrace(trace);
     }
 
@@ -8404,8 +8411,8 @@ export const vfx = {
       lifeS: Math.min(MASSLINE_SWING_TRACE_LIFE_S, 0.95),
       fade: trace.fade * accessibility.flashOpacityScale,
       y: 1.35,
-      width: 1.45,
-      brightness: 0.34,
+      width: 5.2,
+      brightness: 0.42,
     });
     if (!(geometry.indexCount > 0)) {
       st.mesh.visible = false;

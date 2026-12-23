@@ -276,3 +276,23 @@ test('a nozzle moving slower than the sample spacing is still recorded on the cl
   assert.equal(sampler.sampleInto(x, z, null, 16), 2);
   assert.ok(close(x[1], 0.08), `recorded at the nozzle, not at the sample before it (${x[1]})`);
 });
+
+test('at 20 pictures a second the wake is the curve the bell flew, not chords between pictures', () => {
+  const radius = 60;
+  const speed = 240;
+  const at = (t) => ({ x: Math.cos(t * speed / radius) * radius, y: 0, z: Math.sin(t * speed / radius) * radius, aftX: -1, aftY: 0, aftZ: 0 });
+  const trail = new ContrailTrail(THREE, {});
+  for (let i = 0; i <= 16; i++) trail.update(1 / 20, at(i / 20), BURN);
+  const line = trail.samplePositions();
+  let bend = 0;
+  for (let i = 1; i < line.length - 5; i++) {
+    const [a, b, c] = [line[i - 1], line[i], line[i + 1]];
+    const turn = Math.atan2(c.z - b.z, c.x - b.x) - Math.atan2(b.z - a.z, b.x - a.x);
+    bend = Math.max(bend, Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))));
+    assert.ok(line[i].age >= line[i - 1].age, 'age runs one way along the wake');
+    assert.ok(Math.abs(Math.hypot(b.x, b.z) - radius) < 0.4, 'the wake lies on the flown circle');
+  }
+  // One 20 Hz step turns 0.2 rad. No single joint of the drawn line may show it.
+  assert.ok(bend < 0.09, `sharpest joint ${bend.toFixed(3)} rad`);
+  trail.dispose();
+});
