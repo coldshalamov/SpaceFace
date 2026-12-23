@@ -13,7 +13,6 @@
     "src/contracts/spaceLevelAudit.js": "test",
     "src/data/contentFactoryExamples.js": "tool",
     "src/data/factionPaletteClaims.js": "tool",
-    "src/data/swarmDares.js": "test",
     "src/features/towjaw/controller.test.mjs": "test",
     "src/features/towjaw/presentation.test.mjs": "test",
     "src/features/towjaw/runtime.test.mjs": "test",
