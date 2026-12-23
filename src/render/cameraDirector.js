@@ -1154,7 +1154,9 @@ export function createCameraDirector() {
         );
       }
 
-      const tether = state && state.player && state.player.tether;
+      // A Swarm Rope is framed by the chase camera's own Line fit (camera.js sets this), so the
+      // director sees no tether there and never opens a pair shot past the Swarm Rope distance.
+      const tether = view.ropeInFraming ? null : state && state.player && state.player.tether;
       const focus = state && state.player && state.player.flybyFocus;
       let requestedMode = CameraDirectorMode.FOLLOW;
       let targetId = null;

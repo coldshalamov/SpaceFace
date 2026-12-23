@@ -13,8 +13,20 @@ On touch, pinch on the stick side through the phone's close stop and spread to r
 or R3 still toggles the view. Only the camera moves. Speed and boost open the frame.
 In a fight the camera widens to include attackers and keep a rope swing on screen.
 
-Adventure opens at 144 world units and Swarm at 184. Manual overhead zoom from 45 to 720 is
-instant and never lags the hand. Automatic changes (speed, boost, fight extent) are eased.
+Adventure opens at 144 world units. Swarm is seen from close up (`SWARM_ZOOM` in
+`tabletopPolicy.js`), distances in world units:
+
+| In Swarm | Camera |
+|---|---|
+| At rest | 160 |
+| A living hostile ship or drone within 260 | at least 200, until none is within 300; a pack asks for no more |
+| Something on the Rope, or a throw it sent | up to 240; a long Rope may leave its far end off the glass, never the pilot |
+| A flying haul or a boss shot | up to 300 (the number is set; those shots are not built yet) |
+
+A turned wheel keeps the pilot's own distance. Speed and boost still open the frame past these, and
+a held lock, a flyby, the Gyre and telekinesis keep their own framing. Manual overhead zoom from 45
+to 720 is instant and never lags the hand. Automatic changes (speed, boost, fight extent) are eased.
+In Swarm the pack shot and the Rope shot hand the frame to each other over 0.35 s, never in one frame.
 
 Lifting over a station or a big rock is automatic. The camera rises ahead of time so a roof never
 buries the ship, then settles back. A small rock that lands between the camera and the ship ducks
@@ -54,7 +66,8 @@ controller returns `addTrauma`, `impactKick`, `setZoom`, `applyZoomCommand`, `pu
   `resolveThreatZoomBias`, `clampFocusToPlayerSafeRect`). `camera.js` re-exports them.
 - `src/render/cameraDirector.js`: `createCameraDirector` with `CameraDirectorMode` (FOLLOW,
   FOCUS_PAIR, TETHER_PAIR, TWO_BODY, GATE_APPROACH, INDUSTRIAL, RECOVER). It takes over framing for
-  discrete moments: hostile massline pair, twin-bridle pair, gate approach, industrial workpoint,
+  discrete moments: hostile massline pair (Adventure only: a Swarm Rope is framed by the chase
+  camera alone), twin-bridle pair, gate approach, industrial workpoint,
   and the onboarding trainer pair. Ordinary mining or friendly tow never enters a pair mode. A flap
   governor (`CAMERA_DIRECTOR_FLAP_*`, `CAMERA_DIRECTOR_GOVERNOR_LOCK_S`) removes director authority
   if it re-takes too often. `adoptFlybyHandoffDirector` hands over from Flyby Focus

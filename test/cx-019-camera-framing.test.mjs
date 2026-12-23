@@ -23,6 +23,8 @@ import {
   applyMasslineReleaseCameraCue,
   createChaseCamera,
 } from '../src/render/camera.js';
+import { CameraDirectorMode } from '../src/render/cameraDirector.js';
+import { SWARM_ZOOM } from '../src/render/tabletopPolicy.js';
 import { feel } from '../src/render/feel.js';
 import { createCameraGate } from '../src/render/shakeAdmission.js';
 
@@ -372,8 +374,8 @@ test('CX-019 Line framing keeps both ends of a hummingbird orbit and wrecking-ba
 
 test('CX-019 long Line swing zooms smoothly until both ends and swing margin fit the safe frame', () => {
   const baseZoom = 144;
+  // Adventure: the one door where a long Rope still opens until both ends fit (Swarm caps it).
   const { state, player, cam } = makeRig({ zoom: baseZoom });
-  state.run = { kind: 'survival', ruleset: 'swarm' };
   const rock = spawnRock(state, 60, 380, 42, 14);
   state.player.tether = { active: true, targetId: rock.id };
 
@@ -389,7 +391,7 @@ test('CX-019 long Line swing zooms smoothly until both ends and swing margin fit
   }
 
   const diag = cam.zoomDiagnostics();
-  assert.equal(diag.framing.lineActive, true, 'Swarm Line must own the swing frame even for an asteroid mass');
+  assert.equal(diag.framing.lineActive, true, 'the Line must own the swing frame for a roped payload rock');
   assert.ok(state.camera.displayedZoom > baseZoom * 1.12,
     `long Line must zoom out beyond the ordinary band (got ${state.camera.displayedZoom} from ${baseZoom})`);
   for (let i = 1; i < zooms.length; i++) {
@@ -420,6 +422,138 @@ test('CX-019 long Line swing zooms smoothly until both ends and swing margin fit
     assert.ok(stepZoom <= CAMERA_FRAMING_CONFIG.springs.maxZoomRateWuPerS * DT * 1.25 + 1e-5, 'release zoom eases rather than snapping');
     lastZoom = state.camera.displayedZoom;
   }
+});
+
+// FND-PLAY-SWARM-CLOSE-CAMERA: the Swarm twin of the long swing. Swarm is seen from close up: one
+// Rope camera, never past SWARM_ZOOM.rope, for a rock and for a live ship alike, and for the throw
+// the Rope sends. A frame that close cannot always hold the far end, so the pilot is the end kept.
+test('CX-019 a Swarm Rope never opens past its distance and never loses the pilot; a roped ship never pulls it closer than a fight', () => {
+  for (const kind of ['rock', 'ship']) {
+    const { state, player, cam, bus } = makeRig({ zoom: 144, withBus: true });
+    state.run = { kind: 'survival', ruleset: 'swarm' };
+    const body = kind === 'rock'
+      ? spawnRock(state, 60, 0, 160, 14)
+      : spawnHostile(state, 60, 0, 160, 0, 0, { radius: 12 });
+    state.player.tether = { active: true, targetId: body.id };
+
+    let last = null;
+    let widest = 0;
+    const place = (x, z) => {
+      body.pos.x = x; body.pos.z = z;
+      body.prevPos.x = x; body.prevPos.z = z;
+    };
+    const step = (label, floor = 0) => {
+      state.simTime += DT;
+      state.tick++;
+      cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1);
+      const zoom = state.camera.displayedZoom;
+      widest = Math.max(widest, zoom);
+      assert.ok(zoom <= SWARM_ZOOM.rope + 1e-6, `${kind} ${label}: the Rope opened to ${zoom.toFixed(1)}`);
+      assert.ok(zoom >= floor - 1e-6, `${kind} ${label}: the view came in to ${zoom.toFixed(1)}`);
+      if (last != null) {
+        assert.ok(Math.abs(zoom - last) <= CAMERA_FRAMING_CONFIG.springs.maxZoomRateWuPerS * DT + 1e-5,
+          `${kind} ${label}: the zoom stays continuous`);
+      }
+      last = zoom;
+      const ndc = projectNdc(cam.obj, player.pos.x, player.pos.z);
+      assert.ok(Math.abs(ndc.x) <= 0.70 + 1e-4 && Math.abs(ndc.y) <= 0.70 + 1e-4,
+        `${kind} ${label}: the pilot left the glass (${ndc.x.toFixed(3)}, ${ndc.y.toFixed(3)})`);
+      assert.equal(cam.zoomDiagnostics().director.mode, CameraDirectorMode.FOLLOW,
+        `${kind} ${label}: one Rope camera in Swarm, never a director pair shot`);
+    };
+    const floor = kind === 'ship' ? SWARM_ZOOM.near : 0;
+    for (const [label, x, z] of [
+      ['160 up the screen', 0, 160], ['160 to the side', 160, 0],
+      ['380 to the side', 380, 0], ['380 up the screen', 0, 380], ['380 down the screen', 0, -380],
+    ]) {
+      place(x, z);
+      for (let i = 0; i < 150; i++) step(label, floor);
+      assert.equal(cam.zoomDiagnostics().framing.lineActive, true, `${kind} ${label}: the Line owns the shot`);
+    }
+    for (let i = 0; i < 180; i++) {
+      const angle = i * 0.035;
+      place(Math.cos(angle) * 380, 42 + Math.sin(angle) * 250);
+      step('long orbit', floor);
+    }
+    assert.ok(widest > SWARM_ZOOM.near + 10, `${kind}: a long Rope does open past a fight (${widest.toFixed(1)})`);
+
+    // Let it go and throw it on, through the receipt the sim sends: the tail obeys the same cap.
+    place(300, 0);
+    body.vel = { x: 300, z: 0 };
+    state.player.tether = { active: false, targetId: null };
+    bus.emit('massline:throw', { payloadId: body.id, exitSpeed: 300, payloadSpeed: 300, tick: state.tick });
+    let tailFrames = 0;
+    for (let i = 0; i < 90; i++) {
+      flyBody(body, 1);
+      step('thrown');
+      if (cam.zoomDiagnostics().framing.throwTailActive) tailFrames++;
+    }
+    assert.ok(tailFrames > 30, `${kind}: the throw tail owned the frame (${tailFrames} frames)`);
+  }
+});
+
+// From close up a one-frame step of the picture reads as a cut. Two hand-overs used to make one: the
+// end of the throw shot (the Line pull wound up behind the pilot clamp while the body flew off), and
+// the pack shot taking the frame from the Rope or giving it up, which the pair shot used to ease.
+test('CX-019 the Swarm view never cuts when a ship is caught, thrown or the pack takes the frame back', () => {
+  // Glides peak near 0.07 of a half-screen in one frame here; each cut measured 0.18 or more.
+  const limit = 0.10;
+  for (const [speed, packed] of [[0, true], [120, true], [0, false], [120, false]]) {
+    const { state, player, cam, bus } = makeRig({ zoom: 144, withBus: true });
+    state.run = { kind: 'survival', ruleset: 'swarm' };
+    const pack = (packed ? [70, 71, 72, 73] : []).map((id) => spawnHostile(state, id, 0, 0, speed, 0, { radius: 12 }));
+    const caught = spawnHostile(state, 60, 0, 0, speed, 0, { radius: 12 });
+    player.vel.x = speed;
+    let last = null;
+    let hold = true;
+    let packFrames = 0;
+    let handOvers = 0;
+    let wasPack = null;
+    const run = (label, frames) => {
+      for (let i = 0; i < frames; i++) {
+        flyBody(player, 1);
+        pack.forEach((ent, k) => {
+          const angle = 2.4 + k * 0.35;
+          ent.pos.x = player.pos.x + 200 * Math.cos(angle); ent.pos.z = 140 * Math.sin(angle);
+          ent.prevPos.x = ent.pos.x; ent.prevPos.z = ent.pos.z;
+        });
+        if (hold) { caught.pos.x = player.pos.x + 160; caught.pos.z = 0; caught.prevPos.x = caught.pos.x; }
+        else flyBody(caught, 1);
+        state.simTime += DT; state.tick++;
+        cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 1);
+        const { groupFit } = cam.zoomDiagnostics().framing;
+        if (groupFit) packFrames++;
+        if (wasPack !== null && groupFit !== wasPack) handOvers++;
+        wasPack = groupFit;
+        const ndc = projectNdc(cam.obj, player.pos.x, player.pos.z);
+        if (last) {
+          const pan = Math.hypot(ndc.x - last.x, ndc.y - last.y);
+          assert.ok(pan <= limit, `${label}${packed ? '' : ' alone'} at ${speed} WU/s, frame ${i}: the picture jumped ${pan.toFixed(3)}`);
+        }
+        last = ndc;
+      }
+    };
+    run('settling', 60);
+    run('before the catch', 180);
+    state.player.tether = { active: true, targetId: caught.id };
+    run('caught', 180);
+    state.player.tether = { active: false, targetId: null };
+    hold = false;
+    caught.vel.z = 250;
+    bus.emit('massline:throw', { payloadId: caught.id, exitSpeed: 250, payloadSpeed: 250, tick: state.tick });
+    run('thrown', 200); // past the 1.6 s throw shot and its 0.45 s tail
+    if (packed) assert.ok(packFrames > 60 && handOvers >= 2, `the pack took the frame and gave it up (${packFrames} frames, ${handOvers} hand-overs)`);
+  }
+});
+
+test('CX-019 the Swarm Rope cap does not touch telekinesis aim, which keeps its own framing', () => {
+  const { state, player, cam } = makeRig({ zoom: 144 });
+  state.run = { kind: 'survival', ruleset: 'swarm' };
+  state.player.telekinesis = { phase: 'aim', boxes: [] };
+  state.render.pointerWorld = { x: player.pos.x + 600, z: player.pos.z, ok: true };
+  for (let i = 0; i < 120; i++) { state.tick++; cam.follow({ gameDt: DT, wallDt: DT, steerDt: DT }, 0.03); }
+  assert.ok(state.camera.displayedZoom > SWARM_ZOOM.rope + 5,
+    `a far aim still opens to its own ceiling (${state.camera.displayedZoom.toFixed(1)})`);
 });
 
 // ── 6. 1,000-frame simulated/bot verification harness ─────────────────────────

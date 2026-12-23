@@ -535,6 +535,14 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     boostLag: 0, latchSpring: createLatchSpring(),
     latch: { latched: false, heavy: false, anchorX: 0, anchorZ: 0, playerX: 0, playerZ: 0, motionReduced: false },
     zoomSpring: createCriticalSpring(initialZoom),
+    // True while a living hostile holds the Swarm near floor: it turns on closer than it turns
+    // off, and the camera keeps that one bit here.
+    nearZoomOn: false,
+    // Whether the pack fit owned the last focus, and where the picture stood from the pilot then
+    // (camera.js writes it once every clamp has landed).
+    packOwnsFocus: false,
+    shownRelX: 0,
+    shownRelZ: 0,
     // Smooth release tail for "the Line frames the swing" on wrecking-ball throws.
     lineTailRemainS: 0,
     lineLastRelX: 0,
@@ -631,6 +639,10 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.boostLag = 0;
   framingState.latchSpring = createLatchSpring();
   resetCriticalSpring(framingState.zoomSpring, z);
+  framingState.nearZoomOn = false;
+  framingState.packOwnsFocus = false;
+  framingState.shownRelX = 0;
+  framingState.shownRelZ = 0;
   framingState.lineTailRemainS = 0;
   framingState.lineLastRelX = 0;
   framingState.lineLastRelZ = 0;
@@ -1211,26 +1223,33 @@ export function stepCameraFraming(
   };
   let lockCeilingZoom = CAMERA_ZOOM_CEILING;
   if (lockFit) lockCeilingZoom = lockCeilingFor(line.radius);
-  // The throw tail's ceiling is the same minimum-hull ceiling (frame-02): the smaller of the
-  // ship and the thrown body may not shrink below the readable size while the shot follows it.
-  let throwCeilingZoom = CAMERA_ZOOM_CEILING;
-  if (line.throwTail) throwCeilingZoom = lockCeilingFor(line.radius);
-  // The flyby lease takes the lock's minimum-hull ceiling (frame-02): the smaller of ship and
-  // leased contact may not shrink below readable size while the lesson holds the frame.
-  let flybyCeilingZoom = CAMERA_ZOOM_CEILING;
-  if (flybyFit) flybyCeilingZoom = lockCeilingFor(line.radius);
   // The Gyre subject's ceiling is its authored composition cap (640 holding, 840 bowling),
   // not the lock minimum-hull ceiling: the mouth disc is wide and the ball must stay whole.
   const gyreFit = line.active && line.gyre === true;
   const gyreBowl = gyreFit && line.gyreBowl === true;
   const gyreCeilingZoom = gyreBowl ? GYRE_BOWL_COMPOSITION_ZOOM_MAX : GYRE_COMPOSITION_ZOOM_MAX;
+  // An ordinary Rope is the latched Line itself, its release tail and a throw it sent: every
+  // line subject that is not a lock, a flyby, the Gyre or the telekinesis pointer. view.ropeZoomCap
+  // is the only limit on it (0 = none); it is applied everywhere below that can open the frame for
+  // it, because the last clamp is the engine ceiling.
+  const ordinaryRope = line.active && !lockFit && !flybyFit && !gyreFit && !line.tk;
+  const ropeCap = ordinaryRope && view.ropeZoomCap > 0 ? view.ropeZoomCap : Infinity;
+  // The throw tail's ceiling is the same minimum-hull ceiling (frame-02): the smaller of the
+  // ship and the thrown body may not shrink below the readable size while the shot follows it.
+  let throwCeilingZoom = CAMERA_ZOOM_CEILING;
+  if (line.throwTail) throwCeilingZoom = Math.min(lockCeilingFor(line.radius), ropeCap);
+  // The flyby lease takes the lock's minimum-hull ceiling (frame-02): the smaller of ship and
+  // leased contact may not shrink below readable size while the lesson holds the frame.
+  let flybyCeilingZoom = CAMERA_ZOOM_CEILING;
+  if (flybyFit) flybyCeilingZoom = lockCeilingFor(line.radius);
   // Large subject (boss framing): a lock or latched Line on a boss-sized hull frames the
   // engagement edge, never the whole hull. One clamp on the fitted anchor and radius, before the
   // bias, extent and fit all read the same point — no second path. The telekinesis pointer and
   // the release tail keep their existing anchors. The reference span is the fit's maximum visible
   // half-span (at its zoom ceiling); ground span scales linearly with zoom.
   if (line.active && !line.tk && (line.latched || lockFit || flybyFit)) {
-    const fitMaxZoom = lockFit ? lockCeilingZoom : flybyFit ? flybyCeilingZoom : baseZoom * Math.max(1, line.maxMult);
+    const fitMaxZoom = lockFit ? lockCeilingZoom : flybyFit ? flybyCeilingZoom
+      : Math.min(ropeCap, baseZoom * Math.max(1, line.maxMult));
     const maxHalfSpan = Math.max(screenW, screenH) * 0.5 * (fitMaxZoom / baseZoom);
     const largeScratch = framingState._large || (framingState._large = { x: 0, z: 0, radius: 0, large: false });
     const clamped = resolveLargeSubjectAnchor(px, pz, line.x, line.z, line.radius, maxHalfSpan, cfg, largeScratch);
@@ -1264,6 +1283,17 @@ export function stepCameraFraming(
     const wz = wzBase * lockScale * line.blend;
     targetLineBiasX = ldx * wx;
     targetLineBiasZ = ldz * wz;
+    if (ropeCap < Infinity) {
+      // A capped Rope stops opening while its body flies on. Hold the full pull to what the capped
+      // frame can show, then fade it: an unbounded pull winds the spring up behind the pilot clamp,
+      // so the picture sits still through the release tail and then cuts back when the tail ends.
+      const shown = clampFocusToCentralView(
+        px + targetLineBiasX / line.blend, pz + targetLineBiasZ / line.blend, px, pz,
+        ropeCap, fov, aspect, tiltDeg, cfg, framingState._clamp,
+      );
+      targetLineBiasX = (shown.x - px) * line.blend;
+      targetLineBiasZ = (shown.z - pz) * line.blend;
+    }
     if (lockFit) {
       // Clamp before the spring so it never winds up past what is shown (no pump when the Line
       // takes the frame); the target may leave the frame, the off-frame marker shows it.
@@ -1686,6 +1716,17 @@ export function stepCameraFraming(
   const targetFocusX = groupGatePass ? clampedTarget.x : line.active && !flybyFit ? rawFocusX : clampedTarget.x;
   const targetFocusZ = groupGatePass ? clampedTarget.z : line.active && !flybyFit ? rawFocusZ : clampedTarget.z;
 
+  // The pack fit drops the lead, threat and Line pulls and every other shot drops the pack's, so the
+  // focus cuts when one takes over from the other. From close up, with no director shot easing a
+  // catch, that cut crosses a fifth of the glass: carry the step in the hand-off spring instead.
+  if (groupGatePass !== framingState.packOwnsFocus) {
+    framingState.packOwnsFocus = groupGatePass;
+    if (view.ropeZoomCap > 0) {
+      resetCriticalSpring2D(framingState.focusSpring,
+        px + framingState.shownRelX - targetFocusX, pz + framingState.shownRelZ - targetFocusZ);
+    }
+  }
+
   // 5. Approach E: Fight-extent zoom — measure player + active threats + Line target at baseZoom.
   //    Smoothly zoom out over ~0.8 s when fight extent exceeds 80% of the view, clamped within ±zoomBand.
   let minNdcX = Infinity;
@@ -1742,7 +1783,7 @@ export function stepCameraFraming(
       px, pz, playerRadius, line.x, line.z, line.radius,
       targetFocusX, targetFocusZ, baseZoom, fov, aspect, tiltDeg,
       cfg.lineFraming.safeNdc, (lockFit || flybyFit) ? 0 : cfg.lineFraming.arcMarginFraction,
-      lockFit ? lockCeilingZoom : flybyFit ? flybyCeilingZoom : gyreFit ? gyreCeilingZoom : line.throwTail ? throwCeilingZoom : baseZoom * line.maxMult, framingState._lineZoom,
+      lockFit ? lockCeilingZoom : flybyFit ? flybyCeilingZoom : gyreFit ? gyreCeilingZoom : line.throwTail ? throwCeilingZoom : Math.min(ropeCap, baseZoom * line.maxMult), framingState._lineZoom,
       (lockFit || flybyFit) ? getFrameInsets() : null,
     );
     if (lockFit || flybyFit || gyreFit) targetOffFrame = lineZoom.fitsAtMax === false;
@@ -1753,6 +1794,8 @@ export function stepCameraFraming(
   if (groupGatePass) {
     zoomMultiplier = Math.max(zoomMultiplier, groupFitOut.minZoom / baseZoom);
   }
+  // A living hostile close by holds the frame at the Swarm fight distance (swarmNearFloor).
+  if (view.nearZoomFloor > 0) zoomMultiplier = Math.max(zoomMultiplier, view.nearZoomFloor / baseZoom);
   const zoomMaxBound = lockFit
     ? Math.max(lockCeilingZoom, baseZoom * (1 + zoomBand))
     : flybyFit
@@ -1760,9 +1803,9 @@ export function stepCameraFraming(
     : gyreFit
     ? Math.max(gyreCeilingZoom, baseZoom * (1 + zoomBand))
     : line.throwTail
-    ? Math.max(throwCeilingZoom, baseZoom * (1 + zoomBand))
+    ? Math.min(ropeCap, Math.max(throwCeilingZoom, baseZoom * (1 + zoomBand)))
     : line.active
-    ? Math.max(CAMERA_ZOOM_CEILING, baseZoom * line.maxMult)
+    ? Math.min(ropeCap, Math.max(CAMERA_ZOOM_CEILING, baseZoom * line.maxMult))
     : Math.max(CAMERA_ZOOM_CEILING, baseZoom * (1 + zoomBand));
   const fitZoom = clamp(baseZoom * zoomMultiplier, CAMERA_ZOOM_FLOOR,
     groupGatePass ? Math.max(zoomMaxBound, groupFitOut.minZoom) : zoomMaxBound);
@@ -1827,7 +1870,9 @@ export function stepCameraFraming(
     framingState._clamp,
   );
   // A flyby fit is clamped like a lock fit: the central-70% ship law outranks the midpoint pull.
-  const lineOwnsFocus = line.active && !lockFit && !flybyFit;
+  // A capped Rope cannot always show both ends, and the pilot is the end that must stay in view,
+  // so under a finite cap the Line gives the focus back to that clamp.
+  const lineOwnsFocus = line.active && !lockFit && !flybyFit && !(ropeCap < Infinity);
   out.focusX = lineOwnsFocus ? rawFinalX : finalClamp.x;
   out.focusZ = lineOwnsFocus ? rawFinalZ : finalClamp.z;
   out.zoom = liveZoom;

@@ -8,7 +8,7 @@ import {
 } from '../src/render/arenaSets/foundrySet.js';
 import { FOUNDRY_FAR_WORKS_STACKS_U, FOUNDRY_FAR_WORKS_TEXTURE_PATH } from '../src/render/arenaSets/foundryStencils.js';
 import { FOUNDRY_HALL_HALF_Z, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y } from '../src/data/foundryHall.js';
-import { SPEED_ZOOM_MAX, SWARM_CHASE_ZOOM } from '../src/render/tabletopPolicy.js';
+import { SPEED_ZOOM_MAX, SWARM_CHASE_ZOOM, SWARM_ZOOM } from '../src/render/tabletopPolicy.js';
 import { ensureLoadSession } from '../src/core/loadSession.js';
 import { buildFoundryLevelRows, FOUNDRY_LEVEL_PLAN } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
@@ -350,9 +350,9 @@ test('the far works band stands on the top wall where the Swarm chase camera mee
   assert.equal(seat.y, FOUNDRY_WALL_TOP_Y.south, 'the band stands on the top wall\'s cap');
   assert.ok(seat.z > FOUNDRY_HALL_HALF_Z && seat.z < FOUNDRY_HALL_HALF_Z + 12, 'just behind the cap\'s room-side edge');
   assert.ok(glow.renderOrder < far.renderOrder, 'the stack glow is drawn behind the skyline it backlights');
-  // The Swarm chase camera, 60 degrees down, framing a pilot 30 WU under the top wall. Parked at the wall (the chase
-  // zoom) the skyline rises from the cap to the top of the frame; at cruise (the zoom opened by speed) the whole skyline,
-  // stack tops included, stands in the frame over the cap.
+  // The Swarm chase camera, 60 degrees down, framing a pilot 30 WU under the top wall. Parked at the wall in a fight
+  // (the near distance; at rest only the skyline's foot is in frame) it rises from the cap to the top of the frame; at
+  // cruise (the rest zoom opened by speed) the whole skyline, stack tops included, stands in the frame over the cap.
   const chase = new THREE.PerspectiveCamera(50, 16 / 9, 1, 20000);
   const frameFocus = (focusZ, zoom = SWARM_CHASE_ZOOM) => {
     chase.position.set(0, zoom * Math.sin(Math.PI / 3), focusZ - zoom * Math.cos(Math.PI / 3));
@@ -368,7 +368,7 @@ test('the far works band stands on the top wall where the Swarm chase camera mee
     const foot = seatY - far.center.y * far.scale.y * ndcPerWu;
     return { seatY, foot, top: foot + far.scale.y * ndcPerWu };
   };
-  frameFocus(FOUNDRY_HALL_HALF_Z - 30);
+  frameFocus(FOUNDRY_HALL_HALF_Z - 30, SWARM_ZOOM.near);
   assert.equal(far.visible, true, 'the band is drawn while the camera looks at the top wall');
   assert.equal(glow.visible, true);
   const parked = band();

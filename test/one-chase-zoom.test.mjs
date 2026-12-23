@@ -17,7 +17,7 @@ import {
   HOSTILE_HULL_MIN_SCREEN_FRACTION,
   SWARM_CHASE_ZOOM,
 } from '../src/render/camera.js';
-import { DEFAULT_ZOOM, tableChaseFraming } from '../src/render/tabletopPolicy.js';
+import { DEFAULT_ZOOM, SWARM_ZOOM, tableChaseFraming } from '../src/render/tabletopPolicy.js';
 import { CAMERA_FRAMING_CONFIG } from '../src/data/cameraFraming.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import {
@@ -67,9 +67,9 @@ function addPack(state, count, distance, radius) {
 
 const swarmRun = () => ({ kind: 'survival', ruleset: 'swarm', wave: 2, phase: 'active', retireToken: 1 });
 
-test('each door has one default: Swarm stands at 184 WU, Adventure keeps the 144 chase', () => {
-  assert.equal(SWARM_CHASE_ZOOM, 184);
-  assert.equal(resolveDoorZoom({ run: swarmRun() }), 184);
+test('each door has one default: Swarm rests at 160 WU, Adventure keeps the 144 chase', () => {
+  assert.equal(SWARM_CHASE_ZOOM, 160);
+  assert.equal(resolveDoorZoom({ run: swarmRun() }), 160);
   assert.equal(resolveDoorZoom({ run: { kind: 'adventure', phase: 'active' } }), DEFAULT_ZOOM);
   assert.equal(resolveDoorZoom({}), DEFAULT_ZOOM);
 });
@@ -126,7 +126,7 @@ test('a Swarm retry keeps the Swarm distance through the real run reset', async 
   follow();
   assert.equal(state.camera.zoom, SWARM_CHASE_ZOOM);
   await retry('chase-straight-retry');
-  assert.equal(state.camera.zoom, SWARM_CHASE_ZOOM, 'Again lands at 184, not the reset 144');
+  assert.equal(state.camera.zoom, SWARM_CHASE_ZOOM, 'Again lands at 160, not the reset 144');
 
   camera.applyZoomCommand({ delta: 26 });
   follow();
@@ -141,6 +141,89 @@ test('a Swarm retry keeps the Swarm distance through the real run reset', async 
   await retry('chase-framed-retry');
   assert.ok(framed, 'the camera saw a frame between reset and Swarm entry');
   assert.equal(state.camera.zoom, SWARM_CHASE_ZOOM + 26, "the pilot's Swarm distance survives Again");
+});
+
+// FND-PLAY-SWARM-CLOSE-CAMERA: the fight is seen from close up. These drive the live camera.
+function settle(follow, state, frames = 360) {
+  for (let i = 0; i < frames; i++) follow();
+  return state.camera.displayedZoom;
+}
+const near = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < 0.05,
+  `${label}: ${actual.toFixed(2)} WU, wanted ${expected}`);
+function place(state, id, x, z) {
+  const ent = state.entities.get(id);
+  ent.pos.x = x; ent.pos.z = z;
+  ent.prevPos.x = x; ent.prevPos.z = z;
+}
+
+test('a hostile close by opens the Swarm frame to 200, and only a close one', () => {
+  const { state, follow } = makeFlight(swarmRun());
+  near(settle(follow, state), 160, 'no hostile');
+  const [id] = addPack(state, 1, 250, 12);
+  near(settle(follow, state), 200, 'a hostile 250 to the side');
+  place(state, id, 450, 0);
+  near(settle(follow, state), 160, 'the same hostile 450 away');
+  // Up the screen nothing but the floor can open the frame this far, so it shows the floor alone:
+  // on inside 260, held out to 300, and not back on until 260 again.
+  place(state, id, 0, 250);
+  near(settle(follow, state), 200, 'on at 250');
+  place(state, id, 0, 290);
+  near(settle(follow, state), 200, 'still on at 290');
+  place(state, id, 0, 310);
+  near(settle(follow, state), 160, 'off at 310');
+  place(state, id, 0, 290);
+  near(settle(follow, state), 160, 'not back on at 290');
+  place(state, id, 0, 250);
+  near(settle(follow, state), 200, 'on again at 250');
+  state.entities.get(id).alive = false;
+  near(settle(follow, state), 160, 'a dead hull asks for nothing');
+});
+
+test('the close chase setting keeps its share of both distances', () => {
+  const { state, follow } = makeFlight(swarmRun());
+  state.settings.video.chaseClose = true;
+  near(settle(follow, state), 160 * 0.85, 'resting');
+  addPack(state, 1, 0, 12);
+  place(state, 100, 0, 250);
+  near(settle(follow, state), 200 * 0.85, 'a hostile close by');
+});
+
+test('a pack never opens the Swarm frame past 200', () => {
+  const { state, follow, camera } = makeFlight(swarmRun());
+  addPack(state, 9, 200, 12);
+  let widest = 0;
+  for (let i = 0; i < 360; i++) {
+    follow();
+    widest = Math.max(widest, state.camera.displayedZoom);
+  }
+  assert.ok(widest <= SWARM_ZOOM.near + 1e-6, `nine at 200 opened the frame to ${widest.toFixed(2)}`);
+  near(state.camera.displayedZoom, 200, 'settled on the fight distance');
+  assert.ok(camera.zoomDiagnostics().framing.imminentThreatCount > 0, 'the pack is really attacking');
+});
+
+test('a pilot who turns the wheel keeps that distance', () => {
+  const out = makeFlight(swarmRun());
+  out.follow();
+  out.camera.applyZoomCommand({ delta: 400 - out.state.camera.zoom });
+  addPack(out.state, 1, 250, 12);
+  near(settle(out.follow, out.state), 400, 'turned out to 400');
+  const inward = makeFlight(swarmRun());
+  inward.follow();
+  inward.camera.applyZoomCommand({ delta: 120 - inward.state.camera.zoom });
+  addPack(inward.state, 1, 0, 12);
+  place(inward.state, 100, 0, 250);
+  near(settle(inward.follow, inward.state), 120, 'turned in to 120 with a hostile 250 away');
+  // Keys multiply by 1.12 each way: four out and four back is the rest distance again, and the
+  // fight distance with it, although the number comes back a hair over 160.
+  const back = makeFlight(swarmRun());
+  back.follow();
+  for (const step of [1.12, 1.12, 1.12, 1.12, 1 / 1.12, 1 / 1.12, 1 / 1.12, 1 / 1.12]) {
+    back.camera.applyZoomCommand({ delta: back.state.camera.zoom * (step - 1) });
+  }
+  assert.notEqual(back.state.camera.zoom, SWARM_ZOOM.rest, 'the round trip really misses by a rounding');
+  addPack(back.state, 1, 0, 12);
+  place(back.state, 100, 0, 250);
+  near(settle(back.follow, back.state), 200, 'turned out and back to rest');
 });
 
 test('wideners do not stack: the frame opens to the largest one that asks', () => {
@@ -172,7 +255,8 @@ test('one floor: every automatic widening stops before a hull falls under 28 px 
 });
 
 test('the live chase camera clamps a stacked opening at the readable-hull ceiling', () => {
-  const { state, follow, camera } = makeFlight(swarmRun());
+  // Adventure: the one door whose pack fit still opens this wide (Swarm stops at 200).
+  const { state, follow, camera } = makeFlight({ kind: 'adventure', phase: 'active' });
   // The group solver drops contacts it cannot fit at the pilot's composition
   // cap. Keep the pack close enough to participate but too wide for 28 px hulls.
   const pack = addPack(state, 9, 300, 5);
@@ -180,7 +264,7 @@ test('the live chase camera clamps a stacked opening at the readable-hull ceilin
   const ceiling = readableHullZoomCeiling(5, 50);
   const { framing } = camera.zoomDiagnostics();
   assert.ok(framing.groupFit && framing.groupFitZoom > ceiling, 'the unclamped pack fit exceeds the hull ceiling');
-  assert.ok(state.camera.displayedZoom > SWARM_CHASE_ZOOM + 20, 'the pack really did ask for a wider frame');
+  assert.ok(state.camera.displayedZoom > DEFAULT_ZOOM + 20, 'the pack really did ask for a wider frame');
   assert.ok(state.camera.displayedZoom <= ceiling + 1e-6,
     `displayed ${state.camera.displayedZoom.toFixed(1)} WU stays inside the ${ceiling.toFixed(1)} WU readable-hull ceiling`);
   // The pack dies at once: the frame glides back at the framing's zoom rate, never in one frame.
@@ -200,7 +284,7 @@ test('the live chase camera clamps a stacked opening at the readable-hull ceilin
 // kinked where they crossed and the player saw a velocity hitch. A kink is a step in the rate that
 // does not shrink with the frame step; a continuous rate changes by less each frame as frames get shorter.
 function worstRateStep(dt) {
-  const { state, follow, player } = makeFlight(swarmRun());
+  const { state, follow, player } = makeFlight({ kind: 'adventure', phase: 'active' });
   const pack = addPack(state, 9, 300, 12);
   for (let i = 0; i < Math.round(4 / dt); i++) follow(dt);
   const settled = state.camera.displayedZoom;
@@ -222,9 +306,9 @@ function worstRateStep(dt) {
 test('crossing zoom inputs never kink the zoom rate: one spring glides the composed frame', () => {
   const at60 = worstRateStep(1 / 60);
   const at240 = worstRateStep(1 / 240);
-  assert.ok(at60.settled > SWARM_CHASE_ZOOM * 1.4, `the pack held a wide frame (${at60.settled.toFixed(1)} WU)`);
+  assert.ok(at60.settled > DEFAULT_ZOOM * 1.4, `the pack held a wide frame (${at60.settled.toFixed(1)} WU)`);
   assert.ok(Math.abs(at60.end - at240.end) < 0.5, 'both frame rates settle on the same boosted frame');
-  assert.ok(at60.end > SWARM_CHASE_ZOOM * 1.05, `the boost opening holds the frame open (${at60.end.toFixed(1)} WU)`);
+  assert.ok(at60.end > DEFAULT_ZOOM * 1.05, `the boost opening holds the frame open (${at60.end.toFixed(1)} WU)`);
   // HEAD before this job: 51.9 WU/s at 60 Hz and 45.2 WU/s at 240 Hz (the kink at the crossing).
   assert.ok(at240.worst < at60.worst * 0.5,
     `the per-frame rate step shrinks with the frame (60 Hz ${at60.worst.toFixed(1)}, 240 Hz ${at240.worst.toFixed(1)} WU/s)`);
@@ -239,20 +323,44 @@ test('the sim lane derives the same Swarm distance the camera stands at', () => 
   lane.entities.set(1, player);
   lane.entityList.push(player);
   const view = { width: 1280, height: 720 };
-  // The Adventure derivation of a 184 WU request is the reference: Swarm adds no second widener.
+  // The Adventure derivation of the same request is the reference: with nothing near, Swarm adds no
+  // second widener.
   lane.run = { kind: 'adventure', phase: 'active' };
   lane.camera.zoom = SWARM_CHASE_ZOOM;
-  const at184 = tableChaseFraming(lane, view).distance;
+  const atRest = tableChaseFraming(lane, view).distance;
   lane.run = swarmRun();
-  assert.equal(tableChaseFraming(lane, view).distance, at184, 'a 184 request derives one distance in either door');
+  assert.equal(tableChaseFraming(lane, view).distance, atRest, 'one request derives one distance in either door');
   // Headless, or the first tick after a reset, carries the fresh 144 record and no camera frame: the
   // derived view stands where the camera is about to, at the Swarm door's own distance.
   lane.camera.zoom = DEFAULT_ZOOM;
-  assert.equal(tableChaseFraming(lane, view).distance, at184, 'no camera frame yet: the Swarm door distance');
+  assert.equal(tableChaseFraming(lane, view).distance, atRest, 'no camera frame yet: the Swarm door distance');
   // A transported camera frame is the truth the player sees.
   lane.camera.zoom = SWARM_CHASE_ZOOM + 30;
   lane.camera.displayedZoom = SWARM_CHASE_ZOOM + 30;
   assert.equal(tableChaseFraming(lane, view).distance, SWARM_CHASE_ZOOM + 30);
+});
+
+test('the sim lane holds the same close fight distance as the camera', () => {
+  const lane = createGameState(91);
+  const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    radius: 10, maxSpeed: 160, data: {}, flags: {} };
+  // Hostile without a lock on the pilot, so no other floor in the derivation can answer for it.
+  const foe = { id: 2, type: 'ship', alive: true, team: 1, hull: 50, radius: 12, pos: { x: 0, z: 250 },
+    vel: { x: 0, z: 0 }, data: { encounter: { id: 'near' } }, flags: {} };
+  lane.playerId = 1;
+  lane.run = swarmRun();
+  for (const ent of [player, foe]) { lane.entities.set(ent.id, ent); lane.entityList.push(ent); }
+  const view = { width: 1280, height: 720 };
+  const distance = () => tableChaseFraming(lane, view).distance;
+  assert.equal(distance(), SWARM_ZOOM.near, 'a hostile 250 away');
+  foe.pos.z = 270;
+  assert.ok(distance() < SWARM_ZOOM.near, 'none within 260');
+  foe.pos.z = 250;
+  lane.camera.zoom = 150;
+  assert.ok(distance() < SWARM_ZOOM.near, "a turned wheel is the pilot's");
+  lane.camera.zoom = DEFAULT_ZOOM;
+  lane.run = { kind: 'adventure', phase: 'active' };
+  assert.ok(distance() < SWARM_ZOOM.near, 'Adventure has no floor');
 });
 
 test('a bolt is sized by its weapon and the hull that fires it', () => {
