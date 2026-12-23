@@ -58,6 +58,7 @@ import { STRUCTURAL_FX_CUE_KIND } from '../presentation/cueArbitration.js';
 import { WAVE_CLEARED_SEAM } from './survivalRun.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { HERO_BEAT_CAUSES, HERO_BEAT_EVENT } from './heroBeat.js';
+import { SWARM_DARES } from '../data/swarmDares.js';
 import { swarmBossFor, swarmNewcomerFor, SWARM_BOSS_ROTATION } from '../data/swarmMode.js';
 import { isSwarmLadderRun, swarmZoneChainTarget, swarmZoneFor, swarmZoneIndexFor } from '../data/swarmLadder.js';
 import { loadCrucibleMeta } from './survivalRecords.js';
@@ -152,6 +153,9 @@ export const SWARM_MASTERY_STAMPS = Object.freeze({
   throw_kill_heavy: Object.freeze({ text: 'HEAVY GOES DOWN', hero: true }),
   plough_kill: Object.freeze({ text: 'PLOUGH KILL', hero: true }),
   tk_box_3: Object.freeze({ text: 'BIG BOX', hero: false }),
+  // A kept dare lands at the round's clear, so its mark is never over the fight.
+  ...Object.fromEntries(SWARM_DARES.map(({ id, mark }) => [`dare_${id}`,
+    Object.freeze({ text: mark.toUpperCase(), hero: false })])),
 });
 
 /**

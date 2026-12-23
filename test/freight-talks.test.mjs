@@ -56,8 +56,39 @@ test('the first wreck aboard speaks once, and the next waits out the quiet', (t)
   h.tick(1.7);
   assert.equal(h.shown(), false);
   h.grew(2);
-  h.tick(2.5);
+  h.tick(1.5);
   assert.equal(h.said.length, 1, 'still inside the quiet');
+});
+
+test('a wall talks over small talk, and the last word outlives the haul', (t) => {
+  t.after(done);
+  const h = boot();
+  h.grew(1);
+  h.tick(1.2);
+  h.bus.emit('haul:shed', { count: 1, cause: 'wall', lumpRadius: 12 });
+  h.tick();
+  assert.equal(h.said.length, 2, 'the only one aboard says goodbye');
+  assert.ok(linesOf('shaken').includes(h.said[1].text));
+  assert.equal(h.said[1].name, h.said[0].name);
+  h.grew(1);
+  h.bus.emit('haul:launched', { coreId: 9 });
+  h.tick(1);
+  h.bus.emit('haul:burst', { coreId: 9 });
+  h.tick();
+  assert.ok(linesOf('letGo').includes(h.said.at(-1).text));
+  assert.ok(h.shown(), 'the burst does not cut it');
+  h.tick(1.7);
+  assert.equal(h.shown(), false);
+});
+
+test('a round opener that never shows does not hush them', (t) => {
+  t.after(done);
+  const h = boot();
+  h.bus.emit('voice:surface', { id: 'survival:w3:open' });
+  h.bus.emit('voice:surface', { id: 'combatOutcome:9', channel: 'info' }); // a kill receipt is nobody talking
+  h.grew(1);
+  h.tick();
+  assert.equal(h.said.length, 1);
 });
 
 test('a warning or Kiln cuts the strip at once and it stays quiet until the floor clears', (t) => {
@@ -122,6 +153,7 @@ test('a round card keeps it empty, and Adventure never hears it', (t) => {
 test('a new pilot hears nothing in the first minute of the first run, then does', (t) => {
   t.after(done);
   const h = boot();
+  h.state.run.telemetry = { newPilot: 1 };
   h.bus.emit('run:started', {});
   h.grew(1);
   h.tick(10);

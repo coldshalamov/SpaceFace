@@ -626,6 +626,7 @@ export const MASTERY_FEAT_EVENT_HANDLERS = Object.freeze({
   'swarm:chain': (p) => (Number(p && p.chain) >= 25 ? 'chain_25' : null),
   'economy:grantCredits': (p) => (p && p.reason === 'pl38_third_rope' ? 'tug_won' : null),
   'tug:won': () => 'tug_won',
+  'swarm:dareKept': (p) => `dare_${p.dareId}`,
 });
 
 /** The mastery feat one raw event just earned, or null. Read-only; never writes sim state. */

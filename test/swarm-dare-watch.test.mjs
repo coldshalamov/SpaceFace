@@ -6,8 +6,12 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { KILN_DARE_LINES, SWARM_DARE_BY_ID } from '../src/data/swarmDares.js';
+import { masteryFeatById } from '../src/data/achievements.js';
+import { installAchievements, resetAchievementsForTests } from '../src/systems/achievements.js';
+import { SWARM_MASTERY_STAMPS } from '../src/systems/swarmJuice.js';
 import { dareIsWatched } from '../src/systems/swarmDares.js';
 import { survivalAnnounce } from '../src/systems/survivalAnnounce.js';
+import { survivalDraft } from '../src/systems/survivalDraft.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { crucibleHullSetupFor, crucibleLaunchConfig } from '../src/ui/crucibleLaunch.js';
@@ -17,10 +21,11 @@ function boot(dare) {
   const state = createGameState(7);
   const bus = createBus();
   state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 7 });
-  Object.assign(state.run, { phase: 'active', arenaId: 'helios_core', wave: 3 });
+  Object.assign(state.run, { phase: 'draft', arenaId: 'helios_core', wave: 3 });
   state.run.telemetry = dare ? { swarmTerms: { dare } } : {};
   state.playerId = 1;
   survivalAnnounce.init({ state, bus, helpers: {} });
+  survivalDraft.init({ state, bus, helpers: {}, registry: { get: () => null } });
   const heard = [];
   bus.on('swarm:dareBroken', (p) => heard.push(['broken', p.dareId, p.missed === true]));
   bus.on('swarm:dareKept', (p) => heard.push(['kept', p.dareId]));
@@ -28,7 +33,7 @@ function boot(dare) {
   bus.on('voice:say', (p) => { if (p.id === 'kiln:dare') said.push(p.text); });
   bus.emit('run:started', {});
   const facts = (wave, more = {}) => bus.emit('swarm:roundFacts', { wave, facts: { gunKills: 0, ordnanceKills: 0, killOrder: [], ...more } });
-  const breath = () => bus.emit('run:draftOffered', { wave: 3, rerolls: 0, offers: [{ id: 'x' }] });
+  const breath = () => bus.emit('run:transitioned', { phase: 'draft', previousPhase: 'cleanup' });
   return { state, bus, heard, said, facts, breath };
 }
 
@@ -56,6 +61,32 @@ test('a kept dare is paid at its round; a short count is a miss', () => {
   freight.facts(9, { freightKills: 3 });
   freight.facts(10, { freightKills: 1 });
   assert.deepEqual(freight.heard, [['broken', 'freight_five', true]]);
+});
+
+test('a resumed run goes on counting, and a settled dare stays settled', () => {
+  const h = boot('freight_five');
+  h.facts(6, { freightKills: 3 });
+  h.state.run.telemetry = structuredClone(h.state.run.telemetry);
+  h.bus.emit('run:started', {});
+  h.facts(10, { freightKills: 2 });
+  assert.deepEqual(h.heard, [['kept', 'freight_five']]);
+  h.state.run.telemetry = structuredClone(h.state.run.telemetry);
+  h.bus.emit('run:started', {});
+  h.facts(10, { freightKills: 9 });
+  assert.equal(h.heard.length, 1);
+});
+
+test('a kept dare pays its mark: stamped once, saved, and named for Run Over', (t) => {
+  const h = boot('quiet_five');
+  resetAchievementsForTests();
+  t.after(resetAchievementsForTests);
+  installAchievements({ bus: h.bus, state: h.state, storage: null, shell: null, voice: false });
+  const feats = [];
+  h.bus.on('feat:earned', (p) => feats.push(p.id));
+  h.facts(5);
+  assert.deepEqual(feats, ['dare_quiet_five']);
+  assert.equal(masteryFeatById(feats[0]).name, 'Patience');
+  assert.equal(SWARM_MASTERY_STAMPS[feats[0]].text, 'PATIENCE');
 });
 
 test('one tap allows one, no repeats breaks on two of a branch, no dare says nothing', () => {

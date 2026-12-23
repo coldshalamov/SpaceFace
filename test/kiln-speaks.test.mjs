@@ -55,10 +55,10 @@ test('silent in the first minute, with a haul aboard, and on a failing boss', ()
   carom(h);
   assert.equal(h.said.length, 0, 'first minute');
   h.round(2, 30);
-  h.bus.emit('haul:grew', { count: 3 });
+  h.state.haul = { coreId: 5 };
   carom(h);
   assert.equal(h.said.length, 0, 'haul on the Rope');
-  h.bus.emit('haul:launched', {});
+  h.state.haul.coreId = null;
   h.bus.emit('swarm:bossHp', { hp: 20, maxHp: 100 });
   carom(h);
   assert.equal(h.said.length, 0, 'boss under a quarter');

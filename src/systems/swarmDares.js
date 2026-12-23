@@ -14,24 +14,31 @@ export function dareIsWatched(dare) {
 }
 
 export function createDareWatch({ bus, state }) {
-  let live = null;
+  // The dare still open, or null. Its count and verdict live on run.telemetry.swarmTerms, so a
+  // resumed run goes on counting where it stopped and a settled dare stays settled.
+  let def = null;
   const offs = [];
   const on = (event, fn) => { const off = bus.on(event, (p) => fn(p || {})); if (off) offs.push(off); };
   const mine = (id) => id != null && id === state.playerId;
-  const watches = (name) => live && [].concat(live.def.rule.on || []).includes(name);
+  const terms = () => state.run.telemetry.swarmTerms;
+  const watches = (name) => def && [].concat(def.rule.on || []).includes(name);
+
+  const tally = (n) => { terms().count = (terms().count || 0) + n; return terms().count; };
 
   function verdict(kept, extra = null) {
-    const { def } = live;
-    live = null;
-    bus.emit(kept ? 'swarm:dareKept' : 'swarm:dareBroken', { dareId: def.id, wave: state.run?.wave, ...extra });
+    const dareId = def.id;
+    def = null;
+    terms().verdict = kept ? 'kept' : 'broken';
+    bus.emit(kept ? 'swarm:dareKept' : 'swarm:dareBroken', { dareId, wave: state.run.wave, ...extra });
   }
   const broke = () => verdict(false);
 
   on('run:started', () => {
-    const def = SWARM_DARE_BY_ID[state.run?.telemetry?.swarmTerms?.dare];
-    live = def && dareIsWatched(def) ? { def, sum: 0, taps: 0, lastBranch: null } : null;
+    const taken = state.run?.telemetry?.swarmTerms;
+    const row = SWARM_DARE_BY_ID[taken?.dare];
+    def = row && !taken.verdict && dareIsWatched(row) ? row : null;
   });
-  on('run:ended', () => { live = null; });
+  on('run:ended', () => { def = null; });
   on('combat:fire', (p) => { if (watches('fire') && mine(p.ownerId)) broke(); });
   on('telekinesis:cast', () => { if (watches('cast')) broke(); });
   on('fields:deployed', (p) => { if (watches('field') && (p.isPlayer === true || mine(p.sourceId))) broke(); });
@@ -43,22 +50,21 @@ export function createDareWatch({ bus, state }) {
   });
   on('swarm:floorPadBought', (p) => {
     if (!watches('buy')) return;
-    const { kind, max } = live.def.rule;
+    const { kind, max = 0 } = def.rule;
     if (kind && p.kind !== kind) return;
-    live.taps += 1;
-    if (max == null || live.taps > max) broke();
+    if (tally(1) > max) broke();
   });
   on('run:pilotCardChosen', (p) => {
     if (watches('card')) return broke();
     if (!watches('sameBranch')) return undefined;
     const branch = typeof p.branch === 'string' && p.branch ? p.branch : null;
-    if (branch && branch === live.lastBranch) return broke();
-    live.lastBranch = branch;
+    if (branch && branch === terms().branch) return broke();
+    terms().branch = branch;
     return undefined;
   });
   on('swarm:roundFacts', ({ wave, facts }) => {
-    if (!live || !facts || !(wave <= live.def.wonAt)) return undefined;
-    const { rule, wonAt } = live.def;
+    if (!def || !facts || !(wave <= def.wonAt)) return undefined;
+    const { rule, wonAt } = def;
     const order = facts.killOrder || [];
     if (rule.on === 'facts'
       && (facts.gunKills > rule.gunKillsMax || facts.ordnanceKills > rule.ordnanceKillsMax)) return broke();
@@ -66,11 +72,11 @@ export function createDareWatch({ bus, state }) {
       const at = order.findIndex((k) => k.boss === true);
       if (rule.on === 'bossBy' ? at < 0 || order[at].by === null : at >= 0 && at < order.length - 1) return broke();
     }
-    if (rule.sum) live.sum += Number(facts[rule.sum]) || 0;
+    const sum = rule.sum ? tally(Number(facts[rule.sum]) || 0) : 0;
     if (wave !== wonAt) return undefined;
-    const met = !rule.sum || (rule.atLeast != null ? live.sum >= rule.atLeast : live.sum <= rule.atMost);
+    const met = !rule.sum || (rule.atLeast != null ? sum >= rule.atLeast : sum <= rule.atMost);
     return verdict(met, met ? null : { missed: true });
   });
 
-  return { destroy() { for (const off of offs) off(); offs.length = 0; live = null; } };
+  return { destroy() { for (const off of offs) off(); offs.length = 0; def = null; } };
 }

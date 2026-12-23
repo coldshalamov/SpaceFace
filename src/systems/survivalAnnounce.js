@@ -529,7 +529,7 @@ export const survivalAnnounce = {
     this._unsubs.push(this.bus.on('boss:defeated', (p) => this._onBossDefeated(p || {})));
     this._unsubs.push(this.bus.on('survivalArena:installed', (p) => this._onArenaInstalled(p)));
     this._unsubs.push(this.bus.on('survivalArena:plateTheft', (p) => this._onPlateTheft(p)));
-    this._unsubs.push(this.bus.on('run:draftOffered', (p) => this._onBreathPa(p)));
+    this._unsubs.push(this.bus.on('run:draftResolved', (p) => this._onBreath(p)));
     // The run's dare: watched by its own small owner, its verdict said by Kiln at the next breath.
     this._dareWatch = createDareWatch({ bus: this.bus, state: this.state });
     this._unsubs.push(this.bus.on('swarm:dareBroken', (p) => {
@@ -544,12 +544,6 @@ export const survivalAnnounce = {
       const frac = Number(p?.hp) / Number(p?.maxHp);
       this._kilnBossLow = frac > 0 && frac < 0.25;
     }));
-    for (const event of ['haul:grew', 'haul:caught']) {
-      this._unsubs.push(this.bus.on(event, () => { this._haulHeld = true; }));
-    }
-    for (const event of ['haul:launched', 'haul:dropped', 'haul:burst']) {
-      this._unsubs.push(this.bus.on(event, () => { this._haulHeld = false; }));
-    }
   },
 
   destroy() {
@@ -586,7 +580,6 @@ export const survivalAnnounce = {
     this._dareLine = null;
     this._kilnSaid = new Set();
     this._deedWave = null;
-    this._haulHeld = false;
     this._runStartedAt = Number(this.state?.simTime) || 0;
     this._roundStartedAt = this._runStartedAt;
     this._resetWave(0);
@@ -640,7 +633,7 @@ export const survivalAnnounce = {
     const [key, row] = found;
     const now = Number(this.state.simTime) || 0;
     if (kilnSilentFor(this.state, this._wave) || this._deedWave === this._wave
-      || this._kilnSaid.has(key) || this._haulHeld || this._kilnBossLow
+      || this._kilnSaid.has(key) || this.state.haul?.coreId != null || this._kilnBossLow
       || now - this._roundStartedAt < row.afterS || now - this._runStartedAt < KILN_QUIET_S) return;
     const seed = Number(swarmLuckSeed(this.state.run)) >>> 0;
     const line = row.lines[hash32('kiln', key, seed) % row.lines.length];
@@ -650,21 +643,21 @@ export const survivalAnnounce = {
   },
 
   /**
-   * The Pit's loudspeaker, after every fourth round. Not through _say: it spends none of the round's
-   * line budget, and it is not Kiln, so it fills her silence while she is silent.
+   * The break between rounds. A Swarm break deals no shelf, so `run:draftResolved` is its one event.
+   * The dare's verdict first, since nothing about it is said over the fight; else, after every fourth
+   * round, the Pit's loudspeaker. Neither goes through _say: they spend none of a round's line budget.
    */
-  _onBreathPa(p) {
+  _onBreath(p) {
     if (this._muted || !this.bus) return;
     const run = liveSwarmRun(this.state);
-    const wave = Number(p?.wave);
-    // The dare's verdict waits for the break: nothing about it is said over the fight.
-    if (run && this._dareLine) {
+    if (!run) return;
+    if (this._dareLine) {
       this.bus.emit('voice:say', { channel: 'comms', id: 'kiln:dare', text: this._dareLine, ttl: 4 });
       this._dareLine = null;
+      return;
     }
-    // A redraw and a Circuit answer re-emit the offer: one announcement a breath.
-    if (!run || p.rerolls !== 0 || !(p.offers?.length > 0)
-      || !(wave > 0 && wave % 4 === 0) || wave === this._paWave) return;
+    const wave = Number(p?.wave);
+    if (!(wave > 0 && wave % 4 === 0) || wave === this._paWave) return;
     this._paWave = wave;
     const said = pitPaLineAt(run.arenaId, (Number(run.seed) >>> 0) + wave);
     if (!said) return;

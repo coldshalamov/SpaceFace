@@ -190,8 +190,8 @@ export const KILN_LINES = Object.freeze({
     ]),
   }),
   'breath:skip': Object.freeze({
-    on: 'run:draftResolved',
-    when: Object.freeze({ reason: 'skipped', purchased: Object.freeze({ not: true }) }),
+    on: 'run:breathEndRequested',
+    when: Object.freeze({ later: true }),
     perRun: 1,
     foundryOnly: false,
     afterS: 0,

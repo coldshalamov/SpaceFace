@@ -51,12 +51,9 @@ test('seed lines and row matching', () => {
   assert.equal(kilnLinesFor('breath:redraw')[0], 'Picky. I like picky.');
   assert.equal(kilnLinesFor('breath:skip')[0], 'Suit yourself.');
   assert.equal(kilnLinesFor('boss:spoil')[0], "Wear it. It's still warm.");
-  assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { reason: 'skipped' }), true);
-  assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { reason: 'draftless' }), false);
-  // Launching after a purchase is not a pass: neither the launched reason nor a
-  // purchased flag on a skipped-shaped payload may trigger the skip row.
-  assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { reason: 'launched', purchased: true }), false);
-  assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { reason: 'skipped', purchased: true }), false);
+  // Later on a hand is the pass; ending the break with the hand answered is not.
+  assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { later: true, wave: 3 }), true);
+  assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { wave: 3 }), false);
   assert.equal(KILN_LINES['breath:redraw'].on, 'run:pilotOfferRerolled');
   assert.equal(Object.keys(KILN_LINES).length, 17);
   for (const row of Object.values(KILN_LINES)) {

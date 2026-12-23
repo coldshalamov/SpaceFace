@@ -170,6 +170,22 @@ KINDS.set('swarm-chain', async (B) => {
   return col ? 'chain hero up' : 'announcer column missing';
 });
 
+// A pilot on the haul complains while a kill word is up: the strip sits by the lump, off the lane.
+KINDS.set('swarm-freight', async (B) => {
+  const hud = await juice(B);
+  const me = B.state.entities.get(B.state.playerId);
+  const core = { id: 'bench-core', alive: true, type: 'asteroid', radius: 9, data: {},
+    pos: { x: me.pos.x - 70, y: 0, z: me.pos.z - 40 } };
+  B.state.entities.set(core.id, core);
+  B.bus.emit('swarm:announce', { kind: 'multikill', text: swarmMultiKillWord(2), count: 2 });
+  B.bus.emit('haul:grew', { count: 1, coreId: core.id, lumpRadius: 26 });
+  advance(B, 0.35);
+  hud.update(0.35, B.state);
+  const strip = document.querySelector('#hud .sf-freight');
+  if (strip) B.el(strip);
+  return strip && !strip.hidden ? 'freight strip up' : 'freight strip missing';
+});
+
 const slamKind = (wave, zone = null) => async (B) => {
   const hud = await juice(B);
   // A zone start carries the zone the sim puts on the payload (zone-plate-data)

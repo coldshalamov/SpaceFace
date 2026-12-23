@@ -260,8 +260,8 @@ test('Kiln mentions an Adventure deed once, at the first breath of a Foundry run
   const said = [];
   sim.bus.on('voice:say', (p) => said.push(p.text));
   const clear = (wave, arenaId = 'helios_core', telemetry = {}) => {
-    sim.state.run = { kind: 'survival', arenaId, telemetry };
-    sim.bus.emit('swarm:roundClear', { wave });
+    sim.state.run = { kind: 'survival', ruleset: 'swarm', arenaId, telemetry };
+    sim.bus.emit('run:draftResolved', { wave, reason: 'swarm_continuous' });
   };
   clear(1);
   assert.deepEqual(said, [], 'nothing done, nothing said');

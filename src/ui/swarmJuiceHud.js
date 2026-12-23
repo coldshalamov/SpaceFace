@@ -745,8 +745,8 @@ export const swarmJuiceHud = {
     if (arcadeEffectsLevel(st.settings) === 'off') this._clearImpactPopups();
     else this._paintImpactPopups(worldNowFor(st), reduced);
     this._paintChampionPlate(st);
-    this._freight?.update(simNow, this._beat !== '' || !!this._stamp || !!this._techCard,
-      dom.championPlate.parentNode);
+    // A kill word is over in a second and stands elsewhere: the pilots talk through it.
+    this._freight?.update(bannerOwnsTop || !!this._stamp || !!this._techCard, dom.championPlate.parentNode);
   },
 
   /**

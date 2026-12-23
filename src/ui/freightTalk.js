@@ -4,11 +4,11 @@
 //
 // It is the lowest voice in the game. A saying never starts over another line (a warning, Kiln, the
 // loudspeaker), a round card, a lesson or the pilot cards, and is cut at once if one arrives.
+// What happens to them (a wall, a press, being let go) talks over their small talk, never the reverse.
 import { ensureStyle } from './kit/style.js';
 import { visibleTeachingCardId, swarmRoundLessonState } from './swarmTeaching.js';
 import { flightWarningByState } from './hudAvoidRects.js';
-import { newPilotRunNumber } from './crucibleLaunch.js';
-import { loadCrucibleMeta } from '../systems/survivalRecords.js';
+import { swarmOpenerId } from './swarmGlass.js';
 import { fillFreightLine, freightNameFor, pickFreightSaying } from '../data/freightTalk.js';
 import { foundryHallContains, foundryHallOnPartition, planFoundryHall } from '../data/foundryHall.js';
 import { hash32 } from '../core/rng.js';
@@ -16,25 +16,28 @@ import { swarmLuckSeed } from '../core/runState.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 
 export const FREIGHT_LINE_S = 1.6;
-export const FREIGHT_GAP_S = 6;
+export const FREIGHT_GAP_S = 4;
 export const FREIGHT_NEW_PILOT_QUIET_S = 60;
 const LOOK_S = 0.25;
 const HELD_S = 12;
 const WAIT_S = 2;
 /** The first words of a haul and the quiet between rounds are worth waiting for. */
 const WAIT_BY_MOMENT = Object.freeze({ first: 6, ball: 6, breath: 8 });
+/** These are about this instant: no quiet to sit out, and one may cut a line that has been read. */
+const NOW = new Set(['ball', 'wall', 'press', 'maw', 'boss', 'shaken', 'letGo']);
+const READ_S = 1;
 /** Cut this soon, nobody read it: it is asked again instead of being spent. */
 const UNREAD_S = 0.5;
 const PLACE_GAP = 16;
 
 const CSS = `
 .sf-freight { position:absolute; left:0; top:0; white-space:nowrap; background:#D8D2BF; color:#14161A;
-  padding:3px 12px; font-size:14px; line-height:1.35; transform:rotate(-1.5deg);
+  padding:3px 13px; font-size:17px; line-height:1.35; transform:rotate(-1.5deg);
   clip-path:polygon(0 12%, 3% 0, 100% 4%, 97% 30%, 100% 55%, 96% 78%, 99% 100%, 4% 96%, 0 74%, 3% 48%); }
 .sf-freight__name { font-family:var(--dp-face-stencil); margin-right:8px; text-transform:uppercase; }
 .sf-freight__line { font-family:var(--dp-face-read); font-weight:700; }
-html.sf-caption-size-small .sf-freight { font-size:13px; }
-html.sf-caption-size-large .sf-freight { font-size:19px; }
+html.sf-caption-size-small .sf-freight { font-size:14px; }
+html.sf-caption-size-large .sf-freight { font-size:22px; }
 `;
 
 export function createFreightTalk({ bus, state, helpers, registry }) {
@@ -48,11 +51,14 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
   let coreId = null;
   let lumpRadius = 0;
   let boardedAt = 0;
+  const lastPos = { x: 0, z: 0 };
   let lookAt = 0;
   let pending = null;
   let saying = null;
   let quietUntil = 0;
-  let newPilotUntil = 0;
+  let startedAt = -Infinity;
+  let width = 0;
+  let height = 0;
   let hall = null;
   let voiceId = null;
   let node = null;
@@ -76,50 +82,43 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
     if (!saying) return;
     if (now() - saying.startedAt < UNREAD_S) {
       used.delete(saying.id);
-      pending = { moment: saying.moment, at: now() };
-      saying = null;
-      hide();
-      return;
+      pending ??= { ...saying.asked, at: now() };
     }
     end();
   }
 
+  /** The names go; a last word (let go, knocked off) is still owed and still said. */
   function endHaul() {
     aboard = [];
     onRope = false;
-    coreId = null;
-    pending = null;
+    if (pending && pending.moment !== 'letGo' && pending.moment !== 'shaken') pending = null;
   }
 
-  function ask(moment) {
-    if (!aboard.length || !inSwarm()) return;
-    if (moment !== 'joined') {
+  /** Who speaks is settled now, while they are still aboard; `gone` is the one just knocked off. */
+  function ask(moment, gone = null) {
+    if (!inSwarm() || !(gone || aboard.length)) return;
+    if (moment === 'joined') {
+      if (pending) return;
+    } else {
       if (saidThisHaul.has(moment)) return;
       saidThisHaul.add(moment);
     }
-    pending = { moment, at: now() };
+    const newest = moment === 'first' || moment === 'ball' || moment === 'joined' || moment === 'five';
+    const i = newest ? aboard.length - 1
+      : hash32('freight-who', swarmLuckSeed(state.run), moment, n) % Math.max(1, aboard.length);
+    pending = {
+      moment, at: now(), who: gone || aboard[i],
+      other: gone ? aboard[0] : aboard.length > 1 ? aboard[(i + 1) % aboard.length] : null,
+    };
   }
 
-  function speakerFor(moment, id) {
-    if (moment === 'shaken') return aboard.shaken || null;
-    if (moment === 'first' || moment === 'ball' || moment === 'joined' || moment === 'five') {
-      return aboard[aboard.length - 1];
-    }
-    return aboard[hash32('freight-who', swarmLuckSeed(state.run), id) % aboard.length];
-  }
-
-  function start(moment) {
-    const shaken = moment === 'shaken';
-    const pick = pickFreightSaying({
-      seed: swarmLuckSeed(state.run), moment, used, aboard: aboard.length + (shaken ? 1 : 0),
-    });
+  function start(asked) {
+    const { moment, who, other } = asked;
+    const pick = pickFreightSaying({ seed: swarmLuckSeed(state.run), moment, used, aboard: other ? 2 : 1 });
     if (!pick) return;
-    const who = speakerFor(moment, pick.id);
-    if (!who) return;
-    const other = shaken ? aboard[0] : aboard[(aboard.indexOf(who) + 1) % aboard.length];
     used.add(pick.id);
     saying = {
-      id: pick.id, moment, startedAt: now(), index: -1,
+      id: pick.id, asked, startedAt: now(), index: -1,
       lines: pick.lines.map((text, i) => ({
         name: i ? other : who, text: fillFreightLine(text, i ? who : other),
       })),
@@ -141,11 +140,11 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
     node.appendChild(lineNode);
   }
 
-  /** Under the lump, else over it, else not at all. */
+  /** Under the lump, else over it, else not at all. A lump that is gone is where it last was. */
   function place(layer) {
-    const pos = state.entities?.get?.(coreId)?.pos;
-    const project = helpers?.worldToScreen;
-    if (!pos || !project) return hide();
+    if (!helpers?.worldToScreen) return hide();
+    const pos = state.entities?.get?.(coreId)?.pos || lastPos;
+    lastPos.x = pos.x; lastPos.z = pos.z;
     world.x = pos.x; world.z = pos.z;
     const centre = helpers.worldToScreen(world, screen);
     if (!centre || centre.onScreen === false || !Number.isFinite(centre.x)) return hide();
@@ -154,23 +153,20 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
     const rim = helpers.worldToScreen(world, screen);
     const r = rim && Number.isFinite(rim.x) ? Math.hypot(rim.x - cx, rim.y - cy) : 0;
     node.hidden = false;
-    const w = node.offsetWidth || 260, h = node.offsetHeight || 26;
+    // Measured once a line: its words do not change while it is up.
+    if (!width) { width = node.offsetWidth || 260; height = node.offsetHeight || 26; }
     const view = layer.ownerDocument?.defaultView;
-    const width = view?.innerWidth || Infinity, height = view?.innerHeight || Infinity;
+    const left = Math.max(12, Math.min((view?.innerWidth || Infinity) - width - 12, cx - width / 2));
+    const hits = (top, x, y, w, h) => left < x + w && left + width > x && top < y + h && top + height > y;
     const blocks = registry?.get?.('ui')?.hud?.getFlightTextObstacles?.() || [];
-    const fits = (top) => {
-      const left = cx - w / 2;
-      if (left < 12 || top < 12 || left + w > width - 12 || top + h > height - 12) return false;
-      for (const b of blocks) {
-        const right = b.right ?? b.left + b.width, bottom = b.bottom ?? b.top + b.height;
-        if (left < right && left + w > b.left && top < bottom && top + h > b.top) return false;
-      }
-      return true;
-    };
+    const tell = flightWarningByState.get(state)?.placement;
+    const fits = (top) => top >= 12 && top + height <= (view?.innerHeight || Infinity) - 12
+      && !(tell && hits(top, tell.x - tell.width / 2, tell.y - tell.height / 2, tell.width, tell.height))
+      && !blocks.some((b) => hits(top, b.left, b.top, b.width, b.height));
     let top = cy + r + PLACE_GAP;
-    if (!fits(top)) top = cy - r - PLACE_GAP - h;
+    if (!fits(top)) top = cy - r - PLACE_GAP - height;
     if (!fits(top)) return hide();
-    node.style.left = `${Math.round(cx - w / 2)}px`;
+    node.style.left = `${Math.round(left)}px`;
     node.style.top = `${Math.round(top)}px`;
   }
 
@@ -196,11 +192,14 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
 
   function reset() {
     endHaul();
+    pending = null;
     used.clear();
     saidThisHaul.clear();
     n = 0;
     saying = null;
     quietUntil = 0;
+    lookAt = 0;
+    voiceId = null;
     hide();
   }
 
@@ -208,9 +207,7 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
   const on = (event, fn) => { const off = bus?.on?.(event, (p) => fn(p || {})); if (off) offs.push(off); };
   on('run:started', () => {
     reset();
-    let fresh = false;
-    try { fresh = newPilotRunNumber(loadCrucibleMeta()) === 1; } catch { /* no profile: not new */ }
-    newPilotUntil = fresh ? now() + FREIGHT_NEW_PILOT_QUIET_S : 0;
+    startedAt = now();
   });
   on('haul:grew', (p) => {
     n += 1;
@@ -227,35 +224,37 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
   on('haul:shed', (p) => {
     const left = aboard.splice(Math.max(0, aboard.length - p.count), p.count);
     if (p.lumpRadius) lumpRadius = p.lumpRadius;
-    if (!aboard.length || !left.length) return;
-    aboard.shaken = left[left.length - 1];
-    ask('shaken');
+    if (left.length) ask('shaken', left[left.length - 1]);
   });
-  on('haul:dropped', () => { endHaul(); end(); });
-  on('haul:burst', (p) => { if (p.coreId === coreId) { endHaul(); end(); } });
+  on('haul:dropped', endHaul);
+  on('haul:burst', (p) => { if (p.coreId === coreId) endHaul(); });
   on('haul:launched', (p) => { coreId = p.coreId; onRope = false; ask('letGo'); });
   on('haul:caught', (p) => { coreId = p.coreId; onRope = true; });
   on('run:draftResolved', () => ask('breath'));
   on('survivalArena:hallBuilt', (p) => { hall = planFoundryHall({ at: p.at }); });
   on('survivalArena:hallReleased', () => { hall = null; });
-  on('voice:surface', (p) => { voiceId = p.id; cut(); });
+  // A kill receipt or a level-up is not somebody talking.
+  on('voice:surface', (p) => {
+    if (p.channel !== 'info' && !swarmOpenerId(p.id)) { voiceId = p.id; cut(); }
+  });
   on('voice:clear', (p) => { if (p.id === voiceId) voiceId = null; });
 
   return {
-    update(at, busy, layer) {
+    update(busy, layer) {
       const t = now();
       if (!inSwarm() || !layer) return hide();
       if (onRope && aboard.length) look(t);
-      if (saying && !aboard.length) end();
-      const hushed = busy || voiceId != null || t < newPilotUntil
+      const hushed = busy || voiceId != null
+        || (state.run.telemetry?.newPilot === 1 && t < startedAt + FREIGHT_NEW_PILOT_QUIET_S)
         || !!visibleTeachingCardId() || !!swarmRoundLessonState()?.visible
-        || !!state.ui?.screenStack?.length || !!flightWarningByState.get(state)?.placement;
+        || !!state.ui?.screenStack?.length;
       if (hushed) cut();
       if (pending && t - pending.at > (WAIT_BY_MOMENT[pending.moment] || WAIT_S)) pending = null;
-      if (!hushed && !saying && pending && t >= quietUntil) {
-        const { moment } = pending;
+      if (!hushed && pending && (NOW.has(pending.moment)
+        ? !saying || t - saying.startedAt >= READ_S : !saying && t >= quietUntil)) {
+        const asked = pending;
         pending = null;
-        start(moment);
+        start(asked);
       }
       if (!saying) return;
       const index = Math.floor((t - saying.startedAt) / FREIGHT_LINE_S + 1e-6);
@@ -265,6 +264,7 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
       const line = saying.lines[index];
       if (index !== saying.index) {
         saying.index = index;
+        width = 0;
         nameNode.textContent = line.name;
         lineNode.textContent = line.text;
         const pos = state.entities?.get?.(coreId)?.pos;

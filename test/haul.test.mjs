@@ -42,6 +42,8 @@ import { LAGRANGE_THROAT_RADIUS, lagrangeInnerThroat } from '../src/systems/lagr
 import { ensureSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
 import { applyProjectilePhysicalContact } from '../src/systems/weapons.js';
 import { WEAPONS } from '../src/data/weapons.js';
+import { createFreightTalk } from '../src/ui/freightTalk.js';
+import { FREIGHT_SAYINGS } from '../src/data/freightTalk.js';
 
 /** `from` starts the pilot that far from the hall's own start; `walls` stands the hall's real plates. */
 async function boot(t, spawn, { ruleset = 'swarm', hall = ruleset === 'swarm', walls = false, from = null } = {}) {
@@ -1692,4 +1694,27 @@ test('the numbers of a throw', () => {
     ['', '', 'LITTERING', 'LITTERING', 'LARCENY', 'LARCENY', 'PIRACY', 'PIRACY', 'ACT OF GOD', 'ACT OF GOD']);
   assert.ok(haulOffGlass(300, 0) && haulOffGlass(0, -190) && haulOffGlass(-300, 0));
   assert.ok(!haulOffGlass(299, 0) && !haulOffGlass(0, 189) && haulOffGlass(220, 140) && !haulOffGlass(200, 130));
+});
+
+// ---- the pilots aboard ----------------------------------------------------------------------------
+
+test('the pilots aboard talk about what the real haul does to them: caught, knocked off, let go', async t => {
+  const pack = ({ enemy, crate }) => ({ core: crate(170, -110, { x: 0, z: 120 }),
+    wasps: PACK[3].map(([x, z]) => enemy('wasp_swarmer', x, z)) });
+  const node = () => ({ style: {}, setAttribute() {}, appendChild(c) { c.parentNode = this; }, remove() {} });
+  for (const [end, how] of [['shaken', h => { drive(h, 0, 100); meet(h); }], ['letGo', h => h.tap(h.core)]]) {
+    const h = await boot(t, pack, BY_THE_WALL);
+    const said = [];
+    h.bus.on('freight:said', p => said.push(p.id.split(':')[0]));
+    const talk = createFreightTalk({ bus: h.bus, state: h.state, helpers: { worldToScreen: () => ({ x: 400, y: 300 }) } });
+    const layer = { ...node(), ownerDocument: { createElement: node } };
+    swing(h, () => h.state.haul.ships.length === 3, { each: () => talk.update(false, layer) });
+    assert.deepEqual(said, ['first'], 'the first one caught speaks');
+    h.run(75, () => talk.update(false, layer));
+    how(h);
+    talk.update(false, layer);
+    assert.equal(said.at(-1), end);
+    assert.ok(Object.keys(FREIGHT_SAYINGS).includes(end));
+    talk.destroy();
+  }
 });

@@ -529,7 +529,7 @@ function dareSlip(dares, choose) {
   const chips = dares.map((dare) => {
     const chip = el('button', 'sf-confirm__key sf-swarm-card__threat');
     chip.append(el('span', 'sf-swarm-card__threat-head', dare.line),
-      el('span', 'sf-swarm-card__threat-sub', `Kept at round ${dare.wonAt}`));
+      el('span', 'sf-swarm-card__threat-sub', `Round ${dare.wonAt} pays: ${dare.mark}`));
     chip.type = 'button';
     chip.dataset.dare = dare.id;
     chip.setAttribute('role', 'checkbox');

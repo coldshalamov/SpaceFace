@@ -2423,7 +2423,9 @@ export const crucibleScreen = {
             const { openSwarmRunCard } = await import('./mainMenu.js');
             // Kiln's three for this room and ship, moving on with every finished run.
             answer = await openSwarmRunCard(SWARM_THREATS, launchThreats || [], dareOffer(
-              eligibleDares(launchArenaId, setup.value.hullId).filter(dareIsWatched),
+              // A checkpoint start leaves too few rounds to hold some of them.
+              eligibleDares(launchArenaId, setup.value.hullId)
+                .filter((dare) => dareIsWatched(dare) && dare.wonAt >= startWave + 4),
               Number(doorProfile?.records?.lifetime?.runs) || 0));
           } catch { answer = null; }
           wagerPopupOpen = false;

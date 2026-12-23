@@ -4,6 +4,11 @@ import { SWARM_RULESET } from '../data/swarmMode.js';
 
 export const SWARM_CALLOUT_MAX = 3;
 export const SWARM_CALLOUT_WORDS = 3;
+
+/** A Swarm round's spoken opener never shows: its banner and Madame Kiln open the round. */
+export function swarmOpenerId(id) {
+  return /^survival:w\d+:open$/.test(id);
+}
 const FIGHT_SOURCES = new Set(['swarm-callout', 'boss', 'danger', 'round', 'system', 'warn', 'combat']);
 const JARGON = /\b(snag|messy|window|logged|mass|tonn|winch|strain|payload|ride|budge|shunted|ignition|flare|nova)\b|\b(?:mixed|terrain|direct)\s*\+\s*\d|\d+\s*t\b/i;
 const BARE_NUMBER = /(^|\s)\d{2,}(\s|$)/;

@@ -85,9 +85,9 @@ export function createCastNotices() {
       });
       // Kiln: the first breath in her own room. Her record starts at nothing, so even a first
       // Swarm run notices an Adventure relic. Said through the one voice, not the radio feed.
-      on('swarm:roundClear', (p) => {
+      on('run:draftResolved', (p) => {
         const run = this.state.run;
-        if (p.wave !== 1 || !kilnHostsArena(run?.arenaId) || kilnSilentFor(this.state, 1)) return;
+        if (p.wave !== 1 || run?.ruleset !== 'swarm' || !kilnHostsArena(run.arenaId) || kilnSilentFor(this.state, 1)) return;
         const { text, nextSeen } = pickCastNotice(CAST.kiln, readPilotDeeds(), readKilnSeen());
         if (!text) return;
         writeKilnSeen({ deeds: nextSeen.deeds, used: nextSeen.used });
