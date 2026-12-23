@@ -862,15 +862,12 @@ export function isSwarmBossWave(wave) {
 }
 
 export function isSwarmDraftWave(wave) {
-  // Wave 0 is the opening stop before round 1: the setup screen's route still opens the armory there.
-  if (Number.isFinite(Number(wave)) && Number(wave) < 1) return true;
-  const w = swarmWaveOf(wave);
-  return w % SWARM_DRAFT_EVERY === 0;
+  return isSwarmRefitWave(wave);
 }
 
 export function isSwarmRefitWave(wave) {
   const w = swarmWaveOf(wave);
-  return w % SWARM_REFIT_EVERY === 0;
+  return w === SWARM_REFIT_EVERY || w === 2 * SWARM_REFIT_EVERY;
 }
 
 /**
