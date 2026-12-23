@@ -19,8 +19,8 @@ import { PLOW_RIM_COLOR_UNIFORM, PLOW_RIM_GAIN, PLOW_RIM_POWER } from './forceLa
 // fresnel rim on the key side. The hull builder flags the hostile clone (userData.sfHostile =
 // true, plus sfHostileWeight 'light' | 'medium' | 'heavy' | 'boss'); every other material gets
 // zero strength and an untouched surface. Read live, so a flag set after first compile lands.
-// The floor lifts a dark hull evenly, so it stays modest; the rim carries the heat and the facing.
-export const HOSTILE_ALBEDO_FLOOR = 0.20;
+// The floor scales the paint, never adds grey: a dark red hull becomes a lighter red, not a pink one; the rim carries the heat and the facing.
+export const HOSTILE_ALBEDO_FLOOR = 0.28;
 export const HOSTILE_RIM_COLOR = 0xff6a2a;
 export const HOSTILE_RIM_STRENGTH = Object.freeze({ light: 0.85, medium: 0.72, heavy: 0.54, boss: 0.54 });
 export function hostileRimParams(userData) {
@@ -28,7 +28,7 @@ export function hostileRimParams(userData) {
   return { floor: HOSTILE_ALBEDO_FLOOR, rim: HOSTILE_RIM_STRENGTH[userData.sfHostileWeight] ?? HOSTILE_RIM_STRENGTH.medium };
 }
 
-export const ILLUSTRATED_SURFACE_KEY = 'spaceface-illustrated-surface-v21-nocturne';
+export const ILLUSTRATED_SURFACE_KEY = 'spaceface-illustrated-surface-v22-nocturne';
 const TAG = 'spacefaceIllustratedSurfaceHook';
 const LIGHT_NEEDLE = '#include <lights_fragment_end>';
 const OUTPUT_NEEDLE = 'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';
@@ -123,6 +123,9 @@ export const ILLUSTRATED_SURFACE_GLSL = /* glsl */`
   float sfFacing = abs(dot(nonPerturbedNormal, geometryViewDir));
   float sfContour = 1.0 - sfLookContour * (1.0 - smoothstep(0.09, 0.38, sfFacing));
   float sfGrazing = clamp(1.0 - sfFacing, 0.0, 1.0);
+  // A rim is for edges. From behind a ship its whole flat deck is grazing, and a rim there veils the paint.
+  float sfDeckUp = max(dot(nonPerturbedNormal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.0);
+  float sfSideOn = 1.0 - sfDeckUp * sfDeckUp;
   // Clear coat. Smooth dielectric paint carries a lacquer layer; rough stone, dry ceramic and
   // bare metal (which already mirrors through its base lobe) do not. The weight comes from
   // the material's own roughness/metalness, so the panel texture's roughness structure
@@ -164,7 +167,7 @@ export const ILLUSTRATED_SURFACE_GLSL = /* glsl */`
   }
   // The limb picks up the opposing stage light, strongest away from the key. Stone has
   // no lacquer, but its grazing facets still need to separate from black space.
-  sfRimLight = sfLookRim * (sfLookRimStrength * (sfCoatWeight + sfRockSurface * sfLookRockRim)
+  sfRimLight = sfLookRim * (sfLookRimStrength * (sfCoatWeight * sfSideOn + sfRockSurface * sfLookRockRim)
     * pow(sfGrazing, sfLookRimPower) * (1.0 - 0.55 * sfBodyLight));
   // Claimed rock shade regions keep zero gain outside their bounds; inside, derive flat facet
   // normals and step the key response into distinct LOOK-04 bands for cut wall readability.
@@ -618,7 +621,7 @@ export function installIllustratedSurface(material) {
           diffuseColor.rgb, sfLookAlbedoSaturation), vec3(0.0));
         if (sfAlbedoFloor > 0.0) {
           float sfFloorY = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-          diffuseColor.rgb += vec3(max(sfAlbedoFloor - sfFloorY, 0.0));
+          if (sfFloorY < sfAlbedoFloor) diffuseColor.rgb *= clamp(mix(sfFloorY, sfAlbedoFloor, 0.7) / max(sfFloorY, 0.02), 1.0, 3.0);
         }
         metalnessFactor = clamp(metalnessFactor * sfSurfaceMetalnessScale, 0.0, 1.0);
         metalnessFactor = mix(metalnessFactor, metalnessFactor * 0.80, 1.0 - metalnessFactor);
@@ -717,7 +720,7 @@ export function installIllustratedSurface(material) {
           #if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
           sfHostileKey = 0.25 + 0.75 * saturate(dot(nonPerturbedNormal, normalize(directionalLights[0].direction)) * 0.5 + 0.5);
           #endif
-          totalEmissiveRadiance += sfHostileRim.rgb * (sfHostileRim.w * sfHostileKey * pow(sfGrazing, 2.2));
+          totalEmissiveRadiance += sfHostileRim.rgb * (sfHostileRim.w * sfHostileKey * sfSideOn * pow(sfGrazing, 2.2));
         }
         vec3 outgoingLight = sfSurfaceLight + totalEmissiveRadiance;`);
     installNocturneProbeShader(shader);

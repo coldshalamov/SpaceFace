@@ -11,6 +11,7 @@
 // visit position instead of a hand-copied point, and the hazard owner's spawn spec for display totems.
 import { nestPosition } from '../../../src/data/nestVisit.js';
 import { hazardTotemSpawnSpec } from '../../../src/systems/hazardTotems.js';
+import { makeEnemySpawnSpec } from '../../../src/systems/enemySpawnSpec.js';
 
 const dist2 = (a, b) => (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2;
 
@@ -834,7 +835,24 @@ function nestBaffle(ctx) {
     nestBaffleSpawned: made.length, nestBaffleIds: made };
 }
 
+/** Three hostile hulls (light, medium, heavy) ahead of the pilot at fight distance, side-on enough to read
+ *  their form in both views. Real spawn specs, so paint, rim and shadow are the ones a fight draws. */
+function shipLineup({ state, spawn }) {
+  const pl = state.entities.get(state.playerId);
+  if (!pl || typeof spawn !== 'function') return { events: [], holdFrames: 3 };
+  const h = Number(pl.rot) || 0;
+  const rows = [['wasp_swarmer', 48, -34, 2.6], ['reaver_pirate', 62, 6, 2.2], ['bruiser_brawler', 72, 58, -2.5]];
+  const placed = [];
+  for (const [id, ahead, side, turn] of rows) {
+    const pos = { x: pl.pos.x + Math.cos(h) * ahead - Math.sin(h) * side, z: pl.pos.z + Math.sin(h) * ahead + Math.cos(h) * side };
+    const e = spawn({ ...makeEnemySpawnSpec(id, 1, pos), rot: h + turn });
+    if (e) placed.push(id);
+  }
+  return { events: [], holdFrames: 3, placed };
+}
+
 export const STAGES = Object.freeze({
+  'ship-lineup': shipLineup,
   'nest-baffle': nestBaffle,
   gunhit,
   'rock-interior-bay': (c) => rockInteriorHero(c, 'place_rockint_bay_frame'),

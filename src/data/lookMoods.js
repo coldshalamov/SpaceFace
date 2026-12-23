@@ -560,7 +560,7 @@ export const FOUNDRY_LIGHT = deepFreeze({
   shadowFar: 1050,
   // The hall's own steel strips the directional lights, so this rig, cool rim and all, reaches only the bodies flying
   // over it: ships and rocks lift off the deck and the room stays put.
-  rig: { key: 1.65, rim: 1.30, fill: 0.36, ambient: 0.18 },
+  rig: { key: 2.15, rim: 1.30, fill: 0.36, ambient: 0.18 },
   post: { exposure: 0.98, bloomStrengthScale: 0.70, bloomThresholdBias: 0.10 },
   furnaceCore: 0xff8638,
   lampCore: 0xffd5a0,

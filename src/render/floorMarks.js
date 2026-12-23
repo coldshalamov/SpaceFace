@@ -92,7 +92,7 @@ const CRYO_STATUS_ID = 'status_cryo_lock';
 export const FLOOR_MARK_BURNING_MAX_LIFE_S = 4.5;
 
 export const FLOOR_MARK_SHADOW_MIN_CHUNK_WU = 3;
-export const FLOOR_MARK_SHADOW_MAX_DARKNESS = 0.55;
+export const FLOOR_MARK_SHADOW_MAX_DARKNESS = 0.75;
 export const FLOOR_MARK_SHADOW_COLOR_HEX = 0x05070a;
 export const FLOOR_MARK_SHADOW_MIN_SHEAR = 1.2;
 export const FLOOR_MARK_SHADOW_MAX_SHEAR = 6.0;
@@ -171,6 +171,12 @@ export const SHADOW_APPEAR_S = 0.15;
 // A body where less light than this reaches the deck lays no quad: the shader would throw away
 // every pixel of it (half a percent of darkening at most), and the chip would still shade them.
 export const SHADOW_MIN_STRENGTH = 0.01;
+// A craft always lays at least this much, lamp or no lamp: what flies stands out from what lies there.
+export const SHIP_SHADOW_MIN_STRENGTH = 0.6;
+// The lamp's shadow lands a hull-length away, so a craft also closes off the light straight beneath it.
+// Same draw, one more quad.
+export const SHIP_CONTACT_STRENGTH = 0.45;
+const SHIP_CONTACT_SHEAR = 0.25;
 
 const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : 0); // one-clock: bake-budget and cost timers, not motion
 
@@ -500,7 +506,7 @@ export function sampleLightDirectionField(field, x, z, keyLightDir, out, lamps =
   }
   target.shear = Math.max(lampShear, keyShear * (1 - lampW));
   // With lamps on the deck the shadow is as strong as the light that reaches it; with none, the key
-  // light owns the deck and lays its full 55%.
+  // light owns the deck and lays its full darkness.
   target.strength = lampList ? 0.42 + 0.58 * Math.sqrt(lampW) : 1;
   if ('lamp' in target) target.lamp = lampList ? clamp(0.3 + 0.7 * Math.sqrt(lampW), 0.3, 1) : 1;
   return target;
@@ -3372,6 +3378,7 @@ export function createFloorMarksSystem(scene, options = {}) {
       if (asteroidPool.keyed && asteroidPool.keyed.size > 0) asteroidPool.keyed.forEach(visitKeyedPool);
     }
 
+    let contacts = 0;
     const records = entityFrame && Array.isArray(entityFrame.records) ? entityFrame.records : null;
     if (records) {
       for (let i = 0; i < records.length; i++) {
@@ -3390,15 +3397,24 @@ export function createFloorMarksSystem(scene, options = {}) {
         if (!bucket) continue;
         const m = poseNode.matrixWorld.elements;
         lightAt(m[12] + originX, m[14] + originZ);
+        const craft = entity.type === 'ship' || entity.type === 'drone' || entity.type === 'freighter';
+        if (craft) _light.strength = Math.max(_light.strength, SHIP_SHADOW_MIN_STRENGTH);
         trackLight();
-        pushShadow(bucket, m, 0, finite(entity.vel && entity.vel.x, 0), finite(entity.vel && entity.vel.z, 0));
+        const vx = finite(entity.vel && entity.vel.x, 0);
+        const vz = finite(entity.vel && entity.vel.z, 0);
+        pushShadow(bucket, m, 0, vx, vz);
+        if (craft) {
+          _light.strength = SHIP_CONTACT_STRENGTH;
+          _light.shear = SHIP_CONTACT_SHEAR;
+          if (pushShadow(bucket, m, 0, vx, vz)) contacts++;
+        }
       }
     }
 
     shadowMesh.count = shadowCount;
     shadowMesh.visible = shadowCount > 0;
     if (shadowCount) publishShadow(0, shadowCount);
-    stats.shadowBodies = shadowCount;
+    stats.shadowBodies = shadowCount - contacts;
     stats.shadowDraws = shadowCount ? 1 : 0;
   }
 

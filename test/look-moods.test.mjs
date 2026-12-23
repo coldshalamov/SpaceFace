@@ -261,7 +261,7 @@ test('the surface shader declares exactly the Look uniforms the runtime provides
     uniforms: {},
   };
   material.onBeforeCompile(shader, {});
-  const declared = new Set([...shader.fragmentShader.matchAll(/uniform\s+\w+\s+(sfLook\w+)\s*;/g)].map((m) => m[1]));
+  const declared = new Set([...shader.fragmentShader.matchAll(/uniform\s+\w+\s+(sf(?:Look|HeatCore)\w+)\s*;/g)].map((m) => m[1]));
   assert.deepEqual([...declared].sort(), Object.keys(LOOK_SURFACE_UNIFORMS).sort());
   for (const name of declared) {
     assert.equal(shader.uniforms[name], LOOK_SURFACE_UNIFORMS[name], `${name} is the shared object, not a copy`);

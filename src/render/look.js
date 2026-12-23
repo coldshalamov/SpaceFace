@@ -65,8 +65,8 @@ export function applyFlightFinish(material, palette) {
   } else if (finish === 'paint' && (pilot || traffic)) {
     // Lift dark primary paint in linear light while retaining its hue, seams,
     // black secondary armour and bare metal. No emission or distance override.
-    const floor = pilot ? 0.20 : 0.10;
-    if (value > 0 && value < floor) c.multiplyScalar(Math.min(pilot ? 2.5 : 2, floor / value));
+    const floor = pilot ? 0.30 : 0.10;
+    if (value > 0 && value < floor) c.multiplyScalar(Math.min(pilot ? 3 : 2, floor / value));
     material.roughness = pilot ? 0.46 : 0.56;
     material.envMapIntensity = pilot ? 1.6 : 1.05;
   }

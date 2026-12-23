@@ -479,6 +479,7 @@ export const api = {
     rt.getSystem('core').presentationJournal = journal;
     clock.on = false; // the renderer initialises on the real clock
     configureStillVideo(rt.state.settings, window.__wsFlags);
+    if (window.__wsFlags?.steeringView) rt.state.settings.gameplay.steeringView = window.__wsFlags.steeringView;
     // WS_DECAL=concord|frontier|industrial|borrowed_time paints the player's hull with that decal, as history wear would.
     const wsDecal = window.__wsFlags && window.__wsFlags.decal;
     const wsPlayer = wsDecal && rt.state.entities.get(rt.state.playerId);
@@ -636,7 +637,7 @@ export const api = {
   },
 
   /** Pump presentation frames on the stepped clock until the picture stops changing, then take N fixed frames. */
-  async settle({ fixedFrames = 3, quietMs = 6000, capMs = 60000, drain = false } = {}) {
+  async settle({ fixedFrames = 3, quietMs = 6000, capMs = 150000, drain = false } = {}) {
     clock.on = false; // load on the real clock, exactly as the game does; the stepped clock takes over for the photographed frames
     const r = S.rt.state.render;
     S.journal.requestRebuild('world-stills');
