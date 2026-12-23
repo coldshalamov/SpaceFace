@@ -158,6 +158,8 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
   transition:background-color 130ms ease,color 130ms ease;
 }
 .sf-prompt__choice b:empty { visibility:hidden; }
+.sf-prompt__choices.is-touch .sf-prompt__choice { grid-template-columns:minmax(0,1fr); }
+.sf-prompt__choices.is-touch .sf-prompt__key { display:none; }
 .sf-prompt__choice--danger { --action:var(--dp-danger-hot); }
 .sf-prompt__choice--danger b { color:var(--action); border-color:currentColor; }
 /* The caret and edge light move inside reserved space. Focus cannot rewrap

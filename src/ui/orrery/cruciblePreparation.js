@@ -673,7 +673,8 @@ export function createSwarmPlayFront({
   // Only the key caps change when the player switches devices.
   function refreshControls() {
     const device = getPromptDevice(), pad = device === 'gamepad', touch = device === 'touch';
-    playKey.textContent = pad ? gamepadGlyphForAction('accept') : touch ? 'Tap' : 'Enter';
+    playKey.textContent = pad ? gamepadGlyphForAction('accept') : touch ? '' : 'Enter';
+    playKey.hidden = touch;
     backKey.textContent = pad ? gamepadGlyphForAction('cancel') : touch ? '' : 'Esc';
     backKey.hidden = touch;
   }

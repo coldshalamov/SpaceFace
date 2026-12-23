@@ -622,7 +622,9 @@ export function createPromptDeck(ctx = {}) {
     // CONTROLLER-1: on a pad the deck answers to A (the highlighted choice) and B (the choice
     // flagged cancel). Print those glyphs instead of digits, and never a key the pad cannot press.
     // TIDY-3F: on a paged card A sits on the first drawn answerable choice of the page shown.
-    const pad = getPromptDevice() === 'gamepad';
+    const device = getPromptDevice();
+    const pad = device === 'gamepad';
+    entry.choicesEl.classList.toggle('is-touch', device === 'touch');
     const paged = cardPages(choices);
     const page = pageIndexFor(entry, choices);
     const firstUsable = firstDrawnRow(choices, page);
@@ -663,17 +665,17 @@ export function createPromptDeck(ctx = {}) {
       else btn.removeAttribute('title');
       const keyNum = rowKeyFor(choice, i === acceptRow, slots[i]);
       btn.setAttribute('aria-label', `${choice.label}.${choice.disabled ? ' Unavailable.' : ''}${keyNum ? ` Key ${keyNum}.` : ''}`);
-      setText(btn.firstElementChild, !choice.disabled && getPromptDevice() === 'touch' ? 'Tap' : keyNum);
+      setText(btn.firstElementChild, keyNum);
       setText(btn.lastElementChild, choice.label);
     });
-    renderMore(entry, { paged, page, pageCount: pageCountFor(choices), pad });
+    renderMore(entry, { paged, page, pageCount: pageCountFor(choices), keyboard: device === 'kbm' });
     entry.choicesEl.hidden = choices.length === 0;
     entry.frameEl && entry.frameEl.classList.toggle('sf-prompt--bare', choices.length === 0 && !spec.content);
   }
 
   /** TIDY-3F: the printed MORE row on a paged card. It is a real button (pointer and Tab+Enter page
    *  it too), sits just above the card's cancel choice, and prints 9 only where a keyboard answers. */
-  function renderMore(entry, { paged, page, pageCount, pad }) {
+  function renderMore(entry, { paged, page, pageCount, keyboard }) {
     if (!paged) {
       if (entry.moreEl && entry.moreEl.parentNode) entry.moreEl.remove();
       return;
@@ -694,9 +696,9 @@ export function createPromptDeck(ctx = {}) {
       entry.moreKeyEl = key;
       entry.moreLabelEl = label;
     }
-    setText(entry.moreKeyEl, pad ? '' : promptAnswerKey(MORE_ANSWER_SLOT));
+    setText(entry.moreKeyEl, keyboard ? promptAnswerKey(MORE_ANSWER_SLOT) : '');
     setText(entry.moreLabelEl, 'MORE');
-    const label = `MORE. Page ${page + 1} of ${pageCount}.${pad ? '' : ' Key 9.'}`;
+    const label = `MORE. Page ${page + 1} of ${pageCount}.${keyboard ? ' Key 9.' : ''}`;
     if (entry.choicesEl && entry.moreEl.getAttribute('aria-label') !== label) {
       more.setAttribute('aria-label', label);
       more.title = `Page ${page + 1} of ${pageCount}`;
@@ -1350,7 +1352,7 @@ export function createPromptDeck(ctx = {}) {
       const shown = shownChoiceIndices(choices, page);
       const parts = [];
       let moreAdded = false;
-      const moreKey = pad ? '' : promptAnswerKey(MORE_ANSWER_SLOT);
+      const moreKey = getPromptDevice() === 'kbm' ? promptAnswerKey(MORE_ANSWER_SLOT) : '';
       const moreText = `${moreKey ? `${moreKey} ` : ''}MORE · page ${page + 1} of ${pageCount}`;
       for (const i of shown) {
         const c = choices[i];

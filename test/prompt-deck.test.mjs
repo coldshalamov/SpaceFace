@@ -819,6 +819,25 @@ const deckChoiceKeys = (deck) => deckChoiceButtons(deck)
 const deckMoreButton = (deck) => deckChoiceButtons(deck)
   .find((btn) => btn.classList.contains('sf-prompt__choice--more'));
 
+test('touch decisions drop the key column and restore it when the keyboard returns', () => {
+  const deck = createPromptDeck({ document: promptDeckDocument(844, 390), state: { mode: 'flight', simTime: 10, ui: {} } });
+  try {
+    setPromptDevice('touch');
+    deck.offerDecision({ id: 'tow', headline: 'Cargo', choices: [{ id: 'take', label: 'Take' }], onChoose() {} });
+    deck.tick();
+    const [button] = deckChoiceButtons(deck);
+    assert.equal(button.firstElementChild.textContent, '');
+    assert.ok(button.parentNode.classList.contains('is-touch'));
+    setPromptDevice('kbm');
+    deck.tick();
+    assert.equal(button.firstElementChild.textContent, '6');
+    assert.ok(!button.parentNode.classList.contains('is-touch'));
+  } finally {
+    setPromptDevice('kbm');
+    deck.destroy();
+  }
+});
+
 test('TIDY-3F rule 1: five plain choices keep keys 6-9 and 0 unpaged; cancel on 0 pages above four', () => {
   const doc = promptDeckDocument(1500, 900);
   const state = { mode: 'flight', simTime: 10, ui: {} };
