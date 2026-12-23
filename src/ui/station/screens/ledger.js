@@ -167,7 +167,6 @@ export function createLedgerScreen(ctx) {
     headingLevel: 2,
     hostOptions: { title: "The Ship's Ledger", intro: 'The Tessera keeps what the manifests leave out.' },
   });
-  wrap.appendChild(panel.el);
 
   // ORRERY §6 Ledger: the tape on a cycle scale is the hero, above the reading; the Hand rides it at
   // the entry being read, and picking a tick reads that entry
@@ -225,8 +224,6 @@ export function createLedgerScreen(ctx) {
   row.append(read, purseHost);
   const right = el('div', 'sx-ledger__right');
   right.append(tapeHost, row);
-  right.append(createEndingMeter(ctx.state));   // DUST P2b — read-only eligibility readout
-  wrap.appendChild(right);
   // the keys that walk the ledger, said once at the ladder's foot
   const keys = el('p', 'k-caps sx-ledger__keys');
   keys.textContent = '\u2191\u2193 Read \u00b7 \u2190\u2192 Page';
@@ -411,16 +408,6 @@ export function createLedgerScreen(ctx) {
     }
     // one page is no archive: the count stands alone, and the key hint offers PAGE only when there is one
     if (status && /archive page 1 of 1/i.test(status.textContent)) status.textContent = status.textContent.replace(/\s*Archive page 1 of 1\.?/i, '').replace(/\.\s*$/, '');
-    // the board's empty line may not promise an action the archive cannot serve: with no receipts
-    // there is no evidence page to open, so the line says what would bring one instead
-    const boardEmpty = panel.el.querySelector('.st-ledger-board-empty');
-    if (boardEmpty) {
-      if (!boardEmpty.dataset.ledgerDefaultCopy) boardEmpty.dataset.ledgerDefaultCopy = boardEmpty.textContent;
-      const archiveEmpty = !panel.model || panel.model.total === 0;
-      boardEmpty.textContent = archiveEmpty
-        ? 'Nothing pinned yet — evidence rides in with the first receipts.'
-        : boardEmpty.dataset.ledgerDefaultCopy;
-    }
     // a trade's line item is equipment, not prose: verb · quantity · commodity · station · signed figure
     const rows = [...panel.el.querySelectorAll('.st-ledger-entry')];
     const entries = (panel.model && panel.model.entries) || [];
@@ -454,6 +441,43 @@ export function createLedgerScreen(ctx) {
     readEntry(selected);
   }
 
+  const progress = el('details', 'sx-ledger-progress');
+  const meter = createEndingMeter(ctx.state);
+  progress.append(el('summary', '', 'Story progress'), meter);
+  const first = el('section', 'sx-ledger-first');
+  const balance = el('p', 'k-caps');
+  const job = el('h2', 'k-display');
+  const open = el('button', 'fh-key');
+  open.type = 'button';
+  open.addEventListener('click', () => ctx.bus.emit('station:navigate', {
+    destination: 'contracts', options: { missionId: open.dataset.job || undefined },
+  }));
+  first.append(balance, job, open, progress);
+
+  function showBook() {
+    const blank = !panel.model?.total && !ctx.state.shipLedger?.board?.pins?.length;
+    if (blank) {
+      if (meter.parentNode !== progress) progress.append(meter);
+      ensureLedgerStyle();
+      injectOrreryStationLedger();
+      const active = ctx.state.missions?.active?.filter(m => m?.status === 'active') || [];
+      const current = active.find(m => m.id === ctx.state.ui?.trackedMissionId) || active[0];
+      balance.textContent = current?.reward_cr > 0 ? `Pending · ${current.reward_cr.toLocaleString('en-US')} cr` : 'No receipts';
+      job.textContent = current?.title || current?.name || 'First payday';
+      open.textContent = current ? 'View job' : 'Find work';
+      open.dataset.job = current?.id || '';
+      if (first.parentNode !== wrap) wrap.replaceChildren(first);
+    } else {
+      if (panel.el.parentNode !== wrap) {
+        right.append(meter);
+        wrap.replaceChildren(panel.el, right);
+      }
+      normalizeStatusPlural();
+      readFirst();
+    }
+    dressShell();
+  }
+
   watchEvents();
   watchComms();
 
@@ -461,20 +485,14 @@ export function createLedgerScreen(ctx) {
     el: wrap,
     onShow() {
       panel.onShow();
-      normalizeStatusPlural();
-      readFirst();
-      if (!panel.el.querySelector('.st-ledger-entry')) syncTape(null);
-      dressShell();
+      showBook();
     },
     // Declared with no parameter on purpose. The panel closes over the ctx it was built with and
     // reads `ctx.state` live, so it cannot honour a *different* ctx handed to refresh. Accepting one
     // and ignoring it would silently serve stale state if the station contract ever passes a new ctx.
     refresh() {
       panel.refresh();
-      normalizeStatusPlural();
-      readFirst();
-      if (!panel.el.querySelector('.st-ledger-entry')) syncTape(null);
-      dressShell();
+      showBook();
     },
     onHide() { panel.onHide(); },
     dispose() {
