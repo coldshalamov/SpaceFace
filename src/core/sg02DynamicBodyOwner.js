@@ -1901,7 +1901,6 @@ export class Sg02DynamicBodyOwner {
     const law = this._floorLaw;
     let floorBody = false;
     let keel = false;
-    let blade = null;
     try {
       local = globalToFrame(entity.pos, this._frameOrigin, this._frameScratch);
       vel = vector3(entity.vel);
@@ -1915,8 +1914,7 @@ export class Sg02DynamicBodyOwner {
     // pool hit skips the createRigidBody + createCollider WASM burst entirely; a pool miss
     // still mints, but only while the per-sync budget has room. Deferral returns BEFORE any
     // entity.pos writeback — the authored pose is retried with the next sync's nudge pass.
-      blade = !floorBody && spec.dynamic === true && !material.ghost ? ramBladeOf(entity) : null;
-      poolGeo = floorBody || keel || blade ? null : poolGeometryFor(plugins, entity, spec, proxyManifest, preparation);
+      poolGeo = floorBody || keel ? null : poolGeometryFor(plugins, entity, spec, proxyManifest, preparation);
       poolKey = poolGeo ? this._bodyPoolKey(entity, spec, material, poolGeo) : null;
     } catch (error) {
       // Nothing above has entered the native world. Unless the WASM module itself trapped,
@@ -2048,7 +2046,6 @@ export class Sg02DynamicBodyOwner {
           colliderDescs = [buildBallColliderDesc(this.RAPIER, spec, material, this.captureContactImpacts, entity)];
         }
         if (keel) colliderDescs.push(buildKeelColliderDesc(this.RAPIER, entity, spec, material, law, this.captureContactImpacts));
-        if (blade) colliderDescs.push(buildRamBladeColliderDesc(this.RAPIER, entity, spec, material, blade, this.captureContactImpacts));
         colliders = [];
         for (const colliderDesc of colliderDescs) {
           assertConstructionCurrent();
@@ -3648,19 +3645,6 @@ function buildCraftCapsuleColliderDesc(R, entity, spec, material, captureContact
   }
   if (captureContactImpacts) configureContactEvents(R, colliderDesc, material);
   return colliderDesc;
-}
-
-const ramBladeOf = (entity) => (entity.isPlayer === true && entity.data?.derived?.signature?.blade?.shape) || null;
-// The pilot's ram blade: a wide shallow wedge across the bow, tooth first, measured in hull radii
-// (src/data/ships.js). It is part of the hull, so ordinary contacts meet the shape that is drawn.
-function buildRamBladeColliderDesc(R, entity, spec, material, blade, captureContactImpacts) {
-  const scale = positive(spec && spec.radius, positive(entity && entity.radius, 14));
-  const back = blade.cheekX - blade.depth;
-  const points = [
-    { x: blade.toothX, z: 0 }, { x: blade.cheekX, z: blade.halfWidth }, { x: back, z: blade.halfWidth },
-    { x: back, z: -blade.halfWidth }, { x: blade.cheekX, z: -blade.halfWidth },
-  ];
-  return dressProxyColliderDesc(R, convexPrismDesc(R, points, scale), entity, spec, material, captureContactImpacts);
 }
 
 function buildBallColliderDesc(R, spec, material, captureContactImpacts = true, entity = null) {

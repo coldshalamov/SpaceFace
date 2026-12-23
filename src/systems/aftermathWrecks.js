@@ -44,7 +44,7 @@ import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { wreckHulkBodyUpgrade } from '../data/wreckHulkCollision.js';
 import { registrySlotFor } from '../data/shipRegistry.js';
 import { GENERIC_ROLE_LABELS } from '../data/contactHail.js';
-import { hasWholeHulkGeometry, wholeHulkVisualForEntity, MULE_SITE_COLLISION_PROFILE } from '../data/wholeShipVisualIdentity.js';
+import { hasWholeHulkGeometry, isFreightMule, wholeHulkVisualForEntity, MULE_FACTION_KIT_BY_FACTION, MULE_SITE_COLLISION_PROFILE } from '../data/wholeShipVisualIdentity.js';
 
 export const IMPACT_COSMETIC_PER_TICK = 48;
 
@@ -434,6 +434,8 @@ export function victimVisualFor(data) {
     const v = boundedIdentityText(src[field]);
     if (v) { visual[field] = v; any = true; }
   }
+  // Its wreck keeps the freighter it was: the marker carries no side to tell it from the pilot's own.
+  if (!visual.trafficRole && isFreightMule(src) && !MULE_FACTION_KIT_BY_FACTION[src.factionId]) visual.trafficRole = 'hauler';
   return any ? visual : null;
 }
 

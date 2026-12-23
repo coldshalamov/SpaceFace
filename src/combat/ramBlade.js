@@ -2,7 +2,7 @@
 // While it is armed, a body the blade meets leaves as the pilot's thrown body. Which inch of the
 // blade met it decides the lane: the centre sends it straight ahead, a cheek peels it outward.
 //
-// The blade is a real part of the hull (sg02DynamicBodyOwner), so everything here starts from a
+// The blade is part of the hull's measured outline, so everything here starts from a
 // native contact. The solver has already answered that contact when it is published, so the charge
 // remembers the speed it went into the step with and asks for one impulse to carry on through.
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
@@ -69,8 +69,7 @@ export function bladeContact(state, player, target, pos, closing, tick) {
   const cos = Math.cos(num(player.rot)), sin = Math.sin(num(player.rot));
   const dx = num(pos.x) - num(player.pos.x), dz = num(pos.z) - num(player.pos.z);
   const reach = num(player.physicsBody?.radius) || num(player.radius) || 1;
-  const { shape } = blade;
-  const across = (dz * cos - dx * sin) / (reach * shape.halfWidth);
+  const across = (dz * cos - dx * sin) / (reach * blade.halfWidth);
   // The hull has moved a step past the point by now, so the bow half of it counts as the blade.
   if ((dx * cos + dz * sin) / reach < -0.25 || Math.abs(across) > 1.15) return null;
 
@@ -100,7 +99,7 @@ export function bladeContact(state, player, target, pos, closing, tick) {
   // Two blunt noses meet along a line and the solver names any point of it, so the inch that counts
   // is the middle of that line: where the body's own centre sits across the blade.
   const inch = ((num(target.pos.z) - num(player.pos.z)) * cos - (num(target.pos.x) - num(player.pos.x)) * sin)
-    / (reach * shape.halfWidth);
+    / (reach * blade.halfWidth);
   const outward = Math.min(1, Math.abs(inch));
   const side = outward <= blade.centreShare ? 0 : Math.sign(inch);
   const spread = (outward - blade.centreShare) / (1 - blade.centreShare);

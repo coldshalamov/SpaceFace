@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { parseStrictEmbeddedGlb } from '../tools/art/lib/strictGlbValidation.mjs';
 import { authoredBootstrapPreloadPlan, wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { victimVisualFor } from '../src/systems/aftermathWrecks.js';
+import { modelTruthRowForEntity } from '../src/data/modelTruth.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -86,3 +88,20 @@ for (const expected of [...Object.values(HOSTILES), ...Object.values(TRAFFIC)]) 
 }
 
 console.log('Fleet NPC wholeship routing: PASS');
+
+// The ram truck is the pilot's alone. A Mule on any other side is freight: drawn, hit and wrecked as freight.
+{
+  const mule = (team, factionId, data = {}) => {
+    const entity = makeShipEntitySpec('ship_mule', { team, factionId, isPlayer: team === 0 });
+    Object.assign(entity.data, data);
+    return { file: wholeShipVisualForEntity(entity, { requiredWholeShip: true }).file,
+      skin: modelTruthRowForEntity(entity).id, wreck: victimVisualFor(entity.data).trafficRole };
+  };
+  assert.deepEqual(mule(0, 'faction_free'), { file: 'wholeships/mule_production_v1.glb', skin: 'ship_mule', wreck: undefined });
+  assert.deepEqual(mule(2, 'faction_free'), { file: 'wholeships/helios_span.glb', skin: 'traffic:hauler', wreck: 'hauler' });
+  assert.deepEqual(mule(2, 'faction_mts'), { file: 'wholeships/helios_span_mts.glb', skin: 'traffic:hauler', wreck: 'hauler' });
+  assert.deepEqual(mule(2, 'faction_pitborn'),
+    { file: 'wholeships/mule_pitborn_junk.glb', skin: 'mule:faction_pitborn', wreck: undefined });
+  assert.deepEqual(mule(2, 'faction_mts', { trafficRole: 'shuttle' }),
+    { file: 'wholeships/apron_shuttle.glb', skin: 'traffic:shuttle', wreck: 'shuttle' });
+}

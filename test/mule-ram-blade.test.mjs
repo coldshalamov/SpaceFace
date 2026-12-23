@@ -63,7 +63,8 @@ async function boot(t, bodies, { hull = 'ship_mule', swarm = true } = {}) {
   bus.on('ship:dash', p => dashes.push(p));
   bus.on('blade:struck', p => struck.push({ ...p }));
   bus.on('physics:impact', p => hits.push({ tick: state.tick, a: p.aId, b: p.bId, closing: p.preSolveClosingSpeed }));
-  bus.on('entity:killed', p => kills.push({ id: p.id, tick: state.tick, killerId: p.killerId }));
+  // A dead ship's id goes back into use, so only its first death is the ship's.
+  bus.on('entity:killed', p => kills.some(k => k.id === p.id) || kills.push({ id: p.id, tick: state.tick, killerId: p.killerId }));
   const send = event => registry.get('input').ingestLaneDomEvent(event);
   const down = code => send(flightKeyDownDescriptor(state, { code }, () => null));
   const up = code => send(flightKeyUpDescriptor({ code }));

@@ -400,6 +400,12 @@ function applyFactionWholeShipKit(entity, selection) {
 }
 
 
+/** The ram truck is the pilot's. A Mule flown for any other side is a working freighter: it wears its
+ * traffic role's body, or its faction's own freight Mule, or the Span every hauler flies. */
+export function isFreightMule(data) {
+  return !!data && data.team > 0 && (data.defId || data.hullDefId) === 'ship_mule';
+}
+
 /**
  * Per-boss hull records. A law-arena boss carries `data.bossDressing.kind` from its arena
  * `bossRole`; only a kind listed here replaces the shared hull body. Every other boss keeps
@@ -479,6 +485,10 @@ export function ordinaryWholeShipVisualForEntity(entity, options = {}) {
   }
   if (options.requiredWholeShip !== true) return null;
   const defId = data.defId || data.hullDefId;
+  if (isFreightMule(data) && !MULE_FACTION_KIT_BY_FACTION[factionIdForVisual(entity)]) {
+    return applyFactionWholeShipKit(entity,
+      liveWholeShipSelection(LIVE_SPAN_FILE, WHOLE_SHIP_ASSET_ID_BY_TRAFFIC_ROLE.hauler, 'hauler'));
+  }
   const file = WHOLE_SHIP_FILE_BY_DEF_ID[defId];
   return applyFactionWholeShipKit(entity, file ? liveWholeShipSelection(
     file,

@@ -119,7 +119,7 @@ const HULL_OVERLAYS = Object.freeze({
   ship_kestrel: { maker: 'Built to a Concord courier pattern the yards stopped stamping. Every pilot\'s first argument.', casualty: 'Maera Vols flew one into the Quiessence story. The pattern outlives the paperwork on it.' },
   ship_pelican: { maker: 'Drift Miners yard-stock; the cargo frame eats what the rock gives up.', casualty: 'The first production run cracked a gantry at Ceres and took the shop foreman with it. The collective still counts the frame lucky.' },
   ship_wasp: { maker: 'Reach-adjacent fighter shops turn these out fast and do not ask what for.', casualty: 'Two of the pattern\'s test pilots filed complaints before the third stopped filing anything. The shops sell it anyway.' },
-  ship_mule: { maker: 'Meridian Trade Syndicate contract freight; boring on purpose, alive because of it.' },
+  ship_mule: { maker: 'Meridian built it to haul freight. Somebody bolted a plough on the front and it stopped being boring.' },
   ship_drifter: { maker: 'A free-market frame assembled from whoever bid lowest that quarter.' },
   ship_hornet: { maker: 'Interceptor shops sell it to people who intend to be somewhere else already.' },
   ship_ironback: { maker: 'Drift Miners heavy barge. Senna\'s crews weld names of the dead inside the keel.' },

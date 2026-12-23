@@ -2,6 +2,7 @@
 // scripts/model-truth-census.mjs. Sim, camera, weapons, and labels import this module.
 
 import { isMothlightTender, MOTHLIGHT_GUN_SOCKET } from './mothlightBody.js';
+import { isFreightMule } from './wholeShipVisualIdentity.js';
 import { fetchBootBytes } from '../runtime/bootFetch.js';
 import {
   CAMERA_NEAR_MARGIN_WU,
@@ -224,6 +225,10 @@ export function modelTruthRowForEntity(entity) {
   // A capital hull's own body id wins: its defId is the stock hull it was spawned from (ship_leviathan).
   // Arena bosses with their own model take its contact skin before the encounter's stock body.
   const dressing = data.bossDressing?.kind ?? data.bossDressing;
+  // A freight Mule is measured from the body it wears, never from the pilot's ram truck.
+  const freight = isFreightMule(data) && (byIdMap().get(`traffic:${data.trafficRole}`)
+    || byIdMap().get(`mule:${entity.factionId || data.factionId}`) || byIdMap().get('traffic:hauler'));
+  if (freight) return freight;
   const row = ((dressing === 'tidal_engine' || dressing === 'manifold_warden') && byIdMap().get(dressing))
     || (data.capitalBodyId && byIdMap().get(data.capitalBodyId))
     || (data.defId && byIdMap().get(data.defId))
