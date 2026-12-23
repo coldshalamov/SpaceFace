@@ -6,7 +6,7 @@ import { makeFoundryBodyLightMaterial } from '../src/render/arenaSets/foundrySto
 import { flightProgramFactory, useStockProgram } from '../src/render/programTable.js';
 
 // A WebGL2 stand-in recording the target storage and actual driver scissor.
-function createContext() {
+function createContext({ extensions = [] } = {}) {
   const listeners = new Map();
   const canvas = {
     width: 8, height: 8, style: {},
@@ -30,7 +30,7 @@ function createContext() {
     drawingBufferWidth: 8,
     drawingBufferHeight: 8,
     getContextAttributes: () => ({ alpha: true, depth: true }),
-    getExtension: () => null,
+    getExtension: name => extensions.includes(name) ? {} : null,
     getParameter(value) {
       switch (names.get(value)) {
         case 'VERSION': return 'WebGL 2.0 stub';
@@ -54,6 +54,8 @@ function createContext() {
     enable(cap) { if (cap === constant('SCISSOR_TEST')) counts.scissored = true; },
     disable(cap) { if (cap === constant('SCISSOR_TEST')) counts.scissored = false; },
     scissor(...rect) { counts.rect = rect; },
+    blitFramebuffer(...args) { (counts.blits ||= []).push({ rect: args.slice(0, 4), to: args.slice(4, 8), scissored: counts.scissored }); },
+    generateMipmap() { counts.mipmaps = (counts.mipmaps || 0) + 1; },
     isContextLost: () => false,
     checkFramebufferStatus: () => constant('FRAMEBUFFER_COMPLETE'),
     createRenderbuffer() { counts.renderbuffersCreated++; return {}; },
@@ -151,6 +153,50 @@ test('Foundry refraction bounds every live instance and restores the main target
   useStockProgram(material);
   assert.equal(draw().enabled, false, 'changing the program invalidates the old bounds immediately');
   assert.equal(draw().enabled, false, 'the ordinary stock refraction filter requires the complete target');
+});
+
+test('a float picture is copied behind the crystal, so every solid object is drawn once', () => {
+  const { canvas, context, counts } = createContext({ extensions: ['EXT_color_buffer_float'] });
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  const world = new THREE.WebGLRenderTarget(1280, 720, { type: THREE.HalfFloatType });
+  renderer.setRenderTarget(world);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 150);
+  camera.position.z = 60;
+  const material = makeFoundryBodyLightMaterial(opticCellBodyMaterial('diamond'), { uniforms: {} });
+  const prisms = new THREE.InstancedMesh(opticCellGeometry('diamond'), material, 1);
+  prisms.frustumCulled = false;
+  prisms.setMatrixAt(0, new THREE.Matrix4().makeTranslation(-9, 6, 0));
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const order = [];
+  hull.onBeforeRender = () => { assert.equal(renderer.getRenderTarget(), world); order.push('hull'); };
+  prisms.onBeforeRender = () => { assert.equal(renderer.getRenderTarget(), world); order.push('prism'); };
+  scene.add(prisms, hull);
+  function draw() {
+    order.length = 0; counts.blits = []; counts.mipmaps = 0;
+    renderer.render(scene, camera);
+  }
+  draw();
+  draw();
+  assert.deepEqual(order, ['hull', 'prism']);
+  assert.equal(counts.blits.length, 1);
+  const [{ rect, to, scissored }] = counts.blits;
+  assert.deepEqual(rect, to, 'the copy keeps every pixel where it was drawn');
+  assert.equal(scissored, false);
+  assert.ok(rect[2] - rect[0] < 640 && rect[3] - rect[1] < 640, 'only the patch the crystal can bend is copied');
+  assert.equal(counts.mipmaps, 1);
+  assert.equal(counts.multisampleStorage, 0, 'no second multisampled picture is kept');
+  assert.equal(renderer.sfTransmissionTargetStats().live, 1);
+  assert.equal(renderer.getRenderTarget(), world);
+
+  const twoSided = new THREE.Mesh(new THREE.BoxGeometry(),
+    new THREE.MeshPhysicalMaterial({ transmission: 0.5, side: THREE.DoubleSide }));
+  scene.add(twoSided);
+  hull.onBeforeRender = () => { order.push(renderer.getRenderTarget() === world ? 'hull' : 'replay'); };
+  prisms.onBeforeRender = () => {};
+  draw();
+  assert.deepEqual(order, ['replay', 'hull'], 'glass that sees its own back still draws the room for itself');
 });
 
 test('a transmission target nothing draws into gives its GPU storage back and returns on the next transmissive draw', () => {

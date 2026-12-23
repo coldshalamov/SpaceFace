@@ -57,6 +57,8 @@
  *  - _sfTransmissionTargets / sfReleaseIdleTransmissionTargets, renderer.sfTransmissionTargetStats:
  *    a per-camera transmission target unused for 10 s releases its GPU storage at the end of an
  *    outermost render and is set up again by the next transmissive draw. No caller needed.
+ *  - sfCaptureOpaque: refraction samples a copy of the opaque picture the pass has just drawn, not a
+ *    second draw of every opaque object. Canvas, scissored views and two-sided glass keep the replay.
  *  - PMREMGenerator.fromScene options.depthBuffer (default true): src/render/renderer.js
  *    environment bake, src/render/worker/pictureFoundryEnvironment.js.
  *  - PMREMGenerator._applyPMREM releases the ping-pong scratch target's GPU storage after every
@@ -17584,6 +17586,10 @@ class WebGLRenderer {
 		const _sfTransmissionTargets = new Set();
 		const _sfTransmissionIdleMs = 10000;
 		const _sfTransmissionRect = new Vector4();
+		// What a crystal bends is the opaque picture this pass has just drawn, so a frame copies
+		// it (sfCaptureOpaque) instead of drawing every opaque object a second time.
+		let _sfCaptureTarget = null;
+		let _sfCaptureOpaque = false;
 
 		function sfReleaseIdleTransmissionTargets( now ) {
 
@@ -19197,7 +19203,8 @@ class WebGLRenderer {
 
 				} else {
 
-					if ( transmissiveObjects.length > 0 ) renderTransmissionPass( opaqueObjects, transmissiveObjects, scene, camera );
+					_sfCaptureOpaque = transmissiveObjects.length > 0 && ! exactTarget && sfCanCaptureOpaque( transmissiveObjects, scene, camera );
+					if ( transmissiveObjects.length > 0 && ! _sfCaptureOpaque ) renderTransmissionPass( opaqueObjects, transmissiveObjects, scene, camera );
 
 					if ( _renderBackground ) background.render( scene );
 
@@ -19688,7 +19695,26 @@ class WebGLRenderer {
 			if ( viewport ) state.viewport( _currentViewport.copy( viewport ) );
 
 			if ( opaqueObjects.length > 0 ) renderObjects( opaqueObjects, scene, camera );
-			if ( transmissiveObjects.length > 0 ) renderObjects( transmissiveObjects, scene, camera );
+			if ( transmissiveObjects.length > 0 ) {
+
+				if ( _sfCaptureOpaque ) {
+
+					const slots = currentRenderState.state.transmissionRenderTarget;
+					const replayTarget = slots[ camera.id ];
+					try {
+
+						slots[ camera.id ] = sfCaptureOpaque( transmissiveObjects, camera );
+						renderObjects( transmissiveObjects, scene, camera );
+
+					} finally {
+
+						slots[ camera.id ] = replayTarget;
+
+					}
+
+				} else renderObjects( transmissiveObjects, scene, camera );
+
+			}
 			// The flight pass can now resolve actual hull submissions, including
 			// refused links and batched slots, before submitting transparent exhaust.
 			const flight = _this.sfFlightColour;
@@ -19717,15 +19743,72 @@ class WebGLRenderer {
 
 		}
 
-		// Bound only the refraction replay. The viewport, sample positions, resolve
+		// The copy needs an offscreen float picture of the whole view. Straight to the canvas, a
+		// scissored view, or two-sided glass (which sees its own back) still take the replay.
+		function sfCanCaptureOpaque( items, scene, camera ) {
+
+			const source = _currentRenderTarget;
+			if ( source === null || source.isWebGLRenderTarget !== true || source.isWebGLCubeRenderTarget === true ||
+				source.isWebGL3DRenderTarget === true || source.isWebGLArrayRenderTarget === true || source.textures.length !== 1 ||
+				_currentActiveCubeFace !== 0 || _currentActiveMipmapLevel !== 0 || _currentScissorTest === true || camera.viewport !== undefined ||
+				( scene.isScene === true && scene.overrideMaterial !== null ) || _this.transmissionResolutionScale !== 1 ||
+				_currentViewport.x !== 0 || _currentViewport.y !== 0 || _currentViewport.z !== source.width || _currentViewport.w !== source.height ) return false;
+			const { type, format } = source.texture;
+			const sameStorage = type === HalfFloatType && format === RGBAFormat;
+			// A multisampled resolve must keep its format; a plain copy may widen a packed float picture.
+			if ( source.samples > 0 ? ! sameStorage || extensions.has( 'WEBGL_multisampled_render_to_texture' ) === true
+				: ! sameStorage && type !== UnsignedInt101111Type ) return false;
+			if ( ! ( extensions.has( 'EXT_color_buffer_half_float' ) || extensions.has( 'EXT_color_buffer_float' ) ) ) return false;
+			for ( let i = 0; i < items.length; i ++ ) if ( items[ i ].material.side === DoubleSide ) return false;
+			return true;
+
+		}
+
+		function sfCaptureOpaque( items, camera ) {
+
+			const source = _currentRenderTarget, face = _currentActiveCubeFace, level = _currentActiveMipmapLevel;
+			if ( _sfCaptureTarget === null ) {
+
+				_sfCaptureTarget = new WebGLRenderTarget( 1, 1, {
+					generateMipmaps: true,
+					type: HalfFloatType,
+					minFilter: LinearMipmapLinearFilter,
+					depthBuffer: false,
+					colorSpace: ColorManagement.workingColorSpace,
+				} );
+				_sfTransmissionTargets.add( _sfCaptureTarget );
+
+			}
+
+			const target = _sfCaptureTarget, { width, height } = source;
+			target.setSize( width, height );
+			target._sfTransmissionLive = true;
+			target._sfTransmissionUsedAt = performance.now();
+			const rect = sfTransmissionBounds( items, camera, target );
+			const left = rect ? rect.x : 0, bottom = rect ? rect.y : 0;
+			const right = rect ? rect.z : width, top = rect ? rect.w : height;
+			_this.initRenderTarget( target );
+			const from = properties.get( source );
+			state.setScissorTest( false );
+			state.bindFramebuffer( _gl.READ_FRAMEBUFFER, source.samples > 0 ? from.__webglMultisampledFramebuffer : from.__webglFramebuffer );
+			state.bindFramebuffer( _gl.DRAW_FRAMEBUFFER, properties.get( target ).__webglFramebuffer );
+			_gl.blitFramebuffer( left, bottom, right, top, left, bottom, right, top, _gl.COLOR_BUFFER_BIT, _gl.NEAREST );
+			state.bindFramebuffer( _gl.READ_FRAMEBUFFER, null );
+			textures.updateRenderTargetMipmap( target );
+			_this.setRenderTarget( source, face, level );
+			return target;
+
+		}
+
+		// Bound only the refracted picture. The viewport, sample positions, resolve
 		// and mip dimensions stay identical. Every consumer must bound its own
 		// refracted/filter footprint or this pass uses the complete target.
-		function boundTransmissionReplay( items, camera, target ) {
+		function sfTransmissionBounds( items, camera, target ) {
 
 			const { width, height, viewport } = target;
 			if ( camera.viewport !== undefined || ! ( camera.isPerspectiveCamera || camera.isOrthographicCamera ) ||
 				target.scissorTest || viewport.x !== 0 || viewport.y !== 0 || viewport.z !== width || viewport.w !== height ||
-				! Number.isInteger( width ) || ! Number.isInteger( height ) ) return false;
+				! Number.isInteger( width ) || ! Number.isInteger( height ) ) return null;
 
 			const rect = _sfTransmissionRect.set( width, height, 0, 0 );
 			for ( let i = 0; i < items.length; i ++ ) {
@@ -19733,16 +19816,14 @@ class WebGLRenderer {
 				const { object, material } = items[ i ];
 				const binding = properties.get( material );
 				if ( binding.__version !== material.version || binding.currentProgram?.sfPrismFilter !== true ||
-					object.geometry.sfTransmissionBounds?.( object, material, camera, width, height, rect ) !== true ) return false;
+					object.geometry.sfTransmissionBounds?.( object, material, camera, width, height, rect ) !== true ) return null;
 
 			}
 
 			const left = Math.max( 0, Math.floor( rect.x ) ), bottom = Math.max( 0, Math.floor( rect.y ) );
 			const right = Math.min( width, Math.ceil( rect.z ) ), top = Math.min( height, Math.ceil( rect.w ) );
-			if ( ! ( right > left && top > bottom ) || ( right - left === width && top - bottom === height ) ) return false;
-			target.scissor.set( left, bottom, right - left, top - bottom );
-			target.scissorTest = true;
-			return true;
+			if ( ! ( right > left && top > bottom ) || ( right - left === width && top - bottom === height ) ) return null;
+			return rect.set( left, bottom, right, top );
 
 		}
 
@@ -19803,7 +19884,13 @@ class WebGLRenderer {
 			_currentClearAlpha = _this.getClearAlpha();
 			const currentToneMapping = _this.toneMapping;
 			const currentCameraViewport = camera.viewport;
-			const bounded = boundTransmissionReplay( transmissiveObjects, camera, transmissionRenderTarget );
+			const bounded = sfTransmissionBounds( transmissiveObjects, camera, transmissionRenderTarget );
+			if ( bounded ) {
+
+				transmissionRenderTarget.scissor.set( bounded.x, bounded.y, bounded.z - bounded.x, bounded.w - bounded.y );
+				transmissionRenderTarget.scissorTest = true;
+
+			}
 			try {
 
 				_this.setRenderTarget( transmissionRenderTarget );
