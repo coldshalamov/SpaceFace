@@ -1926,8 +1926,8 @@ export const tetherGameplay = {
   _windIn(attachments, state, player, target, attachment, dt, pilotCommand, wait) {
     let wind = this._autoWind;
     if (!wind || wind.attachmentId !== attachment.id) {
-      const load = resolvePhysicsBodySpec(target);
-      wind = this._autoWind = { attachmentId: attachment.id, on: isSwarmRun(state.run) && load.dynamic
+      const load = isSwarmRun(state.run) ? resolvePhysicsBodySpec(target) : null;
+      wind = this._autoWind = { attachmentId: attachment.id, on: !!load && load.dynamic
         && load.mass <= HAUL.swingMassRatio * resolvePhysicsBodySpec(player).mass };
     }
     if (pilotCommand !== 0) wind.on = false;
