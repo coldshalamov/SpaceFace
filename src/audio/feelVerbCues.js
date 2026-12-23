@@ -468,13 +468,14 @@ const HAUL_OWN = Object.freeze({ playerOwned: true, primary: true, captionOwned:
 const shipsOf = (payload) => Math.max(0, Math.floor(Number(payload && payload.count)) || 0);
 
 /**
- * A plate for the ship that makes it `count`: one step down the scale of the place and half a
- * decibel up each time. The eighth is a whole octave below the first, and there it stays.
+ * A plate for the ship that makes it `count`: one step down the scale of the place and a decibel
+ * up each time, because the fight's music grows with the haul and the clank has to stay over it.
+ * The eighth is a whole octave below the first, and there it stays.
  */
 export function haulClankVoice(count, identity = null) {
   const more = Math.max(0, count - 1);
   const semis = (identity ? foldTonic(identity.tonic) : 0) + scaleStep(identity?.mode || 'phrygian', 0, -Math.min(7, more));
-  return { recipe: 'sfx_haul_clank', rate: 2 ** (semis / 12), gain: 0.5 * 10 ** (more / 40) };
+  return { recipe: 'sfx_haul_clank', rate: 2 ** (semis / 12), gain: 0.5 * 10 ** (more / 20) };
 }
 
 /** 0.2 s for one ship to 0.6 s for twelve, off a recipe written at 0.38 s. */

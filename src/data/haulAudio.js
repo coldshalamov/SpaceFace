@@ -27,13 +27,25 @@ const scrap = ([delayS, filterFreq, gain]) => ({
   gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0.2, release: 0.03 }, delayS, gain,
 });
 
+/** One partial of struck steel. */
+const ring = (baseFreq, seconds, gain) => ({
+  type: 'oscillator', wave: 'sine', baseFreq,
+  gainEnvelope: { attack: 0.001, decay: seconds, sustain: 0, release: 0.05 }, gain,
+});
+
 // Each size of burst stands about 3 dB over the one below it.
 const burst = (id, gainMult, layers, parts) => ({
   id, twin: 'haul:burst', category: 'impact', type: 'layered', gainMult, layers, parts,
 });
 
 export const HAUL_AUDIO_RECIPES = [
-  { id: 'sfx_haul_clank', twin: 'haul:grew', category: 'impact', ...plate(1) },
+  // A wreck lands on the ball: the plate's thump, and over it the ring of struck steel. The thump alone sat
+  // under the guns and the engine, and in a fight the first five wrecks landed unheard. The ring's uneven
+  // partials sit where nothing else in a fight does.
+  {
+    id: 'sfx_haul_clank', twin: 'haul:grew', category: 'impact', ...plate(1), gainMult: 1.5,
+    parts: [ring(1180, 0.17, 0.4), ring(1910, 0.13, 0.31), ring(2990, 0.1, 0.27), ring(4310, 0.06, 0.2), scrap([0, 3200, 0.35])],
+  },
   // Written at the 0.38 s that six ships ask for: the rate makes it 0.2 s for one and 0.6 s for twelve.
   // A band this narrow lets little noise through, so its own gain brings it up beside the Rope's twang.
   {
