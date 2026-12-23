@@ -128,6 +128,7 @@ ${P} .sf-runover__quiet:is(:hover,:focus-visible) { color:#ffcf5c; }
 }
 @media (max-width:760px) {
   ${P} { --sheet:92vw; left:4vw; text-shadow:0 1px 4px black; }
+  ${R} > .sf-place { filter:brightness(.42); }
   ${P} .sf-runover__figure { display:grid; }
   ${P} .sf-runover__n { font-size:clamp(16px, calc((var(--sheet) - 120px) / var(--ro-em, 5)), 38px) !important; }
   ${P} .sf-runover__facts { grid-template-columns:1fr; }

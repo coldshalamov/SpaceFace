@@ -687,7 +687,8 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
 #boot-overlay#boot-overlay[data-pit-bay][data-loading-scene] .boot-progress { height:4px; box-shadow:none; background:#ffffff36; }
 @media (max-width:700px) {
   #boot-overlay .boot-flt { top:14%; bottom:auto; right:6vw; }
-  #boot-overlay[data-pit-bay][data-loading-scene] .boot-flt { inset:44% auto auto 6vw; }
+  #boot-overlay[data-pit-bay] .sf-place__fit { --at-x:.84 !important; }
+  #boot-overlay[data-pit-bay][data-loading-scene] .boot-flt { inset:74% auto auto 6vw; }
   #boot-overlay#boot-overlay[data-pit-bay][data-loading-scene] .boot-lockup { width:86vw; }
 }
 

@@ -211,6 +211,15 @@ const PLAIN_STAGE_LABELS = Object.freeze({
   'physics-authority': 'Almost there',
   'entering-flight': 'Taking the controls',
   'rendering-sector': 'Rendering the sector',
+  // The first picture's own phases: without these the raw id was the line on the screen.
+  'required-meshes': 'Getting the ship ready',
+  'mesh-staging': 'Getting the ship ready',
+  'cast-decode': 'Setting the stage',
+  'current-sector': 'Setting the stage',
+  seal: 'Almost there',
+  capture: 'Almost there',
+  residency: 'Almost there',
+  'post-opening-pipelines': 'Warming the lights',
 });
 export function plainStageLabel(stage) {
   const id = String((stage && stage.id) || '');
