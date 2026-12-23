@@ -849,7 +849,8 @@ function drawHaloArcRecord(ctx, layer, rec, now, reduced) {
   const c = layer.colors;
   // The telegraph/boost strobe is a CSS animation and so beat the slot's inline opacity; reduced
   // motion and reduced flash stop it and the inline value shows.
-  const alpha = !reduced && (rec.telegraph || rec.boost) ? haloBlinkOpacity(now) : rec.opacity;
+  // A solid tell (Swarm wind-up or boss cast) never blinks: full alpha while it runs.
+  const alpha = rec.solidTell ? 1 : (!reduced && (rec.telegraph || rec.boost) ? haloBlinkOpacity(now) : rec.opacity);
   const color = rec.color || c.red;
   ctx.save();
   ctx.globalAlpha *= alpha;
@@ -861,13 +862,21 @@ function drawHaloArcRecord(ctx, layer, rec, now, reduced) {
     ctx.globalAlpha *= hunt.alpha;
   }
   ctx.rotate((rec.deg || 0) * Math.PI / 180);
-  const scale = (rec.arrowPx || 24) / 24;
+  let sizeBoost = 1;
+  if (rec.solidTell) {
+    // Grows to 1.4x over 80 ms from when the tell turned solid, then holds; reduced motion
+    // takes the full size at once. It drops back the moment the tell ends (no solidTell).
+    const grown = reduced ? 1.4 : 1 + 0.4 * Math.min(1, Math.max(0, (now - (rec.tellAt || now)) / 80));
+    sizeBoost *= grown;
+  }
+  if (rec.boss) sizeBoost *= 1.5;
+  const scale = ((rec.arrowPx || 24) / 24) * sizeBoost;
   if (scale !== 1) ctx.scale(scale, scale);
   ctx.translate(-12, -12);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   strokeSvgPolyline(ctx, ATTACKER_PLATE, true);
-  ctx.save(); ctx.globalAlpha *= .32; ctx.fillStyle = color; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.globalAlpha *= rec.solidTell ? 1 : .32; ctx.fillStyle = color; ctx.fill(); ctx.restore();
   ctx.strokeStyle = color;
   ctx.lineWidth = 2.4;
   strokeSvgPolyline(ctx, ATTACKER_STROKE); ctx.stroke();

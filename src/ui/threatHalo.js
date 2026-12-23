@@ -21,6 +21,8 @@ import { pluralWord } from './numberFormat.js';
 import { flightHudSize } from './hudSize.js';
 import { edgeArrowLengthPx, gunRangeWu } from './fightGlass.js';
 import { ENEMY_KIND_WORD_BY_ID } from '../data/enemies.js';
+import { isSwarmControls } from '../data/swarmControls.js';
+import { bossOf } from '../systems/capitalBossRecord.js';
 
 
 export {
@@ -340,7 +342,9 @@ function placedTickFromSimTime(state, placedAt) {
 }
 
 
-const HOSTILE_LIMIT = 4;
+// Eight slots are sized; Swarm runs all eight, everywhere else four (FX-THREATS-OFF-GLASS).
+const HOSTILE_LIMIT = 8;
+const HOSTILE_LIMIT_ADVENTURE = 4;
 const MISSILE_LIMIT = 3;
 const TOTAL_LIMIT = HOSTILE_LIMIT + MISSILE_LIMIT;
 const HALO_RANGE = SCANNER_CONTACT_RANGE;
@@ -596,6 +600,7 @@ function createHostileRecord() {
   return {
     show: false, x: 0, y: 0, edge: EDGE_TOP, deg: 0, opacity: 0.72,
     telegraph: false, telegraphKind: null, color: '', boost: false, huntAt: 0, _sfHuntPulse: false,
+    solidTell: false, boss: false, tellAt: 0, _solidTellOn: false, _bossCastId: null,
     mines: 0, ariaLabel: '', tagShow: false, tagSide: '', tagKind: '', arrowPx: 24,
     id: null, generation: null, role: 'unknown', token: null, faction: null,
     _sfShownAt: 0, _sfPlacementRead: null,
@@ -664,6 +669,19 @@ export function createThreatHalo(root, bus) {
   let busUnsub = null;
   let phaseUnsub = null;
   let huntUnsub = null;
+  let bossTelegraphUnsub = null;
+  let bossTelegraphEndUnsub = null;
+  let bossAttackUnsub = null;
+  // Boss casts (FX-THREATS-OFF-GLASS): fightId -> castId of the running cast. The same cast is
+  // re-sent every few ticks; telegraphEnd drops that cast, attack drops the fight's cast.
+  const bossCasts = new Map();
+  const swarmNow = () => !!(haloState && isSwarmControls(haloState));
+  const hostileLimitNow = () => (swarmNow() ? HOSTILE_LIMIT : HOSTILE_LIMIT_ADVENTURE);
+  const bossCastIdOf = (entity) => {
+    const fightId = bossOf(entity)?.fightId;
+    return fightId != null && bossCasts.has(fightId) ? bossCasts.get(fightId) : undefined;
+  };
+  const bossCasting = (entity) => bossCastIdOf(entity) !== undefined;
   // S11: entities the wave owner ordered to hunt. The edge arrow pulses once (a 900 ms
   // one-shot class); the map entry expires on its own so a recycled slot never inherits it.
   const huntPulseUntil = new Map();
@@ -1080,6 +1098,21 @@ export function createThreatHalo(root, bus) {
       const until = performance.now() + 900;
       for (const id of ids) huntPulseUntil.set(String(id), until);
     }, { committedPresentation: true });
+    bossTelegraphUnsub = bus.on('capitalBoss:telegraph', (payload) => {
+      const fightId = payload && payload.fightId;
+      if (fightId == null) return;
+      bossCasts.set(fightId, payload.castId ?? bossCasts.get(fightId) ?? null);
+    }, { committedPresentation: true });
+    bossTelegraphEndUnsub = bus.on('capitalBoss:telegraphEnd', (payload) => {
+      const fightId = payload && payload.fightId;
+      if (fightId == null || !bossCasts.has(fightId)) return;
+      const castId = payload.castId;
+      if (castId == null || bossCasts.get(fightId) == null || castId === bossCasts.get(fightId)) bossCasts.delete(fightId);
+    }, { committedPresentation: true });
+    bossAttackUnsub = bus.on('capitalBoss:attack', (payload) => {
+      const fightId = payload && payload.fightId;
+      if (fightId != null) bossCasts.delete(fightId);
+    }, { committedPresentation: true });
   }
 
   // Reuse the HUD's immutable obstacle snapshot. Both the chevron and its tag need
@@ -1325,7 +1358,8 @@ export function createThreatHalo(root, bus) {
   }
 
   function pushHostileCandidate(x, y, tier, tele, bucket, band, opacity, role = 'unknown', token = 'token_silhouette_standard', faction = null, id = null, life = null, behind = false, armedMines = 0) {
-    if (hostileCount < HOSTILE_LIMIT) {
+    const limit = hostileLimitNow();
+    if (hostileCount < limit) {
       const i = hostileCount++;
       hostileX[i] = x;
       hostileY[i] = y;
@@ -1345,7 +1379,7 @@ export function createThreatHalo(root, bus) {
     }
 
     let worst = 0;
-    for (let i = 1; i < HOSTILE_LIMIT; i++) {
+    for (let i = 1; i < limit; i++) {
       if (candidateOutranks(worst, i)) worst = i;
     }
     if (!outranksSlot(worst, tier, tele, bucket, band, id)) return;
@@ -1555,7 +1589,8 @@ export function createThreatHalo(root, bus) {
       }
       slot.pendingUntil = pending?.until;
       const cue = cueForIds(entity.id, null, entity.occupantGeneration);
-      const telegraphed = !!cue;
+      // A boss's cast reads as a wind-up too (Swarm only): its arrow goes solid while it charges.
+      const telegraphed = !!cue || (isSwarmControls(state) && bossCasting(entity));
       if (!projected) continue;
       // Behind the camera the perspective divide mirrors both axes; un-mirror around the
       // viewport centre so an edge mark crossed during a hard turn names the side the contact
@@ -1570,7 +1605,9 @@ export function createThreatHalo(root, bus) {
       // fused hull inside its own blast ring, counts as its shot.
       const marker = offscreenShooterMarker({
         alive: entity.alive !== false,
-        canShoot: hostileCanShoot(entity) || detonatorFuseThreat(entity, cue, distSq),
+        // In Swarm a boss keeps its arrow even with no ordinary gun to fire.
+        canShoot: hostileCanShoot(entity) || detonatorFuseThreat(entity, cue, distSq)
+          || (isSwarmControls(state) && !!bossOf(entity)),
         onScreen: projected.onScreen === true,
         screenX: sx,
         screenY: sy,
@@ -1620,7 +1657,10 @@ export function createThreatHalo(root, bus) {
       const mines = slot.mineLayer ? countArmedOwnerMines(state, entity.id) : 0;
       if (rank) {
         slot.rankedBand = slot.band;
-        pushHostileCandidate(slot.x, slot.y, slot.tier, slot.tele ? 1 : 0, slot.bucket, slot.band,
+        // Swarm order: bosses first, then those winding up, then the standing order.
+        const tierBoost = isSwarmControls(state)
+          ? (bossOf(entity) ? 200 : 0) + (slot.tele ? 100 : 0) : 0;
+        pushHostileCandidate(slot.x, slot.y, slot.tier + tierBoost, slot.tele ? 1 : 0, slot.bucket, slot.band,
           slot.opacity, slot.role, slot.token, slot.faction, entity.id, slot.life ?? null, slot.behind, mines);
       } else {
         hostileX[winner] = slot.x;
@@ -1743,6 +1783,11 @@ export function createThreatHalo(root, bus) {
     rec.tagShow = false;
     rec._sfHuntPulse = false;
     rec.huntAt = 0;
+    rec.solidTell = false;
+    rec.boss = false;
+    rec.tellAt = 0;
+    rec._solidTellOn = false;
+    rec._bossCastId = null;
   }
 
   function applySlots(cmState) {
@@ -1791,8 +1836,19 @@ export function createThreatHalo(root, bus) {
         onScreen: false, behind: hostileBehind[i] === 1 };
       const cue = cueForIds(hostileId[i], null, hostileLife[i]);
       rec.opacity = cue ? telegraphOpacity : Number(hostileOpacity[i].toFixed(2));
-      rec.telegraph = !!cue;
+      const swarm = swarmNow();
+      const bossEnt = haloState && haloState.entities && typeof haloState.entities.get === 'function'
+        ? haloState.entities.get(hostileId[i]) : null;
+      const bossRec = bossOf(bossEnt);
+      const castId = bossRec && bossRec.fightId != null ? bossCasts.get(bossRec.fightId) : undefined;
+      rec.telegraph = !!cue || (swarm && castId !== undefined);
       rec.telegraphKind = cue ? cue.kind : null;
+      rec.boss = swarm && !!bossRec;
+      rec.solidTell = swarm && rec.telegraph;
+      const castKey = rec.boss && castId !== undefined ? (castId ?? '__running__') : null;
+      if (rec.solidTell && (!rec._solidTellOn || castKey !== rec._bossCastId)) rec.tellAt = publicationAt;
+      rec._solidTellOn = rec.solidTell;
+      rec._bossCastId = castKey;
       const channel = cue ? forceChannelForTelegraphKind(cue.kind) : null;
       rec.color = channel ? (getForcePaletteHex(channel) || '') : '';
       rec.boost = !cue && hostileBucket[i] >= 2;
@@ -1909,9 +1965,13 @@ export function createThreatHalo(root, bus) {
         huntUnsub();
         huntUnsub = null;
       }
+      if (typeof bossTelegraphUnsub === 'function') { bossTelegraphUnsub(); bossTelegraphUnsub = null; }
+      if (typeof bossTelegraphEndUnsub === 'function') { bossTelegraphEndUnsub(); bossTelegraphEndUnsub = null; }
+      if (typeof bossAttackUnsub === 'function') { bossAttackUnsub(); bossAttackUnsub = null; }
       tetherCutLatches.clear();
       tetherPhaseById.clear();
       telegraphCues.length = 0;
+      bossCasts.clear();
       huntPulseUntil.clear();
       if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
     },
