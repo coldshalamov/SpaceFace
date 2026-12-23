@@ -678,11 +678,18 @@ function seedCrucibleShot(screenId, shot) {
   }
   // The Swarm door is simple for a pilot with no finished run, which every fresh bench profile is.
   // These two shots are of the full door, so their pilot has one run behind it; swarm-play stays new.
-  if (shot.id === 'crucible-door' || shot.id === 'rig-swarm') {
+  if (shot.id.startsWith('crucible-door') || shot.id === 'rig-swarm') {
     try {
       const meta = loadCrucibleMeta();
       meta.records.lifetime.runs = 1;
       meta.records.lifetime.deepestWave = 3;
+      if (shot.id === 'crucible-door-all-ships') {
+        for (const name of ['hornet', 'drifter', 'hawser', 'ironback', 'atlas', 'pelican', 'ranger']) {
+          meta.unlocks['unlock_hull_' + name] = { condition: 'finished_run' };
+        }
+      }
+      if (shot.id === 'crucible-door-saucer-outline') meta.crossover.saucerFlown = true;
+      if (shot.id === 'crucible-door-saucer-owned') meta.crossover.earned['hull:ship_saucer'] = { wave: 10 };
       saveCrucibleMeta(meta);
     } catch { /* a bench host without storage shows the first door */ }
     return;
@@ -740,6 +747,7 @@ function seedCrucibleShot(screenId, shot) {
       };
       const hash = ghostHash(tape);
       const meta = loadCrucibleMeta();
+      if (shot.id === 'run-over-test-flight') meta.crossover.saucerOffered = true;
       // CX-024: the ▲/▼ marks read against a player's own prior run, so the bench profile carries
       // one Swarm run: a round and a kill count this death beat, and a chain it fell short of —
       // both directions of the mark show in the one frame.
