@@ -1927,7 +1927,8 @@ export const tetherGameplay = {
     let wind = this._autoWind;
     if (!wind || wind.attachmentId !== attachment.id) {
       const load = isSwarmRun(state.run) ? resolvePhysicsBodySpec(target) : null;
-      const on = !!load && load.dynamic && load.mass <= HAUL.swingMassRatio * resolvePhysicsBodySpec(player).mass;
+      const on = !!load && load.dynamic && load.mass <= HAUL.swingMassRatio * resolvePhysicsBodySpec(player).mass
+        && attachment.restLength - HAUL.swingLength > WOUND_IN_EPSILON_WU;
       wind = this._autoWind = { attachmentId: attachment.id, on, pulled: 0, settle: on ? HAUL.settleTicks : 0 };
     }
     if (pilotCommand !== 0) {
@@ -1936,23 +1937,23 @@ export const tetherGameplay = {
     }
     if (!(wind.settle > 0) || wait) return null;
     const line = attachments.solvedTelemetry?.(attachment.id) ?? attachmentTelemetry(this.helpers, attachment, state);
-    wind.pulled += finite(line?.springState?.lastImpulse);
+    if (line) this._settleCatch(wind, player, target, line);
     const over = attachment.restLength - HAUL.swingLength;
     if (wind.on && over > WOUND_IN_EPSILON_WU) return this._reelActive(attachments, -over, dt, state, player, target);
     wind.on = false;
     wind.settle--;
-    if (line) this._settleCatch(wind, player, target, line);
     return null;
   },
 
   /**
-   * A line only pulls, so what the winch sped up would sail on past its length and into the ship. Hold it
-   * back as it arrives, an equal push on ship and load, and never more than the line has pulled since the
-   * catch: the speed the pilot flies at it with stays his.
+   * A line only pulls, so what the winch sped up would sail on past swinging length and into the ship, some
+   * of it before the line is even in. Hold it back as it arrives there, an equal push on ship and load, and
+   * never more than the line has pulled since the catch: the speed the pilot flies at it with stays his.
    */
   _settleCatch(wind, player, target, line) {
+    wind.pulled += finite(line.springState?.lastImpulse);
+    const tooFast = -line.relativeSpeed - HAUL.settleRate * Math.max(0, line.distance - HAUL.swingLength);
     const pilotMass = resolvePhysicsBodySpec(player).mass, loadMass = resolvePhysicsBodySpec(target).mass;
-    const tooFast = -line.relativeSpeed - HAUL.settleRate * line.stretch;
     const push = Math.min(wind.pulled, tooFast * pilotMass * loadMass / (pilotMass + loadMass));
     if (!(push > 0 && line.distance > 0)) return;
     wind.pulled -= push;

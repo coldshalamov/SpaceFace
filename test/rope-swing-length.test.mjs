@@ -99,6 +99,9 @@ test('sit still, or fly straight off, and it comes to hang at the end of the lin
     ['a rock heavier than the ship, from close by', 120, { mass: 36 }],
     ['a rock, from the starter ship', 200, { hull: 'ship_hornet', mass: 18 }],
     ['a crate, flying straight off', 200, { flying: { x: -100, z: 0 } }],
+    // This one comes in faster than the winch turns, and is there before the line is.
+    ['a small thing from very far, flying straight off', 350, { mass: 4, flying: { x: -100, z: 0 } }],
+    ['a heavy rock from close by, the starter ship flying straight off', 110, { hull: 'ship_hornet', mass: 36, flying: { x: -100, z: 0 } }],
   ]) {
     const h = await rope(t, away, options);
     const pilotMass = resolvePhysicsBodySpec(h.pilot).mass;
@@ -132,6 +135,14 @@ test('one caught closer than that keeps the length it was caught at', async t =>
   assert.ok(caught < HAUL.swingLength);
   h.run(120, () => assert.equal(h.state.player.tether.reeling, false));
   assert.equal(h.rest(), caught);
+
+  // The winch did nothing here, so what the pilot's own flying jerks loose comes at him as it always did.
+  const own = await rope(t, 60, { flying: { x: -100, z: 0 } });
+  for (let i = 0; i < 240 && (own.closing() <= 0 || own.gap() > own.rest() + 2); i++) own.step();
+  const fast = own.closing();
+  own.run(10);
+  t.diagnostic(`jerked loose at ${fast.toFixed(1)} WU/s, ${own.closing().toFixed(1)} ten ticks later`);
+  assert.ok(fast > 10 && own.closing() > 0.95 * fast, `${fast} to ${own.closing()}`);
 });
 
 test('one touch of the reel and the line is the pilot\'s for the rest of the catch', async t => {

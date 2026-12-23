@@ -20,8 +20,9 @@ export const HAUL = Object.freeze({
   // From further out a light body crawls round and hits nothing.
   swingLength: 90,
   swingMassRatio: 2,
-  // As it comes in the winch holds it back, for this long: it may close by this many times a second the
-  // stretch still in the line, so it arrives at that length and hangs there instead of sailing on into you.
+  // As it comes in the winch holds it back: it may close by this many times a second the way it still has to
+  // go, so it arrives at that length and hangs there instead of sailing on into you. For this long after the
+  // line is in.
   settleRate: 6,
   settleTicks: 90,
 
