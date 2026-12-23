@@ -226,8 +226,11 @@ export function createFreightTalk({ bus, state, helpers, registry }) {
     if (p.lumpRadius) lumpRadius = p.lumpRadius;
     if (left.length) ask('shaken', left[left.length - 1]);
   });
-  on('haul:dropped', endHaul);
-  on('haul:burst', (p) => { if (p.coreId === coreId) endHaul(); });
+  for (const end of ['haul:dropped', 'haul:burst']) on(end, (p) => { if (p.coreId === coreId) endHaul(); });
+  // What carried them broke, and the Rope kept hold of its wreck.
+  on('tether:rebound', (p) => {
+    if (onRope && p.ownerId === state.playerId && p.previousTargetId === coreId) coreId = p.targetId;
+  });
   on('haul:launched', (p) => { coreId = p.coreId; onRope = false; ask('letGo'); });
   on('haul:caught', (p) => { coreId = p.coreId; onRope = true; });
   on('run:draftResolved', () => ask('breath'));

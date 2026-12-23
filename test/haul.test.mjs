@@ -28,7 +28,7 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { breakupConsumed, consumeBreakup } from '../src/systems/hullFracture.js';
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
-import { HAUL, haulFeltMass, haulOffGlass, haulSeat, haulTouches, haulWordAt, haulWordFor } from '../src/data/haul.js';
+import { HAUL, haulFeltMass, haulLeavesGlass, haulOffGlass, haulSeat, haulTouches, haulWordAt, haulWordFor } from '../src/data/haul.js';
 import { haulNoHurt, readHaul, readHaulHit } from '../src/combat/haulState.js';
 import { entityLocalPointToWorld } from '../src/combat/geometry.js';
 import { GRIP_GRACE_TICKS } from '../src/combat/heldBodyGrip.js';
@@ -1222,17 +1222,23 @@ test('a ship knocked off by a Reaver does not break on that same Reaver a moment
   }
 });
 
-test('a wall that kills the ship on the Rope still takes three, off the wreck the Rope keeps', async t => {
-  const h = await stillHaul(t, 5, { ...BY_THE_WALL, wave: 3, alive: true });
-  assert.equal(h.shed.length, 0);
-  // Wall Splat: what the pilot has knocked dies on a wall. The knock is a Concussion round on the Wasp he
-  // holds; weapons.js, which these tests do not run whole, delivers it.
+/**
+ * Wall Splat: what the pilot has knocked dies on a wall. The knock is a Concussion round on the Wasp he
+ * holds; weapons.js, which these tests do not run whole, delivers it.
+ */
+function readyToSplat(h) {
   h.state.run.pilot = { points: {}, nodes: ['bruiser_wall_splat'], banked: 0, offer: null };
-  h.core.hull = h.core.hullMax; // breaking five has worn it down, and the round hurts too
+  h.core.hull = h.core.hullMax; // breaking the others has worn it down, and the round hurts too
   const { impulsePerHit } = WEAPONS.find(weapon => weapon.id === 'wpn_concussion_cannon_m');
   const stop = h.bus.on('projectile:hit', p => applyProjectilePhysicalContact(h.ctx, { ...p, impulse: { magnitude: impulsePerHit } }));
   assert.deepEqual(shoot(h, h.pilot, h.pilot.pos, h.core.pos), [h.core.id]);
   stop();
+}
+
+test('a wall that kills the ship on the Rope still takes three, off the wreck the Rope keeps', async t => {
+  const h = await stillHaul(t, 5, { ...BY_THE_WALL, wave: 3, alive: true });
+  assert.equal(h.shed.length, 0);
+  readyToSplat(h);
   const all = outermost(h), off = all.slice(0, 3), kept = all.slice(3), line = h.state.player.tether.attachmentId;
   assert.ok(h.core.alive && all.length === 5);
   drive(h, 0, 120);
@@ -1417,6 +1423,24 @@ test('with nothing in the way it bursts at the edge of the picture, and never la
   }
 });
 
+test('let go beyond the edge of the picture and on its way in, it flies in and through', async t => {
+  // From where the pilot is, the way it is thrown, and where it must not burst.
+  for (const [from, v, crosses] of [[[0, -210], [0, 200], true], [[310, 0], [-200, 0], true], [[0, -200], [200, 0], false]]) {
+    const h = await load(t, 3, { hall: false });
+    for (const at of [h.pilot.pos, h.pilot.prevPos]) Object.assign(at, { x: h.core.pos.x - from[0], z: h.core.pos.z - from[1] });
+    h.pilot.vel.x = h.pilot.vel.z = 0;
+    drive(h, 0, 0);
+    h.step();
+    letGo(h, ...v);
+    for (let i = 0; i < HAUL.flightTicks && !h.bursts.length; i++) h.step();
+    const [p] = h.bursts, flew = p.tick - h.launched[0].tick, at = past(h);
+    t.diagnostic(`from ${from} at ${v}: ${p.reason} after ${flew} ticks at ${at.x.toFixed(0)},${at.z.toFixed(0)}`);
+    assert.equal(p.reason, flew === HAUL.flightTicks ? 'time' : 'glass');
+    if (crosses) assert.ok(flew > 90, 'it had its flight');
+    else assert.ok(flew < 5, 'on its way out it is over at once');
+  }
+});
+
 test('the ships of a burst fly on level, and come down when they are slow', async t => {
   const h = await load(t, 3);
   const ships = letGo(h, 0, 0);
@@ -1474,6 +1498,27 @@ test('under the start press it bursts on the stroke, and what carried it is spar
   assert.ok(h.core.alive);
   assert.ok(ships.every(ship => !ship._haul));
   assert.equal(h.shed.length, 0);
+});
+
+test('what carried a throw into the press lives through the whole stroke, with the scrap of its ships dragged onto it', async t => {
+  for (const count of [3, 5]) {
+    const h = await stillHaul(t, count, { wave: 2, from: { x: -170, z: 200 } });
+    const { stroke, strokeTicks } = startPress(h);
+    const mine = [h.core, ...h.aboard()].map(body => body.id);
+    h.tap(h.core);
+    recordImpulseProvenance(h.core, PULLED(h));
+    let scrap = null;
+    const from = h.state.tick;
+    for (let i = 0; i < strokeTicks + HAUL.partTicks; i++) {
+      stroke();
+      scrap ||= h.hits.find(c => c.tick > from && [c.a, c.b].includes(h.core.id)
+        && [c.a, c.b].some(id => !mine.includes(id) && h.body(id)?.type === 'wreck'));
+      assert.ok(h.core.alive, `alive ${i + 1} ticks into the stroke`);
+    }
+    t.diagnostic(`${count} aboard: the jaw drags scrap onto it after ${scrap?.tick - from} ticks at ${scrap?.closing.toFixed(1)} WU/s`);
+    assert.deepEqual([h.bursts.length, h.bursts[0].reason], [1, 'machine']);
+    assert.ok(scrap, 'the scrap did reach it');
+  }
 });
 
 test('a boss is what a throw bursts on, whatever it weighs', async t => {
@@ -1663,6 +1708,59 @@ test('a living Wasp that carries the throw and dies in flight bursts it, and lea
   for (const piece of pieces) assert.ok(piece.physicsBody.mass <= own);
 });
 
+test('a ship that dies carrying a throw leaves its own weight and no more, counting every piece', async t => {
+  // Shot down it leaves a wreck and a shard, and broken on a wall two halves.
+  for (const end of ['shot', 'splat']) for (const count of [3, 5]) {
+    const h = await stillHaul(t, count, { alive: true, ...BY_THE_WALL });
+    const own = h.state.haul.coreMass, born = [];
+    if (end === 'splat') { readyToSplat(h); h.step(); }
+    letGo(h, 0, 150);
+    assert.ok(h.state.haulFlying && h.core.mass > 2 * own);
+    h.bus.on('entity:spawned', p => { if (p.entity.type === 'wreck' && !p.entity.data.collisionTearOff) born.push(p.entity); });
+    if (end === 'shot') h.shootDead(h.core);
+    else meet(h);
+    h.run(3);
+    assert.equal(h.core.alive, false);
+    const weights = born.map(piece => piece.mass), total = weights.reduce((sum, mass) => sum + mass, 0);
+    t.diagnostic(`${count} aboard, ${end}: ${weights.map(mass => mass.toFixed(2)).join(' + ')} of ${own}`);
+    assert.ok(born.length === 2 && Math.abs(total - own) < 1e-6, `${total} of ${own}`);
+    assert.ok(born.every(piece => Math.abs(piece.physicsBody.mass - piece.mass) < 1e-9));
+  }
+});
+
+test('the ships of a burst come through the wreckage the lump was flying in', async t => {
+  for (const [kind, count, speedIn] of [['reaver_pirate', 3, 220], ['wasp_swarmer', 3, 110], ['reaver_pirate', 5, 110]]) {
+    const h = await load(t, count, { hall: false }, ({ enemy }) => ({ row: [70, 110, 150].map(z => enemy(kind, 170, z)) }));
+    drive(h, 170 + h.start.x - h.core.pos.x, speedIn);
+    h.step();
+    const ships = h.aboard();
+    h.tap(h.core);
+    const p = burst(h);
+    assert.deepEqual([p.struck, p.count], [3, count]);
+    const scrap = h.state.entityList.filter(e => e.alive && e._haulScrap?.coreId === h.core.id && !ships.includes(e));
+    const inside = ships.filter(ship => scrap.some(e => Math.hypot(e.pos.x - ship.pos.x, e.pos.z - ship.pos.z) < 0.8 * (e.radius + ship.radius)));
+    t.diagnostic(`${count} through three of ${kind} at ${speedIn}: ${inside.length} burst inside a piece`);
+    assert.ok(inside.length > 0, 'the wreckage is right there');
+    h.run(10);
+    assert.ok(ships.every(lies), `${ships.filter(ship => ship.alive).length} of ${count} are whole ten ticks on`);
+  }
+});
+
+test('a ship of a burst still breaks on wreckage its own haul did not leave', async t => {
+  const h = await load(t, 3, { hall: false });
+  const [ship] = letGo(h, 20, 0);
+  burst(h);
+  h.run(HAUL.partTicks);
+  const v = speed(ship), at = { x: ship.pos.x + 60 * ship.vel.x / v, z: ship.pos.z + 60 * ship.vel.z / v };
+  const scrap = h.spawn({ type: 'wreck', pos: at, vel: { x: 0, z: 0 }, radius: 10, mass: 16, hull: 1, hullMax: 1,
+    physicsBody: { shape: 'capsule', mass: 16 }, data: { kind: 'wreck' } });
+  assert.ok(lies(ship));
+  h.run(60);
+  t.diagnostic(`met at ${h.met(ship, scrap)?.closing.toFixed(1)} WU/s`);
+  assert.ok(h.met(ship, scrap), 'it flies into it');
+  assert.equal(ship.alive, false);
+});
+
 test('the end of the run or the room ends a throw in the air with no burst', async t => {
   for (const event of ['run:ended', 'sector:enter', 'run:started', 'game:new']) {
     const h = await load(t, 3);
@@ -1672,7 +1770,7 @@ test('the end of the run or the room ends a throw in the air with no burst', asy
     assert.ok(ships.every(ship => ship.physicsBody && ship.collides && !ship._haul) && !h.core._haul);
     assert.equal(h.core.mass, 10);
     h.run(3);
-    assert.deepEqual([h.dropped.map(p => p.count), h.bursts.length], [[3], 0]);
+    assert.deepEqual([h.dropped.map(p => [p.count, p.coreId]), h.bursts.length], [[[3, h.core.id]], 0]);
   }
 });
 
@@ -1694,6 +1792,9 @@ test('the numbers of a throw', () => {
     ['', '', 'LITTERING', 'LITTERING', 'LARCENY', 'LARCENY', 'PIRACY', 'PIRACY', 'ACT OF GOD', 'ACT OF GOD']);
   assert.ok(haulOffGlass(300, 0) && haulOffGlass(0, -190) && haulOffGlass(-300, 0));
   assert.ok(!haulOffGlass(299, 0) && !haulOffGlass(0, 189) && haulOffGlass(220, 140) && !haulOffGlass(200, 130));
+  assert.ok(haulLeavesGlass(310, 0, 1, 0) && !haulLeavesGlass(310, 0, -1, 0) && !haulLeavesGlass(290, 0, 1, 0));
+  // Nearer the pilot by the metre, and yet on its way out over the top.
+  assert.ok(haulLeavesGlass(250, -150, -100, -100));
 });
 
 // ---- the pilots aboard ----------------------------------------------------------------------------

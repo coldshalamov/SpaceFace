@@ -136,6 +136,38 @@ test('the one knocked off speaks with the name that left', (t) => {
   assert.ok(linesOf('shaken').some((l) => l.replace('{them}', h.said[0].name) === h.said.at(-1).text));
 });
 
+test('the pilots on the Rope go on talking when the haul in the air ends, and stop when it is their own', (t) => {
+  t.after(done);
+  const h = boot();
+  h.state.playerId = 1;
+  // The pilot aboard the haul on the Rope answers a knock; with nobody aboard there is no answer.
+  const heard = () => {
+    h.tick(9);
+    const before = h.said.length;
+    h.bus.emit('haul:shed', { count: 1, cause: 'wall', lumpRadius: 12 });
+    h.tick();
+    return h.said.length > before;
+  };
+  const second = () => {
+    h.grew(1);
+    h.bus.emit('haul:launched', { coreId: 9 });
+    h.bus.emit('haul:grew', { count: 1, coreId: 12, lumpRadius: 20 });
+  };
+  for (const end of ['haul:burst', 'haul:dropped']) {
+    second();
+    h.bus.emit(end, { count: 0, coreId: 9 });
+    assert.equal(heard(), true, `${end} of the one in the air`);
+    second();
+    h.bus.emit(end, { count: 1, coreId: 12 });
+    assert.equal(heard(), false, `${end} of their own`);
+  }
+  // What carried them broke and the Rope kept its wreck: that is still their haul.
+  second();
+  h.bus.emit('tether:rebound', { ownerId: 1, previousTargetId: 12, targetId: 20 });
+  h.bus.emit('haul:dropped', { count: 1, coreId: 20 });
+  assert.equal(heard(), false);
+});
+
 test('a round card keeps it empty, and Adventure never hears it', (t) => {
   t.after(done);
   const h = boot();

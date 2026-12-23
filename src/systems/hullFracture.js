@@ -9,6 +9,7 @@ import { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET } from '..
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
+import { ownMassOf } from '../combat/haulState.js';
 import { holdImpulseProvenance, readAssistChain, readRecentImpulseProvenance, recordImpulseProvenance, stampAssistChain } from '../combat/impulseKernel.js';
 import { readTumbleStatus } from '../combat/tumbleStatus.js';
 import { forEachDressingRow } from '../world/dressingTable.js';
@@ -524,7 +525,7 @@ export function notePendingSlam(state, target, slam = {}) {
       z: finite(target.vel && target.vel.z),
     },
     angVel: finite(target.angVel),
-    mass: Math.max(0.1, finite(target.mass, 1)),
+    mass: Math.max(0.1, finite(ownMassOf(state, target), 1)),
     radius: Math.max(1, finite(target.radius, 7)),
   });
   return true;
@@ -603,7 +604,7 @@ export function isOverkillFractureCandidate(blow) {
   return blow.rawBlow >= OVERKILL_BLOW_MULT * blow.hullMax;
 }
 
-export function overkillNoteForKill({ victim, blow } = {}) {
+export function overkillNoteForKill({ victim, blow, mass = victim?.mass } = {}) {
   // Victim is already dead when entity:killed fires (alive === false) — the
   // snapshot still carries pos/vel/mass/radius, which is all the seam split
   // needs. Death still permits the first split, but a hull that already shed physical
@@ -630,7 +631,7 @@ export function overkillNoteForKill({ victim, blow } = {}) {
       z: finite(victim.vel && victim.vel.z),
     },
     angVel: finite(victim.angVel),
-    mass: Math.max(0.1, finite(victim.mass, 1)),
+    mass: Math.max(0.1, finite(mass, 1)),
     radius: Math.max(1, finite(victim.radius, 7)),
   };
 }

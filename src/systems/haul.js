@@ -20,7 +20,7 @@ import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
 import {
   canBeHauled, clearHaulStamp, haulCarriedBy, haulMaySeat, haulObstacle, haulStrengthNow, haulVelocityAsked,
-  haulVelocityBefore, noteHaulLeft, readHaulHit, readHaulStamp, stampHaulWreck, weighHaul,
+  haulVelocityBefore, noteHaulLeft, readHaulHit, readHaulStamp, shareHaulScrap, stampHaulWreck, weighHaul,
 } from '../combat/haulState.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { getCombatKernel } from '../combat/kernel.js';
@@ -30,7 +30,7 @@ import { consumePhysicsCommand, ensurePhysicsBodySpec, queuePhysicsImpulse } fro
 import { isSwarmRun } from '../core/runState.js';
 import { COLLISION_PROXY_SCHEMA_VERSION } from '../data/collisionProxyManifests.js';
 import {
-  HAUL, haulCap, haulFeltMass, haulOffGlass, haulSeat, haulTouches, haulWordAt, haulWordFor,
+  HAUL, haulCap, haulFeltMass, haulLeavesGlass, haulSeat, haulTouches, haulWordAt, haulWordFor,
 } from '../data/haul.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
@@ -89,7 +89,7 @@ function stopClock(state, entity) {
   return at == null ? null : at - state.simTime;
 }
 
-/** Cut what is left of a carrier, weighed with its haul aboard, to its own share of that weight. */
+/** Cut what is left of a carrier on the Rope, weighed with its haul aboard, to its own share of that weight. */
 function lighten(body, share) {
   body.mass *= share;
   body.physicsBody = ownBody(body, body.physicsBody, share);
@@ -168,13 +168,7 @@ export const haul = {
   /** Where a dead ship's wreck stands. The heaviest piece may stick; a haul's own kill climbs on. */
   _onSettled(p) {
     const state = this.state;
-    if (!p) return;
-    // It carried a haul through the air and died: what is left of it weighed as much as all of that.
-    if (p.share < 1) for (const id of p.pieceIds) {
-      const piece = state.entities.get(id);
-      if (piece && piece.physicsBody) lighten(piece, p.share);
-    }
-    if (p.sticks !== true || !isSwarmRun(state.run)) return;
+    if (!p || p.sticks !== true || !isSwarmRun(state.run)) return;
     let wreck = null;
     for (const id of p.pieceIds) {
       const piece = state.entities.get(id);
@@ -647,10 +641,10 @@ export const haul = {
     else if (flying.ships.length === 0) this._endFlight(state);
     else {
       this._follow(state, flying, core);
-      const { pos } = state.entities.get(state.playerId) || core;
+      const pilot = state.entities.get(state.playerId) || core, { last } = flying;
       // The speed it went into this step with: a break stops it for the rest of the step it happens in.
       const into = haulVelocityBefore(state, core, state.tick);
-      if (haulOffGlass(core.pos.x - pos.x, core.pos.z - pos.z)) this._burst(state, 'glass');
+      if (haulLeavesGlass(core.pos.x - pilot.pos.x, core.pos.z - pilot.pos.z, last.vx - pilot.vel.x, last.vz - pilot.vel.z)) this._burst(state, 'glass');
       else if (state.tick - flying.launchTick >= HAUL.flightTicks) this._burst(state, 'time');
       else if (flying.broke.size > 0 && into && Math.hypot(into.x, into.z) < this.law.breakSpeed) this._burst(state, 'slow');
     }
@@ -688,7 +682,7 @@ export const haul = {
       const push = HAUL.burstPush / Math.hypot(ship.x, ship.z);
       wreck.vel.x = vx + (ship.x * c - ship.z * s) * push;
       wreck.vel.z = vz + (ship.x * s + ship.z * c) * push;
-      this._letShipGo(state, wreck, ship, steel);
+      this._letShipGo(state, flying, wreck, ship, steel);
       this._throw(state, wreck, Math.hypot(wreck.vel.x, wreck.vel.z));
       count++;
     }
@@ -749,14 +743,14 @@ export const haul = {
     for (const ship of haul.ships) {
       const wreck = living(state, ship.id, ship.gen);
       if (!wreck) continue;
-      this._letShipGo(state, wreck, ship);
+      this._letShipGo(state, haul, wreck, ship);
       count++;
     }
     if (core) {
       this._keepAskedSpeed(state, core, haul.coreBody.mass);
       this._freeCore(state, haul, core);
     }
-    this.bus.emit('haul:dropped', { count });
+    this.bus.emit('haul:dropped', { count, coreId: haul.coreId });
   },
 
   /** A knock takes the ships hanging furthest out. The core stays on the Rope with what is left. */
@@ -779,7 +773,7 @@ export const haul = {
       const [ship] = now.ships.splice(far, 1);
       const wreck = living(state, ship.id, ship.gen);
       if (!wreck) continue;
-      this._letShipGo(state, wreck, ship, knock);
+      this._letShipGo(state, now, wreck, ship, knock);
       stampPlayerThrow(state, wreck);
       if (lost) {
         clearHaulStamp(wreck);
@@ -822,8 +816,9 @@ export const haul = {
     }
   },
 
-  _letShipGo(state, wreck, ship, knock = null) {
+  _letShipGo(state, haul, wreck, ship, knock = null) {
     consumePhysicsCommand(wreck);
+    shareHaulScrap(wreck, haul);
     wreck.physicsBody = ownBody(wreck, ship.body, ship.ownMass > 0 ? wreck.mass / ship.ownMass : 1);
     wreck.collides = ship.collides;
     startClock(state, wreck, ship.despawnLeft);

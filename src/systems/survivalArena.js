@@ -70,6 +70,7 @@ import { getCombatKernel } from '../combat/kernel.js';
 import { resolveWallImpact, wallBankDeltaV, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
+import { holdHaulKnock } from '../combat/haulState.js';
 import { deliverContinuousImpulseInto } from '../combat/physicalEffects.js';
 import { CRYO_LOCK_DURATION_TICKS, CRYO_LOCK_STATUS_ID } from '../combat/cryoLock.js';
 import { BURNING_STATUS_ID, resolveThermalShock } from '../combat/thermalShock.js';
@@ -2514,7 +2515,7 @@ export const survivalArena = {
   _crushBody(entity, toy, crush, state) {
     if (!entity || entity.alive === false) return false;
     // A haul is knocked, never crushed (src/systems/haul.js), and the stroke that takes its last ship
-    // spares the bare core for as long as it presses on it.
+    // spares the bare core for as long as it presses on it, also from the scrap it drags onto it.
     if (crush?.swallow !== true
       && (entity._haul === 'core' || (toy.sparedId === entity.id && toy.sparedAt === state.tick - 1))) {
       toy.sparedId = entity.id;
@@ -2522,7 +2523,7 @@ export const survivalArena = {
       if (entity._haul === 'core') {
         const { x, z } = toy.anvil || toy.pos;
         this._emit('haul:machine', { coreId: entity.id, coreGeneration: entity.occupantGeneration ?? null, x, z });
-      }
+      } else holdHaulKnock(state, entity);
       return false;
     }
     if (entity.type === 'wreck' && toy.ram && crush?.crushed && this.ctx) {

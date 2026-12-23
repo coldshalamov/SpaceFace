@@ -222,6 +222,12 @@ export function createSg02CombatPhysicsPort(owner) {
   });
 }
 
+/** Did this body come off the haul that made this scrap? */
+function cameOffHaul(body, scrap) {
+  const from = body._haulFrom;
+  return !!from && from.life === (body.occupantGeneration ?? null) && from.coreId === scrap.coreId && from.coreGen === scrap.coreGen;
+}
+
 export class Sg02DynamicBodyOwner {
   constructor(RAPIER, options = {}) {
     if (!RAPIER || !RAPIER.World) throw new Error('SG-02 dynamic body owner requires Rapier');
@@ -1454,10 +1460,12 @@ export class Sg02DynamicBodyOwner {
 
   // The haul goes through what is left of a ship it broke (noteHaulScrap in combat/haulState.js), and
   // is solid to it again once the time is up and they have parted: never while one is inside the other.
+  // So does a ship that has come off that haul (shareHaulScrap), but two of its ships are solid to each other.
   _passesScrap(body, piece) {
     const scrap = piece._haulScrap;
-    if (!scrap || scrap.coreId !== body.id || scrap.coreGen !== (body.occupantGeneration ?? null)
-      || scrap.life !== (piece.occupantGeneration ?? null) || this._simTick == null || this._simTick > scrap.until) return false;
+    if (!scrap || scrap.life !== (piece.occupantGeneration ?? null) || this._simTick == null || this._simTick > scrap.until) return false;
+    if (!(scrap.coreId === body.id && scrap.coreGen === (body.occupantGeneration ?? null))
+      && !(cameOffHaul(body, scrap) && !cameOffHaul(piece, scrap))) return false;
     if (this._simTick === scrap.until) scrap.until++;
     return true;
   }

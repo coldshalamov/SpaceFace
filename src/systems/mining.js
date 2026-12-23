@@ -59,7 +59,7 @@ import { describeEntity } from './interactionDescriptors.js';
 import { isHostileToPlayer, isWreckLike, wreckScanned } from './scanner.js';
 import { SECTOR_IMPULSE_DANGER_CAP } from './sectorSim.js';
 import { resolveBeamVerb, spawnPayloadEntity, BEAM_CUE_IDS } from '../combat/industrialBeam.js';
-import { announceWreckSettled, settleFacts } from '../combat/haulState.js';
+import { announceWreckSettled, ownMassOf, settleFacts } from '../combat/haulState.js';
 import { actionForWreck, poolForAction } from '../data/salvageActions.js';
 import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardPhase } from '../data/anvilOrchard.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
@@ -2134,6 +2134,7 @@ export const mining = {
     if (aftermathPlan?.deferred === true) return null;
     const line = heldBreakupBody(this.state, p.id) ? this.registry?.get?.('tetherGameplay') : null;
     const victim = this.state.entities?.get(p.id);
+    const ownMass = (victim && ownMassOf(this.state, victim)) ?? p.mass;
     const rackOwner = victim?.data?.cargoManifest ? this.registry?.get?.('lootShards') : null;
     // Reuse the live marker's wreck on a duplicate notification.
     if (aftermathPlan && aftermathPlan.entityId != null) {
@@ -2145,7 +2146,7 @@ export const mining = {
 
     const note = slamNote || (blow && overkillNoteForKill({ victim: victim || {
       id: p.id, type: 'ship', pos: p.pos, vel: p.vel, angVel: p.angVel, mass: p.mass, radius: 7,
-    }, blow }));
+    }, blow, mass: ownMass }));
 
     // A refused capital group leaves one wreck and cannot retry as a seam or plates.
     if (!p.swarmBreak && note && this.helpers && typeof this.helpers.spawnEntity === 'function') {
@@ -2183,7 +2184,7 @@ export const mining = {
     const rot = Number(victim?.rot ?? p?.rot) || 0;
     const pitch = Number(victim?.pitch ?? p?.pitch) || 0;
     const bank = Number(victim?.bank ?? p?.bank) || 0;
-    const rawMass = Number(victim?.mass ?? p?.mass);
+    const rawMass = Number(ownMass);
     const mass = Number.isFinite(rawMass) && rawMass > 0 ? rawMass : 24;
 
     const spec = aftermathPlan && aftermathPlan.spec || {

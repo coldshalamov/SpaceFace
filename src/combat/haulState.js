@@ -146,6 +146,15 @@ export function haulCarriedBy(state, id, generation) {
     : haulInAir(state, id, generation);
 }
 
+/**
+ * What this body weighs by itself. One that carries a throw through the air weighs in as all of it, so
+ * whoever makes the wreck of a ship that dies carrying one asks here.
+ */
+export function ownMassOf(state, body) {
+  const flying = haulInAir(state, body.id, generationOf(body));
+  return flying ? flying.coreMass : body.mass;
+}
+
 /** May this body be a haul at all? Not the pilot, a boss or anything the solver cannot move. */
 export function canBeHauled(state, body) {
   return !!body && body.alive !== false && body.id !== state.playerId
@@ -216,6 +225,12 @@ export function noteHaulLeft(state, body, knock = null) {
   LEFT.set(body, { life: generationOf(body), tick: state.tick, knock });
 }
 
+/** The machine that knocked this body off a haul is still on it: its time apart starts when that lets go. */
+export function holdHaulKnock(state, body) {
+  const left = LEFT.get(body);
+  if (left && left.life === generationOf(body) && left.knock?.cause === 'machine') left.tick = state.tick;
+}
+
 /** The note that this life of the body came off a haul within the last `ticks`, or null. */
 function leftWithin(state, body, ticks) {
   const left = LEFT.get(body);
@@ -244,11 +259,13 @@ export function haulNoHurt(state, a, b) {
   const leftA = leftWithin(state, a, HAUL.partTicks), leftB = leftWithin(state, b, HAUL.partTicks);
   if (leftA && leftB) return true;
   // What knocked it off is still in the way, and so is the haul it came off. A hall's wall is many
-  // plates, so any of them counts; a ship is that one ship.
+  // plates, so any of them counts; a ship is that one ship. A machine drags whatever lies loose in its
+  // bed onto what it has knocked off, and first of all the scrap of the ships that were on that haul.
   const knock = (leftA || leftB)?.knock;
   if (!knock) return false;
   const other = leftA ? b : a;
   return !!other._haul || (knock.byId === other.id && knock.byGen === generationOf(other))
+    || (knock.cause === 'machine' && other.type !== 'ship' && other.type !== 'drone')
     || haulObstacle(state, other, Infinity) === 'wall';
 }
 
@@ -293,6 +310,14 @@ export function noteHaulScrap(state, core, piece) {
 }
 
 /**
+ * What comes off a haul goes on passing through the scrap that haul was passing through: it lies in the
+ * middle of it. The scrap keeps the clock.
+ */
+export function shareHaulScrap(ship, { coreId, coreGen }) {
+  ship._haulFrom = { life: generationOf(ship), coreId, coreGen };
+}
+
+/**
  * The haul that broke a ship goes through everything it left, also the shard that comes after the kill
  * and that wreck:settled does not name. `facts` is what settleFacts read inside that kill.
  */
@@ -310,14 +335,9 @@ export function settleFacts(state, p) {
   if (!victim) return null;
   const pilot = state.entities.get(state.playerId);
   const note = readHaulHit(state, victim.id, victim.occupantGeneration);
-  // A ship that carried a haul through the air weighed as much as all of it. It leaves the wreck of the
-  // one ship it was: `share` is what the pieces are to be cut to (src/systems/haul.js).
-  const flying = haulInAir(state, victim.id, generationOf(victim));
-  const mass = flying ? flying.coreMass : victim.mass;
   return {
     victimId: victim.id,
-    mass,
-    share: flying ? mass / victim.mass : 1,
+    mass: ownMassOf(state, victim),
     // May this wreck stick to a haul?
     sticks: victim.type === 'ship' && victim.data?.boss == null && isHostileForAI(state, victim, pilot),
     coreId: note ? note.coreId : null,

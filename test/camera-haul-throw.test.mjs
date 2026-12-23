@@ -142,7 +142,7 @@ test('the view opens with every ship from the third, and closes again when a kno
   assert.ok(lap(h, 24).high <= SWARM_ZOOM.rope + 1e-6, 'two left');
   h.grow(3, 28);
   settle(h);
-  h.send('haul:dropped', { count: 3 });
+  h.send('haul:dropped', { count: 3, coreId: CORE });
   settle(h);
   assert.ok(lap(h, 7).high <= SWARM_ZOOM.rope + 1e-6, 'and none, when it was put down');
 });
@@ -296,14 +296,14 @@ test('only its own burst, a catch or a drop ends the shot: no hit, no slow fligh
   assert.ok(Math.abs(frames * DT - haulDurationS) < 3 * DT, `with no word of an end it stops by itself after ${(frames * DT).toFixed(2)} s`);
 
   const dropped = flying();
-  dropped.send('haul:dropped', { count: 4 });
+  dropped.send('haul:dropped', { count: 4, coreId: CORE });
   assert.equal(tail(dropped), false);
 
   // One on the Rope as well: its own end leaves the one in the air alone.
   const both = flying();
   both.add(61, 60, 0, { type: 'wreck', radius: 7 });
   both.send('haul:grew', { count: 3, coreId: 61, memberId: 90, x: 0, z: 0, dirX: 1, dirZ: 0, radius: 12, lumpRadius: 28, word: '', victimId: null });
-  both.send('haul:dropped', { count: 3 });
+  both.send('haul:dropped', { count: 3, coreId: 61 });
   assert.equal(tail(both), true);
 
   // Caught again it is the ball on the Rope, at the size it had.

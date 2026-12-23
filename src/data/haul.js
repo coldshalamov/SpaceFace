@@ -57,9 +57,9 @@ export const HAUL = Object.freeze({
   lostFromRound: 3,
   lostTicks: 20,
 
-  // Let go, the whole haul flies as one body and bursts once: past this ellipse round the pilot, which
-  // is the edge of the picture, after this long, or on a wall, a boss or a ship too heavy for it that it
-  // closes on at `burstMinClosing`. One that has broken a ship also bursts when it falls below
+  // Let go, the whole haul flies as one body and bursts once: on its way out past this ellipse round the
+  // pilot, which is the edge of the picture, after this long, or on a wall, a boss or a ship too heavy
+  // for it that it closes on at `burstMinClosing`. One that has broken a ship also bursts when it falls below
   // `breakSpeed`; one that has met nothing flies on.
   burstSide: 300,
   burstAbove: 190,
@@ -123,6 +123,14 @@ export function haulWordFor(count) {
 /** True when a haul this far from the pilot has reached the edge of the picture. Pure. */
 export function haulOffGlass(dx, dz) {
   return Math.hypot(dx / HAUL.burstSide, dz / HAUL.burstAbove) >= 1;
+}
+
+/**
+ * True when a haul out there is leaving the picture, not flying into it from a long line. `vx`, `vz` is
+ * its speed as the pilot sees it. Pure.
+ */
+export function haulLeavesGlass(dx, dz, vx, vz) {
+  return haulOffGlass(dx, dz) && dx * vx / HAUL.burstSide ** 2 + dz * vz / HAUL.burstAbove ** 2 > 0;
 }
 
 /** True when a wreck `gap` away from a hull, closing at `closing`, reaches it within `dt`. Pure. */

@@ -899,13 +899,10 @@ export function noteHaulCaught(framingState, { count }) {
   noteHaulAboard(framingState, count, framingState.throwRadius);
 }
 
-/**
- * haul:dropped: a haul was put down with nobody throwing it. The event does not say which. With one on
- * the Rope and one in the air it is the Rope's, unless it had no ship left: that one was in the air.
- */
-export function noteHaulDropped(framingState, { count }) {
-  if (framingState.haulAboard > 0 && (count > 0 || !framingState.throwIsHaul)) framingState.haulAboard = 0;
-  else if (framingState.throwIsHaul) endThrowTail(framingState);
+/** haul:dropped: a haul was put down with nobody throwing it, the one in the air or the one on the Rope. */
+export function noteHaulDropped(framingState, { coreId }) {
+  if (framingState.throwIsHaul && coreId === framingState.throwTargetId) endThrowTail(framingState);
+  else framingState.haulAboard = 0;
 }
 
 /** One frame of a flying haul's shot. It runs whatever owns the frame, so an old burst never comes back. */
