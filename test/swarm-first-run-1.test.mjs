@@ -136,7 +136,6 @@ class FakeEl {
     this.styleProps = {}; this.hidden = false; this.textContent = '';
     this.attrs = {}; this.focused = false; this.parentNode = null;
   }
-  get classList() { return { add: (...names) => { this.className = [this.className, ...names].join(' ').trim(); }, remove() {}, toggle() {} }; }
   set className(v) { this._className = v; }
   get className() { return this._className || ''; }
   // The card screen builds its layout through the kit primitives, which add classes
