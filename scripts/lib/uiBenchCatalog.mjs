@@ -128,6 +128,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'popup-cargo', screen: 'flight', overlay: 'cargo', backdrop: 'world' },
   { id: 'popup-receipt', screen: 'flight', overlay: 'receipt', backdrop: 'world' },
   { id: 'popup-story-choice', screen: 'flight', overlay: 'story-choice', backdrop: 'world' },
+  { id: 'popup-confirm-retire', screen: 'pause', heldRanks: true, overlay: 'confirm-retire', backdrop: 'title' },
   { id: 'popup-confirm', screen: 'station', overlay: 'confirm', backdrop: 'shell' },
   { id: 'swarm-run-card', screen: 'station', overlay: 'swarm-card', backdrop: 'shell' },
   { id: 'popup-confirm-danger', screen: 'station', overlay: 'confirm-danger', backdrop: 'shell' },

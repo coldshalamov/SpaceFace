@@ -2063,6 +2063,14 @@ async function openOverlay(kind) {
     window.__BENCH_OVERLAY = lane.querySelector('.sf-toast') ? 'receipt visible' : 'receipt did not open';
     return;
   }
+  if (kind === 'confirm-retire') {
+    state.run.retireToken = 1;
+    const end = [...document.querySelectorAll('[data-action]')].find(b => /End run/i.test(b.textContent));
+    if (!end) throw new Error('Missing End run on Swarm pause');
+    end.click();
+    window.__BENCH_OVERLAY = document.querySelector('.sf-confirm') ? 'retire open' : 'retire did not open';
+    return;
+  }
   if (kind === 'confirm' || kind === 'confirm-danger') {
     const { confirm } = await import('../src/ui/confirm.js');
     const danger = kind === 'confirm-danger';

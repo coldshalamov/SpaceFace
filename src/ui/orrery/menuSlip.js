@@ -36,12 +36,21 @@ ${ROOTS} {${MENU_PRINT_TOKENS}
 /* ── The confirmation dialog ───────────────────────────────────────────────────────────────────
    A masthead (seal, flag word, hatched rule), the question in the stamp, the reading under it,
    an escapement of ticks, and the verbs. Nothing is rounded past the keycap's three pixels. */
-#sf-confirm-root { background:rgb(5 6 9 / .88); }
+#sf-confirm-root { background:radial-gradient(ellipse, rgb(5 6 9 / .64), rgb(5 6 9 / .36)); }
 body ${C} {
+  --rim:var(--menu-yellow);
+  --rivet:radial-gradient(circle at 45% 38%, #e9dfc5 0 1px, #736f62 2px, #383833 3px, #090a0c 4px, transparent 5px);
   gap:0; padding:0; width:min(100%, 600px);
-  border:1px solid var(--slip-hair); border-top:2px solid var(--menu-yellow); border-radius:3px;
-  background:var(--slip-ink); box-shadow:var(--slip-drop); color:var(--menu-bone); font-family:var(--menu-type); }
-body ${C}.sf-confirm--danger { border-top-color:var(--slip-red); }
+  border:1px solid #645c4d; border-top:4px solid var(--rim); border-radius:2px;
+  background:
+    var(--rivet) left 7px top 8px / 12px 12px no-repeat,
+    var(--rivet) right 7px top 8px / 12px 12px no-repeat,
+    var(--rivet) left 7px bottom 6px / 12px 12px no-repeat,
+    var(--rivet) right 7px bottom 6px / 12px 12px no-repeat,
+    linear-gradient(108deg,#252729,#101417 44%,#18191a);
+  box-shadow:inset 0 1px #fff3,inset 0 -4px #06080a,0 8px 0 -2px #080a0b,0 18px 46px #000b;
+  color:var(--menu-bone); font-family:var(--menu-type); }
+body ${C}.sf-confirm--danger { --rim:var(--slip-red); }
 body ${PLATE} .sf-confirm__head {
   display:flex; align-items:center; gap:12px; padding:10px 28px 9px; margin:0;
   border-bottom:1px solid var(--slip-hair); color:var(--menu-yellow); }
@@ -59,7 +68,7 @@ body ${PLATE} .sf-confirm__flag {
   color:inherit; }
 body ${C} .sf-confirm__title {
   margin:24px 28px 0; font:800 calc(clamp(28px, 3.6vh, 38px) * var(--sf-text-scale, 1))/1.1 var(--menu-stamp); font-variation-settings:normal;
-  letter-spacing:.005em; text-transform:none; color:var(--menu-bone); text-shadow:none; text-wrap:balance; }
+  letter-spacing:.005em; text-transform:uppercase; color:var(--menu-bone); text-shadow:none; text-wrap:balance; }
 body ${C} .sf-confirm__body {
   margin:10px 28px 0; font:450 max(17px, var(--dp-fs-body, 17px))/1.5 var(--menu-type); letter-spacing:0; color:var(--slip-copy); }
 /* the loss statement: a red rail and the words, nothing boxed */
@@ -106,7 +115,7 @@ body ${C} .sf-swarm-card__threat:is(:hover, :focus-visible) { border-color:var(-
 body ${C}:has(.sf-swarm-card__body) { width:min(100%, 704px); }
 body ${C} .sf-confirm__keys { flex:none; }
 @media (max-height:560px), (max-width:540px) {
-  body ${C} .sf-confirm__head { padding:6px 16px; }
+  body ${C} .sf-confirm__head { padding:6px 24px; }
   body ${C} :is(.sf-confirm__title, .sf-confirm__body, .sf-swarm-card__body, .sf-confirm__note) { margin-inline:16px; }
   body ${C} .sf-confirm__title { margin-top:14px; }
   body ${C} .sf-confirm__keys { margin-top:16px; padding:14px 16px; }
