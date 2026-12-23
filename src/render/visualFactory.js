@@ -3242,7 +3242,7 @@ const foundryFreightMaterial = () => getMaterial('foundrytoy:freight-steel', () 
 /**
  * The Foundry crane's steel billet (src/data/foundryArenaPlan.js FOUNDRY_BILLET): a square-section
  * ingot exactly on its floor collider's box (sg02's rock box, half extents 0.78 x 0.8 x 0.86 of the
- * radius), worn bolted steel with a clamp boss on top and the last heat broken along its top edges. The
+ * radius), worn bolted steel with a clamp boss and banks of hot vents on the cheeks. The
  * Foundry set hangs the same build (same shared geometry and materials) on the crane's trolley when a
  * round clear takes the live load off the clamp, so the trolley carries it home without a blink.
  */
@@ -3255,17 +3255,31 @@ export function buildFoundryBillet(e) {
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
-  // Each edge cools from its corners in: [from, to, width] along the edge, -1 to 1, width in shares of the radius.
-  const rim = getGeometry('foundry:billet-rim:' + R, () => mergeCompatibleGeometries([
-    [-1.02, -0.52, 0.055], [-0.44, 0.1, 0.03], [0.3, 0.48, 0.022], [0.62, 1.02, 0.045],
-  ].flatMap(([from, to, width]) => [-1, 1].flatMap(side => {
-    const w = width * R, mid = side * (from + to) / 2, long = to - from;
-    return [
-      new THREE.BoxGeometry(long * hx, w, w).translate(mid * hx, hy, side * hz),
-      new THREE.BoxGeometry(w, w, long * hz).translate(-side * hx, hy, mid * hz),
-    ];
-  }))));
-  g.add(new THREE.Mesh(rim, foundryEmberMaterial()));
+  // Pairs of recessed slots in the clamp cheeks. A dark lip falls away to
+  // red heat with a few white pinches. The steel between them stays cold.
+  const vents = getGeometry('foundry:billet-vents:' + R, () => {
+    const positions = [], colors = [], indices = [];
+    for (const side of [-1, 1]) for (const end of [-1, 1]) {
+      for (let slot = 0; slot < 4; slot++) {
+        const x = side * .8 * hx;
+        const z = end * (.43 + slot * .125) * hz;
+        for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+          const k = positions.length / 3;
+          const heat = (1 - Math.abs(i) * .5) * (1 - .5 * Math.abs(j)) * (.6 + .36 * Math.sin(slot * 5 + side * end));
+          positions.push(x + i * .072 * hx + j * .016 * hx, hy + .12, z + j * .026 * hz);
+          colors.push(.003 + heat, .004 + heat ** 2, .006 + heat ** 3);
+          if (i > -2 && j > -2) indices.push(k - 6, k - 1, k, k, k - 5, k - 6);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    geo.setIndex(indices);
+    return geo;
+  });
+  g.add(new THREE.Mesh(vents, getMaterial('foundry:vent-heat',
+    () => new THREE.MeshBasicMaterial({ color: foundryCoreColor(), vertexColors: true }))));
   g.userData.kind = 'prop';
   g.userData.roomToy = 'billet';
   return g;
@@ -7960,7 +7974,7 @@ function remainShellMaterial(kind, family) {
   const emi = remainChannel(family, 'bodyEmissive', [0, 0, 0]);
   return getMaterial(`remain:${kind}:shell:${col.getHexString()}:${emi.getHexString()}`,
     () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: col, emissive: emi, emissiveIntensity: 0.55,
+      color: col.clone().multiplyScalar(0.72), emissive: emi, emissiveIntensity: 0.09, // more glow than this hides the facets
       roughness: 0.74, metalness: 0.12,
       userData: { spacefaceBakedFacets: true },
     }), SHARED_MATERIAL_ROLE.HULL));
@@ -8081,28 +8095,52 @@ function buildRemainHuskShards(g, kind, family) {
     { rotation: [0.1, -0.7, 0.35] });
 }
 
-// acid_sac — the spitter's thrown sac: a drooping membrane bulb, a tied neck stem, and the
-// hot bead at the knot that telegraphs "this one bursts".
+// acid_sac — the spitter's thrown sac: a dark ribbed bladder swollen over its acid, tied at the
+// neck. The glow is only what shows through the creases and at the knot, so it reads as a full
+// skin under any light: a bladder that is all glow has no shading and lands as a green dot.
+const SAC_RIBS = 7;
+function acidSacSkin() {
+  const skin = new THREE.SphereGeometry(1, SAC_RIBS * 4, 10);
+  const p = skin.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const rib = Math.abs(Math.sin(Math.atan2(z, x) * SAC_RIBS / 2)) ** 0.7;
+    const r = 0.47 + 0.16 * rib * Math.sqrt(Math.hypot(x, z));
+    p.setXYZ(i, x * r, y * r * 0.85 + 0.05, z * r * 0.92);
+  }
+  skin.computeVertexNormals();
+  return skin;
+}
 function buildRemainAcidSac(g, kind, family) {
-  const shell = remainGlowMaterial(kind, family, 1.15);
-  const bead = remainGlowMaterial(kind, family, 2.4);
-  remainMesh(g, 'remain:acid_sac:body', () =>
-    new THREE.SphereGeometry(0.6, 14, 10).scale(1, 0.85, 0.92).translate(0, 0.05, 0),
-    shell, 'BroodRemain_AcidSac_Body');
+  const shell = remainGlowMaterial(kind, family, 0.16);
+  const acid = remainGlowMaterial(kind, family, 2.4);
+  remainMesh(g, 'remain:acid_sac:body', acidSacSkin, shell, 'BroodRemain_AcidSac_Body');
   remainMesh(g, 'remain:acid_sac:neck', () =>
     new THREE.CylinderGeometry(0.08, 0.15, 0.34, 7),
     shell, 'BroodRemain_AcidSac_Neck', [0.12, 0.56, 0.05], null, { rotation: [0.1, 0, -0.55] });
+  remainMesh(g, 'remain:acid_sac:acid', () => new THREE.SphereGeometry(0.51, 14, 8).scale(1, 0.85, 0.92).translate(0, 0.05, 0),
+    acid, 'BroodRemain_AcidSac_Acid');
   remainMesh(g, 'remain:acid_sac:bead', () =>
     new THREE.SphereGeometry(0.13, 8, 6),
-    bead, 'BroodRemain_AcidSac_Bead', [0.22, 0.7, 0.08]);
+    acid, 'BroodRemain_AcidSac_Bead', [0.22, 0.7, 0.08]);
 }
 
 // horn_plate — the charger's heavy wedge: a flat triangular plate broken off the skull boss.
 // The biggest, bluntest silhouette — "this one is just heavy".
+// Grown in stepped rings, with a ridge along the top so the two cheeks take the light differently.
+function hornGeometry() {
+  const horn = new THREE.ConeGeometry(0.66, 1.4, 3, 8);
+  const p = horn.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const ring = Math.round((0.7 - p.getY(i)) / 0.175);
+    if (ring % 2 && ring < 8) p.setXYZ(i, p.getX(i) * 0.78, p.getY(i), p.getZ(i) * 0.78);
+  }
+  return horn.rotateZ(-Math.PI / 2).rotateX(Math.PI).scale(1, 0.55, 1);
+}
 function buildRemainHornPlate(g, kind, family) {
   const shell = remainShellMaterial(kind, family);
   remainMesh(g, 'remain:horn_plate:wedge', () =>
-    new THREE.ConeGeometry(0.66, 1.4, 3).rotateZ(-Math.PI / 2).scale(1, 0.42, 1),
+    hornGeometry(),
     shell, 'BroodRemain_HornPlate_Wedge');
   remainMesh(g, 'remain:horn_plate:boss', () =>
     new THREE.BoxGeometry(0.42, 0.4, 0.8),

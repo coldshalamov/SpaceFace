@@ -7,12 +7,12 @@
 //            where the stick aims.
 //   sweep    the first 120 ms of a lock: part of it leaves the mouse and closes round the target from both
 //            sides. The bright centre stays at the mouse, because the Rope still reads it.
-//   locked   the hoop under the hull, and a HARD lead glyph (thin cross inside a diamond) where the guns
+//   locked   teeth beside the hull, and a HARD lead glyph (thin cross inside a diamond) where the guns
 //            meet the target: its presented position plus the sim's `state.player.aimLead` (dx, dz), or its
 //            centre when there is no lead. Dragging the leash pulls a taut strand out of the glyph; the
 //            glyph itself stays on the aim. Hit ticks (shield white, hull red, kill lamp-hot; 130 ms, kill
 //            240 ms) flash on the glyph, or on the free pointer when nothing is locked.
-//   let go   everyone who was the hoop flies home.
+//   let go   the grains marking the hull fly home.
 //
 // In Adventure it is the ship's plain dot until the pilot finds the swarm (`state.player.pointerBond`,
 // written by systems/pointerBond.js). Everything it marks is still marked, by still grains that do not fly.
@@ -171,7 +171,7 @@ export function createTargetReticle({
   let cx = 0; let cz = 0;      // the pointer when free, else target + lean
   let leanX = 0; let leanZ = 0;
   let unseen = true;           // the last frame drew no pointer, so nothing may travel out of it
-  // The lock's sound twin: 'land' heard exactly once per lock (the hoop closing), no matter how
+  // The lock's sound twin: 'land' heard exactly once per lock (the teeth closing), no matter how
   // many frames the lock is held. Reset on every new lock and drop.
   let lockLanded = false;
   function fireLockCue(phase, id) {
@@ -376,7 +376,7 @@ export function createTargetReticle({
     m.r0 = ink.r; m.g0 = ink.g; m.b0 = ink.b;
   }
 
-  // The first help it ever gives: a broken red arc under one scrapper, once. It changes no target and no aim.
+  // The first help it ever gives: two short red marks beside one scrapper, once. It changes no target and no aim.
   function scout(state, camera, step) {
     if (scoutT < 0) return;
     if (swarm.waking) return;

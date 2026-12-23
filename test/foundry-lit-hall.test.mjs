@@ -69,7 +69,22 @@ test('Foundry work lights sit below warnings and the crane hands off the same ho
   const warning = find('blast door lamps').material.color;
   const core = foundryCoreColor();
   assert.ok(work.r < 1 && warning.r > 1 && core.r > warning.r);
-  assert.equal(find('billet drop zone').material, find('blast door lamps').material);
+  const drop = find('billet drop zone');
+  assert.equal(drop.material.customProgramCacheKey(), find('blast door lamps').material.customProgramCacheKey());
+  assert.ok(drop.material.transparent && !drop.material.depthWrite);
+  const { position, color } = drop.geometry.attributes;
+  set.warnCrane({ entityId: 5, x: 150, z: 280, radius: 40, releaseAt: 2 });
+  const start = position.getX(0);
+  const initial = color.array.slice();
+  set.frame(.016, null, { simTime: 1.2 });
+  assert.ok(position.getX(0) < start, 'the shadow advances under the suspended load');
+  assert.notDeepEqual(color.array, initial, 'the lenses chase');
+  set.frame(.016, null, { simTime: 1.4, flashReduce: true });
+  const steady = color.array.slice();
+  set.frame(.016, null, { simTime: 1.7, flashReduce: true });
+  assert.deepEqual(color.array, steady);
+  set.releaseCrane({ entityId: 5 });
+  assert.equal(drop.visible, false);
   const factory = createVisualFactory();
   const billet = factory.build({
     type: FOUNDRY_BILLET.entityType, radius: FOUNDRY_BILLET.radius,

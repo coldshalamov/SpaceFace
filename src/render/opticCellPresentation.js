@@ -397,7 +397,7 @@ function includePrismRefraction(object, material, camera, width, height, rect) {
 
 function buildOpticDiamondMaterial() {
   // The refracted backdrop and interior facets carry the live optical cue.
-  // Object-space growth bands give the crystal depth without another texture or surface.
+  // Object-space faces and broken growth veils give the crystal depth without another texture or surface.
   const material = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(0x95bed3),
     roughness: 0.18,
@@ -424,7 +424,7 @@ function buildOpticDiamondMaterial() {
   material.transparent = false;
   material.opacity = 1;
   material.depthWrite = true;
-  material.customProgramCacheKey = () => 'spaceface-optic-prism-veils';
+  material.customProgramCacheKey = () => 'spaceface-optic-prism-cut';
   material.onBeforeCompile = (shader) => {
     const position = 'varying vec3 vSfPrismLocal;';
     shader.vertexShader = shader.vertexShader
@@ -437,10 +437,15 @@ function buildOpticDiamondMaterial() {
       .replace('#include <map_fragment>', [
         '#include <map_fragment>',
         'vec3 sfP = vSfPrismLocal;',
-        'float sfGrowth = fract(dot(sfP, vec3(3.8, 2.1, -3.1)) + dot(sfP, sfP) * 0.32);',
-        'float sfVeil = smoothstep(0.08, 0.22, sfGrowth) * (1.0 - smoothstep(0.27, 0.65, sfGrowth));',
-        'diffuseColor.rgb *= mix(vec3(0.60, 0.77, 0.91), vec3(1.18, 1.24, 1.21), sfVeil);',
-        'totalEmissiveRadiance *= mix(0.64, 1.32, sfVeil);',
+        // Each cut face holds its own share of the light, so the stone turns as it tumbles.
+        'vec3 sfCut = normalize(cross(dFdx(sfP), dFdy(sfP)) + vec3(1e-7));',
+        'float sfFace = 0.5 + 0.5 * sin(dot(sfCut, vec3(5.1, 3.7, -4.3)));',
+        'float sfBend = sin(sfP.y * 3.1 + sin(sfP.x * 5.3 - sfP.z * 4.1));',
+        'float sfGrowth = fract(dot(sfP, vec3(1.7, 0.9, -1.3)) + sfBend * 0.19);',
+        'float sfVeil = smoothstep(0.42, 0.5, sfGrowth) * (1.0 - smoothstep(0.5, 0.74, sfGrowth))',
+        '  * smoothstep(-0.15, 0.75, sin(sfP.x * 6.1 + sfP.y * 2.3 + sfBend * 1.6));',
+        'diffuseColor.rgb *= mix(vec3(0.34, 0.50, 0.68), vec3(1.06, 1.16, 1.18), sfFace * sfFace) + sfVeil * 0.22;',
+        'totalEmissiveRadiance *= mix(0.10, 1.05, sfFace * sfFace) + sfVeil * 0.42;',
       ].join('\n'));
   };
   return stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.GLASS);
@@ -617,7 +622,7 @@ function dressOpticDetails(root, body, entity, kind) {
       const a = rnd() * Math.PI * 2;
       const rr = 0.15 + rnd() * 0.32;
       shard.position.set(Math.cos(a) * rr * 0.62, (rnd() - 0.42) * 0.9, Math.sin(a) * rr * 0.62);
-      shard.scale.setScalar(0.7 + rnd() * 0.8);
+      shard.scale.setScalar(0.35 + rnd() * 0.4); // longer than this breaks the skin at the waist
       shard.rotation.set(rnd() * Math.PI, rnd() * Math.PI, rnd() * Math.PI);
       shard.userData.spacefaceTags = { greeble: true };
       shard.userData.asteroidInstanceDetail = true;

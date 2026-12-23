@@ -4,8 +4,7 @@
 //
 //   LOOSE   two shoals chasing each other round the centre, with real depth. Left alone they set into an
 //           arc of gear teeth that ticks, then melt again. A fast hand streams them out behind it.
-//   MARK    a tilted hoop closed under the target. Its far side goes behind the hull. Red with inward
-//           teeth is hostile, four grey brackets is a thing, a ring of blue dots is a friend.
+//   MARK    two banks of teeth point at a hostile, square brackets hold cargo, blue pins mark a friend.
 //   HAND    the corners of whatever Telekinesis has hold of.
 //   GRIP    a small claw on the Rope just short of what it holds. Nothing is ever drawn over the ball, and
 //           nothing counts it: the ball is the thing to look at.
@@ -402,68 +401,50 @@ export function createLivingPointer() {
     X = c.x + (r.x * DX + u.x * DY) * c.wpp; Y = (r.y * DX + u.y * DY) * c.wpp; Z = c.z + (r.z * DX + u.z * DY) * c.wpp;
   }
 
-  // The hoop is a circle leaning into the picture, so it stays an ellipse from any camera. It hangs a
-  // little low: the near side passes below the hull and the far side tucks in behind it.
   const LEAN = 0.5;
-  function hoop(m, ang, far) {
-    const c = Math.cos(ang), s = Math.sin(ang), rad = m.radius * far;
-    plane(m.x, 0, m.z, c * rad, s * rad * LEAN - m.r * 0.3, s * Math.min(rad * 0.85, m.r * 1.15) + m.r * 0.12);
-  }
-  function layRound(m, ang, l) { lay(-Math.sin(ang) * l, Math.cos(ang) * l * LEAN, Math.cos(ang) * l * 0.5); }
-  function layIn(m, ang, l) { lay(-Math.cos(ang) * l, -Math.sin(ang) * l * LEAN, -Math.sin(ang) * l * 0.5); }
-  function stroke(m, x, y, dx, dy, w) { // one bar of a letter under the hoop, px
+  function stroke(m, x, y, dx, dy, w) { // one bar of a letter under the mark, px
     const px = m.wpp, low = -(m.radius * LEAN + m.r * 0.3) - 11 * px;
     plane(m.x, 0, m.z, x * px, low + y * px, -m.r * 1.2);
     lay(dx * px, dy * px, 0); W = w; DEEP = false;
     tint(WHITE, 1, 0.9); INK = 9;
   }
 
-  const SECTORS = 20; // of 24: the hoop is broken in four places, unevenly, so you can see it tick
-  const sectorAt = (n) => n + (n >= 5 ? 1 : 0) + (n >= 11 ? 2 : 0) + (n >= 17 ? 1 : 0);
   const markCount = (m) => (m.scout ? 14 : m.klass === 'hostile' ? 72 : (m.klass === 'friendly' ? 40 : 44)
     + (m.hail ? 11 : 0) + (m.letter ? 3 : 0));
   function placeMark(j) {
     const m = F.mark;
-    const still = F.reduced || F.asleep;
-    const turn = still || m.out ? 0 : escapementAngle(F.t);
     DEEP = true; INK = 7;
-    const close = m.ready ? 0.88 : 1;
-    if (m.scout) {
-      const ang = 3.5 + (j / 13) * 1.9;
-      hoop(m, ang, 1); layRound(m, ang, m.radius * 0.05); W = 1.2; A = 0.9; HEAT = 0.3;
-      R = m.r0; G = m.g0; B = m.b0;
-      return;
-    }
-    if (m.klass === 'hostile') {
-      if (j < SECTORS * 3) {
-        const kind = j % 3, n = sectorAt((j / 3) | 0);
-        const ang = (n + (kind === 0 ? 0.5 : kind === 1 ? 0.22 : 0.78)) * P.stepRad + turn;
-        if (kind === 0) { hoop(m, ang, 0.87 * close); layIn(m, ang, m.radius * 0.085); W = 1.45; }
-        else { hoop(m, ang, close); layRound(m, ang, m.radius * 0.058); W = 1.15; }
-        A = kind === 0 ? 1 : 0.92; HEAT = kind === 0 ? 0.55 : 0.2;
+    // Keep the vertical axis open. Two banks slide inward on a clean throw.
+    // The upper and lower teeth still pass behind and in front of the hull.
+    const hostile = m.klass === 'hostile', friendly = m.klass === 'friendly';
+    const plain = m.scout ? 14 : hostile ? 72 : friendly ? 40 : 44;
+    if (j < plain) {
+      const side = j & 1 ? 1 : -1, n = j >> 1;
+      const r = m.radius * (m.ready ? .88 : 1);
+      if (hostile || m.scout) {
+        const bank = m.scout ? 0 : Math.floor(n / 18);
+        const t = m.scout ? n / 3 - 1 : (n % 18) / 8.5 - 1;
+        const x = .77 + .16 * bank + .2 * Math.abs(t);
+        plane(m.x, 0, m.z, side * r * x, r * t * .34 - m.r * .19, m.r * t);
+        lay(side * Math.sign(t) * r * .013, r * .022, m.r * .062);
+        W = bank || m.scout ? .85 : 1.32;
+        A = bank ? .58 : .98; HEAT = bank ? .08 : .45;
+      } else if (friendly) {
+        const t = (Math.floor(n / 4) - 2) * .18;
+        plane(m.x, 0, m.z, side * r * (.89 + (n % 4) * .034), r * t - m.r * .19, t * m.r * 2);
+        lay(0, 0, 0); W = t === 0 ? 1.7 : 1; A = .93; HEAT = .4;
       } else {
-        // Three short arcs inside, running the other way.
-        const n = j - SECTORS * 3, ang = ((n / 4) | 0) * (TAU / 3) + (n % 4) * 0.13 - turn;
-        hoop(m, ang, 0.7 * close); layRound(m, ang, m.radius * 0.035); W = 0.9; A = 0.7; HEAT = 0.1;
+        const end = n < 11 ? 1 : -1, k = n % 11;
+        const h = Math.max(0, k - 6), v = end * (.42 - .047 * Math.max(0, 6 - k));
+        plane(m.x, 0, m.z, side * r * (.95 - h * .05), r * v - m.r * .19, v * m.r * 2);
+        lay(h ? r * .026 : 0, h ? 0 : r * .025, 0);
+        W = 1; A = m.out ? (k & 1 ? .12 : .5) : .88; HEAT = m.out ? 0 : .15;
       }
-    } else if (m.klass === 'friendly') {
-      if (j < 40) {
-        const ang = (j / 40) * TAU + turn;
-        hoop(m, ang, 1); layRound(m, ang, 0); W = j % 4 ? 1.1 : 1.9; A = j % 4 ? 0.8 : 1; HEAT = 0.4;
-      }
-    } else if (j < 44) {
-      const c = (j / 11) | 0, n = j % 11, end = n > 8;
-      const ang = (c + 0.5) * (TAU / 4) + turn + (end ? (n === 9 ? -1 : 1) * 0.42 : (n - 4) * 0.105);
-      hoop(m, ang, end ? 0.9 : 1);
-      if (end) layIn(m, ang, m.radius * 0.07); else layRound(m, ang, m.radius * 0.046);
-      W = 1; A = 0.88; HEAT = 0.15;
-      if (m.out) { A = n & 1 ? 0.12 : 0.5; HEAT = 0; }
     }
-    const plain = m.klass === 'hostile' ? 72 : m.klass === 'friendly' ? 40 : 44;
     if (j >= plain) {
       const extra = j - plain;
       if (m.hail && extra < 11) {
-        // Somebody will answer: a point with two arcs going out from it, over the top of the hoop.
+        // Somebody will answer: a point with two arcs going out from it, over the top of the mark.
         const px = m.wpp, high = m.radius * LEAN - m.r * 0.3 + 9 * px;
         if (extra === 0) { plane(m.x, 0, m.z, 0, high, -m.r * 1.2); lay(0, 0, 0); W = 1.9; }
         else {

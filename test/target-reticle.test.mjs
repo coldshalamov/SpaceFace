@@ -137,16 +137,16 @@ test('a lock shows its aim on the first frame, and grains fly out and close the 
   assert.equal(m.landed, 1); assert.ok(m.visible && m.grains > 40);
   assert.equal(m.klass, SIGIL_CLASS.HOSTILE);
   assert.ok(reticle.swarm.count(POINTER_ROLE.LOOSE) >= 28, 'some always stay with the hand');
-  // The hoop's far side is behind the hull and its near side in front, both in the picture's own depth.
-  const { aGlass } = reticle.mesh.geometry.attributes;
-  const hoop = drawn(reticle, 0).filter((p) => aGlass.getZ(p.i) === 2);
-  assert.ok(hoop.length === m.grains, 'the hull can hide it');
-  const ys = hoop.map((p) => reticle.mesh.geometry.attributes.aAt.getY(p.i));
-  assert.ok(Math.min(...ys) < -5 && Math.max(...ys) > 5, `leans through the hull, ${Math.min(...ys)} to ${Math.max(...ys)}`);
+  const { aGlass, aAt } = reticle.mesh.geometry.attributes;
+  const teeth = drawn(reticle, 0).filter(p => aGlass.getZ(p.i) === 2);
+  assert.equal(teeth.length, m.grains, 'the hull can hide the mark');
+  assert.ok(teeth.every(p => Math.abs(p.x + 30) > 5), 'no ring across the target');
+  const ys = teeth.map(p => aAt.getY(p.i));
+  assert.ok(Math.min(...ys) < -5 && Math.max(...ys) > 5, 'the teeth lean through the hull');
   reticle.dispose();
 });
 
-test('object locks draw the gray 0.8x circle; a game focus draws blue', () => {
+test('object locks draw the gray 0.8x brackets; a game focus draws blue', () => {
   flight = true;
   const a = rig();
   a.move(500, 400); a.run(0.05);

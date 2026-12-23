@@ -1516,6 +1516,52 @@ function packagedFitRadius(entity, spec) {
   return Number(entity && entity.radius) || 1;
 }
 
+// The shop light is directly above a wall gun. White ceramic clips there even
+// with its maps intact. Seat a pair of gunmetal breeches in the same receiver
+// envelope. The cheeks, bolts and louvres share the head's one material slot.
+function dressFloorOffer(group, pad, file) {
+  if (!pad) return;
+  if (file === 'pods/pod_cargo_container.glb') {
+    // The pulsing hoop belongs to loose cargo. A till already has a work light.
+    group.getObjectByName('LOD0_MOTION_POD_PING_Lights_Cyan')?.removeFromParent();
+    return;
+  }
+  if (file !== 'weapons/weapon_turret_dual.glb') return;
+  const head = group.getObjectByName('Turret_Head');
+  if (!head?.isMesh) return;
+  const original = head.geometry;
+  if (!original.boundingBox) original.computeBoundingBox();
+  const size = original.boundingBox.getSize(new THREE.Vector3());
+  const center = original.boundingBox.getCenter(new THREE.Vector3());
+  const pieces = [];
+  const part = (x, y, z, w, h, d, hex) => {
+    const geo = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const shade = new THREE.Color(hex);
+    const colors = [];
+    for (let i = 0; i < geo.attributes.position.count; i++) {
+      const gain = geo.attributes.normal.getY(i) > .5 ? 1 : .46;
+      colors.push(shade.r * gain, shade.g * gain, shade.b * gain);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    pieces.push(geo);
+  };
+  part(0, -.18, 0, .91, .64, .89, 0x303b49);
+  for (const side of [-1, 1]) {
+    part(0, .1, side * .275, 1, .52, .33, 0x344151);
+    part(-.05, .16, side * .46, .71, .34, .08, 0xaf6e21);
+    part(.33, .4, side * .275, .12, .08, .32, 0xb07825);
+    for (const x of [-.38, .43]) part(x, .43, side * .29, .075, .14, .07, 0xadb8bc);
+    for (let i = 0; i < 4; i++) part(-.24 + i * .13, .405, side * .275, .064, .09, .245, 0x121a25);
+  }
+  head.geometry = mergeCompatibleGeometries(pieces).scale(size.x, size.y, size.z)
+    .translate(center.x, center.y, center.z);
+  head.material = cloneMaterialPreservingShaderHooks(head.material);
+  head.material.vertexColors = true;
+  head.material.roughness = .83;
+  head.material.metalness = .42;
+  head.material.clearcoat = 0;
+}
+
 function attachPackagedScenarioProp(root, entity, options = {}) {
   if (!root || !root.userData) return root;
   if (root.userData.authoredPackageUrl) return root;
@@ -1714,6 +1760,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
           root.userData.authoredAssetState = 'unavailable';
           return false;
         }
+        dressFloorOffer(packaged, pad, spec.file);
         claimLamp = prepareGenericCargoMaterials(packaged, root, liveEntity, spec);
         // One released latch's painted shell; clone before tinting so shared steel and
         // every other salvage clamp retain their authored materials.

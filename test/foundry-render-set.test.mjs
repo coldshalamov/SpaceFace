@@ -166,7 +166,11 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const glow = heat.geometry.attributes.position;
   const under = Array.from({ length: glow.count }, (_, i) => i).filter(i => glow.getY(i) < FOUNDRY_DECK_Y + 0.78
     && Math.abs(glow.getX(i) - startBed.x) <= startBed.length / 2 + 1e-3 && Math.abs(glow.getZ(i) - startBed.z) <= startBed.depth / 2);
-  assert.equal(new Set(under.map(i => glow.getX(i))).size, 2, 'live heat runs the whole length under the start press slats');
+  const span = under.map(i => glow.getX(i));
+  assert.ok(Math.abs(Math.max(...span) - Math.min(...span) - startBed.length) < .001,
+    'live heat runs the whole length under the start press slats');
+  assert.ok(new Set(under.map(i => heat.geometry.attributes.color.getX(i))).size > startBed.gaps,
+    'each hot seam cools towards the iron');
   // The hearth burns below its bars: every fire vertex under the ribs' tops, dimmed where the two crossbeams run.
   const { count, pitch, width, length, lift } = FOUNDRY_HEARTH_LANES;
   const lane = Array.from({ length: glow.count }, (_, i) => i).filter(i => Math.abs(glow.getY(i) - FOUNDRY_DECK_Y - lift) < 1e-3

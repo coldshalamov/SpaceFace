@@ -416,10 +416,12 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
     const angle = unit(seed, 150 + i) * TAU;
     const chip = i >= sparks && i < sparks + chips, grain = i >= sparks + chips;
     const speed = (chip ? 90 : grain ? 38 : 170) + unit(seed, 250 + i) * (chip ? 140 : grain ? 60 : 280);
+    // Narrow cooling splinters catch the light at different angles.
+    const glint = chip ? .22 + unit(seed, 340 + i) ** 3 : 0;
     fx._spark(x, chip ? 2.5 : 1.5, z, vx + Math.cos(angle) * speed, 0, vz + Math.sin(angle) * speed,
-      t, chip ? 2.2 : grain ? 1.4 : 0.6, chip ? 2.4 : grain ? 1.5 : 0.8,
-      chip ? 1.7 : 0.22, 0, chip ? 0.006 : 0.035,
-      chip ? 0.85 : grain ? 0.3 : 4, chip ? 0.36 : grain ? 0.23 : 1.8, chip ? 0.1 : grain ? 0.17 : 0.35,
+      t, chip ? 2.2 : grain ? 1.4 : 0.6, chip ? .58 + glint * .54 : grain ? .78 : 0.8,
+      chip ? .32 : 0.22, 0, chip ? 0.012 : 0.035,
+      chip ? glint : grain ? 0.3 : 4, chip ? glint * .45 : grain ? 0.23 : 1.8, chip ? glint * .14 : grain ? 0.17 : 0.35,
       0.15, 0.1, 0.075, chip ? SPARK_SHAPE.CHIP : grain ? SPARK_SHAPE.GRAIN : SPARK_SHAPE.STREAK,
       chip || grain ? SPARK_MATTER : SPARK_ADD);
   }
