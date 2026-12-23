@@ -290,13 +290,11 @@ test('1/2/3 and a click ask the owner through run:pilotCardRequested; the view n
   // The answer is pending until the run changes: a second press does not double-send.
   assert.equal(view.key(key('1')), true);
   assert.equal(bus.of(PILOT_CARD_INTENT).length, 1);
-  // The owner commits; the screen waits through the confirmation before it closes.
+  // The owner commits; the strike never holds the screen open.
   state.run.pilot.nodes.push('bruiser_billiards');
   state.run.pilot.banked = 0;
   state.run.pilot.offer = null;
   view.tick(1100);
-  assert.equal(view.closed, false);
-  view.tick(1300);
   assert.equal(view.closed, true);
 
   const second = mountView(runState());
@@ -304,6 +302,21 @@ test('1/2/3 and a click ask the owner through run:pilotCardRequested; the view n
   assert.deepEqual(second.bus.of(PILOT_CARD_INTENT), [{ index: 2 }]);
   // Source pin: the screen only ever speaks intents.
   assert.equal(second.bus.of('run:pilotCardChosen').length, 0);
+});
+
+test('the final strike survives a synchronous close without taking input', () => {
+  const state = runState();
+  const { view, doc, bus } = mountView(state);
+  for (const card of view.cards) {
+    card.getBoundingClientRect = () => ({ left: 10, top: 20, width: 300, height: 500 });
+    card.cloneNode = () => Object.assign(doc.createElement('button'), { dataset: { ...card.dataset } });
+  }
+  bus.on(PILOT_CARD_INTENT, () => view.destroy());
+  view.choose(1);
+  const layer = doc.body.children[0];
+  assert.equal(layer.inert, true);
+  assert.equal(layer.children[1].dataset.chosen, '1');
+  layer.remove = () => doc.body.removeChild(layer);
 });
 
 test('a second banked pick shows the fresh hand in place and restarts the breath', () => {

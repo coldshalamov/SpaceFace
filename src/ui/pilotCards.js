@@ -56,8 +56,6 @@ export function kilnOfferOfRun(run) {
 }
 /** How long an intent may go unanswered before the card says it did not register. */
 const PENDING_GIVE_UP_MS = 1500;
-const PICK_CONFIRM_MS = 300;
-const PICK_PIP_FILL_MS = 180;
 
 // One colour and one icon per branch. The branch NAME always prints beside the colour, so colour
 // is never the only channel.
@@ -346,14 +344,13 @@ export function injectHeldRanksCss(doc) {
  *  and the strip's `.sf-held-ranks__pips` are the same row at two sizes. */
 function buildPips(doc, { held, total, wrapClass, pipClass, keepNext = false }) {
   const wrap = make(doc, 'span', wrapClass);
-  let next = null;
   for (let i = 0; i < total; i += 1) {
     const pip = make(doc, 'span', pipClass);
     if (i < held) pip.dataset.held = '1';
-    else if (keepNext && i === held) { pip.dataset.next = '1'; next = pip; }
+    else if (keepNext && i === held) pip.dataset.next = '1';
     wrap.appendChild(pip);
   }
-  return { wrap, next };
+  return { wrap };
 }
 
 function clearChildren(el) {
@@ -536,7 +533,6 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   let current = null;       // the hand last drawn
   let cards = [];           // the card buttons, in the hand's order
   let cardTakes = [];       // each card's footer action word (updated on press, reset on refuse)
-  let nextPips = [];        // each card's outlined pip, if it has one
   let pending = null;       // { at, kind, index }
   let closed = false;
   let generation = 0;
@@ -573,7 +569,6 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       const { held, max } = face.rank;
       const pips = buildPips(doc, { held, total: max, wrapClass: 'pc__pips', pipClass: 'pc__pip', keepNext: true });
       pips.wrap.dataset.rank = `${held + 1}/${max}`;
-      nextPips[index] = pips.next;
       top.appendChild(pips.wrap);
     }
 
@@ -618,6 +613,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   }
 
   function clearChosenState() {
+    pending?.cancelStrike?.();
+    delete hand.dataset.struck;
     for (let i = 0; i < cards.length; i += 1) {
       delete cards[i].dataset.chosen;
       delete cards[i].dataset.dimmed;
@@ -657,23 +654,12 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   kilnTake.addEventListener('click', () => { takeKilnBet(); });
   kilnPass.addEventListener('click', () => { takeKilnBet('pass'); });
 
-  function render(nowMs = now()) {
+  function render() {
     if (closed) return false;
-    const accepted = pending?.kind === 'card' && state.run?.pilot?.banked < current.banked;
-    // A Swarm draft resumes on the owner's answer. The next hand or the
-    // in-flight rank strip shows the earned rank without holding the sim.
-    if (accepted && !(run.ruleset === 'swarm' && run.phase === 'draft')) {
-      const elapsed = nowMs - pending.at;
-      const pip = nextPips[pending.index];
-      if (elapsed >= PICK_PIP_FILL_MS && pip?.dataset.next) {
-        delete pip.dataset.next;
-        pip.dataset.held = '1';
-      }
-      // Only the last pick needs a closing beat. Let a banked hand through
-      // the instant the owner deals it, never from a speculative local redraw.
-      const nextReady = state.run.pilot.banked > 0 && state.run.pilot.offer?.cards?.length;
-      if (!nextReady && elapsed < PICK_CONFIRM_MS) return true;
-    }
+    const pilot = state.run?.pilot;
+    const accepted = pending?.kind === 'card' && pilot?.banked < current.banked;
+    // The worker can publish a banked pick before its replacement offer.
+    if (accepted && pilot.banked > 0 && !pilot.offer?.cards?.length) return true;
     const next = readPilotHand(state, current);
     if (!next) {
       // The hand is finished. Kiln's bet never keeps the screen up: ignoring it is the default.
@@ -692,13 +678,11 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         : host?.dataset?.screen !== PILOT_CARDS_SCREEN_ID;
       const pick = pending?.index ?? Math.max(0, column);
       generation += 1;
-      const leaving = pending ? cards : [];
-      const seats = leaving.map((card) => card.getBoundingClientRect?.());
+      if (pending?.kind === 'reroll') sendHandAway(cards, doc);
+      delete hand.dataset.struck;
       hand.replaceChildren();
-      sendHandAway(root, leaving, seats, doc);
       cardTakes = [];
       cardKeys.length = 0;
-      nextPips = [];
       cards = next.faces.map((face, index) => buildCard(face, index));
       for (const card of cards) hand.appendChild(card);
       hand.dataset.count = String(cards.length);
@@ -755,6 +739,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         cards[i].dataset.dimmed = '1';
       }
     }
+    pending.cancelStrike = sendHandAway(cards, doc);
+    if (pending.cancelStrike) hand.dataset.struck = '1';
     // Swarm's committed rank / node receipt already plays the pick sound.
     if (state.run?.ruleset !== 'swarm') cue('confirm');
     emit(PILOT_CARD_INTENT, { index, ...handIdentity() });
@@ -799,8 +785,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     const listen = (event, fn) => { const off = bus.on(event, fn); if (typeof off === 'function') unsubs.push(off); };
     listen('run:pilotCardRejected', (p) => {
       if (closed || !pending || pending.kind !== 'card') return;
-      pending = null;
       clearChosenState();
+      pending = null;
       status.textContent = CARD_REFUSAL[p && p.reason] || 'That pick was refused.';
       cue('deny');
     });
@@ -849,7 +835,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       && offer?.cards?.length === current.ids.length && current.ids.every((id, i) => offer.cards[i] === id)
       && kilnNowSig === kilnSig
       && getPromptDevice() === lastDevice && getGamepadPromptRevision() === lastPadRevision) return true;
-    if (!render(nowMs)) return false;
+    if (!render()) return false;
     if (pending && nowMs - pending.at > PENDING_GIVE_UP_MS) {
       status.textContent = pending.kind === 'card'
         ? 'That pick did not register — press it again.'
