@@ -294,7 +294,7 @@ export const collisionConsequences = {
     this._hullTrick(stepHullTricks(state, dt, this.helpers, this._creditThrow));
     // Last, and before physics: this is the speed the haul takes into the coming step.
     rememberHaulVelocity(state);
-    rememberBladeVelocity(state);
+    this._hullTrick(rememberBladeVelocity(state));
   },
 
   _onImpact(payload) {

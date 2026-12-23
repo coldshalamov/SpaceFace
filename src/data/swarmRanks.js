@@ -16,7 +16,7 @@
 //   Strong Mind -> telekinesisLevelFor   (telekinesis), one table row per rank
 //   Wide Mind -> telekinesisMaxBoxes     (telekinesis), +1 box per rank to the cast maximum
 //   Long Reel -> tetherReachScale        (combat/attachments), +25% reach per rank
-//   Rapid Fire -> armedCooldown          (weapons), +12% rate per rank
+//   Rapid Fire -> armedCooldown          (weapons), +12% rate per rank; a beam burns that much hotter
 //
 // The top rank of a card is a thing you see happen, never only a bigger number. Those effects and
 // the pairs below are run by systems/swarmCardTricks.js unless the line says where else.
@@ -71,7 +71,7 @@ export const SWARM_PLATING_BLADE_RANK = 3;
 /** Plating 3's blade (combat/ramBlade.js): the Mule's rule on any hull, armed for as long as boost is held. */
 export const SWARM_PLATING_BLADE = Object.freeze({
   armS: 0.25, minClosing: 90, centreShare: 0.3, cheekDeg: 14, peelDeg: 35, maxMassRatio: 2,
-  throwMult: 1.25, speedCost: 0.08, recoil: 0.1, halfWidth: 0.45,
+  throwMult: 1.25, speedCost: 0.08, recoil: 0.1, halfWidth: 0.45, showTicks: 6,
 });
 /** Rapid Fire rank whose kills open the guns up (swarmElites), and the one that winds up (weapons). */
 export const SWARM_RAPID_KILL_RANK = 2;
@@ -156,7 +156,7 @@ export const SWARM_RANK_STEPS = Object.freeze({
     'Light ships fly at you the moment you rope them.',
   ]),
   [SWARM_RANK_RAPID_ID]: Object.freeze([
-    'Your guns fire faster.',
+    'Your guns fire faster and beams burn hotter.',
     "Every kill opens your guns' throttle for a moment.",
     'Hold the trigger and your guns keep winding faster.',
   ]),
@@ -265,7 +265,7 @@ export const SWARM_RANK_META = Object.freeze({
  */
 const pair = (id, name, a, b, line) => Object.freeze({ id, name, needs: Object.freeze([a, b]), line });
 export const SWARM_PAIRS = Object.freeze([
-  pair('ricochet', 'RICOCHET', SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, 'Every bounce splits the bolt in two.'),
+  pair('ricochet', 'RICOCHET', SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, 'A shot that bounces comes off as two.'),
   pair('pinball', 'PINBALL', SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID, 'Shots bank off ships and punch through again.'),
   pair('firestorm', 'FIRESTORM', SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, 'Burning ships you send flying blow up where they land.'),
   pair('burn_through', 'BURN THROUGH', SWARM_RANK_FLAME_ID, SWARM_RANK_PIERCE_ID, 'Shots blow fire out the back of what they hit.'),

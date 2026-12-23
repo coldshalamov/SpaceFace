@@ -263,6 +263,8 @@ test('OVH-01c1 juggernaut_juggernaut — above cruise, struck target takes doubl
     const npc = makeBody({ id: 'npc', team: 1, hull: 10000, hullMax: 10000, mass: 100,
       extra: { data: { encounter: { id: 'enc' } } } });
     state.entities.set(npc.id, npc);
+    // A bare brush in Swarm is free, so the ram carries the pilot's own mark like any hit he meant.
+    recordImpulseProvenance(npc, { actorId: 'player', tag: 'weapon_hit', appliedTick: state.tick, magnitude: 10 });
     state.player.combatSpeed = 200;
     state.player.vel = { x: speed, z: 0 };
     emitImpact(state.bus, state.player, npc,

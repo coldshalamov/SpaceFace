@@ -440,6 +440,7 @@ export function hullTrickVoice(payload) {
       { recipe: 'sfx_throw_impact_heavy', gain: payload.charge, rate: 0.78 }, { recipe: 'sfx_trick_fling', gain: 0.35 * payload.charge, rate: 0.6 }] } : null;
     case 'trawl': return { caption: payload.count > 1 ? null : 'The line picks one up.', layers: [
       { recipe: 'sfx_rope_ratchet', gain: 0.8, rate: 0.7 * Math.pow(2, Math.min(6, payload.count - 1) / 12) }] };
+    case 'plate': return payload.fresh ? { caption: null, layers: [{ recipe: 'sfx_dock_clunk', gain: 0.5, rate: 0.8 }] } : null;
     case 'mark': return payload.fresh ? { caption: 'Marked.', layers: [{ recipe: 'sfx_lock_land', gain: 0.45, rate: 0.85 }] } : null;
     case 'curve': return { caption: 'The throw turns for the mark.', layers: [{ recipe: 'sfx_lock_acquired', gain: 0.5, rate: 0.75 }] };
     default: return null;

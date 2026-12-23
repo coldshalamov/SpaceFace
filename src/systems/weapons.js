@@ -555,11 +555,14 @@ function armedCooldown(playerGun, rof, fallback, state = null) {
 /** Rapid Fire 3: every gun winds up under a held trigger, as Adventure's Spin-Up does for a hose. */
 const everyGunSpins = (state) => swarmRunRank(state.run, SWARM_RANK_RAPID_ID) >= SWARM_RAPID_SPIN_RANK;
 
-function playerShotInterval(ship, w, def, state) {
-  const spin = everyGunSpins(state) || (pilotHas(state, 'gunner_spin_up') && gunFamilyOf(w.defId) === 'hose')
+function playerSpin(ship, w, state) {
+  return everyGunSpins(state) || (pilotHas(state, 'gunner_spin_up') && gunFamilyOf(w.defId) === 'hose')
     ? Math.min(1.8, 1 + 0.4 * Math.max(0, Number(ship.data?.gunnerSpinHeldS) || 0))
     : 1;
-  return armedCooldown(true, w.rof ?? def?.rof, 0.1, state) / spin;
+}
+
+function playerShotInterval(ship, w, def, state) {
+  return armedCooldown(true, w.rof ?? def?.rof, 0.1, state) / playerSpin(ship, w, state);
 }
 
 // OVH-01c3 — the Gunner wave's weapon reads. Every gate reads the run's pilot
@@ -1729,7 +1732,9 @@ export const weapons = {
       && !def.retiredInto && !def.emergentPrimitive && !isDirectedUtility(def) ? 1.2 : 1;
     const damage = (w.dmg != null ? w.dmg : def.dmg || 0) * dt
       * (e.id === state.playerId ? swarmChainDamageScale(state) : 1)
-      * swarmWeaponDamageScale(state, e, w.defId) * drumBeamMult;
+      * swarmWeaponDamageScale(state, e, w.defId) * drumBeamMult
+      // A beam has no rate to raise, so Rapid Fire and its wind-up make it burn that much hotter.
+      * (isPlayerBeam ? swarmRapidFireScale(state) * playerSpin(e, w, state) : 1);
     // W1: a forged beam hero form (Sunlance) burns wider and hotter through shields.
     const beamForgeTraits = e.id === state.playerId && swarmForgeRecord(state, w.defId)
       ? swarmForgeTraits(w.defId) : null;

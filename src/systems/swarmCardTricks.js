@@ -9,7 +9,7 @@
 //   Long Reel 3      a light ship roped comes in flying, as the pilot's own throw
 //   Chain Reactor    the pack's deaths set it off too (a ship's death: swarmElites)
 //   Cheese Wire      the taut Rope cuts what it is swept across
-//   Pull / Shove     the powers eat enemy shots, and bat them back
+//   Pull / Shove     the powers eat enemy shots and mite spit, and bat them back
 //   FIRESTORM, BURN THROUGH, FUSE, BATTERING RAM, SPIT BACK
 //
 // RICOCHET and PINBALL live in weapons, STRIKE in collisionConsequences, FLAIL in telekinesis; all
@@ -46,6 +46,7 @@ export const CARD_TRICKS = Object.freeze({
   rope: Object.freeze({ width: 5, cut: 26, cutMite: 6, burn: 3, burnMite: 2, sweep: 35, everyTicks: 6, againTicks: 30 }),
   yankSpeed: 150,
   shots: Object.freeze({ max: 24, eatAt: 16, turn: 0.22, orbit: 20, orbitSpeed: 90, holdS: 8, speed: 520, batReach: 1.15, damage: 4 }),
+  acid: Object.freeze({ radius: 34, damage: 24, speed: 40 }), acidHome: 240, acidBack: 320,
   wordTicks: 600, wordGapTicks: 90,
 });
 
@@ -75,6 +76,7 @@ export function createSwarmCardTricks(ctx) {
   const again = new Map();       // body id -> tick this trick may touch it again
   const wordAt = new Map();      // pair id -> tick its name was last stencilled
   const held = [];               // SPIT BACK: the enemy shots circling where the Pull was
+  const acid = [];               // Shove: mite spit on its way back, { x, z, at } landing at that sim time
   let pull = null;               // the live Pull: { x, z, radius, until }
   let lastWord = -Infinity, lastChain = -Infinity, lastSpent = -Infinity, lastRope = -Infinity;
   let ownBlast = false, fireSlot = 0, shieldArmed = null;
@@ -386,6 +388,7 @@ export function createSwarmCardTricks(ctx) {
     const spec = CARD_TRICKS.shots;
     if (pull && state.simTime >= pull.until) pull = null;
     if (pull) {
+      helpers.brood?.turnLobs?.(pull, pull.radius, CARD_TRICKS.acidHome, true);
       const keeps = swarmPairLive(run, 'spit_back');
       const lane = entityIndexLane(state, 'projectiles') || state.entityList;
       for (let i = 0; i < lane.length; i++) {
@@ -422,6 +425,7 @@ export function createSwarmCardTricks(ctx) {
 
   function bat(job, run, ship) {
     const spec = CARD_TRICKS.shots;
+    helpers.brood?.turnLobs?.(job, job.radius, CARD_TRICKS.acidBack, false, acid);
     const lane = entityIndexLane(state, 'projectiles') || state.entityList;
     for (let i = 0; i < lane.length; i++) {
       const shot = lane[i];
@@ -460,7 +464,7 @@ export function createSwarmCardTricks(ctx) {
   };
 
   function clear() {
-    queue.length = held.length = 0;
+    queue.length = held.length = acid.length = 0;
     again.clear(); wordAt.clear();
     pull = null; shieldArmed = null;
     lastWord = lastChain = lastSpent = lastRope = -Infinity;
@@ -487,7 +491,7 @@ export function createSwarmCardTricks(ctx) {
     update() {
       const run = live();
       const ship = pilot();
-      if (!run || !ship) { if (queue.length || held.length) clear(); return; }
+      if (!run || !ship) { if (queue.length || held.length || acid.length) clear(); return; }
       // A shield that has half filled again can break again. One reading of the ship, so a save
       // made with a broken shield comes back with a broken shield.
       if (shieldArmed !== true && ship.shieldMax > 0) shieldArmed = ship.shield >= CARD_TRICKS.shieldRearm * ship.shieldMax;
@@ -497,6 +501,11 @@ export function createSwarmCardTricks(ctx) {
       }
       rope(run, ship);
       if (pull || held.length) pullShots(run, ship);
+      for (let i = acid.length - 1; i >= 0; i--) {
+        if (acid[i].at > state.simTime) continue;
+        burst(acid[i], CARD_TRICKS.acid, 'acid_back');
+        acid.splice(i, 1);
+      }
     },
     /** For tests: what is being held right now. */
     inspect: () => ({ queued: queue.length, held: held.length, pull: !!pull, shieldArmed }),

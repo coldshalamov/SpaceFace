@@ -508,6 +508,7 @@ export function createBroodEngine(deps = {}) {
   const lobTX = new Float32Array(BROOD_LOB_MAX);     // the marked landing point
   const lobTZ = new Float32Array(BROOD_LOB_MAX);
   const lobAlive = new Uint8Array(BROOD_LOB_MAX);
+  const lobTurned = new Uint8Array(BROOD_LOB_MAX);   // the pilot took it out of the air: it lands as nothing of theirs
 
   // acid pools (the splash that stays a beat)
   const poolX = new Float32Array(BROOD_POOL_MAX);
@@ -2296,6 +2297,7 @@ export function createBroodEngine(deps = {}) {
     lobTX[slot] = teleX[i];
     lobTZ[slot] = teleZ[i];
     lobAlive[slot] = 1;
+    lobTurned[slot] = 0;
     lobCount += 1;
     phase[i] = BROOD_PHASE_FLOCK;
     timer[i] = BROOD_SPITTER_COOLDOWN_S;
@@ -2316,7 +2318,7 @@ export function createBroodEngine(deps = {}) {
       if (lobT[i] >= lobTotal[i]) {
         lobAlive[i] = 0;
         lobCount -= 1;
-        splash(lobTX[i], lobTZ[i], state);
+        if (!lobTurned[i]) splash(lobTX[i], lobTZ[i], state);
         continue;
       }
       lobX[i] += lobVX[i] * dt;
@@ -2324,6 +2326,26 @@ export function createBroodEngine(deps = {}) {
       live += 1;
     }
     lobCount = live;
+  }
+
+  /**
+   * The pilot's Pull and Shove against acid in the air. `home` drags every arc in the circle to its
+   * middle; otherwise each goes back to where it was spat from. Whoever turned it owns what its
+   * landing does, so each one writes `{ x, z, at }` (where, and at what sim time) into `out`.
+   */
+  function turnLobs(pos, radius, speed, home, out = null) {
+    if (lobCount <= 0) return;
+    for (let i = 0; i < BROOD_LOB_MAX; i++) {
+      if (!lobAlive[i] || lobTurned[i]) continue;
+      if ((lobX[i] - pos.x) ** 2 + (lobZ[i] - pos.z) ** 2 > radius * radius) continue;
+      const x = home ? pos.x : lobX[i] - lobVX[i] * lobT[i];
+      const z = home ? pos.z : lobZ[i] - lobVZ[i] * lobT[i];
+      const s = Math.max(0.12, Math.hypot(x - lobX[i], z - lobZ[i]) / speed);
+      lobTX[i] = x; lobTZ[i] = z;
+      lobVX[i] = (x - lobX[i]) / s; lobVZ[i] = (z - lobZ[i]) / s;
+      lobT[i] = 0; lobTotal[i] = s; lobTurned[i] = 1;
+      if (out) out.push({ x, z, at: finite(getState()?.simTime) + s });
+    }
   }
 
   function splash(x, z, state) {
@@ -4716,6 +4738,7 @@ export function createBroodEngine(deps = {}) {
     strike,
     strikeTarget,
     targetsNear,
+    turnLobs,
     targetOnLine,
     /** Is a hit from this owner the pilot's to land on the pack? */
     creditsHit: (ownerId) => isCreditedDirectSource(ownerId, getState()),

@@ -28,38 +28,48 @@ export function armBlade(state, player, blade = player && player.alive !== false
   return true;
 }
 
-/** Once a tick, just before physics: the speed the charge takes into the coming step. */
+/**
+ * Once a tick, just before physics: the speed the charge takes into the coming step. Returns the
+ * `hull:trick` receipt that shows Plating 3's blade while it is out, or null.
+ */
 export function rememberBladeVelocity(state) {
   const player = state.entities.get(state.playerId);
+  let shown = null;
   if (player?.flags?.boosting === true && player.alive !== false && plated(state)) {
     const live = CHARGES.get(state);
     const until = num(state.simTime) + SWARM_PLATING_BLADE.armS;
+    if (!live || state.tick % SWARM_PLATING_BLADE.showTicks === 0) shown = { trick: 'plate', fresh: !live };
     if (!live || live.generation !== (player.occupantGeneration ?? null)) armBlade(state, player, bladeOf(player) || SWARM_PLATING_BLADE);
     else if (live.until < until) live.until = until;
   }
   const charge = CHARGES.get(state);
-  if (!charge) return;
+  if (!charge) return shown;
   if (!player || player.alive === false || (player.occupantGeneration ?? null) !== charge.generation
     || num(state.simTime) > charge.until) {
     CHARGES.delete(state);
-    return;
+    return shown;
   }
   if (!charge.asked) {
     charge.vx = num(player.vel?.x);
     charge.vz = num(player.vel?.z);
   }
   charge.asked = false;
+  return shown;
 }
 
 /**
  * Plating 3: while boost is held, a wall (no `other`) or anything the blade can throw does the pilot's
- * hull no harm. Read from the boost, not the charge: a wall has already ended the charge by now.
+ * hull no harm. Only the bow is covered: a ship that rams your side or your tail still hurts. Read
+ * from the boost, not the charge: a wall has already ended the charge by now.
  */
 export function plateTakesIt(state, other = null) {
   const player = state.entities.get(state.playerId);
   if (player?.flags?.boosting !== true || !plated(state)) return false;
+  if (!other) return true;
   const { maxMassRatio } = bladeOf(player) || SWARM_PLATING_BLADE;
-  return !other || (isDynamicPhysicsBodyEntity(other) && massOf(other) <= maxMassRatio * massOf(player));
+  const dx = num(other.pos?.x) - num(player.pos.x), dz = num(other.pos?.z) - num(player.pos.z);
+  const ahead = dx * Math.cos(num(player.rot)) + dz * Math.sin(num(player.rot));
+  return ahead >= 0 && (isDynamicPhysicsBodyEntity(other) && massOf(other) <= maxMassRatio * massOf(player));
 }
 
 /** Leave this step at (x, z): one impulse over what the solver, or an earlier ask, left behind. */

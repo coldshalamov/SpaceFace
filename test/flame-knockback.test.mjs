@@ -102,6 +102,6 @@ test('the same flight twice leaves the same trace (determinism)', () => {
 
 test('the card lines for ranks 2 and 3 say what spread and trail do', () => {
   const lines = SWARM_RANK_STEPS[SWARM_RANK_FLAME_ID];
-  assert.match(lines[1], /touch/);
+  assert.match(lines[1], /contact/);
   assert.match(lines[2], /trail/);
 });

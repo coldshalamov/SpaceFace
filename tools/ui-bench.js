@@ -535,8 +535,8 @@ function seedPilotCardsShot(shot) {
     two: [['rigger_cheese_wire', 'conjurer_shove_rank'], ['conjurer_pull_rank']],
     capstone: [['bruiser_newtons_cradle', 'conjurer_implode', 'ghost_phantom'], ['gunner_drum']],
     work: [['builder_tight_packing', 'trader_golden_route', 'prospector_deep_assay'], ['builder_foundations', 'trader_bulk_ledger', 'prospector_motherlode']],
-    // Every card here is held once, so each pick buys rank 2 and each composes with a held partner.
-    ranked: [['gunner_plus_shot', 'gunner_bounce', 'gunner_pierce'],
+    // Each composes with a held partner. Plating is on its last rank, whose line is the longest there is.
+    ranked: [['gunner_plus_shot', 'juggernaut_plating', 'gunner_rapid_fire'],
       ['gunner_flame', 'bruiser_knockback', 'juggernaut_plating']],
     legendary: [['legendary_domino', 'gunner_bounce', 'juggernaut_plating'],
       ['legendary_second_sun', 'gunner_pierce', 'conjurer_strong_mind']],
@@ -548,7 +548,7 @@ function seedPilotCardsShot(shot) {
   run.level = 4;
   run.pilot = {
     nodes: variant === 'ranked'
-      ? ['gunner_plus_shot', 'gunner_bounce', 'gunner_pierce']
+      ? ['gunner_plus_shot', 'gunner_bounce', 'juggernaut_plating', 'juggernaut_plating', 'juggernaut_shield']
       : variant === 'legendary'
         ? ['gunner_steady_hands', 'gunner_bounce', 'juggernaut_plating']
         : variant === 'deal' ? []

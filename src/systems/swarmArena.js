@@ -1023,6 +1023,7 @@ export const swarmArena = {
         line: (request) => this._brood.damageSegment(request),
         strikeTarget: (id, request) => this._brood.strikeTarget(id, request),
         targetsNear: (pos, range, out) => this._brood.targetsNear(pos, range, out),
+        turnLobs: (pos, radius, speed, home, out) => this._brood.turnLobs(pos, radius, speed, home, out),
       };
     }
     for (const name of BROOD_EXPLOSION_EVENTS) {

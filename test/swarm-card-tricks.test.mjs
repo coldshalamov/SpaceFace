@@ -15,6 +15,7 @@ import { stampPlayerThrow } from '../src/systems/collisionConsequences.js';
 import { combatantRuntimeForEntity } from '../src/combat/runtime.js';
 import { SWARM_PAIRS, swarmRankCardIds, swarmRankCapFor, SWARM_RANK_STEPS } from '../src/data/swarmRanks.js';
 import { withBankStone } from '../src/core/surfaceContact.js';
+import { plateTakesIt } from '../src/combat/ramBlade.js';
 import { CARD_TRICKS } from '../src/systems/swarmCardTricks.js';
 
 const SHOT = 'gunner_plus_shot', BOUNCE = 'gunner_bounce', PIERCE = 'gunner_pierce', FLAME = 'gunner_flame',
@@ -200,7 +201,7 @@ test('Plating 3: boosting through a ship throws it, keeps your speed and costs y
   const plain = await ram(PLATING, PLATING), bladed = await ram(PLATING, PLATING, PLATING);
   const read = JSON.stringify({ plain, bladed });
   assert.ok(bladed.thrown > 150 && bladed.thrown > plain.thrown, read);
-  assert.ok(bladed.slowest > plain.slowest && bladed.slowest > 110, read);
+  assert.ok(bladed.slowest > 150, read);
   assert.ok(bladed.cost <= 0, read);
 });
 
@@ -221,6 +222,13 @@ test('Plating 3: a wall costs a boosting pilot nothing, and a coasting one the u
   assert.equal(await slam(true, PLATING, PLATING, PLATING), 0);
   assert.ok(await slam(false, PLATING, PLATING, PLATING) > 0, 'coasting');
   assert.ok(await slam(true, PLATING, PLATING) > 0, 'rank 2');
+  await scene(PLATING, PLATING, PLATING);
+  const p = pilot(), x = Math.cos(p.rot), z = Math.sin(p.rot);
+  const bow = hull(x * 60, z * 60), stern = hull(-x * 60, -z * 60);
+  p.flags.boosting = true;
+  assert.equal(plateTakesIt(state, bow), true, 'the blade covers the bow');
+  assert.equal(plateTakesIt(state, stern), false, 'and nothing else');
+  p.flags.boosting = false;
 });
 
 test('Rapid Fire: a kill opens the guns up, and a held trigger winds them up', async () => {
@@ -443,6 +451,52 @@ test('Pull swallows enemy shots; Shove bats them back; SPIT BACK keeps them and 
   assert.ok(said('spit_back'));
   await until(60, () => gun.hull < 4000);
   assert.ok(gun.hull < 4000, 'and they land');
+});
+
+test('Pull swallows mite spit and Shove sends it back to where it was spat from', async () => {
+  const spat = async (...cards) => {
+    await scene(...cards);
+    const body = pack(), lobs = brood.census().lobLanes;
+    const spitter = mite(170), kind = body.liveFamilyId.indexOf('spitter');
+    assert.ok(kind >= 0, 'this round has spitters');
+    body.family[spitter.slot] = kind; body.phase[spitter.slot] = 0; body.timer[spitter.slot] = 0;
+    const up = await until(400, () => lobs.alive.some((v, i) => v === 1 && lobs.t[i] > 0.25), () => { spitter.hold(); return []; });
+    assert.ok(up >= 0, 'it spits');
+    return { spitter, lobs };
+  };
+  let { lobs } = await spat(PULL);
+  field('well', 60);
+  await h.send(2);
+  const slot = lobs.alive.indexOf(1);
+  assert.ok(Math.hypot(lobs.tx[slot] - seat.x - 60, lobs.tz[slot] - seat.z) < 1, 'it falls into the Pull');
+  await until(120, () => !lobs.alive.some((v) => v === 1));
+  assert.ok(!lobs.alive.some((v) => v === 1), 'and is gone');
+
+  const back = await spat(SHOVE);
+  field('repulsor', 60);
+  back.spitter.hold();
+  await until(120, () => back.spitter.hp() === 0, () => { back.spitter.hold(); return []; });
+  assert.equal(back.spitter.hp(), 0, 'the spitter eats its own');
+});
+
+test('Rapid Fire burns a beam hotter, and a held trigger hotter still', async () => {
+  const heat = async (...cards) => {
+    await scene(...cards);
+    const p = pilot(), guns = p.data.weapons, was = guns.slice();
+    guns.length = 0;
+    guns.push({ ...was[0], defId: 'wpn_beam_laser_m', dmg: 60, range: 400, continuous: true, slotIndex: 0 });
+    let first = 0, last = 0;
+    await fireAt({ x: seat.x + 200, z: seat.z }, 90, () => false, () => {
+      const beam = state.combat.beams.find((row) => row.ownerId === p.id);
+      if (beam) { first ||= beam.dpsThisTick; last = beam.dpsThisTick; }
+    });
+    guns.length = 0; guns.push(...was);
+    return { first, last };
+  };
+  const plain = await heat(), one = await heat(RAPID), three = await heat(RAPID, RAPID, RAPID);
+  const read = JSON.stringify({ plain, one, three });
+  assert.ok(plain.first > 0 && one.first > plain.first * 1.1, read);
+  assert.ok(three.last > three.first * 1.3, read);
 });
 
 test('a load mid-round leaves nothing hanging, and the cards still work after it', async () => {

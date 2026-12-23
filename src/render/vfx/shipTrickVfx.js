@@ -79,6 +79,24 @@ export function presentBowl(owner, view, at, nx, nz, side, stopped) {
   }
 }
 
+/** Swarm's Plating 3: the plough held out off the bow for as long as boost is, toothed, riding with the ship. */
+export function presentPlate(owner, view, ship, fresh) {
+  if (view.still && !fresh) return;
+  const heading = Number(ship.rot) || 0, dx = Math.cos(heading), dz = Math.sin(heading);
+  const vx = ship.vel?.x || 0, vz = ship.vel?.z || 0, speed = Math.hypot(vx, vz) || 1;
+  const r = ship.radius || 14, tip = r + 13, wing = r * 1.25;
+  for (const half of [-1, 1]) {
+    const a = heading + half * 2.05, ax = Math.cos(a), az = Math.sin(a);
+    mark(owner, view, ship.pos.x + dx * tip + ax * wing * 0.5, ship.pos.z + dz * tip + az * wing * 0.5, a,
+      wing * (fresh ? 1.35 : 1.1), 5.5, 0.15, HOT, speed, vx / speed, vz / speed);
+    for (let i = 0; i < 3; i++) {
+      const at = wing * (0.2 + i * 0.33);
+      mark(owner, view, ship.pos.x + dx * (tip + 5) + ax * at, ship.pos.z + dz * (tip + 5) + az * at, heading,
+        9, 5, 0.15, BRASS, speed, vx / speed, vz / speed);
+    }
+  }
+}
+
 /** Hawser: the trawl. Two barbs either side of what the line has picked up, dragged along with it. */
 export function presentTrawl(owner, view, p) {
   const heading = Math.atan2(p.dz, p.dx), reach = 20 + Math.min(14, p.mass * 0.2);

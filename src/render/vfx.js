@@ -525,7 +525,7 @@ import {
   tumblePlumeStutterOn,
 } from './vfx/shipManeuverVfx.js';
 import {
-  presentAnchor, presentBowl, presentBroadside, presentBurn, presentCatch, presentCurve, presentFling, presentMark, presentTrawl,
+  presentAnchor, presentBowl, presentBroadside, presentBurn, presentCatch, presentCurve, presentFling, presentMark, presentPlate, presentTrawl,
 } from './vfx/shipTrickVfx.js';
 import { shipTrickOf } from '../data/ships.js';
 import {
@@ -7409,7 +7409,7 @@ export const vfx = {
   // Which pilot ship is flying, and how loudly its trick may be drawn. Null when it is not `verb`.
   _trickView(verb) {
     const ship = this._ent(this.state.playerId);
-    if (!ship?.alive || !ship.pos || shipTrickOf(ship) !== verb) return null;
+    if (!ship?.alive || !ship.pos || (verb && shipTrickOf(ship) !== verb)) return null;
     const policy = resolveMasslineAccessibilityPolicy(this.state.settings);
     return { ship, still: !policy.animateMotion, opacity: policy.opacityScale };
   },
@@ -7421,13 +7421,17 @@ export const vfx = {
   },
 
   _onBladeStruck(p) {
-    const view = p?.pos && p.impactNormal ? this._trickView('Bowl') : null;
+    // Any hull can carry a blade (Swarm's Plating 3), so the receipt is the only gate.
+    const view = p?.pos && p.impactNormal ? this._trickView() : null;
     if (view) presentBowl(this, view, p.pos, p.impactNormal.x, p.impactNormal.z, p.side, p.stopped);
   },
 
   /** The heavy hulls' tricks, from the receipt src/combat/hullTricks.js publishes on the tick they happen. */
   _onHullTrick(p) {
-    if (p?.trick === 'trawl') {
+    if (p?.trick === 'plate') {
+      const view = this._trickView();
+      if (view) presentPlate(this, view, view.ship, p.fresh);
+    } else if (p?.trick === 'trawl') {
       const view = this._trickView('Trawl');
       if (view) presentTrawl(this, view, p);
     } else if (p?.trick === 'brace') {
