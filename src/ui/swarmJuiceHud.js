@@ -31,7 +31,7 @@ import { getStage } from './stage.js';
 import { floatLedger, FT_PRIORITY } from './floatingTextRules.js';
 import { arcadeEffectsLevel, kilnMomentLine, kilnSilentFor } from '../data/swarmJuice.js';
 import { KILN_ZONE_BARKS } from '../data/barks.js';
-import { visibleTeachingCardId } from './swarmTeaching.js';
+import { liveTeachingVerb, visibleTeachingCardId } from './swarmTeaching.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
@@ -501,8 +501,9 @@ export const swarmJuiceHud = {
       if (call.node && call.node.textContent !== call.text) call.node.textContent = call.text;
     }
 
-    // Hold a chapter until the active lesson has cleared.
-    let zonePlateHeld = !!(this._slam?.chapter && this._slam.shownAt == null && visibleTeachingCardId());
+    const teaching = visibleTeachingCardId() || liveTeachingVerb();
+    if (teaching && !this._slam?.chapter) this._slam = null;
+    let zonePlateHeld = !!(this._slam?.chapter && this._slam.shownAt == null && teaching);
     if (zonePlateHeld) {
       if (Number.isFinite(this._slam.at) && simNow - this._slam.at > BEAT_STALE_S) {
         this._slam = null;
@@ -658,7 +659,7 @@ export const swarmJuiceHud = {
     if (arcadeEffectsLevel(st.settings) === 'off') this._clearImpactPopups();
     else this._paintImpactPopups(worldNowFor(st), reduced);
     // After the words at the hits: one of them may just have taken the glass from it.
-    const showStamp = !beat && !showCard && !visibleTeachingCardId() && level !== 'off' && !!this._stamp;
+    const showStamp = !beat && !showCard && !teaching && level !== 'off' && !!this._stamp;
     setHidden(dom.stamp, !showStamp);
     if (showStamp) this._text(dom.stamp, this._stamp.text);
     this._placePraise(dom, showStamp ? this._stamp : subCallActive && this._calls[0]);
