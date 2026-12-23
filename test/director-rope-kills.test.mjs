@@ -27,7 +27,7 @@ import { createRunState } from '../src/core/runState.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 import { formatKillFeedEntry, killFeedSentence, resolveKillCauseLabel } from '../src/ui/killFeed.js';
-import { SWARM_ARENA_KILL_WORDS } from '../src/data/swarmJuice.js';
+import { SWARM_KILL_WORDS } from '../src/data/swarmJuice.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 
 const DT = 1 / 60;
@@ -184,7 +184,7 @@ test('a thrown rock earns the real room popup even when the solver reports terra
     ropeAndLetGo(h);
     const kill = strike(h);
     assert.equal(kill.presentation.cause, 'terrain_collision');
-    assert.deepEqual(popups.map(p => p.word), [SWARM_ARENA_KILL_WORDS.asteroid_mill.slung]);
+    assert.deepEqual(popups.map(p => p.word), [SWARM_KILL_WORDS.slung]);
   } finally {
     juice.destroy();
     h.destroy();

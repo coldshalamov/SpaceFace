@@ -395,13 +395,13 @@ test('the juice layer celebrates brood wipes: one popup per receipt, SWARM WIPE,
   swarmJuice._onBroodKills({ count: 40, cause: 'explosive', pos: { x: 4, z: 5 }, credits: 40, score: 480, wave: 3 });
   const popups = h.emitted.filter((e) => e.event === 'swarm:killPopup');
   assert.equal(popups.length, 1, 'one popup per receipt — the pool is not one-per-mite');
-  assert.equal(popups[0].payload.word, 'MINED');
+  assert.equal(popups[0].payload.word, 'BLASTED');
   assert.equal(popups[0].payload.count, 40);
   // Reactions from the same tick share one world-space impact word.
   h.state.tick = (h.state.tick ?? 0) + 1;
   swarmJuice.update(1 / 60, h.state);
   const words = h.emitted.filter((e) => e.event === 'swarm:word');
-  assert.deepEqual(words.map(e => e.payload.word), ['SWARM WIPE']);
+  assert.deepEqual(words.map(e => e.payload.word), ['40 DOWN']);
   // The round tally counts brood as room kills.
   swarmJuice._onWaveStarted();
   swarmJuice._onBroodKills({ count: 7, cause: 'terrain', pos: { x: 0, z: 0 }, credits: 7, score: 84, wave: 3 });

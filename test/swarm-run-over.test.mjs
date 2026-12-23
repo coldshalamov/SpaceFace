@@ -139,7 +139,7 @@ test('the build row names the ranked commitment once and stamps the feats this r
   });
   assert.equal(model.name, 'Gunline', 'the sayable ranked name leads the build line');
   assert.deepEqual(model.feats, [
-    { id: 'razor_release', name: 'First Razor Release', wave: 4 },
+    { id: 'razor_release', name: 'First timed throw', wave: 4 },
     { id: 'chain_25', name: 'Chain of 25', wave: 6 },
   ], 'each earned feat once, named from the mastery table, unknowns dropped');
   assert.deepEqual(Object.keys(model).sort(), ['feats', 'name'],

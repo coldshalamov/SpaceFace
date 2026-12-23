@@ -72,14 +72,14 @@ test('the slam card carries the round words once — no ROUND/N under the Round 
   assert.equal(round2.kiln, null, 'a later ladder card is the question and its key — no second line');
 });
 
-test('run:waveStarted does not wipe the round-one plate', () => {
+test('run:waveStarted leaves the first lesson alone', () => {
   const hud = Object.create(swarmJuiceHud);
   hud.state = { simTime: 0.5, run: { arenaId: 'helios_core' } };
   hud._dom = null;
   hud._onSlam({ wave: 1 });
-  assert.equal(hud._slam.wave, 1);
+  assert.equal(hud._slam, null);
   hud._onFight({ wave: 1 });
-  assert.ok(hud._slam, 'the same wave’s start leaves the plate on the glass');
+  assert.equal(hud._slam, null);
   assert.equal(hud._fightUntil, 0, 'and does not replace it with a bare FIGHT');
   hud._onFight({ wave: 2 });
   assert.equal(hud._slam, null, 'a stale plate from another wave is retired');

@@ -100,7 +100,7 @@ test('the word names the boss and the killing blow, holds 1.6 s, and the horn sp
   // The word table, pure: thrown mass, plough, guns — anything else names nothing.
   assert.deepEqual(swarmBossDownWord('Iron Maw', 'collision'), { title: 'IRON MAW DOWN', cause: 'THROWN MASS' });
   assert.deepEqual(swarmBossDownWord('Iron Maw', 'throwKillHeavy'), { title: 'IRON MAW DOWN', cause: 'THROWN MASS' });
-  assert.deepEqual(swarmBossDownWord('The Anvil', 'ploughKill'), { title: 'THE ANVIL DOWN', cause: 'PLOUGHED' });
+  assert.deepEqual(swarmBossDownWord('The Anvil', 'ploughKill'), { title: 'THE ANVIL DOWN', cause: 'RAN IT OVER' });
   assert.deepEqual(swarmBossDownWord('Iron Maw', 'direct'), { title: 'IRON MAW DOWN', cause: 'GUNS' });
   assert.deepEqual(swarmBossDownWord('Iron Maw', 'terrain'), { title: 'IRON MAW DOWN', cause: '' });
   assert.deepEqual(swarmBossDownWord('', 'direct'), { title: 'BOSS DOWN', cause: 'GUNS' });
@@ -145,6 +145,8 @@ test('the word names the boss and the killing blow, holds 1.6 s, and the horn sp
   assert.equal(dom.bossDownCause.hidden, true, 'no fresh cause, no second line');
 
   tick(SWARM_BOSSDOWN_TTL_S + 0.1);
+  assert.equal(dom.bossDown.dataset.tear, '1');
+  tick(.12);
   assert.equal(dom.bossDown.hidden, true, 'the word lets go after its 1.6 s');
 
   // The horn: one sfx_boss_down on the same live event, music ducked 4 dB for 600 ms.

@@ -160,16 +160,14 @@ function trickBaseName(trick) {
 
 /**
  * The one display name for a detected trick or a combo act: the primary act, with its earned
- * modifiers named beside it — "Razor Bolas · Collateral ×3" (SCORING_AND_COMBO §4.1's example,
+ * modifiers named beside it — "Bolas · Collateral ×3" (SCORING_AND_COMBO §4.1's example,
  * without pretending modifiers are extra steps). Pure; the caller decides the case.
  */
 export function trickCalloutName(trick) {
   if (!trick || typeof trick !== 'object') return '';
   const mods = trick.modifiers && typeof trick.modifiers === 'object' ? trick.modifiers : {};
   const parts = [];
-  let name = trickBaseName(trick);
-  if (mods.razorRelease === 'razor') name = `Razor ${name}`;
-  parts.push(name);
+  parts.push(trickBaseName(trick));
   const collateral = Math.floor(Number(mods.collateralCount) || 1);
   if (collateral > 1) parts.push(`Collateral ×${collateral}`);
   if (mods.closeShave === true && trick.trickId !== 'needle_thread') parts.push('Close Shave');

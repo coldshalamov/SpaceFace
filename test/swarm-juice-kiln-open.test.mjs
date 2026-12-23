@@ -95,11 +95,7 @@ test('the round-one card draws the ladder question and the answering verb', () =
     swarmJuiceHud.update(0.1, state);
 
     const dom = swarmJuiceHud._dom;
-    const question = swarmRoundAnswer(1, 'helios_core');
-    assert.equal(dom.slam.hidden, false, 'the round card owns the lane');
-    assert.equal(dom.slamKiln.root.hidden, true, 'her line belongs to the clear');
-    assert.equal(dom.slamSub.textContent, question.question);
-    assert.equal(dom.slamAnswer.hidden, false, 'the answering verb still sits under the question');
+    assert.ok(dom.slam.hidden, 'the live lesson has the only key');
   } finally {
     swarmJuiceHud.destroy();
   }

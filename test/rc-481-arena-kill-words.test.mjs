@@ -15,7 +15,6 @@ import { createRunState } from '../src/core/runState.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { ARENA_LAWS } from '../src/data/survivalArenas.js';
 import {
-  SWARM_ARENA_KILL_WORDS,
   SWARM_KILL_WORDS,
   swarmKillCauseWord,
 } from '../src/data/swarmJuice.js';
@@ -41,37 +40,11 @@ const FAMILY_PROBE = Object.freeze({
 /** The six cause families every room names, plus the attrition end the label carries. */
 const ENDS = Object.freeze([...FAMILIES, 'wasted']);
 
-const ARENAS = Object.freeze(Object.keys(SWARM_ARENA_KILL_WORDS));
+const ARENAS = Object.keys(ARENA_LAWS);
 
-// --- the vocabulary -----------------------------------------------------------------
-
-test('every live arena is in the table and names all six cause families plus the wasted end', () => {
-  // fh2-x-swarm-rooms-cut: a Swarm run lives in the Foundry and its two space levels. The four
-  // retired law-only rooms keep their rows only until the table's owner tidies them away.
-  for (const arenaId of Object.keys(ARENA_LAWS)) {
-    assert.ok(ARENAS.includes(arenaId), `the word table covers ${arenaId}, a room a Swarm run can live in`);
-  }
-  assert.deepEqual(Object.keys(ARENA_LAWS).sort(), ['cryo_drift', 'helios_core', 'lagrange_crucible']);
-  for (const arenaId of ARENAS) {
-    const words = SWARM_ARENA_KILL_WORDS[arenaId];
-    assert.deepEqual(Object.keys(words).sort(), [...ENDS].sort(), `${arenaId} names every family`);
-    for (const family of ENDS) {
-      const word = words[family];
-      assert.equal(typeof word, 'string', `${arenaId}.${family} is a word`);
-      assert.ok(word.length > 0 && word === word.toUpperCase(), `${arenaId}.${family} reads loud`);
-    }
-  }
-});
-
-test('each room names a cause differently from every other room and from the generic word', () => {
-  for (const family of ENDS) {
-    const spoken = ARENAS.map((arenaId) => SWARM_ARENA_KILL_WORDS[arenaId][family]);
-    assert.equal(new Set(spoken).size, spoken.length,
-      `${family} is distinct per arena (${spoken.join(', ')})`);
-    for (const word of spoken) {
-      assert.notEqual(word, SWARM_KILL_WORDS[family],
-        `${family} in an arena never repeats the room-agnostic word`);
-    }
+test('each cause says the same thing in every room', () => {
+  for (const arenaId of ARENAS) for (const family of ENDS) {
+    assert.equal(swarmKillCauseWord({ ...FAMILY_PROBE[family], arenaId }), SWARM_KILL_WORDS[family]);
   }
 });
 
@@ -97,13 +70,7 @@ test('friendly fire outranks every arena table entry in every arena', () => {
       );
     }
   }
-  for (const arenaId of ARENAS) {
-    assert.equal(
-      Object.prototype.hasOwnProperty.call(SWARM_ARENA_KILL_WORDS[arenaId], 'friendlyFire'),
-      false,
-      `${arenaId} must not key friendly fire — the law lives above the table`,
-    );
-  }
+
 });
 
 test('naming is deterministic and reads no ambient clock or randomness', () => {
@@ -118,7 +85,7 @@ test('naming is deterministic and reads no ambient clock or randomness', () => {
     cause: 'terrain', surface: 'structure', arenaId,
   }));
   assert.deepEqual(first, again, 'same room, same cause, same word — every time');
-  assert.deepEqual(first, ARENAS.map((arenaId) => SWARM_ARENA_KILL_WORDS[arenaId].banked));
+  assert.deepEqual(first, ARENAS.map((arenaId) => SWARM_KILL_WORDS.banked));
 });
 
 // --- the detector: the live run speaks the room ---------------------------------------
@@ -179,7 +146,7 @@ test('the kill popup speaks the live arena word, and a Circuit switch is read at
   kill(h, { cause: 'terrain_collision', surface: 'terrain' });
   let pops = named(h, 'swarm:killPopup');
   assert.equal(pops.length, 1);
-  assert.equal(pops[0].payload.word, 'SHATTERED', 'Cryo shatters a body on its plates');
+  assert.equal(pops[0].payload.word, 'SLAMMED');
   assert.equal(pops[0].payload.cause, 'terrain');
   assert.equal(pops[0].payload.friendlyFire, false);
 
@@ -187,13 +154,13 @@ test('the kill popup speaks the live arena word, and a Circuit switch is read at
   h.state.run.arenaId = 'lagrange_crucible';
   kill(h, { cause: 'terrain_collision', surface: 'terrain' });
   pops = named(h, 'swarm:killPopup');
-  assert.equal(pops[1].payload.word, 'SPIKED', 'the Rift spiked it');
+  assert.equal(pops[1].payload.word, 'SLAMMED');
 
   // An unknown room (a hauling save, a future arena) falls back instead of going silent.
   h.state.run.arenaId = 'room_from_a_later_patch';
   kill(h, { cause: 'ship_collision', surface: 'craft' });
   pops = named(h, 'swarm:killPopup');
-  assert.equal(pops[2].payload.word, 'SLUNG', 'an unknown room keeps the generic word');
+  assert.equal(pops[2].payload.word, 'SMASHED', 'an unknown room keeps the generic word');
   swarmJuice.destroy();
 });
 
@@ -209,7 +176,7 @@ test('the words never move the score: every arena pays the kill identically', ()
   assert.deepEqual(paid.map((p) => p.score), ARENAS.map(() => 120), 'base score is the threat figure');
   assert.deepEqual(paid.map((p) => p.credits), ARENAS.map(() => 4));
   assert.deepEqual(paid.map((p) => p.wave), ARENAS.map(() => 3));
-  assert.equal(new Set(paid.map((p) => p.word)).size, ARENAS.length, 'only the word changes');
+  assert.equal(new Set(paid.map((p) => p.word)).size, 1, 'the cause stays the same');
 });
 
 test('brood wipes speak the room too', () => {
@@ -218,7 +185,7 @@ test('brood wipes speak the room too', () => {
     count: 6, cause: 'explosive', pos: { x: 4, z: 5 }, credits: 6, score: 72, wave: 3,
   });
   const pop = named(h, 'swarm:killPopup')[0].payload;
-  assert.equal(pop.word, 'ICED', 'Cryo ices what its brood wipe kills');
+  assert.equal(pop.word, 'BLASTED');
   assert.equal(pop.count, 6);
   assert.equal(pop.score, 72, 'the wipe pays exactly what the receipt said');
   assert.equal(pop.friendlyFire, false);

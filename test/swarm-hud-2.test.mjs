@@ -338,6 +338,8 @@ test('Item 2: top-centre Round Plate, between-round countdown, Boss Machine-Plat
     state.simTime += 1.5;
     swarmJuiceHud.update(DT, state);
     present(state);
+    state.simTime += .12;
+    swarmJuiceHud.update(DT, state);
     assert.equal(swarmJuiceHud._dom.slam.hidden, true, 'round banner clears after its answer hold');
     assert.equal(d.boss.hidden, false, 'boss plate still stands after the banner');
   });
@@ -668,6 +670,8 @@ test('transient banners still play over the one plate and never put up a second 
     assert.equal(plates().length, 1, 'the round header takes the seat back');
     h.state.run.phase = 'ended';
     h.bus.emit('run:ended', { outcome: 'defeat' });
+    h.frame();
+    h.state.simTime += .12;
     h.frame();
     assert.equal(swarmJuiceHud._dom.bossDown.hidden, true, 'no banner outlives the run');
   });

@@ -6,7 +6,7 @@ const rows = [
   ['bolas','Bolas','tether',90],['wrecking_ball','Wrecking Ball','tether',90],['clothesline','Clothesline','tether',140],
   ['collateral','Collateral',null,0],['near_miss','Close Shave',null,0],['tow_kill','Tow-kill','tether',90],
   ['rock_discovery','Rock Discovery','impact',50],['well_golf','Well Golf','field',140],['dead_mans_mass',"Dead Man's Mass",'debris',140],
-  ['razor_release','Razor Release',null,0],['bank_job','Bank Job','rebound',90],['return_to_sender','Return to Sender','rebound',140],
+  ['razor_release','Timed throw',null,0],['bank_job','Bank shot','rebound',90],['return_to_sender','Sent it back','rebound',140],
   ['kickstart','Kickstart','escape',140],['needle_thread','Needle Thread','escape',140],['one_two','One-Two','impact',140],
   ['slingshot_golf','Slingshot Golf','field',200],
   // THE WORLD ANSWERS T6: a cargo pod the player shoved or threw, spent as a shell. Debris family, like Dead Man's Mass.

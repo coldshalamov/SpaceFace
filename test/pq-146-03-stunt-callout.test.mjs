@@ -44,7 +44,7 @@ function trickFor(over = {}) {
   const id = over.trickId ?? 'wrecking_ball';
   const names = {
     wrecking_ball: 'Wrecking Ball',
-    bank_job: 'Bank Job',
+    bank_job: 'Bank shot',
     bolas: 'Bolas',
   };
   const families = { wrecking_ball: 'tether', bank_job: 'rebound', bolas: 'tether' };
@@ -68,7 +68,7 @@ function trickFor(over = {}) {
 test('the callout names the act and its earned modifiers as one line', () => {
   assert.equal(
     trickCalloutName(trickFor({ modifiers: { razorRelease: 'razor', collateralCount: 3, closeShave: false } })),
-    'Razor Wrecking Ball · Collateral ×3',
+    'Wrecking Ball · Collateral ×3',
   );
   assert.equal(trickCalloutName(trickFor({ trickId: 'bolas', name: 'Bolas' })), 'Bolas');
   assert.equal(trickCalloutName(null), '');
@@ -88,7 +88,7 @@ test('the open chain reads out its names, multiplier, window and banked total', 
   })) > 0, 'the synthetic act is entitled to raw style');
   let readout = comboReadout(combo, 600);
   assert.ok(readout.active);
-  assert.deepEqual(readout.names, ['Razor Wrecking Ball · Collateral ×3']);
+  assert.deepEqual(readout.names, ['Wrecking Ball · Collateral ×3']);
   assert.equal(readout.multiplier, 1, 'one act starts at ×1.00');
   assert.equal(readout.windowFrac, 1, 'the window is full the tick the line opens');
   assert.ok(readout.windowLeftS <= 5 && readout.windowLeftS > 4.9, 'a five-second window');
@@ -97,7 +97,7 @@ test('the open chain reads out its names, multiplier, window and banked total', 
   assert.ok(recordBridge(combo, { kind: 'close_shave', tick: 670, setupId: 's1', preventedInterception: true }),
     'a close shave is an eligible bridge');
   readout = comboReadout(combo, 670);
-  assert.deepEqual(readout.names, ['Razor Wrecking Ball · Collateral ×3', 'Bank Job']);
+  assert.deepEqual(readout.names, ['Wrecking Ball · Collateral ×3', 'Bank shot']);
   assert.equal(readout.multiplier, 1.5, 'two acts from two families: ×1.50');
   assert.equal(readout.bridges, 1, 'one bridge notch');
   assert.ok(readout.windowFrac < 1 && readout.windowFrac > 0.9, 'the scale has begun to drain');
@@ -139,10 +139,10 @@ test('the round rows name the top tricks with counts, the best chain and the ban
   const rows = stuntRoundRows(combo);
   const byLabel = new Map(rows);
   assert.deepEqual(byLabel.get('Wrecking Ball'), '×2 · 185 style', 'two episodes, style summed');
-  assert.deepEqual(byLabel.get('Bank Job'), '×1 · 90 style');
+  assert.deepEqual(byLabel.get('Bank shot'), '×1 · 90 style');
   assert.match(byLabel.get('Best chain'), /^2 tricks · \d+ banked$/, 'the combo chain keeps its own word');
   assert.ok(Number(byLabel.get('Banked style')) > 0, 'the banked total is printed');
-  assert.ok(rows.findIndex(([l]) => l === 'Wrecking Ball') < rows.findIndex(([l]) => l === 'Bank Job'),
+  assert.ok(rows.findIndex(([l]) => l === 'Wrecking Ball') < rows.findIndex(([l]) => l === 'Bank shot'),
     'higher counts lead');
 });
 
@@ -244,14 +244,14 @@ test('the overlay names the trick, meters the chain in scored Crucible, and yiel
   }));
   owner.update(0);
   let text = calloutTextFor(owner.root);
-  assert.match(text, /Razor Wrecking Ball · Collateral ×3/, 'the act is named on the glass');
+  assert.match(text, /Wrecking Ball · Collateral ×3/, 'the act is named on the glass');
   assert.match(text, /×1\.00/, 'the multiplier rides the meter in scored Crucible');
 
   recordTrick(combo, trickFor({ trickId: 'bank_job', episodeId: 'ep2', tick: 660 }));
   bus.emit('stunt:trickAmended', trickFor({ trickId: 'bank_job', episodeId: 'ep2', tick: 660 }));
   owner.update(10);
   text = calloutTextFor(owner.root);
-  assert.match(text, /Bank Job/, 'the second act joins the line');
+  assert.match(text, /Bank shot/, 'the second act joins the line');
   assert.match(text, /×1\.50/, 'the meter follows the multiplier');
   assert.match(text, /window/, 'the chain window carries its seconds');
 

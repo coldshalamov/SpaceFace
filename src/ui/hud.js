@@ -8094,6 +8094,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     frame, frameTasks, projections, flushReceiptLane, flushReceiptLaneAfterLayout, tickHidden, forceRefresh, setVisible, arrive,
     registerExternalFlightCaption, refreshExternalFlightCaption, releaseExternalFlightCaption,
     getFlightTextObstacles, mountAdventure, unmountAdventure, get cargoBag() { return cargoBag; },
+    reticleScreenPoint,
     getFloorPadLabelRects: floatingText.getFloorPadLabelRects,
     getWorldMarkerState: () => ({ canvas: markerCanvas, source: flightMarkerSource }),
     getGLagOffset: () => ({ x: opticalGLag.x, y: opticalGLag.y }),

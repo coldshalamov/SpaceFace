@@ -29,12 +29,12 @@ function trickFor(trickId, name, episodeId, tick) {
 
 test('the earn receipt names a banked settlement and stays bare without acts', () => {
   assert.equal(
-    earnLine({ score: 340, reason: 'stunt_bank', bankActs: ['Bolas', 'Bank Job'] }),
-    '+340 SCORE · Bolas, Bank Job',
+    earnLine({ score: 340, reason: 'stunt_bank', bankActs: ['Bolas', 'Bank shot'] }),
+    '+340 SCORE · Bolas, Bank shot',
   );
   assert.equal(
-    earnLine({ score: 340, reason: 'stunt_bank', bankActs: ['Bolas', 'Bank Job', 'Clothesline', 'Tow Kill'] }),
-    '+340 SCORE · Bolas, Bank Job, Clothesline +1',
+    earnLine({ score: 340, reason: 'stunt_bank', bankActs: ['Bolas', 'Bank shot', 'Clothesline', 'Tow Kill'] }),
+    '+340 SCORE · Bolas, Bank shot, Clothesline +1',
   );
   assert.equal(earnLine({ score: 340, reason: 'stunt_bank' }), '+340 SCORE');
   assert.equal(earnLine({ score: 100, reason: 'kill' }), '+100 SCORE');
@@ -57,13 +57,13 @@ test('a settled bank reaches the award with its trick names', () => {
     noteSwarmPilotAction(state);
     const combo = state.stunts.combo;
     recordTrick(combo, trickFor('bolas', 'Bolas', 'ep-a', 600));
-    recordTrick(combo, trickFor('bank_job', 'Bank Job', 'ep-b', 620));
+    recordTrick(combo, trickFor('bank_job', 'Bank shot', 'ep-b', 620));
     bankActive(combo, { tick: 640, reason: 'quiet' });
     bus.emit('stunt:styleBanked', {});
     const bank = awards.find((a) => a && a.reason === 'stunt_bank');
     assert.ok(bank, 'the settlement award fires');
     assert.ok(bank.score > 0);
-    assert.deepEqual(bank.bankActs, ['Bolas', 'Bank Job']);
+    assert.deepEqual(bank.bankActs, ['Bolas', 'Bank shot']);
     assert.match(earnLine({ score: bank.score, reason: bank.reason, bankActs: bank.bankActs }), /Bolas/);
   } finally {
     stuntGrammar.destroy();

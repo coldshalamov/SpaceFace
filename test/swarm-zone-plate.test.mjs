@@ -202,6 +202,8 @@ test('a zone-start slam draws the chapter row for 2.2 s; an ordinary round draws
 
     state.simTime = 10 + SWARM_ZONE_PLATE_S + 0.05;
     swarmJuiceHud.update(1 / 60, state);
+    state.simTime += .12;
+    swarmJuiceHud.update(1 / 60, state);
     assert.equal(dom.slam.hidden, true, 'the plate retires after 2.2 s, not the ordinary card’s time');
 
     // An ordinary round right after: no chapter row, no stars, the usual card.
@@ -252,6 +254,8 @@ test('the chapter plate waits hidden while a teaching card is up, then holds its
     swarmJuiceHud.update(1 / 60, state);
     assert.equal(dom.slam.hidden, false, 'its 2.2 s runs from showing, not from the slam');
     state.simTime = 16 + SWARM_ZONE_PLATE_S + 0.05;
+    swarmJuiceHud.update(1 / 60, state);
+    state.simTime += .12;
     swarmJuiceHud.update(1 / 60, state);
     assert.equal(dom.slam.hidden, true, 'and retires 2.2 s after showing');
   } finally {

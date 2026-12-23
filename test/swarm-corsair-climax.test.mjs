@@ -75,7 +75,7 @@ for (const broken of [false, true]) test(`Corsair clear ${broken ? 'after two sc
     step();
     assert.equal(beats.filter(row => row.cause === 'wingBreak').length, 1);
     assert.equal(lines.filter(line => line === 'Five minds. Now none.').length, 1);
-    assert.deepEqual(words.filter(word => word === 'FORMATION BROKEN'), ['FORMATION BROKEN']);
+    assert.deepEqual(words.filter(word => word === 'SPLIT THE WING'), ['SPLIT THE WING']);
   }
   assert.ok(!marks.includes('corsair_break'));
   bus.emit('run:waveCleared', { wave: 10 });

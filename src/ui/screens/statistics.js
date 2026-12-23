@@ -35,7 +35,6 @@ const ZERO_READING = /^0(?:\.0+)?(?:\s.*)?$/;
 
 // The ledger's internal names. The wall says what the player did.
 const PLAIN_ROW_NAMES = {
-  'Razor releases': 'Swing releases',
   'Crushing impacts': 'Hard hits',
 };
 
@@ -98,7 +97,7 @@ export function recordsMilestoneRows({ career = {}, playerStats = {}, law = null
     row('Rope', 'Biggest throw', Math.round(countOf(career, 'biggestThrowSpeed')).toLocaleString('en-US') + ' m/s', ''),
     marked('Rope', 'Ropes', 'latches', bag),
     marked('Rope', 'Throws', 'throws', bag),
-    marked('Rope', 'Swing releases', 'razorReleases', bag),
+    marked('Rope', 'Timed throws', 'razorReleases', bag),
     marked('Rope', 'Hard hits', 'crushingImpacts', bag),
     row('Fight', 'Kills', Math.round(kills).toLocaleString('en-US'), ''),
     row('Fight', 'Ships lost', Math.round(countOf(career, 'shipsLost')).toLocaleString('en-US'), ''),
