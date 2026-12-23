@@ -4810,7 +4810,8 @@ function buildPlacePropRoot(entity, record, scene, ownerBoundary, options = {}) 
 
 export function usesSwarmPebbleHotSlag(entity) {
   const data = entity && entity.data || {};
-  return data.swarmArenaDebris === true && /_pebble$/i.test(String(data.placeId || ''));
+  // Furnace waste only: ice, crystal and plain stone keep their own look in the arenas out in space.
+  return data.swarmArenaDebris === true && /rock_(slag|junk|metallic_ore|cooked_rock)_pebble$/i.test(String(data.placeId || ''));
 }
 
 // The opening's rescue rock (rescueOpening and its Adventure recipe stamp rescueRole 'rock'): its stone

@@ -37,7 +37,7 @@ test('every Swarm pebble body gets one warm specimen carrying the live recipe da
       assert.equal(spec.data[field], recipe.data[field], `${recipe.data.placeId}.${field}`);
     }
     assert.equal(spec.radius, ROCK_SIZE_CLASSES.pebble.radius);
-    assert.equal(usesSwarmPebbleHotSlag(spec), true, 'the specimen selects the hot-slag variant');
+    assert.equal(usesSwarmPebbleHotSlag(spec), usesSwarmPebbleHotSlag(liveEntity(recipe)), 'the specimen selects the live variant');
   }
 });
 
@@ -53,6 +53,7 @@ test('the warmed pebble material has the live pebble material key, program and v
     const lived = mint(live);
     assert.equal(warmed, lived, `${spec.data.placeId}: one shared material, so one draw bucket and one program`);
     assert.equal(warmed.customProgramCacheKey(), lived.customProgramCacheKey());
+    if (!usesSwarmPebbleHotSlag(spec)) continue;
     assert.equal(warmed.userData.spacefaceSwarmPebbleHotSlag, true);
     // Hot slag is uniforms only: its program key is the ordinary triplanar rock's.
     const plain = sharedMaterialForProbe(stone(spec.data.placeId), { tint: 'none' }, paletteFor(spec));
