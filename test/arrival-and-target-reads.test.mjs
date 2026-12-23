@@ -120,8 +120,7 @@ test('dock arrival reads the same weekly digest from the pure model, once per we
   const selection = selectWeeklyDigest(state);
   assert.ok(selection);
   const view = buildDockArrival(state, STATION);
-  assert.match(view.digest, /^WEEKLY DIGEST: /);
-  assert.ok(view.digest.includes(`[${selection.factId}]`), `the line cites the selection: ${view.digest}`);
+  assert.match(view.digest, /^The talk this week: /);
   assert.equal(view.digestLine, view.digest);
   assert.equal(weeklyDigestLine(state), view.digest);
   assert.equal(noteWeeklyDigestDocked(state, selection), selection.factId);

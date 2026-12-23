@@ -15,7 +15,9 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { chronicler } from '../src/systems/chronicler.js';
-import { buildDockArrival, weeklyDigestLine, weeklyDigestSelection, noteWeeklyDigestDocked } from '../src/ui/dockArrival.js';
+import {
+  buildDockArrival, finishReturnSummary, noteWeeklyDigestDocked, weeklyDigestLine, weeklyDigestSelection, writeBerthArrival,
+} from '../src/ui/dockArrival.js';
 
 const SEED = 4242;
 const WEEK_S = 4200;
@@ -72,17 +74,20 @@ test('a week with new history ends in one cited digest line for the biggest fact
   const view = buildDockArrival(t.state, STATION);
   assert.ok(view.digest, 'docking raises one digest line');
   assert.equal(view.digest, view.digestLine, 'digest and digestLine agree');
-  assert.match(view.digest, /^WEEKLY DIGEST: /, 'the line is a single digest line, not a screen');
-  assert.ok(view.digest.includes(`[${selection.factId}]`), `the line cites the biggest fact: ${view.digest}`);
+  assert.match(view.digest, /^The talk this week: /, 'the line is a single digest line, not a screen');
+  assert.ok(!view.digest.includes(selection.factId), `no internal id reaches the player: ${view.digest}`);
   assert.ok(view.digest.includes('Weekone Hauler'), `the line names the rescue, not the small sale: ${view.digest}`);
   assert.ok(view.lines.includes(view.digest), 'the line rides the dock lines');
-  assert.equal(view.lines.filter((line) => String(line).startsWith('WEEKLY DIGEST:')).length, 1,
+  assert.equal(view.lines.filter((line) => String(line).startsWith('The talk this week:')).length, 1,
     'exactly one digest line per dock');
   // Deterministic repeat before consuming: the same dock reads the same line.
   assert.equal(buildDockArrival(t.state, STATION).digest, view.digest, 'the line is stable until consumed');
 
-  const cited = noteWeeklyDigestDocked(t.state, selection);
-  assert.equal(cited, selection.factId, 'consuming returns the cited fact id');
+  // The berth card paints it, and leaving the berth is what makes the week silent.
+  const newsEl = { textContent: '', hidden: true };
+  writeBerthArrival({ newsEl, state: t.state }, { ...view, news: null, visitLine: null }, '');
+  assert.equal(newsEl.textContent, view.digest, 'the digest is on the card when the berth has no other news');
+  finishReturnSummary(t.state);
   assert.equal(weeklyDigestLine(t.state), null, 'the same week stays silent after the dock');
   assert.equal(buildDockArrival(t.state, STATION).digest, null, 'once per week: the second dock is silent');
 });
@@ -109,7 +114,5 @@ test('a quiet week stays silent and the next week with history cites the new fac
   assert.ok(second, 'new history raises a digest again');
   assert.notEqual(second.factId, first.factId, 'old facts never replay: the citation is the new fact');
   const view = buildDockArrival(t.state, STATION);
-  assert.ok(view.digest.includes(`[${second.factId}]`), `the line cites the new fact: ${view.digest}`);
-  assert.ok(!view.digest.includes(`[${first.factId}]`), 'the old citation does not return');
   assert.ok(view.digest.includes('Secondweek Hauler'), `the line names the new deed: ${view.digest}`);
 });

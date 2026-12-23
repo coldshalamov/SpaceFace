@@ -89,6 +89,8 @@ export function finishReturnSummary(state) {
   if (!state || !state.ui) return;
   if (state.ui.returnSummaryVisible) state.ui.returnSummaryHeard = true;
   state.ui.returnSummaryVisible = null;
+  if (state.ui.dockDigestPainted) noteWeeklyDigestDocked(state);
+  state.ui.dockDigestPainted = false;
 }
 
 /** STORY-08 — one cited digest line for a week with new history. Pure read; never a screen. */
@@ -97,7 +99,7 @@ export function weeklyDigestLine(state) {
   if (!selection) return null;
   const summary = String(selection.summary == null ? '' : selection.summary).replace(/\s+/g, ' ').trim();
   if (!summary) return null;
-  return `WEEKLY DIGEST: ${summary} [${selection.factId}]`;
+  return `The talk this week: ${summary}`;
 }
 
 /** The digest selection behind the line, for tests and callers that consume it. */
@@ -131,9 +133,10 @@ export function noteWeeklyDigestDocked(state, selection = null) {
   return picked.factId;
 }
 
+/** The one line under the station name: real news first, then the keeper, the week's talk, a quiet berth. */
 export function berthArrivalNews(view, fallbackNews = '') {
   const summary = view && view.returnSummary ? String(view.returnSummary) : '';
-  const news = (view && view.news) || fallbackNews || '';
+  const news = (view && (view.news || view.visitLine || view.digest || view.quietLine)) || fallbackNews || '';
   if (summary && news && !String(news).includes(summary)) return `${summary} ${news}`.trim();
   return summary || String(news || '');
 }
@@ -444,6 +447,9 @@ export function writeBerthArrival(targets, view, fallbackNews = '') {
   const host = leftoverTraceHost(targets);
   const summary = view && view.returnSummary;
   if (summary) noteReturnSummaryPainted(targets && targets.state, summary);
+  if (view && view.digest && !view.news && !view.visitLine && targets && targets.state && targets.state.ui) {
+    targets.state.ui.dockDigestPainted = true;
+  }
   const news = berthArrivalNews(view, fallbackNews);
   setNodeText(newsEl, news);
   const eventCard = paintBerthEventCard(cardEl, view && view.eventCard);
