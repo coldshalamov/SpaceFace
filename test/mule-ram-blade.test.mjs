@@ -1,0 +1,240 @@
+// The Mule's ram blade on real physics: the ordinary boost key, live flight, native contacts.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { input } from '../src/systems/input.js';
+import { actions } from '../src/systems/actions.js';
+import { physics } from '../src/core/physics.js';
+import { flightV3 } from '../src/systems/flightV3.js';
+import { tumbleStates } from '../src/systems/tumbleStates.js';
+import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { masslineImpacts } from '../src/systems/masslineImpacts.js';
+import { haul } from '../src/systems/haul.js';
+import { combat } from '../src/systems/combat.js';
+import { createRunState } from '../src/core/runState.js';
+import { planFoundryHall } from '../src/data/foundryHall.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { makeShipEntitySpec, ships } from '../src/systems/ships.js';
+import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
+import { swarmFeel } from '../src/data/swarmFeelProfile.js';
+
+const speed = body => Math.hypot(body.vel.x, body.vel.z);
+
+/** The pilot in `hull` at the hall's start, nose down +X, with `bodies` placed relative to it. */
+async function boot(t, bodies, { hull = 'ship_mule', swarm = true } = {}) {
+  const sim = createSimulation({ seed: 4, systems: [input, actions, flightV3, tumbleStates, collisionConsequences,
+    physics, combat, aftermathWrecks, tetherGameplay, masslineImpacts, haul] });
+  const { state, registry, bus } = sim;
+  const system = registry.get('physics');
+  t.after(() => { system._disableSg02DynamicAuthority(); sim.dispose(); });
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  if (swarm) {
+    state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4 });
+    Object.assign(state.run, { arenaId: 'helios_core', wave: 1, phase: 'active' });
+  }
+  const { start } = swarm ? planFoundryHall({ at: { x: 700, z: -650 } }) : { start: { x: 0, z: 0 } };
+  if (swarm) state.player.combatProfile = 'crucible';
+  const pilot = sim.spawn(makeShipEntitySpec(hull, { isPlayer: true, team: 0, pos: { ...start }, player: state.player }));
+  state.playerId = pilot.id;
+  if (swarm) ensureFoundryHall(state);
+  const spawned = bodies.map(([kind, x, z, patch]) => {
+    if (kind === 'crate') return sim.spawn({ type: 'payload', pos: { x: start.x + x, z: start.z + z }, vel: { x: 0, z: 0 },
+      radius: 7, mass: 10, hull: 200, hullMax: 200, data: { payloadType: 'freight' },
+      physicsBody: { schemaVersion: 1, mass: 10, radius: 7, inertiaY: 245, material: 'payload', dynamic: true, ccd: true, revision: 0 } });
+    const spec = makeEnemySpawnSpec(kind, 1, { x: start.x + x, z: start.z + z });
+    spec.vel = { x: 0, z: 0 };
+    Object.assign(spec.data, { runCohort: 'survival', runWave: 1 });
+    Object.assign(spec.data.ai, { spawnContext: 'encounter', forcePlayerTarget: true, huntPlayer: true });
+    const feel = swarmFeel(state);
+    const body = sim.spawn(Object.assign(feel ? applySwarmFeelSpec(spec, kind, feel) : spec, patch));
+    return body;
+  });
+  assert.ok(await system.prepareBackend(state, { reset: true }));
+  const struck = [], hits = [], kills = [], dashes = [];
+  bus.on('ship:dash', p => dashes.push(p));
+  bus.on('blade:struck', p => struck.push({ ...p }));
+  bus.on('physics:impact', p => hits.push({ tick: state.tick, a: p.aId, b: p.bId, closing: p.preSolveClosingSpeed }));
+  bus.on('entity:killed', p => kills.push({ id: p.id, tick: state.tick, killerId: p.killerId }));
+  const send = event => registry.get('input').ingestLaneDomEvent(event);
+  const down = code => send(flightKeyDownDescriptor(state, { code }, () => null));
+  const up = code => send(flightKeyUpDescriptor({ code }));
+  const step = () => sim.step(SIM_DT);
+  return { sim, state, bus, send, system, pilot, spawned, struck, hits, kills, dashes, down, up, step, start,
+    run: (ticks, each) => { for (let i = 0; i < ticks; i++) { step(); each?.(i); } } };
+}
+
+/** Three ranks of four Wasps, `gap` apart, the front rank `ahead` of the pilot. */
+const pack = (ahead, across = 0, gap = 34) => Array.from({ length: 12 }, (_, i) =>
+  ['wasp_swarmer', ahead + Math.floor(i / 4) * gap, across + (i % 4 - 1.5) * gap]);
+
+/** Pairs of pack ships that met each other: each is a ship the blade turned into ammunition. */
+const secondHits = h => {
+  const ids = new Set(h.spawned.map(b => b.id));
+  return new Set(h.hits.filter(x => ids.has(x.a) && ids.has(x.b) && x.closing > 20).map(x => `${x.a}:${x.b}`)).size;
+};
+
+/** Run up on W, then boost and hold both for a second. */
+function charge(h, runUp = 40) {
+  h.down('KeyW'); h.run(runUp);
+  h.down('ShiftLeft');
+  let top = 0;
+  h.run(60, () => { top = Math.max(top, speed(h.pilot)); });
+  h.up('ShiftLeft'); h.up('KeyW');
+  return top;
+}
+const course = body => Math.atan2(body.vel.z, body.vel.x) * 180 / Math.PI;
+
+for (const swarm of [true, false]) {
+  for (const [gap, across] of [[34, 0], [34, 8], [34, 17], [26, 0], [26, 6], [26, 13]]) {
+    test(`${swarm ? 'Swarm' : 'Adventure'}: one charge parts a pack of twelve, ${gap} apart, ${across} off centre`, async t => {
+      const ranks = pack(260, across, gap), h = await boot(t, ranks, { swarm });
+      const top = charge(h);
+      const kept = speed(h.pilot);
+      h.run(120);
+      // Out of the pack: dead, or flung well clear of its place in it.
+      const gone = h.spawned.filter((b, i) => !b.alive
+        || Math.hypot(b.pos.x - h.start.x - ranks[i][1], b.pos.z - h.start.z - ranks[i][2]) > 60).length;
+      const thrown = h.struck.filter(p => !p.stopped).length, second = secondHits(h);
+      t.diagnostic(`thrown ${thrown}, second hits ${second}, out of the pack ${gone}, speed ${Math.round(top)} to ${Math.round(kept)}`);
+      assert.ok(thrown >= 2, 'the blade throws ships');
+      assert.ok(second >= 1, 'a thrown ship meets another');
+      // Down between two files the wedge opens both; straight down one file it clears that file.
+      assert.ok(gone >= (across ? 3 : 5), 'the pack is parted');
+      assert.ok(h.kills.every(k => k.killerId === h.pilot.id), 'every one of them is the pilot\'s');
+      assert.ok(kept > top * 0.75, 'the hull goes through and keeps most of its speed');
+    });
+  }
+}
+
+test('the centre of the blade sends a ship straight on, alive, as the pilot\'s throw', async t => {
+  const h = await boot(t, [['wasp_swarmer', 260, 0]]);
+  const [wasp] = h.spawned;
+  h.down('KeyW'); h.run(40); h.down('ShiftLeft');
+  while (!h.struck.length && h.state.tick < 200) h.step();
+  h.step();
+  assert.deepEqual(h.struck.map(p => [p.side, p.stopped]), [[0, false]]);
+  assert.ok(wasp.alive && wasp.hull > 0, 'it is ammunition, not wreckage');
+  assert.ok(Math.abs(course(wasp)) < 6, `straight ahead, not ${course(wasp)}`);
+  assert.ok(speed(wasp) > speed(h.pilot), 'and faster than the hull that threw it');
+  const left = wasp.data.thrownByPlayerUntil - h.state.simTime;
+  assert.ok(left > 3.8 && left <= 4, `four seconds of credit, not ${left}`);
+});
+
+for (const side of [-1, 1]) {
+  test(`the ${side < 0 ? 'left' : 'right'} cheek peels a ship outward`, async t => {
+    const h = await boot(t, [['wasp_swarmer', 260, side * 12]]);
+    const [wasp] = h.spawned;
+    h.down('KeyW'); h.run(40); h.down('ShiftLeft');
+    while (!h.struck.length && h.state.tick < 200) h.step();
+    h.step();
+    assert.equal(h.struck[0]?.side, side);
+    const angle = course(wasp) * side;
+    assert.ok(angle > 10 && angle < 40, `outward, up to 35 degrees, not ${angle}`);
+  });
+}
+
+test('a ship over one and a half times the Mule stops the charge and spends it', async t => {
+  const h = await boot(t, [['bruiser_brawler', 260, 0], ['wasp_swarmer', 240, 40], ['wasp_swarmer', 330, 0]]);
+  const [heavy] = h.spawned;
+  assert.ok(heavy.physicsBody.mass > 1.5 * h.pilot.data.derived.operationalMass);
+  h.down('KeyW'); h.run(40); h.down('ShiftLeft');
+  while (!h.struck.length && h.state.tick < 200) h.step();
+  h.up('ShiftLeft'); h.up('KeyW');
+  h.run(2);
+  assert.deepEqual(h.struck.map(p => [p.targetId, p.stopped]), [[heavy.id, true]]);
+  assert.ok(h.pilot.vel.x < 60, `stopped dead, not still at ${h.pilot.vel.x}`);
+  assert.ok(!(heavy.data.thrownByPlayerUntil > 0), 'and the heavy ship is nobody\'s ammunition');
+  h.run(60);
+  assert.equal(h.struck.length, 1, 'the charge is gone');
+});
+
+test('a slow Mule and a Hitch push ships; they do not throw them', async t => {
+  const slow = await boot(t, [['wasp_swarmer', 60, 0]]);
+  slow.down('KeyW'); slow.run(90);
+  assert.ok(slow.hits.some(x => x.a === slow.pilot.id || x.b === slow.pilot.id), 'it does touch');
+  assert.equal(slow.struck.length, 0);
+  const hitch = await boot(t, pack(260), { hull: 'ship_kestrel' });
+  charge(hitch);
+  assert.ok(hitch.dashes.length && !hitch.struck.length, 'the blade belongs to the hull that carries it');
+});
+
+test('a missed charge leaves the Mule far past the pack with nothing in hand', async t => {
+  const h = await boot(t, pack(260, 70, 26));
+  charge(h);
+  assert.equal(h.struck.length, 0);
+  assert.ok(h.pilot.pos.x - h.spawned[11].pos.x > 100, 'it overshoots');
+  h.down('ShiftLeft'); h.run(60); h.up('ShiftLeft');
+  assert.equal(h.dashes.length, 1, 'no second charge yet');
+  assert.ok(h.spawned.every(b => b.alive));
+});
+
+test('the crate on the Rope trails through the charge and the blade leaves it alone', async t => {
+  const h = await boot(t, [['crate', -40, 0], ...pack(260)]);
+  const [crate] = h.spawned;
+  const point = { ...crate.pos, active: true, screenX: 750, screenY: 320 };
+  h.step();
+  h.send({ type: 'cursorProjection', ...point, tetherPointer: point });
+  h.send(flightKeyDownDescriptor(h.state, { code: 'KeyF' }, () => point)); h.step();
+  h.up('KeyF'); h.step();
+  assert.equal(h.state.player.tether.active && h.state.player.tether.targetId, crate.id);
+  charge(h);
+  assert.equal(h.state.player.tether.targetId, crate.id, 'still on the line');
+  assert.ok(crate.pos.x < h.pilot.pos.x && speed(crate) > 100, 'and coming along behind');
+  assert.ok(h.struck.length >= 2 && h.struck.every(p => p.targetId !== crate.id));
+});
+
+test('buying into the Mule bolts the blade on, and leaving it takes the blade off', async () => {
+  const sim = createSimulation({ seed: 47, systems: [ships] });
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  try {
+    const { state, bus } = sim;
+    state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: [] }, { defId: 'ship_mule', fittings: [] }];
+    state.player.activeShipIndex = 0;
+    Object.assign(state.ui, { docked: true, dockedStationId: 'station_helios' });
+    const body = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, player: state.player, pos: { x: 0, z: 0 } }));
+    state.playerId = body.id;
+    // The bow edge of the live colliders, a third of the hull off the centre line: only a blade is there.
+    const cheek = () => {
+      owner.syncFromEntities(state.entityList);
+      owner.step(SIM_DT);
+      const at = { x: body.pos.x + 0.62 * body.radius, y: 0, z: body.pos.z + 0.48 * body.radius };
+      return owner.records.get(body.id).colliders.some(part => part.projectPoint(at, true).isInside);
+    };
+    assert.equal(cheek(), false);
+    bus.emit('ui:setActiveShip', { index: 1 });
+    assert.equal(cheek(), true);
+    bus.emit('ui:setActiveShip', { index: 0 });
+    assert.equal(cheek(), false);
+  } finally { owner.dispose?.(); sim.dispose(); }
+});
+
+test('the pad, the phone, the ear and the camera all tell a throw from a stop', async () => {
+  const { HAPTIC_VERB_PULSES } = await import('../src/systems/gamepad.js');
+  const { bladeVoice } = await import('../src/audio/feelVerbCues.js');
+  assert.ok(HAPTIC_VERB_PULSES['blade:stopped'].ms > HAPTIC_VERB_PULSES['blade:struck'].ms);
+  const first = bladeVoice({ stopped: false, count: 1 }), third = bladeVoice({ stopped: false, count: 3 });
+  const stop = bladeVoice({ stopped: true, count: 2 });
+  assert.ok(third.layers[0].rate > first.layers[0].rate, 'the clang climbs through the pack');
+  assert.ok(first.caption && stop.caption && first.caption !== stop.caption);
+  assert.ok(!stop.layers.some(layer => layer.recipe === first.layers[0].recipe), 'a stop does not ring');
+
+  const { registerTimeBeats } = await import('../src/render/timeBeats.js');
+  const { createBus } = await import('../src/core/eventBus.js');
+  const holds = [], kicks = [], bus = createBus();
+  const state = { settings: { video: {}, accessibility: {} }, render: { cameraCtrl: { kickForHeroBeat: b => kicks.push(b) } } };
+  const off = registerTimeBeats({ state, bus, timeEffects: { holdFor: (_, row) => holds.push(row.holdMs), clear() {} } });
+  for (const count of [1, 2, 3]) bus.emit('blade:struck', { stopped: false, count, impactNormal: { x: -1, z: 0 } });
+  bus.emit('blade:struck', { stopped: true, count: 3, impactNormal: { x: -1, z: 0 } });
+  assert.equal(holds.length, 2, 'one hitch as it bites, one when it is stopped');
+  assert.ok(holds[1] > holds[0] && kicks.length === 2);
+  state.settings.video.motionReduce = true;
+  bus.emit('blade:struck', { stopped: true, count: 1, impactNormal: { x: -1, z: 0 } });
+  assert.equal(holds.length, 2, 'reduced motion keeps the world still');
+  off();
+});

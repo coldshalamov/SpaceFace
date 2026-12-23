@@ -277,13 +277,15 @@ export const SHIPS = [
   },
   {
     id: 'ship_mule', name: 'Mule', role: 'juggernaut', tier: 1,
-    // The snowplow. A dash arms the blade for armS; every number the contact rule needs is here, in
+    // The ram blade. A dash arms it for armS; every number the contact rule needs is here, in
     // WU, seconds and degrees. The blade is the hull's physical bow: a wedge from tooth to cheek tips.
     signature: Object.freeze({
-      verb: 'Plow',
-      plow: Object.freeze({
-        armS: 0.65, minClosing: 120, centreShare: 0.3, peelDeg: 35, maxMassRatio: 1.5,
-        blade: Object.freeze({ toothX: 9.2, cheekX: 6.8, halfWidth: 5.2 }),
+      verb: 'Bowl',
+      blade: Object.freeze({
+        armS: 0.65, minClosing: 120, centreShare: 0.3, cheekDeg: 14, peelDeg: 35, maxMassRatio: 1.5,
+        throwMult: 1.25, speedCost: 0.12, recoil: 0.1,
+        // In hull radii. The model's blade is 10.4 m across: tooth at 9.2 m, cheek tips at 6.8 m.
+        shape: Object.freeze({ toothX: 0.91, cheekX: 0.675, halfWidth: 0.517, depth: 0.12 }),
       }),
     }),
     hull: 560, shield: 55, baseShieldRegen: 9, cargo: 800, mass: 33, handling: 0.6,

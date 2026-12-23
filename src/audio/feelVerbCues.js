@@ -381,6 +381,41 @@ function playBossDown(host, payload) {
   }
 }
 
+/**
+ * Resolve one `blade:struck` ({ stopped, count, pos }). A throw is a plate clang, deeper than a cannon
+ * round's, that climbs a semitone with each ship of the same charge. A stop has no ring in it at all.
+ */
+export function bladeVoice(payload) {
+  if (!payload) return null;
+  if (payload.stopped) {
+    return { caption: 'Too heavy. The blade stops dead.', layers: [
+      { recipe: 'sfx_throw_impact_heavy', gain: 1, rate: 0.8 },
+      { recipe: 'sfx_dock_clunk', gain: 0.6, rate: 0.6 },
+    ] };
+  }
+  const step = Math.min(6, Math.max(0, Number(payload.count) - 1 || 0));
+  return { caption: step === 0 ? 'The blade throws a ship.' : null, layers: [
+    { recipe: HERO_WALLOP_RECIPE, gain: 0.85, rate: 0.72 * Math.pow(2, step / 12) },
+    { recipe: 'sfx_throw_impact_heavy', gain: 0.5, rate: 1 },
+  ] };
+}
+
+function playBlade(host, payload) {
+  const voice = host && typeof host.play === 'function' ? bladeVoice(payload) : null;
+  if (!voice) return;
+  // Two ships met in one step are one clang. A stop is never swallowed.
+  if (!payload.stopped && !admitFeelLayer(admitBook(host), 'blade', wallMs(host))) return;
+  const { pos } = payload;
+  const position = pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) ? { x: pos.x, z: pos.z } : null;
+  for (const { recipe, gain, rate } of voice.layers) {
+    host.play(recipe, { gain, rate, critical: true, priorityCue: true, priorityClass: HERO_PRIORITY_CLASS,
+      captionOwned: true, ...(position ? { position } : null) });
+  }
+  if (voice.caption && typeof host._emitPresentationCaption === 'function') {
+    host._emitPresentationCaption(voice.caption, { channel: 'cue' });
+  }
+}
+
 /** Subscribe the telekinesis feel verbs, the wreck-split layer, the hero beats and the boss fall. One subscriber list, beside the verb table. */
 export function registerFeelVerbCues(bus, host) {
   if (!bus || typeof bus.on !== 'function') return [];
@@ -389,6 +424,7 @@ export function registerFeelVerbCues(bus, host) {
   bus.on('telekinesis:end', (payload) => playEnd(host, payload));
   bus.on('wreck:split', (payload) => playWreckSplit(host, payload));
   bus.on('hero:beat', (payload) => playHeroBeat(host, payload));
+  bus.on('blade:struck', (payload) => playBlade(host, payload));
   bus.on('swarm:bossDown', (payload) => playBossDown(host, payload));
-  return ['telekinesis:cast', 'telekinesis:refused', 'telekinesis:end', 'wreck:split', 'hero:beat', 'swarm:bossDown'];
+  return ['telekinesis:cast', 'telekinesis:refused', 'telekinesis:end', 'wreck:split', 'hero:beat', 'blade:struck', 'swarm:bossDown'];
 }

@@ -384,6 +384,9 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   'player:death': 'sfx_death_sting',
   'entity:killed': 'sfx.killConfirmed',
 
+  // The Mule's ram blade: a deep plate clang for a throw, a dead thud when something stops it.
+  'blade:struck': 'sfx_hero_wallop',
+
   // The telekinesis feel verbs are voiced by feelVerbCues (registerFeelVerbCues), the one
   // subscriber the table does not dispatch. The cast is the mass-pitched twang + shove with a
   // latch ping per caught body; the recharge refusal is the shared deny tick; only a cancelled
@@ -502,6 +505,7 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'lock:land': 'targetReticle via vfx audio:cue',
   'lock:break': 'targetReticle via vfx audio:cue',
   'hero:beat': 'feelVerbCues',
+  'blade:struck': 'feelVerbCues',
   'wreck:split': 'feelVerbCues',
   'player:death': 'audioSystem._onPlayerDeath',
   'entity:killed': 'audioSystem._onKilled',

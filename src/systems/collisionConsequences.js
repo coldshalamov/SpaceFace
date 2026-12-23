@@ -57,6 +57,7 @@ import {
   askHaulVelocity, haulVelocityBefore, noteHaulHit, noteHaulScrap, readHaul, rememberHaulVelocity,
 } from '../combat/haulState.js';
 import { HAUL, haulBreaks, haulStrength } from '../data/haul.js';
+import { armBlade, bladeContact, rememberBladeVelocity } from '../combat/ramBlade.js';
 import { relayBurn } from '../combat/statuses.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { swarmRunRank, SWARM_RANK_TRAITS, SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_BOUNCE_ID } from '../data/swarmRanks.js';
@@ -131,6 +132,8 @@ export const PILOT_KICK_MIN_IMPULSE = 140;
 // A boss can be wall-splatted or billiarded but never one-shot: the structural route pays at
 // most this many hull points, so the champion still takes repeated skilled contacts to fall.
 export const PILOT_BOSS_STRUCTURAL_CHUNK = 250;
+// The share of its hull a ship keeps when the ram blade throws it.
+const BLADE_SPARES = 0.1;
 const RESOLVE_PENDING_CRAFT_CONTACT_EVENT = 'collisionConsequences:resolvePendingCraftContact';
 
 // A hard hit can shed plating once in a hull's life.
@@ -240,6 +243,9 @@ export const collisionConsequences = {
         }
       }));
       this._unsubs.push(this.bus.on('entity:destroyed', p => retireFractureLife(this.state, p.entity)));
+      this._unsubs.push(this.bus.on('ship:dash', p => {
+        if (p?.shipId === this.state.playerId) armBlade(this.state, entityById(this.state, p.shipId));
+      }));
       this._unsubs.push(this.bus.on('combat:damage', (payload) => this._onCombatDamage(payload || {})));
       const onRunRestored = () => {
         this._resetTransientState();
@@ -275,6 +281,7 @@ export const collisionConsequences = {
     if (hasQueuedWork) this._resolveStrandedCraftContactsBefore(nonNegativeTick(state.tick));
     // Last, and before physics: this is the speed the haul takes into the coming step.
     if (isSwarmRun(state)) rememberHaulVelocity(state);
+    rememberBladeVelocity(state);
   },
 
   _onImpact(payload) {
@@ -593,6 +600,7 @@ export const collisionConsequences = {
     // own pilot — the throw leaves from past the hull, and this is the belt to that brace.
     if (target && target.id === state.playerId && other && other.data
       && Number(other.data.orbitThrownUntil) >= Number(state.simTime || 0)) return;
+    const bladed = other && other.id === state.playerId ? this._strikeWithBlade(target, other, payload, tick) : null;
     // OVH-01c1 — the pilot body-effects seam. Every read inside is a pilotHas/kick-stamp
     // query, so with no pilot record this returns { dealtMult: 1, kill: null } without
     // touching the contact (off = byte-identical). Runs before the wreck branch: a kicked
@@ -968,6 +976,11 @@ export const collisionConsequences = {
     // blow — not a second contact — is the kill.
     if (shatterPlan && damage > 0) {
       damage = Math.max(damage, targetHullBefore + Math.max(0, finite(target.shield)));
+    }
+    // The blade makes ammunition, not wreckage: the ship it throws keeps a sliver of hull, and dies
+    // on whatever it lands in.
+    if (bladed && !bladed.stopped) {
+      damage = Math.min(damage, Math.max(0, targetHullBefore + Math.max(0, finite(target.shield)) - BLADE_SPARES * targetHullMax));
     }
     const ownDamage = damage > 0
       ? this._routeImpactDamage(target, other, receipt, damage, chainContact, shatterWillSpawn, pilot.haul)
@@ -1478,6 +1491,27 @@ export const collisionConsequences = {
     this._carryHaul(other, before, HAUL.carrySpeed, tick);
     if (!haul.held) spendPloughCarry(state, other);
     return haul;
+  },
+
+  /** The pilot's armed ram blade met a body: throw it as the pilot's own, or be stopped by it. */
+  _strikeWithBlade(target, player, payload, tick) {
+    const state = this.state;
+    const hit = bladeContact(state, player, target, payload.pos, tick);
+    if (!hit) return null;
+    const mass = positiveMass(target);
+    if (!hit.stopped) {
+      stampPlayerThrow(state, target);
+      recordImpulseProvenance(target, {
+        actorId: state.playerId, weaponId: null, tag: 'blade_throw', appliedTick: tick,
+        magnitude: hit.speed * mass, by: state.playerId, at: Number(state.simTime) || 0, kickHops: 0,
+      });
+    }
+    this.bus?.emit?.('blade:struck', {
+      shipId: player.id, targetId: target.id, stopped: hit.stopped, side: hit.side, count: hit.count,
+      speed: hit.speed, mass, pos: { x: finite(payload.pos.x), z: finite(payload.pos.z) }, tick,
+      impactNormal: { x: -Math.cos(finite(player.rot)), z: -Math.sin(finite(player.rot)) },
+    });
+    return hit;
   },
 
   /** The haul leaves this step with `share` of the velocity it went in with: one impulse, once. */

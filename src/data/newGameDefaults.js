@@ -88,8 +88,8 @@ export const NEW_GAME_STARTERS = Object.freeze([
     swarmProfile: SWARM_STARTER_PROFILES.ship_mule,
     name: 'Mule',
     tag: 'Juggernaut',
-    blurb: 'Armored battering ram. Slow to answer, impossible to shove aside.',
-    summary: 'Rams through anything, slow to turn.',
+    blurb: 'Boost into a pack and its bow throws ships into their friends. Heavy ones stop it cold. Slow to turn.',
+    summary: 'Its bow throws ships. Slow to turn.',
     line: 'A heavy armored starter with a ram plate, a hard bow dash, and enough mass to hold a line through the first brawl. It answers late and arrives all at once. The bow plate is second-hand — the original is still on someone else’s hull.',
     fittedModules: Object.freeze([
       'wpn_autocannon_s',     // weapon slot S (front) — the shove gun

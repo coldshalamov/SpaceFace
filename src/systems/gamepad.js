@@ -539,6 +539,9 @@ export const HAPTIC_VERB_PULSES = Object.freeze({
   // row — tumbles fire constantly and would buzz the pad flat.
   'hero:beat':              { strong: 1.00, weak: 0.50, ms: 80 },
   'massline:throw':         { strong: 0.60, weak: 0.40, ms: 100 },
+  // The Mule's ram blade: a crack for each ship it throws, one long dead slam when it is stopped.
+  'blade:struck':           { strong: 0.85, weak: 0.55, ms: 90 },
+  'blade:stopped':          { strong: 1.00, weak: 0.20, ms: 200 },
   'telekinesis:cast':       { strong: 0.50, weak: 0.50, ms: 140 },
   // Gyre Snare: the wake is a soft hum (the lash switching on), the snag a solid bite,
   // the bowl the hard crack, an absorb a small tap, a dropped clump a mid thud.
@@ -1170,6 +1173,11 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     unsubs.push(bus.on('massline:throw', () => {
       if (!hapticsAcceptingFeedback()) return;
       startPulse(HAPTIC_VERB_PULSES['massline:throw'], 'massline:throw');
+    }));
+    unsubs.push(bus.on('blade:struck', (payload) => {
+      if (!hapticsAcceptingFeedback()) return;
+      const row = payload?.stopped ? 'blade:stopped' : 'blade:struck';
+      startPulse(HAPTIC_VERB_PULSES[row], row);
     }));
     unsubs.push(bus.on('telekinesis:cast', (payload) => {
       if (!hapticsAcceptingFeedback()) return;
