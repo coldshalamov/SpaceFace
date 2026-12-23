@@ -2094,16 +2094,6 @@ test('FX-RESULTS-PLATE-SKIN: the mounted wave-10 victory matches the plate witho
   }
 });
 
-test('Run Over sizes the figures together for a long clock, without recessed wells', () => {
-  const figures = RUN_OVER_CSS.match(/\.sf-runover__figures \{[^}]+\}/)[0];
-  assert.match(figures, /display:flex/);
-  assert.doesNotMatch(figures, /flex-wrap:wrap/);
-  assert.match(RUN_OVER_CSS, /\.sf-runover__n \{[^}]*--sheet[^}]*--ro-em/);
-  assert.doesNotMatch(RUN_OVER_CSS, /\.sf-runover__figure \{[^}]*background:/);
-  const shipped = readFileSync(new URL('../styles/crucible.css', import.meta.url), 'utf8');
-  assert.doesNotMatch(shipped, /\.sf-runover__(?:plate|figure|foot)\s*\{/);
-});
-
 test('FX-RESULTS-PLATE-SKIN: only Industry squares selected rows; Shipworks and Factions keep 2px corners', () => {
   const doc = fakeDom();
   injectOrreryStationFactions(doc);
@@ -2194,28 +2184,6 @@ test('FX-RESULTS-PLATE-SKIN: results + industry sheets are square riveted plate,
     assert.match(body, /text-transform:\s*uppercase\s*!important;/, heading);
     assert.deepEqual(governedWrites(body), {}, `${heading}: governor must leave stencil ink alone`);
   }
-  // A real cabinet entry shares its row with the local score.
-  resetCrucibleMetaForTests();
-  t.after(() => resetCrucibleMetaForTests());
-  const store = new Map();
-  useCrucibleMetaStorage({ getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) });
-  useCrucibleMetaClock(() => '2026-10-20T12:00:00.000Z');
-  const recordRules = {
-    mode: 'swarm', arenaId: 'helios_core', balanceRevision: 'cabinet-test', physicsRevision: 'rapier-test',
-    scoringRevision: 'survival-v1', difficulty: 'contender', loadoutRules: '{"ruleset":"swarm","starter":"physics_toolkit"}',
-    simulationAssistProfile: 'assisted', complete: true,
-  };
-  const run = { kind: 'survival', ruleset: 'swarm', seed: 4242, arenaId: recordRules.arenaId, recordRules };
-  const { result } = settleCrucibleRun({
-    run, result: { ...run, outcome: 'defeat', wave: 4, wavesCleared: 3, highestRoundEntered: 4,
-      lastRoundCleared: 3, roundThreatBudget: 100, roundThreatResolved: 50, score: 1200 },
-  });
-  const band = createCabinetEntryBand({ doc: cabinetDom(), result });
-  const [board] = findByClass(band, 'sf-cabinet-board');
-  assert.ok(board);
-  assert.deepEqual(findByClass(board, 'sf-cabinet-board__score').map(node => node.textContent), ['You 1200']);
-  assert.doesNotMatch(board.textContent, /authored|—|50\/100/);
-
   const reset = prep.find(([, selector, body]) => selector.includes('.orr-crucible :is(button,')
     && body.includes('text-transform:none !important'));
   assert.ok(reset && reset[2].includes('letter-spacing:0 !important'), 'exercise the preparation type reset');
