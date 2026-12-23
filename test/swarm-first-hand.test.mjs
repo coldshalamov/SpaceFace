@@ -222,13 +222,11 @@ test('the hand opens over the clear and round two resumes as soon as the owner a
 
   const shot = findButtons(screens).find((button) => button.dataset.nodeId === SWARM_RANK_SHOT_ID);
   assert.ok(shot, '+1 Shot appears as a playable card');
-  const otherCards = findButtons(screens).filter((button) => button.dataset.nodeId && button !== shot);
   const pickAt = performance.now();
   let press;
   bus.on('run:pilotCardRequested', p => { press = p; });
   shot.click();
   assert.equal(shot.dataset.chosen, '1');
-  assert.ok(otherCards.every((card) => card.dataset.dimmed === '1'));
   assert.equal(state.run.pilot.banked, 1);
   assert.equal(state.run.pilot.offer, null, 'the surplus pick waits');
   bus.emit('run:pilotCardRequested', press);

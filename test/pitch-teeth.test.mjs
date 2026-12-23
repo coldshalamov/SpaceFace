@@ -116,8 +116,8 @@ test('a focused bend names the sibling that remains locked on the reopened Pilot
   const view = createPilotCardsView({ state, bus, host: document.body, doc: document });
   t.after(() => view.destroy());
   const button = view.cards.find(b => b.dataset.nodeId === bendId);
-  const warning = 'locks out ' + getPilotCard(siblingId).name;
-  assert.ok(button.querySelector('.pc__text').textContent.includes(warning));
+  const warning = 'Locks out ' + getPilotCard(siblingId).name;
+  assert.ok(button.querySelector('.pc__composes').textContent.includes(warning));
   assert.ok(button.getAttribute('aria-label').includes(warning));
   button.focus();
   document.activeElement.click();

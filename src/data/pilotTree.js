@@ -97,9 +97,9 @@ const GUNNER = branchNodes('gunner', [
   [1, 'Rapid Fire', SWARM_RANK_STEPS[SWARM_RANK_RAPID_ID][0], rankedExtra(SWARM_RANK_RAPID_ID)],
   [1, 'Steady Hands', 'Moving? Your shots still fly dead straight.', { adventureOnly: true }],
   [1, 'Hollow Point', 'Shield down? Your shots tear hull half again as fast.', { adventureOnly: true }],
-  [2, 'Drum', 'Boost beams and flame or add a bolt every fifth volley.'],
+  [2, 'Drum', 'Every fifth volley fires an extra bolt; beams burn hotter.'],
   [2, 'Spin-Up', 'Hold fire to wind up rapid guns.'],
-  [3, 'Execution', 'One shot through a failing hull finishes the ship.'],
+  [3, 'Execution', 'One more hit finishes any nearly wrecked ship.'],
   [3, 'Ricochet', 'Your bullets bounce once — off rock, off walls.', { swarmHidden: true, adventureOnly: true }],
   ['capstone', 'Gold Thread', 'Every shot punches through the first two ships it hits.', { swarmHidden: true }],
 ]);
@@ -109,7 +109,7 @@ const BRUISER = branchNodes('bruiser', [
   [1, 'Heavy Slugs', 'Heavy guns knock what they hit about a third further.', { adventureOnly: true }],
   [1, 'Stagger', 'Hard hits briefly silence enemy guns.'],
   [1, 'Cue Sight', 'Your Concussion Cannon shows the second bounce.', { adventureOnly: true }],
-  [2, 'Billiards', 'Knock a ship hard into another to wreck the second.'],
+  [2, 'Billiards', 'A ship you knock away wrecks the first enemy it hits.'],
   [3, 'Pass It On', 'Ships you knock away kick the next ship too.'],
   [3, 'Wall Splat', 'Smash ships against walls to wreck them.'],
   ['capstone', 'Newton\'s Cradle', 'One kick can travel through five ships.'],
@@ -122,7 +122,7 @@ const RIGGER = branchNodes('rigger', [
   [1, 'Long Reel', SWARM_RANK_STEPS[SWARM_RANK_LONG_REEL_ID][0], rankedExtra(SWARM_RANK_LONG_REEL_ID)],
   [1, 'Quick Latch', 'Your Rope switches to close targets faster.'],
   [2, 'Hummingbird', 'Fly and fire faster while your Rope holds.'],
-  [2, 'Crane', 'Ships on your Rope hit harder.'],
+  [2, 'Crane', 'Whatever you swing on your Rope hits harder.'],
   // Sweet Spot, Whip Snap and the Hurricane capstone were cut 2026-12-13: each was a push the Rope
   // added on release, and the Rope only lets go now (owner ruling). The v31->v32 save migration
   // drops their saved ids (and Slingshot's) and gives each paid point back to the bank.
@@ -137,7 +137,7 @@ const CONJURER = branchNodes('conjurer', [
   [1, 'Wide Mind', SWARM_RANK_STEPS[SWARM_RANK_WIDE_ID][0], { needs: 'conjurer_telekinesis', ...rankedExtra(SWARM_RANK_WIDE_ID, SWARM_RANK_WIDE_MAX) }],
   [1, 'Cold Grip', 'Ships freeze in your grip before the throw.', { needs: 'conjurer_telekinesis' }],
   [1, 'Quick Cast', 'Pull, Shove, Pin and Bomb recharge faster.'],
-  [1, 'Wide Bore', 'Pull and Shove cover more ground.'],
+  [1, 'Wide Bore', 'Pull, Shove, Pin and Bomb reach farther.'],
   [2, 'Implode', 'Pull yanks ships into a tight knot.'],
   [2, 'Heavy Shove', 'Shove flings ships farther.'],
   [2, 'Vortex', 'Pull grabs a wider crowd for longer.'],
@@ -215,8 +215,8 @@ export const PILOT_NODES = Object.freeze([
 // The evolutions: named builds a player can describe, each opened by two branches at 4 points.
 export const PILOT_EVOLUTIONS = Object.freeze([
   Object.freeze({ id: 'evolution_orbital_saw', kind: 'evolution', name: 'Orbital Saw', build: 'a light hull swinging on the Rope, sawing with its guns', text: 'On the Rope, every shot cuts through the pack.', requires: Object.freeze(['gunner', 'rigger']) }),
-  Object.freeze({ id: 'evolution_wrecking_ball', kind: 'evolution', name: 'Wrecking Ball', build: 'everything you hit becomes the next shot', text: 'Ships you fling can wreck several enemies in a row.', requires: Object.freeze(['bruiser', 'rigger']) }),
-  Object.freeze({ id: 'evolution_freight_train', kind: 'evolution', name: 'Freight Train', build: 'a heavy ram that tows and smashes', text: 'Your haul can smash even the heaviest fighters.', requires: Object.freeze(['juggernaut', 'rigger']) }),
+  Object.freeze({ id: 'evolution_wrecking_ball', kind: 'evolution', name: 'Wrecking Ball', build: 'everything you hit becomes the next shot', text: 'Ships you fling wreck enemy after enemy.', requires: Object.freeze(['bruiser', 'rigger']) }),
+  Object.freeze({ id: 'evolution_freight_train', kind: 'evolution', name: 'Freight Train', build: 'a heavy ram that tows and smashes', text: 'Your haul wrecks fighters of any weight.', requires: Object.freeze(['juggernaut', 'rigger']) }),
   Object.freeze({ id: 'evolution_meteor_shower', kind: 'evolution', name: 'Meteor Shower', build: 'a bulldozer that shoots its own wall of rock', text: 'Plow rocks smash through ship after ship.', requires: Object.freeze(['conjurer', 'gunner']) }),
   Object.freeze({ id: 'evolution_black_hole', kind: 'evolution', name: 'Black Hole', build: 'a ghost that leaves a trap where it vanished', text: 'Cloak to leave a Pull well behind.', requires: Object.freeze(['conjurer', 'ghost']) }),
   // fh2-x-god-deck — the rope x mind and ram x mind pairs (Freight Train is rope x ram). Each

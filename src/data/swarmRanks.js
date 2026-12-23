@@ -126,11 +126,11 @@ export const SWARM_RANK_STEPS = Object.freeze({
   [SWARM_RANK_MIND_ID]: Object.freeze([
     'Throw ships harder and grab again sooner.',
     'Throw even harder with less time between grabs.',
-    'Your hardest throws leave ships frozen.',
+    'Whatever your mind throws flies frozen.',
   ]),
   [SWARM_RANK_WIDE_ID]: Object.freeze([
-    'Grab five boxes in one throw.',
-    'Grab six boxes in one throw.',
+    'Draw a fifth box before you throw.',
+    'Draw a sixth box before you throw.',
   ]),
   [SWARM_RANK_LONG_REEL_ID]: Object.freeze([
     'Your Rope catches ships farther out.',
@@ -240,7 +240,7 @@ export const SWARM_RANK_PAIRS = Object.freeze([
   [SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, 'Every bolt bounces.'],
   [SWARM_RANK_SHOT_ID, SWARM_RANK_PIERCE_ID, 'Every bolt pierces.'],
   [SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, 'Shots shove burning ships.'],
-  [SWARM_RANK_FLAME_ID, SWARM_RANK_PIERCE_ID, 'One bolt lights two ships.'],
+  [SWARM_RANK_FLAME_ID, SWARM_RANK_PIERCE_ID, 'One bolt lights every ship it hits.'],
   [SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID, 'Shove ships, then throw them.'],
   [SWARM_RANK_MIND_ID, SWARM_RANK_WIDE_ID, 'Grab more and throw harder.'],
   [SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, 'Reach far and throw hard.'],

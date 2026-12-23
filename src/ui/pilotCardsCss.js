@@ -31,7 +31,7 @@ export const PILOT_CARDS_CSS = fitUnits(`
 .pc__sub:empty, .pc__status:empty, .pc__kiln[hidden] { display:none; }
 
 .pc .pc__hand {
-  --width:min(29vw, 46vh, 408px);
+  --width:min(29vw, 46vh, 500px);
   flex:1 1 auto; min-height:0; max-height:calc(var(--width) + 242px); z-index:2;
   width:100%; justify-content:center; margin:calc(var(--beam) * .41 + var(--drop) - var(--space)) auto auto;
   grid-template-columns:repeat(var(--pc-count,3), var(--width)); grid-template-rows:minmax(0,1fr);
@@ -41,10 +41,10 @@ export const PILOT_CARDS_CSS = fitUnits(`
 .pc__hand[data-count="2"] { --pc-count:2; }
 .pc__card { --pc-flood:var(--pc); }
 button.pc__card { position:relative; min-width:0; min-height:0; padding:0; border:0; background:none;
-  text-align:left; cursor:pointer; font:600 18px/1.25 var(--dp-face-read, "Instrument Sans", sans-serif);
+  text-align:left; cursor:pointer; font:600 clamp(18px,2vh,22px)/1.25 var(--dp-face-read, "Instrument Sans", sans-serif);
   color:#f6f1e4; font-synthesis:none; }
 .pc__plate { display:grid; grid-template-rows:36px minmax(0,1fr) auto 44px; height:100%;
-  position:relative; background:#0c0f13; outline:3px solid #343c45; box-shadow:0 20px 34px #0009; }
+  container-type:inline-size; position:relative; background:#0c0f13; outline:3px solid #343c45; box-shadow:0 20px 34px #0009; }
 .pc__card:is([data-frame="legendary"],[data-frame="evolution"],[data-frame="weapon"]) .pc__plate { outline-color:#ffcf5c; }
 .pc__plate::before { content:""; position:absolute; inset:auto 0 100%; height:110vh; pointer-events:none;
   background:url("${steel('crane-chain')}") 30px 100% / 17px auto repeat-y,
@@ -63,9 +63,9 @@ button.pc__card { position:relative; min-width:0; min-height:0; padding:0; borde
 .pc__art { display:block; overflow:hidden; min-height:0; background:var(--pc-flood); }
 .pc__poster { display:block; width:100%; height:100%; object-fit:cover; user-select:none; }
 .pc__body { display:flex; flex-direction:column; gap:6px; padding:13px 16px; min-height:130px; box-sizing:border-box; }
-.pc__name { color:#f6f1e4; font:400 clamp(24px,2.1vw,33px)/1.05 var(--dp-face-stencil); text-transform:uppercase; }
+.pc__name { color:#f6f1e4; font:400 7.4cqi/1.05 var(--dp-face-stencil); text-transform:uppercase; }
 .pc__text { text-wrap:pretty; }
-.pc__composes { font-size:15px; line-height:1.2; color:var(--pc); }
+.pc__composes { font-size:.84em; line-height:1.2; color:var(--pc); }
 .pc__foot { background:#1b2027; font:400 19px/1 var(--dp-face-stencil); text-transform:uppercase; }
 .pc__key, .pc__key2 kbd { padding:4px 7px; border:1px solid; font:700 14px/1 var(--dp-face-code,monospace); }
 html.sf-gamepad-focus .pc__hand .pc__card:focus .pc__foot,
@@ -97,7 +97,6 @@ html.sf-gamepad-focus .pc .pc__key2:focus, .pc .pc__key2:focus-visible { outline
   .pc__top, .pc__foot { padding:0 10px; font-size:14px; }
   .pc__key { padding:2px 5px; font-size:12px; }
   .pc__body { padding:8px 10px; gap:4px; min-height:0; font-size:15px; line-height:1.16; }
-  .pc__name { font-size:20px; }
   .pc__composes { font-size:13px; }
   .pc__key2 { padding:0 7px; gap:5px; }
   .pc .pc__bar { gap:6px; padding:0; }

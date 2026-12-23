@@ -17,7 +17,7 @@
 //                            deleted the old over-the-fight "Pick at once" overlay and its setting).
 
 import { ensureStyle } from './kit/style.js';
-import { pilotBendGroupFor, pilotBendWarning, getPilotCard, PILOT_EVOLUTIONS, isPilotCardEligible, pilotDoorForRun, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord, pilotRedrawPool } from '../data/pilotTree.js';
+import { pilotBendWarning, getPilotCard, PILOT_EVOLUTIONS, isPilotCardEligible, pilotDoorForRun, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord, pilotRedrawPool } from '../data/pilotTree.js';
 import { SWARM_RANK_SHOT_ID, swarmShotRank, isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
 import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
@@ -31,9 +31,7 @@ import { PILOT_CARDS_CSS, PILOT_CARDS_STYLE_ID } from './pilotCardsCss.js';
 import { sendHandAway } from './pilotCardsHang.js';
 import { pilotCardInk, pilotCardPosterUrl } from './pilotCardPosters.js';
 import { injectOrrery } from './orrery/tokens.js';
-import { POWER_STRIP, powerKeyLabel } from './powerRail.js';
 import { getPromptDevice, getGamepadGlyphSet, getGamepadPromptRevision } from './bindings.js';
-import { verbChipKey } from './controlPrompts.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
 
 export const PILOT_CARDS_SCREEN_ID = 'pilotCards';
@@ -73,43 +71,9 @@ export const BRANCH_LOOK = Object.freeze({
 export const EVOLUTION_LOOK = Object.freeze({ color: '#ffd77a', icon: 'spark' });
 const BRANCH_BY_ID = new Map(PILOT_BRANCHES.map((branch) => [branch.id, branch]));
 
-const TIER_TAG = Object.freeze({ 1: 'Tier 1', 2: 'Tier 2', 3: 'Tier 3', capstone: 'Capstone' });
-
 function branchRead(state, branchId) {
   const branch = BRANCH_BY_ID.get(branchId);
   return { id: branchId, name: branch ? branch.name : String(branchId), points: pilotPoints(state, branchId) };
-}
-
-// Which power a card bends, so the face can show that power's key and icon. Telekinesis cards
-// (the Powers branch's new nodes) name the right-mouse power; Rigger cards bend the Rope; the
-// number-row cards (the tree's own bend groups) say which of 1-5 they reshape; the rest of the
-// Powers branch bends all of them.
-const BEND_POWER_ID = Object.freeze({ pull: 'pull', shove: 'shove', pin: 'pin', bomb: 'bomb', rig: 'plow' });
-const POWER_OF_CARD = Object.freeze({
-  conjurer_telekinesis: 'telekinesis', conjurer_strong_mind: 'telekinesis', conjurer_wide_mind: 'telekinesis', conjurer_wide_mind_rank: 'telekinesis',
-  conjurer_cold_grip: 'telekinesis', conjurer_shatter: 'telekinesis', conjurer_kindling: 'telekinesis',
-  conjurer_avalanche: 'plow',
-});
-
-/** `{ id, name, key, icon }` of the power a node bends, or null (Guns, Knockback, trade...). */
-export function pilotCardPower(state, card) {
-  if (!card || card.kind === 'evolution') return null;
-  const bend = pilotBendGroupFor(card.id);
-  let id = POWER_OF_CARD[card.id] || (bend && BEND_POWER_ID[bend.power]) || null;
-  if (!id && card.branch === 'rigger') id = 'line';
-  if (!id && card.branch === 'conjurer') id = 'all';
-  if (!id) return null;
-  const device = getPromptDevice();
-  if (id === 'all') {
-    if (device !== 'kbm') return { id, name: 'Every power', key: 'ALL', icon: 'well' };
-    const first = powerKeyLabel(state, 'pull');
-    const last = powerKeyLabel(state, 'plow');
-    return { id, name: 'Every power', key: first && last ? `${first}–${last}` : 'Powers', icon: 'well' };
-  }
-  const power = POWER_STRIP.find((p) => p.id === id);
-  if (!power) return null;
-  const key = device === 'kbm' ? powerKeyLabel(state, id) : verbChipKey(state, power.action);
-  return { id, name: power.name, key, icon: power.icon };
 }
 
 /**
@@ -136,7 +100,7 @@ function opensEvolution(pilot, card, door) {
 function joiningLine(face) {
   const pair = face.composes;
   if (pair) return `With ${pair.name}, ${pair.line[0].toLowerCase()}${pair.line.slice(1)}`;
-  return face.prospect || '';
+  return face.bend ? `${face.bend}.` : face.prospect || '';
 }
 
 /** One card's face: everything the screen prints, from the engine's own record. Pure. */
@@ -168,15 +132,9 @@ export function pilotCardFace(state, id) {
       rank: null,
       composes: null,
       kind: 'legendary',
-      tier: null,
       frame: 'legendary',
-      final: false,
       tag: 'Legendary',
-      bend: null,
-      power: null,
       color: EVOLUTION_LOOK.color,
-      color2: null,
-      icon: EVOLUTION_LOOK.icon,
       branches: [{ id: 'legendary', name: 'Legendary', points: 0 }],
       branchLine: 'Legendary · lasts this run',
     };
@@ -189,7 +147,6 @@ export function pilotCardFace(state, id) {
       ? card.requires.map((branchId) => branchRead(state, branchId))
       : [branchRead(state, card.branch)];
   const look = evolution ? EVOLUTION_LOOK : (BRANCH_LOOK[card.branch] || BRANCH_LOOK.gunner);
-  const second = evolution ? (BRANCH_LOOK[card.requires[1]] || look) : null;
   // A ranked primitive prints the NEXT rank's one line and how far along the ladder it stands:
   // held ranks fill, the rank this pick buys is outlined. "Rank 2 of 3" is the card's tag. The
   // max is the card's own cap (Shot stops at its smaller number), never a global 3.
@@ -212,18 +169,12 @@ export function pilotCardFace(state, id) {
     rank,
     volley: shot ? { before: 1 + held, after: 1 + Math.min(card.maxRank, held + 1) } : null,
     composes,
-    prospect: !composes && !legendary && !evolution && !pilotBendGroupFor(card.id) ? opensEvolution(record, card, pilotDoorForRun(state?.run)) : null,
+    prospect: !composes && !legendary && !evolution ? opensEvolution(record, card, pilotDoorForRun(state?.run)) : null,
     kind: legendary ? 'legendary' : evolution ? 'evolution' : 'node',
-    tier: evolution || legendary ? null : card.tier,
     frame: legendary ? 'legendary' : evolution ? 'evolution' : (card.tier === 'capstone' ? 'capstone' : 'standard'),
-    // The god-mode moments: +1 Shot always, and any pick that buys a card's last rank.
-    final: !!rank && (card.id === 'gunner_plus_shot' || rank.held + 1 === rank.max),
-    tag: legendary ? 'Legendary' : evolution ? 'Evolution' : (rank ? `Rank ${rank.held + 1} of ${rank.max}` : (TIER_TAG[card.tier] || '')),
+    tag: legendary ? 'Legendary' : evolution ? 'Evolution' : rank ? `Rank ${rank.held + 1} of ${rank.max}` : '',
     bend: pilotBendWarning(card.id) || null,
-    power: legendary ? null : pilotCardPower(state, card),
     color: legendary ? EVOLUTION_LOOK.color : evolution ? (BRANCH_LOOK[card.requires[0]] || look).color : look.color,
-    color2: second ? second.color : null,
-    icon: legendary ? EVOLUTION_LOOK.icon : look.icon,
     branches,
     // "Knockback 3" — or, for an evolution, both parents: "Guns 5 · Rope 5".
     branchLine: legendary ? 'Legendary · lasts this run' : branches.map((b) => `${b.name} ${b.points}`).join(' · '),
@@ -418,12 +369,6 @@ export function createFittedPilotCard(doc, state, id, rank) {
   return card;
 }
 
-export function reducedMotionOn(doc) {
-  const root = doc && doc.documentElement;
-  return !!(root && root.classList && typeof root.classList.contains === 'function'
-    && root.classList.contains('sf-reduce-motion'));
-}
-
 export function injectPilotCardsCss(doc) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
   try { injectOrrery(doc); } catch (_) { /* shim documents stay safe */ }
@@ -556,10 +501,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (index === 0) card.dataset.padPrimary = 'true';
     card.dataset.nodeId = face.id;
     card.dataset.frame = face.frame;
-    if (face.final) card.dataset.final = '1';
     card.dataset.branch = face.kind === 'evolution' ? 'evolution' : face.branches[0].id;
     card.style.setProperty('--pc', face.color);
-    if (face.color2) card.style.setProperty('--pc2', face.color2);
     const ink = pilotCardInk(face);
     if (ink) card.style.setProperty('--pc-flood', ink);
     const key = cardKeys[index] = make(doc, 'span', 'pc__key');
@@ -578,8 +521,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     hangPoster(doc, art, face);
     const body = make(doc, 'span', 'pc__body');
     const name = make(doc, 'strong', 'pc__name', face.name);
-    const rule = face.bend ? face.text.slice(0, -1) + ' and ' + face.bend[0].toLowerCase() + face.bend.slice(1) + '.' : face.text;
-    body.append(name, make(doc, 'span', 'pc__text', rule));
+    body.append(name, make(doc, 'span', 'pc__text', face.text));
     const join = joiningLine(face);
     if (join) body.appendChild(make(doc, 'span', 'pc__composes', join));
     const foot = make(doc, 'span', 'pc__foot');
@@ -589,7 +531,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     plate.append(top, art, body, foot);
     card.appendChild(plate);
     const rank = face.rank ? ` ${face.tag}.` : '';
-    card.setAttribute('aria-label', `${index + 1}. ${face.name}.${rank} ${face.branchLine}. ${rule} ${join}`.trim());
+    card.setAttribute('aria-label', `${index + 1}. ${face.name}.${rank} ${face.branchLine}. ${face.text} ${join}`.trim());
 
     // Touch browsers can deliver a click to the original card even after
     // dragging outside it (implicit capture). A keyboard/pad click has detail 0.
@@ -618,7 +560,6 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     delete hand.dataset.struck;
     for (let i = 0; i < cards.length; i += 1) {
       delete cards[i].dataset.chosen;
-      delete cards[i].dataset.dimmed;
       if (cardTakes[i]) cardTakes[i].textContent = 'Take';
     }
   }
@@ -732,16 +673,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (pending) return false;
     pending = { kind: 'card', at: now(), index };
     // Answer the press immediately while waiting for the owner.
-    for (let i = 0; i < cards.length; i += 1) {
-      if (i === index) {
-        cards[i].dataset.chosen = '1';
-        delete cards[i].dataset.dimmed;
-        if (cardTakes[i]) cardTakes[i].textContent = 'Taken';
-      } else {
-        delete cards[i].dataset.chosen;
-        cards[i].dataset.dimmed = '1';
-      }
-    }
+    cards[index].dataset.chosen = '1';
+    cardTakes[index].textContent = 'Taken';
     pending.cancelStrike = sendHandAway(cards, doc);
     if (pending.cancelStrike) hand.dataset.struck = '1';
     // Swarm's committed rank / node receipt already plays the pick sound.

@@ -20,7 +20,6 @@ import {
   pilotCardFace,
   pilotCardsScreen,
   readPilotHand,
-  reducedMotionOn,
 } from '../src/ui/pilotCards.js';
 import { PILOT_CARDS_CSS } from '../src/ui/pilotCardsCss.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
@@ -238,7 +237,7 @@ test('FX-CARD-FACE prints only the strip, poster, rule, optional pair and foot o
     const face = pilotCardFace(state, card.dataset.nodeId);
     assert.deepEqual(parts(strip), face.rank ? ['pc__branch', 'pc__pips'] : ['pc__branch']);
     assert.deepEqual(parts(art), ['pc__poster']);
-    assert.deepEqual(parts(body), ['pc__name', 'pc__text', ...(face.composes || face.prospect ? ['pc__composes'] : [])]);
+    assert.deepEqual(parts(body), ['pc__name', 'pc__text', ...(face.composes || face.bend || face.prospect ? ['pc__composes'] : [])]);
     assert.deepEqual(parts(foot), ['pc__key', 'pc__take']);
     if (face.rank) assert.ok(card.getAttribute('aria-label').includes(face.tag));
   }
@@ -406,10 +405,6 @@ test('Esc and Later send the breath away and leave the pick banked', () => {
 test('reduced motion skips the deal and confirmation animations', () => {
   assert.match(PILOT_CARDS_CSS, /html:not\(\.sf-reduce-motion\)[^{}]*\{\s*animation:pc-lower/);
   assert.doesNotMatch(PILOT_CARDS_CSS, /prefers-reduced-motion/);
-  const doc = fakeDoc();
-  assert.equal(reducedMotionOn(doc), false);
-  doc.documentElement.classList.add('sf-reduce-motion');
-  assert.equal(reducedMotionOn(doc), true);
 });
 
 test('the cards screen is not locked: Esc through the real input route dismisses and banks the pick', () => {
