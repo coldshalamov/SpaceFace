@@ -52963,7 +52963,8 @@
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Facts for the split: the sim is already docked when dock:docked fires (src/ui/uiRoot.js :1707); the 900 ms veil is :1723; the camera beat is the queue row `dock` in src/render/cameraDirector.js :124 (holdS 0.9, zoomFactor 0.25) via requestDockCameraLook (uiRoot.js :511); undock is a 180 ms dip plus pushZoom(0.18, 0.7) (uiRoot.js :1784-1822); only Helios has a docking corridor manifest (src/systems/dockingCorridor.js); the cradle/beacons are additive holo quads (src/render/dockingCradle.js, dockApproachBeacons.js).",
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): not fixed in the audit, needs a lead call: Splitting it needs design calls only the director can make: the sim is docked the instant dock:docked fires, so a 3 s drawn approach must either override the drawn ship pose while the sim sits berthed or move the capture into the sim; the station screen is opaque, so \"composed over the running bay\" needs a screen-backdrop decision; \"three-quarter view\" needs a camera-look angle the cameraDirector dock row (:124) does not carry today; only Helios has a docking corridor. Facts are in the row's addLeadNote."
       ],
-      "outcome": "The last three seconds into a berth are flown for you: the bay lights lead the ship in, clamps catch the hull, and the station screens rise out of the bay itself. Leaving plays it backward and hands the stick over already moving."
+      "outcome": "The last three seconds into a berth are flown for you: the bay lights lead the ship in, clamps catch the hull, and the station screens rise out of the bay itself. Leaving plays it backward and hands the stick over already moving.",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): flying itself in takes the stick away. The berth you fly into replaces it."
     },
     {
       "id": "CONTENT-HULL-VERBS",
@@ -54731,7 +54732,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md. Words: the glossary and the voice in the same build_map section."
       ],
-      "outcome": "Nothing a player sees changes. Adding or changing a sector is one edit in one place."
+      "outcome": "Nothing a player sees changes. Adding or changing a sector is one edit in one place.",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): merge definitions when the first working sector needs it, not before."
     },
     {
       "id": "STRUCT-ONE-PAY-FIELD",
@@ -55830,7 +55832,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Hull materials break up light by authored family"
+      "outcome": "Hull materials break up light by authored family",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): silhouette and contrast at fight distance come first."
     },
     {
       "id": "FX-R-WAYFINDING-COMBAT-LOCK-NAMES-ATTACKER",
@@ -55869,7 +55872,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Combat lock on you names your attacker in words"
+      "outcome": "Combat lock on you names your attacker in words",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): the edge marks now show the bearing and wind-up of the ship about to hit you; its name helps nobody."
     },
     {
       "id": "FX-R-REFVID-03-SHOT-PRESENTATION",
@@ -56656,7 +56660,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Projectile trails reveal type before impact"
+      "outcome": "Projectile trails reveal type before impact",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): hostile against friendly is what must read; a family code on top adds noise."
     },
     {
       "id": "CONTENT-R-IDENTITY-HITCH",
@@ -58367,7 +58372,8 @@
       "leadNotes": [
         "Director's whole-game pass, 20 December 2026: build_map.md 'The whole game, area by area'. Recipes: docs/BUILD_RECIPES.md."
       ],
-      "outcome": "Every content moment has a sound"
+      "outcome": "Every content moment has a sound",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): sound carries force, danger and consequence; a sound on everything is noise."
     },
     {
       "id": "FX-R-GAP-MUSIC-DIRECTOR",
@@ -62357,7 +62363,8 @@
       "brief": "plans/first-hour/briefs/dir.first-ten-minutes.md",
       "references": [
         "release-paper"
-      ]
+      ],
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): the pilot finds the weight by pulling it."
     },
     {
       "id": "PLAY-ESCAPE-RADIO-BELL",
@@ -72081,7 +72088,8 @@
         "DIRECT-MOTION-LIST (2026-12-21): one motion from the motion list; read plans/first-hour/briefs/dir.motion-list.md section 0 for the words and the table row this job builds."
       ],
       "outcome": "Menu words and panels land on the screen at full strength and catch with one small overshoot. A closing screen lifts 6 px and is gone in 90 ms. Reduced motion still cuts.",
-      "brief": "plans/first-hour/briefs/dir.motion-list.md"
+      "brief": "plans/first-hour/briefs/dir.motion-list.md",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): a menu overshoot solves nothing a player feels."
     },
     {
       "id": "FX-MACHINE-CATCH",
@@ -79456,7 +79464,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "Below a third of its hull a ship's seams pulse ember once a second, on top of the scorch, smoke and peeled plates it already wears, so a nearly dead enemy reads across the room and so does your own ship."
+      "outcome": "Below a third of its hull a ship's seams pulse ember once a second, on top of the scorch, smoke and peeled plates it already wears, so a nearly dead enemy reads across the room and so does your own ship.",
+      "supersededBy": "FX-STRAIN-TELL"
     },
     {
       "id": "FX-SPEED-READ-STREAK",
@@ -79535,7 +79544,8 @@
       "leadNotes": [
         "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): a step cut from a larger row; the parent row names all its steps."
       ],
-      "outcome": "When the Rope slings you, a short ring of streaks rushes past the hull for half a second on top of the dust streaks, so the launch feels like a launch."
+      "outcome": "When the Rope slings you, a short ring of streaks rushes past the hull for half a second on top of the dust streaks, so the launch feels like a launch.",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): one more layer of streaks hides where the throw is going."
     },
     {
       "id": "FX-SECTOR-WONDER-CROWN",
@@ -85941,7 +85951,8 @@
         "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: its numbers win. Anchor on function names; line numbers drift."
       ],
       "outcome": "Nothing on its own. It is how the director checks that a stranger can find the pilot, the Rope and the nearest threat in a small video.",
-      "brief": "plans/first-hour/briefs/dir.hit-game.md"
+      "brief": "plans/first-hour/briefs/dir.hit-game.md",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): stills are already judged at 320 px in each look job."
     },
     {
       "id": "FX-ZEALOT-HULL",
@@ -95400,7 +95411,8 @@
         "FND:FX-ALIEN-SIGHT"
       ],
       "leadNotes": [],
-      "outcome": "The pin hits the instant I point. A handful of its particles skate to my mark and harden into glass on a grab."
+      "outcome": "The pin hits the instant I point. A handful of its particles skate to my mark and harden into glass on a grab.",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): the living pointer owns this design and has landed."
     },
     {
       "id": "SIM-ADVENTURE-HEIGHT",
@@ -96526,7 +96538,8 @@
       "leadNotes": [
         "From the reviewers of the 22 December evening wave."
       ],
-      "outcome": "Press Launch and the ship you picked lifts off the pad, runs down the rails and out through the furnace doors while the game loads."
+      "outcome": "Press Launch and the ship you picked lifts off the pad, runs down the rails and out through the furnace doors while the game loads.",
+      "closed": "Cut on 23 December 2026 (whole-game review by both directors): launch time goes on reaching the stick sooner, not on a leaving scene."
     },
     {
       "id": "SIM-MAW-CHARGE-SPEED",
