@@ -399,40 +399,41 @@ export function installProofPad(pad) {
 }
 
 /**
- * The keyboard tape translated one-to-one onto twin-stick channels:
- *   KeyF   → accept (A)   — the massline grammar is the same press/hold grammar
+ * The keyboard tape translated one-to-one onto twin-stick channels (CONTROLLER-1 pad map):
+ *   KeyF   → l2 (LT)      — the Line: tap to latch, tap again to let go (same grammar as F)
  *   Mouse0 → r2 (RT)      — fire
- *   Mouse2 → l2 (LT)      — aimed mining beam, which is throwArm while latched to a
- *                           throwable payload (the RMB arbitration input.js owns)
- *   Shift  → r1 (RB)      — swing pump
+ *   Shift  → l3 (L3)      — boost: the swing pump and the run-WANTED burn
  *   W/S    → 'fwd'/'rev'  — twin-stick drive along the hull nose
  *   W+A    → 'swing'      — the orbit circle, played as the honest pad analog: the left
  *                           stick tracks the tangent of the latch circle, which is what a
  *                           hand on the stick actually does to keep a flail fed.
+ * Mouse2 has no pad seat: right mouse is telekinesis now and throwArm is dead (the Rope
+ * never arms a throw), so the old held-throw window is gone — the manual cut taps below
+ * are the release, on l2 itself. A (accept) is Pull and RB (r1) is the roll on today's
+ * pad; the tape presses neither.
  */
 export function buildProofPadTape() {
   return {
     windows: [
       { ch: 'drive', dir: -1, from: 160, to: 230 },
-      { ch: 'button', name: 'accept', from: 240, to: 340 },
-      { ch: 'button', name: 'accept', from: 360, to: 366 },
+      { ch: 'button', name: 'l2', from: 240, to: 340 },
+      { ch: 'button', name: 'l2', from: 360, to: 366 },
       { ch: 'drive', dir: +1, from: 380, to: 430 },
       { ch: 'button', name: 'r2', from: 430, to: 470 },
       { ch: 'drive', dir: -1, from: 450, to: 505 },
-      { ch: 'button', name: 'accept', from: 505, to: 518 },
-      { ch: 'button', name: 'accept', from: 525, to: 540 },
-      { ch: 'button', name: 'accept', from: 548, to: 566 },
-      { ch: 'button', name: 'l2', from: 512, to: 2400 },
+      { ch: 'button', name: 'l2', from: 505, to: 518 },
+      { ch: 'button', name: 'l2', from: 525, to: 540 },
+      { ch: 'button', name: 'l2', from: 548, to: 566 },
       // The swing circle maps to a rotating drive stick. W alone after the A release is a
       // plain forward drive — orbit assist keeps the nose working while the line stays fed.
       { ch: 'swing', from: 580, to: 1700 },
       { ch: 'drive', dir: +1, from: 1700, to: 2380 },
-      { ch: 'button', name: 'r1', from: 580, to: 2380 },
+      { ch: 'button', name: 'l3', from: 580, to: 2380 },
       { ch: 'button', name: 'r2', from: 1680, to: 2400 },
-      { ch: 'button', name: 'accept', from: 2400, to: 3000 },
-      { ch: 'button', name: 'r1', from: 3000, to: 3600 },
+      { ch: 'button', name: 'l2', from: 2400, to: 3000 },
+      { ch: 'button', name: 'l3', from: 3000, to: 3600 },
       { ch: 'button', name: 'r2', from: 3720, to: 4200 },
-      { ch: 'button', name: 'accept', from: 4320, to: 4800 },
+      { ch: 'button', name: 'l2', from: 4320, to: 4800 },
     ],
   };
 }
@@ -497,7 +498,7 @@ function padFeatherSwingPump(state, tape, pad, tick) {
   if (tether.phase === 'overload' || selfRing) feather.easeTicks = 12;
   else if (feather.easeTicks > 0) feather.easeTicks -= 1;
   if (feather.easeTicks > 0) {
-    padPress(pad, 'r1', false);
+    padPress(pad, 'l3', false);
     pad.axes[0] = 0;
     pad.axes[1] = 0;
   }
@@ -508,7 +509,7 @@ function padFeatherSwingPump(state, tape, pad, tick) {
     const d = Math.hypot(dx, dz) || 1;
     pad.axes[0] = dx / d;
     pad.axes[1] = -dz / d;
-    padPress(pad, 'r1', false);
+    padPress(pad, 'l3', false);
   }
 }
 
@@ -517,9 +518,9 @@ function padManualSwingCut(state, tape, pad, tick) {
   const tether = state.player && state.player.tether;
   const active = !!(tether && tether.active && tether.targetId != null);
   if (st.tap > 0) {
-    padPress(pad, 'accept', st.tap > 1);
+    padPress(pad, 'l2', st.tap > 1);
     st.tap -= 1;
-    if (st.tap === 0) padPress(pad, 'accept', false);
+    if (st.tap === 0) padPress(pad, 'l2', false);
     return;
   }
   if (tick < 560 || tick >= 2300) return;
@@ -558,7 +559,7 @@ function padManualSwingCut(state, tape, pad, tick) {
   }
   if (best >= SWING_CUT_HIT_WU) return;
   st.tap = 4;
-  padPress(pad, 'accept', true);
+  padPress(pad, 'l2', true);
 }
 
 function padReachLineForVictim(state, tape, pad, tick) {
@@ -571,11 +572,11 @@ function padReachLineForVictim(state, tape, pad, tick) {
   if (!self || !self.pos || !payload || !payload.pos || !payload.vel) { st.burst = 0; return; }
   if (st.burst > 0) {
     if (padCutInProgress(tape)) { st.burst = 0; return; }
-    padPress(pad, 'accept', true);
+    padPress(pad, 'l2', true);
     padDriveHullAxis(self, pad, st.dir);
     st.burst -= 1;
     if (st.burst === 0) {
-      padPress(pad, 'accept', false);
+      padPress(pad, 'l2', false);
       pad.axes[0] = 0;
       pad.axes[1] = 0;
     }
@@ -604,7 +605,9 @@ function padCutInProgress(tape) {
   return !!(st && st.tap > 0);
 }
 
-function padGateThrowArmByRange(state, pad, tick) {
+// No held throwArm exists any more: this gate now holds the Line tap off until the
+// payload is fast and close enough that letting go can actually connect.
+function padGateLineReleaseByRange(state, pad, tick) {
   if (tick < 500 || tick >= 2200) return;
   const tether = state.player && state.player.tether;
   if (!tether || !tether.active) return;
@@ -638,7 +641,7 @@ function applyProofPadTick(state, player, tape, pad, inputSys, tick) {
   padFeatherSwingPump(state, tape, pad, tick);
   padManualSwingCut(state, tape, pad, tick);
   padReachLineForVictim(state, tape, pad, tick);
-  padGateThrowArmByRange(state, pad, tick);
+  padGateLineReleaseByRange(state, pad, tick);
   padGuardFireThroughSwingPayload(state, pad);
   inputSys.ingestLaneDomEvent({
     type: 'gamepadFrame', frame: snapshotGamepads([pad]), promptDevice: 'gamepad',
