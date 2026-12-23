@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { applySpawnInfos, applyEntityVitals, createReadModel } from '../src/sim/runtime/simReadModel.js';
 import { attachSwarmSpecialistVisual } from '../src/render/swarmSpecialistVisuals.js';
@@ -60,10 +61,12 @@ test('Anchor field keeps four corner guides readable through floor cover', () =>
   disposeDetachedObject(root);
 });
 
-/** The middle of the four corner ticks that open lane `i` when all three lanes are whole. */
+const LANE_TICKS = [8, 3, 3];
+/** The middle of the four corner ticks at the mine's place `i` before any mine is laid. */
 function laneCorners(positions, i) {
+  const from = LANE_TICKS.slice(0, i).reduce((sum, n) => sum + n + 4, 0) * 4;
   const sum = new THREE.Vector3(), one = new THREE.Vector3();
-  for (let v = 0; v < 16; v++) sum.add(one.fromBufferAttribute(positions, i * 16 * 4 + v));
+  for (let v = 0; v < 16; v++) sum.add(one.fromBufferAttribute(positions, from + v));
   return sum.divideScalar(16);
 }
 
@@ -78,7 +81,7 @@ test('the mine ticks count down to each drop and a laid mine takes its lane with
     return root.getObjectByName('SF_SWARM_JACKAL_MINE_WAKE').geometry.drawRange.count / 6;
   };
   const early = ticksAt(66), late = ticksAt(90);
-  assert.ok(late < early && early <= 48, `${early} then ${late}`);
+  assert.ok(late < early && early <= 26, `${early} then ${late}`);
   Object.assign(view, { phase: 'active', phaseStartedAt: 96, phaseEndsAt: 166, salvoCursor: 1, salvoNextReleaseTick: 114 });
   const one = ticksAt(97);
   assert.ok(one < late, 'the first lane is gone once its mine is down');
@@ -86,6 +89,26 @@ test('the mine ticks count down to each drop and a laid mine takes its lane with
   Object.assign(view, { salvoCursor: 2, salvoNextReleaseTick: 132 });
   assert.equal(ticksAt(131.9), 5, 'four corners and the one tick at the last mine');
   disposeDetachedObject(root);
+});
+
+test('a pause does not burn the mine warning away', () => {
+  const view = { kind: 'jackal', phase: 'windup', phaseStartedAt: 6000, phaseEndsAt: 6036,
+    salvoStartedAt: 6000, salvoNextReleaseTick: 6036, salvoCursor: 0, salvoPoints: [{ x: 60, z: 0 }] };
+  const actor = { pos: { x: 0, z: 0 }, data: { swarmSpecialist: view } }, root = new THREE.Group();
+  // The world clock starts at zero in a run already a hundred seconds old, as it does after the title screen.
+  const state = { tick: 6018, simTime: 100.3 };
+  attachSwarmSpecialistVisual(root, actor);
+  resetWorldFrame();
+  try {
+    const ticks = () => {
+      const frame = beginWorldFrame({ presentedS: state.simTime, wallDt: 1 / 60 });
+      root.userData.swarmSpecialistVisual.update(actor, frame.phase, state);
+      return root.getObjectByName('SF_SWARM_JACKAL_MINE_WAKE').geometry.drawRange.count / 6;
+    };
+    assert.equal(ticks(), 4 + 4, 'half the fuse is left halfway to the drop');
+    for (let i = 0; i < 20; i++) beginWorldFrame({ free: true, wallDt: 0.1 });
+    assert.equal(ticks(), 4 + 4);
+  } finally { resetWorldFrame(); disposeDetachedObject(root); }
 });
 
 test('jackal wake reaches salvo points through transformed parents', () => {

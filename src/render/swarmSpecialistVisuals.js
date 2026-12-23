@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SWARM_SPECIALIST_TUNING } from '../data/swarmSpecialists.js';
+import { worldTickFor } from './worldFrame.js';
 
 const NODES = Object.freeze({
   warden: ['MOTION_WARDEN_SHIELD_PORT', 'MOTION_WARDEN_SHIELD_STARBOARD'],
@@ -11,7 +12,10 @@ const UP = new THREE.Vector3(0, 1, 0);
 const ORIGIN = new THREE.Vector3(), POINT = new THREE.Vector3(), DELTA = new THREE.Vector3();
 const U = new THREE.Vector3(), V = new THREE.Vector3(), TURN = new THREE.Quaternion();
 const WAKE_INVERSE = new THREE.Matrix4();
-const LANES = 3, LANE_TICKS = 12, CORNER_TICKS = 4;
+// The ship's end of the row is long, and each stretch from one mine to the next is short.
+const MINES = 3, CORNER_TICKS = 4, LANE_TICKS = [8, 3, 3];
+// A place's corner ticks take this much of the row, so no lane tick crosses them.
+const CORNER_REACH = 9;
 const smooth = value => { const t = Math.max(0, Math.min(1, value)); return t * t * (3 - 2 * t); };
 function phaseWeight(view, tick) {
   if (view.phase === 'idle') return 0;
@@ -67,22 +71,22 @@ function writeLink(link, root, live, view, strength, emitter) {
   link.mesh.visible = true;
 }
 function buildWake(root) {
-  const quads = LANES * (LANE_TICKS + CORNER_TICKS);
+  const quads = MINES * CORNER_TICKS + LANE_TICKS.reduce((sum, n) => sum + n, 0);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(quads * 4 * 3), 3));
   const indices = [];
   for (let i = 0; i < quads; i++) indices.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3);
   geometry.setIndex(indices);
   // An overlay guide like the anchor's ticks, so floor cover never hides where a mine will be.
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff9a1f).multiplyScalar(1.8),
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: 0xff8a12,
     transparent: true, opacity: .8, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
   mesh.name = 'SF_SWARM_JACKAL_MINE_WAKE'; mesh.visible = false; mesh.renderOrder = 9;
   mesh.frustumCulled = false; root.add(mesh);
-  return { mesh, source: new THREE.Vector3(), target: new THREE.Vector3() };
+  return { mesh, source: new THREE.Vector3() };
 }
 /** One thin floor bar centred on x,z, `half` long either way along (ux, uz). */
 function writeBar(positions, quad, x, y, z, ux, uz, half) {
-  const thin = .45;
+  const thin = .55;
   for (let i = 0; i < 4; i++) {
     const a = i < 2 ? half : -half, b = i % 2 ? thin : -thin;
     POINT.set(x + ux * a - uz * b, y, z + uz * a + ux * b).applyMatrix4(WAKE_INVERSE);
@@ -90,42 +94,46 @@ function writeBar(positions, quad, x, y, z, ux, uz, half) {
   }
 }
 /**
- * A lane of ticks from the ejector to where each mine will drop. They go out one by one from the
- * ship's end, so the last one left is at the mine's place as it lands, and four corner ticks close
- * in on that place meanwhile. A laid mine's lane is gone.
+ * One row of ticks burning like a fuse: from the ejector to the first mine's place, then on from
+ * each mine's place to the next, with a longer tick at its head. Four corner ticks close in on each
+ * place meanwhile. A laid mine's stretch is gone.
  */
 function writeWake(wake, root, live, view, strength, emitter, tick) {
   wake.mesh.visible = false;
-  if (strength <= .01 || !Array.isArray(view.salvoPoints)) return;
+  const points = view.salvoPoints;
+  if (strength <= .01 || !Array.isArray(points)) return;
   root.updateWorldMatrix(true, false);
   WAKE_INVERSE.copy(root.matrixWorld).invert();
   ORIGIN.setFromMatrixPosition(root.matrixWorld);
   if (emitter) emitter.getWorldPosition(wake.source);
   else wake.source.copy(ORIGIN);
   const positions = wake.mesh.geometry.attributes.position, y = ORIGIN.y + .3;
-  const next = view.salvoCursor || 0, spacing = SWARM_SPECIALIST_TUNING.jackal.salvoSpacingTicks;
+  const baseX = ORIGIN.x - (Number(live?.pos?.x) || 0), baseZ = ORIGIN.z - (Number(live?.pos?.z) || 0);
+  const next = view.salvoCursor || 0, beat = SWARM_SPECIALIST_TUNING.jackal.salvoSpacingTicks;
+  const started = view.salvoStartedAt;
   let quads = 0;
-  for (let i = next; i < Math.min(LANES, view.salvoPoints.length); i++) {
-    const point = view.salvoPoints[i];
-    if (!Number.isFinite(point?.x) || !Number.isFinite(point?.z)) continue;
-    const x = ORIGIN.x + point.x - (Number(live?.pos?.x) || 0), z = ORIGIN.z + point.z - (Number(live?.pos?.z) || 0);
-    const drop = view.salvoNextReleaseTick + (i - next) * spacing;
-    const left = drop > view.salvoStartedAt
-      ? Math.max(0, Math.min(1, (drop - tick) / (drop - view.salvoStartedAt))) : 1;
-    const dx = x - wake.source.x, dz = z - wake.source.z, length = Math.hypot(dx, dz) || 1;
-    const ux = dx / length, uz = dz / length, corner = 4 + 7 * left;
+  for (let i = next; i < Math.min(MINES, points.length); i++) {
+    if (!Number.isFinite(points[i]?.x) || !Number.isFinite(points[i]?.z)) continue;
+    const x = baseX + points[i].x, z = baseZ + points[i].z, from = points[i - 1];
+    const fromX = from ? baseX + from.x : wake.source.x, fromZ = from ? baseZ + from.z : wake.source.z;
+    const drop = view.salvoNextReleaseTick + (i - next) * beat;
+    const left = ticks => ticks > 0 && Number.isFinite(drop) ? Math.max(0, Math.min(1, (drop - tick) / ticks)) : 1;
+    const dx = x - fromX, dz = z - fromZ, length = Math.hypot(dx, dz) || 1;
+    const ux = dx / length, uz = dz / length, corner = 4.5 + 4 * left(drop - started);
     for (let k = 0; k < CORNER_TICKS; k++) {
       const a = (k + .5) * Math.PI / 2, cx = ux * Math.cos(a) - uz * Math.sin(a), cz = uz * Math.cos(a) + ux * Math.sin(a);
-      writeBar(positions, quads++, x + cx * corner, y, z + cz * corner, cx, cz, 2);
+      writeBar(positions, quads++, x + cx * corner, y, z + cz * corner, cx, cz, 2.2);
     }
-    for (let k = LANE_TICKS - Math.ceil(LANE_TICKS * left); k < LANE_TICKS; k++) {
-      const t = (k + 1) / (LANE_TICKS + 1);
-      writeBar(positions, quads++, wake.source.x + dx * t, y, wake.source.z + dz * t, -uz, ux, 1.6);
+    const start = from ? CORNER_REACH : 0, run = Math.max(0, length - start - CORNER_REACH);
+    const count = LANE_TICKS[i], head = count - Math.ceil(count * left(from ? beat : drop - started));
+    for (let k = head; k < count; k++) {
+      const at = start + run * (k + .5) / count;
+      writeBar(positions, quads++, fromX + ux * at, y, fromZ + uz * at, -uz, ux, k === head && i === next ? 3 : 1.6);
     }
   }
   positions.needsUpdate = true;
   wake.mesh.geometry.setDrawRange(0, quads * 6);
-  wake.mesh.material.opacity = .45 + .5 * strength;
+  wake.mesh.material.opacity = .6 + .4 * strength;
   wake.mesh.visible = quads > 0;
 }
 function buildAnchorTicksGeometry() {
@@ -202,7 +210,8 @@ export function attachSwarmSpecialistVisual(root, entity) {
         if (!emitter && node.name.toUpperCase().endsWith(emitterName)) emitter = node;
       });
     }
-    const tick = Number.isFinite(now) ? now * 60 : 0, weight = phaseWeight(view, tick);
+    // `now` runs on through a pause and never matched the sim's ticks. Only a caller with no state uses it.
+    const seen = worldTickFor(state), tick = Number.isFinite(seen) ? seen : now * 60 || 0, weight = phaseWeight(view, tick);
     for (let i = 0; i < pivots.length; i++) {
       const { node, index } = pivots[i];
       const degrees = kind === 'warden' ? (index === 0 ? 35 : -35)

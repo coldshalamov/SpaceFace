@@ -249,6 +249,12 @@ export function worldNowFor(state) {
   return Number.isFinite(t) ? t : 0;
 }
 
+/** The simulation tick on screen now, for what the sim stamps in ticks. A hold stops it; `phase` runs on. */
+export function worldTickFor(state) {
+  const { tick, simTime } = state || {};
+  return Number.isFinite(tick) && Number.isFinite(simTime) ? tick + (worldNowFor(state) - simTime) / SIM_DT : NaN;
+}
+
 // --- Presentation stamps --------------------------------------------------------------------
 // The presented sim moment and the live table draw radius that the VFX read (was presentationSimClock).
 // The render loop's wall clock keeps moving through pause, photo holds and the loading shell; these

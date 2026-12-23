@@ -27,14 +27,15 @@ const LOOKS = Object.freeze({
 });
 
 /** Every line but the pilot's own: other ships' tows and braces, a raider's line on you, and the
- *  named working winches (lantern-ward work, the Ceres anchor winch, the yard capstan). Lines the
+ *  named working winches (lantern-ward work, the Ceres anchor winch, the yard capstan, a power skid's feed). Lines the
  *  pilot owns or controls are drawn by vfx.js::_updateTetherCable; dead links never draw. */
 export function npcCableAdmits(link, playerId) {
   if (!link || link.state !== 'active' || link.ownerId === playerId || link.controllerId === playerId) return false;
   return link.defId === 'tether_standard' || link.defId === 'attachment_massline'
     || (link.defId === 'attachment_transport_clamp'
       && (link.controlMode === 'lantern_ward_attended_work' || link.controlMode === 'ceres_anchor_winch'))
-    || (link.defId === 'attachment_furnace_capstan' && link.controlMode === 'furnace_capstan');
+    || (link.defId === 'attachment_furnace_capstan' && link.controlMode === 'furnace_capstan')
+    || (link.defId === 'attachment_twin_bridle' && link.controlMode === 'industrial-power');
 }
 
 /** Everyone else's Ropes: the nearest ROPE_LINES of them in one draw. All buffers are resident. */
