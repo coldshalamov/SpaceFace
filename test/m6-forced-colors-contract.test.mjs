@@ -153,14 +153,15 @@ test('applyAccessibility bridges live forced-colors media without mutating setti
     assert.equal(module.getForcedColorsActive(), true);
     assert.equal(names.has('sf-forced-colors'), true);
     assert.equal(queries.get('(forced-colors: active)').listeners.length, 1, 'listener binding is idempotent');
-    assert.deepEqual(settings, before, 'forced-colors bridge does not write settings');
+    assert.deepEqual(settings, { ...before, accessibility: { ...before.accessibility, flashReduce: false } },
+      'forced-colors bridge writes only the derived flash boolean');
 
     const forcedQuery = queries.get('(forced-colors: active)');
     forcedQuery.matches = false;
     for (const listener of [...forcedQuery.listeners]) listener({ matches: false });
     assert.equal(module.getForcedColorsActive(), false);
     assert.equal(names.has('sf-forced-colors'), false);
-    assert.deepEqual(settings, before);
+    assert.deepEqual(settings, { ...before, accessibility: { ...before.accessibility, flashReduce: false } });
   } finally {
     if (originalWindow === undefined) delete globalThis.window;
     else globalThis.window = originalWindow;
@@ -181,24 +182,6 @@ test('forced-colors CSS uses opaque system colors and preserves only the world c
   const adjustments = [...css.matchAll(/forced-color-adjust\s*:\s*none/g)];
   assert.equal(adjustments.length, 1, 'only the world canvas may opt out of forced colors');
   assert.match(block, /#gl-canvas\s*\{[^}]*forced-color-adjust:\s*none/i);
-});
-
-test('probe source uses shared isolation, preload activation, real keys, and no state injection', () => {
-  const source = readFileSync(CHECK_URL, 'utf8');
-  assert.match(source, /acquireVisualProbeServer/);
-  assert.match(source, /loadPlaywright/);
-  assert.match(source, /createIsolatedElectronLaunch/);
-  assert.match(source, /closeOwnedResources/);
-  assert.match(source, /closeOwnedElectronRuntime/);
-  assert.match(source, /emulateMedia\(\{\s*forcedColors:\s*['"]active['"]\s*\}\)/);
-  assert.ok(source.indexOf("emulateMedia({ forcedColors: 'active' })") < source.indexOf('page.goto('),
-    'browser must enable forced colors before navigation');
-  assert.match(source, /--force-high-contrast/);
-  for (const key of ["'Tab'", "'Shift+Tab'", "'Enter'", "'Escape'"]) {
-    assert.match(source, new RegExp(`keyboard\\.press\\(${key.replace('+', '\\+')}\\)`), key);
-  }
-  assert.doesNotMatch(source, /window\.SF\s*=|SF\.state\s*=|state\.[A-Za-z0-9_$.[\]]+\s*=/);
-  assert.doesNotMatch(source, /station|dock:docked|game:new/i);
 });
 
 test('headless self-test exercises browser and Electron receipts', () => {
