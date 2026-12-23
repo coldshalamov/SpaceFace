@@ -547,15 +547,17 @@ if (softwareEvidenceGraphics) {
 }
 // V8 young-gen pacing: the flight loop holds near-zero steady-state allocation, so
 // scavenges fire almost only on admission/decode bursts — each is a ~1ms pause that
-// can land inside a presented frame. Pinning the nursery at 128MB per semi-space
+// can land inside a presented frame. Pinning the nursery at 64MB per semi-space
 // (V8's own controller settles at ~16MB under its mutator-utilization model) makes
-// burst scavenges ~4-10x rarer at equal throughput — a `--max-` cap alone is a
-// no-op because the utilization controller, not the ceiling, picks the size
-// (verified: identical scavenge curves; the pin drops a burst workload 20→2).
-// js-flags is forwarded to every isolate the shell spawns (renderer + decode
-// workers); commit follows use, so the cost is reserved address space, not RSS.
+// burst scavenges several times rarer at equal throughput — a `--max-` cap alone is a
+// no-op because the utilization controller, not the ceiling, picks the size.
+// js-flags is forwarded to every isolate the shell spawns (renderer + sim + decode
+// workers), and a nursery that has been filled once stays committed at both halves:
+// at 128MB per half the simulation held 256MB of nursery and the page 162MB before a
+// run had started, on a laptop whose graphics context dies when memory runs out. The
+// simulation's collections stay under 1% of its time at either size.
 // SPACEFACE_SEMI_SPACE_MB overrides the size for probe boxes; 'default' unsets it.
-const SEMI_SPACE_MB = Number(String(process.env.SPACEFACE_SEMI_SPACE_MB || '128').trim());
+const SEMI_SPACE_MB = Number(String(process.env.SPACEFACE_SEMI_SPACE_MB || '64').trim());
 {
   const jsFlags = [];
   if (Number.isInteger(SEMI_SPACE_MB) && SEMI_SPACE_MB >= 8 && SEMI_SPACE_MB <= 512) {

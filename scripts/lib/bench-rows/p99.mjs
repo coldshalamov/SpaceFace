@@ -12,7 +12,7 @@
 // design/program/engine/budget.json; later jobs tighten them.
 //
 // The bench child must run under the shell semi-space flags: electron/main.cjs pins the nursery
-// at 128 MB per semi-space (--min-semi-space-size=128 --max-semi-space-size=128, js-flags forwarded
+// at 64 MB per semi-space (--min-semi-space-size=64 --max-semi-space-size=64, js-flags forwarded
 // to every isolate) because V8's utilization controller otherwise settles near 16 MB and burst
 // scavenges land inside presented frames. budget-check.mjs spawns the bench with those flags.
 //
@@ -33,7 +33,7 @@ export const MASS_DEATH_MAX_ROW = 'massDeathMaxMs';
 export const P99_ROW_IDS = Object.freeze([
   STEP_P99_ROW, STEP_MAX_ROW, WAVE_ARRIVAL_P99_ROW, WAVE_ARRIVAL_MAX_ROW, MASS_DEATH_P99_ROW, MASS_DEATH_MAX_ROW,
 ]);
-export const SEMI_SPACE_FLAGS = '--min-semi-space-size=128 --max-semi-space-size=128';
+export const SEMI_SPACE_FLAGS = '--min-semi-space-size=64 --max-semi-space-size=64';
 export const FINAL_GOALS = Object.freeze({
   swarm12StepP99MsMax: 8, swarm12StepMaxMsMax: 33, allocBytesPerTickMax: 150 * 1024, gcPausesPerMinuteMax: 6,
 });

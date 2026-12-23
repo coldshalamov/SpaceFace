@@ -252,7 +252,7 @@ a stale version and verifies each SFS header without starting a simulation.
 - Recovery: `RENDERER_AUTO_RELOAD_WINDOW_MS` 2 min, `UNRESPONSIVE_GRACE_MS` 15 s,
   `UNRESPONSIVE_RECHECK_MS` 30 s.
 - Safe graphics: `SAFE_GRAPHICS_FRESH_MS` 10 min; it drops zero-copy and the high-performance pin.
-- V8: young generation pinned at 128 MB per semi-space (`SPACEFACE_SEMI_SPACE_MB`); disk cache
+- V8: young generation pinned at 64 MB per semi-space (`SPACEFACE_SEMI_SPACE_MB`); disk cache
   1 GB; background networking, component update, domain reliability and media router off.
 - Gamepad: stick deadzone 0.12 (`DEFAULT_DEADZONE`), right-stick deadzone 0.12, outer deadzone
   `GAMEPAD_OUTER_DEADZONE` 0.05, curve `linear` or `expo` (expo blends 0.55 cubic), sensitivity 1.
