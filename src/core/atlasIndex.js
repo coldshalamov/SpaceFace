@@ -36,8 +36,6 @@ export const ATLAS_SCHEMA = 'atlas_v1';
  *  of owning content it does not chart. */
 export const ATLAS_NODE_KINDS = Object.freeze(['sector', 'station', 'gate', 'zone', 'poi']);
 
-export const ATLAS_EDGE_KINDS = Object.freeze(['gate-link', 'corridor']);
-
 /**
  * Authored baseline visibility. This is NOT the player's discovery state — see the module header.
  * charted   — the sector is authored `charted: true`; the place is public knowledge.

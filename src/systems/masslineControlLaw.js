@@ -8,8 +8,6 @@
 export const CADENCE_VERSION = 1;
 // INF-TEACH-14 — danger threshold where load/strain/strain-glow on the massline warns of an impending break
 export const STRAIN_GLOW_DANGER_THRESHOLD = 0.75;
-export const STRAIN_DANGER_THRESHOLD = 0.75;
-export const STRAIN_GLOW_DANGER_BAND = 0.75;
 export const MASSLINE_CADENCE = Object.freeze({
   deadzone: 0.08,
   precisionLinear: 0.3,

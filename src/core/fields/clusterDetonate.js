@@ -6,8 +6,6 @@
 
 import { WELL_CLUSTER } from '../../data/fields.js';
 
-export const CLUSTER_SECONDARY_KINDS = WELL_CLUSTER.secondaryKinds;
-
 const TERRAIN_SURFACES = new Set(['terrain', 'asteroid', 'structure']);
 const CARGO_TYPES = new Set(['pickup', 'payload', 'wreck']);
 

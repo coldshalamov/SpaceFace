@@ -192,8 +192,3 @@ export function lastKnownMark(state, out) {
   o.expiresInS = Math.max(0, LAST_KNOWN_TTL_S - age);
   return o;
 }
-
-/** Drop everything remembered for a state (new game, save restore). */
-export function resetSelectionMemory(state) {
-  if (state && typeof state === 'object') memoByState.delete(state);
-}

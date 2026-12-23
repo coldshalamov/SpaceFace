@@ -363,5 +363,3 @@ export const pl350KeyWall = {
     this.bus?.emit('audio:cue', { id: 'warning', position: null, gain: 0.5, rate: 0.9 });
   },
 };
-
-export const pl350KeyWallPlant = pl350KeyWall;

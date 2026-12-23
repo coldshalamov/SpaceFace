@@ -199,10 +199,6 @@ export function refreshAssistChainRoot(entity, rootActorId, rootVerb, startedAt,
   return stampAssistChain(entity, { rootActorId, rootVerb, startedAt, startedTick, hops: 0 });
 }
 
-export function clearAssistChain(entity) {
-  if (entity && typeof entity === 'object') ASSIST_CHAINS.delete(entity);
-}
-
 /**
  * Single Swarm/credit verdict: did a deliberate player verb (or a player-rooted chain within
  * hops <= 3 and age <= 4 s, +2 s while tumbling) cause this kill?

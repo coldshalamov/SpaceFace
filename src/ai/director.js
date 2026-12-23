@@ -7,16 +7,8 @@ export function publishSessionRhythmPhase(phase) {
   publishedSessionRhythmPhase = typeof phase === 'string' ? phase : null;
 }
 
-export function peekSessionRhythmPhase() {
-  return publishedSessionRhythmPhase;
-}
-
 export function publishEscalationSeeds(seeds) {
   publishedEscalationSeeds = Array.isArray(seeds) ? seeds.slice(0, 16) : [];
-}
-
-export function peekEscalationSeeds() {
-  return publishedEscalationSeeds;
 }
 
 const DEFAULT_CONFIG = Object.freeze({

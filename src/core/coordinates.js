@@ -6,12 +6,6 @@ export const COORDINATE_SCHEMA = 'global_v1';
 export const FRAME_REBASE_THRESHOLD_WU = 8192;
 export const FRAME_ORIGIN_QUANTUM_WU = 4096;
 
-export const COORDINATE_CONSTANTS = Object.freeze({
-  schema: COORDINATE_SCHEMA,
-  rebaseThresholdWu: FRAME_REBASE_THRESHOLD_WU,
-  originQuantumWu: FRAME_ORIGIN_QUANTUM_WU,
-});
-
 function finite(value) {
   return typeof value === 'number' && Number.isFinite(value) ? (value === 0 ? 0 : value) : 0;
 }

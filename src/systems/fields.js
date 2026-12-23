@@ -100,12 +100,6 @@ const NPC_FIELD_PLAN_PERIOD_TICKS = 4;
 // trigger, or damage it; the mines owner keeps that law). Displaced mines keep their owner,
 // arm clock and trigger eligibility because those ride the entity's own data.
 const FIELD_LOOSE_TYPES = new Set(['asteroid', 'pickup', 'wreck', 'payload', 'mine', 'cargo_pod', 'debris']);
-// Passive room-wide ambient fields (tag: 'environmental', ownerId == null) drift loose terrain
-// gently rather than accelerating resting rocks into 150+ WU/s projectiles across the room.
-// Player powers, NPC fields, tethered bodies, and player-thrown bodies bypass this completely.
-const AMBIENT_TERRAIN_TYPES = new Set(['asteroid', 'wreck', 'debris', 'payload', 'cargo_pod']);
-const AMBIENT_TERRAIN_DRIFT_CAP_WU_S = 14;
-const AMBIENT_TERRAIN_CONE_DRIFT_CAP_WU_S = 24;
 
 function fieldEnergisesBody(field, targetEntity = null, playerId = null) {
   if (!field) return false;
@@ -121,33 +115,6 @@ function fieldEnergisesBody(field, targetEntity = null, playerId = null) {
   return field.tag !== 'environmental' && field.tag !== 'external';
 }
 
-function allPassiveOrEnemyTerrainFields(mf, playerId) {
-  if (!mf || mf.length === 0) return false;
-  for (let i = 0; i < mf.length; i++) {
-    const f = mf[i];
-    if (!f || f.kind === FIELD_KINDS.LANE) return false;
-    if (f.ownerId != null) {
-      if (playerId != null && f.ownerId === playerId) return false;
-      continue;
-    }
-    if (f.tag !== 'environmental') return false;
-  }
-  return true;
-}
-
-function passiveEnvironmentalHasCone(mf) {
-  for (let i = 0; i < mf.length; i++) {
-    if (mf[i] && mf[i].kind === FIELD_KINDS.CONE) return true;
-  }
-  return false;
-}
-
-function passiveEnvironmentalHasDamping(mf) {
-  for (let i = 0; i < mf.length; i++) {
-    if (mf[i] && mf[i].damping > 0) return true;
-  }
-  return false;
-}
 // THE WORLD ANSWERS C5 — a PLAYER well that drags a loaded route hauler off the line it was
 // flying is a fact the world reads (traffic bunches the escorts, the destination's trade dips).
 // The measure is how far the hull sits from its own dead-reckoned line since it entered the well
@@ -393,19 +360,8 @@ function npcOwnedFieldCount(kernel) {
   return n;
 }
 
-// Materials a selective plane or boundary lets through. They take no force from
-// that field. The contact is a shape cue, stamped once per crossing.
-const INERT_PASS_MATERIALS = new Set(['token', 'precursor_composite', 'mineral']);
 const INERT_PASS_CAP = 8;
 const INERT_PASS_SPEED = 0.5;
-
-function fieldExcludesMaterial(field, category) {
-  if (!field || typeof category !== 'string' || !category) return false;
-  if (field.kind !== FIELD_KINDS.PLANE && field.kind !== FIELD_KINDS.BOUNDARY) return false;
-  const list = field.filters && field.filters.excludeMaterials;
-  if (Array.isArray(list)) return list.includes(category);
-  return INERT_PASS_MATERIALS.has(category);
-}
 
 export const THERMAL_MARK_COLORS = Object.freeze({
   burn: '#e85a20',

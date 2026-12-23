@@ -107,7 +107,6 @@ export { isSmallMagnetPickup } from '../core/pickupKind.js';
 export const PILOT_DEEP_BITE_MULT = 1.5;
 export const PILOT_STEADY_BEAM_WEIGHT = 2;
 export const PILOT_ORE_MAGNET_FLOOR = 240;
-export const SMALL_PICKUP_MAGNET_RANGE = SMALL_PICKUP_MAGNET_RANGE_WU;
 export const MAGNET_RANGE = SMALL_PICKUP_MAGNET_RANGE_WU; // CX-093: small pickups within 80 WU magnet-drift; bigger ones need the Line
 export const MAGNET_ACCEL = 2400; // wu/s² snappy authority toward the seek velocity
 // Relative approach speed while magnetized (added on top of the player's velocity so flybys collect).
@@ -4035,4 +4034,3 @@ export function isMasslineLatchedPickup(state, player, entity) {
 
   return false;
 }
-

@@ -851,12 +851,6 @@ function publishAutoTargetStick(host, inp) {
   );
 }
 
-/** Deterministic ms clock from simTime (gameplay paths). N2. */
-function simClockMs(state) {
-  const t = state && Number.isFinite(state.simTime) ? state.simTime : 0;
-  return t * 1000;
-}
-
 // Presentation-relative intent only: raw device axes and the propulsion owner stay untouched.
 function stickWorldDirection(host, state, player, axes) {
   const out = host._stickWorld || (host._stickWorld = { x: 0, z: 0 });
@@ -3040,10 +3034,6 @@ export const input = {
     if (swarmPilotIsActing(state) || combatStickPilotAct) noteSwarmPilotAction(state);
   },
 };
-
-function entityLabel(e) {
-  return (e && (e.name || (e.data && e.data.name))) || (e && e.type) || 'target';
-}
 
 // selectedWorldSiteTarget moved to the capture leaf (src/core/inputCapture.js, re-exported
 // above). initialMouseToolLane — a presentation-only read the input tick never consumed —

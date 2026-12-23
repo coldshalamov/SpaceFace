@@ -3417,5 +3417,3 @@ export const gyreSnare = {
     this._publish(state, player);
   },
 };
-
-export const GYRE_SNARE_PHASES = PHASE;

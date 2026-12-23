@@ -87,7 +87,6 @@ export const RUPTURE_DAMAGE = 160;
 
 const BURNING_STATUS_ID = 'status_burning';
 const _nearScratch = [];
-const _heatProfile = { mass: 1, type: 'payload', id: null, fieldResponseMult: 1 };
 
 function nowOf(state) {
   return Number.isFinite(state.simTime) ? state.simTime : (state.tick || 0) / 60;

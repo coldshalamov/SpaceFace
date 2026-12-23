@@ -1245,7 +1245,3 @@ export function hydrateSpectrum(data) {
   }
   return model;
 }
-
-export function spectrumReceipts(model) {
-  return model && model.receipts ? model.receipts.slice() : [];
-}

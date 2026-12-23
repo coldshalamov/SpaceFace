@@ -67,9 +67,6 @@ export function knotThrowDirection(state, player, from, out = { x: 1, z: 0 }) {
   return out;
 }
 
-/** The launch tuning object `launchPlan` reads (the data table already has exactly those keys). */
-export const KNOT_LAUNCH_TUNING = K;
-
 export function createCollectorKnots(host) {
   const knots = new Map();
   const scratch = [];

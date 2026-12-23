@@ -326,5 +326,3 @@ export const pl349MercyTug = {
     }
   },
 };
-
-export const pl349MercyTugPlant = pl349MercyTug;

@@ -2,7 +2,6 @@
 import { angleBetween, BRIDLE_EVIDENCE, EVIDENCE_REVISION } from './stuntEvidence.js';
 import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 export const STUNT_SCHEMA_VERSION = 2;
-export const TrickRarity = Object.freeze({ COMMON:'common', UNCOMMON:'uncommon', RARE:'rare', LEGENDARY:'legendary' });
 const rows = [
   ['bolas','Bolas','tether',90],['wrecking_ball','Wrecking Ball','tether',90],['clothesline','Clothesline','tether',140],
   ['collateral','Collateral',null,0],['near_miss','Close Shave',null,0],['tow_kill','Tow-kill','tether',90],
@@ -17,7 +16,6 @@ export const TRICK_DEFINITIONS = Object.freeze(Object.fromEntries(rows.map(([id,
   role: family ? 'primary' : id === 'near_miss' ? 'bridge' : 'modifier',
   rarity: baseScore===200?'legendary':baseScore===140?'rare':baseScore===90?'uncommon':'common' })])));
 export const KNOWN_TRICK_IDS = Object.freeze(Object.keys(TRICK_DEFINITIONS));
-export const STUNT_CONSTANTS = Object.freeze({ IMPULSE_WINDOW_TICKS:480, SLING_WINDOW_TICKS:480, CHAIN_WINDOW_TICKS:180 });
 const PRECEDENCE = ['slingshot_golf','one_two','return_to_sender','clothesline','dead_mans_mass','ore_shotgun','well_golf','bolas','tow_kill','wrecking_ball','bank_job','rock_discovery','needle_thread','kickstart','near_miss'];
 const PRECEDENCE_RANK = new Map(PRECEDENCE.map((id, i) => [id, i]));
 const precedenceRank = (id) => PRECEDENCE_RANK.get(id) ?? -1;

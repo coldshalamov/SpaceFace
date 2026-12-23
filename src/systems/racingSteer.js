@@ -24,7 +24,6 @@ export const RACING_RIG_DEFAULT = Object.freeze({ distance: 45, height: 18, look
 const DRAFT_MIN_WU = 18;
 const DRAFT_MAX_WU = 150;
 const DRAFT_WAKE_HALF_WIDTH_WU = 45;
-const DRAFT_ACCEL_WU_S2 = 40;
 const BOOST_IMPULSE_PER_MASS = 42;
 const LEASH_PULSE_S = 0.4;
 const LEASH_BRAKE = 0.22;

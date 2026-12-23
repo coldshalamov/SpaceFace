@@ -546,8 +546,6 @@ export function freightDigest(intentsOrManifests) {
 // the rest of this module they write nothing: economy.js owns the stake, the payout, the stock,
 // and the persistence; the market screen only reads these rows and emits intents.
 
-export const MARKET_PLAY_SCHEMA_ID = 'spaceface.marketPlay.v1';
-
 /** A share stakes part of a named freighter's lot and pays only if that lot lands. */
 export const CONVOY_SHARE_LAW = Object.freeze({
   stakeFracOfLot: 0.12,

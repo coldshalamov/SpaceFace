@@ -26,7 +26,6 @@ assert.equal = (a, b, message) => assert(a === b,
 // (installRealmFs); the browser realm never reaches readJson (its contract
 // ships on the init directive) so the fallback is a loud throw, not a guess.
 let _root = null;
-export function installScenarioRoot(root) { _root = root; }
 function repoPath(rel) {
   if (_root) return realmResolvePath(_root, rel);
   return rel;
@@ -77,32 +76,6 @@ export async function preparePhysicsBackend(registry, state, physicsBackend, opt
   assert.equal(state.physicsRuntime && state.physicsRuntime.diagnostics && state.physicsRuntime.diagnostics.sg02Ready,
     true,
     '47-A dynamic replay should publish ready SG-02 diagnostics before ticking');
-}
-
-export async function reloadThroughSave(registry, state, metrics, reloadAt, options = {}) {
-  const saveSys = registry.get('save');
-  assert(saveSys && typeof saveSys.serialize === 'function' && typeof saveSys.loadEnvelope === 'function',
-    '47-A reload check requires the real save system');
-  const persistentBefore = state.entityList.filter((e) => e.alive && e.flags && e.flags.persistent).length;
-  const envelope = saveSys.serialize('sf-sim-reload');
-  assert.equal(saveSys.loadEnvelope(envelope, 'sf-sim-reload'), true, '47-A reload check should load its own envelope');
-  // Production saves deliberately migrate every run to the one live V3 controller. sf-sim also
-  // exercises the frozen legacy controller as a CI fixture, so keep this restored marker aligned
-  // with the controller the harness already registered. This avoids a legacy-flight/V3-attachment
-  // hybrid after load.
-  const persistentAfter = state.entityList.filter((e) => e.alive && e.flags && e.flags.persistent).length;
-  assert.equal(state.tick, reloadAt, '47-A reload should preserve sim tick');
-  assert.equal(persistentAfter, persistentBefore, '47-A reload should preserve persistent live actors');
-  // loadEnvelope's epilogue adopts the snapshot into the LIVE owner, consuming the deserialize
-  // stash — the reset below then mints a fresh owner that would rebuild from entity scalars and
-  // lose the solver's contact-manifold warm starts (an f32 ulp that grows into a hash divergence
-  // ~10 ticks later; D184). Hand the fresh owner the envelope's own physics payload so it adopts
-  // the same canonical world bytes, like resumeLoadedEnvelope already does for --load-envelope.
-  await preparePhysicsBackend(registry, state, options.physicsBackend || 'rapier-dynamic', {
-    reset: true,
-    sg02Snapshot: envelope.data && envelope.data.physics,
-  });
-  if (metrics) metrics.saveReloads++;
 }
 
 export function applyInput(state, input, options = {}) {

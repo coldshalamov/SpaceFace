@@ -21,11 +21,6 @@ export const PL65_TUNING = Object.freeze({
   barrelScatterWu: 26,
 });
 
-function isFreightStringLead(e) {
-  if (!e || !e.data) return false;
-  return e.data.freightStringLead === true || e.data.stringIndex != null || e.data.freightString === true;
-}
-
 // The scan predicate: an authored loose container, or a tenth-string freight body. The scan used
 // to walk the whole entity list on every membership change (every bullet spawn); it now walks this
 // tag lane, in list order. Writers of the markers the predicate reads, after spawn: this file only

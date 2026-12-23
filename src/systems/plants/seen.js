@@ -31,8 +31,6 @@ export const SEEN_TUNING = Object.freeze({
   kidTtlS: 4,
 });
 
-export const SEEN_KID_LINE = 'Look! That mark!';
-
 /**
  * Decision helper (pure): what mark does the player carry, and from where?
  * INERT: there is no runtime mark store yet (see header), so this can only answer

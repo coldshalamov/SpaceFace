@@ -107,8 +107,6 @@ const SG02_PREPARE_SYNC_OPTIONS = Object.freeze({ budgetMints: false });
 // Activity owns the exact/near interaction roster. Exhausting the background
 // allocation budget cannot postpone an already-admitted dynamic body's solve.
 const SG02_LIVE_SYNC_OPTIONS = Object.freeze({ requireDynamicMints: true });
-/** The live-tick sync options object (identity-compared); exported for focused harnesses. */
-export const PHYSICS_LIVE_SYNC_OPTIONS = SG02_LIVE_SYNC_OPTIONS;
 // Exact (or sub-ulp) XZ overlap: hypot is 0 so dx/dist is {0,0} and pushApart is a no-op.
 // 1e-12 world units is far below gameplay contact scale; 47-A goldens never co-locate.
 // Scratch pos arg for emitPhysicsImpact: it copies x/z into the emitted payload, so the
@@ -2232,21 +2230,6 @@ function physicsMovableEntities(state) {
   const index = state && state.entityIndex;
   if (entityIndexMarked(index) && index.movables) return index.movables;
   return (state && state.entityList) || [];
-}
-
-function spatialCellSpanChanged(hash, entity, nextX, nextZ) {
-  if (!hash || !entity || !entity.pos) return true;
-  const cell = Number.isFinite(hash.cell) && hash.cell > 0 ? hash.cell : 64;
-  const radius = entity.radius || 0;
-  const beforeX0 = Math.floor((entity.pos.x - radius) / cell);
-  const beforeX1 = Math.floor((entity.pos.x + radius) / cell);
-  const beforeZ0 = Math.floor((entity.pos.z - radius) / cell);
-  const beforeZ1 = Math.floor((entity.pos.z + radius) / cell);
-  const afterX0 = Math.floor((nextX - radius) / cell);
-  const afterX1 = Math.floor((nextX + radius) / cell);
-  const afterZ0 = Math.floor((nextZ - radius) / cell);
-  const afterZ1 = Math.floor((nextZ + radius) / cell);
-  return beforeX0 !== afterX0 || beforeX1 !== afterX1 || beforeZ0 !== afterZ0 || beforeZ1 !== afterZ1;
 }
 
 function createDeferredSg02CombatPhysicsPort(host) {

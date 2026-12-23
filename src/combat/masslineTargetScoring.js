@@ -118,7 +118,6 @@ const W_FLYBY = 0.34;
 export const AIM_POINT_SIGMA = 38;
 const AIM_POINT_SIGMA_PER_RADIUS = 0.14;
 const AIM_POINT_SIGMA_RADIUS_CAP = 150;
-export const AIM_RAY_SIGMA_RAD = 0.18;
 const MOUSE_DEPTH_SIGMA = 190;
 const STICK_DEPTH_SIGMA = 320;
 // Fraction of the Line's reach (surface distance) at which proximity falls to 0.5.
@@ -683,28 +682,6 @@ export function proximityAffinity(distance, radius, maxRange) {
   const surface = Math.max(0, finite(distance, 0) - Math.max(0, finite(radius, 0)));
   const scale = Math.max(1, NEAR_SCALE * positiveFinite(maxRange, DEFAULT_MAX_RANGE));
   return 1 / (1 + Math.pow(surface / scale, 1.4));
-}
-
-/**
- * Flyby / approach affinity: closing speed gated by how imminent the pass is (time to closest
- * approach). Retained as a pure helper for callers/tests.
- */
-export function closingAffinity(player, target, distance) {
-  const px = finite(player && player.pos && player.pos.x, 0);
-  const pz = finite(player && player.pos && player.pos.z, 0);
-  const tx = finite(target && target.pos && target.pos.x, 0);
-  const tz = finite(target && target.pos && target.pos.z, 0);
-  const rvx = finite(target && target.vel && target.vel.x, 0) - finite(player && player.vel && player.vel.x, 0);
-  const rvz = finite(target && target.vel && target.vel.z, 0) - finite(player && player.vel && player.vel.z, 0);
-  const dx = tx - px;
-  const dz = tz - pz;
-  const closing = distance > 1e-6 ? -(dx * rvx + dz * rvz) / distance : 0;
-  if (!(closing > 0)) return 0;
-  const relSpeedSq = rvx * rvx + rvz * rvz;
-  const tca = relSpeedSq > 1e-6 ? -(dx * rvx + dz * rvz) / relSpeedSq : Infinity;
-  const closingScore = clamp01(closing / 120);
-  const imminent = tca >= 0 && Number.isFinite(tca) ? 1 / (1 + (tca / 1.1) * (tca / 1.1)) : 0;
-  return clamp01(closingScore * (0.25 + 0.75 * imminent));
 }
 
 /**

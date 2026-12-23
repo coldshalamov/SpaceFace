@@ -333,5 +333,3 @@ export const pl346FixedRope = {
     // invisible gust on the hull — a shove with no visible source is deleted).
   },
 };
-
-export const pl346FixedRopePlant = pl346FixedRope;

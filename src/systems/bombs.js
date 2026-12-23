@@ -1973,8 +1973,3 @@ export const bombs = {
     normalizeChargeChoice(this.state, rt);
   },
 };
-
-/** Allocating convenience for tooling/HUD, never used inside the sim hot path. */
-export function listBombs(state) {
-  return [...liveBombList(state)].filter(e => e?.alive && e.type === BOMB_TYPE);
-}

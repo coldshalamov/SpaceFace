@@ -348,5 +348,3 @@ export const pl333NoQuestionsShelf = {
 function stationStampable(station) {
   return !!station?.data;
 }
-
-export const pl333NoQuestionsShelfPlant = pl333NoQuestionsShelf;

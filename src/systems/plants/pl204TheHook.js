@@ -64,12 +64,6 @@ export function craneLayoutFor(origin, t = THE_HOOK_TUNING) {
   return { crane, hook, dir };
 }
 
-/** The deterministic sway of a seated body at sim time. */
-export function swayAt(simTime, t = THE_HOOK_TUNING) {
-  const w = (Math.PI * 2) / Math.max(1, t.swayPeriodS);
-  return Math.sin((Number.isFinite(simTime) ? simTime : 0) * w) * t.swayAmpWu;
-}
-
 export function createPl204TheHook() {
   return {
     name: 'plantsPl204',

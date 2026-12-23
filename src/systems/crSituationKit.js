@@ -14,17 +14,6 @@ export function entityById(state, id) {
   return state.entities.get(id) || null;
 }
 
-/** spawnWreck authors dead mass; make it a real loose body the Massline can latch and drag. */
-export function loosenBody(e, mass, radius) {
-  if (!e) return e;
-  e.mass = mass;
-  e.radius = radius;
-  e.physicsBody = { shape: 'capsule', mass, dynamic: true };
-  e.data = e.data || {};
-  e.data.masslineTetherable = true;
-  return e;
-}
-
 /** The world's durable memory of a situation (saved with story; read by gates and the ship ledger). */
 export function situationMemory(state) {
   const story = state.story || (state.story = { flags: {} });

@@ -282,5 +282,3 @@ export const pl343LiftBell = {
     }
   },
 };
-
-export const pl343LiftBellPlant = pl343LiftBell;

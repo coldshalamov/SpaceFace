@@ -11,8 +11,6 @@ import { attributeTrickKill, bankIfQuiet, createComboState, recordKill, recordTr
 import { awardContractCompletion, contractCompletionsFor, heldCargoPodLot, isCivilianEntity } from '../combat/stuntContracts.js';
 import { isSalvageRightsItem, makeSalvageRightsItem } from '../data/killRewards.js';
 import { arenaLawBountyFor } from '../data/survivalArenas.js';
-export const STUNT_SYSTEM_SCHEMA_VERSION=2;
-export const MAX_RECENT_TRICKS=64;
 /** New saved narrative/provenance payload beyond the world's physical state: at most 512 KiB. */
 export const STUNT_SAVE_PAYLOAD_LIMIT=512*1024;
 const payloadBytes=record=>JSON.stringify(record).length;

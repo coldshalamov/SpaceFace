@@ -352,5 +352,3 @@ export const pl351SamplePad = {
     }
   },
 };
-
-export const pl351SamplePadPlant = pl351SamplePad;

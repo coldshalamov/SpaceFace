@@ -208,8 +208,6 @@ import { wakeOps } from './plants/pl268WakeGift.js';
 import { scramblePlantOps } from './scramblePlant.js';
 
 export const FREIGHTER_SHIP = 'ship_mule'; // a freighter hull from data/ships.js (cargo-capable, slow)
-// Core pocket density (spec2/04 §4: core 6–9 concurrent). Cap keeps perf predictable.
-const SPEED = 28;              // wu/s — slow, reads as a heavy freighter
 export const DOCK_RANGE = 60;         // how close before "docking" (trading)
 export const TRADE_INTERVAL_S = 8;    // min seconds between trades per freighter (staggered)
 const POCKET_CLUSTER_R = 420;  // first freighters cluster near a pocket station for sensor density
@@ -1204,7 +1202,6 @@ const CERES_CAUSAL_CHAIN = Object.freeze([
     ]),
   }),
 ]);
-const CERES_CAUSAL_CHAIN_BY_ID = new Map(CERES_CAUSAL_CHAIN.map((entry) => [entry.id, entry]));
 
 // ── Per-sector chain registry ────────────────────────────────────────────────────────────────────
 // The choreography timer below is not Ceres-specific; the Ceres chain is just the first entry in a
@@ -1505,18 +1502,6 @@ export function leftoverSlotTargetsStation(entry, stationId) {
     }
   }
   return false;
-}
-
-function leftoverSlotDestStationId(entry) {
-  const marks = entry && entry.slot && entry.slot.route && entry.slot.route.marks;
-  if (!Array.isArray(marks)) return null;
-  for (const mark of marks) {
-    const ref = mark && mark.targetRef;
-    if (typeof ref !== 'string' || !ref.startsWith('dest:')) continue;
-    const dest = ref.slice(5);
-    if (dest) return dest;
-  }
-  return null;
 }
 
 export function leftoverNormalizeDisruptedStationIds(value, reuseLive = false) {

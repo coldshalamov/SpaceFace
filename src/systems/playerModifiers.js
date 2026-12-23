@@ -185,12 +185,6 @@ function pilotPierceRank(state) {
   return rank;
 }
 
-/** The name a gun reads as — the forged form when the ledger says so. */
-export function swarmWeaponDisplayName(state, w) {
-  const rec = w && swarmForgeRecord(state, w.defId);
-  return rec ? rec.form : (w && w.name) || 'weapon';
-}
-
 // ---- pure read-site scales (player only; 1 outside a live swarm run) ---------
 
 export function swarmModFireRateScale(state) {

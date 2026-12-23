@@ -369,5 +369,3 @@ export const pl335DawnLine = {
     this.bus?.emit('audio:cue', { id: 'warning', position: null, gain: 0.45, rate: 0.9 });
   },
 };
-
-export const pl335DawnLinePlant = pl335DawnLine;

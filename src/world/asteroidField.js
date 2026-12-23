@@ -4,13 +4,12 @@ import { entityListPosition } from '../core/entityQuery.js';
 // projectile that actually reaches the rock — including one that has left the frame.
 
 import { runIds } from '../core/runIdentity.js';
-import { allocateEntityId, makeEntity, clearEntityRuntime } from '../core/entity.js';
+import { allocateEntityId, clearEntityRuntime } from '../core/entity.js';
 import { stableEntityKeyOf } from '../core/stableEntityIdentity.js';
 import { syncEntitySectorMembership } from '../core/coreSystem.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { OPTIC_STRUCTURES } from '../data/opticStructures.js';
 import { OPTIC_LATTICE_SPACING } from '../combat/opticField.js';
-import { initializePresentationAdmission } from '../core/presentationAdmission.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { authoredPrefetchRadius, tableTravelSpeed } from '../render/tabletopPolicy.js';
 import { markFieldRockAtRest } from '../systems/spawnClearance.js';
@@ -1338,10 +1337,4 @@ export function asteroidFieldCensus(state) {
     }
   }
   return { fieldRocks: rocks, liveAsteroids: live };
-}
-
-export function makeReservedAsteroidEntity(spec) {
-  const e = makeEntity(spec);
-  initializePresentationAdmission(e);
-  return e;
 }

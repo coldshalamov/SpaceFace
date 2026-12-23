@@ -263,5 +263,3 @@ export const pl345KettleWindow = {
     }
   },
 };
-
-export const pl345KettleWindowPlant = pl345KettleWindow;

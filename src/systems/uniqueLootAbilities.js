@@ -32,10 +32,7 @@ export const TIDELINE_SMALL_WRECK_MAX_RADIUS = 9;
 export const KNITBOTS_REPAIR_RATE = 4.4;
 export const KNITBOTS_OOC_DELAY_S = 5;
 
-const PALE_COIL_ID = 'unique_pale_coil_warp_drive';
-const CHOIR_BELL_ID = 'unique_choir_bell_aegis';
 const NESTBREAKER_ID = 'unique_nestbreaker_rack';
-const BASE_PICKUP_MAGNET_RANGE = 800;
 const NESTBREAKER_SEPARATION = 1.4;
 const MAX_ENCOUNTER_RECORDS = 64;
 const EQUIPMENT_BY_ID = new Map(
@@ -710,18 +707,6 @@ function newestEncounterWithUses(abilityState, flag, cap) {
   let selected = null;
   for (const [encounterId, record] of Object.entries(abilityState.encounters)) {
     if (!record.active || encounterUses(record, flag) >= limit) continue;
-    if (!selected || record.order > selected.record.order
-      || (record.order === selected.record.order && encounterId < selected.encounterId)) {
-      selected = { encounterId, record };
-    }
-  }
-  return selected;
-}
-
-function newestUnusedEncounter(abilityState, key) {
-  let selected = null;
-  for (const [encounterId, record] of Object.entries(abilityState.encounters)) {
-    if (!record.active || record[key]) continue;
     if (!selected || record.order > selected.record.order
       || (record.order === selected.record.order && encounterId < selected.encounterId)) {
       selected = { encounterId, record };

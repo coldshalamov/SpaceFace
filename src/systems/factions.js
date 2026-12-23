@@ -105,8 +105,6 @@ for (const key of Object.keys(CONTESTED).sort()) {
 // ── Static lookups derived from FACTION_META once at module load ────────────────────────────
 const FACTION_IDS = FACTION_META.map((f) => f.id);
 
-function sortedPairKey(a, b) { return a < b ? `${a}:${b}` : `${b}:${a}`; }
-
 const SECTOR_NAME_BY_ID = Object.create(null);
 for (const s of SECTORS) SECTOR_NAME_BY_ID[s.id] = s.name || s.id;
 

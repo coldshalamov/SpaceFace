@@ -17,10 +17,6 @@ function spaceRun(state) {
   return run;
 }
 
-export function isSpaceLevelRun(state) {
-  return spaceRun(state) !== null;
-}
-
 /** The current run's level, or null outside a zero-g space run / before the first plan. */
 export function activeSwarmSpaceLevel(state) {
   const run = spaceRun(state);

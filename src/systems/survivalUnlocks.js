@@ -11,12 +11,8 @@
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
 import { SURVIVAL_ARC_LENGTH } from '../data/survivalActs.js';
 import {
-  SURVIVAL_FIRST_EIGHT_UNLOCKS,
-  SURVIVAL_POWER_AXES,
-  SURVIVAL_STARTER_BY_ID,
-  SURVIVAL_UNLOCK_CATALOG,
-  SURVIVAL_UNLOCK_BY_ID,
-  ZERO_POWER,
+  SURVIVAL_FIRST_EIGHT_UNLOCKS, SURVIVAL_POWER_AXES, SURVIVAL_STARTER_BY_ID,
+  SURVIVAL_UNLOCK_CATALOG, ZERO_POWER,
 } from '../data/survivalUnlocks.js';
 import { SURVIVAL_PHYSICS_VERBS } from '../data/survivalMutators.js';
 
@@ -226,13 +222,6 @@ export function availableOptions(profile, catalog = SURVIVAL_UNLOCK_CATALOG) {
     size: grants.starters.size + grants.mutators.size + grants.trials.size
       + grants.cosmetics.size + grants.lore.size + grants.modes.size,
   };
-}
-
-export function isUnlockAvailable(profile, unlockId) {
-  const entry = SURVIVAL_UNLOCK_BY_ID[unlockId];
-  if (!entry) return false;
-  if (entry.defaultUnlocked) return true;
-  return !!(profile && profile.unlocks && Object.prototype.hasOwnProperty.call(profile.unlocks, unlockId));
 }
 
 export function isStarterAvailable(profile, starterId) {

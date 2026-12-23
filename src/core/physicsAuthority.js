@@ -563,10 +563,6 @@ export function requestPhysicsTelemetry(entity) {
   return true;
 }
 
-export function wantsPhysicsTelemetry(entity) {
-  return !!(entity && entity.physicsTelemetryRequested === true);
-}
-
 export function shouldSyncPhysicsBodyEntity(entity) {
   if (!entity || typeof entity !== 'object' || entity.alive === false) return false;
   // Explicit opt-out for scripted presentation entities whose pose is not owned by physics.

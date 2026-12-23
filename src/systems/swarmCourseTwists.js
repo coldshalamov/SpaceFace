@@ -1050,8 +1050,3 @@ export const swarmCourseTwists = {
     this._unsubs = [];
   },
 };
-
-/** Test + debugging surface: the armed twist id, for receipts and focused tests. */
-export function activeSwarmTwistId(system = swarmCourseTwists) {
-  return system && system._twist ? system._twist.id : null;
-}

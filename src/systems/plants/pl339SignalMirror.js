@@ -253,5 +253,3 @@ export const pl339SignalMirror = {
     // a shove with no visible source is deleted, never routed).
   },
 };
-
-export const pl339SignalMirrorPlant = pl339SignalMirror;

@@ -129,10 +129,3 @@ export function turretPhaseEdges(entity) {
   if (!Array.isArray(list) || !list.length) return [];
   return list.filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b);
 }
-
-/** How many authored edges a loss count has crossed: 0 → none, 1 → first edge, … */
-export function turretEdgeLevel(turretsLost, edges) {
-  let level = 0;
-  for (const edge of edges || []) if (turretsLost >= edge) level++;
-  return level;
-}

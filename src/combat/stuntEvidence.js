@@ -2,7 +2,6 @@
 // The journal belongs to the registered grammar; physics supplies observations, not awards.
 import { resolveGovernedCombatSpeed, getPropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { SHIPS } from '../data/ships.js';
-import { fieldAffectsBody, fieldContainsPoint } from '../core/fields/fieldKernel.js';
 import { resolveCollisionConsequence } from './impulseKernel.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { witnessLineOfSight } from './lineOfSight.js';
@@ -459,20 +458,6 @@ export function closeFieldIntervals(state,tick) {
     }
     delete r.fieldActive;
   }
-}
-export function fieldEvidenceInput(entity,fields,state,profile=null) {
-  const j=journalFor(state);
-  if (!j || !entity) return null;
-  const cached = j.livesByEntity && j.livesByEntity.get(entity);
-  const life = (cached && cached.entity === entity) ? cached : j.lives.get(idKey(entity.id));
-  if(!life||(!j.bodies.has(life.id)&&entity.type!=='projectile'))return null;
-  let match=null;
-  for(const f of fields){
-    if(!(f.radius>0)||!f.center||!fieldContainsPoint(f,entity.pos.x,entity.pos.z)||(profile&&!fieldAffectsBody(f,profile)))continue;
-    if(match)return {kind:'field',tick:state.tick,provenance:null};
-    match=f;
-  }
-  return match?{kind:'field',tick:state.tick,provenance:{actorId:match.ownerId,tag:`field_${match.kind}`,field:{id:match.id,ownerId:match.ownerId,kind:match.kind,x:match.center.x,z:match.center.z,radius:match.radius}}}:null;
 }
 
 /** Save only roots whose physical bodies will be restored, and compact facts without live pointers. */

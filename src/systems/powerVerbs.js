@@ -57,9 +57,6 @@ export const POWER_ABILITIES = Object.freeze(POWER_VERBS.map((id, index) => Obje
   interaction: POWER_ABILITY_META[id].interaction,
   tint: POWER_ABILITY_META[id].tint,
 })));
-export const POWER_INTERACTIONS = Object.freeze(Object.fromEntries(
-  POWER_ABILITIES.map((ability) => [ability.id, ability.interaction]),
-));
 export const POWER_TINTS = Object.freeze(Object.fromEntries(
   POWER_ABILITIES.map((ability) => [ability.id, ability.tint]),
 ));

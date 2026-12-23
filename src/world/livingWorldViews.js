@@ -12,10 +12,6 @@ import {
 // epoch*STRIDE + sum stays a collision-free ordering key well inside float precision.
 const LANE_EPOCH_STRIDE = 1e9;
 
-export function isDressingEntity(entity) {
-  return !!(entity && entity.type === 'fx');
-}
-
 export function isFieldRockEntity(entity) {
   return !!(entity && entity.type === 'asteroid');
 }
@@ -337,28 +333,6 @@ export function findLivingWorldActor(state, predicate) {
   forEachLivingWorldActor(state, (entity) => {
     if (found || typeof predicate !== 'function' || !predicate(entity)) return;
     found = entity;
-  });
-  return found;
-}
-
-/** Compact far-table walk. Does not yield combat-list entities. */
-export function forEachFarActor(state, fn) {
-  if (typeof fn !== 'function') return 'none';
-  const table = state && state.world && state.world.farActors;
-  if (!table || !Array.isArray(table.rows)) return 'none';
-  for (let i = 0; i < table.rows.length; i++) {
-    const rec = table.rows[i];
-    if (!rec || rec.alive === false) continue;
-    fn(rec);
-  }
-  return 'far';
-}
-
-export function findFarActor(state, predicate) {
-  let found = null;
-  forEachFarActor(state, (rec) => {
-    if (found || typeof predicate !== 'function' || !predicate(rec)) return;
-    found = rec;
   });
   return found;
 }

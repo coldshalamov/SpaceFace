@@ -316,5 +316,3 @@ export const pl334WindBreakChain = {
     this.bus?.emit(PL_334_SKIP_EVENT, { hullKey, brokenUntil: this._brokenUntil, t: now });
   },
 };
-
-export const pl334WindBreakChainPlant = pl334WindBreakChain;

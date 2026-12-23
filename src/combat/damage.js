@@ -1290,13 +1290,6 @@ export function scalarHitToDamagePacket({ damage = 0, damageType = 'kinetic', po
   };
 }
 
-function applyArmorFlat(channels, flat, order) {
-  const total = sumChannels(channels);
-  if (!(total > 0) || !(flat > 0)) return { ...channels };
-  const remaining = Math.max(0, total - Math.min(total, flat));
-  return scaleChannels(channels, remaining / total, order);
-}
-
 // Allocation-free variants of the channel helpers above. The damage router is called once per
 // projectile hit and previously allocated ~6 transient channel objects per call (postShieldRaw,
 // penetratingRaw, postFlatRaw, terminalRaw, subsystemInput, hullInput). These *Into helpers write
@@ -1413,12 +1406,6 @@ function dominantChannel(channels, order) {
 function emptyChannels(order) {
   const out = {};
   for (const channel of order) out[channel] = 0;
-  return out;
-}
-
-function scaleChannels(channels, scale, order) {
-  const out = {};
-  for (const channel of order) out[channel] = Math.max(0, (channels[channel] || 0) * scale);
   return out;
 }
 

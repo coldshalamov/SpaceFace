@@ -402,15 +402,3 @@ export function consumeScheduledWorldWake(record, simTime, options = {}) {
     },
   };
 }
-
-/**
- * Mutating convenience for a live record bag.  World/activity code uses this at the owner-view
- * boundary so the live activity stamp and its durable counterpart cannot disagree about whether a
- * wake is still pending.
- */
-export function acknowledgeScheduledWorldWake(record, simTime, options = {}) {
-  const result = consumeScheduledWorldWake(record, simTime, options);
-  if (!result.consumed || !record || typeof record !== 'object') return result;
-  Object.assign(record, result.record);
-  return { ...result, record };
-}

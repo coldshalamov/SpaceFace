@@ -286,7 +286,6 @@ export function setBodyAngvel(body, v, wake) { singleWrite(body, v, BODY_ANGVEL,
 export function applyBodyImpulse(body, impulse, wake) { body.applyImpulse(impulse, wake); }
 export function applyBodyTorqueImpulse(body, torque, wake) { body.applyTorqueImpulse(torque, wake); }
 export function setBodyNextKinematicTranslation(body, v) { const world = singleIO(body); rapierBatchIOFor(world).nextTranslation(world, body.handle, v); }
-export function setBodyNextKinematicRotation(body, q) { const world = singleIO(body); rapierBatchIOFor(world).nextRotation(world, body.handle, q); }
 export function setBodyType(body, type, wake) { body.setBodyType(type, wake); }
 export function wakeBody(body) { body.wakeUp(); }
 export function sleepBody(body) { body.sleep(); }

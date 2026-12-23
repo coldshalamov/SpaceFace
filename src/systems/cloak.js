@@ -54,7 +54,6 @@ export const PILOT_CLOAK_MODULE = Object.freeze({
 });
 export const COLD_DRIFT_RING = 0.5;
 export const AMBUSH_WINDOW_S = 1;
-export const AMBUSH_DAMAGE_MULT = 3;
 const AMBUSH_REARM_S = 2;
 // --- Ghost eavesdrop (fh2-u-ghost-eavesdrop) --------------------------------------------------
 // "Running cold" beside a pack: cloak active and unburned, ring at its quiet floor (coasting —

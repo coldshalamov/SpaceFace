@@ -647,12 +647,6 @@ export function registerOrchardOwner(owner, capability, lane, restoreCapability 
     queue: owner._eventQueue, gate:observeOrchardWorld(lane), sources: new Set(), readyPods:new Set(), dormantFrames:new Map(), phase: 'idle', pendingTail: null, retired: false, quarantine: null });
   return true;
 }
-export function resetOrchardOwnerWorld(owner, capability, lane) {
-  const ctx=ownerContexts.get(owner);
-  if (!ctx || ctx.capability!==capability || ctx.retired || owner.records.size) return false;
-  ctx.gate?.retire();ctx.gate=observeOrchardWorld(lane);ctx.world=owner.world; ctx.records=owner.records; ctx.queue=owner._eventQueue; ctx.lane=lane;
-  ctx.sources.clear();ctx.readyPods.clear();ctx.pendingTail=null;ctx.phase='idle';return true;
-}
 export function retireOrchardOwner(owner, capability) {
   const ctx=ownerContexts.get(owner);
   if(!ctx || ctx.capability!==capability) return false;
@@ -1682,7 +1676,6 @@ export function prepareOrchardPodFill(owner,capability,frame,entity,socket,amoun
 // core index and finite ledger can publish together. Partial retirement retains no-solve
 // custody and the same candidate for an explicit retry; it never drops a foreign claim.
 const podHandoffs=new WeakMap(),readyRecordLeases=new WeakMap();
-export function orchardReadyTransferEntryCurrent(owner){const ctx=ownerContexts.get(owner);if(!ctx)return true;if(!contextCurrent(ctx))return false;for(const q of ctx.readyPods)if(podHandoffs.get(q.entity)!==q || !readyPodReferences(q))return false;return true;}
 // Readiness is reacquired only by a successful handoff or the staged cold owner transfer.
 // It is never inferred by a recurring read from copied saved scalars.
 function optionalInertField(object,key){

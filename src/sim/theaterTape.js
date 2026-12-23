@@ -1,9 +1,6 @@
 // Seal the bounded Adventure pose/force window for presentation. No simulation is replayed.
 import { KILLCAM_TAPE_SCHEMA } from './killcamTape.js';
 
-export const THEATER_FRAME_RATE = 30;
-export const THEATER_WIDTH = 1280;
-export const THEATER_HEIGHT = 720;
 const MAX_SECONDS = 30;
 const MAX_ACTORS = 48;
 

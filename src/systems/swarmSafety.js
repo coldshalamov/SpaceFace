@@ -15,7 +15,6 @@ import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { spaceGateForBearing, spaceGateSeat } from '../data/swarmSpaceLevels.js';
 import { gateBearing } from '../data/swarmArenaLayout.js';
 
-export const SWARM_ARRIVAL_GRACE_S = 2.5;
 export const SWARM_SPAWN_LOOKAHEAD_S = 0.75;
 export const SWARM_SPAWN_RETRY_TICKS = 30;
 const SOLIDS = new Set(['asteroid', 'wreck', 'station', 'ship', 'drone']);

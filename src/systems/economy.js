@@ -130,7 +130,6 @@ const FRONTIER_SPREAD_BONUS = 0.06;
 // driven listeners (achievements, contracts, broadcast, wrecks) keep the receipt
 // they were built around.
 const MARKET_SWEEP_S = 5;
-const MAX_EVENTS_PER_STATION = 3;
 // Event types are persisted in saves and later rendered by the market chart. The canonical
 // set lives in the market model (scheduled types plus the legacy injected ones).
 export { ECONOMY_EVENT_TYPES };
@@ -150,15 +149,6 @@ const EVENT_DENT_FRAC = Object.freeze({
   piracy: -0.50, piracy_spike: -0.50, war_front: -0.50,
   boom: 0.80, new_mine: 0.90, strike: 0.70,
 });
-// The chart samples every 15 seconds and keeps roughly sixteen minutes. A new campaign is
-// pre-seeded from the live formula, so the first dock reads like a market with a past rather than
-// a blank instrument waiting for the player to stand around.
-const HISTORY_SAMPLE_S = 15;
-const HISTORY_POINT_LIMIT = 64;
-const HISTORY_SPAN_S = HISTORY_SAMPLE_S * (HISTORY_POINT_LIMIT - 1);
-const HISTORY_REGIME_AGE_MIN_S = HISTORY_SPAN_S + HISTORY_SAMPLE_S * 4;
-const HISTORY_REGIME_AGE_MAX_S = HISTORY_SPAN_S + HISTORY_SAMPLE_S * 18;
-const BASE_SCAN = 0.25;            // p_scan = clamp(BASE_SCAN*(1+security) - cloak, 0.02, 0.95)
 const SCAN_LO = 0.02, SCAN_HI = 0.95;
 const DEBT_STALE_DAYS = 2;          // unpaid debt older than this starts converting to bounty
 const DEBT_TO_BOUNTY_DAILY_FRAC = 0.25; // posted bounty grows by this fraction of debt per stale day

@@ -28,7 +28,6 @@ const SELF = 'self';
 const SIGNATURE_WITNESS = 10;
 // Stencil wheel cartridges: 0 level bars, 1 working dots, 2 alarm wedges, 3 struck eyes, 4 blank.
 export const WHEEL = Object.freeze({ calm: 0, work: 1, alarm: 2, struck: 3, blank: 4 });
-const isMarkEntity = e => e?.alive && e.data?.rubricPart === 'mark';
 
 export function rubricEntitySpec(part = 'body', memory = freshRubricMemory(), extra = {}) {
   const base = { team: 2, factionId: null, collides: true, homeSectorId: C.sectorId };
@@ -67,10 +66,6 @@ export function rubricEntitySpec(part = 'body', memory = freshRubricMemory(), ex
         paint: memory.paint, aim: { x: 0, z: 0, live: false }, aimRadius: 9, aimRot: 0, look: 0, wronged: memory.wronged,
         witness: memory.witness, memorial: memory.last === 'done', offer: false, held: false } } };
 }
-
-const shortCause = f => (f.cause === 'p' ? 'yours' : f.cause === 'y' ? 'your hull'
-  : f.cause === 'o' ? (f.killerLabel ? `killed by ${f.killerLabel}` : 'killed by another hull')
-    : f.cause === 'l' ? 'ledger loss' : 'cause unlogged');
 
 export function createRubric() {
   return {

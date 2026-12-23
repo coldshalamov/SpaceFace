@@ -364,10 +364,6 @@ function entityFor(state, id) {
 const KNOWN_TRICK_ID_SET = new Set(KNOWN_TRICK_IDS);
 const STUNT_INCIDENT_LIMIT = 240;
 
-export function qualifiedStuntWitnesses(state, trick) {
-  return sampledStuntWitnesses(state, trick).filter(completeWitness);
-}
-
 function entityForHolder(state, holderKey) {
   if (!holderKey || !state) return null;
   for (const entity of indexedShipLikeScan(state)) {

@@ -2,7 +2,7 @@
 // Pure kernel: no bus, DOM, physics, or Three.js. Containment lives here as callable refusals.
 
 import { runIds } from '../core/runIdentity.js';
-import { canonicalize, stableStringify } from './trace.js';
+import { canonicalize } from './trace.js';
 
 export const PROC_COSTS = Object.freeze({
   rootSibling: 1,
@@ -282,8 +282,4 @@ export function compactLineageRecord(runtime) {
     procRemaining: runtime.budget ? runtime.budget.remaining : 0,
     visitedCount: runtime.visitedTargets ? runtime.visitedTargets.size : 0,
   });
-}
-
-export function lineageRecordKey(runtime) {
-  return stableStringify(compactLineageRecord(runtime));
 }

@@ -698,16 +698,6 @@ function appendNearbyLedgerRows(state, out) {
   for (let i = 0; i < _meshFarScratch.length; i++) _appendLedgerFarRow(_meshFarScratch[i], ctx, out);
 }
 
-// The worker picture owns a separate live journal and field layer. Reuse the
-// normal far ledger disc and admission verdict without collecting either layer.
-export function collectNearbyFarPresentationRows(state, out = []) {
-  out.length = 0;
-  const ctx = _nearbyLedgerRowsContext(state, null, true);
-  if (!ctx) return null;
-  for (let i = 0; i < _meshFarScratch.length; i++) _appendLedgerFarRow(_meshFarScratch[i], ctx, out);
-  return out;
-}
-
 // Driver-side warm step for the chunked collect: the memo-miss refill inside
 // _nearbyLedgerRowsContext (queryAsteroidField + queryFarActors over the union
 // walk disc, which spans the whole post-jump corridor) is the collect's largest

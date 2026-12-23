@@ -20,11 +20,7 @@
 
 import { deliverPhysicalImpulse, queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { isAnchoredPhysicalBody } from '../core/physicalResponse.js';
-import {
-  SWARM_CALLIN_MAX_PER_TYPE,
-  spendSwarmCallin,
-  swarmCallinCount,
-} from '../data/swarmDraft.js';
+import { spendSwarmCallin, swarmCallinCount } from '../data/swarmDraft.js';
 import { makeShipEntitySpec } from './ships.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { swarmFieldRadiusScale } from './playerModifiers.js';
@@ -455,9 +451,4 @@ export function createSwarmCallinsDirector(ctx) {
     },
   };
   return api;
-}
-
-/** How many more of one charge the rack accepts (the armory's shelf test). */
-export function swarmCallinRackSpace(run, callinId) {
-  return Math.max(0, SWARM_CALLIN_MAX_PER_TYPE - swarmCallinCount(run, callinId));
 }

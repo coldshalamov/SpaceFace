@@ -317,5 +317,3 @@ export const pl344NeedsList = {
     }
   },
 };
-
-export const pl344NeedsListPlant = pl344NeedsList;

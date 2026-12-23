@@ -1586,10 +1586,6 @@ export function gatherCohorts(state, shipLikeList = indexedShipLikeScan(state)) 
   return gatherFormations(state, shipLikeList, true);
 }
 
-export function gatherRecipeSquads(state, shipLikeList = indexedShipLikeScan(state)) {
-  return gatherFormations(state, shipLikeList, false);
-}
-
 function driveCohortMembers(brainOwner, state, tick, members) {
   const director = brainOwner.fodderCohorts;
   if (!director || !members.length) return;

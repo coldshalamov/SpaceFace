@@ -52,7 +52,6 @@ export const AFTER_HOURS_COACH_TUNING = Object.freeze({
 export const AFTER_HOURS_COACH_CALLSIGN = 'RETIRED PILOT';
 export const AFTER_HOURS_COACH_LINE = 'Easy throttle. Hold the line.';
 export const AFTER_HOURS_COACH_AGAIN_LINE = 'You again. Go on through.';
-export const AFTER_HOURS_COACH_EMPTY_LABEL = 'LAUNCH MOUTH — QUIET';
 
 function finite(value, fallback = 0) {
   const n = Number(value);

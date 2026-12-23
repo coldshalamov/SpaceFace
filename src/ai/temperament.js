@@ -96,14 +96,3 @@ export function crossfireDisciplineFor(entity, seed = 1) {
   const t = temperamentFor(entity.id, { seed, doctrineId });
   return t.aim < CROSSFIRE_AIM_CEILING ? 'reckless' : 'holds';
 }
-
-/** Inspection label for the dominant trait pairing (dodger vs shooter). */
-export function temperamentLabel(t) {
-  if (!t) return 'crew';
-  if (t.aim >= 0.7 && t.weave < 0.5) return 'gunner';
-  if (t.weave >= 0.6 && t.aim < 0.5) return 'dodger';
-  if (t.dash >= 0.6) return 'breaker';
-  if (t.verve >= 0.75) return 'driver';
-  if (t.poise >= 0.72) return 'steady';
-  return t.id || 'crew';
-}

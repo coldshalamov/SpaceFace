@@ -37,8 +37,6 @@ export const PLATE_OWNERS = Object.freeze([
   'MIRA VELL', 'OKSANA ROSS', 'OLD TANE', 'HENK BRANDT', 'RUTH ILES', 'SOL KAVAN',
 ]);
 
-export const PL_362_MARK_STAMP = 'plantsPl362Marks';
-
 /** The real owner whose name the plates read out — deterministic per sector. */
 export function realOwnerName(sectorId) {
   const h = hash32('plantsPl362Owner', String(sectorId ?? 's1'));
