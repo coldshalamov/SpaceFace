@@ -9,6 +9,7 @@ import { resolveBarkVoice, resolveInstructorVoice, withRadioBand } from '../bark
 import { isBombFieldLoopCue, startBombFieldLoop, isBombStatusLoopCue } from '../bombAudio.js';
 import { PRIORITY_DUCK_THRESHOLD } from '../cuePriorityBus.js';
 import { resolveVisualEventCue } from '../environmentMix.js';
+import { haulOnRope } from '../feelVerbCues.js';
 import { audioSessionGeneration } from '../sessionVoices.js';
 import { resolveThemeMatrix } from '../themeMatrix.js';
 import { AUDIO_CUE_TO_RECIPE } from '../../data/audioCueRecipes.js';
@@ -318,6 +319,8 @@ export function onCue(host, cue) {
     if (resolveVisualEventCue(id) && !Object.hasOwn(AUDIO_CUE_TO_RECIPE, id) && !Object.hasOwn(AUDIO_RECIPE_BY_ID, id)) return;
     let rid = resolveAudioCueRecipeId(id);
     if (!rid) return;
+    // A haul let go is one whoosh, its own (feelVerbCues), not that and the bare throw's and the pilot's sling.
+    if ((id === 'massline.throw' || id === 'massline.sling') && haulOnRope(host)) return;
     const opts = (cue && typeof cue === 'object') ? cue : {};
     // SEED-SE-02: a comms outcome-line stinger landing just after the mission handler's
     // own identical voice is the same ding twice — drop the repeat voice (and its duck).

@@ -11,6 +11,8 @@ import {
   resolveGovernedCombatSpeed,
   resolvePropulsionProfile,
 } from '../core/flight/propulsionCatalog.js';
+import { isSwarmRun } from '../core/runState.js';
+import { HAUL } from '../data/haul.js';
 import { THROTTLE_WINDOWS } from '../presentation/throttleAnswer.js';
 import {
   MASSLINE_HUM_BASE_HZ,
@@ -214,7 +216,7 @@ export function stepElementaryVoices(state, input = {}) {
     const shaped = TETHER_TONE_GAIN_BASE
       + Math.pow(Math.min(load, 1), 1.25) * TETHER_TONE_GAIN_SPAN;
     const motion = input.motionReduce ? TETHER_TONE_MOTION_REDUCE : 1;
-    ropeTarget = shaped * motion;
+    ropeTarget = shaped * motion * (Number.isFinite(input.ropeScale) ? clamp(input.ropeScale, 0, 1) : 1);
     if (input.motionReduce) ropeTarget = Math.max(ropeTarget, TETHER_TONE_SILENCE * 8);
   }
   out.ropeGain = !playing && dt >= TETHER_TONE_RELEASE_S ? ropeTarget : approach(
@@ -555,6 +557,21 @@ export function tetherTowMass(host, tether) {
   return towed && Number.isFinite(towed.mass) ? towed.mass : undefined;
 }
 
+/** The Rope's level while what it swings is still too slow to break a ship. */
+export const ROPE_SLOW_SCALE = 0.6;
+
+/**
+ * In Swarm the hum opens up at the speed that breaks ships, so the ear knows when a swing is ready. A
+ * body that cannot be swung, or that a haul cannot break with, keeps the plain hum.
+ */
+function ropeSwingScale(host, tether) {
+  const { state } = host;
+  const body = isSwarmRun(state.run) && tether?.targetId != null ? state.entities?.get?.(tether.targetId) : null;
+  if (!body?.vel || body.fixedBody === true || body.physicsBody?.dynamic === false
+    || body.data?.boss != null || body.data?.encounterBoss != null) return 1;
+  return Math.hypot(body.vel.x, body.vel.z) < HAUL.breakSpeed ? ROPE_SLOW_SCALE : 1;
+}
+
 export function pushElementaryVoices(host, dt) {
   const rt = host.rt;
   if (!rt || !rt.ctx) return;
@@ -582,6 +599,7 @@ export function pushElementaryVoices(host, dt) {
     }),
     load: tether.load,
     playing: tether.playing,
+    ropeScale: tether.playing ? ropeSwingScale(host, tetherState) : 1,
     reel: tetherState,
     sidechainDuck: rt.sidechainDuck,
     priorityDuck: rt._priorityDuckEngine,

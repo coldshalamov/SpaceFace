@@ -22,6 +22,7 @@ import { SECOND_RINSE_AUDIO_RECIPES } from './secondRinseAudio.js';
 import { DISCOVERY_AUDIO_RECIPES } from './discoveryAudio.js';
 import { STATION_LIFE_AUDIO_RECIPES } from './stationLifeAudio.js';
 import { IRON_KRAKEN_AUDIO_RECIPES } from './ironKrakenAudio.js';
+import { HAUL_AUDIO_RECIPES } from './haulAudio.js';
 
 export const RECIPES = [
   // Material reactions share the combat voice budget and spatial bus.
@@ -71,6 +72,7 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.01, decay: 0.06, sustain: 0.25, release: 0.18 },
   },
   ...IRON_KRAKEN_AUDIO_RECIPES,
+  ...HAUL_AUDIO_RECIPES,
   ...STATION_LIFE_AUDIO_RECIPES,
   ...DISCOVERY_AUDIO_RECIPES,
   ...MORROW_AUDIO_RECIPES,

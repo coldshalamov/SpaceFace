@@ -5,7 +5,7 @@ import { GOD_RANK_TOTAL, isSwarmRankCardId, swarmRankTotal } from '../data/swarm
 import { REACTOR_TOW_CLEAR_CUE } from '../presentation/combatActionCues.js';
 import { SWARM_CUE_IMPORTANCE } from './cuePriorityBus.js';
 import { admitLayerVoice } from './hitVoice.js';
-import { registerFeelVerbCues } from './feelVerbCues.js';
+import { isHaulThrow, registerFeelVerbCues } from './feelVerbCues.js';
 
 const SILENT = (reason) => Object.freeze({ recipe: 'SILENT', reason });
 
@@ -391,6 +391,12 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   // The Mule's ram blade: a deep plate clang for a throw, a dead thud when something stops it.
   'blade:struck': 'sfx_hero_wallop',
 
+  // The haul: a plate for each wreck that sticks, a whoosh when it flies, and the burst, which is
+  // three sizes of the last recipe here.
+  'haul:grew': 'sfx_haul_clank',
+  'haul:launched': 'sfx_haul_whoosh',
+  'haul:burst': 'sfx_haul_anvil',
+
   // The telekinesis feel verbs are voiced by feelVerbCues (registerFeelVerbCues), the one
   // subscriber the table does not dispatch. The cast is the mass-pitched twang + shove with a
   // latch ping per caught body; the recharge refusal is the shared deny tick; only a cancelled
@@ -511,6 +517,9 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'lock:break': 'targetReticle via vfx audio:cue',
   'hero:beat': 'feelVerbCues',
   'blade:struck': 'feelVerbCues',
+  'haul:grew': 'feelVerbCues',
+  'haul:launched': 'feelVerbCues',
+  'haul:burst': 'feelVerbCues',
   'wreck:split': 'feelVerbCues',
   'player:death': 'audioSystem._onPlayerDeath',
   'entity:killed': 'audioSystem._onKilled',
@@ -697,6 +706,8 @@ export function playAuthoredVerbCue(host, id, payload) {
     const rt = host.rt || (host.rt = {});
     const book = rt._throwQuietAt || (rt._throwQuietAt = new Map());
     noteThrowRelease(book, payload && payload.payloadId, cueSimSeconds(host, payload));
+    // A haul flies with a whoosh of its own, sized by what is on it.
+    if (isHaulThrow(host, payload)) return null;
   }
   if (row.shape === REFUSAL_SHAPE) {
     const rt = host.rt || (host.rt = {});

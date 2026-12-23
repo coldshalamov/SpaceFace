@@ -23,10 +23,16 @@
 // 600 ms. swarmJuice publishes this event exactly once per boss, so the horn speaks once;
 // no second cue path plays it.
 //
+// And the haul (`haul:*`, src/systems/haul.js): each wreck that sticks is a struck plate, lower than the
+// last; letting go is one whoosh, longer for more ships; the burst is a scrapyard dropped, by count. It
+// also keeps how many ships are aboard (`host.rt.haulCount`), which quiets the other sounds of a release
+// and turns the kill voices (handlers/combat.js).
+//
 // The verb table marks these rows owned by 'feelVerbCues' so the generic dispatcher never adds a
 // second copy of the same voice. This module is the cast's one receipt: the mass-weighted body and
 // the catch pings; no second audioSystem subscriber answers the same emit.
 
+import { HAUL_AUDIO_RECIPES } from '../data/haulAudio.js';
 import { REFUSAL_SHAPE, REFUSAL_VOICE } from './combatVerbCues.js';
 
 /** One voice per source per 40 ms, the same admission window hitVoice uses for impact layers. */
@@ -416,7 +422,169 @@ function playBlade(host, payload) {
   }
 }
 
-/** Subscribe the telekinesis feel verbs, the wreck-split layer, the hero beats and the boss fall. One subscriber list, beside the verb table. */
+// ---- The haul --------------------------------------------------------------------------------
+
+const HAUL_CLANK_GAP_MS = 80;
+// masslineThrow's own line between flung and set down: a haul put down gently does not whoosh.
+const HAUL_FLING_MIN_SPEED = 25;
+// How long after a launch, in simulation seconds, a throw receipt can still be that launch's own.
+const HAUL_THROW_ECHO_S = 0.25;
+const HAUL_KILLS_KEPT = 64;
+
+const shipsOf = (payload) => Math.max(0, Math.floor(Number(payload && payload.count)) || 0);
+
+/** A plate for the ship that makes it `count`: 6% lower and half a decibel up each time. */
+export function haulClankVoice(count) {
+  const more = Math.max(0, count - 1);
+  return { recipe: 'sfx_haul_clank', rate: Math.max(0.5, 0.94 ** more), gain: 0.5 * 10 ** (more / 40) };
+}
+
+/** 0.2 s for one ship to 0.6 s for twelve, off a recipe written at 0.38 s. */
+export function haulWhooshVoice(count) {
+  const share = (Math.min(12, Math.max(1, count)) - 1) / 11;
+  return { recipe: 'sfx_haul_whoosh', rate: 0.38 / (0.2 + 0.4 * share), gain: 0.35 };
+}
+
+/**
+ * One layered recipe for a burst, by count. `dips`: it broke a ship, so the music gives way.
+ * A throw that met nothing only scatters its scrap. A wall or a machine still gets the whole crash.
+ */
+export function haulBurstVoice(payload) {
+  const count = shipsOf(payload);
+  const dips = Number(payload && payload.struck) > 0;
+  if (!dips && payload?.reason !== 'wall' && payload?.reason !== 'machine') {
+    return { recipe: 'sfx_haul_patter', gain: 0.5, loud: false, dips };
+  }
+  if (count < 3) return { recipe: 'sfx_haul_anvil', gain: 0.5, loud: true, dips };
+  const recipe = count >= 8 ? 'sfx_haul_burst_big' : count >= 5 ? 'sfx_haul_burst_mid' : 'sfx_haul_burst_small';
+  return { recipe, gain: 1, loud: true, dips, caption: 'Haul bursts.' };
+}
+
+/** What the ear knows of the haul: one can be on the Rope while another is still in the air. */
+function haulBook(host) {
+  const rt = host.rt || (host.rt = {});
+  return rt._haul || (rt._haul = {
+    held: 0, flying: 0, flyingId: null, thrownId: null, thrownAt: NaN, spoke: false, kills: new Map(),
+  });
+}
+
+function countHaul(host, change) {
+  const book = Object.assign(haulBook(host), change);
+  host.rt.haulCount = book.held || book.flying;
+  return book;
+}
+
+/** True while there is a haul on the Rope itself: letting go now throws all of it. */
+export function haulOnRope(host) {
+  return host?.rt?._haul?.held > 0;
+}
+
+/**
+ * Is this `massline:throw` the haul's? The page can hear the receipt before the launch or, painted
+ * late, after it: then the body it names is the one that has just flown.
+ */
+export function isHaulThrow(host, payload) {
+  const book = host?.rt?._haul;
+  if (!book) return false;
+  if (book.held > 0) return true;
+  const id = payload?.payloadId;
+  if (book.flying > 0 && (id == null || id === book.flyingId)) return true;
+  return id != null && id === book.thrownId && payload.time <= book.thrownAt + HAUL_THROW_ECHO_S;
+}
+
+/**
+ * The kill voice waits for the fireball, and by then the haul that did it has often burst. So the count is
+ * noted when the kill is told. The painted copy of a kill is another object: ship and moment name it.
+ */
+function noteHaulKill(host, payload) {
+  if (!payload || payload.id == null || payload.killerId !== host?.state?.playerId) return;
+  const { kills } = haulBook(host);
+  kills.delete(payload.id);
+  if (kills.size >= HAUL_KILLS_KEPT) kills.delete(kills.keys().next().value);
+  kills.set(payload.id, { count: host.rt.haulCount || 0, simTime: payload.simTime });
+}
+
+/** How many ships were aboard when this kill happened. */
+export function haulAtKill(host, payload) {
+  const noted = host?.rt?._haul?.kills.get(payload?.id);
+  const same = noted && !(Math.abs(noted.simTime - payload.simTime) > 0.01);
+  return (same ? noted.count : host?.rt?.haulCount) || 0;
+}
+
+const haulPosition = (payload) => (Number.isFinite(payload?.x) && Number.isFinite(payload?.z)
+  ? { position: { x: payload.x, z: payload.z } } : null);
+
+function sayHaul(host, text) {
+  if (typeof host._emitPresentationCaption === 'function') host._emitPresentationCaption(text, { channel: 'cue' });
+}
+
+function onHaulGrew(host, payload) {
+  const count = shipsOf(payload);
+  const book = countHaul(host, { held: count });
+  if (typeof host.play !== 'function' || !admitFeelLayer(admitBook(host), 'haulClank', wallMs(host), HAUL_CLANK_GAP_MS)) return;
+  // Rendered ahead: the whoosh takes its length from the rate only as a finished sound, and the big burst
+  // is some eighty nodes to build in the frame of the hit.
+  if (count === 1) for (const recipe of HAUL_AUDIO_RECIPES) host._bakedBufferFor?.(recipe.id, recipe);
+  const { recipe, gain, rate } = haulClankVoice(count);
+  host.play(recipe, { gain, rate, lockRate: true, playerOwned: true, captionOwned: true, ...haulPosition(payload) });
+  if (book.spoke) return;
+  book.spoke = true;
+  sayHaul(host, 'Wreck lands.');
+}
+
+/** A knock took some off. The wall has its own sound; only the count changes. */
+function onHaulShed(host, payload) {
+  const { state } = host;
+  const core = state?.entities?.get?.(state.player?.tether?.targetId);
+  // A ship can die aboard without a word. A lump no wider than the body on the Rope has nothing left on it.
+  const bare = core && payload?.lumpRadius <= core.radius + 0.01;
+  countHaul(host, { held: bare ? 0 : Math.max(0, haulBook(host).held - shipsOf(payload)) });
+}
+
+function onHaulLaunched(host, payload) {
+  const count = shipsOf(payload), coreId = payload?.coreId ?? null;
+  countHaul(host, { held: 0, flying: count, flyingId: coreId, thrownId: coreId, thrownAt: Number(host.state?.simTime) });
+  if (typeof host.play !== 'function' || payload?.speed < HAUL_FLING_MIN_SPEED) return;
+  const { recipe, gain, rate } = haulWhooshVoice(count);
+  host.play(recipe, { gain, rate, lockRate: true, playerOwned: true, captionOwned: true, ...haulPosition(payload) });
+}
+
+function onHaulBurst(host, payload) {
+  const book = haulBook(host);
+  // Only a haul in the air bursts. One that was never heard to fly leaves nothing behind either.
+  countHaul(host, { flying: 0, flyingId: null, ...(book.flying > 0 ? null : { held: 0 }) });
+  if (host.rt._pitLost || typeof host.play !== 'function') return;
+  const { recipe, gain, loud, dips, caption } = haulBurstVoice(payload);
+  if (dips && typeof host._duckMusic === 'function') host._duckMusic(0.5, { source: 'haulBurst', gain: 0.5 });
+  host.play(recipe, {
+    gain, rate: 1, captionOwned: true, ...haulPosition(payload),
+    // A burst is as loud across the hall as beside you. The hero class dips the music by itself.
+    ...(loud ? { critical: true, priorityCue: true, noDistanceCull: true } : null),
+    ...(dips ? { priorityClass: HERO_PRIORITY_CLASS } : null),
+  });
+  if (caption) sayHaul(host, caption);
+}
+
+function onHaulDropped(host, payload) {
+  const book = haulBook(host);
+  const inTheAir = book.flying > 0 && payload?.coreId === book.flyingId;
+  countHaul(host, inTheAir ? { flying: 0, flyingId: null } : { held: 0 });
+}
+
+const HAUL_LISTENERS = Object.freeze({
+  'haul:grew': onHaulGrew,
+  'haul:shed': onHaulShed,
+  'haul:launched': onHaulLaunched,
+  'haul:caught': (host, payload) => countHaul(host, { held: shipsOf(payload), flying: 0, flyingId: null, thrownId: null }),
+  'haul:burst': onHaulBurst,
+  'haul:dropped': onHaulDropped,
+  'entity:killed': noteHaulKill,
+  'run:started': (host) => {
+    countHaul(host, { held: 0, flying: 0, flyingId: null, thrownId: null, spoke: false }).kills.clear();
+  },
+});
+
+/** Subscribe the telekinesis feel verbs, the wreck-split layer, the hero beats, the boss fall and the haul. One subscriber list, beside the verb table. */
 export function registerFeelVerbCues(bus, host) {
   if (!bus || typeof bus.on !== 'function') return [];
   bus.on('telekinesis:cast', (payload) => playCast(host, payload));
@@ -426,5 +594,7 @@ export function registerFeelVerbCues(bus, host) {
   bus.on('hero:beat', (payload) => playHeroBeat(host, payload));
   bus.on('blade:struck', (payload) => playBlade(host, payload));
   bus.on('swarm:bossDown', (payload) => playBossDown(host, payload));
-  return ['telekinesis:cast', 'telekinesis:refused', 'telekinesis:end', 'wreck:split', 'hero:beat', 'blade:struck', 'swarm:bossDown'];
+  for (const [event, listener] of Object.entries(HAUL_LISTENERS)) bus.on(event, (payload) => listener(host, payload));
+  return ['telekinesis:cast', 'telekinesis:refused', 'telekinesis:end', 'wreck:split', 'hero:beat', 'blade:struck', 'swarm:bossDown',
+    ...Object.keys(HAUL_LISTENERS)];
 }

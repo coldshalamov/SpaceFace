@@ -42,6 +42,13 @@ export const HERO_RECIPE_CAPTIONS = Object.freeze({
   sfx_boss_down: Object.freeze({ text: 'The boss goes down.', urgency: 'high', event: 'swarm:bossDown' }),
   sfx_round_clear: Object.freeze({ text: 'Round clear.', urgency: 'normal', event: 'swarm:roundClear' }),
   sfx_death_sting: Object.freeze({ text: 'Your ship is lost.', urgency: 'high', event: 'player:death' }),
+  sfx_haul_clank: Object.freeze({ text: 'Wreck lands.', urgency: 'normal', event: 'haul:grew' }),
+  sfx_haul_whoosh: Object.freeze({ text: 'The haul flies.', urgency: 'normal', event: 'haul:launched' }),
+  sfx_haul_anvil: Object.freeze({ text: 'Haul bursts.', urgency: 'high', event: 'haul:burst' }),
+  sfx_haul_patter: Object.freeze({ text: 'Scrap scatters.', urgency: 'normal', event: 'haul:burst' }),
+  sfx_haul_burst_small: Object.freeze({ text: 'Haul bursts.', urgency: 'high', event: 'haul:burst' }),
+  sfx_haul_burst_mid: Object.freeze({ text: 'Haul bursts.', urgency: 'high', event: 'haul:burst' }),
+  sfx_haul_burst_big: Object.freeze({ text: 'Haul bursts.', urgency: 'high', event: 'haul:burst' }),
 });
 
 export const KEY_SOUND_CAPTIONS = Object.freeze({

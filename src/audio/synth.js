@@ -7,7 +7,8 @@
 //   { id, category, type:'oscillator'|'noise_filtered'|'noise_burst'|'continuous_oscillator'|'layered',
 //     baseFreq, freqMod?, freqSweep?[from,to], sweepTimeS?, noiseColor?, wave?,
 //     gainEnvelope:{attack,sustain,release}, filterType?, filterFreq?, filterQ?,
-//     lfoRate?, lfoDepth?, pitchRange?[lo,hi], layers?[ids], gainMult?, filterFreqMult?,
+//     lfoRate?, lfoDepth?, filterSweep?[from,to] over sweepTimeS (noise types),
+//     pitchRange?[lo,hi], layers?[ids], gainMult?, filterFreqMult?,
 //     distortionAmount?, distortionCurve?:'softclip'|'tanh', dopplerEnabled?,
 //     subBass?{startFreq,endFreq,dur,gain}, transientClick?{gain}, sampleMult?, parts?[part] }
 //
@@ -266,6 +267,12 @@ function buildRecipeVoice(ctx, recipe, dest, t0, rate, detune, peak, freqMult, c
     src.playbackRate.value = rate;
     src.connect(chainIn);
     sources.push(src);
+    // One glide of the band across the whole breath: a body going past.
+    if (filter && recipe.filterSweep && recipe.sweepTimeS) {
+      const [from, to] = recipe.filterSweep.map((hz) => Math.max(20, hz * (freqMult || 1)));
+      filter.frequency.setValueAtTime(from, t0);
+      filter.frequency.exponentialRampToValueAtTime(to, t0 + recipe.sweepTimeS);
+    }
     // sweeping bandpass/lowpass to give the noise motion when a filter is present
     if (filter && recipe.lfoRate && recipe.lfoDepth) {
       const lfo = ctx.createOscillator();

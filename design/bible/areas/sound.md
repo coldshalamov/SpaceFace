@@ -20,7 +20,7 @@
 
 **Check.** Eyes shut, three, five, eight.
 
-**Now.** Not built — row FX-HAUL-SOUND open.
+**Now.** Partly — each wreck is one struck plate, 6% lower and a little louder than the last, at most one in 80 ms (`src/data/haulAudio.js`, FX-HAUL-SOUND). It falls with the count where this page has a tooth climb. The thud by size, the tooth and the five versions are not built.
 
 **Picture.** No
 
