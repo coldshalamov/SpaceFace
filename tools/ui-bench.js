@@ -1484,6 +1484,7 @@ function benchCrucibleResult(shot) {
       bestMoment: { kind: 'relay', source: 'Reaver', victim: 'Wasp', line: 'Round 4' } };
   }
   if (shot && shot.early) return BENCH_CRUCIBLE_EARLY;
+  if (shot?.id === 'run-over-flown') return { saucerFlight: true, ruleset: 'swarm', seed: BENCH_CRUCIBLE_RESULT.seed };
   const course = swarmCourseFor(7, BENCH_CRUCIBLE_RESULT.arenaId);
   return { ...BENCH_CRUCIBLE_RESULT, ...(shot?.heldRanks ? {
     cabinetEntryId: 'bench-2', bankedBounty: 261, unlocksEarned: [{ label: 'Physics Toolkit' }],

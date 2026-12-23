@@ -196,8 +196,8 @@ export const rendererFoundrySet = {
     // the current room's actual collision poses, including any spawn relocation.
     if (set.installBanks(this.state.entityList, this.state.run?.wave)) this._shadowMapDirty = true;
     set.tintBodies(this._entityFrame?.shipAux, this._asteroidInstancePool);
-    options.saucerFlight = this.state.run?.telemetry?.saucerFlight === true;
-    options.discharge = this.state.run?.telemetry?.discharge === true;
+    const flight = this.state.run?.telemetry;
+    options.saucerFlight = flight?.saucerFlight === true && flight.discharge !== true && this.state.mode === 'flight';
     set.frame(dt, this._frameMembrane, options);
     updateIronMawFirebox(this, dt);
   },

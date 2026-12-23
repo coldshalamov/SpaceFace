@@ -124,6 +124,26 @@ test('real weapon and damage owners fire the alien battery sideways without turn
   assert.ok(fire.some(e=>e.weaponId==='wpn_saucer_death_ray'),'Death Rays reached real combat fire');
   assert.ok(fire.some(e=>e.weaponId==='wpn_saucer_annihilator'),'Annihilator reached real combat fire');
   assert.ok(h.target.hull<before,'beam hits reach real damage owner');
-  assert.ok(h.minCap<capBefore,'weapons pay capacitor costs before reactor regeneration');
+  assert.equal(h.minCap,capBefore,'player guns never drain the capacitor');
   assert.equal(h.player.rot,0,'aiming sideways does not turn movement frame');
+});
+test('the twin rays leave the rim facing the pointer and run each side of it, wherever the pointer is', () => {
+  for (const [x, z] of [[0, 60], [-45, 0], [160, -90]]) {
+    const h = battle();
+    h.target.pos = { x: 4000, z: 4000 };
+    h.state.player.targetId = null;
+    h.state.input.aimIntentActive = true;
+    h.state.input.aimWorld = { x, z };
+    h.state.input.aimAngle = Math.atan2(z, x);
+    h.tick();
+    const rays = h.state.combat.beams, d = Math.hypot(x, z);
+    assert.equal(rays.length, 2);
+    const miss = rays.map(({ from, to }) => {
+      const len = Math.hypot(to.x - from.x, to.z - from.z);
+      assert.ok(from.x * x + from.z * z > 0, 'leaves the side that faces the pointer');
+      assert.ok(((to.x - from.x) * x + (to.z - from.z) * z) / len / d > 0.9999, 'runs straight at it');
+      return ((x - from.x) * (to.z - from.z) - (z - from.z) * (to.x - from.x)) / len;
+    });
+    assert.ok(miss[0] * miss[1] < 0 && miss.every((m) => Math.abs(m) < 7), `one each side: ${miss}`);
+  }
 });

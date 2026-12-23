@@ -13,6 +13,7 @@ import {
 } from '../core/flight/propulsionCatalog.js';
 import { isSwarmRun } from '../core/runState.js';
 import { HAUL } from '../data/haul.js';
+import { DISC_BLACKOUT_S } from '../data/saucer.js';
 import { THROTTLE_WINDOWS } from '../presentation/throttleAnswer.js';
 import {
   MASSLINE_HUM_BASE_HZ,
@@ -582,7 +583,12 @@ export function pushElementaryVoices(host, dt) {
   const player = host.state.entities?.get?.(host.state.playerId);
   const tier = host._resolveEngineTier(player);
   host._updateEngineTier(tier);
-  const leaving = host.state.run?.telemetry?.discharge === true;
+  const flight = host.state.run?.telemetry, now = host.state.simTime || 0;
+  rt._discAt = flight?.saucerFlight && host.state.mode === 'flight' ? rt._discAt ?? now : null;
+  const kicks = rt._discAt == null ? 0 : DISC_BLACKOUT_S.filter((s) => now - rt._discAt > s).length;
+  if (kicks > (rt._discKicks || 0)) host.play('sfx_foundry_gate_seat', { gain: 0.8 });
+  rt._discKicks = kicks;
+  const leaving = flight?.discharge === true;
   if (leaving && !rt._discLeaving) host.play('sfx_saucer_departure', { gain: 0.84 });
   rt._discLeaving = leaving;
   if (rt._elemFailed) return;

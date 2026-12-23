@@ -300,6 +300,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'crucible-results-win', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', win: true },
   // fh2-feel-swarm-curve-31: the Run Over plate carrying its held-ranks strip under the build.
   { id: 'run-over-test-flight', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', heldRanks: true },
+  { id: 'run-over-flown', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm' },
   { id: 'run-over', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', heldRanks: true },
 
   { id: 'asteroid-works', screen: 'drill', backdrop: 'world', drill: 'claimed' },

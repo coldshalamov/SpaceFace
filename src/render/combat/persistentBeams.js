@@ -314,7 +314,7 @@ export class PersistentCombatBeamPool {
       weaponId: null,
       sourceLife: null, sourceLocalForward: null, sourceLocalSide: null,
       blocked: false, contactId: null, contactLife: null, contactLocalX: null, contactLocalZ: null,
-      thermalClass: 0, radiance: 1,
+      thermalClass: 0, radiance: 1, slotIdx: 0, bearing: 0,
       fromX: 0,
       fromZ: 0,
       toX: 0,
@@ -429,6 +429,9 @@ export class PersistentCombatBeamPool {
     entry.fromZ = finite(from.z, entry.fromZ);
     entry.toX = finite(to.x, entry.toX);
     entry.toZ = finite(to.z, entry.toZ);
+    // The receipt's own line. The drawn origin moves between receipts; its bearing does not.
+    entry.bearing = Math.atan2(entry.toZ - entry.fromZ, entry.toX - entry.fromX);
+    entry.slotIdx = payload.hardpointIdx ?? entry.slotIdx;
     entry.y = finite(from.y, finite(payload.y, 0.35));
     entry.widthMul = Math.max(0.5, finite(profile && profile.sizeMul, 1))
       * (Number.isFinite(payload.beamWidthMult) && payload.beamWidthMult > 0 ? payload.beamWidthMult : 1);

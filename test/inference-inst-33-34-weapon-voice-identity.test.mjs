@@ -141,7 +141,7 @@ test('INST-34: the heavy beam is a sustained loop voice, never a per-tick one-sh
   assert.ok(SUSTAINED_BEAM_RECIPE_IDS.has('sfx_wpn_heavy_beam'),
     'the heavy beam must be in the sustained-beam set');
   assert.ok(SUSTAINED_BEAM_RECIPE_IDS.has('sfx_wpn_beam_laser'));
-  assert.equal(SUSTAINED_BEAM_RECIPE_IDS.size, 2, 'the set names exactly the two beam voices');
+  assert.equal(SUSTAINED_BEAM_RECIPE_IDS.size, 3, 'the set names exactly the beam voices');
 
   // Every sustained-beam recipe must actually be a continuous type, or the loop path would
   // start a finite voice and leave a silent gap where the drone should be.
@@ -161,7 +161,7 @@ test('INST-34: the heavy beam is a sustained loop voice, never a per-tick one-sh
 });
 
 test('INST-34: the heavy-beam split is the capital threshold, not a name match', () => {
-  const heavy = ['wpn_heavy_beam_l', 'unique_lighthouse_heavy_beam', 'wpn_saucer_death_ray'];
+  const heavy = ['wpn_heavy_beam_l', 'unique_lighthouse_heavy_beam'];
   const light = ['wpn_beam_laser_m', 'unique_veil_cutter', 'wpn_thermal_cooker'];
   for (const id of heavy) {
     assert.equal(recipeForWeapon(id), 'sfx_wpn_heavy_beam', `${id} is a capital beam`);
@@ -172,7 +172,7 @@ test('INST-34: the heavy-beam split is the capital threshold, not a name match',
   // Data-driven: the capital beams are exactly the sustained emitters whose per-hit momentum
   // clears the threshold, so a renamed or newly authored L-slot emitter classifies correctly.
   const capitals = WEAPONS
-    .filter((d) => d.continuous && d.tracking === 'hitscan' && (d.impulsePerHit || 0) >= 24)
+    .filter((d) => d.continuous && d.tracking === 'hitscan' && (d.impulsePerHit || 0) >= 24 && !d.intrinsicHull)
     .map((d) => d.id);
   assert.deepEqual(capitals.sort(), [...heavy].sort());
   assert.equal(recipeForWeapon('wpn_heavy_beam_x'), 'sfx_wpn_heavy_beam',

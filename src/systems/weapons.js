@@ -23,6 +23,7 @@ import {
 // not ours. We emit ONLY combat:fire (+ combat:beamStop on release). Damage application and
 // projectile:hit/combat:damage are owned by physics + combat.
 import { WEAPONS, isDirectedUtility, usesOrdnance } from '../data/weapons.js';
+import { discEmitter } from '../data/saucer.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../data/combatDefs.js';
 import { swarmChainFireRateScale, swarmChainDamageScale, swarmRunOwnsLegendary } from './swarmChain.js';
@@ -1671,10 +1672,11 @@ export const weapons = {
     const arcadeAim = arcadeGunTarget(e, arcadeTarget, state);
     const pilotAim = e.id === state.playerId && state.settings?.gameplay?.controlScheme !== 'classic';  // R17: mouse-aimed fire in Standard and Pilot
     let solutionBlocked = false;
-    const origin = this._muzzle(e, w, aimAngle);
     // Hitscan meets the current position, even in a mixed battery.
     const point = arcadeTarget?.pos || (e.id === state.playerId && freeAimPoint(state.input));
-    if (point) beamAim = bearingFrom(origin, point, aimAngle);
+    const origin = this._muzzle(e, w, w.intrinsic && point ? bearingFrom(e.pos, point, aimAngle) : aimAngle);
+    // The disc's pair runs parallel, one ray each side of the pointer.
+    if (point) beamAim = bearingFrom(w.intrinsic ? e.pos : origin, point, aimAngle);
     if (fireGate?.target?.pos && !(isPlayerBeam && state.input?.fire && !state.input?.autoFire)) {
       const bareDir = this._hardpointDir(e, w, beamAim, 0);
       solutionBlocked = !arcadeAim && !pilotAim && def.id !== 'wpn_incinerator_m' && Math.abs(wrapAngle(bareDir - beamAim)) > fireGate.tolRad;
@@ -2016,7 +2018,7 @@ export const weapons = {
       // when the turret is engaging the tethered hostile — one solver everywhere it matters.
       const aim = (mountGate && tgt && tgt.id != null && String(tgt.id) === String(mountGate.targetId))
         ? mountGate.muzzleAngle
-        : pointer ? bearingFrom(this._muzzle(e, w, aimAngle), pointer, aimAngle)
+        : pointer ? bearingFrom(w.intrinsic ? e.pos : this._muzzle(e, w, aimAngle), pointer, aimAngle)
           : turretSolution ?? this._arcadeMountAngle(e, w, tgt, mountProjSpeed);
       const arc = w.gimbalArc != null ? w.gimbalArc : (def.turretArcDeg ? def.turretArcDeg * RAD : Math.PI);
       // turret arc is measured about the hull centre; outside it the mount can't bear.
@@ -3374,7 +3376,8 @@ export const weapons = {
   },
 
   // The round leaves the weapon socket. Aim, spread, and lead change the heading only.
-  _muzzle(e, w, _dir) {
+  _muzzle(e, w, dir) {
+    if (w?.intrinsic) return discEmitter(e.pos, e.radius, Number.isFinite(dir) ? dir : e.rot || 0, w.slotIndex);
     const origin = modelTruthShotOrigin(e, w);
     if (origin) return { x: origin.x, z: origin.z, y: origin.y || 0 };
     return {

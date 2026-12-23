@@ -106,6 +106,7 @@ const _hitDrawnBody = { pos: { x: 0, z: 0 } };
 const _settleDrawnBody = { pos: { x: 0, z: 0 } };
 const _trailDrawnBody = { pos: { x: 0, z: 0 } };
 import { tetherVisualRadius, visualLineMount } from '../runtime/combatLineFrames.js';
+import { discEmitter, SAUCER_WEAPON_SLOTS } from '../data/saucer.js';
 import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
 import { weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
 import { lockCueGain, lockCueRecipe } from '../audio/combatVerbCues.js';
@@ -4490,6 +4491,12 @@ export const vfx = {
       if (!helpers || typeof helpers.socketWorldPose !== 'function') return null;
       if (entry.ownerGeneration != null && this.state.render?.meshes?.get(entry.ownerId)
           ?.userData?.presentationOccupantGeneration !== entry.ownerGeneration) return null;
+      if (entry.weaponId === SAUCER_WEAPON_SLOTS[0]) {
+        const disc = this._ent(entry.ownerId);
+        if (!disc) return null;
+        presentedAnchorXZ(disc, this._renderInterpolationAlpha(), beamPose, -1, this.state);
+        return discEmitter(beamPose, disc.radius, entry.bearing, entry.slotIdx);
+      }
       return helpers.socketWorldPose(entry.ownerId, WEAPON_SOCKET_NAME);
     };
     this._packetBeamProfile = (beam) => {

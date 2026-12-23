@@ -11,6 +11,7 @@ import { setBackdropSuppressed } from '../backdropSuppression.js';
 import { FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_FACE_X, FOUNDRY_GATE_LAMP_S, FOUNDRY_HALL_START } from '../../data/foundryHall.js';
 import { setCameraOccluderFloor } from '../cameraOccluders.js';
 import { hash32 } from '../../core/rng.js';
+import { DISC_BLACKOUT_S } from '../../data/saucer.js';
 import { gpuParticlePoolForScene, setSceneParticleFloor } from '../vfx/gpuParticlePool.js';
 import { createHallShafts } from '../post/hallShafts.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
@@ -1620,6 +1621,7 @@ function* createFoundrySetSteps(scene, {
   let cargoVisibility = 3;
   let elapsed = 0;
   let lightElapsed = 0;
+  let breakerAt = null;
   let housePulse = 0;
   let machineStartedAt = null;
   // R13-6: the start press's trap clock — `{ originS, tellS, surgeS }` in machine-elapsed units,
@@ -2316,10 +2318,18 @@ function* createFoundrySetSteps(scene, {
           (1 + (flashReduce ? 0 : 0.08 * Math.sin(lightElapsed * 8.7)) + 0.60 * hearthSwell) * boss.fire,
           gateDoor?.open ?? 0);
         storedLight.housePulse.value = (housePulse > 0 && !flashReduce ? 1.15 : 1) * boss.house;
-        if (options.saucerFlight && !options.discharge) {
-          storedLight.dials.y *= 0.08;
-          storedLight.housePulse.value *= 0.06;
-        }
+        // The illegal flight: somebody pulls the breaker as the disc lifts. The fires, floods, gate and
+        // grates die in two kicks, and the rays own the room until the field wall brings it all back.
+        // On the sim's clock, so the lights are still up when the loading cover lifts.
+        breakerAt = options.saucerFlight ? breakerAt ?? simTime : null;
+        const breakerS = breakerAt == null ? 0 : simTime - breakerAt;
+        const dead = breakerS > DISC_BLACKOUT_S[1]
+          || (!flashReduce && breakerS > DISC_BLACKOUT_S[0] && breakerS < DISC_BLACKOUT_S[0] + 0.16);
+        const lit = dead ? 0.04 : 1;
+        storedLight.dials.y *= lit;
+        storedLight.dials.z *= lit;
+        storedLight.housePulse.value *= lit;
+        heatMaterial.color.setScalar(lit);
         storedLight.eventLight.setSustainedGain(storedLight.dials.y);
         WARNING_LIGHTS.forEach((light, i) => {
           let level = 0;

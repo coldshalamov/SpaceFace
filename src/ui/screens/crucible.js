@@ -4793,10 +4793,22 @@ export const crucibleResultsScreen = {
     rootEl.dataset.plate = 'reading';
     const doc = rootEl.ownerDocument || document;
     const plate = el('section', 'sf-runover__plate');
-    const title = keepInk(el('h1', 'sf-runover__title', 'Run over'));
-    plate.appendChild(title);
-    const note = el('p', 'sf-runover__note', 'Reading the run back…');
-    if (!returned) plate.appendChild(note);
+    const title = keepInk(el('h1', 'sf-runover__title', returned ? 'Never happened' : 'Run over'));
+    const note = el('p', returned ? 'sf-runover__quote' : 'sf-runover__note',
+      returned ? 'Clear Round 10. Then it is yours.' : 'Reading the run back…');
+    if (returned) {
+      title.style.setProperty?.('--ro-em', '9');
+      const head = el('header', 'sf-runover__head');
+      head.appendChild(title);
+      head.appendChild(note);
+      plate.appendChild(head);
+      // The disc is back in the lift, and not for long.
+      const stage = runOverHullStage('ship_saucer');
+      if (stage) rootEl.appendChild(el('aside', 'sf-runover__impact')).appendChild(stage);
+    } else {
+      plate.appendChild(title);
+      plate.appendChild(note);
+    }
     const foot = keepInk(el('div', 'sf-runover__foot'));
     const again = el('button', 'sf-runover__again');
     again.type = 'button';
@@ -5521,6 +5533,27 @@ function runOverRound(result) {
   return Math.max(Number(result && result.deepestWave) || 0, Number(result && result.wave) || 0);
 }
 
+/** The hull standing in the service lift, seen from above. Null when it has no picture. */
+function runOverHullStage(hullId) {
+  const jig = hullId && hullPosterUrl(hullId, 'jig');
+  const poster = (hullId && hullPosterUrl(hullId, 'top')) || jig;
+  if (!poster) return null;
+  const stage = el('div', 'sf-runover__impact-stage');
+  const view = el('img', 'sf-runover__impact-hull');
+  view.alt = '';
+  view.decoding = 'async';
+  view.draggable = false;
+  view.src = poster;
+  view.addEventListener('error', () => {
+    if (jig && poster !== jig && view.dataset.fallback !== '1') {
+      view.dataset.fallback = '1';
+      view.src = jig;
+    } else view.hidden = true;
+  });
+  stage.appendChild(view);
+  return stage;
+}
+
 /** The ship picture, the course strip and the picks: the hull stands in the service lift, the strip and
  *  the picks at the lift's foot. The hull and its gun are the plate's build line, said once there; the
  *  card never names them again. */
@@ -5531,24 +5564,8 @@ function buildRunOverSummaryCard(result, hullId) {
   head.appendChild(el('h2', 'sf-runover__impact-kicker', 'Your run'));
   card.appendChild(head);
 
-  const stage = el('div', 'sf-runover__impact-stage');
-  const jig = hullPosterUrl(hullId, 'jig');
-  const poster = hullPosterUrl(hullId, 'top') || jig;
-  if (poster) {
-    const view = el('img', 'sf-runover__impact-hull');
-    view.alt = '';
-    view.decoding = 'async';
-    view.draggable = false;
-    view.src = poster;
-    view.addEventListener('error', () => {
-      if (jig && poster !== jig && view.dataset.fallback !== '1') {
-        view.dataset.fallback = '1';
-        view.src = jig;
-      } else view.hidden = true;
-    });
-    stage.appendChild(view);
-  }
-  if (stage.children.length) card.appendChild(stage);
+  const stage = runOverHullStage(hullId);
+  if (stage) card.appendChild(stage);
 
   // The course strip: the thirty rounds as pips, the ones this run flew lit. The round itself is the
   // plate's big figure, so the card never writes it a second time.
@@ -5966,8 +5983,8 @@ function buildRunOverImpactCard(doc, spec) {
   const vitals = Array.isArray(spec.vitals) ? spec.vitals : [];
   const dirKey = String(spec.direction || '').toUpperCase();
   const bearingInfo = RUNOVER_BEARING_INFO[dirKey] || null;
-  const hullUrl = spec.hullId ? (hullPosterUrl(spec.hullId, 'top') || hullPosterUrl(spec.hullId, 'jig')) : null;
-  if (!hullUrl && !vitals.length) return null;
+  const stage = runOverHullStage(spec.hullId);
+  if (!stage && !vitals.length) return null;
 
   const card = el('aside', 'sf-runover__impact');
   card.setAttribute('aria-hidden', 'true');
@@ -5979,24 +5996,7 @@ function buildRunOverImpactCard(doc, spec) {
   card.appendChild(head);
 
   // Ship stage with ONE directional threat arc (no concentric rings around the ship)
-  if (hullUrl) {
-    const stage = el('div', 'sf-runover__impact-stage');
-    const img = el('img', 'sf-runover__impact-hull');
-    img.alt = '';
-    img.decoding = 'async';
-    img.draggable = false;
-    img.src = hullUrl;
-    img.addEventListener('error', () => {
-      const alt = spec.hullId ? hullPosterUrl(spec.hullId, 'jig') : null;
-      if (alt && img.src !== alt && img.dataset.fallback !== '1') {
-        img.dataset.fallback = '1';
-        img.src = alt;
-      } else {
-        img.hidden = true;
-      }
-    });
-    stage.appendChild(img);
-
+  if (stage) {
     if (typeof doc.createElementNS === 'function' && bearingInfo) {
       const NS = 'http://www.w3.org/2000/svg';
       const sNode = (tag, attrs) => {
