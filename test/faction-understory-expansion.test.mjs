@@ -20,10 +20,8 @@ import {
   spawnGarden,
   ensureUnderstoryState,
   understoryAccess,
-  understoryActiveCover,
   understoryNoticeBand,
   understoryShadowPrice,
-  understoryMarket,
   UNDERSTORY_QUIET,
   UNDERSTORY_ACCESS_TIERS,
 } from '../src/systems/faction_understory.js';
@@ -59,6 +57,8 @@ const wreck = (sim, x, z, mass, extra = {}) => sim.spawn({
 /** A sprouting reef (stage ≥2 sheds drops; biomass 200 is stage 3, which also whispers). */
 const reef = (sim, state, x, z, biomass = 200) =>
   spawnGarden(state, sim.helpers, { x, z, sectorId: SECTOR, biomass });
+
+const dropsOf = (state, kind) => ensureUnderstoryState(state).drops.filter((r) => !kind || r.kind === kind);
 
 /** Force the reef's quiet clocks due, then tick once so the wire posts. */
 function shedDrop(sim, state, garden) {
@@ -179,7 +179,6 @@ test('quiet ledger: a fresh sim boots a normalized, bounded ledger', () => {
     assert.equal(u.notice, 0);
     assert.equal(u.favors, 0);
     assert.equal(understoryAccess(state).tier, 0);
-    assert.equal(understoryActiveCover(state), null);
   } finally {
     sim.dispose();
   }
@@ -191,11 +190,9 @@ test('dead-drop: a sprouting reef sheds a tagged quiet pod on its own clock', ()
   const { sim, state, bus } = boot();
   try {
     const garden = reef(sim, state, 0, 0);
-    const stashed = [];
-    bus.on('understory:dropStashed', (p) => stashed.push(p));
     const rec = shedDrop(sim, state, garden);
-    assert.equal(stashed.length, 1);
-    assert.equal(stashed[0].kind, 'stash', 'a lone reef stashes — addressed work needs a far side');
+    assert.equal(dropsOf(state).length, 1);
+    assert.equal(dropsOf(state)[0].kind, 'stash', 'a lone reef stashes — addressed work needs a far side');
     const pod = state.entities.get(rec.entityId);
     assert.equal(pod.data.understoryDrop, true);
     assert.equal(pod.data.understoryCacheId, rec.id);
@@ -234,25 +231,18 @@ test('dead-drop: a returned stash pays the pilot once through the economy seam',
   const { sim, state, bus, player, grants, reps } = boot();
   try {
     const garden = reef(sim, state, 0, 0);
-    const returned = [];
-    bus.on('understory:dropReturned', (p) => returned.push(p));
-    const favors = [];
-    bus.on('understory:favor', (p) => favors.push(p));
     const rec = shedDrop(sim, state, garden);
     flingPodInto(state, rec, garden, player);
     sim.step();
-    assert.equal(returned.length, 1, 'the return resolves once');
     assert.equal(grants.length, 1, 'one quiet envelope opens');
     const price = understoryShadowPrice(state, SECTOR);
     const expected = Math.max(0, Math.round(rec.valueCr * understoryAccess(state).payMult * price));
     assert.equal(grants[0].amount, expected, 'the pay is value × tier × shadow index');
     assert.equal(reps.filter((r) => r.reason === 'understory_cache_return').length, 1);
-    assert.equal(favors.filter((f) => f.kind === 'return').length, 1);
     assert.equal(ensureUnderstoryState(state).favors, 1);
     // Repeating ticks cannot re-mint the envelope.
     sim.runTicks(10);
     assert.equal(grants.length, 1, 'still one grant');
-    assert.equal(returned.length, 1);
   } finally {
     sim.dispose();
   }
@@ -317,8 +307,6 @@ test('dead-drop: a consignment pays only inside the addressed reef', () => {
     const gB = reef(sim, state, 1400, 0);
     sim.step();
     const u = ensureUnderstoryState(state);
-    const delivered = [];
-    bus.on('understory:dropDelivered', (p) => delivered.push(p));
     // _spawnDrop reads this.helpers/this.bus off the system object; createSimulation
     // runs init on a forked instance, so lend the prototype the live seams.
     understoryGardens.helpers = sim.helpers;
@@ -335,7 +323,6 @@ test('dead-drop: a consignment pays only inside the addressed reef', () => {
     flingPodInto(state, rec, gB, player);
     sim.step();
     assert.equal(rec.state, 'delivered');
-    assert.equal(delivered.length, 1);
     assert.equal(grants.length, 1);
     assert.equal(reps.filter((r) => r.reason === 'understory_consignment').length, 1);
 
@@ -348,7 +335,6 @@ test('dead-drop: a consignment pays only inside the addressed reef', () => {
     flingPodInto(state, rec2, gA, player); // back to the sender — the wrong rings
     sim.step();
     assert.equal(rec2.state, 'lost');
-    assert.equal(delivered.length, 1, 'no second delivery');
     assert.equal(grants.length, 1, 'the wrong rings pay nothing');
   } finally {
     sim.dispose();
@@ -361,31 +347,19 @@ test('dead-drop: cracking a seal pays less and costs notice, standing, and a tol
     const garden = reef(sim, state, 0, 0);
     const rec = shedDrop(sim, state, garden);
     const pod = state.entities.get(rec.entityId);
-    const cracked = [];
-    const debts = [];
-    const notices = [];
-    bus.on('understory:dropCracked', (p) => cracked.push(p));
-    bus.on('understory:debtChanged', (p) => debts.push(p));
-    bus.on('understory:noticeChanged', (p) => notices.push(p));
 
     bus.emit('entity:killed', { id: pod.id, type: 'payload', pos: { ...pod.pos }, killerId: player.id });
     assert.equal(rec.state, 'cracked');
-    assert.equal(cracked.length, 1);
-    assert.equal(cracked[0].sanctioned, false, 'an unmarked seal is a break');
     assert.equal(grants.length, 1, 'the spill still pays — at the crack share');
     const u = ensureUnderstoryState(state);
     assert.equal(u.debtCr, UNDERSTORY_QUIET.debtPerCrack, 'the toll lands on the pilot');
-    assert.equal(debts.length, 1);
     assert.equal(u.notice, UNDERSTORY_QUIET.crackNotice, 'the reef saw the gun');
-    assert.equal(notices.length, 1);
-    assert.equal(notices[0].band, 'seen');
     assert.equal(reps.filter((r) => r.reason === 'understory_cache_cracked').length, 1);
     assert.equal(reps[0].delta, UNDERSTORY_QUIET.crackRep);
 
     // The same kill event again, or another tick, cannot re-break the seal.
     bus.emit('entity:killed', { id: pod.id, type: 'payload', pos: { ...pod.pos }, killerId: player.id });
     sim.step();
-    assert.equal(cracked.length, 1);
     assert.equal(grants.length, 1);
     assert.equal(u.debtCr, UNDERSTORY_QUIET.debtPerCrack, 'the toll does not double');
   } finally {
@@ -400,8 +374,6 @@ test('dead-drop: a recycled entity id cannot cash a dead pod\'s record', () => {
     const rec = shedDrop(sim, state, garden);
     const pod = state.entities.get(rec.entityId);
     const oldId = pod.id;
-    const cracked = [];
-    bus.on('understory:dropCracked', (p) => cracked.push(p));
 
     // The pod's slot is freed and a new occupant takes the recycled id — the old
     // record names a generation that is gone.
@@ -416,7 +388,6 @@ test('dead-drop: a recycled entity id cannot cash a dead pod\'s record', () => {
     assert.notEqual(impostor.occupantGeneration, rec.gen, 'the id recycled under a new generation');
     impostor.data.understoryCacheId = rec.id; // a hostile copied tag
     bus.emit('entity:killed', { id: impostor.id, type: 'wreck', pos: { ...impostor.pos }, killerId: player.id });
-    assert.equal(cracked.length, 0, 'the recycled occupant never cashes the seal');
     assert.equal(grants.filter((g) => g.reason.includes(rec.id)).length, 0);
     sim.step();
     assert.equal(rec.state, 'lost', 'the dead pod\'s row lapses');
@@ -451,13 +422,10 @@ test('dead-drop: a stash nobody moves goes cold and the pod is pulled', () => {
     const garden = reef(sim, state, 0, 0);
     const rec = shedDrop(sim, state, garden);
     const pod = state.entities.get(rec.entityId);
-    const lapsed = [];
-    bus.on('understory:dropLapsed', (p) => lapsed.push(p));
     state.simTime = rec.expiresAt + 1;
     sim.step();
     assert.equal(rec.state, 'expired');
     assert.equal(pod.alive, false, 'the cold pod leaves the field');
-    assert.equal(lapsed.filter((p) => p.dropId === rec.id && p.cause === 'expired').length, 1);
   } finally {
     sim.dispose();
   }
@@ -489,12 +457,10 @@ test('hidden market: once Heard, the market plants a wild stash on the pilot\'s 
     u.favors = UNDERSTORY_ACCESS_TIERS[1].favors; // Heard
     sim.step(); // normalize + schedule
     u.nextWildDropAt = state.simTime;
-    const stashed = [];
-    bus.on('understory:dropStashed', (p) => stashed.push(p));
     sim.step();
-    const wild = stashed.filter((p) => p.wild === true);
+    const wild = dropsOf(state).filter((p) => p.wild === true);
     assert.equal(wild.length, 1, 'one wild stash lands on the pilot\'s drift');
-    const pod = state.entities.get(u.drops.find((r) => r.id === wild[0].dropId).entityId);
+    const pod = state.entities.get(wild[0].entityId);
     assert.ok(pod && pod.data.understoryDrop === true);
   } finally {
     sim.dispose();
@@ -507,16 +473,12 @@ test('whisper wire: an established reef posts rumors and the pilot can verify th
   const { sim, state, bus, player, grants, reps } = boot();
   try {
     const garden = reef(sim, state, 0, 0);
-    const posted = [];
-    const verified = [];
-    bus.on('understory:whisperPosted', (p) => posted.push(p));
-    bus.on('understory:whisperVerified', (p) => verified.push(p));
     sim.step();
     const u = ensureUnderstoryState(state);
     const rec = u.gardens[garden.data.gardenId];
     rec.nextWhisperAt = 0;
     sim.step();
-    assert.equal(posted.length, 1, 'the reef spoke once');
+    assert.equal(ensureUnderstoryState(state).whispers.length, 1, 'the reef spoke once');
     const w = u.whispers.find((x) => x.state === 'open');
     assert.ok(w, 'an open whisper rides the wire');
     // The pilot runs the named deed — force the feed whisper and feed the reef.
@@ -524,8 +486,6 @@ test('whisper wire: an established reef posts rumors and the pilot can verify th
     wreck(sim, 20, 0, 30, { thrownBy: player.id });
     sim.step();
     assert.equal(w.state, 'verified');
-    assert.equal(verified.length, 1);
-    assert.equal(verified[0].whisperId, w.id);
     assert.equal(grants.filter((g) => g.reason === `understory_whisper:${w.id}`).length, 1);
     assert.equal(reps.filter((r) => r.reason === 'understory_whisper_verified').length, 1);
   } finally {
@@ -590,13 +550,9 @@ test('informant debts: a fat tab settles in kind — a marked stash the pilot ma
       name: 'Brother Hypha', gardenId: garden.data.gardenId,
       owedCr: UNDERSTORY_QUIET.owedTipCr + 1, tipsPaid: 0,
     };
-    const marked = [];
-    const cracked = [];
-    bus.on('understory:markedStash', (p) => marked.push(p));
-    bus.on('understory:dropCracked', (p) => cracked.push(p));
     sim.step();
-    assert.equal(marked.length, 1, 'the informant plants the gift');
-    const rec = u.drops.find((r) => r.id === marked[0].dropId);
+    assert.equal(dropsOf(state, 'marked').length, 1, 'the informant plants the gift');
+    const rec = u.drops.find((r) => r.id === dropsOf(state, 'marked')[0].id);
     assert.equal(rec.kind, 'marked');
     assert.ok(u.informants['Brother Hypha'].owedCr <= 1, 'the tab settled against the tip');
     // A marked seal is sanctioned: opening it pays full freight and raises nothing.
@@ -604,7 +560,6 @@ test('informant debts: a fat tab settles in kind — a marked stash the pilot ma
     const noticeBefore = u.notice;
     bus.emit('entity:killed', { id: pod.id, type: 'payload', pos: { ...pod.pos }, killerId: player.id });
     assert.equal(rec.state, 'cracked');
-    assert.equal(cracked[0].sanctioned, true);
     assert.equal(grants.length, 1);
     assert.equal(u.debtCr, 0, 'no toll on a sanctioned break');
     assert.equal(u.notice, noticeBefore, 'the reef does not count it against you');
@@ -627,10 +582,8 @@ test('informant debts: a reef in another sector defers the gift — no wrong-sec
       sectorId: 'sector_eunomia_gulf', stage: 3, biomass: 200,
       x: 50, z: 50, fedByPlayer: 0, fedMass: 0, seededAt: 0,
     };
-    const marked = [];
-    bus.on('understory:markedStash', (p) => marked.push(p));
     sim.step();
-    assert.equal(marked.length, 0, 'the gift waits for its own reef\'s sector');
+    assert.equal(dropsOf(state, 'marked').length, 0, 'the gift waits for its own reef\'s sector');
     assert.equal(u.informants['Sister Peat'].owedCr, UNDERSTORY_QUIET.owedTipCr + 5,
       'the tab is not spent on a pod that cannot reach its reef');
     assert.equal(u.drops.filter((r) => r.state === 'open').length, 0);
@@ -646,8 +599,6 @@ test('informant debts: the network skims quiet payouts until the toll is square'
     const rec = shedDrop(sim, state, garden);
     const u = ensureUnderstoryState(state);
     u.debtCr = 40;
-    const debts = [];
-    bus.on('understory:debtChanged', (p) => debts.push(p));
     flingPodInto(state, rec, garden, player);
     sim.step();
     assert.equal(grants.length, 1);
@@ -656,35 +607,31 @@ test('informant debts: the network skims quiet payouts until the toll is square'
     const skim = Math.min(40, Math.round(gross * UNDERSTORY_QUIET.skimFrac));
     assert.equal(grants[0].amount, gross - skim, 'the skim leaves the envelope');
     assert.equal(u.debtCr, 40 - skim, 'the skim pays the toll down');
-    assert.equal(debts.filter((d) => d.cause === 'skim').length, 1);
   } finally {
     sim.dispose();
   }
 });
 
-test('informant debts: understory:payDebt settles the toll whole over the wire', () => {
+test('informant debts: a fence settles the toll whole', () => {
   const { sim, state, bus } = boot();
   try {
     stubExactEconomy(bus, state);
     const u = ensureUnderstoryState(state);
     u.debtCr = 200;
     state.player.credits = 1000;
-    const squared = [];
-    bus.on('understory:debtSquared', (p) => squared.push(p));
-    bus.emit('understory:payDebt', {});
+    bus.emit('ui:talkContact', { choiceId: 'fence_toll' });
     assert.equal(u.debtCr, 0, 'the toll is paid');
     assert.equal(state.player.credits, 800);
-    assert.equal(squared.length, 1);
 
     // A short balance leaves the toll standing and takes nothing.
     u.debtCr = 900;
-    bus.emit('understory:payDebt', {});
+    bus.emit('ui:talkContact', { choiceId: 'fence_toll' });
     assert.equal(u.debtCr, 900);
     assert.equal(state.player.credits, 800);
 
     // No debt, no wire movement.
     u.debtCr = 0;
-    bus.emit('understory:payDebt', {});
+    bus.emit('ui:talkContact', { choiceId: 'fence_toll' });
     assert.equal(state.player.credits, 800);
   } finally {
     sim.dispose();
@@ -715,7 +662,7 @@ test('cover identities: a live name drinks the notice a loud act would raise', (
       'the name drank the act');
     assert.ok(Math.abs(u.notice - (UNDERSTORY_QUIET.killNearGarden - soaked)) < 1e-9,
       'only the overflow lands on the pilot');
-    assert.equal(understoryActiveCover(state).name, 'Gray Mercy');
+    assert.equal(u.covers[0].burned, false);
   } finally {
     sim.dispose();
   }
@@ -731,53 +678,80 @@ test('cover identities: a spent name burns and the pilot wears their own again',
       id: 'c:test', name: 'Low Candle', integrity: 0.1,
       acquiredAt: 0, how: 'earned', burned: false, burnedAt: null,
     });
-    const burned = [];
-    bus.on('understory:coverBurned', (p) => burned.push(p));
     const victim = sim.spawn({
       type: 'ship', team: 2, pos: { x: 10, z: 0 }, radius: 10, mass: 30,
       hull: 10, hullMax: 10, collides: true, data: {},
     });
     bus.emit('entity:killed', { id: victim.id, type: 'ship', pos: { x: 10, z: 0 }, killerId: player.id });
-    assert.equal(burned.length, 1);
     assert.equal(u.covers[0].burned, true);
-    assert.equal(understoryActiveCover(state), null, 'no live name remains');
+    assert.ok(u.covers.every((c) => c.burned), 'no live name remains');
     assert.ok(u.notice > 0.1, 'the overflow hit the pilot');
   } finally {
     sim.dispose();
   }
 });
 
-test('cover identities: understory:buyCover rides the exact-payment wire', () => {
+test('cover identities: a fence sells a name for the exact price', () => {
   const { sim, state, bus, toasts } = boot();
   try {
     const u = ensureUnderstoryState(state);
     u.favors = UNDERSTORY_ACCESS_TIERS[2].favors; // Hooded — a discounted name
     stubExactEconomy(bus, state);
     state.player.credits = 1000;
-    const issued = [];
-    bus.on('understory:coverIssued', (p) => issued.push(p));
-    bus.emit('understory:buyCover', {});
-    assert.equal(issued.length, 1);
-    assert.equal(issued[0].how, 'bought');
+    bus.emit('ui:talkContact', { choiceId: 'fence_cover' });
     const price = Math.max(UNDERSTORY_QUIET.coverFloorCr,
       Math.round(UNDERSTORY_QUIET.coverPriceCr * (2 - understoryAccess(state).payMult)));
     assert.equal(state.player.credits, 1000 - price, 'the name was charged exactly');
-    assert.equal(understoryActiveCover(state).name, issued[0].name);
+    assert.equal(u.covers.length, 1);
 
     // The quiet carries at most three live names.
     for (let i = 0; i < 2; i++) {
       u.covers.push({ id: `c:x${i}`, name: `N${i}`, integrity: 0.5, acquiredAt: 0, how: 'bought', burned: false, burnedAt: null });
     }
-    bus.emit('understory:buyCover', {});
-    assert.equal(issued.length, 1, 'a fourth name is refused');
-    assert.ok(toasts.some((t) => /another of your names/.test(t.text)));
+    bus.emit('ui:talkContact', { choiceId: 'fence_cover' });
+    assert.equal(u.covers.length, 3, 'a fourth name is refused');
 
     // A short balance buys nothing — and the wire moves nothing.
     u.covers = u.covers.filter((c) => c.burned === true);
     const credits = state.player.credits = 100;
-    bus.emit('understory:buyCover', {});
+    bus.emit('ui:talkContact', { choiceId: 'fence_cover' });
     assert.equal(state.player.credits, credits);
-    assert.equal(issued.length, 1);
+    assert.equal(u.covers.length, 0);
+  } finally {
+    sim.dispose();
+  }
+});
+
+test('the People screen desk: a debt first, then the cache, then a name, and always one line', () => {
+  const { sim, state, bus } = boot();
+  try {
+    const u = ensureUnderstoryState(state);
+    const gardens = sim.registry.get('understoryGardens');
+    const courses = [];
+    bus.on('ui:setCourse', (p) => courses.push(p));
+    assert.deepEqual(gardens.berthDesk(state), { line: UNDERSTORY_ACCESS_TIERS[0].line });
+
+    const garden = reef(sim, state, 0, 0);
+    assert.equal(gardens.berthDesk(state).action.id, 'reef');
+    const rec = shedDrop(sim, state, garden);
+    assert.equal(gardens.berthDesk(state).action.id, 'cache');
+    gardens.berthAct(state, 'cache');
+    assert.deepEqual(courses[0].pos, rec.pos);
+
+    u.notice = UNDERSTORY_QUIET.markedBand + 0.01;
+    state.player.credits = 0;
+    const cover = gardens.berthDesk(state).action;
+    assert.equal(cover.id, 'cover');
+    assert.ok(cover.reason, 'short of credits says so');
+
+    stubExactEconomy(bus, state);
+    u.debtCr = 90;
+    assert.ok(gardens.berthDesk(state).action.reason);
+    state.player.credits = 90;
+    assert.equal(gardens.berthDesk(state).action.reason, null);
+    gardens.berthAct(state, 'toll');
+    assert.equal(u.debtCr, 0);
+    assert.equal(state.player.credits, 0);
   } finally {
     sim.dispose();
   }
@@ -787,20 +761,12 @@ test('cover identities: the first real standing earns a name on the house', () =
   const { sim, state, bus, player } = boot();
   try {
     const garden = reef(sim, state, 0, 0);
-    const issued = [];
-    const tiers = [];
-    bus.on('understory:coverIssued', (p) => issued.push(p));
-    bus.on('understory:accessTier', (p) => tiers.push(p));
     const u = ensureUnderstoryState(state);
     u.favors = UNDERSTORY_ACCESS_TIERS[1].favors - 1; // one return crosses to Heard
     const rec = shedDrop(sim, state, garden);
     flingPodInto(state, rec, garden, player);
     sim.step();
     assert.equal(understoryAccess(state).tier, 1, 'the favor crossed the line');
-    assert.equal(tiers.length, 1);
-    assert.equal(tiers[0].id, 'heard');
-    assert.equal(issued.length, 1, 'the network names the pilot');
-    assert.equal(issued[0].how, 'earned');
   } finally {
     sim.dispose();
   }
@@ -814,8 +780,6 @@ test('detection: kills on a reef\'s watch ring raise notice through the bands', 
     reef(sim, state, 0, 0);
     sim.step();
     const u = ensureUnderstoryState(state);
-    const notices = [];
-    bus.on('understory:noticeChanged', (p) => notices.push(p));
     const victim = sim.spawn({
       type: 'ship', team: 2, pos: { x: 10, z: 0 }, radius: 10, mass: 30,
       hull: 10, hullMax: 10, collides: true, data: {},
@@ -823,8 +787,6 @@ test('detection: kills on a reef\'s watch ring raise notice through the bands', 
     bus.emit('entity:killed', { id: victim.id, type: 'ship', pos: { x: 10, z: 0 }, killerId: player.id });
     assert.ok(u.notice > 0, 'the reef saw the gun');
     assert.equal(understoryNoticeBand(u.notice), 'seen');
-    assert.equal(notices.length, 1);
-    assert.equal(notices[0].band, 'seen');
 
     // Kills nobody owns — or far from any reef — move nothing.
     const before = u.notice;
@@ -849,13 +811,9 @@ test('detection: marked goes dark — the wire posts nothing while the pilot is 
     u.notice = UNDERSTORY_QUIET.markedBand;
     u.gardens[garden.data.gardenId].nextDropAt = 0;
     u.gardens[garden.data.gardenId].nextWhisperAt = 0;
-    const stashed = [];
-    const posted = [];
-    bus.on('understory:dropStashed', (p) => stashed.push(p));
-    bus.on('understory:whisperPosted', (p) => posted.push(p));
     sim.step();
-    assert.equal(stashed.length, 0, 'a marked pilot gets no stashes');
-    assert.equal(posted.length, 0, 'a marked pilot gets no whispers');
+    assert.equal(dropsOf(state).length, 0, 'a marked pilot gets no stashes');
+    assert.equal(ensureUnderstoryState(state).whispers.length, 0, 'a marked pilot gets no whispers');
   } finally {
     sim.dispose();
   }
@@ -872,14 +830,11 @@ test('detection: saturation blacklists the name — standing burns, covers burn,
       acquiredAt: 0, how: 'earned', burned: false, burnedAt: null,
     });
     u.notice = UNDERSTORY_QUIET.noticeSaturate - 0.05;
-    const blacklisted = [];
-    bus.on('understory:blacklisted', (p) => blacklisted.push(p));
     const victim = sim.spawn({
       type: 'ship', team: 2, pos: { x: 10, z: 0 }, radius: 10, mass: 30,
       hull: 10, hullMax: 10, collides: true, data: {},
     });
     bus.emit('entity:killed', { id: victim.id, type: 'ship', pos: { x: 10, z: 0 }, killerId: player.id });
-    assert.equal(blacklisted.length, 1, 'the blacklist lands');
     assert.equal(u.blackouts, 1);
     assert.ok(u.blackoutUntil > state.simTime, 'a blackout window opens');
     assert.equal(u.covers[0].burned, true, 'the name burns with the pilot\'s');
@@ -888,13 +843,11 @@ test('detection: saturation blacklists the name — standing burns, covers burn,
 
     // During the blackout the wire stays dark even after the needle cools.
     u.gardens[garden.data.gardenId].nextDropAt = 0;
-    const stashed = [];
-    bus.on('understory:dropStashed', (p) => stashed.push(p));
     sim.step();
-    assert.equal(stashed.length, 0);
+    assert.equal(dropsOf(state).length, 0);
     state.simTime = u.blackoutUntil + 1;
     sim.step();
-    assert.equal(stashed.length, 1, 'after the blackout the quiet posts again');
+    assert.equal(dropsOf(state).length, 1, 'after the blackout the quiet posts again');
   } finally {
     sim.dispose();
   }
@@ -906,15 +859,11 @@ test('detection: quiet time cools the watch — bands decay down and emit once',
     reef(sim, state, 0, 0);
     const u = ensureUnderstoryState(state);
     u.notice = UNDERSTORY_QUIET.seenBand + 0.01;
-    const notices = [];
-    bus.on('understory:noticeChanged', (p) => notices.push(p));
     const before = u.notice;
     sim.runTicks(120); // ~2 s of quiet work
     assert.ok(u.notice < before, 'the needle cooled');
     sim.runTicks(600); // ~10 s total — through the seen band
     assert.ok(u.notice < UNDERSTORY_QUIET.seenBand, 'the reef forgets');
-    assert.equal(notices.filter((p) => p.cause === 'decay' && p.band === 'quiet').length, 1,
-      'the down-crossing emits once');
   } finally {
     sim.dispose();
   }
@@ -926,8 +875,6 @@ test('hidden market: favors raise the access tier and multiply every quiet pay',
   const { sim, state, bus, player, grants } = boot();
   try {
     const garden = reef(sim, state, 0, 0);
-    const tiers = [];
-    bus.on('understory:accessTier', (p) => tiers.push(p));
     const u = ensureUnderstoryState(state);
     u.favors = UNDERSTORY_ACCESS_TIERS[2].favors - 1;
     const rec = shedDrop(sim, state, garden);
@@ -936,19 +883,10 @@ test('hidden market: favors raise the access tier and multiply every quiet pay',
     const access = understoryAccess(state);
     assert.equal(access.tier, 2);
     assert.equal(access.id, 'hooded');
-    assert.equal(tiers.length, 1);
     const price = understoryShadowPrice(state, SECTOR);
     const expected = Math.max(0, Math.round(rec.valueCr
       * UNDERSTORY_ACCESS_TIERS[2].payMult * price));
     assert.equal(grants[0].amount, expected, 'the pay rode the Hooded multiplier');
-    // The market snapshot is a copy for the screens — tier, band, wire contents.
-    const market = understoryMarket(state);
-    assert.equal(market.access.tier, 2);
-    assert.equal(market.band, 'quiet');
-    assert.equal(market.blackedOut, false);
-    assert.equal(market.canConsign, true, 'Hooded runners get addressed work');
-    market.drops.length = 0; // mutate the copy —
-    assert.ok(u.drops.length > 0, 'the wire itself is not aliased');
   } finally {
     sim.dispose();
   }

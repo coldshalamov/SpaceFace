@@ -28,7 +28,7 @@
 //   * every receipt event is verified against src/systems emitters
 //     (combat:kill world.js; dock:docked input/world; freight:loss
 //     freightCausality; meridian:convoyLost; economy:oreFlood;
-//     pitborn:claimForeclosed; law:fineAssessed lawSecurity; tether:broke;
+//     frontier:debtLapsed; law:fineAssessed lawSecurity; tether:broke;
 //     chain:tetherShare; ship:nameChanged/appearanceSaved ships.js;
 //     verge:checkpointCleared; archive:copyPublished;
 //     lastShift:recorderReturned; world:requestUnfiledJump;
@@ -583,7 +583,7 @@ export const ENTRIES_ANNEX = [
     kind: 'comms-event',
     title: 'The Rock\'s Return',
     sectors: [],
-    trigger: { type: 'receipt', event: 'pitborn:claimForeclosed' },
+    trigger: { type: 'receipt', event: 'frontier:debtLapsed' },
     channel: 'news',
     payload: {
       text: 'CLAIM LEDGER: another stake goes back to the rock. The rock\'s rate of return is perfect and always has been; the desk that filed it declined to be interviewed, citing the desk.',

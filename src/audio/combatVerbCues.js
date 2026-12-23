@@ -186,12 +186,8 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   // Hails speak as their own bark/comms line, never a second sting (npc:hailed's rule).
   'archive:courierHail': SILENT('The courier hails through its bark line.'),
   'vael:patrolHail': SILENT('The patrol hail speaks as its ledger bark line.'),
-  'choir:relicAlarm': SILENT('The relic alarm is the comms line from the Choir.'),
   // Claim disputes protest through their toasts, law reports and comms lines (salvage:claimJumped's rule).
   'frontier:disputeJumped': SILENT('The protest is the justice filing and the stead\'s log line.'),
-  'helix:noticeJumped': SILENT('The protest is the filed verdict, not a second sting.'),
-  'pitborn:claimJumped': SILENT('The protest is the filed suspicion and the claim toast.'),
-  'helix:lienScraped': SILENT('The scraping is the impact voices already heard; this is the lien record.'),
   // The interdiction pull is felt as thrust and says itself in the toast; the rope's weigh rides
   // the strain instrument, and the reading is the customs desk's record.
   'jump:interdictionWarning': SILENT('The pull is the toast and the felt thrust; no second siren.'),

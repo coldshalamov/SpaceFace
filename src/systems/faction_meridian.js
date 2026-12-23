@@ -19,30 +19,21 @@
 // ledger always collects — in fees, in assessments, in the desks that stop answering.
 //
 //   * EXCHANGE DESKS — every live MTS exchange station (type 'station', factionId
-//     'faction_mts', never a jump gate) is a desk on the wire: contracts post there,
-//     freight returns there, convoys muster there. Desks are resolved live each tick —
-//     nothing is cached against an entity id that could recycle.
-//   * MANIFEST CONTRACTS — sealed freight desk-to-desk (or out to a drop buoy when the
-//     sector only has one desk). Take one and the desk issues a sealed consignment pod at
-//     the origin dock — a real body bound by id + occupantGeneration + an ownership tag.
-//     Deliver before the window and the pay lands; post a performance bond and the pay
-//     doubles. Miss the window and a breach fee files to your account while the freight
-//     reverts to the syndicate (a recovery claim files on it). Collect the sealed pod
-//     into your own hold and the manifest value files to your account — that seal was
-//     the contract.
+//     'faction_mts', never a jump gate) is a desk: freight returns there, convoys muster
+//     there. Desks are resolved live each tick.
+//   * SEALED FREIGHT — ask at the People screen and the desk puts one sealed pod outside.
+//     Rope it to the other exchange, or to a drop buoy when the sector has one desk. Miss
+//     the window and a breach fee files to your account; collect the pod into your own hold
+//     and the manifest value does. `berthDesk` / `berthAct` are that conversation.
 //   * RECOVERY CLAIMS — every loose priced container gets a recovery filing. Haul it to
 //     a desk (the desk takes receipt) or re-couple it to a surviving train and the
 //     syndicate pays a recovery fee. Collect it into your hold and the manifest value
-//     files to your account; let a scavenger lift it and a loss warrant posts on the
-//     lifter's hull.
+//     files to your account.
 //   * CONVOYS — spine-tug trains muster at desks and run the lane under the real coupler
 //     law. Ride inside the hail ring long enough to sign as escort; the arrival purse is
 //     priced per box that makes the dock. Lane pirates cut boxes loose with real physics
 //     (a pluck impulse — the coupler law spills them); repel them for a repel bounty.
 //     Kill the tug and the whole train spills — every box becomes a recovery filing.
-//   * LOSS WARRANTS — a syndicate hull downed by another hull files a warrant on the
-//     killer. The warrant is bound to the target's entity id + occupantGeneration + a
-//     hull mark; a recycled id never satisfies it. Close the name for the bounty.
 //   * THE ACCOUNT — the syndicate never raises a hand; it files. Stolen freight, broken
 //     seals, defaulted manifests, dead hulls and dead repo men file chargebacks into a
 //     delinquency score and a running bill (accountOwed). The score warns, then levies a
@@ -50,7 +41,6 @@
 //     still owes and the score is hot, a repo writ fields cutters that collect on
 //     contact. Pay the account down (payAssessment) and the crew stands down.
 //   * STANDING — honest work files deeds; deeds climb tiers; tiers scale every payout.
-//     A verdict ledger records each filing for the board.
 //
 // Data contract (stamps this system reads):
 //   entity.data.spineId      — the train this body belongs to (string)
@@ -67,7 +57,6 @@
 //   entity.data.meridianDropBuoy     — drop buoy belonging to a posted contract
 //   entity.data.meridianConvoy / meridianTug — convoy membership
 //   entity.data.meridianRaider       — lane pirate bound to a convoy
-//   entity.data.meridianWarrant      — open loss warrant on a killer hull
 //   entity.data.meridianRepo         — repo cutter bound to a writ
 //
 // Seams (single-writer): credits move ONLY through economy:grantCredits /
@@ -102,11 +91,9 @@ const FACTION_ID = 'faction_mts';
 // ── Tuning tables (exported for tests + the board) ─────────────────────────────
 
 export const MERIDIAN_CONTRACTS = Object.freeze({
-  postPeriodS: 140, postJitterS: 90, firstPostS: 30,
-  windowS: 380, maxOpen: 3, logKeep: 8, cap: 14,
+  windowS: 380, cap: 14,
   basePayCr: 280, payPerWuCr: 0.09, payCapCr: 950,
   dropLegMinWu: 1500, dropLegSpanWu: 1400,
-  bondFrac: 0.4, bondMult: 2,
   deliverR: 260, buoyRadius: 14,
   repDelivered: 3, repDefaulted: -3, sealBreachRep: -4,
   defaultFeeCr: 160, sealBreachCr: 300,
@@ -117,8 +104,7 @@ export const MERIDIAN_RECOVERY = Object.freeze({
   returnR: 300,
   recoveryFrac: 0.3, minFeeCr: 80,
   repReturned: 2, repStolen: -4, repDestroyed: -2,
-  npcThiefBountyFrac: 0.5,
-});
+  });
 
 export const MERIDIAN_CONVOY = Object.freeze({
   musterPeriodS: 260, musterJitterS: 140, firstMusterS: 70, maxLive: 1, logKeep: 4, cap: 8,
@@ -134,11 +120,6 @@ export const MERIDIAN_CONVOY = Object.freeze({
   raiderSpawnR: 760, raiderSpeed: 54, pluckR: 110, pluckDv: 95,
   raiderLeaveR: 1700, repelPayCr: 150, repelRep: 2,
   overdueMult: 3.0,
-});
-
-export const MERIDIAN_WARRANTS = Object.freeze({
-  maxOpen: 5, logKeep: 6, cap: 12, windowS: 720,
-  baseBountyCr: 320, repPaid: 4,
 });
 
 export const MERIDIAN_ACCOUNT = Object.freeze({
@@ -221,7 +202,7 @@ function fmtCr(v) {
 
 // ── State normalization — plain JSON, bounded slices, capped collections ──────
 
-const PAID_CAP = 96, LEDGER_CAP = 24, ACCOUNT_LOG_CAP = 16, SNAPS_CAP = 48, FLOOR_CAP = 128;
+const PAID_CAP = 96;
 
 function capKeys(obj, cap) {
   const ks = Object.keys(obj);
@@ -229,19 +210,13 @@ function capKeys(obj, cap) {
 }
 
 const validPos = (p) => isObj(p) && Number.isFinite(p.x) && Number.isFinite(p.z);
-const validContract = (r) => isObj(r) && typeof r.id === 'string' && validPos(r.originPos)
-  && validPos(r.destPos) && typeof r.state === 'string';
+const validContract = (r) => isObj(r) && typeof r.id === 'string' && validPos(r.destPos) && typeof r.state === 'string';
 const validClaim = (r) => isObj(r) && typeof r.id === 'string' && r.boxId != null
   && typeof r.state === 'string';
 const validConvoy = (r) => isObj(r) && typeof r.id === 'string' && validPos(r.destPos)
   && typeof r.state === 'string';
-const validWarrant = (r) => isObj(r) && typeof r.id === 'string' && r.targetId != null
-  && typeof r.state === 'string';
 const validWrit = (r) => isObj(r) && typeof r.id === 'string' && typeof r.state === 'string'
   && Array.isArray(r.crew);
-const validLedgerRow = (r) => isObj(r) && typeof r.id === 'string';
-const validAccountRow = (r) => isObj(r) && typeof r.kind === 'string';
-
 function normRows(rows, valid, cap) {
   if (!Array.isArray(rows)) return [];
   const out = rows.filter(valid);
@@ -251,19 +226,16 @@ function normRows(rows, valid, cap) {
 export function ensureMeridianState(state) {
   if (!isObj(state.meridian)) state.meridian = {};
   const m = state.meridian;
-  if (!isObj(m.snaps)) m.snaps = {};        // spineId -> [{atIndex, tailIds, t}]
-  if (!isObj(m.floorHit)) m.floorHit = {};   // containerId -> true
   if (!isObj(m.paid)) m.paid = {};           // once-only payout latches
-  capKeys(m.snaps, SNAPS_CAP); capKeys(m.floorHit, FLOOR_CAP); capKeys(m.paid, PAID_CAP);
+  capKeys(m.paid, PAID_CAP);
   // Forward clocks a hostile save can park past the end of time: any deadline further
   // out than one full window from now is corrupt — every legit value is always nearer,
   // so clamping heals the wire instead of letting it stall forever.
   const nowS = num(state && state.simTime);
   m.contracts = normRows(m.contracts, validContract, MERIDIAN_CONTRACTS.cap);
   for (const c of m.contracts) {
-    if (c.state === 'open' || c.state === 'taken') {
-      c.dueAt = Math.min(num(c.dueAt, nowS + MERIDIAN_CONTRACTS.windowS),
-        nowS + MERIDIAN_CONTRACTS.windowS);
+    if (c.state === 'taken') {
+      c.dueAt = Math.min(num(c.dueAt, nowS + MERIDIAN_CONTRACTS.windowS), nowS + MERIDIAN_CONTRACTS.windowS);
     }
   }
   m.claims = normRows(m.claims, validClaim, MERIDIAN_RECOVERY.cap);
@@ -291,21 +263,13 @@ export function ensureMeridianState(state) {
       cv.raidAt = cv.raidAt > 0 ? Math.min(num(cv.raidAt, nowS), nowS + MERIDIAN_CONVOY.raidDelayS) : 0;
     }
   }
-  m.warrants = normRows(m.warrants, validWarrant, MERIDIAN_WARRANTS.cap);
-  for (const w of m.warrants) {
-    w.bountyCr = Math.max(1, Math.round(num(w.bountyCr, MERIDIAN_WARRANTS.baseBountyCr)));
-    if (w.state === 'open') {
-      w.expiresAt = Math.min(num(w.expiresAt, nowS + MERIDIAN_WARRANTS.windowS),
-        nowS + MERIDIAN_WARRANTS.windowS);
-    }
-  }
   m.writs = normRows(m.writs, validWrit, MERIDIAN_ACCOUNT.cap);
   for (const w of m.writs) {
     w.spawned = Math.min(MERIDIAN_ACCOUNT.cutterSpawnCap, Math.max(0, Math.floor(num(w.spawned))));
     w.balance = Math.max(0, num(w.balance));
   }
-  m.ledger = normRows(m.ledger, validLedgerRow, LEDGER_CAP);
-  m.accountLog = normRows(m.accountLog, validAccountRow, ACCOUNT_LOG_CAP);
+  // Older saves carry a warrant book, a verdict ledger and an account log nothing ever showed.
+  for (const k of ['warrants', 'ledger', 'accountLog', 'floorHit', 'snaps', 'nextContractAt']) delete m[k];
   m.seq = Math.max(0, Math.floor(num(m.seq)));
   m.deeds = Math.max(0, Math.floor(num(m.deeds)));
   m.tier = Math.max(0, Math.min(MERIDIAN_TIERS.length - 1, Math.floor(num(m.tier))));
@@ -313,8 +277,6 @@ export function ensureMeridianState(state) {
   m.delinqStage = Math.min(3, Math.max(0, Math.floor(num(m.delinqStage))));
   m.accountOwed = Math.max(0, num(m.accountOwed));
   m.blacklistedUntil = Math.min(Math.max(0, num(m.blacklistedUntil)), nowS + MERIDIAN_ACCOUNT.blacklistS);
-  m.nextContractAt = Math.min(num(m.nextContractAt, MERIDIAN_CONTRACTS.firstPostS),
-    nowS + MERIDIAN_CONTRACTS.postPeriodS + MERIDIAN_CONTRACTS.postJitterS);
   m.nextConvoyAt = Math.min(num(m.nextConvoyAt, MERIDIAN_CONVOY.firstMusterS),
     nowS + MERIDIAN_CONVOY.musterPeriodS + MERIDIAN_CONVOY.musterJitterS);
   return m;
@@ -326,44 +288,6 @@ export function meridianTierFor(deeds) {
     if (deeds >= MERIDIAN_TIERS[i].deeds) tier = i;
   }
   return { tier, ...MERIDIAN_TIERS[tier] };
-}
-
-export function meridianStanding(state) {
-  const m = ensureMeridianState(state);
-  return { ...meridianTierFor(m.deeds), deeds: m.deeds };
-}
-
-/** A HUD-safe copy of the whole exchange board — never the live ledger. */
-export function meridianBoard(state) {
-  const m = ensureMeridianState(state);
-  const now = num(state && state.simTime);
-  const copy = (r) => ({ ...r });
-  return {
-    standing: meridianStanding(state),
-    deeds: m.deeds,
-    delinquency: Math.round(m.delinquency * 100) / 100,
-    delinqStage: m.delinqStage | 0,
-    blacklisted: m.blacklistedUntil > now,
-    blacklistedUntil: m.blacklistedUntil,
-    accountOwed: Math.round(m.accountOwed),
-    contracts: m.contracts.map((c) => ({
-      ...c,
-      originPos: c.originPos ? { ...c.originPos } : c.originPos,
-      destPos: c.destPos ? { ...c.destPos } : c.destPos,
-    })),
-    claims: m.claims.map(copy),
-    convoys: m.convoys.map((c) => ({
-      ...c,
-      originPos: c.originPos ? { ...c.originPos } : c.originPos,
-      destPos: c.destPos ? { ...c.destPos } : c.destPos,
-      members: (c.members || []).map(copy),
-      raiders: (c.raiders || []).map(copy),
-    })),
-    warrants: m.warrants.map(copy),
-    writs: m.writs.map((w) => ({ ...w, crew: (w.crew || []).map(copy) })),
-    ledger: m.ledger.map(copy),
-    accountLog: m.accountLog.map(copy),
-  };
 }
 
 // ── The system ────────────────────────────────────────────────────────────────
@@ -457,46 +381,18 @@ export const factionMeridian = {
     return mer.blacklistedUntil > num(state.simTime);
   },
 
-  _deed(state, kind, refId) {
+  _deed(state) {
     const mer = ensureMeridianState(state);
     mer.deeds += 1;
     const t = meridianTierFor(mer.deeds);
-    if (t.tier !== mer.tier) {
-      mer.tier = t.tier;
-      this.bus && this.bus.emit('meridian:tier', {
-        tier: t.tier, id: t.id, label: t.label, deeds: mer.deeds,
-      });
-      this._log(state, 'MTS LEDGER', t.line, 'machine');
-    }
-    this.bus && this.bus.emit('meridian:deed', { kind, refId, deeds: mer.deeds });
+    if (t.tier === mer.tier) return;
+    mer.tier = t.tier;
+    this._log(state, 'MTS LEDGER', t.line, 'machine');
   },
 
-  _fileVerdict(state, kind, subject, detail) {
-    const mer = ensureMeridianState(state);
-    const row = {
-      id: `L${mer.seq++}`, kind,
-      subject: str(subject, '—'), detail: str(detail, '—'),
-      at: num(state.simTime),
-    };
-    mer.ledger.push(row);
-    if (mer.ledger.length > LEDGER_CAP) mer.ledger.splice(0, mer.ledger.length - LEDGER_CAP);
-    this.bus && this.bus.emit('meridian:verdictFiled', { verdictId: row.id, kind, subject: row.subject });
-    return row;
-  },
-
-  _accountCharge(state, pts, kind, subject) {
+  _accountCharge(state, pts) {
     const mer = ensureMeridianState(state);
     mer.delinquency = Math.min(MERIDIAN_ACCOUNT.max, mer.delinquency + pts);
-    mer.accountLog.push({
-      id: `A${mer.seq++}`, kind, pts,
-      subject: str(subject, '—'), at: num(state.simTime),
-    });
-    if (mer.accountLog.length > ACCOUNT_LOG_CAP) {
-      mer.accountLog.splice(0, mer.accountLog.length - ACCOUNT_LOG_CAP);
-    }
-    this.bus && this.bus.emit('meridian:accountCharged', {
-      kind, pts, delinquency: mer.delinquency,
-    });
   },
 
   _honestWork(state) {
@@ -511,12 +407,6 @@ export const factionMeridian = {
     if (dead.length > keep) dead.splice(0, dead.length - keep);
     rows.length = 0;
     rows.push(...live, ...dead);
-  },
-
-  _refuse(state, cause, line) {
-    this.bus && this.bus.emit('meridian:refused', { cause, text: line || '' });
-    if (line) this._log(state, 'MTS DESK', line, 'machine');
-    return null;
   },
 
   /** The pilot physically moved this body — thrown or on the tether. */
@@ -627,72 +517,114 @@ export const factionMeridian = {
 
   _openClaimCount(mer) { return countState(mer.claims, 'open'); },
 
-  // ── verbs (UI / board affordances) ────────────────────────────────────────
+  // ── the desk on the People screen ─────────────────────────────────────────
 
-  /** Take a posted manifest — issues the sealed consignment at the origin desk. */
-  takeContract(state, contractId, opts) {
+  berthDesk(state) {
     const mer = ensureMeridianState(state);
-    const now = num(state.simTime);
-    const c = mer.contracts.find((x) => x.id === contractId);
-    if (!c || c.state !== 'open') {
-      return this._refuse(state, 'not_open', 'The desk declines — that manifest is gone.');
+    const owed = Math.round(mer.accountOwed);
+    const tier = meridianTierFor(mer.deeds);
+    if (owed > 0) {
+      const credits = this._credits(state);
+      return {
+        line: `Your account owes ${fmtCr(owed)}. Repo cutters collect what the desk does not.`,
+        action: {
+          id: 'pay', label: `Pay ${fmtCr(Math.min(owed, Math.max(credits, 1)))}`,
+          reason: credits > 0 ? null : 'Nothing in your purse pays the account.',
+        },
+      };
     }
     if (this._isBlacklisted(state, mer)) {
-      return this._refuse(state, 'blacklist', 'BLACKLISTED — the desk will not take your seal.');
+      return { line: 'BLACKLISTED. The desk will not take your seal until the ledger cools.' };
     }
-    const wantBond = !!(opts && opts.bond === true);
-    if (wantBond && this._credits(state) < c.bondCr) {
-      return this._refuse(state, 'credits', `Bond runs ${fmtCr(c.bondCr)} — your hold is short.`);
-    }
+    const held = mer.contracts.find((c) => c.state === 'taken');
+    if (held) return { line: `Sealed freight for ${held.destName} is waiting on your Rope.` };
+    return {
+      line: `${tier.label}. ${tier.line}`,
+      action: { id: 'freight', label: 'Tow a sealed pod out' },
+    };
+  },
+
+  berthAct(state, actionId, stationId) {
+    if (actionId === 'pay') this.payAssessment(state);
+    else if (actionId === 'freight') this.takeFreight(state, stationId);
+  },
+
+  /** Issue one sealed pod beside the desk: rope it to the other exchange, or to a buoy out in the lane. */
+  takeFreight(state, stationId) {
+    const mer = ensureMeridianState(state);
+    const C = MERIDIAN_CONTRACTS;
+    const now = num(state.simTime);
+    if (this._isBlacklisted(state, mer) || mer.contracts.some((c) => c.state === 'taken')) return null;
+    const desks = this._desks(state, entityListOf(state));
+    const origin = desks.find((e) => e.data && e.data.stationId === stationId) || desks[0];
+    if (!origin) return null;
+    const id = `con:${mer.seq++}`;
+    const other = desks.find((e) => e !== origin);
+    const ang = frac('mer-drop-ang', id) * Math.PI * 2;
+    const leg = C.dropLegMinWu + frac('mer-drop-leg', id) * C.dropLegSpanWu;
+    const destPos = other ? { x: num(other.pos.x), z: num(other.pos.z) }
+      : { x: origin.pos.x + Math.cos(ang) * leg, z: origin.pos.z + Math.sin(ang) * leg };
+    const destName = other ? this._deskName(other) : `DROP ${10 + (hash32('mer-drop-name', id) % 89)}`;
+    const dist = Math.hypot(destPos.x - origin.pos.x, destPos.z - origin.pos.z);
+    const payCr = Math.min(C.payCapCr, Math.round(C.basePayCr + dist * C.payPerWuCr));
+    // The pod waits on the side of the desk that faces the drop, clear of the dock.
+    const out = num(origin.radius, 60) + 90;
     const pod = this._spawn(state, {
       type: 'payload', team: 0, factionId: FACTION_ID,
       pos: {
-        x: c.originPos.x + 40 + frac('mer-pod-x', c.id) * 30,
-        z: c.originPos.z + frac('mer-pod-z', c.id) * 40,
+        x: origin.pos.x + (destPos.x - origin.pos.x) / Math.max(1, dist) * out,
+        z: origin.pos.z + (destPos.z - origin.pos.z) / Math.max(1, dist) * out,
       },
       vel: { x: 0, z: 0 }, radius: 12, mass: 36, hull: 80, hullMax: 80, collides: true,
       data: {
-        meridianConsignment: c.id, sealedFreight: true,
-        name: `MTS SEALED — ${c.destName}`,
-        cargoValueCr: Math.max(1, Math.round(c.payCr * 0.8)),
-        scanLabel: `MTS SEALED CONSIGNMENT — deliver to ${c.destName}`,
+        meridianConsignment: id, sealedFreight: true, masslineTetherable: true,
+        name: `MTS SEALED — ${destName}`,
+        cargoValueCr: Math.max(1, Math.round(payCr * 0.8)),
+        scanLabel: `MTS SEALED CONSIGNMENT — tow to ${destName}`,
       },
     });
-    if (!pod) return this._refuse(state, 'no_dock', 'No dock crew to issue the freight.');
-    // Latch first — a charge listener re-entering sees the manifest already taken.
-    c.state = 'taken'; c.takenAt = now; c.bonded = wantBond;
-    c.consignmentId = pod.id; c.consignmentGen = pod.occupantGeneration ?? null;
-    if (wantBond) this._charge(state, c.bondCr, `meridian_bond:${c.id}`);
-    this.bus && this.bus.emit('meridian:contractTaken', {
-      contractId: c.id, consignmentId: pod.id, bonded: wantBond, payCr: c.payCr, dueAt: c.dueAt,
-    });
+    if (!pod) return null;
+    const contract = {
+      id, originName: this._deskName(origin), destName, destPos, payCr,
+      dueAt: now + C.windowS, state: 'taken', sectorId: sectorOf(state),
+      consignmentId: pod.id, consignmentGen: pod.occupantGeneration ?? null,
+      buoyId: null, buoyGen: null,
+    };
+    if (!other) {
+      const buoy = this._spawn(state, {
+        type: 'payload', team: 0, factionId: FACTION_ID,
+        pos: { ...destPos }, vel: { x: 0, z: 0 },
+        radius: C.buoyRadius, mass: 20, hull: 80, hullMax: 80, collides: true,
+        data: {
+          meridianDropBuoy: id, name: 'MTS DROP BUOY', scanLabel: `MTS DELIVERY BUOY — ${destName}`,
+        },
+      });
+      if (buoy) { contract.buoyId = buoy.id; contract.buoyGen = buoy.occupantGeneration ?? null; }
+    }
+    mer.contracts.push(contract);
     this._log(state, 'MTS EXCHANGE',
-      `Manifest ${c.id} is yours — the seal stays closed to ${c.destName}.`, 'machine');
-    return c;
+      `Sealed pod for ${destName}, outside. ${fmtCr(payCr)} if the seal arrives closed.`, 'machine');
+    if (this.bus) {
+      this.bus.emit('ui:setCourse', {
+        pos: { ...destPos }, sectorId: contract.sectorId, label: `Sealed freight · ${destName}`, autopilot: false,
+      });
+    }
+    return contract;
   },
 
   /** Pay down the running account. Partial payments count — the ledger keeps the rest. */
   payAssessment(state) {
     const mer = ensureMeridianState(state);
-    const now = num(state.simTime);
-    const owed = Math.round(mer.accountOwed);
-    if (owed <= 0) return 0;
-    const pay = Math.min(owed, this._credits(state));
-    if (pay <= 0) {
-      this._refuse(state, 'credits', 'Nothing in the hold pays the account.');
-      return 0;
-    }
+    const pay = Math.min(Math.round(mer.accountOwed), this._credits(state));
+    if (!(pay > 0)) return 0;
     mer.accountOwed = Math.max(0, mer.accountOwed - pay);
     this._charge(state, pay, 'meridian_account_settle');
-    this.bus && this.bus.emit('meridian:accountPaid', { amount: pay, remaining: mer.accountOwed });
     if (mer.accountOwed <= 0) {
-      let writ = null;
-      for (const w of mer.writs) if (w.state === 'open') { writ = w; break; }
+      const writ = mer.writs.find((w) => w.state === 'open');
       if (writ) {
-        this._settleWrit(state, mer, writ, now);
+        this._settleWrit(state, mer, writ, num(state.simTime));
       } else {
         this._rep(state, MERIDIAN_ACCOUNT.settleRep, 'meridian_account_settled');
-        this._fileVerdict(state, 'account_settled', str(state.playerId, 'player'), 'The account clears');
         this._log(state, 'MTS LEDGER', 'Account settled.', 'machine');
       }
     }
@@ -715,10 +647,9 @@ export const factionMeridian = {
     const ledgerStep = (scans?.ledger ?? step);
     if (ledgerStep <= 0) return;
     const desks = this._desks(state, entities);
-    this._tickContracts(state, mer, desks, now);
+    this._tickContracts(state, mer, now);
     this._tickClaims(state, mer, desks, loose, now);
     this._tickConvoys(state, mer, desks, ledgerStep, now);
-    this._tickWarrants(state, mer, now);
     this._tickAccount(state, mer, ledgerStep, now);
   },
 
@@ -761,12 +692,6 @@ export const factionMeridian = {
           delete d.spineId;
           delete d.spineIndex;
         }
-        (mer.snaps[spineId] || (mer.snaps[spineId] = []))
-          .push({ atIndex: breakAt, tailIds: tail.map((m) => m.id), t: now });
-        if (Object.keys(mer.snaps).length > SNAPS_CAP) capKeys(mer.snaps, SNAPS_CAP);
-        this.bus && this.bus.emit('meridian:couplerSnapped', {
-          spineId, atIndex: breakAt, tailIds: tail.map((m) => m.id), t: now,
-        });
         this.bus && this.bus.emit('comms:log', {
           from: 'MTS SPINE',
           text: `A coupler has gone — ${counted(tail.length, 'container', 'containers')} loose.`,
@@ -814,10 +739,6 @@ export const factionMeridian = {
       d.spineId = bestId;
       d.spineIndex = (best.data.spineIndex || 0) + 1;
       delete d.meridianClaimedOut; // back on a train — future spills file fresh claims
-      this.bus && this.bus.emit('meridian:containerRecoupled', {
-        spineId: bestId, id: body.id, index: d.spineIndex,
-        fromSpineId: d.lostFromSpineId || null, t: now,
-      });
       delete d.lostFromSpineId;
       // The just-linked body is the new tail — chain re-couples in one pass, no stall.
       tails.set(bestId, body);
@@ -838,10 +759,6 @@ export const factionMeridian = {
       const isLoose = d.spineLoose === true;
       if (isLoose && d.cargoValueCr > FLOOR_CR) {
         d.cargoValueCr = Math.max(FLOOR_CR, d.cargoValueCr - BLEED_PER_S * step);
-        if (d.cargoValueCr <= FLOOR_CR && !mer.floorHit[e.id]) {
-          mer.floorHit[e.id] = true;
-          this.bus && this.bus.emit('meridian:tickerFloor', { id: e.id, floorCr: FLOOR_CR, t: now });
-        }
       }
       const value = Math.round(d.cargoValueCr);
       if (d.tickerValueCr !== value) {
@@ -859,82 +776,9 @@ export const factionMeridian = {
 
   // ── manifest contracts ─────────────────────────────────────────────────────
 
-  _tickContracts(state, mer, desks, now) {
-    const C = MERIDIAN_CONTRACTS;
-    if (now >= num(mer.nextContractAt)) {
-      mer.nextContractAt = now + C.postPeriodS
-        + frac('mer-contract-gap', mer.seq, Math.floor(now)) * C.postJitterS;
-      if (!this._isBlacklisted(state, mer) && desks.length
-          && countState(mer.contracts, 'open') < C.maxOpen) {
-        this._postContract(state, mer, desks, now);
-      }
-    }
-    for (const c of mer.contracts) {
-      if (c.state === 'open') {
-        if (now >= c.dueAt) this._expireContract(state, c, now);
-      } else if (c.state === 'taken') {
-        this._tickTakenContract(state, mer, c, now);
-      }
-    }
-    this._gcRows(mer.contracts, C.logKeep, ['open', 'taken']);
-  },
-
-  _postContract(state, mer, desks, now) {
-    const C = MERIDIAN_CONTRACTS;
-    const oi = hash32('mer-contract-origin', mer.seq, Math.floor(now)) % desks.length;
-    const origin = desks[oi];
-    const originPos = { x: num(origin.pos.x), z: num(origin.pos.z) };
-    let kind = 'drop', destId = null, destGen = null, destName, destPos;
-    if (desks.length >= 2) {
-      const dest = desks[(oi + 1) % desks.length];
-      kind = 'lane';
-      destId = dest.id;
-      destGen = dest.occupantGeneration ?? null;
-      destName = this._deskName(dest);
-      destPos = { x: num(dest.pos.x), z: num(dest.pos.z) };
-    } else {
-      const ang = frac('mer-drop-ang', mer.seq, Math.floor(now)) * Math.PI * 2;
-      const leg = C.dropLegMinWu + frac('mer-drop-leg', mer.seq) * C.dropLegSpanWu;
-      destName = `DROP ${10 + (hash32('mer-drop-name', mer.seq) % 89)}`;
-      destPos = { x: originPos.x + Math.cos(ang) * leg, z: originPos.z + Math.sin(ang) * leg };
-    }
-    const dist = Math.hypot(destPos.x - originPos.x, destPos.z - originPos.z);
-    const payCr = Math.min(C.payCapCr, Math.round(C.basePayCr + dist * C.payPerWuCr));
-    const contract = {
-      id: `con:${mer.seq++}`,
-      kind,
-      originId: origin.id, originGen: origin.occupantGeneration ?? null,
-      originName: this._deskName(origin), originPos,
-      destId, destGen, destName, destPos,
-      postedAt: now, dueAt: now + C.windowS,
-      payCr, bondCr: Math.round(payCr * C.bondFrac),
-      state: 'open', bonded: false,
-      consignmentId: null, consignmentGen: null,
-      buoyId: null, buoyGen: null, takenAt: 0,
-      sectorId: sectorOf(state),
-    };
-    if (kind === 'drop') {
-      const buoy = this._spawn(state, {
-        type: 'payload', team: 0, factionId: FACTION_ID,
-        pos: { ...destPos }, vel: { x: 0, z: 0 },
-        radius: C.buoyRadius, mass: 20, hull: 80, hullMax: 80, collides: true,
-        data: {
-          meridianDropBuoy: contract.id,
-          name: 'MTS DROP BUOY',
-          scanLabel: `MTS DELIVERY BUOY — ${destName}`,
-        },
-      });
-      if (buoy) { contract.buoyId = buoy.id; contract.buoyGen = buoy.occupantGeneration ?? null; }
-    }
-    mer.contracts.push(contract);
-    this.bus && this.bus.emit('meridian:contractPosted', {
-      contractId: contract.id, kind, originId: origin.id, destId,
-      originName: contract.originName, destName, payCr, dueAt: contract.dueAt,
-    });
-    this._log(state, 'MTS EXCHANGE',
-      `${contract.originName} posts manifest ${contract.id} — sealed freight to ${destName}, `
-      + `${fmtCr(payCr)} on the wire.`, 'machine');
-    return contract;
+  _tickContracts(state, mer, now) {
+    mer.contracts = mer.contracts.filter((c) => c.state === 'taken');
+    for (const c of mer.contracts) this._tickTakenContract(state, mer, c, now);
   },
 
   _tickTakenContract(state, mer, c, now) {
@@ -960,26 +804,14 @@ export const factionMeridian = {
     if (pod.data) pod.data.meridianConsignment = null;
     this._despawn(state, pod, 'meridian_contract_delivered');
     this._despawnBuoy(state, c);
-    const payCr = Math.round(c.payCr * meridianTierFor(mer.deeds).payMult
-      * (c.bonded ? MERIDIAN_CONTRACTS.bondMult : 1));
+    const payCr = Math.round(c.payCr * meridianTierFor(mer.deeds).payMult);
     this._grant(state, payCr, `meridian_contract:${c.id}`);
-    if (c.bonded && c.bondCr > 0) this._grant(state, c.bondCr, `meridian_bond_refund:${c.id}`);
     this._rep(state, MERIDIAN_CONTRACTS.repDelivered, 'meridian_contract_delivered');
     this._honestWork(state);
-    this._fileVerdict(state, 'contract_delivered', c.id, `${c.originName} → ${c.destName}`);
-    this.bus && this.bus.emit('meridian:contractDelivered', {
-      contractId: c.id, payCr, bonded: c.bonded, destName: c.destName,
-    });
     this._log(state, 'MTS EXCHANGE',
       `Receipt confirmed — ${fmtCr(payCr)} for the manifest. The Syndicate pays what it posts.`,
       'machine');
-    this._deed(state, 'contract', c.id);
-  },
-
-  _expireContract(state, c, now) {
-    c.state = 'expired'; c.closedAt = now;
-    this._despawnBuoy(state, c);
-    this.bus && this.bus.emit('meridian:contractExpired', { contractId: c.id, destName: c.destName });
+    this._deed(state);
   },
 
   _defaultContract(state, mer, c, cause, now) {
@@ -1007,11 +839,6 @@ export const factionMeridian = {
     this._rep(state,
       breach ? MERIDIAN_CONTRACTS.sealBreachRep : MERIDIAN_CONTRACTS.repDefaulted,
       breach ? 'meridian_seal_breach' : 'meridian_contract_defaulted');
-    this._fileVerdict(state, breach ? 'seal_breach' : 'contract_defaulted', c.id,
-      `${c.originName} → ${c.destName} · ${cause}`);
-    this.bus && this.bus.emit('meridian:contractDefaulted', {
-      contractId: c.id, cause, feeCr, accountOwed: Math.round(mer.accountOwed),
-    });
     this._log(state, 'MTS LEDGER', breach
       ? 'That seal was the contract — the manifest value files to your account.'
       : `Manifest ${c.id} closes unmet — a breach fee files to your account.`, 'machine');
@@ -1049,9 +876,6 @@ export const factionMeridian = {
       d.scanLabel += ' · CLAIM FILED';
     }
     mer.claims.push(claim);
-    this.bus && this.bus.emit('meridian:claimPosted', {
-      claimId: claim.id, boxId: box.id, assessedCr: claim.assessedCr, spineId: claim.spineId,
-    });
     this._log(state, 'MTS LEDGER',
       `Recovery filed — loose freight carries ${fmtCr(claim.assessedCr)} of manifest.`, 'machine');
     return claim;
@@ -1108,11 +932,9 @@ export const factionMeridian = {
     this._grant(state, feeCr, `meridian_claim:${cl.id}`);
     this._rep(state, R.repReturned, 'meridian_claim_returned');
     this._honestWork(state);
-    this._fileVerdict(state, 'freight_returned', cl.id, `${how} · ${fmtCr(feeCr)}`);
-    this.bus && this.bus.emit('meridian:claimSettled', { claimId: cl.id, boxId: cl.boxId, how, feeCr });
     this._log(state, 'MTS LEDGER',
       `Freight received — ${fmtCr(feeCr)} recovery fee, the manifest closes.`, 'machine');
-    this._deed(state, 'claim', cl.id);
+    this._deed(state);
   },
 
   _closeClaim(state, cl, outcome, now) {
@@ -1135,28 +957,13 @@ export const factionMeridian = {
     cl.state = 'stolen'; cl.settledAt = now; cl.byPlayer = byPlayer;
     const box = entOf(state, cl.boxId);
     if (box && box.data && box.data.meridianClaimId === cl.id) box.data.meridianClaimId = null;
-    let markedId = null;
     if (byPlayer) {
       mer.accountOwed = Math.round(mer.accountOwed + cl.assessedCr);
-      this._accountCharge(state, MERIDIAN_ACCOUNT.freightTheft, 'freight_theft', cl.id);
+      this._accountCharge(state, MERIDIAN_ACCOUNT.freightTheft);
       this._rep(state, MERIDIAN_RECOVERY.repStolen, 'meridian_claim_stolen');
-      this._fileVerdict(state, 'freight_stolen', cl.id,
-        `Filed freight lifted — ${fmtCr(cl.assessedCr)} to the account`);
       this._log(state, 'MTS LEDGER',
         'Manifest freight does not walk off — the value files to your account.', 'machine');
-    } else {
-      const thief = entOf(state, p.collectorId);
-      if (thief && thief.alive !== false && thief.id !== state.playerId) {
-        markedId = thief.id;
-        this._postWarrant(state, thief, 'freight_theft', `Lifted filed freight ${cl.id}`,
-          now, Math.round(cl.assessedCr * MERIDIAN_RECOVERY.npcThiefBountyFrac));
-      }
-      this._fileVerdict(state, 'freight_taken', cl.id, 'A scavenger lifted filed freight');
     }
-    this.bus && this.bus.emit('meridian:claimStolen', {
-      claimId: cl.id, boxId: cl.boxId, byPlayer,
-      collectorId: markedId ?? p.collectorId ?? null,
-    });
   },
 
   // ── convoys ────────────────────────────────────────────────────────────────
@@ -1251,14 +1058,6 @@ export const factionMeridian = {
     // The lane draws raiders more often than not.
     if (drawSeeded(cv, 'seed', cv.seed) < C.raidChance) cv.raidAt = now + C.raidDelayS;
     mer.convoys.push(cv);
-    this.bus && this.bus.emit('meridian:convoyDeparted', {
-      convoyId: id, originName: cv.originName, destName, boxes: cv.members.length,
-      destPos, arriveByAt: cv.arriveByAt,
-    });
-    this.bus && this.bus.emit('meridian:escortAsked', {
-      convoyId: id, hailR: C.escortHailR, minS: C.escortMinS,
-      purseHintCr: C.escortBaseCr + cv.members.length * C.escortPerBoxCr,
-    });
     this._log(state, 'MTS CONVOY',
       `Convoy on the lane — ${cv.originName} to ${destName}, ${cv.members.length} sealed boxes. `
       + 'Escort pay for hands that ride it.', 'machine');
@@ -1304,7 +1103,6 @@ export const factionMeridian = {
     if (pEnt && pEnt.pos && dist2(pEnt.pos, tug.pos) <= C.escortHailR * C.escortHailR) {
       if (!cv.signed) {
         cv.signed = true;
-        this.bus && this.bus.emit('meridian:escortSigned', { convoyId: cv.id });
         this._log(state, 'MTS CONVOY', 'Company logged — ride the lane, the purse pays at the dock.', 'machine');
       }
       cv.escortS += step;
@@ -1332,13 +1130,9 @@ export const factionMeridian = {
       this._grant(state, purseCr, `meridian_escort:${cv.id}`);
       this._rep(state, C.repArrived, 'meridian_escort_paid');
       this._honestWork(state);
-      this._fileVerdict(state, 'convoy_arrived', cv.id,
-        `${cv.originName} → ${cv.destName} · ${boxes} boxes docked`);
-      this._deed(state, 'escort', cv.id);
+      this._deed(state);
     } else {
-      this._fileVerdict(state, 'convoy_arrived', cv.id, `${cv.originName} → ${cv.destName} · unescorted`);
     }
-    this.bus && this.bus.emit('meridian:convoyArrived', { convoyId: cv.id, boxes, purseCr });
     this._log(state, 'MTS CONVOY',
       `Manifest closed — the train docks at ${cv.destName} with ${counted(boxes, 'box', 'boxes')}.`,
       'machine');
@@ -1361,7 +1155,6 @@ export const factionMeridian = {
       if (e && e.alive !== false && e.data) e.data.done = true;
     }
     this.bus && this.bus.emit('meridian:convoyLost', { convoyId: cv.id, cause });
-    this._fileVerdict(state, 'convoy_lost', cv.id, `${cv.originName} → ${cv.destName} · ${cause}`);
     this._log(state, 'MTS CONVOY', 'The train is down — recovery filings post on the spill.', 'machine');
   },
 
@@ -1440,65 +1233,8 @@ export const factionMeridian = {
         { x: (bdx / bd) * C.pluckDv * mass, z: (bdz / bd) * C.pluckDv * mass },
         { tick: state.tick, provenance: 'meridian_raider_pluck' });
       d.done = true;
-      this.bus && this.bus.emit('meridian:raiderPlucked', {
-        convoyId: cv.id, raiderId: e.id, boxId: best.id,
-      });
       this._log(state, 'MTS CONVOY', 'A box just came off the train.', 'encounter');
     }
-  },
-
-  // ── loss warrants ──────────────────────────────────────────────────────────
-
-  _postWarrant(state, target, cause, detail, now, bountyCr) {
-    if (!target || target.alive === false || target.id == null || target.id === state.playerId) {
-      return null;
-    }
-    const mer = ensureMeridianState(state);
-    const W = MERIDIAN_WARRANTS;
-    const gen = target.occupantGeneration ?? null;
-    for (const w of mer.warrants) {
-      if (w.state === 'open' && w.targetId === target.id && (w.gen == null || w.gen === gen)) {
-        return w;
-      }
-    }
-    if (countState(mer.warrants, 'open') >= W.maxOpen) return null;
-    if (!isObj(target.data)) target.data = {};
-    const w = {
-      id: `wr:${mer.seq++}`,
-      targetId: target.id, gen,
-      cause, detail: str(detail, '—'),
-      bountyCr: Math.max(1, Math.round(bountyCr != null ? bountyCr : W.baseBountyCr)),
-      postedAt: now, expiresAt: now + W.windowS,
-      state: 'open', sectorId: sectorOf(state),
-    };
-    target.data.meridianWarrant = w.id;
-    mer.warrants.push(w);
-    this.bus && this.bus.emit('meridian:warrantPosted', {
-      warrantId: w.id, targetId: target.id, cause, bountyCr: w.bountyCr,
-    });
-    this._fileVerdict(state, 'warrant_posted', String(target.id), detail);
-    this._log(state, 'MTS LEDGER',
-      `A loss warrant files — the Syndicate pays ${fmtCr(w.bountyCr)} for the name.`, 'machine');
-    return w;
-  },
-
-  _tickWarrants(state, mer, now) {
-    for (const w of mer.warrants) {
-      if (w.state !== 'open') continue;
-      const t = entOf(state, w.targetId);
-      // Generation + ownership tag: a recycled id never answers an old warrant.
-      const ok = t && t.alive !== false && t.data && t.data.meridianWarrant === w.id
-        && (w.gen == null || t.occupantGeneration === w.gen);
-      if (!ok || now >= w.expiresAt) this._closeWarrant(state, w, 'lapsed', now);
-    }
-    this._gcRows(mer.warrants, MERIDIAN_WARRANTS.logKeep, ['open']);
-  },
-
-  _closeWarrant(state, w, outcome, now) {
-    w.state = outcome; w.settledAt = now;
-    const t = entOf(state, w.targetId);
-    if (t && t.data && t.data.meridianWarrant === w.id) t.data.meridianWarrant = null;
-    this.bus && this.bus.emit('meridian:warrantLapsed', { warrantId: w.id, targetId: w.targetId });
   },
 
   // ── the account ────────────────────────────────────────────────────────────
@@ -1513,14 +1249,12 @@ export const factionMeridian = {
         // Still hot when the window ends — the ban renews. The desk stays shut
         // until the ledger actually cools, not until a timer forgives it.
         mer.blacklistedUntil = now + A.blacklistS;
-        this.bus && this.bus.emit('meridian:blacklisted', { until: mer.blacklistedUntil });
         this._log(state, 'MTS LEDGER', 'The ledger is still hot — the blacklist renews.', 'machine');
       } else {
         mer.blacklistedUntil = 0;
         // Stage stands down to 'assessed': a fresh climb through the line re-files
         // the ban — the sanction is per-ascent, never once-per-lifetime.
         mer.delinqStage = Math.min(mer.delinqStage, 2);
-        this.bus && this.bus.emit('meridian:blacklistLifted', {});
         this._log(state, 'MTS LEDGER', 'The page turns — the desk takes your manifest again.', 'machine');
       }
     }
@@ -1530,8 +1264,6 @@ export const factionMeridian = {
       mer.delinqStage = 3;
       mer.blacklistedUntil = now + A.blacklistS;
       this._rep(state, A.blacklistRep, 'meridian_blacklisted');
-      this._fileVerdict(state, 'blacklisted', str(state.playerId, 'player'), 'The desk closes to the pilot');
-      this.bus && this.bus.emit('meridian:blacklisted', { until: mer.blacklistedUntil });
       this._log(state, 'MTS LEDGER',
         'BLACKLISTED — no manifests, no desk service. The ledger holds.', 'machine');
     } else if (mer.delinquency >= A.assessAt && stage < 2) {
@@ -1541,15 +1273,9 @@ export const factionMeridian = {
       const carried = A.assessmentCr - due;
       if (carried > 0) mer.accountOwed = Math.round(mer.accountOwed + carried);
       this._rep(state, A.assessmentRep, 'meridian_assessed');
-      this._fileVerdict(state, 'assessed', str(state.playerId, 'player'),
-        carried > 0
-          ? `Assessment ${fmtCr(A.assessmentCr)} — ${fmtCr(carried)} carried`
-          : `Assessment ${fmtCr(A.assessmentCr)}`);
-      this.bus && this.bus.emit('meridian:assessmentCharged', { amount: due, carried });
       this._log(state, 'MTS LEDGER', 'Assessment levied — the invoice is the courtesy.', 'machine');
     } else if (mer.delinquency >= A.warnAt && stage < 1) {
       mer.delinqStage = 1;
-      this.bus && this.bus.emit('meridian:accountWarned', { delinquency: mer.delinquency });
       this._log(state, 'MTS LEDGER', 'The Syndicate has noted your account. Carefully.', 'machine');
     }
     if (mer.delinqStage > 0 && mer.delinquency < A.rearmBelow && !blacklisted) {
@@ -1570,9 +1296,6 @@ export const factionMeridian = {
         crew: [], state: 'open',
       };
       mer.writs.push(writ);
-      this.bus && this.bus.emit('meridian:writPosted', { writId: writ.id, balance: writ.balance });
-      this._fileVerdict(state, 'writ_posted', str(state.playerId, 'player'),
-        `Repo writ — ${fmtCr(writ.balance)} outstanding`);
       this._log(state, 'MTS LEDGER',
         'Repo crew dispatched — they collect what the account is owed.', 'machine');
     }
@@ -1608,9 +1331,6 @@ export const factionMeridian = {
           mer.accountOwed = Math.max(0, mer.accountOwed - levy);
           writ.balance = Math.round(mer.accountOwed);
           this._charge(state, levy, `meridian_levy:${writ.id}`);
-          this.bus && this.bus.emit('meridian:levyCollected', {
-            writId: writ.id, cutterId: e.id, amount: levy, balance: writ.balance,
-          });
           if (now - num(writ.lastLogAt) > A.levyLogBeatS) {
             writ.lastLogAt = now;
             this._log(state, 'MTS REPO',
@@ -1647,7 +1367,6 @@ export const factionMeridian = {
       if (e) {
         writ.spawned += 1;
         writ.crew.push({ entityId: e.id, gen: e.occupantGeneration ?? null, nextLevyAt: 0, nextTauntAt: 0 });
-        this.bus && this.bus.emit('meridian:repoFielded', { writId: writ.id, cutterId: e.id });
       }
     }
     if (mer.accountOwed <= 0) this._settleWrit(state, mer, writ, now);
@@ -1665,9 +1384,6 @@ export const factionMeridian = {
     }
     writ.crew = [];
     this._rep(state, MERIDIAN_ACCOUNT.settleRep, 'meridian_account_settled');
-    this._fileVerdict(state, 'writ_settled', str(state.playerId, 'player'),
-      'The account clears — the crew stands down');
-    this.bus && this.bus.emit('meridian:writSettled', { writId: writ.id });
     this._log(state, 'MTS LEDGER', 'Account settled — the crew stands down.', 'machine');
   },
 
@@ -1730,7 +1446,7 @@ export const factionMeridian = {
     const vd = victim.data;
     const meridianDead = victim.factionId === FACTION_ID || !!(vd && (
       vd.meridianConsignment != null || vd.meridianClaimId != null
-      || vd.meridianWarrant != null || vd.meridianRaider != null
+      || vd.meridianRaider != null
       || vd.meridianRepo != null || vd.meridianConvoy != null));
     if (!meridianDead) return; // the ledger files only its own dead
     // The wire can report the same corpse twice (replays, re-entrant emitters): the
@@ -1740,31 +1456,6 @@ export const factionMeridian = {
     mer.paid[killKey] = true;
     const byPlayer = p.killerId != null && p.killerId === state.playerId;
 
-    // A posted warrant's name died — whoever swung, the filing closes.
-    if (vd && vd.meridianWarrant != null) {
-      const w = mer.warrants.find((x) => x.id === vd.meridianWarrant && x.state === 'open');
-      if (w && w.targetId === p.id && (w.gen == null || w.gen === victim.occupantGeneration)) {
-        // Latch before any emit.
-        w.state = byPlayer ? 'paid' : 'resolved'; w.settledAt = now;
-        let bountyCr = 0;
-        if (byPlayer && this._paidOnce(mer, `warrant:${w.id}`)) {
-          bountyCr = Math.round(w.bountyCr * meridianTierFor(mer.deeds).payMult);
-          this._grant(state, bountyCr, `meridian_warrant:${w.id}`);
-          this._rep(state, MERIDIAN_WARRANTS.repPaid, 'meridian_warrant_paid');
-          this._honestWork(state);
-          this._fileVerdict(state, 'warrant_paid', w.id, `${w.cause} — collected`);
-          this._deed(state, 'warrant', w.id);
-        }
-        this.bus && this.bus.emit('meridian:warrantPaid', {
-          warrantId: w.id, targetId: w.targetId, byPlayer, bountyCr,
-        });
-        if (bountyCr > 0) {
-          this._log(state, 'MTS LEDGER', `Warrant collected — ${fmtCr(bountyCr)}. The account closes.`, 'machine');
-        }
-      }
-      vd.meridianWarrant = null;
-    }
-
     // A lane pirate repelled on convoy ground.
     if (vd && vd.meridianRaider != null) {
       const cv = mer.convoys.find((c) => c.id === vd.meridianRaider);
@@ -1773,11 +1464,6 @@ export const factionMeridian = {
         const bountyCr = Math.round(MERIDIAN_CONVOY.repelPayCr * meridianTierFor(mer.deeds).payMult);
         this._grant(state, bountyCr, `meridian_repel:${p.id}`);
         this._rep(state, MERIDIAN_CONVOY.repelRep, 'meridian_raider_repelled');
-        this._fileVerdict(state, 'raider_repelled', str(vd.meridianRaider, '—'),
-          'A lane pirate cooled on convoy ground');
-        this.bus && this.bus.emit('meridian:raiderRepelled', {
-          convoyId: vd.meridianRaider, raiderId: p.id, bountyCr,
-        });
       }
     }
 
@@ -1789,9 +1475,7 @@ export const factionMeridian = {
       }
       if (byPlayer) {
         this._rep(state, MERIDIAN_ACCOUNT.repoKilledRep, 'meridian_repo_killed');
-        this._accountCharge(state, MERIDIAN_ACCOUNT.repoKilled, 'repo_killed', String(p.id));
-        this._fileVerdict(state, 'repo_killed', String(p.id),
-          'A levy officer down — billed to the account');
+        this._accountCharge(state, MERIDIAN_ACCOUNT.repoKilled);
         this._log(state, 'MTS LEDGER', 'Killing the collectors does not close the book.', 'machine');
       }
     }
@@ -1802,13 +1486,6 @@ export const factionMeridian = {
       freightFiled = true;
       const c = mer.contracts.find((x) => x.id === vd.meridianConsignment && x.state === 'taken');
       if (c) this._defaultContract(state, mer, c, byPlayer ? 'freight_destroyed' : 'lost', now);
-      if (!byPlayer && p.killerId != null) {
-        const killer = entOf(state, p.killerId);
-        if (killer && killer.alive !== false && killer.id !== state.playerId) {
-          this._postWarrant(state, killer, 'freight_destroyed',
-            `Burned sealed freight ${vd.meridianConsignment}`, now);
-        }
-      }
     }
 
     // Filed freight destroyed — the claim dies with the box.
@@ -1818,15 +1495,8 @@ export const factionMeridian = {
         freightFiled = true;
         this._closeClaim(state, cl, 'lost', now);
         if (byPlayer) {
-          this._accountCharge(state, MERIDIAN_ACCOUNT.freightDestroyed, 'freight_destroyed', String(p.id));
+          this._accountCharge(state, MERIDIAN_ACCOUNT.freightDestroyed);
           this._rep(state, MERIDIAN_ACCOUNT.freightDestroyedRep, 'meridian_freight_destroyed');
-          this._fileVerdict(state, 'freight_destroyed', String(cl.id),
-            'Filed freight burned on the ticker');
-        } else if (p.killerId != null) {
-          const killer = entOf(state, p.killerId);
-          if (killer && killer.alive !== false && killer.id !== state.playerId) {
-            this._postWarrant(state, killer, 'freight_destroyed', 'Burned filed freight', now);
-          }
         }
       }
     }
@@ -1838,15 +1508,8 @@ export const factionMeridian = {
         && Number.isFinite(vd.cargoValueCr)) {
       if (byPlayer) {
         if (p.targetHostileToPlayer !== true) {
-          this._accountCharge(state, MERIDIAN_ACCOUNT.freightDestroyed, 'freight_destroyed', String(p.id));
+          this._accountCharge(state, MERIDIAN_ACCOUNT.freightDestroyed);
           this._rep(state, MERIDIAN_ACCOUNT.freightDestroyedRep, 'meridian_freight_destroyed');
-          this._fileVerdict(state, 'freight_destroyed', String(p.id),
-            'Priced freight burned on the ticker');
-        }
-      } else if (p.killerId != null) {
-        const killer = entOf(state, p.killerId);
-        if (killer && killer.alive !== false && killer.id !== state.playerId) {
-          this._postWarrant(state, killer, 'freight_destroyed', 'Burned syndicate freight', now);
         }
       }
     }
@@ -1860,13 +1523,7 @@ export const factionMeridian = {
       if (byPlayer) {
         if (p.targetHostileToPlayer !== true) {
           this._rep(state, MERIDIAN_ACCOUNT.hullKilledRep, 'meridian_hull_killed');
-          this._accountCharge(state, MERIDIAN_ACCOUNT.hullKilled, 'hull_killed', String(p.id));
-          this._fileVerdict(state, 'hull_killed', String(p.id), 'A syndicate hull murdered');
-        }
-      } else if (p.killerId != null) {
-        const killer = entOf(state, p.killerId);
-        if (killer && killer.alive !== false && killer.id !== state.playerId) {
-          this._postWarrant(state, killer, 'hull_lost', 'Downed a syndicate hull', now);
+          this._accountCharge(state, MERIDIAN_ACCOUNT.hullKilled);
         }
       }
     }

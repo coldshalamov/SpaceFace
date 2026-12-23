@@ -105,6 +105,10 @@ function ensureBarStyle() {
     '.sx-bar .k-word.fh-key::after{display:none!important}' +
     '.sx-bar .fh-keyrack{gap:6px!important;align-items:center!important;flex-wrap:wrap!important}' +
     '.sx-bar .sx-lead.fh-row,.sx-bar .sx-intel.fh-row,.sx-bar .sx-bar-offer__stake.fh-row{box-shadow:none!important;background-color:transparent!important}' +
+    // who runs this place: the standing line beside the one thing to do, legible at bar distance
+    `${P} .sx-bar .sx-bar__desk{display:grid!important;grid-template-columns:1fr auto;gap:4px 14px;align-items:center;margin:0 0 14px!important}` +
+    `${P} .sx-bar .sx-bar__desk > :is(.k-caps, .k-row__sub){grid-column:1 / -1}` +
+    `${P} .sx-bar .sx-bar__desk > .k-sentence{margin:0!important;font-size:14px!important;line-height:1.35!important;color:rgb(${BONE})!important}` +
     // B4: the reply backings touch, so the per-reply spine paint tiles into one continuous band
     `${P} .sx-bar .sx-talk .sx-talk__choices{gap:0!important;row-gap:0!important}` +
     // B2: no rectangular focus plate — the spine cursor segment stays, the veil fades from the spine to 0 within 200px
@@ -294,7 +298,7 @@ export function createBarScreen(ctx) {
     for (const row of leadsEl.querySelectorAll('.sx-lead, .sx-intel')) paintRow(row, false);
     pinKeyrack(leadsEl.querySelector('.sx-bar__foot'));
     pinKeyrack(leadsEl.querySelector('.sx-lead__rows'));
-    for (const btn of leadsEl.querySelectorAll('[data-survey], [data-inspect], [data-expedition-sector], [data-log]')) {
+    for (const btn of leadsEl.querySelectorAll('[data-desk], [data-survey], [data-inspect], [data-expedition-sector], [data-log]')) {
       paintKey(btn, btn.hasAttribute('data-log') ? 'legend' : 'small');
     }
     syncKeys(leadsEl);
@@ -686,6 +690,30 @@ export function createBarScreen(ctx) {
     targets.forEach((node, i) => { const text = node.textContent; if (text) stopDecrypt.push(decrypt(node, text, { duration: 220, delay: 40 + i * 40 })); });
   }
 
+  // ---------- who runs this place: one standing line, one thing to do about it ----------
+  let deskDrawn = '';
+  const deskOf = (state) => {
+    const desk = state?.factionPresence?.desk;
+    return desk?.line && desk.stationId === sid() ? desk : null;
+  };
+  // the desk answers from the simulation, a beat after the press: redraw only when its words change
+  function followDesk(state) {
+    if (!visible || JSON.stringify(deskOf(state)) === deskDrawn) return;
+    const held = leadsEl.contains(document.activeElement) && document.activeElement.hasAttribute('data-desk');
+    renderAll(state);
+    if (held) leadsEl.querySelector('[data-desk]')?.focus({ preventScroll: true });
+  }
+  function deskHtml(state) {
+    const desk = deskOf(state);
+    deskDrawn = JSON.stringify(desk);
+    if (!desk) return '';
+    const { action } = desk;
+    return `<div class="sx-bar__desk"><p class="k-caps">Run by ${escapeHtml(desk.name)}</p>` +
+      `<p class="k-sentence">${escapeHtml(desk.line)}</p>` +
+      (action ? `<button type="button" ${stationControlAttrs('faction-desk')} class="k-word k-word--fine sx-lead__go" data-desk="${escapeHtml(action.id)}"${action.reason ? ' disabled' : ''}>${escapeHtml(action.label)}</button>` : '') +
+      (action?.reason ? `<p class="k-row__sub">${escapeHtml(action.reason)}</p>` : '') + '</div>';
+  }
+
   // ---------- leads: intel + survey + board jobs ----------
   function renderLeads(state) {
     const c = selected(state);
@@ -720,7 +748,7 @@ export function createBarScreen(ctx) {
       `</li>`).join('');
 
     const expeditionRow = expeditionLeadHtml(state);
-    leadsEl.innerHTML =
+    leadsEl.innerHTML = deskHtml(state) +
       `<p class="k-caps">Leads</p>` +
       (surveyRow || leadRows || expeditionRow
         ? `<ul class="k-rows sx-lead__rows">${leadRows}${surveyRow}${expeditionRow}</ul>`
@@ -1134,6 +1162,14 @@ export function createBarScreen(ctx) {
       ctx.bus.emit('ui:pushScreen', { id: 'manifest', source: 'station-bar' });
       return;
     }
+    const act = ev.target.closest('[data-desk]');
+    if (act && !act.disabled && ctx.bus) {
+      const actionId = act.getAttribute('data-desk');
+      if (actionId === 'board') ctx.bus.emit('station:navigate', { destination: 'contracts' });
+      else ctx.bus.emit('factionDesk:act', { stationId: sid(), actionId });
+      ctx.bus.emit('audio:cue', { id: 'ui_click' });
+      return;
+    }
     const sv = ev.target.closest('[data-survey]');
     if (sv && !sv.disabled) {
       if (ctx.bus) {
@@ -1283,6 +1319,7 @@ export function createBarScreen(ctx) {
       });
     },
     refresh(c) { renderAll((c || ctx).state || {}); },
+    beat() { followDesk(ctx.state || {}); },
     dispose() {
       visible = false;
       clearCeresPending();

@@ -2227,7 +2227,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       concourseScreen.refresh();
       return;
     }
-    if (options.periodic) return;
+    if (options.periodic) { screenCache.get(activeId)?.beat?.(); return; }
     const dest = DESTINATIONS.find((d) => d.id === activeId);
     if (dest) {
       const screen = screenCache.get(dest.id);

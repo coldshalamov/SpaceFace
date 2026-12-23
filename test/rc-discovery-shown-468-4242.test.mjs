@@ -127,10 +127,11 @@ test('468: the unexplained Helios prism is materialized and audible on the ordin
   assert.ok(f.events.some(row => row.name === 'toast' && row.payload.kind === 'discovery'));
   assert.ok(f.state.simTime < 20 * 60);
 
+  assert.equal(f.player.data.weighedMass, 33);
   f.player.pos = { x: -400, z: -220 }; f.seconds(1, update);
   f.player.mass = 35; // Return from carrying the starter cargo.
   f.player.pos = { ...prism.pos }; f.seconds(5, update);
-  assert.deepEqual(f.events.filter(row => row.name === 'verge:massWeighed').map(row => row.payload.mass), [33, 35]);
+  assert.equal(f.player.data.weighedMass, 35);
   f.player.pos = { x: 760, z: 460 }; f.seconds(20, update);
   assert.equal(f.events.some(row => row.name === 'economy:chargeCredits'), false);
   assert.deepEqual(f.state.verge.violations, []);
@@ -153,7 +154,7 @@ test('Continue retires the old Helios chase without changing a settled fine or a
   const saved = court.serialize();
   saved.seq = 15;
   saved.receipts = ['pursuit_fine:4', 'pursuit_fine:11'];
-  saved.violations = [{ directive: 'ESCORT', machineId: 223, violatorId: 1, at: 0 }];
+  saved.violations = [{ machineId: 223, at: 0 }];
   const retired = { id: 15, machineId: prism.id, gen: 29, sectorId: 'sector_helios_prime' };
   saved.pursuit = { ...retired, openedAt: 0, status: 'crossed' };
   saved.returns = [{
@@ -167,8 +168,8 @@ test('Continue retires the old Helios chase without changing a settled fine or a
   assert.equal(f.state.player.credits, 0);
   assert.deepEqual(v.returns, []);
   f.seconds(6, update);
-  assert.equal(f.events.some(row => row.name === 'verge:pursuitResumed'), false);
-  assert.equal(f.events.some(row => row.name === 'verge:checkpointChallenged' && row.payload.machineId === prism.id), true);
+  assert.equal(v.pursuit, null);
+  assert.ok(Object.values(v.checkpoints).some(row => row.strikes > 0), 'the prism challenged the crossing');
   assert.equal(v.escort?.machineId, prism.id, 'the authored Veil checkpoint still enforces a real docket mark');
 });
 

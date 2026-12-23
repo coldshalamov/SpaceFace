@@ -38,11 +38,6 @@ import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
 import {
   pirateDisguise,
   ensureCoverState,
-  coverBoard,
-  coverStandingFor,
-  coverCheckChance,
-  disguiseReadFor,
-  disguiseBand,
   COVER_QUALITY,
   COVER_SPOOK,
   COVER_WITNESS,
@@ -153,17 +148,20 @@ test('exports: the old contract is intact and the cover book is additive', () =>
   assert.equal(typeof pirateDisguise.launderAtDock, 'function');
   assert.equal(typeof pirateDisguise.update, 'function', 'the book keeps a beat');
   assert.equal(typeof ensureCoverState, 'function');
-  assert.equal(typeof coverBoard, 'function');
-  assert.equal(typeof coverStandingFor, 'function');
-  assert.equal(typeof coverCheckChance, 'function');
-  assert.equal(typeof disguiseReadFor, 'function');
-  assert.equal(disguiseBand(0.2), 'thin');
-  assert.equal(disguiseBand(0.6), 'standard');
-  assert.equal(disguiseBand(0.9), 'deep');
   assert.ok(COVER_SPOOK.spookRadius > 1200, 'the spook band reaches past the reveal ring');
   assert.ok(COVER_SPOOK.frayRadius > 0 && COVER_WITNESS.maxRows >= 4);
   assert.ok(COVER_BURN.markAmbushR > 0 && COVER_TIP.baseCr > 0 && COVER_BARGAIN.maxPosted >= 1);
 });
+
+/** What the masks said out loud: each reveal, and each nervous telegraph. */
+function hearMasks(sim) {
+  const sys = sim.registry.get('pirateDisguise'), speak = sys._speak, out = { revealed: [], spooked: [] };
+  sys._speak = function (entity, reveal) {
+    (reveal.situation === 'spooked' ? out.spooked : out.revealed).push(reveal);
+    return speak.call(this, entity, reveal);
+  };
+  return out;
+}
 
 // ── Witnessed deeds ──────────────────────────────────────────────────────────
 
@@ -172,17 +170,12 @@ test('a witnessed reveal files the Reach book and tags the mouths that saw it', 
   try {
     const pirate = disguisedPirate(sim, 80, 0);
     const watcher = witnessShip(sim, 300, 0, 'faction_scn');
-    const revealed = [], filed = [], spied = [];
-    bus.on('pirateDisguise:revealed', (p) => revealed.push(p));
-    bus.on('pirateDisguise:witnessFiled', (p) => filed.push(p));
-    bus.on('pirateDisguise:suspicionFiled', (p) => spied.push(p));
+    const { revealed, spooked } = hearMasks(sim);
 
     bus.emit('scan:pulse', { pos: { x: 0, z: 0 }, seq: 1, source: 'player-scanner' });
     assert.equal(revealed.length, 1);
     assert.equal(revealed[0].by, 'scan');
     assert.ok(Number.isFinite(revealed[0].quality), 'the read carries the mask grade');
-    assert.ok(['thin', 'standard', 'deep'].includes(revealed[0].band));
-    assert.equal(revealed[0].witnesses, 1);
     assert.equal(pirate.data.disguiseBlown, true);
     assert.equal(pirate.team, 1, 'the blown mask flips hostile as before');
 
@@ -192,17 +185,14 @@ test('a witnessed reveal files the Reach book and tags the mouths that saw it', 
     assert.ok(row && row.kind === 'reveal');
     assert.equal(row.gen, watcher.occupantGeneration);
     assert.equal(watcher.data.coverWitness[row.id], true);
-    assert.equal(filed.length, 1);
 
     const reach = cover.suspicion['faction_reach'];
     assert.ok(reach && reach.score >= COVER_SUSPICION.outedWitnessed, 'the Reach learns your face');
-    assert.ok(spied.some((s) => s.kind === 'outed_witnessed'));
     assert.ok(cover.quality < COVER_QUALITY.max, 'the filing frays the cover');
 
     // A second pulse over the blown hull files nothing new.
     bus.emit('scan:pulse', { pos: { x: 0, z: 0 }, seq: 2, source: 'player-scanner' });
     assert.equal(revealed.length, 1);
-    assert.equal(filed.length, 1);
     assert.equal(cover.witnesses.length, 1);
   } finally {
     sim.dispose();
@@ -214,15 +204,11 @@ test('a lawful mouth pays the spotter tip once per hull generation', () => {
   try {
     const pirate = disguisedPirate(sim, 60, 0);
     witnessShip(sim, 200, 0, 'faction_scn');
-    const tips = [];
-    bus.on('pirateDisguise:tipPaid', (p) => tips.push(p));
 
     bus.emit('scan:pulse', { pos: { x: 0, z: 0 }, seq: 1, source: 'player-scanner' });
-    assert.equal(tips.length, 1);
     const grant = granted(events, 'cover_tip:');
     assert.equal(grant.length, 1, 'the tip pays once');
-    assert.equal(grant[0].amount, tips[0].amount);
-    assert.ok(tips[0].amount >= COVER_TIP.baseCr);
+    assert.ok(grant[0].amount >= COVER_TIP.baseCr);
     assert.equal(repTotal(events, 'cover_tip'), COVER_TIP.rep);
 
     // The latch is durable: a direct re-pay attempt is refused, even after a
@@ -244,11 +230,9 @@ test('a reveal on an empty lane files nothing — the void tells no tales', () =
   const { sim, state, bus, events } = boot();
   try {
     disguisedPirate(sim, 60, 0);
-    const revealed = [];
-    bus.on('pirateDisguise:revealed', (p) => revealed.push(p));
+    const { revealed, spooked } = hearMasks(sim);
     bus.emit('scan:pulse', { pos: { x: 0, z: 0 }, seq: 1, source: 'player-scanner' });
     assert.equal(revealed.length, 1);
-    assert.equal(revealed[0].witnesses, 0);
     const cover = ensureCoverState(state);
     assert.equal(cover.witnesses.length, 0);
     assert.equal(Object.keys(cover.suspicion).length, 0, 'no mouths, no file');
@@ -263,20 +247,21 @@ test('a reveal on an empty lane files nothing — the void tells no tales', () =
 test('disguise quality is seeded, stable, and survives a JSON round-trip', () => {
   const { sim, state } = boot();
   try {
+    const sys = sim.registry.get('pirateDisguise');
     const a = disguisedPirate(sim, 60, 0, 'a');
     const b = disguisedPirate(sim, 120, 0, 'b');
-    const ra = disguiseReadFor(state, a);
+    const grade = (e) => sys._spookCheck(state, e, e.data.pirateDisguise, 'scan') || e.data.pirateDisguise;
+    const ra = { ...grade(a) };
     assert.ok(ra.quality >= 0 && ra.quality < 1, 'the grade is a fraction');
     assert.equal(a.data.pirateDisguise.quality, ra.quality, 'the grade stamps the body');
-    assert.equal(disguiseReadFor(state, a).quality, ra.quality, 'the read is stable');
+    assert.equal(grade(a).quality, ra.quality, 'the read is stable');
     a.data = JSON.parse(JSON.stringify(a.data));
-    assert.equal(disguiseReadFor(state, a).quality, ra.quality, 'the stamp serializes');
-    const rb = disguiseReadFor(state, b);
+    assert.equal(grade(a).quality, ra.quality, 'the stamp serializes');
+    const rb = { ...grade(b) };
     assert.ok(rb.quality >= 0 && rb.quality < 1);
-    assert.equal(rb.blown, false);
     // The grade re-derives deterministically if the stamp is wiped.
     delete b.data.pirateDisguise.quality;
-    assert.equal(disguiseReadFor(state, b).quality, rb.quality, 'a lost stamp re-derives identically');
+    assert.equal(grade(b).quality, rb.quality, 'a lost stamp re-derives identically');
   } finally {
     sim.dispose();
   }
@@ -288,13 +273,7 @@ test('near-miss pulses spook, then a rattled mark bolts hostile', () => {
     // Beyond the 1200 reveal ring, inside the spook band.
     const pirate = disguisedPirate(sim, COVER_SPOOK.spookRadius - 200, 0);
     const d = pirate.data.pirateDisguise;
-    const read = disguiseReadFor(state, pirate);
-    const spookAt = COVER_SPOOK.spookBase + read.quality * COVER_SPOOK.spookQuality;
-    const boltAt = spookAt + COVER_SPOOK.boltAfter;
-    const spooked = [], revealed = [], bolted = [];
-    bus.on('pirateDisguise:spooked', (p) => spooked.push(p));
-    bus.on('pirateDisguise:revealed', (p) => revealed.push(p));
-    bus.on('pirateDisguise:bolted', (p) => bolted.push(p));
+    const { revealed, spooked } = hearMasks(sim);
 
     const pulse = (seq) => bus.emit('scan:pulse', { pos: { x: 0, z: 0 }, seq, source: 'player-scanner' });
     pulse(1);
@@ -305,17 +284,15 @@ test('near-miss pulses spook, then a rattled mark bolts hostile', () => {
     let seq = 1;
     while (d.spookAnnounced !== true && seq < 40) { seq += 1; pulse(seq); }
     assert.equal(spooked.length, 1, 'the telegraph fires exactly once');
+    const spookAt = COVER_SPOOK.spookBase + d.quality * COVER_SPOOK.spookQuality;
     assert.ok(d.exposure >= spookAt);
-    assert.equal(spooked[0].by, 'scan');
     assert.equal(pirate.data.ai.spooked, true, 'the mark goes visibly nervous');
     assert.ok(pirate.data.trafficLabel.startsWith('Erratic'), 'the contact label frays in public');
 
     while (d.disguiseBlown !== true && seq < 80) { seq += 1; pulse(seq); }
-    assert.equal(bolted.length, 1);
-    assert.equal(bolted[0].by, 'spooked');
     assert.equal(revealed.length, 1);
     assert.equal(revealed[0].by, 'spooked');
-    assert.ok(d.exposure >= boltAt);
+    assert.ok(d.exposure >= spookAt + COVER_SPOOK.boltAfter);
     assert.equal(pirate.team, 1, 'the ambush flips hostile for real');
     assert.equal(pirate.data.ai.huntPlayer, true);
   } finally {
@@ -327,15 +304,12 @@ test('loitering inside the fray ring frays a mask without any scan', () => {
   const { sim, state, bus } = boot();
   try {
     const pirate = disguisedPirate(sim, COVER_SPOOK.frayRadius - 60, 0);
-    const spooked = [], revealed = [];
-    bus.on('pirateDisguise:spooked', (p) => spooked.push(p));
-    bus.on('pirateDisguise:revealed', (p) => revealed.push(p));
+    const { revealed, spooked } = hearMasks(sim);
     sim.runTicks(tick(20));
     assert.equal(revealed.length, 1, 'the loitered mask bolts on its own');
     assert.equal(revealed[0].by, 'rattled');
     assert.equal(pirate.team, 1);
     assert.equal(spooked.length, 1);
-    assert.equal(spooked[0].by, 'proximity');
   } finally {
     sim.dispose();
   }
@@ -453,19 +427,6 @@ test('a doubled kill receipt files the masked kill exactly once — even re-entr
     assert.equal(cover.suspicion[skinFaction].score, skinScore, 'no second civilian_kill');
     assert.equal(cover.witnesses.filter((r) => r.kind === 'masked_kill').length, filedRows);
 
-    // Re-entrancy: a listener that replays the kill inside the filing emission
-    // meets the same latch — the word still lands exactly once.
-    const pirate2 = disguisedPirate(sim, 140, 0, 'raid2');
-    pirate2.alive = false;
-    const kill2 = { id: pirate2.id, killerId: player.id, type: 'ship', pos: { x: 140, z: 0 } };
-    const unsub = bus.on('pirateDisguise:witnessFiled', (p) => {
-      if (p && p.kind === 'masked_kill' && p.entityId === pirate2.id) bus.emit('entity:killed', kill2);
-    });
-    bus.emit('entity:killed', kill2);
-    unsub();
-    cover = ensureCoverState(state);
-    assert.equal(cover.suspicion['faction_reach'].score, reachScore + COVER_SUSPICION.maskedKill,
-      'the re-entrant replay could not double-file');
   } finally {
     sim.dispose();
   }
@@ -538,13 +499,11 @@ test('corrupt body fields never crash the filing or spook paths', () => {
 
     // A corrupt ai block on a disguised hull cannot throw inside the telegraph.
     // Park the mark in the spook band so the pulse takes the near-miss path.
-    const spooked = [];
-    bus.on('pirateDisguise:spooked', (p) => spooked.push(p));
+    const { spooked } = hearMasks(sim);
     const far = disguisedPirate(sim, COVER_SPOOK.spookRadius - 200, 0, 'far');
     far.data.ai = 5;
     const d = far.data.pirateDisguise;
-    const read = disguiseReadFor(state, far);
-    d.exposure = COVER_SPOOK.spookBase + read.quality * COVER_SPOOK.spookQuality;
+    d.exposure = COVER_SPOOK.spookBase + COVER_SPOOK.spookQuality - 0.5;
     bus.emit('scan:pulse', { pos: { x: 0, z: 0 }, seq: 9, source: 'player-scanner' });
     // exposure was already past the telegraph — the near-miss pushes it into the check
     assert.equal(spooked.length, 1, 'the telegraph still fires');
@@ -603,17 +562,13 @@ test('hot pods under a lawful berth file seen_hot — once per visit', () => {
   const t = boot();
   try {
     hotPod(t);
-    const filed = [];
-    t.bus.on('pirateDisguise:suspicionFiled', (p) => filed.push(p));
-    t.bus.on('pirateDisguise:witnessFiled', (p) => filed.push({ witness: p }));
     t.bus.emit('dock:docked', { stationId: LAWFUL });
     const cover = ensureCoverState(t.state);
     const scn = cover.suspicion['faction_scn'];
     assert.ok(scn && scn.score >= COVER_SUSPICION.seenHot, 'the manifest office smelled the hold');
     assert.ok(cover.witnesses.some((r) => r.kind === 'seen_hot' && r.stationId === LAWFUL));
-    assert.ok(filed.some((f) => f.kind === 'seen_hot'));
     t.bus.emit('dock:docked', { stationId: LAWFUL }); // a re-emitted dock event files nothing new
-    assert.equal(filed.filter((f) => f.kind === 'seen_hot').length, 1);
+    assert.equal(ensureCoverState(t.state).witnesses.filter((r) => r.kind === 'seen_hot').length, 1);
   } finally {
     t.sim.dispose();
   }
@@ -625,40 +580,22 @@ test('berth-hopping inside one visit window cannot re-file or re-fine a stop', (
     const cover = ensureCoverState(t.state);
     cover.suspicion['faction_scn'] = { score: 60, stage: 0, lastAt: 0, nextCheckAt: 0, nextFineAt: 0 };
     hotPod(t);
-    const filed = [];
-    t.bus.on('pirateDisguise:witnessFiled', (p) => filed.push(p));
+    const filed = () => ensureCoverState(t.state).witnesses.filter((r) => r.kind === 'seen_hot').length;
     const seq0 = cover.checkSeq;
     // A lawful berth, a second lawful berth, then back to the first — all inside
     // one visit window. The office already read the first stop.
     t.bus.emit('dock:docked', { stationId: LAWFUL });
     t.bus.emit('dock:docked', { stationId: 'station_beta', factionId: 'faction_scn' });
     t.bus.emit('dock:docked', { stationId: LAWFUL });
-    assert.equal(filed.filter((f) => f.kind === 'seen_hot').length, 2,
+    assert.equal(filed(), 2,
       'each berth smells the hold once — the hop back is the same visit');
     assert.equal(cover.checkSeq - seq0, 2,
       'two offices ran the papers read; the return stop was already read');
     // After the window the next stop is a new visit — the office reads it fresh.
     t.state.simTime += COVER_CHECK.dockPapersGapS + 1;
     t.bus.emit('dock:docked', { stationId: LAWFUL });
-    assert.equal(filed.filter((f) => f.kind === 'seen_hot').length, 3, 'a later visit files again');
+    assert.equal(filed(), 3, 'a later visit files again');
     assert.equal(cover.checkSeq - seq0, 3, 'the office reads again past the window');
-  } finally {
-    t.sim.dispose();
-  }
-});
-
-test('a posted bargain keeps a unique id even when the caller asks for a taken one', () => {
-  const t = boot();
-  try {
-    const sys = t.sim.registry.get('pirateDisguise');
-    const a = sys.offerCoverBargain(t.state, { id: 'fix-1', kind: 'new_papers', costCr: 10 });
-    const b = sys.offerCoverBargain(t.state, { id: 'fix-1', kind: 'burn_record', costCr: 10 });
-    assert.equal(a.id, 'fix-1');
-    assert.notEqual(b.id, 'fix-1', 'the colliding request mints a fresh id');
-    assert.equal(b.kind, 'burn_record');
-    const receipt = sys.takeBargain(t.state, a.id);
-    assert.equal(receipt.kind, 'new_papers', 'the id lookup takes the right offer');
-    assert.equal(charged(t.events, 'cover_bargain:').length, 1);
   } finally {
     t.sim.dispose();
   }
@@ -670,8 +607,7 @@ test('a hot file at a lawful berth triggers the papers check — once per visit'
     const cover = ensureCoverState(t.state);
     cover.suspicion['faction_scn'] = { score: 60, stage: 0, lastAt: 0, nextCheckAt: 0, nextFineAt: 0 };
     cover.quality = 50;
-    const p = coverCheckChance(t.state, 'faction_scn');
-    assert.ok(p > 0, 'a hot file has real odds');
+    const p = COVER_CHECK.base; // the lowest odds any hot file reads at
     // Pin the roll: find the first checkSeq whose deterministic draw fails.
     let seq = -1;
     for (let s = 0; s < 1e6; s++) {
@@ -679,13 +615,9 @@ test('a hot file at a lawful berth triggers the papers check — once per visit'
     }
     assert.ok(seq >= 0, 'a failing roll exists');
     cover.checkSeq = seq;
-    const fined = [];
-    t.bus.on('pirateDisguise:papersFined', (pl) => fined.push(pl));
     t.bus.emit('dock:docked', { stationId: LAWFUL });
-    assert.equal(fined.length, 1, 'the office reads the hot file');
     assert.equal(charged(t.events, 'cover_fine:').length, 1, 'the fine bills once');
     t.bus.emit('dock:docked', { stationId: LAWFUL });
-    assert.equal(fined.length, 1, 'the same visit never double-bills');
     assert.equal(charged(t.events, 'cover_fine:').length, 1);
   } finally {
     t.sim.dispose();
@@ -698,16 +630,11 @@ test('a hot file warns, then fines, then burns — each stage exactly once', () 
   const { sim, state, events } = boot();
   try {
     const cover = ensureCoverState(state);
-    const warned = [], fined = [], burned = [];
-    sim.bus.on('pirateDisguise:coverWarned', (p) => warned.push(p));
-    sim.bus.on('pirateDisguise:coverFined', (p) => fined.push(p));
-    sim.bus.on('pirateDisguise:coverBurned', (p) => burned.push(p));
 
     // Seat a hot Reach file below the burn line so the stages have room to walk.
     cover.suspicion['faction_reach'] = { score: 40, stage: 0, lastAt: 0, nextCheckAt: 0, nextFineAt: 0 };
     cover.quality = 40;
-    const p0 = coverCheckChance(state, 'faction_reach');
-    assert.ok(p0 > 0 && p0 <= COVER_CHECK.cap);
+    const p0 = COVER_CHECK.base;
     const failSeq = (from) => {
       for (let s = from; s < from + 1e6; s++) {
         if (fracOf(SEED, 'coverCheck', 'faction_reach', s) < p0) return s;
@@ -717,7 +644,6 @@ test('a hot file warns, then fines, then burns — each stage exactly once', () 
 
     cover.checkSeq = failSeq(0);
     sim.runTicks(tick(1)); // one beat — one check
-    assert.equal(warned.length, 1, 'the first failed read warns');
     assert.equal(repTotal(events, 'cover_warned'), COVER_CHECK.warnRep);
     assert.equal(cover.suspicion['faction_reach'].stage, 1);
 
@@ -725,7 +651,6 @@ test('a hot file warns, then fines, then burns — each stage exactly once', () 
     cover.checkSeq = failSeq(cover.checkSeq + 1);
     cover.suspicion['faction_reach'].nextCheckAt = 0;
     sim.runTicks(tick(1));
-    assert.equal(fined.length, 1, 'the next failed read fines');
     assert.equal(charged(events, 'cover_fine:').length, 1);
     assert.ok(charged(events, 'cover_fine:')[0].amount >= COVER_CHECK.fineBaseCr);
     assert.equal(repTotal(events, 'cover_fined'), COVER_CHECK.fineRep);
@@ -736,7 +661,6 @@ test('a hot file warns, then fines, then burns — each stage exactly once', () 
     cover.checkSeq = failSeq(cover.checkSeq + 1);
     cover.suspicion['faction_reach'].nextCheckAt = 0;
     sim.runTicks(tick(1));
-    assert.equal(burned.length, 1, 'the burn lands once');
     assert.ok(cover.burned['faction_reach'], 'the mark persists on the book');
     assert.ok(cover.burned['faction_reach'].until > state.simTime);
     assert.equal(repTotal(events, 'cover_burned'), COVER_CHECK.burnRep);
@@ -754,13 +678,10 @@ test('a burned Reach mark means masked raiders stop pretending inside your ring'
       until: state.simTime + COVER_BURN.windowS, filedAt: state.simTime, by: 'checks',
     };
     const pirate = disguisedPirate(sim, COVER_BURN.markAmbushR - 100, 0);
-    const revealed = [], marked = [];
-    bus.on('pirateDisguise:revealed', (p) => revealed.push(p));
-    bus.on('pirateDisguise:bolted', (p) => marked.push(p));
+    const { revealed, spooked } = hearMasks(sim);
     sim.runTicks(tick(1));
     assert.equal(revealed.length, 1, 'no scan needed — the mark dropped pretense');
     assert.equal(revealed[0].by, 'marked');
-    assert.equal(marked.length, 1);
     assert.equal(pirate.team, 1, 'they came in hot');
   } finally {
     sim.dispose();
@@ -773,13 +694,9 @@ test('a burned mark turns the page on its own clock', () => {
     const cover = ensureCoverState(t.state);
     cover.suspicion['faction_reach'] = { score: 10, stage: 3, lastAt: 0, nextCheckAt: 1e9, nextFineAt: 0 };
     cover.burned['faction_reach'] = { until: t.state.simTime + 1, filedAt: t.state.simTime, by: 'checks' };
-    const cooled = [];
-    t.bus.on('pirateDisguise:coverCooled', (p) => cooled.push(p));
     t.sim.runTicks(tick(2));
-    assert.equal(cooled.length, 1, 'the page turns once');
     assert.equal(cover.burned['faction_reach'], undefined);
     assert.equal(cover.suspicion['faction_reach'].stage, 0, 'the file resets for the next chapter');
-    assert.ok(cover.log.some((r) => r.kind === 'page_turned'));
   } finally {
     t.sim.dispose();
   }
@@ -795,25 +712,26 @@ test('the berth fixer prices the work; a taken bargain charges once and restores
     const cover = ensureCoverState(t.state);
     cover.quality = 50;
     cover.suspicion['faction_reach'] = { score: 40, stage: 0, lastAt: 0, nextCheckAt: 0, nextFineAt: 0 };
-    const offered = [], taken = [];
-    t.bus.on('pirateDisguise:bargainOffered', (p) => offered.push(p));
-    t.bus.on('pirateDisguise:bargain', (p) => taken.push(p));
 
     t.bus.emit('dock:docked', { stationId: OUTLAW });
-    assert.ok(offered.length >= 2, 'the fixer posts papers and a record burn for a hot book');
+    assert.ok(cover.offers.length >= 2, 'the fixer posts papers and a record burn for a hot book');
     const papers = cover.offers.find((o) => o.kind === 'new_papers' && o.state === 'open');
     assert.ok(papers, 'new papers are on the board');
     const burn = cover.offers.find((o) => o.kind === 'burn_record' && o.state === 'open');
     assert.ok(burn && burn.factionId === 'faction_reach', 'the hottest file is the offer');
 
     const credits0 = t.state.player.credits;
-    const receipt = sys.takeBargain(t.state, papers.id);
-    assert.ok(receipt && receipt.accepted === true);
+    assert.equal(sys.berthDesk(t.state, OUTLAW).action.label, `Buy new papers · ${papers.costCr} cr`);
+    t.state.player.credits = 0;
+    assert.ok(sys.berthDesk(t.state, OUTLAW).action.reason, 'a short purse is told so');
+    sys.berthAct(t.state, 'bargain', OUTLAW);
+    assert.equal(papers.state, 'open', 'and nothing is sold');
+    t.state.player.credits = credits0;
+    sys.berthAct(t.state, 'bargain', OUTLAW);
     assert.equal(charged(t.events, 'cover_bargain:').length, 1, 'the charge lands once');
     assert.equal(t.state.player.credits, credits0 - papers.costCr);
     assert.ok(cover.quality > 50, 'new papers read cleaner');
     assert.equal(papers.state, 'taken');
-    assert.equal(taken.filter((r) => r.accepted).length, 1);
 
     // A replayed take is refused — the latch outlives the click.
     assert.equal(sys.takeBargain(t.state, papers.id), null);
@@ -843,7 +761,8 @@ test('a taken bargain stays taken through a save round-trip; undock closes the w
     assert.ok(cover2.paid.includes(offer.id), 'the paid stamp rides the save');
 
     // Leaving the berth closes the window after a short grace.
-    const open = sys.offerCoverBargain(t.state, { kind: 'new_papers', stationId: OUTLAW, costCr: 100 });
+    const open = { id: 'bg:late', kind: 'new_papers', stationId: OUTLAW, costCr: 100, qty: 1, postedAt: t.state.simTime, expiresAt: t.state.simTime + 999, state: 'open' };
+    cover2.offers.push(open);
     t.bus.emit('dock:undocked', {});
     assert.ok(open.expiresAt <= t.state.simTime + COVER_BARGAIN.undockGraceS + 0.001);
     t.sim.runTicks(tick(COVER_BARGAIN.undockGraceS + 1));
@@ -864,9 +783,9 @@ test('hush_witness closes live files and strips the tags off the bodies', () => 
     const cover = ensureCoverState(t.state);
     assert.equal(cover.witnesses.filter((r) => !r.closed).length, 2, 'two mouths carry the tale');
 
-    const offer = sys.offerCoverBargain(t.state, {
-      kind: 'hush_witness', stationId: OUTLAW, factionId: 'faction_quiet', costCr: 50, qty: 4,
-    });
+    const offer = { id: 'bg:hush', kind: 'hush_witness', stationId: OUTLAW, factionId: 'faction_quiet',
+      costCr: 50, qty: 4, postedAt: t.state.simTime, expiresAt: t.state.simTime + 999, state: 'open' };
+    cover.offers.push(offer);
     const receipt = sys.takeBargain(t.state, offer.id);
     assert.equal(receipt.accepted, true);
     assert.equal(receipt.effect.hushed, 2, 'both open files close');
@@ -921,21 +840,10 @@ test('the book survives a save round-trip: rows, stamps and scores hold', () => 
     disguisedPirate(t.sim, 80, 0);
     witnessShip(t.sim, 300, 0, 'faction_scn');
     t.bus.emit('scan:pulse', { pos: { x: 0, z: 0 }, seq: 1, source: 'player-scanner' });
-    const before = coverBoard(t.state);
-    t.state.player.pirateCover = JSON.parse(JSON.stringify(t.state.player.pirateCover));
-    const after = coverBoard(t.state);
-    assert.equal(after.quality, before.quality);
-    assert.equal(after.openWitnesses, before.openWitnesses);
-    assert.deepEqual(after.suspicion, before.suspicion);
-    assert.deepEqual(after.offers, before.offers);
-    assert.equal(after.log.length, before.log.length);
-    // The snapshot is a copy — mutating it never reaches the ledger.
-    after.witnesses.push({ bogus: true });
-    assert.equal(coverBoard(t.state).openWitnesses, before.openWitnesses);
-    const standing = coverStandingFor(t.state, 'faction_reach');
-    assert.equal(standing.factionId, 'faction_reach');
-    assert.ok(standing.score > 0);
-    assert.equal(standing.burned, false);
+    const before = JSON.parse(JSON.stringify(ensureCoverState(t.state)));
+    t.state.player.pirateCover = { ...before, log: [{ kind: 'old' }] };
+    assert.deepEqual(ensureCoverState(t.state), before, 'the book holds and an old save sheds its unread diary');
+    assert.ok(before.suspicion['faction_reach'].score > 0);
   } finally {
     t.sim.dispose();
   }
@@ -967,7 +875,7 @@ test('malformed book rows drop on ensure and the ledger stays plain JSON', () =>
     assert.equal(c.offers[0].costCr, 0);
     assert.deepEqual(Object.keys(c.burned), ['f3'], 'unreadable marks drop');
     assert.deepEqual(c.paid, ['ok'], 'non-string stamps drop');
-    assert.equal(c.log.length, 1);
+    assert.ok(!('log' in c), 'an old save sheds the unread diary');
     assert.equal(typeof c.seq, 'number');
     JSON.parse(JSON.stringify(c)); // the whole book is serializable
   } finally {

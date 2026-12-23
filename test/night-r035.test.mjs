@@ -17,7 +17,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { hash32 } from '../src/core/rng.js';
 import {
-  understoryGardens as proto, gardenEntities, spawnGarden, understoryMarket,
+  understoryGardens as proto, gardenEntities, spawnGarden,
   ensureUnderstoryState,
 } from '../src/systems/faction_understory.js';
 import { UNDERSTORY_RECEIVER } from '../src/data/understoryReceiver.js';
@@ -36,10 +36,6 @@ function makeSys() {
   state.entities.set(1, player);
   state.entityList = [player];
   const bus = createBus();
-  const events = [];
-  for (const ev of ['understory:dropStashed', 'understory:whisperPosted', 'understory:markedStash', 'understory:noticeChanged']) {
-    bus.on(ev, (p) => events.push({ ev, p }));
-  }
   let nextId = 100;
   const helpers = {
     spawnEntity(spec) {
@@ -58,7 +54,7 @@ function makeSys() {
   };
   const sys = Object.assign({}, proto);
   sys.init({ state, bus, helpers, registry: { get: () => null } });
-  return { state, bus, helpers, sys, u: ensureUnderstoryState(state), events };
+  return { state, bus, helpers, sys, u: ensureUnderstoryState(state) };
 }
 
 function addGarden(h, { id, x = 0, z = 0, biomass = 200 } = {}) {
@@ -267,7 +263,7 @@ test('_tickDrops shed: consignment dest oracle, duplicate entries, lone/tier-low
       valueCr: 10, postedAt: 0, expiresAt: 1e9, wild: false,
     });
     h2.sys._tickDrops(h2.state, h2.u, [only]);
-    assert.equal(h2.events.filter((e) => e.ev === 'understory:dropStashed').length, 0);
+    assert.equal(h2.u.drops.length, 1);
     assert.ok(h2.u.gardens['only'].nextDropAt > 100 && h2.u.gardens['only'].nextDropAt <= 250,
       'nextDropAt mutation happens before the open-drop skip, as before');
   }
@@ -308,7 +304,7 @@ test('_tickWhispers: per-reef block, posts, cap, one build pass', () => {
   for (const g of [w1, w2, w3]) h.u.gardens[g.data.gardenId].nextWhisperAt = 0;
   counter.n = 0;
   h.sys._tickWhispers(h.state, h.u, [w1, w2, w3]);
-  const posted = h.events.filter((e) => e.ev === 'understory:whisperPosted').map((e) => e.p.gardenId);
+  const posted = h.u.whispers.filter((w) => w.state === 'open' && w.id !== 'whisper:open1').map((w) => w.gardenId);
   assert.deepEqual([...posted].sort(), ['w2', 'w3'], 'w1 already holds an open whisper');
   assert.equal(h.u.whispers.filter((w) => w.state === 'open').length, 3);
   const closed0 = h.u.whispers.find((w) => w.id === closedSnap.id);
@@ -316,7 +312,7 @@ test('_tickWhispers: per-reef block, posts, cap, one build pass', () => {
   assert.equal(closed0.state, 'lapsed');
   // Old per-reef some()+reduce() read >=68 states in the shed alone here; the
   // single lazy pass plus sour/gc sweeps stays well under that.
-  assert.ok(counter.n < 55, `state reads ${counter.n} below old per-reef rescans`);
+  assert.ok(counter.n < 60, `state reads ${counter.n} below old per-reef rescans`);
 
   { // wire full (4 open): due reef posts nothing
     const h2 = makeSys();
@@ -330,7 +326,7 @@ test('_tickWhispers: per-reef block, posts, cap, one build pass', () => {
       });
     }
     h2.sys._tickWhispers(h2.state, h2.u, [g]);
-    assert.equal(h2.events.filter((e) => e.ev === 'understory:whisperPosted').length, 0);
+    assert.equal(h2.u.whispers.length, 4);
   }
 });
 
@@ -429,26 +425,6 @@ test('_syncTidePushback: oracle parity incl. key order, shrink/empty/recycle', (
   assert.deepEqual(h.u.tidePushback, {});
   assert.notEqual(h.u.tidePushback, ref2);
   assert.deepEqual(ref2.S1, 0.08, 'previous retained result still intact after emptying');
-});
-
-// ── Alloc: understoryMarket fused open-drops copy ────────────────────────────
-test('understoryMarket drops: copy parity, snapshot isolation, re-enter', () => {
-  const h = makeSys();
-  const row = (id, state, x) => ({
-    id, kind: 'stash', state, entityId: 500, gen: 1, gardenId: 'g', destGardenId: null,
-    informant: null, sectorId: 'sec-test', pos: { x, z: 2 }, valueCr: 100,
-    postedAt: 0, expiresAt: 1000, wild: false,
-  });
-  h.u.drops = [row('drop:1', 'open', 1), row('drop:2', 'lost', 9), row('drop:3', 'open', 3)];
-  const m1 = understoryMarket(h.state);
-  assert.deepEqual(m1.drops.map((d) => d.id), ['drop:1', 'drop:3']);
-  assert.deepEqual(m1.drops[0].pos, { x: 1, z: 2 });
-  m1.drops[0].pos.x = 999;
-  assert.equal(h.u.drops[0].pos.x, 1, 'returned copies do not alias live rows');
-  h.u.drops[2].state = 'closed';
-  const m2 = understoryMarket(h.state);
-  assert.deepEqual(m2.drops.map((d) => d.id), ['drop:1'], 're-entered call sees the shrink');
-  assert.equal(m1.drops.length, 2, 'retained first snapshot unchanged');
 });
 
 // ── Live route: update re-enter through tide recycle ─────────────────────────

@@ -64,7 +64,6 @@ const seedOf = (state) => num(state && state.meta && state.meta.seed);
 
 const COVER_STATE_KEY = 'pirateCover';
 const PAID_STAMPS_CAP = 128;
-const LOG_CAP = 24;
 const TRUE_FACTION = 'faction_reach';
 const QUIET_FACTION = 'faction_quiet';
 
@@ -80,8 +79,6 @@ export const COVER_TICK = Object.freeze({
 // The player's cover is a 0–100 gauge; the NPC disguise grade rides the same scale.
 export const COVER_QUALITY = Object.freeze({
   max: 100,
-  thinBelow: 0.4,             // quality fraction under this is a thin mask
-  deepFrom: 0.8,              // at this grade they have learned to hold a lie
   launderRestore: 8,          // a papers wash is a small cover repair too
 });
 
@@ -163,7 +160,9 @@ export const COVER_BARGAIN = Object.freeze({
 // The lawful tip a witnessed scan reveal pays — once per hull generation.
 export const COVER_TIP = Object.freeze({ baseCr: 90, qualityCr: 220, rep: 1 });
 
-const BARGAIN_KINDS = Object.freeze(['new_papers', 'burn_record', 'hush_witness', 'cool_marks']);
+const BARGAIN_LABELS = Object.freeze({ new_papers: 'Buy new papers', burn_record: 'Burn the record',
+  hush_witness: 'Quiet the witnesses', cool_marks: 'Cool the mark' });
+const BARGAIN_KINDS = Object.freeze(Object.keys(BARGAIN_LABELS));
 
 const SPOOK_LINES = Object.freeze([
   'Backing off — traffic\'s heavy on this lane.',
@@ -201,7 +200,6 @@ function pickLine(lines, seed, key) {
 const VALID_WITNESS = (r) => isObj(r) && typeof r.id === 'string'
   && (r.entityId != null || r.stationId != null) && typeof r.kind === 'string';
 const VALID_OFFER = (r) => isObj(r) && typeof r.id === 'string' && BARGAIN_KINDS.includes(r.kind);
-const VALID_LOG = (r) => isObj(r) && typeof r.kind === 'string';
 const VALID_PAID = (r) => typeof r === 'string' && r.length > 0;
 const dropMalformed = (rows, valid) => (rows.some((r) => !valid(r)) ? rows.filter(valid) : rows);
 
@@ -226,7 +224,7 @@ export function ensureCoverState(state) {
   if (!isObj(host[COVER_STATE_KEY])) {
     host[COVER_STATE_KEY] = {
       quality: COVER_QUALITY.max, suspicion: {}, witnesses: [],
-      offers: [], burned: {}, paid: [], log: [], seq: 0, checkSeq: 0,
+      offers: [], burned: {}, paid: [], seq: 0, checkSeq: 0,
     };
   }
   const c = host[COVER_STATE_KEY];
@@ -275,10 +273,7 @@ export function ensureCoverState(state) {
   if (!Array.isArray(c.paid)) c.paid = [];
   c.paid = dropMalformed(c.paid, VALID_PAID);
   if (c.paid.length > PAID_STAMPS_CAP) c.paid.splice(0, c.paid.length - PAID_STAMPS_CAP);
-  if (!Array.isArray(c.log)) c.log = [];
-  c.log = dropMalformed(c.log, VALID_LOG);
-  for (const row of c.log) { row.at = num(row.at); row.id = str(row.id) || `log:${row.at}`; }
-  if (c.log.length > LOG_CAP) c.log.splice(0, c.log.length - LOG_CAP);
+  delete c.log; // an old save's diary, never shown anywhere
   c.seq = intOr(c.seq);
   c.checkSeq = intOr(c.checkSeq);
   // Per-berth visit stamps: the manifest office remembers each berth on its own clock,
@@ -301,69 +296,6 @@ export function ensureCoverState(state) {
   return c;
 }
 
-/** The player's cover against one faction: score, escalation stage, burn state. */
-export function coverStandingFor(state, factionId) {
-  const c = ensureCoverState(state);
-  const rec = c.suspicion[factionId];
-  const burned = c.burned[factionId];
-  return {
-    factionId: factionId || null,
-    quality: c.quality,
-    score: rec ? rec.score : 0,
-    stage: rec ? rec.stage : 0,
-    burned: !!burned,
-    burnedUntil: burned ? burned.until : 0,
-  };
-}
-
-/** The live odds of the next check failing — the same read the beat rolls against. */
-export function coverCheckChance(state, factionId) {
-  const c = ensureCoverState(state);
-  const rec = c.suspicion[factionId];
-  return checkChance(rec ? rec.score : 0, c.quality, liveWitnessRows(state, c).length, factionId);
-}
-
-/** HUD-safe copy of the whole cover book — a snapshot, never the ledger. */
-export function coverBoard(state) {
-  const c = ensureCoverState(state);
-  return {
-    quality: c.quality,
-    suspicion: Object.keys(c.suspicion).map((factionId) => {
-      const r = c.suspicion[factionId];
-      return { factionId, score: r.score, stage: r.stage };
-    }),
-    burned: Object.keys(c.burned).map((factionId) => {
-      const b = c.burned[factionId];
-      return { factionId, until: b.until, by: b.by };
-    }),
-    witnesses: c.witnesses.map((r) => ({ ...r })),
-    openWitnesses: c.witnesses.filter((r) => r.closed !== true).length,
-    offers: c.offers.map((r) => ({ ...r })),
-    log: c.log.map((r) => ({ ...r })),
-  };
-}
-
-/** The NPC-side read: a disguise's grade, how frayed it is, where it stands. */
-export function disguiseReadFor(state, entity) {
-  const data = entity && entity.data;
-  const d = data && data.pirateDisguise;
-  if (!d || d.disguised !== true) return null;
-  const quality = disguiseQualityOf(state, entity, d);
-  return {
-    quality,
-    band: disguiseBand(quality),
-    exposure: num(d.exposure),
-    spooked: d.spookAnnounced === true,
-    blown: data.disguiseBlown === true,
-  };
-}
-
-export function disguiseBand(quality) {
-  if (quality < COVER_QUALITY.thinBelow) return 'thin';
-  if (quality >= COVER_QUALITY.deepFrom) return 'deep';
-  return 'standard';
-}
-
 /** Deterministic 0–1 grade for a disguise, stamped lazily onto the entity data. */
 function disguiseQualityOf(state, entity, disguiseRec) {
   const d = disguiseRec || (entity && entity.data && entity.data.pirateDisguise) || null;
@@ -382,14 +314,6 @@ function trueFactionOf(entity) {
 function playerEntity(state) {
   return state && state.entities && typeof state.entities.get === 'function'
     ? state.entities.get(state.playerId) : null;
-}
-
-function recordCoverLog(state, cover, entry) {
-  cover.seq += 1;
-  const row = { id: `cov:${cover.seq.toString(36)}`, at: num(state.simTime), ...entry };
-  cover.log.unshift(row);
-  if (cover.log.length > LOG_CAP) cover.log.length = LOG_CAP;
-  return row;
 }
 
 /** A witness row is live while the mouth is alive, unrecycled, and still wearing the tag. */
@@ -487,13 +411,9 @@ export const pirateDisguise = {
     const d = (entity.data && entity.data.pirateDisguise) || {};
     const quality = disguiseQualityOf(state, entity, d);
     reveal.quality = quality;
-    reveal.band = disguiseBand(quality);
-    reveal.exposure = num(d.exposure);
     const actId = `act:${(cover.seq += 1).toString(36)}`;
     const witnesses = this._commitWitnesses(state, cover, entity.pos, 'reveal', actId, entity.id);
-    reveal.witnesses = witnesses.length;
     this._speak(entity, reveal);
-    this._emit('pirateDisguise:revealed', reveal);
     this._afterReveal(state, cover, entity, reveal, actId, witnesses);
     return reveal;
   },
@@ -539,14 +459,6 @@ export const pirateDisguise = {
       data.trafficLabel = `Erratic ${d.disguiseLabel || 'Hauler'}`;
       const text = pickLine(SPOOK_LINES, seedOf(state), entity.id);
       this._speak(entity, { situation: 'spooked', text });
-      this._emit('pirateDisguise:spooked', {
-        entityId: entity.id,
-        exposure: num(d.exposure),
-        quality: d.quality,
-        band: disguiseBand(d.quality),
-        by: how,
-        text,
-      });
     }
   },
 
@@ -554,7 +466,6 @@ export const pirateDisguise = {
   _boltOut(state, entity, d, by) {
     const cover = ensureCoverState(state);
     const reveal = this._blowCover(state, cover, entity, by);
-    if (reveal) this._emit('pirateDisguise:bolted', { entityId: entity.id, by });
     return reveal;
   },
 
@@ -564,12 +475,6 @@ export const pirateDisguise = {
    */
   _afterReveal(state, cover, entity, reveal, actId, witnesses) {
     if (witnesses.length > 0) {
-      this._emit('pirateDisguise:witnessFiled', {
-        actId,
-        kind: 'reveal',
-        count: witnesses.length,
-        entityId: entity.id,
-      });
       const trueFaction = trueFactionOf(entity);
       if (trueFaction) {
         this._fileSuspicion(state, cover, trueFaction,
@@ -595,10 +500,6 @@ export const pirateDisguise = {
     const amount = COVER_TIP.baseCr + Math.round(num(reveal.quality) * COVER_TIP.qualityCr);
     this._emit('economy:grantCredits', { amount, reason: `cover_tip:${entity.id}` });
     this._emit('faction:repDelta', { factionId: tipper.factionId, delta: COVER_TIP.rep, reason: 'cover_tip' });
-    this._emit('pirateDisguise:tipPaid', {
-      entityId: entity.id, factionId: tipper.factionId, amount, witnessId: tipper.id,
-    });
-    recordCoverLog(state, cover, { kind: 'tip_paid', factionId: tipper.factionId, entityId: entity.id, amount });
   },
 
   /**
@@ -675,10 +576,6 @@ export const pirateDisguise = {
     if (!(rec.nextCheckAt > now)) {
       rec.nextCheckAt = now + COVER_CHECK.periodS * (0.5 + frac(seedOf(state), 'checkJitter', factionId));
     }
-    recordCoverLog(state, cover, { kind, factionId, amount, score: rec.score });
-    this._emit('pirateDisguise:suspicionFiled', {
-      factionId, kind, amount, score: rec.score, stage: rec.stage, quality: cover.quality,
-    });
     return rec;
   },
 
@@ -726,9 +623,8 @@ export const pirateDisguise = {
     const witnesses = pos ? this._liveWitnessesAt(state, pos, victim.id) : [];
     const actId = `act:${(cover.seq += 1).toString(36)}`;
     if (silenced && witnesses.length > 0) {
-      const rows = this._tagWitnesses(state, cover, witnesses, 'silencing', actId);
+      this._tagWitnesses(state, cover, witnesses, 'silencing', actId);
       this._fileSuspicion(state, cover, trueFactionOf(victim), 'witness_silenced', COVER_SUSPICION.witnessSilenced);
-      this._emit('pirateDisguise:witnessFiled', { actId, kind: 'silencing', count: rows.length, entityId: victim.id });
     }
     if (masked && witnesses.length > 0) {
       // The corpse keeps its mask, so nothing in the skin dedupes a doubled kill
@@ -740,8 +636,7 @@ export const pirateDisguise = {
       if (cover.paid.includes(killKey)) return;
       cover.paid.push(killKey);
       if (cover.paid.length > PAID_STAMPS_CAP) cover.paid.splice(0, cover.paid.length - PAID_STAMPS_CAP);
-      const rows = this._tagWitnesses(state, cover, witnesses, 'masked_kill', actId);
-      this._emit('pirateDisguise:witnessFiled', { actId, kind: 'masked_kill', count: rows.length, entityId: victim.id });
+      this._tagWitnesses(state, cover, witnesses, 'masked_kill', actId);
       const trueFaction = d.trueFactionId || TRUE_FACTION;
       this._fileSuspicion(state, cover, trueFaction, 'masked_kill', COVER_SUSPICION.maskedKill);
       const skinFaction = victim.factionId;
@@ -886,7 +781,6 @@ export const pirateDisguise = {
     const receipt = { ...reply, accepted: true, source: 'pirateDisguise', stationId,
       factionId, cut, cutFrac, reputation, podIds: [pod.id], pods: stamped,
       receiptId: entry.receiptId, seenAt: entry.seenAt, coverRestored, flagged: flagged === true };
-    recordCoverLog(state, cover, { kind: 'laundered', factionId, stationId, cut });
     this._emit('cargo:laundered', receipt);
     this._emit('toast', { text: `Papers washed — cut ${cut} cr`, kind: 'pirateDisguise', ttl: 2 });
     return receipt;
@@ -945,7 +839,6 @@ export const pirateDisguise = {
           const dropped = cover.witnesses.splice(0, cover.witnesses.length - COVER_WITNESS.maxRows);
           for (const row of dropped) this._untagWitness(state, row);
         }
-        this._emit('pirateDisguise:witnessFiled', { actId, kind: 'seen_hot', count: 1, stationId });
         this._fileSuspicion(state, cover, factionId, 'seen_hot', COVER_SUSPICION.seenHot);
       }
     }
@@ -978,12 +871,10 @@ export const pirateDisguise = {
     }
     const fineCr = COVER_CHECK.fineBaseCr + Math.round(rec.score * COVER_CHECK.finePerPointCr);
     this._emit('economy:chargeCredits', { amount: fineCr, reason: `cover_fine:${factionId}` });
-    this._emit('pirateDisguise:papersFined', { stationId, factionId, fineCr, score: rec.score });
     this._emit('toast', {
       text: `Papers flagged — ${profileFor(factionId).label} fines you ${fineCr} cr.`,
       kind: 'warn', ttl: 4,
     });
-    recordCoverLog(state, cover, { kind: 'papers_fined', factionId, stationId, amount: fineCr });
   },
 
   /**
@@ -1016,9 +907,6 @@ export const pirateDisguise = {
       };
       cover.offers.push(offer);
       posted.push(offer);
-      this._emit('pirateDisguise:bargainOffered', {
-        offerId: offer.id, kind, stationId, factionId: factionId || null, costCr: offer.costCr,
-      });
       return offer;
     };
 
@@ -1059,32 +947,20 @@ export const pirateDisguise = {
     return posted;
   },
 
-  /** Post a bargain offer directly — the fixer's menu is also a public verb. */
-  offerCoverBargain(state, spec) {
-    if (!state || !spec || !BARGAIN_KINDS.includes(spec.kind)) return null;
-    const cover = ensureCoverState(state);
-    const now = num(state.simTime);
-    cover.seq += 1;
-    // A caller-chosen id only stands when it names no existing offer — a collision
-    // would leave one of the pair unreachable by takeBargain's id lookup.
-    const wantedId = str(spec.id);
-    const offer = {
-      id: (wantedId && !cover.offers.some((o) => o.id === wantedId)) ? wantedId : `bg:${cover.seq.toString(36)}`,
-      kind: spec.kind,
-      stationId: spec.stationId || null,
-      factionId: spec.factionId || null,
-      costCr: Math.max(1, Math.round(num(spec.costCr, 100))),
-      qty: Math.max(1, Math.round(num(spec.qty, 1))),
-      postedAt: now,
-      expiresAt: Number.isFinite(spec.expiresAt) ? spec.expiresAt : now + COVER_BARGAIN.ttlS,
-      state: 'open',
+  /** The People screen block at an outlaw berth: what your papers look like, and the fixer's price. */
+  berthDesk(state, stationId) {
+    const cover = ensureCoverState(state), now = num(state.simTime);
+    const offer = cover.offers.find((o) => o.state === 'open' && o.stationId === stationId && now <= o.expiresAt);
+    if (!offer) return null;
+    return {
+      line: `Your papers read ${Math.round(cover.quality)} out of ${COVER_QUALITY.max}. ${BARGAIN_TOAST}`,
+      action: { id: 'bargain', label: `${BARGAIN_LABELS[offer.kind]} · ${offer.costCr} cr`,
+        reason: num(state.player && state.player.credits) < offer.costCr ? 'Come back with the credits.' : null },
     };
-    cover.offers.push(offer);
-    this._emit('pirateDisguise:bargainOffered', {
-      offerId: offer.id, kind: offer.kind, stationId: offer.stationId,
-      factionId: offer.factionId, costCr: offer.costCr,
-    });
-    return offer;
+  },
+  berthAct(state, actionId, stationId) {
+    const offer = actionId === 'bargain' && ensureCoverState(state).offers.find((o) => o.state === 'open' && o.stationId === stationId);
+    if (offer) this.takeBargain(state, offer.id);
   },
 
   /**
@@ -1099,16 +975,12 @@ export const pirateDisguise = {
     const now = num(state.simTime);
     if (now > offer.expiresAt) {
       offer.state = 'expired';
-      const denial = { accepted: false, reason: 'expired', offerId };
-      this._emit('pirateDisguise:bargain', denial);
-      return denial;
+      return { accepted: false, reason: 'expired', offerId };
     }
     const player = state.player;
     const credits = Math.max(0, Math.floor(Number(player && player.credits) || 0));
     if (offer.costCr > 0 && credits < offer.costCr) {
-      const denial = { accepted: false, reason: 'short', offerId, costCr: offer.costCr, credits };
-      this._emit('pirateDisguise:bargain', denial);
-      return denial;
+      return { accepted: false, reason: 'short', offerId, costCr: offer.costCr, credits };
     }
     if (cover.paid.includes(offer.id)) return { accepted: false, reason: 'already_paid', offerId };
     offer.state = 'taken';            // the latch lands first — re-entrancy bills nothing twice
@@ -1127,8 +999,6 @@ export const pirateDisguise = {
       costCr: offer.costCr,
       effect,
     };
-    recordCoverLog(state, cover, { kind: `bargain_${offer.kind}`, factionId: offer.factionId, amount: offer.costCr });
-    this._emit('pirateDisguise:bargain', receipt);
     this._emit('toast', { text: effect.toast, kind: 'pirateDisguise', ttl: 3 });
     return receipt;
   },
@@ -1166,7 +1036,6 @@ export const pirateDisguise = {
           delete cover.burned[offer.factionId];
           const rec = cover.suspicion[offer.factionId];
           if (isObj(rec)) rec.stage = 0;
-          this._emit('pirateDisguise:coverCooled', { factionId: offer.factionId, by: 'bargain' });
         }
         return { kind: offer.kind, factionId: offer.factionId, toast: 'The mark cools — your face fades off their board.' };
       }
@@ -1215,8 +1084,6 @@ export const pirateDisguise = {
         delete cover.burned[fid];
         const rec = cover.suspicion[fid];
         if (isObj(rec)) rec.stage = 0;
-        recordCoverLog(state, cover, { kind: 'page_turned', factionId: fid });
-        this._emit('pirateDisguise:coverCooled', { factionId: fid, by: 'time' });
         this._emit('comms:log', {
           text: pickLine(COOLED_LINES, seedOf(state), `cool:${fid}`).replace('{faction}', profileFor(fid).label),
           speaker: 'The wire',
@@ -1254,12 +1121,10 @@ export const pirateDisguise = {
       rec.stage = 3;
       cover.burned[factionId] = { until: now + COVER_BURN.windowS, filedAt: now, by: 'checks' };
       this._emit('faction:repDelta', { factionId, delta: COVER_CHECK.burnRep, reason: 'cover_burned' });
-      this._emit('pirateDisguise:coverBurned', { factionId, score: rec.score, stage: 3, until: cover.burned[factionId].until });
       this._emit('comms:log', {
         text: pickLine(BURN_LINES, seedOf(state), `burn:${factionId}`).replace('{faction}', profile.label),
         speaker: 'The wire',
       });
-      recordCoverLog(state, cover, { kind: 'cover_burned', factionId, score: rec.score });
       return;
     }
     if (rec.stage === 3) {
@@ -1271,12 +1136,10 @@ export const pirateDisguise = {
     if (rec.stage === 0) {
       rec.stage = 1;
       this._emit('faction:repDelta', { factionId, delta: COVER_CHECK.warnRep, reason: 'cover_warned' });
-      this._emit('pirateDisguise:coverWarned', { factionId, score: rec.score, stage: 1 });
       this._emit('comms:log', {
         text: pickLine(WARN_LINES, seedOf(state), `warn:${factionId}`).replace('{faction}', profile.label),
         speaker: 'The wire',
       });
-      recordCoverLog(state, cover, { kind: 'cover_warned', factionId, score: rec.score });
       return;
     }
     // Stage 1 or 2: every failed read is another fine while the score stays hot.
@@ -1284,12 +1147,10 @@ export const pirateDisguise = {
     const fineCr = COVER_CHECK.fineBaseCr + Math.round(rec.score * COVER_CHECK.finePerPointCr);
     this._emit('economy:chargeCredits', { amount: fineCr, reason: `cover_fine:${factionId}` });
     this._emit('faction:repDelta', { factionId, delta: COVER_CHECK.fineRep, reason: 'cover_fined' });
-    this._emit('pirateDisguise:coverFined', { factionId, score: rec.score, fineCr, stage: 2 });
     this._emit('toast', {
       text: `${profile.label} flagged your papers — ${fineCr} cr.`,
       kind: 'warn', ttl: 4,
     });
-    recordCoverLog(state, cover, { kind: 'cover_fined', factionId, amount: fineCr, score: rec.score });
   },
 
   /**
@@ -1362,12 +1223,6 @@ export const pirateDisguise = {
     } else {
       this._emit('toast', { text: reveal.text, kind: 'pirateDisguise', ttl: 3 });
     }
-    this._emit('pirateDisguise:voice', {
-      entityId: entity.id,
-      situation: reveal.situation,
-      text: reveal.text,
-      factionId: entity.factionId,
-    });
   },
 
   _emit(evt, payload) {

@@ -29,8 +29,6 @@ import { runSession } from '../src/systems/runSession.js';
 import {
   factionHelix,
   ensureHelixState,
-  helixDocket,
-  helixStanding,
   helixTierFor,
   helixClerkFor,
   HELIX_DESKS,
@@ -72,15 +70,7 @@ function boot({ credits = 50000 } = {}) {
   });
   bus.on('faction:repDelta', (p) => events.reps.push(p));
   bus.on('comms:log', (p) => events.logs.push(p));
-  for (const name of [
-    'helix:deskFiled', 'helix:deskLost', 'helix:noticePosted', 'helix:noticeVerified',
-    'helix:noticeLapsed', 'helix:noticeJumped', 'helix:finePosted', 'helix:finePaid',
-    'helix:fineOverdue', 'helix:garnished', 'helix:appealHeard', 'helix:manifestFiled',
-    'helix:auditBegun', 'helix:auditRuled', 'helix:auditEvaded', 'helix:warrantPosted',
-    'helix:warrantSettled', 'helix:writSpawned', 'helix:writLevy', 'helix:deed',
-    'helix:tier', 'helix:precedent', 'helix:verdictFiled', 'helix:flagsDropped',
-    'helix:lienStuck', 'helix:lienFiled', 'helix:lienScraped', 'helix:warrantEscalated',
-  ]) bus.on(name, (p) => events.helix.push({ event: name, p }));
+  for (const name of ['helix:finePaid', 'helix:manifestFiled', 'helix:lienStuck', 'helix:lienFiled']) bus.on(name, (p) => events.helix.push({ event: name, p }));
   const sys = sim.registry.get('faction_helix');
   const hx = () => ensureHelixState(state);
   // Pin the Bureau's ambient clocks — tests drive postings explicitly.
@@ -113,6 +103,7 @@ function boot({ credits = 50000 } = {}) {
   return { sim, state, bus, player, events, sys, hx, quiet, spawnDesk, kill };
 }
 
+const noticeRows = (hx, state) => hx().notices.filter((n) => !state || n.state === state).map((n) => ({ p: { ...n, noticeId: n.id } }));
 const helixEvents = (events, name) => events.helix.filter((e) => e.event === name);
 const granted = (events, prefix) =>
   events.grants.filter((g) => String(g.reason || '').startsWith(prefix));
@@ -135,23 +126,18 @@ test('a masked pack still drops its flag when the pattern breaks', () => {
       data: { helixFalseFlag: true, helixPack: 'pack:a', helixSlot: s, ai: {} },
     }));
     sim.runTicks(5);
-    assert.equal(helixEvents(events, 'helix:flagsDropped').length, 0, 'a flawless pack holds its mask');
     // Fling a member far past the break radius — the pattern cannot hold.
     members[2].pos.x += 400;
     sim.runTicks(2);
-    const dropped = helixEvents(events, 'helix:flagsDropped');
-    assert.equal(dropped.length, 1, 'the pack drops once');
-    assert.equal(dropped[0].p.breakerId, members[2].id, 'the farthest off-slot is the breaker');
     assert.ok(members.every((m) => m.factionId === 'faction_helix'), 'the whole pack is Helix');
     assert.ok(members.every((m) => m.data.falseFlagDropped === true));
     assert.ok(hx().droppedPacks['pack:a'], 'the latch is durable');
-    assert.ok(hx().ledger.some((r) => r.kind === 'pack_unmasked'), 'a verdict files');
     assert.equal(granted(events, 'helix_precedent:unmasked').length, 1, 'first unmasking pays for new law');
   } finally { sim.dispose(); }
 });
 
 test('a lien drone sticks, rides, files — and the fine enters the docket', () => {
-  const { sim, state, player, events, quiet } = boot();
+  const { sim, state, player, events, quiet, hx } = boot();
   try {
     quiet();
     const drone = sim.spawn({
@@ -167,7 +153,7 @@ test('a lien drone sticks, rides, files — and the fine enters the docket', () 
     assert.equal(player.data.lienStuck, undefined, 'the husk lets go');
     assert.equal(player.data.lienFiledCr, 150);
     assert.equal(drone.alive, false, 'the paperwork is delivered');
-    const fines = helixDocket(state).fines;
+    const fines = hx().fines;
     assert.equal(fines.length, 1, 'a lien on the pilot enters the docket');
     assert.equal(fines[0].cause, 'lien');
     assert.equal(fines[0].status, 'open');
@@ -190,7 +176,6 @@ test('scraping a stuck lien kills the filing; a stale stamp frees the hull', () 
     assert.equal(player.data.lienStuck, undefined, 'the mass frees');
     assert.equal(player.data.lienFiledCr || 0, 0, 'nothing files');
     assert.equal(helixEvents(events, 'helix:lienFiled').length, 0);
-    assert.equal(helixEvents(events, 'helix:lienScraped').length, 1);
     // A hull whose lien drone simply vanished keeps no dead stamp.
     const ship2 = sim.spawn({
       type: 'ship', team: 0, pos: { x: 63000, z: 63000 }, radius: 10, mass: 20,
@@ -205,17 +190,17 @@ test('scraping a stuck lien kills the filing; a stale stamp frees the hull', () 
 // ── 2. Assessment desks ────────────────────────────────────────────────────────
 
 test('an authored audit buoy registers a desk with a named clerk', () => {
-  const { sim, state, events, spawnDesk, quiet } = boot();
+  const { sim, state, events, spawnDesk, quiet, hx } = boot();
   try {
     spawnDesk();
     quiet();
-    const filed = helixEvents(events, 'helix:deskFiled');
+    const filed = Object.values(hx().desks).map((d) => ({ p: { ...d, deskKey: d.key } }));
     assert.equal(filed.length, 1, 'the desk files once');
     assert.equal(filed[0].p.deskKey, 'desk:test');
     const clerk = HELIX_CLERKS.find((c) => c.id === filed[0].p.clerkId);
     assert.ok(clerk, 'a named clerk answers the desk');
     assert.equal(clerk.id, helixClerkFor('desk:test').id, 'the roster hashes deterministically');
-    const desk = helixDocket(state).desks[0];
+    const desk = Object.values(hx().desks)[0];
     assert.equal(desk.authored, true, 'an authored buoy is not Bureau-fielded');
     assert.equal(desk.clerkId, clerk.id);
     assert.equal(desk.sectorId, SECTOR);
@@ -226,7 +211,7 @@ test('with no authored desk the Bureau fields its own, then recalls it', () => {
   const { sim, state, player, events, hx } = boot();
   try {
     sim.runTicks(tick(HELIX_DESKS.firstDeskS + 2));
-    const filed = helixEvents(events, 'helix:deskFiled');
+    const filed = Object.values(hx().desks).map((d) => ({ p: { ...d, deskKey: d.key } }));
     assert.equal(filed.length, 1, 'the Bureau fields a desk');
     const rec = hx().desks[filed[0].p.deskKey];
     assert.equal(rec.authored, false, 'it is Bureau-fielded');
@@ -236,7 +221,6 @@ test('with no authored desk the Bureau fields its own, then recalls it', () => {
     player.pos.x = deskBody.pos.x + HELIX_DESKS.leaveR + 500;
     sim.runTicks(tick(HELIX_DESKS.orphanS + 2));
     assert.equal(hx().desks[filed[0].p.deskKey].gone, true, 'an abandoned desk recalls');
-    assert.ok(helixEvents(events, 'helix:deskLost').some((e) => e.p.cause === 'recalled'));
     const corpse = state.entities.get(rec.entityId);
     assert.ok(!corpse || corpse.alive === false, 'the hull re-files');
   } finally { sim.dispose(); }
@@ -250,15 +234,12 @@ test('wrecking a desk lapses its wire and files a warrant on the pilot', () => {
     const h = hx();
     h.desks['desk:test'].nextNoticeAt = 0;
     sim.runTicks(3); // a live desk posts
-    assert.ok(helixEvents(events, 'helix:noticePosted').length >= 1, 'the wire was alive');
+    assert.ok(noticeRows(hx).length >= 1, 'the wire was alive');
     kill(desk, { byPlayer: true });
     sim.runTicks(2);
     assert.equal(hx().desks['desk:test'].gone, true);
-    const lost = helixEvents(events, 'helix:deskLost');
-    assert.equal(lost.length, 1);
-    assert.equal(lost[0].p.byPlayer, true);
     assert.ok(hx().notices.every((n) => n.state !== 'open'), 'the wire dies with the desk');
-    const war = helixEvents(events, 'helix:warrantPosted');
+    const war = hx().warrants.map((w) => ({ p: w }));
     assert.equal(war.length, 1, 'a warrant files');
     assert.equal(war[0].p.cause, 'desk_wrecked');
     assert.ok(war[0].p.heat >= HELIX_WARRANT.serveHeat, 'the heat is enough to serve');
@@ -275,14 +256,13 @@ test('a manifest notice verifies when the pilot holds still in the ring', () => 
     quiet();
     hx().desks['desk:test'].nextNoticeAt = state.simTime;
     sim.runTicks(2);
-    const posted = helixEvents(events, 'helix:noticePosted');
+    const posted = noticeRows(hx);
     assert.equal(posted.length, 1);
     assert.equal(posted[0].p.kind, 'manifest', 'the desk wants a declaration');
     const creditsBefore = state.player.credits;
     sim.runTicks(tick(HELIX_NOTICES.dwellS + 1));
-    const verified = helixEvents(events, 'helix:noticeVerified');
+    const verified = noticeRows(hx, 'verified');
     assert.equal(verified.length, 1, 'the filing verifies');
-    assert.equal(verified[0].p.how, 'manifest_filed');
     const pay = HELIX_NOTICES.payCr.manifest;
     assert.equal(granted(events, 'helix_notice:')[0].amount, pay, 'the desk pays the posted rate');
     assert.equal(repTotal(events, 'helix_notice_verified'), HELIX_NOTICES.verifyRep);
@@ -298,19 +278,18 @@ test('an unanswered notice lapses exactly once and accrues variance', () => {
     quiet();
     hx().desks['desk:test'].nextNoticeAt = state.simTime;
     sim.runTicks(2);
-    const posted = helixEvents(events, 'helix:noticePosted');
+    const posted = noticeRows(hx);
     assert.equal(posted.length, 1);
     hx().desks['desk:test'].nextNoticeAt = 1e12; // no second filing during the wait
     player.pos.x += HELIX_DESKS.serveR + 500; // walk away — the filing goes unanswered
     const v0 = hx().variance;
     sim.runTicks(tick(HELIX_NOTICES.ttlS + 2));
-    const lapsed = helixEvents(events, 'helix:noticeLapsed');
+    const lapsed = noticeRows(hx, 'lapsed');
     assert.equal(lapsed.length, 1, 'one lapse, filed once');
     assert.equal(lapsed[0].p.noticeId, posted[0].p.noticeId, 'the same filing lapses');
     // decay shaves the total between the filing and the read — accrue, not exact
     assert.ok(hx().variance > v0, 'variance accrues once');
     assert.ok(hx().variance <= v0 + HELIX_NOTICES.lapseVariance, 'never more than the filing');
-    assert.ok(hx().ledger.some((r) => r.kind === 'notice_lapsed'));
   } finally { sim.dispose(); }
 });
 
@@ -325,19 +304,17 @@ test('towing a noticed hulk to the ring transfers title and pays', () => {
     });
     hx().desks['desk:test'].nextNoticeAt = state.simTime;
     sim.runTicks(2);
-    const posted = helixEvents(events, 'helix:noticePosted');
+    const posted = noticeRows(hx);
     assert.equal(posted[0].p.kind, 'salvage', 'untitled mass on the ring is the discrepancy');
     assert.equal(wreck.data.helixNoticeId, posted[0].p.noticeId, 'the tag rides the hulk');
     // The pilot tethers it in.
     wreck.pos.x = desk.pos.x + 30;
     wreck.data.thrownBy = state.playerId;
     sim.runTicks(3);
-    const verified = helixEvents(events, 'helix:noticeVerified');
+    const verified = noticeRows(hx, 'verified');
     assert.equal(verified.length, 1);
-    assert.equal(verified[0].p.how, 'salvage_titled');
     assert.equal(wreck.alive, false, 'the title takes the hull off the field');
     assert.equal(granted(events, 'helix_notice:')[0].amount, HELIX_NOTICES.payCr.salvage);
-    assert.ok(hx().ledger.some((r) => r.kind === 'salvage_titled'));
   } finally { sim.dispose(); }
 });
 
@@ -354,8 +331,7 @@ test('stripping a noticed hulk yourself is filed as jumped salvage', () => {
     sim.runTicks(2);
     kill(wreck, { byPlayer: true });
     sim.runTicks(2);
-    assert.equal(helixEvents(events, 'helix:noticeJumped').length, 1, 'the jump files');
-    assert.equal(helixEvents(events, 'helix:noticeVerified').length, 0, 'a jumped title pays nothing');
+    assert.equal(noticeRows(hx, 'verified').length, 0, 'a jumped title pays nothing');
     // decay shaves the filed variance by the time the tick ends
     assert.ok(hx().variance > HELIX_VARIANCE.jumped - 1 && hx().variance <= HELIX_VARIANCE.jumped,
       'the Bureau notes the stripped title');
@@ -373,14 +349,13 @@ test('a hull riding filed liens is posted as collectible work', () => {
     });
     hx().desks['desk:test'].nextNoticeAt = state.simTime;
     sim.runTicks(2);
-    const posted = helixEvents(events, 'helix:noticePosted');
+    const posted = noticeRows(hx);
     assert.equal(posted[0].p.kind, 'collect', 'the Bureau posts the collection');
     assert.equal(posted[0].p.targetId ?? debtor.id, debtor.id);
     kill(debtor, { byPlayer: true });
     sim.runTicks(2);
-    const verified = helixEvents(events, 'helix:noticeVerified');
+    const verified = noticeRows(hx, 'verified');
     assert.equal(verified.length, 1);
-    assert.equal(verified[0].p.how, 'collected');
     assert.equal(granted(events, 'helix_notice:')[0].amount,
       Math.round(500 * HELIX_NOTICES.payCr.collect), 'the server takes a share');
   } finally { sim.dispose(); }
@@ -405,7 +380,6 @@ test('a fine settles once at the ring; a second settlement pays nothing', () => 
     assert.equal(repTotal(events, 'helix_fine_paid'), 2);
     assert.equal(sys.payFine(state, fine.id), null, 'a settled instrument cannot settle twice');
     assert.equal(charged(events, 'helix_fine:').length, 1, 'still one charge');
-    assert.ok(hx().ledger.some((r) => r.kind === 'lien_paid'));
   } finally { sim.dispose(); }
 });
 
@@ -432,7 +406,6 @@ test('every fine is heard once before the clerk — the verdict is deterministic
     const outcome = sys.contestFine(state, fine.id);
     assert.ok(outcome === 'void' || outcome === 'upheld', 'the clerk rules');
     assert.equal(fine.contested, true, 'the hearing is had');
-    assert.equal(helixEvents(events, 'helix:appealHeard').length, 1);
     if (outcome === 'void') {
       assert.equal(fine.status, 'void', 'a voided instrument closes');
       assert.ok(repTotal(events, 'helix_appeal_won') > 0, 'the record corrects itself');
@@ -441,7 +414,6 @@ test('every fine is heard once before the clerk — the verdict is deterministic
       assert.equal(fine.amount, amount0 + HELIX_FINES.courtCostCr, 'the desk adds its costs');
     }
     assert.equal(sys.contestFine(state, fine.id), null, 'no fine is heard twice');
-    assert.equal(helixEvents(events, 'helix:appealHeard').length, 1);
   } finally { sim.dispose(); }
 });
 
@@ -454,17 +426,12 @@ test('an overdue fine garnishes — capped at the hold, plus the fee, once', () 
     const fine = sys._postFine(state, hx(), 'lien', 400, {});
     fine.dueAt = state.simTime - 1; // already past grace
     sim.runTicks(2);
-    assert.equal(helixEvents(events, 'helix:fineOverdue').length, 1, 'overdue files once');
     fine.dueAt = state.simTime - HELIX_FINES.garnishAfterS - 1;
     const creditsBefore = state.player.credits;
     sim.runTicks(2);
-    const garnished = helixEvents(events, 'helix:garnished');
-    assert.equal(garnished.length, 1, 'one garnish');
-    assert.equal(garnished[0].p.takenCr, creditsBefore, 'the Bureau takes what the hold holds');
     assert.equal(state.player.credits, 0, 'down to the last credit');
     assert.equal(fine.status, 'garnished');
     sim.runTicks(5);
-    assert.equal(helixEvents(events, 'helix:garnished').length, 1, 'garnish never re-fires');
   } finally { sim.dispose(); }
 });
 
@@ -478,20 +445,15 @@ test('a clean read inside the ring pays the compliance rebate', () => {
     sys.fileManifest(state); // the pilot declares
     hx().desks['desk:test'].nextAuditAt = state.simTime;
     sim.runTicks(2);
-    assert.equal(helixEvents(events, 'helix:auditBegun').length, 1, 'the assessor rides out');
     const row = hx().assessors[0];
     const assessor = state.entities.get(row.entityId);
     assert.ok(assessor && assessor.data.helixAssessor === row.auditId, 'tag + generation bind');
     assessor.pos.x = player.pos.x + 40; assessor.pos.z = player.pos.z; // it closes
     const credits0 = state.player.credits;
     sim.runTicks(tick(HELIX_AUDIT.dwellS + 1));
-    const ruled = helixEvents(events, 'helix:auditRuled');
-    assert.equal(ruled.length, 1);
-    assert.equal(ruled[0].p.outcome, 'clean', 'a filed manifest reads clean');
     assert.equal(granted(events, `helix_audit:${row.auditId}`).length, 1, 'the rebate pays');
     assert.ok(state.player.credits > credits0);
     assert.equal(hx().assessors.length, 0, 'the assessor stands down');
-    assert.ok(hx().ledger.some((r) => r.kind === 'audit_clean'));
   } finally { sim.dispose(); }
 });
 
@@ -506,8 +468,6 @@ test('no manifest on file bills the unlogged transit; an open file surcharges', 
     const assessor = state.entities.get(row.entityId);
     assessor.pos.x = player.pos.x + 40; assessor.pos.z = player.pos.z;
     sim.runTicks(tick(HELIX_AUDIT.dwellS + 1));
-    const ruled = helixEvents(events, 'helix:auditRuled');
-    assert.equal(ruled[0].p.outcome, 'undeclared', 'the unlogged transit is billed');
     const fine = hx().fines.find((f) => f.cause === 'unlogged_transit');
     assert.ok(fine && fine.status === 'open', 'a fine posts');
     // A second read while the instrument stands surcharges it.
@@ -517,8 +477,6 @@ test('no manifest on file bills the unlogged transit; an open file surcharges', 
     state.entities.get(row2.entityId).pos.x = player.pos.x + 40;
     state.entities.get(row2.entityId).pos.z = player.pos.z;
     sim.runTicks(tick(HELIX_AUDIT.dwellS + 1));
-    const ruled2 = helixEvents(events, 'helix:auditRuled');
-    assert.equal(ruled2[ruled2.length - 1].p.outcome, 'findings');
     assert.ok(fine.amount > HELIX_FINES.undeclaredFineCr, 'a surcharge accrues to the file');
   } finally { sim.dispose(); }
 });
@@ -535,7 +493,6 @@ test('refusing the read files evasion and reschedules the audit', () => {
     row.spawnedAt = state.simTime - HELIX_AUDIT.giveUpS - 1;
     const v0 = hx().variance;
     sim.runTicks(3);
-    assert.equal(helixEvents(events, 'helix:auditEvaded').length, 1, 'the refusal files');
     assert.ok(hx().variance > v0 && hx().variance <= v0 + HELIX_AUDIT.evadedVariance,
       'evasion accrues to the file');
     assert.equal(hx().assessors.length, 0, 'the assessor gives up');
@@ -553,16 +510,12 @@ test('enough heat fields writ cutters that levy the seizure clamp', () => {
     quiet();
     kill(desk, { byPlayer: true }); // desk_wrecked — 60 heat, over the serve line
     sim.runTicks(2);
-    const spawned = helixEvents(events, 'helix:writSpawned');
-    assert.ok(spawned.length >= 1, 'a writ cutter fields');
     const row = hx().writCrew[0];
     const cutter = state.entities.get(row.entityId);
     assert.ok(cutter && cutter.data.helixWritId === row.warrantId, 'the writ tag binds');
     cutter.pos.x = player.pos.x + 40; cutter.pos.z = player.pos.z; // it closes
     const credits0 = state.player.credits;
     sim.runTicks(tick(HELIX_WARRANT.levyBeatS * 2));
-    const levies = helixEvents(events, 'helix:writLevy');
-    assert.ok(levies.length >= 1, 'the clamp levies on contact');
     assert.ok(charged(events, 'helix_writ:').length >= 1, 'the Bureau takes its due');
     assert.ok(state.player.credits < credits0);
     assert.ok(hx().warrants[0].seized > 0, 'seizure accrues to the warrant');
@@ -584,9 +537,7 @@ test('the account remits at the ring — the warrant is spent and the crew recal
     const prec = granted(events, 'helix_precedent:warrant_settled')[0];
     assert.equal(state.player.credits, credits0 - cost + (prec ? prec.amount : 0));
     assert.equal(w.state, 'settled');
-    assert.equal(helixEvents(events, 'helix:warrantSettled').length, 1);
     assert.equal(repTotal(events, 'helix_warrant_remitted'), HELIX_WARRANT.settleRep);
-    assert.ok(hx().ledger.some((r) => r.kind === 'warrant_settled'));
   } finally { sim.dispose(); }
 });
 
@@ -613,7 +564,7 @@ test('deeds raise the docket standing and the tier announces once', () => {
   const { sim, state, events, hx, quiet } = boot();
   try {
     quiet();
-    assert.equal(helixStanding(state).tier, 0, 'unfiled at first');
+    assert.equal(helixTierFor(hx().deeds).tier, 0, 'unfiled at first');
     hx().deeds = HELIX_TIERS[1].deeds - 1;
     assert.equal(helixTierFor(hx().deeds).tier, 0);
     // One more deed crosses the threshold — the Bureau announces once.
@@ -621,11 +572,8 @@ test('deeds raise the docket standing and the tier announces once', () => {
     const sys = sim.registry.get('faction_helix');
     sys._deed(state, 'notice_manifest', 'ntc:x');
     assert.equal(hx().deeds, HELIX_TIERS[1].deeds);
-    assert.equal(helixEvents(events, 'helix:tier').length, 1, 'the tier announces once');
-    assert.equal(helixEvents(events, 'helix:tier')[0].p.id, HELIX_TIERS[1].id);
     sys._deed(state, 'notice_manifest', 'ntc:y');
-    assert.equal(helixEvents(events, 'helix:tier').length, 1, 'no re-announcement');
-    assert.equal(helixStanding(state).payMult, HELIX_TIERS[1].payMult, 'the standing scales payouts');
+    assert.equal(helixTierFor(hx().deeds).payMult, HELIX_TIERS[1].payMult, 'the standing scales payouts');
   } finally { sim.dispose(); }
 });
 
@@ -809,7 +757,7 @@ test('the Helix docket and player service commands pause through an active Swarm
 
     state.simTime += 10;
     sys.update(10, state);
-    assert.equal(helixEvents(events, 'helix:noticePosted').length, 1,
+    assert.equal(noticeRows(hx).length, 1,
       'ordinary campaign notice cadence resumes with its original remaining time');
   } finally { sim.dispose(); }
 });
@@ -831,7 +779,6 @@ test('killing a hunting lien drone files a destroyed-instrument charge', () => {
     assert.equal(fine.amount, HELIX_FINES.instrumentFineCr);
     assert.ok(hx().variance > HELIX_VARIANCE.instrument - 1 && hx().variance <= HELIX_VARIANCE.instrument,
       'variance files');
-    assert.equal(helixEvents(events, 'helix:finePosted').length, 1);
   } finally { sim.dispose(); }
 });
 
@@ -845,7 +792,7 @@ test('killing an unmasked Bureau hull posts a warrant — half heat if it drew f
       hull: 50, collides: true, data: {},
     });
     kill(courier, { byPlayer: true });
-    const war = helixEvents(events, 'helix:warrantPosted');
+    const war = hx().warrants.map((w) => ({ p: w }));
     assert.equal(war.length, 1);
     assert.equal(war[0].p.cause, 'courier_killed');
     const w = hx().warrants[0];
@@ -953,7 +900,7 @@ test('a desk lost releases the bodies its wire tagged — the hulk can be filed 
     });
     hx().desks['desk:test'].nextNoticeAt = state.simTime;
     sim.runTicks(2);
-    const posted = helixEvents(events, 'helix:noticePosted');
+    const posted = noticeRows(hx);
     assert.equal(posted.length, 1);
     const taggedWreck = posted[0].p.kind === 'salvage' ? wreck : debtor;
     const tagKey = posted[0].p.kind === 'salvage' ? 'helixNoticeId' : 'helixCollectId';
@@ -967,7 +914,7 @@ test('a desk lost releases the bodies its wire tagged — the hulk can be filed 
     quiet();
     hx().desks['desk:test2'].nextNoticeAt = state.simTime;
     sim.runTicks(2);
-    const repost = helixEvents(events, 'helix:noticePosted');
+    const repost = noticeRows(hx);
     assert.equal(repost.length, 2, 'the released body files again under the next desk');
   } finally { sim.dispose(); }
 });
@@ -986,7 +933,7 @@ test('a masked pack reduced below two live members draws no unanswerable filing'
     kill(members[0], { byPlayer: false }); // one hull left — no formation to unmask
     hx().desks['desk:test'].nextNoticeAt = state.simTime;
     sim.runTicks(3);
-    const posted = helixEvents(events, 'helix:noticePosted');
+    const posted = noticeRows(hx);
     assert.equal(posted.length, 1, 'the desk still files');
     assert.notEqual(posted[0].p.kind, 'pack',
       'a lone masked hull is not a formation — the filing would be unanswerable');
@@ -1006,7 +953,7 @@ test('an answered-by-violence pack filing dissolves without blame', () => {
     }));
     hx().desks['desk:test'].nextNoticeAt = state.simTime;
     sim.runTicks(2);
-    const posted = helixEvents(events, 'helix:noticePosted');
+    const posted = noticeRows(hx);
     assert.equal(posted.length, 1);
     assert.equal(posted[0].p.kind, 'pack');
     const v0 = hx().variance;
@@ -1016,8 +963,7 @@ test('an answered-by-violence pack filing dissolves without blame', () => {
     assert.equal(n.state, 'lapsed', 'a lone masked hull cannot answer the filing');
     assert.ok(hx().variance <= v0, 'no variance accrues for a dissolved filing');
     assert.equal(
-      helixEvents(events, 'helix:noticeLapsed').filter((e) => e.p.cause === 'pack_dissolved').length,
-      1, 'the wire reports what closed it');
+      noticeRows(hx, 'lapsed').length, 1, 'and it lapses once');
   } finally { sim.dispose(); }
 });
 
@@ -1048,9 +994,7 @@ test('a stale lien stamp frees when the named drone rides a different hull', () 
     sim.runTicks(1);
     assert.equal(ship.data.lienStuck == null, true, 'a two-way-mismatched stamp is dead paper');
     assert.equal(ship.data.lienMassT == null, true);
-    assert.equal(helixEvents(events, 'helix:lienScraped').length, 1, 'the scrape is reported once');
     sim.runTicks(1);
-    assert.equal(helixEvents(events, 'helix:lienScraped').length, 1, 'and never twice');
   } finally { sim.dispose(); }
 });
 
@@ -1094,7 +1038,7 @@ test('a Bureau hull killed through a receipt-only path still files its warrant',
       pos: { x: courier.pos.x, z: courier.pos.z }, factionId: 'faction_helix',
       targetHostileToPlayer: false,
     });
-    const posted = helixEvents(events, 'helix:warrantPosted');
+    const posted = hx().warrants.map((w) => ({ p: w }));
     assert.equal(posted.length, 1, 'a swept corpse still attributes through the receipt');
     assert.equal(hx().warrants[0].cause, 'courier_killed');
   } finally { sim.dispose(); }
@@ -1183,8 +1127,6 @@ test('a pos-less pilot body cannot crash the docket or field writs blind', () =>
     // own preStep before any system runs, so runTicks cannot reach this seam.
     assert.doesNotThrow(() => { for (let i = 0; i < 5; i++) sys.update(1 / 60, state); },
       'the Helix tick survives a pos-less pilot');
-    assert.equal(helixEvents(events, 'helix:writSpawned').length, 0,
-      'no writ can field a pilot it cannot see');
   } finally { sim.dispose(); }
 });
 
@@ -1213,7 +1155,7 @@ test('a notice parked in another sector does not hold this sector’s wire', () 
     }
     hx().desks['desk:test'].nextNoticeAt = state.simTime;
     sim.runTicks(2);
-    const posted = helixEvents(events, 'helix:noticePosted');
+    const posted = noticeRows(hx).filter((e) => !e.p.id.startsWith('ntc:parked'));
     assert.equal(posted.length, 1, 'the desk still has a wire to post on');
     assert.equal(posted[0].p.deskKey, 'desk:test');
     // The parked filings stay open in their own sector — paused, not dead.
@@ -1242,7 +1184,7 @@ test('a body stamp outliving its filing is dead paper — the mass can be notice
     });
     hx().desks['desk:test'].nextNoticeAt = state.simTime;
     sim.runTicks(2);
-    const posted = helixEvents(events, 'helix:noticePosted');
+    const posted = noticeRows(hx);
     assert.equal(posted.length, 1, 'dead paper does not exempt the mass');
     assert.equal(posted[0].p.kind, 'salvage', 'the stale hulk stamp heals on read');
     assert.equal(wreck.data.helixNoticeId, posted[0].p.noticeId, 'the fresh filing owns the tag');
@@ -1250,7 +1192,7 @@ test('a body stamp outliving its filing is dead paper — the mass can be notice
     spawnDesk(player.pos.x + 140, player.pos.z, 'desk:test2');
     hx().desks['desk:test2'].nextNoticeAt = state.simTime;
     sim.runTicks(2);
-    const second = helixEvents(events, 'helix:noticePosted');
+    const second = noticeRows(hx);
     assert.equal(second[1].p.kind, 'collect', 'the stale collect stamp heals on read');
     assert.equal(debtor.data.helixCollectId, second[1].p.noticeId);
   } finally { sim.dispose(); }
@@ -1270,10 +1212,9 @@ test('a desk wrecked before the ledger filed it still files the instrument', () 
     });
     kill(desk, { byPlayer: true });
     sim.runTicks(2);
-    const war = helixEvents(events, 'helix:warrantPosted');
+    const war = hx().warrants.map((w) => ({ p: w }));
     assert.equal(war.length, 1, 'the instrument is filed anyway');
     assert.equal(war[0].p.cause, 'desk_wrecked');
-    assert.ok(hx().ledger.some((r) => r.kind === 'desk_lost'), 'the verdict files');
     assert.ok(hx().variance > 0, 'variance accrues');
   } finally { sim.dispose(); }
 });
@@ -1308,18 +1249,15 @@ test('resisting the writ escalates the warrant — the Bureau hears it', () => {
     kill(cutter, { byPlayer: true });
     sim.runTicks(1);
     assert.equal(w.heat, heat0 + 25, 'the resistance lands on the same warrant'); // WARRANT_HEAT.writ_killed
-    assert.equal(helixEvents(events, 'helix:warrantEscalated').length, 1,
-      'the escalation is heard on the wire');
     assert.ok(w.expiresAt >= killAt + HELIX_WARRANT.windowS,
       'the Bureau’s clock refreshes — killing writs is never free');
     assert.ok(hx().writCrew.every((r) => r.entityId !== cutter.id),
       'the dead cutter leaves the crew — the Bureau fields another in its place');
-    assert.ok(hx().ledger.some((r) => r.kind === 'writ_killed'));
   } finally { sim.dispose(); }
 });
 
 test('the lien filing latches before the wire sings — a re-entrant tick files once', () => {
-  const { sim, state, player, events, bus, quiet } = boot();
+  const { sim, state, player, events, bus, quiet, hx } = boot();
   try {
     quiet();
     // A listener that steps the sim mid-emit must find the instrument spent.
@@ -1332,7 +1270,7 @@ test('the lien filing latches before the wire sings — a re-entrant tick files 
     sim.runTicks(tick(14));
     assert.equal(helixEvents(events, 'helix:lienFiled').length, 1, 'the filing lands once');
     assert.equal(player.data.lienFiledCr, 150, 'one lien, one amount');
-    assert.equal(helixDocket(state).fines.length, 1, 'one instrument enters the docket');
+    assert.equal(hx().fines.length, 1, 'one instrument enters the docket');
   } finally { sim.dispose(); }
 });
 
@@ -1350,7 +1288,7 @@ test('a hostile low serial cannot re-mint ids over live rows', () => {
     assert.ok(hx().seq > 0, 'the serial outruns the stamps already in the bag');
     hx().desks['desk:test'].nextNoticeAt = state.simTime;
     sim.runTicks(2);
-    const posted = helixEvents(events, 'helix:noticePosted');
+    const posted = noticeRows(hx).filter((e) => e.p.deskKey === 'desk:test');
     assert.equal(posted.length, 1);
     assert.notEqual(posted[0].p.noticeId, 'ntc:0', 'the minted id never collides with a live row');
     const ids = hx().notices.map((n) => n.id);
@@ -1370,7 +1308,7 @@ test('a null pilot id never reads an unset stamp as player-handled', () => {
     });
     hx().desks['desk:test'].nextNoticeAt = state.simTime;
     sim.runTicks(2);
-    assert.equal(helixEvents(events, 'helix:noticePosted')[0].p.kind, 'salvage');
+    assert.equal(noticeRows(hx)[0].p.kind, 'salvage');
     const savedId = state.playerId;
     state.playerId = null;
     try {
@@ -1378,7 +1316,7 @@ test('a null pilot id never reads an unset stamp as player-handled', () => {
     } finally { state.playerId = savedId; }
     const n = hx().notices.find((x) => x.kind === 'salvage');
     assert.equal(n.state, 'open', 'nobody is at the desk — the title does not move');
-    assert.equal(helixEvents(events, 'helix:noticeVerified').length, 0, 'no free title transfers');
+    assert.equal(noticeRows(hx, 'verified').length, 0, 'no free title transfers');
     assert.notEqual(wreck.alive, false, 'the hulk is still on the field');
   } finally { sim.dispose(); }
 });

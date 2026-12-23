@@ -123,6 +123,8 @@ const CHOIR_RITES = Object.freeze({
   heresyRep: 5,
   // Ledger caps.
   tributeRows: 16,
+  tributePurseCr: 650,         // a cracked relic hauled home, once per relic
+  tributeRep: 6,
   sacrilegeRows: 16,
   offeringRows: 24,
   legRows: 24,
@@ -153,6 +155,7 @@ const HERETIC_NAMES = Object.freeze([
 ]);
 
 const RITES_BARKS = Object.freeze({
+  tribute: 'The casing is broken and the relic is home. The shrine keeps your name under it.',
   visit: 'The shrine marks your passage.',
   leg: 'One shrine to the next — the road sings between them.',
   circuit: 'The circuit is rung. Every bell knows your name.',
@@ -457,50 +460,6 @@ export function ensureChoirState(state) {
   return c;
 }
 
-/**
- * Detached read-model of the Choir standing (HUD/debug/tests): the sanctuary
- * standing, live blessings, pilgrimage progress, and ledger depths. Callers
- * cannot mutate the record — every field is a copied scalar.
- */
-export function choirStanding(state) {
-  const c = ensureChoirState(state);
-  const simTime = _num(state && state.simTime, 0);
-  const blessings = {};
-  for (const kind of Object.keys(c.blessings)) {
-    const b = c.blessings[kind];
-    if (b && simTime < b.until) blessings[kind] = { until: b.until, yieldLeft: b.yieldLeft ?? null };
-  }
-  const openMarks = c.heresy.marks.filter((m) => m.status === 'open').length;
-  // The lazy read: a standing whose `until` passed is 'none' even before the
-  // decayed row is swept, same as the sim reads it.
-  const standing = c.sanctuary.standing !== 'none' && simTime < c.sanctuary.until
-    ? c.sanctuary.standing : 'none';
-  return {
-    standing,
-    standingUntil: standing === 'none' ? -1 : c.sanctuary.until,
-    blessings,
-    // Visits are created for every live shrine the tick sees; only a stamp
-    // (n > 0) is a shrine the pilgrim actually entered.
-    visitedShrines: Object.values(c.pilgrimage.visits).filter((v) => v && v.n > 0).length,
-    legs: c.pilgrimage.legs.length,
-    circuits: c.pilgrimage.circuits,
-    sacrilege: c.sacrilege.length,
-    tribute: c.tribute.length,
-    offeringUnits: c.offeringUnits,
-    tithesPaid: c.tithe.receipts.filter((r) => r.kind === 'paid' || r.kind === 'penance').length,
-    pilgrimsLive: Object.keys(c.pilgrims.live).length,
-    escorts: c.pilgrims.escorts,
-    heresyOpen: openMarks,
-    heresyResolved: c.heresy.resolved,
-  };
-}
-
-/** True while the named blessing is in force. */
-export function choirBlessingActive(state, kind) {
-  const b = ensureChoirState(state).blessings[kind];
-  return !!(b && _num(state.simTime, 0) < b.until);
-}
-
 export const choirResonance = {
   name: 'choirResonance',
 
@@ -665,7 +624,6 @@ export const choirResonance = {
           if (!touching(relic, b)) continue;
           if (relSpeed(relic, b) < CHOIR_CARRIED_RELIC.crackImpactSpeed) continue;
           rd.casingCracked = true;
-          this.bus.emit('choir:relicCracked', { relicId: relic.id, tick: state.tick });
           this.bus.emit('comms:log', { text: CHOIR_CARRIED_RELIC.crackLine, speaker: 'Ascendant Choir' });
           break;
         }
@@ -678,28 +636,12 @@ export const choirResonance = {
         if (d2shrine <= CHOIR_CARRIED_RELIC.pingRadius ** 2
             && state.simTime >= (rd.lastPingAt ?? -Infinity) + CHOIR_CARRIED_RELIC.pingPeriodS) {
           rd.lastPingAt = state.simTime;
-          for (const s of state.entityList) {
-            if (!s || s.alive === false || s.factionId !== FACTION_ID) continue;
-            s.data = s.data || {};
-            s.data.relicPing = { x: relic.pos.x, z: relic.pos.z, at: state.simTime };
-          }
-          this.bus.emit('choir:relicPing', {
-            relicId: relic.id, pos: { x: relic.pos.x, z: relic.pos.z }, tick: state.tick,
-          });
           this.bus.emit('comms:log', { text: CHOIR_CARRIED_RELIC.sealedLine, speaker: 'Ascendant Choir' });
         }
         // Cross the shrine radius sealed — the whole choir is behind you.
         if (d2shrine <= CHOIR_CARRIED_RELIC.shrineRadius ** 2 && rd.alarmRaised !== true) {
           rd.alarmRaised = true;
           c.alarms += 1;
-          for (const s of state.entityList) {
-            if (!s || s.alive === false || s.factionId !== FACTION_ID) continue;
-            s.data = s.data || {};
-            s.data.relicHunt = { targetId: relic.id, at: state.simTime };
-          }
-          this.bus.emit('choir:relicAlarm', {
-            relicId: relic.id, shrineId: shrine.id, tick: state.tick,
-          });
           this.bus.emit('comms:log', { text: CHOIR_CARRIED_RELIC.alarmLine, speaker: 'Ascendant Choir' });
           // A sealed relic in the shrine's heart is sacrilege — the ledger keeps it,
           // and the congregation banishes the carrier until the mark burns off.
@@ -717,9 +659,10 @@ export const choirResonance = {
         rd.tributed = true;
         c.tribute.push({ relicId: relic.id, shrineId: shrine.id, at: state.simTime });
         _capArr(c.tribute, CHOIR_RITES.tributeRows);
-        this.bus.emit('choir:tribute', {
-          relicId: relic.id, shrineId: shrine.id, tick: state.tick,
-        });
+        this.bus.emit('comms:log', { text: RITES_BARKS.tribute, speaker: 'Ascendant Choir' });
+        this.bus.emit('economy:grantCredits', { amount: CHOIR_RITES.tributePurseCr, reason: 'choir_tribute' });
+        this.bus.emit('faction:repDelta', { factionId: FACTION_ID, delta: CHOIR_RITES.tributeRep, reason: 'choir_tribute' });
+        this._setStanding(state, 'marked', CHOIR_RITES.markedDurS);
       }
     }
   },
@@ -820,7 +763,6 @@ export const choirResonance = {
     const b = { until };
     if (extra && Number.isFinite(extra.yieldLeft)) b.yieldLeft = Math.max(0, extra.yieldLeft);
     c.blessings[kind] = b;
-    this.bus.emit('choir:blessing', { kind, until, tick: state.tick });
     return b;
   },
 
@@ -831,7 +773,6 @@ export const choirResonance = {
       const b = c.blessings[kind];
       if (!b || state.simTime < b.until) continue;
       delete c.blessings[kind];
-      this.bus.emit('choir:blessingEnded', { kind, tick: state.tick });
     }
   },
 
@@ -844,27 +785,11 @@ export const choirResonance = {
     const s = c.sanctuary;
     if (s.standing === standing && state.simTime < s.until) {
       s.until = Math.max(s.until, state.simTime + durS);
-      // A renewal is not a transition — no `choir:sanctuary` — but the pilot's
-      // visible mark must still track the extended clock.
-      const holder = this._player(state);
-      if (holder) {
-        holder.data = holder.data || {};
-        if (standing === 'marked') holder.data.choirMarked = { until: s.until };
-        else delete holder.data.choirMarked;
-      }
       return s;
     }
     s.standing = standing;
     s.until = state.simTime + Math.max(0, _num(durS, 0));
     if (standing === 'marked') s.earned += 1;
-    // The pilot's visible mark lands before the transition speaks.
-    const player = this._player(state);
-    if (player) {
-      player.data = player.data || {};
-      player.data.choirMarked = standing === 'marked' ? { until: s.until } : undefined;
-      if (player.data.choirMarked === undefined) delete player.data.choirMarked;
-    }
-    this.bus.emit('choir:sanctuary', { standing, until: s.until, tick: state.tick });
     return s;
   },
 
@@ -878,7 +803,6 @@ export const choirResonance = {
     _capArr(c.sacrilege, CHOIR_RITES.sacrilegeRows);
     c.sanctuary.violations += 1;
     this._setStanding(state, 'banished', CHOIR_RITES.banishedDurS);
-    this.bus.emit('choir:sacrilege', { kind, victim, victimId, tick: state.tick });
     this.bus.emit('comms:log', { text: RITES_BARKS.sacrilege, speaker: 'Ascendant Choir' });
     this.bus.emit('comms:log', { text: RITES_BARKS.banished, speaker: 'Shrine Cantor' });
   },
@@ -892,9 +816,6 @@ export const choirResonance = {
     if (s.standing !== 'none' && state.simTime >= s.until) {
       s.standing = 'none';
       s.until = -1;
-      const player = this._player(state);
-      if (player && player.data && player.data.choirMarked) delete player.data.choirMarked;
-      this.bus.emit('choir:sanctuary', { standing: 'none', until: -1, tick: state.tick });
     }
     const player = this._player(state);
     if (!player) return;
@@ -916,7 +837,6 @@ export const choirResonance = {
         v.n += 1;
         const seq = this._stampVisit(state, key);
         this._assessTithe(state, key, seq);
-        this.bus.emit('choir:pilgrimVisit', { shrineKey: key, shrineId: shrine.id, tick: state.tick });
         if (firstEver) {
           this.bus.emit('comms:log', { text: RITES_BARKS.visit, speaker: 'Shrine Cantor' });
         }
@@ -959,7 +879,6 @@ export const choirResonance = {
         pg.paidLegs[legKey] = state.simTime;
         _capKeyed(pg.paidLegs, CHOIR_RITES.paidLegKeys, 'at');
       }
-      this.bus.emit('choir:pilgrimLeg', { from, to: key, tick: state.tick });
       this.bus.emit('comms:log', { text: RITES_BARKS.leg, speaker: 'Ascendant Choir' });
       if (firstLeg) {
         this.bus.emit('economy:grantCredits', { amount: CHOIR_RITES.legPurseCr, reason: 'choir_pilgrim_leg' });
@@ -997,7 +916,6 @@ export const choirResonance = {
           }
         }
         pg.circuits += 1;
-        this.bus.emit('choir:circuitComplete', { shrines: shrines.length, tick: state.tick });
         this.bus.emit('comms:log', { text: RITES_BARKS.circuit, speaker: 'Ascendant Choir' });
         this.bus.emit('economy:grantCredits', { amount: CHOIR_RITES.circuitPurseCr, reason: 'choir_circuit' });
         this.bus.emit('faction:repDelta', {
@@ -1048,7 +966,6 @@ export const choirResonance = {
     c.tithe.receipts.push({ token, key, due, paid, kind, at: state.simTime });
     _capArr(c.tithe.receipts, CHOIR_RITES.titheRows);
 
-    this.bus.emit('choir:titheAssessed', { shrineKey: key, due, units, tick: state.tick });
     if (kind === 'waived') {
       this.bus.emit('comms:log', { text: RITES_BARKS.titheWaived, speaker: 'Shrine Cantor' });
     } else {
@@ -1067,7 +984,6 @@ export const choirResonance = {
         });
       }
     }
-    this.bus.emit('choir:tithePaid', { shrineKey: key, amount: paid, due, kind, tick: state.tick });
   },
 
   // ── Offerings: jettisoned crystal the choir takes up ─────────────────────────
@@ -1123,10 +1039,6 @@ export const choirResonance = {
       _capArr(c.offerings, CHOIR_RITES.offeringRows);
       c.offeringUnits += units;
       this.helpers.removeEntity(pod.id, { reason: 'choir_offering' });
-      this.bus.emit('choir:offering', {
-        units, commodityId: d.commodityId, blessing: kind,
-        nearId: near.id, pos: { x: pod.pos.x, z: pod.pos.z }, tick: state.tick,
-      });
       this.bus.emit('comms:log', { text: RITES_BARKS.offering, speaker: 'Ascendant Choir' });
       if (kind === 'vigil') {
         this.grantBlessing(state, 'vigil', CHOIR_RITES.vigilDurS);
@@ -1156,7 +1068,6 @@ export const choirResonance = {
     if (grant <= 0) return;
     b.yieldLeft -= grant;
     this.bus.emit('economy:grantCredits', { amount: grant, reason: 'choir_chorister_devotional' });
-    this.bus.emit('choir:devotionalYield', { amount: grant, pos: { x: pos.x, z: pos.z }, tick: state.tick });
   },
 
   // ── The kill ear: sacrilege, pilgrim loss, heresy resolved ──────────────────
@@ -1283,11 +1194,8 @@ export const choirResonance = {
         && pl.sent < CHOIR_RITES.pilgrimSentPerSector) {
       if (pl.nextSpawnAt < 0) pl.nextSpawnAt = state.simTime; // first procession walks now
       if (state.simTime >= pl.nextSpawnAt) {
-        // The gap clock latches before the spawn speaks: `entity:spawned` and
-        // `choir:pilgrimSpawn` fly inside _spawnPilgrim, so a listener stepping
-        // this system mid-emit must already find the gate pushed out — an
-        // unlatched clock reads due again and mints a second pilgrim in one
-        // tick.
+        // The gap clock latches before `entity:spawned` flies: a listener stepping this
+        // system mid-emit must already find the gate pushed out.
         pl.nextSpawnAt = state.simTime + CHOIR_RITES.pilgrimSpawnGapS;
         const spawned = this._spawnPilgrim(state, shrines);
         if (spawned) {
@@ -1320,7 +1228,6 @@ export const choirResonance = {
       if (!rec.requested && player
           && dist2(e.pos, player.pos) <= CHOIR_RITES.pilgrimHailRadius ** 2) {
         rec.requested = true;
-        this.bus.emit('choir:escortRequest', { entityId: e.id, name: rec.name, tick: state.tick });
         this.bus.emit('comms:log', { text: RITES_BARKS.pilgrimHail, speaker: rec.name });
       }
       // Escort accrues while you fly the last leg beside them.
@@ -1371,13 +1278,7 @@ export const choirResonance = {
       scanLabel: `${name} — walking the circuit, asks company`,
       trafficRole: 'shuttle',
     });
-    const e = this.helpers.spawnEntity(spec);
-    if (e) {
-      this.bus.emit('choir:pilgrimSpawn', {
-        entityId: e.id, name, from: this._shrineKey(a), to: this._shrineKey(b), tick: state.tick,
-      });
-    }
-    return e;
+    return this.helpers.spawnEntity(spec);
   },
 
   /**
@@ -1438,13 +1339,7 @@ export const choirResonance = {
       this.bus.emit('faction:repDelta', {
         factionId: FACTION_ID, delta: CHOIR_RITES.pilgrimEscortRep, reason: 'choir_escort',
       });
-      this.bus.emit('choir:escortComplete', {
-        entityId: e.id, name: rec.name, escortT: rec.escortT, purseCr: purse, tick: state.tick,
-      });
     }
-    this.bus.emit('choir:pilgrimArrived', {
-      entityId: e.id, name: rec.name, escorted, tick: state.tick,
-    });
     this.bus.emit('comms:log', { text: RITES_BARKS.pilgrimArrived, speaker: rec.name });
   },
 
@@ -1462,7 +1357,6 @@ export const choirResonance = {
         delete c.pilgrims.live[key];
       }
     }
-    this.bus.emit('choir:pilgrimLost', { entityId, name, byPlayer, tick: state.tick });
     this.bus.emit('comms:log', { text: RITES_BARKS.pilgrimLost, speaker: 'Ascendant Choir' });
   },
 
@@ -1497,13 +1391,6 @@ export const choirResonance = {
     entity.data.hereticName = mark.name;
     c.heresy.marks.push(mark);
     _capArr(c.heresy.marks, CHOIR_RITES.heresyRows);
-    // The choir hunts the off-note: every faithful hull carries the mark's target.
-    for (const s of state.entityList) {
-      if (!s || s.alive === false || s.factionId !== FACTION_ID || s.id === entity.id) continue;
-      s.data = s.data || {};
-      s.data.heresyHunt = { targetId: entity.id, at: state.simTime };
-    }
-    this.bus.emit('choir:heresyMarked', { entityId: entity.id, name: mark.name, tick: state.tick });
     this.bus.emit('comms:log', { text: RITES_BARKS.heresyMarked, speaker: 'Ascendant Choir' });
     return mark;
   },
@@ -1526,7 +1413,6 @@ export const choirResonance = {
         // the same way an escape does: lapsed, and spoken, never silently.
         m.status = 'lapsed';
         m.resolvedAt = state.simTime;
-        this.bus.emit('choir:heresyLapsed', { entityId: m.entityId, name: m.name, tick: state.tick });
         this.bus.emit('comms:log', { text: RITES_BARKS.heresyLapsed, speaker: 'Ascendant Choir' });
         continue;
       }
@@ -1534,7 +1420,6 @@ export const choirResonance = {
         // The dissenter slipped the liturgy — the mark stands open no more.
         m.status = 'lapsed';
         m.resolvedAt = state.simTime;
-        this.bus.emit('choir:heresyLapsed', { entityId: m.entityId, name: m.name, tick: state.tick });
         this.bus.emit('comms:log', { text: RITES_BARKS.heresyLapsed, speaker: 'Ascendant Choir' });
         this.helpers.removeEntity(e.id, { reason: 'heretic_lapsed' });
         continue;
@@ -1648,10 +1533,6 @@ export const choirResonance = {
       this.bus.emit('faction:repDelta', { factionId: FACTION_ID, delta: CHOIR_RITES.heresyRep, reason: 'choir_heresy_silenced' });
       this.bus.emit('comms:log', { text: RITES_BARKS.heresyResolved, speaker: 'Ascendant Choir' });
     }
-    this.bus.emit('choir:heresyResolved', {
-      entityId, name: mark.name, byPlayer, bountyCr: byPlayer ? CHOIR_RITES.heresyBountyCr : 0,
-      tick: state.tick,
-    });
   },
 
   // ── The holy furniture: shrines, bells, and the sealed relic ─────────────────
@@ -1703,7 +1584,6 @@ export const choirResonance = {
       });
       if (e) {
         live.add(row.id);
-        this.bus.emit('choir:siteRaised', { siteId: row.id, kind, entityId: e.id, sectorId, tick: state.tick });
       }
     };
     for (const row of table.shrines || []) raise(row, 'shrine');
@@ -1724,9 +1604,34 @@ export const choirResonance = {
           scannable: true, scanLabel: row.scanLabel, homeSectorId: sectorId,
         },
       });
-      if (e) this.bus.emit('choir:siteRaised', { siteId: row.id, kind: 'relic', entityId: e.id, sectorId, tick: state.tick });
-      else delete c.sites.relics[row.id];
+      if (!e) delete c.sites.relics[row.id];
     }
+  },
+
+  /** The block on the People screen where the Choir runs the berth. */
+  berthDesk(state) {
+    const standing = this._standing(state);
+    const relic = standing !== 'banished' && this._looseRelic(state);
+    return {
+      line: standing === 'banished' ? RITES_BARKS.banished
+        : standing === 'marked' ? RITES_BARKS.circuit : RITES_BARKS.visit,
+      ...(relic ? { action: { id: 'relic', label: 'Plot the sealed relic, crack it, bring it home' } }
+        : this._shrines(state).length ? { action: { id: 'shrine', label: 'Plot the nearest shrine' } } : {}),
+    };
+  },
+
+  berthAct(state, actionId) {
+    const berth = this._player(state);
+    const e = actionId === 'relic' ? this._looseRelic(state)
+      : berth && this._nearestShrine(state, berth.pos);
+    if (!e) return;
+    this.bus.emit('ui:setCourse', { pos: { x: e.pos.x, z: e.pos.z },
+      sectorId: state.world && state.world.currentSectorId, label: e.data.name, autopilot: false });
+  },
+
+  _looseRelic(state) {
+    return queryTypes(state, 'payload', [], 'list')
+      .find((e) => e && e.alive !== false && e.data?.carriedRelic === true && e.data.tributed !== true) || null;
   },
 
   update(dt, state) {

@@ -49,9 +49,7 @@ function createMissionHarness(seed = 9301) {
 
   const bus = createBus();
   const economyGrants = [];
-  const claimSettlements = [];
   bus.on('economy:grantCredits', (payload) => economyGrants.push({ ...payload }));
-  bus.on('meridian:claimSettled', (payload) => claimSettlements.push(payload));
   let nextGeneration = 1;
   const helpers = {
     hash32,
@@ -92,7 +90,7 @@ function createMissionHarness(seed = 9301) {
   const economy = Object.assign({}, economyProto);
   economy.init({ state, bus, helpers, registry });
   missions.init({ state, bus, helpers, registry });
-  return { state, bus, helpers, missions, registry, meridian, economyGrants, claimSettlements };
+  return { state, bus, helpers, missions, registry, meridian, economyGrants };
 }
 
 function acceptSpineBreak(h) {
@@ -359,7 +357,7 @@ test('the selected Spine Break operation is one physical mission cast across Sav
   h.meridian.update(1 / 60, h.state);
   assert.ok(h.state.meridian.claims.some((claim) => claim.boxId === ambient.id),
     'ordinary ambient loose freight retains the existing recovery-claim behavior');
-  assert.equal(h.claimSettlements.filter((row) => row.boxId === ambient.id).length, 0,
+  assert.equal(h.economyGrants.filter((row) => /^meridian_claim:/.test(row.reason)).length, 0,
     'ambient loose freight does not settle before it reaches its live train');
   const ambientTail = h.state.entityList.find((entity) => entity.data?.spineId === 'ambient-spine'
     && entity.data?.spineIndex === 1);
@@ -368,11 +366,11 @@ test('the selected Spine Break operation is one physical mission cast across Sav
   h.state.simTime += 1 / 60;
   h.meridian.update(1 / 60, h.state);
   assert.equal(ambient.data.spineLoose, false, 'ambient loose freight re-couples through the same Meridian law');
-  assert.equal(h.claimSettlements.filter((row) => row.boxId === ambient.id).length, 1,
+  assert.equal(h.economyGrants.filter((row) => /^meridian_claim:/.test(row.reason)).length, 1,
     'ambient freight keeps its ordinary one-time recovery payment on recoupling');
   h.state.simTime += 1 / 60;
   h.meridian.update(1 / 60, h.state);
-  assert.equal(h.claimSettlements.filter((row) => row.boxId === ambient.id).length, 1,
+  assert.equal(h.economyGrants.filter((row) => /^meridian_claim:/.test(row.reason)).length, 1,
     'repeated ambient ticks cannot duplicate the recovery payout');
 
   bringLooseBoxToTail(h, mission);

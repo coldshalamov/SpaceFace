@@ -15,6 +15,7 @@ import {
   lineLessonBody,
   stampLineRecord,
 } from '../data/lineProgression.js';
+import { VERGE_LINE_TRIAL } from '../data/factions/vergelayers.js';
 
 function bodyMassOf(entity) {
   const pb = entity && entity.physicsBody && Number(entity.physicsBody.mass);
@@ -101,9 +102,21 @@ export const lineProgression = {
         this._stampRecord(bag, 'heaviest_hold', `${Math.round(this._heldMassT)} T. CORRECT.`);
       }
     }
+    this._takeTrial(state, bag, target);
     if (Math.abs(this._heldMassT - 12.4) <= .05) {
       this._stampRecord(bag, 'exact_mass', '12,400 KG. THEY KNEW THE MASS. SO DO YOU.');
     }
+  },
+
+  /** The Class trial: rope a weighed Measure Engine fragment (TARE, SHEPHERD-12 and HOLDFAST each
+   *  pay them) and the Rope goes up to its next Class. Each fragment counts once. */
+  _takeTrial(state, bag, target) {
+    const d = target?.data;
+    if (d?.typeId !== VERGE_LINE_TRIAL.fragmentTypeId || d.trialConsumed === true || !Number.isFinite(d.weighedMass)) return;
+    d.trialConsumed = true;
+    bag.trialClassSteps = Math.max(bag.trialClassSteps + 1, bag.classIndex - bag.grantedClassSteps);
+    this.bus?.emit('comms:log', { text: VERGE_LINE_TRIAL.trialLine, speaker: 'Measure Engine' });
+    this._recomputeClass(state, bag);
   },
 
   _stampRecord(bag, kind, text) {

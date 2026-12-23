@@ -294,7 +294,7 @@ const declarations = [
   system(1970, 'faction_drift', near(ADVENTURE, 6, 5), { events: ADVENTURE, exportName: 'factionDrift' }),
   system(910, 'understoryGardens', near(ADVENTURE, 6, 2), { idle: 'hasWork', module: '../systems/faction_understory.js' }),
   system(920, 'fulfillmentRoutes', near(ADVENTURE, 6, 0), { events: ADVENTURE, module: '../systems/faction_fulfillment.js' }),
-  system(930, 'pitbornCull', scans(table(ADVENTURE), ['balls', 3, 0], ['yard', 3, 1]), { events: ADVENTURE, module: '../systems/faction_pitborn.js' }),
+  system(930, 'pitbornCull', table(ADVENTURE), { events: ADVENTURE, module: '../systems/faction_pitborn.js' }),
   system(940, 'vaelLiens', scans(table(ADVENTURE), ['telegraph', 3, 1], ['scan', 3, 2]), { idle: 'hasWork', module: '../systems/faction_vael.js' }),
   system(950, 'archiveRedaction', scans(table(ADVENTURE), ['censors', 3, 2], ['desks', 3, 1]), { idle: 'hasWork', module: '../systems/faction_archive.js' }),
   system(960, 'choirResonance', near(ADVENTURE, 6, 0), { events: ADVENTURE, module: '../systems/faction_choir.js' }),

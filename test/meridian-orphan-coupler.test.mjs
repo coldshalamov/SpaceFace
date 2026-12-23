@@ -16,8 +16,6 @@ test('orphaned train cannot reattach loose freight to a detached tail', () => {
   const sys = { ...factionMeridian };
   sys.init({ state, bus: { emit: (name, payload) => events.push({ name, payload }) }, helpers: {} });
   for (let i = 0; i < 4; i++) { state.tick++; state.simTime += 1 / 60; sys.update(1 / 60, state); }
-  assert.deepEqual(events.filter(e => e.name === 'meridian:couplerSnapped').map(e => e.payload.tailIds), [['a']]);
-  assert.equal(events.filter(e => e.name === 'meridian:containerRecoupled').length, 0);
   for (const [e, id, gen, x] of [[a, 'a', 4, 0], [b, 'b', 8, 25]]) {
     assert.equal(state.entities.get(id), e);
     assert.equal(e.occupantGeneration, gen);
@@ -26,7 +24,7 @@ test('orphaned train cannot reattach loose freight to a detached tail', () => {
     assert.equal(e.collides, true);
     assert.equal(e.pos.x, x);
   }
-  assert.equal(events.filter(e => e.name === 'meridian:claimSettled').length, 0);
+  assert.equal(events.filter(e => e.name === 'economy:grantCredits').length, 0);
 
   // A real tug arriving permits recovery, and a later genuine tear still snaps.
   const tug = body('tug', -25, { spineId: 'new-train', spineIndex: 0 }, 9);
@@ -38,7 +36,6 @@ test('orphaned train cannot reattach loose freight to a detached tail', () => {
   b.pos.x = 200;
   state.tick++; state.simTime += 1 / 60; sys.update(1 / 60, state);
   assert.equal(b.data.spineLoose, true);
-  assert.deepEqual(events.filter(e => e.name === 'meridian:couplerSnapped').map(e => e.payload.tailIds), [['a'], ['b']]);
 });
 
 test('a partially broken train accepts freight only at its surviving tail', () => {
@@ -48,9 +45,8 @@ test('a partially broken train accepts freight only at its surviving tail', () =
   const detached = body('detached', 200, { spineId: 'train', spineIndex: 2 }, 3);
   const loose = body('loose', 225, { spineLoose: true }, 4);
   const state = { entities: new Map([tug, linked, detached, loose].map(e => [e.id, e])), simTime: 0, tick: 0 };
-  const events = [];
   const sys = { ...factionMeridian };
-  sys.init({ state, bus: { emit: (name, payload) => events.push({ name, payload }) }, helpers: {} });
+  sys.init({ state, bus: { emit() {} }, helpers: {} });
   sys.update(1 / 60, state);
   assert.equal(detached.data.spineLoose, true);
   assert.equal(loose.data.spineLoose, true, 'a snapped tail cannot receive cargo');
@@ -58,5 +54,5 @@ test('a partially broken train accepts freight only at its surviving tail', () =
   sys.update(1 / 60, state);
   assert.equal(loose.data.spineId, 'train');
   assert.equal(loose.data.spineIndex, 2, 'the surviving tail remains usable');
-  assert.equal(events.filter(e => e.name === 'meridian:couplerSnapped').length, 1);
+  assert.equal(linked.data.spineLoose, undefined, 'one break, not two');
 });

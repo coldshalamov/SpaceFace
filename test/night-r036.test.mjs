@@ -35,9 +35,6 @@
 //   _retirePassiveSurveyClaims  load-only; <=2 claims x <=16 passive rows.
 //                     LANDED: build-once Map<machineId, gens[]> (NaN never
 //                     strict-matches, never tabled). See T7.
-//   _tickJury indexOf(false)  <=12 seats, per matched testimony. LANDED:
-//                     monotonic first-false cursor (sole writer flips
-//                     false->true only). See T6.
 //
 // Run: node --test test/night-r036.test.mjs  (parent runs; packet limit)
 
@@ -95,31 +92,6 @@ function fakeState(rows = [], player = null) {
   };
 }
 
-test('R036 STOP-COLD checkpoints: a row appended by a weigh listener mid-scan is entered in the same scan, in list order', () => {
-  const { sim, bus, sys } = boot();
-  try {
-    const player = fakePlayer(0, 0);
-    const a = fakeBody(2, 0, 0, { machineKind: 'executor' });
-    const b = fakeBody(3, 10, 0, { machineKind: 'executor' });
-    const fake = fakeState([a], player);
-    let appended = false;
-    bus.on('verge:massWeighed', () => {
-      if (appended) return;
-      appended = true;
-      fake.entityList.push(b);
-      fake.entities.set(b.id, b);
-    });
-    const cleared = [];
-    bus.on('verge:checkpointCleared', (p) => cleared.push(p.machineId));
-    sys._tickCheckpoints(fake, 1 / 60);
-    assert.equal(appended, true, 'listener appended B during A\'s enter emit');
-    assert.deepEqual(cleared, [2, 3],
-      'live iterator entered A then the late-appended B in the same tick — a phase snapshot would miss B');
-    assert.equal(b.data.cpInside, true, 'B\'s retained ring state landed same-tick');
-    assert.equal(player.data.weighedBy, 3, 'last weigh wins in list order');
-  } finally { sim.dispose(); }
-});
-
 test('R036 STOP-COLD permits: a row appended by the greet log mid-scan is greeted and banked in the same scan', () => {
   const { sim, bus, sys } = boot();
   try {
@@ -160,11 +132,8 @@ test('R036 STOP-COLD pursuit crossed: first in-list ring inside its radius re-ac
       id: 40, machineId: 9, gen: 0, status: 'crossed', sectorId: 's1',
       originX: 6000, originZ: 0, openedAt: 0, lastSeenAt: 0, crossedAt: 0, submitS: 0, fine: 100,
     });
-    const resumed = [];
-    bus.on('verge:pursuitResumed', (p) => resumed.push(p.machineId));
     sys._tickPursuit(fake, 1 / 60);
-    assert.deepEqual(resumed, [4], 'list order wins over nearest-ring (id/lane order would pick 5)');
-    assert.equal(fake.verge.pursuit.machineId, 4);
+    assert.equal(fake.verge.pursuit.machineId, 4, 'list order wins over nearest-ring (id/lane order would pick 5)');
     assert.equal(prev.data.pursuitId, undefined, 'superseded warden mark lifted');
     assert.equal(prev.data.vergeDriven, undefined, 'superseded warden drive released');
     assert.equal(first.data.pursuitId, 40, 're-acquiring warden takes the mark');
@@ -179,9 +148,8 @@ test('R036 STOP-COLD pursuit crossed: first in-list ring inside its radius re-ac
     });
     second.fake.entityList.push(late);
     second.fake.entities.set(late.id, late);
-    resumed.length = 0;
     sys._tickPursuit(second.fake, 1 / 60);
-    assert.deepEqual(resumed, [6], 'phase-fresh roster: the late ring re-acquires');
+    assert.equal(second.fake.verge.pursuit.machineId, 6, 'phase-fresh roster: the late ring re-acquires');
   } finally { sim.dispose(); }
 });
 
@@ -195,10 +163,8 @@ test('R036 STOP-COLD pursuit submit: the first ring in list order takes the subm
       id: 42, machineId: 9, gen: 0, status: 'hot', sectorId: 's1',
       originX: 0, originZ: 0, openedAt: 0, lastSeenAt: 0, crossedAt: 0, submitS: 2.9, fine: 100,
     });
-    const submitted = [];
-    bus.on('verge:pursuitSubmitted', (p) => submitted.push(p.machineId));
     sys._tickPursuit(fake, 0.2);
-    assert.deepEqual(submitted, [4], 'first-in-list ring inside 320 filed the submission');
+    assert.equal(fake.verge.incidents.at(-1).machineId, 4, 'first-in-list ring inside 320 filed the submission');
     assert.equal(fake.verge.pursuit, null, 'pursuit closed on submission');
   } finally { sim.dispose(); }
 });
@@ -330,39 +296,6 @@ test('R036 roster live route: late-spawned nearer warden claims the owed post by
     assert.equal(nearLate.data.returnToPost, true, 'claimant posted homeward on the live route');
     assert.equal(farFirst.data.returnToPost, undefined, 'farther warden not claimed');
     assert.ok(v.returns.includes(r), 'row retained while the drift is unfinished');
-  } finally { sim.dispose(); }
-});
-
-test('R036 lookup landed (jury cursor): seats wake in first-false order, pre-awake seats skipped, all-awake breaks unconsumed', () => {
-  const { sim, bus, sys } = boot();
-  try {
-    const jury = fakeBody(2, 0, 0, { machineKind: 'sleeping_jury' });
-    const testimony = (id, x) => fakeBody(id, x, 0, { testimony: true, weighedMass: 10 }, { type: 'payload' });
-    const t1 = testimony(3, 10);
-    const t2 = testimony(4, 20);
-    const t3 = testimony(5, 30);
-    const fake = fakeState([jury, t1, t2, t3]);
-    const v = ensureVergeState(fake);
-    v.jurors = [true, false, true, false, true, false, true, false, true, false, true, false];
-    const wokeSeats = [];
-    bus.on('verge:jurorWoke', (p) => wokeSeats.push(p.juror));
-    sys._tickJury(fake);
-    assert.deepEqual(wokeSeats, [1, 3, 5], 'first-false seats in order, awake prefix never rescanned into a seat');
-    assert.equal(v.jurorsAwake, 9, '6 pre-awake + 3 woken');
-    assert.equal(t1.data.testimonyConsumed, true);
-    assert.equal(t1.data.testimonyFor, 2);
-    assert.equal(t3.data.testimonyFor, 2);
-
-    // All awake: the next weighed testimony breaks the inner walk unconsumed.
-    const t4 = testimony(6, 40);
-    fake.entityList.push(t4);
-    fake.entities.set(t4.id, t4);
-    v.jurors.fill(true);
-    wokeSeats.length = 0;
-    sys._tickJury(fake);
-    assert.deepEqual(wokeSeats, [], 'no seat, no wake');
-    assert.equal(t4.data.testimonyConsumed, undefined, 'all-awake break leaves testimony spent-by-nobody');
-    assert.equal(v.jurorsAwake, 12);
   } finally { sim.dispose(); }
 });
 

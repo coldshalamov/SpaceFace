@@ -6,8 +6,7 @@
 //   · impacts absorbed in gardens — loose edible mass inside the ring is eaten and grows it
 //   · Gardener skiff presence (tends the nearest garden)
 //   · the Compost Run (E-26): player-fed mass closes a run per garden
-//   · a stage-4+ garden pushes the local tide line (understoryTidePushbackAt — row 520 reads)
-//   · Spore Head: a held mass grows a rot-skin (low bounce, sticks on impact)
+//   · a stage-4+ garden pushes the local tide line (state.understory.tidePushback — row 520 reads)
 //   · sporeBloomOnDeath: a dead Understory hull seeds a stage-1 garden where it falls
 //
 // THE QUIET LEDGER — the smuggler layer a fed reef plugs into:
@@ -55,7 +54,6 @@ import {
   UNDERSTORY_GARDENS,
   UNDERSTORY_GARDEN_STAGES,
   UNDERSTORY_COMPOST_RUN,
-  UNDERSTORY_SPORE_HEAD,
   UNDERSTORY_BARKS,
 } from '../data/factions/understory.js';
 import { nestOutcomeReceipt, NEST_OUTCOMES } from '../data/nestVisit.js';
@@ -593,22 +591,6 @@ function syncGardenStage(state, e, rec) {
   return { grew: false, stage };
 }
 
-/**
- * Bloom tide pushback contributed by Understory gardens in a sector (row 520 contract).
- * A garden of stage 4 or higher pushes the local tide line; returns >= 0.
- */
-export function understoryTidePushbackAt(state, sectorId) {
-  const u = ensureUnderstoryState(state);
-  let push = 0;
-  for (const id of Object.keys(u.gardens)) {
-    const g = u.gardens[id];
-    if (g && g.sectorId === sectorId && g.stage >= UNDERSTORY_GARDENS.tidePushbackStage) {
-      push += UNDERSTORY_GARDENS.tidePushbackPerGarden;
-    }
-  }
-  return push;
-}
-
 function pickBark(state, lines) {
   if (!Array.isArray(lines) || !lines.length) return '';
   return lines[Math.floor(state.rng() * lines.length) % lines.length];
@@ -657,64 +639,6 @@ export function understoryShadowPrice(state, sectorId) {
   return Math.max(UNDERSTORY_QUIET.priceFloor, Math.min(UNDERSTORY_QUIET.priceCeil, raw));
 }
 
-/** The pilot's live cover name — newest unburned cover or null. A copy. */
-export function understoryActiveCover(state) {
-  const u = ensureUnderstoryState(state);
-  for (let i = u.covers.length - 1; i >= 0; i--) {
-    const c = u.covers[i];
-    if (c && c.burned !== true) {
-      return { id: c.id, name: c.name, integrity: num(c.integrity), how: c.how };
-    }
-  }
-  return null;
-}
-
-/**
- * Snapshot of the whole quiet ledger for a market screen or prompt adapter:
- * access tier, notice band, shadow price, live covers, informant tabs, open
- * drops and open whispers. All copies — the wire is read, not held.
- */
-export function understoryMarket(state) {
-  const u = ensureUnderstoryState(state);
-  const access = understoryAccess(state);
-  const sectorId = (state.world && state.world.currentSectorId) || null;
-  // Fused filter+map consumer: one pass builds the retained copy array, so no
-  // intermediate open-rows array is allocated. forEach keeps the sparse skip.
-  const openDrops = [];
-  u.drops.forEach((r) => {
-    if (r.state === 'open') openDrops.push({
-      id: r.id, kind: r.kind, pos: { ...r.pos }, sectorId: r.sectorId,
-      valueCr: num(r.valueCr), destGardenId: r.destGardenId, wild: r.wild === true,
-      expiresAt: num(r.expiresAt),
-    });
-  });
-  return {
-    access,
-    favors: intOr(u.favors),
-    notice: num(u.notice),
-    band: understoryNoticeBand(u.notice),
-    blackedOut: num(state.simTime) < num(u.blackoutUntil),
-    blackoutUntil: num(u.blackoutUntil),
-    shadowPrice: understoryShadowPrice(state, sectorId),
-    debtCr: intOr(u.debtCr),
-    canConsign: access.tier >= UNDERSTORY_QUIET.consignTier,
-    cover: understoryActiveCover(state),
-    covers: u.covers.map((c) => ({
-      id: c.id, name: c.name, integrity: num(c.integrity),
-      burned: c.burned === true, how: c.how,
-    })),
-    informants: Object.keys(u.informants).map((n) => {
-      const inf = u.informants[n];
-      return { name: n, owedCr: num(inf.owedCr), tipsPaid: intOr(inf.tipsPaid) };
-    }),
-    drops: openDrops,
-    whispers: u.whispers.filter((w) => w.state === 'open').map((w) => ({
-      id: w.id, kind: w.kind, gardenId: w.gardenId, informant: w.informant,
-      sectorId: w.sectorId, expiresAt: num(w.expiresAt),
-    })),
-  };
-}
-
 export const understoryGardens = {
   name: 'understoryGardens',
 
@@ -731,9 +655,11 @@ export const understoryGardens = {
       // (mines/lootShards do the same for their own bodies).
       this.bus.on('tether:released', (p) => this._onLineRelease(p)),
       this.bus.on('tether:broke', (p) => this._onLineRelease(p)),
-      // Quiet-market intents a prompt/desk adapter can raise without importing the file.
-      this.bus.on('understory:buyCover', () => this._onBuyCover()),
-      this.bus.on('understory:payDebt', () => this._onPayDebt()),
+      // A fence sells the network's names and takes its toll (ui/station/fenceContact.js).
+      this.bus.on('ui:talkContact', (p) => {
+        if (p?.choiceId === 'fence_cover') this._buyCover();
+        else if (p?.choiceId === 'fence_toll') this._payToll();
+      }),
       this.bus.on('sector:enter', () => { this.ensureAuthoredReceiver(); this._compostArrivalDirty = true; }),
       // The intake ring and voice reconcile only on real transitions — a held or
       // released load, a feed event, dock state, a step change — never rebuilt
@@ -1177,7 +1103,6 @@ export const understoryGardens = {
   _digest(e, rec, onlyPrey = null) {
     const s = this.state;
     let consumed = 0;
-    const reach = e.radius * UNDERSTORY_GARDENS.absorbPadding;
     for (const prey of s.entityList) {
       if ((onlyPrey && prey !== onlyPrey) || prey === e || !this.isEdible(prey)) continue;
       const byPlayer = this._playerFed(prey);
@@ -1314,31 +1239,6 @@ export const understoryGardens = {
     u.tidePushback = next;
   },
 
-  /**
-   * Spore Head: a mass held on the Line by a `head_spore` carrier grows a rot-skin —
-   * low restitution and stick-on-impact (glue ammunition). Deterministic hold time.
-   */
-  _sporeHead() {
-    const s = this.state;
-    for (const holder of s.entityList) {
-      if (!holder || holder.alive === false || holder.data?.lineHeadId !== UNDERSTORY_SPORE_HEAD.id) continue;
-      const tether = holder.tether || (holder.id === s.playerId ? s.player?.tether : null);
-      const target = tether && tether.active ? s.entities.get(tether.targetId) : null;
-      if (!target || target.alive === false) continue;
-      const d = target.data || (target.data = {});
-      if (d.sporeSkin === true) continue;
-      // Integer tick count — a float accumulate can land 4.0 as 3.9999… and never take.
-      d.sporeSkinTicks = (d.sporeSkinTicks | 0) + 1;
-      if (d.sporeSkinTicks >= Math.ceil(UNDERSTORY_SPORE_HEAD.growS * 60)) {
-        d.sporeSkin = true;
-        d.restitutionMult = UNDERSTORY_SPORE_HEAD.heldEffect.restitutionMult;
-        d.sticksOnImpact = UNDERSTORY_SPORE_HEAD.heldEffect.sticksOnImpact;
-        this.bus.emit('understory:sporeSkin', { entityId: target.id, holderId: holder.id, tick: s.tick });
-        this.bus.emit('toast', { text: 'SPORE SKIN — it will stick to whatever it hits', kind: 'info', ttl: 3 });
-      }
-    }
-  },
-
   // ── THE QUIET LEDGER ──────────────────────────────────────────────────────────
 
   /** One quiet deed: count it, raise the access tier when the count crosses. */
@@ -1346,14 +1246,8 @@ export const understoryGardens = {
     const u = ensureUnderstoryState(state);
     u.favors = intOr(u.favors) + 1;
     const row = understoryAccessTierFor(u.favors);
-    this.bus.emit('understory:favor', {
-      kind, ref: refId ?? null, favors: u.favors, tier: row.tier, tick: state.tick,
-    });
     if (row.tier > intOr(u.tier)) {
       u.tier = row.tier;
-      this.bus.emit('understory:accessTier', {
-        tier: row.tier, id: row.id, label: row.label, favors: u.favors, tick: state.tick,
-      });
       this.bus.emit('toast', { text: `UNDERSTORY ACCESS — ${row.label.toUpperCase()}`, kind: 'good', ttl: 4 });
       this._log(state, row.line);
       // The first real standing earns a name on the house — the network names you.
@@ -1389,9 +1283,6 @@ export const understoryGardens = {
       skim = Math.min(intOr(u.debtCr), Math.round(gross * UNDERSTORY_QUIET.skimFrac));
       if (skim > 0) {
         u.debtCr = Math.max(0, intOr(u.debtCr) - skim);
-        this.bus.emit('understory:debtChanged', {
-          debtCr: u.debtCr, delta: -skim, cause: 'skim', tick: state.tick,
-        });
         if (u.debtCr <= 0) this._announceDebtSquared(state);
         else this._log(state, NOTICE_BARKS.debtSkimmed);
       }
@@ -1406,13 +1297,9 @@ export const understoryGardens = {
     const delta = Math.max(0, Math.round(num(amount)));
     if (delta <= 0) return;
     u.debtCr = intOr(u.debtCr) + delta;
-    this.bus.emit('understory:debtChanged', {
-      debtCr: u.debtCr, delta, cause: cause || null, tick: state.tick,
-    });
   },
 
   _announceDebtSquared(state) {
-    this.bus.emit('understory:debtSquared', { at: num(state.simTime), tick: state.tick });
     this._log(state, 'The toll is paid. The network forgets the arithmetic.');
   },
 
@@ -1516,11 +1403,6 @@ export const understoryGardens = {
     };
     e.data.understoryCacheLife = rec.cacheLife;
     u.drops.push(rec);
-    this.bus.emit('understory:dropStashed', {
-      dropId: id, kind, entityId: e.id, gardenId: rec.gardenId, destGardenId: rec.destGardenId,
-      informant: rec.informant, sectorId: rec.sectorId, pos: { ...rec.pos },
-      valueCr, expiresAt: rec.expiresAt, wild: rec.wild, tick: state.tick,
-    });
     return rec;
   },
 
@@ -1620,9 +1502,6 @@ export const understoryGardens = {
       if (!ok) {
         rec.state = 'lost';
         rec.settledAt = num(state.simTime);
-        this.bus.emit('understory:dropLapsed', {
-          dropId: rec.id, kind: rec.kind, cause: 'pod_lost', tick: state.tick,
-        });
         continue;
       }
       if (num(state.simTime) >= num(rec.expiresAt)) {
@@ -1630,9 +1509,6 @@ export const understoryGardens = {
         rec.settledAt = num(state.simTime);
         pod.data.understoryResolved = true;
         this.helpers.removeEntity(pod.id, { reason: 'understory_cache_expired' });
-        this.bus.emit('understory:dropLapsed', {
-          dropId: rec.id, kind: rec.kind, cause: 'expired', tick: state.tick,
-        });
       }
     }
     // A tagged pod with no open record is a restored leftover or an already-settled row —
@@ -1675,17 +1551,11 @@ export const understoryGardens = {
     rec.settledAt = num(state.simTime);
     if (rec.kind === 'consignment' && gardenId !== rec.destGardenId) {
       rec.state = 'lost';
-      this.bus.emit('understory:dropLapsed', {
-        dropId: rec.id, kind: rec.kind, cause: 'wrong_rings', tick: state.tick,
-      });
       this._log(state, this._pickLine(DROP_BARKS.wrongRings, rec.id));
       return;
     }
     if (byPlayer !== true) {
       rec.state = 'absorbed'; // drifted in on its own — the reef quietly takes it back
-      this.bus.emit('understory:dropLapsed', {
-        dropId: rec.id, kind: rec.kind, cause: 'absorbed', tick: state.tick,
-      });
       return;
     }
     const sectorId = rec.sectorId || grec.sectorId
@@ -1695,31 +1565,23 @@ export const understoryGardens = {
       // The deed counts before the wire pays — a crossing delivery settles at
       // the rate it just earned.
       this._favor(state, 'deliver', rec.id);
-      const paid = this._quietPay(state, u, rec.valueCr, `understory_drop_${rec.kind}:${rec.id}`, sectorId);
+      this._quietPay(state, u, rec.valueCr, `understory_drop_${rec.kind}:${rec.id}`, sectorId);
       this._rep(state, UNDERSTORY_QUIET.deliverRep, 'understory_consignment');
       this._verifyWhispers(state, 'run', 'delivered');
       this._oweInformantByName(
         state, u, rec.informant || grec.informant,
         UNDERSTORY_QUIET.consignOwedCr, rec.gardenId || gardenId,
       );
-      this.bus.emit('understory:dropDelivered', {
-        dropId: rec.id, gardenId, destGardenId: rec.destGardenId,
-        payCr: paid.net, skimCr: paid.skim, tick: state.tick,
-      });
       this._log(state, this._pickLine(DROP_BARKS.delivered, rec.id));
     } else {
       const marked = rec.kind === 'marked';
       rec.state = 'returned';
       this._favor(state, 'return', rec.id);
-      const paid = this._quietPay(state, u, rec.valueCr, `understory_drop_${rec.kind}:${rec.id}`, sectorId);
+      this._quietPay(state, u, rec.valueCr, `understory_drop_${rec.kind}:${rec.id}`, sectorId);
       this._rep(state, marked ? UNDERSTORY_QUIET.markedReturnRep : UNDERSTORY_QUIET.returnRep,
         'understory_cache_return');
       this._verifyWhispers(state, 'keep', 'returned');
       this._oweInformantByName(state, u, grec.informant, UNDERSTORY_QUIET.stashOwedCr, gardenId);
-      this.bus.emit('understory:dropReturned', {
-        dropId: rec.id, kind: rec.kind, gardenId,
-        payCr: paid.net, skimCr: paid.skim, tick: state.tick,
-      });
       this._log(state, marked
         ? `${str(rec.informant, 'The informant')}'s gift returns to the reef — the quiet settles.`
         : this._pickLine(DROP_BARKS.returned, rec.id));
@@ -1743,14 +1605,11 @@ export const understoryGardens = {
     rec.settledAt = num(state.simTime);
     if (byPlayer !== true) {
       rec.state = 'lost';
-      this.bus.emit('understory:dropLapsed', {
-        dropId: rec.id, kind: rec.kind, cause: 'destroyed', tick: state.tick,
-      });
       return;
     }
     rec.state = 'cracked';
     const sanctioned = rec.kind === 'marked';
-    const paid = this._quietPay(
+    this._quietPay(
       state, u,
       rec.valueCr * (sanctioned ? 1 : UNDERSTORY_QUIET.crackFrac),
       `understory_drop_crack:${rec.id}`, rec.sectorId,
@@ -1765,10 +1624,6 @@ export const understoryGardens = {
       }
       this._log(state, this._pickLine(DROP_BARKS.cracked, rec.id));
     }
-    this.bus.emit('understory:dropCracked', {
-      dropId: rec.id, kind: rec.kind, byPlayer: true, sanctioned,
-      payCr: paid.net, skimCr: paid.skim, tick: state.tick,
-    });
     this._gcClosed(u.drops, UNDERSTORY_QUIET.dropLogKeep);
   },
 
@@ -1787,10 +1642,6 @@ export const understoryGardens = {
       state: 'open',
     };
     u.whispers.push(w);
-    this.bus.emit('understory:whisperPosted', {
-      whisperId: w.id, kind, gardenId: w.gardenId, informant: w.informant,
-      sectorId: w.sectorId, pos: { ...w.pos }, expiresAt: w.expiresAt, tick: state.tick,
-    });
     const line = this._pickLine(WHISPER_BARKS[kind] || WHISPER_BARKS.feed, w.id);
     this._log(state, line.replace('{name}', str(w.informant, 'A quiet voice')));
     return w;
@@ -1874,14 +1725,10 @@ export const understoryGardens = {
       // Same law as the drop path: the deed counts before the wire pays, so a whisper
       // that crosses an access tier settles at the rate it just earned.
       this._favor(state, 'whisper', w.id);
-      const paid = this._quietPay(state, u, UNDERSTORY_QUIET.whisperPayCr,
+      this._quietPay(state, u, UNDERSTORY_QUIET.whisperPayCr,
         `understory_whisper:${w.id}`, w.sectorId);
       this._rep(state, UNDERSTORY_QUIET.whisperRep, 'understory_whisper_verified');
       this._oweInformantByName(state, u, w.informant, UNDERSTORY_QUIET.whisperOwedCr, w.gardenId);
-      this.bus.emit('understory:whisperVerified', {
-        whisperId: w.id, kind, gardenId: w.gardenId, informant: w.informant,
-        how, payCr: paid.net, skimCr: paid.skim, tick: state.tick,
-      });
       const line = this._pickLine(WHISPER_BARKS.verified, w.id);
       this._log(state, line.replace('{name}', str(w.informant, 'A quiet voice')));
       return true;
@@ -1939,14 +1786,10 @@ export const understoryGardens = {
       }
       inf.owedCr = num(inf.owedCr) - UNDERSTORY_QUIET.owedTipCr;
       inf.tipsPaid = intOr(inf.tipsPaid) + 1;
-      const rec = this._spawnDrop(state, u, {
+      this._spawnDrop(state, u, {
         kind: 'marked', anchor, sectorId, gardenId, informant: name,
       });
       openMarked++;
-      this.bus.emit('understory:markedStash', {
-        informant: name, dropId: rec.id, entityId: rec.entityId,
-        pos: { ...rec.pos }, sectorId, valueCr: rec.valueCr, tick: state.tick,
-      });
       const line = this._pickLine(DROP_BARKS.marked, name);
       this._log(state, `${name} ${line}`);
     }
@@ -2001,9 +1844,6 @@ export const understoryGardens = {
     u.notice = after;
     const bBefore = understoryNoticeBand(before), bAfter = understoryNoticeBand(after);
     if (bAfter !== bBefore) {
-      this.bus.emit('understory:noticeChanged', {
-        notice: after, band: bAfter, prevBand: bBefore, cause: cause || null, tick: state.tick,
-      });
       if (NOTICE_BANDS.indexOf(bAfter) > NOTICE_BANDS.indexOf(bBefore)) {
         this._log(state, NOTICE_BARKS[bAfter] || NOTICE_BARKS.seen);
         if (bAfter === 'marked' || bAfter === 'hunted') {
@@ -2030,9 +1870,6 @@ export const understoryGardens = {
     if (this._paidOnce(u, `blacklist:${u.blackouts}`)) {
       this._rep(state, UNDERSTORY_QUIET.blacklistRep, 'understory_blacklisted');
     }
-    this.bus.emit('understory:blacklisted', {
-      blackouts: u.blackouts, until: u.blackoutUntil, cause: cause || null, tick: state.tick,
-    });
     this._log(state, NOTICE_BARKS.blacklisted);
     this.bus.emit('toast', {
       text: 'BLACKLISTED — the quiet will not know you for a while', kind: 'error', ttl: 6,
@@ -2049,14 +1886,7 @@ export const understoryGardens = {
     // Recompute from the favor count — the stored u.tier only moves inside _favor,
     // so a favor tally raised by any other path would cool at the wrong rate.
     if (understoryAccessTierFor(u.favors).tier >= UNDERSTORY_QUIET.topTier) decay *= 1.5;
-    const after = clamp01(before - decay);
-    u.notice = after;
-    const bBefore = understoryNoticeBand(before), bAfter = understoryNoticeBand(after);
-    if (bAfter !== bBefore) {
-      this.bus.emit('understory:noticeChanged', {
-        notice: after, band: bAfter, prevBand: bBefore, cause: 'decay', tick: state.tick,
-      });
-    }
+    u.notice = clamp01(before - decay);
   },
 
   // ── Cover identities: names are spent ───────────────────────────────────────
@@ -2085,100 +1915,101 @@ export const understoryGardens = {
   },
 
   _announceCover(state, rec) {
-    this.bus.emit('understory:coverIssued', {
-      coverId: rec.id, name: rec.name, how: rec.how, tick: state.tick,
-    });
     this.bus.emit('toast', { text: `NEW NAME — ${rec.name.toUpperCase()}`, kind: 'good', ttl: 4 });
     this._log(state, this._pickLine(NOTICE_BARKS.coverNew, rec.id));
   },
 
-  _burnCover(state, cover, cause) {
+  _burnCover(state, cover) {
     if (!cover || cover.burned === true) return;
     cover.burned = true;
     cover.burnedAt = num(state.simTime);
-    this.bus.emit('understory:coverBurned', {
-      coverId: cover.id, name: cover.name, cause: cause || null, tick: state.tick,
-    });
     this._log(state, `${cover.name} is ash. ${NOTICE_BARKS.coverBurned}`);
   },
 
-  /** understory:buyCover — a bought name rides the exact-payment wire. */
-  _onBuyCover() {
-    const state = this.state;
-    if (!state) return;
+  /** What a fence, or the Understory's own desk, can do for this pilot right now. */
+  quietDesk(state) {
     const u = ensureUnderstoryState(state);
-    // During a blackout the quiet does not deal at all — no name gets sold to a
-    // name it refuses to know.
-    if (num(state.simTime) < num(u.blackoutUntil)) {
-      this.bus.emit('toast', {
-        text: 'The quiet will not know you for a while', kind: 'warn', ttl: 4,
-      });
-      return;
-    }
     const live = u.covers.reduce((n, c) => n + (c && c.burned !== true ? 1 : 0), 0);
-    if (live >= UNDERSTORY_QUIET.coverMax) {
-      this.bus.emit('toast', {
-        text: 'The quiet will not carry another of your names', kind: 'warn', ttl: 4,
-      });
-      return;
-    }
-    const price = Math.max(UNDERSTORY_QUIET.coverFloorCr,
-      Math.round(UNDERSTORY_QUIET.coverPriceCr * (2 - understoryAccess(state).payMult)));
-    // Mirrored normalizeCredits read — the exact-payment wire compares against it verbatim.
-    const credits = Math.max(0, Math.min(Number.MAX_SAFE_INTEGER,
-      Math.round(num(state.player && state.player.credits))));
-    if (!(credits >= price)) {
-      this.bus.emit('toast', { text: 'Not enough credits for a name', kind: 'warn', ttl: 3 });
-      return;
-    }
-    let issued = null;
-    const charge = {
-      amount: price, reason: 'understory_cover', requireFull: true,
-      expectedCredits: credits,
-      commit: () => { issued = this._pushCoverRecord(state, 'bought'); return issued != null; },
+    // The network sells names to pilots it has met, and nothing at all during a blackout.
+    const open = (intOr(u.favors) > 0 || num(u.notice) > 0)
+      && num(state.simTime) >= num(u.blackoutUntil) && live < UNDERSTORY_QUIET.coverMax;
+    return {
+      coverCr: open ? Math.max(UNDERSTORY_QUIET.coverFloorCr,
+        Math.round(UNDERSTORY_QUIET.coverPriceCr * (2 - understoryAccess(state).payMult))) : 0,
+      debtCr: intOr(u.debtCr),
     };
-    this.bus.emit('economy:chargeCredits', charge);
-    if (charge.result === true && issued) {
-      this._announceCover(state, issued);
-    } else if (charge.result !== true) {
-      this.bus.emit('toast', { text: 'The quiet desk does not deal at this hour', kind: 'warn', ttl: 3 });
+  },
+
+  /** The block on the People screen where the Understory runs the berth. */
+  berthDesk(state) {
+    const u = ensureUnderstoryState(state);
+    const { coverCr, debtCr } = this.quietDesk(state);
+    const credits = num(state.player && state.player.credits);
+    if (debtCr > 0) {
+      return {
+        line: `You owe the network ${debtCr} cr. It skims every payout until you square it.`,
+        action: { id: 'toll', label: `Pay ${debtCr} cr`, reason: credits < debtCr ? 'Whole or not at all. Come back with it.' : null },
+      };
+    }
+    if (num(state.simTime) < num(u.blackoutUntil)) return { line: NOTICE_BARKS.blacklisted };
+    const band = understoryNoticeBand(u.notice);
+    const access = understoryAccessTierFor(u.favors);
+    const drop = this._nearDrop(state, u);
+    if (drop && band !== 'marked' && band !== 'hunted') {
+      return { line: access.line, action: { id: 'cache', label: 'Plot the quiet cache, tow it home' } };
+    }
+    const line = NOTICE_BARKS[band] || access.line;
+    if (coverCr > 0 && band !== 'quiet') {
+      return { line, action: {
+        id: 'cover', label: `Buy a new name · ${coverCr} cr`, reason: credits < coverCr ? 'Come back with the credits.' : null,
+      } };
+    }
+    return gardenEntities(state).length ? { line, action: { id: 'reef', label: 'Plot the reef, throw it a wreck' } } : { line };
+  },
+
+  berthAct(state, actionId) {
+    if (actionId === 'toll') this._payToll();
+    else if (actionId === 'cover') this._buyCover();
+    else {
+      const drop = actionId === 'cache' && this._nearDrop(state, ensureUnderstoryState(state));
+      const reef = actionId === 'reef' && gardenEntities(state)[0];
+      const pos = drop ? drop.pos : reef && reef.pos;
+      if (pos) {
+        this.bus.emit('ui:setCourse', { pos: { x: pos.x, z: pos.z }, sectorId: state.world && state.world.currentSectorId,
+          label: drop ? 'Quiet cache' : reef.data.name, autopilot: false });
+      }
     }
   },
 
-  /** understory:payDebt — the toll settles whole, over the wire, or not at all. */
-  _onPayDebt() {
-    const state = this.state;
-    if (!state) return;
-    const u = ensureUnderstoryState(state);
-    const debt = intOr(u.debtCr);
-    if (debt <= 0) {
-      this.bus.emit('toast', { text: 'You owe the quiet nothing', kind: 'info', ttl: 3 });
-      return;
-    }
-    const credits = Math.max(0, Math.min(Number.MAX_SAFE_INTEGER,
-      Math.round(num(state.player && state.player.credits))));
-    if (credits < debt) {
-      this.bus.emit('toast', {
-        text: `The toll is ${debt} cr — paid whole or not at all`, kind: 'warn', ttl: 4,
-      });
-      return;
-    }
-    const charge = {
-      amount: debt, reason: 'understory_debt_toll', requireFull: true,
-      expectedCredits: credits,
-      commit: () => { u.debtCr = 0; return true; },
-    };
+  _nearDrop(state, u) {
+    const sectorId = state.world && state.world.currentSectorId;
+    return u.drops.find((r) => r.state === 'open' && r.sectorId === sectorId) || null;
+  },
+
+  /** One exact payment: the wallet pays the whole price or nothing changes. */
+  _payExact(amount, reason, commit) {
+    const credits = Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Math.round(num(this.state.player && this.state.player.credits))));
+    if (!(amount > 0) || credits < amount) return false;
+    const charge = { amount, reason, requireFull: true, expectedCredits: credits, commit };
     this.bus.emit('economy:chargeCredits', charge);
-    if (charge.result === true) {
-      // The skim path reports every toll movement — the whole settle must too, or
-      // a listener tracking the running tab never sees it close.
-      this.bus.emit('understory:debtChanged', {
-        debtCr: 0, delta: -debt, cause: 'settled', tick: state.tick,
-      });
+    return charge.result === true;
+  },
+
+  _buyCover() {
+    const state = this.state;
+    let name = null;
+    const paid = this._payExact(this.quietDesk(state).coverCr, 'understory_cover', () => {
+      name = this._pushCoverRecord(state, 'bought');
+      return name != null;
+    });
+    if (paid && name) this._announceCover(state, name);
+  },
+
+  _payToll() {
+    const state = this.state;
+    const u = ensureUnderstoryState(state);
+    if (this._payExact(intOr(u.debtCr), 'understory_debt_toll', () => { u.debtCr = 0; return true; })) {
       this._announceDebtSquared(state);
-      this.bus.emit('toast', { text: 'TOLL PAID — the network forgets', kind: 'good', ttl: 4 });
-    } else if (charge.result !== true) {
-      this.bus.emit('toast', { text: 'The quiet desk does not deal at this hour', kind: 'warn', ttl: 3 });
     }
   },
 
@@ -2227,7 +2058,7 @@ export const understoryGardens = {
 
   /**
    * O(1) owed-work test for the stepper's idle skip (manifest SYSTEM_IDLE). False only in a
-   * Swarm arena whose quiet ledger is empty and whose bodies hold no reef, spore head, gardener
+   * Swarm arena whose quiet ledger is empty and whose bodies hold no reef, gardener
    * skiff or open cache; Adventure and every open obligation answer true. Reads the ledger raw
    * with the same coercions ensureUnderstoryState applies: it is normalized at init, on
    * save:loaded and by every writer, so a quiet tick never re-normalizes it.
@@ -2248,7 +2079,7 @@ export const understoryGardens = {
     if (hasKeys(u.gardens) || hasKeys(u.compost) || hasKeys(u.tidePushback) || hasKeys(u.informants)) return true;
     return state.entityList.some((e) => e && (e.data?.understoryCacheId != null
       && e.data?.understoryResolved !== true || e.alive !== false
-      && (e.data?.understoryGarden === true || e.data?.lineHeadId === UNDERSTORY_SPORE_HEAD.id
+      && (e.data?.understoryGarden === true
         || e.factionId === FACTION_ID
           && (e.data?.role === 'gardener-skiff' || e.data?.shipRole === 'gardener-skiff'))));
   },
@@ -2287,7 +2118,6 @@ export const understoryGardens = {
     tickCompostArrival(this, gardens);
     this._rooksideReturn(gardens);
     this._tendGardeners();
-    this._sporeHead();
     this._syncTidePushback();
     // The quiet ledger ticks after the reefs answer: drops spawn and lapse, the wire
     // posts and sours, informants settle their tabs, and the watch cools or escalates.

@@ -1183,6 +1183,9 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   'sites.empire',
   // The station desk needs the current fine and work progress, not the incident ledger.
   'lawSecurity.fineOffer',
+  // Who runs the berth you are docked at, and the fences' ledger behind the bar's fence.
+  'factionPresence.desk',
+  'encounterDirector.stats.fences',
 ]);
 
 // Per-key canonical-serialization ship cap (report-only): any single mirrored
@@ -1394,7 +1397,7 @@ function builtinDomainLeafViewFor(segs) {
     return { project: 'recoveryReport', hotPresentation: true };
   }
   if (segs.length === 1 && segs[0] === 'world.counterweightCircuit.discovered') return { hotPresentation: true };
-  if (segs.length === 1 && ['dockingPresentation', 'ceresWinchingOffer', 'ceresNinthMouthOffer', 'counterweightCircuitOffer', 'counterweightCircuitView', 'breakwaterSpurOffer', 'breakwaterSpurView', 'cinderglassJobView', 'cinderglassJobToken', 'cinderglassJobPresentationReady'].includes(segs[0])) return { hotPresentation: true };
+  if (segs.length === 1 && ['dockingPresentation', 'ceresWinchingOffer', 'ceresNinthMouthOffer', 'counterweightCircuitOffer', 'counterweightCircuitView', 'breakwaterSpurOffer', 'breakwaterSpurView', 'cinderglassJobView', 'cinderglassJobToken', 'cinderglassJobPresentationReady', 'factionPresence.desk'].includes(segs[0])) return { hotPresentation: true };
   if (segs.length === 1 && ['planet.active', 'planet.siteId'].includes(segs[0])) return { hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'planet.player') return { project: 'planetPlayer', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'planet.center') return { project: 'planetCenter', hotPresentation: true };
@@ -1796,7 +1799,7 @@ function builtinExpandDepthFor(segs) {
   if (segs[0] === 'drill' || segs[0] === 'capitalBossEncounters' || segs[0] === 'planet.ships'
     || segs[0] === 'planet.orchardForecast' || segs[0] === 'ilexGreenhousePublic'
     || segs[0] === 'aftermathWrecks.causes' || segs[0] === 'lineProgression'
-    || segs[0] === 'stationServices' || segs[0] === 'factionPresence.servicesByStation'
+    || segs[0] === 'stationServices' || segs[0] === 'factionPresence.servicesByStation' || segs[0] === 'factionPresence.desk'
     || segs[0] === 'economyContracts.massScale.slips') return null;
   // One live cable changes every tick, while the bounded broken-line history is mostly static.
   // Keep the complete facade, but diff individual attachment records so that live tension does

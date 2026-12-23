@@ -227,7 +227,6 @@ const WAYFARER_TURNED_LINE = 'THE LANE WENT DARK UNDER IT — THE WAYFARER TURNS
 const ASK_LAPSED_LINE = 'THE ASK STANDS DOWN. THE MOMENT PASSED.';
 
 const ASK_CAP = 16;
-const LOG_CAP = 20;
 const PAID_STAMPS_CAP = 96;
 
 /** Evict rows past the cap — closed rows first; a wire holding only open leads
@@ -248,7 +247,7 @@ function normalizeAsk(a) {
 }
 
 /**
- * Fresh serializable session ledger: the ask wire, the chronicle, and the spawn
+ * Fresh serializable session ledger: the ask wire and the spawn
  * clocks. Durable truth (the mask, the tank, the charges, the keeper record, the
  * stamp bag) lives in story.flags — this slice is the work-in-progress the next
  * visit re-derives. Anything malformed normalizes or drops.
@@ -257,7 +256,6 @@ export function ensureLamplighterState(state) {
   if (!isObj(state.lamplighter)) state.lamplighter = {};
   const t = state.lamplighter;
   if (!Array.isArray(t.asks)) t.asks = [];
-  if (!Array.isArray(t.log)) t.log = [];
   t.nextPodAt = num(t.nextPodAt);
   t.nextWayfarerAt = num(t.nextWayfarerAt);
   t.nextSnufferAt = num(t.nextSnufferAt);
@@ -269,8 +267,6 @@ export function ensureLamplighterState(state) {
   t.asks = t.asks.filter((a) => isObj(a) && typeof a.id === 'string' && typeof a.kind === 'string');
   for (const a of t.asks) normalizeAsk(a);
   capRows(t.asks, ASK_CAP);
-  t.log = t.log.filter((l) => isObj(l) && typeof l.id === 'string' && typeof l.kind === 'string');
-  if (t.log.length > LOG_CAP) t.log.splice(0, t.log.length - LOG_CAP);
   return t;
 }
 
@@ -279,11 +275,6 @@ export function ensureLamplighterState(state) {
 // the lit mask already rides. Session state.lamplighter holds only what a visit
 // can re-derive. The reads below normalize so a stale or hand-cut save can never
 // sink the tick.
-
-function lampFlags(state) {
-  const flags = state && state.story && state.story.flags;
-  return flags || null;
-}
 
 function lampFlagNum(flags, key, d = 0) {
   const v = flags ? Number(flags[key]) : NaN;
@@ -346,42 +337,6 @@ function lampStats(flags) {
   const s = flags.lamplighter_stats;
   for (const k of ['planted', 'guttered', 'pods', 'cells', 'tended', 'downs', 'ways', 'lost']) s[k] = intOr(s[k]);
   return s;
-}
-
-/** The player's keeper standing: the tier row plus the deeds and grudges behind it. */
-export function lamplighterStanding(state) {
-  const flags = lampFlags(state);
-  const deeds = intOr(flags && flags.lamplighter_deeds);
-  const strikes = intOr(flags && flags.lamplighter_strikes);
-  const row = lamplighterTierFor(deeds);
-  return {
-    tier: row.tier, id: row.id, label: row.label, payMult: row.payMult,
-    deeds, strikes, spurned: flags ? flags.lamplighter_spurned === true : false,
-  };
-}
-
-/** Open asks on the wire — copies, oldest first. */
-export function lamplighterAsks(state) {
-  const t = ensureLamplighterState(state);
-  return t.asks.filter((a) => a.state === 'open').map((a) => ({ ...a }));
-}
-
-/** A HUD-safe copy of the whole work board: tank, charges, asks, chronicle, standing. */
-export function lamplighterBoard(state) {
-  const t = ensureLamplighterState(state);
-  const flags = lampFlags(state);
-  const mask = lampFlagNum(flags, LAMPLIGHTER.litFlag);
-  return {
-    standing: lamplighterStanding(state),
-    litMask: mask, lit: lamplighterLitCount(mask),
-    rimLit: flags ? flags[LAMPLIGHTER.rimFlag] === true : false,
-    gone: flags ? flags[LAMPLIGHTER.goneFlag] === true : false,
-    oil: lampOil(flags), oilCap: LAMPLIGHTER_UPKEEP.oilCap,
-    charge: flags ? [...lampCharges(flags)] : [],
-    asks: t.asks.map((a) => ({ ...a })),
-    log: t.log.map((l) => ({ ...l })),
-    stats: { ...lampStats(flags) },
-  };
 }
 
 // ── Bodies the rim owns ────────────────────────────────────────────────────────
@@ -660,25 +615,13 @@ export function createLamplighter() {
       const flags = this._flags();
       return lines[hash32('lamp-line', salt, flags ? intOr(flags.lamplighter_seq) : 0) % lines.length];
     },
-    /** A chronicle row on the session log — the board strip a HUD can read. */
-    _logRow(state, t, flags, kind, slot, detail) {
-      const id = `ll:${lampSeq(flags)}`;
-      t.log.push({ id, kind, slot: slot == null ? null : intOr(slot), detail: detail ?? null, at: num(state.simTime) });
-      while (t.log.length > LOG_CAP) t.log.shift();
-      this.bus?.emit('lamplighter:logged', { logId: id, kind, slot: slot ?? null, tick: state.tick });
-      return id;
-    },
     /** Board work counted: deeds raise the keeper tier; the tier scales every purse. */
     _deed(state, flags, kind, refId) {
       flags.lamplighter_deeds = intOr(flags.lamplighter_deeds) + 1;
       const deeds = intOr(flags.lamplighter_deeds);
       const row = lamplighterTierFor(deeds);
-      this.bus?.emit('lamplighter:favor', { kind, ref: refId ?? null, deeds, tier: row.tier, tick: state.tick });
       if (row.tier > intOr(flags.lamplighter_tier)) {
         flags.lamplighter_tier = row.tier;
-        this.bus?.emit('lamplighter:keeperTier', {
-          tier: row.tier, id: row.id, label: row.label, deeds, tick: state.tick,
-        });
         this.bus?.emit('toast', { text: `KEEPER STANDING — ${row.label.toUpperCase()}`, kind: 'good', tone: 'info', ttl: 4 });
         this._logText(row.line);
       }
@@ -690,11 +633,9 @@ export function createLamplighter() {
       if (this._spurned(flags)) {
         flags.lamplighter_strikes = Math.max(0, this._strikes(flags) - 1);
         const left = this._strikes(flags);
-        this.bus?.emit('lamplighter:amends', { kind, strikesLeft: left, tick: state.tick });
         if (left <= 0) {
           flags.lamplighter_spurned = false;
           this._say(`lamplighter_forgiven_${lampSeq(flags)}`, FORGIVEN_LINE, 8);
-          this.bus?.emit('lamplighter:forgiven', { strikesLeft: left, tick: state.tick });
           this._logText(FORGIVEN_LINE);
         } else {
           this._say(`lamplighter_amends_${left}`, AMENDS_LINE, 7);
@@ -712,10 +653,8 @@ export function createLamplighter() {
       flags.lamplighter_strikes = this._strikes(flags) + 1;
       const strikes = this._strikes(flags);
       this._rep(state, repDelta, `lamplighter_${kind}`);
-      this.bus?.emit('lamplighter:grudge', { kind, strikes, tick: state.tick });
       if (strikes >= LAMPLIGHTER_WORK.spurnAfter && flags.lamplighter_spurned !== true) {
         flags.lamplighter_spurned = true; // latch before the emit
-        this.bus?.emit('lamplighter:spurned', { strikes, tick: state.tick });
         this._say(`lamplighter_spurn_${strikes}`, SPURN_LINE, 9);
         this._logText(SPURN_LINE);
       } else {
@@ -806,10 +745,8 @@ export function createLamplighter() {
         expiresAt: num(state.simTime) + LAMPLIGHTER_WORK.askTtlS, state: 'open',
       };
       t.asks.push(ask);
-      this.bus?.emit('lamplighter:askPosted', { askId: id, kind, tick: state.tick });
       const lines = kind === 'oil' ? OIL_ASK_LINES : SNUFFER_ASK_LINES;
       this._say(`lamplighter_ask_${id}`, this._pick(lines, lampSeq(flags)), 8);
-      this._logRow(state, t, flags, `ask_${kind}`, null, 'posted');
       return ask;
     },
     /** Verify the open ask of a kind — once-only, latched before the emit. The
@@ -819,16 +756,9 @@ export function createLamplighter() {
       const a = this._openAsk(t, kind);
       if (!a) return false;
       a.state = 'verified'; a.how = how; a.settledAt = num(state.simTime);
-      // Receipt rate reads the pre-deed tier — the same rate the grant inside
-      // _favor applies — so a deed that bumps the standing here never double-pays.
-      const pay = Math.round(LAMPLIGHTER_WORK.verifyPayCr * this._tierMult(flags));
-      const outcome = this._favor(state, flags, `ask_${kind}`, a.id,
+      this._favor(state, flags, `ask_${kind}`, a.id,
         { payCr: LAMPLIGHTER_WORK.verifyPayCr, rep: LAMPLIGHTER_WORK.verifyRep, deed: true });
-      this.bus?.emit('lamplighter:askVerified', {
-        askId: a.id, kind, how, payCr: outcome === 'paid' ? pay : 0, tick: state.tick,
-      });
       this._say(`lamplighter_verified_${a.id}`, this._pick(VERIFY_LINES, lampSeq(flags)), 6);
-      this._logRow(state, t, flags, `ask_${kind}`, null, `verified:${how}`);
       this._gcClosed(t.asks, LAMPLIGHTER_WORK.askKeep);
       return true;
     },
@@ -836,8 +766,6 @@ export function createLamplighter() {
       for (const a of t.asks) {
         if (!a || a.state !== 'open') continue;
         a.state = 'lapsed'; a.settledAt = num(state.simTime);
-        this.bus?.emit('lamplighter:askLapsed', { askId: a.id, kind: a.kind, cause, tick: state.tick });
-        this._logRow(state, t, flags, `ask_${a.kind}`, null, `lapsed:${cause}`);
       }
       this._gcClosed(t.asks, LAMPLIGHTER_WORK.askKeep);
     },
@@ -871,11 +799,7 @@ export function createLamplighter() {
         // A bounty with nothing left to hunt stands down clean — no sour.
         if (a.kind === 'snuffers' && moths === 0) {
           a.state = 'lapsed'; a.settledAt = num(state.simTime);
-          this.bus?.emit('lamplighter:askLapsed', {
-            askId: a.id, kind: a.kind, cause: 'clear', tick: state.tick,
-          });
           this._say(`lamplighter_lapse_${a.id}`, ASK_LAPSED_LINE, 5);
-          this._logRow(state, t, flags, `ask_${a.kind}`, null, 'lapsed:clear');
           continue;
         }
         if (num(state.simTime) < num(a.expiresAt)) continue;
@@ -885,9 +809,7 @@ export function createLamplighter() {
         if (this._paidOnce(flags, `sour:${a.id}`)) {
           this._rep(state, LAMPLIGHTER_WORK.sourRep, 'lamplighter_ask_soured');
         }
-        this.bus?.emit('lamplighter:askSoured', { askId: a.id, kind: a.kind, tick: state.tick });
         this._say(`lamplighter_sour_${a.id}`, this._pick(SOUR_LINES, lampSeq(flags)), 6);
-        this._logRow(state, t, flags, `ask_${a.kind}`, null, 'soured');
       }
       this._gcClosed(t.asks, LAMPLIGHTER_WORK.askKeep);
     },
@@ -898,7 +820,7 @@ export function createLamplighter() {
     _gutterSlot(state, t, flags, slot, cause) {
       // A seat goes dark exactly once — the transition is the latch. A stale
       // census seat (a second snuffer latched mid-pass, a kill the burn pass
-      // already filed) must not re-fire the gutter, the stat, or the chronicle.
+      // already filed) must not re-fire the gutter, or the stat.
       // The bound runs first: a seat name outside the lane is nobody's seat.
       slot = seatIndex(slot);
       if (slot < 0 || (this._litMask() & (1 << slot)) === 0) return;
@@ -908,10 +830,8 @@ export function createLamplighter() {
       if (lamp) this.helpers?.removeEntity?.(lamp.id, { reason: 'lamplighter_guttered' });
       const lit = lamplighterLitCount(flags[LAMPLIGHTER.litFlag]);
       const stats = lampStats(flags); stats.guttered += 1;
-      this.bus?.emit('lamplighter:guttered', { slot, cause, lit, tick: state.tick });
       this._say(`lamplighter_gutter_${slot}_${lit}_${stats.guttered}`,
         cause === 'siphoned' ? SIPHONED_LINE : this._pick(GUTTER_LINES, slot), 7);
-      this._logRow(state, t, flags, 'guttered', slot, cause);
     },
     _tickBurn(state, t, flags, dt) {
       const mask = this._litMask();
@@ -945,7 +865,6 @@ export function createLamplighter() {
           + frac('lamp-pod-gap', n) * LAMPLIGHTER_UPKEEP.podJitterS;
         const pod = this.helpers.spawnEntity ? this.helpers.spawnEntity(lamplighterOilPodSpec(n)) : null;
         if (pod) {
-          this.bus?.emit('lamplighter:oilPodDropped', { podId: pod.id, tick: state.tick });
           this._say(`lamplighter_podd_${n}`, POD_DROP_LINE, 6);
         }
       }
@@ -964,7 +883,6 @@ export function createLamplighter() {
         const w = this.helpers.spawnEntity
           ? this.helpers.spawnEntity(lamplighterWayfarerSpec(topLit, n)) : null;
         if (w) {
-          this.bus?.emit('lamplighter:wayfarerInbound', { wayfarerId: w.id, topSlot: topLit, tick: state.tick });
           this._say(`lamplighter_wayin_${n}`, WAYFARER_IN_LINE, 6);
         }
       }
@@ -980,7 +898,6 @@ export function createLamplighter() {
           + frac('lamp-snuf-gap', n) * LAMPLIGHTER_SNUFFERS.jitterS;
         const e = this.helpers.spawnEntity ? this.helpers.spawnEntity(lamplighterSnufferSpec(n)) : null;
         if (e) {
-          this.bus?.emit('lamplighter:snufferInbound', { snufferId: e.id, tick: state.tick });
           this._say(`lamplighter_snufin_${n}`, SNUFFER_IN_LINE, 6);
         }
       }
@@ -997,7 +914,6 @@ export function createLamplighter() {
         if (distXZ(w.pos, LAMPLIGHTER.post)
             > LAMPLIGHTER.slotSpacing * LAMPLIGHTER.slotCount + LAMPLIGHTER_TRAFFIC.leaveMargin) {
           this.helpers?.removeEntity?.(w.id, { reason: 'lamplighter_wayfarer_turned' });
-          this.bus?.emit('lamplighter:wayfarerTurned', { wayfarerId: w.id, tick: state.tick });
           this._say(`lamplighter_turned_${w.id}`, WAYFARER_TURNED_LINE, 6);
         }
         return;
@@ -1009,19 +925,10 @@ export function createLamplighter() {
         if (wp < route.length) { wd.lampWp = wp + 1; return; }
         if (wd.lampPaid !== true) {
           wd.lampPaid = true; // latch before the emit — the due pays once, on this body
-          const outcome = this._favor(state, flags, 'toll', w.id,
+          this._favor(state, flags, 'toll', w.id,
             { payCr: LAMPLIGHTER_TRAFFIC.tollTipCr, rep: LAMPLIGHTER_TRAFFIC.tollRep, deed: false });
           const stats = lampStats(flags); stats.ways += 1;
-          this.bus?.emit('lamplighter:wayfarerArrived', {
-            wayfarerId: w.id,
-            // deed:false never bumps the tier, so the post-favor read is the
-            // granted rate — and a spurned purse reports zero honestly.
-            tollCr: outcome === 'paid'
-              ? Math.round(LAMPLIGHTER_TRAFFIC.tollTipCr * this._tierMult(flags)) : 0,
-            tick: state.tick,
-          });
           this._say(`lamplighter_waydue_${stats.ways}`, WAYFARER_PAID_LINE, 5);
-          this._logRow(state, t, flags, 'wayfarer', null, 'arrived');
         }
         this.helpers?.removeEntity?.(w.id, { reason: 'lamplighter_wayfarer_arrived' });
         return;
@@ -1060,9 +967,6 @@ export function createLamplighter() {
       if (target.data) target.data.lampCharge = Math.max(0, charge[slot]);
       if (num(state.simTime) >= num(ed.lampSipAt, -Infinity)) {
         ed.lampSipAt = num(state.simTime) + LAMPLIGHTER_SNUFFERS.siphonBeatS;
-        this.bus?.emit('lamplighter:lampSiphoned', {
-          snufferId: e.id, slot, charge: Math.max(0, charge[slot]), tick: state.tick,
-        });
       }
       if (charge[slot] <= 0) this._gutterSlot(state, t, flags, slot, 'siphoned');
     },
@@ -1095,12 +999,8 @@ export function createLamplighter() {
         const deed = stats.cells % LAMPLIGHTER_UPKEEP.cellsPerDeed === 0;
         this._favor(state, flags, 'cell', `cell:${stats.cells}`,
           { payCr: LAMPLIGHTER_UPKEEP.cellPayCr, rep: 0, deed });
-        this.bus?.emit('lamplighter:oilSold', {
-          cells: stats.cells, oil: lampOil(flags), tick: state.tick,
-        });
         this._say(`lamplighter_cells_${stats.cells}`, SOLD_LINE, 5);
         this._verifyAsk(state, t, flags, 'oil', 'cells');
-        this._logRow(state, t, flags, 'oiled', null, 'cells');
       }
       // Beside a low lamp: a cell straight to the wick, on the same beat.
       if (num(state.simTime) < num(t.tendNextAt)) return;
@@ -1116,11 +1016,7 @@ export function createLamplighter() {
         const stats = lampStats(flags); stats.tended += 1;
         this._favor(state, flags, 'tend', `slot:${slot}`,
           { payCr: LAMPLIGHTER_TEND.tendTipCr, rep: LAMPLIGHTER_TEND.tendRep, deed: true });
-        this.bus?.emit('lamplighter:lampTended', {
-          lampId: lamp.id, slot, charge: charge[slot], tick: state.tick,
-        });
         this._say(`lamplighter_tend_${slot}_${stats.tended}`, TEND_LINE, 5);
-        this._logRow(state, t, flags, 'tended', slot, null);
         break;
       }
     },
@@ -1144,10 +1040,8 @@ export function createLamplighter() {
       const stats = lampStats(flags); stats.pods += 1;
       this._favor(state, flags, 'oil', key,
         { payCr: LAMPLIGHTER_UPKEEP.podPayCr, rep: LAMPLIGHTER_UPKEEP.podRep, deed: true });
-      this.bus?.emit('lamplighter:oiled', { podId: e.id, oil: lampOil(flags), tick: state.tick });
       this._say(`lamplighter_oiled_${stats.pods}`, OILED_LINE, 6);
       this._verifyAsk(state, t, flags, 'oil', 'pod');
-      this._logRow(state, t, flags, 'oiled', null, 'pod');
     },
     _acceptBuoy(state, t, flags, e, mask, slot) {
       this.helpers?.removeEntity?.(e.id, { reason: 'lamplighter_planted' });
@@ -1165,19 +1059,14 @@ export function createLamplighter() {
       // A slot the pilot put out replants cold — the light comes back; the cheer
       // and the credit do not. It is still work: while spurned it works the debt.
       const cold = (this._snuffed(flags) & (1 << slot)) !== 0;
-      this.bus?.emit('lamplighter:planted', {
-        slot, lit, charge: drawn, coldReplant: cold, tick: state.tick,
-      });
       if (lit >= LAMPLIGHTER.slotCount) {
         flags[LAMPLIGHTER.rimFlag] = true;
         this._say('lamplighter_rim', LAMPLIGHTER.rimLine, 9);
         if (this._paidOnce(flags, 'rim')) {
           // The receipt reports what _favor actually grants — the pre-deed tier,
           // and nothing while the purse is spurned (same convention as askVerified).
-          const purse = Math.round(LAMPLIGHTER_PAY.rimPurseCr * this._tierMult(flags));
-          const outcome = this._favor(state, flags, 'rim', 'rim',
+          this._favor(state, flags, 'rim', 'rim',
             { payCr: LAMPLIGHTER_PAY.rimPurseCr, rep: LAMPLIGHTER_PAY.rimRep, deed: true });
-          this.bus?.emit('lamplighter:rimPaid', { payCr: outcome === 'paid' ? purse : 0, tick: state.tick });
         }
       } else if (cold) {
         this._say(`lamplighter_cold_${slot}_${lit}`, COLD_REPLANT_LINE, 6);
@@ -1188,7 +1077,6 @@ export function createLamplighter() {
         this._favor(state, flags, 'plant', `slot:${slot}`,
           { payCr: LAMPLIGHTER_PAY.plantPayCr + bonus, rep: LAMPLIGHTER_PAY.plantRep, deed: true });
       }
-      this._logRow(state, t, flags, 'planted', slot, cold ? 'cold_replant' : null);
     },
     _acceptArms(state, t, flags, robot) {
       const mask = this._litMask();
@@ -1245,7 +1133,6 @@ export function createLamplighter() {
             if (byPlayer && this._paidOnce(flags, `lampsnuffed:${p.id}:${victim.occupantGeneration ?? 0}`)) {
               flags.lamplighter_snuffed = this._snuffed(flags) | (1 << slot);
               this._strike(state, flags, 'snuffed');
-              this._logRow(state, ensureLamplighterState(state), flags, 'snuffed', slot, null);
             }
           }
         }
@@ -1255,22 +1142,15 @@ export function createLamplighter() {
         if (!flags) return;
         const t = ensureLamplighterState(state);
         // A body goes down once — the report rides the id:generation key and the
-        // first wire to file settles the stat, the emit, and the chronicle.
+        // first wire to file settles the stat and the bounty.
         if (!this._paidOnce(flags, `snufferdown:${p.id}:${victim.occupantGeneration ?? 0}`)) return;
         const stats = lampStats(flags); stats.downs += 1;
-        let bounty = 0;
         if (byPlayer) {
-          const purse = Math.round(LAMPLIGHTER_SNUFFERS.bountyCr * this._tierMult(flags));
-          const outcome = this._favor(state, flags, 'bounty', `snuffer:${p.id}`,
+          this._favor(state, flags, 'bounty', `snuffer:${p.id}`,
             { payCr: LAMPLIGHTER_SNUFFERS.bountyCr, rep: LAMPLIGHTER_SNUFFERS.bountyRep, deed: true });
-          bounty = outcome === 'paid' ? purse : 0; // the receipt reports what moved
           this._verifyAsk(state, t, flags, 'snuffers', 'cooled');
           this._say(`lamplighter_snufdown_${stats.downs}`, this._pick(SNUFFER_DOWN_LINES, stats.downs), 6);
         }
-        this.bus?.emit('lamplighter:snufferDowned', {
-          snufferId: p.id, killerId: p.killerId ?? null, byPlayer, bountyCr: bounty, tick: state.tick,
-        });
-        this._logRow(state, t, flags, 'snuffer_downed', null, byPlayer ? 'player' : 'other');
         return;
       }
       if (victim.data.lamplighterWayfarer === true) {
@@ -1279,17 +1159,44 @@ export function createLamplighter() {
         // the same body counts nothing twice, whichever killerId it carried.
         if (!this._paidOnce(flags, `waylost:${p.id}:${victim.occupantGeneration ?? 0}`)) return;
         const stats = lampStats(flags); stats.lost += 1;
-        this.bus?.emit('lamplighter:wayfarerLost', {
-          wayfarerId: p.id, killerId: p.killerId ?? null, byPlayer, tick: state.tick,
-        });
         if (byPlayer) {
           this._strike(state, flags, 'wayfarer', LAMPLIGHTER_WORK.wayfarerKillRep);
           this._say(`lamplighter_waylost_${stats.lost}`, WAYFARER_KILLED_LINE, 7);
         }
-        this._logRow(state, ensureLamplighterState(state), flags, 'wayfarer_lost', null,
-          byPlayer ? 'player' : 'other');
       }
     },
+    /** The People screen block at Sedna, when the Bureau that owns the berth has nothing on you. */
+    berthDesk(state) {
+      const flags = this._flags();
+      const robot = this._robot();
+      if (!flags || !robot || flags[LAMPLIGHTER.goneFlag] === true) return null;
+      const lit = `${lamplighterLitCount(this._litMask())} of ${LAMPLIGHTER.slotCount} lamps lit. `;
+      const t = ensureLamplighterState(state);
+      const oil = this._openAsk(t, 'oil') && this._loose(state, 'lamplighterOil');
+      const buoy = lamplighterFirstDark(this._litMask()) >= 0 && this._loose(state, 'lamplighterDead');
+      const label = oil ? 'Plot an oil pod, tow it to LL-6' : buoy ? 'Plot a dead buoy, tow it to LL-6' : 'Plot the lamp post';
+      return { idle: !oil && !buoy, line: lit + (flags.lamplighter_spurned === true ? SPURN_LINE : LAMPLIGHTER.announce), action: { id: 'tow', label } };
+    },
+    berthAct(state) {
+      const e = (this._openAsk(ensureLamplighterState(state), 'oil') && this._loose(state, 'lamplighterOil'))
+        || (lamplighterFirstDark(this._litMask()) >= 0 && this._loose(state, 'lamplighterDead')) || this._robot();
+      if (e) {
+        this.bus?.emit('ui:setCourse', { pos: { x: e.pos.x, z: e.pos.z }, sectorId: LAMPLIGHTER.sectorId,
+          label: e.data?.name || LAMPLIGHTER.callsign, autopilot: false });
+      }
+    },
+    /** The loose body with this tag nearest the arms. */
+    _loose(state, tag) {
+      const post = this._robot()?.pos;
+      let best = null, bestD = Infinity;
+      for (const e of state.entityList || []) {
+        if (!e || e.alive === false || e.data?.[tag] !== true || !e.pos) continue;
+        const d = Math.hypot(e.pos.x - post.x, e.pos.z - post.z);
+        if (d < bestD) { bestD = d; best = e; }
+      }
+      return best;
+    },
+
     /** The calendar census: walk the robot home if it was shoved off the post
      *  (impulse-membrane steering, never a vel write), keep the seats and the stock
      *  honest, burn the lit seats down, post and expire the wire, run the ambient

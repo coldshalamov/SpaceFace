@@ -44,7 +44,6 @@ export function createLiveMercyServiceSystem() {
           else this.startIncident({ incidentId: this.offer.incidentId, origin: this.offer.origin, offerId: this.offer.id });
         }
       });
-      on('mercyService:accept', (p) => this.startIncident(p));
       on('mission:accepted', (p) => {
         const m = ctx.state.missions?.active?.find((m) => m.id === p?.missionId) || p;
         if (m?.params?.mercyIncidentId) this.startIncident({ incidentId: m.params.mercyIncidentId, origin: m.params.mercyOrigin, offerId: m.id });

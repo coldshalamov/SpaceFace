@@ -80,10 +80,10 @@ export function shepherd12FragmentSpec(spot, robotId, simTime) {
     data: {
       shepherdFragment: true, runtimeOwner: 'shepherd_12', parentType: 'story_prop',
       callsign: 'MEASURE FRAGMENT',
-      scanLabel: 'Measure Engine fragment — counted, Line-trial currency',
+      scanLabel: 'Measure Engine fragment — counted. Rope it: your Rope goes up a Class',
       scannerSignalKind: 'anomaly',
       homeSectorId: SHEPHERD12.sectorId,
-      // The Class-trial contract (src/systems/faction_verge.js _tickLineTrial): a
+      // The Class-trial contract (src/systems/lineProgression.js _takeTrial): a
       // fragment on the player's Line whose mass a Line machine has recorded.
       typeId: VERGE_LINE_TRIAL.fragmentTypeId,
       weighedMass: 12, weighedBy: robotId, weighedAt: simTime,

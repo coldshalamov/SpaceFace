@@ -57,7 +57,6 @@ import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { pluralWord } from '../core/numberFormat.js';
 
 
-const owners = new WeakMap();
 const clone = v => structuredClone(v);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -165,12 +164,9 @@ export function freshSunBook() {
     debt: null,       // {id, postedVisitId, cause, principal, balance, postedAt, vigApplied, state, settledHow}
     collectors: [],   // {entityId, gen, debtId}
     charter: null,    // one per visit — {id, visitId, kind, commodityId, wantQty, gotQty, podId, podGen, state, ...}
-    records: [],      // ledger line strip — {id, kind, detail, at}
     paid: {},         // once-only stamps {key: simTime}
     washNoticeVisit: 0,
     visitLosses: 0, lossVisitId: 0,
-    stats: { mirrorsLost: 0, leasesDone: 0, shadowFilled: 0, chartersDone: 0,
-      lumensPaid: 0, leviesPaid: 0, debtsSettled: 0 },
   };
 }
 
@@ -180,8 +176,6 @@ const LOT_STATES = ['open', 'filled', 'lapsed', 'void'];
 // One authored body list for the berth/wash walks — frozen so the shared array
 // can never be mutated into a second meaning between callers.
 const SUN_BODY_TYPES = Object.freeze(['ship', 'drone', 'payload', 'wreck']);
-const STATS_FRESH = freshSunBook().stats;
-const STAT_KEYS = Object.keys(STATS_FRESH);
 // A hand-cut postedAt epochs before the recorded vig would otherwise run the
 // catch-up loop for years of missed periods on the first tick after a load.
 // Legit backlog is ~2 periods (the transit hop) — 240 is generous headroom.
@@ -201,8 +195,6 @@ export function ensureSunBook(state) {
     num(state.simTime) + SUN_SHADOW.periodS + SUN_SHADOW.jitterS + SUN_SHADOW.ttlS);
   b.washNoticeVisit = Math.max(0, intOr(b.washNoticeVisit));
   b.visitLosses = Math.max(0, intOr(b.visitLosses)); b.lossVisitId = intOr(b.lossVisitId);
-  if (!isObj(b.stats)) b.stats = { ...STATS_FRESH };
-  for (const k of STAT_KEYS) b.stats[k] = intOr(b.stats[k]);
   if (!isObj(b.paid)) b.paid = {};
   {
     const keys = Object.keys(b.paid);
@@ -322,67 +314,8 @@ export function ensureSunBook(state) {
     ch.podId = ch.podId == null ? null : intOr(ch.podId, null); ch.podGen = ch.podGen == null ? null : intOr(ch.podGen, null);
     ch.postedAt = num(ch.postedAt); ch.acceptedAt = num(ch.acceptedAt, null);
   }
-  b.records = (Array.isArray(b.records) ? b.records : [])
-    .filter(r => isObj(r) && typeof r.id === 'string' && typeof r.kind === 'string')
-    .slice(-24);
-  for (const r of b.records) {
-    r.at = num(r.at);
-    if (r.detail != null && typeof r.detail !== 'string') r.detail = null;
-  }
+  delete b.records; delete b.stats; // an old save's ledger strip and tallies, never shown anywhere
   return b;
-}
-
-/** The player's standing with the lender — tier row plus the deeds behind it. */
-export function sunStanding(state) {
-  const b = ensureSunBook(state);
-  const row = sunTierFor(b.deeds);
-  return { tier: row.tier, id: row.id, label: row.label, payMult: row.payMult, deeds: b.deeds };
-}
-
-/** HUD-safe snapshot of the lender's whole book — copies, never live rows. */
-export function borrowedSunBoard(state) {
-  const b = ensureSunBook(state);
-  return {
-    standing: sunStanding(state),
-    mirrorsLive: b.mirrors.filter(r => r.state === 'live').length,
-    mirrorCap: SUN_MIRRORS.count,
-    leases: b.leases.map(r => ({ ...r })),
-    shadowLots: b.shadowLots.map(r => ({ ...r })),
-    nextShadowIn: Math.max(0, b.nextShadowAt - num(state.simTime)),
-    debt: b.debt ? { ...b.debt } : null,
-    collectors: b.collectors.map(r => ({ ...r })),
-    charter: b.charter ? { ...b.charter } : null,
-    records: b.records.map(r => ({ ...r })),
-    stats: { ...b.stats },
-  };
-}
-
-// Shared read seam. Queries cannot create a visit, spend stock, move a body or advance a clock.
-export function borrowedSunServiceStatus(state, stationId, { docking = false } = {}) {
-  if (stationId !== C.stationId) return { ok: true };
-  if (!owners.get(state)?._adventureContextAllowed()) return { ok: false, reason: 'wrong_context',
-    text: 'BORROWED SUN — this carrier serves ordinary Adventure flights.' };
-  return owners.get(state)?.serviceStatus({ docking }) || { ok: false, reason: 'carrier_unavailable',
-    text: 'BORROWED SUN — the carrier has no current service authority.' };
-}
-export function borrowedSunPresentation(state, entity) {
-  const o = owners.get(state), r = o?._row;
-  if (!r || !o._adventureContextAllowed() || o._find() !== entity || o._restoring || r.phaseStartTick > state.tick) return null;
-  const age = Math.max(0, state.tick - r.phaseStartTick);
-  const opening = r.phase === 'deploy' ? Math.min(1, age / C.deployTicks)
-    : ['open', 'close_pending'].includes(r.phase) ? 1 : r.phase === 'fold' ? 1 - Math.min(1, age / C.foldTicks) : 0;
-  const book = ensureSunBook(state);
-  const sails = [];
-  for (const m of book.mirrors) {
-    if (m.state !== 'live') continue;
-    const e = o._mirrorEnt(m);
-    if (e) sails.push({ entityId: m.entityId, slot: m.slot, pos: { x: e.pos.x, z: e.pos.z } });
-  }
-  return { carrierId: r.carrierId, visitId: r.visitId, phase: r.phase, phaseStartTick: r.phaseStartTick,
-    tick: state.tick, ownerLife: entity.occupantGeneration, sourceRevision: entity.physicsBody?.revision || 0,
-    nativeBodyReady: !!o._native(entity), serviceAvailable: o.serviceStatus().ok,
-    sails, mirrorCap: SUN_MIRRORS.count, ledgerHold: o._bookHold(),
-    petalPairs: [0, 1, 2].map(i => Math.max(0, Math.min(1, opening * 3 - i))), opening };
 }
 
 // Owns one fixed carrier and its visit record. Docking, trade, prices, stock, credits,
@@ -393,10 +326,9 @@ export const borrowedSun = {
     this.ctx = ctx; this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers;
     this._row = freshBorrowedSun(); this._binding = null; this._restoring = false;
     this._retiring = false; this._lastTick = -1; this._restoreSerial = 0; this._continuedSerial = -1;
-    this._subs = []; owners.set(ctx.state, this); this._registerProfile();
+    this._subs = []; this._registerProfile();
     ensureSunBook(ctx.state);
     const on = (event, fn) => this._subs.push(ctx.bus.on(event, fn));
-    on('borrowedSun:inspect', () => this.offer());
     on('borrowedSun:route', p => { if (p?.visitId === this._row.visitId) this.plotBerth(); });
     // Light-economy intents — additive; the deck/station UI emits these on the player's say-so.
     on('borrowedSun:leaseBuy', p => { if (p?.visitId === this._row.visitId) { this.buyLease(); this.offer(); } });
@@ -533,7 +465,6 @@ export const borrowedSun = {
       ? 'NEMI · BORROWED SUN — We are packing slowly. Finish your business; no one is racing the door.'
       : `NEMI · BORROWED SUN — Taking ${this._berth().name}. Bring something worth a conversation. Hail the carrier for its berth.`,
       kind: 'info', ttl: 7 });
-    this.bus.emit('borrowedSun:notice', this.readout());
   },
   serviceStatus({ docking = false } = {}) {
     const r = this._row, entity = this._find();
@@ -575,16 +506,11 @@ export const borrowedSun = {
     const hold = this._bookHold(), book = ensureSunBook(this.state);
     const ledger = {
       hold, debt: book.debt ? { ...book.debt } : null,
-      standing: sunStanding(this.state),
-      openLeases: book.leases.filter(l => l.state === 'open').length,
-      maxOpenLeases: SUN_LEASES.maxOpen,
       leaseCostCr: SUN_LEASES.costCr,
       charter: book.charter && book.charter.visitId === r.visitId
         ? { kind: book.charter.kind, state: book.charter.state,
           commodityId: book.charter.commodityId, wantQty: book.charter.wantQty,
           gotQty: book.charter.gotQty, payCr: book.charter.payCr } : null,
-      shadowLot: book.shadowLots.find(l => l.state === 'open')
-        ? { commodityId: book.shadowLots.find(l => l.state === 'open').commodityId } : null,
       canBuyLease: this._bookOpen() && this._hailing() && !hold
         && book.leases.filter(l => l.state === 'open').length < SUN_LEASES.maxOpen,
       canAcceptCharter: this._bookOpen() && this._hailing() && !hold
@@ -604,6 +530,29 @@ export const borrowedSun = {
       detail: `${stock.map(s => `${s.label}: ${s.stock} ${pluralWord(s.stock, 'unit', 'units')} in the ordinary market`).join(' · ') || 'Stock remains in the ordinary market register.'} The light is free. Spare parts use the normal quote. Next berth: ${next.name}.${ledgerLine}`,
       rumor: r.lastTrade ? `Our last accepted business was ${r.lastTrade.side === 'buy' ? 'outgoing' : 'incoming'} ${r.lastTrade.qty} ${pluralWord(r.lastTrade.qty, 'unit', 'units')} of ${COMMODITY_NAME_BY_ID.get(r.lastTrade.commodityId) || r.lastTrade.commodityId}. Same ship, different cargo.`
         : 'No accepted trade has been recorded on this visit. We prefer being found.' };
+  },
+  /** The People screen block aboard the carrier: one line from Nemi, one piece of business. */
+  berthDesk(state) {
+    const { ledger, visitId } = this.readout();
+    if (!visitId || this._row.lost) return null;
+    const credits = num(state.player && state.player.credits);
+    const line = sunTierFor(this._book().deeds).line;
+    if (ledger.hold) {
+      const cr = ledger.debt.balance;
+      return { line: `You owe the light ${cr} cr. No new business until it is paid.`,
+        action: { id: 'settle', label: `Pay ${cr} cr`, reason: credits < cr ? 'In full, or not at all.' : null } };
+    }
+    if (ledger.canAcceptCharter) return { line: `${this._charterLine(ledger.charter)}. Pays ${ledger.charter.payCr} cr.`, action: { id: 'charter', label: 'Take the charter' } };
+    if (ledger.canBuyLease) {
+      return { line, action: { id: 'lease', label: `Buy light paper · ${ledger.leaseCostCr} cr`,
+        reason: credits < ledger.leaseCostCr ? 'Come back with the credits.' : null } };
+    }
+    return { line };
+  },
+  berthAct(state, actionId) {
+    if (actionId === 'settle') this.settleSunDebt();
+    else if (actionId === 'charter') this.acceptCharter();
+    else if (actionId === 'lease') this.buyLease();
   },
   offer() {
     const e = this._find(), p = this._player();
@@ -665,27 +614,16 @@ export const borrowedSun = {
     const b = this._book();
     b.deeds = (b.deeds | 0) + 1;
     const row = sunTierFor(b.deeds);
-    this.bus.emit('borrowedSun:deed', { kind, ref: refId ?? null, deeds: b.deeds, tier: row.tier, tick: state.tick });
     if (row.tier > (b.tier | 0)) {
       b.tier = row.tier;
-      this.bus.emit('borrowedSun:regard', { tier: row.tier, id: row.id, label: row.label, deeds: b.deeds, tick: state.tick });
       this.bus.emit('toast', { text: `NEMI — ${row.label.toUpperCase()}`, kind: 'good', ttl: 4 });
-      this._fileRecord(state, 'regard', row.line);
+      this._log(state, row.line);
     }
   },
   _tierMult(b) { return sunTierFor(b.deeds).payMult; },
   _log(state, text) {
     if (typeof text !== 'string' || !text) return;
     this.bus.emit('comms:log', { text, speaker: 'Nemi · Borrowed Sun' });
-  },
-  /** File a ledger line — the book's own record strip. Bounded. */
-  _fileRecord(state, kind, detail) {
-    const b = this._book();
-    const rec = { id: `R${b.seq++}`, kind, detail: detail ?? null, at: num(state.simTime) };
-    b.records.push(rec);
-    while (b.records.length > 24) b.records.shift();
-    this.bus.emit('borrowedSun:record', { recordId: rec.id, kind, tick: state.tick });
-    return rec;
   },
   /** Exact-payment request: a refusal must cost nothing. requireFull + commit = the
    *  NXB-009 envelope — the charge only lands if the sole writer validates the balance. */
@@ -772,8 +710,6 @@ export const borrowedSun = {
           // Latch the binding before the announce — a listener that kills the
           // sail inside its own sailDeployed emit files on the row, not a corpse.
           row.entityId = e.id; row.gen = e.occupantGeneration ?? null;
-          this.bus.emit('borrowedSun:sailDeployed', { visitId: row.visitId, slot: row.slot,
-            entityId: e.id, tick: state.tick });
         }
       } else if (row.state === 'lost' && num(state.simTime) >= num(row.respawnAt)) {
         row.state = 'live'; row.entityId = null; row.gen = null;
@@ -829,8 +765,6 @@ export const borrowedSun = {
       (e.data || (e.data = {})).sunWashAt = now; // throttle stamp rides the body
 
       queuePhysicsImpulse(e, impulse, { tick: state.tick, provenance: 'borrowed_sun_wash' });
-      this.bus.emit('borrowedSun:wash', { entityId: e.id, carrierId: C.carrierId,
-        impulse: { x: Math.round(impulse.x), z: Math.round(impulse.z) }, tick: state.tick });
       if (e.id === state.playerId && b.washNoticeVisit !== this._row.visitId) {
         b.washNoticeVisit = this._row.visitId;
         this.bus.emit('toast', { text: 'NEMI — The sails burn. Keep clear of the glass ring.',
@@ -891,10 +825,7 @@ export const borrowedSun = {
       nextBeatAt: num(state.simTime) + SUN_LEASES.beatEveryS, state: 'open', openedAt: num(state.simTime) };
     // Latch before emit: the row exists only if the exact charge lands.
     if (!this._chargeExact(state, cost, `sun_lease:${lease.id}`, () => { b.leases.push(lease); return true; })) return null;
-    this.bus.emit('borrowedSun:leaseSold', { leaseId: lease.id, visitId: lease.visitId,
-      costCr: cost, beats: lease.beatsTotal, beatCr: SUN_LEASES.beatCr, tick: state.tick });
     this._rep(state, SUN_LEASES.repBought, 'sun_lease_bought');
-    this._fileRecord(state, 'lease_sold', `Light paper written — ${cost} cr face, ${lease.beatsTotal} beats`);
     this._log(state, `Paper written. Stay in the light — beats collect while the sails are out.`);
     return lease;
   },
@@ -921,9 +852,6 @@ export const borrowedSun = {
           const pay = Math.round(SUN_LEASES.beatCr * this._tierMult(b));
           // The beat counter IS the latch: stamped before the grant emits.
           this._grant(state, pay, `sun_lease:${l.id}:${l.beatsPaid}`);
-          b.stats.lumensPaid += pay;
-          this.bus.emit('borrowedSun:leaseBeat', { leaseId: l.id, beat: l.beatsPaid,
-            beatsTotal: l.beatsTotal, payCr: pay, tick: state.tick });
         } else break; // due, inside grace, out of the light — the beat waits
         l.nextBeatAt = num(l.nextBeatAt) + SUN_LEASES.beatEveryS;
         if (l.beatsPaid + l.beatsMissed >= l.beatsTotal) {
@@ -950,19 +878,13 @@ export const borrowedSun = {
         const excess = rebate - applied;
         if (excess > 0) {
           this._grant(state, excess, `sun_lease_curtail:${l.id}`);
-          b.stats.lumensPaid += excess;
         }
         if (applied > 0) {
           d.balance -= applied;
-          this._fileRecord(state, 'debt_netted',
-            `The fold's rebate nets the note — ${applied} cr (${d.balance} cr held)`);
           if (d.balance <= 0) {
             d.state = 'settled'; d.settledHow = 'net'; d.settledAt = num(state.simTime); // latch before emits
-            b.stats.debtsSettled += 1;
             this._rep(state, SUN_DEBT.repSettled, 'sun_debt_settled');
             this._deed(state, 'debt', d.id);
-            this.bus.emit('borrowedSun:debtSettled', { debtId: d.id,
-              amountCr: applied, how: 'net', tick: state.tick });
             this._retireCollectors(state, 'settled');
           }
         }
@@ -970,16 +892,13 @@ export const borrowedSun = {
     }
     if (how === 'filled') {
       this._rep(state, SUN_LEASES.repFilled, 'sun_lease_filled');
-      this._book().stats.leasesDone += 1;
       this._deed(state, 'lease', l.id);
-      this._fileRecord(state, 'lease_filled', `The paper paid in full — ${l.beatsPaid} beats collected`);
+      this._log(state, `The paper paid in full — ${l.beatsPaid} beats collected`);
     } else if (how === 'curtailed') {
-      this._fileRecord(state, 'lease_curtailed', `Fold settles the note — ${rebate} cr rebate on uncollected light`);
+      if (rebate > 0) this._log(state, `Fold settles the note — ${rebate} cr rebate on uncollected light`);
     } else if (how === 'closed') {
-      this._fileRecord(state, 'lease_closed', `The light ran out — ${l.beatsPaid} of ${l.beatsTotal} beats collected`);
+      this._log(state, `The light ran out — ${l.beatsPaid} of ${l.beatsTotal} beats collected`);
     }
-    this.bus.emit('borrowedSun:leaseClosed', { leaseId: l.id, visitId: l.visitId,
-      how, beatsPaid: l.beatsPaid, rebateCr: rebate, tick: state.tick });
   },
   _closeLeasesForVisit(state, how) {
     for (const l of this._book().leases) {
@@ -1002,8 +921,6 @@ export const borrowedSun = {
       // other shade that moved on, instead of squatting the open-lot slot.
       if (lot.visitId !== this._row.visitId || now >= num(lot.expiresAt)) {
         lot.state = 'lapsed'; lot.closedAt = now;
-        this.bus.emit('borrowedSun:shadowLapsed', { lotId: lot.id, commodityId: lot.commodityId, tick: state.tick });
-        this._fileRecord(state, 'shadow_lapsed', `The shade moved on — ${COMMODITY_NAME_BY_ID.get(lot.commodityId) || lot.commodityId} lot lapsed`);
       }
     }
     this._gcClosed(b.shadowLots, SUN_SHADOW.keepClosed);
@@ -1019,8 +936,6 @@ export const borrowedSun = {
       wantQty, gotQty: 0, premiumCr, postedAt: num(state.simTime),
       expiresAt: num(state.simTime) + SUN_SHADOW.ttlS, state: 'open' };
     b.shadowLots.push(lot);
-    this.bus.emit('borrowedSun:shadowPosted', { lotId: lot.id, commodityId, wantQty, premiumCr,
-      expiresAt: lot.expiresAt, tick: state.tick });
     this._log(state, `The shade is buying — ${wantQty}u ${COMMODITY_NAME_BY_ID.get(commodityId) || commodityId}, +${premiumCr} cr a unit over the quote. Sell across the counter.`);
     return lot;
   },
@@ -1049,9 +964,6 @@ export const borrowedSun = {
       ch.payCr = SUN_CHARTERS.freightPayCr; ch.rep = SUN_CHARTERS.freightRep;
     }
     b.charter = ch;
-    this.bus.emit('borrowedSun:contract', { charterId: ch.id, visitId, kind: ch.kind,
-      commodityId: ch.commodityId, wantQty: ch.wantQty, payCr: ch.payCr, tick: state.tick });
-    this._fileRecord(state, 'charter_posted', this._charterLine(ch));
     return ch;
   },
   _charterLine(ch) {
@@ -1068,7 +980,6 @@ export const borrowedSun = {
     // counter applies to fresh leases and the shadow market's premium.
     if (!this._bookOpen() || !this._hailing() || this._bookHold()) return false;
     ch.state = 'active'; ch.acceptedAt = num(state.simTime); // latch before emits
-    this.bus.emit('borrowedSun:contractAccepted', { charterId: ch.id, kind: ch.kind, tick: state.tick });
     this._log(state, `${this._charterLine(ch)}. Accepted.`);
     if (ch.kind === 'last_light') this._spawnFreightPod(state, ch);
     return true;
@@ -1088,7 +999,6 @@ export const borrowedSun = {
     });
     if (!pod) return;
     ch.podId = pod.id; ch.podGen = pod.occupantGeneration ?? null;
-    this.bus.emit('borrowedSun:freightPosted', { charterId: ch.id, podId: pod.id, tick: state.tick });
   },
   _podEnt(ch) {
     if (!ch || ch.podId == null) return null;
@@ -1148,25 +1058,20 @@ export const borrowedSun = {
     const pay = Math.round(ch.payCr * this._tierMult(b));
     this._grant(state, pay, `sun_charter:${ch.id}`);
     this._rep(state, ch.rep, 'sun_charter_kept');
-    b.stats.chartersDone += 1;
     this._deed(state, 'charter', ch.id);
-    this._fileRecord(state, 'charter_done', `The charter holds — ${how}, ${pay} cr`);
-    this.bus.emit('borrowedSun:contractClosed', { charterId: ch.id, kind: ch.kind,
-      how: 'done', payCr: pay, tick: state.tick });
     this._log(state, `Charter holds. The ledger pays — ${pay} cr.`);
   },
   _voidCharter(state, cause) {
     const b = this._book(), ch = b.charter;
     if (!ch || ch.state === 'done' || ch.state === 'void') return;
+    const accepted = ch.state === 'active';
     ch.state = 'void'; ch.cause = cause; ch.closedAt = num(state.simTime);
     if (ch.podId != null) {
       const pod = this._podEnt(ch);
       if (pod) { pod.data.sunFreight = null; this.helpers.removeEntity(pod.id, { reason: 'sun_freight_voided' }); }
       ch.podId = null; ch.podGen = null;
     }
-    this._fileRecord(state, 'charter_void', `The charter lapsed — ${cause}`);
-    this.bus.emit('borrowedSun:contractClosed', { charterId: ch.id, kind: ch.kind,
-      how: 'void', cause, tick: state.tick });
+    if (accepted) this._log(state, 'The charter lapsed. Nothing is owed either way.');
   },
 
   // ── The debt note: vig, the hold, and the collectors ─────────────────────────
@@ -1182,9 +1087,6 @@ export const borrowedSun = {
         principal: amount, balance: amount, postedAt: num(state.simTime), vigApplied: 0, state: 'open' };
     }
     const d = b.debt;
-    this.bus.emit('borrowedSun:debtPosted', { debtId: d.id, cause, amountCr: amount,
-      balance: d.balance, tick: state.tick });
-    this._fileRecord(state, 'debt_posted', `${cause} — ${amount} cr onto the book (${d.balance} cr held)`);
     this._log(state, `The ledger opens — ${d.balance} cr against your name. Service holds until the book balances.`);
     return d;
   },
@@ -1195,11 +1097,8 @@ export const borrowedSun = {
     const due = d.balance;
     if (!this._chargeExact(state, due, `sun_debt:${d.id}`, () => true)) return 0;
     d.state = 'settled'; d.settledHow = 'paid'; d.settledAt = num(state.simTime); // latch before emits
-    b.stats.debtsSettled += 1;
     this._rep(state, SUN_DEBT.repSettled, 'sun_debt_settled');
     this._deed(state, 'debt', d.id);
-    this._fileRecord(state, 'debt_settled', `The book balances — ${due} cr paid`);
-    this.bus.emit('borrowedSun:debtSettled', { debtId: d.id, amountCr: due, how: 'paid', tick: state.tick });
     this._log(state, `The book balances. The light forgives; the ledger does not forget.`);
     return due;
   },
@@ -1215,9 +1114,7 @@ export const borrowedSun = {
       d.balance += vig;
       if (this._paidOnce(b, `vig:${d.id}:${d.vigApplied}`)) {
         this._rep(state, SUN_DEBT.repVig, 'sun_debt_vig');
-        this.bus.emit('borrowedSun:debtEscalated', { debtId: d.id, vigCr: vig,
-          balance: d.balance, vigApplied: d.vigApplied, tick: state.tick });
-        this._fileRecord(state, 'debt_vig', `The vig runs — +${vig} cr (${d.balance} cr held)`);
+        this._log(state, `The vig runs — +${vig} cr (${d.balance} cr held)`);
       }
     }
     this._tickCollectors(state, carrier, d);
@@ -1256,7 +1153,6 @@ export const borrowedSun = {
       // Latch the ledger row before the announce — a hull killed inside its own
       // collectorsOut emit files the fee on the row, never a corpse the reap missed.
       b.collectors.push({ entityId: e.id, gen: e.occupantGeneration ?? null, debtId: d.id });
-      this.bus.emit('borrowedSun:collectorsOut', { debtId: d.id, collectorId: e.id, tick: state.tick });
       this._log(state, 'A hull detaches from the array — the ledger sends a collector.');
     }
     const p = this._player(), now = num(state.simTime);
@@ -1284,18 +1180,12 @@ export const borrowedSun = {
       // listener settling inside the charge sees the netted balance — and the
       // debit clamps at zero with amount ≤ credits, so the taken sum is exact.
       d.balance -= levy;
-      b.stats.leviesPaid += levy;
       this.bus.emit('economy:chargeCredits', { amount: levy, reason: `sun_levy:${d.id}:${b.seq++}` });
-      this.bus.emit('borrowedSun:levy', { debtId: d.id, collectorId: e.id,
-        amountCr: levy, balance: d.balance, tick: state.tick });
-      this._fileRecord(state, 'levy', `The collector takes — ${levy} cr (${d.balance} cr remaining)`);
+      this._log(state, `The collector takes — ${levy} cr (${d.balance} cr remaining)`);
       if (d.balance <= 0) {
         d.state = 'settled'; d.settledHow = 'collected'; d.settledAt = now; // latch before emits
-        b.stats.debtsSettled += 1;
         this._rep(state, SUN_DEBT.repSettled, 'sun_debt_settled');
         this._deed(state, 'debt', d.id);
-        this.bus.emit('borrowedSun:debtSettled', { debtId: d.id, amountCr: levy,
-          how: 'collected', tick: state.tick });
         this._retireCollectors(state, 'settled');
         return;
       }
@@ -1361,8 +1251,6 @@ export const borrowedSun = {
     for (const lot of this._book().shadowLots) {
       if (lot.state !== 'open') continue;
       lot.state = how; lot.closedAt = num(state.simTime);
-      this.bus.emit('borrowedSun:shadowLapsed', { lotId: lot.id, commodityId: lot.commodityId,
-        cause: how, tick: state.tick });
     }
   },
   /** Real receipts fill the book — shadow lots and the tithe charter. The
@@ -1378,19 +1266,14 @@ export const borrowedSun = {
       if (lot.state !== 'open' || lot.visitId !== this._row.visitId
         || lot.commodityId !== p.commodityId) continue;
       lot.gotQty += qty;
-      this.bus.emit('borrowedSun:shadowProgress', { lotId: lot.id, gotQty: lot.gotQty,
-        wantQty: lot.wantQty, tick: state.tick });
       if (lot.gotQty >= lot.wantQty) {
         lot.state = 'filled'; lot.closedAt = num(state.simTime);
         const pay = Math.round(lot.wantQty * lot.premiumCr * this._tierMult(b));
         this._grant(state, pay, `sun_shadow:${lot.id}`);
         this._rep(state, SUN_SHADOW.repFill, 'sun_shadow_filled');
-        b.stats.shadowFilled += 1;
         this._deed(state, 'shadow', lot.id);
-        this._fileRecord(state, 'shadow_filled',
+        this._log(state,
           `The shade pays — ${lot.wantQty}u ${COMMODITY_NAME_BY_ID.get(lot.commodityId) || lot.commodityId}, +${pay} cr premium`);
-        this.bus.emit('borrowedSun:shadowFilled', { lotId: lot.id, commodityId: lot.commodityId,
-          qty: lot.gotQty, payCr: pay, tick: state.tick });
       }
       break; // one receipt, one lot
     }
@@ -1429,11 +1312,7 @@ export const borrowedSun = {
       row.respawnAt = num(state.simTime) + SUN_MIRRORS.respawnS;
       if (b.lossVisitId !== this._row.visitId) { b.lossVisitId = this._row.visitId; b.visitLosses = 0; }
       b.visitLosses += 1;
-      b.stats.mirrorsLost += 1;
       this._spawnGlass(state, { x: victim.pos.x, z: victim.pos.z });
-      this.bus.emit('borrowedSun:sailLost', { visitId: row.visitId, slot: row.slot,
-        entityId: id, killerId: p.killerId ?? null, byPlayer, tick: state.tick });
-      this._fileRecord(state, 'mirror_lost', `Sail ${row.slot} broke${byPlayer ? ' — the pilot\'s name goes in the book' : ''}`);
       if (byPlayer) {
         this._postDebt(state, SUN_MIRRORS.costCr, 'mirror_broken');
         this._rep(state, SUN_MIRRORS.repBroke, 'sun_mirror_broken');
@@ -1448,14 +1327,11 @@ export const borrowedSun = {
       : null;
     if (colRow) {
       b.collectors.splice(b.collectors.indexOf(colRow), 1);
-      this._fileRecord(state, 'collector_killed', 'A collector hull cooled');
       if (byPlayer) {
         this._rep(state, SUN_DEBT.repCollectorKilled, 'sun_collector_killed');
         const d = b.debt;
         if (d && d.state === 'open' && this._paidOnce(b, `colkill:${id}:${victim.occupantGeneration ?? 0}`)) {
           d.balance += SUN_DEBT.collectorKillFeeCr;
-          this.bus.emit('borrowedSun:debtEscalated', { debtId: d.id, vigCr: SUN_DEBT.collectorKillFeeCr,
-            balance: d.balance, cause: 'collector_killed', tick: state.tick });
         }
       }
       return;
@@ -1561,6 +1437,5 @@ export const borrowedSun = {
     this._lastTick = -1; this._restoring = false; this._registerProfile(); },
   destroy() { for (const off of this._subs) off(); this._subs = [];
     this._retireAssets();
-    this.helpers.spawnBudget?.release([C.carrierId, 'borrowed_sun:sails', 'borrowed_sun:collectors']);
-    owners.delete(this.state); },
+    this.helpers.spawnBudget?.release([C.carrierId, 'borrowed_sun:sails', 'borrowed_sun:collectors']); },
 };
