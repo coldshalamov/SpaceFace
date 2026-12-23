@@ -7,7 +7,7 @@ function fixture(declaredMassT = 20) {
   const target = { id: 2, alive: true, mass: 40, data: {
     missionId: 'audit', missionTag: 'audit', missionTargetSlot: 0,
   } };
-  const mission = { id: 'audit', status: 'active', type: 'tow_recovery', sourceOfferId: 'offer',
+  const mission = { id: 'audit', status: 'active', type: 'tow_recovery', sourceOfferId: 'offer', targetEntityIds: [target.id],
     destStationId: 'station_helios', params: { massDeclaration: {
       version: 1, declaredMassT, targetSlot: 0, kind: 'weight_audit', issuer: 'Office', reference: '47-A',
     } } };
