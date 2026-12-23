@@ -86,7 +86,7 @@ import {
   KILL_BURST_VEL_INHERIT,
   SALVAGE_RIGHTS_KIND,
 } from '../data/killRewards.js';
-import { balanceFracture, inheritFractureCredit, reserveFracture, consumeLethalBlow, consumePendingSlamIfFresh, heldBreakupBody, hullClassForMass, overkillNoteForKill, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
+import { balanceFracture, inheritFractureCredit, reserveFracture, consumeLethalBlow, consumePendingSlamIfFresh, noteParts, heldBreakupBody, hullClassForMass, overkillNoteForKill, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
 import { victimVisualFor } from './aftermathWrecks.js';
 import {
   BEAM_BY_ID,
@@ -2147,9 +2147,10 @@ export const mining = {
       return wreck;
     }
 
-    const note = slamNote || (blow && overkillNoteForKill({ victim: victim || {
+    const big = slamNote || (blow && overkillNoteForKill({ victim: victim || {
       id: p.id, type: 'ship', pos: p.pos, vel: p.vel, angVel: p.angVel, mass: p.mass, radius: 7,
     }, blow, mass: ownMass }));
+    const note = noteParts(big) ? big : null;
 
     // A refused capital group leaves one wreck and cannot retry as a seam or plates.
     if (!p.swarmBreak && note && this.helpers && typeof this.helpers.spawnEntity === 'function') {
@@ -2173,6 +2174,8 @@ export const mining = {
         const main = pieces[pieces.length - 1], seam = pieces.length > 1 ? pieces[0] : null;
         line?.carryWreckSocket?.(victim, main, seam);
         rackOwner?.settleBrokenRack?.(p, victim, main, seam);
+        // Goods never expire.
+        if (seam?.data.salvageLots?.length) seam.ttl = Infinity;
         announceWreckSettled(this.bus, settleFacts(this.state, p), pieces);
         return pieces;
       }

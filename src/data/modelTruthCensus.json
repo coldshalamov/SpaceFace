@@ -22782,62 +22782,62 @@
     {
       "bounds": {
         "center": [
-          0.460347,
-          0.625453,
-          -0.030061
+          0.737627,
+          0.812735,
+          0
         ],
         "max": [
-          9.641347,
-          2.076036,
-          3.045
+          10.195906,
+          2.450262,
+          2.059976
         ],
         "min": [
           -8.720653,
-          -0.825131,
-          -3.105123
+          -0.824792,
+          -2.059976
         ],
         "size": [
-          18.362,
-          2.901167,
-          6.150123
+          18.916558,
+          3.275054,
+          4.119953
         ]
       },
-      "bytes": 909132,
+      "bytes": 907404,
       "collider": {
         "coverageWu": 0,
         "gapWu": 0,
         "id": "skin:tether_control_raider",
         "kind": "proxy",
         "outline": [
-          14.986378,
-          9.298281,
-          4.190528,
-          2.546325,
-          2.333323,
-          0,
-          0.841268,
-          5.546202,
-          7.368169,
-          9.156753,
-          14.890512,
-          16.392828,
-          16.39279,
-          14.890552,
-          3.954705,
-          5.692024,
-          5.45213,
-          5.092184,
-          4.771736,
-          2.33349,
-          2.546478,
-          3.490271,
-          9.298323,
-          14.986425
+          14.547041,
+          9.026109,
+          1.947703,
+          3.524463,
+          3.458474,
+          3.481567,
+          3.250116,
+          3.702325,
+          3.949748,
+          3.792651,
+          11.015686,
+          16.687245,
+          16.681893,
+          11.015686,
+          3.792651,
+          3.949877,
+          3.702325,
+          3.250116,
+          3.481567,
+          3.458474,
+          3.523673,
+          1.94598,
+          9.026109,
+          14.547041
         ],
         "overTolerance": false,
         "stickWu": 0,
         "throatSealed": false,
-        "toleranceWu": 2,
+        "toleranceWu": 2.002469,
         "worstSize": null
       },
       "drawOffset": [
@@ -22845,7 +22845,7 @@
         0,
         0
       ],
-      "drawScale": 1.686091,
+      "drawScale": 1.636661,
       "family": "enemy-hull",
       "forwardAxis": "+X",
       "frozenMesh": false,
@@ -22867,14 +22867,35 @@
         "lod0": true,
         "lod1": true,
         "lod2": true,
-        "outlineDeltaWu": {
-          "lod1": 1.853307,
-          "lod2": 1.875778
-        },
+        "outlineDeltaWu": {},
         "overTolerance": false,
         "toleranceWu": 4
       },
       "materials": [
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Accent",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Armor",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_BrushedMetal",
+          "role": "opaqueHull"
+        },
         {
           "additive": false,
           "alphaMode": "OPAQUE",
@@ -22888,7 +22909,15 @@
           "alphaMode": "OPAQUE",
           "depthWrite": false,
           "doubleSided": false,
-          "name": "Material_Emissive_Cyan",
+          "name": "Material_Emissive_Amber",
+          "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": false,
+          "doubleSided": false,
+          "name": "Material_Emissive_Cyan_sodium",
           "role": "emissive"
         },
         {
@@ -22926,10 +22955,26 @@
         {
           "additive": false,
           "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_MechanicalDark",
+          "role": "opaqueHull"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
           "depthWrite": false,
           "doubleSided": false,
           "name": "Material_Thruster",
           "role": "emissive"
+        },
+        {
+          "additive": false,
+          "alphaMode": "OPAQUE",
+          "depthWrite": true,
+          "doubleSided": false,
+          "name": "Material_Warning",
+          "role": "opaqueHull"
         },
         {
           "additive": false,
@@ -22941,33 +22986,33 @@
         }
       ],
       "measuredProportions": {
-        "halfWidth": 0.288046,
-        "height": 0.271757,
+        "halfWidth": 0.187305,
+        "height": 0.297786,
         "length": 1.72
       },
       "meshHash": null,
-      "meshes": 22,
-      "nodes": 38,
+      "meshes": 40,
+      "nodes": 54,
       "note": null,
       "opening": null,
       "pivot": [
-        0.460347,
-        0.625453,
-        -0.030061
+        0.737627,
+        0.812735,
+        0
       ],
       "proposedSkin": {
         "adopted": true,
         "capped": false,
-        "cellWu": 2,
+        "cellWu": 2.002469,
         "gapWu": 0,
         "mouthBearingDeg": null,
-        "primitiveCount": 23,
+        "primitiveCount": 24,
         "primitives": [
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.814438,
-            "bz": -0.107223,
+            "bx": -0.790239,
+            "bz": -0.104037,
             "id": "arm-0",
             "kind": "capsule",
             "r": 0.025
@@ -22975,8 +23020,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.466984,
-            "bz": -0.193431,
+            "bx": -0.453015,
+            "bz": -0.187645,
             "id": "arm-1",
             "kind": "capsule",
             "r": 0.025
@@ -22984,8 +23029,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.175883,
-            "bz": -0.13496,
+            "bx": -0.07703,
+            "bz": -0.059107,
             "id": "arm-2",
             "kind": "capsule",
             "r": 0.025
@@ -22993,8 +23038,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.079353,
-            "bz": -0.103415,
+            "bx": -0.112434,
+            "bz": -0.146526,
             "id": "arm-3",
             "kind": "capsule",
             "r": 0.025
@@ -23002,8 +23047,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.045355,
-            "bz": -0.109496,
+            "bx": -0.069276,
+            "bz": -0.167247,
             "id": "arm-4",
             "kind": "capsule",
             "r": 0.025
@@ -23011,8 +23056,17 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.00465,
-            "bz": -0.035321,
+            "bx": -0.023796,
+            "bz": -0.18075,
+            "id": "arm-5",
+            "kind": "capsule",
+            "r": 0.025
+          },
+          {
+            "ax": 0,
+            "az": 0,
+            "bx": 0.022118,
+            "bz": -0.168001,
             "id": "arm-6",
             "kind": "capsule",
             "r": 0.025
@@ -23020,8 +23074,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.113661,
-            "bz": -0.274403,
+            "bx": 0.07446,
+            "bz": -0.179763,
             "id": "arm-7",
             "kind": "capsule",
             "r": 0.025
@@ -23029,8 +23083,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.242428,
-            "bz": -0.315938,
+            "bx": 0.126817,
+            "bz": -0.165271,
             "id": "arm-8",
             "kind": "capsule",
             "r": 0.025
@@ -23038,8 +23092,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.394771,
-            "bz": -0.302918,
+            "bx": 0.158347,
+            "bz": -0.121504,
             "id": "arm-9",
             "kind": "capsule",
             "r": 0.025
@@ -23047,8 +23101,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.754015,
-            "bz": -0.312323,
+            "bx": 0.555133,
+            "bz": -0.229944,
             "id": "arm-10",
             "kind": "capsule",
             "r": 0.025
@@ -23056,8 +23110,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.891905,
-            "bz": -0.117422,
+            "bx": 0.908122,
+            "bz": -0.119557,
             "id": "arm-11",
             "kind": "capsule",
             "r": 0.025
@@ -23065,8 +23119,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.891903,
-            "bz": 0.117421,
+            "bx": 0.907827,
+            "bz": 0.119518,
             "id": "arm-12",
             "kind": "capsule",
             "r": 0.025
@@ -23074,8 +23128,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.754017,
-            "bz": 0.312324,
+            "bx": 0.555133,
+            "bz": 0.229944,
             "id": "arm-13",
             "kind": "capsule",
             "r": 0.025
@@ -23083,8 +23137,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.165489,
-            "bz": 0.126984,
+            "bx": 0.158347,
+            "bz": 0.121504,
             "id": "arm-14",
             "kind": "capsule",
             "r": 0.025
@@ -23092,8 +23146,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.185741,
-            "bz": 0.242062,
+            "bx": 0.126821,
+            "bz": 0.165277,
             "id": "arm-15",
             "kind": "capsule",
             "r": 0.025
@@ -23101,8 +23155,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.111661,
-            "bz": 0.269574,
+            "bx": 0.07446,
+            "bz": 0.179763,
             "id": "arm-16",
             "kind": "capsule",
             "r": 0.025
@@ -23110,8 +23164,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": 0.035475,
-            "bz": 0.269463,
+            "bx": 0.022118,
+            "bz": 0.168001,
             "id": "arm-17",
             "kind": "capsule",
             "r": 0.025
@@ -23119,8 +23173,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.033152,
-            "bz": 0.251812,
+            "bx": -0.023796,
+            "bz": 0.18075,
             "id": "arm-18",
             "kind": "capsule",
             "r": 0.025
@@ -23128,8 +23182,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.045358,
-            "bz": 0.109505,
+            "bx": -0.069276,
+            "bz": 0.167247,
             "id": "arm-19",
             "kind": "capsule",
             "r": 0.025
@@ -23137,8 +23191,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.079358,
-            "bz": 0.103421,
+            "bx": -0.112407,
+            "bz": 0.146491,
             "id": "arm-20",
             "kind": "capsule",
             "r": 0.025
@@ -23146,8 +23200,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.145019,
-            "bz": 0.111277,
+            "bx": -0.076954,
+            "bz": 0.059049,
             "id": "arm-21",
             "kind": "capsule",
             "r": 0.025
@@ -23155,8 +23209,8 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.466986,
-            "bz": 0.193432,
+            "bx": -0.453015,
+            "bz": 0.187645,
             "id": "arm-22",
             "kind": "capsule",
             "r": 0.025
@@ -23164,38 +23218,38 @@
           {
             "ax": 0,
             "az": 0,
-            "bx": -0.81444,
-            "bz": 0.107223,
+            "bx": -0.790239,
+            "bz": 0.104037,
             "id": "arm-23",
             "kind": "capsule",
             "r": 0.025
           }
         ],
-        "silhouetteRadius": 16.392828,
-        "toleranceWu": 2
+        "silhouetteRadius": 16.687245,
+        "toleranceWu": 2.002469
       },
       "reasons": [
         "legacy-texture-role"
       ],
       "shell": {
-        "boundaryEdges": 601,
-        "inwardFaceFraction": 0.25575,
-        "silhouetteRadius": 16.392828,
+        "boundaryEdges": 1558,
+        "inwardFaceFraction": 0.21925,
+        "silhouetteRadius": 16.687245,
         "sliceY": 0
       },
       "sockets": [
         {
           "name": "SOCKET_Camera_Focus",
           "position": [
-            1.928122,
-            0.625231,
+            2.249019,
+            0.812981,
             0
           ]
         },
         {
           "name": "SOCKET_Cargo_Ventral",
           "position": [
-            0.459415,
+            0.736051,
             -0.774038,
             0
           ]
@@ -23211,48 +23265,32 @@
         {
           "name": "SOCKET_Mining_Front",
           "position": [
-            9.138831,
-            0.475231,
+            9.692101,
+            0.662981,
             0
           ]
         },
         {
           "name": "SOCKET_RCS_Port",
           "position": [
-            0.459415,
-            0.625231,
-            -1.863
+            0.736051,
+            0.812981,
+            -1.236
           ]
         },
         {
           "name": "SOCKET_RCS_Starboard",
           "position": [
-            0.459415,
-            0.625231,
-            1.863
-          ]
-        },
-        {
-          "name": "SOCKET_Retro_Port",
-          "position": [
-            4.871312,
-            0.266843,
-            -2.566825
-          ]
-        },
-        {
-          "name": "SOCKET_Retro_Starboard",
-          "position": [
-            4.871312,
-            0.293528,
-            1.337872
+            0.736051,
+            0.812981,
+            1.236
           ]
         },
         {
           "name": "SOCKET_Tether_Massline",
           "position": [
-            -3.579527,
-            1.03725,
+            -3.424612,
+            1.225,
             0
           ]
         },
@@ -23269,7 +23307,7 @@
           "position": [
             -8.820001,
             0.1,
-            -0.77625
+            -0.515
           ]
         },
         {
@@ -23277,22 +23315,22 @@
           "position": [
             -8.820001,
             0.1,
-            0.77625
+            0.515
           ]
         },
         {
           "name": "SOCKET_Utility_Dorsal",
           "position": [
-            0.459415,
-            2.0245,
+            0.736051,
+            2.4,
             0
           ]
         },
         {
           "name": "SOCKET_Weapon_Front",
           "position": [
-            9.238832,
-            0.625231,
+            9.792102,
+            0.812981,
             0
           ]
         }
@@ -23301,13 +23339,13 @@
       "source": "glb",
       "status": "red",
       "tasteBudget": "legacy-texture-role",
-      "triangles": 37817,
+      "triangles": 35756,
       "unmeasuredHitVolumes": [],
-      "url": "assets/ships/release/parts/wholeships/ashline_rig.glb",
+      "url": "assets/ships/release/parts/wholeships/ashline_rig_hook.glb",
       "worldSize": [
         30.96,
-        4.891631,
-        10.369667
+        5.360154,
+        6.742968
       ]
     },
     {

@@ -2,6 +2,7 @@
 import { playerEntityForRenderState } from '../runtime/residencyAdmissionQueries.js';
 import { wreckPackagedFile } from '../visualFactory.js';
 import { packagedPropSpec } from '../visualOverrides.js';
+import { HULL_HALF_FILES } from '../../data/hullHalves.js';
 import {
   authoredPreloadPlanForEntity,
   collectFirstFlightCookEntities,
@@ -205,10 +206,13 @@ export function warmKillHulkDecode(owner, entity, sectorIdOverride) {
     ? sectorIdOverride
     : (state.world && state.world.currentSectorId) || null;
   if (!file) return;
-  const url = releasePartUrl(file);
-  sharedWarmRequest(owner, '_decodeRunwayHulkFiles', file, () => loadAuthoredPart(url, {
-    renderer, slot: 'place', optional: true, residencyRole: 'kill-hulk-decode-runway', sectorId,
-  }), { sectorId, assetKeys: [authoredPartCacheKey(url, 'place')] });
+  // A ship that parts in two needs its halves as soon as it needs its wreck.
+  for (const body of [file, ...(HULL_HALF_FILES[file] || [])]) {
+    const url = releasePartUrl(body);
+    sharedWarmRequest(owner, '_decodeRunwayHulkFiles', body, () => loadAuthoredPart(url, {
+      renderer, slot: 'place', optional: true, residencyRole: 'kill-hulk-decode-runway', sectorId,
+    }), { sectorId, assetKeys: [authoredPartCacheKey(url, 'place')] });
+  }
 }
 
 /**

@@ -7,6 +7,8 @@
 import { checkPoolCaps } from '../core/poolCaps.js';
 import { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET } from '../core/sg02DynamicBodyOwner.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
+import { forwardSeam, HULL_HALVES } from '../data/hullHalves.js';
+import { wholeHulkVisualForEntity } from '../data/wholeShipVisualIdentity.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
 import { ownBodyOf, ownMassOf } from '../combat/haulState.js';
@@ -37,6 +39,10 @@ export const PENDING_SLAM_KEY_CAP = 512;
 const FRACTURE_SPLIT_SPEED = 12;
 const BREAKUP_CLEARANCE = 0.25;
 const FRACTURE_BIRTH_SWEEP_S = 4 / 60;
+// A small ship parts only when the pilot threw what broke it, and only at twice the speed that crumples a
+// hull. Guns, walls it flew into and the haul on the Rope leave it one whole wreck.
+export const SMALL_HULL_SPLIT_CLOSING = 2 * fractureThresholdWU;
+const HALF_SPIN = 1.6;
 export const PHYSICAL_BREAKUP_LAW = Object.freeze({ livePieceCap: 32, tearOffLifetimeS: 60 });
 
 function lifeKey(id, generation) {
@@ -339,7 +345,8 @@ export function holdAttachedPlatingLifetimes(state, dt) {
   // back pauses the expiry clock that core advances while the body is in use.
   for (const id of protectedPlatingIds(state)) {
     const piece = state.entities?.get(id);
-    if (!piece || piece.alive === false || !transientPlating(piece)) continue;
+    if (!piece || piece.alive === false || !(transientPlating(piece)
+      || (piece.data?.fracturePiece === 'seam' && Number.isFinite(piece.ttl)))) continue;
     piece.ttl = Number.isFinite(piece.ttl)
       ? Math.max(piece.ttl, dt) + dt
       : PHYSICAL_BREAKUP_LAW.tearOffLifetimeS + dt;
@@ -516,6 +523,7 @@ export function notePendingSlam(state, target, slam = {}) {
     impactLocal: Number.isFinite(point?.x) && Number.isFinite(point.z)
       ? worldPointToEntityLocal(target, point) : null,
     closingSpeed,
+    thrown: slam.thrown === true,
     tick,
     pos: {
       x: finite(target.pos && target.pos.x),
@@ -554,6 +562,12 @@ function takeNote(state, notes, id, tick, maxAgeTicks) {
 
 export function consumePendingSlamIfFresh(state, victimId, tick, maxAgeTicks = PENDING_SLAM_MAX_AGE_TICKS) {
   return takeNote(state, state[FRACTURE]?.slams, victimId, tick, maxAgeTicks);
+}
+
+/** Was this kill big enough to part the ship? Every other kill leaves one whole wreck. */
+export function noteParts(note) {
+  return !!note && (hullClassForMass(note.mass) !== 'light'
+    || (note.thrown === true && note.closingSpeed >= SMALL_HULL_SPLIT_CLOSING));
 }
 
 export function clearPendingSlam(state, target) {
@@ -787,7 +801,11 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   // Keep one seeded draw even for a direct strike so moving an impact from
   // port to starboard cannot reroll subsequent drops or formation choices.
   const fallback = seamFor(classId, state.rng);
-  const struck = seamAtContact(classId, note.impactLocal);
+  // A ship built with a cut parts there, wherever it was struck: bow one way, stern the other.
+  const visual = { ...options.victimVisual, factionId: victim?.factionId };
+  const halved = Object.hasOwn(HULL_HALVES,
+    wholeHulkVisualForEntity({ data: { hulkVisual: visual, hulkFactionId: visual.factionId } })?.file);
+  const struck = halved ? forwardSeam(classId) : seamAtContact(classId, note.impactLocal);
   const seam = struck || fallback;
   if (!seam) return null;
 
@@ -878,6 +896,8 @@ export function spawnFracturePieces(ctx, note, options = {}) {
     killedAt: Number(state.simTime) || 0,
     capitalHot,
   });
+  // The offcut belongs to nobody's ledger, so it leaves on the tear-off clock unless it is on a Rope.
+  seamSpec.ttl = PHYSICAL_BREAKUP_LAW.tearOffLifetimeS;
   const specs = [seamSpec, remSpec];
   const seat = fractureSeat(state, note, specs, impulses, capsuleReach);
   if (!seat) return null;
@@ -891,6 +911,15 @@ export function spawnFracturePieces(ctx, note, options = {}) {
       spec.pos.x += x;
       spec.pos.z += z;
     }
+  }
+  if (halved && !options.carrySocket) {
+    // The blow lands on one side, so the halves roll away from it in opposite directions. Between them
+    // they turn no more than the ship did.
+    const side = finite(note.impactLocal?.z, note.victimId % 2 ? 1 : -1) < 0 ? -1 : 1;
+    const seamInertia = seamMass * seamRadius ** 2, remInertia = remMass * remRadius ** 2;
+    const share = 2 * HALF_SPIN / (seamInertia + remInertia);
+    seamSpec.angVel -= side * share * remInertia;
+    remSpec.angVel += side * share * seamInertia;
   }
   const admission = reserveFracture(state, 2, { removals: 1, primary: markerId != null });
   if (!admission) return null;

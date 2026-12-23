@@ -8277,6 +8277,60 @@
       "note": "PQ-193.06 — Corsair Blade, live corsair_raider body. Foundry variant of the Ashline Rig with ram-lip, four blades, weapon collars, and lamps; donor PBR materials on the kit; pirate Rig slot untouched. Provenance: assets/ships/foundry/fleet_breadth_20260720/variants/var_ashline_rig_corsair_blade_v01.glb."
     },
     {
+      "id": "wholeship_ashline_rig_hook",
+      "assetId": "SF_WHOLESHIP_ASHLINE_RIG_CORSAIR_BLADE",
+      "category": "wholeships",
+      "priority": "P1",
+      "file": "wholeships/ashline_rig_hook.glb",
+      "tris": 35924,
+      "bytes": 2218528,
+      "textureSize": 1024,
+      "tintable": {
+        "hull": "Material_Hull",
+        "dark": "Material_Armor",
+        "mechanical": "Material_Mechanical",
+        "accent": "Material_Accent",
+        "canopy": "Material_Canopy",
+        "thruster": "Material_Thruster"
+      },
+      "hooks": [
+        "HOOK_DRIVE_CORE"
+      ],
+      "sockets": [
+        "SOCKET_Camera_Focus",
+        "SOCKET_Cargo_Ventral",
+        "SOCKET_Engine_Main",
+        "SOCKET_Mining_Front",
+        "SOCKET_RCS_Port",
+        "SOCKET_RCS_Starboard",
+        "SOCKET_Tether_Massline",
+        "SOCKET_Trail_Main",
+        "SOCKET_Trail_Port",
+        "SOCKET_Trail_Starboard",
+        "SOCKET_Utility_Dorsal",
+        "SOCKET_Weapon_Front"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -8.72065258026123,
+          -0.8250197172164917,
+          -2.059999942779541
+        ],
+        "max": [
+          10.195905685424805,
+          2.450000047683716,
+          2.059999942779541
+        ],
+        "dimensionsM": [
+          18.916558265686035,
+          3.2750197649002075,
+          4.119999885559082
+        ]
+      },
+      "note": "Tether Raider: the Ashline truss carrying a cable drum amidships and one long harpoon."
+    },
+    {
       "id": "wholeship_atlas_production_v1",
       "assetId": "SF_ATLAS_PRODUCTION_V1",
       "category": "wholeships",
@@ -11391,6 +11445,411 @@
         ]
       },
       "note": "Quiessence becalmed freighter C (new place): tank-line hauler with saddle tanks and aft bridge, cold engines, warm bunk windows, faint violet beacon."
+    },
+    {
+      "id": "place_dart_frag_bow",
+      "category": "places",
+      "priority": "P2",
+      "file": "places/place_dart_frag_bow.glb",
+      "tris": 11400,
+      "bytes": 1224080,
+      "textureSize": 512,
+      "tintable": {
+        "hull": "Material_Hull",
+        "dark": "Material_Armor",
+        "accent": "Material_Accent",
+        "canopy": "Material_Canopy"
+      },
+      "note": "A Dart sheared just behind the canopy: the bow. Built from the ship itself by halves.py.",
+      "hooks": [],
+      "sockets": [
+        "SOCKET_Camera_Focus",
+        "SOCKET_Cargo_Ventral",
+        "SOCKET_Engine_Main",
+        "SOCKET_Mining_Front",
+        "SOCKET_RCS_Port",
+        "SOCKET_RCS_Starboard",
+        "SOCKET_Tether_Massline",
+        "SOCKET_Trail_Main",
+        "SOCKET_Trail_Port",
+        "SOCKET_Trail_Starboard",
+        "SOCKET_Utility_Dorsal",
+        "SOCKET_Weapon_Front"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -2.2921621799468994,
+          -0.38600000739097595,
+          -1.4014263153076172
+        ],
+        "max": [
+          8.548513412475586,
+          0.899161159992218,
+          1.4017459154129028
+        ],
+        "dimensionsM": [
+          10.840675592422485,
+          1.285161167383194,
+          2.80317223072052
+        ]
+      },
+      "triangleMetric": "lod0"
+    },
+    {
+      "id": "place_dart_frag_aft",
+      "category": "places",
+      "priority": "P2",
+      "file": "places/place_dart_frag_aft.glb",
+      "tris": 24020,
+      "bytes": 2287696,
+      "textureSize": 512,
+      "tintable": {
+        "hull": "Material_Hull",
+        "dark": "Material_Armor",
+        "mechanical": "Material_Mechanical",
+        "accent": "Material_Accent",
+        "thruster": "Material_Thruster"
+      },
+      "note": "A Dart sheared just behind the canopy: the stern. Built from the ship itself by halves.py.",
+      "hooks": [],
+      "sockets": [
+        "SOCKET_Camera_Focus",
+        "SOCKET_Cargo_Ventral",
+        "SOCKET_Engine_Main",
+        "SOCKET_Mining_Front",
+        "SOCKET_RCS_Port",
+        "SOCKET_RCS_Starboard",
+        "SOCKET_Tether_Massline",
+        "SOCKET_Trail_Main",
+        "SOCKET_Trail_Port",
+        "SOCKET_Trail_Starboard",
+        "SOCKET_Utility_Dorsal",
+        "SOCKET_Weapon_Front"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -7.770679950714111,
+          -1.100000023841858,
+          -3.446934461593628
+        ],
+        "max": [
+          1.7999999523162842,
+          1.3244999647140503,
+          3.446934223175049
+        ],
+        "dimensionsM": [
+          9.570679903030396,
+          2.424499988555908,
+          6.893868684768677
+        ]
+      },
+      "triangleMetric": "lod0"
+    },
+    {
+      "id": "place_lode_frag_bow",
+      "category": "places",
+      "priority": "P2",
+      "file": "places/place_lode_frag_bow.glb",
+      "tris": 11628,
+      "bytes": 1252248,
+      "textureSize": 512,
+      "tintable": {
+        "hull": "Material_Hull",
+        "dark": "Material_Armor",
+        "mechanical": "Material_Mechanical",
+        "accent": "Material_Accent"
+      },
+      "note": "A Lode sheared behind its bridge and ram, ahead of the shoulders: the bow. Built from the ship itself by halves.py.",
+      "hooks": [],
+      "sockets": [
+        "SOCKET_Camera_Focus",
+        "SOCKET_Cargo_Ventral",
+        "SOCKET_Engine_Main",
+        "SOCKET_Mining_Front",
+        "SOCKET_RCS_Port",
+        "SOCKET_RCS_Starboard",
+        "SOCKET_Tether_Massline",
+        "SOCKET_Trail_Main",
+        "SOCKET_Trail_Port",
+        "SOCKET_Trail_Starboard",
+        "SOCKET_Utility_Dorsal",
+        "SOCKET_Weapon_Front"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -0.1586345136165619,
+          -0.9496870636940002,
+          -3.5439023971557617
+        ],
+        "max": [
+          11.199649810791016,
+          2.2750000953674316,
+          3.5439023971557617
+        ],
+        "dimensionsM": [
+          11.358284324407578,
+          3.224687159061432,
+          7.087804794311523
+        ]
+      },
+      "triangleMetric": "lod0"
+    },
+    {
+      "id": "place_lode_frag_aft",
+      "category": "places",
+      "priority": "P2",
+      "file": "places/place_lode_frag_aft.glb",
+      "tris": 22394,
+      "bytes": 2227076,
+      "textureSize": 512,
+      "tintable": {
+        "hull": "Material_Hull",
+        "dark": "Material_Armor",
+        "mechanical": "Material_Mechanical",
+        "accent": "Material_Accent",
+        "thruster": "Material_Thruster"
+      },
+      "note": "A Lode sheared behind its bridge and ram, ahead of the shoulders: the stern. Built from the ship itself by halves.py.",
+      "hooks": [],
+      "sockets": [
+        "SOCKET_Camera_Focus",
+        "SOCKET_Cargo_Ventral",
+        "SOCKET_Engine_Main",
+        "SOCKET_Mining_Front",
+        "SOCKET_RCS_Port",
+        "SOCKET_RCS_Starboard",
+        "SOCKET_Tether_Massline",
+        "SOCKET_Trail_Main",
+        "SOCKET_Trail_Port",
+        "SOCKET_Trail_Starboard",
+        "SOCKET_Utility_Dorsal",
+        "SOCKET_Weapon_Front"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -10.920680046081543,
+          -0.8000000715255737,
+          -5.510000228881836
+        ],
+        "max": [
+          7.199999809265137,
+          3.075606107711792,
+          5.510000228881836
+        ],
+        "dimensionsM": [
+          18.12067985534668,
+          3.8756061792373657,
+          11.020000457763672
+        ]
+      },
+      "triangleMetric": "lod0"
+    },
+    {
+      "id": "place_rig_frag_bow",
+      "category": "places",
+      "priority": "P2",
+      "file": "places/place_rig_frag_bow.glb",
+      "tris": 13176,
+      "bytes": 1500216,
+      "textureSize": 512,
+      "tintable": {
+        "hull": "Material_Hull",
+        "dark": "Material_Armor",
+        "mechanical": "Material_Mechanical",
+        "accent": "Material_Accent",
+        "canopy": "Material_Canopy"
+      },
+      "note": "A Rig sheared between its winch drum and its cab: the bow. Built from the ship itself by halves.py.",
+      "hooks": [],
+      "sockets": [
+        "SOCKET_Camera_Focus",
+        "SOCKET_Cargo_Ventral",
+        "SOCKET_Engine_Main",
+        "SOCKET_Mining_Front",
+        "SOCKET_RCS_Port",
+        "SOCKET_RCS_Starboard",
+        "SOCKET_Tether_Massline",
+        "SOCKET_Trail_Main",
+        "SOCKET_Trail_Port",
+        "SOCKET_Trail_Starboard",
+        "SOCKET_Utility_Dorsal",
+        "SOCKET_Weapon_Front"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          0.8529013991355896,
+          -0.6699999570846558,
+          -3.1050000190734863
+        ],
+        "max": [
+          9.64134693145752,
+          2.0744998455047607,
+          2.498403549194336
+        ],
+        "dimensionsM": [
+          8.78844553232193,
+          2.7444998025894165,
+          5.603403568267822
+        ]
+      },
+      "triangleMetric": "lod0"
+    },
+    {
+      "id": "place_rig_frag_aft",
+      "category": "places",
+      "priority": "P2",
+      "file": "places/place_rig_frag_aft.glb",
+      "tris": 20698,
+      "bytes": 2124304,
+      "textureSize": 512,
+      "tintable": {
+        "hull": "Material_Hull",
+        "dark": "Material_Armor",
+        "mechanical": "Material_Mechanical",
+        "accent": "Material_Accent",
+        "thruster": "Material_Thruster"
+      },
+      "note": "A Rig sheared between its winch drum and its cab: the stern. Built from the ship itself by halves.py.",
+      "hooks": [],
+      "sockets": [
+        "SOCKET_Camera_Focus",
+        "SOCKET_Cargo_Ventral",
+        "SOCKET_Engine_Main",
+        "SOCKET_Mining_Front",
+        "SOCKET_RCS_Port",
+        "SOCKET_RCS_Starboard",
+        "SOCKET_Tether_Massline",
+        "SOCKET_Trail_Main",
+        "SOCKET_Trail_Port",
+        "SOCKET_Trail_Starboard",
+        "SOCKET_Utility_Dorsal",
+        "SOCKET_Weapon_Front"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -8.72065258026123,
+          -0.8250197172164917,
+          -1.816238522529602
+        ],
+        "max": [
+          3.0170536041259766,
+          1.4507700204849243,
+          3.0450000762939453
+        ],
+        "dimensionsM": [
+          11.737706184387207,
+          2.275789737701416,
+          4.861238598823547
+        ]
+      },
+      "triangleMetric": "lod0"
+    },
+    {
+      "id": "place_hook_frag_bow",
+      "category": "places",
+      "priority": "P2",
+      "file": "places/place_hook_frag_bow.glb",
+      "tris": 9388,
+      "bytes": 1136696,
+      "textureSize": 512,
+      "tintable": {
+        "dark": "Material_Armor",
+        "mechanical": "Material_Mechanical",
+        "accent": "Material_Accent"
+      },
+      "note": "A Rig Hook sheared ahead of its spool: the bow. Built from the ship itself by halves.py.",
+      "hooks": [],
+      "sockets": [
+        "SOCKET_Camera_Focus",
+        "SOCKET_Cargo_Ventral",
+        "SOCKET_Engine_Main",
+        "SOCKET_Mining_Front",
+        "SOCKET_RCS_Port",
+        "SOCKET_RCS_Starboard",
+        "SOCKET_Tether_Massline",
+        "SOCKET_Trail_Main",
+        "SOCKET_Trail_Port",
+        "SOCKET_Trail_Starboard",
+        "SOCKET_Utility_Dorsal",
+        "SOCKET_Weapon_Front"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          1.536461591720581,
+          -0.6699999570846558,
+          -1.7431840896606445
+        ],
+        "max": [
+          10.194352149963379,
+          1.4600000381469727,
+          1.7431840896606445
+        ],
+        "dimensionsM": [
+          8.657890558242798,
+          2.1299999952316284,
+          3.486368179321289
+        ]
+      },
+      "triangleMetric": "lod0"
+    },
+    {
+      "id": "place_hook_frag_aft",
+      "category": "places",
+      "priority": "P2",
+      "file": "places/place_hook_frag_aft.glb",
+      "tris": 23000,
+      "bytes": 2280288,
+      "textureSize": 512,
+      "tintable": {
+        "hull": "Material_Hull",
+        "dark": "Material_Armor",
+        "mechanical": "Material_Mechanical",
+        "accent": "Material_Accent",
+        "canopy": "Material_Canopy",
+        "thruster": "Material_Thruster"
+      },
+      "note": "A Rig Hook sheared ahead of its spool: the stern. Built from the ship itself by halves.py.",
+      "hooks": [],
+      "sockets": [
+        "SOCKET_Camera_Focus",
+        "SOCKET_Cargo_Ventral",
+        "SOCKET_Engine_Main",
+        "SOCKET_Mining_Front",
+        "SOCKET_RCS_Port",
+        "SOCKET_RCS_Starboard",
+        "SOCKET_Tether_Massline",
+        "SOCKET_Trail_Main",
+        "SOCKET_Trail_Port",
+        "SOCKET_Trail_Starboard",
+        "SOCKET_Utility_Dorsal",
+        "SOCKET_Weapon_Front"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -8.72065258026123,
+          -0.8250197172164917,
+          -2.059999942779541
+        ],
+        "max": [
+          3.303679943084717,
+          2.450000047683716,
+          2.059999942779541
+        ],
+        "dimensionsM": [
+          12.024332523345947,
+          3.2750197649002075,
+          4.119999885559082
+        ]
+      },
+      "triangleMetric": "lod0"
     },
     {
       "id": "place_wasp_frag_bow",

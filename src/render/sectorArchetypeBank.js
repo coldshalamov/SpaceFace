@@ -22,6 +22,7 @@ import { collectPlayerTowBodies } from '../core/loadSession.js';
 import { authoredPrewarmRequestsForEntities } from './partsLibrary.js';
 import { wreckPackagedFile } from './visualFactory.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
+import { HULL_HALF_FILES } from '../data/hullHalves.js';
 import { DEADLINE_CLASS, RESOURCE_STATE, createFrameWallet, createResidencyPlanTable } from './residency/planTable.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
 import {
@@ -142,6 +143,12 @@ function sortedCastEntries(byKey) {
     || ((a.slot || '') < (b.slot || '') ? -1 : (a.slot || '') > (b.slot || '') ? 1 : 0));
 }
 
+/** A hull and, when it parts in two, both halves of its wreck. */
+function addHull(byKey, file, kind, tag, slot) {
+  addCastItem(byKey, file, kind, tag, slot);
+  for (const half of HULL_HALF_FILES[file] || []) addCastItem(byKey, half, 'wreck', 'hull-fracture', 'place');
+}
+
 function castKindOfEntity(obj, defaultKind, state) {
   if (obj.isPlayer === true || (state?.playerId != null && obj.id === state.playerId)) return 'player';
   const data = obj.data || {};
@@ -171,7 +178,7 @@ function inspectObjectIntoCast(byKey, obj, defaultKind, sourceTag, state = null)
   if (defId) addCastItem(byKey, WHOLE_SHIP_FILE_BY_DEF_ID?.[defId] || defId, kind, sourceTag);
   const hostile = data.hostileId || (WHOLE_SHIP_FILE_BY_HOSTILE_ID?.[data.lootTableId] ? data.lootTableId : null);
   if (hostile && WHOLE_SHIP_FILE_BY_HOSTILE_ID?.[hostile]) {
-    addCastItem(byKey, WHOLE_SHIP_FILE_BY_HOSTILE_ID[hostile], 'enemy', sourceTag);
+    addHull(byKey, WHOLE_SHIP_FILE_BY_HOSTILE_ID[hostile], 'enemy', sourceTag);
   }
   if (data.trafficRole && WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE?.[data.trafficRole]) {
     addCastItem(byKey, WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE[data.trafficRole], 'ship', sourceTag);
@@ -205,7 +212,7 @@ function castKindOfRow(row) {
 
 function addCastRow(byKey, row) {
   const kind = castKindOfRow(row);
-  for (const file of row.files) addCastItem(byKey, file, kind, row.family, row.slot);
+  for (const file of row.files) addHull(byKey, file, kind, row.family, row.slot);
 }
 
 function buildStaticCastEntries(stack, { includeMode = true, approach = null } = {}) {

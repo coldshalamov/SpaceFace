@@ -22,6 +22,7 @@ const WHOLE_SHIP_IN_FILE_TIER_FILES = new Set([
   'wholeships/ashline_lode_vael.glb',
   'wholeships/ashline_rig.glb',
   'wholeships/ashline_rig_corsair_blade.glb',
+  'wholeships/ashline_rig_hook.glb',
   'wholeships/ashline_rig_quiet.glb',
   'wholeships/ceres_breaker.glb',
   'wholeships/drifter_archive_censor.glb',
@@ -147,7 +148,7 @@ const WHOLE_SHIP_FILE_BY_HOSTILE_ID = Object.freeze({
   mine_layer_jackal: 'wholeships/swarm_jackal.glb',
   picket: 'wholeships/swarm_picket.glb',
   corsair_raider: 'wholeships/ashline_rig_corsair_blade.glb',
-  tether_control_raider: 'wholeships/ashline_rig.glb',
+  tether_control_raider: 'wholeships/ashline_rig_hook.glb',
   mule_trader: 'wholeships/helios_span.glb',
   load_tug: 'wholeships/yard_tug.glb',
 });
@@ -166,7 +167,7 @@ const WHOLE_SHIP_ASSET_ID_BY_HOSTILE_ID = Object.freeze({
   mine_layer_jackal: 'SF_SWARM_JACKAL',
   picket: 'SF_SWARM_PICKET',
   corsair_raider: 'SF_WHOLESHIP_ASHLINE_RIG_CORSAIR_BLADE',
-  tether_control_raider: 'SF_WHOLESHIP_ASHLINE_RIG',
+  tether_control_raider: 'SF_WHOLESHIP_ASHLINE_RIG_HOOK',
   mule_trader: 'SF_WHOLESHIP_HELIOS_SPAN',
   load_tug: 'SF_WHOLESHIP_YARD_TUG',
 });

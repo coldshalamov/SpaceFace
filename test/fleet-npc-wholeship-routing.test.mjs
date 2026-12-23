@@ -24,7 +24,7 @@ const HOSTILES = {
   picket: { file: 'wholeships/swarm_picket.glb', assetId: 'SF_SWARM_PICKET' },
   warden_escort: { file: 'wholeships/swarm_warden.glb', assetId: 'SF_SWARM_WARDEN' },
   corsair_raider: { file: 'wholeships/ashline_rig_corsair_blade.glb', assetId: 'SF_WHOLESHIP_ASHLINE_RIG_CORSAIR_BLADE' },
-  tether_control_raider: { file: 'wholeships/ashline_rig.glb', assetId: 'SF_WHOLESHIP_ASHLINE_RIG' },
+  tether_control_raider: { file: 'wholeships/ashline_rig_hook.glb', assetId: 'SF_WHOLESHIP_ASHLINE_RIG_HOOK' },
   mule_trader: { file: 'wholeships/helios_span.glb', assetId: 'SF_WHOLESHIP_HELIOS_SPAN' },
 };
 

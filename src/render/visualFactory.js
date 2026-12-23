@@ -128,6 +128,7 @@ import {
 import { attachAuthoredMotionDriver, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
 import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPackagedBodies.js';
 import { WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './bodyAdmissionFamilies.js';
+import { hullHalfFor, HULL_HALVES } from '../data/hullHalves.js';
 import { applyFractureStripe } from './illustratedLivery.js';
 import { getAssetResidency } from './residencyManager.js';
 import { primeDrawnCullStamps, installVisualBounds, invalidateVisualBounds } from './visualCullRadius.js';
@@ -4681,12 +4682,15 @@ function packagedPartUrl(relativeFile) {
   return `${RELEASE_PART_ROOT}${String(relativeFile || '').replace(/^[\\/]+/, '')}`;
 }
 
-// The heavy piece of a broken ship is drawn as the whole ship it was, at the length it flew at (a
-// composed hull is 1.72 radii long), whatever smaller body the solver gave the piece.
+// A half of a broken ship is drawn at the size it had on the ship. A ship with no halves of its own
+// leaves its heavy piece drawn as the whole ship, at the length it flew at (a composed hull is 1.72
+// radii long), whatever smaller body the solver gave the piece.
 const FLOWN_HALF_LENGTH = 0.86;
 function wreckFitRadius(entity) {
   const data = entity && entity.data;
   const flown = Number(data && data.fractureVictimRadius);
+  const half = flown > 0 && builtHalfForEntity(entity);
+  if (half) return flown * FLOWN_HALF_LENGTH * half.share;
   return data && data.fracturePiece === 'remainder' && flown > 0 && hulkPackagedFileForEntity(entity)
     ? flown * FLOWN_HALF_LENGTH : entity && entity.radius;
 }
@@ -4712,8 +4716,15 @@ export function fractureBodyFileForEntity(e) {
     wholeShipVisualForEntity)?.file || null;
 }
 
+/** The sawn half this piece is, when the ship it came off was built with a cut. */
+function builtHalfForEntity(e) {
+  return e?.data?.fracturePiece ? hullHalfFor(fractureBodyFileForEntity(e), e.data) : null;
+}
+
 function hulkPackagedFileForEntity(e) {
   if (ironKrakenWreckProfileFor(e)) return null;
+  const half = builtHalfForEntity(e);
+  if (half) return half.file;
   const data = e && e.data;
   const split = data && data.fracturePiece === 'remainder' && !data.hulkVisual && !data.hulkOfDefId
     && data.fractureVisual && !data.fractureVisual.partId ? data.fractureVisual : null;
@@ -4836,6 +4847,15 @@ export function hulkExemplarSpecsForShips(shipSpecs, idPrefix = 'crucible-warm:h
     if (file && !coveredFiles.has(file)) {
       coveredFiles.add(file);
       specs.push(spec);
+      // One hard throw needs both halves in the same picture.
+      if (HULL_HALVES[file]) {
+        for (const piece of ['seam', 'remainder']) {
+          specs.push({ ...spec, id: `${spec.id}:${piece}`, data: {
+            ...spec.data, fracturePiece: piece, fractureSeamId: 'light_forward_canopy',
+            fractureVisual: { ...visual, factionId: ship.factionId || null }, fractureVictimRadius: spec.radius,
+          } });
+        }
+      }
     }
     // Two enemies sharing a hull can have different fracture tables. Dedup
     // each child by its own authored file, independently of the intact hull.
@@ -5574,8 +5594,27 @@ export function updateHulkEmber(ember, simTime, reducedFlash = false) {
     ? (age >= HULK_EMBER_SECONDS ? 0 : HULK_EMBER_REDUCED_FLASH)
     : hulkEmberIntensityAt(age);
   for (const m of ember.mats) {
-    if (m) m.emissiveIntensity = intensity * (m.userData?.hulkEmberGain ?? 1);
+    if (!m) continue;
+    if (m.userData?.hulkCut) coolCut(m, age, reducedFlash);
+    else m.emissiveIntensity = intensity * (m.userData?.hulkEmberGain ?? 1);
   }
+}
+
+// Where the ship tore is the hottest thing on it: white at the break, then yellow, then ember, then dark.
+const CUT_HEAT = [
+  { at: 0, color: new THREE.Color(0xfff0d8), glow: 5 },
+  { at: 1.2, color: new THREE.Color(0xffd98a), glow: 4 },
+  { at: 3, color: new THREE.Color(0xff8a34), glow: 2.6 },
+  { at: HULK_EMBER_SECONDS, color: new THREE.Color(0xc83210), glow: 0.5 },
+];
+function coolCut(material, age, reducedFlash) {
+  const t = reducedFlash ? 2 : Math.max(0, age);
+  let i = 1;
+  while (i < CUT_HEAT.length - 1 && CUT_HEAT[i].at < t) i++;
+  const a = CUT_HEAT[i - 1], b = CUT_HEAT[i], k = Math.min(1, (t - a.at) / (b.at - a.at));
+  material.emissive.lerpColors(a.color, b.color, k);
+  material.emissiveIntensity = age >= HULK_EMBER_SECONDS ? 0
+    : (a.glow + (b.glow - a.glow) * k) * (reducedFlash ? 0.5 : 1);
 }
 
 // Collect the subtree's meshes in one DFS, then run the per-node deaden body at slice strides —
@@ -5630,10 +5669,11 @@ export function* deadenPackagedHulkSteps(group) {
               : /mechanical/.test(heatName) ? 0.18
               : /glass|rubber|decal|marking|nav|sensor/.test(heatName) ? 0 : 0.04;
             clone.userData.hulkEmberGain = baseGain;
+            clone.userData.hulkCut = heatName.endsWith('_cut');
             // The scorched-plate + ember-seam surface rides only the per-wreck dead clone, never the
             // shared live blueprint (a flying ship draws the same authored material). Installed here,
             // before the hidden admission compile, so its program links while the picture is not shown.
-            if (baseGain > 0) installWreckBurntPlate(clone);
+            if (baseGain > 0 && !clone.userData.hulkCut) installWreckBurntPlate(clone);
             if ('envMapIntensity' in clone) {
               clone.envMapIntensity = (Number.isFinite(clone.envMapIntensity) ? clone.envMapIntensity : 1) * HULK_ENVMAP_SCALE;
             }

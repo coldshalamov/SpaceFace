@@ -130,6 +130,14 @@
       "part_id": "wholeship_ashline_rig_corsair_blade",
       "npc_root": "SF_M4_ASHLINE_RIG_CORSAIR_BLADE_ROOT"
     },
+    "ashline_rig_hook": {
+      "layout": "npc",
+      "file": "ashline_rig_hook",
+      "asset_id": "SF_WHOLESHIP_ASHLINE_RIG_HOOK",
+      "part_id": "wholeship_ashline_rig_hook",
+      "npc_root": "SF_M4_ASHLINE_RIG_HOOK_ROOT",
+      "note": "Tether Raider: the Ashline truss carrying a cable drum amidships and one long harpoon."
+    },
     "helios_cradle": {
       "layout": "npc",
       "file": "helios_cradle",
@@ -1195,6 +1203,62 @@
       ],
       "note": "Forge rebuild: military variant — clean armoured bay, navy band, red/white deck lines (LOD0-only).",
       "no_collision": true
+    },
+    "dart_frag_bow": {
+      "layout": "place",
+      "file": "place_dart_frag_bow",
+      "asset_id": "SF_DART_FRAG_BOW",
+      "part_id": "dart_frag_bow",
+      "note": "A Dart sheared just behind the canopy: the bow. Built from the ship itself by halves.py."
+    },
+    "dart_frag_aft": {
+      "layout": "place",
+      "file": "place_dart_frag_aft",
+      "asset_id": "SF_DART_FRAG_AFT",
+      "part_id": "dart_frag_aft",
+      "note": "A Dart sheared just behind the canopy: the stern. Built from the ship itself by halves.py."
+    },
+    "lode_frag_bow": {
+      "layout": "place",
+      "file": "place_lode_frag_bow",
+      "asset_id": "SF_LODE_FRAG_BOW",
+      "part_id": "lode_frag_bow",
+      "note": "A Lode sheared behind its bridge and ram, ahead of the shoulders: the bow. Built from the ship itself by halves.py."
+    },
+    "lode_frag_aft": {
+      "layout": "place",
+      "file": "place_lode_frag_aft",
+      "asset_id": "SF_LODE_FRAG_AFT",
+      "part_id": "lode_frag_aft",
+      "note": "A Lode sheared behind its bridge and ram, ahead of the shoulders: the stern. Built from the ship itself by halves.py."
+    },
+    "rig_frag_bow": {
+      "layout": "place",
+      "file": "place_rig_frag_bow",
+      "asset_id": "SF_RIG_FRAG_BOW",
+      "part_id": "rig_frag_bow",
+      "note": "A Rig sheared between its winch drum and its cab: the bow. Built from the ship itself by halves.py."
+    },
+    "rig_frag_aft": {
+      "layout": "place",
+      "file": "place_rig_frag_aft",
+      "asset_id": "SF_RIG_FRAG_AFT",
+      "part_id": "rig_frag_aft",
+      "note": "A Rig sheared between its winch drum and its cab: the stern. Built from the ship itself by halves.py."
+    },
+    "hook_frag_bow": {
+      "layout": "place",
+      "file": "place_hook_frag_bow",
+      "asset_id": "SF_HOOK_FRAG_BOW",
+      "part_id": "hook_frag_bow",
+      "note": "A Rig Hook sheared ahead of its spool: the bow. Built from the ship itself by halves.py."
+    },
+    "hook_frag_aft": {
+      "layout": "place",
+      "file": "place_hook_frag_aft",
+      "asset_id": "SF_HOOK_FRAG_AFT",
+      "part_id": "hook_frag_aft",
+      "note": "A Rig Hook sheared ahead of its spool: the stern. Built from the ship itself by halves.py."
     },
     "wasp_frag_bow": {
       "layout": "place",
