@@ -2384,30 +2384,30 @@ export const RECIPES = [
     ]),
   },
   {
-    // Shiv: a blade drawn down a steel rule. No thump: the scrape climbs a rung at a time over the burner.
+    // Shiv: steel dragged on steel. The edge catches and slips its way up, never in even steps, over a lit burner.
     id: 'sfx_trick_burn', category: 'engine', type: 'noise_filtered', noiseColor: 'pink',
     gainEnvelope: { attack: 0.03, decay: 0.2, sustain: 0.5, release: 0.45 },
     filterType: 'bandpass', filterFreq: 420, filterQ: 0.5,
-    parts: [1500, 1950, 2500, 3200, 4100, 5200].map((filterFreq, i) => (
-      { type: 'noise_burst', filterType: 'bandpass', filterFreq, filterQ: 4.5, gainEnvelope: { attack: 0.018, decay: 0.05, sustain: 0.35, release: 0.3 }, delayS: i * 0.055, gain: 2.6 + i * 0.15 }
+    parts: [[0, 1100], [0.045, 1500], [0.11, 1300], [0.15, 1900], [0.22, 1700], [0.255, 2500], [0.33, 2200], [0.37, 3200], [0.45, 2900], [0.49, 4000]].map(([delayS, filterFreq], i) => (
+      { type: 'noise_burst', filterType: 'bandpass', filterFreq, filterQ: 3, gainEnvelope: { attack: 0.004, decay: 0.05, sustain: 0.4, release: 0.09 + i * 0.01 }, delayS, gain: 2.6 + (i % 2) }
     )).concat([
-      { type: 'noise_burst', filterType: 'highpass', filterFreq: 5200, filterQ: 0.8, gainEnvelope: { attack: 0.004, decay: 0.1, sustain: 0.2, release: 0.4 }, gain: 0.7 },
-      { type: 'noise_burst', filterType: 'lowpass', filterFreq: 340, filterQ: 0.9, gainEnvelope: { attack: 0.03, decay: 0.24, sustain: 0.5, release: 0.45 }, gain: 4 },
-      { type: 'oscillator', wave: 'sawtooth', baseFreq: 74, freqSweep: [74, 110], sweepTimeS: 0.4, gainEnvelope: { attack: 0.05, decay: 0.2, sustain: 0.5, release: 0.34 }, filterType: 'lowpass', filterFreq: 700, filterQ: 1, gain: 0.7 },
+      { type: 'noise_burst', filterType: 'highpass', filterFreq: 5200, filterQ: 0.8, lfoRate: 47, lfoDepth: 0.6, gainEnvelope: { attack: 0.004, decay: 0.1, sustain: 0.3, release: 0.4 }, gain: 0.5 },
+      { type: 'noise_burst', filterType: 'lowpass', filterFreq: 420, filterQ: 0.9, gainEnvelope: { attack: 0.03, decay: 0.3, sustain: 0.6, release: 0.5 }, gain: 5.5 },
     ]),
   },
   {
-    // Hornet: the catch lets go, the slug leaves the barrel and the wasp in it opens up and stays angry.
+    // Hornet: the catch lets go, the slug leaves the barrel, and the engine in it goes away growling.
     id: 'sfx_trick_fling', category: 'weapon', type: 'oscillator', wave: 'sawtooth',
-    baseFreq: 118, freqSweep: [118, 262], sweepTimeS: 0.42,
-    gainEnvelope: { attack: 0.004, decay: 0.2, sustain: 0.4, release: 0.3 },
-    lfoRate: 34, lfoDepth: 0.32, filterType: 'lowpass', filterFreq: 1900, filterQ: 2.2,
-    distortionAmount: 0.3, distortionCurve: 'tanh',
-    reverbMix: 0.12, reverbDecay: 0.42,
+    baseFreq: 176, freqSweep: [176, 78], sweepTimeS: 0.8,
+    gainEnvelope: { attack: 0.05, decay: 0.45, sustain: 0.7, release: 0.55 },
+    lfoRate: 31, lfoDepth: 0.4, filterType: 'lowpass', filterFreq: 1900, filterQ: 1.2,
+    distortionAmount: 0.45, distortionCurve: 'tanh',
+    reverbMix: 0.12, reverbDecay: 0.42, gainMult: 0.75,
     parts: [
-      { type: 'noise_burst', filterType: 'bandpass', filterFreq: 2600, filterQ: 3, gainEnvelope: { attack: 0.001, decay: 0.018, sustain: 0.1, release: 0.03 }, gain: 4 },
-      { type: 'oscillator', wave: 'sine', baseFreq: 170, freqSweep: [170, 42], sweepTimeS: 0.11, gainEnvelope: { attack: 0.002, decay: 0.14, sustain: 0.25, release: 0.14 }, delayS: 0.025, gain: 2.2 },
-      { type: 'noise_burst', filterType: 'bandpass', filterFreq: 1300, filterQ: 0.9, gainEnvelope: { attack: 0.004, decay: 0.2, sustain: 0.35, release: 0.42 }, delayS: 0.09, gain: 2 },
+      { type: 'noise_burst', filterType: 'bandpass', filterFreq: 2600, filterQ: 3, gainEnvelope: { attack: 0.001, decay: 0.018, sustain: 0.1, release: 0.05 }, gain: 6 },
+      { type: 'oscillator', wave: 'sine', baseFreq: 170, freqSweep: [170, 42], sweepTimeS: 0.11, gainEnvelope: { attack: 0.002, decay: 0.1, sustain: 0.15, release: 0.1 }, delayS: 0.04, gain: 1.4 },
+      { type: 'oscillator', wave: 'sawtooth', baseFreq: 91, freqSweep: [91, 41], sweepTimeS: 0.8, gainEnvelope: { attack: 0.04, decay: 0.45, sustain: 0.7, release: 0.55 }, filterType: 'lowpass', filterFreq: 900, filterQ: 1, delayS: 0.05, gain: 1.5 },
+      { type: 'noise_burst', filterType: 'bandpass', filterFreq: 620, filterQ: 0.7, gainEnvelope: { attack: 0.02, decay: 0.2, sustain: 0.3, release: 0.5 }, delayS: 0.06, gain: 1.3 },
     ],
   },
   {
