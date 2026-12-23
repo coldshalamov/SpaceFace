@@ -2,15 +2,71 @@
 // then it snaps off once, and every wall bank draws on the wall (FX-THROW-READS-TAIL, FX-WALL-BANK-SEEN-AND-HEARD).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createThrownBodyTails, stepThrownBodyTails, THROWN_TAIL_CAP } from '../src/render/thrownBodyTails.js';
+import { createThrownBodyTails, stepThrownBodyTails, THROWN_TAIL_CAP, wasThrown } from '../src/render/thrownBodyTails.js';
 import { blowStrength, wallBankPlan } from '../src/render/vfx/crushRead.js';
 import { onMachineCrushed, onWallBank } from '../src/audio/handlers/world.js';
 import { AUDIO_RECIPE_BY_ID } from '../src/audio/audioSystem.js';
 import { vfx } from '../src/render/vfx.js';
+import { applyDomainPathUpdate, createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
+import { collisionConsequences, stampThrownCarry } from '../src/systems/collisionConsequences.js';
 
 const body = (id, type = 'asteroid', over = {}) => ({ id, type, alive: true, radius: 8, occupantGeneration: 1,
   pos: { x: id, z: 0 }, vel: { x: 200, z: 0 }, carry: { expiresTick: 240 }, ...over });
-const world = (...bodies) => ({ tick: 10, thrownCarryBodies: new Map(bodies.map((b) => [b, b.occupantGeneration])) });
+// The page's shape: live throws by id (simReadModel.js projectThrownBodies).
+const world = (...bodies) => ({ tick: 10, entities: new Map(bodies.map((b) => [b.id, b])),
+  thrownCarryBodies: new Map(bodies.filter((b) => b.carry)
+    .map((b) => [b.id, { life: b.occupantGeneration, until: b.carry.expiresTick }])) });
+
+test('a throw in the simulation reaches the page, and the hit that ends it is still known as yours', () => {
+  const rock = body(7);
+  delete rock.carry;
+  const sim = { tick: 1, simTime: 0, mode: 'flight', playerId: 1, entities: new Map([[7, rock]]) };
+  stampThrownCarry(sim, rock);
+  const differ = createDomainDiffer();
+  const page = { tick: 1, entities: new Map([[7, { ...rock, carry: undefined }]]), thrownCarryBodies: {} };
+  const publish = () => {
+    for (const update of structuredClone(differ.diff(sim, ++sim.tick).updates)) {
+      if (update.segs[0] !== 'thrownCarryBodies') continue;
+      const holder = new Map([[update.segs[0], page.thrownCarryBodies]]);
+      applyDomainPathUpdate(holder, update, new Set());
+      page.thrownCarryBodies = holder.get('thrownCarryBodies');
+    }
+    page.tick = sim.tick;
+  };
+  const book = createThrownBodyTails();
+  publish();
+  stepThrownBodyTails(page, book, 1 / 60, false);
+  page.entities.get(7).pos.x += 60;
+  stepThrownBodyTails(page, book, 1 / 60, false);
+  assert.deepEqual(book.live.map((row) => row.body.id), [7]);
+  delete rock.carry;
+  sim.thrownCarryBodies.delete(rock);
+  publish();
+  assert.ok(!page.thrownCarryBodies?.size, 'the list empties');
+  assert.ok(wasThrown(page, book, 7), 'the reply that ended the throw also carries its hit');
+  stepThrownBodyTails(page, book, 1 / 60, false);
+  assert.equal(book.ended.length, 1);
+  assert.equal(wasThrown(page, book, 7), false);
+});
+
+test('a thrown rock or wreck tells its wall bank once, and nothing else does', () => {
+  const told = [];
+  const host = Object.assign(Object.create(collisionConsequences),
+    { _wallBanks: new WeakMap(), bus: { emit: (type, p) => told.push([type, p]) } });
+  const wall = { id: 90, physicsBody: { dynamic: false } };
+  const hit = (speed = 200) => ({ aId: 1, bId: 90, pos: { x: 5, z: 6 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: speed });
+  const wreck = body(1, 'wreck', { mass: 80 });
+  host._tellLoadBank(wreck, wall, hit(), 100);
+  host._tellLoadBank(wreck, wall, hit(), 101);
+  host._tellLoadBank(body(1, 'wreck', { carry: undefined }), wall, hit(), 100);
+  host._tellLoadBank(body(1), { id: 91, physicsBody: { dynamic: true } }, hit(), 100);
+  host._tellLoadBank(body(1), wall, hit(20), 100);
+  host._tellLoadBank(body(1, 'ship'), wall, hit(), 100);
+  assert.equal(told.length, 1);
+  assert.equal(told[0][0], 'combat:wallBank');
+  assert.equal(told[0][1].mass, 80);
+  assert.equal(told[0][1].normal.x, -1, 'away from the wall');
+});
 
 test('a thrown rock wears the tail until the throw stops counting, then puffs once', () => {
   const rock = body(1);

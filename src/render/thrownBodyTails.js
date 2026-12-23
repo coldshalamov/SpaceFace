@@ -1,12 +1,13 @@
 // The bright tail behind everything the player throws that is not a ship. A thrown ship carries its own
 // plan (shipPitchPresentation.js); a rock, a wreck or a loose load gets the same one here, for exactly as
-// long as the throw still counts: collisionConsequences.js owns the live carries, this only reads them.
+// long as the throw still counts: collisionConsequences.js owns the live carries in the worker, and the
+// page gets them as `state.thrownCarryBodies`, id -> { life, until } (simReadModel.js projectThrownBodies).
 import { resolveThrownBodyTrailPlan } from './masslinePresentation.js';
 
 export const THROWN_TAIL_CAP = 24;
 
 export function createThrownBodyTails() {
-  return { rows: new Map(), spare: [], live: [], ended: [], input: { mode: 'tumbling', cause: 'thrown', playerCaused: true, isPlayer: false, alive: true } };
+  return { rows: new Map(), spare: [], live: [], ended: [], flying: new Set(), input: { mode: 'tumbling', cause: 'thrown', playerCaused: true, isPlayer: false, alive: true } };
 }
 
 export function clearThrownBodyTails(book) {
@@ -15,11 +16,17 @@ export function clearThrownBodyTails(book) {
   book.rows.clear();
   book.live.length = 0;
   book.ended.length = 0;
+  book.flying.clear();
 }
 
 function carryLives(state, body) {
-  return !!body.carry && state.tick < body.carry.expiresTick
-    && state.thrownCarryBodies.get(body) === body.occupantGeneration;
+  const row = state.thrownCarryBodies.get(body.id);
+  return !!row && state.tick < row.until && row.life === (body.occupantGeneration ?? null);
+}
+
+/** Was this body the pilot's throw when it hit? The hit that stopped it has already struck it off the list. */
+export function wasThrown(state, book, id) {
+  return !!(book?.flying.has(id) || state?.thrownCarryBodies?.get?.(id));
 }
 
 /**
@@ -29,10 +36,13 @@ function carryLives(state, body) {
 export function stepThrownBodyTails(state, book, dt, reduced, camX = 0, camZ = 0) {
   book.live.length = 0;
   book.ended.length = 0;
-  const bodies = state?.thrownCarryBodies;
+  book.flying.clear();
+  const bodies = state?.thrownCarryBodies?.size > 0 ? state.thrownCarryBodies : null;
   if (bodies) {
-    for (const body of bodies.keys()) {
-      if (book.rows.has(body) || body.type === 'ship' || body.type === 'drone' || body.alive === false
+    for (const id of bodies.keys()) {
+      book.flying.add(id);
+      const body = state.entities.get(id);
+      if (!body || book.rows.has(body) || body.type === 'ship' || body.type === 'drone' || body.alive === false
         || !body.pos || !body.vel || !carryLives(state, body)) continue;
       if (book.rows.size >= THROWN_TAIL_CAP && !releaseFarther(book, body, camX, camZ)) continue;
       const row = book.spare.pop() || { body: null, age: 0, drawn: false, plan: {} };

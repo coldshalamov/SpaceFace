@@ -164,7 +164,7 @@ import {
   WRECK_PING_WINDOW_S,
   WRECK_RESOLVE_PRIORITY,
 } from './vfx/wreckResolveRead.js';
-import { clearThrownBodyTails, createThrownBodyTails, stepThrownBodyTails } from './thrownBodyTails.js';
+import { clearThrownBodyTails, createThrownBodyTails, stepThrownBodyTails, wasThrown } from './thrownBodyTails.js';
 import {
   isCrushMoment,
   crushHue,
@@ -5596,7 +5596,9 @@ export const vfx = {
     if (Number.isFinite(previous) && tick - previous < CONTACT_SPARK_COOLDOWN_TICKS) return false;
     const playerId = this.state && this.state.playerId;
     const isPlayerContact = playerId != null && (p?.aId === playerId || p?.bId === playerId);
-    if (!isPlayerContact) {
+    // Four strangers bumping first never cost you the hit you threw.
+    if (!isPlayerContact && !wasThrown(this.state, this._thrownTails, p?.aId)
+      && !wasThrown(this.state, this._thrownTails, p?.bId)) {
       if (this._ambientCollisionTick !== tick) {
         this._ambientCollisionTick = tick;
         this._ambientCollisionCount = 0;
@@ -11253,8 +11255,10 @@ export const vfx = {
   },
 
   // A bank reads on the wall, not on the ship: sparks both ways along the face it hit, a glare lying
-  // flat on it and streaks that carry the slide. Size is the energy of the blow.
-  _drawWallBank(pos, normal, mass, speed, seed = 0, wall = true) {
+  // flat on it and streaks that carry the slide. Size is the energy of the blow. A hit on a ship or a
+  // rock has no face to run along: its streaks fan out ahead, the way the throw was going. `lift` clears
+  // the bodies, or the glare is drawn under the rock that made it.
+  _drawWallBank(pos, normal, mass, speed, seed = 0, wall = true, lift = 1.2) {
     if (!this._scene || !normal || !Number.isFinite(pos?.x) || !Number.isFinite(pos.z)
       || this._tableVfxCulled(pos.x, pos.z)) return false;
     const reduced = this._isReduced();
@@ -11281,8 +11285,17 @@ export const vfx = {
     }
     // Clear of the plate by its own depth: a picture sunk in the wall is a picture nobody sees.
     const off = 1 + plan.glare * 0.12;
-    this._spawnSprite(SPR_FLASH, pos.x + normal.x * off, 1.2, pos.z + normal.z * off, plan.glareLife,
-      plan.glare * 0.55, plan.glare, 1, 0, '#ffe3b0', 0, 0, 2.4, along, CRUSH_PRIORITY);
+    for (let i = 0, n = plan.streaks * 2; !wall && i < n; i++) {
+      const bearing = lean + Math.PI + (i - (n - 1) / 2) * 0.38;
+      const dx = Math.cos(bearing), dz = Math.sin(bearing);
+      const long = plan.streakLength * (i & 1 ? 1.25 : 0.8);
+      this._spawnProjectileTrailStreak(pos.x + dx * long * 0.7, lift, pos.z + dz * long * 0.7,
+        plan.streakLife, plan.streakWidth * 1.4, long, 0.9, i & 1 ? '#ffe2ad' : '#ff9a4a',
+        dx * plan.streakSpeed * 2, dz * plan.streakSpeed * 2, dx, dz, 0.9);
+    }
+    const out = wall ? off : 0;
+    this._spawnSprite(SPR_FLASH, pos.x + normal.x * out, lift, pos.z + normal.z * out, plan.glareLife,
+      plan.glare * 0.55, plan.glare, 1, 0, '#ffe3b0', 0, 0, wall ? 2.4 : 1.5, along, CRUSH_PRIORITY);
     this._spawnSprite(SPR_PUFF, pos.x + normal.x * off * 1.6, 0.6, pos.z + normal.z * off * 1.6, 0.55,
       plan.glare * 0.35, plan.glare * 0.95, 0.4, 0, '#a08a72',
       Math.cos(lean) * 9, Math.sin(lean) * 9, 1.8, along, CRUSH_PRIORITY);
@@ -11291,30 +11304,40 @@ export const vfx = {
 
   // What you threw hits something: the same glare and sparks as a bank, sized by the energy the two shared.
   _drawThrownBlow(p) {
-    const bodies = this.state?.thrownCarryBodies;
-    if (!bodies?.size || !p?.pos || !p.normal) return;
+    const aFlies = wasThrown(this.state, this._thrownTails, p?.aId);
+    if (!(p?.preSolveClosingSpeed > 60) || !p.pos || !p.normal
+      || !(aFlies || wasThrown(this.state, this._thrownTails, p.bId))) return;
     const a = this._ent(p.aId);
     const b = this._ent(p.bId);
-    const flies = (e) => !!e?.carry && bodies.has(e) && this.state.tick < e.carry.expiresTick;
-    const body = flies(a) ? a : flies(b) ? b : null;
-    if (!body || !(p.preSolveClosingSpeed > 60)) return;
-    const struck = body === a ? b : a;
-    const wall = struck?.physicsBody?.dynamic === false;
-    let mass = body.mass || body.physicsBody?.mass || 20;
-    if (wall) {
-      if (body.type === 'ship' || body.type === 'drone') return; // combat:wallBank draws a thrown ship's.
-    } else {
-      // Only the part of the energy both bodies could have shared: a pebble off a hulk stays a tick.
-      const other = struck?.mass || struck?.physicsBody?.mass || 20;
-      mass = mass * other / (mass + other);
-      if (this._blowTick !== p.tick) { this._blowTick = p.tick; this._blowCount = 0; }
-      if (blowStrength(mass, p.preSolveClosingSpeed) < 0.15 || ++this._blowCount > 3) return;
-    }
-    const sign = body === b ? 1 : -1;
+    const struck = aFlies ? b : a;
+    if (struck?.fixedBody === true) return; // combat:wallBank draws every bank.
+    // Only the part of the energy both bodies could have shared: a pebble off a hulk stays a tick.
+    const ma = a?.bodyMassT || a?.mass || 20;
+    const mb = b?.bodyMassT || b?.mass || 20;
+    const mass = ma * mb / (ma + mb);
+    if (this._blowTick !== p.tick) { this._blowTick = p.tick; this._blowCount = 0; }
+    if (blowStrength(mass, p.preSolveClosingSpeed) < 0.15 || ++this._blowCount > 3) return;
+    const sign = aFlies ? -1 : 1;
     const away = _bankAway;
     away.x = p.normal.x * sign;
     away.z = p.normal.z * sign;
-    this._drawWallBank(p.pos, away, mass, p.preSolveClosingSpeed, body.id, wall);
+    this._drawWallBank(p.pos, away, mass, p.preSolveClosingSpeed, p.pairKey, false,
+      Math.min(a?.radius || 8, b?.radius || 8));
+  },
+
+  // A thrown body's tail: broad at the body, drawn out thinner behind it. Two streaks a beat and no more:
+  // the whole fight shares sixty.
+  _spawnThrownTail(pos, trail) {
+    const front = trail.centerOffset - trail.length * 0.5;
+    for (let i = 0; i < 2; i++) {
+      const length = trail.length * (i ? 0.55 : 1);
+      const back = front + length * 0.5;
+      this._spawnProjectileTrailStreak(
+        pos.x - trail.axisX * back, 0.16 + i * 0.02, pos.z - trail.axisZ * back,
+        trail.life, trail.width * (i ? 1.5 : 1), length, trail.opacity * (i ? 0.5 : 0.85),
+        trail.color, trail.residentVelocityX, trail.residentVelocityZ,
+        trail.axisX, trail.axisZ, trail.admissionPriority);
+    }
   },
 
   // The bright tail behind every live throw that is not a ship, through the thrown ship's own streak.
@@ -11326,13 +11349,8 @@ export const vfx = {
     if (!live || !this._scene) { clearThrownBodyTails(book); return false; }
     stepThrownBodyTails(this.state, book, dt, this._isReduced(), cam?.x || 0, cam?.z || 0);
     for (const row of book.live) {
-      const trail = row.plan;
-      const pos = (drawnBody(this.state, row.body.id, _trailDrawnBody) || row.body).pos || row.body.pos;
-      this._spawnProjectileTrailStreak(
-        pos.x - trail.axisX * trail.centerOffset, 0.16, pos.z - trail.axisZ * trail.centerOffset,
-        trail.life, trail.width, trail.length, trail.opacity, trail.color,
-        trail.residentVelocityX, trail.residentVelocityZ, trail.axisX, trail.axisZ,
-        trail.admissionPriority);
+      this._spawnThrownTail(
+        (drawnBody(this.state, row.body.id, _trailDrawnBody) || row.body).pos || row.body.pos, row.plan);
     }
     for (const row of book.ended) {
       const pos = row.body.pos;
@@ -15378,22 +15396,7 @@ export const vfx = {
       }
       cd.set(e, cd.has(e) ? age % period : 0);
       const poseEnt = drawnBody(this.state, e.id, _trailDrawnBody) || e;
-      const pos = poseEnt.pos || e.pos;
-      const centerX = pos.x - thrownTrail.axisX * thrownTrail.centerOffset;
-      const centerZ = pos.z - thrownTrail.axisZ * thrownTrail.centerOffset;
-      this._spawnProjectileTrailStreak(
-        centerX, 0.16, centerZ,
-        thrownTrail.life,
-        thrownTrail.width,
-        thrownTrail.length,
-        thrownTrail.opacity,
-        thrownTrail.color || '#d8fbff',
-        thrownTrail.residentVelocityX,
-        thrownTrail.residentVelocityZ,
-        thrownTrail.axisX,
-        thrownTrail.axisZ,
-        thrownTrail.admissionPriority,
-      );
+      this._spawnThrownTail(poseEnt.pos || e.pos, thrownTrail);
     }
     // Bound map growth: drop ids for dead entities occasionally.
     if (cd.size > 48) {

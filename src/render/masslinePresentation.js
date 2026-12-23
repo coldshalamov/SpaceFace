@@ -179,13 +179,13 @@ export function resolveThrownBodyTrailPlan(input = {}, out = {}) {
   const reduced = source.reduced === true;
   const fullLength = 14 + intensity * 38;
   // The tail is as broad as the body that drags it, so a throw reads from across the room.
-  const fullWidth = 1.6 + intensity * 1.6 + Math.min(8, Math.max(0, finite(source.radius, 0)) * 0.5);
+  const fullWidth = 1.6 + intensity * 1.6 + Math.min(16, Math.max(0, finite(source.radius, 0)) * 0.9);
   const fullOpacity = 0.7 + intensity * 0.3;
   const length = reduced ? Math.min(22, fullLength * 0.42) : fullLength;
   const width = reduced ? fullWidth * 0.65 : fullWidth;
   const radius = Math.max(0, finite(source.radius, 0));
   // Fast enough to stay on the body between two streaks: a gap behind it reads as nobody's line.
-  const carry = reduced ? 0.18 : 0.8;
+  const carry = reduced ? 0.92 : 0.8;
 
   plan.active = true;
   plan.reduced = reduced;
@@ -196,9 +196,9 @@ export function resolveThrownBodyTrailPlan(input = {}, out = {}) {
   plan.length = length;
   plan.width = width;
   plan.centerOffset = radius + length * 0.5;
-  plan.life = reduced ? 0.28 + intensity * 0.04 : 0.16 + intensity * 0.08;
-  plan.opacity = reduced ? Math.min(0.32, fullOpacity * 0.42) : fullOpacity;
-  plan.cadenceHz = reduced ? 4 : 8 + intensity * 4;
+  plan.life = reduced ? 0.5 : 0.16 + intensity * 0.08;
+  plan.opacity = reduced ? fullOpacity * 0.5 : fullOpacity;
+  plan.cadenceHz = reduced ? 4 : 7 + intensity * 2;
   plan.carry = carry;
   plan.sourceVelocityX = velocityX;
   plan.sourceVelocityZ = velocityZ;

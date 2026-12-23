@@ -362,7 +362,19 @@ export const collisionConsequences = {
       return;
     }
 
+    this._tellLoadBank(a, b, payload, tick);
+    this._tellLoadBank(b, a, payload, tick);
     this._resolveContact(a, b, payload, exchangedMomentum, tick, causalProvenance, false);
+  },
+
+  /** A thrown rock or wreck rings the wall it hits, as a ship does. The solver alone answers it. */
+  _tellLoadBank(body, surface, payload, tick) {
+    const speed = finite(payload.preSolveClosingSpeed);
+    if (!body.carry || DAMAGEABLE_MOTION.has(body.type) || surface.physicsBody?.dynamic !== false
+      || speed < PLOUGH_MIN_SPEED) return;
+    const sign = body.id === payload.bId ? 1 : -1;
+    this._tellWallBank(this._wallBankOf(body), body, surface,
+      finite(payload.normal?.x) * sign, finite(payload.normal?.z) * sign, 0, payload, tick);
   },
 
   hasPlayerContactCause(a, b, tick) {
@@ -1307,9 +1319,7 @@ export const collisionConsequences = {
    * same tick; the second reads what the first already queued and adds nothing parallel.
    */
   _bankOffWall(body, surface, awayX, awayZ, bounceSpeed, payload, tick) {
-    const banks = this._wallBanks || (this._wallBanks = new WeakMap());
-    let bank = banks.get(body);
-    if (!bank) banks.set(body, bank = { tick: -1, x: 0, z: 0, stungAt: -Infinity, toldAt: -Infinity });
+    const bank = this._wallBankOf(body);
     if (bank.tick !== tick) { bank.tick = tick; bank.x = 0; bank.z = 0; }
     const solved = payload.backend === 'rapier-dynamic' ? body.vel : null;
     const push = wallBankDeltaV(bounceSpeed,
@@ -1321,17 +1331,27 @@ export const collisionConsequences = {
       queuePhysicsImpulse(body, { x: awayX * mass * push, y: 0, z: awayZ * mass * push },
         { tick, kind: 'wall_bank', actorId: String(surface.id) });
     }
-    // One wall hit is one event, however many wall pieces report it.
-    if (bounceSpeed > 0 && tick - bank.toldAt >= WALL_STING_COOLDOWN_TICKS) {
-      bank.toldAt = tick;
-      this.bus?.emit?.('combat:wallBank', {
-        entityId: body.id, surfaceId: surface.id,
-        pos: { x: finite(payload.pos?.x, finite(body.pos?.x)), z: finite(payload.pos?.z, finite(body.pos?.z)) },
-        normal: { x: awayX, z: awayZ },
-        speed: finite(payload.preSolveClosingSpeed), bounceSpeed, mass, tick,
-      });
-    }
+    if (bounceSpeed > 0) this._tellWallBank(bank, body, surface, awayX, awayZ, bounceSpeed, payload, tick);
     return bank;
+  },
+
+  _wallBankOf(body) {
+    const banks = this._wallBanks || (this._wallBanks = new WeakMap());
+    let bank = banks.get(body);
+    if (!bank) banks.set(body, bank = { tick: -1, x: 0, z: 0, stungAt: -Infinity, toldAt: -Infinity });
+    return bank;
+  },
+
+  /** One wall hit is one event, however many wall pieces report it. */
+  _tellWallBank(bank, body, surface, awayX, awayZ, bounceSpeed, payload, tick) {
+    if (tick - bank.toldAt < WALL_STING_COOLDOWN_TICKS) return;
+    bank.toldAt = tick;
+    this.bus?.emit?.('combat:wallBank', {
+      entityId: body.id, surfaceId: surface.id,
+      pos: { x: finite(payload.pos?.x, finite(body.pos?.x)), z: finite(payload.pos?.z, finite(body.pos?.z)) },
+      normal: { x: awayX, z: awayZ },
+      speed: finite(payload.preSolveClosingSpeed), bounceSpeed, mass: positiveMass(body), tick,
+    });
   },
 
   /** True while a body is inside the player's throw window (tetherGameplay stamps the release). */

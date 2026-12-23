@@ -37,7 +37,7 @@ test('thrown-body trail is a bounded actual-velocity plan with strict causal gat
   assert.ok(plan.length >= 14 && plan.length <= 52);
   assert.ok(plan.width >= 1.6 && plan.width <= 11.2);
   assert.ok(plan.opacity >= 0.7 && plan.opacity <= 1);
-  assert.ok(plan.cadenceHz >= 8 && plan.cadenceHz <= 12);
+  assert.ok(plan.cadenceHz * plan.life > 1, 'the next streak is out before the last one is gone');
 
   const rotated = resolve({ velocityX: 0, velocityZ: -120, targetRelevant: true });
   assert.equal(rotated.axisX, 0);
@@ -73,13 +73,11 @@ test('reduced thrown-body marker remains directional and clears a resident plan 
   assert.equal(reduced.active, true, 'reduced settings keep one directional marker');
   assert.equal(reduced.axisX, 1);
   assert.equal(reduced.axisZ, 0);
-  assert.ok(Math.abs(reduced.residentVelocityX - 21.6) < 1e-12,
-    'reduced residue carries exactly 18% of target velocity');
+  assert.ok(reduced.residentVelocityX > 120 * 0.85, 'reduced settings keep the tail on the body too');
   assert.ok(reduced.length < fullLength && reduced.length <= 22);
-  assert.ok(reduced.opacity < fullOpacity && reduced.opacity <= 0.32);
+  assert.ok(reduced.opacity < fullOpacity && reduced.opacity <= 0.5);
   assert.equal(reduced.cadenceHz, 4);
-  assert.ok(reduced.life > 0.25 && reduced.life <= 0.32,
-    'the 4 Hz reduced marker overlaps continuously without becoming a bright long-lived streak');
+  assert.ok(reduced.life * reduced.cadenceHz >= 2, 'two always overlap, so the calm tail never blinks');
 
   const cleared = resolve({ mode: 'idle' }, resident);
   assert.equal(cleared, resident);
@@ -170,7 +168,7 @@ test('VFX emits a cyan-white pooled streak behind the hull with truthful axis an
   system._updateTumbleBodyLanguageVfx(0.3);
 
   const streak = firstStreak(system);
-  assert.equal(system._liveTrailStreakCount, 1,
+  assert.equal(system._liveTrailStreakCount, 2,
     'engineTrails=false and low quality do not delete the causal direction marker');
   assert.ok(Math.abs(streak.x - (target.pos.x - plan.centerOffset)) < 1e-5);
   assert.ok(Math.abs(streak.z - target.pos.z) < 1e-5);
@@ -195,10 +193,10 @@ test('reduced settings retain one shorter slower marker through low-quality trai
   const reducedPlan = reduced.target.presentation.thrownTrail;
   const reducedStreak = firstStreak(reduced.system);
 
-  assert.equal(reduced.system._liveTrailStreakCount, 1);
+  assert.equal(reduced.system._liveTrailStreakCount, 2);
   assert.ok(reducedPlan.length < fullPlan.length);
   assert.ok(reducedStreak.op0 < fullStreak.op0);
-  assert.ok(Math.abs(reducedStreak.vx - 21.6) < 1e-5);
+  assert.ok(reducedStreak.vx > 120 * 0.85, 'it stays on the body');
   assert.equal(reducedPlan.cadenceHz, 4);
 
   const flashOnly = makeVfxHarness({ flashReduce: true });
@@ -210,10 +208,10 @@ test('reduced settings retain one shorter slower marker through low-quality trai
   }
 });
 
-test('thrown translation emits immediately and honors its own 8-12 Hz cadence with zero cartoon spin clutter', () => {
+test('thrown translation emits immediately and honors its own cadence with zero cartoon spin clutter', () => {
   const immediate = makeVfxHarness();
   immediate.system._updateTumbleBodyLanguageVfx(1 / 120);
-  assert.equal(immediate.system._liveTrailStreakCount, 1,
+  assert.equal(immediate.system._liveTrailStreakCount, 2,
     'the first truthful thrown plan produces a marker on its first VFX update');
 
   const { system } = makeVfxHarness();
@@ -234,8 +232,8 @@ test('thrown translation emits immediately and honors its own 8-12 Hz cadence wi
     system._updateTumbleBodyLanguageVfx(1 / 60);
   }
 
-  assert.ok(thrownEmissions >= 8 && thrownEmissions <= 12,
-    `authored translational cadence stays within 8-12 Hz, got ${thrownEmissions}`);
+  assert.ok(thrownEmissions >= 14 && thrownEmissions <= 20,
+    `two streaks a beat, seven to nine beats a second, got ${thrownEmissions}`);
   assert.equal(spinParticles, 0,
     'cartoon radial spin ribbons are retired; thrown body renders its clean translational trail');
 });
@@ -259,9 +257,7 @@ test('hero thrown marker survives ambient saturation and loses to stronger resid
 test('thrown cadence and streak pools clear at boundaries and entity removal', () => {
   const { bus, system, target } = makeVfxHarness();
   system._updateTumbleBodyLanguageVfx(1 / 60);
-  assert.equal(system._tumbleVfxCd.has(target.id), true);
-  assert.equal(system._tumbleVfxCd.has(target), true,
-    'translation owns a separate entity-keyed accumulator in the existing cadence map');
+  assert.equal(system._tumbleVfxCd.has(target), true);
   bus.emit('save:loaded');
   assert.equal(system._tumbleVfxCd.size, 0);
   assert.equal(system._liveTrailStreakCount, 0);

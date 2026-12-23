@@ -129,7 +129,7 @@ export function wallBankPlan(mass, speed, reduced = false) {
     streakWidth: 0.9 + s * 3,
     streakSpeed: (26 + s * 80) * k,
     streakLife: reduced ? 0.34 : 0.2 + s * 0.18,
-    glare: (6 + s * 26) * k,
-    glareLife: reduced ? 0.24 : 0.12 + s * 0.08,
+    glare: (6 + s * 38) * k,
+    glareLife: reduced ? 0.24 : 0.13 + s * 0.07,
   };
 }

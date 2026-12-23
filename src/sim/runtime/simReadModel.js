@@ -1212,6 +1212,8 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   // Who runs the berth you are docked at, and the fences' ledger behind the bar's fence.
   'factionPresence.desk',
   'encounterDirector.stats.fences',
+  // Which bodies are still the pilot's throw: the tail behind them and the size of their hits.
+  'thrownCarryBodies',
 ]);
 
 // Per-key canonical-serialization ship cap (report-only): any single mirrored
@@ -1434,6 +1436,7 @@ function builtinDomainLeafViewFor(segs) {
   if (segs.length === 1 && segs[0] === 'drill') return { project: 'drillPresentation', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'lineProgression') return { project: 'lineProgression', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'masslineAcquisition') return { project: 'masslineAcquisition' };
+  if (segs.length === 1 && segs[0] === 'thrownCarryBodies') return { project: 'thrownBodies', hotPresentation: true };
   if (segs.length === 1 && ['massline2', 'fields', 'gyreSnare', 'travelLanes'].includes(segs[0])) {
     return { project: segs[0], hotPresentation: true };
   }
@@ -1659,6 +1662,16 @@ function projectLastShiftLocalRecord(source) {
   return shown;
 }
 
+// The simulation keys live throws by the body itself, which cannot cross: the page gets them by id.
+export function projectThrownBodies(bodies) {
+  if (!bodies?.size) return null;
+  const out = new Map();
+  for (const [body, life] of bodies) {
+    if (body.carry && body.alive !== false) out.set(body.id, { life: life ?? null, until: body.carry.expiresTick });
+  }
+  return out.size ? out : null;
+}
+
 function projectDomainLeaf(rule, v, state) {
   // Dead bodies can be absent from the presentation roster after a rebuild.
   // Bind the report before signing it, so even a byte-identical save reload
@@ -1736,6 +1749,7 @@ function projectDomainLeaf(rule, v, state) {
     };
     return out;
   }
+  if (rule?.project === 'thrownBodies') return projectThrownBodies(v);
   if (rule?.project === 'aftermathCauses') return projectAftermathCauses(v);
   if (rule?.project === 'drillPresentation') return projectDrillPresentation(v);
   if (rule?.project === 'massline2') {

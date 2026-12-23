@@ -443,7 +443,7 @@ export function buildVfxWakeTable(deps = {}) {
       wakeWhile: ['thrown'],
       run: (host, dt) => host._updateThrownBodyTails(dt),
       // One more frame after the last throw stops counting: that is the frame its tail snaps off.
-      idle: (host) => !(host._thrownTails?.rows.size > 0),
+      idle: (host) => !(host._thrownTails?.rows.size > 0 || host._thrownTails?.flying.size > 0),
     },
     {
       // Heated-matter sampling has no event or index source (heat lands on live bodies through the
