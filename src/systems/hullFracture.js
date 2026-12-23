@@ -7,7 +7,7 @@
 import { checkPoolCaps } from '../core/poolCaps.js';
 import { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET } from '../core/sg02DynamicBodyOwner.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
-import { forwardSeam, HULL_HALVES, sideSeam } from '../data/hullHalves.js';
+import { forwardSeam, HULL_HALVES } from '../data/hullHalves.js';
 import { wholeHulkVisualForEntity } from '../data/wholeShipVisualIdentity.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
@@ -524,7 +524,6 @@ export function notePendingSlam(state, target, slam = {}) {
       ? worldPointToEntityLocal(target, point) : null,
     closingSpeed,
     thrown: slam.thrown === true,
-    haul: slam.haul === true,
     tick,
     pos: {
       x: finite(target.pos && target.pos.x),
@@ -565,14 +564,10 @@ export function consumePendingSlamIfFresh(state, victimId, tick, maxAgeTicks = P
   return takeNote(state, state[FRACTURE]?.slams, victimId, tick, maxAgeTicks);
 }
 
-/** Was this kill big enough to part the ship at its cut? */
-const partsAtCut = note => hullClassForMass(note.mass) !== 'light'
-  || (note.thrown === true && note.closingSpeed >= SMALL_HULL_SPLIT_CLOSING);
-
-/** Does this kill break the ship? What the haul breaks always sheds a third of its weight, so the ball
- *  stays light enough to swing through the next one. Every other small kill leaves one whole wreck. */
-export function noteParts(note, onRope = false) {
-  return !!note && (onRope || note.haul === true || partsAtCut(note));
+/** Was this kill big enough to part the ship? Every other kill leaves one whole wreck. */
+export function noteParts(note) {
+  return !!note && (hullClassForMass(note.mass) !== 'light'
+    || (note.thrown === true && note.closingSpeed >= SMALL_HULL_SPLIT_CLOSING));
 }
 
 export function clearPendingSlam(state, target) {
@@ -810,11 +805,8 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   const visual = { ...options.victimVisual, factionId: victim?.factionId };
   const halved = Object.hasOwn(HULL_HALVES,
     wholeHulkVisualForEntity({ data: { hulkVisual: visual, hulkFactionId: visual.factionId } })?.file);
-  const cut = halved && partsAtCut(note);
-  const struck = cut ? forwardSeam(classId) : seamAtContact(classId, note.impactLocal);
-  let seam = struck || fallback;
-  // The cut's own seam means two halves. A lesser break only sheds scrap, so it goes down a side.
-  if (halved && !cut && seam === forwardSeam(classId)) seam = sideSeam(classId);
+  const struck = halved ? forwardSeam(classId) : seamAtContact(classId, note.impactLocal);
+  const seam = struck || fallback;
   if (!seam) return null;
 
   const markerId = options.markerId != null ? options.markerId
@@ -920,7 +912,7 @@ export function spawnFracturePieces(ctx, note, options = {}) {
       spec.pos.z += z;
     }
   }
-  if (cut && !options.carrySocket) {
+  if (halved && !options.carrySocket) {
     // The blow lands on one side, so the halves roll away from it in opposite directions. Between them
     // they turn no more than the ship did.
     const side = finite(note.impactLocal?.z, note.victimId % 2 ? 1 : -1) < 0 ? -1 : 1;

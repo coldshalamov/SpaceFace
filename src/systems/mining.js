@@ -2150,7 +2150,7 @@ export const mining = {
     const big = slamNote || (blow && overkillNoteForKill({ victim: victim || {
       id: p.id, type: 'ship', pos: p.pos, vel: p.vel, angVel: p.angVel, mass: p.mass, radius: 7,
     }, blow, mass: ownMass }));
-    const note = noteParts(big, !!line) ? big : null;
+    const note = noteParts(big) ? big : null;
 
     // A refused capital group leaves one wreck and cannot retry as a seam or plates.
     if (!p.swarmBreak && note && this.helpers && typeof this.helpers.spawnEntity === 'function') {

@@ -18,8 +18,6 @@ export const HULL_HALVES = Object.freeze({
 
 /** The cut is across the hull, so its pieces leave along the ship's own heading. */
 export const forwardSeam = classId => HULL_FRACTURE_SEAMS[classId][0];
-/** The seam a lesser break of such a ship goes down, so its scrap is never taken for a half. */
-export const sideSeam = classId => HULL_FRACTURE_SEAMS[classId][1];
 const FORWARD_SEAMS = new Set(Object.keys(HULL_FRACTURE_SEAMS).map(id => forwardSeam(id).id));
 
 /** The half a fracture piece is, or null for a plate, a ship without halves or one that broke along another seam. */
