@@ -80,7 +80,7 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 **Check.** Press 5 in round 1. The Plow works and its slot stamps on for good.
 
-**Now.** Yes — slots by round (SIM-TOOLS-ARRIVE) and these lines (`src/data/swarmTeaching.js`), each gone for good once done. Until a ship has stuck, the Rope keeps rounds 2 and 3. Telekinesis waits 12 s and for an empty Rope.
+**Now.** Yes — slots by round (SIM-TOOLS-ARRIVE) and these lines (`src/data/swarmTeaching.js`), each gone for good once done. Until the Rope has latched once, it keeps rounds 2 and 3. Telekinesis waits 12 s and for an empty Rope.
 
 **Picture.** No
 
