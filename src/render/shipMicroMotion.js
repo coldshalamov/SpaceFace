@@ -166,6 +166,8 @@ const SQUIRM_PUFF_S = 0.18;
 
 // The drawn hull never winds up further back than this from the body the guns really hit.
 const WINDUP_BACK_MAX_WU = 3;
+// Calls and shadowing use the same event, but no blow follows them.
+const NOT_A_BLOW = new Set(['pack_call', 'pirate_stalk']);
 const windupScratch = { back: 0, pitch: 0, roll: 0, yaw: 0 };
 
 const WEAK_HULL_FRAC = 0.35;
@@ -970,6 +972,8 @@ export function createShipMicroMotionTracker() {
   const spiralDone = new Map();
   // Wrecks slammed onto the haul, id to the end of the note. They are seen at once, never held back.
   const slams = new Map();
+  // Ships just killed, id to when it died and until when a still copy of it stands where its wreck is.
+  const stills = new Map();
 
   // Reused emission payloads. bus.emit is synchronous and every listener copies numbers
   // immediately, so sharing one object per event kind is safe and allocation-free.
@@ -1187,6 +1191,7 @@ export function createShipMicroMotionTracker() {
         // ships/drones get on spawn. Hidden roots never start it — a cold GLB decode can't burn
         // the ramp (or the death spiral) off-screen.
         wreckPresented: false,
+        afterStill: false, // the last picture still held the ship this wreck was
         wreckScaleBaseX: 1,
         wreckScaleBaseY: 1,
         wreckScaleBaseZ: 1,
@@ -1200,6 +1205,7 @@ export function createShipMicroMotionTracker() {
         breakRollT0: -1,
         windupT0: -1,
         windupS: 0,
+        windupPhase: null,
         windupCharge: 0,
         weak: false,
         strainShakeAt: -1,
@@ -1470,6 +1476,7 @@ export function createShipMicroMotionTracker() {
       ? until
       : start + (Number.isFinite(durationS) && durationS > 0 ? durationS : 1);
     if (!(end > start)) return;
+    dropWindup(rec);
     rec.tumbleReadStart = start;
     rec.tumbleReadUntil = end;
     rec.tumbleReadSpin = clamp(Number(payload.spin) || 0, -12, 12);
@@ -1611,8 +1618,7 @@ export function createShipMicroMotionTracker() {
     rec.accelSurge = rec.fwdAccel = 0;
     rec.turnBank = 0;
     rec.breakRollT0 = -1;
-    rec.windupT0 = -1;
-    rec.windupCharge = 0;
+    dropWindup(rec);
     rec.strainShakeAt = -1;
     rec.latchAt = -1;
     rec.breakDeniedT0 = -1;
@@ -1708,11 +1714,27 @@ export function createShipMicroMotionTracker() {
   // pose already running is the honest one.
   function onTelegraph(payload) {
     const id = payload && payload.entityId;
-    if (id == null) return;
+    if (id == null || !(payload.durationTicks > 0) || NOT_A_BLOW.has(payload.kind)) return;
     const rec = getRecord(id);
-    if (rec.windupT0 >= 0 && lastSimTime - rec.windupT0 < rec.windupS) return;
+    if (rec.windupT0 >= 0 && rec.windupPhase === payload.phase && lastSimTime - rec.windupT0 < rec.windupS) return;
     rec.windupT0 = lastSimTime;
-    rec.windupS = Math.max(0.1, (Number(payload.durationTicks) || 0) / 60);
+    // A fuse burns on through the run in; the hull lets go when the run starts.
+    rec.windupS = Math.max(0.1, (payload.windupTicks ?? payload.durationTicks) / 60);
+    rec.windupPhase = payload.phase;
+  }
+
+  // It let fly early, broke off or fled: the cocked hull lets go now, never threatening a blow that is not coming.
+  function onDoctrinePhase(payload) {
+    const rec = craftMotion.get(payload?.entityId);
+    if (!rec || !(rec.windupT0 >= 0) || !rec.windupPhase || payload.phase === rec.windupPhase) return;
+    const age = lastSimTime - rec.windupT0;
+    if (age > 0.25 * rec.windupS) rec.windupS = Math.min(rec.windupS, age);
+    else dropWindup(rec);
+  }
+
+  function dropWindup(rec) {
+    rec.windupT0 = -1;
+    rec.windupCharge = 0;
   }
 
   // A break refused on cooldown does nothing but sputter: a shudder beat plus corner-jet
@@ -1905,6 +1927,7 @@ export function createShipMicroMotionTracker() {
     }
     spiralDone.clear();
     slams.clear();
+    stills.clear();
   }
 
   function clearRunScopedPresentationState() {
@@ -2228,7 +2251,7 @@ export function createShipMicroMotionTracker() {
     busSubscribers.push(bus.on('entity:killed', committedImpact(onKilled), { committedPresentation: true }));
     busSubscribers.push(bus.on('entity:spawned', onSpawned, { presentation: true }));
     busSubscribers.push(bus.on('sector:enter', clearSpiralMemory));
-    busSubscribers.push(bus.on('run:started', () => slams.clear()));
+    busSubscribers.push(bus.on('run:started', () => { slams.clear(); stills.clear(); }));
     busSubscribers.push(bus.on('save:loaded', clearRunScopedPresentationState));
     busSubscribers.push(bus.on('game:newGame', clearRunScopedPresentationState));
     busSubscribers.push(bus.on('combat:fire', onFire));
@@ -2253,6 +2276,7 @@ export function createShipMicroMotionTracker() {
     busSubscribers.push(bus.on('ship:swingDash', onSwingDash));
     busSubscribers.push(bus.on('ship:breakRoll', onBreakRoll));
     busSubscribers.push(bus.on('ai:telegraph', onTelegraph, { committedPresentation: true }));
+    busSubscribers.push(bus.on('ai:doctrinePhase', onDoctrinePhase, { committedPresentation: true }));
     busSubscribers.push(bus.on('ship:breakDenied', onBreakDenied));
     busSubscribers.push(bus.on('combat:subsystemEnabled', onSubsystemEnabled));
     busSubscribers.push(bus.on('charge:stuck', onChargeStuck));
@@ -2429,7 +2453,12 @@ export function createShipMicroMotionTracker() {
     // fittings on first presentation and on authored hull replacement.
     if (rec.mountMesh !== mesh || rec.mountHull !== hull) scanMountPivots(rec, mesh, hull);
 
+    const wasHeld = rec.squirm;
     rec.squirm = heldAgainstItsWill(entity, isPlayer, options);
+    // The Rope takes a fighter's attack from it. An elite or a boss fights on at the end of the line.
+    if (rec.squirm && !wasHeld && rec.windupT0 >= 0 && options.tetherTargetId === entity.id
+        && !entity.data?.boss && !entity.data?.nemesis && !entity.data?.missionTag
+        && entity.data?.runRole !== 'elite') dropWindup(rec);
 
     // Quiet settled craft: hold the rest pose, skip RCS/gimbal/bell/haul springs.
     {
@@ -3259,6 +3288,22 @@ export function createShipMicroMotionTracker() {
     return false;
   }
 
+  /** The effects were told of this ship's kill. A still copy of it is in the picture until `until`, if there is one. */
+  function noteKillStill(id, killedAt, until) {
+    if (id == null) return;
+    for (const [other, still] of stills) if (Math.abs(killedAt - still.killedAt) > DEATH_KILL_MATCH_S) stills.delete(other);
+    stills.set(id, { killedAt, until });
+  }
+
+  /** Is the ship itself still in the picture? With no word of its kill, for as long as a kill is held. */
+  function shipStillShown(data, simTime) {
+    const { killedAt } = data;
+    const still = stills.get(data.fractureVisual?.sourceId ?? data.aftermath?.victimId);
+    // Ids are used again: the word is about this wreck's ship only when both died at the same time.
+    if (still && Math.abs(still.killedAt - killedAt) < KILL_HOLD_S) return simTime < still.until;
+    return simTime >= killedAt && simTime - killedAt < KILL_HOLD_S;
+  }
+
   function showHeldWreck(rec) {
     if (rec.heldWreck) rec.heldWreck.visible = true;
     rec.heldWreck = null;
@@ -3279,8 +3324,7 @@ export function createShipMicroMotionTracker() {
     const seated = isSlammed(entity.id, simTime) || wreckIsSeated(entity);
     // Keep the successor out of the intact silhouette until the cut. The root
     // continues to receive physics poses, including on a free-attitude floor.
-    if (!seated && Number.isFinite(entity.data?.killedAt) && simTime >= entity.data.killedAt
-        && simTime - entity.data.killedAt < KILL_HOLD_S
+    if (!seated && Number.isFinite(entity.data?.killedAt) && shipStillShown(entity.data, simTime)
         && (visual?.sourceId != null || entity.data.arenaShardOf || hasWholeHulkGeometry(entity))) {
       if (mesh.visible) {
         mesh.visible = false;
@@ -3288,7 +3332,8 @@ export function createShipMicroMotionTracker() {
       }
       return false;
     }
-    if (rec.heldWreck === mesh) showHeldWreck(rec);
+    rec.afterStill = rec.heldWreck === mesh;
+    if (rec.afterStill) showHeldWreck(rec);
     if (entity.data?.fracturePiece && visual?.sourceId != null) {
       // Keep the solver's yaw, centre and scale. Only the local child carries
       // the parent's last visible tilt. A native free body owns all three axes.
@@ -3351,7 +3396,6 @@ export function createShipMicroMotionTracker() {
     }
     // The row can say that it is aboard while the picture still shows it loose on the arena floor.
     const landed = seated && !free;
-    if (!landed && dt <= 0) return false;
     motion.positionValid = motion.yawValid = motion.scaleValid = false;
     // The renderer leaves the root of a wreck that lies still alone, with the turn drawn here still on it.
     if (mesh.rotation?.y !== rec.turnedYaw) rec.poseYaw = mesh.rotation?.y ?? 0;
@@ -3400,7 +3444,7 @@ export function createShipMicroMotionTracker() {
    */
   function shipBefore(entity, rec, simTime) {
     const data = entity.data;
-    return !rec.wreckPresented && simTime - data?.killedAt < TAKEOVER_S
+    return !rec.wreckPresented && (rec.afterStill || simTime - data?.killedAt < TAKEOVER_S)
       ? lastSeen(data.aftermath?.victimId, null, data.killedAt) : null;
   }
 
@@ -3649,6 +3693,7 @@ export function createShipMicroMotionTracker() {
     updateCraftMicroMotion,
     updateDeathSpiral,
     showSlammedWreck,
+    noteKillStill,
     onFire,
     onVent,
     onDamage,
@@ -3670,6 +3715,7 @@ export function createShipMicroMotionTracker() {
     onSwingDash,
     onBreakRoll,
     onTelegraph,
+    onDoctrinePhase,
     onBreakDenied,
     onSubsystemEnabled,
     onChargeStuck,

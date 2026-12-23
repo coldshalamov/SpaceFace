@@ -13,9 +13,9 @@ const wasp = (id = 7) => ({ id, mass: 16, radius: 6, rot: 0, pos: { x: 0, z: 0 }
 function stage(entity) {
   const tracker = createShipMicroMotionTracker(), bus = createBus(), mesh = mockMesh();
   tracker.bindEvents(bus);
-  const at = t => {
+  const at = (t, options = {}) => {
     mesh.userData.hull.rotation.x = mesh.userData.hull.rotation.z = 0;
-    tracker.updateCraftMicroMotion(entity, mesh, t, 1 / 60, { playerId: 1 });
+    tracker.updateCraftMicroMotion(entity, mesh, t, 1 / 60, { playerId: 1, ...options });
     return { x: mesh.userData.hull.position.x, dip: mesh.userData.hull.rotation.z, rec: tracker.peekRecord(entity.id) };
   };
   at(0.9);
@@ -50,6 +50,30 @@ test('a Wasp pulls back, dips and lights its seams for its own wind-up, then is 
   assert.equal(after.rec.windupCharge, 0);
   near(after.dip, before.dip, 1e-6);
   near(after.x, before.x, 1e-6);
+});
+
+test('a cocked hull lets go when the attack does, or when it is knocked off its feet', () => {
+  const dart = { ...wasp(), data: { enemyTypeId: 'detonator_dart' } };
+  const lit = stage(dart);
+  lit.bus.emit('ai:telegraph', { ...tell(dart, 130), windupTicks: 40, phase: 'fuse_cue' });
+  lit.at(1.3);
+  assert.equal(lit.at(1.6).rec.windupCharge, 1, 'cocked before it runs in, however long the fuse');
+  assert.equal(lit.at(1.7).rec.windupCharge, 0);
+  for (const [event, payload] of [['ai:doctrinePhase', { entityId: 7, phase: 'recover' }],
+    ['combat:tumbled', { victimId: 7, startedAt: 1.4, until: 2.4 }]]) {
+    const e = wasp(), it = stage(e);
+    it.bus.emit('ai:telegraph', tell(e, 60));
+    it.bus.emit('ai:doctrinePhase', { entityId: 7, phase: 'engine_flare' });
+    assert.ok(it.at(1.4).rec.windupCharge > 0.5);
+    it.bus.emit(event, payload);
+    assert.equal(it.at(1.42).rec.windupCharge, 0, event);
+  }
+  const caught = { ...wasp(), type: 'ship' }, rope = stage(caught);
+  rope.bus.emit('ai:telegraph', { ...tell(caught, 48), kind: 'pack_call', phase: undefined });
+  assert.equal(rope.at(1.05).rec.windupCharge, 0, 'calling for help is not an attack');
+  rope.bus.emit('ai:telegraph', tell(caught, 60));
+  assert.ok(rope.at(1.5).rec.windupCharge > 0.5);
+  assert.equal(rope.at(1.52, { tetherActive: true, tetherTargetId: 7 }).rec.windupCharge, 0, 'the Rope takes its attack from it');
 });
 
 test('your own ship never poses, and a tell sent again does not restart the pose', () => {

@@ -67,8 +67,8 @@ export function packSeam(seam) {
   return 16 * (level + 64 * (charge + 64 * half));
 }
 
-export const SEAM_HURT = Object.freeze([1, 0.30, 0.06]);
-export const SEAM_WOUND_UP = Object.freeze([1, 0.56, 0.14]);
+export const SEAM_HURT = Object.freeze([1, 0.10, 0.02]);
+export const SEAM_WOUND_UP = Object.freeze([1, 0.42, 0.03]);
 const vec3 = (c) => `vec3(${c.map((v) => v.toFixed(3)).join(', ')})`;
 
 // `seamKind` holds the packed value, `seamCentre` the hull's place on the table, `bodyAt` this vertex
@@ -92,10 +92,11 @@ export const SEAM_FRAGMENT = `
   if (abs(vBodyWear.z) + abs(vBodyWear.w) > 0.0) {
     float seamAt = abs(fract(vBodyWear.y) - 0.5);
     float seamPx = fwidth(vBodyWear.y);
-    float seamCut = 1.0 - smoothstep(max(0.045, seamPx * 0.5), max(0.09, seamPx * 1.3), seamAt);
-    totalEmissiveRadiance += ${vec3(SEAM_HURT)} * (vBodyWear.z * (seamCut * 2.2 + 0.05));
-    float seamLit = step((floor(vBodyWear.y) + 0.4) * 0.25, abs(vBodyWear.w));
-    totalEmissiveRadiance += ${vec3(SEAM_WOUND_UP)}
-      * (seamLit * (seamCut * 3.0 + 0.035) * (vBodyWear.w < 0.0 ? 0.45 : 1.0));
+    float seamCut = 1.0 - smoothstep(max(0.035, seamPx * 0.4), max(0.07, seamPx * 1.1), seamAt);
+    float seamLit = step((floor(vBodyWear.y) + 0.4) * 0.25, abs(vBodyWear.w)) * (vBodyWear.w < 0.0 ? 0.45 : 1.0);
+    // The cut is a gap in the plate: the light in it keeps its own colour, not the paint's.
+    diffuseColor.rgb *= 1.0 - seamCut * max(vBodyWear.z, seamLit);
+    totalEmissiveRadiance += ${vec3(SEAM_HURT)} * (vBodyWear.z * (seamCut * 1.6 + 0.03))
+      + ${vec3(SEAM_WOUND_UP)} * (seamLit * (seamCut * 1.7 + 0.02));
   }
 `;

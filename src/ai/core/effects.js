@@ -242,6 +242,7 @@ export function announcePackWindup(bus, rec, tick, player) {
     phase: arch.windupPhase,
     kind: arch.windupKind,
     durationTicks: arch.attack === 'ram_fuse' ? tell + arch.strikeMaxTicks : tell,
+    windupTicks: tell,
     attackLine: null,
     bossStage: 0,
     turretEdge: 0,
