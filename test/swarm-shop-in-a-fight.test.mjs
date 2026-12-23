@@ -22,9 +22,8 @@ function rackFight(t, credits) {
   const previousWindow = globalThis.window;
   globalThis.window = new EventTarget();
   const keyboard = [];
-  document.addEventListener = (type, fn, capture) => {
-    if (type === 'keydown' && !capture) keyboard.push(fn);
-  };
+  // The router notes who owns a key in the capture phase and answers it in the bubble phase.
+  document.addEventListener = (type, fn) => { if (type === 'keydown') keyboard.push(fn); };
   document.removeEventListener = () => {};
   document.activeElement = document.body;
   const helpers = { worldToScreen: pos => ({
@@ -45,7 +44,8 @@ function rackFight(t, credits) {
     return document.getElementById('sf-floorpads').querySelector('[data-floor-quote]');
   }
   function select() {
-    keyboard[0]({ key: 'e', code: 'KeyE', target: document.body, preventDefault() {}, stopPropagation() {} });
+    const press = { key: 'e', code: 'KeyE', target: document.body, preventDefault() {}, stopPropagation() {} };
+    for (const listener of keyboard) listener(press);
   }
   function cross() {
     Object.assign(pilot.pos, rack.pos);

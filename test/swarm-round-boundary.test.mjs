@@ -196,6 +196,7 @@ test('cash-out is denied mid-fight and off-window — the run stays playable', (
   transition(h, 'loadout', 'draft');
   h.state.run.wave = 9;
   h.bus.emit('run:draftPickRequested', { offerId: null });
+  h.bus.emit('run:breathEndRequested', { wave: 9, runToken: h.state.run.retireToken });
   survivalRun.update(DT);
   for (let i = 0; i < SURVIVAL_WAVE_INTRO_TICKS + 4; i++) survivalRun.update(DT);
   assert.equal(h.state.run.phase, 'active');
