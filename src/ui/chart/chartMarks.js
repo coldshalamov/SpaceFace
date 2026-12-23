@@ -3914,7 +3914,6 @@ export class ChartMarks {
 
     const shipX = sx(px), shipY = sz(pz);
     const ringBase = Math.min(field.width, field.height) * 0.46;
-    const localOwner = (state.world && state.world.sectors && state.world.sectors[model.sectorId] && state.world.sectors[model.sectorId].owner) || (SECTOR_BY_ID.get(model.sectorId) || {}).factionId || null;
     g.save();
     g.beginPath();
     g.rect(field.x - 8, field.y - 8, field.width + 16, field.height + 16);

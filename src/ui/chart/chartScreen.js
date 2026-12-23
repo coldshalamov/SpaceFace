@@ -141,7 +141,6 @@ export { buildCargoDeckTradeLanesModel as buildTradeLanesModel };
 // Static catalogs (pure — safe at import time).
 // ---------------------------------------------------------------------------------------------
 
-const FONT_DISPLAY = (weight, px) => `${weight} ${floorPx(px)}px "Bricolage Grotesque", "SpaceFace Symbols", "Instrument Sans", system-ui, sans-serif`;
 
 // Continuous zoom is a single scalar; these thresholds pick which "level" the model builder emits.
 // Zoom grows as you zoom IN (LOCAL is the most zoomed-in). Kept exported so the screen + tests agree.

@@ -572,7 +572,6 @@ ${T} .sx-talk__avatar :is(img, canvas, .sx-portrait) { width:100% !important; he
   -webkit-mask-image:radial-gradient(ellipse 58% 60% at 52% 46%, #000 34%, transparent 72%); mask-image:radial-gradient(ellipse 58% 60% at 52% 46%, #000 34%, transparent 72%); }
 ${T} .sx-talk__reply { position:relative; z-index:2; font-size:17px !important; line-height:1.45 !important; max-width:46ch !important; color:rgb(248 244 234) !important; margin-top:22px !important;
   text-shadow:0 0 18px rgb(0 0 0 / .8); }
-${T} .sx-talk__reply.is-idle { color:rgb(${BONE} / .72) !important; }
 ${T} .sx-talk__choices { position:relative; z-index:2; ${PLAIN} display:flex !important; flex-direction:column; align-items:flex-start; gap:6px; margin-top:22px !important; }
 ${T} .sx-talk__choices > li { display:block; }
 ${T} .sx-choice { ${PLAIN} ${LABEL} min-height:0 !important; min-width:0 !important; height:auto !important; padding:4px 0 !important; font-size:12px !important; letter-spacing:.16em !important;
@@ -746,7 +745,6 @@ ${T} .sx-talk__avatar :is(img, canvas, .sx-portrait) { -webkit-mask-image:radial
 }
 /* the character's own words are the line; the stage direction steps back once spoken */
 ${T} .sx-talk__memory { font-size:17px !important; line-height:1.45 !important; color:rgb(248 244 234) !important; max-width:40ch !important; text-shadow:0 0 18px rgb(0 0 0 / .8); }
-${T} .sx-talk__reply.is-idle { font-size:12.5px !important; color:rgb(${BONE} / .6) !important; margin-top:12px !important; }
 ${T} .sx-talk__reply.is-said { font-size:17px !important; }
 /* the waveform spans the name; each bar carries its bloom */
 ${T} .orr-bar-wave { width:min(100%, 460px) !important; height:24px !important; gap:4px !important; }
@@ -1094,7 +1092,6 @@ ${T} .sx-bar__intel { display:none !important; }
 ${T} .sx-bar__log-n { font-family:var(--dp-face-numeral, "Archivo") !important; font-size: 12px !important; letter-spacing:.04em !important; color:rgb(${BONE} / .72) !important; font-variant-numeric:tabular-nums; }
 /* the small caps clear the legibility gate */
 ${T} .sx-bar-row__role { font-size: 12px !important; color:rgb(${BONE} / .68) !important; }
-${T} .sx-talk__reply.is-idle { font-size:13px !important; color:rgb(${BONE} / .74) !important; }
 ${T} .orr-bar-wave { height:24px !important; }
 @media (min-width:651px) and (max-height:800px), (max-height:600px) {
   ${T} .sx-choice { padding:5px 18px 5px 40px !important; }
@@ -1529,7 +1526,6 @@ ${T} .sx-choice::before, ${T} .sx-talk__choices > li:first-child .sx-choice::bef
 ${T} .sx-choice::after { font-size: 12px !important; font-weight:600 !important; color:rgb(${BONE} / .55) !important; }
 ${T} .sx-choice.is-current::after { color:rgb(248 244 234) !important; }
 /* the stage direction says nothing the keys do not */
-${T} .sx-talk__reply.is-idle { display:none !important; }
 /* the feather ends at the hairline; the world under it is deep; the portrait fades before the tab rail */
 ${T} .sx-talk__avatar :is(img, canvas, .sx-portrait) { -webkit-mask-image:radial-gradient(ellipse 47% 58% at 56% 47%, #000 62%, transparent 86%) !important; mask-image:radial-gradient(ellipse 47% 58% at 56% 47%, #000 62%, transparent 86%) !important; }
 ${T} .sx-talk__avatar::before { background:radial-gradient(ellipse 42% 60% at 56% 47%, rgb(6 8 11 / .94), rgb(6 8 11 / .9) 56%, rgb(6 8 11 / .55) 68%, rgb(6 8 11 / 0) 84%); }
@@ -2761,4 +2757,3 @@ export function injectOrreryStationTabs(doc = globalThis.document) {
   injectOrrery(doc);
   ensureStyle(doc, STYLE_ID, CSS);
 }
-export { rail as orreryRailCss, commit as orreryCommitCss, word as orreryWordCss };

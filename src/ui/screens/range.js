@@ -486,64 +486,6 @@ function paintPlate(node, variant = 'sunk', extra = {}) {
     ...extra,
   });
 }
-function paintKey(button, kind = 'legend') {
-  if (!button) return button;
-  const spec = FH_KEY[kind] || FH_KEY.legend;
-  button.classList.add('k-word', 'fh-key', 'fh-key--' + kind);
-  const apply = (state) => {
-    if (forcedColorsActive() || (typeof window !== 'undefined' && window.matchMedia
-      && window.matchMedia('(forced-colors: active)').matches)) {
-      pin(button, {
-        'border-image-source': 'none', 'border-width': '1px', 'border-style': 'solid',
-        background: 'transparent', color: 'CanvasText',
-      });
-      return;
-    }
-    pin(button, {
-      display: 'inline-flex',
-      width: 'max-content',
-      'max-width': '100%',
-      'min-width': spec.minW,
-      'min-height': spec.minH,
-      // a key's padding is the sheet's (room for its lamp); a legend tab keeps the kit's
-      ...(kind === 'legend' ? { padding: spec.pad } : {}),
-      'font-size': spec.typeSize,
-      'text-transform': 'none',
-      'justify-content': 'center',
-      'align-items': 'center',
-      'box-sizing': 'border-box',
-      ...capPins(kind, state, spec.width),
-    });
-  };
-  const sync = () => {
-    const disabled = button.getAttribute('aria-disabled') === 'true' || button.disabled;
-    const lit = button.getAttribute('aria-pressed') === 'true'
-      || button.getAttribute('aria-selected') === 'true'
-      || button.getAttribute('aria-current') === 'true';
-    apply(disabled ? 'disabled' : (kind === 'legend' && lit ? 'lit' : 'rest'));
-  };
-  button._fhSync = sync;
-  if (button.dataset && button.dataset.fhBound !== '1') {
-    if (button.dataset) button.dataset.fhBound = '1';
-    button.addEventListener('pointerenter', () => {
-      if (button.getAttribute('aria-disabled') === 'true' || button.disabled) return;
-      apply(kind === 'legend' && (button.getAttribute('aria-current') === 'true' || button.getAttribute('aria-pressed') === 'true') ? 'lit' : 'hover');
-    });
-    button.addEventListener('pointerleave', sync);
-    button.addEventListener('pointerdown', () => {
-      if (button.getAttribute('aria-disabled') === 'true' || button.disabled) return;
-      apply(kind === 'legend' ? 'hover' : 'pressed');
-    });
-    button.addEventListener('pointerup', sync);
-    button.addEventListener('focus', () => {
-      if (button.getAttribute('aria-disabled') === 'true' || button.disabled) return;
-      apply('hover');
-    });
-    button.addEventListener('blur', sync);
-  }
-  sync();
-  return button;
-}
 function paintRow(row) {
   if (!row) return row;
   row.classList.add('fh-row');
@@ -806,14 +748,6 @@ function ratioFor(derived, shipDef) {
 
 function turnMassForRatio(ratio) {
   return 1.4 / (0.4 + Math.max(0.001, finite(ratio, 1)));
-}
-
-function plusMinus(value, decimals = 1) {
-  const n = finite(value, 0);
-  const scale = Math.pow(10, decimals);
-  const rounded = Math.round(n * scale) / scale;
-  const body = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(decimals);
-  return `${rounded >= 0 ? '+' : ''}${body}`;
 }
 
 function preferredRangeText(row) {
@@ -2664,21 +2598,6 @@ export function paintRangeTeachingOverlay(ctx2d, sim, width, height, options = {
 function shipName(shipId) {
   const def = SHIP_BY_ID.get(shipId);
   return def ? def.name : 'Unknown Hull';
-}
-
-function nowSupportsFlight(model) {
-  return model
-    && Number.isFinite(model.angularAccel)
-    && Number.isFinite(model.angularBrake)
-    && Number.isFinite(model.maxYawRate)
-    && Number.isFinite(model.mainAccel)
-    && Number.isFinite(model.reverseAccel)
-    && Number.isFinite(model.strafeAccel)
-    && Number.isFinite(model.linearDrag)
-    && Number.isFinite(model.lateralDrag)
-    && Number.isFinite(model.maxSpeed)
-    && Number.isFinite(model.normalMaxSpeedMult)
-    && Number.isFinite(model.boostMaxSpeedMult);
 }
 
 // Rescue fallback entry (PQ-163.00–.01): a beat with a dedicated rung opens the Range on that

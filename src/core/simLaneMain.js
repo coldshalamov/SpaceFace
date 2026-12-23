@@ -661,12 +661,6 @@ function buildLane({
     enqueueDescriptor({ kind: 'rpc', id: nextToken(), op: 'journalRebuild', args: {} });
   });
 
-  function applyReplyJournalRebuild(msg) {
-    const { journalStart: start, journalEnd: end, pack } = msg;
-    if (pack?.start !== start || pack?.end !== end) return 0;
-    return journal.applyRebuildPack({ start, end, pack }) ? journal.getRebuildGeneration() : 0;
-  }
-
   // Journal records also feed the facade's pose/removal fields so main-side
   // entity reads (state.entities.get(id).pos etc.) answer like live rows.
   const recordScratch = {};
@@ -2275,19 +2269,6 @@ function buildLane({
         rebuildGeneration: journal.getRebuildGeneration(),
       });
     }
-  }
-
-  // A reply whose event replay may pause between events and continue on a later frame: every
-  // event was emitted in live flight and none is a lifecycle boundary whose listeners expect the
-  // whole reply in one task.
-  const REPLY_SLICE_WHOLE_EVENT = /^(sector:|save:|game:|mode:|run:|settings:|world:|session:)/;
-  function replyEventsSliceable(events) {
-    for (let i = 0; i < events.length; i++) {
-      const ev = events[i];
-      if (!ev || typeof ev.t !== 'string') continue;
-      if ((typeof ev.m === 'string' && ev.m !== 'flight') || REPLY_SLICE_WHOLE_EVENT.test(ev.t)) return false;
-    }
-    return true;
   }
 
   const REPLY_COMPATIBILITY_BARRIER = /^(entity|sector|save|game|mode|run|settings|world|session|dock|mission|scenario|ui|sim|swarm):/;

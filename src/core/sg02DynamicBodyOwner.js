@@ -2222,7 +2222,6 @@ export class Sg02DynamicBodyOwner {
     if (candidateMaterial.ghost) return posX;
     const candidateGroups = computeCollisionGroups(candidateEntity, candidateSpec, candidateMaterial);
     if (candidateGroups === 0) return posX;
-    const candidateMember = (candidateGroups >>> 16) & 0xffff;
     const candidateFilter = candidateGroups & 0xffff;
     const candidateDynamic = candidateSpec && candidateSpec.dynamic === true;
     // Eligible partner windows, built from one full scan: every filter in _notePartner except the
@@ -3343,16 +3342,6 @@ function declareSteppedRecordFields(record) {
 
 function worldPoint(source, fallback = zero3()) {
   return { x: finite(source && source.x, fallback.x), y: finite(source && source.y, 0), z: finite(source && source.z, fallback.z) };
-}
-
-function planeForce(value) {
-  const v = vector3(value);
-  return { x: v.x, y: 0, z: v.z };
-}
-
-function yawTorque(value) {
-  const v = vector3(value);
-  return { x: 0, y: v.y, z: 0 };
 }
 
 // Write-side scratches for the 60 Hz command/spring passes. Rapier setters copy fields into WASM
