@@ -19686,6 +19686,10 @@ class WebGLRenderer {
 
 		function renderScene( currentRenderList, scene, camera, viewport ) {
 
+			// Taken here: an opaque object may draw a scene of its own before the crystals are reached.
+			const captureOpaque = _sfCaptureOpaque;
+			_sfCaptureOpaque = false;
+
 			const { opaque: opaqueObjects, transmissive: transmissiveObjects, transparent: transparentObjects } = currentRenderList;
 
 			currentRenderState.setupLightsView( camera );
@@ -19697,7 +19701,7 @@ class WebGLRenderer {
 			if ( opaqueObjects.length > 0 ) renderObjects( opaqueObjects, scene, camera );
 			if ( transmissiveObjects.length > 0 ) {
 
-				if ( _sfCaptureOpaque ) {
+				if ( captureOpaque ) {
 
 					const slots = currentRenderState.state.transmissionRenderTarget;
 					const replayTarget = slots[ camera.id ];
