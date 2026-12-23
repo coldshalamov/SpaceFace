@@ -108,7 +108,7 @@ import { ensureStuntCallout, releaseStuntCallout } from './stuntCallout.js';
 import { ensureFirstBeatCentre, releaseFirstBeatCentre } from './firstBeatCentre.js';
 import { settle as kitSettle, cue as kitCue, reducedMotion as kitReducedMotion } from './kit/index.js';
 import { createThreatHalo } from './threatHalo.js';
-import { isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
+import { inSwarmRun, isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
 import { fightGlassOn, RANGE_PIP_CLOSING_FAST, gunRangeWu, ropeReachWu, rangePipCount } from './fightGlass.js';
 import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { createScreenProjectionMemo, clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker, resolveTargetEdgeLockClass } from './flightViewProjection.js';
@@ -1012,10 +1012,11 @@ function journeyActTrackerFullLine(state) {
 
 /** True while a Swarm run (any phase but inactive) owns the screen: the campaign tracker stays out of it. */
 export function swarmOwnsObjective(state) {
+  if (inSwarmRun(state)) return true;
   const run = state && state.run;
   if (!run || typeof run !== 'object') return false;
   if (run.phase === 'inactive') return false;
-  return run.ruleset === 'swarm' || run.kind === 'survival' || isRunSealed(state);
+  return run.ruleset === 'swarm' || isRunSealed(state);
 }
 
 /**
@@ -2731,8 +2732,8 @@ export function createHud(ctx, alerts) {
   function updateFlightCargoBar() {
     // Lead review (G19-02): the hold line is for a pilot carrying something. An empty hold, or a Swarm run
     // (the round panel owns that corner and the hold means nothing there), shows no bar at all.
-    const inSwarmRun = !!(state.run && state.run.kind === 'survival');
-    const holdInfo = inSwarmRun ? null : calculateHoldWorth(state, ctx);
+    const swarmRun = inSwarmRun(state);
+    const holdInfo = swarmRun ? null : calculateHoldWorth(state, ctx);
     const show = !!holdInfo && (holdInfo.used > 0 || holdInfo.towedCount > 0);
     if (elCargoBar.hidden === show) elCargoBar.hidden = !show;
     if (show && holdInfo.text !== lastCargoBarText) {
@@ -2757,7 +2758,7 @@ export function createHud(ctx, alerts) {
   root.appendChild(awardLightEl);
   setDisplay(awardLightEl, false);
   on('pickup:collected', (p) => {
-    if (!p || p.collectorId !== state.playerId || (state.run && state.run.kind === 'survival')) return;
+    if (!p || p.collectorId !== state.playerId || inSwarmRun(state)) return;
     if (COMMODITY_BY_ID.get(p.commodityId) && awardReceipts.length < 32) awardReceipts.push(p);
   });
   function dropAwardLight() {

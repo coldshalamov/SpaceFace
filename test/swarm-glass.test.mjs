@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  inSwarmRun,
   isSwarmGlass,
   swarmGlassAdmits,
   swarmCalloutText,
@@ -28,6 +29,22 @@ test('isSwarmGlass is true only for a live Swarm run', () => {
   assert.equal(isSwarmGlass({}), false);
   assert.equal(isSwarmGlass(null), false);
   assert.equal(isSwarmGlass({ run: { kind: 'survival', phase: 'active', ruleset: 'gauntlet' } }), false);
+});
+
+// FND-STRUCT-DOOR-UI: inSwarmRun is the one door predicate every module now reads —
+// any live survival ruleset — while isSwarmGlass stays the narrower swarm-ruleset glass.
+test('inSwarmRun covers every live survival ruleset; isSwarmGlass stays swarm-ruleset only', () => {
+  assert.equal(inSwarmRun(swarmState()), true);
+  assert.equal(inSwarmRun({ run: { kind: 'survival', phase: 'active', ruleset: 'scored' } }), true);
+  assert.equal(inSwarmRun({ run: { kind: 'survival', phase: 'active', ruleset: 'block' } }), true);
+  assert.equal(inSwarmRun({ run: { kind: 'survival', phase: 'active' } }), true);
+  assert.equal(inSwarmRun(swarmState('inactive')), false);
+  assert.equal(inSwarmRun(adventureState()), false);
+  assert.equal(inSwarmRun({}), false);
+  assert.equal(inSwarmRun(null), false);
+  // The glass keeps its old answer on the same states.
+  assert.equal(isSwarmGlass({ run: { kind: 'survival', phase: 'active', ruleset: 'scored' } }), false);
+  assert.equal(isSwarmGlass(swarmState()), true);
 });
 
 test('fight sources are admitted in Swarm; everything else is refused', () => {

@@ -30,6 +30,7 @@ import { promptLabel } from './bindings.js';
 import { confirm } from './confirm.js';
 import { ownListener } from './kit/listeners.js';
 import { planFuelCrack, FUEL_CELL_ID, FUEL_CELL_SIP } from '../systems/fuelCrack.js';
+import { inSwarmRun } from './swarmGlass.js';
 
 const STYLE_ID = 'sf-bag-css';
 const COLS = CARGO_SLOTS.rowSize;
@@ -677,6 +678,8 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
     render();
   }
   function setOpen(next) {
+    // Adventure door only (FND-STRUCT-DOOR-UI): the Bag never opens in a Swarm run.
+    if (next && inSwarmRun(state)) return;
     if (next === open) return;
     open = next;
     if (state.ui) state.ui.cargoPanelOpen = open;

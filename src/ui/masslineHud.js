@@ -65,7 +65,7 @@ import { formatDistance, formatSpeed } from './units.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { capturePresentedCamera } from '../render/frameView.js';
-import { isSwarmGlass } from './swarmGlass.js';
+import { inSwarmRun, isSwarmGlass } from './swarmGlass.js';
 import { verbChip, verbChipKey } from './controlPrompts.js';
 import { throwActionCue } from './throwCue.js';
 import { lineRelationWord, lineBodyMassT, lineHandlingAdvice } from './lineRelation.js';
@@ -501,7 +501,7 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2 .ml2-mark.ml2-offscreen { filter:drop-shadow(0 0 7px rgba(2,6,11,0.92)); }
 #sf-ml2 .ml2-mark-label { position:absolute; left:50%; top:calc(100% + 7px); transform:translateX(-50%);
   padding:2px 5px; border:1px solid currentColor; background:rgba(4,14,24,0.82); color:var(--ml2-c,var(--dp-lamp, #f2b950));
-  font:750 12px/1.2 system-ui,sans-serif; letter-spacing:.06em; text-shadow:0 1px 2px #02060b;
+  font:750 12px/1.2 var(--dp-face-label, "Archivo", "SpaceFace Symbols", system-ui, sans-serif); letter-spacing:.06em; text-shadow:0 1px 2px #02060b;
   white-space:nowrap; }
 #sf-ml2 .ml2-preview-link { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
 #sf-ml2 .ml2-preview-line { stroke:rgba(242,185,80,0.6); stroke-width:1.5; stroke-dasharray:4 6;
@@ -2028,7 +2028,8 @@ export const masslineHud = {
 
   _updateMeters(dom, ml2, state) {
     const ck = ml2.cloak;
-    const showCk = ck && ck.available;
+    // Adventure door only (FND-STRUCT-DOOR-UI): no Cloak or Ride pill in a Swarm run.
+    const showCk = ck && ck.available && !inSwarmRun(state);
     setStyle(dom.ckPill, 'display', showCk ? 'flex' : 'none');
     if (showCk) {
       setStyle(dom.ckFill, 'transform', `scaleX(${clamp01(ck.energy)})`);
@@ -2104,7 +2105,7 @@ export const masslineHud = {
     // player; the words stay in the pill grammar (FOCUS/CLOAK/LINE) with the numbers in the
     // reading. Exists only beside a live tether, so the quiescent gate already covers idle.
     const ride = active ? tether.ride : null;
-    const showRide = !!(ride && ride.active === true);
+    const showRide = !!(ride && ride.active === true) && !inSwarmRun(state);
     if (dom.ridePill) setStyle(dom.ridePill, 'display', showRide ? 'flex' : 'none');
     if (showRide) {
       const gained = finite(ride.speedGained);

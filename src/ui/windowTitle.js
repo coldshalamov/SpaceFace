@@ -39,6 +39,7 @@ const TITLE_EVENTS = Object.freeze([
   'game:exitToMenu',
   'game:started',
   'run:started',
+  'run:waveStarted',
   'run:ended',
   'mission:accepted',
   'mission:updated',
@@ -82,6 +83,12 @@ export function composeWindowTitle(view, menuTitle = MENU_TITLE) {
   if (mode !== 'flight' && mode !== 'paused') return menu;
   const label = resolveLabel(view);
   if (!label) return menu;
+  // A survival run names its round, never a sector: the arena is not a place in the chart
+  // (FND-STRUCT-DOOR-UI). A ruleset label only exists on survival runs, so it counts too.
+  if (view.runKind === 'survival' || runRulesetLabel(view.ruleset)) {
+    const round = Number.isInteger(view.round) && view.round > 0 ? view.round : null;
+    return round ? `${menu} — ${label} · Round ${round}` : `${menu} — ${label}`;
+  }
   // A flight can run with no sector name to show (a load or reset before the world names its
   // sector, or an id the sector table does not know). The flight is still the flight, so the
   // title keeps its mode word alone — never a dangling separator, never a raw id.
@@ -104,6 +111,7 @@ export function readWindowTitleView(state) {
     sectorName: sector?.name || '',
     runKind: state?.run?.kind,
     ruleset: state?.run?.ruleset,
+    round: state?.run?.wave,
     racing: state?.run?.kind !== 'survival' && !!activeAuthoredRace(state),
   };
 }

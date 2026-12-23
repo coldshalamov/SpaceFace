@@ -143,6 +143,8 @@ export function createWingmanRadial(ctx) {
   root.appendChild(overlay);
 
   let open = false;
+  let destroyed = false;
+  const busOffs = [];
   let disposeKey = null;
   let scope = 'all';
   let selectedIndex = 0;
@@ -169,6 +171,7 @@ export function createWingmanRadial(ctx) {
   let issueReceipt = false;  // a receipt landed on the order being issued
 
   function showReceipt(order, word) {
+    if (destroyed) return;
     const el = order != null ? receiptEls[order] : null;
     if (!el || !word) return;
     if (issuing && el.textContent) return; // the blocked reason outranks the status line
@@ -224,6 +227,7 @@ export function createWingmanRadial(ctx) {
   }
 
   function toggle() {
+    if (destroyed) return;
     if (open) { close(); return; }
     if (state.mode !== 'flight' || (state.ui && state.ui.docked) || blocked()) return;
     const f = fleet();
@@ -356,27 +360,28 @@ export function createWingmanRadial(ctx) {
     }
   }
 
-  bus.on('ui:wingmanRadial', toggle);
+  const on = (event, fn) => { const off = bus.on(event, fn); if (typeof off === 'function') busOffs.push(off); };
+  on('ui:wingmanRadial', toggle);
   // Close if flight is left (dock / menu / death) so it can't linger over a modal.
-  bus.on('mode:changed', () => { if (open && state.mode !== 'flight') close(); });
-  bus.on('dock:docked', () => close());
+  on('mode:changed', () => { if (open && state.mode !== 'flight') close(); });
+  on('dock:docked', () => close());
   // Every stack screen is a pausing modal; when one lands on top the dial must go
   // rather than float an order surface over it (body-class reads race the emit).
-  bus.on('ui:screenTop', (p) => { if (open && p && p.id) close(); });
+  on('ui:screenTop', (p) => { if (open && p && p.id) close(); });
 
   // FB-138 — the order receipt. The refused slot says why; a converted order shows
   // what it became on the slot that was issued; a partial status shows the count.
-  bus.on('wingOrder:blocked', (p) => {
+  on('wingOrder:blocked', (p) => {
     if (!p || p.order == null) return;
     const reasons = Array.isArray(p.blockedRecipients) ? p.blockedRecipients : [];
     const reason = reasons.length ? reasons[0].reason : null;
     showReceipt(p.order, REASON_WORDS[reason] || String(reason || 'blocked').replace(/_/g, ' ').toUpperCase());
   });
-  bus.on('wingOrder:converted', (p) => {
+  on('wingOrder:converted', (p) => {
     if (!p || p.to == null) return;
     showReceipt(p.from != null ? p.from : p.to, String(p.to).toUpperCase());
   });
-  bus.on('wingOrder:status', (p) => {
+  on('wingOrder:status', (p) => {
     if (!p || p.order == null) return;
     const blocked = Array.isArray(p.blockedRecipients) ? p.blockedRecipients.length : 0;
     const accepted = Array.isArray(p.acceptedRecipientIds) ? p.acceptedRecipientIds.length : 0;
@@ -385,7 +390,24 @@ export function createWingmanRadial(ctx) {
     else showReceipt(p.order, 'BLOCKED');
   });
 
-  return { toggle, open: openRadial, close, get isOpen() { return open; } };
+  // Door teardown (FND-STRUCT-DOOR-UI): close() alone early-returns while closed, which
+  // left the overlay DOM and every bus subscription live across a Swarm teardown — the
+  // next Adventure mount stacked a second dial whose toggle fired both instances.
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    close();
+    clearTimeout(receiptTimer);
+    receiptTimer = 0;
+    disposeKey?.();
+    disposeKey = null;
+    for (const off of busOffs.splice(0)) { try { off(); } catch (_) {} }
+    if (state.ui) state.ui.wingmanRadialOpen = false;
+    if (typeof overlay.remove === 'function') overlay.remove();
+    else if (overlay.parentNode && typeof overlay.parentNode.removeChild === 'function') overlay.parentNode.removeChild(overlay);
+  }
+
+  return { toggle, open: openRadial, close, destroy, get isOpen() { return open; } };
 }
 
 function injectCss() {

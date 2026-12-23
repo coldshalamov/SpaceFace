@@ -16,6 +16,7 @@ import { createBreakwaterSpurPromptSystem, mountBreakwaterSpurPresentation } fro
 import * as THREE from 'three';
 import { getWorldFrame } from '../render/worldFrame.js';
 import { isSurvivalRunLive } from '../combat/adventureAttackReaders.js';
+import { inSwarmRun } from '../ui/swarmGlass.js';
 
 const OWNERS = new WeakMap();
 const signature = offer => offer ? JSON.stringify(offer) : '';
@@ -83,7 +84,9 @@ export function mountProExperiencesBrowser(ctx = {}) {
   }
   const api = {
     frame(dt, currentState = state, hudVisible = true) {
-      if (destroyed || currentState !== state) return;
+      // Adventure door only (FND-STRUCT-DOOR-UI): no Adventure offer, outfit or job frame
+      // runs inside a Swarm run — the uiRoot door sync also unmounts this bundle there.
+      if (destroyed || currentState !== state || inSwarmRun(currentState)) return;
       ceresWinching.frame();
       ninthMouth.frame();
       outfits?.draw(currentState, hudVisible);
@@ -117,7 +120,7 @@ export function mountProExperiencesBrowser(ctx = {}) {
       }
     },
     present(worldFrame = getWorldFrame()) {
-      if (destroyed) return;
+      if (destroyed || inSwarmRun(state)) return;
       const { alpha } = worldFrame.bracket;
       ensureDisaster()?.update(alpha);
       const run = state.run;
@@ -157,7 +160,7 @@ export function mountProExperiencesBrowser(ctx = {}) {
 
 /** Called after prepareFrame and before drawPreparedFrame, on the one current scene. */
 export function presentProExperiencesFrame(state, bus, worldFrame = getWorldFrame()) {
-  if (!state || state.mode !== 'flight') return;
+  if (!state || state.mode !== 'flight' || inSwarmRun(state)) return;
   let error = null;
   for (const present of [
     () => presentShipbreakingYardFrame(state),

@@ -37,7 +37,7 @@ import { createEndingEpilogue } from './endingEpilogue.js';
 import { createCommsTrace } from './effects/commsTrace.js';
 import { openingInstructionSolo, VOICE_SEAT_ORDER } from './hudAttention.js';
 import { isAdventureFlight } from './attentionGlass.js';
-import { isSwarmGlass } from './swarmGlass.js';
+import { inSwarmRun, isSwarmGlass } from './swarmGlass.js';
 import { createSpeakerCard, castPortraitFor } from './speakerCard.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { wallNowMs as nowMs } from '../core/wallNow.js';
@@ -335,8 +335,7 @@ export function scenarioDialogueCommsPayload(payload) {
 /** Open-world radio never draws in an arena (doc 20): any live survival run, whatever its ruleset.
  *  The same test hud.js uses to turn the radio strip off. Swarm-authored lines opt back in with `swarmAuthored`. */
 export function arenaGatesComms(state, p) {
-  const run = state && state.run;
-  const liveArena = !!(run && run.kind === 'survival' && run.phase !== 'inactive');
+  const liveArena = inSwarmRun(state);
   // CX-061: a line tagged for one door never draws in the other. The bark director tags its own
   // popups; untagged legacy payloads keep the old swarmAuthored contract.
   if (!liveArena) return !!(p && p.mode === 'swarm');
@@ -628,7 +627,7 @@ export function createComms(ctx) {
       return;
     }
     const durableStory = isDurableStoryReceipt(p);
-    const arenaLive = !!(state && state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive');
+    const arenaLive = inSwarmRun(state);
     const glassed = arenaLive && p.swarmAuthored === true ? false
       : (isSwarmGlass(state) || arenaGatesComms(state, p) || isAdventureFlight(state));
     // Swarm glass (design/program/finish/swarm S2): a live Swarm round never shows the

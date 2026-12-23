@@ -21,6 +21,7 @@ import { activeRaceMission } from '../systems/racingSteer.js';
 import { berthAutopilotStation, berthOfferStation, projectFlightGuidance, stationDisplayName } from './berthOffer.js';
 import { openingHoldsBerthOffer } from '../onboarding/openingQuiet.js';
 import { promptLabel } from './bindings.js';
+import { inSwarmRun } from './swarmGlass.js';
 
 const STYLE_ID = 'sf-helm-css';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -97,7 +98,7 @@ export function resolveBerthOffer(state, { fight = false, law = false, dockInRan
   const corridor = state && state.dockingCorridor;
   const seated = !!(corridor && (corridor.phase === 'berthed' || corridor.berthed === true));
   if (!state || state.mode !== 'flight' || (state.ui && state.ui.docked) || seated || dockInRange || state.ui?.dockInRange) return null;
-  if (state.run && state.run.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive') return null;
+  if (inSwarmRun(state)) return null;
   if (state.nav && state.nav.autopilot && state.nav.autopilot.active === true) return null;
   const undockAt = undockBerthQuiet.get(state);
   if (undockAt != null && (Number(state.simTime) || 0) - undockAt < UNDOCK_BERTH_QUIET_S) return null;
