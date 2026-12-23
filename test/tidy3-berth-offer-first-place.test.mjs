@@ -197,7 +197,7 @@ test('when both side seats fail the berth hint sits below the station, never acr
     const at = { x: 300, y: 300, onScreen: true };
     const state = world({ stations: [{ ...station(10, 453, 0), name: 'Helios Station' }] });
     const root = dom.document.createElement('div');
-    const helm = createFlightHelm(root, state, { worldToScreen: () => at });
+    const helm = createFlightHelm(root, state, { worldToScreen: (p) => (p.x ? at : { x: 640, y: 560, onScreen: true }) });
     const chip = root.querySelector('.sf-helm-offer');
     setChipSize(chip, 312);
     helm.frame(1 / 60, 1280, 720);
@@ -224,7 +224,7 @@ test('when replies overlap the chip near the right edge it steps around them wit
       const root = dom.document.createElement('div');
       let open = false;
       const helm = createFlightHelm(root, state, {
-        worldToScreen: () => at,
+        worldToScreen: (p) => (p.x ? at : { x: w / 2, y: h - 160, onScreen: true }),
         decisionRect: () => (open ? { owner: 'decision', ...deck } : null),
       });
       const chip = root.querySelector('.sf-helm-offer');

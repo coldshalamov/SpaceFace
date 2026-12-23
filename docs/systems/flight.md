@@ -63,7 +63,6 @@ the worker init payload), not a page global.
 - `src/core/flight/driveAuthority.js`: `composePlayerDriveAuthority`, a damaged drive is weak, never a stun.
 - `src/core/flight/orbitAssist.js`: `stepAnchorRelativeOrbitAssist`, `orbitHeadingThrustGate`,
   `orbitSwingThrottleScale`. Owns yaw only while the player asks for an orbit on a taut Rope.
-- `src/core/flight/pursuitSlotAssist.js`: `createPursuitSlot`, `stepPursuitSlotAssist`. Opt-in chase assist.
 - `src/core/flight/flightTelemetry.js`: `computeFlightTelemetry`, `computeSweptHullAdvisory`.
 - `src/core/flight/saucerControl.js`: the saucer's velocity command.
 
