@@ -81,6 +81,7 @@ const AXIS_KEYS = Object.freeze([
   'pointerScreenX',
   'pointerScreenY',
   'pointerScreenActive',
+  'saucerViewYaw',
 ]);
 
 const AUTO_TARGET_KEYS = Object.freeze([
@@ -219,6 +220,7 @@ function packCommand(row, at, input) {
   row[at++] = finite(pointer.x);
   row[at++] = finite(pointer.y);
   row[at++] = pointer.active === true;
+  row[at++] = Number.isFinite(source.saucerViewYaw) ? source.saucerViewYaw : null;
 
   for (const key of ACTION_KEYS) row[at++] = commandValue(actions[key]);
   for (const key of MASSLINE_KEYS) row[at++] = commandValue(massline[key]);
@@ -269,6 +271,7 @@ export function projectInputCommandRecord(data, keys = null, authored = null) {
     // must not replay beam-silent.
     gyreSnare: actions.gyreSnare === true,
   };
+  if (Number.isFinite(axes.saucerViewYaw)) out.saucerViewYaw = axes.saucerViewYaw;
   if (authored && typeof authored === 'object') {
     if (Number.isFinite(authored.aimAngle)) out.aimAngle = Number(authored.aimAngle);
     if (typeof authored.masslineHeld === 'boolean') out.masslineHeld = authored.masslineHeld;

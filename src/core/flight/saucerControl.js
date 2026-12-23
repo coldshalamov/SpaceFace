@@ -12,8 +12,8 @@ export function saucerDirection(x, z) {
   return { x: x / scale, z: z / scale };
 }
 
-/** In the game's top-down view +X is right and +Z is up. No heading projection. */
-export function projectSaucerControls({ keys = {}, left, right, up, down,
+/** Resolve device axes on the glass. Keep the sampled view with the command. */
+export function projectSaucerControls({ keys = {}, viewYaw, left, right, up, down,
   source = 'keyboard', pad = null, touch = null, brake = false } = {}) {
   let x = 0, z = 0;
   if (source === 'gamepad' && pad) {
@@ -29,7 +29,9 @@ export function projectSaucerControls({ keys = {}, left, right, up, down,
       - Number(!!(down ?? (keys.ArrowDown || keys.KeyS)));
   }
   const direction = brake ? { x: 0, z: 0 } : saucerDirection(x, z);
-  return { moveX: direction.x, moveZ: direction.z, turnIntent: 0, brake: !!brake };
+  const command = { moveX: direction.x, moveZ: direction.z, turnIntent: 0, brake: !!brake };
+  if (Number.isFinite(viewYaw)) command.saucerViewYaw = viewYaw;
+  return command;
 }
 
 export function saucerVelocity(input, boosting = false, controlScale = 1) {
@@ -37,5 +39,12 @@ export function saucerVelocity(input, boosting = false, controlScale = 1) {
     : saucerDirection(input?.moveX, input?.moveZ);
   const scale = Math.max(0, Math.min(1, Number.isFinite(controlScale) ? controlScale : 1));
   const speed = (boosting ? SAUCER_DRIVE.boostSpeed : SAUCER_DRIVE.cruiseSpeed) * scale;
+  // Same right/forward basis as screenToWorldDirection. Automatic pilots and
+  // legacy recordings already supply world axes and carry no view sample.
+  if (Number.isFinite(input?.saucerViewYaw) && (direction.x || direction.z)) {
+    const c = Math.cos(input.saucerViewYaw), s = Math.sin(input.saucerViewYaw);
+    return { x: (c * direction.z - s * direction.x) * speed, y: 0,
+      z: (s * direction.z + c * direction.x) * speed };
+  }
   return { x: direction.x * speed, y: 0, z: direction.z * speed };
 }
