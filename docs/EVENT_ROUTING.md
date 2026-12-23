@@ -1305,7 +1305,7 @@
 | `run:endRequested` | `save/saveSystem.js` | `systems/runSession.js` |
 | `run:ended` | — | `audio/audioSystem.js`, `core/hitchRecorder.js`, `render/feel.js`, `systems/fields.js`, `systems/mines.js`, `systems/survivalAnnounce.js`, `systems/survivalArena.js`, `systems/survivalDraft.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/survivalWave.js`, `systems/swarmArena.js`, `systems/swarmChain.js`, `systems/swarmDrops.js`, `systems/swarmElites.js`, `systems/swarmEvents.js`, `systems/swarmFortify.js`, `systems/swarmJuice.js`, `systems/swarmLegendaries.js`, `systems/swarmSupply.js`, `ui/capitalBossOverlayMount.js`, `ui/contextWheel.js`, `ui/hud.js`, `ui/loadingPresenter.js`, `ui/stuntCallout.js`, `ui/survivalHud.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
 | `run:extractionRequested` | `systems/survivalExtraction.js` | `systems/survivalRun.js` |
-| `run:levelUp` | — | `systems/survivalAnnounce.js`, `ui/survivalHud.js` |
+| `run:levelUp` | — | `ui/survivalHud.js` |
 | `run:loadoutReady` | `ui/sandbox/sandboxSetup.js` | `systems/ships.js`, `systems/survivalRun.js`, `systems/swarmSupply.js`, `systems/world.js` |
 | `run:modifierChosen` | — | `systems/survivalRun.js` |
 | `run:modifierRecordRequested` | `ui/sandbox/sandboxSetup.js` | `systems/runSession.js` |
@@ -2225,7 +2225,7 @@
 - `run:draftRerollRequested` — 1 subscriber(s)
 - `run:draftResolved` — 3 subscriber(s)
 - `run:ended` — 28 subscriber(s)
-- `run:levelUp` — 2 subscriber(s)
+- `run:levelUp` — 1 subscriber(s)
 - `run:modifierChosen` — 1 subscriber(s)
 - `run:modifierRecorded` — 1 subscriber(s)
 - `run:objectiveKill` — 1 subscriber(s)
