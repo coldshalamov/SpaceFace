@@ -29,16 +29,18 @@ against the Maw, the deposit in thirds, the Arc Coil, where the house ball lands
 
 A milestone ends when a person answers its question, never when its rows are done. Priority is the milestone.
 
+**Selling is parked.** Owner, 22 December: "we don't need to be thinking at all about steam yet".
+No store, price, date, trailer, clip or web edition until the owner says the game is good. Those rows sit at 97.
+
 | | Milestone | Priority | It ends when | If the answer is no |
 |---|---|---|---|---|
 | 1 | **The first swing** | 1 to 9 | the owner plays rounds 1 to 3 of a packaged build for ten minutes and is asked one thing: did you want another go? | Change once: a hit breaks at 30 WU/s instead of 45, and loose wrecks within 60 WU climb on. Play again. If it is still no by 15 January, Telekinesis becomes the pitch and the haul stays as a perk of the Rope |
 | 2 | **Five strangers** | 10 to 19 | five people who have never seen it play the packaged build unhelped, one of them on a pad, and three start a second run without being asked | Two stopping at the same place outranks every row on the board |
-| 3 | **The free ten rounds** | 20 to 39 | the store page is up (15 March 2027) and the free edition is public (15 May) | Move the festival, not the bar |
-| 4 | **Swarm on sale** | 40 to 59 | three people take the finished box home for two evenings, and two of them start a run on the second evening without being asked | The two rounds where most of them stopped are recast and the sale moves a month. No new content |
+| 3 | **Ten good rounds** | 20 to 39 | three of five people reach round 10 and ask what comes next | The round where most of them stopped is recast. No new content |
+| 4 | **The whole of Swarm** | 40 to 59 | three people take the finished box home for two evenings, and two of them start a run on the second evening without being asked | The two rounds where most of them stopped are recast. No new content |
 | 5 | **Adventure's first shift** | 60 to 89 | a new pilot plays one evening in the world and comes back the next day | |
 
-**Milestone 4 has two halves. 40 to 49 is in the box on the day it goes on sale. 50 to 59 is the first free update, about
-two months later.** The box is three rooms with their thirty rounds in good order, five bosses that each fight their own
+**Milestone 4 has two halves. 40 to 49 is the box. 50 to 59 comes after it.** The box is three rooms with their thirty rounds in good order, five bosses that each fight their own
 way, one of them with a Rope of its own that wants yours, the four starter hulls with a rule each, the main hand of cards, and everything the store and a stranger's computer
 need. The update is the second helping: **Cellmates** (section 12), a bend for every power, the other hulls' rules, the work
 ships, the Nightly.
@@ -341,47 +343,24 @@ looks like a gig poster pasted up in a scrapyard:
   `frontDoorLayouts.js` (all in `src/ui/orrery/`) and `src/ui/pilotCardsHang.js`. The older layout files serve phones and short
   windows. A change to one of these screens is made in both and looked at in both.
 
-## 11. Selling it
+## 11. Selling it (parked)
+
+Nothing here is worked on until the owner says the game is good.
 
 - **The line, everywhere, word for word: "Every wreck sticks to your wrecking ball."** Under it, where there is room:
-  "They complain the whole way."
-- The first picture on the store and the first three seconds of the trailer are a haul bursting. Real footage only. The small
-  store picture is a ship dragging a ball of dead ships, printed in the house inks on flat orange, with the name: on a shelf of dark blue
-  space games it is the one that is seen, and it says what the game is at the width of a thumbnail. It is made and waiting
-  (`tools/art/house-prints/refs/store.webp`).
-- **Swarm is sold first, alone.** The director's advice is $9.99. The page says nothing about Adventure until Adventure
-  is worth an evening. Advice, for the owner to decide when it is: Adventure is sold as a paid addition to the same game,
-  about $29.99 on top of $9.99, which together is their $40. One page, one set of reviews, and the saves carry over. Swarm's
-  own price is not raised to get there, and nobody buys it twice.
-- **People see it before there is anything to buy.** From the week the haul looks right, three short clips a week go out
-  (DIRECT-CLIP-A-WEEK). The owner posts them. A small game that nobody has heard of by June is not heard of in June.
-- **The store page goes up first, public by 15 March 2027 at the latest,** as soon as five strangers have said yes and its pictures
-  are real, and on 1 February without them if the owner has said yes. Every week it is up, people can ask to be told when the game
-  is out.
-- **Valve's own queue is the slowest thing in the plan.** A page or a build waits up to twelve working days, a refused one waits
-  again, and a new account waits longer. So: account and fee in January; the page to Valve by 15 February; the first build of the
-  free edition to Valve by 15 April; the June 2027 festival (14 to 21 June) registered by 25 April; the free edition public by
-  15 May, a month before the festival and not saved for it.
-- **Go or no-go on 7 June:** 2,000 people have asked to be told, and no crash is open. Then Swarm goes on sale in September. If
-  not, the October festival and a sale in November. The 2,000 is a judgement, not a law.
+  "They complain the whole way." It is also the test of the game: if ten minutes of play do not make somebody say it, the
+  game is wrong and not the line.
+- The store picture is made and waiting (`tools/art/house-prints/refs/store.webp`).
 - The free edition is never called a demo in player-facing words.
-- The store account is the owner's to open, after a ten-minute look at whether the name is free.
-- **The link.** The game already runs in a browser, and no plan used that. A small free edition anyone can play from a link,
-  Foundry only, is the cheapest way for a stranger to try the haul. Every charge sheet can be sent as a link: "Beat my
-  sentence." It opens on the same room and the same run. It points at the store page and is never better than the game you
-  buy. It is built at 31 to 36, after five strangers have said yes. The owner picks the host and says when it goes public.
-
-**Owner's to decide, and nothing waits on them:** the store account; whether the smiley is redrawn, since it is close to
-a famous band's (an answer by 1 February saves drawing the store pictures twice); Swarm alone and at what price; where the browser
-edition is hosted and when it goes public; whether and where clips are posted; a bundle of recorded sounds; whether one human print artist makes the dealt card posters and the two key rooms, and one short real
-record for the Foundry (DIRECT-HUMAN-HANDS, an answer by 1 February);
-an actor for Kiln; a Chinese typeface and a reader who grew up with the language.
+- The dates, prices and store timings worked out on 21 December are in this section's history (commit 474ae54c35). Look
+  them up again when they are wanted: they will be out of date.
 
 ## 12. What waits
 
 | Waits for | What |
 |---|---|
-| the owner's yes | haul pay, boss pile-in, haul cards, the house ball, the freight's talk, the band following the haul, trailer |
+| the owner's yes | haul pay, boss pile-in, haul cards, the house ball, the freight's talk, the band following the haul |
+| the owner saying the game is good | everything about selling it (section 11) |
 | five strangers | new work in Adventure, the yard, relics, strangers' scenes. Its door keeps opening, its saves keep loading, its crashes are fixed |
 | the free edition | rooms two and three, bosses after round 10, the round shuffle, four new enemy kinds, the Nightly |
 | nobody asked for it | sheets, banks of lines and reviews beyond this one |

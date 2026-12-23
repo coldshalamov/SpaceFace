@@ -91,6 +91,9 @@ export function deliveryBoard(job, files) {
   return files.some(p => /^(?:src\/(?:ui|render|art|audio|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl|glb)$/i.test(p)) ? 'engine' : board;
 }
 
+// Priorities 1 to 9 are the milestone being built now (plans/first-hour/briefs/dir.hit-game.md, section 1).
+const CURRENT_MILESTONE = 9;
+
 export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], queued = [],
   claims = [], width = 3, only = [], worker, board, packet = () => [], turns = false }) {
   if (!Number.isSafeInteger(width) || width < 1) throw Error('Width must be a positive integer');
@@ -148,8 +151,11 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
     if (board && lane !== board) { reject('board', lane); continue; }
     // A landing row (landsDirty) exists to commit work that already lies unfinished in the shared folder, so its
     // files being dirty is the point. Everything else still holds: running jobs, claims and replay turns.
+    // For the milestone being built now an unsaved edit is a note too: on 22 Dec one unsaved test file hid the first haul
+    // job while the picker dealt work nobody was waiting for.
     const conflict = job.landsDirty === true ? undefined : files.find(p => dirty.some(d => overlaps(p, d)));
-    if (conflict && hurdle('dirty', conflict)) continue;
+    if (conflict && urgency.get(id) <= CURRENT_MILESTONE) notes.push({ reason: 'dirty', detail: conflict });
+    else if (conflict && hurdle('dirty', conflict)) continue;
     const alone = job.parallelSafe === false;
     if ((exclusive || (alone && (active.length || picks.length))) && hurdle('solo')) continue;
     const keys = resources(job, files, turns);

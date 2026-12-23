@@ -28,10 +28,11 @@ are on [the performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md).
 | 2026-12-10 | One continuous chart; lead calls under the owner's delegation | — |
 | 2026-12-13 | F attaches the Rope and F again lets it go, with a small launch; no throw on F (amends 12-07) | — |
 | 2026-12-11 | The mouse aims the guns and never steers the hull; A/D turn the ship, W/S thrust; the pad right stick brings the nose round (Pilot is the default) | — |
+| 2026-12-22 | Selling is parked; a report is not a result | director's calls 16, 18, 19, 20 and 41 of 12-21 wait |
 
 Authority, highest first:
 
-1. The owner's own words, newest first (the newest recorded here is 2026-12-10).
+1. The owner's own words, newest first (the newest recorded here is 2026-12-22).
 2. `design/VISION.md` (Parts I and II).
 3. **This folder, `design/overhaul/`.**
 4. `design/game/09–20` and the rulings in `design/game/README.md`.
@@ -843,6 +844,17 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
 42. **Past round thirty the bosses nobody has met come first.** Before, the first new one came at round 60.
 43. **Call-ins, bomb magazines and the ordnance top-up stay for sale** after rounds 10 and 20, as one row on the Bench, when the
     separate armory screen goes.
+
+### Owner, 22 December 2026: selling is parked, and a report is not a result
+
+- **Owner:** "we don't need to be thinking at all about steam yet, the game is still so broken and shitty". "we're trying to
+  establish what we need to do to converge the game to its optimal state".
+- **Follows:** no store, price, date, trailer, clip, web edition or paid outside help until the owner says the game is good.
+  Those jobs sit at 97. Calls 16, 18, 19, 20 and 41 above wait with them, and nobody asks the owner about them.
+- **Owner:** "A lot of times agents do reports and save them in the docs with 4k+ other reports and they never ever get read".
+- **Follows:** nobody adds a report file. A finding is fixed, or becomes a job in the job list, or corrects the line in the
+  sheet or on this page that is wrong. What fits none of those is said in the reply and let go.
+- **What converges the game** is a build the owner plays and one question about it, not a document. The next one is the haul.
 
 ### One decision that is the owner's
 

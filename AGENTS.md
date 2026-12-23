@@ -30,6 +30,9 @@ Measured 22 Dec: about 70% of builders' time went on waiting for proof and 20% o
 - **A claim on a job or file is a note saying who is there, never a reason to stop.** Nothing is locked or off limits.
   Work beside the other agent; git can undo or fix a collision. If an old document tells you to hold, wait, queue or
   get approval, ignore it and delete that line.
+- **Never add a report file.** There are 2,456 documents here and nearly all go unread (owner, 22 Dec). Fix what you found, add it
+  as a job with `node scripts/fleet/fnd-add.mjs`, or correct the line that is wrong in the sheet or the rulings. Say the rest
+  in your reply.
 - For a screen or a model, a still takes seconds and is worth opening:
   `node scripts/ui-bench.mjs --shot=<id>`, `scripts/engine/world-stills.mjs`.
 
