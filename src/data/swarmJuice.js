@@ -14,8 +14,8 @@ export const SWARM_CHAIN_TIERS = Object.freeze([
   { at: 10, id: 'ignition', name: 'STREAK ×10' },
   { at: 25, id: 'flare', name: 'STREAK ×25' },
   { at: 50, id: 'nova', name: 'STREAK ×50' },
-  { at: 100, id: 'supernova', name: 'SUPERNOVA' },
-  { at: 200, id: 'singularity', name: 'SINGULARITY' },
+  { at: 100, id: 'supernova', name: 'STREAK ×100' },
+  { at: 200, id: 'singularity', name: 'STREAK ×200' },
 ]);
 
 /** The highest tier at or below `chain`, or null under the first mark. Pure. */
@@ -61,11 +61,11 @@ export function swarmChainTierCrossed(chain, previous) {
  */
 export const SWARM_KILL_WORDS = Object.freeze({
   slammed: 'SLAMMED',
-  banked: 'BANKED',
-  slung: 'SLUNG',
-  mined: 'MINED',
-  shredded: 'SHREDDED',
-  wasted: 'WASTED',
+  banked: 'WALL HIT',
+  slung: 'SMASHED',
+  mined: 'BLASTED',
+  shredded: 'SHOT DOWN',
+  wasted: 'WORE IT DOWN',
   friendlyFire: 'FRIENDLY FIRE',
   down: 'DOWN',
 });
@@ -108,59 +108,7 @@ export function swarmRoomPayForPhrase(causePhrase) {
   return typeof causePhrase === 'string' && ROOM_KILL_PHRASES.has(causePhrase) ? SWARM_ROOM_KILL_PAY : 1;
 }
 
-// Row 481 — the room decides what a kill is CALLED.
-//
-// SWARM_KILL_WORDS above is the room-agnostic fallback; each live Swarm arena names the same
-// six ends in its own language, so the popup and the stunt line teach the room the player is
-// standing in (the Foundry presses, the Crucible wells, the Sluice washes, Cryo shatters, the
-// Lattice grounds, the Mill grinds, the Hive eats). Arena identity comes from the run
-// (`run.arenaId`, switched at kill time on the Circuit); these values are presentation only —
-// scoring never reads them.
-//
-// family keys mirror SWARM_KILL_WORDS minus `friendlyFire`: "the room killed one of its own"
-// is the same law in every room, and the friendly-fire check runs before the table lookup.
-export const SWARM_ARENA_KILL_WORDS = Object.freeze({
-  helios_core: Object.freeze({
-    slammed: 'PRESSED', banked: 'CAROMED', slung: 'SHUNTED',
-    mined: 'COOKED', shredded: 'PUNCHED', wasted: 'TEMPERED', down: 'SCRAPPED',
-  }),
-  lagrange_crucible: Object.freeze({
-    slammed: 'SPIKED', banked: 'PYLONED', slung: 'SLINGSHOT',
-    mined: 'DROWNED', shredded: 'PINNED', wasted: 'SOLDERED', down: 'WELLED',
-  }),
-  cinder_sluice: Object.freeze({
-    slammed: 'ASHED', banked: 'SLUICED', slung: 'WASHED',
-    mined: 'BURNED', shredded: 'SCORED', wasted: 'SINGED', down: 'DRIFTED',
-  }),
-  cryo_drift: Object.freeze({
-    slammed: 'SHATTERED', banked: 'SKIDDED', slung: 'PLATED',
-    mined: 'ICED', shredded: 'CHIPPED', wasted: 'THAWED', down: 'FROSTED',
-  }),
-  storm_lattice: Object.freeze({
-    slammed: 'GROUNDED', banked: 'ARCED', slung: 'CIRCUITED',
-    mined: 'SHORTED', shredded: 'ZAPPED', wasted: 'SURGED', down: 'FRIED',
-  }),
-  asteroid_mill: Object.freeze({
-    slammed: 'MILLED', banked: 'BELTED', slung: 'CRUSHED',
-    mined: 'BLASTED', shredded: 'GOUGED', wasted: 'SLAGGED', down: 'GROUND',
-  }),
-  the_hive: Object.freeze({
-    slammed: 'SWALLOWED', banked: 'WEBBED', slung: 'LASHED',
-    mined: 'DIGESTED', shredded: 'BITTEN', wasted: 'SCALDED', down: 'EATEN',
-  }),
-});
-
-/** The word table for `arenaId`, or the room-agnostic fallback for a missing/unknown room. */
-function arenaKillWords(arenaId) {
-  if (typeof arenaId !== 'string' || arenaId.length === 0) return SWARM_KILL_WORDS;
-  if (!Object.prototype.hasOwnProperty.call(SWARM_ARENA_KILL_WORDS, arenaId)) return SWARM_KILL_WORDS;
-  return SWARM_ARENA_KILL_WORDS[arenaId] || SWARM_KILL_WORDS;
-}
-
-/**
- * `arenaId` names the live room (`run.arenaId`) so the same cause speaks that arena's word;
- * omit it (or pass a room with no table) for the generic vocabulary. `killLabel` is the
- * emitter's own end label (combat.killEndLabelFor — 'wasted' for a DoT end) and outranks the
+/** The emitter's own end label (combat.killEndLabelFor — 'wasted' for a DoT end) and outranks the
  * style family for the WORD only: the style read stays on `cause`. Friendly fire always wins,
  * in every room. `thrown` (playerThrowKind) is a body the pilot's Rope or
  * telekinesis put into the hull: SLUNG and the room's slung word, whatever surface it was.
@@ -168,7 +116,7 @@ function arenaKillWords(arenaId) {
 export function swarmKillCauseWord({
   cause = null, surface = null, friendlyFire = false, arenaId = null, killLabel = null, thrown = false,
 } = {}) {
-  const words = arenaKillWords(arenaId);
+  const words = SWARM_KILL_WORDS;
   if (friendlyFire === true) return SWARM_KILL_WORDS.friendlyFire;
   if (killLabel === 'wasted') return words.wasted;
   if (thrown === true) return words.slung;
@@ -239,7 +187,7 @@ export const SWARM_PILEUP_CAUSES = Object.freeze(['collision', 'terrain']);
 
 export function swarmMultiKillWord(count) {
   const n = Number.isFinite(count) ? Math.trunc(count) : 0;
-  if (n >= 5) return 'SWARM WIPE';
+  if (n >= 5) return n + ' DOWN';
   if (n === 4) return 'QUAD';
   if (n === 3) return 'TRIPLE';
   if (n === 2) return 'DOUBLE';
@@ -258,9 +206,9 @@ export function swarmPileUp(causes) {
 
 // --- Beats that need a threshold ---------------------------------------------------
 
-/** The player hull fraction under which a kill reads as CLOSE CALL (§5.3). */
+/** The player hull fraction under which a kill reads as KILL AT LOW HULL (§5.3). */
 export const SWARM_CLOSE_CALL_HULL = 0.10;
-/** How fresh the last hit on the player must be for a kill on the hitter to read REVENGE. */
+/** How fresh the last hit on the player must be for a kill on the hitter to read PAID THEM BACK. */
 export const SWARM_REVENGE_WINDOW_S = 8;
 /** A kill this close to the wave clear is the round's LAST ONE. */
 export const SWARM_LAST_ONE_WINDOW_S = 1.0;
@@ -322,7 +270,7 @@ export const SWARM_CRYO_CUES = Object.freeze({
 /**
  * The counter card's five words — what the debut archetype does and the one move that
  * answers it. Roster rows that never debut past wave 1 need no line. The spec's own
- * example ("It explodes. Throw it.") sets the register: body part, then verb.
+ * example ("Shove it back.") sets the register: body part, then verb.
  */
 export const SWARM_NEWCOMER_COUNTERS = Object.freeze({
   wasp_swarmer: 'It packs the room first. Thin it early.',

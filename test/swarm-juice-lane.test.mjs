@@ -57,12 +57,12 @@ test('a wide chapter shares the live count, then releases its slot on resize, ex
   h.dom.roundPlates = [round];
   h.dom.wideChapter = { matches: true };
   try {
-    h.state.run.wave = 1;
-    const zone = { index: 0, name: 'The Pack', startWave: 1, starsEarned: 2 };
-    h.emit('swarm:roundSlam', { wave: 1, zone });
+    h.state.run.wave = 11;
+    const zone = { index: 1, name: 'The Wing', startWave: 11, starsEarned: 2 };
+    h.emit('swarm:roundSlam', { wave: 11, zone });
     h.tick();
     assert.equal(h.dom.slam.parentNode, round);
-    assert.equal(h.dom.slamTitle.textContent, 'THE PACK');
+    assert.equal(h.dom.slamTitle.textContent, 'THE WING');
     assert.equal(h.dom.slamStars.textContent, '★★☆');
     assert.ok(h.dom.slamSub.textContent);
     assert.equal(count.textContent, '10 left');
@@ -74,7 +74,7 @@ test('a wide chapter shares the live count, then releases its slot on resize, ex
     assert.equal(h.dom.slam.parentNode, round);
     h.tick(3);
     assert.equal(h.dom.slam.parentNode, h.dom.col);
-    h.emit('swarm:roundSlam', { wave: 1, zone });
+    h.emit('swarm:roundSlam', { wave: 11, zone });
     h.tick();
     assert.equal(h.dom.slam.parentNode, round);
   } finally {
@@ -106,7 +106,7 @@ test('Iron Maw’s live opening clears incidental callouts and does not replay t
   const fight = { fightId: 'swarm:w3', mode: 'swarm', wave: 3, encounterId: IRON_MAW.id, bossId, phase: 'windup', clock: 100 };
   h.state.capitalBossEncounters = { fights: { 'swarm:w3': fight } };
   h.emit('swarm:bossHp', { name: 'Iron Maw', hp: 90, maxHp: 100 });
-  h.emit('swarm:announce', { kind: 'revenge', text: 'REVENGE' });
+  h.emit('swarm:announce', { kind: 'revenge', text: 'PAID THEM BACK' });
   h.tick();
   assert.equal(h.dom.calls.hidden, false);
 
@@ -115,7 +115,7 @@ test('Iron Maw’s live opening clears incidental callouts and does not replay t
   h.tick();
   assert.equal(swarmChainBridge.bossHp?.name, 'Iron Maw', 'the run plate still has the boss to draw');
   assert.equal(h.dom.calls.hidden, true, 'a lingering callout yields to the opening');
-  h.emit('swarm:announce', { kind: 'revenge', text: 'REVENGE' });
+  h.emit('swarm:announce', { kind: 'revenge', text: 'PAID THEM BACK' });
   h.tick();
   assert.equal(h.dom.calls.children.length, 0, 'new incidental callouts never queue during the opening');
 
@@ -192,7 +192,7 @@ test('a shorter clear tally never leaves the last round’s rows on the glass', 
 test('the announcer speaks one line: higher priority replaces, lower is dropped, repeats update in place', () => {
   const h = boot();
   h.emit('swarm:announce', { kind: 'overdrive', text: 'OVERDRIVE' });
-  h.emit('swarm:announce', { kind: 'revenge', text: 'REVENGE' });      // lower: dropped
+  h.emit('swarm:announce', { kind: 'revenge', text: 'PAID THEM BACK' });      // lower: dropped
   h.tick();
   assert.deepEqual(h.dom.calls.children.map((c) => c.textContent), ['OVERDRIVE']);
   h.emit('swarm:announce', { kind: 'overdrive', text: 'OVERDRIVE' });          // same kind: in place
@@ -215,17 +215,17 @@ test('one earned word on the glass: a call, a word at the hit and a stamp never 
   h.emit('swarm:word', { kind: 'multi', word: 'Pile-up 5', count: 5, pos, atS: at() });
   h.tick();
   assert.deepEqual(words(), ['Pile-up 5'], 'the pile-up climbs in its own place');
-  h.emit('swarm:announce', { kind: 'revenge', text: 'REVENGE' });
+  h.emit('swarm:announce', { kind: 'revenge', text: 'PAID THEM BACK' });
   h.tick();
   assert.deepEqual(words(), ['Pile-up 5'], 'a smaller deed says nothing over a bigger one');
-  h.emit('swarm:masteryStamp', { id: 'first_throw', text: 'FIRST THROW' });
+  h.emit('swarm:masteryStamp', { id: 'tk_box_3', text: 'GRABBED THREE' });
   h.tick();
-  assert.deepEqual(words(), ['FIRST THROW'], 'a once-ever first takes the glass alone');
+  assert.deepEqual(words(), ['GRABBED THREE'], 'a once-ever first takes the glass alone');
   h.emit('swarm:announce', { kind: 'overdrive', text: 'OVERDRIVE' });
   h.tick();
   assert.deepEqual(words(), ['OVERDRIVE'], 'and gives it to something bigger');
   h.tick(1.5);
-  assert.deepEqual(words(), ['FIRST THROW'], 'a first cut off before it was read comes back when the glass is free');
+  assert.deepEqual(words(), ['GRABBED THREE'], 'a first cut off before it was read comes back when the glass is free');
   swarmJuiceHud.destroy();
 });
 
@@ -307,14 +307,14 @@ test('a word is spent only where it can be seen, praise cannot hold the glass, a
   assert.ok(!hero.node.hidden && hero.right <= GLASS.innerWidth, 'your own long throw is named at the edge it went over');
 
   const heard = h.claims.length;
-  h.bus.emit('swarm:announce', { kind: 'revenge', text: 'REVENGE' });
+  h.bus.emit('swarm:announce', { kind: 'revenge', text: 'PAID THEM BACK' });
   h.tick(1.6);
-  h.bus.emit('swarm:announce', { kind: 'revenge', text: 'REVENGE' });
+  h.bus.emit('swarm:announce', { kind: 'revenge', text: 'PAID THEM BACK' });
   assert.deepEqual(calls(), []);
   assert.equal(h.claims.length, heard, 'a word that never showed took nothing from a person speaking');
 
   h.tick(5);
-  for (let i = 0; i < 3; i++) { h.bus.emit('swarm:announce', { kind: 'closecall', text: 'CLOSE CALL' }); h.tick(0.6); }
+  for (let i = 0; i < 3; i++) { h.bus.emit('swarm:announce', { kind: 'closecall', text: 'KILL AT LOW HULL' }); h.tick(0.6); }
   assert.deepEqual(calls(), [], 'a kill a beat while nearly dead says it once, not for as long as it lasts');
 });
 
@@ -510,7 +510,7 @@ test('a haul word and a kill pop are never up together', (t) => {
   h.tick();
   assert.deepEqual([h.word(), h.pops()], [haulWordAt(3), []], 'the charge takes the glass');
   kill(9);
-  h.bus.emit('swarm:word', { kind: 'hero', word: 'HEAVY GOES DOWN', pos, atS: h.state.simTime });
+  h.bus.emit('swarm:word', { kind: 'hero', word: 'DROPPED A HEAVY', pos, atS: h.state.simTime });
   h.tick(0.3);
   assert.deepEqual([h.word(), h.pops()], [haulWordAt(3), []]);
   h.bus.emit('swarm:announce', { kind: 'bossdown', text: 'IRON MAW DOWN' });
@@ -525,7 +525,7 @@ test('the glass is free the moment the charge goes, and praise keeps its own qui
     h.bus.emit('swarm:word', { kind, word: text, count, pos: { x: 30, z: 30 }, atS: h.state.simTime });
     h.tick();
   };
-  for (const [kind, text, count] of [['multi', 'Pile-up 3', 3], ['hero', 'HEAVY GOES DOWN']]) {
+  for (const [kind, text, count] of [['multi', 'Pile-up 3', 3], ['hero', 'DROPPED A HEAVY']]) {
     h.burst(8);
     h.tick(1.25);
     assert.equal(h.word(), '');
@@ -578,32 +578,12 @@ test('reduced motion keeps the charge and its time without the stamp; effects of
   assert.equal(off.claims.length, 0, 'and holds nobody else back');
 });
 
-test('a ladder round names its question and the key that answers it, from the wave table', async () => {
-  const { swarmRoundAnswer, swarmAnswerKeys, swarmSlamBanner } = await import('../src/ui/swarmJuiceHud.js');
-  const row = swarmRoundAnswer(1);
-  assert.ok(row && row.verb && row.question, 'round 1 asks a question with an answering verb');
-  const banner = swarmSlamBanner({ wave: 1 });
-  assert.equal(banner.sub, row.question, 'the card says the wave table question');
-  assert.equal(banner.answer.verb, row.verb);
-  const state = { settings: { controls: {}, gameplay: {} }, mode: 'flight', ui: {} };
-  assert.deepEqual(swarmAnswerKeys(state, 'telekinesis'), ['RMB']);
-  assert.deepEqual(swarmAnswerKeys(state, 'lock'), ['Tab']);
-  assert.deepEqual(swarmAnswerKeys(state, 'rope'), ['F']);
-  assert.deepEqual(swarmAnswerKeys(state, 'throw'), ['F', 'RMB']);
-  assert.equal(swarmSlamBanner({ wave: 7 }).answer, null, 'a round past the ladder shows no verb');
-});
-
-test('on touch the round card names the phone deck buttons, never TAP and never a doubled glyph', async () => {
-  const { swarmAnswerKeys } = await import('../src/ui/swarmJuiceHud.js');
-  const { setPromptDevice, getPromptDevice } = await import('../src/ui/bindings.js');
-  const before = getPromptDevice();
-  const state = { settings: { controls: {}, gameplay: {} }, mode: 'flight', ui: {} };
-  try {
-    setPromptDevice('touch');
-    assert.deepEqual(swarmAnswerKeys(state, 'rope'), ['Rope'], 'the phone deck labels the rope button ROPE');
-    assert.deepEqual(swarmAnswerKeys(state, 'throw'), ['Rope', 'Telekinesis']);
-    for (const verb of ['telekinesis', 'lock', 'shove', 'well']) {
-      assert.deepEqual(swarmAnswerKeys(state, verb), [], `${verb} has no distinct touch glyph, so the card shows its word alone`);
-    }
-  } finally { setPromptDevice(before); }
+test('round one leaves the count alone and saves the first latch for the records', () => {
+  const h = boot();
+  h.emit('swarm:roundSlam', { wave: 1, zone: { index: 0, name: 'The Pack', startWave: 1 } });
+  h.emit('run:waveStarted', { wave: 1 });
+  h.emit('swarm:masteryStamp', { id: 'first_rope', text: 'HOOKED ONE' });
+  h.tick();
+  assert.ok(h.dom.slam.hidden && h.dom.stamp.hidden);
+  swarmJuiceHud.destroy();
 });

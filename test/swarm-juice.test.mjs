@@ -127,10 +127,10 @@ test('chain tiers: the named marks in order, and crossing is reported once', () 
 
 test('kill cause words: SLAMMED, BANKED, SLUNG, MINED, SHREDDED, FRIENDLY FIRE', () => {
   assert.equal(swarmKillCauseWord({ cause: 'terrain', surface: 'terrain' }), 'SLAMMED');
-  assert.equal(swarmKillCauseWord({ cause: 'terrain', surface: 'structure' }), 'BANKED');
-  assert.equal(swarmKillCauseWord({ cause: 'collision' }), 'SLUNG');
-  assert.equal(swarmKillCauseWord({ cause: 'explosive' }), 'MINED');
-  assert.equal(swarmKillCauseWord({ cause: 'direct' }), 'SHREDDED');
+  assert.equal(swarmKillCauseWord({ cause: 'terrain', surface: 'structure' }), 'WALL HIT');
+  assert.equal(swarmKillCauseWord({ cause: 'collision' }), 'SMASHED');
+  assert.equal(swarmKillCauseWord({ cause: 'explosive' }), 'BLASTED');
+  assert.equal(swarmKillCauseWord({ cause: 'direct' }), 'SHOT DOWN');
   assert.equal(swarmKillCauseWord({ cause: 'direct', friendlyFire: true }), 'FRIENDLY FIRE');
   assert.equal(swarmKillCauseWord({}), 'DOWN');
 });
@@ -140,7 +140,7 @@ test('multi-kill words and the pile-up rule', () => {
   assert.equal(swarmMultiKillWord(2), 'DOUBLE');
   assert.equal(swarmMultiKillWord(3), 'TRIPLE');
   assert.equal(swarmMultiKillWord(4), 'QUAD');
-  assert.equal(swarmMultiKillWord(9), 'SWARM WIPE');
+  assert.equal(swarmMultiKillWord(9), '9 DOWN');
   assert.ok(swarmPileUp(['terrain', 'collision', 'terrain']), 'all physics is a pile-up');
   assert.ok(!swarmPileUp(['terrain', 'direct']), 'a mixed burst is not');
   assert.ok(!swarmPileUp(['terrain']), 'one body is not a pile-up');
@@ -224,13 +224,13 @@ test('a cohort body killed by a cohort body earns the pilot no word', () => {
   swarmJuice.destroy();
 });
 
-test('REVENGE names the kill that answers the last hit on you', () => {
+test('PAID THEM BACK names the kill that answers the last hit on you', () => {
   const h = boot();
   const hitter = { id: h.state.nextEntityId++, alive: true, type: 'ship', pos: { x: 0, z: 0 },
     data: { runCohort: SURVIVAL_COHORT_TAG } };
   h.state.entities.set(hitter.id, hitter);
   h.bus.emit('combat:damage', { isPlayer: true, attackerId: hitter.id, hullDamage: 12 });
-  // A cohort body is the victim — REVENGE needs the hitter to be the one you killed.
+  // A cohort body is the victim — PAID THEM BACK needs the hitter to be the one you killed.
   hitter.data.boss = null;
   h.bus.emit('entity:killed', {
     id: hitter.id, killerId: h.state.playerId, type: 'ship', pos: { x: 0, z: 0 },
@@ -238,11 +238,11 @@ test('REVENGE names the kill that answers the last hit on you', () => {
   });
   const calls = named(h, 'swarm:announce').filter((e) => e.payload.kind === 'revenge');
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].payload.text, 'REVENGE');
+  assert.equal(calls[0].payload.text, 'PAID THEM BACK');
   swarmJuice.destroy();
 });
 
-test('CLOSE CALL: a kill under a tenth of hull gets named', () => {
+test('KILL AT LOW HULL: a kill under a tenth of hull gets named', () => {
   const h = boot();
   h.player.hull = h.player.hullMax * (SWARM_CLOSE_CALL_HULL / 2);
   kill(h, { cause: 'direct' });

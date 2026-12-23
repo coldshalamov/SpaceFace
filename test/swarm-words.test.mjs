@@ -88,7 +88,7 @@ test('a boss break adds no BOSS DOWN stencil word (the banner says it once); oth
     });
     advance(h);
     advance(h);
-    assert.ok(named(h, 'swarm:word').some((e) => e.payload.word === 'RAZOR RELEASE'),
+    assert.ok(named(h, 'swarm:word').some((e) => e.payload.word === 'THROW LANDED'),
       'the other hero beats still stencil');
   } finally {
     swarmJuice.destroy();

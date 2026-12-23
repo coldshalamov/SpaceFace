@@ -10,7 +10,7 @@
 // Kill presentation is shared by both flight routes. The round, boss and callouts are Swarm's.
 //   swarm:killPopup    { pos, word, cause, friendlyFire, score, credits, wave, atS }
 //   swarm:word         { pos, word, mult, kind, count, atS } — one multi, hero or machine per impact tick
-//   swarm:announce     { kind, text, count } — REVENGE, CLOSE CALL, the chain star, OVERDRIVE, BOSS DOWN
+//   swarm:announce     { kind, text, count } — PAID THEM BACK, KILL AT LOW HULL, the chain star, OVERDRIVE, BOSS DOWN
 //   swarm:roundSlam    { wave, boss, newcomer } — "ROUND N" with the boss card + debut card
 //   swarm:roundClear   { wave, tally, lastOne } — count-up rows (FLAWLESS / SPEED / KILLS /
 //                      CHAIN) plus the final-kill LAST ONE cue, carried on the tally line
@@ -86,10 +86,10 @@ function simTimeOf(state) {
 // BOSS DOWN banner, and a second stencil would say it twice. The beat's own timing
 // (heroBeat -> hero:beat) is untouched.
 const HERO_WORDS = Object.freeze({
-  [HERO_BEAT_CAUSES.THROW_KILL_HEAVY]: 'HEAVY GOES DOWN',
-  [HERO_BEAT_CAUSES.PLOUGH_KILL]: 'PLOUGH KILL',
-  [HERO_BEAT_CAUSES.RAZOR_RELEASE]: 'RAZOR RELEASE',
-  [HERO_BEAT_CAUSES.WING_BREAK]: 'FORMATION BROKEN',
+  [HERO_BEAT_CAUSES.THROW_KILL_HEAVY]: 'DROPPED A HEAVY',
+  [HERO_BEAT_CAUSES.PLOUGH_KILL]: 'RAN ONE OVER',
+  [HERO_BEAT_CAUSES.RAZOR_RELEASE]: 'THROW LANDED',
+  [HERO_BEAT_CAUSES.WING_BREAK]: 'SPLIT THE WING',
 });
 
 /** Roman marks by rank index (rank 1 says nothing — "+1 SHOT", then "BOUNCE II"). */
@@ -137,15 +137,15 @@ export const SWARM_MOMENT_CUES = Object.freeze({
  * `chain_25` and `clean_round` are deliberately absent: they earn silently on this surface.
  */
 export const SWARM_MASTERY_STAMPS = Object.freeze({
-  clean_tow: Object.freeze({ text: 'CLEAN TOW', hero: false }),
-  hopper_swing: Object.freeze({ text: 'HOPPER SWING', hero: false }),
-  tug_won: Object.freeze({ text: 'TUG WON', hero: false }),
-  first_rope: Object.freeze({ text: 'FIRST ROPE', hero: false }),
-  first_throw: Object.freeze({ text: 'FIRST THROW', hero: false }),
-  razor_release: Object.freeze({ text: 'FIRST RAZOR RELEASE', hero: true }),
-  throw_kill_heavy: Object.freeze({ text: 'HEAVY GOES DOWN', hero: true }),
-  plough_kill: Object.freeze({ text: 'PLOUGH KILL', hero: true }),
-  tk_box_3: Object.freeze({ text: 'BIG BOX', hero: false }),
+  clean_tow: Object.freeze({ text: 'TOWED IT INTACT', hero: false }),
+  hopper_swing: Object.freeze({ text: 'SWUNG IT IN', hero: false }),
+  tug_won: Object.freeze({ text: 'TOOK THE CRATE', hero: false }),
+  first_rope: Object.freeze({ text: 'HOOKED ONE', hero: false }),
+  first_throw: Object.freeze({ text: 'THREW ONE', hero: false }),
+  razor_release: Object.freeze({ text: 'THROW LANDED', hero: true }),
+  throw_kill_heavy: Object.freeze({ text: 'DROPPED A HEAVY', hero: true }),
+  plough_kill: Object.freeze({ text: 'RAN ONE OVER', hero: true }),
+  tk_box_3: Object.freeze({ text: 'GRABBED THREE', hero: false }),
   // A kept dare lands at the round's clear, so its mark is never over the fight.
   ...Object.fromEntries(SWARM_DARES.map(({ id, mark }) => [`dare_${id}`,
     Object.freeze({ text: mark.toUpperCase(), hero: false })])),
@@ -376,7 +376,7 @@ export const swarmJuice = {
   _onStarFed({ x, z, count, slung, score, credits }) {
     const now = simTimeOf(this.state);
     this._emit('swarm:killPopup', {
-      pos: { x, z }, word: count > 1 ? 'FED IT THE LOT' : slung ? 'ROUND AND IN' : 'FED THE STAR', cause: 'environment',
+      pos: { x, z }, word: count > 1 ? 'FED IT THE LOT' : slung ? 'SLUNG IT IN' : 'FED THE STAR', cause: 'environment',
       friendlyFire: false, score, credits, wave: this.state.run.wave, atS: now + IMPACT_CHAIN.scorePopS,
     });
   },
@@ -502,18 +502,18 @@ export const swarmJuice = {
   },
 
   _onPlayerKill(victim, now) {
-    // REVENGE: the victim is the body that last put damage on you.
+    // PAID THEM BACK: the victim is the body that last put damage on you.
     if (this._lastHitterId != null && victim.id === this._lastHitterId
       && now - this._lastHitterAt <= SWARM_REVENGE_WINDOW_S) {
-      this._emit('swarm:announce', { kind: 'revenge', text: 'REVENGE', count: 1 });
+      this._emit('swarm:announce', { kind: 'revenge', text: 'PAID THEM BACK', count: 1 });
       this._lastHitterId = null;
     }
-    // CLOSE CALL: a kill landed while your hull was under a tenth.
+    // KILL AT LOW HULL: a kill landed while your hull was under a tenth.
     const player = this.state.entities && typeof this.state.entities.get === 'function'
       ? this.state.entities.get(this.state.playerId)
       : null;
     if (player && hullFracOf(player) < SWARM_CLOSE_CALL_HULL) {
-      this._emit('swarm:announce', { kind: 'closecall', text: 'CLOSE CALL', count: 1 });
+      this._emit('swarm:announce', { kind: 'closecall', text: 'KILL AT LOW HULL', count: 1 });
     }
   },
 

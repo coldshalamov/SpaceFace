@@ -19,13 +19,12 @@
 import { ensureStyle } from './kit/style.js';
 import { bindCalloutVoice, claimCalloutVoice, resetCalloutVoice, unbindCalloutVoice } from './calloutVoice.js';
 import { flightWarningByState, invalidateAvoidRects } from './hudAvoidRects.js';
+import { displayedPlayerLine } from '../core/inputCapture.js';
 import { subjectHullScreenRect } from './masslineHud.js';
 import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
-import { pickWords, verbChipKey } from './controlPrompts.js';
-import { getPromptDevice } from './bindings.js';
-import { TARGET_KEY_HOSTILE } from './targetKeys.js';
+import { pickWords } from './controlPrompts.js';
 import { resetSwarmChainBridge, swarmChainBridge } from './survivalHud.js';
 import { getStage } from './stage.js';
 import { floatLedger, FT_PRIORITY } from './floatingTextRules.js';
@@ -43,8 +42,8 @@ export { kilnSilentFor };
 const STYLE_ID = 'sf-sj-css';
 const POPUP_POOL = 40;
 const IMPACT_POPUP_LIFE_S = IMPACT_CHAIN.wordEndS - IMPACT_CHAIN.wordS;
-const SCORE_HEIGHT = 26;
-const WORD_HEIGHT = 41;
+const SCORE_HEIGHT = 20;
+const WORD_HEIGHT = 24;
 const IMPACT_GAP = 8;
 // Start at the projected contact. Only a blocked label needs a search. Each vertical
 // step clears one more row, including adjacent plates such as the XP rail and round.
@@ -88,9 +87,10 @@ function seatWord(p, atX, atY, half, h, blocks, edge, width, height, under) {
     if (x === atX && y === atY && best < Infinity) break;
   }
   p.x = x; p.y = y;
+  return best < Infinity;
 }
 
-const CALL_TTL_S = 1.25;
+const CALL_TTL_S = .8;
 const SLAM_LINGER_S = 0.75;
 const SLAM_MAX_S = 1.9;
 /** A round that asks a question holds its card long enough to read the question and find the key. */
@@ -154,7 +154,7 @@ export function swarmPopupText({ word = '', score = 0, credits = 0 } = {}) {
 export const SWARM_BOSS_DOWN_CAUSE_WORDS = Object.freeze({
   collision: 'THROWN MASS',
   throwKillHeavy: 'THROWN MASS',
-  ploughKill: 'PLOUGHED',
+  ploughKill: 'RAN IT OVER',
   direct: 'GUNS',
 });
 
@@ -175,7 +175,7 @@ const ANSWER_VERB_WORD = Object.freeze({
 /**
  * The round's question and the verb that answers it, read from the wave table (the one source): a
  * round the table does not ask answers null. The verb is a token (rope, telekinesis, lock, throw,
- * shove, well); swarmAnswerKeys turns it into the keys on the player's own bindings.
+ * shove, well); the lesson owns the live key.
  */
 export function swarmRoundAnswer(wave, arenaId = null) {
   if (!Number.isInteger(wave) || wave < 1) return null;
@@ -184,31 +184,6 @@ export function swarmRoundAnswer(wave, arenaId = null) {
   const question = typeof course.question === 'string' ? course.question.trim() : '';
   if (!question) return null;
   return Object.freeze({ verb: course.answerVerb, word: ANSWER_VERB_WORD[course.answerVerb], question });
-}
-
-/** The key glyphs that answer a verb, from the live binding table (words only where no key reads). */
-export function swarmAnswerKeys(state, verb) {
-  // Touch has no keys: the phone deck labels its buttons with words (src/systems/mobile). The Line button
-  // reads ROPE; Pull, Shove and Telekinesis buttons read the verb's own word, so they add no chip;
-  // Lock is a tap on a body, not a button. A verb with no button of its own shows its word and no glyph,
-  // never a made-up one.
-  if (getPromptDevice() === 'touch') {
-    switch (verb) {
-      case 'rope': return ['Rope'];
-      case 'throw': return ['Rope', 'Telekinesis'];
-      default: return [];
-    }
-  }
-  const key = (action, fallback = '') => verbChipKey(state, action) || fallback;
-  switch (verb) {
-    case 'telekinesis': return [key('telekinesis', 'RMB')];
-    case 'lock': return [key('cycleTarget', TARGET_KEY_HOSTILE)];
-    case 'rope': return [key('tether', 'F')];
-    case 'throw': return [key('tether', 'F'), key('telekinesis', 'RMB')];
-    case 'shove': return [key('shove')];
-    case 'well': return [key('pull')];
-    default: return [];
-  }
 }
 
 /**
@@ -294,6 +269,24 @@ function makeNode(doc, tag, cls, parent, text) {
 // `hidden` is a presentation attribute: assigning it marks the element for a style recalculation
 // even when the value is the one it already has. The update below runs every frame and used to
 // assign about ten of them unchanged; write only on a change.
+export const SWARM_PLATE_TEAR_S = .11;
+export function plateLeave(el, show, beat, now, reduced) {
+  if (!show && el.hidden) return 'hidden';
+  if (!show && !beat && !reduced) {
+    if (!el.dataset.tear) {
+      el.dataset.tear = '1';
+      el.dataset.tearUntil = String(now + SWARM_PLATE_TEAR_S);
+    }
+    if (now < Number(el.dataset.tearUntil)) return 'tearing';
+  }
+  if (el.dataset.tear) {
+    delete el.dataset.tear;
+    delete el.dataset.tearUntil;
+  }
+  setHidden(el, !show);
+  return show ? 'shown' : 'cut';
+}
+
 function setHidden(el, value) {
   if (el && el.hidden !== value) el.hidden = value;
 }
@@ -343,6 +336,10 @@ export const swarmJuiceHud = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('swarm:word', (p) => this._queueImpactPopup(p, p?.kind)));
     this._unsubs.push(this.bus.on('swarm:killPopup', (p) => this._queueImpactPopup(p, 'score')));
+    this._loadReach = 0;
+    for (const event of ['haul:grew', 'haul:shed', 'haul:dropped', 'haul:launched']) {
+      this._unsubs.push(this.bus.on(event, p => { this._loadReach = p?.lumpRadius || 0; }));
+    }
     this._unsubs.push(this.bus.on('haul:grew', (p) => this._onHaulGrew(p)));
     this._unsubs.push(this.bus.on('haul:burst', (p) => this._stampHaulWord(p.struck >= 1 ? p.word : '', p, true)));
     this._unsubs.push(this.bus.on('haul:dropped', () => { if (!this._haul?.burst) this._dropHaulWord(); }));
@@ -596,8 +593,9 @@ export const swarmJuiceHud = {
     setHidden(dom.calls, beat !== 'call');
 
     const slam = this._slam;
+    const seated = dom.slam.parentNode !== dom.col;
     seatChapter(dom, beat === 'slam' && !!slam?.chapter);
-    setHidden(dom.slam, beat !== 'slam');
+    plateLeave(dom.slam, beat === 'slam', beat, simNow, reduced || seated);
     if (beat === 'slam') {
       const tone = slam?.threat ? 'threat' : 'normal';
       if (dom.slam.dataset.tone !== tone) dom.slam.dataset.tone = tone;
@@ -625,7 +623,6 @@ export const swarmJuiceHud = {
         if (dom.slamChapter) setHidden(dom.slamChapter, !titleText);
         this._text(dom.slamSub, pickWords(slam.sub));
         setHidden(dom.slamSub, !slam.sub);
-        this._paintAnswer(dom, slam.answer);
         const kiln = slam.kiln || '';
         this._text(dom.slamKiln.line, kiln ? `"${kiln}"` : '');
         setHidden(dom.slamKiln.root, !kiln);
@@ -637,11 +634,10 @@ export const swarmJuiceHud = {
         if (dom.slamStars) { this._text(dom.slamStars, ''); setHidden(dom.slamStars, true); }
         if (dom.slamChapter) setHidden(dom.slamChapter, !this._fightWord);
         setHidden(dom.slamSub, true);
-        this._paintAnswer(dom, null);
         setHidden(dom.slamKiln.root, true);
       }
     }
-    setHidden(dom.bossDown, beat !== 'bossDown');
+    plateLeave(dom.bossDown, beat === 'bossDown', beat, simNow, reduced);
     if (beat === 'bossDown') this._paintBossDownWord(dom);
 
     // --- the clear tally ------------------------------------------------------------
@@ -698,8 +694,9 @@ export const swarmJuiceHud = {
     const strength = reduced ? Number(age < 1.7) : Math.max(0, Math.min(1, age / .06, (1.76 - age) / .06));
     const opacity = String(.18 * strength);
     if (dom.dim.style.opacity !== opacity) dom.dim.style.opacity = opacity;
-    setHidden(dom.card, !this._card || card.phone || simNow < card.at + .2);
-    if (!dom.card.hidden) {
+    const showCard = !!this._card && !card.phone && simNow >= card.at + .2;
+    plateLeave(dom.card, showCard, beat, simNow, reduced);
+    if (showCard) {
       this._text(dom.cardTitle, card.title);
       this._text(dom.cardLine, card.line);
       dom.cardLine.style.visibility = card.line && simNow >= card.at + .32 ? 'visible' : 'hidden';
@@ -711,9 +708,10 @@ export const swarmJuiceHud = {
 
     // --- the mastery stamp (a once-ever first; top-centre with the other beats) ---
     this._advanceStamp(simNow);
-    const showStamp = level !== 'off' && !!this._stamp;
+    const showStamp = !beat && !showCard && !visibleTeachingCardId() && level !== 'off' && !!this._stamp;
     setHidden(dom.stamp, !showStamp);
     if (showStamp) this._text(dom.stamp, this._stamp.text);
+    this._placePraise(dom, showStamp ? this._stamp : subCallActive && this._calls[0]);
 
     if (arcadeEffectsLevel(st.settings) === 'off') this._clearImpactPopups();
     else this._paintImpactPopups(worldNowFor(st), reduced);
@@ -815,13 +813,22 @@ export const swarmJuiceHud = {
     // Never force a second layout or mutate the shared snapshot from this paint pass.
     const blocks = this._impactBlocks;
     blocks.length = 0;
-    const panels = this.registry?.get?.('ui')?.hud?.getFlightTextObstacles?.();
+    const hud = this.registry?.get?.('ui')?.hud;
+    const panels = hud?.getFlightTextObstacles?.();
     if (panels) blocks.push(...panels);
     const warning = flightWarningByState.get(this.state)?.placement;
     if (warning) blocks.push({
       left: warning.x - warning.width / 2, right: warning.x + warning.width / 2,
       top: warning.y - warning.height / 2, bottom: warning.y + warning.height / 2,
     });
+    const aim = hud?.reticleScreenPoint?.() || this.state.input?.pointerScreen;
+    if (aim && aim.active !== false) blocks.push({ left: aim.x - 32, right: aim.x + 32, top: aim.y - 32, bottom: aim.y + 32 });
+    const load = this.state.entities?.get?.(displayedPlayerLine(this.state)?.targetId);
+    if (load?.pos) {
+      const radius = Math.max(load.radius || 8, this._loadReach || 0);
+      const rect = subjectHullScreenRect({ pos: load.pos, radius }, project);
+      if (rect) blocks.push({ left: rect.x, right: rect.x + rect.w, top: rect.y, bottom: rect.y + rect.h });
+    }
     const hull = subjectHullScreenRect(this.state.entities?.get?.(this.state.playerId), project);
     if (hull) blocks.push({ left: hull.x, right: hull.x + hull.w, top: hull.y, bottom: hull.y + hull.h });
     return blocks;
@@ -889,13 +896,32 @@ export const swarmJuiceHud = {
     node.style.translate = `${Math.round(word.x - half)}px ${word.y}px`;
   },
 
+  _placePraise(dom, item) {
+    const view = dom.root.ownerDocument?.defaultView;
+    if (!item || !view || !this.helpers?.worldToScreen) {
+      if (dom.col.style.left) dom.col.style.left = dom.col.style.top = dom.col.style.visibility = '';
+      return;
+    }
+    const blocks = this._wordBlocks(this.helpers.worldToScreen);
+    const { innerWidth: w, innerHeight: h } = view;
+    const half = Math.min(w / 2 - 12, item.text.length * 10 + 16);
+    const fits = seatWord(item, w * .21, 62, half, 30, blocks, 12, w, h, true);
+    dom.col.style.left = item.x + 'px';
+    dom.col.style.top = item.y + 'px';
+    dom.col.style.visibility = fits ? '' : 'hidden';
+    blocks.length = 0;
+  },
+
   _placeImpact(p, blocks, width, height) {
     const score = p.kind === 'score';
     const h = score ? SCORE_HEIGHT : WORD_HEIGHT;
     const half = Math.min(Math.ceil(p.halfWidth), width / 2 - IMPACT_GAP);
     const { x, y } = p;
     // A word belongs beneath its scores.
-    seatWord(p, p.entry.x, p.lineY + (score ? -h : IMPACT_GAP), half, h, blocks, IMPACT_GAP, width, height, !score);
+    if (!seatWord(p, p.entry.x, p.lineY + (score ? -h : 32), half, h, blocks, IMPACT_GAP, width, height, !score)) {
+      setHidden(p.node, true);
+      return;
+    }
     p.left = p.x - half; p.right = p.x + half;
     p.top = p.y; p.bottom = p.y + h;
     blocks.push(p);
@@ -1036,6 +1062,7 @@ export const swarmJuiceHud = {
   _onMasteryStamp(p) {
     if (!p || typeof p.text !== 'string' || !p.text) return;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
+    if (isSwarmRuleset(this.state?.run?.ruleset) && (p.id === 'first_rope' || p.id === 'first_throw')) return;
     this._stampQueue.push({ id: typeof p.id === 'string' ? p.id : '', text: p.text, until: 0 });
     this._advanceStamp(now);
   },
@@ -1087,6 +1114,11 @@ export const swarmJuiceHud = {
     // A zone start additionally carries the chapter row (zone name + banked stars),
     // held for the chapter plate's own 2.2 s; `swarmJuice` puts that zone on the
     // payload only at rounds 1, 11 and 21 (zone-plate-data).
+    if (wave === 1 && !p.boss) {
+      this._slam = null;
+      this._fightUntil = 0;
+      return;
+    }
     const banner = { ...swarmSlamBanner({ ...p, wave, arenaId }) };
     // PLANT-REWARDS-1 — with KILN 7 at the Forge the host says nothing this round; the rest
     // of the slam (sub, answer, chapter) still speaks, exactly as before.
@@ -1123,7 +1155,7 @@ export const swarmJuiceHud = {
       this._fightUntil = 0;
       return;
     }
-    this._fightUntil = now + SLAM_LINGER_S;
+    this._fightUntil = wave === 1 ? 0 : now + SLAM_LINGER_S;
     this._slam = null;
   },
 
@@ -1244,25 +1276,6 @@ export const swarmJuiceHud = {
     if (node && node.textContent !== text) node.textContent = text;
   },
 
-  /** The answering verb under the question: key glyph(s) from the live bindings, then the verb's word. */
-  _paintAnswer(dom, answer) {
-    const node = dom.slamAnswer;
-    if (!node) return;
-    // Telekinesis keeps its word only: the left teaching card owns the RMB gesture and its key.
-    const keys = answer && answer.verb !== 'telekinesis' ? swarmAnswerKeys(this.state, answer.verb).filter(Boolean) : [];
-    const sig = answer ? `${answer.verb}|${keys.join('|')}` : '';
-    if (node._sig === sig) return;
-    node._sig = sig;
-    while (node.firstChild) node.removeChild(node.firstChild);
-    node.hidden = !answer;
-    if (!answer) return;
-    keys.forEach((k, i) => {
-      if (i > 0) makeNode(document, 'span', '', node, 'or');
-      makeNode(document, 'span', 'sf-sj__slamkey', node, k);
-    });
-    makeNode(document, 'span', '', node, answer.word);
-  },
-
   _injectCss() {
     const doc = document;
     try { injectOrrery(doc); } catch (_) { /* shim documents stay safe */ }
@@ -1303,8 +1316,6 @@ export const swarmJuiceHud = {
     slamStars.hidden = true;
     const slamSub = makeNode(doc, 'div', 'sf-sj__slamsub', slam);
     // The answering verb: key glyph(s) and the verb's word, one line under the question.
-    const slamAnswer = makeNode(doc, 'div', 'sf-sj__slamanswer', slam);
-    slamAnswer.hidden = true;
     // SWARM-FIRST-RUN-1 — Madame Kiln's host plate: her name, her one line, one beat. It
     // rides whichever card carries the moment (round start, round clear, the boss) — a
     // typographic plate, never a portrait, and it never blocks play or covers the fight.
@@ -1365,7 +1376,7 @@ export const swarmJuiceHud = {
       root,
       roundPlates: doc.getElementsByClassName?.('sf-swhud__round'),
       wideChapter: doc.defaultView?.matchMedia?.('(min-width: 1100px) and (min-height: 580px) and (pointer: fine)'),
-      calls, stamp, slam, slamKicker, slamChapter, slamTitle, slamStars, slamSub, slamAnswer, slamKiln,
+      calls, stamp, slam, slamKicker, slamChapter, slamTitle, slamStars, slamSub, slamKiln,
       tally, tallyTitle, tallyRows, tallyKiln,
       col, card, cardTitle, cardLine, dim, bossDown, bossDownTitle, bossDownCause,
       championPlate, haulWord,
@@ -1434,34 +1445,16 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
 /* The earned word: cut stencil on the open air, never a boxed plate. */
 .sf-sj__call:is([data-kind="revenge"],[data-kind="closecall"],[data-kind="chainstar"],[data-kind="overdrive"],[data-kind="bossdown"]) {
   padding:0 16px; border:0; background:none; box-shadow:none;
-  font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif); font-size:34px; line-height:1.1;
+  font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif); font-size:18px; line-height:1.1;
   paint-order:stroke fill; -webkit-text-stroke:3px rgb(6 9 14 / .85);
   color:var(--dp-lamp-hot, #ffd98c); }
 .sf-sj__call:is([data-kind="revenge"],[data-kind="closecall"]) { color:var(--dp-danger-hot, #ff8a70); }
-/* First-use honours share the same axis and type as the flight alerts. */
 .sf-sj__stamp {
-  order:2; max-width:90vw; box-sizing:border-box; text-align:center;
-  background:linear-gradient(90deg,transparent,rgb(5 12 18 / .92) 20% 80%,transparent);
-  text-shadow:0 1px 5px #02080e; color:var(--flight-paper,#f6f4ec);
+  order:2; padding:3px 8px; text-align:center; color:var(--dp-lamp-hot,#ffd98c);
+  font:800 16px/1.2 var(--visor-font,"Archivo",sans-serif);
+  background:rgb(5 12 18 / .86); letter-spacing:.04em;
 }
-.sf-sj__stamp { display:flex; align-items:center; gap:12px; padding:8px 14px;
-  font:600 clamp(17px,1.25vw,23px)/1.2 var(--visor-font,"Archivo",sans-serif);
-  letter-spacing:.12em; text-transform:uppercase; animation:sf-sj-stampin 90ms linear both;
-}
-.sf-sj__stamp::before, .sf-sj__stamp::after {
-  content:""; width:clamp(30px,4vw,72px); height:9px;
-  background:linear-gradient(90deg,transparent,#ffd58a) left center / calc(100% - 13px) 1px no-repeat,
-    linear-gradient(115deg,transparent 25%,#ffd58a 26% 47%,transparent 48% 59%,#ffd58a 60% 76%,transparent 77%) right center / 13px 9px no-repeat;
-}
-.sf-sj__stamp::after { transform:scaleX(-1); }
 .sf-sj__stamp[hidden] { display:none; }
-@keyframes sf-sj-stampin {
-  from { transform:scale(1.14); letter-spacing:.24em; animation-timing-function:cubic-bezier(.55,0,1,.45); }
-  55.6% { transform:scale(.97); letter-spacing:.12em; animation-timing-function:ease-out; }
-  77.8% { transform:scale(1.015); }
-  to { transform:scale(1); letter-spacing:.12em; }
-}
-@media (prefers-reduced-motion:reduce) { .sf-sj__stamp { animation:none; } }
 /* — the round banner (name + one line, clears <= ~2 s) — */
 .sf-sj__slam { order:2; max-width:94vw; padding:7px 22px 8px; display:flex; flex-direction:column;
   align-items:center; gap:2px;
@@ -1491,16 +1484,11 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
 .sf-sj__slamsub { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight:550; font-size:13px; letter-spacing:.01em;
   color:var(--visor-copy, var(--dp-ink, var(--sf-paper))); text-align:center; }
-.sf-sj__slamanswer { display:inline-flex; align-items:center; gap:6px; margin-top:3px;
-  font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif); font-weight:600; font-size:13px; color:var(--dp-ink-dim, #c9c6b8); }
-.sf-sj__slamanswer[hidden] { display:none; }
-.sf-sj__slamkey { display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:22px; padding:0 7px; box-sizing:border-box;
-  border-radius:5px; font-weight:700; font-size:12px; color:#f4f5f7; background:var(--dp-fin-key-face, rgb(255 255 255 / .08)); box-shadow:var(--dp-fin-key, inset 0 0 0 1px rgb(255 255 255 / .18)); }
 .sf-sj__slam[data-tone="threat"] { border-top:2px solid var(--dp-lamp, #f2b950); }
 .sf-sj__slam[data-tone="threat"] .sf-sj__slamsub { color:var(--dp-lamp-hot, #ffd98c); }
 .sf-sj__slamsub[hidden] { display:none; }
 /* Zone starts share one row with the count. The middle cell can wrap for
-   large text. The question and the actual binding remain separate nodes. */
+   large text. Bindings belong to the lesson. */
 .sf-swhud__round > .sf-sj__slam {
   order:0; min-width:0; max-width:min(475px, 42vw); gap:3px 14px;
   display:grid; grid-template-columns:auto auto; justify-content:center;
@@ -1512,10 +1500,9 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
 .sf-swhud__round > .sf-sj__slam .sf-sj__slamchapter { gap:9px; justify-self:end; }
 .sf-swhud__round > .sf-sj__slam .sf-sj__slamtitle { font-size:17px; letter-spacing:.09em; }
 .sf-swhud__round > .sf-sj__slam .sf-sj__slamstars { font-size:15px; }
-.sf-swhud__round > .sf-sj__slam .sf-sj__slamanswer { margin-top:0; grid-area:1 / 2; justify-self:start; }
 .sf-swhud__round > .sf-sj__slam .sf-sj__slamsub,
 .sf-swhud__round > .sf-sj__slam .sf-sj__kiln { grid-column:1 / -1; text-wrap:balance; }
-.sf-swhud__round > .sf-sj__slam:has(.sf-sj__slamanswer[hidden]) .sf-sj__slamchapter {
+.sf-swhud__round > .sf-sj__slam .sf-sj__slamchapter {
   grid-column:1 / -1; justify-self:center;
 }
 .sf-swhud__round > .sf-sj__slam[hidden] { display:none; }
@@ -1587,13 +1574,13 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
 /* — the kill popups — */
 .sf-sj__pops { position:absolute; inset:0; }
 .sf-sj__pop { position:absolute; top:0; left:0; line-height:${WORD_HEIGHT}px; font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
-  font-weight:850; font-size:26px; letter-spacing:.14em; paint-order:stroke fill; -webkit-text-stroke:3px rgb(6 9 14 / .85); text-transform:uppercase; font-variant-numeric:tabular-nums;
+  font-weight:850; font-size:17px; letter-spacing:.035em; paint-order:stroke fill; -webkit-text-stroke:3px rgb(6 9 14 / .85); text-transform:uppercase; font-variant-numeric:tabular-nums;
   color:var(--dp-ink, var(--sf-paper)); text-shadow:var(--dp-etch-shadow, 0 1px 2px rgb(0 0 0 / .8));
   will-change:transform, opacity; white-space:nowrap; }
 .sf-sj__pop:is([data-kind="multi"],[data-kind="hero"],[data-kind="haul"]) {
-  font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif); font-size:34px; }
-.sf-sj__pop[data-kind="score"] { font-size:21px; line-height:${SCORE_HEIGHT}px; letter-spacing:.06em; }
-.sf-sj__pop[data-kind="haul"][data-size="grown"] { font-size:21px; line-height:${SCORE_HEIGHT}px; }
+  font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif); font-size:18px; }
+.sf-sj__pop[data-kind="score"] { font-size:15px; line-height:${SCORE_HEIGHT}px; letter-spacing:.06em; }
+.sf-sj__pop[data-kind="haul"][data-size="grown"] { font-size:15px; line-height:${SCORE_HEIGHT}px; }
 .sf-sj__pop:is([data-kind="hero"],[data-kind="haul"]) { color:var(--dp-lamp-hot, #ffd98c); }
 .sf-sj__pop[data-cause="terrain"], .sf-sj__pop[data-cause="collision"],
 .sf-sj__pop[data-cause="explosive"] { color:var(--dp-lamp-hot, #ffd98c); }
@@ -1637,6 +1624,14 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
   99.9% { opacity:1; }
   to { opacity:0; transform:translateY(34px) rotate(4deg); }
 }
+:is(.sf-sj__slam,.sf-sj__card,.sf-sj__bossdown)[data-tear="1"] {
+  animation:sf-sj-tear 110ms cubic-bezier(.55,0,1,.45) both; pointer-events:none;
+}
+@keyframes sf-sj-tear {
+  from { transform:none; clip-path:inset(0 0 0 0); }
+  to { transform:translateY(-6px) rotate(-1.2deg); clip-path:inset(0 0 100% 0); }
+}
+:is(html.sf-reduce-motion,.sf-sj[data-level="reduced"]) [data-tear="1"] { animation:none; }
 /* Phones: the column is 94vw at most; the big words scale down instead of clipping. */
 @media (max-width: 700px) {
   .sf-sj__slamtitle { font-size:clamp(30px, 11vw, 64px); letter-spacing:.14em; }

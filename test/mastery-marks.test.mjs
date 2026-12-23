@@ -48,15 +48,15 @@ const stamps = (h) => h.emitted.filter((e) => e.event === 'swarm:masteryStamp').
 const cues = (h) => h.emitted.filter((e) => e.event === 'audio:cue').map((e) => e.payload);
 
 const STAMPS = Object.freeze({
-  clean_tow: 'CLEAN TOW',
-  hopper_swing: 'HOPPER SWING',
-  tug_won: 'TUG WON',
-  first_rope: 'FIRST ROPE',
-  first_throw: 'FIRST THROW',
-  razor_release: 'FIRST RAZOR RELEASE',
-  throw_kill_heavy: 'HEAVY GOES DOWN',
-  plough_kill: 'PLOUGH KILL',
-  tk_box_3: 'BIG BOX',
+  clean_tow: 'TOWED IT INTACT',
+  hopper_swing: 'SWUNG IT IN',
+  tug_won: 'TOOK THE CRATE',
+  first_rope: 'HOOKED ONE',
+  first_throw: 'THREW ONE',
+  razor_release: 'THROW LANDED',
+  throw_kill_heavy: 'DROPPED A HEAVY',
+  plough_kill: 'RAN ONE OVER',
+  tk_box_3: 'GRABBED THREE',
 });
 const HERO = Object.freeze(['razor_release', 'throw_kill_heavy', 'plough_kill']);
 
@@ -153,7 +153,7 @@ test('the stamp reaches the HUD model top-centre for 0.9 s, in Swarm and in Adve
     assert.equal(SWARM_MASTERY_STAMP_TTL_S, 0.9, 'the stamp holds 0.9 s');
     assert.deepEqual(swarmJuiceHud._stamp, {
       id: 'plough_kill',
-      text: 'PLOUGH KILL',
+      text: 'RAN ONE OVER',
       until: 5 + SWARM_MASTERY_STAMP_TTL_S,
     }, `${run.kind} door: the HUD model carries the stamp and its 0.9 s hold`);
     swarmJuice.destroy();
@@ -205,7 +205,7 @@ test('Adventure regression: the untouched inactive envelope paints the stamp thr
   assert.equal(dom.root.hidden, false, 'the root shows for the stamp alone outside Swarm');
   assert.equal(dom.stamp.hidden, false,
     'REGRESSION: stamp visible on Adventure flight despite phase inactive (was _hide() every frame)');
-  assert.equal(dom.stamp.textContent, 'FIRST THROW', 'the painted stamp carries its text');
+  assert.equal(dom.stamp.textContent, 'THREW ONE', 'the painted stamp carries its text');
   assert.equal('hero' in dom, false,
     'the run plate owns the standing hero readout; the stamp layer builds no hero node');
   assert.equal(dom.calls.hidden, true, 'the stamp paints alone: no announcer callout beside it');
