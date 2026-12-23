@@ -107,6 +107,9 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   // mining:ventReady row lives in the packet-C block at the foot of this table
   // (sfx_vent_chime, shared with the presentation route); it is not duplicated here.
   'mining:ventBonus': 'sfx_mining_impact',
+  'mining:volatileCracked': 'sfx_mining_impact',
+  'mining:volatileRuptured': 'sfx_hull_decompress',
+  'mining:rockSpent': SILENT('The asteroid:destroyed depleted voice owns the spent rock; this emit only files the core cleanup.'),
   'mining:richCoreChargeStart': 'sfx_mining_beam',
   'mining:richCoreCompleted': 'sfx_mining_impact',
   'mining:richCoreExposed': 'sfx_mining_impact',
@@ -272,6 +275,9 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   'drill:cargoFull': SILENT('A full hold is a meter, not a sting.'),
   'drill:rockDepleted': 'sfx_asteroid_depleted',
   'drill:scanPulse': 'sfx_mining_scan_root',
+  // Packed fill seats like a placed machine: the mine cue owns the voice in the drill screen.
+  'drill:fill': 'sfx_cargo_seat',
+  'drill:beginRejected': REFUSAL_ROW,
   'drill:warn': SILENT('The drill warning is the existing alarm voice.'),
   'drill:approachStarted': SILENT('Approach is flight, already the thrust voice.'),
   'drill:approachCompleted': SILENT('Arrival is flight, not a new sting.'),
@@ -383,6 +389,8 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   // keep their one owner in audioSystem._onKilled (the sfx.killConfirmed family).
   'player:death': 'sfx_death_sting',
   'entity:killed': 'sfx.killConfirmed',
+  // Voiced by the band radio's lost-search bark (player.lost_wanted_search); a recipe would double it.
+  'band:lostWantedSearch': SILENT('Voiced by the band radio lost-search bark; a recipe would double the line.'),
 
   // The Mule's ram blade: a deep plate clang for a throw, a dead thud when something stops it.
   'blade:struck': 'sfx_hero_wallop',
@@ -491,6 +499,7 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'drill:gasHit': 'audioSystem drill:gasHit',
   'drill:rockDepleted': 'audioSystem drill:rockDepleted',
   'drill:scanPulse': 'audioSystem drill:scanPulse',
+  'drill:fill': 'audioSystem drill:fill',
   'salvage:cutComplete': 'audioSystem salvage:cutComplete',
   'salvage:reactorTowedClear': 'salvage._onReactorTowedClear',
   'dock:docked': 'audioSystem._onDocked',
