@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { slotCardFromEnvelopeData } from '../src/save/saveSystem.js';
 import { slotModeLabel, slotRowSubLine } from '../src/ui/screens/saveLoad.js';
 
@@ -14,7 +15,7 @@ const SEED = 4242;
 function envelope({ active = [] } = {}) {
   return {
     fmt: 'spaceface-save',
-    version: 1,
+    version: CURRENT_VERSION,
     savedAt: '2026-10-08T12:00:00.000Z',
     playtimeS: 90,
     slot: '1',
