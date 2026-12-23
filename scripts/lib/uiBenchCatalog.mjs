@@ -142,6 +142,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // Round 1 as a player meets it: ONE verb card in the margin, no second surface naming the same verb.
   { id: 'swarm-round1', screen: 'crucibleHud', overlay: 'teach', backdrop: 'foundry' },
   { id: 'swarm-chain', screen: 'crucibleHud', overlay: 'swarm-chain', backdrop: 'foundry' },
+  { id: 'swarm-freight', screen: 'crucibleHud', overlay: 'swarm-freight', backdrop: 'foundry' },
   { id: 'swarm-line-technique', screen: 'crucibleHud', overlay: 'swarm-line-technique', backdrop: 'foundry' },
   { id: 'swarm-combo', screen: 'crucibleHud', overlay: 'swarm-combo', backdrop: 'foundry' },
   { id: 'swarm-slam', screen: 'crucibleHud', overlay: 'swarm-slam', backdrop: 'foundry' },

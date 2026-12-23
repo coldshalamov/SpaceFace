@@ -2058,7 +2058,9 @@ async function openOverlay(kind) {
   if (kind === 'swarm-card') {
     const { openSwarmRunCard } = await import('../src/ui/screens/mainMenu.js');
     const { SWARM_THREATS } = await import('../src/data/swarmThreats.js');
-    openSwarmRunCard(SWARM_THREATS);
+    const { dareOffer, eligibleDares } = await import('../src/data/swarmDares.js');
+    const { dareIsWatched } = await import('../src/systems/swarmDares.js');
+    openSwarmRunCard(SWARM_THREATS, [], dareOffer(eligibleDares('helios_core', 'ship_kestrel').filter(dareIsWatched), 0));
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const first = document.querySelector('.sf-swarm-card__threat');
     if (first) first.click();
