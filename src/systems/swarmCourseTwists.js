@@ -316,7 +316,9 @@ function createLightsOutModule(host) {
  * `freight:rushRequested`; the lane owns its own schedule, warnings and bodies.
  */
 function createRushHourModule(host) {
+  let strings = 0;
   return {
+    onFreightDeparted() { host.fact('strings', ++strings); },
     activate() {
       if (host.bus && typeof host.bus.emit === 'function') {
         host.bus.emit('freight:rushRequested', {
@@ -777,6 +779,7 @@ function createEverythingMustGoModule(host) {
       if (endsAt == null) return;
       if (simTimeOf(host.state) < endsAt) return;
       endsAt = null;
+      host.turn();
       saleRequest(1);
       chip(null);
     },

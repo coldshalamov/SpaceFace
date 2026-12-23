@@ -5040,6 +5040,7 @@ export const crucibleResultsScreen = {
     }
     buildRow.appendChild(buildBody);
     loadout.appendChild(buildRow);
+    if (result.clean?.length) row('Clean', result.clean.join(' '));
     // fh2-u-endless-twists — past round 30 Run Over reads the beaten-twist ledger back:
     // every named twist the run cleared, in order. After the build sentence, never
     // between the killer and the build. No ledger, no row.

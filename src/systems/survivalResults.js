@@ -644,6 +644,9 @@ export const survivalResults = {
     this._unsubs.push(this.bus.on('run:waveStarted', (p) => this._onWaveStarted(p)));
     // O42: game speed is also sampled the moment it changes, not only at the next wave start.
     this._unsubs.push(this.bus.on('settings:changed', (p) => this._onSettingsChanged(p)));
+    this._unsubs.push(this.bus.on('run:awarded', p => {
+      if (p?.reason === 'swarm:flourish' && p.causePhrase) this._clean.push(p.causePhrase);
+    }));
     this._unsubs.push(this.bus.on('run:waveCleared', (p) => this._onWaveCleared(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onDamage(p)));
     this._unsubs.push(this.bus.on('physics:impact', (p) => this._onCollisionTaken(p)));
@@ -763,6 +766,7 @@ export const survivalResults = {
     this._waveStartWave = 0;
     this._killsByWave = new Map();
     this._waveStats = [];
+    this._clean = [];
     this._firstKillSimTime = null;
     this._runStartSimTime = null;
     this._witnessedRank = null;
@@ -1631,6 +1635,7 @@ export const survivalResults = {
         : null,
       // PQ-174.06: the run told back — best chain, the waves that did the work, the heaviest
       // hit ridden out, the first kill, the style peak — every line carrying its number.
+      ...(this._clean.length ? { clean: this._clean.slice() } : {}),
       moments: storyMomentsFor({
         rounds: run.ruleset === SWARM_RULESET,
         bestChain: this._bestChain,
