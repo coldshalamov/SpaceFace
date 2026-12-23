@@ -4694,14 +4694,30 @@ function wreckFitRadius(entity) {
 // same wholeship selector — hostile-family, silhouette, and faction-kit files included.
 // Files without a packaged-live pilot resolve null inside the selector and fall back to the
 // aftermath piece below.
+/**
+ * The intact body a fracture piece came off, resolved from the victim's own
+ * visual identity (data.fractureVisual) through the same wholeship selector a
+ * live ship uses — never from the shared ship def, which several unlike
+ * bodies draw. A piece naming one authored part (partId) has no whole body.
+ */
+export function fractureBodyFileForEntity(e) {
+  const data = e && e.data;
+  if (!data || (data.fracturePiece !== 'seam' && data.fracturePiece !== 'remainder')) return null;
+  const visual = data.fractureVisual;
+  if (!visual || typeof visual !== 'object' || visual.partId) return null;
+  return wholeHulkVisualForEntity(
+    { type: 'wreck', data: { hulkVisual: visual, hulkFactionId: visual.factionId ?? null } },
+    wholeShipVisualForEntity)?.file || null;
+}
+
 function hulkPackagedFileForEntity(e) {
   if (ironKrakenWreckProfileFor(e)) return null;
   const data = e && e.data;
   const split = data && data.fracturePiece === 'remainder' && !data.hulkVisual && !data.hulkOfDefId
     && data.fractureVisual && !data.fractureVisual.partId ? data.fractureVisual : null;
   // A piece drawn before its wreck marker is stamped still knows which ship it came off.
-  const dead = split ? { data: { hulkVisual: split, hulkFactionId: split.factionId } } : e;
-  return wholeHulkVisualForEntity(dead, wholeShipVisualForEntity)?.file || null;
+  if (split) return fractureBodyFileForEntity(e);
+  return wholeHulkVisualForEntity(e, wholeShipVisualForEntity)?.file || null;
 }
 
 // Mission evidence has a persistent semantic identity. Runtime entity IDs are reallocated
