@@ -23,7 +23,7 @@ test('every kiln row is well formed', () => {
     assert.equal(row.perRun, 1, key);
     assert.equal(row.afterS, key.startsWith('pilot:') ? 45 : 0, key);
     assert.equal(typeof row.foundryOnly, 'boolean', key);
-    assert.equal(row.lines.length, key.startsWith('throw:first:') ? 1 : 8, key);
+    assert.equal(row.lines.length, key.startsWith('throw:first:') ? 1 : 4, key);
     const withinRow = new Set();
     for (const line of row.lines) {
       assert.ok(wordCount(line) <= 8, `${key}: ${line}`);
@@ -33,8 +33,7 @@ test('every kiln row is well formed', () => {
       const n = normalize(line);
       assert.ok(!withinRow.has(n), `${key} repeats a line: ${line}`);
       withinRow.add(n);
-      // The thrown Dart's one line is seeker:returned's opener, on purpose.
-      assert.ok(!acrossRows.has(n) || line === 'Return to sender.', `line repeats across rows: ${line}`);
+      assert.ok(!acrossRows.has(n), `line repeats across rows: ${line}`);
       acrossRows.add(n);
     }
   }
@@ -47,8 +46,8 @@ test('seed lines and row matching', () => {
   assert.equal(kilnRowMatches(row, { cue: 'a' }), false);
   assert.equal(kilnRowMatches(row, { cue: 'b' }), true);
   assert.equal(kilnLinesFor('pilot:nearMiss')[0], "Paint's extra.");
-  assert.equal(kilnLinesFor('chain:big')[0], "Somebody's showing off. Continue.");
-  assert.equal(kilnLinesFor('breath:redraw')[0], 'Picky. I like picky.');
+  assert.equal(kilnLinesFor('chain:big')[0], "The bar stopped pouring.");
+  assert.equal(kilnLinesFor('breath:redraw')[0], 'Cut them yourself, then.');
   assert.equal(kilnLinesFor('breath:skip')[0], 'Suit yourself.');
   assert.equal(kilnLinesFor('boss:spoil')[0], "Wear it. It's still warm.");
   // Later on a hand is the pass; ending the break with the hand answered is not.
