@@ -38,7 +38,7 @@ function trolleyMatches(set, hall, z) {
   const trolley = set.root.getObjectByName('Foundry crane trolley');
   return Math.abs(trolley.position.z + hall.at.z - z) < 1e-9;
 }
-// The world x of one of the trolley's two jaws (rows 7 and 8 of its instanced boxes).
+// The world x of one of the trolley's two jaws (rows 5 and 6 of its instanced boxes).
 function jawX(set, row) {
   const pose = new Matrix4();
   set.root.getObjectByName('Foundry crane trolley').getMatrixAt(row, pose);
@@ -180,7 +180,7 @@ async function naturalDrop(set) {
       assert.equal(light.position.x + hall.at.x, load.pos.x);
       assert.equal(light.position.z + hall.at.z, load.pos.z);
       assert.equal(light.scale.x, FOUNDRY_BILLET.radius);
-      closedJaw = jawX(set, 8);
+      closedJaw = jawX(set, 6);
     }
     assert.equal(await sim.registry.get('physics').prepareBackend(state), true);
     for (let i = 0; i < 4; i++) sim.step(dt);
@@ -195,7 +195,7 @@ async function naturalDrop(set) {
     assert.equal(releases[0].stolen, false);
     assert.equal(releases[0].at, 23.5);
     if (light) assert.equal(light.visible, false);
-    if (set) assert.ok(jawX(set, 8) - closedJaw > 10, 'the jaws swing open on the drop');
+    if (set) assert.ok(jawX(set, 6) - closedJaw > 10, 'the jaws swing open on the drop');
     assert.equal(landings.length, 0, 'the thud waits for the floor contact');
     for (let i = 0; i < 75; i++) sim.step(dt);
     assert.equal(landings.length, 1);
@@ -225,7 +225,7 @@ async function naturalDrop(set) {
     const [next] = live();
     assert.notEqual(next.id, load.id);
     if (set) {
-      assert.ok(Math.abs(jawX(set, 8) - closedJaw) < 1e-9, 'the jaws close on the next billet');
+      assert.ok(Math.abs(jawX(set, 6) - closedJaw) < 1e-9, 'the jaws close on the next billet');
       // The melted billet sinks glowing into the deck where it lay, then is gone.
       const [melt] = set.root.children.filter(node => node.name === 'Foundry billet melt' && node.visible);
       assert.ok(melt, 'the melt is drawn');
