@@ -12673,7 +12673,7 @@ export const render = {
     };
     installHiddenLinkWindow();
     const revealed = () => state.mode === 'flight' && !hiddenLinkWindow();
-    installFlightGpuCounters(renderer, state.render, revealed);
+    installFlightGpuCounters(renderer, state.render, revealed, () => state.run?.wave ?? null);
     // Install before the first-picture observer borrows renderBufferDirect. If
     // installed inside that observation, the guard retains the entire census as
     // its "raw" delegate and restores it on every subsequent flight pass.
