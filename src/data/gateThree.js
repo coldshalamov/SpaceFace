@@ -16,11 +16,14 @@
 //     unread — the honest scale's one honest gap
 //   · every hull in the lane is censused the same way — flagged haulers are
 //     pulled aside to the hold point where traffic can watch them wait
+import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
+
 export const GATE_THREE_WEIR = Object.freeze({
   sectorId: 'sector_tethys_junction',
   // The Customs Gate station (station_customs, sectorAnchors -640,-1180) — 'Everything
   // transits; nothing transits unread.'
-  post: Object.freeze({ x: -640, z: -1180 }),
+  // sector-local (-640, -1180), stored global like every spawned station
+  post: Object.freeze(sectorLocalToGlobalForSector({ x: -640, z: -1180 }, 'sector_tethys_junction')),
   // The cordon is a lane-scale ring, not a pad — you submit by crossing it.
   weirRadius: 180,
   // What the papers declare: the hull's own mass, like the barge's manifest minimum.

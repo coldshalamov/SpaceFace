@@ -311,7 +311,17 @@ export function createGateThreeWeir() {
     _sync() {
       if (!this.state?.story) return;
       if (!this._adventure()) { this._removeOwned(); return; }
-      if (!this._beacon() && this.helpers.spawnEntity) this.helpers.spawnEntity(gateThreeWeirSpec());
+      let beacon = this._beacon();
+      // A beacon carried by an old save sits at the sector-local anchor this post
+      // used before the global move — retire it and let the spec respawn at the
+      // post. A malformed pos reads as misplaced, never as a crash on this seam.
+      const atPost = beacon && Number.isFinite(beacon.pos && beacon.pos.x) && Number.isFinite(beacon.pos && beacon.pos.z)
+        && Math.hypot(beacon.pos.x - W.post.x, beacon.pos.z - W.post.z) <= 1;
+      if (beacon && !atPost) {
+        this.helpers?.removeEntity?.(beacon.id);
+        beacon = this._beacon(); // null once the removal took; the old post if it could not
+      }
+      if (!beacon && this.helpers.spawnEntity) this.helpers.spawnEntity(gateThreeWeirSpec());
       const flags = this._flags();
       if (flags && flags[W.announceFlag] !== true) {
         flags[W.announceFlag] = true;
