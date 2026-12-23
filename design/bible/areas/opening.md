@@ -58,7 +58,7 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 **Check.** Five strangers. If two miss the swing, move the crate or the pack. Do not add a line.
 
-**Now.** Yes — the three lines are in (`src/data/swarmTeaching.js`), and a pilot no ship has stuck to gets them again in rounds 2 and 3. Lagrange and Cryo have no crate, so there it is "{key} — rope it." The three "if stuck" lines are in: each at most once a run and never after the pilot has done it, "Hits harder." only when three are aboard again.
+**Now.** Yes — the three lines are in (`src/data/swarmTeaching.js`), and a pilot no ship has stuck to gets them again in rounds 2 and 3. Lagrange and Cryo have no crate, so there it is "{key} — rope it." The three "if stuck" lines are in: each at most once a run and never after the pilot has done it, "Go again." for one six-second read, "Hits harder." only when three are aboard again.
 
 **Picture.** No
 

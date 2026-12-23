@@ -750,6 +750,67 @@ test('the word of the burst has its moment before "rope a wreck", and no card sl
   } finally { h.close(); }
 });
 
+test('"rope a wreck" is one read of six seconds however he plays on, and then the glass is free', () => {
+  // An old hand, whose profile has never been told of wrecks, and a first throw that hits.
+  const h = rig(1, [crate(20, -95, -12), deadShip(40, 150, 60), deadShip(41, -150, 90),
+    ...[10, 11, 12].map(id => hostile(id, 'wasp_swarmer', 200, id))]);
+  try {
+    const meta = loadCrucibleMeta(); meta.verbsDone.rope = 900; Object.assign(meta.toolsSeen, { haul: 1, letGo: 1 }); saveCrucibleMeta(meta);
+    const wreckLine = 'F — rope a wreck. Go again.';
+    let read = 0;
+    const count = (n) => { for (let i = 0; i < n; i++) { frames(1); if (said(h) === wreckLine) read++; } };
+    h.wave(1);
+    h.rope(20);
+    h.grew(1); h.grew(2); h.grew(3);
+    h.letGo(3);
+    h.burst(3, 2);
+    count(80);
+    assert.ok(read > 40 && read < 80, `first the burst's own word, then ${read} frames of the line`);
+    h.rope(20);
+    const before = read;
+    count(100);
+    assert.equal(read, before, 'something on the Rope: off the glass, and not being read');
+    h.state.render = null;
+    count(10);
+    assert.equal(said(h), wreckLine, 'he let go of it: the rest of the read');
+    count(600);
+    assert.ok(read >= 115 && read <= 130, `six seconds in all, at twenty frames a second: ${read}`);
+    assert.equal(said(h), '', 'the Rope left empty does not bring it back');
+    assert.equal(h.lane.offer({ id: 'swarm:teach:test', kicker: 'New contact', line: 'Hook it.' }), 'shown');
+    assert.equal(h.lane.visibleId(), 'swarm:teach:test');
+    h.lane.retire('swarm:teach:test');
+    h.wave(2);
+    count(260);
+    assert.equal(said(h), 'Hold RMB — box them.', 'and round 2 teaches its own tool');
+  } finally { h.close(); }
+});
+
+test('a round does not open on "rope a wreck"; never read, it waits for the next haul he loses', () => {
+  for (const read of [true, false]) {
+    const h = rig(1, [crate(20, -95, -12), deadShip(40, read ? 150 : 2000, 60),
+      ...[10, 11, 12].map(id => hostile(id, 'wasp_swarmer', 200, id))]);
+    try {
+      const lose = () => { h.rope(20); h.grew(1); h.snapped(1); frames(10); };
+      h.wave(1);
+      lose();
+      assert.equal(said(h), read ? 'F — rope a wreck. Go again.' : '', 'the round ends just here');
+      h.state.entities.get(40).pos.x = 150;
+      h.wave(2);
+      for (let i = 0; i < 260; i++) { assert.doesNotMatch(said(h), /wreck/); frames(1); }
+      assert.equal(said(h), 'Hold RMB — box them.');
+      lose();
+      const line = read ? 'Hold RMB — box them.' : 'F — rope a wreck. Go again.';
+      assert.equal(said(h), line);
+      h.state.player.telekinesis = { phase: 'aim', boxes: [{}] };
+      frames();
+      assert.equal(said(h), 'Drag LMB — throw.', 'time almost stops in a cast: the words are for that');
+      h.state.player.telekinesis = null;
+      frames(4);
+      assert.equal(said(h), line);
+    } finally { h.close(); }
+  }
+});
+
 /** Round 3, the crate on the Rope, a Wasp near the Reaver's side; the haul of three has just met the Reaver. */
 function bounced(known = {}) {
   const h = rig(3, [crate(20, -95, -12), { ...hostile(30, 'reaver_pirate', 250, 90), radius: 18, mass: 60 },
@@ -791,6 +852,31 @@ test('a haul bounces off the Reaver: nothing until three are aboard again, then 
       assert.doesNotMatch(said(h), /lets go/, 'learned for good');
     } finally { h.close(); }
   }
+});
+
+test('letting go of one or two after the bounce is not doing it: the line is still to come', () => {
+  const h = bounced({ letGo: 1 });
+  try {
+    const three = () => { h.rope(20); h.grew(1); h.grew(2); h.grew(3); };
+    h.rope(20); h.grew(1);
+    h.letGo(1); h.burst(1);
+    assert.equal(loadCrucibleMeta().toolsSeen.throwBack, undefined);
+    three();
+    frames(24);
+    assert.equal(said(h), 'F lets go. Hits harder.');
+    h.shed(1, 'wall');
+    h.letGo(2); h.burst(2);
+    assert.equal(loadCrucibleMeta().toolsSeen.throwBack, undefined, 'nor with the line read');
+    h.again(3);
+    three(); h.shed(3, 'ship', { x: 233, z: 84 }); three();
+    frames(24);
+    assert.equal(said(h), 'F lets go. Hits harder.', 'and the next run may say it');
+    h.letGo(3);
+    assert.equal(loadCrucibleMeta().toolsSeen.throwBack, 1);
+    h.burst(3); three();
+    frames(40);
+    assert.doesNotMatch(said(h), /lets go/);
+  } finally { h.close(); }
 });
 
 test('when the ship it bounced off dies the line goes for good, and "F lets go." has its turn', () => {
@@ -1092,6 +1178,8 @@ test('the real round 3: five seconds with no hit, then a haul of three meets the
   const pin = () => env.doc.getElementById(LESSON_PIN_ID);
   const line = () => (pin() && !pin().hidden ? words(pin()) : '');
   const step = (n = 1) => { for (let i = 0; i < n; i++) {
+    // The ship it bounced off stands back, or the haul breaks it on the way to three aboard.
+    if (reaver && reaver.alive !== false) { reaver.pos.x = player.pos.x + 260; reaver.pos.z = player.pos.z; }
     runtime.step(DT); clock += 1000 / 60; pumpUiFrame(clock);
     assert.ok(!line() || lane.visibleId() == null, 'never two lines at once');
   } };
@@ -1146,7 +1234,7 @@ test('the real round 3: five seconds with no hit, then a haul of three meets the
     const gather = () => {
       for (let n = state.haul.ships.length; n < 3; n = state.haul.ships.length) {
         meet('wasp_swarmer', () => state.haul.ships.length > n);
-        if (state.haul.ships.length < 3) assert.doesNotMatch(line(), /lets go/);
+        if (state.haul.ships.length < 3) assert.doesNotMatch(line(), /Hits harder/);
       }
     };
     gather();

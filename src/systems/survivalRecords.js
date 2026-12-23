@@ -46,6 +46,7 @@ import {
   SWARM_RETIRED_RULESET,
 } from '../data/swarmLadder.js';
 import { SWARM_WAVE_MAX } from '../data/swarmMode.js';
+import { SWARM_HAUL_LESSON_AT } from '../data/swarmTeaching.js';
 import {
   CIRCUIT_BOSS_SEQUENCE,
   CIRCUIT_STAGE_COUNT,
@@ -1467,9 +1468,9 @@ export function bindFirstHourVerbs(bus, state) {
     }
   }));
   offs.push(bus.on('massline:throw', p => { if (p?.cut?.accepted !== false) recordToolSeen('letGo'); }));
-  offs.push(bus.on('haul:launched', () => {
+  offs.push(bus.on('haul:launched', p => {
     recordToolSeen('letGo');
-    if (bounced) recordToolSeen('throwBack');
+    if (bounced && p?.count >= SWARM_HAUL_LESSON_AT) recordToolSeen('throwBack');
   }));
   offs.push(bus.on('haul:grew', () => recordToolSeen('haul')));
   offs.push(bus.on('haul:shed', p => { if (p?.cause === 'ship') bounced = true; }));

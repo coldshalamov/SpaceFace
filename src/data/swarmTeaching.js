@@ -134,12 +134,18 @@ export const SWARM_SWING_LESSON = lesson({ id: 'swing', verb: 'rope', seen: 'hau
   touchWord: 'Rope', lines: { kbm: 'Turn hard. It whips round.' }, done: 'haulGrew' });
 export const SWARM_SWING_LESSON_AFTER_S = 5;
 
-/** His first haul is gone, in a round that still teaches the Rope. Off the glass while the Rope holds anything. */
+/**
+ * His first haul is gone, in a round that still teaches the Rope. Off the glass while the Rope holds anything,
+ * and gone for the run after one read (SWARM_TEACHING_TTL_S) or when the round is over.
+ */
 export const SWARM_WRECK_LESSON = lesson({ id: 'wreck', verb: 'rope', seen: 'wreckRope', subject: 'looseWreck', action: 'tether',
   touchWord: 'Rope', lines: { kbm: '{key} — rope a wreck. Go again.', touch: 'Tap {key} — rope a wreck. Go again.' },
   done: 'wreckRoped' });
 
-/** His haul bounced off a ship. It waits for `SWARM_HAUL_LESSON_AT` aboard again: with fewer he only bounces again. */
+/**
+ * His haul bounced off a ship. It waits for `SWARM_HAUL_LESSON_AT` aboard again: with fewer he only bounces again,
+ * and so letting go of fewer is not having done it.
+ */
 export const SWARM_BOUNCE_LESSON = lesson({ id: 'throwBack', verb: 'throw', seen: 'throwBack', subject: 'bouncedOff', action: 'tether',
   touchWord: 'Rope', lines: { kbm: '{key} lets go. Hits harder.' }, done: 'haulLaunched' });
 

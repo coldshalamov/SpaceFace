@@ -389,7 +389,8 @@ const cards = new Map();
 let roundLesson = null;
 /**
  * The lines that belong to no round, armed and in the order they go first (SIDE_LESSON_ORDER). Same record;
- * the haul's own also has { coreId, reachWu: how far the ball reaches from its core }. While one is up the
+ * the haul's own also has { coreId, reachWu: how far the ball reaches from its core }, and each counts
+ * { readS: the game seconds its words have been up, readAt: when they were last counted }. While one is up the
  * round's own line is off the glass, and comes back after it.
  */
 let sideLessons = [];
@@ -1126,6 +1127,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     const el = pinEl();
     if (!el) return;
     rl.visible = true;
+    rl.readAt = Number(state?.simTime) || 0;
     runFacts.shown.add(rl.lesson.id);
     rl.line = ''; // another line may have had the glass since: its words are still on the element
     el.hidden = false; // first, or the words are measured as nothing and placed as if they had no width
@@ -1139,8 +1141,16 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     const el = pinEl(false);
     if (el) el.hidden = true;
     pinAt = { x: NaN, y: NaN, side: '' };
+    countRead(rl);
     rl.visible = false;
     liveTeachVerb.mechanic = '';
+  }
+
+  /** Add the game seconds these words have been up since they were last counted. */
+  function countRead(rl) {
+    const simS = Number(state?.simTime) || 0;
+    rl.readS += Math.max(0, simS - rl.readAt);
+    rl.readAt = simS;
   }
 
   /** Put another lesson in the round's place, or none: the last one is done, or its round is over. */
@@ -1199,9 +1209,10 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   }
 
   /** Is there no more occasion for this line, whatever happens next? */
-  function sideLessonOver({ lesson }) {
+  function sideLessonOver({ lesson, readS }) {
     if (lesson === SWARM_SWING_LESSON) return !ropeHoldsTheRound();
-    if (lesson === SWARM_WRECK_LESSON) return runFacts.wave > SWARM_ROPE_LESSON_ROUNDS;
+    // There is always a wreck about, and a pilot who leaves the Rope empty has read it by now.
+    if (lesson === SWARM_WRECK_LESSON) return readS >= SWARM_TEACHING_TTL_S;
     if (lesson === SWARM_BOUNCE_LESSON) return !bouncedOff();
     return false;
   }
@@ -1214,9 +1225,10 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
         return id == null ? null : [id];
       }
       case 'looseWreck': {
-        // With something on the Rope the key lets go. The words stay by one wreck: which one does not matter.
+        // With something on the Rope the key lets go, and in a cast the round's line says how to throw. The words
+        // stay by one wreck: which one does not matter.
         const player = state.entities.get(state.playerId);
-        if (ropedId(state) != null || !player?.pos || player.alive === false) return null;
+        if (ropedId(state) != null || telekinesisStage(state) !== 'enemies' || !player?.pos || player.alive === false) return null;
         if (rl.visible && isLooseWreck(state.entities.get(rl.subjectIds[0])) && subjectPoint(rl.subjectIds)) return rl.subjectIds;
         const near = nearest([...state.entities.values()].filter((e) => isLooseWreck(e) && project(e.pos.x, e.pos.z)), player);
         return near ? [near.id] : [];
@@ -1250,7 +1262,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   function lessonRecord(wave, lesson) {
     lessonBeat = LESSON_BEAT_S; // read the floor on the very next frame
     return { wave, lesson, step: 'lines', visible: false, subjectIds: [], lastSeenS: -Infinity, line: '',
-      waitedS: 0, waitedAt: null, due: false, looseId: null, looseS: 0, pickId: null, pickS: 0 };
+      waitedS: 0, waitedAt: null, readS: 0, readAt: 0, due: false, looseId: null, looseS: 0, pickId: null, pickS: 0 };
   }
 
   /**
@@ -1336,6 +1348,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       rl.waitedAt = clear ? simS : null;
       if (clear) countSwing(passedS);
     }
+    const reading = shownLesson();
+    if (reading) countRead(reading);
     dropSideLessons(sideLessonOver);
     // While the haul's own word is beside the ball nothing else speaks.
     const word = clear && sideLessons.length > 0 && simS < haulWordUntilS;
@@ -1497,10 +1511,11 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       retireMechanics([SWARM_TEACH_MECHANIC.ropeThrow, SWARM_TEACH_MECHANIC.throw]);
       ropeLetGo();
     }));
-    unsubs.push(bus.on('haul:launched', () => {
+    unsubs.push(bus.on('haul:launched', (p) => {
       runFacts.aboard = 0;
-      if (runFacts.bounced) runFacts.did.add('throwBack');
       ropeLetGo();
+      if (!(p?.count >= SWARM_HAUL_LESSON_AT)) return; // too few to hit harder: he has not done that yet
+      if (runFacts.bounced) runFacts.did.add('throwBack');
       lessonDone('haulLaunched');
     }));
     unsubs.push(bus.on('haul:grew', (p) => {
@@ -1597,6 +1612,12 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       }
       // The round's one lesson waits for its moment; a new round drops the last round's.
       setRoundLesson(isSwarmRun(state) ? lessonForRound(wave) : null);
+      // "Rope a wreck" is for the moment his haul is gone, not for the next round's opening. If he never
+      // got to read it, the next haul he loses is his first.
+      if (sideLessons.some((rl) => rl.lesson === SWARM_WRECK_LESSON) && !runFacts.shown.has(SWARM_WRECK_LESSON.id)) {
+        runFacts.lostHaul = false;
+      }
+      endSideLessons((rl) => rl.lesson === SWARM_WRECK_LESSON);
       const retry = retryCounter;
       retryCounter = null;
       if (retry && isSwarmRun(state) && state.run.arenaId === retry.arenaId && state.run.seed === retry.seed) {
