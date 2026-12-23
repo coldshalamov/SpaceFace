@@ -2526,8 +2526,6 @@ export const survivalWave = {
       const type = typeof call.type === 'string' ? call.type : 'wasp_swarmer';
       const rosterRow = this._swarm && Array.isArray(this._swarm.roster)
         ? this._swarm.roster.find((row) => row && row.enemyId === type) : null;
-      this._emit('alert', { key: 'swarm-pack-call', sev: 'danger',
-        text: 'ENEMY CALLING REINFORCEMENTS', ttl: 3 });
       // The caller's own coordinates ride the telegraph so the presentation layer can put the
       // signal flare and beacon ring on the calling hull, and packCallUntil lets the target
       // panel read CALLING PACK for exactly the reinforcement lead time.

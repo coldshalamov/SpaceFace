@@ -860,7 +860,7 @@ function enemyTells({ state, spawn }) {
   const events = [], placed = [];
   kinds.forEach((id, i) => {
     const row = Math.floor(i / 5);
-    const pos = { x: pl.pos.x + (i % 5 - 2) * 66, z: pl.pos.z + (row ? 52 : -52) };
+    const pos = { x: pl.pos.x - 165 + (i % 5) * 68, z: pl.pos.z + (row ? 52 : -52) };
     const e = spawn({ ...makeEnemySpawnSpec(id, 1, pos), rot: row ? -1.2 : 1.2 });
     if (!e) return;
     e.data.runCohort = 'survival';

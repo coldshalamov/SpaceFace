@@ -188,12 +188,11 @@ function emitHullTell(field, signal, e, x, z, k, duration, c) {
       bar(field, x, y, z, h, r, -0.86, -0.5, Math.PI / 2, 0.6, 0.2, on, c);
       forward = -0.86; side = 0.5; dx = -fz; dz = fx; span = 0.6; size = 0.2; gain = still ? 0.7 : 1.55 - on; break;
     }
-    // Two gun drums, each spinning on its own side of the hull.
-    case 'drums': {
-      const ox = 0.26 * Math.cos(phase), oz = 0.26 * Math.sin(phase);
-      bar(field, x, y, z, h, r, 0.2 + ox, -0.66 - oz, 0, 0, 0.26, 0.6 + 0.6 * load, c);
-      forward = 0.2 + ox; side = 0.66 + oz; size = 0.26; gain = 0.6 + 0.6 * load; break;
-    }
+    // Two gun drums, one on each flank: a short bar whirling the other way to its twin.
+    case 'drums':
+      bar(field, x, y, z, h, r, 0.2, -0.85, phase, 1.1, 0.22, 0.8 + 0.7 * load, c);
+      forward = 0.2; side = 0.85; span = 1.1; size = 0.22; gain = 0.8 + 0.7 * load;
+      dx = Math.cos(h - phase); dz = Math.sin(h - phase); break;
     // Shutters folded along the hull swing out to a wall.
     case 'shutters': {
       const a = Math.PI / 2 * load;

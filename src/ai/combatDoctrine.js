@@ -20,7 +20,7 @@ import { SCISSORWAKE } from '../data/scissorwake.js';
 import { validMothlightGunCadence } from '../data/mothlight.js';
 
 import { CombatDoctrineId, STALKER_REJOIN_RANGE_WU } from '../data/aiPhaseTable.js';
-import { SWARM_FIGHT_PAIRS, pairReach } from '../data/aiBehaviours.js';
+import { SWARM_FIGHT_PAIRS, pairRadius, pairReach } from '../data/aiBehaviours.js';
 import { phaseGeometry } from './core/geometry.js';
 
 export { CombatDoctrineId };
@@ -161,7 +161,14 @@ const RANGED_RETREAT_MAX_TICKS = 180;
 // Panic floor for the disengager ring. Post-A5 the shared engagement envelope is ~240-280 WU and
 // faction presence standoffs sample inside it, so the press trigger must sit below the lowest
 // authored standoff band (170 WU) instead of above the doctrine's own 240 WU default orbit.
-export const RANGED_PRESS_FLOOR_WU = 140;
+const RANGED_PRESS_FLOOR_WU = 140;
+// In a Swarm a gunner stands at the rim of the picture, and leaves once the pilot is halfway to it.
+const RIM_POST = 0.92;
+const RIM_PRESSED = 0.5;
+export function gunnerPressed(dx, dz, swarm) {
+  return swarm ? pairReach(dx, dz, SWARM_FIGHT_PAIRS.fire) < RIM_PRESSED
+    : dx * dx + dz * dz < RANGED_PRESS_FLOOR_WU * RANGED_PRESS_FLOOR_WU;
+}
 // A committed corridor is owed its volley once announced. A window measured in ticks assumed the
 // standoff's faceTarget tracking left the nose nearly aligned at cue time; a heavy hull handed the
 // telegraph mid heading-flip (an enemy-mind crossing can carry well over 1 rad/s) slews onto the
@@ -1099,8 +1106,9 @@ export function updateRanged(record, tick, self, target, distance) {
   // cruise exceeds the threshold self-interrupted every ingress and orbited in retreat forever,
   // never reaching charge_cue (measured on fast survey hulls at cruise ~60+).
   const press = targetPressSpeed(self, target);
+  const rim = runReach(record, self, target, SWARM_FIGHT_PAIRS.fire);
   const pressFloor = stalker ? STALKER_MIN_FIRE_RANGE_WU : RANGED_PRESS_FLOOR_WU;
-  if (distance < pressFloor || press > 55) {
+  if ((rim == null ? distance < pressFloor : rim < RIM_PRESSED) || press > 55) {
     if (record.phase !== egressPhase) {
       record.outcome = 'closing_interrupt';
       enter(record, egressPhase, tick, null);
@@ -1111,7 +1119,7 @@ export function updateRanged(record, tick, self, target, distance) {
     // The relocation leg ends once the hull is back outside the lock band; the timeout keeps a
     // pressed-forever stalker from circling in egress and never re-engaging. advanceCycle
     // re-picks the flank — the leg itself flipped the side at entry.
-    if (distance >= STALKER_REJOIN_RANGE_WU || age >= STALKER_RELOCATE_MAX_TICKS) {
+    if ((rim == null && distance >= STALKER_REJOIN_RANGE_WU) || age >= STALKER_RELOCATE_MAX_TICKS) {
       advanceCycle(record, tick, 'outer_standoff');
     }
     return;
@@ -1127,7 +1135,7 @@ export function updateRanged(record, tick, self, target, distance) {
     // inside RANGED_PRESS_FLOOR_WU the interrupt fires regardless of press, so a point-blank
     // chase (distance < 140) still pins the panic leg — outside this doctrine's volley envelope
     // by design.
-    if ((distance >= 520 && press < 10) || age >= RANGED_RETREAT_MAX_TICKS) {
+    if (((rim == null ? distance >= 520 : rim >= RIM_POST) && press < 10) || age >= RANGED_RETREAT_MAX_TICKS) {
       // Release a stale egress point before re-arming: a disabled-target break pins this leg
       // with a flightPoint 960 WU out (beginEgress -> egressPoint), and a set flightPoint
       // outranks every maneuver in the planner — without the release the re-armed cycle
@@ -1169,7 +1177,7 @@ export function updateRanged(record, tick, self, target, distance) {
   // band orbited in outer_standoff forever. Retreat is checked first, so the floor stays panic
   // territory; it lives below the 240-280 WU A5 envelope the authored standoff bands orbit in.
   if (record.phase === 'outer_standoff' && age >= RANGED_REPOSITION_TICKS
-    && distance >= RANGED_PRESS_FLOOR_WU && distance <= 1100) {
+    && (rim == null ? distance >= RANGED_PRESS_FLOOR_WU && distance <= 1100 : rim <= 1)) {
     enter(record, 'charge_cue', tick, stalker ? 'sensor_ghost' : 'weapon_charge');
     // The corridor commits at the telegraph, not at the shot: the nose holds this forecast bearing
     // through the wind-up and the fire window can only refine inside a small bound, so a timed
@@ -1197,6 +1205,7 @@ export function updateRanged(record, tick, self, target, distance) {
     }
   }
   else if (record.phase === 'reset' && age >= RANGED_RESET_TICKS) advanceCycle(record, tick, 'outer_standoff');
+  if (record.phase === 'fire_window') holdFireOffTheGlass(record, self, target);
 }
 
 /**
@@ -1483,12 +1492,12 @@ export function updateMineLayer(record, tick, self, target, distance) {
   const age = tick - record.phaseStartedTick;
   const swarm = self?.swarmSpecialistKind === 'jackal';
   const tuning = SWARM_SPECIALIST_TUNING.jackal;
-  if (record.phase === 'flank' && distance <= MINE_FLANK_RANGE_WU) enter(record, 'wake_cue', tick, 'wake_mines');
+  if (record.phase === 'flank' && runMayStart(record, self, target, distance, MINE_FLANK_RANGE_WU)) enter(record, 'wake_cue', tick, 'wake_mines');
   else if (record.phase === 'wake_cue' && age >= (swarm ? Math.max(tuning.windupTicks, doctrineTellTicks(record)) : doctrineTellTicks(record))) enter(record, 'mine_drop', tick, null);
   else if (record.phase === 'mine_drop' && age >= (swarm ? tuning.activeTicks : MINE_DROP_TICKS)) {
     beginEgress(record, 'disengage', tick, self, target, 'wake_seeded');
   } else if (record.phase === 'disengage' && age >= MINE_DISENGAGE_TICKS &&
-    (distance >= 520 || age >= MINE_DISENGAGE_MAX_TICKS)) {
+    (runHasCleared(record, self, target, distance, 520) || age >= MINE_DISENGAGE_MAX_TICKS)) {
     beginReform(record, tick);
   } else if (record.phase === 'reform' && age >= MINE_REFORM_TICKS) {
     advanceCycle(record, tick, 'flank');
@@ -1689,6 +1698,11 @@ function projectOrder(record, target, directive, factionBehavior, self, order) {
     || phase === 'regroup' || phase === 'broadside_shift' || phase === 'relocate';
   if (factionBehavior && !isEgress && !IDENTITY_OWNED_RANGE_DOCTRINES.has(doctrineId)) {
     preferredRange = factionBehavior.preferredRange;
+  }
+  if (record.swarmTellFloor && phase !== 'retreat' && target?.pos && self?.pos
+    && (doctrineId === CombatDoctrineId.RANGED_DISENGAGER || doctrineId === CombatDoctrineId.RANGED_STALKER)) {
+    const dx = target.pos.x - self.pos.x, dz = target.pos.z - self.pos.z, length = Math.hypot(dx, dz) || 1;
+    preferredRange = RIM_POST * pairRadius(dx / length, dz / length, SWARM_FIGHT_PAIRS.fire);
   }
   // Vent press (src/ai/ventPress.js): a crew that saw the pilot's guns vent tightens whatever band
   // it is holding for the window. Egress keeps its egress range; the stamp self-expires.

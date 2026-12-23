@@ -77,6 +77,14 @@ export const PACK_ARCHETYPES = Object.freeze({
     interest: { goal: 1.25, flow: 0.1, cohesion: 0.1, side: 0.12 },
     danger: { hazard: 1, body: 0.85 },
   }),
+  // The Ghost is the same gunner under the stalker's clock: after each shot it slides to the other flank.
+  quiet_ghost: row({
+    doctrineId: 'ranged_stalker', useDoctrine: true,
+    attack: 'gun_hold', speed: 85, strikeSpeedMult: 1, ringWU: 280,
+    separationWU: 90, dodgeTier: 'light',
+    interest: { goal: 1.25, flow: 0.1, cohesion: 0.1, side: 0.12 },
+    danger: { hazard: 1, body: 0.85 },
+  }),
   // The existing brawler doctrine owns the warning, limited firing arc,
   // fixed charge point and breakaway. Only the hull's handling lives here.
   bruiser_brawler: row({
@@ -176,6 +184,10 @@ export const SWARM_PACK_ARCHETYPES = Object.freeze({
   load_tug: onTheGlass('load_tug'),
   // A ram stops dead and rocks back on its heels while the blade heats.
   bruiser_brawler: onTheGlass('bruiser_brawler', { windupSpeedMult: -0.35, separationWU: 50 }),
+  // Gunners post at the rim of the picture; a Jackal sweeps across it and drops its mines where they show.
+  lancer_sniper: onTheGlass('lancer_sniper', { separationWU: 50 }),
+  quiet_ghost: onTheGlass('quiet_ghost', { separationWU: 50 }),
+  mine_layer_jackal: onTheGlass('mine_layer_jackal', { separationWU: 50 }),
   // The raiders and the law hang in the picture long enough to be read.
   reaver_pirate: onTheGlass('reaver_pirate', { windupSpeedMult: 0.35, separationWU: 40 }),
   corsair_raider: onTheGlass('corsair_raider', { windupSpeedMult: 0.45, separationWU: 50 }),

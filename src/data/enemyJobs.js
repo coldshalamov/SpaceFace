@@ -59,7 +59,7 @@ export const ENEMY_TELLS = Object.freeze({
   wall: tell('prow', 0.5, 'sfx_doctrine_brawler_commit', 0.84),
   skirmish: tell('wings', 2, 'sfx_doctrine_flyby', 0.91),
   deny: tell('rotor', 1, 'sfx_doctrine_escort_screen', 1.2),
-  seize: tell('hook', 0.75, 'sfx_doctrine_tether_spool'),
+  seize: tell('hook', 0.75, 'sfx_doctrine_tether_spool', 1, { answer: 'Tow it in.' }),
   source: tell('bay', 0.3, 'sfx_doctrine_capital_broadside', 0.85),
 });
 
@@ -76,7 +76,7 @@ export const ENEMY_JOBS = Object.freeze({
   lancer_sniper: row('reach', 'pack', 4, 'charge_cue'),
   load_tug: row('wall', 'pack', 3, 'weapon_charge'),
   mothlight: row('deny', 'pack+', 5, 'weapon_charge'),
-  quiet_ghost: row('seize', 'pack+', 4, 'shimmer_ripple'),
+  quiet_ghost: row('seize', 'pack', 4, 'shimmer_ripple'),
   bruiser_brawler: row('wall', 'pack', 5),
   kilnback: row('wall', 'pack+', 5),
   corsair_raider: row('skirmish', 'pack', 4, 'lance_cue'),

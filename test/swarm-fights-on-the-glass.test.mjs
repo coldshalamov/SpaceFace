@@ -109,7 +109,8 @@ test('a Dart lights its fuse inside the dive pair', () => {
 test('only a Swarm fighter gets the glass rows, and rounds one and two wait inside a crate\'s swing', () => {
   assert.equal(packArchetypeFor('wasp_swarmer'), PACK_ARCHETYPES.wasp_swarmer);
   assert.equal(packArchetypeFor('wasp_swarmer', true), SWARM_PACK_ARCHETYPES.wasp_swarmer);
-  assert.equal(packArchetypeFor('lancer_sniper', true), PACK_ARCHETYPES.lancer_sniper);
+  assert.equal(packArchetypeFor('lancer_sniper'), PACK_ARCHETYPES.lancer_sniper);
+  assert.equal(!!packArchetypeFor('quiet_ghost').adventure, false, 'an Adventure Ghost still snipes from far out');
   const w = world([[400, 0]], 'wasp_swarmer', { swarm: false });
   w.step();
   assert.equal(w.brain.records.get(2).arch, PACK_ARCHETYPES.wasp_swarmer);
@@ -118,20 +119,25 @@ test('only a Swarm fighter gets the glass rows, and rounds one and two wait insi
   assert.ok(place(3, 0) >= 120, 'from round three you go to them or bring a bigger haul');
 });
 
-test('round six, a pilot who sits still: a Bruiser only winds up and fires from inside the picture', { timeout: 300_000 }, async (t) => {
-  const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave: 6 });
-  t.after(() => runtime.dispose());
-  const reach = (at, pair) => pairReach(at.x - player.pos.x, at.z - player.pos.z, pair);
-  const lit = [], shots = [];
-  const bruiser = (id) => { const e = state.entities.get(id); return e?.data?.runCohort === 'survival' && kindOf(e) === 'bruiser_brawler' ? e : null; };
-  bus.on('ai:telegraph', (p) => { const e = bruiser(p.entityId); if (e && p.phase !== 'incoming_mass') lit.push(reach(e.pos, dive)); });
-  bus.on('combat:fire', (p) => { const e = bruiser(p.ownerId); if (e) shots.push(reach(p.origin || p.pos || e.pos, fire)); });
-  noteSwarmPilotAction(state);
-  for (let i = 0; i < 40 * 60; i++) { player.hull = player.hullMax; runtime.step(DT); }
-  assert.ok(lit.length >= 4 && shots.length >= 6, `they charge and fire (${lit.length} runs, ${shots.length} shots)`);
-  assert.ok(Math.max(...lit) <= 1.1, `lit at ${Math.max(...lit).toFixed(2)}`);
-  assert.ok(Math.max(...shots) <= 1.05, `shot from ${Math.max(...shots).toFixed(2)}`);
-});
+// Round seven also flies the harmless Gold Wasp through the room: the Lancers' business is with the pilot.
+for (const [round, kind, runs, shotsAtLeast] of [[6, 'bruiser_brawler', 4, 6], [7, 'lancer_sniper', 8, 8], [8, 'mine_layer_jackal', 4, 8], [13, 'quiet_ghost', 6, 6]]) {
+  test(`round ${round}, a pilot who sits still: every ${kind} winds up and fires from inside the picture`, { timeout: 300_000 }, async (t) => {
+    const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave: round });
+    t.after(() => runtime.dispose());
+    const reach = (at, pair) => pairReach(at.x - player.pos.x, at.z - player.pos.z, pair);
+    const lit = [], shots = [];
+    const one = (id) => { const e = state.entities.get(id); return e?.data?.runCohort === 'survival' && kindOf(e) === kind ? e : null; };
+    bus.on('ai:telegraph', (p) => { const e = one(p.entityId); if (e && p.phase !== 'incoming_mass') { lit.push(reach(e.pos, dive)); assert.equal(p.targetId, player.id); } });
+    bus.on('combat:fire', (p) => { const e = one(p.ownerId); if (e) shots.push(reach(p.origin || p.pos || e.pos, fire)); });
+    noteSwarmPilotAction(state);
+    for (let i = 0; i < 40 * 60; i++) { player.hull = player.hullMax; runtime.step(DT); }
+    assert.ok(lit.length >= runs && shots.length >= shotsAtLeast, `they wind up and fire (${lit.length} runs, ${shots.length} shots)`);
+    assert.ok(Math.max(...lit) <= 1.1, `lit at ${Math.max(...lit).toFixed(2)}`);
+    // A Jackal lays its line across the picture and may drop the last mine on the way out.
+    const off = shots.filter((r) => r > 1.05).length;
+    assert.ok(off <= (kind === 'mine_layer_jackal' ? shots.length * 0.15 : 0), `${off} of ${shots.length} from outside`);
+  });
+}
 
 test('the first three Wasps go down and the next seven are diving within six seconds', { timeout: 300_000 }, async (t) => {
   const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave: 1 });

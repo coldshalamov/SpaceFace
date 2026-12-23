@@ -1,4 +1,4 @@
-import { RANGED_PRESS_FLOOR_WU } from '../combatDoctrine.js';
+import { gunnerPressed } from '../combatDoctrine.js';
 
 // Borrow the sensor owner's ephemeral batch. It carries ship, tether,
 // objective and hazard contacts together. No contact object may escape this
@@ -190,7 +190,7 @@ export function pressedOnPost(row) {
   if (row.arch.attack !== 'gun_hold' || !row.fire.combatDoctrine?.aimCommit || !row.target?.pos) return false;
   const dx = row.target.pos.x - row.entity.pos.x;
   const dz = row.target.pos.z - row.entity.pos.z;
-  return dx * dx + dz * dz < RANGED_PRESS_FLOOR_WU * RANGED_PRESS_FLOOR_WU;
+  return gunnerPressed(dx, dz, !!row.arch.pairs);
 }
 
 // The same doctrine runtime and event publisher serve both the squad
