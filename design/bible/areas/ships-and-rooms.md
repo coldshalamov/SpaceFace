@@ -92,7 +92,7 @@
 
 **Check.** Let go while circling. The haul comes round and hits something.
 
-**Now.** Partly — the core and sling are live, `src/systems/lagrangeCrucible.js`. Feeding is not.
+**Now.** Partly — the core, the sling and the once-round throw are live, `src/systems/lagrangeCrucible.js`; the well and its wrecks are `src/render/arenaSets/lagrangeWell.js`. Feeding is not.
 
 **Picture.** Yes: P11
 

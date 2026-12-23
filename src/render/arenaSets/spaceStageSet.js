@@ -21,10 +21,10 @@ import { isReleaseAssetMode } from '../releaseMode.js';
 import {
   mountBelowPlanePlanet,
   mountPerimeterGatesAndBuoys,
-  mountSingularityVortex,
   mountThermalPlume,
   mountWarmIslandShimmer,
 } from './spaceArenaKit.js';
+import { mountLagrangeWell } from './lagrangeWell.js';
 
 export function preloadThemedRocks({ arenaId, renderer, isActive, signal, loadPart = loadAuthoredPart, owner = `arena-stage-set:${arenaId}` }) {
   if (!renderer) return Promise.resolve();
@@ -90,10 +90,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
       readyTasks.push(planet.ready);
     }
     if (level.vortex) {
-      vortex = mountSingularityVortex(ctx, {
-        ...level.vortex,
-        accentHex: level.vortex.accentHex ?? 0x6ad4ff,
-      });
+      vortex = mountLagrangeWell(ctx, level.vortex);
     }
     if (level.plume) {
       plume = mountThermalPlume(ctx, {
@@ -119,17 +116,10 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
     }
   }
 
-  // The accretion glow is a real source: a warm stationary pool at the core lights the hulls and
-  // plate edges near it (the level's cyan 'core' light stays as the cold skirt).
-  const accretionLight = level?.vortex ? {
-    id: 'accretion', color: 0xffb066, x: level.vortex.x, z: level.vortex.z, y: 70,
-    intensity: 30000, range: 780, priority: 1,
-  } : null;
   // Practical local pools ride Nocturne's fixed GPU slots, never raw THREE.PointLights.
   if (nocturne && typeof nocturne.createLight === 'function') {
-    const defs = [...lightDefs, ...[accretionLight].filter(Boolean)];
-    for (let i = 0; i < defs.length; i++) {
-      const def = defs[i];
+    for (let i = 0; i < lightDefs.length; i++) {
+      const def = lightDefs[i];
       try {
         const light = nocturne.createLight(`arena-stage:${arenaId}:${i}`, 'point', {
           color: def.color,
@@ -154,16 +144,15 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
     omitDeck: true,
     spaceLevel: true,
     ready: Promise.all(readyTasks).then(() => undefined),
-    /**
-     * A hull went down the throat. `x`,`z` are the hull's sim-world position, `scale` its half-length
-     * in WU. Plays the 0.4 s stretch-and-flare on a ghost; the real entity is already gone.
-     */
+    /** A hull went down the throat: `x`,`z` its place in the world, `scale` its half-length. It is already gone. */
     swallow(info) {
       if (!vortex || !info) return false;
       const cx = level.vortex.x;
       const cz = level.vortex.z;
       return vortex.swallow({ x: info.x - center.x - cx, z: info.z - center.z - cz, scale: info.scale });
     },
+    /** The core has hold of this live body, or (`slung`) has just thrown it on. */
+    ride(body, slung) { vortex?.ride(body, slung); },
     frame(dt, frameOpts = {}) {
       const membrane = frameOpts && typeof frameOpts.toLocal === 'function'
         ? frameOpts
@@ -174,7 +163,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
       const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
       clockS += safeDt;
       for (let i = 0; i < frameHandlers.length; i++) {
-        frameHandlers[i](safeDt, { motionReduce, flashReduce, clock: clockS });
+        frameHandlers[i](safeDt, { motionReduce, flashReduce, clock: clockS, center });
       }
       if (membrane) membrane.toLocal(center, local);
       else { local.x = center.x; local.z = center.z; }

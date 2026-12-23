@@ -80,3 +80,51 @@ test('a launched rock routes its impact through combat as thrown mass', () => {
     assert.equal(kills[0].presentation.cause, 'body_collision');
   } finally { collisions.destroy(); swarmArena.destroy(); }
 });
+
+import { isLagrangeRide } from '../src/systems/lagrangeCrucible.js';
+
+/** Fly the body on what the room does to it alone. Returns how far round it went and the distances it kept. */
+function flyFree(h, seconds) {
+  const level = ensureSwarmSpaceLevel(h.state), at = { x: level.at.x + LAGRANGE_CORE.x, z: level.at.z + LAGRANGE_CORE.z };
+  let turned = 0, last = Math.atan2(h.body.pos.z - at.z, h.body.pos.x - at.x), near = Infinity, far = 0, rides = 0;
+  for (let i = 0; i < seconds * 60 && h.events.length === 0; i++) {
+    h.state.tick++; h.state.simTime += 1 / 60; swarmArena.update();
+    for (const j of consumePhysicsCommand(h.body)?.impulses || []) {
+      h.body.vel.x += j.x / h.body.physicsBody.mass; h.body.vel.z += j.z / h.body.physicsBody.mass;
+    }
+    if (isLagrangeRide(h.body, h.state.tick)) {
+      const r = Math.hypot(h.body.pos.x - at.x, h.body.pos.z - at.z);
+      near = Math.min(near, r); far = Math.max(far, r); rides++;
+    }
+    h.body.pos.x += h.body.vel.x / 60; h.body.pos.z += h.body.vel.z / 60;
+    const a = Math.atan2(h.body.pos.z - at.z, h.body.pos.x - at.x);
+    turned += Math.atan2(Math.sin(a - last), Math.cos(a - last)); last = a;
+  }
+  return { turned: Math.abs(turned), near, far, rides };
+}
+
+test('a load the pilot lets go while circling goes once round the core and leaves faster', () => {
+  const h = setup(), told = []; h.sample(0, 500);
+  swarmArena.bus.on('lagrange:ride', p => told.push(p.entityId));
+  h.body.data = { thrownByPlayerUntil: h.state.simTime + 3 };
+  const before = Math.hypot(h.body.vel.x, h.body.vel.z), flight = flyFree(h, 20);
+  assert.ok(flight.turned > Math.PI * 2, `went ${flight.turned} radians round`);
+  assert.ok(flight.near > 400 && flight.far < 600, `kept its circle: ${flight.near} to ${flight.far}`);
+  assert.equal(h.events.length, 1);
+  assert.ok(Math.abs(Math.hypot(h.body.vel.x, h.body.vel.z) - before * 1.6) < 5);
+  assert.ok(h.body.vel.z > before * 1.5, 'on the way it was thrown');
+  assert.ok(h.body.data.thrownByPlayerUntil > h.state.simTime, 'still his throw when it lands');
+  assert.deepEqual(told, [h.body.id], 'the picture is told once');
+  h.events.length = 0;
+  assert.equal(flyFree(h, 8).rides, 0, 'one lap a throw');
+  assert.equal(h.events.length, 0, 'and one kick');
+  swarmArena.destroy();
+});
+
+test('a rock nobody threw, and a load still on the Rope, are not carried round', () => {
+  let h = setup(); h.sample(0, 500); h.body.data = {};
+  assert.equal(flyFree(h, 6).rides, 0); swarmArena.destroy();
+  h = setup(); h.sample(0, 500); h.body.data = { thrownByPlayerUntil: 1e9 };
+  h.state.player.tether = { active: true, targetId: h.body.id };
+  assert.equal(flyFree(h, 6).rides, 0); swarmArena.destroy();
+});

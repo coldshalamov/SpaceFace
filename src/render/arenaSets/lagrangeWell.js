@@ -1,0 +1,582 @@
+// Lagrange's core as a well you look down: space falls away in a funnel to a small dead star, and what
+// was lost in the yard goes round it far below the flight plane.
+//
+// Two draws. `space-arena-well` is everything that glows: the dust on the funnel, the throat at flight
+// height, the star, and the wake of a load on its way round. `space-arena-wrecks` is every rock and wreck
+// in one buffer. Both move in the vertex shader from one clock, so a frame writes a few uniforms.
+//
+// The funnel leans along the chase camera's fixed line of sight. Over the throat you look straight down it
+// at the star, and from anywhere else in the room the star stands on the side the pull comes from.
+//
+// Presentation only. Nothing here is higher than WRECK_CEILING_Y, except the throat, which does swallow.
+
+import * as THREE from 'three';
+
+const TAU = Math.PI * 2;
+export const WELL_RIM_WU = 1500;
+export const WELL_FLOOR_WU = 30;
+export const WELL_DEPTH_WU = 2000;
+const RIM_DEPTH_WU = 380;
+/** Nothing opaque reaches higher: what you see down there is well under every hull. */
+export const WRECK_CEILING_Y = -70;
+/** cot(60 degrees): the camera looks along +z and down (tabletopPolicy). */
+const LEAN = 0.577;
+const MOUTH_WU = 270;
+const STAR_GLOW_WU = 330;
+const WAKE_STEPS = 40;
+const WAKE_MAX_S = 14;
+const SWALLOW_S = 0.7;
+const SWALLOW_POOL = 6;
+const KIND = Object.freeze({ dust: 0, mouth: 1, star: 2, wake: 3 });
+
+/**
+ * Height of the wall at distance `r` from the axis. A wide bowl, not a pipe: from the launch pocket the
+ * whole slope between you and the star has to stay in the picture.
+ */
+export function wellFloorAt(r) {
+  return -(RIM_DEPTH_WU + (WELL_DEPTH_WU - RIM_DEPTH_WU) * (1 - Math.min(1, r / WELL_RIM_WU)) ** 1.4);
+}
+
+function seededUnit(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// --- the dust sheet ---------------------------------------------------------------------------------
+
+/** Tiling noise. Red is fine streaks lying along v, green is broad banks. */
+function dustPixels(size) {
+  const rand = seededUnit(0x1a62a9);
+  const layer = (nx, ny) => {
+    const grid = Float32Array.from({ length: nx * ny }, rand);
+    return (u, v) => {
+      const x = u * nx, y = v * ny, x0 = Math.floor(x), y0 = Math.floor(y);
+      const fx = x - x0, fy = y - y0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+      const at = (i, j) => grid[((y0 + j) % ny) * nx + ((x0 + i) % nx)];
+      return (at(0, 0) * (1 - sx) + at(1, 0) * sx) * (1 - sy) + (at(0, 1) * (1 - sx) + at(1, 1) * sx) * sy;
+    };
+  };
+  const bankA = layer(5, 3), bankB = layer(11, 7), streakA = layer(38, 5), streakB = layer(90, 9), fine = layer(160, 22);
+  const out = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = x / size, v = y / size;
+      const bank = bankA(u, v) * 0.65 + bankB(u, v) * 0.35;
+      const streak = (streakA(u, v) * 0.5 + streakB(u, v) * 0.32 + fine(u, v) * 0.18) ** 2 * 1.9;
+      const i = (y * size + x) * 4;
+      out[i] = Math.min(255, streak * 255);
+      out[i + 1] = Math.min(255, bank * 255);
+      out[i + 3] = 255;
+    }
+  }
+  return out;
+}
+
+function dustTexture(size) {
+  const texture = new THREE.DataTexture(dustPixels(size), size, size, THREE.RGBAFormat);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+// --- the well: dust, throat, star and wake in one additive draw --------------------------------------
+
+const WELL_VERT = /* glsl */`
+uniform float uClock;
+uniform vec4 uRide;   // angle, radius, way round, strength
+attribute vec4 aWell; // kind, and three numbers that kind reads
+varying vec4 vWell;
+void main() {
+  vec3 p = position;
+  vWell = aWell;
+  if (aWell.x > 2.5) {
+    // The wake lies on the circle the load is riding, behind it.
+    float behind = aWell.y * 1.15 + 0.03;
+    float a = uRide.x - uRide.z * behind;
+    // Which side is which turns over with the way round, so the strip always faces up.
+    float r = uRide.y - aWell.z * uRide.z * (1.5 + 7.0 * (1.0 - aWell.y)) * step(0.001, uRide.w);
+    p = vec3(cos(a) * r, 0.0, sin(a) * r);
+  } else if (aWell.x > 0.5 && aWell.x < 1.5) {
+    // A steady turn at flight height, the same way round as the wrecks.
+    float a = uClock * 0.5;
+    p.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * p.xz;
+  }
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}
+`;
+
+const WELL_FRAG = /* glsl */`
+uniform sampler2D uDust;
+uniform float uClock;
+uniform float uThroat;
+uniform float uFlare;
+uniform vec4 uRide;
+varying vec4 vWell;
+void main() {
+  vec3 col;
+  if (vWell.x < 0.5) {
+    // y: turns round the axis, z: ln(r), w: r
+    float r = vWell.w;
+    float spiral = vWell.y + vWell.z * 0.42;
+    float fall = vWell.z * 0.55 + uClock * 0.012;
+    vec4 near = texture2D(uDust, vec2(spiral * 3.0 + uClock * 0.0035, fall));
+    vec4 far = texture2D(uDust, vec2(spiral * 1.0 + uClock * 0.0021, fall * 0.6 + 0.37));
+    float bank = smoothstep(0.44, 0.80, far.g * 0.75 + near.g * 0.25);
+    float streak = near.r * near.r * (0.22 + 1.5 * bank) + far.r * 0.30 * bank;
+    // Quiet where the round opens, thickest in the band a throw can ride, dark again before the star.
+    float reach = smoothstep(1480.0, 620.0, r);
+    float lane = smoothstep(860.0, 700.0, r) * smoothstep(250.0, 400.0, r);
+    float deep = smoothstep(34.0, 230.0, r);
+    float light = (streak * (0.17 + 0.36 * lane) + bank * 0.03) * reach * mix(0.16, 1.0, deep);
+    col = mix(vec3(0.045, 0.105, 0.24), vec3(0.50, 0.68, 1.0), clamp(light * 1.5, 0.0, 1.0)) * light;
+    // The star lights the last of the wall.
+    col += vec3(0.34, 0.52, 0.95) * 0.5 * pow(1.0 - smoothstep(30.0, 150.0, r), 2.0) * (0.35 + streak);
+  } else if (vWell.x < 1.5) {
+    // The throat at flight height. y, z: position over the mouth's radius
+    float r = length(vWell.yz);
+    if (r >= 1.0) discard;
+    float a = atan(vWell.z, vWell.y);
+    float arms = texture2D(uDust, vec2(a / 6.2831853 * 2.0 + log(max(r, 0.05)) * 0.9, r * 0.8)).r;
+    float lip = smoothstep(uThroat * 0.80, uThroat, r) * (1.0 - smoothstep(uThroat, uThroat * 1.55, r));
+    float skirt = smoothstep(uThroat * 0.86, uThroat * 1.05, r) * pow(1.0 - r, 2.2);
+    col = vec3(0.60, 0.80, 1.0) * lip * arms * (0.25 + arms) * 0.42 + vec3(0.14, 0.30, 0.70) * skirt * arms * 0.40;
+  } else if (vWell.x < 2.5) {
+    // y, z: position over the glow's radius
+    float r = length(vWell.yz);
+    if (r >= 1.0) discard;
+    float disc = 1.0 - smoothstep(0.085, 0.105, r);
+    float halo = pow(1.0 - r, 5.0);
+    col = vec3(0.86, 0.94, 1.0) * disc * (3.2 + uFlare * 3.0)
+      + vec3(0.30, 0.52, 1.0) * halo * (0.85 + uFlare * 1.6);
+  } else {
+    // y: how far behind, z: across
+    float across = 1.0 - vWell.z * vWell.z;
+    float tail = (1.0 - vWell.y) * (1.0 - vWell.y) * smoothstep(0.0, 0.07, vWell.y) * 0.55;
+    float grain = texture2D(uDust, vec2(vWell.z * 0.12 + 0.4, vWell.y * 0.8 + uClock * 0.7)).r;
+    col = mix(vec3(0.20, 0.44, 1.0), vec3(0.88, 0.95, 1.0), across * tail)
+      * across * tail * (0.45 + grain * 1.3) * uRide.w;
+  }
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}
+`;
+
+function wellMaterial(texture, throat = 0.35) {
+  return new THREE.ShaderMaterial({
+    name: 'SF_Lagrange_Well',
+    vertexShader: WELL_VERT,
+    fragmentShader: WELL_FRAG,
+    uniforms: {
+      uDust: { value: texture },
+      uClock: { value: 0 },
+      uThroat: { value: throat },
+      uFlare: { value: 0 },
+      uRide: { value: new THREE.Vector4(0, 500, 1, 0) },
+    },
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+    fog: false,
+  });
+}
+
+function wellGeometry() {
+  const position = [], well = [], index = [];
+  const grid = (columns, rows, vertex) => {
+    const base = position.length / 3;
+    for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) vertex(i / columns, j / rows);
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < columns; i++) {
+        const a = base + j * (columns + 1) + i, c = a + columns + 1;
+        index.push(a, c, a + 1, a + 1, c, c + 1);
+      }
+    }
+  };
+  // The wall, evenly spaced in ln(r), its inner face up: the side turned away from the camera is not drawn.
+  const top = Math.log(WELL_RIM_WU), bottom = Math.log(WELL_FLOOR_WU);
+  grid(96, 44, (u, v) => {
+    const ln = top + (bottom - top) * v, r = Math.exp(ln), y = wellFloorAt(r);
+    position.push(Math.cos(u * TAU) * r, y, Math.sin(u * TAU) * r - y * LEAN);
+    well.push(KIND.dust, u, ln, r);
+  });
+  // Flat, facing up. Wound like the wall, so x runs backwards.
+  const quad = (kind, radius, y, z, tilt) => grid(1, 1, (u, v) => {
+    const x = 1 - u * 2, w = 1 - v * 2;
+    position.push(x * radius, y + w * radius * tilt, z + w * radius * (tilt ? LEAN * 1.5 : 1));
+    well.push(kind, x, w, 0);
+  });
+  quad(KIND.mouth, MOUTH_WU, 0, 0, 0);
+  // The star faces the camera, a little clear of the end of the wall.
+  quad(KIND.star, STAR_GLOW_WU, -WELL_DEPTH_WU + 60, (WELL_DEPTH_WU - 60) * LEAN, 0.5);
+  grid(1, WAKE_STEPS, (u, v) => { position.push(0, 0, 0); well.push(KIND.wake, v, u * 2 - 1, 0); });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute('aWell', new THREE.Float32BufferAttribute(well, 4));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+// --- what goes round in it ---------------------------------------------------------------------------
+
+const WRECK_VERT = /* glsl */`
+uniform float uClock;
+attribute vec2 aMove; // radians a second, and how far the funnel leans at this depth
+varying vec3 vRoom;
+varying vec3 vNormalRoom;
+varying vec3 vPaint;
+varying vec3 vGrain;
+void main() {
+  float a = uClock * aMove.x;
+  mat2 turn = mat2(cos(a), sin(a), -sin(a), cos(a));
+  vec3 p = position, n = normal;
+  p.xz = turn * p.xz;
+  n.xz = turn * n.xz;
+  p.z += aMove.y;
+  vRoom = p;
+  vNormalRoom = n;
+  vPaint = color;
+  vGrain = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}
+`;
+
+const WRECK_FRAG = /* glsl */`
+uniform sampler2D uDust;
+uniform vec3 uStar;
+uniform vec3 uEye;
+varying vec3 vRoom;
+varying vec3 vNormalRoom;
+varying vec3 vPaint;
+varying vec3 vGrain;
+void main() {
+  vec3 n = normalize(vNormalRoom);
+  vec3 star = normalize(uStar - vRoom);
+  vec3 eye = normalize(uEye - vRoom);
+  float wear = texture2D(uDust, vec2(vGrain.x + vGrain.y, vGrain.z - vGrain.y) * 0.021).g;
+  float facing = dot(n, star);
+  // One hard light: lit or not, and a razor edge where a face is about to turn from it.
+  float lit = smoothstep(0.02, 0.30, facing);
+  float edge = pow(1.0 - abs(dot(n, eye)), 4.0) * smoothstep(-0.35, 0.30, facing);
+  vec3 col = vPaint * (0.55 + wear * 0.9) * (lit * vec3(0.80, 0.92, 1.12) * 0.62 + vec3(0.030, 0.042, 0.075));
+  // Deeper is dimmer and bluer, so nothing down here passes for a thing at your height: a dark shape
+  // against the dust, and the star's light along one side of it.
+  float haze = 1.0 - exp(vRoom.y / 430.0);
+  col = mix(col, vec3(0.004, 0.009, 0.021) * (0.6 + wear * 1.1), haze * 0.90);
+  col += vec3(0.30, 0.50, 0.90) * edge * 0.20;
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}
+`;
+
+function wreckMaterial(texture) {
+  return new THREE.ShaderMaterial({
+    name: 'SF_Lagrange_Wrecks',
+    vertexShader: WRECK_VERT,
+    fragmentShader: WRECK_FRAG,
+    uniforms: {
+      uDust: { value: texture },
+      uClock: { value: 0 },
+      uStar: { value: new THREE.Vector3(0, -WELL_DEPTH_WU, WELL_DEPTH_WU * LEAN) },
+      uEye: { value: new THREE.Vector3(0, 1000, -577) },
+    },
+    vertexColors: true,
+    toneMapped: false,
+    fog: false,
+  });
+}
+
+const STEEL = 0x59616b, DARK = 0x2c323a, PAINT = 0xa85a1c, BONE = 0x9a9d9c, STONE = 0x6f6a63;
+
+/** Bodies as lists of [geometry, colour], each about its own middle with its length along x. */
+function wreckBodies(rand) {
+  const box = (x, y, z, w, h, d, hex, yaw = 0, roll = 0) => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    g.rotateX(roll);
+    g.rotateY(yaw);
+    g.translate(x, y, z);
+    return [g, hex];
+  };
+  const rock = () => {
+    const g = new THREE.IcosahedronGeometry(1, 1), p = g.getAttribute('position'), seen = new Map();
+    for (let i = 0; i < p.count; i++) {
+      const key = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
+      if (!seen.has(key)) seen.set(key, 0.68 + rand() * 0.5);
+      const s = seen.get(key);
+      p.setXYZ(i, p.getX(i) * s * 1.25, p.getY(i) * s * 0.8, p.getZ(i) * s);
+    }
+    return [[g, STONE]];
+  };
+  // A bent plate: strips on a shallow curve, some torn short, with a painted band and two stiffeners.
+  const plate = () => {
+    const parts = [];
+    for (let i = 0; i < 7; i++) {
+      const a = (i - 3) * 0.13, d = 13 - (i === 0 || i === 6 ? 5 + rand() * 4 : rand() * 3);
+      parts.push(box(Math.sin(a) * 26, Math.cos(a) * 26 - 26, (13 - d) * (rand() - 0.5), 3.7, 0.9, d, i === 2 || i === 4 ? PAINT : STEEL));
+    }
+    parts.push(box(0, 0.4, 4, 19, 1.2, 0.9, DARK), box(-1, 0.4, -3.5, 15, 1.2, 0.9, DARK));
+    return parts;
+  };
+  const crate = () => {
+    const hex = rand() < 0.55 ? PAINT : rand() < 0.5 ? STEEL : BONE;
+    const parts = [box(0, 0, 0, 16, 6, 6.4, hex)];
+    for (let i = -3; i <= 3; i++) parts.push(box(i * 2.3, 0, 0, 0.7, 6.7, 7.1, i % 3 ? hex : DARK));
+    return parts;
+  };
+  // Most of a toothed wheel.
+  const gear = () => {
+    const parts = [], teeth = 20, gone = 6 + Math.floor(rand() * 5);
+    for (let i = 0; i < teeth - gone; i++) {
+      const a = i / teeth * TAU;
+      parts.push(box(Math.cos(a) * 40, 0, Math.sin(a) * 40, 7, 6, 13.2, STEEL, -a), box(Math.cos(a) * 46, 0, Math.sin(a) * 46, 6, 5, 5.4, BONE, -a));
+      if (i % 4 === 1) parts.push(box(Math.cos(a) * 22, 0, Math.sin(a) * 22, 30, 3.4, 4, DARK, -a));
+    }
+    parts.push(box(0, 0, 0, 13, 7, 13, DARK));
+    return parts;
+  };
+  // A freighter broken open: hoops along a keel, skin left on some of the bays, containers still aboard.
+  const hulk = () => {
+    const parts = [box(0, -11, 0, 132, 4, 6, DARK)], bays = 11;
+    for (let bay = 0; bay < bays; bay++) {
+      const x = (bay - (bays - 1) / 2) * 12, skinned = bay < 4 || (bay > 6 && bay < 9);
+      for (let k = 0; k < 8; k++) {
+        const a = k / 8 * TAU + TAU / 16, y = Math.sin(a) * 12, z = Math.cos(a) * 14;
+        if (!skinned && y > 8) continue;
+        parts.push(box(x, y, z, 1.8, 2, 11.4, DARK, 0, Math.atan2(-Math.cos(a) * 12, -Math.sin(a) * 14)));
+        if (skinned && rand() < 0.86) {
+          parts.push(box(x + 6, y * 0.97, z * 0.97, 10.6, 0.9, 10.6, bay % 4 === 1 ? PAINT : bay % 4 === 2 ? BONE : STEEL, 0,
+            Math.atan2(-Math.cos(a) * 12, -Math.sin(a) * 14)));
+        }
+      }
+    }
+    parts.push(box(-70, 0, 0, 13, 17, 21, STEEL), box(-79, 4, 0, 6, 8, 12, DARK), box(8, -5, 2, 14, 7, 8, PAINT, 0.2), box(23, -6, -2, 12, 6, 7, STEEL, -0.3));
+    return parts;
+  };
+  return { rock, plate, crate, gear, hulk };
+}
+
+/** Where everything in the well starts: `[body, radius, angle, size, turn]`, strung out along three long arcs. */
+function wreckPlaces(rand) {
+  const places = [];
+  const string = (body, count, from, to, near, far, size, spread, turned) => {
+    for (let i = 0; i < count; i++) {
+      const t = (i + rand() * 0.7) / count;
+      places.push([body, near + (far - near) * t + (rand() - 0.5) * spread, from + (to - from) * t,
+        size * (0.65 + rand() * 0.8), turned ? (rand() - 0.5) * TAU : (rand() - 0.5) * 0.4]);
+    }
+  };
+  // The big shapes, placed one at a time: a yard gear and three broken freighters stand under the launch
+  // pocket, and the rest come round later.
+  places.push(
+    ['gear', 1010, -0.18, 3.0, 0.3], ['hulk', 1230, -0.24, 2.2, 0.9], ['hulk', 900, -0.16, 2.3, -0.2],
+    ['hulk', 1000, 0.46, 2.8, 0.15], ['gear', 760, 1.5, 3.4, 0], ['hulk', 900, 2.2, 3.0, 0.2],
+    ['gear', 980, 3.1, 4.0, 0], ['hulk', 700, 3.7, 2.4, -0.2], ['hulk', 1080, 4.6, 3.2, 0.1], ['gear', 860, 5.2, 3.2, 0],
+  );
+  // Angle 0 is east of the core, where the round opens, and the wrecks go clockwise on the screen from there.
+  string('crate', 24, -0.35, 0.95, 1230, 640, 2.2, 34, false);
+  string('crate', 20, 2.4, 4.4, 900, 420, 2.2, 34, false);
+  string('plate', 30, -0.6, 5.6, 1300, 380, 2.0, 260, true);
+  string('rock', 64, -0.7, 5.5, 1380, 420, 16, 340, true);
+  string('rock', 36, 0, 6.2, 560, 200, 11, 160, true);
+  return places;
+}
+
+const VARIANTS = Object.freeze({ rock: 6, plate: 4, crate: 5, gear: 2, hulk: 2 });
+const REACH = Object.freeze({ rock: 1.6, plate: 14, crate: 14, gear: 30, hulk: 26 });
+
+/** One body's parts as flat triangles. */
+function bakeBody(parts) {
+  const flat = parts.map(([part, hex]) => {
+    const g = part.index ? part.toNonIndexed() : part;
+    g.computeVertexNormals();
+    return { position: g.getAttribute('position').array, normal: g.getAttribute('normal').array, colour: new THREE.Color(hex) };
+  });
+  const length = flat.reduce((sum, part) => sum + part.position.length, 0);
+  const body = { position: new Float32Array(length), normal: new Float32Array(length), paint: new Float32Array(length) };
+  let to = 0;
+  for (const { position, normal, colour } of flat) {
+    body.position.set(position, to);
+    body.normal.set(normal, to);
+    for (let i = 0; i < position.length; i += 3) colour.toArray(body.paint, to + i);
+    to += position.length;
+  }
+  return body;
+}
+
+/** Every body in one buffer, placed round the axis as if the funnel stood upright; the shader leans it. */
+export function lagrangeWreckGeometry() {
+  const rand = seededUnit(0x51f15e);
+  const make = wreckBodies(rand);
+  const bodies = {};
+  for (const name of Object.keys(VARIANTS)) bodies[name] = Array.from({ length: VARIANTS[name] }, () => bakeBody(make[name]()));
+  const pose = new THREE.Matrix4(), at = new THREE.Vector3(), size = new THREE.Vector3();
+  const turn = new THREE.Quaternion(), euler = new THREE.Euler();
+  const seats = wreckPlaces(rand).map(([name, r, angle, scale, yaw], i) => {
+    const reach = scale * REACH[name];
+    const y = Math.min(WRECK_CEILING_Y - reach, wellFloorAt(r) + 12 + reach + rand() ** 2 * 190);
+    // Length along the way round, banked into the well.
+    turn.setFromEuler(euler.set((rand() - 0.5) * 0.7, -angle - Math.PI / 2 + yaw, (rand() - 0.5) * 0.35, 'YXZ'));
+    pose.compose(at.set(Math.cos(angle) * r, y, Math.sin(angle) * r), turn, size.setScalar(scale));
+    return { body: bodies[name][i % VARIANTS[name]], m: pose.toArray(), scale, tone: 0.75 + rand() * 0.5, rate: 0.032 * (500 / r) ** 1.5, lean: -y * LEAN };
+  });
+  const count = seats.reduce((sum, seat) => sum + seat.body.position.length / 3, 0);
+  const position = new Float32Array(count * 3), normal = new Float32Array(count * 3);
+  const paint = new Float32Array(count * 3), move = new Float32Array(count * 2);
+  let v = 0;
+  for (const { body, m, scale, tone, rate, lean } of seats) {
+    const { position: p, normal: n, paint: c } = body;
+    for (let i = 0; i < p.length; i += 3, v++) {
+      for (let k = 0; k < 3; k++) {
+        position[v * 3 + k] = m[k] * p[i] + m[4 + k] * p[i + 1] + m[8 + k] * p[i + 2] + m[12 + k];
+        normal[v * 3 + k] = (m[k] * n[i] + m[4 + k] * n[i + 1] + m[8 + k] * n[i + 2]) / scale;
+        paint[v * 3 + k] = c[i + k] * tone;
+      }
+      move[v * 2] = rate;
+      move[v * 2 + 1] = lean;
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(paint, 3));
+  geometry.setAttribute('aMove', new THREE.BufferAttribute(move, 2));
+  return geometry;
+}
+
+// --- down the throat ---------------------------------------------------------------------------------
+
+function fallingMaterial() {
+  return new THREE.MeshBasicMaterial({
+    color: 0xb9dcff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    toneMapped: false, fog: false,
+  });
+}
+
+/**
+ * Mount the well at `opts.x`, `opts.z`. `swallow` sends a stand-in for a lost hull down to the star.
+ * `ride` lays a wake behind a load the core has hold of, read from the live body each frame.
+ */
+export function mountLagrangeWell(ctx, opts) {
+  const group = new THREE.Group();
+  group.name = 'space-arena-singularity';
+  group.position.set(opts.x, 0, opts.z);
+  const dust = ctx.own(dustTexture(256));
+  const well = ctx.own(wellMaterial(dust, opts.throatRadius / MOUTH_WU));
+  const wreck = ctx.own(wreckMaterial(dust));
+  const wrecks = new THREE.Mesh(ctx.own(lagrangeWreckGeometry()), wreck);
+  wrecks.name = 'space-arena-wrecks';
+  const funnel = new THREE.Mesh(ctx.own(wellGeometry()), well);
+  funnel.name = 'space-arena-well';
+  funnel.renderOrder = 2;
+  const falling = new THREE.InstancedMesh(ctx.own(new THREE.BoxGeometry(1, 0.5, 0.7)), ctx.own(fallingMaterial()), SWALLOW_POOL);
+  falling.name = 'space-arena-swallowed';
+  falling.renderOrder = 3;
+  falling.visible = false;
+  for (const mesh of [wrecks, funnel, falling]) {
+    mesh.frustumCulled = false;
+    group.add(mesh);
+  }
+  ctx.root.add(group);
+
+  const drops = Array.from({ length: SWALLOW_POOL }, () => ({ t: Infinity, x: 0, z: 0, scale: 0 }));
+  const pose = new THREE.Object3D();
+  let nextDrop = 0, flare = 0, rider = null, rideS = 0, flash = 0;
+  const wake = well.uniforms.uRide.value;
+
+  const swallow = ({ x, z, scale } = {}) => {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+    const drop = drops[nextDrop];
+    nextDrop = (nextDrop + 1) % SWALLOW_POOL;
+    Object.assign(drop, { t: 0, x, z, scale: Math.max(8, Math.min(140, Number.isFinite(scale) ? scale : 30)) });
+    falling.visible = true;
+    return true;
+  };
+
+  const stepDrops = (dt, motionReduce, flashReduce) => {
+    let live = false;
+    for (let i = 0; i < SWALLOW_POOL; i++) {
+      const drop = drops[i];
+      const before = drop.t;
+      drop.t += dt;
+      const u = Math.min(1, drop.t / SWALLOW_S), fall = u * u * (WELL_DEPTH_WU - 60);
+      if (u < 1) {
+        live = true;
+        const side = (1 - u) ** 2;
+        pose.position.set(drop.x * side, -fall, drop.z * side + fall * LEAN);
+        pose.lookAt(group.position.x, -WELL_DEPTH_WU, group.position.z + WELL_DEPTH_WU * LEAN);
+        const stretch = motionReduce ? 1 : 1 + u * 5;
+        pose.scale.set(drop.scale * 0.7, drop.scale * 0.5, drop.scale * stretch);
+      } else {
+        pose.scale.setScalar(0);
+        // The star takes it.
+        if (before < SWALLOW_S && !flashReduce) flare = 1;
+      }
+      pose.updateMatrix();
+      falling.setMatrixAt(i, pose.matrix);
+    }
+    falling.instanceMatrix.needsUpdate = true;
+    falling.visible = live;
+  };
+
+  const stepWake = (dt, center) => {
+    rideS += dt;
+    flash = Math.max(0, flash - dt * 2.5);
+    let want = 0;
+    if (rider && rider.alive !== false && rideS < WAKE_MAX_S) {
+      const x = rider.pos.x - center.x - opts.x, z = rider.pos.z - center.z - opts.z, r = Math.hypot(x, z);
+      const way = x * rider.vel.z - z * rider.vel.x;
+      if (r > 300 && r < 830 && Math.abs(way) > Math.abs(x * rider.vel.x + z * rider.vel.z)) {
+        wake.x = Math.atan2(z, x);
+        wake.y = r;
+        wake.z = way < 0 ? -1 : 1;
+        want = 1;
+      }
+    }
+    if (!want) rider = null;
+    wake.w += (want - wake.w) * Math.min(1, dt * 6);
+    if (wake.w < 0.004) wake.w = 0;
+  };
+
+  ctx.addFrame((dt, { motionReduce = false, flashReduce = false, center } = {}) => {
+    const step = dt * (motionReduce ? 0.25 : 1);
+    well.uniforms.uClock.value += step;
+    wreck.uniforms.uClock.value += step;
+    flare = Math.max(0, flare - dt * 2);
+    well.uniforms.uFlare.value = flare + flash * 0.4;
+    if (falling.visible) stepDrops(dt, motionReduce, flashReduce);
+    if (rider || wake.w > 0) stepWake(dt, center);
+  });
+
+  return {
+    group, swallow,
+    /** `slung`: it has just come off the curve and been thrown on. */
+    ride(body, slung = false) {
+      if (!body?.pos || !body.vel) return;
+      if (rider !== body) { rider = body; rideS = 0; }
+      if (slung) flash = 1;
+    },
+  };
+}
+
+/** Both programs and the falling hull, for the loading table. */
+export function addLagrangeWellPrecompile(add) {
+  const dust = dustTexture(4);
+  const wreck = new THREE.BoxGeometry(1, 1, 1);
+  const count = wreck.getAttribute('position').count;
+  wreck.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  wreck.setAttribute('aMove', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+  const well = new THREE.PlaneGeometry(1, 1);
+  well.setAttribute('aWell', new THREE.BufferAttribute(new Float32Array(16), 4));
+  add('SF_Precompile_LagrangeWell', well, wellMaterial(dust));
+  add('SF_Precompile_LagrangeWrecks', wreck, wreckMaterial(dust));
+  add('SF_Precompile_LagrangeSwallowed', new THREE.BoxGeometry(1, 0.5, 0.7), fallingMaterial(), { instanced: true });
+}

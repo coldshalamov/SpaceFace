@@ -174,14 +174,86 @@ export function markLagrangeSlingshot(body, now) {
   SLINGSHOT_UNTIL.set(body, now + 3);
 }
 
-/** Track net angular travel during each visit; return the exit velocity change once. */
+// A load the pilot lets go while circling goes once round the core, at the speed and on the circle it
+// was let go on. When it is back where it was let go, the sling (below) throws it on the way it was thrown,
+// faster. It falls out of the ride if something stops it.
+export const LAGRANGE_RIDE_MIN_SPEED = 45;
+/** survivalArena installs the core first, in its first fixed slot (ARENA_FIELD_SLOT_IDS). */
+const LAGRANGE_CORE_FIELD_ID = 'survival_arena_field_a';
+const RIDE_LAP = Math.PI * 2;
+const RIDE_TURN_RATE = 6;
+const RIDE_LEAN_WU = 120;
+const RIDING_UNTIL = new WeakMap();
+const _turned = { x: 0, z: 0 };
+
+/** Is this body on its way round right now? Transient, like the sling credit above. */
+export function isLagrangeRide(body, tick) {
+  return (RIDING_UNTIL.get(body) ?? -Infinity) >= tick;
+}
+
+/** PURE. Does a load this far from the core, moving like this, go round it? */
+export function lagrangeRides(dx, dz, vx, vz) {
+  const r = Math.hypot(dx, dz);
+  return r >= LAGRANGE_SLINGSHOT_INNER_RADIUS && r <= LAGRANGE_SLINGSHOT_OUTER_RADIUS
+    && Math.hypot(vx, vz) >= LAGRANGE_RIDE_MIN_SPEED
+    && Math.abs(dx * vz - dz * vx) > Math.abs(dx * vx + dz * vz);
+}
+
+/** The core this room's live fields hang on, read from the fields themselves, or null in any other room. */
+export function lagrangeCoreField(state, fields) {
+  return state?.run?.arenaId === LAGRANGE_ARENA_ID
+    ? fields.find(field => field?.id === LAGRANGE_CORE_FIELD_ID) ?? null : null;
+}
+
+/** PURE. The velocity one step further round the circle of `rideRadius`. The speed does not change. */
+export function turnLagrangeRide(dx, dz, vx, vz, rideRadius, dt, out) {
+  const r = Math.hypot(dx, dz) || 1, speed = Math.hypot(vx, vz) || 1;
+  const way = dx * vz - dz * vx < 0 ? -1 : 1;
+  const lean = Math.max(-0.5, Math.min(0.5, (rideRadius - r) / RIDE_LEAN_WU));
+  const wantX = -dz / r * way + dx / r * lean, wantZ = dx / r * way + dz / r * lean;
+  const want = Math.hypot(wantX, wantZ), share = Math.min(1, RIDE_TURN_RATE * dt);
+  const x = vx / speed + (wantX / want - vx / speed) * share;
+  const z = vz / speed + (wantZ / want - vz / speed) * share;
+  const back = speed / (Math.hypot(x, z) || 1);
+  out.x = x * back; out.z = z * back;
+  return out;
+}
+
+/**
+ * One step of the ride, after `stepLagrangeSlingshot` has noted this visit. Returns the velocity change
+ * that keeps the load on its circle, in a reused object, or null when it is not riding.
+ */
+export function stepLagrangeRide(tracks, body, at, tick, dt) {
+  const pass = tracks.get(body);
+  if (!pass || pass.spent) return null;
+  const dx = body.pos.x - at.x - LAGRANGE_CORE.x, dz = body.pos.z - at.z - LAGRANGE_CORE.z;
+  if (!lagrangeRides(dx, dz, body.vel.x, body.vel.z)) return null;
+  const angle = Math.atan2(dz, dx);
+  if (pass.rideRadius == null) { pass.rideRadius = Math.hypot(dx, dz); pass.lap = 0; pass.rideAngle = angle; }
+  pass.lap += Math.abs(Math.atan2(Math.sin(angle - pass.rideAngle), Math.cos(angle - pass.rideAngle)));
+  pass.rideAngle = angle;
+  RIDING_UNTIL.set(body, tick + 1);
+  turnLagrangeRide(dx, dz, body.vel.x, body.vel.z, pass.rideRadius, dt, _turned);
+  _turned.x -= body.vel.x; _turned.z -= body.vel.z;
+  return _turned;
+}
+
+/** The rope has it again: letting go once more is a new ride. */
+export function endLagrangeRide(tracks, body) {
+  const pass = tracks.get(body);
+  if (pass) { pass.rideRadius = null; pass.lap = 0; pass.spent = false; }
+  RIDING_UNTIL.delete(body);
+}
+
+/** Track net angular travel during each visit; return the velocity change once, at the end of a ride or on the way out. */
 export function stepLagrangeSlingshot(tracks, body, at, speedCap) {
   const read = lagrangeSlingshotRead({ pos: body.pos, vel: body.vel, at });
   const dx = body.pos.x - at.x - LAGRANGE_CORE.x;
   const dz = body.pos.z - at.z - LAGRANGE_CORE.z;
   const angle = Math.atan2(dz, dx);
   let pass = tracks.get(body);
-  if (read.inBand) {
+  const lapped = read.inBand && pass?.lap >= RIDE_LAP && !pass.spent;
+  if (read.inBand && !lapped) {
     if (!pass) tracks.set(body, { angle, travel: 0 });
     else {
       const delta = Math.atan2(Math.sin(angle - pass.angle), Math.cos(angle - pass.angle));
@@ -190,8 +262,9 @@ export function stepLagrangeSlingshot(tracks, body, at, speedCap) {
     }
     return null;
   }
-  if (!pass) return null;
-  tracks.delete(body);
+  if (!pass || pass.spent) { tracks.delete(body); return null; }
+  if (lapped) pass.spent = true;
+  else tracks.delete(body);
   if (Math.abs(pass.travel) < 40 * Math.PI / 180 || !(read.distance > 0)) return null;
   const tx = -dz / read.distance, tz = dx / read.distance;
   const tangent = body.vel.x * tx + body.vel.z * tz;

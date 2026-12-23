@@ -31,6 +31,18 @@ test('the Rope is ready before the first latch, not compiled by it', async () =>
   rope.dispose();
 });
 
+test("the well under Lagrange is ready when the room opens", async () => {
+  const { createSpaceArenaPrecompileGroup } = await import('../src/render/arenaSets/spaceArenaKit.js');
+  const { effects } = await import('../src/render/flightPrograms.generated.js');
+  const { effectKey } = await import('../scripts/engine/flight-programs.mjs');
+  const group = createSpaceArenaPrecompileGroup();
+  for (const name of ['SF_Precompile_LagrangeWell', 'SF_Precompile_LagrangeWrecks']) {
+    const { material } = group.getObjectByName(name);
+    const key = effectKey(material.vertexShader, material.fragmentShader, material.defines);
+    assert.ok(effects.some(effect => effect.keys.includes(key)), name + ': run node scripts/engine/world-stills.mjs programs --bake');
+  }
+});
+
 test('instanced trails and contact marks each fit the WebGL2 vertex input layout', async () => {
   const { collection, effects } = await import('../src/render/flightPrograms.generated.js');
   const sources = collection.map(p => p.vertexShader ?? effects.find(e => e.name === p.effect)?.vertexShader);

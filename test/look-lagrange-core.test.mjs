@@ -18,7 +18,7 @@ test('the Lagrange Swarm entry selects its own cold sky and core lights', () => 
 
   assert.equal(resolveLookMoodId(profile), 'lagrange_core');
   assert.equal(lighting.key, sectorProfile.lighting.key * 1.6);
-  assert.equal(lighting.keyColor, 0xff8a3d);
+  assert.equal(lighting.keyColor, 0xe4eeff, 'one hard white star');
   assert.equal(lighting.rimColor, 0x7cc4ff, 'Lagrange rim is the cool edge that separates hulls from the sun (dir.punk-layer.md section 2)');
   assert.equal(lighting.rim, 0.9);
   assert.equal(lighting.ambient, 0.12);

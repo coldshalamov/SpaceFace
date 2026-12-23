@@ -53,6 +53,7 @@ import { proxyWorldPrimitives, resolveCollisionProxyManifest } from './collision
 import { TRAJECTORY_BUDGET } from '../matter/aggregateTrajectory.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { HAUL, haulBreaks, haulLeavesGlass } from './haul.js';
+import { lagrangeRides } from '../systems/lagrangeCrucible.js';
 import { hasRelic } from './relics.js';
 import {
   TELEKINESIS_MIN_EDGE_WU, salvoImpulse, telekinesisBoxCatches, telekinesisBoxQuery,
@@ -809,7 +810,10 @@ function endAtWallOrBurst(forecast, pilot, radius) {
   for (let i = 1; i <= last; i++) {
     _from.x = p[i * 2 - 2]; _from.z = p[i * 2 - 1];
     const x = p[i * 2], z = p[i * 2 + 1], dx = x - _from.x, dz = z - _from.z;
-    let cut = burstShare(pilot, _from.x, _from.z, x, z, (i - 1) * SAMPLE_S, i === last ? forecast.endT : i * SAMPLE_S);
+    // On its way round Lagrange's core a throw does not burst at the edge of the glass.
+    const core = forecast.core;
+    let cut = core && lagrangeRides(_from.x - core.x, _from.z - core.z, dx / SAMPLE_S, dz / SAMPLE_S) ? Infinity
+      : burstShare(pilot, _from.x, _from.z, x, z, (i - 1) * SAMPLE_S, i === last ? forecast.endT : i * SAMPLE_S);
     let wall = -1;
     for (let k = 0; k < _walls.length; k++) {
       const at = primitiveEntry(_walls[k], _from, _skins[k], dx, dz);

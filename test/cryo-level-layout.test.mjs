@@ -315,7 +315,7 @@ test('the live stage graph mounts the ice planet, amber plume and cathedral guid
     stage.root.traverse((node) => {
       if (node.geometry) {
         assert.ok(!['RingGeometry', 'TorusGeometry'].includes(node.geometry.type));
-        assert.ok(stageGeometryKinds().includes(node.geometry.type));
+        assert.ok(stageGeometryKinds().includes(node.geometry.type), node.name + ' ' + node.geometry.type);
       }
     });
   } finally {

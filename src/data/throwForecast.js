@@ -18,6 +18,8 @@ import { launchPlan, burstPlan, springAccel } from '../matter/aggregateMass.js';
 import { predictTrajectory, createTrajectoryBuffer, TRAJECTORY_BUDGET } from '../matter/aggregateTrajectory.js';
 import { knotThrowDirection } from '../matter/collectorKnot.js';
 import { COLLECTOR_KNOT } from './collectorKnot.js';
+import { lagrangeCoreField, lagrangeRides, turnLagrangeRide } from '../systems/lagrangeCrucible.js';
+import { SIM_DT } from '../core/clock.js';
 
 export const FORECAST_NOTE = 'Forecast — moving bodies and fields change it';
 const CORRIDOR_PAD_WU = 90;       // how far off the line a body is still swept
@@ -35,6 +37,7 @@ const _profile = {};
 const _cands = [];
 
 const _spring = { ax: 0, az: 0 };
+const _ride = { x: 0, z: 0 };
 
 /**
  * Run the release the way execution runs it, from the ball's CURRENT state: `coilTicks` ticks of the
@@ -86,11 +89,15 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
   if (!(speed > 1e-3)) return null;
   const horizonS = TRAJECTORY_BUDGET.horizonS;
 
+  const live = liveFields(state);
+  // In the Rift a throw goes round the core, so nothing beside its first heading is out of its way.
+  const core = lagrangeCoreField(state, live);
+
   // Candidate corridor along the straight line, widened for the ball and the pad.
   const reach = speed * horizonS;
   const ux = exit.x / speed, uz = exit.z / speed;
-  const mid = { x: start.x + ux * reach * 0.5, z: start.z + uz * reach * 0.5 };
-  queryPhysicalBodies(state, mid, reach * 0.5 + radius + CORRIDOR_PAD_WU, null, _query, { readOnly: true });
+  const mid = core ? start : { x: start.x + ux * reach * 0.5, z: start.z + uz * reach * 0.5 };
+  queryPhysicalBodies(state, mid, (core ? reach : reach * 0.5) + radius + CORRIDOR_PAD_WU, null, _query, { readOnly: true });
   _cands.length = 0;
   const skip = opts.skipIds || null;
   for (let i = 0; i < _query.length; i++) {
@@ -101,11 +108,11 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
     if (e.physicsBody && e.physicsBody.material === 'sensor') continue;
     if (e.data && (e.data.gyreLaunched || e.data.gyreCore || e.data.collectorCore)) continue; // another aggregate: a ghost in the forecast
     const rx = e.pos.x - start.x, rz = e.pos.z - start.z;
-    const along = rx * ux + rz * uz;
+    const along = core ? Math.hypot(rx, rz) : rx * ux + rz * uz;
     const across = Math.abs(rx * uz - rz * ux);
     const er = Math.max(1, finite(e.physicsBody && e.physicsBody.radius, finite(e.radius, 8)));
     if (along < -er - radius || along > reach + er + radius) continue;
-    if (across > radius + er + CORRIDOR_PAD_WU) continue;
+    if (!core && across > radius + er + CORRIDOR_PAD_WU) continue;
     _cands.push({
       id: e.id, x: e.pos.x, z: e.pos.z, vx: finite(e.vel && e.vel.x), vz: finite(e.vel && e.vel.z),
       radius: er, along, type: e.type, anchored: e.type === 'station' || e.type === 'gate',
@@ -116,18 +123,24 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
   if (_cands.length > TRAJECTORY_BUDGET.maxBodies) _cands.length = TRAJECTORY_BUDGET.maxBodies;
 
   // The same field kernel the ball feels in execution, sampled per fixed step.
-  const live = liveFields(state);
   let fieldAccel = null;
   if (live.length) {
     const profile = fieldBodyProfile(ball, state, _profile);
     const gated = fieldVelocityTermApplies(ball, profile);
     const now = simNow(state);
+    let rideRadius = null;
     fieldAccel = (x, z, vx, vz, t, out) => {
       _inside.length = 0;
       for (let j = 0; j < live.length; j++) if (fieldContainsPoint(live[j], x, z)) _inside.push(live[j]);
       if (!_inside.length) { out.ax = 0; out.az = 0; return out; }
       _P.x = x; _P.z = z; _V.x = vx; _V.z = vz;
       sampleFieldAcceleration(_P, gated ? _V : null, _inside, now + t, profile, out);
+      if (core && lagrangeRides(x - core.center.x, z - core.center.z, vx, vz)) {
+        rideRadius ??= Math.hypot(x - core.center.x, z - core.center.z);
+        turnLagrangeRide(x - core.center.x, z - core.center.z, vx, vz, rideRadius, SIM_DT, _ride);
+        out.ax += (_ride.x - vx) / SIM_DT;
+        out.az += (_ride.z - vz) / SIM_DT;
+      }
       return out;
     };
   }
@@ -142,7 +155,7 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
     points,
     hit: im.hit ? { id: im.id, t: im.t, x: im.x, z: im.z, relSpeed: im.relSpeed } : null,
     hitBody: im.hit && im.index >= 0 ? _cands[im.index] : null,
-    endT: _buf.endT, fieldAware: _buf.fieldAware, conditional: true, radius,
+    endT: _buf.endT, fieldAware: _buf.fieldAware, conditional: true, radius, core: core && core.center,
   };
 }
 

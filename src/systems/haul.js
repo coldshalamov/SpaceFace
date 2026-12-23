@@ -34,6 +34,7 @@ import {
 } from '../data/haul.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
+import { isLagrangeRide } from './lagrangeCrucible.js';
 import { closingSpeedFromImpact } from './hullFracture.js';
 
 const PUBLISHED = Object.freeze({ physicsPublication: true });
@@ -644,9 +645,11 @@ export const haul = {
       const pilot = state.entities.get(state.playerId) || core, { last } = flying;
       // The speed it went into this step with: a break stops it for the rest of the step it happens in.
       const into = haulVelocityBefore(state, core, state.tick);
-      if (haulLeavesGlass(core.pos.x - pilot.pos.x, core.pos.z - pilot.pos.z, last.vx - pilot.vel.x, last.vz - pilot.vel.z)) this._burst(state, 'glass');
+      // Going round Lagrange's core is not leaving, and its clock starts again when it comes off the curve.
+      if (isLagrangeRide(core, state.tick)) flying.launchTick = state.tick;
+      else if (haulLeavesGlass(core.pos.x - pilot.pos.x, core.pos.z - pilot.pos.z, last.vx - pilot.vel.x, last.vz - pilot.vel.z)) this._burst(state, 'glass');
       else if (state.tick - flying.launchTick >= HAUL.flightTicks) this._burst(state, 'time');
-      else if (flying.broke.size > 0 && into && Math.hypot(into.x, into.z) < this.law.breakSpeed) this._burst(state, 'slow');
+      if (state.haulFlying === flying && flying.broke.size > 0 && into && Math.hypot(into.x, into.z) < this.law.breakSpeed) this._burst(state, 'slow');
     }
   },
 
