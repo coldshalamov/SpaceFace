@@ -44,7 +44,7 @@ test('lighting preferences are part of preset matching and automatic quality sca
 });
 
 test('lighting toggles and quality survive a real profile round trip', () => withStorage(storage => {
-  const first = createSimulation({ seed: 7, systems: [save] });
+  const first = createSimulation({ seed: 7, systems: [save], helpers: { playerProfile: storage } });
   const changed = { nocturne: false, nocturneShadows: false, nocturneAtmosphere: false, nocturneQuality: 'high' };
   for (const [key, value] of Object.entries(changed)) {
     first.state.settings.video[key] = value;
@@ -52,7 +52,7 @@ test('lighting toggles and quality survive a real profile round trip', () => wit
   }
   assert.deepEqual(preferences(JSON.parse(storage.getItem(PROFILE_SETTINGS_KEY)).settings.video), changed);
   first.dispose?.();
-  const second = createSimulation({ seed: 8, systems: [save] });
+  const second = createSimulation({ seed: 8, systems: [save], helpers: { playerProfile: storage } });
   assert.deepEqual(preferences(second.state.settings.video), changed);
   second.dispose?.();
 }));
@@ -62,7 +62,7 @@ test('old and malformed profiles inherit the same lighting defaults without chan
   for (const video of [{ bloom: false }, { nocturne: 'off', nocturneShadows: 0,
     nocturneAtmosphere: null, nocturneQuality: 'ultra' }]) {
     storage.setItem(PROFILE_SETTINGS_KEY, JSON.stringify({ version: 1, settings: { video } }));
-    const sim = createSimulation({ seed: 9, systems: [save] });
+    const sim = createSimulation({ seed: 9, systems: [save], helpers: { playerProfile: storage } });
     assert.deepEqual(preferences(sim.state.settings.video), defaults);
     assert.equal(sim.state.tick, 0);
     sim.dispose?.();
