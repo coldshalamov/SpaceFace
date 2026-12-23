@@ -249,11 +249,11 @@ test('X5 #5: every context has a short Help card, and the card is derived from l
     .some(([keys, verb]) => /Flee/.test(verb) && /wheel/i.test(keys)), 'flee row names the wheel');
 });
 
-test('both live Help sheets teach the zoom crossing and the view toggle', () => {
+test('both live Help sheets teach the wheel (zoom, or the winch when roped) and the view toggle', () => {
   const swarm = state({ run: { kind: 'survival', phase: 'active', ruleset: 'swarm' } });
   for (const st of [state(), swarm]) {
     const rows = controlSections(st).flatMap(([, list]) => list);
-    assert.ok(rows.some(([verb, , keys]) => /zoom in to chase.*out to overhead/i.test(verb)
+    assert.ok(rows.some(([verb, , keys]) => /zoom.*roped.*reels/i.test(verb)
       && /wheel.*pinch/i.test(keys)));
     const toggles = rows.filter(([verb]) => verb === 'Chase / overhead camera').map(([, , keys]) => keys);
     assert.ok(toggles.join(' ').includes('\\') && toggles.join(' ').includes('R3'));
