@@ -37,6 +37,7 @@ import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { championNameplateCss, liveChampionNameplate } from './hudBrackets.js';
+import { createFreightTalk } from './freightTalk.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { readPageProfileItem, writePageProfileItem } from '../save/store/saveFileStore.js';
 
@@ -322,6 +323,10 @@ export const swarmJuiceHud = {
     this._dom = null;
     this._resetModel();
     this._unsubs = [];
+    // The pilots stuck to the haul: made here so it hears the first ship of a run.
+    this._freight = createFreightTalk({
+      bus: this.bus, state: this.state, helpers: this.helpers, registry: this.registry,
+    });
     // The one centre voice: this HUD binds the callout lane to the bus + sim clock so stunt,
     // first-beat and announcer claims ask the voice arbiter instead of a second wall clock.
     bindCalloutVoice({ bus: this.bus, state: this.state });
@@ -378,6 +383,8 @@ export const swarmJuiceHud = {
       this._dom.root.parentNode.removeChild(this._dom.root);
     }
     this._dom = null;
+    this._freight?.destroy();
+    this._freight = null;
     this.registry = null;
   },
 
@@ -425,6 +432,7 @@ export const swarmJuiceHud = {
       ...(this._learnedTechniques || []),
       ...readLearnedLineTechniques(),
     ]);
+    this._freight?.reset();
     this._boardOn = false;
     this._level = 'full';
     this._stageBannerBeat = '';
@@ -737,6 +745,8 @@ export const swarmJuiceHud = {
     if (arcadeEffectsLevel(st.settings) === 'off') this._clearImpactPopups();
     else this._paintImpactPopups(worldNowFor(st), reduced);
     this._paintChampionPlate(st);
+    this._freight?.update(simNow, this._beat !== '' || !!this._stamp || !!this._techCard,
+      dom.championPlate.parentNode);
   },
 
   /**
