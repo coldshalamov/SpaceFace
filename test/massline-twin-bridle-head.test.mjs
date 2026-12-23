@@ -31,7 +31,7 @@ import {
 } from '../src/systems/tetherGameplay.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { masslineTetherStatus } from '../src/ui/hud.js';
-import { MASSLINE_HUD_CSS } from '../src/ui/masslineHud.js';
+import { MASSLINE_HUD_CSS, masslineHud } from '../src/ui/masslineHud.js';
 import { statSnippet } from '../src/ui/station/outfittingGuidance.js';
 
 const DT = 1 / 60;
@@ -186,6 +186,23 @@ test('two lights bridled within 3s of the first latch both lose the helm for a B
   assert.ok(b, 'light B tumbles');
   assert.ok((a.data && a.data.until) - h.state.simTime >= 1 - 1e-6);
   assert.ok((b.data && b.data.until) - h.state.simTime >= 1 - 1e-6);
+});
+
+test('second end prompt drains on simulation time without printing seconds', () => {
+  const h = harness();
+  const { state } = h;
+  step(h, { aim: h.source.pos });
+  step(h, { aim: h.source.pos, latch: true });
+  state.simTime += TWIN_BRIDLE_SETUP_S / 2;
+  const previewEl = {
+    classList: { toggle() {} }, setAttribute() {},
+    style: { setProperty(key, value) { this[key] = value; } },
+  };
+  masslineHud._updateTwinBridlePreview({ previewEl }, state.masslineBridle, state,
+    () => ({ x: 300, y: 200, onScreen: true }), null);
+  assert.match(previewEl.textContent, /tie the second end/);
+  assert.doesNotMatch(previewEl.textContent, /[0-9]S/i);
+  assert.equal(Number(previewEl.style['--ml2-bridle-left']), 0.5);
 });
 
 test('setup has explicit same-endpoint cancel and simulation-time expiry with no partial line', () => {

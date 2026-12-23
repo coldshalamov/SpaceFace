@@ -106,7 +106,7 @@ function crossSector47AState({ velX = 0 } = {}) {
 test('the exported halo-tag blocker matches the painted tag geometry and is padded', () => {
   const rec = {
     show: true, tagShow: true, edge: 'right', tagSide: 'in', x: 1240, y: 300,
-    tagKind: 'Wasp ×3', tagDist: '780 m',
+    tagKind: 'Wasp ×3',
   };
   const box = haloEdgeTagScreenBox(rec);
   assert.ok(box, 'a visible tag yields a screen box');
@@ -114,8 +114,6 @@ test('the exported halo-tag blocker matches the painted tag geometry and is padd
     'a right-edge inward tag sits left of its arrow');
   assert.equal(box.height, 20, 'the marker canvas halo plate is 20 px tall');
   assert.equal(box.width, Math.ceil(8 + rec.tagKind.length * 8 + 8), 'the kind word alone sizes the plate');
-  assert.equal(haloEdgeTagScreenBox({ ...rec, tagDist: '9999 m' }).width, box.width,
-    'the deleted distance word no longer widens the plate');
   const padded = haloEdgeTagScreenBox(rec, 4);
   assert.ok(padded.x < box.x && padded.y < box.y
     && padded.x + padded.width > box.x + box.width
@@ -129,7 +127,7 @@ test('resolveDoctrineTellPlacement seats the FLYBY chip clear of a Wasp halo tag
     const rec = {
       show: true, tagShow: true, edge: 'right', tagSide: 'in',
       x: width - 40, y: 300 * (height / 720),
-      tagKind: 'Wasp ×3', tagDist: '780 m',
+      tagKind: 'Wasp ×3',
     };
     const tag = haloEdgeTagScreenBox(rec);
     const blocker = haloEdgeTagScreenBox(rec, 4);
@@ -205,7 +203,6 @@ test('the live HUD clears the painted Wasp edge tag with the FLYBY tell chip', (
       assert.equal(rec.edge, 'right');
       assert.equal(rec.tagSide, 'in');
       assert.equal(rec.tagKind, 'Wasp ×3', 'the pack count joins the tag word');
-      assert.equal(rec.tagDist, '780 m');
       assert.ok(Math.abs(rec.x - (width - 25)) < 1, `${width}x${height}: tag rides the right edge`);
       assert.ok(Math.abs(rec.y - height * (300 / 720)) < 1, `${width}x${height}: tag sits at the after.png height`);
 
@@ -225,7 +222,7 @@ test('the live HUD clears the painted Wasp edge tag with the FLYBY tell chip', (
       assert.equal(overlaps(chip, decision), false, 'the live choice deck leaves the warning readable');
       const tag = haloEdgeTagScreenBox(rec);
       assert.equal(overlaps(chip, tag), false,
-        `${width}x${height}: FLYBY chip does not cover "${rec.tagKind} · ${rec.tagDist}"`);
+        `${width}x${height}: FLYBY chip does not cover "${rec.tagKind}"`);
       assert.ok(chip.x >= 0 && chip.y >= 0 && chip.x + chip.width <= width && chip.y + chip.height <= height,
         `${width}x${height}: the tell chip stays on screen`);
     } finally {

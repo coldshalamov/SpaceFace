@@ -68,8 +68,8 @@ export function lineRatchetRead(bag, out = {}) {
 
 /** The meter's words: the class, its name, and what is left to the next one. */
 export function lineRatchetValueText(read) {
-  if (!read) return 'Line class unknown';
-  const head = `Line class ${read.label}${read.name ? `, ${read.name}` : ''}`;
+  if (!read) return 'Rope class unknown';
+  const head = `Rope class ${read.label}${read.name ? `, ${read.name}` : ''}`;
   return read.nextLabel ? `${head}; ${groupT(read.toNextT)} tonnes held to class ${read.nextLabel}` : `${head}; the last class`;
 }
 
@@ -123,7 +123,7 @@ export function createLineRatchet({ visor = false } = {}) {
   const root = el('div', 'orr-ratchet orr-cluster__fade');
   if (visor) root.classList.add('orr-ratchet--visor');
   root.setAttribute('role', 'meter');
-  root.setAttribute('aria-label', 'Line class');
+  root.setAttribute('aria-label', 'Rope class');
   root.setAttribute('aria-valuemin', '0');
   root.setAttribute('aria-valuemax', String(TEETH));
 

@@ -153,7 +153,7 @@ test('the Line Ratchet winds from the progression owner: a released hold clicks 
   assert.equal(state.lineProgression.tonnageLoggedT, 1_000);
   assert.equal(r.teeth, Math.floor(1_000 / 2_000 * LINE_RATCHET.teeth), 'half the tonnage to II is half the teeth');
   assert.equal(r.color, '#7bd7ff', 'the teeth light in class I cable colour');
-  assert.match(lineRatchetValueText(r), /^Line class I, Thread; 1,000 tonnes held to class II$/);
+  assert.match(lineRatchetValueText(r), /^Rope class I, Thread; 1,000 tonnes held to class II$/);
 
   // a second hold carries the line over the class II mark: the wheel starts again in II's colour
   bus.emit('tether:latched', { targetId: rock.id });

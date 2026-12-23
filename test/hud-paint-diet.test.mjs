@@ -148,13 +148,13 @@ test('threat-halo edge tags rasterise each word once and blit it every frame aft
     assert.equal(frame(), true, 'the marker canvas paints');
     const rec = halo.records.hostiles.find((r) => r.show);
     assert.ok(rec && rec.tagShow, 'the live halo publishes a tagged edge record');
-    assert.ok(rec.tagKind && rec.tagDist, `the tag carries a kind and a distance (${rec.tagKind} ${rec.tagDist})`);
-    const firstDist = rec.tagDist;
+    assert.ok(rec.tagKind && !('tagDist' in rec));
+    const firstSize = rec.arrowPx;
     assert.deepEqual(textWork(screen), [], 'no font, measure or text call ever lands on the on-screen canvas');
     const firstBlits = blits(screen);
-    assert.ok(firstBlits.length >= 2, 'the kind and the distance reach the screen as sprite blits');
+    assert.equal(firstBlits.length, 1);
     const sprites = canvases.filter((c) => c !== screen && textWork(c).some((call) => call[0] === 'fillText'));
-    assert.ok(sprites.length >= 2, 'each word was rasterised on its own detached canvas');
+    assert.equal(sprites.length, 1);
 
     // The next frames with the same tag: blits only, no text work anywhere.
     clearLogs(canvases);
@@ -177,15 +177,12 @@ test('threat-halo edge tags rasterise each word once and blit it every frame aft
     assert.ok(after.every((x, i) => Math.abs(x - before[i] - shift) < 1.01), `the blits move with the marker (${before} -> ${after}, marker ${shift})`);
     assert.ok(after.every((x) => Number.isInteger(x)), 'blits land on whole device pixels');
 
-    // The pack closes: only its new distance word is rasterised, the kind word is reused.
     clearLogs(canvases);
     raider.pos.z = 1500;
     frame();
     const closer = halo.records.hostiles.find((r) => r.show);
-    assert.ok(closer && closer.tagShow && closer.tagDist && closer.tagDist !== firstDist,
-      `the closing raider reads a new distance (${firstDist} -> ${closer && closer.tagDist})`);
-    const rasterised = canvases.flatMap((c) => textWork(c).filter((call) => call[0] === 'fillText').map((call) => call[1]));
-    assert.deepEqual(rasterised, [closer.tagDist], 'a new distance rasterises once, the kind word is not drawn again');
+    assert.ok(closer?.tagShow && closer.arrowPx > firstSize);
+    for (const c of canvases) assert.deepEqual(textWork(c), []);
     assert.deepEqual(textWork(screen), []);
   } finally {
     restore();

@@ -140,7 +140,7 @@ test('a moving right-edge pack keeps its distance tag clear of a kill receipt an
     const toast = { owner: 'receipt', left: 1142, top: 172, right: 1410, bottom: 218 };
     f.halo.update(f.player, f.state, project, [toast]);
     const mark = f.halo.records.hostiles.find(r => r.show);
-    assert.ok(mark?.tagShow && mark.tagDist);
+    assert.ok(mark?.tagShow);
     assert.match(mark.tagKind, /×2/);
     assert.ok(mark.y + 13 < toast.top || mark.y - 13 > toast.bottom);
     f.halo.update(f.player, f.state, project, []);
@@ -157,7 +157,7 @@ test('a top-edge pack slides clear of the whole utility row including Overhead',
     const row = { owner: 'utility', left: 924, top: 24, right: 1480, bottom: 54 };
     f.halo.update(f.player, f.state, LOWER_LEFT(1180, -70), [row]);
     const mark = f.halo.records.hostiles.find(r => r.show);
-    assert.ok(mark?.tagShow && mark.tagDist);
+    assert.ok(mark?.tagShow);
     assert.match(mark.tagKind, /×2/);
     assert.equal(mark.tagSide, 'in', 'a sideways tag would cover the second pointer');
     assert.ok(f.halo.records.hostiles.filter(r => r.show).every(r => r.y - 19 > row.bottom));

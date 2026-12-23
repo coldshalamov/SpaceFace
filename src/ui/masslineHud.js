@@ -20,7 +20,8 @@
 // Reads only: state.massline2.*, state.player.tether, entities, helpers.worldToScreen. Writes
 // nothing but its own DOM. Runs late in UPDATE_ORDER; updates exit immediately when the DOM is absent.
 import { ensureStyle } from './kit/style.js';
-import { setAttr, setClass, setStyle, setText } from './kit/bind.js';
+import { setAttr, setClass, setCssVar, setStyle, setText } from './kit/bind.js';
+import { TWIN_BRIDLE_SETUP_S } from '../systems/tetherGameplay.js';
 import { fightGlassOn } from './fightGlass.js';
 import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
@@ -163,6 +164,7 @@ function isQuickThrowVerdict(state, verdict) {
 const VERDICT_GRADE_CLASSES = Object.freeze(['razor', 'clean', 'good', 'messy', 'break']);
 function resetPreviewStyles(dom, readyDetonator = false, visorLatch = false, cue = '') {
   if (!dom) return;
+  setClass(dom.previewEl, 'ml2-preview-bridle-timer', cue === 'bridle');
   setClass(dom.previewEl, 'ml2-ready-detonator', readyDetonator);
   setClass(dom.previewEl, 'ml2-visor-latch', visorLatch);
   setClass(dom.previewSvg, 'ml2-latch-leader', visorLatch);
@@ -511,6 +513,10 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2 .ml2-latch-leader .ml2-preview-line { display:none; }
 #sf-ml2 .ml2-preview-link.ml2-snare-preview .ml2-preview-line { stroke:rgba(255,217,140,0.92);
   stroke-width:2.25; stroke-dasharray:10 5 2 5; filter:drop-shadow(0 0 5px rgba(242,185,80,0.72)); }
+#sf-ml2 .ml2-preview-bridle-timer::before {
+  content:''; display:block; width:96px; height:3px; margin:0 0 4px;
+  background:linear-gradient(90deg, currentColor calc(var(--ml2-bridle-left,1) * 100%), rgb(255 255 255 / .15) 0);
+}
 #sf-ml2 .ml2-preview-link.ml2-bridle-preview .ml2-preview-line { stroke:rgba(255,181,71,0.9);
   stroke-width:2; stroke-dasharray:7 5; filter:drop-shadow(0 0 4px rgba(242,185,80,0.55)); }
 #sf-ml2 .ml2-preview.ml2-preview-snare { border-style:solid; border-left-width:1px; }
@@ -842,7 +848,7 @@ function writeMasslineHudFields(fields, state, player) {
   fields[index++] = rideMirror && rideMirror.active === true
     ? Math.round(finite(rideMirror.anchorSpeed) * 2) / 2 : 0;
   fields[index++] = bridle.phase
-    ? Math.max(0, Math.ceil(Number(bridle.expiresAt) - Number(state.simTime)))
+    ? Math.max(0, Math.round((Number(bridle.expiresAt) - Number(state.simTime)) * 20))
     : '';
   fields[index++] = typeof window !== 'undefined' ? window.innerWidth : '';
   fields[index++] = typeof window !== 'undefined' ? window.innerHeight : '';
@@ -1870,13 +1876,13 @@ export const masslineHud = {
     } else if (hasTarget) {
       const targetLabel = worldEntityLabel(targetEntity);
       const status = previewStatusCopy(pairDenial ? 'invalid' : selected.status, pairDenial || selected.reason);
-      text = `${sourceLabel} A ↔ ${targetLabel} B · ${status} · ${remaining}S`;
+      text = pairDenial || selected.status !== 'ready'
+        ? `${targetLabel} · ${status}` : verbChip(state, 'tether', `Rope · tie to ${targetLabel}`);
       aria = pairDenial
         ? `Twin Bridle endpoint A ${sourceLabel}, endpoint B ${targetLabel}, cannot link: ${status.toLowerCase()}.`
         : `Twin Bridle endpoint A ${sourceLabel}, endpoint B ${targetLabel}, ${status.toLowerCase()}. Press ${ropeKey} to link.`;
     } else {
-      const denial = setup.lastDenial ? ` · ${previewStatusCopy('invalid', setup.lastDenial)}` : '';
-      text = `${sourceLabel} · A LOCKED · AIM ENDPOINT B · ${remaining}S${denial}`;
+      text = verbChip(state, 'tether', 'Rope · tie the second end');
       aria = `Twin Bridle endpoint A ${sourceLabel} locked. Aim at endpoint B and press ${ropeKey}. ${remaining} seconds remain.`;
     }
     const captionWidth = estimateCaptionWidth(text);
@@ -1890,7 +1896,8 @@ export const masslineHud = {
     setAttr(dom.previewEl, 'data-receipt-id', String((selected && receipt.id) || setup.sourceReceiptId || ''));
     setAttr(dom.previewEl, 'data-target-id', String((selected && selected.targetId) || ''));
     const visualStatus = pairDenial ? 'invalid' : selected?.status;
-    resetPreviewStyles(dom);
+    resetPreviewStyles(dom, false, false, 'bridle');
+    setCssVar(dom.previewEl, '--ml2-bridle-left', String(clamp01((finite(setup.expiresAt) - finite(state.simTime)) / TWIN_BRIDLE_SETUP_S)));
     for (const name of ['ready', 'blocked', 'protected', 'out-of-range', 'cooldown', 'invalid']) {
       setClass(dom.previewEl, `ml2-preview-${name}`, visualStatus === name);
     }

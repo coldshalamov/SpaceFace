@@ -815,33 +815,18 @@ function haloTagBox(rec, w) {
   return [x - w / 2, y + 15];
 }
 
-// The edge tags' two word styles, rebuilt only when the palette, face or text scale moves; frozen,
-// so the layer keeps their sprite specs per word instead of rebuilding them every frame.
 const haloTagStyles = new WeakMap();
-function haloTagWords(layer) {
+function drawHaloTag(ctx, layer, rec) {
+  const kind = rec.tagKind;
   const c = layer.colors;
   const size = 12 * (c.textScale || 1);
-  const face = c.faceRead || c.readFont;
-  let words = haloTagStyles.get(layer);
-  if (!words || words.red !== c.red || words.ink !== c.ink || words.size !== size || words.face !== face) {
-    words = {
-      red: c.red, ink: c.ink, size, face,
-      kindWord: Object.freeze({ fill: c.red, size, weight: 700, family: face, tracking: .01, shadow: 'soft' }),
-      distWord: Object.freeze({ fill: c.ink, size, weight: 600, family: face, tracking: .01, shadow: 'soft' }),
-    };
-    haloTagStyles.set(layer, words);
+  const family = c.faceRead || c.readFont;
+  let kindWord = haloTagStyles.get(layer);
+  if (!kindWord || kindWord.fill !== c.red || kindWord.size !== size || kindWord.family !== family) {
+    kindWord = Object.freeze({ fill: c.red, size, weight: 700, family, tracking: .01, shadow: 'soft' });
+    haloTagStyles.set(layer, kindWord);
   }
-  return words;
-}
-
-function drawHaloTag(ctx, layer, rec) {
-  const kind = rec.tagKind || '';
-  const dist = rec.tagDist || '';
-  // Kind and distance are separate words: a closing pack changes only its distance sprite.
-  const { kindWord, distWord } = haloTagWords(layer);
-  const kw = kind ? layer.textWidth(kind, kindWord) : 0;
-  const dw = dist ? layer.textWidth(dist, distWord) : 0;
-  const w = Math.ceil(8 + kw + 6 + dw + 8);
+  const w = Math.ceil(16 + layer.textWidth(kind, kindWord));
   const box = haloTagBox(rec, w);
   const left = layer.snap(box[0]);
   const top = layer.snap(box[1]);
@@ -858,7 +843,6 @@ function drawHaloTag(ctx, layer, rec) {
   ctx.restore();
   const mid = top + HALO_TAG_H / 2;
   if (kind) layer.inkText(ctx, kind, left + 8, mid, kindWord);
-  if (dist) layer.inkText(ctx, dist, left + 8 + kw + 6, mid, distWord);
 }
 
 function drawHaloArcRecord(ctx, layer, rec, now, reduced) {
@@ -877,6 +861,8 @@ function drawHaloArcRecord(ctx, layer, rec, now, reduced) {
     ctx.globalAlpha *= hunt.alpha;
   }
   ctx.rotate((rec.deg || 0) * Math.PI / 180);
+  const scale = (rec.arrowPx || 24) / 24;
+  if (scale !== 1) ctx.scale(scale, scale);
   ctx.translate(-12, -12);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
