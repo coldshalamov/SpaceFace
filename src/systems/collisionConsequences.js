@@ -294,7 +294,7 @@ export const collisionConsequences = {
     if (hasQueuedWork) this._resolveStrandedCraftContactsBefore(nonNegativeTick(state.tick));
     this._hullTrick(stepHullTricks(state, dt, this.helpers, this._creditThrow));
     // Last, and before physics: this is the speed the haul takes into the coming step.
-    if (isSwarmRun(state)) rememberHaulVelocity(state);
+    rememberHaulVelocity(state);
     rememberBladeVelocity(state);
   },
 
@@ -1464,25 +1464,12 @@ export const collisionConsequences = {
       out.kill = { attackerId: targetKick.by, sourceKind: 'collision_bruiser_wall_splat', structuralCap };
     }
 
-    // THE HAUL (Swarm) — the body on the pilot's Rope, or one just let go, breaks the hostile ship
-    // it meets and keeps its speed. Outside Swarm, evolution_freight_train — the body on the
-    // player's Line smashes like a ram: an enemy no heavier than the player that it meets above
-    // the damage speed dies.
-    const line = state.player && state.player.tether;
-    if (isSwarmRun(state)) {
-      const haul = this._haulBreak(target, other, payload, tick, closing, player, bossTarget);
-      if (haul) {
-        out.haul = haul;
-        out.kill = { attackerId: state.playerId, sourceKind: 'collision_craft', structuralCap: 0 };
-      }
-    } else if (line && line.active && line.targetId === other.id && player
-      && target.alive !== false && target.id !== state.playerId
-      && pilotHas(state, 'evolution_freight_train')
-      && (target.type === 'ship' || target.type === 'drone')
-      && closing > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV
-      && isHostileForAI(state, target, player)
-      && positiveMass(target) <= positiveMass(player)) {
-      out.kill = { attackerId: state.playerId, sourceKind: 'collision_craft', structuralCap };
+    // THE HAUL — the body on the pilot's Rope, or one just let go, breaks the hostile ship it meets
+    // and keeps its speed.
+    const haul = this._haulBreak(target, other, payload, tick, closing, player, bossTarget);
+    if (haul) {
+      out.haul = haul;
+      out.kill = { attackerId: state.playerId, sourceKind: 'collision_craft', structuralCap: 0 };
     }
 
     // ── Juggernaut dealt-side: only ever reads when `other` IS the player. ──

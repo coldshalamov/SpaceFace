@@ -42,6 +42,7 @@ import { restoreCombatState, restoreCombatStateSteps, resolveWorldJobCombatRef, 
   ceresWorkfleetEntityRef, ceresWorkfleetRefKey, resolveCeresWorkfleetEntityRef, ceresWorkfleetHostileAttachmentOwners, ceresWorkfleetIncomingSavedOwnerIds } from '../combat/persistence.js';
 import { resolveCapitalBossRoleBinding } from '../missions/capitalBossSpawn.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { haulOwnBody } from '../combat/haulState.js';
 import { pendingStuntBodyIds } from '../combat/stuntEvidence.js';
 import { pendingProjectileBodyIds } from '../combat/stuntProjectileEvidence.js';
 import { stationLifeSaveProjection } from '../systems/stationContactLoadBoundary.js';
@@ -1135,6 +1136,12 @@ export const save = {
       if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !deltaActor && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
       // Validation metadata for dependent saved cognition, never authority to reuse a live life.
       const row = { ...plainEntity(e, isPlayer, keepHeight), occupantGeneration: e.occupantGeneration ?? null };
+      const own = haulOwnBody(state, live);
+      if (own) {
+        const { despawnAt, ...body } = own;
+        Object.assign(row, clonePlain(body));
+        if (row.data) row.data.despawnAt = despawnAt;
+      }
       const stableEntityKey = stableEntityKeyOf(e);
       if (stableEntityKey) row.stableEntityKey = stableEntityKey;
       out.push(row);

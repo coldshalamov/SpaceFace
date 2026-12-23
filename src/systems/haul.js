@@ -1,4 +1,5 @@
-// The haul: dead ships stick to the body on the pilot's Rope, and letting go throws the lot (Swarm only).
+// The haul: dead ships stick to the body on the pilot's Rope, and letting go throws the lot. Swarm and
+// Adventure share all of it. Adventure says none of the words, and docking puts the haul down.
 //
 // It is ONE physical body, with no springs and no joints between its parts. The core (whatever the
 // Rope holds) keeps its native body and gains one round collider for each wreck aboard. A wreck
@@ -21,7 +22,7 @@ import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
 import {
   canBeHauled, clearHaulStamp, haulCarriedBy, haulMaySeat, haulObstacle, haulStrengthNow, haulVelocityAsked,
-  haulVelocityBefore, noteHaulLeft, readHaulHit, readHaulStamp, shareHaulScrap, stampHaulWreck, weighHaul,
+  haulVelocityBefore, noteHaulLeft, ownBody, readHaulHit, readHaulStamp, shareHaulScrap, stampHaulWreck, weighHaul,
 } from '../combat/haulState.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { getCombatKernel } from '../combat/kernel.js';
@@ -113,17 +114,6 @@ function startClock(state, entity, left) {
   if (left != null && entity.data) entity.data.despawnAt = state.simTime + left;
 }
 
-/** The body an entity had before the haul took it, scaled when salvage has made it lighter since. */
-function ownBody(entity, saved, share) {
-  const revision = Math.max(saved.revision || 0, (entity.physicsBody && entity.physicsBody.revision) || 0) + 1;
-  const body = { ...saved, revision };
-  if (share !== 1) {
-    body.mass = saved.mass * share;
-    if (Number.isFinite(saved.inertiaY)) body.inertiaY = saved.inertiaY * share;
-  }
-  return body;
-}
-
 export const haul = {
   id: 'haul',
   name: 'haul',
@@ -153,7 +143,10 @@ export const haul = {
       this._release = p.deliberate === true && p.roundCut !== true ? { id: p.targetId, gen: p.targetGeneration ?? null } : null;
     });
     on('haul:swallowed', p => this._onSwallowed(p));
-    for (const name of ['run:ended', 'sector:enter']) on(name, () => { this._endBoth(); this._lost.length = 0; });
+    // A save is loaded over the living game: let go of the old bodies before the new ones take their ids.
+    for (const name of ['run:ended', 'sector:enter', 'dock:docked', 'save:restoring']) {
+      on(name, () => { this._endBoth(); this._lost.length = 0; });
+    }
     for (const name of ['run:started', 'game:new']) on(name, () => this.newGame());
   },
 
@@ -190,7 +183,7 @@ export const haul = {
   /** Where a dead ship's wreck stands. The heaviest piece may stick; a haul's own kill climbs on. */
   _onSettled(p) {
     const state = this.state;
-    if (!p || p.sticks !== true || !isSwarmRun(state.run)) return;
+    if (!p || p.sticks !== true) return;
     let wreck = null;
     for (const id of p.pieceIds) {
       const piece = state.entities.get(id);
@@ -316,10 +309,6 @@ export const haul = {
     this._breakLost(state);
     const release = this._release, now = state.haul;
     this._release = null;
-    if (!isSwarmRun(state.run)) {
-      if (now.coreId != null || state.haulFlying || this._waiting.length) this._endBoth();
-      return;
-    }
     this._followRope(state);
     if (state.haulFlying) this._fly(state);
     if (now.coreId != null && !this._keepBodies(state, now)) this._letGo();
@@ -580,7 +569,7 @@ export const haul = {
     const bearing = core.rot + seat.angle;
     this.bus.emit('haul:grew', {
       count, coreId: core.id, memberId: wreck.id, x, z, dirX: Math.cos(bearing), dirZ: Math.sin(bearing),
-      radius: wreck.radius, lumpRadius: now.shape.reach, word: haulWordAt(count),
+      radius: wreck.radius, lumpRadius: now.shape.reach, word: isSwarmRun(state.run) ? haulWordAt(count) : '',
       victimId: broken ? readHaulStamp(wreck).victimId : null,
     });
     return true;
@@ -763,7 +752,7 @@ export const haul = {
     const stopped = (reason === 'boss' || reason === 'ship') && broke.get(hit.byId) !== hit.byGen;
     const told = {
       count, coreId: flying.coreId, x, z, radius: flying.shape.reach, speed: Math.hypot(vx, vz),
-      word: haulWordFor(count), onBoss: reason === 'boss', reason, struck: broke.size + (stopped ? 1 : 0),
+      word: isSwarmRun(state.run) ? haulWordFor(count) : '', onBoss: reason === 'boss', reason, struck: broke.size + (stopped ? 1 : 0),
     };
     this._spray = told.struck > 0 || count === 0 ? null
       : { told, until: state.tick + HAUL.landTicks, ships: new Map(ships.map(ship => [ship.id, ship.gen])) };
@@ -864,7 +853,7 @@ export const haul = {
     if (!core) return;
     const takes = haulKnockTakes(cause, now.ships.length);
     if (!takes) return;
-    const lost = (cause === 'wall' || cause === 'machine') && state.run.wave >= HAUL.lostFromRound;
+    const lost = (cause === 'wall' || cause === 'machine') && isSwarmRun(state.run) && state.run.wave >= HAUL.lostFromRound;
     let count = 0;
     while (count < takes && now.ships.length > 0) {
       let far = 0, reach = 0;

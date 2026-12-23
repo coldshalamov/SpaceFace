@@ -47,7 +47,6 @@ import { projectNpcJobsById, projectLanternWard, LANTERN_WARD_VITAL_KEYS,
 import { latestPlayerImpactFromTrace } from '../../combat/presentationImpact.js';
 import { recoveryOperationId } from '../../combat/recoveryOperation.js';
 import { haulCarriedBy, haulStrengthNow, readHaul } from '../../combat/haulState.js';
-import { isSwarmRun } from '../../core/runState.js';
 import { initializePresentationAdmission } from '../../core/presentationAdmission.js';
 import { ASTEROID_FIELD_CELL } from '../../world/asteroidField.js';
 import '../../render/tabletopPolicy.js';
@@ -1737,7 +1736,7 @@ function projectDomainLeaf(rule, v, state) {
     const targetId = tether?.active ? tether.targetId ?? null : null;
     const body = targetId == null ? null : state?.entities?.get?.(targetId) ?? null;
     // What the page needs to say which ships letting go now would break: the haul is worker-only.
-    const load = body && isSwarmRun(state.run) ? readHaul(state, body) : null;
+    const load = body ? readHaul(state, body) : null;
     out.presentationHold = {
       targetId,
       attachmentId: tether?.active ? tether.attachmentId ?? null : null,

@@ -1,5 +1,5 @@
 // The haul: what the body on the pilot's Rope does to the ships it meets, and how the ships it wrecks
-// stick to it (Swarm only). This is the only home of haul numbers. `src/combat/haulState.js` reads the
+// stick to it, in both modes. This is the only home of haul numbers. `src/combat/haulState.js` reads the
 // live haul, `src/systems/collisionConsequences.js` breaks ships at a contact and
 // `src/systems/haul.js` keeps the wrecks aboard.
 //
@@ -100,7 +100,7 @@ export const HAUL = Object.freeze({
   // From this many ships the burst holds the world for a breath (src/systems/heroBeat.js).
   beatFrom: 3,
 
-  // What the room calls a haul the moment it reaches this many wrecks.
+  // What the room calls a haul the moment it reaches this many wrecks. Swarm only.
   words: Object.freeze([
     Object.freeze([3, 'LITTERING']), Object.freeze([5, 'LARCENY']),
     Object.freeze([8, 'PIRACY']), Object.freeze([12, 'ACT OF GOD']),

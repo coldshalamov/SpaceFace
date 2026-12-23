@@ -251,7 +251,7 @@ export function createTargetReticle({
       if (d < RETICLE.crowdWu * RETICLE.crowdWu) near++;
       if (scoutT >= 0 && scoutId == null && d < best && hostile(state, e)) { best = d; nearestFoe = e.id; }
     }
-    if (F.grip.on && wrecks && isSwarmRun(state.run)) {
+    if (F.grip.on && wrecks) {
       for (let i = 0; i < wrecks.length && stuck.length < F.fingers.x.length; i++) {
         if (wrecks[i]?.pos && wrecks[i].alive !== false && wrecks[i].id !== F.grip.id && wreckIsSeated(wrecks[i])) stuck.push(wrecks[i].id);
       }

@@ -404,18 +404,6 @@ test('your own haul costs you nothing', async t => {
   assert.ok(h.pilot.shield >= shield);
 });
 
-test('outside Swarm the same swing notes nothing and gives no speed back', async t => {
-  const h = await boot(t, ({ enemy, crate }) => ({
-    core: crate(170, -70, { x: 0, z: 120 }), wasp: enemy('wasp_swarmer', 170, 0) }), { ruleset: null });
-  swing(h, () => !!h.met(h.core, h.wasp), { limit: 60 });
-  const { closing } = h.met(h.core, h.wasp);
-  assert.ok(closing > HAUL.breakSpeed);
-  assert.equal(readHaulHit(h.state, h.wasp.id, h.wasp.occupantGeneration), null);
-  assert.ok(h.kills.every(k => k.note === null));
-  h.step(); h.step();
-  assert.ok(speed(h.core) < 0.6 * closing, `the crate is down to ${speed(h.core)}`);
-});
-
 // ---- the ships that stick -----------------------------------------------------------------------
 
 const wasps = (enemy, zs, x = 170) => zs.map(z => enemy('wasp_swarmer', x, z));
@@ -822,23 +810,17 @@ test('the same seed flies the same haul', async t => {
 });
 
 test('the live Swarm run carries the haul, after the solver and the Rope, and Adventure does not', () => {
-  assert.ok(systemRunsInMode('haul', 'swarm') && !systemRunsInMode('haul', 'flight'));
+  assert.ok(systemRunsInMode('haul', 'swarm') && systemRunsInMode('haul', 'flight'));
   for (const nodeSafeOnly of [false, true]) {
     const order = getAuthoritativeUpdateOrder('production', { nodeSafeOnly });
     assert.ok(order.indexOf('haul') > order.indexOf('physics') && order.indexOf('haul') > order.indexOf('tetherGameplay'));
   }
 });
 
-test('outside Swarm nothing sticks', async t => {
-  const h = await boot(t, ({ enemy, crate }) => ({ core: crate(170, -70, { x: 0, z: 120 }), wasps: wasps(enemy, [0]) }), { ruleset: null });
-  h.haul.law = { ...HAUL, climbRange: 4000 };
-  swing(h, () => !!h.met(h.core, h.wasps[0]), { limit: 60 });
-  h.wake();
-  if (h.wasps[0].alive) h.shootDead(h.wasps[0]);
-  h.run(60);
-  assert.ok(h.state.entityList.some(e => e.alive && e.type === 'wreck'), 'a wreck lies there');
-  assert.equal(h.grew.length, 0);
-  assert.equal(h.state.haul.coreId, null);
+test('outside Swarm the same ships stick, and no word is said', async t => {
+  const h = await boot(t, ({ enemy, crate }) => ({ core: crate(170, -70, { x: 0, z: 120 }), wasps: wasps(enemy, [0, 32, 64]) }), { ruleset: null });
+  swing(h, () => h.grew.length === 3);
+  assert.deepEqual(h.grew.map(p => p.word), ['', '', '']);
 });
 
 test('the seat rules', () => {

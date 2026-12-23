@@ -173,6 +173,7 @@ import { mail } from '../systems/mail.js';
 import { worldClock } from '../systems/worldClock.js';
 import { lineProgression } from '../systems/lineProgression.js';
 import { save } from '../save/saveSystem.js';
+import { haul } from '../systems/haul.js';
 
 const doorImports = {
   flight: () => Promise.all([
@@ -274,7 +275,6 @@ const doorImports = {
     import('../systems/swarmElites.js').then(m => ['swarmElites', m.swarmElites]),
     import('../systems/swarmCourseTwists.js').then(m => ['swarmCourseTwists', m.swarmCourseTwists]),
     import('../systems/swarmBossTricks.js').then(m => ['swarmBossTricks', m.swarmBossTricks]),
-    import('../systems/haul.js').then(m => ['haul', m.haul]),
   ]),
 };
 
@@ -545,7 +545,7 @@ function createLookup(options) {
     ...(!options.door || options.door === 'flight' ? [['worldPressure', options.worldPressure]] : []),
     ['lineProgression', lineProgression],
     ['save', save],
-    ...(!options.door || options.door === 'swarm' ? [['haul', options.haul]] : []),
+    ['haul', haul],
   ], [
     ['tacticalAI', 'aiSlot'],
     ['ai', 'aiSlot'],

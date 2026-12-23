@@ -191,6 +191,38 @@ export function ownBodyOf(state, body) {
   return haul ? haul.coreBody : body.physicsBody;
 }
 
+/** The body an entity had before the haul took it, scaled when salvage has made it lighter since. */
+export function ownBody(entity, saved, share) {
+  const revision = Math.max(saved.revision || 0, (entity.physicsBody && entity.physicsBody.revision) || 0) + 1;
+  const body = { ...saved, revision };
+  if (share !== 1) {
+    body.mass = saved.mass * share;
+    if (Number.isFinite(saved.inertiaY)) body.inertiaY = saved.inertiaY * share;
+  }
+  return body;
+}
+
+/**
+ * What a carrier or a ship aboard was before it joined, for a save: the haul itself is never saved, so
+ * everything on it is written down as the loose body it will be. Null for every other body.
+ */
+export function haulOwnBody(state, entity) {
+  const at = left => (left == null ? null : state.simTime + left);
+  const generation = generationOf(entity);
+  for (const haul of [state.haul, state.haulFlying]) {
+    if (!haul || haul.coreId == null) continue;
+    if (haul.coreId === entity.id && haul.coreGen === generation) {
+      return { mass: haul.coreMass, physicsBody: ownBody(entity, haul.coreBody, 1), collides: entity.collides, despawnAt: at(haul.coreDespawnLeft) };
+    }
+    for (const ship of haul.ships) {
+      if (ship.id !== entity.id || ship.gen !== generation) continue;
+      const share = ship.ownMass > 0 ? entity.mass / ship.ownMass : 1;
+      return { mass: entity.mass, physicsBody: ownBody(entity, ship.body, share), collides: ship.collides, despawnAt: at(ship.despawnLeft) };
+    }
+  }
+  return null;
+}
+
 /** Does the pilot's Rope keep this body into the next round? It has to move, and not outweigh him too far. */
 export function ropeKeepsBody(state, body) {
   const pilot = state.entities.get(state.playerId);
@@ -332,8 +364,8 @@ export function haulNoHurt(state, a, b) {
 
 /**
  * May this wreck stick to a haul now, when it has stood for at least `minAge` ticks? Its salvage does
- * not hold it back. Mission and lasting world bodies stay where they are, and so does anything
- * another tool already owns.
+ * not hold it back. Mission and lasting world bodies stay where they are, and so do the pilot's own
+ * lost ship and anything another tool already owns.
  */
 export function haulMaySeat(state, wreck, minAge) {
   const stamp = wreck && wreck.alive !== false && wreck.type === 'wreck' && !wreck._haul ? readHaulStamp(wreck) : null;
@@ -342,7 +374,8 @@ export function haulMaySeat(state, wreck, minAge) {
   if (!(wreck.mass >= HAUL.looseMinMass) || !wreck.physicsBody || !isDynamicPhysicsBodyEntity(wreck)) return false;
   const { flags, data } = wreck;
   return !isClaimed(wreck) && !(flags && (flags.persistent || flags.missionPinned))
-    && !(data && (data.persistent || data.missionPinned || data.missionTargetSlot != null || data.cargoManifest));
+    && !(data && (data.persistent || data.missionPinned || data.missionTargetSlot != null || data.cargoManifest
+      || data.playerWreck || data.salvageSourceKey || data.physicalCustodyOnly));
 }
 
 /** One note per victim: which body broke it and where. Written before the kill that reads it. */

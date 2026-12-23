@@ -10,7 +10,6 @@ import {
   resolveGovernedCombatSpeed,
   resolvePropulsionProfile,
 } from '../core/flight/propulsionCatalog.js';
-import { isSwarmRun } from '../core/runState.js';
 import { HAUL } from '../data/haul.js';
 import { ENGINE_FAMILY_AUDIO, hullEngineVoice } from '../data/hullEngineNotes.js';
 import { DISC_BLACKOUT_S } from '../data/saucer.js';
@@ -499,12 +498,12 @@ export function tetherTowMass(host, tether) {
 export const ROPE_SLOW_SCALE = 0.6;
 
 /**
- * In Swarm the hum opens up at the speed that breaks ships, so the ear knows when a swing is ready. A
+ * The hum opens up at the speed that breaks ships, so the ear knows when a swing is ready. A
  * body that cannot be swung, or that a haul cannot break with, keeps the plain hum.
  */
 function ropeSwingScale(host, tether) {
   const { state } = host;
-  const body = isSwarmRun(state.run) && tether?.targetId != null ? state.entities?.get?.(tether.targetId) : null;
+  const body = tether?.targetId != null ? state.entities?.get?.(tether.targetId) : null;
   if (!body?.vel || body.fixedBody === true || body.physicsBody?.dynamic === false
     || body.data?.boss != null || body.data?.encounterBoss != null) return 1;
   return Math.hypot(body.vel.x, body.vel.z) < HAUL.breakSpeed ? ROPE_SLOW_SCALE : 1;

@@ -212,7 +212,7 @@ const declarations = [
   system(750, 'titles', near(ALL, 15, 5), { exportName: 'titlesSystem' }),
   system(760, 'wingMorale', calendar(ADVENTURE, 47)),
   system(770, 'tetherGameplay', table(ALL)),
-  system(2990, 'haul', table(SWARM), { events: SWARM, cap: RUN }),
+  system(2990, 'haul', table(ALL)),
   system(790, 'surrenderRecovery', table(ADVENTURE), { events: ADVENTURE }),
   system(800, 'shipjack', table(ADVENTURE), { events: ADVENTURE }),
   system(810, 'custodyConsequences', table(ADVENTURE), { shared: true, events: ADVENTURE }),

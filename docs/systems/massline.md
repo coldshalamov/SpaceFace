@@ -14,7 +14,8 @@ The Rope is one button with one grammar: tap to latch what the aim means, tap ag
 mass. A heavy rock becomes a pivot; a light hull is dragged behind you. A swing that is released near the
 tangent is graded `messy`, `good`, `clean` or `razor` and named on screen. A body let go at speed that
 hits something deals damage and may tumble. The cable colours and hums with load. In Swarm the Rope is the main weapon
-against the crowd. In Adventure the same rope tows cargo, wrecks and rocks, and is upgraded by hauling
+against the crowd. In both modes the dead ships you break stick to what you have roped (`src/systems/haul.js`).
+In Adventure the same rope tows cargo, wrecks and rocks, and is upgraded by hauling
 weight (Line Class, still its name on screen) and by rope heads bought or earned.
 
 ## 2. How it works

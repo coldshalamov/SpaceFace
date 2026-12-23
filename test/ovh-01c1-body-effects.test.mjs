@@ -931,7 +931,7 @@ test('evolution_meteor_shower — a Plow-launched rock kills every enemy it hits
   assert.notEqual(c.alive, false, 'a gun kick is not a Plow rock');
 });
 
-test('evolution_freight_train — in Swarm your haul breaks a ship of any size', () => {
+test('evolution_freight_train — your haul breaks a ship of any size, in Swarm and in Adventure', () => {
   const swing = (nodes, { ruleset = 'swarm', mass = 150, boss = false, hull = 99999 } = {}) => {
     const { state, bus } = evolutionScene(nodes);
     if (ruleset !== 'swarm') state.run = { ...state.run, kind: 'adventure', ruleset: null };
@@ -944,15 +944,12 @@ test('evolution_freight_train — in Swarm your haul breaks a ship of any size',
     emitImpact(bus, towed, target, { closing: 60 });
     return target.alive;
   };
-  assert.equal(swing(['evolution_freight_train']), false, 'the haul breaks a 150 Bruiser');
-  assert.notEqual(swing(['evolution_freight_train'], { boss: true }), false, 'a boss is not broken');
-  assert.notEqual(swing([]), false, 'without the evolution the Bruiser is too big for the haul');
-  const adventure = { ruleset: null };
-  assert.equal(swing(['evolution_freight_train'], { ...adventure, mass: 10 }), false,
-    'in Adventure a tow still smashes a ship no heavier than you');
-  assert.notEqual(swing(['evolution_freight_train'], { ...adventure, mass: 11 }), false,
-    'and in Adventure a heavier one still survives it');
-  assert.notEqual(swing([], { ...adventure, mass: 10 }), false, 'without the evolution a tow is just a tow');
+  for (const ruleset of ['swarm', null]) {
+    assert.equal(swing(['evolution_freight_train'], { ruleset }), false, 'the haul breaks a 150 Bruiser');
+    assert.notEqual(swing(['evolution_freight_train'], { ruleset, boss: true }), false, 'a boss is not broken');
+    assert.notEqual(swing([], { ruleset }), false, 'without the evolution the Bruiser is too big for the haul');
+    assert.equal(swing([], { ruleset, mass: 10 }), false, 'and a small ship is not');
+  }
 });
 
 test('evolution_pile_driver — a ship you ram leaves at your telekinesis throw speed, as your throw and your kick', async () => {
@@ -1026,7 +1023,8 @@ test('a ship you smash is dead on that contact: a knocked body, a wall and Freig
     state.entities.set(other.id, other);
     how.set?.({ state, ship, other });
     const full = ship.hull + (ship.shield || 0);
-    emitImpact(bus, other, ship, { closing: 40, momentum: 40 });
+    const closing = Math.abs(other.vel.x) || 40;
+    emitImpact(bus, other, ship, { closing, momentum: closing });
     return { alive: ship.alive, hull: ship.hull, full, credit: kills[0]?.killerId };
   };
   const ways = {
@@ -1034,7 +1032,7 @@ test('a ship you smash is dead on that contact: a knocked body, a wall and Freig
       set: ({ state, other }) => stampKick(other, state) },
     'a wall': { node: 'bruiser_wall_splat', swarm: true, other: { type: 'asteroid', team: 0, dynamic: false, mass: 1000 },
       set: ({ state, ship }) => stampKick(ship, state) },
-    'Freight Train': { node: 'evolution_freight_train', other: { type: 'asteroid', team: 0, hull: 500, vel: { x: 40, z: 0 } },
+    'Freight Train': { node: 'evolution_freight_train', other: { type: 'asteroid', team: 0, hull: 500, vel: { x: 60, z: 0 } },
       set: ({ state, other }) => { state.player.tether = { active: true, targetId: other.id }; } },
   };
   for (const [name, how] of Object.entries(ways)) for (const kind of ['wasp_swarmer', 'detonator_dart']) {

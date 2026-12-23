@@ -28,8 +28,7 @@ import { createNpcJobSignatureMethods } from './vfx/npcJobSignatureMethods.js';
 import { createPresentedSockets, buildPresentedSockets } from './vfx/presentedSockets.js';
 import { StatusMatterVfx, collectHeatedMaterialBodies } from './vfx/statusMatterVfx.js';
 import { hash32 } from '../core/rng.js';
-import { isSwarmRun } from '../core/runState.js';
-import { wreckIsHauled } from './haulPresentation.js';
+import { wearHaulRims, wreckIsHauled } from './haulPresentation.js';
 import { poolCoverBudgetForPreset } from '../core/videoSettingsDefaults.js';
 import {
   CombatContactVfx, emitCombatShatter, emitHaulBurst, emitHaulGrew, emitHaulLost, emitHaulShed, spawnCollisionSparks,
@@ -2549,6 +2548,7 @@ export const vfx = {
     this._apronFlood = null;
     this._salvageLamp = null;
     this._haulThrownId = null;
+    this._haulRims = null;
     this._stormPresence = {};
     this._stormTypes = [];
     this._stormStaticLastStep = null;
@@ -9600,15 +9600,20 @@ export const vfx = {
   _salvageLamp: null,
   _salvageLampIdleCadence: 0,
   _haulThrownId: null,
+  _haulRims: null,
 
   /**
    * Is this wreck part of the haul, on the Rope or thrown and not yet burst? A haul reads as a pile of
    * painted ships, so nothing on one of these glows. A ship aboard has no collider of its own; what carries
-   * the others is on the Rope, or was the last thing thrown. Swarm only: elsewhere a wreck without a
-   * collider belongs to a mission, and its lamp warns of its reactor.
+   * the others is on the Rope, or was the last thing thrown.
    */
   _isHauled(wreck) {
-    return wreckIsHauled(this.state, wreck) || (wreck.id === this._haulThrownId && isSwarmRun(this.state.run));
+    return wreckIsHauled(this.state, wreck) || wreck.id === this._haulThrownId;
+  },
+
+  /** Everything on the pilot's haul, held or thrown, wears the grip edge (haulPresentation.js). */
+  _updateHaulRims() {
+    return wearHaulRims(this.state, indexedTypeScan(this.state, 'wrecks'), this._haulRims ||= new Map(), this._haulThrownId);
   },
 
   _initSalvageLamp() {
