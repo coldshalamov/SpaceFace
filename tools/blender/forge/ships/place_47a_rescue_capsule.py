@@ -64,7 +64,7 @@ def build():
               material='glow_warm', bevel=0.0, mirror=True)
     s.detail = 0
 
-    # dark dorsal spine over the hull crown — breaks the pale shell from the top read
+    # dark dorsal spine over the hull crown â€” breaks the pale shell from the top read
     F.box(s, 'Spine', (0, 0, 1.28), (4.6, 0.8, 0.3), material='paint2', bevel=0.08)
     # --- dorsal beacon hump + strobe -----------------------------------------------------------
     F.box(s, 'BeaconHump', (-0.6, 0, 1.35), (1.4, 0.9, 0.4), material='paint2', bevel=0.15)
