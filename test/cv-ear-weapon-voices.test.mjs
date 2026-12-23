@@ -53,7 +53,6 @@ const EXPECTED = {
   // INST-34: the capital L-slot beams get the lower-register heavy voice, not the beam laser's.
   wpn_heavy_beam_l: 'sfx_wpn_heavy_beam',
   unique_lighthouse_heavy_beam: 'sfx_wpn_heavy_beam',
-  wpn_saucer_death_ray: 'sfx_wpn_saucer_ray',
   wpn_railgun_m: 'sfx_wpn_railgun',
   wpn_plasma_cannon_m: 'sfx_wpn_plasma',
   wpn_missile_rack_m: 'sfx_wpn_missile',
@@ -82,6 +81,8 @@ const EXPECTED = {
   tool_quantum_sympathy: 'sfx_wpn_gravitic',
   wpn_saucer_death_ray: 'sfx_wpn_saucer_ray',
   wpn_saucer_annihilator: 'sfx_wpn_saucer_bolt',
+  // A ram of stuck rubble: it never pulls a trigger, so this is only the resolver's fallback.
+  wpn_hull_accretion: 'sfx_wpn_autocannon',
   // FH1-WEAPON-IDENTITY: Swarm & signature weapons own their authored voices instead of
   // falling through to sfx_wpn_autocannon or sfx_wpn_plasma.
   wpn_disc_launcher_m: 'sfx_wpn_disc',
