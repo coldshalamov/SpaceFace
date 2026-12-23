@@ -47,6 +47,51 @@ export function steelSheetUv(island, u, down) {
   return [x + u * w, y + (1 - down) * h];
 }
 
+// Freight on the floor wears the hall's own sheet. The hall loads and owns the image; its loose wearers hold a grey
+// texel until it lands and again after the hall has gone, so none keeps a disposed map or changes program.
+let hallSheet = null;
+let greyTexel = null;
+const wearers = new Set();
+const worn = () => {
+  if (hallSheet) return hallSheet;
+  if (!greyTexel) {
+    greyTexel = new THREE.DataTexture(new Uint8Array([70, 72, 74, 255]), 1, 1);
+    greyTexel.colorSpace = THREE.SRGBColorSpace;
+    greyTexel.needsUpdate = true;
+  }
+  return greyTexel;
+};
+
+/** Dress a long-lived material in the hall's sheet; its geometry carries `steelSheetUv` coordinates. */
+export function wearSteelSheet(material) {
+  material.map = worn();
+  wearers.add(material);
+  return material;
+}
+
+/** The hall's sheet has landed. Returns the call that takes it back off when the hall goes. */
+export function publishSteelSheet(texture) {
+  const dress = () => { for (const material of wearers) material.map = worn(); };
+  hallSheet = texture;
+  dress();
+  return () => { if (hallSheet === texture) { hallSheet = null; dress(); } };
+}
+
+/** Lay a box-shaped geometry's faces on the sheet: one island for the top and bottom, one for the four sides. */
+export function layBoxOnSheet(geometry, topIsland, sideIsland = topIsland) {
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox;
+  const { position, normal } = geometry.attributes;
+  const at = (axis, value) => (max[axis] - value) / (max[axis] - min[axis]);
+  const uv = new Float32Array(position.count * 2);
+  for (let i = 0; i < position.count; i++) {
+    const top = Math.abs(normal.getY(i)) > 0.8;
+    const across = !top && Math.abs(normal.getX(i)) > Math.abs(normal.getZ(i)) ? at('z', position.getZ(i)) : at('x', position.getX(i));
+    uv.set(steelSheetUv(top ? topIsland : sideIsland, across, top ? at('z', position.getZ(i)) : at('y', position.getY(i))), i * 2);
+  }
+  return geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
 const f = value => value.toFixed(6);
 const vec = values => `vec${values.length}(${values.map(f).join(', ')})`;
 
