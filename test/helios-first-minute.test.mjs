@@ -6,6 +6,7 @@ import { firstMinuteQuiet } from '../src/onboarding/openingQuiet.js';
 import { createPl178SlingshotHour, PL_178_HOUR_EVENT } from '../src/systems/plants/pl178SlingshotHour.js';
 import { createStuntCallout } from '../src/ui/stuntCallout.js';
 import { admitReceipt } from '../src/ui/hudAttention.js';
+import { traffic } from '../src/systems/traffic.js';
 
 const opening = { active: true, finished: false, beatDoneAt: {}, currentBeat: 0 };
 
@@ -58,4 +59,19 @@ test('a wreck against a new ship on its seat is not called CRUSHED', () => {
   bus.emit('entity:killed', { id: 5, killerId: 1, styleCause: 'collision' });
   assert.deepEqual(heard, []);
   callout.destroy();
+});
+
+test('the yard tug does not start a tow over a pilot still on the opening seat', () => {
+  const dispatch = (simTime, onboarding, openingSeat) => {
+    let looked = false;
+    const state = { mode: 'flight', simTime, onboarding, world: { currentSectorId: 's', sectors: { s: { openingSeat } } } };
+    traffic._dispatchYardTugs.call({ state, helpers: { npcJobs: { assign() {} } }, _ensureState() {},
+      _sectorStations() { looked = true; return []; } }, 's');
+    return looked;
+  };
+  const seat = { x: 1400, z: -520 };
+  assert.equal(dispatch(0, opening, seat), false);
+  assert.equal(dispatch(300, opening, seat), false, 'a slow learner is not rammed either');
+  assert.equal(dispatch(61, null, seat), true, 'the yard works again after it');
+  assert.equal(dispatch(0, opening, undefined), true, 'other ports are untouched');
 });
