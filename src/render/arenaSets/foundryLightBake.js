@@ -30,8 +30,9 @@ export const FOUNDRY_START_COURT_LAMP = Object.freeze({ x: -244, z: 260, radius:
 const LANTERN_GLINTS = Object.freeze([
   [102, 242], [-66, 308], [-162, 222], [-148, 48], [38, 396], [-150, 408], [-236, 128], [196, -96], [-150, -80],
 ]);
-// Each is three overlapping spots up the screen, the smear a lantern leaves in brushed steel: [dz, radius, strength].
-const LANTERN_SMEAR = Object.freeze([[-19, 24, 0.55], [0, 31, 1], [21, 26, 0.6]]);
+// Each is the smear a lantern leaves in brushed steel: a narrow core with faint tails up and down the screen, as
+// [dz, radius, strength]. Together they stay under 1, where the stored byte clips and a glint turns into a flat disc.
+const LANTERN_SMEAR = Object.freeze([[0, 24, 0.5], [-13, 38, 0.2], [15, 40, 0.2], [-36, 50, 0.12], [40, 54, 0.12]]);
 // The fires throw well past their own rims: light that dies under the lip leaves the plate beside a furnace cold.
 const FIRE_SPILL = Object.freeze({
   hearth: { radius: 165, strength: 1.05 }, escapement: { radius: 128, strength: 1.2 }, smelter: { radius: 135, strength: 0.9 },

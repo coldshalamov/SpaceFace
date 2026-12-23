@@ -9,7 +9,7 @@ import {
 test('house light pools only where work happens', () => {
   const spec = buildFoundryLightBakeSpec();
   const house = spec.lamps.filter(l => l.layer === 0);
-  assert.equal(house.length, foundryWorkLamps().length + 1 + 27, 'bays, doors, the gate and nine lantern smears; a press that can be thrown away leaves no light behind');
+  assert.equal(house.length, foundryWorkLamps().length + 1 + 9 * 5, 'bays, doors, the gate and nine lantern smears; a press that can be thrown away leaves no light behind');
   assert.equal(foundryWorkLamps().filter(l => l.kind === 'bay').length, 109);
   assert.equal(foundryWorkLamps().filter(l => l.kind === 'door').length, 18);
   assert.ok(house.every(l => l.strength <= 1));
