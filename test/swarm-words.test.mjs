@@ -83,15 +83,85 @@ test('a boss break adds no BOSS DOWN stencil word (the banner says it once); oth
     assert.equal(named(h, 'swarm:word').filter((e) => e.payload.word === 'BOSS DOWN').length, 0,
       'no second BOSS DOWN over the named banner');
     h.bus.emit(HERO_BEAT_EVENT, {
-      cause: HERO_BEAT_CAUSES.RAZOR_RELEASE, pos: { x: 40, z: 0 },
+      cause: HERO_BEAT_CAUSES.WING_BREAK, pos: { x: 40, z: 0 },
       impactNormal: { x: 0, z: 0 }, massClass: 'medium',
     });
     advance(h);
     advance(h);
-    assert.ok(named(h, 'swarm:word').some((e) => e.payload.word === 'THROW LANDED'),
+    assert.ok(named(h, 'swarm:word').some((e) => e.payload.word === 'SPLIT THE WING'),
       'the other hero beats still stencil');
   } finally {
     swarmJuice.destroy();
+  }
+});
+
+test('THROW LANDED is said where the throw lands on an enemy, and a let-go that lands on nobody says nothing', () => {
+  const h = boot();
+  const enemy = { id: 60, alive: true, type: 'ship', pos: { x: 90, z: -20 }, data: {} };
+  h.state.entities.set(enemy.id, enemy);
+  const letGo = (over = {}) => {
+    const rated = { targetId: 50, targetGeneration: 4, classification: 'razor', deliberate: true, ...over };
+    h.bus.emit('tether:releaseRated', rated);
+    h.bus.emit(HERO_BEAT_EVENT, { cause: HERO_BEAT_CAUSES.RAZOR_RELEASE, pos: { x: 3, z: 4 } });
+  };
+  const hit = (over = {}) => h.bus.emit('combat:collisionConsequence', {
+    otherId: 50, otherGeneration: 4, targetId: enemy.id, targetHostile: true, damageApplied: true, ...over });
+  const said = () => { advance(h); advance(h); return named(h, 'swarm:word').filter(e => e.payload.deed === HERO_BEAT_CAUSES.RAZOR_RELEASE); };
+  const clear = () => { h.emitted.length = 0; };
+  try {
+    letGo();
+    assert.deepEqual(said(), [], 'the let-go itself is not the deed');
+    for (const miss of [{ targetHostile: false }, { otherId: 51 }, { otherGeneration: 5 }, { uncaused: true }, { damageApplied: false }]) hit(miss);
+    assert.deepEqual(said(), [], 'nor is a wall, another body, a stranger or a touch');
+    hit();
+    const [word, second] = said();
+    assert.equal(word.payload.word, 'THROW LANDED');
+    assert.deepEqual(word.payload.pos, enemy.pos, 'where it landed');
+    assert.equal(second, undefined);
+    clear();
+    hit();
+    assert.deepEqual(said(), [], 'once a let-go');
+    for (const over of [{ classification: 'clean' }, { deliberate: false }]) { letGo(over); hit(); assert.deepEqual(said(), []); }
+    letGo();
+    h.state.simTime += 5;
+    hit();
+    assert.deepEqual(said(), [], 'nothing it meets five seconds later is the let-go\'s doing');
+    letGo();
+    h.state.player.tether = { active: true, targetId: 50 };
+    hit();
+    assert.deepEqual(said(), [], 'nor what it meets back on the Rope');
+    h.state.player.tether = null;
+    letGo();
+    h.bus.emit('haul:burst', { coreId: 50, struck: 1, x: 7, z: 8 });
+    assert.deepEqual(said().map(e => e.payload.pos), [{ x: 7, z: 8 }], 'a whole haul lands where it bursts');
+  } finally {
+    swarmJuice.destroy();
+  }
+});
+
+test('the first razor release that lands is its stamp and no word beside it, however late the store reports it', () => {
+  for (const late of [false, true]) {
+    const h = boot();
+    h.state.entities.set(60, { id: 60, alive: true, type: 'ship', pos: { x: 90, z: -20 }, data: {} });
+    const earn = () => h.bus.emit('feat:earned', { id: 'razor_release', wave: 3 });
+    const land = () => {
+      h.bus.emit('tether:releaseRated', { targetId: 50, classification: 'razor', deliberate: true });
+      if (!late) earn();
+      h.bus.emit('combat:collisionConsequence', { otherId: 50, targetId: 60, targetHostile: true, targetKilled: true });
+    };
+    try {
+      if (!late) {
+        h.bus.emit('tether:releaseRated', { targetId: 50, classification: 'razor', deliberate: true });
+        earn();
+        advance(h);
+        assert.deepEqual(named(h, 'swarm:masteryStamp'), [], 'it has not landed');
+      }
+      land();
+      if (late) earn();
+      assert.deepEqual(named(h, 'swarm:masteryStamp').map(e => e.payload.text), ['THROW LANDED']);
+    } finally {
+      swarmJuice.destroy();
+    }
   }
 });
 

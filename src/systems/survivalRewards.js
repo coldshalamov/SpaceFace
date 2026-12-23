@@ -1,5 +1,6 @@
 // Survival score and salvage are separate entitlements. RunSession owns the wallet.
 import { isPlayerCreditedKill, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { haulKillTag } from '../combat/killCausality.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { admitStuntThreat, threatReward } from '../combat/stuntScoring.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -90,6 +91,10 @@ function physicalCause(tag) {
 // `phrase` is only what the earn line shows. Contact and environment are the physical
 // cause even when a weapon id rode along on the same receipt.
 function rewardCause(payload, victim, tick, observeOnly = false) {
+  // The pilot's own ball names itself: ahead of a shot or a shove the ship took before it, and of the
+  // surface it read as, which for a rock is a wall.
+  const ball = haulKillTag(payload);
+  if (ball) return physicalCause(ball);
   if (payload?.presentation?.cause === 'body_collision') return physicalCause('body_collision');
   const onBody = victim ? readRecentImpulseProvenance(victim, tick, undefined, observeOnly) : null;
   const onEvent = payload && payload.provenance && typeof payload.provenance === 'object'

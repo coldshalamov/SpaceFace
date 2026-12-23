@@ -68,6 +68,7 @@ import { inheritFractureCredit, keepBreakupBody, pressWreck, reserveFracture } f
 import { ensureCombatant } from '../combat/runtime.js';
 import { haulKeepIds } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
+import { HAUL_BALL_TAG, HAUL_THROW_TAG } from '../combat/killCausality.js';
 import { resolveWallImpact, wallBankDeltaV, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
@@ -2485,7 +2486,8 @@ export const survivalArena = {
     const billet = state.entities?.get(hit.targetId);
     const entity = state.entities?.get(hit.victimId);
     if (!isBilletStrike(hit, billet, entity) || billet.data.billetSpent) return;
-    if (this._billetBlow(billet, entity, state.playerId, hit.approach)) this._spendBillet(billet);
+    const ballTag = hit.slung === true ? HAUL_THROW_TAG : HAUL_BALL_TAG;
+    if (this._billetBlow(billet, entity, state.playerId, hit.approach, ballTag)) this._spendBillet(billet);
   },
 
   /**
@@ -2493,9 +2495,10 @@ export const survivalArena = {
    * `bossHullShare` of its hull and fights on; any other hull is flattened. It replaces the Line's
    * own whip packet and the contact's craft damage for the same strike (isBilletStrike), so it never
    * stacks. The verdict lands whole at the hull's centre: plate arcs and armoured prows read a contact
-   * point, and this blow is authored, never shed. `approach` is the way the billet came in.
+   * point, and this blow is authored, never shed. `approach` is the way the billet came in, and
+   * `ballTag` is there when it came in on the pilot's Rope or let go of it: his ball, not the room's drop.
    */
-  _billetBlow(billet, entity, attackerId, approach = null) {
+  _billetBlow(billet, entity, attackerId, approach = null, ballTag = null) {
     const state = this.state;
     const player = state.entities.get(state.playerId);
     if (!player || !entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone')
@@ -2509,7 +2512,7 @@ export const survivalArena = {
       approach: Number.isFinite(approach?.x) && Number.isFinite(approach?.z) ? { x: approach.x, z: approach.z } : { x: 1, z: 0 },
       source: { kind: 'foundry_machine', hullId: String(billet.id) } });
     kernel.routeDamage({ attackerId, targetId: entity.id, packet,
-      origin: { kind: 'foundry_machine', id: String(billet.id) } });
+      origin: { kind: 'foundry_machine', id: String(billet.id), ...(ballTag ? { tag: ballTag } : null) } });
     return true;
   },
 

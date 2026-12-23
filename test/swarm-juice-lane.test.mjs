@@ -346,7 +346,7 @@ test('three aboard names the charge beside the lump for 0.8 s, and a bigger one 
   assert.equal(h.word(), haulWordAt(3));
   assert.equal(h.node.dataset.size, 'grown');
   assert.deepEqual(h.stamps, [['1.14', '1', 90]]);
-  assert.deepEqual(h.claims.at(-1), { key: 'sj:haul', priority: CENTRE_PRIORITY_BASE + 3, ttlS: 0.8 });
+  assert.deepEqual(h.claims.at(-1), { key: 'sj:haul', priority: CENTRE_PRIORITY_BASE + 4.5, ttlS: 0.8 });
   h.tick(0.2);
   h.grew(4);
   h.tick();
@@ -516,6 +516,60 @@ test('a haul word and a kill pop are never up together', (t) => {
   h.bus.emit('swarm:announce', { kind: 'bossdown', text: 'IRON MAW DOWN' });
   h.tick();
   assert.equal(h.word(), '', 'a boss going down is bigger news');
+});
+
+test('the haul\'s word is the one that shows, whatever else is said in the same half second', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  const h = haulBoot();
+  const dom = swarmJuiceHud._dom;
+  const others = {
+    OVERDRIVE: () => h.bus.emit('swarm:announce', { kind: 'overdrive', text: 'OVERDRIVE' }),
+    'PAID THEM BACK': () => h.bus.emit('swarm:announce', { kind: 'revenge', text: 'PAID THEM BACK' }),
+    'THROW LANDED': () => h.bus.emit('swarm:word', { kind: 'hero', word: 'THROW LANDED', deed: 'razorRelease', pos: { x: 30, z: 30 }, atS: h.state.simTime }),
+    'GRABBED THREE': () => h.bus.emit('swarm:masteryStamp', { id: 'tk_box_3', text: 'GRABBED THREE' }),
+  };
+  const glass = () => [...swarmJuiceHud._calls.map((c) => c.text), ...h.pops(), ...(dom.stamp.hidden ? [] : [dom.stamp.textContent])];
+  for (const [text, say] of Object.entries(others)) {
+    for (const first of [true, false]) {
+      if (first) { say(); h.tick(); assert.deepEqual(glass(), [text]); h.tick(0.25); }
+      h.burst(5);
+      h.tick();
+      assert.deepEqual([h.word(), glass()], [haulWordFor(5), []], `${text} ${first ? 'gives the glass up' : 'does not take it'}`);
+      if (!first) { say(); h.tick(0.45); assert.deepEqual([h.word(), glass()], [haulWordFor(5), []], text); }
+      h.tick(9);
+    }
+  }
+});
+
+test('a first\'s stamp and the everyday word for the same deed are never up together: the stamp has it', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  for (const [id, stamp, deed, word] of [
+    ['razor_release', 'THROW LANDED', 'razorRelease', 'THROW LANDED'],
+    ['plough_kill', 'RAN ONE OVER', 'ploughKill', 'RAN ONE OVER'],
+    ['throw_kill_heavy', 'DROPPED A HEAVY', 'throwKillHeavy', 'THROWN MASS'],
+  ]) for (const wordFirst of [true, false]) {
+    const h = haulBoot();
+    const dom = swarmJuiceHud._dom;
+    const say = () => h.bus.emit('swarm:word', { kind: 'hero', word, deed, mult: 2.5, pos: { x: 30, z: 30 }, atS: h.state.simTime });
+    const strike = () => h.bus.emit('swarm:masteryStamp', { id, text: stamp });
+    for (const tell of wordFirst ? [say, strike] : [strike, say]) { tell(); h.tick(); }
+    assert.deepEqual([dom.stamp.hidden, dom.stamp.textContent, h.pops()], [false, stamp, []], `${id}, word first: ${wordFirst}`);
+    h.tick(2);
+    assert.deepEqual([dom.stamp.hidden, h.pops()], [true, []], 'and the word does not come after it either');
+    swarmJuiceHud.destroy();
+  }
+});
+
+test('a word at a hit that takes the glass from a stamp takes it in the same picture', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  const h = haulBoot();
+  const dom = swarmJuiceHud._dom;
+  h.bus.emit('swarm:masteryStamp', { id: 'tk_box_3', text: 'GRABBED THREE' });
+  h.tick();
+  assert.equal(dom.stamp.hidden, false);
+  h.bus.emit('swarm:word', { kind: 'hero', word: 'DROPPED A HEAVY', deed: 'throwKillHeavy', pos: { x: 30, z: 30 }, atS: h.state.simTime });
+  h.tick();
+  assert.deepEqual([dom.stamp.hidden, h.pops()], [true, ['DROPPED A HEAVY']]);
 });
 
 test('the glass is free the moment the charge goes, and praise keeps its own quiet through it', (t) => {

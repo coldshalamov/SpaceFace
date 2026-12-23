@@ -38,6 +38,7 @@ import { hash32 } from '../core/rng.js';
 import { KILN_LINES, kilnRowMatches } from '../data/kilnLines.js';
 import { pitPaLineAt } from '../data/pitLoudspeaker.js';
 import { kilnSilentFor } from '../data/swarmJuice.js';
+import { readHaul } from '../combat/haulState.js';
 import { playerThrowKind } from '../combat/killCausality.js';
 import { KILN_DARE_LINES } from '../data/swarmDares.js';
 import { createDareWatch } from './swarmDares.js';
@@ -53,7 +54,7 @@ import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { rankFoundryDoors } from '../data/foundryHall.js';
 import { ensureFoundryHall } from './foundryHallRuntime.js';
 import { isSwarmSpecialistRun, swarmSpecialistBriefForEnemy } from '../data/swarmSpecialists.js';
-import { SWARM_TEACH_MECHANIC_BY_ENEMY, isPlayerThrowTag } from '../data/swarmTeaching.js';
+import { SWARM_TEACH_MECHANIC_BY_ENEMY } from '../data/swarmTeaching.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { selectionMadeByPlayerEdge } from '../combat/targetSelect.js';
 import { pluralWord } from '../core/numberFormat.js';
@@ -214,8 +215,7 @@ const NUMBER_WORD = Object.freeze([
  */
 const SPECIALIST_RANK = Object.freeze(['elite', 'control', 'anchor', 'disruptor', 'support', 'reach', 'pressure']);
 
-// The exact massline receipt may survive in a restored read model. It is never re-read or replayed
-// on load, and this weak set also rejects duplicate delivery while the module stays alive.
+// One contact receipt is read once, however often it is delivered while the module stays alive.
 const FIRST_COURT_IMPACT_RECEIPTS = new WeakSet();
 
 /**
@@ -517,8 +517,6 @@ export const survivalAnnounce = {
     this._unsubs.push(this.bus.on('run:wavePlanned', (p) => this._onWavePlanned(p)));
     this._unsubs.push(this.bus.on('run:waveStarted', (p) => this._onWaveStarted(p)));
     this._unsubs.push(this.bus.on('run:waveMaterialized', (p) => this._onWaveMaterialized(p)));
-    this._unsubs.push(this.bus.on('tether:latched', (p) => this._onFirstCourtRockLatched(p)));
-    this._unsubs.push(this.bus.on('tether:whipImpact', (p) => this._onFirstCourtRockImpact(p)));
     this._unsubs.push(this.bus.on('combat:collisionConsequence', (p) => this._onFirstCourtRockCollision(p)));
     this._unsubs.push(this.bus.on('swarm:pressureTelegraph', (p) => this._onPressureTelegraph(p)));
     this._unsubs.push(this.bus.on('swarm:broodTelegraph', (p) => this._onBroodTelegraph(p)));
@@ -670,7 +668,7 @@ export const survivalAnnounce = {
     this._haulLineSaid = true;
     // The page stamps the haul's word now and claims the centre for it (swarmJuiceHud). That claim is a few
     // ticks away; without this one her line flashes up, goes, and comes back cut short.
-    this.bus.emit('voice:centre', { key: 'sj:haul', priority: 53, ttlS: 1.2 });
+    this.bus.emit('voice:centre', { key: 'sj:haul', priority: 54.5, ttlS: 1.2 });
   },
 
   /**
@@ -1184,98 +1182,13 @@ export const survivalAnnounce = {
       playerId: player.id,
       player,
       generation,
-      targetId: null,
-      target: null,
-      targetGeneration: null,
-      targetKind: null,
       consumed: false,
     };
   },
 
   /**
-   * Arm only from the player's real latch to a generation-stamped Swarm arena debris rock (the gate
-   * court's stockpile rocks included) or a hostile wave-one hull.
-   */
-  _onFirstCourtRockLatched(payload) {
-    const track = this._firstCourtRock;
-    const state = this.state;
-    const run = liveSurvivalRun(state);
-    if (!track || !payload || payload.sourceId !== track.playerId) return;
-    const player = state.entities?.get?.(state.playerId);
-    if (!run || run.seed !== track.seed || run.ruleset !== 'swarm' || run.wave !== 1
-      || !['wave_intro', 'active'].includes(run.phase) || state.mode !== 'flight'
-      || !player || player !== track.player || player.alive === false
-      || occupantGenerationOf(player) !== track.generation) {
-      this._firstCourtRock = null;
-      return;
-    }
-
-    // A newer player latch supersedes an earlier sling. Never attribute a later, unrelated mass
-    // to the court rock that happened to be on the line first.
-    track.targetId = null;
-    track.target = null;
-    track.targetGeneration = null;
-    track.targetKind = null;
-    const mass = state.entities?.get?.(payload.targetId);
-    if (!mass || mass.alive === false) return;
-    const kind = firstCourtMassKind(state, mass, player.team);
-    if (!kind) return;
-    track.targetId = mass.id;
-    track.target = mass;
-    track.targetGeneration = occupantGenerationOf(mass);
-    track.targetKind = kind;
-  },
-
-  /**
-   * A low-priority, one-shot acknowledgement of the real contact—not a damage claim or a prompt.
-   * The observer's emitted object must be the exact current read-model receipt in this tick. The
-   * player/rock generations bind it to the latch, and live hostile identity rejects nearby scenery,
-   * recycled ids and stale/posthumous deliveries. No update-loop scan is added.
-   */
-  _onFirstCourtRockImpact(payload) {
-    const track = this._firstCourtRock;
-    const state = this.state;
-    if (!track || track.consumed || !payload || typeof payload !== 'object'
-      || FIRST_COURT_IMPACT_RECEIPTS.has(payload)) return;
-    const record = state.player?.masslineImpacts;
-    if (record?.latest !== payload || !Array.isArray(record.impacts) || !record.impacts.includes(payload)
-      || !Number.isFinite(state.simTime) || payload.time !== state.simTime
-      || !Number.isFinite(state.tick) || payload.tick !== state.tick) return;
-    // A real receipt is consumed once even when it proves unrelated or no voice slot remains.
-    FIRST_COURT_IMPACT_RECEIPTS.add(payload);
-
-    const run = liveSurvivalRun(state);
-    if (!run || run.seed !== track.seed || run.ruleset !== 'swarm' || run.wave !== 1
-      || run.arenaId !== 'helios_core' || run.phase !== 'active' || state.mode !== 'flight'
-      || (Array.isArray(state.ui?.screenStack) && state.ui.screenStack.length > 0)) return;
-    const player = state.entities?.get?.(state.playerId);
-    if (!player || player !== track.player || player.alive === false
-      || occupantGenerationOf(player) !== track.generation) return;
-    if (payload.targetId !== track.targetId || payload.victimId === payload.targetId
-      || (payload.slung !== true && payload.slung !== false)) return;
-    const mass = state.entities?.get?.(payload.targetId);
-    if (!mass || mass !== track.target || mass.alive === false
-      || occupantGenerationOf(mass) !== track.targetGeneration
-      || firstCourtMassKind(state, mass, player.team) !== track.targetKind) return;
-    const victim = state.entities?.get?.(payload.victimId);
-    if (!victim || victim.alive === false || (victim.type !== 'ship' && victim.type !== 'drone')
-      || occupantGenerationOf(victim) == null
-      || !isHostileToPlayer(victim, player.team, state)
-      || victim.data?.runCohort !== 'survival' || victim.data?.runWave !== 1) return;
-    const enemyId = victim.data?.lootTableId;
-    const enemy = typeof enemyId === 'string' ? ENEMY_BY_ID.get(enemyId) : null;
-    if (!enemy) return;
-
-    track.consumed = true;
-    // Keep one slot for the result line. Bark (50) yields to objective/clear (60), tutorial (70),
-    // and danger (80/110); a busy or nearly-full wave simply stays quiet.
-    if (this._linesThisWave >= MAX_LINES_PER_WAVE - 1) return;
-    this._say('bark', 'survival:w1:court-impact', firstCourtStrikeLine(track.targetKind, enemy), 3);
-  },
-
-  /**
-   * A debris rock or wave-one hostile the pilot threw (Telekinesis, or let go from a Rope swing)
-   * striking a wave-one hostile counts the same as a Rope whip impact.
+   * A debris rock or wave-one hostile the pilot threw with Telekinesis striking a wave-one hostile: one
+   * low-priority line. What he swings on the Rope or lets go says nothing here: the hit and its Scrap do.
    */
   _onFirstCourtRockCollision(payload) {
     const track = this._firstCourtRock;
@@ -1284,7 +1197,7 @@ export const survivalAnnounce = {
       || FIRST_COURT_IMPACT_RECEIPTS.has(payload)) return;
     if (!Number.isFinite(state.tick) || payload.tick !== state.tick) return;
     const prov = payload.provenance;
-    if (!prov || prov.actorId !== track.playerId || !isPlayerThrowTag(prov.tag)) return;
+    if (!prov || prov.actorId !== track.playerId || prov.tag !== 'telekinesis') return;
     FIRST_COURT_IMPACT_RECEIPTS.add(payload);
 
     const run = liveSurvivalRun(state);
@@ -1299,7 +1212,7 @@ export const survivalAnnounce = {
     const mass = state.entities?.get?.(payload.otherId);
     if (!mass || mass.alive === false) return;
     const kind = firstCourtMassKind(state, mass, player.team);
-    if (!kind) return;
+    if (!kind || readHaul(state, mass)) return;
     if (payload.otherGeneration != null && payload.otherGeneration !== occupantGenerationOf(mass)) return;
     const victim = state.entities?.get?.(payload.targetId);
     if (!victim || (victim.alive === false && payload.targetKilled !== true)
@@ -1312,6 +1225,8 @@ export const survivalAnnounce = {
     if (!enemy) return;
 
     track.consumed = true;
+    // Keep one slot for the result line. Bark (50) yields to objective/clear (60), tutorial (70),
+    // and danger (80/110); a busy or nearly-full wave simply stays quiet.
     if (this._linesThisWave < MAX_LINES_PER_WAVE - 1) {
       this._say('bark', 'survival:w1:court-impact', firstCourtStrikeLine(kind, enemy), 3);
     }

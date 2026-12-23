@@ -9,6 +9,7 @@
 import { COLLISION_CONSEQUENCE_LIMITS } from '../combat/impulseKernel.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
 import { attackerLabel, physicalWeaponLabelFromDamage, weaponLabel } from '../combat/playerDefeat.js';
+import { HAUL_BALL_TAG, HAUL_THROW_TAG, haulKillTag } from '../combat/killCausality.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { SWARM_RULESET, isSwarmBossWave } from '../data/swarmMode.js';
 import { isSwarmRankCardId, swarmRunRank, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID,
@@ -357,6 +358,11 @@ const HIT_ORIGIN_WORDS = Object.freeze({
   tumble_rake: 'tumbling wreck', thrown_mass: 'thrown mass', impulse_charge: 'blast', status: 'burn',
   salvage_reactor: 'reactor blast', salvage_core: 'core blast', freight: 'freight', crusher: 'crusher',
   furnace: 'furnace', traffic_service: 'traffic', planet_reentry: 'reentry heat',
+});
+/** A kill by the pilot's own ball is named by it on Run Over, whatever body the ball was. */
+const BALL_KILL_ROW = Object.freeze({
+  [HAUL_BALL_TAG]: Object.freeze({ name: 'Wrecking Ball', trickId: 'wrecking_ball', family: 'tether' }),
+  [HAUL_THROW_TAG]: Object.freeze({ name: 'Thrown Mass', trickId: null, family: 'tether' }),
 });
 const HIT_CHANNEL_WORDS = Object.freeze({
   kinetic: 'impact', thermal: 'heat', ion: 'ion fire', plasma: 'plasma', phase: 'phase fire',
@@ -1005,6 +1011,7 @@ export const survivalResults = {
     const stunt = payload.stunt || (payload.presentation && payload.presentation.stunt);
     const stuntName = payload.stuntName || (stunt && stunt.name);
     const cause = payload.cause || (payload.presentation && payload.presentation.cause);
+    const ball = BALL_KILL_ROW[haulKillTag(payload)];
     // Run Over's best moment names the body and the round ("You put a Wasp into a rock in
     // round 4"), so a room kill keeps what it killed and when.
     let victimName = null;
@@ -1037,6 +1044,7 @@ export const survivalResults = {
         trickId: 'rock_discovery',
         family: 'impact',
         points: 50,
+        ...ball,
       });
     } else if (cause === 'ship_collision' || cause === 'slam') {
       this._pushProvisionalStunt(payload.id, {
@@ -1044,6 +1052,7 @@ export const survivalResults = {
         trickId: 'wrecking_ball',
         family: 'tether',
         points: 90,
+        ...ball,
       });
     } else if (cause === 'throw') {
       this._pushProvisionalStunt(payload.id, {

@@ -22,6 +22,7 @@ import { flightWarningByState, invalidateAvoidRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { subjectHullScreenRect } from './masslineHud.js';
 import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
+import { HAUL_BALL_TAG, HAUL_THROW_TAG } from '../combat/killCausality.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { pickWords } from './controlPrompts.js';
@@ -115,6 +116,8 @@ const CALL_PRIORITY = Object.freeze({ bossdown: 5, bossact: 4, firstbeat: 4, clo
   chainstar: 3, callin: 2, revenge: 2, closecall: 2 });
 const HERO_WORD_RANK = 3.5;
 const STAMP_RANK = 3;
+/** The hero word each first's stamp stands in for: the pair is one deed, and the stamp says it. */
+const STAMP_DEED = Object.freeze({ razor_release: 'razorRelease', throw_kill_heavy: 'throwKillHeavy', plough_kill: 'ploughKill' });
 const MACHINE_WORD_RANK = 2.1;
 /** Praise repeats only when the next deed beats the last one inside this breath. */
 const WORD_QUIET_S = 3;
@@ -127,10 +130,11 @@ function impactWordRank(p) {
 const CALL_PRIORITY_DEFAULT = 2;
 /**
  * The haul's word: what the pilot would be charged with, beside the lump as it grows and stamped once
- * where a throw lands. It outranks every word at a hit and gives way to a boss falling or a run call.
+ * where a throw lands. It outranks every other word in the middle of the glass and gives way only to a
+ * boss falling: a word that comes with it is not said.
  */
-const HAUL_WORD_RANK = 3.6;
-const HAUL_VOICE = 3;
+const HAUL_WORD_RANK = 4.5;
+const HAUL_VOICE = HAUL_WORD_RANK;
 const HAUL_GROWN_S = 0.8;
 const HAUL_BURST_S = 1.2;
 const HAUL_EDGE = 24;
@@ -154,6 +158,8 @@ export function swarmPopupText({ word = '', score = 0, credits = 0 } = {}) {
 export const SWARM_BOSS_DOWN_CAUSE_WORDS = Object.freeze({
   collision: 'THROWN MASS',
   throwKillHeavy: 'THROWN MASS',
+  [HAUL_BALL_TAG]: 'WRECKING BALL',
+  [HAUL_THROW_TAG]: 'THROWN MASS',
   ploughKill: 'RAN IT OVER',
   direct: 'GUNS',
 });
@@ -503,14 +509,14 @@ export const swarmJuiceHud = {
         setHidden(item, true);
       }
       if (dom.root.dataset.level !== this._level) dom.root.dataset.level = this._level;
-      if (showStamp) this._text(dom.stamp, this._stamp.text);
-      setHidden(dom.stamp, !showStamp);
       swarmChainBridge.bannerActive = false;
       swarmChainBridge.subCallActive = false;
       swarmChainBridge.clearActive = false;
       const reduced = !!(st.settings?.video?.motionReduce || st.settings?.accessibility?.flashReduce);
       setHidden(dom.championPlate, true);
       this._paintImpactPopups(worldNowFor(st), reduced);
+      if (this._stamp) this._text(dom.stamp, this._stamp.text);
+      setHidden(dom.stamp, !showStamp || !this._stamp);
       return;
     }
     const dom = this._ensureDom();
@@ -708,13 +714,13 @@ export const swarmJuiceHud = {
 
     // --- the mastery stamp (a once-ever first; top-centre with the other beats) ---
     this._advanceStamp(simNow);
+    if (arcadeEffectsLevel(st.settings) === 'off') this._clearImpactPopups();
+    else this._paintImpactPopups(worldNowFor(st), reduced);
+    // After the words at the hits: one of them may just have taken the glass from it.
     const showStamp = !beat && !showCard && !visibleTeachingCardId() && level !== 'off' && !!this._stamp;
     setHidden(dom.stamp, !showStamp);
     if (showStamp) this._text(dom.stamp, this._stamp.text);
     this._placePraise(dom, showStamp ? this._stamp : subCallActive && this._calls[0]);
-
-    if (arcadeEffectsLevel(st.settings) === 'off') this._clearImpactPopups();
-    else this._paintImpactPopups(worldNowFor(st), reduced);
     this._paintChampionPlate(st);
     // A kill word is over in a second and stands elsewhere: the pilots talk through it.
     this._freight?.update(bannerOwnsTop || !!this._stamp, dom.championPlate.parentNode, this._haul);
@@ -1000,17 +1006,18 @@ export const swarmJuiceHud = {
     if (p && typeof p.cause === 'string' && p.cause) {
       const atS = Number.isFinite(p.atS) ? p.atS
         : (this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0);
-      this._lastKillCause = { cause: p.cause, atS };
+      this._lastKillCause = { cause: p.ball ?? p.cause, atS };
     }
     if (!Number.isFinite(p?.atS) || !Number.isFinite(p.pos?.x) || !Number.isFinite(p.pos?.z)) return;
     let text = kind === 'score' ? swarmPopupText({ score: p.score, credits: p.wave == null ? p.credits : 0 }) : p.word;
     if (!text) return;
     if (kind !== 'score' && Number.isFinite(p.mult) && p.mult > 0) text += ` x${Math.round(p.mult * 10) / 10}`;
-    this._impactPending.push({ atS: p.atS, pos: p.pos, text, kind, cause: p.cause || '', count: p.count });
+    this._impactPending.push({ atS: p.atS, pos: p.pos, text, kind, cause: p.cause || '', count: p.count, deed: p.deed });
   },
 
   _showImpactPopup(popup) {
     if (this._haul) return; // the charge stands alone
+    if (popup.deed && [this._stamp, ...this._stampQueue].some((s) => s && STAMP_DEED[s.id] === popup.deed)) return;
     if (popup.kind !== 'score' && popup.kind !== 'hero' && !this._onGlass(popup.pos)) return;
     if (popup.kind !== 'score'
       && !this._claimWord(popup.kind, impactWordRank(popup), popup.atS, IMPACT_POPUP_LIFE_S)) return;
@@ -1064,6 +1071,9 @@ export const swarmJuiceHud = {
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     if (isSwarmRuleset(this.state?.run?.ruleset) && (p.id === 'first_rope' || p.id === 'first_throw')) return;
     this._stampQueue.push({ id: typeof p.id === 'string' ? p.id : '', text: p.text, until: 0 });
+    // The everyday word for the same deed got there first: it goes, and the glass is the stamp's.
+    const same = STAMP_DEED[p.id] && this._popups.find((w) => w.deed === STAMP_DEED[p.id]);
+    if (same) { this._removeImpactPopup(same); this._word = null; }
     this._advanceStamp(now);
   },
 

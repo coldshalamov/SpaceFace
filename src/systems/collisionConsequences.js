@@ -7,7 +7,7 @@ import { isLagrangeSlingshot } from './lagrangeCrucible.js';
 // transient episode/control state stays outside the entity graph.
 import { onSlamImpact } from '../combat/lineHeadBehaviors.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
-import { currentChainWreckWitness } from '../combat/killCausality.js';
+import { currentChainWreckWitness, HAUL_BALL_TAG, HAUL_THROW_TAG, isThrownMassTag } from '../combat/killCausality.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { ROCK_STREAM_FRONT } from '../data/environmentalMachinery.js';
@@ -986,7 +986,8 @@ export const collisionConsequences = {
     if (pilot.kill) {
       const pilotKillResult = this._routePilotCollisionKill(
         target, pilot.kill.attackerId, pilot.kill.sourceKind, tick, pilot.kill.structuralCap, shatterPresentation,
-        pilot.haul ? this._contactSourceFacts(target, other, receipt, chainContact) : null);
+        pilot.haul ? this._contactSourceFacts(target, other, receipt, chainContact) : null,
+        pilot.haul ? this._ballTag(target, other, tick, pilot.haul) : null);
       if (pilot.haul && pilotKillResult?.ok === true) haulKill = pilotKillResult;
       this._maybeLastStandRepair(
         entityById(state, state.playerId),
@@ -1184,6 +1185,21 @@ export const collisionConsequences = {
     };
   },
 
+  /**
+   * Whose ball this is, for the credit of the ship it kills: on the pilot's Rope, let go with F, or
+   * something his burst haul threw. Null for every other body, and for a wall.
+   */
+  _ballTag(target, other, tick, haul = null) {
+    const state = this.state;
+    if (!isSwarmRun(state) || !other || other === target || target.id === state.playerId
+      || (target.type !== 'ship' && target.type !== 'drone')) return null;
+    const ball = haul || readHaul(state, other);
+    if (ball) return ball.held ? HAUL_BALL_TAG : HAUL_THROW_TAG;
+    if (other.id === state.playerId || !this._thrownByPlayer(other)) return null;
+    const flung = readRecentImpulseProvenance(other, tick, undefined, true);
+    return flung && flung.actorId === state.playerId && isThrownMassTag(flung.tag) ? HAUL_THROW_TAG : null;
+  },
+
   _routeImpactDamage(target, other, receipt, damageOverride, chainContact = null, shattered = false, haul = null) {
     const kernel = combatKernel(this);
     if (!kernel || typeof kernel.routeDamage !== 'function') return null;
@@ -1228,6 +1244,7 @@ export const collisionConsequences = {
     // A bump the pilot did not drive into is nobody's attack: an uncaused contact whose striking
     // body is the pilot names no attacker, so the law and the heat ledger never read it as a ram.
     const pilotBlameless = receipt.uncaused === true && other && other.id === this.state.playerId;
+    const ballTag = this._ballTag(target, other, receipt.tick, haul);
     const routed = kernel.routeDamage({
       attackerId: lureCredit ? this.state.playerId : pilotBlameless ? null : receipt.provenance.actorId,
       targetId: target.id,
@@ -1236,6 +1253,7 @@ export const collisionConsequences = {
         kind: 'collision',
         id: receipt.surface,
         weaponId: receipt.provenance.weaponId,
+        ...(ballTag ? { tag: ballTag } : null),
       },
     });
     if (carry?.flame > 0 && !routed?.deferred && routed?.ok && target.occupantGeneration === life) {
@@ -1638,7 +1656,7 @@ export const collisionConsequences = {
    * A boss target passes a fixed structural cap instead — the champion cannot be one-shot by
    * a rock or a wall, but the contact still pays a real chunk of its pool.
    */
-  _routePilotCollisionKill(target, attackerId, sourceKind, tick, structuralCap = 0, shattered = false, facts = null) {
+  _routePilotCollisionKill(target, attackerId, sourceKind, tick, structuralCap = 0, shattered = false, facts = null, ballTag = null) {
     const kernel = combatKernel(this);
     if (!kernel || typeof kernel.routeDamage !== 'function' || !target || target.alive === false) return null;
     const left = Math.max(0, Number(target.hull) || 0)
@@ -1659,7 +1677,7 @@ export const collisionConsequences = {
       attackerId,
       targetId: target.id,
       packet,
-      origin: { kind: 'collision', id: sourceKind },
+      origin: { kind: 'collision', id: sourceKind, ...(ballTag ? { tag: ballTag } : null) },
     });
   },
 

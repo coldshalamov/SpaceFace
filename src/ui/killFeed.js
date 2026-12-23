@@ -6,10 +6,11 @@ import { ensureStyle } from './kit/style.js';
 import { boxOf, rightOf } from './hudSeat.js';
 import { ENEMY_KIND_WORD_BY_ID, ENEMY_NAME_BY_ID } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
+import { SWARM_PHYSICAL_CAUSE_WORDS } from '../data/swarmJuice.js';
 import { WEAPONS } from '../data/weapons.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { isIronMawEntity } from '../data/ironMawIdentity.js';
-import { compactKillCausality } from '../combat/killCausality.js';
+import { compactKillCausality, haulKillTag } from '../combat/killCausality.js';
 import { heroCalloutVoiceLive } from './calloutVoice.js';
 import { getMotionReduced } from './accessibility.js';
 import { requestUiFrame } from './uiFrameClock.js';
@@ -129,11 +130,14 @@ function weaponAuthored(payload) {
  *
  * With `playerId`, a kill the pilot made with the Rope or telekinesis says so ('Rope',
  * 'Telekinesis') ahead of the surface it ended on: the rock they swung is not a wall crash.
+ * A ship broken by the pilot's own Swarm ball is named by it, on the Rope or let go.
  * The throw verdict is read from the compact causality record — the one reader of the
  * verified chain facts — never re-derived here from cause strings (FX-R-RECAP-VERBS).
  */
 export function resolveKillCauseLabel(payload, playerId = null) {
   if (!payload || typeof payload !== 'object') return UNKNOWN_CAUSE;
+  const ball = haulKillTag(payload);
+  if (ball) return SWARM_PHYSICAL_CAUSE_WORDS[ball];
   const thrown = compactKillCausality(payload, playerId).throwKind;
   if (thrown === 'rope') return 'Rope';
   if (thrown === 'telekinesis') return 'Telekinesis';
@@ -241,6 +245,8 @@ export function killFeedSentence(entry) {
   }
   if (cause === 'Blast') return you ? `You blew up the ${victim}` : `The ${victim} blew up`;
   if (cause === 'Rope') return you ? `You wrecked the ${victim} with the Rope` : `The ${victim} was wrecked by a Rope`;
+  if (cause === 'Wrecking ball') return you ? `You wrecked the ${victim} with the wrecking ball` : `The ${victim} was wrecked by a wrecking ball`;
+  if (cause === 'Thrown mass') return you ? `You wrecked the ${victim} with a thrown mass` : `The ${victim} was wrecked by a thrown mass`;
   if (cause === 'Telekinesis') return you ? `You wrecked the ${victim} with telekinesis` : `The ${victim} was wrecked by telekinesis`;
   if (cause === 'Thrown' || cause === 'Rock slam') return you ? `You threw the ${victim}` : `The ${victim} was thrown`;
   if (cause === 'Beam' || cause === 'Railgun') return you ? `You burned the ${victim} down` : `The ${victim} burned down`;

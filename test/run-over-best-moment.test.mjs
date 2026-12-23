@@ -21,6 +21,7 @@ import {
 } from '../src/sim/killcamTape.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
 import { bestMomentFor, survivalResults } from '../src/systems/survivalResults.js';
+import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 import { crucibleResultsScreen, runOverBestMomentLine } from '../src/ui/screens/crucible.js';
 import { RUN_OVER_CSS } from '../src/ui/orrery/crucibleResultsLayouts.js';
 import { installDom } from './helpers/mini-dom.mjs';
@@ -146,6 +147,22 @@ function bootRelayRun(seed = 777) {
   const lanes = [[player, 0]];
   return { state, bus, emitted, player, lanes };
 }
+
+test('a ship the pilot\'s own ball broke is named by the ball on Run Over, and a wall is still a rock\'s work', (t) => {
+  for (const [tag, line] of [['haul_ball', /^Wrecking Ball/], ['haul_throw', /^Thrown Mass/], [undefined, /^Rock Discovery/]]) {
+    const h = bootRelayRun();
+    try {
+      const wasp = addBody(h, 40, 1);
+      wasp.data.runCohort = SURVIVAL_COHORT_TAG;
+      h.bus.emit('entity:killed', { id: 40, killerId: PLAYER_ID, type: 'ship', provenance: { kind: 'collision', tag },
+        presentation: { cause: 'terrain_collision', surface: 'terrain', playerCaused: true } });
+      assert.match(runOverBestMomentLine({ bestMoment: bestMomentFor({ stuntKills: survivalResults._stuntKills }) }), line);
+      assert.equal(survivalResults._stuntKills[0].points, 50, 'worth what it was');
+    } finally {
+      clearKillcamTape();
+    }
+  }
+});
 
 function addBody(h, id, lane) {
   const ship = {

@@ -29,6 +29,17 @@ export function isThrownMassTag(tag) {
   return typeof tag === 'string' && INDIRECT_IMPACT_TAGS.has(tag);
 }
 
+// The pilot's own ball broke this ship: still on his Rope, or after F let it go. The collision that
+// kills it says so on its origin, because the body is a rock and every other fact reads as a wall.
+export const HAUL_BALL_TAG = 'haul_ball';
+export const HAUL_THROW_TAG = 'haul_throw';
+
+/** Which of the two broke the ship an `entity:killed` payload names, or null for any other end. */
+export function haulKillTag(payload) {
+  const tag = payload?.provenance?.tag;
+  return tag === HAUL_BALL_TAG || tag === HAUL_THROW_TAG ? tag : null;
+}
+
 const CANONICAL_CAUSES = new Set(Object.values(KillCause));
 
 // The surfaces the collision-consequence receipt admits (src/systems/collisionConsequences.js

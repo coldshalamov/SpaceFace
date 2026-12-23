@@ -60,6 +60,13 @@ const STAMPS = Object.freeze({
 });
 const HERO = Object.freeze(['razor_release', 'throw_kill_heavy', 'plough_kill']);
 
+/** The body F let go in the best band slams into an enemy. */
+function landRazor(h) {
+  h.state.entities.set(900, { id: 900, alive: true, pos: { x: 5, z: 6 } });
+  h.bus.emit('tether:releaseRated', { targetId: 77, targetGeneration: 1, classification: 'razor', deliberate: true });
+  h.bus.emit('combat:collisionConsequence', { otherId: 77, otherGeneration: 1, targetId: 900, targetHostile: true, damageApplied: true });
+}
+
 test('the stamp table includes Adventure marks and the verb firsts', () => {
   assert.deepEqual(Object.keys(SWARM_MASTERY_STAMPS).filter((id) => !id.startsWith('dare_')).sort(), Object.keys(STAMPS).sort());
   for (const id of HERO) assert.equal(SWARM_MASTERY_STAMPS[id].hero, true, `${id} is a hero beat`);
@@ -73,6 +80,11 @@ test('each stamped feat id earns one stamp with its text, through the live bus',
   t.after(h.cleanup);
   for (const [id, text] of Object.entries(STAMPS)) {
     h.bus.emit('feat:earned', { id, wave: 4 });
+    if (id === 'razor_release') {
+      assert.equal(stamps(h).filter((s) => s.id === id).length, 0, 'a let-go is not struck until it lands');
+      landRazor(h);
+      assert.equal(h.emitted.filter((e) => e.event === 'swarm:word').length, 0);
+    }
     const mine = stamps(h).filter((s) => s.id === id);
     assert.equal(mine.length, 1, `${id} stamps once`);
     assert.equal(mine[0].text, text, `${id} stamps "${text}"`);
@@ -119,6 +131,8 @@ test('hero-beat feats request no sound and no stop; the other three play one qui
   const h = boot();
   t.after(h.cleanup);
   for (const id of HERO) h.bus.emit('feat:earned', { id, wave: 3 });
+  landRazor(h);
+  assert.equal(stamps(h).length, 3);
   assert.deepEqual(cues(h), [], 'razor/heavy/plough stamps add NO extra sound');
   assert.equal(h.state.timeScale, 1, 'no world stop on a hero stamp');
 

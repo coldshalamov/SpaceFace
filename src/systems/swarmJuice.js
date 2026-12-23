@@ -8,8 +8,9 @@
 // (src/ui/swarmJuiceHud.js) draws them; this file never touches a document.
 //
 // Kill presentation is shared by both flight routes. The round, boss and callouts are Swarm's.
-//   swarm:killPopup    { pos, word, cause, friendlyFire, score, credits, wave, atS }
-//   swarm:word         { pos, word, mult, kind, count, atS } — one multi, hero or machine per impact tick
+//   swarm:killPopup    { pos, word, cause, ball, friendlyFire, score, credits, wave, atS } — ball is haulKillTag
+//   swarm:word         { pos, word, mult, kind, count, deed, ball, atS } — one multi, hero or machine per
+//                      impact tick; deed is the hero beat's cause, so a first's stamp can stand in for it
 //   swarm:announce     { kind, text, count } — PAID THEM BACK, KILL AT LOW HULL, the chain star, OVERDRIVE, BOSS DOWN
 //   swarm:roundSlam    { wave, boss, newcomer } — "ROUND N" with the boss card + debut card
 //   swarm:roundClear   { wave, tally, lastOne } — count-up rows (FLAWLESS / SPEED / KILLS /
@@ -40,9 +41,10 @@
 // Payment stays with runSession/survivalRewards exactly as before.
 
 import { isPlayerCreditedKill } from '../combat/impulseKernel.js';
-import { playerThrowKind } from '../combat/killCausality.js';
+import { haulKillTag, playerThrowKind } from '../combat/killCausality.js';
 import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibility.js';
 import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
+import { occupantGenerationOf } from '../core/entity.js';
 import { entityIndexFresh } from '../core/entityQuery.js';
 import { styleCauseFromKill } from './survivalStyle.js';
 import { SWARM_ROOM_KILL_PAY, swarmKillClass } from './survivalRewards.js';
@@ -50,6 +52,7 @@ import { capitalBossMeterFraction, capitalBossRecordFor } from './capitalBossRec
 import { STRUCTURAL_FX_CUE_KIND } from '../presentation/cueArbitration.js';
 import { WAVE_CLEARED_SEAM } from './survivalRun.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
+import { hullClassForMass } from '../data/hullFractureSeams.js';
 import { HERO_BEAT_CAUSES, HERO_BEAT_EVENT } from './heroBeat.js';
 import { SWARM_DARES } from '../data/swarmDares.js';
 import { swarmBossFor, swarmNewcomerFor, SWARM_BOSS_ROTATION } from '../data/swarmMode.js';
@@ -68,7 +71,6 @@ import {
   SWARM_LAST_ONE_WINDOW_S,
   SWARM_MULTI_WINDOW_S,
   SWARM_NEWCOMER_COUNTERS,
-  SWARM_REVENGE_WINDOW_S,
   swarmChainTierCrossed,
   swarmKillCauseWord,
   swarmMachineKillWord,
@@ -84,13 +86,17 @@ function simTimeOf(state) {
 
 // bossBreak deliberately has no word here: swarm:bossDown already prints the named
 // BOSS DOWN banner, and a second stencil would say it twice. The beat's own timing
-// (heroBeat -> hero:beat) is untouched.
+// (heroBeat -> hero:beat) is untouched. razorRelease has none either: the beat is the let-go, and the
+// word waits to see what it hits (_landRazor).
 const HERO_WORDS = Object.freeze({
   [HERO_BEAT_CAUSES.THROW_KILL_HEAVY]: 'DROPPED A HEAVY',
   [HERO_BEAT_CAUSES.PLOUGH_KILL]: 'RAN ONE OVER',
-  [HERO_BEAT_CAUSES.RAZOR_RELEASE]: 'THROW LANDED',
   [HERO_BEAT_CAUSES.WING_BREAK]: 'SPLIT THE WING',
 });
+/** How long a body let go in the best band may fly before what it hits is no longer the let-go's doing. */
+const RAZOR_FLIGHT_S = 4;
+/** The achievement store reports a first a few ticks late: a landing this fresh is still the one it means. */
+const RAZOR_FIRST_LATE_S = 1;
 
 /** Roman marks by rank index (rank 1 says nothing — "+1 SHOT", then "BOUNCE II"). */
 const RANK_UP_MARKS = Object.freeze(['', 'II', 'III', 'IV', 'V']);
@@ -211,6 +217,11 @@ export const swarmJuice = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p)));
     this._unsubs.push(this.bus.on(HERO_BEAT_EVENT, (p) => this._onHeroBeat(p)));
+    this._unsubs.push(this.bus.on('tether:releaseRated', (p) => this._onReleaseRated(p)));
+    this._unsubs.push(this.bus.on('combat:collisionConsequence', (p) => this._onBodyStruck(p)));
+    this._unsubs.push(this.bus.on('haul:burst', (p) => {
+      if (this._razor && p.struck >= 1 && p.coreId === this._razor.id) this._landRazor(p);
+    }));
     this._unsubs.push(this.bus.on('combat:crushed', (p) => this._onCrushed(p)));
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onDamage(p)));
     // SWARM-07 B1 — the Brood tier's room wipes ride the same announcer/popups as ship kills.
@@ -275,8 +286,10 @@ export const swarmJuice = {
     this._recent = [];              // { t, cause } player-kill window for multi/pile-up
     this._pendingWord = null;      // let a hero receipt upgrade the word on the same step
     this._lastImpactKill = null;
-    this._lastHitterId = null;      // last body to damage the player
-    this._lastHitterAt = -Infinity;
+    this._razor = null;             // what F let go in the best band, while it flies: { id, generation, until }
+    this._razorLandedAt = -Infinity;
+    this._razorFirst = null;        // the once-ever razor receipt, owed its stamp until one lands
+    this._newGrudges();
     this._lastKillAt = -Infinity;   // LAST ONE proximity to the clear
     this._waveKills = 0;            // ROOM KILLS ×N tally figure
     this._hullLost = false;         // FLAWLESS latch
@@ -332,8 +345,9 @@ export const swarmJuice = {
     const killLabel = payload.cause === 'wasted' ? 'wasted' : null;
     // The pilot's Rope or telekinesis put the mass there: the room's slung word, not the wall's.
     const thrown = playerKill && playerThrowKind(payload, st.playerId) !== null;
+    const ball = playerKill ? haulKillTag(payload) : null;
     // The live room's own vocabulary follows the Circuit's arena at kill time.
-    const word = swarmKillCauseWord({ cause, surface, friendlyFire, arenaId: run.arenaId, killLabel, thrown });
+    const word = swarmKillCauseWord({ cause, surface, friendlyFire, arenaId: run.arenaId, killLabel, thrown, ball });
     const threat = victim.data && victim.data.stuntThreat;
 
     if (playerKill) {
@@ -343,6 +357,7 @@ export const swarmJuice = {
         pos: payload.pos || victim.pos || null,
         word,
         cause,
+        ...(ball ? { ball } : null),
         friendlyFire: false,
         score: Math.max(0, Math.round(threat && threat.baseScore || 0)),
         credits: Math.max(0, Math.round(threat && threat.credits || 0)),
@@ -352,7 +367,7 @@ export const swarmJuice = {
       this._emit('swarm:killPopup', popup);
       this._noteImpactKill(payload, popup, now, contact, swarmKillClass(payload, victim, st) === 'room'
         ? SWARM_ROOM_KILL_PAY : null);
-      this._onPlayerKill(victim, now);
+      this._onPlayerKill(victim);
     } else if (friendlyFire) {
       // Crossfire remains an arena report and earns no score popup.
       this._emit('swarm:killPopup', {
@@ -403,7 +418,7 @@ export const swarmJuice = {
   _noteImpactKill(payload, popup, now, contact, mult = null) {
     const tick = this.state.tick;
     const pos = payload.presentation?.position || popup.pos;
-    this._lastImpactKill = { tick, pos, word: popup.word, cause: popup.cause, mult, contact };
+    this._lastImpactKill = { tick, pos, word: popup.word, cause: popup.cause, ball: popup.ball, mult, contact };
     this._recordKillWindow(popup, now, 1, mult, payload.id, contact);
     const crush = this._crushPending.get(payload.id);
     // A held bite qualifies only when this kill is the machine's own (combat stamps
@@ -425,8 +440,48 @@ export const swarmJuice = {
       && kill.pos?.x === beat.pos?.x && kill.pos?.z === beat.pos?.z;
     this._queueKillWord({
       pos: beat.pos, word: match ? kill.word : HERO_WORDS[beat.cause],
-      mult: match ? kill.mult : null, cause: match ? kill.cause : beat.cause, kind: 'hero',
+      mult: match ? kill.mult : null, cause: match ? kill.cause : beat.cause, kind: 'hero', deed: beat.cause,
+      ...(match && kill.ball ? { ball: kill.ball } : null),
     }, match ? kill.contact : simTimeOf(this.state));
+  },
+
+  /** F in the best band says nothing yet. What it let go is followed until it lands, or is let go again. */
+  _onReleaseRated(p) {
+    if (!p || p.deliberate !== true || !impactFeedbackLive(this.state)) return;
+    this._razor = p.classification === 'razor' && p.targetId != null
+      ? { id: p.targetId, generation: p.targetGeneration ?? null, until: simTimeOf(this.state) + RAZOR_FLIGHT_S }
+      : null;
+  },
+
+  /** It lands on the first enemy it breaks or slams into while it is off the Rope. */
+  _onBodyStruck(p) {
+    const cut = this._razor;
+    if (!cut || p?.otherId !== cut.id || p.targetHostile !== true || p.uncaused === true
+      || !(p.targetKilled === true || p.damageApplied === true)
+      || (cut.generation != null && p.otherGeneration != null && p.otherGeneration !== cut.generation)
+      || this.state.player?.tether?.targetId === cut.id) return;
+    const struck = this.state.entities?.get?.(p.targetId);
+    if (struck?.pos) this._landRazor(struck.pos);
+  },
+
+  /** The first one ever is struck as its stamp. After that it is a word where it landed, over the kill's own. */
+  _landRazor({ x, z }) {
+    const now = simTimeOf(this.state);
+    const flew = this._razor.until >= now;
+    this._razor = null;
+    if (!flew) return;
+    this._razorLandedAt = now;
+    if (this._razorFirst) {
+      this._stampFeat(this._razorFirst);
+      this._razorFirst = null;
+      return;
+    }
+    const kill = this._lastImpactKill?.tick === this.state.tick ? this._lastImpactKill : null;
+    const deed = HERO_BEAT_CAUSES.RAZOR_RELEASE;
+    this._queueKillWord({
+      pos: { x, z }, word: 'THROW LANDED', mult: null, cause: kill?.cause ?? deed, kind: 'hero', deed,
+      ...(kill?.ball ? { ball: kill.ball } : null),
+    }, now);
   },
 
   _onCrushed(payload) {
@@ -483,7 +538,7 @@ export const swarmJuice = {
     this._flushKillWord(tick);
     const { pos } = payload;
     if (!Number.isFinite(pos?.x) || !Number.isFinite(pos?.z)) return;
-    if (this._pendingWord?.payload.kind === 'hero') return;
+    if (this._pendingWord?.payload.kind === 'hero' && payload.deed !== HERO_BEAT_CAUSES.RAZOR_RELEASE) return;
     this._pendingWord = {
       tick, entityId,
       payload: { ...payload, pos: { x: pos.x, z: pos.z }, atS: now + IMPACT_CHAIN.wordS },
@@ -491,22 +546,31 @@ export const swarmJuice = {
   },
 
   _recordKillWindow(popup, now, count, mult = null, entityId = null, contact = now) {
-    const { cause, pos } = popup;
+    const { cause, pos, ball } = popup;
     for (let i = 0; i < count; i++) this._recent.push({ t: now, cause });
     while (this._recent.length && now - this._recent[0].t > SWARM_MULTI_WINDOW_S + 1e-9) this._recent.shift();
     const kills = this._recent.length;
     if (kills < 3) return;
     const word = swarmPileUp(this._recent.map((k) => k.cause))
       ? `Pile-up ${kills}` : swarmMultiKillWord(kills);
-    this._queueKillWord({ pos, word, cause, mult, kind: 'multi', count: kills }, contact, entityId);
+    this._queueKillWord({
+      pos, word, cause, mult, kind: 'multi', count: kills, ...(ball ? { ball } : null),
+    }, contact, entityId);
   },
 
-  _onPlayerKill(victim, now) {
-    // PAID THEM BACK: the victim is the body that last put damage on you.
-    if (this._lastHitterId != null && victim.id === this._lastHitterId
-      && now - this._lastHitterAt <= SWARM_REVENGE_WINDOW_S) {
+  /** What each ship has done to the pilot this round. */
+  _newGrudges() {
+    this._grudges = new Map();      // attacker id -> { generation, hull, shield }
+    this._avenged = false;          // one PAID THEM BACK a round
+  },
+
+  _onPlayerKill(victim) {
+    // PAID THEM BACK: it cut into your hull this round, and it is a heavy, a boss or the ship that broke your shield.
+    const grudge = this._grudges.get(victim.id);
+    if (!this._avenged && grudge?.hull && grudge.generation === occupantGenerationOf(victim)
+      && (grudge.shield || victim.data?.boss != null || hullClassForMass(victim.mass) === 'heavy')) {
+      this._avenged = true;
       this._emit('swarm:announce', { kind: 'revenge', text: 'PAID THEM BACK', count: 1 });
-      this._lastHitterId = null;
     }
     // KILL AT LOW HULL: a kill landed while your hull was under a tenth.
     const player = this.state.entities && typeof this.state.entities.get === 'function'
@@ -519,11 +583,17 @@ export const swarmJuice = {
 
   _onDamage(payload) {
     if (!payload || payload.isPlayer !== true) return;
-    if (payload.attackerId != null) {
-      this._lastHitterId = payload.attackerId;
-      this._lastHitterAt = simTimeOf(this.state);
+    const hull = Number(payload.hullDamage) > 0;
+    const attacker = hull || payload.brokeShield === true
+      ? this.state.entities?.get?.(payload.attackerId) : null;
+    if (attacker) {
+      const generation = occupantGenerationOf(attacker);
+      let grudge = this._grudges.get(attacker.id);
+      if (grudge?.generation !== generation) this._grudges.set(attacker.id, grudge = { generation, hull: false, shield: false });
+      grudge.hull ||= hull;
+      grudge.shield ||= payload.brokeShield === true;
     }
-    if (Number(payload.hullDamage) > 0) this._hullLost = true;
+    if (hull) this._hullLost = true;
   },
 
   /**
@@ -627,6 +697,7 @@ export const swarmJuice = {
   _onWaveStarted() {
     this._waveKills = 0;
     this._hullLost = false;
+    this._newGrudges();
     this._waveStartAt = simTimeOf(this.state);
   },
 
@@ -698,7 +769,7 @@ export const swarmJuice = {
    * receipt in one run cannot re-stamp (a fresh run re-arms only what the store re-earns,
    * which after the first earning is nothing). Hero-beat feats request NO sound and no stop —
    * the hero beat already played its own; the other three play the one quiet stamp cue. No
-   * world stop anywhere on this path.
+   * world stop anywhere on this path. The razor release's first waits for one that lands.
    */
   _onMasteryFeat(payload) {
     if (!payload || typeof payload.id !== 'string') return;
@@ -707,6 +778,15 @@ export const swarmJuice = {
     if (!this._masteryStampsSeen) this._masteryStampsSeen = new Set();
     if (this._masteryStampsSeen.has(payload.id)) return;
     this._masteryStampsSeen.add(payload.id);
+    if (payload.id === 'razor_release' && simTimeOf(this.state) - this._razorLandedAt > RAZOR_FIRST_LATE_S) {
+      this._razorFirst = payload;
+      return;
+    }
+    this._stampFeat(payload);
+  },
+
+  _stampFeat(payload) {
+    const stamp = SWARM_MASTERY_STAMPS[payload.id];
     this._emit('swarm:masteryStamp', {
       id: payload.id,
       text: stamp.text,

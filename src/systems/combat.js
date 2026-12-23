@@ -2,10 +2,11 @@
 // combat system: the damage pipeline (shield→armor→hull), shield/cap regen, death + loot +
 // player respawn, and enemy spawn builders. Consumes projectile:hit from physics (ARCHITECTURE §2.3
 // step 8, §4.4). Single source of health mutation for ships/stations/drones.
-import { KillCause, KillSurface } from '../combat/killCausality.js';
+import { HAUL_BALL_TAG, HAUL_THROW_TAG, KillCause, KillSurface } from '../combat/killCausality.js';
 import { removeCargo } from './cargo.js';
 import { sellableCargoQuantity } from './cargoReservations.js';
 import { hash32 } from '../core/rng.js';
+import { isSwarmRun } from '../core/runState.js';
 import { haulKeepIds } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { friendlyFireRefuses, scalarHitToDamagePacket } from '../combat/damage.js';
@@ -913,7 +914,9 @@ export const combat = {
       attackerId: this.state.playerId,
       targetId: victim.id,
       packet,
-      origin: { kind: 'massline_whip', id: payload.targetId ?? null },
+      // The same ball as the collision's own damage, so a ship this small packet finishes says the same.
+      origin: { kind: 'massline_whip', id: payload.targetId ?? null,
+        ...(mass && isSwarmRun(this.state.run) ? { tag: payload.slung === true ? HAUL_THROW_TAG : HAUL_BALL_TAG } : null) },
     });
   },
 

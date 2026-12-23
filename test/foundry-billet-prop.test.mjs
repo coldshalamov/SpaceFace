@@ -73,3 +73,34 @@ async function run() {
 test('a 20 t billet lands on a pack (every hull under its edge), pays the room kill and is spent as slag, deterministically', async () => {
   assert.deepEqual(await run(), await run());
 });
+
+test('a billet on the Rope is the pilot\'s ball: what it flattens is his wrecking ball or his throw, not the arena', () => {
+  for (const [slung, phrase] of [[false, 'Wrecking ball'], [true, 'Thrown mass']]) {
+    const state = createGameState(4);
+    state.mode = 'flight';
+    state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4 });
+    Object.assign(state.run, { arenaId: 'helios_core', wave: 1, phase: 'active' });
+    const bus = createBus();
+    const ctx = { state, bus, helpers: { spawnEntity(spec) { const entity = { ...spec, alive: true }; state.entities.set(entity.id, entity); return entity; } } };
+    const pilot = { ...makeShipEntitySpec('ship_kestrel', { team: 0, pos: { x: -200, z: 0 } }), id: 1, alive: true };
+    const wasp = { ...makeEnemySpawnSpec('wasp_swarmer', 1, { x: 0, z: 0 }), id: 10, alive: true };
+    Object.assign(wasp.data, { runCohort: 'survival', runWave: 1 });
+    state.playerId = pilot.id;
+    for (const body of [pilot, wasp]) state.entities.set(body.id, body);
+    noteSwarmPilotAction(state);
+    const room = Object.create(survivalArena), rewards = Object.create(survivalRewards);
+    room.init(ctx); rewards.init(ctx);
+    try {
+      const billet = room._spawnRoomSolid({ ...FOUNDRY_BILLET, pos: { x: 90, z: 0 } }, 'billet', { clearPilot: false });
+      const awards = [];
+      bus.on('run:awardRequested', p => { if (p.reason === 'kill') awards.push([p.causePhrase, p.roomPay]); });
+      getCombatKernel(ctx).setKillHandler((victim, killerId, lethal) => {
+        victim.alive = false;
+        bus.emit('entity:killed', { id: victim.id, killerId, provenance: { ...lethal.origin, actorId: killerId },
+          presentation: buildKillPresentationReceipt(state, victim, killerId, lethal) });
+      });
+      bus.emit('tether:whipImpact', { targetId: billet.id, victimId: wasp.id, relSpeed: 200, massSpeed: 200, slung });
+      assert.deepEqual(awards, [[phrase, SWARM_ROOM_KILL_PAY]]);
+    } finally { rewards.destroy(); room.destroy(); }
+  }
+});

@@ -77,6 +77,9 @@ export const SWARM_ROOM_KILL_PAY = 2.5;
 // A kill's physical end, by provenance tag. Being a key here is what makes a kill a room
 // kill; the value is only the phrase the earn line shows and may be reworded freely.
 export const SWARM_PHYSICAL_CAUSE_WORDS = Object.freeze({
+  // The pilot's ball, on the Rope and let go (HAUL_BALL_TAG, HAUL_THROW_TAG).
+  haul_ball: 'Wrecking ball',
+  haul_throw: 'Thrown mass',
   direct_contact: 'Ram',
   environment: 'The environment',
   massline_throw: 'Thrown mass',
@@ -112,12 +115,14 @@ export function swarmRoomPayForPhrase(causePhrase) {
  * style family for the WORD only: the style read stays on `cause`. Friendly fire always wins,
  * in every room. `thrown` (playerThrowKind) is a body the pilot's Rope or
  * telekinesis put into the hull: SLUNG and the room's slung word, whatever surface it was.
+ * `ball` (haulKillTag) is his own ball, on the Rope or let go, and is named the same in every room.
  */
 export function swarmKillCauseWord({
-  cause = null, surface = null, friendlyFire = false, arenaId = null, killLabel = null, thrown = false,
+  cause = null, surface = null, friendlyFire = false, arenaId = null, killLabel = null, thrown = false, ball = null,
 } = {}) {
   const words = SWARM_KILL_WORDS;
   if (friendlyFire === true) return SWARM_KILL_WORDS.friendlyFire;
+  if (ball) return SWARM_PHYSICAL_CAUSE_WORDS[ball].toUpperCase();
   if (killLabel === 'wasted') return words.wasted;
   if (thrown === true) return words.slung;
   if (cause === 'terrain') {
@@ -208,8 +213,6 @@ export function swarmPileUp(causes) {
 
 /** The player hull fraction under which a kill reads as KILL AT LOW HULL (§5.3). */
 export const SWARM_CLOSE_CALL_HULL = 0.10;
-/** How fresh the last hit on the player must be for a kill on the hitter to read PAID THEM BACK. */
-export const SWARM_REVENGE_WINDOW_S = 8;
 /** A kill this close to the wave clear is the round's LAST ONE. */
 export const SWARM_LAST_ONE_WINDOW_S = 1.0;
 

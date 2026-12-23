@@ -84,7 +84,7 @@ async function boot(t, spawn, { ruleset = 'swarm', hall = ruleset === 'swarm', w
     data: { payloadType: 'freight' } });
   const wreck = (x, z) => sim.spawn({ type: 'wreck', pos: { x: start.x + x, y: -12, z: start.z + z }, vel: { x: 0, z: 0 },
     radius: 10, mass: 16, hull: 1, hullMax: 1, physicsBody: { shape: 'capsule', mass: 16 }, data: { kind: 'wreck' } });
-  const rock = (x, z) => sim.spawn({ type: 'asteroid', pos: { x: start.x + x, z: start.z + z }, vel: { x: 0, z: 0 },
+  const rock = (x, z, vel = { x: 0, z: 0 }) => sim.spawn({ type: 'asteroid', pos: { x: start.x + x, z: start.z + z }, vel,
     radius: 9, mass: 30, hull: 40, hullMax: 40, physicsBody: { mass: 30, dynamic: true }, data: { typeId: 'ast_common_rock' } });
   const bodies = spawn({ enemy, crate, wreck, rock });
   assert.ok(await system.prepareBackend(state, { reset: true }));
@@ -189,8 +189,26 @@ test('one pass goes through three Wasps in a line and the crate keeps flying', a
   assert.ok(h.state.tick - last.tick >= 4);
   assert.equal(readHaulHit(h.state, last.id, last.generation), null, 'and is forgotten four ticks later');
   // The break is this contact's own kill, so the room pays and names it as one.
-  assert.deepEqual(h.pays.map(p => p.causePhrase), ['Thrown mass', 'Thrown mass', 'Thrown mass']);
+  assert.deepEqual(h.pays.map(p => p.causePhrase), ['Wrecking ball', 'Wrecking ball', 'Wrecking ball']);
   assert.ok(h.pays.every(p => p.roomPay > 1));
+});
+
+test('a rock is your ball too: a ship it breaks is not the arena\'s, nor the gun\'s that hit it just before', async t => {
+  for (const letGo of [false, true]) {
+    const h = await boot(t, ({ enemy, rock }) => ({
+      core: rock(170, letGo ? -130 : -70, { x: 0, z: 120 }), wasp: enemy('wasp_swarmer', 170, letGo ? 62 : 0) }), { hall: false });
+    const shoot = () => recordImpulseProvenance(h.wasp, { actorId: h.pilot.id, weaponId: 'wpn_autocannon_m',
+      tag: 'weapon_hit', appliedTick: h.state.tick, deltaV: 1 });
+    shoot();
+    swing(h, () => (letGo ? h.core.pos.z - h.pilot.pos.z >= -14 : !h.wasp.alive));
+    if (letGo) {
+      h.tap(h.wasp);
+      shoot();
+      for (let i = 0; i < 100 && h.wasp.alive; i++) h.step();
+    }
+    assert.equal(h.wasp.alive, false);
+    assert.deepEqual(h.pays.map(p => [p.causePhrase, p.roomPay]), [[letGo ? 'Thrown mass' : 'Wrecking ball', 2.5]]);
+  }
 });
 
 test('with no hall floor one pass still breaks three, and nothing unseen slows the crate', async t => {
@@ -366,6 +384,7 @@ test('let go with F it still breaks a Wasp, 30 ticks later and where a full thro
     assert.ok(kill, `the Wasp breaks (met ${JSON.stringify(h.met(h.core, h.wasp))}, cut on ${cut})`);
     assert.ok(kill.tick - cut >= after[0] && kill.tick - cut <= after[1], `${kill.tick - cut} ticks after the cut`);
     assert.equal(kill.note?.coreId, h.core.id, 'and it is the body let go that broke it');
+    assert.deepEqual(h.pays.map(p => p.causePhrase), ['Thrown mass']);
     for (let i = 0; i < 4; i++) h.step();
     const { closing } = h.met(h.core, h.wasp);
     t.diagnostic(`${kill.tick - cut} ticks after the cut: ${closing.toFixed(1)} WU/s in, ${speed(h.core).toFixed(1)} out`);
@@ -1394,6 +1413,7 @@ test('three let go break a Reaver that the same three on the Rope do not', async
     if (!thrown) continue;
     assert.equal(h.bursts.length, 0, 'what it can break does not burst it');
     assert.equal(h.kills.find(k => k.id === h.reaver.id).killerId, h.pilot.id);
+    assert.equal(h.pays.at(-1).causePhrase, 'Thrown mass');
     assert.equal(h.state.haulFlying.ships.length, 3);
     assert.ok(speed(h.core) > 0.8 * hit.closing, 'and it flies on');
   }
@@ -1680,6 +1700,7 @@ test('a haul held for ten seconds still throws ships that kill, and the kill is 
   assert.ok(hit?.closing >= 60);
   assert.ok(kill || h.stander.hull + (h.stander.shield || 0) < was);
   assert.equal(kill?.killerId, h.pilot.id);
+  assert.equal(h.pays.at(-1).causePhrase, 'Thrown mass', 'what the burst flung is still what he let go');
 });
 
 test('once it has broken a ship it bursts when it falls below the break speed, and not before', async t => {

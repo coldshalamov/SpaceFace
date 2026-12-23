@@ -224,22 +224,55 @@ test('a cohort body killed by a cohort body earns the pilot no word', () => {
   swarmJuice.destroy();
 });
 
-test('PAID THEM BACK names the kill that answers the last hit on you', () => {
+test('PAID THEM BACK is for a heavy that cut your hull this round, or the ship that broke your shield, once a round', () => {
   const h = boot();
-  const hitter = { id: h.state.nextEntityId++, alive: true, type: 'ship', pos: { x: 0, z: 0 },
-    data: { runCohort: SURVIVAL_COHORT_TAG } };
-  h.state.entities.set(hitter.id, hitter);
-  h.bus.emit('combat:damage', { isPlayer: true, attackerId: hitter.id, hullDamage: 12 });
-  // A cohort body is the victim — PAID THEM BACK needs the hitter to be the one you killed.
-  hitter.data.boss = null;
-  h.bus.emit('entity:killed', {
-    id: hitter.id, killerId: h.state.playerId, type: 'ship', pos: { x: 0, z: 0 },
-    presentation: { cause: 'kinetic' },
-  });
-  const calls = named(h, 'swarm:announce').filter((e) => e.payload.kind === 'revenge');
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].payload.text, 'PAID THEM BACK');
+  const foe = (mass, hits, data = {}) => {
+    const body = { id: h.state.nextEntityId++, alive: true, type: 'ship', mass, pos: { x: 0, z: 0 },
+      data: { runCohort: SURVIVAL_COHORT_TAG, ...data } };
+    h.state.entities.set(body.id, body);
+    for (const hit of hits) h.bus.emit('combat:damage', { isPlayer: true, attackerId: body.id, hullDamage: 0, brokeShield: false, ...hit });
+    return body;
+  };
+  const down = (body) => {
+    const before = named(h, 'swarm:announce').filter((e) => e.payload.text === 'PAID THEM BACK').length;
+    h.bus.emit('entity:killed', { id: body.id, killerId: h.state.playerId, type: 'ship', pos: { x: 0, z: 0 },
+      presentation: { cause: 'kinetic' } });
+    return named(h, 'swarm:announce').filter((e) => e.payload.text === 'PAID THEM BACK').length - before;
+  };
+  const hull = { hullDamage: 12 }, broke = { brokeShield: true, shieldDamage: 9 }, shield = { shieldDamage: 9 };
+  const round = () => h.bus.emit('run:waveStarted', { wave: 3 });
+  round();
+  assert.equal(down(foe(16, [hull, hull])), 0, 'a Wasp that shot you is only a Wasp');
+  assert.equal(down(foe(180, [shield])), 0, 'a heavy that only scratched the shield took nothing');
+  assert.equal(down(foe(16, [broke])), 0, 'nor did the one that broke it and went no further');
+  const old = foe(180, [hull]);
+  round();
+  assert.equal(down(old), 0, 'last round is forgotten');
+  assert.equal(down(foe(180, [hull])), 1, 'a heavy');
+  assert.equal(down(foe(180, [hull])), 0, 'once a round');
+  round();
+  assert.equal(down(foe(16, [broke, hull])), 1, 'the ship that broke your shield and went on into the hull');
+  round();
+  assert.equal(down(foe(32, [hull], { boss: { kind: 'swarm', wave: 3 } })), 1, 'a boss, whatever it weighs');
   swarmJuice.destroy();
+});
+
+test('a ship your ball breaks says so in every room, and still counts toward a pile-up as before', () => {
+  for (const [tag, word] of [['haul_ball', 'WRECKING BALL'], ['haul_throw', 'THROWN MASS']]) {
+    const h = boot();
+    for (let i = 0; i < 3; i++) {
+      const id = h.state.nextEntityId++;
+      h.state.entities.set(id, { id, alive: false, type: 'ship', pos: { x: 10, z: 10 }, data: { runCohort: SURVIVAL_COHORT_TAG } });
+      h.bus.emit('entity:killed', { id, killerId: h.state.playerId, type: 'ship', pos: { x: 10, z: 10 },
+        provenance: { kind: 'collision', id: 'terrain', tag, actorId: h.state.playerId },
+        presentation: { cause: 'terrain_collision', surface: 'terrain', playerCaused: true } });
+    }
+    const pops = named(h, 'swarm:killPopup').map((e) => e.payload);
+    assert.deepEqual(pops.map((p) => [p.word, p.cause, p.ball]), Array(3).fill([word, 'terrain', tag]));
+    advance(h, DT);
+    assert.equal(named(h, 'swarm:word').at(-1).payload.word, 'Pile-up 3');
+    swarmJuice.destroy();
+  }
 });
 
 test('KILL AT LOW HULL: a kill under a tenth of hull gets named', () => {
