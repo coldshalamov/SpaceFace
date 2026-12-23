@@ -383,25 +383,19 @@ test('a rebound key, a pad and a phone each print their own seat in all seven Ro
   assert.deepEqual(say(stock), lines('Rope', 'Tap Rope'));
 });
 
-test('the Rope is learned when a ship sticks: ropes and throws on the profile do not hide it, a haul does', () => {
+test('one successful latch retires the Rope key across runs, even before a ship sticks', () => {
   const h = rig(1, [crate(20, -95, -12)]);
   try {
-    // Every profile from before the tool bag loads with letGo 1 (survivalRecords migration).
-    const meta = loadCrucibleMeta(); meta.verbsDone.rope = 5; meta.toolsSeen.letGo = 1; saveCrucibleMeta(meta);
     h.wave(1);
     frames(48);
     assert.equal(words(h.pin()), 'F — rope the crate.');
-    h.bus.emit('massline:throw', { cut: { accepted: true } });
-    assert.equal(h.lane.lesson()?.id, 'rope', 'a throw that broke nothing teaches nothing');
-    h.grew(1);
-    assert.equal(loadCrucibleMeta().toolsSeen.haul, 1);
-    h.grew(2); h.grew(3);
-    frames(40);
-    assert.equal(h.pin().hidden, true, 'this pilot already knows how to let go');
-    resetSwarmTeachingSession();
-    h.wave(1);
-    frames(60);
-    assert.equal(h.lane.lesson(), null, 'learned for good');
+    h.rope(20);
+    h.snapped(0);
+    frames(48);
+    assert.ok(quiet(h));
+    h.again(1);
+    frames(48);
+    assert.equal(h.lane.lesson(), null);
   } finally { h.close(); }
 });
 

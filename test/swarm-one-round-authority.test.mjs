@@ -100,8 +100,9 @@ test('rounds 1-5: banner, announcer and course agree on one question in both are
         assert.ok(typeof course.question === 'string' && course.question.length > 0,
           `${arenaId} r${wave} course carries a question`);
         if (wave === 1) {
-          // Round one's question is the banner's alone; the floor keeps only the twist.
-          assert.equal(h.why.length, 0, `${arenaId} r1 leaves its question to the banner`);
+          assert.equal(h.why.length, 0);
+          assert.equal(h.slam, null, 'the lesson alone speaks in round one');
+          continue;
         } else {
           assert.equal(h.why.length, 1, `${arenaId} r${wave} speaks exactly one why line`);
           assert.equal(h.why[0], course.question, `${arenaId} r${wave} announcer reads the course question`);

@@ -9,14 +9,9 @@
 //
 // This module is the ONE door those three go through, and it is deliberately thin:
 //
-//   • THE LANE IS ITS OWN SEAT. Cards draw in `#sf-teach-lane`, a host this module owns in the
-//     left margin — never over the fight's centre. It is NOT the Stage's `speaker` slot: that
-//     seat belongs to the story's face cards, and the one-voice yield CSS (styles/hud.css) hides
-//     it whenever a tell or a danger line speaks — in a Swarm fight that is most of the time, so
-//     a card seated there timed out unseen while its clock ran. A teaching card is not a voice:
-//     it is small, marginal and passive, so it does not enter the one-voice arbitration at all.
-//     The module keeps its own one-card queue because there is no other queue for this seat —
-//     one list, one owner, no second wait-map in front of the Stage.
+//   • The arbiter seats the lesson below danger and above Kiln, radio and receipts.
+//     Its reading time stops while a warning owns the floor.
+//
 //   • ONE CARD AT A TIME. A card offered while another is up waits in offer order; when the card
 //     on the glass retires, the oldest waiting card takes the seat. The ~6 s read clock starts
 //     when the card actually mounts — a card still waiting must not time out unseen.
@@ -92,6 +87,8 @@ import { injectOrrery } from './orrery/tokens.js';
 import { POWER_SLOT, liveTeachVerb, readRailModel } from './powerRail.js';
 import { flightWarningByState } from './hudAvoidRects.js';
 import { teachLaneRect } from './threatHalo.js';
+import { claimVoice, releaseVoice, voiceFloorIsDanger } from './calloutVoice.js';
+import { CHANNEL_PRIORITY } from './voiceArbiter.js';
 import { onUiFrame } from './uiFrameClock.js';
 import { ropeReachWu } from './fightGlass.js';
 import { withinLatchReach } from '../combat/attachments.js';
@@ -757,13 +754,18 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   }
 
   /** Remove a card's element (now or after its exit fade) and forget it. Never promotes. */
+  function claim(id, ms = ttlMs) {
+    return !voiceFloorIsDanger() && claimVoice('teach:' + id, CHANNEL_PRIORITY.tutorial, ms);
+  }
+
   function detachRecord(rec) {
+    releaseVoice('teach:' + rec.card.id);
     if (rec.timer) { clearTimeout(rec.timer); rec.timer = null; }
     if (rec.settleCancel) { const cancel = rec.settleCancel; rec.settleCancel = null; cancel(); }
     const el = rec.el;
     rec.el = null;
     if (el && el.parentNode) {
-      if (reducedMotion()) {
+      if (voiceFloorIsDanger() || reducedMotion()) {
         el.parentNode.removeChild(el);
       } else {
         try { el.classList.add('sf-teach--out'); } catch { /* cosmetic */ }
@@ -875,8 +877,10 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       if (rec.status === 'visible') return;
       if (held && !rec.card.first) continue;
       if (veilIsUp()) { armVeilRecheck(); return; }
-      const remaining = rec.until == null ? ttlMs : rec.until - wallNow();
+      const remaining = rec.remaining ?? (rec.until == null ? ttlMs : rec.until - wallNow());
       if (remaining <= 0) { retireCard(rec.card.id); continue; }
+      if (!claim(rec.card.id, remaining)) return;
+      rec.remaining = null;
       seatVisible(rec, { remainingMs: remaining });
       return;
     }
@@ -906,7 +910,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     // So does the hazard card: "Rope the Arc Coil" is a second, contrary order beside "rope the crate".
     if (ropeHoldsTheRound() && /^(power:|hazardTow$)/.test(clean(raw?.mechanic))) return 'held';
     const verb = isSwarmRun(state) && swarmTeachingVerb(clean(raw?.mechanic));
-    if (verb && loadCrucibleMeta().verbsDone[verb] >= 3) return 'spent';
+    if (verb && loadCrucibleMeta().verbsDone[verb] >= SWARM_LESSON_DONE_AFTER) return 'spent';
     const verdict = offerTeachingCard(raw);
     if (verdict !== 'accept') return verdict;
     const rec = {
@@ -1122,6 +1126,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   }
 
   function showLesson(rl) {
+    if (!claim(rl.lesson.id)) return;
     const el = pinEl();
     if (!el) return;
     rl.visible = true;
@@ -1134,6 +1139,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
 
   /** Take the words off the glass. What takes their place is the caller's business. */
   function hideLesson(rl) {
+    releaseVoice('teach:' + rl.lesson.id);
     const el = pinEl(false);
     if (el) el.hidden = true;
     pinAt = { x: NaN, y: NaN, side: '' };
@@ -1259,7 +1265,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   function lessonForRound(wave) {
     let profile = null;
     try { profile = loadCrucibleMeta(); } catch { profile = null; }
-    const roped = runFacts.did.has('haul') || Number(profile?.toolsSeen?.haul) > 0;
+    const roped = runFacts.did.has('rope') || Number(profile?.verbsDone?.rope) > 0
+      || runFacts.did.has('haul') || Number(profile?.toolsSeen?.haul) > 0;
     const rope = swarmRoundLesson(1);
     if (wave >= 1 && wave <= SWARM_ROPE_LESSON_ROUNDS && !roped) return lessonRecord(wave, rope);
     const lesson = swarmRoundLesson(wave);
@@ -1291,6 +1298,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
 
   /** The lesson's beat: read the floor, decide whether the moment is on screen, pick the words. */
   function lessonBeatRead(rl, nowS) {
+    if (rl.lesson.id === 'rope' && runFacts.did.has('rope') && !displayedPlayerLine(state)) return false;
     const staged = rl.lesson.stage && lessonStageHolds(state, rl.lesson.stage);
     let step = staged && rl.lesson.then ? 'then' : 'lines';
     let ids = [];
@@ -1352,7 +1360,21 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   }
 
   unsubs.push(onUiFrame((now, uiDt) => {
-    if (!roundLesson && !sideLessons.length) return true;
+    const card = visibleRecord();
+    if (card && !claim(card.card.id, card.until == null ? ttlMs : Math.max(1, card.until - wallNow()))) {
+      card.remaining = card.until == null ? ttlMs : Math.max(0, card.until - wallNow());
+      standAside(card);
+    }
+    const up = shownLesson();
+    if (up && !claim(up.lesson.id)) hideLesson(up);
+    if (voiceFloorIsDanger()) {
+      if (roundLesson) roundLesson.waitedAt = null;
+      return true;
+    }
+    if (!roundLesson && !sideLessons.length) {
+      if (!card && cards.size && !veilWatch) seatNext();
+      return true;
+    }
     lessonBeat += Number.isFinite(uiDt) ? uiDt : 0;
     // Everything that reads the floor or the document's style runs on this beat, never per frame
     // (the draft screen also hides the words through CSS the instant it opens).
@@ -1443,6 +1465,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       if (!p || p.targetId == null) return;
       if (p.sourceId != null && state?.playerId != null && p.sourceId !== state.playerId) return;
       if (state?.entities?.get && !state.entities.get(p.targetId)) return;
+      runFacts.did.add('rope');
+      if (roundLesson?.lesson.id === 'rope' && roundLesson.visible) hideLesson(roundLesson);
       retireMechanics([SWARM_TEACH_MECHANIC.rope, SWARM_TEACH_MECHANIC.tether]);
       const taught = taughtCatchMechanic(p);
       if (taught) retireMechanics([taught]);
@@ -1656,6 +1680,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     lesson: swarmRoundLessonState,
     laneEl,
     destroy() {
+      const id = visibleTeachingCardId() || shownLesson()?.lesson.id;
+      if (id) releaseVoice('teach:' + id);
       for (const off of unsubs) if (typeof off === 'function') off();
       // The SEAT goes; the cards and the memory stay, so a re-mount can re-seat them. Elements are
       // dropped without the exit beat — the document they were seated in is going away itself.
