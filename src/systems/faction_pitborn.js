@@ -70,7 +70,7 @@ export const pitbornCull = {
   // ── The desk at the foundry ────────────────────────────────────────────────────
   berthDesk(state) {
     const pit = ensurePitbornState(state);
-    if (pit.match?.armed) return { line: 'Your ball is outside. The clock starts when you undock.' };
+    if (pit.match?.armed) return { line: 'Your ball is outside. The clock starts when you undock.', action: null };
     const score = pit.crowd.score;
     if (score >= PITBORN_CULL.cashAt) {
       return {

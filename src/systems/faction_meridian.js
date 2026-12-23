@@ -537,7 +537,7 @@ export const factionMeridian = {
       return { line: 'BLACKLISTED. The desk will not take your seal until the ledger cools.' };
     }
     const held = mer.contracts.find((c) => c.state === 'taken');
-    if (held) return { line: `Sealed freight for ${held.destName} is waiting on your Rope.` };
+    if (held) return { line: `Sealed freight for ${held.destName} is waiting on your Rope.`, action: null };
     return {
       line: `${tier.label}. ${tier.line}`,
       action: { id: 'freight', label: 'Tow a sealed pod out' },

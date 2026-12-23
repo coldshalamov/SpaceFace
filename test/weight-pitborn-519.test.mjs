@@ -49,7 +49,7 @@ test('style fills the crowd, it cools, and the desk pays the purse once', (t) =>
 
 function startMatch(f) {
   f.sys.berthAct(f.state, 'ballast');
-  assert.equal(f.sys.berthDesk(f.state).action, undefined, 'one match at a time');
+  assert.equal(f.sys.berthDesk(f.state).action, null, 'one match at a time');
   f.bus.emit('dock:undocked', {});
   const { match } = ensurePitbornState(f.state);
   return { match, ball: f.state.entities.get(match.ballId) };

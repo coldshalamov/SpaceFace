@@ -1182,7 +1182,7 @@ export function createLamplighter() {
         || (lamplighterFirstDark(this._litMask()) >= 0 && this._loose(state, 'lamplighterDead')) || this._robot();
       if (e) {
         this.bus?.emit('ui:setCourse', { pos: { x: e.pos.x, z: e.pos.z }, sectorId: LAMPLIGHTER.sectorId,
-          label: e.data?.name || LAMPLIGHTER.callsign, autopilot: false });
+          label: e.data?.callsign || LAMPLIGHTER.callsign, autopilot: false });
       }
     },
     /** The loose body with this tag nearest the arms. */

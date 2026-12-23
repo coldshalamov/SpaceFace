@@ -179,7 +179,7 @@ export const UNDERSTORY_QUIET = Object.freeze({
 // Hidden-market access tiers — favors done for the quiet are the only resume.
 export const UNDERSTORY_ACCESS_TIERS = Object.freeze([
   { tier: 0, favors: 0,  id: 'drift',    label: 'Drift',    payMult: 1.0,
-    line: 'The reef took what you gave. It does not know your name yet.' },
+    line: 'The reef does not know your name yet. Feed it.' },
   { tier: 1, favors: 3,  id: 'heard',    label: 'Heard',    payMult: 1.05,
     line: 'Word of your hands reached the wire. The quiet stashes where you fly.' },
   { tier: 2, favors: 8,  id: 'hooded',   label: 'Hooded',   payMult: 1.15,
@@ -1964,7 +1964,7 @@ export const understoryGardens = {
         id: 'cover', label: `Buy a new name · ${coverCr} cr`, reason: credits < coverCr ? 'Come back with the credits.' : null,
       } };
     }
-    return gardenEntities(state).length ? { line, action: { id: 'reef', label: 'Plot the reef, throw it a wreck' } } : { line };
+    return this._reefHere(state) ? { line, action: { id: 'reef', label: 'Plot the reef, throw it a wreck' } } : { line };
   },
 
   berthAct(state, actionId) {
@@ -1972,13 +1972,19 @@ export const understoryGardens = {
     else if (actionId === 'cover') this._buyCover();
     else {
       const drop = actionId === 'cache' && this._nearDrop(state, ensureUnderstoryState(state));
-      const reef = actionId === 'reef' && gardenEntities(state)[0];
+      const reef = actionId === 'reef' && this._reefHere(state);
       const pos = drop ? drop.pos : reef && reef.pos;
       if (pos) {
         this.bus.emit('ui:setCourse', { pos: { x: pos.x, z: pos.z }, sectorId: state.world && state.world.currentSectorId,
           label: drop ? 'Quiet cache' : reef.data.name, autopilot: false });
       }
     }
+  },
+
+  /** A reef this sector grew; a neighbour's may still be in the entity list. */
+  _reefHere(state) {
+    const sectorId = state.world && state.world.currentSectorId;
+    return gardenEntities(state).find((e) => e.data.sectorId === sectorId) || null;
   },
 
   _nearDrop(state, u) {

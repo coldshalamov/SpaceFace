@@ -20,6 +20,7 @@ import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
+import { addCargo } from '../src/systems/cargo.js';
 import { LAMPLIGHTER } from '../src/data/lamplighter.js';
 import { lamplighterLitCount } from '../src/characters/lamplighterRules.js';
 import {
@@ -116,10 +117,7 @@ function killBy(bus, victim, killerId) {
 }
 
 function giveCells(state, n) {
-  const cargo = state.player.cargo;
-  cargo.items[CELL] = n;
-  cargo.usedVolume = n * 0.8;
-  cargo.usedMass = n * 0.6;
+  assert.equal(addCargo(state, CELL, n), n); // through the hold's own door: its slots are what sells
 }
 
 const grantOf = (grants, prefix) => grants.filter((g) => String(g.reason || '').startsWith(prefix));

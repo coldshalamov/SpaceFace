@@ -1,7 +1,7 @@
 // Who runs this place: one standing line and one thing to do, for the faction that owns a berth.
 //
 // Each faction's own system answers `berthDesk(state, stationId)` with
-// { line, action: { id, label, reason? }, idle? } or null, and takes the choice back through
+// { line, action?: { id, label, reason? } | null, idle? } or null, and takes the choice back through
 // `berthAct(state, actionId, stationId)`. factionPresence owns the published desk and calls these.
 
 import { BORROWED_SUN } from '../data/borrowedSun.js';
@@ -49,10 +49,10 @@ export function readFactionDesk(state, registry, stationId) {
     stationId,
     factionId,
     name: stationId === BORROWED_SUN.stationId ? 'The Borrowed Sun' : FACTION_NAME_BY_ID.get(factionId) || '',
-    line: said ? said.line : rank.step > 0 ? `You are ${rank.name} here. Work for them and that climbs.`
-      : `You are ${rank.name} here. Work for them to clear it.`,
-    // No business of its own: the way to move the standing is that station's job board.
-    action: said ? said.action || null : { id: 'board', label: 'See their work' },
+    line: said ? said.line : `Your standing: ${rank.name}. Work for them ${rank.step > 0 ? 'and it climbs' : 'to clear it'}.`,
+    // No business of its own: the way to move the standing is that station's job board. A speaker
+    // whose next step is outside says so with `action: null`.
+    action: said?.action !== undefined ? said.action : { id: 'board', label: 'See their work' },
     quiet,
   };
 }

@@ -54,7 +54,7 @@ test('a berth with no business of its own still says where you stand', (t) => {
   const { state, dock } = boot(t);
   const desk = dock('station_helios');
   assert.equal(desk.name, 'Solar Concord Navy');
-  assert.match(desk.line, /Cleared/);
+  assert.match(desk.line, /Cleared.*climbs/);
   assert.equal(desk.action.id, 'board');
   state.factions = { ...state.factions, faction_scn: { rep: -200 } };
   assert.match(readFactionDesk(state, null, 'station_helios').line, /Suspect/);
