@@ -205,7 +205,15 @@ test('generated brief leases the same files, tests and deletes as planBatch', ()
   const brief = formatBrief(out.picks[0], 'abc123');
   assert.equal(brief.split('\n').find((l) => l.startsWith('Changes: ')), `Changes: ${writeSet.join(', ')}`);
   assert.match(brief, /Remove these in the same change\n- src\/old\.js:oldFn\n- src\/gone\.js/);
-  assert.match(brief, /Focused tests through own-tree[\s\S]*test\/blob\.test\.mjs/);
+  assert.ok(!brief.includes(out.picks[0].job.check), 'a check command is not the assignment');
+});
+
+test('a creative handoff keeps the player outcome and leaves the old recipe in the plan', () => {
+  const row = { id: 'SHIELD', board: 'art', title: 'Shield ship', player: 'Read the armored bow in flight.',
+    design: 'Only recolor the old model.', check: 'Run multiple reviews.', files: ['src/render/shield.js'] };
+  const brief = formatBrief(planBatch({ jobs: [row] }).picks[0], 'abc');
+  assert.ok(brief.includes(row.player));
+  assert.ok(!brief.includes(row.design) && !brief.includes(row.check));
 });
 
 test('changeClaims creates, updates and preserves claims when an update rejects', (t) => {
@@ -275,11 +283,8 @@ test('the live foundation resolves every current gameplay group once and each de
   const referenced = new Set(references);
   assert.deepEqual(design.map(g => g.id).filter(id => !referenced.has(id)), [],
     'a current design group has no foundation job that owns it');
-  for (const j of jobs) {
-    for (const file of [...(j.tests || []), ...(j.readTests || [])]) {
-      assert.ok(existsSync(new URL('../' + file, import.meta.url)), j.id + ' missing check ' + file);
-    }
-  }
+  // Suggested test paths can refer to retired files or tests a builder will create.
+  // They do not affect whether the dependency graph resolves.
 });
 
 test('group deferral reaches the picker while preserving graph, claims and named overrides', t => {

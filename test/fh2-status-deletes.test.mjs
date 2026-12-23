@@ -355,7 +355,7 @@ test('the five backfilled rows read open at HEAD and the open work list is lint-
   assert.match(openLint.stdout, /0 findings/);
 });
 
-test('packetTextForJob carries title, headers, files, deletes, check, budget and dependsOn', () => {
+test('a reference packet leads with the outcome and leaves the verification script in the plan', () => {
   const job = {
     id: 'STRUCT-7', title: 'Fleet packets are generated from rows',
     design: 'Generate the packet from the row.',
@@ -368,11 +368,11 @@ test('packetTextForJob carries title, headers, files, deletes, check, budget and
   assert.match(text, /^# FND-STRUCT-7 · Fleet packets are generated from rows$/m);
   assert.match(text, /^Budget: 90 minutes$/m);
   assert.match(text, /^Changes: plans\/first-hour\/fh2-status\.mjs, scripts\/fleet\/run\.mjs$/m);
-  assert.match(text, /^Number: node --test test\/fh2-status-deletes\.test\.mjs$/m);
+  assert.match(text, /^Number: Fleet packets are generated from rows$/m);
   assert.match(text, /## Brief\nGenerate the packet from the row\./);
   assert.match(text, /^DependsOn: GATE-19$/m);
   assert.match(text, /## Remove in the same change\n- design\/program\/fleet\/packets\/OLD-1\.md/);
-  assert.match(text, /## Check\nnode --test test\/fh2-status-deletes\.test\.mjs/);
+  assert.ok(!text.includes(job.check));
 });
 
 test('packetTextForJob defaults the budget, reads the brief file, and still emits every header', () => {

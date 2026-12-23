@@ -7,7 +7,9 @@ Build the moment when the thing trying to kill you becomes your ammunition. In S
 <a id="1-where-to-start"></a>
 ## Which plan to use
 
-**Start here on master.** Finish the tug, the fight, the engine and the first working shift. Build at full quality in one small piece of the game. A new worker should be able to start with this page, one job and the area it touches.
+**Start here on master.** Finish the tug, the fight, the engine and the first working shift. The director can
+replace any proposed design or work order with a better one that serves the owner's goal. Give a builder a
+complete player experience. The board supplies ideas and starting points. See [Direct the game](AGENTS.md#direct-the-game).
 
 | When you need… | Use… |
 |---|---|
@@ -129,7 +131,9 @@ Each link goes to the design itself. Use the row's files for the implementation.
 
 ## What to keep, what to rebuild
 
-Keep the fixed step, the event bus, the authored ships, recoil, the hand of three and the persistent pilot. Replace duplicate producers where they break a player action. Move the ordinary callers with the replacement. A saved field needs a migration. A change to the simulation must still work in a worker with no renderer.
+Keep the pilot's progress and the ability to run the fixed step in a worker with no renderer. Everything from
+the hull design to the way a turn feels can be rebuilt. When several systems fight over one decision, give
+it one owner, move the ordinary callers and remove the superseded paths. Migrate changed save shapes.
 
 [Engine in brief](design/bible/engine-target.md) · [Target architecture](design/program/engine/TARGET.md) · [Invariants](design/program/engine/INVARIANTS.md) · [Performance plan](plans/first-hour/PERFORMANCE-PLAN.md) · [Save standard](plans/first-hour/foundation/SAVE-STANDARD.md)
 

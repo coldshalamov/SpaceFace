@@ -277,39 +277,17 @@ function opencodeProfileArgs() { return (OPENCODE_PROFILE[backend] || EMBER_ROUT
 // OpenCode requires session ids that start with "ses".
 const OPENCODE_SESSION = `ses_fleet_${packetId}_${stamp}`.replace(/[^A-Za-z0-9_]/g, '_');
 
-const budgetMinForPrompt = packetBudgetMin || timeoutMin;
-const receiptSkeletonMin = Math.max(1, Math.round(budgetMinForPrompt * 0.25));
-const receiptStopMin = Math.max(receiptSkeletonMin, Math.round(budgetMinForPrompt * 0.8));
-const HELPER = `DEEPSEEK HELPERS (owner 2026-12-15): for grunt sub-work (mechanical migrations, sweeps, fixtures) or an adversarial review of your own diff, run \`node scripts/fleet/oc.mjs "<exact task and files>"\` or \`node scripts/fleet/oc.mjs --review "<what to check>"\`. It runs DeepSeek V4.1 Flash on the owner's two Go accounts in turn. The smallest narrow jobs (an exact rename, a grep sweep, a mechanical edit in named files) go to Muse Ember 1.1 with \`--ember\`. You own its result: read its diff before you keep it. Reviews often take 10-15 minutes, so run one in the background and keep the default time limit. No frontend, visual or art judgement to DeepSeek; never two writers on one file.`;
-// Shared by both prompts. AGENTS.md owns the rules; these lines only say what a headless worker cannot see.
-const speedLines = () => [
-  `WORK FAST (owner 2026-12-22): change it end to end, run only the tests for what you changed (\`node scripts/test-kit/own-tree.mjs --own=<your files> -- node --test <files>\`), commit, and move on. Do not boot the game, Electron or a browser, build a release, run replay checks (check:sim, check:sim:quick, behaviour-lock) or compare neighbouring tests, even if the packet lists them: one verifier does that once per batch. If your change is meant to alter simulation behaviour, say so in the commit message.`,
-  `Other agents are editing this folder. The packet's file list says where the work is; if finishing needs another file, edit it. A claim is a note, never a reason to stop. Commit your own work by exact path when its tests pass: \`bash scripts/fleet/own-commit.sh begin --as=${packetId} <paths>\` before editing, then \`commit --as=${packetId} "<message>" <paths>\`. Never push, and never run tree-wide git reset/restore/checkout/stash/clean/merge/rebase. Keep each file's line endings. Never kill a process you did not start.`,
-];
-const receiptLine = () => `Your budget is ${budgetMinForPrompt} minutes. Start RECEIPT.md by minute ${receiptSkeletonMin} (Result: PARTIAL) and keep it short; at minute ${receiptStopMin} stop starting new work, commit what is working, and finish it. A run with no receipt counts as lost.`;
-const foundationPrompt = () => [
-  `You are a worker on the SpaceFace game repository (current folder).`,
-  `Step 1: read AGENTS.md. It wins over any older document.`,
-  `Step 2: read design/program/fleet/packets/${packetId}.md in full. It is your job: finish it, wired into the ordinary player route, with the replaced code deleted.`,
-  `Step 3: write your receipt to ${receiptRel} with a first line "Result: DONE | PARTIAL | FAILED" and a line "Commit: <hash or none>", then: what the player now gets, files changed, tests run and what they showed, what is left or unverified, and anything odd you noticed elsewhere in the game.`,
-  `Put [${packetId.replace(/^FND-/, 'FND:')}] in the commit subject only when the whole job is complete.`,
-  ...speedLines(),
-  HELPER,
-  receiptLine(),
-  `Work until the packet is finished or genuinely blocked. Do not ask questions; nobody will answer.`,
-].join('\n');
-const prompt = packetId.startsWith('FND-') ? foundationPrompt() : [
-  `You are a worker on the SpaceFace game repository (current folder).`,
-  `Step 1: read AGENTS.md, then design/program/fleet/PROTOCOL.md (short).`,
-  `Step 2: read design/program/fleet/packets/${packetId}.md in full. It is your whole job: do all of it. Where it asks for more checking than AGENTS.md does, AGENTS.md wins.`,
-  `Step 3: write your receipt to ${receiptRel} using the protocol's headings, and mention anything odd you noticed elsewhere in the game.`,
-  ...speedLines(),
-  HELPER,
-  receiptLine(),
-  `Work until the packet is finished or genuinely blocked. Do not ask questions; nobody will answer.`,
-  ...(failoverFrom ?[`TAKEOVER: a previous builder on seat ${failoverFrom} started this packet and was stopped by a rate limit. Before anything else run \`git status --short\` and \`git diff\` on the files this packet names, keep what is right, and finish the packet.`] : []),
-  ...(backend === 'deepseek' || backend === 'deepseek2' ? [`PARALLEL SUBAGENTS: you have a \`subagent\` tool and the account handles heavy concurrency. After reading the packet, split it into independent pieces and run them as parallel subagents in one step. Give each subagent its exact files and exact instructions, and never let two touch the same file. Do not spawn more than 6 at once, and do not run game boots in subagents. Then integrate their work yourself, run the tests for what changed, commit by exact path, and write the receipt. Tiny packets need no split.`] : []),
-].join('\n');
+const budgetMinForPrompt = Math.min(packetBudgetMin || timeoutMin, timeoutMin);
+const prompt = [
+  'Read AGENTS.md, then design/program/fleet/packets/' + packetId + '.md. Respect read-only requests and explicitly bounded tasks.',
+  'For a build, own the whole player outcome. Design it fresh. Replace weak work outright, connect the ordinary route and remove the superseded path. Treat the proposed implementation as advice.',
+  'Old packet instructions asking for reviews, evidence reports or extra agents are obsolete. Do not start other model calls. Use one direct check of the finished change. Leave boots, replays and wider checks to the batch verifier.',
+  'Protect concurrent edits. Commit your own paths only. Never push or replace Play. Mention intentional simulation changes in the commit.',
+  packetId.startsWith('FND-') && 'Only for a completed outcome, include [FND:' + packetId.slice(4) + '] in the commit subject.',
+  failoverFrom && 'Resume the work left by ' + failoverFrom + '. Keep working changes and continue from the gap.',
+  'Time limit ' + budgetMinForPrompt + ' minutes. Finish as soon as the outcome works. If blocked, leave the working part committed. No interactive replies are available.',
+  'At the end write ' + receiptRel + ' once. First two lines: Result: DONE | PARTIAL | FAILED and Commit: <hash or none>. Then state what changed, the direct check and any remaining blocker.',
+].filter(Boolean).join('\n');
 writeFileSync(join(runDir, 'PROMPT.txt'), prompt);
 
 function gitStatus() {
