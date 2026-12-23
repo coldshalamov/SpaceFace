@@ -924,9 +924,9 @@ export const CHART_CONTAMINATION_LAYER = defineChartObjectiveLayer({
   minBand: 'system',
   kinds: ['contamination'],
   legend: [
-    { markKind: 'contamination-clean', label: 'Contamination — clean', meaning: 'You surveyed this sector and it read clean.', svg: svgMark('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>') },
-    { markKind: 'contamination-traces', label: 'Contamination — traces', meaning: 'You surveyed this sector and found traces — growth confirmed, keep your distance.', svg: svgMark('<circle cx="12" cy="12" r="8.5"/><circle cx="10" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="13.5" r="1.4" fill="currentColor" stroke="none"/>') },
-    { markKind: 'contamination-heavy', label: 'Contamination — heavy', meaning: 'You surveyed this sector and it read heavy — bloom or deep traces. Keep clear, or go in ready.', svg: svgMark('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v6M12 16.5v.5"/>') },
+    { markKind: 'contamination-clean', label: 'Clean sector', meaning: 'You surveyed this sector and it read clean.', svg: svgMark('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>') },
+    { markKind: 'contamination-traces', label: 'Traces of growth', meaning: 'You surveyed this sector and found traces — growth confirmed, keep your distance.', svg: svgMark('<circle cx="12" cy="12" r="8.5"/><circle cx="10" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="13.5" r="1.4" fill="currentColor" stroke="none"/>') },
+    { markKind: 'contamination-heavy', label: 'Heavy growth', meaning: 'You surveyed this sector and it read heavy — bloom or deep traces. Keep clear, or go in ready.', svg: svgMark('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v6M12 16.5v.5"/>') },
   ],
   marks: contaminationMarks,
 });

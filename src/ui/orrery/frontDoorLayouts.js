@@ -13,7 +13,7 @@ const L = '.k-screen.orr-saveload';
 const Z = '.orr-pause.of-pause';
 
 const CSS = `
-@media not all and (min-width:1100px) and (min-height:640px) { :is(${N}, ${G}, html:not([data-sf-mobile="1"]) ${L}) > .sf-place { display:none !important; } }
+@media not all and (min-width:1100px) and (min-height:640px) { :is(${N}, html:not([data-sf-mobile="1"]) ${L}) > .sf-place { display:none !important; } }
 /* what a screen hides stays hidden, whatever a layout rule below says about its display */
 @layer base { @layer shut { :is(${N}, ${G}, ${L}, ${Z}) [hidden] { display:none !important; } } }
 @layer base {
@@ -77,7 +77,6 @@ ${WIDE} {
   /* ── SHIP LOST: the wreck on the winch ── */
   ${G} { padding:clamp(30px, 5.4vh, 72px) var(--gut) clamp(16px, 2.6vh, 34px) !important; display:grid !important; grid-template-columns:minmax(0, 1fr) !important; align-content:stretch !important; row-gap:0 !important;
     grid-template-rows:auto auto auto minmax(0, 1fr) auto auto !important; grid-template-areas:"title" "stage" "foot" "." "recap" "tape" !important; }
-  ${G} > .orr-go-rays { display:none !important; }
   ${G} > .k-title { grid-area:title !important; position:relative !important; inset:auto !important; width:auto !important; max-width:min(48vw, 940px) !important; padding:0 !important; margin:0 !important; border:0 !important; }
   ${G} > .k-title > .k-caps { ${STENCIL} font-size:clamp(17px, 1.5vw, 26px) !important; line-height:1 !important; color:#ff5a43 !important; gap:12px !important; }
   ${G} > .k-title > .k-caps::before { background:#ff5a43 !important; height:4px !important; box-shadow:none !important; }

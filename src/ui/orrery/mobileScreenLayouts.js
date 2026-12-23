@@ -654,6 +654,13 @@ export const MOBILE_SCREEN_CSS = `
   ${YARD} .sx-sw__stage::before, ${YARD} .sx-sw__stage::after { content:none !important; }
   ${YARD} .sx-sw__poster { mask-image:none !important; }
   ${YARD} > .sx-sw__side { order:-1 !important; }
+  /* on its side: the ship on the left, its keys beside it */
+  @media (orientation:landscape) and (max-height:560px) and (min-width:660px) {
+    ${YARD} { display:grid !important; grid-template:none / minmax(0, 1.7fr) minmax(0, 1fr) !important; }
+    ${YARD} > *, ${YARD} > .sx-sw__main > * { grid-area:auto / 1 / auto / -1 !important; }
+    ${YARD} .sx-sw__stage { grid-area:1 / 1 !important; }
+    ${YARD} > .sx-sw__side { grid-area:1 / 2 !important; padding:12px !important; }
+  }
   ${W} .orr-sw-node { gap:0 !important; padding:2px 0 3px !important; }
   ${W} .orr-sw-node__name { font-size:12.5px !important; }
   ${W} .orr-sw-node__state { font-size:12px !important; letter-spacing:.1em !important;
@@ -726,6 +733,7 @@ export const MOBILE_SCREEN_CSS = `
      inside it) printed over a dimmed map, and the foot rails crossed the readings. */
   ${C}[data-layout="narrow"] { grid-template-rows:repeat(3, max-content) !important; align-content:start !important; }
   ${C}[data-layout="narrow"] .gm-body-container { grid-template-rows:repeat(3, max-content) !important; row-gap:10px !important; }
+  ${C}[data-layout] .gm-close.k-word::after { content:none !important; display:none !important; }
   ${C}[data-layout="narrow"] :is(.gm-left-rail, .gm-right-inspector) { position:relative; z-index:1; }
   ${C}[data-layout] .gm-left-rail {
     display:flex !important; flex-wrap:wrap; gap:4px !important; align-items:center;
@@ -1034,7 +1042,6 @@ export const MOBILE_SCREEN_CSS = `
   /* the two head keys size to their words (never a fixed square), and the Esc chip is a keyboard hint a phone has no use for */
   ${C}[data-layout="compact"] :is(.gm-hint-btn, .gm-close) { width:max-content !important; max-width:none !important; overflow:visible !important; min-width:44px !important; min-height:44px !important;
     padding:0 14px !important; white-space:nowrap !important; box-sizing:border-box !important; }
-  ${C}[data-layout="compact"] .gm-close.k-word::after { content:none !important; display:none !important; }
   ${C}[data-layout="compact"] .gm-search-container { grid-column:1 / 3 !important; grid-row:2 !important; }
   ${C}[data-layout="compact"] .gm-weather { grid-column:3 / -1 !important; grid-row:2 !important; justify-self:end; text-align:right; }
   ${C}[data-layout="compact"] .gm-body-container { grid-template-columns:110px minmax(0,1fr) !important; grid-template-rows:auto auto !important;
@@ -1042,6 +1049,8 @@ export const MOBILE_SCREEN_CSS = `
   ${C}[data-layout="compact"] .gm-left-rail { position:relative; z-index:1; max-height:60dvh !important; }
   ${C}[data-layout="compact"] .gm-left-rail > * { flex-basis:100%; }
   ${C}[data-layout="compact"] .gm-left-rail:has(details[open]) { width:300px !important; }
+  ${C}[data-layout="compact"] .gm-left-rail > details[open] { order:-1; }
+  ${C}[data-layout="compact"]:has(.gm-left-rail details[open]) .gmh-tools { margin-left:190px !important; }
   ${C}[data-layout="compact"] .gm-viewport { position:relative !important; inset:auto !important; z-index:0 !important;
     grid-area:stage; height:clamp(220px, 60dvh, 340px); margin:0 -14px 0 0;
     -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);

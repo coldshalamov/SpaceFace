@@ -3,7 +3,7 @@
 // mutation and consequences. This DOM surface only explains the receipt and emits intents.
 
 //
-// ORRERY (design/frontend/ORRERY.md §6 Meta, "Game over"): light rays cooled to red stand behind the
+// ORRERY (design/frontend/ORRERY.md §6 Meta, "Game over"): the wreck stands behind the
 // report; the cause is the headline line and decrypts on arrival; the career record is a ring (the
 // career's time round it, the lost hull's life the red arc that ends it at the top, the figures on
 // stations round the rim); restore is the one Lamp Key (the recovery berth, else Load save, else New
@@ -33,7 +33,7 @@ import { labelCaseChain } from '../labelCase.js';
 import { rangeRungIndex } from './range.js';
 import { killcamStageRequestFor } from '../../sim/killcamTape.js';
 import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
-import { isPhone, seatPlace } from '../placeBackdrop.js';
+import { seatPlace } from '../placeBackdrop.js';
 import { isPlayerWanted, heatLevelFor, heatClearSecondsForLevel, wantedTierInfo } from '../../systems/heat.js';
 import { wantedReasonText } from '../wantedReason.js';
 import { DEFEAT_HUNT_COPY, lawDeskLine } from '../../data/lawDeskCopy.js';
@@ -398,13 +398,7 @@ export const gameOverScreen = {
     rootEl.setAttribute('aria-modal', 'true');
     rootEl.setAttribute('aria-labelledby', 'sf-gameover-title');
     // the hull on the recovery cradle; a recorded death playing behind the report takes its place
-    this._place = isPhone() ? null : seatPlace(rootEl, 'wreck-dock');
-    // Light rays cooled to red, behind the report (ORRERY §4 #16): one slow compositor turn, still
-    // under reduced motion.
-    const rays = el('div', 'orr-go-rays');
-    rays.setAttribute('aria-hidden', 'true');
-    rootEl.appendChild(rays);
-
+    this._place = seatPlace(rootEl, 'wreck-dock');
     // .k-title — what killed you, at screen-title size; the sortie and the damage as the second line.
     const title = el('header', 'k-title');
     const kicker = el('span', 'k-caps', 'Ship lost');
@@ -910,15 +904,11 @@ export const gameOverScreen = {
     const recoverable = !ironman && !!receipt;
     const cargoLost = Math.max(0, Number(recovery.cargoLostQty) || 0);
     const protectedQty = Math.max(0, Number(recovery.persistentCargoProtected) || 0);
+    const units = (n) => n + (n === 1 ? ' unit' : ' units');
     const cargoText = cargoLost > 0
-      ? cargoLost + (cargoLost === 1 ? ' unit lost' : ' units lost') + (protectedQty > 0 ? ' · ' + protectedQty + (protectedQty === 1 ? ' unit protected' : ' units protected') : '')
-      : 'No cargo lost';
+      ? `${units(cargoLost)} of cargo lost${protectedQty > 0 ? `, ${units(protectedQty)} kept` : ''}.`
+      : 'No cargo lost.';
     const charged = Math.max(0, Number(recovery.costCr) || 0);
-    const quoted = Math.max(charged, Number(recovery.quotedCostCr) || 0);
-    const recoveryFund = Math.max(0, Number(recovery.hardshipCoveredCr) || 0);
-    const costText = recoveryFund > 0
-      ? `${fmtCr(charged)} charged · ${fmtCr(quoted)} quote · ${fmtCr(recoveryFund)} recovery fund`
-      : fmtCr(charged);
     const values = {
       cause: afterActionCause(receipt, death.cause),
       // a table's note arrives in its own capitals ("STARTER RECOVERY · 500 CR DEDUCTIBLE · hull insurance"): shown as written
@@ -955,7 +945,8 @@ export const gameOverScreen = {
       if (recoverable) {
         const name = escapeHtml(recovery.stationName || 'Recovery dock');
         const dock = recovery.stationId ? entitySpanHtml('station:' + recovery.stationId, name) : name;
-        this._recoveryEl.innerHTML = [dock, recovery.costCr != null && escapeHtml(costText), escapeHtml(cargoText)].filter(Boolean).join(' · ');
+        const price = recovery.costCr == null ? '' : charged > 0 ? `: ${fmtCr(charged)}` : ': free';
+        this._recoveryEl.innerHTML = `Tow to ${dock}${escapeHtml(price)}. ${escapeHtml(cargoText)}`;
       } else {
         this._recoveryEl.textContent = ironman ? 'Ironman. Save sealed.' : 'No tow back to dock.';
       }

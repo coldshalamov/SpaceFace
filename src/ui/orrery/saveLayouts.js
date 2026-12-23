@@ -520,30 +520,15 @@ html:root:not([data-sf-mobile="1"]) ${SLD} .sf-ledger-line { grid-template-colum
 
 
 const GO = 'html body #screens > .k-screen.sf-gameover.orr-gameover.orr-gameover';
-/** Light rays cooled to red: a dozen soft shafts at uneven bearings and weights (never a regular sunburst). */
-const RAY_WEDGES = [[8, 2.4, .11], [31, 1.7, .07], [52, 3, .1], [79, 1.9, .065], [104, 2.6, .11], [131, 1.6, .06],
-  [158, 3.2, .09], [190, 2.1, .075], [217, 2.8, .11], [248, 1.8, .065], [279, 3, .1], [318, 2.2, .085]];
-const RAYS = 'conic-gradient(from 0deg, ' + RAY_WEDGES.map(([a, w, k]) =>
-  `transparent ${(a - w * 1.6).toFixed(1)}deg, rgb(255 96 72 / ${k}) ${a}deg, transparent ${(a + w * 1.6).toFixed(1)}deg`).join(', ') + ')';
 const GAME_OVER = `
-/* ---- the report on the left, the career ring on the right; the rays behind both ---- */
+/* ---- the report on the left, the career ring on the right ---- */
 ${GO} { --sv:var(--k-s, 1); --r:calc(210px * var(--sv));
   padding:clamp(28px, 5.4vh, 112px) clamp(40px, 5vw, 128px) clamp(20px, 3.4vh, 72px) !important;
   grid-template-columns:minmax(0, 1fr) auto !important;
   grid-template-rows:minmax(0, 1.5fr) auto auto auto minmax(0, .5fr) auto !important;
   grid-template-areas:". recap" "title recap" "stage recap" "foot recap" ". recap" "tape tape" !important;
   column-gap:clamp(32px, 4vw, 110px) !important; row-gap:calc(24px * var(--sv)) !important; }
-${GO}.k-screen::before { background:
-    radial-gradient(80% 64% at 22% 36%, rgb(118 22 12 / .3), transparent 64%),
-    linear-gradient(180deg, rgb(4 5 8 / .8), rgb(4 5 8 / .93)) !important; }
-/* light rays cooled to red: two drifting ray fields of unequal period (never a regular sunburst) */
-${GO} > .orr-go-rays { position:absolute; left:22%; top:34%; width:260vmax; height:260vmax; margin:-130vmax 0 0 -130vmax; z-index:-1; pointer-events:none;
-  background:${RAYS};
-  -webkit-mask-image:radial-gradient(circle at 50% 50%, rgb(0 0 0 / .2) 0, #000 6vmax, rgb(0 0 0 / .7) 22vmax, rgb(0 0 0 / .25) 44vmax, transparent 64vmax);
-  mask-image:radial-gradient(circle at 50% 50%, rgb(0 0 0 / .2) 0, #000 6vmax, rgb(0 0 0 / .7) 22vmax, rgb(0 0 0 / .25) 44vmax, transparent 64vmax);
-  animation:orr-go-rays 300s linear infinite; }
-@keyframes orr-go-rays { to { transform:rotate(360deg); } }
-html.sf-reduce-motion ${GO} > .orr-go-rays { animation:none; }
+${GO}.k-screen::before { display:none !important; }
 
 /* the verdict: a red kicker, then the cause as the headline in bone */
 ${GO} > .k-title { grid-area:title; align-self:end; margin:0; padding:0 !important; border:0 !important; max-width:min(1040px, 100%); }
@@ -651,7 +636,7 @@ ${GO} > .sf-go-tape .orr-tape__stop { border-radius:50% !important; outline:none
   ${GO} > .sf-go-recap { justify-self:center; }
 }
 @media (forced-colors: active) {
-  ${GO} > .orr-go-rays, ${GO} .sf-go-ring { display:none; }
+  ${GO} .sf-go-ring { display:none; }
   ${GO} .sf-go-recap__rows, ${GO} .sf-go-st { position:static; transform:none; }
 }
 `;

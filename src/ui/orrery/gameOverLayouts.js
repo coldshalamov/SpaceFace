@@ -189,21 +189,19 @@ ${GO} .sf-go-recovery .sf-entity-link:focus-visible {
   ${GO} .sf-go-foot > .k-words { flex-wrap:wrap !important; row-gap:calc(4px * var(--sv)) !important; }
   ${GO} .sf-go-foot > .k-words > li:first-child { flex-basis:100%; }
 }
-/* stacked (<=1100): the screen scrolls, so the rays and the scrim hold to the window instead of
-   stretching the scroll sideways and past the tape into bare backdrop */
+/* stacked (<=1100): the screen scrolls, and never sideways */
 @media (max-width:1100px) {
   ${GO} { overflow-x:hidden !important; }
-  ${GO} > .orr-go-rays { position:fixed; }
-  ${GO}.k-screen::before { position:fixed; }
 }
 /* phone: a headline that fits the width, the lamp key across the column, and the career ring as a
    small dial over a two-up list of its figures (the rim stations need ~750px) */
 @media (max-width:640px) {
   ${GO} { --sv:1; --r:76px; padding:28px 22px 24px !important; row-gap:22px !important; }
-  /* The stage track sizes to the stage's max-content, never to a percentage of itself:
-     the kit stack's max-height:100% once collapsed the track to one hero row and the
-     foot row painted over the cards below it. */
-  ${GO} { grid-template-rows:auto minmax(max-content, auto) auto auto auto !important; }
+  /* The words stand over the wreck and the key sits under it, at the thumb. The stage track sizes to its
+     own max-content, or the foot paints over it. */
+  ${GO} { grid-template-rows:auto max-content minmax(max-content, 1fr) auto auto !important; }
+  ${GO} > .sf-go-foot { align-self:end !important; }
+  ${GO} > .sf-place > .sf-place__fit { --at-x:.61 !important; }
   ${GO} > .k-title .k-t-title { font-size:clamp(22px, 6.6vw, 34px) !important; line-height:1 !important; max-width:100%; min-width:0; text-wrap:pretty; overflow-wrap:normal; word-break:normal; hyphens:none; }
   /* ui-polish-424: the phone band dropped the desktop row's hairline cards, so the three recovery
      facts floated as bare text above the coverage line while every other band boxes them. Same card

@@ -573,8 +573,6 @@ ${C} .gm-rail-item { padding-left:16px !important; padding-right:6px !important;
 ${C} .gm-rail-item-t { overflow:visible !important; font-size:13px !important; line-height:1.3 !important; }
 ${C} .gm-rail-item-s { line-height:1.35 !important; }
 ${C} .gm-ins-note { line-height:1.4 !important; }
-/* "Find on chart" is one line: it reads as a key, and wrapped it pushed the rail down a row */
-${C} .gm-locate-action { text-transform:none !important; letter-spacing:0 !important; white-space:nowrap !important; font-weight:650 !important; }
 
 /* >>> flat system */
 /* ============================ THE FLAT SYSTEM ======================================== */
@@ -590,19 +588,20 @@ ${F} .gmh-tools { background:${PANEL} !important; border:1px solid ${LINE} !impo
 
 /* ==== words =================================================================================== */
 /* keys and labels read in sentence case, untracked */
-${F} :is(.gm-title, .gm-stamp, .gm-scale-btn, .gm-hint-btn, .gm-close, .gm-places-btn, .gm-locate-goal, .gm-frame-btn, .gm-ins-kind, .gm-ins-title,
+${F} :is(.gm-stamp, .gm-scale-btn, .gm-hint-btn, .gm-close, .gm-places-btn, .gm-frame-btn, .gm-ins-kind, .gm-ins-title,
   .gm-ins-target-name, .gm-ov-marker-row, .gm-ov-marker-k, .gm-ov-marker-d, .gm-ribbon-btn, .gm-place-btn,
   .gm-ov-wp-kind, .gm-ov-mission-switch-k, .gm-layer-bank-title, .gm-layer-btn, .gmh-wire__text, #gm-set-course-btn, .gm-plot-btn) {
   text-transform:none !important; letter-spacing:0 !important; }
 ${F} .gm-rail-commodity :is(label, .sf-select__field, .sf-select__opt) { text-transform:none !important; letter-spacing:0 !important; }
-${F} .gm-title { font-size:clamp(22px, 1.9vw, 28px) !important; line-height:1.1 !important; font-variation-settings:"wdth" 125, "wght" 800 !important; }
-${F} .gm-stamp { color:${MUTE} !important; font-size:13px !important; }
+${F} .gm-title { font-size:clamp(24px, 2.9vw, 52px) !important; line-height:.95 !important; text-transform:uppercase !important; }
+${F} .gm-stamp { color:${GOLD} !important; font-size:15px !important; }
 
 /* ==== the head ================================================================================ */
 ${F} :is(.gm-hint-btn, .gm-close, .gm-places-btn) {
   background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:2px !important; color:${INK} !important;
   font-size:13px !important; font-weight:600 !important; min-height:32px !important; padding:5px 12px !important; justify-content:center !important; }
 ${F} :is(.gm-hint-btn, .gm-close, .gm-places-btn):not(:disabled):is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
+${F} .gm-places-btn { top:0 !important; bottom:0 !important; right:0 !important; min-height:0 !important; }
 ${F} .gm-hint-btn::after, ${F} .gm-hint-btn::before { content:none !important; display:none !important; }
 ${F} .gm-close.k-word::after { content:"Esc" !important; display:inline-flex !important; align-items:center !important; margin-left:10px !important; padding:0 6px !important;
   border:1px solid ${LINE} !important; border-radius:2px !important; background:#0c0c0d !important; color:${MUTE} !important;
@@ -729,9 +728,19 @@ ${F} .gm-tools > summary { display:list-item; color:${INK}; cursor:pointer; font
 ${F} .gm-tools:not([open]) > :not(summary) { display:none !important; }
 ${F} .gm-details-toggle { margin-bottom:6px; width:100%; }
 ${F} .gm-left-rail { mask-image:none !important; }
-${F} .gm-left-rail:has(details[open]) { min-width:min(270px,100%); }
+${F} [data-chart-state]:not(:empty)::before { content:" \\00b7 "; }
+/* opened, it lies over the map wide enough for its words */
+${F}[data-layout="wide"] .gm-left-rail:has(details[open]) { width:270px !important; z-index:2; }
+${F}[data-layout="wide"]:has(.gm-left-rail details[open]) .gmh-tools { margin-left:120px !important; }
 ${F} .gm-locate-goal:not([hidden]), ${F} .gm-details-toggle[aria-expanded=true] { background:${GOLD} !important; color:#141414 !important; }
-${F} .gm-locate-action { color:inherit !important; }
+${F} .gm-locate-goal:not([hidden]) { display:block; width:100%; min-height:46px; font:400 15px/1.1 var(--dp-face-stencil); text-align:center; padding-inline:2px !important; }
+${F} .gm-locate-action { color:inherit !important; font:inherit !important; text-transform:uppercase; white-space:nowrap; }
+/* the key opens the way Tools does */
+${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum { display:list-item !important; list-style:inside disclosure-closed; padding:10px 0 !important; color:${INK} !important; font:700 14px/1.2 var(--dp-face-read) !important; }
+${F} .gm-left-rail > .gm-rail-sec[open] > .gm-rail-sum { list-style-type:disclosure-open; }
+${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum::marker { content:normal; }
+${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum > .gm-rail-sum-t { display:inline !important; }
+${F} .gm-left-rail > .gm-rail-sec > .gm-rail-sum::before { content:none !important; display:none !important; }
 ${F} .gm-scale-btn[aria-pressed=true] { background:${GOLD} !important; color:#141414 !important; }
 ${F} .gm-apron:not(:has(.gm-deck:not([hidden]))) { height:0 !important; padding:0 !important; }
 ${F}[data-layout=wide] .gm-body-container:has(.gm-right-inspector[hidden]) { grid-template-columns:var(--gm-rail-w) 1fr 0 !important; }

@@ -40,10 +40,9 @@ import { createBarScreen } from './screens/bar.js';
 import { createLedgerScreen } from './screens/ledger.js';
 import { createConcourseScreen } from './screens/concourse.js';
 import { buildServiceBundle, munitionsService } from './concourseModel.js';
-import { SECTORS, STATION_BY_ID } from '../../data/sectors.js';
-import { stationOwnerClass } from '../../data/stationOwnerClass.js';
+import { SECTORS } from '../../data/sectors.js';
 import { stationInfoFor } from '../../systems/missions.js';
-import { FACTION_BY_ID as FACTION_REC, FACTION_COLOR_BY_ID } from '../../data/factions.js';
+import { FACTION_BY_ID as FACTION_REC } from '../../data/factions.js';
 import { COMMODITY_BY_ID as CMDTY_REC, COMMODITY_NAME_BY_ID } from '../../data/commodities.js';
 import { escapeHtml } from '../comms.js';
 import { entitySpanHtml, decorateEntityNode } from '../entityResolver.js';
@@ -342,30 +341,6 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   ensureStylesheet();
   const state = () => (ctx && ctx.state) || {};
   const stationId = () => (state().ui && state().ui.dockedStationId) || null;
-  // Who runs this port, on the host root for the Station Standard owner plate. Cosmetic only;
-  // refreshed in renderStatus so a station change (or a reopen at a new berth) repaints.
-  const syncStationOwner = () => {
-    if (!rootEl) return;
-    const id = stationId();
-    const owner = id ? stationOwnerClass(id) : null;
-    if (typeof rootEl.setAttribute === 'function') {
-      if (owner) rootEl.setAttribute('data-station-owner', owner);
-      else rootEl.removeAttribute?.('data-station-owner');
-    } else if (rootEl.dataset) {
-      if (owner) rootEl.dataset.stationOwner = owner;
-      else delete rootEl.dataset.stationOwner;
-    }
-    // Institutional ports wear their faction's colour on the plate band; civil keeps the sheet's
-    // lamp fallback. The var lives on the host root and is removed for every other owner.
-    const band = owner === 'institutional' && id
-      ? FACTION_COLOR_BY_ID.get(STATION_BY_ID.get(id)?.factionId)
-      : null;
-    if (rootEl.style && typeof rootEl.style.setProperty === 'function') {
-      if (band) rootEl.style.setProperty('--sf-owner-band', band);
-      else rootEl.style.removeProperty?.('--sf-owner-band');
-    }
-  };
-
   // The host `.screen` is the kit screen; `.sx-app` is a plain wrapper (display: contents) so the
   // regions below sit directly on the kit grid. `app.className` is seeded exactly once (the hub-
   // classes check reads that) and never wiped.
@@ -384,7 +359,6 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     rootEl.dataset.dp = '1';
     rootEl.setAttribute('data-fh-temp', 'docked');
     rootEl.setAttribute('data-fh-register', 'bench');
-    syncStationOwner();
   }
   const app = document.createElement('div');
   app.className = 'sx-app';
@@ -1954,7 +1928,6 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       if (dockedStationId) rootEl.dataset.stationId = dockedStationId;
       else delete rootEl.dataset.stationId;
     }
-    syncStationOwner();
     effects.credits(credits(s));
     const ship = playerEntity(s);
     const fuel = (s && s.fuel) || {};
@@ -2462,8 +2435,6 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       rootEl.classList.remove('sx-observatory');
       rootEl.removeAttribute('data-fh-temp');
       rootEl.removeAttribute('data-fh-register');
-      rootEl.removeAttribute?.('data-station-owner');
-      rootEl.style?.removeProperty?.('--sf-owner-band');
       berth.dispose();
       places.dispose();
       stopFloating();

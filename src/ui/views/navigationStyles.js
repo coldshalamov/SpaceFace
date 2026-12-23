@@ -527,7 +527,7 @@ export const CSS = `
 #sf-galaxymap[data-layout="compact"] .gm-rail-sec { border: 0; padding: 0; }
 #sf-galaxymap[data-layout="compact"] .gm-rail-sec:last-child { border: 0; }
 #sf-galaxymap[data-layout="compact"] .gm-layer-buttons, #sf-galaxymap[data-layout="compact"] .gm-layer-bank { flex-direction: row; flex-wrap: wrap; align-items: baseline; }
-#sf-galaxymap[data-layout="compact"] .gm-rail-legend, #sf-galaxymap[data-layout="compact"] .gm-hint-text, #sf-galaxymap[data-layout="compact"] .gm-rail-footer { display: none; }
+#sf-galaxymap[data-layout="compact"] .gm-hint-text, #sf-galaxymap[data-layout="compact"] .gm-rail-footer { display: none; }
 #sf-galaxymap[data-layout="compact"] .gm-weather-terms { display: none; }
 #sf-galaxymap[data-layout="compact"] .gm-title { font-size: var(--dp-fs-num); }
 #sf-galaxymap[data-layout="compact"] .gm-deck-row { --k-row-cols: minmax(0, 1fr) auto; }
@@ -549,7 +549,7 @@ export const CSS = `
 #sf-galaxymap[data-layout="narrow"] .gm-left-rail { display: flex; flex-wrap: wrap; gap: calc(6px * var(--k-s)) var(--k-gap); max-height: 22%; }
 #sf-galaxymap[data-layout="narrow"] .gm-rail-sec, #sf-galaxymap[data-layout="narrow"] .gm-rail-sec:last-child { border: 0; padding: 0; }
 #sf-galaxymap[data-layout="narrow"] .gm-layer-buttons, #sf-galaxymap[data-layout="narrow"] .gm-layer-bank { flex-direction: row; flex-wrap: wrap; align-items: baseline; }
-#sf-galaxymap[data-layout="narrow"] .gm-rail-legend, #sf-galaxymap[data-layout="narrow"] .gm-hint-text, #sf-galaxymap[data-layout="narrow"] .gm-rail-footer { display: none; }
+#sf-galaxymap[data-layout="narrow"] .gm-hint-text, #sf-galaxymap[data-layout="narrow"] .gm-rail-footer { display: none; }
 #sf-galaxymap[data-layout="narrow"] .gm-right-inspector { max-height: 30%; }
 #sf-galaxymap[data-layout="narrow"] .gm-apron { grid-template-columns: minmax(0, 1fr); grid-template-areas: "ribbon" "nav"; max-height: 34%; }
 #sf-galaxymap[data-layout="narrow"] .gm-deck { display: none; }

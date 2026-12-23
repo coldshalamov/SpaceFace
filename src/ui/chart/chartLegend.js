@@ -100,7 +100,7 @@ export function syncChartLegend(nodes, enabled, band) {
   for (const node of nodes) {
     const id = node.getAttribute('data-chart-state');
     const hidden = id === 'course' ? !enabled.route && !enabled.mission : enabled[toggle[id]] === false;
-    const text = hidden ? 'Hidden' : byLayer.get(id)?.visibleAt(band) === false ? 'None visible here' : 'On';
+    const text = hidden ? 'Hidden' : byLayer.get(id)?.visibleAt(band) === false ? 'Not at this zoom' : '';
     if (node.textContent !== text) node.textContent = text;
   }
 }
@@ -110,6 +110,6 @@ export function chartLegendHtml(rows) {
   return (rows || []).map((row) => `
             <div class="gm-legend-row k-row k-row--static fh-row" data-chart-mark="${escapeHtml(row.markKind)}" title="${escapeHtml(row.meaning)}">
               <span class="gm-legend-ico gm-legend-ico--mark" aria-hidden="true">${row.svg}</span>
-              <span><span>${escapeHtml(row.label)}</span> · <span data-chart-state="${escapeHtml(row.markKind === 'course' ? 'course' : row.layerId)}">On</span></span>
+              <span><span>${escapeHtml(row.label)}</span><span data-chart-state="${escapeHtml(row.markKind === 'course' ? 'course' : row.layerId)}"></span></span>
             </div>`).join('');
 }

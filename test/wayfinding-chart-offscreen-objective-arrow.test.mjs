@@ -35,10 +35,10 @@ test('a hidden layer is different from one outside this zoom band', () => {
   const word = id => rows.find(row => row.id === id).textContent;
   syncChartLegend(rows, { traffic: false, mission: true }, 'system');
   assert.equal(word('traffic'), 'Hidden');
-  assert.equal(word('course'), 'On');
+  assert.equal(word('course'), '');
   syncChartLegend(rows, { traffic: true, mission: false, route: false }, 'system');
-  assert.equal(word('traffic'), 'None visible here');
+  assert.equal(word('traffic'), 'Not at this zoom');
   assert.equal(word('course'), 'Hidden');
   syncChartLegend(rows, { traffic: true }, 'local');
-  assert.equal(word('traffic'), 'On');
+  assert.equal(word('traffic'), '');
 });
