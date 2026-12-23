@@ -59,6 +59,15 @@ export function setFocusPausePlate(visible) {
 let holdPlate = null;
 let clearHoldOnSubmit = false;
 const HOLD_FADE_MS = 160;
+// The hold is honest from its first moment (worldHoldPlateVisible), but the word waits: a hitch as a
+// round opens is a beat the eye forgives, and 'Loading…' stamped over live Wasps is not. A stall that
+// lasts this long is worth a word.
+const HOLD_SPEAK_MS = 900;
+function showHoldPlate(on) {
+  if (!holdPlate) return;
+  holdPlate.style.transition = on ? `opacity ${HOLD_FADE_MS}ms ease ${HOLD_SPEAK_MS}ms` : 'none';
+  holdPlate.style.opacity = on ? '1' : '0';
+}
 export function worldHoldPlateVisible() { return holdPlate !== null; }
 export function worldHoldPlateWillClearOnSubmit() { return clearHoldOnSubmit; }
 
@@ -82,7 +91,10 @@ export function submitWorldHoldPicture() {
 }
 
 export function prepareWorldHoldPicture(stale) {
+  const wasFresh = clearHoldOnSubmit;
   clearHoldOnSubmit = !stale && holdPlate !== null;
+  // The picture is live again: the cover is off the glass now, whatever the draw does next.
+  if (holdPlate && wasFresh !== clearHoldOnSubmit) showHoldPlate(stale);
   if (stale) cancelHoldFreshTimer();
   else if (holdPlate && !holdFreshTimer) holdFreshTimer = setTimeout(clearWorldHoldPlate, HOLD_FRESH_CLEAR_MS);
   if (!stale || holdPlate || typeof document === 'undefined') return;
@@ -92,7 +104,7 @@ export function prepareWorldHoldPicture(stale) {
   Object.assign(holdPlate.style, {
     position: 'fixed', inset: '0', zIndex: '8900', display: 'flex', alignItems: 'center',
     justifyContent: 'center', pointerEvents: 'none', userSelect: 'none',
-    opacity: '0', transition: 'opacity ' + HOLD_FADE_MS + 'ms ease',
+    opacity: '0',
   });
   // The word is the plate's own text (no child element): the flight tests stub this plate as a
   // bare object, and the slip (menuSlip.js) sets the type on the plate itself.
@@ -100,5 +112,5 @@ export function prepareWorldHoldPicture(stale) {
   (document.body || document.documentElement).appendChild(holdPlate);
   const shown = holdPlate;
   const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
-  raf(() => { if (holdPlate === shown) shown.style.opacity = '1'; });
+  raf(() => { if (holdPlate === shown && !clearHoldOnSubmit) showHoldPlate(true); });
 }

@@ -183,6 +183,23 @@ test('a hold plate whose fresh draw never reaches the submit seam still leaves o
   }
 });
 
+test('a short hitch says nothing: the Loading word waits out the stall and is off the glass on the first live picture', async () => {
+  installDocumentStub();
+  try {
+    prepareWorldHoldPicture(true);
+    const plate = globalThis.document.body.children.at(-1);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.match(plate.style.transition, / 900ms$/, 'the word is written only when the stall is a real one');
+    prepareWorldHoldPicture(false);
+    assert.equal(plate.style.opacity, '0', 'the first live picture has no cover, before any draw receipt');
+    assert.equal(plate.style.transition, 'none');
+    assert.equal(worldHoldPlateVisible(), true, 'the hold itself still waits for the draw');
+  } finally {
+    clearWorldHoldPlate();
+    delete globalThis.document;
+  }
+});
+
 test('slow world time never raises the Loading plate over a live fight (a crawl makes ticks rarer, not the picture stale)', () => {
   const held = pictureWatch();
   assert.equal(held(0, true, 0, null, 0.15), false);
