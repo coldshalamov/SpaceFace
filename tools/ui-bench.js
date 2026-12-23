@@ -54,6 +54,8 @@ import { applyTextScaleFromSettings } from '../src/ui/accessibility.js';
 import { startBrowserFrameHost } from '../src/ui/uiFrameClock.js';
 import { installUiFeel, markArrival } from '../src/ui/uiFeel.js';
 import { hangRoom } from '../src/ui/screenRooms.js';
+import { readFactionDesk } from '../src/systems/factionDesk.js';
+import { pitbornCull } from '../src/systems/faction_pitborn.js';
 
 // Exercise the same shell clock as cold boot without loading the game graph.
 startBrowserFrameHost(window);
@@ -1790,6 +1792,9 @@ async function goto(rawId) {
       if (state.missions) {
         state.missions.castSeen = shot.noticed ? { [shot.noticed]: { pending: CAST[shot.noticed].notices.wanted[0] } } : {};
       }
+      // Who runs the berth, read by the same code the simulation publishes it with.
+      state.factionPresence = { ...state.factionPresence, desk: state.ui.docked
+        ? readFactionDesk(state, new Map([['pitbornCull', pitbornCull]]), state.ui.dockedStationId) : null };
       // A `lawFine` station shot docks a wanted pilot over the law owner's own fine on the counter.
       if (shot.lawFine) seedLawFineShot(state, bus); else unseedLawFineShot(state);
       // POLISH-2: a routine-tier offer for the risk-gauge shot. The board snapshot happens to post

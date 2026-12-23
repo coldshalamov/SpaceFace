@@ -138,8 +138,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // the HUD — Swarm's teaching card, chain and round words, stunt column and kill feed; the alert
   // pills, the jettison confirm, the sector postcard, the tutorial card, the two prompt-deck
   // adapters, the hold plates; and the station's trade strip.
-  { id: 'swarm-teach', screen: 'crucibleHud', overlay: 'teach', backdrop: 'foundry' },
-  // Round 1 as a player meets it: ONE verb card in the margin, no second surface naming the same verb.
+  // The Rope's lines, each beside the thing it names: three ships stuck to the haul, and round 1's crate.
+  { id: 'swarm-teach', screen: 'crucibleHud', overlay: 'teach-haul', backdrop: 'foundry' },
   { id: 'swarm-round1', screen: 'crucibleHud', overlay: 'teach', backdrop: 'foundry' },
   { id: 'swarm-chain', screen: 'crucibleHud', overlay: 'swarm-chain', backdrop: 'foundry' },
   { id: 'swarm-freight', screen: 'crucibleHud', overlay: 'swarm-freight', backdrop: 'foundry' },
@@ -241,6 +241,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'station-bar-noticed', screen: 'station', tab: 'bar', backdrop: 'shell', noticed: 'kessler' },
   { id: 'station-bar-coreborn', screen: 'station', tab: 'bar', backdrop: 'shell', focus: 'Koda Craine' },
   { id: 'station-bar-beltborn', screen: 'station', tab: 'bar', backdrop: 'shell', dock: 'station_ceres' },
+  { id: 'station-bar-pitborn', screen: 'station', tab: 'bar', backdrop: 'shell', dock: 'station_forge' },
   { id: 'manifest', screen: 'manifest', backdrop: 'shell' },
   { id: 'manifest-hand', screen: 'manifest', backdrop: 'shell', manifestStake: 25 },
   // Story-reward readers (tools/ui-bench.js seedStoryRewardShot): the Concord docket officer for a
