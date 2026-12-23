@@ -275,7 +275,7 @@ export const EMBODIED_MISSIONS = Object.freeze([
         stepId: 'feed_the_maw',
         type: 'tow_recovery', storyTag: 'campaign47a:b3:maw',
         title: 'Feed the Maw',
-        brief: "Three hot-slag pods sit beside the Furnace Maw. Swing a pod into it three times. Then Rope the Maw and drag it to the west beacon.",
+        brief: "Three hot-slag pods sit beside the Furnace Maw. Hit the Maw once with each pod. Then Rope the Maw and drag it to the west beacon.",
         factionId: 'faction_dmc',
         stationId: 'station_tethys', destStationId: 'station_ceres', destSectorId: 'sector_ceres_belt',
         reward_cr: 900, collateral_cr: 0, riskTier: 2, minRep: -149, time_limit_s: 0,

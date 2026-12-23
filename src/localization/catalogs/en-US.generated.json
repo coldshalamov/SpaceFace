@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "6b33fdce660ba3d878e78500bef472edc51e9ed6b3401e64e1b97a0531601a52",
+  "inventoryDigest": "722b3e5c98a076f6aa7ab00b07102fc6c19848b004f8fcb21dcaa4f6478e41f4",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -11582,11 +11582,11 @@
     "loc.src.story.campaign47a.embodiedmissions.field.brief.30a92fd84127": "Three identical hulls hold a perfect triangle at the Charon customs weir. Break the pattern and the flags resolve — clearing first leaves the registry unproven.",
     "loc.src.story.campaign47a.embodiedmissions.field.brief.7134b063bcac": "Keep the core on the line into the yard, or sling it in.",
     "loc.src.story.campaign47a.embodiedmissions.field.brief.80ffd6c41046": "In Io Reach, six distinct modules wait around a fresh homestead frame. Tow or push each marked piece into its matching slot; the first snap starts the 240-second E-21 window. The crew restocks a lost piece after 90 seconds, and a missed window damages the frame but can be retried. Hold the full set while the welders finish. The Nereid gate audit runs on its own clock.",
+    "loc.src.story.campaign47a.embodiedmissions.field.brief.a986768048eb": "Three hot-slag pods sit beside the Furnace Maw. Hit the Maw once with each pod. Then Rope the Maw and drag it to the west beacon.",
     "loc.src.story.campaign47a.embodiedmissions.field.brief.b6d3f8a1824a": "The Foreman runs Vesta Forge's yard. Guns slide off its prow. Cross its charge and work the stern. Pull the yard's ballast slow and let go early.",
     "loc.src.story.campaign47a.embodiedmissions.field.brief.bc48f50ecb7e": "Three pods off a dead hauler at Ceres. Burn them. Repair mites weld them back. Blast the mites first. Six frag charges ride in your hold.",
     "loc.src.story.campaign47a.embodiedmissions.field.brief.bf872d8c9cba": "Reach is cutting cargo spines in the Tethys rock field. Escort the Meridian train through and re-couple it under fire — the tickers count each drifting container down.",
     "loc.src.story.campaign47a.embodiedmissions.field.brief.c0b1fc8b3ae6": "Slate staged a slag core northwest of Ceres. A gantry blocks the straight run. Swing wide. Let go early when the core points at the beacon.",
-    "loc.src.story.campaign47a.embodiedmissions.field.brief.d344d701e82c": "Three hot-slag pods sit beside the Furnace Maw. Swing a pod into it three times. Then Rope the Maw and drag it to the west beacon.",
     "loc.src.story.campaign47a.embodiedmissions.field.brief.db2abab39a61": "A marked ship holds off the Ashfall approach. Scan it before you shoot. The register decides the pay. Kill it, or reel it in on the Rope.",
     "loc.src.story.campaign47a.embodiedmissions.field.label.1ca97247d834": "UNKNOWN VESSEL",
     "loc.src.story.campaign47a.embodiedmissions.field.label.2c5a40963bb1": "Helios Evidence Yard",
