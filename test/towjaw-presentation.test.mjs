@@ -1,12 +1,12 @@
 // Headless production-port contracts only. These are not GPU/player acceptance.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createBus } from '../../core/eventBus.js';
-import { attackGeometry, mechanismPosition, pointInAttack, slotPosition } from './geometry.js';
+import { createBus } from '../src/core/eventBus.js';
+import { attackGeometry, mechanismPosition, pointInAttack, slotPosition } from '../src/features/towjaw/geometry.js';
 import {
   buildTowjawPresentationFrame, createTowjawOverlay, createTowjawPresentation,
   mountTowjawPresentation, towjawPresentationPolicy, towjawShapeOutlines,
-} from './presentation.js';
+} from '../src/features/towjaw/presentation.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const countListeners = bus => [...bus._listeners.values()].reduce((sum, rows) => sum + rows.size, 0);

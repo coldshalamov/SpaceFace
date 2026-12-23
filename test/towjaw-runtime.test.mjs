@@ -2,15 +2,15 @@
 // reward path, including a save captured between combat and the next fixed step.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createSimulation } from '../../core/sim.js';
-import { scalarHitToDamagePacket } from '../../combat/damage.js';
-import { combat } from '../../systems/combat.js';
-import { aftermathWrecks } from '../../systems/aftermathWrecks.js';
-import { lootShards } from '../../systems/lootShards.js';
-import { mining } from '../../systems/mining.js';
-import { cargo } from '../../systems/cargo.js';
-import { TOWJAW } from './catalog.js';
-import { createTowjawRuntime, getActiveTowjawRuntime } from './runtime.js';
+import { createSimulation } from '../src/core/sim.js';
+import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { combat } from '../src/systems/combat.js';
+import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
+import { lootShards } from '../src/systems/lootShards.js';
+import { mining } from '../src/systems/mining.js';
+import { cargo } from '../src/systems/cargo.js';
+import { TOWJAW } from '../src/features/towjaw/catalog.js';
+import { createTowjawRuntime, getActiveTowjawRuntime } from '../src/features/towjaw/runtime.js';
 
 test('a real hull kill retains original salvage and lets the shared aftermath owner create finite residue once', () => {
   const sim = createSimulation({ seed: 4242,

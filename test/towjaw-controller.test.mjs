@@ -2,10 +2,10 @@
 // tool integration are exercised separately in test/pro-five-towjaw.test.mjs.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTowjawController } from './controller.js';
-import { TOWJAW, TOWJAW_ATTACKS } from './catalog.js';
-import { isMechanismCovered, mechanismPosition, slotPosition } from './geometry.js';
-import { buildTowjawPresentationFrame } from './presentation.js';
+import { createTowjawController } from '../src/features/towjaw/controller.js';
+import { TOWJAW, TOWJAW_ATTACKS } from '../src/features/towjaw/catalog.js';
+import { isMechanismCovered, mechanismPosition, slotPosition } from '../src/features/towjaw/geometry.js';
+import { buildTowjawPresentationFrame } from '../src/features/towjaw/presentation.js';
 
 const DT = 1 / 60;
 const clone = value => JSON.parse(JSON.stringify(value));
