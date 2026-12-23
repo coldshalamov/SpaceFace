@@ -28,6 +28,12 @@ const CSS = `
   ${F} .sf-play-ship__hero img { width:100% !important; height:100% !important; object-fit:contain !important; filter:drop-shadow(0 2cqh 1cqh #030508bc) !important; }
   ${F} .sf-play-ship__hero::before { content:"" !important; position:absolute !important; inset:77% 10% -8% !important; background:radial-gradient(closest-side,#030508bf,transparent) !important; }
 
+  ${F} .sf-play-ship__move { position:absolute !important; inset:auto 0 0 !important; width:100% !important; height:min(100%, 35cqw) !important;
+    pointer-events:none !important; background:radial-gradient(ellipse closest-side,#05090df2,#05090db5 78%,transparent 140%) !important;
+    mask-image:linear-gradient(to bottom,transparent,#000 12%,#000 94%,transparent); }
+  ${F} .sf-play-ship__yard:has(.sf-play-ship__move) .sf-play-ship__hero img { animation:none !important; }
+  ${F}[data-first="true"] .sf-play-ship__move { bottom:12% !important; }
+
   /* Two rows at most. The same grid stays in roster order for touch and arrow keys. */
   ${F} .sf-play-ship__names { display:grid !important; grid-template-columns:repeat(var(--hull-columns),minmax(58px,1fr)) !important; gap:3px !important; list-style:none !important; padding:0 !important; margin:0 !important; overflow-x:auto !important; scrollbar-width:thin !important; pointer-events:auto !important; flex:none !important; }
   ${F} .sf-play-ship .k-word { display:flex !important; align-items:center !important; justify-content:center !important; gap:3px !important; width:100% !important; min-width:0 !important; margin:0 !important; padding:0 !important;
@@ -140,6 +146,7 @@ ${WIDE} {
   ${F} .sf-place__fit { left:calc((100cqw - max(100cqw, 177.78cqh)) * .74) !important; }
   ${F} .sf-place__shade { background:linear-gradient(0deg,#07090c,transparent 48%,transparent 70%,#030507da) !important; }
   ${F} .sf-play-ship { inset:0 3% var(--wall) !important; }
+  ${F} .sf-play-ship__move { height:min(70%,65cqw) !important; }
   ${F} .sf-play-ship__hero { height:65% !important; width:100% !important; }
   ${F} .sf-play-ship__exotic:not([hidden]) { top:12px !important; right:0 !important; left:auto !important; }
   ${F} .sf-play-ship .k-word { height:62px !important; }

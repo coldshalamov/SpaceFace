@@ -14,6 +14,7 @@ import {
   useCrucibleMetaStorage,
   writeSwarmResume,
 } from '../src/systems/survivalRecords.js';
+import { pumpUiFrame, resetUiFrameClockForTests } from '../src/ui/uiFrameClock.js';
 import { installDom } from './helpers/mini-dom.mjs';
 
 function memoryStorage() {
@@ -156,6 +157,44 @@ test('Launch on the first door flies exactly what the full door flies with its p
   assert.deepEqual(first, full);
   assert.equal(first.arenaId, 'helios_core');
   assert.ok(first.loadout[0].defId, 'the default gun is mounted');
+});
+
+test('a resting hull demonstrates its move only while its door is active', t => {
+  resetUiFrameClockForTests();
+  t.after(resetUiFrameClockForTests);
+  const door = arrive(t, { mutate: oneFinishedRun });
+  const move = () => door.$('.sf-play-ship__move');
+  let now = 0;
+  const frames = n => { for (let i = 0; i < n; i++) pumpUiFrame(now += 50); };
+  frames(50);
+  assert.ok(!move(), 'reduced motion keeps the poster');
+  door.$('.sf-play__more').click();
+  door.document.documentElement.classList.remove('sf-reduce-motion');
+  door.screen._showFront();
+  frames(38);
+  assert.ok(!move());
+  frames(6);
+  assert.ok(move());
+  const buttons = [...door.root.querySelectorAll('.sf-play-ship .k-word')];
+  const mule = buttons.find(button => button.dataset.hull === 'ship_mule');
+  mule.click();
+  assert.ok(!move(), 'a new choice has its own rest');
+  frames(37);
+  assert.ok(!move());
+  frames(8);
+  assert.ok(move());
+  assert.equal(move().querySelectorAll('image').length, 4, 'the pilot and three Wasps');
+  assert.ok([...move().querySelectorAll('image')].some(img => img.getAttribute('href').includes('ship_mule.top')));
+  door.$('.sf-play__more').click();
+  frames(45);
+  assert.ok(!move());
+  door.screen._showFront();
+  frames(45);
+  assert.ok(move());
+  door.$('.sf-play__go').click();
+  assert.ok(door.events.includes('game:new'));
+  frames(45);
+  assert.ok(!move(), 'launch retires the scene even before onHide');
 });
 
 test('one settled run brings the choices back on the same door', (t) => {

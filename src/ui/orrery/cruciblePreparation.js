@@ -23,6 +23,7 @@ import { ensureShipSheetStyles, shipSheetHtml } from '../ship/shipSheet.js';
 import { injectCruciblePreparation } from './cruciblePreparationLayouts.js';
 import { requestUiFrame } from '../uiFrameClock.js';
 import { seatPlace } from '../placeBackdrop.js';
+import { createDoorDemo } from './swarmDoorDemo.js';
 import { injectPitDoorLayouts } from './pitDoorLayouts.js';
 
 const defs = new Map([...WEAPONS, ...MODULES].map(d => [d.id, d]));
@@ -411,6 +412,7 @@ function createSwarmShipStage({ doc, spec } = {}) {
   poster.alt = '';
   hero.appendChild(poster);
   yard.appendChild(hero);
+  const demo = createDoorDemo(yard);
   const row = make('ul', 'sf-play-ship__names');
   row.setAttribute('aria-label', 'Ship');
   row.dataset.count = String(spec.starters.length);
@@ -422,6 +424,7 @@ function createSwarmShipStage({ doc, spec } = {}) {
     const b = make('button', 'k-word');
     b.dataset.action = `starter:${starter.starterId}`;
     b.dataset.starterId = starter.starterId;
+    b.dataset.hull = starter.shipId;
     b.setAttribute('aria-pressed', 'false');
     const picture = make('img');
     picture.alt = '';
@@ -461,6 +464,7 @@ function createSwarmShipStage({ doc, spec } = {}) {
     const chosen = spec.starters.find((starter) => starter.starterId === chosenId) || spec.starters[0];
     for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.starterId === chosen.starterId));
     section.dataset.chosen = chosen.starterId;
+    demo.select(chosen.shipId);
     const src = chosen.art || hullPosterUrl(chosen.shipId, 'hero');
     if (src && poster.src !== src) poster.src = src;
     const liveSheet = typeof spec.sheetFor === 'function' ? spec.sheetFor(chosen.starterId) : chosen.sheet;
@@ -498,10 +502,13 @@ function createSwarmShipStage({ doc, spec } = {}) {
     el: section,
     update,
     paintExotic,
+    setActive: demo.setActive,
+    freezeDemo: demo.freeze,
     chosenButton() { return buttons.find((b) => b.getAttribute('aria-pressed') === 'true') || buttons[0] || null; },
     dispose() {
       if (disposed) return;
       disposed = true;
+      demo.dispose();
       section.remove();
     },
   };
@@ -552,6 +559,7 @@ export function createSwarmPlayFront({
   const list = make('div', 'sf-play__picks');
   panel.append(kicker, title, lede, list);
   let shipStage = null;
+  let active = false;
   let rig = null;
   let trigger = null;
   function closeRig(restore = true) {
@@ -559,7 +567,7 @@ export function createSwarmPlayFront({
     rig.dispose();
     rig = null;
     for (const child of front.children) child.inert = false;
-    shipStage?.setActive?.(restore);
+    shipStage?.setActive(active && restore);
     // The gun may have changed while the Rig was open, so the button that opened it can be gone:
     // hand focus to the row's chosen option as it stands now.
     if (restore) trigger?.buttons.find(b => !b.hidden)?.focus?.({ preventScroll: true });
@@ -576,7 +584,7 @@ export function createSwarmPlayFront({
     });
     if (!rig) return;
     for (const child of children) child.inert = true;
-    shipStage?.setActive?.(false);
+    shipStage?.setActive(false);
     trigger = row;
   }
 
@@ -760,7 +768,10 @@ export function createSwarmPlayFront({
         onChange: paint,
       },
     });
-    if (shipStage) front.insertBefore(shipStage.el, panel);
+    if (shipStage) {
+      front.insertBefore(shipStage.el, panel);
+      shipStage.setActive(active && !rig);
+    }
   }
   if (ship) mountShips(ship.starters || [], ship.exotic || null);
   paint();
@@ -784,12 +795,15 @@ export function createSwarmPlayFront({
         : pick && rows.find(r => r.spec.id === pick && !r.group.hidden)?.buttons.find(b => !b.hidden);
       (target || go).focus?.({ preventScroll: !target });
     },
+    freezeDemo(seconds) { shipStage?.freezeDemo(seconds); },
+    setLaunching(value) { shipStage?.setActive(active && !rig && !value); },
     get rigOpen() { return !!rig; },
     closeRig,
     setActive(value) {
+      active = !!value;
       // A closed door holds no picture: the bay goes once the door has faded, and is hung again on return.
       if (value) place?.show(); else { closeRig(false); place?.hide(); }
-      shipStage?.setActive?.(value);
+      shipStage?.setActive(active && !rig);
     },
     dispose() {
       closeRig(false);

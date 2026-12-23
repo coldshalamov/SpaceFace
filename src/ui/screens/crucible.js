@@ -2560,6 +2560,14 @@ export const crucibleScreen = {
         starters: doorStarters, resume: resumeOffer(), exotic: swarmDoorExotic(doorProfile),
       });
     };
+    // Resume, Enter and the lit key all dismiss the move before the lift takes the poster.
+    const launchFromBay = setup => {
+      this._front?.setLaunching(true);
+      if (!requestSharedCrucibleRun(ctx.bus, setup, SWARM_RULESET)) {
+        launching = false;
+        this._front?.setLaunching(false);
+      }
+    };
     const launchResume = () => {
       if (launching) return;
       const current = readResumeNow();
@@ -2573,7 +2581,7 @@ export const crucibleScreen = {
       }
       launching = true;
       cue('confirm');
-      if (!requestSharedCrucibleRun(ctx.bus, setup, SWARM_RULESET)) launching = false;
+      launchFromBay(setup);
     };
     paintResumeFoot();
     // The one way back, drawn by the deckplate sheet like every screen's (keycap + ESC chip).
@@ -2644,7 +2652,7 @@ export const crucibleScreen = {
         cue('confirm');
         rememberSwarmStake(stake);
         rememberSwarmDoorPick({ arenaId: setup.arenaId, hullId, gunDefId: setup.loadout?.[0]?.defId || null });
-        if (!requestSharedCrucibleRun(ctx.bus, setup, SWARM_RULESET)) launching = false;
+        launchFromBay(setup);
       };
       const front = createSwarmPlayFront({
         root: rootEl,
