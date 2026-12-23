@@ -37,7 +37,7 @@ const BONE = '236 230 216';
 const D = 'html body #screens > .k-screen.orr-crucible.sf-crucible-door.sf-crucible-door.orr-preparation[data-prep-step]';
 const FOOT = 'html body #screens .k-screen.orr-crucible.sf-crucible-door';
 
-// THE SWARM FRONT (04_SWARM.md §7, cruciblePreparation.createSwarmPlayFront): the key art full
+// THE SWARM FRONT (04_SWARM.md §7, cruciblePreparation.createSwarmPlayFront): the painted bay full
 // bleed, one gold PLAY, three remembered picks. While the front shows, every other child of the
 // door stands down; More hands the whole screen back to the setup composition above.
 // Type: Archivo (display) for the title only; Instrument Sans for every label, value and button;
@@ -45,55 +45,14 @@ const FOOT = 'html body #screens .k-screen.orr-crucible.sf-crucible-door';
 const doorView = root => `${root} body #screens > .k-screen.sf-crucible-door.sf-crucible-door`;
 const PV = doorView('html');
 const PF = `${PV}[data-door-view="play"] > .sf-play`;
-const touchFront = `${doorView('html:where([data-sf-mobile="1"])')}[data-door-view="play"] > .sf-play`;
-// The touch deck keeps the ship inline at every height. Only the separate desktop stage
-// uses a height cutoff. Reserve the Launch band outside the scrollable column in both.
-const landscapePanel = front => `
-  ${front} .sf-play__panel { justify-content:flex-start !important; padding-top:14px; padding-bottom:14px;
-    bottom:calc(62px + env(safe-area-inset-bottom, 0px)); }
-  ${front}::after { content:""; position:absolute; left:0; bottom:0; width:var(--sf-play-panel-width); box-sizing:border-box;
-    height:calc(62px + env(safe-area-inset-bottom, 0px)); background:#0c0c0d; border-right:1px solid rgb(255 255 255 / .1); }
-  ${front} .sf-play__panel .sf-play__go { position:fixed; z-index:1; margin:0;
-    left:calc(16px + env(safe-area-inset-left, 0px)); bottom:calc(9px + env(safe-area-inset-bottom, 0px));
-    width:calc(var(--sf-play-panel-width) - 32px - env(safe-area-inset-left, 0px)); }
-  ${front} .sf-play__kicker { margin:0; }
-  ${front} .sf-play__title { font-size:34px; line-height:1.05; }
-  ${front} :is(.sf-play__kicker, .sf-play__title) { order:-2; }
-  ${front} .sf-play-ship.is-inline { order:-1; margin:8px 0 6px; }
-  ${front} .sf-play__pitch { margin:0 0 10px; font-size:13px; line-height:1.4; }
-  ${front} .sf-play-ship.is-inline .sf-play-ship__yard { height:150px; }
-  ${front} .sf-play__go { height:44px; }
-  ${front} .sf-play__alt { padding-bottom:14px; }
-`;
 const SWARM_FRONT_CSS = `
 ${PV}.sf-crucible-door.sf-crucible-door.sf-crucible-door[data-door-view="play"][data-door-view] > :not(.sf-play):not(.sf-play) { display:none !important; }
 ${PV}:not([data-door-view="play"]) > .sf-play { display:none !important; }
 ${PF} { position:absolute; inset:0; z-index:3; display:block; overflow:hidden; margin:0;
-  --sf-play-panel-width:min(664px, 48vw);
   background:#0c0c0d; color:#f4f5f7;
   font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif); text-transform:none; letter-spacing:0;
   font-synthesis:none; font-variant-numeric:tabular-nums; }
-/* picture and room tag are looks, never targets: a click on Launch cannot land on them */
-${PF} .sf-play__art { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
-${PF} .sf-play__img { position:absolute; inset:-2%; width:104%; height:104%; object-fit:cover; object-position:64% 50%;
-  opacity:0; transition:opacity 280ms ease-out; }
-${PF} .sf-play__img.is-on { opacity:1; animation:sf-play-drift 30s ease-in-out infinite alternate; }
-@keyframes sf-play-drift { from { transform:scale(1) translate3d(0, 0, 0); } to { transform:scale(1.06) translate3d(-1.2%, -.8%, 0); } }
-/* No veil over the art. The words stand on an opaque panel, so the picture shows sharp and at full colour
-   beside them, and nothing in it can show through behind the type. (A dark gradient washed across the
-   whole frame used to turn the orange key art muddy and let a machine in the picture read as a shadow
-   box stuck to the Play key.) */
-${PF} .sf-play__shade { display:none; }
-${PF} .sf-play__panel { position:absolute; left:0; top:0; bottom:0; transform:none; box-sizing:border-box;
-  width:var(--sf-play-panel-width); padding:40px 32px 40px clamp(24px, 5vw, 72px);
-  display:flex; flex-direction:column; justify-content:center; overflow:auto; overscroll-behavior:contain;
-  background:var(--dp-fin-sheen), #0c0c0d; border-right:1px solid rgb(255 255 255 / .1);
-  box-shadow:1px 0 0 var(--dp-fin-edge), 12px 0 36px rgb(0 0 0 / .45); scrollbar-width:thin; }
-${PF} .sf-play__room { pointer-events:none; position:absolute; right:32px; bottom:28px; margin:0; max-width:40%; text-align:right;
-  font:600 13px/1.2 var(--dp-face-read, "Instrument Sans"); letter-spacing:0; text-transform:none;
-  color:rgb(255 255 255 / .84); background:var(--dp-fin-sheen), rgb(12 12 13 / .92); border:1px solid rgb(255 255 255 / .1);
-  padding:8px 12px; border-radius:2px;
-  box-shadow:var(--dp-fin-bevel), 0 6px 16px rgb(0 0 0 / .35); }
+${PF} .sf-play__panel { position:absolute; display:flex; flex-direction:column; box-sizing:border-box; overscroll-behavior:contain; scrollbar-width:thin; }
 ${PF} .sf-play__kicker { margin:0 0 8px; font:600 14px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif);
   letter-spacing:0; text-transform:none; color:var(--dp-lamp, #f2b950); }
 ${PF} .sf-play__title { margin:0; font:800 56px/1 var(--dp-face-display, "Archivo", sans-serif); letter-spacing:-.02em;
@@ -177,53 +136,8 @@ ${PF} .sf-play__quiet:active { transform:translateY(1px); box-shadow:var(--dp-fi
 ${PF} .sf-play__quiet-sub { font-weight:400; font-size:13px; letter-spacing:0; color:#9a9da4; }
 ${PF} .sf-play__back { margin-left:auto; }
 ${PF} .sf-play__key--quiet { background:rgb(0 0 0 / .35); color:#c9cbcf; box-shadow:var(--dp-fin-well); }
-/* TRAITS-UI-1 — the ship choice is Adventure's yard ring with the six-stat sheet beside it. The
-   ring owns the left of the art (the Foundry stays readable behind it); the sheet is one dark plate
-   on the right, at the same 12px floor as the picks. The stage itself is pointer-transparent so the
-   picture stays whole; only the names and the sheet take the pointer. */
-${PF} .sf-play-ship { position:absolute; left:calc(var(--sf-play-panel-width) + 24px); right:24px; top:26px; bottom:70px;
-  z-index:2; display:grid; grid-template-columns:minmax(0, 1fr) minmax(260px, 306px);
-  grid-template-rows:auto minmax(0, 1fr); grid-template-areas:"head head" "yard sheet";
-  gap:8px 24px; align-items:center; pointer-events:none; }
-${PF} .sf-play-ship__head { grid-area:head; display:flex; align-items:baseline; gap:14px; padding:0 2px; z-index:140; }
-${PF} .sf-play-ship__kicker { margin:0; font:600 12px/1.3 var(--dp-face-label, "Archivo", sans-serif);
-  letter-spacing:.18em; text-transform:uppercase; color:rgb(255 255 255 / .7); }
-${PF} .sf-play-ship__yard { grid-area:yard; position:relative; align-self:stretch; min-height:0; height:100%; }
-/* Frame the turntable against the open air above the machinery on wide screens. */
-${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__yard { top:-22vh; }
-${PF} .sf-play-ship__stage { position:absolute; inset:0; }
-${PF} .sf-play-ship__hero { position:absolute; left:15%; width:70%; top:29%; height:27%; }
-/* each name sits on a dark plate (the title door scrim family) so it never reads bare over bright art */
-${PF} .sf-play-ship .k-word { display:block; padding:5px 14px 6px; margin:0; background:rgb(12 12 13 / .72) !important; border:0 !important;
-  border-radius:2px; box-shadow:none !important; color:rgb(255 255 255 / .92); text-align:center;
-  font:600 17px/1.1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
-  text-shadow:0 1px 2px rgb(0 0 0 / .9), 0 2px 12px rgb(0 0 0 / .7); cursor:pointer; }
-${PF} .sf-play-ship .k-word:is(:hover, :focus-visible) { color:#ffffff; outline:none; }
-${PF} .sf-play-ship .k-word:focus-visible { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:3px; }
-${PF} .sf-play-ship .k-word[aria-pressed="true"] { color:var(--dp-lamp-hot, #ffd98c); }
-${PF} .sf-play-ship .k-word-sub { display:block; margin-top:3px; font:500 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif);
-  letter-spacing:.14em; text-transform:uppercase; color:rgb(255 255 255 / .72); }
-${PF} .sf-play-ship .k-word[aria-pressed="true"] .k-word-sub { color:var(--dp-lamp, #f2b950); }
-${PF} .sf-play-ship__names > li { pointer-events:auto; opacity:1 !important; }
-/* the arena art is a warm photograph, so the ring's bone marks need a little more light here than
-   they do on New Game's void; the names stay bright choices rather than the rear dimming to 0.5 */
-${PF} .sf-play-ship .orr-yard .orr-edge { stroke:rgb(255 240 214 / .55) !important; }
-${PF} .sf-play-ship .orr-yard .orr-band { fill:rgb(255 240 214 / .035) !important; }
-${PF} .sf-play-ship .orr-yard .orr-tick { stroke:rgb(255 244 226 / .4) !important; }
-${PF} .sf-play-ship__sheet { grid-area:sheet; position:relative; z-index:140; align-self:center; padding:16px 16px 14px;
-  background:var(--dp-fin-sheen), rgb(12 12 13 / .9); border:1px solid rgb(255 255 255 / .1); border-radius:2px;
-  box-shadow:var(--dp-fin-bevel), 0 18px 48px rgb(0 0 0 / .45); pointer-events:auto; }
-${PF} .sf-play-ship__hull { margin:0 0 3px; font:700 21px/1.05 var(--dp-face-display, "Archivo", sans-serif);
-  letter-spacing:-.01em; text-transform:none; color:#ffffff; }
-${PF} .sf-play-ship__role { margin:0 0 4px; font:600 12px/1.2 var(--dp-face-label, "Archivo", sans-serif);
-  letter-spacing:.16em; text-transform:uppercase; color:var(--dp-lamp-hot, #ffd98c); }
-${PF} .sf-play-ship__blurb { margin:0 0 8px; font:400 12px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif);
-  color:rgb(255 255 255 / .68); }
 ${PF} .sf-play-ship__sheet .sfs { max-width:none; }
 ${PF} .sf-play-ship__sheet .sfs__head { display:none !important; }
-${PF} .sf-play-ship__sheet .sfs__word { font:600 13px/1.15 var(--dp-face-read, "Instrument Sans", sans-serif); text-transform:none; }
-${PF} .sf-play-ship__sheet .sfs__class { color:var(--dp-lamp-hot, #ffd98c); font-size:12px; letter-spacing:.12em; }
-${PF} .sf-play-ship__sheet .sfs__line { max-width:none; margin-top:3px; color:rgb(255 255 255 / .62); }
 ${PF} .sf-play-ship__sheet .sfs__stat { border-bottom-color:rgb(255 255 255 / .1); padding:4px 0 5px; }
 ${PF} .sf-play-ship__sheet .sfs__name { color:rgb(255 255 255 / .62); font-size:12px; }
 ${PF} .sf-play-ship__sheet .sfs__num { color:#ffffff; font-family:var(--dp-face-read, "Instrument Sans", sans-serif);
@@ -231,170 +145,11 @@ ${PF} .sf-play-ship__sheet .sfs__num { color:#ffffff; font-family:var(--dp-face-
 ${PF} .sf-play-ship__sheet .sfs__pip { height:7px; border-radius:0; background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well); }
 ${PF} .sf-play-ship__sheet .sfs__pip.is-lit { background:var(--dp-hand, #f2b950); box-shadow:none; }
 ${PF} .sf-play-ship__sheet .sfs__meaning { display:none; }
-${PF} .sf-play-ship__exotic { margin-top:12px; padding-top:10px; border-top:1px solid rgb(255 255 255 / .12); }
-${PF} .sf-play-ship__exotic:not([hidden]) { display:flex; align-items:center; gap:10px; }
 ${PF} .sf-play-ship__outline { width:clamp(48px,7vw,108px); height:clamp(28px,4vw,64px); object-fit:contain; filter:brightness(.04) drop-shadow(0 0 2px #85ffdb); }
 ${PF} .sf-play-ship__exotic[hidden] { display:none; }
-  letter-spacing:.16em; text-transform:uppercase; color:#9a9da4; }
-${PF} .sf-play-ship__exotic-name { margin:3px 0 0; font:600 15px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); color:#ffffff; }
-${PF} .sf-play-ship__exotic-line { margin:3px 0 0; font:400 12px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif);
-  color:rgb(255 255 255 / .6); }
-/* the phone composition: the stage sits in the panel's scroll column, under the title */
-${PF} .sf-play-ship.is-inline { position:static; display:block; margin:6px 0 18px; }
-${PF} .sf-play-ship.is-inline .sf-play-ship__head { margin-bottom:6px; }
-${PF} .sf-play-ship.is-inline .sf-play-ship__yard { height:264px; }
-${PF} .sf-play-ship.is-inline .sf-play-ship__hero { left:10%; width:80%; top:30%; height:32%; }
-${PF} .sf-play-ship.is-inline .sf-play-ship__sheet { margin-top:12px; padding:12px 12px 10px; }
-${PF} .sf-play-ship.is-inline .sfs__stats { grid-template-columns:1fr 1fr; column-gap:16px; }
-${PF} .sf-play-ship.is-inline .sf-play-ship__names { position:absolute !important; left:0; right:0; bottom:0 !important;
-  top:auto !important; display:flex !important; gap:8px; justify-content:space-between; }
-${PF} .sf-play-ship.is-inline .sf-play-ship__names > li { position:static !important; transform:none !important;
-  left:auto !important; top:auto !important; flex:1 1 0; min-width:0; opacity:1 !important; text-align:center;
-  pointer-events:auto !important; }
-${PF} .sf-play-ship.is-inline .orr-yard > svg.orr-svg,
-${PF} .sf-play-ship.is-inline .orr-yard__back { display:none !important; }
-${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; visibility:hidden; }
-@media (max-width:1440px) and (min-width:641px) {
-  ${PF} .sf-play-ship { left:calc(var(--sf-play-panel-width) + 14px); right:14px; gap:8px 14px;
-    grid-template-columns:minmax(0, 1fr) clamp(170px, 21.5vw, 252px); }
-  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__hero { left:11%; width:78%; }
-  ${PF} .sf-play-ship__sheet { padding:12px 12px 10px; }
-}
-@media (max-height:700px) {
-  ${PF} .sf-play-ship { top:18px; bottom:54px; }
-  ${PF} .sf-play-ship__sheet { padding:12px 12px 10px; }
-  ${PF} .sf-play-ship__sheet .sfs__stat { padding:2px 0 3px; }
-  ${PF} .sf-play-ship .k-word { font-size:15px; }
-}
-@media (max-width:640px) {
-  ${PF} { --sf-play-panel-width:100%; }
-  ${PF} .sf-play__panel { justify-content:flex-start !important; }
-}
-/* short windows (1366x650): the same stack, a little tighter */
-@media (max-height:700px) {
-  ${PF} .sf-play__panel { padding-top:24px; padding-bottom:24px; }
-  ${PF} .sf-play__title { font-size:48px; }
-  ${PF} .sf-play__pitch { margin:8px 0 16px; font-size:14px; }
-  ${PF} .sf-play-pick { padding:6px 8px 6px 16px; }
-  ${PF} .sf-play-pick--sub { padding:6px 8px 6px 16px; }
-  ${PF} .sf-play__go { margin-top:16px; height:48px; }
-}
-/* Launch is the one thing to press: 72px high wherever the window is wider than a phone's. The
-   landscape phone rules below keep their shorter key. */
-@media (min-width:641px) {
-  ${PF} .sf-play__go { flex:none; height:72px; }
-}
-/* phones: the art is a band across the top, the panel fills the rest and scrolls */
-@media (max-width:640px) {
-  ${PF} .sf-play__art { bottom:auto; height:34%; }
-  ${PF} .sf-play__img { object-position:50% 50%; }
-  ${PF} .sf-play__room { display:none; }
-  ${PF} .sf-play__panel { left:0; right:0; width:auto; top:auto; bottom:0; transform:none; padding:20px 16px 16px;
-    max-height:calc(100% - 34%); border-right:0; border-top:1px solid rgb(255 255 255 / .1); }
-  ${PF} .sf-play__title { font-size:44px; }
-  ${PF} .sf-play__pitch { font-size:14px; margin:8px 0 16px; }
-  ${PF} .sf-play-pick { grid-template-columns:minmax(0, 1fr) 32px 32px; grid-template-areas:"label label label" "face prev next" "line line line";
-    padding:8px 8px 8px 12px; }
-  ${PF} .sf-play-pick__line { padding:0 4px 2px; }
-  ${PF} .sf-play__back { margin-left:auto; }
-  ${PF} :is(.sf-play__quiet-sub, .sf-play__key) { display:none; }
-  /* a first door's sheet is short: the picture runs down behind it */
-  ${PF}[data-first="true"] .sf-play__art { bottom:0; height:auto; }
-}
-/* Keep the original short-window desktop footer; touch follows the inline ship at any height. */
-@media (orientation:landscape) and (max-height:500px) {
-  ${landscapePanel(PF)}
-}
-@media (orientation:landscape) {
-  ${landscapePanel(touchFront)}
-  ${touchFront} .sf-play__pitch { order:-2; }
-}
-/* a short landscape window (an 844px-wide desktop window at 390px tall): the non-inline ship stage used to
-   squeeze its yard and its 260px sheet side by side into the ~390px left beside the panel — names printed on
-   top of each other, the sheet's words cut at the screen edge, and the room tag tangled with the exotic
-   block. Short landscape stacks the stage instead: head, a compact yard with its names, then the sheet
-   full-width with two-column stats. The room tag stands down here (the portrait phone already hides it);
-   the sheet keeps hull, role and stats, and the exotic keeps its name — its one-line goal is the row that
-   was clipped. */
-@media (orientation:landscape) and (max-height:600px) {
-  ${PF} .sf-play__room { display:none; }
-  ${PF} .sf-play-ship:not(.is-inline) { top:12px; bottom:12px; left:calc(var(--sf-play-panel-width) + 16px); right:16px;
-    grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr) auto;
-    grid-template-areas:"head" "yard" "sheet"; gap:6px 0; }
-  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__yard { top:0; height:auto; min-height:0; }
-  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__hero { left:14%; width:72%; top:6%; height:60%; }
-  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__names { --yard-fixed-names:1; position:absolute !important; left:0; right:0; bottom:0 !important;
-    top:auto !important; display:flex !important; gap:8px; justify-content:space-between; }
-  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__names > li { position:static !important; transform:none !important;
-    left:auto !important; top:auto !important; flex:1 1 0; min-width:0; opacity:1 !important; text-align:center;
-    pointer-events:auto !important; }
-  ${PF} .sf-play-ship:not(.is-inline) .orr-yard > svg.orr-svg,
-  ${PF} .sf-play-ship:not(.is-inline) .orr-yard__back { display:none !important; }
-  ${PF} .sf-play-ship:not(.is-inline) .orr-yard__model.is-rear { opacity:0 !important; visibility:hidden; }
-  ${PF} .sf-play-ship:not(.is-inline) .k-word { font-size:14px; padding:4px 10px 5px; }
-  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__sheet { align-self:stretch; padding:10px 12px; margin:0; }
-  ${PF} .sf-play-ship:not(.is-inline) .sfs__stats { grid-template-columns:1fr 1fr; column-gap:16px; }
-  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__blurb,
-  ${PF} .sf-play-ship:not(.is-inline) .sfs__line { display:none; }
-  ${PF} .sf-play-ship:not(.is-inline) .sfs__verdict { font-size:14px; margin:2px 0; }
-  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__exotic { margin-top:4px; padding-top:4px; display:flex; align-items:baseline; gap:8px; }
-  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__exotic[hidden] { display:none; }
-  ${PF} .sf-play-ship:not(.is-inline) .sf-play-ship__sheet-body > :is(.sf-play-ship__hull,.sf-play-ship__role) { display:inline; margin-right:8px; }
-  ${PF} .sf-play-ship:not(.is-inline) .sfs__stat { padding:1px 0; }
-}
-@media (orientation:landscape) and (min-width:641px) and (max-height:520px) {
-  ${PF} .sf-play__panel { padding-block:10px; }
-  ${PF} .sf-play__title { font-size:28px; }
-  ${PF} .sf-play__pitch { margin:4px 0 8px; line-height:1.25; }
-  ${PF} .sf-play__picks { gap:5px; }
-  ${PF} .sf-play__panel .sf-play-pick { padding:4px 6px; column-gap:4px; }
-  ${PF} .sf-play__panel .sf-play-pick__line { line-height:1.2; }
-  ${PF} .sf-play__go { flex:none; height:44px; margin-top:8px; }
-  ${PF} .sf-play__alt { margin-top:8px; order:2; }
-}
-/* the picks at a narrow panel: the 104px label column left the chosen face too narrow for long room and
-   gun names ("Madame Kil…" at 844 wide). A shorter label and smaller steppers give the name its width. */
-@media (orientation:landscape) and (max-height:600px) and (max-width:1100px) {
-  ${PF} .sf-play__panel { padding-left:16px; padding-right:16px; }
-  ${PF} .sf-play-pick { grid-template-columns:64px minmax(0, 1fr) 28px 28px; padding:8px 8px 8px 12px; }
-  ${PF} .sf-play-pick--sub { padding:8px 8px 8px 12px; }
-  ${PF} .sf-play-pick__step { width:28px; height:28px; }
-  ${PF} .sf-play-pick__opt { font-size:15px; }
-}
-
-/* On a phone on its side the unlit disc hangs in the open half of the picture. */
-@media (orientation:landscape) and (max-height:599px) {
-  ${PF} .sf-play-ship .sf-play-ship__exotic:not([hidden]) { position:fixed; left:75vw; top:8vh; translate:-50% 0; display:block; margin:0; padding:0; border:0; text-align:center; text-shadow:0 1px 3px #000, 0 0 8px #000; }
-  ${PF} .sf-play-ship__outline { width:26vw; height:auto; aspect-ratio:2.3; margin-bottom:5px; filter:brightness(.05) drop-shadow(0 0 1px #8fffdc) drop-shadow(0 0 9px rgb(49 255 198 / .7)); }
-  ${PF} .sf-play-ship .sf-play-ship__exotic-name { margin:0 !important; font:400 19px/1 var(--dp-face-stencil) !important; text-transform:uppercase; color:#8fffdc; }
-  ${PF} .sf-play-ship .sf-play-ship__exotic-line { display:block; margin:3px 0 0 !important; font-size:13px; line-height:1.2 !important; color:#f3ead6; }
-}
-/* A first visit (no finished run): the picture, the title, one line, Launch and Back. */
-@media (max-width:999px), (max-height:599px) {
-  ${PF} .sf-play-ship .sf-play-ship__names[data-count]:has(> li:nth-child(4)) {
-    position:absolute !important; left:0; right:0; bottom:0 !important; display:flex !important; flex-wrap:wrap-reverse !important; justify-content:center; width:100%; gap:3px !important;
-  }
-  ${PF} .sf-play-ship .sf-play-ship__names[data-count]:has(> li:nth-child(4)) > li {
-    position:static !important; transform:none !important; min-width:0; flex:0 0 calc((100% + 3px) / var(--hull-columns) - 3px) !important;
-  }
-  ${PF} .sf-play-ship .sf-play-ship__names[data-count]:has(> li:nth-child(4)) .k-word { width:100%; min-width:0; padding:8px 0; font-size:12px; letter-spacing:0; white-space:nowrap; }
-  ${PF} .sf-play-ship .sf-play-ship__names:has(> li:nth-child(7)) .k-word-sub { display:none; }
-}
 .sf-crd-anyhull-ship[data-locked="1"] .sf-crd-lock { display:inline-flex; margin-inline-start:6px; color:#ffc75e; }
-${PF}[data-first="true"] :is(.sf-play__picks, .sf-play__room, .sf-play__more, .sf-play-ship) { display:none !important; }
-/* With the picks gone the words need only a corner: beside the picture the plate drops to the foot, and
-   the space the picks took is picture. */
-@media (min-width:641px) {
-  ${PF}[data-first="true"] .sf-play__panel { top:auto; border-top:1px solid rgb(255 255 255 / .1); }
-  ${PF}[data-first="true"] .sf-play__back { margin-left:0; }
-}
-
-  html.sf-reduce-motion ${PF} .sf-play__img.is-on { animation:none; }
-  html.sf-reduce-motion ${PF} :is(.sf-play__img, .sf-play-pick, .sf-play-pick__step, .sf-play-pick__opt, .sf-play__go, .sf-play__quiet) { transition:none; }
-
-html.sf-reduce-motion ${PF} .sf-play__img.is-on { animation:none; }
 html.sf-reduce-motion ${PF} :is(.sf-play-pick__step, .sf-play__go, .sf-play__quiet):is(:hover, :active) { transform:none; }
-html.sf-reduce-motion ${PF} :is(.sf-play__img, .sf-play-pick, .sf-play-pick__step, .sf-play-pick__opt, .sf-play__go, .sf-play__quiet) { transition:none; }
+html.sf-reduce-motion ${PF} :is(.sf-play-pick, .sf-play-pick__step, .sf-play-pick__opt, .sf-play__go, .sf-play__quiet) { transition:none; }
 `;
 
 export const CRUCIBLE_DOOR_LAYOUT_CSS = `

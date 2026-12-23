@@ -54,13 +54,12 @@ test('focus returns to Launch after More, and selectors still own their native E
   assert.equal(doc.activeElement, front.play, 'coming back from More lands on Launch again');
 });
 
-test('nothing can cover Launch: the picture and room tag take no clicks, the panel is drawn after the art', async () => {
-  const { CRUCIBLE_DOOR_LAYOUT_CSS: css } = await import('../src/ui/orrery/crucible-doorLayouts.js');
-  assert.match(css, /.sf-play__art {[^}]*pointer-events:none/, 'the art layer takes no clicks');
-  assert.match(css, /.sf-play__room {[^}]*pointer-events:none/, 'the room tag takes no clicks');
-  assert.doesNotMatch(css, /.sf-play__(?:art|img|shade|room) {[^}]*z-index/, 'no look layer is lifted above the panel');
-  const src = (await import('node:fs')).readFileSync(new URL('../src/ui/orrery/cruciblePreparation.js', import.meta.url), 'utf8');
-  assert.ok(src.indexOf("make('div', 'sf-play__art')") < src.indexOf("make('div', 'sf-play__panel')"), 'panel follows art in draw order');
+test('the painted bay stays behind the launch panel', t => {
+  const { doc, front } = mount(t);
+  const style = doc.getElementById('sf-place-style');
+  assert.match(style.textContent, /\.sf-place \{[^}]*pointer-events:none/);
+  assert.ok(front.el.querySelector('.sf-place'));
+  assert.equal(front.play.parentNode.className, 'sf-play__panel');
 });
 
 test('Enter launches from the door even when focus was lost to the page; a focused pick keeps its own Enter', async (t) => {

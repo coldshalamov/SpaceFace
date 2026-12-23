@@ -19,12 +19,10 @@ import { rollTo } from './text.js';
 import { createSpring, reducedMotion } from './motion.js';
 import { createSlotJig } from './slotJig.js';
 import { openSwarmRig } from '../screens/rig.js';
-import { createYardCarousel } from './yardCarousel.js';
-import { injectOrreryTurntableStyles } from './stopDial.js';
 import { ensureShipSheetStyles, shipSheetHtml } from '../ship/shipSheet.js';
 import { injectCruciblePreparation } from './cruciblePreparationLayouts.js';
 import { requestUiFrame } from '../uiFrameClock.js';
-import { isPhone, seatPlace } from '../placeBackdrop.js';
+import { seatPlace } from '../placeBackdrop.js';
 import { injectPitDoorLayouts } from './pitDoorLayouts.js';
 
 const defs = new Map([...WEAPONS, ...MODULES].map(d => [d.id, d]));
@@ -394,55 +392,29 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
     dispose() { onPreviewVisibility(false); jig.dispose(); ring.dispose(); for (const ro of roPool) ro.disconnect(); } };
 }
 
-function escapeText(value) {
-  return String(value == null ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-/**
- * TRAITS-UI-1 — the Swarm door's ship choice as the New Game yard ring.
- *
- * The same `createYardCarousel` Adventure's New Game mounts: three starter names on a lit floor,
- * their produced hero renders riding the ring, the chosen one at the front under the amber index.
- * A click on a name (or a Left/Right step) turns the ring and picks it; the screen owns the value.
- * Beside the ring, the six-stat sheet from `shipStats.js` says what the chosen hull is good at,
- * and the earned exotic (the Saucer) stands below as the locked goal it is.
- *
- * The sheet is the SAME block New Game and the dock mount (`shipSheetHtml`), so the role word,
- * build word and six numbers are one system on both doors. The caller decides the numbers: the
- * Swarm door passes each starter's own sheet, including its Swarm profile when the ship work has
- * added one. This module never re-derives a stat.
- *
- * `inline` is the phone composition: the stage sits in the panel's scroll column, under the title,
- * instead of floating over the key art. Same nodes, same controls.
- */
-function createSwarmShipStage({ doc, spec, inline = false } = {}) {
+// One produced hull stands on the cradle. The rack carries every choice, in roster order.
+function createSwarmShipStage({ doc, spec } = {}) {
   if (!doc || typeof doc.createElement !== 'function' || !spec || !Array.isArray(spec.starters) || !spec.starters.length) return null;
   ensureShipSheetStyles(doc);
-  injectOrreryTurntableStyles(doc);
   const make = (tag, cls, text) => {
     const n = doc.createElement(tag); if (cls) n.className = cls;
     if (text !== undefined) n.textContent = text;
     if (tag === 'button') n.type = 'button';
     return n;
   };
-  const section = make('section', `sf-play-ship${inline ? ' is-inline' : ''}`);
+  const section = make('section', 'sf-play-ship');
   section.setAttribute('aria-label', 'Choose your ship');
-  const head = make('div', 'sf-play-ship__head');
-  head.append(make('p', 'sf-play-ship__kicker', 'Your ship'));
   const yard = make('div', 'sf-play-ship__yard');
-  const anchor = make('div', 'sf-play-ship__stage');
-  const hero = make('div', 'sf-play-ship__hero');
-  hero.setAttribute('aria-hidden', 'true');
-  anchor.appendChild(hero);
-  yard.appendChild(anchor);
-  const row = make('ul', 'k-words k-words--row sf-play-ship__names');
+  // Keep the launch presenter's source and bounds on the selected poster.
+  const hero = make('div', 'sf-play-ship__hero orr-yard__model');
+  const poster = make('img');
+  poster.alt = '';
+  hero.appendChild(poster);
+  yard.appendChild(hero);
+  const row = make('ul', 'sf-play-ship__names');
   row.setAttribute('aria-label', 'Ship');
   row.dataset.count = String(spec.starters.length);
-  row.style.setProperty('--hull-columns', String(spec.starters.length > 6
+  row.style.setProperty('--hull-columns', String(spec.starters.length > 5
     ? Math.ceil(spec.starters.length / 2) : spec.starters.length));
   const buttons = [];
   for (const starter of spec.starters) {
@@ -451,7 +423,10 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
     b.dataset.action = `starter:${starter.starterId}`;
     b.dataset.starterId = starter.starterId;
     b.setAttribute('aria-pressed', 'false');
-    b.append(make('span', 'k-word__label', starter.name), make('span', 'k-word-sub', starter.role || 'Ship'));
+    const picture = make('img');
+    picture.alt = '';
+    picture.src = starter.art || hullPosterUrl(starter.shipId, 'hero');
+    b.append(picture, make('span', 'k-word__label', starter.name));
     b.addEventListener('click', () => {
       if (spec.chosen && spec.chosen() === starter.starterId) { spec.rechoose?.(starter.starterId); return; }
       if (spec.choose) spec.choose(starter.starterId);
@@ -461,29 +436,12 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
     row.appendChild(li);
     buttons.push(b);
   }
-  yard.appendChild(row);
+
   const sheet = make('div', 'sf-play-ship__sheet');
   const sheetBody = make('div', 'sf-play-ship__sheet-body');
   const exotic = make('div', 'sf-play-ship__exotic');
   sheet.append(sheetBody, exotic);
-  section.append(head, yard, sheet);
-
-  const art = {};
-  const mass = {};
-  for (const starter of spec.starters) {
-    if (starter.art) art[`starter:${starter.starterId}`] = starter.art;
-    mass[`starter:${starter.starterId}`] = Number(starter.massT) > 0 ? Number(starter.massT) : 32;
-  }
-  const carousel = createYardCarousel({
-    row,
-    host: yard,
-    anchor,
-    hero: '.sf-play-ship__hero',
-    art,
-    artWidth: 132,
-    mass,
-    modelRing: true,
-  });
+  section.append(yard, row, sheet);
   let disposed = false;
 
   function paintExotic(goal) {
@@ -503,9 +461,10 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
     const chosen = spec.starters.find((starter) => starter.starterId === chosenId) || spec.starters[0];
     for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.starterId === chosen.starterId));
     section.dataset.chosen = chosen.starterId;
-    carousel.update();
+    const src = chosen.art || hullPosterUrl(chosen.shipId, 'hero');
+    if (src && poster.src !== src) poster.src = src;
     const liveSheet = typeof spec.sheetFor === 'function' ? spec.sheetFor(chosen.starterId) : chosen.sheet;
-    // TRAITS-UI-1 continue #2: the ring compares the trio, so every offered sheet is read at the
+    // TRAITS-UI-1 continue #2: the rack compares hulls, so every offered sheet is read at the
     // same gun and the six bars are drawn on one band spanning them. The sheets are the same
     // `shipStatSheet()` output the run flies; only the presentation scale moves.
     const comparison = spec.starters
@@ -516,10 +475,7 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
       comparison,
       verdict: chosen.summary || '',
     }) : '';
-    sheetBody.innerHTML = `<p class="sf-play-ship__hull">${escapeText(chosen.name)}</p>`
-      + (chosen.role ? `<p class="sf-play-ship__role">${escapeText(chosen.role)}</p>` : '')
-      + (chosen.blurb ? `<p class="sf-play-ship__blurb">${escapeText(chosen.blurb)}</p>` : '')
-      + sheetHtml;
+    sheetBody.innerHTML = sheetHtml;
   }
 
   row.addEventListener('keydown', (event) => {
@@ -533,7 +489,7 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
     if (spec.choose) spec.choose(next.starterId);
     if (typeof spec.onChange === 'function') spec.onChange();
     const target = buttons.find((b) => b.dataset.starterId === next.starterId);
-    if (target && typeof target.focus === 'function') target.focus({ preventScroll: true });
+    if (target && typeof target.focus === 'function') target.focus();
   });
 
   paintExotic(spec.exotic);
@@ -542,20 +498,18 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
     el: section,
     update,
     paintExotic,
-    setActive(value) { carousel.setActive(value); },
     chosenButton() { return buttons.find((b) => b.getAttribute('aria-pressed') === 'true') || buttons[0] || null; },
     dispose() {
       if (disposed) return;
       disposed = true;
-      carousel.dispose();
       section.remove();
     },
   };
 }
 
 /**
- * THE SWARM FRONT (04_SWARM.md §7): the screen a player meets. The Foundry's key art, one big PLAY,
- * the ship ring with its six traits, and the remembered picks — the room, the difficulty and the
+ * THE SWARM FRONT (04_SWARM.md §7): the screen a player meets. The painted bay, one big PLAY,
+ * the ship rack with its six traits, and the remembered picks — the room, the difficulty and the
  * starting gun. Everything else the door can do (the other modes, the Daily, challenges, seeds,
  * records) stays whole behind one More, which hands over to the full setup this module already
  * composes.
@@ -570,7 +524,7 @@ function createSwarmShipStage({ doc, spec, inline = false } = {}) {
  */
 export function createSwarmPlayFront({
   root, picks = [], pitch = '', onPlay = () => {}, onMore = () => {}, onBack = () => {},
-  resume = null, art = () => null, roomName = () => '', ship = null, first = () => false,
+  resume = null, ship = null, first = () => false,
 } = {}) {
   const doc = root?.ownerDocument;
   if (!doc?.createElementNS || !root.querySelector) return null;
@@ -591,11 +545,6 @@ export function createSwarmPlayFront({
   };
   const front = make('section', 'sf-play');
   front.setAttribute('aria-labelledby', 'sf-play-title');
-  const artBox = make('div', 'sf-play__art'); artBox.setAttribute('aria-hidden', 'true');
-  const layers = [make('img', 'sf-play__img'), make('img', 'sf-play__img')];
-  for (const img of layers) { img.alt = ''; img.decoding = 'async'; artBox.appendChild(img); }
-  const shade = make('div', 'sf-play__shade'); shade.setAttribute('aria-hidden', 'true');
-  const room = make('p', 'sf-play__room', ''); room.setAttribute('aria-hidden', 'true');
   const panel = make('div', 'sf-play__panel');
   const kicker = make('p', 'sf-play__kicker', 'Madame Kiln presents');
   const title = make('h1', 'sf-play__title', 'Swarm'); title.id = 'sf-play-title';
@@ -715,12 +664,11 @@ export function createSwarmPlayFront({
   }
   refreshControls();
   const offControls = onPromptControlsChanged(refreshControls);
-  front.append(artBox, shade, room, panel);
+  front.appendChild(panel);
   root.appendChild(front);
-  // The desktop door stands in the launch bay (pitDoorLayouts.js). A phone keeps its picture band and column.
   injectPitDoorLayouts(doc);
   front.dataset.stage = 'bay';
-  const place = isPhone() ? null : seatPlace(front, 'pit-bay');
+  const place = seatPlace(front, 'pit-bay');
 
   // Up/Down walk the front's stops: the chosen ship, each pick's chosen option, PLAY, then the
   // quiet keys. Only what is drawn is a stop.
@@ -744,20 +692,9 @@ export function createSwarmPlayFront({
     const target = list[Math.max(0, Math.min(list.length - 1, here + (event.key === 'ArrowDown' ? 1 : -1)))];
     if (!target || target === doc.activeElement) return;
     event.preventDefault(); event.stopPropagation();
-    target.focus({ preventScroll: true });
+    target.focus();
   });
 
-  let front0 = 0; let shownArt = null;
-  function paintArt() {
-    const src = art();
-    if (!src || src === shownArt) return;
-    shownArt = src;
-    const nextImg = layers[1 - front0];
-    nextImg.src = src;
-    nextImg.classList.add('is-on');
-    layers[front0].classList.remove('is-on');
-    front0 = 1 - front0;
-  }
   function paint() {
     for (const row of rows) {
       const options = row.spec.options();
@@ -798,30 +735,22 @@ export function createSwarmPlayFront({
       row.group.hidden = options.length < 2;
     }
     if (shipStage) shipStage.update();
-    room.textContent = roomName();
-    paintArt();
     paintFirst();
   }
 
-  /** A first door draws no choices. The ship ring stays on its cradle as scenery and takes no input. */
+  /** A first door draws no choices. The ship rack stays on its cradle as scenery and takes no input. */
   function paintFirst() {
     firstDoor = !!first();
     front.dataset.first = String(firstDoor);
-    for (const node of [list, room, more]) { node.hidden = firstDoor; node.inert = firstDoor; }
+    for (const node of [list, more]) { node.hidden = firstDoor; node.inert = firstDoor; }
     // The open Rig holds everything behind it inert; a repaint under it must not let the ring go.
     if (shipStage) shipStage.el.inert = firstDoor || !!rig;
   }
 
   function mountShips(starters, exotic) {
     shipStage?.dispose();
-    const view = doc.defaultView || null;
-    const mobileFlag = !!(doc.documentElement && doc.documentElement.dataset
-      && doc.documentElement.dataset.sfMobile === '1');
-    const narrow = typeof view?.matchMedia === 'function' && view.matchMedia('(max-width: 640px)').matches;
-    const inline = mobileFlag || narrow || (Number(root.clientWidth) > 0 && Number(root.clientWidth) < 641);
     shipStage = createSwarmShipStage({
       doc,
-      inline,
       spec: {
         starters, exotic,
         chosen: ship.chosen,
@@ -831,10 +760,7 @@ export function createSwarmPlayFront({
         onChange: paint,
       },
     });
-    if (shipStage) {
-      if (inline) panel.insertBefore(shipStage.el, list);
-      else front.insertBefore(shipStage.el, panel);
-    }
+    if (shipStage) front.insertBefore(shipStage.el, panel);
   }
   if (ship) mountShips(ship.starters || [], ship.exotic || null);
   paint();

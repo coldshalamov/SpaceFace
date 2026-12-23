@@ -2652,8 +2652,6 @@ export const crucibleScreen = {
         // A pilot with no finished run meets a picture, one line and Launch. Read on every paint,
         // from the profile the door reloads on each visit, so the choices arrive after the first run.
         first: () => swarmDoorIsFirst(doorProfile) && !askedForChoices.has(ctx.bus),
-        art: () => swarmArenaArtUrl(arenaId) || kitUrl(MODE_TILE.swarm.replace(/\.png$/, '@2x.png')),
-        roomName: () => (arenaDescriptions[arenaId] || [])[0] || '',
         ship: {
           starters: doorStarters,
           exotic: swarmDoorExotic(doorProfile),

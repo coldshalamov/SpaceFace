@@ -92,7 +92,7 @@ const oneFinishedRun = (profile) => {
 function assertSimpleDoor(door) {
   const front = door.$('.sf-play');
   assert.equal(front.dataset.first, 'true');
-  for (const selector of ['.sf-play__picks', '.sf-play__room', '.sf-play__more']) {
+  for (const selector of ['.sf-play__picks', '.sf-play__more']) {
     assert.equal(door.$(selector).hidden, true, `${selector} is not drawn`);
     assert.equal(door.$(selector).inert, true, `${selector} takes no input`);
   }
@@ -134,14 +134,8 @@ test('a new pilot meets the title, the line, Launch and Back, and nothing to cho
 test('the ship names and gauges are off both sheets on a first door, and the ship stays in the painted one', (t) => {
   const door = arrive(t);
   const sheet = (id) => door.document.getElementById(id).textContent;
-  // The painted desktop door: the names row and the gauges go, the ship stands on its cradle.
-  const painted = sheet('sf-pit-door-style');
-  assert.match(painted, /\[data-first="true"\] \.sf-play-ship \.orr-turntable__row \{ display:none !important;/);
-  assert.match(painted, /\[data-first="true"\] :is\([^)]*\.sf-play-ship__sheet-body\)/);
-  assert.doesNotMatch(painted, /\[data-first="true"\] \.sf-play-ship \{/);
-  // Phones and short windows: the whole ship stage goes, with the picks, the room label and More.
-  assert.match(sheet('orr-crucible-door-style'),
-    /\[data-first="true"\] :is\(\.sf-play__picks, \.sf-play__room, \.sf-play__more, \.sf-play-ship\) \{ display:none !important;/);
+  assert.ok(door.$('.sf-play-ship__hero img').src.includes('ship_kestrel'));
+  assert.match(sheet('sf-pit-door-style'), /\[data-first="true"\] :is\([^)]*\.sf-play-ship__sheet, \.sf-play-ship__names\) \{ display:none !important;/);
 });
 
 test('runs started but never finished still get the simple door', (t) => {
@@ -178,7 +172,7 @@ test('one settled run brings the choices back on the same door', (t) => {
   door.screen.onShow();
 
   assert.equal(door.$('.sf-play').dataset.first, 'false');
-  for (const selector of ['.sf-play__picks', '.sf-play__room', '.sf-play__more']) {
+  for (const selector of ['.sf-play__picks', '.sf-play__more']) {
     assert.equal(door.$(selector).hidden, false, `${selector} is back`);
     assert.equal(door.$(selector).inert, false);
   }
