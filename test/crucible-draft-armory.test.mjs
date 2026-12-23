@@ -534,3 +534,23 @@ test('Kiln bet rides the armory after Later: line, take and pass on the bench', 
     assert.equal(m.emitted.filter(([name]) => name === 'swarm:eventVerdict').length, 1, 'no second answer');
   } finally { m.restore(); }
 });
+
+test('Kiln bet rides the armory after Later: B is her one key on the bench', () => {
+  const m = mountShop({ wave: 3, telemetry: { kilnOffer: { id: 'clean', forWave: 4 } } });
+  try {
+    m.press('b');
+    assert.deepEqual(m.emitted.filter(([name]) => name === 'swarm:eventVerdict'),
+      [['swarm:eventVerdict', { eventId: 'kiln', wave: 4, runToken: undefined, choice: 'clean' }]],
+      'B takes the bet from the keyboard, as on the card screen');
+    m.press('b');
+    assert.equal(m.emitted.filter(([name]) => name === 'swarm:eventVerdict').length, 1, 'no second answer');
+    // The input owner's lane answers with focus anywhere, the same one key.
+    const m2 = mountShop({ wave: 3, telemetry: { kilnOffer: { id: 'clean', forWave: 4 } } });
+    try {
+      m2.screen.onShow(m2.ctx);
+      assert.equal(m2.screen.onKey({ key: 'b' }), true);
+      assert.deepEqual(m2.emitted.filter(([name]) => name === 'swarm:eventVerdict'),
+        [['swarm:eventVerdict', { eventId: 'kiln', wave: 4, runToken: undefined, choice: 'clean' }]]);
+    } finally { m2.restore(); }
+  } finally { m.restore(); }
+});

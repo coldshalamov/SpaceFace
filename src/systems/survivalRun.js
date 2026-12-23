@@ -27,7 +27,7 @@ import {
   createCircuitState,
 } from './survivalCircuit.js';
 import { isEndlessRuleset } from './survivalEndless.js';
-import { KILN_WAGERS } from '../data/swarmCourseCast.js';
+import { KILN_WAGERS, kilnWagerIdForRound } from '../data/swarmCourseCast.js';
 import {
   SWARM_DEEP_WAVE_MAX,
   SWARM_REFIT_EVERY,
@@ -1023,10 +1023,10 @@ export const survivalRun = {
     const startWave = Number.isInteger(tele.startWave) && tele.startWave > 1 ? tele.startWave : 1;
     if (run.wave < startWave) return;
     const forWave = run.wave + 1;
-    // One bet, picked for the round it covers: the first bet (round 3, after round 2) is the
-    // clean hull from the storyboard; a boss round takes the lock; the rest alternate.
-    const id = isSwarmBossWave(forWave) ? 'sigil' : forWave === 3 || forWave % 2 === 0 ? 'clean' : 'chain';
-    if (!KILN_WAGERS.some(row => row.id === id)) return;
+    // One bet for the round it covers, picked by the course row (swarmCourseCast): the first
+    // bet is round 3's, offered here in the breath after round 2; a boss round takes the lock.
+    const id = kilnWagerIdForRound(forWave, isSwarmBossWave(forWave));
+    if (!id || !KILN_WAGERS.some(row => row.id === id)) return;
     tele.kilnOffer = { id, forWave };
     this._kiln = { wave: forWave, earned: 0, offer: true, offerId: id };
   },

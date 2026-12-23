@@ -639,10 +639,31 @@ function castIssuesFor(cast) {
   return issues;
 }
 
-// Madame Kiln's illegal-gameshow wagers. (Run Over's line is said to the pilot, in
-// src/data/barks.js runOverLine.)
+// Madame Kiln's illegal-gameshow wagers — the bet pool. One bet is offered in the breath
+// after round 2 at the earliest (never round 1, never in flight): the course row picks which
+// one the next round carries, and the pilot takes it with one key or lets it lapse. Each row's
+// `line` is the whole offer as spoken — eight words or fewer, never a mechanic explained.
+// (Run Over's line is said to the pilot, in src/data/barks.js runOverLine.)
 export const KILN_WAGERS = Object.freeze([
-  Object.freeze({ id: 'clean', label: 'No hull hits' }),
-  Object.freeze({ id: 'chain', label: 'Chain 10 kills' }),
-  Object.freeze({ id: 'sigil', label: 'Boss locked till dead' }),
+  Object.freeze({ id: 'clean', label: 'No hull hits', line: 'No hull hits next round. Double Scrap.' }),
+  Object.freeze({ id: 'chain', label: 'Chain 10 kills', line: 'Chain 10 kills next round. Double Scrap.' }),
+  Object.freeze({ id: 'sigil', label: 'Boss locked till dead', line: 'Boss locked till dead. Double Scrap.' }),
 ]);
+
+/** The wager row for an id, or null. */
+export function kilnWagerRow(id) {
+  return KILN_WAGERS.find(row => row.id === id) || null;
+}
+
+/**
+ * The course's pick for the bet covering `forWave`: a boss round takes the lock bet, the
+ * first bet (round 3) and every even round take the clean hull, the rest take the chain.
+ * Rounds before 3 carry no bet — the round-1 breath shows the first card only. The caller
+ * owns the boss fact (isSwarmBossWave, swarmMode); this file cannot import it back, since
+ * swarmMode reads this cast table.
+ */
+export function kilnWagerIdForRound(forWave, bossWave) {
+  if (!Number.isInteger(forWave) || forWave < 3) return null;
+  const id = bossWave ? 'sigil' : forWave === 3 || forWave % 2 === 0 ? 'clean' : 'chain';
+  return kilnWagerRow(id) ? id : null;
+}

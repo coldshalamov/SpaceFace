@@ -1621,6 +1621,16 @@ export const crucibleDraftScreen = {
         this._requestReroll(ctx);
         return;
       }
+      // While Kiln's bet line is up, B is her one key (the card screen's key, and onKey's);
+      // the browse word keeps its click. Once the bet is answered, B browses again.
+      if ((event.key === 'b' || event.key === 'B') && !inSearch) {
+        const kilnOffer = kilnOfferOfRun(ctx?.state?.run);
+        if (kilnOffer && kilnOffer.forWave !== this._kilnAnsweredFor) {
+          event.preventDefault();
+          this._takeKilnBet();
+          return;
+        }
+      }
       if ((event.key === 'b' || event.key === 'B') && this._browseBtn && !this._browseBtn.hidden) {
         event.preventDefault();
         this._browseBtn.click();
@@ -1659,6 +1669,15 @@ export const crucibleDraftScreen = {
     if (!ev || ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey) return false;
     // The search field keeps its own keyboard: typing '1' filters the shelf, it never picks.
     if (this._search && ev.target === this._search) return false;
+    // Kiln's breath bet answers to the same one key as on the card screen (pilotCards):
+    // B takes it while her line is up; ignored, it lapses with the breath at no cost.
+    if (ev.key === 'b' || ev.key === 'B') {
+      const offer = kilnOfferOfRun(this._ctx?.state?.run);
+      if (!offer || offer.forWave === this._kilnAnsweredFor) return false;
+      if (ev.repeat) { ev.preventDefault?.(); return true; }
+      this._takeKilnBet();
+      return true;
+    }
     const index = '123'.indexOf(ev.key);
     if (index < 0) return false;
     if (ev.repeat) { ev.preventDefault?.(); return true; }

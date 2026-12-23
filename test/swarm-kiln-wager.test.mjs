@@ -161,6 +161,8 @@ test('the boss lock is the round-5 bet, and chain is the round-7 bet', t => {
   game.breath(); // after round 1: no bet yet
   game.nextRound();
   game.breath(); // after round 2: clean for 3, let it lapse
+  const said = [];
+  lost.bus.on('swarm:announce', p => { if (p?.kind === 'kiln') said.push(p.text); });
   game.nextRound();
   game.breath(); // after round 3: clean for 4, let it lapse
   game.nextRound();
@@ -172,6 +174,7 @@ test('the boss lock is the round-5 bet, and chain is the round-7 bet', t => {
   assert.equal(game.state.run.wave, 5);
   const boss = { id: 2, alive: true, hull: 100, data: { boss: { kind: 'swarm', wave: 5 } } };
   game.state.entities.set(2, boss);
+  assert.ok(said.includes("That's coming out of your deposit."), 'Kiln names the loss, at no cost');
   game.state.player.targetId = 2;
   game.tick(); // locks the boss
   boss.alive = false;

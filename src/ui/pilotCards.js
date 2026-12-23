@@ -26,7 +26,7 @@ import { SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_WIDE_ID, SWARM_RAN
 import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
-import { swarmDealLessonFrom, KILN_WAGERS } from '../data/swarmCourseCast.js';
+import { swarmDealLessonFrom, kilnWagerRow } from '../data/swarmCourseCast.js';
 import { isSwarmBossWave, isSwarmDraftWave, isSwarmRefitWave } from '../data/swarmMode.js';
 import { getPromptDeck } from './promptDeck.js';
 import { swarmChampionPreviewLine } from '../data/swarmJuice.js';
@@ -51,16 +51,12 @@ export const PILOT_REROLL_INTENT = 'run:pilotRerollRequested';
 export const PILOT_BREATH_END_INTENT = 'run:breathEndRequested';
 /** Kiln's side bet, answered here in the breath: the run owner holds the offer, this screen asks. */
 export const KILN_BET_INTENT = 'swarm:eventVerdict';
-const KILN_BET_LINE = Object.freeze({
-  clean: 'No hull hits next round. Double Scrap.',
-  chain: 'Chain 10 kills next round. Double Scrap.',
-  sigil: 'Boss locked till dead. Double Scrap.',
-});
 /** The breath's one bet line for a live offer ({ id, forWave }), or '' when there is none.
- * Kiln's lines run eight words or fewer and never explain a mechanic (build_map, The voice). */
+ * The words are the course row's own (swarmCourseCast `line`): one source, so the line the
+ * test pins is the line the pilot reads. Eight words or fewer, never a mechanic explained. */
 export function kilnBreathLine(offer) {
-  if (!offer || !KILN_WAGERS.some(row => row.id === offer.id) || !KILN_BET_LINE[offer.id]) return '';
-  return KILN_BET_LINE[offer.id];
+  if (!offer) return '';
+  return kilnWagerRow(offer.id)?.line || '';
 }
 /** The live Kiln offer on a run in its breath draft, or null (shared by the armory strip). */
 export function kilnOfferOfRun(run) {

@@ -12,6 +12,8 @@ import {
   swarmRoundAnswer,
   swarmSlamBanner,
 } from '../src/ui/swarmJuiceHud.js';
+import { KILN_WAGERS, kilnWagerRow } from '../src/data/swarmCourseCast.js';
+import { kilnBreathLine } from '../src/ui/pilotCards.js';
 
 class El {
   constructor(tag) {
@@ -101,6 +103,24 @@ test('the round-one card draws the ladder question and the answering verb', () =
   } finally {
     swarmJuiceHud.destroy();
   }
+});
+
+test('the first bet is one short line on the course row, spoken only in the breath', () => {
+  // The bet's placement (never in flight, never in the round-1 breath) is pinned through the
+  // live run owner in test/swarm-kiln-wager.test.mjs; here the opener's own words are pinned:
+  // one line per wager, eight words or fewer, the first bet's line word for word. The spoken
+  // line is read through the breath's own mouth (kilnBreathLine), so the words pinned here
+  // are the words the pilot is shown — not a second copy on the course row.
+  const line = kilnWagerRow('clean').line;
+  assert.equal(line, 'No hull hits next round. Double Scrap.');
+  for (const row of KILN_WAGERS) {
+    assert.ok(row.line.split(/\s+/).length <= 8, `Kiln's ${row.id} line fits eight words`);
+    assert.equal(kilnBreathLine({ id: row.id, forWave: 3 }), row.line,
+      `the breath speaks the course row's ${row.id} line`);
+  }
+  assert.equal(kilnBreathLine({ id: 'missing', forWave: 3 }), '');
+  assert.equal(kilnBreathLine(null), '');
+  assert.equal(kilnWagerRow('missing'), null);
 });
 
 test('in Swarm the opener stays off the floor; another survival line still surfaces', () => {

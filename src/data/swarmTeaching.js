@@ -123,7 +123,7 @@ export const SWARM_FIRST_FACTS = Object.freeze({
 });
 
 // An intentional contact that retires throw instruction. Keep passive collisions,
-// plough pushes and shared impulse assists out of the first-hit lesson.
+// plow pushes and shared impulse assists out of the first-hit lesson.
 const THROW_CONTACT_TAGS = new Set([
   'telekinesis', 'massline_throw', 'massline', 'rope_throw', 'massline_whip',
   'tether_throw', 'tow_flail', 'line_throw',
