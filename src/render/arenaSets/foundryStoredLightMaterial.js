@@ -3,6 +3,7 @@ import {
 } from './foundrySteelSheet.js';
 import { underfloorFragmentPars, underfloorVertex, underfloorVertexPars } from './foundryUnderfloor.js';
 import * as THREE from 'three';
+import { hash32 } from '../../core/rng.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
 import { createFoundryEventLight, FOUNDRY_EVENT_TEXEL_WU } from './foundryEventLight.js';
@@ -65,6 +66,7 @@ const glslVec3 = stops => `vec3(${stops.map(channel => channel.toFixed(3).replac
 
 const storedLightUniforms = /* glsl */`
 uniform sampler2D foundryLayers;
+uniform sampler2D foundryNight;
 uniform vec4 foundryBounds;
 uniform vec3 foundryDials;
 uniform float foundryHousePulse;
@@ -80,19 +82,6 @@ float foundryCraneShade(vec2 at) {
   float house = 1.0 - smoothstep(-6.0, 9.0, max(box.x, box.y));
   return 1.0 - 0.62 * max(max(girder, 0.7 * lace), house);
 }
-// The roof monitors: long panes of cold night lying aslant the plates, cut by their mullions. Fire drowns them.
-float foundryNight(vec2 at) {
-  vec2 p = vec2(0.899 * at.x + 0.438 * at.y, -0.438 * at.x + 0.899 * at.y);
-  float row = floor(p.y / 290.0);
-  p.x += row * 287.0;
-  vec2 id = vec2(floor(p.x / 640.0), row);
-  vec2 q = p - (id + 0.5) * vec2(640.0, 290.0);
-  float h = fract(sin(dot(id, vec2(12.99, 78.23))) * 43758.5453);
-  float along = 1.0 - smoothstep(-26.0, 26.0, abs(q.x) - 190.0 - 90.0 * h);
-  float across = 1.0 - smoothstep(-9.0, 9.0, abs(q.y) - 58.0);
-  float mullion = smoothstep(3.0, 9.0, abs(fract(q.x / 92.0) - 0.5) * 92.0) * smoothstep(1.5, 7.0, abs(q.y));
-  return along * across * mix(0.35, 1.0, mullion) * step(0.12, h) * (0.75 + 0.25 * h);
-}
 vec3 foundryRamp(vec3 light) {
   vec3 house = mix(${glslVec3(FOUNDRY_LIGHT_RAMP.house.low)}, ${glslVec3(FOUNDRY_LIGHT_RAMP.house.high)}, min(1.0, light.r));
   vec3 fire = mix(${glslVec3(FOUNDRY_LIGHT_RAMP.fire.low)}, ${glslVec3(FOUNDRY_LIGHT_RAMP.fire.high)}, min(1.0, light.g));
@@ -100,17 +89,18 @@ vec3 foundryRamp(vec3 light) {
   return light.r * house + light.g * fire + light.b * gate;
 }
 // Carry signed foot clearance in the existing layer lookup's alpha channel.
-vec4 foundrySample(vec2 at) {
+vec4 foundrySample(vec2 at, float crane) {
   vec2 uv = (at - foundryBounds.xy) * foundryBounds.zw;
   float sweep = smoothstep(-0.08, 0.08, foundryDials.r * 1.16 - 0.08 - (1.0 - clamp(uv.y, 0.0, 1.0)));
   vec4 layers = texture2D(foundryLayers, clamp(uv, 0.0, 1.0));
   vec3 light = layers.rgb * vec3(sweep * foundryDials.r * foundryHousePulse, foundryDials.gb);
-  vec3 warm = foundryRamp(light) * foundryCraneShade(at);
-  float night = foundryNight(at) * foundryWorks.y * sweep * max(0.0, 1.0 - 1.6 * max(warm.r, warm.g));
-  return vec4(warm + ${glslVec3(FOUNDRY_NIGHT_LIGHT)} * night, layers.a);
+  vec3 warm = foundryRamp(light);
+  // The panes of night: fire drowns them.
+  float night = texture2D(foundryNight, clamp(uv, 0.0, 1.0)).r * foundryWorks.y * sweep * max(0.0, 1.0 - 1.6 * max(warm.r, warm.g));
+  return vec4((warm + ${glslVec3(FOUNDRY_NIGHT_LIGHT)} * night) * crane, layers.a);
 }
 vec3 foundryLightAt(vec2 at) {
-  return foundrySample(at).rgb;
+  return foundrySample(at, foundryCraneShade(at)).rgb;
 }
 `;
 
@@ -217,6 +207,44 @@ function makeTexture(bytes, width, height) {
   return texture;
 }
 
+const smoothstep = THREE.MathUtils.smoothstep;
+const NIGHT_TEXEL_WU = 8;
+/**
+ * The roof monitors: long panes of cold night lying aslant the plates, cut by their mullions. They never move, so they
+ * are laid once into a small map; worked out per pixel they cost the floor as much again as its pools.
+ */
+export function foundryNightAt(x, z) {
+  const across = -0.438 * x + 0.899 * z;
+  const row = Math.floor(across / 290);
+  const qz = Math.abs(across - (row + 0.5) * 290);
+  if (qz > 67) return 0;
+  const run = 0.899 * x + 0.438 * z + row * 287;
+  const pane = Math.floor(run / 640);
+  const h = (hash32('foundry-night', pane, row) % 4096) / 4096;
+  if (h < 0.12) return 0;
+  const qx = run - (pane + 0.5) * 640;
+  const reach = 1 - smoothstep(Math.abs(qx) - 190 - 90 * h, -26, 26);
+  if (reach <= 0) return 0;
+  const bar = qx / 92 - Math.floor(qx / 92);
+  const mullion = smoothstep(Math.abs(bar - 0.5) * 92, 3, 9) * smoothstep(qz, 1.5, 7);
+  return reach * (1 - smoothstep(qz, 49, 67)) * (0.35 + 0.65 * mullion) * (0.75 + 0.25 * h);
+}
+
+function makeNightTexture({ minX, minZ, maxX, maxZ }) {
+  const width = Math.max(1, Math.round((maxX - minX) / NIGHT_TEXEL_WU));
+  const height = Math.max(1, Math.round((maxZ - minZ) / NIGHT_TEXEL_WU));
+  const bytes = new Uint8Array(width * height);
+  for (let j = 0, n = 0; j < height; j++) for (let i = 0; i < width; i++) {
+    bytes[n++] = Math.round(255 * foundryNightAt(minX + (i + 0.5) * (maxX - minX) / width, minZ + (j + 0.5) * (maxZ - minZ) / height));
+  }
+  const texture = new THREE.DataTexture(bytes, width, height, THREE.RedFormat);
+  texture.name = 'Foundry night through the roof';
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0), renderer = null) {
   const layers = own(makeTexture(bake.layers, bake.width, bake.height));
   const eventLight = own(createFoundryEventLight(renderer));
@@ -231,6 +259,7 @@ export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0), re
   // but the owner cannot replace a cell and leave previously linked siblings on the old one.
   const uniforms = Object.freeze({
     foundryLayers: { value: layers },
+    foundryNight: { value: own(makeNightTexture(bake)) },
     foundryBounds: { value: new THREE.Vector4(bake.minX, bake.minZ,
       1 / (bake.maxX - bake.minX), 1 / (bake.maxZ - bake.minZ)) },
     foundryWorldToHall: { value: worldToHall },
@@ -289,10 +318,11 @@ vec3 foundryPlatePaint(vec3 paint) {
   float margin = min(fromRim.x, fromRim.y) - 13.0;
   float shape = job < 0.4 ? margin : job < 0.75 ? min(margin, foundryPlate.x * 0.8 + foundryPlate.y - 12.0)
     : min(margin, 26.0 - margin);
+  vec3 bare = max(vec3(dot(paint, vec3(0.2126, 0.7152, 0.0722))), vec3(0.46)) * vec3(1.0, 0.99, 0.98);
+  if (shape <= 0.0) return bare;
   float grit = 0.5 * foundryGrain(foundryDeckXZ * vec2(0.055, 0.032)) + 0.3 * foundryGrain(foundryDeckXZ * vec2(0.55, 0.16))
     + 0.2 * foundryGrain(foundryDeckXZ * 1.4);
   float coat = smoothstep(0.0, 1.2, shape) * smoothstep(0.60, 0.54, grit);
-  vec3 bare = max(vec3(dot(paint, vec3(0.2126, 0.7152, 0.0722))), vec3(0.38)) * vec3(0.98, 1.0, 1.02);
   return mix(bare, paint * (0.75 + 0.5 * grit), coat);
 }
 ${underfloorFragmentPars}`;
@@ -301,9 +331,8 @@ const floorMap = /* glsl */`
   if (foundryFloorLightResponse > 1.0) {
     // The sheet's scuffs lie differently on each plate; the rim and its bolts are the same on every side.
     vec2 plateUv = vec2(foundryPlateAxis(foundryPlate.x, foundryPlate.z), foundryPlateAxis(foundryPlate.y, foundryPlate.w));
-    vec2 slope = max(1.0 / vec2(textureSize(map, 0)), fwidth(foundryPlate.xy) / ${PLATE_TILE_WU.toFixed(1)});
     if (fract(foundryPlate.z * 7.13 + foundryPlate.w * 3.77) > 0.5) plateUv = plateUv.yx;
-    diffuseColor *= textureGrad(map, plateUv, vec2(slope.x, 0.0), vec2(0.0, slope.y));
+    diffuseColor *= texture2D(map, plateUv);
   } else {
     #include <map_fragment>
   }
@@ -312,10 +341,12 @@ const floorMap = /* glsl */`
 const floorColor = /* glsl */`
   float foundryOpen = 1.0;
   vec3 foundryFire = vec3(0.0);
+  vec2 foundryPixel = fwidth(foundryDeckXZ);
   #include <color_fragment>
   if (foundryFloorLightResponse > 1.0) diffuseColor.rgb *= foundryPlatePaint(foundryPaint);
   if (vFoundryWork.x > 0.5) {
-    foundryUnderfloor((foundryWorldToHall * vec4(cameraPosition, 1.0)).xyz, diffuseColor.rgb, foundryOpen, foundryFire);
+    foundryUnderfloor((foundryWorldToHall * vec4(cameraPosition, 1.0)).xyz, 0.75 * max(foundryPixel.x, foundryPixel.y) + 0.05,
+      diffuseColor.rgb, foundryOpen, foundryFire);
   }
 `;
 
@@ -349,7 +380,10 @@ varying vec2 foundryDeckXZ;
 float foundryGrain(vec2 at) {
   vec2 cell = floor(at), f = fract(at);
   f *= f * (3.0 - 2.0 * f);
-  vec4 h = fract(sin(vec4(0.0, 1.0, 57.0, 58.0) + dot(cell, vec2(1.0, 57.0))) * 43758.5453);
+  // The four corners' random numbers at once and without a sine: this covers the screen on laptop graphics.
+  vec4 h = mod(vec4(cell, cell + 1.0), 71.0) + vec4(26.0, 161.0, 26.0, 161.0);
+  h *= h;
+  h = fract(h.xzxz * h.yyww * 0.0010513748);
   return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 ${floorFragmentPars}${shader.fragmentShader}`
@@ -364,7 +398,8 @@ ${floorFragmentPars}${shader.fragmentShader}`
             vec2 toEye = (foundryWorldToHall * vec4(cameraPosition, 1.0)).xz - foundryDeckXZ;
             vec2 sheenOffset = 40.0 * toEye * inversesqrt(max(dot(toEye, toEye), 1.0));
             vec2 foundryOccHere = foundryOcc(foundryDeckXZ);
-            vec4 deckLight = foundrySample(foundryDeckXZ);
+            float crane = foundryCraneShade(foundryDeckXZ);
+            vec4 deckLight = foundrySample(foundryDeckXZ, crane);
             deckLight.rgb *= foundryOpen;
             totalEmissiveRadiance += foundryFire * foundryDials.g;
             float wear = 1.0;
@@ -382,7 +417,7 @@ ${floorFragmentPars}${shader.fragmentShader}`
               float chip = 0.55 * foundryGrain(foundryDeckXZ * vec2(1.3, 0.7)) + 0.45 * foundryGrain(foundryDeckXZ * vec2(0.16, 0.07) + 11.0);
               if (chip > 0.5) discard;
             }
-            vec3 foundryIrradiance = (foundryHemisphere(vec3(0.0, 1.0, 0.0)) * (foundryFloorLightResponse > 1.0 ? 2.0 : 1.0) * mix(0.55, 1.0, foundryCraneShade(foundryDeckXZ)) * foundryOpen
+            vec3 foundryIrradiance = (foundryHemisphere(vec3(0.0, 1.0, 0.0)) * (foundryFloorLightResponse > 1.0 ? 2.0 : 1.0) * mix(0.55, 1.0, crane) * foundryOpen
               + deckLight.rgb * foundryFloorLightResponse * wear
               + foundryEventLit(foundryDeckXZ, foundryOccHere) * (1.0 - foundryOccHere.r))
               * (1.0 - ${FOUNDRY_CONTACT_SHADOW.toFixed(2)} * foundryOccHere.g);

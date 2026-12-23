@@ -222,7 +222,8 @@ vFoundryWork = foundryWork;
 `;
 
 /**
- * Needs `foundryGrain`, `foundryWorks` (x: the works' clock in seconds) and `foundryDeckXZ` in scope. Writes the steel
+ * `soft` is a pixel's width on the deck. It comes from the caller because a derivative inside a branch makes D3D run
+ * the branch for every pixel of the floor. Needs `foundryGrain`, `foundryWorks` (x: the works' clock in seconds) and `foundryDeckXZ` in scope. Writes the steel
  * seen at this pixel (`body`), how much of the hall's own light still reaches it (`open`) and the fire below (`fire`).
  */
 export const underfloorFragmentPars = /* glsl */`
@@ -232,12 +233,26 @@ float foundryBar(float at, float pitch, float width, float soft) {
   float d = abs(fract(at / pitch) - 0.5) * pitch;
   return 1.0 - smoothstep(width * 0.5 - soft, width * 0.5 + soft, d);
 }
-void foundryUnderfloor(vec3 eye, out vec3 body, out float open, out vec3 fire) {
+// How far a point lies from the nearest crack between drifting crust plates: 0 in the crack itself.
+float foundryCrack(vec2 at) {
+  vec2 cell = floor(at), f = at - cell;
+  float near = 8.0, next = 8.0;
+  for (int i = 0; i < 9; i++) {
+    vec2 o = vec2(float(i % 3), float(i / 3)) - 1.0;
+    vec2 key = mod(cell + o, 71.0) + vec2(26.0, 161.0);
+    key *= key;
+    vec2 d = o + 0.12 + 0.76 * fract(key.x * key.y * vec2(0.0010513748, 0.0015553426)) - f;
+    float far = length(d);
+    next = min(next, max(near, far));
+    near = min(near, far);
+  }
+  return next - near;
+}
+void foundryUnderfloor(vec3 eye, float soft, out vec3 body, out float open, out vec3 fire) {
   vec2 p = foundryDeckXZ - vFoundrySeat.xy;
   bool along = vFoundrySeat.z >= vFoundrySeat.w;
   float u = along ? p.x : p.y, v = along ? p.y : p.x;
   float L = max(vFoundrySeat.z, vFoundrySeat.w), W = min(vFoundrySeat.z, vFoundrySeat.w);
-  float soft = max(fwidth(u), fwidth(v)) * 0.75 + 0.05;
   vec3 look = vec3(foundryDeckXZ.x, ${FOUNDRY_FLOOR_TOP_Y.toFixed(1)}, foundryDeckXZ.y) - eye;
   vec2 lean = (along ? look.xz : look.zx) / max(-look.y, 1.0);
   float kind = vFoundryWork.x, clock = foundryWorks.x;
@@ -259,6 +274,7 @@ void foundryUnderfloor(vec3 eye, out vec3 body, out float open, out vec3 fire) {
   // Heavy sections are plated over; the rest is open grating.
   float bay = floor((u + L) / 118.0 + vFoundryWork.y * 7.0);
   float section = fract(sin(bay * 91.7 + vFoundryWork.y * 41.0) * 4375.85);
+  float rim = 59.0 - abs(fract((u + L) / 118.0 + vFoundryWork.y * 7.0) - 0.5) * 118.0;
   if (kind > 2.5 && kind < 3.5) {
     // Pipes in a shallow tray, clamped down every few strides.
     vec2 q = vec2(u, v) + lean * min(5.0, wall);
@@ -273,8 +289,7 @@ void foundryUnderfloor(vec3 eye, out vec3 body, out float open, out vec3 fire) {
   }
   if (section < (kind > 1.5 && kind < 2.5 ? 0.5 : 0.36)) {
     // A cover plate, with three hand slots burnt through it.
-    vec2 slot = vec2(abs(fract((u + L) / 118.0 + vFoundryWork.y * 7.0) - 0.5) * 118.0, v);
-    float rim = 59.0 - slot.x;
+    vec2 slot = vec2(59.0 - rim, v);
     body = steel * (rim < 2.2 ? 0.3 : 1.05 + 0.5 * step(rim, 3.6));
     float slots = foundryBar(slot.x, 22.0, 5.0, soft) * step(slot.x, 34.0) * step(abs(v), W * 0.55);
     body *= 1.0 - 0.8 * slots;
@@ -296,14 +311,14 @@ void foundryUnderfloor(vec3 eye, out vec3 body, out float open, out vec3 fire) {
       depth = vec3(0.20, 0.028, 0.005) * pow(wall / H, 2.2);
     } else {
       vec2 q = vec2(u, v) + lean * H;
-      vec2 s = q * vec2(0.034, 0.06) + vec2(-clock * 0.16 + vFoundryWork.y * 31.0, 0.0);
-      float n = 0.62 * foundryGrain(s) + 0.38 * foundryGrain(s * 2.7 + vec2(-clock * 0.11, 9.0));
-      float bank = smoothstep(W * 0.98, W * 0.62, abs(q.y) + 5.0 * n);
-      float seam = 1.0 - smoothstep(0.0, 0.11, abs(n - 0.5));
+      float grit = foundryGrain(q * 0.13 + vFoundryWork.y * 9.0);
+      vec2 s = q * vec2(0.040, 0.052) + vec2(-clock * 0.10 + vFoundryWork.y * 31.0, 0.35 * grit);
       // The run cools and reheats in long stretches, so the eye gets one hot reach and then dark crust.
       float stretch = smoothstep(0.30, 0.72, foundryGrain(vec2(q.x * 0.009 + vFoundryWork.y * 17.0, 3.0)));
-      float heat = bank * (0.10 + 0.52 * smoothstep(0.46, 0.80, n) + 0.14 * seam) * (0.25 + 0.75 * stretch);
-      depth = mix(vec3(0.13, 0.016, 0.004), vec3(0.92, 0.25, 0.04), clamp(heat * 1.5, 0.0, 1.0)) * (0.10 + heat);
+      float bank = smoothstep(0.0, 13.0, W - abs(q.y) + 5.0 * (grit - 0.5));
+      float melt = 1.0 - smoothstep(0.02, mix(0.09, 0.27, stretch), foundryCrack(s) + 0.12 * (grit - 0.5));
+      float heat = bank * (0.12 + 0.14 * grit * stretch + 0.68 * melt) * (0.35 + 0.65 * stretch);
+      depth = mix(vec3(0.20, 0.016, 0.003), vec3(0.62, 0.105, 0.012), heat) * (0.08 + heat);
     }
   } else if (kind < 2.5) {
     // A gear train: each wheel turns against the next over a low red light.
@@ -323,28 +338,41 @@ void foundryUnderfloor(vec3 eye, out vec3 body, out float open, out vec3 fire) {
     iron *= 1.0 - web;
     float groove = smoothstep(1.4, 0.4, abs(r - R * 0.78)) + smoothstep(1.4, 0.4, abs(r - R * 0.16));
     vec2 b = vec2(u, v) + lean * min(30.0, wall);
-    // One caged fire per pair of wheels, far down: a hot heart, then red, then dark.
-    vec2 pit = vec2(b.x - (floor(b.x / (2.0 * P)) + 0.5) * 2.0 * P, b.y);
-    float lamp = exp(-dot(pit, pit) / (0.42 * W * W));
-    depth = (wall < 30.0 ? 0.6 : 1.0) * mix(vec3(0.022, 0.0035, 0.0015), vec3(0.50, 0.115, 0.018), lamp) * (1.0 - iron);
+    // A caged fire under every fourth wheel, far down, one burning up and the next low: the rest turn in the dark.
+    float cage = floor(b.x / (4.0 * P));
+    vec2 pit = vec2(b.x - (cage + 0.5) * 4.0 * P, b.y);
+    float lamp = exp(-dot(pit, pit) / (0.55 * W * W)) * (0.45 + 0.55 * fract(cage * 0.618 + vFoundryWork.y * 13.0));
+    depth = (wall < 30.0 ? 0.6 : 1.0) * mix(vec3(0.022, 0.0035, 0.0015), vec3(0.52, 0.090, 0.012), lamp) * (1.0 - iron);
     deep = mix(steel * 0.3, vec3(0.120, 0.098, 0.074) * (0.75 + 0.5 * grime) * (1.0 - 0.6 * groove) * (1.0 + 0.6 * smoothstep(rimR - 3.0, rimR - 1.0, r)), iron);
     reach = mix(0.2, 0.8, iron);
     if (section < 0.62) { bars = 0.0; under = 0.0; } // some of the train stands open
   } else {
     // A roller bed with hot billets riding along it.
-    const float H = 13.0;
+    const float H = 15.0;
     vec2 q = vec2(u, v) + lean * min(H, wall);
     float ride = q.x - clock * 17.0 + vFoundryWork.y * 230.0;
-    float slab = abs(fract(ride / 230.0) - 0.5) * 230.0;
-    float hot = smoothstep(36.0 + soft, 36.0 - soft, slab) * smoothstep(W * 0.62 + soft, W * 0.62 - soft, abs(q.y));
-    float scale = foundryGrain(vec2(ride, q.y) * 0.13);
-    vec2 off = max(vec2(slab - 36.0, abs(q.y) - W * 0.62), 0.0);
-    depth = mix(vec3(0.17, 0.022, 0.004) * exp(-length(off) / 24.0),
-      mix(vec3(0.24, 0.028, 0.005), vec3(0.80, 0.22, 0.035), smoothstep(0.35, 0.9, scale)) * 0.7, hot);
+    vec2 at = vec2(abs(fract(ride / 230.0) - 0.5) * 230.0, abs(q.y));
+    vec2 size = vec2(38.0, W * 0.60);
+    // The slab stands 7 off its rollers: a bright heart, chilled edges, flakes of black scale, and a dull side.
+    vec2 top = q - lean * 7.0;
+    vec2 lip = size - vec2(abs(fract((ride - lean.x * 7.0) / 230.0) - 0.5) * 230.0, abs(top.y));
+    float inset = min(lip.x, lip.y);
+    float flake = foundryGrain(vec2(ride - lean.x * 7.0, top.y) * vec2(0.10, 0.17) + 5.0);
+    float heart = smoothstep(0.0, 11.0, inset) * (1.0 - 0.75 * smoothstep(0.52, 0.66, flake));
+    float slab = smoothstep(-soft, soft, inset);
+    float side = smoothstep(-soft, soft, min(size.x - at.x, size.y - at.y)) * (1.0 - slab);
     float roller = abs(fract(q.x / 11.0) - 0.5) * 2.0;
-    deep = steel * (0.35 + 1.5 * (1.0 - roller) * (1.0 - roller)) * (1.0 - hot) * step(H, wall);
+    float barrel = (1.0 - roller) * (1.0 - roller);
+    vec2 off = max(at - size, 0.0);
+    depth = vec3(0.34, 0.040, 0.006) * exp(-length(off) / 20.0) * (0.15 + 0.85 * barrel);
+    depth = mix(depth, vec3(0.22, 0.020, 0.004), side);
+    depth = mix(depth, mix(vec3(0.26, 0.026, 0.005), vec3(0.62, 0.112, 0.012), heart), slab);
+    deep = steel * (0.3 + 1.7 * barrel) * (1.0 - max(slab, side)) * step(H, wall);
     reach = 0.55;
   }
+  // Every open length ends on a crossbeam, and the fire dims under it.
+  bars = max(bars, smoothstep(3.0 + soft, 3.0 - soft, rim));
+  depth *= mix(0.35, 1.0, smoothstep(2.0, 13.0, rim));
   // A bar's near face is unlit; its top takes the hall's light.
   float side = max(under - bars, 0.0);
   body = mix(mix(deep, vec3(0.012), side), steel * 1.25, bars);

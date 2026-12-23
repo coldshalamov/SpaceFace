@@ -86,7 +86,7 @@ export function foundryDeckAlbedoFinishes(target = FOUNDRY_DECK_ALBEDO_LINEAR) {
 }
 
 // Old machine paint, bay by bay, worn back to the plate: primer red, faded ochre and shop green.
-const DECK_PAINT_HUES = [0x5b3a30, 0x574a33, 0x38473f];
+const DECK_PAINT_HUES = [0x5b3a30, 0x6b4827, 0x38473f];
 /** Every colour a plate can wear: the five steels first, then the paints on the same scale. */
 export function foundryDeckPalette() {
   const steel = foundryDeckAlbedoFinishes();
@@ -2346,6 +2346,7 @@ function* createFoundrySetSteps(scene, {
         storedLight.dials.y *= lit;
         storedLight.dials.z *= lit;
         storedLight.housePulse.value *= lit;
+        storedLight.works.y = lit;
         heatMaterial.color.setScalar(lit);
         storedLight.eventLight.setSustainedGain(storedLight.dials.y);
         WARNING_LIGHTS.forEach((light, i) => {
