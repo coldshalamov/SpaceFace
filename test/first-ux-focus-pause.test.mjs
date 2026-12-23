@@ -375,20 +375,20 @@ test('FIRST-UX-1 the pause menu path keeps the focus hold and never resumes a gh
 });
 
 test('FIRST-UX-1 controller holds do not survive focus loss and need a neutral sample', () => {
-  const pads = [fakePad([5, 7], [0, -1, 0.5, -0.25])]; // RB + RT + both sticks out
+  const pads = [fakePad([10, 7], [0, -1, 0.5, -0.25])]; // left stick click + RT + both sticks out
   const restore = installNavigator(pads);
   const s = makeSession();
   try {
     s.step();
     assert.equal(s.state.input.fire, true, 'setup: held RT fires');
-    assert.equal(s.state.input.boost, true, 'setup: held RB boosts');
+    assert.equal(s.state.input.boost, true, 'setup: the left stick click boosts');
     assert.notEqual(s.state.input.moveZ, 0, 'setup: the left stick drives');
 
     s.blur();
     s.step();
     assert.equal(s.state.timeScale, 0, 'focus loss pauses the controller session');
     assert.equal(s.state.input.fire, false, 'the trigger does not stay held through the blur');
-    assert.equal(s.state.input.boost, false, 'the shoulder does not stay held through the blur');
+    assert.equal(s.state.input.boost, false, 'the boost does not stay held through the blur');
     assert.equal(s.state.input.moveZ, 0, 'the stick does not stay held through the blur');
     assert.equal(s.host.gamepad.actions.fire.held, true, 'the raw pad stays truthful');
     assert.equal(s.host._gamepadLifecycleActionAllowed('fire'), false, 'fire waits for a neutral sample');
@@ -403,7 +403,7 @@ test('FIRST-UX-1 controller holds do not survive focus loss and need a neutral s
     // Releasing and pressing again is the deliberate way back.
     pads[0] = fakePad([], [0, 0, 0, 0]);
     s.step();
-    pads[0] = fakePad([5, 7], [0, -1, 0.5, -0.25]);
+    pads[0] = fakePad([10, 7], [0, -1, 0.5, -0.25]);
     s.step();
     assert.equal(s.state.input.fire, true, 'a released then pressed trigger fires again');
     assert.notEqual(s.state.input.moveZ, 0, 'a released then pushed stick drives again');

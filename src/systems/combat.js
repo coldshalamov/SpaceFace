@@ -33,6 +33,7 @@ import { clearanceFootprint, findSwarmLocalSeat, sweptDiscsOverlap } from './swa
 import { isRepairCanisterEntity, repairCanisterHealAmount } from '../core/pickupKind.js';
 import { entityIndexVersion } from '../core/entityIndexRead.js';
 import { isBilletStrike } from '../data/foundryArenaPlan.js';
+import { BREAK_ROLL_TUNING } from './flightV3.js';
 export { makeEnemySpawnSpec, scaleCombatant, readEnemySpawnRepeatWork, resetEnemySpawnRepeatWork } from './enemySpawnSpec.js';
 
 // Massline whip damage (rung 14, flag combat.whipDamage): a solid/crushing whip-impact routes
@@ -48,14 +49,6 @@ const RECOVERY_BERTH_CLEARANCE_WU = 140;
 const BOSS_STAGING_DISTANCE_WU = 1100;
 /** Seconds of invulnerability after undock / soft respawn window extension (overnight B1). */
 export const UNDOCK_INVULN_S = 8;
-/**
- * SEED-SW-16 — the tap-dash's grace window. From the dash impulse, damage packets against the
- * player are rejected for this long: dodging through a closing gap is a skill read, not a
- * contact trade. The window rides the same flag + expiry the undock grace uses (the generic
- * `_invulnUntil` sweep clears it), never a held boost — only the dash's own press arms it.
- */
-export const DASH_IFRAME_S = 0.2;
-
 // One vocabulary: the emitter validates against the same table the downstream readers use
 // (src/combat/killCausality.js), so a new cause cannot silently degrade to GENERIC downstream.
 const KILL_PRESENTATION_CAUSES = new Set(Object.values(KillCause));
@@ -437,18 +430,11 @@ export const combat = {
     });
     ctx.bus.on('dock:undocked', () => { wakeQuiet(); this.setPlayerDocked(false); });
     ctx.bus.on('player:recoveryRequested', (payload) => { wakeQuiet(); this.recoverPendingPlayer(payload || {}); });
-    // SEED-SW-16 — the dash's grace window. Only the player hull is armed (NPC craft have no
-    // dash); the generic `_invulnUntil` sweep in update() expires it. A held boost never emits
-    // ship:dash, so the window is the tap alone.
-    ctx.bus.on('ship:dash', (p) => {
-      const state = this.state;
-      if (!state || !p || p.shipId !== state.playerId) return;
-      const player = state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(state.playerId) : null;
-      if (!player) return;
-      player.flags = player.flags || {};
-      player.flags.invuln = true;
-      player._invulnUntil = (state.simTime || 0) + DASH_IFRAME_S;
+    // The roll is the only dodge that keeps the pilot safe, and only through its middle. Remember
+    // when it began; update() opens the window. A held or tapped boost gives no safety at all.
+    this._rollStart = null;
+    ctx.bus.on('ship:breakRoll', (p) => {
+      if (p && this.state && p.shipId === this.state.playerId) this._rollStart = p.at;
     });
     const clearPendingDefeat = () => {
       wakeQuiet();
@@ -1500,6 +1486,8 @@ export const combat = {
 
   update(dt, state) {
     ensureCombatRuntime(this);
+    // Above the quiet return below: a full-shield pilot in a calm fight must still be made safe.
+    if (this._rollStart != null) this._openRollWindow(state);
     if (this.kernel && typeof this.kernel.stepPlayerFieldRepair === 'function') {
       this.kernel.stepPlayerFieldRepair();
     }
@@ -1588,6 +1576,22 @@ export const combat = {
       publishCombatQuiet(state, false);
     }
     if (this.kernel) this.kernel.postPhysics(dt);
+  },
+
+  /** Nothing hurts the pilot through the middle of a roll. The ordinary `_invulnUntil` sweep ends it. */
+  _openRollWindow(state) {
+    const { lockWindowStartS, lockWindowEndS } = BREAK_ROLL_TUNING;
+    if (state.simTime < this._rollStart + lockWindowStartS) return;
+    const until = this._rollStart + lockWindowEndS;
+    this._rollStart = null;
+    const player = state.entities.get(state.playerId);
+    if (!player || !player.alive || state.simTime >= until) return;
+    player.flags = player.flags || {};
+    // A longer grace, such as the one after leaving a dock, stands as it is.
+    if (player.flags.invuln && !(player._invulnUntil < until)) return;
+    player.flags.invuln = true;
+    player._invulnUntil = until;
+    this._combatQuiet = null;
   },
 
   // Continuous beam weapons (weapons.js) push a ray per firing beam into state.combat.beams each tick

@@ -91,7 +91,14 @@ function mount(t) {
     }
     restore();
   });
-  return { doc, state, bus, comms, cues, speeches, missionHost, advanceTime, press,
+  // Space skips a line in a dock only.
+  const skip = () => {
+    const was = [state.ui.docked, screen];
+    [state.ui.docked, screen] = [true, 'station'];
+    press('Space');
+    [state.ui.docked, screen] = was;
+  };
+  return { doc, state, bus, comms, cues, speeches, missionHost, advanceTime, press, skip,
     setScreen: (name) => { screen = name; },
     line: () => doc.querySelector('.sf-speaker__line')?.textContent || null };
 }
@@ -145,6 +152,10 @@ test('the live episode clear puts Kiln, the payout and one hero stinger on the s
   ]);
 
   h.press('Space');
+  assert.equal(h.line(), row.kilnLine, 'in flight Space rolls the ship and leaves the radio alone');
+  assert.equal(h.doc.querySelector('.sf-speaker__controls').querySelectorAll('kbd')[0].hidden, true,
+    'so the card names no key for Skip');
+  h.skip();
   assert.equal(h.line(), null);
   h.press('KeyR');
   assert.equal(h.line(), row.kilnLine);
@@ -189,11 +200,11 @@ test('the queue waits for a lull, puts authored dialogue first and drops chatter
   h.doc.body.removeAttribute('data-sf-voice-seat');
   h.comms.tickLines();
   assert.equal(h.line(), opening.text);
-  h.press('Space');
+  h.skip();
   assert.equal(h.line(), 'First.');
-  h.press('Space');
+  h.skip();
   assert.equal(h.line(), 'Second.');
-  h.press('Space');
+  h.skip();
   assert.equal(h.line(), null);
 
   spawnBoss();
@@ -246,10 +257,10 @@ test('the active payout returns ahead of later payouts after the map and danger 
   assert.equal(h.line(), first);
   assert.deepEqual(h.speeches.map(({ text }) => text), [first, first, first]);
   assert.deepEqual(h.cues.map(({ id }) => id), ['sfx_mission_complete']);
-  h.press('Space');
+  h.skip();
   assert.equal(h.line(), second);
   assert.deepEqual(h.cues.map(({ id }) => id), ['sfx_mission_complete', 'sfx_mission_complete']);
-  h.press('Space');
+  h.skip();
   assert.equal(h.line(), null);
 });
 
@@ -264,7 +275,7 @@ test('a pad tap replays a mission failure in a lull and hands Bomb its edge when
     { id: 'deny', hero: true, duck: true },
   ]);
   const outcome = h.line();
-  h.press('Space');
+  h.skip();
 
   const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
   const oldGetGamepads = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
@@ -296,7 +307,7 @@ test('a pad tap replays a mission failure in a lull and hands Bomb its edge when
   assert.equal(h.cues.length, 1);
   assert.deepEqual(h.speeches.map((line) => line.text), [outcome, outcome]);
 
-  h.press('Space');
+  h.skip();
   assert.equal(pressY(true), false);
   h.doc.body.setAttribute('data-hud-attention', resolveHudAttention(h.state, {
     lastPlayerHullHitAt: h.state.simTime,

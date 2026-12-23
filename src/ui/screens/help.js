@@ -137,7 +137,7 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
   ['Station tab: next', 'tabNext', (g) => g],
   ['Travel burn', 'travelBurn', (g) => g],
   ['Auto-target', 'autoTarget', (g) => g],
-  // FB-003 chord layer — LB is the survey/deploy layer, RB the combat-state layer.
+  // FB-003 chord layer — LB is the shift.
   ['Scanner pulse', 'scanPulse', (g) => g],
   ['Pin (anchor)', 'pin', (g) => g],
   ['Pull (gravity well)', 'pull', (g) => g],
@@ -153,8 +153,9 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
   ['Chase / overhead camera', 'steeringView', (g) => g],
   ['Telekinesis (opens one box; RT throws along your aim)', 'telekinesis', (g) => g],
   ['Target object (Shift-Tab)', 'cycleObject', (g) => g],
-  ['Break roll left (flick the move stick left twice, or tap twice on a strafe key)', 'breakLeft', (g) => g],
-  ['Break roll right (flick the move stick right twice, or tap twice on a strafe key)', 'breakRight', (g) => g],
+  ['Roll', 'breakRoll', (g) => g],
+  ['Roll left (flick the move stick left twice)', 'breakLeft', (g) => g],
+  ['Roll right (flick the move stick right twice)', 'breakRight', (g) => g],
   ['Reel the Rope in', 'reelIn', (g) => g],
   ['Reel the Rope out', 'reelOut', (g) => g],
 ]);
@@ -181,8 +182,7 @@ const GAMEPAD_ROW_ORDER = Object.freeze([
   'Shield pylons (place / link / recall)',
   'Chase / overhead camera',
   'Telekinesis (opens one box; RT throws along your aim)', 'Target object (Shift-Tab)',
-  'Break roll left (flick the move stick left twice, or tap twice on a strafe key)',
-  'Break roll right (flick the move stick right twice, or tap twice on a strafe key)',
+  'Roll', 'Roll left (flick the move stick left twice)', 'Roll right (flick the move stick right twice)',
   'Reel the Rope in', 'Reel the Rope out',
 ]);
 
@@ -325,6 +325,7 @@ export function controlSections(state) {
       ...(bound('strafeLeft') ? [['Lateral thruster (left)', 'strafeLeft']] : []),
       ...(bound('strafeRight') ? [['Lateral thruster (right)', 'strafeRight']] : []),
       ['Brake / full stop', 'brake'],
+      ['Roll out of the way: toward the turn key you hold, or away from your sight. Missiles lose you and nothing hits you halfway through', 'breakRoll'],
       ['Boost (hold) / Dash (tap)', 'boost'],
       ['Fire weapons', 'fire'],
       // What is actually fitted, and what its fitted modifiers change (the compiled result, in plain words).
@@ -459,6 +460,7 @@ const RIG_STATIONS = Object.freeze([
   { id: 'mine', action: 'mine', verb: 'Mine beam', part: 'mining', fx: 'mine', partName: 'mining head', side: 'right', padAction: 'mine' },
   { id: 'scanPulse', action: 'scanPulse', verb: 'Scan', part: 'helm', fx: 'none', partName: 'scanner', side: 'right', padAction: 'scanPulse' },
   { id: 'reverse', action: 'reverse', verb: 'Reverse', part: 'bow', fx: 'retro', partName: 'bow', side: 'right', stick: 'down' },
+  { id: 'breakRoll', action: 'breakRoll', verb: 'Roll', part: 'flankR', fx: 'flankR', partName: 'both thrusters', side: 'right', padAction: 'breakRoll' },
   { id: 'strafeRight', action: 'strafeRight', verb: 'Lateral right', part: 'flankR', fx: 'flankR', partName: 'starboard thruster', side: 'right' },
   { id: 'countermeasure', action: 'countermeasure', verb: 'Countermeasure', part: 'belly', fx: 'belly', partName: 'belly', side: 'right', padAction: 'countermeasure' },
   { id: 'boost', action: 'boost', verb: 'Boost', part: 'bloom', fx: 'bloom', partName: 'drive', side: 'right', padAction: 'boost' },

@@ -12,7 +12,7 @@
 // Slice choices reach the sim through the input system's applyWheelVerb — a direct call on the
 // main lane, a 'wheelVerb' DOM descriptor through the lane facade under worker sim.
 
-import { contextActionAllowed } from '../data/inputContexts.js';
+import { contextActionAllowed, contextUiAllowed } from '../data/inputContexts.js';
 import { PLANET_REGION_RANK } from '../data/planets.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { registerScreenHandler, selectedWorldSiteTarget } from '../core/inputCapture.js';
@@ -43,6 +43,8 @@ export const SLICES = Object.freeze([
   // R17: the skim scoop is a deliberate, labelled choice inside a planet's skim band (it used to
   // hide behind key 5). Shown only where it harvests.
   { action: 'scoop',            label: 'Scoop',        icon: 'cargo',    phase: 'tap', needsBand: true },
+  // The pad's way to the bag; the keyboard has its own key. The interface owns it, not the ship.
+  { action: 'cargo',            label: 'Cargo bag',    icon: 'cargo',    phase: 'tap', uiEvent: 'ui:toggleCargo' },
   { action: 'cloak',            label: 'Cloak',        icon: 'pod',      phase: 'tap', needsCloak: true },
   { action: 'countermeasure',   label: 'Counter',      icon: 'shield',   phase: 'tap' },
   { action: 'cycleBomb',        label: 'Bomb type',    icon: 'munitions', phase: 'tap' },
@@ -83,6 +85,7 @@ function cloakFitted(state) {
 /** Is this slice usable in the place the player is standing? Mirrors the tick's gates. */
 function sliceAllowed(state, slice, callinPending = 0) {
   if (slice.mineSlice) return !isSwarmControls(state);
+  if (slice.uiEvent) return !isSwarmControls(state) && contextUiAllowed(state, slice.action);
   if (!contextActionAllowed(state, slice.action)) return false;
   if (slice.needsCloak && !cloakFitted(state)) return false;
   if (slice.needsSite && !selectedWorldSiteTarget(state)) return false;
@@ -285,6 +288,7 @@ export function createContextWheel(ctx) {
   }
 
   function applyVerb(slice) {
+    if (slice.uiEvent) { bus.emit(slice.uiEvent); return true; }
     return sendWheelVerb(ctx, { action: slice.action, phase: slice.phase });
   }
 

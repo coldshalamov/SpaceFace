@@ -15,7 +15,7 @@ The browser launcher serves the same game on the same address, so saves are shar
 browser and the desktop app.
 
 On a gamepad the player flies with twin sticks: left stick moves, right stick aims, RT fires, LT is
-the Rope, RB boosts, LB toggles the Plow, A/B/X/Y are Pull/Shove/Pin/Bomb. Prompts print the
+the Rope, RB rolls, left-stick click boosts, LB toggles the Plow, A/B/X/Y are Pull/Shove/Pin/Bomb. Prompts print the
 connected pad's face-button letters or PlayStation shapes. Rumble follows impacts, Rope tension and
 verbs. Unplugging a pad pauses the flight and shows "Controller disconnected — keyboard and mouse are live."
 

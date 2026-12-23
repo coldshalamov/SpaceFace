@@ -23,13 +23,13 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
   assert.deepEqual(stock.find(([label]) => label === 'Chase / overhead camera'),
     ['Chase / overhead camera', null, 'R3']);
   assert.deepEqual(stock[2], ['Fire', null, 'RT / R2']);
-  // CONTROLLER-1: RT fire, LT the Line, RB boost, L3 brake, the five powers in rank order
+  // CONTROLLER-1: RT fire, LT the Line, RB rolls, L3 boost, D-pad right brakes, the five powers in rank order
   // (A Pull, B Shove, X Pin, Y Bomb, LB Plow), D-pad up interact, View map, hold-D-pad-down
   // the one context wheel, hold-LB the chord layer. Overflow verbs are wheel slices.
   assert.deepEqual(stock[3], ['Mine beam', null, 'D-Pad Left']);
-  assert.deepEqual(stock[4], ['Boost', null, 'RB / R1']);
+  assert.deepEqual(stock[4], ['Boost', null, 'L3']);
   assert.deepEqual(stock[5], ['Context wheel (hold: aim a slice, release to choose)', null, 'hold D-Pad Down']);
-  assert.deepEqual(stock[6], ['Brake / full stop', null, 'L3']);
+  assert.deepEqual(stock[6], ['Brake / full stop', null, 'D-Pad Right']);
   assert.deepEqual(stock[7], ['Shove: blasts things back', null, 'B / ○']);
   assert.deepEqual(stock[8], ['Accept / confirm', null, 'A / Cross']);
   assert.deepEqual(stock[9], ['Rope', null, 'LT / L2']);
@@ -45,7 +45,7 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
   assert.deepEqual(stock[27], ['Pin (anchor)', null, 'X / □']);
   assert.deepEqual(stock[28], ['Pull (gravity well)', null, 'A / Cross']);
   assert.deepEqual(stock[29], ['Plow (clearing wedge)', null, 'LB / L1']);
-  assert.deepEqual(stock[33], ['Cargo bag (open / close)', null, 'D-Pad Right']);
+  assert.deepEqual(stock[33], ['Cargo bag (open / close)', null, 'hold D-Pad Down — context wheel']);
   const taught = [
     ['fire', 'Fire'], ['mine', 'Mine beam'], ['boost', 'Boost'], ['contextWheel', 'Context wheel (hold: aim a slice, release to choose)'],
     ['brake', 'Brake / full stop'],
@@ -65,8 +65,9 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
     ['deployShieldPylon', 'Shield pylons (place / link / recall)'],
     ['steeringView', 'Chase / overhead camera'],
     ['telekinesis', 'Telekinesis (opens one box; RT throws along your aim)'], ['cycleObject', 'Target object (Shift-Tab)'],
-    ['breakLeft', 'Break roll left (flick the move stick left twice, or tap twice on a strafe key)'],
-    ['breakRight', 'Break roll right (flick the move stick right twice, or tap twice on a strafe key)'],
+    ['breakRoll', 'Roll'],
+    ['breakLeft', 'Roll left (flick the move stick left twice)'],
+    ['breakRight', 'Roll right (flick the move stick right twice)'],
     ['reelIn', 'Reel the Rope in'], ['reelOut', 'Reel the Rope out'],
   ];
   assert.deepEqual(taught.map(([action]) => action).sort(), Object.keys(GAMEPAD_DEFAULT_BINDINGS).sort());

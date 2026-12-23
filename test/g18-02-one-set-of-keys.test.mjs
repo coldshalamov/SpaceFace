@@ -11,6 +11,7 @@ import { resolveActionCodes, resolveActionLabel } from '../src/data/inputBinding
 import { createSwarmCallinsDirector } from '../src/systems/swarmCallins.js';
 import {
   contextActionAllowed,
+  contextUiAllowed,
   contextHelpRows,
   inputContextFor,
 } from '../src/data/inputContexts.js';
@@ -132,10 +133,10 @@ test('G18-02: every wheel slice is a context-legal action — nothing is unreach
   // in authored order — the beacon keeps its seat because open space is its only context.
   const actions = slices.map((s) => s.action);
   assert.deepEqual(actions,
-    ['cloak', 'countermeasure', 'cycleBomb', 'autoFire', 'travelBurn', 'cruise', 'deployBeacon', 'jettisonLot'],
+    ['cargo', 'cloak', 'countermeasure', 'cycleBomb', 'autoFire', 'travelBurn', 'cruise', 'deployBeacon'],
     'free-flight ring: first eight non-contextual slices');
   for (const s of slices) {
-    assert.equal(contextActionAllowed(st, s.action), true, `${s.action} allowed in its context`);
+    assert.equal(s.uiEvent ? contextUiAllowed(st, s.action) : contextActionAllowed(st, s.action), true, `${s.action} allowed in its context`);
   }
   // The site beam and the scoop are contextual — hidden until their context, not dead.
   assert.ok(!actions.includes('siteBeam'));
@@ -156,10 +157,10 @@ test('G18-02: the Cloak slice shows only for a pilot who can cloak', () => {
   const bare = createGameState(7);
   assert.ok(!contextWheelSlices(bare).some((s) => s.action === 'cloak'),
     'a pilot without a cloak is not offered the Cloak slice');
-  // The freed seat is not wasted: the cap now surfaces the pylon in free flight.
+  // The freed seat is not wasted: the cap now surfaces the jettison in free flight.
   const withoutCloak = contextWheelSlices(bare).map((s) => s.action);
   assert.equal(withoutCloak.length, 8, 'the ring stays full');
-  assert.ok(withoutCloak.includes('deployShieldPylon'),
+  assert.ok(withoutCloak.includes('jettisonLot'),
     'the seat the dead slice held goes to the next legal verb');
   // A fitted shroud: the sim publishes `available` in the massline2 mirror and the slice returns.
   bare.massline2 = { cloak: { available: true } };
@@ -303,8 +304,9 @@ test('G18-02/CONTROLLER-1: the pad speaks the same table — hold D-pad down is 
   const m = GAMEPAD_DEFAULT_BINDINGS;
   assert.deepEqual([...m.massline], ['l2']);        // LT the Line
   assert.deepEqual([...m.fire], ['r2']);
-  assert.deepEqual([...m.boost], ['r1']);           // RB boost (held)
-  assert.deepEqual([...m.brake], ['l3']);           // click the drive stick for a full stop
+  assert.deepEqual([...m.breakRoll], ['r1']);       // RB rolls
+  assert.deepEqual([...m.boost], ['l3']);           // click the drive stick to boost
+  assert.deepEqual([...m.brake], ['dRight']);       // D-pad right is full stop
   assert.deepEqual([...m.dock], ['dUp']);           // D-pad up interact
   assert.deepEqual([...m.contextWheel], ['dDown']); // hold D-pad down: the wheel
   assert.deepEqual([...m.map], ['view']);
@@ -319,9 +321,8 @@ test('G18-02/CONTROLLER-1: the pad speaks the same table — hold D-pad down is 
   assert.deepEqual([...m.scanPulse], ['l1+cancel']);
   // The beam and the lash keep real seats — a held verb needs a button's two edges.
   assert.deepEqual([...m.mine], ['dLeft']);
-  assert.deepEqual([...m.gyreSnare], ['r1+alt']);
-  // The bag gets the last free D-pad seat — tap right to open, tap again (or B) to close.
-  assert.deepEqual([...m.cargo], ['dRight']);
+  assert.deepEqual([...m.gyreSnare], ['l1+alt']);
+  assert.deepEqual([...m.cargo], []);               // the bag is a wheel slice on a pad
   // Overflow verbs hold no pad seat — they live on the wheel.
   for (const a of ['travelBurn', 'cycleBomb', 'siteBeam',
     'cloak', 'cruise', 'deployBeacon', 'deployShieldPylon', 'jettisonLot']) {

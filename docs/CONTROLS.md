@@ -18,7 +18,7 @@ arrow.
 | Right stick | Aim | The reticle rides the stick; the nose chases it |
 | **RT** | Fire | Analog trigger; hold to keep firing |
 | **LT** | The Line | Tap to latch / throw; hold to reel in (hold + reverse pays out). Same grammar as RMB |
-| **RB** | Boost | Hold to boost; **tap + a direction = dash** |
+| **RB** | Roll | One press, one dodge: the way the left stick is pushed, otherwise away from the sight. A quick double flick of the left stick rolls too |
 | **LB** | Plow (5) | Tap to turn the clearing wedge on or off |
 | **A** (Cross) | Pull (1) | Gravity well at the aim point; grips a locked target harder |
 | **B** (Circle) | Shove (2) | Repulsor pulse; sets off every armed charge and drift bomb |
@@ -27,11 +27,11 @@ arrow.
 | D-pad up | Interact (E) | Dock, pads, the depot — the same one interact verb everywhere |
 | D-pad down | More (Q) | **Hold** for the context wheel; the right stick picks a slice, release to choose |
 | D-pad left | Mine | Hold to run the mining beam |
-| D-pad right | Cargo bag | Tap to open; tap again (or B) to close |
+| D-pad right | Brake | Full stop |
 | **R3** | Chase camera | Toggles chase / overhead |
 | **Start / Menu** | Pause | Pause → Mission Log, Settings, quit |
 | **View / Back** | Map (Adventure), scoreboard (Swarm) | View again or B closes the map |
-| L3 | Brake | Click the drive stick for a full stop |
+| **L3** | Boost | Click the drive stick: boost stays on until the stick centres, you click again, or the tank is empty |
 | Guide / Home | Codex | Journal and codex |
 
 ### Shift layer (hold LB)
@@ -45,10 +45,10 @@ solo verb stays quiet for the hold; the modifier's own verb keeps working.
 | LB + B | Scanner pulse |
 | LB + D-pad up | Auto-target / draw-to-fly toggle |
 | LB + R3 | Cycle target |
-| RB + Y | Gyre Snare — hold to gather, release to throw |
+| LB + Y | Gyre Snare — hold to gather, release to throw |
 
 Everything else (travel burn, bullet time, cloak, cruise, deploy beacon, shield pylon, jettison lot,
-ordnance cycle, site beam) is a slice on the held **D-pad down** wheel, exactly like Q on the
+ordnance cycle, site beam, the cargo bag) is a slice on the held **D-pad down** wheel, exactly like Q on the
 keyboard. Those verbs are rebindable to a real button in Settings if a player wants one.
 
 ## Menus and screens

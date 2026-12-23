@@ -1,9 +1,8 @@
-// SEED-SW-16 — the tap-dash grants a short grace window against damage packets.
+// The roll's safety window (FND-PLAY-BREAK-ROLL): nothing hurts the pilot from 0.10 s to 0.35 s of a
+// roll, and nothing else in flight gives any safety.
 //
-// Focused deterministic harness (the charge-cells pattern): a real simulation with the combat
-// service, the player hull, and the live damage router. The window is armed by the same
-// ship:dash event the dash state machine already emits, rides the same flag + expiry sweep the
-// undock grace uses, and only ever arms the player hull.
+// A real simulation with the combat service, the player hull and the live damage router, stepped from a
+// quiet fight with a full shield: the case where the combat walk has latched itself off.
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -11,7 +10,6 @@ import { createSimulation } from '../src/core/sim.js';
 import { combat } from '../src/systems/combat.js';
 import { ships, fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { DASH_IFRAME_S } from '../src/systems/combat.js';
 
 const DT = 1 / 60;
 let sim;
@@ -40,45 +38,59 @@ function spawnPlayer() {
   return player;
 }
 
-function routePacket(targetId) {
-  return sim.helpers.routeCombatDamage({
-    attackerId: null,
-    targetId,
-    packet: { channels: { kinetic: 5 }, statuses: [] },
-    origin: { kind: 'test' },
-  });
+function quietPilot() {
+  const player = spawnPlayer();
+  for (let i = 0; i < 600 && !sim.registry.get('combat')._combatQuiet; i++) sim.step(DT);
+  assert.ok(sim.registry.get('combat')._combatQuiet, 'setup: a calm fight latches the combat walk off');
+  return player;
 }
 
-test('the dash press arms a short window that rejects damage against the player', () => {
-  const player = spawnPlayer();
-  const { state, bus } = sim;
-  assert.notEqual(routePacket(player.id).reason, 'target_invulnerable', 'no window before the dash');
+const step = (seconds) => { for (let i = 0; i < Math.round(seconds / DT); i++) sim.step(DT); };
+const roll = (id) => sim.bus.emit('ship:breakRoll', { shipId: id, dir: 1, at: sim.state.simTime });
 
-  bus.emit('ship:dash', { shipId: player.id, impulse: 40 });
-  assert.equal(player.flags.invuln, true, 'the dash arms the flag');
-  assert.ok(Math.abs(player._invulnUntil - ((state.simTime || 0) + DASH_IFRAME_S)) < 1e-9);
+function hit(target) {
+  return sim.helpers.routeCombatDamage({
+    attackerId: null, targetId: target.id,
+    packet: { channels: { kinetic: 5 }, statuses: [] },
+    origin: { kind: 'test' },
+  }).reason !== 'target_invulnerable';
+}
 
-  const refused = routePacket(player.id);
-  assert.equal(refused.ok, false);
-  assert.equal(refused.reason, 'target_invulnerable', 'a packet inside the window is rejected');
+test('a hit through the middle of a roll does nothing; before and after, it hurts', () => {
+  for (const [at, hurts] of [[0.05, true], [0.2, false], [0.3, false], [0.4, true]]) {
+    const player = quietPilot();
+    roll(player.id);
+    step(at);
+    assert.equal(hit(player), hurts, `${at} s into the roll`);
+  }
 });
 
-test('the window expires on its own through the ordinary invuln sweep', () => {
-  const player = spawnPlayer();
-  const { state, bus } = sim;
-  bus.emit('ship:dash', { shipId: player.id, impulse: 40 });
-  // The combat tick runs the generic `_invulnUntil` expiry; one full window plus a tick is past it.
-  for (let i = 0; i < Math.ceil((DASH_IFRAME_S + DT) / DT); i++) sim.step(DT);
-  assert.equal(player.flags.invuln, false, 'the sweep clears the expired window');
-  assert.notEqual(routePacket(player.id).reason, 'target_invulnerable', 'hull takes damage again');
+test('boost gives no safety', () => {
+  const player = quietPilot();
+  sim.bus.emit('ship:dash', { shipId: player.id, impulse: 40 });
+  sim.bus.emit('ship:boostStart', { shipId: player.id });
+  for (let i = 0; i < 24; i++) { sim.step(DT); assert.equal(player.flags.invuln, false); }
+  assert.equal(hit(player), true);
 });
 
-test('only the player hull is armed — a hostile craft gains nothing from the event', () => {
-  const player = spawnPlayer();
+test('a roll never shortens a longer grace, such as leaving a dock', () => {
+  const player = quietPilot();
+  player.flags.invuln = true;
+  player._invulnUntil = sim.state.simTime + 5;
+  const until = player._invulnUntil;
+  roll(player.id);
+  step(1);
+  assert.equal(player._invulnUntil, until);
+  assert.equal(hit(player), false);
+});
+
+test('an enemy roll gives nobody safety', () => {
+  const player = quietPilot();
   const raider = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
     isPlayer: false, team: 1, pos: { x: 60, z: 0 }, rot: 0,
   }));
-  sim.bus.emit('ship:dash', { shipId: raider.id, impulse: 40 });
-  assert.notEqual(raider.flags && raider.flags.invuln, true, 'no i-frames for NPC craft');
-  assert.notEqual(player.flags && player.flags.invuln, true, 'the player hull is untouched by another hull dash');
+  roll(raider.id);
+  step(0.2);
+  assert.equal(hit(raider), true);
+  assert.equal(hit(player), true);
 });

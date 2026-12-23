@@ -39,7 +39,7 @@ In Swarm the pilot cannot be hurt until the first real input of a round, and on 
 ### Events
 
 - Emits: `combat:damage`, `shieldDown` (from `damage.js`), `entity:killed`, `shieldRestored`, `combat:baseDestroyed`, `loot:drop`, `player:death`, `game:over`, `player:respawn`, `combat:fire` (from `combat.js`), `weapons:vent` (`weapons.js`), `combat:tumbled` (`tumbleStates.js`), `combat:collisionConsequence`, `dyingHull:begin`, `dyingHull:ruptured`, `combat:outcome`, `combat:aftermathChoices`, `hullBurst:activated`, `hullBurst:hit`, `hullBurst:released`, `hullBurst:ended`.
-- `combat.js` listens: `projectile:hit`, `tether:whipImpact`, `dock:docked`, `dock:undocked`, `player:recoveryRequested`, `ship:dash`, `save:loaded`.
+- `combat.js` listens: `projectile:hit`, `tether:whipImpact`, `dock:docked`, `dock:undocked`, `player:recoveryRequested`, `ship:breakRoll`, `save:loaded`.
 - Hit presentation rides the committed picture: renderers (`src/render/feel.js`, `src/render/shipMicroMotion.js`) subscribe to `combat:damage` with `committedPresentation: true`, so the flash lands when the presented clock reaches the hit's tick.
 
 ### Data tables read
@@ -64,7 +64,7 @@ Damage model (`DAMAGE_MODEL`): channels `kinetic, thermal, ion, plasma, phase`. 
 
 Ships: the starter hull is the Hitch (id `ship_kestrel`) with hull 170, shield 40, `baseShieldRegen` 8. A hull's shield starts regenerating after `shieldRegenDelay` (entity default 3 s) with no damage; rate is `shieldRegenRate` per second.
 
-Grace windows: `UNDOCK_INVULN_S` 8 s, `DASH_IFRAME_S` 0.2 s. Difficulty (`DIFFICULTY_PROFILES`, player outgoing / incoming): casual 1.30 / 0.40, standard 1.15 / 0.50, veteran 1.0 / 1.0, ironman 1.0 / 1.0. NPC against NPC is always 1. A live Survival run is exempt from the profile and pacing. Defeat mercy: `DEFEAT_STREAK_MERCY_MIN` 2 defeats inside `DEFEAT_STREAK_WINDOW_S` 1200 s ease incoming by `DEFEAT_STREAK_MERCY_SCALE` 0.82 (casual and standard only). Pacing: incoming floor 0.55, outgoing cap 1.25. Swarm newcomer ease (`swarmNewcomerIncomingScale`, stake `exhibition`, rounds 1 to 3): 0.35, 0.55, 0.75; rim slam and crusher jaws are not eased.
+Grace windows: `UNDOCK_INVULN_S` 8 s; the roll, from 0.10 s to 0.35 s after it starts (`BREAK_ROLL_TUNING` in `flightV3.js`). Boost gives none. Difficulty (`DIFFICULTY_PROFILES`, player outgoing / incoming): casual 1.30 / 0.40, standard 1.15 / 0.50, veteran 1.0 / 1.0, ironman 1.0 / 1.0. NPC against NPC is always 1. A live Survival run is exempt from the profile and pacing. Defeat mercy: `DEFEAT_STREAK_MERCY_MIN` 2 defeats inside `DEFEAT_STREAK_WINDOW_S` 1200 s ease incoming by `DEFEAT_STREAK_MERCY_SCALE` 0.82 (casual and standard only). Pacing: incoming floor 0.55, outgoing cap 1.25. Swarm newcomer ease (`swarmNewcomerIncomingScale`, stake `exhibition`, rounds 1 to 3): 0.35, 0.55, 0.75; rim slam and crusher jaws are not eased.
 
 Starter gun (`wpn_pulse_laser_s`): dmg 10, rof 5.5, dps 55, heat 6 a shot, dissipation 16 a second, impulse 84. NPC copies use `npcProfile` (dmg 5, heat 8, dissipation 12). Autocannon S: dmg 16, rof 3.0, armorPierce 0.65. Heat: `PLAYER_GUN_LOCK_S` 1.2 s lock for the overheated gun only; `FEATHER_BAND` 0.6 of heatMax, then a trigger release dumps heat in about 0.35 s. NPC mounts vent ship-wide for `2 / 1.15` s. Weapon recharge and heat dissipation run at 1.15 times base (`WEAPON_RECHARGE_MULT`).
 

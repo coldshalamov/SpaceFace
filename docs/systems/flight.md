@@ -149,8 +149,8 @@ Input:
   `ORBIT_ASSIST_TUNING_V1.tangentAlignTimeS` 0.55; engage dwell `chordDwellS` 0.4.
 
 Default keys (pilot): W/Up forward, S/Down reverse, A/D and Left/Right arrows turn the nose, ,/. strafe,
-X brake, Shift boost, F Rope (tap to latch, tap again to let go), Q context wheel, 1 Pull, 2 Shove, 3 Pin, 4 Bomb, 5 Plow (the `rig` verb), C scanner,
-G mining beam, V cloak. Pad: LT is the Rope, RB boosts (tap plus direction dashes).
+X brake, Space roll, Shift boost, F Rope (tap to latch, tap again to let go), Q context wheel, 1 Pull, 2 Shove, 3 Pin, 4 Bomb, 5 Plow (the `rig` verb), C scanner,
+G mining beam, V cloak. Pad: LT is the Rope, RB rolls, left-stick click boosts until the stick centres, D-pad right is full stop.
 
 Flight HUD right column above the minimap is one seat: a prompt-deck decision card owns it, and
 while one is shown the contacts roster yields (hides) and returns when the card closes. The

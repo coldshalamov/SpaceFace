@@ -335,7 +335,7 @@ export function projectPilotFlightControls({
 /** Flight actions the default route teaches. Interface keys live in `src/ui/bindings.js`. */
 export const TAUGHT_FLIGHT_ACTIONS = Object.freeze([
   'forward', 'reverse', 'brake', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight',
-  'boost', 'fire', 'autoFire', 'countermeasure', 'tether', 'reelIn', 'reelOut', 'contextWheel',
+  'breakRoll', 'boost', 'fire', 'autoFire', 'countermeasure', 'tether', 'reelIn', 'reelOut', 'contextWheel',
   'pull', 'shove', 'pin', 'bomb', 'rig', 'cycleBomb',
   'siteBeam', 'scanPulse', 'cruise', 'deployShieldPylon',
 ]);
@@ -416,7 +416,7 @@ function applyFlightKeyTransition(keys, nextKeys) {
 const SAMPLED_EDGE_ACTIONS = new Set([
   'tether', 'fire', 'pull', 'shove', 'pin', 'bomb', 'rig', 'scanPulse', 'cruise', 'deployBeacon',
   'cycleBomb', 'cloak', 'travelBurn', 'jettisonLot', 'deployShieldPylon', 'autoFire',
-  'countermeasure', 'scoop',
+  'countermeasure', 'scoop', 'breakRoll',
 ]);
 
 // Do not let held menu confirmations fire on the first flight tick. Steering stays live.
@@ -446,8 +446,8 @@ const GAMEPAD_LIFECYCLE_QUARANTINE_ACTIONS = Object.freeze([
   'massline', 'countermeasure', 'travelBurn', 'autoTarget', 'shove',
   'bomb', 'cycleBomb',
   'scanPulse', 'cruise', 'deployBeacon', 'pin', 'pull', 'rig',
-  'siteBeam', 'cloak', 'jettisonLot', 'deployShieldPylon',
-  // gyreSnare is a held pad chord (RB+Y): a grip held across a dock or tab-hide must not
+  'siteBeam', 'cloak', 'jettisonLot', 'deployShieldPylon', 'breakRoll',
+  // gyreSnare is a held pad chord (LB+Y): a grip held across a dock or tab-hide must not
   // re-fire the beam the moment the pad publishes again.
   'gyreSnare', 'reelIn', 'reelOut',
   ...GAMEPAD_LIFECYCLE_CONTINUOUS_ACTIONS,
@@ -463,6 +463,12 @@ function freshGamepadLifecycleQuarantine({ continuous = false } = {}) {
   return q;
 }
 
+// A move stick pushed this far sideways names the side of a pad roll.
+const ROLL_STICK_SIDE = 0.35;
+// A sight within about two degrees of the nose counts as dead ahead.
+const ROLL_AHEAD_SINE = 0.035;
+// The stick crossing its centre on the way to the other side is not a stick let go.
+const STICK_BOOST_CENTRE_S = 0.15;
 // Mouse-wheel winch: how long one notch runs the motor, and the most a fast roll can bank.
 const REEL_NOTCH_S = 0.2;
 const REEL_NOTCH_MAX_S = 0.6;
@@ -1935,6 +1941,7 @@ export const input = {
     // connected neutral sample before a hold can become authoritative again.
     this._gamepadLifecycleQuarantine = freshGamepadLifecycleQuarantine({ continuous: true });
     resetHoldToggleLatches(this._holdToggleLatches, this._holdToggleEdges);
+    this._stickBoost = null;
     if (this._edgePrev) {
       for (const action in this._edgePrev) this._edgePrev[action] = false;
     }
@@ -2073,6 +2080,40 @@ export const input = {
     return !!(gp && gp.isConnected() && contextActionAllowed(this.state, action)
       && this._gamepadLifecycleActionAllowed(action)
       && gp.actions[action] && gp.actions[action].held);
+  },
+
+  /** One press is one roll. The side is the turn key held (on a pad, the way the move stick is
+   *  pushed), otherwise away from the sight; a sight dead ahead rolls left. Flight rolls on the
+   *  rising edge of breakLeft / breakRight, so a press sets one of them for exactly this tick. */
+  _sampleRoll(state, inp, p, keyPress, { padPress, stickX, left, right }) {
+    let roll = 0;
+    if (keyPress || padPress) {
+      roll = keyPress
+        ? (this._held(state, 'yawRight') ? 1 : 0) - (this._held(state, 'yawLeft') ? 1 : 0)
+        : Math.abs(stickX) >= ROLL_STICK_SIDE ? Math.sign(stickX) : 0;
+      if (!roll) roll = Math.sin((inp.aimAngle || 0) - (p?.rot || 0)) < -ROLL_AHEAD_SINE ? 1 : -1;
+    }
+    if (roll < 0 || (!roll && left)) inp.breakLeft = true; else delete inp.breakLeft;
+    if (roll > 0 || (!roll && right)) inp.breakRight = true; else delete inp.breakRight;
+  },
+
+  /** Boost on the stick click latches: nobody can hold a thumbstick down and steer with it. It stays
+   *  on until the stick rests at centre, a second click, the brake, or an empty tank. Boost on any
+   *  other pad button is an ordinary hold. */
+  _padStickBoost(dt, gp, p, held, stop) {
+    const latch = this._stickBoost || (this._stickBoost = { on: false, was: false, idleS: 0 });
+    const clicked = held && gp.modifierHeld?.('l3') === true;
+    const press = clicked && !latch.was;
+    latch.was = clicked;
+    if (press) { latch.on = !latch.on; latch.idleS = 0; }
+    if (!latch.on) return held && !clicked;
+    const boost = p?.boost;
+    const spent = !press && !!boost && boost.max > 0 && (boost._boostArmed === false
+      || (boost.burnDurS > 0 && !(boost._burnT > 0) && boost._burnCdT > 0));
+    const pushed = !!gp?.isConnected() && (!!gp.axes.leftX || !!gp.axes.leftY);
+    latch.idleS = pushed || clicked ? 0 : latch.idleS + dt;
+    if (stop || spent || !gp?.isConnected() || latch.idleS > STICK_BOOST_CENTRE_S) latch.on = false;
+    return latch.on;
   },
 
   /** Pad pair: LB+R3 picks a hostile (Tab), LB+L3 picks an object (Shift-Tab). Same edges as the keys.
@@ -2436,6 +2477,7 @@ export const input = {
       // flight (dock, death, any screen or modal) drops every latch outright. The pilot did not
       // release it; the context did. The G18-02 wheel latches answer to the same contract.
       resetHoldToggleLatches(this._holdToggleLatches, this._holdToggleEdges);
+      this._stickBoost = null;
       this._wheelLatches = Object.create(null);
       // A key still physically held through the context change is held, not a fresh press —
       // the same convention _edgePrev follows two lines up. Pin the toggle edges to the live
@@ -2519,7 +2561,7 @@ export const input = {
       ? fireEdge.pressed : (this._m0 || this._held(state, 'fire'));
 
     // --- gamepad merge (drive: left stick = yaw/throttle; twinstick: left = world-frame
-    //     drive vector; right stick = aim, RT/LT/RB fire/mine/boost) ---
+    //     drive vector; right stick = aim, RT/LT/L3 fire/Rope/boost) ---
     const p = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId)
       : null;
@@ -2542,7 +2584,7 @@ export const input = {
     let gpBrake = false;
     let gpCountermeasure = false;
     let gpAimActive = false;
-    // BREAK ROLL (FND-PLAY-BREAK-ROLL): the move stick's RAW sideways travel — the double-flick
+    // THE ROLL (FND-PLAY-BREAK-ROLL): the move stick's RAW sideways travel — the double-flick
     // gesture's axis. Hull-frame moveX (below) shrinks a flick at an angle to the hull, and the
     // aim-derived turnIntent must never read as a flick, so the gesture gets its own clean axis.
     let gpBreakStickX = 0;
@@ -2657,24 +2699,13 @@ export const input = {
     inp.turnIntent = kbdTurn || gpTurn || tpTurn;
     inp.turnIntentFromAim = false;
     inp.moveX = kbdMoveX || gpMoveX || tpMoveX;
-    // BREAK ROLL producer fields (movement-owner gated like the drive axes): the pilot's own
-    // sideways device travel for the double-tap/flick/swipe gesture — the strafe keys
-    // (kbdMoveX: in pilot mode the strafeLeft/strafeRight seats — < > by default, plus wheel
-    // strafe latches; in legacy mode the strafe keys and Up+arrows — already zeroed above when
-    // a pad or touch owns the helm), the move stick's raw sideways travel, or the touch thumb —
-    // and the held rebindable pad buttons. The turn keys never publish here: A/D steer all
-    // fight, so a feathering pilot would roll every few seconds. Flight reads ONLY this
-    // channel for the gesture, never the blended turnIntent, so autopilots, assists, aim-steering
-    // and bots that write the helm demand can never roll the ship by accident.
-    // Buttons are modifiers in the boost/brake sense — gated by context + lifecycle above, not
-    // by movement ownership — so a pad button breaks even while another device owns the helm.
-    // Present only while live (like viewAimHeld; flight reads absent as 0/false), so an idle
-    // record never carries them and a reloaded record matches the uninterrupted one.
+    // The roll's double flick: the owning device's raw sideways travel (move stick or touch thumb),
+    // never the blended turnIntent, so autopilots, assists and aim-steering cannot roll the ship.
+    // The keyboard never feeds it: Space is the whole gesture there. Present only while live, so
+    // an idle record never carries it.
     const breakStickX = this._movementSource === 'gamepad' ? gpBreakStickX
-      : this._movementSource === 'touch' ? tpBreakStickX : kbdMoveX;
+      : this._movementSource === 'touch' ? tpBreakStickX : 0;
     if (breakStickX) inp.breakStickX = breakStickX; else delete inp.breakStickX;
-    if (gpBreakLeft === true) inp.breakLeft = true; else delete inp.breakLeft;
-    if (gpBreakRight === true) inp.breakRight = true; else delete inp.breakRight;
     // Twin-stick keeps the authored drive vector under the brake — LB decomposes counter-
     // velocity below rather than forcing a flat reverse, and hard stick-down is a legit
     // drive direction, not the drive scheme's brake gesture.
@@ -2691,8 +2722,10 @@ export const input = {
     // physical sample, which is exactly the suppression a dead ship needs.
     const holdToggleDead = !!(state.player && state.player.alive === false);
     const toggleLive = (verb) => toggleFor(verb) && !holdToggleDead;
+    const boostToggle = toggleLive('boost');
+    const padBoost = this._padStickBoost(dt, gp, p, !!gpBoost, !!gpBrake || boostToggle);
     const boostHeld = applyHoldToggle(holdLatches, holdEdges, 'boost',
-      kbdBoost || gpBoost || tpBoost, toggleLive('boost'));
+      kbdBoost || (boostToggle ? gpBoost : padBoost) || tpBoost, boostToggle);
     // VERB-33: the jettison modifier reads the raw physical boost hold, never the
     // hold-to-toggle latch — a player cruising on a toggled boost must not turn an
     // ordinary jettison tap into a full-hold dump.
@@ -2888,6 +2921,9 @@ export const input = {
       // One press per update. A second press sampled in the same gap stays queued.
       return sampled || (held && !was);
     };
+    this._sampleRoll(state, inp, p, edge('breakRoll'), {
+      padPress: this._padEdge(gp, 'breakRoll'), stickX: gpBreakStickX, left: !!gpBreakLeft, right: !!gpBreakRight,
+    });
     this._sampleRope(dt, state, gp, masslineGrammar);
     const reelInHeld = applyHoldToggle(holdLatches, holdEdges, 'reelIn',
       this._held(state, 'reelIn') || this._padHeld(gp, 'reelIn'), toggleLive('reelIn')) || wheelOn('reelIn');

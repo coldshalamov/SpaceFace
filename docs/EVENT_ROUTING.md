@@ -1637,13 +1637,13 @@
 | `ship:boostStart` | — | `audio/audioSystem.js`, `render/authoredMotion.js`, `render/vfx.js`, `systems/cruise.js`, `systems/onboarding.js` |
 | `ship:boostStop` | — | `audio/audioSystem.js`, `render/authoredMotion.js`, `render/vfx.js` |
 | `ship:breakDenied` | `systems/flightV3.js` | `render/shipMicroMotion.js` |
-| `ship:breakRoll` | `systems/flightV3.js` | `render/shipMicroMotion.js` |
+| `ship:breakRoll` | `systems/flightV3.js` | `render/shipMicroMotion.js`, `systems/combat.js` |
 | `ship:captured` | `systems/shipControlTransfer.js` | `data/encounters/362-the-salvage-watch.js` ×2, `data/encounters/367-the-salvage-tail.js`, `systems/encounterDirector.js` |
 | `ship:cargoCapChanged` | `systems/ships.js` | — |
 | `ship:contactSquash` | `render/shipMicroMotion.js` | `render/feel.js` |
 | `ship:controlChanging` | `systems/shipControlTransfer.js` | `data/encounters/362-the-salvage-watch.js` ×2, `data/encounters/367-the-salvage-tail.js`, `systems/cruise.js`, `systems/flightV3.js`, `systems/tetherGameplay.js` |
 | `ship:controlTransferred` | `systems/shipControlTransfer.js` | `systems/encounterDirector.js` |
-| `ship:dash` | `systems/flightV3.js` | `audio/audioSystem.js`, `render/vfx.js`, `systems/combat.js`, `systems/gamepad.js`, `systems/uniqueLootAbilities.js` |
+| `ship:dash` | `systems/flightV3.js` | `audio/audioSystem.js`, `render/vfx.js`, `systems/gamepad.js`, `systems/uniqueLootAbilities.js` |
 | `ship:deathPop` | `render/shipMicroMotion.js` | `render/vfx.js` |
 | `ship:livingHullChanged` | `systems/ships.js` ×2, `systems/story.js` | — |
 | `ship:loadoutPresetApplied` | `systems/ships.js` | `ui/station/screens/shipworks.js` |
