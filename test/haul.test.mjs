@@ -20,6 +20,7 @@ import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
 import { haul } from '../src/systems/haul.js';
 import { dyingHull } from '../src/systems/dyingHull.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
+import { lineHeads } from '../src/systems/lineHeads.js';
 import { heroBeat } from '../src/systems/heroBeat.js';
 import { combat } from '../src/systems/combat.js';
 import { createRunState } from '../src/core/runState.js';
@@ -1932,6 +1933,23 @@ test('a rock that breaks on the Rope with ships aboard breaks into its own weigh
   const weights = born.map(chunk => (chunk.id === h.state.haul.coreId ? h.state.haul.coreMass : chunk.mass));
   t.diagnostic(`${weights.map(mass => mass.toFixed(2)).join(' + ')} of ${own}, felt ${felt.toFixed(1)}`);
   assert.ok(born.length > 1 && Math.abs(weights.reduce((sum, mass) => sum + mass, 0) - own) < 1e-6);
+});
+
+test('a rock with ships aboard that the Breaker head splits on a slam splits into rock, not into the whole haul', async t => {
+  const h = await boot(t, ({ enemy, rock }) => ({ core: rock(170, -70, { x: 0, z: 120 }), wasps: wasps(enemy, [0, 32]),
+    bruiser: enemy('bruiser_brawler', 170, 150) }), { hall: false, ship: 'ship_saucer', also: [lineHeads] });
+  h.pilot.data.lineHeadId = 'head_breaker';
+  const splits = [];
+  h.bus.on('lineHead:breakerSplit', p => splits.push({ ...p, own: h.state.haul.coreMass, felt: h.core.mass, weights: p.pieceIds.map(id => h.body(id).mass) }));
+  swing(h, () => h.state.haul.ships.length === 2);
+  h.run(HAUL.seatEaseTicks);
+  driveAt(h, h.bruiser, 160);
+  for (let i = 0; i < 90 && !splits.length; i++) h.step();
+  assert.equal(splits.length, 1, 'the slam splits it');
+  const [{ own, felt, weights }] = splits, total = weights.reduce((sum, mass) => sum + mass, 0);
+  t.diagnostic(`${weights.map(mass => mass.toFixed(1)).join(' + ')} of ${own}, felt ${felt.toFixed(1)}`);
+  // Each chunk is its share give or take two fifths.
+  assert.ok(felt > 2 * own && total <= 1.4 * own + 1e-6 && total >= 0.6 * own - 1e-6, `${total} of ${own}`);
 });
 
 test('a small ship still goes off as it dies when it carries a haul, and a bigger one still does not', async t => {

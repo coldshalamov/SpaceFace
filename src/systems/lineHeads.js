@@ -31,6 +31,7 @@
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { PHYSICAL_BREAKUP_LAW } from './hullFracture.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { ownMassOf } from '../combat/haulState.js';
 import {
   entityIndexFresh, queryLane, queryTagged, queryTypes, registerEntityTag, syncEntityTags,
 } from '../core/entityQuery.js';
@@ -217,7 +218,8 @@ export const lineHeads = {
     const rng = typeof state.rng === 'function' ? state.rng : null;
     if (!rng) return;
 
-    const victimMass = Math.max(0.1, finite(mass.mass, 1));
+    // Its own weight: a rock that carries a haul weighs in as all that hangs on it.
+    const victimMass = Math.max(0.1, finite(ownMassOf(state, mass), 1));
     const victimRadius = Math.max(1, finite(mass.radius, 7));
     const n = payload.normal && Number.isFinite(payload.normal.x)
       ? { x: payload.normal.x, z: payload.normal.z }
