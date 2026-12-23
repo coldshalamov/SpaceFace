@@ -23,13 +23,13 @@ export const DOCK_DENY_REASONS = [
 
 // Neutral / unknown-faction fallback text per reason.
 const GENERIC_TEXT = {
-  abandoned:          'STATION DARK. No docking authority responding. Berths sealed.',
-  private:            'PRIVATE FACILITY. Docking by prior arrangement only. Access denied.',
-  military_only:      'RESTRICTED BERTH. Military clearance required. You have none.',
-  under_construction: 'NOT COMMISSIONED. Docking systems offline pending completion.',
-  quarantine:         'QUARANTINE. This station is sealed. No traffic in or out.',
-  hostile_rep:        'ACCESS DENIED. Your registry is barred from this facility.',
-  wanted_fine:        'WARRANT AT THE GATE. The desk takes the fine here or the berth stays shut.',
+  abandoned:          'Station’s dark. Berths sealed.',
+  private:            'Private berth. You’re off the list.',
+  military_only:      'Military berth. No clearance.',
+  under_construction: 'Clamps aren’t wired yet.',
+  quarantine:         'Quarantine. Nobody in or out.',
+  hostile_rep:        'You’re barred from this dock.',
+  wanted_fine:        'You’re wanted. Berth stays shut.',
 };
 
 // Faction-flavored text: FLAVOR[factionId][reason] = string.
@@ -37,37 +37,37 @@ const GENERIC_TEXT = {
 // zealot / plainspoken / alien-formal.
 const FLAVOR = {
   faction_scn: { // Concord — procedural
-    abandoned:          'DECOMMISSIONED — Ref 44-C. This installation is stricken from the active registry.',
-    private:            'CONCORD ADMINISTRATIVE BERTH. Credentialed personnel only. State your authorization.',
-    military_only:      'NAVAL FACILITY. Docking limited to Concord vessels. Your clearance does not qualify.',
-    under_construction: 'PENDING COMMISSION. Berth allocation suspended until inspection clears, Ref 44-C.',
-    quarantine:         'BIOHAZARD PROTOCOL ACTIVE. Station sealed by administrative order. No exceptions filed.',
-    hostile_rep:        'ACCESS REVOKED. Your registry is flagged. Approach constitutes a violation.',
-    wanted_fine:        'WARRANT HELD AT THE GATE — Ref 44-C. The assessed fine is taken at this desk or the berth remains shut. Approach with the warrant outstanding is a violation.',
+    abandoned:          'We shut that station down.',
+    private:            'Concord staff only. Back away.',
+    military_only:      'Navy ships only. Keep moving.',
+    under_construction: 'No docking till the inspectors sign off.',
+    quarantine:         'Quarantine. Even my crew’s locked out.',
+    hostile_rep:        'We know your ship. Turn around.',
+    wanted_fine:        'We’ve got a warrant for you. Berth’s shut.',
   },
   faction_mts: { // Meridian — mercantile
-    abandoned:          'ASSET WRITTEN OFF. No return on reopening this berth. Move along.',
-    private:            'MEMBERS-ONLY EXCHANGE. Docking is a paid privilege you have not purchased.',
-    military_only:      'SECURED HOLDINGS. This berth is contracted. Your account does not cover it.',
-    under_construction: 'CAPITAL PROJECT IN PROGRESS. Berths reserved for investors. You are not one.',
-    quarantine:         'FACILITY CLOSED FOR LOSS MITIGATION. Nothing to buy, nothing to dock.',
-    hostile_rep:        'ACCOUNT SUSPENDED. Outstanding balance too high. Docking privileges withdrawn.',
+    abandoned:          'Costs more to open than it earns. Closed.',
+    private:            'Members only. You haven’t bought in.',
+    military_only:      'Private berth. Already paid for.',
+    under_construction: 'Still building. No berths for sale.',
+    quarantine:         'Closed for quarantine. Losing money every hour.',
+    hostile_rep:        'Your account’s frozen. No docking.',
   },
   faction_dmc: { // Drift — blue-collar / tired
-    abandoned:          'Nobody works this rock anymore. Lights are off. Go somewhere else.',
-    private:            'Company berth. It’s not mine to hand out. Sorry, friend.',
-    military_only:      'This one’s spoken for by the brass. We just fix the airlocks.',
-    under_construction: 'Half-built. Docking clamps ain’t even wired yet. Come back next quarter.',
-    quarantine:         'Sealed her up after the last incident. Nobody in, nobody out. Orders.',
-    hostile_rep:        'You’re on the list, friend. I don’t make the list. Can’t let you in.',
+    abandoned:          'Nobody works this rock anymore.',
+    private:            'Company berth. I just mend the clamps.',
+    military_only:      'Brass only. We just fix the airlocks.',
+    under_construction: 'Half-built. Clamps aren’t even wired.',
+    quarantine:         'Sealed after the last leak. Stay clear.',
+    hostile_rep:        'Your name’s on the wall. Can’t let you in.',
   },
   faction_reach: { // Reach — predatory
-    abandoned:          'Picked clean already. Nothing here but us, and you don’t want us.',
-    private:            'Our den. You’re not welcome, and you won’t like knocking.',
+    abandoned:          'Stripped to the bolts. Move on.',
+    private:            'Our den. Keep flying.',
     military_only:      'This berth’s for the pack. Strays get shot.',
-    under_construction: 'Ain’t finished stripping it yet. Wait your turn or bleed for it.',
-    quarantine:         'Something got loose in there. Even we won’t dock. That should tell you something.',
-    hostile_rep:        'We know your ship. Come closer and we open the guns, not the doors.',
+    under_construction: 'Still stripping it. Wait your turn.',
+    quarantine:         'Something got loose. Even we won’t dock.',
+    hostile_rep:        'We know that ship. Back off.',
   },
   faction_quiet: { // Quiet — terse
     abandoned:          'Empty. Leave.',
@@ -78,28 +78,28 @@ const FLAVOR = {
     hostile_rep:        'You. No.',
   },
   faction_choir: { // Choir — zealot / ritual
-    abandoned:          'The Pattern withdrew from this place. Only silence keeps the berths now.',
-    private:            'A consecrated hold. The unascended do not enter. Turn away.',
-    military_only:      'This sanctum is given to the faithful in arms. You are not of them.',
-    under_construction: 'The shrine is unfinished. It is not yet fit to receive. Return when it sings.',
-    quarantine:         'A corruption dwells within. It is sealed against the ascent. Do not disturb it.',
-    hostile_rep:        'Your dissonance is known here. The gate does not open to the discordant.',
+    abandoned:          'Last shift went home. Nobody took over.',
+    private:            'Private hold. Leave it shut.',
+    military_only:      'Only our guard docks here.',
+    under_construction: 'Still welding the berth together.',
+    quarantine:         'Quarantine. We can hear them through the doors.',
+    hostile_rep:        'We know your voice. Stay outside.',
   },
   faction_free: { // Frontier — plainspoken
-    abandoned:          'Nobody’s home, friend. Been dark a long while. Try the next waystation.',
-    private:            'Somebody’s living aboard and they’d rather you didn’t. Best respect that.',
-    military_only:      'Uniforms only on this one. Not our rule, but it’s the rule.',
-    under_construction: 'Still building her out. No berths yet. Give it time.',
-    quarantine:         'Word is something went wrong inside. Locked down tight. Wouldn’t risk it anyway.',
-    hostile_rep:        'Folks here remember you, and not fondly. Might want to keep flying.',
+    abandoned:          'Been dark for years. Try the next stop.',
+    private:            'Somebody lives here. They want their space.',
+    military_only:      'Uniforms only. Their rule.',
+    under_construction: 'Still building. No berths yet.',
+    quarantine:         'Quarantine. They locked it from inside.',
+    hostile_rep:        'Folks here remember you. Keep flying.',
   },
   faction_vael: { // Vael — alien contract-language / formal
-    abandoned:          'Clause 0: no party holds this station. The accord that governed it is void.',
-    private:            'This-hold is bound to a standing party. Your term grants no entry.',
-    military_only:      'The berth is reserved to instruments of the Consensus. You bear no such instrument.',
-    under_construction: 'The station is not yet party to any accord. It cannot receive you until it is.',
-    quarantine:         'Clause 9: contamination-term active. The station is sealed against all forms.',
-    hostile_rep:        'Your standing is adverse in the ledger. The gate withholds itself from you.',
+    abandoned:          'Nobody left to take your ship.',
+    private:            'Private hold. No room for you.',
+    military_only:      'Our guard has the berth.',
+    under_construction: 'No berths till they finish the work.',
+    quarantine:         'Contamination. All doors sealed.',
+    hostile_rep:        'You’ve lost your welcome here.',
   },
 };
 
@@ -184,13 +184,13 @@ export function dockDenyReason(station, factionMeta) {
     if (meta && meta.lawfulBerth === true && meta.hostsFence !== true && wantedLevel >= 2) {
       if (wantedLevel >= 3) {
         return { reason: 'wanted_fine',
-          text: `${textFor('wanted_fine', factionId)} This warrant is past what the desk can stamp.` };
+          text: `${textFor('wanted_fine', factionId)} Can’t pay this one off here.` };
       }
       const fine = Number(meta.fineDueCr);
       const credits = Number(meta.playerCredits);
       if (Number.isFinite(fine) && fine > 0 && Number.isFinite(credits) && credits < fine) {
         return { reason: 'wanted_fine',
-          text: `${textFor('wanted_fine', factionId)} Fine: ${Math.round(fine)} cr. Your account holds ${Math.max(0, Math.round(credits))} cr.` };
+          text: `${textFor('wanted_fine', factionId)} You owe ${Math.round(fine)} cr. You’ve got ${Math.max(0, Math.round(credits))} cr.` };
       }
     }
   }

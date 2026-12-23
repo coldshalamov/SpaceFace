@@ -342,13 +342,13 @@ const LAST_NAMES = [
 const ROLES = ['barkeep','merchant','pilot','smuggler','engineer','bounty_hunter','miner'];
 
 const ROLE_LINES = {
-  barkeep:       'Pull up a stool. What can I do for you?',
-  merchant:      'Credits talk. What are you looking to move?',
-  pilot:         'Just docked. Got stories, if you\'ve got time.',
-  smuggler:      'Keep your voice down. You need something off-book?',
-  engineer:      'Rust and rivets. Everything on this station needs work.',
-  bounty_hunter: 'I hunt for a living. You look like you can handle yourself.',
-  miner:         'Rock dust and patience. That\'s the miner\'s life.',
+  barkeep:       'Sit there. Other stool’s got a short leg.',
+  merchant:      'What’s in the hold?',
+  pilot:         'Just got in. Which way are you headed?',
+  smuggler:      'Keep it down. What needs moving?',
+  engineer:      'Hear that knock? Third one today.',
+  bounty_hunter: 'Who are you after?',
+  miner:         'Let me get the grit out of my mouth.',
 };
 
 export function authoredBarContactsForStation(stationId, state = {}) {
@@ -756,7 +756,7 @@ function stampHeliosBay7Rumor(contacts, stationId, state) {
   if (!story || !story.flags || !story.flags.helios_bay7_available || story.flags.helios_bay7_scanned) return;
   const kessler = contacts.find((contact) => contact && contact.canonicalKey === 'kessler');
   if (!kessler) return;
-  kessler.line = 'Maintenance still files tickets about a smell in Bay 7. Nobody walks the pad.';
+  kessler.line = 'Bay 7 still stinks. Nobody’ll walk down there.';
   kessler.bay7Rumor = true;
 }
 
@@ -956,17 +956,6 @@ function prettyType(t) {
 
 function missionOfferTitle(offer) {
   return (offer && (offer.title || prettyType(offer.type))) || 'Contract';
-}
-
-function missionOfferTrackCopy(offer) {
-  const type = offer && offer.type;
-  if (type === 'cargo_delivery' || type === 'bulk_trade' || type === 'smuggling_run') {
-    return 'Accept + Track puts the route in your Mission Log and keeps cargo readiness visible.';
-  }
-  if (type === 'bounty_hunt' || type === 'patrol_clear' || type === 'escort') {
-    return 'Accept + Track puts the target in your Mission Log and sets nav when the lead is known.';
-  }
-  return 'Accept + Track adds it to the Mission Log and sets nav guidance when a destination exists.';
 }
 
 function missionOfferAvailable(ctx, missionId) {
@@ -1653,7 +1642,7 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
         const survey = availableSurveyOffer(state, stationId);
         if (survey) {
           return {
-            text: 'A courier dropped partial nav data for ' + survey.sectorName + '. It is not free, but it will put the sector on your nav chart.',
+            text: `Courier brought me a fix on ${survey.sectorName}. It’ll cost you.`,
             surveyOffer: survey,
             barRumour,
           };
@@ -1665,10 +1654,10 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
           const cName = commodityName(ev.commodityId);
           const sName = stationName(ev.stationId, state);
           const dir = (ev.type === 'surplus' || ev.type === 'glut') ? 'down' : 'up';
-          return { text: 'Word is there\'s a ' + ev.type + ' affecting ' + cName + ' at ' + sName + '. Prices are ' + dir + '.', barRumour };
+          return { text: `${cName} is ${dir} at ${sName}.`, barRumour };
         }
         if (barRumour) return { text: barRumour.line, barRumour };
-        return { text: 'Things have been quiet lately. Too quiet, if you ask me. Keep your eyes open out there.' };
+        return { text: 'Nothing I’d put money on.' };
       }
       if (choiceId === 'word') {
         // "What's the word?" — during a war the word IS the war; the survey pitch keeps its
@@ -1677,17 +1666,17 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
         const survey = availableSurveyOffer(state, stationId);
         if (survey) {
           return {
-            text: survey.sectorName + ' is still off the public grid. Buy the survey packet and your nav chart will have enough of a fix to plot it.',
+            text: `Want ${survey.sectorName} on your chart? I’ve got a fix for sale.`,
             surveyOffer: survey,
           };
         }
         const danger = dangerousSector(stationId, state);
         if (danger) {
-          return { text: 'Watch the lanes near ' + danger.name + ' — security is thin out there. Patrols don\'t reach that far.' };
+          return { text: `Watch yourself near ${danger.name}.` };
         }
-        return { text: 'The usual. Ships come, ships go. Nobody says much around here.' };
+        return { text: 'Quiet. Even the welders went home.' };
       }
-      return { text: 'Coming right up. Best synthale this side of the belt.' };
+      return { text: 'One synthale. Mind the rim.' };
     }
 
     /* ── MERCHANT ──────────────────────────────────────── */
@@ -1695,9 +1684,9 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
       if (choiceId === 'routes') {
         const route = bestTradeRoute(state, stationId);
         if (route) {
-          return { text: 'Buy ' + commodityName(route.cmdtyId) + ' here, sell at ' + stationName(route.sellStationId, state) + ' — good margin right now. About ' + route.spread + ' credits per unit.' };
+          return { text: `Buy ${commodityName(route.cmdtyId)} here. Sell at ${stationName(route.sellStationId, state)}. About ${Math.round(route.spread)} cr a unit in it.` };
         }
-        return { text: 'Markets are tight everywhere. Nothing jumps out right now. Check back after a supply event shakes things up.' };
+        return { text: 'I wouldn’t burn fuel for those prices.' };
       }
       if (choiceId === 'market') {
         const events = getEconEvents(state);
@@ -1706,11 +1695,11 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
           const ev = local[0];
           const cName = commodityName(ev.commodityId);
           const dir = (ev.type === 'surplus' || ev.type === 'glut') ? 'dropping' : 'climbing';
-          return { text: cName + ' prices are ' + dir + ' here thanks to a local ' + ev.type + '. Plan accordingly.' };
+          return { text: `${cName} prices are ${dir} here.` };
         }
-        return { text: 'Steady as she goes. No big swings at this station — supply and demand in balance for now.' };
+        return { text: 'Same prices as last shift.' };
       }
-      return { text: 'Your loss. Credits don\'t earn themselves.' };
+      return { text: 'I’ll find a buyer.' };
     }
 
     /* ── PILOT ─────────────────────────────────────────── */
@@ -1721,23 +1710,23 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
           const offer = board.slots[0];
           const reward = rewardCreditsText(offer);
           return {
-            text: 'There\'s a ' + missionOfferTitle(offer) + ' contract on the board - pays ' + reward + ' cr. ' + missionOfferTrackCopy(offer),
+            text: `${missionOfferTitle(offer)}. ${reward} cr. ${offer.brief || ''}`.trim(),
             missionOffer: offer,
           };
         }
         return { text: openingJob(state)
-          ? 'You already have one. Kessler\'s rock. Rope it, bring it back, and the desk opens up.'
-          : 'Board\'s empty right now. Try a bigger station or come back later — jobs cycle regularly.' };
+          ? 'Kessler’s still waiting. Rope the sample back to Helios.'
+          : 'Nothing up. Try the next dock.' };
       }
       if (choiceId === 'outside') {
         const danger = dangerousSector(stationId, state);
         if (danger) {
           const sec = danger.security < 0.3 ? 'lawless' : danger.security < 0.5 ? 'rough' : 'uneasy';
-          return { text: danger.name + ' is ' + sec + ' space. Hostiles patrol the lanes — don\'t fly without shields charged.' };
+          return { text: `${danger.name} is ${sec}. Go in with full shields.` };
         }
-        return { text: 'It\'s calm in the core sectors, but further out the patrols thin and the pirates thicken.' };
+        return { text: 'Further out, there’s more pirates than patrols.' };
       }
-      return { text: 'Clear skies, friend. Watch your six.' };
+      return { text: 'Leave me room to get out.' };
     }
 
     /* ── SMUGGLER ──────────────────────────────────────── */
@@ -1746,18 +1735,18 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
         const bms = findBlackmarkets();
         if (bms.length > 0) {
           const pick = bms[0];
-          return { text: pick.station.name + ' in ' + pick.sector.name + ' — they\'ll move anything, no questions asked. Don\'t mention my name.' };
+          return { text: `${pick.station.name} in ${pick.sector.name}. Leave my name out of it.` };
         }
-        return { text: 'Nothing running right now. The Concord has been cracking down. Check back when things cool off.' };
+        return { text: 'Patrols on every turn. I’m staying put.' };
       }
       if (choiceId === 'contraband') {
         const bms = findBlackmarkets();
         if (bms.length > 0) {
-          return { text: 'Narcotics, weapons, stolen goods — it all flows through the black markets. ' + bms[0].station.name + ' is your best bet. Margins are fat if you dodge the scans.' };
+          return { text: `Take it to ${bms[0].station.name}. Stay out of scanner range.` };
         }
-        return { text: 'Supply lines are dry. Nobody\'s moving product with patrols this heavy.' };
+        return { text: 'Too many patrols. Nobody’s loading.' };
       }
-      return { text: 'Smart. Stay clean, stay alive. Mostly.' };
+      return { text: 'We never talked.' };
     }
 
     /* ── ENGINEER ──────────────────────────────────────── */
@@ -1765,25 +1754,25 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
       if (choiceId === 'tech') {
         const sec = currentSector(stationId, state);
         if (sec.security < 0.5) {
-          return { text: 'Out here? Shield boosters and hull reinforcement. You\'ll take hits — make sure you can soak them. A good reactor helps everything run smoother too.' };
+          return { text: 'Fit shields and plate. Saves me digging you out.' };
         }
-        return { text: 'Cargo expanders if you\'re trading, mining lasers if you\'re cracking rock. Match the module to the mission. Don\'t waste slots on weapons in safe space.' };
+        return { text: 'Hauling? More hold. Cutting rock? Mining laser.' };
       }
       if (choiceId === 'fix') {
         const info = barStationInfo(stationId, state);
         const stType = info ? info.station.type : 'station';
         const typeDesc = {
-          trade_hub:   'Half the docking clamps need recalibration. Trade hubs run hard.',
-          refinery:    'The smelters overheat constantly. Refinery work never ends.',
-          mining:      'Drill rigs break down weekly out here. We patch what we can.',
-          fab:         'Fabrication arms drift out of alignment. Precision work, endless maintenance.',
-          military:    'Everything runs tight on a military station. Can\'t afford failures.',
-          blackmarket: 'Nothing works right because nothing was installed right. That\'s the price of off-grid.',
-          research:    'Sensor arrays need constant tuning. Research gear is delicate stuff.',
+          trade_hub:   'Half the clamps close crooked.',
+          refinery:    'Another smelter’s running hot.',
+          mining:      'Same drill rig every week. Same bolt.',
+          fab:         'Left arm on the press keeps drifting.',
+          military:    'Navy wants the clamps checked twice.',
+          blackmarket: 'Whoever put this in welded over the bolts.',
+          research:    'One knock and the dishes need lining up again.',
         };
-        return { text: typeDesc[stType] || 'Everything. If it has bolts, it needs tightening.' };
+        return { text: typeDesc[stType] || 'Got a spanner? Pick a bolt.' };
       }
-      return { text: 'Anytime. Keep your ship in one piece out there.' };
+      return { text: 'Bring it back before it rattles.' };
     }
 
     /* ── BOUNTY HUNTER ────────────────────────────────── */
@@ -1795,12 +1784,12 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
           if (bounty) {
             const reward = rewardCreditsText(bounty);
             return {
-              text: 'Got one - "' + missionOfferTitle(bounty) + '." Pays ' + reward + ' cr. Dangerous work, but Accept + Track will keep the target in your Mission Log.',
+              text: `${missionOfferTitle(bounty)}. ${reward} cr. ${bounty.brief || ''}`.trim(),
               missionOffer: bounty,
             };
           }
         }
-        return { text: 'Board\'s dry for combat work. Try the frontier stations — more trouble out there means more bounties.' };
+        return { text: 'Nobody’s paying for a kill here. Try the rim.' };
       }
       if (choiceId === 'action') {
         const sec = currentSector(stationId, state);
@@ -1810,11 +1799,11 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
           if (ns && (!worst || ns.enemyDensity > worst.enemyDensity)) worst = ns;
         }
         if (worst && worst.enemyDensity > 0.3) {
-          return { text: worst.name + ' is crawling with hostiles. Enemy density is high — good hunting if you can handle it.' };
+          return { text: `Try ${worst.name}. Plenty of targets.` };
         }
-        return { text: 'Core sectors are too safe for real action. Push out toward the rim if you want a fight.' };
+        return { text: 'Want a fight? Head out past the patrols.' };
       }
-      return { text: 'I never do. That\'s bad for business.' };
+      return { text: 'I get paid to stick my neck out.' };
     }
 
     /* ── MINER ─────────────────────────────────────────── */
@@ -1829,7 +1818,7 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
           const fieldType = pick.fields[0].type;
           return { text: 'The ' + pick.sector.name + ' has good ' + fieldTypeName(fieldType) + ' deposits. Watch for rocks and raiders — the good fields attract both.' };
         }
-        return { text: 'Slim pickings around here. You\'d have to range further out for decent ore.' };
+        return { text: 'Nothing rich close by.' };
       }
       if (choiceId === 'ore_price') {
         const intel = getMarketIntel(state);
@@ -1851,9 +1840,9 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
         if (bestOre) {
           return { text: commodityName(bestOre.oreId) + ' is fetching good prices at ' + stationName(bestOre.stationId, state) + ' — ' + Math.round(bestOre.price) + ' cr per unit. Worth the haul.' };
         }
-        return { text: 'Ore prices are flat right now. Refineries aren\'t paying premium for anything. Just steady work.' };
+        return { text: 'Same price as yesterday. I’m still cutting.' };
       }
-      return { text: 'Always. The belt doesn\'t mine itself.' };
+      return { text: 'Back to the face.' };
     }
 
     default:
@@ -1867,7 +1856,7 @@ function dossSourceList(state) {
 
 function dossRecordCopy(state) {
   const sources = dossSourceList(state);
-  if (!sources.length) return 'No verified primary source is in the archive yet.';
+  if (!sources.length) return 'I need a witness first.';
   return `${sources.length} verified primary ${pluralWord(sources.length, 'source', 'sources')}: ${sources.join(' ')}`;
 }
 
@@ -1875,11 +1864,11 @@ function buildDossArchiveReply(choiceId, state) {
   const sources = dossSourceList(state);
   const count = sources.length;
   if (choiceId === 'document') {
-    if (!count) return { text: 'I cannot file a memory as a source. Bring a completed primary record, then I can cite it.' };
+    if (!count) return { text: 'I can’t cite a memory. Bring me the original.' };
     return { text: `Filed without alteration. ${dossRecordCopy(state)}` };
   }
   if (choiceId === 'changes') {
-    if (!count) return { text: 'Nothing in my copy has changed. The archive waits for a primary record, not a rumor.' };
+    if (!count) return { text: 'Still waiting on an original.' };
     return { text: `The record changes only where a durable source says it does. ${dossRecordCopy(state)}` };
   }
   if (choiceId === 'reward') {
@@ -1894,7 +1883,7 @@ function buildDossArchiveReply(choiceId, state) {
       dossArchiveMapOffer: mapOffer,
     };
   }
-  return { text: 'Primary sources, please. I will not turn a rumor into a record.' };
+  return { text: 'Bring the originals. I’ll do the copying.' };
 }
 
 /** Optional, map-only Doss archive handoff. Revalidates current durable sources at click time. */
@@ -1974,14 +1963,14 @@ function buildCanonicalReply(contact, choiceId, ctx, stationId) {
       if (choiceId === 'routes') {
         const route = bestTradeRoute(state, stationId);
         if (route) {
-          return { text: 'Take ' + commodityName(route.cmdtyId) + ' to ' + stationName(route.sellStationId, state) + '. Keep the seal intact, let the spread explain itself, and do not ask why the weight changed.' };
+          return { text: `Take ${commodityName(route.cmdtyId)} to ${stationName(route.sellStationId, state)}. Weigh it at both ends.` };
         }
-        return { text: 'No clean spread today. Contract 47-A is still the only line worth watching, and it is still pending.' };
+        return { text: 'Nothing worth hauling today.' };
       }
       if (choiceId === 'market') {
-        return { text: 'The board says balanced. My ledger says the same manifest weighs less after every handoff. Both records are official if the right clerk initials them.' };
+        return { text: 'Same crate. Same seal. Lighter every time I weigh it.' };
       }
-      if (choiceId === 'dismiss') return { text: 'Then do not sign the seal. Pilots always sign the seal.' };
+      if (choiceId === 'dismiss') return { text: 'Leave the seal alone, then.' };
       return null;
     }
 
@@ -2035,14 +2024,14 @@ function buildCanonicalReply(contact, choiceId, ctx, stationId) {
         if (bounty) {
           const reward = rewardCreditsText(bounty);
           return {
-            text: 'Target is already posted: "' + missionOfferTitle(bounty) + '." Pays ' + reward + ' cr. The tag is clean enough for accounting; Accept + Track if your ship is ready.',
+            text: `${reward} cr. ${missionOfferTitle(bounty)}. ${bounty.brief || ''}`.trim(),
             missionOffer: bounty,
           };
         }
-        return { text: 'No open tag I like. That means the trouble has not been entered yet, not that it is gone.' };
+        return { text: 'No names worth buying today.' };
       }
-      if (choiceId === 'action') return { text: 'Follow the invoice trail. The fight is usually one jump behind the person who paid twice.' };
-      if (choiceId === 'low') return { text: 'I never do. Low heads miss the posted names.' };
+      if (choiceId === 'action') return { text: 'Find the man who paid twice. Follow him home.' };
+      if (choiceId === 'low') return { text: 'I like to see who’s coming.' };
       return null;
 
     case 'voss':
@@ -2050,52 +2039,52 @@ function buildCanonicalReply(contact, choiceId, ctx, stationId) {
         const miningData = findMiningFields();
         const pick = miningData.find(m => m.sector.id === 'sector_charon_expanse') || miningData[0];
         if (pick) return { text: pick.sector.name + ' has the rich rock. File late and the claim will be exhausted before your cutter cools.' };
-        return { text: 'No fields worth filing. Funny how a claim can be empty before anyone works it.' };
+        return { text: 'No rock worth staking here.' };
       }
-      if (choiceId === 'ore_price') return { text: 'Ore is the decoy. The claim is the money. Watch who files the exhaustion notice.' };
-      if (choiceId === 'rocks') return { text: 'The rock remembers who filed first. The board only remembers who filed last.' };
+      if (choiceId === 'ore_price') return { text: 'They’ll sell you the ore. Ask what they want for the rock.' };
+      if (choiceId === 'rocks') return { text: 'I cut it. Somebody else got there first with a flag.' };
       return null;
 
     case 'hale':
-      if (choiceId === 'work') return { text: 'There is always inspection work. Hold position, show the manifest, pay the second fine if the first one was inconvenient.' };
+      if (choiceId === 'work') return { text: 'Hold still. Show me what you’re carrying.' };
       if (choiceId === 'outside') {
         const danger = dangerousSector(stationId, state);
         const name = danger ? danger.name : 'the outer lanes';
         return { text: name + ' is not lawless. It is documented poorly, which is worse.' };
       }
-      if (choiceId === 'bye') return { text: 'Scan complete. No flags. That is not the same as cleared.' };
+      if (choiceId === 'bye') return { text: 'Scan’s clean. Keep moving.' };
       return null;
 
     case 'mira':
       if (choiceId === 'routes') {
         const route = bestTradeRoute(state, stationId);
-        if (route) return { text: 'Route is clear to ' + stationName(route.sellStationId, state) + '. Payment on delivery. The seal code should look familiar by then.' };
-        return { text: 'No route I would put my name on. Plenty I would put someone else on.' };
+        if (route) return { text: 'Route is clear to ' + stationName(route.sellStationId, state) + '. Look who stamped the seal.' };
+        return { text: 'I wouldn’t put my name on any of those.' };
       }
-      if (choiceId === 'market') return { text: 'Cargo insurance wants verified seals. Verification writes to the same database freight uses, so the seal becomes true when it arrives.' };
-      if (choiceId === 'dismiss') return { text: 'The seal was never yours. That is why it can protect you.' };
+      if (choiceId === 'market') return { text: 'Check the seal before you leave. I know what mine look like.' };
+      if (choiceId === 'dismiss') return { text: 'Leave my seal on it.' };
       return null;
 
     case 'slate':
-      if (choiceId === 'tech') return { text: 'Pulse Laser S keeps arguments short. Good shields keep repairs profitable. A bad weld keeps everybody employed.' };
-      if (choiceId === 'fix') return { text: 'Berth four needs a clean seam and will get a fast one. This will hold till the next gate.' };
-      if (choiceId === 'thanks') return { text: 'Do not thank the weld. Inspect it.' };
+      if (choiceId === 'tech') return { text: 'I’d fit shields. Easier than welding the same hole twice.' };
+      if (choiceId === 'fix') return { text: 'Berth four needs a clean seam. They gave me ten minutes.' };
+      if (choiceId === 'thanks') return { text: 'Run a thumb over it. Feel that ridge?' };
       return null;
 
     case 'drift':
       if (choiceId === 'routes') {
         const route = bestTradeRoute(state, stationId);
-        if (route) return { text: commodityName(route.cmdtyId) + ' moves well to ' + stationName(route.sellStationId, state) + '. Quota met, credit transferred, loss rounded down.' };
-        return { text: 'No margin today. Wait for the ledger to need a different answer.' };
+        if (route) return { text: commodityName(route.cmdtyId) + ' moves well to ' + stationName(route.sellStationId, state) + '. Weigh it before they do.' };
+        return { text: 'No money in that trip today.' };
       }
-      if (choiceId === 'market') return { text: 'The exchange does not audit small losses. Enough small losses and a whole planet starts buying air.' };
-      if (choiceId === 'dismiss') return { text: 'The vein pays the hand that weighs it.' };
+      if (choiceId === 'market') return { text: 'Lose a little off each load. Soon the Pit buys air.' };
+      if (choiceId === 'dismiss') return { text: 'Watch the man on the scale.' };
       return null;
 
     case 'quinn':
-      if (choiceId === 'rumors') return { text: 'Quinn\'s Place is under new management. Same rates. Funny how often new management knows where the old drawer is.' };
-      if (choiceId === 'word') return { text: 'Count the stack once under bar light, once under UV. If the totals match, somebody else already paid.' };
-      if (choiceId === 'drink') return { text: 'Rate is posted. No questions. The count ends when the drawer closes.' };
+      if (choiceId === 'rumors') return { text: 'New management. Same rates. Same key to the till.' };
+      if (choiceId === 'word') return { text: 'Count it again under the blue light.' };
+      if (choiceId === 'drink') return { text: 'Cash on the rail.' };
       return null;
 
     case 'ferrow':
@@ -2107,14 +2096,14 @@ function buildCanonicalReply(contact, choiceId, ctx, stationId) {
         if (bounty) {
           const reward = rewardCreditsText(bounty);
           return {
-            text: 'Filed and stamped: "' + missionOfferTitle(bounty) + '." Pays ' + reward + ' cr. The tag clears payment at any intake desk; Accept + Track so the ledger follows you out.',
+            text: `${missionOfferTitle(bounty)}. I’ve got ${reward} cr on it.`,
             missionOffer: bounty,
           };
         }
-        return { text: 'Wall is bare this shift. That is not peace — that is paperwork catching up. Look again after the patrols file.' };
+        return { text: 'No names up yet. Patrol’s still out.' };
       }
-      if (choiceId === 'action') return { text: 'The radiation lane east of the intake churns. Raiders den where patrols will not loiter, and the Lung swallows anything that stalls there.' };
-      if (choiceId === 'low') return { text: 'I never do. The wall remembers every name I did not post.' };
+      if (choiceId === 'action') return { text: 'Raiders sit east of the intake. Don’t stall in the Lung.' };
+      if (choiceId === 'low') return { text: 'I remember the ones I left off the wall.' };
       return null;
 
     case 'kurtz':

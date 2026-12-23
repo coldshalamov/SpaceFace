@@ -227,20 +227,20 @@ test('optional Helios Hail follows the same accepted freight leg through product
       assert.equal(arrivals[0].manifestId, loaded.manifestId);
       assert.equal(rec.manifest.totalQty, 0);
       assert.equal(state.traffic.heliosFreightTallies.at(-1).disposition, 'delivered');
-      assert.equal((await hail()).response.lines[1], 'Empty. Lovely.');
+      assert.equal((await hail()).response.lines[1], 'Empty. Heading back.');
       const cause = buildEncounterCausality({ seed: 4242, encounterId: 'earned-hail-escape',
         shapeId: 'opening_hauler_raid', sectorId: SECTOR, zoneId: 'lane' });
       Object.assign(cause, { manifestId: loaded.manifestId, carrierWorldRecordId: barge.data.worldRecordId,
         adoptedWorkingBarge: true, commodityId: 'cmdty_ore_iron', totalQty: 4 });
       await asWorker(() => workerBus.emit('encounter:resolved', { encounterId: cause.encounterId,
         shape: cause.shapeId, sectorId: SECTOR, outcome: 'defended', causality: cause, t: state.simTime }));
-      assert.equal((await hail()).response.lines[1], 'Empty. Lovely.', 'NPC-only or generic defended earns no credit');
+      assert.equal((await hail()).response.lines[1], 'Empty. Heading back.', 'NPC-only or generic defended earns no credit');
       delete state.aftermathWrecks.causes[cause.fingerprint];
       cause.resolutionMethod = 'physical_escape';
       await asWorker(() => workerBus.emit('encounter:resolved', { encounterId: cause.encounterId,
         shape: cause.shapeId, sectorId: SECTOR, outcome: 'defended', causality: cause, t: state.simTime }));
       assert.equal(state.aftermathWrecks.causes[cause.fingerprint].resolutionMethod, 'physical_escape');
-      assert.equal((await hail()).response.lines[1], 'You kept that load aboard. Empty. Lovely.');
+      assert.equal((await hail()).response.lines[1], 'You kept the load aboard. Got it all in.');
     });
 
     await t.test('loss, unrelated work, a foreign durable carrier and stale body cannot borrow the coda', async () => {
