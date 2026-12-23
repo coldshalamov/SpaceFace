@@ -127,6 +127,15 @@ export function runXpForLevel(level) {
 /** Clearing Swarm round one always pays enough XP for the first pick. */
 export const ROUND1_CLEAR_FLOOR_XP = runXpForLevel(2);
 
+/**
+ * The seed written words are picked from: the run's own luck seed once one is filed, else the run
+ * seed. A room flies one written seed, so picking from `run.seed` alone says the same words for ever.
+ */
+export function swarmLuckSeed(run) {
+  const luck = run && run.telemetry && run.telemetry.luckSeed;
+  return Number.isInteger(luck) ? luck : run && run.seed;
+}
+
 /** Level earned by a total XP figure. Monotone, starts at 1, never returns 0 or a fraction. */
 export function runLevelForXp(xp) {
   const total = Number.isFinite(xp) && xp > 0 ? Math.floor(xp) : 0;
