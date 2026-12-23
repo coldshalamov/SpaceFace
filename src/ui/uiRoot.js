@@ -375,6 +375,10 @@ const BOOT_SCREEN_EXPORTS = new Set([
 // GL context) which is itself shared with the dock shipworks host. 'achievements' mounts eager
 // medal-art fetches that page-error preflight checks when generated art is absent.
 const SCREEN_PREWARM_DEFER = new Set(['station', 'ship', 'achievements']);
+// What a Swarm run can open. Its launch prepares these and leaves the Adventure screens (the mission
+// log, the race board and the rest) for the title or a dock: they took a second out of the load.
+const SWARM_RUN_SCREENS = new Set(['pause', 'settings', 'help', 'saveLoad', 'gameOver', 'pilotTree', 'pilotCards',
+  'crucible', 'crucibleDraft', 'crucibleRefit', 'crucibleResults']);
 
 function yieldPresentationFrame() {
   if (typeof requestAnimationFrame === 'function') {
@@ -1910,10 +1914,21 @@ export const ui = {
     const wake = () => queueMicrotask(() => this._drainScreenPrewarmQueue(registrationCycle));  // re-offers the lane; the runner wakes
     const offMode = this.bus.on('mode:changed', wake);
     const offScreen = this.bus.on('ui:screenTop', wake);
+    const offNew = this.bus.on('game:new', opts => { this._swarmLaunch = opts?.crucibleLaunch === true; });
+    const offLoad = this.bus.on('game:load', () => { this._swarmLaunch = false; });
     this._screenPrewarmWakeOff = () => {
       offMode();
       offScreen();
+      offNew();
+      offLoad();
     };
+  },
+
+  _nextScreenPrewarm() {
+    const queue = this._screenPrewarmQueue;
+    if (!queue?.length) return null;
+    if (this._swarmLaunch !== true || this.state?.mode !== 'loading') return queue[0];
+    return queue.find(id => SWARM_RUN_SCREENS.has(id)) ?? null;
   },
 
   _canPrewarmScreens(screenManager) {
@@ -1937,8 +1952,8 @@ export const ui = {
     this._screenPrewarmLaneCycle = registrationCycle;
     const { screenManager } = registrationCycle;
     runner.registerLane(createScreenPrewarmLane({
-      peek: () => (isScreenRegistrationCycleCurrent(registrationCycle) ? this._screenPrewarmQueue?.[0] ?? null : null),
-      shift: () => { this._screenPrewarmQueue.shift(); },
+      peek: () => (isScreenRegistrationCycleCurrent(registrationCycle) ? this._nextScreenPrewarm() : null),
+      shift: () => { this._screenPrewarmQueue.splice(this._screenPrewarmQueue.indexOf(this._nextScreenPrewarm()), 1); },
       mount: (id) => {
         try { screenManager.prewarm(id); }
         catch (e) { dedupError('ui.screen-prewarm', '[ui] screen mount prewarm', e); }
