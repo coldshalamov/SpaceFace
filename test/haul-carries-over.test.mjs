@@ -14,8 +14,8 @@ const speed = body => Math.hypot(body.vel.x, body.vel.z);
 const HEARD = ['run:waveCleared', 'run:wavePlanned', 'run:waveStarted', 'haul:launched', 'haul:dropped', 'haul:burst',
   'swarmArena:debrisCarried', 'alert'];
 
-async function boot(t) {
-  const { runtime, state, bus, player } = await bootFoundrySwarm({ hullId: 'ship_kestrel' });
+async function boot(t, options = {}) {
+  const { runtime, state, bus, player } = await bootFoundrySwarm({ hullId: 'ship_kestrel', ...options });
   t.after(() => runtime.dispose());
   player.hull = player.hullMax = 1e6;
   const heard = Object.fromEntries(HEARD.map(name => [name, []]));
@@ -23,9 +23,13 @@ async function boot(t) {
   const step = (ticks = 1) => { for (let i = 0; i < ticks; i++) runtime.step(DT); };
   const fire = () => { state.input.actions.tetherFire = true; step(); state.input.actions.tetherFire = false; step(); };
   const rope = body => {
-    state.input.tetherPointer = { x: body.pos.x, z: body.pos.z, active: true, screenX: 545, screenY: 348 };
-    fire();
-    state.input.tetherPointer = null;
+    // A ship flying past can take it first: let that go and press again.
+    for (let i = 0; i < 10 && state.player.tether.targetId !== body.id; i++) {
+      if (state.player.tether.active) { fire(); step(10); }
+      state.input.tetherPointer = { x: body.pos.x, z: body.pos.z, active: true, screenX: 545, screenY: 348 };
+      fire();
+      state.input.tetherPointer = null;
+    }
     assert.equal(state.player.tether.active && state.player.tether.targetId, body.id, 'F puts it on the Rope');
   };
   const push = (body, x, z) => queuePhysicsImpulse(body, { x: (x - body.vel.x) * body.mass, z: (z - body.vel.z) * body.mass });
@@ -185,4 +189,23 @@ test('what a dead ship left behind goes with its round, but not off the Rope', a
   h.rope(held);
   assert.equal(h.plan(2, 'helios_core'), true);
   assert.deepEqual([held.alive, loose.alive, state.player.tether.targetId], [true, false, held.id]);
+});
+
+test('the crane\'s billet goes with its round, on the Rope or not', async t => {
+  const h = await boot(t, { startWave: 11 }), { state, player } = h;
+  const billets = () => state.entityList.filter(e => e.alive !== false && e.data?.propRole === 'billet');
+  let billet = null;
+  for (let i = 0; i < 3000 && !billet; i++) { h.step(); billet = billets().find(e => !e.data.craneHeld); }
+  assert.ok(billet, 'the crane has dropped one');
+  // Bring it to the pilot.
+  const far = () => Math.hypot(player.pos.x - billet.pos.x, player.pos.z - billet.pos.z);
+  for (let i = 0; i < 900 && far() > 150; i++) {
+    h.push(billet, 150 * (player.pos.x - billet.pos.x) / far(), 150 * (player.pos.z - billet.pos.z) / far());
+    h.step();
+  }
+  t.diagnostic(`a billet of ${billet.mass} beside a pilot of ${player.mass}, ${far().toFixed(0)} WU away`);
+  h.rope(billet);
+  h.bus.emit('run:waveCleared', { wave: 11 });
+  h.step(2);
+  assert.deepEqual([billet.alive, billets().length, state.player.tether.active], [false, 0, false]);
 });

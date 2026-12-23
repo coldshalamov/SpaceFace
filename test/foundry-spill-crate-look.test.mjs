@@ -88,13 +88,15 @@ test('Kiln freight wears the Foundry worn-steel sheet in one draw and shares thr
 
 test('the prop factory builds arena crates and billets and keeps unrelated props on fallback', () => {
   const factory = createVisualFactory();
-  const prop = (propRole, roomOwner = 'survival-arena') => factory.build({
-    type: 'prop', radius: 18, data: { propRole, roomOwner },
+  const prop = (propRole, roomOwner = 'survival-arena', roomToyId = null) => factory.build({
+    type: 'prop', radius: 18, data: { propRole, roomOwner, roomToyId },
   });
   const crate = prop('spill_crate');
   assert.equal(crate.userData.roomToy, 'spill_crate');
   assert.equal(crate.userData.generatedVisualProducer, 'visual-factory-procedural');
   assert.equal(prop('billet').userData.roomToy, 'billet');
+  // Carried out of its round on the Rope it belongs to no room (test/haul-carries-over.test.mjs).
+  assert.equal(prop('spill_crate', undefined, 'foundry_spill_crate').userData.roomToy, 'spill_crate');
   assert.equal(prop('spill_crate', 'other').userData.visualBuildFailed, true);
   assert.equal(prop('unknown').userData.visualBuildFailed, true);
 });
