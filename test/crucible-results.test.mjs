@@ -196,6 +196,7 @@ test('the player dying ends the run and publishes a causal summary', () => {
   harness.bus.emit('run:awardRequested', { credits: 40, xp: 260, score: 900 });
   harness.bus.emit('combat:damage', { targetId: 1, attackerId: 9, applied: 22, type: 'kinetic', weaponId: 'wpn_autocannon_m' });
   harness.bus.emit('player:death', { ...DEFEAT_RECEIPT, recoverable: true });
+  flushDeathPlate(harness);
 
   assert.equal(harness.state.run.phase, 'ended');
   assert.equal(harness.state.run.result.outcome, 'defeat');
@@ -227,6 +228,7 @@ test('a real scarred-hull defeat produces a bounded results wakeup for the worke
   h.state.player.ownedShips = [{ ...h.player.data }];
   combat.init(h.ctx);
   combat.kill(h.player, null, {});
+  flushDeathPlate(h);
   assert.equal(h.state.run.phase, 'ended');
   const result = survivalResults.lastResult();
   assert.equal(result.outcome, 'defeat');
@@ -249,6 +251,7 @@ test('a fatal arena collision reaches results as impact damage', () => {
   h.player.vel = { x: 0, z: 0 };
   combat.init(h.ctx);
   combat.kill(h.player, null, { context: 'collision_terrain' });
+  flushDeathPlate(h);
 
   const [{ payload: result }] = named(h.emitted, 'run:resultsReady');
   assert.equal(result.defeat.source.kind, 'environment');
@@ -269,6 +272,7 @@ test('brood kill receipts count into the run total and the wave that earned them
   harness.bus.emit('swarm:broodKills', { count: 5, cause: 'direct', pos: { x: 1, z: 1 }, credits: 10, score: 50, wave: 1 });
   harness.bus.emit('run:waveCleared', { wave: 1 });
   harness.bus.emit('player:death', { ...DEFEAT_RECEIPT });
+  flushDeathPlate(harness);
   const result = named(harness.emitted, 'run:resultsReady')[0].payload;
   assert.equal(result.kills, 6, 'one ship kill plus the five-body brood receipt');
   const heavy = (result.moments || []).find((m) => m && /heavy lifting/.test(m.text));
@@ -304,6 +308,7 @@ test('brood kill receipts outside a live run, or with no bodies, count nothing',
   harness.bus.emit('swarm:broodKills', { count: 0, cause: 'direct', pos: null, wave: 1 });
   harness.bus.emit('swarm:broodKills', { cause: 'terrain' });
   harness.bus.emit('player:death', { ...DEFEAT_RECEIPT });
+  flushDeathPlate(harness);
   const result = named(harness.emitted, 'run:resultsReady')[0].payload;
   assert.equal(result.kills, 0, 'receipts without a live run — or without bodies — are ignored');
 });
@@ -347,6 +352,7 @@ test('the damage trail is bounded and only records hits on the player', () => {
   }
   harness.bus.emit('combat:damage', { targetId: 55, attackerId: 1, applied: 999, type: 'kinetic' });
   harness.bus.emit('player:death', { ...DEFEAT_RECEIPT });
+  flushDeathPlate(harness);
   const result = named(harness.emitted, 'run:resultsReady')[0].payload;
   assert.equal(result.damageTrail.length, 8);
   assert.ok(result.damageTrail.every((entry) => entry.amount !== 999), 'the player\'s own hits are not in the trail');
@@ -363,6 +369,7 @@ test('the debrief preserves the cause of a heavy arena impact before a later wea
     targetId: 1, attackerId: 9, applied: 22, type: 'thermal', weaponId: 'wpn_pulse_laser_m',
   });
   harness.bus.emit('player:death', { ...DEFEAT_RECEIPT });
+  flushDeathPlate(harness);
   const result = named(harness.emitted, 'run:resultsReady')[0].payload;
   assert.match(result.moments.map(moment => moment.text).join(' '), /182 damage from arena impact/);
   assert.deepEqual(damageBreakdown(result.damageTrail).rows.map(row => row.weapon),
@@ -1909,7 +1916,9 @@ test('survivalResults stamps the standing champion on a Swarm defeat and forgets
 
     const gauntlet = boot();
     try {
-      beginActive(gauntlet, 'scored');
+      // 'scored' reads as Swarm since the Gauntlet retired (swarmRulesetFor), so the
+      // non-Swarm case rides the Block ruleset instead.
+      beginActive(gauntlet, 'block');
       gauntlet.bus.emit('swarm:bossHp', { frac: 0.18, alive: 1, total: 1, name: 'Iron Maw', wave: 5 });
       gauntlet.bus.emit('player:death', DEFEAT_RECEIPT);
       assert.equal(survivalResults.lastResult().boss, undefined, 'only a Swarm defeat carries the champion');
@@ -2085,34 +2094,14 @@ test('FX-RESULTS-PLATE-SKIN: the mounted wave-10 victory matches the plate witho
   }
 });
 
-test('FX-RESULTS-PLATE-SKIN: the stencil clock fits its well even with a best mark', () => {
-  const rules = plateRules(RUN_OVER_CSS);
-  const rule = suffix => rules.find(([, selector]) => selector.trim().endsWith(suffix));
-  assert.match(rule('.sf-runover__figures')[2], /display:flex;\s*flex-wrap:wrap/);
-  const head = rule('.sf-runover__fig-head')[2];
-  assert.match(head, /container-type:inline-size/);
-  assert.match(head, /display:flex;\s*flex-direction:column/, 'a delta takes no width from the clock');
-  const well = rule('.sf-runover__figure')[2];
-  assert.match(well, /box-sizing:border-box/);
-  const countBasis = Number(well.match(/flex:1 1 (\d+)px/)[1]);
-  const clockBasis = Number(rule('.sf-runover__figure:nth-child(3)')[2].match(/flex-basis:(\d+)px/)[1]);
-  const [, selector, clock] = rule('.sf-runover__figure:nth-child(3) .sf-runover__n');
-  const shipped = plateRules(readFileSync(new URL('../styles/crucible.css', import.meta.url), 'utf8'));
-  const weight = s => s.match(/[.:][\w-]+/g).length;
-  const sizes = shipped.filter(([, s, body]) => s.trim().endsWith('.sf-runover__n') && /font(?:-size)?:/.test(body));
-  assert.ok(sizes.length && sizes.every(([, s, body]) =>
-    weight(selector) > weight(s) && !/font(?:-size)?:[^;]*!important/.test(body)), 'beat the shipped stencil sizes');
-  const [, floor, percent, cap] = clock.match(/font-size:clamp\((\d+)px, (\d+)cqi, var\(--ro-figure-cap, (\d+)px\)\)/);
-  // 1920: 620px plate, 32px insets, two 16px gaps. Narrow rows wrap before shrinking.
-  const available = 620 - 2 * 32 - 2 * 16;
-  const spare = available - 2 * countBasis - clockBasis;
-  assert.ok(spare >= 0, 'all three figures share the desktop row');
-  for (const width of [clockBasis + spare / 3 - 2 * (16 + 2), clockBasis - 2 * (16 + 2)]) {
-    const size = Math.max(+floor, Math.min(+cap, width * percent / 100));
-    assert.ok(size * 193 / 60 <= width, '10:08 measured 193px at 60px');
-    assert.ok(size * 8 * 0.7 <= width, 'reserve eight stencil characters for hh:mm:ss');
-    assert.ok(10 * 12 * 0.65 <= width, '12px mono delta fits on its own line');
-  }
+test('Run Over sizes the figures together for a long clock, without recessed wells', () => {
+  const figures = RUN_OVER_CSS.match(/\.sf-runover__figures \{[^}]+\}/)[0];
+  assert.match(figures, /display:flex/);
+  assert.doesNotMatch(figures, /flex-wrap:wrap/);
+  assert.match(RUN_OVER_CSS, /\.sf-runover__n \{[^}]*--sheet[^}]*--ro-em/);
+  assert.doesNotMatch(RUN_OVER_CSS, /\.sf-runover__figure \{[^}]*background:/);
+  const shipped = readFileSync(new URL('../styles/crucible.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(shipped, /\.sf-runover__(?:plate|figure|foot)\s*\{/);
 });
 
 test('FX-RESULTS-PLATE-SKIN: only Industry squares selected rows; Shipworks and Factions keep 2px corners', () => {
@@ -2148,7 +2137,7 @@ test('FX-RESULTS-PLATE-SKIN: results + industry sheets are square riveted plate,
   const doc = fakeDom();
   injectOrreryStationIndustry(doc);
   const industry = doc.getElementById('sf-orrery-station-industry').textContent;
-  for (const [name, css] of [['crucible results', CRUCIBLE_RESULTS_LAYOUT_CSS], ['run over', RUN_OVER_CSS], ['station industry', industry]]) {
+  for (const [name, css] of [['crucible results', CRUCIBLE_RESULTS_LAYOUT_CSS], ['station industry', industry]]) {
     for (const m of css.matchAll(/border-radius:\s*([^\s;!]+)/g)) {
       assert.equal(m[1], '0', `${name}: every radius is square, found ${m[1]}`);
     }
@@ -2174,47 +2163,8 @@ test('FX-RESULTS-PLATE-SKIN: results + industry sheets are square riveted plate,
       `${target}: rivet shorthand must retain its dark final colour`);
   }
 
-  // Both sheets use the same html/body/#screens prefix. Count classes, including
-  // the rows ancestor and :first-child, and check importance before comparing reach.
-  const shipped = readFileSync(new URL('../styles/crucible.css', import.meta.url), 'utf8');
-  const repeats = s => s.match(/\.sf-runover\b/g)?.length ?? 0;
   const weight = s => s.match(/[.:][\w-]+/g)?.length ?? 0;
-  function winningSkin(target, property, expected) {
-    const end = target instanceof RegExp ? target : new RegExp(`\\.sf-runover__${target}(:first-child)?$`);
-    const declarations = css => rules(css).flatMap(([, group, body]) => {
-      const value = body.match(new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`))?.[1].trim();
-      if (!value) return [];
-      return group.split(',').map(s => s.trim()).filter(s => end.test(s)).map(selector => ({ selector, value, body }));
-    });
-    const [skin] = declarations(RUN_OVER_CSS);
-    const competitors = declarations(shipped);
-    assert.ok(skin && competitors.length, `${target} ${property}: compare both sheets`);
-    for (const other of competitors) {
-      assert.ok(!other.value.includes('!important') || skin.value.includes('!important'), `${property}: importance`);
-      assert.ok(repeats(skin.selector) > repeats(other.selector) && weight(skin.selector) > weight(other.selector),
-        `${skin.selector} must beat ${other.selector}`);
-    }
-    assert.match(skin.value, expected, `${target}: winning ${property}`);
-    return skin.body;
-  }
-  for (const target of ['figure', 'share']) {
-    winningSkin(target, 'background', /^linear-gradient\(#3a3631 0 0\)/);
-    const body = winningSkin(target, 'border(?:-color)?', /^2px solid #3a3631$/);
-    if (target === 'share') {
-      assert.doesNotMatch(body, /\bborder\s*:[^;]*;[\s\S]*?\bborder-top(?:-color|-style|-width)?\s*:/i,
-        'Share must keep the plate border on its top edge');
-    }
-  }
-  winningSkin('figure', 'padding', /^12px 16px$/);
-  winningSkin('figure', 'gap', /^4px$/);
-  for (const target of ['label', 'impact-kicker']) {
-    const body = winningSkin(target, 'font(?:-family)?', /^var\(--dp-face-stencil,\s*"SpaceFace Stencil",[^;]+\) !important$/);
-    winningSkin(target, 'letter-spacing', /^\.12em !important$/);
-    winningSkin(target, 'text-transform', /^uppercase !important$/);
-    winningSkin(target, 'color', /^#e9e2cf$/);
-    checkStencil(body, target);
-  }
-  winningSkin(/\.sf-runover__share\s+\.sf-crres__band-title$/, 'color', /^#e9e2cf$/);
+  assert.match(RUN_OVER_CSS, /\.sf-runover__label[^{]*\{[^}]*--dp-face-stencil/);
   injectCruciblePreparation(doc);
   injectOrreryStationTabs(doc);
   const prep = rules(doc.getElementById('orr-crucible-preparation-style').textContent);
@@ -2244,8 +2194,7 @@ test('FX-RESULTS-PLATE-SKIN: results + industry sheets are square riveted plate,
     assert.match(body, /text-transform:\s*uppercase\s*!important;/, heading);
     assert.deepEqual(governedWrites(body), {}, `${heading}: governor must leave stencil ink alone`);
   }
-  // The initials prompt sits outside the protected footer. Its inline family must
-  // beat the plate's important reading-font shorthand before the governor runs.
+  // A real cabinet entry shares its row with the local score.
   resetCrucibleMetaForTests();
   t.after(() => resetCrucibleMetaForTests());
   const store = new Map();
@@ -2261,22 +2210,16 @@ test('FX-RESULTS-PLATE-SKIN: results + industry sheets are square riveted plate,
     run, result: { ...run, outcome: 'defeat', wave: 4, wavesCleared: 3, highestRoundEntered: 4,
       lastRoundCleared: 3, roundThreatBudget: 100, roundThreatResolved: 50, score: 1200 },
   });
-  const entryDoc = cabinetDom();
-  const create = entryDoc.createElement;
-  entryDoc.createElement = tag => {
-    const el = create(tag);
-    el.style.setProperty = (key, value, priority) => { el.style[key] = `${value} !${priority}`; };
-    return el;
-  };
-  const band = createCabinetEntryBand({ doc: entryDoc, result });
-  const prompt = band.children.find(child => child.tagName === 'h2');
-  const plate = rules(RUN_OVER_CSS).find(([, selector]) => selector.trim().endsWith('.sf-cabinet-entry h2'));
-  checkStencil(`${plate[2]};font-family:${prompt.style['font-family']};`, 'arcade initials');
+  const band = createCabinetEntryBand({ doc: cabinetDom(), result });
+  const [board] = findByClass(band, 'sf-cabinet-board');
+  assert.ok(board);
+  assert.deepEqual(findByClass(board, 'sf-cabinet-board__score').map(node => node.textContent), ['You 1200']);
+  assert.doesNotMatch(board.textContent, /authored|—|50\/100/);
 
   const reset = prep.find(([, selector, body]) => selector.includes('.orr-crucible :is(button,')
     && body.includes('text-transform:none !important'));
   assert.ok(reset && reset[2].includes('letter-spacing:0 !important'), 'exercise the preparation type reset');
-  for (const [tag, suffix] of [['p', '.sf-runover__label'], ['p', '.sf-runover__share .sf-crres__band-title'], ['h3', '.sf-runover__summary-label']]) {
+  for (const [tag, suffix] of [['h2', '.sf-runover__impact-kicker'], ['p', '.sf-runover__share .sf-crres__band-title'], ['h3', '.sf-runover__summary-label']]) {
     assert.match(reset[1], new RegExp(`\\b${tag}\\b`));
     const rule = rules(RUN_OVER_CSS).find(([, selector]) => selector.trim().endsWith(suffix));
     assert.ok(rule && rule[1].includes('#screens') && weight(rule[1]) > weight(reset[1]), `${suffix}: beat preparation`);

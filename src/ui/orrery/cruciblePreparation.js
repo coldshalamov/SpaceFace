@@ -147,7 +147,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
   // rewritten (update() below) — writing the whole element's text would flatten the chip again.
   const nextStep = make('span', 'orr-prep-nextstep');
   const nextStepLabel = make('span', '', 'Review equipment');
-  nextStep.append(make('span', 'orr-prep-step', '03'), ' ', nextStepLabel);
+  nextStep.append(make('span', 'orr-prep-step', '03'), nextStepLabel);
   const summary = make('p', 'orr-prep-summary', '');
   const stakeNumbers = [];
   nav.append(tablist, nextStep, summary); root.insertBefore(nav, stage);
@@ -193,7 +193,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
   const purse = make('strong', 'orr-prep-purse', '');
   const purseN = make('span', 'orr-prep-purse-n', '');
   const purseUnit = make('span', 'orr-prep-purse-unit', '');
-  purse.append(purseN, ' ', purseUnit);
+  purse.append(purseN, purseUnit);
   const cadence = make('p', 'orr-prep-cadence', '');
   brief.append(purse, cadence); if (arenaHero) arenaHero.appendChild(brief);
 
