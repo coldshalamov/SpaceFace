@@ -7,7 +7,8 @@
 //   MARK    a tilted hoop closed under the target. Its far side goes behind the hull. Red with inward
 //           teeth is hostile, four grey brackets is a thing, a ring of blue dots is a friend.
 //   HAND    the corners of whatever Telekinesis has hold of.
-//   GRIP    coils wound round the Rope's catch, and a finger round every wreck stuck to it.
+//   GRIP    a small claw on the Rope just short of what it holds, and one tick across the line for every
+//           wreck aboard. Nothing is ever drawn over the ball: the ball is the thing to look at.
 //   CHASER  five that run after what was just let go, lap it once where it slows, and come home.
 //   VISIT   a few that go and pass round your own hull.
 //   STRAND  the taut thread out of the aim point while the leash is pulled.
@@ -39,7 +40,7 @@ export const LIVING_POINTER = Object.freeze({
   snapFrac: 0.17,
   stepRad: Math.PI / 12,
   handsMax: 32,
-  fingersMax: 8,
+  ticksMax: 8,
   pourS: 1.3,         // waking: up the Rope and into the hull
   hushS: 2.1,         // then nothing, until here
 });
@@ -199,8 +200,8 @@ export function createPointerFrame() {
     strand: { on: false, x: 0, z: 0, dx: 0, dz: 0, load: 0 },
     hands: { n: 0, ux: 1, uz: 0, thrown: false, x: new Float32Array(P.handsMax), z: new Float32Array(P.handsMax),
       r: new Float32Array(P.handsMax), heavy: new Uint8Array(P.handsMax) },
-    grip: { on: false, id: null, x: 0, z: 0, r: 6, dx: 0, dz: 1, load: 0, hot: 0, heavy: 0 },
-    fingers: { n: 0, x: new Float32Array(P.fingersMax), z: new Float32Array(P.fingersMax), r: new Float32Array(P.fingersMax) },
+    // x, z: on the Rope, just clear of everything aboard. dx, dz: from there toward the pilot.
+    grip: { on: false, id: null, x: 0, z: 0, dx: 0, dz: 1, load: 0, hot: 0, heavy: 0, aboard: 0 },
     chase: { on: false, x: 0, z: 0, vx: 0, vz: 0, r: 6 },
   };
 }
@@ -507,53 +508,34 @@ export function createLivingPointer() {
     tint(heavy ? GREY : hues[finger > 0 ? 0 : 1], heavy ? 0.6 : 1, heavy ? 0.05 : 0.35 + 0.4 * k / joints);
   }
 
-  let coils = 0, perFinger = 8;
-  /** Light running home along what it holds, toward the pilot. */
+  const CLAW = 8, PER_TICK = 2;
+  let ticks = 0;
+  /** Light running home along the Rope, toward the pilot. */
   const pulse = (u) => (F.reduced || F.calm || F.asleep ? 1 : 0.5 + Math.max(0, Math.sin((u + F.t * 0.9) * TAU)));
-  function wind(g, u, turns, crawl, rad) {
-    const round = u * turns * TAU + crawl, down = 0.32 + u * 2.15, sd = Math.sin(down), cd = Math.cos(down);
-    const across = Math.cos(round) * sd;
-    X = g.x + (g.dx * cd - g.dz * across) * rad; Z = g.z + (g.dz * cd + g.dx * across) * rad; Y = sd * Math.sin(round) * rad * 0.8;
-  }
   function placeGrip(j) {
-    const g = F.grip;
-    DEEP = true; INK = 5;
-    const still = F.reduced || F.asleep;
+    const g = F.grip, still = F.reduced || F.asleep;
     const heat = clamp01(g.hot);
+    DEEP = false; INK = 5; Y = 0; HY = 0;
     R = ROPE_BLUE[0] + (ROPE_RED[0] - ROPE_BLUE[0]) * heat;
     G = ROPE_BLUE[1] + (ROPE_RED[1] - ROPE_BLUE[1]) * heat;
     B = ROPE_BLUE[2] + (ROPE_RED[2] - ROPE_BLUE[2]) * heat;
-    if (j < coils) {
-      // One cord wound from where the Rope bites, over the top and under the belly, to the far side.
-      const turns = g.heavy > 0.5 ? 3.5 : 2.5;
-      const crawl = still ? 0 : F.t * 0.35 * (1 - g.load);
-      const shake = still ? 0 : heat * 0.35 * Math.sin(F.t * 47 + j * 2.3);
-      const rad = g.r * (1.24 - 0.16 * g.load) + shake + 0.6;
-      // Each grain lies along the cord with a gap to the next: a string of machines holding hands, not a wire.
-      wind(g, (j + 0.24) / coils, turns, crawl, rad); HX = X; HY = Y; HZ = Z;
-      wind(g, (j + 0.76) / coils, turns, crawl, rad);
-      const ex = X, ey = Y, ez = Z;
-      X = (ex + HX) / 2; Y = (ey + HY) / 2; Z = (ez + HZ) / 2;
-      HX = ex - X; HY = ey - Y; HZ = ez - Z;
-      W = 1.35 + 0.45 * g.load; A = 0.95; HEAT = (0.3 + 0.35 * g.load) * pulse(j / coils);
+    const shake = still ? 0 : heat * 0.35 * Math.sin(F.t * 47 + j * 2.3);
+    if (j < CLAW) {
+      // Two bent fingers from the line, open toward the catch. The harder it pulls, the tighter they shut.
+      const side = j & 1 ? -1 : 1, k = j >> 1, u = k / (CLAW / 2 - 1), size = 5 + 2 * g.heavy;
+      const wide = side * size * (1 - 0.35 * g.load) * Math.sin(0.35 + u * 1.75) + shake, along = size * (0.75 - 1.5 * u);
+      X = g.x + g.dx * along - g.dz * wide; Z = g.z + g.dz * along + g.dx * wide;
+      const turn = side * (1 - 0.35 * g.load) * Math.cos(0.35 + u * 1.75) * 1.75, l = size * 0.17;
+      HX = (-g.dx * 1.5 - g.dz * turn) * l; HZ = (-g.dz * 1.5 + g.dx * turn) * l;
+      W = 1.9 - 0.8 * u; A = 0.95; HEAT = (0.3 + 0.35 * g.load) * pulse(-u * 0.3);
       return;
     }
-    // A finger: out from the lump, then hooked half round the wreck it holds, thinner toward a hot tip.
-    const n = j - coils, f = (n / perFinger) | 0, k = n % perFinger, stem = perFinger > 5 ? 2 : 1;
-    const w = F.fingers, dx = w.x[f] - g.x, dz = w.z[f] - g.z, d = Math.hypot(dx, dz) || 1;
-    const ux = dx / d, uz = dz / d, rad = w.r[f] * 0.95 + 0.8;
-    if (k < stem) {
-      const at = Math.max(0, d - rad) * (stem > 1 ? 0.45 + 0.4 * k : 0.65);
-      X = g.x + ux * at; Z = g.z + uz * at; Y = g.r * 0.5;
-      const l = Math.max(1, d - rad) * 0.1; HX = ux * l; HZ = uz * l; HY = 0;
-    } else {
-      const way = f & 1 ? -1 : 1, apart = 2.5 / (perFinger - stem - 1), ang = Math.PI + way * (0.35 + (k - stem) * apart);
-      const c = Math.cos(ang), s = Math.sin(ang);
-      X = w.x[f] + (ux * c - uz * s) * rad; Z = w.z[f] + (uz * c + ux * s) * rad; Y = rad * 0.35;
-      const l = rad * 0.2 * apart * way; HX = (-ux * s - uz * c) * l; HZ = (-uz * s + ux * c) * l; HY = 0;
-    }
-    const tip = k === perFinger - 1;
-    W = tip ? 1.8 : 1.7 - 0.7 * k / perFinger; A = 0.95; HEAT = tip ? 0.8 : 0.4 * pulse(1 + k / perFinger);
+    // The tally: one tooth across the Rope for each ship aboard, counted back from the ball.
+    const n = j - CLAW, t = (n / PER_TICK) | 0, side = n % PER_TICK ? -1 : 1;
+    const along = 9 + 2 * g.heavy + t * 4.2, half = 1.5;
+    X = g.x + g.dx * along - g.dz * side * (half + 0.4); Z = g.z + g.dz * along + g.dx * side * (half + 0.4);
+    HX = -g.dz * side * half; HZ = g.dx * side * half;
+    W = 1.7; A = 0.95; HEAT = 0.4 * pulse(0.2 + t / P.ticksMax);
   }
 
   function placeChaser(j) {
@@ -611,7 +593,7 @@ export function createLivingPointer() {
 
   const POURING = 104;
   function placePour(j) {
-    // Up the Rope from the coil, round the hull once, and in.
+    // Up the Rope from what it was wound round, round the hull once, and in.
     const s = F.ship, u = (pourT - (j / POURING) * 0.4) / 0.5;
     DEEP = u > 1; INK = 3; W = 1.2 + 0.5 * hash(j, 3);
     if (pourT < 0) {
@@ -691,14 +673,8 @@ export function createLivingPointer() {
     const take = (r, n) => { want[r] = Math.max(0, Math.min(free, n | 0)); free -= want[r]; };
     if (m.on) take(MARK, markCount(m));
     if (F.strand.on) take(STRAND, 14);
-    coils = 0;
-    if (g.on) {
-      // Every wreck in the lump gets its finger, however few there are to go round: they are the count.
-      const lump = F.asleep ? 0 : F.fingers.n, room = h.n > 0 ? free >> 1 : free;
-      perFinger = lump ? Math.max(4, Math.min(8, Math.floor((room - 20) / lump))) : 8;
-      coils = F.asleep ? 10 : Math.min(24 + Math.round(20 * g.heavy), Math.max(16, room - lump * perFinger));
-      take(GRIP, coils + lump * perFinger);
-    }
+    ticks = g.on && !F.asleep ? Math.min(P.ticksMax, g.aboard | 0) : 0;
+    if (g.on) take(GRIP, CLAW + ticks * PER_TICK);
     if (h.n > 0) {
       const each = free / h.n;
       perHand = each >= 24 ? 24 : each >= 16 ? 16 : each >= 8 ? 8 : each >= 4 ? 4 : each >= 2 ? 2 : 1;
@@ -710,7 +686,7 @@ export function createLivingPointer() {
     else if (pourT < 0 && F.nest.on) take(POUR, 40);
     if (visitT >= 0) take(VISIT, P.visitors);
     // The number of places per thing changes what each place means.
-    seat[HAND] = perHand; seat[GRIP] = coils * 16 + perFinger;
+    seat[HAND] = perHand;
 
     for (let i = 0; i < GRAINS; i++) if (role[i] !== LOOSE && slot[i] >= want[role[i]]) sendHome(i);
     for (let r = MARK; r < ROLES; r++) {

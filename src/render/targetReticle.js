@@ -29,7 +29,7 @@ import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
 import { presentedXZ } from './frameView.js';
 import { createMarksFade } from './frameMarks.js';
 import { wreckIsSeated } from './haulPresentation.js';
-import { createLivingPointer, createPointerFrame, POINTER_ROLE } from './livingPointer.js';
+import { createLivingPointer, createPointerFrame, LIVING_POINTER, POINTER_ROLE } from './livingPointer.js';
 import {
   PALETTE, REACH_IN, REACH_OUT, SIGIL_CLASS, SIGIL_OBJECT_SCALE, SIGIL_RADIUS_SCALE, resolveSelectionSigil,
   sigilRadius,
@@ -58,9 +58,9 @@ const HIT_COLOR = {
   hull: new THREE.Color(1.0, 0.24, 0.2),
   kill: new THREE.Color(1.0, 0.85, 0.55),
 };
-// A body bigger than this is gripped where the Rope bites it, never wound all the way round.
-const GRIP_WHOLE_R = 30;
-const GRIP_BITE_R = 9;
+// How far clear of the ball the claw holds the Rope, and never past this much of the way home.
+const GRIP_CLEAR = 7;
+const GRIP_FAR = 0.6;
 
 /** Has the pilot found it? Only Adventure keeps it from you, and only until you have. */
 export function pointerAsleep(state) {
@@ -252,7 +252,7 @@ export function createTargetReticle({
       if (scoutT >= 0 && scoutId == null && d < best && hostile(state, e)) { best = d; nearestFoe = e.id; }
     }
     if (F.grip.on && wrecks) {
-      for (let i = 0; i < wrecks.length && stuck.length < F.fingers.x.length; i++) {
+      for (let i = 0; i < wrecks.length && stuck.length < LIVING_POINTER.ticksMax; i++) {
         if (wrecks[i]?.pos && wrecks[i].alive !== false && wrecks[i].id !== F.grip.id && wreckIsSeated(wrecks[i])) stuck.push(wrecks[i].id);
       }
     }
@@ -300,9 +300,19 @@ export function createTargetReticle({
       let dx = (cable.sourcePose?.x ?? at.x) - at.x, dz = (cable.sourcePose?.z ?? at.z + 1) - at.z;
       const d = Math.hypot(dx, dz) || 1;
       dx /= d; dz /= d;
-      const r = Math.max(3, Number(body.radius) || 6), whole = r <= GRIP_WHOLE_R;
-      g.x = tl.x + (whole ? 0 : dx * r); g.z = tl.z + (whole ? 0 : dz * r);
-      g.r = whole ? r : GRIP_BITE_R;
+      const bx = tl.x, bz = tl.z;
+      // Clear of the whole ball, whichever way round it has turned.
+      let out = Math.max(3, Number(body.radius) || 6);
+      g.aboard = 0;
+      if (!F.asleep) for (let i = 0; i < stuck.length; i++) {
+        const e = state.entities.get(stuck[i]);
+        if (!e || e.alive === false || !presentedXZ(state, e, at)) continue;
+        toLocal(at.x, at.z, tl);
+        out = Math.max(out, Math.hypot(tl.x - bx, tl.z - bz) + (Number(e.radius) || 6) * 0.7);
+        g.aboard++;
+      }
+      out = Math.min(out + GRIP_CLEAR, d * GRIP_FAR);
+      g.x = bx + dx * out; g.z = bz + dz * out;
       g.dx = dx; g.dz = dz;
       g.load = Math.max(0, Math.min(1, cable.loadSmooth || 0));
       g.hot = Math.max(0, Math.min(1, cable.redMix || 0));
@@ -313,14 +323,6 @@ export function createTargetReticle({
     }
     // Let go of something that still flies: after it.
     if (was != null && !(g.on && g.id === was)) follow(was);
-    const w = F.fingers;
-    w.n = 0;
-    if (g.on && !F.asleep) for (let i = 0; i < stuck.length; i++) {
-      const e = state.entities.get(stuck[i]);
-      if (!e || e.alive === false || !presentedXZ(state, e, at)) continue;
-      toLocal(at.x, at.z, tl);
-      w.x[w.n] = tl.x; w.z[w.n] = tl.z; w.r[w.n] = Math.max(3, Number(e.radius) || 6); w.n++;
-    }
     const c = F.chase, prey = chaseId != null && swarm.chasing ? state.entities?.get?.(chaseId) : null;
     c.on = !!(prey && prey.alive !== false && (prey.occupantGeneration ?? null) === chaseLife && presentedXZ(state, prey, at)
       && Math.hypot(at.x - F.ship.gx, at.z - F.ship.gz) < 1100);

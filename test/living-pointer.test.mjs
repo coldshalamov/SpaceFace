@@ -32,41 +32,40 @@ test('a run opens with it leaving the hull and settling on the cursor in about a
 test('everything it does at once is the same crew: the hand always keeps some, and nothing is drawn twice', () => {
   const { p, F, run } = rig();
   Object.assign(F.mark, { on: true, id: 1, x: 30, z: 30, r: 9, radius: 18, klass: 'hostile' });
-  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, r: 14, dx: 1, dz: 0, heavy: 1 });
-  F.fingers.n = 4; for (let i = 0; i < 4; i++) { F.fingers.x[i] = -60 + i * 9; F.fingers.z[i] = 20; F.fingers.r[i] = 7; }
+  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 1, aboard: 4 });
   F.hands.n = 6; for (let i = 0; i < 6; i++) { F.hands.x[i] = i * 20; F.hands.z[i] = 60; F.hands.r[i] = 7; }
   run(1);
   assert.ok(p.count(ROLE.LOOSE) >= LIVING_POINTER.looseMin);
   assert.equal(p.count(ROLE.MARK), 72, 'the mark is served first');
   assert.ok(p.geometry.instanceCount <= GRAINS + 3);
-  F.mark.on = F.grip.on = false; F.hands.n = F.fingers.n = 0;
+  F.mark.on = F.grip.on = false; F.hands.n = 0;
   run(1);
   assert.equal(p.count(ROLE.LOOSE), GRAINS, 'and they all come home');
   p.dispose();
 });
 
-test('each wreck stuck to the catch gets fingers of its own', () => {
-  const { p, F, run } = rig();
-  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, r: 14, dx: 1, dz: 0, heavy: 0 });
-  run(0.6);
-  const bare = p.count(ROLE.GRIP);
-  F.fingers.n = 3; for (let i = 0; i < 3; i++) { F.fingers.x[i] = -60; F.fingers.z[i] = 15 * i; F.fingers.r[i] = 7; }
-  run(0.6);
-  assert.equal(p.count(ROLE.GRIP), bare + 24);
-  p.dispose();
-});
-
-test('a full lump shows a finger for every wreck, with an enemy marked and things in the hands too', () => {
+test('the claw and its tally sit on the Rope, never over the ball, with a tick for each ship aboard', () => {
   const { p, F, run } = rig();
   Object.assign(F.mark, { on: true, id: 1, x: 30, z: 30, r: 9, radius: 18, klass: 'hostile' });
-  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, r: 14, dx: 1, dz: 0, heavy: 1 });
-  F.fingers.n = 8; for (let i = 0; i < 8; i++) { F.fingers.x[i] = -60 + Math.cos(i * 0.785) * 60; F.fingers.z[i] = Math.sin(i * 0.785) * 60; F.fingers.r[i] = 7; }
-  const held = () => { let n = 0; for (let f = 0; f < 8; f++) { for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); if (g.role === ROLE.GRIP && Math.hypot(g.x - F.fingers.x[f], g.z - F.fingers.z[f]) < 9) { n++; break; } } } return n; };
-  run(1);
-  assert.equal(held(), 8);
+  // Held at x -60, with the pilot to its right and everything aboard to its left.
+  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 1, aboard: 0 });
+  const held = () => { const at = []; for (let i = 0; i < GRAINS; i++) { const g = p.grain(i); if (g.role === ROLE.GRIP) at.push(g); } return at; };
+  run(0.6);
+  const bare = held().length;
+  assert.ok(bare <= 10, `${bare} is a claw, not a cage`);
+  for (const n of [3, 8, 11]) {
+    F.grip.aboard = n;
+    run(0.6);
+    assert.equal(held().length, bare + 2 * Math.min(8, n), `${n} aboard`);
+  }
+  for (const load of [0, 1]) {
+    F.grip.load = load;
+    run(0.6);
+    for (const g of held()) assert.ok(g.x > -68 && g.x < -12 && Math.abs(g.z) < 9, `a grain at ${g.x.toFixed(1)}, ${g.z.toFixed(1)}`);
+  }
   F.hands.n = 6; for (let i = 0; i < 6; i++) { F.hands.x[i] = i * 20; F.hands.z[i] = 120; F.hands.r[i] = 7; }
   run(1);
-  assert.equal(held(), 8);
+  assert.equal(held().length, bare + 16, 'busy hands never cost it a tick');
   assert.ok(p.count(ROLE.HAND) >= 6, 'and nothing lifted is without a hand');
   p.dispose();
 });
@@ -74,7 +73,7 @@ test('a full lump shows a finger for every wreck, with an enemy marked and thing
 test('waking never takes the grip or the mark away', () => {
   const { p, F, run } = rig();
   Object.assign(F.mark, { on: true, id: 2, x: -60, z: 0, r: 9, radius: 14, klass: 'cargo', letter: true });
-  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, r: 9, dx: 1, dz: 0, heavy: 0.5 });
+  Object.assign(F.grip, { on: true, id: 2, x: -60, z: 0, dx: 1, dz: 0, heavy: 0.5 });
   run(0.5);
   const mark = p.count(ROLE.MARK), grip = p.count(ROLE.GRIP);
   p.wake(-60, 0); run(0.5);
