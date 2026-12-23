@@ -30,11 +30,11 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 **Decision.** Three Wasps come through the gate and hold round the pilot at about (−84, +33), (−55, +57) and (−69, −48) from the ship, inside a bare crate's reach of 108. They fly there; they are not placed. Your first shot or power releases them. Moving or roping gives about six seconds to learn. After 20 s they come anyway. The other seven are the second rush. Today's hold is 95 from the gate, which would leave a patient player looking at an empty floor.
 
-**Why.** The first full swing must hit something, whichever way it turns.
+**Why.** Both turning directions should offer a deliberate hit and leave room to miss.
 
-**Check.** Swing clockwise, then restart and swing the other way. Both hit within two laps. Also watch a hesitant pilot, one who fires straight away and one who misses the crate. Can each see trouble coming, steer clear and try again? Can they tell what *they* made happen? A chain reaction that wins the fight for them or kills them before they can respond fails either way. If the start drags, change the approach, the warning or the swing path first. Never add ships to meet a time-to-action target.
+**Check.** Try a deliberate catch clockwise, then restart and swing the other way. A well-aimed arc can reach a Wasp from either side. An early release should be able to miss. Also watch a hesitant pilot, one who fires straight away and one who misses the crate. Can each see trouble coming, steer clear and try again? Can they tell what *they* made happen? A chain reaction that wins the fight for them or kills them before they can respond fails either way. If the start drags, change the approach, the warning or the swing path first. Never add ships to meet a time-to-action target.
 
-**Now.** Partly — a gate hold is live in `src/systems/foundryGate.js`. The hold round the pilot is not. Rows SIM-SWARM-FIGHTS-ON-THE-GLASS and SIM-PACK-BY-THE-NEAR-DOOR open.
+**Now.** Partly — a gate hold is live in `src/systems/foundryGate.js`. The hold round the pilot is not. SIM-SPILL-CRATE owns the round-one approach. SIM-PACK-BY-THE-NEAR-DOOR handles later packs. SIM-SWARM-FIGHTS-ON-THE-GLASS handles their fighting range.
 
 **Picture.** No
 
@@ -52,7 +52,7 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 ### OPEN-05 Which words teach the Rope?
 
-**Decision.** At 2 s: "{key} — rope the crate." Then "Swing it into them." At three aboard, once: "{key} lets go." If stuck: nothing hit after five seconds, "Turn hard. It whips round."; crate gone, "{key} — rope a wreck. Go again."; bounced off a ship that a let-go haul would break, "{key} lets go. Hits harder." Each once a run, then silence. The last line **amends the hit-game sheet**, which says "Thrown hits double." **Use the new words.**
+**Decision.** At 2 s: "{key} — rope the crate." Then "Swing it into them." At three aboard, once: "{key} lets go." If stuck: nothing hit after five seconds, "Turn hard. It whips round."; crate gone, "{key} — rope a wreck. Go again."; bounced off a ship that a let-go haul would break, "{key} lets go. Hits harder." Each once a run, then silence.
 
 **Why.** Three Wasps go from 48 to 72. That is not double, and a taught falsehood costs trust.
 
@@ -110,13 +110,13 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 ### OPEN-09 What does the first breath show?
 
-**Decision.** One hand of three cards and nothing else: one gun card, one Rope card, one that keeps you alive. Extra levels wait for the next breath. No bet, no shop, no second hand. The pick must be visible in the next ten seconds of play.
+**Decision.** One hand of three cards and nothing else: one gun card, one Rope card, one that keeps you alive. Extra levels wait for the next breath. No bet, no shop, no second hand. Make the choice apparent in the next relevant move. Place a chance to use it in the formation already coming.
 
 **Why.** The first upgrade has to be felt, not read.
 
 **Check.** Hide the text. A watcher matches the card to the next volley.
 
-**Now.** Partly — hands are live in the breath. Rows FX-CARD-MOMENT-WHOLE and PLAY-FIRST-PICK carry the rest.
+**Now.** First pick after five kills landed in `dc1a05c351`. The card still has to explain what you will be able to do in the next fight. See FX-CARD-MOMENT-WHOLE.
 
 **Picture.** No
 

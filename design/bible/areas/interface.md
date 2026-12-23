@@ -50,15 +50,17 @@
 
 ### UI-05 What is the pointer?
 
-**Decision.** The tip of the Rope you have not thrown yet: exactly where you point, always, made of fine blue clockwork motes. On a catchable thing it closes to a grip. While you carry, it grows one finger for each ship aboard. When you may let go well it leans into an arrow. When a ship dies its lights rush to the wreck. In a crowd it halves. It never lags, never drifts, never hides a threat.
+**Decision.** An alien nanobot swarm bonds to the tug's targeting computer. Its bullseye is the pointer, drawn over the scene at the exact aim point. Tiny motes shear off the rim and fall back into shape. No simulated follower, smoothing on the centre, magnetism, steering or lag. At reduced motion keep the pin and contact shape.
 
-**Why.** It is on screen every second. It should be the most alive thing in the game.
+**In the hand.** Tab sends a streak to the selected enemy and settles into a broken ring underneath it. Keep the sight free. On a legal grab the rim closes into a grip. F sends a filament to that same target. The Rope looks like the swarm turning to thin blue glass, reddening with strain. If F already holds a load, release immediately, even mid-transition. The picture answers the input and never delays it.
 
-**Check.** Whip it about in a crowd. The centre never leaves your hand.
+**Why.** The pilot should feel a second intelligence at work without having to wrestle it for the mouse.
 
-**Now.** Partly — a living pointer is live, `src/ui/flightCursor.js`. The forms after "grip" are new. Order: loose, grip, arrow, then fingers after the haul's yes.
+**Check.** Aim at one thing with another selected. Whip through a busy pack, release, wheel to chase and grab again. Neither the effect nor target selection may shift the hit point. Show invalid reach before the press. Keep the aim pin legible against furnace glare and in the dark.
 
-**Picture.** Yes: P4
+**Now.** Partly implemented in `src/ui/flightCursor.js`. The grip, mark and filament must use the existing target and attachment decisions. No extra targeting simulation.
+
+**Picture.** Yes, P4. Use the live sight as the starting reference.
 
 ### UI-06 How many screens are there?
 

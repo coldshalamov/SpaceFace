@@ -3,7 +3,7 @@
 This page says how each moment should look, sound and feel, in order. The rules and numbers live in [areas](areas/). An ID in brackets says where.
 Times are real seconds unless they say ticks (60 ticks are one second of the world). Numbers marked (start) are first guesses.
 
-Almost none of this can be felt yet: the haul is not built. Read it as the target.
+These are examples of play. Use the [build map](../../build_map.md#what-to-build-next) for scope. Times locate a beat in a recording. A pilot may wait, miss, come back around or invent a faster move. Preserve the chance to do all four.
 
 ## The feeling of a whole run
 
@@ -19,7 +19,7 @@ Almost none of this can be felt yet: the haul is not built. Read it as the targe
 | Last seconds | "Oh no. Ha." | A greedy death |
 | Three seconds later | "Again" | The key is already lit |
 
-Four beats make every good minute: **weight, greed, release, quiet**. If a stretch has two loud beats together, something is missing between them.
+Listen for **weight, greed, release and quiet**. A long hush can carry a dangerous approach. A pair of fast impacts can make one throw worth remembering.
 
 ## 1. The first ten seconds
 
@@ -35,9 +35,9 @@ Four beats make every good minute: **weight, greed, release, quiet**. If a stret
 | 1.0 s | Grind |
 | 1.9 s | Gate opens, light crosses the crate |
 | 2.0 s | "{key} — rope the crate." |
-| 2.2 s | The first pack streams in |
+| 2.2 s | Three Wasps fly in. The remaining seven are a separate rush |
 
-**Check on video.** At 1 s, can a stranger point to their ship, its nose and the crate? Is the sound before the enemy? Do more than two things move? Is anything written longer than five words?
+**Check in play.** Could the pilot find the tug, the nose and the crate? Did light and sound indicate the direction in time to act? Watch a hesitant turn and a missed grab. Keep the path back to the crate legible. A fast death or a scripted kill spoils the introduction.
 
 ## 2. First flight
 
@@ -74,7 +74,7 @@ Four beats make every good minute: **weight, greed, release, quiet**. If a stret
 
 **You feel.** Your turn made it fast. You are not aiming a gun; you are leaning on something.
 
-One lap of a 90 line takes about 3 s at cruise speed and 6 s at half of it. Below 45 the crate is only a crate. The first hit should come inside two laps, either way round.
+One lap of a 90 line takes about 3 s at cruise speed and 6 s at half of it. Below 45 the crate is only a crate. A deliberate swing in either direction can reach the formation. A pilot who lets go early can miss, understand why and try again.
 
 **Check on video.** From a frozen lap, can you tell which way it is going? Does the camera pump once a lap? Is the crate ever off the picture?
 
@@ -149,7 +149,7 @@ At three: LITTERING, for 0.8 s, and once, "{key} lets go."
 | 0 to 2 s | Quiet. Nothing to press |
 | 2 s | Three cards. No clock |
 | your press | Stamp in 90 ms, two plates drop, you are flying in 0.25 s |
-| inside 10 s of play | The card shows on your ship or your ball |
+| next relevant move | The card changes what you can do with your ship or your ball |
 
 **Check on video.** Read the hand aloud: under five seconds. Did the pick change something a watcher noticed?
 
@@ -190,7 +190,7 @@ At three: LITTERING, for 0.8 s, and once, "{key} lets go."
 
 **You feel.** Your stomach. You know what you should do.
 
-**Check on video.** How long do they hang there? Between 2 and 10 s is right. Do they talk to themselves?
+**Check in play.** Can they tell you what they would keep and what they would risk? Hesitating over a real wager is different from searching for the button.
 
 ## 13. Death and the sheet
 
@@ -221,40 +221,28 @@ Press to flying in 3 s at most, every time. (RUN-14)
 
 ## 15. The clip
 
-Ten seconds, tall, with sound. Ball already big at the first picture. A swing. Let go at 3 s. A burst at 3.8 s. One second of ships falling. The sentence. (SHARE-01, SHARE-02)
-
-**Check on video.** Send it to someone who does not play. Ask nothing. Do they ask "what is that?"
+Sharing is parked. In ordinary play the viewer should still be able to follow a throw, its impact and its price without a caption.
 
 ## 16. Adventure's first hour
 
-Later, but it must rhyme. (PIL-05, ECON-05)
+A working tug is already making its turn when you arrive. You could cut it off. Instead you copy its approach and find the scale. A job puts weight on the line. You can feel why that pilot took the turn so wide.
 
-| By | What has happened | Feeling |
-|---|---|---|
-| 1 min | Something on the Rope, among people working | I live here |
-| 3 min | Paid | I can do this |
-| 6 min | A weight that is wrong | Huh |
-| 8 min | Someone wants what you are towing | They'd better not |
-| 15 min | You drag *them* to the dock, and sell them | Ha |
-| 25 min | A claim of your own | That's mine |
-| 40 min | A relic. Your line now stuns what crosses it | Everything is new |
-| 55 min | You ran from the law, and got away | I should not have done that |
+| Pilot's choice | What the world has to remember |
+|---|---|
+| Miss the first grab, line up again or let someone pass | The job and the actual load are still there. A bad turn costs time and position. |
+| Stay above the lane or dip under the structure, then switch back | Height, damage, tension and who had right of way. Find a way out in either direction. |
+| Drop the load to fight, flee with it or use it as bait | The loose load keeps moving. The owner and the pursuer have interests of their own. |
+| Sell a recovered wreck, finish the job, refit and leave | A single payment for the right cargo. Take the new part through a real turn. Save, quit and Continue with it. |
 
-**You see** one enormous thing, one moving thing, one warm light. **You hear** almost nothing, then a radio. **You feel** slow, rich and looked at.
-
-**Check on video.** Any stretch of 60 s where nothing was decided? Any sentence on screen read twice?
+The quiet on the way home lets you hear the winch pulling unevenly. Look back. Something you took for scrap still has a running light. Leave room for the pilot to decide whether to investigate. The wider campaign is in the world plan.
 
 ## 17. Two minutes that show the whole game
 
-Use this to judge a build. No cuts, one take, ordinary route.
-
-0:00 launch. 0:02 grab. 0:08 first ship sticks. 0:20 three aboard, one word. 0:26 let go, burst. 0:35 breath and card. 0:50 a Reaver bounces the ball. 1:05 let go, it breaks. 1:15 five aboard past a press; lose three to the wall. 1:30 swear. 1:35 let go anyway. 1:45 die to something you saw coming. 1:48 the sheet. 1:51 Again.
-
-If any one of those is missing or needs explaining, that is the next job.
+Pick an ordinary stretch of play. Watch a pilot choose a target, miss or commit, see the consequence, then do something differently. An intact line through a bad turn may tell us more than a spectacular kill. Keep the next attempt in view. If a person watching cannot follow the cause, identify what hid it. Never force a particular event order or schedule a death for the recording.
 
 ## Stories people should tell
 
-We are finished when strangers say things like these without being asked. Each is a thing the systems do by themselves.
+These are examples of stories the systems can produce. Listen for the player's own account, including surprises we never wrote down.
 
 1. "I hit him with *his own mate*. The red one."
 2. "I missed, caught it again, and got him on the way back."
@@ -271,9 +259,4 @@ We are finished when strangers say things like these without being asked. Each i
 
 ## How to check on video
 
-- Record the packaged game at 60 pictures a second with sound, on an ordinary route. No free camera, no debug keys.
-- One clip, one question, 5 to 20 s. Watch it once at full speed before stepping through it.
-- Always look at three stills: 0.1 s before the event, the event, 0.2 s after. Then the middle one at 320 pixels, then in grey.
-- Then once with no picture and once with no sound.
-- Write what you saw, then what you felt, then what you would change. Loudness and frame times come from instruments, not from watching.
-- A clip can show a fault. It cannot prove fun. A hand on the keys does that. (PIL-06)
+Use the batch verifier's ordinary route with sound. Watch the move once at play speed. For an unclear contact, step through the moment either side of it. For a hidden warning, try it muted or at the smaller size that exposed the fault. Stop when the failure and the next change are clear. Measure frame times with the performance tools. Only a person playing can judge the pull of another turn (PIL-06).

@@ -29,15 +29,9 @@ are on [the performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md).
 | 2026-12-13 | F attaches the Rope and F again lets it go, with a small launch; no throw on F (amends 12-07) | — |
 | 2026-12-11 | The mouse aims the guns and never steers the hull; A/D turn the ship, W/S thrust; the pad right stick brings the nose round (Pilot is the default) | — |
 | 2026-12-22 | Selling is parked; a report is not a result | director's calls 16, 18, 19, 20 and 41 of 12-21 wait |
+| 2026-12-23 | Foundation on master, launch world in PR #1368. Independent alien aim, free Adventure climb, no talking haul. | Older work orders and marked-height restrictions below are historical. |
 
-Authority, highest first:
-
-1. The owner's own words, newest first (the newest recorded here is 2026-12-22).
-2. `design/VISION.md` (Parts I and II).
-3. **This folder, `design/overhaul/`.**
-4. `design/game/09–20` and the rulings in `design/game/README.md`.
-5. `design/FEEL_CONTRACT.md` bars, as amended below.
-6. Everything else (build map, older programs, packets).
+**Which decision applies?** The owner's latest direction wins. [The build map](../../build_map.md#which-plan-to-use) routes the work. It distinguishes what to build now, which sheet owns each detail, and what belongs in the world PR. A job describes an implementation. An older job or a date in this history cannot overrule a newer design decision.
 
 ---
 
@@ -270,7 +264,7 @@ Authority, highest first:
     word "unbound".
   - State lives on the power's tile and in the effect itself, never in a floating status chip.
 - **Amended 2026-12-07 and 2026-12-08:** F is the Rope, as noun and verb, everywhere; right mouse is
-  telekinesis (locked until the pilot owns it), not the Line; Tab and Shift-Tab select. See "Owner ruling 12-07: F is the Rope, right
+  telekinesis. In Swarm the 21 December call 4 supersedes the old ownership lock. Tab and Shift-Tab select. See "Owner ruling 12-07: F is the Rope, right
   mouse is telekinesis, Tab selects" and the 12-08 sanctioned changes.
 
 ### R18 — Plain words and human units
@@ -741,7 +735,7 @@ Each is easy to flip. They set the order of work. None removes anything from the
 7. **The break roll and the two views.** The owner suggested a rail-shooter roll for the chase view on 20 December. The
    director's numbers: double-tap a turn key, 0.45 s, 1.2 hull widths, a missile's lock breaks in the middle 0.25 s,
    1.2 s between rolls. It works in both views and the game never switches view ([Combat](03_COMBAT.md), 12).
-8. **Height exists only inside marked places.** The lane stays flat, so no existing fight or replay changes.
+8. **Superseded.** See the Adventure flight decision below. Scored Swarm remains planar.
 9. **The first hour holds an outlaw's door and a builder's door:** a fence at the Helios bar and a first claim for 600 cr
    from the Helios dockmaster. Today both are a sector away.
 10. **Kiln's bet moves out of round one** to the breath between rounds, as one line with one key.
@@ -761,8 +755,8 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
 
 1. **The Rope is the star, and one sentence sells it:** every wreck sticks to your wrecking ball. The other tools feed it.
    It is the October direction (chained wrecks; what you can move grows) made into the base rule instead of a late card.
-2. **The owner plays it before anything is built on it.** Ten minutes, one question. If the answer is no after two goes,
-   Telekinesis becomes the headline.
+2. **The owner plays it before anything is built on it.** Ten minutes, one question. The director's earlier automatic switch
+   to Telekinesis after two tries is superseded by the 23 December playtest direction below.
 3. **Swarm is finished first and can be sold alone.** Adventure's new work waits until five strangers have played. Its door
    keeps opening and its saves keep loading. This moves calls 3, 5 and 6 above later; it cancels none of them.
 4. **R7 stands: every tool works from the first second.** On a new profile a tool's slot is absent from the glass until a
@@ -774,8 +768,7 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
    dying does. The deposit is three thirds, one for each ten rounds.
 8. **Space dodges.** This changes call 7 above from a double tap of a turn key. The roll is short and works in both views.
    Shift is speed only.
-9. **The freight talks.** Pilots stuck to a haul complain, in text with a radio squawk. Nobody dies in the Pit. No machine
-   voice reads anything aloud.
+9. **Amended.** The 22 December decision removes the freight's text and squawk. Nobody dies in the Pit. No machine voice reads anything aloud.
 10. **Foundation-first (14 December) is replaced** as the order of work. About twenty-six engine and tidying jobs that no
     player meets wait at the back of the list.
 11. **English only until a language is really done.** The other four are one percent checked, so players are not offered them.
@@ -855,6 +848,13 @@ punk and edgy, "vaguely cyberpunk mixed with the tv show Firefly", "maybe Cowboy
 - **Follows:** nobody adds a report file. A finding is fixed, or becomes a job in the job list, or corrects the line in the
   sheet or on this page that is wrong. What fits none of those is said in the reply and let go.
 - **What converges the game** is a build the owner plays and one question about it, not a document. The next one is the haul.
+
+### Current direction · 23 December 2026
+
+- **The owner's split.** Build the foundation in this repo. Keep the larger world, sector assets, optional encounters and later room designs in [PR #1368](https://github.com/coldshalamov/SpaceFace/pull/1368). They are intended for the launch game. Separating design work makes no promise about a release date. Selling stays parked.
+- **Two hands.** One flies the ship. The other moves the alien nanobot swarm bonded to its targeting system. The centre is the pointer. Only the particles lag. Preserve existing control preferences when offering independent right-stick aim. See [CTRL-04](../bible/areas/controls.md) and [UI-05](../bible/areas/interface.md).
+- **Two views.** The [22 December decisions](https://github.com/coldshalamov/SpaceFace/blob/01f3f7f5cbecfaa7093a694deafda00e57205e70/design/overhaul/00_RULINGS.md#owner-direction-12-22-the-places-and-no-squawk) apply to the shared mechanics. Free vertical steering in Adventure chase, level flight at the current height overhead, one simulation throughout. No marked activation zone. Scored Swarm stays flat. Police harpoons must leave a way to escape. The freight stays silent. Keep the ending for later.
+- **Play comes first.** A time, a completion count or an enemy count helps locate a problem. It never licenses an ambush at spawn. Give the pilot enough information and control to attempt, miss, recover and choose to try again. As a design decision, investigate the move that failed before changing the game's premise. The owner decides whether to build on the swing.
 
 ### One decision that is the owner's
 

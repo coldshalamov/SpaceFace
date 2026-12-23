@@ -100,11 +100,11 @@
 
 **Decision.** A swept bow, 260 deep, that gathers up to 25 loose bodies, none heavier than 2,500. It pushes living ships aside. Letting go adds 340 along your nose. The scoop must not jitter, eat the pilot or vacuum the room.
 
-**Why.** Greed for loose rock, for people who prefer ramming to swinging.
+**Why.** Turn the edge of a rock bed into a moving wall. The player should be able to see where the heavy front will strike, what it will miss and which way to follow it through. The first loose rock matters as much as the last. At a mining site the same sweep clears a tow lane without destroying the ore.
 
-**Check.** Plow nine rocks, drop one, launch eight.
+**Check.** Put the same patrol across the same bed. Release square on, too early and at a glancing angle. The square hit should carry into the second rank and leave a gap the tug can use. The early wave passes ahead. The glancing hit turns the edge of the patrol. If all three look like shrapnel, inspect capture, launch spacing and contact before increasing damage. Then repeat alongside a working tow.
 
-**Now.** Built — `src/data/fields.js`.
+**Now.** The field and capture rules exist in `src/data/fields.js` and `src/systems/plow.js`. SIM-PLOW-CLEARS-A-LANE owns the physical result.
 
 **Picture.** No
 
@@ -210,7 +210,7 @@
 
 **Why.** Six tools round one idea, instead of six games.
 
-**Check.** A ten-round player who was told only the keys uses all six.
+**Check.** Present one ordinary problem with several solutions. A pilot can free a lane with a shove, pin the lead across its own formation or sweep the loose rock through it. Ask why they chose their tool and when they would choose another. If the answer is always the gun, inspect setup cost, aim and the consequence of a miss. Never require pressing every key.
 
 **Now.** Not built — follows the haul, row SIM-HAUL-TOOLS.
 

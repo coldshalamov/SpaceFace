@@ -122,7 +122,7 @@
 
 ### SHIP-11 What about the launch totem?
 
-**Decision.** **Owner's call.** Build nothing until answered, then only after the haul's yes. Recommended: yes, from round 7. Two posts in a hall, 550 apart. Rope a lit one, it winds for 1.5 s, F lets go and sends you down its arrow. One lit at a time, 30 s dark after use (start). Never in the free edition's first five rounds.
+**Decision.** A winding post is a proposal for the [world PR](https://github.com/coldshalamov/SpaceFace/pull/1368). Once the basic swing works, try two 550 WU apart. Rope a lit one. It winds for 1.5 seconds, the line draws a launch arrow and F sends you along it. Leave a safe way to abort. One is lit at a time, then dark for 30 seconds as a first experiment. Keep the first lessons clear.
 
 **Why.** A thing with one obvious use that gives you a new line through the pack. It could also steal the swing's job.
 
@@ -134,13 +134,13 @@
 
 ### SHIP-12 How do we fill empty space?
 
-**Decision.** Not with more things. From any spot in Adventure you can see one big thing, one moving thing and one warm light. The dark between stays dark. Emptiness is earned after a fight or before something large.
+**Decision.** Give the gap a purpose. At a berth a work light, a tug making way and the scale beyond it can lead the eye through a crowd. On a night crossing let only the light survive. Under a deck the headlamps can catch the way out one rib at a time. Keep space to turn with a load unless a narrow passage is the point.
 
-**Why.** Clutter is not life.
+**Why.** A working tug tells you where the carrier can fit. A glowing crate in every gap makes it harder to see either.
 
-**Check.** Ten random spots. All three every time.
+**Check.** Approach carrying a wide load, come back from the wrong side and change view. Can you predict where the other pilot will go? Can you tell where to turn, where to dive and when a gap is too small? Remove the least useful motion and try again. Keep the simpler scene if it says as much.
 
-**Now.** Not built — row FX-SECTOR-WONDER open for the big thing.
+**Now.** Test the shared rule in Helios. Later landmarks and FX-SECTOR-WONDER live with world planning.
 
 **Picture.** Yes: P21
 

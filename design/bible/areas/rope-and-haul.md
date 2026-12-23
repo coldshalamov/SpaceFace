@@ -1,7 +1,7 @@
 # The Rope and the haul
 
 The body on your Rope is the core. The lump it grows into is the haul. Players never read "core", "member" or "combo".
-The numbers are the hit-game sheet's unless an entry says it amends them. Build in this order: what it breaks, what sticks,
+The [hit-game sheet](../../../plans/first-hour/briefs/dir.hit-game.md) owns the numbers. Build in this order: what it breaks, what sticks,
 letting go, keeping it through the breath. One builder, one job after another.
 
 ### ROPE-01 What does F do?
@@ -72,7 +72,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** A gun kill and a frozen kill both stick. A crate can start a ball and never joins one.
 
-**Now.** Not built — row SIM-HAUL-STICK open, waits for SIM-HAUL-HITS.
+**Now.** SIM-HAUL-STICK owns pickup. SIM-HAUL-HITS supplied the contact it needs.
 
 **Picture.** Yes: P2
 
@@ -116,7 +116,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** The Corsair, Reaver and Bruiser at the ends of rounds 2, 3 and 4 each teach one line of the table without words.
 
-**Now.** Not built — row SIM-HAUL-HITS open.
+**Now.** SIM-HAUL-HITS landed the contact rule. A calculation alone cannot show how the impact feels.
 
 **Picture.** No
 
@@ -128,19 +128,19 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Spawn round 4's Bruiser, read its mass, hit it with eight aboard.
 
-**Now.** Partly — the table is live, but the Dart is 16 and the Bruiser 160. Row SIM-HAUL-HITS open.
+**Now.** Partly. `src/data/swarmCharacter.js` gives the Bruiser 150 and the Dart 16. The target above is 20 for the Dart. SIM-DART-MASS checks the spawned body and corrects the Dart at its source.
 
 **Picture.** No
 
 ### ROPE-11 How much speed does it keep after a break?
 
-**Decision.** On the Rope, 0.85 of its speed each time. Let go, the larger of 0.85 and its own true mass divided by its mass plus the ship it hit. **Amends the hit-game sheet**, which says 0.85 always. **Build 0.85 today.** The second half is one small job straight after the owner's yes.
+**Decision.** On the Rope, 0.85 of its speed each time. Let go, the larger of 0.85 and its own true mass divided by its mass plus the ship it hit. Start with 0.85 in both cases. Introduce the released rule after the owner tries the first swing.
 
 **Why.** Under a flat 0.85 a throw at 150 breaks eight ships whether it carries three or twenty, and the wider ball stops sooner. Greed must pay at the moment it is cashed. By arithmetic the new rule gives about 8, 11, 16 and 26 breaks at 3, 8, 12 and 20 Wasps aboard.
 
 **Check.** Throw three, then twelve, into the same crowd at the same speed. The twelve goes visibly further.
 
-**Now.** Not built — row SIM-HAUL-HITS carries 0.85. No row yet for the second half.
+**Now.** SIM-HAUL-HITS uses 0.85. SIM-HAUL-RETENTION owns the second half.
 
 **Picture.** No
 
@@ -170,13 +170,13 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 ### ROPE-14 When does it burst?
 
-**Decision.** At the first of: a wall, machine, boss or ship too heavy for it; 300 to the side or 190 above or below the pilot, tested as `Math.hypot(dx / 300, dz / 190) >= 1`; 150 ticks; or, once it has broken at least one ship, the moment it drops under break speed. Wrecks leave along their seats at the haul's speed plus 90, using the speed from before a hard contact. The last trigger **amends the hit-game sheet**. **Build it now**, in SIM-HAUL-LET-GO. It follows the 30 fallback if that is used.
+**Decision.** At the first of: a wall, machine, boss or ship too heavy for it; 300 to the side or 190 above or below the pilot, tested as `Math.hypot(dx / 300, dz / 190) >= 1`; 150 ticks; or, once it has broken at least one ship, the moment it drops under break speed. Wrecks leave along their seats at the haul's speed plus 90, using the speed from before a hard contact. Use the current threshold even if it is tuned down to 30. A slow miss gets the ordinary flight.
 
 **Why.** Without it, a good throw goes harmless in about a second and drifts. Plow, plow, plow, spray is the ending the throw earned.
 
 **Check.** Throw left, right, up, down and diagonally. Every burst lands inside the picture.
 
-**Now.** Not built — row SIM-HAUL-LET-GO open and needs the fourth trigger added.
+**Now.** SIM-HAUL-LET-GO includes the fourth trigger and the slow-miss comparison.
 
 **Picture.** Yes: P3
 
@@ -200,7 +200,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Hide from a Lancer behind five aboard, then turn the gap toward it.
 
-**Now.** Not built — rows SIM-HAUL-HITS and SIM-HAUL-KNOCKS open.
+**Now.** SIM-HAUL-HITS covers impact. SIM-HAUL-KNOCKS owns the loss of wrecks.
 
 **Picture.** No
 
@@ -266,7 +266,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 ### ROPE-22 What is the house ball?
 
-**Decision.** In the Foundry a ball of dead ships hangs by a chain from the roof near the start. Centre (142, 199) (start: move it if it meets a machine or a lane), radius 40, solid. Three links. Each let-go haul of three or more that hits it breaks one. On the third it drops 60 from you, away from the nearest wall, with eight aboard. F takes it. Once a run. Kiln: "That's mine. That's coming off the deposit." The place **changes row FX-HOUSE-BALL**, which hangs it at (104, 188).
+**Decision.** In the Foundry a ball of dead ships hangs by a chain from the roof near the start. Centre (142, 199) (start: move it if it meets a machine or a lane), radius 40, solid. Three links. Each let-go haul of three or more that hits it breaks one. On the third it drops 60 from you, away from the nearest wall, with eight aboard. F takes it. Once a run. Kiln: "That's mine. That's coming off the deposit." The near edge is about 114 WU from the start. Keep it outside the 108 WU first swing.
 
 **Why.** At (104, 188) its near edge is 86 from the start and the first swing reaches 108, so the trophy would hit the lesson. At (142, 199) the edge is 114.
 

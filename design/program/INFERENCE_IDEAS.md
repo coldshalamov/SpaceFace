@@ -1,9 +1,11 @@
 <!-- LIFETIME: STABLE -->
-> The [foundation checklist](../../plans/first-hour/foundation/FOUNDATION.md) owns engineering priorities. The historical INFERENCE rotation and quotas are retired. Use this material as reference for the assigned feature or defect.
+# INFERENCE board
 
-# INFERENCE ideas • Finishing work
+Run `node scripts/fleet/fnd-next.mjs 12 --board=inference` at the root. This previews the small, ready jobs on the [same foundation list](../../plans/first-hour/fh2-jobs.json). Width includes active workers. Use `--briefs` to read the selected work. The [build map](../../build_map.md#production-boards) sets the order.
 
-The [build map](../../build_map.md) carries the large work. These are small, independent finishes on existing surfaces. Use the first-hour [briefs](../../plans/first-hour/README.md) for changes to rules, saves, input and performance. Keep the local surface's existing accessibility, translations and data source. An already working detail needs no second implementation.
+A good job here has one settled answer, a short write set and a direct check. For example, change a fixer's displayed name while keeping her internal ID, or enter already-written counter lines and check they resolve. Preserve localisation, data ownership and accessibility. Leave balance, gameplay, saves, live UI decisions, destructive cleanup and replay changes with their specialists. A narrow file count alone never makes a job suitable.
+
+Use the `inference` board field on the actual job. The legacy Ember filter can return harder work. If no pick is ready, use `--explain` or take another available specialist. Keep the historical lists below for context. Retired rotations, status columns and quotas have no role in assignment.
 
 ## SEED SHIFT • 12 December 2026
 

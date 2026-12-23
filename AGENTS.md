@@ -70,9 +70,10 @@ Open the nearest nested `AGENTS.md` to the files you touch; area facts live ther
 
 | Need | Start here |
 |---|---|
-| What to build now | The owner's request, then [the hit-game sheet](plans/first-hour/briefs/dir.hit-game.md) and [rulings](design/overhaul/00_RULINGS.md) |
+| What to build now | The owner's request, then [build_map.md](build_map.md#which-plan-to-use) for the foundation, current design decisions and work order. Keep launch-world planning on its PR. |
 | What a part of the game should be, and whether it exists | [`design/bible/`](design/bible/README.md) |
 | Open jobs | `node scripts/fleet/fnd-next.mjs`, `node plans/first-hour/fh2-status.mjs --find=<term>`; change rows with `fnd-add.mjs` / `fnd-edit.mjs` |
+| Bounded INFERENCE jobs | `node scripts/fleet/fnd-next.mjs 12 --board=inference` previews small, specified edits from the same list |
 | Which module owns something | [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/systems/`](docs/systems/) (one page per system) |
 | Adding a card, enemy, job, screen, sound or saved field | [`docs/BUILD_RECIPES.md`](docs/BUILD_RECIPES.md) |
 | A symptom or a known trap | [`docs/TASK_ROUTER.md`](docs/TASK_ROUTER.md), [`docs/COMMON_BUGS.md`](docs/COMMON_BUGS.md) |

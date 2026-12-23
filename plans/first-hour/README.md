@@ -1,14 +1,12 @@
 # SpaceFace • Make the throw worth telling someone about
 
-[Production boards](../../build_map.md#production-boards) · [Engineering outcomes](foundation/FOUNDATION.md) · [Build map](../../build_map.md) · [Build jobs](fh2-jobs.json) · [Frame and loading plan](PERFORMANCE-PLAN.md) · [Finishing ideas](../../design/program/INFERENCE_IDEAS.md)
+Start at the [build map](../../build_map.md#which-plan-to-use). This page connects player situations to older implementation briefs. Use the [current jobs](fh2-jobs.json), [first-fight decisions](briefs/dir.hit-game.md) and [engineering outcomes](foundation/FOUNDATION.md) to decide what is active.
 
-[Flight and combat decisions](../../build_map.md#flight-and-combat-decisions) gather the gun, camera, Foundry, feedback and later exploration briefs by owner. Use the status there to separate current work from proposed tuning.
+## First-hour design
 
-## First-hour design • 12 December 2026
+Start in the Foundry with the tug, one spill crate and a formation the pilot can part. Catch, miss, recover, make a real choice at the breath, feel its effect, lose and go again. The [three enemy tells](../../build_map.md#second-pass--what-the-game-showed-us), [worker boundary](briefs/fh2-rush-adapters.md) and [crowd simulation](briefs/fh2-rush-split.md) support that first fight.
 
-The original cut links the [worker boundary](briefs/fh2-rush-adapters.md), the [crowd simulation](briefs/fh2-rush-split.md) and the [three enemy tells](../../build_map.md#second-pass--what-the-game-showed-us). Keep the moment when the pilot can turn a failed enemy attack into a successful throw.
-
-**First make the ordinary flight trustworthy.** Choose Adventure. Take the ship. Put the wrong-weight rock on the rope. Lose it to the black hull, recover it, dock, get paid, fit something, undock, save, quit, continue. Every break in that sentence outranks another mission. Swarm has an equally short test of trust. Catch the dart, throw it through the pack, see the result, take a card, feel its effect, die and go again. A beautiful screenshot of the arena cannot settle either question.
+In Helios take one load, lose it to a pursuer, recover it, dock, get paid, fit something, depart, save and continue. Keep that route working. Extend it after the first Swarm play decision with strangers. Leave the rest of the launch world in [PR #1368](https://github.com/coldshalamov/SpaceFace/pull/1368).
 
 The game has a wonderful unit of surprise. **The thing that was trying to kill you becomes your ammunition.** A fast ship misses its shot, gets caught by the tail and swings wide. Its thrusters stutter. You let go, hit it sideways with the cannon and watch its nose pass its own engines. It skips off the loading plate, catches two more ships and comes back on the other side of the gravity well. That last part should still surprise the person who built the room.
 
@@ -26,7 +24,7 @@ Use these briefs for context when working on the corresponding foundation outcom
 
 ### Leave the monster on stage
 
-The power curve has a rhythm. **Offer, exploit, complicate, cash out.** The hand is a promise about the next fight. Keep the table of 30 and the one arena chosen at launch. Do not invent a second spawn director to implement pacing.
+The full course below is a reference for the arc. Only the first Foundry slice is current. The power curve has a rhythm. **Offer, exploit, complicate, cash out.** The hand is a promise about the next fight. Keep the table of 30 and the one arena chosen at launch. Do not invent a second spawn director to implement pacing.
 
 | Course | What I can discover | What finally asks me to change |
 |---|---|---|
@@ -55,22 +53,12 @@ A Swarm loss can still leave a desire. Name one combination the pilot actually p
 
 ## Choose one assignment
 
-Start with the [foundation program](foundation/FOUNDATION.md). Its domain assignments and the
-[built-but-off backlog](fh2-jobs.json) share the same rows. Search for `builtButOff` to see each
-catalogue number, the work still owned by that row and the commits for completed work.
-
-Preview current work with `node scripts/fleet/fnd-next.mjs 3 --briefs`. The director follows
-[the batch instructions](foundation/BUILD-RULES.md) to hand out compatible work and
-check the batch once. Both the named preview and the parallel view use this picker. Existing
-gameplay groups point to their foundation owner. Use them for design detail. Only tag a completed
-change with `[FND:<id>]`. A surviving deletion keeps a claim open.
-
-For a specific gameplay brief use `node plans/first-hour/fh2-status.mjs --find=throw` or its named `--job` view. Combine related checks with `--check=chart,log`. Keep each producer and its readers together. The director tests integrated changes in the actual release.
+Use the [production boards](../../build_map.md#production-boards) and [batch instructions](foundation/BUILD-RULES.md). The [same rows](fh2-jobs.json) include built-but-off work, dependencies and superseded decisions. Find a specific job with `node plans/first-hour/fh2-status.mjs --find=rope`. Read it with `--job=<id>`. Use `[FND:<id>]` on the commit that completes the job.
 
 ## Working references
 
 * [Design decisions and production order](../../build_map.md) and [owner rulings](../../design/overhaul/00_RULINGS.md)
 * [Architecture](../../design/program/engine/INVARIANTS.md), [performance](PERFORMANCE-PLAN.md) and [playable flight](../../design/overhaul/10_ENGINE.md)
-* [Module owners](../../docs/MODULE_MAP.md), [fast checks](../../docs/TASK_ROUTER.md) and [small polish](../../design/program/INFERENCE_IDEAS.md)
+* [Module owners](../../docs/MODULE_MAP.md), [fast checks](../../docs/TASK_ROUTER.md) and [INFERENCE](../../design/program/INFERENCE_IDEAS.md)
 
 The job's `brief` field resolves its filename. Older ids and filenames can differ. Finish the player-facing path and remove the bypass. Follow the speed rule in [AGENTS.md](../../AGENTS.md). An authorized landing uses a subject tag like `[fh2:fh2-carry-fitted]`. A newer revert reopens the job. Earlier design calls live in Git at `6c218c0453a:plans/first-hour/README.md`.

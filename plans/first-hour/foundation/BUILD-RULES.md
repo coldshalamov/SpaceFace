@@ -4,10 +4,8 @@ Root [AGENTS.md](../../../AGENTS.md) has the rules and the speed rule. This page
 
 **Director**
 
-1. Preview with `node scripts/fleet/fnd-next.mjs 7 --briefs`. Boards are ember, engine, art, ui, sound and design (`--board=art`); a named group is
-   `--only=ID,ID`. `--explain` says why a row was skipped. Add `--claim` to note that someone is on a row and `--release=ID,ID` when they stop.
-   Claims are notes. The
-   picker skips rows whose files are dirty or claimed; if the work is worth doing now, hand it out directly.
+1. Preview with `node scripts/fleet/fnd-next.mjs 7 --briefs`. Width includes active workers. Use `--board=inference` for settled small edits and `--board=engine`, `design`, `ui`, `art` or `sound` for specialist work. The older Ember filter is broader. Director decisions need `--board=director`. Use `--explain` to see what is busy. `--only=ID,ID` can override normal order, including deferred work. Add `--claim` to record a handoff and `--release=ID,ID` when it ends. Preserve other workers' edits.
+
 2. Give each builder a batch of related rows. Builders commit their own work by path with `[FND:<id>]` on the commit that completes a row.
 3. When the batch has landed, one verifier boots the game once inside game-lock, runs the replay checks, re-records replays that were meant to move,
    and gets one second-model review of the combined diff. Findings a player would notice go into the next batch.

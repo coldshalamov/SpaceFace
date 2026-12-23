@@ -2,49 +2,49 @@
 
 ### PROD-01 Who says it is done?
 
-**Decision.** Someone who played it. The builder does the moment ten times by hand and must want an eleventh. Then the owner. Then strangers. A passing check is not a look, and a look is not a feel.
+**Decision.** Builders finish a change on the ordinary route and run the relevant focused checks. The batch verifier sees or plays the result once for the team. Describe what changed for the player and what remains unseen. The owner judges the swing. A new pilot tells us where the lesson fails.
 
-**Why.** Checks find breakage. Only people find boredom.
+**Why.** Being able to repeat an action and wanting to try something different with it are separate questions.
 
-**Check.** The report says what a player now gets, and what is still wrong.
+**Check.** Watch one decision through the consequence. Can the pilot explain a hit, recover a miss and choose their next move? A single unavoidable death at spawn is enough to fix.
 
-**Now.** Partly — a rule in `AGENTS.md`.
+**Now.** See [the shared working rules](../../../AGENTS.md).
 
 **Picture.** No
 
 ### PROD-02 When do we give up on an idea?
 
-**Decision.** Two goes in the hands. If it is still dull it is cut that day, and the cut is one line. A grey block with the right motion is enough to judge.
+**Decision.** Test the cheapest version that still contains the intended sensation. A grey shape can test a turn. A line going taut, a tell disappearing against a bright floor or a heavy impact may need motion and sound. Identify the failing part before cutting the idea.
 
-**Why.** Nearly good is the most expensive state there is.
+**Why.** A bad control can make a good choice feel pointless.
 
-**Check.** Count ideas older than two tries. None.
+**Check.** Compare changing the cause with removing the feature. If players understand both versions and the simpler one gives them as much room for skill and surprise, keep the simpler one.
 
-**Now.** Partly — `AGENTS.md` has it for code. This extends it to design.
+**Now.** Use the first fight and first tow. Keep later content proposals outside the work queue.
 
 **Picture.** No
 
 ### PROD-03 What may be built now?
 
-**Decision.** Priority 1 to 9 of the job list, landing work already done, and speed. Nothing that says "waits for the owner's yes" before it has been flown. One change to the haul at a time.
+**Decision.** Use the [build map](../../../build_map.md#production-boards) for scope and order. Work on the mechanism in the smallest real situation that needs it. Keep the current game playable while it changes.
 
-**Why.** Everything after the first swing is a guess until the first swing.
+**Why.** A sector is expensive to rebuild around a mechanic that keeps changing.
 
-**Check.** Ask any builder which feeling they are serving.
+**Check.** Which part of the first fight, retry or first shift does this change? Can a builder find that route?
 
-**Now.** Partly — priorities in `plans/first-hour/fh2-jobs.json` are ordered this way.
+**Now.** The [job list](../../../plans/first-hour/fh2-jobs.json) carries the work.
 
 **Picture.** No
 
 ### PROD-04 How do strangers test it?
 
-**Decision.** They get the package and nothing else. Nobody helps. Afterwards: What did you do? What was the best bit? Would you send it to somebody? One page on where they got stuck. Never the same person twice for a first impression.
+**Decision.** Give a new pilot the game without hints. Watch what they attempt, where they change their mind and what they do after losing. Ask what they thought would happen and what they would try next. Keep coached experiments and returning pilots separate from first impressions.
 
-**Why.** Help hides every problem.
+**Why.** A second run might be curiosity, confusion or an attempt to obey the host. A pause might be a plan.
 
-**Check.** Two stops at the same place become the next job.
+**Check.** If a pilot gets stuck, locate the last frame where they still had a useful choice. Fix the specific cause or put it on its existing job. A serious failure counts even when everyone else succeeds. No separate report.
 
-**Now.** Not built — rows DIRECT-TWO-STRANGERS, DIRECT-FIRST-STRANGERS and GATE-STRANGER-LOG open.
+**Now.** The [first-run study](../../../plans/first-hour/briefs/dir.hit-game.md#1-five-milestones) describes the uncoached group.
 
 **Picture.** No
 

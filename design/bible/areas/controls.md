@@ -26,7 +26,7 @@
 
 ### CTRL-03 What does a pad do?
 
-**Decision.** Left stick thrust, right stick aim. RT fire, LT Rope, **RB roll**, **left-stick click boost** (stays on until the stick centres, a second click or an empty tank). A Pull, B Shove, X Pin, Y Bomb. LB alone opens a telekinesis box when it comes up, RT throws, LB again cancels. LB+X Plow. R3 view, D-up use, D-down wheel, D-left mine, D-right full stop. Cargo moves to the wheel. A quick double flick still rolls. A player's own bindings win. This **changes row PLAY-BREAK-ROLL**, which leaves pads with the flick alone.
+**Decision.** Left stick thrust, right stick aim. RT fire, LT Rope, **RB roll**, **left-stick click boost** (stays on until the stick centres, a second click or an empty tank). A Pull, B Shove, X Pin, Y Bomb. LB alone opens a telekinesis box when it comes up, RT throws, LB again cancels. LB+X Plow. R3 view, D-up use, D-down wheel, D-left mine, D-right full stop. Cargo moves to the wheel. A quick double flick still rolls. A player's own bindings win. PLAY-BREAK-ROLL owns the roll and boost defaults.
 
 **Why.** The sheet says a dodge is one press. Rope, gun, roll and boost never take a thumb off a stick. There are no public players to retrain.
 
@@ -38,13 +38,13 @@
 
 ### CTRL-04 Does the right stick turn the ship or move the pointer?
 
-**Decision.** **Owner's call.** Build until answered: it aims and brings the nose round, as now. Recommended: it places the pointer up to 260 from the ship, and the left stick turns the hull.
+**Decision.** The left hand flies the tug. The right hand aims the alien independently in both views. On a pad, right-stick direction and deflection place the sight relative to the ship. Keep linked turning as a selectable preset and honour existing bindings. A free pointer must never drag the hull around. Provide the same separation on touch.
 
-**Why.** The 11 December ruling says one thing and newer words say the other. The pointer is becoming a character (UI-05), and it should do the same job on every device.
+**Why.** A pilot needs to be able to fly away from a threat while aiming back at it. The living sight is the second character.
 
-**Check.** Two ten-minute flights, one of each. Which did you want back?
+**Check.** Orbit left with a load, fire right, mark another ship, switch view mid-turn and release. The nose, selected target and actual aim can all differ. Compare the icon, the world point used by the gun and the first legal grab. Check the same move after rebinding.
 
-**Now.** Built — the standing version, `twinstick` in `src/systems/gamepad.js`.
+**Now.** Partly implemented. Check `twinstick` in `src/systems/gamepad.js` and the flight input resolver before changing defaults. PLAY-INDEPENDENT-AIM must preserve old profiles.
 
 **Picture.** No
 

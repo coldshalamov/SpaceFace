@@ -1,28 +1,28 @@
 # The world
 
-### WORLD-01 How big is Adventure at its first release?
+### WORLD-01 What part of the world do we need first?
 
-**Decision.** Three home districts fully dressed: **Helios, Ceres, Tethys**. **Vesta** (with the Morrowglass) and **Charon** are real, connected story stops. All 25 sectors, their saves and links stay. The others are open as they are now, are never advertised, and get better one at a time. Do not wall players in, and do not claim 25 finished places.
+**Decision.** Helios is the foundation. Keep all existing routes, gates and saves usable. Prove one shift here, from launch through a real tow, a missed approach, docking, payment, spending and a return after reloading. The wider chart is launch design in [PR #1368](https://github.com/coldshalamov/SpaceFace/pull/1368). A sector already reachable in code can still be unfinished.
 
-**Why.** Three thick places make a world feel big. Nothing a player already has is taken away.
+**Why.** If the player, cargo and job cannot survive one trip, every additional destination multiplies the fault.
 
-**Check.** Fly Helios, Vesta, Charon and back with a load. No dead end.
+**Check.** Take the same job with a clean delivery and after a dropped load. Leave with the right cargo, ownership and balance both times. An existing save outside Helios must still get home.
 
-**Now.** Partly — sectors and gates are live, `src/data/sectors.js`.
+**Now.** The sector graph exists in `src/data/sectors.js`. Check route completion independently.
 
-**Picture.** Yes: P21
+**Picture.** Yes, P21.
 
-### WORLD-02 What does every place need?
+### WORLD-02 What earns a place on the route?
 
-**Decision.** One moving landmark you see from the gate. One toy for a verb you own. Three residents who want something. The local law. One danger. Two jobs, one for each view. One place above or below. One thing sold nowhere else. One change that stays after you leave.
+**Decision.** Start with something a pilot can predict from a distance, a reason to get close and a consequence they can recognise later. At a working berth, let a barge take a real load across your path. In open space, let the view and the weight of the tow carry the interval. A quiet way home can be the entire point.
 
-**Why.** Nine lines, and you have a place instead of a backdrop.
+**Why.** Every actor needs room to do something. One delivery you can interrupt says more about the port than a crowd crossing at random.
 
-**Check.** Ten minutes with no job. You found something to do.
+**Check.** Follow the barge or ignore it. Can you tell where it came from, where the risk is and which lane is yours? If a worker hides the only warning or the tow can no longer turn, the port is already too busy. Change the path before adding traffic. Leave a real bypass unless entering is the point of the job.
 
-**Now.** Partly — sector sheets landed in part. Row FX-SECTOR-WONDER and CONTENT-TWO-VIEW-JOBS open.
+**Now.** Use existing Berth and tow systems first. Sector casts and budgets belong in the world PR.
 
-**Picture.** Yes: P21
+**Picture.** Yes, P21.
 
 ### WORLD-03 What is Helios?
 
@@ -36,27 +36,27 @@
 
 **Picture.** Yes: P21
 
-### WORLD-04 What do the neighbours ask of my hands?
+### WORLD-04 What must survive a crossing?
 
-**Decision.** **Ceres**: a mined cathedral of nine mouths, thread it with a load. **Tethys**: three feeder lanes and Scale 4, cross moving freight. **Vesta**: a crown of molten metal pours through passing hulls, time it. **Charon**: a terraced graveyard, be gentle or pay.
+**Decision.** The work on master is continuity. One shipment has the same mass, legal status, owner, damage and delivery terms coming out of the gate as going in. Changes caused by play travel with it. A camera or sector transition cannot award a duplicate or erase a debt.
 
-**Why.** Skill, timing, nerve, restraint: four moods with one Rope.
+**Why.** The player should be weighing the risk of carrying a prize home, never gambling on whether the game will remember it.
 
-**Check.** A still of each tells you which it asks.
+**Check.** Leave an existing sector with a load, cross, save, reload and reverse course. Drop it before delivery and recover it. Settle once.
 
-**Now.** Partly — all four exist in some form. ab0001baf2 is Vesta's crown.
+**Now.** The sector links already exist. Treat discrepancies as foundation faults.
 
-**Picture.** Yes: P21
+**Picture.** Yes, P21.
 
-### WORLD-05 What of the other twenty sectors?
+### WORLD-05 Where do the other sectors live?
 
-**Decision.** One verb each, and it must change the trip home. Ice: tow in the comet's shadow. Pallas: sling a stone through the loom. Nyx: hide your papers in the Hush. Kepler: swing from a capsized market. Sker: pull your own plate off the wall. Io: steal the flag. Hyperion: slip the Cut. Triton: ride the Wake. Rhea: steal heat. Haumea: climb the updraft. Eris: run the fence. Sedna: lay the lit path. Others wait until they have one.
+**Decision.** [The world PR](https://github.com/coldshalamov/SpaceFace/pull/1368) owns their routes, history, cast, model list, local laws of motion and colour. A new sector needs a reason to change course or use an old skill differently. Keep its plan in one place.
 
-**Why.** Fifteen empty destinations are worse than none.
+**Why.** Building many districts before the shared tools work means fixing the same mistake many times.
 
-**Check.** You choose where to go by what it lets you do.
+**Check.** If a route demands new engine behaviour, show the missing capability on an existing tow, door or fight. Leave the destination, encounters and scenery in the PR.
 
-**Now.** Partly — wonder sites have code. Row FX-CAPSIZED-BAZAAR and others open.
+**Now.** Preserve reachable content, including existing wonder sites. A proposal in the PR is not an assignment.
 
 **Picture.** No
 
@@ -98,15 +98,15 @@
 
 ### WORLD-09 How does height work?
 
-**Decision.** Lanes are flat. Marked places have up and down: 32 WU/s, 64 to start, 80 to brake, nose 24 degrees at most. Two keys. You must clear the lip to leave. The camera never moves the ship. The first is the lower deck under the Morrowglass, and it turns the lane you have flown for an hour into a ceiling.
+**Decision.** In Adventure you can switch anywhere. Behind the ship, aim the nose and fly up or down freely. Overhead, steer in a level plane at the height you reached. Keep independent gun aim, a level-flight assist and accessible climb controls. Scored Swarm stays planar. A door may demand a dive. The controls never wait for a door.
 
-**Why.** Height is a place, not a control scheme.
+**Why.** An overhead player spots a gap beneath a freight beam, dives under it and goes straight back overhead to work the Rope beneath the roof. Both views describe the same journey.
 
-**Check.** Stop under an overhang and look from above. You know where the way out is.
+**Check.** Try it with a loaded tug in open space and under a beam in the first sector. Flip back mid-turn, brake, release, fire past the lip, reattach and leave. The ship never teleports or clips through the ceiling. Keep the same target, velocity, load, cover, pursuit and exit. Obscuring roofs cut away at the correct layer. If a wall can be flown over, allow it or build an actual ceiling. Recover a save below the lip.
 
-**Now.** Partly — height state landed (SIM-HEIGHT-STATE). Rows SIM-HEIGHT-COMBAT, PLAY-RISE-DESCEND and CONTENT-UNDERDECK-SHELL open.
+**Now.** Height state exists. Look for restrictions in steering, shot, blast and Rope queries before assuming free flight works. Tune climb and braking for actual speed, hull and tow clearance. A full sector interior is unnecessary for this test.
 
-**Picture.** Yes: P19
+**Picture.** Yes, P19.
 
 ### WORLD-10 What makes finding things good?
 
@@ -138,7 +138,7 @@
 
 **Why.** Crime is a story only when you know what you did.
 
-**Check.** Graze a cop by accident, then steal in plain sight. One understandable change.
+**Check.** Graze a cop by accident, then steal in plain sight. One understandable change. For the planned police harpoon, show the line and its source before it slows the tug. Let boost, Shove or disabling that ship break it. Keep F for the player's own Rope. If the first hit removes the means of escape, redesign the pursuit.
 
 **Now.** Partly — live, `docs/systems/law.md`. Rows CONTENT-WANTED-WORLD and SIM-IMPOUND-HOOK open.
 

@@ -1,11 +1,6 @@
-# The A-list overhaul: design truth
+# SpaceFace design and rulings
 
-This folder is the owner's rulings and the design pages (00-10). It is not a work queue: the work list is
-`plans/first-hour/fh2-jobs.json` ([engineering priorities](../../plans/first-hour/foundation/FOUNDATION.md)). The old numbered program pages
-(11-30) are retired to git history. The owner's words and rulings live in one ledger,
-[00](00_RULINGS.md). The current performance target, its gates and the dated readings live on one page,
-[`plans/first-hour/PERFORMANCE-PLAN.md`](../../plans/first-hour/PERFORMANCE-PLAN.md); the engine target is
-[`design/program/engine/TARGET.md`](../program/engine/TARGET.md).
+Start with the [build map](../../build_map.md#which-plan-to-use) to find current work. [00](00_RULINGS.md) holds the owner's rulings. The numbered design pages explain the ideas behind the game. Follow the [current area decisions](../bible/README.md) for details changed since those pages were written. Use the [performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md) and [engine target](../program/engine/TARGET.md) for engineering. The older program pages 11–30 are in git history.
 
 **Started 2026-11-18 by the creative director at the owner's request:** sit in the driver's seat,
 inspect every part of the game, fill the blanks with taste, and keep a running set of documents so that

@@ -24,17 +24,17 @@
 
 **Picture.** Yes: P15
 
-### VOX-03 How does the freight talk?
+### VOX-03 How does the freight react?
 
-**Decision.** **Owner's call.** Build until answered: as already ruled, they talk. Small text by the lump, seven words at most, through a wordless bad-radio squawk in five moods. The joke is good manners: "Sorry, is this your elbow?" Recommended instead: silent. They wave, hold on, put a hand over an eye, and the store line two becomes "Then let go."
+**Decision.** The pilots on a haul are silent. No speech strip, complaint timer or radio squawk. A thruster sputters uselessly against the pull. A running light swings past upside down and comes round again. Keep any joke behind the trajectory and the warning.
 
-**Why.** Silent jokes need no reading during a fight, no translation, and get funnier the more you have. Talking gives them names to tell friends.
+**Why.** The owner dropped the talking freight on 22 December. The funny part is recognising the ship you were fighting a moment ago.
 
-**Check.** Two 20-second clips of the same haul. Which one did you send on?
+**Check.** Mute the game. Can you follow one recognizable hull into the haul and back out of the burst? Unmute. The warning and the line taking weight should still be clear.
 
-**Now.** Partly — names landed (62648ee701). Rows PLAY-FREIGHT-TALKS and FX-FREIGHT-SQUAWK open.
+**Now.** Names and existing identity art can stay. They do not require a chatter system.
 
-**Picture.** Yes: P2
+**Picture.** Yes, P2.
 
 ### VOX-04 What may never be said?
 

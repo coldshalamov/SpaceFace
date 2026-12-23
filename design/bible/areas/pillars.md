@@ -62,27 +62,27 @@ Numbers marked (start) are first guesses. Play may change them. Unmarked numbers
 
 **Picture.** No
 
-### PIL-06 How is "fun" proved?
+### PIL-06 How do we know the swing is fun?
 
-**Decision.** In this order. The owner flies rounds 1 to 3 of a packaged build for ten minutes and is asked "Did you want another go?" Then five strangers play unhelped, one on a pad, and three restart unasked. Then three people take the finished box home and two start a run on the second evening unasked. Two strangers stopping at the same place outranks every other job.
+**Decision.** Let the owner fly an ordinary build through the first three rounds and decide whether the swing deserves the rest of the game. Then let five fresh pilots play unaided, including one on a pad. The sample is for finding problems. A handful of restarts cannot tell us how many players will love the game.
 
-**Why.** Only people can answer it. No bot, score or checklist can.
+**Why.** A pilot can restart to escape a bug, keep playing out of politeness or stop after one superb run. Watch the choice that led there.
 
-**Check.** Write down their words and what they did, including where they quit.
+**Check.** Ask what they were trying to do before a miss. Could they point to the contact that spoiled it, recover control and try a different approach? What would they do with one more turn? Look for an unprompted experiment, a deliberate risk, a reason to come back or a specific reason to quit. Treat even one lost input, unavoidable spawn death or unreadable attack as worth fixing. Keep a useful surprise even when it takes longer.
 
-**Now.** Not built — no human has flown a haul. Row DIRECT-OWNER-FLIES-THE-HAUL open.
+**Now.** DIRECT-OWNER-FLIES-THE-HAUL and DIRECT-FIRST-STRANGERS own the play decisions. Until people play, the answer is open.
 
 **Picture.** No
 
 ### PIL-07 What if the swing is dull?
 
-**Decision.** Change once: hits break at 30 instead of 45, and loose wrecks within 60 climb on. Play again. If it is still no by 15 January, aimed telekinesis becomes the pitch and the haul stays as a perk of the Rope. First write down which feeling was missing: fix sway and line for weight, sticking and cap for greed, burst for release.
+**Decision.** Find the instant that failed. For weight, try a change to the recovery or visible line. For greed, ask what an extra catch buys and what it risks. For release, follow the real contact and the path of what comes out. Try the relevant alternative from [the fight sheet](../../../plans/first-hour/briefs/dir.hit-game.md) on the same approach.
 
-**Why.** Being nearly good is the most expensive state there is.
+**Why.** A guaranteed catch can hide a hard-to-read collision while making the swing less satisfying. Changing pickup and impact together makes that easy to miss.
 
-**Check.** One retry, one date, one written sentence from the owner.
+**Check.** Let the owner play the revision. If another tool makes for a better fight, show the difference and decide what deserves to lead. A calendar date never chooses the mechanic.
 
-**Now.** Not built — the rule is in the hit-game sheet, section 1.
+**Now.** DIRECT-OWNER-FLIES-THE-HAUL owns the decision.
 
 **Picture.** No
 
@@ -130,6 +130,6 @@ Numbers marked (start) are first guesses. Play may change them. Unmarked numbers
 
 **Check.** Read the capsule, the first line and the first three seconds. All three are the ball.
 
-**Now.** Not built — no page or clip exists yet. Rows DIRECT-STORE-PAGE and DIRECT-CLIP-A-WEEK open.
+**Now.** Parked with selling. DIRECT-STORE-PAGE and DIRECT-CLIP-A-WEEK stay out of ordinary work.
 
 **Picture.** Yes: P10

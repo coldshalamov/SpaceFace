@@ -1,10 +1,10 @@
 # The SpaceFace bible
 
-One place that says what this game is, how each part should be, and whether it exists yet. If two documents disagree about the design, this page says which one wins.
+Use the [build map](../../build_map.md#which-plan-to-use) for order and scope. Come here to answer a design question.
 
-- [The experience](experience.md): every moment in order. What you see, hear and feel, when, and what to check on video.
-- [The areas](#the-areas): 349 decisions, each written once.
-- [The engine target](engine-target.md): how the engine should be built.
+- [The experience](experience.md) follows a pilot through a run and a first shift.
+- [The areas](#the-areas) locate each decision by its short ID.
+- [The engine target](engine-target.md) describes what has to work underneath it.
 
 ## The game
 
@@ -24,107 +24,61 @@ When two of these pull apart, [PIL-09](areas/pillars.md) says which gives way.
 
 ## Where we are
 
-**The haul is not built and nobody has flown it.** Most of what follows is a bet on it. Build it in this order: [what it breaks, what sticks, letting go, keeping it](areas/rope-and-haul.md). Then the owner flies it for ten minutes and answers one question: did you want another go? ([PIL-06](areas/pillars.md)) Lines that say "waits for the owner's yes" are not to be started before that.
-
-| | Decisions |
-|---|---|
-| Built | 10 |
-| Partly built | 237 |
-| Not built | 102 |
-| All | 349 |
-
-"Built" means the code is in the game. It does not mean anyone found it fun.
+The first decision is whether the [swing, catch and release](areas/rope-and-haul.md) make the owner want another go. The [current jobs](../../plans/first-hour/fh2-jobs.json) track the work. Individual **Now** lines are observations from when an entry was last touched. Verify the relevant producer if it has moved since then.
 
 ## How to use it
 
-1. Find your moment in [the experience](experience.md). Say which feeling you serve.
-2. Read the decisions with its IDs. **Decision** is what to build. **Check** is how you know. **Now** says what exists and where, as of 22 December 2026.
-3. If it names a picture, look in [pictures](areas/pictures.md) for the approved plate. Until one is approved, the words win.
-4. Build it, play it, and say in your report what a player now gets.
-5. When you land something, change its **Now** line in the same commit.
-6. To change a decision, edit it where it stands. Never write a second one somewhere else.
+Pick the moment and its area. **Decision** says what the pilot should get, **Why** explains the choice, **Check** names what could show it failed. A value marked **(start)** invites tuning in play. Use [pictures](areas/pictures.md) for the visual direction. A concept image cannot settle contact, warning or control.
 
-A number marked **(start)** is a first guess: change it freely in play and write the new one here. An entry marked **Owner's call** always says what to build until it is answered.
+Use the [shared order of authority](../../build_map.md#which-plan-to-use). Keep the [fight sheet](../../plans/first-hour/briefs/dir.hit-game.md) and its implementing job in step. Revise the affected entry in place when its decision changes. The builder checks their change. One verifier watches the actual move for the batch.
 
-**Selling is parked** (owner, 22 December: not to think about Steam yet). The store and launch entries, and questions 5, 6 and 8 below, wait.
-
-**Which page wins**
-
-1. The owner's newest words, kept in [the rulings](../overhaul/00_RULINGS.md).
-2. The numbers in [the hit-game sheet](../../plans/first-hour/briefs/dir.hit-game.md), except where the table below says so.
-3. This bible.
-4. Everything older. Read it for facts, not orders.
-
-The code settles what is true today. It does not settle what is right.
-
-**Where this bible changes the sheet or a job**
-
-| Entry | Build this | Instead of | Why |
-|---|---|---|---|
-| [ROPE-14](areas/rope-and-haul.md) | The haul also bursts once it has broken a ship and slows under break speed. **Now**, in SIM-HAUL-LET-GO | Only on contact, distance or 150 ticks | A good throw went harmless and drifted |
-| [ROPE-11](areas/rope-and-haul.md) | 0.85 a break today. After the owner's yes, heavier hauls keep more | 0.85 always | Three and twenty aboard ploughed equally far |
-| [ROPE-22](areas/rope-and-haul.md) | House ball at (142, 199) | Row FX-HOUSE-BALL's (104, 188) | It stood inside the first swing |
-| [OPEN-05](areas/opening.md) | "{key} lets go. Hits harder." | "Thrown hits double." | It is not double |
-| [CTRL-03](areas/controls.md) | Pad: RB rolls, left-stick click boosts | Row PLAY-BREAK-ROLL's flick alone | A dodge is one press |
-
-The first, second and fourth differ from the sheet itself. The house ball and the pad differ from job rows. Whoever builds the row follows the entry.
+The wider world, additional rooms and their model plans are developed in [PR #1368](https://github.com/coldshalamov/SpaceFace/pull/1368). Selling stays parked.
 
 ## The owner's call
 
-Only taste. Each can be answered in one line, and nothing waits for them: the entry says what is built meanwhile.
+Use [CTRL-04](areas/controls.md) for independent aim and [VOX-03](areas/voice.md) for silent freight. The next decision needs a playable swing. [PIL-06](areas/pillars.md) says what to watch.
 
-| | Question | We would say |
-|---|---|---|
-| 1 | Do the ships stuck to your ball talk, or are they silent and funny? ([VOX-03](areas/voice.md)) | Silent. Store line two becomes "Then let go." |
-| 2 | On a pad, does the right stick move the pointer or turn the ship? ([CTRL-04](areas/controls.md)) | Move the pointer |
-| 3 | Two posts that wind you up and throw you across the room, from round 7? ([SHIP-11](areas/ships-and-rooms.md)) | Yes, once the swing is good |
-| 4 | Our smiley redrawn as a gear with a missing tooth? ([ART-09](areas/art-direction.md)) | Yes |
-| 5 | Which person do we pay first: a print artist, a band, or Kiln's voice? ([ART-07](areas/art-direction.md), [MUS-01](areas/music.md), [VOX-02](areas/voice.md)) | In that order |
-| 6 | Is Swarm $9.99? ([SHOP-04](areas/store-and-launch.md)) | Yes. Say nothing about Adventure's price yet |
-| 7 | Two players on one ball, as the free update after the sale? ([SHARE-05](areas/sharing-and-community.md)) | Yes |
-| 8 | The store makes us use its own label for the free ten rounds. Allowed there and nowhere else? ([SHOP-05](areas/store-and-launch.md)) | Yes |
-
-The owner is shown three pictures next: an ordinary fight, a big ball, and a burst ([P1 to P3](areas/pictures.md)).
+The remaining proposals stay with their subjects. The winding posts are a [world idea](areas/ships-and-rooms.md), the missing-tooth grin belongs to [art direction](areas/art-direction.md), and a second player belongs to [sharing](areas/sharing-and-community.md). None is a prerequisite for the first swing. Commercial decisions remain in [store and launch](areas/store-and-launch.md).
 
 ## The areas
 
-| Area | IDs | Decisions | Not built |
-|---|---|---|---|
-| [Pillars: what the game is](areas/pillars.md) | PIL | 11 | 3 |
-| [The Rope and the haul](areas/rope-and-haul.md) | ROPE | 26 | 21 |
-| [The first run](areas/opening.md) | OPEN | 11 | 3 |
-| [Camera](areas/camera.md) | CAM | 9 | 3 |
-| [Controls](areas/controls.md) | CTRL | 11 | 2 |
-| [Flight and physics](areas/flight.md) | FLY | 9 | 0 |
-| [Guns and powers](areas/weapons.md) | WPN | 18 | 4 |
-| [Enemies](areas/enemies.md) | FOE | 12 | 1 |
-| [Bosses](areas/bosses.md) | BOSS | 9 | 0 |
-| [Rounds and the run](areas/rounds.md) | RUN | 17 | 3 |
-| [Cards and rewards](areas/cards.md) | CARD | 11 | 1 |
-| [What stays between runs](areas/between-runs.md) | META | 7 | 1 |
-| [Difficulty](areas/difficulty.md) | DIFF | 6 | 1 |
-| [Impact: stops, slows, numbers and debris](areas/juice.md) | JUICE | 12 | 7 |
-| [Effects](areas/vfx.md) | VFX | 7 | 2 |
-| [Art direction](areas/art-direction.md) | ART | 10 | 3 |
-| [Ships, rooms and things](areas/ships-and-rooms.md) | SHIP | 15 | 4 |
-| [Screens and glass](areas/interface.md) | UI | 15 | 3 |
-| [Type and colour](areas/type-and-colour.md) | TYPE | 5 | 0 |
-| [Sound](areas/sound.md) | SND | 7 | 4 |
-| [Music](areas/music.md) | MUS | 6 | 3 |
-| [Voices and words](areas/voice.md) | VOX | 7 | 1 |
-| [Death and failure](areas/death-and-failure.md) | DEATH | 4 | 1 |
-| [Accessibility and settings](areas/accessibility-and-settings.md) | ACC | 6 | 0 |
-| [Story and people](areas/story.md) | STORY | 10 | 2 |
-| [The world](areas/world.md) | WORLD | 12 | 0 |
-| [Economy and jobs](areas/economy-and-jobs.md) | ECON | 11 | 3 |
-| [Building and mining](areas/building.md) | BUILD | 7 | 1 |
-| [Growing in Adventure](areas/adventure-growth.md) | GROW | 6 | 0 |
-| [Speed and the engine](areas/performance.md) | PERF | 11 | 3 |
-| [Platforms](areas/platforms.md) | PLAT | 5 | 2 |
-| [Saves](areas/saves.md) | SAVE | 5 | 1 |
-| [Store and launch](areas/store-and-launch.md) | SHOP | 8 | 8 |
-| [Sharing and community](areas/sharing-and-community.md) | SHARE | 7 | 6 |
-| [How we work, and what we owe](areas/production-and-legal.md) | PROD | 7 | 2 |
-| [What each pile of content is for](areas/content-kinds.md) | KIND | 6 | 0 |
-| [Reference pictures](areas/pictures.md) | PIC | 3 | 3 |
+| Area | IDs |
+|---|---|
+| [Pillars: what the game is](areas/pillars.md) | PIL |
+| [The Rope and the haul](areas/rope-and-haul.md) | ROPE |
+| [The first run](areas/opening.md) | OPEN |
+| [Camera](areas/camera.md) | CAM |
+| [Controls](areas/controls.md) | CTRL |
+| [Flight and physics](areas/flight.md) | FLY |
+| [Guns and powers](areas/weapons.md) | WPN |
+| [Enemies](areas/enemies.md) | FOE |
+| [Bosses](areas/bosses.md) | BOSS |
+| [Rounds and the run](areas/rounds.md) | RUN |
+| [Cards and rewards](areas/cards.md) | CARD |
+| [What stays between runs](areas/between-runs.md) | META |
+| [Difficulty](areas/difficulty.md) | DIFF |
+| [Impact: stops, slows, numbers and debris](areas/juice.md) | JUICE |
+| [Effects](areas/vfx.md) | VFX |
+| [Art direction](areas/art-direction.md) | ART |
+| [Ships, rooms and things](areas/ships-and-rooms.md) | SHIP |
+| [Screens and glass](areas/interface.md) | UI |
+| [Type and colour](areas/type-and-colour.md) | TYPE |
+| [Sound](areas/sound.md) | SND |
+| [Music](areas/music.md) | MUS |
+| [Voices and words](areas/voice.md) | VOX |
+| [Death and failure](areas/death-and-failure.md) | DEATH |
+| [Accessibility and settings](areas/accessibility-and-settings.md) | ACC |
+| [Story and people](areas/story.md) | STORY |
+| [The world](areas/world.md) | WORLD |
+| [Economy and jobs](areas/economy-and-jobs.md) | ECON |
+| [Building and mining](areas/building.md) | BUILD |
+| [Growing in Adventure](areas/adventure-growth.md) | GROW |
+| [Speed and the engine](areas/performance.md) | PERF |
+| [Platforms](areas/platforms.md) | PLAT |
+| [Saves](areas/saves.md) | SAVE |
+| [Store and launch](areas/store-and-launch.md) | SHOP |
+| [Sharing and community](areas/sharing-and-community.md) | SHARE |
+| [How we work, and what we owe](areas/production-and-legal.md) | PROD |
+| [What each pile of content is for](areas/content-kinds.md) | KIND |
+| [Reference pictures](areas/pictures.md) | PIC |
 

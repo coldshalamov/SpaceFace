@@ -1,7 +1,7 @@
 <!-- LIFETIME: STABLE -->
 # INFERENCE reference
 
-The [foundation checklist](../../plans/first-hour/foundation/FOUNDATION.md) owns engineering priorities. The historical INFERENCE rotation and quotas are retired. Use this material as reference for the assigned feature or defect.
+Use the [live INFERENCE board](INFERENCE_IDEAS.md) or `node scripts/fleet/fnd-next.mjs 12 --board=inference` for work. The [build map](../../build_map.md#production-boards) sets priorities. The older lanes below are reference material. Rotations and quotas are retired.
 
 - [Unfinished details and reported issues](INFERENCE_IDEAS.md)
 - [Recurring defect classes](INFERENCE_CLASSES.md)
