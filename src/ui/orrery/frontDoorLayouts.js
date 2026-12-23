@@ -194,6 +194,7 @@ ${WIDE} {
   ${Z} .dp-frame__body { margin-top:clamp(4px, 1.2vh, 20px) !important; padding:0 !important; }
   ${Z} .dp-frame__col.dp-frame__scroll { padding:0 !important; }
   ${Z}[data-pause-mode="swarm"] { --pause-row:clamp(44px, 6.9vh, 80px); --pause-word:clamp(23px, 2.15vw, 42px); }
+  ${Z}[data-pause-mode="swarm"] .sf-pause-words { --pause-row:clamp(38px, min(6.9vh, calc((67vh - 34px) / var(--pause-actions) - 12px)), 80px); }
   ${Z}[data-pause-mode="adventure"] .dp-title__name { font-size:clamp(54px, 5.8vw, 112px) !important; }
   ${Z}[data-pause-mode="adventure"] .sf-pause-words { --pause-row:clamp(32px, calc((72vh - 40px) / var(--pause-actions)), 62px); --pause-word:clamp(17px, min(1.6vw, 2.7vh), 30px); }
   ${Z} .dp-frame__col { width:clamp(400px, 34vw, 660px) !important; }

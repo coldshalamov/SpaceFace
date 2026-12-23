@@ -26,6 +26,7 @@ import { latestPlayerImpactFromTrace, pauseImpactCause } from '../../combat/pres
 import { createHeldRanksStrip, heldRanksLine, paintHeldRanksStrip } from '../pilotCards.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { runToastAction } from '../toastAction.js';
+import { swarmResumeFor } from '../../systems/survivalRecords.js';
 import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
 import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
 import {
@@ -202,12 +203,14 @@ function autosaveIntervalOf(state) {
 }
 
 export function saveLine(state) {
-  // A Crucible run is ephemeral by contract and saving is refused for it (PQ-133 ruling 2).
-  // Telling the player to press F5 here would be instructing them to attempt the one thing the
-  // save system now blocks.
+  // No F5 in a run: the save system refuses it. What a Swarm run does keep is its last break, so say
+  // which round a closed window comes back to, and only once that break is really written.
   const run = state && state.run;
   if (run && run.phase !== 'inactive' && (run.kind === 'survival' || run.kind === 'lab')) {
-    return 'This Swarm run ends when you leave. It never saves.';
+    const kept = run.kind === 'survival' ? swarmResumeFor() : null;
+    return kept && kept.seed === run.seed
+      ? `Close the game and this run waits at Round ${kept.wave}. End run finishes it.`
+      : 'Nothing is kept until you clear this round.';
   }
   const slot = state && state.save && state.save.currentSlot;
   const savedAt = state && state.meta && state.meta.lastSavedAt;

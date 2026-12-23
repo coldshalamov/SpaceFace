@@ -72,7 +72,7 @@ test('pause HUD dims only for the exposed pause and lists every verb in one reac
 
     const buttons = root.querySelectorAll('button');
     const labels = buttons.map((button) => button.textContent);
-    assert.deepEqual(labels.slice(0, 4), ['Resume', 'Settings', 'Save', 'Load'], 'the sheet order leads with the interruption choices');
+    assert.deepEqual(labels.slice(0, 4), ['Resume flight', 'Settings', 'Save', 'Load'], 'the sheet order leads with the interruption choices');
     for (const required of ['Mission Log', 'My Ship', 'Help / Controls', 'Codex', 'Main Menu', 'Quit Game', 'Photo']) {
       assert.ok(labels.some((label) => label.startsWith(required)), `${required} is reachable without opening anything`);
     }
@@ -91,7 +91,7 @@ test('pause HUD dims only for the exposed pause and lists every verb in one reac
     assert.equal(buttons.filter((button) => wears(button, 'danger')).length, 2, 'Main Menu and Quit carry the danger treatment');
     assert.deepEqual(
       buttons.filter((button) => button.getAttribute('aria-current') === 'true').map((button) => button.textContent),
-      ['Resume'],
+      ['Resume flight'],
       'Resume is the lit row until focus moves into the column',
     );
     // One list, and it is the Deckplate one: the rail of light (.dp-lit), with no plated menu

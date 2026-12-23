@@ -8,8 +8,9 @@ import { createWorkshopJobs, RIG_JOB_DEFS, rigJobAvailability } from './jobs.js'
 import { captureRigWorkshop, restoreRigWorkshop } from './persistence.js';
 import { explainWorkshopReason, PART_BUTTONS } from './text.js';
 import { isRacingCorridorSession } from '../../world/racingCorridor.js';
-import { isFirstFreightActive, isGuidedOnboardingActive } from '../../onboarding/opportunityAdmission.js';
+import { isGuidedOnboardingActive, isOpeningSettling } from '../../onboarding/opportunityAdmission.js';
 import { readTensionSensors } from '../../systems/tensionDirector.js';
+import { WANTED_TIER, wantedTierFor } from '../../systems/heat.js';
 import { counted } from '../../core/numberFormat.js';
 
 
@@ -23,7 +24,8 @@ const BENCH_RADIUS = 150;
 const cleanName = name => String(name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 32);
 
 function missionStillOwnsForeground(state) {
-  if (isFirstFreightActive(state)) return true;
+  // The opening keeps the glass for the first job; a wanted pilot has other business.
+  if (isOpeningSettling(state) || wantedTierFor(state.player?.heat) !== WANTED_TIER.NONE) return true;
   const active = state.missions?.active;
   if (!Array.isArray(active)) return false;
   const now = state.simTime || 0;
@@ -202,7 +204,7 @@ export function createRigWorkshopSystem() {
       const now = state.simTime || 0;
       const near = this._atBench();
       if (!offersDeferred) {
-        if (near) this._farPromptOffered = false;
+        if (near) { this._farPromptOffered = false; this._usedBench = true; }
         const foregroundBusy = missionStillOwnsForeground(state) || encounterStillOwnsForeground(state);
         if (foregroundBusy) this._deferIntro();
         const canOffer = !foregroundBusy && !this._returningToBench() && now >= (this.workshop.declinedUntil || 0);
@@ -222,7 +224,10 @@ export function createRigWorkshopSystem() {
         if (!near && this.activeRig && !this.workshop.prompt && canOffer) {
           const body = this.activeRig.partIds.map(id => state.entities.get(id)).find(e => at(e));
           if (body && dist(body.pos, this.player?.pos) < 150) { this._farPromptOffered = false; this._showField(); }
-          else if (!this._farPromptOffered) { this._farPromptOffered = true; this._showAway(); }
+          // "Your machine is still yours" is for a pilot who has used one, not one who said "Not now".
+          else if (!this._farPromptOffered && (this._usedBench || this.workshop.activeJobId || !this._rigAtBench())) {
+            this._farPromptOffered = true; this._showAway();
+          }
         }
       } else if (!this.workshop.prompt) return;
       if (now - this._lastRefresh >= 0.75) {
