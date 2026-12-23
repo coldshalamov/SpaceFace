@@ -9,13 +9,15 @@ import {
 test('house light pools only where work happens', () => {
   const spec = buildFoundryLightBakeSpec();
   const house = spec.lamps.filter(l => l.layer === 0);
-  assert.equal(house.length, foundryWorkLamps().length + 1);
+  const pools = house.filter(l => l.strength > 0.1);
+  assert.equal(pools.length, foundryWorkLamps().length + 1);
+  assert.equal(house.length - pools.length, 3, 'the open floor keeps a faint warm bounce');
   assert.equal(foundryWorkLamps().filter(l => l.kind === 'bay').length, 109);
   assert.equal(foundryWorkLamps().filter(l => l.kind === 'door').length, 18);
   assert.ok(house.every(l => l.strength <= 0.95));
-  assert.ok(house.every(l => Math.hypot(l.x - 0, l.z - 260) >= 150));
-  // Night Shift: the open throw ground stays dark. No lamp of any kind reaches the pilot's start.
-  assert.ok(spec.lamps.every(l => l.halfAngle || Math.hypot(l.x, l.z - 260) > l.radius), 'the start pad has no lamp on it');
+  assert.ok(pools.every(l => Math.hypot(l.x - 0, l.z - 260) >= 150));
+  // Night Shift: the open throw ground stays dark. No pool of any kind reaches the pilot's start.
+  assert.ok(spec.lamps.every(l => l.halfAngle || (l.layer === 0 && l.strength <= 0.1) || Math.hypot(l.x, l.z - 260) > l.radius), 'the start pad has no pool on it');
 });
 
 test('every live press keeps a low fire and grounded feet, passive gantries stay cold', () => {

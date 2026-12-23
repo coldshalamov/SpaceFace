@@ -136,7 +136,7 @@ def smooth(a, b, x):
 def abraded(w, h, seed, bare, traffic, torn):
     """Rolled paint worn by what crosses it. `bare` is the share of steel showing, `traffic` (0..1 per pixel) is where the
     chips cluster, `torn` how far (px) the long edges are bitten in."""
-    chips = 0.5 * field(w, h, 26, seed) + 0.32 * field(w, h, 9, seed + 1) + 0.18 * field(w, h, 3, seed + 2) + 0.22 * traffic
+    chips = 0.36 * field(w, h, 17, seed) + 0.40 * field(w, h, 7, seed + 1) + 0.24 * field(w, h, 3, seed + 2) + 0.14 * traffic
     paint = 1 - smooth(-0.03, 0.03, chips - np.quantile(chips, 1 - bare))
     y = np.arange(h, dtype=np.float32)[:, None]
     bite = torn * (0.25 + 1.5 * field(w, h, 11, seed + 3) ** 2)
@@ -149,10 +149,10 @@ def danger_strip():
     """The bottom 128 px: band, two arms, swatch."""
     strip = np.zeros((128, 1024), np.float32)
     band_traffic = np.repeat(np.linspace(0, 1, 128, dtype=np.float32)[:, None] ** 2, 512, axis=1)
-    strip[:, :512] = 0.49 * abraded(512, 128, 611, 0.15, band_traffic, 5)  # about .36 over the whole band
+    strip[:, :512] = 0.62 * abraded(512, 128, 611, 0.15, band_traffic, 5)  # about .36 over the whole band
     along = np.repeat(np.linspace(1, 0, 224, dtype=np.float32)[None, :] ** 1.5, 128, axis=0)
     for i in range(2):
-        strip[:, 512 + 224 * i:736 + 224 * i] = abraded(224, 128, 640 + 20 * i, 0.24, along, 7)
+        strip[:, 512 + 224 * i:736 + 224 * i] = abraded(224, 128, 640 + 20 * i, 0.20, along, 6)
     strip[:, 960:] = 0.75 + 0.25 * field(64, 128, 9, 700)
     return Image.fromarray((np.clip(strip, 0, 1) * 255).astype(np.uint8))
 

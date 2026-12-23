@@ -255,10 +255,10 @@ ${shader.fragmentShader}`
               + deckLight.rgb * foundryFloorLightResponse
               + foundryEventLit(foundryDeckXZ, foundryOccHere) * (1.0 - foundryOccHere.r))
               * (1.0 - ${FOUNDRY_CONTACT_SHADOW.toFixed(2)} * foundryOccHere.g);
-            // Contact shadow under each column, a thin cool lip just outside it.
+            // Contact shadow under each column, a thin grey lip just outside it.
             float toolEdge = max(0.0, 1.0 - 7.0 * abs(deckLight.a - 0.64));
             foundryIrradiance *= mix(0.42, 1.0, smoothstep(0.40, 0.86, deckLight.a));
-            foundryIrradiance += vec3(0.10, 0.21, 0.32) * toolEdge * foundryFloorLightResponse;
+            foundryIrradiance += vec3(0.11, 0.10, 0.09) * toolEdge * foundryFloorLightResponse;
             reflectedLight.indirectDiffuse += ${FOUNDRY_IRRADIANCE_GAIN.toFixed(3)} * foundryIrradiance * diffuseColor.rgb;
             #ifdef STANDARD
               float smoothness = smoothstep(0.05, 0.42, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
@@ -332,6 +332,9 @@ ${shader.fragmentShader}`
         .replace('#include <color_fragment>', `${instanceTint ? 'diffuseColor.rgb *= foundryInstanceTint;' : '#include <color_fragment>'}
           ${!wornSteel ? '' : instanceTint ? steelSheetAlbedo : rolledSteelAlbedo}
           ${rolledEdge}
+          // Cold steel is grey here. The display's toe multiplies what blue a dark colour has, so slate drew as navy.
+          float slate = smoothstep(0.0, 0.35, 1.0 - diffuseColor.r / max(diffuseColor.b, 0.0001));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.8 * slate);
         `)
         .replace('#include <lights_fragment_begin>', ownLightsBegin)
         // No environment: the scene's IBL (deep-space map) is not part of a closed hall.
@@ -355,7 +358,7 @@ ${shader.fragmentShader}`
     }
   };
   material.customProgramCacheKey = () => floor ? 'foundry-stored-floor-lit/foot-v1'
-    : `foundry-stored-structure-lit/${!!wornSteel}${instanceTint ? '/instance-tint-sheet' : ''}`;
+    : `foundry-stored-structure-lit/${!!wornSteel}${instanceTint ? '/instance-tint-sheet' : ''}/grey-slate`;
   return material;
 }
 

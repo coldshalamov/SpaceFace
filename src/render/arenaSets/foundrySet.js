@@ -347,9 +347,9 @@ const ESCAPEMENT_WHEEL_ROW = [[0, 0, 0, 1, 1, 1, 0x4e5051]];
 const ESCAPEMENT_PIT_HEX = Object.freeze({ calm: 0x762d12, warning: 0xf55719, surge: GRATE_GLOW_HEX.surge });
 const ESCAPEMENT_PIT_SECTORS = 6;
 function foundryEscapementPitRows() {
-  // One recessed fan between each pair of spokes, from the locknut out to the bearing ring.
+  // Six fans close the disc, from the locknut out to the bearing ring: the wheel turns over them in half-spoke steps.
   return Array.from({ length: ESCAPEMENT_PIT_SECTORS }, (_, i) =>
-    heatFan(i * Math.PI / 3, Math.PI * 0.32, 10, 36, 0.6));
+    heatFan(i * Math.PI / 3, Math.PI / 3, 10, 36, 0.6));
 }
 // The wheel's bite clock, hall-local: the same toy the room installs, so the pit flares on the CLACK.
 const ESCAPEMENT_CLOCK = foundryEscapementToy({ x: 0, z: 0 });

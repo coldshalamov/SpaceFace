@@ -14,7 +14,7 @@ const DIRECTION_TEXEL_WU = 20;
 const MAX_PIXELS = 1040 * 800;
 const SHADOW_SOFTNESS = 0.08;
 const DOOR_EDGE_RAD = Math.PI / 90;
-const BAKE_VERSION = 'foundry-light-v5';
+const BAKE_VERSION = 'foundry-light-v6';
 // Spec `feet` (the live presses' column footprints) ride in the layers alpha, which otherwise stays
 // 255: alpha is 0.5 at a footprint edge, 1 at 20 WU outside it, 0 at 20 WU inside. The stored-light
 // floor shader reads that one channel as close-in occlusion plus a cool edge peaking at the edge.
@@ -25,6 +25,9 @@ const SHADOW_HEIGHT_WU = 58;
 export const FOUNDRY_BAY_LAMPS = Object.freeze({ P: [[-150, -100, 115, 0.95], [150, -100, 115, 0.95], [-150, 100, 115, 0.95], [150, 100, 115, 0.95]], F: [[-190, -120, 90, 0.26], [190, 120, 90, 0.26]], R: [[-150, 0, 120, 0.55], [0, 0, 120, 0.55], [150, 0, 120, 0.55]], C: [[-190, 0, 150, 0.7], [190, 0, 150, 0.7]], G: [[-160, 0, 105, 0.8], [0, 0, 105, 0.8], [160, 0, 105, 0.8]], Y: [[0, 0, 270, 0.5]] }); // [dx, dz, radius, strength] about the bay centre before its quarter turn
 export const FOUNDRY_DOOR_LAMP = Object.freeze({ out: 70, radius: 140, strength: 0.6 });
 export const FOUNDRY_START_COURT_LAMP = Object.freeze({ x: -244, z: 260, radius: 78, strength: 0.26 }); // the gate's own lamp: a glow on its sill, never a white disc under the first fight
+// The open floor of the opening fight keeps a breath of the works' warmth: too low to see as a pool, enough that the
+// plate lips and wipe marks catch copper between the machines.
+const OPEN_FLOOR_BOUNCE = Object.freeze([[-60, 270, 320, 0.10], [250, -190, 300, 0.10], [-280, -170, 300, 0.10]]);
 export function foundryWorkLamps(hall = planFoundryHall()) {
   const out = [];
   for (const bay of FOUNDRY_BAYS) {
@@ -46,6 +49,7 @@ export function buildFoundryLightBakeSpec(hall = planFoundryHall()) {
   const lamps = [];
   for (const lamp of foundryWorkLamps(hall)) lamps.push({ layer: HOUSE, x: lamp.x, z: lamp.z, radius: lamp.radius, strength: lamp.strength });
   lamps.push({ layer: HOUSE, ...FOUNDRY_START_COURT_LAMP }, { layer: FIRE, x: 0, z: 0, radius: 148, strength: 0.7 });
+  for (const [x, z, radius, strength] of OPEN_FLOOR_BOUNCE) lamps.push({ layer: HOUSE, x, z, radius, strength });
   const occluders = [];
   for (const solid of hall.solids) {
     if (!FOUNDRY_OBSTACLE_KINDS[solid.obstacle]) continue;

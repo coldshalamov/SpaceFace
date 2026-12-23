@@ -207,7 +207,7 @@ def deck():
     p.scratches(26, 10, 1.30)
     p.scratches(16, 7, 0.72)
     # Oxide and pitting stay in the outer few WU, where the wash water sits.
-    p.fill(outer * smooth(0.2, 1.7, 0.7 * p.noise(0.7) + 0.6 * p.noise(0.22)) * 0.55, RUST * 1.15)
+    p.fill(outer * smooth(0.2, 1.7, 0.7 * p.noise(0.7) + 0.6 * p.noise(0.22)) * 0.62, RUST * 1.9)
     p.scale(outer * smooth(1.3, 2.2, p.noise(0.2)), 0.45)
     p.scale(outer * 0.55, 0.72)
     # A thin gusset cut across each corner, and the plate's one countersunk screw behind it.
@@ -220,9 +220,9 @@ def deck():
             bx, by = abs(cx - 5.0), abs(cy - 5.0)
             p.sink(p.disc(bx, by, 1.75), 0.8, SOOT * 1.2, gap=0.22)
             p.bolt(bx, by, 1.15)
-    # The rolled lip: rubbed bright and broken, then the gasket's dark line.
+    # The rolled lip: rubbed to copper and broken, then the gasket's dark line.
     chip = smooth(-0.7, 0.9, 0.8 * p.noise(1.6) + 0.5 * p.noise(0.3))
-    p.fill(np.exp(-((edge - 1.05) / 0.36) ** 2) * (0.20 + 0.62 * chip), hexl(0xb09a86))
+    p.fill(np.exp(-((edge - 1.05) / 0.36) ** 2) * (0.20 + 0.70 * chip), hexl(0xb87a4a))
     p.fill(p.aa(edge - 0.6), SOOT)
     p.z -= p.aa(edge - 0.6) * 1.0
     return p.finish()
