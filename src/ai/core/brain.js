@@ -2086,11 +2086,14 @@ export class AICoreBrain {
     }
     if (huntingApproach && pairs && !arch.useDoctrine && dist > SPRINT_FROM_WU) {
       // From well outside the picture it flies to where he will be: nothing catches a ship at boost from behind.
+      // Unless a wall stands between: pressing on it would only hold the pack back until he has flown past.
       const ip = intercept(ex, ez, px, pz, pvx, pvz, huntSpeed);
-      const gx = ip.x - ex, gz = ip.z - ez, gl = Math.sqrt(gx * gx + gz * gz) || 1;
-      clearMap(interest);
-      goalX = gx / gl; goalZ = gz / gl;
-      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
+      if (!ctx.levelRoute?.(ex, ez, ip.x, ip.z, this.routePoint, e, searching)) {
+        const gx = ip.x - ex, gz = ip.z - ez, gl = Math.sqrt(gx * gx + gz * gz) || 1;
+        clearMap(interest);
+        goalX = gx / gl; goalZ = gz / gl;
+        writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
+      }
     }
     // A closed level (the Foundry): when the straight line to the player runs into a partition,
     // the goal becomes the gap that makes the shortest path (ctx.levelRoute is null elsewhere).
