@@ -15,6 +15,7 @@ import { combat } from '../../src/systems/combat.js';
 import { makeEnemySpawnSpec } from '../../src/systems/enemySpawnSpec.js';
 import { ensureFoundryHall } from '../../src/systems/foundryHallRuntime.js';
 import { haul } from '../../src/systems/haul.js';
+import { consumeBreakup } from '../../src/systems/hullFracture.js';
 import { input } from '../../src/systems/input.js';
 import { masslineImpactDamage } from '../../src/systems/masslineImpactDamage.js';
 import { masslineImpacts } from '../../src/systems/masslineImpacts.js';
@@ -92,13 +93,15 @@ export async function swingThrough(t, { ships = 0, mass = 30, speed = 190, ticks
 
 /**
  * A pilot over the Foundry's floor swings a rock on the Rope through one real enemy. `heard` is what the bus
- * said of the events named in `hear`, each with its tick.
+ * said of the events named in `hear`, each with its tick. `whole`: the ship has shed its plate before, so it
+ * leaves one whole wreck.
  */
-export async function breakWithRock(t, kind, { mass = 30, speed = 120, hear = [] } = {}) {
+export async function breakWithRock(t, kind, { mass = 30, speed = 120, hear = [], whole = false } = {}) {
   const start = { ...planFoundryHall({ at: { x: 700, z: -650 } }).start };
   const sim = swarmRoom(t, start), { state } = sim;
   ensureFoundryHall(state);
   const foe = spawnFoe(sim, kind, { x: start.x + 170, z: start.z });
+  if (whole) consumeBreakup(foe);
   const live = wholeShipVisualForEntity(foe, { requiredWholeShip: true }).file;
   const rock = spawnRock(sim, { x: start.x + 170, z: start.z - foe.radius - 58 }, mass);
   const heard = [];
@@ -112,7 +115,7 @@ export async function breakWithRock(t, kind, { mass = 30, speed = 120, hear = []
 
 /**
  * The pilot's guns kill the ship his roped rock is flying at, and the rock sweeps its loose wreck up. He carries
- * it for `carry` ticks and lets go. `watch(sim)` is called before the ship dies, and what it returns after every
+ * it for `carry` ticks and lets go. `watch(sim, foe)` is called before the ship dies, and what it returns after every
  * step. `floor: false` is an arena in open space.
  */
 export async function sweepUp(t, kind, { floor = true, carry = 40, ticks = 160, watch }) {
@@ -123,7 +126,7 @@ export async function sweepUp(t, kind, { floor = true, carry = 40, ticks = 160, 
   const foe = spawnFoe(sim, kind, { x: start.x + 170, z: start.z });
   const rock = spawnRock(sim, { x: start.x + 170, z: start.z - foe.radius - 58 }, 30);
   await ropeRock(sim, rock, 120);
-  const each = watch(sim);
+  const each = watch(sim, foe);
   const packet = scalarHitToDamagePacket({ damage: 5000, damageType: 'kinetic', pos: { ...foe.pos }, shieldBypass: 1,
     subsystemShare: 0, source: { kind: 'weapon' } });
   registry.get('combat').kernel.routeDamage({ attackerId: state.playerId, targetId: foe.id, packet, origin: { kind: 'weapon', id: 'test' } });

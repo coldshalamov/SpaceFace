@@ -36,12 +36,14 @@ function filming(tracker = createShipMicroMotionTracker()) {
   let root = null;
   // `still`: nothing moved, and then the renderer writes no pose.
   return (entity, now, still = false) => {
-    const { pos, rot, quat } = entity, first = !root;
+    // While the ship itself is still held in the picture its wreck is hidden, and turns nothing the eye can see.
+    const { pos, rot, quat } = entity, first = !root?.visible;
     root ??= body(entity);
     if (!still) applySnapshotPoseToMesh(root, { presentedPose: () => ({ x: pos.x, y: pos.y || 0, z: pos.z, rot, bank: 0, pitch: 0,
       free: !!quat, qx: quat?.x, qy: quat?.y, qz: quat?.z, qw: quat?.w }) }, entity.id, null);
     tracker.updateDeathSpiral(entity, root, now, DT);
     scenery.updateWreckMotion(entity, root, now, DT);
+    assert.ok(first || root.visible, 'once it is in the picture it stays there');
     root.updateMatrixWorld(true);
     root.userData.hull.getWorldQuaternion(drawn);
     const turn = first ? 0 : THREE.MathUtils.radToDeg(last.angleTo(drawn));
@@ -87,15 +89,16 @@ function page(t, { foe, wreck }) {
       motion.updateDeathSpiral(wreck, dead, state.simTime, DT);
       scenery.updateWreckMotion(wreck, dead, state.simTime, DT);
       fx._updatePendingDetonations();
-      return { wreck: dead.visible, stills: scene.children.filter(part => part.name === 'KillHold').length, fireballs };
+      return { wreck: dead.visible, size: dead.scale.x, stills: scene.children.filter(part => part.name === 'KillHold').length, fireballs };
     },
   };
 }
 
-const HELD = { wreck: false, stills: 1, fireballs: 0 }, SEEN = { wreck: true, stills: 0, fireballs: 1 };
+const HELD = { wreck: false, size: 1, stills: 1, fireballs: 0 }, SEEN = { wreck: true, size: 1, stills: 0, fireballs: 1 };
 
-test('a Wasp the rock breaks is on its way to the ball in the very next picture, whichever word comes first', async t => {
-  const { heard, foe, aboard } = await breakWithRock(t, 'wasp_swarmer', { hear: ['entity:killed', 'haul:grew'] });
+for (const whole of [false, true]) test(`a Wasp the rock breaks${whole ? ' into one whole wreck' : ''} is on its way to the ball in the very next picture, whichever word comes first`, async t => {
+  const { heard, foe, aboard } = await breakWithRock(t, 'wasp_swarmer', { hear: ['entity:killed', 'haul:grew'], whole });
+  if (whole) assert.equal(aboard.data.fracturePiece, undefined);
   const { p: kill, tick: killedOn } = heard.find(e => e.name === 'entity:killed' && e.p.id === foe.id);
   const { p: grew, tick: grewOn } = heard.find(e => e.name === 'haul:grew');
   assert.deepEqual([grew.victimId, grew.memberId], [foe.id, aboard.id], 'the haul names the ship and its wreck');
@@ -163,11 +166,11 @@ test('a Wasp the rock breaks is on its way to the ball in the very next picture,
   }
 });
 
-test('the Wasp is laid flat as it lands, lies still for as long as it rides, and rolls on from there when it is let go', async t => {
-  const { aboard } = await breakWithRock(t, 'wasp_swarmer');
+test('a half of a ship is laid flat as it lands, lies still for as long as it rides, and rolls on from there when it is let go', async t => {
+  const { foe, aboard } = await breakWithRock(t, 'wasp_swarmer');
   const tracker = createShipMicroMotionTracker(), scenery = createInfrastructureMotionTracker();
-  const visual = { ...aboard.data.fractureVisual, bank: 0.6, pitch: 2 * Math.PI + 2, rollVel: 1.4, pitchVel: -3 };
-  const wreck = { ...aboard, data: { ...aboard.data, fractureVisual: visual } };
+  const visual = { ...aboard.data.fractureVisual, sourceId: foe.id, bank: 0.6, pitch: 2 * Math.PI + 2, rollVel: 1.4, pitchVel: -3 };
+  const wreck = { ...aboard, data: { ...aboard.data, fracturePiece: 'remainder', fractureVisual: visual } };
   assert.equal(wreck.collides, false);
   const root = body(wreck), { hull } = root.userData, yaw = root.rotation.y;
   const draw = age => {
@@ -192,6 +195,69 @@ test('the Wasp is laid flat as it lands, lies still for as long as it rides, and
     assert.ok(next[0] > last[0] && next[1] < last[1], 'it tumbles off');
     last = next;
   }
+});
+
+/** The live ship as the renderer draws it, rolling over from a knock. Returns how its hull lies against its heading. */
+function drawTumbling(tracker, foe, now) {
+  const root = body(foe), { hull } = root.userData;
+  hull.rotation.set(0.6, 0, 2);
+  tracker.updateCraftMicroMotion({ ...foe, alive: true, type: 'ship', bank: 0.6, pitch: 2, presentation: { tumble: { mode: 'tumbling' } } }, root, now, DT);
+  assert.ok(Math.abs(hull.rotation.x) > 0.3 && Math.abs(hull.rotation.z) > 1, 'it is well over');
+  return hull.quaternion.clone();
+}
+const degreesFrom = (seen, root) => {
+  root.updateMatrixWorld(true);
+  const drawn = root.userData.hull.getWorldQuaternion(new THREE.Quaternion());
+  const heading = new THREE.Quaternion().setFromAxisAngle(root.up, root.userData.yaw);
+  return THREE.MathUtils.radToDeg(heading.multiply(seen).angleTo(drawn));
+};
+
+test('a Wasp that dies whole goes over onto the ball from how it was last seen, in one movement', async t => {
+  const { foe, aboard } = await breakWithRock(t, 'wasp_swarmer', { whole: true });
+  const { killedAt } = aboard.data, root = body(aboard), flat = new THREE.Quaternion();
+  const tracker = createShipMicroMotionTracker(), scenery = createInfrastructureMotionTracker();
+  const seen = drawTumbling(tracker, foe, killedAt - DT);
+  root.userData.yaw = -aboard.rot;
+  const draw = age => {
+    root.rotation.y = -aboard.rot; // the pose writer's part
+    tracker.updateDeathSpiral(aboard, root, killedAt + age, DT);
+    scenery.updateWreckMotion(aboard, root, killedAt + age, DT);
+    assert.deepEqual([root.visible, root.scale.x], [true, 1]);
+    return degreesFrom(flat, root);
+  };
+  let left = draw(0);
+  assert.ok(degreesFrom(seen, root) < 0.01, `it starts as it was last seen, not ${degreesFrom(seen, root)} off`);
+  for (let i = 1; i < HAUL.seatEaseTicks; i++) {
+    const next = draw(i * DT);
+    assert.ok(next < left && left - next < LANDING, `picture ${i}: ${left} to ${next}`);
+    left = next;
+  }
+  for (let i = HAUL.seatEaseTicks + 1; i < 120; i++) assert.ok(draw(i * DT) < 1e-3, 'flat and still');
+});
+
+for (const floor of [false, true]) test(`a Wasp shot dead ${floor ? 'over the hall floor' : 'in open space'} is one ship in every picture, and its wreck goes on from it at its full size`, async t => {
+  const tracker = createShipMicroMotionTracker(), scenery = createInfrastructureMotionTracker(), film = [];
+  await sweepUp(t, 'wasp_swarmer', { floor, ticks: 60, watch: ({ bus, state }, foe) => {
+    tracker.bindEvents(bus, id => state.entities.get(id));
+    const seen = drawTumbling(tracker, foe, state.simTime);
+    let root = null, wreck = null;
+    return () => {
+      wreck ??= state.entityList.find(e => e.type === 'wreck' && e.data.aftermath?.victimId === foe.id);
+      if (!wreck || wreck.collides === false) return;
+      root ??= body(wreck);
+      applySnapshotPoseToMesh(root, { presentedPose: () => ({ ...wreck.pos, y: wreck.pos.y || 0, rot: wreck.rot, bank: 0, pitch: 0, free: !!wreck.quat,
+        qx: wreck.quat?.x, qy: wreck.quat?.y, qz: wreck.quat?.z, qw: wreck.quat?.w }) }, wreck.id, null);
+      root.userData.yaw = -wreck.rot;
+      tracker.updateDeathSpiral(wreck, root, state.simTime, DT);
+      scenery.updateWreckMotion(wreck, root, state.simTime, DT);
+      film.push({ age: state.simTime - wreck.data.killedAt, visible: root.visible, size: root.scale.x, off: degreesFrom(seen, root) });
+    };
+  } });
+  const first = film.findIndex(picture => picture.visible);
+  assert.ok(film[0].age < 2 * DT + 1e-9 && first > 0 && film.length > first + 3, 'the film has the kill in it');
+  for (const { age, visible, size } of film) assert.deepEqual([visible, size], [age >= KILL_HOLD_S - 1e-9, 1], `${age} s after the kill`);
+  // On the floor the solver has the tilt of it. In open space it spins on from the ship's.
+  if (!floor) assert.ok(film[first].off < 2 * LOOSE, `its first picture is ${film[first].off} from the ship's last`);
 });
 
 for (const [kind, floor] of [['wasp_swarmer', false], ['bruiser_brawler', true], ['tether_control_raider', true]]) {
