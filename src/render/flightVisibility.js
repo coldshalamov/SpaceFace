@@ -185,18 +185,6 @@ export function createFlightVisibility(owner, counters) {
   const pictures = createSubmittedPictures(counts ? createMissClassifier(counts, record) : null);
   const position = new Vector3();
   let stamp = 0, camera, height, width, diameter, epoch;
-  function markRigid(source, batch, index, visible) {
-    if (!visible || batch.__sfColourFrame !== stamp) return;
-    const ids = batch._indirectTexture?.image?.data;
-    if (!ids) return;
-    // Index the actual multi-draw once per cohort, including per-surface culling.
-    if (batch.__sfSlotFrame !== stamp) {
-      batch.__sfSlotFrame = stamp;
-      if (!(batch.__sfSlots?.length >= ids.length)) batch.__sfSlots = new Uint32Array(ids.length);
-      for (let i = 0; i < batch._multiDrawCount; ++i) batch.__sfSlots[ids[i]] = stamp;
-    }
-    if (batch.__sfSlots[index] === stamp) markParents(source, stamp);
-  }
   function project(p, radius, view = camera.matrixWorldInverse, projection = camera.projectionMatrix) {
     position.copy(p).applyMatrix4(view);
     diameter = radius * projection.elements[5] * height / Math.max(1, -position.z);
@@ -270,7 +258,6 @@ export function createFlightVisibility(owner, counters) {
     markList(list.opaque, list.refused);
     markList(list.transmissive, list.refused);
     crowd?.visitSubmitted?.(markCrowd);
-    owner._rigidOpaqueBatchController?.visitActiveSources?.(markRigid);
   }
   function coverHandoffs(draw) {
     const bridges = owner._rebuildBridges;

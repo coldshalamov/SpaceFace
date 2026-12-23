@@ -434,18 +434,6 @@ test('colour submission, including a refused draw, drives both the player ring a
   root.userData.lod.resolve(5);
   root.userData.lod.resolve(5);
   draw(0);
-  const batch = new THREE.BatchedMesh(1, 24, 36, leaf.material);
-  const instance = batch.addInstance(batch.addGeometry(leaf.geometry));
-  batch.sortObjects = batch.perObjectFrustumCulled = false;
-  batch.onBeforeRender(owner.renderer, owner.scene, camera, batch.geometry, batch.material);
-  owner._rigidOpaqueBatchController = {
-    visitActiveSources(visit) { visit(leaf, batch, instance, true); },
-  };
-  list.opaque[0].object = batch;
-  draw(0);
-  list.opaque[0].object = leaf;
-  draw(0);
-  batch.dispose();
   draw(120);
   // A worker can publish a new body without mirroring the allocator cursor.
   const world = owner._presentationWorld = createPresentationWorld();

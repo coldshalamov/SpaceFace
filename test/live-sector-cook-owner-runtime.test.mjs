@@ -14,7 +14,6 @@ import * as THREE from 'three';
 import { render as rendererMethods } from '../src/render/renderer.js';
 import { revealSubjectWithAncestors } from '../src/render/compilePresentSlice.js';
 import { createExactSubjectSubmitter, touchSubjectOnExactTarget, retryPendingExactTouch } from '../src/render/residencyManager.js';
-import { isRetiredRigidOpaqueBatch, retireDisposedRigidOpaqueBatchBeforeSceneDraw } from '../src/render/rigidOpaqueBatch.js';
 import { createPhaseBlinkPresentation } from '../src/render/phaseBlinkPresentation.js';
 import { PersistentCombatBeamPool } from '../src/render/combat/persistentBeams.js';
 import { ArcadeStructuralFx } from '../src/render/combat/arcadeStructuralFx.js';
@@ -152,7 +151,6 @@ function bindRendererOwnerMethods(owner) {
   owner._shadowDepthLight = rendererMethods._shadowDepthLight.bind(owner);
   owner._shadowDepthEnabled = rendererMethods._shadowDepthEnabled.bind(owner);
   owner.prepareOpeningFirstPicture = rendererMethods.prepareOpeningFirstPicture.bind(owner);
-  owner._runRigidOpaqueBatchSpecimenWarm = async () => {};
 }
 const withSubjectUploadLease = new Function('retainPackageGeometryCpu', 'collectStartupGeometries', 'retainPresentedTextureLeases',
   `return (${source.slice(geometryLeaseNode.start, geometryLeaseNode.end)});`)(retainPackageGeometryCpu, collectStartupGeometries, retainPresentedTextureLeases);
@@ -230,7 +228,6 @@ test('a failed table cannot publish a subject before a successful context restor
   const owner = { scene: {} };
   const values = {
     state: { mode: 'loading', render: {} }, cam: { obj: {} }, renderer: {},
-    isRetiredRigidOpaqueBatch: () => false,
     openingStillBlocking: () => false,
     currentResidencyContextGeneration, rendererGenerationIsActive: () => true,
     laneWarn: (...args) => { throw args[3] || new Error('unexpected admission warning'); },
@@ -307,7 +304,7 @@ function queuedTouchFixture({ detached = false, failTouch = false, serialPacer =
     admissionPaceYield: async () => {},
     refillPresentedCompressedUploads: async () => {}, collectStartupTextures: () => [],
     rememberOpeningPreparedLeaves() {}, laneWarn: (...args) => warnings.push(args), emptyCompressedTextureIdentity: () => null,
-    retryPendingExactTouch, isRetiredRigidOpaqueBatch,
+    retryPendingExactTouch,
   };
   values.ownerInactiveTouchError = evaluate(ownerInactiveTouchCode, owner, values);
   values.isOwnerInactiveTouchError = evaluate(ownerInactiveTouchCheckCode, owner, values);
@@ -447,7 +444,7 @@ for (const failDraw of [false, true]) {
     const owner = { renderer, _selectPostRoute: () => 'straight' };
     const values = { renderer, scene, cam: { obj: new THREE.PerspectiveCamera() }, revealSubjectWithAncestors,
       stampSubjectEnvAsync: async () => stamp.promise, touchSubjectOnExactTarget,
-      state: { render: {} }, retireDisposedRigidOpaqueBatchBeforeSceneDraw,
+      state: { render: {} },
       POST_PROCESS_ROUTE: { BLOOM: 'bloom', GRAPH: 'renderGraph' } };
     owner._touchPostRoute = evaluateRendererMethod('_touchPostRoute', owner, values);
     // flightCook now calls this renderer closure directly for each exact draw group.
@@ -661,7 +658,7 @@ test('opening capture retains bounded incomplete or stale identity diagnostics',
         }
         return plan;
       },
-      scene, cam: { obj: { layers: new THREE.Layers() } }, isRetiredRigidOpaqueBatch: () => false,
+      scene, cam: { obj: { layers: new THREE.Layers() } },
       rendererGenerationIsActive: () => true, stampProducerReceipt: () => {},
       openingSubjectIdentity: () => null, openingCohort: { capture() {}, snapshot: () => ({}) },
     });
@@ -727,7 +724,6 @@ function openingCaptureFixture(root, { censusBeforeYield = false } = {}) {
     cam: { obj: camera },
     captureLiveSectorCookStale: () => () => captureStale,
     rendererGenerationIsActive: () => true,
-    isRetiredRigidOpaqueBatch: () => false,
     stampProducerReceipt: (plan) => stamped.push(plan),
     openingSubjectIdentity: (subject) => subject.uuid,
     openingCohort: {

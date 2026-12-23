@@ -83,11 +83,7 @@ function isAdditive(mat, THREE) {
 /** Target instrumentation identifies a subject; it is not a weapon/contact obscuring it. */
 export function isPlayerTruthInstrumentation(object) {
   for (let node = object; node && !node.isScene; node = node.parent) {
-    if (node.userData?.presentationRole === 'target-instrument'
-        // Retained rigid batches are a second draw of source geometry, outside the entity root.
-        // The authored source remains visible for ownership masks; counting this diagnostic copy
-        // as an unowned body would double-occlude the player and erase the candidate's attribution.
-        || node.userData?.spacefaceRigidOpaqueBatch === true) return true;
+    if (node.userData?.presentationRole === 'target-instrument') return true;
   }
   return false;
 }

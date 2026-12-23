@@ -457,7 +457,6 @@ async function sampleHitches(page, opts) {
     let finished = false;
     let watchdog = null;
     let settleWait = 'warmup';
-    let rigidBatchWaitStartedAt = null;
     let warmupPumpStopped = false;
     let previousProgramCount = 0;
     let previousProgramKeys = new Set();
@@ -889,19 +888,6 @@ async function sampleHitches(page, opts) {
       if (meshQueueRemaining > 0) { settleWait = `mesh-queue:${meshQueueRemaining}`; return false; }
       if (render._meshReconcileDirty) { settleWait = 'mesh-reconcile'; return false; }
       if (window.__SF_RENDER_WARMUP_READY__ === false) { settleWait = 'render-warmup'; return false; }
-      // The retained rigid batch is part of the render structure: its first activation links a
-      // program. Let it become active before sampling instead of counting the warm-up link as a
-      // post-warmup hitch.
-      const rigidBatch = state.render && state.render.rigidOpaqueBatch;
-      if (rigidBatch && (rigidBatch.status === 'preparing' || rigidBatch.status === 'settling')) {
-        if (rigidBatchWaitStartedAt == null) rigidBatchWaitStartedAt = performance.now();
-        if (performance.now() - rigidBatchWaitStartedAt < 12000) {
-          settleWait = `rigid-batch:${rigidBatch.status}`;
-          return false;
-        }
-      } else {
-        rigidBatchWaitStartedAt = null;
-      }
       let queue = { pending: 0, running: false };
       let activeAdmissions = 0;
       try {

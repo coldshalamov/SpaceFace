@@ -44,7 +44,6 @@ import { lawArenaBossDressing } from '../../systems/waveMaterialization.js';
 import { swarmOpeningFamilies } from '../contentManifest.js';
 import { doorSwarmRoundForecast } from '../../data/swarmDoorRound.js';
 import { countShadowReceivers } from '../shadowReceiverTally.js';
-import { clearRigidOpaqueBatchWarmedKeys } from '../rigidOpaqueBatch.js';
 import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 import { createSlicedYield, observePipelineAdmission } from '../pipelineReadiness.js';
 import { HULL_RESERVE_BUDGET_MS } from '../instanceLayer/bodyArchetypes.js';
@@ -1993,7 +1992,6 @@ export const warmPaths = {
     if (this._rosterPrewarmIds) this._rosterPrewarmIds.clear();
     if (this._rosterPrewarmWeaponIds) this._rosterPrewarmWeaponIds.clear();
     if (this._rosterPrewarmPending) this._rosterPrewarmPending.clear();
-    clearRigidOpaqueBatchWarmedKeys();
     // Queued re-emits and the in-flight stamp die with the run: a fresh run
     // mints its own drive rather than consuming emits under the old chain.
     // The seq bump also retires a still-running async drive — the drain's

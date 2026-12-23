@@ -6,8 +6,6 @@ import { getWorldFrame, noteWorldLayer, worldPhase, worldTime } from './worldFra
 import { exposedWithVideoBrightness } from './brightness.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
 import { assertCompleteAppearanceAdmission, captureFittedLife, createAppearanceHolds } from './appearanceAdmissionReceipt.js';
-import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
-import { lookupAsset } from './assetIndex.js';
 import { createSectorArchetypeBank, wireSectorLoaderTriggers } from './sectorArchetypeBank.js';
 import { adventureSectorRequests, prepareAdventureSector, prepareSectorHulls } from './instanceLayer/sectorResidency.js';
 import { releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject, staticBatchGeometryCacheStats } from './staticBatchGeometryCache.js';
@@ -443,8 +441,7 @@ import {
 } from './shadowCasterPolicy.js';
 import { updateShipPitchPresentation } from './shipPitchPresentation.js';
 import { createShipMicroMotionTracker, globalShipMicroMotion } from './shipMicroMotion.js';
-import { installAuthoredMotionBus, isAttestedRigidMotionOwner } from './authoredMotion.js';
-import { hasBoundRigidMotionNode } from '../contracts/motionBank.js';
+import { installAuthoredMotionBus } from './authoredMotion.js';
 import { createForgeCrownTracker, globalForgeCrown } from './forgeRegentCrown.js';
 import { createLawArenaDressing, globalLawArenaDressing } from './lawArenaDressing.js';
 import { installHazardTotemVisuals, updateHazardTotemVisuals } from './vfx/hazardArcVfx.js';
@@ -537,7 +534,6 @@ import {
   planarRangeWU,
   survivalDefersArenaDressingJob,
 } from './authoredUpgradePolicy.js';
-import { createRetainedRigidOpaqueBatchController, buildRigidOpaqueBatchSpecimens, settleRigidOpaqueBatchSpecimenTwins, retireDisposedRigidOpaqueBatchBeforeSceneDraw, isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { scheduleRealtimeShadowRefresh } from './shadowPresentCadence.js';
 import {
   postTaskAtBackgroundPriorityBounded,
@@ -2511,7 +2507,6 @@ function tailPoseAge() { return recordPresentedPoseAge(this.state, this._meshes,
 function tailPoseTable(publication) { return this._applySharedPoseFeed(publication); }
 function tailShadowCastRadius() { return liveShadowCastRadius(this.state); }
 function tailFoundryRunReconcile() { return this._reconcileFoundrySetWithRun(); }
-const PRESENTED_RIGID_BATCH = Object.freeze({ presented: true });
 function tailAuthoredInstances(shadowRadius) { this._syncAuthoredInstanceSubmission(shadowRadius); }
 function tailSectorPostTransition(frameDt) { this._updateSectorPostTransition(frameDt); }
 function tailSectorPaletteTransition(frameDt) { this._updateSectorPaletteTransition(frameDt); }
@@ -5947,7 +5942,7 @@ function captureObjectHome(object) {
 
 function restoreObjectHome(home) {
   const object = home && home.object;
-  if (!object || isRetiredRigidOpaqueBatch(object)) return;
+  if (!object) return;
   const parent = home.parent;
   // Reparenting never re-dirties on its own: a staging pass consumed
   // matrixWorldNeedsUpdate under the identity root, and the vendored
@@ -7647,7 +7642,6 @@ const RENDER_STATE_REFERENCE_KEYS = Object.freeze([
   'perfEntityIsolation', 'perfMaterialIsolation', 'debug',
   'openingAuthoredBoundaryCohort',
   'openingSubmissionLateInstancedPbr',
-  'rigidOpaqueBatch', 'setRigidOpaqueBatchForBench', 'getRigidOpaqueBatchDiagnosticsForBench',
   'resetPostTelemetrySample',
 ]);
 
@@ -7895,8 +7889,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
     }
     owner._playerTruthAsteroidInstanceMembership = null;
   }
-  disableRigidOpaqueBatchProbe(owner, contextLost ? 'context-lost' : 'renderer-destroyed');
-  owner._rigidOpaqueBatchScene = null;
   invalidateMachineryPresentation(owner.state);
   const disposeGpu = !contextLost;
   const scene = owner.scene || null;
@@ -8340,473 +8332,12 @@ function releasePooledPresentationTextures(mesh, entityId, owner) {
   mesh.userData.sfSharedTexturesNoted = false;
 }
 
-function emptyRigidOpaqueBatchDiagnostics(owner, status = 'disabled', lastReason = null) {
-  return {
-    enabled: false,
-    supported: owner?._opaqueBatchSupported === true,
-    status,
-    roots: 0,
-    totalMeshes: 0,
-    eligibleMeshes: 0,
-    directFallbackMeshes: 0,
-    groups: 0,
-    batches: 0,
-    instances: 0,
-    potentialDrawReduction: 0,
-    hiddenSources: 0,
-    visibleInstances: 0,
-    matrixUpdates: 0,
-    colorUpdates: 0,
-    rollbacks: 0,
-    activations: 0,
-    lastReason,
-    lastError: null,
-    preparationStage: status === 'disabled' ? 'disabled' : 'idle',
-    preparationLeg: null,
-    preparationCurrentGroup: 0,
-    preparationCompletedGroups: 0,
-    preparationGroupCount: 0,
-    lastDetail: null,
-  };
-}
-
-function publishRigidOpaqueBatchDiagnostics(owner) {
-  if (!owner) return null;
-  const diagnostics = owner._rigidOpaqueBatchController?.getDiagnostics?.()
-    || owner._rigidOpaqueBatchLastDiagnostics
-    || emptyRigidOpaqueBatchDiagnostics(owner);
-  owner._rigidOpaqueBatchLastDiagnostics = diagnostics;
-  if (owner.state?.render) owner.state.render.rigidOpaqueBatch = diagnostics;
-  return diagnostics;
-}
-
-function disableRigidOpaqueBatchProbe(owner, reason = 'bench-disabled') {
-  if (!owner) return emptyRigidOpaqueBatchDiagnostics(owner, 'disabled', reason);
-  const controller = owner._rigidOpaqueBatchController;
-  if (controller) {
-    try { controller.dispose?.(); } catch (error) {
-      owner._rigidOpaqueBatchLastDiagnostics = {
-        ...(controller.getDiagnostics?.() || {}),
-        enabled: false,
-        supported: owner._opaqueBatchSupported === true,
-        status: 'disabled',
-        lastReason: reason,
-        lastError: String(error?.message || error),
-        batches: 0,
-        instances: 0,
-        hiddenSources: 0,
-        visibleInstances: 0,
-      };
-    }
-    owner._rigidOpaqueBatchController = null;
-  }
-  owner._rigidOpaqueBatchProbeEnabled = false;
-  owner._rigidOpaqueBatchAshlineLifetimes?.clear();
-  owner._rigidOpaqueBatchShipLifetimes?.clear();
-  if (owner._rigidOpaqueBatchRootsScratch) owner._rigidOpaqueBatchRootsScratch.length = 0;
-  const previous = owner._rigidOpaqueBatchLastDiagnostics
-    || controller?.getDiagnostics?.()
-    || emptyRigidOpaqueBatchDiagnostics(owner);
-  const diagnostics = {
-    ...previous,
-    enabled: false,
-    supported: owner._opaqueBatchSupported === true,
-    status: 'disabled',
-    lastReason: reason,
-    batches: 0,
-    instances: 0,
-    hiddenSources: 0,
-    visibleInstances: 0,
-  };
-  owner._rigidOpaqueBatchLastDiagnostics = diagnostics;
-  if (owner.state?.render) owner.state.render.rigidOpaqueBatch = diagnostics;
-  return diagnostics;
-}
-
-// The retained rigid path is deliberately narrow on the live route. These are the surfaces
-// whose authored/material contracts are known to remain rigid within the player Kestrel root:
-// the cold retro opaque pair and the immutable Kestrel LOD0 mechanical cohorts. The
-// motion-tagged entries are admitted only through the explicit transform-only callback below;
-// the policy still rejects drive/fan/turret/damage/canopy/nav/custom-shader ownership.
-const RIGID_KESTREL_COHORT_SOURCE_NAMES = new Set([
-  'Retro_Opaque_Port', 'Retro_Opaque_Starboard',
-  'LOD0_Beacon_Amber_beacon',
-  'LOD0_Mechanical',
-  'LOD0_MechanicalDark',
-  'LOD0_MOTION_KESTREL_IRIS_0_MechanicalDark',
-  'LOD0_MOTION_KESTREL_IRIS_1_MechanicalDark',
-  'LOD0_MOTION_KESTREL_IRIS_2_MechanicalDark',
-  'LOD0_MOTION_KESTREL_IRIS_3_MechanicalDark',
-  'LOD0_MOTION_KESTREL_IRIS_4_MechanicalDark',
-  'LOD0_MOTION_KESTREL_IRIS_5_MechanicalDark',
-  'LOD0_MOTION_KESTREL_MINING_Beacon_Amber',
-  'LOD0_MOTION_KESTREL_MINING_MechanicalDark',
-  'LOD0_MOTION_KESTREL_POD_ARM_ELBOW_Beacon_Amber',
-  'LOD0_MOTION_KESTREL_POD_ARM_ELBOW_Mechanical',
-  'LOD0_MOTION_KESTREL_POD_ARM_ELBOW_MechanicalDark',
-  'LOD0_MOTION_KESTREL_POD_ARM_SHOULDER_Mechanical',
-  'LOD0_MOTION_KESTREL_STRUT_F_MechanicalDark',
-  'LOD0_MOTION_KESTREL_STRUT_P_MechanicalDark',
-  'LOD0_MOTION_KESTREL_STRUT_S_MechanicalDark',
-]);
-
-const RIGID_KESTREL_TRANSFORM_ONLY_SOURCE_NAMES = new Set([
-  'Retro_Opaque_Port', 'Retro_Opaque_Starboard',
-  'LOD0_MOTION_KESTREL_IRIS_0_MechanicalDark',
-  'LOD0_MOTION_KESTREL_IRIS_1_MechanicalDark',
-  'LOD0_MOTION_KESTREL_IRIS_2_MechanicalDark',
-  'LOD0_MOTION_KESTREL_IRIS_3_MechanicalDark',
-  'LOD0_MOTION_KESTREL_IRIS_4_MechanicalDark',
-  'LOD0_MOTION_KESTREL_IRIS_5_MechanicalDark',
-  'LOD0_MOTION_KESTREL_MINING_Beacon_Amber',
-  'LOD0_MOTION_KESTREL_MINING_MechanicalDark',
-  'LOD0_MOTION_KESTREL_POD_ARM_ELBOW_Beacon_Amber',
-  'LOD0_MOTION_KESTREL_POD_ARM_ELBOW_Mechanical',
-  'LOD0_MOTION_KESTREL_POD_ARM_ELBOW_MechanicalDark',
-  'LOD0_MOTION_KESTREL_POD_ARM_SHOULDER_Mechanical',
-  'LOD0_MOTION_KESTREL_STRUT_F_MechanicalDark',
-  'LOD0_MOTION_KESTREL_STRUT_P_MechanicalDark',
-  'LOD0_MOTION_KESTREL_STRUT_S_MechanicalDark',
-]);
-
-export const RIGID_OPAQUE_ASHLINE_COHORT_MAX_ROOTS = 16;
-const RIGID_ASHLINE_HULL_URL = 'assets/ships/release/parts/wholeships/ashline_dart.glb';
-const RIGID_ASHLINE_RETRO_SOURCE_NAMES = new Set([
-  'Retro_Opaque_Port', 'Retro_Opaque_Starboard',
-]);
-const RIGID_ASHLINE_BODY_SOURCE_NAMES = new Set([0, 1, 2].flatMap((level) => [
-  'Armor', 'BrushedMetal', 'Hull', 'Livery', 'Mechanical', 'MechanicalDark', 'Warning',
-].map((surface) => `LOD${level}_MOTION_HULL_CORE_${surface}`)));
-const RIGID_ASHLINE_MOTION_IDENTITY = Object.freeze({
-  packageAssetId: 'sf.render.ashline-dart',
-  packageContentHash: 'f4d38c0fdca92bb248501ea9661c009e4681938de4db1f9ee17aaa9d078b4727',
-  bankSha256: '89c9edb48125d150ed95b74e024a24c93b5155a3a521e62a5856d5487314ee9e',
-  sourceAssetId: 'SF_WHOLESHIP_ASHLINE_DART', rigId: 'hull', bindingId: 'hull_core',
-});
-const RIGID_ASHLINE_RIG_HULL_URL = 'assets/ships/release/parts/wholeships/ashline_rig.glb';
-const RIGID_ASHLINE_RIG_MOTION_IDENTITY = Object.freeze({
-  bankSha256: '840d8935b3ef67db1d6a9bfa667b8440a874f626eede9d93168740f3881f54b2',
-  sourceAssetId: 'SF_WHOLESHIP_ASHLINE_RIG', rigId: 'hull', bindingId: 'hull_core',
-});
-
-// Use the shipped package identity for the base hull and each LOD. Rebuilding their textures
-// changes the package hash. The source, exact bound node and motion bank still have to match.
-function rigidAshlinePackageIdentity(url, packageAssetId, motionIdentity) {
-  const pilot = lookupAsset(url);
-  if (pilot?.assetId !== packageAssetId || pilot.runtimeAssetId !== motionIdentity.sourceAssetId
-      || !/^[0-9a-f]{64}$/.test(pilot.hash || '')) return null;
-  return Object.freeze({ ...motionIdentity, packageAssetId, packageContentHash: pilot.hash });
-}
-const RIGID_ASHLINE_PACKAGE_IDENTITIES = new Map([
-  [RIGID_ASHLINE_HULL_URL, 'sf.render.ashline-dart', RIGID_ASHLINE_MOTION_IDENTITY],
-  ['assets/ships/release/parts/wholeships/ashline_dart_lod1.glb', 'sf.render.ashline-dart-lod1', RIGID_ASHLINE_MOTION_IDENTITY],
-  ['assets/ships/release/parts/wholeships/ashline_dart_lod2.glb', 'sf.render.ashline-dart-lod2', RIGID_ASHLINE_MOTION_IDENTITY],
-  [RIGID_ASHLINE_RIG_HULL_URL, 'sf.render.ashline-rig', RIGID_ASHLINE_RIG_MOTION_IDENTITY],
-  ['assets/ships/release/parts/wholeships/ashline_rig_lod1.glb', 'sf.render.ashline-rig-lod1', RIGID_ASHLINE_RIG_MOTION_IDENTITY],
-  ['assets/ships/release/parts/wholeships/ashline_rig_lod2.glb', 'sf.render.ashline-rig-lod2', RIGID_ASHLINE_RIG_MOTION_IDENTITY],
-].map(([url, assetId, motionIdentity]) => [url, rigidAshlinePackageIdentity(url, assetId, motionIdentity)]));
-function rigidAshlineIdentityForUrl(owner, url) {
-  if (owner._ashlineHullBatchEnabled === false) {
-    return url === RIGID_ASHLINE_HULL_URL ? RIGID_ASHLINE_MOTION_IDENTITY : null;
-  }
-  return RIGID_ASHLINE_PACKAGE_IDENTITIES.get(url) || null;
-}
-
-export function isRigidOpaqueAshlineCohortRoot(owner, root) {
-  const data = root?.userData, id = data?.presentationEntityId;
-  if (id == null || !root.parent || owner?._meshes?.get?.(id) !== root) return false;
-  const entity = owner.state?.entities?.get?.(id), ship = entity?.data;
-  // This exact ordinary hostile resolves to Ashline Dart before the generic ship_wasp map.
-  // Special authored owners can override that mapping, so they keep their direct presentation.
-  return entity?.alive !== false && entity?.type === 'ship'
-    && ship?.defId === 'ship_wasp' && ship.lootTableId === 'wasp_swarmer'
-    && ship.authoredAssetId == null && ship.authoredCharacter == null
-    && ship.persistenceOwner == null && ship.worldRecordId == null
-    && data.presentationEntityType === 'ship' && data.presentationShipDefId === ship.defId
-    && entity.occupantGeneration != null
-    && data.presentationOccupantGeneration === entity.occupantGeneration
-    && (data.authoredAssetState === 'authored' || data.authoredAssetState === 'authored-with-cleanup-error')
-    && Array.isArray(data.authoredSlots?.hull) && data.authoredSlots.hull.some((url) =>
-      url === RIGID_ASHLINE_HULL_URL || (RIGID_ASHLINE_PACKAGE_IDENTITIES.get(url)?.sourceAssetId === RIGID_ASHLINE_MOTION_IDENTITY.sourceAssetId));
-}
-
-// `admittedRoot` is the retained controller's per-entry root during an active sync. That request's
-// root list came from _syncRigidOpaqueBatchProbe this same sync, which ran the full cohort-root
-// predicate on every retained life and pruned the lifetime maps before handing it over; the
-// controller also proved the leaf still hangs under that root. The lifetime maps are therefore
-// the membership owner, and the per-node predicate walk is only needed when no root is known.
-function rigidOpaqueAshlineSourceRoot(owner, source, admittedRoot = null) {
-  const retro = RIGID_ASHLINE_RETRO_SOURCE_NAMES.has(source?.name);
-  const body = RIGID_ASHLINE_BODY_SOURCE_NAMES.has(source?.name);
-  if ((!retro && !body) || source.isMesh !== true
-      || source.userData?.spacefaceInstanceProxy || source.userData?.spacefaceRenderPackagePooled) return null;
-  const url = source.userData?.spacefacePartUrl;
-  const expected = body ? rigidAshlineIdentityForUrl(owner, url) : null;
-  if (body && (!expected || expected.sourceAssetId !== RIGID_ASHLINE_MOTION_IDENTITY.sourceAssetId)) return null;
-  let packageMatched = retro;
-  for (let node = source; node; node = node.parent) {
-    const identity = node.userData?.spacefaceRenderPackage;
-    if (body && !packageMatched && identity) {
-      if (identity.assetId !== expected.packageAssetId
-          || identity.contentHash !== expected.packageContentHash) return null;
-      packageMatched = true;
-    }
-    const cohortRoot = packageMatched && (admittedRoot
-      ? node === admittedRoot && owner._rigidOpaqueBatchAshlineLifetimes?.has(node) === true
-      : isRigidOpaqueAshlineCohortRoot(owner, node));
-    if (cohortRoot
-        && (!body || node.userData.authoredSlots.hull.includes(url))) return node;
-    if (node === admittedRoot) return null;
-  }
-  return null;
-}
-
-function isRigidOpaqueAshlineMotionOwner(owner, object, source, admittedRoot = null) {
-  if (!RIGID_ASHLINE_BODY_SOURCE_NAMES.has(source?.name)) return false;
-  const url = source.userData?.spacefacePartUrl;
-  const expected = rigidAshlineIdentityForUrl(owner, url);
-  if (!expected) return false;
-  const rig = expected.sourceAssetId === RIGID_ASHLINE_RIG_MOTION_IDENTITY.sourceAssetId;
-  const root = rig ? rigidOpaqueShipSourceRoot(owner, source, admittedRoot)
-    : rigidOpaqueAshlineSourceRoot(owner, source, admittedRoot);
-  if (!root || (rig && !root.userData?.authoredSlots?.hull?.includes(url))) return false;
-  let matched = null;
-  for (let node = source; node; node = node.parent) {
-    const controllers = node.userData?.authoredMotionControllers;
-    if (Array.isArray(controllers)) {
-      for (const controller of controllers) {
-        if (!hasBoundRigidMotionNode(controller, object, expected.bindingId)) continue;
-        // A second transform writer is not the attested single-owner contract.
-        if (matched && matched !== controller) return false;
-        matched = controller;
-      }
-    }
-    if (node === root) break;
-  }
-  return !!matched && isAttestedRigidMotionOwner(matched, object, expected);
-}
-
-// Beyond the named Kestrel/Ashline allowlists, every live authored traffic ship carries the
-// same 24-49 rigid opaque hull leaves as separate draws. The planner's shader/motion/geometry
-// battery already keeps canopies, plumes, fans, turrets, decals, morphs, transparents, custom
-// hooks and animated pivots on their authored draws; admitting the rest of the rigid leaves
-// here collapses each hull into its few material groups. Animated surfaces stay direct —
-// there is no single-owner attestation for generic hulls.
-export const RIGID_OPAQUE_SHIP_COHORT_MAX_ROOTS = 24;
-
-export function isRigidOpaqueShipCohortRoot(owner, root) {
-  const data = root?.userData, id = data?.presentationEntityId;
-  if (id == null || !root.parent || owner?._meshes?.get?.(id) !== root) return false;
-  // The Kestrel/Ashline paths own their own root lists, name allowlists, and motion attestation.
-  if (id === owner?.state?.playerId) return false;
-  if (isRigidOpaqueAshlineCohortRoot(owner, root)) return false;
-  const entity = owner?.state?.entities?.get?.(id), ship = entity?.data;
-  if (entity?.alive === false || entity?.type !== 'ship') return false;
-  return entity?.occupantGeneration != null
-    && data.presentationEntityType === 'ship'
-    && data.presentationShipDefId === ship?.defId
-    && data.presentationOccupantGeneration === entity.occupantGeneration
-    && (data.authoredAssetState === 'authored' || data.authoredAssetState === 'authored-with-cleanup-error');
-}
-
-function rigidOpaqueShipSourceRoot(owner, source, admittedRoot = null) {
-  if (admittedRoot) {
-    return owner?._rigidOpaqueBatchShipLifetimes?.has(admittedRoot) === true ? admittedRoot : null;
-  }
-  for (let node = source; node; node = node.parent) {
-    if (isRigidOpaqueShipCohortRoot(owner, node)) return node;
-  }
-  return null;
-}
-
-function isRigidOpaqueKestrelPlayerRoot(owner, root) {
-  const state = owner?.state;
-  const playerId = state?.playerId;
-  if (playerId == null || !root || owner?._meshes?.get?.(playerId) !== root) return false;
-  const entity = state?.entities?.get?.(playerId);
-  const defId = entity?.data?.defId || root.userData?.presentationShipDefId;
-  return defId === 'ship_kestrel';
-}
-
-function isRigidOpaqueKestrelPlayerSource(owner, source, admittedRoot = null) {
-  const root = owner?._meshes?.get?.(owner?.state?.playerId);
-  if (!isRigidOpaqueKestrelPlayerRoot(owner, root) || !source) return false;
-  if (admittedRoot) return admittedRoot === root;
-  let current = source;
-  while (current && current !== root) current = current.parent;
-  return current === root;
-}
-
-export function isRigidOpaqueDefaultCohortSource(owner, source) {
-  if (owner?._crowdDraw?.shares?.(source)) return false;
-  return (RIGID_KESTREL_COHORT_SOURCE_NAMES.has(source?.name)
-      && isRigidOpaqueKestrelPlayerSource(owner, source))
-    || rigidOpaqueAshlineSourceRoot(owner, source) != null
-    || rigidOpaqueShipSourceRoot(owner, source) != null;
-}
-
 function worldDrawPublished(owner) {
   const session = getLoadSession(owner?.state?.render);
   return Number.isFinite(session?.paint.firstPlayableFrameAt)
     && session.holds.graphPublicationFrozen !== true && session.holds.sectorShellAdmission !== true
     && owner._contextLost !== true && owner._contextRecovery?.pending !== true
     && owner._rendererResourcesDisposed !== true;
-}
-
-function defaultRigidBatchOwnerResident(owner) {
-  const state = owner?.state;
-  const stack = state?.ui?.screenStack;
-  const hasScreen = Array.isArray(stack) && stack.length > 0;
-  const pause = hasScreen && stack.length === 1 && stack[0] === 'pause'
-    && (state?.mode === 'flight' || state?.mode === 'paused');
-  // Pause covers the same resident world. It can retain an existing finite
-  // preparation, but menus/docks/loading cannot acquire that lifetime.
-  return (pause || (state?.mode === 'flight' && !hasScreen)) && state?.ui?.docked !== true
-    && worldDrawPublished(owner);
-}
-
-function defaultRigidBatchMayPrepare(owner) {
-  const stack = owner?.state?.ui?.screenStack;
-  return owner?.state?.mode === 'flight' && (!Array.isArray(stack) || stack.length === 0)
-    && defaultRigidBatchOwnerResident(owner);
-}
-
-function createRigidOpaqueBatchProbe(owner, scene, options = {}) {
-  const state = owner?.state;
-  const defaultCohort = options.defaultCohort === true;
-  const ashlineLifetimes = defaultCohort ? new Map() : null;
-  const shipLifetimes = defaultCohort ? new Map() : null;
-  owner._rigidOpaqueBatchAshlineLifetimes = ashlineLifetimes;
-  owner._rigidOpaqueBatchShipLifetimes = shipLifetimes;
-  // The controller passes `admittedRoot` only while revalidating an active entry; see
-  // rigidOpaqueAshlineSourceRoot for why the lifetime maps answer root membership then.
-  const selectSource = defaultCohort
-    ? (source, admittedRoot = null) => {
-      // One submission owner per part, including the fitted player assembly.
-      if (owner._crowdDraw?.shares(source)) return false;
-      if (RIGID_KESTREL_COHORT_SOURCE_NAMES.has(source?.name)
-          && isRigidOpaqueKestrelPlayerSource(owner, source, admittedRoot)) return true;
-      const root = rigidOpaqueAshlineSourceRoot(owner, source, admittedRoot);
-      const life = root && ashlineLifetimes.get(root);
-      if (life) {
-        return life.id === root.userData.presentationEntityId
-          && life.generation === root.userData.presentationOccupantGeneration;
-      }
-      const shipRoot = rigidOpaqueShipSourceRoot(owner, source, admittedRoot);
-      const shipLife = shipRoot && shipLifetimes.get(shipRoot);
-      return !!shipLife && shipLife.id === shipRoot.userData.presentationEntityId
-        && shipLife.generation === shipRoot.userData.presentationOccupantGeneration;
-    }
-    : undefined;
-  const isTransformOnlySource = defaultCohort
-    ? (source, admittedRoot = null) => (RIGID_KESTREL_TRANSFORM_ONLY_SOURCE_NAMES.has(source?.name)
-      && isRigidOpaqueKestrelPlayerSource(owner, source, admittedRoot))
-      || rigidOpaqueAshlineSourceRoot(owner, source, admittedRoot) != null
-      || rigidOpaqueShipSourceRoot(owner, source, admittedRoot) != null
-    : undefined;
-  const controller = createRetainedRigidOpaqueBatchController({
-    scene,
-    // Re-select live roots in the task. A launch, handback or camera move can
-    // replace the cast between the presented frame and this background turn.
-    schedulePlan: defaultCohort ? createAfterPresentDispatcher(() => {
-      if (owner._rigidOpaqueBatchController === controller) {
-        tryPresentedCall(owner, 'rigid-opaque-batch', owner._syncRigidOpaqueBatchProbe);
-      }
-    }) : null,
-    capturePreparationGuard: defaultCohort ? () => {
-      const renderState = state.render, world = state.world;
-      const serial = world?.enterSerial, sector = world?.currentSectorId;
-      const generation = renderState?.admissionRunGeneration;
-      const restore = state.contextRestoreSeq, nativeRenderer = owner.renderer;
-      const rendererGeneration = owner._rendererGeneration;
-      const recovery = owner._contextRecovery;
-      const recoveryGeneration = recovery?.generation, recoveryLosses = recovery?.losses;
-      const pictureEpoch = owner._rigidOpaqueBatchPictureEpoch || 0;
-      const depthEpoch = shadowCensusEpoch();
-      const depthOff = rigidBatchDepthProvenOff(owner, depthEpoch);
-      const paint = getLoadSession(renderState)?.paint.firstPlayableFrameAt;
-      return () => defaultRigidBatchOwnerResident(owner)
-        && owner.scene === scene && owner.state === state && state.render === renderState && state.world === world
-        && world?.enterSerial === serial && world?.currentSectorId === sector
-        && renderState?.admissionRunGeneration === generation && state.contextRestoreSeq === restore
-        && owner.renderer === nativeRenderer && owner._rendererGeneration === rendererGeneration
-        && owner._contextRecovery === recovery && recovery?.generation === recoveryGeneration
-        && recovery?.losses === recoveryLosses
-        && (owner._rigidOpaqueBatchPictureEpoch || 0) === pictureEpoch
-        && (!depthOff || (shadowCensusEpoch() === depthEpoch
-          && rigidBatchDepthProvenOff(owner, depthEpoch)))
-        && getLoadSession(renderState)?.paint.firstPlayableFrameAt === paint;
-    } : undefined,
-    supported: owner?._opaqueBatchSupported === true,
-    assumeUniqueRoots: true,
-    selectSource,
-    isTransformOnlySource,
-    isAttestedRigidMotionOwner: defaultCohort
-      ? (object, source, admittedRoot = null) => isRigidOpaqueAshlineMotionOwner(owner, object, source, admittedRoot)
-      : undefined,
-    prepare: async (batches, context = {}) => {
-      const renderState = state?.render;
-      const compile = renderState?.compileObjectPipelines;
-      if (typeof compile !== 'function') return { skipped: true, reason: 'compile-unavailable' };
-      const world = state.world, generation = renderState.admissionRunGeneration;
-      const serial = world?.enterSerial, sector = world?.currentSectorId;
-      const restore = state.contextRestoreSeq, nativeRenderer = owner.renderer;
-      const loading = state.mode === 'loading';
-      // Admission-only allocation: a kept root can be rebound while pipeline preparation waits.
-      const cohortLives = defaultCohort ? (context.roots || []).flatMap((root) => {
-        const ashline = ashlineLifetimes.get(root);
-        if (ashline) return [{ root, ...ashline, ship: false }];
-        const ship = shipLifetimes.get(root);
-        return ship ? [{ root, ...ship, ship: true }] : [];
-      }) : [];
-      const isActive = () => owner.scene === scene && owner.state === state && state.render === renderState
-        && state.world === world && world?.enterSerial === serial && world?.currentSectorId === sector
-        && renderState.admissionRunGeneration === generation && state.contextRestoreSeq === restore
-        && owner.renderer === nativeRenderer && owner._contextLost !== true
-        && owner._rendererResourcesDisposed !== true && (!loading || state.mode === 'loading')
-        && cohortLives.every((life) => (life.ship
-          ? isRigidOpaqueShipCohortRoot(owner, life.root)
-          : isRigidOpaqueAshlineCohortRoot(owner, life.root))
-          && life.root.userData.presentationEntityId === life.id
-          && life.root.userData.presentationOccupantGeneration === life.generation)
-        && (typeof context.isActive !== 'function' || context.isActive() === true);
-      const groupCount = batches?.length || 0;
-      for (let groupIndex = 0; groupIndex < groupCount; groupIndex += 1) {
-        const batch = batches[groupIndex];
-        if (!isActive()) return { skipped: true, reason: 'candidate-superseded' };
-        context.reportProgress?.('compiling', groupIndex + 1, groupIndex, groupCount);
-        const result = await Promise.resolve(compile(batch, {
-          explicit: true,
-          strict: true,
-          joinOutstanding: true,
-          // The loading facade otherwise returns a skipped receipt and queues detached ambient
-          // work. This finite default cohort must finish compile/residency/exact touch before seal.
-          openingRequired: defaultCohort && loading,
-          // Batch compilation is on-glass deadline work: the cohort's sources draw individually
-          // every presented frame until this commits, so it rides the urgent lane ahead of queued
-          // ambient mounts rather than joining the FIFO it exists to drain. The paced-wallet
-          // ledger gate still bounds the burst when the frame is already spent.
-          urgent: state.mode === 'flight',
-          debugBy: 'rigid-opaque-batch',
-          onPreparationLeg: context.reportLeg,
-          isActive,
-        }));
-        if (!isActive()) return { skipped: true, reason: 'candidate-superseded' };
-        if (!result || result.skipped === true) {
-          return { skipped: true, reason: result && result.reason || 'compile-incomplete' };
-        }
-        assertCompleteAppearanceAdmission(result);
-        context.reportProgress?.('group-ready', groupIndex + 1, groupIndex + 1, groupCount);
-      }
-      context.reportProgress?.('ready', 0, groupCount, groupCount);
-      return { ready: true };
-    },
-  });
-  const unsubscribeShadowWarm = subscribeRigidBatchShadowWarm(owner.renderer,
-    () => controller.setShadowDepthDisabled(false));
-  const dispose = controller.dispose.bind(controller);
-  controller.dispose = () => { unsubscribeShadowWarm(); return dispose(); };
-  return controller;
 }
 
 const WARM_GROWTH_AXIS_X = new THREE.Vector3(1, 0, 0);
@@ -8939,7 +8470,7 @@ export const render = {
     // history or success-path allocation. The outer render wrapper catches WebGLObjects.update
     // failures that occur in projectObject before renderBufferDirect receives the failing geometry.
     if ((query && query.get('bufferResizeDiag') === '1') || globalThis.__SF_BUFFER_RESIZE_DIAG__ === true) {
-      installBatchedMeshFailureDiagnostic(THREE.BatchedMesh, isRetiredRigidOpaqueBatch);
+      installBatchedMeshFailureDiagnostic(THREE.BatchedMesh);
       const resizeDiagnostic = createBufferResizeDiagnostic();
       const contextGeneration = () => state.render?.contextRecovery?.generation
         ?? state.contextRestoreSeq
@@ -9036,14 +8567,6 @@ export const render = {
     if (typeof renderer.setTransparentSort === 'function') {
       renderer.setTransparentSort(createTransparentStateSort(renderer));
     }
-    // Rigid opaque batches (Kestrel/Ashline cohort) need multi-draw.
-    this._opaqueBatchSupported = false;
-    try {
-      const gl = renderer.getContext && renderer.getContext();
-      this._opaqueBatchSupported = !!(gl && typeof gl.getExtension === 'function' && gl.getExtension('WEBGL_multi_draw'));
-    } catch (_) {
-      this._opaqueBatchSupported = false;
-    }
     // ACES on the renderer covers the DIRECT-to-canvas draws; post/spaceRenderGraph.js's composite covers the bloom
     // path. Both are needed and they do not overlap, which is the fix for a real divergence:
     //
@@ -9132,29 +8655,6 @@ export const render = {
     // write skip. With the compose off, the per-frame walk only rewrites subtrees whose nodes
     // actually re-posed this frame.
     scene.matrixAutoUpdate = false;
-    // Fitted player and traffic hulls now ride the retained crowd ranges (_crowdDraw).
-    // Only the explicit `?rigidOpaqueBatch=1` bench probe arms the legacy controller
-    // until DRAW-10 removes the bench machinery.
-    const rigidOpaqueBatchBenchRequested = !!(query && query.get('rigidOpaqueBatch') === '1');
-    this._ashlineHullBatchEnabled = true;
-    this._rigidOpaqueBatchDefaultCohort = false;
-    this._rigidOpaqueBatchProbeEnabled = rigidOpaqueBatchBenchRequested && this._opaqueBatchSupported === true;
-    this._rigidOpaqueBatchScene = scene;
-    this._rigidOpaqueBatchRootsScratch = [];
-    this._rigidOpaqueBatchController = null;
-    this._rigidOpaqueBatchLastDiagnostics = emptyRigidOpaqueBatchDiagnostics(
-      this,
-      this._rigidOpaqueBatchProbeEnabled ? 'idle' : 'disabled',
-    );
-    state.render.rigidOpaqueBatch = this._rigidOpaqueBatchLastDiagnostics;
-    state.render.rigidOpaqueBatchTwinCohort = false;
-    state.render.setRigidOpaqueBatchForBench = (enabled) => this.setRigidOpaqueBatchForBench(enabled);
-    state.render.getRigidOpaqueBatchDiagnosticsForBench = () => this.getRigidOpaqueBatchDiagnosticsForBench();
-    state.render.setAshlineHullBatchForBench = (enabled) => this.setAshlineHullBatchForBench(enabled);
-    state.render.getAshlineHullBatchDiagnosticsForBench = () => this.getAshlineHullBatchDiagnosticsForBench();
-    if (this._rigidOpaqueBatchProbeEnabled) {
-      this.setRigidOpaqueBatchForBench(true);
-    }
     const dynamicBuffers = createDynamicBufferCoordinator(scene);
     this._dynamicBuffers = dynamicBuffers;
     state.render.dynamicBufferRanges = dynamicBuffers.getDiagnostics();
@@ -9773,11 +9273,6 @@ export const render = {
                   }
                 });
                 assertPackageGeometryRefillReady([...newlyDetachedGeometries], geometryRefill);
-                // A retained BatchedMesh whose owner textures are already null has been disposed
-                // while still referenced by the active cohort. Restore the canonical source layers
-                // and remove that dead batch before any forced scene render can call its hooks; the
-                // normal cohort sync rebuilds it through the ordinary admission owner after resume.
-                retireDisposedRigidOpaqueBatchBeforeSceneDraw(this._rigidOpaqueBatchController, state.render);
               } catch (rehydrateError) {
                 if (typeof console !== 'undefined') {
                   console.warn('[render] context-restore package rehydrate failed', rehydrateError);
@@ -10860,7 +10355,6 @@ export const render = {
       }
     };
     const touchExactTargetSubject = (subject, programOptions) => {
-      retireDisposedRigidOpaqueBatchBeforeSceneDraw(this._rigidOpaqueBatchController, state.render);
       if (programOptions?.openingDraws) {
         for (const draw of programOptions.openingDraws) bindOpeningEnvironment(draw, this._envMap);
       } else stampSubjectEnv(subject);
@@ -10886,7 +10380,6 @@ export const render = {
     const touchExactTargetSubjects = async (subjects, drawableSession = null, { scissorForWarmup = false } = {}) => {
       const list = (Array.isArray(subjects) ? subjects : [subjects]).filter(Boolean);
       if (list.length === 0) return { skipped: true, reason: 'empty touch group' };
-      retireDisposedRigidOpaqueBatchBeforeSceneDraw(this._rigidOpaqueBatchController, state.render);
       // Admission bound the environment before hashing these leaves. Only
       // reveal them for the synchronous touch.
       const restores = [];
@@ -11637,7 +11130,6 @@ export const render = {
               && admissionOptions.isActive(subject) !== true) {
             throw ownerInactiveTouchError();
           }
-          if (isRetiredRigidOpaqueBatch(subject)) throw ownerInactiveTouchError();
           return withSubjectUploadLease(subject, async holdTextures => {
             beginLeg('exact-target');
             // A cpu-detached package texture this draw would force-upload reads an emptied mip
@@ -12539,7 +12031,6 @@ export const render = {
                   visible: material?.visible !== false,
                 })),
                 batched: object.isBatchedMesh === true,
-                retiredBatch: object.isBatchedMesh === true && isRetiredRigidOpaqueBatch(object),
                 lod: String(object.userData?.lod?.level ?? '').slice(0, 80) || null,
               });
             }
@@ -13229,15 +12720,6 @@ export const render = {
                     stormWarn('openingKeyedPoolWarm', '[render] opening keyed-instance warm failed', keyedWarmError);
                   }));
                 }
-              }
-              // Legacy bench-only batch specimens: ordinary launches use _crowdDraw carriers.
-              if (this._rigidOpaqueBatchProbeEnabled === true && openingWarmActive()) {
-                openingWarm.push(this._runRigidOpaqueBatchSpecimenWarm([
-                  ...preparedOpeningRoots,
-                  ...firstFlightBuiltRoots.map((built) => built.root),
-                ], { isActive: openingWarmActive, compileActive: openingWarmActive, mountToScene: false }).catch((specimenError) => {
-                  stormWarn('openingBatchSpecimen', '[render] opening batch specimen warm failed', specimenError);
-                }));
               }
               // Lane-freighter spawn family the census can never see — travelLanes
               // mints the mule on its first flight tick (the +1.1 s PHYSICAL/uv
@@ -15651,10 +15133,6 @@ export const render = {
     if (typeof this._videoSettingsOff === 'function') this._videoSettingsOff();
     this._videoSettingsOff = onBus('settings:changed', (p) => {
       if (!p || p.section !== 'video' || p.key === 'firstRunPresetChosen') return;
-      if (p.key == null || p.key === 'shadows' || p.key === 'nocturne'
-          || p.key === 'nocturneShadows') {
-        this._rigidOpaqueBatchController?.setShadowDepthDisabled(false);
-      }
       this._authoredPreparationEpoch++;
       const vd = state.settings.video;
       this._syncPostOptions();
@@ -16479,11 +15957,6 @@ export const render = {
             state, live.opening.loadingAdmission, player,
           );
           if (resetAction === 'ignore' || resetAction === 'preserve') return;
-          // The next exact picture owns direct authored leaves, including on Continue.
-          // Retire only the default optimizer; an explicit bench remains independently owned.
-          if (this._rigidOpaqueBatchDefaultCohort === true) {
-            this._rigidOpaqueBatchController?.rollback?.('opening-first-picture');
-          }
           if (resetAction === 'clear-receipt') {
             live.picture.ready = false;
             live.picture.owner = null;
@@ -16596,7 +16069,6 @@ export const render = {
     this.vf?.clearReadyPackagedBodies?.('renderer-destroyed');
     this._racingCourseView?.dispose();
     this._racingCourseView = null;
-    disableRigidOpaqueBatchProbe(this, this._contextLost === true ? 'context-lost' : 'renderer-destroyed');
     try { this._contextRestoreReceipt?.cancel?.(); } catch (_) { /* best effort */ }
     this._contextRestoreReceipt = null;
     // Never strand a context-loss pause on a dead renderer: teardown is not recovery, but the
@@ -16956,34 +16428,6 @@ export const render = {
           : Promise.resolve({ skipped: true })
       );
       this._admitRosterPartCatalog(compileCatalogPipelines, specs);
-    }
-    // Retained-cohort specimen seal: once this drain's exemplar compiles settle, their
-    // composed leaves carry every (material, geometry, lane) group the live batch path
-    // can mint. Riding _rosterPrewarmPending keeps the cook's settle held over the
-    // specimen compiles; the self-excluding poll covers catalog compiles queued just
-    // above as well as re-drains folded in by a merged emit.
-    if (this._rigidOpaqueBatchProbeEnabled === true) {
-      let specimenWarm;
-      specimenWarm = (async () => {
-        for (let pass = 0; pass < 4; pass++) {
-          const pending = [...(this._rosterPrewarmPending || [])]
-            .filter((promise) => promise !== specimenWarm);
-          if (pending.length === 0) break;
-          await Promise.allSettled(pending);
-          if (staleRun()) return;
-          await yieldToBrowser();
-          if (staleRun()) return;
-        }
-        if (staleRun()) return;
-        await this._runRigidOpaqueBatchSpecimenWarm(this._rosterPrewarmRoots || []);
-      })();
-      specimenWarm.catch(() => {});
-      if (this._rosterPrewarmPending) {
-        this._rosterPrewarmPending.add(specimenWarm);
-        observePipelineAdmission(specimenWarm.finally(() => {
-          if (this._rosterPrewarmPending) this._rosterPrewarmPending.delete(specimenWarm);
-        }));
-      }
     }
   },
 
@@ -24748,188 +24192,7 @@ export const render = {
       options.playerX = local.x;
       options.playerZ = local.z;
     }
-    const result = syncAuthoredInstancePools(this.scene, options);
-    if (this._rigidOpaqueBatchProbeEnabled === true) this._syncRigidOpaqueBatchProbe(PRESENTED_RIGID_BATCH);
-    return result;
-  },
-
-  // Runtime-only A/B seam for the retained rigid candidate. This deliberately lives on the
-  // render owner so a probe can switch the same scene without reloading the canonical route.
-  // Enabling is transactional: the controller keeps direct sources visible until its existing
-  // compile/residency callback resolves. Disabling disposes the retained copies first, which
-  // restores every source leaf before the next ordinary submission.
-  _enableRigidOpaqueBatch(defaultCohort = false) {
-    if (this._contextLost === true || this._rendererResourcesDisposed === true) {
-      return disableRigidOpaqueBatchProbe(this, this._contextLost === true ? 'context-lost' : 'renderer-disposed');
-    }
-    if (this._opaqueBatchSupported !== true) {
-      return disableRigidOpaqueBatchProbe(this, 'unsupported-batched-mesh-capability');
-    }
-    const scene = this.scene || this._rigidOpaqueBatchScene;
-    if (!scene) return disableRigidOpaqueBatchProbe(this, 'scene-unavailable');
-    const requestedDefaultCohort = defaultCohort === true;
-    if (this._rigidOpaqueBatchController
-        && this._rigidOpaqueBatchDefaultCohort !== requestedDefaultCohort) {
-      // A bench can be armed after the default cohort has already activated. Dispose the old
-      // retained copies first so every source returns to the direct path before replanning the
-      // broader diagnostic candidate.
-      try { this._rigidOpaqueBatchController.dispose?.(); } catch (_) { /* best-effort restore */ }
-      this._rigidOpaqueBatchController = null;
-      if (this._rigidOpaqueBatchRootsScratch) this._rigidOpaqueBatchRootsScratch.length = 0;
-    }
-    if (!this._rigidOpaqueBatchController) {
-      this._rigidOpaqueBatchScene = scene;
-      this._rigidOpaqueBatchController = createRigidOpaqueBatchProbe(this, scene, {
-        defaultCohort: requestedDefaultCohort,
-      });
-      this._rigidOpaqueBatchDefaultCohort = requestedDefaultCohort;
-    }
-    this._rigidOpaqueBatchProbeEnabled = true;
-    if (this.state?.mode !== 'loading') this._syncRigidOpaqueBatchProbe?.();
-    return { ...publishRigidOpaqueBatchDiagnostics(this) };
-  },
-
-  setRigidOpaqueBatchForBench(enabled) {
-    if (enabled !== true) return disableRigidOpaqueBatchProbe(this, 'bench-disabled');
-    return this._enableRigidOpaqueBatch(false);
-  },
-
-  getRigidOpaqueBatchDiagnosticsForBench() {
-    // Keep the public bench seam snapshot-like so a caller can retain one block's counters while
-    // the live state/render diagnostics continue accumulating on the next frame.
-    return { ...publishRigidOpaqueBatchDiagnostics(this) };
-  },
-
-  // Switch only the current Rig/Dart hull admission; retain all other default cohorts. Rolling
-  // back first restores canonical sources and cancels an in-flight compile before either side
-  // can publish. A pilot can await the first plan and then let normal frames settle membership.
-  async setAshlineHullBatchForBench(enabled) {
-    if (typeof enabled !== 'boolean') throw new TypeError('Ashline hull batch switch requires a boolean');
-    if (this._rigidOpaqueBatchDefaultCohort !== true) {
-      throw new Error('Ashline hull comparison requires the ordinary default rigid cohort');
-    }
-    const previousEnabled = this._ashlineHullBatchEnabled !== false;
-    if (previousEnabled !== enabled) {
-      this._ashlineHullBatchEnabled = enabled;
-      this._rigidOpaqueBatchPictureEpoch = (this._rigidOpaqueBatchPictureEpoch || 0) + 1;
-      this._rigidOpaqueBatchController?.rollback?.('ashline-hull-compare-switch');
-    }
-    await this._syncRigidOpaqueBatchProbe();
-    return { previousEnabled, ...this.getAshlineHullBatchDiagnosticsForBench() };
-  },
-
-  getAshlineHullBatchDiagnosticsForBench() {
-    return {
-      enabled: this._ashlineHullBatchEnabled !== false,
-      defaultCohort: this._rigidOpaqueBatchDefaultCohort === true,
-      rigidOpaqueBatch: this.getRigidOpaqueBatchDiagnosticsForBench(),
-    };
-  },
-
-  // Retained rigid candidate. The default path walks only the already-resident player root; the
-  // explicit bench scope keeps the broader entity-root census so hidden/camera-culled roots remain
-  // represented and can toggle per-instance visibility without rebuilding the candidate.
-  _syncRigidOpaqueBatchProbe(requestOptions) {
-    const controller = this._rigidOpaqueBatchController;
-    const state = this.state;
-    if (!controller || this._rigidOpaqueBatchProbeEnabled !== true || !this._meshes) return;
-    if (this._rigidOpaqueBatchDefaultCohort === true && this._shadowSettingOn === false
-        && this.state?.settings?.video?.shadows === false) {
-      this._shadowCensusForFrame?.();
-    }
-    controller.setShadowDepthDisabled(this._rigidOpaqueBatchDefaultCohort === true
-      && rigidBatchDepthProvenOff(this, shadowCensusEpoch()));
-    if (this._rigidOpaqueBatchDefaultCohort === true && !defaultRigidBatchMayPrepare(this)) return;
-    // The default waits until the first picture is painted and its graph hold is released.
-    // The explicit bench probe retains its existing loading exclusion.
-    if (state && state.mode === 'loading' && this._rigidOpaqueBatchDefaultCohort !== true) return;
-    const roots = this._rigidOpaqueBatchRootsScratch || (this._rigidOpaqueBatchRootsScratch = []);
-    roots.length = 0;
-    if (this._rigidOpaqueBatchDefaultCohort === true) {
-      const playerRoot = this._meshes.get(state?.playerId);
-      if (isRigidOpaqueKestrelPlayerRoot(this, playerRoot)
-          && typeof playerRoot.traverse === 'function') roots.push(playerRoot);
-      const lifetimes = this._rigidOpaqueBatchAshlineLifetimes
-        || (this._rigidOpaqueBatchAshlineLifetimes = new Map());
-      let ashlineCount = 0;
-      // Retain admitted lives through brief camera exits. New slots belong to shown roots only,
-      // so hidden traffic cannot fill the finite cohort before actual presented hostiles arrive.
-      for (const [root, life] of lifetimes) {
-        if (!isRigidOpaqueAshlineCohortRoot(this, root)
-            || life.id !== root.userData.presentationEntityId
-            || life.generation !== root.userData.presentationOccupantGeneration) continue;
-        roots.push(root);
-        ashlineCount++;
-      }
-      // Classification already retained just the visible ship records. Filling from this list
-      // avoids scanning every prop/asteroid mesh to save three draws on one hostile.
-      const ships = this._entityFrame?.shipAux;
-      for (let index = 0; ships && index < ships.length; index++) {
-        if (ashlineCount >= RIGID_OPAQUE_ASHLINE_COHORT_MAX_ROOTS) break;
-        const record = ships[index], root = record.mesh;
-        if (record.viewCulled === true || record.visible === false) continue;
-        // A changed same-root life stays excluded for this sync; cleanup retires its old record
-        // before it can join a fresh candidate on the following sync.
-        if (lifetimes.has(root) || !isRigidOpaqueAshlineCohortRoot(this, root)
-            || typeof root.traverse !== 'function' || !root.parent) continue;
-        let shown = true;
-        for (let node = root; node; node = node.parent) {
-          if (node.visible === false) { shown = false; break; }
-        }
-        if (!shown) continue;
-        lifetimes.set(root, { id: root.userData.presentationEntityId,
-          generation: root.userData.presentationOccupantGeneration });
-        roots.push(root);
-        ashlineCount++;
-      }
-      for (const root of lifetimes.keys()) if (!roots.includes(root)) lifetimes.delete(root);
-      // Generic authored traffic ships: the same retained-life contract as the Ashline
-      // fill, minus the per-asset name/package allowlists — the planner's shader, motion,
-      // and geometry battery is what keeps their animated and transparent leaves direct.
-      const shipLifetimes = this._rigidOpaqueBatchShipLifetimes
-        || (this._rigidOpaqueBatchShipLifetimes = new Map());
-      let shipCount = 0;
-      for (const [root, life] of shipLifetimes) {
-        if (!isRigidOpaqueShipCohortRoot(this, root)
-            || life.id !== root.userData.presentationEntityId
-            || life.generation !== root.userData.presentationOccupantGeneration) continue;
-        roots.push(root);
-        shipCount++;
-      }
-      for (let index = 0; ships && index < ships.length; index++) {
-        if (shipCount >= RIGID_OPAQUE_SHIP_COHORT_MAX_ROOTS) break;
-        const record = ships[index], root = record.mesh;
-        if (record.viewCulled === true || record.visible === false) continue;
-        if (lifetimes.has(root) || shipLifetimes.has(root)
-            || !isRigidOpaqueShipCohortRoot(this, root)
-            || typeof root.traverse !== 'function' || !root.parent) continue;
-        let shown = true;
-        for (let node = root; node; node = node.parent) {
-          if (node.visible === false) { shown = false; break; }
-        }
-        if (!shown) continue;
-        shipLifetimes.set(root, { id: root.userData.presentationEntityId,
-          generation: root.userData.presentationOccupantGeneration });
-        roots.push(root);
-        shipCount++;
-      }
-      for (const root of shipLifetimes.keys()) if (!roots.includes(root)) shipLifetimes.delete(root);
-    } else {
-      for (const root of this._meshes.values()) {
-        if (!root || typeof root.traverse !== 'function') continue;
-        const userData = root.userData || {};
-        const authored = userData.authoredAssetState != null
-          || userData.authoredRenderContract != null
-          || userData.renderContract != null
-          || typeof userData.requestAuthoredUpgrade === 'function';
-        if (authored) roots.push(root);
-      }
-    }
-    const completion = controller.sync(roots, requestOptions);
-    if (state && state.render) {
-      state.render.rigidOpaqueBatch = controller.getDiagnostics();
-    }
-    return completion;
+    return syncAuthoredInstancePools(this.scene, options);
   },
 
   // One paced color+depth recompile of the whole asteroid material matrix after the rock
@@ -25010,126 +24273,6 @@ export const render = {
       try {
         if (warmRoot.parent === liveScene) liveScene.remove(warmRoot);
         this._noteShadowMeshRemoved?.(warmRoot);
-      } catch (_) { /* best effort */ }
-    }
-  },
-
-  // One throwaway BatchedMesh per (material, geometry, lane) group the retained cohort
-  // can form, compiled behind the shell over the hidden roster exemplars. The live
-  // retained path's first batch per family otherwise mints its USE_BATCHING program on
-  // the paced admission lane inside flight — the SF_RigidOpaqueBatch_* link events.
-  // Group keys dedupe across re-drains; a reskinned material keys differently and gets
-  // a fresh specimen on the next drain.
-  async _runRigidOpaqueBatchSpecimenWarm(roots, options = null) {
-    const state = this.state;
-    if (!this._meshes || !this.scene) return;
-    if (this._opaqueBatchSupported !== true) return;
-    const liveScene = this.scene;
-    // Optional caller window (isActive): the specimen mint itself is cheap, but the
-    // compile leg must not start — or continue — after a deadline-bounded opening
-    // window dies, or the specimen group's program links land inside first flight.
-    const callerActive = options && typeof options.isActive === 'function' ? options.isActive : null;
-    // compileActive is the longer settle-lifetime guard for the queued compile
-    // entries: a windowed caller dies at return and would otherwise reject every
-    // link it just queued, leaving the warmed family's programs cold.
-    const compileActive = options && typeof options.compileActive === 'function'
-      ? options.compileActive : callerActive;
-    // mountToScene:false keeps the specimen group off the scene graph entirely —
-    // exact-picture windows compile it on the paced lane without the group's leaves
-    // swelling the delta census.
-    const mountToScene = !(options && options.mountToScene === false);
-    const stillLive = () => !!(this._meshes && this.scene === liveScene)
-      && !(callerActive && callerActive() === false);
-    const compile = state && state.render && state.render.compileObjectPipelines;
-    if (typeof compile !== 'function') return;
-    let specimenRoots = Array.isArray(roots) ? roots.filter(Boolean) : [];
-    if (this._rigidOpaqueBatchDefaultCohort === true && survivalRunHoldsArena(state)
-        && state.run.ruleset === SWARM_RULESET) {
-      // Flight ship admissions mint their own twins. Loading still needs the real
-      // ship exemplars, but decoded copies, room props and wrecks never join this batch.
-      const shipRoots = [];
-      const addAuthoredShip = (root) => {
-        const data = root.userData;
-        if (!data) return;
-        if (data.presentationEntityId != null) {
-          if (isRigidOpaqueKestrelPlayerRoot(this, root) || isRigidOpaqueAshlineCohortRoot(this, root)
-              || isRigidOpaqueShipCohortRoot(this, root)) shipRoots.push(root);
-          return;
-        }
-        if (data.authoredSlots?.hull?.length > 0
-            && (data.authoredAssetState === 'authored' || data.authoredAssetState === 'authored-with-cleanup-error')) {
-          shipRoots.push(root);
-        }
-      };
-      for (const root of specimenRoots) {
-        const scope = root.userData?.rosterPrewarm;
-        if (scope === 'bounded-cook' || scope === 'deferred-warm') root.traverse(addAuthoredShip);
-        else addAuthoredShip(root);
-      }
-      specimenRoots = shipRoots;
-    }
-    if (specimenRoots.length === 0) return;
-    // A Foundry round tints every hull (arenaSets/foundrySet.js tintBody) BEFORE its batch forms, so
-    // the round's batch program carries the Foundry body-tint token. Warm from exemplars wearing the
-    // same tint (the set's own factory), or the specimen links an untinted program the round never
-    // uses and the tinted one links inside the round.
-    let releaseExemplarTint = null;
-    const foundrySet = this._foundrySet;
-    if (foundrySet && typeof foundrySet.tintExemplars === 'function' && survivalRunHoldsArena(state)) {
-      try { await foundrySet.ready; } catch (_) { /* an unready hall warms the untinted family */ }
-      if (!stillLive()) return;
-      releaseExemplarTint = foundrySet.tintExemplars(specimenRoots);
-    }
-    let warmRoot;
-    try {
-      warmRoot = buildRigidOpaqueBatchSpecimens(specimenRoots);
-    } finally {
-      try { releaseExemplarTint?.(); } catch (_) { /* best effort */ }
-    }
-    if (!warmRoot) return;
-    warmRoot.name = 'SF_RigidOpaqueBatchSpecimenWarm';
-    warmRoot.visible = false;
-    let result = { skipped: true };
-    if (mountToScene) {
-      liveScene.add(warmRoot);
-      this._noteShadowMeshAdded?.(warmRoot);
-    }
-    try {
-      try {
-        result = await Promise.resolve(compile.call(state.render, warmRoot, {
-          explicit: true,
-          joinOutstanding: true,
-          openingRequired: state.mode === 'loading',
-          debugBy: 'rigid-opaque-batch-specimen',
-          isActive: compileActive || undefined,
-        }));
-      } catch (_) { /* batch specimen compile is best-effort */ }
-      await yieldToBrowser();
-      if (!stillLive()) return;
-      // A cast lane's batching depth variant is a different program from the color one —
-      // link it here or the first live batch's shadow draw pays it mid-flight.
-      try {
-        await driveCompileShadowDepthPipelines({
-          state: this.state,
-          renderer: this.renderer,
-          light: this._shadowDepthLight(),
-          camera: this.cam && this.cam.obj,
-          subjects: [warmRoot],
-          forceEnable: this._shadowDepthEnabled(),
-          shadowsActive: this._shadowDepthEnabled(),
-          THREE,
-          captureObjectHome,
-          restoreObjectHome,
-          lightingScene: this.scene,
-          lightSigFor: () => this._depthCollectLightSig(this.scene),
-          stagingName: 'SF_RigidBatchSpecimenShadowDepth',
-        }, yieldToBrowser);
-      } catch (_) { /* depth specimen compile is best-effort */ }
-    } finally {
-      try {
-        if (warmRoot.parent === liveScene) liveScene.remove(warmRoot);
-        this._noteShadowMeshRemoved?.(warmRoot);
-        settleRigidOpaqueBatchSpecimenTwins(liveScene, warmRoot, stillLive() ? result : { skipped: true });
       } catch (_) { /* best effort */ }
     }
   },
@@ -25272,9 +24415,6 @@ export const render = {
       this._shipAuxPool && this._shipAuxPool.nav && this._shipAuxPool.nav.mesh,
       ...collectAuthoredInstancePoolRoots(this.scene),
       ...collectAsteroidInstancePoolRoots(this._asteroidInstancePool),
-      // Retained copies are scene-owned, while the semantic player leaves use layer mask 0.
-      // Include the actual submitted roots in the exact first-picture producer/resource census.
-      ...(this.scene?.children || []).filter(root => root.userData?.spacefaceRigidOpaqueBatch === true),
     ];
   },
 
@@ -26001,8 +25141,6 @@ export const render = {
             contextRestoreSeq: ownerContextRestoreSeq ?? null,
           },
           pending: preparationPendingEvidence,
-          rigidOpaqueBatch: this._rigidOpaqueBatchController?.getDiagnostics?.()
-            ? { ...this._rigidOpaqueBatchController.getDiagnostics() } : null,
           meshes: [...(this._meshes || [])].map(([id, root]) => ({
             id, status: root?.userData?.authoredAssetState || null,
             pending: root?.userData?.pipelinesPending === true,
@@ -27637,10 +26775,6 @@ export const render = {
     if (this._orientationResizePending && (!this._orientationResizeReady || scene !== this.scene)) return false;
     // Event VFX publish after prepareFrame. Resolve them before the one scene matrix walk.
     if (scene === this.scene) this._nocturne?.flush(camera);
-    // Check the final light budget after flush and before any post-route world draw.
-    if (scene === this.scene && !rigidBatchDepthProvenOff(this, shadowCensusEpoch())) {
-      this._rigidOpaqueBatchController?.setShadowDepthDisabled(false);
-    }
     // Photo is a final presentation override: Nocturne's held world exposure must not replace
     // the slider, and the slider must not advance or rewrite that world's adaptation state.
     const photo = scene === this.scene && this.state?.render?.photoMode;
@@ -28393,7 +27527,6 @@ export function releaseOpeningMeshDefer(owner, mode, options = {}) {
 export function freezeOpeningGraphPublication(owner) {
   if (!owner || !owner.state || !owner.state.render) return false;
   if (getLoadSession(owner).holds.graphPublicationGate) return true;
-  owner._rigidOpaqueBatchPictureEpoch = (owner._rigidOpaqueBatchPictureEpoch || 0) + 1;
   let resolveRelease;
   const promise = new Promise((resolve) => { resolveRelease = resolve; });
   const gate = { promise, resolveRelease };

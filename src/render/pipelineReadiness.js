@@ -6,7 +6,6 @@ import {
 export { programWrapperDead, retireScenePipelineReadinessPrograms } from './shaderLinkReporter.js';
 import { flightBindings, useStockProgram } from './programTable.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
-import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { materialTextureFault } from './residencyManager.js';
 import { wallNowMs as unreadyGuardNowMs } from '../core/wallNow.js';
 import { captureGpuResidencyPass, currentResidencyContextGeneration, touchSubjectOnExactTarget } from './residencyManager.js';
@@ -3819,7 +3818,7 @@ export async function warmScenePipelinesForRenderTarget(
     };
   } finally {
     if (subject.parent && subject.parent !== previousParent) subject.parent.remove(subject);
-    if (previousParent && subject.parent !== previousParent && !isRetiredRigidOpaqueBatch(subject)) {
+    if (previousParent && subject.parent !== previousParent) {
       previousParent.add(subject);
       if (previousIndex >= 0 && previousIndex < previousParent.children.length - 1) {
         const currentIndex = previousParent.children.indexOf(subject);
@@ -3828,7 +3827,6 @@ export async function warmScenePipelinesForRenderTarget(
       }
     }
     for (const entry of objectState) {
-      if (isRetiredRigidOpaqueBatch(entry.object)) continue;
       entry.object.visible = entry.visible;
       entry.object.frustumCulled = entry.frustumCulled;
     }

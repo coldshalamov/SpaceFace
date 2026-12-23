@@ -51,7 +51,6 @@ import { opticCellBodyMaterial } from './opticCellPresentation.js';
 import { compileScenePipelinesSafely } from './compilePipelinesSafely.js';
 import { compileScenePipelinesForRenderTarget } from './pipelineReadiness.js';
 import { noteShadowCensusLightMutation } from './residencyManager.js';
-import { beginRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { nocturneForScene } from './nocturne/bridge.js';
 import { createBeaconLampPrecompileMesh } from './beaconLampLife.js';
 import { arenaMaterials } from './arenaFinish.js';
@@ -1136,14 +1135,10 @@ export async function prepareDirectionalShadowPipelineVariant(
     if (!addedPipelineOwners) {
       return { skipped: true, reason: 'directional shadow variant already active' };
     }
-    const endRigidBatchShadowWarm = beginRigidBatchShadowWarm(renderer);
-    try {
-      subject.updateMatrixWorld(true);
-      await preparePipelines(subject);
-      return { skipped: false, reason: 'new pipeline owners admitted under active directional shadows' };
-    } finally { endRigidBatchShadowWarm(); }
+    subject.updateMatrixWorld(true);
+    await preparePipelines(subject);
+    return { skipped: false, reason: 'new pipeline owners admitted under active directional shadows' };
   }
-  const endRigidBatchShadowWarm = beginRigidBatchShadowWarm(renderer);
   try {
     shadowMap.enabled = true;
     keyLight.castShadow = true;
@@ -1152,11 +1147,9 @@ export async function prepareDirectionalShadowPipelineVariant(
     await preparePipelines(subject);
     return { skipped: false };
   } finally {
-    try {
-      shadowMap.enabled = previousEnabled;
-      keyLight.castShadow = previousCastShadow;
-      noteShadowCensusLightMutation();
-    } finally { endRigidBatchShadowWarm(); }
+    shadowMap.enabled = previousEnabled;
+    keyLight.castShadow = previousCastShadow;
+    noteShadowCensusLightMutation();
   }
 }
 

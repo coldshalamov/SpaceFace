@@ -2652,9 +2652,6 @@ export function isLiveFirstFlightEffect(object) {
   // The comet streak sprite lives on the background group from build time but is hidden and
   // outside the opening leaf census; its SpriteMaterial linked at first reveal (+19 s).
   if (name === 'L6_comet') return true;
-  // Rigid-opaque batch chunks attach straight to the scene (no instance-pool userData flag) —
-  // their USE_BATCHING material variant otherwise links on the first chunk's flight draw.
-  if (data.spacefaceRigidOpaqueBatch === true) return true;
   if (name === 'Evidence_Spindle_47A') return true;
   if (name.startsWith('plume-system:')) return true;
   if (name.startsWith('rcs-system:')) return true;
@@ -2769,7 +2766,6 @@ function* walkPoolCensus(scene, nodesPerSlice, includeSubjects) {
 // variants. Admission must run the exact casters through the real shadow pass or the first
 // bloomScene draw still links a depth program (~460 ms on Intel/ANGLE without parallel compile).
 import { revealSubjectForCompile } from './compilePresentSlice.js';
-import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { createCookQueuePaceDebt, COOK_PACE_MAX_UNITS as PACE_MAX_UNITS } from './gpuQueuePace.js';
 import {
   assertPackageGeometryRefillReady,
@@ -4404,11 +4400,7 @@ export function createShadowDepthStagingSession(options = {}) {
         }
         for (const object of castShadowRestore) object.castShadow = false;
         for (const restore of restoreCasters) restore();
-        for (const home of homes) {
-          // A canonical owner can retire the batch during the render callback. Its old home
-          // is no longer valid; restoring it would reattach a mesh whose data textures are gone.
-          if (!isRetiredRigidOpaqueBatch(home?.object)) restoreObjectHome(home);
-        }
+        for (const home of homes) restoreObjectHome(home);
       }
   };
   return {
@@ -9066,10 +9058,6 @@ export function uniqueAdmissionUnits(subjects, options = {}) {
   for (let listIndex = listStart; listIndex < listEnd; listIndex++) {
     const object = list[listIndex];
     if (!object || options.skipLeaf?.(object)) continue;
-    // A temporary batching twin owns its own compile and is disposed when
-    // that promise settles. A later scene census must never borrow its
-    // material or geometry as the representative for a persistent body.
-    if (options.liveSceneOnly && object.userData?.spacefaceRigidOpaqueBatchSpecimen === true) continue;
     const variantBit = admissionDrawVariantBit(object);
     let addedProgram = false;
     for (const material of materialList(object)) {
@@ -9188,14 +9176,6 @@ function hasExactTargetDrawRange(object, group) {
  */
 export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camera, lightingScene, options = {}) {
   const subjects = (Array.isArray(subject) ? subject : [subject]).filter(Boolean);
-  const assertSubjectActive = (item) => {
-    if (!isRetiredRigidOpaqueBatch(item)) return;
-    const error = new Error('Exact-target admission owner became inactive');
-    error.name = 'AbortError';
-    error.code = 'SF_EXACT_TARGET_OWNER_INACTIVE';
-    throw error;
-  };
-  for (const item of subjects) assertSubjectActive(item);
   if (!renderer || typeof renderer.render !== 'function' || subjects.length === 0 || !lightingScene) {
     return { skipped: true, reason: 'touch unavailable' };
   }
@@ -9457,7 +9437,6 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
       node.visible = false;
     }
     for (const item of subjects) {
-      assertSubjectActive(item);
       if (item === lightingScene) continue;
       let underScene = false;
       for (let node = item; node; node = node.parent) {
@@ -9535,7 +9514,6 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
         // Keep refilled chains alive for this bind. A residency release in the
         // same turn would empty them again before texStorage reads mipmaps[0].
         releaseUploadLeases = retainPresentedTextureLeases(collectStartupTextures(drawableSubjects));
-        for (const item of subjects) assertSubjectActive(item);
         // The exact draw can select a variant absent from the completed compile cohort.
         // Capture Three's selected wrapper without queueing a recursive admission.
         const previousDepth = renderer.__sfUnreadyDrawGuardDepth;
@@ -9698,9 +9676,6 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
     // order, so unwinding in reverse keeps each reparent consistent with the one before it.
     for (let i = parked.length - 1; i >= 0; i--) {
       const { item, parent, index } = parked[i];
-      // Retirement during the draw invalidates this saved home. The canonical batch owner has
-      // already restored the authored sources and removed the disposed mesh from its parent.
-      if (isRetiredRigidOpaqueBatch(item)) continue;
       if (parent && typeof parent.add === 'function') {
         parent.add(item);
         if (index >= 0 && index < parent.children.length - 1) {
@@ -12989,8 +12964,7 @@ export function createExactSubjectSubmitter(renderer, {
   return (subject, isActive = null, urgent = false, menuSliced = false, programOptions) => {
     const serial = makeGpuQueueSubmitter(renderer, { scheduleTask: postTaskAtBackgroundPriorityBounded, paceQueue });
     const submit = () => {
-      if (isRetiredRigidOpaqueBatch(subject)
-        || (typeof isActive === 'function' && !isActive(subject))) throw ownerInactiveTouchError();
+      if (typeof isActive === 'function' && !isActive(subject)) throw ownerInactiveTouchError();
       // The pacer may wait behind another producer. Reveal only inside its synchronous
       // reservation: overlapping root/descendant jobs must never capture each other's
       // temporary visibility/count/range and restore that warm state into live flight.
@@ -13005,14 +12979,13 @@ export function createExactSubjectSubmitter(renderer, {
         : Promise.resolve().then(submit);
     const pending = retryPendingExactTouch(
       () => menuSliced ? admissionPaceYield().then(submitOffFrame) : submitOffFrame(),
-      { renderer, isActive: () => !isRetiredRigidOpaqueBatch(subject) && (!isActive || isActive(subject)) },
+      { renderer, isActive: () => !isActive || isActive(subject) },
     );
     return Promise.resolve(pending).then((result) => {
       // The serial queue can reject a stale owner before running submit. Convert its tagged
       // skip into the same cancellation used by the exact callback so awaited admission owners
       // never mistake an inactive target for a successful exact draw.
-      if (isRetiredRigidOpaqueBatch(subject)
-        || (result && result.skipped === true && result.reason === 'owner-inactive')) {
+      if (result && result.skipped === true && result.reason === 'owner-inactive') {
         throw ownerInactiveTouchError();
       }
       return result;

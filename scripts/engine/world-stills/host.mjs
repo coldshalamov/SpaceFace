@@ -341,9 +341,6 @@ function suppressGpuGroup(group) {
       const type = S.rt.state.entities.get(id)?.type;
       if (type === 'ship' || type === 'drone' || type === 'creature') root.traverse(hide);
     }
-    render.scene.traverse((object) => {
-      if (object.name.startsWith('SF_RigidOpaqueBatch_')) hide(object);
-    });
   }
   if (group === 'deck') {
     const deckNames = ['Foundry deck foundation', 'Foundry steel plating', 'Foundry floor paint', 'Foundry stencils'];

@@ -84,7 +84,7 @@ function againOpeningFixture({ floor = false } = {}) {
       const serial = state.world.enterSerial;
       return () => serial !== state.world.enterSerial;
     },
-    rendererGenerationIsActive: () => true, isRetiredRigidOpaqueBatch: () => false,
+    rendererGenerationIsActive: () => true,
     stampProducerReceipt: () => {}, openingSubjectIdentity: (subject) => subject.uuid,
     openingCohort: { capture() {}, snapshot: () => ({}) },
     // The candidate census the renderer runs: every entity root in the room, then its producer census.
