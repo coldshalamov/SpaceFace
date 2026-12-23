@@ -63772,7 +63772,8 @@
         "FND:FX-TETHER-RAIDER-HULL"
       ],
       "leadNotes": [
-        "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one."
+        "DIRECT-ENEMY-BIBLE (2026-12-20): read plans/first-hour/briefs/dir.enemy-bible.md for the kind's role, tell, verbs and Kiln line; a new kind always replaces a body in a round, never adds one.",
+        "The build script for the hook ship is written but was never exported: .devshots/fleet/dir-1222/dropped/fx-tether-raider-hull-ashline_rig_hook.py goes back to tools/blender/forge/ships/ashline_rig_hook.py, and the patch beside it holds its three manifest entries. Put them back, export with Blender, and commit the model with them: the manifests alone point at a file that does not exist."
       ],
       "outcome": "At round 9 the hook ship no longer looks like a Reaver: a harpoon drum amidships and a long harpoon on the nose say \"this one grabs you\" before it fires.",
       "brief": "plans/first-hour/briefs/dir.enemy-bible.md"
