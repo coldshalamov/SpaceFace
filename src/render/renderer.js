@@ -52,9 +52,6 @@ import {
   _bandArgsFor,
   _residencyLookDelta,
   activityFrameListsId,
-  admissionVisualRadiusWu,
-  entityHasAuthoredPendingRoot,
-  entityHasAuthoredResidentRoot,
   entityHomeSectorMismatch,
   entityIsOnDeadlineGlassScan as entityIsOnDeadlineGlassScanImpl,
   entityIsExplicitRenderFocus,
@@ -64,20 +61,15 @@ import {
   landmarkKeepDistanceWuScan,
   entityWithinPlayerRadiusScan,
   holdFirstFlightStreaming,
-  inboundDecodeRadius,
   isFirstFlightProtectedEntity,
   isHoldExemptMeshBuildCore,
   isInboundDecodeHull,
-  itineraryTimeToGlassSeconds,
-  landmarkKeepDistanceWu,
   liveShadowCastRadius,
   liveTableCamera,
   makeHoldExemptMeshBuildEvaluator,
   makeHoldExemptScanContext,
   playerAnchoredAdmissionEnv,
   playerEntityForRenderState,
-  playerPlanarDistance,
-  predictionVel,
   renderAdmissionEnv,
   renderResidencyRadius,
   scanEnvPlayer,
@@ -100,7 +92,7 @@ import { installShaderLinkReporter, rebindShaderLinkReporter, reportLinkFailure 
 import { surveyorSurfaceRendererLifecycle } from './surveyorSurfaceLibrary.js';
 import { createBufferResizeDiagnostic, installBatchedMeshFailureDiagnostic, captureBatchedMeshFailure, installTextureUploadFailureDiagnostic } from './bufferResizeDiagnostic.js';
 import { createRacingCourseView } from './racingCourseView.js';
-import { pickDecodeRunwayCandidates, pickDecodeRunwayCandidatesSteps } from './decodeRunwayPick.js';
+import { pickDecodeRunwayCandidatesSteps } from './decodeRunwayPick.js';
 import { entityVisualCullRadius, resetDrawnCullPassBudget } from './visualCullRadius.js';
 import {
   clearPooledTransientMarks,
@@ -118,12 +110,6 @@ import { heliosArrivalFraming, vestaCrownArrivalFraming } from '../runtime/adven
 import { createCameraGate } from './shakeAdmission.js';
 import { registerTimeBeats } from './timeBeats.js';
 import {
-  clearanceCellInRange,
-  clearanceLayoutFromBox,
-  clearanceSampleCell,
-  rasterClearanceGrid,
-} from './clearanceQuery.js';
-import {
   cameraClearanceFloorAt,
   cameraRoofAt,
   isOnLiveCameraView,
@@ -138,7 +124,6 @@ export {
   rootOnLiveGlass,
 } from './cameraClearanceGuard.js';
 
-import { CAMERA_NEAR_MARGIN_WU, modelTruthPlanarRadius, modelTruthSlideOutside } from '../data/modelTruth.js';
 const _liveViewFrustum = typeof THREE !== 'undefined' ? new THREE.Frustum() : null;
 const _liveViewProjView = typeof THREE !== 'undefined' ? new THREE.Matrix4() : null;
 // Camera world orientation, read once per sync pass for the Swarm threat marks.
@@ -181,22 +166,18 @@ import {
   scenePipelineReadinessBatchOpen,
   warmScenePipelinesForRenderTarget,
 } from './pipelineReadiness.js';
-import { DEFAULT_BLOOM_STRENGTH, resolveAuthoredSectorPost, resolveEffectiveSectorPost } from './post/postPresentation.js';
+import { resolveAuthoredSectorPost, resolveEffectiveSectorPost } from './post/postPresentation.js';
 import { SpaceRenderGraph } from './post/spaceRenderGraph.js';
 import { createDrawCensus, isDrawCensusQueryArmed } from './frameStats.js';
-import { FLIGHT_READY_ROLE } from './flightReadySet.js';
 import {
   authoredCompositionFingerprintForEntity,
   authoredCriticalVisualReadiness,
-  isWindowRecoveryNativeFoundryFurniture,
   authoredPrewarmRequestsForEntities,
-  initialWholeShipLodForBoundary,
   collectAuthoredInstancePoolRoots,
   pendingAuthoredInstancePoolPromotions,
   collectPreparedAuthoredCompileRoots,
   disposePreparedAuthoredBoundary,
   getAuthoredInstancePoolDiagnostics,
-  visitAuthoredInstancePoolOwnerSlots,
   dumpAuthoredInstancePoolState,
   asteroidFirstFlightCookKey,
   authoredReadmissionStatus,
@@ -217,7 +198,6 @@ import {
   pumpAuthoredUpgradeQueue,
   releaseOwnerInstances,
   poolStaticPropLeaves,
-  unpoolStaticPropLeaves,
   syncHostileRetroIdleHotPool,
   prepareFirstQueuedAuthoredBoundaryForOpening,
   prepareAuthoredInstancePoolsForContextLoss,
@@ -258,24 +238,21 @@ import {
   resolvePlaceFileForEntity,
   PQ_193_05_GATE_PACKAGED_FILE,
   PART_LIBRARY_CONTRACT,
-  REGULAR_HULL_FILES,
   queuePacedDetachedTeardown,
   bindAuthoredPartsRuntime,
   exactTargetSkipBackedByInstancePool,
 } from './partsLibrary.js';
-import { entityIsMissionCritical, entityRequiresAuthoredPresentation,
-  PRESENTATION_ADMISSION, setPresentationAdmission } from '../core/presentationAdmission.js';
+import {
+  entityIsMissionCritical, PRESENTATION_ADMISSION, setPresentationAdmission,
+} from '../core/presentationAdmission.js';
 import { resolvePresentedShipLod, shipMayStepDown } from './wholeShipLodPolicy.js';
-import { aceById, escalatedStyleFromMemory, returnCrewForAce, stanceForRecord, styleLoadoutForAce } from '../data/namedAces.js';
 import { ROCK_BODIES } from '../data/rockSubstances.js';
-import { wreckEcologyScavengerShipDefId } from '../systems/aftermathWrecks.js';
 import { clearCanonicalProgramSpecimens } from './programCanon.js';
 import {
   bindAuthoredAssetPerfCounters,
   loadAuthoredPart,
   authoredPartCacheKey,
   peekSettledAuthoredEntries,
-  preloadAuthoredParts,
 } from './assetLoader.js';
 import {
   collectAsteroidInstancePoolRoots,
@@ -303,7 +280,6 @@ import { createCrowdDraw, crowdBodyType, crowdProgramLayouts } from './instanceL
 import { applyLocalMotionPose } from './instanceLayer/poseOffsets.js';
 import { createScrapClearFlight } from './scrapClearFlight.js';
 import { clearFoundryTapPreparation } from './foundryTapPreparation.js';
-import { createBombPresentationPrecompileMesh } from './bombPresentation.js';
 import {
   attachRenderEntity,
   beginRenderEntityFrame,
@@ -315,11 +291,7 @@ import {
   rebaseRenderEntityFrame,
   reconcileRenderEntityFrame,
 } from './renderEntityFrame.js';
-import {
-  cameraOccluderDiagnostics,
-  createCameraOccluderState,
-  updateCameraOccluders,
-} from './cameraOccluders.js';
+import { createCameraOccluderState, updateCameraOccluders } from './cameraOccluders.js';
 
 // The dense snapshot is the render boundary for ordinary flight. The simulation-owned world still
 // provides mesh bindings and cosmetic bank/pitch hooks, but pose submission reads the fenced frame.
@@ -347,7 +319,6 @@ import {
 } from '../runtime/adventureTrafficRecipes.js';
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../runtime/representativeCombatActors.js';
 import { FOUNDRY_ARENA_ID } from '../data/survivalArenas.js';
-import { circuitFor } from '../systems/survivalCircuit.js';
 import { combatCargoRecipeForEntity } from '../runtime/combatCargoRecipes.js';
 import {
   clearWaveHullRunwayKeys,
@@ -357,7 +328,6 @@ import {
   warmNearbyLedgerRows,
   warmNearbyLedgerRowsSteps,
   enemyHullDecodeKey,
-  enemySpawnFactionId,
   shipDefHullDecodeKey,
   entityMatchesWaveHullRunway,
   isPresentationLedgerRow,
@@ -366,17 +336,15 @@ import {
   requestDecodeRunwayPromote,
   resolveWorldPresentationEntity as resolveStructuralPresentationEntity,
 } from '../world/presentationSources.js';
-import { NEMESIS_KITS } from '../data/nemesisRival.js';
 import { BREAKAWAY_THIRD_SHIFT_VARIANT_ID } from '../data/heistFacilities.js';
 import { BREAKAWAY_PRESSURE } from '../data/heistMission.js';
 import {
   ASTEROID_FIELD_CELL, fieldRockPresentationLife, promoteAsteroidFieldRock, queryAsteroidField,
-  queryAsteroidFieldNearestSteps, queryAsteroidFieldSteps,
+  queryAsteroidFieldNearestSteps,
 } from '../world/asteroidField.js';
 import { laneCommandSink } from '../core/simLaneCommands.js';
 import { entityIndexVersion, indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { entityIndexVersion as readEntityIndexVersion } from '../core/entityIndexRead.js';
-import { itineraryPositionInto, itineraryVelocityInto } from '../world/worldCatchup.js';
 import {
   applySnapshotPoseToMesh,
   createDisplaySample,
@@ -432,7 +400,6 @@ import { installGlInstrumentation } from './glInstrumentation.js';
 import { installDomInstrumentation } from '../ui/domInstrumentation.js';
 import {
   invalidateShadowCasterPolicy,
-  shadowCasterPolicyDirty,
   shadowCasterPolicyDirtySeq,
   noteRealtimeShadowCasterPose,
   shouldNoteRealtimeShadowCasterPose,
@@ -440,24 +407,23 @@ import {
   syncShadowCasterPolicy,
 } from './shadowCasterPolicy.js';
 import { updateShipPitchPresentation } from './shipPitchPresentation.js';
-import { createShipMicroMotionTracker, globalShipMicroMotion } from './shipMicroMotion.js';
+import { globalShipMicroMotion } from './shipMicroMotion.js';
 import { installAuthoredMotionBus } from './authoredMotion.js';
-import { createForgeCrownTracker, globalForgeCrown } from './forgeRegentCrown.js';
-import { createLawArenaDressing, globalLawArenaDressing } from './lawArenaDressing.js';
+import { globalForgeCrown } from './forgeRegentCrown.js';
+import { globalLawArenaDressing } from './lawArenaDressing.js';
 import { installHazardTotemVisuals, updateHazardTotemVisuals } from './vfx/hazardArcVfx.js';
 import { updateStrangeCargoLook } from './vfx/strangeCargoLook.js';
 import { installLaunchTotemVisuals, spinLaunchedHull, updateLaunchTotemVisuals } from './vfx/launchTotemVfx.js';
 import { createFlightOverheadPresentation } from './flightOverheadPresentation.js';
 import { writeSlipstreamState } from '../presentation/flightOverheadMath.js';
-import { createAsteroidMotionTracker, globalAsteroidMotion } from './asteroidMotionPresentation.js';
-import { createPickupMotionTracker, globalPickupMotion, pickupMotionTarget } from './pickupMotionPresentation.js';
-import { createInfrastructureMotionTracker, globalInfrastructureMotion } from './infrastructureMotion.js';
+import { globalAsteroidMotion } from './asteroidMotionPresentation.js';
+import { globalPickupMotion, pickupMotionTarget } from './pickupMotionPresentation.js';
+import { globalInfrastructureMotion } from './infrastructureMotion.js';
 import { globalProjectileMotion } from './projectileMotionPresentation.js';
-import { createOrdnanceMotionTracker, globalOrdnanceMotion } from './ordnanceMotionPresentation.js';
+import { globalOrdnanceMotion } from './ordnanceMotionPresentation.js';
 import { createLivingHullPresentation } from './livingHullPresentation.js';
 import { syncHullHitFlash, warmHullHitFlash } from './hullHitFlash.js';
 import { readHullSeam } from './hullSeam.js';
-import { hitFlashLevel } from './vfx/bodyHitRead.js';
 import { applyBodyImpactCompression } from './bodyImpactCompression.js';
 import { resolveVfxAccessibilityProfile as resolveHitFlashAccessibility } from './vfxAccessibility.js';
 import { createCrucibleGhostPresentation } from './crucibleGhost.js';
@@ -491,14 +457,13 @@ import { SWARM_RULESET } from '../data/swarmMode.js';
 import {
   MANIFEST_BODY_FAMILY_FEEDER,
   MANIFEST_PASS_OFFSCREEN,
-  MANIFEST_PASS_SCREEN,
   contentManifestFor,
   manifestProofIdsForWarmedBody,
   manifestProofLedger,
   noteUnmanifestedFamily,
   swarmOpeningFamilies,
 } from './contentManifest.js';
-import { leanPassesEnabled, LEAN_PASS_OFFSCREEN, LEAN_PASS_SCREEN } from './leanDrawProof.js';
+import { leanPassesEnabled } from './leanDrawProof.js';
 import { bodyAdmissionFamilyKey, bodyFamilyApplies, createBodyFamilyLedger } from './bodyAdmissionFamilies.js';
 import { doorSwarmRoundForecast } from '../data/swarmDoorRound.js';
 import { bootMark } from '../core/bootTimeline.js';
@@ -528,12 +493,7 @@ import {
   shouldSubmitEntityMesh,
 } from './entityMeshVisibility.js';
 import { createDrawMisses, createFlightVisibility } from './flightVisibility.js';
-import {
-  authoredUpgradeConcurrencyLimit,
-  isInsideSectorArrivalBand,
-  planarRangeWU,
-  survivalDefersArenaDressingJob,
-} from './authoredUpgradePolicy.js';
+import { authoredUpgradeConcurrencyLimit, survivalDefersArenaDressingJob } from './authoredUpgradePolicy.js';
 import { scheduleRealtimeShadowRefresh } from './shadowPresentCadence.js';
 import {
   postTaskAtBackgroundPriorityBounded,
@@ -542,13 +502,12 @@ import {
 } from './compilePresentSlice.js';
 import { canonicalizeObjectSurfaceProgramKeys, installIllustratedSurface, updateCryoFrost } from './illustratedSurface.js';
 import {
-  bindEnvironmentToStandardMaterials, bindOpeningEnvironment,
+  bindEnvironmentToStandardMaterials,
+  bindOpeningEnvironment,
   bindEnvironmentToStandardMaterialsSteps,
   collectFirstFlightEffectRoots,
   collectInstancePoolCompileRoots,
   collectInstancePoolCompileRootsAndSubjectsSteps,
-  collectUncompiledSceneDrawables,
-  collectUncompiledSceneDrawablesSteps,
 } from './residencyManager.js';
 import {
   collectOpeningEffectSubjects,
@@ -561,11 +520,7 @@ import {
 } from './openingEffectWarm.js';
 import {
   armAdmissionShadows,
-  casterDepthMarkAnyCurrent,
-  closeShadowDepthStagingSession,
-  collectPotentialShadowCastSubjects,
   collectPotentialShadowCastSubjectsSteps,
-  collectUnstagedShadowCastersBulkSteps,
   collectUnstagedShadowCastersFlag,
   compileShadowDepthPipelines,
   compileShadowDepthPipelinesSteps,
@@ -575,7 +530,6 @@ import {
   prepareShadowDepthTextureLease,
   shadowCensusEpoch,
   isUnstagedCollectOverCover,
-  withheldDepthCasterProvablyDead,
 } from './residencyManager.js';
 import { preloadRockSurfaceLibrary } from './rockSurfaceLibrary.js';
 import { preloadRockFamilyLibrary } from './rockFamilyLibrary.js';
@@ -611,9 +565,7 @@ import {
 export {
   createPrivateSessionOwner,
 };
-import { makeSwarmStockVisualSpec } from '../runtime/representativeCombatActors.js';
 import {
-  bootLedger,
   dropLoadSession,
   ensureLoadSession,
   getLoadRequirement,
@@ -629,7 +581,6 @@ import {
 import {
   attributePoseJump,
   beltTailDecodeConcurrency,
-  buildArrivalRoster,
   buildArrivalRosterSteps,
   consumePresentInputEdge,
   createAmbientAdmissionYield,
@@ -715,7 +666,6 @@ import { sharedImageSourceUsers } from './imageSourceDedupe.js';
 import {
   collectOpeningEntityRootCandidatesSteps,
   shouldSkipPendingOpeningRoot,
-  openingCompileIssueKey,
   openingPreparationContext,
   resolveTouchDrawableSession,
   openingAdmissionSubjects,
@@ -770,18 +720,12 @@ import {
   registerDynamicBufferOwner,
   unregisterDynamicBufferOwner,
 } from './dynamicBufferRanges.js';
-import {
-  AUTHORED_ASSET_PREFETCH_RADIUS,
-  authoredRunwayHorizonSeconds,
-  declaredPlaceTargetRadius,
-  willEntityEnterAuthoredUpgradeRunway,
-} from './authoredAdmissionPolicy.js';
+import { willEntityEnterAuthoredUpgradeRunway } from './authoredAdmissionPolicy.js';
 import {
   unfreezeHiddenSubtreeMatrices,
   updateMatrixWorldSteps,
 } from './staticChildMatrices.js';
 import {
-  admissionAnchorPos,
   approachDistanceWu,
   authoredImmediateRadius,
   authoredLookaheadSeconds,
@@ -789,10 +733,8 @@ import {
   authoredResidencyEvictRadius,
   censusTableBands,
   classifyTableBand,
-  glassCornerWu,
   glassHalfExtents,
   residencyEvictRadius,
-  residencyPrefetchRadius,
   shouldKeepPersistentLandmarkResident,
   submitCullHalfExtents,
   TABLE_BAND,
@@ -801,32 +743,14 @@ import {
   TABLE_COLLECT_HORIZON_SECONDS,
   TABLE_DECODE_RUNWAY_SECONDS,
   TABLE_PROMOTE_HORIZON_SECONDS,
-  TABLE_RESIDENCY_PREFETCH_SECONDS,
   TABLE_SUBMIT_APPROACH_SECONDS,
   tableLookAtDelta,
   tableLookAtOrigin,
   tablePrefetchZoomFromState,
-  tableShadowCasterRadius,
   tableTravelSpeed,
-  timeToEnterRadiusSeconds,
 } from './tabletopPolicy.js';
-import { PRESENTATION_TIER, entityPresenceRadius } from '../world/activityClassification.js';
+import { PRESENTATION_TIER } from '../world/activityClassification.js';
 import { getActivityFrame } from '../core/worldActivityManager.js';
-import { heatLevelFor, isPlayerWanted } from '../systems/heat.js';
-import { planGateScene } from '../data/gateControl.js';
-import {
-  planAuthoredEncounterItem,
-  planUniqueWreckEncounter,
-  PURSUIT_RESOLVE_S,
-  sectorSecurityOf,
-} from '../data/encounters/planning.js';
-import {
-  DEPOT_PATROL_ANCHOR_FRAC,
-  DEPOT_PATROL_ID_PREFIX,
-  DEPOT_PATROL_SHAPE_ID,
-  DEPOT_PATROL_ZONE_RADIUS_WU,
-} from '../systems/claimsReadModel.js';
-import { uniqueWreckById } from '../data/uniqueWrecks.js';
 import { warmPaths } from './load/warmPaths.js';
 import {
   cruciblePlayerShipExemplarSpec,
@@ -1301,8 +1225,6 @@ const SECTOR_LIGHT_INTENSITIES = { ambient: 0.85, key: 1.7, rim: 0.7, fill: 0.35
 // World simulation keeps the corridor sector plus reduced neighbours alive.
 // Render residency is the table plus a measured approach runway (fast-ship
 // travel in a couple of seconds), not a multi-thousand-unit fake-visible box.
-const RENDER_STREAM_PREFETCH_RADIUS = residencyPrefetchRadius();
-const RENDER_STREAM_EVICT_RADIUS = residencyEvictRadius();
 // Start authored decode well before the normal camera can see the boundary. At the fastest early
 // ship speeds this provides several seconds of runway, while current-sector objects farther away
 // remain dormant instead of replacing procedural placeholders during unrelated play.
@@ -20532,57 +20454,6 @@ export const render = {
     return pending.size !== 0;
   },
 
-  clearAllMeshes(keepPlayer) {
-    this._touchDrawableCensus = null;
-    // Whole-tree teardown stays synchronous — flush the deferred corpse tails with it.
-    clearWreckRetirementBridges(this);
-    flushDisposeQueueLane(this, '_despawnDisposeQueue', '_despawnDisposeHead');
-    flushDisposeQueueLane(this, '_warmDisposeQueue', '_warmDisposeHead');
-    this._despawnDisposeIter = null;
-    this._warmDisposeIter = null;
-    // Depth-stage bookkeeping is keyed on roots this teardown is about to
-    // remove — wholesale-clear it with the meshes (the per-root seam is
-    // _sweepDetachedDepthStageRoots at arm time).
-    this._pendingDepthStageRoots = null;
-    if (this._parkedDepthStageRoots) this._parkedDepthStageRoots.clear();
-    if (this._withheldDepthCasters) this._withheldDepthCasters.clear();
-    if (this._deferredDepthStageRoots) this._deferredDepthStageRoots.clear();
-    if (this._policyStepsParked) this._policyStepsParked.clear();
-    if (this._policyRootFaults) this._policyRootFaults.clear();
-    if (this._coverageCollectParked) {
-      for (const cov of this._coverageCollectParked.values()) {
-        if (cov && cov.iter && typeof cov.iter.return === 'function') {
-          try { cov.iter.return(); } catch (_) { /* teardown proceeds */ }
-        }
-      }
-      this._coverageCollectParked.clear();
-    }
-    this._depthStageLedgerSkips = 0;
-    this._killDepthStageSession();
-    this._meshReleaseBatchBegin?.();
-    try {
-      for (const [id, m] of [...this._meshes]) {
-        if (keepPlayer && id === this.state.playerId) continue;
-        this._unbindPresentationMesh(id, m, true);
-        releaseAsteroidInstancesForEntity(this._asteroidInstancePool, id);
-        this.scene.remove(m); disposeObject(m, null, this.state); this._meshes.delete(id);
-      }
-    } finally {
-      this._meshReleaseBatchEnd?.();
-    }
-    this._meshesVersion += 1;
-    this._presentationQueries?.reset?.();
-    this._entityFrameRebuildPending = true;
-    this._markShadowReceiversDirty();
-    this._meshBuildQueue.length = 0;
-    this._meshBuildQueueHead = 0;
-    this._meshBuildQueuedIds.clear();
-    // Also clear hazard zone visuals
-    for (const obj of this._hazardVisuals) { this.scene.remove(obj); disposeObject(obj, null, this.state); }
-    this._hazardVisuals = [];
-    this._publishAssetResidencyDiagnostics();
-  },
-
   // Bake (or re-bake) the PMREM environment map from the current nebula backdrop. Called once at
   // init after the starfield background decodes, AND on WebGL context restore (a lost GL context
   // invalidates the envMap GPU texture — without re-baking, chrome hulls go matte after recovery).
@@ -25692,14 +25563,6 @@ export const render = {
     return this._activeShadowCamera || null;
   },
 
-  // LOAD-16: the reveal gate reads the arrival requirement's verdict, never a poll of the
-  // stage handles. Handles still feed the boot ledger through watchOpeningHandles (progress
-  // and cancellation spans only); they no longer decide whether the first draw may submit.
-  _openingRequirementVerdict() {
-    const requirement = getLoadRequirement(getLoadSession(this));
-    return requirement ? requirement.verdict() : null;
-  },
-
   drawPreparedFrame() {
     const prepared = this._extentPrepared;
     this._extentPrepared = false;
@@ -27238,12 +27101,6 @@ export const render = {
     // A minimised window reports zero. Keep the last real box.
     if (width > 0 && height > 0) { box.width = width; box.height = height; }
     return box;
-  },
-
-  workerFoundryGraphOptions() {
-    const sector = arenaSectorForEntry(this.state, this.state.world?.currentSectorId);
-    const look = foundryLookProfile(resolveSectorVisualProfile(sector));
-    return this._worldGraphOptions(resolveLookPost(look));
   },
 
   _worldGraphOptions(sectorPost = this._sectorPost) {
