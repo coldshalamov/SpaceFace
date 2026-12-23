@@ -9201,7 +9201,11 @@ function admitNextUpgradeJob(state, publicationPass = null, hullsOnly = state.lo
     }
   }
   if (live?.mode === 'flight' && !publicationPass && !stallBypassShipPass
-      && !bringNextNewHullForward(state)) return null;
+      && !bringNextNewHullForward(state)) {
+    // If the one loading wedges, this wake abandons it so a brother can try.
+    armStalledHogWake(state);
+    return null;
+  }
   primeNextAuthoredAssetPlan(state);
   const job = state.jobs.shift();
   if (!job) {
