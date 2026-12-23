@@ -17,10 +17,14 @@ export const IRON_MAW = freezeDeep({
   shape: { situation: 'set_piece', place: 'patrol_corridor', twist: 'named', actor: 'bruiser_brawler' },
   placeName: 'Coalition capital lane',
   twist: 'The guns announce a bearing and cannot take it back. Break the drive; throw into the coast.',
+  // Swarm fields the Maw twice the size (112 across, broader than a Bruiser): the actor's
+  // 28 radius stays the Adventure hull the model was measured against.
+  swarmHull: { radius: 56, mass: 1200, laneWidth: 120 },
   swarmMouth: {
-    // W-2 2026-12-06: refit to the 28-radius hull. The mouth's near edge (58 - 30) is the bow.
-    centerAhead: 58,
-    radius: 30,
+    // The mouth's near edge (96 - 40 = 56) is the Swarm bow, so the jaw meets the model's
+    // nose at the bigger hull's radius.
+    centerAhead: 96,
+    radius: 40,
     // The drift floor: a body with no player Line or assist chain must move faster than this to
     // be swallowed. The player's own payloads have no floor.
     speedAbove: 80,
@@ -51,7 +55,7 @@ export const IRON_MAW = freezeDeep({
     // 0.5 s active window. The physical lunge is what can end against the press or a pillar.
     keelbreakerLunge: { distance: 560, speed: 1120, shove: 340 },
     death: {
-      halfMass: 600, halfRadius: 34, halfHull: 1200, halfSeparation: 40,
+      halfMass: 600, halfRadius: 44, halfHull: 1200, halfSeparation: 56,
       scrapCount: 60, scrapTtlSeconds: 3, scrapSpeed: [90, 210], scrapPullDelaySeconds: 0.25,
       houseLightSeconds: 2, seamFireSeconds: 0.8,
       killFeedLine: 'Iron Maw · opened for inspection',

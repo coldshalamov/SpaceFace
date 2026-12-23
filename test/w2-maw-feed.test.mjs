@@ -119,8 +119,8 @@ test('a Maw on a wave other than 5 reports a mouth when the jaw is open', () => 
     assert.equal(liveSwarmIronMaw(h.state), h.fight);
     const mouth = readIronMawMouth(h.state);
     assert.ok(mouth, `W-2 2026-12-06: a wave-${wave} Maw has a mouth`);
-    assert.equal(mouth.radius, 30);
-    assert.ok(Math.abs(Math.hypot(mouth.x - h.boss.pos.x, mouth.z - h.boss.pos.z) - 58) < 1e-8);
+    assert.equal(mouth.radius, 40);
+    assert.ok(Math.abs(Math.hypot(mouth.x - h.boss.pos.x, mouth.z - h.boss.pos.z) - 96) < 1e-8);
   }
   assert.equal(isSwarmIronMawFight({ fightId: 'contract:x', encounterId: IRON_MAW.id }), false, 'an Adventure Maw is not a Swarm Maw');
   assert.equal(isSwarmIronMawFight({ fightId: 'swarm:w3', encounterId: 'something_else' }), false);

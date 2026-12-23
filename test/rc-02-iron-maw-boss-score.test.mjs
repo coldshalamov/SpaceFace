@@ -563,8 +563,8 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
       // Put the normally acquired body on a valid incoming line to isolate the outcome.
       let mouth = readIronMawMouth(state);
       const { boss, fight, forwardX, forwardZ } = mouth;
-      assert.equal(mouth.radius, 30, 'W-2 2026-12-06: the mouth is radius 30, refit to the 28-radius body');
-      assert.ok(Math.abs(Math.hypot(mouth.x - boss.pos.x, mouth.z - boss.pos.z) - 58) < 1e-8, 'W-2 2026-12-06: its centre is 58 ahead, so its near edge is the bow');
+      assert.equal(mouth.radius, 40, 'SIM-MAW-BIG: the mouth is radius 40, refit to the 56-radius Swarm hull');
+      assert.ok(Math.abs(Math.hypot(mouth.x - boss.pos.x, mouth.z - boss.pos.z) - 96) < 1e-8, 'its centre is 96 ahead, so its near edge (96 - 40) is the bow');
       const facade = paintedState();
       const painted = readIronMawMouth(facade);
       assert.deepEqual([painted?.x, painted?.z, painted?.radius], [mouth.x, mouth.z, mouth.radius],
@@ -601,7 +601,7 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
       const previousRecoveryDuration = openedRecovery?.durationTicks;
       if (lethal) boss.hull = boss.hullMax * 0.25;
       const incomingSpeed = 160;
-      // W-2 2026-12-06: the body starts on the far rim of the refit mouth (58 + 30 ahead), the same
+      // The body starts on the far rim of the mouth (96 + 40 ahead), the same
       // 'already at the lip' place 110 was for the old 70/40 mouth, so the lethal row swallows before the act change.
       const startAhead = IRON_MAW.swarmMouth.centerAhead + IRON_MAW.swarmMouth.radius;
       Object.assign(body.pos, { x: boss.pos.x + startAhead * forwardX, z: boss.pos.z + startAhead * forwardZ });
@@ -999,7 +999,7 @@ test('CX-113 after 120 s the jaw never shuts, even between beats', () => {
     const mouth = readIronMawMouth(h.state);
     assert.ok(mouth, 'at 120 s the weak point stays open');
     assert.equal(mouth.stuckOpen, true);
-    assert.equal(mouth.radius, 30, 'W-2 2026-12-06: the mouth is radius 30');
+    assert.equal(mouth.radius, 40, 'SIM-MAW-BIG: the mouth is radius 40 on the 56-radius Swarm hull');
     const readout = capitalBossReadouts(h.state)[0];
     assert.equal(readout?.move?.mouth, true, 'the permanent mercy opening still tells the pilot what to do');
     assert.equal(readout?.move?.title, 'Jaw open');

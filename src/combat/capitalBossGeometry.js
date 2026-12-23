@@ -37,7 +37,7 @@ export function resolveBossShapes(beat, boss, target, mirror=1) {
       heading,halfAngle:s.halfAngle,inner:s.inner,outer:s.outer };
     const dx=Math.cos(heading),dz=Math.sin(heading),lateral=s.lateral*mirror;
     return { kind:'lane', a:{x:boss.pos.x+dx*s.start-dz*lateral,z:boss.pos.z+dz*s.start+dx*lateral},
-      b:{x:boss.pos.x+dx*s.end-dz*lateral,z:boss.pos.z+dz*s.end+dx*lateral}, radius:s.width/2 };
+      b:{x:boss.pos.x+dx*s.end-dz*lateral,z:boss.pos.z+dz*s.end+dx*lateral}, radius:Math.max(s.width,boss.laneWidth||0)/2 };
   });
 }
 export function circleIntersectsBossShape(pos, radius, s) {

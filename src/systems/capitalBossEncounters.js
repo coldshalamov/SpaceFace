@@ -95,7 +95,7 @@ export function observeCapitalBody(entity,capabilityView=null,previousPos=null) 
   const capabilities=capabilityView?.capabilities||{};
   return {id:entity.id,alive:entity.alive!==false,hull:entity.hull,hullMax:entity.hullMax,
     pos:{x:entity.pos.x,z:entity.pos.z},previousPos:previousPos?{...previousPos}:null,
-    radius:entity.radius||0,rot:entity.rot||0,
+    radius:entity.radius||0,rot:entity.rot||0,laneWidth:Number(entity.data?.capitalLaneWidth)||0,
     // Temporary statuses may block an action family without destroying its subsystem.
     blockedActionTags:[...(capabilityView?.blockedActionTags||[])],
     disabled:Object.entries(CAPABILITIES).filter(([k])=>capabilities[k]===false).map(([,v])=>`subsystem_${v}`)};
