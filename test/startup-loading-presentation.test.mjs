@@ -1650,7 +1650,7 @@ test('a restore that never rode game:load arms the slate honestly and names it o
     f.bus.emit('save:loaded', { slot: 1 });
     const slate = f.lockup.querySelector('[data-loading-destination]');
     assert.ok(slate);
-    assert.equal(slate.textContent, 'Continue · Pallas Drift');
+    assert.equal(slate.textContent, 'Pallas Drift');
 
     // An import / rollback / lane-sync restore emits no game:load and no envelopePrepared —
     // the slate must not keep showing the last trip's name while it works.
@@ -1662,7 +1662,7 @@ test('a restore that never rode game:load arms the slate honestly and names it o
       sectors: { sector_tethys_junction: { name: 'Tethys Junction' } },
     };
     f.bus.emit('save:loaded', { slot: 2 });
-    assert.equal(slate.textContent, 'Continue · Tethys Junction');
+    assert.equal(slate.textContent, 'Tethys Junction');
   } finally {
     presenter.destroy(); globalThis.document = f.priorDocument;
   }
@@ -1779,7 +1779,7 @@ test('real unit steps paint immediately and a stalled actor replaces the waiting
     presenter.show({ id: 'gpu-resources', progress: .85 });
     req.completeUnit('a');
     const detail = f.parts['[data-loading-detail]'];
-    assert.match(detail.textContent, /Building ships.*1 of 3/);
+    assert.equal(detail.textContent, '1 of 3', 'the stage line above the bar already says what is being built');
     req.completeUnit('a');
     req.setStage('requiredShipMeshes');
     pumpUiFrame(time);

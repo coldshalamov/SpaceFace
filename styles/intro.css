@@ -648,7 +648,7 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
 @media (min-width:1100px) and (min-height:640px) {
   :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-wordmark { width:min(24vw, 380px); left:48px; top:36px; transform:none; animation:none; opacity:.9; }
   :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-detail[data-loading-destination] {
-    font:900 clamp(72px, 8.4vw, 168px)/.84 var(--dp-face-stencil, "Archivo"), sans-serif; font-synthesis:none; letter-spacing:0; white-space:nowrap; color:#f6f1e4; text-shadow:0 4px 40px rgb(0 0 0 / .8); }
+    width:62vw; font:900 clamp(44px, 5vw, 104px)/.92 var(--dp-face-stencil, "Archivo"), sans-serif; font-synthesis:none; letter-spacing:0; color:#f6f1e4; text-shadow:0 4px 40px rgb(0 0 0 / .8); }
   :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-dest__line { margin-top:14px; font-size:20px; font-weight:600; color:#f7b83d; }
   :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-dest__release { margin:0 0 14px; }
   :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-label { font-size:17px; font-weight:600; color:#f3ead6; }

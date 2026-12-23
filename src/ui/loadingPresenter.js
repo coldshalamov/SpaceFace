@@ -620,7 +620,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     return sectorNameFromWorld(sectorId);
   }
   function ordinaryDestinationText() {
-    if (ordinarySectorName) return `Adventure · ${ordinarySectorName}`;
+    if (ordinarySectorName) return ordinarySectorName;
     return ordinarySectorUnnamed ? UNKNOWN_DESTINATION : ADVENTURE_DESTINATION;
   }
   /** Only an ordinary (Adventure) destination is allowed to follow the world. */
@@ -705,7 +705,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     if (loadingSlot != null && slot != null && slot !== loadingSlot) return;
     loadPending = false;
     const name = sectorNameFromEnvelope(payload);
-    setDestination('restore', name ? `Continue · ${name}` : RESTORE_DESTINATION);
+    setDestination('restore', name ? name : RESTORE_DESTINATION);
     restoredNamed = true;
   }
   /** game:scenePrepared and loading-time sector:enter refresh ONLY the ordinary Adventure slate. */
@@ -1043,7 +1043,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       return;
     }
     const done = Math.max(0, Math.min(total, view.completed));
-    setText(detail, done === total ? words : countedWords(words, done, total, watch));
+    setText(detail, countedWords('', done, total, watch).replace(/^ — /, ''));
     const changed = done !== watch.done || total !== watch.total;
     watch.done = done;
     watch.total = total;
@@ -1847,7 +1847,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     bus.on('save:loaded', () => {
       if (destinationRoute === 'restore' && !restoredNamed) {
         const name = sectorNameFromWorld(state && state.world && state.world.currentSectorId);
-        if (name) setDestination('restore', `Continue · ${name}`);
+        if (name) setDestination('restore', name);
       }
       restoredNamed = false;
     }),
