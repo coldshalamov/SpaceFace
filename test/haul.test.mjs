@@ -507,7 +507,7 @@ test('a ship shot dead beside a haul that lies still sticks once it has lain the
 });
 
 test('the wreck that carried a haul sticks to the next one, like the ships it carried', async t => {
-  const h = await boot(t, ({ enemy, crate }) => ({ core: crate(100, 60, { x: 0, z: 0 }), wasps: [enemy('wasp_swarmer', 90, -30), enemy('wasp_swarmer', 150, -30)] }), { hall: false });
+  const h = await boot(t, ({ enemy, crate }) => ({ core: crate(100, 60, { x: 0, z: 0 }), wasps: [enemy('wasp_swarmer', 90, -30), enemy('wasp_swarmer', 150, -30)] }));
   h.wake();
   for (const wasp of h.wasps) h.shootDead(wasp);
   h.run(HAUL.looseAgeTicks + 10);
