@@ -2262,9 +2262,6 @@ export class Sg02DynamicBodyOwner {
     return posX;
   }
 
-  // Returns false when a live attachment refuses the remove: the body stays in the world and
-  // this record stays managed, so the caller must not create a replacement — that would leave
-  // an orphaned body still stepped and colliding but invisible to every records-map consumer.
   // One body of the coincident-spawn scan. The cheap column tests (pose, reach window) run before
   // the record and entity reads.
   _notePartner(other) {
@@ -2316,6 +2313,9 @@ export class Sg02DynamicBodyOwner {
     }
   }
 
+  // Returns false when a live attachment refuses the remove: the body stays in the world and
+  // this record stays managed, so the caller must not create a replacement — that would leave
+  // an orphaned body still stepped and colliding but invisible to every records-map consumer.
   retireEntity(entity, destructionReceipt = null) {
     const rec = this.records.get(entity?.id);
     if (!rec || rec.entity !== entity || entity.alive !== false || !this._bodyPlugins.custody.mutationReady(this)) return false;
