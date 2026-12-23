@@ -265,6 +265,18 @@ test('the hail offers it, GIVE UP is honoured at speed and out of the cone, and 
   state.tick += 3 * systemCadenceTicks('lawSecurity');
   law.update(1 / 60, state);
   assert.equal(events(bus, 'law:surrenderOffer').length, 2);
+
+  // Taken in, the sheet cools, and a smaller crime than the first is a fresh stop too.
+  bus.emit('law:playerSurrender', {});
+  for (let i = 0; i < 260; i++) law.update(1 / 60, state);
+  assert.equal(state.lawSecurity.playerSurrender.phase, 'accepted');
+  state.player.heat = 0.45;
+  law.update(1 / 60, state);
+  state.player.heat = 0.7;
+  state.simTime += 60;
+  state.tick += 3 * systemCadenceTicks('lawSecurity');
+  law.update(1 / 60, state);
+  assert.equal(events(bus, 'law:surrenderOffer').length, 3);
 });
 
 test('giving up and running anyway spends the hail for a while', () => {

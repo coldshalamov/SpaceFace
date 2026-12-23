@@ -7126,9 +7126,11 @@ export const lawSecurity = {
     // stop is a new one with its own way out.
     const taken = own.playerSurrender;
     const heat = Number(state.player && state.player.heat) || 0;
-    if (taken && taken.phase === 'accepted' && (heat <= 0 || heat > taken.heat + 0.02)) {
-      delete own.playerSurrender;
-      own.surrenderLot = (Number(own.surrenderLot) || 0) + 1;
+    if (taken && taken.phase === 'accepted') {
+      if (heat <= 0 || heat > taken.heat + 0.02) {
+        delete own.playerSurrender;
+        own.surrenderLot = (Number(own.surrenderLot) || 0) + 1;
+      } else if (heat < taken.heat) taken.heat = heat; // the sheet cools: a crime from here is still an addition
     }
     const tier = wantedTierFor(state.player && state.player.heat);
     const custody = tier === WANTED_TIER.NETS || tier === WANTED_TIER.IMPOUND;

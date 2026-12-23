@@ -1,6 +1,6 @@
 // 13_JOBS_AND_HEISTS.md — Vesta, Heist: The Plate Straight from the Pour (wants Line Class V).
 // A colossal warship plate, still glowing, fresh out of the Pour. A thin line drags
-// it out with the yard on you; a Class V line walks it of the yard to Yusuf Tane's berth. "Don't read it. Fly it."
+// it out with the yard on you; a Class V line walks it out of the yard to Yusuf Tane's berth. "Don't read it. Fly it."
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits/heat, no job required.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';

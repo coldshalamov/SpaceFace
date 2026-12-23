@@ -149,8 +149,8 @@ export const heistVanesOwnHull = {
     const elapsed = now - this._liftedAt;
     const clearOfHook = dist(hull.pos, T.anchor);
 
-    // Run with it: clear of the yard inside the window, and Sker never forgets.
-    if (elapsed < T.reckoningS && clearOfHook >= T.runClearWu) {
+    // Run with it: clear of the yard, however long a thin line takes, and Sker never forgets.
+    if (clearOfHook >= T.runClearWu) {
       this._done = true;
       holdPlantOffer(this, 'vanesHull', false);
       state.world.vaneStance = 'enemy';
@@ -163,7 +163,7 @@ export const heistVanesOwnHull = {
       return;
     }
 
-    // Hold your ground through the whole sixty.
+    // Still in the yard after the whole sixty: you stood your ground.
     if (elapsed >= T.reckoningS && clearOfHook <= T.holdGroundWu) {
       this._settleSuccessor();
     }

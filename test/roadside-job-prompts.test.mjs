@@ -79,6 +79,19 @@ test("a new pilot's line lifts Vane's hull, and standing your ground takes the s
   h.close();
 });
 
+test('a thin line that needs longer than the sixty seconds still gets away with the hull', () => {
+  const h = boot(heistVanesOwnHull, VANES.sector, { x: VANES.anchor.x + 300, z: VANES.anchor.z });
+  h.tick(1);
+  const rope = { ownerId: 1, targetId: 2 };
+  h.state.combat.attachments.byId.a = rope;
+  h.tick(26); h.pick('run');
+  h.player.pos.x = VANES.anchor.x + 360; h.tick(50);
+  assert.equal(h.state.world.vaneStance, undefined, 'out of the yard, not yet clear of it');
+  h.player.pos.x = VANES.anchor.x + 900; h.tick(30);
+  assert.equal(h.state.world.vaneStance, 'enemy');
+  h.close();
+});
+
 test('the kid gets the lamps, and leaving takes the card down', () => {
   const h = boot(pl87Copycat, 'sector_ceres_belt', { x: 0, z: 0 });
   h.bus.emit('entity:killed', { killerId: 1, thrownByPlayer: true });
