@@ -63,8 +63,8 @@ export const CIRCUIT_EVENT = Object.freeze({
 export const CIRCUIT_SERVICES = Object.freeze([
   Object.freeze({
     id: 'armory',
-    label: 'Armory',
-    line: 'Open the bench for this stage. Leave it and the wave is skipped.',
+    label: 'Bench stop',
+    line: 'Skip a stage.',
   }),
   Object.freeze({
     id: 'repair',
@@ -610,8 +610,8 @@ export function circuitChoicesFor(run) {
         stage: circuit.service.stage,
         arenaId: null,
         fight: null,
-        label: 'Leave the bench',
-        line: 'The shopping stands. This stage is skipped — no wave.',
+        label: 'Leave the Bench',
+        line: 'Stage skipped.',
         wave,
         revision,
       }];

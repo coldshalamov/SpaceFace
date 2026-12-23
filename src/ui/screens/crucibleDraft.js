@@ -33,7 +33,7 @@ import { crucibleFittingDescription } from '../crucibleCombatReadout.js';
 import { decorateEntityNode, entityLabel } from '../entityResolver.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { injectCrucibleRefitLayouts } from '../orrery/crucible-refitLayouts.js';
-import { getPromptDevice } from '../bindings.js';
+import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from '../bindings.js';
 import { pickWords } from '../controlPrompts.js';
 import { binding as bindingCodes, formatBindingCode } from '../../data/inputBindingLabels.js';
 
@@ -715,14 +715,24 @@ export const crucibleRefitScreen = {
     this._panel = el('div', 'bench-deck');
     const head = el('header', 'bench-head');
     this._wallet = el('strong', 'bench-wallet');
-    head.append(el('h1', '', 'Bench'), this._wallet);
+    head.append(el('h1', 'bench-title', 'Bench'), this._wallet);
     this._rows = el('div', 'bench-rows');
     this._note = el('div', 'bench-note');
     this._note.setAttribute('role', 'status');
     this._note.setAttribute('aria-live', 'polite');
     this._done = el('button', 'bench-launch');
     this._doneName = el('span');
-    this._done.appendChild(this._doneName);
+    const keycap = el('span', 'bench-key');
+    keycap.setAttribute('aria-hidden', 'true');
+    const paintKey = () => {
+      const device = getPromptDevice();
+      keycap.hidden = device === 'touch';
+      keycap.dataset.keycap = device === 'gamepad' ? gamepadGlyphForAction('accept') : 'Enter';
+    };
+    paintKey();
+    this._offKey?.();
+    this._offKey = onPromptControlsChanged(paintKey);
+    this._done.append(this._doneName, keycap);
     this._extract = el('button', 'bench-extract');
     this._extractName = el('span');
     this._extract.appendChild(this._extractName);
@@ -862,6 +872,7 @@ export const crucibleRefitScreen = {
   dispose() {
     this.onHide();
     this._ackOff?.forEach(off => off());
+    this._offKey?.();
     this._ackOff = [];
     for (const control of [this._doneActivation, this._doneHold, this._extractActivation, this._extractHold]) control?.dispose();
     this._pendingRefit = null;
@@ -1006,7 +1017,7 @@ export const crucibleRefitScreen = {
     this._picker('route', 'Circuit', choices, null, choice => {
       const service = CIRCUIT_SERVICES.find(entry => entry.id === choice.serviceId);
       const price = choice.kind === 'salvage' ? CIRCUIT_EVENT.salvageCost : service?.cost;
-      const label = choice.serviceId === 'armory' ? 'Bench stop' : choice.label;
+      const label = choice.label;
       const detail = price ? price + ' Scrap' : choice.kind === 'route' && !choice.node ? circuitArenaLine(choice.arenaId) : '';
       return this._action('route', label, detail, () =>
         this._emitIntentAndRefresh(this._ctx, 'run:draftPickRequested', { offerId: choice.id }));

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { gamepadGlyphForAction, getPromptDevice, setPromptDevice } from '../src/ui/bindings.js';
 import { benchStop } from './helpers/bench-stop.mjs';
 import { installDom } from './helpers/mini-dom.mjs';
 import { crucibleRefitScreen, walkOrStayLines } from '../src/ui/screens/crucibleDraft.js';
@@ -36,6 +37,23 @@ test('Stay owns a lost Enter and disarms Walk until the next door', t => {
   screen._done.click();
   tick();
   assert.equal(state.run.wave, 21);
+});
+
+test('Launch names the current accept key and clears it on touch', t => {
+  const previous = getPromptDevice();
+  t.after(() => setPromptDevice(previous));
+  const { screen } = door(t);
+  screen._stay.click();
+  const cap = screen._done.children.find(node => node.className === 'bench-key');
+  setPromptDevice('kbm');
+  assert.equal(cap.dataset.keycap, 'Enter');
+  setPromptDevice('gamepad');
+  assert.ok(cap.dataset.keycap);
+  assert.equal(cap.dataset.keycap, gamepadGlyphForAction('accept'));
+  setPromptDevice('touch');
+  assert.equal(cap.hidden, true);
+  setPromptDevice('kbm');
+  assert.equal(cap.hidden, false);
 });
 
 for (const device of ['mouse', 'touch', 'F', 'X']) {

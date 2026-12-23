@@ -5,17 +5,22 @@ const root = 'html body #screens > .k-screen.sf-workshop';
 export const REFIT_CSS = `
 ${root} {
   display:block; padding:0; overflow:hidden; color:#faf6eb;
-  background:#0b161e url("${lift}") 76% 46% / cover no-repeat;
+  /* The centre of the painted lift is halfway across the room, 55% down. */
+  --cradle-x:75vw;
+  background:linear-gradient(90deg,#070e14 25%,transparent 55%),
+    #070e14 url("${lift}") calc(var(--cradle-x) - 50vw) 50% / 100vw 100% no-repeat;
   font:650 clamp(16px,1.35vw,24px)/1.15 var(--dp-face-read,"Instrument Sans",sans-serif);
   --face:var(--dp-face-stencil,"SpaceFace Stencil",sans-serif);
   --gold:#ffbf37;
 }
+${root}.is-door { background:#070e14 url("${lift}") center / cover no-repeat }
 ${root}::before,${root}::after,${root} [hidden]{ display:none!important }
-.sf-workshop .lift-ship{ position:absolute; left:76%; top:46%; transform:translate(-50%,-50%); width:max(23vw,41vh); filter:drop-shadow(6px 10px 9px #000c); }
+.sf-workshop .lift-ship{ position:absolute; left:var(--cradle-x); top:55%; transform:translate(-50%,-50%); width:min(16.5vw,30vh); filter:drop-shadow(6px 10px 9px #000c); }
 .sf-workshop .bench-deck { position:relative; box-sizing:border-box; height:100%; width:56%; padding:5vh 3.6vw 4vh;
   display:flex; flex-direction:column; gap:1.5vh; background:linear-gradient(90deg,#040c12b8,#04101a86 85%,transparent); }
 .sf-workshop .bench-head { display:flex; align-items:baseline; justify-content:space-between; margin-bottom:2vh }
-.sf-workshop h1 { margin:0; font:normal min(5.65vw,10vh)/1 var(--face); text-transform:uppercase; }
+${root} .bench-title { margin:0; color:white; font:400 min(5.65vw,10vh)/1 var(--face) !important;
+  text-transform:uppercase !important; letter-spacing:-.01em !important; }
 .sf-workshop .bench-wallet { color:var(--gold); font-size:1.4em }
 .sf-workshop button { border:0; border-radius:0; background:transparent; color:inherit; font:inherit; cursor:pointer; touch-action:manipulation; position:relative }
 .sf-workshop button:hover:not(:disabled),.sf-workshop button:focus-visible { background-color:#fac85a1a; color:#ffcd57 }
@@ -31,17 +36,20 @@ ${root}::before,${root}::after,${root} [hidden]{ display:none!important }
 .sf-workshop .bench-action[aria-disabled=true] span { color:#c2c4be }
 .sf-workshop .bench-patch,.sf-workshop .bench-sale { margin:0 10% 0 33%; min-height:6.2vh; border-top:1px dashed #d2d6ca44; color:#87e9e4; font-size:.88em }
 .sf-workshop .bench-note { color:#f2e4c9; font-size:.87em }
-.sf-workshop .bench-launch { flex:none; order:5; margin-top:auto; background:linear-gradient(90deg,transparent 1.4vw,var(--gold) 1.4vw),
+.sf-workshop .bench-launch { display:flex; align-items:center; justify-content:space-between; flex:none; order:5; margin-top:auto; background:linear-gradient(90deg,transparent 1.4vw,var(--gold) 1.4vw),
   repeating-linear-gradient(-45deg,#100f09 0 7px,var(--gold) 7px 14px);
   color:#141106; padding:0 2.6vw; height:9vh; min-height:48px; font:normal 1.3em var(--face); text-transform:uppercase; text-align:left;
   clip-path:polygon(0 0,98% 0,100% 18%,100% 100%,2% 100%,0 82%); }
 .sf-workshop .bench-launch:is(:hover,:focus,:focus-visible):not(:disabled) { color:#171105; outline:3px solid white; outline-offset:-4px; --gold:#ffcd57 }
+.sf-workshop .bench-key { border:1px solid #12121366; background:#12121312; border-radius:3px; padding:5px 7px;
+  font:600 12px/1 var(--dp-face-read); text-transform:none; letter-spacing:0; }
+.sf-workshop .bench-key::before { content:attr(data-keycap) }
 .sf-workshop .bench-launch:disabled { opacity:.65 }
 @media (max-aspect-ratio: 6/5) {
-  ${root} { background-position:76% 50%; font-size:17px }
+  ${root} { background:url("${lift}") center / cover no-repeat #070e14; font-size:17px }
   .sf-workshop .bench-deck { width:100%; padding:4vh 5vw; background:#040b11cc; gap:1vh }
   .sf-workshop .bench-head { flex-direction:column; height:15vh; justify-content:center; gap:1vh }
-  .sf-workshop h1 { font-size:10vw }
+  ${root} .bench-title { font-size:10vw !important }
   .sf-workshop .lift-ship { top:11%; left:79%; width:37vw; z-index:1 }
   .sf-workshop .bench-line { grid-template-columns:44px 1fr 44px; padding:6px 0 }
   .sf-workshop .bench-label { grid-column:1/-1; font-size:13px; text-align:center }
