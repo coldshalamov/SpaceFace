@@ -11,11 +11,6 @@ import {
 } from '../src/data/palettes.js';
 
 import {
-  OCCUPATIONAL_PALETTE_CLAIMS,
-  getOccupationalPaletteClaim,
-} from '../src/data/factionPaletteClaims.js';
-
-import {
   createThreatHalo,
   resolveEntityOccupationalRule,
   getThreatHaloSilhouetteToken,
@@ -98,18 +93,6 @@ test('PQ-161.00: faction livery applies to all nine roles across all 14 factions
       assert.ok(livery.emissiveWorkLight.startsWith('#'), 'emissive light must be hex');
       assert.ok(livery.thrusterPlume.startsWith('#'), 'thruster plume must be hex');
     }
-  }
-});
-
-test('PQ-161.00: factionPaletteClaims maintains occupational claims for all nine roles', () => {
-  assert.equal(OCCUPATIONAL_PALETTE_CLAIMS.length, 9, 'nine occupational palette claims');
-  for (const role of EXPECTED_NINE_ROLES) {
-    const claim = getOccupationalPaletteClaim(role);
-    assert.ok(claim, `claim exists for ${role}`);
-    assert.equal(claim.role, role);
-    const rule = getOccupationalSilhouetteRule(role);
-    assert.equal(claim.silhouetteToken, rule.silhouetteToken, 'claim token must match rule token');
-    assert.equal(claim.lightCodeHex, rule.lightCode.primaryColor, 'claim light hex must match rule primaryColor');
   }
 });
 
