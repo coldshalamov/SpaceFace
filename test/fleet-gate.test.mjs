@@ -724,7 +724,11 @@ function landingFixture(t) {
     'assets/ships/release/release_manifest.json', 'assets/ships/release/render-packages/ship/render.glb',
     'assets/ships/release/render-packages/_shared/images/hull.ktx2',
     'assets/ui/generated/title/hangar-x3.webp', 'assets/ui/brand/punk-mark.webp',
-    'assets/ships/release/render-packages/ship/render-package.json', 'server.js', 'vercel.json', 'unrelated']) write(path, 'fixture');
+    'assets/ships/release/render-packages/ship/render-package.json', 'server.js', 'vercel.json', 'unrelated',
+    'assets/background/foundry-light-bake.bin', 'assets/background/foundry-light-bake.json',
+    'assets/background/env/deep_space_2k.hdr', 'assets/background/env/deep_space_2k.f16.bin',
+    'assets/background/env/deep_space_2k.f16.json', 'assets/ships/parts/parts_manifest.json',
+    'tools/blender/forge/pickups/pickup_kit.py', 'tools/blender/forge/forge.py']) write(path, 'fixture');
   write('scripts/fresh.mjs', `
     import { readFileSync } from 'node:fs';
     if (process.argv[2] !== '--check' || readFileSync('docs/MODULE_MAP.md', 'utf8') !== 'fixture') process.exit(11);
