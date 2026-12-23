@@ -339,7 +339,6 @@
         "test/fb-light-director-wired.test.mjs": 5,
         "test/fb-module-dead-fields.test.mjs": 1,
         "test/fb-one-kill-recorder.test.mjs": 1,
-        "test/fb-pursuit-slot-reachable.test.mjs": 3,
         "test/fb-save-slot-label-still.test.mjs": 1,
         "test/fb-statistics-screen.test.mjs": 2,
         "test/fb-video-audio-parity.test.mjs": 7,
