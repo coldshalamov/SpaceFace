@@ -120,6 +120,27 @@ test('the round-1 breath carries the first card only; the first bet is after rou
   assert.equal(game.state.run.telemetry.kilnWager.paid, 120);
 });
 
+test('the flight deck never resurrects the Kiln card; arena-event wagers still offer', t => {
+  const { state, bus, deck, tick } = play(t);
+  bus.emit('swarm:eventTelegraphed', {
+    eventId: 'kiln', wave: 1, name: 'MADAME KILN · FREE BET',
+    telegraph: 'Clear for +10% Scrap', wager: { score: 0, timeout: 'refuse' },
+    deadlineAt: state.simTime + 6,
+  });
+  tick(); tick();
+  assert.equal(deck.size, 0, 'no Kiln card, no digit keys, no auto-pass clock in flight');
+  // The deck keeps its other uses: a real arena-event wager still offers and settles.
+  bus.emit('swarm:eventTelegraphed', {
+    eventId: 'test-event', wave: 1, name: 'Test Event',
+    telegraph: 'Hold on.', wager: { score: 50, timeout: 'refuse' },
+    deadlineAt: state.simTime + 6,
+  });
+  assert.equal(deck.size, 1, 'an arena-event wager still takes the deck');
+  bus.emit('swarm:event', { eventId: 'test-event' });
+  tick();
+  assert.equal(deck.size, 0, 'the arena offer retires on settle');
+});
+
 test('the course row picks the bet, and every line Kiln speaks is eight words or fewer', () => {
   assert.equal(kilnWagerIdForRound(2, false), null, 'no bet before round 3');
   assert.equal(kilnWagerIdForRound(3, false), 'clean', 'the first bet, after round 2');
