@@ -214,7 +214,7 @@ test('the Foundry admits stored room light without additive pools or practical-l
     assert.equal(Math.round(islands.getY(index) * 255), blocks[index][9] ?? STEEL.rolled);
   }
   for (const { start } of breaches) assert.deepEqual([blocks[start][8], blocks[start + 2][8]], [STEEL.cheekTagged, STEEL.cheek]);
-  for (const name of ['blast door leaves', 'press rams', 'bridge crane', 'escapement wheel']) {
+  for (const name of ['gatehouse roof', 'blast door leaves', 'press rams', 'press frames', 'press jaws', 'bridge crane', 'escapement wheel']) {
     assert.equal(set.root.getObjectByName('Foundry ' + name).material, machines.material, `${name} is lit as the machines are`);
   }
   const shader = { ...THREE.ShaderLib.standard, uniforms: {} };

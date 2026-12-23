@@ -65,12 +65,20 @@ test('Foundry work lights sit below warnings and the crane hands off the same ho
   t.after(() => set.dispose());
   await set.ready;
   const find = name => set.root.getObjectByName('Foundry ' + name);
-  const work = find('work-lamp lenses').material.color;
-  const warning = find('blast door lamps').material.color;
+  const workMesh = find('work-lamp lenses');
+  const warningMesh = find('blast door lamps');
+  assert.equal(workMesh.material, warningMesh.material, 'work and warning lenses share the one unlit material');
+  for (const name of ['bank marker lenses', 'press lamps', 'press tell bars', 'live hearth and mouths', 'escapement pit']) {
+    assert.equal(find(name).material, workMesh.material, `${name} shares the one unlit material`);
+  }
+  const lensTint = mesh => new THREE.Color().fromBufferAttribute(mesh.geometry.attributes.color, 4)
+    .multiplyScalar(1 / 2.85).multiply(mesh.material.color);
+  const work = lensTint(workMesh);
+  const warning = lensTint(warningMesh);
   const core = foundryCoreColor();
   assert.ok(work.r < 1 && warning.r > 1 && core.r > warning.r);
   const drop = find('billet drop zone');
-  assert.equal(drop.material.customProgramCacheKey(), find('blast door lamps').material.customProgramCacheKey());
+  assert.equal(drop.material.customProgramCacheKey(), warningMesh.material.customProgramCacheKey());
   assert.ok(drop.material.transparent && !drop.material.depthWrite);
   const { position, color } = drop.geometry.attributes;
   set.warnCrane({ entityId: 5, x: 150, z: 280, radius: 40, releaseAt: 2 });

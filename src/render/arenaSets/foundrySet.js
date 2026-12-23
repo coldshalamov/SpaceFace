@@ -905,14 +905,15 @@ function buildDropStencil() {
 }
 
 // Recessed glass and its dark metal seat occupy the old unit lens box.
-function buildLampLens() {
+function buildLampLens(tint = null) {
   const geometry = new THREE.PlaneGeometry(1, 1, 2, 2).rotateX(-Math.PI / 2);
   const p = geometry.attributes.position, colors = [];
+  const tr = tint ? tint.r : 1, tg = tint ? tint.g : 1, tb = tint ? tint.b : 1;
   for (let i = 0; i < p.count; i++) {
     const centre = i === 4;
     const gain = centre ? 2.85 : i % 2 ? .24 : .025;
     p.setY(i, centre ? .5 : i % 2 ? .15 : -.5);
-    colors.push(gain, gain, gain);
+    colors.push(gain * tr, gain * tg, gain * tb);
   }
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   return geometry;
@@ -929,9 +930,9 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
   }
   const machinery = steelBlocks(root, 'Foundry machinery and trusses', simpleBox, steel, rows, true, false);
   // Floor zones: bay outlines, lanes, door chevrons, gap thresholds, smelter grates (flat paint).
-  const lenses = blocks(root, 'Foundry work-lamp lenses', fixtures.lens, fixtures.lamp,
+  const lenses = blocks(root, 'Foundry work-lamp lenses', fixtures.workLens, fixtures.lamp,
     lamps.filter(row => !LIVE_PRESS_LAMP_ROWS.includes(row)), false, false);
-  const gateRoof = blocks(root, 'Foundry gatehouse roof', simpleBox, steel, LEVEL_ROWS.roof, true, false);
+  const gateRoof = steelBlocks(root, 'Foundry gatehouse roof', simpleBox, steel, LEVEL_ROWS.roof, true, false);
   return { machinery, gateRoof, lenses, rows };
 }
 
@@ -1509,16 +1510,17 @@ function* createFoundrySetSteps(scene, {
   const backdrop = createFoundryBackdrop(root, own, GANTRIES, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, loadSetTexture
     && (path => loadSetTexture(path).then(texture => (active() ? texture : (texture?.dispose?.(), null)))));
   backdrop.set(foundryBackdropForRound(runRound));
+  // One opaque unlit material for every lamp lens, warning beacon, press tell bar, hearth, mouth,
+  // press bed and escapement pit. Per-fixture brightness is baked into vertex colours (and press
+  // state into instanceColour) so repeated housing lenses stay below bloom while door warnings keep
+  // their bright cores, all sharing the boss tint cell and breaker blackout scalar.
   const fixtures = {
     lens: own(buildLampLens()),
-    lamp: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(0.55) })),
+    workLens: own(buildLampLens(new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(0.55))),
+    warningLens: own(buildLampLens(new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(1.15))),
+    lamp: own(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })),
   };
-  // Repeated housing lenses stay below bloom. Door and crane warnings keep
-  // their bright cores and the same boss tint, with no extra lamp draws.
-  const warningLens = own(fixtures.lamp.clone());
-  warningLens.color.setHex(FOUNDRY_LIGHT.lampCore).multiplyScalar(1.15);
   useLampTint(fixtures.lamp, lampTint);
-  useLampTint(warningLens, lampTint);
   const box = machinedBoxGeometry();
   const simpleBox = own(buildSimpleBoxGeometry());
   const machineBox = own(buildMachineBoxGeometry());
@@ -1628,14 +1630,13 @@ function* createFoundrySetSteps(scene, {
   const hiddenLamps = new Uint8Array(lampSeats.length);
   const tallyBoard = createFoundryTallyBoard(root, own);
   const { rows: heatRows, fixtures: heatFixtures, pressRow: pressGlowRow, shaftRow } = foundryHeatRows();
-  // The fire keeps its baked falloff in vertex colours; hearth, mouths, beds and the Escapement's pit share the material.
-  const heatMaterial = own(new THREE.MeshBasicMaterial({ toneMapped: false, vertexColors: true }));
+  // The fire keeps its baked falloff in vertex colours; hearth, mouths, beds, the Escapement's pit
+  // and all opaque lamps share the single unlit material (1-instance batches match the lamp shader).
   const heat = createFoundryHeatGeometry(heatRows, 'sf-foundry-heat');
   const pit = createFoundryHeatGeometry(foundryEscapementPitRows(), 'sf-foundry-escapement-pit');
-  const heatMesh = freezeStaticMatrix(new THREE.Mesh(own(heat.geometry), heatMaterial));
-  heatMesh.name = 'Foundry live hearth and mouths';
+  const heatMesh = blocks(root, 'Foundry live hearth and mouths', own(heat.geometry), fixtures.lamp,
+    [[0, 0, 0, 1, 1, 1]], false, false);
   heatMesh.frustumCulled = false; // it spans the hall
-  root.add(heatMesh);
   const heatColor = new THREE.Color(GRATE_GLOW_HEX.cold);
   for (const row of pressGlowRow.values()) heat.setRow(row, heatColor);
   heat.setRow(shaftRow, heatColor.setHex(HEARTH_HEX.swell));
@@ -1703,7 +1704,7 @@ function* createFoundrySetSteps(scene, {
     craneTrolley.computeBoundingSphere();
   };
   const stencilDrop = buildDropStencil();
-  const dropMaterial = own(warningLens.clone());
+  const dropMaterial = own(fixtures.lamp.clone());
   dropMaterial.transparent = true;
   dropMaterial.depthWrite = false;
   dropMaterial.color.setScalar(1);
@@ -1717,9 +1718,8 @@ function* createFoundrySetSteps(scene, {
   // The crane and the Escapement are hall furniture: drawn on their hall-local seats in every round
   // and between rounds, at rest until the hall's machine clock runs (the presses do the same).
   const escapement = blocks(root, 'Foundry escapement wheel', createFoundryEscapementGeometry(), steel, ESCAPEMENT_WHEEL_ROW, false, true);
-  const escapementPit = freezeStaticMatrix(new THREE.Mesh(own(pit.geometry), heatMaterial));
-  escapementPit.name = 'Foundry escapement pit';
-  root.add(escapementPit);
+  const escapementPit = blocks(root, 'Foundry escapement pit', own(pit.geometry), fixtures.lamp,
+    [[0, 0, 0, 1, 1, 1]], false, false);
   const paintPit = hex => {
     heatColor.setHex(hex);
     for (let i = 0; i < ESCAPEMENT_PIT_SECTORS; i++) pit.setRow(i, heatColor);
@@ -1744,7 +1744,7 @@ function* createFoundrySetSteps(scene, {
   const walls = own(steelBlocks(root, 'Foundry bank foundations', box, steel,
     Array(BANK_CAPACITY * 9).fill(blank), true, true));
   let publishBankSightlineCutaway = null;
-  const bankLenses = own(blocks(root, 'Foundry bank marker lenses', fixtures.lens, fixtures.lamp,
+  const bankLenses = own(blocks(root, 'Foundry bank marker lenses', fixtures.workLens, fixtures.lamp,
     Array(BANK_CAPACITY * 2).fill(blankUncolored), false, false));
   walls.count = bankLenses.count = 0;
   const pose = new THREE.Object3D();
@@ -1761,6 +1761,7 @@ function* createFoundrySetSteps(scene, {
   let elapsed = 0;
   let lightElapsed = 0;
   let breakerAt = null;
+  let lastUnlitGain = 1;
   let housePulse = 0;
   let machineStartedAt = null;
   // R13-6: per-press trap clocks — `{ originS, tellS, surgeS }` in machine-elapsed units,
@@ -1779,7 +1780,7 @@ function* createFoundrySetSteps(scene, {
   const gateDoor = doors.find(d => d.door.opening === true) || null;
   const leaves = own(steelBlocks(root, 'Foundry blast door leaves', simpleBox, steel,
     Array(doors.length * 4).fill(blank), true, false));
-  const doorLamps = own(blocks(root, 'Foundry blast door lamps', fixtures.lens, warningLens,
+  const doorLamps = own(blocks(root, 'Foundry blast door lamps', fixtures.warningLens, fixtures.lamp,
     Array(doors.length * 2).fill(blankUncolored), false, false));
   const updateDoorMotion = createFoundryDoorMotion({
     doors, leaves, doorLamps, leafColor: LEVEL_COLORS.leaf, hazardColor: LEVEL_COLORS.hazard,
@@ -1879,16 +1880,14 @@ function* createFoundrySetSteps(scene, {
     const scale = press.yaw % 2 === 1 ? PRESS_BEACON_SCALE_ALONG_X : PRESS_BEACON_SCALE_ALONG_Z;
     return lamps.map(([x, y, z]) => [x, y, z, scale[0], scale[1], scale[2]]);
   });
-  const pressLampMaterial = own(new THREE.MeshBasicMaterial({ color: 0xffffff }));
-  useLampTint(pressLampMaterial, lampTint);
-  const pressLamps = own(blocks(root, 'Foundry press lamps', fixtures.lens, pressLampMaterial,
+  const pressLamps = own(blocks(root, 'Foundry press lamps', fixtures.lens, fixtures.lamp,
     enlargedPressLampRows, false, false));
-  // Four corner tell bars on every live press yoke, sharing pressLampMaterial and lamp state.
+  // Four corner tell bars on every live press yoke, sharing fixtures.lamp and lamp state.
   // Give the tell bar geometry a constant vertex colour so it matches pressLamps' USE_COLOR program.
   const tellBarGeometry = own(simpleBox.clone());
   tellBarGeometry.setAttribute('color', new THREE.Float32BufferAttribute(
     new Float32Array(tellBarGeometry.attributes.position.count * 3).fill(1.45), 3));
-  const pressTellBars = own(blocks(root, 'Foundry press tell bars', tellBarGeometry, pressLampMaterial,
+  const pressTellBars = own(blocks(root, 'Foundry press tell bars', tellBarGeometry, fixtures.lamp,
     PRESS_TELL_BAR_ROWS, false, false));
   pressTellBars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PRESS_TELL_BAR_ROWS.length * 3), 3);
   pressTellBars.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -2073,7 +2072,6 @@ function* createFoundrySetSteps(scene, {
     // The deck is a lit surface: the stored pools reach it and the hemisphere fill
     // keeps it from going black; hazard paint keeps its lower response so hulls stay ahead of it.
     const deck = markWideReceiver(own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true, floorLightResponse: FOUNDRY_DECK_LIGHT_RESPONSE, lambert: cheapMat })));
-    const structure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: structureSteel, lambert: cheapMat }));
     const painted = own(makeFoundryStoredLightMaterial(paint, storedLight, { floor: true, floorLightResponse: FOUNDRY_PAINT_LIGHT_RESPONSE, lambert: true }));
     const joint = markWideReceiver(own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true, lambert: true })), { underlay: true });
     const stenciled = own(makeFoundryStoredLightMaterial(stencil, storedLight, { floor: true, floorLightResponse: 0.8, lambert: true }));
@@ -2086,23 +2084,29 @@ function* createFoundrySetSteps(scene, {
     // The slat grates and the rams' rack faces are lit as the deck is, by the light stored at their place in the hall.
     const grates = own(makeFoundryStoredLightMaterial(grateMaterial, storedLight, { floor: true, lambert: true }));
     const racks = own(makeFoundryStoredLightMaterial(rackMaterial, storedLight, { floor: true, lambert: true }));
-    const materials = new Map([[steel, structure], [paint, painted], [grout, joint], [stencil, stenciled],
+    const materials = new Map([[paint, painted], [grout, joint], [stencil, stenciled],
       [grateMaterial, grates], [rackMaterial, racks]]);
-    // Keep the authored foot, face and worn lip on every machine. The wheel
+    // Keep the authored foot, face and worn lip on every machine. The gatehouse roof, wheel
     // and crane use the same box coordinates and steel as the press and walls.
     // Everything the pilot steers around takes the shop fill, so it stands off the deck.
     const tintedStructure = own(makeFoundryStoredLightMaterial(steel, storedLight,
       { wornSteel: structureSteel, instanceTint: true, lambert: cheapMat, fill: FOUNDRY_STRUCTURE_FILL }));
-    for (const mesh of [machinery, walls, leaves, ramMesh, frameMesh, jawMesh, escapement, crane, craneHouse, craneTrolley]) {
+    for (const mesh of [machinery, gateRoof, walls, leaves, ramMesh, frameMesh, jawMesh, escapement, crane, craneHouse, craneTrolley]) {
       mesh.material = tintedStructure;
     }
     tiles.material = deck;
+    const propMaterials = new Map();
     for (const object of root.children) {
       const material = materials.get(object.material);
       if (object !== tiles && material) object.material = material;
       else if (object.isMesh && /^Foundry (static props|panel racks|maintenance gantries|bay |conveyor truss|cargo)/.test(object.name)
         && !Array.isArray(object.material)) {
-        object.material = own(makeFoundryStoredLightMaterial(object.material, storedLight, { wornSteel: structureSteel, lambert: cheapMat }));
+        let next = propMaterials.get(object.material);
+        if (!next) {
+          next = own(makeFoundryStoredLightMaterial(object.material, storedLight, { wornSteel: structureSteel, lambert: cheapMat }));
+          propMaterials.set(object.material, next);
+        }
+        object.material = next;
       }
     }
     renderer.initTexture?.(storedLight.uniforms.foundryLayers.value);
@@ -2112,6 +2116,10 @@ function* createFoundrySetSteps(scene, {
 
   function updateCargo() {
     for (const { batch, poses, primitive } of cargo) {
+      if (!cargoVisibility) {
+        batch.count = 0;
+        continue;
+      }
       let count = 0;
       for (let i = 0; i < poses.length; i++) {
         const beltIndex = Math.floor(i / CRATES_PER_BELT);
@@ -2172,7 +2180,7 @@ function* createFoundrySetSteps(scene, {
       const frameChanged = publishFrameCutaway(camera, focusWorld);
       const jawChanged = publishJawCutaway(camera, focusWorld);
       const tellBarChanged = publishTellBarCutaway(camera, focusWorld);
-      syncPressRacks();
+      if (ramChanged) syncPressRacks();
       const craneHouseChanged = publishCraneHouseCutaway(camera, focusWorld);
       const railChanged = publishRailCutaway(camera, focusWorld);
       const trolleyChanged = publishTrolleyCutaway(camera, focusWorld);
@@ -2614,7 +2622,10 @@ function* createFoundrySetSteps(scene, {
         storedLight.dials.z *= lit;
         storedLight.housePulse.value *= lit;
         storedLight.works.y = lit;
-        heatMaterial.color.setScalar(lit);
+        if (lit !== lastUnlitGain) {
+          lastUnlitGain = lit;
+          fixtures.lamp.color.setScalar(lit);
+        }
         storedLight.eventLight.setSustainedGain(storedLight.dials.y);
         WARNING_LIGHTS.forEach((light, i) => {
           let level = 0;
