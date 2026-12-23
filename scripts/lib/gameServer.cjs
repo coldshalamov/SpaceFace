@@ -83,6 +83,23 @@ function pipeStaticFile(file, res, range) {
   stream.pipe(res);
 }
 
+/**
+ * A module with one dash or arrow anywhere in it is held by the browser at two bytes a character for the
+ * whole session, and three source files in four have one. The same character written \uXXXX means the same
+ * thing in a string, a template, a pattern or a comment, and leaves the file at one byte a character. The
+ * release bundle and the worker bundle are already written this way. String.raw is the one place where the
+ * two differ, so a file that uses it goes out as it is.
+ */
+function asciiModuleSource(bytes) {
+  let plain = true;
+  for (let i = 0; i < bytes.length; i++) if (bytes[i] > 127) { plain = false; break; }
+  if (plain) return bytes;
+  const text = bytes.toString('utf8');
+  if (text.includes('String.raw')) return bytes;
+  return Buffer.from(text.replace(/^\ufeff/, '')
+    .replace(/[^\x00-\x7f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`), 'latin1');
+}
+
 // Dev-source freshness watch roots (used by /__dev_freshness for manual diagnostics).
 // Watching source/UI roots only — never scan large asset/build dirs.
 const DEV_FRESHNESS_ROOTS = Object.freeze(['index.html', 'src', 'styles']);
@@ -1226,6 +1243,12 @@ function createGameServer(opts) {
       } else if (!mutableText) {
         headers['Content-Length'] = stats.size;
       }
+      if (mutableText && /\.m?js$/i.test(relativePath) && method === 'GET') {
+        const body = asciiModuleSource(useAsync ? await fsp.readFile(file) : fs.readFileSync(file));
+        res.writeHead(200, headers);
+        res.end(body);
+        return;
+      }
       res.writeHead(range ? 206 : 200, headers);
       if (video && method === 'HEAD') { res.end(); return; }
       // GLBs routinely carry tens of megabytes of embedded KTX2 data. A whole-file read stages a
@@ -1247,6 +1270,7 @@ function createGameServer(opts) {
 
 module.exports = {
   MIME,
+  asciiModuleSource,
   DEV_FRESHNESS_ROOTS,
   createGameServer,
   isInsideRoot,

@@ -106,7 +106,10 @@ function ifNoneMatchSatisfied(requestEtag, etag) {
 }
 
 function resolveStaticCacheHeaders(relativePath, stats, requestHeaders = {}, options = {}) {
-  const etag = makeWeakEtag(stats);
+  // Modules are rewritten as they are served (gameServer.cjs asciiModuleSource). The mark keeps a profile
+  // that cached the plain text of an unchanged file from being told it is still current.
+  const plain = makeWeakEtag(stats);
+  const etag = plain && /^\.m?js$/.test(extname(relativePath)) ? plain.replace('W/"', 'W/"ascii-') : plain;
   const appSourceImmutable = options && options.appSourceImmutable === true;
   const cacheControl = appSourceImmutable && isImmutableAppSource(relativePath)
     ? 'public, max-age=31536000, immutable'
