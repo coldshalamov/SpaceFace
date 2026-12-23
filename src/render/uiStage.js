@@ -650,7 +650,7 @@ function presentStageWorld({ render, state, frameDt = 0 } = {}) {
     return false;
   }
 
-  if (!stage.hullDrawn) publishStatus(request, stage.liveFailed ? 'unavailable' : 'loading');
+  if (!stage.hullDrawn) publishStatus(request, stage.phase === 'failed' || stage.phase === 'no-hull' ? 'unavailable' : 'loading');
   // A drawn frame is not a SEEN frame. A host can hide the world canvas — the reference-frame
   // capture does exactly that, and a forced-colours or reduced-transparency host may too — and a
   // screen that faded its authored plate out for a stage nobody can see is a black screen. Report

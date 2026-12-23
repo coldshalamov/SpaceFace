@@ -1953,7 +1953,7 @@ export const ui = {
     const { screenManager } = registrationCycle;
     runner.registerLane(createScreenPrewarmLane({
       peek: () => (isScreenRegistrationCycleCurrent(registrationCycle) ? this._nextScreenPrewarm() : null),
-      shift: () => { this._screenPrewarmQueue.splice(this._screenPrewarmQueue.indexOf(this._nextScreenPrewarm()), 1); },
+      shift: (id) => { this._screenPrewarmQueue = this._screenPrewarmQueue.filter(each => each !== id); },
       mount: (id) => {
         try { screenManager.prewarm(id); }
         catch (e) { dedupError('ui.screen-prewarm', '[ui] screen mount prewarm', e); }

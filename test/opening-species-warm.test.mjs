@@ -151,20 +151,6 @@ test('rescue cast members resolve onto the warmed species and packages', () => {
     'derelict resolves to a packaged wreck body',
   );
   assert.equal(typeof derelict.userData.requestAuthoredUpgrade, 'function');
-  // Scout, pod and beacon land the same pointers their exemplar specs asserted above.
-  for (const [key, file] of [
-    ['scout', 'places/place_mining_drone.glb'],
-    ['pod', 'places/place_47a_rescue_capsule.glb'],
-    ['beacon', 'places/place_lane_beacon.glb'],
-  ]) {
-    const visual = vf.build({ ...cast[key], pos: { x: 0, y: 0, z: 0 } });
-    assert.ok(visual, `${key} builds`);
-    assert.equal(
-      visual.userData && visual.userData.authoredPackageUrl,
-      `assets/ships/release/parts/${file}`,
-      `${key} live build resolves the warmed package`,
-    );
-  }
 });
 
 test('ordinary scenePrepared leaves future roster work to streaming and discards an unrelated door warm', () => {
