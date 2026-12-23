@@ -38,7 +38,7 @@ import {
 } from '../world/encounterCausality.js';
 import { getFarActor, removeFarRecord } from '../world/farActorTable.js';
 import { rememberChainDeath, bindChainWreck, clearChainWreckWitnesses } from '../combat/killCausality.js';
-import { announceWreckSettled, settleFacts } from '../combat/haulState.js';
+import { announceWreckSettled, noteHaulLeavings, settleFacts } from '../combat/haulState.js';
 import { WARM_FREIGHTER_HOST, warmFreighterCollisionModel, warmFreighterWorldScale } from '../data/warmFreighter.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { wreckHulkBodyUpgrade } from '../data/wreckHulkCollision.js';
@@ -2104,7 +2104,7 @@ export const aftermathWrecks = {
     bindChainWreck(this.state, marker.markerId, entity);
     // Same kill tick, companion body. A slam's seam pieces stay the whole story (the kill
     // never reaches this path); the player's own memorial hull is exempt in the shard call.
-    this._spawnArenaKillShard(marker, run, runWave);
+    noteHaulLeavings(this.state, settled, this._spawnArenaKillShard(marker, run, runWave));
     // Last: the shard takes its mass out of this wreck, and that gives the wreck a new body.
     announceWreckSettled(this.bus, settled, [entity]);
     return entity;

@@ -315,6 +315,7 @@ export function heldBreakupBody(state, entityId) {
 
 export function keepBreakupBody(state, body) {
   if (!body || body.alive === false) return false;
+  if (body._haul) return true; // Aboard a haul, or carrying one.
   if (heldBreakupBody(state, body.id) || state.player?.targetId === body.id
       || body.data?.cargoManifest || body.data?.freightCustody || body.data?.salvageLots?.some(row => row.qty > 0)) return true;
   const player = state.entities?.get(state.playerId);

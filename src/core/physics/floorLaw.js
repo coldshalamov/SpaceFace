@@ -612,6 +612,8 @@ export function floorLawLooseEligible(owner, law, entity, spec, material) {
   if (material && material.ghost) return false;
   if (spec.material === 'projectile' || spec.material === 'sensor') return false;
   if (entity.isPlayer === true) return false;
+  // A haul flies in the ships' plane whatever its core is: the wrecks stuck to it are at that height.
+  if (entity._haul) return false;
   if (owner._bodyPlugins.custody.ownsRoot(entity)) return false;
   return true;
 }
@@ -630,6 +632,8 @@ function floorCarryY(rec, law) {
  * the hull flew, in the ships' plane, and crashes down.
  */
 export function floorSpawnY(entity, law, spec = null) {
+  // The core of a haul just let go falls from the plane it was flying in.
+  if (entity && entity._haulFreed) return law.hoverY;
   const y = entity && entity.pos && entity.pos.y;
   if (Number.isFinite(y) && y !== 0 && y >= law.floorTopY && y <= law.hoverY + 400) return y;
   const clearance = entity?.data?.craneClearance;

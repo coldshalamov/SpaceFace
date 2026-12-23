@@ -4401,6 +4401,8 @@ export function survivalRoundWreckLatchLegal(entity, state) {
 }
 
 export function isAttachable(entity, playerId, state) {
+  // A wreck stuck to a haul has no body for the Rope to hold.
+  if (entity && entity._haul === 'aboard') return false;
   if (!entity || !entity.pos || entity.id === playerId) return false;
   if (!Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return false;
   // The Line never takes a body the main thread cannot draw: a mesh-less solid (a Foundry hall wall or

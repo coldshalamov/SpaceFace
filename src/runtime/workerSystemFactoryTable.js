@@ -270,6 +270,7 @@ const doorImports = {
     import('../systems/swarmElites.js').then(m => ['swarmElites', m.swarmElites]),
     import('../systems/swarmCourseTwists.js').then(m => ['swarmCourseTwists', m.swarmCourseTwists]),
     import('../systems/swarmBossTricks.js').then(m => ['swarmBossTricks', m.swarmBossTricks]),
+    import('../systems/haul.js').then(m => ['haul', m.haul]),
   ]),
 };
 
@@ -536,6 +537,7 @@ function createLookup(options) {
     ...(!options.door || options.door === 'flight' ? [['worldPressure', options.worldPressure]] : []),
     ['lineProgression', lineProgression],
     ['save', save],
+    ...(!options.door || options.door === 'swarm' ? [['haul', options.haul]] : []),
   ], [
     ['tacticalAI', 'aiSlot'],
     ['ai', 'aiSlot'],

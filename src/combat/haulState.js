@@ -1,15 +1,19 @@
 // Reads and short notes about the haul: the body on the pilot's Rope, or one let go a moment ago.
-// The numbers live in src/data/haul.js. Nothing here is saved, hashed or sent to the page: the
-// memory is one WeakMap keyed by state.
+// The numbers live in src/data/haul.js and the wrecks aboard belong to src/systems/haul.js. Nothing
+// here is saved, hashed or sent to the page: the memory is WeakMaps keyed by state and by wreck.
 //
 // Why it remembers velocities: a contact is published after the solver has answered it, so by then
 // a light body that met a ship has already stopped. The haul is judged by the speed it had going
 // into that step, which is what `rememberHaulVelocity` writes down just before physics runs.
 import { isHostileForAI } from '../ai/engagementAuthority.js';
+import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { HAUL } from '../data/haul.js';
+import { isClaimed } from '../matter/aggregateEligibility.js';
 import { forEachPloughing, isPloughing } from './ploughFlight.js';
 
 const MEMORY = new WeakMap();
+// The wrecks that may stick: what the ship weighed, when its wreck stood, when it last left a haul.
+const STAMPS = new WeakMap();
 const FROM = { x: 0, z: 0 };
 
 function memoryOf(state) {
@@ -123,9 +127,16 @@ export function askHaulVelocity(state, body, x, z) {
   return FROM;
 }
 
+/** The velocity asked for the haul's next step, or null when nothing asked for one. */
+export function haulVelocityAsked(state, body) {
+  const memory = MEMORY.get(state);
+  return memory ? rowFor(memory.asked, body) : null;
+}
+
 /**
  * What the haul is, when `body` is it: `held` on the Rope, or let go less than PLOUGH_FLIGHT_TICKS
- * ago. Null for every other body, the pilot, a boss and anything the solver cannot move.
+ * ago. Null for every other body, the pilot, a boss and anything the solver cannot move. With wrecks
+ * aboard the core still counts at its own mass, and `livingMass` is what those ships weighed alive.
  */
 export function readHaul(state, body) {
   if (!body || body.alive === false || body.id === state.playerId) return null;
@@ -138,7 +149,47 @@ export function readHaul(state, body) {
     if (!page || page.count === 0 || state.tick - page.tick > 1 || !rowFor(page, body)) return null;
   }
   if (!body.physicsBody || body.physicsBody.dynamic === false || body.data?.boss != null) return null;
-  return { held, coreMass: body.mass, livingMass: 0 };
+  const aboard = state.haul;
+  let coreMass = body.mass, livingMass = 0, count = 0;
+  if (aboard && aboard.coreId === body.id && aboard.coreGen === generationOf(body)) {
+    coreMass = aboard.coreMass;
+    for (const ship of aboard.ships) { livingMass += ship.mass; count++; }
+  }
+  // A ship broken a moment ago in this same step already counts.
+  if (aboard) for (const ship of aboard.waiting) if (ship.coreId === body.id) { livingMass += ship.mass; count++; }
+  return { held, coreMass, livingMass, count };
+}
+
+/** Mark a dead ship's wreck as one that may stick to a haul. A wreck with no mark never does. */
+export function stampHaulWreck(state, wreck, { mass, victimId }) {
+  STAMPS.set(wreck, { life: generationOf(wreck), mass, victimId, tick: state.tick, leftTick: null });
+}
+
+/** The mark on this life of the wreck, or null. */
+export function readHaulStamp(wreck) {
+  const stamp = STAMPS.get(wreck);
+  return stamp && stamp.life === generationOf(wreck) ? stamp : null;
+}
+
+/** The wreck has just come off a haul: it stays off for HAUL.returnWaitTicks. */
+export function noteHaulLeft(state, wreck) {
+  const stamp = readHaulStamp(wreck);
+  if (stamp) stamp.leftTick = state.tick;
+}
+
+/**
+ * May this wreck stick to a haul now, when it has stood for at least `minAge` ticks? Its salvage does
+ * not hold it back. Mission and lasting world bodies stay where they are, and so does anything
+ * another tool already owns.
+ */
+export function haulMaySeat(state, wreck, minAge) {
+  const stamp = wreck && wreck.alive !== false && wreck.type === 'wreck' && !wreck._haul ? readHaulStamp(wreck) : null;
+  if (!stamp || state.tick - stamp.tick < minAge) return false;
+  if (stamp.leftTick !== null && state.tick - stamp.leftTick < HAUL.returnWaitTicks) return false;
+  if (!(wreck.mass >= HAUL.looseMinMass) || !wreck.physicsBody || !isDynamicPhysicsBodyEntity(wreck)) return false;
+  const { flags, data } = wreck;
+  return !isClaimed(wreck) && !(flags && (flags.persistent || flags.missionPinned))
+    && !(data && (data.persistent || data.missionPinned || data.missionTargetSlot != null || data.cargoManifest));
 }
 
 /** One note per victim: which body broke it and where. Written before the kill that reads it. */
@@ -166,6 +217,15 @@ export function noteHaulScrap(state, core, piece) {
   row.coreId = core.id;
   row.coreGen = generationOf(core);
   row.tick = state.tick;
+}
+
+/**
+ * The haul that broke a ship goes through everything it left, also the shard that comes after the kill
+ * and that wreck:settled does not name. `facts` is what settleFacts read inside that kill.
+ */
+export function noteHaulLeavings(state, facts, piece) {
+  const core = facts && facts.coreId != null && piece ? state.entities.get(facts.coreId) : null;
+  if (core && generationOf(core) === facts.coreGen) noteHaulScrap(state, core, piece);
 }
 
 /** True when `piece` came out of a ship `core` broke in the last HAUL.scrapTicks. */

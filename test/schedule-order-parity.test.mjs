@@ -41,7 +41,7 @@ test('registry names inherit the schedule of their owner, including init-only bi
 const flight = '60609fdfae78e9278fa8051ce35ff738bce0162496dde4a07d1cb557c6233160';
 const before = {
   flight, shipbreakingYard: flight,
-  swarm: 'd1bb2fae2c1568cf4838defb9a1e6f3f04ccbb32c4e2f9810c7ec55b6b773343',
+  swarm: 'aa59b82e5b9aa4d8f1acc3a243ad3c64d8cc63a31a3506bde5ec569599455266',
 };
 
 for (const mode of ALL_SIM_MODES) {
