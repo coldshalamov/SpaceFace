@@ -8,6 +8,7 @@
 // run's story through its score, consequences and build. The DOM uses `el` + appendChild so
 // the results surface also mounts against the focused test document.
 
+import { yearsFromScore, yearsWords } from '../../data/swarmSentence.js';
 import { dareOffer, eligibleDares } from '../../data/swarmDares.js';
 import { dareIsWatched } from '../../systems/swarmDares.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
@@ -437,10 +438,10 @@ function hullBlurb(starter) {
  *
  * Every kind the catalog actually uses gets a real sentence. The generic fallback exists only so a
  * kind added later still renders something, and a test fails if a live kind ever reaches it — a
- * player reading "pick and waves 10" has been told nothing.
+ * player reading "pick and rounds 10" has been told nothing.
  *
  * Note the two different keys: pick_and_waves carries minWaves, the rest carry min. Reading only
- * `min` printed "clear wave 0" for four of the five starters.
+ * `min` printed "clear round 0" for four of the five starters.
  */
 export function unlockConditionText(entry) {
   if (!entry) return '';
@@ -452,10 +453,10 @@ export function unlockConditionText(entry) {
     case 'finished_run': return 'finish a run — one new thing opens after each run';
     case 'pick_and_waves': {
       const waves = num(earn.minWaves != null ? earn.minWaves : earn.min);
-      return earn.verb ? `run ${earn.verb} to wave ${waves}` : `run it to wave ${waves}`;
+      return earn.verb ? `run ${earn.verb} to round ${waves}` : `run it to round ${waves}`;
     }
-    case 'waves_cleared': return `clear wave ${num(earn.min)}`;
-    case 'deepest_wave': return `reach wave ${num(earn.min)}`;
+    case 'waves_cleared': return `clear round ${num(earn.min)}`;
+    case 'deepest_wave': return `reach round ${num(earn.min)}`;
     case 'authored_victory': return 'win the authored run';
     case 'victory_and_physics_pick': return 'win with a physics verb';
     default: return `${String(earn.kind).replace(/_/g, ' ')} ${num(earn.min)}`;
@@ -550,7 +551,7 @@ export function lifetimeFigures(profile) {
     // round a run ever reached, win-banked continues included.
     { key: 'deepestWave', label: 'Deepest round', value: n(life.deepestWave) },
     { key: 'bestWinTimeS', label: 'Best win', value: n(life.bestWinTimeS) },
-    { key: 'bestScore', label: 'Best score', value: n(life.bestScore) },
+    { key: 'bestScore', label: 'Longest sentence, years', value: yearsFromScore(life.bestScore) },
     { key: 'bestKills', label: 'Best kills', value: n(life.bestKills) },
   ];
 }
@@ -569,7 +570,7 @@ export function todayBoardFigures(profile, dateKey) {
   };
 }
 
-const OUTCOME_WORD = Object.freeze({ victory: 'WON', defeat: 'LOST', aborted: 'LEFT' });
+const OUTCOME_WORD = Object.freeze({ victory: 'WON', defeat: 'LOST', aborted: 'LEFT', extracted: 'WALKED OUT' });
 
 export function renderTodayBoard(profile, dateKey) {
   const board = el('section', 'sf-crd-today');
@@ -579,7 +580,7 @@ export function renderTodayBoard(profile, dateKey) {
   if (!ranked.length) board.appendChild(el('p', 'k-sentence', 'No daily result yet. Fly Today’s challenge to put a run on this board.'));
   const list = el('ol', 'k-rows');
   for (const run of ranked) list.appendChild(el('li', 'k-row k-row--static',
-    `${run.rank}. ${run.score} points · wave ${run.wave} · seed ${run.seed}`));
+    `${run.rank}. ${yearsWords(run.score)} · round ${run.wave} · seed ${run.seed}`));
   board.appendChild(list); return board;
 }
 
@@ -635,8 +636,10 @@ export function historyRunRows(profile) {
  * The unlock ladder and the recent runs, as kit rows under the three settings. Closed first — the
  * band exists to show what is still ahead, so the answer sits at the top.
  */
-function renderRecordRows(profile, hooks = {}) {
+export function renderRecordRows(profile, hooks = {}) {
   const band = el('div', 'sf-crd-rec__rows');
+  const longest = lifetimeFigures(profile).find(row => row.key === 'bestScore');
+  if (longest.value) band.appendChild(el('p', 'k-caps', longest.label + ' · ' + longest.value.toLocaleString('en-US')));
   const bests = Object.values(profile?.records?.byKey || {}).filter(row => row.bestResult?.recordRules?.complete).slice(-5);
   if (bests.length) {
     band.appendChild(el('p', 'k-caps', 'Survival records'));
@@ -646,7 +649,7 @@ function renderRecordRows(profile, hooks = {}) {
       const fraction = progress.roundThreatBudget != null && progress.roundThreatResolved != null
         ? `${Math.floor(progress.roundThreatResolved / progress.roundThreatBudget * 100)}% resolved` : 'progress unknown';
       records.appendChild(staticRow(`${best.recordRules?.mode || 'Unclassified'} · ${best.arenaId || 'arena unknown'}`,
-        `Round ${progress.highestRoundEntered ?? '?'} · ${fraction} · ${best.score} points`,
+        `Round ${progress.highestRoundEntered ?? '?'} · ${fraction} · ${yearsWords(best.score)}`,
         { sub: `Last cleared ${progress.lastRoundCleared ?? '?'} · ${progress.remainingEnemies ?? '?'} enemies remain${row.tieCount > 1 ? ` · ${row.tieCount} tied runs` : ''}` }));
     }
     band.appendChild(records);
@@ -679,7 +682,7 @@ function renderRecordRows(profile, hooks = {}) {
   if (runs.length) {
     const list = el('ul', 'k-rows sf-crd-runs');
     for (const r of runs) {
-      list.appendChild(staticRow(`${r.outcome.toLowerCase()} · wave ${r.wave}`, String(r.score), { className: 'sf-crd-run' }));
+      list.appendChild(staticRow(`${r.outcome.toLowerCase()} · round ${r.wave}`, yearsWords(r.score), { className: 'sf-crd-run' }));
     }
     band.appendChild(list);
   } else {
@@ -699,14 +702,14 @@ function renderRecordRows(profile, hooks = {}) {
     list.setAttribute('role', 'list');
     for (const r of log) {
       const row = staticRow(
-        `${r.outcome.toLowerCase()} · wave ${r.distance}`,
-        String(r.score),
+        `${r.outcome.toLowerCase()} · round ${r.distance}`,
+        yearsWords(r.score),
         { sub: [r.context, r.tally].filter(Boolean).join(' · '), className: 'sf-crd-log__row' },
       );
       row.setAttribute('role', 'listitem');
       row.setAttribute('aria-label',
-        `${r.outcome === 'WON' ? 'Won' : r.outcome === 'LOST' ? 'Lost' : 'Left'} at wave ${r.distance}, `
-        + `${r.score} points${r.context ? ` — ${r.context}` : ''}${r.tally ? ` — ${r.tally}` : ''}.`);
+        `${r.outcome[0] + r.outcome.slice(1).toLowerCase()} at round ${r.distance}, `
+        + `${yearsWords(r.score)}${r.context ? ` — ${r.context}` : ''}${r.tally ? ` — ${r.tally}` : ''}.`);
       list.appendChild(row);
     }
     drawer.appendChild(list);
@@ -735,7 +738,7 @@ export const DAILY_CARD = Object.freeze({
   label: 'Daily',
   verb: 'Play today',
   blurb: 'The same seed for everyone, today.',
-  sub: `Your score goes on the daily board. Clear ${SWARM_CHALLENGE_DAILY_WAVES} rounds for a one-time bonus.`,
+  sub: `Your sentence goes on the daily board. Clear ${SWARM_CHALLENGE_DAILY_WAVES} rounds for a one-time bonus.`,
 });
 
 export const GHOST_CARD = Object.freeze({

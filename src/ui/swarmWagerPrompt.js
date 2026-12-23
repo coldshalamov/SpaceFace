@@ -27,7 +27,7 @@ export function createSwarmWagerPrompt({ bus }) {
         sender: 'ARENA EVENT',
         statusFlag: 'WAGER',
         headline: String(payload.name || payload.eventId).toUpperCase(),
-        detail: `${String(payload.telegraph || 'The room is about to move.')}${score > 0 ? ` +${Math.round(score)} score if it lands.` : ''}`,
+        detail: `${String(payload.telegraph || 'The room is about to move.')}${score > 0 ? ' More years if it lands.' : ''}`,
         deadlineAt: Number.isFinite(payload.deadlineAt) ? Number(payload.deadlineAt) : null,
         choices: [
           { id: 'accept', label: 'ENGAGE' },

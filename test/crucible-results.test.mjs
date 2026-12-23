@@ -14,7 +14,7 @@ import { deathLineFor } from '../src/ui/survivalHud.js';
 import { installDom } from './helpers/mini-dom.mjs';
 import {
   deathSentence,
-  outcomeSentence,
+  outcomeSentence, storyMomentsFor,
   survivalResults,
   RESULTS_DEATH_DELAY_S,
 } from '../src/systems/survivalResults.js';
@@ -181,6 +181,8 @@ test('the death sentence speaks bearings the way a pilot does, never in enum cap
 
 test('a run that was not a death still explains itself', () => {
   assert.match(outcomeSentence('victory', { wave: 10 }), /All 10 waves cleared/);
+  assert.match(outcomeSentence('victory', { wave: 10, rounds: true }), /All 10 rounds cleared/);
+  assert.match(storyMomentsFor({ rounds: true, bestChain: 4, chainWave: 8 })[0].text, /on round 8/);
   assert.match(outcomeSentence('aborted', { wave: 4 }), /left the arena/);
   assert.match(outcomeSentence('defeat', { wave: 3 }), /ended on wave 3/);
 });

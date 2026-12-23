@@ -13,6 +13,7 @@
 // threat, --sf-goal objective, --sf-calm chrome, --sf-paper copy) and never as the only channel —
 // every figure carries its own word. No animation at all, so reduced-motion needs no variant.
 
+import { SENTENCE_DIVISOR, yearsFromScore, yearsText } from '../data/swarmSentence.js';
 import { SWARM_BOSS_TRICKS } from '../data/swarmBossTricks.js';
 import { capitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { CAPITAL_BOSS_CHOREOGRAPHY } from '../data/combatDefs.js';
@@ -508,18 +509,18 @@ export function earnLine(award) {
   // Swarm says one money word: Scrap (678f1a9ded), never CR.
   if (award.credits > 0) parts.push(`+${award.credits.toLocaleString('en-US')} SCRAP`);
   if (award.score > 0) {
-    let line = `+${award.score} SCORE`;
+    let line = award.score >= SENTENCE_DIVISOR ? `+${yearsText(award.score)}` : '';
     // A style settlement names its acts so the player learns what paid.
     if (award.reason === 'stunt_bank' && Array.isArray(award.bankActs)) {
       const names = award.bankActs.filter((n) => typeof n === 'string' && n.length > 0);
       if (names.length > 0) {
         const shown = names.slice(0, 3).join(', ');
-        line += names.length > 3 ? ` · ${shown} +${names.length - 3}` : ` · ${shown}`;
+        line += (line ? ' · ' : '') + shown + (names.length > 3 ? ` +${names.length - 3}` : '');
       }
     } else if (award.reason === 'kill' && typeof award.causePhrase === 'string' && award.causePhrase) {
-      line += ` · ${award.causePhrase}`;
+      line += (line ? ' · ' : '') + award.causePhrase;
     }
-    parts.push(line);
+    if (line) parts.push(line);
   }
   if (award.xp > 0) parts.push(`+${award.xp} XP`);
   if (parts.length === 0) return null;
@@ -924,7 +925,7 @@ export const survivalHud = {
     if(showStyle)this._setText(dom.line,combo.acts.map(a=>a.name).join(' → '));
 
     const simNowCast = Number.isFinite(st.simTime) ? st.simTime : 0;
-    this._setText(dom.score, num(run.score));
+    this._setText(dom.score, num(yearsFromScore(run.score)));
     this._setText(dom.credits, num(run.credits));
     this._setText(dom.level, `LV ${readoutLevel(run.level, this._levelRideLevel, this._levelRideUntil, simNowCast)}`);
     // MOB-07: the phone's one-line round readout. Same figures the full panel prints.
@@ -932,7 +933,7 @@ export const survivalHud = {
     const threatShown = showThreat && dom.threat && !dom.threat.hidden;
     const briefParts = [roundWord];
     if (threatShown) briefParts.push(String(dom.threatFig.textContent || '').replace(/\s*\/\s*/g, '/'));
-    briefParts.push(num(run.score));
+    briefParts.push(num(yearsFromScore(run.score)));
     this._setText(dom.brief, briefParts.join(' · '));
     this._setStyle(dom.xpFill, 'width', `${Math.round(levelProgress(run) * 100)}%`);
 
@@ -1260,9 +1261,9 @@ export const survivalHud = {
 
     // 4. Top-right Scrap + Score + room-kill multiplier flash
     v.scrapVal = Math.max(0, Math.round(Number(run.credits) || 0));
-    v.scoreVal = Math.max(0, Math.round(Number(run.score) || 0));
+    v.scoreVal = yearsFromScore(run.score);
     v.scrapText = num(run.credits);
-    v.scoreText = num(run.score);
+    v.scoreText = num(yearsFromScore(run.score));
     const roomFlashLive = simTime <= this._roomMultUntil && this._roomMultValue > 1;
     v.roomMultText = roomFlashLive ? formatRoomMultiplier(this._roomMultValue) : '';
     v.roomFlashAt = this._roomMultAt;
@@ -1787,7 +1788,7 @@ export const survivalHud = {
     // Quiet single-line muted footer for secondary totals (score, kills, credits, level).
     const figures = make('div', 'sf-crun__row sf-crun__row--figs', root);
     const scoreWord = make('span', 'sf-crun__word sf-crun__footword sf-crun__scorepair', figures);
-    scoreWord.textContent = 'SCORE';
+    scoreWord.textContent = 'YEARS';
     const score = make('span', 'sf-crun__fig sf-crun__footfig sf-crun__scorepair', figures);
     const killWord = make('span', 'sf-crun__word sf-crun__footword', figures);
     killWord.textContent = 'KILLS';

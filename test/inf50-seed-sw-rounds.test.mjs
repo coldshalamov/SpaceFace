@@ -137,7 +137,7 @@ test('seed 4242: a score toast fading does not take the arrow off the ring', () 
     survivalHud._onWavePlanned({ wave: 7, plan });
     survivalHud._onWaveProgress({ wave: 7, completionKind: 'hold', durationTicks: 600, remainingTicks: 500, found: 0, total: 600 });
     survivalHud._chain = 4;
-    survivalHud._pushEarn('+10 SCORE');
+    survivalHud._pushEarn('+1 YEAR');
     survivalHud.update(1 / 60, state);
     assert.match(survivalHud._swarmView.roundUnit, /Hold/);
     state.simTime = 10;

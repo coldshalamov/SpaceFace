@@ -527,7 +527,7 @@ export function createSwarmHudLayer(onNextShip = null) {
 
     const scoreRow = mk('div', 'sf-swhud__score-row', purse);
     const scoreLabel = mk('span', 'sf-swhud__score-label', scoreRow);
-    scoreLabel.textContent = 'Score';
+    scoreLabel.textContent = 'Years';
     const scoreNum = mk('span', 'sf-swhud__score-num', scoreRow);
     scoreNum.textContent = '0';
 

@@ -128,16 +128,17 @@ export function stopReasonFor(outcome, reason, fallback = null) {
 
 /** The one-line reason a run ended when nothing killed the player. */
 export function outcomeSentence(outcome, context = {}) {
+  const unit = context.rounds ? 'round' : 'wave';
   const wave = Number.isInteger(context.wave) && context.wave > 0 ? context.wave : 0;
-  if (outcome === 'victory') return `All ${wave || SURVIVAL_ARC_LENGTH} waves cleared. The arena is empty.`;
+  if (outcome === 'victory') return `All ${wave || SURVIVAL_ARC_LENGTH} ${unit}s cleared. The arena is empty.`;
   if (outcome === 'extracted') {
     return wave
-      ? `You extracted at wave ${wave} with the haul you had.`
+      ? `You extracted at ${unit} ${wave} with the haul you had.`
       : 'You extracted with the haul you had.';
   }
-  if (outcome === 'aborted' && context.retired) return wave ? `You retired at wave ${wave}.` : 'You retired before the run finished.';
+  if (outcome === 'aborted' && context.retired) return wave ? `You retired at ${unit} ${wave}.` : 'You retired before the run finished.';
   if (outcome === 'aborted') return 'You left the arena before the run finished.';
-  return wave ? `The run ended on wave ${wave}.` : 'The run ended.';
+  return wave ? `The run ended on ${unit} ${wave}.` : 'The run ended.';
 }
 
 /* --- PQ-174.06: death names its cause and the telegraph the player missed. ------------------
@@ -410,7 +411,7 @@ export function storyMomentsFor(summary = {}) {
   const best = num(input.bestChain);
   if (best > 0) {
     const wave = Number.isInteger(input.chainWave) && input.chainWave > 0
-      ? ` on wave ${input.chainWave}` : '';
+      ? ` on ${input.rounds ? 'round' : 'wave'} ${input.chainWave}` : '';
     moments.push(`Best kill chain ${best}${wave}`);
   }
   const waves = Array.isArray(input.waveStats) ? input.waveStats : [];
@@ -420,7 +421,7 @@ export function storyMomentsFor(summary = {}) {
     if (num(entry.kills) > num(top && top.kills)) top = entry;
   }
   if (top && num(top.kills) > 0) {
-    moments.push(`Wave ${num(top.wave)} did the heavy lifting — ${num(top.kills)} kills`);
+    moments.push(`${input.rounds ? 'Round' : 'Wave'} ${num(top.wave)} did the heavy lifting — ${num(top.kills)} kills`);
   }
   const hit = input.heaviestHit;
   if (hit && typeof hit === 'object' && num(hit.amount) > 0) {
@@ -1607,7 +1608,7 @@ export const survivalResults = {
         ? `The arena could not build wave ${this._planFailure.wave}. The run was stopped.`
         : (outcome === 'defeat' && receipt
           ? deathSentence(receipt, { wave, rounds: run.ruleset === SWARM_RULESET })
-          : outcomeSentence(outcome, { wave, retired: run.result?.reason === 'player_retired' })),
+          : outcomeSentence(outcome, { wave, rounds: run.ruleset === SWARM_RULESET, retired: run.result?.reason === 'player_retired' })),
       defeat: outcome === 'defeat' && receipt
         ? {
           attacker: receipt.attacker || null,
@@ -1631,6 +1632,7 @@ export const survivalResults = {
       // PQ-174.06: the run told back — best chain, the waves that did the work, the heaviest
       // hit ridden out, the first kill, the style peak — every line carrying its number.
       moments: storyMomentsFor({
+        rounds: run.ruleset === SWARM_RULESET,
         bestChain: this._bestChain,
         chainWave: this._chainPeak && this._chainPeak.wave,
         waveStats: this._waveStats,

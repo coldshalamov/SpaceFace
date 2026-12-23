@@ -1,4 +1,5 @@
 // Cabinet presentation consumes copied poses and record metadata. It never steps a live run.
+import { yearsWords } from '../data/swarmSentence.js';
 import { cabinetBoardRows, loadCrucibleMeta, submitCabinetInitials, roundProgress,
   utcDateKeyNow, dailySeedForDateKey } from '../systems/survivalRecords.js';
 import { survivalArenaById } from '../data/survivalArenas.js';
@@ -199,7 +200,7 @@ export function renderCabinetBoard(doc, profile, options = {}) {
     const p = roundProgress(row.result);
     const li = node(doc, 'li', 'k-row', [
       row.rank == null ? 'Unranked' : '#' + row.rank, row.initials || 'Guest',
-      p.highestRoundEntered != null && 'Round ' + p.highestRoundEntered, row.result.score + ' points',
+      p.highestRoundEntered != null && 'Round ' + p.highestRoundEntered, yearsWords(row.result.score),
     ].filter(Boolean).join(' · '));
     li.dataset.entryId = row.id; list.appendChild(li);
   }

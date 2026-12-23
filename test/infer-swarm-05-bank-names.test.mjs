@@ -1,6 +1,6 @@
 // INFERENCE swarm-as-toybox U5 — the bank names its tricks.
 //
-// A style settlement arrived as a bare number ("+340 SCORE") while the acts
+// A style settlement arrived as a bare number ("+2 YEARS") while the acts
 // that earned it were named only at detection, seconds earlier. The award now
 // carries the settled banks' trick names and the earn receipt prints them, so
 // the player learns which acts the purse just paid for.
@@ -30,14 +30,14 @@ function trickFor(trickId, name, episodeId, tick) {
 test('the earn receipt names a banked settlement and stays bare without acts', () => {
   assert.equal(
     earnLine({ score: 340, reason: 'stunt_bank', bankActs: ['Bolas', 'Bank shot'] }),
-    '+340 SCORE · Bolas, Bank shot',
+    '+2 YEARS · Bolas, Bank shot',
   );
   assert.equal(
     earnLine({ score: 340, reason: 'stunt_bank', bankActs: ['Bolas', 'Bank shot', 'Clothesline', 'Tow Kill'] }),
-    '+340 SCORE · Bolas, Bank shot, Clothesline +1',
+    '+2 YEARS · Bolas, Bank shot, Clothesline +1',
   );
-  assert.equal(earnLine({ score: 340, reason: 'stunt_bank' }), '+340 SCORE');
-  assert.equal(earnLine({ score: 100, reason: 'kill' }), '+100 SCORE');
+  assert.equal(earnLine({ score: 340, reason: 'stunt_bank' }), '+2 YEARS');
+  assert.equal(earnLine({ score: 100, reason: 'kill' }), null);
 });
 
 test('a settled bank reaches the award with its trick names', () => {
