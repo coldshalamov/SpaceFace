@@ -1,5 +1,6 @@
 import { Masks } from '../core/entity.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { haulLivingMass } from '../combat/haulState.js';
 import { hash32 } from '../core/rng.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { SITE_MACHINE_BY_ID } from '../data/sites.js';
@@ -29,8 +30,9 @@ function pointHook(hook, body) {
 
 function releaseLoads(host, rig) {
   const ids = host._yardReels.get(rig.key);
-  if (!ids.length) return;
-  for (const body of rig.bodies.values()) delete body.data.yardReel;
+  if (!ids.length && !rig.landing) return;
+  for (const body of [...rig.bodies.values(), ...(rig.landing?.queue || [])]) delete body.data.yardReel;
+  rig.landing = null;
   rig.bodies.clear();
   ids.length = 0;
   pointHook(rig.hook, null);
@@ -50,7 +52,7 @@ export function winchStatus(host, site, powerRatio, status) {
   if (powerRatio <= 0) {
     status.state = 'no-power';
     status.limit = 'power';
-  } else if (host._yardHooks.get(site.id)?.bodies.size) {
+  } else if (host._yardHooks.get(site.id)?.bodies.size || host._yardHooks.get(site.id)?.landing) {
     status.state = 'running';
   }
 }
@@ -155,7 +157,98 @@ function nearestLoad(state, hook, bodies) {
   return best;
 }
 
-function takeLoad(host, site, machine, rt, hook, body, mass) {
+/** The body is on this hook's cable. A persistent bulk core must not serialize a live cable into its next visit. */
+function onCable(body, hook) {
+  const { siteId, machineId } = hook.data.yardWinch;
+  Object.defineProperty(body.data, 'yardReel', { value: { siteId, machineId }, configurable: true });
+}
+
+/** Is this claim's Winch there, powered, and not shut down by a raid? */
+function winchRuns(state, machine, rt) {
+  return !!machine && !(Number(machine.raidDownUntil) > (state.simTime || 0))
+    && rt.compRatio[rt.powerCompByMachine[machine.id]] > 0;
+}
+
+/** May a hook that caught a whole haul take this body of it? Pieces nobody remembers count too; a crate stays out. */
+function landable(body) {
+  if (haulable(body)) return true;
+  const { flags, data: d = {} } = body;
+  return body.type === 'wreck' && !body._haul && !flags?.persistent && !flags?.missionPinned && !d.missionPinned && !d.missionId
+    && !d.missionTag && !d.cargoManifest && !d.playerWreck && d.provenance?.source !== 'authored_site' && haulLivingMass(body) > 0;
+}
+
+/** The nearest hook that catches a haul let go here at this speed, or null. In a raid nothing lands: it stays thrown. */
+export function hookForLanding(host, state, core) {
+  if (Math.hypot(core.vel.x, core.vel.z) > winch.maxCatchSpeed) return null;
+  let best = null, bestAt = winch.catchWu;
+  for (const [id, rig] of host._yardHooks) {
+    const site = state.sites.byId[id], { hook } = rig;
+    if (rig.landing || !site?.anchored || site.yardRaid || site.sectorId !== state.world.currentSectorId || hook.alive === false) continue;
+    const at = Math.hypot(core.pos.x - hook.pos.x, core.pos.z - hook.pos.z);
+    if (at > bestAt || !winchRuns(state, site.machines.find(m => m.defId === 'sm_winch'), host._runtime(site))) continue;
+    best = rig;
+    bestAt = at;
+  }
+  return best;
+}
+
+/** The hook takes a haul out of the air whole, and reels it in one ship after another. */
+function catchHaul(host, state, tick) {
+  const core = state.entities.get(state.haulFlying.coreId);
+  const rig = core && hookForLanding(host, state, core);
+  if (!rig) return;
+  const queue = host._registry.get('haul').landHaul().filter(landable);
+  if (!queue.length) return;
+  for (const body of queue) onCable(body, rig.hook);
+  rig.landing = { queue, count: 0, qty: 0, nextTick: tick, until: tick + winch.landTicks };
+  if (!host._yardReels.get(rig.key).length) reelEvent(host, rig.hook, true);
+}
+
+function pull(hook, body, mass, speed, tick) {
+  const dx = hook.pos.x - body.pos.x, dz = hook.pos.z - body.pos.z, k = speed / (Math.hypot(dx, dz) || 1);
+  queuePhysicsImpulse(body, {
+    x: mass * (dx * k - body.vel.x) * 0.25, y: 0, z: mass * (dz * k - body.vel.z) * 0.25,
+  }, { tick, kind: 'yard_winch', actorId: hook.id, tag: 'yard_winch' });
+}
+
+const massOf = body => body.physicsBody?.mass ?? body.mass ?? 20;
+const inReach = (hook, body) => Math.hypot(hook.pos.x - body.pos.x, hook.pos.z - body.pos.z) <= body.radius + winch.takeWu;
+
+function stepLanding(host, state, site, machine, rt, rig, tick) {
+  const { hook, landing } = rig;
+  let full = false;
+  landing.queue = landing.queue.filter(body => {
+    const here = state.entities.get(body.id) === body && body.alive !== false && landable(body) && !attached(state, body.id);
+    if (!here) delete body.data.yardReel;
+    return here;
+  });
+  // What has arrived is held at the hook until its turn.
+  for (const body of landing.queue) pull(hook, body, massOf(body), inReach(hook, body) ? 0 : winch.landSpeed, tick);
+  const next = tick >= landing.nextTick ? landing.queue.find(body => inReach(hook, body)) : null;
+  if (next) {
+    const qty = takeLoad(host, site, machine, rt, hook, next, haulLivingMass(next) || massOf(next), true);
+    full = qty === 'blocked';
+    if (qty > 0) {
+      landing.queue.splice(landing.queue.indexOf(next), 1);
+      landing.count++;
+      landing.qty += qty;
+      landing.nextTick = tick + winch.landEveryTicks;
+    }
+  }
+  pointHook(hook, landing.queue[0]);
+  if (landing.queue.length && !full && tick < landing.until) return;
+  for (const body of landing.queue) delete body.data.yardReel;
+  rig.landing = null;
+  const { count, qty } = landing;
+  if (!rig.bodies.size) reelEvent(host, hook, false);
+  if (!count && !full) return;
+  const text = full ? (count ? `Hook took ${count}. Store’s full.` : 'Store’s full.') : `Hook took the lot. ${qty} Scrap Metal.`;
+  host._ledger(site, full ? 'warn' : 'good', text);
+  host.bus.emit('yard:haulLanded', { siteId: site.id, count, qty, x: hook.pos.x, z: hook.pos.z });
+  host.bus.emit('alert', { key: 'yard-landed', sev: 'info', text, ttl: 4 });
+}
+
+function takeLoad(host, site, machine, rt, hook, body, mass, landed = false) {
   let goodId, qty;
   if (body.type === 'asteroid') {
     const pay = bulkHaulPayoutForChunk(body);
@@ -171,10 +264,11 @@ function takeLoad(host, site, machine, rt, hook, body, mass) {
   const store = lane != null ? rt.stores[lane] : null;
   const room = store ? Math.max(0, Math.floor(rt.capacity[lane] - storeTotal(store))) : qty;
   if (room < qty) return 'blocked';
-  if (body.type !== 'asteroid') {
+  const markerId = body.data.markerId || body.data.provenance?.markerId;
+  if (body.type !== 'asteroid' && markerId) {
     // The aftermath owner verifies the live wreck before retiring its durable marker.
     host.bus.emit('salvage:completed', {
-      wreckId: body.id, markerId: body.data.markerId || body.data.provenance?.markerId,
+      wreckId: body.id, markerId,
       loot: {}, pos: { x: body.pos.x, z: body.pos.z },
       radius: Number.isFinite(body.radius) ? body.radius : 0, source: 'yard:winch',
     });
@@ -184,23 +278,21 @@ function takeLoad(host, site, machine, rt, hook, body, mass) {
   const put = Math.min(qty, room);
   if (put > 0) dest[goodId] = (dest[goodId] || 0) + put;
   host._emitProductionReceipt(site, machine, { outputId: goodId, qty: put, recipeId: null });
-  host._ledger(site, 'good', `Hook took ${put} ${COMMODITY_BY_ID.get(goodId)?.name || goodId}.`);
+  if (!landed) host._ledger(site, 'good', `Hook took ${put} ${COMMODITY_BY_ID.get(goodId)?.name || goodId}.`);
   host.bus.emit('yard:winchTook', {
     siteId: site.id, machineId: machine.id, goodId, qty: put, position: { x: hook.pos.x, z: hook.pos.z },
   });
-  return true;
+  return put;
 }
 
 function stepHook(host, state, site, machine, rt, rig, tick) {
   const { hook, key, bodies } = rig;
   const ids = host._yardReels.get(key);
-  if (tick % winch.scanEveryTicks === 0 && ids.length < winch.maxReels) {
+  if (rig.landing) stepLanding(host, state, site, machine, rt, rig, tick);
+  if (!rig.landing && tick % winch.scanEveryTicks === 0 && ids.length < winch.maxReels) {
     const body = nearestLoad(state, hook, bodies);
     if (body) {
-      // A persistent bulk core must not serialize a live cable into its next visit.
-      Object.defineProperty(body.data, 'yardReel', {
-        value: { siteId: site.id, machineId: machine.id }, configurable: true,
-      });
+      onCable(body, hook);
       bodies.set(body.id, body);
       ids.push(body.id);
       if (ids.length === 1) reelEvent(host, hook, true);
@@ -211,15 +303,9 @@ function stepHook(host, state, site, machine, rt, rig, tick) {
   for (const id of ids) {
     const body = bodies.get(id);
     if (state.entities.get(id) === body && body.alive !== false && haulable(body) && !attached(state, id)) {
-      const dx = hook.pos.x - body.pos.x, dz = hook.pos.z - body.pos.z;
-      const distance = Math.hypot(dx, dz);
-      const mass = body.physicsBody?.mass ?? body.mass ?? 20;
-      if (distance > body.radius + winch.takeWu) {
-        const speed = winch.reelSpeed / distance;
-        queuePhysicsImpulse(body, {
-          x: mass * (dx * speed - body.vel.x) * 0.25, y: 0,
-          z: mass * (dz * speed - body.vel.z) * 0.25,
-        }, { tick, kind: 'yard_winch', actorId: hook.id, tag: 'yard_winch' });
+      const mass = massOf(body);
+      if (!inReach(hook, body)) {
+        pull(hook, body, mass, winch.reelSpeed, tick);
         ids[kept++] = id;
         continue;
       }
@@ -233,8 +319,8 @@ function stepHook(host, state, site, machine, rt, rig, tick) {
     bodies.delete(id);
   }
   ids.length = kept;
-  pointHook(hook, bodies.get(ids[0]));
-  if (!kept) reelEvent(host, hook, false);
+  if (!rig.landing) pointHook(hook, bodies.get(ids[0]));
+  if (!kept && !rig.landing) reelEvent(host, hook, false);
 }
 
 export function stepYardWinches(host, state, dt) {
@@ -242,6 +328,7 @@ export function stepYardWinches(host, state, dt) {
   const tick = state.tick | 0;
   if (host._yardWinchTick === tick) return;
   host._yardWinchTick = tick;
+  if (state.haulFlying) catchHaul(host, state, tick);
   for (const id of state.sites.order) {
     const rig = host._yardHooks.get(id);
     if (!rig) continue;
@@ -256,8 +343,7 @@ export function stepYardWinches(host, state, dt) {
     const rt = host._runtime(site);
     // A raided Winch is off like an unpowered one: drop the load and haul nothing
     // until the shutdown runs out (asteroidSites only gates the production loop).
-    if (!machine || Number(machine.raidDownUntil) > (state.simTime || 0)
-      || !(rt.compRatio[rt.powerCompByMachine[machine.id]] > 0)) {
+    if (!winchRuns(state, machine, rt)) {
       releaseLoads(host, rig);
       continue;
     }

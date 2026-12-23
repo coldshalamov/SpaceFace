@@ -231,6 +231,7 @@ test('every job is posted at a real station, under its own title, behind a job t
     assert.ok(hasContractsDesk(stationById.get(row.stationId).services), `${row.id}: ${row.stationId} has a job desk`);
     const h = harness(row.id);
     h.state.story.flags.worksContracts = Object.fromEntries((row.requires || []).map((need) => [need, 1]));
+    if (row.opensOn) h.state.story.flags.claimOffered = true;
     h.host.ensureBoard(row.stationId);
     const slots = h.state.missions.boards[row.stationId]?.slots || [];
     assert.ok(slots.some((offer) => offer?.params?.works?.id === row.id), `${row.id} is on the ${row.stationId} board`);
