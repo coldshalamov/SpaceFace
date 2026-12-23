@@ -28,6 +28,10 @@ import { isReleaseAssetMode } from '../releaseMode.js';
 import { buildFoundryBillet, instantiatePackagedPrimitives } from '../visualFactory.js';
 import { rehydrateDetachedGeometries, retainPackageGeometryCpu } from '../packageCpuDetach.js';
 import { createFoundryStartPressMotion } from './foundryStartPressMotion.js';
+import {
+  PRESS_BEACON_SCALE_ALONG_X, PRESS_BEACON_SCALE_ALONG_Z,
+  buildPressFrameRows, buildPressJawGeometry, buildPressTellBarRows,
+} from './foundryPressMachinery.js';
 import { createFoundryDoorMotion } from './foundryDoorMotion.js';
 import { loadFoundryProps } from './foundryPropBake.js';
 import { loadFoundryLightBake } from './foundryLightBakeClient.js';
@@ -177,6 +181,13 @@ const LIVE_PRESS_LAYOUT = [...FOUNDRY_LIVE_PRESS_IDS].map(id => {
   return { press, lamps };
 });
 const LIVE_PRESS_LAMP_ROWS = LIVE_PRESS_LAYOUT.flatMap(layout => layout.lamps);
+const PRESS_FRAME_ROWS = buildPressFrameRows(LIVE_PRESS_LAYOUT);
+const PRESS_TELL_BAR_ROWS = buildPressTellBarRows(LIVE_PRESS_LAYOUT);
+const PRESS_LAMP_COLORS = Object.freeze({
+  off: new THREE.Color(0x000000),
+  amber: new THREE.Color(0xffa13b),
+  red: new THREE.Color(0xff3025),
+});
 
 // fh2-x-art-foundry: the press reads as teeth coming down through slats with live light in the gaps. The die beds
 // and the smelter mouth grates are real slat faces with real openings (the slat strip's own texels on each slat,
@@ -719,8 +730,11 @@ export function foundryProceduralMeshes() {
     ['Foundry bank marker lenses (capacity)', lens, BANK_CAPACITY * 2],
     ['Foundry blast door leaves', simple, doorCount * 4],
     ['Foundry blast door lamps', lens, doorCount * 2],
-    ['Foundry press rams', simple, LIVE_PRESS_LAYOUT.length + 4],
+    ['Foundry press rams', simple, LIVE_PRESS_LAYOUT.length + (LIVE_PRESS_LAYOUT.length - 1) * 4],
+    ['Foundry press frames', simple, PRESS_FRAME_ROWS.length],
+    ['Foundry press jaws', buildPressJawGeometry(), LIVE_PRESS_LAYOUT.length],
     ['Foundry press lamps', lens, LIVE_PRESS_LAMP_ROWS.length],
+    ['Foundry press tell bars', simple, PRESS_TELL_BAR_ROWS.length],
     ['Foundry live hearth and mouths', createFoundryHeatGeometry(foundryHeatRows().rows).geometry, 1],
     ['Foundry slat grates', buildSlatGrateGeometry(), 1],
     ['Foundry press racks', buildPressRackGeometry(), 1],
@@ -1749,10 +1763,10 @@ function* createFoundrySetSteps(scene, {
   let breakerAt = null;
   let housePulse = 0;
   let machineStartedAt = null;
-  // R13-6: the start press's trap clock — `{ originS, tellS, surgeS }` in machine-elapsed units,
-  // null until the first trap-fired stroke. Rebuilt on each `foundry:machineClock` trap receipt
-  // so the visible tell is the same short clock the crusher's verdict reads.
-  let pressTrapClock = null;
+  // R13-6: per-press trap clocks — `{ originS, tellS, surgeS }` in machine-elapsed units,
+  // keyed by pressId. Rebuilt on each `foundry:machineClock` trap receipt so the visible tell
+  // is the same short clock the crusher's verdict reads.
+  const pressTrapClocks = new Map();
   let roundFurnace = 0;
   let furnaceFlare = false;
   let bankWave = null;
@@ -1795,19 +1809,130 @@ function* createFoundrySetSteps(scene, {
   ramMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   ramMesh.frustumCulled = false;
   const publishRamCutaway = createMovingRowSightlineCutaway(ramMesh, ramRows.length);
+  // Static industrial press superstructure (yokes, collars, bolsters, slide guide channels).
+  const frameMesh = own(steelBlocks(root, 'Foundry press frames', simpleBox, steel, PRESS_FRAME_ROWS, true, false));
+  const publishFrameCutaway = createMachinerySightlineCutaway(frameMesh, PRESS_FRAME_ROWS);
+  // Moving 3D forged toothed jaws aligned with every live press's bed gaps, driven by each press's dropWu.
+  const jawRows = LIVE_PRESS_LAYOUT.map(({ press }) => {
+    const { x, z } = foundryRamFootprint(press);
+    return [x, ramY, z, 1, 1, 1, LEVEL_COLORS.piston, press.yaw % 2 === 1 ? Math.PI / 2 : 0];
+  });
+  const jawGeometry = own(buildPressJawGeometry());
+  const jawMesh = own(blocks(root, 'Foundry press jaws', jawGeometry, steel, jawRows, true, false));
+  jawMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  jawMesh.frustumCulled = false;
+  const jawHidden = new Uint8Array(jawRows.length);
+  const jawCutPose = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001);
+  const jawCamWorld = new THREE.Vector3();
+  const jawCamLocal = new THREE.Vector3();
+  const jawFocusLocal = new THREE.Vector3();
+  const jawInvWorld = new THREE.Matrix4();
+  const jawBoundsRows = LIVE_PRESS_LAYOUT.map(({ press }) => {
+    const { x, z } = foundryRamFootprint(press);
+    const alongZ = press.yaw % 2 === 0;
+    const offset = 21.8;
+    return [
+      alongZ ? [x, ramY, z - offset, 92, 6.6, 7.2, 0, 0] : [x - offset, ramY, z, 7.2, 6.6, 92, 0, 0],
+      alongZ ? [x, ramY, z + offset, 92, 6.6, 7.2, 0, 0] : [x + offset, ramY, z, 7.2, 6.6, 92, 0, 0],
+    ];
+  });
+  jawMesh.userData.sightlineHidden = jawHidden;
+  const publishJawCutaway = (camera, focusWorld) => {
+    const useCamera = !!(camera && focusWorld);
+    if (useCamera) {
+      camera.getWorldPosition(jawCamWorld);
+      jawInvWorld.copy(jawMesh.matrixWorld).invert();
+      jawCamLocal.copy(jawCamWorld).applyMatrix4(jawInvWorld);
+      jawFocusLocal.copy(focusWorld).applyMatrix4(jawInvWorld);
+    }
+    let changed = false;
+    let hiddenCount = 0;
+    for (let i = 0; i < livePresses.length; i++) {
+      const bars = jawBoundsRows[i];
+      const dropY = ramY - (livePresses[i].frame?.dropWu ?? 0);
+      bars[0][1] = dropY;
+      bars[1][1] = dropY;
+      const wasHidden = jawHidden[i] === 1;
+      const test = wasHidden ? FOUNDRY_SIGHTLINE_ROW_TEST.exit : FOUNDRY_SIGHTLINE_ROW_TEST.enter;
+      const blocksView = useCamera
+        && (foundryRowBlocksSightline(bars[0], jawCamLocal, jawFocusLocal, test)
+          || foundryRowBlocksSightline(bars[1], jawCamLocal, jawFocusLocal, test));
+      if (blocksView) hiddenCount++;
+      if (blocksView === wasHidden) continue;
+      jawHidden[i] = blocksView ? 1 : 0;
+      if (blocksView) {
+        jawCutPose.setPosition(bars[0][0], dropY, bars[0][2]);
+        jawMesh.setMatrixAt(i, jawCutPose);
+      } else {
+        posedJaw.copy(livePresses[i].raisedJaw);
+        posedJaw.elements[13] -= livePresses[i].frame?.dropWu ?? 0;
+        jawMesh.setMatrixAt(i, posedJaw);
+      }
+      changed = true;
+    }
+    if (changed) jawMesh.instanceMatrix.needsUpdate = true;
+    jawMesh.userData.movingSightlineCutawayCount = hiddenCount;
+    return changed;
+  };
+  // Keep each press lamp seated at its column centre, enlarged into a readable overhead beacon bar.
+  const enlargedPressLampRows = LIVE_PRESS_LAYOUT.flatMap(({ press, lamps }) => {
+    const scale = press.yaw % 2 === 1 ? PRESS_BEACON_SCALE_ALONG_X : PRESS_BEACON_SCALE_ALONG_Z;
+    return lamps.map(([x, y, z]) => [x, y, z, scale[0], scale[1], scale[2]]);
+  });
   const pressLampMaterial = own(new THREE.MeshBasicMaterial({ color: 0xffffff }));
   useLampTint(pressLampMaterial, lampTint);
   const pressLamps = own(blocks(root, 'Foundry press lamps', fixtures.lens, pressLampMaterial,
-    LIVE_PRESS_LAMP_ROWS, false, false));
-  const livePresses = LIVE_PRESS_LAYOUT.map(({ press }, ramIndex) => ({
-    id: press.id,
-    toy: null,
-    paint: bindFoundryRamPaint(stencilMesh.geometry, stencilFloorRows, press.id, ramY + ramHeight / 2 + 0.12),
-    motion: createFoundryStartPressMotion({ ramMesh, ramIndex, lampMesh: pressLamps,
-      firstLampIndex: ramIndex * 2, openFrameIndex: rimIndex[ramIndex] }),
-    glowRow: pressGlowRow.get(press.id),
-    glow: new THREE.Color(GRATE_GLOW_HEX.cold),
-  }));
+    enlargedPressLampRows, false, false));
+  // Four corner tell bars on every live press yoke, sharing pressLampMaterial and lamp state.
+  // Give the tell bar geometry a constant vertex colour so it matches pressLamps' USE_COLOR program.
+  const tellBarGeometry = own(simpleBox.clone());
+  tellBarGeometry.setAttribute('color', new THREE.Float32BufferAttribute(
+    new Float32Array(tellBarGeometry.attributes.position.count * 3).fill(1.45), 3));
+  const pressTellBars = own(blocks(root, 'Foundry press tell bars', tellBarGeometry, pressLampMaterial,
+    PRESS_TELL_BAR_ROWS, false, false));
+  pressTellBars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PRESS_TELL_BAR_ROWS.length * 3), 3);
+  pressTellBars.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  const publishTellBarCutaway = createMachinerySightlineCutaway(pressTellBars, PRESS_TELL_BAR_ROWS);
+  const raisedJawPose = new THREE.Matrix4();
+  const posedJaw = new THREE.Matrix4();
+  const livePresses = LIVE_PRESS_LAYOUT.map(({ press }, ramIndex) => {
+    jawMesh.getMatrixAt(ramIndex, raisedJawPose);
+    return {
+      id: press.id,
+      toy: null,
+      frame: null,
+      elapsedS: -1,
+      lastJawDropWu: 0,
+      lastTellLamp: 'off',
+      raisedJaw: raisedJawPose.clone(),
+      paint: bindFoundryRamPaint(stencilMesh.geometry, stencilFloorRows, press.id, ramY + ramHeight / 2 + 0.12),
+      motion: createFoundryStartPressMotion({ ramMesh, ramIndex, lampMesh: pressLamps,
+        firstLampIndex: ramIndex * 2, openFrameIndex: rimIndex[ramIndex] }),
+      glowRow: pressGlowRow.get(press.id),
+      glow: new THREE.Color(GRATE_GLOW_HEX.cold),
+    };
+  });
+  function syncPressJawAndTells(press, index) {
+    const frame = press.frame;
+    const dropWu = frame?.dropWu ?? 0;
+    if (dropWu !== press.lastJawDropWu) {
+      if (jawHidden[index] !== 1) {
+        posedJaw.copy(press.raisedJaw);
+        posedJaw.elements[13] -= dropWu;
+        jawMesh.setMatrixAt(index, posedJaw);
+        jawMesh.instanceMatrix.needsUpdate = true;
+      }
+      press.lastJawDropWu = dropWu;
+    }
+    const lamp = frame?.lamp ?? 'off';
+    if (lamp !== press.lastTellLamp) {
+      const tint = PRESS_LAMP_COLORS[lamp] ?? PRESS_LAMP_COLORS.off;
+      const first = index * 4;
+      for (let k = 0; k < 4; k++) pressTellBars.setColorAt(first + k, tint);
+      pressTellBars.instanceColor.needsUpdate = true;
+      press.lastTellLamp = lamp;
+    }
+  }
   const warningPresses = WARNING_LIGHTS.map(light => livePresses.find(row => row.id === light.id));
   pressLamps.instanceColor.setUsage(THREE.DynamicDrawUsage);
   // The toothed rack face on each live ram's top: shown with the closed face, riding the stroke, gone with the cutaway.
@@ -1968,7 +2093,7 @@ function* createFoundrySetSteps(scene, {
     // Everything the pilot steers around takes the shop fill, so it stands off the deck.
     const tintedStructure = own(makeFoundryStoredLightMaterial(steel, storedLight,
       { wornSteel: structureSteel, instanceTint: true, lambert: cheapMat, fill: FOUNDRY_STRUCTURE_FILL }));
-    for (const mesh of [machinery, walls, leaves, ramMesh, escapement, crane, craneHouse, craneTrolley]) {
+    for (const mesh of [machinery, walls, leaves, ramMesh, frameMesh, jawMesh, escapement, crane, craneHouse, craneTrolley]) {
       mesh.material = tintedStructure;
     }
     tiles.material = deck;
@@ -2044,11 +2169,15 @@ function* createFoundrySetSteps(scene, {
       if (wallTagRow >= 0) wallTag.visible = machinery.userData.sightlineHidden[wallTagRow] !== 1;
       const bankCutawayChanged = publishBankSightlineCutaway?.(camera, focusWorld) ?? false;
       const ramChanged = publishRamCutaway(camera, focusWorld);
+      const frameChanged = publishFrameCutaway(camera, focusWorld);
+      const jawChanged = publishJawCutaway(camera, focusWorld);
+      const tellBarChanged = publishTellBarCutaway(camera, focusWorld);
       syncPressRacks();
       const craneHouseChanged = publishCraneHouseCutaway(camera, focusWorld);
       const railChanged = publishRailCutaway(camera, focusWorld);
       const trolleyChanged = publishTrolleyCutaway(camera, focusWorld);
       return rowsChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged
+        || frameChanged || jawChanged || tellBarChanged
         || craneHouseChanged || railChanged || trolleyChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
@@ -2059,7 +2188,7 @@ function* createFoundrySetSteps(scene, {
       const installed = Number.isFinite(installedAtSim) && Array.isArray(toySpecs);
       pressInstalledAtSim = installed ? installedAtSim : null;
       machineStartedAt = installed && Number.isFinite(foundryMachineStartedAt) ? foundryMachineStartedAt : null;
-      pressTrapClock = null;
+      pressTrapClocks.clear();
       // The hall's crane and Escapement stay drawn through a round's install and release; only
       // the round's drop stencil goes out with the round.
       dropLight.visible = false;
@@ -2071,10 +2200,21 @@ function* createFoundrySetSteps(scene, {
       roundFurnace = furnace ? (field?.strength ?? 105) / 231 : 0;
       furnaceFlare = false;
       spokenPresses.clear();
-      for (const press of livePresses) {
+      for (let i = 0; i < livePresses.length; i++) {
+        const press = livePresses[i];
         press.toy = installed ? toySpecs.find(toy => toy?.kind === 'crusher' && toy.pressId === press.id) ?? null : null;
-        if (!press.toy) press.paint(press.motion.update(null, 0));
+        if (!press.toy) {
+          press.frame = press.motion.update(null, 0);
+          press.paint(press.frame);
+          syncPressJawAndTells(press, i);
+          pressBedGlow(press.frame, color);
+          if (!color.equals(press.glow) && press.glowRow != null) {
+            press.glow.copy(color);
+            heat.setRow(press.glowRow, color);
+          }
+        }
       }
+      syncPressRacks();
     },
     pressSpoke(pressId) { spokenPresses.add(pressId); },
     updateTally(wave, remaining) { tallyBoard?.update(wave, remaining); },
@@ -2139,9 +2279,9 @@ function* createFoundrySetSteps(scene, {
     // trap's short tell and surge. `trapAtS` is sim time, `epochS` the hall's machine epoch the
     // sim sent with it; the clock the press motion reads is in machine-elapsed units, the same
     // units crusherPhase's clock takes. A fresh object per receipt so the motion resamples.
-    trapMachineClock(trapAtS, tellS, surgeS, epochS) {
+    trapMachineClock(trapAtS, tellS, surgeS, epochS, pressId = 'foundry_start_press') {
       if (!Number.isFinite(trapAtS) || !Number.isFinite(epochS)) return;
-      pressTrapClock = { originS: trapAtS - epochS, tellS, surgeS };
+      pressTrapClocks.set(pressId || 'foundry_start_press', { originS: trapAtS - epochS, tellS, surgeS });
     },
     anchorHall(at) {
       center.x = at.x;
@@ -2348,15 +2488,20 @@ function* createFoundrySetSteps(scene, {
         root.updateMatrix();
       }
       backdrop.frame(options.motionReduce || !options.camera?.position ? 0 : options.camera.position.x - local.x);
-      const pressElapsed = simTime - pressInstalledAtSim;
-      const machineElapsed = machineStartedAt == null ? -1 : simTime - machineStartedAt;
-      for (const press of livePresses) {
+      // The hall's moving parts that ride with live bodies (the presses, the Escapement's teeth,
+      // the crane's trolley) are drawn at the sim time the frame's bodies are drawn at, never a step ahead of them.
+      const drawnNow = Number.isFinite(options.presentedTimeS) ? options.presentedTimeS : simTime;
+      const pressElapsed = pressInstalledAtSim == null || !Number.isFinite(drawnNow) ? -1 : drawnNow - pressInstalledAtSim;
+      const machineElapsed = machineStartedAt == null || !Number.isFinite(drawnNow) ? -1 : drawnNow - machineStartedAt;
+      for (let i = 0; i < livePresses.length; i++) {
+        const press = livePresses[i];
         const hallClock = press.toy?.hallPress === true || press.id === 'foundry_start_press';
         press.elapsedS = hallClock ? machineElapsed : pressElapsed;
         const waiting = !hallClock && press.toy?.ram !== true && !spokenPresses.has(press.id);
         press.frame = press.motion.update(waiting ? null : press.toy, press.elapsedS, options,
-          press.id === 'foundry_start_press' ? pressTrapClock : null);
+          pressTrapClocks.get(press.id) ?? null);
         press.paint(press.frame);
+        syncPressJawAndTells(press, i);
         pressBedGlow(press.frame, color);
         if (!color.equals(press.glow) && press.glowRow != null) {
           press.glow.copy(color);
@@ -2364,9 +2509,6 @@ function* createFoundrySetSteps(scene, {
         }
       }
       syncPressRacks();
-      // The hall's moving parts that ride with live bodies (the Escapement's teeth, the crane's
-      // trolley) are drawn at the sim time the frame's bodies are drawn at, never a step ahead of them.
-      const drawnNow = Number.isFinite(options.presentedTimeS) ? options.presentedTimeS : simTime;
       // The Escapement reads the hall's machine clock, as survivalArena bites on it: still and
       // calm until the round is live, then a tooth a beat with the pit flaring on the CLACK.
       const wheelElapsed = machineStartedAt == null ? -1 : drawnNow - machineStartedAt;
@@ -2484,6 +2626,10 @@ function* createFoundrySetSteps(scene, {
             const frame = press?.frame;
             if (frame?.phase === 'warning') {
               level = warningLevel(Math.max(0, press.elapsedS - frame.sampledAtS) + 0.05, flashReduce);
+            } else if (frame?.phase === 'surge') {
+              level = 1;
+            } else if (frame?.heat > 0) {
+              level = frame.heat * 0.45;
             }
           }
           storedLight.eventLight.setMachineWarning(i, level);

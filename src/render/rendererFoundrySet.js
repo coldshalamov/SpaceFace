@@ -32,7 +32,7 @@ export const rendererFoundrySet = {
     // R13-6: a trap receipt carries the trap's short tell/surge and the hall's untouched
     // machine epoch. The press's cycle restarts at the trap stamp; the epoch does not move.
     if (Number.isFinite(p?.trapTellS) && Number.isFinite(p?.machineStartedAt)) {
-      this._foundrySet?.trapMachineClock(p.startedAt, p.trapTellS, p.trapSurgeS, p.machineStartedAt);
+      this._foundrySet?.trapMachineClock(p.startedAt, p.trapTellS, p.trapSurgeS, p.machineStartedAt, p.pressId);
       return true;
     }
     if (this._foundryArenaToyInstall) this._foundryArenaToyInstall.foundryMachineStartedAt = p.startedAt;
