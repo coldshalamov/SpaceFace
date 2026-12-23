@@ -676,8 +676,35 @@ export function swarmPilotHasActed(state) {
 
 export function noteSwarmPilotAction(state) {
   const run = liveFirstActFight(state);
-  if (!run || isCurrentPilotAct(pilotActs.get(state), run)) return;
-  pilotActs.set(state, { runToken: run.retireToken, wave: run.wave });
+  if (!run) return;
+  let act = pilotActs.get(state);
+  if (!isCurrentPilotAct(act, run)) {
+    act = { runToken: run.retireToken, wave: run.wave, at: Number(state.simTime) || 0, fought: false };
+    pilotActs.set(state, act);
+  }
+  // Marked here, every tick: the pack asks only on the ticks it thinks and would miss a quick press.
+  if (!act.fought && pilotGunOrPower(state.input)) act.fought = true;
+}
+
+function pilotGunOrPower(input) {
+  const a = input?.actions;
+  return input?.fire === true || !!(a && (a.chargeThrow || a.chargeDetonate || a.dropBomb || a.gyreSnare
+    || a.throwArm || a.throwTap || a.touchThrow || a.deployWell || a.deployRepulsor || a.deployMassSeed));
+}
+
+/** How long a pilot who has only touched the stick or the Rope has before round one's pack comes (s). */
+export const SWARM_FEEL_IT_OUT_S = 6;
+
+/**
+ * True once the pilot has picked the fight: at once on a gun or a power, else a few seconds after the
+ * first act of any other kind, so tapping a key to see what it does is not answered with fire.
+ */
+export function swarmPilotHasEngaged(state) {
+  const run = liveFirstActFight(state);
+  if (!run) return true;
+  const act = pilotActs.get(state);
+  return isCurrentPilotAct(act, run)
+    && (act.fought || (Number(state.simTime) || 0) - act.at >= SWARM_FEEL_IT_OUT_S);
 }
 
 /**

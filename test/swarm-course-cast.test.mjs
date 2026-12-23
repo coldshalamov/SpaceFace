@@ -59,7 +59,7 @@ function room(seed = SEED, wave = 1) {
   const state = createGameState(seed);
   state.run = Object.assign(
     createRunState({ kind: 'survival', ruleset: 'swarm', seed }),
-    { wave, phase: 'active' },
+    { arenaId: ARENA, wave, phase: 'active' },
   );
   state.mode = 'flight';
   const bus = createBus();

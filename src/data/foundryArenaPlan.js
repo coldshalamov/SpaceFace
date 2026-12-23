@@ -28,6 +28,13 @@ export const FOUNDRY_BILLET = Object.freeze({
   bossHullShare: 0.25, strikeSpeed: 55,
 });
 
+// Round one's first load: a crate spilled on the floor between the pilot's start and the gate, on the
+// pack's way in. Lighter than any starter hull, so the aim tag reads TOW and one swing meets all three.
+export const FOUNDRY_SPILL_CRATE = Object.freeze({
+  id: 'foundry_spill_crate', kind: 'crate', propRole: 'spill_crate', entityType: 'prop', material: 'crate',
+  hazardType: 'debris', solid: true, dynamic: true, mass: 10, radius: 18, x: -95, z: 248,
+});
+
 /**
  * True when a Line whip receipt (`tether:whipImpact`: `targetId` the whipped body, `victimId` the body
  * it met) is the billet's authored strike: a live billet off the crane's clamp, itself moving at
@@ -469,6 +476,7 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
     // The hall's own machines run in every round of the run: the bridge crane and the Escapement.
     toys.push({ ...FOUNDRY_CRANE, pos: point(at, FOUNDRY_CRANE.x, FOUNDRY_CRANE.z) });
     toys.push(foundryEscapementToy(at));
+    if (wave === 1) toys.push({ ...FOUNDRY_SPILL_CRATE, pos: point(at, FOUNDRY_SPILL_CRATE.x, FOUNDRY_SPILL_CRATE.z) });
   }
   return toys;
 }

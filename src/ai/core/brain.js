@@ -119,6 +119,7 @@ const SURFACE_DECEL = 70;
 const SURFACE_MARGIN_WU = 10;
 const FIRE_RECHECK_TICKS = 6;
 const HAZARD_CLEARANCE = 22;
+const HOLD_CLEARANCE = 6;
 // S11 last-few hunt: outside its own ring the hull stops orbiting and flies at the player.
 // The request flags boost, so the physics ceiling is the hull's real boosted top speed; this
 // multiplier is only the desired-velocity line the controller tracks.
@@ -2018,6 +2019,7 @@ export class AICoreBrain {
     // A closed level (the Foundry): when the straight line to the player runs into a partition,
     // the goal becomes the gap that makes the shortest path (ctx.levelRoute is null elsewhere).
     let routed = false;
+    let holdGap = Infinity;
     if (held) {
       // Hold the gate point, nose on the pilot: visible, menacing, close enough to read.
       const hx = this.holdPoint.x - ex; const hz = this.holdPoint.z - ez;
@@ -2027,7 +2029,8 @@ export class AICoreBrain {
         goalX = hx / hl; goalZ = hz / hl;
         writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.2);
       }
-      speed = cruise * clamp(hl / 140, 0.05, 0.75);
+      holdGap = hl;
+      speed = cruise * clamp(hl / 90, 0.05, 0.9);
       aim = true;
       routed = true;
     } else if (!((crossing || doctrine?.flightPoint) && rec.phase === PACK_PHASE.STRIKE)
@@ -2056,7 +2059,10 @@ export class AICoreBrain {
 
     // ---- danger -----------------------------------------------------------------------------
     const dh = arch.danger.hazard;
-    const reach = Math.max(1, Math.max(speed, Math.sqrt(evx * evx + evz * evz)) * 1.2);
+    // A hull settling on a hold point looks no further than the point, and lies closer to a crate or a
+    // rock than one at speed.
+    const reach = Math.max(1, Math.min(holdGap, Math.max(speed, Math.sqrt(evx * evx + evz * evz)) * 1.2));
+    const berth = held ? HOLD_CLEARANCE : HAZARD_CLEARANCE;
     // One observer at a time. Reuse the gap workspace after the shortlist is final.
     const surface = this.hazardGaps;
     let ttc = Infinity;
@@ -2079,7 +2085,7 @@ export class AICoreBrain {
       const watch = SURFACE_WATCH_WU + skin;
       surface[k] = d2 > watch * watch ? 0 : Math.sqrt(d2) || 1;
       const velocity = arch.useDoctrine && rec.hzBodies[k].vel;
-      const t = writeSweptCircleDanger(danger, ox, oz, d2, skin + HAZARD_CLEARANCE, reach,
+      const t = writeSweptCircleDanger(danger, ox, oz, d2, skin + berth, reach,
         evx - (velocity?.x || 0), evz - (velocity?.z || 0), dh);
       if (t < ttc) ttc = t;
     }

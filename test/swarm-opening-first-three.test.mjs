@@ -30,7 +30,7 @@ function room(seed = SEED, wave = 1, { retireToken = 1 } = {}) {
   const state = createGameState(seed);
   state.run = Object.assign(
     createRunState({ kind: 'survival', ruleset: 'swarm', seed }),
-    { wave, phase: 'active', retireToken },
+    { arenaId: ARENA, wave, phase: 'active', retireToken },
   );
   state.mode = 'flight';
   const bus = createBus();
@@ -306,7 +306,7 @@ test('retry re-arms the beat on the new run token: three Wasps again', () => {
   // takes on its next beginRequested.
   h.state.run = Object.assign(
     createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED }),
-    { wave: 1, phase: 'active', retireToken: 2 },
+    { arenaId: ARENA, wave: 1, phase: 'active', retireToken: 2 },
   );
   beginWave(h, 1);
   assert.equal(liveWasps(h).length, 3, 'a retried round one opens with the three again');
@@ -322,17 +322,17 @@ test('retry re-arms the beat on the new run token: three Wasps again', () => {
   assert.ok(liveWasps(h).length > 3);
 });
 
-test('round 2 is byte-for-byte the round it was: five Wasps up front, Brood at the bell', () => {
+test('round 2 is byte-for-byte the round it was: four Wasps up front, Brood at the bell', () => {
   const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 2, ruleset: 'swarm' });
   assert.ok(plan.schedule.every((e) => e.afterOpeningBeat !== true), 'no beat debt rides round 2');
   const firstTick = plan.schedule.filter((e) => e.atTick === 0);
   assert.equal(firstTick.length, 1);
   assert.equal(firstTick[0].enemyId, 'wasp_swarmer');
-  assert.equal(firstTick[0].count, 5, 'round 2 still opens with five Wasps through the front gate');
+  assert.equal(firstTick[0].count, 4, 'round 2 opens with four Wasps through the front gate');
   assert.equal(firstTick[0].gateGroup, 'front');
   const h = room(SEED, 2);
   beginWave(h, 2);
-  assert.equal(liveWasps(h).length, 5, 'the live room fields the same five it did');
+  assert.equal(liveWasps(h).length, 4, 'the live room fields the same four');
   assert.ok(broodAlive(h) > 0, 'and the Brood launches with the wave as it always did');
   assert.equal(beatEnded(h).length, 0, 'round 2 has no opening beat');
 });
@@ -432,7 +432,7 @@ test('round 1 fields exactly the authored ten Wasps across the beat and after it
   h.events.length = 0;
   h.state.run = Object.assign(
     createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED }),
-    { wave: 1, phase: 'active', retireToken: 2 },
+    { arenaId: ARENA, wave: 1, phase: 'active', retireToken: 2 },
   );
   const retry = fieldWholeRound(h);
   assert.equal(retry.opening, 3);

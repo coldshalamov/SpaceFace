@@ -2050,7 +2050,8 @@ export const survivalArena = {
         // A cone-backed current is driven by the field kernel; only an uncovered one
         // loops the body snapshot below, on the same captured `fields` the loop reads.
         if (!coneFieldBacksCurrent(fields, toy)) needsBodies = true;
-      } else if (toy.kind === 'crane' || toy.kind === 'plate' || toy.kind === 'gate' || toy.kind === 'prop') {
+      } else if (toy.kind === 'crane' || toy.kind === 'plate' || toy.kind === 'gate' || toy.kind === 'prop'
+          || toy.kind === 'crate') {
         // No snapshot consumer in this pass: the crane keeps its own state, plates have
         // no room branch, gates mark geometry and props ride the cryo pass.
       } else {
@@ -3066,7 +3067,7 @@ export const survivalArena = {
       const deferredMachine = this._deferredFields != null
         && (toy.kind === 'furnace' || toy.kind === 'shutter' || (toy.kind === 'crusher' && !toy.ram));
       const entity = this._spawnRoomSolid(toy, roomSolidId(w, toy.id),
-        { machineDormant: deferredMachine });
+        { machineDormant: deferredMachine, clearPilot: toy.propRole !== 'spill_crate' });
       if (entity && entity.id != null) {
         this._roomIds.push(entity.id);
         if (toy.id != null) this._roomSolids.set(String(toy.id), entity);
@@ -3148,6 +3149,9 @@ export const survivalArena = {
           masslineTetherable: true, combatProfileId: 'combat_profile_tether_anchor',
           // Keep the drop on the clock even when the pilot is in the opposite bay.
           foundryHallPiece: 'obstacle',
+        } : {}),
+        ...(toy.propRole === 'spill_crate' ? {
+          masslineTetherable: true, majorDebris: true, combatProfileId: 'combat_profile_tether_anchor',
         } : {}),
         ...(toy.craneClearance ? { craneHeld: true, craneClearance: toy.craneClearance } : {}),
         ...(toy.packagedPropFile ? { packagedPropFile: toy.packagedPropFile, packagedPropSlot: 'place', packagedPropRadius: radius } : {}),
