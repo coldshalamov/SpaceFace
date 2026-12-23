@@ -7809,8 +7809,8 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 	// log( '*FRAGMENT*', fragmentGlsl );
 
 	const program = gl.createProgram();
-	const glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl, spacefaceDedupe.vertices, renderer );
-	const glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl, spacefaceDedupe.fragments, renderer );
+	let glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl, spacefaceDedupe.vertices, renderer );
+	let glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl, spacefaceDedupe.fragments, renderer );
 
 	gl.attachShader( program, glVertexShader );
 	gl.attachShader( program, glFragmentShader );
@@ -7926,6 +7926,19 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 		cachedUniforms = new WebGLUniforms( gl, program );
 		cachedAttributes = fetchAttributeLocations( gl, program );
 		self.sfAwaitingLink = false;
+
+		// SpaceFace: a linked program draws without its two shaders. While they stay attached the
+		// browser and the driver keep the text and the translated text of both, up to a third of a
+		// megabyte a copy, for every program ever made. The stage cache above still holds the ones
+		// it may reuse. A failed link keeps them, and so does ?shaderChecks=1, for their logs.
+		if ( glVertexShader !== null && renderer.debug.checkShaderErrors !== true &&
+			( cachedUniforms.seq.length > 0 || Object.keys( cachedAttributes ).length > 0 ) ) {
+
+			gl.detachShader( program, glVertexShader );
+			gl.detachShader( program, glFragmentShader );
+			glVertexShader = glFragmentShader = self.vertexShader = self.fragmentShader = null;
+
+		}
 
 	}
 

@@ -929,3 +929,26 @@ test('a stock fallback still uploads numeric light uniforms through Three', () =
   assert.equal(writes.get('spotLights[0].distance'), 12);
   renderer.dispose();
 });
+
+test('a program in use lets its two shaders go, and one that failed to link keeps them for the report', () => {
+  for (const linked of [true, false]) {
+    const { canvas, context } = createContext(linked ? undefined : []);
+    const attached = new Map(), get = context.getProgramParameter;
+    context.createShader = type => ({ type });
+    context.attachShader = (program, shader) => attached.set(program, [...(attached.get(program) ?? []), shader]);
+    context.detachShader = (program, shader) => attached.set(program, attached.get(program).filter(s => s !== shader));
+    context.getProgramParameter = (program, key) => !linked && key === context.ACTIVE_ATTRIBUTES ? 0 : get(program, key);
+    const renderer = new THREE.WebGLRenderer({ canvas, context });
+    renderer.debug.checkShaderErrors = false; // as in the game
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
+    scene.add(mesh);
+    renderer.compile(scene, camera);
+    const program = renderer.properties.get(mesh.material).currentProgram;
+    const [vertex, fragment] = attached.get(program.program);
+    program.getUniforms(); program.getAttributes();
+    assert.deepEqual(attached.get(program.program), linked ? [] : [vertex, fragment]);
+    assert.equal(program.fragmentShader, linked ? null : fragment);
+    renderer.dispose();
+  }
+});
