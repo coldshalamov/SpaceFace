@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"freshness-repairs","scope":"foundation","direction":"Generated-file freshness repairs found by scripts/fresh.mjs","parts":["STRUCT-SAVE-SHAPE-MIGRATION"]},
     {"id":"haul-costs-nothing","scope":"foundation","direction":"The bigger the haul, the better the moment, so a big haul must not slow the game.","parts":["DRAW-COLD-WRECKS-TOGETHER"]},
     {"id":"director-1222-evening","scope":"foundation","direction":"Each ship's signature must be felt: seen, heard and reachable on the default keys.","parts":["PLAY-LAUNCH-SHIP-LEAVES","SIM-MAW-CHARGE-SPEED","PLAY-REEL-ON-THE-WHEEL","PLAY-FLY-TO-FLIES","FX-SHIP-RELEASES","SIM-SHIV-BURN-ENDS"]},
     {"id":"hit-the-release","scope":"foundation","direction":"plans/first-hour/briefs/dir.hit-game.md","parts":["SIM-THROW-FLIES-LEVEL","SIM-PILOT-KILLS-ARE-WHOLE"]},
@@ -96746,6 +96747,42 @@
       ],
       "leadNotes": [],
       "outcome": "A big haul costs no more pictures a second than a small one, and still looks like the ships you broke."
+    },
+    {
+      "id": "STRUCT-SAVE-SHAPE-MIGRATION",
+      "board": "engine",
+      "title": "Save-shape regeneration is refused: settings.gameplay.pursuitSlotAssist was removed without a migration",
+      "domain": "STRUCT",
+      "lane": "struct",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 2,
+      "seat": "builder",
+      "budgetMin": 30,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/save/migrations.js",
+        "design/program/engine/save-shape.json",
+        "scripts/fresh-manifest.json"
+      ],
+      "tests": [
+        "test/generated-inputs.test.mjs",
+        "test/night-x13.test.mjs",
+        "test/r2-air-01.test.mjs"
+      ],
+      "player": "Nothing changes on screen; old saves keep loading. The save schema docs and shape lock can be regenerated again.",
+      "design": "Commit c95e5dd279 deleted the pursuitSlotAssist setting (old saves drop the key on load) but added no migration entry and did not regenerate SAVE_SCHEMA.md / save-shape.json. scripts/generate-save-schema.mjs --write now refuses: \"section settings lost keys settings.gameplay.pursuitSlotAssist: boolean. Add a migration in src/save/migrations.js and bump CURRENT_VERSION or the section version first.\" Add the migration (drop the key for older saves, bump the settings section version per registry rules), regenerate with node scripts/fresh.mjs --write --only=save-schema, and record the new digests (node scripts/fresh.mjs --write --only=save-schema handles the manifest row). Until this lands, fresh reports save-schema stale and test/generated-inputs.test.mjs fails at its repair step.",
+      "check": "node scripts/fresh.mjs --check --only=save-schema exits 0 in a clean tree; node scripts/test-kit/own-tree.mjs --own=src/save/migrations.js,SAVE_SCHEMA.md,design/program/engine/save-shape.json,scripts/fresh-manifest.json -- node --test --test-concurrency=1 test/generated-inputs.test.mjs passes.",
+      "deletes": [],
+      "firmness": "firm",
+      "tagAliases": [
+        "FND:STRUCT-SAVE-SHAPE-MIGRATION"
+      ],
+      "leadNotes": [],
+      "outcome": "Nothing changes on screen; old saves keep loading. The save schema docs and shape lock can be regenerated again."
     }
   ]
 }
