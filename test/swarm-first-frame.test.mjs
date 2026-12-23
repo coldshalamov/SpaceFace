@@ -47,9 +47,12 @@ function opening(seed, set) {
       assert.ok(Math.cos(wasp.rot) * (pilot.pos.x - wasp.pos.x) + Math.sin(wasp.rot) * (pilot.pos.z - wasp.pos.z) > 0);
     }
     const rock = live.find(e => e.type === 'asteroid' && distance(e) <= 150 && isAttachable(e, pilot.id, state));
-    const coil = live.find(e => e.data?.[HAZARD_TOTEM_TAG] && distance(e) <= 350 && isAttachable(e, pilot.id, state));
+    const crate = live.find(e => e.data?.propRole === 'spill_crate' && isAttachable(e, pilot.id, state));
     assert.ok(rock, 'the pilot has loose ammunition at first control');
-    assert.ok(coil && coil.pos.x > pilot.pos.x, 'a towable coil sits on screen left');
+    assert.ok(crate && distance(crate) <= 150, 'the crate to rope is one swing from the pilot');
+    assert.ok(crate.pos.x < pilot.pos.x, 'the crate sits on screen right, on the pack\'s way in');
+    // 01ac4f05ba: the Arc Coil by the start arrives in round six, once a pilot knows the haul.
+    assert.equal(live.some(e => e.data?.[HAZARD_TOTEM_TAG] && distance(e) <= 350), false, 'no coil near the first haul');
     if (set) {
       const roof = set.root.getObjectByName('Foundry gatehouse roof');
       set.installBanks(live, wave);
@@ -58,13 +61,13 @@ function opening(seed, set) {
       set.installBanks(live.filter(e => !pack.includes(e)), wave);
       assert.equal(roof.visible, true, 'the empty bay gets its roof back');
     }
-    return [...pack, rock, coil].map(e => [e.id, e.pos.x, e.pos.z, e.rot]);
+    return [...pack, rock, crate].map(e => [e.id, e.pos.x, e.pos.z, e.rot]);
   } finally {
     sim.dispose();
   }
 }
 
-test('Foundry starts with three visible Wasps, seven owed, a rock and the Arc Coil', t => {
+test('Foundry starts with three visible Wasps, seven owed, a rock and the crate, and no Arc Coil yet', t => {
   const set = createFoundrySet(new Scene());
   t.after(() => set.dispose());
   assert.deepEqual(opening(11, set), opening(11));
