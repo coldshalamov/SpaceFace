@@ -350,7 +350,7 @@ test('the one-enemy opening asks for the swing the glass teaches, with what the 
   const plan = { packages: [{ enemyId: 'wasp_swarmer', role: 'mass', count: 1, gateGroup: 'east' }],
     swarm: {}, openingLesson: { holdTicks: 2700 } };
   for (const [arenaId, load] of [[undefined, 'the crate'], ['helios_core', 'the crate'],
-    ['lagrange_crucible', 'the rock beside you'], ['cryo_drift', 'the rock beside you']]) {
+    ['lagrange_crucible', 'a rock'], ['cryo_drift', 'a rock']]) {
     const line = waveOpeningLine(1, plan, null, arenaId);
     assert.ok(line.endsWith(`One hostile. Swing ${load} into it before the pack arrives.`), line);
     assert.doesNotMatch(line, /\bbox\b|throw|telekinesis/i, 'round 1 teaches the Rope');

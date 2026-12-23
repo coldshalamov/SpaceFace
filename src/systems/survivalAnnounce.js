@@ -403,9 +403,9 @@ export function waveOpeningLine(wave, plan, bearingWordFor = null, arenaId = nul
     // The first-run lesson names what is on the field, not the held pack: one hull, the first thing
     // to rope, and the pack still on its way. The control is the round's own line beside that body: it
     // names the live key for the pilot's device (owner rulings 12-07 and 12-13). Only the Foundry
-    // spills a crate; the other rooms set a rock beside the pilot.
+    // spills a crate; in the other rooms the first load is any rock on the floor.
     if (plan.openingLesson) {
-      const load = arenaId == null || arenaId === FOUNDRY_ARENA_ID ? 'the crate' : 'the rock beside you';
+      const load = arenaId == null || arenaId === FOUNDRY_ARENA_ID ? 'the crate' : 'a rock';
       return `${heading} One hostile. Swing ${load} into it before the pack arrives.`;
     }
     const namecheck = newcomer ? ` ${newcomer} is new.` : '';
