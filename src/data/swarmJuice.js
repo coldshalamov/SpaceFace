@@ -46,19 +46,6 @@ export function swarmChainTierCrossed(chain, previous) {
 
 // --- Kill cause words (§5.2) -----------------------------------------------------
 
-/**
- * The word a kill popup carries. `cause` is the style family from styleCauseFromKill
- * (direct | explosive | terrain | collision); `surface` is the presentation receipt's
- * contact surface (terrain | craft | structure) when the emitter said one.
- *
- *   SLAMMED — a body put through arena terrain (a rock, the wall, the berm)
- *   BANKED  — a body put through the arena structure: ricocheted off the built shell
- *   SLUNG   — a body thrown into another hull
- *   MINED   — an explosive end (mine, charge, cookoff)
- *   SHREDDED — shot down, plain and loud
- *   WASTED  — a burn or corrosive DoT ticked it down (attrition, never a gun kill)
- *   FRIENDLY FIRE — the room killed one of its own
- */
 export const SWARM_KILL_WORDS = Object.freeze({
   slammed: 'SLAMMED',
   banked: 'WALL HIT',
@@ -111,18 +98,14 @@ export function swarmRoomPayForPhrase(causePhrase) {
   return typeof causePhrase === 'string' && ROOM_KILL_PHRASES.has(causePhrase) ? SWARM_ROOM_KILL_PAY : 1;
 }
 
-/** The emitter's own end label (combat.killEndLabelFor — 'wasted' for a DoT end) and outranks the
- * style family for the WORD only: the style read stays on `cause`. Friendly fire always wins,
- * in every room. `thrown` (playerThrowKind) is a body the pilot's Rope or
- * telekinesis put into the hull: SLUNG and the room's slung word, whatever surface it was.
- * `ball` (haulKillTag) is his own ball, on the Rope or let go, and is named the same in every room.
- */
+/** Keep the kill's style family for pay. This word names the impact. */
 export function swarmKillCauseWord({
-  cause = null, surface = null, friendlyFire = false, arenaId = null, killLabel = null, thrown = false, ball = null,
+  cause = null, surface = null, friendlyFire = false, killLabel = null, thrown = false, ball = null,
 } = {}) {
   const words = SWARM_KILL_WORDS;
   if (friendlyFire === true) return SWARM_KILL_WORDS.friendlyFire;
-  if (ball) return SWARM_PHYSICAL_CAUSE_WORDS[ball].toUpperCase();
+  if (ball === 'haul_throw') return 'THREW THE BALL';
+  if (ball === 'haul_ball') return 'WRECKING BALL';
   if (killLabel === 'wasted') return words.wasted;
   if (thrown === true) return words.slung;
   if (cause === 'terrain') {

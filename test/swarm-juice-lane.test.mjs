@@ -546,7 +546,7 @@ test('a first\'s stamp and the everyday word for the same deed are never up toge
   for (const [id, stamp, deed, word] of [
     ['razor_release', 'THROW LANDED', 'razorRelease', 'THROW LANDED'],
     ['plough_kill', 'RAN ONE OVER', 'ploughKill', 'RAN ONE OVER'],
-    ['throw_kill_heavy', 'DROPPED A HEAVY', 'throwKillHeavy', 'THROWN MASS'],
+    ['throw_kill_heavy', 'DROPPED A HEAVY', 'throwKillHeavy', 'DROPPED A HEAVY'],
   ]) for (const wordFirst of [true, false]) {
     const h = haulBoot();
     const dom = swarmJuiceHud._dom;

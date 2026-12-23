@@ -258,7 +258,7 @@ test('PAID THEM BACK is for a heavy that cut your hull this round, or the ship t
 });
 
 test('a ship your ball breaks says so in every room, and still counts toward a pile-up as before', () => {
-  for (const [tag, word] of [['haul_ball', 'WRECKING BALL'], ['haul_throw', 'THROWN MASS']]) {
+  for (const [tag, word] of [['haul_ball', 'WRECKING BALL'], ['haul_throw', 'THREW THE BALL']]) {
     const h = boot();
     for (let i = 0; i < 3; i++) {
       const id = h.state.nextEntityId++;
