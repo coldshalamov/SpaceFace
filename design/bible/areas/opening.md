@@ -32,7 +32,7 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 **Why.** The first full swing must hit something, whichever way it turns.
 
-**Check.** Swing clockwise, then restart and swing the other way. Both hit within two laps.
+**Check.** Swing clockwise, then restart and swing the other way. Both hit within two laps. Also watch a hesitant pilot, one who fires straight away and one who misses the crate. Can each see trouble coming, steer clear and try again? Can they tell what *they* made happen? A chain reaction that wins the fight for them or kills them before they can respond fails either way. If the start drags, change the approach, the warning or the swing path first. Never add ships to meet a time-to-action target.
 
 **Now.** Partly — a gate hold is live in `src/systems/foundryGate.js`. The hold round the pilot is not. Rows SIM-SWARM-FIGHTS-ON-THE-GLASS and SIM-PACK-BY-THE-NEAR-DOOR open.
 

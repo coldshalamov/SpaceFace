@@ -6,6 +6,8 @@
 
 That is the pitch. Put a wrench in a nice orderly machine and let the player discover the machine makes a better weapon. Spend the next stretch of development making it possible to play an uninterrupted evening. Protect the fight, the player's time and the strange places worth getting to.
 
+**Build the foundation here.** Use the [design bible](design/bible/README.md) and the current jobs for the ship, Rope, fight, engine, [first playable rounds](design/bible/areas/opening.md) and the first sector. Prove a mechanic in those places before multiplying it. The [world design in PR #1368](https://github.com/coldshalamov/SpaceFace/pull/1368) is for people planning and reviewing the rest of the launch game. Leave its sectors, models and encounters there until it's time to build them. If a route exposes a missing capability, bring just that need back here with an example in the foundation.
+
 ## Production boards
 
 ### Director's order · 21 December 2026
