@@ -37,7 +37,7 @@ const BUILD_RULES = [
   'The files the task names say where the work is; edit another when a player would not meet the change without it. Never run git reset, restore, checkout, switch, stash, clean, merge, rebase, pull or push. When your checks pass, commit only your own files by path (git commit -m "<what the player gets>" -- <paths>).',
   'A thing that is made but not reachable in the ordinary game is not done. Wire it in, and delete what it replaces.',
   'Run tests only one small group at a time through: node scripts/test-kit/own-tree.mjs --own=<files> -- node --test --test-concurrency=1 <test files>. If the host reports memory pressure, stop testing and say so in the receipt.',
-  'Look at your work: node scripts/ui-bench.mjs --shot=<id> for screens, scripts/engine/world-stills.mjs or the forge renders for models. Never boot the whole game and never run the whole suite. Write no report files.',
+  'Look at your work: node scripts/ui-bench.mjs --shot=<id> for screens, scripts/engine/world-stills.mjs or the forge renders for models. ui-bench stills run directly with node; do not wrap them in game-lock. Never boot the whole game and never run the whole suite. Write no report files.',
   'Player text is short and dry. No helper lines, no captions that explain the obvious.',
   'Finish with a short plain report: what a player now gets, exact paths, and anything you noticed that would make the game better.',
 ];
