@@ -115,8 +115,6 @@ ${W} .sx-sw__stage:has(> .orr-sw-jig.orr-hull--on) .sx-sw__slotfield { pointer-e
 ${W} .sx-sw__stage:has(> .orr-sw-jig.orr-hull--on) > .sx-sw__nameplate { z-index:4; }
 ${W} .orr-sw-node { display:flex; align-items:baseline; gap:10px; padding:3px 0 5px; cursor:pointer; min-width:0; }
 ${W} .orr-sw-node.is-left { flex-direction:row-reverse; text-align:right; }
-${W} .orr-sw-node__num { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size: 12px; letter-spacing:.12em; color:rgb(${BONE} / .6);
-  font-variant-numeric:tabular-nums; flex:none; }
 ${W} .orr-sw-node__body { display:flex; flex-direction:column; gap:3px; min-width:0; }
 ${W} .orr-sw-node.is-left .orr-sw-node__body { align-items:flex-end; }
 ${W} .orr-sw-node__name { font-size:14px; font-weight:600; color:rgb(248 244 234); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
@@ -139,8 +137,6 @@ ${W}.orr-sw--jig .sx-sw__delta .sx-sw__delta-k { ${LABEL} font-size: 12px !impor
 ${W}.orr-sw--jig .sx-sw__delta :is(.k-good, .k-bad, .is-gain, .is-loss) { color:var(--dp-ice, #8fcbff) !important; }
 /* while choosing, the screen's own verbs and the instruction step back */
 ${W}.orr-sw--jig.is-choosing .sx-sw-verbs { visibility:hidden !important; }
-${W}.is-choosing .sx-sw-circuit__instruction { visibility:hidden !important; }
-${W} .orr-sw-node.is-lit .orr-sw-node__num { color:var(--dp-hand, #f2b950); }
 
 /* the drawing takes the main column's height: the handling stands under the fleet in the left
    column, the screen's verbs under the ship's name, the six readings along the stage's foot */
@@ -440,7 +436,6 @@ ${W} .sx-sw-flow .sx-sw-flow__copy > .k-row__sub { text-align:right; flex:none; 
 ${W} .sx-sw-flow > .k-row__num { grid-column:3; text-align:right; }
 ${W} .sx-sw-rack { margin-top:16px !important; padding-top:12px !important; border-top:1px solid rgb(${BONE} / .14) !important; }
 ${W} .sx-sw-circuit__acts:has(.sx-sw-circuit__active) { display:none !important; }
-${W} .sx-sw-circuit__instruction { font-size:12.5px !important; color:rgb(${BONE} / .62) !important; }
 ${W} :is(.sx-sw-flow, .sx-sw-rack__cell) .k-row__name { font-size:13px !important; color:rgb(${BONE} / .85) !important; }
 ${W} :is(.sx-sw-flow, .sx-sw-rack__cell) .k-row__sub { font-size: 12px !important; color:rgb(${BONE} / .55) !important; }
 ${W} :is(.sx-sw-flow, .sx-sw-rack__cell) .k-row__num { color:rgb(248 244 234) !important; font-variant-numeric:tabular-nums; }
@@ -523,7 +518,7 @@ ${W} .sx-sw-rack__cell:is(:hover, :focus-visible) { outline:none !important; }
 ${W} .sx-sw-rack__cell:is(:hover, :focus-visible)::before { border-color:var(--dp-hand, #f2b950) !important; }
 ${W} .sx-sw-rack__cell:is(:hover, :focus-visible) .k-row__name { color:var(--dp-hand-hot, #ffd98c) !important; }
 /* the circuit: the dial says it all; the seven-row table and the instruction retire */
-${W} .sx-sw-circuit__flows, ${W} .sx-sw-circuit__instruction { display:none !important; }
+${W} .sx-sw-circuit__flows { display:none !important; }
 ${W} .sx-sw-circuit__core, ${W} .sx-sw-circuit__core .orr-power { width:auto; height:150px; }
 ${W} .sx-sw-circuit__core .k-hero__n { top:60px; }
 ${W} .sx-sw-circuit__core .k-hero__w { top:104px; }
@@ -1878,10 +1873,6 @@ ${W} .orr-sw-node {
   padding:4px 10px 5px !important;
   transition:border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
 }
-${W} .orr-sw-node__num {
-  color:#9edce9 !important;
-  font-weight:700 !important;
-}
 ${W} .orr-sw-node:is(.is-lit, .is-selected, :hover, :focus-visible) {
   border-color:rgb(230 202 143 / .82) !important;
   background:linear-gradient(90deg, rgb(224 181 94 / .22) 0%, rgb(224 181 94 / .07) 65%, rgb(14 29 42 / .94) 100%) !important;
@@ -1892,9 +1883,6 @@ ${W} .orr-sw-node.is-left:is(.is-lit, .is-selected, :hover, :focus-visible) {
 }
 ${W} .orr-sw-node:is(.is-lit, .is-selected, :hover, :focus-visible) .orr-sw-node__name {
   color:#fff1cf !important;
-}
-${W} .orr-sw-node:is(.is-lit, .is-selected, :hover, :focus-visible) .orr-sw-node__num {
-  color:#f3d178 !important;
 }
 
 /* 5. Center Blueprint Action Bar (.sx-sw-verbs) & Chamfered Hardware Command Buttons */

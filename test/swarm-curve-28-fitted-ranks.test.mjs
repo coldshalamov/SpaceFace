@@ -149,15 +149,16 @@ test('a pilot with a fitted rank sees its card in the Shipworks fitted-ranks pan
   }
 });
 
-test('a pilot with no fitted rank sees the empty line instead of a card', () => {
+test('an empty fit offers a weapon on the open mount', () => {
   const mounted = mountShipworks({});
   try {
     const panel = fittedPanel(mounted.circuit);
     assert.ok(panel, 'the fitted-ranks panel is prepended into the circuit plate');
     assert.equal(findAll(panel, node => hasClass(node, 'sx-rig-card')).length, 0, 'no rank cards without fitted ranks');
-    const empty = findAll(panel, node => hasClass(node, 'sx-rig-fit__empty'));
-    assert.equal(empty.length, 1);
-    assert.equal(empty[0].textContent, 'No ranks fitted yet.');
+    const fit = findAll(panel, node => node.textContent === 'Fit a weapon')[0];
+    assert.ok(fit);
+    fit.click();
+    assert.ok(mounted.stage.el.classList.contains('is-choosing'));
   } finally {
     mounted.dispose();
   }

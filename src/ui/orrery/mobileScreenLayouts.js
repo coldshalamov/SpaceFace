@@ -13,6 +13,7 @@ const B = `${P}.orr-station`;
 const M = `${B} .sx-mkt.orr-market`;
 const C = 'html:root[data-sf-mobile="1"] body #screens#screens#screens #sf-galaxymap';
 const W = `${P} :is(.sx-sw)`;
+const YARD = `${B} .sx-sw.orr-sw--jig:not(.sx-sw--buying):not(.is-choosing)`;
 const H = `${P}.orr-help`;
 const V = `${P}.orr-saveload`;
 const A = 'html:root[data-sf-mobile="1"] body #screens#screens#screens #sf-automation';
@@ -648,9 +649,11 @@ export const MOBILE_SCREEN_CSS = `
   @media (max-height:560px) {
     ${W} .sx-sw__stage { height:min(268px, 68vh) !important; min-height:200px !important; }
   }
-  /* Phone jig callouts: columns are ~88–128px. Drop the leading numeral (SVG dial already marks
-     the socket) so the name + EMPTY line keep their glyphs instead of clipping mid-letter. */
-  ${W} .orr-sw-node__num { display:none !important; }
+  ${YARD} > .sx-sw__main { display:contents !important; }
+  ${YARD} .sx-sw__stage { order:-2 !important; height:min(312px, 62dvh) !important; min-height:200px !important; }
+  ${YARD} .sx-sw__stage::before, ${YARD} .sx-sw__stage::after { content:none !important; }
+  ${YARD} .sx-sw__poster { mask-image:none !important; }
+  ${YARD} > .sx-sw__rail { order:-1 !important; }
   ${W} .orr-sw-node { gap:0 !important; padding:2px 0 3px !important; }
   ${W} .orr-sw-node__name { font-size:12.5px !important; }
   ${W} .orr-sw-node__state { font-size:12px !important; letter-spacing:.1em !important;

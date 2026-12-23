@@ -2227,9 +2227,10 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const loadHoldEnabled = holdDeckReady && holdRow.units > 0;
     const stowHoldEnabled = holdDeckReady && holdModel.activeUnits > 0;
     const holdWhy = holdDeckReady ? '' : 'Deck transfer needs a shipyard berth';
+    const foldStats = host === 'dock' && mode === 'fleet' && !ghostModel;
+    const statsOpen = statsEl.querySelector('.sx-sw-stats-fold')?.open;
     statsEl.innerHTML =
-      // P1 — the sheet leads. Six bounded stats and a build word, with the green/red deltas of a
-      // hovered part painted straight onto the rows, and the engineering numbers behind Details.
+      (foldStats ? `<details class="sx-sw-stats-fold"${statsOpen ? ' open' : ''}><summary>Ship stats</summary>` : '') +
       shipSheetHtml(model.sheet, {
         sentence: model.sheetSentence,
         emptyNote: ghostNote,
@@ -2237,6 +2238,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           ? shipStatDelta(model.sheet, ghostModel.sheet)
           : null,
       }) +
+      (foldStats ? '</details>' : '') +
       `<div class="sx-sw-bands" role="group" aria-label="Ship bands">` +
         `<ul class="k-words k-words--row sx-sw-verbs">` +
           `<li><button type="button" ${stationControlAttrs('range')} class="k-word k-word--body sx-sw-verb" data-verb="range">${escapeHtml(String(stationControlLabel('range')).replace(/\bit\b/i, `the ${model.hullName || model.def.name}`))}</button></li>` +
@@ -3022,8 +3024,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     }
     drawBezel();
   }
-  // the render a still picture can offer for a view: the starboard elevation for RIGHT, the hero otherwise
   function posterViewFor(defId) {
+    if (host === 'dock' && mode === 'fleet' && isPhoneLayout() && hullPosterUrl(defId, 'top')) return 'top';
     return mode === 'buy' && saleView === 'right' && hullPosterUrl(defId, 'side') ? 'side' : POSTER_VIEW;
   }
   function afterTurnSettle() {
@@ -3556,12 +3558,11 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // The rename row sits left of the middle third, so it only drops the left label column.
       avoid: () => [nameplateEl.querySelector('.sx-sw__crestLine'), nameplateEl.querySelector('.sx-sw__nameEdit'), nameplateEl.querySelector('.sx-sw__blurb'), ringBandObstacle, el.querySelector('.sx-sw__gauges')],
       // Phone landscape (~844×390) still uses the jig; compact columns so labels clear the dial.
-      labelWidth: isPhoneLayout() ? 128 : 220,
-      gap: isPhoneLayout() ? 16 : 30,
-      edge: isPhoneLayout() ? 18 : 40,
+      labelWidth: 128,
+      gap: 12,
+      edge: 12,
       allowNone: true,
-      // a narrow stage keeps its nodes clean: the labels carry the numerals
-      numeralsMinWidth: 1100,
+      numeralsMinWidth: Infinity,
       onPick: (index) => {
         // The spatial-slot anchors are rebuilt on the next projection frame, so the anchor can be
         // momentarily absent — openChooser re-resolves it itself; the pick must never be swallowed.
@@ -3594,7 +3595,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   }
   function syncJig(def, slots, fittings, shipName) {
     // the panel composes for the drawing before it lays out (the stage needs the column's height)
-    el.classList.toggle('orr-sw--jig', host === 'dock' && !!(def && hullPosterUrl(def.id, 'jig')));
+    el.classList.toggle('orr-sw--jig', host === 'dock' && !!(def && hullPosterUrl(def.id, 'top')));
     if (host !== 'dock') { if (jigHost) jigHost.hidden = true; return; }
     const j = ensureJig();
     if (!j || !jigHost) return;
@@ -3619,8 +3620,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // (S/M/L, the yard's own part sizes) so the callout fits its plate.
       const state = fitted ? `${slotName} · ${slot.size || ''}${ring}`
         : (stockDrive ? `Stock · ${slot.size || ''}` : `Open · ${slot.size || ''}${ring}`);
-      const html = `<span class="orr-sw-node__num">${String(i + 1).padStart(2, '0')}</span>`
-        + `<span class="orr-sw-node__body"><b class="orr-sw-node__name">${escapeHtml(name)}</b>`
+      const html = `<span class="orr-sw-node__body"><b class="orr-sw-node__name">${escapeHtml(name)}</b>`
         + `<span class="orr-sw-node__state">${escapeHtml(state)}</span></span>`;
       node.classList.toggle('is-stock', !!stockDrive);
       if (node.innerHTML !== html) node.innerHTML = html;
@@ -4047,7 +4047,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // sit in clear columns beside the hull, not on its silhouette. Narrow phone stages need
       // the same extra reserve even when the stage is tall.
       const reserveX = nodes.length
-        ? Math.max(...cards.map((c) => c.w)) + (host === 'flight' && compactFlightNameplate.matches
+        ? Math.max(...cards.map((c) => c.w)) + (poster.view() === 'top' ? 16 : host === 'flight' && compactFlightNameplate.matches
           ? 80 : (host === 'dock' && shortStage && narrowStage && !isPhoneLayout() ? 30
             : (shortStage || narrowStage ? 52 : 32)))
         : 0;
@@ -4545,9 +4545,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const activeControl = host === 'flight' ? '' : inspectedIndex !== activeIndex
       ? `<li><button type="button" ${stationControlAttrs('make-active')} class="k-word k-word--emph sx-sw-circuit__activate" data-activate-ship="${inspectedIndex}" ${availability.hullEnabled ? '' : 'disabled'} aria-label="${escapeHtml(availability.hullEnabled ? 'Make active. ' + switchCargo : availability.hullLabel)}">${availability.hullEnabled ? 'Make active' : escapeHtml(availability.hullLabel)}</button></li>`
       : `<li><span class="k-word k-word--emph k-38 sx-sw-circuit__active">Active flight hull</span></li>`;
-    // The stage-right column: the build's class + word, each system's fit state as a row, and one
-    // sentence telling the player where to click. Engineering units live behind the sheet's Details
-    // door, not here.
     const systems = circuitSystems(def, fittings);
     sideEl.innerHTML =
       `<div class="sx-sw-circuit">` +
@@ -4574,7 +4571,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
             `<span class="k-row__name k-62 sx-sw-flow__copy">${escapeHtml(SLOT_LABEL[type] || type)}<span class="k-row__sub">${stock ? 'stock' : `${fitted}/${available} fitted`}</span></span>` +
           `</li>`;
         }).join('')}</ul>` +
-        `<p class="k-sentence sx-sw-circuit__instruction">Pick a slot on the hull to see the parts that fit it.</p>` +
         (switchCargo ? `<p class="k-sentence sx-sw-circuit__hold-note">${escapeHtml(switchCargo)}</p>` : '') +
         (activeControl ? `<ul class="k-words k-words--row sx-sw-circuit__acts">${activeControl}</ul>` : '') +
         (inspectedIndex === activeIndex ? ransomDeskHtml() : '') +
@@ -4588,7 +4584,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const heading = document.createElement('h3');
       heading.className = 'k-caps sx-sw-band__label sx-rig-fit__heading';
       heading.textContent = 'Fitted ranks';
-      panel.appendChild(heading);
       const cards = document.createElement('div');
       cards.className = 'sx-rig-fit__cards';
       const model = fittedRanksModel(ctx.state, s);
@@ -4596,14 +4591,21 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         const card = createFittedPilotCard(document, ctx.state, id, rank);
         if (card) cards.appendChild(card);
       }
-      if (!cards.childElementCount) {
-        const empty = document.createElement('p');
-        empty.className = 'sx-rig-fit__empty';
-        empty.textContent = 'No ranks fitted yet.';
-        cards.appendChild(empty);
-      }
-      panel.appendChild(cards);
+      const weapon = slots.findIndex((slot, i) => slot.type === 'weapon' && !fittings[i]);
       const utility = slots.findIndex((slot) => slot.type === 'utility');
+      for (const [index, label] of [[weapon, 'Fit a weapon'], [utility, 'Buy or fit a rig']]) {
+        if (index < 0) continue;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'k-word k-word--fine fh-key fh-key--small sx-rig-fit__open';
+        button.textContent = label;
+        button.addEventListener('click', () => openChooser(index, null));
+        panel.appendChild(button);
+      }
+      if (cards.childElementCount) {
+        panel.appendChild(heading);
+        panel.appendChild(cards);
+      }
       const openRig = utility >= 0
         ? (slotIndex, defId) => openChooser(Number.isInteger(slotIndex) && slots[slotIndex] ? slotIndex : utility, null, { lead: defId })
         : null;
@@ -4612,14 +4614,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         // Keep any higher-rank shopping lead on the best build, without repeating the same key.
         if (model.lead) model.best.rows = model.best.rows.filter(row => row.id !== model.lead.id || row.held > 0);
         panel.appendChild(bestSwarmRunBlock(model.best, openRig));
-      }
-      if (utility >= 0) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'k-word k-word--fine fh-key fh-key--small sx-rig-fit__open';
-        button.textContent = 'Buy or fit a rig';
-        button.addEventListener('click', () => openChooser(utility, null));
-        panel.appendChild(button);
       }
       sideEl.querySelector('.sx-sw-circuit')?.prepend(panel);
     }

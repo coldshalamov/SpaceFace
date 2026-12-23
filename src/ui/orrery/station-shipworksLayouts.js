@@ -4,6 +4,8 @@
 // growing the shared file. Same scope key, one style block, injected once.
 import { ensureStyle } from '../kit/style.js';
 
+import { KEY, QUIET } from './houseParts.js';
+
 const STYLE_ID = 'sf-orrery-station-shipworks';
 // The shared sheet's own scope: the station berth's shipworks panel only.
 const W = 'html body #screens > .sx-berth.orr-station .sx-sw';
@@ -64,13 +66,21 @@ ${W} .sx-rig-card__body { display:flex; flex-direction:column; gap:4px; }
 ${W} .sx-rig-card .pc__name { font-size:14px; }
 ${W} .sx-rig-card .pc__pips { margin:0; }
 ${W} .sx-rig-card__rank { font-size:12px; color:#d4d7df; margin:0; }
-${W} .sx-rig-fit__empty { font-size:12px; color:rgb(${BONE} / .62); margin:0; }
 ${W} .sx-rig-fit__best { margin-top:10px; }
 ${W} .sx-rig-fit__best .sx-rig-fit__heading { margin:0 0 4px; }
 ${W} .sx-rig-fit__best .k-rows { margin:0; }
 ${W} .sx-rig-fit__best .k-row__sub { display:block; margin-top:2px; font-size:12px !important; line-height:1.25; color:rgb(${BONE} / .62) !important; }
 ${W} .sx-rig-fit__complete { font-size:12px; color:rgb(${BONE} / .62); margin:0; line-height:1.3; }
-${W} .sx-rig-fit__open { margin-top:8px; }
+${WX}:not(.is-choosing) .sx-sw-circuit > :is(.sx-sw-circuit__identity,.sx-sw-circuit__legend,.sx-sw-circuit__flows,.sx-sw-circuit__core) { display:none !important; }
+${WX} .sx-sw-stats-fold summary { padding:12px 0; min-height:44px; font-weight:700; cursor:pointer; }
+@layer base {
+${KEY(`${WX} .sx-rig-fit__open:first-child`)}
+${WX} .sx-rig-fit__open { margin-bottom:8px; width:100%; min-height:44px !important; }
+${WX} .sx-rig-fit__open:first-child { min-height:50px !important; color:#110f0a !important; font:400 18px/1.1 var(--dp-face-stencil) !important; text-transform:uppercase !important; }
+${QUIET(`${WX} .sx-sw-preset--save`)}
+${WX} .sx-sw-preset--save::before { display:none !important; }
+${WX} .sx-sw-preset--save > span { color:inherit !important; }
+}
 ${W}.orr-sw--jig > .sx-sw__side > .sx-sw-circuit > .sx-rig-fit { display:block !important; }
 
 /* A short stage shrinks the fit dial and stands its words down (the shared sheet); the same systems then
