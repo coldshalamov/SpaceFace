@@ -1790,12 +1790,14 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // underneath it. Use the same focus graph as screens and native buttons.
     const dossier = ctx.entityLinks?.padDialog;
     const find = ctx.globalFind?.padDialog;
-    const popup = dossier || find || ctx.registry?.get?.('ui')?.comms?.padDialog;
+    // A failed launch covers everything, so its two buttons come before any other popup.
+    const launchFailed = document.querySelector('#boot-overlay > .sf-launch-failed');
+    const popup = launchFailed || dossier || find || ctx.registry?.get?.('ui')?.comms?.padDialog;
     if (popup) {
       cancelPadVerbs();
       if (gp.actions.cancel?.pressed) {
-        if (dossier) ctx.entityLinks.close();
-        else if (find) ctx.globalFind.close();
+        if (!launchFailed && dossier) ctx.entityLinks.close();
+        else if (!launchFailed && find) ctx.globalFind.close();
         else popup.querySelector('[data-pad-back]')?.click();
         return;
       }

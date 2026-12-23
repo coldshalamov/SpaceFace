@@ -898,7 +898,7 @@ async function recoverAdventure(deadline) {
   event('recover', 'player dead or out of flight — restarting');
   // The gameOver sheet isn't the only death exit: a relaunch can land on the
   // startup-failure pane, whose "Retry" re-runs the same launch.
-  const clicked = await clickButtonMatching(/^retry$/i, '[data-startup-failure]')
+  const clicked = await clickButtonMatching(/^try again$/i, '[data-startup-failure]')
     || await clickButtonMatching(/^new game$/i)
     || await clickButtonMatching(/main menu|return to title/i);
   if (!clicked) { await page.keyboard.press('Escape').catch(() => {}); return 'no recovery control'; }
@@ -987,7 +987,7 @@ async function restartSwarm(deadline) {
   markLoadWindow(180000);   // the relaunch below blocks the main thread like the boot did
   event('restart', 'run ended — starting another');
   // A relaunch can land on the startup-failure pane — its Retry re-runs the launch.
-  if (await clickButtonMatching(/^retry$/i, '[data-startup-failure]')) {
+  if (await clickButtonMatching(/^try again$/i, '[data-startup-failure]')) {
     await waitUntilFlight(page, { timeout: T(120000), active: true }).catch(() => {});
     const rel = await readFlight();
     if (rel?.mode === 'flight' && rel.phase === 'active') return 'failure pane Retry relaunched the run';
@@ -1270,7 +1270,7 @@ async function main() {
   for (let attemptNo = 1; attemptNo <= 3 && !booted; attemptNo++) {
     if (attemptNo > 1) {
       const paneUp = await evalPage(() => !!document.querySelector('[data-startup-failure]')).catch(() => false);
-      const retried = paneUp && await clickButtonMatching(/^retry$/i, '[data-startup-failure]');
+      const retried = paneUp && await clickButtonMatching(/^try again$/i, '[data-startup-failure]');
       if (retried) {
         markLoadWindow(300000);
         event('startup-retry', `failure pane Retry (attempt ${attemptNo})`);

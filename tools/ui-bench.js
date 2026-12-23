@@ -1269,7 +1269,8 @@ async function mountLoadingShot(shot = {}) {
   // The presenter follows the game's mode: a launch is 'loading' (the bench state otherwise flies).
   const benchPriorMode = state.mode;
   if (kind !== 'boot') state.mode = 'loading';
-  if (kind === 'swarm') bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
+  if (kind === 'swarm' || kind === 'failed') bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
+  if (kind === 'failed') bus.emit('game:startFailed', { code: 'SIM_WORKER_UNAVAILABLE', stage: 'render-pipelines', error: 'bench' });
   // The live embark's payload (newGame.js onEmbark): the starter id and its hull, so the still carries
   // the release docket the game prints for that ship.
   else if (kind === 'adventure') bus.emit('game:new', { name: 'Wren', starter: 'starter_hitch', shipId: 'ship_kestrel', difficulty: 'standard' });

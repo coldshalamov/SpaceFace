@@ -17,6 +17,7 @@ import { createScreenMemory } from '../src/ui/screenMemory.js';
 import { serviceQuote } from '../src/ui/station/serviceQuotes.js';
 import { createTitleInput } from '../src/ui/titleEntry.js';
 import { isPhotoModeActive } from '../src/render/camera.js';
+import { createLoadingPresenter } from '../src/ui/loadingPresenter.js';
 import { installDom } from './helpers/mini-dom.mjs';
 
 function padMenu(t, simLane) {
@@ -54,6 +55,32 @@ function padMenu(t, simLane) {
   };
   return { document, state, manager, press };
 }
+
+test('a failed launch answers the pad and Escape: A tries again, B and Escape go back to the menu', (t) => {
+  for (const [how, expected] of [['a', 'game:retryStart'], ['b', 'game:exitToMenu'], ['escape', 'game:exitToMenu']]) {
+    const { document, state, press } = padMenu(t);
+    const keys = new EventTarget();
+    document.defaultView = keys;
+    const overlay = document.createElement('div');
+    overlay.id = 'boot-overlay';
+    document.body.appendChild(overlay);
+    const bus = createBus();
+    const heard = [];
+    for (const name of ['game:retryStart', 'game:exitToMenu']) bus.on(name, () => heard.push(name));
+    const presenter = createLoadingPresenter({ document, bus, state });
+    bus.emit('game:startFailed', { code: 'SIM_WORKER_UNAVAILABLE', stage: 'render-pipelines' });
+    const pane = overlay.querySelector('.sf-launch-failed');
+    assert.equal(document.activeElement, pane.querySelector('button'), 'Try again holds focus');
+    if (how === 'escape') {
+      const event = new Event('keydown', { cancelable: true });
+      event.key = 'Escape';
+      keys.dispatchEvent(event);
+      assert.equal(event.defaultPrevented, true);
+    } else { press(-1); press(how === 'a' ? 0 : 1); }
+    assert.deepEqual(heard, [expected], how);
+    presenter.destroy();
+  }
+});
 
 function wireMiniDomDataset(doc) {
   const create = doc.createElement;

@@ -1568,8 +1568,8 @@ async function adventureRoute() {
       if (retriedStartup) throw new Error(failure);
       retriedStartup = true;
       const failedPane = await startupFailurePane.elementHandle();
-      await startupFailurePane.getByRole('button', { name: 'Retry', exact: true }).click({ timeout: 10000 });
-      step('startup retry', 'Pressed Retry on the loading screen');
+      await startupFailurePane.getByRole('button', { name: 'Try again', exact: true }).click({ timeout: 10000 });
+      step('startup retry', 'Pressed Try again on the loading screen');
       await failedPane?.waitForElementState('hidden', { timeout: 15000 });
       await failedPane?.dispose();
       continue;

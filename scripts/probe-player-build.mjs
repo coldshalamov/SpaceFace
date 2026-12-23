@@ -606,7 +606,7 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
       verifyFlightAdapter,
       clickRetry: async () => {
         const retry = page.locator('#boot-overlay [data-startup-failure="true"]')
-          .getByRole('button', { name: 'Retry', exact: true }).first();
+          .getByRole('button', { name: 'Try again', exact: true }).first();
         if (await retry.count() === 0) return false;
         await retry.click({ timeout: T(5000) });
         return true;

@@ -1616,8 +1616,17 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     const pollFrame = (time) => poll('raf', time);
     waitAgain();
   }
+  // Escape on the pane is Back to menu. It listens on the window so it answers before the title's own Escape.
+  const failureKeys = document?.defaultView?.addEventListener ? document.defaultView : document;
+  function onFailureKey(event) {
+    if (event.key !== 'Escape' || !failurePane) return;
+    event.preventDefault?.();
+    event.stopImmediatePropagation?.();
+    failurePane.querySelector('[data-pad-back]')?.click();
+  }
   function removeFailurePane() {
     if (failurePane) {
+      failureKeys?.removeEventListener?.('keydown', onFailureKey, true);
       failurePane.parentNode?.removeChild(failurePane);
       failurePane = null;
     }
@@ -1635,7 +1644,8 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   function eventMatchesCurrentGeneration(payload) {
     return matchesLaunchGeneration(payload, state?.render?.admissionRunGeneration);
   }
-  function startupFailureCopy(payload = {}) {
+  /** What the player reads (headline, body) and what a report needs (everything else). Engine words never reach the glass. */
+  function startupFailureCopy(payload = {}, { backOnly = false } = {}) {
     const failure = payload.failure && typeof payload.failure === 'object' ? payload.failure : {};
     const codeText = payload.code ?? failure.code ?? 'GAME_START_FAILED';
     const normalizedCode = String(codeText).trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_')
@@ -1648,8 +1658,8 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       ?? failure.error ?? payload.message ?? failure.message ?? payload.causes?.[0];
     const message = messageValue && typeof messageValue === 'object' && 'message' in messageValue
       ? String(messageValue.message) : String(messageValue ?? 'No technical detail was provided.');
-    // The one line a code owns on the pane. Other codes keep the general Retry sentence.
-    const text = code === 'SIM_WORKER_UNAVAILABLE' && typeof payload.text === 'string' ? payload.text : '';
+    const headline = code === 'SIM_WORKER_UNAVAILABLE' ? 'The ship stopped answering.' : "That launch didn't take.";
+    const body = backOnly ? 'Go back to the menu and launch again.' : 'Try it again, or go back to the menu.';
     const stageLabel = trimmed(payload.stageLabel) || (code === 'LOAD_STALLED' ? requirementWords({ stage }) : '');
     // SF_TEXTURE_BUDGET carries { used, requested, limit }: keep it on the pane so the probe
     // log shows how far over the preset the ledger was, not just that it refused.
@@ -1665,7 +1675,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
         break;
       }
     }
-    return { code, stage, message, text, stageLabel, bytes };
+    return { code, stage, message, headline, body, stageLabel, bytes };
   }
   function showStartupFailure(payload = {}) {
     if (disposed || !eventMatchesCurrentGeneration(payload)) return false;
@@ -1680,7 +1690,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       payload = { ...payload, ...raised, originalMessage: raised.error };
     }
     // B5: retain (do not cancel) the failed requirement until the player
-    // chooses Retry or Back on this pane.
+    // chooses Try again or Back on this pane.
     if (requirementWatch && !requirementView(requirementWatch.requirement).superseded) {
       retainedFailedRequirement = requirementWatch.requirement;
     }
@@ -1690,7 +1700,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     releaseHoldNow();
     cancelRevealWait(); clearWork(); accumulator = null; pendingWork = null; session++;
 
-    startupFailure = startupFailureCopy(payload);
+    startupFailure = startupFailureCopy(payload, { backOnly });
     removeWorkerEscape();
     stallWatch.stop();
     resetStall();
@@ -1707,9 +1717,9 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       // R: the pane's own code is the specific failure code, not a generic
       // interruption label (the same code `data-startup-code` carries).
       code: startupFailure.code,
-      headline: startupFailure.code === 'SIM_WORKER_UNAVAILABLE' ? 'Flight interrupted' : 'Startup could not finish',
-      fills: startupFailure.text || `${startupFailure.stageLabel ? `Stopped at “${startupFailure.stageLabel}”. ` : ''}Retry to load this flight again, or return to the menu.`,
-      verb: backOnly ? { label: 'Back to menu' } : { label: 'Retry', onActivate: () => {
+      headline: startupFailure.headline,
+      fills: startupFailure.body,
+      verb: backOnly ? { label: 'Back to menu' } : { label: 'Try again', onActivate: () => {
         if (failurePane !== pane) return;
         // B5: reopen the retained failed requirement under the live key, then
         // replay the launch — its owning wait re-runs under this same
@@ -1733,13 +1743,10 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       } },
     });
     pane.setAttribute('data-startup-failure', 'true');
-    // Keep recovery above the positioned cinematic canvas, which otherwise intercepts taps.
-    pane.style.position = 'relative';
-    pane.style.zIndex = '1';
-    pane.style.maxHeight = 'calc(100% - 48px)';
-    pane.style.overflowY = 'auto';
-    pane.style.overflowWrap = 'anywhere';
+    // styles/intro.css owns the plate, and hides everything else on the overlay while it is up.
+    pane.classList.add('sf-launch-failed');
     pane.setAttribute('data-startup-stage', startupFailure.stage);
+    if (startupFailure.stageLabel) pane.setAttribute('data-startup-stage-label', startupFailure.stageLabel);
     pane.setAttribute('data-startup-code', startupFailure.code);
     pane.setAttribute('data-startup-diagnostic', startupFailure.message);
     if (startupFailure.bytes) {
@@ -1752,15 +1759,18 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     if (gpu?.renderer) pane.setAttribute('data-gpu-renderer', String(gpu.renderer));
     const qualityPreset = state?.settings?.video?.qualityPreset;
     if (qualityPreset) pane.setAttribute('data-quality-preset', String(qualityPreset));
-    const body = pane.querySelector?.('.sf-state__body');
-    const back = backOnly ? pane.sfStateVerb : document.createElement('button');
+    const actions = make('div', 'sf-state__actions');
+    actions.appendChild(pane.sfStateVerb);
+    const back = backOnly ? pane.sfStateVerb : make('button', 'sf-state__verb sf-state__verb--quiet', 'Back to menu');
     if (!backOnly) {
       back.type = 'button';
-      back.className = 'sf-state__verb';
-      back.textContent = 'Back to menu';
-      body?.appendChild(back);
+      actions.appendChild(back);
     }
+    const body = pane.querySelector('.sf-state__body');
+    body.appendChild(actions);
+    body.appendChild(make('p', 'sf-launch-failed__ref', `For a report: ${startupFailure.code}`));
     back.setAttribute('data-sf-verb', 'back-to-menu');
+    back.setAttribute('data-pad-back', '');
     back.addEventListener('click', () => {
       if (failurePane !== pane) return;
       // B5: Back explicitly releases this launch's retained interest.
@@ -1768,6 +1778,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       exitToMenu('startup-failure-overlay');
     });
     failurePane = pane;
+    failureKeys?.addEventListener?.('keydown', onFailureKey, true);
     overlay.appendChild(pane);
     overlay.style.display = 'flex'; overlay.classList.remove('hidden');
     overlay.setAttribute('aria-busy', 'false');

@@ -33,7 +33,7 @@ test('a partial save is refused by the real load prepare path and is never silen
   assert.equal(fs.readFileSync(file, 'utf8'), partial);
 });
 
-test('Startup could not finish Retry replays the failed intent, then New Game or Swarm can replace it', (t) => {
+test('Try again after a failed launch replays the failed intent, then New Game or Swarm can replace it', (t) => {
   const bus = createBus();
   const state = { mode: 'menu', ui: { screenStack: [] }, render: {} };
   const uninstall = installGameStartRecovery(bus);
@@ -53,10 +53,10 @@ test('Startup could not finish Retry replays the failed intent, then New Game or
   bus.emit('game:startFailed', { error: 'parse_failed', retryable: true, text: 'Retry Continue' });
   const pane = overlay.querySelector('[data-startup-failure]');
   assert.ok(pane, 'the startup failure panel is visible');
-  assert.equal(pane.querySelector('.sf-state__head').textContent, 'Startup could not finish');
+  assert.equal(pane.querySelector('.sf-state__head').textContent, "That launch didn't take.");
   const retryButton = pane.querySelectorAll('button')[0];
   retryButton.click();
-  assert.deepEqual(retries, [{ source: 'startup-failure-overlay' }], 'the visible Retry control owns the retry event');
+  assert.deepEqual(retries, [{ source: 'startup-failure-overlay', replayToken: null }], 'the visible Retry control owns the retry event');
   assert.equal(loads.length, 2, 'Retry replays the original Continue intent');
   assert.deepEqual(loads[1], corruptIntent);
   assert.notEqual(loads[1], corruptIntent, 'the replay is a copy, so a failed partial boot cannot mutate the remembered intent');

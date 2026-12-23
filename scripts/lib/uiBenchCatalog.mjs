@@ -306,6 +306,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'loading', screen: 'bootOverlay', backdrop: 'title' },
   { id: 'runtime-failure', screen: 'bootOverlay', backdrop: 'space', loading: 'reconnecting' },
   { id: 'loading-swarm', screen: 'bootOverlay', backdrop: 'title', loading: 'swarm' },
+  // The same Swarm launch, then the simulation dies: one message over the dark.
+  { id: 'loading-failed', screen: 'bootOverlay', backdrop: 'title', loading: 'failed' },
   { id: 'loading-adventure', screen: 'bootOverlay', backdrop: 'title', loading: 'adventure' },
   // The late load's counted pass: `Warming the lights` with the texture upload complete, where the
   // shell used to print a finished count beside a 90 % bar (POLISH-2 / FRAME-QA-2 row 3).

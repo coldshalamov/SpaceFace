@@ -1393,7 +1393,7 @@ test('a first world frame that never comes is a stall: no 20 s ceiling, one star
     advance(70_000);
     assert.equal(f.overlay.classList.contains('hidden'), false);
     assert.equal(f.overlay.dataset.startupFailure, 'LOADING_STALLED');
-    assert.match(f.overlay.querySelector('.sf-state__fills').textContent, /Rendering the sector/);
+    assert.match(f.overlay.querySelector('[data-startup-failure]').getAttribute('data-startup-stage-label'), /Rendering the sector/);
     assert.equal(f.bus.events.filter(event => event.name === 'game:startFailed').length, 1);
   } finally {
     presenter.destroy();
@@ -1454,10 +1454,9 @@ test('startup failure stays visible through late progress, menu and save-error e
     assert.equal(f.overlay.getAttribute('aria-busy'), 'false');
     assert.equal(f.overlay.classList.contains('hidden'), false);
     assert.equal(f.lockup.style.display, 'none', 'busy logo and progress copy are removed');
-    assert.equal(pane.querySelector('.sf-state__word').textContent, 'GPU RESIDENCY UNAVAILABLE',
-      'the pane word is the specific failure code, not a generic interruption');
-    assert.equal(pane.querySelector('.sf-state__fills').textContent,
-      'Retry to load this flight again, or return to the menu.');
+    assert.equal(pane.querySelector('.sf-state__head').textContent, "That launch didn't take.");
+    assert.equal(pane.querySelector('.sf-state__fills').textContent, 'Try it again, or go back to the menu.');
+    assert.equal(pane.querySelector('.sf-launch-failed__ref').textContent, 'For a report: GPU_RESIDENCY_UNAVAILABLE');
     assert.equal(pane.getAttribute('data-startup-code'), 'GPU_RESIDENCY_UNAVAILABLE');
     assert.equal(pane.getAttribute('data-startup-stage'), 'gpu-resources');
     assert.equal(pane.getAttribute('data-startup-diagnostic'), '<img src=x onerror=alert(1)>');
@@ -1471,7 +1470,7 @@ test('startup failure stays visible through late progress, menu and save-error e
     assert.equal(f.overlay.classList.contains('hidden'), false);
 
     const buttons = pane.querySelectorAll('button');
-    assert.deepEqual(buttons.map((button) => button.textContent), ['Retry', 'Back to menu']);
+    assert.deepEqual(buttons.map((button) => button.textContent), ['Try again', 'Back to menu']);
     buttons[0].dispatch('click');
     assert.equal(f.bus.events.at(-1).name, 'game:retryStart');
     assert.equal(f.overlay.querySelector('[data-startup-failure]'), pane,
@@ -1516,7 +1515,7 @@ test('Retry reopens the retained failed requirement; Back releases it (B5)', asy
     assert.equal(requirement.verdict().kind, 'retry');
 
     const buttons = pane.querySelectorAll('button');
-    assert.deepEqual(buttons.map((button) => button.textContent), ['Retry', 'Back to menu']);
+    assert.deepEqual(buttons.map((button) => button.textContent), ['Try again', 'Back to menu']);
     buttons[0].dispatch('click');
     assert.equal(f.bus.events.at(-1).name, 'game:retryStart');
     assert.equal(requirement.verdict().kind, 'pending', 'Retry reopened the same requirement');
@@ -1836,7 +1835,7 @@ test('armory rule: a refused skip repeats every 500 ms and the review still reso
   } finally { f.presenter.destroy(); }
 });
 
-test('when the worker restart cannot be saved, Retry explains the failure and leaves Back usable', async () => {
+test('when the worker restart cannot be saved, only Back to menu is offered', async () => {
   const f = fixture();
   let returned = false;
   installGameStartRecovery(f.bus, { workerRestart: {
@@ -1848,7 +1847,7 @@ test('when the worker restart cannot be saved, Retry explains the failure and le
     f.bus.emit('sim:laneFailed', { error: 'terminated', site: 'worker-error' });
     f.overlay.querySelector('[data-startup-failure]').querySelectorAll('button')[0].dispatch('click');
     const pane = f.overlay.querySelector('[data-startup-failure]');
-    assert.match(pane.querySelector('.sf-state__fills').textContent, /could not restart/);
+    assert.equal(pane.querySelector('.sf-state__fills').textContent, 'Go back to the menu and launch again.');
     const buttons = pane.querySelectorAll('button');
     assert.equal(buttons.length, 1);
     assert.equal(buttons[0].textContent, 'Back to menu');
@@ -1859,7 +1858,7 @@ test('when the worker restart cannot be saved, Retry explains the failure and le
   }
 });
 
-test('the worker-unavailable failure pane names the visible Retry action and re-launches', async () => {
+test('the worker-unavailable pane speaks plainly, keeps engine words off the glass, and Try again re-launches', async () => {
   const f = fixture();
   const presenter = await makePresenter(f);
   try {
@@ -1870,12 +1869,13 @@ test('the worker-unavailable failure pane names the visible Retry action and re-
     });
     const pane = f.overlay.querySelector('[data-startup-failure]');
     assert.ok(pane);
-    assert.equal(pane.querySelector('.sf-state__fills').textContent,
-      'The simulation stopped. Retry to load this flight again.');
+    const read = ['.sf-state__head', '.sf-state__fills', '.sf-state__actions'].map(s => pane.querySelector(s).textContent).join(' ');
+    assert.match(read, /^The ship stopped answering\. /);
+    assert.doesNotMatch(read, /worker|simulation|Stopped at|_/i);
     const buttons = pane.querySelectorAll('button');
-    assert.equal(buttons[0].textContent, 'Retry');
+    assert.equal(buttons[0].textContent, 'Try again');
     buttons[0].dispatch('click');
-    assert.equal(f.bus.events.at(-1).name, 'game:retryStart', 'Retry asks for the same launch again');
+    assert.equal(f.bus.events.at(-1).name, 'game:retryStart', 'Try again asks for the same launch again');
   } finally {
     presenter.destroy(); globalThis.document = f.priorDocument;
   }
@@ -2004,8 +2004,8 @@ test('real unit steps paint immediately and a stalled actor replaces the waiting
     req.noteStall('shader-compile');
     const pane = f.overlay.querySelector('[data-startup-failure]');
     assert.equal(row.dataset.stalled, undefined);
-    assert.match(pane.querySelector('.sf-state__fills').textContent, /Compiling shaders.*Kestrel.*hull/);
-    assert.deepEqual(pane.querySelectorAll('button').map(b => b.textContent), ['Retry', 'Back to menu']);
+    assert.match(pane.getAttribute('data-startup-stage-label'), /Compiling shaders.*Kestrel.*hull/);
+    assert.deepEqual(pane.querySelectorAll('button').map(b => b.textContent), ['Try again', 'Back to menu']);
     f.bus.emit('mode:changed', { mode: 'flight' });
     assert.equal(f.state.mode, 'loading');
     assert.equal(f.overlay.querySelector('[data-startup-failure]'), pane);
