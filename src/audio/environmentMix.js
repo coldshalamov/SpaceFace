@@ -60,10 +60,6 @@ export function environmentOcclusion(classId) {
   return ENVIRONMENT_OCCLUSION[classId] || ENVIRONMENT_OCCLUSION.void;
 }
 
-export function environmentOccludes(classId) {
-  return environmentOcclusion(classId).gain < 1;
-}
-
 export const WEIGHT_DUCK_TARGETS = Object.freeze(['music', 'ambient']);
 export const WEIGHT_DUCK_UNAFFECTED = Object.freeze(['critical', 'comms', 'ui', 'sfx']);
 

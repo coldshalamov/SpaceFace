@@ -72,7 +72,6 @@ function normalizeRecord(raw) {
   return out;
 }
 
-const LEG_KINDS = new Set(['attach', 'swing', 'release', 'transit', 'seat', 'contain', 'parkAll', 'reacquire']);
 const PHASES = new Set(['staged', 'running', 'complete', 'failed', 'cancelled']);
 
 function normalizeFsm(raw, eventId) {

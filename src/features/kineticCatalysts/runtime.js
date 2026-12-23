@@ -519,5 +519,4 @@ export function createKineticCatalystsRuntime() {
   return system;
 }
 
-export function kineticCatalystsFor(state) { return RUNTIMES.get(state) || null; }
 export const kineticCatalysts = createKineticCatalystsRuntime();

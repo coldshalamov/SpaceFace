@@ -38,10 +38,6 @@ export const COMBAT_ACTION_QUIET_CUES = Object.freeze([
 const SCORED_CUE_SET = new Set(COMBAT_ACTION_SCORED_CUES);
 const QUIET_CUE_SET = new Set(COMBAT_ACTION_QUIET_CUES);
 
-export function actionCuesFor(actionId) {
-  return ACTION_CUES_BY_ID.get(actionId) || null;
-}
-
 export function resolveCombatActionLifecycleCue(sourceEvent, payload = {}) {
   if (sourceEvent === 'combat:actionPhase') {
     return typeof payload.cueId === 'string' && payload.cueId ? payload.cueId : null;
@@ -125,14 +121,4 @@ export function requestCombatActionAudio(host, sourceEvent, payload, tick) {
   });
   record.played = true;
   return record;
-}
-
-export function bindCombatActionLifecycleAudio(host, bus) {
-  if (!host || !bus || typeof bus.on !== 'function') return;
-  for (const sourceEvent of COMBAT_ACTION_LIFECYCLE_EVENTS) {
-    bus.on(sourceEvent, (payload) => {
-      const tick = host.state && host.state.tick;
-      requestCombatActionAudio(host, sourceEvent, payload || {}, tick);
-    });
-  }
 }

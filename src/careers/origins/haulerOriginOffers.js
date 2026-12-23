@@ -273,7 +273,3 @@ export function buildFirstDockOriginOffer(state, stationId, offerNonce) {
 export function stepDefAt(index) {
   return HAULER_STEPS[index] || null;
 }
-
-export function stepDefById(stepId) {
-  return HAULER_STEPS.find((s) => s.id === stepId) || null;
-}

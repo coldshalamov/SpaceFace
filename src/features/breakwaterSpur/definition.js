@@ -4,7 +4,6 @@
 // freight loop, two persistent commercial charters. No second currencies, no
 // timers pretending a ship arrived: every transition comes from a real receipt.
 
-export const BREAKWATER_FEATURE_ID = 'breakwaterSpur';
 export const BREAKWATER_SAVE_SECTION = 'world.breakwaterSpur';
 export const BREAKWATER_OWNER = 'breakwaterSpur';
 export const BREAKWATER_ROW_VERSION = 1;
@@ -20,7 +19,6 @@ export const BREAKWATER_POI_ID = 'poi_breakwater_spur';
 // Hinge Works/Second Measure envelopes, station halos and all lane capsules.
 export const BREAKWATER_SITE_LOCAL = Object.freeze({ x: -1250, z: -1650 });
 export const BREAKWATER_DISCOVERY_RADIUS = 650;   // approach reveal distance
-export const BREAKWATER_SITE_RADIUS = 120;        // own envelope; clear of driller r~42 at 624 WU
 export const BREAKWATER_ACTION_RADIUS = 150;      // site action / custody engagement range
 export const BREAKWATER_CONTACT_ID = 'contact_breakwater_spur';
 export const BREAKWATER_DISPATCHER = 'Nessa Vale';
@@ -213,10 +211,4 @@ export const BREAKWATER_OFFER_TTL_S = 20;
 
 export function breakwaterRecordId(role) {
   return `breakwater:${BREAKWATER_SITE_ID}:${role}`;
-}
-
-export function breakwaterEntityIdentity(entity) {
-  const data = entity && entity.data;
-  return data && data.persistenceOwner === BREAKWATER_OWNER && data.worldRecordId
-    ? `${data.worldRecordId}#${entity.occupantGeneration || 0}` : null;
 }

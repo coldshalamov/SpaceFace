@@ -11,14 +11,6 @@ export function continuationJobPermitted(choiceId, mission) {
   return types.includes(mission && mission.type);
 }
 
-export const NEW_GAME_PLUS_RESET_FIELDS = Object.freeze([
-  'cargo',
-  'credits',
-  'claims',
-  'active jobs',
-  'live entity ids',
-]);
-
 /** The sentence the captain hears. Names what is kept and what the fresh run does not copy. */
 export function newGamePlusConsequenceLine(record) {
   if (!record || typeof record !== 'object') return '';

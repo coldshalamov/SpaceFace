@@ -176,10 +176,6 @@ export const HAULER_STEPS = Object.freeze([
   }),
 ]);
 
-export const HAULER_STEP_BY_ID = Object.freeze(
-  Object.fromEntries(HAULER_STEPS.map((s) => [s.id, s])),
-);
-
 /** Board-facing copy for the first-dock non-binding offer. */
 export const HAULER_ORIGIN_OFFER_COPY = Object.freeze({
   title: 'Hauler Origin',

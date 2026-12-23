@@ -11,9 +11,6 @@ const validInteger = (value, min = 0) => Number.isSafeInteger(value) && value >=
 // lane as well. The committed copy below is only their frame-timed picture: hit flash,
 // sparks, hull flash, contact audio and the kill burst.
 export const COMMITTED_IMPACT_CUE_EVENTS = new Set(['projectile:hit', 'combat:damage', 'entity:killed']);
-export function combatImpactCueKeepsReliableFact(kind) {
-  return COMMITTED_IMPACT_CUE_EVENTS.has(kind);
-}
 
 /**
  * Worker side. An impact receipt always keeps its reliable copy (credits, XP, contracts). When its

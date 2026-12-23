@@ -27,7 +27,6 @@ export const PARTS = Object.freeze({
     [box('guard', 0, 0, .32, .88)]),
 });
 export const PART_LIST = Object.freeze(Object.values(PARTS));
-export const RIG_PARTS = PART_LIST;
 export const MOUNTS = Object.freeze({
   front: Object.freeze({ label: 'Front', x: 1, z: 0, extension: 0 }),
   rear: Object.freeze({ label: 'Rear', x: -1, z: 0, extension: 0 }),

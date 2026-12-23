@@ -861,21 +861,6 @@ export function runMatch(eventId, opts = {}) {
   return session;
 }
 
-export function retrySession(session) {
-  if (!session || !session.event) return { ok: false, reason: 'no-session' };
-  const next = createSession(session.event.id, {
-    seed: session.seed,
-    memory: session.memory,
-    inventory: session.inventory,
-    shipId: session.shipId,
-    practice: session.practice,
-    enforceTier: false,
-    solution: session.solution,
-  });
-  next.retried = true;
-  return next;
-}
-
 export function unload(session) {
   if (!session) return;
   session.bodies = [];
@@ -884,43 +869,10 @@ export function unload(session) {
   session.tether = null;
 }
 
-export function leaveVenue(session) {
-  if (!session || session.ok === false) return session;
-  if (session.phase === 'play' || session.phase === 'result') {
-    session.phase = 'cancelled';
-    session.reason = 'left';
-    say(session, 'left', {});
-  }
-  unload(session);
-  return session;
-}
-
 export function worldFootprint(session) {
   if (!session || session.phase === 'destroyed' || session.phase === 'cancelled' || session.phase === 'rejected') return 0;
   if (session.phase !== 'play' && session.phase !== 'result') return 0;
   return session.bodies.length;
-}
-
-export function destroySession(session) {
-  unload(session);
-  if (session) {
-    session.phase = 'destroyed';
-    session.reason = 'destroyed';
-  }
-  return session;
-}
-
-export function applyMatchDamage(session, hit) {
-  if (!session || session.phase !== 'play' || !hit) return { applied: false };
-  if (!(hit.amount > 0)) return { applied: false, reason: 'zero' };
-  if (hit.sourceId !== session.shipId) return { applied: false, ignored: true, reason: 'non-player' };
-  if (hit.targetRole === 'keeper') {
-    session.phase = 'closed';
-    session.reason = 'player-damage';
-    say(session, 'closed', {});
-    return { applied: true, closed: true };
-  }
-  return { applied: false, reason: 'not-keeper' };
 }
 
 export function serializeSession(session) {
@@ -1053,15 +1005,6 @@ export function summaryOf(session) {
     footprint: worldFootprint(session),
     finite: assertFiniteSession(session),
   };
-}
-
-export function exhibitTrace(eventId, seed) {
-  const session = runMatch(eventId, { seed, practice: true, enforceTier: false });
-  return summaryOf(session);
-}
-
-export function commandIdle() {
-  return IDLE;
 }
 
 export { clamp, regionCenter };

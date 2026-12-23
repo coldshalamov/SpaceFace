@@ -12,10 +12,6 @@ export function restoreSalvageTenderSave(registry, raw) {
   registry?.get?.('salvageTender')?.deserialize?.(raw);
 }
 
-export function finishSalvageTenderRestore(registry) {
-  registry?.get?.('salvageTender')?.afterContinue?.();
-}
-
 /** Instance-scoped extension for the exact shipped save owner. Both capture lanes append the
  * same key in the same order BEFORE its existing checksum/worker encoder. The original envelope
  * validator, migration path, persistent body serializer, native physics snapshot, ID remapper,

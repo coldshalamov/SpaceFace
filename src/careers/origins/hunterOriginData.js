@@ -4,10 +4,6 @@ import { CombatDoctrineId } from '../../ai/combatDoctrine.js';
 
 export const HUNTER_ORIGIN_ID = 'hunter';
 export const HUNTER_ORIGIN_SCHEMA_VERSION = 1;
-export const HUNTER_ORIGIN_STATE_KEY = 'hunterOrigin';
-
-/** Non-binding career offer id for first-dock handoff. */
-export const HUNTER_ORIGIN_OFFER_ID = 'origin_hunter';
 
 // First warrant only. A reissue discounts both prices by the same proportion.
 export const YARD_WRIT = Object.freeze({
@@ -160,8 +156,4 @@ export const HUNTER_RECOVERY_HINTS = Object.freeze({
 export function stepDefAt(index) {
   if (!Number.isInteger(index) || index < 0 || index >= HUNTER_ORIGIN_STEPS.length) return null;
   return HUNTER_ORIGIN_STEPS[index];
-}
-
-export function isTerminalOfferStatus(status) {
-  return status === HUNTER_OFFER_STATUS.COMPLETED;
 }

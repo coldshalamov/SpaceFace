@@ -1,7 +1,4 @@
 // Original encounter content over the existing authored Hawser/Hitch hulls and wreck renderer.
-// Claims below are advertised work intentions, not new law or exclusive mining ownership.
-export const SALVAGE_OUTFITS_SCHEMA = 1;
-export const SALVAGE_OUTFITS_OWNER = 'salvageOutfits';
 export const SALVAGE_OUTFITS_LIMITS = Object.freeze({
   meetings: 64, activeMeetings: 3, offerRange: 650, deliveryRadius: 65,
   deliverySpeed: 12, overloadSeconds: 6, towDeadline: 240, memoryEvents: 12,

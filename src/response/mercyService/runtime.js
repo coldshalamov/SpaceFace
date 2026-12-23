@@ -9,7 +9,7 @@ import {
 } from './constants.js';
 import { createEquipment, secureCapability } from './equipment.js';
 import { freshLatches, freshMeters, notePhase } from './gates.js';
-import { boardIncidents, incidentById, validateCatalog } from './incidents.js';
+import { incidentById, validateCatalog } from './incidents.js';
 import { refreshModel } from './models.js';
 import { emitRivalCapture, settleLost } from './settlement.js';
 import { createLiveMercyServiceSystem } from './live.js';
@@ -243,25 +243,6 @@ export function beginIncident(rt, id, opts = {}) {
   return { ok: true, queued: false, uid, incidentId: id };
 }
 
-export function acceptContract(rt, id) {
-  const def = incidentById(id);
-  if (!def || !def.board) return { ok: false, reason: 'unknown' };
-  return beginIncident(rt, id, { origin: { x: def.boardOrigin.x, z: def.boardOrigin.z } });
-}
-
-export function seedSector(rt, sectorId) {
-  rt.sectorId = sectorId || rt.sectorId;
-  rt.dormant = boardIncidents().map((def) => {
-    const mark = def.bodies.find((body) => body.localId === 'beacon');
-    return {
-      id: def.id,
-      x: def.boardOrigin.x + mark.pos.x,
-      z: def.boardOrigin.z + mark.pos.z,
-    };
-  });
-  return rt.dormant;
-}
-
 export function damagePlayer(rt, amount) {
   rt.player.hull -= amount;
   if (rt.player.hull <= 0) {
@@ -271,27 +252,6 @@ export function damagePlayer(rt, amount) {
     rt.tether.targetId = null;
   }
   return rt.player;
-}
-
-export function shelveMercy(rt) {
-  rt.shelved = true;
-  return rt;
-}
-
-export function unshelveMercy(rt) {
-  rt.shelved = false;
-  return rt;
-}
-
-export function destroyMercyRuntime(rt) {
-  rt.bodies = {};
-  rt.incidents = {};
-  rt.activeIds = [];
-  rt.queue = [];
-  rt.focus = null;
-  rt.destroyed = true;
-  rt.tether.attached = false;
-  return rt;
 }
 
 function dropBodies(rt, inc) {
@@ -393,8 +353,6 @@ export function failMercyIncident(rt, inc, subject, kind) {
   notePhase(inc);
 }
 
-const failIncident = failMercyIncident;
-
 export function report(rt) {
   const inc = rt.focus || latestIncident(rt);
   const subject = inc && inc.securedId ? rt.bodies[inc.securedId] : null;
@@ -425,19 +383,6 @@ export function report(rt) {
 function latestIncident(rt) {
   const ids = Object.keys(rt.incidents);
   return ids.length ? rt.incidents[ids[ids.length - 1]] : null;
-}
-
-export function worldDigest(rt) {
-  const ids = Object.keys(rt.bodies).sort();
-  return JSON.stringify({
-    t: rt.simTime,
-    tick: rt.tick,
-    bodies: ids.map((id) => {
-      const body = rt.bodies[id];
-      return [id, round(body.pos.x), round(body.pos.z), round(body.vel.x), round(body.vel.z), round(body.rot), body.alive ? 1 : 0, round(body.hull)];
-    }),
-    intents: rt.intentLog.map((row) => row.key),
-  });
 }
 
 function round(n) {

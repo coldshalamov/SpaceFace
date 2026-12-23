@@ -7,10 +7,6 @@
 
 export const SCORE_DIRECTOR_SCHEMA = 'spaceface.scoreDirector.v1';
 
-export const SCORE_PHASES = Object.freeze([
-  'arrival', 'travel', 'work', 'threat', 'fight', 'aftermath', 'dock', 'departure',
-]);
-
 export const ARRIVAL_S = 12;
 export const DEPARTURE_S = 8;
 export const AFTERMATH_S = 16;

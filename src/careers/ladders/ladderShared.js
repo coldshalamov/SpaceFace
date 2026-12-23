@@ -3,7 +3,7 @@
 // Never writes credits, cargo, rep, heat, missions, or story beatIndex.
 // Branch ladders (Hauler/Hunter/Prospector) register data definitions later.
 
-import { drawSeeded, hash32 } from '../../core/rng.js';
+import { hash32 } from '../../core/rng.js';
 
 export const CAREER_LADDERS_SCHEMA_ID = 'spaceface.careerLadders.v1';
 export const CAREER_LADDERS_SCHEMA_VERSION = 1;
@@ -178,10 +178,6 @@ export function grantReceipt(own, receiptId) {
   if (own.receipts[id]) return false;
   own.receipts[id] = true;
   return true;
-}
-
-export function drawLadderRng(own, fallbackSeed) {
-  return drawSeeded(own, 'rngSeed', fallbackSeed || 1);
 }
 
 // ── definition validation ─────────────────────────────────────────────────────

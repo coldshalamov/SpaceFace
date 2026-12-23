@@ -348,26 +348,6 @@ export function planTrainStep(train, dt, simTime = train.simTime + dt, { drive =
     + Math.abs(row.angularImpulse) > 1e-10), events, dt };
 }
 
-/**
- * Recovery tug applies a bounded external tow at a body's nose. The returned
- * commands require a reciprocal impulse on the actual escort in the runtime.
- * It is deliberately separate from rail coupling and never recouples by snap.
- */
-export function planRecoveryTow(train, bodyId, escort, dt) {
-  const body = bodyById(train, bodyId);
-  if (!body || body.lost || ![escort?.x, escort?.z, escort?.vx, escort?.vz].every(Number.isFinite)
-    || !Number.isFinite(dt) || dt <= 0 || dt > TRAIN_LIMITS.maxStep + 1e-9) return null;
-  const dx = escort.x - body.x, dz = escort.z - body.z, distance = Math.hypot(dx, dz);
-  if (distance < 18 || distance > 85) return null;
-  const nx = dx / distance, nz = dz / distance;
-  const closing = (escort.vx - body.vx) * nx + (escort.vz - body.vz) * nz;
-  const force = clamp((distance - 24) * 14 + closing * 30, 0, Math.min(900, body.mass * TRAIN_LIMITS.maxRecoveryAccel));
-  const ix = nx * force * dt, iz = nz * force * dt;
-  const rx = Math.cos(body.angle) * body.halfLength, rz = Math.sin(body.angle) * body.halfLength;
-  return { bodyId, ix, iz, angularImpulse: rx * iz - rz * ix, reason: 'convoy_recovery',
-    recoil: { ix: -ix, iz: -iz } };
-}
-
 /** Test/harness-only physical integration of the *model*, never a world entity. */
 export function integrateTrainHeadless(train, dt, plan = null) {
   const result = plan || planTrainStep(train, dt, train.simTime + dt);

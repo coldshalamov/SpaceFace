@@ -4,14 +4,7 @@
 // what a listener would hum / name without reading motif labels. Audio is presentation.
 // Seed 15803. No Math.random, no wall clock.
 
-import {
-  THEME_MATRIX_SEED,
-  THEME_STATES,
-  THEME_MOTIFS,
-  MOTIF_STEPS_PER_BAR,
-  SECTOR_BEDS,
-  resolveSectorBed,
-} from './themeMatrix.js';
+import { THEME_MATRIX_SEED, THEME_STATES, MOTIF_STEPS_PER_BAR, SECTOR_BEDS, resolveSectorBed } from './themeMatrix.js';
 import { renderComposedSectorBedPcm } from './sectorScoreBeds.js';
 
 export const THEME_SAMPLE_RATE = 32000;
@@ -87,17 +80,6 @@ export function motifStepSeconds(row, sixteenth) {
   return (bar * MOTIF_STEPS_PER_BAR + beat) * sixteenth;
 }
 
-/** One phrase's length in seconds: the last note's end, rests after it excluded. */
-export function motifSpanSeconds(motif) {
-  const sixteenth = sixteenthSeconds(motif);
-  let end = 0;
-  for (const row of motifSteps(motif)) {
-    const t1 = motifStepSeconds(row, sixteenth) + (Number(row.dur) || 0) * sixteenth;
-    if (t1 > end) end = t1;
-  }
-  return end;
-}
-
 /** Write one enveloped oscillator note into `pcm` at `t0`. */
 function addTone(pcm, sr, hz, t0, dur, peak, wave) {
   if (!(hz > 0) || !(dur > 0) || !(peak > 0)) return;
@@ -163,124 +145,6 @@ export function renderSectorBedPcm(bed, options = {}) {
     let s = ampA * a + ampB * b + noiseAmp * lp;
     const fade = Math.min(1, t / 0.03, (seconds - t) / 0.03);
     pcm[i] = s * fade;
-  }
-  return pcm;
-}
-
-function addPadWindow(pcm, sr, hz, wave, amp, t0, t1) {
-  if (!(hz > 0) || !(amp > 0)) return;
-  const i0 = Math.max(0, Math.round(t0 * sr));
-  const i1 = Math.min(pcm.length, Math.round(t1 * sr));
-  if (i1 <= i0) return;
-  const fade = Math.max(1, Math.round(0.12 * sr));
-  for (let i = i0; i < i1; i++) {
-    const a = Math.min(1, (i - i0) / fade, (i1 - i) / fade);
-    pcm[i] += amp * a * sampleOsc((i / sr) * hz, wave);
-  }
-}
-
-/**
- * X4 #2 — the 16 s form. Four passes, each one motif phrase long, and they are NOT the same bar:
- * A the written line, B the same line walked backwards with a fill (a musical answer, not a key
- * change), A again with a fill and a held fifth, C the same notes from the second degree and a
- * pad on the fourth. A tiled 4 s loop was the brief's own never-list ("a 4-bar loop with no
- * development"); this is the change across the loop the listener hears.
- */
-export const STEM_PASS_FORM = Object.freeze([
-  Object.freeze({ id: 'A', order: Object.freeze([0, 1, 2, 3]), padInterval: 0, fill: false, fifth: false, gain: 1 }),
-  Object.freeze({ id: 'B', order: Object.freeze([3, 2, 1, 0]), padInterval: 0, fill: true, fifth: false, gain: 0.9 }),
-  Object.freeze({ id: 'A2', order: Object.freeze([0, 1, 2, 3]), padInterval: 0, fill: true, fifth: true, gain: 1 }),
-  Object.freeze({ id: 'C', order: Object.freeze([1, 0, 2, 3]), padInterval: 5, fill: false, fifth: false, gain: 0.92 }),
-]);
-
-/** Authored stem: the motif phrased across a developing 16 s form, a moving chord pad and bass. */
-export function renderThemeStemPcm(state, options = {}) {
-  const motif = THEME_MOTIFS[state] || THEME_MOTIFS.travel;
-  const sr = options.sampleRate || THEME_SAMPLE_RATE;
-  const seconds = options.seconds == null ? THEME_STEM_SECONDS : options.seconds;
-  const n = Math.max(1, Math.round(seconds * sr));
-  const pcm = new Float64Array(n);
-  const sixteenth = sixteenthSeconds(motif);
-  const steps = motifSteps(motif);
-  const span = Math.max(0.25, motifSpanSeconds(motif));
-  // A short breath between phrases keeps the form legible without silence inside the loop.
-  const passSpan = span + Math.min(0.2, span * 0.05);
-  const leadPeak = 0.58;
-  const hard = state === 'combat' || state === 'boss';
-  const waveA = hard ? 'sawtooth' : 'sine';
-  const waveB = hard ? 'square' : 'triangle';
-  const unique = [...new Set(motif.notes)];
-  const rootOct = Math.max(2, (motif.octaves[0] || 4) - 1);
-  const barS = (60 / Math.max(40, Number(motif.bpm) || 80)) * 4;
-  const padGain = state === 'boss' ? 0.045 : 0.028;
-  const passes = Math.max(1, Math.ceil(seconds / passSpan));
-
-  for (let p = 0; p < passes; p++) {
-    const base = p * passSpan;
-    const form = STEM_PASS_FORM[p % STEM_PASS_FORM.length];
-    const passEnd = Math.min(seconds, base + passSpan);
-    // The pass's line: the motif's note slots in this section's order. Reordering the notes
-    // (never the rhythm) is the answer phrase; the key stays the key.
-    const line = steps.map((row, i) => steps[form.order[i] % steps.length] && {
-      note: steps[form.order[i] % steps.length].note,
-      oct: steps[form.order[i] % steps.length].oct,
-      dur: row.dur,
-      at: motifStepSeconds(row, sixteenth),
-    });
-
-    // Lead: the line in this pass's voice. Alternating passes change timbre as well as pitch
-    // order, so the loop's four sections are distinguishable even at low volume.
-    for (const row of line) {
-      if (!row) continue;
-      const t0 = base + row.at;
-      if (t0 >= seconds) continue;
-      addTone(
-        pcm, sr, noteToHz(row.note, row.oct), t0,
-        (Number(row.dur) || 0) * sixteenth * 0.82,
-        leadPeak * form.gain,
-        p % 2 === 1 ? waveB : waveA,
-      );
-    }
-    // Fill: two passing sixteenths an octave up, laid over the phrase's tail.
-    if (form.fill && unique[1] && unique[2]) {
-      const fillAt = base + span - sixteenth * 2;
-      addTone(pcm, sr, noteToHz(unique[1], (motif.octaves[1] || 4) + 1), fillAt, sixteenth * 0.9, leadPeak * 0.42, waveB);
-      addTone(pcm, sr, noteToHz(unique[2], (motif.octaves[2] || 4) + 1), fillAt + sixteenth, sixteenth * 0.9, leadPeak * 0.36, waveB);
-    }
-
-    // Pad: the pass's own root, low and slow, re-voiced each section.
-    const padRatio = Math.pow(2, form.padInterval / 12);
-    const rootHz = noteToHz(unique[0], rootOct) * padRatio;
-    addPadWindow(pcm, sr, rootHz, 'triangle', padGain, base, passEnd);
-    if (unique[1]) addPadWindow(pcm, sr, noteToHz(unique[1], 4) * padRatio, 'sine', padGain * 0.6, base, passEnd);
-    if (unique[2]) addPadWindow(pcm, sr, noteToHz(unique[2], 4) * padRatio, 'sine', padGain * 0.5, base, passEnd);
-    // A2 holds the fifth under the phrase: the one section with a counter-voice.
-    if (form.fifth) addPadWindow(pcm, sr, rootHz * 1.5, 'triangle', padGain * 0.8, base, passEnd);
-
-    // The advertised layers that a pad alone does not carry: choir (boss/station) and a brass
-    // answer (combat/boss). Both sit well under the lead so the stranger still names the motif.
-    if (state === 'boss' || state === 'station') {
-      const choir = state === 'boss' ? 0.055 : 0.03;
-      addPadWindow(pcm, sr, rootHz, 'sine', choir, base, passEnd);
-      addPadWindow(pcm, sr, rootHz * 1.5, 'triangle', choir * 0.7, base, passEnd);
-      addPadWindow(pcm, sr, rootHz * 2, 'sine', choir * 0.5, base, passEnd);
-    }
-    if (hard) {
-      const brass = state === 'boss' ? 0.06 : 0.045;
-      const stabAt = base + span * 0.5;
-      addTone(pcm, sr, rootHz * 2, stabAt, sixteenth * 4, brass, 'sawtooth');
-      addTone(pcm, sr, rootHz * 3, stabAt, sixteenth * 4, brass * 0.7, 'sawtooth');
-    }
-
-    // A root pulse at each bar: the body that makes the loop feel like a piece, not a lead line.
-    for (let t0 = base; t0 < passEnd; t0 += barS) {
-      const i0 = Math.round(t0 * sr);
-      const len = Math.min(n - i0, Math.round(barS * 0.6 * sr));
-      for (let i = 0; i < len; i++) {
-        pcm[i0 + i] += 0.045 * Math.exp(-3 * (i / Math.max(1, len)))
-          * sampleOsc((i / sr) * rootHz * 0.5, 'sine');
-      }
-    }
   }
   return pcm;
 }
@@ -500,24 +364,6 @@ export function measureBedFromPcm(pcm, sampleRate = THEME_SAMPLE_RATE) {
   };
 }
 
-/** Name a sector from measured sound. Uses hz/wave/noise, never the label field. */
-export function identifySectorBedFromMeasurement(measured) {
-  if (!measured || !(measured.f0 > 0)) return null;
-  let best = null;
-  let bestScore = Infinity;
-  for (const [sectorId, bed] of Object.entries(SECTOR_BEDS)) {
-    const df = Math.abs(Math.log2(measured.f0 / bed.hzA));
-    const dw = measured.waveGuess === bed.waveA ? 0 : 1.8;
-    const dn = Math.abs(measured.noise - bed.noise);
-    const score = df * 6 + dw + dn * 1.2;
-    if (score < bestScore) {
-      bestScore = score;
-      best = sectorId;
-    }
-  }
-  return best;
-}
-
 /** Blind name: energy at each authored bed's hz/wave, never the clip's label. */
 export function identifySectorBedFromPcm(pcm, sampleRate = THEME_SAMPLE_RATE) {
   let best = null;
@@ -586,8 +432,3 @@ export const THEME_ASSETS = Object.freeze([
     seconds: THEME_BED_SECONDS,
   })),
 ]);
-
-export function renderThemeAssetPcm(asset) {
-  if (asset.kind === 'stem') return renderThemeStemPcm(asset.state);
-  return renderSectorBedPcm(resolveSectorBed(asset.sectorId), { seconds: asset.seconds });
-}

@@ -41,23 +41,11 @@ export const HERO_RECIPE_CAPTIONS = Object.freeze({
   sfx_death_sting: Object.freeze({ text: 'Your ship is lost.', urgency: 'high', event: 'player:death' }),
 });
 
-// fh2-gap-accessibility-pack: the four key sounds always readable. Each row is keyed by the
-// real recipe that plays at that moment (hail = the radio keys opening for a hail, lock break =
-// sfx_lock_break from combatVerbCues 'lock:break', boss phase = the champion horn at bossIntro,
-// hand deal = the round-clear chord at whose breath the next hand is dealt). A key caption is on
-// by default (`accessibility.keyCaptions.<key>` absent reads on) and stays readable even when the
-// general Gameplay captions toggle is off, until the player turns that one key off in Hearing.
-export const KEY_SOUND_CAPTION_KEYS = Object.freeze(['hail', 'lockBreak', 'bossPhase', 'handDeal']);
 export const KEY_SOUND_CAPTIONS = Object.freeze({
   sfx_comms_key_click: Object.freeze({ key: 'hail', text: 'Radio keys open.', urgency: 'speech', event: 'comms.key' }),
   sfx_lock_break: Object.freeze({ key: 'lockBreak', text: 'Target lock breaks.', urgency: 'high', event: 'lock.break' }),
   sfx_champion_arrive: Object.freeze({ key: 'bossPhase', text: 'A champion arrives.', urgency: 'high', event: 'swarm:bossIntro' }),
   sfx_round_clear: Object.freeze({ key: 'handDeal', text: 'Round clear.', urgency: 'normal', event: 'swarm:roundClear' }),
-});
-
-/** The shipped key-caption defaults: all four on, including for old blobs with no keyCaptions. */
-export const KEY_CAPTION_DEFAULTS = Object.freeze({
-  hail: true, lockBreak: true, bossPhase: true, handDeal: true,
 });
 
 export function keyCaptionOn(settings, key) {

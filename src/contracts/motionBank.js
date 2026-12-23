@@ -15,7 +15,6 @@
 
 export const MOTION_BANK_SCHEMA = 'spaceface.rigidMotionBank.v1';
 export const MOTION_NODE_PREFIX = 'MOTION_';
-export const MOTION_GROUP_KIND = 'moving-part';
 export const MOTION_FPS = 60;
 
 const CHANNEL_PATHS = new Set(['translation', 'rotation']);

@@ -82,16 +82,6 @@ function cartridgeStatus(row, role) {
   };
 }
 
-// Distance/direction read for HUD surfaces — detached numbers only.
-export function breakwaterDistanceTo(state) {
-  const p = state.entities?.get?.(state.playerId);
-  const row = state.world?.breakwaterSpur;
-  if (!p?.pos || !row || row.phase === PH.DARK) return null;
-  const site = breakwaterSiteGlobal();
-  const dx = site.x - p.pos.x, dz = site.z - p.pos.z;
-  return { distance: Math.hypot(dx, dz), bearing: Math.atan2(dx, dz) };
-}
-
 // Contact/map route — one quiet marker once the signal is received; the
 // galaxyMap contact layer consumes this the same way it does the tender's.
 export function readBreakwaterSpurPresentation(state) {

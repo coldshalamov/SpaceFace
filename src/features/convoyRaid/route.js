@@ -125,16 +125,3 @@ export function projectRoute(route, point, hintDistance = 0) {
   }
   return best;
 }
-
-/** A directed finite gate intersection, robust to high speed between sim ticks. */
-export function crossesExtractionFork(route, before, after, radius = 0) {
-  const gate = route?.fork;
-  if (!gate || ![before?.x, before?.z, after?.x, after?.z].every(Number.isFinite)) return false;
-  const d0 = (before.x - gate.x) * gate.nx + (before.z - gate.z) * gate.nz;
-  const d1 = (after.x - gate.x) * gate.nx + (after.z - gate.z) * gate.nz;
-  if (d0 > 0 || d1 <= 0 || d1 <= d0) return false;
-  const t = -d0 / (d1 - d0);
-  const x = before.x + (after.x - before.x) * t, z = before.z + (after.z - before.z) * t;
-  const lateral = (x - gate.x) * -gate.nz + (z - gate.z) * gate.nx;
-  return Math.abs(lateral) + Math.max(0, finite(radius)) <= gate.halfWidth;
-}

@@ -19,7 +19,6 @@ import {
   SPAWN_BUDGET_HARD_MAX,
 } from '../data/survivalActs.js';
 
-export const CONTENT_FACTORY_SCHEMA = 'spaceface.contentFactory.v1';
 export const FACTORY_SPAWN_DEFAULT_MAX = SPAWN_BUDGET_DEFAULT_MAX;
 export const FACTORY_SPAWN_HARD_MAX = SPAWN_BUDGET_HARD_MAX;
 

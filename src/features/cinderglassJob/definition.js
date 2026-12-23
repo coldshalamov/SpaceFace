@@ -5,7 +5,6 @@
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { interpolate } from '../../localization/runtime.js';
 
-export const CINDERGLASS_JOB_FEATURE_ID = 'cinderglassJob';
 export const CINDERGLASS_JOB_SECTOR_ID = 'sector_tethys_junction';
 export const CINDERGLASS_JOB_STATION_ID = 'station_tethys';
 
@@ -20,9 +19,6 @@ export const CINDERGLASS_JOB_LAYBY_ID = 'pro:cinderglassJob:layby';
 export const CINDERGLASS_JOB_LATCH_ID = 'pro:cinderglassJob:latch';
 
 /* ── Named actors ── */
-export const CINDERGLASS_JOB_TALA_NAME = 'Tala Rook';
-export const CINDERGLASS_JOB_DASK_NAME = 'Capt. Oren Dask';
-export const CINDERGLASS_JOB_BROKER_NAME = 'Vesi Khand';
 export const CINDERGLASS_JOB_TALA_CONTACT_ID = 'contact_tala_rook_cinderglass';
 
 /* ── Authored local geometry (Tethys sector frame, converted once) ──
@@ -92,9 +88,7 @@ export const CINDERGLASS_JOB_POD_LEGAL_OWNER = 'faction_mts';
 export const CINDERGLASS_JOB_CARRIER_SHIP_ID = 'ship_mule';
 export const CINDERGLASS_JOB_ESCORT_SHIP_ID = 'ship_wasp';
 export const CINDERGLASS_JOB_CARRIER_FACTION = 'faction_mts';
-export const CINDERGLASS_JOB_LATCH_SUBSYSTEM = 'subsystem_transport_clamp';
 export const CINDERGLASS_JOB_LATCH_HULL = 60;           // authored bolt, heavier than stock 34
-export const CINDERGLASS_JOB_LATCH_SOCKET_ID = 'socket_transport_clamp';
 export const CINDERGLASS_JOB_LATCH_PROFILE = 'combat_profile_cinderglass_latch';
 export const CINDERGLASS_JOB_LATCH_MOUNT_DEF = 'attachment_cinderglass_latch_mount';
 export const CINDERGLASS_JOB_LATCH_LOCAL = Object.freeze({ x: -18, z: 14 });

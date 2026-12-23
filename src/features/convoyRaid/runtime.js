@@ -11,7 +11,6 @@ import { SWITCHBACK, SWITCHBACK_RECEIPTS } from './catalog.js';
 import { isSurvivalRunLive } from '../../combat/adventureAttackReaders.js';
 
 const RUNTIMES = new WeakMap();
-const MAX_ACTORS = 12;
 const MAX_COMMANDS = 16;
 const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const point = e => ({ x: finite(e?.pos?.x), z: finite(e?.pos?.z), vx: finite(e?.vel?.x), vz: finite(e?.vel?.z) });
@@ -611,5 +610,3 @@ export function restoreConvoyRaid(state, saved) {
     return true;
   } catch (_) { store.offered = true; return false; }
 }
-
-export const SWITCHBACK_LIMITS = Object.freeze({ maxActors: MAX_ACTORS, maxPendingCommands: MAX_COMMANDS });

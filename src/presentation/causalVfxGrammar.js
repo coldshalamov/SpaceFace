@@ -268,10 +268,6 @@ export const SEVERITY_SHAPE_TIERS = Object.freeze({
   }),
 });
 
-export function severityShapeTier(tier) {
-  return SEVERITY_SHAPE_TIERS[Math.trunc(Number(tier))] || null;
-}
-
 /**
  * The FB-072 grammar rule, asserted over a recipe family in the focused test: rows carrying a
  * declared `shape` tier must differ from each lower tier by silhouette, layout, or signature

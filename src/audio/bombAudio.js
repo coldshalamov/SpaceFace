@@ -84,9 +84,6 @@ export const BOMB_RACK_CUES = Object.freeze({
 const FIELD_LOOP_CUES = new Set(
   Object.values(BOMB_AUDIO_CUES).map((row) => row.fieldLoop).filter(Boolean),
 );
-const FIELD_LOOP_RECIPES = new Set(
-  Object.values(BOMB_AUDIO_CUES).map((row) => row.fieldLoopRecipeId).filter(Boolean),
-);
 
 function clamp(v, lo, hi) {
   const n = Number(v);
@@ -170,10 +167,6 @@ export function resolveBombPhaseVoice(payloadId, phase) {
 
 export function isBombFieldLoopCue(cueId) {
   return typeof cueId === 'string' && FIELD_LOOP_CUES.has(cueId);
-}
-
-export function isBombFieldLoopRecipe(recipeId) {
-  return typeof recipeId === 'string' && FIELD_LOOP_RECIPES.has(recipeId);
 }
 
 export function bombFieldLoopKey(bombId) {

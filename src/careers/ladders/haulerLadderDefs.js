@@ -587,10 +587,6 @@ export function pickHaulerInjectEvent(stepId, stepSeed) {
   };
 }
 
-export function getHaulerStepParams(stepId) {
-  return HAULER_STEP_PARAMS[stepId] || null;
-}
-
 /** Test-vector catalog (ids match branch draft). */
 export const HAULER_LADDER_TEST_VECTORS = Object.freeze([
   Object.freeze({ id: 'H0-success', stepId: 'broker_desk', expect: 'step done; grantCredits once' }),

@@ -5,12 +5,6 @@ import { BRACKET as C } from '../../data/bracket.js';
 import { freshLeagueMemory, tierUnlocked } from './memory.js';
 import { eventById, EVENTS } from './circuit.js';
 
-export const LEAGUE_GATE = Object.freeze({ dx: 36, dz: 28 });
-
-export function leagueGateWorld() {
-  return { x: C.anchor.x + LEAGUE_GATE.dx, z: C.anchor.z + LEAGUE_GATE.dz };
-}
-
 function distance(a, b) {
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
@@ -51,17 +45,6 @@ export function noteBracketDiscovery(state, info = {}) {
   }
   state.kineticLeague = memory;
   return { ok: true, discovered: true, tier: 'qualification' };
-}
-
-/** True when the player is on the league gate and not on the scrapball keeper. */
-export function maybeEnterLeague(state, playerPos) {
-  if (!state?.kineticLeague?.discovered) return false;
-  if (!playerPos || !Number.isFinite(playerPos.x) || !Number.isFinite(playerPos.z)) return false;
-  const gate = leagueGateWorld();
-  const keeper = { x: C.anchor.x, z: C.anchor.z };
-  const dg = distance(playerPos, gate);
-  const dk = distance(playerPos, keeper);
-  return dg < 26 && dg + 10 < dk;
 }
 
 export function nextUnlockedEvent(memory) {

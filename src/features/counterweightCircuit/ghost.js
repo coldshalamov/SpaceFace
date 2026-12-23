@@ -92,16 +92,6 @@ export function decimateGhostSamples(samples, marks, maxSamples = GHOST_MAX_SAMP
   return [...keep].sort((a,b)=>a-b).flatMap(i=>samples.slice(i*4,i*4+4));
 }
 
-/** Sample i of a stored ghost → {t, x, z, rot} in world units. */
-export function ghostSampleAt(ghost, i, out = { t: 0, x: 0, z: 0, rot: 0 }) {
-  const s = ghost.samples, o = i * 4;
-  out.t = s[o] / 1000;
-  out.x = ghost.origin.x + s[o + 1] / 100;
-  out.z = ghost.origin.z + s[o + 2] / 100;
-  out.rot = s[o + 3] * Math.PI / 128;
-  return out;
-}
-
 /**
  * Pure playback: interpolate the recorded ship pose at time t. Returns null
  * outside the recorded window. This is ALL a ghost can ever produce — a pose.

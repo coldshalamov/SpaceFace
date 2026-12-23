@@ -9,7 +9,6 @@ import { getSalvageTenderReadModel, salvageTenderBodyForState } from './readMode
 const ROOT = 'assets/ships/release/parts/';
 const OWNERS = new WeakMap();
 const TAU = Math.PI * 2;
-const NO_DIAGNOSTICS = Object.freeze({ mounted: 0, pending: 0, failures: 0, disposed: false });
 
 // Each dead section has its own authored wrecked/repaired body. Repaired history survives hull
 // damage: lights go out, but an installed workshop does not silently become a fresh abandoned rack.
@@ -292,8 +291,4 @@ export function releaseSalvageTenderPresentation(state) {
   if (!owner) return;
   owner.dispose();
   OWNERS.delete(state);
-}
-
-export function salvageTenderPresentationDiagnostics(state) {
-  return OWNERS.get(state)?.diagnostics() || NO_DIAGNOSTICS;
 }

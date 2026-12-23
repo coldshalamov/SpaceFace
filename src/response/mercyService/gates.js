@@ -1,7 +1,6 @@
 // Stage latches. A stage flips only from a measured sample. Stuffed latches and
 // stuffed hold meters are cleared. Physics, not a HUD string, is the source.
 
-import { PHASES } from './constants.js';
 
 export function freshMeters() {
   return {
@@ -132,8 +131,4 @@ export function notePhase(inc) {
   if (inc.trace[inc.trace.length - 1] !== phase) inc.trace.push(phase);
   inc.phase = phase;
   return phase;
-}
-
-export function canonicalSuccessTrace() {
-  return PHASES.slice();
 }

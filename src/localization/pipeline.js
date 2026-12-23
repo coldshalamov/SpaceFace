@@ -22,7 +22,6 @@ const ENGLISH_CATALOG_PATH = 'src/localization/catalogs/en-US.generated.json';
 const BARK_TRANSLATION_PATH = 'src/localization/barks.generated.json';
 const IS_RETAIL_BUILD = typeof __SPACEFACE_PRODUCTION__ !== 'undefined'
   && __SPACEFACE_PRODUCTION__ === true;
-const IS_BROWSER_RUNTIME = typeof self !== 'undefined';
 // File-backed Node tests/tools (including worker shims) read the sidecar locally. Browser and
 // Electron runtime modules are served over HTTP(S), even when Electron exposes `process`.
 const IS_NODE_RUNTIME = typeof process !== 'undefined' && Boolean(process.versions?.node)

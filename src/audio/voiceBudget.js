@@ -143,26 +143,6 @@ export function countClassVoices(voices, klass) {
   return count;
 }
 
-/**
- * Index of the oldest displaceable voice of a class, or -1. The player's own voice and critical
- * cues are never displaced; includePrimary is only for the player's own new cue, which must land.
- */
-export function oldestDisplaceableVoice(voices, recipeId, opts = {}) {
-  if (!Array.isArray(voices)) return -1;
-  const includePrimary = opts.includePrimary === true;
-  let oldest = -1;
-  let started = Infinity;
-  for (let i = 0; i < voices.length; i++) {
-    const voice = voices[i];
-    if (!voice || voice.loop || voice.recipeId !== recipeId) continue;
-    if (voice.critical) continue;
-    if (voice.primary && !includePrimary) continue;
-    const at = Number.isFinite(voice.startedAt) ? voice.startedAt : 0;
-    if (at < started) { started = at; oldest = i; }
-  }
-  return oldest;
-}
-
 /** Index of the oldest displaceable voice of a class, or -1. */
 export function oldestDisplaceableClassVoice(voices, klass, opts = {}) {
   if (!Array.isArray(voices) || !klass) return -1;

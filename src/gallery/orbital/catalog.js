@@ -494,6 +494,3 @@ export function listScenarios() {
     strategies: scenario.strategies.map((row) => row.id),
   }));
 }
-
-/** Opening slice: the first six challenges, directly playable through openSession. */
-export const PLAYABLE_SLICE = Object.freeze(SCENARIOS.slice(0, 6).map((scenario) => scenario.id));

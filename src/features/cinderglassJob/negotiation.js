@@ -24,10 +24,6 @@ export function cinderglassJobProposalAvailable(sys, state) {
     && cinderglassJobCarrierHalted(sys, state) && cinderglassJobNearCarrier(sys, state)
     && !!cinderglassJobLiveClamp(sys, state);
 }
-export function cinderglassJobQuote(sys) {
-  return { depositCr: DEPOSIT, disposition: sys._cg.suspicion >= 2 ? 'wary' : 'receptive',
-    line: 'Dask will release the scanned original at this layby for a 150CR inspection deposit. Tala refunds it only on accepted return.' };
-}
 export function cinderglassJobPropose(sys, state, { token, requestId } = {}) {
   const st = sys._cg;
   if (token !== sys.token()) return { ok: false, reason: 'stale_life' };

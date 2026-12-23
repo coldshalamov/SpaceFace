@@ -128,4 +128,3 @@ export const STORM_PATTERNS = freeze([
 ]);
 
 export const STORM_PATTERN_BY_ID = freeze(Object.fromEntries(STORM_PATTERNS.map(pattern => [pattern.id, pattern])));
-export function stormPattern(id) { return STORM_PATTERN_BY_ID[id] || null; }

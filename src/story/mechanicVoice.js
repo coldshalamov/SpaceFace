@@ -222,11 +222,3 @@ export function leftoverMechanicCard(state) {
     eventId: null,
   };
 }
-
-export function leftoverMechanicFor(state) {
-  const card = leftoverMechanicCard(state);
-  if (!card) {
-    return { line: null, card: null, visible: false };
-  }
-  return { line: card.body, card, visible: true };
-}

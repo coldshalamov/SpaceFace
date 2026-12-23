@@ -1423,13 +1423,4 @@ export function createCareerOriginsSystem() {
 
 export const careerOrigins = createCareerOriginsSystem();
 
-export const CAREER_ORIGINS_CONTRACT = Object.freeze({
-  schemaId: CAREER_ORIGINS_SCHEMA_ID,
-  schemaVersion: CAREER_ORIGINS_SCHEMA_VERSION,
-  careerIds: CAREER_IDS,
-  nonBinding: true,
-  statePath: 'careers.origins',
-  system: careerOrigins,
-});
-
 export default careerOrigins;

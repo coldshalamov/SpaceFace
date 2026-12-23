@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
 
 import { ASSET_RUNTIME_DECODER_CONTRACT } from '../render/assetLoader.js';
 
@@ -416,8 +416,4 @@ function normalizeRel(path) {
 
 function errorMessage(error) {
   return error && error.message ? error.message : String(error);
-}
-
-export function relativeAssetPath(root, absPath) {
-  return relative(resolve(root || process.cwd()), resolve(absPath)).replace(/\\/g, '/');
 }

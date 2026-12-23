@@ -1,8 +1,6 @@
 // Pure data + helpers for doctrine-specific combat presentation choreography.
 // Headless / deterministic: no DOM, Three, wall clock, or random sampling.
 
-export const COMBAT_CHOREOGRAPHY_VERSION = 1;
-
 export const COMBAT_CHOREOGRAPHY_PHASES = Object.freeze([
   'setup',
   'telegraph',
@@ -18,8 +16,6 @@ export const DOCTRINE_IDS = Object.freeze([
   'escort_screen',
   'detonator_run',
 ]);
-
-export const DAMAGE_LAYERS = Object.freeze(['shield', 'armor', 'hull']);
 
 // CW-TELLS: every attack telegraph lasts at least 0.6 s (design/overhaul/03_COMBAT.md §9, doc
 // 19). The doctrine clock keeps the same floor (DOCTRINE_TELEGRAPH_TICKS = 36 in
