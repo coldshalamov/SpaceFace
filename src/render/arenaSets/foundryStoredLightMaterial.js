@@ -65,8 +65,8 @@ export const FOUNDRY_NIGHT_LIGHT = Object.freeze([0.42, 0.49, 0.57]);
 const glslVec3 = stops => `vec3(${stops.map(channel => channel.toFixed(3).replace(/0+$/, '').replace(/\.$/, '.0')).join(', ')})`;
 
 const storedLightUniforms = /* glsl */`
-uniform sampler2D foundryLayers;
-uniform sampler2D foundryNight;
+uniform sampler2D foundryLayers; // the stored pools, and under them the night through the roof
+uniform vec4 foundryPicture; // width and rows of the pools, width and rows of the night
 uniform vec4 foundryBounds;
 uniform vec3 foundryDials;
 uniform float foundryHousePulse;
@@ -92,11 +92,14 @@ vec3 foundryRamp(vec3 light) {
 vec4 foundrySample(vec2 at, float crane) {
   vec2 uv = (at - foundryBounds.xy) * foundryBounds.zw;
   float sweep = smoothstep(-0.08, 0.08, foundryDials.r * 1.16 - 0.08 - (1.0 - clamp(uv.y, 0.0, 1.0)));
-  vec4 layers = texture2D(foundryLayers, clamp(uv, 0.0, 1.0));
+  vec4 span = foundryPicture;
+  vec4 texel = clamp(uv.xyxy * span, vec4(0.5), span - 0.5);
+  vec2 whole = vec2(span.x, span.y + span.w);
+  vec4 layers = texture2D(foundryLayers, texel.xy / whole);
   vec3 light = layers.rgb * vec3(sweep * foundryDials.r * foundryHousePulse, foundryDials.gb);
   vec3 warm = foundryRamp(light);
   // The panes of night: fire drowns them.
-  float night = texture2D(foundryNight, clamp(uv, 0.0, 1.0)).r * foundryWorks.y * sweep * max(0.0, 1.0 - 1.6 * max(warm.r, warm.g));
+  float night = texture2D(foundryLayers, vec2(texel.z, texel.w + span.y) / whole).r * foundryWorks.y * sweep * max(0.0, 1.0 - 1.6 * max(warm.r, warm.g));
   return vec4((warm + ${glslVec3(FOUNDRY_NIGHT_LIGHT)} * night) * crane, layers.a);
 }
 vec3 foundryLightAt(vec2 at) {
@@ -200,13 +203,6 @@ vec3 foundryHallPosition = (foundryWorldToHall * foundryPosition).xyz;
 vec2 foundryHallXZ = foundryHallPosition.xz;
 `;
 
-function makeTexture(bytes, width, height) {
-  const texture = new THREE.DataTexture(bytes, width, height);
-  texture.magFilter = texture.minFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
-}
-
 const smoothstep = THREE.MathUtils.smoothstep;
 const NIGHT_TEXEL_WU = 8;
 /**
@@ -230,23 +226,26 @@ export function foundryNightAt(x, z) {
   return reach * (1 - smoothstep(qz, 49, 67)) * (0.35 + 0.65 * mullion) * (0.75 + 0.25 * h);
 }
 
-function makeNightTexture({ minX, minZ, maxX, maxZ }) {
-  const width = Math.max(1, Math.round((maxX - minX) / NIGHT_TEXEL_WU));
-  const height = Math.max(1, Math.round((maxZ - minZ) / NIGHT_TEXEL_WU));
-  const bytes = new Uint8Array(width * height);
-  for (let j = 0, n = 0; j < height; j++) for (let i = 0; i < width; i++) {
-    bytes[n++] = Math.round(255 * foundryNightAt(minX + (i + 0.5) * (maxX - minX) / width, minZ + (j + 0.5) * (maxZ - minZ) / height));
+// Every hull, rock and plate in the hall reads both pictures at the same place, so they are one picture: a ship's
+// shader already holds nearly all a graphics chip can bind (test/flight-program-table.test.mjs counts them).
+function makeLightPicture({ layers, width, height, minX, minZ, maxX, maxZ }) {
+  const nightWidth = Math.min(width, Math.max(1, Math.round((maxX - minX) / NIGHT_TEXEL_WU)));
+  const nightRows = Math.max(1, Math.round((maxZ - minZ) / NIGHT_TEXEL_WU));
+  const bytes = new Uint8Array(4 * width * (height + nightRows));
+  bytes.set(layers);
+  for (let j = 0; j < nightRows; j++) for (let i = 0; i < nightWidth; i++) {
+    bytes[4 * ((height + j) * width + i)] = Math.round(255 * foundryNightAt(
+      minX + (i + 0.5) * (maxX - minX) / nightWidth, minZ + (j + 0.5) * (maxZ - minZ) / nightRows));
   }
-  const texture = new THREE.DataTexture(bytes, width, height, THREE.RedFormat);
-  texture.name = 'Foundry night through the roof';
+  const texture = new THREE.DataTexture(bytes, width, height + nightRows);
+  texture.name = 'Foundry stored light';
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
-  texture.unpackAlignment = 1;
   texture.needsUpdate = true;
-  return texture;
+  return { texture, picture: new THREE.Vector4(width, height, nightWidth, nightRows) };
 }
 
 export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0), renderer = null) {
-  const layers = own(makeTexture(bake.layers, bake.width, bake.height));
+  const { texture, picture } = makeLightPicture(bake);
   const eventLight = own(createFoundryEventLight(renderer));
   const occupancy = createFoundryOccupancy(bake);
   own(occupancy.texture);
@@ -258,8 +257,8 @@ export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0), re
   // Every direct and retained shader shares these uniform cells. Their values can animate,
   // but the owner cannot replace a cell and leave previously linked siblings on the old one.
   const uniforms = Object.freeze({
-    foundryLayers: { value: layers },
-    foundryNight: { value: own(makeNightTexture(bake)) },
+    foundryLayers: { value: own(texture) },
+    foundryPicture: { value: picture },
     foundryBounds: { value: new THREE.Vector4(bake.minX, bake.minZ,
       1 / (bake.maxX - bake.minX), 1 / (bake.maxZ - bake.minZ)) },
     foundryWorldToHall: { value: worldToHall },

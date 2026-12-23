@@ -217,7 +217,10 @@ test('the Foundry admits stored room light without additive pools or practical-l
   tiles.material.onBeforeCompile(shader);
   assert.doesNotMatch(shader.fragmentShader, /foundryInstanceTint/);
   assert.equal(shader.uniforms.foundryLayers.value, warmed[0]);
-  assert.deepEqual([warmed[0].image.width, warmed[0].image.height], [1040, 800]);
+  // The pools, and under them the night through the roof: one picture, one of the sixteen a chip can bind.
+  const picture = shader.uniforms.foundryPicture.value;
+  assert.deepEqual([picture.x, picture.y], [1040, 800]);
+  assert.deepEqual([warmed[0].image.width, warmed[0].image.height], [1040, picture.y + picture.w]);
   assert.match(shader.fragmentShader, /foundryDeckXZ \+ sheenOffset/);
   const bodyShader = { ...THREE.ShaderLib.standard, uniforms: {} };
   const bodyTint = makeFoundryBodyLightMaterial(propMaterial, { uniforms: shader.uniforms });

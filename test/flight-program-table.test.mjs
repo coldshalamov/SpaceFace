@@ -66,6 +66,34 @@ test('every shared effect fits the WebGL2 vertex input layout', async () => {
   }
 });
 
+test('every shared material leaves the graphics chip two pictures to spare', async () => {
+  // A graphics chip binds 16 pictures to one draw. On 23 December the Foundry's new night light made a batched ship
+  // ask for 17: its picture was wrong and every such draw wrote to the console.
+  const { createCaptureRenderer } = await import('../scripts/engine/flight-programs.mjs');
+  const { readSamplers } = await import('./helpers/glsl-samplers.mjs');
+  const read = new Set();
+  for (const id of ['desktop', 'phone']) {
+    const { renderer, gl } = createCaptureRenderer(THREE, FLIGHT_CAPABILITY_PROFILES[id], flightProgramFactory);
+    const sources = new WeakMap();
+    let stages;
+    const { shaderSource, attachShader } = gl;
+    gl.shaderSource = (shader, source) => { sources.set(shader, source); shaderSource(shader, source); };
+    gl.attachShader = (program, shader) => { stages.push(sources.get(shader)); attachShader(program, shader); };
+    flightProgramFactory.declaredPrograms(id).forEach((recipe, index) => {
+      stages = [];
+      renderer.compileFlightPrograms([recipe], index);
+      assert.equal(stages.length, 2);
+      const samplers = stages.flatMap(readSamplers);
+      for (const name of samplers) read.add(name);
+      const name = recipe.effect || recipe.surface || recipe.shaderID || 'program ' + index;
+      assert.ok(samplers.length <= 14, `${id} ${name} binds ${samplers.length} of 16 pictures: ${samplers.join(' ')}`);
+    });
+  }
+  // The count holds everything a live hall adds to a hull, not the bare material.
+  for (const name of ['foundryLayers', 'foundryEvent', 'spotShadowMap[0]', 'envMap', 'dfgLUT', 'sfOrmMap',
+    'sfStencilMap', 'sfWearMap', 'batchingTexture', 'batchingFinishTexture']) assert.ok(read.has(name), name + ' was not counted');
+});
+
 test('plasma trails share a declared array sized for the longest authored spine', async () => {
   const { createPlasmaRibbonMaterial, STATION_COUNT } = await import('../src/render/thruster/ribbon/plasmaRibbons.js');
   const { buildEffects } = await import('../scripts/engine/flight-programs.mjs');
