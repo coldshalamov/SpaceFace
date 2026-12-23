@@ -846,8 +846,8 @@ export function createSwarmRunHud({ bus = null, readView }) {
       if (active) {
         const device = getPromptDevice();
         const key = device === 'touch' ? '' : device === 'gamepad' ? gamepadGlyphForAction('mine') : 'N';
-        const label = key ? 'Next ship  ' + key : 'Next ship';
-        if (d.nextShip.textContent !== label) d.nextShip.textContent = label;
+        if (d.nextShip.textContent !== 'Next ship') d.nextShip.textContent = 'Next ship';
+        if (d.nextShip.getAttribute?.('data-key') !== key) d.nextShip.setAttribute?.('data-key', key);
         if (stampUntil == null) {
           const id = state.entities?.get(state.playerId)?.data?.defId || state.player?.ownedShips?.[state.player.activeShipIndex]?.defId;
           const hull = SHIPS.find(s => s.id === id);
@@ -891,6 +891,8 @@ export const SWARM_HUD_LAYER_CSS = `
   border:1px solid #f7b83d; padding:8px 16px; text-transform:uppercase;
   font:800 15px/1 var(--dp-face-stencil, sans-serif); }
 .sf-swhud__next-ship { min-height:44px; pointer-events:auto; touch-action:manipulation; cursor:pointer; }
+.sf-swhud__next-ship:not([data-key=""])::after { content:attr(data-key); display:inline-block; margin-left:12px; padding:4px 7px;
+  border:1px solid; border-radius:3px; font:700 13px/1 var(--dp-face-read, sans-serif); }
 .sf-swhud__next-ship:is(:hover,:focus-visible) { background:#f7b83d; color:#080a0d; }
 .sf-swhud__ship-stamp { bottom:calc(68px + var(--sf-safe-inset-bottom, 0px));
   font-size:clamp(24px,3vw,44px); background:#f7b83d; color:#080a0d; }
